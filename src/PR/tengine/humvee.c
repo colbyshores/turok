@@ -303,6 +303,11 @@ CHumveeStageInfo HumveeStageInfo[] =
 *****************************************************************************/
 CBoss *Humvee_Initialise(CGameObjectInstance *pThis)
 {
+#ifdef PLATFORM_PORT
+	{ extern char *getenv(const char*); extern int fprintf(void*,const char*,...); extern void *stderr;
+	  static int _bt=-1; if(_bt<0){const char*e=getenv("TUROK_BOSSTRACE");_bt=(e&&*e)?1:0;}
+	  if(_bt) fprintf(stderr,"[BOSS] Humvee_Initialise m_Id=%d (HumveeBossList idx)\n",(int)AI_GetEA(pThis)->m_Id); }
+#endif
 	// Allocate humvee!
 	CHumvee *pHumvee = &HumveeBossList[AI_GetEA(pThis)->m_Id] ;
 
@@ -659,6 +664,13 @@ void Humvee_Update(CGameObjectInstance *pThis, CHumvee *pHumvee)
 		Humvee_SetupMode(pThis, HUMVEE_DEATH_MODE) ;
 
 		// Start humvee 2?
+#ifdef PLATFORM_PORT
+		{ extern char *getenv(const char*); extern int fprintf(void*,const char*,...); extern void *stderr;
+		  static int _bt=-1; if(_bt<0){const char*e=getenv("TUROK_BOSSTRACE");_bt=(e&&*e)?1:0;}
+		  if(_bt) fprintf(stderr,"[BOSS] HUMVEE DEATH m_Id=%d -> branch=%s | bossFlags(before)=0x%x\n",
+		     (int)AI_GetEA(pThis)->m_Id, AI_GetEA(pThis)->m_Id==0?"HUMVEE1(start humvee2)":"HUMVEE2(start longhunter)",
+		     (unsigned)GetApp()->m_BossFlags); }
+#endif
 		if (AI_GetEA(pThis)->m_Id == 0)
 		{
 			GetApp()->m_BossFlags |= BOSS_FLAG_HUMVEE1_DEAD | BOSS_FLAG_LONGHUNTER_START_HUMVEE2 ;
