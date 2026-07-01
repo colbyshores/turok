@@ -533,6 +533,48 @@ game files are acceptable. Keep them minimal and listed here so they're reviewab
   unique-id collision (esp. the `0xff3ff` template default vs sm64-3ds); and to ship it standalone, bundle the asset
   ROM in the CIA's RomFS and read it via `romfsMountSelf` (the `romfsInit` inline won't link).**
 
+- **★★ RETAIL-ROM REVERSE-ENGINEERING PIPELINE (RNC-decompress → Ghidra) + the HUMVEE/LONGHUNTER BOSS "bug" =
+  the port is FAITHFUL to retail, NOT a code diff (2026-07-01, branch `humvee-longhunter-boss`).** User
+  reported the Longhunter boss (warp 2998) fight looked wrong: the humvee doesn't fire head-on, and the
+  longhunter seems to appear after ONE humvee instead of two. Suspected a v49-leak-vs-retail-v1.2 CODE
+  difference and asked to reverse-engineer the retail ROM's MIPS as ground truth. **★ THE REUSABLE PIPELINE
+  (built this session, `tools/turok_rnc/` + `docs/re/`):** Turok's game code is **RNC-compressed** in the ROM
+  (the "Biscuit" boot loader decompresses it — 6,670 RNC blocks; only ~6.5KB of uncompressed boot at ROM
+  0x1000), so Ghidra can't read it directly. So: (1) **`tools/turok_rnc/`** (a standalone RNC decoder that
+  REUSES the in-tree `unpack.c`/`huffman.c` — `build.sh` sed-redirects their `pp.h`/`stdafx.h` includes to a
+  self-contained `rnc_pp.h`, builds `-m32 -DPLATFORM_PORT`) extracts + decompresses the code segment: **it's
+  ONE monolithic RNC block at ROM `0x783690` (method 1, packed 462,406 → unpacked 1,015,408 bytes) → RAM
+  `0x80000400`** (`_codeSegmentRomStart`; the spec marks `code` MUST-BE-LAST). Verify: `xxd -l16 codeseg.bin`
+  → `27bd ffe8 afbf 0014` (a MIPS prologue). NB the spec's nominal 1363K includes zeroed BSS + microcode
+  blobs not stored; 992K unpacked is right. (2) **Ghidra 12.0.4 headless** (`~/re-tools`): import the raw blob
+  with `-processor MIPS:BE:32:default -loader BinaryLoader -loader-baseAddr 0x80000400`, auto-analyze,
+  `-postScript DecompSeeds.java` (decompiles a seed-address list + a cluster range → C). (3) **★ LOCATE stripped
+  functions by BIT-PATTERN** (retail is `SHIP_IT` — no names, no `rmonPrintf` strings): scan the image treating
+  each word as MIPS and matching opcode+imm16. The combined boss-flag immediates are UNIQUE: `ori …,0x104`
+  (HUMVEE1_DEAD 0x4 | START_HUMVEE2 0x100) → 1 hit at RAM `0x8004B088`; `ori …,0x208` (HUMVEE2_DEAD 0x8 |
+  START_LONGHUNTER 0x200) → 1 hit at `0x8004B0A8` (0x20 apart = the two `if(m_Id==0){}else{}` branches) → the
+  death handler `FUN_8004afc4`. The longhunter gate = `andi …,0xC` at `0x80048f94` → `FUN_80048f84`.
+  `m_BossFlags` global = RAM `0x80112c74`. (One-liner python scanner in the doc; reuse for ANY flag/constant.)
+  **★ THE FINDING (definitive): the retail boss STATE-MACHINE code is BYTE-FOR-BYTE FAITHFUL to the v49 source.**
+  Retail humvee-death: `if (*(short*)(*(int*)(pThis+0x18)+0x44)==0)` = `m_pEA->m_Id==0` (m_pEA@+0x18, m_Id@+0x44)
+  → `|=0x104`, else `|=0x208` — identical to `humvee.c:662`. Retail longhunter gate: `if ((m_BossFlags&0xC)==0xC
+  && m_Mode==4/*STAND_IDLE*/){ AddBossBar; m_Action=1/*ATTACK*/; m_Invincible=0; }` + the victory/attack toggle —
+  identical to `longhunt.c:501`. The port ALSO reads the humvee `m_Id`s correctly at runtime (0 and 1, confirmed
+  via the gated `TUROK_BOSSTRACE` hook in humvee.c), and the `acos` lookup-table endianness fix (the firing-angle
+  input) is correct. **So the reported bugs are NOT a v49-vs-retail code difference.** The longhunter is PRESENT
+  and VISIBLE (idle, invincible) in the arena from the start in BOTH retail and v49 — it plays the intro that
+  signals the humvees — so seeing it standing there after one kill reads as "appeared early" but is the intended
+  state (it only becomes mortal/attacking after BOTH humvees die). The head-on firing gate (`m_AbsTurokDeltaAngle
+  < ANGLE_DTOR(25)`) + angle math are faithful/correct too; if any real firing issue remains it's runtime, not
+  code. **LESSONS: (1)** when a leaked-source port is suspected of a v49-vs-retail behaviour diff, don't guess —
+  the `tools/turok_rnc` → Ghidra pipeline gives the retail MIPS ground truth in minutes; locate the target
+  function by a UNIQUE combined-immediate bit-pattern (e.g. an `ori` of two OR'd flag bits), not by name (retail
+  is stripped). **(2)** Turok's code is RNC-compressed (one block @ ROM 0x783690 → RAM 0x80000400), so raw-import
+  the DECOMPRESSED image at 0x80000400 as `MIPS:BE:32:default`, not the ROM. **(3)** here the RE PROVED the port
+  is faithful — a "no code bug" result is a real, valuable outcome (it redirects to runtime/perception), not a
+  failure. Full writeup + the decompiled cluster: [`docs/re/humvee_longhunter_re.md`](docs/re/humvee_longhunter_re.md)
+  + `docs/re/turok_retail_boss_decomp.c`.
+
 - **★★ LOST CITY (level 3) INTERMITTENT HARD FREEZE = GPU/GSP COMMAND PRESSURE, not a leak — FIXED via per-draw
   TEV combiner DEDUP + fog-stage clamp (2026-06-30, branch `state-dedup`; USER-CONFIRMED "never crashed" on HW).**
   User: a long Lost City session intermittently HARD-FROZE (no crash dump), with transparent textures (spiderwebs,
