@@ -92,8 +92,12 @@ if [ "$DO_BUILD" = 1 ]; then
   # make clean is MANDATORY on any -D flip (objects are keyed by path only).
   echo "hw: clean-building harness 3dsx (AUTOQUIT=$SECS, BUILD=$BUILD)..."
   make -f Makefile.3ds BUILD="$BUILD" clean >/dev/null 2>&1
+  # FB path instrument passthrough (unset = compiled default).
+  _hw_args=""
+  [ -n "${TUROK_HW_FBTEST:-}" ] && _hw_args="$_hw_args TUROK_HW_FBTEST=${TUROK_HW_FBTEST}"
+  # shellcheck disable=SC2086
   TUROK_HW_HARNESS=1 TUROK_AUTOQUIT="$SECS" \
-    make -f Makefile.3ds BUILD="$BUILD" -j"$(nproc)" hw-3dsx \
+    make -f Makefile.3ds BUILD="$BUILD" -j"$(nproc)" $_hw_args hw-3dsx \
     >/tmp/turok_hw_build.log 2>&1 || { echo "hw: BUILD FAILED (see /tmp/turok_hw_build.log)"; exit 1; }
   # Verify the emitted code, not the source (runbook rule).
   if ! arm-none-eabi-nm -u "$BUILD/obj/port/src/sys_3ds.c.o" 2>/dev/null | grep -q "U svcGetSystemTick"; then

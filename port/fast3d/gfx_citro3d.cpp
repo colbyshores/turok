@@ -477,6 +477,9 @@ static int     sTexFreeCount = 0;
 static int     sCurTexId = 0;  // target of upload_texture
 static C3D_Tex *sPendingFbBind = NULL;  // §7.1 3b: select_texture_fb → next draws sample this FB tex
 extern bool gfx_framebuffers_enabled;   // gfx_pc.cpp (gfx_api.h) — off ⇒ no effect GDLs emit, allocate nothing
+extern int  g_cfg_fbtest;               // config.c — dev harness: force the RT-from-tex/fbBlit path
+extern int  g_cfg_capture_frame;        // config.c — frame-locked capture index
+extern "C" int turokGfxRenderFrame(void);  // turok_gfx.c — the same counter the capture locks to
 
 // ── §7.1 framebuffer-effect state (used by draw_triangles, replayRange, end_frame). §7.1.1 #4 (RT-from-tex
 //    validation): render the scene into a Morton C3D_Tex (C3D_RenderTargetCreateFromTex), sample it back.
@@ -3917,7 +3920,21 @@ static void gfx_citro3d_end_frame(void) {
     // -1; its capture is post-frame). It still needs the indirect render so sGameFbTex holds THIS frame's
     // scene for the next start_frame's deferred capture. copyIdx<0 ⇒ renderEyeIndirect degenerates to the
     // plain 3a path (whole scene → sGameFbRT → eye), which is exactly what the blur wants.
-    bool useIndirect = (copyIdx >= 0 || sFbSampleThisFrame || sFbTest) && fbTestEnsure();
+    /* Harness disambiguation: with a locked capture, force the RT-from-tex/fbBlit path on the frame
+     * BEFORE the capture, so the captured frame is the first DIRECT frame after a blit — exactly the
+     * state the fbBlit shadow-invalidation must leave correct. Forcing every frame from boot wedges the
+     * first (empty legal-screen) indirect frame on hardware, so the one-shot form is the safe test. */
+    bool forceFb = g_cfg_fbtest && g_cfg_capture_frame >= 0 &&
+                   turokGfxRenderFrame() + 1 == g_cfg_capture_frame;
+    bool fbOk = fbTestEnsure();
+    bool useIndirect = (copyIdx >= 0 || sFbSampleThisFrame || sFbTest || forceFb) && fbOk;
+    if (forceFb) {   // device proof the forced fb path is live
+        char b[144];
+        snprintf(b, sizeof b, "[hw] fbtest f=%d fbe=%d copyIdx=%d sample=%d fbOk=%d useIndirect=%d",
+                 sFrameCounter, (int)gfx_framebuffers_enabled, copyIdx, (int)sFbSampleThisFrame,
+                 (int)fbOk, (int)useIndirect);
+        plat3dsBootLog(b);
+    }
     // Capture THIS frame's scene into sPrevSceneTex (for the NEXT frame's blur) once, on the LEFT eye —
     // a post-frame copy_framebuffer requested it (sPrevSceneCapPending). Mono snapshot (both eyes' blur
     // sample it next frame). Consume the request whether or not the indirect runs this frame.
