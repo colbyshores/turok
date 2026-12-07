@@ -676,6 +676,11 @@ void turokConfigLoad(void)
 #  ifdef TUROK_HW_FBTEST
     g_cfg_fbtest         = TUROK_HW_FBTEST ? 1 : 0;
 #  endif
+    /* Warp instrument: boot straight into a warp id (build-time knob wins over the
+     * on-card cfg, which the appliance cannot rewrite over the network). */
+#  ifdef TUROK_HW_WARP
+    g_cfg_warp           = TUROK_HW_WARP;
+#  endif
 #endif
 
     g_turok_walk_mode = g_cfg_walk_default;   /* seed the run/walk toggle from the saved default */
