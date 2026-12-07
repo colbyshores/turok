@@ -251,11 +251,27 @@ void plat3dsBootLog(const char *msg)
 
 static void plat3dsHarnessDone(void)
 {
-    /* Marker FIRST (the host polls it over :8080 as the positive loop-closure
+    /* Stamp this run's tick into boot.log BEFORE the marker. The host's freshness
+     * proof is "fetched boot.log md5 != pre-run snapshot md5", but a harness run's
+     * log is near-deterministic (two variants differ by one [gbitex] hash line in
+     * ~360), so identical consecutive runs read as STALE even though the run
+     * happened — measured three SOAK_FAILs with 15/15 distinct done ticks. The
+     * tick is unique per run by construction (svcGetSystemTick never repeats), so
+     * a stamped log differs exactly when this run reached Done; an unstamped log
+     * still reads STALE/TIMEOUT as before. Stamp first so the log is final by the
+     * time the marker (the host's poll signal) exists. */
+    const unsigned long long tick = (unsigned long long) svcGetSystemTick();
+    {   FILE *f = fopen(TUROK_BOOTLOG_PATH, "a");
+        if (f) {
+            fprintf(f, "[hw] done tick=%llu\n", tick);
+            fflush(f); fclose(f);
+        }
+    }
+    /* Marker SECOND (the host polls it over :8080 as the positive loop-closure
      * signal; 404-vs-200 is the discriminator), then chain-load the stub. */
     {   FILE *f = fopen(TUROK_HW_DONE_PATH, "w");
         if (f) {
-            fprintf(f, "done tick=%llu\n", (unsigned long long) svcGetSystemTick());
+            fprintf(f, "done tick=%llu\n", tick);
             fflush(f); fclose(f);
         }
     }
