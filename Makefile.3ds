@@ -108,6 +108,11 @@ HW_DEFS := -DTUROK_HW_HARNESS -DTUROK_AUTOQUIT=$(or $(TUROK_AUTOQUIT),90)
 ifdef TUROK_HW_FBTEST
 HW_DEFS += -DTUROK_HW_FBTEST=$(TUROK_HW_FBTEST)
 endif
+# Warp instrument: boot straight into a warp id (config.c's TUROK_HW_WARP baked default),
+# so the appliance can soak a gameplay scene (e.g. 32101, the key intro) unattended.
+ifdef TUROK_HW_WARP
+HW_DEFS += -DTUROK_HW_WARP=$(TUROK_HW_WARP)
+endif
 endif
 PORT_CFLAGS := $(CBASE) $(PORT_INC) -DTUROK_GBI_DL=0 $(HW_DEFS)
 GU_CFLAGS   := $(CBASE) $(GU_INC)
