@@ -1376,7 +1376,9 @@ uint32_t tgfx_native_stage(TGfxMesh m, const TGfxMaterial *mat)
 uint32_t tgfx_native_stage_dyn(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim)
 {
     uint32_t idx;
-    if (v == NULL || mat == NULL || nv < 3) return 0;
+    if (v == NULL || mat == NULL) return 0;
+    if (prim == TGFX_PRIM_LINES) { if (nv < 2) return 0; }
+    else if (nv < 3) return 0;
     if (s_native_count >= TGFX_NATIVE_MAX_DRAWS) return 0;
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
