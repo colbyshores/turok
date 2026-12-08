@@ -359,6 +359,35 @@ static TurokTxidcEntry s_txidc[TUROK_TXIDC_N];
 static unsigned s_txidc_next = 0;
 /* hit rate probe (dev only): logged once per mapping run. */
 static unsigned s_txidc_hit, s_txidc_miss, s_txidc_calls, s_texCalls;
+
+/* Texture residency M1 (docs/TEXTURE_CACHE_WARMING_ROADMAP.md): with `texwarm 1`,
+ * every decoded texture is ALSO adopted under this token — a level-lifetime
+ * owner independent of the cart-cache entry that produced it. Cart eviction
+ * then drops only the cart owner's reference; the GPU image survives until
+ * CTextureLoader__ReleaseWarmedTextures() runs at a level boundary, so the
+ * decode+upload first-use cost is paid once per level instead of once per
+ * eviction. The token is an address: its identity is all that matters. */
+static char s_texwarm_token;
+static unsigned s_texwarm_pins;
+static void turokTexWarmPin(TGfxTex h)
+{
+	if (h != TGFX_NULL && tgfx_owner_adopt_as(&s_texwarm_token, TGFX_RES_TEX, (uint32_t) h))
+		s_texwarm_pins++;
+}
+void CTextureLoader__ReleaseWarmedTextures(void)
+{
+	tgfx_owner_release(&s_texwarm_token);
+#if defined(PLATFORM_3DS)
+	{ extern int g_cfg_debug; extern void plat3dsBootLog(const char *msg);
+	  if (g_cfg_debug && s_texwarm_pins) {
+		int ml = 0, tl = 0; char lb[128];
+		tgfx_resource_stats(&ml, &tl);
+		snprintf(lb, sizeof lb, "[texwarm] level pin released: pins=%u liveTex(pre-flush)=%d", s_texwarm_pins, tl);
+		plat3dsBootLog(lb);
+	  } }
+#endif
+	s_texwarm_pins = 0;
+}
 static TurokTxidcEntry *turokTxidcLookup(const void *set, int bmp, int pal, int w, int h, int fmt)
 {
     unsigned i;
@@ -784,6 +813,9 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 			turokNativeDecodeTexture(&isTextureSet, nBitmap, nPalette, (const void *)pThis->m_rpTextureSet);
 #endif
 			tgfx_owner_end();
+			/* M1 pin: keep this texture resident for the level's lifetime
+			 * (see s_texwarm_token above). No-op unless `texwarm 1`. */
+			{ extern int g_cfg_texwarm; if (g_cfg_texwarm) turokTexWarmPin(g_turok_native_tex); }
 		}
 #endif
 

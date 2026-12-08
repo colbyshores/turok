@@ -43,6 +43,7 @@ void		CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 												 unsigned int TileFlagsU, unsigned int TileFlagsV,
 												 unsigned int Shift);
 void		CTextureLoader__InvalidateTextureCache();
+void		CTextureLoader__ReleaseWarmedTextures(void);	/* M1: drop the level-lifetime texture pin (docs/TEXTURE_CACHE_WARMING_ROADMAP.md) */
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TEXTLOAD

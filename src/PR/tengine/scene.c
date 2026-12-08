@@ -189,6 +189,9 @@ void CScene__Construct(CScene *pThis, int nWarpID)
 
 void CScene__Destruct(CScene *pThis)
 {
+#ifdef PLATFORM_PORT
+	CTextureLoader__ReleaseWarmedTextures();	/* M1: level-lifetime texture pin ends with the scene */
+#endif
 	CCartCache__Destruct(&pThis->m_Cache);
 }
 
@@ -1116,6 +1119,9 @@ void CScene__RequestLevel(CScene *pThis, int nLevel)
 {
 	CIndexedSet isLevels;
 
+#ifdef PLATFORM_PORT
+	CTextureLoader__ReleaseWarmedTextures();	/* M1: a new level starts with an empty pin; its textures re-pin as they decode */
+#endif
 	ASSERT(pThis->m_pceLevelsIndex);
 
 	// invalidate pointers
