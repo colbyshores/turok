@@ -22,7 +22,7 @@ supplies their own ROM. No game data is in either repo.
 |---|---|
 | `colbyshores/turok-3ds` (origin, **PRIVATE**) | Main development repo. `master` = native-renderer tree. `hw-soak` = protected hardware-test harness branch (never merge into `master`, never copy its files into `master`; see `AGENTS.md`). |
 | `colbyshores/turok-port` (upstream remote, PUBLIC) | `master` mirrors turok-3ds master; `legacy-port` is the preserved snapshot of the former GBI/Fast3D port. Ask before deleting it. |
-| `feat/texture-cache-warming` (origin, private) | Current work branch, off `master` 9729115. 4 commits ahead: spec `27fc641`, M1 `fd6df36`, M2a `30e0ede`, M2 `0275446`. |
+| `feat/texture-cache-warming` (origin, private) | Current work branch, off `master` 9729115. Spec `27fc641`, M1 `fd6df36`, M2a `30e0ede`, M2 `0275446`, handoff `5cc5c37`, then M2b: pin fix `ec2f9ff`, instrument+census `3760ad3`, O(1) registry `25d20a4`, identity index `26560a7`, level warm `17ebc9d`, Old-3DS heap fix `3118def` (+ docs). The M2b commits are local until pushed. |
 | Local worktrees | Main tree `/mnt/nas/Development/turok` on `exp/native-drawstate` at `665ad42` — **has the user's uncommitted work in `control.c`/`tmove.c` and compacted `CLAUDE.md`/`AGENTS.md`; do not touch, stash, or commit it.** Roadmap worktree: `/tmp/kilo/wt_texture`. |
 
 Merged history that matters: `07ea72f` merged `exp/proven-fixes` into
@@ -122,35 +122,34 @@ global warm is not a benefit at default budget. **`texwarm` stays
 default-off.** ~3 s watchdog stall flags during warm also show the
 step must be time-boxed, not whole-set.
 
-### Next: M2b — level-used enumeration (the blocking milestone)
+### M2b — DONE (2026-12-08). Verdict: correct, safe, no gameplay benefit
 
-Warm only what the level draws. Required work:
+Full record: `docs/TEXTURE_CACHE_WARMING_ROADMAP.md` § M2b and each commit
+message. In brief:
 
-1. **Geometry-block parse for used sets.** No existing code enumerates
-   used sets; build it from the chain that draw already uses: level
-   grid sections (`CScene` grid-sections index) → static/simple
-   instance lists → object indices → per-object geometry blocks →
-   `CGameSection.m_nTextureSet` (taken in `CGameObject__...Take...`,
-   `romstruc.c:5136`; object texture loader construction at
-   `romstruc.c:5108`). Include the sky set (`CART_LEVEL_isSkyTextureSet`,
-   loader built in `CScene__LevelIndexReceived`, scene.c:1205) and
-   particle-effect sets (`particle.c:1554` `ConstructFromIndex` from
-   the effect's `m_nTextureSet`). Dedup set indices.
-2. **Time-boxed warm step.** Replace one-set-per-frame with a tick
-   budget per frame (`plat3dsTick` delta, harness code already uses
-   the pattern), so no warm step can produce the ~3 s stalls measured
-   in M2. Warm (bitmap × palette) per set; particles only ever use
-   palette 0 (`particle.c:2755`).
-3. **Eviction-heavy acceptance scene.** All appliance tests so far are
-   stationary warps (no eviction, tiny working sets: 33–46 misses).
-   M2b's proof needs a traversal/level-transition run where cart
-   blocks actually evict: expect `[txidc]` misses concentrated in the
-   warm window, flat afterwards, and no `C3D_TexInit FAILED`. Use
-   warps 0 and 2000 plus at least one transition; judge `[txidc]`,
-   `[texwarm]`, `[texcensus]` and present intervals from boot.log.
-4. Only after that A/B shows a real win, discuss flipping the
-   `texwarm` default. Budget remains `texwarm_budget_kb` on
-   `tgfx_tex_bytes_live()`.
+- **Fixed on the way:** M1's pin never pinned. It recorded the reference
+  without counting it, so a cart eviction freed the image and the level
+  release decremented a reused slot. Fixed by `tgfx_tex_retain_as`, with
+  ownertest clause 4.
+- **What landed:**
+  - level-used enumeration, gated bit-for-bit against an offline model
+    (`tools/texwarm_census.py`, `tools/texwarm_gate.sh`; 8/8 levels, also
+    on hardware);
+  - footprint-distance order and a time-boxed step (`texwarm_step_us`);
+  - an O(1) content-hash registry lookup and an identity → resident
+    index, each justified by a counter;
+  - an Old-3DS main-heap fragmentation fix (10 MB main heap; the warm
+    used to exhaust it, `nomem=` / `fail=`).
+- **Appliance A/B** (warps 0 and 2000, patrol): presents do not move
+  beyond noise. First-use texture decode costs ≤ 9 ms in a sampled frame
+  against 33–300 ms frames, while the warm costs ~3.6 s of CPU and
+  8.4 MB of FCRAM. **`texwarm` stays default-off. The 3DS slowdown is
+  not texture-bound.**
+- **Not covered:** an in-session level transition (no scripted trigger
+  exists) and a long eviction-heavy route.
+- **Instruments now on `[txidc]`:** `res= ihit= scan= ixfix= tex=
+  bytes= nomem=`. Host: `TUROK_TEXSTATS=1`. `[texwarm]` adds
+  enum/heap/warm lines.
 
 ### Then: M3 pack-ready lookup, M4 512×512
 
@@ -189,6 +188,12 @@ Warm only what the level draws. Required work:
   proven far-depth-clear replacement.
 - The decode ring keys on the texture-set ROM **pointer** (stable per
   set); any SD/RomFS pack must key on the input FNV, never the pointer.
+- `CTextureLoader__WarmOne` saves/restores `g_turok_native_tex`. Not
+  observable in goldens (a scratch build without it was also 16/16), but
+  kept so the warm leaves engine state as it found it.
+- The Old 3DS main heap is 10 MB. Anything that holds many small buffers
+  for a level's lifetime must be measured with the `[texwarm] heap` /
+  `nomem=` instruments on the appliance; the host never shows it.
 
 ## 7. How to build and test
 
@@ -206,7 +211,18 @@ target that fails on missing fast3d includes. `build_port.sh` is the
 real host build (it force-recompiles; NFS timestamps defeat `make`).
 
 Hardware appliance (Old 3DS, 192.168.4.167, netload autoboot; slider
-state matters — mono vs stereo changed results historically):
+state matters — mono vs stereo changed results historically).
+Simpler overlay used for M2b (instead of cherry-picks): the harness is
+exactly `git diff 9729115 exp/proven-fixes -- Makefile.3ds
+docs/gbi-free/HW_SOAK_HARNESS.md port/fast3d/gfx_3ds.c port/src/config.c
+port/src/sys_3ds.c port/src/turok_main.c tools/hw_cycle.sh
+tools/hw_guard.sh` (includes the `[hwtime]` block), applied with
+`git apply -3` to a detached worktree. Add the scratch `TUROK_HW_TEXWARM`
+/ `TUROK_HW_FAKEINPUT` forwards, and in the scratch tree mute the
+`debug`-gated `[nattx]` line and the registry verification scan under
+`nocensus`. The harness forces `debug 1`, and an SD line per new texture
+biases a warm arm. The guard needs `run-data/HARDWARE_ALLOWED` in the
+main checkout; only the owner creates it.
 
 ```sh
 # scratch tree ONLY (never push it): detached worktree at the branch tip,

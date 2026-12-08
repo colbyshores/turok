@@ -157,6 +157,62 @@ before any warm-by-default discussion. The two ~3 s watchdog stall
 flags per warm run also say the per-frame step must be time-boxed,
 not one whole set, when M2b lands.
 
+### M2b — level-used warm (DONE; measured verdict: no gameplay benefit)
+Commits `ec2f9ff`, `3760ad3`, `25d20a4`, `26560a7`, `17ebc9d`, `3118def`
+on this branch; each message carries its own data. In order:
+
+* **Pin fix (`ec2f9ff`).** M1's pin recorded the reference without
+  counting it, so cart eviction still freed "pinned" images and the level
+  release decremented reused slots. `tgfx_tex_retain_as` + ownertest
+  clause 4 (FAIL before, PASS after).
+* **Model first (`3760ad3`).** `tools/texwarm_census.py` walks level →
+  instances → objects → sections → `m_nTextureSet` offline. It covers
+  every texture a 3000-frame patrol decodes except the held weapon
+  (loaded by type) and particles (runtime-spawned, 10 MB globally).
+  Level populations are 8–12.6 MB, above the default budget, so order
+  matters. Footprint-distance order covered 90% of a patrol's in-level
+  textures in ~1.1 MB; index order needed 3.3–4.7 MB.
+* **Two costs any large warm pays (`25d20a4`, `26560a7`).** The registry
+  lookup was a linear scan on every texture switch (~8,500 slot
+  visits/frame in traversal with a warm), so it now uses an O(1) hash
+  index. Pinned textures that overflowed the 256-entry ring re-decoded on
+  first use (`res=134`), so an identity → resident index now answers
+  before the ring.
+* **The warm (`17ebc9d`).** `src/PR/tengine/texwarm.c` walks the level
+  from the in-RAM cart (private RNC, never the cart cache), orders by
+  footprint distance from the player, and warms one texture per sub-step
+  inside a `texwarm_step_us` box (default 3000). `tools/texwarm_gate.sh`
+  gates the C order against the Python model: 8/8 levels, identical
+  digests, also on hardware.
+* **Old 3DS heap (`3118def`).** The main heap is 10 MB on the appliance.
+  Ring stores of every warm decode, plus per-block malloc/free, grew the
+  arena from 3.4 to 8.4 MB (3.85 MB fragmented), and 55 decodes failed
+  (`nomem=`). Fix: no ring store under `texwarm 1` (the identity index
+  supersedes it), and grow-only scratch slots. After the fix: 0 failures,
+  arena 4.2 MB, warm result identical to host.
+
+**Measured outcome (appliance, Old 3DS, fakeinput-7 patrol, 90 s, all
+SOAK_OK/FRESH).**
+
+| | warp 0 off | warp 0 on | warp 2000 off | warp 2000 on |
+|---|---|---|---|---|
+| present p50 / p90 / p95 (ms) | 47 / 150 / 267 | 49 / 117 / 268 | 67 / 151 / 166 | 50 / 150 / 166 |
+| gameplay first-use decodes (90 s) | 27 | 0 | 6 | 0 |
+| worst sampled `texd` per frame (ms) | 8–9 | 2 | 9 | 1 |
+
+The warm itself costs ~3.4 ms per texture on an Old 3DS: about 3.6 s of
+CPU over ~700 frames, plus 8.4 MB of FCRAM. First-use texture cost in
+these scenes is single-digit ms against 33–300 ms frames, and present
+distributions do not move beyond noise. **`texwarm` stays default-off**,
+and **the 3DS slowdown is not texture-bound**: the ≥500 ms frames sit in
+`upd`/`replay`, the simulation series' territory (handoff §4).
+
+Not covered: an in-session level transition (no scripted trigger
+exists), and a longer, eviction-heavy route. 90 s patrols showed few
+misses in both arms. If a future scene shows texture stalls, this
+machinery is ready and gated. Until then, don't extend warming (no
+streaming worker).
+
 ### M3 — pack-ready lookup seam
 Insert replacement lookup at exactly one point: in
 `turokNativeDecodeTexture`, before the C decode, query the pack provider
