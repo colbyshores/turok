@@ -359,6 +359,10 @@ static TurokTxidcEntry s_txidc[TUROK_TXIDC_N];
 static unsigned s_txidc_next = 0;
 /* hit rate probe (dev only): logged once per mapping run. */
 static unsigned s_txidc_hit, s_txidc_miss, s_txidc_calls, s_texCalls;
+/* M2b instrument: ring misses whose decoded content was ALREADY GPU-resident (registry hit).
+ * Each one is a full decode + content hash spent to rediscover an image the GPU still holds -
+ * the work an identity -> resident-image index would remove. */
+static unsigned s_txidc_resident;
 
 /* Texture residency M1 (docs/TEXTURE_CACHE_WARMING_ROADMAP.md): with `texwarm 1`,
  * every decoded texture is ALSO adopted under this token — a level-lifetime
@@ -522,16 +526,30 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	 * ablation: 16/16 scenes identical). */
 	{ TurokTxidcEntry *e = NULL;
 	  s_txidc_calls++;
-#ifdef PLATFORM_3DS
-	  { extern int turokGfxRenderFrame(void); extern void plat3dsBootLog(const char *msg);
+	  /* [txidc] line, 1 per 100 render frames. 3DS: boot.log (always, as before). Host:
+	   * stderr when TUROK_TEXSTATS is set (roadmap M2b instrument — host runs need the same
+	   * counters to A/B the warm pass without the appliance). scan= is the cumulative
+	   * registry-lookup slot visits (tgfx_tex_scan_steps), tex=/bytes= the live GPU set. */
+	  { extern int turokGfxRenderFrame(void);
 	    static int lastRf = -1; int rf = turokGfxRenderFrame();
-	    if (rf >= 0 && (rf % 100) == 0 && rf != lastRf) {
-	        char lb[128]; lastRf = rf;
-	        /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
-	        plat3dsBootLog(lb);
-	    } }
+#ifndef PLATFORM_3DS
+	    static int s_hoststats = -1;
+	    if (s_hoststats < 0) s_hoststats = getenv("TUROK_TEXSTATS") != NULL;
+	    if (s_hoststats)
 #endif
+	    if (rf >= 0 && (rf % 100) == 0 && rf != lastRf) {
+	        char lb[192]; int ml = 0, tl = 0; lastRf = rf;
+	        tgfx_resource_stats(&ml, &tl);
+	        /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
+	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u totalLT=%u scan=%u tex=%d bytes=%u",
+	                 rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_txidc_resident, s_texCalls,
+	                 tgfx_tex_scan_steps(), tl, tgfx_tex_bytes_live());
+#ifdef PLATFORM_3DS
+	        { extern void plat3dsBootLog(const char *msg); plat3dsBootLog(lb); }
+#else
+	        fprintf(stderr, "%s\n", lb);
+#endif
+	    } }
 #ifndef TUROK_HW_TXIDC_OFF
 	  e = turokTxidcLookup(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format);
 #endif
@@ -720,6 +738,8 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 
 	/* The pre-swizzled key is armed only for the duration of this create (the upload consumes it,
 	 * and it is cleared here too so a later create can never inherit a stale key). */
+	if (tgfx_tex_alive(tgfx_tex_lookup(hash)))
+		s_txidc_resident++;	/* M2b instrument (see s_txidc_resident) */
 	g_tgfx_pending_bake_key = s_swzwant ? (unsigned long long) bakeKey : 0ULL;
 	g_turok_native_tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
 	g_tgfx_pending_bake_key = 0;

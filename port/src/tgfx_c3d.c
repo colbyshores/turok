@@ -1218,10 +1218,18 @@ int tgfx_c3d_tex_gpu(TGfxTex h, const void **tex, float *us, float *vs)
     if (vs) *vs = s_textures[i].vs;
     return 1;
 }
+/* Texture-path instrument (roadmap M2b): slots visited by the content-hash lookup. The
+ * scan is linear in s_ntex and runs on EVERY create (~200 texture switches per rendered
+ * frame), so its cost grows with the number of live textures - exactly what a load-time
+ * warm raises. Read-only counter; reported on the [txidc] line. */
+static unsigned s_tex_scan_steps;
+unsigned tgfx_tex_scan_steps(void) { return s_tex_scan_steps; }
 TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
     if (content_hash == 0) return TGFX_NULL;
-    for (int i = 0; i < s_ntex; i++)
+    for (int i = 0; i < s_ntex; i++) {
+        s_tex_scan_steps++;
         if (s_textures[i].used && s_textures[i].hash == content_hash) return (TGfxTex)(i + 1);
+    }
     return TGFX_NULL;
 }
 int tgfx_tex_alive(TGfxTex h) {
