@@ -559,7 +559,29 @@ int tgfx_owner_selftest(void)
     OWN_CHECK(m1 == m0 && t1 == t0, "re-adopt: after release %d mesh / %d tex left (want 0/0)",
               m1 - m0, t1 - t0);
 
-    fprintf(stderr, "[ownertest] 5 checks, %d failure(s) -> %s\n", own_fail, own_fail ? "FAIL" : "PASS");
+    /* (4) a PIN (second owner adopted after the fact, the texwarm level token) must keep the
+     * texture alive when the creating owner is evicted, and the pin's own release must take it
+     * down. This is the eviction case texwarm M1 exists for: the cart owner goes first. */
+    {
+        static char kPin = 3;
+        static const uint64_t kPinHash = 0x0000aced0000f00dULL;
+        TGfxTex h;
+        tgfx_owner_begin(&kOwnerA);
+        h = tgfx_tex_create(1, 1, TGFX_TF_RGBA32, vtx, kPinHash);
+        tgfx_owner_end();
+        OWN_CHECK(tgfx_tex_retain_as(&kPin, h) == 1, "pin: retain of a live texture refused (h=%u)", (unsigned) h);
+        tgfx_owner_release(&kOwnerA);                             /* cart-cache eviction */
+        tgfx_owner_flush();
+        tgfx_resource_stats(&m1, &t1);
+        OWN_CHECK(t1 - t0 == 1 && tgfx_tex_lookup(kPinHash) == h,
+                  "pin: evicting the creating owner destroyed a pinned texture (%d left, want 1)", t1 - t0);
+        tgfx_owner_release(&kPin);                                /* level change */
+        tgfx_owner_flush();
+        tgfx_resource_stats(&m1, &t1);
+        OWN_CHECK(t1 == t0, "pin: releasing the pin left %d texture(s) (want 0)", t1 - t0);
+    }
+
+    fprintf(stderr, "[ownertest] 8 checks, %d failure(s) -> %s\n", own_fail, own_fail ? "FAIL" : "PASS");
     return own_fail;
 }
 

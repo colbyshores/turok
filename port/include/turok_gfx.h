@@ -516,6 +516,7 @@ void tgfx_owner_end(void);
 void tgfx_owner_release(const void *owner); /* the owner's block left the cart cache */
 int  tgfx_owner_adopt(int kind, uint32_t handle);  /* 1 = first time this owner holds it */
 int  tgfx_owner_adopt_as(const void *owner, int kind, uint32_t handle);  /* adopt under an explicit owner, restoring the current one */
+int  tgfx_tex_retain_as(const void *owner, TGfxTex h);  /* adopt_as + count the reference (a pin that survives the creator's eviction); 1 = newly held */
 int  tgfx_owner_selftest(void);   /* TUROK_NATIVE_OWNERTEST=1: falsifiable ownership contract */
 void tgfx_resource_stats(int *mesh_live, int *tex_live);  /* live handles (leak probe) */
 unsigned tgfx_tex_bytes_live(void);  /* GPU bytes of live textures (POT-padded, mip chain included) — the texwarm budget meter */

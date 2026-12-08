@@ -366,12 +366,17 @@ static unsigned s_txidc_hit, s_txidc_miss, s_txidc_calls, s_texCalls;
  * then drops only the cart owner's reference; the GPU image survives until
  * CTextureLoader__ReleaseWarmedTextures() runs at a level boundary, so the
  * decode+upload first-use cost is paid once per level instead of once per
- * eviction. The token is an address: its identity is all that matters. */
+ * eviction. The token is an address: its identity is all that matters.
+ * ★ The pin must COUNT its reference (tgfx_tex_retain_as), not merely record it: the M1
+ * original used a bare tgfx_owner_adopt_as, so the creating cart owner's eviction still
+ * dropped refs 1 -> 0 and freed the "pinned" image, and the level release later decremented
+ * whatever texture had reused the slot. Stationary appliance runs never evict, so it went
+ * unseen; ownertest clause 4 reproduces it (FAIL before, PASS after). */
 static char s_texwarm_token;
 static unsigned s_texwarm_pins;
 static void turokTexWarmPin(TGfxTex h)
 {
-	if (h != TGFX_NULL && tgfx_owner_adopt_as(&s_texwarm_token, TGFX_RES_TEX, (uint32_t) h))
+	if (h != TGFX_NULL && tgfx_tex_retain_as(&s_texwarm_token, h))
 		s_texwarm_pins++;
 }
 static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId);	/* defined below */
@@ -410,7 +415,14 @@ int CTextureLoader__WarmAllTextures(CTextureLoader *pThis, unsigned budgetBytes)
 				CIndexedSet__Destruct(&isTextureSet);
 				return -1;
 			}
+			/* Decode UNDER the level token: a create with no current owner leaves its
+			 * creation reference unowned (never released). With the token current the
+			 * creation ref is the token's ledgered one, and the pin below is a no-op
+			 * for new textures (same owner) while still counting a reference on a
+			 * texture another owner created earlier. */
+			tgfx_owner_begin(&s_texwarm_token);
 			turokNativeDecodeTexture(&isTextureSet, b, p, (const void *) pThis->m_rpTextureSet);
+			tgfx_owner_end();
 			turokTexWarmPin(g_turok_native_tex);
 		}
 	CIndexedSet__Destruct(&isTextureSet);

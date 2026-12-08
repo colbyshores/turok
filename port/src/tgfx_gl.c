@@ -1115,6 +1115,20 @@ int tgfx_tex_alive(TGfxTex h) {
     return i >= 0 && i < s_ntex && s_textures[i].used;
 }
 /* GPU-byte meter (roadmap M2): GL textures are unpadded w*h RGBA8, no mip chain. */
+/* Retain a live texture under an explicit owner (texwarm pin). The ledger contract
+ * (tgfx_common.c, tgfx_owner_adopt): an adopt that returns 1 is a NEW reference the backend
+ * must count, because the owner's eventual release drops exactly one. A bare
+ * tgfx_owner_adopt_as() records the reference without counting it, so the creating owner's
+ * eviction still frees the image and the later pin release decrements whatever texture then
+ * occupies that slot (ownertest clause 4). Same idiom as the frame-owner adopt in the C3D
+ * draw path. Returns 1 when this owner newly holds the texture. */
+int tgfx_tex_retain_as(const void *owner, TGfxTex h) {
+    int i = (int) h - 1;
+    if (i < 0 || i >= s_ntex || !s_textures[i].used) return 0;
+    if (!tgfx_owner_adopt_as(owner, TGFX_RES_TEX, (uint32_t) h)) return 0;
+    s_textures[i].refs++;
+    return 1;
+}
 unsigned tgfx_tex_bytes_live(void) {
     unsigned total = 0;
     for (int i = 0; i < s_ntex; i++)
