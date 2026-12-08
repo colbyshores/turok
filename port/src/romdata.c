@@ -178,6 +178,10 @@ int romdataInit(void)
  * host pointer on the -m32 build); copy nbytes to dst. Mirrors cart.c's WIN32 memcpy. */
 extern u8 _staticSegmentRomEnd[];
 static int s_dma_calls = 0;
+/* Size of the in-RAM cart blob at _staticSegmentRomStart: the bound a direct reader of ROM
+ * addresses (texwarm M2b's private level walk) checks every block against. */
+u32 turokCartBytes(void) { return TUROK_CARTDATA_SIZE; }
+
 void romPiRead(void *dst, u32 devAddr, u32 nbytes)
 {
     uintptr_t base = (uintptr_t)_staticSegmentRomStart;

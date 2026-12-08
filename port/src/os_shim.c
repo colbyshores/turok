@@ -102,6 +102,15 @@ static void port_mono(struct timespec *ts)
 static void port_mono(struct timespec *ts) { clock_gettime(CLOCK_MONOTONIC, ts); }
 #endif
 
+/* Monotonic microseconds on the frame-pacing clock (ARM11 system tick on 3DS), for game-side
+ * time boxes (texwarm M2b's per-frame warm budget) that must not include <3ds.h>. */
+unsigned long long turokMonoUs(void)
+{
+    struct timespec ts;
+    port_mono(&ts);
+    return (unsigned long long) ts.tv_sec * 1000000ULL + (unsigned long long) ts.tv_nsec / 1000ULL;
+}
+
 /* PORT: nanosecond sleep for the frame-pacing cap. On 3DS use the kernel sleep directly
  * (newlib's nanosleep is not reliably wired); elsewhere nanosleep. */
 #ifdef PLATFORM_3DS

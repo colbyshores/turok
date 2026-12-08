@@ -44,7 +44,8 @@ void		CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 												 unsigned int Shift);
 void		CTextureLoader__InvalidateTextureCache();
 void		CTextureLoader__ReleaseWarmedTextures(void);	/* M1: drop the level-lifetime texture pin (docs/TEXTURE_CACHE_WARMING_ROADMAP.md) */
-int			CTextureLoader__WarmAllTextures(CTextureLoader *pThis, unsigned budgetBytes);	/* M2: warm one set (1 done / 0 not resident / -1 budget) */
+int			CTextureLoader__WarmOne(void *pSetData, int nBitmap, int nPalette, const void *setId);	/* M2b: warm+pin one texture of an in-memory set (1 = resident) */
+int			CTextureLoader__WarmSetCounts(void *pSetData, int *pnBitmaps, int *pnPalettes);	/* M2b: bitmap/palette counts (0 = no format) */
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TEXTLOAD

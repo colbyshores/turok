@@ -2,6 +2,9 @@
 
 #include "cppu64.h"
 #include "scene.h"
+#ifdef PLATFORM_PORT
+#include "texwarm.h"   /* roadmap M2b: level-used texture warm */
+#endif
 #include "cartdir.h"
 #include "tengine.h"
 #include "mattable.h"
@@ -191,6 +194,7 @@ void CScene__Destruct(CScene *pThis)
 {
 #ifdef PLATFORM_PORT
 	CTextureLoader__ReleaseWarmedTextures();	/* M1: level-lifetime texture pin ends with the scene */
+	TexWarm_LevelReset();	/* M2b: drop the warm walk's private buffers */
 #endif
 	CCartCache__Destruct(&pThis->m_Cache);
 }
@@ -1123,65 +1127,6 @@ void CScene__LevelsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CScene__RequestLevel(pThis, pThis->m_nLevel);
 }
 
-#ifdef PLATFORM_PORT
-/* Roadmap M2 warm driver state: one set per CScene__Draw call, walking the
- * global texture-sets index. Enumeration source note: the index is global
- * (every set in the cart), not level-filtered — a level-used filter needs a
- * geometry-block parse that does not exist yet, so the FCRAM budget
- * (texwarm_budget_kb) is what bounds the pass, and M1's pin covers any set
- * the budget leaves behind. Reset at every level change. */
-static CTextureLoader s_warmLoader;
-static int s_warmSet = 0, s_warmDone = 1, s_warmSetsDone = 0, s_warmBudgetStop = 0;
-
-static void CScene__WarmStep(CScene *pThis)
-{
-	CIndexedSet isSets;
-	int nSets, r;
-	extern int g_cfg_texwarm_budget_kb;
-
-	if (!pThis->m_pceTextureSetsIndex)
-		return;
-	CIndexedSet__ConstructFromRawData(&isSets,
-									  CCacheEntry__GetData(pThis->m_pceTextureSetsIndex),
-									  FALSE);
-	nSets = CIndexedSet__GetBlockCount(&isSets);
-	if (s_warmSet >= nSets)
-	{
-		CIndexedSet__Destruct(&isSets);
-		s_warmDone = 1;
-#if defined(PLATFORM_3DS)
-		{ extern int g_cfg_debug; extern void plat3dsBootLog(const char *msg);
-		  if (g_cfg_debug) { char lb[128]; snprintf(lb, sizeof lb, "[texwarm] warm pass done: sets=%d/%d bytes=%u budgetStop=%d", s_warmSetsDone, nSets, tgfx_tex_bytes_live(), s_warmBudgetStop); plat3dsBootLog(lb); } }
-#endif
-		return;
-	}
-	CTextureLoader__ConstructFromIndex(&s_warmLoader, &isSets,
-									   CCacheEntry__GetRequestedAddress(pThis->m_pceTextureSetsIndex),
-									   s_warmSet);
-	CIndexedSet__Destruct(&isSets);
-
-	if (!s_warmLoader.m_pceTextureSet)
-		CTextureLoader__RequestTextureSet(&s_warmLoader, &pThis->m_Cache, "Warm Texture Set");
-
-	r = CTextureLoader__WarmAllTextures(&s_warmLoader,
-										(unsigned) max(0, g_cfg_texwarm_budget_kb) * 1024u);
-	if (r == 1)
-	{
-		s_warmSetsDone++;
-		s_warmSet++;
-	}
-	else if (r == -1)
-	{
-		s_warmBudgetStop = 1;
-		s_warmDone = 1;
-#if defined(PLATFORM_3DS)
-		{ extern int g_cfg_debug; extern void plat3dsBootLog(const char *msg);
-		  if (g_cfg_debug) { char lb[128]; snprintf(lb, sizeof lb, "[texwarm] warm pass budget stop at set %d: bytes=%u budgetKB=%d", s_warmSet, tgfx_tex_bytes_live(), g_cfg_texwarm_budget_kb); plat3dsBootLog(lb); } }
-#endif
-	}
-	/* r == 0: the set block is still streaming in; retry next frame. */
-}
-#endif /* PLATFORM_PORT */
 
 void CScene__RequestLevel(CScene *pThis, int nLevel)
 {
@@ -1189,7 +1134,7 @@ void CScene__RequestLevel(CScene *pThis, int nLevel)
 
 #ifdef PLATFORM_PORT
 	CTextureLoader__ReleaseWarmedTextures();	/* M1: a new level starts with an empty pin; its textures re-pin as they decode */
-	s_warmSet = 0; s_warmSetsDone = 0; s_warmBudgetStop = 0; s_warmDone = 0;	/* M2: restart the warm walk for the new level */
+	TexWarm_LevelReset();	/* M2b: restart the level-used warm (texwarm.c) for the new level */
 #endif
 	ASSERT(pThis->m_pceLevelsIndex);
 
@@ -2740,9 +2685,9 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		cache_is_valid = TRUE;
 
 #ifdef PLATFORM_PORT
-		/* M2 warm step: once per drawn frame until the index walk finishes
-		 * (runs during the warp fade / opening seconds, before combat). */
-		{ extern int g_cfg_texwarm; if (g_cfg_texwarm && !s_warmDone) CScene__WarmStep(pThis); }
+		/* M2b warm step (texwarm.c): once per drawn frame, bounded by texwarm_step_us of wall
+		 * time - level-used sets, nearest footprint first, until done or texwarm_budget_kb. */
+		{ extern int g_cfg_texwarm; if (g_cfg_texwarm) TexWarm_Step(pThis); }
 #endif
 
       // attatch to usInstances

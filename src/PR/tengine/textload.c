@@ -469,56 +469,60 @@ static void turokTexWarmPin(TGfxTex h)
 }
 static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId);	/* defined below */
 
-/* Roadmap M2 warm step for one texture set: decode+create every
- * (bitmap, palette) combination and pin each under the level token, so the
- * whole set is GPU-resident before gameplay first asks for it. Budget is the
- * live GPU-byte meter (tgfx_tex_bytes_live): once resident bytes reach it,
- * warming stops for this level (M1 pin still covers the rest on first use).
- * Returns 1 = set fully warmed, 0 = set block not resident yet (retry),
- * -1 = budget reached. */
-int CTextureLoader__WarmAllTextures(CTextureLoader *pThis, unsigned budgetBytes)
+/* Roadmap M2b warm primitive (driven by texwarm.c): decode + create ONE (bitmap, palette) of a
+ * texture set the caller holds in memory (decompressed privately, not through the cart cache),
+ * with the level token as the CURRENT owner (so the creation reference is the token's ledgered
+ * one), then pin it (identity index record). `setId` must be the ROM address the draw path uses
+ * as m_rpTextureSet, so the ring/identity keys match what gameplay later asks for.
+ * The engine's published texture (g_turok_native_tex) is saved and restored: the warm runs in
+ * the middle of CScene__Draw, and a later draw whose texture-cache statics say "unchanged" would
+ * otherwise publish the warm's texture instead of its own.
+ * Returns 1 when the texture is GPU-resident afterwards. */
+int CTextureLoader__WarmOne(void *pSetData, int nBitmap, int nPalette, const void *setId)
 {
 #ifdef PLATFORM_PORT
-	CIndexedSet isTextureSet;
-	CTextureInfo info;
-	int b, p, np;
+	CIndexedSet	isTextureSet;
+	TGfxTex		saved = g_turok_native_tex, h;
 
-	if (!pThis->m_pceTextureSet)
-		return 0;
-	CIndexedSet__ConstructFromRawData(&isTextureSet,
-									  CCacheEntry__GetData(pThis->m_pceTextureSet),
-									  FALSE);
-	CTextureLoader__GetTextureInfo(pThis, &info);
-	if (!info.m_pFormat || info.m_nBitmaps <= 0)
-	{
-		CIndexedSet__Destruct(&isTextureSet);
-		return 1;
-	}
-	np = info.m_nPalettes ? info.m_nPalettes : 1;
-	for (b = 0; b < info.m_nBitmaps; b++)
-		for (p = 0; p < np; p++)
-		{
-			if (tgfx_tex_bytes_live() >= budgetBytes)
-			{
-				CIndexedSet__Destruct(&isTextureSet);
-				return -1;
-			}
-			/* Decode UNDER the level token: a create with no current owner leaves its
-			 * creation reference unowned (never released). With the token current the
-			 * creation ref is the token's ledgered one, and the pin below is a no-op
-			 * for new textures (same owner) while still counting a reference on a
-			 * texture another owner created earlier. */
-			tgfx_owner_begin(&s_texwarm_token);
-			turokNativeDecodeTexture(&isTextureSet, b, p, (const void *) pThis->m_rpTextureSet);
-			tgfx_owner_end();
-			turokTexWarmPin(g_turok_native_tex);
-		}
+	CIndexedSet__ConstructFromRawData(&isTextureSet, pSetData, FALSE);
+	tgfx_owner_begin(&s_texwarm_token);
+	turokNativeDecodeTexture(&isTextureSet, nBitmap, nPalette, setId);
+	tgfx_owner_end();
+	h = g_turok_native_tex;
+	turokTexWarmPin(h);
 	CIndexedSet__Destruct(&isTextureSet);
-	return 1;
+	g_turok_native_tex = saved;
+	return tgfx_tex_alive(h);
 #else
-	(void) pThis; (void) budgetBytes;
-	return 1;
+	(void) pSetData; (void) nBitmap; (void) nPalette; (void) setId;
+	return 0;
 #endif
+}
+
+/* Bitmap / palette counts of a texture set held in memory - the same reads
+ * CTextureLoader__GetTextureInfo makes. Returns 0 for a set without a format block. */
+int CTextureLoader__WarmSetCounts(void *pSetData, int *pnBitmaps, int *pnPalettes)
+{
+	CIndexedSet	isTextureSet, isBitmaps, isPalettes;
+	int			ok = 0;
+
+	*pnBitmaps = *pnPalettes = 0;
+	CIndexedSet__ConstructFromRawData(&isTextureSet, pSetData, FALSE);
+	if (CIndexedSet__GetBlockCount(&isTextureSet) > CART_TEXTURESET_isPalettes
+		&& CIndexedSet__GetBlock(&isTextureSet, CART_TEXTURESET_format))
+	{
+		CIndexedSet__ConstructFromRawData(&isBitmaps,
+										  CIndexedSet__GetBlock(&isTextureSet, CART_TEXTURESET_isBitmaps), FALSE);
+		CIndexedSet__ConstructFromRawData(&isPalettes,
+										  CIndexedSet__GetBlock(&isTextureSet, CART_TEXTURESET_isPalettes), FALSE);
+		*pnBitmaps = CIndexedSet__GetBlockCount(&isBitmaps);
+		*pnPalettes = CIndexedSet__GetBlockCount(&isPalettes);
+		CIndexedSet__Destruct(&isBitmaps);
+		CIndexedSet__Destruct(&isPalettes);
+		ok = 1;
+	}
+	CIndexedSet__Destruct(&isTextureSet);
+	return ok;
 }
 
 void CTextureLoader__ReleaseWarmedTextures(void)
