@@ -521,6 +521,7 @@ int  tgfx_owner_selftest(void);   /* TUROK_NATIVE_OWNERTEST=1: falsifiable owner
 void tgfx_resource_stats(int *mesh_live, int *tex_live);  /* live handles (leak probe) */
 unsigned tgfx_tex_bytes_live(void);  /* GPU bytes of live textures (POT-padded, mip chain included) — the texwarm budget meter */
 unsigned tgfx_tex_scan_steps(void);  /* slots visited by tgfx_tex_lookup since boot (linear registry scan cost) — M2b instrument */
+unsigned tgfx_tex_ixfix(void);  /* M2b-1: registry-index repairs found by the verification scan (must stay 0) */
 
 /* ---------- Fast3D ⇄ native shared-GPU-state invalidation (PD-revision 1) ----------
  * The native backend keeps a shadow of the GPU state it last programmed (material key +

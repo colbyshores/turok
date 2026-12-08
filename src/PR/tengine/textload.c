@@ -541,9 +541,9 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	        char lb[192]; int ml = 0, tl = 0; lastRf = rf;
 	        tgfx_resource_stats(&ml, &tl);
 	        /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u totalLT=%u scan=%u tex=%d bytes=%u",
+	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u totalLT=%u scan=%u ixfix=%u tex=%d bytes=%u",
 	                 rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_txidc_resident, s_texCalls,
-	                 tgfx_tex_scan_steps(), tl, tgfx_tex_bytes_live());
+	                 tgfx_tex_scan_steps(), tgfx_tex_ixfix(), tl, tgfx_tex_bytes_live());
 #ifdef PLATFORM_3DS
 	        { extern void plat3dsBootLog(const char *msg); plat3dsBootLog(lb); }
 #else

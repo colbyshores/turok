@@ -28,6 +28,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "turok_gfx.h"
+#include "tgfx_hashidx.h"   /* M2b-1: O(1) content-hash -> slot for tgfx_tex_lookup */
 #include "turok_statetrace.h"
 /* Phase 5b wiring step 3: the pre-swizzled texture bake's reader + the pending input-identity key
  * (see the header's note — the bake is keyed by the cart bytes, `tgfx_tex_create` is handed the
@@ -130,6 +131,12 @@ typedef struct {
 
 static C3dMesh *s_meshes; static int s_nmesh, s_capmesh;
 static C3dTex  *s_textures; static int s_ntex, s_captex;
+/* M2b-1: the content-hash registry index (tgfx_hashidx.h). Linked at the one create point where
+ * a slot becomes used, unlinked at release, reset at shutdown - so a nonzero hash's single used
+ * slot is always reachable and a miss is a true miss. s_texidx_bad latches if an insert ever ran
+ * out of memory; lookups then fall back to the original linear scan on every miss. */
+static TGfxHashIdx s_texidx;
+static int s_texidx_bad;
 
 /* CPU-side transform state (unused until the native C3D draw lands; kept so the HAL
  * transform contract is honoured from day one). */
@@ -325,6 +332,7 @@ void tgfx_shutdown(void) {
         if (s_textures[i].ok) C3D_TexDelete(&s_textures[i].tex);
         s_textures[i].used = 0;
     }
+    tgfx_hidx_reset(&s_texidx);   /* M2b-1: every slot is gone */
     if (s_nat_dvlb) {
         if (s_nat_ready) shaderProgramFree(&s_nat_prog);
         DVLB_Free(s_nat_dvlb);
@@ -1199,6 +1207,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
                 }
             }
         }
+        if (!tgfx_hidx_insert(&s_texidx, id, content_hash)) s_texidx_bad = 1;   /* M2b-1 */
         tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t)(id + 1));
         return (TGfxTex)(id + 1);
     }
@@ -1218,17 +1227,31 @@ int tgfx_c3d_tex_gpu(TGfxTex h, const void **tex, float *us, float *vs)
     if (vs) *vs = s_textures[i].vs;
     return 1;
 }
-/* Texture-path instrument (roadmap M2b): slots visited by the content-hash lookup. The
- * scan is linear in s_ntex and runs on EVERY create (~200 texture switches per rendered
- * frame), so its cost grows with the number of live textures - exactly what a load-time
- * warm raises. Read-only counter; reported on the [txidc] line. */
-static unsigned s_tex_scan_steps;
+/* Texture-path instrument (roadmap M2b): registry-lookup steps (chain links visited, plus any
+ * verification-scan slots) and index repairs. Reported on the [txidc] line as scan= / ixfix=. */
+static unsigned s_tex_scan_steps, s_tex_ixfix;
 unsigned tgfx_tex_scan_steps(void) { return s_tex_scan_steps; }
+unsigned tgfx_tex_ixfix(void) { return s_tex_ixfix; }
 TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
+    static int s_verify = -1;
+    int i;
     if (content_hash == 0) return TGFX_NULL;
-    for (int i = 0; i < s_ntex; i++) {
-        s_tex_scan_steps++;
-        if (s_textures[i].used && s_textures[i].hash == content_hash) return (TGfxTex)(i + 1);
+    i = tgfx_hidx_find(&s_texidx, content_hash, &s_tex_scan_steps);
+    if (i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].hash == content_hash)
+        return (TGfxTex)(i + 1);
+    /* Miss. Verification (instrument runs only: host TUROK_TEXSTATS / 3DS `debug 1`) re-runs
+     * the pre-index linear scan; a hit there is an index the bookkeeping failed to keep and is
+     * counted (ixfix must stay 0) and repaired, so the answer never differs from the scan's. */
+    if (s_verify < 0) { extern int g_cfg_debug; s_verify = g_cfg_debug ? 1 : 0; }
+    if (s_verify || s_texidx_bad) {
+        for (i = 0; i < s_ntex; i++) {
+            s_tex_scan_steps++;
+            if (s_textures[i].used && s_textures[i].hash == content_hash) {
+                if (!s_texidx_bad) s_tex_ixfix++;
+                if (!tgfx_hidx_insert(&s_texidx, i, content_hash)) s_texidx_bad = 1;
+                return (TGfxTex)(i + 1);
+            }
+        }
     }
     return TGFX_NULL;
 }
@@ -1276,6 +1299,7 @@ void tgfx_tex_release(TGfxTex t) {
     if (--s_textures[i].refs > 0) return;
     /* 3DS-4: citro3d owns the tiled allocation — C3D_TexDelete is the ONLY release path. */
     if (s_textures[i].ok) { C3D_TexDelete(&s_textures[i].tex); s_textures[i].ok = 0; }
+    tgfx_hidx_remove(&s_texidx, i);   /* M2b-1: unlink before the slot stops being used */
     s_textures[i].used = 0; s_textures[i].hash = 0; s_textures[i].refs = 0;
 }
 
