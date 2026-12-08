@@ -374,6 +374,53 @@ static void turokTexWarmPin(TGfxTex h)
 	if (h != TGFX_NULL && tgfx_owner_adopt_as(&s_texwarm_token, TGFX_RES_TEX, (uint32_t) h))
 		s_texwarm_pins++;
 }
+static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId);	/* defined below */
+
+/* Roadmap M2 warm step for one texture set: decode+create every
+ * (bitmap, palette) combination and pin each under the level token, so the
+ * whole set is GPU-resident before gameplay first asks for it. Budget is the
+ * live GPU-byte meter (tgfx_tex_bytes_live): once resident bytes reach it,
+ * warming stops for this level (M1 pin still covers the rest on first use).
+ * Returns 1 = set fully warmed, 0 = set block not resident yet (retry),
+ * -1 = budget reached. */
+int CTextureLoader__WarmAllTextures(CTextureLoader *pThis, unsigned budgetBytes)
+{
+#ifdef PLATFORM_PORT
+	CIndexedSet isTextureSet;
+	CTextureInfo info;
+	int b, p, np;
+
+	if (!pThis->m_pceTextureSet)
+		return 0;
+	CIndexedSet__ConstructFromRawData(&isTextureSet,
+									  CCacheEntry__GetData(pThis->m_pceTextureSet),
+									  FALSE);
+	CTextureLoader__GetTextureInfo(pThis, &info);
+	if (!info.m_pFormat || info.m_nBitmaps <= 0)
+	{
+		CIndexedSet__Destruct(&isTextureSet);
+		return 1;
+	}
+	np = info.m_nPalettes ? info.m_nPalettes : 1;
+	for (b = 0; b < info.m_nBitmaps; b++)
+		for (p = 0; p < np; p++)
+		{
+			if (tgfx_tex_bytes_live() >= budgetBytes)
+			{
+				CIndexedSet__Destruct(&isTextureSet);
+				return -1;
+			}
+			turokNativeDecodeTexture(&isTextureSet, b, p, (const void *) pThis->m_rpTextureSet);
+			turokTexWarmPin(g_turok_native_tex);
+		}
+	CIndexedSet__Destruct(&isTextureSet);
+	return 1;
+#else
+	(void) pThis; (void) budgetBytes;
+	return 1;
+#endif
+}
+
 void CTextureLoader__ReleaseWarmedTextures(void)
 {
 	tgfx_owner_release(&s_texwarm_token);

@@ -118,20 +118,44 @@ vs `1`: `[txidc]` misses and repeated-create count must not recur for
 already-seen textures under `1`; no `C3D_TexInit FAILED` lines; present
 p50 not worse; golden PC capture unchanged (pin is lifetime-only).
 
-### M2 — load-time warm of the level's used sets
-Create the warm boundary: in `CScene__GridBoundsReceived` (all level
-indices resident, first frame not yet gated) enumerate the level's grid
-sections from the grid-sections index, collect their
-`CGameSection.m_nTextureSet` values (and the sky set, already known, and
-the particle-effect sets from `CART_ROOT_isParticleEffects`), dedup, and
-decode+create every `(bitmap, palette)` of each collected set under the
-warm token, subject to the byte budget (§4). Warm runs synchronously at
-load only when `texwarm 1`; count and price it in a `[texwarm]` summary
-line (sets/bitmaps/decoded bytes/GPU bytes/elapsed ticks via
-`plat3dsTick`). Animated sets warm all frames (animation cycles indices;
-particles use palette 0 only — warm palette 0 for particle sets).
-Acceptance: appliance warp 0/2000 first-30 s `[txidc]` misses ≈ sky/HUD
-only; load time increase logged and < 2 s on Old 3DS; no OOM lines.
+### M2 — load-time warm (as implemented; enumeration source revised)
+Warm boundary: the first `CScene__Draw` frames after the scene's index
+gate opens, stepped one set per frame by `CScene__WarmStep` (so a set
+whose cart block is still streaming in retries next frame instead of
+blocking the load). Enumeration walks the **global texture-sets index**
+(`CScene::m_pceTextureSetsIndex`), not a level-filtered subset: a
+level-used filter would need a geometry-block parse (grid section →
+static instance → object → `CGameSection.m_nTextureSet`) that no
+existing code performs, and building it was judged higher-risk than the
+budget cap that makes global enumeration safe. The pass therefore
+decodes+creates every `(bitmap, palette)` of each set in index order
+under the warm token and **stops at the FCRAM budget**
+(`texwarm_budget_kb`, default 8192, metered by `tgfx_tex_bytes_live()`:
+POT-padded RGBA8 + mip chain). Sets past the budget are left to M1's
+first-use pin. Counted in `[texcensus]` (global set count at header
+receipt) and a closing `[texwarm] warm pass done/budget stop` line with
+live GPU bytes. A level-used enumeration remains future work (M2b) if
+the budget stop is observed to starve in-level sets.
+Acceptance: appliance warp 0/2000 `[texwarm]` lines show the pass
+completing or budget-stopping with live bytes at/under budget; zero
+`C3D_TexInit FAILED`; `[txidc]` misses concentrated in the warm window
+rather than spread through gameplay; no present regression once warm.
+
+**Measured outcome (2026-12, appliance, 90 s cycles, judged by log
+body):** census = 1033 sets globally. At warp 0 the pass budget-stops
+at set 366 with 8,400,896 live bytes (at the 8192 KB cap, overshoot =
+one texture past the pre-create check), front-loading 1523 decodes
+that then stay flat — safe, zero TexInit failures. BUT at warp 2000
+the warm arm is *worse* than baseline (misses 2003 and still rising vs
+33; presents ~133–150 ms vs ~67 ms): global index order spends the
+budget and the opening seconds on sets this level never uses, and the
+pass is still walking when gameplay starts. Conclusion: the budget
+mechanism and census do their job, and global warm is **not** a
+benefit at the default budget — `texwarm` stays default-off, and
+M2b (level-used enumeration via a geometry-block parse) is REQUIRED
+before any warm-by-default discussion. The two ~3 s watchdog stall
+flags per warm run also say the per-frame step must be time-boxed,
+not one whole set, when M2b lands.
 
 ### M3 — pack-ready lookup seam
 Insert replacement lookup at exactly one point: in
