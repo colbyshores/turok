@@ -1228,6 +1228,25 @@ int tgfx_tex_alive(TGfxTex h) {
     int i = (int) h - 1;
     return i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].ok;
 }
+/* GPU-byte meter for the texwarm budget (roadmap M2): POT-padded RGBA8 base
+ * level plus every built mip level, summed over live GPU images only. */
+unsigned tgfx_tex_bytes_live(void) {
+    unsigned total = 0;
+    for (int i = 0; i < s_ntex; i++) {
+        if (!s_textures[i].used || !s_textures[i].ok) continue;
+        total += (unsigned)s_textures[i].pw * (unsigned)s_textures[i].ph * 4u;
+        if (s_textures[i].hasmips) {
+            int lv;
+            for (lv = 1; lv <= s_textures[i].maxlevel; lv++) {
+                int w = s_textures[i].pw >> lv, h = s_textures[i].ph >> lv;
+                if (w < 1) w = 1;
+                if (h < 1) h = 1;
+                total += (unsigned)w * (unsigned)h * 4u;
+            }
+        }
+    }
+    return total;
+}
 void tgfx_tex_release(TGfxTex t) {
     int i = (int)t - 1;
     if (i < 0 || i >= s_ntex || !s_textures[i].used) return;

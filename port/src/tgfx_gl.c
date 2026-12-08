@@ -1114,6 +1114,13 @@ int tgfx_tex_alive(TGfxTex h) {
     int i = (int) h - 1;
     return i >= 0 && i < s_ntex && s_textures[i].used;
 }
+/* GPU-byte meter (roadmap M2): GL textures are unpadded w*h RGBA8, no mip chain. */
+unsigned tgfx_tex_bytes_live(void) {
+    unsigned total = 0;
+    for (int i = 0; i < s_ntex; i++)
+        if (s_textures[i].used) total += (unsigned)s_textures[i].w * (unsigned)s_textures[i].h * 4u;
+    return total;
+}
 void tgfx_tex_release(TGfxTex t) {
     int i = (int)t - 1;
     if (i < 0 || i >= s_ntex || !s_textures[i].used) return;
