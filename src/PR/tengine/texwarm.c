@@ -38,6 +38,9 @@
 
 #include <stdio.h>
 #include <stdint.h>
+#ifdef PLATFORM_3DS
+#include <malloc.h>		/* mallinfo: main-heap use beside the [texwarm] lines (10 MB on Old 3DS) */
+#endif
 #include "scene.h"
 #include "textload.h"
 #include "cartdir.h"
@@ -53,9 +56,38 @@ extern u8 _staticSegmentRomStart[];
 
 enum { TW_IDLE, TW_GRID, TW_OBJECTS, TW_WARM, TW_DONE };
 
-/* A cart block in memory: `p` points either into the cart blob (raw, owned=0) or at a private
- * aligned copy / decompression (owned=1). */
+/* A cart block in memory: `p` points either into the cart blob (raw, owned=0) or into one of the
+ * walk's grow-only scratch buffers (owned=0 too: the scratch outlives the block).
+ * ★ Scratch, not malloc-per-block (measured on the Old 3DS appliance, 10 MB main heap): a malloc/
+ * free pair per grid section / geometry / set block, interleaved with long-lived allocations,
+ * fragments the arena - see the [texwarm] heap lines. Three slots, allocated at walk start with
+ * room for the retail cart's largest blocks (36 KB packed, 71 KB decompressed geometry), grown
+ * only if a block exceeds them, freed when the warm finishes or the level changes. */
 typedef struct { BYTE *p; DWORD n; int owned; } TwBlock;
+enum { TW_SLOT_PACKED, TW_SLOT_GRID, TW_SLOT_WORK, TW_NSLOTS };
+static struct { BYTE *p; DWORD cap; } twScratch[TW_NSLOTS];
+static const DWORD twScratchInit[TW_NSLOTS] = { 40u * 1024u, 16u * 1024u, 80u * 1024u };
+
+static BYTE *twSlot(int slot, DWORD need)
+{
+	if (need > twScratch[slot].cap)
+	{
+		DWORD cap = twScratch[slot].cap ? twScratch[slot].cap : twScratchInit[slot];
+		BYTE *np;
+		while (cap < need) cap *= 2;
+		free(twScratch[slot].p);	/* contents are never carried over: free first, no realloc copy */
+		twScratch[slot].p = NULL; twScratch[slot].cap = 0;
+		np = (BYTE *) malloc(cap);
+		if (!np) return NULL;
+		twScratch[slot].p = np; twScratch[slot].cap = cap;
+	}
+	return twScratch[slot].p;
+}
+static void twScratchFree(void)
+{
+	int i;
+	for (i = 0; i < TW_NSLOTS; i++) { free(twScratch[i].p); twScratch[i].p = NULL; twScratch[i].cap = 0; }
+}
 
 static struct
 {
@@ -77,9 +109,25 @@ static struct
 	TwBlock		set;
 	const void	*setId;
 	unsigned	tex, sets, budgetStop;
+	unsigned	fail, setfail;	/* WarmOne left no live texture / a set block could not be loaded (alloc/bounds) */
 	unsigned long long t0, workUs, maxStepUs;
 	unsigned	frames;
 } tw;
+
+static void twLog(const char *line);
+/* Main-heap state (3DS): newlib arena from sbrk, bytes in use, free inside the arena. */
+static void twHeapLog(const char *when)
+{
+#ifdef PLATFORM_3DS
+	struct mallinfo mi = mallinfo();
+	char lb[128];
+	snprintf(lb, sizeof lb, "[texwarm] heap %s: arena=%u inuse=%u free=%u", when,
+			 (unsigned) mi.arena, (unsigned) mi.uordblks, (unsigned) mi.fordblks);
+	twLog(lb);
+#else
+	(void) when;
+#endif
+}
 
 static void twLog(const char *line)
 {
@@ -126,31 +174,31 @@ static void twFree(TwBlock *b)
 
 /* Load a block the way the cart cache would hand it to its decompress callback: "RNC" -> copy to
  * an aligned buffer and decompress (CCacheEntry__DoDecompress); otherwise the bytes as they are.
- * `copyRaw` = make an aligned private copy of a raw block too (the texture-set data handed to the
- * engine's CIndexedSet readers). Returns 0 on any bound/alloc failure. */
-static int twLoad(TwBlock *out, const BYTE *src, DWORD n, int copyRaw)
+ * `slot` = the scratch the result lives in (valid until the next load into that slot).
+ * `copyRaw` = also copy a raw block into the slot (the texture-set data handed to the engine's
+ * CIndexedSet readers must be aligned). Returns 0 on any bound/alloc failure. */
+static int twLoad(TwBlock *out, const BYTE *src, DWORD n, int copyRaw, int slot)
 {
 	out->p = NULL; out->n = 0; out->owned = 0;
 	if (!src || !twInCart(src, n)) return 0;
 	if (n >= 12 && src[0] == 'R' && src[1] == 'N' && src[2] == 'C')
 	{
-		BYTE *packed = (BYTE *) malloc(n), *dst;
+		BYTE *packed = twSlot(TW_SLOT_PACKED, n), *dst;
 		DWORD un;
 		if (!packed) return 0;
 		memcpy(packed, src, n);
 		un = CMP_GetDecompressedSize(packed);
-		dst = (un && un < 0x1000000u) ? (BYTE *) malloc(un) : NULL;
-		if (!dst || !CMP_DecompressData(packed, dst)) { free(packed); free(dst); return 0; }
-		free(packed);
-		out->p = dst; out->n = un; out->owned = 1;
+		dst = (un && un < 0x1000000u) ? twSlot(slot, un) : NULL;
+		if (!dst || !CMP_DecompressData(packed, dst)) return 0;
+		out->p = dst; out->n = un;
 		return 1;
 	}
 	if (copyRaw)
 	{
-		out->p = (BYTE *) malloc(n ? n : 1);
+		out->p = twSlot(slot, n ? n : 1);
 		if (!out->p) return 0;
 		memcpy(out->p, src, n);
-		out->n = n; out->owned = 1;
+		out->n = n;
 		return 1;
 	}
 	out->p = (BYTE *) src; out->n = n;
@@ -230,7 +278,7 @@ static void twObjectSets(CScene *pThis, int gi)
 	gosN = turokCartBytes() - (DWORD) ((uintptr_t) gos - (uintptr_t) _staticSegmentRomStart);
 	if (!twChild(gos, gosN, gi, &gob, &gobN)) return;
 	if (!twChild(gob, gobN, CART_GRAPHOBJ_isGeometry, &geomRaw, &geomN)) return;
-	if (!twLoad(&geom, geomRaw, geomN, 0)) return;
+	if (!twLoad(&geom, geomRaw, geomN, 0, TW_SLOT_WORK)) return;
 	if (twChild(geom.p, geom.n, CART_GEOMETRY_isNodes, &nodes, &nodesN))
 	{
 		nNodes = twBE32(nodes);
@@ -285,6 +333,7 @@ void TexWarm_LevelReset(void)
 {
 	twFree(&tw.grid);
 	twFree(&tw.set);
+	twScratchFree();
 	free(tw.best); free(tw.objOrder); free(tw.seen); free(tw.list);
 	memset(&tw, 0, sizeof tw);
 	tw.phase = TW_IDLE;
@@ -318,16 +367,17 @@ static int twBegin(CScene *pThis)
 	tw.seen = (BYTE *) calloc(tw.nSets, 1);
 	tw.list = (int *) malloc((tw.nSets + 1) * sizeof *tw.list);
 	if (!tw.best || !tw.objOrder || !tw.seen || !tw.list) return -1;
+	{ int i; for (i = 0; i < TW_NSLOTS; i++) if (!twSlot(i, twScratchInit[i])) return -1; }
 	{ int i; for (i = 0; i < tw.nObjs; i++) tw.best[i] = -1.0; }
 
 	/* dynamic instances (CART_LEVEL_usInstances, decompressed) */
-	if (twChild(lv, lvN, CART_LEVEL_usInstances, &c, &cN) && cN && twLoad(&b, c, cN, 0))
+	if (twChild(lv, lvN, CART_LEVEL_usInstances, &c, &cN) && cN && twLoad(&b, c, cN, 0, TW_SLOT_WORK))
 	{
 		twScanInstances(b.p, b.n, 3);
 		twFree(&b);
 	}
 	/* grid-sections index: walked one section per sub-step */
-	if (twChild(lv, lvN, CART_LEVEL_isGridSections, &c, &cN) && twLoad(&tw.grid, c, cN, 0) && tw.grid.n >= 4)
+	if (twChild(lv, lvN, CART_LEVEL_isGridSections, &c, &cN) && twLoad(&tw.grid, c, cN, 0, TW_SLOT_GRID) && tw.grid.n >= 4)
 		tw.nGrid = (int) twBE32(tw.grid.p);
 	/* sky first (the census's order.insert(0, sky) when the child is present) */
 	tw.fnv = 2166136261u;
@@ -342,7 +392,7 @@ static void twGridStep(void)
 	DWORD gN, usN;
 	TwBlock gs;
 	int ci;
-	if (twChild(tw.grid.p, tw.grid.n, tw.iGrid, &g, &gN) && twLoad(&gs, g, gN, 0))
+	if (twChild(tw.grid.p, tw.grid.n, tw.iGrid, &g, &gN) && twLoad(&gs, g, gN, 0, TW_SLOT_WORK))
 	{
 		if (gs.n >= 8 && twBE32(gs.p))
 			for (ci = 0; ci < 3; ci++)	/* usEStaticInstances, usStaticInstances, usSimpleInstances */
@@ -390,7 +440,7 @@ static int twOpenSet(CScene *pThis)
 		CIndexedSet__Destruct(&is);
 	}
 	tw.setId = src;
-	if (!twLoad(&tw.set, src, n, 1)) return 0;
+	if (!twLoad(&tw.set, src, n, 1, TW_SLOT_WORK)) { tw.setfail++; return 0; }
 	if (!CTextureLoader__WarmSetCounts(tw.set.p, &tw.nBmp, &tw.nPal) || tw.nBmp <= 0) return 0;
 	if (tw.nPal <= 0) tw.nPal = 1;
 	tw.bmp = tw.pal = 0;
@@ -400,12 +450,14 @@ static int twOpenSet(CScene *pThis)
 static void twFinish(const char *why)
 {
 	char lb[192];
-	snprintf(lb, sizeof lb, "[texwarm] warm %s: sets=%u/%d tex=%u bytes=%u frames=%u workMs=%u maxStepUs=%u",
-			 why, tw.sets, tw.nList, tw.tex, tgfx_tex_bytes_live(), tw.frames,
+	snprintf(lb, sizeof lb, "[texwarm] warm %s: sets=%u/%d tex=%u fail=%u setfail=%u bytes=%u frames=%u workMs=%u maxStepUs=%u",
+			 why, tw.sets, tw.nList, tw.tex, tw.fail, tw.setfail, tgfx_tex_bytes_live(), tw.frames,
 			 (unsigned) (tw.workUs / 1000), (unsigned) tw.maxStepUs);
 	twLog(lb);
 	twFree(&tw.set);
 	twFree(&tw.grid);
+	twScratchFree();
+	twHeapLog("at finish");
 	tw.phase = TW_DONE;
 }
 
@@ -450,6 +502,7 @@ void TexWarm_Step(CScene *pThis)
 						 tw.level, tw.sx, tw.sz, tw.nOrder, tw.nList - (tw.nList && tw.list[0] < 0), tw.nList, tw.fnv,
 						 (unsigned) ((turokMonoUs() - tw.t0) / 1000));
 				twLog(lb);
+				twHeapLog("at enum");
 				tw.phase = TW_WARM;
 				tw.iList = 0;
 				if (tw.nList && !twOpenSet(pThis)) tw.bmp = tw.nBmp = 0;	/* empty: advance below */
@@ -468,6 +521,7 @@ void TexWarm_Step(CScene *pThis)
 			}
 			if (budgetBytes && tgfx_tex_bytes_live() >= budgetBytes) { tw.budgetStop = 1; twFinish("budget stop"); break; }
 			if (CTextureLoader__WarmOne(tw.set.p, tw.bmp, tw.pal, tw.setId)) tw.tex++;
+			else tw.fail++;
 			if (++tw.pal >= tw.nPal) { tw.pal = 0; tw.bmp++; }
 		}
 		now = turokMonoUs();

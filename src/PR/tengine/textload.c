@@ -363,6 +363,10 @@ static unsigned s_txidc_hit, s_txidc_miss, s_txidc_calls, s_texCalls;
  * Each one is a full decode + content hash spent to rediscover an image the GPU still holds -
  * the work an identity -> resident-image index would remove. */
 static unsigned s_txidc_resident;
+/* Decode-path allocation failures ([txidc] nomem=): the RGBA scratch of a decode (the texture is then
+ * not published) and the ring's copy (the decode survives, only the identity-cache entry is lost).
+ * Both are silent otherwise; on the Old 3DS the main heap is 10 MB (sys_3ds.c [heap] line). */
+static unsigned s_dec_nomem, s_ring_nomem;
 
 /* Texture residency M1 (docs/TEXTURE_CACHE_WARMING_ROADMAP.md): with `texwarm 1`,
  * every decoded texture is ALSO adopted under this token — a level-lifetime
@@ -395,6 +399,7 @@ typedef struct { const void *set; uint64_t hash; short bmp, pal, w, h; unsigned 
 static TurokTexIdEntry *s_texid;
 static unsigned s_texid_cap, s_texid_n;
 static unsigned s_texid_hit;	/* [txidc] ihit= : ring misses served by this index */
+static int s_texid_bad;		/* latched when the index failed to grow: decodes go back into the ring */
 /* identity + hash of the most recent texture turokNativeDecodeTexture published (any path) -
  * what turokTexWarmPin records, since the pin always follows its decode. */
 static struct { const void *set; uint64_t hash; int bmp, pal, w, h, fmt, valid; } s_lastdec;
@@ -428,7 +433,7 @@ static void turokTexIdPut(const void *set, int bmp, int pal, int w, int h, int f
 	{	/* grow x2 (load <= 1/2); on OOM keep the old table - the index is an optimisation */
 		unsigned nc = s_texid_cap ? s_texid_cap * 2 : 1024, k;
 		TurokTexIdEntry *nt = (TurokTexIdEntry *) calloc(nc, sizeof *nt);
-		if (!nt) return;
+		if (!nt) { s_texid_bad = 1; return; }
 		for (k = 0; k < s_texid_cap; k++)
 			if (s_texid[k].used)
 			{
@@ -559,7 +564,7 @@ static void turokTxidcStore(const void *set, int bmp, int pal, int w, int h, int
     s_txidc[i].set = set; s_txidc[i].bmp = bmp; s_txidc[i].pal = pal;
     s_txidc[i].w = w; s_txidc[i].h = h; s_txidc[i].fmt = fmt; s_txidc[i].hash = hash;
     s_txidc[i].rgba = (BYTE *)malloc(nbytes ? nbytes : 1);
-    if (!s_txidc[i].rgba) return;
+    if (!s_txidc[i].rgba) { s_ring_nomem++; return; }
     { unsigned k; for (k = 0; k < nbytes; k++) s_txidc[i].rgba[k] = rgba[k]; }
     s_txidc[i].nbytes = nbytes;
 }
@@ -631,9 +636,10 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	        char lb[192]; int ml = 0, tl = 0; lastRf = rf;
 	        tgfx_resource_stats(&ml, &tl);
 	        /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u ihit=%u totalLT=%u scan=%u ixfix=%u tex=%d bytes=%u",
+	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u ihit=%u totalLT=%u scan=%u ixfix=%u tex=%d bytes=%u nomem=%u/%u",
 	                 rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_txidc_resident, s_texid_hit, s_texCalls,
-	                 tgfx_tex_scan_steps(), tgfx_tex_ixfix(), tl, tgfx_tex_bytes_live());
+	                 tgfx_tex_scan_steps(), tgfx_tex_ixfix(), tl, tgfx_tex_bytes_live(),
+	                 s_dec_nomem, s_ring_nomem);
 #ifdef PLATFORM_3DS
 	        { extern void plat3dsBootLog(const char *msg); plat3dsBootLog(lb); }
 #else
@@ -681,6 +687,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	rgba = (BYTE*) malloc((size_t) n * 4);
 	if (!rgba)
 	{
+		s_dec_nomem++;
 		CIndexedSet__Destruct(&isPalettes);
 		CIndexedSet__Destruct(&isBitmaps);
 		return;
@@ -849,8 +856,17 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 		for (i = 0; i < n * 4; i++) { hash ^= rgba[i]; hash *= 1099511628211ULL; }
 	}
 
-	/* Store the fresh decode for identity hits (bake or C path — same bytes). */
-	turokTxidcStore(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format, rgba, (unsigned)(n * 4), hash);
+	/* Store the fresh decode for identity hits (bake or C path — same bytes).
+	 * M2b: NOT with `texwarm 1` (unless the identity index has failed to grow). Every decode is
+	 * then pinned and identity-indexed by its caller (LoadTexture / WarmOne are the only two), and
+	 * the index answers BEFORE the ring, so a ring copy of a pinned texture is never read again -
+	 * it only occupies main heap. Measured on the Old 3DS appliance (10 MB main heap), warp 0
+	 * patrol: the warm's ~1000 ring stores, interleaved with transient buffers, grew the newlib
+	 * arena 3.4 -> 8.4 MB with 3.85 MB free-but-fragmented inside it, and 55 decode scratch
+	 * mallocs + 39 ring copies then failed ([txidc] nomem=55/39, [texwarm] fail=55). */
+	{ extern int g_cfg_texwarm;
+	  if (!g_cfg_texwarm || s_texid_bad)
+		turokTxidcStore(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format, rgba, (unsigned)(n * 4), hash); }
 
 	/* The pre-swizzled key is armed only for the duration of this create (the upload consumes it,
 	 * and it is cleared here too so a later create can never inherit a stale key). */
