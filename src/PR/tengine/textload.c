@@ -378,10 +378,94 @@ static unsigned s_txidc_resident;
  * unseen; ownertest clause 4 reproduces it (FAIL before, PASS after). */
 static char s_texwarm_token;
 static unsigned s_texwarm_pins;
+
+/* M2b-2 — identity -> resident index for PINNED textures.
+ * A pinned texture's GPU image lives for the whole level, but its decoded bytes live only in
+ * the 256-entry identity ring. Once a level's pinned population outgrows the ring (a warm is
+ * ~1000+ textures), a later re-select of a pinned texture misses the ring and pays a full
+ * decode + content hash only to find the image already resident. M2b-0 measured it: [txidc]
+ * res=134 in a 3000-frame warp-0 patrol with the M2 warm (0 without warm).
+ * So every pin also records ring identity -> content hash here. On a ring miss the decode path
+ * asks this index first and, if the hash still names a live GPU image, re-selects it with no
+ * decode. Validity is never assumed: the image is re-checked alive on every hit, and the index
+ * is cleared with the pin it describes (CTextureLoader__ReleaseWarmedTextures). The identity is
+ * the ring's own key (set ROM pointer incl. version bits, bitmap, palette, dims, format), whose
+ * decode is a pure function of immutable cart bytes - the property the ring already relies on. */
+typedef struct { const void *set; uint64_t hash; short bmp, pal, w, h; unsigned char fmt, used; } TurokTexIdEntry;
+static TurokTexIdEntry *s_texid;
+static unsigned s_texid_cap, s_texid_n;
+static unsigned s_texid_hit;	/* [txidc] ihit= : ring misses served by this index */
+/* identity + hash of the most recent texture turokNativeDecodeTexture published (any path) -
+ * what turokTexWarmPin records, since the pin always follows its decode. */
+static struct { const void *set; uint64_t hash; int bmp, pal, w, h, fmt, valid; } s_lastdec;
+
+static unsigned turokTexIdSlot(const void *set, int bmp, int pal, int w, int h, int fmt)
+{
+	uint32_t k = 2166136261u;
+	uintptr_t p = (uintptr_t) set;
+	unsigned i;
+	for (i = 0; i < sizeof p; i++) { k ^= (uint32_t) ((p >> (8 * i)) & 0xff); k *= 16777619u; }
+	k ^= (uint32_t) bmp; k *= 16777619u; k ^= (uint32_t) pal; k *= 16777619u;
+	k ^= (uint32_t) ((w << 16) | (h << 4) | fmt); k *= 16777619u;
+	return k;
+}
+static TurokTexIdEntry *turokTexIdFind(const void *set, int bmp, int pal, int w, int h, int fmt)
+{
+	unsigned i, m;
+	if (!s_texid_cap) return NULL;
+	m = s_texid_cap - 1;
+	for (i = turokTexIdSlot(set, bmp, pal, w, h, fmt) & m; s_texid[i].used; i = (i + 1) & m)
+		if (s_texid[i].set == set && s_texid[i].bmp == bmp && s_texid[i].pal == pal &&
+		    s_texid[i].w == w && s_texid[i].h == h && s_texid[i].fmt == fmt)
+			return &s_texid[i];
+	return NULL;
+}
+static void turokTexIdPut(const void *set, int bmp, int pal, int w, int h, int fmt, uint64_t hash)
+{
+	TurokTexIdEntry *e;
+	unsigned i, m;
+	if ((s_texid_n + 1) * 2 > s_texid_cap)
+	{	/* grow x2 (load <= 1/2); on OOM keep the old table - the index is an optimisation */
+		unsigned nc = s_texid_cap ? s_texid_cap * 2 : 1024, k;
+		TurokTexIdEntry *nt = (TurokTexIdEntry *) calloc(nc, sizeof *nt);
+		if (!nt) return;
+		for (k = 0; k < s_texid_cap; k++)
+			if (s_texid[k].used)
+			{
+				for (i = turokTexIdSlot(s_texid[k].set, s_texid[k].bmp, s_texid[k].pal, s_texid[k].w,
+				                        s_texid[k].h, s_texid[k].fmt) & (nc - 1);
+				     nt[i].used; i = (i + 1) & (nc - 1)) ;
+				nt[i] = s_texid[k];
+			}
+		free(s_texid);
+		s_texid = nt; s_texid_cap = nc;
+	}
+	e = turokTexIdFind(set, bmp, pal, w, h, fmt);
+	if (e) { e->hash = hash; return; }
+	m = s_texid_cap - 1;
+	for (i = turokTexIdSlot(set, bmp, pal, w, h, fmt) & m; s_texid[i].used; i = (i + 1) & m) ;
+	e = &s_texid[i];
+	e->set = set; e->bmp = (short) bmp; e->pal = (short) pal; e->w = (short) w; e->h = (short) h;
+	e->fmt = (unsigned char) fmt; e->hash = hash; e->used = 1;
+	s_texid_n++;
+}
+static void turokTexIdClear(void)
+{
+	free(s_texid);
+	s_texid = NULL; s_texid_cap = s_texid_n = 0;
+}
+
 static void turokTexWarmPin(TGfxTex h)
 {
-	if (h != TGFX_NULL && tgfx_tex_retain_as(&s_texwarm_token, h))
+	if (h == TGFX_NULL)
+		return;
+	if (tgfx_tex_retain_as(&s_texwarm_token, h))
 		s_texwarm_pins++;
+	/* M2b-2: the pinned image is now level-lifetime; make its identity resolvable without a
+	 * decode. Also recorded when the token already held it (the warm creates under it). */
+	if (s_lastdec.valid && tgfx_tex_lookup(s_lastdec.hash) == h)
+		turokTexIdPut(s_lastdec.set, s_lastdec.bmp, s_lastdec.pal, s_lastdec.w, s_lastdec.h,
+		              s_lastdec.fmt, s_lastdec.hash);
 }
 static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId);	/* defined below */
 
@@ -440,6 +524,7 @@ int CTextureLoader__WarmAllTextures(CTextureLoader *pThis, unsigned budgetBytes)
 void CTextureLoader__ReleaseWarmedTextures(void)
 {
 	tgfx_owner_release(&s_texwarm_token);
+	turokTexIdClear();	/* M2b-2: the identities described images this pin held */
 #if defined(PLATFORM_3DS)
 	{ extern int g_cfg_debug; extern void plat3dsBootLog(const char *msg);
 	  if (g_cfg_debug && s_texwarm_pins) {
@@ -490,6 +575,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	uint64_t				hash;
 
 	g_turok_native_tex = TGFX_NULL;
+	s_lastdec.valid = 0;
 
 	pFormat = (CROMTextureFormat*) CIndexedSet__GetBlock(pisTextureSet, CART_TEXTURESET_format);
 	if (!pFormat)
@@ -541,8 +627,8 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	        char lb[192]; int ml = 0, tl = 0; lastRf = rf;
 	        tgfx_resource_stats(&ml, &tl);
 	        /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u totalLT=%u scan=%u ixfix=%u tex=%d bytes=%u",
-	                 rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_txidc_resident, s_texCalls,
+	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u res=%u ihit=%u totalLT=%u scan=%u ixfix=%u tex=%d bytes=%u",
+	                 rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_txidc_resident, s_texid_hit, s_texCalls,
 	                 tgfx_tex_scan_steps(), tgfx_tex_ixfix(), tl, tgfx_tex_bytes_live());
 #ifdef PLATFORM_3DS
 	        { extern void plat3dsBootLog(const char *msg); plat3dsBootLog(lb); }
@@ -550,12 +636,38 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	        fprintf(stderr, "%s\n", lb);
 #endif
 	    } }
+	  /* M2b-2: a PINNED texture re-selects its live image through the identity index - O(1),
+	   * no decode, and ahead of the ring's linear 256-entry scan (with `texwarm 1` every pinned
+	   * texture is indexed, and an index hit does not refresh the FIFO ring, so asking the ring
+	   * first would make every pinned re-select pay a full ring miss). Empty index (texwarm 0)
+	   * = skipped: the default path is the ring exactly as before. Re-checked alive on every
+	   * hit (the pin could have been released since). The create with NULL texels only
+	   * adopts/refcounts the existing slot under the current owner, exactly as the ring-hit
+	   * create below does for a resident image. */
+	  if (s_texid_n)
+	  {
+	      TurokTexIdEntry *ie = turokTexIdFind(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format);
+	      if (ie && tgfx_tex_alive(tgfx_tex_lookup(ie->hash)))
+	      {
+	          s_texid_hit++;
+	          g_turok_native_tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, NULL, ie->hash);
+	          s_lastdec.set = setId; s_lastdec.bmp = nBitmap; s_lastdec.pal = nPalette;
+	          s_lastdec.w = w; s_lastdec.h = h; s_lastdec.fmt = (int)pFormat->m_Format;
+	          s_lastdec.hash = ie->hash; s_lastdec.valid = 1;
+	          CIndexedSet__Destruct(&isPalettes);
+	          CIndexedSet__Destruct(&isBitmaps);
+	          return;
+	      }
+	  }
 #ifndef TUROK_HW_TXIDC_OFF
 	  e = turokTxidcLookup(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format);
 #endif
 	  if (e && e->nbytes == (unsigned)(n * 4)) {
 	      s_txidc_hit++;
 	      g_turok_native_tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, e->rgba, e->hash);
+	      s_lastdec.set = setId; s_lastdec.bmp = nBitmap; s_lastdec.pal = nPalette;
+	      s_lastdec.w = w; s_lastdec.h = h; s_lastdec.fmt = (int)pFormat->m_Format;
+	      s_lastdec.hash = e->hash; s_lastdec.valid = 1;
 	      CIndexedSet__Destruct(&isPalettes);
 	      CIndexedSet__Destruct(&isBitmaps);
 	      return;
@@ -743,6 +855,9 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	g_tgfx_pending_bake_key = s_swzwant ? (unsigned long long) bakeKey : 0ULL;
 	g_turok_native_tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
 	g_tgfx_pending_bake_key = 0;
+	s_lastdec.set = setId; s_lastdec.bmp = nBitmap; s_lastdec.pal = nPalette;
+	s_lastdec.w = w; s_lastdec.h = h; s_lastdec.fmt = (int)pFormat->m_Format;
+	s_lastdec.hash = hash; s_lastdec.valid = 1;
 
 	free(rgba);
 	CIndexedSet__Destruct(&isPalettes);
