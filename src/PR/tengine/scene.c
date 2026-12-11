@@ -4134,7 +4134,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 #ifdef PLATFORM_PORT
 	/* TUROK_FARSTATS=1 host diagnostic: does the wider VISUAL rect reach the fixed grid/sort limits? */
 	extern int turok_farstats(void);
-	extern float g_cfg_visual_far;
+	extern float g_cfg_drawdist;
 	int		fs_on = turok_farstats();
 	int		fs_maxStatGrid = 0;   /* max static instances in any one grid this frame (both passes) */
 	int		fs_gridsV = 0;        /* grids returned by the visual query this frame */
@@ -4363,7 +4363,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	 * (already walked by the loop above), so every near object is accepted by exactly one test and drawn
 	 * exactly once; extra-band statics are drawn once. The gameplay loop above is byte-identical to
 	 * baseline, so at drawdist 1 (visual == gameplay) this whole block is skipped and nothing changes. */
-	if (turok_far_split() && g_cfg_visual_far > 1.0f)
+	if (turok_far_split() && g_cfg_drawdist > 1.0f)
 	{
 		CGameGridBounds	**pGridsV;
 		int				*indicesV;
@@ -4377,6 +4377,13 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		CScene__GetGridSections(pThis, &GetApp()->visual_view_bounds_rect, &pGridsV, &indicesV, &nGridsV);
 		fs_gridsV = nGridsV;
 		if (fs_on && nGridsV >= 128) fs_trunc++;
+
+		/* The sort/permutation scratch above was sized for the NEAR query (nGrids). The visual rect returns more
+		 * grids, so grow it for nGridsV before it is indexed (an overrun here corrupted the heap: realloc() invalid
+		 * next size at ~frame 64 on warp 4002). Growing reallocates and the near pass is finished with both arrays;
+		 * on failure skip the band rather than overrun. */
+		if (!CScene__EnvScratchReserve(nGridsV, 0, &sorts, &gridIndices, &nSortCap))
+			nGridsV = 0;
 
 		CIndexedSet__ConstructFromRawData(&isGridSectionsV,
 						CCacheEntry__GetData(pThis->m_pceGridSectionsIndex), FALSE);
@@ -4437,9 +4444,11 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						 && CViewVolume__IsOverlappingBounds(&GetApp()->visual_view_volume, &pInstV->m_Bounds)
 						 && CScene__IsActive(pThis, pInstV))
 					{
-						if (pInstV->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
-							CScene__AddTransparentInstance(pThis, &pInstV->ih);
-						else
+						/* (#10) capacity-aware: a full transparent list draws the static immediately instead of
+						 * dropping it (and, more importantly, the extra band must never use up slots near
+						 * gameplay actors need: those were queued by the earlier, near passes) */
+						if (!(pInstV->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
+							 || !CScene__TryAddTransparentInstance(pThis, &pInstV->ih))
 							CGameStaticInstance__Draw(pInstV, ppDLP,
 										&pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 					}

@@ -3466,7 +3466,8 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 	 * and because the blend's OTHER endpoint (m_LastFarClip) is itself a previously-scaled m_FarClip, the two
 	 * stay consistent, so there is no region-transition overshoot (the "breathing" the post-blend multiply
 	 * caused). The engine's normalized fog then recedes/thins with the extended plane. 1x = stock. */
-	{ extern float g_cfg_drawdist; if (g_cfg_drawdist > 1.0f) farClip *= g_cfg_drawdist; }
+	/* split policy (3DS): the GAMEPLAY far stays the stock region target; the slider drives m_VisualFarClip only */
+	{ extern float turok_gameplay_drawdist(void); float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) farClip *= gdd; }
 #endif
 
 	pThis->m_FarClip			= BlendFLOAT(u, pThis->m_LastFarClip, farClip);
@@ -3497,10 +3498,10 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
  * split is off, so m_VisualFarClip == m_FarClip and nothing downstream changes. */
 void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 {
-	extern float g_cfg_visual_far;
+	extern float g_cfg_drawdist;   /* the slider: visual only under the split policy */
 	if (turok_far_split())
 	{
-		float f = (g_cfg_visual_far > 1.0f) ? g_cfg_visual_far : 1.0f;
+		float f = (g_cfg_drawdist > 1.0f) ? g_cfg_drawdist : 1.0f;
 		pThis->m_VisualFarClip = pThis->m_FarClip * f;
 	}
 	else

@@ -460,12 +460,9 @@ static const CfgKey s_keys[] = {
     { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
-#ifdef PLATFORM_3DS
-    /* 3DS split: the slider drives the scenery VISUAL far (g_cfg_visual_far); gameplay far stays stock. */
-    { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_visual_far },
-#else
+    /* The slider is g_cfg_drawdist on every platform (menu, save, load unchanged). Under the split policy it is
+     * VISUAL only: gameplay readers go through turok_gameplay_drawdist() (1.0 under split). */
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
-#endif
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     /* run control and harness */
@@ -681,20 +678,12 @@ void turokConfigLoad(void)
     if (g_cfg_selftest)
         g_cfg_debug = 1;                  /* the self-test results are boot.log lines */
 
-    /* Clamp the draw-distance slider to the platform ceiling (PC 3x; 3DS 1x, or the dev ceiling). On 3DS the
-     * slider is g_cfg_visual_far (scenery only); g_cfg_drawdist stays 1.0 so gameplay far stays stock. */
+    /* Clamp the draw-distance slider to the platform ceiling (PC 3x; 3DS 1x, or the dev ceiling). Under the
+     * split policy (always on 3DS) the slider is VISUAL only: gameplay readers use turok_gameplay_drawdist() = 1.0. */
     { float mx = turok_drawdist_max();
-#ifdef PLATFORM_3DS
-      if (!(g_cfg_visual_far >= 1.0f)) g_cfg_visual_far = 1.0f;   /* also catches NaN */
-      if (g_cfg_visual_far > mx)       g_cfg_visual_far = mx;
-      g_cfg_drawdist = 1.0f;                    /* gameplay far clip stays stock under the split policy */
-#else
       if (!(g_cfg_drawdist >= 1.0f)) g_cfg_drawdist = 1.0f;       /* also catches NaN */
       if (g_cfg_drawdist > mx)       g_cfg_drawdist = mx;
-      /* PC coupled by default (visual == gameplay). Under the TUROK_FAR_SPLIT=1 test switch, let the slider
-       * drive the scenery VISUAL band so the split path is exercisable headlessly. */
-      g_cfg_visual_far = turok_far_split() ? g_cfg_drawdist : 1.0f;
-#endif
+      g_cfg_visual_far = g_cfg_drawdist;        /* informational mirror only: nothing reads it for behaviour */
     }
 
     /* Clamp the near clip to a sane range (0.5..16). 16 = stock; below ~0.5 risks close-up z precision. */
