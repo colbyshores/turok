@@ -1,0 +1,47 @@
+#!/bin/bash
+# test_config_finite.sh -- B1/B3 regression: the real config.c loader on both 3DS preprocessor modes.
+#   * non-finite / out-of-range numbers never reach a stored value (NaN drawdist/nearclip used to slip
+#     through every clamp), valid boundary values and the -1 sentinels still work, overlay order holds;
+#   * renderstub is forced off in a play build and honoured in a harness build (B1: via
+#     TUROK_HW_INSTRUMENTED, not the raw define);
+#   * built with -fsanitize=undefined,float-cast-overflow so an out-of-range conversion aborts.
+set -u
+cd "$(dirname "$0")/.."
+W=$(mktemp -d /tmp/cfgfinite.XXXXXX); trap 'rm -rf "$W"' EXIT
+mkdir -p "$W/sdmc:/3ds/turok"
+cat > "$W/drv.c" <<'C'
+#include <stdio.h>
+int g_turok_walk_mode;
+extern int g_cfg_fps, g_cfg_tick, g_cfg_realstep, g_cfg_renderstub;
+extern float g_cfg_drawdist, g_cfg_nearclip;
+extern void turokConfigLoad(void);
+int main(void){ turokConfigLoad();
+  printf("fps=%d tick=%d realstep=%d renderstub=%d drawdist=%g nearclip=%g\n",
+         g_cfg_fps,g_cfg_tick,g_cfg_realstep,g_cfg_renderstub,g_cfg_drawdist,g_cfg_nearclip); return 0; }
+C
+fail=0
+for mode in play harness; do
+  X=""; [ $mode = harness ] && X="-DTUROK_HW_HARNESS"
+  cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
+     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include "$W/drv.c" port/src/config.c -lm -o "$W/$mode" || { echo "build $mode FAILED"; exit 1; }
+done
+chk() { # mode "cfg text" expected
+  local m=$1 cfg=$2 want=$3 got
+  printf "$cfg" > "$W/sdmc:/3ds/turok/turok.dev.cfg"
+  got=$(cd "$W" && ./$m 2>/dev/null) || { echo "FAIL [$m] '$cfg': aborted (sanitizer?)"; fail=1; return; }
+  [ "$got" = "$want" ] && echo "ok   [$m] $(printf "$cfg" | tr '\n' ' ')" || { echo "FAIL [$m] '$cfg'"; echo "   want: $want"; echo "   got:  $got"; fail=1; }
+}
+D="fps=0 tick=30 realstep=-1"
+chk play    ''                                   "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist nan\nnearclip nan\n'        "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist inf\nnearclip -inf\n'       "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'fps 1e300\ntick nan\nrealstep inf\n' "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist 1e300\nnearclip 1e300\n'    "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'nearclip 0.5\n'                      "$D renderstub=0 drawdist=1 nearclip=0.5"
+chk play    'nearclip 16\n'                       "$D renderstub=0 drawdist=1 nearclip=16"
+chk play    'nearclip 99\n'                       "$D renderstub=0 drawdist=1 nearclip=16"
+chk play    'fps -1\ntick -1\nrealstep -1\nrenderstub 1\ndrawdist 2\n' "fps=-1 tick=-1 realstep=-1 renderstub=0 drawdist=1 nearclip=4"
+chk play    'fps 60\ntick 0\nrealstep 0\n'        "fps=60 tick=0 realstep=0 renderstub=0 drawdist=1 nearclip=4"
+chk harness 'renderstub 1\n'                      "$D renderstub=1 drawdist=1 nearclip=4"
+chk harness 'drawdist nan\nnearclip nan\nrenderstub 1\n' "$D renderstub=1 drawdist=1 nearclip=4"
+[ $fail = 0 ] && echo "test_config_finite: PASS" || { echo "test_config_finite: FAIL"; exit 1; }

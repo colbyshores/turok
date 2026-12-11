@@ -10,11 +10,15 @@
  * Path: PC = $TUROK_CFG or ./turok.cfg ; 3DS = sdmc:/3ds/turok/turok.cfg. The developer file is the same
  * path with `.cfg` replaced by `.dev.cfg`.
  */
+#include <float.h>
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
+#include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
 
 extern char *getenv(const char *);
 extern int   atoi(const char *);
@@ -494,9 +498,31 @@ static const char *dev_cfg_path(void)
     return path;
 }
 
+/* B3: a numeric value must be finite and representable in the key's storage BEFORE any conversion.
+ * `(int)val` of a NaN/inf/out-of-range double and `(float)val` of an out-of-range double are undefined or
+ * implementation-defined, and a NaN drawdist/nearclip used to slip through every `>`/`<` clamp (all
+ * comparisons with NaN are false) into the projection. A rejected entry leaves the previous (default or
+ * earlier-file) value untouched; valid values, `-1` sentinels and overlay order are unchanged. */
+static int cfg_value_ok(const CfgKey *k, double val)
+{
+    if (!isfinite(val))
+        return 0;
+    switch (k->type) {
+    case CK_BOOL: case CK_INT: case CK_CLAMP:
+        return val > (double)INT_MIN - 1.0 && val < (double)INT_MAX + 1.0;
+    default:
+        return val >= -(double)FLT_MAX && val <= (double)FLT_MAX;
+    }
+}
+
 static void cfg_apply(const CfgKey *k, double val)
 {
-    int i = (int)val;
+    int i;
+    if (!cfg_value_ok(k, val)) {
+        fprintf(stderr, "[config] key '%s': rejected non-finite/out-of-range value\n", k->name);
+        return;
+    }
+    i = (int)val;
     switch (k->type) {
     case CK_BOOL:  *(int *)k->ptr = i ? 1 : 0; break;
     case CK_INT:   *(int *)k->ptr = i; break;
@@ -582,7 +608,7 @@ void turokConfigLoad(void)
     cfg_parse_file(cfg_path(), 0);
     cfg_parse_file(dev_cfg_path(), 1);
 
-#if defined(PLATFORM_3DS) && !defined(TUROK_HW_HARNESS)
+#if defined(PLATFORM_3DS) && !TUROK_HW_INSTRUMENTED
     /* renderstub suppresses every draw, so a value left over from a profiling session (or copied in
      * by hand) turns normal play into a black screen with the game still running. It is a
      * harness-only instrument now: the play build always renders. */
@@ -608,12 +634,12 @@ void turokConfigLoad(void)
 
     /* Clamp the draw distance to the platform ceiling (PC 3x; 3DS 1x). */
     { float mx = turok_drawdist_max();
-      if (g_cfg_drawdist > mx)   g_cfg_drawdist = mx;
-      if (g_cfg_drawdist < 1.0f) g_cfg_drawdist = 1.0f; }
+      if (!(g_cfg_drawdist >= 1.0f)) g_cfg_drawdist = 1.0f;   /* also catches NaN */
+      if (g_cfg_drawdist > mx)       g_cfg_drawdist = mx; }
 
     /* Clamp the near clip to a sane range (0.5..16). 16 = stock; below ~0.5 risks close-up z precision. */
-    if (g_cfg_nearclip > 16.0f) g_cfg_nearclip = 16.0f;
-    if (g_cfg_nearclip < 0.5f)  g_cfg_nearclip = 0.5f;
+    if (!(g_cfg_nearclip >= 0.5f)) g_cfg_nearclip = 0.5f;   /* also catches NaN */
+    if (g_cfg_nearclip > 16.0f)    g_cfg_nearclip = 16.0f;
 
     g_turok_walk_mode = g_cfg_walk_default;   /* seed the run/walk toggle from the saved default */
     fprintf(stderr, "[config] loaded '%s' (sens=%.2f invert=%d walk=%d win=%dx%d)\n",

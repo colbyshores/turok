@@ -294,11 +294,15 @@ void osViSwapBuffer(void *frameBuf)
     { extern int g_cfg_diagperf;
       if (g_cfg_diagperf) {
           /* A sliding histogram (1 ms buckets, saturating at 511) costs O(1) per present and
-           * O(512) per report; the window max is tracked separately. The report re-reads the clock
+           * O(512) per report. The window max is NOT carried in a reset-per-report variable (B2): once the
+           * ring is full that variable covers 120 intervals while the histogram counts cover 240, so a
+           * 90 ms interval could be counted in >50ms yet absent from max. The report scans the raw ring
+           * so max, percentiles and counts describe the SAME intervals, and a >511 ms spike is reported
+           * exactly instead of being clamped by the saturating bucket. The report re-reads the clock
            * after its synchronous SD write, so its own cost is not counted in the next interval:
            * a report whose cost lands in the measured interval produces the spike it reports. */
           static unsigned long long s_last; static unsigned s_ring[240];
-          static unsigned s_hist[512]; static int s_n, s_head, s_since; static unsigned s_winmax;
+          static unsigned s_hist[512]; static int s_n, s_head, s_since;
           unsigned long long now = osGetTime();
           if (s_last) {
               unsigned iv = (unsigned)(now - s_last);
@@ -306,10 +310,12 @@ void osViSwapBuffer(void *frameBuf)
               else s_n++;
               s_ring[s_head % 240] = iv; s_head++;
               s_hist[iv > 511 ? 511 : iv]++;
-              if (iv > s_winmax) s_winmax = iv;
               if (++s_since >= 120) {
                   int i, cum = 0, p50 = 0, p95 = 0, c33 = 0, c50 = 0, c100 = 0;
+                  unsigned winmax = 0;
                   s_since = 0;
+                  for (i = 0; i < s_n; i++)           /* slots 0..s_n-1 are exactly the live window */
+                      if (s_ring[i] > winmax) winmax = s_ring[i];
                   for (i = 0; i < 512; i++) {
                       cum += (int) s_hist[i];
                       if (i > 33) c33 += (int) s_hist[i];
@@ -320,8 +326,7 @@ void osViSwapBuffer(void *frameBuf)
                   }
                   { FILE *f = fopen("sdmc:/3ds/turok/boot.log", "a");
                     if (f) { fprintf(f, "[diagperf] last%d p50=%dms p95=%dms max=%ums >33ms=%d >50ms=%d >100ms=%d\n",
-                                     s_n, p50, p95, s_winmax, c33, c50, c100); fclose(f); } }
-                  s_winmax = 0;
+                                     s_n, p50, p95, winmax, c33, c50, c100); fclose(f); } }
                   now = osGetTime();   /* exclude this report's own cost from the next interval */
               }
           }

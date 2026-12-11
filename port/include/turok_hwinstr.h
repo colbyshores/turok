@@ -21,6 +21,15 @@
 #ifndef TUROK_HWINSTR_H
 #define TUROK_HWINSTR_H
 
+/* Compile-time "hardware instrumentation active" boolean. A call site that must behave differently in a
+ * harness build (config.c: renderstub is honoured only here) tests THIS, never the raw TUROK_HW_HARNESS
+ * define, which tools/check_hwi_sites.sh permits only in this header. */
+#if defined(PLATFORM_3DS) && defined(TUROK_HW_HARNESS)
+#define TUROK_HW_INSTRUMENTED 1
+#else
+#define TUROK_HW_INSTRUMENTED 0
+#endif
+
 enum {
     HWZ_sim, HWZ_simB, HWZ_simT, HWZ_simC, HWZ_simG, HWZ_simR, HWZ_simM,
     HWZ_stage, HWZ_capture, HWZ_drawp, HWZ_draws, HWZ_texr, HWZ_texd, HWZ_texdec,
