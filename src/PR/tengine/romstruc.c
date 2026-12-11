@@ -4669,6 +4669,11 @@ BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *
 	int				cEvent, nEvents;
 	BOOL				due = FALSE;
 
+	/* #17: the window is [frame, frame + frame_increment); with an increment <= 0 (every render-only
+	 * present) or NaN no event can be due, so do not open the event table. Same predicate as below. */
+	if (!(frame_increment > 0.0f))
+		return FALSE;
+
 	pbEvents = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usEvents);
 	CUnindexedSet__ConstructFromRawData(&usEvents, pbEvents, FALSE);
 
@@ -4692,6 +4697,13 @@ void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 	CROMEventEntry	*events, *pEvent;
 	int				cEvent, nEvents;
 	CVector3			vWorld;
+
+#ifdef PLATFORM_PORT
+	/* #17: an empty window ([f, f + frame_increment) with an increment <= 0, or NaN) matches no event,
+	 * so the scan below could only read the table and do nothing. Skip opening it. */
+	if (!(frame_increment > 0.0f))
+		return;
+#endif
 
 	pbEvents = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usEvents);
 	CUnindexedSet__ConstructFromRawData(&usEvents, pbEvents, FALSE);
