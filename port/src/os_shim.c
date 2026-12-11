@@ -179,16 +179,33 @@ int turok_tick_step_fields(void)
 /* Render-side interpolation factor (0..1): how far real time has moved from the last logic tick toward
  * the next. CEngineApp__UpdateGAME renders the player at lerp(prev, cur, alpha), so motion is smooth at a
  * 60 fps present rate with 30 Hz logic. 0 when TUROK_TICK_FPS=0. */
+/* #06: ONE alpha per presented scene. The camera/player path, each actor's root and each actor's skeleton used
+ * to read the system clock independently, so within an expensive frame the last enemy could be drawn at a
+ * different interpolation fraction than the camera and its own root (10 ms apart in a 33.3 ms interval is
+ * ~0.30). g_tick_last/g_tick_span_ns only change in osViSwapBuffer, so the first caller after a present
+ * samples the clock and every later caller in that scene gets the same value; the sample is taken at the first
+ * consumer (after the blocking present returned), never inside osViSwapBuffer, so it cannot be stale by the
+ * present's wait. s_alpha_scene is bumped once per present. Clock reads attributable to the visual alpha are
+ * counted in g_turok_alpha_reads (target: <= 1 per presenting scene). */
+static unsigned s_alpha_scene = 1, s_alpha_cached_scene = 0;
+static float    s_alpha_cached;
+unsigned        g_turok_alpha_reads;
 float turok_render_alpha(void)
 {
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
     if (DETTICK_ON()) return g_dettick_alpha;
 #endif
     if (g_tick_interval_ns <= 0 || g_tick_last.tv_sec == 0) return 0.0f;
-    struct timespec now; port_mono(&now);
-    long long el = port_elapsed_ns(&now, &g_tick_last);
-    float a = (float)el / (float)g_tick_span_ns;
-    return a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
+    if (s_alpha_cached_scene == s_alpha_scene) return s_alpha_cached;
+    {
+        struct timespec now; port_mono(&now);
+        long long el = port_elapsed_ns(&now, &g_tick_last);
+        float a = (float)el / (float)g_tick_span_ns;
+        s_alpha_cached = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
+        s_alpha_cached_scene = s_alpha_scene;
+        g_turok_alpha_reads++;
+    }
+    return s_alpha_cached;
 }
 
 s32 osRecvMesg(OSMesgQueue *mq, OSMesg *msg, s32 flag)
@@ -287,6 +304,7 @@ extern void turokGfxStartFrame(void);                /* open the next frame */
 void osViSwapBuffer(void *frameBuf)
 {
     HWI_MARK(present, 0);
+    s_alpha_scene++;   /* #06: the next scene samples its own alpha (first consumer after this present) */
 #ifdef PLATFORM_3DS
     /* Present-interval diagnostic (cfg diagperf 1): a 240-entry ring of wall-clock present
      * intervals (osGetTime does not depend on the CPU clock), summarised to boot.log every 120
