@@ -132,6 +132,7 @@ static void c3d_ret_log(const char *why) {
              (unsigned)s_ret_refused, (unsigned)s_ret_fail, (unsigned)(linearSpaceFree() >> 10));
     plat3dsBootLog(b);
 }
+static int c3d_retire_reserve(int extra);
 static TGfxVtxN64 *c3d_exp_alloc_lin(C3dMesh *m, int ni) {
     size_t bytes = (size_t)ni * sizeof(TGfxVtxN64);
     uint32_t first; TGfxVtxN64 *p;
@@ -141,6 +142,8 @@ static TGfxVtxN64 *c3d_exp_alloc_lin(C3dMesh *m, int ni) {
         s_ret_refused++; s_ret_want = 1;
         return NULL;
     }
+    /* #29: guarantee this span a way to retire BEFORE it exists (it is about to become a live span). */
+    if (!c3d_retire_reserve(1)) { s_ret_fail++; return NULL; }
     p = (TGfxVtxN64 *)linearAlloc(bytes);
     if (!p) { s_ret_fail++; return NULL; }
     first = gfx_citro3d_lin_first(p);
@@ -152,22 +155,36 @@ static TGfxVtxN64 *c3d_exp_alloc_lin(C3dMesh *m, int ni) {
     if (s_ret_peak_b >= s_ret_logged_b + (512u << 10)) { s_ret_logged_b = s_ret_peak_b; if (g_cfg_debug) c3d_ret_log("grow"); }
     return p;
 }
+/* #29: retiring a span must not be able to fail. The span used to be untracked from the residency ledger
+ * first and the retire list grown second; a failed realloc then leaked the linear bytes AND made the budget
+ * forget them. The retire list now always has room for every span that could still be live plus those
+ * already waiting: the room is reserved BEFORE a span is published (c3d_exp_alloc_lin refuses a span it
+ * cannot guarantee a way to retire), so c3d_exp_drop below only ever copies into reserved storage. */
+static int c3d_retire_reserve(int extra) {
+    int need = s_nretire + tgfx_resid_live(TGFX_RK_SPAN) + extra;
+    if (need <= s_capretire) return 1;
+    {
+        int nc = s_capretire ? s_capretire * 2 : 256;
+        C3dRetire *a;
+        while (nc < need) nc *= 2;
+        a = (C3dRetire *)realloc(s_retire, (size_t)nc * sizeof *a);
+        if (!a) return 0;
+        s_retire = a; s_capretire = nc;
+    }
+    return 1;
+}
 /* Drop a mesh's resident expansion: the span waits on the retire list. */
 static void c3d_exp_drop(C3dMesh *m) {
     if (m->exp) {
-        tgfx_resid_untrack(TGFX_RK_SPAN, (int) (m - s_meshes));
-        if (s_nretire == s_capretire) {
-            int nc = s_capretire ? s_capretire * 2 : 256;
-            C3dRetire *a = (C3dRetire *)realloc(s_retire, (size_t)nc * sizeof *a);
-            if (!a) {
-                /* Leak the span rather than free it under the GPU. It will never reach the retire
-                 * list and is no longer a residency record, so the budget does not count it. The bytes
-                 * stay leaked; only the budget gate forgets them. */
-                s_ret_fail++;
-                goto done;
-            }
-            s_retire = a; s_capretire = nc;
+        /* Ownership moves live -> pending in ONE step: the retire record is written before the residency
+         * record is dropped, into storage c3d_retire_reserve guaranteed at publish time. The grow below is
+         * only reachable if that invariant was broken; it then leaks (never frees under the GPU) and counts. */
+        if (s_nretire == s_capretire && !c3d_retire_reserve(0)) {
+            s_ret_fail++;                       /* invariant violated: leak, do not free under the GPU */
+            tgfx_resid_untrack(TGFX_RK_SPAN, (int) (m - s_meshes));
+            goto done;
         }
+        tgfx_resid_untrack(TGFX_RK_SPAN, (int) (m - s_meshes));
         s_retire[s_nretire].p = m->exp;
         s_retire[s_nretire].bytes = (uint32_t)m->ni * sizeof(TGfxVtxN64);
         s_ret_retire_b += s_retire[s_nretire].bytes;
@@ -302,13 +319,28 @@ static C3D_Tex *s_tex_retired; static int s_tex_nretired, s_tex_capretired;
 static unsigned s_tex_retire_n;   /* images that had to wait for the frame boundary ([memw] texRet) */
 /* Defer `t`'s image to the next frame boundary; the caller then marks the slot image-less. On a list
  * allocation failure the image is leaked rather than freed under the GPU. */
+/* #29: room for every image that could still be live plus those already waiting, reserved BEFORE an image
+ * is created (c3d_tex_upload), so retiring one cannot fail. The bound is the registry size (every image
+ * belongs to a registry slot), which only ever over-reserves. */
+static int c3d_tex_retire_reserve(void) {
+    int need = s_tex_nretired + s_ntex + 1;
+    if (need <= s_tex_capretired) return 1;
+    {
+        int nc = s_tex_capretired ? s_tex_capretired * 2 : 64;
+        C3D_Tex *r;
+        while (nc < need) nc *= 2;
+        r = (C3D_Tex *) realloc(s_tex_retired, (size_t) nc * sizeof *r);
+        if (!r) return 0;
+        s_tex_retired = r; s_tex_capretired = nc;
+    }
+    return 1;
+}
 static void c3d_tex_retire(C3dTex *t) {
     s_tex_retire_n++;
-    if (s_tex_nretired == s_tex_capretired) {
-        int nc = s_tex_capretired ? s_tex_capretired * 2 : 64;
-        C3D_Tex *r = (C3D_Tex *) realloc(s_tex_retired, (size_t) nc * sizeof *r);
-        if (!r) { s_reg_fail++; return; }
-        s_tex_retired = r; s_tex_capretired = nc;
+    if (s_tex_nretired == s_tex_capretired && !c3d_tex_retire_reserve()) {
+        /* invariant violated (reserve happens at upload): leak the image rather than free it under the
+         * GPU, and do not let the caller believe it was retired */
+        s_reg_fail++; t->tex.data = NULL; return;
     }
     s_tex_retired[s_tex_nretired++] = t->tex;
 }
@@ -923,7 +955,8 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
         }
         return -1;
     }
-    if (!c3d_texpool_admit(&t->tex, pw, ph, GPU_RGBA8, (size_t) pw * ph * 4)) {
+    /* #29: no image without a guaranteed way to retire it; a refusal is the same transient OOM as TexInit. */
+    if (!c3d_tex_retire_reserve() || !c3d_texpool_admit(&t->tex, pw, ph, GPU_RGBA8, (size_t) pw * ph * 4)) {
         /* OOM on the LINEAR heap. The reference for this failure mode is CLAUDE.md's texture-OOM
          * note (C3D_TexInit failing under FCRAM pressure is a real, observed 3DS state): leave the
          * handle GPU-less so the draw skips it (an N64 missing texture is a no-show, not garbage). */
