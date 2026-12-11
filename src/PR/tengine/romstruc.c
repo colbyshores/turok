@@ -3173,13 +3173,8 @@ static const CVector3 *BoundsCache__Resolve(CCacheEntry *pce, const CROMBounds *
 	BoundsCacheEntry	*pe = &s_rgBoundsCache[BoundsCache__Slot(pce->m_pData, 0)];
 	unsigned			 nProbe;
 
-	/* review (DeepSeek BUG-1): the loop's update expression used to run BEFORE the bound test, so when all eight
-	 * probes missed it exited with pe at probe 8 and the miss path published the key OUTSIDE the lookup window
-	 * (never hittable). pe is now re-pointed at the top of each iteration, so after a full miss it still names
-	 * the LAST probed slot (probe 7), which is the one replaced. */
-	for (nProbe=0; nProbe<TUROK_BOUNDSCACHE_PROBES; nProbe++)
+	for (nProbe=0; nProbe<TUROK_BOUNDSCACHE_PROBES; nProbe++, pe=&s_rgBoundsCache[BoundsCache__Slot(pce->m_pData, nProbe)])
 	{
-		pe = &s_rgBoundsCache[BoundsCache__Slot(pce->m_pData, nProbe)];
 		if (!pe->m_pceData)
 			break;
 
