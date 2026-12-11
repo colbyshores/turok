@@ -1097,7 +1097,7 @@ void CCamera__Update(CCamera *pThis)
 	 * active; used ONLY by CScene__DrawEnvironment's extra-band scenery walk and the sky far-plane clip. The
 	 * gameplay view_volume / view_bounds_rect / anim_bounds_rect above stay on m_FarClip (gameplay). At
 	 * drawdist 1 m_VisualFarClip == m_FarClip, so these are bit-identical to the gameplay rects. */
-	if (turok_far_split())
+	if (turok_far_split() && pEngine->m_VisualFarClip != pEngine->m_FarClip)
 	{
 		CVector3	vvCorners[5];
 		float		vViewLength = SCALING_MAX_DIST(pEngine->m_VisualFarClip, FIELD_OF_VIEW_ANGLE(fov, aspect));

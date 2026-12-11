@@ -45,4 +45,13 @@ chk play    'fps -1\ntick -1\nrealstep -1\nrenderstub 1\ndrawdist 2\n' "fps=-1 t
 chk play    'fps 60\ntick 0\nrealstep 0\n'        "fps=60 tick=0 realstep=0 renderstub=0 drawdist=1 nearclip=4"
 chk harness 'renderstub 1\n'                      "$D renderstub=1 drawdist=1 nearclip=4"
 chk harness 'drawdist nan\nnearclip nan\nrenderstub 1\n' "$D renderstub=1 drawdist=1 nearclip=4"
+# #01: `drawdistmax` (the 3DS draw-distance ceiling) is honoured only from turok.dev.cfg. In a player turok.cfg it is
+# ignored, so a hand-edited player file cannot unlock a distance the shipping build locks at 1x.
+printf 'drawdist 2\n' > "$W/sdmc:/3ds/turok/turok.dev.cfg"; printf 'drawdistmax 2\ndrawdist 2\n' > "$W/sdmc:/3ds/turok/turok.cfg"
+got=$(cd "$W" && ./play 2>/dev/null); want="$D renderstub=0 drawdist=1 nearclip=4"
+[ "$got" = "$want" ] && echo "ok   [play] drawdistmax in player turok.cfg does not unlock the ceiling" || { echo "FAIL player-cfg drawdistmax: want '$want' got '$got'"; fail=1; }
+rm -f "$W/sdmc:/3ds/turok/turok.cfg"
+printf 'drawdistmax 2\ndrawdist 2\n' > "$W/sdmc:/3ds/turok/turok.dev.cfg"
+got=$(cd "$W" && ./play 2>/dev/null); want="$D renderstub=0 drawdist=2 nearclip=4"
+[ "$got" = "$want" ] && echo "ok   [play] drawdistmax in turok.dev.cfg raises the ceiling" || { echo "FAIL dev-cfg drawdistmax: want '$want' got '$got'"; fail=1; }
 [ $fail = 0 ] && echo "test_config_finite: PASS" || { echo "test_config_finite: FAIL"; exit 1; }

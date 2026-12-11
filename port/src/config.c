@@ -147,10 +147,9 @@ int   g_turok_internal_w     = 0;
 int   g_turok_internal_h     = 0;
 /* Draw distance. One slider: the engine's fog is normalized to the projection far plane, so it recedes with
  * it. The defaults are stock Turok. */
-float g_cfg_drawdist     = 1.0f;
-float g_cfg_visual_far   = 1.0f;
-float g_cfg_drawdist_max_override = 1.0f;     /* far-clip multiplier. 1 = stock; up to turok_drawdist_max() pushes the
+float g_cfg_drawdist     = 1.0f;     /* far-clip multiplier. 1 = stock; up to turok_drawdist_max() pushes the
                                       * far plane out so the fog thins and reveals the vista it hid. */
+float g_cfg_drawdist_max_override = 1.0f;   /* dev-only (turok.dev.cfg `drawdistmax`): 3DS draw-distance ceiling, 1..2 */
 int   g_cfg_fog          = 1;        /* fog master. 1 = on (stock haze); 0 = off. */
 
 /* Widescreen (Hor+). gfx_start_frame publishes g_turok_aspect each frame as the real output aspect (PC
@@ -634,6 +633,10 @@ static void cfg_parse_file(const char *path, int is_dev)
             warned[i] = 1;
             fprintf(stderr, "[config] dev key '%s' in turok.cfg: move it to turok.dev.cfg\n", key);
         }
+        /* drawdistmax raises the shipping 3DS draw-distance ceiling (a perf/safety lock), so unlike the other dev
+         * keys it is honoured ONLY from turok.dev.cfg: a hand-edited player turok.cfg cannot unlock it. */
+        if (!is_dev && s_keys[i].ptr == (void *)&g_cfg_drawdist_max_override)
+            continue;
         cfg_apply(&s_keys[i], val);
     }
     fclose(f);
@@ -683,7 +686,6 @@ void turokConfigLoad(void)
     { float mx = turok_drawdist_max();
       if (!(g_cfg_drawdist >= 1.0f)) g_cfg_drawdist = 1.0f;       /* also catches NaN */
       if (g_cfg_drawdist > mx)       g_cfg_drawdist = mx;
-      g_cfg_visual_far = g_cfg_drawdist;        /* informational mirror only: nothing reads it for behaviour */
     }
 
     /* Clamp the near clip to a sane range (0.5..16). 16 = stock; below ~0.5 risks close-up z precision. */

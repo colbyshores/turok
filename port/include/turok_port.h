@@ -118,5 +118,16 @@ static __inline__ float turok_wrap_pi(float a) {
     return a;
 }
 
+/* #01 split policy (port/src/config.c): under it the draw-distance slider is VISUAL only. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+int   turok_far_split(void);
+float turok_gameplay_drawdist(void);
+int   turok_farstats(void);
+#ifdef __cplusplus
+}
+#endif
+
 #endif /* PLATFORM_PORT */
 #endif /* _TUROK_PORT_H */
