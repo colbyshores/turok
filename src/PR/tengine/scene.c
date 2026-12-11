@@ -4072,6 +4072,9 @@ int SortCompare(const void *pA, const void *pB)
 
 #define MAX_SORT 2048
 #define TUROK_FAR_TRANSP_RESERVE 24
+/* Far translucent statics dropped because the transparent list was within TUROK_FAR_TRANSP_RESERVE of full (extra band
+ * only; gameplay and near scenery are never dropped). Reported by CScene__TransparentDropReport. */
+unsigned g_nFarTranspDrops;
 /* Scratch for CScene__DrawEnvironment. Growing it reallocates, which would invalidate the pointers the
  * caller holds, so the gridIndices permutation is preserved by being stored in its own array and
  * `sorts` is only ever replaced BETWEEN grids (the grid-sort entries are dead by then: gridIndices has
@@ -4470,6 +4473,8 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						{
 							if (pThis->m_nTransparentInstances < MAX_TRANSPARENT_INSTANCES - TUROK_FAR_TRANSP_RESERVE)
 								(void) CScene__TryAddTransparentInstance(pThis, &pInstV->ih);
+							else
+								g_nFarTranspDrops++;   /* owner decision: counted + logged, see CScene__TransparentDropReport */
 						}
 						else
 							CGameStaticInstance__Draw(pInstV, ppDLP,
@@ -4502,8 +4507,32 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CIndexedSet__Destruct(&isGridSections);
 }
 
+#ifdef PLATFORM_PORT
+/* Transparent-list census (owner decision: keep drop-beyond-reserve, but make drops VISIBLE). One line per ~600
+ * presents on the 3DS boot log / stderr on host, only when something changed: high-water mark, actors/statics
+ * that took the immediate-dispatch overflow path, and far translucent statics dropped by the extra band. */
+static void CScene__TransparentDropReport(void)
+{
+	static unsigned s_n, s_lastHigh, s_lastOv, s_lastDrop;
+	if ((++s_n % 600) != 0) return;
+	if ((unsigned) s_nTransparentHigh == s_lastHigh && (unsigned) s_nTransparentOverflow == s_lastOv && g_nFarTranspDrops == s_lastDrop)
+		return;
+	s_lastHigh = (unsigned) s_nTransparentHigh; s_lastOv = (unsigned) s_nTransparentOverflow; s_lastDrop = g_nFarTranspDrops;
+#ifdef PLATFORM_3DS
+	{ extern void plat3dsLogv(const char *, ...);
+	  plat3dsLogv("[transp] high=%u/%d overflow=%u farDrops=%u", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
+#else
+	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
+	  fprintf(stderr, "[transp] high=%u/%d overflow=%u farDrops=%u\n", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
+#endif
+}
+#endif
+
 void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 {
+#ifdef PLATFORM_PORT
+	CScene__TransparentDropReport();
+#endif
 	CInstanceHdr			*pInstance;
 	CGameStaticInstance	*pStatic;
 	int						cInst, nInsts;//, ccInst;
