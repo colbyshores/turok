@@ -10480,6 +10480,9 @@ static unsigned long	s_cAnimSamples ;			// (node, clip) samples served by the sa
 static unsigned long	s_cAnimNodeIdx ;			// node-index directory resolutions by the sampler
 static unsigned long	s_cAnimBlocks ;			// other block resolutions by the sampler
 static unsigned long	s_cAnimOracleCalls ;		// original getter calls made by the VERIFY oracle
+#ifdef TUROK_ANIM_SAMPLER_VERIFY
+unsigned long	g_animHoistChecks ;			// per-node hoist-equivalence comparisons performed
+#endif
 static int				s_iAnimCensus = -1 ;
 
 static void TurokAnimCensusReport(void)
@@ -10492,8 +10495,12 @@ static void TurokAnimCensusReport(void)
 	 * samples. The original path made 4 getter calls per (node, clip) sample and every getter
 	 * call re-resolved the node-index directory, i.e. oracleGetterCalls node-index resolutions
 	 * for the same samples (see the #03 brief: up to 160 per 20-node blending pose). */
-	fprintf(stderr, "[animcensus] nodeClipSamples=%lu samplerResolutions=%lu (nodeIdx=%lu blocks=%lu) oracleGetterCalls=%lu\n",
+	fprintf(stderr, "[animcensus] nodeClipSamples=%lu samplerResolutions=%lu (nodeIdx=%lu blocks=%lu) oracleGetterCalls=%lu",
 			s_cAnimSamples, s_cAnimNodeIdx + s_cAnimBlocks, s_cAnimNodeIdx, s_cAnimBlocks, s_cAnimOracleCalls);
+#ifdef TUROK_ANIM_SAMPLER_VERIFY
+	fprintf(stderr, " hoistChecks=%lu", g_animHoistChecks);
+#endif
+	fprintf(stderr, "\n");
 	fflush(stderr);
 }
 
@@ -10852,6 +10859,34 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 
 	blending = pSampler->blending ;
 	fraction = pSampler->fraction ;
+
+#ifdef TUROK_ANIM_SAMPLER_VERIFY
+	/* Hoist-equivalence oracle (review finding: the sample oracle only re-reads at the frame numbers the sampler
+	 * already lifted). Recompute, at EVERY node and with the original expressions, everything DoDraw lifted out
+	 * of the recursion and compare. A state change mid-walk, or a wrong lifted field, aborts here. */
+	{
+		extern int fprintf(void *file, const char *fmt, ...);
+		extern void *stderr;
+		extern void exit(int code);
+		BOOL	_qk = (GetApp()->m_Mode == MODE_GAME) && (GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE);
+		float	_fr = _qk ? 0.0f : (pThis->m_asCurrent.m_cFrame - ((int) pThis->m_asCurrent.m_cFrame));
+		int		_fc = _qk ? max(0, ((int) pThis->m_asCurrent.m_cFrame) & ~1) : max(0, (int) pThis->m_asCurrent.m_cFrame);
+		int		_nc = (int) CGameAnimateState__GetNextFrame(&pThis->m_asCurrent);
+		BOOL	_bl = CGameObjectInstance__IsBlending(pThis) ? TRUE : FALSE;
+		BOOL	_bad = (_bl != (pSampler->blending ? TRUE : FALSE)) || _fr != pSampler->fraction
+					|| _fc != pSampler->nFrameC || _nc != pSampler->nNextFrameC;
+		if (_bl)
+			_bad = _bad || max(0, (int) pThis->m_asBlend.m_cFrame) != pSampler->nFrameB
+						|| (int) CGameAnimateState__GetNextFrame(&pThis->m_asBlend) != pSampler->nNextFrameB;
+		if (_bad)
+		{
+			fprintf(stderr, "[animverify] HOIST MISMATCH node=%d blend %d/%d fr %g/%g fc %d/%d nc %d/%d\n", nNode,
+					(int) _bl, (int) pSampler->blending, _fr, pSampler->fraction, _fc, pSampler->nFrameC, _nc, pSampler->nNextFrameC);
+			exit(1);
+		}
+		{ extern unsigned long g_animHoistChecks; g_animHoistChecks++; }
+	}
+#endif
 
 	// single node
 	pbNode = CIndexedSet__GetBlock(pAnimDraw->pisNodes, nNode);

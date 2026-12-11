@@ -41,6 +41,11 @@ for w in $WARPS; do
     elif [ "$ec" -ne 0 ]; then
       rc=1
       echo "$tag: EXIT $ec with no mismatch line (last stderr): $(tail -1 "$OUT/$tag.err")"
+    elif ! printf '%s' "$cen" | grep -Eq 'oracleGetterCalls=[1-9][0-9]*' || ! printf '%s' "$cen" | grep -Eq 'hoistChecks=[1-9][0-9]*'; then
+      # a binary built WITHOUT -DTUROK_ANIM_SAMPLER_VERIFY, or a scene that never posed an actor, emits no
+      # [animverify] line either: that is not a pass.
+      rc=1
+      echo "$tag: VACUOUS (no oracle comparisons observed; need a VERIFY build and a scene that poses actors): $cen"
     else
       echo "$tag: OK (exit $ec, $frames frame lines) $cen"
     fi
