@@ -4071,6 +4071,7 @@ int SortCompare(const void *pA, const void *pB)
 }
 
 #define MAX_SORT 2048
+#define TUROK_FAR_TRANSP_RESERVE 24
 /* Scratch for CScene__DrawEnvironment. Growing it reallocates, which would invalidate the pointers the
  * caller holds, so the gridIndices permutation is preserved by being stored in its own array and
  * `sorts` is only ever replaced BETWEEN grids (the grid-sort entries are dead by then: gridIndices has
@@ -4083,27 +4084,36 @@ int					g_nEnvSortHigh, g_nEnvSortOverflow;		/* host stats */
 static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSorts, int **ppGridIdx, int *pnCap)
 {
 	int nNeed = (nStatics > nGrids) ? nStatics : nGrids;
+	SortStruct *pSortNew = s_pEnvSorts;
+	int *pIdxNew = s_piEnvGridIdx;
+	int nSortCapNew = s_nEnvSortCap, nIdxCapNew = s_nEnvGridIdxCap;
 	if (nNeed < 16) nNeed = 16;
 
+	/* Both buffers are grown into temporaries and committed together: a realloc that moved (and freed) the
+	 * old sorts array while the second one then failed used to leave the CALLER's `sorts` dangling. On any
+	 * failure the existing buffers stay exactly as they were and still describe a valid capacity. */
 	if (nNeed > s_nEnvSortCap)
 	{
-		SortStruct *pNew = (SortStruct*) realloc(s_pEnvSorts, (size_t) nNeed * sizeof(*pNew));
-		if (!pNew)
+		pSortNew = (SortStruct*) realloc(s_pEnvSorts, (size_t) nNeed * sizeof(*pSortNew));
+		if (!pSortNew)
 			return 0;
-		s_pEnvSorts = pNew;
-		s_nEnvSortCap = nNeed;
+		s_pEnvSorts = pSortNew;				/* the old block is gone: record the move immediately */
+		s_nEnvSortCap = nSortCapNew = nNeed;
+		*ppSorts = pSortNew;				/* and tell the caller before anything else can fail */
+		*pnCap = nNeed;
 	}
 	if (nGrids > s_nEnvGridIdxCap)
 	{
-		int *pNew = (int*) realloc(s_piEnvGridIdx, (size_t) nGrids * sizeof(*pNew));
-		if (!pNew)
+		pIdxNew = (int*) realloc(s_piEnvGridIdx, (size_t) nGrids * sizeof(*pIdxNew));
+		if (!pIdxNew)
 			return 0;
-		s_piEnvGridIdx = pNew;
-		s_nEnvGridIdxCap = nGrids;
+		s_piEnvGridIdx = pIdxNew;
+		s_nEnvGridIdxCap = nIdxCapNew = nGrids;
 	}
 	*ppSorts = s_pEnvSorts;
 	*ppGridIdx = s_piEnvGridIdx;
 	*pnCap = s_nEnvSortCap;
+	(void) nSortCapNew; (void) nIdxCapNew;
 	return 1;
 }
 
@@ -4150,7 +4160,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
 #ifdef PLATFORM_PORT
-	if (fs_on && nGrids >= 128) fs_trunc++;
+	if (fs_on) { extern int g_nGridQueryTrunc; fs_trunc = g_nGridQueryTrunc; }
 #endif
 
 	/* #09: the grid sort and the per-grid static sort used to live in a 16 KiB stack array of MAX_SORT (2048)
@@ -4376,7 +4386,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 		CScene__GetGridSections(pThis, &GetApp()->visual_view_bounds_rect, &pGridsV, &indicesV, &nGridsV);
 		fs_gridsV = nGridsV;
-		if (fs_on && nGridsV >= 128) fs_trunc++;
+		if (fs_on) { extern int g_nGridQueryTrunc; fs_trunc = g_nGridQueryTrunc; }
 
 		/* The sort/permutation scratch above was sized for the NEAR query (nGrids). The visual rect returns more
 		 * grids, so grow it for nGridsV before it is indexed (an overrun here corrupted the heap: realloc() invalid
@@ -4410,10 +4420,10 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 			cGridV = gridIndices[cVisible];
 			pBounds = pGridsV[cGridV];
 
-			/* skip grids the gameplay pass already walked (overlap the gameplay rect) */
-			if (CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, &view_bounds_rect))
-				continue;
-
+			/* NOTE: grids that overlap the gameplay rect are NOT skipped. The near pass admits a static by its own
+			 * rect + frustum tests, so a boundary grid holds statics the near pass rejected (beyond the gameplay
+			 * far plane) that the visual volume accepts; skipping the grid left a ring of missing scenery. The
+			 * exclusion is per INSTANCE below, using the near pass's exact admission test. */
 			rpGridSectionAddress = CIndexedSet__GetROMAddressAndSize(&isGridSectionsV,
 							pThis->m_rpGridSectionsAddress, indicesV[cGridV], &gridSectionSize);
 
@@ -4440,17 +4450,30 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				for (cStatV=0; cStatV<nStatV; cStatV++)
 				{
 					pInstV = &staticsV[cStatV];
+					/* exactly-once: the near pass drew (or queued) this static iff its grid was in the gameplay
+					 * query AND it passed these three tests; anything it admitted is not drawn again here */
+					if (    CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, &view_bounds_rect)
+						 && CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pInstV->m_Bounds)
+						 && CViewVolume__IsOverlappingBounds(&view_volume, &pInstV->m_Bounds)
+						 && CScene__IsActive(pThis, pInstV))
+						continue;
 					if (    CBoundsRect__IsOverlappingBounds(&GetApp()->visual_view_bounds_rect, &pInstV->m_Bounds)
 						 && CViewVolume__IsOverlappingBounds(&GetApp()->visual_view_volume, &pInstV->m_Bounds)
 						 && CScene__IsActive(pThis, pInstV))
 					{
-						/* (#10) capacity-aware: a full transparent list draws the static immediately instead of
-						 * dropping it (and, more importantly, the extra band must never use up slots near
-						 * gameplay actors need: those were queued by the earlier, near passes) */
-						if (!(pInstV->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
-							 || !CScene__TryAddTransparentInstance(pThis, &pInstV->ih))
+						/* Translucent far scenery shares the 64-entry transparent list with the animated actors, which
+						 * are queued LATER (CScene__DrawInstances runs after this function). Leave
+						 * TUROK_FAR_TRANSP_RESERVE entries for them and for the near statics' overflow: a far
+						 * translucent static past that is dropped (distant, visual only, no gameplay effect), never
+						 * drawn out of depth order and never allowed to push an actor onto the overflow path. */
+						if (pInstV->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
+						{
+							if (pThis->m_nTransparentInstances < MAX_TRANSPARENT_INSTANCES - TUROK_FAR_TRANSP_RESERVE)
+								(void) CScene__TryAddTransparentInstance(pThis, &pInstV->ih);
+						}
+						else
 							CGameStaticInstance__Draw(pInstV, ppDLP,
-										&pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+									&pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 					}
 				}
 				CUnindexedSet__Destruct(&usStaticInstances);
@@ -4800,7 +4823,11 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 	skyCorners = GetApp()->m_vTCorners; skyVol = &view_volume; skyClampDrawdist = 1;
-	if (turok_far_split()) { skyCorners = GetApp()->m_vTCornersVisual; skyVol = &GetApp()->visual_view_volume; skyClampDrawdist = 0; }
+	/* Split: m_FarClip is already the stock value, so the gameplay corners + view_volume reproduce the 1x sky
+	 * exactly (the sky's texcoord span is the fixed 200*SCALING_FACTOR, so a visual-far fan would shear). The
+	 * world still extends to the visual far; the sky is depth-tested behind it. The drawdist clamp is off because
+	 * m_FarClip is not slider-scaled here. */
+	if (turok_far_split()) skyClampDrawdist = 0;
 #endif
 
 	//CVector3__Subtract(&vDelta, &GetApp()->m_vTCorners[0], &GetApp()->m_vTCorners[1]);
