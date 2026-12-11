@@ -255,14 +255,6 @@ static C3dTex  *s_textures; static int s_ntex, s_captex;
  * reset at shutdown. s_texidx_bad latches on an insert OOM; lookups then fall back to the scan. */
 static TGfxHashIdx s_texidx;
 static int s_texidx_bad;
-/* #27: the mesh registry's content-hash index (same structure and contract as the texture one). tgfx_mesh_create
- * asked tgfx_mesh_lookup, a scan of every slot including holes, for every nonzero hash. The hash changes at
- * exactly two points (create publishes it, release clears it), so the index is inserted after the slot is
- * published and unlinked before the slot stops being used. s_meshidx_bad latches an insert OOM; lookups then
- * scan, so a failed insert can never turn a hit into a duplicate create. Every index answer is re-verified
- * against the slot (used && hash), so a stale link cannot return a wrong handle. */
-static TGfxHashIdx s_meshidx;
-static int s_meshidx_bad;
 
 /* ============================ texture residency ============================
  * LRU eviction of GPU images, by budget and under linear-heap pressure. Each slot's class (pinned or
@@ -1339,7 +1331,6 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
             m->hash = content_hash;
             m->used = 1;
             m->refs = 1;
-            if (!tgfx_hidx_insert(&s_meshidx, id, content_hash)) s_meshidx_bad = 1;   /* #27 */
             tgfx_resid_track(TGFX_RK_MESH, id, TGFX_RC_PINNED);   /* the only copy: lives with its owners */
             tgfx_resid_set_bytes(TGFX_RK_MESH, id, TGFX_HEAP_GPU,
                                  (uint32_t) ((size_t) m->nv * sizeof(TGfxVtxN64) + (size_t) m->ni * sizeof(uint16_t)));
@@ -1377,15 +1368,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
     }
 }
 TGfxMesh tgfx_mesh_lookup(uint64_t content_hash) {
-    static unsigned s_msteps;
     if (content_hash == 0) return TGFX_NULL;
-    if (!s_meshidx_bad) {
-        int i = tgfx_hidx_find(&s_meshidx, content_hash, &s_msteps);
-        if (i >= 0 && i < s_nmesh && s_meshes[i].used && s_meshes[i].hash == content_hash)
-            return (TGfxMesh)(i + 1);
-        /* an index miss is authoritative only while every published mesh is indexed (s_meshidx_bad clear) */
-        return TGFX_NULL;
-    }
     for (int i = 0; i < s_nmesh; i++)
         if (s_meshes[i].used && s_meshes[i].hash == content_hash) return (TGfxMesh)(i + 1);
     return TGFX_NULL;
@@ -1417,7 +1400,6 @@ void tgfx_mesh_release(TGfxMesh m) {
     c3d_exp_drop(&s_meshes[i]);
     tgfx_resid_untrack(TGFX_RK_MESH, i);
     s_meshes[i].verts = NULL; s_meshes[i].idx = NULL; s_meshes[i].exp = NULL;
-    tgfx_hidx_remove(&s_meshidx, i);   /* #27: unlink before the slot stops being used */
     s_meshes[i].used = 0; s_meshes[i].hash = 0; s_meshes[i].refs = 0;
 }
 
