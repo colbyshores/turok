@@ -223,6 +223,9 @@ void			CEngineApp__AdvanceFrameData(CEngineApp *pThis);
 void			CEngineApp__GetFogColor(CEngineApp *pThis, BYTE *pR, BYTE *pG, BYTE *pB);
 void			CEngineApp__UpdateSpiritMode(CEngineApp *pThis) ;
 void			CEngineApp__UpdateCameraAttributes(CEngineApp *pThis);
+#ifdef PLATFORM_PORT
+void			CEngineApp__UpdateVisualFarClip(CEngineApp *pThis);
+#endif
 void			CEngineApp__UpdatePause(CEngineApp *pThis);
 void			CEngineApp__UpdateFrameData(CEngineApp *pThis, GFXMsg *pMsg);
 void			CEngineApp__DoWarp(CEngineApp *pThis,
@@ -707,6 +710,7 @@ void CEngineApp__InitializeGameVars(CEngineApp *pThis)
 	pThis->m_cRegionSetBlend = 1;
 
 	pThis->m_LastFarClip			= pThis->m_FarClip		= SCALING_FAR_CLIP;
+	pThis->m_VisualFarClip		= SCALING_FAR_CLIP;
 	pThis->m_LastFieldOfView	= pThis->m_FieldOfView	= DEFAULT_FIELD_OF_VIEW;
 	pThis->m_LastFogStart		= pThis->m_FogStart		= (100 - DEFAULT_FOG_THICKNESS)*(1000/100);
 
@@ -3485,6 +3489,26 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 		CEngineApp__UpdateSpiritMode(pThis) ;
 }
 
+#ifdef PLATFORM_PORT
+/* Scenery-only VISUAL far clip, computed in its own function so CEngineApp__UpdateCameraAttributes stays
+ * byte-identical to stock: that function's hermite/fog blend is FP-contraction sensitive to any added code.
+ * m_FarClip is the blended gameplay far. The visual far is that scaled by the scenery factor: on 3DS the
+ * slider extends scenery while gameplay stays stock (g_cfg_drawdist held at 1.0 there); on PC (coupled) the
+ * split is off, so m_VisualFarClip == m_FarClip and nothing downstream changes. */
+void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
+{
+	extern float g_cfg_visual_far;
+	if (turok_far_split())
+	{
+		float f = (g_cfg_visual_far > 1.0f) ? g_cfg_visual_far : 1.0f;
+		pThis->m_VisualFarClip = pThis->m_FarClip * f;
+	}
+	else
+		pThis->m_VisualFarClip = pThis->m_FarClip;
+}
+#endif
+
+
 CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 {
 	CFrameData	*pFData;
@@ -4929,6 +4953,9 @@ void CEngineApp__UpdateTITLE(CEngineApp *pThis)
 	// 60 fps
 	CEngineApp__PrepareFrame(pThis, 1) ;
 	CEngineApp__UpdateCameraAttributes(pThis);
+#ifdef PLATFORM_PORT
+	CEngineApp__UpdateVisualFarClip(pThis);
+#endif
 
 #ifdef PLATFORM_PORT
 	/* SIMGATE: the title menu, its input and the idle timer that starts the attract demo run on
@@ -5537,6 +5564,9 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	  } }
 #endif
 	CEngineApp__UpdateCameraAttributes(pThis);
+#ifdef PLATFORM_PORT
+	CEngineApp__UpdateVisualFarClip(pThis);
+#endif
 
 
 	// Start tasks (the simG zone nests replay+end: SendGraphicsTask renders synchronously)
@@ -5625,6 +5655,9 @@ void CEngineApp__UpdateCREDITS(CEngineApp *pThis)
 	}
 
 	CEngineApp__UpdateCameraAttributes(pThis);
+#ifdef PLATFORM_PORT
+	CEngineApp__UpdateVisualFarClip(pThis);
+#endif
 	CEngineApp__PrepareFrame(pThis, 4);				// 15 fps
 #ifdef PLATFORM_PORT
 	if (!g_turok_logic_tick)

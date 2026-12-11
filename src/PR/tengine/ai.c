@@ -36,6 +36,7 @@
 
 #ifdef PLATFORM_PORT
 extern float g_cfg_drawdist;
+extern float turok_gameplay_drawdist(void);
 #endif
 
 #define	DEBUG_AI		0
@@ -9546,9 +9547,11 @@ BOOL AI_Can_See_Target(CGameObjectInstance *pMe, CGameObjectInstance *pTarget)
 	 * shoot enemies far past the stock range. But the enemy sight test below still used the stock m_SightRadius,
 	 * so distant-but-visible enemies never reacted (you could snipe enemies that never aggro). m_SightRadius is
 	 * stored SQUARED and `dist` is a squared distance, so scale the comparison by drawdist^2 to detect out to the
-	 * same extended distance the player can see. drawdist defaults to 1.0 => *1.0 => byte-identical to N64/stock. */
+	 * same extended distance the player can see. drawdist defaults to 1.0 => *1.0 => byte-identical to N64/stock.
+	 * On the scenery-only split path turok_gameplay_drawdist() is 1.0, so enemy sight stays stock even when the
+	 * VISUAL far clip is extended (gameplay is not coupled to the scenery draw distance). */
 	_sr = AI_GetEA(pMe)->m_SightRadius;
-	if (g_cfg_drawdist > 1.0f) _sr *= g_cfg_drawdist * g_cfg_drawdist;
+	{ float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) _sr *= gdd * gdd; }
 	if ( _sr >= dist )
 #else
 	if ( AI_GetEA(pMe)->m_SightRadius >= dist )

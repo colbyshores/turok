@@ -4131,6 +4131,15 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	SortStruct				*sorts, *pSort;
 	int						nSortCap;
 	CEngineApp				*pApp;
+#ifdef PLATFORM_PORT
+	/* TUROK_FARSTATS=1 host diagnostic: does the wider VISUAL rect reach the fixed grid/sort limits? */
+	extern int turok_farstats(void);
+	extern float g_cfg_visual_far;
+	int		fs_on = turok_farstats();
+	int		fs_maxStatGrid = 0;   /* max static instances in any one grid this frame (both passes) */
+	int		fs_gridsV = 0;        /* grids returned by the visual query this frame */
+	int		fs_trunc = 0;         /* 128-grid truncation hits this frame (gameplay + visual queries) */
+#endif
 
 	ASSERT(pThis->m_pceGridBounds);
 	ASSERT(pThis->m_pceGridSectionsIndex);
@@ -4140,6 +4149,9 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
+#ifdef PLATFORM_PORT
+	if (fs_on && nGrids >= 128) fs_trunc++;
+#endif
 
 	/* #09: the grid sort and the per-grid static sort used to live in a 16 KiB stack array of MAX_SORT (2048)
 	 * entries and the per-grid list was filled with an unchecked `sorts[nVisInsts++]`. Both now use one
@@ -4229,6 +4241,9 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 				staticInstances = CUnindexedSet__GetBasePtr(&usStaticInstances);
 				nStatInsts = CUnindexedSet__GetBlockCount(&usStaticInstances);
+#ifdef PLATFORM_PORT
+				if (fs_on && nStatInsts > fs_maxStatGrid) fs_maxStatGrid = nStatInsts;
+#endif
 
 				/* reserve against this section's validated count before collecting (can only grow) */
 				if (nStatInsts > nSortCap)
@@ -4337,6 +4352,120 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 			}
 		}
 	}
+
+#ifdef PLATFORM_PORT
+	/* ---- scenery-only extra band (split policy) -----------------------------------------------
+	 * When the split policy is active and the slider is above 1x, the VISUAL far clip reaches grids
+	 * beyond the gameplay rect. Draw ONLY static scenery from those extra-band grids: statics are
+	 * side-effect free (CGameStaticInstance__Draw emits geometry only). Simple instances (pickups/warps)
+	 * are NOT touched here — they advance inside CGameSimpleInstance__Draw gated by the GAMEPLAY
+	 * anim_bounds_rect, so gameplay state is unchanged. Grids that overlap the gameplay rect are skipped
+	 * (already walked by the loop above), so every near object is accepted by exactly one test and drawn
+	 * exactly once; extra-band statics are drawn once. The gameplay loop above is byte-identical to
+	 * baseline, so at drawdist 1 (visual == gameplay) this whole block is skipped and nothing changes. */
+	if (turok_far_split() && g_cfg_visual_far > 1.0f)
+	{
+		CGameGridBounds	**pGridsV;
+		int				*indicesV;
+		int				 nGridsV, cGridV, cStatV, nStatV;
+		CIndexedSet		 isGridSectionsV, isGridSectionV;
+		void			*pbStaticV;
+		CGameStaticInstance *staticsV, *pInstV;
+		CBoundsRect		*pBR;
+		float			 xc2, zc2;
+
+		CScene__GetGridSections(pThis, &GetApp()->visual_view_bounds_rect, &pGridsV, &indicesV, &nGridsV);
+		fs_gridsV = nGridsV;
+		if (fs_on && nGridsV >= 128) fs_trunc++;
+
+		CIndexedSet__ConstructFromRawData(&isGridSectionsV,
+						CCacheEntry__GetData(pThis->m_pceGridSectionsIndex), FALSE);
+
+		/* sort extra-band grids far->near (near->near under the z-buffer), same as the gameplay pass */
+		for (cGridV=0; cGridV<nGridsV; cGridV++)
+		{
+			pBR = &pGridsV[cGridV]->m_BoundsRect;
+			xc2 = pBR->m_MinX + pBR->m_MaxX + xPos2;
+			zc2 = pBR->m_MinZ + pBR->m_MaxZ + zPos2;
+			sorts[cGridV].p = (void*) cGridV;
+			sorts[cGridV].dist = xc2*xc2 + zc2*zc2;
+		}
+#ifdef USE_ZBUFFER
+		qsort(sorts, nGridsV, sizeof(SortStruct), RevSortCompare, SortSwap);
+#else
+		qsort(sorts, nGridsV, sizeof(SortStruct), SortCompare, SortSwap);
+#endif
+		for (cVisible=0; cVisible<nGridsV; cVisible++)
+			gridIndices[cVisible] = (int) sorts[cVisible].p;
+
+		for (cVisible=0; cVisible<nGridsV; cVisible++)
+		{
+			cGridV = gridIndices[cVisible];
+			pBounds = pGridsV[cGridV];
+
+			/* skip grids the gameplay pass already walked (overlap the gameplay rect) */
+			if (CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, &view_bounds_rect))
+				continue;
+
+			rpGridSectionAddress = CIndexedSet__GetROMAddressAndSize(&isGridSectionsV,
+							pThis->m_rpGridSectionsAddress, indicesV[cGridV], &gridSectionSize);
+
+			pBounds->m_pceGridSection = NULL;
+			CCartCache__RequestBlock(&pThis->m_Cache, pThis,
+							(pfnCACHENOTIFY) CScene__DecompressGridSection, NULL,
+							&pBounds->m_pceGridSection, rpGridSectionAddress, gridSectionSize,
+							"Grid Section");
+
+			if (!pBounds->m_pceGridSection)
+				continue;
+
+			CIndexedSet__ConstructFromRawData(&isGridSectionV,
+							CCacheEntry__GetData(pBounds->m_pceGridSection), FALSE);
+
+			if (CIndexedSet__GetBlockCount(&isGridSectionV))
+			{
+				pbStaticV = CIndexedSet__GetBlock(&isGridSectionV, 0);
+				CUnindexedSet__ConstructFromRawData(&usStaticInstances, pbStaticV, FALSE);
+				staticsV = CUnindexedSet__GetBasePtr(&usStaticInstances);
+				nStatV = CUnindexedSet__GetBlockCount(&usStaticInstances);
+				if (fs_on && nStatV > fs_maxStatGrid) fs_maxStatGrid = nStatV;
+
+				for (cStatV=0; cStatV<nStatV; cStatV++)
+				{
+					pInstV = &staticsV[cStatV];
+					if (    CBoundsRect__IsOverlappingBounds(&GetApp()->visual_view_bounds_rect, &pInstV->m_Bounds)
+						 && CViewVolume__IsOverlappingBounds(&GetApp()->visual_view_volume, &pInstV->m_Bounds)
+						 && CScene__IsActive(pThis, pInstV))
+					{
+						if (pInstV->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
+							CScene__AddTransparentInstance(pThis, &pInstV->ih);
+						else
+							CGameStaticInstance__Draw(pInstV, ppDLP,
+										&pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+					}
+				}
+				CUnindexedSet__Destruct(&usStaticInstances);
+			}
+			CIndexedSet__Destruct(&isGridSectionV);
+		}
+
+		CIndexedSet__Destruct(&isGridSectionsV);
+	}
+
+	if (fs_on)
+	{
+		extern int fprintf(void*,const char*,...); extern void *stderr;
+		static int s_maxGrid=0, s_maxGridV=0, s_maxStat=0, s_trunc=0;
+		if (nGrids   > s_maxGrid)  s_maxGrid  = nGrids;
+		if (fs_gridsV> s_maxGridV) s_maxGridV = fs_gridsV;
+		if (fs_maxStatGrid > s_maxStat) s_maxStat = fs_maxStatGrid;
+		s_trunc += fs_trunc;
+		fprintf(stderr, "[farstats] gf=%u grids=%u gridsV=%u maxStatGrid=%u trunc=%u | max(grids=%u gridsV=%u stat=%u) cumTrunc=%u\n",
+			(unsigned)game_frame_number, (unsigned)nGrids, (unsigned)fs_gridsV,
+			(unsigned)fs_maxStatGrid, (unsigned)fs_trunc,
+			(unsigned)s_maxGrid, (unsigned)s_maxGridV, (unsigned)s_maxStat, (unsigned)s_trunc);
+	}
+#endif
 
 	CIndexedSet__Destruct(&isGridSections);
 }
@@ -4474,6 +4603,12 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	TGfxVtxDyn				skyDyn[2*SKY_LEVELS*4*3];
 	int						nSkyDyn = 0, vd;
 	BOOL						skyNative;
+	/* Split policy: build the sky fan from the VISUAL frustum corners and clip it to the VISUAL far plane,
+	 * so distant scenery (drawn to m_VisualFarClip) is not occluded by a nearer sky. When the split policy
+	 * is off (PC coupled) the sky keeps the gameplay corners + view_volume + the /drawdist corner clamp. */
+	CVector3					*skyCorners;
+	CViewVolume				*skyVol;
+	int							skyClampDrawdist;
 #endif
 
 	if (!pThis->m_pPlayer)
@@ -4654,6 +4789,11 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 	lookingUp = (GetApp()->m_vTCorners[1].y + GetApp()->m_vTCorners[2].y + GetApp()->m_vTCorners[3].y + GetApp()->m_vTCorners[4].y)*0.25f > GetApp()->m_vTCorners[0].y;
 
+#ifdef PLATFORM_PORT
+	skyCorners = GetApp()->m_vTCorners; skyVol = &view_volume; skyClampDrawdist = 1;
+	if (turok_far_split()) { skyCorners = GetApp()->m_vTCornersVisual; skyVol = &GetApp()->visual_view_volume; skyClampDrawdist = 0; }
+#endif
+
 	//CVector3__Subtract(&vDelta, &GetApp()->m_vTCorners[0], &GetApp()->m_vTCorners[1]);
 	//clipDist = CVector3__Magnitude(&vDelta);
 	
@@ -4661,7 +4801,11 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	{
 		// copy corners to vC
 		for (v=0; v<5; v++)
+#ifdef PLATFORM_PORT
+			vC[v] = skyCorners[v];
+#else
 			vC[v] = GetApp()->m_vTCorners[v];
+#endif
 
 #ifdef PLATFORM_PORT
 		/* DRAW-DISTANCE SLIDER must NOT distort the sky. The sky fan is built from the frustum far-corners
@@ -4670,9 +4814,11 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		 * at 3x the sky corners are clipped 3x farther, and the flat sky plane's texcoords (fixed farClip
 		 * below) no longer match the 3x-larger span, shearing the sky into a warped "ceiling". Clamp each sky
 		 * corner to the STOCK far distance from the eye (m_FarClip / drawdist) so the sky is built as if the
-		 * slider were at 1x; the WORLD geometry still extends to the full far clip. vC[0] is the eye/center. */
+		 * slider were at 1x; the WORLD geometry still extends to the full far clip. vC[0] is the eye/center.
+		 * On the split policy this clamp is skipped (skyClampDrawdist==0): m_FarClip is already the stock
+		 * gameplay value there, and the sky is built from the VISUAL corners + clipped to the VISUAL far plane. */
 		{ extern float g_cfg_drawdist;
-		  if (g_cfg_drawdist > 1.0f) { float maxd = GetApp()->m_FarClip / g_cfg_drawdist; int q;
+		  if (skyClampDrawdist && g_cfg_drawdist > 1.0f) { float maxd = GetApp()->m_FarClip / g_cfg_drawdist; int q;
 		    for (q = 1; q < 5; q++) {
 		      float dx = vC[q].x - vC[0].x, dy = vC[q].y - vC[0].y, dz = vC[q].z - vC[0].z;
 		      float d = (float)sqrt(dx*dx + dy*dy + dz*dz);
@@ -4695,7 +4841,11 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			vB.y = height;
 			vB.z = vC[v].z;
 
+#ifdef PLATFORM_PORT
+			t = CViewVolume__Intersect(skyVol, VOLUME_FAR_PLANE, &vA, &vB);
+#else
 			t = CViewVolume__Intersect(&view_volume, VOLUME_FAR_PLANE, &vA, &vB);
+#endif
 			if ((t >= 0) && (t < 1.01f))
 			{
 				vC[v].x = BlendFLOAT(t, vC[0].x, vC[v].x);

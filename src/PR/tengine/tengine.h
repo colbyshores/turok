@@ -302,6 +302,9 @@ typedef struct CEngineApp_t
 	CMtxF					m_mfViewOrient,
 							m_mfProjection;
 	CVector3				m_vTCorners[5];
+	CVector3				m_vTCornersVisual[5];
+	CViewVolume				visual_view_volume;
+	CBoundsRect				visual_view_bounds_rect;
 
 	Gfx					*m_pDLP;						// display list position
 	void					*m_pStaticSegment;
@@ -370,6 +373,7 @@ typedef struct CEngineApp_t
 							m_FlashColor[4];
 	float					m_FarClip,
 							m_LastFarClip,
+							m_VisualFarClip,
 							m_FieldOfView,
 							m_LastFieldOfView,
 							m_SkySpeed,

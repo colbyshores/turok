@@ -15,7 +15,8 @@
 /* A loaded host pointer is in the low (data/heap) range; NULL/small or N64 0x80xxxxxx-range
  * values mean the collision region corners aren't relocated/parsed yet (M5). */
 #define TUROK_BADPTR(p) (((unsigned long)(p)) < 0x10000UL || ((unsigned long)(p)) >= 0x80000000UL)
-extern float g_cfg_drawdist;   /* draw-distance slider (1..~3); defined in port/src/config.c */
+ extern float g_cfg_drawdist;   /* draw-distance slider (1..~3); defined in port/src/config.c */
+ extern float turok_gameplay_drawdist(void);   /* 1.0 on the split path (stock AI wake); g_cfg_drawdist otherwise */
 #endif
 
 #ifdef WIN32
@@ -8980,6 +8981,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 			sendEvents = FALSE;
 			if (!isPlayer)
 			{
+				float gdd = turok_gameplay_drawdist();   /* 1.0 on the split path => stock AI wake */
 #define AI_DISTANCE	50*SCALING_FACTOR
 				if (		CGameObjectInstance__IsVisible(pThis)
 						|| CGameObjectInstance__IsDevice(pThis)
@@ -8996,9 +8998,11 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 						 * in CEnemyAttributes) — it detects at exactly its intended range, no farther. */
 						/* scale the AI-run range by the draw-distance slider (drawdist^2, radii are SQUARED) so a
 						 * distant enemy the player can now SEE both RUNS its AI and PASSES the sight test out to
-						 * the extended range. drawdist defaults to 1.0 => no change (N64/stock byte-identical). */
-						|| (distFromPlayerSquared < pThis->ah.ih.m_pEA->m_SightRadius * (g_cfg_drawdist > 1.0f ? g_cfg_drawdist*g_cfg_drawdist : 1.0f))
-						|| (distFromPlayerSquared < pThis->ah.ih.m_pEA->m_LoudRadius  * (g_cfg_drawdist > 1.0f ? g_cfg_drawdist*g_cfg_drawdist : 1.0f))
+						 * the extended range. drawdist defaults to 1.0 => no change (N64/stock byte-identical).
+						 * On the scenery-only split path turok_gameplay_drawdist() is 1.0, so AI wake stays stock
+						 * even when the VISUAL far clip is extended. */
+						|| (distFromPlayerSquared < pThis->ah.ih.m_pEA->m_SightRadius * (gdd > 1.0f ? gdd*gdd : 1.0f))
+						|| (distFromPlayerSquared < pThis->ah.ih.m_pEA->m_LoudRadius  * (gdd > 1.0f ? gdd*gdd : 1.0f))
 #endif
 						)
 				{

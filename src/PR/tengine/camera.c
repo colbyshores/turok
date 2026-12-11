@@ -975,11 +975,12 @@ void CCamera__Update(CCamera *pThis)
 	 * clipping into / seeing through walls it hugs. The 24-bit depth buffer has the headroom; tunable via
 	 * turok.cfg `nearclip` (default 4). See port/src/config.c g_cfg_nearclip. */
 	{ extern float g_cfg_nearclip; float nearClip = g_cfg_nearclip;
+	float farClipProj = turok_far_split() ? pEngine->m_VisualFarClip : pEngine->m_FarClip;
 	guPerspectiveF(mfPerspective, &pThis->m_PerspNorm,
 						fov,							// field of view
 						aspect,						// aspect ratio
 						nearClip,					// near clip (port: configurable, default 4)
-						pEngine->m_FarClip,	// far clip
+						farClipProj,				// far clip (split: scenery-only visual far; PC: m_FarClip unchanged)
 						1);							// precision scaler
 	}
 #else
@@ -1090,6 +1091,36 @@ void CCamera__Update(CCamera *pThis)
 	anim_bounds_rect.m_MaxX = pEngine->m_vTCorners[0].x + viewLength;
 	anim_bounds_rect.m_MinZ = pEngine->m_vTCorners[0].z - viewLength;
 	anim_bounds_rect.m_MaxZ = pEngine->m_vTCorners[0].z + viewLength;
+
+#ifdef PLATFORM_PORT
+	/* Scenery-only frustum + XZ rect built from the VISUAL far clip. Built only when the split policy is
+	 * active; used ONLY by CScene__DrawEnvironment's extra-band scenery walk and the sky far-plane clip. The
+	 * gameplay view_volume / view_bounds_rect / anim_bounds_rect above stay on m_FarClip (gameplay). At
+	 * drawdist 1 m_VisualFarClip == m_FarClip, so these are bit-identical to the gameplay rects. */
+	if (turok_far_split())
+	{
+		CVector3	vvCorners[5];
+		float		vViewLength = SCALING_MAX_DIST(pEngine->m_VisualFarClip, FIELD_OF_VIEW_ANGLE(fov, aspect));
+
+		vvCorners[0].x = vvCorners[0].y = vvCorners[0].z = 0;
+		vvCorners[1].x = vViewLength*sin(ANGLE_DTOR(FIELD_OF_VIEW_ANGLE(fov, aspect)/2.0f));
+		vvCorners[1].y = vvCorners[1].x*aspect;
+		vvCorners[1].z = -pEngine->m_VisualFarClip;
+		vvCorners[2].x = -vvCorners[1].x; vvCorners[2].y =  vvCorners[1].y; vvCorners[2].z = vvCorners[1].z;
+		vvCorners[3].x =  vvCorners[1].x; vvCorners[3].y = -vvCorners[1].y; vvCorners[3].z = vvCorners[1].z;
+		vvCorners[4].x = -vvCorners[1].x; vvCorners[4].y = -vvCorners[1].y; vvCorners[4].z = vvCorners[1].z;
+
+		for (i=0; i<5; i++)
+			CMtxF__VectorMult(pEngine->m_mfViewOrient, &vvCorners[i], &pEngine->m_vTCornersVisual[i]);
+
+		CViewVolume__BuildFromVectors(&pEngine->visual_view_volume,
+				&pEngine->m_vTCornersVisual[0],
+				&pEngine->m_vTCornersVisual[1], &pEngine->m_vTCornersVisual[2],
+				&pEngine->m_vTCornersVisual[3], &pEngine->m_vTCornersVisual[4]);
+
+		CBoundsRect__EncloseVectors(&pEngine->visual_view_bounds_rect, 5, pEngine->m_vTCornersVisual);
+	}
+#endif
 }
 
 

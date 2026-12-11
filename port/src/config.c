@@ -147,7 +147,9 @@ int   g_turok_internal_w     = 0;
 int   g_turok_internal_h     = 0;
 /* Draw distance. One slider: the engine's fog is normalized to the projection far plane, so it recedes with
  * it. The defaults are stock Turok. */
-float g_cfg_drawdist     = 1.0f;     /* far-clip multiplier. 1 = stock; up to turok_drawdist_max() pushes the
+float g_cfg_drawdist     = 1.0f;
+float g_cfg_visual_far   = 1.0f;
+float g_cfg_drawdist_max_override = 1.0f;     /* far-clip multiplier. 1 = stock; up to turok_drawdist_max() pushes the
                                       * far plane out so the fog thins and reveals the vista it hid. */
 int   g_cfg_fog          = 1;        /* fog master. 1 = on (stock haze); 0 = off. */
 
@@ -371,14 +373,55 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
 }
 #endif  /* PLATFORM_PORT */
 
-/* Draw-distance ceiling. PC = up to 3x (the slider is a PC feature). 3DS is locked at stock 1x (draw distance
- * is framerate-gated there); the options menu hides the slider row when the max is 1x. */
+/* Draw-distance ceiling. PC = up to 3x (the slider is a PC feature). 3DS is locked at stock 1x by default
+ * (draw distance is framerate-gated there); the options menu hides the slider row when the max is 1x. On 3DS
+ * the dev key `drawdistmax` (turok.dev.cfg, clamped 1..2) raises this ceiling so the scenery-only VISUAL far
+ * clip can extend while gameplay stays stock — see turok_far_split()/turok_gameplay_drawdist(). */
 float turok_drawdist_max(void)
 {
 #ifdef PLATFORM_3DS
-    return 1.0f;                              /* 3DS: locked at stock (slider row hidden) */
+    float mx = g_cfg_drawdist_max_override;     /* dev ceiling, default 1.0 (shipping = stock 1x) */
+    if (!(mx >= 1.0f)) mx = 1.0f;               /* also catches NaN */
+    if (mx > 2.0f) mx = 2.0f;
+    return mx;
 #else
     return 3.0f;                              /* PC = up to 3x */
+#endif
+}
+
+/* Far-clip split policy. When ON, the draw-distance slider drives ONLY a scenery-only VISUAL far clip
+ * (m_VisualFarClip: projection far plane, fog/sky, and a second scenery frustum/rect); the GAMEPLAY far clip
+ * (m_FarClip: animation rect, AI sight/wake, resurrection, movement, hearing, pickups) stays at the stock
+ * region target. Always ON on 3DS. On the PC host it is OFF by default (PC keeps its existing coupled policy)
+ * and turned ON only by the TUROK_FAR_SPLIT=1 test env so the split path is exercisable headlessly. */
+int turok_far_split(void)
+{
+#ifdef PLATFORM_3DS
+    return 1;
+#else
+    static int s = -1;
+    if (s < 0) { const char *e = getenv("TUROK_FAR_SPLIT"); s = (e && atoi(e)) ? 1 : 0; }
+    return s;
+#endif
+}
+
+/* Gameplay draw-distance multiplier. 1.0 (stock) whenever the split policy is ON, so AI sight/wake/resurrection
+ * keep their stock limits; the coupled g_cfg_drawdist otherwise (PC default policy unchanged). */
+float turok_gameplay_drawdist(void)
+{
+    return turok_far_split() ? 1.0f : g_cfg_drawdist;
+}
+
+/* Host-only diagnostic (TUROK_FARSTATS=1): enables the CScene__DrawEnvironment counters that report whether the
+ * wider VISUAL rect reaches the fixed 128-grid / 2048-sort limits. Always off on 3DS (no getenv). */
+int turok_farstats(void)
+{
+#ifdef PLATFORM_3DS
+    return 0;
+#else
+    static int s = -1;
+    if (s < 0) { const char *e = getenv("TUROK_FARSTATS"); s = (e && atoi(e)) ? 1 : 0; }
+    return s;
 #endif
 }
 
@@ -417,13 +460,19 @@ static const CfgKey s_keys[] = {
     { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
+#ifdef PLATFORM_3DS
+    /* 3DS split: the slider drives the scenery VISUAL far (g_cfg_visual_far); gameplay far stays stock. */
+    { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_visual_far },
+#else
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
+#endif
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },
     { "fakeinput",         CK_INT,  CC_DEV, 0, &g_cfg_fakeinput },
+    { "drawdistmax",       CK_F4,   CC_DEV, 0, &g_cfg_drawdist_max_override },
     { "capture_frame",     CK_INT,  CC_DEV, 0, &g_cfg_capture_frame },
     { "forcemap",          CK_BOOL, CC_DEV, 0, &g_cfg_forcemap },
     { "fps",               CK_INT,  CC_DEV, 0, &g_cfg_fps },
@@ -632,10 +681,21 @@ void turokConfigLoad(void)
     if (g_cfg_selftest)
         g_cfg_debug = 1;                  /* the self-test results are boot.log lines */
 
-    /* Clamp the draw distance to the platform ceiling (PC 3x; 3DS 1x). */
+    /* Clamp the draw-distance slider to the platform ceiling (PC 3x; 3DS 1x, or the dev ceiling). On 3DS the
+     * slider is g_cfg_visual_far (scenery only); g_cfg_drawdist stays 1.0 so gameplay far stays stock. */
     { float mx = turok_drawdist_max();
-      if (!(g_cfg_drawdist >= 1.0f)) g_cfg_drawdist = 1.0f;   /* also catches NaN */
-      if (g_cfg_drawdist > mx)       g_cfg_drawdist = mx; }
+#ifdef PLATFORM_3DS
+      if (!(g_cfg_visual_far >= 1.0f)) g_cfg_visual_far = 1.0f;   /* also catches NaN */
+      if (g_cfg_visual_far > mx)       g_cfg_visual_far = mx;
+      g_cfg_drawdist = 1.0f;                    /* gameplay far clip stays stock under the split policy */
+#else
+      if (!(g_cfg_drawdist >= 1.0f)) g_cfg_drawdist = 1.0f;       /* also catches NaN */
+      if (g_cfg_drawdist > mx)       g_cfg_drawdist = mx;
+      /* PC coupled by default (visual == gameplay). Under the TUROK_FAR_SPLIT=1 test switch, let the slider
+       * drive the scenery VISUAL band so the split path is exercisable headlessly. */
+      g_cfg_visual_far = turok_far_split() ? g_cfg_drawdist : 1.0f;
+#endif
+    }
 
     /* Clamp the near clip to a sane range (0.5..16). 16 = stock; below ~0.5 risks close-up z precision. */
     if (!(g_cfg_nearclip >= 0.5f)) g_cfg_nearclip = 0.5f;   /* also catches NaN */
