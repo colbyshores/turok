@@ -3876,6 +3876,281 @@ void CScene__SetUpActiveFlags(CScene *pThis, CUnindexedSet *pusAnimInstances)
 
 }
 
+#ifdef PLATFORM_PORT
+/* ===== #13 grid-local collision candidate table =========================================
+ * CScene__BuildInstanceCollisionList walks EVERY static instance in every grid section that
+ * overlaps the animation rect each tick and keeps only those whose object can take part in
+ * collision or static events: (ih.m_pEA != NULL) && (AI_TYPE_COLLISION || STATIC_INSTANCE_HASEVENTS).
+ * The attribute/flag half of that predicate is fixed at grid-section decompression time and is never
+ * mutated afterwards: m_pEA and the STATIC_INSTANCE_HASEVENTS bit of m_dwFlags are written only by
+ * CGameStaticInstance__TakeFromROM* during decompression (romstruc.c:2219/2292 and 2345/2391) and no
+ * runtime code clears them (grep STATIC_INSTANCE_HASEVENTS / m_pEA= / m_dwFlags= for statics), so the
+ * set of slots that can EVER pass is exactly the set that passes at decompression. We precompute that
+ * ordered slot list once per grid section and, on later builds, touch only those slots -- still
+ * re-running the per-frame bounds/active test and the collision-vs-events split -- so the emitted
+ * m_pInstances / m_pStaticEventsInstances lists are byte-identical to the full scan. The table is a
+ * heap side table keyed by (decompressed data pointer, grid index, level generation): it is dropped
+ * wholesale on a level reload / new CScene, and a single cell is rebuilt when its section's data
+ * pointer changes (cache eviction + reload). If a candidate array cannot be allocated, or the resident
+ * table is over its byte budget, that section falls back to the original full scan. */
+
+extern void free(void *);
+
+#define COLLSCAN_TABLE_SLOTS 256
+#define COLLSCAN_TABLE_CAP   65536   /* bytes of candidate index storage allowed across all cells */
+/* Drop the table for a cell when this % of its statics already qualify (little to save, memory cost).
+ * Measured census (see report) drives this; 100 == only drop when literally every static qualifies. */
+#define COLLSCAN_DROP_PCT    100
+
+typedef struct CollScanCell_t
+{
+	void				*data;		/* CCacheEntry__GetData(section) this cell describes (NULL = empty slot) */
+	int					gridIndex;	/* grid cell index (cX + cZ*nXs) */
+	int					levelGen;	/* level generation when built */
+	int					*cand;		/* ascending slot indices that can pass the attribute predicate (NULL if nCand==0) */
+	int					nCand;
+	int					nTotal;		/* statics in the section (census) */
+} CollScanCell;
+
+static CollScanCell	s_csTable[COLLSCAN_TABLE_SLOTS];
+static int			s_csBytes = 0;
+static CScene		*s_csScene = NULL;
+static int			s_csSceneResetSeen = 0;
+static int			s_csLevelGen = 0;
+static int			s_csLastFrame = -1;
+
+/* census / oracle counters */
+static unsigned long s_csCandSum = 0, s_csTotalSum = 0;
+static unsigned long s_csBuilds = 0, s_csCellHits = 0, s_csCellBuilds = 0, s_csFullScans = 0, s_csSkips = 0;
+static unsigned long s_csOracleCompares = 0, s_csOracleMismatches = 0;
+static int s_csOracleEnabled = -1, s_csStatsEnabled = -1, s_csSelfTest = -1;
+
+static void collscan_free_cell(CollScanCell *c)
+{
+	if (c->cand) { free(c->cand); s_csBytes -= (int)(c->nCand * sizeof(int)); c->cand = NULL; }
+	c->nCand = 0; c->nTotal = 0; c->data = NULL; c->gridIndex = -1; c->levelGen = -1;
+}
+
+static void collscan_reset(void)
+{
+	int i;
+	for (i = 0; i < COLLSCAN_TABLE_SLOTS; i++)
+		if (s_csTable[i].cand || s_csTable[i].data) collscan_free_cell(&s_csTable[i]);
+	s_csBytes = 0;
+	s_csLevelGen++;
+}
+
+static int collscan_env_on(const char *name)
+{
+	extern char *getenv(const char*);
+	char *v = getenv(name);
+	return (v && *v && *v != '0');
+}
+
+static void collscan_census_atexit(void)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	fprintf(stderr, "collscan census: builds=%lu cellHits=%lu cellBuilds=%lu fullScans=%lu skips=%lu candidates/total statics=%lu/%lu table_bytes=%d/%d\n",
+			s_csBuilds, s_csCellHits, s_csCellBuilds, s_csFullScans, s_csSkips,
+			s_csCandSum, s_csTotalSum, s_csBytes, COLLSCAN_TABLE_CAP);
+}
+
+static void collscan_oracle_atexit(void)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	fprintf(stderr, "collscan oracle: %lu compares, %lu mismatches, candidates/total statics=%lu/%lu\n",
+			s_csOracleCompares, s_csOracleMismatches, s_csCandSum, s_csTotalSum);
+}
+
+static void collscan_instr_init(void)
+{
+	extern int atexit(void (*)(void));
+	if (s_csOracleEnabled < 0)
+	{
+		s_csOracleEnabled  = collscan_env_on("TUROK_COLLSCAN_ORACLE");
+		s_csStatsEnabled   = collscan_env_on("TUROK_COLLSCAN_STATS");
+		s_csSelfTest       = collscan_env_on("TUROK_COLLSCAN_SELFTEST");
+		if (s_csOracleEnabled) atexit(collscan_oracle_atexit);
+		if (s_csStatsEnabled)  atexit(collscan_census_atexit);
+	}
+}
+
+/* Evaluate the static predicate for one grid section and append matches (ascending slot order) to the
+ * caller's collision / static-events output arrays. useFull!=0 scans every slot 0..nStatInsts-1 (the
+ * original full scan); otherwise it scans only cand[0..nCand-1]. Predicate and appends are identical to
+ * the original loop (scene.c:3981-3996). */
+static void collscan_statics(CScene *pThis, CGameStaticInstance *staticInstances, int nStatInsts,
+							const int *cand, int nCand, int useFull,
+							CInstanceHdr **collOut, int *pNColl, int collCap,
+							CGameStaticInstance **evOut, int *pNEv, int evCap)
+{
+	int i, n, slot;
+	n = useFull ? nStatInsts : nCand;
+	for (i = 0; i < n; i++)
+	{
+		CGameStaticInstance *pStat = &staticInstances[useFull ? i : cand[i]];
+		if (pStat->ih.m_pEA)
+		{
+			int collision = pStat->ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION;
+			int hasEvents = pStat->m_dwFlags & STATIC_INSTANCE_HASEVENTS;
+			if (collision || hasEvents)
+			{
+				if (CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pStat->m_Bounds) && CScene__IsActive(pThis, pStat))
+				{
+					if (collision && *pNColl < collCap) collOut[(*pNColl)++] = &pStat->ih;
+					if (hasEvents && *pNEv < evCap) evOut[(*pNEv)++] = pStat;
+				}
+			}
+		}
+	}
+}
+
+/* Look up (or lazily build) the candidate list for one grid section. Sets *pUseFull (1 => run the full
+ * scan), and *ppCand/*pnCand for the candidate scan (pnCand may be 0 => nothing in the section qualifies). */
+static void collscan_get(CScene *pThis, void *data, int gridIndex,
+						CGameStaticInstance *staticInstances, int nStatInsts,
+						const int **ppCand, int *pnCand, int *pUseFull)
+{
+	unsigned	h;
+	int			probe, sloti, i, n;
+	int			*arr;
+	CollScanCell *cell;
+
+	/* level / scene invalidation: a new CScene, or the transition into frame 0 (level start), drops
+	 * the whole table. Resetting only on the frame-0 EDGE (not every frame-0 build) keeps cells built
+	 * earlier in the same level-start frame alive. */
+	if (!s_csSceneResetSeen || pThis != s_csScene)
+	{
+		collscan_reset(); s_csScene = pThis; s_csSceneResetSeen = 1;
+	}
+	else if (game_frame_number == 0 && s_csLastFrame != 0)
+	{
+		collscan_reset();
+	}
+	s_csLastFrame = (int) game_frame_number;
+
+	h = ((unsigned) gridIndex) % COLLSCAN_TABLE_SLOTS;
+	sloti = (int) h;
+	for (probe = 0; probe < COLLSCAN_TABLE_SLOTS; probe++)
+	{
+		sloti = (int)((h + (unsigned) probe) % COLLSCAN_TABLE_SLOTS);
+		cell = &s_csTable[sloti];
+		if (cell->data == data && cell->gridIndex == gridIndex && cell->levelGen == s_csLevelGen)
+		{
+			s_csCellHits++;
+			*pUseFull = 0; *ppCand = cell->cand; *pnCand = cell->nCand;
+			return;
+		}
+		if (!cell->data && !cell->cand)
+			break;   /* empty slot: insertion point, no existing cell for this section */
+	}
+	cell = &s_csTable[sloti];
+
+	/* count slots that can EVER pass the attribute/flag predicate */
+	n = 0;
+	for (i = 0; i < nStatInsts; i++)
+		if (staticInstances[i].ih.m_pEA &&
+			((staticInstances[i].ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION) ||
+			 (staticInstances[i].m_dwFlags & STATIC_INSTANCE_HASEVENTS)))
+			n++;
+
+	/* little to gain (near-full or full) -> full scan, spend no memory */
+	if (n >= nStatInsts || (nStatInsts > 0 && (unsigned long) n * 100 >= (unsigned long) nStatInsts * COLLSCAN_DROP_PCT))
+	{
+		if (cell->cand || cell->data) collscan_free_cell(cell);
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
+		return;
+	}
+	/* nothing can ever qualify -> empty cell, scan nothing */
+	if (n == 0)
+	{
+		if (cell->cand || cell->data) collscan_free_cell(cell);
+		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
+		cell->cand = NULL; cell->nCand = 0; cell->nTotal = nStatInsts;
+		s_csSkips++;
+		*pUseFull = 0; *ppCand = NULL; *pnCand = 0;
+		return;
+	}
+	/* over byte budget -> full scan */
+	if (s_csBytes + (int)(n * sizeof(int)) > COLLSCAN_TABLE_CAP)
+	{
+		if (cell->cand || cell->data) collscan_free_cell(cell);
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
+		return;
+	}
+	arr = (int*) malloc((size_t) n * sizeof(int));
+	if (!arr)
+	{
+		if (cell->cand || cell->data) collscan_free_cell(cell);
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
+		return;
+	}
+	{
+		int k = 0;
+		for (i = 0; i < nStatInsts; i++)
+			if (staticInstances[i].ih.m_pEA &&
+				((staticInstances[i].ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION) ||
+				 (staticInstances[i].m_dwFlags & STATIC_INSTANCE_HASEVENTS)))
+				arr[k++] = i;
+		if (s_csSelfTest && s_csOracleEnabled && k > 0) k--;   /* scratch: drop a candidate to prove the oracle can fail */
+		n = k;
+	}
+	if (cell->cand || cell->data) collscan_free_cell(cell);
+	cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
+	cell->cand = arr; cell->nCand = n; cell->nTotal = nStatInsts;
+	s_csBytes += (int)(n * sizeof(int));
+	s_csCellBuilds++;
+	*pUseFull = 0; *ppCand = arr; *pnCand = n;
+}
+
+/* Oracle (host, TUROK_COLLSCAN_ORACLE): compare the candidate-scan output (saved in candColl/candEv,
+ * appended to pThis from base n0/e0) against the full scan now resident in pThis from the same base,
+ * element by element. Any difference is a hard failure. */
+static void collscan_oracle_compare(CScene *pThis, int n0, int gotC, int e0, int gotE,
+									CInstanceHdr **candColl, CGameStaticInstance **candEv)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	extern void exit(int);
+	int c;
+	int fullC = pThis->m_nInstances - n0;
+	int fullE = pThis->m_nStaticEventsInstances - e0;
+
+	s_csOracleCompares += 2;   /* the two length comparisons */
+	if (gotC != fullC || gotE != fullE)
+	{
+		s_csOracleMismatches++;
+		fprintf(stderr, "COLLSCAN MISMATCH frame %u: length collision %d/%d events %d/%d\n",
+				(unsigned) game_frame_number, gotC, fullC, gotE, fullE);
+		exit(1);
+	}
+	for (c = 0; c < gotC; c++)
+	{
+		s_csOracleCompares++;
+		if (candColl[c] != pThis->m_pInstances[n0 + c])
+		{
+			s_csOracleMismatches++;
+			fprintf(stderr, "COLLSCAN MISMATCH frame %u: collision[%d] %p != %p\n",
+					(unsigned) game_frame_number, c, (void*) candColl[c], (void*) pThis->m_pInstances[n0 + c]);
+			exit(1);
+		}
+	}
+	for (c = 0; c < gotE; c++)
+	{
+		s_csOracleCompares++;
+		if (candEv[c] != pThis->m_pStaticEventsInstances[e0 + c])
+		{
+			s_csOracleMismatches++;
+			fprintf(stderr, "COLLSCAN MISMATCH frame %u: events[%d] %p != %p\n",
+					(unsigned) game_frame_number, c, (void*) candEv[c], (void*) pThis->m_pStaticEventsInstances[e0 + c]);
+			exit(1);
+		}
+	}
+}
+#endif /* PLATFORM_PORT */
+
 void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimInstances)
 {
 	CUnindexedSet			usStaticInstances,
@@ -3974,6 +4249,45 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 					staticInstances = (CGameStaticInstance*) CUnindexedSet__GetBasePtr(&usStaticInstances);
 					nStatInsts = CUnindexedSet__GetBlockCount(&usStaticInstances);
 
+#ifdef PLATFORM_PORT
+					{
+						const int	*cand = NULL;
+						int			nCand = 0, useFull = 1;
+						collscan_instr_init();
+						s_csBuilds++;
+						collscan_get(pThis, CCacheEntry__GetData(pBounds->m_pceGridSection), indices[cGrid],
+									 staticInstances, nStatInsts, &cand, &nCand, &useFull);
+						s_csTotalSum += (unsigned long) nStatInsts;
+						s_csCandSum  += (unsigned long) (useFull ? nStatInsts : nCand);
+
+						if (s_csOracleEnabled)
+						{
+							static CInstanceHdr			*s_candColl[COLLISION_MAX_INSTANCES];
+							static CGameStaticInstance	*s_candEv[STATICEVENTS_MAX_INSTANCES];
+							int n0 = pThis->m_nInstances, e0 = pThis->m_nStaticEventsInstances;
+							int gotC, gotE;
+							/* candidate scan appends to pThis from base n0/e0 */
+							collscan_statics(pThis, staticInstances, nStatInsts, cand, nCand, useFull,
+											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
+											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
+							gotC = pThis->m_nInstances - n0; gotE = pThis->m_nStaticEventsInstances - e0;
+							memcpy(s_candColl, &pThis->m_pInstances[n0], (size_t) gotC * sizeof(s_candColl[0]));
+							memcpy(s_candEv,   &pThis->m_pStaticEventsInstances[e0], (size_t) gotE * sizeof(s_candEv[0]));
+							/* full scan appends to pThis from the SAME base, so both scans see the same cap */
+							pThis->m_nInstances = n0; pThis->m_nStaticEventsInstances = e0;
+							collscan_statics(pThis, staticInstances, nStatInsts, NULL, 0, 1,
+											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
+											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
+							collscan_oracle_compare(pThis, n0, gotC, e0, gotE, s_candColl, s_candEv);
+						}
+						else
+						{
+							collscan_statics(pThis, staticInstances, nStatInsts, cand, nCand, useFull,
+											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
+											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
+						}
+					}
+#else
 					for (cStatInst=0; cStatInst<nStatInsts; cStatInst++)
 					{
 						pStatInstance = &staticInstances[cStatInst];
@@ -3996,6 +4310,7 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 							}
 						}
 					}
+#endif
 
 					pbSimpleInstances = CIndexedSet__GetBlock(&isGridSection, 1);
 
