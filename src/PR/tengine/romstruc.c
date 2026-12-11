@@ -9058,19 +9058,27 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 					 * When an event is due this tick, build the logic pose's matrix for them (and keep its
 					 * bounds); the drawn orientation matrix stays the interpolated one. Events are rare, so
 					 * this costs nothing on most ticks. */
-					if (sendEvents && _ipDP && g_turok_logic_tick
-						 && CGameObjectInstance__AnimEventDue(pThis, &isCurrentAnim))
+					/* B7: a logic tick owns the AUTHORITATIVE bounds. The interpolated call above stored a box
+					 * computed at the render position into m_BoundsRect, and only a render-only present put the
+					 * tick's box back, so on a tick drawn with a positive alpha the next visit test, the
+					 * collision list and every bounds reader saw a presentation-timing-dependent box. Rebuild
+					 * the logic pose's matrix here ALWAYS on such a tick (not only when an event is due): its
+					 * bounds become m_BoundsRect (the live transform's, exactly as with alpha 0), the draw keeps
+					 * the interpolated orientation matrix and view corners (vTCorners), and a due event uses the
+					 * live matrix as before. The melt already advanced in the call above, hence increment 0. */
+					if (_ipDP && g_turok_logic_tick)
 					{
 						CMtxF		mfLive;
 						CVector3	vLiveCorners[8];
 						Mtx			mDrawn = CGameObjectInstance__GetOrientationMatrix(pThis);
 						float		fi = frame_increment;
 
-						frame_increment = 0.0f;		/* the melt already advanced in the call above */
+						frame_increment = 0.0f;
 						CGameObjectInstance__CalculateOrientationMatrix(pThis, FALSE, vLiveCorners, mfLive);
 						frame_increment = fi;
 						CGameObjectInstance__GetOrientationMatrix(pThis) = mDrawn;
-						CGameObjectInstance__SendAnimEvents(pThis, &isCurrentAnim, mfLive);
+						if (sendEvents)
+							CGameObjectInstance__SendAnimEvents(pThis, &isCurrentAnim, mfLive);
 					}
 					else
 #endif
