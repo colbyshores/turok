@@ -1424,6 +1424,9 @@ int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
         const float z = p[0]*mp[2] + p[1]*mp[6] + p[2]*mp[10] + mp[14];
         const float w = p[0]*mp[3] + p[1]*mp[7] + p[2]*mp[11] + mp[15];
         if (z + w * (1.0f + TGFX_NEAR_GB) >= 0.0f) nIn++; else nOut++;
+        /* #22: both signs seen => STRADDLE regardless of the remaining corners (same expression and float
+         * order per corner; only the unused tail is skipped). */
+        if (nIn && nOut) return TGFX_NEAR_STRADDLE;
     }
     if (nOut == 0) return TGFX_NEAR_IN;
     if (nIn == 0)  return TGFX_NEAR_BEHIND;
