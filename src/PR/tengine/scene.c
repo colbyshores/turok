@@ -1,6 +1,9 @@
 // scene.c
 
 #include "cppu64.h"
+#ifdef PLATFORM_PORT
+extern void *malloc(size_t); extern void *realloc(void *, size_t);
+#endif
 #include "scene.h"
 #include "turok_hwinstr.h"
 #include "cartdir.h"
@@ -84,7 +87,25 @@ void		CScene__SendStaticEvents(CScene *pThis);
 BOOL		CScene__BetterSelfClipping(CScene *pThis, CGameObjectInstance *pSelf);
 int		CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection);
 //BYTE*		CScene__GetGridPickupFlags(CScene *pThis, int nGridSection);
-#define	CScene__AddTransparentInstance(pThis, pInst) if ((pThis)->m_nTransparentInstances != MAX_TRANSPARENT_INSTANCES) (pThis)->m_pTransparentInstances[(pThis)->m_nTransparentInstances++] = (pInst)
+/* #10: capacity-aware append. The old macro silently discarded an entry when the list was full, and a
+ * visible translucent ACTOR takes this path INSTEAD of calling its actor routine in the opaque walk (the
+ * Draw call is also its AI, Advance and anim-event dispatch), so a full list skipped a live enemy's whole
+ * tick. Returns 1 when queued for the sorted back-to-front pass; 0 means the list is full and the CALLER
+ * must dispatch the instance immediately (out of depth order, only on overflow) so it still runs exactly
+ * once. Never both. */
+static int s_nTransparentOverflow, s_nTransparentHigh;
+static int CScene__TryAddTransparentInstance(CScene *pThis, CInstanceHdr *pInst)
+{
+	if (pThis->m_nTransparentInstances >= MAX_TRANSPARENT_INSTANCES)
+	{
+		s_nTransparentOverflow++;
+		return 0;
+	}
+	pThis->m_pTransparentInstances[pThis->m_nTransparentInstances++] = pInst;
+	if (pThis->m_nTransparentInstances > s_nTransparentHigh)
+		s_nTransparentHigh = pThis->m_nTransparentInstances;
+	return 1;
+}
 #define	CScene__AddStaticEventsInstance(pThis, pInst) if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst)
 #define	CScene__AddActiveAnimInstance(pThis, pInst) if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst)
 void		CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
@@ -3029,9 +3050,10 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 			{
 				if ((CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) && CScene__IsActive(pThis, pInst))
 				{
-					if (CGameObjectInstance__IsVisible(pInst) && CGameObjectInstance__HasTransparency(pInst))
+					if (CGameObjectInstance__IsVisible(pInst) && CGameObjectInstance__HasTransparency(pInst)
+						 && CScene__TryAddTransparentInstance(pThis, &pInst->ah.ih))
 					{
-						CScene__AddTransparentInstance(pThis, &pInst->ah.ih);
+						/* queued: drawn (and advanced, once) by the sorted transparent pass */
 					}
 					else
 					{
@@ -3362,11 +3384,43 @@ int CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection)
 }
 */
 
+/* #09: the query result used to be two static arrays of 128 entries and the loop below silently stopped
+ * accepting cells after 128 in row-major order, so a near cell visited late could be dropped from BOTH
+ * the draw and the collision list (a 17x8 map has 136 cells). The result buffers are now grown to the
+ * checked cell count nXs*nZs, the largest the query can ever return. They remain single-instance
+ * scratch: a caller must consume (or copy) a result before it issues the next query, exactly as with the
+ * old statics (the two callers, BuildInstanceCollisionList and DrawEnvironment, run sequentially).
+ * Allocation failure degrades to the legacy 128-entry prefix and says so once, never to an overrun. */
+#define MAX_GRID	128
+static CGameGridBounds	**s_ppGridQuery;
+static int					*s_piGridQuery;
+static int					s_nGridQueryCap;
+static int					s_bGridQueryDiag;
+int							g_nGridQueryHigh, g_nGridQueryTrunc;		/* host stats: largest result, truncations */
+
+static int CScene__GridQueryReserve(int nNeed)
+{
+	CGameGridBounds	**ppNew;
+	int					*piNew;
+
+	if (nNeed <= s_nGridQueryCap)
+		return 1;
+	ppNew = (CGameGridBounds**) realloc(s_ppGridQuery, (size_t) nNeed * sizeof(*ppNew));
+	if (!ppNew)
+		return 0;
+	s_ppGridQuery = ppNew;
+	piNew = (int*) realloc(s_piGridQuery, (size_t) nNeed * sizeof(*piNew));
+	if (!piNew)
+		return 0;
+	s_piGridQuery = piNew;
+	s_nGridQueryCap = nNeed;
+	return 1;
+}
+
 void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 									  CGameGridBounds **ppGrids[], int *pIndices[], int *pnGrids)
 {
-#define MAX_GRID	128
-	int					nGridSections,
+	int					nGridSections, nQueryCap,
 							cX, nXs,
 							cZ, nZs,
 							leftX, rightX,
@@ -3382,8 +3436,10 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	void					*pbMinXs, *pbMaxXs,
 							*pbMinZs, *pbMaxZs,
 							*pbBounds;
-	static CGameGridBounds	*pgrids[MAX_GRID];
-	static int					indices[MAX_GRID];
+	CGameGridBounds	**pgrids;
+	int					*indices;
+	static CGameGridBounds	*pFallbackGrids[MAX_GRID];
+	static int					nFallbackIndices[MAX_GRID];
 
 	ASSERT(pBoundsRect);
 	ASSERT(ppGrids);
@@ -3425,6 +3481,26 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	ASSERT((nXs*nZs) == CUnindexedSet__GetBlockCount(&usBounds));
 	ASSERT(nXs && nZs);
 
+	/* capacity for the complete result: every cell, checked against int overflow */
+	if (nXs > 0 && nZs > 0 && nZs <= 0x7fffffff / nXs && CScene__GridQueryReserve(nXs * nZs))
+	{
+		pgrids = s_ppGridQuery;
+		indices = s_piGridQuery;
+		nQueryCap = nXs * nZs;
+	}
+	else
+	{
+		if (!s_bGridQueryDiag)
+		{
+			s_bGridQueryDiag = 1;
+			{ extern int fprintf(void *, const char *, ...); extern void *stderr;
+			  fprintf(stderr, "[scene] grid query buffer unavailable: legacy 128-cell prefix\n"); }
+		}
+		pgrids = pFallbackGrids;
+		indices = nFallbackIndices;
+		nQueryCap = MAX_GRID;
+	}
+
 	leftX = 0;
 	while ((leftX < nXs) && (pBoundsRect->m_MinX > maxXs[leftX]))
 		leftX++;
@@ -3445,18 +3521,20 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	{
 		for (cX=leftX; cX<=rightX; cX++)
 		{
-			if (nGridSections != MAX_GRID)
-			{
-				index = cX + cZ*nXs;
+			index = cX + cZ*nXs;
 
-				pBounds = &gridBounds[index];
-				if (CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, pBoundsRect))
+			pBounds = &gridBounds[index];
+			if (CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, pBoundsRect))
+			{
+				if (nGridSections < nQueryCap)
 				{
 					indices[nGridSections] = index;
 					pgrids[nGridSections] = pBounds;
 
 					nGridSections++;
 				}
+				else
+					g_nGridQueryTrunc++;
 			}
 		}
 	}
@@ -3464,6 +3542,8 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	*ppGrids = pgrids;
 	*pIndices = indices;
 	*pnGrids = nGridSections;
+	if (nGridSections > g_nGridQueryHigh)
+		g_nGridQueryHigh = nGridSections;
 
 
 	CIndexedSet__Destruct(&isGridBounds);
@@ -3688,6 +3768,42 @@ int SortCompare(const void *pA, const void *pB)
 }
 
 #define MAX_SORT 2048
+/* Scratch for CScene__DrawEnvironment. Growing it reallocates, which would invalidate the pointers the
+ * caller holds, so the gridIndices permutation is preserved by being stored in its own array and
+ * `sorts` is only ever replaced BETWEEN grids (the grid-sort entries are dead by then: gridIndices has
+ * already been extracted from them). */
+static SortStruct	*s_pEnvSorts;
+static int			*s_piEnvGridIdx;
+static int			s_nEnvSortCap, s_nEnvGridIdxCap;
+int					g_nEnvSortHigh, g_nEnvSortOverflow;		/* host stats */
+
+static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSorts, int **ppGridIdx, int *pnCap)
+{
+	int nNeed = (nStatics > nGrids) ? nStatics : nGrids;
+	if (nNeed < 16) nNeed = 16;
+
+	if (nNeed > s_nEnvSortCap)
+	{
+		SortStruct *pNew = (SortStruct*) realloc(s_pEnvSorts, (size_t) nNeed * sizeof(*pNew));
+		if (!pNew)
+			return 0;
+		s_pEnvSorts = pNew;
+		s_nEnvSortCap = nNeed;
+	}
+	if (nGrids > s_nEnvGridIdxCap)
+	{
+		int *pNew = (int*) realloc(s_piEnvGridIdx, (size_t) nGrids * sizeof(*pNew));
+		if (!pNew)
+			return 0;
+		s_piEnvGridIdx = pNew;
+		s_nEnvGridIdxCap = nGrids;
+	}
+	*ppSorts = s_pEnvSorts;
+	*ppGridIdx = s_piEnvGridIdx;
+	*pnCap = s_nEnvSortCap;
+	return 1;
+}
+
 void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 {
 	CUnindexedSet			usStaticInstances,
@@ -3702,14 +3818,15 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	DWORD						gridSectionSize;
 	CGameStaticInstance	*staticInstances, *pInstance;
 	CGameSimpleInstance	*simpleInstances, *pSimple;
-	int						gridIndices[MAX_GRID];
+	int						*gridIndices;
 	int						cVisible,
 								cVisInst, nVisInsts,
 								cSimpleInst, nSimpleInsts,
 								*indices;
 	float						xCenter2, yCenter2, zCenter2,
 								xPos2, yPos2, zPos2;
-	SortStruct				sorts[MAX_SORT], *pSort;
+	SortStruct				*sorts, *pSort;
+	int						nSortCap;
 	CEngineApp				*pApp;
 
 	ASSERT(pThis->m_pceGridBounds);
@@ -3721,8 +3838,11 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
 
-	ASSERT(nGrids <= MAX_GRID);
-	ASSERT(MAX_SORT >= MAX_GRID);
+	/* #09: the grid sort and the per-grid static sort used to live in a 16 KiB stack array of MAX_SORT (2048)
+	 * entries and the per-grid list was filled with an unchecked `sorts[nVisInsts++]`. Both now use one
+	 * reusable scratch array sized to the larger of the grid count and the grid's own static count. */
+	if (!CScene__EnvScratchReserve(nGrids, 0, &sorts, &gridIndices, &nSortCap))
+		return;
 
 	CIndexedSet__ConstructFromRawData(&isGridSections,
 												 CCacheEntry__GetData(pThis->m_pceGridSectionsIndex),
@@ -3807,6 +3927,10 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				staticInstances = CUnindexedSet__GetBasePtr(&usStaticInstances);
 				nStatInsts = CUnindexedSet__GetBlockCount(&usStaticInstances);
 
+				/* reserve against this section's validated count before collecting (can only grow) */
+				if (nStatInsts > nSortCap)
+					(void) CScene__EnvScratchReserve(nGrids, nStatInsts, &sorts, &gridIndices, &nSortCap);
+
 				// make list of visible instances
 				nVisInsts = 0;
 				for (cStatInst=0; cStatInst<nStatInsts; cStatInst++)
@@ -3823,9 +3947,12 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						{
 							if (pInstance->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
 							{
-								CScene__AddTransparentInstance(pThis, &pInstance->ih);
+								/* full list: draw now (out of depth order) rather than lose the object */
+								if (!CScene__TryAddTransparentInstance(pThis, &pInstance->ih))
+									CGameStaticInstance__Draw(pInstance, ppDLP,
+																	  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 							}
-							else
+							else if (nVisInsts < nSortCap)
 							{
 								pSort = &sorts[nVisInsts++];
 
@@ -3840,9 +3967,19 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 								//pSort->dist = abs(xPos2 - xCenter2) + abs(yPos2 - yCenter2) + abs(zPos2 - zCenter2);
 								pSort->dist = xCenter2*xCenter2 + yCenter2*yCenter2 + zCenter2*zCenter2;
 							}
+							else
+							{
+								/* scratch could not grow (allocation failure): draw now, unsorted, rather
+								 * than lose a visible object */
+								g_nEnvSortOverflow++;
+								CGameStaticInstance__Draw(pInstance, ppDLP,
+																  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+							}
 						}
 					}
 				}
+				if (nVisInsts > g_nEnvSortHigh)
+					g_nEnvSortHigh = nVisInsts;
 
 #ifdef USE_ZBUFFER
 				qsort(sorts, nVisInsts, sizeof(SortStruct), RevSortCompare, SortSwap);
@@ -3878,7 +4015,10 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 					{
 						if (pSimple->m_wFlags & SIMPLE_FLAG_TRANSPARENCY)
 						{
-							CScene__AddTransparentInstance(pThis, &pSimple->ah.ih);
+							/* full list: a simple's Draw also advances it (pickup/warp/morph); run it now */
+							if (!CScene__TryAddTransparentInstance(pThis, &pSimple->ah.ih))
+								CGameSimpleInstance__Draw(pSimple, ppDLP,
+																  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 						}
 						else
 						{

@@ -77,6 +77,12 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	ASSERT(pCI);
 
 #ifdef PLATFORM_PORT
+	/* B4: clear the result BEFORE any early return. The guard below used to return 0 with the caller's
+	 * previous pInstanceCollision/pWallCollisionRegion/nGroundCollisionType/pWaterCollisionRegion intact,
+	 * so a consumer that reads them after a zero return (tmove pickup/warp via pLastCI, pressure plates)
+	 * saw the PREVIOUS query's hit as if it were this one's. This is the clear the normal path performs. */
+	CCollisionInfo__ClearCollision(pCI);
+
 	/* M5 collision parse: if this instance's current region has NULL/stale corner pointers, bail with
 	 * no collision. Every routine below derefs m_pCorners[]->m_vCorner; a NULL/wild corner is a harmless
 	 * low-RDRAM read on N64 but SEGVs on the host. This is the single chokepoint for all Collision3
@@ -88,8 +94,10 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 
 	pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ih.m_pCurrentRegion);
 
-	// clear collision results
+	// clear collision results (the PORT build already cleared above, before the guard)
+#ifndef PLATFORM_PORT
 	CCollisionInfo__ClearCollision(pCI);
+#endif
 
 	// initialize CCollide variables for entire collision operation
 	cd.pInst = pThis;

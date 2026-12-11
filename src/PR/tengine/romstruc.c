@@ -7652,6 +7652,16 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 
 	ASSERT(cache_is_valid);
 
+#ifdef PLATFORM_PORT
+	/* B4: Collision3 returns 0 ("no collision") for a ray whose starting region has stale/NULL corner
+	 * pointers, and this function reads 0 collisions as a CLEAR line of sight. An origin whose region
+	 * cannot be traced does not establish visibility, so report not-visible instead of letting the guard
+	 * masquerade as an unobstructed ray (enemies spotting through walls, sound/minimap checks). Only the
+	 * ORIGIN's region is traversed by the ray; the target's position is just the endpoint. */
+	if (PORT_REGION_BAD(pThis->ih.m_pCurrentRegion))
+		return FALSE;
+#endif
+
 	ah = *pThis;
 
 	pThis->ih.m_vPos.y += 0.8f*pThis->ih.m_pEA->m_CollisionHeight;
