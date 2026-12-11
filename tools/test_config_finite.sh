@@ -37,6 +37,7 @@ chk play    'drawdist nan\nnearclip nan\n'        "$D renderstub=0 drawdist=1 ne
 chk play    'drawdist inf\nnearclip -inf\n'       "$D renderstub=0 drawdist=1 nearclip=4"
 chk play    'fps 1e300\ntick nan\nrealstep inf\n' "$D renderstub=0 drawdist=1 nearclip=4"
 chk play    'drawdist 1e300\nnearclip 1e300\n'    "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist 1e20\nnearclip 1e20\n'    "$D renderstub=0 drawdist=1 nearclip=16"
 chk play    'nearclip 0.5\n'                      "$D renderstub=0 drawdist=1 nearclip=0.5"
 chk play    'nearclip 16\n'                       "$D renderstub=0 drawdist=1 nearclip=16"
 chk play    'nearclip 99\n'                       "$D renderstub=0 drawdist=1 nearclip=16"

@@ -517,16 +517,16 @@ static int cfg_value_ok(const CfgKey *k, double val)
 
 static void cfg_apply(const CfgKey *k, double val)
 {
-    int i;
     if (!cfg_value_ok(k, val)) {
         fprintf(stderr, "[config] key '%s': rejected non-finite/out-of-range value\n", k->name);
         return;
     }
-    i = (int)val;
+    /* The (int) conversion is only defined when val fits an int, which cfg_value_ok guarantees for the integer
+     * key types and NOT for float keys (finite up to FLT_MAX): convert inside the integer cases only. */
     switch (k->type) {
-    case CK_BOOL:  *(int *)k->ptr = i ? 1 : 0; break;
-    case CK_INT:   *(int *)k->ptr = i; break;
-    case CK_CLAMP: *(int *)k->ptr = (i < k->lo) ? k->lo : ((i > k->hi) ? k->hi : i); break;
+    case CK_BOOL:  *(int *)k->ptr = ((int)val) ? 1 : 0; break;
+    case CK_INT:   *(int *)k->ptr = (int)val; break;
+    case CK_CLAMP: { int i = (int)val; *(int *)k->ptr = (i < k->lo) ? k->lo : ((i > k->hi) ? k->hi : i); break; }
     default:       *(float *)k->ptr = (float)val; break;
     }
 }
