@@ -2757,6 +2757,23 @@ static void coll_cap_observe(CScene *pThis)
 /* Record the grid sections the tick's build just requested. pRect is the anim rect the build
  * used. Invalidates the snapshot (so the old path runs) if the grid directory is unavailable,
  * the count would exceed capacity, or any requested section came back non-resident. */
+/* Independent oracle reference (host, TUROK_COLLLIST_ORACLE): the lists as the TICK's build left them, captured
+ * at the end of that build. The old comparison copied the live lists twice and compared the copies with each
+ * other, so it could not fail. This one is the baseline's own behaviour: the old render-only path restored
+ * exactly these lists, so every render-only present must find them unchanged. */
+static CInstanceHdr			*s_orcInst[COLLISION_MAX_INSTANCES];
+static CGameStaticInstance	*s_orcStat[STATICEVENTS_MAX_INSTANCES];
+static CGameObjectInstance	*s_orcAnim[MAX_ACTIVE_ANIM_INSTANCES];
+static int					s_orcN[3] = {0, 0, 0}, s_orcValid = 0;
+static void coll_oracle_capture(CScene *pThis)
+{
+	s_orcN[0] = pThis->m_nInstances; s_orcN[1] = pThis->m_nStaticEventsInstances; s_orcN[2] = pThis->m_nActiveAnimInstances;
+	memcpy(s_orcInst, pThis->m_pInstances, s_orcN[0] * sizeof(s_orcInst[0]));
+	memcpy(s_orcStat, pThis->m_pStaticEventsInstances, s_orcN[1] * sizeof(s_orcStat[0]));
+	memcpy(s_orcAnim, pThis->m_pActiveAnimInstances, s_orcN[2] * sizeof(s_orcAnim[0]));
+	s_orcValid = 1;
+}
+
 static void coll_snap_record(CScene *pThis, CBoundsRect *pRect)
 {
 	CGameGridBounds	**pGridBounds;
@@ -2896,16 +2913,18 @@ static void coll_oracle(CScene *pThis, CUnindexedSet *pusAnimInstances,
 	memcpy(pThis->m_pStaticEventsInstances, sStat, nStat * sizeof(sStat[0]));
 	memcpy(pThis->m_pActiveAnimInstances, sAnim, nAnim * sizeof(sAnim[0]));
 
-	/* hard gate: what the old path leaves (saved) must equal what my path left (kept) */
+	/* hard gate (independent): the lists in use on this render-only present must equal the lists the TICK's
+	 * build produced (what the baseline's restore path left in place). s_orc* were captured at the end of that
+	 * build, before anything else could touch them, so a replay that damaged or replaced them cannot pass. */
 	s_collOracleCompares += (unsigned long)(nInst + nStat + nAnim);
-	if (coll_lists_differ(pThis->m_nInstances, (void**)pThis->m_pInstances, nInst, (void**)kInst)
-	 || coll_lists_differ(pThis->m_nStaticEventsInstances, (void**)pThis->m_pStaticEventsInstances, nStat, (void**)kStat)
-	 || coll_lists_differ(pThis->m_nActiveAnimInstances, (void**)pThis->m_pActiveAnimInstances, nAnim, (void**)kAnim))
+	if (!s_orcValid
+	 || coll_lists_differ(nInst, (void**)kInst, s_orcN[0], (void**)s_orcInst)
+	 || coll_lists_differ(nStat, (void**)kStat, s_orcN[1], (void**)s_orcStat)
+	 || coll_lists_differ(nAnim, (void**)kAnim, s_orcN[2], (void**)s_orcAnim))
 	{
 		s_collOracleMismatches++;
-		fprintf(stderr, "COLLLIST MISMATCH frame %u: kept vs saved differ (inst %d/%d stat %d/%d anim %d/%d)\n",
-				(unsigned)game_frame_number, pThis->m_nInstances, nInst,
-				pThis->m_nStaticEventsInstances, nStat, pThis->m_nActiveAnimInstances, nAnim);
+		fprintf(stderr, "COLLLIST MISMATCH frame %u: lists in use differ from the tick build's (inst %d/%d stat %d/%d anim %d/%d valid=%d)\n",
+				(unsigned)game_frame_number, nInst, s_orcN[0], nStat, s_orcN[1], nAnim, s_orcN[2], s_orcValid);
 		exit(1);
 	}
 }
@@ -2984,6 +3003,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 				s_collBuilds++;
 				coll_cap_observe(pThis);
 				coll_snap_record(pThis, &s_tickAnimRect);
+				if (s_oracleEnabled) coll_oracle_capture(pThis);
 			}
 			else if (game_frame_number)
 			{
