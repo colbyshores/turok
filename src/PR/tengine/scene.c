@@ -146,8 +146,14 @@ void		CScene__SetInstanceFlagByIndex(CScene *pThis, int nInstance, BOOL Set) ;
 // CScene
 /////////////////////////////////////////////////////////////////////////////
 
+#ifdef PLATFORM_PORT
+static void collscan_reset(void);   /* #13: drop the collision-candidate table whenever a scene is (re)built */
+#endif
 void CScene__Construct(CScene *pThis, int nWarpID)
 {
+#ifdef PLATFORM_PORT
+	collscan_reset();
+#endif
 	TUROK_TRACE("A: CScene__Construct enter");
 	TRACE1("CScene construction -- Warp ID:%d\r\n", nWarpID);
 
@@ -3927,7 +3933,7 @@ static int s_csOracleEnabled = -1, s_csStatsEnabled = -1, s_csSelfTest = -1;
 
 static void collscan_free_cell(CollScanCell *c)
 {
-	if (c->cand) { free(c->cand); s_csBytes -= (int)(c->nCand * sizeof(int)); c->cand = NULL; }
+	if (c->cand) { free(c->cand); s_csBytes -= (int)(c->nCand * sizeof(int)); c->cand = NULL; }   /* nCand<0 => no array */
 	c->nCand = 0; c->nTotal = 0; c->data = NULL; c->gridIndex = -1; c->levelGen = -1;
 }
 
@@ -3990,7 +3996,10 @@ static void collscan_statics(CScene *pThis, CGameStaticInstance *staticInstances
 	n = useFull ? nStatInsts : nCand;
 	for (i = 0; i < n; i++)
 	{
-		CGameStaticInstance *pStat = &staticInstances[useFull ? i : cand[i]];
+		int slotI = useFull ? i : cand[i];
+		CGameStaticInstance *pStat;
+		if (slotI < 0 || slotI >= nStatInsts) continue;   /* defensive: a stale table must never index past the live section */
+		pStat = &staticInstances[slotI];
 		if (pStat->ih.m_pEA)
 		{
 			int collision = pStat->ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION;
@@ -4037,9 +4046,11 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 	{
 		sloti = (int)((h + (unsigned) probe) % COLLSCAN_TABLE_SLOTS);
 		cell = &s_csTable[sloti];
-		if (cell->data == data && cell->gridIndex == gridIndex && cell->levelGen == s_csLevelGen)
+		if (cell->data == data && cell->gridIndex == gridIndex && cell->levelGen == s_csLevelGen
+			&& cell->nTotal == nStatInsts)   /* review: a cell built for another static count can never be reused */
 		{
 			s_csCellHits++;
+			if (cell->nCand < 0) { *pUseFull = 1; *ppCand = NULL; *pnCand = 0; return; }   /* memoized full-scan decision */
 			*pUseFull = 0; *ppCand = cell->cand; *pnCand = cell->nCand;
 			return;
 		}
@@ -4056,10 +4067,13 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 			 (staticInstances[i].m_dwFlags & STATIC_INSTANCE_HASEVENTS)))
 			n++;
 
-	/* little to gain (near-full or full) -> full scan, spend no memory */
+	/* little to gain (near-full or full) -> full scan, spend no memory. The DECISION is memoized as a cell with
+	 * nCand < 0 (no array) so the O(n) counting pass above is not repeated every tick (review finding 2). */
 	if (n >= nStatInsts || (nStatInsts > 0 && (unsigned long) n * 100 >= (unsigned long) nStatInsts * COLLSCAN_DROP_PCT))
 	{
 		if (cell->cand || cell->data) collscan_free_cell(cell);
+		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
+		cell->cand = NULL; cell->nCand = -1; cell->nTotal = nStatInsts;
 		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
 		return;
 	}
