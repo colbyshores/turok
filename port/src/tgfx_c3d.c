@@ -3121,6 +3121,9 @@ static void c3d_plan_build_now(const TGfxMaterial *m, int fogm, C3dMatPlan *p)
 
 /* Find or build the pool slot for `k`. Returns its index, or -1 when the pool is full or the heap
  * refuses. Runs only for a draw whose key differs from its memo's. */
+/* #25 diagnostic: why a plan was refused, and the largest pool seen. A refusal at the ceiling and a refusal
+ * because the heap would not grow were indistinguishable from a record-table refusal in the log. */
+static unsigned s_plan_refused_cap, s_plan_refused_heap, s_plan_peak;
 static __attribute__((noinline)) int c3d_plan_intern(const C3dPlanKey *k, const TGfxMaterial *m)
 {
     const unsigned mask = C3D_PLAN_MAX * 2 - 1;
@@ -3132,15 +3135,16 @@ static __attribute__((noinline)) int c3d_plan_intern(const C3dPlanKey *k, const 
         int nc = s_capplans ? s_capplans * 2 : 32;
         C3dPlanSlot *np;
         if (nc > C3D_PLAN_MAX) nc = C3D_PLAN_MAX;
-        if (s_nplans >= nc) return -1;
+        if (s_nplans >= nc) { s_plan_refused_cap++; return -1; }
         np = (C3dPlanSlot *) realloc(s_plans, (size_t) nc * sizeof *np);
-        if (!np) return -1;
+        if (!np) { s_plan_refused_heap++; return -1; }
         s_plans = np; s_capplans = nc;
     }
     s = &s_plans[s_nplans];
     memcpy(&s->key, k, sizeof *k);
     c3d_plan_build_now(m, k->fogm, &s->plan);
     s_plan_tab[slot] = (uint16_t) (s_nplans + 1);
+    if ((unsigned) s_nplans + 1u > s_plan_peak) s_plan_peak = (unsigned) s_nplans + 1u;
     return s_nplans++;
 }
 
@@ -3241,13 +3245,21 @@ void tgfx_c3d_native_frame_reset(void)
      * counted in s_nat_mat_rejects and otherwise leaves only a capped NO PLAN line.
      * Report every change in the rejection total at the frame boundary (the
      * boot log itself is debug-gated, so play builds stay silent). */
-    { static unsigned s_rej_reported;
+    { static unsigned s_rej_reported, s_plan_reported_pk, s_plan_reported_rf;
       if (s_nat_mat_rejects != s_rej_reported) {
           char lb[160];
           snprintf(lb, sizeof lb, "[tgfx3ds] natmat rejects=%u cap=%d live=%d",
                    s_nat_mat_rejects, s_nat_mat_cap, s_nat_mat_count);
           plat3dsBootLog(lb);
           s_rej_reported = s_nat_mat_rejects;
+      }
+      /* #25: report a new pool peak (in steps of 64) or any plan refusal; silent otherwise */
+      if ((s_plan_peak >= s_plan_reported_pk + 64u) || (s_plan_refused_cap + s_plan_refused_heap) != s_plan_reported_rf) {
+          char lb[160];
+          snprintf(lb, sizeof lb, "[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
+                   s_plan_peak, s_plan_refused_cap, s_plan_refused_heap, C3D_PLAN_MAX);
+          plat3dsBootLog(lb);
+          s_plan_reported_pk = s_plan_peak; s_plan_reported_rf = s_plan_refused_cap + s_plan_refused_heap;
       } }
     s_nat_mat_count = 0;
     /* No record names a pool slot here, so this is where the pool may be emptied when it has
