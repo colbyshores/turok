@@ -8,7 +8,12 @@
 set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d /tmp/cfgfinite.XXXXXX); trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/sdmc:/3ds/turok"
+mkdir -p "$W/sdmc:/3ds/turok" "$W/inc"
+# host stand-in for libctru's <3ds.h> (config.c asks APT whether this is a New 3DS; the host fixtures are an Old 3DS)
+cat > "$W/inc/3ds.h" <<'H'
+#include <stdbool.h>
+static inline int APT_CheckNew3DS(bool *o) { *o = false; return 0; }
+H
 cat > "$W/drv.c" <<'C'
 #include <stdio.h>
 int g_turok_walk_mode;
@@ -23,7 +28,7 @@ fail=0
 for mode in play harness; do
   X=""; [ $mode = harness ] && X="-DTUROK_HW_HARNESS"
   cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
-     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include "$W/drv.c" port/src/config.c -lm -o "$W/$mode" || { echo "build $mode FAILED"; exit 1; }
+     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include -I"$W/inc" "$W/drv.c" port/src/config.c -lm -o "$W/$mode" || { echo "build $mode FAILED"; exit 1; }
 done
 chk() { # mode "cfg text" expected
   local m=$1 cfg=$2 want=$3 got

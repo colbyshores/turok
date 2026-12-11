@@ -19,6 +19,10 @@
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
 #include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
+#ifdef PLATFORM_3DS
+#include <3ds.h>                     /* APT_CheckNew3DS for the draw-distance ceiling */
+#include <stdbool.h>
+#endif
 
 extern char *getenv(const char *);
 extern int   atoi(const char *);
@@ -379,9 +383,16 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
 float turok_drawdist_max(void)
 {
 #ifdef PLATFORM_3DS
-    float mx = g_cfg_drawdist_max_override;     /* dev ceiling, default 1.0 (shipping = stock 1x) */
+    /* New 3DS: the slider is offered up to 2x (default stays 1x = stock; the slider only moves the VISUAL far
+     * clip, see turok_far_split()). Old 3DS: locked at stock 1x (slider row hidden) because its CPU/GPU budget
+     * does not hold 33.3 ms at 2x (device measurement, docs/perf); the dev key `drawdistmax` (turok.dev.cfg only,
+     * clamped 1..2) raises it for profiling on either model. NOTE: the New 3DS 2x ceiling is NOT measured yet. */
+    static int s_new3ds = -1;
+    float mx = g_cfg_drawdist_max_override;     /* dev ceiling, default 1.0 */
+    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
     if (!(mx >= 1.0f)) mx = 1.0f;               /* also catches NaN */
     if (mx > 2.0f) mx = 2.0f;
+    if (s_new3ds && mx < 2.0f) mx = 2.0f;
     return mx;
 #else
     return 3.0f;                              /* PC = up to 3x */

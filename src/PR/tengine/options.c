@@ -443,7 +443,7 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_HAnalog = 100 ;
 	pThis->m_VAnalog = 100 ;
 #ifdef PLATFORM_PORT
-	/* seed the draw-distance slider from g_cfg_drawdist (1..max -> 0..255; max = 8 PC, 2 New 3DS, 1 OG=locked) */
+	/* seed the draw-distance slider from g_cfg_drawdist (1..max -> 0..255; max = 3 PC, 2 New 3DS, 1 Old 3DS=locked) */
 	{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
 		float mxr = turok_drawdist_max() - 1.0f;
 		int dd = (mxr > 0.01f) ? (int)(((g_cfg_drawdist - 1.0f) / mxr) * 255.0f + 0.5f) : 0;
@@ -672,7 +672,7 @@ INT32 COptions__Update(COptions *pThis)
 				s_DrawDistSlider += delta ;
 				if (s_DrawDistSlider < 0)   s_DrawDistSlider = 0;
 				if (s_DrawDistSlider > 255) s_DrawDistSlider = 255;
-				/* ONE slider: far-clip multiplier 1x..max (3x PC, 1.25x New 3DS, 1x OG = locked). The engine's
+				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x New 3DS, 1x Old 3DS = locked). The engine's
 				 * fog is normalized to the far plane, so pushing the plane out makes the fog RECEDE and THIN on
 				 * its own (the gradient just stretches over more distance) — exactly the desired look. */
 				g_cfg_drawdist = 1.0f + ((float)s_DrawDistSlider / 255.0f) * (turok_drawdist_max() - 1.0f) ;

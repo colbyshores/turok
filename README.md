@@ -22,9 +22,11 @@ used by current builds.
   and save systems run from the original engine code.
 - PC is the faster development and visual-parity target; the 3DS receives the
   same game and native draw stream through its Citro3D backend.
-- Normal areas generally run at the 3DS build's 30 fps present cap. Dense
-  scenes — especially the opening temple cinematic and enemy-heavy areas — can
-  still drop below that. Performance tuning continues.
+- Presentation is uncapped; original game logic runs at 30 Hz. An explicit
+  older `fps 30` setting still caps presentation at 30 fps, and reaching 60 fps
+  depends on the scene. Dense scenes — especially the opening temple cinematic
+  and enemy-heavy areas — can still miss the logic rate. Performance tuning
+  continues.
 - External HD texture packs are **not supported yet**. Texture residency and
   level-load warming are the next planned work; see **Roadmap**.
 
@@ -165,11 +167,12 @@ core pair available to homebrew rather than on the main simulation core.
 
 ## Performance notes
 
-The 3DS present rate is capped at 30 fps by default. Measured on the project's
-Old 3DS test appliance, ordinary gameplay commonly sits at that cap; the
-opening temple cinematic and enemy-heavy scenes are the current worst cases.
-New 3DS hardware runs the same code at the higher ARM11 clock and with the
-speedup flag engaged.
+The 3DS present rate is uncapped and the original game logic runs at 30 Hz.
+An explicit older `fps 30` option still caps presentation at 30 fps; 60 fps
+presentation depends on the scene. Measured on the project's Old 3DS test
+appliance, ordinary gameplay commonly holds the logic rate; the opening temple
+cinematic and enemy-heavy scenes are the current worst cases. New 3DS hardware
+runs the same code at the higher ARM11 clock and with the speedup flag engaged.
 
 Known remaining costs include game simulation in dense scenes and one-time
 texture/music preparation when new content is first used. Those costs are
