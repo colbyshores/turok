@@ -35,14 +35,6 @@
 #     clip[cNextEdge] through a pointer set to sp+96 and stepped by 4, so 4-aligned), qRotY;
 #   C m_pEA->m_CollisionHeight (romstruc.c CalculateOrientationMatrix): the CEnemyAttributes array of a cart
 #     unindexed set, not one of the byte-parsed buffers above; the AI reads it with vldr everywhere.
-# #16 re-triage of CGameObjectInstance__CalculateOrientationMatrix (da0dbfe58f -> 63b9df000f): the SAME 33
-#   accesses, re-attributed only because the bounds decode moved out of the body into BoundsCache__Decode
-#   (the one memcpy site, dest is the named local _bnd) and BoundsCache__Resolve — A (pThis->m_vScale,
-#   m_RotY, ah.ih.m_vPos and m_BoundsRect through the inlined CBoundsRect__EncloseVectors, GetApp()), B (the
-#   frame locals mfBoundsOrient/qRotY and the m_cMelt arithmetic) and C (m_pEA->m_CollisionHeight). The
-#   cached corners are read from the static s_rgBoundsCache table (global-derived, naturally 4-aligned: every
-#   BoundsCacheEntry member is a 4-byte scalar) and its source bytes are written with turok_rd_u32 (single
-#   ldr/str), so neither helper adds a multi-word access — both bodies scan clean.
 # In every function the copied value is then read from its aligned local (_vc, _alignedCorner, _bnd,
 # _c0-_c2, vPoint, vCorner, _vca/_vcb, CLine__Construct's turok_rd_f32 locals), never from the source.
 # Exit 0 = safe, 1 = unsafe instruction (or site list / triage out of date), 2 = tooling missing.
@@ -67,7 +59,7 @@ src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundHeight
 src/PR/tengine/romstruc.c CGameRegion__GetGroundIntersection
-src/PR/tengine/romstruc.c BoundsCache__Decode
+src/PR/tengine/romstruc.c CGameObjectInstance__CalculateOrientationMatrix
 src/PR/tengine/scene.c CScene__WarpPointsReceived
 src/PR/tengine/unicol.c CCollide__IntersectCylinder
 src/PR/tengine/wallcoll.c CLine__Construct
@@ -81,7 +73,7 @@ CGeometry__Morph 0 da39a3ee5e
 CGeometry__MorphInc 0 da39a3ee5e
 DoDrawMap.part.0.isra.0 12 813f4fc92e
 DoRevealMap 1 9e329ac751
-CGameObjectInstance__CalculateOrientationMatrix 33 63b9df000f
+CGameObjectInstance__CalculateOrientationMatrix 33 da0dbfe58f
 CGameRegion__GetGroundHeight 0 da39a3ee5e
 CGameRegion__GetGroundIntersection 2 aba2afa5c7
 CGameRegion__GetGroundNormal 2 31eca78eec

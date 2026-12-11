@@ -3077,195 +3077,6 @@ int CGameObjectInstance__GetRandomAnimIndexWithCheck(CGameObjectInstance *pThis,
 }
 #endif
 
-/* #16 — decode the immutable actor-model bounds once per object-info asset.
- *
- * WHY: the object-info bounds block (CART_OBJECTINFO_bounds) is immutable asset data, but
- * CGameObjectInstance__CalculateOrientationMatrix re-opened the object-info indexed set,
- * byte-copied the possibly-misaligned big-endian CROMBounds out of the cart buffer, swapped six
- * floats and laid out eight corners on EVERY call — once per visible/active actor per present,
- * plus a second call per tick while a B7 alpha draw is alive. The transformed (world) corners
- * and m_BoundsRect are per-instance/per-frame and are NOT cached; only the decode of the local
- * box is. Corner order, the transform/enclose sequence, float operation order, the melt
- * advance, the custom-orientation callback and every other side effect are untouched.
- *
- * IDENTITY: CCacheEntry carries no generation/incarnation counter — m_LastAccessed is a frame
- * stamp that CCacheEntry__GetData rewrites on every call, so it cannot tell an evicted-and-
- * refilled entry from the same one. So each slot stores the 24 raw source bytes and every
- * lookup validates them with memcmp: identical source bytes decode to identical floats, which
- * makes the check exact while still skipping the unaligned copy, the six byte-swaps and the 24
- * corner assignments. The entry's data pointer plus requested ROM address/length and data
- * length ride along as a cheap first filter. Any mismatch is a miss and falls back to the
- * original decode verbatim (BoundsCache__Decode), so a stale slot can cost a miss, never a
- * different value.
- *
- * TABLE: 128 slots, open-addressed linear probe (8 probes, replace-on-full), static in this TU.
- * Every member is a 4-byte scalar, so the table is naturally 4-aligned and the cached floats are
- * read with a plain aligned ldr on ARM11 (no vldr/ldrd fault).
- */
-#ifndef WIN32
-
-#define TUROK_BOUNDSCACHE_SLOTS		128			/* power of two */
-#define TUROK_BOUNDSCACHE_PROBES	8
-
-typedef struct BoundsCacheEntry_t
-{
-	void			*m_pceData;		/* CCacheEntry::m_pData of the object info */
-	ROMAddress		*m_rpAddress;	/* CCacheEntry::m_rpAddress (requested ROM address) */
-	DWORD			 m_rLength;		/* CCacheEntry::m_rLength (requested length) */
-	DWORD			 m_DataLength;	/* CCacheEntry::m_DataLength (data length in memory) */
-	DWORD			 m_dwSrc[6];	/* the 24 raw big-endian source bytes, word-wise (validation) */
-	CVector3		 m_vCorners[8];	/* decoded local corners, original order */
-} BoundsCacheEntry;
-
-static BoundsCacheEntry	s_rgBoundsCache[TUROK_BOUNDSCACHE_SLOTS];
-static DWORD			s_cBoundsCacheHits, s_cBoundsCacheMisses;
-
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-#define TUROK_BOUNDS_VERIFY_HOST 1
-#endif
-
-/* The original decode, verbatim: copy the possibly-misaligned block out to an aligned local,
- * swap the six floats, lay out the eight corners in the original order. Used on every cache
- * miss and by the host verifier, so a miss is bit-identical to the pre-cache code. */
-static void BoundsCache__Decode(const CROMBounds *pBounds, CVector3 vCorners[8])
-{
-	CVector3	bmin, bmax;
-
-#ifdef PLATFORM_PORT
-	/* CROMBounds m_vMin/m_vMax are big-endian model-space floats. Read raw they yield a
-	 * garbage m_BoundsRect (~1e17), so the object FAILS the anim_bounds_rect overlap test in
-	 * CScene__DrawInstances and is culled (invisible) — this is why animated objects/devices
-	 * (e.g. AI_OBJECT_DEVICE_* platforms/elevators) did not draw. Swap component-wise (the
-	 * CVector3 aggregate ORDERBYTES is a no-op); local copies avoid any double-swap. */
-	/* ARM align: pBounds is a byte-parsed cart block, so its floats are possibly-misaligned;
-	 * GCC fuses adjacent reads into ldrd which faults on ARM11. Copy the whole CROMBounds out
-	 * to an aligned local via the noinline byte copy first, then ORDERBYTES from there. */
-	CROMBounds _bnd; turok_memcpy_unaligned(&_bnd, pBounds, sizeof _bnd);
-	bmin.x = ORDERBYTES(_bnd.m_vMin.x); bmin.y = ORDERBYTES(_bnd.m_vMin.y); bmin.z = ORDERBYTES(_bnd.m_vMin.z);
-	bmax.x = ORDERBYTES(_bnd.m_vMax.x); bmax.y = ORDERBYTES(_bnd.m_vMax.y); bmax.z = ORDERBYTES(_bnd.m_vMax.z);
-#else
-	bmin = pBounds->m_vMin; bmax = pBounds->m_vMax;
-#endif
-
-	vCorners[0].x = bmin.x; vCorners[0].y = bmin.y; vCorners[0].z = bmin.z;
-	vCorners[1].x = bmax.x; vCorners[1].y = bmin.y; vCorners[1].z = bmin.z;
-	vCorners[2].x = bmax.x; vCorners[2].y = bmin.y; vCorners[2].z = bmax.z;
-	vCorners[3].x = bmin.x; vCorners[3].y = bmin.y; vCorners[3].z = bmax.z;
-	vCorners[4].x = bmin.x; vCorners[4].y = bmax.y; vCorners[4].z = bmin.z;
-	vCorners[5].x = bmax.x; vCorners[5].y = bmax.y; vCorners[5].z = bmin.z;
-	vCorners[6].x = bmax.x; vCorners[6].y = bmax.y; vCorners[6].z = bmax.z;
-	vCorners[7].x = bmin.x; vCorners[7].y = bmax.y; vCorners[7].z = bmax.z;
-}
-
-/* nProbe-th candidate slot for an object-info data pointer (SLOTS is a power of two). */
-static unsigned BoundsCache__Slot(void *pceData, unsigned nProbe)
-{
-	unsigned long v = ((unsigned long) pceData >> 2) * 0x9E3779B1UL;
-
-	return (unsigned) ((v + nProbe) & (TUROK_BOUNDSCACHE_SLOTS-1));
-}
-
-/* The eight LOCAL model-space corners for this object-info bounds block: from the cache when
- * the entry still describes these exact bytes, else decoded the original way into the slot this
- * lookup owns. The caller only reads the result, so returning the table's own array is safe. */
-static const CVector3 *BoundsCache__Resolve(CCacheEntry *pce, const CROMBounds *pBounds)
-{
-	BoundsCacheEntry	*pe = &s_rgBoundsCache[BoundsCache__Slot(pce->m_pData, 0)];
-	unsigned			 nProbe;
-
-	for (nProbe=0; nProbe<TUROK_BOUNDSCACHE_PROBES; nProbe++, pe=&s_rgBoundsCache[BoundsCache__Slot(pce->m_pData, nProbe)])
-	{
-		if (!pe->m_pceData)
-			break;
-
-		if (   pe->m_pceData    == pce->m_pData
-			&& pe->m_rpAddress  == pce->m_rpAddress
-			&& pe->m_rLength    == pce->m_rLength
-			&& pe->m_DataLength == pce->m_DataLength
-			&& !memcmp(pBounds, pe->m_dwSrc, sizeof pe->m_dwSrc))
-		{
-			s_cBoundsCacheHits++;
-			return pe->m_vCorners;
-		}
-	}
-
-	/* Miss: empty slot, or every probe is another entry (replace the last one probed). Decode
-	 * exactly as before, then publish the key last so a half-filled slot never matches. */
-	s_cBoundsCacheMisses++;
-	/* Keep the 24 source bytes word-wise with the unaligned-safe integer accessor: single
-	 * ldr/str only, so the table store can never fuse into ldm/strd/vstr against a table slot
-	 * (turok_align.h) and the ARM build carries no second memcpy site. */
-	pe->m_dwSrc[0] = turok_rd_u32(&pBounds->m_vMin.x);
-	pe->m_dwSrc[1] = turok_rd_u32(&pBounds->m_vMin.y);
-	pe->m_dwSrc[2] = turok_rd_u32(&pBounds->m_vMin.z);
-	pe->m_dwSrc[3] = turok_rd_u32(&pBounds->m_vMax.x);
-	pe->m_dwSrc[4] = turok_rd_u32(&pBounds->m_vMax.y);
-	pe->m_dwSrc[5] = turok_rd_u32(&pBounds->m_vMax.z);
-	BoundsCache__Decode(pBounds, pe->m_vCorners);
-	pe->m_pceData    = pce->m_pData;
-	pe->m_rpAddress  = pce->m_rpAddress;
-	pe->m_rLength    = pce->m_rLength;
-	pe->m_DataLength = pce->m_DataLength;
-
-	return pe->m_vCorners;
-}
-
-#ifdef TUROK_BOUNDS_VERIFY_HOST
-/* Host-only verifier: TUROK_BOUNDS_VERIFY=1 re-runs the ORIGINAL decode + transform + enclose
- * on every call and bit-compares the eight WORLD corners and m_BoundsRect against what the
- * cached path produced. Any difference prints BOUNDS MISMATCH and exits(1); the census prints
- * at exit. Compiled only for the host build (PLATFORM_PORT && !PLATFORM_3DS). */
-extern char *getenv(const char *);
-extern int fprintf(void *, const char *, ...);
-extern void *stderr;
-
-static int		s_cBoundsVerify = -1;
-static DWORD	s_cBoundsVerifyCompares, s_cBoundsVerifyMismatches;
-
-static void BoundsVerify__Report(void)
-{
-	fprintf(stderr, "bounds verify: %lu compares, %lu mismatches, hits=%lu misses=%lu\n",
-			(unsigned long) s_cBoundsVerifyCompares, (unsigned long) s_cBoundsVerifyMismatches,
-			(unsigned long) s_cBoundsCacheHits, (unsigned long) s_cBoundsCacheMisses);
-}
-
-static void BoundsVerify__Check(const CROMBounds *pBounds, CMtxF mfBoundsOrient,
-								const CVector3 vTCorners[8], const CBoundsRect *pRect)
-{
-	CVector3	vLocal[8], vWorld[8];
-	CBoundsRect	rectOrig;
-	int			c;
-
-	if (s_cBoundsVerify < 0)
-	{
-		const char *e = getenv("TUROK_BOUNDS_VERIFY");
-		s_cBoundsVerify = (e && *e && atoi(e)) ? 1 : 0;
-		if (s_cBoundsVerify)
-			atexit(BoundsVerify__Report);
-	}
-	if (!s_cBoundsVerify)
-		return;
-
-	s_cBoundsVerifyCompares++;
-
-	BoundsCache__Decode(pBounds, vLocal);
-	for (c=0; c<8; c++)
-		CMtxF__VectorMult(mfBoundsOrient, &vLocal[c], &vWorld[c]);
-	CBoundsRect__EncloseVectors(&rectOrig, 8, vWorld);
-
-	if (memcmp(vWorld, vTCorners, sizeof vWorld) || memcmp(&rectOrig, pRect, sizeof rectOrig))
-	{
-		s_cBoundsVerifyMismatches++;
-		fprintf(stderr, "BOUNDS MISMATCH frame=%lu compares=%lu mismatches=%lu\n",
-				(unsigned long) frame_number, (unsigned long) s_cBoundsVerifyCompares,
-				(unsigned long) s_cBoundsVerifyMismatches);
-		exit(1);
-	}
-}
-#endif /* TUROK_BOUNDS_VERIFY_HOST */
-
-#endif /* !WIN32 */
-
 // DON'T CALL BEFORE m_pceObjectInfo HAS BEEN RECEIVED
 void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis, BOOL FollowView, CVector3 vTCorners[8], CMtxF mfOrient)
 {
@@ -3287,8 +3098,9 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 //					mfAimRot, mfNPivot, mfPivot, mfView, mfAim;
 	CQuatern    qRotY,
 					qTemp1, qTemp2;
-	CVector3		vWeaponOffset;
-//					vRotateAxis, vCorners[8] (now the #16 decode cache's own array)
+	CVector3		vWeaponOffset,
+//					vRotateAxis,
+					vCorners[8];
 
 	//float			groundHeight;
 	int			c;
@@ -3413,20 +3225,36 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 	//CROMBounds__Print(pBounds);
 
 	{
-	/* #16: the local box is immutable per object-info asset, so it comes from the decode cache
-	 * above; BoundsCache__Resolve falls back to the original decode verbatim on any miss. From
-	 * the transform down everything is per-instance/per-frame and is unchanged. */
-	const CVector3	*pvCorners = BoundsCache__Resolve(pThis->m_pceObjectInfo, pBounds);
+#ifdef PLATFORM_PORT
+	/* CROMBounds m_vMin/m_vMax are big-endian model-space floats. Read raw they yield a
+	 * garbage m_BoundsRect (~1e17), so the object FAILS the anim_bounds_rect overlap test in
+	 * CScene__DrawInstances and is culled (invisible) — this is why animated objects/devices
+	 * (e.g. AI_OBJECT_DEVICE_* platforms/elevators) did not draw. Swap component-wise (the
+	 * CVector3 aggregate ORDERBYTES is a no-op); local copies avoid any double-swap. */
+	CVector3 bmin, bmax;
+	/* ARM align: pBounds is a byte-parsed cart block, so its floats are possibly-misaligned;
+	 * GCC fuses adjacent reads into ldrd which faults on ARM11. Copy the whole CROMBounds out
+	 * to an aligned local via the noinline byte copy first, then ORDERBYTES from there. */
+	CROMBounds _bnd; turok_memcpy_unaligned(&_bnd, pBounds, sizeof _bnd);
+	bmin.x = ORDERBYTES(_bnd.m_vMin.x); bmin.y = ORDERBYTES(_bnd.m_vMin.y); bmin.z = ORDERBYTES(_bnd.m_vMin.z);
+	bmax.x = ORDERBYTES(_bnd.m_vMax.x); bmax.y = ORDERBYTES(_bnd.m_vMax.y); bmax.z = ORDERBYTES(_bnd.m_vMax.z);
+#else
+	CVector3 bmin = pBounds->m_vMin, bmax = pBounds->m_vMax;
+#endif
+	vCorners[0].x = bmin.x; vCorners[0].y = bmin.y; vCorners[0].z = bmin.z;
+	vCorners[1].x = bmax.x; vCorners[1].y = bmin.y; vCorners[1].z = bmin.z;
+	vCorners[2].x = bmax.x; vCorners[2].y = bmin.y; vCorners[2].z = bmax.z;
+	vCorners[3].x = bmin.x; vCorners[3].y = bmin.y; vCorners[3].z = bmax.z;
+	vCorners[4].x = bmin.x; vCorners[4].y = bmax.y; vCorners[4].z = bmin.z;
+	vCorners[5].x = bmax.x; vCorners[5].y = bmax.y; vCorners[5].z = bmin.z;
+	vCorners[6].x = bmax.x; vCorners[6].y = bmax.y; vCorners[6].z = bmax.z;
+	vCorners[7].x = bmin.x; vCorners[7].y = bmax.y; vCorners[7].z = bmax.z;
+	}
 
 	for (c=0; c<8; c++)
-		CMtxF__VectorMult(mfBoundsOrient, &pvCorners[c], &vTCorners[c]);
+		CMtxF__VectorMult(mfBoundsOrient, &vCorners[c], &vTCorners[c]);
 
 	CBoundsRect__EncloseVectors(&pThis->m_BoundsRect, 8, vTCorners);
-
-#ifdef TUROK_BOUNDS_VERIFY_HOST
-	BoundsVerify__Check(pBounds, mfBoundsOrient, vTCorners, &pThis->m_BoundsRect);
-#endif
-	}
 
 	CIndexedSet__Destruct(&isObjectInfo);
 #endif
