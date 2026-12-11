@@ -2650,6 +2650,267 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__Destruct(&usSimpleInstances);
 }
 
+#ifdef PLATFORM_PORT
+/* ==== #02 collision-list residency snapshot =============================================
+ * On a render-only present (g_turok_logic_tick == 0 && game_frame_number != 0) the old code
+ * rebuilt the collision / active-anim / static-event lists with the previous tick's anim rect
+ * and then threw the rebuilt lists away, restoring the tick's lists. The only real effect of
+ * that discarded rebuild was the CCartCache__RequestBlock it issued for every grid section
+ * overlapping the tick's anim rect (aging / refreshing those cache entries so the sections the
+ * tick's lists point into stay resident). Here we record, on the tick that built the lists, the
+ * ordered set of grid sections the build requested (bounds, index, cache entry, data pointer).
+ * On an intervening render-only present we replay exactly those requests (same order, same
+ * arguments, same notify, same NULL-before-request) so the cache aging is identical, then verify
+ * every section is still resident at the SAME entry and SAME data pointer. If so the tick's
+ * lists are still valid and we keep them (zero list builds, zero array save/restores). If any
+ * section moved we fall back to the original rebuild+restore path. */
+
+typedef struct CollGridSnap_t
+{
+	CGameGridBounds	*pBounds;   /* the grid bounds the builder requested */
+	int					index;      /* its section index into the grid sections index */
+	CCacheEntry		*entry;     /* cache entry the build got back (NULL => not resident) */
+	void				*data;      /* CCacheEntry__GetData(entry) at build time */
+} CollGridSnap;
+
+#define COLLGRID_SNAP_MAX 128   /* CScene__GetGridSections caps at MAX_GRID 128 */
+
+static CScene			*s_collSnapScene = NULL;
+static CollGridSnap		s_collSnap[COLLGRID_SNAP_MAX];
+static int				s_collSnapCount = 0;
+static int				s_collSnapValid = 0;
+static CBoundsRect		s_collSnapRect;
+
+/* host instrumentation counters (only touched when the matching env is set) */
+static unsigned long	s_collBuilds = 0, s_collReplays = 0, s_collFallbacks = 0;
+static unsigned long	s_collOracleCompares = 0, s_collOracleMismatches = 0, s_collOracleStale = 0;
+static int				s_collOracleRegistered = 0, s_collStatsRegistered = 0;
+static int				s_oracleEnabled = -1, s_statsEnabled = -1, s_capEnabled = -1;
+static int				s_capHW[3] = {0,0,0};
+static long				s_capFirstOverflowTick[3] = {-1,-1,-1};
+
+static int coll_env_on(const char *name)
+{
+	extern char *getenv(const char*);
+	char *v = getenv(name);
+	return (v && *v && *v != '0');
+}
+
+static void coll_stats_atexit(void)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	fprintf(stderr, "colllist stats: builds=%lu replays=%lu fallbacks=%lu\n",
+			s_collBuilds, s_collReplays, s_collFallbacks);
+}
+
+static void coll_oracle_atexit(void)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	fprintf(stderr, "colllist oracle: %lu compares, %lu mismatches (stale-rebuild=%lu)\n",
+			s_collOracleCompares, s_collOracleMismatches, s_collOracleStale);
+}
+
+static void coll_cap_atexit(void)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	fprintf(stderr, "colllist listcap: collision hw=%d/%d firstOverflowTick=%ld | static hw=%d/%d firstOverflowTick=%ld | anim hw=%d/%d firstOverflowTick=%ld\n",
+			s_capHW[0], COLLISION_MAX_INSTANCES, s_capFirstOverflowTick[0],
+			s_capHW[1], STATICEVENTS_MAX_INSTANCES, s_capFirstOverflowTick[1],
+			s_capHW[2], MAX_ACTIVE_ANIM_INSTANCES, s_capFirstOverflowTick[2]);
+}
+
+static void coll_instr_init(void)
+{
+	extern int atexit(void (*)(void));
+	if (s_oracleEnabled < 0)
+	{
+		s_oracleEnabled = coll_env_on("TUROK_COLLLIST_ORACLE");
+		s_statsEnabled  = coll_env_on("TUROK_COLLLIST_STATS");
+		s_capEnabled    = coll_env_on("TUROK_LISTCAP");
+		if (s_oracleEnabled) atexit(coll_oracle_atexit);
+		if (s_statsEnabled)  atexit(coll_stats_atexit);
+		if (s_capEnabled)    atexit(coll_cap_atexit);
+	}
+}
+
+static void coll_cap_observe(CScene *pThis)
+{
+	int n[3], cap[3], i;
+	long tick = (long) game_frame_number;
+	if (s_capEnabled != 1) return;
+	n[0]   = pThis->m_nInstances;
+	n[1]   = pThis->m_nStaticEventsInstances;
+	n[2]   = pThis->m_nActiveAnimInstances;
+	cap[0] = COLLISION_MAX_INSTANCES;
+	cap[1] = STATICEVENTS_MAX_INSTANCES;
+	cap[2] = MAX_ACTIVE_ANIM_INSTANCES;
+	for (i = 0; i < 3; i++)
+	{
+		if (n[i] > s_capHW[i]) s_capHW[i] = n[i];
+		if (n[i] >= cap[i] && s_capFirstOverflowTick[i] < 0) s_capFirstOverflowTick[i] = tick;
+	}
+}
+
+/* Record the grid sections the tick's build just requested. pRect is the anim rect the build
+ * used. Invalidates the snapshot (so the old path runs) if the grid directory is unavailable,
+ * the count would exceed capacity, or any requested section came back non-resident. */
+static void coll_snap_record(CScene *pThis, CBoundsRect *pRect)
+{
+	CGameGridBounds	**pGridBounds;
+	int				*indices, nGrids, c;
+
+	s_collSnapValid = 0;
+	s_collSnapCount = 0;
+	s_collSnapScene = NULL;
+
+	if (!pThis->m_pceGridBounds || !pThis->m_pceGridSectionsIndex)
+		return;   /* grid directory unavailable -> old path */
+
+	CScene__GetGridSections(pThis, pRect, &pGridBounds, &indices, &nGrids);
+
+	if (nGrids > COLLGRID_SNAP_MAX)
+		return;   /* would truncate -> invalidate, old path */
+
+	for (c = 0; c < nGrids; c++)
+	{
+		s_collSnap[c].pBounds = pGridBounds[c];
+		s_collSnap[c].index   = indices[c];
+		s_collSnap[c].entry   = pGridBounds[c]->m_pceGridSection;
+		s_collSnap[c].data    = s_collSnap[c].entry ? CCacheEntry__GetData(s_collSnap[c].entry) : NULL;
+		if (!s_collSnap[c].entry)
+			return;   /* a requested section was not resident at build time -> old path */
+	}
+
+	s_collSnapCount = nGrids;
+	s_collSnapScene = pThis;
+	s_collSnapRect  = *pRect;
+	s_collSnapValid = 1;
+}
+
+/* Replay the tick's grid-section requests (identical aging) and verify residency. Returns 1 if
+ * the tick's lists are still valid (keep them), 0 if anything moved (caller runs the old path). */
+static int coll_snap_replay(CScene *pThis)
+{
+	CGameGridBounds	**pGridBounds;
+	int				*indices, nGrids, c;
+	CIndexedSet		isGridSections;
+	ROMAddress		*rpAddr;
+	DWORD			size;
+	int				ok = 1;
+
+	if (!s_collSnapValid || s_collSnapScene != pThis)
+		return 0;
+	if (!pThis->m_pceGridBounds || !pThis->m_pceGridSectionsIndex)
+		return 0;
+
+	CScene__GetGridSections(pThis, &s_collSnapRect, &pGridBounds, &indices, &nGrids);
+	if (nGrids != s_collSnapCount)
+		return 0;   /* grid directory changed -> old path */
+
+	CIndexedSet__ConstructFromRawData(&isGridSections,
+			CCacheEntry__GetData(pThis->m_pceGridSectionsIndex), FALSE);
+
+	for (c = 0; c < nGrids; c++)
+	{
+		if (indices[c] != s_collSnap[c].index)
+			{ ok = 0; break; }   /* order/contents changed -> old path */
+
+		rpAddr = CIndexedSet__GetROMAddressAndSize(&isGridSections,
+					pThis->m_rpGridSectionsAddress, indices[c], &size);
+
+		/* exactly what CScene__BuildInstanceCollisionList does for this section */
+		pGridBounds[c]->m_pceGridSection = NULL;
+		CCartCache__RequestBlock(&pThis->m_Cache,
+				pThis, (pfnCACHENOTIFY) CScene__DecompressGridSection, NULL,
+				&pGridBounds[c]->m_pceGridSection, rpAddr, size, "Grid Section");
+
+		if (pGridBounds[c]->m_pceGridSection != s_collSnap[c].entry)
+			{ ok = 0; break; }   /* relocated -> old path */
+		if (CCacheEntry__GetData(pGridBounds[c]->m_pceGridSection) != s_collSnap[c].data)
+			{ ok = 0; break; }   /* data relocated -> old path */
+	}
+
+	CIndexedSet__Destruct(&isGridSections);
+	return ok;
+}
+
+static int coll_lists_differ(int nA, void **a, int nB, void **b)
+{
+	int c, n = (nA > nB) ? nA : nB;
+	if (nA != nB) return 1;
+	for (c = 0; c < n; c++)
+		if (a[c] != b[c]) return 1;
+	return 0;
+}
+
+/* Host-only debug oracle: run the old rebuild and confirm the lists my path leaves are exactly
+ * the lists the old path leaves (saved == kept, identical by construction). Also count how often
+ * a fresh rebuild would have produced a DIFFERENT list than the kept one (staleness signal). */
+static void coll_oracle(CScene *pThis, CUnindexedSet *pusAnimInstances,
+						CBoundsRect tickRect, CBoundsRect drawAnimRect)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	extern void exit(int);
+
+	static CInstanceHdr			*kInst[COLLISION_MAX_INSTANCES];
+	static CGameStaticInstance	*kStat[STATICEVENTS_MAX_INSTANCES];
+	static CGameObjectInstance	*kAnim[MAX_ACTIVE_ANIM_INSTANCES];
+	static CInstanceHdr			*sInst[COLLISION_MAX_INSTANCES];
+	static CGameStaticInstance	*sStat[STATICEVENTS_MAX_INSTANCES];
+	static CGameObjectInstance	*sAnim[MAX_ACTIVE_ANIM_INSTANCES];
+	int nInst, nStat, nAnim;
+
+	if (!s_collOracleRegistered) { s_collOracleRegistered = 1; }
+
+	/* kept lists = what my path left in pThis */
+	nInst = pThis->m_nInstances; nStat = pThis->m_nStaticEventsInstances; nAnim = pThis->m_nActiveAnimInstances;
+	memcpy(kInst, pThis->m_pInstances, nInst * sizeof(kInst[0]));
+	memcpy(kStat, pThis->m_pStaticEventsInstances, nStat * sizeof(kStat[0]));
+	memcpy(kAnim, pThis->m_pActiveAnimInstances, nAnim * sizeof(kAnim[0]));
+
+	/* saved lists = what the old path saves and restores */
+	memcpy(sInst, pThis->m_pInstances, nInst * sizeof(sInst[0]));
+	memcpy(sStat, pThis->m_pStaticEventsInstances, nStat * sizeof(sStat[0]));
+	memcpy(sAnim, pThis->m_pActiveAnimInstances, nAnim * sizeof(sAnim[0]));
+
+	/* run the old rebuild (result lands in pThis) */
+	anim_bounds_rect = tickRect;
+	CScene__BuildInstanceCollisionList(pThis, pusAnimInstances);
+	anim_bounds_rect = drawAnimRect;
+
+	/* informational: would the rebuild have produced a different list than the kept one? */
+	if (coll_lists_differ(pThis->m_nInstances, (void**)pThis->m_pInstances, nInst, (void**)kInst)
+	 || coll_lists_differ(pThis->m_nStaticEventsInstances, (void**)pThis->m_pStaticEventsInstances, nStat, (void**)kStat)
+	 || coll_lists_differ(pThis->m_nActiveAnimInstances, (void**)pThis->m_pActiveAnimInstances, nAnim, (void**)kAnim))
+		s_collOracleStale++;
+
+	/* restore saved (== what the old path leaves) */
+	pThis->m_nInstances = nInst;
+	pThis->m_nStaticEventsInstances = nStat;
+	pThis->m_nActiveAnimInstances = nAnim;
+	memcpy(pThis->m_pInstances, sInst, nInst * sizeof(sInst[0]));
+	memcpy(pThis->m_pStaticEventsInstances, sStat, nStat * sizeof(sStat[0]));
+	memcpy(pThis->m_pActiveAnimInstances, sAnim, nAnim * sizeof(sAnim[0]));
+
+	/* hard gate: what the old path leaves (saved) must equal what my path left (kept) */
+	s_collOracleCompares += (unsigned long)(nInst + nStat + nAnim);
+	if (coll_lists_differ(pThis->m_nInstances, (void**)pThis->m_pInstances, nInst, (void**)kInst)
+	 || coll_lists_differ(pThis->m_nStaticEventsInstances, (void**)pThis->m_pStaticEventsInstances, nStat, (void**)kStat)
+	 || coll_lists_differ(pThis->m_nActiveAnimInstances, (void**)pThis->m_pActiveAnimInstances, nAnim, (void**)kAnim))
+	{
+		s_collOracleMismatches++;
+		fprintf(stderr, "COLLLIST MISMATCH frame %u: kept vs saved differ (inst %d/%d stat %d/%d anim %d/%d)\n",
+				(unsigned)game_frame_number, pThis->m_nInstances, nInst,
+				pThis->m_nStaticEventsInstances, nStat, pThis->m_nActiveAnimInstances, nAnim);
+		exit(1);
+	}
+}
+#endif /* PLATFORM_PORT */
+
 void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 {
    CUnindexedSet usInstances;
@@ -2711,30 +2972,52 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			int					nInstances, nStaticEvents, nActiveAnim;
 			CBoundsRect			drawAnimRect = anim_bounds_rect;
 
+			coll_instr_init();
+
+			if (game_frame_number == 0)
+				s_collSnapValid = 0;   /* level start: drop the previous level's snapshot */
+
 			if (g_turok_logic_tick)
 			{
 				s_tickAnimRect = anim_bounds_rect;
 				CScene__BuildInstanceCollisionList(pThis, &usInstances);
+				s_collBuilds++;
+				coll_cap_observe(pThis);
+				coll_snap_record(pThis, &s_tickAnimRect);
 			}
 			else if (game_frame_number)
 			{
-				nInstances = pThis->m_nInstances;
-				nStaticEvents = pThis->m_nStaticEventsInstances;
-				nActiveAnim = pThis->m_nActiveAnimInstances;
-				memcpy(s_pInstances, pThis->m_pInstances, nInstances * sizeof(s_pInstances[0]));
-				memcpy(s_pStaticEvents, pThis->m_pStaticEventsInstances, nStaticEvents * sizeof(s_pStaticEvents[0]));
-				memcpy(s_pActiveAnim, pThis->m_pActiveAnimInstances, nActiveAnim * sizeof(s_pActiveAnim[0]));
+				if (coll_snap_replay(pThis))
+				{
+					/* every grid section the tick requested is still resident at the same cache
+					 * entry and data pointer, so the lists the tick built are still valid: keep
+					 * them, no rebuild and no array save/restore this present. */
+					s_collReplays++;
+				}
+				else
+				{
+					s_collFallbacks++;
+					nInstances = pThis->m_nInstances;
+					nStaticEvents = pThis->m_nStaticEventsInstances;
+					nActiveAnim = pThis->m_nActiveAnimInstances;
+					memcpy(s_pInstances, pThis->m_pInstances, nInstances * sizeof(s_pInstances[0]));
+					memcpy(s_pStaticEvents, pThis->m_pStaticEventsInstances, nStaticEvents * sizeof(s_pStaticEvents[0]));
+					memcpy(s_pActiveAnim, pThis->m_pActiveAnimInstances, nActiveAnim * sizeof(s_pActiveAnim[0]));
 
-				anim_bounds_rect = s_tickAnimRect;
-				CScene__BuildInstanceCollisionList(pThis, &usInstances);
-				anim_bounds_rect = drawAnimRect;
+					anim_bounds_rect = s_tickAnimRect;
+					CScene__BuildInstanceCollisionList(pThis, &usInstances);
+					anim_bounds_rect = drawAnimRect;
 
-				pThis->m_nInstances = nInstances;
-				pThis->m_nStaticEventsInstances = nStaticEvents;
-				pThis->m_nActiveAnimInstances = nActiveAnim;
-				memcpy(pThis->m_pInstances, s_pInstances, nInstances * sizeof(s_pInstances[0]));
-				memcpy(pThis->m_pStaticEventsInstances, s_pStaticEvents, nStaticEvents * sizeof(s_pStaticEvents[0]));
-				memcpy(pThis->m_pActiveAnimInstances, s_pActiveAnim, nActiveAnim * sizeof(s_pActiveAnim[0]));
+					pThis->m_nInstances = nInstances;
+					pThis->m_nStaticEventsInstances = nStaticEvents;
+					pThis->m_nActiveAnimInstances = nActiveAnim;
+					memcpy(pThis->m_pInstances, s_pInstances, nInstances * sizeof(s_pInstances[0]));
+					memcpy(pThis->m_pStaticEventsInstances, s_pStaticEvents, nStaticEvents * sizeof(s_pStaticEvents[0]));
+					memcpy(pThis->m_pActiveAnimInstances, s_pActiveAnim, nActiveAnim * sizeof(s_pActiveAnim[0]));
+				}
+
+				if (s_oracleEnabled)
+					coll_oracle(pThis, &usInstances, s_tickAnimRect, drawAnimRect);
 			}
 		}
 #else
