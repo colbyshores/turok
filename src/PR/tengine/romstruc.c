@@ -1758,7 +1758,17 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 								CGeometry__Morph(&pThis->m_Geometry, 0, pThis->m_cFrame);
 							}
 */
+#ifdef PLATFORM_PORT
+							/* #19: m_MorphInc is written by Advance, which runs on logic ticks only, so it still holds the
+							 * LAST TICK's increment on a render-only present; CGeometry__MorphInc's once-per-update guard is
+							 * keyed by frame_number, which changes every present, so a visible warp/morph advanced its phase
+							 * once per PRESENT (2x at 60 fps / 30 Hz) instead of once per tick. Render-only presents pass
+							 * increment 0: the mesh is still (re)written for this present's parity buffer at the current
+							 * phase (CGeometry__Morph), the phase just does not advance. Tick presents are unchanged. */
+							CGeometry__MorphInc(&pThis->m_Geometry, 0, g_turok_logic_tick ? pThis->m_MorphInc : 0.0f);
+#else
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, pThis->m_MorphInc);
+#endif
 
 							{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 2; }   /* S3/S5 census: simple instance */
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
