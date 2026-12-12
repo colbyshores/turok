@@ -603,6 +603,18 @@ void CFxSystem__AddEdgeToSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Mtx *pmtDraw
 	if (!pmtDrawMtxs)
 		return ;
 
+#ifdef PLATFORM_PORT
+	/* #18: the trail history grows by LOGIC time, not by present count. The callers run from the draw traversal, i.e.
+	 * on EVERY present, while edge lifetimes only decrease by frame_increment (0 on a render-only present): at 60 fps /
+	 * 30 Hz each logic tick used to append TWO edges (the second one a duplicate pose with an undecayed life), doubling
+	 * trail density and draining the shared 150-edge pool twice as fast as at the stock rate. A render-only present
+	 * now appends nothing and draws the edges the last tick produced. DIV=1 / every-present-is-a-tick (dettick, 30 fps) is
+	 * unchanged, as is every intentional multiple sample WITHIN a tick (the particle paths run on ticks). */
+	{ extern int g_turok_logic_tick;
+	  if (!g_turok_logic_tick)
+		return ; }
+#endif
+
 	// Try allocate new edge
 	pEdge = CFxSystem__AllocateSwooshEdge(pThis, pSwoosh) ;
 	if (pEdge)
