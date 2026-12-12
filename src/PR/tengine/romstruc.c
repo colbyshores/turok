@@ -10426,17 +10426,107 @@ static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimD
  * code stays resident. Pass A never touches the display list or the native matrix stack. */
 #define TUROK_DODRAW_OP_MAX	192
 
+/* Item #05 COMPACT OP. A normal node already writes its staged matrix into pmtDrawMtxs[nNode]
+ * during pass A. When the walk is a validated single-visit tree (each node index written exactly
+ * once in pass A and nothing rewrites that slot before replay), replay reads the matrix straight
+ * back out of that slot, so an op carries only {type, node index, matrix flags}: nNode < 0 is a
+ * bare pop (the type), otherwise the G_MTX_* bits in nFlags give the push/load/mul type. No
+ * 64-byte matrix is copied into the op. Whenever the single-visit validation fails the draw falls
+ * back to the single-pass path (see CGameObjectInstance__DoDraw). */
 typedef struct TTurokDrawOp
 {
-	Mtx						mtx ;		// matrix bytes exactly as they were staged
-	int						nFlags ;	// G_MTX_* for the matrix op
-	int						nNode ;		// node to draw, or -1 for a bare pop
+	int						nNode ;		// node to draw (matrix read from pmtDrawMtxs[nNode]), or -1 for a bare pop
+	int						nFlags ;	// G_MTX_* for the matrix op (0 for a bare pop)
 } TTurokDrawOp ;
 
 static TTurokDrawOp		s_rgDrawOps[TUROK_DODRAW_OP_MAX] ;
 static int				s_cDrawOps ;
 static BOOL				s_bDrawOpsFull ;
 static BOOL				s_bInTwoPass ;
+
+/* Item #05 single-visit validation. A compact replay reads pmtDrawMtxs[nNode] at replay time, so it
+ * is only correct when each node index is written exactly once in pass A and nothing rewrites that
+ * slot before replay. s_bDrawRepeat is set when a node index repeats (or lies outside the validated
+ * window) during pass A; s_bDrawOob when an out-of-range node is skipped. Either forces single-pass.
+ * s_pTwoPassInstance + s_bSameInstReentry are a tripwire for a nested draw of the same instance
+ * (which would rewrite the shared pmtDrawMtxs); DoDraw has a single non-recursive call site and
+ * DrawNodePart never re-enters DoDraw, so this cannot fire today — it is a diagnostic, not a gate. */
+#define TUROK_DODRAW_NODE_MAX	(TUROK_DODRAW_OP_MAX / 2)   /* two-pass entry requires nNodes*2 <= OP_MAX */
+static BOOL					s_bDrawRepeat ;
+static BOOL					s_bDrawOob ;
+static unsigned char		s_rgbDrawNodeSeen[TUROK_DODRAW_NODE_MAX] ;
+static CGameObjectInstance	*s_pTwoPassInstance ;
+static BOOL					s_bSameInstReentry ;
+#endif
+
+#if defined(PLATFORM_PORT) && defined(PLATFORM_3DS)
+#define TUROK_OPL_CENSUS_INIT()
+#define TUROK_OPL_INC(field)
+#define TUROK_OPL_VERIFY_SNAP(i, m)
+#elif defined(PLATFORM_PORT)
+/* Item #05 host-only census + verifier. TUROK_OPLIST_CENSUS=1 prints op-list traffic at exit;
+ * TUROK_OPLIST_VERIFY=1 snapshots every staged matrix during pass A (exactly the bytes the old
+ * snapshot path copied into the op) and memcmp's it against the pmtDrawMtxs[nNode] slot the compact
+ * replay reads, printing "OPLIST MISMATCH" and exit(1) on any difference. Neither is compiled for
+ * the 3DS build. */
+static unsigned long	s_cOplDraws ;          // DoDraw calls (visible actor draws)
+static unsigned long	s_cOplCompactDraws ;   // draws that used the compact two-pass replay
+static unsigned long	s_cOplOps ;            // ops replayed by compact draws
+static unsigned long	s_cOplNonPopOps ;      // non-pop ops replayed (each skipped a 64-byte matrix copy)
+static unsigned long	s_cOplFbBoss, s_cOplFbSwoosh, s_cOplFbReentry, s_cOplFbTooMany ;
+static unsigned long	s_cOplFbOverflow, s_cOplFbRepeat, s_cOplFbOob, s_cOplFbSameInst ;
+static unsigned long	s_cOplVerifyCompares, s_cOplVerifyMismatches ;
+static int				s_iOplCensus = -1 ;
+static int				s_iOplVerify = -1 ;
+static Mtx				s_rgOplVerifyMtx[TUROK_DODRAW_OP_MAX] ;   // pass-A snapshot, verify only
+
+static void TurokOplCensusReport(void)
+{
+	extern int fprintf(void *file, const char *fmt, ...);
+	extern int fflush(void *file);
+	extern void *stderr;
+	unsigned long oldBytes = s_cOplNonPopOps * (unsigned long)sizeof(Mtx) ;   // matrix bytes the snapshot path would copy
+	unsigned long newBytes = 0 ;                                              // compact copies no matrix into the op
+	unsigned long perOld = s_cOplDraws ? oldBytes / s_cOplDraws : 0 ;
+	unsigned long perNew = s_cOplDraws ? newBytes / s_cOplDraws : 0 ;
+
+	fprintf(stderr, "[oplistcensus] sizeofOp=%lu oldOpBytes=%lu draws=%lu compactDraws=%lu ops=%lu nonPopOps=%lu\n",
+			(unsigned long)sizeof(TTurokDrawOp), (unsigned long)(sizeof(Mtx) + 2 * sizeof(int)),
+			s_cOplDraws, s_cOplCompactDraws, s_cOplOps, s_cOplNonPopOps);
+	fprintf(stderr, "[oplistcensus] matrixBytesAvoided=%lu bytesCopiedPerActor old=%lu new=%lu\n",
+			oldBytes, perOld, perNew);
+	fprintf(stderr, "[oplistcensus] fallbacks boss=%lu swoosh=%lu reentry=%lu tooMany=%lu overflow=%lu repeat=%lu oob=%lu sameInst=%lu\n",
+			s_cOplFbBoss, s_cOplFbSwoosh, s_cOplFbReentry, s_cOplFbTooMany,
+			s_cOplFbOverflow, s_cOplFbRepeat, s_cOplFbOob, s_cOplFbSameInst);
+	fflush(stderr);
+}
+
+static void TurokOplVerifyReport(void)
+{
+	extern int fprintf(void *file, const char *fmt, ...);
+	extern int fflush(void *file);
+	extern void *stderr;
+	fprintf(stderr, "oplist verify: %lu compares, %lu mismatches\n",
+			s_cOplVerifyCompares, s_cOplVerifyMismatches);
+	fflush(stderr);
+}
+
+static void TurokOplInit(void)
+{
+	extern char *getenv(const char *name);
+	extern int atexit(void (*func)(void));
+
+	if (s_iOplCensus < 0)
+	{
+		s_iOplCensus = (getenv("TUROK_OPLIST_CENSUS") != NULL) ? 1 : 0 ;
+		s_iOplVerify = (getenv("TUROK_OPLIST_VERIFY") != NULL) ? 1 : 0 ;
+		if (s_iOplCensus) atexit(TurokOplCensusReport);
+		if (s_iOplVerify) atexit(TurokOplVerifyReport);
+	}
+}
+#define TUROK_OPL_CENSUS_INIT()	TurokOplInit()
+#define TUROK_OPL_INC(field)	do { if (s_iOplCensus) (field)++; } while (0)
+#define TUROK_OPL_VERIFY_SNAP(i, m)	do { if (s_iOplVerify) s_rgOplVerifyMtx[(i)] = *(m); } while (0)
 #endif
 
 /* =====================================================================================
@@ -10866,6 +10956,9 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	 * and garbling the renderer (the "camera + HUD corrupt while walking" bug). Bound it. */
 	{ extern int g_turok_dodraw_bound; extern int fprintf(void*,const char*,...); extern void *stderr;
 	  if (nNode < 0 || (g_turok_dodraw_bound > 0 && nNode >= g_turok_dodraw_bound)) {
+#ifdef PLATFORM_PORT
+	    if (nPass == DDRAW_PASS_POSE) s_bDrawOob = TRUE ;   /* out-of-range node: compact replay cannot trust the slot */
+#endif
 	    static int _c=0; if(_c++<12) fprintf(stderr,"[BT] DoDraw OOB node=%d (bound=%d) — skipped (would corrupt memory)\n", nNode, g_turok_dodraw_bound);
 	    return;
 	  } }
@@ -11158,9 +11251,20 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 #ifdef PLATFORM_PORT
 	if (nPass == DDRAW_PASS_POSE)
 	{
+		/* single-visit validation: a compact replay reads pmtDrawMtxs[nNode], so the index must be
+		 * written exactly once this walk. A repeat (shared node / cycle) or an index outside the
+		 * validated window means two visits would alias one slot -> fall back to single-pass. */
+		if (nNode >= 0 && nNode < TUROK_DODRAW_NODE_MAX)
+		{
+			if (s_rgbDrawNodeSeen[nNode]) s_bDrawRepeat = TRUE ;
+			else s_rgbDrawNodeSeen[nNode] = 1 ;
+		}
+		else
+			s_bDrawRepeat = TRUE ;
+
 		if (s_cDrawOps < TUROK_DODRAW_OP_MAX)
 		{
-			s_rgDrawOps[s_cDrawOps].mtx = *pmFinal ;
+			TUROK_OPL_VERIFY_SNAP(s_cDrawOps, pmFinal) ;   /* verify: the bytes the old snapshot path copied */
 			s_rgDrawOps[s_cDrawOps].nFlags = nMtxFlags ;
 			s_rgDrawOps[s_cDrawOps].nNode = nNode ;
 			s_cDrawOps++ ;
@@ -11220,18 +11324,49 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 static void CGameObjectInstance__DoDrawReplay(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 {
 	int			cOp;
+	int			nNode;
 
 	for (cOp=0; cOp<s_cDrawOps; cOp++)
 	{
-		if (s_rgDrawOps[cOp].nNode < 0)
+		nNode = s_rgDrawOps[cOp].nNode ;
+
+		if (nNode < 0)
 		{
+			TUROK_OPL_INC(s_cOplOps);
 			TUROK_POP_MATRIX(pAnimDraw->ppDLP);
 			continue ;
 		}
 
-		TUROK_MATRIX(pAnimDraw->ppDLP, &s_rgDrawOps[cOp].mtx, s_rgDrawOps[cOp].nFlags);
+		TUROK_OPL_INC(s_cOplOps);
+		TUROK_OPL_INC(s_cOplNonPopOps);
 
-		CGameObjectInstance__DrawNodePart(pThis, pAnimDraw, s_rgDrawOps[cOp].nNode);
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+		/* Verifier: compare the matrix the compact path is about to emit (pmtDrawMtxs[nNode] read now)
+		 * against the matrix the old snapshot path copied into the op during pass A. Any difference
+		 * means the slot was rewritten between the passes — the compact path's only assumption. */
+		if (s_iOplVerify)
+		{
+			extern int memcmp(const void *, const void *, unsigned long);
+			extern int fprintf(void *file, const char *fmt, ...);
+			extern int fflush(void *file);
+			extern void *stderr;
+			extern void exit(int code);
+			s_cOplVerifyCompares++ ;
+			if (memcmp(&s_rgOplVerifyMtx[cOp], &pThis->pmtDrawMtxs[nNode], sizeof(Mtx)) != 0)
+			{
+				s_cOplVerifyMismatches++ ;
+				fprintf(stderr, "OPLIST MISMATCH op=%d node=%d (pmtDrawMtxs[nNode] changed between pass A and replay)\n", cOp, nNode);
+				fflush(stderr);
+				exit(1);
+			}
+		}
+#endif
+
+		/* compact: emit the byte-identical staged matrix straight from the actor's slot — no matrix was
+		 * copied into the op. Single-visit validation guarantees this slot still holds pass A's value. */
+		TUROK_MATRIX(pAnimDraw->ppDLP, &pThis->pmtDrawMtxs[nNode], s_rgDrawOps[cOp].nFlags);
+
+		CGameObjectInstance__DrawNodePart(pThis, pAnimDraw, nNode);
 	}
 }
 #endif
@@ -11246,6 +11381,18 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 	TurokAnimSamplerConstruct(&sampler, pThis, pAnimDraw) ;
 
 #ifdef PLATFORM_PORT
+	TUROK_OPL_CENSUS_INIT();
+	TUROK_OPL_INC(s_cOplDraws);
+
+	/* Tripwire: a nested DoDraw on the same instance during the two-pass window would rewrite the
+	 * shared pmtDrawMtxs and invalidate a compact replay. DoDraw has one non-recursive call site and
+	 * DrawNodePart never re-enters it, so this cannot fire today; it is a diagnostic (see census). */
+	if (s_bInTwoPass && pThis == s_pTwoPassInstance)
+	{
+		s_bSameInstReentry = TRUE ;
+		TUROK_OPL_INC(s_cOplFbSameInst);
+	}
+
 	/* Boss and swoosh objects publish composed node matrices to readers outside the walk
 	 * (boss.c, trex.c, the swoosh edge), so they keep the single-pass path. A draw that re-enters
 	 * DoDraw at any point in the two-pass window would clobber the op list, so nested draws go
@@ -11253,20 +11400,43 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 	if (	(pThis->m_pBoss == NULL) && (pThis->m_ActiveSwooshes == 0) && !s_bInTwoPass
 		 && (CIndexedSet__GetBlockCount(pAnimDraw->pisNodes) * 2 <= TUROK_DODRAW_OP_MAX) )
 	{
+		int	cNodeReset;
+
 		s_cDrawOps = 0 ;
 		s_bDrawOpsFull = FALSE ;
+		s_bDrawRepeat = FALSE ;
+		s_bDrawOob = FALSE ;
+		s_bSameInstReentry = FALSE ;
+		s_pTwoPassInstance = pThis ;
+		for (cNodeReset = 0; cNodeReset < TUROK_DODRAW_NODE_MAX; cNodeReset++)
+			s_rgbDrawNodeSeen[cNodeReset] = 0 ;
 		s_bInTwoPass = TRUE ;
 
 		CGameObjectInstance__DoDrawWalk(pThis, pAnimDraw, nNode, mfParent, OnlyChild, DDRAW_PASS_POSE, &sampler) ;
 
-		if (!s_bDrawOpsFull)
+		/* Compact replay is only valid for a validated single-visit tree: no op-list overflow, no
+		 * repeated node index, no out-of-range node skipped. Any of those falls through to single-pass. */
+		if (!s_bDrawOpsFull && !s_bDrawRepeat && !s_bDrawOob)
 		{
+			TUROK_OPL_INC(s_cOplCompactDraws);
 			CGameObjectInstance__DoDrawReplay(pThis, pAnimDraw) ;
 			s_bInTwoPass = FALSE ;
+			s_pTwoPassInstance = NULL ;
 			return ;
 		}
 
+		if (s_bDrawOpsFull) TUROK_OPL_INC(s_cOplFbOverflow);
+		if (s_bDrawRepeat) TUROK_OPL_INC(s_cOplFbRepeat);
+		if (s_bDrawOob) TUROK_OPL_INC(s_cOplFbOob);
 		s_bInTwoPass = FALSE ;
+		s_pTwoPassInstance = NULL ;
+	}
+	else
+	{
+		if (pThis->m_pBoss != NULL) TUROK_OPL_INC(s_cOplFbBoss);
+		else if (pThis->m_ActiveSwooshes != 0) TUROK_OPL_INC(s_cOplFbSwoosh);
+		else if (s_bInTwoPass) TUROK_OPL_INC(s_cOplFbReentry);
+		else TUROK_OPL_INC(s_cOplFbTooMany);
 	}
 #endif
 
