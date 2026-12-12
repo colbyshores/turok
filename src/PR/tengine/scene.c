@@ -162,12 +162,14 @@ void		CScene__SetInstanceFlagByIndex(CScene *pThis, int nInstance, BOOL Set) ;
 #ifdef PLATFORM_PORT
 static void collscan_reset(void);   /* #13: drop the collision-candidate table whenever a scene is (re)built */
 static void grouprej_reset(void);   /* #08: drop the grid-section aggregate bounds table whenever a scene is (re)built */
+static void gridview_reset(void);   /* #21: drop the parsed grid-directory view whenever a scene is (re)built */
 #endif
 void CScene__Construct(CScene *pThis, int nWarpID)
 {
 #ifdef PLATFORM_PORT
 	collscan_reset();
 	grouprej_reset();
+	gridview_reset();
 #endif
 	TUROK_TRACE("A: CScene__Construct enter");
 	TRACE1("CScene construction -- Warp ID:%d\r\n", nWarpID);
@@ -3802,6 +3804,33 @@ int CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection)
  * old statics (the two callers, BuildInstanceCollisionList and DrawEnvironment, run sequentially).
  * Allocation failure degrades to the legacy 128-entry prefix and says so once, never to an overrun. */
 #define MAX_GRID	128
+#ifdef PLATFORM_PORT
+/* #21: parsed view of the grid directory, see CScene__GetGridSections. */
+static struct { void *pData; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; unsigned long hits, misses; } s_gv;
+static void gridview_reset(void) { s_gv.pData = NULL; s_gv.pScene = NULL; s_gv.nXs = 0; }
+#if !defined(PLATFORM_3DS)
+static unsigned long s_gvChecks, s_gvMismatch;
+static void gridview_verify_atexit(void)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr;
+	fprintf(stderr, "gridview verify: %lu compares, %lu mismatches | view hits=%lu misses=%lu (%lu CUnindexedSet constructions avoided)\n", s_gvChecks, s_gvMismatch, s_gv.hits, s_gv.misses, s_gv.hits * 5);
+}
+static int gridview_verify_on(void)
+{
+	extern char *getenv(const char *); extern int atexit(void (*)(void));
+	static int on = -1;
+	if (on < 0) { on = getenv("TUROK_GRIDVIEW_VERIFY") ? 1 : 0; if (on) atexit(gridview_verify_atexit); }
+	return on;
+}
+static void gridview_verify_report(int same)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr; extern void exit(int);
+	s_gvChecks++;
+	if (!same) { s_gvMismatch++; fprintf(stderr, "GRIDVIEW MISMATCH: the cached grid directory view differs from a fresh parse\n"); exit(1); }
+}
+#endif
+#endif
+
 static CGameGridBounds	**s_ppGridQuery;
 static int					*s_piGridQuery;
 static int					s_nGridQueryCap;
@@ -3863,6 +3892,42 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 
 	nGridSections = 0;
 
+#ifdef PLATFORM_PORT
+	/* #21 (skip-work): the grid directory (cell counts, the four axis arrays and the cell table) is level-owned and immutable, so its parsed VIEW is kept
+	 * while the cache entry's data pointer and the scene are the same, instead of re-constructing five CUnindexedSet views per query (a collision-list query and an
+	 * environment query run every present, plus one for the #01 band). The view is dropped by gridview_reset() from CScene__Construct (a new level) and rebuilt
+	 * whenever the data pointer differs. CCacheEntry__GetData is still called here (it ages the entry exactly as before). TUROK_GRIDVIEW_VERIFY (host) re-parses
+	 * on every call and aborts if the cached view differs. */
+	{
+		void *pData = CCacheEntry__GetData(pThis->m_pceGridBounds);
+		if (s_gv.pData == pData && s_gv.pScene == pThis && s_gv.nXs > 0)
+		{
+			nXs = s_gv.nXs; nZs = s_gv.nZs;
+			minXs = s_gv.minXs; maxXs = s_gv.maxXs; minZs = s_gv.minZs; maxZs = s_gv.maxZs;
+			gridBounds = s_gv.gridBounds;
+			s_gv.hits++;
+#if !defined(PLATFORM_3DS)
+			if (gridview_verify_on())
+			{
+				CIndexedSet vIs; CUnindexedSet vA, vB, vC, vD, vE;
+				CIndexedSet__ConstructFromRawData(&vIs, pData, FALSE);
+				CUnindexedSet__ConstructFromRawData(&vA, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMinXs), FALSE);
+				CUnindexedSet__ConstructFromRawData(&vB, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMaxXs), FALSE);
+				CUnindexedSet__ConstructFromRawData(&vC, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMinZs), FALSE);
+				CUnindexedSet__ConstructFromRawData(&vD, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMaxZs), FALSE);
+				CUnindexedSet__ConstructFromRawData(&vE, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usBounds), FALSE);
+				gridview_verify_report(nXs == CUnindexedSet__GetBlockCount(&vA) && nZs == CUnindexedSet__GetBlockCount(&vC)
+					&& minXs == (float*) CUnindexedSet__GetBasePtr(&vA) && maxXs == (float*) CUnindexedSet__GetBasePtr(&vB)
+					&& minZs == (float*) CUnindexedSet__GetBasePtr(&vC) && maxZs == (float*) CUnindexedSet__GetBasePtr(&vD)
+					&& gridBounds == (CGameGridBounds*) CUnindexedSet__GetBasePtr(&vE)
+					&& (nXs * nZs) == CUnindexedSet__GetBlockCount(&vE));
+			}
+#endif
+		}
+		else
+		{
+			s_gv.misses++;
+#endif
 	CIndexedSet__ConstructFromRawData(&isGridBounds,
 												 CCacheEntry__GetData(pThis->m_pceGridBounds),
 												 FALSE);
@@ -3890,6 +3955,12 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	gridBounds = (CGameGridBounds*) CUnindexedSet__GetBasePtr(&usBounds);
 	ASSERT((nXs*nZs) == CUnindexedSet__GetBlockCount(&usBounds));
 	ASSERT(nXs && nZs);
+#ifdef PLATFORM_PORT
+			s_gv.pData = pData; s_gv.pScene = pThis; s_gv.nXs = nXs; s_gv.nZs = nZs;
+			s_gv.minXs = minXs; s_gv.maxXs = maxXs; s_gv.minZs = minZs; s_gv.maxZs = maxZs; s_gv.gridBounds = gridBounds;
+		}
+	}
+#endif
 
 	/* capacity for the complete result: every cell, checked against int overflow */
 	if (nXs > 0 && nZs > 0 && nZs <= 0x7fffffff / nXs && CScene__GridQueryReserve(nXs * nZs))

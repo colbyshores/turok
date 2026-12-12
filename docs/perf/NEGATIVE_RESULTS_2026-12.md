@@ -118,3 +118,10 @@ frame_number) in the order anims, object index, object info; the three CCacheEnt
 an identity on the list and the ages. They are skipped. Counter (host, 500 presents): ResetAge calls skipped 9555 (8491), 42309 (4002), 58785 (3996), 63570 (7999) = ~19-127 per present.
 Oracle TUROK_RESETAGE_VERIFY runs the three calls anyway and aborts if the head three or their ages change: 12 scenarios (6 warps x inputs 7/12) 1267-21324 compares, 0 mismatches, and it trips with a foreign
 entry made head (self-test). dettick DIV2/3 identical, 16/16 goldens, ARM + alignment + hwi PASS.
+
+## N9 RECHECK (#21 reopened under the counter rule): grid-directory view reuse implemented as skip-work => KEPT
+CScene__GetGridSections re-constructed five CUnindexedSet views over the level-owned, immutable grid directory on EVERY query (collision query + environment query per present, +1 for the #01 band at 2x). The parsed view
+is now kept while the cache entry data pointer and the scene are unchanged (reset from CScene__Construct; rebuilt on a pointer change; CCacheEntry__GetData still called so the entry is aged as before).
+Counter (host, 600 presents): 1766-1787 view hits per run with 1-4 rebuilds => 8830-8935 CUnindexedSet constructions avoided per run (~15 per present); level transition/respawn run: 3566 hits / 4 misses.
+Oracle TUROK_GRIDVIEW_VERIFY re-parses on every hit and compares counts + the six pointers: 13 scenarios, 0 mismatches; trips (exit 1) when the cached view is perturbed (self-test). dettick DIV2/3 identical,
+16/16 goldens, collscan + grouprej oracles ALL PASS, test_scene_caps PASS, ARM + alignment + hwi PASS.
