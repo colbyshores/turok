@@ -84,3 +84,10 @@ upper bound); its D1 misses are 8.5k per 300 frames. The directory parse the ite
 float arrays that are resident. Even a perfect reuse is two orders of magnitude below the 0.1 ms device threshold, and the cached views would need the
 same validation work as #16/#04 (N5/N6). Documented as not worth building; the #02/#13 changes already removed the larger collision-side parse (render-only
 rebuilds, per-section static scans).
+
+## N10 #15 reuse validated actor metadata across repeated cart requests (measured; not built)
+Host callgrind (300-frame deltas): CCartCache__RequestBlock is 3.0% of DrawGAME at 4002 (78k model cycles = 0.29 ms @268 MHz) and 5.0% at 8491 (0.33 ms) INCLUSIVE of
+every caller; CGameObjectInstance__Draw's three back-to-back requests (anims index, object index, object info) are 9.8k Ir/frame at 4002 (96.7 calls) and 1.9k at 8491 (19 calls),
+i.e. ~0.04 ms at 4002. The hit path is a hash lookup + age touch + notify call, ~100 Ir. The only exact reuse is to skip the lookup when the validated triple is unchanged, which
+needs the same entry/generation validation as #16/#04 (both lost on device: +0.17..+0.44 ms) plus the PORT-only ResetAge-on-hit that exists to keep the three entries from being
+evicted by each other (crash_dump_00000042 fix, cart.c ~1920): any shortcut must keep that touch ordering. Upper bound of the whole item ~0.04-0.05 ms, below the 0.1 ms device threshold. Not built.
