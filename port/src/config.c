@@ -85,8 +85,11 @@ int   g_cfg_audio_voices = 0;        /* 1 = the synthesizer drives voices from t
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
                                       * (TUROK_VOICEPACK / voices.pak). */
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */
-int   g_cfg_audio_core1_pct = 30;    /* Old 3DS: syscore share for the audio thread (APT_SetAppCpuTimeLimit,
-                                      * clamped 5..80). */
+int   g_cfg_audio_core1_pct = 50;    /* Old 3DS: syscore share for the audio thread (APT_SetAppCpuTimeLimit,
+                                      * clamped 5..80). Default raised 30 -> 50 (#30): at 30% the software mixer got 46-72% of its
+                                      * audio frames out on time at warps 4002/8491 (138-142 underruns per 150 frames), 50% removed the
+                                      * underruns (87-96% on time, 0 starved) with no change in main-thread frame time; 80% starves the OS
+                                      * side (GPU bucket +6.7 ms, p99 +10 ms). With audio_voices 1 (voice pack, not the default) the same scenes ran 100% on time at 30%: see docs/perf. */
 int   g_cfg_amix_selftest = 0;       /* 3DS: 1 = test the optimized mixer against the original, bit for bit,
                                       * at audio start; logs [amixtest]. */
 int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at boot (also run whenever
