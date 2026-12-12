@@ -106,8 +106,21 @@ static int CScene__TryAddTransparentInstance(CScene *pThis, CInstanceHdr *pInst)
 		s_nTransparentHigh = pThis->m_nTransparentInstances;
 	return 1;
 }
+#ifdef PLATFORM_PORT
+/* B5: attempted vs accepted adds for the three gameplay lists (collision 1024, static events 64, active anim 128 on 3DS). A full list drops
+ * the add silently (multi-target damage, trigger and pickup consumers then never see the entry), so each list counts every attempt, every
+ * accepted add, the high-water mark and the FIRST present at which an add was refused. Reported as one [listcap] line per ~600 presents
+ * (3DS boot log / host stderr) when anything changed; zero overhead beyond three increments. */
+typedef struct { unsigned att, acc, high, firstDrop; } ListCapStat;
+ListCapStat g_lcsColl, g_lcsEvents, g_lcsAnim;
+#define LCS_ADD(st, n, cap) do { (st).att++; if ((n) != (cap)) { (st).acc++; if ((unsigned)(n) + 1u > (st).high) (st).high = (unsigned)(n) + 1u; } \
+                                 else if (!(st).firstDrop) (st).firstDrop = (unsigned) game_frame_number + 1u; } while (0)
+#define	CScene__AddStaticEventsInstance(pThis, pInst) do { LCS_ADD(g_lcsEvents, (pThis)->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES); if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst); } while (0)
+#define	CScene__AddActiveAnimInstance(pThis, pInst) do { LCS_ADD(g_lcsAnim, (pThis)->m_nActiveAnimInstances, MAX_ACTIVE_ANIM_INSTANCES); if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst); } while (0)
+#else
 #define	CScene__AddStaticEventsInstance(pThis, pInst) if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst)
 #define	CScene__AddActiveAnimInstance(pThis, pInst) if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst)
+#endif
 void		CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 											CGameGridBounds **ppGrids[], int *pIndices[], int *pnGrids);
 void		CScene__RequestWarpPoints(CScene *pThis);
@@ -238,7 +251,11 @@ void CScene__AddCollisionInstance(CScene *pThis, CInstanceHdr *pInst)
 	}
 }
 #else
+#ifdef PLATFORM_PORT
+#define CScene__AddCollisionInstance(pThis, pInst) do { LCS_ADD(g_lcsColl, pThis->m_nInstances, COLLISION_MAX_INSTANCES); if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst; } while (0)
+#else
 #define CScene__AddCollisionInstance(pThis, pInst) if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst;
+#endif
 #endif
 
 void CScene__CartridgeIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
@@ -5317,10 +5334,32 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 /* Transparent-list census (owner decision: keep drop-beyond-reserve, but make drops VISIBLE). One line per ~600
  * presents on the 3DS boot log / stderr on host, only when something changed: high-water mark, actors/statics
  * that took the immediate-dispatch overflow path, and far translucent statics dropped by the extra band. */
+static void CScene__ListCapReport(void)
+{
+	static unsigned s_lastKey;
+	unsigned key = g_lcsColl.att * 3u + g_lcsColl.high * 7u + g_lcsEvents.high * 11u + g_lcsAnim.high * 13u + g_lcsColl.firstDrop + g_lcsEvents.firstDrop + g_lcsAnim.firstDrop + (g_lcsColl.att - g_lcsColl.acc) + (g_lcsEvents.att - g_lcsEvents.acc) + (g_lcsAnim.att - g_lcsAnim.acc);
+	if (key == s_lastKey) return;
+	s_lastKey = key;
+#ifdef PLATFORM_3DS
+	{ extern void plat3dsLogv(const char *, ...);
+	  plat3dsLogv("[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u",
+	              g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
+	              g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
+	              g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop); }
+#else
+	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
+	  fprintf(stderr, "[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u\n",
+	              g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
+	              g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
+	              g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop); }
+#endif
+}
+
 static void CScene__TransparentDropReport(void)
 {
 	static unsigned s_n, s_lastHigh, s_lastOv, s_lastDrop;
 	if ((++s_n % 600) != 0) return;
+	CScene__ListCapReport();
 	if ((unsigned) s_nTransparentHigh == s_lastHigh && (unsigned) s_nTransparentOverflow == s_lastOv && g_nFarTranspDrops == s_lastDrop)
 		return;
 	s_lastHigh = (unsigned) s_nTransparentHigh; s_lastOv = (unsigned) s_nTransparentOverflow; s_lastDrop = g_nFarTranspDrops;
