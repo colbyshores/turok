@@ -1,0 +1,86 @@
+# Negative results (not committed to the product code)
+
+## N1 LoadTexture unchanged-texture fast path (host-ranked 15% at 8491)
+Host callgrind put CTextureLoader__LoadTexture at 15% self (63k Ir/frame, dominated by the decode's per-byte FNV hash).
+That is a HOST BACKEND ARTIFACT: on host 887 of 1008 calls decode (the GL backend evicts and `invalidates` 29k times),
+whereas on the Old 3DS the identity cache hits 98.6% (txidc hit/calls: 8491 15257/15475, 4002 12800/12941, 3996
+4344/4440, 4002/f0 9812/10247), so decodes are rare. The remaining overhead is the view construction on calls that do not
+decode; the engine's own statics already skip ~24% of calls (totalLT vs txidc calls), so a fast path would save ~2
+calls/frame. Built, identity-gated (dettick DIV2/3, 16/16 goldens, state hash 0/348 on 5 warps x 2 inputs) and then
+abandoned: no device-relevant gain. LESSON: a host-profile ranking is only valid for engine-level code that does not
+depend on the GL backend's residency behaviour; check the device counter (txidc, vboretain, ...) before building.
+
+## N2 CCartCache__ResetAge relink reduction (host-ranked 9.4% at 4002)
+~1000 ResetAge calls/frame (GetData 693, RequestBlock 306), ~36 Ir each; the head case already early-outs (PERF 23). The
+remaining cost is genuine move-to-front relinks. Skipping a relink for entries near the head would change the LRU
+ORDER, and eviction takes the list TAIL (cart.c ~1403-1412), so the order is observable as which entry is replaced:
+not identity-preserving. Not built. Possible safe variant (not done): reduce the NUMBER of distinct-entry touches per
+frame at the callers (e.g. DrawPart's GetData per node), which needs per-caller proof that the age and order effect is
+unobservable.
+
+## N3 #14 instance-collision candidate narrowing (not built; ranked below threshold)
+CCollide__InstanceCollision is 5.0k Ir/frame exclusive at 8491 (2.2% of the host model, ~0.07 ms at 268 MHz upper bound)
+and CCollide__RegionCollision/Collision3 are dominated by region traversal, not the instance list. The full-list scan
+cost is bounded by the collision-list size (high-water 26 of 1024 on the tested warps). Even a perfect index cannot
+reach the 0.1 ms device threshold; correctness risk (hit ordering, redirections) is not justified.
+
+## N4 turok_nmtx_mul / MV x P per draw (host-ranked 11-13% at 4002)
+~230 multiplies/frame (turok_native_mtx_get_mp ~148 + walk_matrix ~83). The multiply is already unrolled and bit-identical
+to the rolled loop; an MV x P cache was tried on the Old 3DS earlier and failed (spec "already tried"); any algebraic
+shortcut (pre-multiplying by P once per node) changes the float evaluation order and so the staged bytes. Not built.
+
+## N5 #16 actor-model bounds decode cache (Qwen draft 962daab -> 63ecb18; REVERTED)
+Host: exact (verifier 246597 compares, 0 mismatches, self-test trips) but host callgrind showed the per-call cost UP
+(+5.3% Ir/call: the hit path still reopens the indexed set to get the block address for validation, costing about what the
+decode cost). DEVICE (paired, c13 -> c16, identical draws): 1x game +0.05/+0.18/+0.03/+0.15 ms, cpu +0.28/+0.41/+0.06/+0.44
+(8491f7/4002f7/3996f7/4002f0); 2x game +0.20/+0.28/+0.18, cpu +0.42/+0.81/+0.20. Every row worse. The stage/env rows
+also rose (+0.16..+0.48) although #16 does not touch them: the build adds a 17 KB .bss table, i.e. the layout shift seen
+in the f12 control. Reverted (history kept: 63ecb18 + its probe fix 91ac198, reverted). Lesson: caching a decode that
+costs ~40 cheap instructions loses to the validation needed to trust it.
+
+## N6 #04 geometry part-directory cache (Qwen draft e950689 -> 101c384; REVERTED)
+Host: exact (verifier 12/12 runs 0 mismatches, self-test trips) but host callgrind model +3% (4002) and a 22 KB direct-mapped
+table with ~18% misses (4126/22850 at 8491; every miss = original walk + resolve). DEVICE (paired c16 -> c04, identical
+draws): 1x game +0.21/+0.39/+0.34/+0.32 ms and cpu +0.73/+0.94/+0.63/+0.36 (8491f7/4002f7/3996f7/4002f0); 2x 8491f7 game
++0.17 cpu +0.42. Every row worse; the stage/env rows are flat (-0.03..-0.13), so the loss is in the code itself, not
+layout. Reverted. DeepSeek review notes kept for any later attempt: direct-mapped ping-pong, resolve after the draw,
+key on partIndex not nPart. Lesson (with N5): directory/decode caches over cart data lose on the ARM11 because the
+validation re-reads as many words as the walk it replaces; only a design that skips the walk entirely (per-geometry
+pre-decoded arrays created at decompression time) could win, and that needs a cart-cache lifetime hook.
+
+## Findings triaged as PRE-EXISTING (not introduced by this branch; recorded, not changed)
+- MiniMax#2 paused animation events: base SendAnimEvents evaluates the same non-empty window [frame, frame+frame_increment) on every
+  paused logic tick (frame_increment stays positive; Advance returns before moving the frame). #17 only skips EMPTY windows.
+  Latent port bug at 8dae0df; fix would be `if (GetApp()->m_bPause) return` in SendAnimEvents (needs a gameplay check: boss pause
+  functions, cutscene events). Candidate for the owner.
+- MiniMax#4 NULL origin region in CastYeThyRay: base treats a NULL current region as a zero-collision (clear) ray as well;
+  B4 only rejects corrupt corner pointers (its scope). Fix would reject NULL as not-visible but changes AI sight at region-less actors.
+- MiniMax#6 a copied player turok.cfg with `drawdist 2` boots a New 3DS at 2x (visual only; gameplay stock). Documented; the
+  New 3DS 2x ceiling is unmeasured.
+- MiniMax#1 (#02 relocation fallback restores the tick's lists): the BASE render-only path rebuilt into the lists and then
+  restored the saved tick lists too (scene.c 8dae0df:2700-2725), so a section evicted between tick and present left the same
+  stale pointers before this branch. #02 does not widen it (a relocated section sends it to exactly that old path), and the
+  section re-request ages keep sections resident in practice (host: fallbacks=0 over all warps). Same class as DeepSeek F3.
+
+## N7 #12 animated-instance side list (Qwen builder; census-only commit a8a6531 -> cherry-picked)
+Census (12 runs, 6 warps x inputs 7/12, per-present means): the first cheap test (m_pceObjectInfo != NULL) skips 0.0% of slots in every run
+(init% = 100: 10-288 slots walked, all initialized), while has_anim is only 2-43 of them. A side list keyed on the initialized flag
+would contain every slot and add an indirection; keying on the animation predicate is ruled out by the item (membership must stay a
+conservative superset: initialized actors whose animation has not started, or whose tick transition has not run, still go through the
+overlap/active checks). The per-slot cost is touching a large CGameObjectInstance struct, which the full walk and an index both pay.
+No implementation possible with equal behaviour that removes struct touches => documented negative; census (host-only, env
+TUROK_INSTSCAN_CENSUS) kept for future use. No device run (no code path changed on device).
+
+## N8 #28 particle texture-preparation reuse (not built; crossfade + native-handle fixes kept)
+Host callgrind attributes 13.5% of DrawGAME to CParticle__Draw at 8491 (0.2% at 4002), but 4.0M of that is CTextureLoader__LoadTexture's decode hash:
+the same GL-backend artifact as N1 (host: 887/1008 calls decode; Old 3DS identity cache hit rate 98.6%: txidc 15257/15475 at 8491). The rest
+(CParticle__Calc.., stage) is 0.2M Ir/frame. With ~1 particle draw per frame on the device scenes there is nothing to reuse that a
+validated cache would beat (N5/N6 lesson). Reuse cache not built; the two correctness parts of the item are implemented (see the #28 commit).
+
+## N9 #21 reuse grid-directory/section views across consumers (measured; not built)
+Host callgrind (16 KB I1/D1, 300-frame deltas, warp 4002): CScene__GetGridSections is called 446x per 300 frames (1.5/present: one collision-list
+query + one environment query, plus the #01 band's at 2x), inclusive 354k Ir total = ~1.2k Ir per frame = 0.07% of the frame model (~0.005 ms at 268 MHz
+upper bound); its D1 misses are 8.5k per 300 frames. The directory parse the item would deduplicate is five CUnindexedSet constructions of tiny
+float arrays that are resident. Even a perfect reuse is two orders of magnitude below the 0.1 ms device threshold, and the cached views would need the
+same validation work as #16/#04 (N5/N6). Documented as not worth building; the #02/#13 changes already removed the larger collision-side parse (render-only
+rebuilds, per-section static scans).
