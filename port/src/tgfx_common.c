@@ -1254,8 +1254,10 @@ unsigned g_light_refused;   /* host stat: stages refused because a genuinely new
 static void turok_light_stat_report(void) { fprintf(stderr, "[lightpool] refused new-entry stages=%u pool=%d/%d\n", g_light_refused, s_lightn, s_lightcap); }
 #endif
 
-/* Grow the pool by one entry's worth of capacity. 0 = refused (pool ceiling, test cap or allocation failure). */
-static int turok_native_light_grow(void)
+/* Grow the pool by one entry's worth of capacity. 0 = refused (pool ceiling, test cap or allocation failure).
+ * COLD and out of line on purpose: it runs only when a genuinely new light set appears, and inlined into the staging functions it added ~250 bytes of
+ * rarely executed code (realloc, the ceiling and test-cap checks) to the hot capture/stage path (device: stage +0.23..+0.53 ms with the identical draws). */
+static __attribute__((noinline, cold)) int turok_native_light_grow(void)
 {
     int nc;
     TGfxLightSet *np;
@@ -1274,6 +1276,15 @@ static int turok_native_light_grow(void)
     return 1;
 }
 
+/* The refusal bookkeeping (host stat) lives out of line too: a refused append returns 0 and the stage fails whole. */
+static __attribute__((noinline, cold)) int turok_native_light_refused(void)
+{
+#if !defined(PLATFORM_3DS)
+    { static int reg; extern int atexit(void (*)(void)); if (!reg) { reg = 1; atexit(turok_light_stat_report); } g_light_refused++; }
+#endif
+    return 0;
+}
+
 /* Intern the published light set: reuse the last entry when nothing changed (the common case, no room needed),
  * otherwise append (growing only now). Returns 0 when a needed append could not be made; the record is then not
  * committed by the caller and nothing in the pool has changed. */
@@ -1284,12 +1295,8 @@ static int turok_native_light_intern(TGfxNativeDraw *d)
         memcmp(e->lit_coeff, s_nat_pub_coeff, sizeof e->lit_coeff) ||
         memcmp(e->lit_col,   s_nat_pub_col,   sizeof e->lit_col) ||
         memcmp(e->la_coeff,  s_nat_pub_lookat, sizeof e->la_coeff)) {
-        if (!turok_native_light_grow()) {
-#if !defined(PLATFORM_3DS)
-            { static int reg; extern int atexit(void (*)(void)); if (!reg) { reg = 1; atexit(turok_light_stat_report); } g_light_refused++; }
-#endif
-            return 0;
-        }
+        if (__builtin_expect(!turok_native_light_grow(), 0))
+            return turok_native_light_refused();
         e = &s_lightpool[s_lightn++];
         e->lit_n = s_nat_pub_n;
         e->la_en = s_nat_pub_lookat_enabled;
