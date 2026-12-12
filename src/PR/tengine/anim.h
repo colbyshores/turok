@@ -21,6 +21,9 @@ typedef struct CGameAnimateState_t
 						m_nFrames;
 	float				m_cFrame;
 	BOOL				m_CycleCompleted;
+#ifdef PLATFORM_PORT
+	float				m_fStep;			/* #07: the frame increment the LAST Advance actually applied (0 = frozen/skipped or wrapped: nothing to interpolate from) */
+#endif
 } CGameAnimateState;
 
 // CGameAnimateState operations

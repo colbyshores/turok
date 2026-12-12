@@ -27,6 +27,9 @@ void CGameAnimateState__Construct(CGameAnimateState *pThis)
 	pThis->m_nFrames 					 			= 0;
 	pThis->m_pceAnim 					 			= NULL;
 	pThis->m_CycleCompleted						= FALSE;
+#ifdef PLATFORM_PORT
+	pThis->m_fStep									= 0.0f;
+#endif
 }
 
 int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
@@ -177,6 +180,9 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 
 	// increment frame counter
 	pThis->m_cFrame += frame_increment;
+#ifdef PLATFORM_PORT
+	pThis->m_fStep = frame_increment;		/* #07: the increment THIS state really advanced by (AI slow mode, freeze, 0 on a skipped tick) */
+#endif
 
 	if (pThis->m_cFrame >= pThis->m_nFrames)
 	{
@@ -200,6 +206,9 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 			pThis->m_cFrame = ORDERBYTES(pTransition->m_nExitToFrame);
 
 		pThis->m_CycleCompleted = TRUE;
+#ifdef PLATFORM_PORT
+		pThis->m_fStep = 0.0f;				/* #07: wrapped to the exit-to frame: the previous pose is the clip END, never cur - step, so do not blend backwards across the loop */
+#endif
 
 		CIndexedSet__Destruct(&isAnim);
 		CIndexedSet__Destruct(&isTransitionTable);
