@@ -180,3 +180,13 @@ and growth paths cost stage. First follow-up 35f0a42 cut the growth path out of 
 of the frame loses ~0.7 ms of slack); game/stage/env are unchanged. In exchange (same runs): 4002/f7 audio rt 69.8% -> 99.9%, underruns 11 -> 0, mix 19.7 -> 10.5 ms per window; 8491/f7 rt 83.8% -> 99.9%, mix 16.7 -> 10.6 ms.
 Frame totals: 8491 22.5 -> 22.9 ms, 4002 40.5 -> 40.6 ms (p50 identical). Decision: KEEP 50 (audible dropouts at 30% vs +0.4 ms total frame time), disclosed.
 The earlier "cpu +0.2..+0.3 from #30" reading in cum1 is the same effect.
+
+## N13 #24 light-pool reserve only for new sets (bfa5e5f + follow-ups 35f0a42, 39876f5): REVERTED (exact, counter dropped, but a real stage cost with no real-game evidence for the case it fixes)
+Counter/exactness: dettick DIV2/3 identical, 16/16 goldens; with the host pool capped at 6 entries (TUROK_LIGHTPOOL_CAP) the staged-frame count equals the uncapped run and 14187 (4002) / 8201 (8491) refusals are counted where the old
+preflight would also have refused repeated-light draws and depth clears. Device (strictly serial, paired frames, identical draws): first commit stage +0.53 (4002) / +0.23 (8491) vs the pre-session head; no-logic code-padding controls (parent + unused code at the same spot, three sizes)
+were flat: stage +0.00..+0.03 (cpu -0.20..+0.18, se ~0.1) => the rise is #24's own code, not placement. Follow-up 1 (growth/refusal out of line) cut it to +0.10, follow-up 2 (first-use allocation out of line) to +0.15/+0.23/+0.15/+0.18 (8491/4002/3996/4002f0).
+The clean comparison: the same HEAD built WITHOUT #24 (no24) vs with it (it24c), 1x: stage +0.08/+0.13/+0.06/+0.08, cpu +0.20/-0.08/-0.10/-0.08, game +0.02/-0.07/-0.01/-0.04 (2x: no24 stage +0.05/+0.04/+0.05/-0.00 vs base2): a consistent +0.06..+0.13 ms in stage for a path with zero refusals in any
+scripted scene (the pool never reaches its ceiling in retail data; the cap was needed to exercise it). Under the pass rule (no timing regression beyond noise) it fails; REVERTED (history kept). The goal it served is not lost: if a real-play
+log ever shows [lightpool] refusals, raise TGFX_LIGHT_POOL_MAX or reserve earlier instead of paying a per-stage branch.
+Whole stack without #24 vs the pre-session head (no24, 1x): game +0.02/+0.19/+0.12/-0.00, stage +0.07/+0.10/+0.09/+0.10, env -0.07/-0.17/-0.04/+0.01, gpu +0.73/+0.82/+0.66/+0.82 (the audio share default), cpu +0.39/+0.86/+0.74/+0.36;
+2x: 8491 cpu -1.28 (game -1.08, env -1.15), 4002 +0.93, 3996 +0.25, 4002f0 +0.03. The residual +0.07..+0.10 ms stage is not attributable to #24 (it is gone from the item list); per-item stage numbers: #28 +0.0..+0.14, #05 ~0, #21 -0.02..-0.27, #23 -0.05..-0.08.
