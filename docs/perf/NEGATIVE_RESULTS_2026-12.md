@@ -105,3 +105,9 @@ TGfxMaterial, the captured fog/combiner/depth state + light entry, and the captu
 Every static section is drawn with its OWN modelview (instance transform), so runs sharing material, state AND transform are 1.00-1.01 draws long: there is nothing contiguous to merge
 without combining different transforms into one mesh (pre-transforming vertices, which the item itself marks as a separate precision-verified prototype with build spikes and extra
 memory). The spec's rule 'proceed only if the census predicts meaningful run lengths' is not met. Not prototyped.
+
+## N1/N8 RECHECK under the owner's pass rule (counter must drop, no regression): LoadTexture early-out + particle texture-set memo => KEPT as '#28 texture-prep reuse'
+Reversal of the earlier "not built" verdict: the old rejections judged the 15% host LoadTexture share (a GL-backend artifact) and the missing frame-time gain. The rule is the work counter:
+LoadTexture calls answered by the unchanged-texture early-out, and per-particle RequestTextureSet+GetTextureInfo calls skipped by the memo (host, 600 frames): warp 7999 early-outs 25683, memo hits 22350 of 22768
+(98%); warp 6000 2164 and 2156 of 2260; warp 8491 198 / 201 of 448; 4002 461 / 38; 3996 120 / 41. Exactness: dettick DIV2/3 identical on 0/8491/4002/6000/7999, 16/16 goldens, tick-state 0/348 on 7999 and 6000.
+Design is skip-work (no validation cache): the existing static 'current texture' state decides, plus tgfx_tex_alive and the same age touch the full path performs.

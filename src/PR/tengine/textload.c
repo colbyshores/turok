@@ -648,13 +648,15 @@ static void turokTexDecodeReport(void)
 }
 #endif
 
+#ifdef PLATFORM_PORT
+unsigned long g_ltSkipped;   /* LoadTexture calls answered by the unchanged-texture early-out (host/diag counter) */
+#endif
 void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 											int nBitmap, int nPalette,
 											int MultU, int MultV,
 											unsigned int TileFlagsU, unsigned int TileFlagsV,
 											unsigned int Shift)
 {
-	HWI_ZONE_BEGIN(ltex);
 	{ extern unsigned s_texCalls; s_texCalls++; }
 	CIndexedSet				isTextureSet,
 								isBitmaps,
@@ -670,6 +672,24 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	static int				currentPalette;
 	static unsigned int	currentTileFlagsU;
 	static unsigned int	currentTileFlagsV;
+
+#ifdef PLATFORM_PORT
+	/* PART-LEAN (#43/#28/N1): with the bitmap, palette, tile flags and texture set all unchanged and the published handle alive, the
+	 * decision below is a no-op (the three index sets are walked only to decide). Answer it before walking. Same inputs as
+	 * loadBitmap/loadPalette plus the handle-alive validation (tgfx_tex_alive), so the two paths cannot disagree. The cache-age
+	 * touch the full path does on the texture-set entry is preserved (it does not change list order: see CCacheEntry__GetData). */
+	if (rp_current_textureset == pThis->m_rpTextureSet
+		&& currentBitmap == nBitmap && currentPalette == nPalette
+		&& currentTileFlagsU == TileFlagsU && currentTileFlagsV == TileFlagsV
+		&& tgfx_tex_alive(g_turok_native_tex))
+	{
+		{ extern unsigned long g_ltSkipped; g_ltSkipped++; }
+		CCacheEntry__ResetAge(pThis->m_pceTextureSet);
+		return;                       /* a pure skip: not timed as an ltex zone (the zone covers the real decode below) */
+	}
+#endif
+
+	HWI_ZONE_BEGIN(ltex);
 
 	// texture hasn't been requested or isn't here yet
 	ASSERT(pThis->m_pceTextureSet);

@@ -1934,6 +1934,21 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 }
 
 // LEAVES IN 1 CYCLE MODE
+#ifdef PLATFORM_PORT
+/* PART-LEAN (#43/#28): a run of particles on one texture set repeats CTextureLoader__RequestTextureSet and GetTextureInfo. A request that
+ * HITS only stores the resident entry (and ages it) and the info is a pure function of that entry, so the result is kept while no other cart
+ * request has run in between: the memo is dropped at the start of every particle-system draw and on any failed request. */
+static struct
+{
+	CCartCache		*pCache;
+	ROMAddress		*rp;
+	DWORD				size;
+	CCacheEntry		*pce;
+	CTextureInfo	info;
+} s_partMemo;
+unsigned long g_partMemoHits, g_partMemoMisses;   /* diag counters: requests skipped / performed */
+#endif
+
 void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 {
 	CParticle		*pParticle;
@@ -1954,6 +1969,9 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 		 * CParticle__CalculateOrientationMatrix uses mf_particle_facescreen(_yaxis) — so they stay
 		 * outside the gate. */
 
+#ifdef PLATFORM_PORT
+		s_partMemo.pCache = NULL;
+#endif
 		CQuatern__ToMatrix(&GetApp()->m_qViewAlignNoZ, mf_particle_facescreen);
 		CMtxF__RotateY(mf_particle_facescreen_yaxis, GetApp()->m_RotY) ;
 
@@ -2672,10 +2690,34 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	if (pThis->m_cFrame < 0)
 		return;
 
+#ifdef PLATFORM_PORT
+	if (s_partMemo.pCache == pCache && s_partMemo.rp == pThis->m_TextureLoader.m_rpTextureSet
+		&& s_partMemo.size == pThis->m_TextureLoader.m_TextureSetSize)
+	{
+		pThis->m_TextureLoader.m_pceTextureSet = s_partMemo.pce;
+		textureInfo = s_partMemo.info;
+		CCacheEntry__ResetAge(s_partMemo.pce);      /* the request a hit performs would age the entry: keep that side effect */
+		g_partMemoHits++;
+	}
+	else
+	{
+		s_partMemo.pCache = NULL;
+		g_partMemoMisses++;
+		if (!CTextureLoader__RequestTextureSet(&pThis->m_TextureLoader, pCache, "Particle Texture Set"))
+			return;
+		CTextureLoader__GetTextureInfo(&pThis->m_TextureLoader, &textureInfo);
+		s_partMemo.pCache = pCache;
+		s_partMemo.rp = pThis->m_TextureLoader.m_rpTextureSet;
+		s_partMemo.size = pThis->m_TextureLoader.m_TextureSetSize;
+		s_partMemo.pce = pThis->m_TextureLoader.m_pceTextureSet;
+		s_partMemo.info = textureInfo;
+	}
+#else
 	if (!CTextureLoader__RequestTextureSet(&pThis->m_TextureLoader, pCache, "Particle Texture Set"))
 		return;
 
 	CTextureLoader__GetTextureInfo(&pThis->m_TextureLoader, &textureInfo);
+#endif
 
 	if ((pThis->m_dwFlags & PARTICLE_HASHITGROUND) && (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_HOLDANIMONBOUNCE))
 	{
