@@ -1235,21 +1235,16 @@ static const TGfxLightSet *turok_native_record_lights(const TGfxNativeDraw *d)
  * further entry: a repeated light set, a culled record (names TGFX_LIGHT_NONE) and the depth clear (names the
  * existing entry 0) append nothing, so refusing them for lack of room for an entry they never add turned a
  * pool/heap shortage into lost draws. Growth happens only inside turok_native_light_intern, at the moment a
- * genuinely NEW set must be appended, and a failed growth fails that one stage atomically.
- * The first-use allocation is COLD and OUT OF LINE (device, paired frames with identical draws: with malloc+memset inlined here the
- * three staging functions grew by ~100 bytes each and stage rose +0.1..+0.5 ms while a no-logic code-padding control stayed flat);
- * the hot path is one pointer test. */
-static __attribute__((noinline, cold)) int turok_native_light_init(void)
+ * genuinely NEW set must be appended, and a failed growth fails that one stage atomically. */
+static int turok_native_light_base(void)
 {
-    TGfxLightSet *np = (TGfxLightSet *) malloc(2 * sizeof *np);
+    TGfxLightSet *np;
+    if (s_lightpool) return 1;
+    np = (TGfxLightSet *) malloc(2 * sizeof *np);
     if (!np) return 0;
     memset(np, 0, 2 * sizeof *np);
     s_lightpool = np; s_lightcap = 2; s_lightn = 1;
     return 1;
-}
-static inline int turok_native_light_base(void)
-{
-    return __builtin_expect(s_lightpool != NULL, 1) ? 1 : turok_native_light_init();
 }
 
 #if !defined(PLATFORM_3DS)
