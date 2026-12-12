@@ -174,3 +174,9 @@ which the four standard scenes could not show. (stage +0.03/+0.13 is not code #2
 Reading: game/env improved or flat (#21, #23, #05, #15, #28), but cpu is HIGHER at 1x by 0.7-1.1 ms and the whole excess sits in stage (+0.25..+0.45) plus the #30 audio default (config: core-1 share 30 -> 50, which changes
 how much of the OS time the app gets: cpu +0.2..+0.3 expected). Stage is code #24 touched; the no-logic layout control (parent + unused code at the same place) is FLAT (4002 stage +0.03, 8491 +0.00), so #24's inlined first-use allocation
 and growth paths cost stage. First follow-up 35f0a42 cut the growth path out of line (stage +0.53 -> +0.10 at 4002); second follow-up 39876f5 moves the remaining first-use malloc+memset out of line too. Re-measured by it24c.
+
+## #30 audio core-1 share 30 -> 50: the cpu cost is isolated and explained (same HEAD, only audio_core1_pct differs; paired frames, serial)
+8491/f7: cpu +0.38 (se .12) game -0.03 stage +0.01 env -0.05 GPU +0.70 (se .03) | 4002/f7: cpu +0.38 game +0.02 stage +0.02 env -0.10 GPU +0.73. The whole step is the GPU/frame-wait bucket (the OS gets less of the system core, so the GPU submission/wait side
+of the frame loses ~0.7 ms of slack); game/stage/env are unchanged. In exchange (same runs): 4002/f7 audio rt 69.8% -> 99.9%, underruns 11 -> 0, mix 19.7 -> 10.5 ms per window; 8491/f7 rt 83.8% -> 99.9%, mix 16.7 -> 10.6 ms.
+Frame totals: 8491 22.5 -> 22.9 ms, 4002 40.5 -> 40.6 ms (p50 identical). Decision: KEEP 50 (audible dropouts at 30% vs +0.4 ms total frame time), disclosed.
+The earlier "cpu +0.2..+0.3 from #30" reading in cum1 is the same effect.
