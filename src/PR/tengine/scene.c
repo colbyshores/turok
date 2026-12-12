@@ -3332,6 +3332,69 @@ void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
 }
 
+#ifdef PLATFORM_PORT
+/* #12 census (host-only, TUROK_INSTSCAN_CENSUS=1): quantify how much of the animated-instance stride
+ * the FIRST cheap test of CScene__DrawInstances (pInst->m_pceObjectInfo == NULL) actually skips, so a
+ * compact level-owned side list can be judged against the full indexed walk. Observational only: it
+ * never changes which instances are drawn or the order they are visited. A "present" is one call to
+ * CScene__DrawInstances (one per CScene__Draw, including render-only presents). */
+static unsigned long s_isPresents   = 0;
+static unsigned long s_isTotalSum   = 0;   /* nInstances (includes slot 0 = self/player) */
+static unsigned long s_isWalkSum    = 0;   /* walked slots = max(nInstances-1,0) */
+static unsigned long s_isInitSum    = 0;   /* pass test1: m_pceObjectInfo != NULL */
+static unsigned long s_isAnimSum    = 0;   /* pass test1 && m_asCurrent.m_pceAnim != NULL */
+static unsigned long s_isNoAnimSum  = 0;   /* pass test1 && m_asCurrent.m_pceAnim == NULL */
+static unsigned long s_isRectSum    = 0;   /* pass test1 && (bounds||boss) && active (both branches) */
+static unsigned long s_isDrawSum    = 0;   /* CGameObjectInstance__Draw called */
+static unsigned long s_isQueueSum   = 0;   /* queued via CScene__TryAddTransparentInstance -> TRUE */
+static unsigned long s_isKillSum    = 0;   /* CGameObjectInstance__WentOutOfAnimBounds actually called */
+static int s_isCensusEnabled = -1;
+
+static int instscan_env_on(const char *name)
+{
+	extern char *getenv(const char*);
+	char *v = getenv(name);
+	return (v && *v && *v != '0');
+}
+
+static void instscan_census_atexit(void)
+{
+	extern int fprintf(void*, const char*, ...);
+	extern void *stderr;
+	double p = s_isPresents ? (double)s_isPresents : 1.0;
+	fprintf(stderr, "instscan census: presents=%lu\n", s_isPresents);
+	fprintf(stderr, "instscan census: metric                 sum      per-present\n");
+	fprintf(stderr, "instscan census: total_slots      %10lu  %11.2f\n", s_isTotalSum,  (double)s_isTotalSum/p);
+	fprintf(stderr, "instscan census: walked_slots     %10lu  %11.2f\n", s_isWalkSum,   (double)s_isWalkSum/p);
+	fprintf(stderr, "instscan census: init(objinfo)    %10lu  %11.2f\n", s_isInitSum,   (double)s_isInitSum/p);
+	fprintf(stderr, "instscan census: skip_first_test  %10lu  %11.2f\n", s_isWalkSum - s_isInitSum, (double)(s_isWalkSum - s_isInitSum)/p);
+	fprintf(stderr, "instscan census: has_anim         %10lu  %11.2f\n", s_isAnimSum,   (double)s_isAnimSum/p);
+	fprintf(stderr, "instscan census: no_anim          %10lu  %11.2f\n", s_isNoAnimSum, (double)s_isNoAnimSum/p);
+	fprintf(stderr, "instscan census: rect_active_pass %10lu  %11.2f\n", s_isRectSum,   (double)s_isRectSum/p);
+	fprintf(stderr, "instscan census: draw_called      %10lu  %11.2f\n", s_isDrawSum,   (double)s_isDrawSum/p);
+	fprintf(stderr, "instscan census: queued_transp    %10lu  %11.2f\n", s_isQueueSum,  (double)s_isQueueSum/p);
+	fprintf(stderr, "instscan census: kill_oob         %10lu  %11.2f\n", s_isKillSum,   (double)s_isKillSum/p);
+	if (s_isWalkSum)
+		fprintf(stderr, "instscan census: skip_first_test_pct=%.1f%% init_pct=%.1f%%\n",
+			100.0*(double)(s_isWalkSum - s_isInitSum)/(double)s_isWalkSum,
+			100.0*(double)s_isInitSum/(double)s_isWalkSum);
+}
+
+static void instscan_instr_init(void)
+{
+	extern int atexit(void (*)(void));
+	if (s_isCensusEnabled < 0)
+	{
+		s_isCensusEnabled = instscan_env_on("TUROK_INSTSCAN_CENSUS");
+		if (s_isCensusEnabled) atexit(instscan_census_atexit);
+	}
+}
+
+#define IS_CENSUS(stmt) do { if (s_isCensusEnabled) { stmt; } } while (0)
+#else
+#define IS_CENSUS(stmt) do { } while (0)
+#endif /* PLATFORM_PORT */
+
 void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 {
 	int 						cInstance, nInstances;
@@ -3344,28 +3407,39 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
 
+#ifdef PLATFORM_PORT
+	instscan_instr_init();
+	IS_CENSUS({ s_isPresents++; s_isTotalSum += (unsigned long)nInstances;
+	            s_isWalkSum += (unsigned long)(nInstances > 0 ? nInstances - 1 : 0); });
+#endif
+
 	// performance tuned
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_5);
 	// repeated in CGameObjectInstance__DrawShadow()
 
-	// skip self
+ 	// skip self
    for (cInstance=1; cInstance<nInstances; cInstance++)
 	{
 		pInst = &instances[cInstance];
 
 		if (pInst->m_pceObjectInfo)
 		{
+			IS_CENSUS(s_isInitSum++);
 			if (pInst->m_asCurrent.m_pceAnim)
 			{
+				IS_CENSUS(s_isAnimSum++);
 				if ((CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) && CScene__IsActive(pThis, pInst))
 				{
+					IS_CENSUS(s_isRectSum++);
 					if (CGameObjectInstance__IsVisible(pInst) && CGameObjectInstance__HasTransparency(pInst)
 						 && CScene__TryAddTransparentInstance(pThis, &pInst->ah.ih))
 					{
+						IS_CENSUS(s_isQueueSum++);
 						/* queued: drawn (and advanced, once) by the sorted transparent pass */
 					}
 					else
 					{
+						IS_CENSUS(s_isDrawSum++);
 						CGameObjectInstance__Draw(pInst, ppDLP,
 														  pThis->m_pceTextureSetsIndex);
 					}
@@ -3377,20 +3451,28 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 					 * (AI_KILLOUTSIDEOFVIEW). Decide it on logic ticks only: on render-only frames the
 					 * anim rect follows the interpolated eye. */
 					if (g_turok_logic_tick)
-#endif
+					{
+						IS_CENSUS(s_isKillSum++);
+						CGameObjectInstance__WentOutOfAnimBounds(pInst);
+					}
+#else
 					CGameObjectInstance__WentOutOfAnimBounds(pInst);
+#endif
 				}
 			}
 			else
 			{
+				IS_CENSUS(s_isNoAnimSum++);
 				if ((CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) && CScene__IsActive(pThis, pInst))
 				{
+					IS_CENSUS(s_isRectSum++);
 					CGameObjectInstance__Draw(pInst, ppDLP,
 													  pThis->m_pceTextureSetsIndex);
 				}
 			}
 		}
 	}
+
 		
 
 /*		
