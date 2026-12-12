@@ -132,3 +132,10 @@ actually overlaps the movement rectangle is 1.8% / 4.7% / 0.8% (so >95% of the s
 (footprint including the radius, merged back into list order with all moving entries, per the spec), rebuilt every tick because the collision list is rebuilt every tick (#13 keeps it cheap but it is new each tick): the build
 touches every entry once (same pointer-chasing misses as ONE scan), and the queries it would save are ~15 scans of ~12-45 entries = 180-675 entry visits per present. Net saving <= ~0.05 ms upper bound with real risk
 (hit tie-breaking, redirection iterations, moving actors that change position mid-tick). The counter could be lowered, but not by a design that is exact AND cheaper than the scan it replaces on this list size; recorded as not built.
+
+## #23 retained-replay victim search: REOPENED under the counter rule and KEPT (skip-work, exact)
+Earlier census said ~1.6 mean probes per capture and "not taken". The distribution tells a different story where it matters: at drawdist 2 the 256-slot world-retain pool saturates: warp 8491 5633 captures mean 7.4 probes with 115 full 256-slot scans;
+warp 7999 4609 captures mean 35.5 probes with 606 full scans (drawdist 1: 0 full scans, mean ~1.1). A full scan finds nothing (every slot owned and not idle) and then falls back to the next-in-turn slot, and every later capture of the same frame repeats it.
+Skip-work: remember the frame at which a scan found no candidate; within that frame a slot's idleness (last_frame + 2 < now) cannot change, a chosen slot is stamped last_frame = now, and a slot becomes free only at the vol: release which clears the flag, so the scan is
+skipped and the same fallback slot taken. Counter (host, 900 presents, 2x): scans skipped 595 at 7999 (102 at 8491), probes performed 11208 / 15661. TUROK_RETSCAN_VERIFY scans anyway: 697 compares, 0 mismatches; self-test (freeing a slot before a skipped scan) trips, exit 1.
+dettick DIV2/3 identical, 16/16 goldens, split-2x tick-hash 0/348 differing on 8491 and 7999, drawdist-2 canonical stage hash identical (0/597, 0/591), ARM + alignment + hwi PASS.

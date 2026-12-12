@@ -1137,6 +1137,29 @@ typedef struct {
 } RetSlot;
 
 static RetSlot	*s_ret_pool;
+static uint32_t	s_ret_nocand_frame;				/* #23: frame at which a full scan found no free/idle slot (0 = unknown) */
+unsigned long	s_ret_scanSkipped, s_ret_scanProbes;	/* diag: scans skipped / probes performed */
+#if !defined(PLATFORM_3DS)
+static unsigned long s_rsChecks, s_rsMismatch;
+static void retscan_verify_atexit(void)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr;
+	fprintf(stderr, "retscan verify: %lu compares, %lu mismatches | scans skipped=%lu probes performed=%lu\n", s_rsChecks, s_rsMismatch, s_ret_scanSkipped, s_ret_scanProbes);
+}
+static int retscan_verify_on(void)
+{
+	extern char *getenv(const char *); extern int atexit(void (*)(void));
+	static int on = -1;
+	if (on < 0) { on = getenv("TUROK_RETSCAN_VERIFY") ? 1 : 0; if (on) atexit(retscan_verify_atexit); }
+	return on;
+}
+static void retscan_verify_report(int same)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr; extern void exit(int);
+	s_rsChecks++;
+	if (!same) { s_rsMismatch++; fprintf(stderr, "RETSCAN MISMATCH: a scan skipped by the no-candidate flag would have found a free/idle slot\n"); exit(1); }
+}
+#endif
 static uint32_t	s_ret_next;
 static RetSlot	*s_ret;							/* the slot being captured, else NULL */
 static uint32_t	s_ret_n0;						/* staged count at capture begin */
@@ -1288,11 +1311,39 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 	else
 	{	/* a free slot, else one idle for 2+ frames, else the next in turn */
 		uint32_t n;
-		for (n = 0; n < RET_SLOTS; n++)
+		/* #23 (skip-work): within ONE frame, once a scan has found every slot owned and not idle, no later capture of that frame can find a
+		 * candidate: a slot's idleness (last_frame + 2 < now) cannot change inside a frame, a chosen slot is stamped last_frame = now (never a
+		 * candidate again), and a slot only becomes free through the `vol:` release below, which clears the flag. So the 256-slot scan is skipped
+		 * and the same fallback slot (the next in turn) is taken, exactly as the scan would have. TUROK_RETSCAN_VERIFY (host) scans anyway and aborts
+		 * if a candidate exists. */
+		if (s_ret_nocand_frame == now)
 		{
-			s = &s_ret_pool[(s_ret_next + n) & (RET_SLOTS - 1)];
-			if (!s->owner || s->last_frame + 2 < now)
-				break;
+			s_ret_scanSkipped++;
+#if !defined(PLATFORM_3DS)
+			if (retscan_verify_on())
+			{
+				for (n = 0; n < RET_SLOTS; n++)
+				{
+					s = &s_ret_pool[(s_ret_next + n) & (RET_SLOTS - 1)];
+					if (!s->owner || s->last_frame + 2 < now)
+						break;
+				}
+				retscan_verify_report(n == RET_SLOTS);
+			}
+#endif
+			n = RET_SLOTS;
+		}
+		else
+		{
+			for (n = 0; n < RET_SLOTS; n++)
+			{
+				s = &s_ret_pool[(s_ret_next + n) & (RET_SLOTS - 1)];
+				if (!s->owner || s->last_frame + 2 < now)
+					break;
+			}
+			s_ret_scanProbes += n + 1;
+			if (n == RET_SLOTS)
+				s_ret_nocand_frame = now;
 		}
 		if (n == RET_SLOTS)
 			s = &s_ret_pool[s_ret_next & (RET_SLOTS - 1)];
@@ -1383,6 +1434,7 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 	return;
 vol:
 	s->owner = NULL;
+	s_ret_nocand_frame = 0;			/* a slot just became free: the next capture must scan again (#23) */
 	RET_COUNT(4);
 }
 #endif /* PLATFORM_PORT: WORLD-RETAIN */
