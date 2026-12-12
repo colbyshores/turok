@@ -1766,7 +1766,7 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							 * once per PRESENT (2x at 60 fps / 30 Hz) instead of once per tick. Render-only presents pass
 							 * increment 0: the mesh is still (re)written for this present's parity buffer at the current
 							 * phase (CGeometry__Morph), the phase just does not advance. Tick presents are unchanged. */
-							CGeometry__MorphInc(&pThis->m_Geometry, 0, g_turok_logic_tick ? pThis->m_MorphInc : 0.0f);
+							CGeometry__MorphInc(&pThis->m_Geometry, 0, (g_turok_logic_tick && !GetApp()->m_bPause) ? pThis->m_MorphInc : 0.0f);   /* MiniMax: Advance returns before refreshing m_MorphInc while paused, so a paused tick would re-apply the last one */
 #else
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, pThis->m_MorphInc);
 #endif

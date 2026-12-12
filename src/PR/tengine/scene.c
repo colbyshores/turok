@@ -2679,7 +2679,7 @@ typedef struct CollGridSnap_t
 	void				*data;      /* CCacheEntry__GetData(entry) at build time */
 } CollGridSnap;
 
-#define COLLGRID_SNAP_MAX 128   /* CScene__GetGridSections caps at MAX_GRID 128 */
+#define COLLGRID_SNAP_MAX 192   /* GetGridSections is uncapped since #09 (17x8 = 136 cells exists); bigger results still invalidate the snapshot and take the rebuild path */
 
 static CScene			*s_collSnapScene = NULL;
 static CollGridSnap		s_collSnap[COLLGRID_SNAP_MAX];
@@ -4492,7 +4492,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
 #ifdef PLATFORM_PORT
-	if (fs_on) { extern int g_nGridQueryTrunc; fs_trunc = g_nGridQueryTrunc; }
+	if (fs_on) { extern int g_nGridQueryTrunc; static int s_truncSeen; fs_trunc = g_nGridQueryTrunc - s_truncSeen; s_truncSeen = g_nGridQueryTrunc; }
 #endif
 
 	/* #09: the grid sort and the per-grid static sort used to live in a 16 KiB stack array of MAX_SORT (2048)
@@ -4718,7 +4718,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 		CScene__GetGridSections(pThis, &GetApp()->visual_view_bounds_rect, &pGridsV, &indicesV, &nGridsV);
 		fs_gridsV = nGridsV;
-		if (fs_on) { extern int g_nGridQueryTrunc; fs_trunc = g_nGridQueryTrunc; }
+		if (fs_on) { extern int g_nGridQueryTrunc; static int s_truncSeenV; fs_trunc += g_nGridQueryTrunc - s_truncSeenV; s_truncSeenV = g_nGridQueryTrunc; }
 
 		/* The sort/permutation scratch above was sized for the NEAR query (nGrids). The visual rect returns more
 		 * grids, so grow it for nGridsV before it is indexed (an overrun here corrupted the heap: realloc() invalid
