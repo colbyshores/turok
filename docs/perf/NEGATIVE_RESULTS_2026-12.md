@@ -91,3 +91,17 @@ every caller; CGameObjectInstance__Draw's three back-to-back requests (anims ind
 i.e. ~0.04 ms at 4002. The hit path is a hash lookup + age touch + notify call, ~100 Ir. The only exact reuse is to skip the lookup when the validated triple is unchanged, which
 needs the same entry/generation validation as #16/#04 (both lost on device: +0.17..+0.44 ms) plus the PORT-only ResetAge-on-hit that exists to keep the three entries from being
 evicted by each other (crash_dump_00000042 fix, cart.c ~1920): any shortcut must keep that touch ordering. Upper bound of the whole item ~0.04-0.05 ms, below the 0.1 ms device threshold. Not built.
+
+## N11 #20 fewer submissions for contiguous immutable far scenery (census says no; not prototyped)
+Census over consecutive staged MESH draws (scratch instrument at the staging point, 20k-60k draws per run, drawdist 1 and the #01 split at 2x), comparing the full
+TGfxMaterial, the captured fog/combiner/depth state + light entry, and the captured modelview*projection:
+| scene | dd | draws | mean run: same material | same material+state | same material+state+MODELVIEW |
+| 8491 | 1x | 20001 | 1.41 | 1.14 | 1.00 |
+| 8491 | 2x | 40001 | 1.90 | 1.52 | 1.00 |
+| 4002 | 1x | 20001 | 1.14 | 1.03 | 1.01 |
+| 4002 | 2x | 60001 | 1.18 | 1.09 | 1.01 |
+| 3996 | 1x | 20001 | 1.10 | 1.04 | 1.00 |
+| 3996 | 2x | 40001 | 1.10 | 1.06 | 1.00 |
+Every static section is drawn with its OWN modelview (instance transform), so runs sharing material, state AND transform are 1.00-1.01 draws long: there is nothing contiguous to merge
+without combining different transforms into one mesh (pre-transforming vertices, which the item itself marks as a separate precision-verified prototype with build spikes and extra
+memory). The spec's rule 'proceed only if the census predicts meaningful run lengths' is not met. Not prototyped.
