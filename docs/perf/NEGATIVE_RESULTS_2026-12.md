@@ -111,3 +111,10 @@ Reversal of the earlier "not built" verdict: the old rejections judged the 15% h
 LoadTexture calls answered by the unchanged-texture early-out, and per-particle RequestTextureSet+GetTextureInfo calls skipped by the memo (host, 600 frames): warp 7999 early-outs 25683, memo hits 22350 of 22768
 (98%); warp 6000 2164 and 2156 of 2260; warp 8491 198 / 201 of 448; 4002 461 / 38; 3996 120 / 41. Exactness: dettick DIV2/3 identical on 0/8491/4002/6000/7999, 16/16 goldens, tick-state 0/348 on 7999 and 6000.
 Design is skip-work (no validation cache): the existing static 'current texture' state decides, plus tgfx_tex_alive and the same age touch the full path performs.
+
+## N10 RECHECK (#15 reopened under the counter rule): implemented as a skip-work identity, not a validation cache => KEPT
+The three back-to-back RequestBlock calls in CGameObjectInstance__Draw each leave their entry touched THIS frame (a hit ages it through the port's ResetAge-on-hit; a miss inserts at the head stamped
+frame_number) in the order anims, object index, object info; the three CCacheEntry__ResetAge calls that follow repeat the same touch sequence, which re-links the same entries to the head in the same order:
+an identity on the list and the ages. They are skipped. Counter (host, 500 presents): ResetAge calls skipped 9555 (8491), 42309 (4002), 58785 (3996), 63570 (7999) = ~19-127 per present.
+Oracle TUROK_RESETAGE_VERIFY runs the three calls anyway and aborts if the head three or their ages change: 12 scenarios (6 warps x inputs 7/12) 1267-21324 compares, 0 mismatches, and it trips with a foreign
+entry made head (self-test). dettick DIV2/3 identical, 16/16 goldens, ARM + alignment + hwi PASS.

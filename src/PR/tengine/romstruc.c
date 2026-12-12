@@ -8819,6 +8819,31 @@ void turok_statehash_emit(unsigned present)
 #ifdef PLATFORM_PORT
 BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *pisAnim);
 #endif
+#ifdef PLATFORM_PORT
+unsigned long g_resetAgeSkipped;      /* ResetAge calls skipped by the #15 identity skip (diag counter) */
+#if !defined(PLATFORM_3DS)
+static unsigned long s_raVerifyChecks, s_raVerifyMismatch;
+static void resetage_verify_atexit(void)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr;
+	fprintf(stderr, "resetage verify: %lu compares, %lu mismatches\n", s_raVerifyChecks, s_raVerifyMismatch);
+}
+int resetage_verify_on(void)
+{
+	extern char *getenv(const char *); extern int atexit(void (*)(void));
+	static int on = -1;
+	if (on < 0) { on = getenv("TUROK_RESETAGE_VERIFY") ? 1 : 0; if (on) atexit(resetage_verify_atexit); }
+	return on;
+}
+void resetage_verify_report(int same)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr; extern void exit(int);
+	s_raVerifyChecks++;
+	if (!same) { s_raVerifyMismatch++; fprintf(stderr, "RESETAGE MISMATCH: the three caller ResetAge calls changed the list head order or ages (frame %u)\n", (unsigned) game_frame_number); exit(1); }
+}
+#endif
+#endif
+
 void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 										 CCacheEntry *pceTextureSetsIndex)
 {
@@ -8920,9 +8945,38 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 		return;
 
 	// make sure geometry and animation requests don't push these out of the cache
+#ifdef PLATFORM_PORT
+	/* #15 (skip-work): the three requests above each leave their entry touched THIS frame, in the order anims, object index, object info: a request that
+	 * hits ages its entry (the port's ResetAge-on-hit), a request that misses inserts the new entry at the head already stamped with frame_number. After
+	 * the third request the list head is therefore info, object index, anims (most recent first) with all three aged to frame_number. The three ResetAge
+	 * calls below repeat the SAME touch sequence, which re-links each entry to the head in the same order and leaves the list and the ages exactly as they
+	 * are (the head early-out covers the last one). They are an identity here, so they are skipped: 3 relinks per visible actor draw.
+	 * TUROK_RESETAGE_VERIFY (host) runs them anyway and aborts if the head three or their ages change. */
+	{
+		extern unsigned long g_resetAgeSkipped;
+#if !defined(PLATFORM_3DS)
+		extern int resetage_verify_on(void);
+		if (resetage_verify_on())
+		{
+			CCartCache *pc = GetCache();
+			CCacheEntry *b0 = pc->m_pCacheHead, *b1 = b0 ? b0->m_pNext : NULL, *b2 = b1 ? b1->m_pNext : NULL;
+			DWORD a0 = b0 ? b0->m_LastAccessed : 0, a1 = b1 ? b1->m_LastAccessed : 0, a2 = b2 ? b2->m_LastAccessed : 0;
+			CCacheEntry__ResetAge(pThis->m_pceAnimsIndex);
+			CCacheEntry__ResetAge(pThis->m_pceObjectIndex);
+			CCacheEntry__ResetAge(pThis->m_pceObjectInfo);
+			{ CCacheEntry *c0 = pc->m_pCacheHead, *c1 = c0 ? c0->m_pNext : NULL, *c2 = c1 ? c1->m_pNext : NULL;
+			  extern void resetage_verify_report(int same);
+			  resetage_verify_report(b0 == c0 && b1 == c1 && b2 == c2 && a0 == (c0 ? c0->m_LastAccessed : 0) && a1 == (c1 ? c1->m_LastAccessed : 0) && a2 == (c2 ? c2->m_LastAccessed : 0)); }
+		}
+		else
+#endif
+			g_resetAgeSkipped += 3;
+	}
+#else
 	CCacheEntry__ResetAge(pThis->m_pceAnimsIndex);
 	CCacheEntry__ResetAge(pThis->m_pceObjectIndex);
 	CCacheEntry__ResetAge(pThis->m_pceObjectInfo);
+#endif
 
 	// make sure anims index stays around
 	//if (pThis->m_pceAnimsIndex)
