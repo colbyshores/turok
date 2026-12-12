@@ -29,6 +29,7 @@ ACC = r'''
 #define FALSE 0
 #define TRACE(a,b)
 typedef struct CInstanceHdr_ CInstanceHdr;
+typedef struct CCacheEntry_ CCacheEntry;   /* #21 grid-view key (pointer only) */
 typedef struct { float m_MinX, m_MaxX, m_MinZ, m_MaxZ; } CBoundsRect;
 typedef struct { CBoundsRect m_BoundsRect; } CGameGridBounds;
 typedef struct { void *base; int count; } CUnindexedSet;

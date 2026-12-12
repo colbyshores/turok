@@ -161,14 +161,12 @@ void		CScene__SetInstanceFlagByIndex(CScene *pThis, int nInstance, BOOL Set) ;
 
 #ifdef PLATFORM_PORT
 static void collscan_reset(void);   /* #13: drop the collision-candidate table whenever a scene is (re)built */
-static void grouprej_reset(void);   /* #08: drop the grid-section aggregate bounds table whenever a scene is (re)built */
 static void gridview_reset(void);   /* #21: drop the parsed grid-directory view whenever a scene is (re)built */
 #endif
 void CScene__Construct(CScene *pThis, int nWarpID)
 {
 #ifdef PLATFORM_PORT
 	collscan_reset();
-	grouprej_reset();
 	gridview_reset();
 #endif
 	TUROK_TRACE("A: CScene__Construct enter");
@@ -4630,379 +4628,6 @@ static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSo
 	return 1;
 }
 
-#ifdef PLATFORM_PORT
-/* ===== #08 group reject: one aggregate 3D bound per grid section ==========================
- * CScene__DrawEnvironment asks CScene__GetGridSections for the cells overlapping the view rect
- * (XZ only), requests each section from the cart cache and then tests EVERY static in it against
- * the view rect and the view volume. A section whose statics are all off-frustum still pays that
- * whole per-instance loop (2 bounds tests + CScene__IsActive per static).
- *
- * The union of the member statics' own world bounds is a conservative 3D bound for the section.
- * CGameStaticInstance.m_Bounds is a full 3D CROMBounds (romstruc.h:174/176) and the loader fills
- * all six components from the ROM record (romstruc.c:2233-2239 efficient form, 2334-2340 classic
- * form: m_nMinY/m_nMaxY and m_BoundsMinY/m_BoundsMaxY), so no separate Y source is needed.
- *
- * Correctness: the union is built with exact float min/max (no arithmetic), so it is a componentwise
- * superset of every member box with no epsilon slack, and BOTH admission tests are monotone in box
- * inclusion -- so a union that fails a test forces every member to fail it:
- *   - CBoundsRect__IsOverlappingBounds (romstruc.h:204) is
- *       view.MaxX > box.minX && view.MinX < box.maxX  (and the same in Z).
- *     union.min <= member.min and union.max >= member.max, so "view.MaxX <= union.minX" implies
- *     "view.MaxX <= member.minX", and likewise on the other three terms.
- *   - CViewVolume__IsOverlappingBounds (volume.c:206) decides each of the 6 planes from the single
- *     corner that maximizes that plane's normal, and that corner's value is non-decreasing as the
- *     box grows on each axis (see the monotonicity argument at volume.c:161-175). A bigger box can
- *     pass strictly more planes, never fewer. The 6 planes are ANDed, so union-outside => member-outside.
- * Therefore "union fails rect OR union fails volume" => no member would have been admitted, and the
- * static loop for that section can be skipped outright.
- *
- * Only the STATIC loop is skipped. Everything else in the section visit is preserved: the cart-cache
- * request (which refreshes the section's age and may re-decompress it), the simple-instance traversal
- * (CGameSimpleInstance__Draw advances pickups/warps/morphs), and the transparent-list bookkeeping of
- * the sections that are kept. CScene__IsActive is not consulted by the group test, which makes the
- * reject strictly more conservative than the per-instance test (an all-inactive section is kept).
- *
- * The aggregate bound is cached in a heap side table keyed (section data pointer, grid index,
- * nStatInsts, level generation) -- the same key and the same invalidation as #13's candidate table:
- * dropped wholesale on a new CScene or the transition into frame 0, and a cell is rebuilt when its
- * section's data pointer changes (cache eviction + reload). A section whose members are not usable
- * (NaN, inverted axis, or a coordinate outside the range the corner test is exact over) is memoized
- * as "no bound" and always takes the original path. If the table itself cannot be allocated the whole
- * feature disables itself and every section takes the original path. */
-
-#define GROUPREJ_SLOTS        256
-/* The corner test in CViewVolume__IsOverlappingBounds is exact below VOLUME_BOX_LIMIT (2^100); stay
- * well inside it so the union of validated members cannot reach that range either. */
-#define GROUPREJ_COORD_LIMIT  0x1p30f
-
-typedef struct GroupRejCell_t
-{
-	void			*data;		/* CCacheEntry__GetData(section); NULL = empty slot */
-	int				 gridIndex;	/* grid cell index from CScene__GetGridSections */
-	int				 levelGen;	/* level generation when built */
-	int				 nTotal;	/* statics in the section when built */
-	int				 valid;		/* 1 = agg is a validated superset of every member bound */
-	CROMBounds		 agg;		/* union of member m_Bounds (only when valid) */
-} GroupRejCell;
-
-static GroupRejCell	*s_grTable = NULL;
-static int			 s_grDisabled = 0;		/* table allocation failed: original path */
-static int			 s_grLevelGen = 0;
-static CScene		*s_grScene = NULL;
-static int			 s_grSceneResetSeen = 0;
-static int			 s_grLastFrame = -1;
-
-/* census / oracle counters (host diagnostics) */
-static unsigned long s_grSections = 0,      /* sections examined with a usable aggregate bound */
-					 s_grNoBound = 0,       /* sections with no usable bound (original path) */
-					 s_grKept = 0,          /* sections kept by the group test */
-					 s_grRejected = 0,      /* sections rejected (static loop skipped) */
-					 s_grAvoided = 0,       /* per-instance tests NOT run because of a reject */
-					 s_grTested = 0,        /* per-instance tests that were run */
-					 s_grBuilds = 0,        /* aggregate bounds computed (cache misses) */
-					 s_grHits = 0,          /* cache hits */
-					 s_grRejectRect = 0,    /* rejects caused by the XZ view rect alone */
-					 s_grRejectXOnly = 0,   /* rejects that depend on the x planes (stereo sensitivity) */
-					 s_grYDegenerate = 0,   /* sections whose union has minY == maxY (Y source check) */
-					 s_grEmpty = 0;         /* sections with no statics at all (nothing to test either way) */
-static unsigned long s_grBandGrids = 0,    /* extra-band (#01) grid sections visited at >1x */
-					 s_grBandStatics = 0,   /* statics the extra-band per-instance loop tested */
-					 s_grBandSections = 0, s_grBandKept = 0, s_grBandRejected = 0,
-					 s_grBandAvoided = 0, s_grBandTested = 0;
-static unsigned long s_grOracleGroups = 0, s_grOracleStatics = 0, s_grOracleMismatches = 0;
-static int			 s_grOracleEnabled = -1, s_grStatsEnabled = -1, s_grSelfTest = -1;
-static int			 s_grSelfTestFired = 0;
-/* per-frame census (TUROK_GROUPREJ_STATS) */
-static unsigned long s_grFrameKey = 0xFFFFFFFFu, s_grFrameGroups = 0, s_grFrameRej = 0, s_grFrameAvoid = 0;
-
-static int grouprej_env_on(const char *name)
-{
-	extern char *getenv(const char*);
-	char *v = getenv(name);
-	return (v && *v && *v != '0');
-}
-
-static void grouprej_stats_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "grouprej census: sections=%lu nobound=%lu empty=%lu kept=%lu rejected=%lu (%.1f%%) "
-			"tests_avoided=%lu tests_run=%lu (%.1f%%) builds=%lu hits=%lu rejRect=%lu rejXOnly=%lu yDegenerate=%lu "
-			"bandGrids=%lu bandStatics=%lu bandRejected=%lu bandAvoided=%lu bandKept=%lu table=%d cells\n",
-			s_grSections, s_grNoBound, s_grEmpty, s_grKept, s_grRejected,
-			(s_grSections + s_grNoBound) ? 100.0*(double) s_grRejected/(double)(s_grSections + s_grNoBound) : 0.0,
-			s_grAvoided, s_grTested,
-			(s_grAvoided + s_grTested) ? 100.0*(double) s_grAvoided/(double)(s_grAvoided + s_grTested) : 0.0,
-			s_grBuilds, s_grHits, s_grRejectRect, s_grRejectXOnly, s_grYDegenerate,
-			s_grBandGrids, s_grBandStatics, s_grBandRejected, s_grBandAvoided, s_grBandKept,
-			s_grTable ? GROUPREJ_SLOTS : 0);
-}
-
-static void grouprej_oracle_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "grouprej oracle: %lu groups rejected, %lu statics checked, %lu mismatches\n",
-			s_grOracleGroups, s_grOracleStatics, s_grOracleMismatches);
-}
-
-static void grouprej_instr_init(void)
-{
-	extern int atexit(void (*)(void));
-	if (s_grOracleEnabled < 0)
-	{
-		s_grOracleEnabled = grouprej_env_on("TUROK_GROUPREJ_ORACLE");
-		s_grStatsEnabled  = grouprej_env_on("TUROK_GROUPREJ_STATS");
-		s_grSelfTest      = grouprej_env_on("TUROK_GROUPREJ_SELFTEST");
-		if (s_grOracleEnabled) atexit(grouprej_oracle_atexit);
-		if (s_grStatsEnabled)  atexit(grouprej_stats_atexit);
-	}
-}
-
-static void grouprej_reset(void)
-{
-	if (s_grTable) { free(s_grTable); s_grTable = NULL; }
-	s_grDisabled = 0;
-	s_grLevelGen++;
-	s_grScene = NULL;
-	s_grSceneResetSeen = 0;
-	s_grLastFrame = -1;
-}
-
-/* Union of the member statics' world bounds. Returns 0 (=> original path) when the section has no
- * usable 3D bound: no statics, an inverted or NaN axis, or a coordinate outside the range the
- * corner test in CViewVolume__IsOverlappingBounds is exact over. */
-static int grouprej_build_agg(const CGameStaticInstance *statics, int n, CROMBounds *pAgg)
-{
-	int				i;
-	CROMBounds		agg;
-
-	if (n <= 0) return 0;
-	agg = statics[0].m_Bounds;
-	for (i = 0; i < n; i++)
-	{
-		const CROMBounds *b = &statics[i].m_Bounds;
-		if (!(b->m_vMin.x <= b->m_vMax.x) || !(b->m_vMin.y <= b->m_vMax.y) || !(b->m_vMin.z <= b->m_vMax.z))
-			return 0;
-		if (!(b->m_vMin.x >= -GROUPREJ_COORD_LIMIT && b->m_vMax.x <= GROUPREJ_COORD_LIMIT
-		   && b->m_vMin.y >= -GROUPREJ_COORD_LIMIT && b->m_vMax.y <= GROUPREJ_COORD_LIMIT
-		   && b->m_vMin.z >= -GROUPREJ_COORD_LIMIT && b->m_vMax.z <= GROUPREJ_COORD_LIMIT))
-			return 0;
-		if (b->m_vMin.x < agg.m_vMin.x) agg.m_vMin.x = b->m_vMin.x;
-		if (b->m_vMin.y < agg.m_vMin.y) agg.m_vMin.y = b->m_vMin.y;
-		if (b->m_vMin.z < agg.m_vMin.z) agg.m_vMin.z = b->m_vMin.z;
-		if (b->m_vMax.x > agg.m_vMax.x) agg.m_vMax.x = b->m_vMax.x;
-		if (b->m_vMax.y > agg.m_vMax.y) agg.m_vMax.y = b->m_vMax.y;
-		if (b->m_vMax.z > agg.m_vMax.z) agg.m_vMax.z = b->m_vMax.z;
-	}
-	*pAgg = agg;
-	return 1;
-}
-
-/* CViewVolume__IsOverlappingBounds over a plane subset, using the same positive-corner decision as
- * volume.c. CENSUS ONLY (x-plane drop sensitivity) -- the real test always calls the engine's own
- * function so the semantics are bit-identical to the per-instance test. */
-static int grouprej_volume_planes(CViewVolume *pVV, const CROMBounds *pB, int skipX)
-{
-	CPlane		*pPlane;
-	CVector3	 vCorner;
-	int			cPlane;
-
-	for (cPlane = 0; cPlane < 6; cPlane++)
-	{
-		union { float f; unsigned int u; } nx, ny, nz;
-
-		if (skipX && (cPlane == VOLUME_LEFT_PLANE || cPlane == VOLUME_RIGHT_PLANE))
-			continue;
-		pPlane = &pVV->m_Planes[cPlane];
-		nx.f = pPlane->m_vNormal.x; ny.f = pPlane->m_vNormal.y; nz.f = pPlane->m_vNormal.z;
-		vCorner.x = (nx.u >> 31) ? pB->m_vMin.x : pB->m_vMax.x;
-		vCorner.y = (ny.u >> 31) ? pB->m_vMin.y : pB->m_vMax.y;
-		vCorner.z = (nz.u >> 31) ? pB->m_vMin.z : pB->m_vMax.z;
-		if (!CPlane__Inside(pPlane, &vCorner))
-			return 0;
-	}
-	return 1;
-}
-
-static int s_grOracleGrid = -1;   /* grid cell of the section being oracle-checked (diagnostic only) */
-
-/* Oracle: the group was rejected -- run the per-instance admission tests anyway and abort if ANY
- * static would have passed them (that would be a false negative, i.e. missing scenery).
- * band==0: the near pass admits a static with rect+volume+active.
- * band!=0: the extra band draws a static only if the near pass did NOT admit it and the VISUAL
- *          rect+volume do -- exactly the band loop's own two-stage test. */
-static void grouprej_oracle(CScene *pThis, CGameStaticInstance *statics, int n, int band,
-							CGameGridBounds *pGrid)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	extern void exit(int);
-	int i, pass = 0, first = -1;
-
-	s_grOracleGroups++;
-	for (i = 0; i < n; i++)
-	{
-		CGameStaticInstance *p = &statics[i];
-		int ok;
-		s_grOracleStatics++;
-		if (!band)
-			ok = CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &p->m_Bounds)
-			  && CViewVolume__IsOverlappingBounds(&view_volume, &p->m_Bounds)
-			  && CScene__IsActive(pThis, p);
-		else
-		{
-			int nearAdmitted =
-				   CBoundsRect__IsOverlapping(&pGrid->m_BoundsRect, &view_bounds_rect)
-				&& CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &p->m_Bounds)
-				&& CViewVolume__IsOverlappingBounds(&view_volume, &p->m_Bounds)
-				&& CScene__IsActive(pThis, p);
-			ok = !nearAdmitted
-			  && CBoundsRect__IsOverlappingBounds(&GetApp()->visual_view_bounds_rect, &p->m_Bounds)
-			  && CViewVolume__IsOverlappingBounds(&GetApp()->visual_view_volume, &p->m_Bounds)
-			  && CScene__IsActive(pThis, p);
-		}
-		if (ok)
-		{
-			if (first < 0) first = i;
-			pass++;
-		}
-	}
-	if (pass)
-	{
-		s_grOracleMismatches++;
-		fprintf(stderr, "GROUPREJ MISMATCH frame %u: rejected %s section (grid %d, %d statics) but %d would have passed the per-instance tests (first slot %d)\n",
-				(unsigned) game_frame_number, band ? "extra-band" : "near-pass", s_grOracleGrid, n, pass, first);
-		exit(1);
-	}
-}
-
-/* Decide whether the static loop for one requested grid section can be skipped entirely.
- * Returns 1 => skip the static loop (nothing in the section can be admitted), 0 => run it.
- * `data` is CCacheEntry__GetData(section), `gridIndex` the cell index from GetGridSections.
- * band==0 tests the section against the near pass's rect+volume; band!=0 against the VISUAL rect and
- * volume used by the #01 extra band (whose loop is statics-only, so skipping it skips pure drawing). */
-static int grouprej_reject(CScene *pThis, void *data, int gridIndex,
-						   CGameStaticInstance *statics, int nStatInsts,
-						   int band, CGameGridBounds *pGrid)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	unsigned		 h;
-	int				 probe, sloti;
-	GroupRejCell	*cell;
-	CROMBounds		 agg;
-	int				 haveAgg = 0, reject = 0;
-	CBoundsRect		*pRect = band ? &GetApp()->visual_view_bounds_rect : &view_bounds_rect;
-	CViewVolume		*pVol  = band ? &GetApp()->visual_view_volume     : &view_volume;
-
-	grouprej_instr_init();
-	if (nStatInsts <= 0) { s_grEmpty++; return 0; }   /* empty section: the original loop tested nothing either */
-	if (s_grDisabled || !data) { s_grNoBound++; return 0; }
-
-	/* invalidation: new CScene, or the transition into frame 0 (level start) -- same as #13 */
-	if (!s_grSceneResetSeen || pThis != s_grScene)
-	{
-		grouprej_reset(); s_grScene = pThis; s_grSceneResetSeen = 1;
-	}
-	else if (game_frame_number == 0 && s_grLastFrame != 0)
-	{
-		grouprej_reset();
-		s_grScene = pThis; s_grSceneResetSeen = 1;
-	}
-	s_grLastFrame = (int) game_frame_number;
-	if (s_grDisabled) { s_grNoBound++; return 0; }
-
-	if (!s_grTable)
-	{
-		extern void *malloc(size_t);
-		int i;
-		s_grTable = (GroupRejCell*) malloc(GROUPREJ_SLOTS * sizeof(*s_grTable));
-		if (!s_grTable) { s_grDisabled = 1; s_grNoBound++; return 0; }   /* allocation failure => original path */
-		for (i = 0; i < GROUPREJ_SLOTS; i++)
-		{ s_grTable[i].data = NULL; s_grTable[i].valid = 0; s_grTable[i].gridIndex = -1; s_grTable[i].levelGen = -1; }
-	}
-
-	if (s_grStatsEnabled)
-	{
-		unsigned long key = (unsigned long) game_frame_number;
-		if (key != s_grFrameKey)
-		{
-			if (s_grFrameKey != 0xFFFFFFFFu && (s_grFrameGroups || s_grFrameRej))
-				fprintf(stderr, "[grouprej] frame %lu groups=%lu rejected=%lu tests_avoided=%lu\n",
-						s_grFrameKey, s_grFrameGroups, s_grFrameRej, s_grFrameAvoid);
-			s_grFrameKey = key; s_grFrameGroups = 0; s_grFrameRej = 0; s_grFrameAvoid = 0;
-		}
-		s_grFrameGroups++;
-	}
-
-	h = ((unsigned) gridIndex) % GROUPREJ_SLOTS;
-	sloti = (int) h;
-	for (probe = 0; probe < GROUPREJ_SLOTS; probe++)
-	{
-		sloti = (int)((h + (unsigned) probe) % GROUPREJ_SLOTS);
-		cell = &s_grTable[sloti];
-		if (cell->data == data && cell->gridIndex == gridIndex && cell->levelGen == s_grLevelGen
-		 && cell->nTotal == nStatInsts)
-		{
-			s_grHits++;
-			if (!cell->valid) { s_grNoBound++; return 0; }
-			agg = cell->agg; haveAgg = 1;
-			break;
-		}
-		if (!cell->data) break;   /* empty slot: insertion point */
-	}
-	if (!haveAgg)
-	{
-		cell = &s_grTable[sloti];
-		haveAgg = grouprej_build_agg(statics, nStatInsts, &agg);
-		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_grLevelGen;
-		cell->nTotal = nStatInsts; cell->valid = haveAgg; cell->agg = agg;
-		s_grBuilds++;
-		if (!haveAgg) { s_grNoBound++; return 0; }
-		if (agg.m_vMin.y == agg.m_vMax.y) s_grYDegenerate++;
-	}
-	if (band) s_grBandSections++; else s_grSections++;
-
-	if (CBoundsRect__IsOverlappingBounds(pRect, &agg) && CViewVolume__IsOverlappingBounds(pVol, &agg))
-	{
-		/* self-test: force a reject on a section that demonstrably holds an admissible static,
-		 * to prove the oracle can fail */
-		if (!band && s_grSelfTest && !s_grSelfTestFired)
-		{
-			int i;
-			for (i = 0; i < nStatInsts; i++)
-			{
-				if (CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &statics[i].m_Bounds)
-				 && CViewVolume__IsOverlappingBounds(&view_volume, &statics[i].m_Bounds)
-				 && CScene__IsActive(pThis, &statics[i]))
-				{ s_grSelfTestFired = 1; reject = 1; break; }
-			}
-		}
-		if (!reject)
-		{
-			if (band) { s_grBandKept++; s_grBandTested += (unsigned long) nStatInsts; }
-			else { s_grKept++; s_grTested += (unsigned long) nStatInsts; }
-			return 0;
-		}
-	}
-
-	/* rejected: nothing in the section can be admitted */
-	if (band) { s_grBandRejected++; s_grBandAvoided += (unsigned long) nStatInsts; }
-	else { s_grRejected++; s_grAvoided += (unsigned long) nStatInsts; }
-	if (s_grStatsEnabled) { s_grFrameRej++; s_grFrameAvoid += (unsigned long) nStatInsts; }
-	/* which test rejected it, and would dropping the x planes (3DS stereo disables them in the
-	 * backend section cull) have kept it? census only -- the engine per-instance test is mono. */
-	if (!CBoundsRect__IsOverlappingBounds(pRect, &agg))
-		s_grRejectRect++;
-	else if (grouprej_volume_planes(pVol, &agg, 1))
-		s_grRejectXOnly++;
-	s_grOracleGrid = gridIndex;
-	if (s_grOracleEnabled) grouprej_oracle(pThis, statics, nStatInsts, band, pGrid);
-	return 1;
-}
-#endif /* PLATFORM_PORT */
-
 void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 {
 	CUnindexedSet			usStaticInstances,
@@ -5141,86 +4766,75 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				if (fs_on && nStatInsts > fs_maxStatGrid) fs_maxStatGrid = nStatInsts;
 #endif
 
-#ifdef PLATFORM_PORT
-				/* #08 group reject: the union of this section's static bounds fails the view rect or the
-				 * view volume, so no static in it can pass the per-instance tests below -- skip that loop.
-				 * The section is still requested from the cache (age refresh) and its simple instances are
-				 * still traversed (pickups/warps advance inside their Draw). */
-				int	bSkipStatics = grouprej_reject(pThis, CCacheEntry__GetData(pBounds->m_pceGridSection),
-														indices[cGrid], staticInstances, nStatInsts, 0, pBounds);
-#else
-				const int bSkipStatics = 0;
-#endif
+				/* reserve against this section's validated count before collecting (can only grow) */
+				if (nStatInsts > nSortCap)
+					(void) CScene__EnvScratchReserve(nGrids, nStatInsts, &sorts, &gridIndices, &nSortCap);
 
- 					/* reserve against this section's validated count before collecting (can only grow) */
- 					if (!bSkipStatics && nStatInsts > nSortCap)
- 						(void) CScene__EnvScratchReserve(nGrids, nStatInsts, &sorts, &gridIndices, &nSortCap);
- 
- 					// make list of visible instances
- 					nVisInsts = 0;
- 					for (cStatInst=0; cStatInst<nStatInsts && !bSkipStatics; cStatInst++)
+				// make list of visible instances
+				nVisInsts = 0;
+				for (cStatInst=0; cStatInst<nStatInsts; cStatInst++)
+				{
+					pInstance = &staticInstances[cStatInst];
+
+					ASSERT(pInstance->ih.m_Type == I_STATIC);
+
+					// bounds check against view rect
+					if (CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pInstance->m_Bounds))
 					{
-						pInstance = &staticInstances[cStatInst];
-
-						ASSERT(pInstance->ih.m_Type == I_STATIC);
-
-						// bounds check against view rect
-						if (CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pInstance->m_Bounds))
+						// bounds check against view volume
+						if (CViewVolume__IsOverlappingBounds(&view_volume, &pInstance->m_Bounds) && CScene__IsActive(pThis, pInstance))
 						{
-							// bounds check against view volume
-							if (CViewVolume__IsOverlappingBounds(&view_volume, &pInstance->m_Bounds) && CScene__IsActive(pThis, pInstance))
+							if (pInstance->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
 							{
-								if (pInstance->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
-								{
-									/* full list: draw now (out of depth order) rather than lose the object */
-									if (!CScene__TryAddTransparentInstance(pThis, &pInstance->ih))
-										CGameStaticInstance__Draw(pInstance, ppDLP,
-																		  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
-								}
-								else if (nVisInsts < nSortCap)
-								{
-									pSort = &sorts[nVisInsts++];
-
-									//xCenter2 = pInstance->m_Bounds.m_vMin.x + pInstance->m_Bounds.m_vMax.x;
-									//yCenter2 = pInstance->m_Bounds.m_vMin.y + pInstance->m_Bounds.m_vMax.y;
-									//zCenter2 = pInstance->m_Bounds.m_vMin.z + pInstance->m_Bounds.m_vMax.z;
-									xCenter2 = pInstance->m_Bounds.m_vMin.x + pInstance->m_Bounds.m_vMax.x + xPos2;
-									yCenter2 = pInstance->m_Bounds.m_vMin.y + pInstance->m_Bounds.m_vMax.y + yPos2;
-									zCenter2 = pInstance->m_Bounds.m_vMin.z + pInstance->m_Bounds.m_vMax.z + zPos2;
-
-									pSort->p = pInstance;
-									//pSort->dist = abs(xPos2 - xCenter2) + abs(yPos2 - yCenter2) + abs(zPos2 - zCenter2);
-									pSort->dist = xCenter2*xCenter2 + yCenter2*yCenter2 + zCenter2*zCenter2;
-								}
-								else
-								{
-									/* scratch could not grow (allocation failure): draw now, unsorted, rather
-									 * than lose a visible object */
-									g_nEnvSortOverflow++;
+								/* full list: draw now (out of depth order) rather than lose the object */
+								if (!CScene__TryAddTransparentInstance(pThis, &pInstance->ih))
 									CGameStaticInstance__Draw(pInstance, ppDLP,
 																	  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
-								}
+							}
+							else if (nVisInsts < nSortCap)
+							{
+								pSort = &sorts[nVisInsts++];
+
+								//xCenter2 = pInstance->m_Bounds.m_vMin.x + pInstance->m_Bounds.m_vMax.x;
+								//yCenter2 = pInstance->m_Bounds.m_vMin.y + pInstance->m_Bounds.m_vMax.y;
+								//zCenter2 = pInstance->m_Bounds.m_vMin.z + pInstance->m_Bounds.m_vMax.z;
+								xCenter2 = pInstance->m_Bounds.m_vMin.x + pInstance->m_Bounds.m_vMax.x + xPos2;
+								yCenter2 = pInstance->m_Bounds.m_vMin.y + pInstance->m_Bounds.m_vMax.y + yPos2;
+								zCenter2 = pInstance->m_Bounds.m_vMin.z + pInstance->m_Bounds.m_vMax.z + zPos2;
+
+								pSort->p = pInstance;
+								//pSort->dist = abs(xPos2 - xCenter2) + abs(yPos2 - yCenter2) + abs(zPos2 - zCenter2);
+								pSort->dist = xCenter2*xCenter2 + yCenter2*yCenter2 + zCenter2*zCenter2;
+							}
+							else
+							{
+								/* scratch could not grow (allocation failure): draw now, unsorted, rather
+								 * than lose a visible object */
+								g_nEnvSortOverflow++;
+								CGameStaticInstance__Draw(pInstance, ppDLP,
+																  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 							}
 						}
 					}
-					if (nVisInsts > g_nEnvSortHigh)
-						g_nEnvSortHigh = nVisInsts;
+				}
+				if (nVisInsts > g_nEnvSortHigh)
+					g_nEnvSortHigh = nVisInsts;
 
-	#ifdef USE_ZBUFFER
-					qsort(sorts, nVisInsts, sizeof(SortStruct), RevSortCompare, SortSwap);
-	#else
-					qsort(sorts, nVisInsts, sizeof(SortStruct), SortCompare, SortSwap);
-	#endif
+#ifdef USE_ZBUFFER
+				qsort(sorts, nVisInsts, sizeof(SortStruct), RevSortCompare, SortSwap);
+#else
+				qsort(sorts, nVisInsts, sizeof(SortStruct), SortCompare, SortSwap);
+#endif
 
-					// TEMP
-					//nVisInsts = (frame_number/3)%(nVisInsts + 1);
+				// TEMP
+				//nVisInsts = (frame_number/3)%(nVisInsts + 1);
 
-					// draw
-					for (cVisInst=0; cVisInst<nVisInsts; cVisInst++)
-					{
-						CGameStaticInstance__Draw((CGameStaticInstance*) sorts[cVisInst].p, ppDLP,
-											  			  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
-					}
+				// draw
+				for (cVisInst=0; cVisInst<nVisInsts; cVisInst++)
+				{
+					CGameStaticInstance__Draw((CGameStaticInstance*) sorts[cVisInst].p, ppDLP,
+										  			  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+				}
 
 				// draw simple instances
 				pbSimpleInstances = CIndexedSet__GetBlock(&isGridSection, 1);
@@ -5343,16 +4957,8 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				staticsV = CUnindexedSet__GetBasePtr(&usStaticInstances);
 				nStatV = CUnindexedSet__GetBlockCount(&usStaticInstances);
 				if (fs_on && nStatV > fs_maxStatGrid) fs_maxStatGrid = nStatV;
-				/* #08: the band walk is statics-only (pure drawing), so the same whole-section reject applies
-				 * against the VISUAL rect/volume. The exactly-once exclusion below is unaffected: a static the
-				 * near pass admitted is in a section whose union also passes the near tests, and a section
-				 * rejected here holds no static the band would draw at all. */
-				if (s_grStatsEnabled) { s_grBandGrids++; s_grBandStatics += (unsigned long) nStatV; }
-				{
-				int bSkipBand = grouprej_reject(pThis, CCacheEntry__GetData(pBounds->m_pceGridSection),
-										indicesV[cGridV], staticsV, nStatV, 1, pBounds);
 
-				for (cStatV=0; cStatV<nStatV && !bSkipBand; cStatV++)
+				for (cStatV=0; cStatV<nStatV; cStatV++)
 				{
 					pInstV = &staticsV[cStatV];
 					/* exactly-once: the near pass drew (or queued) this static iff its grid was in the gameplay
@@ -5383,7 +4989,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 									&pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 					}
 				}
-				}   /* bSkipBand scope */
 				CUnindexedSet__Destruct(&usStaticInstances);
 			}
 			CIndexedSet__Destruct(&isGridSectionV);

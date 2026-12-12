@@ -139,3 +139,19 @@ warp 7999 4609 captures mean 35.5 probes with 606 full scans (drawdist 1: 0 full
 Skip-work: remember the frame at which a scan found no candidate; within that frame a slot's idleness (last_frame + 2 < now) cannot change, a chosen slot is stamped last_frame = now, and a slot becomes free only at the vol: release which clears the flag, so the scan is
 skipped and the same fallback slot taken. Counter (host, 900 presents, 2x): scans skipped 595 at 7999 (102 at 8491), probes performed 11208 / 15661. TUROK_RETSCAN_VERIFY scans anyway: 697 compares, 0 mismatches; self-test (freeing a slot before a skipped scan) trips, exit 1.
 dettick DIV2/3 identical, 16/16 goldens, split-2x tick-hash 0/348 differing on 8491 and 7999, drawdist-2 canonical stage hash identical (0/597, 0/591), ARM + alignment + hwi PASS.
+
+## #17 VIEWPORT-DEDUP (old plan item 17, rejected +0.1 ms on d37242a): ALREADY IMPLEMENTED BETTER in this tree (37 DIRECT-CMD step 3, e21552d) => nothing to port
+The old item proposed skipping C3D_SetViewport/C3D_SetScissor (4 float conversions each, ~12 GPU command words per draw) when the rectangle is unchanged. The current replayRange already does it: it keeps the cmd whose viewport/scissor citro3d's record
+holds (vpCmd) and, for a native draw with an equal viewport (viewportSame), only re-marks C3DCTX_F_VIEWPORT|C3DCTX_F_SCISSOR so the direct emitter writes the SAME two blocks from the existing record without recomputing it; applyViewport runs only when the
+rectangle changes. Re-sending the blocks per draw is by design (the context flush is per draw and cheap: two table-driven stores); skipping the words entirely would need the GPU register state proven unchanged across a draw
+(the depth-clear and HUD paths rewrite it), which is the stale-viewport risk the old brief warned about. Counter that could still drop: ~12 words x draws (≈1.5k words/frame of ~14-20k, 7-10%). Not built: the exact variant has no cheap proof of 'unchanged' across the stage-time native draw, the compute part is already gone.
+
+## N12 #08 group reject of whole grid sections (Qwen draft + lead integration bab83d3): REVERTED under the owner's rule (counter dropped, but timing is WORSE beyond noise)
+Counter (host census, 600 presents): near pass rejected 0-41% of sections = 9-33% of per-instance tests avoided; #01 far band at 2x rejected 20-65% of far grids (120-640 tests/frame, ~3900 at warp 7999).
+Exactness was clean (oracle 130,552 statics checked at 1x and 930,752 at 2x, 0 mismatches; dettick, goldens, split gate).
+DEVICE (paired frames with identical draws, it05 -> it08, only #08 differs; the matrix was run strictly serially):
+  1x : 8491/f7 cpu +0.37 (se .12) game +0.17 env +0.09 | 4002/f7 cpu +0.60 game +0.32 env +0.36 | 3996/f7 cpu +0.36 game +0.26 env +0.11 | 4002/f0 cpu -0.03 game +0.13
+  2x : 8491/f7 cpu +0.51 game +0.33 env +0.25 | 4002/f7 cpu +1.05 game +0.52 env +0.60 | 3996/f7 cpu +0.37 game +0.25 env +0.25 | 4002/f0 cpu -0.40 game -0.26 env -0.43
+Seven of eight rows regress by 0.13-0.52 ms in the game bucket and by up to 0.60 ms in env (the code region it changed); only the standing 4002/f0 scene at 2x improved. The aggregate-bounds table adds a lookup + 6 plane tests per section on cold section data,
+and a section of statics is cheap to reject one static at a time (the avoided tests are 4 float compares each on bounds the loop is about to touch anyway), so the group test costs more than it saves except in sparse far corridors. A real regression, not noise or layout
+(game/env rows move together on every scene that touches the code; stage, which #08 does not touch, is flat: +0.00..+0.10). Reverted (history kept: bab83d3 + this revert; census tools removed with it).
