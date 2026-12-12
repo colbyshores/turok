@@ -2692,9 +2692,23 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		cAnimFrame = pThis->m_cFramePos;
 		cUseFrame[0] = (int) cAnimFrame;
 
+#ifdef PLATFORM_PORT
+		/* #28: crossfade eligibility compares the animation advance with the logic step. frame_increment is 0 on every
+		 * render-only present, so `advance + 0.01 < 0` was FALSE there even for an effect that crossfaded on the adjacent
+		 * tick: a slow crossfade effect flipped between two layers (tick) and one layer (render-only) every other present.
+		 * The step used is the LAST TICK's (g_turok_anim_step, the same value the actor interpolation uses; stored before
+		 * actor processing and non-zero from the first tick), so eligibility is a property of the effect, not of which
+		 * present of the tick this is. The blend fraction itself still comes from m_cFramePos (unchanged). */
+		{ extern float g_turok_anim_step;
+		  float step = (frame_increment > 0.0f) ? frame_increment : g_turok_anim_step;
+		  advanceAmount = step*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
+		  crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
+						&& ((advanceAmount + 0.01f) < step); }
+#else
 		advanceAmount = frame_increment*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
 		crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
 						&& ((advanceAmount + 0.01f) < frame_increment);
+#endif
 		if (crossfade)
 		{
 			nUseFrames = 2;
@@ -2958,6 +2972,16 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			if (intersectWithGround)
 			{
 			}
+#ifdef PLATFORM_PORT
+			{
+				/* #28: particleNative was decided from the FIRST bitmap's handle before this loop. A second layer's
+				 * load that did not publish a handle would otherwise be staged with the PREVIOUS layer's texture
+				 * (pmat.tex = g_turok_native_tex below) instead of falling back to the GBI quad like the first
+				 * layer's rule requires. Re-decide per layer, after its own load. */
+				extern TGfxTex g_turok_native_tex;
+				particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
+			}
+#endif
 		}
 
 
