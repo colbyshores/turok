@@ -10454,7 +10454,8 @@ static BOOL				s_bInTwoPass ;
 #define TUROK_DODRAW_NODE_MAX	(TUROK_DODRAW_OP_MAX / 2)   /* two-pass entry requires nNodes*2 <= OP_MAX */
 static BOOL					s_bDrawRepeat ;
 static BOOL					s_bDrawOob ;
-static unsigned char		s_rgbDrawNodeSeen[TUROK_DODRAW_NODE_MAX] ;
+static unsigned short		s_rgwDrawNodeSeen[TUROK_DODRAW_NODE_MAX] ;   /* == s_wDrawGen: seen this walk (generation counter: no per-draw clear) */
+static unsigned short		s_wDrawGen ;
 static CGameObjectInstance	*s_pTwoPassInstance ;
 static BOOL					s_bSameInstReentry ;
 #endif
@@ -11256,8 +11257,8 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 		 * validated window means two visits would alias one slot -> fall back to single-pass. */
 		if (nNode >= 0 && nNode < TUROK_DODRAW_NODE_MAX)
 		{
-			if (s_rgbDrawNodeSeen[nNode]) s_bDrawRepeat = TRUE ;
-			else s_rgbDrawNodeSeen[nNode] = 1 ;
+			if (s_rgwDrawNodeSeen[nNode] == s_wDrawGen) s_bDrawRepeat = TRUE ;
+			else s_rgwDrawNodeSeen[nNode] = s_wDrawGen ;
 		}
 		else
 			s_bDrawRepeat = TRUE ;
@@ -11400,23 +11401,26 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 	if (	(pThis->m_pBoss == NULL) && (pThis->m_ActiveSwooshes == 0) && !s_bInTwoPass
 		 && (CIndexedSet__GetBlockCount(pAnimDraw->pisNodes) * 2 <= TUROK_DODRAW_OP_MAX) )
 	{
-		int	cNodeReset;
-
 		s_cDrawOps = 0 ;
 		s_bDrawOpsFull = FALSE ;
 		s_bDrawRepeat = FALSE ;
 		s_bDrawOob = FALSE ;
 		s_bSameInstReentry = FALSE ;
 		s_pTwoPassInstance = pThis ;
-		for (cNodeReset = 0; cNodeReset < TUROK_DODRAW_NODE_MAX; cNodeReset++)
-			s_rgbDrawNodeSeen[cNodeReset] = 0 ;
+		if (++s_wDrawGen == 0)		/* generation wrapped (every 65535 draws): stale marks could alias, so clear once */
+		{
+			int cNodeReset;
+			for (cNodeReset = 0; cNodeReset < TUROK_DODRAW_NODE_MAX; cNodeReset++)
+				s_rgwDrawNodeSeen[cNodeReset] = 0 ;
+			s_wDrawGen = 1 ;
+		}
 		s_bInTwoPass = TRUE ;
 
 		CGameObjectInstance__DoDrawWalk(pThis, pAnimDraw, nNode, mfParent, OnlyChild, DDRAW_PASS_POSE, &sampler) ;
 
 		/* Compact replay is only valid for a validated single-visit tree: no op-list overflow, no
 		 * repeated node index, no out-of-range node skipped. Any of those falls through to single-pass. */
-		if (!s_bDrawOpsFull && !s_bDrawRepeat && !s_bDrawOob)
+		if (!s_bDrawOpsFull && !s_bDrawRepeat && !s_bDrawOob && !s_bSameInstReentry)
 		{
 			TUROK_OPL_INC(s_cOplCompactDraws);
 			CGameObjectInstance__DoDrawReplay(pThis, pAnimDraw) ;
