@@ -125,3 +125,10 @@ is now kept while the cache entry data pointer and the scene are unchanged (rese
 Counter (host, 600 presents): 1766-1787 view hits per run with 1-4 rebuilds => 8830-8935 CUnindexedSet constructions avoided per run (~15 per present); level transition/respawn run: 3566 hits / 4 misses.
 Oracle TUROK_GRIDVIEW_VERIFY re-parses on every hit and compares counts + the six pointers: 13 scenarios, 0 mismatches; trips (exit 1) when the cached view is perturbed (self-test). dettick DIV2/3 identical,
 16/16 goldens, collscan + grouprej oracles ALL PASS, test_scene_caps PASS, ARM + alignment + hwi PASS.
+
+## N3 RECHECK (#14 instance-collision narrowing, counter = collision-list entries reaching the rectangle test per query): counter CAN drop, but no cheap exact design => NOT BUILT, with numbers
+Census (scratch instrument at the narrow phase, 900 presents, fake input 7): entries reaching the rectangle test per query ~12 (8491: 81,921 over 6,711 queries), ~20 (4002: 278,529 / 13,727), ~45 (3996: 114,689 / 2,570); the share that
+actually overlaps the movement rectangle is 1.8% / 4.7% / 0.8% (so >95% of the scan is a rejected rectangle test). 15 queries per present at 4002. An exact narrowing needs a spatial index over the immobile entries
+(footprint including the radius, merged back into list order with all moving entries, per the spec), rebuilt every tick because the collision list is rebuilt every tick (#13 keeps it cheap but it is new each tick): the build
+touches every entry once (same pointer-chasing misses as ONE scan), and the queries it would save are ~15 scans of ~12-45 entries = 180-675 entry visits per present. Net saving <= ~0.05 ms upper bound with real risk
+(hit tie-breaking, redirection iterations, moving actors that change position mid-tick). The counter could be lowered, but not by a design that is exact AND cheaper than the scan it replaces on this list size; recorded as not built.
