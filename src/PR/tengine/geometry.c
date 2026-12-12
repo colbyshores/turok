@@ -1316,7 +1316,7 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 		 * candidate again), and a slot only becomes free through the `vol:` release below, which clears the flag. So the 256-slot scan is skipped
 		 * and the same fallback slot (the next in turn) is taken, exactly as the scan would have. TUROK_RETSCAN_VERIFY (host) scans anyway and aborts
 		 * if a candidate exists. */
-		if (s_ret_nocand_frame == now)
+		if (s_ret_nocand_frame == now + 1u)
 		{
 			s_ret_scanSkipped++;
 #if !defined(PLATFORM_3DS)
@@ -1343,7 +1343,7 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 			}
 			s_ret_scanProbes += n + 1;
 			if (n == RET_SLOTS)
-				s_ret_nocand_frame = now;
+				s_ret_nocand_frame = now + 1u;     /* stored as now+1 so that frame 0 is distinguishable from 'unknown' (0) */
 		}
 		if (n == RET_SLOTS)
 			s = &s_ret_pool[s_ret_next & (RET_SLOTS - 1)];

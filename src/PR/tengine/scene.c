@@ -3806,8 +3806,8 @@ int CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection)
 #define MAX_GRID	128
 #ifdef PLATFORM_PORT
 /* #21: parsed view of the grid directory, see CScene__GetGridSections. */
-static struct { void *pData; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; unsigned long hits, misses; } s_gv;
-static void gridview_reset(void) { s_gv.pData = NULL; s_gv.pScene = NULL; s_gv.nXs = 0; }
+static struct { void *pData; CCacheEntry *pEntry; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; unsigned long hits, misses; } s_gv;
+static void gridview_reset(void) { s_gv.pData = NULL; s_gv.pEntry = NULL; s_gv.pScene = NULL; s_gv.nXs = 0; s_gv.nZs = 0; s_gv.minXs = s_gv.maxXs = s_gv.minZs = s_gv.maxZs = NULL; s_gv.gridBounds = NULL; }
 #if !defined(PLATFORM_3DS)
 static unsigned long s_gvChecks, s_gvMismatch;
 static void gridview_verify_atexit(void)
@@ -3891,6 +3891,9 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	}
 
 	nGridSections = 0;
+#ifdef PLATFORM_PORT
+	int					gvBuilt = 1;
+#endif
 
 #ifdef PLATFORM_PORT
 	/* #21 (skip-work): the grid directory (cell counts, the four axis arrays and the cell table) is level-owned and immutable, so its parsed VIEW is kept
@@ -3900,11 +3903,12 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	 * on every call and aborts if the cached view differs. */
 	{
 		void *pData = CCacheEntry__GetData(pThis->m_pceGridBounds);
-		if (s_gv.pData == pData && s_gv.pScene == pThis && s_gv.nXs > 0)
+		if (s_gv.pData == pData && s_gv.pEntry == pThis->m_pceGridBounds && s_gv.pScene == pThis && s_gv.nXs > 0)
 		{
 			nXs = s_gv.nXs; nZs = s_gv.nZs;
 			minXs = s_gv.minXs; maxXs = s_gv.maxXs; minZs = s_gv.minZs; maxZs = s_gv.maxZs;
 			gridBounds = s_gv.gridBounds;
+			gvBuilt = 0;
 			s_gv.hits++;
 #if !defined(PLATFORM_3DS)
 			if (gridview_verify_on())
@@ -3956,7 +3960,7 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	ASSERT((nXs*nZs) == CUnindexedSet__GetBlockCount(&usBounds));
 	ASSERT(nXs && nZs);
 #ifdef PLATFORM_PORT
-			s_gv.pData = pData; s_gv.pScene = pThis; s_gv.nXs = nXs; s_gv.nZs = nZs;
+			s_gv.pData = pData; s_gv.pEntry = pThis->m_pceGridBounds; s_gv.pScene = pThis; s_gv.nXs = nXs; s_gv.nZs = nZs;
 			s_gv.minXs = minXs; s_gv.maxXs = maxXs; s_gv.minZs = minZs; s_gv.maxZs = maxZs; s_gv.gridBounds = gridBounds;
 		}
 	}
@@ -4027,12 +4031,17 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 		g_nGridQueryHigh = nGridSections;
 
 
+#ifdef PLATFORM_PORT
+	if (gvBuilt)     /* #21 review: the six views exist only when this call re-parsed (a cache hit constructs none, and a WIN32 Destruct would free m_pData of a garbage struct) */
+#endif
+	{
 	CIndexedSet__Destruct(&isGridBounds);
 	CUnindexedSet__Destruct(&usMinXs);
 	CUnindexedSet__Destruct(&usMaxXs);
 	CUnindexedSet__Destruct(&usMinZs);
 	CUnindexedSet__Destruct(&usMaxZs);
 	CUnindexedSet__Destruct(&usBounds);
+	}
 }
 
 void CScene__SetUpActiveFlags(CScene *pThis, CUnindexedSet *pusAnimInstances)
