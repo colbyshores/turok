@@ -4684,6 +4684,11 @@ BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *
 	 * present) or NaN no event can be due, so do not open the event table. Same predicate as below. */
 	if (!(frame_increment > 0.0f))
 		return FALSE;
+	/* PAUSE: while paused Advance returns before moving m_cFrame, but frame_increment stays positive on every logic
+	 * tick, so the window [frame, frame + frame_increment) kept matching the SAME event each paused tick and re-fired it
+	 * (projectiles, damage, sounds). Nothing can be due while the animation is frozen. */
+	if (GetApp()->m_bPause)
+		return FALSE;
 
 	pbEvents = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usEvents);
 	CUnindexedSet__ConstructFromRawData(&usEvents, pbEvents, FALSE);
@@ -4713,6 +4718,8 @@ void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 	/* #17: an empty window ([f, f + frame_increment) with an increment <= 0, or NaN) matches no event,
 	 * so the scan below could only read the table and do nothing. Skip opening it. */
 	if (!(frame_increment > 0.0f))
+		return;
+	if (GetApp()->m_bPause)    /* PAUSE: the animation is frozen, so no event can newly fire (see AnimEventDue) */
 		return;
 #endif
 
