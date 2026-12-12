@@ -52,7 +52,10 @@ trans = between(scene, "static int s_nTransparentOverflow", "\n/*", ) if False e
 # the transparent collector: from its static counters to the end of the function
 a = scene.index("static int s_nTransparentOverflow"); b = scene.index("}\n", scene.index("return 1;", a)) + 2
 trans = scene[a:b]
-env = between(scene, "static SortStruct\t*s_pEnvSorts;", "void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)")
+_e0 = scene.index("static SortStruct\t*s_pEnvSorts;")
+_e1 = scene.index("static int CScene__EnvScratchReserve(", _e0)
+_e2 = scene.index("\n}\n", _e1) + 3        # end of the reserve helper; later blocks (#08 group reject, etc.) are not part of this fixture
+env = scene[_e0:_e2]
 
 DRV = r'''
 typedef struct { float dist; void *p; } SortStruct;
