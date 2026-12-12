@@ -1231,21 +1231,40 @@ static const TGfxLightSet *turok_native_record_lights(const TGfxNativeDraw *d)
     return (d->lit_i < (uint32_t) s_lightn) ? &s_lightpool[d->lit_i] : &s_light_zero;
 }
 
-/* Room for one more entry, and entry 0 in place before any record can name it. Every staging entry
- * point calls this next to native_draws_ensure, so a stage either gets both or fails both. */
-static int turok_native_light_room(void)
+/* #24: entry 0 in place before any record can name it (the pool exists). This NO LONGER reserves room for a
+ * further entry: a repeated light set, a culled record (names TGFX_LIGHT_NONE) and the depth clear (names the
+ * existing entry 0) append nothing, so refusing them for lack of room for an entry they never add turned a
+ * pool/heap shortage into lost draws. Growth happens only inside turok_native_light_intern, at the moment a
+ * genuinely NEW set must be appended, and a failed growth fails that one stage atomically. */
+static int turok_native_light_base(void)
+{
+    TGfxLightSet *np;
+    if (s_lightpool) return 1;
+    np = (TGfxLightSet *) malloc(2 * sizeof *np);
+    if (!np) return 0;
+    memset(np, 0, 2 * sizeof *np);
+    s_lightpool = np; s_lightcap = 2; s_lightn = 1;
+    return 1;
+}
+
+#if !defined(PLATFORM_3DS)
+/* Host test hook (TUROK_LIGHTPOOL_CAP=n): refuse growth past n entries so the atomic-failure path is testable. */
+static int s_lightpool_testcap = -1;
+unsigned g_light_refused;   /* host stat: stages refused because a genuinely new light entry could not be appended */
+static void turok_light_stat_report(void) { fprintf(stderr, "[lightpool] refused new-entry stages=%u pool=%d/%d\n", g_light_refused, s_lightn, s_lightcap); }
+#endif
+
+/* Grow the pool by one entry's worth of capacity. 0 = refused (pool ceiling, test cap or allocation failure). */
+static int turok_native_light_grow(void)
 {
     int nc;
     TGfxLightSet *np;
-    if (!s_lightpool) {
-        np = (TGfxLightSet *) malloc(2 * sizeof *np);
-        if (!np) return 0;
-        memset(np, 0, 2 * sizeof *np);
-        s_lightpool = np; s_lightcap = 2; s_lightn = 1;
-        return 1;
-    }
     if (s_lightn + 1 <= s_lightcap) return 1;
     if (s_lightcap >= TGFX_LIGHT_POOL_MAX) return 0;
+#if !defined(PLATFORM_3DS)
+    if (s_lightpool_testcap < 0) { const char *e = getenv("TUROK_LIGHTPOOL_CAP"); s_lightpool_testcap = (e && *e) ? atoi(e) : 0; }
+    if (s_lightpool_testcap > 0 && s_lightn + 1 > s_lightpool_testcap) return 0;
+#endif
     nc = s_lightcap * 2;
     if (nc < s_lightn + 1) nc = s_lightn + 1;
     if (nc > TGFX_LIGHT_POOL_MAX) nc = TGFX_LIGHT_POOL_MAX;
@@ -1255,15 +1274,22 @@ static int turok_native_light_room(void)
     return 1;
 }
 
-/* Intern the published light set: reuse the last entry when nothing changed (the common case),
- * otherwise append. Requires turok_native_light_room() to have succeeded for this record. */
-static void turok_native_light_intern(TGfxNativeDraw *d)
+/* Intern the published light set: reuse the last entry when nothing changed (the common case, no room needed),
+ * otherwise append (growing only now). Returns 0 when a needed append could not be made; the record is then not
+ * committed by the caller and nothing in the pool has changed. */
+static int turok_native_light_intern(TGfxNativeDraw *d)
 {
     TGfxLightSet *e = &s_lightpool[s_lightn - 1];
     if (e->lit_n != s_nat_pub_n || e->la_en != s_nat_pub_lookat_enabled ||
         memcmp(e->lit_coeff, s_nat_pub_coeff, sizeof e->lit_coeff) ||
         memcmp(e->lit_col,   s_nat_pub_col,   sizeof e->lit_col) ||
         memcmp(e->la_coeff,  s_nat_pub_lookat, sizeof e->la_coeff)) {
+        if (!turok_native_light_grow()) {
+#if !defined(PLATFORM_3DS)
+            { static int reg; extern int atexit(void (*)(void)); if (!reg) { reg = 1; atexit(turok_light_stat_report); } g_light_refused++; }
+#endif
+            return 0;
+        }
         e = &s_lightpool[s_lightn++];
         e->lit_n = s_nat_pub_n;
         e->la_en = s_nat_pub_lookat_enabled;
@@ -1272,20 +1298,21 @@ static void turok_native_light_intern(TGfxNativeDraw *d)
         memcpy(e->la_coeff,  s_nat_pub_lookat, sizeof e->la_coeff);
     }
     d->lit_i = (uint32_t) (s_lightn - 1);
+    return 1;
 }
 
 /* Publish (advancing the coefficient cache exactly as the marker would) and intern what was
  * published, so replay draws with THIS draw's lights. Skipping it would drift the cache timing. */
-static void turok_native_capture_lights(TGfxNativeDraw *d)
+static int turok_native_capture_lights(TGfxNativeDraw *d)
 {
     turok_native_publish_lights();
-    turok_native_light_intern(d);
+    return turok_native_light_intern(d);
 }
 
-static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *st)
+static int turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *st)
 {
     turok_native_fill_state(d, st);
-    turok_native_capture_lights(d);
+    return turok_native_capture_lights(d);
 }
 
 /* The staging list is not only draws: the mid-frame depth reset (`CEngineApp__ClearZBuffer`) has
@@ -1885,10 +1912,11 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
                                         int pretest)
 {
     TGfxNativeDraw *d;
+    int lit_ok = 1;
     if (m == TGFX_NULL || mat == NULL || st == NULL) return 0;
     if (!tgfx_native_mesh_selected(m)) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
-    if (!turok_native_light_room()) return 0;
+    if (!turok_native_light_base()) return 0;
     d = &s_native_draws[s_native_count];
     d->mesh = m;
     d->mat  = *mat;
@@ -1914,9 +1942,10 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_fill_state(d, st);
         turok_native_publish_lights();
     } else {
-        turok_native_capture_state(d, st);
+        lit_ok = turok_native_capture_state(d, st);   /* 0: a needed new light entry could not be appended */
     }
     HWI_ZONE_END(capture);
+    if (!lit_ok) return 0;         /* #24: this stage fails whole; s_native_count was not advanced */
     /* ★ THE TRANSFORM AND THE LIGHT STATE ARE CAPTURED AT STAGE (DL-BUILD) TIME, NOT AT REPLAY
      * TIME: the native modelview stack's top is this draw's modelview while the draw is being
      * staged, and replay only restores the captured values in stream order. */
@@ -1943,11 +1972,12 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
                                             int prim, const TGfxDrawState *st)
 {
     uint32_t idx;
+    int lit_ok;
     if (v == NULL || mat == NULL || st == NULL) return 0;
     if (prim == TGFX_PRIM_LINES) { if (nv < 2) return 0; }
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
-    if (!turok_native_light_room()) return 0;
+    if (!turok_native_light_base()) return 0;
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd = (TGfxVtxDyn *) realloc(s_dynpool, (size_t) nc * sizeof(*nd));
@@ -1962,9 +1992,10 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     s_native_draws[s_native_count].prim = prim;
     s_native_draws[s_native_count].kind = TGFX_STAGE_DRAW;
     HWI_ZONE_BEGIN(capture);
-    turok_native_capture_state(&s_native_draws[s_native_count], st);
-    turok_native_mtx_get_mp(s_native_draws[s_native_count].mp);
+    lit_ok = turok_native_capture_state(&s_native_draws[s_native_count], st);
+    if (lit_ok) turok_native_mtx_get_mp(s_native_draws[s_native_count].mp);
     HWI_ZONE_END(capture);
+    if (!lit_ok) return 0;         /* #24: nothing committed: s_dynn and s_native_count are untouched */
     s_dynn += nv;
     idx = ++s_native_count;     /* 1-based so 0 can mean "no draw" */
     return idx;
@@ -1985,7 +2016,7 @@ uint32_t tgfx_native_stage_depth_clear(void)
 {
     TGfxNativeDraw *d;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
-    if (!turok_native_light_room()) return 0;   /* the zeroed record names pool entry 0 */
+    if (!turok_native_light_base()) return 0;   /* the zeroed record names pool entry 0 (exists; no append needed) */
     d = &s_native_draws[s_native_count];
     memset(d, 0, sizeof *d);
     d->mesh = TGFX_NULL;
