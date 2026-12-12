@@ -387,10 +387,17 @@ void audioThreadStart(void)
     core = isN3ds ? 2 : 1;
     if (core == 1) {
         extern int g_cfg_audio_core1_pct;
-        u32 pct = (g_cfg_audio_core1_pct >= 5 && g_cfg_audio_core1_pct <= 80) ? (u32) g_cfg_audio_core1_pct : 30u;
+        /* default 50 (#30): an out-of-range dev value clamps into 5..80 instead of silently restoring an old default */
+        u32 pct = (g_cfg_audio_core1_pct < 5) ? 5u : ((g_cfg_audio_core1_pct > 80) ? 80u : (u32) g_cfg_audio_core1_pct);
         Result r = APT_SetAppCpuTimeLimit(pct);
         extern void plat3dsLogv(const char*, ...);
         plat3dsLogv("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
+        /* MiniMax pass 3: when the OS refuses the limit the audio thread would run on the shared system core with NO cap, starving the OS
+         * side: fall back to the app core (the same fallback a failed threadCreate uses) instead of scheduling uncapped on core 1. */
+        if (R_FAILED(r)) {
+            plat3dsLogv("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
+            core = -2;
+        }
     }
 
     sThread = threadCreate(audioThreadMain, NULL, 256 * 1024, prio, core, false);

@@ -6,7 +6,7 @@ import subprocess, sys, tempfile
 from pathlib import Path
 repo = Path(__file__).resolve().parent.parent
 src = (repo / "src/PR/tengine/romstruc.c").read_text()
-need = ["float _sC = pThis->m_asCurrent.m_fStep, _sB = pThis->m_asBlend.m_fStep;",
+need = ["float _sC = pThis->m_asCurrent.m_fStep, _sB = pThis->m_asBlend.m_fStep;", "!GetApp()->m_bPause && !GetApp()->m_bTraining",
         "if (_sC > 0.0f && _ipfC >= _sC) pThis->m_asCurrent.m_cFrame = _ipfC - _sC * (1.0f - _a);"]
 anim = (repo / "src/PR/tengine/anim.c").read_text()
 need2 = ["pThis->m_fStep = frame_increment;", "pThis->m_fStep = 0.0f;				/* #07: wrapped"]

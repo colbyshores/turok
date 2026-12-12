@@ -17,7 +17,7 @@ prog = r'''
 #define STATICEVENTS_MAX_INSTANCES 4
 #define MAX_ACTIVE_ANIM_INSTANCES 6
 #define PLATFORM_PORT 1
-static unsigned game_frame_number;
+static unsigned frame_number;
 typedef struct { int m_nInstances, m_nStaticEventsInstances, m_nActiveAnimInstances; void *m_pInstances[COLLISION_MAX_INSTANCES]; void *m_pStaticEventsInstances[STATICEVENTS_MAX_INSTANCES]; void *m_pActiveAnimInstances[MAX_ACTIVE_ANIM_INSTANCES]; } CScene;
 %MACROS%
 static int fail;
@@ -27,9 +27,9 @@ static void chk(const char *n, ListCapStat s, int cap, int n_added, void **list,
   for (int i = 0; i < count && ok; i++) if (list[i] != (void*)(size_t)(i + 1)) ok = 0;
   printf("%-8s cap %d, added %d: att=%u acc=%u high=%u firstDrop=%u count=%d  %s\n", n, cap, n_added, s.att, s.acc, s.high, s.firstDrop, count, ok ? "ok" : "FAIL"); if (!ok) fail = 1; }
 int main(void){ CScene sc = {0}, *pThis = &sc;
-  for (int i = 1; i <= 9; i++) { game_frame_number = 100u + (unsigned)i; CScene__AddCollisionInstance(pThis, (void*)(size_t)i); }                 /* cap 8: +1 over */
-  for (int i = 1; i <= 5; i++) { game_frame_number = 100u + (unsigned)i; CScene__AddStaticEventsInstance(pThis, (void*)(size_t)i); }              /* cap 4: +1 over */
-  for (int i = 1; i <= 3; i++) { game_frame_number = 100u + (unsigned)i; CScene__AddActiveAnimInstance(pThis, (void*)(size_t)i); }                 /* cap 6: under */
+  for (int i = 1; i <= 9; i++) { frame_number = 100u + (unsigned)i; CScene__AddCollisionInstance(pThis, (void*)(size_t)i); }                 /* cap 8: +1 over */
+  for (int i = 1; i <= 5; i++) { frame_number = 100u + (unsigned)i; CScene__AddStaticEventsInstance(pThis, (void*)(size_t)i); }              /* cap 4: +1 over */
+  for (int i = 1; i <= 3; i++) { frame_number = 100u + (unsigned)i; CScene__AddActiveAnimInstance(pThis, (void*)(size_t)i); }                 /* cap 6: under */
   chk("coll", g_lcsColl, 8, 9, sc.m_pInstances, sc.m_nInstances);
   chk("events", g_lcsEvents, 4, 5, sc.m_pStaticEventsInstances, sc.m_nStaticEventsInstances);
   chk("anim", g_lcsAnim, 6, 3, sc.m_pActiveAnimInstances, sc.m_nActiveAnimInstances);

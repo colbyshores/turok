@@ -611,7 +611,8 @@ void CFxSystem__AddEdgeToSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Mtx *pmtDraw
 	 * now appends nothing and draws the edges the last tick produced. DIV=1 / every-present-is-a-tick (dettick, 30 fps) is
 	 * unchanged, as is every intentional multiple sample WITHIN a tick (the particle paths run on ticks). */
 	{ extern int g_turok_logic_tick;
-	  if (!g_turok_logic_tick)
+	  /* a paused / training tick poses nothing new (Advance returns early), so it must not append an unchanged-pose edge either */
+	  if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)
 		return ; }
 #endif
 
@@ -738,6 +739,15 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 	}
 
 	// Decrease life time
+#ifdef PLATFORM_PORT
+	/* MiniMax pass 3: a paused / training tick keeps frame_increment positive but nothing advances (the owner's Advance returns early), so the
+	 * trail must hold still. frame_increment is restored first (the scaler above changed it) and TRUE (swoosh still alive) is returned. */
+	if (GetApp()->m_bPause || GetApp()->m_bTraining)
+	{
+		frame_increment = PrevFrameIncrement ;
+		return TRUE ;
+	}
+#endif
 	pSwoosh->m_LifeTime -= frame_increment ;
 	if (pSwoosh->m_LifeTime < 0)
 		pSwoosh->m_LifeTime = 0 ;

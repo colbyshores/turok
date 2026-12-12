@@ -9,7 +9,7 @@ repo = Path(__file__).resolve().parent.parent
 src = (repo / "src/PR/tengine/fx.c").read_text()
 i = src.index("void CFxSystem__AddEdgeToSwoosh(")
 body = src[i:src.index("\n}\n", i) + 3]
-ok = "#ifdef PLATFORM_PORT" in body and "if (!g_turok_logic_tick)\n\t\treturn ; }" in body
+ok = "#ifdef PLATFORM_PORT" in body and "if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)" in body
 print("real fx.c carries the render-only gate:", ok)
 if not ok: sys.exit(1)
 prog = r'''
@@ -17,7 +17,8 @@ prog = r'''
 static int g_turok_logic_tick;
 static int pool_used, pool_cap = 150;
 static int add_old(void){ if (pool_used < pool_cap) { pool_used++; return 1; } return 0; }
-static int add_new(void){ if (!g_turok_logic_tick) return 0; if (pool_used < pool_cap) { pool_used++; return 1; } return 0; }
+static int paused;
+static int add_new(void){ if (!g_turok_logic_tick || paused) return 0; if (pool_used < pool_cap) { pool_used++; return 1; } return 0; }
 int main(void){ int fail = 0;
   for (int div = 1; div <= 4; div++) {
     int ticks = 100, oldAdds = 0, newAdds = 0;
@@ -28,6 +29,9 @@ int main(void){ int fail = 0;
     if (newAdds != ticks && newAdds < 100) fail = 1;            /* exactly one edge per tick while the pool has room */
     if (div == 1 && oldAdds != newAdds) { puts("FAIL DIV=1 must be unchanged"); fail = 1; }
   }
+  /* paused ticks: the logic tick flag stays true but nothing may be appended */
+  { int added = 0; pool_used = 0; paused = 1; for (int t = 0; t < 50; t++) { g_turok_logic_tick = 1; added += add_new(); } paused = 0;
+    printf("50 paused logic ticks: edges appended = %d (want 0)\n", added); if (added != 0) fail = 1; }
   puts(fail ? "test_swoosh_history: FAIL" : "test_swoosh_history: PASS"); return fail; }
 '''
 with tempfile.TemporaryDirectory() as d:

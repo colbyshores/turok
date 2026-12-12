@@ -114,7 +114,7 @@ static int CScene__TryAddTransparentInstance(CScene *pThis, CInstanceHdr *pInst)
 typedef struct { unsigned att, acc, high, firstDrop; } ListCapStat;
 ListCapStat g_lcsColl, g_lcsEvents, g_lcsAnim;
 #define LCS_ADD(st, n, cap) do { (st).att++; if ((n) != (cap)) { (st).acc++; if ((unsigned)(n) + 1u > (st).high) (st).high = (unsigned)(n) + 1u; } \
-                                 else if (!(st).firstDrop) (st).firstDrop = (unsigned) game_frame_number + 1u; } while (0)
+                                 else if (!(st).firstDrop) (st).firstDrop = (unsigned) frame_number + 1u; } while (0)   /* per-PRESENT counter (+1 so 0 = never) */
 #define	CScene__AddStaticEventsInstance(pThis, pInst) do { LCS_ADD(g_lcsEvents, (pThis)->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES); if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst); } while (0)
 #define	CScene__AddActiveAnimInstance(pThis, pInst) do { LCS_ADD(g_lcsAnim, (pThis)->m_nActiveAnimInstances, MAX_ACTIVE_ANIM_INSTANCES); if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst); } while (0)
 #else

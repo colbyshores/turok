@@ -3482,6 +3482,9 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 		{
 			// go to last frame
 			pThis->m_asCurrent.m_cFrame = (pThis->m_asCurrent.m_nFrames - 1) + fraction;
+#ifdef PLATFORM_PORT
+			pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: a (re)loaded clip has no continuous predecessor: nothing to interpolate until its first Advance */
+#endif
 
 			CGameObjectInstance__SendAllDoorEvents(pThis, &isAnim);
 		}
@@ -3490,6 +3493,9 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 			// a new anim has been loaded
 			// start on frame one
 			pThis->m_asCurrent.m_cFrame = 1 + fraction; // skip frame 0
+#ifdef PLATFORM_PORT
+			pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: see above */
+#endif
 		}
 	}
 	else
@@ -3499,6 +3505,9 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 		if (pThis->m_asCurrent.m_cFrame >= pThis->m_asCurrent.m_nFrames)
 		{
 			pThis->m_asCurrent.m_cFrame = pThis->m_asCurrent.m_nFrames - 1 + fraction;
+#ifdef PLATFORM_PORT
+			pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: see above */
+#endif
 		}
 	}
 	CGameObjectInstance__SetAnimNotChanged(pThis);
@@ -9325,7 +9334,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									 * too far back. Tick state is untouched: only the drawn frame number changes, restored right after. */
 									{ extern float turok_render_alpha(void);
 									  float _a = turok_render_alpha();
-									  if (_a > 0.0f) {
+									  if (_a > 0.0f && !GetApp()->m_bPause && !GetApp()->m_bTraining) {   /* a paused/training actor is frozen: Advance returned early, so m_fStep is stale and there is nothing to interpolate */
 									    float _sC = pThis->m_asCurrent.m_fStep, _sB = pThis->m_asBlend.m_fStep;
 									    if (_sC > 0.0f && _ipfC >= _sC) pThis->m_asCurrent.m_cFrame = _ipfC - _sC * (1.0f - _a);
 									    if (_sB > 0.0f && _ipfB >= _sB) pThis->m_asBlend.m_cFrame   = _ipfB - _sB * (1.0f - _a);
