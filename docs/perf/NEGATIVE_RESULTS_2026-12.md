@@ -163,3 +163,14 @@ and a section of statics is cheap to reject one static at a time (the avoided te
 #21 (it24b -> it21): 1x game -0.06/-0.26/-0.09/-0.21, stage -0.02/-0.27/-0.04/-0.16, env -0.02/-0.24/-0.05/-0.10; 2x game -0.16/-0.25/-0.19/-0.18, env -0.18/-0.34/-0.14/-0.12 (cpu -0.41 at 4002, +0.05..+0.23 elsewhere within ~2 se) => PASS: the counter (~15 CUnindexedSet constructions avoided per present) also moves the device: game -0.06..-0.26 ms. N9's earlier 'not worth building' (0.07% host) is SUPERSEDED.
 #23 (it21 -> it23): 1x cpu -0.39/-0.33/-0.29/-0.49, stage -0.05..-0.08; 2x cpu -2.35 at 8491 (game -1.50, env -1.40, the scene where the retain pool saturates: 115 full 256-slot scans), -0.48/-0.22/-0.40 elsewhere, stage -0.21/-0.43/-0.22/-0.29 => PASS, the largest single win of the program at drawdist 2 on 8491.
 #08 (it05 -> it08): REVERTED, see N12. #24 follow-up (it15 -> it24b): stage +0.05/+0.10/+0.05/+0.02 1x, +0.09/+0.15/+0.08 2x: layout controls pending (l24p1/p2/p3).
+
+## #28 texture-prep reuse on the particle-heavy scene (warp 7999, it08 -> it28, paired frames, strictly serial)
+1x: cpu -0.49 (se .11) game -0.25 stage +0.03 env -0.09 | 2x: cpu -0.41 (se .09) game -0.49 stage +0.13 env -0.24 => PASS: the code region it changes (game, env) improves by 0.25-0.49 ms on the scene where the memo hits 98% (22350/22768),
+which the four standard scenes could not show. (stage +0.03/+0.13 is not code #28 touches: layout, see the #24 controls.)
+
+## FINAL STACK (cum2 = 4d3433f, no #08; before the MiniMax pass-3 fixes and #24's second follow-up) vs the pre-session head bb0d051, paired frames, 1x then 2x
+1x: 8491 cpu +0.77 game +0.06 stage +0.25 env -0.05 | 4002 cpu +1.10 game +0.20 stage +0.44 env -0.09 | 3996 cpu +0.72 game +0.11 stage +0.25 env -0.04 | 4002/f0 cpu +0.81 game +0.06 stage +0.45 env +0.00
+2x: 8491 cpu -1.05 (game -1.12, env -1.16) stage +0.26 | 4002 cpu +1.00 game +0.06 stage +0.36 env -0.39 | 3996 cpu +0.31 game -0.09 stage +0.23 env -0.32 | 4002/f0 cpu +0.34 game -0.07 stage +0.36 env +0.03
+Reading: game/env improved or flat (#21, #23, #05, #15, #28), but cpu is HIGHER at 1x by 0.7-1.1 ms and the whole excess sits in stage (+0.25..+0.45) plus the #30 audio default (config: core-1 share 30 -> 50, which changes
+how much of the OS time the app gets: cpu +0.2..+0.3 expected). Stage is code #24 touched; the no-logic layout control (parent + unused code at the same place) is FLAT (4002 stage +0.03, 8491 +0.00), so #24's inlined first-use allocation
+and growth paths cost stage. First follow-up 35f0a42 cut the growth path out of line (stage +0.53 -> +0.10 at 4002); second follow-up 39876f5 moves the remaining first-use malloc+memset out of line too. Re-measured by it24c.
