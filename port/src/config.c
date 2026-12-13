@@ -469,7 +469,7 @@ static const CfgKey s_keys[] = {
     { "recenter_look",     CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_recenter_look },
     { "invert_look",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_invert_look },
     { "music",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_music },
-    { "audio_voices",      CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_audio_voices },
+    { "audio_voices",      CK_BOOL, CC_PLAYER, CP_PC,  &g_cfg_audio_voices },   /* 3DS: not saved; read from turok.dev.cfg only (below) */
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
@@ -652,6 +652,15 @@ static void cfg_parse_file(const char *path, int is_dev)
          * keys it is honoured ONLY from turok.dev.cfg: a hand-edited player turok.cfg cannot unlock it. */
         if (!is_dev && s_keys[i].ptr == (void *)&g_cfg_drawdist_max_override)
             continue;
+#ifdef PLATFORM_3DS
+        /* The 3DS default for audio_voices is the DSP voice backend (TUROK_VOICE_DEFAULT). Every turok.cfg this
+         * port ever wrote carries `audio_voices 0`, because the key was saved with its old default; honouring it
+         * would pin every existing card to the software mixer and the new default would never reach a player.
+         * So on the 3DS the key is read from turok.dev.cfg only (the lever to go back to the software mixer) and
+         * no longer saved. */
+        if (!is_dev && s_keys[i].ptr == (void *)&g_cfg_audio_voices)
+            continue;
+#endif
         cfg_apply(&s_keys[i], val);
     }
     fclose(f);

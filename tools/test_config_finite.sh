@@ -59,4 +59,28 @@ rm -f "$W/sdmc:/3ds/turok/turok.cfg"
 printf 'drawdistmax 2\ndrawdist 2\n' > "$W/sdmc:/3ds/turok/turok.dev.cfg"
 got=$(cd "$W" && ./play 2>/dev/null); want="$D renderstub=0 drawdist=2 nearclip=4"
 [ "$got" = "$want" ] && echo "ok   [play] drawdistmax in turok.dev.cfg raises the ceiling" || { echo "FAIL dev-cfg drawdistmax: want '$want' got '$got'"; fail=1; }
+# audio_voices (3DS): the platform default is the DSP voice backend. A turok.cfg written by any earlier build carries
+# `audio_voices 0` (the key used to be saved with its old default), so the player file must NOT pin the software
+# mixer; turok.dev.cfg still can (the lever back), and an absent key keeps the default.
+cat > "$W/drv2.c" <<'C'
+#include <stdio.h>
+int g_turok_walk_mode;
+extern int g_cfg_audio_voices;
+extern void turokConfigLoad(void);
+int main(void){ turokConfigLoad(); printf("%d\n", g_cfg_audio_voices); return 0; }
+C
+for vd in 1 0; do
+  cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -DTUROK_VOICE_DEFAULT=$vd -Iport/include -I"$W/inc" "$W/drv2.c" port/src/config.c -lm -o "$W/av$vd" || { echo "build av$vd FAILED"; exit 1; }
+done
+avchk() { # binary "player cfg" "dev cfg" expected label
+  printf "$2" > "$W/sdmc:/3ds/turok/turok.cfg"; printf "$3" > "$W/sdmc:/3ds/turok/turok.dev.cfg"
+  got=$(cd "$W" && ./$1 2>/dev/null)
+  [ "$got" = "$4" ] && echo "ok   [audio_voices] $5" || { echo "FAIL [audio_voices] $5: want $4 got $got"; fail=1; }
+}
+avchk av1 ''                   ''                  1 "3DS default 1, nothing set"
+avchk av1 'audio_voices 0\n'  ''                  1 "3DS default 1: an old card's 'audio_voices 0' does not pin the software mixer"
+avchk av1 'audio_voices 0\n'  'audio_voices 0\n' 0 "3DS: turok.dev.cfg audio_voices 0 selects the software mixer"
+avchk av1 ''                   'audio_voices 0\n' 0 "3DS: dev cfg alone selects the software mixer"
+avchk av0 'audio_voices 1\n'  ''                  0 "a 3DS build whose default is 0 is not switched on by the player cfg either"
+rm -f "$W/sdmc:/3ds/turok/turok.cfg" "$W/sdmc:/3ds/turok/turok.dev.cfg"
 [ $fail = 0 ] && echo "test_config_finite: PASS" || { echo "test_config_finite: FAIL"; exit 1; }
