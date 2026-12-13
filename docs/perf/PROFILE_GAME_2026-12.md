@@ -102,7 +102,24 @@ reads 41.9 ms against 40.5 ms uninstrumented):
 | **staging the draw record** (`rStg`: `tgfx_native_stage_state`) | **2.85 ms = 20.5 us** | **1.39 ms = 18.3 us** |
 | other (timer cost and the code around the replay) | 1.61 ms = 11.6 us | 0.83 ms = 10.9 us |
 
-Staging is the biggest piece in both scenes, so pass 6 splits it (frustum cull, state capture, light-set intern).
+Staging is the biggest piece in both scenes. Pass 6 splits it (per staged record; the nested timers now cost about
+2 ms a frame, the frame reads 42.6 ms against 40.5 uninstrumented, so every figure below includes roughly 3 us of
+timer cost per zone):
+
+| staging one record | 4002 | 3996 |
+|---|---|---|
+| staging total (`rStg`) | 3.82 ms = 28.2 us | 1.97 ms = 25.6 us |
+| modelview x projection copy (`tMp`) | 0.78 ms = 5.7 us | 0.33 ms = 4.3 us |
+| frustum cull test on the mesh bounds (`tCull`) | 1.32 ms = 9.8 us | 0.66 ms = 8.6 us |
+| state + light capture, drawn records only (`tCapt`) | 1.25 ms = 9.2 us | 0.67 ms = 8.6 us |
+| rest | 0.47 ms = 3.5 us | 0.31 ms = 4.1 us |
+| records staged as CULLED per frame (of 135 / 77 replays) | **85** | **36** |
+
+**No single item dominates the replay. It is many small steps (validate, walk the state, copy the matrix, test the
+cull, capture the state and lights), each 4-10 us, paid for every one of 135 section replays per frame.** And **63 %
+of the staged records in the heavy scene (85 of 135) end up culled**: a section is replayed in full only to produce a
+record that is never drawn. That is the only large structural inefficiency visible in the data, and it is a stage-
+level (per-section) decision, so it is not something a micro-fix to one function removes.
 
 ## 4. Inside `env` (second largest): Qwen env report plus existing CP15 evidence
 
@@ -135,6 +152,15 @@ data lost on device (#04, #16, #24 rejected, #08 rejected); work that is SKIPPED
 1. **The fast section replay (`turokSectReplay`, `geometry.c`; target 4.4 ms of 7.6 in 4002; measured cost, fix not yet
    chosen).** 137 replays per frame at 32 us each. Not the directory walk (only 0.85 ms; hoisting it would be a small
    win). Pass 5 (in progress) splits the replay into validation, state walk and staging to say which part to skip.
+1b. **Cull before replaying (target: up to roughly 85 of 135 replays per frame in 4002; hypothesis, no prototype).**
+   63 % of staged section records are culled at stage time, but each is replayed in full first (validation, state
+   walk, matrix copy, cull test). A hierarchical cull (reject all the sections of a node, or of an actor, with one
+   bounds test before any per-section replay) would skip the per-section work for them. Image-identical if the
+   parent bound contains the section bounds, but NOT state-hash-identical: culled records carry the DL state forward
+   (combine/render/geometry mode, prim/env colour), so the state effects of a skipped section still have to be
+   applied (or proven unread). Upper bound from the numbers: about 85 x (25-40 us) = 2-3.4 ms in 4002, minus whatever
+   the state carry-over costs. Needs the node-level bounds (not yet located in the geometry blocks) and an oracle for
+   the carry-over state.
 2. **Scenery admission side table (target part of 7.7 ms in `env`; hypothesis).** Per-section 20-byte records holding
    only the rejection fields so the 152-byte struct is read only for survivors. Same family as #13 (kept) and unlike #08
    (group reject, rejected). Risk: the table must be built at section decompression, outside the hot path.
