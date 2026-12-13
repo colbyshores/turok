@@ -261,3 +261,6 @@ Full tables and caveats: `docs/perf/PMU_COUNTERS_2026-12.md`. Calibration ratio 
 calls assumed earlier, which raises the ceiling for WP1. The terrain-versus-actor split of the culled records is NOT answered (the bracket classed only deferred placeholders as culled). Correction to section 3 above: the counter route is
 `svcControlPerformanceCounter` (vault `50-tooling/3ds-arm11-cp15-performance-counters.md`), not `svcBackdoor`.
 
+### WP1, closed 2026-12-13: REJECTED on device (see `NEGATIVE_RESULTS_2026-12.md` N14)
+Exact on the host, adversarially reviewed (one real overflow bug found and fixed), but the paired device runs were worse in all 8 pairs: heavy scene +1.4 ms (1x) and about +2 ms (2x). The counters had said the code is branch- and dependent-load-bound; the candidate added data-dependent branches and grew the hot function from 824 to 1,312 bytes. Commit 8d7ae3e stays on `q/icull`, not merged. Rule for the next candidate: it must reduce branches and dependent loads, not only instructions.
+
