@@ -241,3 +241,17 @@ Design-pass inference, **unverified**: 24.8 + 11.9 + 3.5 = 40.2 ms ~ the 40.5 ms
 3. Does `PLD` do anything on the ARM11 MPCore? (WP0 A/B)
 4. How much of the 6.8 us `turok_native_mesh_culled` call is arithmetic and how much is the cold mesh-bounds line? (WP0 R-cull counters)
 5. What is the real node-level bound available to cull actors before replaying their sections (the hierarchical cull of WP3)? Not located in the geometry blocks yet.
+
+## 13. Outcomes (appended as work packages close)
+
+### WP2, closed 2026-12-13: NO CHANGE SUPPORTED (Qwen census, lead-verified)
+- Correction to section 5: `CGameStaticInstance` is **144** bytes on the ARM ABI (not 152); `m_Bounds` at offset 112 (24 bytes), `ih.m_bActiveFlags` at 1,
+  `m_dwFlags` at 136. A rejected static reads the bounds only: **1.5** distinct 32-byte lines on average, 2.5-3.0 only when it reaches the flag read. The "3 of 5 lines" figure was wrong.
+- Census (600 frames, f7, draw distance 1; host layout equals ARM layout): statics tested per frame 105.6 / 80.0 / 54.0 / 87.0 at warps 8491 / 4002 / 3996 / 0; rect-rejected 55.3 / 37.6 / 36.7 / 45.1;
+  volume-rejected 16.3 / 21.4 / 7.2 / 16.6; inactive-rejected 0 / 10.3 / 0 / 0; survivors 34.0 / 10.7 / 10.0 / 25.3. Lines per tested static today 1.60-1.68.
+- Order B (active flag first) rejects 57.5% of statics without touching the bounds line at 4002 but 0% at the other three warps, and costs +20..+27% lines per frame there. Order A (single 24-byte read) saves zero lines by construction.
+- Upper bound: even removing ALL near-pass reject traffic at 4002 (131.9 lines per frame) is 0.010-0.074 ms for a 20-150 cycle miss penalty (unverified penalty). Below the 0.1 ms pass bar and below A/A noise. **Not built.**
+- The ARM object of `CScene__DrawEnvironment` is byte-identical with the host-only census compiled out.
+- What it does show: the scenery zone (`env`) is not mostly the reject loop. In 4002 about 4.1 ms of its time is the section draws of static scenery (`drawp` minus the actor part `dwPart`; instrumented pass, upper bound), i.e. the same
+  per-section replay cost that actors pay. The common cost is the section replay, which makes WP0's terrain-versus-actor split of the culled records the key open question.
+
