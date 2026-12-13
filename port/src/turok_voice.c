@@ -28,9 +28,12 @@ extern void  linearFree(void *p);
 #define VLOG(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
 #endif
 
-extern int g_cfg_audio_voices;
+extern int g_cfg_audio_voices;          /* the user's setting (initial value: TUROK_VOICE_DEFAULT) */
 
+/* Written once by turokVoiceSetup, before the synth runs; everyone else reads it through turokVoiceActive(). */
 int g_turokVoiceActive = 0;
+
+int turokVoiceActive(void) { return g_turokVoiceActive; }
 
 static TurokVoicePack s_pack;
 /* Starts whose wave the pack lacks (played silent). turokVoiceResolve runs where the synth runs (the
@@ -115,7 +118,7 @@ void turokVoiceSetup(int outputRate)
 
     if (!g_cfg_audio_voices || g_turokVoiceActive) return;
     if (!(image = loadPack(path, sizeof path, &size))) {
-        VLOG("[voice] audio_voices 1 but no voice pack (voices.pak); using the software mixer");
+        VLOG("[voice] voices wanted (audio_voices) but no voice pack (voices.pak); using the software mixer");
         return;
     }
     if ((rc = turokVoicePackOpen(&s_pack, image, size)) != 0) {

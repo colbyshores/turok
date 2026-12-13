@@ -70,11 +70,21 @@ typedef struct {
 
 /* ---- the pack and the mode switch (turok_voice.c) ---- */
 
-/* Is the synthesizer playing its voices through this interface? (cfg `audio_voices 1`, and a usable
- * pack and backend; otherwise 0 and the software Acmd mixer plays everything.) */
-extern int g_turokVoiceActive;
+/* The platform's default for cfg `audio_voices`, in ONE place (the config's initial value): 1 = the voice
+ * backend is wanted unless the user turns it off, 0 = the software Acmd mixer. A platform build opts in with
+ * -DTUROK_VOICE_DEFAULT=1; everything else keeps 0. The default never forces anything on: a missing pack or a
+ * backend that fails to start always falls back to the software mixer (turokVoiceActive() stays 0). */
+#ifndef TUROK_VOICE_DEFAULT
+#define TUROK_VOICE_DEFAULT 0
+#endif
 
-/* Open the pack and start the backend, if `audio_voices` asks for it. Once, before the synth runs. */
+/* Is the synthesizer playing its voices through this interface RIGHT NOW? This is the one query every
+ * other file uses: true only when a backend was wanted AND the pack opened AND the backend started.
+ * Otherwise the software Acmd mixer plays everything. (Audio thread safe: a plain read of a flag that is
+ * written once, before the synth runs.) */
+int turokVoiceActive(void);
+
+/* Open the pack and start the backend, if one is wanted. Once, before the synth runs. */
 void turokVoiceSetup(int outputRate);
 
 /* The pack sample for a wave of the synthesizer's banks; NULL when the pack lacks it. */
@@ -94,19 +104,5 @@ void turokVoiceStop(int voice);
 void turokVoiceFrame(int nSamples);
 const TurokVoiceBus *turokVoiceBus(void);
 
-#ifdef PLATFORM_3DS
-/* Hardware backend statistics over a window (for the [audio] report); turokVoiceTakeWindow() returns them
- * and starts a new window. Audio thread only. */
-typedef struct {
-    unsigned frames;
-    unsigned voicesSum, voicesPeak;         /* synth voices playing a sample */
-    unsigned channelsSum, channelsPeak;     /* ndsp channels in use */
-    unsigned auxSum, auxPeak;               /* voices the CPU renders for the reverb */
-    unsigned steals, dropped, full;         /* voices stolen, voices left unheard, frames with every channel busy */
-    unsigned commitUs, commitMaxUs;         /* ndsp commit (stops, starts, parameter pushes) per window / worst frame */
-    unsigned auxRenderUs;                   /* the software effects-bus render, per window */
-} TurokVoiceWindow;
-void turokVoiceTakeWindow(TurokVoiceWindow *w);
-#endif
 
 #endif

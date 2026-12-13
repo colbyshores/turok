@@ -19,6 +19,7 @@
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
 #include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
+#include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS for the draw-distance ceiling */
 #include <stdbool.h>
@@ -81,7 +82,7 @@ int   g_cfg_diagperf     = 0;        /* 1 = log present-interval summaries to bo
  * the mix (turokAudioMixer); 0 = the lock spans the whole audio frame, kept for A/B.
  * (vault: turok/findings/synth-lock-scope-was-the-3ds-frame-time-bottleneck) */
 int   g_cfg_synth_unlock_mix = 1;
-int   g_cfg_audio_voices = 0;        /* 1 = the synthesizer drives voices from the DSP-ADPCM voice pack
+int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives voices from the DSP-ADPCM voice pack
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
                                       * (TUROK_VOICEPACK / voices.pak). */
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */

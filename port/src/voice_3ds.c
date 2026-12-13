@@ -22,6 +22,7 @@
  * through locked alSnd* calls that queue events; it never reaches this file. So the unlocked MIX half is safe.
  */
 #include "turok_voice.h"
+#include "voice_3ds.h"          /* TurokVoiceWindow: this backend's statistics */
 
 #if defined(PLATFORM_3DS) && defined(TUROK_VOICES)
 

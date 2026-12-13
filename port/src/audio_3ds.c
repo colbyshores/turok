@@ -17,7 +17,8 @@
 #include <PR/ultratypes.h>
 #include "audio.h"
 #include "turok_audiojob.h"   /* exp/synth-core1: BUILD/MIX split */
-#include "turok_voice.h"      /* AUDIO-HW: hardware voices; the report reads their window */
+#include "turok_voice.h"
+#include "voice_3ds.h"          /* the hardware backend's statistics window */      /* AUDIO-HW: hardware voices; the report reads their window */
 #include "turok_hwinstr.h"
 
 #define OUTPUT_RATE_HZ     22050.0f
@@ -224,7 +225,7 @@ static void audio_synth_frame(void)
 static int ringHasFree(void)
 {
     if (!sReady) return 0;
-    if (g_turokVoiceActive && audioGetSamplesBuffered() >= VOICE_RING_SAMPLES) return 0;
+    if (turokVoiceActive() && audioGetSamplesBuffered() >= VOICE_RING_SAMPLES) return 0;
     return sWaveBufs[sCurBuf].status == NDSP_WBUF_DONE ||
            sWaveBufs[sCurBuf].status == NDSP_WBUF_FREE;
 }
@@ -320,7 +321,7 @@ static void audioThreadMain(void *arg)
                              sAst.evtqPeak, g_alSndpCoalesced, g_alEvtqDropped);
                     __sync_synchronize(); sRepReady[3] = 1;
                 }
-                if (g_turokVoiceActive) {   /* hardware voices: how many, what they cost, what was stolen */
+                if (turokVoiceActive()) {   /* hardware voices: how many, what they cost, what was stolen */
                     TurokVoiceWindow w;
                     unsigned f;
                     turokVoiceTakeWindow(&w);

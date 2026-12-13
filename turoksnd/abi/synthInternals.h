@@ -334,7 +334,7 @@ typedef struct PVoice_s {
  * voice interface (port/include/turok_voice.h) instead of building audio commands for them.
  */
 #ifdef TUROK_VOICES
-#define AL_VOICE_MODE()     (g_turokVoiceActive)
+#define AL_VOICE_MODE()     (turokVoiceActive())      /* the synth's one alias for the voice-mode query */
 extern s32      __alVoiceFrameBase;     /* curSamples at the start of the frame being built */
 void            __voiceFrameEnd(ALSynth *drvr);
 #else
