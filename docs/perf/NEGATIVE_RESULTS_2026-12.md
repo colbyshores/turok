@@ -190,3 +190,14 @@ scripted scene (the pool never reaches its ceiling in retail data; the cap was n
 log ever shows [lightpool] refusals, raise TGFX_LIGHT_POOL_MAX or reserve earlier instead of paying a per-stage branch.
 Whole stack without #24 vs the pre-session head (no24, 1x): game +0.02/+0.19/+0.12/-0.00, stage +0.07/+0.10/+0.09/+0.10, env -0.07/-0.17/-0.04/+0.01, gpu +0.73/+0.82/+0.66/+0.82 (the audio share default), cpu +0.39/+0.86/+0.74/+0.36;
 2x: 8491 cpu -1.28 (game -1.08, env -1.15), 4002 +0.93, 3996 +0.25, 4002f0 +0.03. The residual +0.07..+0.10 ms stage is not attributable to #24 (it is gone from the item list); per-item stage numbers: #28 +0.0..+0.14, #05 ~0, #21 -0.02..-0.27, #23 -0.05..-0.08.
+
+## FINAL WHOLE-BRANCH DEVICE TABLE: pre-session head bb0d051 (base2) -> final tip cf01aa8 (cum3), paired frames, 1000 per scene, runs strictly serial (Old 3DS, stereo, uncapped timedemo input, 60 s)
+Signatures valid (8491 tot 22.6/22.8, nd 69/67; 4002 40.4/40.5, nd 125/123; 3996 24.7/24.8; 4002 standing 29.4/30.9).
+Paired deltas (se in parentheses), 1x:  8491/f7 cpu +0.55 (.12) game +0.01 stage +0.08 env -0.07 | 4002/f7 cpu +0.65 (.12) game +0.17 stage +0.08 env -0.16 | 3996/f7 cpu +0.57 (.11) game +0.12 stage +0.09 env -0.05 | 4002/f0 cpu +0.39 (.10) game +0.01 stage +0.11 env +0.00
+2x:  8491/f7 cpu -1.06 (.18) game -1.08 stage +0.04 env -1.16 | 4002/f7 cpu +0.73 (.12) game +0.24 stage +0.04 env -0.09 | 3996/f7 cpu +0.31 (.08) game +0.03 stage +0.05 env -0.28 | 4002/f0 cpu +0.05 (.07) game +0.08 stage +0.01 env +0.09
+GPU bucket (ms) base2 -> cum3: 1x 6.9->7.4, 15.9->16.5, 8.6->9.2, 9.4->10.6; 2x 8.1->8.9, 21.2->21.8, 11.4->12.0, 11.0->11.7 (+0.5..+1.2): the audio-share default.
+Distributions: p50/p95/p99 within 0.5 ms of baseline everywhere except 2x 8491 p99 66.4 -> 51.5 ms (the #23 win); frames over 33.3 ms: 196->227, 779->819, 256->309, 361->421 (1x) i.e. +3..+16%, the same direction as the GPU-bucket step.
+ISOLATION: the same HEAD with audio_core1_pct 30 (a30) vs the baseline: 8491 tot 22.5 vs 22.6 (game -0.2, stage +0.1, gpu -0.1), 4002 tot 40.5 vs 40.4: i.e. WITHOUT the audio default the branch is neutral at drawdist 1 (game/env slightly better, stage +0.1) and the +0.4..+0.65 ms cpu seen above is the
+OS keeping less of the system core (GPU wait +0.5..+0.7). At drawdist 2 on 8491 the branch is 1.06 ms faster in cpu (p99 -15 ms) despite paying that audio cost.
+FINAL SOAK (tip cf01aa8, 10 cycles, warp 8491 input 7, 60 s each): 10/10 FRESH, SOAK_OK, 0 crash/abort/assert lines; [listcap] collision high 29/1024, events 0/64, anim 10/128, every firstDrop=0; [transp] high 14/64, overflow 0, farDrops 0;
+audio at the 50% share: rt 99.9-100%, starve 0, mix 10.2 ms/window; linFreeKB 25284, texOOM 0, regFail 0.
