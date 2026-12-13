@@ -69,11 +69,29 @@ Per-instance draw (`CGameObjectInstance__Draw`, `romstruc.c` ~8856). ms / frame:
 | nodes drawn per frame | 79 | 52 |
 | `DrawPart` per node | 68 us | 59 us |
 
-**So the animated-actor cost is not skeleton math. It is `CGeometry__DrawPart`: about 60-70 microseconds per node,
-about 5.4 ms (13 % of the whole frame) in the heavy scene.** The pose pass is only 1.1 ms. `DrawPart` is the geometry
-directory walk (`isGeometry` -> `isNodes` -> `isNode` -> `isParts` -> `isPart` -> `isSection`, each a
-`CIndexedSet__ConstructFromRawData` plus big-endian reads), then `CGeometry__DrawSection` per section (the section-slot
-cache at `geometry.c:2376`, a miss falls to `DrawSectionSlow`: texture-set request, texture info, material build).
+**So the animated-actor cost is not skeleton math. It is the per-node draw: `CGeometry__DrawPart` is 5.4 ms
+(about 68 us per node) in the heavy scene, 13 % of the whole frame.** The pose pass is only 1.1 ms.
+
+*Correction (pass 4).* The first version of this section said the cost was the directory walk at the top of
+`DrawPart` (the chain of `CIndexedSet__ConstructFromRawData` calls). The numbers say otherwise: the existing `drawp`
+zone (all of `DrawPart`) is 8.4 ms and the `drawsect` zone nested inside it (`CGeometry__DrawSection`, once per
+section) is 7.6 ms, so the directory walk is only **0.85 ms (4002) / 0.42 ms (3996)**. The cost is the per-section
+draw, split by pass 4:
+
+| `CGeometry__DrawSection`, ms / frame | 4002 | 3996 |
+|---|---|---|
+| `drawp` (whole `DrawPart`, all callers) | 8.42 | 3.57 |
+| `drawsect` (the section draw inside it) | 7.57 | 3.14 |
+| directory walk (`drawp` - `drawsect`) | 0.85 | 0.42 |
+| section-slot **fast replay hit** (`sFast`) | **4.43** (137 per frame, 32 us each) | 2.00 (76, 26 us) |
+| slow path (`sSlow`, miss: decode + material) | 1.82 (29 per frame, 63 us each) | 0.58 (10, 57 us) |
+| wrapper + slot capture | 1.32 | 0.56 |
+| sections per frame / nodes per frame | 166 / 76 | 86 / 52 |
+
+Most sections (83 % in 4002, 88 % in 3996) already hit the fast replay slot, and the fast replay still costs 26-32
+microseconds each: it re-validates the cached record (cache-entry residency, mesh hash, texture hash and liveness),
+copies the draw state, walks the render and geometry mode, and stages a record (`tgfx_native_stage_state`, which
+captures the matrix and the lights). Pass 5 splits that replay into check, state walk and stage.
 
 ## 4. Inside `env` (second largest): Qwen env report plus existing CP15 evidence
 
@@ -103,13 +121,9 @@ after checking the claims in code and against the zone numbers:
 Nothing below has been implemented from this pass. Hard-learned rule on this CPU: caches that must re-validate cart
 data lost on device (#04, #16, #24 rejected, #08 rejected); work that is SKIPPED and loop-invariant hoists won.
 
-1. **`CGeometry__DrawPart` directory walk (target 5.4 ms in 4002; measured cost, hypothesised fix).** The geometry
-   index set, the node set, the node block, the part index set, the part block and the section are re-resolved from the
-   raw big-endian blocks for every node on every draw, although they are identical every frame. Hoist what is
-   invariant per draw (the `isGeometry`/`isNodes` objects are already built by the caller in `CGameObjectInstance__Draw`
-   at `romstruc.c` ~9216/9221 and could be passed in), and skip the per-section re-parse when the section slot hits.
-   HYPOTHESIS: this removes perhaps a third of the 68 us per node. A pure hoist adds no validation. Needs a paired
-   device A/B (draw count and node count are the work counters).
+1. **The fast section replay (`turokSectReplay`, `geometry.c`; target 4.4 ms of 7.6 in 4002; measured cost, fix not yet
+   chosen).** 137 replays per frame at 32 us each. Not the directory walk (only 0.85 ms; hoisting it would be a small
+   win). Pass 5 (in progress) splits the replay into validation, state walk and staging to say which part to skip.
 2. **Scenery admission side table (target part of 7.7 ms in `env`; hypothesis).** Per-section 20-byte records holding
    only the rejection fields so the 152-byte struct is read only for survivors. Same family as #13 (kept) and unlike #08
    (group reject, rejected). Risk: the table must be built at section decompression, outside the hot path.
