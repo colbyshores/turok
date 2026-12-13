@@ -153,8 +153,9 @@ data lost on device (#04, #16, #24 rejected, #08 rejected); work that is SKIPPED
    chosen).** 137 replays per frame at 32 us each. Not the directory walk (only 0.85 ms; hoisting it would be a small
    win). Pass 5 (in progress) splits the replay into validation, state walk and staging to say which part to skip.
 1b. **Cull before replaying (target: up to roughly 85 of 135 replays per frame in 4002; hypothesis, no prototype).**
-   63 % of staged section records are culled at stage time, but each is replayed in full first (validation, state
-   walk, matrix copy, cull test). A hierarchical cull (reject all the sections of a node, or of an actor, with one
+   63 % of staged section records are culled at stage time. The deferred placeholder (`kind 3`, item 1 of the earlier
+   work) already spares them the decode and the material build, but each still pays the replay's validation, state
+   walk, matrix copy and record staging. A hierarchical cull (reject all the sections of a node, or of an actor, with one
    bounds test before any per-section replay) would skip the per-section work for them. Image-identical if the
    parent bound contains the section bounds, but NOT state-hash-identical: culled records carry the DL state forward
    (combine/render/geometry mode, prim/env colour), so the state effects of a skipped section still have to be
