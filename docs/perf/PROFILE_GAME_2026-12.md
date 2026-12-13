@@ -1,0 +1,131 @@
+# Where the Old 3DS CPU time goes: on-device zone profile of the game thread (2026-12-13)
+
+Branch `audit/o3ds-sonnet`, tip `a33691b` (voice backend default). Old 3DS, 1x draw distance, stereo, uncapped
+timedemo input, strictly serial runs, one 60 s run per scene, 1024 frames per run. The instrumentation is a scratch
+tree (`/tmp/kilo/wt_prof`, harness overlay plus extra `HWI_ZONE` markers, NOT committed: 116+ marker lines exceed
+`check_hwi_sites.sh`'s ceiling of 96 on purpose). Everything below is a mean over 1024 consecutive frames.
+
+## 1. The frame is CPU-bound, and where
+
+`game` is the span from the end of the previous present to the start of the graphics task (everything the game
+thread does before replay). `replay` + `end` are the renderer front-end and `C3D_FrameEnd`. The `gpu` column
+(`C3D_GetDrawingTime`) is the PICA200 busy time and overlaps those.
+
+| ms / frame | 4002 (heavy, 118 draws) | 3996 (69 draws) | 8491 (67 draws) |
+|---|---|---|---|
+| total frame | 40.4 | 24.6 | 22.7 |
+| `game` | 24.8 | 12.1 | 10.9 |
+| `replay` | 11.9 | n/a | n/a |
+| `end` | 3.5 | n/a | n/a |
+| GPU busy (overlapped) | 16.4 | 9.2 | 7.4 |
+
+GPU busy is under half the frame everywhere, so the GPU is idle waiting for the CPU. Timer overhead of the
+instrumentation: prof (zones in `CScene__Draw`) 40.4 / 24.6 / 22.7 ms vs 40.5 / 25.4 / 22.9 ms uninstrumented, i.e.
+nil. prof2 and prof3 (per-instance timers, 2 tick reads per instance per zone) add about 0.4 ms in 4002 and about 1.0 ms
+in 3996, so absolute numbers in those two passes are slightly inflated; the ranking is not.
+
+## 2. Inside `game`: the zones cover it (4002: 95.6 % inside `CScene__Draw`)
+
+| zone (ms / frame) | 4002 | 3996 | 8491 | what it is |
+|---|---|---|---|---|
+| `pDraw` (whole `CScene__Draw`) | 23.74 | 10.97 | 9.88 | the scene walk + all draws |
+| **`pInst`** | **14.20** | **7.67** | 3.44 | animated instances: `CScene__DrawInstances` |
+| **`env`** | **7.72** | 2.02 | 2.85 | static scenery walk: `CScene__DrawEnvironment` |
+| `pColl` | 0.41 | 0.30 | 0.13 | collision-list build |
+| `pEvt` | 0.31 | 0.01 | 0.19 | static-instance events |
+| `pSelf` | 0.33 | 0.56 | 0.34 | player pre-draw and draw |
+| `pTrans` | 0.12 | 0.05 | **1.96** | transparent instances (8491 is a transparent scene) |
+| `pPadv` / `pPart` | 0.13 / 0.06 | 0 / 0.03 | 0.22 / 0.24 | particle advance / draw |
+| `simT` (player move) | 0.42 | 0.39 | 0.31 | `CTMove__UpdateTurokInstance` |
+| flags, pool, sky, fx, pickups, camera | ~0 | ~0 | ~0 | |
+| outside any zone | 0.64 | | | |
+
+What I called "unattributed game time" (about 13 ms) was never in logic ticks, collision, particles or effects. It is
+inside the per-instance draw path and the scenery walk.
+
+## 3. Inside `pInst` (the largest block): prof2, prof3
+
+Per-instance draw (`CGameObjectInstance__Draw`, `romstruc.c` ~8856). ms / frame:
+
+| zone | 4002 | 3996 | 8491 |
+|---|---|---|---|
+| `pInst` | 14.39 | 8.59 | 3.50 |
+| `dDoDraw` (node walk + node draw) | **6.90** | **4.05** | 3.04 |
+| `ai` (nested) | 1.66 | 0.56 | 0.63 |
+| `adv` (nested) | 2.05 | 0.82 | 0.55 |
+| `dOrient` (orientation matrix) | 1.05 | 0.96 | 0.12 |
+| `dReq` (3 cart-cache requests) | 0.30 | 0.27 | 0.01 |
+| `dPre`, `dEvt`, `dShadow`, `dGeom`, `dPost`, `dOob` | 0.37 | 0.15 | 0.11 |
+| unzoned loop overhead | ~2.0 | ~1.7 | ~0.5 |
+
+`DoDraw` split (prof3), 4002 / 3996:
+
+| | 4002 | 3996 |
+|---|---|---|
+| `DoDraw` total | 7.17 | 4.26 |
+| pose walk (`DoDrawWalk`, pass 1: sample + blend + matrices) | 1.06 | 0.65 |
+| compact replay | 5.96 | 3.48 |
+| of which `CGeometry__DrawPart` per node | **5.36** | **3.06** |
+| nodes drawn per frame | 79 | 52 |
+| `DrawPart` per node | 68 us | 59 us |
+
+**So the animated-actor cost is not skeleton math. It is `CGeometry__DrawPart`: about 60-70 microseconds per node,
+about 5.4 ms (13 % of the whole frame) in the heavy scene.** The pose pass is only 1.1 ms. `DrawPart` is the geometry
+directory walk (`isGeometry` -> `isNodes` -> `isNode` -> `isParts` -> `isPart` -> `isSection`, each a
+`CIndexedSet__ConstructFromRawData` plus big-endian reads), then `CGeometry__DrawSection` per section (the section-slot
+cache at `geometry.c:2376`, a miss falls to `DrawSectionSlow`: texture-set request, texture info, material build).
+
+## 4. Inside `env` (second largest): Qwen env report plus existing CP15 evidence
+
+The scenery walk is stall-bound, not instruction-bound: Old 3DS CP15 counters (`docs/merge-evidence/p4-51-envcull.md`)
+measured 3.1 M cycles for 0.78 M instructions at warp 8491. About 97 % of tested statics are rejected, yet each
+rejected static touches three of the five cache lines of a ~152 byte `CGameStaticInstance` (bounds at offsets 120-143,
+type at 1, flags at 144), against a 16 KB data cache. See section 6 for the fix shape.
+
+## 5. The three Qwen research reports, cross-checked against the measurements
+
+Qwen (litellm, three read-only agents) were each told to rank hot spots and to flag guesses as "unverified". Verdicts
+after checking the claims in code and against the zone numbers:
+
+| claim | verdict |
+|---|---|
+| instance path: `DoDraw` node walk dominates | CONFIRMED (7.2 of 14.4 ms), but the cost is `DrawPart`, not sampling or quaternion blends (pose pass 1.1 ms) |
+| `hash.c:208` `% 1889` is a software divide per cart request, 4-5 per actor | TRUE in the code (3DS uses 1889 buckets, `cart.h:31`; the "31" in the env report is the non-port default), but the whole `dReq` zone is 0.3 ms, so a power-of-two table saves a fraction of that |
+| orientation matrix built twice per actor on interpolated ticks (`romstruc.c` ~9147 and ~9173) | TRUE in the code; `dOrient` total is 1.05 ms, so the saving is at most about 0.5 ms |
+| `AI_PerformHeadTracking` per present (sqrt, sin, cos, acos) | REFUTED as a bottleneck: `dGeom`, which contains it, is 0.03 ms |
+| per-node NaN canary in `DoDraw` | plausible, small: it is inside the 1.06 ms pose pass |
+| `CInstanceHdr__GetGroundRotation` double `acos`, `Collision3` fan-out, `BuildInstanceCollisionList`, simple-pool and particle collision | these live in `ai`/`adv`/`pColl`/`pPadv` = 1.7 + 2.1 + 0.4 + 0.1 ms in 4002; real but at most a few tenths of a ms each |
+| env: 97 % of tested statics rejected, 3 of 5 cache lines cold per reject | CONSISTENT with the stall-bound CP15 data; the side-table idea is untested on device |
+| env: double RequestBlock per grid per present | plausible, partly addressed by #21 (kept) |
+
+## 6. Candidate fixes, marked MEASURED vs HYPOTHESIS
+
+Nothing below has been implemented from this pass. Hard-learned rule on this CPU: caches that must re-validate cart
+data lost on device (#04, #16, #24 rejected, #08 rejected); work that is SKIPPED and loop-invariant hoists won.
+
+1. **`CGeometry__DrawPart` directory walk (target 5.4 ms in 4002; measured cost, hypothesised fix).** The geometry
+   index set, the node set, the node block, the part index set, the part block and the section are re-resolved from the
+   raw big-endian blocks for every node on every draw, although they are identical every frame. Hoist what is
+   invariant per draw (the `isGeometry`/`isNodes` objects are already built by the caller in `CGameObjectInstance__Draw`
+   at `romstruc.c` ~9216/9221 and could be passed in), and skip the per-section re-parse when the section slot hits.
+   HYPOTHESIS: this removes perhaps a third of the 68 us per node. A pure hoist adds no validation. Needs a paired
+   device A/B (draw count and node count are the work counters).
+2. **Scenery admission side table (target part of 7.7 ms in `env`; hypothesis).** Per-section 20-byte records holding
+   only the rejection fields so the 152-byte struct is read only for survivors. Same family as #13 (kept) and unlike #08
+   (group reject, rejected). Risk: the table must be built at section decompression, outside the hot path.
+3. **Second `CalculateOrientationMatrix` (about 0.5 ms upper bound, hypothesis).** Compute only the bounds on the
+   logic-pose build.
+4. **Small items, each at most a few tenths of a ms:** power-of-two hash buckets, double-`acos` ground rotation,
+   per-node canary behind a build flag, `Collision3` direct dispatch.
+5. **Raise the ceiling instead of lowering the cost:** the 118 draws of 4002 come from about 100 live actors. Nothing
+   measured says the engine can run them at 30 fps on this CPU without reducing per-node cost by a large factor.
+
+## 7. Honest limits
+
+* One run per scene per pass; A/A noise earlier in this branch was 0.03-0.13 ms. The ranking is far outside that.
+* prof2/prof3 timers inflate 3996 by about 1 ms; the ranking, not the absolute figure, is what to read.
+* The profile gives time per zone, not per function. Instruction-level cost inside `DrawPart` (cache misses against
+  dependency stalls) was not measured; CP15 counters on the actor draw path would settle whether it is fetch-bound
+  like `env`.
+* Scripted scenes: 4002 is the heavy-combat proxy, 3996/8491 are light. New 3DS is not measured.
+* 8491 is dominated by `pTrans` (2.0 ms) and `env`, not actors, so a fix to the actor path does little there.
