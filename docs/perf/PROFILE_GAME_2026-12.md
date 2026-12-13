@@ -91,7 +91,18 @@ draw, split by pass 4:
 Most sections (83 % in 4002, 88 % in 3996) already hit the fast replay slot, and the fast replay still costs 26-32
 microseconds each: it re-validates the cached record (cache-entry residency, mesh hash, texture hash and liveness),
 copies the draw state, walks the render and geometry mode, and stages a record (`tgfx_native_stage_state`, which
-captures the matrix and the lights). Pass 5 splits that replay into check, state walk and stage.
+captures the matrix and the lights). Pass 5 splits that replay (per replay; the timers inflate the totals, the frame
+reads 41.9 ms against 40.5 ms uninstrumented):
+
+| one section fast replay | 4002 (139 per frame) | 3996 (76 per frame) |
+|---|---|---|
+| whole replay (`sFast`) | 5.95 ms = 42.9 us | 2.77 ms = 36.3 us |
+| validation checks (`rChk`: residency, mesh hash, texture hash and liveness) | 0.90 ms = 6.5 us | 0.28 ms = 3.7 us |
+| render / geometry state walk (`rWalk`) | 0.59 ms = 4.3 us | 0.26 ms = 3.4 us |
+| **staging the draw record** (`rStg`: `tgfx_native_stage_state`) | **2.85 ms = 20.5 us** | **1.39 ms = 18.3 us** |
+| other (timer cost and the code around the replay) | 1.61 ms = 11.6 us | 0.83 ms = 10.9 us |
+
+Staging is the biggest piece in both scenes, so pass 6 splits it (frustum cull, state capture, light-set intern).
 
 ## 4. Inside `env` (second largest): Qwen env report plus existing CP15 evidence
 
