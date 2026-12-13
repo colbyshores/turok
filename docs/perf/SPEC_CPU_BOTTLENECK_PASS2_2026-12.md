@@ -255,3 +255,9 @@ Design-pass inference, **unverified**: 24.8 + 11.9 + 3.5 = 40.2 ms ~ the 40.5 ms
 - What it does show: the scenery zone (`env`) is not mostly the reject loop. In 4002 about 4.1 ms of its time is the section draws of static scenery (`drawp` minus the actor part `dwPart`; instrumented pass, upper bound), i.e. the same
   per-section replay cost that actors pay. The common cost is the section replay, which makes WP0's terrain-versus-actor split of the culled records the key open question.
 
+### WP0, closed 2026-12-13: counters work; the workload is branchy and stall-bound, not cache-bound
+Full tables and caveats: `docs/perf/PMU_COUNTERS_2026-12.md`. Calibration ratio 0.995 (CCNT against the system timer). The code runs at 3.5-5 cycles per instruction; instruction-cache misses are negligible; data-read misses are 2-3 per
+1,000 cycles; 27-39% of cycles in the replay and cull are instruction-fetch stalls and 20-25% data-hazard stalls. `turok_native_mesh_culled` is called 246 times a frame at about 2,100 real cycles (about 1.9 ms), more than the 135 staged
+calls assumed earlier, which raises the ceiling for WP1. The terrain-versus-actor split of the culled records is NOT answered (the bracket classed only deferred placeholders as culled). Correction to section 3 above: the counter route is
+`svcControlPerformanceCounter` (vault `50-tooling/3ds-arm11-cp15-performance-counters.md`), not `svcBackdoor`.
+
