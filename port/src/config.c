@@ -86,6 +86,12 @@ int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives vo
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
                                       * (TUROK_VOICEPACK / voices.pak). */
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */
+/* 3DS: ndsp master output gain, percent (100 = libctru's own default, which this port used until now).
+ * It is the DSP's master, so it scales the ndsp stream AND every hardware voice channel at once - the only
+ * single point that covers both, since with audio_voices 1 the CPU stream carries no dry signal at all.
+ * Measured on the host lockstep capture (warp 4002, fakeinput 7, 600 frames): the mix peaks at -5.25 dBFS,
+ * so 150% puts the loudest gameplay sample at -1.75 dBFS. Set 100 for the previous behaviour. */
+int   g_cfg_audio_master_gain = 150;
 int   g_cfg_audio_core1_pct = 50;    /* Old 3DS: syscore share for the audio thread (APT_SetAppCpuTimeLimit,
                                       * clamped 5..80). Default raised 30 -> 50 (#30): at 30% the software mixer got 46-72% of its
                                       * audio frames out on time at warps 4002/8491 (138-142 underruns per 150 frames), 50% removed the
@@ -507,6 +513,7 @@ static const CfgKey s_keys[] = {
     { "synth_unlock_mix",  CK_BOOL, CC_DEV, 0, &g_cfg_synth_unlock_mix },
     { "audio_prof",        CK_BOOL, CC_DEV, 0, &g_cfg_audio_prof },
     { "audio_core1_pct",   CK_INT,  CC_DEV, 0, &g_cfg_audio_core1_pct },
+    { "audio_master_gain", CK_CLAMP, CC_DEV, 0, &g_cfg_audio_master_gain, 100, 400 },
     { "amix_selftest",     CK_BOOL, CC_DEV, 0, &g_cfg_amix_selftest },
     /* stereo tuning terms (the menu exposes stereo_strength only) */
     { "stereo_z",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_z },
