@@ -27,6 +27,7 @@
 #if defined(PLATFORM_3DS) && defined(TUROK_VOICES)
 
 #include <3ds.h>
+#include <math.h>
 #include <string.h>
 
 #include "turok_voicepack.h"
@@ -40,10 +41,19 @@
 
 /*
  * Why 6 kHz. At unity pitch the N64's 4-tap kernel (resample_table[0]) is -0.3 dB at 2 kHz, -1.9 dB at 5.5 kHz and
- * -4.4 dB at 11 kHz. The DSP's resampler is flat, so the voices would sound brighter. libctru's one-pole low-pass
- * at 6 kHz (a one-pole design at the DSP's 32728 Hz) is -0.5, -2.7 and -5.5 dB at those frequencies: within 1.1 dB
- * of the N64 across the band, slightly darker. It is the value that matched Perfect Dark's tone on hardware.
+ * -4.4 dB at 11 kHz. The DSP's resampler is flat, so the voices would sound brighter. A one-pole low-pass at 6 kHz
+ * (at the DSP's 32728 Hz) is -0.5, -2.7 and -5.5 dB at those frequencies: within 1.1 dB of the N64 across the band,
+ * slightly darker.
+ *
+ * Why the filter is set with the custom call, not libctru's ndspChnIirMonoSetParamsLowPassFilter. Measured on an Old
+ * 3DS (a looping pack sample played with its aux send at 1.0 and the DSP's mix read back, vs the same samples decoded
+ * on the CPU): libctru 2.7.0's helper hands ndspChnIirMonoSetParamsCustomFilter (a0, a1, b0) = (1, 1-e, e) where a
+ * low-pass needs (1, -e, 1-e), e = exp(-2 pi f / 32728). The result is not a low-pass: it has a DC gain of about
+ * 0.19 and passes the top of the band, so every voice came out about 12 dB too quiet and thin (RMS 0.25x of the
+ * reference). (1, -e, 1-e) through the same custom call gives the one-pole's real response (0.93x of the filtered
+ * reference, the rest being the DSP resampler and clipping on a near-full-scale test loop).
  */
+static float s_toneE;           /* e = exp(-2 pi TONE_HZ / 32728), set once in turokVoiceInit */
 
 typedef struct {                /* one ndsp channel */
     int voice;                  /* synth voice playing on it, -1 = free */
@@ -122,7 +132,7 @@ static void play(int c, Voice *v)
     ndspChnSetAdpcmCoefs(ch, (u16 *)s->coefs);
     ndspChnSetRate(ch, v->rate);
     setMix(ch, &v->mix);
-    ndspChnIirMonoSetParamsLowPassFilter(ch, TONE_HZ);
+    ndspChnIirMonoSetParamsCustomFilter(ch, 1.0f, -s_toneE, 1.0f - s_toneE);
     ndspChnIirMonoSetEnable(ch, true);
 
     memset(k->wb, 0, sizeof k->wb);
@@ -211,6 +221,7 @@ int turokVoiceInit(const TurokVoicePack *pack, int outputRate)
 
     if (!audio3dsNdspReady()) return -1;
     s_pack = pack;
+    s_toneE = expf(-6.2831853f * TONE_HZ / 32728.0f);
     DSP_FlushDataCache(pack->image, pack->size);        /* the DSP reads the pack by DMA */
     for (c = 0; c < NUM_CHAN; c++) s_chan[c].voice = -1;
     for (i = 0; i < TUROK_VOICE_MAX; i++) s_voice[i].chan = -1;
