@@ -8769,8 +8769,10 @@ void CROMSoundElement__TakeFromElement(CROMSoundElement *pThis, CSoundElement *p
 #ifndef WIN32
 
 int g_turok_dodraw_bound = 0;   /* PORT: nNodes of the object currently in DoDraw — bounds pmtDrawMtxs[nNode] */
+#ifdef TUROK_NAN_CANARY   /* canary context only — see the block in CGameObjectInstance__DoDraw */
 int g_turok_cur_obj_type = -1;  /* PORT: type of the object whose node DL was most recently emitted (canary context) */
 int g_turok_cur_node = -1;
+#endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* DETTICK state hash (host only, TUROK_STATEHASH=1; default off = one cached-int test per instance).
  * Every instance CGameObjectInstance__Draw visits on a LOGIC-tick frame is folded (position, yaw,
@@ -11265,12 +11267,19 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 
 	pmFinal = &(pThis->pmtDrawMtxs[nNode]) ;
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && defined(TUROK_NAN_CANARY)
 	/* Source-side corruption canary: if the just-computed node matrix is NaN or wildly huge, the
 	 * subsequent G_MTX_MUL would multiply garbage into the shared modelview, corrupting the camera/
 	 * HUD for the rest of this frame's DL. Log it (with object+node) and sanitize to identity so it
 	 * cannot poison the modelview. mfProd1 feeds both the swoosh (mfFinal=mfProd1*mfParent) and the
-	 * normal path, so checking it per node covers the whole chain. */
+	 * normal path, so checking it per node covers the whole chain.
+	 *
+	 * ★ NOW OPT-IN (-DTUROK_NAN_CANARY=1, `make NAN_CANARY=1`; default OFF). It is a debug net, not a
+	 * behaviour: it costs 48 float compares and two global stores per drawn node per frame, and it has
+	 * never fired — 0 lines in the Old 3DS harness boot logs and 0 in every host golden scene, which is
+	 * the check to re-run before trusting a matrix-path change (docs/merge-evidence/scene-walk-2026-12.md). With
+	 * it off, a NaN that this used to sanitize to identity now reaches G_MTX_MUL instead; that is the
+	 * trade, and it is the same trade the shipping N64 build makes. */
 	g_turok_cur_obj_type = (int)CGameObjectInstance__TypeFlag(pThis); g_turok_cur_node = nNode;
 	{ int _i,_j,_bad=0; for(_i=0;_i<4;_i++)for(_j=0;_j<4;_j++){ float _v=mfProd1[_i][_j];
 	    if(_v!=_v || _v>1e8f || _v<-1e8f) _bad=1; }
