@@ -94,3 +94,28 @@ misses and culled-vs-kept records stayed at `hit=0 miss=0 staged_culled=0 staged
 do not drive. Any change here would have been validated on device alone, in the one area whose own
 comments already show subtle coupling (a kind-3 culled record's material is a placeholder for the
 deferred path, `geometry.c:2328-2329`). Zero measured gain against unbounded risk: not attempted.
+
+
+## Item 4 addendum — the `-mfpu=vfp -mtpcs-leaf-frame` half of the item: premise false, NOT added
+The item asked for "explicit `-mfpu=vfp -mtpcs-leaf-frame` flags matching sibling ports". Checked against the
+sibling ports on this machine, the premise does not hold, and the two flags are not the same kind of thing.
+
+- **No sibling port passes them.** `Makefile.3ds:60` here is `ARCH := -march=armv6k -mtune=mpcore
+  -mfloat-abi=hard -mtp=soft`; `/mnt/nas/Development/forsaken/Makefile.3ds:101` and
+  `/mnt/nas/Development/perfect_dark/Makefile.3ds:567` carry that same line (PD with spacing). The only
+  3DS makefile on this box with `-mtpcs-leaf-frame` is `music_visualizer/Makefile.3ds:65`, a different
+  codebase that also drops `-mtp=soft`. Adding the flags would move this port *away* from the two ports
+  whose harness contract this branch is ported from, not towards them.
+- **`-mfpu=vfp` is a no-op here.** `-Q --help=target` for the current ARCH line reports `-mfpu= auto`, and
+  `auto` already selects VFPv2 on armv6k with hard float. Recompiling `scene.c` with `-mfpu=vfp` added
+  produced a **byte-identical object** (`cmp` clean). It documents nothing the toolchain does not already
+  do, so it was not added.
+- **`-mtpcs-leaf-frame` is not a no-op, and that is the reason to leave it out.** It changes codegen on
+  every hot TU measured (instruction counts, `arm-none-eabi-objdump -d`): scene.c 8530 -> 8533,
+  geometry.c 4376 -> 4425, romstruc.c 10144 -> 10149, tgfx_common.c 3976 -> 4005. It is an APCS leaf-frame
+  hint, while this build has `-mapcs` and `-mtpcs-frame` disabled and compiles with
+  `-fomit-frame-pointer`, so the hint asks for a frame layout the build then undoes. A codegen change with
+  no measured benefit, no sibling precedent and a pixel-identity cost to re-verify is not a drive-by.
+
+Decision: item 4 ships as the modulo change only. If anyone wants the flags later, they need a device
+measurement and a fresh nine-scene golden run, not a flag sweep.
