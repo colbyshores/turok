@@ -30,6 +30,14 @@ void	CTextureLoader__Decompress(CTextureLoader *pThis, CCacheEntry **ppceTarget)
 
 /////////////////////////////////////////////////////////////////////////////
 
+#ifdef PLATFORM_PORT
+/* TUROK_NCSTATE (host): how many times the engine texture cache has been dropped. A pre-cull that
+ * skips a replay that the baseline ran would silently skip its invalidation too, and the next
+ * section sharing that texture set would skip a decode the baseline did — pixels can look identical
+ * while the decode work is not, so the count is what the oracle compares. */
+unsigned turok_tex_inval_count(void) { return s_texInvalidates; }
+#endif
+
 void CTextureLoader__InvalidateTextureCache()
 {
 #ifdef PLATFORM_PORT

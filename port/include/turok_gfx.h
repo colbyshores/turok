@@ -611,6 +611,20 @@ int tgfx_native_mesh_selected(TGfxMesh m);
 /* Union-AABB pre-cull: 1 = the box is wholly outside the view (every section inside it is
  * individually culled), 0 = not, -1 = untestable. See tgfx_common.c. */
 int tgfx_native_union_culled(const float *mn, const float *mx, int nv);
+/* NODECULL (B2): remember the state the LAST record of a run of wholly-culled sections would have
+ * left behind, so the batch that ends there still applies it. Call once per wholly-culled part,
+ * with the draw state that section would have staged; 0 = no room (same as a failed stage). The
+ * staged list itself is untouched. See the block comment at its definition. */
+int      tgfx_native_stage_state_tail(const TGfxDrawState *st);
+/* 1 while a per-record isolation probe (TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH) is armed;
+ * levers that remove records must not run under one, or the probe bisects a different stream. */
+int      tgfx_native_debug_isolation_active(void);
+int      tgfx_native_onlymesh_active(void);
+/* TUROK_NCSTATE (host only): the state oracle for the node pre-cull. See tgfx_common.c. */
+uint64_t tgfx_native_ncstate_batch_hash(void);
+unsigned tgfx_native_tail_applied(unsigned *recorded);
+uint64_t tgfx_native_ncstate_light_hash(void);
+void tgfx_native_ncstate_light_detail(unsigned *, unsigned *, unsigned *, unsigned *, unsigned *, uint64_t *);
 void     tgfx_native_replay(uint32_t idx, const float *mp);       /* called by the interpreter */
 void     tgfx_native_replay_all(void);   /* DL=0 finale: replay the staged list in order, no walk */
 void     tgfx_native_frame_open(void);   /* DL=0 PC frame-open (tgfx_frame.c; gfx_pc replacement) */

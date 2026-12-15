@@ -1223,9 +1223,179 @@ static void turokRetTrackers(uint32_t t[5])
 #define RET_COUNT(i)	((void) 0)
 #endif
 
+/* Is the retain replay-vs-slow-path check oracle (TUROK_RETAIN_CHECK=1) armed? The node pre-cull
+ * must not run under it: the check replays a retain hit, rewinds the records it staged and lets the
+ * slow path run to compare, so a pre-cull that staged nothing would have the check rewind records
+ * that were never staged and report a false MISMATCH. Reading it here also INITIALISES it, so the
+ * answer is right from the first DrawPart even when a DrawPart precedes the first retain replay
+ * (the lazy init in CGeometry__RetainReplay would otherwise still read -1 and let the lever through
+ * for the actor path while the retain path was being checked). Host-only diagnostic: the 3DS build
+ * has no s_ret_mode at all, so this is the accessor the shared gate uses instead of the variable. */
+static int turokRetainCheckOn(void)
+{
+#if !defined(PLATFORM_3DS)
+	if (s_ret_mode < 0)
+	{
+		const char *e = turokEnv(TENV_RETAIN_CHECK);
+		s_ret_mode = e ? atoi(e) : 0;
+	}
+	return s_ret_mode == 1;
+#else
+	return 0;
+#endif
+}
+
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+/* ════════════════════════════════════════════════════════════════════════════════
+ * TUROK_NCSTATE — the host state oracle for the node pre-cull (review of 0fc236c).
+ *
+ * The pixel goldens compare what a frame LOOKS like. They cannot see state that is overwritten
+ * before the next draw, and that is exactly where a change like this lever's could hide: the state
+ * a gfx task leaves behind at its end, the light-coefficient cache, the engine tracker mirrors,
+ * the texture-cache invalidations and the cart-cache LRU touch order. The reviewer was right that
+ * "identical pixels" was not evidence about those.
+ *
+ * One hash per frame, printed as `[ncstate] f=N h=...`. The A/B is the same binary run twice on a
+ * deterministic dettick scene with TUROK_NODECULL=0 and =1: the [ncstate] streams must be
+ * identical, or the lever changed observable state that the pixels happen not to show. Same-binary
+ * on purpose — a cross-binary A/B moves texture-handle positions and heap layout, which fakes
+ * differences in precisely this state (the same reason TUROK_P1DEFER is a runtime knob).
+ *
+ * What is deliberately NOT in the hash: the staged record count and the stagehash. The lever removes
+ * culled records from the stream by design, so those differ on purpose; what must not differ is what
+ * the renderer is left holding.
+ * ══════════════════════════════════════════════════════════════════════════════ */
+/* 0 = off, 1 = one fingerprint line per frame, 2 = plus the per-component detail (so a divergence
+ * names its cause instead of only its presence). */
+static int turok_ncstate_on(void)
+{
+	static int s = -1;
+	if (s < 0)
+	{
+		const char *e = getenv("TUROK_NCSTATE");
+		s = (e && e[0] != '0') ? ((e[0] == '2') ? 2 : 1) : 0;
+	}
+	return s;
+}
+
+static uint64_t nc_hash_mix(uint64_t h, uint32_t v)
+{
+	int i;
+	for (i = 0; i < 4; i++) { h ^= (v >> (i * 8)) & 0xFFu; h *= 1099511628211ull; }
+	return h;
+}
+
+/* LRU touch order, sampled at the sites this lever can change. A missing or extra ResetAge is the
+ * failure mode; the order of touches is what the eviction policy reads. */
+static uint64_t s_nc_lru = 14695981039346656037ull;
+static void turokLruNote(const CCacheEntry *e)
+{
+	if (!turok_ncstate_on()) return;
+	s_nc_lru = nc_hash_mix(s_nc_lru, (uint32_t) (uintptr_t) e);
+}
+#define LRU_NOTE(e)	turokLruNote(e)
+
+/* TUROK_NCBREAK=1 — the batch-boundary instrument. The host runs ONE gfx task per frame, so a
+ * batch never ends in the middle of the world and the census's "0/616 batches end on a culled
+ * record" says nothing about the multi-task frames the device has. Ending the batch after every
+ * DrawPart makes every wholly-culled part a batch-final, which is exactly the case the state tail
+ * exists for: run the ncstate A/B with this on and the tail is exercised thousands of times per
+ * frame instead of never. It reorders draws (pixels will differ from a normal run) — it is an
+ * instrument for the STATE oracle, not a render mode, and both arms get it identically. */
+static int turok_ncbreak_on(void)
+{
+	static int s = -1;
+	if (s < 0) s = getenv("TUROK_NCBREAK") ? 1 : 0;
+	return s;
+}
+
+/* Fold the tracker mirrors at the end of every DrawPart, not only at frame end. A stale mirror that
+ * the next section overwrites is invisible in a frame-end sample, and "the next section overwrites
+ * it" is exactly the assumption the cull pass is not allowed to make: an inheriting stage site reads
+ * the mirrors between the two. This is what makes the oracle sensitive to a mirror the cull pass
+ * forgot to restore, wherever in the frame it happened. */
+static uint64_t s_nc_trk = 14695981039346656037ull;
+static void turok_ncstate_part_end(void)
+{
+	int i;
+	if (!turok_ncstate_on()) return;
+	s_nc_trk = nc_hash_mix(s_nc_trk, (uint32_t) current_render_mode);
+	s_nc_trk = nc_hash_mix(s_nc_trk, (uint32_t) current_combine_mode);
+	s_nc_trk = nc_hash_mix(s_nc_trk, tgfx_native_geom_mode());
+	s_nc_trk = nc_hash_mix(s_nc_trk, (uint32_t) s_dl_ac_thresh);
+	for (i = 0; i < 4; i++)
+	{
+		s_nc_trk = nc_hash_mix(s_nc_trk, s_turokSecPrim[i]);
+		s_nc_trk = nc_hash_mix(s_nc_trk, s_turokSecEnv[i]);
+	}
+}
+
+/* Coverage evidence: a lever that never meets a kind-2 (transparent/intersect) slot in a wholly-
+ * culled part has not been tested on kind 2, whatever the fingerprint says. */
+unsigned g_nc_kind2, g_nc_parts, g_nc_kind2_replay;
+
+extern unsigned turok_tex_inval_count(void);
+extern ROMAddress *rp_current_textureset;
+
+void turok_ncstate_frame_end(uint32_t frameNo)
+{
+	uint64_t h = 14695981039346656037ull, bh, lh, lru;
+	int i;
+	unsigned tailAp, tailRec, lgen = 0, llightn = 0, ldirty = 0, lvalid = 0, lnl = 0;
+	uint64_t lcoeff = 0;
+
+	if (!turok_ncstate_on()) return;
+	h = nc_hash_mix(h, (uint32_t) current_render_mode);
+	h = nc_hash_mix(h, (uint32_t) current_combine_mode);
+	h = nc_hash_mix(h, (uint32_t) s_native_staged_rm);
+	h = nc_hash_mix(h, tgfx_native_geom_mode());
+	h = nc_hash_mix(h, (uint32_t) s_dl_ac_thresh);
+	for (i = 0; i < 4; i++)
+	{
+		h = nc_hash_mix(h, s_turokSecPrim[i]);
+		h = nc_hash_mix(h, s_turokSecEnv[i]);
+	}
+	bh = tgfx_native_ncstate_batch_hash();		/* what each batch left in the backend */
+	lh = tgfx_native_ncstate_light_hash();		/* the light-coefficient cache, incl. its flags */
+	lru = s_nc_lru; s_nc_lru = 14695981039346656037ull;
+	h = nc_hash_mix(h, (uint32_t) bh);	h = nc_hash_mix(h, (uint32_t) (bh >> 32));
+	h = nc_hash_mix(h, (uint32_t) lh);	h = nc_hash_mix(h, (uint32_t) (lh >> 32));
+	h = nc_hash_mix(h, (uint32_t) s_nc_trk);	s_nc_trk = 14695981039346656037ull;
+	h = nc_hash_mix(h, (uint32_t) lru);
+	h = nc_hash_mix(h, turok_tex_inval_count());
+	h = nc_hash_mix(h, rp_current_textureset ? 1u : 0u);
+	/* The tail counters are printed as evidence that the path is live, but they are NOT folded
+	 * into the hash: the OFF arm never records one, so folding them in would compare the lever's
+	 * bookkeeping instead of the state the renderer is left holding. */
+	tailAp = tgfx_native_tail_applied(&tailRec);
+	if (turok_ncstate_on() >= 2)
+	{	/* a divergence names its cause, not just its presence */
+		tgfx_native_ncstate_light_detail(&lgen, &llightn, &ldirty, &lvalid, &lnl, &lcoeff);
+		fprintf(stderr, "[ncstate] f=%u h=%016llx tails=%u/%u inval=%u"
+				" trk=%x/%x/%x/%x/%x pe=%x/%x bh=%016llx lh=%016llx lru=%016llx kind2=%u/%u parts=%u"
+				" L[gen=%u lightn=%u dirty=%u valid=%u nl=%u c=%016llx]\n",
+				(unsigned) frameNo, (unsigned long long) h, tailAp, tailRec, turok_tex_inval_count(),
+				(unsigned) current_render_mode, (unsigned) current_combine_mode,
+				(unsigned) s_native_staged_rm, tgfx_native_geom_mode(), (unsigned) s_dl_ac_thresh,
+				(unsigned) s_turokSecPrim[0], (unsigned) s_turokSecEnv[0],
+				(unsigned long long) bh, (unsigned long long) lh, (unsigned long long) lru,
+				g_nc_kind2, g_nc_kind2_replay, g_nc_parts,
+				lgen, llightn, ldirty, lvalid, lnl, lcoeff);
+	}
+	else
+		fprintf(stderr, "[ncstate] f=%u h=%016llx\n", (unsigned) frameNo, (unsigned long long) h);
+}
+#endif /* PLATFORM_PORT && !PLATFORM_3DS: TUROK_NCSTATE */
+
+#if defined(PLATFORM_3DS)
+#define LRU_NOTE(e)	((void) 0)
+#endif
+
 #ifdef PLATFORM_PORT
+static int turokSectCheckOn(void);      /* defined with the section-replay cache below */
+
 /* ──────────────────────────────────────────────────────────────────────────────
- * NODECULL — node/part union-AABB pre-replay cull (SPEC_HOTLOOP_NEXT item 2; cfg `nodecull`,
+ * NODECULL — node/part union-AABB pre-replay cull (SPEC_HOTLOOP_NEXT item 1; cfg `nodecull`,
  * default 0, same-binary A/B lever; device bake knob TUROK_HW_NODECULL). The TUROK_NODECENSUS
  * census (previous commit) measured 25-49 % of section replay calls in heavy scenes running
  * under a part whose union AABB is wholly outside the view, and proved the union verdict implies
@@ -1235,6 +1405,13 @@ static void turokRetTrackers(uint32_t t[5])
  * culled retain replay skips its stage loop (its post-loop tracker restore already matches the
  * baseline). Never runs during a WORLD-RETAIN capture or an fx mode (both need real staging).
  * ────────────────────────────────────────────────────────────────────────────── */
+/* Cost when OFF (the shipped default): one load of g_cfg_nodecull, one load of a cached static,
+ * two compares and a predictable not-taken branch, once per DrawPart (~76/frame) and once per
+ * retain replay. It is NOT compiled out on the device on purpose: the lever has to be switchable
+ * inside ONE binary, because a cross-binary device A/B moves texture-handle positions and heap
+ * layout, which fakes differences in exactly the state this lever changes. The census/profile work
+ * saw no measurable cost at the default; if that ever changes, the check can be hoisted to the
+ * frame rather than the part, not removed. */
 static int turokNodeCullOn(void)
 {
 	extern int g_cfg_nodecull;
@@ -1244,10 +1421,29 @@ static int turokNodeCullOn(void)
 #ifdef PLATFORM_3DS
 		s_env = 0;
 #else
-		s_env = getenv("TUROK_NODECULL") ? 1 : 0;
+		/* ★ Value, not presence: `TUROK_NODECULL=0` must mean OFF. The first version tested the
+		 * pointer, so setting it to 0 turned the lever ON — which silently made an "OFF" arm an
+		 * "ON" arm in any A/B that spelled the knob out. An EMPTY value is OFF too: a harness that
+		 * expands `TUROK_NODECULL=$MAYBE_UNSET` would otherwise turn the lever on by accident. */
+		{ const char *e = getenv("TUROK_NODECULL"); s_env = (e && e[0] != '\0' && e[0] != '0') ? 1 : 0; }
 #endif
 	}
-	return g_cfg_nodecull || s_env;
+	if (!g_cfg_nodecull && !s_env)
+		return 0;
+	/* ★ The lever removes staged records, so it must not run while an instrument is reading that
+	 * stream by position or comparing it against the slow path:
+	 *  - TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH bisect a frame by RECORD INDEX; removing
+	 *    records moves every index after the removal, so the probe would compare two different
+	 *    streams (this is why the isolation probes and the lever are mutually exclusive rather
+	 *    than merely noisy);
+	 *  - TUROK_SECT_CHECK=1 / TUROK_RETAIN_CHECK=1 replay a section, rewind it and run the slow
+	 *    path to compare. The cull pass never reaches DrawSection, so their coverage would vanish
+	 *    silently — and the retain check would rewind records the replay no longer staged and
+	 *    report a false MISMATCH.
+	 * Both are host diagnostics; the shipped path is unaffected either way. */
+	if (tgfx_native_debug_isolation_active() || turokRetainCheckOn() || turokSectCheckOn())
+		return 0;
+	return 1;
 }
 
 /* Union of one part's section mesh bounds (node-local space — the space the stage-time MP maps).
@@ -1312,7 +1508,28 @@ static int turokRetainPreCull(const RetSlot *s)
 			if (smx[k] > mx[k]) mx[k] = smx[k];
 		}
 	}
-	return tgfx_native_union_culled(mn, mx, minNv) == 1;
+	if (tgfx_native_union_culled(mn, mx, minNv) != 1)
+		return 0;
+	/* M2 (review of 0fc236c), retain path: every stage the skipped loop would have made published
+	 * the light state at its own moment, and the coefficient cache is keyed to that moment. ONE
+	 * call here is equivalent to one per section — publish is cap-once, and nothing between two of
+	 * the baseline's stages dirties the cache — but it has to happen, or a publish the baseline did
+	 * after a matrix change never happens and every later republish is off by one. The ncstate
+	 * oracle caught exactly this: s_pub_gen ran one short per frame with the loop skipped. */
+	turok_native_publish_lights();
+	/* B2 (review of 0fc236c): the stage loop this skips staged one record per captured section,
+	 * and the LAST of them is the state that outlives the batch when this replay is the last thing
+	 * the gfx task staged. Hand tgfx_common that state — built exactly as the loop built it — so
+	 * the batch-final state does not silently come from an earlier record. */
+	{
+		const RetSect	*r = &s->sect[s->nsect - 1];
+		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
+
+		tgfx_drawstate_apply_rendermode(&ds, r->rm);
+		ds.gf = r->gf;
+		tgfx_native_stage_state_tail(&ds);
+	}
+	return 1;
 }
 #endif /* PLATFORM_PORT: NODECULL part 1 */
 
@@ -1690,7 +1907,10 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	/* hit: the slow path's side effects, in its order */
 	n0 = tgfx_native_staged_count();
 	for (i = 0; i < s->nce; i++)
+	{
 		CCacheEntry__ResetAge(s->ce[i]);
+		LRU_NOTE(s->ce[i]);
+	}
 	pThis->m_pceObjectIndex = s->ce[0];
 	pThis->m_Geometry.m_pceTextureSetsIndex = pceTextureSetsIndex;
 	pThis->m_Geometry.m_pceGeometry = s->ce[1];
@@ -1950,6 +2170,24 @@ static unsigned	s_sec_n[8];					/* calls, hit, capture, staged hit, mismatch, mi
 #define SEC_COUNT(i)	((void) 0)
 #endif
 
+/* Is the replay-vs-slow-path check oracle (TUROK_SECT_CHECK=1) armed? The node pre-cull answers
+ * sections without ever reaching DrawSection, so under the check it would silently remove those
+ * sections from the oracle's coverage; the gate keeps the oracle meaning what it says. Reading it
+ * here also initialises it, so the answer is right from the first DrawPart. */
+static int turokSectCheckOn(void)
+{
+#if !defined(PLATFORM_3DS)
+	if (s_sec_mode < 0)
+	{
+		const char *e = turokEnv(TENV_SECT_CHECK);
+		s_sec_mode = e ? atoi(e) : 0;
+	}
+	return s_sec_mode == 1;
+#else
+	return 0;
+#endif
+}
+
 /* TUROK_P1DEFER=0 turns the item 1 deferral off IN THE SAME BINARY, so the before/after comparison is
  * layout-controlled: a cross-binary comparison is not sound here, because texture handles are
  * allocated positions and any code change that moves a static shifts them. */
@@ -2061,6 +2299,7 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 	if (s->textured)
 	{
 		CCacheEntry__ResetAge(s->ce);
+		LRU_NOTE(s->ce);
 		g->m_TextureLoader.m_pceTextureSet = s->ce;
 		/* ★ A DEFERRED (kind 3) replay decodes nothing, so it must not drop the engine texture cache.
 		 * The drop (rp_current_textureset = NULL, g_turok_native_tex = TGFX_NULL) exists to stop a later
@@ -2105,6 +2344,9 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 		if (idx)
 			turokStageTally();
 	}
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	if (s->kind == 2) g_nc_kind2_replay++;
+#endif
 	s_dl_ac_thresh = s->ac_out;
 	return idx;
 }
@@ -2114,24 +2356,53 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 /* The side-effect-preserving pass for a wholly-culled part. Returns 0 if any section cannot be
  * answered from its replay slot (caller then runs the normal loop for the whole part — all-or-
  * nothing keeps the fallback simple and the slow path defers culled sections cheaply anyway);
- * 1 if the whole part was handled. Side effects mirror turokSectReplay's order and content
- * minus the staging: texture-set ResetAge + loader stamp (LRU order is observable), engine
- * tracker mirrors (what the inheriting stage sites read), s_dl_ac_thresh, slot liveness. The
- * mesh/tex hash checks are deliberately skipped: the union verdict came from the live bounds of
- * these same meshes, and a mesh whose hash changed is morphed or re-decoded — either way it is
- * out of view this frame and its slot re-captures when it is next visible. The kind-1 replay's
- * InvalidateTextureCache is also skipped, for the reason documented on the kind-3 path: a pass
- * that decodes nothing cannot have made the published handle stale. */
+ * 1 if the whole part was handled.
+ *
+ * It is TWO passes on purpose (M4, review of 0fc236c). Pass 1 only reads: if any section cannot be
+ * answered from its slot, the pass bails having touched nothing, and the caller's normal loop starts
+ * from the same state the baseline would have. The first version mutated as it walked, so a part that
+ * bailed on its 5th section had already moved the tracker mirrors, the LRU age, the loader stamps and
+ * s_dl_ac_thresh for the first four — and then the normal loop ran over those sections again.
+ * Pass 2 applies the side effects in turokSectReplay's order.
+ *
+ * What pass 1 validates (M1) is what turokSectReplay validates, and for the same reason: a slot that
+ * no longer describes its section must fall back, not be answered from stale bytes. That means the
+ * mesh handle and content hash, and for a kind-1 slot the texture content hash and liveness; for a
+ * kind-3 slot the hoisted cull re-test (the slot is only replayable while the section is still out of
+ * view). The earlier version argued that a mesh whose hash changed is out of view anyway and skipped
+ * these; that is a guess about the next frame, not a check of this one, and the checks are table
+ * lookups.
+ *
+ * The key's ac bit is simulated per section (also M4): CGeometry__DrawSection rebuilds k1 from the
+ * LIVE s_dl_ac_thresh for every section, so section c's key carries what section c-1's replay left
+ * behind, not what this part started with. Pass 1 walks the same chain.
+ *
+ * What pass 2 applies (B1, M2, M3) is what turokSectReplay applies:
+ *  - ResetAge + loader stamp for a textured slot, and the engine texture-cache drop for every kind
+ *    except a deferred kind-3 replay (M3) — kind 2 is the transparent/intersect skip, which happens
+ *    AFTER the texture load, so its baseline replay did drop the cache;
+ *  - the combine/prim/env mirrors for EVERY kind, kind 2 included (B1) — turokSectReplay restores
+ *    them before its kind guard, and an inheriting stage site reads them;
+ *  - the render-mode/geometry mirrors and the light publish for kind 1/3 (M2): the baseline's culled
+ *    record published the light state at its own stage moment, and the coefficient cache is keyed to
+ *    that moment, so skipping the publish moves when a later draw recomputes. publish is cap-once,
+ *    so this is a flag test in the common case;
+ *  - s_dl_ac_thresh and slot liveness.
+ * Finally the batch-final state tail (B2): the records this pass removed are gone from the stream, so
+ * tgfx_common is handed the state the last of them would have carried, to apply if and only if the
+ * batch ends there.
+ */
 static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *pCache,
                              BOOL Inter, BOOL Better, int nFrame)
 {
 	CIndexedSet	isSection;
 	void		*pbSection;
 	CGameSection	*g;
-	SecSlot		*s;
-	uint32_t	k0, k1, now;
+	SecSlot		*s, *sTail = NULL;
+	uint32_t	k0, k1, k1sec, now, acSim;
 	int32_t		fe;
 	int		cSection, nSections = CIndexedSet__GetBlockCount(isPart);
+	TGfxDrawState	ds;
 	extern int g_turok_tex_anim_frame;
 
 	(void) pThis; (void) pCache;
@@ -2143,48 +2414,103 @@ static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *
 		| (draw_intersect_geometry ? 32u : 0u) | (s_dl_ac_thresh ? 64u : 0u) | (nFrame < 0 ? 128u : 0u);
 	fe = (nFrame < 0) ? g_turok_tex_anim_frame : nFrame;
 	now = tgfx_native_frame_no();
+
+	/* ── pass 1: validate everything, touch nothing ── */
+	acSim = (uint32_t) s_dl_ac_thresh;
 	for (cSection = 0; cSection < nSections; cSection++)
 	{
 		pbSection = CIndexedSet__GetBlock(isPart, cSection);
 		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
 		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
-		if (g->m_tgfxFast)
+		if (!g->m_tgfxFast)
 		{
-			s = &s_sec_pool[g->m_tgfxFast - 1];
-			if (s->owner != g || s->k0 != k0 || s->k1 != k1 || (s->multi && s->frame != fe)
-				|| (s->textured && (s->ce->m_Allocated != CACHEENTRY_ALLOCATED
-					|| s->ce->m_rpAddress != s->ce_addr || s->ce->m_Compressed
-					|| !s->ce->m_InHashTable)))
+			/* uncached section: the baseline would run the slow path (decode + defer-capture).
+			 * Hand the whole part back — nothing has been touched yet. */
+			CIndexedSet__Destruct(&isSection);
+			return 0;
+		}
+		s = &s_sec_pool[g->m_tgfxFast - 1];
+		k1sec = (k1 & ~64u) | (acSim ? 64u : 0u);
+		if (s->owner != g || s->k0 != k0 || s->k1 != k1sec || (s->multi && s->frame != fe)
+			|| (s->textured && (s->ce->m_Allocated != CACHEENTRY_ALLOCATED
+				|| s->ce->m_rpAddress != s->ce_addr || s->ce->m_Compressed
+				|| !s->ce->m_InHashTable)))
+		{
+			CIndexedSet__Destruct(&isSection);
+			return 0;
+		}
+		if (s->kind == 1 || s->kind == 3)
+		{
+			if ((DWORD) s->mesh != g->m_tgfxMesh || tgfx_mesh_hash(s->mesh) != s->mesh_hash)
 			{
 				CIndexedSet__Destruct(&isSection);
 				return 0;
 			}
-			if (s->textured)
+			if (s->kind == 3)
 			{
-				CCacheEntry__ResetAge(s->ce);
-				g->m_TextureLoader.m_pceTextureSet = s->ce;
+				/* The deferred slot replays only while the section stays out of view; the union
+				 * verdict already implies that for every section inside it, so this is a re-check
+				 * of the same hoisted test, not extra work the baseline avoided. */
+				if (!tgfx_native_pretest_culled(s->mesh))
+				{
+					CIndexedSet__Destruct(&isSection);
+					return 0;
+				}
 			}
-			if (s->kind == 1 || s->kind == 3)
+			else if (s->tex && (tgfx_tex_hash(s->tex) != s->tex_hash || !tgfx_tex_alive(s->tex)))
 			{
-				current_combine_mode = s->cur_cc;
-				memcpy(s_turokSecPrim, s->prim, 4);
-				memcpy(s_turokSecEnv, s->env, 4);
-				current_render_mode = s->cur_rm;
-				s_native_staged_rm = s->staged_rm;
-				turok_native_walk_render_mode(s->staged_rm);
-				turok_native_walk_geometry_mode(RET_GEOM_MASK, s->geom);
+				CIndexedSet__Destruct(&isSection);
+				return 0;
 			}
-			s_dl_ac_thresh = s->ac_out;
-			s->last_frame = now;
+			sTail = s;	/* last kind-1/3 section wins: it staged the last removed record */
 		}
-		else
-		{
-			/* uncached section: baseline would run the slow path (decode + defer-capture).
-			 * Hand it back — the normal loop answers this part the baseline way. */
-			CIndexedSet__Destruct(&isSection);
-			return 0;
-		}
+		acSim = (uint32_t) s->ac_out;
 		CIndexedSet__Destruct(&isSection);
+	}
+
+	/* ── pass 2: the side effects, in the baseline's order ── */
+	for (cSection = 0; cSection < nSections; cSection++)
+	{
+		pbSection = CIndexedSet__GetBlock(isPart, cSection);
+		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
+		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
+		s = &s_sec_pool[g->m_tgfxFast - 1];
+		if (s->textured)
+		{
+			CCacheEntry__ResetAge(s->ce);
+			LRU_NOTE(s->ce);
+			g->m_TextureLoader.m_pceTextureSet = s->ce;
+			if (s->kind != 3 || turokSecInvalLegacy())
+				CTextureLoader__InvalidateTextureCache();
+		}
+		current_combine_mode = s->cur_cc;
+		memcpy(s_turokSecPrim, s->prim, 4);
+		memcpy(s_turokSecEnv, s->env, 4);
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+		if (s->kind == 2) g_nc_kind2++;
+#endif
+		if (s->kind == 1 || s->kind == 3)
+		{
+			current_render_mode = s->cur_rm;
+			s_native_staged_rm = s->staged_rm;
+			turok_native_walk_render_mode(s->staged_rm);
+			turok_native_walk_geometry_mode(RET_GEOM_MASK, s->geom);
+			turok_native_publish_lights();
+		}
+		s_dl_ac_thresh = s->ac_out;
+		s->last_frame = now;
+		CIndexedSet__Destruct(&isSection);
+	}
+
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	g_nc_parts++;
+#endif
+	if (sTail)
+	{
+		ds = *tgfx_drawstate_get_frame();
+		tgfx_drawstate_apply_rendermode(&ds, sTail->rm);
+		ds.gf = sTail->gf;
+		tgfx_native_stage_state_tail(&ds);
 	}
 	return 1;
 }
@@ -2302,6 +2628,15 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 			}
 #endif
 
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+			/* TUROK_NCBREAK: close the gfx task here (see turok_ncbreak_on). */
+			if (turok_ncbreak_on())
+				tgfx_native_replay_all();
+#endif
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+			if (turok_ncstate_on())
+				turok_ncstate_part_end();
+#endif
 			CIndexedSet__Destruct(&isParts);
 			CIndexedSet__Destruct(&isPart);
 		}
