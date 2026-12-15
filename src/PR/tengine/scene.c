@@ -4,6 +4,17 @@
 #ifdef PLATFORM_PORT
 extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #endif
+/* Host-only diagnostics: the env-driven oracles, censuses and stats (TUROK_COLLLIST_*, TUROK_LISTCAP,
+ * TUROK_INSTSCAN_CENSUS, TUROK_COLLSCAN_*). The 3DS has no environment, so none of it can run there, and compiling it
+ * in cost ~12 KB of text, ~20 KB of BSS, 28 double-precision instructions and a load-and-branch per instance in
+ * CScene__DrawInstances, a loop the PMU pass found instruction-fetch bound (docs/audit/AUDIT_O3DS_SONNET_2026-12-15.md,
+ * F2). SCENE_DIAG(stmt) is the one-line form at a use site and compiles to nothing off the host. */
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#define SCENE_HOST_DIAG 1
+#define SCENE_DIAG(stmt) do { stmt; } while (0)
+#else
+#define SCENE_DIAG(stmt) do { } while (0)
+#endif
 #include "scene.h"
 #include "turok_hwinstr.h"
 #include "cartdir.h"
@@ -2706,6 +2717,7 @@ static int				s_collSnapCount = 0;
 static int				s_collSnapValid = 0;
 static CBoundsRect		s_collSnapRect;
 
+#ifdef SCENE_HOST_DIAG
 /* host instrumentation counters (only touched when the matching env is set) */
 static unsigned long	s_collBuilds = 0, s_collReplays = 0, s_collFallbacks = 0;
 static unsigned long	s_collOracleCompares = 0, s_collOracleMismatches = 0, s_collOracleStale = 0;
@@ -2779,9 +2791,6 @@ static void coll_cap_observe(CScene *pThis)
 	}
 }
 
-/* Record the grid sections the tick's build just requested. pRect is the anim rect the build
- * used. Invalidates the snapshot (so the old path runs) if the grid directory is unavailable,
- * the count would exceed capacity, or any requested section came back non-resident. */
 /* Independent oracle reference (host, TUROK_COLLLIST_ORACLE): the lists as the TICK's build left them, captured
  * at the end of that build. The old comparison copied the live lists twice and compared the copies with each
  * other, so it could not fail. This one is the baseline's own behaviour: the old render-only path restored
@@ -2798,7 +2807,11 @@ static void coll_oracle_capture(CScene *pThis)
 	memcpy(s_orcAnim, pThis->m_pActiveAnimInstances, s_orcN[2] * sizeof(s_orcAnim[0]));
 	s_orcValid = 1;
 }
+#endif /* SCENE_HOST_DIAG */
 
+/* Record the grid sections the tick's build just requested. pRect is the anim rect the build
+ * used. Invalidates the snapshot (so the old path runs) if the grid directory is unavailable,
+ * the count would exceed capacity, or any requested section came back non-resident. */
 static void coll_snap_record(CScene *pThis, CBoundsRect *pRect)
 {
 	CGameGridBounds	**pGridBounds;
@@ -2879,6 +2892,7 @@ static int coll_snap_replay(CScene *pThis)
 	return ok;
 }
 
+#ifdef SCENE_HOST_DIAG
 static int coll_lists_differ(int nA, void **a, int nB, void **b)
 {
 	int c, n = (nA > nB) ? nA : nB;
@@ -2953,6 +2967,7 @@ static void coll_oracle(CScene *pThis, CUnindexedSet *pusAnimInstances,
 		exit(1);
 	}
 }
+#endif /* SCENE_HOST_DIAG */
 #endif /* PLATFORM_PORT */
 
 void CScene__Draw(CScene *pThis, Gfx **ppDLP)
@@ -3016,7 +3031,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			int					nInstances, nStaticEvents, nActiveAnim;
 			CBoundsRect			drawAnimRect = anim_bounds_rect;
 
-			coll_instr_init();
+			SCENE_DIAG(coll_instr_init());
 
 			if (game_frame_number == 0)
 				s_collSnapValid = 0;   /* level start: drop the previous level's snapshot */
@@ -3025,10 +3040,10 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			{
 				s_tickAnimRect = anim_bounds_rect;
 				CScene__BuildInstanceCollisionList(pThis, &usInstances);
-				s_collBuilds++;
-				coll_cap_observe(pThis);
+				SCENE_DIAG(s_collBuilds++);
+				SCENE_DIAG(coll_cap_observe(pThis));
 				coll_snap_record(pThis, &s_tickAnimRect);
-				if (s_oracleEnabled) coll_oracle_capture(pThis);
+				SCENE_DIAG(if (s_oracleEnabled) coll_oracle_capture(pThis));
 			}
 			else if (game_frame_number)
 			{
@@ -3037,11 +3052,11 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 					/* every grid section the tick requested is still resident at the same cache
 					 * entry and data pointer, so the lists the tick built are still valid: keep
 					 * them, no rebuild and no array save/restore this present. */
-					s_collReplays++;
+					SCENE_DIAG(s_collReplays++);
 				}
 				else
 				{
-					s_collFallbacks++;
+					SCENE_DIAG(s_collFallbacks++);
 					nInstances = pThis->m_nInstances;
 					nStaticEvents = pThis->m_nStaticEventsInstances;
 					nActiveAnim = pThis->m_nActiveAnimInstances;
@@ -3061,8 +3076,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 					memcpy(pThis->m_pActiveAnimInstances, s_pActiveAnim, nActiveAnim * sizeof(s_pActiveAnim[0]));
 				}
 
-				if (s_oracleEnabled)
-					coll_oracle(pThis, &usInstances, s_tickAnimRect, drawAnimRect);
+				SCENE_DIAG(if (s_oracleEnabled) coll_oracle(pThis, &usInstances, s_tickAnimRect, drawAnimRect));
 			}
 		}
 #else
@@ -3351,7 +3365,7 @@ void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
 }
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#ifdef SCENE_HOST_DIAG
 /* #12 census (host-only, TUROK_INSTSCAN_CENSUS=1): quantify how much of the animated-instance stride
  * the FIRST cheap test of CScene__DrawInstances (pInst->m_pceObjectInfo == NULL) actually skips, so a
  * compact level-owned side list can be judged against the full indexed walk. Observational only: it
@@ -3412,7 +3426,7 @@ static void instscan_instr_init(void)
 #define IS_CENSUS(stmt) do { if (s_isCensusEnabled) { stmt; } } while (0)
 #else
 #define IS_CENSUS(stmt) do { } while (0)
-#endif /* PLATFORM_PORT */
+#endif /* SCENE_HOST_DIAG */
 
 void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 {
@@ -3426,7 +3440,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#ifdef SCENE_HOST_DIAG
 	instscan_instr_init();
 	IS_CENSUS({ s_isPresents++; s_isTotalSum += (unsigned long)nInstances;
 	            s_isWalkSum += (unsigned long)(nInstances > 0 ? nInstances - 1 : 0); });
@@ -4115,11 +4129,13 @@ static int			s_csSceneResetSeen = 0;
 static int			s_csLevelGen = 0;
 static int			s_csLastFrame = -1;
 
+#ifdef SCENE_HOST_DIAG
 /* census / oracle counters */
 static unsigned long s_csCandSum = 0, s_csTotalSum = 0;
 static unsigned long s_csBuilds = 0, s_csCellHits = 0, s_csCellBuilds = 0, s_csFullScans = 0, s_csSkips = 0;
 static unsigned long s_csOracleCompares = 0, s_csOracleMismatches = 0;
 static int s_csOracleEnabled = -1, s_csStatsEnabled = -1, s_csSelfTest = -1;
+#endif
 
 static void collscan_free_cell(CollScanCell *c)
 {
@@ -4136,6 +4152,7 @@ static void collscan_reset(void)
 	s_csLevelGen++;
 }
 
+#ifdef SCENE_HOST_DIAG
 static int collscan_env_on(const char *name)
 {
 	extern char *getenv(const char*);
@@ -4172,6 +4189,7 @@ static void collscan_instr_init(void)
 		if (s_csStatsEnabled)  atexit(collscan_census_atexit);
 	}
 }
+#endif /* SCENE_HOST_DIAG */
 
 /* Evaluate the static predicate for one grid section and append matches (ascending slot order) to the
  * caller's collision / static-events output arrays. useFull!=0 scans every slot 0..nStatInsts-1 (the
@@ -4239,7 +4257,7 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 		if (cell->data == data && cell->gridIndex == gridIndex && cell->levelGen == s_csLevelGen
 			&& cell->nTotal == nStatInsts)   /* review: a cell built for another static count can never be reused */
 		{
-			s_csCellHits++;
+			SCENE_DIAG(s_csCellHits++);
 			if (cell->nCand < 0) { *pUseFull = 1; *ppCand = NULL; *pnCand = 0; return; }   /* memoized full-scan decision */
 			*pUseFull = 0; *ppCand = cell->cand; *pnCand = cell->nCand;
 			return;
@@ -4264,7 +4282,7 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 		if (cell->cand || cell->data) collscan_free_cell(cell);
 		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
 		cell->cand = NULL; cell->nCand = -1; cell->nTotal = nStatInsts;
-		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; SCENE_DIAG(s_csFullScans++);
 		return;
 	}
 	/* nothing can ever qualify -> empty cell, scan nothing */
@@ -4273,7 +4291,7 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 		if (cell->cand || cell->data) collscan_free_cell(cell);
 		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
 		cell->cand = NULL; cell->nCand = 0; cell->nTotal = nStatInsts;
-		s_csSkips++;
+		SCENE_DIAG(s_csSkips++);
 		*pUseFull = 0; *ppCand = NULL; *pnCand = 0;
 		return;
 	}
@@ -4281,14 +4299,14 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 	if (s_csBytes + (int)(n * sizeof(int)) > COLLSCAN_TABLE_CAP)
 	{
 		if (cell->cand || cell->data) collscan_free_cell(cell);
-		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; SCENE_DIAG(s_csFullScans++);
 		return;
 	}
 	arr = (int*) malloc((size_t) n * sizeof(int));
 	if (!arr)
 	{
 		if (cell->cand || cell->data) collscan_free_cell(cell);
-		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; s_csFullScans++;
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; SCENE_DIAG(s_csFullScans++);
 		return;
 	}
 	{
@@ -4298,17 +4316,19 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 				((staticInstances[i].ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION) ||
 				 (staticInstances[i].m_dwFlags & STATIC_INSTANCE_HASEVENTS)))
 				arr[k++] = i;
-		if (s_csSelfTest && s_csOracleEnabled && k > 0) k--;   /* scratch: drop a candidate to prove the oracle can fail */
+		/* scratch: drop a candidate to prove the oracle can fail */
+		SCENE_DIAG(if (s_csSelfTest && s_csOracleEnabled && k > 0) k--);
 		n = k;
 	}
 	if (cell->cand || cell->data) collscan_free_cell(cell);
 	cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
 	cell->cand = arr; cell->nCand = n; cell->nTotal = nStatInsts;
 	s_csBytes += (int)(n * sizeof(int));
-	s_csCellBuilds++;
+	SCENE_DIAG(s_csCellBuilds++);
 	*pUseFull = 0; *ppCand = arr; *pnCand = n;
 }
 
+#ifdef SCENE_HOST_DIAG
 /* Oracle (host, TUROK_COLLSCAN_ORACLE): compare the candidate-scan output (saved in candColl/candEv,
  * appended to pThis from base n0/e0) against the full scan now resident in pThis from the same base,
  * element by element. Any difference is a hard failure. */
@@ -4353,6 +4373,7 @@ static void collscan_oracle_compare(CScene *pThis, int n0, int gotC, int e0, int
 		}
 	}
 }
+#endif /* SCENE_HOST_DIAG */
 #endif /* PLATFORM_PORT */
 
 void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimInstances)
@@ -4457,13 +4478,14 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 					{
 						const int	*cand = NULL;
 						int			nCand = 0, useFull = 1;
-						collscan_instr_init();
-						s_csBuilds++;
+						SCENE_DIAG(collscan_instr_init());
+						SCENE_DIAG(s_csBuilds++);
 						collscan_get(pThis, CCacheEntry__GetData(pBounds->m_pceGridSection), indices[cGrid],
 									 staticInstances, nStatInsts, &cand, &nCand, &useFull);
-						s_csTotalSum += (unsigned long) nStatInsts;
-						s_csCandSum  += (unsigned long) (useFull ? nStatInsts : nCand);
+						SCENE_DIAG(s_csTotalSum += (unsigned long) nStatInsts);
+						SCENE_DIAG(s_csCandSum  += (unsigned long) (useFull ? nStatInsts : nCand));
 
+#ifdef SCENE_HOST_DIAG
 						if (s_csOracleEnabled)
 						{
 							static CInstanceHdr			*s_candColl[COLLISION_MAX_INSTANCES];
@@ -4485,6 +4507,7 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 							collscan_oracle_compare(pThis, n0, gotC, e0, gotE, s_candColl, s_candEv);
 						}
 						else
+#endif
 						{
 							collscan_statics(pThis, staticInstances, nStatInsts, cand, nCand, useFull,
 											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
@@ -4667,7 +4690,11 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	/* TUROK_FARSTATS=1 host diagnostic: does the wider VISUAL rect reach the fixed grid/sort limits? */
 	extern int turok_farstats(void);
 	extern float g_cfg_drawdist;
+#ifdef SCENE_HOST_DIAG
 	int		fs_on = turok_farstats();
+#else
+	const int	fs_on = 0;   /* the 3DS has no env: every fs_on block below is dead code and compiles away */
+#endif
 	int		fs_maxStatGrid = 0;   /* max static instances in any one grid this frame (both passes) */
 	int		fs_gridsV = 0;        /* grids returned by the visual query this frame */
 	int		fs_trunc = 0;         /* 128-grid truncation hits this frame (gameplay + visual queries) */
@@ -5051,10 +5078,11 @@ static void CScene__ListCapReport(void)
 #endif
 }
 
-static void CScene__TransparentDropReport(void)
+/* The once-per-600-presents report body is out of line: it was being inlined into CScene__DrawTransparentInstances,
+ * doubling that function's code size for a path that runs 0.17% of the time. */
+static __attribute__((noinline)) void CScene__TransparentDropReportBody(void)
 {
-	static unsigned s_n, s_lastHigh, s_lastOv, s_lastDrop;
-	if ((++s_n % 600) != 0) return;
+	static unsigned s_lastHigh, s_lastOv, s_lastDrop;
 	CScene__ListCapReport();
 	if ((unsigned) s_nTransparentHigh == s_lastHigh && (unsigned) s_nTransparentOverflow == s_lastOv && g_nFarTranspDrops == s_lastDrop)
 		return;
@@ -5066,6 +5094,13 @@ static void CScene__TransparentDropReport(void)
 	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
 	  fprintf(stderr, "[transp] high=%u/%d overflow=%u farDrops=%u\n", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
 #endif
+}
+
+static void CScene__TransparentDropReport(void)
+{
+	static unsigned s_n;
+	if ((++s_n % 600) != 0) return;
+	CScene__TransparentDropReportBody();
 }
 #endif
 
