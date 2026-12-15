@@ -1,5 +1,14 @@
 # Node/part union pre-cull — census verdict + implementation (2026-12-15)
 
+> ⚠ **SUPERSEDED ON EXACTNESS — read `NODECULL_REVIEW_2026-12.md` with this.** The "Verdict:
+> material and exact" below is the *census* verdict, and the census only measured what a frame
+> looks like and only one gfx task per frame on the host. An adversarial review of `0fc236c` found
+> two blockers (kind-2 tracker mirrors, batch-final state) and five real risks (slot validation,
+> light-publish timing, texture-cache invalidation, mutating fallback, near-plane margin) that
+> neither the goldens nor the census could see. All are fixed; the state oracle now agrees
+> bit-for-bit between the arms on seven warps with and without forced batch breaks. The census
+> numbers on this page are still the numbers — the *claim* attached to them was too strong.
+
 SPEC_HOTLOOP_NEXT_2026-12 item 1, milestones 1-2. Branch `exp/hotloop-next`:
 census `611c54f`, production `0fc236c`, on base `fb52145`.
 
