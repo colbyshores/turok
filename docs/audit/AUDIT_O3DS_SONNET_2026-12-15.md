@@ -250,3 +250,29 @@ combined tip (C), all SOAK_OK/FRESH, same draw/vertex path frame for frame (ms/f
 Neutral within the noise floor. The −0.42 ms game gain measured against `fb52145` is not additive on this
 base: item 6 already removed the largest diagnostic (the instscan census), so F2 is now correctness/size
 hygiene (oracle code and counters out of the device object) rather than a measurable win. Not measured: other scenes, New 3DS.
+
+## 10. F1 resolved — harness split out; pre-merge verification
+
+**F1.** Commit `317400b` (the hardware-soak harness) was removed from this branch's history
+(`git rebase --onto 317400b^ 317400b`). Three later hot-loop commits had added bake knobs to the harness files
+(`TUROK_HW_NODECULL` in `Makefile.3ds`, `config.c` and `tools/hw_cycle.sh`); those harness-only lines were dropped,
+while the `g_cfg_nodecull` lever and its `nodecull` cfg key stay here. The harness lives on branch `hw/o3ds-soak`
+(this branch + `317400b` + the nodecull knob lines), whose tree is byte-identical to the pre-split
+`audit/o3ds-sonnet`. `tools/check_hwi_sites.sh` now PASSES on this branch (96/96 marker lines, `TUROK_HW_HARNESS`
+only in `turok_hwinstr.h`).
+
+**Verification of this branch** (identical code to what ran on the device; only the harness is absent):
+host fixtures all pass; PC, headless-EGL and plain 3DS (`make -f Makefile.3ds`) builds link; collscan oracle,
+6 warps x 2 input modes at 300 frames: ALL PASS, 0 mismatches.
+
+**Old 3DS soak** (built from `hw/o3ds-soak`, stereo, `FPS=0 TICK=0 REALSTEP=0`, 600 s each, through the guarded
+runner, `TUROK_HW_WAIT=900`): warps 4002, 8491, 3996 all `SOAK_OK`/FRESH (674-676 s wall), zero crash/abort/
+watchdog/alloc-failure lines, no upward drift (the last quarter of `[hwtime]` samples is faster than the first, which
+includes level load). Warps 8491 and 3996 second-half mean ~23.7 ms/frame, no frame over 101 ms. Warp 4002
+second-half mean 51 ms in the sparse log samples with cart-streaming stalls (`blk` 140-200 ms, up to 330 ms total);
+the ring's last 1024 presents average ~33 ms. A first attempt at 4002 ended `TIMEOUT` only because the runner's
+default completion budget (600 s) is smaller than a 600 s run; the kept log showed the run had completed. Re-run with a
+sized budget it passed. The 100-130 ms frame at every 512th present is the harness's own dump-poll `fopen`
+(`hw_harness.c:200`) and is present in the hot-loop-only arm too.
+
+Not verified: New 3DS, drawdist 2x, HOME/sleep/resume (P6), levels other than the three warps above.
