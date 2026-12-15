@@ -74,3 +74,23 @@ no longer on a path that runs) — the remaining 31 are elsewhere and were not i
 ## Code-size ledger so far (ARM harness build, `.text` bytes, parent 317400b -> tip)
 scene.c -32 (item 3) | romstruc.c -556 (item 2) | geometry.c +20 (item 4) | tgfx_common.c +24 (item 1)
 | whole ELF text 895,852 -> 895,260 (-592).
+
+## Item 5 — the culled-record stage hash: NO CHANGE, because it does not exist on the target
+The candidate was the work still done for a record that is staged as `TGFX_STAGE_CULLED`: `stagehash_range`
+already skips the material and the light set for those records, but still folds `d->mp` (16 floats) and
+the `st_*` fog/depth/aspect state, so the idea was to fold neither.
+It is not a device optimization at all. **Every caller of `stagehash_range` is host-only**:
+`geometry.c:1279/1397` and `geometry.c:2455/2496` sit inside `#if !defined(PLATFORM_3DS)` and are the
+retain *verification* scaffolding ("remember what the replay produced, drop it and let the slow path
+run"), and `tgfx_common.c:1623` is the `TUROK_STAGEHASH` census, also `#if !defined(PLATFORM_3DS)`. The
+3DS retain path never consults the hash. Confirmed in the linked binaries: `nm` on the ARM harness ELF
+finds no `stagehash_range` and no `tgfx_native_stagehash_since` (dead-stripped by `-ffunction-sections`
+plus `--gc-sections`), while `nm` on the host ELF finds both. The cost on the appliance is zero bytes and
+zero cycles, so there is nothing to win and the arithmetic (16 of ~41 folded words per culled record) is
+moot.
+Corroboration that the host cannot even measure this: an instrumented host build counting retain hits,
+misses and culled-vs-kept records stayed at `hit=0 miss=0 staged_culled=0 staged_kept=0` across warps
+0/2000/6000/8000 at 220 frames — the counters sit on the host-only check path, which the capture modes
+do not drive. Any change here would have been validated on device alone, in the one area whose own
+comments already show subtle coupling (a kind-3 culled record's material is a placeholder for the
+deferred path, `geometry.c:2328-2329`). Zero measured gain against unbounded risk: not attempted.
