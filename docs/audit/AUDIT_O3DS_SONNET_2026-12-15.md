@@ -179,7 +179,50 @@ frames with every oracle on: collscan oracle 32,030 compares / 0 mismatches, col
 0 (148 snapshot replays), instscan census prints. `tools/collscan_oracle_run.sh` on warps 8491 and 0:
 PASS. All branch fixtures pass.
 
-**Not verified:** nothing was run on an Old 3DS (no device access). The code-size reduction is measured
-from the object file; its effect on frame time is not. The hot-path claim in F2 is an instruction-footprint
-argument from the branch's own PMU data, not a measured regression, and it should be confirmed on device
-before being relied on.
+**Not verified at the time of this section:** nothing had been run on an Old 3DS. This is superseded by
+section 8.
+
+## 8. On-device verification (Old 3DS appliance 192.168.4.167, 2026-12-15)
+
+**Method.** Harness 3dsx per arm, timedemo knobs from the runbook (`TUROK_HW_FPS=0 TICK=0 REALSTEP=0`,
+`FAKEINPUT=7`, `QUIETLOG=1`), warp 4002 (the heavy scene), stereo, 60 s, through the guarded
+`tools/hw_cycle.sh` only. 16 cycles (4 arms x 4 rounds), interleaved with the order rotated each round, all
+FRESH, no crash/abort/stall lines. Per-frame deltas are paired by present number; all 64 pairs walked the
+same path (ndraws and nverts equal frame for frame). The first run reproduced the branch's published profile
+(total 40.45 ms vs 40.4, game 24.81 vs 24.8, replay 11.9, GPU 16.5).
+
+Arms: **C0** `bb0d051` + harness cherry-pick (pre-session baseline); **A** `fb52145` (audited tip);
+**B** `c273125` (tip with F2-F5); **B30** = B with the old 30% audio core-1 default (isolates the audio share).
+
+Mean paired delta, ms/frame (all four rounds agree in sign unless noted):
+
+| Comparison | total | game | env | stage | end | GPU bucket | c3d cpu |
+|---|---|---|---|---|---|---|---|
+| C0 -> A, audited tip (what the branch measured) | +0.46 | 0.00 (1/4) | +0.14 | +0.20 | +0.29 | +0.79 | +0.33 |
+| **A -> B, the F2-F5 fixes** | **-0.49** | **-0.42** | **-0.47** | -0.14 | +0.09 | -0.02 (2/4) | -0.08 |
+| **C0 -> B30, stack with audio isolated** | **-0.33** | **-0.43** | -0.20 | +0.05 | +0.17 | +0.01 (3/4) | +0.24 |
+| B30 -> B, audio share 30% -> 50% only | +0.29 | +0.01 | -0.14 | +0.01 | +0.21 | +0.75 | +0.01 |
+| C0 -> B, whole fixed tip as shipped | -0.04 (3/4) | -0.42 | -0.33 | +0.06 | +0.38 | +0.76 | +0.24 |
+
+**What this shows**
+1. **F2 helped on the device**: removing the host-only diagnostics from the 3DS hot path saved 0.42 ms of
+   game-thread time and 0.49 ms of frame time in the heavy scene (all four pairs, spread 0.38-0.58).
+2. **The earlier "no measurable benefit at 1x" result was an artifact of F2.** For the audited tip the
+   game thread was exactly level with the baseline (0.00), matching the branch's own table. The
+   optimization stack was removing real work, but the diagnostic code compiled into the same loops cost
+   about as much. With F2 applied the stack is 0.43 ms (1.7% of the game thread) faster than the baseline
+   with the audio default held equal, in all four rounds. Section 4's verdict on this point is withdrawn
+   for the fixed tip.
+3. **The frame total is still flat (-0.04 ms)** because the audio core-1 default (30% -> 50%) costs +0.75 ms
+   in the GPU bucket and +0.2 ms in `end`, which cancels the game-thread gain. That trade was the owner's
+   decision (#30); this measures its price at +0.29 ms of frame time on its own.
+
+**Caveats.** One scene (warp 4002), one link order per arm, four rounds, drawdist 1x. The runbook measures
+0.12-0.14 ms of layout noise from relinking identical code in a different object order, so the game-thread
+effects (about 0.42 ms, roughly 3x that floor, reproduced against two baselines) are above it, while `end`
+(+0.17) and `c3d cpu` (+0.24) are only 1.2-1.7x and should be read as suggestive. The F2 gain was measured,
+not attributed per line (it shows up in `env`, consistent with the DrawEnvironment/DrawInstances paths).
+A matched link-order shuffle (N >= 3 seeds) would settle the smaller effects. Not measured: other scenes
+(8491 and 3996 in the branch's table), New 3DS, drawdist 2x.
+
+Raw logs, driver and analyzer: `run-data/o3ds_audit_ab_2026-12-15/` (local, gitignored).
