@@ -473,14 +473,20 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	{ TurokTxidcEntry *e = NULL;
 	  s_txidc_calls++;
 #ifdef PLATFORM_3DS
-	  { extern int turokGfxRenderFrame(void); extern void plat3dsBootLog(const char *msg);
-	    static int lastRf = -1; int rf = turokGfxRenderFrame();
-	    if (rf >= 0 && (rf % 100) == 0 && rf != lastRf) {
-	        char lb[128]; lastRf = rf;
-	        /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	        snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
-	        plat3dsBootLog(lb);
-	    } }
+	  /* PERF (item 6): the census line is a DIAGNOSTIC — plat3dsBootLog already drops every line
+	   * unless turok.cfg says `debug 1`, but the render-frame read, the %100 test and the
+	   * snprintf ran per LoadTexture call even when the line was going nowhere. Gate the whole
+	   * block on the same flag the log uses: `debug 1` in turok.cfg still gets the census. */
+	  { extern int g_cfg_debug;
+	    if (g_cfg_debug) {
+	      extern int turokGfxRenderFrame(void); extern void plat3dsBootLog(const char *msg);
+	      static int lastRf = -1; int rf = turokGfxRenderFrame();
+	      if (rf >= 0 && (rf % 100) == 0 && rf != lastRf) {
+	          char lb[128]; lastRf = rf;
+	          /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
+	          snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
+	          plat3dsBootLog(lb);
+	      } } }
 #endif
 #ifndef TUROK_HW_TXIDC_OFF
 	  e = turokTxidcLookup(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format);
