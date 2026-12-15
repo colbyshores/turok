@@ -40,6 +40,7 @@ Evidence it never fires:
 Trade accepted: with the canary off, a NaN node matrix reaches `G_MTX_MUL` and poisons the shared
 modelview for the rest of the frame instead of being sanitized to identity. That is what the
 original N64 build does, and no scene in the harness or the golden set produces one.
+
 ## Item 3 — the anim-rect admission test is hoisted above the anim/no-anim split (kept); the B7 second matrix call is irreducible (not changed)
 `CScene__DrawInstances` opened BOTH arms of `if (pInst->m_asCurrent.m_pceAnim)` with the identical
 expression `(CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) &&
@@ -58,3 +59,18 @@ corner transform skips the answer. The only dead output is the caller's `vLiveCo
 function fills and the caller never reads — 96 bytes of stores, not worth splitting a 170-line matrix
 routine over. Census: 56 second calls per 400 host frames. Left as designed.
 
+## Item 4 — `nPart % nPartIndices` no longer divides on the hot path
+`CGeometry__DrawPart` indexed `partIndices[nPart % nPartIndices]` with a runtime divisor, so GCC emitted
+`bl __aeabi_idivmod` (software divide) in the straight-line path. `if (nPart < 0) return;` already
+guarantees `nPart >= 0` at that point, and for `0 <= nPart < nPartIndices` the modulo is the identity, so
+the index is now taken directly behind one `cmp`/`bls`, with the modulo kept as an out-of-line exact
+fallback for `nPart >= nPartIndices` or a negative count — the result cannot differ from the divide's.
+Census (host, dettick, warps 0/4002/6000/8000, 66,886 DrawPart calls): fast path 100%, slow path 0,
+negative `nPart` 0, max `nPart` 1, max `nPartIndices` 12. Confirmed in the ARM build: the hot path is
+`cmp r5, r7` + `bls <out-of-line>` and the `bl __aeabi_idivmod` moved to a cold tail block. Pixel-identical
+on all nine scenes. Whole-ELF software-divide count is unchanged at 31 (the divide still exists, it is just
+no longer on a path that runs) — the remaining 31 are elsewhere and were not in scope.
+
+## Code-size ledger so far (ARM harness build, `.text` bytes, parent 317400b -> tip)
+scene.c -32 (item 3) | romstruc.c -556 (item 2) | geometry.c +20 (item 4) | tgfx_common.c +24 (item 1)
+| whole ELF text 895,852 -> 895,260 (-592).
