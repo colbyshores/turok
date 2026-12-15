@@ -1805,6 +1805,27 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     return 1;
 }
 
+/* Union-AABB pre-cull test (SPEC_HOTLOOP_NEXT item 2): an object-space AABB (a part or node
+ * union, in the same node-local space the stage-time MP maps) against THE ONE shipped section
+ * predicate — same planes, same margins, same MP cache, same sectcull gates. Returns 1 = wholly
+ * outside (every section box inside it is individually culled: the predicate is a conjunction of
+ * linear per-plane tests, and a box wholly outside a plane contains only points outside it),
+ * 0 = not, -1 = untestable (sectcull off, no bounds, or the sectcull==2 vertex-count gate —
+ * pass the min vertex count of the sections in the box). A NEAR-only mask counts as culled; the
+ * per-section implication was verified by the TUROK_NODECENSUS census (viol=0 on 7 warps). */
+int tgfx_native_union_culled(const float *mn, const float *mx, int nv)
+{
+    extern int g_cfg_sectcull;
+    unsigned planes, mask;
+    float mp[16];
+    if (!g_cfg_sectcull || nv <= 0) return -1;
+    if (g_cfg_sectcull == 2 && nv <= 24) return -1;
+    planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
+    turok_native_mtx_get_mp(mp);
+    mask = turok_native_box_outside(mn, mx, planes, mp);
+    return mask != 0u;
+}
+
 #if defined(PLATFORM_3DS)
 /* The x planes under the stereo shear, for a mesh record the stage-time test kept. Each eye's panel x
  * is out.y = -x + s*(A*z' + B*w) (buildTransform row 1, s = -1 left / +1 right, z' = (z - w)/2 the
@@ -1884,15 +1905,7 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
  * trusting it (the viol counters). */
 int tgfx_nc_box_culled(const float *mn, const float *mx, int nv)
 {
-    extern int g_cfg_sectcull;
-    unsigned planes, mask;
-    float mp[16];
-    if (!g_cfg_sectcull || nv <= 0) return -1;
-    if (g_cfg_sectcull == 2 && nv <= 24) return -1;
-    planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
-    turok_native_mtx_get_mp(mp);
-    mask = turok_native_box_outside(mn, mx, planes, mp);
-    return mask != 0u;
+    return tgfx_native_union_culled(mn, mx, nv);
 }
 
 /* The per-mesh verdict, same gates and test as turok_native_mesh_culled, with the untestable case

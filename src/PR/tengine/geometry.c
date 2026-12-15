@@ -1198,6 +1198,99 @@ static void turokRetTrackers(uint32_t t[5])
 #define RET_COUNT(i)	((void) 0)
 #endif
 
+#ifdef PLATFORM_PORT
+/* ──────────────────────────────────────────────────────────────────────────────
+ * NODECULL — node/part union-AABB pre-replay cull (SPEC_HOTLOOP_NEXT item 2; cfg `nodecull`,
+ * default 0, same-binary A/B lever; device bake knob TUROK_HW_NODECULL). The TUROK_NODECENSUS
+ * census (previous commit) measured 25-49 % of section replay calls in heavy scenes running
+ * under a part whose union AABB is wholly outside the view, and proved the union verdict implies
+ * per-section cull for every section inside it (viol=0, containment=0, 7 warps, dettick). When
+ * on, a wholly-culled part skips the per-section hash checks and the stage (cull test,
+ * fill_state, publish_lights) while preserving the replay's observable side effects; a wholly-
+ * culled retain replay skips its stage loop (its post-loop tracker restore already matches the
+ * baseline). Never runs during a WORLD-RETAIN capture or an fx mode (both need real staging).
+ * ────────────────────────────────────────────────────────────────────────────── */
+static int turokNodeCullOn(void)
+{
+	extern int g_cfg_nodecull;
+	static int s_env = -1;
+	if (s_env < 0)
+	{
+#ifdef PLATFORM_3DS
+		s_env = 0;
+#else
+		s_env = getenv("TUROK_NODECULL") ? 1 : 0;
+#endif
+	}
+	return g_cfg_nodecull || s_env;
+}
+
+/* Union of one part's section mesh bounds (node-local space — the space the stage-time MP maps).
+ * Returns the section count and the minimum per-section vertex count (the sectcull==2 gate), or
+ * -1 if any section has no mesh/bounds: that section is never culled by the per-mesh test
+ * either, so the union may not claim a cull. Bounds are read live, so a morphed mesh (whose
+ * bounds tgfx_mesh_update_verts recomputes in place) is reflected the same frame. */
+static int turokPartUnion(CIndexedSet *isPart, float mn[3], float mx[3], int *minNv)
+{
+	CIndexedSet	isSection;
+	void		*pbSection;
+	CGameSection	*g;
+	const float	*smn, *smx;
+	int		cSection, nSections = CIndexedSet__GetBlockCount(isPart), nv, minv = 0x7fffffff, k;
+
+	mn[0] = mn[1] = mn[2] = 1e30f;
+	mx[0] = mx[1] = mx[2] = -1e30f;
+	for (cSection = 0; cSection < nSections; cSection++)
+	{
+		pbSection = CIndexedSet__GetBlock(isPart, cSection);
+		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
+		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
+		nv = tgfx_mesh_bounds((TGfxMesh) g->m_tgfxMesh, &smn, &smx);
+		CIndexedSet__Destruct(&isSection);
+		if (nv <= 0)
+			return -1;
+		if (nv < minv) minv = nv;
+		for (k = 0; k < 3; k++)
+		{
+			if (smn[k] < mn[k]) mn[k] = smn[k];
+			if (smx[k] > mx[k]) mx[k] = smx[k];
+		}
+	}
+	*minNv = minv;
+	return nSections;
+}
+
+/* Retain replay: the captured sections are the whole draw (a static has exactly one node), so
+ * the union of the captured meshes is the node union. Tested after the matrix load, like the
+ * actor path. 1 = skip the stage loop (the ResetAge loop and matrix emit already ran; the
+ * post-loop tracker restore runs regardless, matching the baseline's final trackers). */
+static int turokRetainPreCull(const RetSlot *s)
+{
+	float		mn[3], mx[3];
+	const float	*smn, *smx;
+	int		i, minNv, k, nv;
+
+	if (!turokNodeCullOn() || s_ret || fx_mode != FXMODE_NONE || s->nsect == 0)
+		return 0;
+	mn[0] = mn[1] = mn[2] = 1e30f;
+	mx[0] = mx[1] = mx[2] = -1e30f;
+	minNv = 0x7fffffff;
+	for (i = 0; i < s->nsect; i++)
+	{
+		nv = tgfx_mesh_bounds(s->sect[i].mesh, &smn, &smx);
+		if (nv <= 0)
+			return 0;
+		if (nv < minNv) minNv = nv;
+		for (k = 0; k < 3; k++)
+		{
+			if (smn[k] < mn[k]) mn[k] = smn[k];
+			if (smx[k] > mx[k]) mx[k] = smx[k];
+		}
+	}
+	return tgfx_native_union_culled(mn, mx, minNv) == 1;
+}
+#endif /* PLATFORM_PORT: NODECULL part 1 */
+
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* ============================================================================
  * TUROK_NODECENSUS — host-only census for the node-level pre-replay cull decision
@@ -1294,35 +1387,7 @@ static unsigned long s_nc_wmDiff, s_nc_frames;
  * section count and the minimum per-section vertex count, or -1 if any section has no mesh or
  * no bounds: that section is never culled by the per-mesh test either (nv <= 0 gate), so the
  * union must not claim a cull. */
-static int nc_part_union(CIndexedSet *isPart, float mn[3], float mx[3], int *minNv)
-{
-	CIndexedSet	isSection;
-	void		*pbSection;
-	CGameSection	*g;
-	const float	*smn, *smx;
-	int		cSection, nSections = CIndexedSet__GetBlockCount(isPart), nv, minv = 0x7fffffff, k;
-
-	mn[0] = mn[1] = mn[2] = 1e30f;
-	mx[0] = mx[1] = mx[2] = -1e30f;
-	for (cSection = 0; cSection < nSections; cSection++)
-	{
-		pbSection = CIndexedSet__GetBlock(isPart, cSection);
-		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
-		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
-		nv = tgfx_mesh_bounds((TGfxMesh) g->m_tgfxMesh, &smn, &smx);
-		CIndexedSet__Destruct(&isSection);
-		if (nv <= 0)
-			return -1;
-		if (nv < minv) minv = nv;
-		for (k = 0; k < 3; k++)
-		{
-			if (smn[k] < mn[k]) mn[k] = smn[k];
-			if (smx[k] > mx[k]) mx[k] = smx[k];
-		}
-	}
-	*minNv = minv;
-	return nSections;
-}
+#define nc_part_union turokPartUnion
 
 /* Exactness of the union derivation, per part: every section's bounds must lie INSIDE the
  * union (containment), and every section's own shipped verdict must be "culled" (implication).
@@ -1610,6 +1675,7 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	nc_retain_begin(s);
 #endif
+	if (!turokRetainPreCull(s))
 	for (i = 0; i < s->nsect; i++)
 	{
 		const RetSect	*r = &s->sect[i];
@@ -2019,6 +2085,103 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 }
 #endif /* PLATFORM_PORT: SECTION-FAST */
 
+#ifdef PLATFORM_PORT
+/* The side-effect-preserving pass for a wholly-culled part. Returns 0 if any section cannot be
+ * answered from its replay slot (caller then runs the normal loop for the whole part — all-or-
+ * nothing keeps the fallback simple and the slow path defers culled sections cheaply anyway);
+ * 1 if the whole part was handled. Side effects mirror turokSectReplay's order and content
+ * minus the staging: texture-set ResetAge + loader stamp (LRU order is observable), engine
+ * tracker mirrors (what the inheriting stage sites read), s_dl_ac_thresh, slot liveness. The
+ * mesh/tex hash checks are deliberately skipped: the union verdict came from the live bounds of
+ * these same meshes, and a mesh whose hash changed is morphed or re-decoded — either way it is
+ * out of view this frame and its slot re-captures when it is next visible. The kind-1 replay's
+ * InvalidateTextureCache is also skipped, for the reason documented on the kind-3 path: a pass
+ * that decodes nothing cannot have made the published handle stale. */
+static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *pCache,
+                             BOOL Inter, BOOL Better, int nFrame)
+{
+	CIndexedSet	isSection;
+	void		*pbSection;
+	CGameSection	*g;
+	SecSlot		*s;
+	uint32_t	k0, k1, now;
+	int32_t		fe;
+	int		cSection, nSections = CIndexedSet__GetBlockCount(isPart);
+	extern int g_turok_tex_anim_frame;
+
+	(void) pThis; (void) pCache;
+	if (!s_sec_pool)
+		return 0;
+	k0 = GetApp()->m_dwCheatFlags & SEC_CHEATS;
+	k1 = (GetApp()->m_Mode == MODE_GAME ? 1u : 0u) | (CTurokMovement.SpiritualTime > 0 ? 2u : 0u)
+		| (Inter ? 4u : 0u) | (Better ? 8u : 0u) | (draw_transparent_geometry ? 16u : 0u)
+		| (draw_intersect_geometry ? 32u : 0u) | (s_dl_ac_thresh ? 64u : 0u) | (nFrame < 0 ? 128u : 0u);
+	fe = (nFrame < 0) ? g_turok_tex_anim_frame : nFrame;
+	now = tgfx_native_frame_no();
+	for (cSection = 0; cSection < nSections; cSection++)
+	{
+		pbSection = CIndexedSet__GetBlock(isPart, cSection);
+		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
+		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
+		if (g->m_tgfxFast)
+		{
+			s = &s_sec_pool[g->m_tgfxFast - 1];
+			if (s->owner != g || s->k0 != k0 || s->k1 != k1 || (s->multi && s->frame != fe)
+				|| (s->textured && (s->ce->m_Allocated != CACHEENTRY_ALLOCATED
+					|| s->ce->m_rpAddress != s->ce_addr || s->ce->m_Compressed
+					|| !s->ce->m_InHashTable)))
+			{
+				CIndexedSet__Destruct(&isSection);
+				return 0;
+			}
+			if (s->textured)
+			{
+				CCacheEntry__ResetAge(s->ce);
+				g->m_TextureLoader.m_pceTextureSet = s->ce;
+			}
+			if (s->kind == 1 || s->kind == 3)
+			{
+				current_combine_mode = s->cur_cc;
+				memcpy(s_turokSecPrim, s->prim, 4);
+				memcpy(s_turokSecEnv, s->env, 4);
+				current_render_mode = s->cur_rm;
+				s_native_staged_rm = s->staged_rm;
+				turok_native_walk_render_mode(s->staged_rm);
+				turok_native_walk_geometry_mode(RET_GEOM_MASK, s->geom);
+			}
+			s_dl_ac_thresh = s->ac_out;
+			s->last_frame = now;
+		}
+		else
+		{
+			/* uncached section: baseline would run the slow path (decode + defer-capture).
+			 * Hand it back — the normal loop answers this part the baseline way. */
+			CIndexedSet__Destruct(&isSection);
+			return 0;
+		}
+		CIndexedSet__Destruct(&isSection);
+	}
+	return 1;
+}
+
+/* DrawPart entry: 1 = the whole part was handled by the cull pass (skip the section loop),
+ * 0 = run the normal loop. */
+static int turokPartPreCull(CGeometry *pThis, CIndexedSet *isPart, CCartCache *pCache,
+                            BOOL Inter, BOOL Better, int nFrame)
+{
+	float	mn[3], mx[3];
+	int	minNv;
+
+	if (!turokNodeCullOn() || s_ret || fx_mode != FXMODE_NONE)
+		return 0;
+	if (turokPartUnion(isPart, mn, mx, &minNv) < 0)
+		return 0;
+	if (tgfx_native_union_culled(mn, mx, minNv) != 1)
+		return 0;
+	return turokPartCullPass(pThis, isPart, pCache, Inter, Better, nFrame);
+}
+#endif /* PLATFORM_PORT: NODECULL part 2 */
+
 void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int nNode, int nPart, BOOL Inter, BOOL Better, int nFrame)
 {
 	CIndexedSet		isGeometry,
@@ -2094,6 +2257,10 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 				nc_part_begin(&isParts, &isPart);
 #endif
 
+#ifdef PLATFORM_PORT
+			if (!turokPartPreCull(pThis, &isPart, pCache, Inter, Better, nFrame))
+			{
+#endif
 			nSections = CIndexedSet__GetBlockCount(&isPart);
 			for (cSection=0; cSection<nSections; cSection++)
 			{
@@ -2106,6 +2273,9 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 
 				CIndexedSet__Destruct(&isSection);
 			}
+#ifdef PLATFORM_PORT
+			}
+#endif
 
 			CIndexedSet__Destruct(&isParts);
 			CIndexedSet__Destruct(&isPart);
