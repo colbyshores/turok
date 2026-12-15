@@ -40,3 +40,21 @@ Evidence it never fires:
 Trade accepted: with the canary off, a NaN node matrix reaches `G_MTX_MUL` and poisons the shared
 modelview for the rest of the frame instead of being sanitized to identity. That is what the
 original N64 build does, and no scene in the harness or the golden set produces one.
+## Item 3 — the anim-rect admission test is hoisted above the anim/no-anim split (kept); the B7 second matrix call is irreducible (not changed)
+`CScene__DrawInstances` opened BOTH arms of `if (pInst->m_asCurrent.m_pceAnim)` with the identical
+expression `(CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) &&
+CScene__IsActive(pThis, pInst)`. Both halves are pure field reads (romstruc.h:201, scene.c:131), the arms
+are mutually exclusive, and each evaluates the test unconditionally — so hoisting it evaluates it exactly
+once per instance, as before, and leaves one inlined copy instead of two. scene.c `.text` 38,006 -> 37,974
+bytes (-32). Worth doing specifically in this loop because instruction-fetch stalls are 27-39% of cycles
+(PMU_COUNTERS_2026-12.md), i.e. this loop competes for I-cache. Pixel-identical on all nine scenes.
+
+**B7 (romstruc.c:9173) was examined and left alone.** A research pass described the second
+`CGameObjectInstance__CalculateOrientationMatrix` on an interpolated logic tick as "only needs
+m_BoundsRect; it rebuilds the full matrix + 8 view corners". That is not reducible: the bounds rect IS
+how the function produces `m_BoundsRect` — it transforms the eight model-space box corners by
+`mfBoundsOrient` and calls `CBoundsRect__EncloseVectors` on them (romstruc.c:3247-3252). Skipping the
+corner transform skips the answer. The only dead output is the caller's `vLiveCorners[8]`, which the
+function fills and the caller never reads — 96 bytes of stores, not worth splitting a 170-line matrix
+routine over. Census: 56 second calls per 400 host frames. Left as designed.
+

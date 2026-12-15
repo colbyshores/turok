@@ -3443,11 +3443,22 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 
 		if (pInst->m_pceObjectInfo)
 		{
+			/* Both arms of the anim test below opened with this exact expression, so it is evaluated
+			 * once per instance either way; hoisting it above the arms keeps that count and leaves one
+			 * copy of the inlined body instead of two. Both halves are pure field reads —
+			 * CBoundsRect__IsOverlapping (romstruc.h:201) and CScene__IsActive (scene.c:131) — so the
+			 * hoist cannot reorder a side effect. Worth doing here and not elsewhere: the PMU pass put
+			 * 27-39% of cycles in instruction-fetch stalls (docs/perf/PMU_COUNTERS_2026-12.md), so this
+			 * instance loop is competing for I-cache, and it is one of the hottest loops in the frame. */
+			const int inAnimRect =    (CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect)
+			                            || pInst->m_pBoss)
+			                         && CScene__IsActive(pThis, pInst);
+
 			IS_CENSUS(s_isInitSum++);
 			if (pInst->m_asCurrent.m_pceAnim)
 			{
 				IS_CENSUS(s_isAnimSum++);
-				if ((CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) && CScene__IsActive(pThis, pInst))
+				if (inAnimRect)
 				{
 					IS_CENSUS(s_isRectSum++);
 					if (CGameObjectInstance__IsVisible(pInst) && CGameObjectInstance__HasTransparency(pInst)
@@ -3482,7 +3493,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 			else
 			{
 				IS_CENSUS(s_isNoAnimSum++);
-				if ((CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect) || pInst->m_pBoss) && CScene__IsActive(pThis, pInst))
+				if (inAnimRect)
 				{
 					IS_CENSUS(s_isRectSum++);
 					CGameObjectInstance__Draw(pInst, ppDLP,
