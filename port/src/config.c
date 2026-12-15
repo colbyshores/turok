@@ -666,6 +666,51 @@ static void cfg_parse_file(const char *path, int is_dev)
     fclose(f);
 }
 
+/* Harness build-time overrides (harness/profile builds only). Split out of the load epilogue so a
+ * missing config file cannot skip them: an early return used to drop a baked warp/input knob on a
+ * fresh SD image. Applied AFTER the file parse on purpose: the turok.cfg already on the appliance
+ * card was auto-created by an earlier boot and the appliance offers no write path to it, so a
+ * build-time knob has to win over the stale on-card value. No-ops unless the build passed the knob
+ * (Makefile.3ds only emits these under TUROK_HW_HARNESS, which the release target hard-errors on). */
+static void turokApplyHarnessOverrides(void)
+{
+#ifdef TUROK_HW_HARNESS
+    /* Boot-log channel: writing sdmc:/3ds/turok/boot.log is gated on g_cfg_debug in sys_3ds.c, and
+     * turok_main.c only forces debug=1 when turok.cfg is *missing*. The appliance card has an existing
+     * turok.cfg with `debug 0`, so a harness build would write no boot.log at all. Force it on so
+     * every profile run is fetchable; TUROK_HW_QUIETLOG keeps the volume down. */
+    g_cfg_debug = 1;
+#  ifdef TUROK_HW_WARP
+    g_cfg_warp            = TUROK_HW_WARP;
+#  endif
+#  ifdef TUROK_HW_DRAWDIST
+    g_cfg_drawdist_max_override = (float) TUROK_HW_DRAWDIST;
+    g_cfg_drawdist              = (float) TUROK_HW_DRAWDIST;
+#  endif
+#  ifdef TUROK_HW_CAPTURE_FRAME
+    g_cfg_capture_frame   = TUROK_HW_CAPTURE_FRAME;
+#  endif
+#  ifdef TUROK_HW_RENDERSTUB
+    g_cfg_renderstub      = TUROK_HW_RENDERSTUB ? 1 : 0;
+#  endif
+#  ifdef TUROK_HW_NOCENSUS
+    g_cfg_nocensus        = TUROK_HW_NOCENSUS ? 1 : 0;
+#  endif
+#  ifdef TUROK_HW_FAKEINPUT
+    g_cfg_fakeinput       = TUROK_HW_FAKEINPUT;
+#  endif
+#  ifdef TUROK_HW_FPS
+    g_cfg_fps             = TUROK_HW_FPS;
+#  endif
+#  ifdef TUROK_HW_TICK
+    g_cfg_tick            = TUROK_HW_TICK;
+#  endif
+#  ifdef TUROK_HW_REALSTEP
+    g_cfg_realstep        = TUROK_HW_REALSTEP;
+#  endif
+#endif
+}
+
 /* Load settings from disk (silent no-op if a file is absent). Call once at startup, before gfx/input init. */
 void turokConfigLoad(void)
 {
@@ -680,6 +725,7 @@ void turokConfigLoad(void)
 
     cfg_parse_file(cfg_path(), 0);
     cfg_parse_file(dev_cfg_path(), 1);
+    turokApplyHarnessOverrides();   /* build-time knobs win over the (unwritable) SD cfg */
 
 #if defined(PLATFORM_3DS) && !TUROK_HW_INSTRUMENTED
     /* renderstub suppresses every draw, so a value left over from a profiling session (or copied in

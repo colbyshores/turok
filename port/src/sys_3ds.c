@@ -262,6 +262,39 @@ static LightLock s_loglock;
 static int s_loginit = 0;
 static int s_logstarted = 0;
 
+#ifdef TUROK_HW_QUIETLOG
+/* Quiet-log allowlist (TUROK_HW_QUIETLOG builds only — harness/profile builds). Forcing debug=1
+ * (needed so the appliance writes boot.log at all) also turns on thousands of per-draw trace lines
+ * ([tgfx3ds] native draw NO PLAN, [nattx], [c3d]); the first hardware A/B on the old base measured
+ * 500 ms (baseline) / 1.8 s (worker) per frame of mostly logging. Keep only the low-volume lines
+ * that carry A/B evidence and drop the rest (vault pattern
+ * 30-architecture/patterns/3ds-sd-trace-io-cost-and-gate-frequency.md). "[tgfx] " and "[gfx] " carry
+ * a trailing space so they match the one-line startup banner but NOT the per-draw "[tgfx3ds]" /
+ * "[c3d]" spam, which are deliberately absent. A stall or an explicit failure is always kept. */
+static int hwQuietLogAllow(const char *msg)
+{
+    static const char *const keep[] = {
+        "[hwtime]", "[hwphase]", "[renderworker]", "[campos]", "[hwlog]",
+        "main:", "A: ", "[AUD]", "[heap]", "[tgfx] ", "[crash]", "[capture]", "[gfx] "
+    };
+    size_t i;
+    for (i = 0; i < sizeof keep / sizeof keep[0]; i++)
+        if (strncmp(msg, keep[i], strlen(keep[i])) == 0) return 1;
+    if (strstr(msg, "WATCHDOG STALL") || strstr(msg, "FAILED")) return 1;
+    return 0;
+}
+#endif
+
+#ifdef TUROK_HW_HARNESS
+/* HARNESS RAM LOG: every SD flush/close during the measured run is a 15-266 ms stall that lands in
+ * whatever bucket is running (38 x ~250 ms stalls in 1024 frames in soak B3, one per ~30-frame
+ * close). The harness therefore logs to RAM and writes boot.log ONCE, at exit or on a watchdog
+ * STALL (plat3dsBootLogCommit). Overflow drops lines and counts them. */
+static char s_ramlog[768 * 1024];
+static size_t s_ramlen = 0;
+static unsigned s_ramdrop = 0;
+#endif
+
 void plat3dsBootLog(const char *msg)
 {
     /* Diagnostics OFF by default — a clean play build writes no boot.log / debug spam. Re-enable the
@@ -270,6 +303,9 @@ void plat3dsBootLog(const char *msg)
     extern int g_cfg_debug;
     if (!g_cfg_debug) return;
     if (!msg) return;
+#ifdef TUROK_HW_QUIETLOG
+    if (!hwQuietLogAllow(msg)) return;   /* drop per-draw spam; keep evidence lines only */
+#endif
 
     /* ★ NET SINK (TUROK_NETLOG — see net3ds_log.h and the shared vault wire contract). When armed the
      * SD is taken OFF this path entirely. That preserves the property the per-line fopen below exists
@@ -294,6 +330,17 @@ void plat3dsBootLog(const char *msg)
     }
 
     svcOutputDebugString(msg, (int)strlen(msg));   /* Luma3DS / Mandarine debug console */
+#ifdef TUROK_HW_HARNESS
+    {   /* RAM log: nothing touches the SD during the timed run (see the state block above). */
+        size_t ml = strlen(msg);
+        if (!s_loginit) { LightLock_Init(&s_loglock); s_loginit = 1; }
+        LightLock_Lock(&s_loglock);
+        if (s_ramlen + ml + 1 <= sizeof s_ramlog) { memcpy(s_ramlog + s_ramlen, msg, ml); s_ramlen += ml; s_ramlog[s_ramlen++] = '\n'; }
+        else s_ramdrop++;
+        LightLock_Unlock(&s_loglock);
+        return;
+    }
+#endif
     /* ★ BATCHED SD HANDLE (hw-soak cycle C: 20x fopen+fclose = 4745ms, i.e. ~237ms
      * per line — the standing "~1-4ms" claim was off ~100x, and per-line
      * open/write/close turned the 3DS-6 census (~200 lines/frame) into ~47s of
@@ -322,6 +369,21 @@ void plat3dsBootLog(const char *msg)
 void plat3dsBootLogCommit(void)
 {
     if (!s_loginit) return;
+#ifdef TUROK_HW_HARNESS
+    LightLock_Lock(&s_loglock);
+    {   FILE *f;
+        mkdir(TUROK_BOOTLOG_DIR, 0777);
+        f = fopen(TUROK_BOOTLOG_PATH, "w");
+        if (f) {
+            fwrite(s_ramlog, 1, s_ramlen, f);
+            fprintf(f, "[hwlog] ram log %u bytes, %u lines dropped (buffer %u)\n",
+                    (unsigned)s_ramlen, s_ramdrop, (unsigned)sizeof s_ramlog);
+            fflush(f); fclose(f);
+        }
+    }
+    LightLock_Unlock(&s_loglock);
+    return;
+#endif
     LightLock_Lock(&s_loglock);
     if (s_logf) { fflush(s_logf); fclose(s_logf); s_logf = NULL; }
     LightLock_Unlock(&s_loglock);
@@ -344,11 +406,80 @@ void plat3dsBootLogFrame(void)
     if (!g_cfg_debug) return;
     if (!s_loginit) return;
     if (!atexit_done) { atexit(plat3dsBootLogCommit); atexit_done = 1; }
+#ifdef TUROK_HW_HARNESS
+    (void)n; return;   /* RAM log: nothing touches the SD during the run */
+#endif
     LightLock_Lock(&s_loglock);
     if (s_logf) fflush(s_logf);
     LightLock_Unlock(&s_loglock);
     if ((++n % 30) == 0) plat3dsBootLogCommit();
 }
+
+#ifdef TUROK_HW_HARNESS
+/* ============ hardware soak harness (TUROK_HW_HARNESS builds only) ============
+ * Runbook: 20-runbooks/3ds-autonomous-hardware-profiling-loop.md (Obsidian vault).
+ * Two halves: TUROK_AUTOQUIT (gfx_3ds.c) takes the normal clean-exit path at the deadline; the
+ * atexit handler below writes the run-complete marker and chain-loads the netload stub so the
+ * console returns to its listener with no human touching it. NEVER DoApplicationJump (wedged APT
+ * on Old 3DS, three hardware runs) — exit(0) IS the transfer. Observability + loop tooling only:
+ * nothing here changes what a run measures. Release builds never define TUROK_HW_HARNESS. */
+#define TUROK_HW_DONE_PATH "sdmc:/3ds/turok/hw_done.txt"
+
+void plat3dsHwRingDump(void);   /* hw_harness.c: the all-frame ring + cart-event table */
+u64 plat3dsTick(void) { return svcGetSystemTick(); }   /* the harness clock (hw_harness.c has no <3ds.h>) */
+
+static void plat3dsHarnessDone(void)
+{
+    /* The RAM log goes to the SD BEFORE the marker, and the all-frame ring rides after it, so a
+     * host that sees the marker can already fetch boot.log and hw_ring.csv.log. */
+    plat3dsBootLogCommit();
+    plat3dsHwRingDump();
+    /* Marker FIRST (the host polls it over :8080 as the positive loop-closure signal; 404-vs-200 is
+     * the discriminator), then chain-load the stub. */
+    {   FILE *f = fopen(TUROK_HW_DONE_PATH, "w");
+        if (f) {
+            fprintf(f, "done tick=%llu\n", (unsigned long long) svcGetSystemTick());
+            fflush(f); fclose(f);
+        }
+    }
+    svcOutputDebugString("[hw] done marker written, chain-loading stub", 45);
+    /* Game-side exit recipe (hbmenu pattern): SetTarget + FULL argv, then the exit(0) that follows
+     * this atexit handler. Best-effort throughout: without Luma's hb:ldr the process simply exits
+     * to the menu as usual. */
+    {   static char argvbuf[0x400];
+        const char *path = "/3ds/netload_stub.3dsx"; /* sdmc-relative, no prefix */
+        Handle hbldr;
+        u32 pathLen, *cmdbuf;
+        Result rc;
+        if (R_FAILED(svcConnectToPort(&hbldr, "hb:ldr"))) return;
+        pathLen = (u32) strlen(path) + 1;
+        cmdbuf = getThreadCommandBuffer();
+        cmdbuf[0] = IPC_MakeHeader(2, 0, 2);
+        cmdbuf[1] = IPC_Desc_StaticBuffer(pathLen, 0);
+        cmdbuf[2] = (u32) path;
+        rc = svcSendSyncRequest(hbldr);
+        if (R_SUCCEEDED(rc)) rc = (Result) cmdbuf[1];
+        if (R_FAILED(rc)) { svcCloseHandle(hbldr); return; }
+        ((u32 *) argvbuf)[0] = 1;
+        snprintf(argvbuf + 4, sizeof(argvbuf) - 4, "sdmc:%s", path);
+        cmdbuf[0] = IPC_MakeHeader(3, 0, 2);
+        cmdbuf[1] = IPC_Desc_StaticBuffer(sizeof(argvbuf), 1);
+        cmdbuf[2] = (u32) argvbuf;
+        rc = svcSendSyncRequest(hbldr);
+        if (R_SUCCEEDED(rc)) rc = (Result) cmdbuf[1];
+        svcCloseHandle(hbldr);
+    }
+}
+
+/* Arm the harness at boot: consume any stale marker (a marker from a previous run must not read as
+ * this run's completion) and register the exit handler. */
+void plat3dsHarnessArm(void)
+{
+    remove(TUROK_HW_DONE_PATH);
+    atexit(plat3dsHarnessDone);
+    svcOutputDebugString("[hw] harness armed (autoquit + chainload)", 42);
+}
+#endif /* TUROK_HW_HARNESS */
 
 
 /* Arm the UDP telemetry sink. Call from main() AFTER libctru init and after turokConfigLoad (so the

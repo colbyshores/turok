@@ -128,13 +128,56 @@ CBASE   += -DTUROK_CMDDUMP_PERTURB=$(CMDDUMP_PERTURB)
 endif
 endif
 
+# Hardware soak harness flags (never in release — guarded in the release target):
+#   TUROK_HW_HARNESS=1 TUROK_AUTOQUIT=<seconds> make -f Makefile.3ds BUILD=build_3ds_hw hw-3dsx
+# The SD turok.cfg on the appliance is not writable over the network, so a profile build bakes the
+# workload knobs in instead. Unset = compiled default, i.e. no behaviour change. The release target
+# hard-errors on TUROK_HW_HARNESS / TUROK_AUTOQUIT.
+HW_DEFS :=
+ifeq ($(TUROK_HW_HARNESS),1)
+HW_DEFS := -DTUROK_HW_HARNESS -DTUROK_AUTOQUIT=$(or $(TUROK_AUTOQUIT),90)
+ifdef TUROK_HW_WARP
+HW_DEFS += -DTUROK_HW_WARP=$(TUROK_HW_WARP)
+endif
+ifdef TUROK_HW_DRAWDIST
+HW_DEFS += -DTUROK_HW_DRAWDIST=$(TUROK_HW_DRAWDIST)
+endif
+ifdef TUROK_HW_CAPTURE_FRAME
+HW_DEFS += -DTUROK_HW_CAPTURE_FRAME=$(TUROK_HW_CAPTURE_FRAME)
+endif
+ifdef TUROK_HW_RENDERSTUB
+HW_DEFS += -DTUROK_HW_RENDERSTUB=$(TUROK_HW_RENDERSTUB)
+endif
+ifdef TUROK_HW_NOCENSUS
+HW_DEFS += -DTUROK_HW_NOCENSUS=$(TUROK_HW_NOCENSUS)
+endif
+ifdef TUROK_HW_FAKEINPUT
+HW_DEFS += -DTUROK_HW_FAKEINPUT=$(TUROK_HW_FAKEINPUT)
+endif
+ifdef TUROK_HW_FPS
+HW_DEFS += -DTUROK_HW_FPS=$(TUROK_HW_FPS)
+endif
+ifdef TUROK_HW_TICK
+HW_DEFS += -DTUROK_HW_TICK=$(TUROK_HW_TICK)
+endif
+ifdef TUROK_HW_REALSTEP
+HW_DEFS += -DTUROK_HW_REALSTEP=$(TUROK_HW_REALSTEP)
+endif
+# Quiet-log knob (harness/profile builds only): drop the per-draw boot.log spam that forcing debug=1
+# turns on ([tgfx3ds]/[nattx]/[c3d]) and keep the RAM log free of it, so the timed run measures
+# rendering, not logging. A profile build must be quiet, not just a release build (vault pattern
+# 30-architecture/patterns/3ds-sd-trace-io-cost-and-gate-frequency.md). Unset = keep every line.
+ifdef TUROK_HW_QUIETLOG
+HW_DEFS += -DTUROK_HW_QUIETLOG=1
+endif
+endif
 # Force-include the port compat shim into every game TU (mirrors build_port.sh FI): the qsort rename,
 # the float fmodf prototype, and the turok_wrap_pi inline the game references. PLATFORM_PORT-gated, portable.
-GAME_CFLAGS := $(CBASE) -include port/include/turok_port.h $(GAME_INC)
-PORT_CFLAGS := $(CBASE) $(PORT_INC) -DTUROK_GBI_DL=0
+GAME_CFLAGS := $(CBASE) -include port/include/turok_port.h $(GAME_INC) $(HW_DEFS)
+PORT_CFLAGS := $(CBASE) $(PORT_INC) -DTUROK_GBI_DL=0 $(HW_DEFS)
 GU_CFLAGS   := $(CBASE) $(GU_INC)
 TSND_CFLAGS := $(CBASE) $(TSND_INC)
-F3D_CFLAGS  := $(CXXBASE) $(F3D_INC) -DTUROK_GBI_DL=0
+F3D_CFLAGS  := $(CXXBASE) $(F3D_INC) -DTUROK_GBI_DL=0 $(HW_DEFS)
 
 # NOTE: NO --allow-multiple-definition. The only libultra/libctru symbol collision was osGetTime (now
 # gated out of os_shim.c on 3DS), and that flag silently let Turok's osGetTime override libctru's → the
@@ -218,6 +261,11 @@ $(OBJDIR)/port/fast3d/%.c.o: port/fast3d/%.c
 $(OBJDIR)/port/src/%.c.o: port/src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(PORT_CFLAGS) -c $< -o $@
+# Harness hook definitions (port/include/turok_hwinstr.h): compiled as a game TU so the [campos]
+# probe can read CEngineApp. No-ops outside a harness build (the file is entirely TUROK_HW_HARNESS-gated).
+$(OBJDIR)/port/src/hw_harness.c.o: port/src/hw_harness.c
+	@mkdir -p $(@D)
+	$(CC) $(GAME_CFLAGS) -c $< -o $@
 
 $(OBJDIR)/$(C3D_DIR)/%.c.o: $(C3D_DIR)/%.c
 	@mkdir -p $(@D)
@@ -346,6 +394,27 @@ release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/ba
 	@rm -f $(RELEASE_3DSX)
 	$(TDSXTOOL) $(OUTPUT).elf $(RELEASE_3DSX) --smdh=$(CIA_DIR)/icon.smdh --romfs=$(CIA_ROMFS)
 	@echo "[release] self-contained 3dsx (ROM bundled): $(RELEASE_3DSX)"
+
+# Hardware soak artifact: the harness ELF repacked with the retail ROM (+ voice pack when present)
+# bundled as RomFS — same mechanism as release-3dsx — so the console needs zero SD prep: no SD ROM,
+# and turok.cfg is auto-created on first boot (turok_main.c). The harness arm (autoquit deadline +
+# done-marker + netload-stub chain-load) is compiled in via TUROK_HW_HARNESS; the release target
+# refuses that define, so this artifact can never be mistaken for a shipped build.
+# Usage: TUROK_HW_HARNESS=1 TUROK_AUTOQUIT=60 make -f Makefile.3ds BUILD=build_3ds_hw hw-3dsx
+.PHONY: hw-3dsx
+HW_SMDH := $(BUILD)/hw-icon.smdh
+$(BUILD)/hw-icon.png: turok.jpg
+	@mkdir -p $(@D)
+	python3 -c "from PIL import Image; Image.open('$<').convert('RGB').resize((48,48)).save('$@')"
+$(HW_SMDH): $(BUILD)/hw-icon.png
+	$(TOOLS)/smdhtool --create "$(APP_TITLE)" "$(APP_DESC) (HW soak)" "$(APP_AUTHOR)" $< $@
+hw-3dsx: $(OUTPUT).elf $(HW_SMDH)
+	@mkdir -p $(BUILD)/romfs
+	cp -f baserom.us.v12.z64 $(BUILD)/romfs/
+	@[ -f voicepack/voices.pak ] && cp -f voicepack/voices.pak $(BUILD)/romfs/voices.pak || true
+	@rm -f $(OUTPUT).3dsx
+	$(TDSXTOOL) $(OUTPUT).elf $(OUTPUT).3dsx --smdh=$(HW_SMDH) --romfs=$(BUILD)/romfs
+	@echo "[hw] self-contained harness 3dsx (ROM bundled): $(OUTPUT).3dsx"
 
 # Force a clean build so no stale diagnostic .o files (e.g. a TUROK_DIAG_APPINIT build)
 # survive into a shipped artifact — same guard rationale as forsaken's `release`.

@@ -293,6 +293,12 @@ int main(int argc, char **argv)
     /* Create sdmc:/3ds/turok before anything writes there (saves, settings). The CIA bundles the ROM in
      * RomFS, so the folder may not exist on a fresh install, and fopen("w") does not create it. */
     { extern void plat3dsEnsureDataDir(void); plat3dsEnsureDataDir(); }
+#ifdef TUROK_HW_HARNESS
+    /* Hardware soak harness: autoquit deadline (gfx_3ds.c) + done-marker and netload-stub
+     * chain-load at exit (sys_3ds.c). Never in release builds (the release target hard-errors on
+     * TUROK_HW_HARNESS). */
+    { extern void plat3dsHarnessArm(void); plat3dsHarnessArm(); }
+#endif
 #endif
     setvbuf(stderr, NULL, _IONBF, 0);
     BL("main: start");
@@ -304,6 +310,10 @@ int main(int argc, char **argv)
       FILE *cf = fopen("sdmc:/3ds/turok/turok.cfg", "r");
       if (cf) { fclose(cf); }
       else {
+#ifdef TUROK_HW_HARNESS
+        /* The soak pulls boot.log over HTTP, which needs `debug 1` on the saved cfg too. */
+        extern int g_cfg_debug; g_cfg_debug = 1;
+#endif
         turokConfigSave();
       } }
 #endif

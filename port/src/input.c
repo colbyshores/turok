@@ -136,7 +136,8 @@ s32 inputReadController(s32 idx, void *npad)
     {
         static int fake = -1;
 #if defined(PLATFORM_3DS)
-        if (fake < 0) {
+        {   /* Harness: re-read every poll - the first poll can precede the cfg load that applies a
+             * baked TUROK_HW_FAKEINPUT, and a latched 0 would silence the instrument for the soak. */
             extern int g_cfg_fakeinput;   /* 3DS has no getenv: cfg twin (config.c) */
             fake = g_cfg_fakeinput;
         }
