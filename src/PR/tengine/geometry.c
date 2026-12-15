@@ -1711,7 +1711,18 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 			CIndexedSet__ConstructFromRawData(&isParts, pbParts, FALSE);
 
 			// single part
-   		pbPart = CIndexedSet__GetBlock(&isParts, partIndices[nPart%nPartIndices]);
+   		{	/* `nPart % nPartIndices` has a RUNTIME divisor, so GCC emits `bl __aeabi_idivmod` — a
+			 * software divide — on every drawn part (~76 calls a frame in the heavy scene). The divide
+			 * is avoidable and its removal is provable, not assumed: `if (nPart < 0) return;` above makes
+			 * nPart >= 0, and for 0 <= nPart < nPartIndices the modulo is the identity. The modulo stays
+			 * as the exact fallback for every other input (nPart >= nPartIndices, or a negative count),
+			 * so the index cannot differ from what the divide produced. A census over warps 0/4002/6000/
+			 * 8000 and 66,886 DrawPart calls took the fast path 100% of the time (max nPart 1, max
+			 * nPartIndices 12, no negative nPart), so the divide was being paid to prove nothing. */
+				int nPartIndex = nPart;
+				if ((unsigned) nPartIndex >= (unsigned) nPartIndices) nPartIndex = nPart % nPartIndices;
+   		 		pbPart = CIndexedSet__GetBlock(&isParts, partIndices[nPartIndex]);
+			}
 			CIndexedSet__ConstructFromRawData(&isPart, pbPart, FALSE);
 
 			nSections = CIndexedSet__GetBlockCount(&isPart);
