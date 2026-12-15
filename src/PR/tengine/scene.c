@@ -5205,9 +5205,10 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	TGfxVtxDyn				skyDyn[2*SKY_LEVELS*4*3];
 	int						nSkyDyn = 0, vd;
 	BOOL						skyNative;
-	/* Split policy: build the sky fan from the VISUAL frustum corners and clip it to the VISUAL far plane,
-	 * so distant scenery (drawn to m_VisualFarClip) is not occluded by a nearer sky. When the split policy
-	 * is off (PC coupled) the sky keeps the gameplay corners + view_volume + the /drawdist corner clamp. */
+	/* The sky fan is always built from the GAMEPLAY frustum corners and clipped to the gameplay view_volume. Under the
+	 * split policy that is the stock far plane (m_FarClip is not slider-scaled) and the /drawdist corner clamp is
+	 * skipped; when the split is off (PC coupled) the clamp applies. The VISUAL corners are not used for the sky (see
+	 * the note where skyCorners is chosen). */
 	CVector3					*skyCorners;
 	CViewVolume				*skyVol;
 	int							skyClampDrawdist;
