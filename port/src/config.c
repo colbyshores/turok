@@ -184,7 +184,7 @@ int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage tim
                                       * exact, render-only): 0 = off, every section drawn; 1 = every mesh
                                       * (default); 2 = only meshes of more than 24 vertices, the set the N64's
                                       * gSPCullDisplayList covered. */
-int   g_cfg_nodecull     = 0;        /* node/part union-AABB pre-cull (A/B lever, SPEC_HOTLOOP_NEXT item 2):
+int   g_cfg_nodecull     = 0;        /* node/part union-AABB pre-cull (A/B lever, SPEC_HOTLOOP_NEXT item 1):
                                       * 1 = at CGeometry__DrawPart / retain-replay entry, test the union AABB of
                                       * the part's (or captured) section meshes with the shipped section
                                       * predicate; when wholly outside, run the replay's side effects (texture

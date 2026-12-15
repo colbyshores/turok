@@ -1529,6 +1529,13 @@ unsigned tgfx_native_frame_no(void) { return s_frame_no; }
 /* Residency class request for the next tgfx_tex_create (turok_gfx.h). */
 int g_tgfx_tex_evictable;
 
+/* Forward: the batch-final state tail lives with the staging entry points below, but the frame
+ * rewind and the frame reset both have to clear it. These are NOT host-only: the tail is a shipped
+ * path (a wholly-culled part that ends a gfx task), so the reset runs on the device too, and the
+ * declaration has to sit outside the host-only block below. */
+static int s_tail_valid, s_tail_pos;
+static void turok_native_apply_state(const TGfxNativeDraw *rd);
+
 #if !defined(PLATFORM_3DS)
 /* TUROK_STAGEHASH: 64-bit FNV-1a over everything the backends consume from the game for one frame.
  * Fields are hashed one by one, never as struct bytes (producers leave padding and an unused tex1). */
@@ -1618,6 +1625,7 @@ void tgfx_native_staged_rewind(uint32_t n)
     int found = 0;
     if (n >= s_native_count) return;
     s_native_count = n;
+    s_tail_valid = 0;         /* a rewind invalidates any pending batch-final tail (check oracles) */
     /* The pool rewinds with the list, down to one past the HIGHEST index any kept record names.
      * There is no shortcut (see the invariant above): a depth-clear record names entry 0 between
      * high indices, and after a rewind the next intern appends where the truncation left the pool,
@@ -1691,6 +1699,12 @@ void tgfx_native_end_frame(void)
         }
     }
 #endif
+#if !defined(PLATFORM_3DS)
+    {   /* TUROK_NCSTATE: the frame's state fingerprint (self-gated; see geometry.c) */
+        extern void turok_ncstate_frame_end(uint32_t);
+        turok_ncstate_frame_end(s_frame_no);
+    }
+#endif
     s_frame_no++;
     s_native_count = 0;
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
@@ -1700,6 +1714,7 @@ void tgfx_native_end_frame(void)
      * 3DS). Dropping it here — not at start-of-frame — is the same rule as the staging rewind
      * (PD failure-catalogue #7): the build of the NEXT frame happens before its present. */
     s_fc_valid = 0;
+    s_tail_valid = 0;         /* the batch-final tail covers exactly the frame just replayed */
     /* PD-revision 4: the staged draws are gone, so handles whose owning cart block was evicted
      * during this frame's build phase can now be destroyed for real. */
     tgfx_owner_flush();
@@ -1714,6 +1729,7 @@ void tgfx_native_end_frame(void)
  * pure-interpreter frame isolates ONE mesh's native-vs-GBI rendering with everything else held
  * identical (PD `44_kill_the_gbi_log.md` per-subject instrumenting; gdx-3ds `gdx3ds_verify.h`).
  * Empty/unset = every section is native-capable (the normal S2 behaviour). */
+int tgfx_native_onlymesh_active(void);
 int tgfx_native_mesh_selected(TGfxMesh m)
 {
     static char s_list[1024]; static int s_on = -1;
@@ -1728,6 +1744,15 @@ int tgfx_native_mesh_selected(TGfxMesh m)
     for (p = strtok(buf, ","); p; p = strtok(NULL, ","))
         if (atoi(p) == (int) m) return 1;
     return 0;
+}
+
+/* Is the ONLYMESH filter armed? Its `s_on` is a function-local static; the nodecull gate needs to
+ * know without re-reading the environment (see tgfx_native_debug_isolation_active). */
+int tgfx_native_onlymesh_active(void)
+{
+    static int cached = -1;
+    if (cached < 0) { const char *v = turokEnv(TENV_NATIVE_ONLYMESH); cached = (v && *v) ? 1 : 0; }
+    return cached;
 }
 
 /* ============================ section frustum cull ============================
@@ -1798,9 +1823,17 @@ static unsigned turok_native_cull_planes(const TGfxDrawState *st)
  * is not wholly outside any single plane). The margin bounds PICA's f24 MVP exactly as before,
  * bounded once per box from its largest coordinates: |x|max*|mp[0]| + |y|max*|mp[4]| +
  * |z|max*|mp[8]| + |mp[12]|, plus the same for w. The NEAR-only confirmation stays with the
- * caller because it is mesh-specific (tgfx_mesh_near_state). */
-static unsigned turok_native_box_outside(const float *mn, const float *mx, unsigned planes, const float *mp)
+ * caller because it is mesh-specific (tgfx_mesh_near_state).
+ *
+ * `near_margin` (M5, review of 0fc236c) is EXTRA slack on the near plane, used only by the union
+ * pre-cull, which has no mesh to run the per-mesh near confirmation on — see
+ * tgfx_native_union_culled. The shipped per-mesh path passes 0.0f, which is bit-identical to the
+ * previous `>= 0.0f`: IEEE-754 compares -0.0 equal to 0.0, so `x >= -0.0f` and `x >= 0.0f` agree
+ * for every x (including -0.0) and disagree for none. */
+static unsigned turok_native_box_outside(const float *mn, const float *mx, unsigned planes, const float *mp,
+                                         float near_margin)
 {
+    const float nez = -near_margin;   /* hoisted: the shipped path folds this to -0.0f */
     float ex, ey;
     int c;
     {   /* per-draw bound of the terms' magnitude: |x|max*|mp[0]| + |y|max*|mp[4]| + |z|max*|mp[8]| + |mp[12]| */
@@ -1825,7 +1858,7 @@ static unsigned turok_native_box_outside(const float *mn, const float *mx, unsig
         if (cx - cw >  ex) out |= SCULL_XP;
         if (cy + cw < -ey) out |= SCULL_YN;
         if (cy - cw >  ey) out |= SCULL_YP;
-        if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= 0.0f)) out |= SCULL_NEAR;
+        if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= nez)) out |= SCULL_NEAR;
         planes &= out;
         if (!planes) return 0;  /* no plane has every corner so far outside it */
     }
@@ -1843,30 +1876,68 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     nv = tgfx_mesh_bounds(m, &mn, &mx);
     if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
     planes = turok_native_cull_planes(st);
-    mask = turok_native_box_outside(mn, mx, planes, mp);
+    mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
     if (mask == 0) return 0;
     if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
     return 1;
 }
 
-/* Union-AABB pre-cull test (SPEC_HOTLOOP_NEXT item 2): an object-space AABB (a part or node
+/* Union-AABB pre-cull test (SPEC_HOTLOOP_NEXT item 1): an object-space AABB (a part or node
  * union, in the same node-local space the stage-time MP maps) against THE ONE shipped section
  * predicate — same planes, same margins, same MP cache, same sectcull gates. Returns 1 = wholly
- * outside (every section box inside it is individually culled: the predicate is a conjunction of
- * linear per-plane tests, and a box wholly outside a plane contains only points outside it),
- * 0 = not, -1 = untestable (sectcull off, no bounds, or the sectcull==2 vertex-count gate —
- * pass the min vertex count of the sections in the box). A NEAR-only mask counts as culled; the
- * per-section implication was verified by the TUROK_NODECENSUS census (viol=0 on 7 warps). */
+ * outside (every section box inside it is individually culled), 0 = not, -1 = untestable
+ * (sectcull off, no bounds, or the sectcull==2 vertex-count gate — pass the min vertex count of
+ * the sections in the box).
+ *
+ * WHY the verdict implies per-section cull, plane by plane — this is the correctness claim the
+ * whole lever rests on, and TUROK_NODECENSUS re-measures it as viol/contain on every warp:
+ *  - X/Y: the union box CONTAINS every section box, so its ex/ey margins (bounded from the
+ *    union's own coordinate magnitudes) are >= a section's. Being outside a plane by more than
+ *    the union's margin implies being outside it by more than the section's, so the section's own
+ *    test marks the same plane.
+ *  - NEAR: the shipped per-mesh path does not trust the corner test alone — a NEAR-only mask is
+ *    confirmed with tgfx_mesh_near_state(), which re-evaluates the same expression on the MESH's
+ *    own 8 AABB corners. The union has no mesh to confirm with, and both evaluations are float: a
+ *    section corner can round that expression to exactly >= 0 where the union corners rounded < 0,
+ *    which would claim a cull the shipped test would not. So the union passes a near margin of the
+ *    same 2^-13-of-|MVP| form as ex/ey, scaled by 3 to pay for BOTH float evaluations (the bound is
+ *    derived at the computation below), making it STRICTLY conservative on near-only: a box that is
+ *    near-only-outside inside the margin is not claimed. The union then culls less than it could,
+ *    never more than the sections do. */
 int tgfx_native_union_culled(const float *mn, const float *mx, int nv)
 {
     extern int g_cfg_sectcull;
     unsigned planes, mask;
-    float mp[16];
+    float mp[16], ez;
     if (!g_cfg_sectcull || nv <= 0) return -1;
     if (g_cfg_sectcull == 2 && nv <= 24) return -1;
     planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
     turok_native_mtx_get_mp(mp);
-    mask = turok_native_box_outside(mn, mx, planes, mp);
+    {   /* the near-plane slack, bounded exactly as ex/ey are, TIMES THREE.
+         *
+         * Two float evaluations have to be bridged here, not one, because the union has no mesh to
+         * confirm with: (a) the union corner value the union test actually computed, and (b) the
+         * SECTION corner value the shipped per-mesh test would have computed. Each can differ from
+         * the exact linear form f by at most eps*S(box), with S(box) the sum of the terms'
+         * magnitudes for that box and eps = 2^-13 the same margin constant ex/ey use (which is
+         * ~1000x the true f32 dot-product error, so the bound is generous, not tight).
+         *
+         * The near clip form is linear in (x,y,z) and the section box is inside the union box, so
+         * the maximum of f over the section box is at most its maximum over the union's corners:
+         *     max_section g  <=  max_union f + eps*S_section            [containment + linearity]
+         *                  <=  max_union g + eps*S_union + eps*S_section
+         * and the union claims NEAR only when max_union g < -k*eps*S_union, hence
+         *     max_section g  <  (2 - k) * eps * S_union        [S_section <= S_union]
+         * which is STRICTLY negative — i.e. the section's own `>= 0` test marks the plane — only for
+         * k > 2. k = 3 is the smallest integer that closes the implication strictly, so it is what
+         * the margin uses. With k = 1 (the first cut of this fix) the two single-evaluation errors
+         * were not both paid for, and the claim rested on the census rather than on the bound. */
+        const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]), az = SCULL_ABSMAX(mn[2], mx[2]);
+        const float bw = ax * SCULL_ABS(mp[3]) + ay * SCULL_ABS(mp[7]) + az * SCULL_ABS(mp[11]) + SCULL_ABS(mp[15]);
+        ez = (ax * SCULL_ABS(mp[2]) + ay * SCULL_ABS(mp[6]) + az * SCULL_ABS(mp[10]) + SCULL_ABS(mp[14])
+              + (1.0f + TGFX_NEAR_GB) * bw) * (3.0f / 8192.0f);
+    }
+    mask = turok_native_box_outside(mn, mx, planes, mp, ez);
     return mask != 0u;
 }
 
@@ -1945,8 +2016,9 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
  * or the sectcull==2 vertex-count gate). A NEAR-only mask counts as culled: the near predicate is
  * linear in (x,y,z), so a box wholly behind it contains only points behind it, and every section
  * box inside the union confirms BEHIND in tgfx_mesh_near_state (which tests the same 8 AABB
- * corners with the same expression). The census verifies this implication per section rather than
- * trusting it (the viol counters). */
+ * corners with the same expression) — subject to the float-evaluation margin derived inside
+ * tgfx_native_union_culled, which is what makes that implication hold rather than nearly hold.
+ * The census verifies the implication per section rather than trusting it (the viol counters). */
 int tgfx_nc_box_culled(const float *mn, const float *mx, int nv)
 {
     return tgfx_native_union_culled(mn, mx, nv);
@@ -1969,7 +2041,7 @@ int tgfx_nc_mesh_verdict(TGfxMesh m)
     if (g_cfg_sectcull == 2 && nv <= 24) return -1;
     planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
     turok_native_mtx_get_mp(mp);
-    mask = turok_native_box_outside(mn, mx, planes, mp);
+    mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
     if (mask == 0) return 0;
     if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
     return 1;
@@ -2114,6 +2186,52 @@ uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const 
     return turok_native_stage_impl(m, mat, st, pretest ? 1 : 0);
 }
 
+/* ── the batch-final state a wholly-culled part would have left behind (B2, review of 0fc236c) ──
+ * A culled staged record is skipped at replay UNLESS it is the last record of the batch, in which
+ * case its fog/combiner/depth/aspect state outlives the batch (see tgfx_native_replay). The node
+ * pre-cull takes those records out of the stream entirely, so when a wholly-culled part is the
+ * last thing a gfx task staged, the state that outlives the batch would silently come from an
+ * earlier record instead. The census measured 0/616 batches ending on a culled record in the host
+ * dettick warps — which is exactly why the pixel goldens could not see it: it is a latent
+ * divergence in every batch that DOES (an all-culled task, a menu task, a multi-task frame), not
+ * a common one.
+ *
+ * The fix leaves the STREAM untouched — no extra records, so the stagehash oracle, the record
+ * indices and the census counts all stay comparable between the arms — and remembers, outside the
+ * list, the state the last record of the removed run would have carried:
+ *   - `s_tail_pos` is the staged count when the tail was produced: the tail sits where record
+ *     `s_tail_pos + 1` would have been;
+ *   - a later tail overwrites an earlier one (only the last removed record can be batch-final);
+ *   - any real record staged after the tail makes it unreachable (that batch ends at >= pos+1);
+ *   - replay_all applies it iff a batch ends exactly at `s_tail_pos`, and CONSUMES it, so a
+ *     following empty batch cannot apply it twice.
+ * Its existence condition mirrors turok_native_stage_impl's own failure conditions (draw-pool
+ * room, light-pool room), so "the baseline staged nothing here" and "no tail was recorded"
+ * coincide instead of diverging at a pool limit.
+ */
+static TGfxNativeDraw s_tail_rec;   /* s_tail_valid / s_tail_pos: forward-declared above */
+static unsigned s_tail_applied, s_tail_recorded;  /* TUROK_NCSTATE: applied / recorded */
+
+int tgfx_native_stage_state_tail(const TGfxDrawState *st)
+{
+    if (st == NULL) return 0;
+    /* The same two capacity conditions a real stage of this section would have needed. */
+    if (!native_draws_ensure((int) s_native_count + 1)) return 0;
+    if (!turok_native_light_room()) return 0;
+    memset(&s_tail_rec, 0, sizeof s_tail_rec);
+    s_tail_rec.kind    = TGFX_STAGE_CULLED;
+    s_tail_rec.mesh    = TGFX_NULL;
+    s_tail_rec.dyn_off = -1;
+    s_tail_rec.ndyn    = 0;
+    s_tail_rec.prim    = TGFX_PRIM_TRIS;
+    s_tail_rec.lit_i   = TGFX_LIGHT_NONE;   /* a culled record carries no lights (replay sends none) */
+    turok_native_fill_state(&s_tail_rec, st);
+    s_tail_pos   = (int) s_native_count;
+    s_tail_valid = 1;
+    s_tail_recorded++;
+    return 1;
+}
+
 /* S6/S8: stage a per-frame dynamic draw (sky fan today, particles/fx later). The vertices are
  * COPIED into the frame pool, so a caller may keep reusing its own scratch buffer while the
  * rest of the display list is built. Returns idx+1 like the other stage entry points (0 = failed). */
@@ -2223,6 +2341,103 @@ static void rng_parse(void)
     if (v && *v) { int a = 0, b = 0; if (sscanf(v, "%d,%d", &a, &b) == 2) { s_rng0 = a; s_rng1 = b; } }
 }
 
+/* ★ ISOLATION PROBES AND THE NODE PRE-CULL DO NOT MIX (minor, review of 0fc236c). TUROK_NATIVE_RANGE
+ * bisects a frame by RECORD INDEX, and a lever that removes records moves every index after the
+ * removal — so the probe would bisect a different stream in each arm. geometry.c's nodecull gate
+ * asks this before taking the fast path, which keeps the probe's meaning intact instead of letting
+ * it drift silently. (TUROK_NATIVE_ONLYMESH is covered the same way, through the gate.) */
+int tgfx_native_debug_isolation_active(void)
+{
+    extern int tgfx_native_onlymesh_active(void);
+    rng_parse();
+    return (s_rng0 > 0 || s_rng1 < (1 << 30) || tgfx_native_onlymesh_active()) ? 1 : 0;
+}
+
+#if !defined(PLATFORM_3DS)
+/* ── TUROK_NCSTATE — the host state oracle for the node pre-cull (review of 0fc236c) ──────────
+ * The pixel goldens compare what a frame LOOKS like. They cannot see state that is overwritten
+ * before the next draw, and the node pre-cull is exactly the kind of change whose divergence can
+ * hide there: the state a batch leaves behind, the light-coefficient cache, the engine tracker
+ * mirrors, the texture-cache invalidations and the cart-cache LRU touch order. This block exposes
+ * the pieces that live in this TU; geometry.c samples them once per frame, folds in the rest and
+ * prints one hash per frame. The A/B is then "run the same deterministic scene with the lever off
+ * and on and diff the [ncstate] lines" — one binary, one knob, the same-binary comparison the
+ * device work needs (cross-binary A/B moves texture-handle positions and fakes differences).
+ *
+ * The accumulators here are always-on on the host (one FNV per batch end, ~1 batch/frame) so the
+ * sampler never has to be threaded through the replay path. They are compiled out of the 3DS
+ * build entirely.
+ */
+static uint64_t s_ncstate_batch;
+
+static uint64_t nc_mix(uint64_t h, uint32_t v)
+{
+    int i;
+    for (i = 0; i < 4; i++) { h ^= (v >> (i * 8)) & 0xFFu; h *= 1099511628211ull; }
+    return h;
+}
+static uint64_t nc_bytes(uint64_t h, const unsigned char *b, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) { h ^= b[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+/* Take (and reset) the per-frame hash of "what each batch left in the backend". */
+uint64_t tgfx_native_ncstate_batch_hash(void)
+{
+    uint64_t h = s_ncstate_batch;
+    s_ncstate_batch = 14695981039346656037ull;
+    return h;
+}
+
+/* The light-coefficient CACHE — the state the reviewer correctly pointed out no golden measures.
+ * What matters is not only what reached the backend (that is in the batch hash) but what the cache
+ * believes: the published coefficients, the dirty/valid flags and the intern generation, because a
+ * publish at a different moment changes what a LATER publish produces. */
+/* How many batch-final tails were applied since the counter was read (evidence that the path is
+ * live in a given scene, not just correct — a lever that never fires is not tested). */
+unsigned tgfx_native_tail_applied(unsigned *recorded)
+{
+    unsigned n = s_tail_applied;
+    s_tail_applied = 0;
+    if (recorded) { *recorded = s_tail_recorded; s_tail_recorded = 0; }
+    return n;
+}
+
+/* TUROK_NCSTATE detail: the individual light-cache fields, so a divergence names its cause
+ * instead of just its presence. */
+void tgfx_native_ncstate_light_detail(unsigned *gen, unsigned *lightn, unsigned *dirty, unsigned *valid,
+                                      unsigned *nlights, uint64_t *coeff)
+{
+	if (gen) *gen = (unsigned) s_pub_gen;
+	if (lightn) *lightn = (unsigned) s_lightn;
+	if (dirty) *dirty = (unsigned) s_nat_mtx_dirty;
+	if (valid) *valid = (unsigned) s_nat_pub_valid;
+	if (nlights) *nlights = (unsigned) s_nat_num_lights;
+	if (coeff) { uint64_t h = 14695981039346656037ull;
+		h = nc_bytes(h, (const unsigned char *) s_nat_pub_coeff, (int) sizeof s_nat_pub_coeff);
+		h = nc_bytes(h, (const unsigned char *) s_nat_pub_col, (int) sizeof s_nat_pub_col);
+		*coeff = h; }
+}
+
+uint64_t tgfx_native_ncstate_light_hash(void)
+{
+    uint64_t h = 14695981039346656037ull;
+    h = nc_mix(h, (uint32_t) s_nat_pub_n);
+    h = nc_mix(h, (uint32_t) s_nat_pub_valid);
+    h = nc_mix(h, (uint32_t) s_nat_mtx_dirty);
+    h = nc_mix(h, (uint32_t) s_nat_pub_lookat_enabled);
+    h = nc_mix(h, (uint32_t) s_pub_gen);
+    h = nc_mix(h, (uint32_t) s_nat_num_lights);
+    h = nc_mix(h, (uint32_t) s_lightn);
+    h = nc_bytes(h, (const unsigned char *) s_nat_pub_coeff, (int) sizeof s_nat_pub_coeff);
+    h = nc_bytes(h, (const unsigned char *) s_nat_pub_col, (int) sizeof s_nat_pub_col);
+    h = nc_bytes(h, (const unsigned char *) s_nat_pub_lookat, (int) sizeof s_nat_pub_lookat);
+    return h;
+}
+#endif /* !PLATFORM_3DS: TUROK_NCSTATE */
+
 /* Finale (DL=0): replay every staged draw in stage order — the staged list IS the
  * native ordered command stream, so no display list and no marker walk are needed.
  * Each record carries the lights captured at its own stage time.
@@ -2249,6 +2464,39 @@ void tgfx_native_replay_all(void)
         tgfx_native_replay(i, NULL);
     }
     s_replay_watermark = n;
+    /* B2: this batch ended exactly where a wholly-culled part's last record would have sat, so
+     * that record's state — not the last surviving record's — is what outlives the batch. Apply
+     * it once. The renderstub suppresses GPU-side work, and a real culled-last record applies
+     * nothing under the stub, so the tail must not either. */
+    if (s_tail_valid && s_tail_pos == (int) n) {
+        extern int g_cfg_renderstub;
+        s_tail_valid = 0;
+        s_tail_applied++;
+        if (!g_cfg_renderstub) turok_native_apply_state(&s_tail_rec);
+    }
+#if !defined(PLATFORM_3DS)
+    {   /* TUROK_NCSTATE: record what this batch left behind in the backend (see ncstate below). */
+        TGfxStateSnapshot snap;
+        memset(&snap, 0, sizeof snap);
+        tgfx_get_published_state(&snap);
+        /* ★ Only the STATE the batch left behind, never the record count: the lever removes
+         * culled records from the stream on purpose, so folding `n` in would compare the lever's
+         * own bookkeeping and report a difference that is the design. */
+        s_ncstate_batch = nc_bytes(s_ncstate_batch, (const unsigned char *) &snap, (int) sizeof snap);
+    }
+#endif
+}
+
+/* The state half of a record, applied to the backend. Shared by tgfx_native_replay and the
+ * batch-final tail above so the two can never disagree about what "apply a record's state" means. */
+static void turok_native_apply_state(const TGfxNativeDraw *rd)
+{
+    tgfx_set_fog(rd->st_fog, rd->st_fmul, rd->st_foff);
+    tgfx_set_geom_fog(rd->st_gf);
+    tgfx_set_draw_fog(rd->st_df);
+    tgfx_set_cycle_2cyc(rd->st_cy2);
+    tgfx_set_depth_state(rd->st_dt, rd->st_du, rd->st_dc, rd->st_dsp, (TGfxZMode) rd->st_zm);
+    tgfx_native_set_aspect(rd->st_ao, rd->st_asc, rd->st_arat, rd->st_afb);
 }
 
 void tgfx_native_replay(uint32_t idx, const float *mp_unused)
@@ -2287,12 +2535,7 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
      * into its record at stage time (game sites fed the native copies in stream order). */
     if (idx >= 1 && idx <= s_native_count) {
         const TGfxNativeDraw *rd = &s_native_draws[idx - 1];
-        tgfx_set_fog(rd->st_fog, rd->st_fmul, rd->st_foff);
-        tgfx_set_geom_fog(rd->st_gf);
-        tgfx_set_draw_fog(rd->st_df);
-        tgfx_set_cycle_2cyc(rd->st_cy2);
-        tgfx_set_depth_state(rd->st_dt, rd->st_du, rd->st_dc, rd->st_dsp, (TGfxZMode)rd->st_zm);
-        tgfx_native_set_aspect(rd->st_ao, rd->st_asc, rd->st_arat, rd->st_afb);
+        turok_native_apply_state(rd);
         /* The last record of a batch, culled: its state outlives the batch; it has no lights. */
         if (rd->kind == TGFX_STAGE_CULLED) return;
         {   /* the light block lives in the side pool, named by the record (perf item 2B) */
