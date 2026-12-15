@@ -101,6 +101,7 @@ if [ "$DO_BUILD" = 1 ]; then
   [ -n "${TUROK_HW_WARP:-}" ] && _hw_args="$_hw_args TUROK_HW_WARP=${TUROK_HW_WARP}"
   [ -n "${TUROK_HW_CAPTURE_FRAME:-}" ] && _hw_args="$_hw_args TUROK_HW_CAPTURE_FRAME=${TUROK_HW_CAPTURE_FRAME}"
   [ -n "${TUROK_HW_RENDERSTUB:-}" ] && _hw_args="$_hw_args TUROK_HW_RENDERSTUB=${TUROK_HW_RENDERSTUB}"
+  [ -n "${TUROK_HW_NODECULL:-}" ] && _hw_args="$_hw_args TUROK_HW_NODECULL=${TUROK_HW_NODECULL}"
   [ -n "${TUROK_HW_NOCENSUS:-}" ] && _hw_args="$_hw_args TUROK_HW_NOCENSUS=${TUROK_HW_NOCENSUS}"
   [ -n "${TUROK_HW_FAKEINPUT:-}" ] && _hw_args="$_hw_args TUROK_HW_FAKEINPUT=${TUROK_HW_FAKEINPUT}"
   [ -n "${TUROK_HW_FPS:-}" ] && _hw_args="$_hw_args TUROK_HW_FPS=${TUROK_HW_FPS}"

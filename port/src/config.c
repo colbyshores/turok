@@ -184,6 +184,12 @@ int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage tim
                                       * exact, render-only): 0 = off, every section drawn; 1 = every mesh
                                       * (default); 2 = only meshes of more than 24 vertices, the set the N64's
                                       * gSPCullDisplayList covered. */
+int   g_cfg_nodecull     = 0;        /* node/part union-AABB pre-cull (A/B lever, SPEC_HOTLOOP_NEXT item 2):
+                                      * 1 = at CGeometry__DrawPart / retain-replay entry, test the union AABB of
+                                      * the part's (or captured) section meshes with the shipped section
+                                      * predicate; when wholly outside, run the replay's side effects (texture
+                                      * ResetAge, engine trackers) without the per-section hash checks or the
+                                      * stage. Exact on all TUROK_NODECENSUS warps (viol=0). Default 0 = off. */
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* ── User-remappable input bindings (PC only) ──────────────────────────────────────────────────────────
  * The raw tokens, persisted in turok.cfg, are the source of truth. config.c is SDL-free, so it only stores
@@ -513,6 +519,7 @@ static const CfgKey s_keys[] = {
     { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },
     /* native renderer levers */
     { "sectcull",          CK_CLAMP, CC_DEV, 0, &g_cfg_sectcull, 0, 2 },
+    { "nodecull",          CK_BOOL,  CC_DEV, 0, &g_cfg_nodecull },
     { "natfog",            CK_CLAMP, CC_DEV, 0, &g_cfg_natfog, 0, 2 },
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
@@ -692,6 +699,9 @@ static void turokApplyHarnessOverrides(void)
 #  endif
 #  ifdef TUROK_HW_RENDERSTUB
     g_cfg_renderstub      = TUROK_HW_RENDERSTUB ? 1 : 0;
+#  endif
+#  ifdef TUROK_HW_NODECULL
+    g_cfg_nodecull        = TUROK_HW_NODECULL ? 1 : 0;
 #  endif
 #  ifdef TUROK_HW_NOCENSUS
     g_cfg_nocensus        = TUROK_HW_NOCENSUS ? 1 : 0;
