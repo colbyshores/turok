@@ -1637,6 +1637,16 @@ void tgfx_native_end_frame(void)
         }
     }
 #endif
+#if !defined(PLATFORM_3DS)
+    {   /* TUROK_NODECENSUS: the frame's staged list is complete here (attribution lives in
+         * geometry.c; it reads records through tgfx_nc_kind/tgfx_nc_state_eq). */
+        extern int turok_nc_on(void);
+        if (turok_nc_on()) {
+            extern void turok_nc_frame_end(uint32_t);
+            turok_nc_frame_end(s_frame_no);
+        }
+    }
+#endif
     s_frame_no++;
     s_native_count = 0;
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
@@ -1718,21 +1728,17 @@ int tgfx_native_mesh_selected(TGfxMesh m)
 #define SCULL_NEAR 0x10u
 #define SCULL_ABS(v) __builtin_fabsf(v)   /* vabs.f32; no compare */
 #define SCULL_ABSMAX(a, b) (SCULL_ABS(a) > SCULL_ABS(b) ? SCULL_ABS(a) : SCULL_ABS(b))
-static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
+/* The planes the section cull tests for THIS draw state: the aspect gate (the backends read
+ * arat == 0 as 1 — gl/03_frame_state.inc, tgfx_c3d.c — so does the identity test) and, on the
+ * 3DS, the stereo shear (x moves after the MP; turok_native_stereo_x_culled tests those planes
+ * per eye at replay) and a warp zoom below 1 (widens x and y). Split out of
+ * turok_native_mesh_culled unchanged so the TUROK_NODECENSUS box test (host) runs the SAME plane
+ * set as the shipped per-mesh test — one test, one place. */
+static unsigned turok_native_cull_planes(const TGfxDrawState *st)
 {
-    extern int g_cfg_sectcull;
-    const float *mn, *mx;
-    float ex, ey;
     unsigned planes = SCULL_XN | SCULL_XP | SCULL_YN | SCULL_YP | SCULL_NEAR;
-    int c, nv;
-
-    if (!g_cfg_sectcull) return 0;
-    nv = tgfx_mesh_bounds(m, &mn, &mx);
-    if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
-    {   /* the backends read arat == 0 as 1 (gl/03_frame_state.inc, tgfx_c3d.c); so does the identity test */
-        const float rat = (st->arat != 0.0f) ? st->arat : 1.0f;
-        if (!st->afb && (st->ao != 0.0f || st->asc != rat)) planes &= ~(SCULL_XN | SCULL_XP);
-    }
+    const float rat = (st->arat != 0.0f) ? st->arat : 1.0f;
+    if (!st->afb && (st->ao != 0.0f || st->asc != rat)) planes &= ~(SCULL_XN | SCULL_XP);
 #if defined(PLATFORM_3DS)
     {
         extern int gfx3dsStereoActive(void);
@@ -1741,6 +1747,18 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
         if (g_turok_warp_zoom < 1.0f) planes &= ~(SCULL_XN | SCULL_XP | SCULL_YN | SCULL_YP);
     }
 #endif
+    return planes;
+}
+
+/* The 8-corner clip test on an object-space AABB: returns the surviving plane mask (0 = the box
+ * is not wholly outside any single plane). The margin bounds PICA's f24 MVP exactly as before,
+ * bounded once per box from its largest coordinates: |x|max*|mp[0]| + |y|max*|mp[4]| +
+ * |z|max*|mp[8]| + |mp[12]|, plus the same for w. The NEAR-only confirmation stays with the
+ * caller because it is mesh-specific (tgfx_mesh_near_state). */
+static unsigned turok_native_box_outside(const float *mn, const float *mx, unsigned planes, const float *mp)
+{
+    float ex, ey;
+    int c;
     {   /* per-draw bound of the terms' magnitude: |x|max*|mp[0]| + |y|max*|mp[4]| + |z|max*|mp[8]| + |mp[12]| */
         const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]), az = SCULL_ABSMAX(mn[2], mx[2]);
         const float bw = ax * SCULL_ABS(mp[3]) + ay * SCULL_ABS(mp[7]) + az * SCULL_ABS(mp[11]) + SCULL_ABS(mp[15]);
@@ -1767,7 +1785,23 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
         planes &= out;
         if (!planes) return 0;  /* no plane has every corner so far outside it */
     }
-    if (planes == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
+    return planes;
+}
+
+static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
+{
+    extern int g_cfg_sectcull;
+    const float *mn, *mx;
+    unsigned planes, mask;
+    int nv;
+
+    if (!g_cfg_sectcull) return 0;
+    nv = tgfx_mesh_bounds(m, &mn, &mx);
+    if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
+    planes = turok_native_cull_planes(st);
+    mask = turok_native_box_outside(mn, mx, planes, mp);
+    if (mask == 0) return 0;
+    if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
     return 1;
 }
 
@@ -1831,6 +1865,91 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
     return 1;
 }
 #endif
+
+#if !defined(PLATFORM_3DS)
+/* ============================ TUROK_NODECENSUS host-only census surface ============================
+ * The node-level pre-cull census (docs/perf/SPEC_HOTLOOP_NEXT_2026-12.md item 1) lives in
+ * src/PR/tengine/geometry.c, where the geometry directory walk is. These accessors expose THE ONE
+ * cull test (turok_native_cull_planes + turok_native_box_outside + the per-mesh gates), the
+ * stage-time MP cache, and the staged record's kind/captured state, so the census measures the
+ * shipped predicate instead of a second implementation that could drift from it. Host-only: none
+ * of this compiles into the 3DS build, and the census is off unless TUROK_NODECENSUS is set. */
+
+/* A box verdict through the shipped planes/margins with the CURRENT stage-time MP and frame draw
+ * state. Returns 1 = wholly outside (culled), 0 = not, -1 = untestable (sectcull off, no bounds,
+ * or the sectcull==2 vertex-count gate). A NEAR-only mask counts as culled: the near predicate is
+ * linear in (x,y,z), so a box wholly behind it contains only points behind it, and every section
+ * box inside the union confirms BEHIND in tgfx_mesh_near_state (which tests the same 8 AABB
+ * corners with the same expression). The census verifies this implication per section rather than
+ * trusting it (the viol counters). */
+int tgfx_nc_box_culled(const float *mn, const float *mx, int nv)
+{
+    extern int g_cfg_sectcull;
+    unsigned planes, mask;
+    float mp[16];
+    if (!g_cfg_sectcull || nv <= 0) return -1;
+    if (g_cfg_sectcull == 2 && nv <= 24) return -1;
+    planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
+    turok_native_mtx_get_mp(mp);
+    mask = turok_native_box_outside(mn, mx, planes, mp);
+    return mask != 0u;
+}
+
+/* The per-mesh verdict, same gates and test as turok_native_mesh_culled, with the untestable case
+ * distinguishable (the census's exactness check: a fully-culled union must imply verdict 1 for
+ * every section inside it). */
+int tgfx_nc_mesh_verdict(TGfxMesh m)
+{
+    extern int g_cfg_sectcull;
+    const float *mn, *mx;
+    unsigned planes, mask;
+    float mp[16];
+    int nv;
+    if (!g_cfg_sectcull) return -1;
+    if (m == TGFX_NULL || !tgfx_native_mesh_selected(m)) return -1;
+    nv = tgfx_mesh_bounds(m, &mn, &mx);
+    if (nv <= 0) return -1;
+    if (g_cfg_sectcull == 2 && nv <= 24) return -1;
+    planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
+    turok_native_mtx_get_mp(mp);
+    mask = turok_native_box_outside(mn, mx, planes, mp);
+    if (mask == 0) return 0;
+    if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
+    return 1;
+}
+
+/* The MP the next staged draw of this matrix context would capture (same cache, same compute). */
+void tgfx_nc_cur_mp(float out[16]) { turok_native_mtx_get_mp(out); }
+
+/* Staged record kind, normalised for the census: 0 = no such record, 1 = DRAW, 2 = CULLED,
+ * 3 = anything else (depth-clear op). */
+int tgfx_nc_kind(uint32_t idx1)
+{
+    if (idx1 == 0 || idx1 > s_native_count) return 0;
+    if (s_native_draws[idx1 - 1].kind == TGFX_STAGE_DRAW) return 1;
+    if (s_native_draws[idx1 - 1].kind == TGFX_STAGE_CULLED) return 2;
+    return 3;
+}
+
+/* Do two staged records capture the same fog/geom-fog/draw-fog/cycle/depth/aspect state? These
+ * are the fields tgfx_native_replay applies for the batch-final record, i.e. the state that
+ * outlives the batch and reaches tgfx_hud_ndc / the letterbox bands. Field-by-field (no struct
+ * padding is ever compared). */
+int tgfx_nc_state_eq(uint32_t a1, uint32_t b1)
+{
+    const TGfxNativeDraw *a, *b;
+    if (a1 == 0 || a1 > s_native_count || b1 == 0 || b1 > s_native_count) return 0;
+    a = &s_native_draws[a1 - 1];
+    b = &s_native_draws[b1 - 1];
+    return memcmp(a->st_fog, b->st_fog, sizeof a->st_fog) == 0
+        && a->st_fmul == b->st_fmul && a->st_foff == b->st_foff
+        && a->st_gf == b->st_gf && a->st_df == b->st_df && a->st_cy2 == b->st_cy2
+        && a->st_dt == b->st_dt && a->st_du == b->st_du && a->st_dc == b->st_dc
+        && a->st_dsp == b->st_dsp && a->st_zm == b->st_zm
+        && a->st_ao == b->st_ao && a->st_asc == b->st_asc && a->st_arat == b->st_arat
+        && a->st_afb == b->st_afb;
+}
+#endif /* !PLATFORM_3DS: census surface */
 
 /* ============================ the hoisted section cull (item 1) ============================
  * The slow path (src/PR/tengine/geometry.c CGeometry__DrawSectionSlow) asks this BEFORE it decodes
@@ -2055,6 +2174,16 @@ static void rng_parse(void)
 void tgfx_native_replay_all(void)
 {
     uint32_t i, n = s_native_count;
+#if !defined(PLATFORM_3DS)
+    {   /* TUROK_NODECENSUS: the batch about to replay is [watermark+1, n]; its LAST record's
+         * state outlives the batch when it is culled (see tgfx_native_replay). */
+        extern int turok_nc_on(void);
+        if (turok_nc_on() && n > s_replay_watermark) {
+            extern void turok_nc_batch(uint32_t, uint32_t);
+            turok_nc_batch(s_replay_watermark + 1, n);
+        }
+    }
+#endif
     for (i = s_replay_watermark + 1; i <= n; i++) {
         /* No publish_lights() here: each record carries the lights published at
          * its own stage time, and replay applies them (see the DL=0 block in
