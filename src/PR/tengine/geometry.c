@@ -1117,6 +1117,13 @@ typedef struct {
 	DWORD		flags, cheat, addr, mode, pause, spirit, transparent, intersect;
 	int			model, texture;
 } RetKey;
+/* PERF (spec item 5): the retain key is ten 4-byte fields and turokRetKey writes EVERY one of
+ * them, so the old memset was dead and the memcmp compared no padding bytes. The asserts are that
+ * proof: with every member 4 bytes and the struct size equal to ten members, no padding byte can
+ * exist, so a word compare is byte-identical to the memcmp it replaces (and -fno-strict-aliasing
+ * is set on both builds, so reading the key as words is well-defined here). */
+_Static_assert(sizeof(DWORD) == 4 && sizeof(int) == 4, "RetKey word compare assumes 4-byte fields");
+_Static_assert(sizeof(RetKey) == 10 * sizeof(DWORD), "RetKey must stay padding-free for the word compare");
 typedef struct {
 	TGfxMesh	mesh;
 	TGfxTex		tex;
@@ -1166,7 +1173,6 @@ static uint32_t	s_ret_n0;						/* staged count at capture begin */
 
 static void turokRetKey(const CGameStaticInstance *p, RetKey *k)
 {
-	memset(k, 0, sizeof *k);
 	k->flags = p->m_dwFlags;
 	k->cheat = GetApp()->m_dwCheatFlags;
 	k->addr = (DWORD) p->m_rpObjectIndexAddress;
@@ -1177,6 +1183,18 @@ static void turokRetKey(const CGameStaticInstance *p, RetKey *k)
 	k->intersect = draw_intersect_geometry;
 	k->model = p->ih.m_pEA->m_nModel;
 	k->texture = p->ih.m_pEA->m_nTexture;
+}
+
+/* Word-wise key equality: identical result to memcmp over the key (padding-free, see the asserts
+ * above), without the library call. OR-ing the word XORs keeps it branch-free. */
+static int turokRetKeySame(const RetKey *a, const RetKey *b)
+{
+	const uint32_t *x = (const uint32_t *) a, *y = (const uint32_t *) b;
+	uint32_t d = 0;
+	int i;
+	for (i = 0; i < (int) (sizeof(RetKey) / sizeof(uint32_t)); i++)
+		d |= x[i] ^ y[i];
+	return d == 0;
 }
 
 #if !defined(PLATFORM_3DS)
@@ -1642,7 +1660,7 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	if (s->owner != pThis || s->vol)
 		goto miss;
 	turokRetKey(pThis, &k);
-	if (memcmp(&k, &s->key, sizeof k))
+	if (!turokRetKeySame(&k, &s->key))
 		goto miss;
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
 	if (dlistRemain < DISPLAY_LIST_RESERVE_FRONTEND)
