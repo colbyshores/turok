@@ -1,0 +1,42 @@
+# Scene-walk pass (branch `exp/scene-walk-opt`, base 317400b) — per-item evidence
+
+Owner question for every item here: does it remove work from the frame on the Old 3DS appliance
+(192.168.4.167, warp 4002, drawdist 1, stereo, uncapped timedemo input) without changing a pixel?
+
+Oracle used throughout:
+- **Correctness**: `tools/golden_capture.sh` scenes captured deterministically (`TUROK_TICK_FPS=0
+  TUROK_FPS=0` — with a nonzero tick the interpolation alpha is a wall-clock function and the same
+  command gives a different image every run; that nondeterminism was reproduced on the parent before
+  being fixed, so a non-dettick "pixel-exact" claim is worthless). Nine scenes: w0, w2000, w6000,
+  w8000, pause, map, sun, particles, pflame, compared as ImageMagick pixel-sha256 against a freshly
+  built parent at 317400b.
+- **Device**: `tools/hw_cycle.sh` only, through `tools/hw_guard.sh`.
+
+## Item 1 — mesh AABB by reference (kept); branch-free corner fold (impossible)
+`tgfx_mesh_bounds` now returns `const float *` to the mesh's own `mn`/`mx` instead of two 12-byte
+copies, 246 calls a frame. Pixel-identical on all nine scenes.
+The branch-free corner fold that was supposed to ride with it is recorded as **N15** in
+`docs/perf/NEGATIVE_RESULTS_2026-12.md`: VFPv2 has no `VMIN`/`VMAX` (ARMv8-A only — the assembler
+rejects them for every `-mfpu` on `-march=armv6k`), and `__builtin_fminf` expands to **libm calls**
+at `-O2 -fno-math-errno` with arm-none-eabi 15.2. There is no branchless float extremum on this CPU.
+
+## Item 2 — DoDraw node-matrix NaN canary is now opt-in (`NAN_CANARY=1`, default off)
+What it cost, per drawn node per frame: 16 elements x 3 float compares (`_v!=_v`, `>1e8f`, `<-1e8f`)
+plus two global stores (`g_turok_cur_obj_type`, `g_turok_cur_node`), which nothing else reads.
+Evidence it never fires:
+- Old 3DS harness boot log, baseline cycle (123 s, warp 4002, input 7): **0** `[CANARY]` lines
+  (`grep -c CANARY` over `boot_cycle1.log`, `hw_ring.c1.log`, `hw_blk.c1.log`).
+- Host census build (counter on the check and on the fire path), 400 frames: 800 node checks,
+  **0** fires. Same build counted 800 `CalculateOrientationMatrix` calls and 56 B7 second-matrix
+  calls, so the census was running in a real drawn scene, not a blank one.
+- Canary compiled IN (`-DTUROK_NAN_CANARY`), all nine deterministic golden scenes at their own capture
+  frames: **0** `[CANARY]` lines in each (w0, w2000, w6000, w8000, pause, map, sun, particles, pflame),
+  and the nine pixel-sha256 are **identical** to the canary-off build — the sanitize-to-identity path
+  is never taken, so removing it cannot move a pixel.
+- Re-check recipe (this is the thing to re-run before trusting any matrix-path change):
+  `TUROK_VERIFY_BUILD=1 VERIFY_CFLAGS=-DTUROK_NAN_CANARY GFX=egl TUROK_OUT=... bash tools/build_port.sh release`,
+  then capture the golden scenes and grep the run log for `[CANARY]`. Zero lines = the canary is
+  still provably inert, so leaving it off costs nothing.
+Trade accepted: with the canary off, a NaN node matrix reaches `G_MTX_MUL` and poisons the shared
+modelview for the rest of the frame instead of being sanitized to identity. That is what the
+original N64 build does, and no scene in the harness or the golden set produces one.
