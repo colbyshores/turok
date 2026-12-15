@@ -119,3 +119,64 @@ sibling ports on this machine, the premise does not hold, and the two flags are 
 
 Decision: item 4 ships as the modulo change only. If anyone wants the flags later, they need a device
 measurement and a fresh nine-scene golden run, not a flag sweep.
+
+
+## Device A/B (2026-12-14, 16 guarded cycles) — the appliance cannot resolve this pass; nothing is dropped on device grounds
+
+Protocol: `tools/hw_cycle.sh --no-build --secs 60 --cycles 1`, sourced through `tools/hw_guard.sh`
+(fail-closed), Old 3DS 192.168.4.167, warp 4002, fakeinput 7, drawdist 1, fps 0, tick 0, AUTOQUIT 60.
+`base` = the 317400b harness, rebuilt in a base worktree and **byte-identical** to the binary that made
+the baseline log (md5 `a551555d0fe1aa101c8018e05a79f562`), so the baseline log is reused rather than
+re-run. `head` = branch tip harness (9,541,896 bytes, `/tmp/kilo/walkopt_after/turok.3dsx`). Four
+**interleaved** base/head pairs (`walkopt_hw_ab_base1..4` / `walkopt_hw_ab_head1..4`, so appliance drift
+hits both arms equally) plus the earlier singles: 6 base, 6 head, plus 2 cycles each for item 1 and item 2
+(`walkopt_hw_c6ea/b`, `walkopt_hw_c8aa/b`). All 16 cycles `SOAK_OK`; 0 `[CANARY]`, 0 crash/assert lines.
+
+Raw `frames/60 s` says head is **12.8% slower** (1888 -> 1674, permutation p=0.057). That reading is an
+artifact of the harness, not a property of the code: the scripted input is wall-clock driven, so the walk
+ends in a different part of the level every run and the ring holds only the last 1024 frames. The arms drew
+systematically different scenes — mean `ndraws` 85.4 vs 108.0, p=0.027 — and scene density dominates every
+raw timing metric. Two content-normalized views:
+
+| metric | base (n=6) | head (n=6) | delta |
+|---|---|---|---|
+| `perDraw` = mean(game)/mean(ndraws), us of CPU time per drawn object | 21.28 (sd 1.60) | 21.46 (sd 1.43) | **+0.9%** |
+| `frames60` residual after regressing on ndraws (`frames60 = 2597 - 8.41*draws`, residual sd 56.8 over 16 runs) | +9.9 frames | -14.6 frames | -1.3% |
+
+Per-commit, 2 cycles each: item 1 `perDraw` -5.6%, residual +44.7 frames; item 2 `perDraw` +10.2%,
+residual -30.6 frames.
+
+**That per-commit pair is the noise-floor proof.** Item 2 is item 1 plus the *removal* of a per-node canary
+— strictly less work by construction — and it measures 16% worse on `perDraw` than item 1. A change that
+only removes work cannot cause that, so a >=16% spread at n=2 is the instrument talking, not the code.
+
+Why no device protocol can do better here: the four changes remove on the order of 10^3-10^4 cycles a frame
+(canary ~5k ops over ~100 drawn nodes, mesh-bounds copies ~1k ops over 246 cull calls, one software divide
+x 76 DrawPart calls), i.e. ~0.05-0.1 ms out of a 19-24 ms `game` bucket — about 0.5%, which is at the
+100 us quantization of the ring timer and 15-30x below the run-to-run sd of the only content-normalized
+metric available. Confirming 0.5% at 2 sigma would need on the order of 10^3 cycles per arm at ~2.5 min
+each. The device is the right instrument for a 1 ms change (see the WP1 interval-cull rejection, which it
+resolved cleanly) and the wrong one for a 0.05 ms change.
+
+Decision: **no commit is dropped.** Each is pixel-identical on host at its own cumulative state (nine
+deterministic golden scenes against a freshly built 317400b, re-run here for c1/c2/c3/tip), each removes
+work by construction (-592 bytes ELF text, one software divide off a 76-call path, a per-node canary that
+has never fired anywhere, two 12-byte copies per cull call), and none shows a device regression outside the
+noise floor.
+
+Drop instructions, if the owner wants one out anyway: a code-only reverse-apply is clean at tip for all four
+(`git show <sha> -- <code paths> | git apply -R --check` passes); a plain `git revert <sha>` conflicts only
+in this append-only evidence doc, and the resolution is to keep the later sections. The code files are
+disjoint per commit, so any subset can go independently:
+
+| item | sha | code files |
+|---|---|---|
+| 1 mesh AABB by reference | `6eb3bcc` | `port/include/turok_gfx.h`, `port/src/gl/04_resources.inc`, `port/src/tgfx_c3d.c`, `port/src/tgfx_common.c` |
+| 2 NaN canary opt-in | `8a76e45` | `Makefile.3ds`, `src/PR/tengine/romstruc.c` |
+| 3 anim-rect test hoist | `8791581` | `src/PR/tengine/scene.c` |
+| 4 modulo off the hot path | `0c9bdfb` | `src/PR/tengine/geometry.c` |
+
+Residual edge recorded for item 4: the fast path is exact for `0 <= nPart < nPartIndices`. `nPart >= 0` is
+guaranteed by the `if (nPart < 0) return;` above it and `nPartIndices != 0` by the enclosing
+`if (nPartIndices)`, and `CUnindexedSet__GetBlockCount` is a `(DWORD)` cart field (`cart.h:173`), so a
+negative divisor is not reachable from cart data. Census: 66,886 DrawPart calls, fast path 100%.
