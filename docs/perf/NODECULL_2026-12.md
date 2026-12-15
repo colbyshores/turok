@@ -74,3 +74,11 @@ after the built-in 300 s wait. The console must be powered on and in netload aut
 the A/B can run; per the spec the pass stops here and reports. Expected prize from the census
 and the profiled ~25-40 us/replay: ~1.5-2.5 ms/frame CPU at 4002, less at lighter warps; the
 Old 3DS decides.
+
+**Update 2026-12-15:** the appliance came back and the safe-items device A/B ran (6 interleaved
+cycles, warp 4002 — see `HOTLOOP_NEXT_RESULTS_2026-12.md` §"Device A/B"). The nodecull lever was
+**deliberately left default-off for that pass** (candidate built without `TUROK_HW_NODECULL`, cfg
+default 0) — no cycles were spent on nodecull ON. Milestone 3 remains open and unmeasured on
+device; it is now the only remaining lever on this pass with a predicted effect above the
+appliance's ~1 ms resolution, so it is the recommended next device experiment if item 1 is
+approved for that.
