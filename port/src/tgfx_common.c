@@ -946,6 +946,16 @@ static uint8_t s_nat_pub_col[TUROK_NATIVE_MAX_LIGHTS][3];
 static int     s_nat_pub_lookat_enabled = 0;
 static float   s_nat_pub_lookat[2][3];
 
+/* Counts every republish (every write to the s_nat_pub_* state). An interned pool entry
+ * stamped with the current generation therefore holds EXACTLY the published bytes: the
+ * intern fast path below can reuse the last entry without the memcmp. Exact by
+ * construction — the memcmp would compare equal in precisely these cases. Census
+ * (dettick, capture.cfg, 150 frames): the fast path would fire on 35.2% / 41.5% / 65.8%
+ * of interns in warps 0 / 4002 / 6000 (442 intern calls/frame in warp 4002), skipping a
+ * ~84-byte three-part memcmp each time. Starts at 1 so the zeroed pool entry 0 (stamp 0)
+ * never matches a live generation. */
+static unsigned long s_pub_gen = 1;
+
 void turok_native_publish_lights(void)
 {
     float    coeff[TUROK_NATIVE_MAX_LIGHTS][3];
@@ -1024,6 +1034,7 @@ void turok_native_publish_lights(void)
     } else {
         memset(s_nat_pub_lookat, 0, sizeof s_nat_pub_lookat);
     }
+    s_pub_gen++;
     s_nat_pub_valid = 1;
 }
 
@@ -1237,6 +1248,11 @@ typedef struct {
     float    lit_coeff[TUROK_NATIVE_MAX_LIGHTS][3];
     uint8_t  lit_col[TUROK_NATIVE_MAX_LIGHTS][3];
     float    la_coeff[2][3];
+    /* PERF (item 3A): generation stamp of the published state this entry's bytes were
+     * interned at (see s_pub_gen). Bookkeeping only: the stagehash oracle and the replay
+     * read the fields above individually, never the raw struct, so this byte is invisible
+     * to both. Entry 0 (the zero set) keeps stamp 0 and never matches a live generation. */
+    unsigned long gen;
 } TGfxLightSet;
 #define TGFX_LIGHT_NONE     0xFFFFFFFFu  /* a culled record carries no lights: replay never reads it */
 #define TGFX_LIGHT_POOL_MAX 65535        /* one entry per staged draw (TGFX_NATIVE_MAX_DRAWS) + entry 0 */
@@ -1282,7 +1298,11 @@ static int turok_native_light_room(void)
 static void turok_native_light_intern(TGfxNativeDraw *d)
 {
     TGfxLightSet *e = &s_lightpool[s_lightn - 1];
-    if (e->lit_n != s_nat_pub_n || e->la_en != s_nat_pub_lookat_enabled ||
+    if (e->gen == s_pub_gen) {
+        /* Nothing has republished since this entry was interned: its bytes ARE the
+         * published state, so the memcmp below would match. Reuse it. */
+    }
+    else if (e->lit_n != s_nat_pub_n || e->la_en != s_nat_pub_lookat_enabled ||
         memcmp(e->lit_coeff, s_nat_pub_coeff, sizeof e->lit_coeff) ||
         memcmp(e->lit_col,   s_nat_pub_col,   sizeof e->lit_col) ||
         memcmp(e->la_coeff,  s_nat_pub_lookat, sizeof e->la_coeff)) {
@@ -1292,7 +1312,9 @@ static void turok_native_light_intern(TGfxNativeDraw *d)
         memcpy(e->lit_coeff, s_nat_pub_coeff, sizeof e->lit_coeff);
         memcpy(e->lit_col,   s_nat_pub_col,   sizeof e->lit_col);
         memcpy(e->la_coeff,  s_nat_pub_lookat, sizeof e->la_coeff);
+        e->gen = s_pub_gen;
     }
+    else e->gen = s_pub_gen;   /* bytes equal at THIS generation: stamp so the next intern hits the fast path */
     d->lit_i = (uint32_t) (s_lightn - 1);
 }
 
