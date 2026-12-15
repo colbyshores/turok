@@ -78,20 +78,6 @@ s32 audioInit(void)
         return 0;
     }
 
-    /* Output gain. libctru's own default is 1.0 (ndsp masterVol), which is what this file relied on until
-     * now; this raises it to the cfg percentage. It is applied by the DSP after every channel is mixed, so
-     * it scales the stream below AND the hardware voice channels of voice_3ds.c together - the only single
-     * point that covers both, because in hardware voice mode the stream carries no dry signal at all.
-     * Clamped in config.c to 100..400; 100 restores the previous behaviour exactly. The DSP clips softly by default
-     * (libctru ndspSetClippingMode, default NDSP_CLIP_SOFT). Dev key `audio_master_gain` in turok.dev.cfg. */
-    { extern int g_cfg_audio_master_gain;
-      int pct = g_cfg_audio_master_gain;
-      if (pct < 100) pct = 100;
-      if (pct > 400) pct = 400;
-      ndspSetMasterVol((float)pct * (1.0f / 100.0f));
-      if (pct != 100)
-          { extern void plat3dsLogv(const char*, ...); plat3dsLogv("[AUD] ndsp master gain %d%%", pct); } }
-
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(0);
     ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
