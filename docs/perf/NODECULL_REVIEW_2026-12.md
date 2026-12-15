@@ -133,11 +133,82 @@ Results:
   `77bd5ac451d479461ddffe908edfd5ed` (different binaries — which is why the state oracle is a
   same-binary A/B, not a cross-binary one).
 
+## 4b. The prize was double-counted — the lever cannot skip a draw
+
+This is the finding that changes the verdict, and it came from re-reading what the census's own
+counters mean, not from a new run.
+
+`viol part` is incremented at `geometry.c:1751-1757` when the **union** box says a part is culled
+but some section's **per-mesh** verdict is *not* culled. The census reported **`viol part/node =
+0/0` on all seven warps**, and `contain = 0` says every section box sits inside its part's union
+box. Those two together are a proof, not an observation:
+
+> If the union box is wholly outside a frustum plane, and every section box is inside the union box,
+> then every section box is wholly outside that plane too — so the shipped per-mesh test already
+> culled it. (The union's k=3 margin only makes it *more* conservative, i.e. a subset.)
+
+**Therefore every one of the 76.6 skippable staged records per frame was already individually
+culled by the shipped per-mesh cull.** The union pre-cull cannot skip a single section that the
+shipped cull would have drawn. Its entire benefit is the *wrapper* around already-culled sections —
+`CGeometry__DrawSection` entry, `turok_native_mesh_culled`, the staging bookkeeping,
+`publish_lights`, the texture-cache invalidate, the LRU touch — while its cost is building and
+testing a union AABB for **every** part, visible ones included. The census's
+"76.6 staged records/frame skippable" counted records, not draws, and `0fc236c` read it as draws.
+
+Host measurement agrees. Interleaved wall-clock, warp 4002, 400 dettick frames, identical GPU work
+(byte-identical PNGs), so the delta is CPU-side:
+
+```
+rep1 OFF 1.372  ON 1.410   rep2 OFF 1.407  ON 1.406   rep3 OFF 1.413  ON 1.417
+mean OFF 1.397  ON 1.411 ms/frame   delta +1.0%
+```
+
+Callgrind self-cost over 150 frames (warp 4002), render cluster only — audio-thread rows swing by
+tens of millions between runs and are wall-clock noise, excluded per the standing method:
+
+| removed by the lever | self Ir | added by the lever | self Ir |
+|---|---|---|---|
+| `CGeometry__DrawSection` | −19.76 M | `tgfx_native_union_culled` | +17.52 M |
+| `turokSectReplay` | −17.95 M | `CGeometry__DrawPart` (cull pass) | +12.13 M |
+| `turok_native_stage_impl` | −11.20 M | `turok_native_box_outside` | +11.09 M |
+| `turok_native_stage_state` | −9.01 M | `turokPartUnion` | +5.37 M |
+| `turok_native_mesh_culled` | −4.70 M | `tgfx_native_stage_state_tail` | +1.15 M |
+| `publish_lights` / `pretest` / `stage_state_pre` / `light_intern` | −6.85 M | misc (GetAddress, mesh_bounds, cull_planes, NodeCullOn, retain) | +4.19 M |
+| **≈ −69.5 M** | | **≈ +51.5 M** (incl. ~0.7 M host-only diagnostics) | |
+
+Net ≈ −18 M self Ir over 150 frames, i.e. **~−1.5% of the draw path — against a wall-clock delta of
++1.0%.** Both readings are "roughly neutral", and neither supports "materially faster". Note also
+that the actual rasterization entry (`tgfx_draw_mesh_mvp`) moves **+0.01%** between arms, which is
+the same conclusion from a different angle: no draws disappear.
+
+**Consequence.** The review fixes did not break a working speedup; the speedup was never there. The
+correctness work (B1/B2/M1–M5) moved bookkeeping *back into* the cull pass — per-section hash
+validation, `publish_lights`, the invalidate, the tail — which is exactly the work the lever was
+supposed to skip, and it was work the unsound version was not allowed to skip. An exact version of
+this lever has a much smaller ceiling than `0fc236c` claimed.
+
+**Recommendation: park it.** Keep `nodecull` default-off and do not spend a device cycle on it unless
+the cheap follow-ups below change the arithmetic. If item 1 is revisited, the two variants that
+address the actual cost are:
+
+1. **Amortize the union.** Only build and test a union for parts with ≥ N sections (N≈4 at 4002,
+   where the wrapper saved per part exceeds the union built per part). Parts below N are handled by
+   the shipped per-mesh test at zero added cost. This is a pure skip-work gate and cannot change
+   output, since the lever changes no draws.
+2. **Attack the wrapper instead of the part.** The prize is the per-section wrapper around
+   already-culled sections, so making `CGeometry__DrawSection`'s already-culled path cheaper helps
+   *every* culled section — including the ~10/frame inside partially-visible parts that the union
+   can never reach — and costs nothing per part.
+
 ## 4. What is NOT proven
 
-* **Device A/B: not run.** The Old 3DS appliance was assigned to another agent for the duration.
-  The expected prize from the census and the profiled ~25–40 µs/replay is ~1.5–2.5 ms/frame at
-  4002, less at lighter warps; the Old 3DS decides, and nothing here claims a device speed number.
+* **Device A/B: not run, and now probably not worth running first.** The Old 3DS appliance was
+  assigned to another agent for the duration. The prize figure carried over from `0fc236c`
+  (~1.5–2.5 ms/frame at 4002) rested on reading "76.6 skippable staged records/frame" as draws;
+  §4b shows they are records the shipped per-mesh cull already removed. ARM11 could still rank this
+  differently than x86 — the wrapper is pointer-chasing and cache-bound, where the union test is
+  VFP float work — so a device A/B is the only thing that could still rescue the lever. Absent one,
+  the host evidence says neutral-to-negative.
 * **kind-2 coverage is zero on every scene available to a scripted run.** A kind-2 slot exists only
   where `draw_transparent_geometry` / `draw_intersect_geometry` are forced FALSE, which only
   `trex.c` and `humvee.c` do. A 24-warp sweep reported `kind2=0/0` everywhere — not zero in
