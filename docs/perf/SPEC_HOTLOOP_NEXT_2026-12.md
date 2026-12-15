@@ -1,6 +1,6 @@
 # Spec / TODO: hot-loop next steps (Old 3DS, Core 0 only)
 
-**Status: TODO / not started.** Written 2026-12-15 on `audit/o3ds-sonnet` at `b417aaa` (the scene-walk
+**Status: item 1 milestones 1-2 DONE 2026-12-15** (census `611c54f`, production `0fc236c`, results in `docs/perf/NODECULL_2026-12.md`) — device A/B pending appliance power. Original: TODO / not started. Written 2026-12-15 on `audit/o3ds-sonnet` at `b417aaa` (the scene-walk
 pass tip). This is a ranked work list for the next CPU pass, not a record of work done. Every number
 below is quoted from the evidence already on this branch; nothing here has been implemented.
 
