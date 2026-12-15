@@ -871,13 +871,35 @@ static void turok_transposed_mul3(float res[3], const float a[3], const float b[
     res[2] = a[0] * b[8] + a[1] * b[9] + a[2] * b[10];
 }
 
+/* The dir/127.f decode is a pure function of ONE signed byte, so all 256 values are precomputed
+ * once. A lookup is BIT-IDENTICAL to the per-call divide on every target: each table entry is
+ * produced by the identical expression (int->float is exact; the divide is correctly rounded and
+ * rounded to float32 exactly once on both the host's x87 store and the VFP's vdiv.f32), and no
+ * build here sets -ffast-math/-freciprocal-math, so neither compiler may fold the divide into a
+ * reciprocal multiply on either side. This removes 3 of the 6 vdiv.f32 per call on the Old 3DS
+ * (VFP11's divide is iterative; an L1 load is not) with zero numerical change. The census for
+ * this item measured ~988 calculate_normal_dir calls per frame in warp 4002 (dettick, 150 frames).
+ * Lazy init from the call itself covers every entry point (R6's init-before-use rule); the light
+ * state is game-thread-only, so the one-time fill needs no synchronization. */
+static float s_dir127[256];
+static int   s_dir127_ready = 0;
+
+static void turok_dir127_init(void)
+{
+    int i;
+    for (i = 0; i < 256; i++) s_dir127[i] = (float)(int8_t) i / 127.f;
+    s_dir127_ready = 1;
+}
+
 /* The interpreter's `calculate_normal_dir` (gfx_pc.cpp:1611-1615), applied to the native stack's
  * modelview: coeffs = normalize(transpose(modelview) * (dir / 127.f)). */
 static void turok_native_calculate_normal_dir(const uint8_t *light, float coeffs[3])
 {
-    const float d[3] = { (float)(int8_t)light[8] / 127.f,
-                         (float)(int8_t)light[9] / 127.f,
-                         (float)(int8_t)light[10] / 127.f };
+    float d[3];
+    if (!s_dir127_ready) turok_dir127_init();
+    d[0] = s_dir127[light[8]];
+    d[1] = s_dir127[light[9]];
+    d[2] = s_dir127[light[10]];
     turok_transposed_mul3(coeffs, d, s_nmtx_stack[s_nmtx_depth]);
     turok_normalize3(coeffs);
 }
