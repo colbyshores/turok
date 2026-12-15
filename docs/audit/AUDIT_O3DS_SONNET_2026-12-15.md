@@ -226,3 +226,27 @@ A matched link-order shuffle (N >= 3 seeds) would settle the smaller effects. No
 (8491 and 3996 in the branch's table), New 3DS, drawdist 2x.
 
 Raw logs, driver and analyzer: `run-data/o3ds_audit_ab_2026-12-15/` (local, gitignored).
+
+## 9. Rebase onto `exp/hotloop-next` (on-device re-check)
+
+The F2–F5 commits were cherry-picked onto `exp/hotloop-next` (`c740148`) as branch `audit/o3ds-combined`.
+One conflict, in `scene.c`: that branch's item 6 already gated the #12 instscan census with
+`PLATFORM_PORT && !PLATFORM_3DS`; the F2 gate (`SCENE_HOST_DIAG`) covers the same two sites plus the
+#02/#13 oracles and counters, so F2's version was kept.
+
+Checks on the combined tree: all host fixtures pass (listcap, scene_caps, retire_alloc, swoosh_history,
+pause_events, anim_interval, particle_crossfade, config_finite, diagperf); PC and headless-EGL builds link;
+collscan oracle at warps 8491/0/4002 passes with 0 mismatches; both 3DS harness builds link.
+`tools/check_hwi_sites.sh` still fails (F1, open).
+
+Old 3DS, warp 4002, stereo, same knobs as section 8, 4 interleaved rounds of `exp/hotloop-next` (H) vs the
+combined tip (C), all SOAK_OK/FRESH, same draw/vertex path frame for frame (ms/frame, mean of per-run means):
+
+| | tot | game | end | gpu | env |
+|---|---|---|---|---|---|
+| H | 41.03 | 25.19 | 3.59 | 16.67 | 7.63 |
+| C | 41.06 | 25.18 | 3.55 | 16.67 | 7.73 |
+
+Neutral within the noise floor. The −0.42 ms game gain measured against `fb52145` is not additive on this
+base: item 6 already removed the largest diagnostic (the instscan census), so F2 is now correctness/size
+hygiene (oracle code and counters out of the device object) rather than a measurable win. Not measured: other scenes, New 3DS.
