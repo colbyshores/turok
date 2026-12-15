@@ -843,6 +843,12 @@ int g_tgfx_stage_owner = 0;   /* 0=world/static, 1=actor (object instance), 2=si
 
 static void turokStageTally(void)
 {
+#if defined(PLATFORM_3DS)
+	/* Release-inert on the device: the log is gated on an env var that cannot exist on 3DS,
+	 * so the cached probe + branch per staged section is pure weight. Empty body -> the
+	 * call sites inline to nothing at -O2. */
+	return;
+#else
 	extern char *getenv(const char *);
 	extern int fprintf(void *, const char *, ...);
 	extern void *stderr;
@@ -864,6 +870,7 @@ static void turokStageTally(void)
 		s_frame = nFrame;
 	}
 	s_cnt[g_tgfx_stage_owner & 3]++;
+#endif  /* PLATFORM_3DS */
 }
 
 void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, BOOL hasTexture,

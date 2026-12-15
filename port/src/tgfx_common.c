@@ -2304,6 +2304,7 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     /* ★ THE NATIVE SIDE OF THE STATE ORACLE: what the native draw is drawn WITH. The
      * reference arm (interpreter at the marker + tools/state_trace_diff.py) was retired
      * with the GBI removal; the emitter stays as a per-draw trace instrument. */
+#if !defined(PLATFORM_3DS)
     if (tgfx_statetrace_enabled()) {
         TGfxStateSnapshot snap;
         memset(&snap, 0, sizeof snap);
@@ -2317,6 +2318,8 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         snap.mv_depth = turok_native_mtx_depth();
         tgfx_statetrace_emit("nat", idx, &snap);
     }
+#endif  /* !PLATFORM_3DS: the statetrace probe can never enable on 3DS (getenv is NULL there),
+         * so the per-replay probe call is release-inert weight in the hot replay loop */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_DEPTH_CLEAR) {
         /* The interpreter already `gfx_flush()`ed the queued Fast3D triangles before calling us,
          * and every earlier staged native draw has been submitted to the GPU, so the depth reset

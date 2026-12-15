@@ -3351,7 +3351,7 @@ void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
 }
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* #12 census (host-only, TUROK_INSTSCAN_CENSUS=1): quantify how much of the animated-instance stride
  * the FIRST cheap test of CScene__DrawInstances (pInst->m_pceObjectInfo == NULL) actually skips, so a
  * compact level-owned side list can be judged against the full indexed walk. Observational only: it
@@ -3426,7 +3426,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	instscan_instr_init();
 	IS_CENSUS({ s_isPresents++; s_isTotalSum += (unsigned long)nInstances;
 	            s_isWalkSum += (unsigned long)(nInstances > 0 ? nInstances - 1 : 0); });
