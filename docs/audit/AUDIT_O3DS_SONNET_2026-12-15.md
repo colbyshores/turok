@@ -147,3 +147,39 @@ MEDIUM (F1) is a branch-hygiene and policy issue; F2 to F5 are LOW.
 Before merging to master: split the harness commit onto `hw-soak` (F1), gate the host-only census and
 oracle code out of the 3DS build and re-measure (F2), make the training-mode guards consistent (F3), fix
 the stale sky comment (F4) and the misreported range (F5).
+
+## 7. Resolution (same day, branch `audit/o3ds-sonnet-review`)
+
+| Finding | Status | Commit |
+|---|---|---|
+| F1 harness commit on a non-`hw-soak` branch | **OPEN: owner decision.** Moving `317400b` off this branch removes the hardware loop the branch's device results were measured with, so it was not done unasked. | none |
+| F2 host-only diagnostics in the 3DS hot path | Fixed | `3cea0db` |
+| F3 inconsistent freeze predicate in the #17 event guards | Fixed, fixture extended with a training case | `f71d1d3` |
+| F4 stale `DrawSky` comment | Fixed | `acfec6f` |
+| F5 misreported device range | Fixed | `4aaf406` |
+
+**F2 result** (`scene.c`, shipping 3DS flags, master / audited tip / after fix):
+
+| Item | Master | Audited tip | After fix |
+|---|---|---|---|
+| `.text` | 25,606 B | 37,958 B | 31,145 B |
+| BSS | 6,880 B | 35,348 B | 16,248 B |
+| `.f64` instructions | 8 | 36 | 8 |
+| `CScene__DrawInstances` | 424 B | 964 B | 372 B |
+| `CScene__Draw` | 1,552 B | 3,956 B | 2,264 B |
+| `CScene__DrawTransparentInstances` | 460 B | 968 B | 536 B |
+| `CScene__DrawEnvironment` | 1,264 B | 3,024 B | 2,648 B |
+
+Exported symbols are identical, and the object no longer imports `atexit`, `exit` or `turok_farstats`.
+The remaining growth over master is real features (collision-candidate table, snapshot, scenery band,
+scratch growth).
+
+**Verification:** PC release (sdl2) and headless (egl) builds link with 0 warnings. On warp 4002 for 300
+frames with every oracle on: collscan oracle 32,030 compares / 0 mismatches, colllist oracle 41,216 /
+0 (148 snapshot replays), instscan census prints. `tools/collscan_oracle_run.sh` on warps 8491 and 0:
+PASS. All branch fixtures pass.
+
+**Not verified:** nothing was run on an Old 3DS (no device access). The code-size reduction is measured
+from the object file; its effect on frame time is not. The hot-path claim in F2 is an instruction-footprint
+argument from the branch's own PMU data, not a measured regression, and it should be confirmed on device
+before being relied on.
