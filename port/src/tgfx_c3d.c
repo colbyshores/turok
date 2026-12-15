@@ -1433,11 +1433,14 @@ int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
     return TGFX_NEAR_STRADDLE;
 }
 
-int tgfx_mesh_bounds(TGfxMesh m, float mn[3], float mx[3]) {
+/* Hands back the mesh's object-space AABB by reference: two pointer stores instead of two 12-byte
+ * copies, which is what the frustum cull pays per staged draw (246 calls a frame —
+ * docs/perf/PMU_COUNTERS_2026-12.md). Returns the vertex count; 0 = no such mesh / no vertices. */
+int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
     int i = (int)m - 1;
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used || s_meshes[i].nv <= 0) return 0;
-    memcpy(mn, s_meshes[i].mn, sizeof s_meshes[i].mn);
-    memcpy(mx, s_meshes[i].mx, sizeof s_meshes[i].mx);
+    *pmn = s_meshes[i].mn;
+    *pmx = s_meshes[i].mx;
     return s_meshes[i].nv;
 }
 

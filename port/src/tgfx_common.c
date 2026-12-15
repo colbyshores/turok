@@ -1721,12 +1721,13 @@ int tgfx_native_mesh_selected(TGfxMesh m)
 static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
 {
     extern int g_cfg_sectcull;
-    float mn[3], mx[3], ex, ey;
+    const float *mn, *mx;
+    float ex, ey;
     unsigned planes = SCULL_XN | SCULL_XP | SCULL_YN | SCULL_YP | SCULL_NEAR;
     int c, nv;
 
     if (!g_cfg_sectcull) return 0;
-    nv = tgfx_mesh_bounds(m, mn, mx);
+    nv = tgfx_mesh_bounds(m, &mn, &mx);
     if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
     {   /* the backends read arat == 0 as 1 (gl/03_frame_state.inc, tgfx_c3d.c); so does the identity test */
         const float rat = (st->arat != 0.0f) ? st->arat : 1.0f;
@@ -1786,7 +1787,8 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
     extern float g_turok_warp_zoom;
     extern int gfx_citro3d_eye_shear(float *a, float *b);
     const float *mp = d->mp;
-    float mn[3], mx[3], sa, sb, ex;
+    const float *mn, *mx;
+    float sa, sb, ex;
     unsigned pl = SCULL_XN | SCULL_XP, pr = SCULL_XN | SCULL_XP;
     int c, nv;
 
@@ -1795,7 +1797,7 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
         const float rat = (d->st_arat != 0.0f) ? d->st_arat : 1.0f;
         if (!d->st_afb && (d->st_ao != 0.0f || d->st_asc != rat)) return 0;
     }
-    nv = tgfx_mesh_bounds(d->mesh, mn, mx);
+    nv = tgfx_mesh_bounds(d->mesh, &mn, &mx);
     if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
     {
         const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]);
