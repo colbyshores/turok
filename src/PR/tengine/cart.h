@@ -297,7 +297,21 @@ typedef struct CCacheEntry_t
 // CCacheEntry operations
 /////////////////////////////////////////////////////////////////////////////
 
-#define		CCacheEntry__ResetAge(pThis) CCartCache__ResetAge((pThis)->m_pOwner, pThis)
+// PERF (item 5): the head-hit case (~35% of calls: census 37.4%/35.3%/34.8% head-hits in
+// warps 0/4002/6000, dettick, 150 frames; up to 3,130 calls/frame in warp 4002) is an age
+// store + an identity list op, so the store and the head test are inlined here and the
+// out-of-line call only happens for a real relink. Exact by construction: the age store must
+// stay on the head path too (the discard policy reads m_LastAccessed, and a head entry can be
+// re-accessed on later frames without relinking), and CCartCache__ResetAge re-stores the same
+// frame_number on the relink path, so list state and ages are bit-identical either way.
+extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
+#define		CCacheEntry__ResetAge(pThis)			\
+	do {								\
+		CCacheEntry *_raCe = (pThis);			\
+		_raCe->m_LastAccessed = frame_number;	\
+		if (_raCe->m_pOwner->m_pCacheHead != _raCe)	\
+			CCartCache__ResetAge(_raCe->m_pOwner, _raCe);	\
+	} while (0)
 // calls ResetAge()
 void* 		CCacheEntry__GetData(CCacheEntry *pThis);
 // doesn't call ResetAge()
