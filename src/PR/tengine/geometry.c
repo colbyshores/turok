@@ -1198,6 +1198,360 @@ static void turokRetTrackers(uint32_t t[5])
 #define RET_COUNT(i)	((void) 0)
 #endif
 
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+/* ============================================================================
+ * TUROK_NODECENSUS — host-only census for the node-level pre-replay cull decision
+ * (docs/perf/SPEC_HOTLOOP_NEXT_2026-12.md item 1). Compiled out of the 3DS build
+ * entirely; inert on the host unless the env var is set. It answers, on
+ * deterministic dettick runs, whether a node/part union-AABB pre-cull would skip a
+ * MATERIAL share of the ~135 section replays/frame measured at warp 4002, and
+ * whether skipping is EXACT:
+ *
+ *  - staged records/frame and their culled share, split by owner (static/actor/simple);
+ *  - how many culled records sit under a part / whole-node union AABB that the SHIPPED
+ *    predicate (tgfx_nc_box_culled: same planes, same margins, same MP cache — one test,
+ *    one place) says is wholly outside the view: every section of that part/node is then
+ *    individually culled, so the per-section replay work (slot checks, ResetAge, mirrors,
+ *    stage) is all skippable;
+ *  - exactness of that derivation: the union must CONTAIN each section's bounds, and a
+ *    fully-culled union must imply per-section verdict "culled" for every section inside
+ *    it (viol counters — any non-zero falsifies the union approach);
+ *  - state carry-over risk: how often the batch-final staged record is a culled record of
+ *    a fully-culled part, and whether its captured fog/depth/aspect state DIFFERS from the
+ *    last DRAWN record of the batch (that state outlives the batch: tgfx_hud_ndc and the
+ *    letterbox bands read it); plus a walk-mirror proxy: whether the frame's last section
+ *    record left render/geometry-mode mirrors different from the last DRAWN section's
+ *    (the inheriting stage sites — sky, particles, HUD, tint — read those);
+ *  - how many replays a pre-cull would skip (skipPart/skipNode), how many section CALLS
+ *    run under a fully-culled part (callsFully: kind-2 slots stage nothing but still pay
+ *    the replay entry), and how many culled records were staged inside a WORLD-RETAIN
+ *    capture (cullCap: those may not be skipped without poisoning the capture).
+ *
+ * The census re-walks the geometry directory on every DrawPart (no cache) — census cost
+ * only; a production design would cache the union with the mesh. Kind-2 replays (idx 0)
+ * update no record, so the walk-mirror proxy tracks only sections that staged a record.
+ *
+ * Reproduce:
+ *   GFX=egl TUROK_OUT=/tmp/x bash tools/build_port.sh release
+ *   TUROK_NODECENSUS=1 TUROK_FPS=0 TUROK_TICK_FPS=0 TUROK_WARP=4002 TUROK_FAKEINPUT=7 \
+ *     TUROK_MAX_FRAMES=600 $TUROK_OUT/turok 2> census.log
+ *   grep '^\[nodecensus\]' census.log
+ * ==========================================================================*/
+#define NC_MAXREC	4096
+
+extern int tgfx_nc_box_culled(const float *mn, const float *mx, int nv);
+extern int tgfx_nc_mesh_verdict(TGfxMesh m);
+extern int tgfx_nc_kind(uint32_t idx1);
+extern int tgfx_nc_state_eq(uint32_t a1, uint32_t b1);
+
+int turok_nc_on(void)
+{
+	static int s_on = -1;
+	if (s_on < 0)
+	{
+		const char *e = getenv("TUROK_NODECENSUS");
+		s_on = e ? atoi(e) : 0;
+		if (s_on)
+		{
+			extern int atexit(void (*)(void));
+			extern void turok_nc_report(void);
+			atexit(turok_nc_report);
+		}
+	}
+	return s_on;
+}
+
+typedef struct {
+	uint8_t	owner;		/* g_tgfx_stage_owner & 3 at stage time */
+	uint8_t	culled;		/* staged record kind was CULLED */
+	uint8_t	partFully;	/* staged under a fully-culled part context */
+	uint8_t	nodeFully;	/* staged under a fully-culled node context */
+	uint8_t	cap;		/* staged inside a WORLD-RETAIN capture (s_ret) */
+} NcRec;
+static NcRec	s_nc_rec[NC_MAXREC];
+static uint32_t	s_nc_maxidx;
+static int	s_nc_partFully, s_nc_nodeFully;
+
+/* walk-mirror proxy: render/geometry-mode mirrors the LAST staging section left, vs the last
+ * DRAWN section's. A pre-cull that skips culled replays stops them from updating the mirrors;
+ * if the frame-final mirrors would differ, the skip is observable by the inheriting sites. */
+static uint32_t	s_nc_mirRm, s_nc_mirGeom, s_nc_drawRm, s_nc_drawGeom;
+static int	s_nc_mirCulled, s_nc_mirFully, s_nc_haveDraw;
+
+/* per-frame */
+static unsigned	s_nc_f_staged, s_nc_f_culled, s_nc_f_culOwner[4], s_nc_f_calls, s_nc_f_callsFully;
+static unsigned	s_nc_f_skipPart, s_nc_f_skipNode, s_nc_f_cullCap;
+/* totals */
+static unsigned long s_nc_staged, s_nc_culled, s_nc_culOwner[4], s_nc_calls, s_nc_callsFully;
+static unsigned long s_nc_skipPart, s_nc_skipNode, s_nc_cullCap, s_nc_recOver;
+static unsigned long s_nc_partsTested, s_nc_partsFully, s_nc_nodesTested, s_nc_nodesFully;
+static unsigned long s_nc_violPart, s_nc_violNode, s_nc_contViol;
+static unsigned long s_nc_batches, s_nc_bfCulled, s_nc_bfFully, s_nc_bfDiff, s_nc_bfNoDraw, s_nc_bfOver;
+static unsigned long s_nc_wmDiff, s_nc_frames;
+
+/* Union the mesh bounds of every section of one part. Bounds are node-local — the same space
+ * the stage-time MP maps — so the union is in the space the cull test consumes. Returns the
+ * section count and the minimum per-section vertex count, or -1 if any section has no mesh or
+ * no bounds: that section is never culled by the per-mesh test either (nv <= 0 gate), so the
+ * union must not claim a cull. */
+static int nc_part_union(CIndexedSet *isPart, float mn[3], float mx[3], int *minNv)
+{
+	CIndexedSet	isSection;
+	void		*pbSection;
+	CGameSection	*g;
+	const float	*smn, *smx;
+	int		cSection, nSections = CIndexedSet__GetBlockCount(isPart), nv, minv = 0x7fffffff, k;
+
+	mn[0] = mn[1] = mn[2] = 1e30f;
+	mx[0] = mx[1] = mx[2] = -1e30f;
+	for (cSection = 0; cSection < nSections; cSection++)
+	{
+		pbSection = CIndexedSet__GetBlock(isPart, cSection);
+		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
+		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
+		nv = tgfx_mesh_bounds((TGfxMesh) g->m_tgfxMesh, &smn, &smx);
+		CIndexedSet__Destruct(&isSection);
+		if (nv <= 0)
+			return -1;
+		if (nv < minv) minv = nv;
+		for (k = 0; k < 3; k++)
+		{
+			if (smn[k] < mn[k]) mn[k] = smn[k];
+			if (smx[k] > mx[k]) mx[k] = smx[k];
+		}
+	}
+	*minNv = minv;
+	return nSections;
+}
+
+/* Exactness of the union derivation, per part: every section's bounds must lie INSIDE the
+ * union (containment), and every section's own shipped verdict must be "culled" (implication).
+ * Any non-zero counter falsifies the node pre-cull approach; the census exists to find out. */
+static void nc_part_exact(CIndexedSet *isPart, const float *mn, const float *mx,
+                          unsigned long *viol, unsigned long *cont)
+{
+	CIndexedSet	isSection;
+	void		*pbSection;
+	CGameSection	*g;
+	const float	*smn, *smx;
+	int		cSection, nSections = CIndexedSet__GetBlockCount(isPart), nv, k;
+
+	for (cSection = 0; cSection < nSections; cSection++)
+	{
+		pbSection = CIndexedSet__GetBlock(isPart, cSection);
+		CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
+		g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
+		nv = tgfx_mesh_bounds((TGfxMesh) g->m_tgfxMesh, &smn, &smx);
+		CIndexedSet__Destruct(&isSection);
+		if (nv <= 0) { (*viol)++; continue; }
+		for (k = 0; k < 3; k++)
+			if (smn[k] < mn[k] || smx[k] > mx[k]) { (*cont)++; break; }
+		if (tgfx_nc_mesh_verdict((TGfxMesh) g->m_tgfxMesh) != 1)
+			(*viol)++;
+	}
+}
+
+/* From CGeometry__DrawPart with isParts/isPart live. Part union and whole-node union (all parts),
+ * each tested with the shipped predicate against the MP the sections of this part are about to
+ * stage with (the matrix was loaded by the caller before DrawPart). Verdicts drive nc_attrib. */
+static void nc_part_begin(CIndexedSet *isParts, CIndexedSet *isPart)
+{
+	float	mn[3], mx[3], pmn[3], pmx[3], nmn[3], nmx[3];
+	int	minNv, pminNv, cPart, nParts, k, ok;
+
+	s_nc_partFully = s_nc_nodeFully = 0;
+
+	if (nc_part_union(isPart, mn, mx, &minNv) >= 0)
+	{
+		s_nc_partsTested++;
+		if (tgfx_nc_box_culled(mn, mx, minNv) == 1)
+		{
+			s_nc_partFully = 1;
+			s_nc_partsFully++;
+			nc_part_exact(isPart, mn, mx, &s_nc_violPart, &s_nc_contViol);
+		}
+	}
+
+	/* node union over every part of the node */
+	nParts = CIndexedSet__GetBlockCount(isParts);
+	nmn[0] = nmn[1] = nmn[2] = 1e30f;
+	nmx[0] = nmx[1] = nmx[2] = -1e30f;
+	minNv = 0x7fffffff;
+	ok = (nParts > 0);
+	for (cPart = 0; cPart < nParts && ok; cPart++)
+	{
+		CIndexedSet	isPartWalk;
+		CIndexedSet__ConstructFromRawData(&isPartWalk, CIndexedSet__GetBlock(isParts, cPart), FALSE);
+		if (nc_part_union(&isPartWalk, pmn, pmx, &pminNv) < 0)
+			ok = 0;
+		else
+		{
+			if (pminNv < minNv) minNv = pminNv;
+			for (k = 0; k < 3; k++)
+			{
+				if (pmn[k] < nmn[k]) nmn[k] = pmn[k];
+				if (pmx[k] > nmx[k]) nmx[k] = pmx[k];
+			}
+		}
+		CIndexedSet__Destruct(&isPartWalk);
+	}
+	if (ok)
+	{
+		s_nc_nodesTested++;
+		if (tgfx_nc_box_culled(nmn, nmx, minNv) == 1)
+		{
+			s_nc_nodeFully = 1;
+			s_nc_nodesFully++;
+			for (cPart = 0; cPart < nParts; cPart++)
+			{
+				CIndexedSet	isPartWalk;
+				CIndexedSet__ConstructFromRawData(&isPartWalk, CIndexedSet__GetBlock(isParts, cPart), FALSE);
+				nc_part_exact(&isPartWalk, nmn, nmx, &s_nc_violNode, &s_nc_contViol);
+				CIndexedSet__Destruct(&isPartWalk);
+			}
+		}
+	}
+}
+
+/* Retain replay: the captured sections are the whole draw (statics have one node), so the union
+ * of the captured meshes IS the node union. Tested after the matrix load, like the actor path. */
+static void nc_retain_begin(const RetSlot *s)
+{
+	float	mn[3], mx[3], *smn, *smx;
+	int	i, minNv, k;
+	const float	*csmn, *csmx;
+	int	nv;
+
+	s_nc_partFully = s_nc_nodeFully = 0;
+	if (s->nsect == 0)
+		return;
+	mn[0] = mn[1] = mn[2] = 1e30f;
+	mx[0] = mx[1] = mx[2] = -1e30f;
+	minNv = 0x7fffffff;
+	for (i = 0; i < s->nsect; i++)
+	{
+		nv = tgfx_mesh_bounds(s->sect[i].mesh, &csmn, &csmx);
+		if (nv <= 0) return;
+		smn = (float *) csmn; smx = (float *) csmx;
+		if (nv < minNv) minNv = nv;
+		for (k = 0; k < 3; k++)
+		{
+			if (smn[k] < mn[k]) mn[k] = smn[k];
+			if (smx[k] > mx[k]) mx[k] = smx[k];
+		}
+	}
+	s_nc_partsTested++;
+	if (tgfx_nc_box_culled(mn, mx, minNv) == 1)
+	{
+		s_nc_partFully = s_nc_nodeFully = 1;
+		s_nc_partsFully++;
+		for (i = 0; i < s->nsect; i++)
+			if (tgfx_nc_mesh_verdict(s->sect[i].mesh) != 1)
+				s_nc_violPart++;
+	}
+}
+
+/* Attribute one staged record (idx = staged record index, 0 = nothing staged). Called at every
+ * staging site with the engine trackers already set the way the replay/slow path sets them. */
+static void nc_attrib(int idx)
+{
+	int	culled;
+
+	if (!turok_nc_on() || idx <= 0)
+		return;
+	if (idx > NC_MAXREC) { s_nc_recOver++; return; }
+	culled = (tgfx_nc_kind((uint32_t) idx) == 2);
+	s_nc_rec[idx - 1].owner = (uint8_t) (g_tgfx_stage_owner & 3);
+	s_nc_rec[idx - 1].culled = (uint8_t) culled;
+	s_nc_rec[idx - 1].partFully = (uint8_t) s_nc_partFully;
+	s_nc_rec[idx - 1].nodeFully = (uint8_t) s_nc_nodeFully;
+	s_nc_rec[idx - 1].cap = (uint8_t) (s_ret != NULL);
+	if ((uint32_t) idx > s_nc_maxidx) s_nc_maxidx = (uint32_t) idx;
+
+	s_nc_f_staged++; s_nc_staged++;
+	if (culled)
+	{
+		s_nc_f_culled++; s_nc_culled++;
+		s_nc_f_culOwner[g_tgfx_stage_owner & 3]++; s_nc_culOwner[g_tgfx_stage_owner & 3]++;
+		if (s_ret) { s_nc_f_cullCap++; s_nc_cullCap++; }
+	}
+	if (s_nc_partFully) { s_nc_f_skipPart++; s_nc_skipPart++; }
+	if (s_nc_nodeFully) { s_nc_f_skipNode++; s_nc_skipNode++; }
+
+	s_nc_mirRm = s_native_staged_rm;
+	s_nc_mirGeom = tgfx_native_geom_mode() & RET_GEOM_MASK;
+	s_nc_mirCulled = culled;
+	s_nc_mirFully = s_nc_partFully;
+	if (!culled) { s_nc_drawRm = s_nc_mirRm; s_nc_drawGeom = s_nc_mirGeom; s_nc_haveDraw = 1; }
+}
+
+/* From tgfx_native_replay_all: the batch [first1, last1] is about to replay. If its LAST record
+ * is culled, its captured state is what outlives the batch (the replay applies fog/depth/aspect
+ * for the batch-final record even when culled). Count how often that final record belongs to a
+ * fully-culled part (a pre-cull would have removed it) and whether its state differs from the
+ * last DRAWN record of the same batch — the diff is the observable carry-over risk. */
+void turok_nc_batch(uint32_t first1, uint32_t last1)
+{
+	uint32_t j;
+
+	if (!turok_nc_on())
+		return;
+	s_nc_batches++;
+	if (last1 > NC_MAXREC) { s_nc_bfOver++; return; }
+	if (tgfx_nc_kind(last1) != 2)
+		return;
+	s_nc_bfCulled++;
+	if (s_nc_rec[last1 - 1].partFully) s_nc_bfFully++;
+	for (j = last1; j >= first1; j--)
+		if (tgfx_nc_kind(j) == 1)
+			break;
+	if (j < first1)
+		s_nc_bfNoDraw++;
+	else if (!tgfx_nc_state_eq(last1, j))
+		s_nc_bfDiff++;
+}
+
+/* From tgfx_native_end_frame: the frame's staged list is complete. */
+void turok_nc_frame_end(uint32_t frame_no)
+{
+	(void) frame_no;
+	if (!turok_nc_on())
+		return;
+	s_nc_frames++;
+	if (s_nc_mirCulled && s_nc_mirFully &&
+		(!s_nc_haveDraw || s_nc_mirRm != s_nc_drawRm || s_nc_mirGeom != s_nc_drawGeom))
+		s_nc_wmDiff++;
+	if ((s_nc_frames % 120) == 1)
+		fprintf(stderr, "[nodecensus] f=%lu sect=%u staged=%u culled=%u (st %u act %u sim %u) skipPart=%u skipNode=%u callsFully=%u cullCap=%u\n",
+			s_nc_frames, s_nc_f_calls, s_nc_f_staged, s_nc_f_culled,
+			s_nc_f_culOwner[0], s_nc_f_culOwner[1], s_nc_f_culOwner[2],
+			s_nc_f_skipPart, s_nc_f_skipNode, s_nc_f_callsFully, s_nc_f_cullCap);
+	memset(&s_nc_rec[0], 0, (size_t) (s_nc_maxidx ? s_nc_maxidx : 1) * sizeof s_nc_rec[0]);
+	s_nc_maxidx = 0;
+	s_nc_partFully = s_nc_nodeFully = 0;
+	s_nc_mirCulled = s_nc_mirFully = s_nc_haveDraw = 0;
+	s_nc_f_staged = s_nc_f_culled = s_nc_f_calls = s_nc_f_callsFully = 0;
+	s_nc_f_skipPart = s_nc_f_skipNode = s_nc_f_cullCap = 0;
+	s_nc_f_culOwner[0] = s_nc_f_culOwner[1] = s_nc_f_culOwner[2] = s_nc_f_culOwner[3] = 0;
+}
+
+void turok_nc_report(void)
+{
+	if (!s_nc_frames)
+		return;
+	fprintf(stderr, "[nodecensus] TOTAL frames=%lu staged/frame=%.1f culled/frame=%.1f culled(st/act/sim/other)=%lu/%lu/%lu/%lu\n",
+		s_nc_frames, (double) s_nc_staged / s_nc_frames, (double) s_nc_culled / s_nc_frames,
+		s_nc_culOwner[0], s_nc_culOwner[1], s_nc_culOwner[2], s_nc_culOwner[3]);
+	fprintf(stderr, "[nodecensus] parts tested=%lu fully=%lu nodes tested=%lu fully=%lu viol part/node=%lu/%lu contain=%lu\n",
+		s_nc_partsTested, s_nc_partsFully, s_nc_nodesTested, s_nc_nodesFully,
+		s_nc_violPart, s_nc_violNode, s_nc_contViol);
+	fprintf(stderr, "[nodecensus] skippable staged records part=%lu node=%lu; section calls under fully-part=%lu; culled inside retain-capture=%lu; rec overflow=%lu\n",
+		s_nc_skipPart, s_nc_skipNode, s_nc_callsFully, s_nc_cullCap, s_nc_recOver);
+	fprintf(stderr, "[nodecensus] batches=%lu final-culled=%lu ofFullyPart=%lu stateDiffersFromLastDrawn=%lu noDrawInBatch=%lu batchOver=%lu walkMirrorDiffs=%lu\n",
+		s_nc_batches, s_nc_bfCulled, s_nc_bfFully, s_nc_bfDiff, s_nc_bfNoDraw, s_nc_bfOver, s_nc_wmDiff);
+}
+#endif /* PLATFORM_PORT && !PLATFORM_3DS: TUROK_NODECENSUS */
+
 BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
 	RetSlot		*s;
@@ -1253,6 +1607,9 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 	tgfx_load_n64mtx(&pThis->m_mOrientation);
 	{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 0; }
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	nc_retain_begin(s);
+#endif
 	for (i = 0; i < s->nsect; i++)
 	{
 		const RetSect	*r = &s->sect[i];
@@ -1261,8 +1618,16 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 		tgfx_drawstate_apply_rendermode(&ds, r->rm);
 		ds.gf = r->gf;
 		if (tgfx_native_stage_state(r->mesh, &r->mat, &ds))
+		{
 			turokStageTally();
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+			nc_attrib((int) tgfx_native_staged_count());
+#endif
+		}
 	}
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	s_nc_partFully = s_nc_nodeFully = 0;
+#endif
 	current_render_mode = s->cur_rm;
 	current_combine_mode = s->cur_cc;
 	s_native_staged_rm = s->staged_rm;
@@ -1724,6 +2089,10 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
    		 		pbPart = CIndexedSet__GetBlock(&isParts, partIndices[nPartIndex]);
 			}
 			CIndexedSet__ConstructFromRawData(&isPart, pbPart, FALSE);
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+			if (turok_nc_on())
+				nc_part_begin(&isParts, &isPart);
+#endif
 
 			nSections = CIndexedSet__GetBlockCount(&isPart);
 			for (cSection=0; cSection<nSections; cSection++)
@@ -2347,6 +2716,9 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			if (idx != 0)
 			{
 				turokStageTally();
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+				nc_attrib(idx);
+#endif
 				if (s_ret)
 					turokRetainSect(pGameSect, pGameSect->m_TextureLoader.m_rpTextureSet != NULL,
 									retAnim && pGameSect->m_TextureLoader.m_rpTextureSet
@@ -2431,6 +2803,13 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		| (draw_intersect_geometry ? 32u : 0u) | (s_dl_ac_thresh ? 64u : 0u) | (nFrame < 0 ? 128u : 0u);
 	fe = (nFrame < 0) ? g_turok_tex_anim_frame : nFrame;
 	SEC_COUNT(0);
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	if (turok_nc_on())
+	{
+		s_nc_calls++; s_nc_f_calls++;
+		if (s_nc_partFully) { s_nc_callsFully++; s_nc_f_callsFully++; }
+	}
+#endif
 
 	i = g->m_tgfxFast;
 	if (i)
@@ -2467,6 +2846,9 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			if (idx >= 0)
 			{
 				SEC_COUNT(1);
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+				nc_attrib(idx);
+#endif
 				if (s->kind == 1)
 					SEC_COUNT(3);
 				if (s_ret)
