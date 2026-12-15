@@ -1141,6 +1141,8 @@ outlier). Its measurement runs in wave 0 and its audit in wave 1, so the long po
      mixer; envelope-aligned level and band comparison (PD: within 0.2 dB).
   4. **3DS backend:** ndsp channels, plus a voice-steal policy if the step-1 peak exceeds 24. Also
      a one-pole ~6 kHz low-pass per voice to match the N64 resampler's tone (PD finding).
+     (Correction 2026-12-15: libctru's mono low-pass helper is not a low-pass; the shipped filter made every voice
+     ~12 dB too quiet. See docs/perf/AUDIO_HW_LEVEL_2026-12.md. The "within 0.2 dB" figures above are PC-only.)
   5. **Delete:** once proven on hardware, delete the software Acmd mixer path (`turok_amixer.c`,
      `turok_amixer_ref.inc`, the self-test), so the tree gets smaller.
 - **Parity risk:** audible tone and levels, not game logic. Proof: the PC A/B metrics, then owner
