@@ -23,6 +23,9 @@ static int s_init_done = 0;
 
 static int tgfx_nearclip_selftest(void);   /* PD-revision 3 (defined below) */
 int tgfx_frameclear_selftest(void);        /* S4 frame-clear bands (defined below) */
+#if !defined(PLATFORM_3DS)
+static int tgfx_cullexit_selftest(void);   /* the culled-section exit's owed publish and lazy tail */
+#endif
 
 void tgfx_native_init(void)
 {
@@ -36,6 +39,10 @@ void tgfx_native_init(void)
     /* The frame-clear band decomposition, same rule. */
     if (turokEnvHasWord(TENV_SELFTEST, "frame"))
         tgfx_frameclear_selftest();
+#if !defined(PLATFORM_3DS)
+    if (turokEnvHasWord(TENV_SELFTEST, "cullexit"))
+        tgfx_cullexit_selftest();
+#endif
 }
 
 /* ============================ PD-revision 3: near-clip ============================
@@ -578,8 +585,23 @@ int tgfx_owner_selftest(void)
 
 /* The light state is dirty whenever the modelview changed (the interpreter's `lights_changed`
  * flag, gfx_pc.cpp:1828-1834): the light coefficients are DERIVED from the modelview, so they must
- * be recomputed before the next draw. */
-static int    s_nat_mtx_dirty = 1;
+ * be recomputed before the next draw.
+ *
+ * NAT_OWED + level: a culled section reached its publish while the state was dirty and did not compute
+ * (tgfx_native_stage_culled). The value is the one that publish would have produced, i.e. computed from
+ * s_nmtx_stack[level], and it is still exact when somebody reads it because the compute's inputs do not
+ * change under the mark:
+ *   - a modelview LOAD or MUL (with or without PUSH), NUMLIGHT and LOOKAT set NAT_DIRTY, after which
+ *     every coefficient a draw reads is recomputed: the owed value was never observable, drop it;
+ *   - POP and PUSH change neither the mark nor the matrix at `level`, except PUSH|PROJECTION after a
+ *     POP, which overwrites the popped level without dirtying: computed first;
+ *   - a light record changes without dirtying (the draw keeps the OLD light's direction): computed first;
+ *   - a second culled section keeps the first one's level (the baseline's cache was clean by then);
+ *   - the frame end keeps the mark: the stack persists across frames.
+ * Coefficients past the light count can differ from an eager publish; nothing reads those. */
+enum { NAT_CLEAN = 0, NAT_DIRTY = 1, NAT_OWED = 2 };
+static int    s_nat_mtx_dirty = NAT_DIRTY;
+static void   turok_native_light_coeffs(void);
 
 /* CAP-ONCE (item 40). s_nat_pub_valid: s_nat_pub_* already hold what turok_native_publish_lights
  * would write and the backend already received those values; cleared by every write of an input
@@ -598,11 +620,23 @@ unsigned tgfx_native_frame_no(void);
 #if !defined(PLATFORM_3DS)
 static struct {
     unsigned long staged, staged_culled, exits, publishes, coeffs, dirs, tails, tails_applied;
+    unsigned long owed, owed_dropped, owed_used, owed_forced;
 } s_cx;
 #define CX_COUNT(f) (s_cx.f++)
 #else
 #define CX_COUNT(f) ((void) 0)
 #endif
+static inline void turok_native_lights_dirty(void)
+{
+#if !defined(PLATFORM_3DS)
+    if (s_nat_mtx_dirty >= NAT_OWED) CX_COUNT(owed_dropped);
+#endif
+    s_nat_mtx_dirty = NAT_DIRTY;
+}
+static inline void turok_native_lights_keep(void)   /* before an input of an owed compute changes */
+{
+    if (s_nat_mtx_dirty >= NAT_OWED) { CX_COUNT(owed_forced); turok_native_light_coeffs(); }
+}
 
 /* ============================ the native path's own modelview stack ============================
  * The GBI-free replacement for the RSP's modelview stack. Until this existed the native path
@@ -744,6 +778,7 @@ void turok_native_walk_lights1(const void *lights1)
 void turok_native_walk_matrix(int flags, const float m[16])
 {
     if (flags & TUROK_G_MTX_PUSH) {
+        if (flags & TUROK_G_MTX_PROJECTION) turok_native_lights_keep();   /* may overwrite the owed level */
         if (s_nmtx_depth + 1 < TGFX_NATIVE_MTX_DEPTH) {
             s_nat_mp_valid = 0;
             memcpy(s_nmtx_stack[s_nmtx_depth + 1], s_nmtx_stack[s_nmtx_depth], sizeof s_nmtx_stack[0]);
@@ -777,7 +812,7 @@ void turok_native_walk_matrix(int flags, const float m[16])
         }
         /* The modelview changed, so the light coefficients derived from it must be recomputed —
          * the native counterpart of the interpreter's `lights_changed` flag. */
-        s_nat_mtx_dirty = 1;
+        turok_native_lights_dirty();
     }
 }
 
@@ -907,7 +942,7 @@ static void turok_dir127_init(void)
 
 /* The interpreter's `calculate_normal_dir` (gfx_pc.cpp:1611-1615), applied to the native stack's
  * modelview: coeffs = normalize(transpose(modelview) * (dir / 127.f)). */
-static void turok_native_calculate_normal_dir(const uint8_t *light, float coeffs[3])
+static void turok_native_calculate_normal_dir(const uint8_t *light, float coeffs[3], const float *mv)
 {
     float d[3];
     CX_COUNT(dirs);
@@ -915,8 +950,24 @@ static void turok_native_calculate_normal_dir(const uint8_t *light, float coeffs
     d[0] = s_dir127[light[8]];
     d[1] = s_dir127[light[9]];
     d[2] = s_dir127[light[10]];
-    turok_transposed_mul3(coeffs, d, s_nmtx_stack[s_nmtx_depth]);
+    turok_transposed_mul3(coeffs, d, mv);
     turok_normalize3(coeffs);
+}
+
+/* Compute the coefficient cache: from the stack top when dirty, from the level of the culled section
+ * that first needed it when owed. */
+static void turok_native_light_coeffs(void)
+{
+    const float *mv = s_nmtx_stack[s_nat_mtx_dirty == NAT_DIRTY ? s_nmtx_depth : s_nat_mtx_dirty - NAT_OWED];
+    int i;
+    CX_COUNT(coeffs);
+    for (i = 0; i < s_nat_num_lights - 1 && i < TUROK_NATIVE_MAX_LIGHTS; i++)
+        turok_native_calculate_normal_dir(s_nat_light[i], s_nat_lit_coeff[i], mv);
+    if (s_nat_lookat_enabled) {
+        turok_native_calculate_normal_dir(s_nat_lookat[0], s_nat_lookat_coeff[0], mv);
+        turok_native_calculate_normal_dir(s_nat_lookat[1], s_nat_lookat_coeff[1], mv);
+    }
+    s_nat_mtx_dirty = NAT_CLEAN;
 }
 
 /* ★ THE WALK FEEDS: the light count (the RSP's NUMLIGHT word) and the light records (the RSP's
@@ -926,12 +977,13 @@ void turok_native_walk_num_lights(int n)
     s_nat_num_lights = n;
     s_nat_pub_valid = 0;
     /* The interpreter sets `lights_changed` on the NUMLIGHT word (gfx_pc.cpp:2779). */
-    s_nat_mtx_dirty = 1;
+    turok_native_lights_dirty();
 }
 
 void turok_native_walk_light(int index, const void *data)
 {
     if (index < 0 || index >= TUROK_NATIVE_MAX_LIGHTS) return;
+    turok_native_lights_keep();
     memcpy(s_nat_light[index], data, TUROK_N64_LIGHT_SZ);
     s_nat_pub_valid = 0;
 }
@@ -946,7 +998,7 @@ void turok_native_walk_lookat(int index, const void *data)
     s_nat_lookat_enabled = (index == 0) ||
         (s_nat_lookat[1][8] || s_nat_lookat[1][9]);
     /* The interpreter sets `lights_changed` on the lookat MOVEMEM (gfx_pc.cpp:2759). */
-    s_nat_mtx_dirty = 1;
+    turok_native_lights_dirty();
 }
 
 /* Publish the light state for a draw: the interpreter's own layout — `n` counts the ambient (so
@@ -1004,14 +1056,10 @@ void turok_native_publish_lights(void)
      * interpreter's CACHED coefficients can be older than the live modelview, and a native path
      * that always recomputes disagrees with it on exactly those draws. */
     if (s_nat_mtx_dirty) {
-        CX_COUNT(coeffs);
-        for (i = 0; i < s_nat_num_lights - 1 && i < TUROK_NATIVE_MAX_LIGHTS; i++)
-            turok_native_calculate_normal_dir(s_nat_light[i], s_nat_lit_coeff[i]);
-        if (s_nat_lookat_enabled) {
-            turok_native_calculate_normal_dir(s_nat_lookat[0], s_nat_lookat_coeff[0]);
-            turok_native_calculate_normal_dir(s_nat_lookat[1], s_nat_lookat_coeff[1]);
-        }
-        s_nat_mtx_dirty = 0;
+#if !defined(PLATFORM_3DS)
+        if (s_nat_mtx_dirty >= NAT_OWED) CX_COUNT(owed_used);
+#endif
+        turok_native_light_coeffs();
     }
     memcpy(coeff, s_nat_lit_coeff, sizeof coeff);
     memcpy(col, s_nat_lit_col, sizeof col);
@@ -1579,9 +1627,9 @@ unsigned tgfx_native_frame_no(void) { return s_frame_no; }
 int g_tgfx_tex_evictable;
 
 /* The culled-section exit (tgfx_native_stage_culled): 0 = off, a culled section stages a record;
- * 1 = it stages none. */
+ * 1 = it stages none; 2 = nor does it compute the light coefficients (see NAT_OWED). */
 #ifndef TUROK_CULLEXIT
-#define TUROK_CULLEXIT 1
+#define TUROK_CULLEXIT 2
 #endif
 static int s_keep_culled;
 void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
@@ -1592,19 +1640,19 @@ static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
 /* By value, so both arms run in one binary (a cross-binary comparison moves texture handles). Off
  * under the instruments that address the staged stream by record: the gate of geometry.c's
  * turokNodeCullOn, plus the census and the hoisted-cull verifier, which read the culled records. */
+static int s_cullexit = -1;
 static int turok_cullexit_level(void)
 {
-    static int s = -1;
-    if (s < 0) {
+    if (s_cullexit < 0) {
         extern int turok_nc_on(void);
         const char *e = getenv("TUROK_CULLEXIT"), *rc = turokEnv(TENV_RETAIN_CHECK);
         const char *sc = turokEnv(TENV_SECT_CHECK);
-        s = (e && *e) ? atoi(e) : TUROK_CULLEXIT;
+        s_cullexit = (e && *e) ? atoi(e) : TUROK_CULLEXIT;
         if (tgfx_native_debug_isolation_active() || (rc && atoi(rc) == 1) || (sc && atoi(sc) == 1)
             || turok_nc_on() || turokEnv(TENV_P1VERIFY))
-            s = 0;
+            s_cullexit = 0;
     }
-    return s;
+    return s_cullexit;
 }
 #endif
 
@@ -1712,9 +1760,11 @@ static void drawnhash_report(void)
 {
     const double f = s_frame_no ? (double) s_frame_no : 1.0;
     fprintf(stderr, "[drawnhash] level=%d frames=%u per frame: staged=%.2f culled_staged=%.2f exits=%.2f"
-            " publishes=%.2f coeff_sets=%.2f normal_dirs=%.2f tails=%.2f tails_applied=%.2f\n",
+            " publishes=%.2f coeff_sets=%.2f normal_dirs=%.2f tails=%.2f tails_applied=%.2f"
+            " owed=%.2f dropped=%.2f used=%.2f forced=%.2f\n",
             turok_cullexit_level(), s_frame_no, s_cx.staged / f, s_cx.staged_culled / f, s_cx.exits / f,
-            s_cx.publishes / f, s_cx.coeffs / f, s_cx.dirs / f, s_cx.tails / f, s_cx.tails_applied / f);
+            s_cx.publishes / f, s_cx.coeffs / f, s_cx.dirs / f, s_cx.tails / f, s_cx.tails_applied / f,
+            s_cx.owed / f, s_cx.owed_dropped / f, s_cx.owed_used / f, s_cx.owed_forced / f);
 }
 int turok_drawnhash_on(void)
 {
@@ -2403,7 +2453,8 @@ static void __attribute__((noinline)) turok_native_tail_materialise(void)
  * section's mesh, material and mode words before they stage it. For a section the cull test rejects,
  * the record was a copy of all of that which the replay then skips; the only parts of it anything can
  * observe are the light publish (it advances the coefficient cache) and, when it is the last record of
- * its batch, its state. tgfx_native_stage_culled does exactly those two and stages nothing.
+ * its batch, its state. tgfx_native_stage_culled does exactly those two and stages nothing. The publish
+ * itself is only marked as owed (NAT_OWED): the next matrix load usually makes it moot.
  *
  * A REAL record is still staged while somebody reads the list by position: a WORLD-RETAIN capture
  * (s_keep_culled, set by geometry.c together with its capture slot: turokRetainSect reads the record
@@ -2426,7 +2477,12 @@ int __attribute__((noinline)) tgfx_native_stage_culled(TGfxMesh m, const TGfxMat
 {
     if (turok_cullexit_level() == 0 || s_keep_culled)
         return turok_native_stage_culled_record(m, mat, rm, gf);
-    turok_native_publish_lights();
+    if (turok_cullexit_level() == 1)
+        turok_native_publish_lights();
+    else if (s_nat_mtx_dirty == NAT_DIRTY) {
+        s_nat_mtx_dirty = NAT_OWED + s_nmtx_depth;
+        CX_COUNT(owed);
+    }
     s_tail.rm    = rm;
     s_tail.gf    = gf;
     s_tail.pos   = (int) s_native_count;
@@ -2817,3 +2873,111 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
     HWI_ZONE_END(stage);
 }
+
+#if !defined(PLATFORM_3DS)
+/* TUROK_SELFTEST=cullexit — the culled-section exit against an eager reference, on a random event
+ * stream. The game never sends some of the events the exactness argument has to cover (a light record
+ * without a NUMLIGHT, PUSH|PROJECTION after a POP), so no scene can falsify them; this can. Pass 0
+ * publishes at every culled section, pass 1 goes through tgfx_native_stage_culled; every visible
+ * publish must yield the same light set. The lazy tail is compared at every batch end with the state
+ * copied when it was noted. */
+static uint32_t cxt_seed;
+static uint32_t cxt_rnd(uint32_t n)
+{
+    cxt_seed ^= cxt_seed << 13; cxt_seed ^= cxt_seed >> 17; cxt_seed ^= cxt_seed << 5;   /* xorshift32 */
+    return (cxt_seed >> 4) % n;
+}
+static int tgfx_cullexit_selftest(void)
+{
+    enum { EVENTS = 200000 };
+    extern int g_turok_proj_is_2d;
+    const struct { void *p; size_t n; } st[] = {
+#define CXT(v) { &v, sizeof v }
+        CXT(s_nmtx_stack), CXT(s_nmtx_depth), CXT(s_nmtx_proj), CXT(s_nat_mtx_dirty), CXT(s_nat_pub_valid),
+        CXT(s_nat_mp_valid), CXT(s_nat_num_lights), CXT(s_nat_lit_coeff), CXT(s_nat_lookat_coeff),
+        CXT(s_nat_light), CXT(s_nat_lookat), CXT(s_nat_lookat_enabled), CXT(s_frame_state),
+        CXT(s_frame_cycle), CXT(s_tail), CXT(s_cullexit), CXT(g_turok_proj_is_2d), CXT(s_cx),
+#undef CXT
+    };
+    enum { NST = (int) (sizeof st / sizeof st[0]) };
+    static uint64_t ref[EVENTS];
+    static unsigned char save[sizeof s_nmtx_stack + 4096];
+    size_t o = 0;
+    int pass, i, j, k, nref = 0, nvis, bad = 0, tailbad = 0, ntail = 0;
+    unsigned long used = 0, forced = 0, dropped = 0;
+
+    for (i = 0; i < NST; i++) { memcpy(save + o, st[i].p, st[i].n); o += st[i].n; }
+    for (pass = 0; pass < 2; pass++) {
+        TGfxNativeDraw want;
+        int have = 0;
+        cxt_seed = 12345u; nvis = 0;
+        for (o = 0, i = 0; i < NST; i++) { memcpy(st[i].p, save + o, st[i].n); o += st[i].n; }
+        memset(&s_cx, 0, sizeof s_cx);
+        s_cullexit = 2;
+        for (i = 0; i < EVENTS; i++) {
+            const uint32_t ev = cxt_rnd(16), batch_end = !cxt_rnd(8);   /* drawn in both passes: one stream */
+            uint8_t rec[TUROK_N64_LIGHT_SZ];
+            float m[16];
+            for (j = 0; j < 16; j++) m[j] = ((float) cxt_rnd(2001) - 1000.0f) / 1000.0f;
+            for (j = 0; j < TUROK_N64_LIGHT_SZ; j++) rec[j] = (uint8_t) cxt_rnd(cxt_rnd(4) ? 256 : 1);
+            switch (ev) {
+            case 0: case 1: turok_native_walk_matrix(TUROK_G_MTX_LOAD, m); break;
+            case 2: turok_native_walk_matrix(0, m); break;
+            case 3: turok_native_walk_matrix(TUROK_G_MTX_PUSH | (cxt_rnd(2) ? TUROK_G_MTX_LOAD : 0), m); break;
+            case 4: turok_native_walk_matrix(TUROK_G_MTX_PROJECTION | TUROK_G_MTX_LOAD
+                                             | (cxt_rnd(2) ? TUROK_G_MTX_PUSH : 0), m); break;
+            case 5: case 6: turok_native_walk_pop(); break;
+            case 7: if (!cxt_rnd(4)) turok_native_walk_num_lights(1 + (int) cxt_rnd(5)); break;
+            case 8: turok_native_walk_light((int) cxt_rnd(5), rec); break;
+            case 9: if (!cxt_rnd(4)) turok_native_walk_lookat((int) cxt_rnd(2), rec); break;
+            case 10: s_nat_pub_valid = 0; break;                             /* the frame end */
+            case 11:                                                         /* a frame-state writer */
+                switch (cxt_rnd(5)) {
+                case 0: tgfx_drawstate_frame_fog(rec[0], rec[1], rec[2], rec[3] & 1); break;
+                case 1: tgfx_drawstate_frame_fog_position(rec[0], rec[1]); break;
+                case 2: tgfx_drawstate_frame_cycle((uint32_t) (rec[0] & 3) << TUROK_CYCLE_SHIFT); break;
+                case 3: tgfx_drawstate_frame_depth_source(rec[0] & 1); break;
+                default: tgfx_drawstate_frame_init(); break;
+                }
+                break;
+            case 12: case 13: case 14: {
+                const uint32_t rm = cxt_rnd(1u << 24) << 8 | cxt_rnd(256);
+                const int gf = (int) cxt_rnd(2);
+                if (pass == 0) { turok_native_publish_lights(); break; }
+                turok_native_fill_from_frame(&want, rm, gf); have = 1;
+                tgfx_native_stage_culled(1, NULL, rm, gf);
+                break; }
+            default: {                                                       /* a visible section */
+                uint64_t h = 14695981039346656037ull;
+                turok_native_publish_lights();
+                h = sh_u(h, (uint32_t) s_nat_pub_n, 4);
+                for (j = 0; j < s_nat_pub_n; j++)
+                    for (k = 0; k < 3; k++) {
+                        if (j < s_nat_pub_n - 1) h = sh_f(h, s_nat_pub_coeff[j][k]);
+                        h = sh_u(h, s_nat_pub_col[j][k], 1);
+                    }
+                h = sh_u(h, (uint32_t) s_nat_pub_lookat_enabled, 4);
+                for (j = 0; j < 2; j++) for (k = 0; k < 3; k++) h = sh_f(h, s_nat_pub_lookat[j][k]);
+                if (pass == 0) ref[nref++] = h;
+                else if (nvis >= nref || ref[nvis] != h) bad++;
+                nvis++;
+                break; }
+            }
+            if (have && batch_end) {                                         /* a batch ends on the tail */
+                turok_native_tail_keep();
+                memcpy(want.mp, s_tail_rec.mp, sizeof want.mp);              /* a tail carries no MP */
+                if (sh_state(0, &s_tail_rec) != sh_state(0, &want)) tailbad++;
+                ntail++; have = 0;
+                s_tail.valid = TAIL_NONE;
+            }
+        }
+        used = s_cx.owed_used; forced = s_cx.owed_forced; dropped = s_cx.owed_dropped;
+    }
+    for (o = 0, i = 0; i < NST; i++) { memcpy(st[i].p, save + o, st[i].n); o += st[i].n; }
+    s_nat_pub_valid = 0;
+    fprintf(stderr, "[cullexittest] %d visible publishes, %d differ; %d tails, %d differ;"
+            " owed used=%lu forced=%lu dropped=%lu -> %s\n", nref, bad, ntail, tailbad, used, forced, dropped,
+            (bad || tailbad || !used || !forced || !dropped) ? "FAIL" : "PASS");
+    return bad + tailbad;
+}
+#endif
