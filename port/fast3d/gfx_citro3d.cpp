@@ -133,13 +133,19 @@ static float sEyeSwap = -1.0f;
 // stereo_swap eye-sign). Called once at init AND live from the options-menu display submenu (so a toggle takes
 // effect immediately, no restart). extern "C" so the C options menu can call it. Always recomputes from the
 // compiled base so repeated calls don't compound the strength multiplier.
-extern "C" void turok3dsRefreshStereo(void) {
+static void stereo_cfg_apply(void) {
     extern float g_cfg_stereo_z, g_cfg_stereo_w, g_cfg_stereo_strength; extern int g_cfg_stereo_swap;
     sShearZ = (g_cfg_stereo_z >= 0.f) ? g_cfg_stereo_z : STEREO_SHEAR_Z;
     sShearW = (g_cfg_stereo_w >= 0.f) ? g_cfg_stereo_w : STEREO_SHEAR_W;
     if (g_cfg_stereo_strength > 0.f) { sShearZ *= g_cfg_stereo_strength; sShearW *= g_cfg_stereo_strength; }
     sEyeSwap = g_cfg_stereo_swap ? 1.0f : -1.0f;   // 0 (default) = corrected depth; 1 = old inverted
 }
+
+// The options menu runs late in the display-list build, after the world is staged and culled against the
+// shear, so its change is applied where the slider is latched: at the start of the next frame.
+static int sStereoCfgDirty;
+extern "C" void turok3dsRefreshStereo(void) { sStereoCfgDirty = 1; }
+extern "C" void turok3dsLatchStereoCfg(void) { if (sStereoCfgDirty) { sStereoCfgDirty = 0; stereo_cfg_apply(); } }
 
 // The right eye's shear terms as buildTransform writes them into row 1 (z and w, before the warp zoom),
 // for the section cull; the left eye's are their negation. Returns 0 when this frame renders mono.
@@ -850,7 +856,7 @@ static void gfx_citro3d_init(void) {
     vtxFormatInit();
     /* turok.cfg stereo_z/stereo_w overrides + stereo_strength + stereo_swap — on-device 3D tuning without a
      * rebuild (stereo is only visible on real hardware). Also re-callable live from the options submenu. */
-    turok3dsRefreshStereo();
+    stereo_cfg_apply();
     setupPipeline();
     plat3dsHeapProbe("gfx-init");
 }

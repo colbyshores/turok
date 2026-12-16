@@ -180,6 +180,8 @@ int   g_cfg_natfog       = 0;        /* 3DS fog gate (A/B lever): 0 = the G_FOG 
                                       * 3DS the blend-derived draw bit is unstable for terrain and 0 for the
                                       * shadow decal.
                                       * (vault: turok/findings/blend-derived-fog-gate-and-trilerp-collapse) */
+int   g_cfg_stagecull    = 1;        /* 3DS: answer the replay's stereo X and near tests at stage time
+                                      * (tgfx_common.c). 0 = off, 2 = verify: keep the replay tests and compare */
 int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage time (turok_native_mesh_culled;
                                       * exact, render-only): 0 = off, every section drawn; 1 = every mesh
                                       * (default); 2 = only meshes of more than 24 vertices, the set the N64's
@@ -519,6 +521,7 @@ static const CfgKey s_keys[] = {
     { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },
     /* native renderer levers */
     { "sectcull",          CK_CLAMP, CC_DEV, 0, &g_cfg_sectcull, 0, 2 },
+    { "stagecull",         CK_CLAMP, CC_DEV, 0, &g_cfg_stagecull, 0, 2 },
     { "nodecull",          CK_BOOL,  CC_DEV, 0, &g_cfg_nodecull },
     { "natfog",            CK_CLAMP, CC_DEV, 0, &g_cfg_natfog, 0, 2 },
 };

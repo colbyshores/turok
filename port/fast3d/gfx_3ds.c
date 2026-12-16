@@ -242,6 +242,7 @@ static void gfx_3ds_handle_events(void) {
     if (s < 0.0f || s > 1.0f || s != s /* NaN */) s = 0.0f;
     sStereoLevel = s;
     sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
+    { extern void turok3dsLatchStereoCfg(void); turok3dsLatchStereoCfg(); }
 
     // Toggle the parallax barrier each frame: off when mono so we only draw the
     // left target once (the single-pass fast path), on when the slider is up.

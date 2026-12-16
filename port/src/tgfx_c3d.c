@@ -1433,6 +1433,11 @@ int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
     return TGFX_NEAR_STRADDLE;
 }
 
+int tgfx_mesh_is_dynamic(TGfxMesh m) {
+    int i = (int)m - 1;
+    return i >= 0 && i < s_nmesh && s_meshes[i].noretain;
+}
+
 /* Hands back the mesh's object-space AABB by reference: two pointer stores instead of two 12-byte
  * copies, which is what the frustum cull pays per staged draw (246 calls a frame —
  * docs/perf/PMU_COUNTERS_2026-12.md). Returns the vertex count; 0 = no such mesh / no vertices. */
@@ -3182,6 +3187,7 @@ static unsigned  s_nat_mat_rejects;
 static int       s_frame_draw;
 static int       s_noplan_log;
 /* The near-plane leg (see tgfx_draw_mesh_mvp): draws dropped / counted, cleared per frame. */
+unsigned g_tgfx_near_rejects;   /* running total, for the stagecull verify line */
 static int       s_near_skip, s_near_strad;
 
 /* The port's RENDER frame index (port/src/turok_gfx.c) — the index `turok.cfg capture_frame` and the
@@ -3624,8 +3630,9 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
      * from this program's object-space s16 + per-draw mvp, so that leg stays handed over rather than
      * half-implemented; the count makes "this scene has straddlers" a logged fact for the next reader.
      * No behaviour changes on the shipped configuration unless a mesh really is wholly behind. */
-    switch (tgfx_mesh_near_state(m, mp)) {
-        case TGFX_NEAR_BEHIND:   s_near_skip++;  return;
+    extern int g_tgfx_near_tested;
+    switch (g_tgfx_near_tested ? TGFX_NEAR_IN : tgfx_mesh_near_state(m, mp)) {
+        case TGFX_NEAR_BEHIND:   s_near_skip++; g_tgfx_near_rejects++; return;
         case TGFX_NEAR_STRADDLE: s_near_strad++; break;
         default: break;
     }

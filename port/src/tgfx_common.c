@@ -25,6 +25,7 @@ static int tgfx_nearclip_selftest(void);   /* PD-revision 3 (defined below) */
 int tgfx_frameclear_selftest(void);        /* S4 frame-clear bands (defined below) */
 #if !defined(PLATFORM_3DS)
 static int tgfx_cullexit_selftest(void);   /* the culled-section exit's owed publish and lazy tail */
+static int tgfx_stagecull_selftest(void);  /* the one-pass stereo stage test (defined below) */
 #endif
 
 void tgfx_native_init(void)
@@ -42,6 +43,8 @@ void tgfx_native_init(void)
 #if !defined(PLATFORM_3DS)
     if (turokEnvHasWord(TENV_SELFTEST, "cullexit"))
         tgfx_cullexit_selftest();
+    if (turokEnvHasWord(TENV_SELFTEST, "stagecull"))
+        tgfx_stagecull_selftest();
 #endif
 }
 
@@ -1159,6 +1162,8 @@ typedef struct {
                     * 2 of 3 records addressing retired storage). Resolved at replay. */
     int ndyn, prim;
     uint8_t kind;       /* TGFX_STAGE_DRAW, or TGFX_STAGE_DEPTH_CLEAR (S4 mid-frame z reset) */
+    uint8_t tested;     /* 3DS, cfg stagecull: 1 = the stage cull ran this record's stereo X and near tests (replay
+                         * skips them); 2/3 = verify mode, the stage-time stereo verdict was 0/1. 0 = not tested */
     /* The MP captured at STAGE (DL-build) time: modelview * projection in the INTERPRETER's flat
      * layout, so the bytes are identical to the `rsp.MP_matrix` the interpreter hands over
      * (verified element-by-element). The native modelview stack's top is this draw's modelview
@@ -1181,6 +1186,13 @@ typedef struct {
      * The block itself lives in the side pool below; this names it. */
     uint32_t lit_i;
 } TGfxNativeDraw;
+#if defined(PLATFORM_3DS)
+static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st);
+extern int tgfx_mesh_is_dynamic(TGfxMesh m);   /* tgfx_c3d.c: a morph destination, rewritten in place */
+int g_tgfx_near_tested;                       /* the next draw's near test was answered at stage */
+extern int g_cfg_stagecull;
+static unsigned s_sc_checked, s_sc_diff;      /* verify mode (stagecull 2) */
+#endif
 _Static_assert(sizeof(TGfxNativeDraw) == 164,
                "staging record: 164 B with the light block in the side pool (perf item 2B)");
 
@@ -1883,6 +1895,19 @@ int tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat)
 void tgfx_native_end_frame(void)
 {
     s_nat_pub_valid = 0;   /* the replay overwrote the backend's published lights */
+#if defined(PLATFORM_3DS)
+    if (g_cfg_stagecull == 2) {   /* verify: the stage verdicts against the replay tests (debug 1) */
+        static unsigned n;
+        if (!(++n & 255)) {
+            extern void plat3dsBootLog(const char *);
+            extern unsigned g_tgfx_near_rejects;
+            char l[128];
+            snprintf(l, sizeof l, "[tgfx] stagecull verify: checked=%u stereo_diff=%u near_rejects=%u",
+                     s_sc_checked, s_sc_diff, g_tgfx_near_rejects);
+            plat3dsBootLog(l);
+        }
+    }
+#endif
     {   /* at most one line per 64 frames while stages are being refused; silent otherwise */
         static uint32_t said, said_frame;
         if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {
@@ -2100,6 +2125,133 @@ static unsigned turok_native_box_outside(const float *mn, const float *mx, unsig
     return planes;
 }
 
+/* The two-eye X test on an object-space box (see turok_native_stereo_x_culled for the derivation). 1 = every
+ * corner is outside one x plane for the left eye and outside one for the right. */
+static int turok_native_stereo_x_box(const float *mn, const float *mx, const float *mp, float sa, float sb)
+{
+    float ex;
+    unsigned pl = SCULL_XN | SCULL_XP, pr = SCULL_XN | SCULL_XP;
+    int c;
+    {
+        const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]);
+        const float az = SCULL_ABSMAX(mn[2], mx[2]);
+        const float bx = ax * SCULL_ABS(mp[0]) + ay * SCULL_ABS(mp[4]) + az * SCULL_ABS(mp[8])
+                       + SCULL_ABS(mp[12]);
+        const float bz = ax * SCULL_ABS(mp[2]) + ay * SCULL_ABS(mp[6]) + az * SCULL_ABS(mp[10])
+                       + SCULL_ABS(mp[14]);
+        const float bw = ax * SCULL_ABS(mp[3]) + ay * SCULL_ABS(mp[7]) + az * SCULL_ABS(mp[11])
+                       + SCULL_ABS(mp[15]);
+        ex = (bx + bw + SCULL_ABS(sa) * (bz + bw) + 2.0f * SCULL_ABS(sb) * bw) * (1.0f / 8192.0f);
+    }
+    /* @vfp-exempt R3 — clip-space plane tests are float compares by nature; <= 8 corners x 4 per drawn
+     * mesh record while stereo is on, early exit once an eye has no plane left. measured n/a (the Old
+     * 3DS A/B is listed in docs/merge-evidence/p3-cull2.md). Verified 2026-12-10. */
+    for (c = 0; c < 8; c++) {
+        const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+        const float cx = x * mp[0] + y * mp[4] + z * mp[8]  + mp[12];
+        const float cz = x * mp[2] + y * mp[6] + z * mp[10] + mp[14];
+        const float cw = x * mp[3] + y * mp[7] + z * mp[11] + mp[15];
+        const float sh = sa * (0.5f * (cz - cw)) + sb * cw;
+        const float ul = cx + sh, ur = cx - sh;
+        unsigned ol = 0, orr = 0;
+        if (ul + cw < -ex) ol |= SCULL_XN;
+        if (ul - cw >  ex) ol |= SCULL_XP;
+        if (ur + cw < -ex) orr |= SCULL_XN;
+        if (ur - cw >  ex) orr |= SCULL_XP;
+        pl &= ol; pr &= orr;
+        if (!pl || !pr) return 0;
+    }
+    return 1;
+}
+
+/* turok_native_box_outside (near_margin 0) and turok_native_stereo_x_box in one pass over the corners: the
+ * same expressions and margins, so the same two answers (TUROK_SELFTEST=stagecull compares them). Returns the
+ * surviving plane mask; *xculled = the two-eye verdict. */
+static unsigned turok_native_box_outside_both(const float *mn, const float *mx, unsigned planes, const float *mp,
+                                              float sa, float sb, int *xculled)
+{
+    float ex, ey, sx;
+    unsigned pl = SCULL_XN | SCULL_XP, pr = SCULL_XN | SCULL_XP;
+    int c;
+    {
+        const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]), az = SCULL_ABSMAX(mn[2], mx[2]);
+        const float bx = ax * SCULL_ABS(mp[0]) + ay * SCULL_ABS(mp[4]) + az * SCULL_ABS(mp[8]) + SCULL_ABS(mp[12]);
+        const float by = ax * SCULL_ABS(mp[1]) + ay * SCULL_ABS(mp[5]) + az * SCULL_ABS(mp[9]) + SCULL_ABS(mp[13]);
+        const float bz = ax * SCULL_ABS(mp[2]) + ay * SCULL_ABS(mp[6]) + az * SCULL_ABS(mp[10]) + SCULL_ABS(mp[14]);
+        const float bw = ax * SCULL_ABS(mp[3]) + ay * SCULL_ABS(mp[7]) + az * SCULL_ABS(mp[11]) + SCULL_ABS(mp[15]);
+        ex = (bx + bw) * (1.0f / 8192.0f);
+        ey = (by + bw) * (1.0f / 8192.0f);
+        sx = (bx + bw + SCULL_ABS(sa) * (bz + bw) + 2.0f * SCULL_ABS(sb) * bw) * (1.0f / 8192.0f);
+    }
+    /* @vfp-exempt R3 — the two tests above in one pass; <= 8 corners per staged mesh draw while stereo is on,
+     * early exit once neither test can still cull. measured n/a (device A/B pending). Verified 2026-12-16. */
+    for (c = 0; c < 8; c++) {
+        const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+        const float cx = x * mp[0] + y * mp[4] + z * mp[8]  + mp[12];
+        const float cz = x * mp[2] + y * mp[6] + z * mp[10] + mp[14];
+        const float cw = x * mp[3] + y * mp[7] + z * mp[11] + mp[15];
+        if (planes) {
+            const float cy = x * mp[1] + y * mp[5] + z * mp[9] + mp[13];
+            unsigned out = 0;
+            if (cx + cw < -ex) out |= SCULL_XN;
+            if (cx - cw >  ex) out |= SCULL_XP;
+            if (cy + cw < -ey) out |= SCULL_YN;
+            if (cy - cw >  ey) out |= SCULL_YP;
+            if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= -0.0f)) out |= SCULL_NEAR;
+            planes &= out;
+        }
+        if (pl | pr) {
+            const float sh = sa * (0.5f * (cz - cw)) + sb * cw;
+            const float ul = cx + sh, ur = cx - sh;
+            unsigned ol = 0, orr = 0;
+            if (ul + cw < -sx) ol |= SCULL_XN;
+            if (ul - cw >  sx) ol |= SCULL_XP;
+            if (ur + cw < -sx) orr |= SCULL_XN;
+            if (ur - cw >  sx) orr |= SCULL_XP;
+            pl &= ol; pr &= orr;
+            if (!pl || !pr) pl = pr = 0;
+        }
+        if (!planes && !pl) break;
+    }
+    *xculled = pl != 0;
+    return planes;
+}
+
+/* ---- cfg stagecull: the replay's stereo X and near tests answered at stage time ---------------------------
+ * The slider and eye shear hold for the whole frame (gfx_3ds latches both before staging; a menu change to
+ * the shear applies from the next frame), so the stage test sees what the replay test would. Meshes rewritten
+ * after creation (morph destinations) keep both replay tests. */
+#if defined(PLATFORM_3DS)
+
+/* Whether the replay's stereo test would run for this mesh and state, and with which shear. */
+static int turok_native_sc_shear(TGfxMesh m, const TGfxDrawState *st, float *sa, float *sb)
+{
+    extern float g_turok_warp_zoom;
+    extern int gfx_citro3d_eye_shear(float *a, float *b);
+    const float rat = (st->arat != 0.0f) ? st->arat : 1.0f;
+    if (!gfx_citro3d_eye_shear(sa, sb) || g_turok_warp_zoom < 1.0f) return 0;
+    if (!st->afb && (st->ao != 0.0f || st->asc != rat)) return 0;
+    return !tgfx_mesh_is_dynamic(m);
+}
+
+static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st)
+{
+    extern int g_cfg_sectcull;
+    const float *mn, *mx;
+    float sa, sb;
+    int nv, x = 0;
+    if (!g_cfg_stagecull || !g_cfg_sectcull) return;
+    nv = tgfx_mesh_bounds(d->mesh, &mn, &mx);
+    if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24) || tgfx_mesh_is_dynamic(d->mesh)) return;
+    if (g_cfg_stagecull == 1) { d->tested = 1; return; }
+    if (turok_native_sc_shear(d->mesh, st, &sa, &sb))
+        (void) turok_native_box_outside_both(mn, mx, 0, d->mp, sa, sb, &x);
+    d->tested = (uint8_t) (2 + x);
+}
+#else
+#define turok_native_sc_mark(d, st) ((void) 0)
+#endif
+
 static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
 {
     extern int g_cfg_sectcull;
@@ -2111,7 +2263,19 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     nv = tgfx_mesh_bounds(m, &mn, &mx);
     if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
     planes = turok_native_cull_planes(st);
+#if defined(PLATFORM_3DS)
+    {
+        float sa, sb;
+        if (g_cfg_stagecull == 1 && turok_native_sc_shear(m, st, &sa, &sb)) {
+            int x;
+            mask = turok_native_box_outside_both(mn, mx, planes, mp, sa, sb, &x);
+            if (x) return 1;
+        } else
+            mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
+    }
+#else
     mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
+#endif
     if (mask == 0) return 0;
     if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
     return 1;
@@ -2191,11 +2355,9 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
     extern int g_cfg_sectcull;
     extern float g_turok_warp_zoom;
     extern int gfx_citro3d_eye_shear(float *a, float *b);
-    const float *mp = d->mp;
     const float *mn, *mx;
-    float sa, sb, ex;
-    unsigned pl = SCULL_XN | SCULL_XP, pr = SCULL_XN | SCULL_XP;
-    int c, nv;
+    float sa, sb;
+    int nv;
 
     if (!g_cfg_sectcull || !gfx_citro3d_eye_shear(&sa, &sb) || g_turok_warp_zoom < 1.0f) return 0;
     {
@@ -2204,36 +2366,38 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
     }
     nv = tgfx_mesh_bounds(d->mesh, &mn, &mx);
     if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
-    {
-        const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]);
-        const float az = SCULL_ABSMAX(mn[2], mx[2]);
-        const float bx = ax * SCULL_ABS(mp[0]) + ay * SCULL_ABS(mp[4]) + az * SCULL_ABS(mp[8])
-                       + SCULL_ABS(mp[12]);
-        const float bz = ax * SCULL_ABS(mp[2]) + ay * SCULL_ABS(mp[6]) + az * SCULL_ABS(mp[10])
-                       + SCULL_ABS(mp[14]);
-        const float bw = ax * SCULL_ABS(mp[3]) + ay * SCULL_ABS(mp[7]) + az * SCULL_ABS(mp[11])
-                       + SCULL_ABS(mp[15]);
-        ex = (bx + bw + SCULL_ABS(sa) * (bz + bw) + 2.0f * SCULL_ABS(sb) * bw) * (1.0f / 8192.0f);
+    return turok_native_stereo_x_box(mn, mx, d->mp, sa, sb);
+}
+#endif
+
+#if !defined(PLATFORM_3DS)
+/* TUROK_SELFTEST=stagecull: the one-pass stage test against the two separate tests on random boxes and
+ * matrices. Both cull directions must occur, or the comparison proves nothing. */
+static int tgfx_stagecull_selftest(void)
+{
+    uint32_t r = 2463534242u;
+    int t, i, fails = 0, nmono = 0, nx = 0;
+#define SC_RND() (r ^= r << 13, r ^= r >> 17, r ^= r << 5, (float) (int) (r % 2001u - 1000u) * 0.001f)
+    for (t = 0; t < 400000; t++) {
+        float mn[3], mx[3], mp[16], sa, sb;
+        unsigned planes, a, b;
+        int xa, xb;
+        for (i = 0; i < 3; i++) { float p = SC_RND() * 300.0f, q = p + (SC_RND() + 1.0f) * 40.0f; mn[i] = p; mx[i] = q; }
+        for (i = 0; i < 16; i++) mp[i] = SC_RND() * (((i & 3) == 3) ? 0.02f : 0.01f);
+        mp[12] = SC_RND() * 6.0f; mp[13] = SC_RND() * 6.0f; mp[14] = SC_RND() * 6.0f; mp[15] = SC_RND() * 6.0f;
+        sa = SC_RND() * 0.3f; sb = SC_RND() * 0.03f;
+        planes = (t & 1) ? (SCULL_YN | SCULL_YP | SCULL_NEAR) : (unsigned) (r & 0x1f);
+        a = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
+        xa = turok_native_stereo_x_box(mn, mx, mp, sa, sb);
+        b = turok_native_box_outside_both(mn, mx, planes, mp, sa, sb, &xb);
+        if ((a != 0) != (b != 0) || (a == SCULL_NEAR) != (b == SCULL_NEAR) || xa != xb) fails++;
+        nmono += a != 0; nx += xa;
     }
-    /* @vfp-exempt R3 — clip-space plane tests are float compares by nature; <= 8 corners x 4 per drawn
-     * mesh record while stereo is on, early exit once an eye has no plane left. measured n/a (the Old
-     * 3DS A/B is listed in docs/merge-evidence/p3-cull2.md). Verified 2026-12-10. */
-    for (c = 0; c < 8; c++) {
-        const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
-        const float cx = x * mp[0] + y * mp[4] + z * mp[8]  + mp[12];
-        const float cz = x * mp[2] + y * mp[6] + z * mp[10] + mp[14];
-        const float cw = x * mp[3] + y * mp[7] + z * mp[11] + mp[15];
-        const float sh = sa * (0.5f * (cz - cw)) + sb * cw;
-        const float ul = cx + sh, ur = cx - sh;
-        unsigned ol = 0, orr = 0;
-        if (ul + cw < -ex) ol |= SCULL_XN;
-        if (ul - cw >  ex) ol |= SCULL_XP;
-        if (ur + cw < -ex) orr |= SCULL_XN;
-        if (ur - cw >  ex) orr |= SCULL_XP;
-        pl &= ol; pr &= orr;
-        if (!pl || !pr) return 0;
-    }
-    return 1;
+#undef SC_RND
+    if (!nmono || !nx) fails++;
+    fprintf(stderr, "[stageculltest] 400000 cases, %d plane-culled, %d stereo-culled, %d failures: %s\n",
+            nmono, nx, fails, fails ? "FAIL" : "PASS");
+    return fails ? 1 : 0;
 }
 #endif
 
@@ -2375,6 +2539,7 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     d->ndyn = 0;
     d->prim = TGFX_PRIM_TRIS;
     d->kind = TGFX_STAGE_DRAW;
+    d->tested = 0;
     return d;
 }
 
@@ -2405,6 +2570,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_publish_lights();
     } else {
         turok_native_capture_state(d, st);
+        turok_native_sc_mark(d, st);
     }
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -2550,6 +2716,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     memcpy(d->mp, s_nat_mp, sizeof d->mp);
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
+    turok_native_sc_mark(d, &s_frame_state);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
@@ -2851,9 +3018,18 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (idx == 0 || idx > s_native_count) return;
 #if defined(PLATFORM_3DS)
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_DRAW && s_native_draws[idx - 1].mesh != TGFX_NULL
-        && turok_native_stereo_x_culled(&s_native_draws[idx - 1]))
-        s_native_draws[idx - 1].kind = TGFX_STAGE_CULLED;
+    g_tgfx_near_tested = 0;   /* per record: the returns below must not leak it into the next one */
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_DRAW && s_native_draws[idx - 1].mesh != TGFX_NULL) {
+        TGfxNativeDraw *d = &s_native_draws[idx - 1];
+        /* tested at stage, and not rewritten since: neither replay test can reject it */
+        if (d->tested == 1 && !tgfx_mesh_is_dynamic(d->mesh))
+            g_tgfx_near_tested = 1;
+        else {
+            const int x = turok_native_stereo_x_culled(d);
+            if (d->tested >= 2) { s_sc_checked++; s_sc_diff += (unsigned) (x != (d->tested == 3)); }
+            if (x) d->kind = TGFX_STAGE_CULLED;
+        }
+    }
 #endif
     /* A culled record is skipped unless it ends the batch (see the section cull's note). */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_CULLED && idx != s_native_count) return;
@@ -2922,6 +3098,9 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     HWI_ZONE_BEGIN(stage);
     tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
     HWI_ZONE_END(stage);
+#if defined(PLATFORM_3DS)
+    g_tgfx_near_tested = 0;   /* nor into a direct tgfx_draw_mesh_mvp caller */
+#endif
 }
 
 #if !defined(PLATFORM_3DS)
