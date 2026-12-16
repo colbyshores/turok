@@ -2551,6 +2551,13 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 //	if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 //		Better = TRUE;
 
+#ifdef PLATFORM_PORT
+	/* Better only picks the N64 AA or RA blender word. The two differ in IM_RD alone, which no backend
+	 * reads (tgfx_drawstate_apply_rendermode, and one switch case for both ids in each backend). It is
+	 * part of the section slot's key, though, and the caller sets it per enemy from its distance, so
+	 * near and far enemies of one model evicted each other's slot and took the slow path every frame. */
+	Better = FALSE;
+#endif
 
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
 	HWI_ZONE_BEGIN(drawp);
