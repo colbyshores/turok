@@ -12,7 +12,7 @@ silent on the HOME Menu), no music.
     remains after the trigger is no louder than the music bed (-24 dB vs the roar's -17 dB).
     python3 make_audio.py <sfx528.wav> <out.wav>
 """
-import subprocess, sys, wave
+import os, subprocess, sys, wave
 import numpy as np
 
 SR = 32000
@@ -22,6 +22,7 @@ T_BURST = 1.0 - 0.352
 BURST_DB_UNDER_ROAR = 9.0
 FADE = 0.25
 ROAR = '/mnt/nas/Development/turok/turoksnd/gamesfx/pcgren1a.aif'
+ROAR_CAPTURE = os.environ.get('ROAR_CAPTURE')   # engine capture of SOUND_TREX_SCREAM (id 344): owner says this is the intro roar
 
 
 def load(path):
@@ -36,7 +37,14 @@ def rms(x):
 
 def main(sfx, out):
     """sfx = the engine's capture of SOUND_GENERIC_143, or '-' for the roar alone (rig S)."""
-    roar = load(ROAR)
+    if ROAR_CAPTURE:
+        cap = load(ROAR_CAPTURE)
+        cap = cap[int(np.argmax(np.abs(cap) > 1e-3)):]
+        roar = cap[:int((LENGTH - T_ROAR) * SR)].copy()
+        f = int(0.3 * SR)
+        roar[-f:] *= np.linspace(1, 0, f)
+    else:
+        roar = load(ROAR)
     if sfx == '-':
         n = int(LENGTH * SR)
         mix = np.zeros(n); r0 = int(T_ROAR * SR); mix[r0:r0 + len(roar)] += roar[:n - r0]

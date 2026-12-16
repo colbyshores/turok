@@ -89,3 +89,29 @@ decrypt the sysNAND backup.
 - Billboard bone pitch: the old probe title on the SD card shows it.
 - Vertex colour (`COLOR_0`, u8 × 1/255) and no normals on unlit materials: no sibling shipped either.
 - No texture animation, no material animation (none used).
+
+## Shipping banner (hardware-confirmed 2026-12-15)
+
+`turok_banner.bnr` (CBMD, LZ11 CGFX + CWAV) and its uncompressed `turok_banner.cgfx` are the banner approved on the
+owner's 3DS: rig S (final jungle pose held still, the logo scales in with the roar), float32 vertex colours, the
+T-Rex scream (SOUND_TREX_SCREAM, id 344) as the roar, logo fitted inside the HOME oval.
+
+Rebuild (scene dump + atlas first, see above):
+
+```
+ROAR_CAPTURE=<engine capture of sound 344> python3 banner/tools/make_audio.py - banner/build/audio/banner_trex.wav
+COLFLOAT=1 banner/.tools/venv/bin/python banner/build_banner.py --rig S --audio banner/build/audio/banner_trex.wav --out banner/build/rigS3
+banner/test_app/build_cia.sh <abs bnr> <uid> "<name>" <abs out.cia>
+```
+
+Capture sound 344 with the PC port: `TUROK_WARP=32003 TUROK_FPS=30 TUROK_MUSIC=0 TUROK_SFX_ONLY=528 TUROK_SFX_FORCE=344
+TUROK_AUDIO_WAV=<file> TUROK_MAX_FRAMES=400` (any one sound can be played through the hook above).
+
+Hardware findings that shaped the build:
+
+- A u8 (normalized) vertex-colour stream froze the HOME Menu on select; dropping the stream, or writing it as float32
+  (`COLFLOAT=1`), runs. Never ship a u8 colour stream.
+- The logo must sit inside the HOME oval (`logo_fit`), and its flat layers must all shift by the same SCREEN amount
+  (`logo_shift`), or the subtitle plate and lettering drift apart.
+- The roar is the T-Rex scream, not `pcgren1a.aif` (a grenade sample the handoff matched by mistake).
+- `NOVCOL=1` builds a texture-only banner (no colour stream) for bisecting.

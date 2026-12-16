@@ -35,6 +35,8 @@ T_START = 0.352          # game zoom stage time at the approved first frame f_00
 T_PUSH = 1.0 - T_START   # banner time at which the push ends (stage 1.0: shake, burst, sound)
 FPS = 60                 # pycgfx's frame rate convention
 HOLD_FRAMES = 36057      # play once, hold ~10 min (Forsaken / MDK v3, approved on hardware)
+NOVCOL = os.environ.get('NOVCOL') == '1'   # hardware bisect: no vertex-colour stream, texture-only TEV
+COLFLOAT = os.environ.get('COLFLOAT') == '1'   # hardware bisect: float32 colour stream instead of u8
 STEP_EPS = 1.0 / 4096    # a held value changes in 1/4096 frame (MDK v3: no gap whatever the interpolation)
 
 # ─── placement ────────────────────────────────────────────────────────────
@@ -114,18 +116,64 @@ T_LOGO, T_LOGO_IN = 0.40, 0.50   # enters with the roar (+0.40 s), ease-out over
 SCALE_START = 0.001
 
 
+LOGO_OVAL = 0.82   # every logo vertex must lie inside this fraction of the HOME oval (owner: TUROK must fit)
+
+
+def logo_shift(pts, dy, d0):
+    """Move a flat, layered logo down by the SAME screen amount at every depth (a world shift of dy at the
+    centre depth d0, scaled by each point's depth), so layers keep their relative alignment."""
+    out = pts.copy()
+    out[:, 1] += dy * (bm.C[2] - pts[:, 2]) / d0
+    return out
+
+
+def logo_fit(rel, pivot):
+    """Largest scale <= 1 about the pivot, with the least downward screen shift, that keeps the whole logo
+    inside the HOME oval. Returns (scale, dy); dy is the world shift at the logo's centre depth."""
+    t15 = math.tan(math.radians(15.0))
+    d0 = bm.C[2] - (rel.reshape(-1, 3) + pivot)[:, 2].mean()
+    for s in np.arange(1.0, 0.3, -0.01):
+        for dy in np.arange(0.0, -60.0, -0.5):
+            p = logo_shift(rel.reshape(-1, 3) * s + pivot, dy, d0)
+            d = bm.C[2] - p[:, 2]
+            sx = p[:, 0] / (d * t15 * 5.0 / 3.0)
+            sy = (p[:, 1] - 1.0) / (d * t15)
+            if np.sqrt(sx ** 2 + sy ** 2).max() <= LOGO_OVAL:
+                print('rig S: logo fit scale %.2f, screen shift = %.1f world at centre depth' % (s, dy))
+                return float(s), float(dy), float(d0)
+    raise SystemExit('logo cannot fit the oval')
+
+
+LOGO_RANK = {o: o - 43 for o in LOGO_OBJS}
+LOGO_RANK.update({43: 10})   # the subtitle plate paints over the TUROK shadow in the game; lettering over the plate
+LOGO_RANK.update({o: o - 43 + 10 for o in range(53, 64)})
+LOGO_DEPTH_STEP = 0.004   # per draw id, along the camera ray: the engine paints the logo in draw order
+
+
 def rig_s(A, q, classes):
+    # The logo's draws are flat layers the engine paints back to front by draw id, with no z-buffer. Here depth
+    # decides, so push each later draw a hair toward the HOME camera along its own ray (screen position unchanged).
+    q = dict(q)
+    for c, _ in classes:
+        sel = np.isin(A[c]['obj'], list(LOGO_OBJS))
+        if sel.any():
+            rank = np.array([LOGO_RANK[int(o)] for o in A[c]['obj'][sel]], float)
+            lam = (1.0 - LOGO_DEPTH_STEP * rank)[:, None, None]
+            qc = q[c].copy()
+            qc[sel] = bm.C + (qc[sel] - bm.C) * lam
+            q[c] = qc
     pts = np.concatenate([q[c][np.isin(A[c]['obj'], list(LOGO_OBJS))].reshape(-1, 3) for c, _ in classes])
     cen = (pts.min(0) + pts.max(0)) / 2
     t = bm.C[2] / (bm.C[2] - cen[2])
     pivot = np.array([0.0, 1 + (cen[1] - 1) * t, 0.0])
+    fit, dy, d0 = logo_fit(pts - pivot, pivot)
     scene, logo = [], []
     for c, mn in classes:
         sel = np.isin(A[c]['obj'], list(LOGO_OBJS))
         if (~sel).any():
             scene.append((mn, indexed(q[c][~sel], A[c]['uv'][~sel], A[c]['col'][~sel])))
         if sel.any():
-            logo.append((mn, indexed(q[c][sel] - pivot, A[c]['uv'][sel], A[c]['col'][sel])))
+            logo.append((mn, indexed(logo_shift((q[c][sel].reshape(-1, 3) - pivot) * fit + pivot, dy, d0).reshape(-1, 3, 3) - pivot, A[c]['uv'][sel], A[c]['col'][sel])))
     nodes_spec = [('sky', [('sky_mat', sky_quad())], (0, 0, 0)), ('scene', scene, (0, 0, 0)),
                   ('logo', logo, tuple(pivot))]
     keys = [(0.0, SCALE_START, 0.0, 0.0, 0.0), (T_LOGO, SCALE_START, 0.0, 0.0, 0.0)]
@@ -243,9 +291,14 @@ def write_gltf(out, nodes_spec, anims):
     for node, plist, trans in nodes_spec:
         P = []
         for mname, (pos, uv, col, idx) in plist:
-            P.append({"attributes": {"POSITION": b.add(pos, 5126, "VEC3", 34962, True),
-                                     "TEXCOORD_0": b.add(uv, 5126, "VEC2", 34962),
-                                     "COLOR_0": b.add(col, 5121, "VEC4", 34962, normalized=True)},
+            attrs = {"POSITION": b.add(pos, 5126, "VEC3", 34962, True),
+                     "TEXCOORD_0": b.add(uv, 5126, "VEC2", 34962)}
+            if not NOVCOL:
+                if COLFLOAT:
+                    attrs["COLOR_0"] = b.add((col / 255.0).astype(np.float32), 5126, "VEC4", 34962)
+                else:
+                    attrs["COLOR_0"] = b.add(col, 5121, "VEC4", 34962, normalized=True)
+            P.append({"attributes": attrs,
                       "indices": b.add(idx, 5123, "SCALAR", 34963), "material": list(MATERIALS).index(mname)})
         meshes.append({"name": node, "primitives": P})
         n = {"name": node, "mesh": len(meshes) - 1, "extras": {"billboardMode": 5}}
@@ -359,10 +412,10 @@ def convert(out, gltf_path, keys_count):
         mtob = cmdl.materials[mat['name']]
         mtob.flags = MTOBFlag(0)                     # unlit
         tc = mtob.fragment_shader.texture_combiners
-        tc[0].src_rgb = 0x030                        # texture0 * primary (vertex) colour
-        tc[0].combine_rgb = 1
-        tc[0].src_alpha = 0x030 if mat['extras']['mode'] != 'opaque' else 0x003
-        tc[0].combine_alpha = 1 if mat['extras']['mode'] != 'opaque' else 0
+        tc[0].src_rgb = 0x003 if NOVCOL else 0x030   # texture0 * primary (vertex) colour
+        tc[0].combine_rgb = 0 if NOVCOL else 1
+        tc[0].src_alpha = 0x030 if (mat['extras']['mode'] != 'opaque' and not NOVCOL) else 0x003
+        tc[0].combine_alpha = 1 if (mat['extras']['mode'] != 'opaque' and not NOVCOL) else 0
         for c in tc[1:]:
             c.src_rgb = c.src_alpha = 0xFFF
             c.combine_rgb = c.combine_alpha = 0
@@ -376,7 +429,7 @@ def convert(out, gltf_path, keys_count):
             mtob.fragment_shader.alpha_test.cutoff = 8
     for sh in items(cmdl.shapes):                     # u8 vertex colour is normalized by the stream scale
         for va in items(sh.vertex_attributes):
-            if va.usage.name == 'Color':
+            if va.usage.name == 'Color' and not COLFLOAT:
                 va.scale = 1.0 / 255.0
     canm = cgfx.data.skeletal_animations['COMMON']
     canm.frame_size = HOLD_FRAMES

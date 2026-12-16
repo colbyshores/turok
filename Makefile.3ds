@@ -34,15 +34,13 @@ TDSXTOOL := $(TOOLS)/3dsxtool
 
 # --- CIA packaging (HOME-menu installable) -----------------------------------
 # makerom + bannertool are not in devkitPro; their binaries live in tools/3ds-cia/ (see tools/3ds-cia/README.md).
-# Inputs are user-supplied (gitignored, like the ROM): turok.jpg (banner+icon art) + turok.wav (banner audio).
+# Inputs are user-supplied (gitignored, like the ROM): turok.jpg / turok.ico (icon art); the banner is committed in banner/.
 BANNERTOOL ?= tools/3ds-cia/bannertool
 MAKEROM    ?= tools/3ds-cia/makerom
 CONVERT    ?= convert
 FFMPEG     ?= ffmpeg
 CIA_DIR    := build_3ds/cia
-CIA_IMAGE  ?= turok.jpg
 CIA_ICON   ?= turok.ico
-CIA_AUDIO  ?= turok.wav
 CIA_ROM    ?= baserom.us.v12.z64
 CIA_ROMFS  := $(CIA_DIR)/romfs
 APP_TITLE        ?= Turok
@@ -262,24 +260,21 @@ $(OUTPUT).3dsx: $(OUTPUT).elf
 	$(TDSXTOOL) $< $@
 	@echo "[3ds] built $@"
 
-# --- CIA (installable): resize turok.jpg -> 256x128 banner + 48x48 icon, pack banner (with turok.wav) + SMDH.
+# --- CIA (installable): 48x48 icon from turok.ico/jpg + SMDH, packed with the animated banner (banner/turok_banner.bnr).
 cia: $(OUTPUT).cia
-$(CIA_DIR)/banner.png: $(CIA_IMAGE)
-	@mkdir -p $(@D)
-	$(CONVERT) $< -resize 256x128! $@
 $(CIA_DIR)/icon.png: $(CIA_ICON)
 	@mkdir -p $(@D)
 	@frame=$$(identify "$(CIA_ICON)" | awk '{split($$3,d,"x"); print d[1]*d[2]" "NR-1}' | sort -n | tail -1 | awk '{print $$2}'); \
 	$(CONVERT) "$(CIA_ICON)[$$frame]" -resize 48x48^ -gravity center -extent 48x48 $@
 $(CIA_DIR)/icon.smdh: $(CIA_DIR)/icon.png
 	$(BANNERTOOL) makesmdh -s "$(APP_TITLE)" -l "$(APP_DESC)" -p "$(APP_AUTHOR)" -i $< -o $@ \
-		-r regionfree -f visible,allow3d,recordusage
-# HOME banner audio must be stereo 16-bit PCM (a mono CWAV plays silent) — normalize the user WAV first.
-$(CIA_DIR)/banner_audio.wav: $(CIA_AUDIO)
+		-r regionfree -f visible,allow3d,recordusage,extendedbanner
+# The HOME banner is the animated CGFX banner (banner/, built by banner/build_banner.py; the shipped .bnr is committed).
+# Its SMDH needs the extendedbanner flag or the HOME Menu ignores the animation.
+CIA_BANNER_SRC ?= banner/turok_banner.bnr
+$(CIA_DIR)/banner.bnr: $(CIA_BANNER_SRC)
 	@mkdir -p $(@D)
-	$(FFMPEG) -y -loglevel error -i $(CIA_AUDIO) -ac 2 -ar 32000 -c:a pcm_s16le $@
-$(CIA_DIR)/banner.bnr: $(CIA_DIR)/banner.png $(CIA_DIR)/banner_audio.wav
-	$(BANNERTOOL) makebanner -i $(CIA_DIR)/banner.png -a $(CIA_DIR)/banner_audio.wav -o $@
+	cp -f $< $@
 # stage the retail ROM into the CIA RomFS so the install is self-contained on any console
 $(CIA_ROMFS)/baserom.us.v12.z64: $(CIA_ROM)
 	@mkdir -p $(CIA_ROMFS)

@@ -3251,11 +3251,13 @@ int CScene__DoSoundEffect(CScene *pThis,
 	 * that sound id through, so one effect can be captured alone with TUROK_AUDIO_WAV. */
 	{ extern char *getenv(const char *); extern int atoi(const char *); extern int fprintf(void *, const char *, ...);
 	  extern void *stderr;
-	  static int only = -2, log = 0;
+	  static int only = -2, log = 0, force = -1;
 	  if (only == -2) { const char *e = getenv("TUROK_SFX_ONLY"); only = (e && *e) ? atoi(e) : -1;
-	                    e = getenv("TUROK_SFXLOG"); log = (e && *e == '1'); }
+	                    e = getenv("TUROK_SFXLOG"); log = (e && *e == '1');
+	                    e = getenv("TUROK_SFX_FORCE"); force = (e && *e) ? atoi(e) : -1; }
 	  if (log) fprintf(stderr, "[sfx] id=%d vol=%.2f frame=%d\n", nSoundType, (double) Volume, (int) game_frame_number);
-	  if (only >= 0 && nSoundType != only) return -1; }
+	  if (only >= 0 && nSoundType != only) return -1;
+	  if (force >= 0) nSoundType = force; }
 #endif
 #ifdef PLATFORM_3DS
 	/* 3DS: audio output is off by default (ndsp skipped); the SFX dispatch (DoSoundElement) then derefs a
