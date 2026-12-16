@@ -2,6 +2,7 @@
  * tgfx_common.c — platform-agnostic part of the native renderer HAL (port/include/turok_gfx.h):
  * the code both backends (tgfx_gl.c, tgfx_c3d.c) share, plus the boot-time HAL self-tests.
  */
+#include "turok_bannerdump.h"
 #include "turok_gfx.h"
 #include "turok_statetrace.h"
 #include <stdio.h>
@@ -2167,6 +2168,10 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_capture_state(d, st);
     }
     HWI_ZONE_END(capture);
+#if !defined(PLATFORM_3DS)
+    tbd_draw(m, mat, st, s_nmtx_stack[s_nmtx_depth], s_nmtx_proj, d->kind == TGFX_STAGE_CULLED,
+             s_nat_pub_n, s_nat_pub_coeff, s_nat_pub_col, s_nat_pub_lookat_enabled, s_nat_pub_lookat);   /* banner/ */
+#endif
     /* ★ THE TRANSFORM AND THE LIGHT STATE ARE CAPTURED AT STAGE (DL-BUILD) TIME, NOT AT REPLAY
      * TIME: the native modelview stack's top is this draw's modelview while the draw is being
      * staged, and replay only restores the captured values in stream order. */
@@ -2261,6 +2266,9 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     turok_native_capture_state(&s_native_draws[s_native_count], st);
     turok_native_mtx_get_mp(s_native_draws[s_native_count].mp);
     HWI_ZONE_END(capture);
+#if !defined(PLATFORM_3DS)
+    tbd_dyn(v, nv, mat, prim, st, s_nmtx_stack[s_nmtx_depth], s_nmtx_proj);   /* banner/ */
+#endif
     s_dynn += nv;
     idx = ++s_native_count;     /* 1-based so 0 can mean "no draw" */
     return idx;

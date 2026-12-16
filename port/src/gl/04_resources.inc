@@ -27,6 +27,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
         return h2;
     }
     if (!texels) return TGFX_NULL;   /* NULL texels = "name an existing hash only"; a miss creates nothing (matches the C3D backend) */
+    tbd_tex(content_hash, w, h, (int) fmt, texels);   /* TUROK_BANNER_DUMP (banner/) */
     if (turokEnv(TENV_TEX_CENSUS)) {
         unsigned sum = 0;
         const unsigned char *bp = (const unsigned char *) texels;
@@ -132,6 +133,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
             s_meshes[(int)h - 1].refs++;
         return h;
     }
+    tbd_mesh(content_hash, v, nv, idx, ni);   /* TUROK_BANNER_DUMP (banner/) */
     {
 /* Reuse a freed slot instead of only appending, so an evict/reload cycle (the cart cache
  * relocates by design) does not grow this table without bound. */

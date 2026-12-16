@@ -143,6 +143,16 @@ void turokGfxEndFrame(void)
         fprintf(stderr, "[gfx] captured RENDER frame %d -> %s (rc=%d)\n", s_frame_no, p, rc);
         exit(0);   /* got the requested render frame — done */
     }
+    {   /* TUROK_CAPTURE_ALL=<dir>: every render frame to <dir>/cap_NNNNN.png, numbered like
+         * TUROK_CAPTURE_FRAME and like TUROK_BANNER_DUMP's frame files (banner/). */
+        static const char *s_cap_all = (const char *) 1;
+        if (s_cap_all == (const char *) 1) s_cap_all = getenv("TUROK_CAPTURE_ALL");
+        if (s_cap_all && *s_cap_all) {
+            char p[1024];
+            snprintf(p, sizeof p, "%s/cap_%05d.png", s_cap_all, s_frame_no);
+            (void) turokGfxSavePng(p);
+        }
+    }
 #endif
     s_frame_no++;
 }

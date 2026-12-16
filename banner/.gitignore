@@ -1,0 +1,9 @@
+.tools/
+build/
+__pycache__/
+test_app/build/
+test_app/build_cia/
+test_app/romfs/
+test_app/*.elf
+test_app/*.3dsx
+test_app/*.smdh
