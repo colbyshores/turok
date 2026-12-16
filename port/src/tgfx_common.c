@@ -2478,6 +2478,10 @@ int __attribute__((noinline)) tgfx_native_stage_culled(TGfxMesh m, const TGfxMat
 {
     if (turok_cullexit_level() == 0 || s_keep_culled)
         return turok_native_stage_culled_record(m, mat, rm, gf);
+    /* The record this replaces was refused when a pool could not grow; then there is no publish and no
+     * tail either, and the batch keeps the previous record's state. */
+    if (!native_draws_ensure((int) s_native_count + 1) || !turok_native_light_room())
+        return 0;
     if (turok_cullexit_level() == 1)
         turok_native_publish_lights();
     else if (s_nat_mtx_dirty == NAT_DIRTY) {
