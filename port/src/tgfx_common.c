@@ -1356,6 +1356,17 @@ typedef struct {
 
 static TGfxLightSet *s_lightpool;
 static int           s_lightn, s_lightcap;
+/* First allocation of the three per-frame pools: above the largest frame measured over nine levels and the
+ * title demos (1369 records, 581 light sets, 920 dynamic vertices; 2026-12), so the frame loop does not
+ * grow them in play. About 525 KB, which the heavy levels reached anyway by doubling. They still grow if
+ * a frame needs more. */
+#define TGFX_NATIVE_INIT_DRAWS 2048
+#define TGFX_LIGHT_POOL_INIT   1024
+#define TGFX_DYNPOOL_INIT      2048
+/* Stages refused because a pool could not grow (or hit its ceiling): the draw is missing from the frame.
+ * Reported by tgfx_native_end_frame. */
+static uint32_t s_stage_refused;
+
 static const TGfxLightSet s_light_zero;   /* all-zero set: the DEFINED read for a record naming no live entry */
 
 /* Every read of a record's light block goes through here, so a record that names a truncated or
@@ -1373,19 +1384,21 @@ static int turok_native_light_room(void)
     int nc;
     TGfxLightSet *np;
     if (!s_lightpool) {
-        np = (TGfxLightSet *) malloc(2 * sizeof *np);
-        if (!np) return 0;
+        nc = TGFX_LIGHT_POOL_INIT;
+        np = (TGfxLightSet *) malloc((size_t) nc * sizeof *np);
+        if (!np) { nc = 2; np = (TGfxLightSet *) malloc((size_t) nc * sizeof *np); }
+        if (!np) { s_stage_refused++; return 0; }
         memset(np, 0, 2 * sizeof *np);
-        s_lightpool = np; s_lightcap = 2; s_lightn = 1;
+        s_lightpool = np; s_lightcap = nc; s_lightn = 1;
         return 1;
     }
     if (s_lightn + 1 <= s_lightcap) return 1;
-    if (s_lightcap >= TGFX_LIGHT_POOL_MAX) return 0;
+    if (s_lightcap >= TGFX_LIGHT_POOL_MAX) { s_stage_refused++; return 0; }
     nc = s_lightcap * 2;
     if (nc < s_lightn + 1) nc = s_lightn + 1;
     if (nc > TGFX_LIGHT_POOL_MAX) nc = TGFX_LIGHT_POOL_MAX;
     np = (TGfxLightSet *) realloc(s_lightpool, (size_t) nc * sizeof *np);
-    if (!np) return 0;
+    if (!np) { s_stage_refused++; return 0; }
     s_lightpool = np; s_lightcap = nc;
     return 1;
 }
@@ -1455,12 +1468,16 @@ static int native_draws_ensure(int need) {
     int nc;
     TGfxNativeDraw *nd;
     if (need <= s_native_cap) return 1;
-    if (need > TGFX_NATIVE_MAX_DRAWS) return 0;
-    nc = s_native_cap ? s_native_cap : 512;
+    if (need > TGFX_NATIVE_MAX_DRAWS) { s_stage_refused++; return 0; }
+    nc = s_native_cap ? s_native_cap : TGFX_NATIVE_INIT_DRAWS;
     while (nc < need) nc *= 2;
     if (nc > TGFX_NATIVE_MAX_DRAWS) nc = TGFX_NATIVE_MAX_DRAWS;
     nd = (TGfxNativeDraw *) realloc(s_native_draws, (size_t) nc * sizeof(TGfxNativeDraw));
-    if (!nd) return 0;
+    if (!nd && !s_native_cap && nc > need) {   /* the reservation is a preference, not a requirement */
+        nc = need > 512 ? need : 512;
+        nd = (TGfxNativeDraw *) realloc(s_native_draws, (size_t) nc * sizeof(TGfxNativeDraw));
+    }
+    if (!nd) { s_stage_refused++; return 0; }
     s_native_draws = nd; s_native_cap = nc;
     return 1;
 }
@@ -1866,6 +1883,23 @@ int tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat)
 void tgfx_native_end_frame(void)
 {
     s_nat_pub_valid = 0;   /* the replay overwrote the backend's published lights */
+    {   /* at most one line per 64 frames while stages are being refused; silent otherwise */
+        static uint32_t said, said_frame;
+        if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {
+#if defined(PLATFORM_3DS)
+            extern void plat3dsBootLog(const char *);
+#endif
+            char b[128];
+            said = s_stage_refused; said_frame = s_frame_no;
+            snprintf(b, sizeof b, "[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
+                     s_frame_no, (unsigned) said, s_native_cap, s_lightcap);
+#if defined(PLATFORM_3DS)
+            plat3dsBootLog(b);
+#else
+            fprintf(stderr, "%s\n", b);
+#endif
+        }
+    }
 #if !defined(PLATFORM_3DS)
     if (turok_drawnhash_on()) drawnhash_frame();
     {   /* TUROK_STAGEHASH: one line per replayed frame (docs/PERF_O3DS_60FPS_PLAN.md item 36). */
@@ -2543,8 +2577,10 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     if (!turok_native_light_room()) return 0;
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
-        TGfxVtxDyn *nd = (TGfxVtxDyn *) realloc(s_dynpool, (size_t) nc * sizeof(*nd));
-        if (nd == NULL) return 0;
+        TGfxVtxDyn *nd;
+        if (nc < TGFX_DYNPOOL_INIT) nc = TGFX_DYNPOOL_INIT;
+        nd = (TGfxVtxDyn *) realloc(s_dynpool, (size_t) nc * sizeof(*nd));
+        if (nd == NULL) { s_stage_refused++; return 0; }
         s_dynpool = nd; s_dyncap = nc;
     }
     memcpy(&s_dynpool[s_dynn], v, (size_t) nv * sizeof(TGfxVtxDyn));
