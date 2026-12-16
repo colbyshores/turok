@@ -1649,7 +1649,8 @@ static int turok_cullexit_level(void)
         const char *sc = turokEnv(TENV_SECT_CHECK);
         s_cullexit = (e && *e) ? atoi(e) : TUROK_CULLEXIT;
         if (tgfx_native_debug_isolation_active() || (rc && atoi(rc) == 1) || (sc && atoi(sc) == 1)
-            || turok_nc_on() || turokEnv(TENV_P1VERIFY))
+            || turok_nc_on() || turokEnv(TENV_P1VERIFY)
+            || getenv("TUROK_BANNER_DUMP"))   /* banner/: the dump lists culled sections too */
             s_cullexit = 0;
     }
     return s_cullexit;
@@ -2512,6 +2513,15 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
     HWI_ZONE_END(capture);
+#if !defined(PLATFORM_3DS)
+    {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
+        TGfxDrawState st = s_frame_state;
+        tgfx_drawstate_apply_rendermode(&st, rm);
+        st.gf = (uint8_t) gf;
+        tbd_draw(m, mat, &st, s_nmtx_stack[s_nmtx_depth], s_nmtx_proj, 0,
+                 s_nat_pub_n, s_nat_pub_coeff, s_nat_pub_col, s_nat_pub_lookat_enabled, s_nat_pub_lookat);
+    }
+#endif
     return (int) ++s_native_count;
 }
 
