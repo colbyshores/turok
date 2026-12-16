@@ -594,6 +594,16 @@ static unsigned s_caponce_bad;
 unsigned tgfx_native_frame_no(void);
 #endif
 
+/* Work counters of the culled-section exit (host; printed at exit under TUROK_DRAWNHASH). */
+#if !defined(PLATFORM_3DS)
+static struct {
+    unsigned long staged, staged_culled, exits, publishes, coeffs, dirs, tails, tails_applied;
+} s_cx;
+#define CX_COUNT(f) (s_cx.f++)
+#else
+#define CX_COUNT(f) ((void) 0)
+#endif
+
 /* ============================ the native path's own modelview stack ============================
  * The GBI-free replacement for the RSP's modelview stack. Until this existed the native path
  * read the interpreter's LIVE `rsp.MP_matrix` at the S2 marker (gfx_pc.cpp's G_NOOP handler),
@@ -788,7 +798,7 @@ int turok_native_mtx_depth(void) { return s_nmtx_depth; }
 
 /* The MP that applies to the draw being staged: modelview * projection, in the interpreter's flat
  * layout (so the bytes are identical to the interpreter's `rsp.MP_matrix`). */
-static void turok_native_mtx_get_mp(float out[16])
+static void turok_native_mtx_mp_ready(void)   /* make s_nat_mp current */
 {
     if (s_nat_mp_valid) {
 #if !defined(PLATFORM_3DS)
@@ -800,11 +810,14 @@ static void turok_native_mtx_get_mp(float out[16])
                 fprintf(stderr, "[caponce] MP mismatch f=%u\n", tgfx_native_frame_no());
         }
 #endif
-        memcpy(out, s_nat_mp, sizeof s_nat_mp);
         return;
     }
     turok_nmtx_mul(s_nat_mp, s_nmtx_stack[s_nmtx_depth], s_nmtx_proj);
     s_nat_mp_valid = 1;
+}
+static void turok_native_mtx_get_mp(float out[16])
+{
+    turok_native_mtx_mp_ready();
     memcpy(out, s_nat_mp, sizeof s_nat_mp);
 }
 
@@ -897,6 +910,7 @@ static void turok_dir127_init(void)
 static void turok_native_calculate_normal_dir(const uint8_t *light, float coeffs[3])
 {
     float d[3];
+    CX_COUNT(dirs);
     if (!s_dir127_ready) turok_dir127_init();
     d[0] = s_dir127[light[8]];
     d[1] = s_dir127[light[9]];
@@ -982,6 +996,7 @@ void turok_native_publish_lights(void)
 #endif
         return;
     }
+    CX_COUNT(publishes);
 
     /* ★ THE COEFFICIENTS ARE CACHED, AND RECOMPUTED ONLY WHEN THE MODELVIEW (OR THE LIGHT SET)
      * CHANGED — the interpreter's own `lights_changed` semantics (gfx_pc.cpp:1828-1834: recompute
@@ -989,6 +1004,7 @@ void turok_native_publish_lights(void)
      * interpreter's CACHED coefficients can be older than the live modelview, and a native path
      * that always recomputes disagrees with it on exactly those draws. */
     if (s_nat_mtx_dirty) {
+        CX_COUNT(coeffs);
         for (i = 0; i < s_nat_num_lights - 1 && i < TUROK_NATIVE_MAX_LIGHTS; i++)
             turok_native_calculate_normal_dir(s_nat_light[i], s_nat_lit_coeff[i]);
         if (s_nat_lookat_enabled) {
@@ -1137,6 +1153,24 @@ static TGfxDrawState s_frame_state;
 static uint32_t      s_frame_cycle;   /* raw 2-bit G_CYC_* index */
 static int           s_frame_zbuf = 1;
 
+/* The batch-final state tail (its contract is at tgfx_native_stage_state_tail). TAIL_LAZY holds only
+ * what a culled section contributes, the render-mode word and G_FOG; the rest of its state IS
+ * s_frame_state, which is therefore copied only when a batch really ends on the tail, or just before
+ * something rewrites s_frame_state: every writer below calls tail_keep first. */
+enum { TAIL_NONE = 0, TAIL_FULL, TAIL_LAZY };
+static struct {
+    int      valid;    /* TAIL_* */
+    int      pos;      /* staged count when noted: the tail sits where record pos + 1 would be */
+    uint32_t rm;       /* TAIL_LAZY only */
+    int      gf;
+} s_tail;
+static void turok_native_tail_materialise(void);
+static void turok_native_apply_state(const TGfxNativeDraw *rd);
+static inline void turok_native_tail_keep(void)
+{
+    if (s_tail.valid == TAIL_LAZY) turok_native_tail_materialise();
+}
+
 static void turok_frame_recalc(void)
 {
     s_frame_state.cy2 = (s_frame_cycle == 1u) ? 1 : 0;
@@ -1158,6 +1192,7 @@ void tgfx_drawstate_frame_init(void)
      * persist the same way or the explicit records would say dsp=0 for every frame after a
      * cheat (adversarial review MINOR-1). */
     int dsp = s_frame_state.dsp;
+    turok_native_tail_keep();
     memset(&s_frame_state, 0, sizeof s_frame_state);
     s_frame_state.fog[3] = 255;
     s_frame_state.asc = 1.0f;
@@ -1170,6 +1205,7 @@ void tgfx_drawstate_frame_init(void)
 
 void tgfx_drawstate_frame_fog(uint8_t r, uint8_t g, uint8_t b, int gf)
 {
+    turok_native_tail_keep();
     s_frame_state.fog[0] = r; s_frame_state.fog[1] = g; s_frame_state.fog[2] = b;
     s_frame_state.fog[3] = 255;
     s_frame_state.gf = gf ? 1 : 0;
@@ -1181,18 +1217,21 @@ void tgfx_drawstate_frame_fog_position(int min, int max)
      * leaves the previous fog position in force, whereas the retired interpreter's
      * gSPFogPosition would have divided by zero. */
     if (max == min) return;
+    turok_native_tail_keep();
     s_frame_state.fmul = (int16_t)(128000 / (max - min));
     s_frame_state.foff = (int16_t)(((500 - min) * 256) / (max - min));
 }
 
 void tgfx_drawstate_frame_cycle(uint32_t cyc)
 {
+    turok_native_tail_keep();
     s_frame_cycle = (cyc >> TUROK_CYCLE_SHIFT) & 3u;
     turok_frame_recalc();
 }
 
 void tgfx_drawstate_frame_depth_source(int prim)
 {
+    turok_native_tail_keep();
     s_frame_state.dsp = prim ? 1 : 0;
     turok_frame_recalc();
 }
@@ -1227,6 +1266,15 @@ static void turok_native_fill_state(TGfxNativeDraw *d, const TGfxDrawState *st)
     d->st_dt = st->dt; d->st_du = st->du; d->st_dc = st->dc;
     d->st_dsp = st->dsp; d->st_zm = st->zm;
     d->st_ao = st->ao; d->st_asc = st->asc; d->st_arat = st->arat; d->st_afb = st->afb;
+}
+
+/* The same fields for a section whose state is the frame's plus its own render-mode word and G_FOG. */
+static void turok_native_fill_from_frame(TGfxNativeDraw *d, uint32_t rm, int gf)
+{
+    TGfxDrawState st = s_frame_state;
+    tgfx_drawstate_apply_rendermode(&st, rm);
+    st.gf = (uint8_t) gf;
+    turok_native_fill_state(d, &st);
 }
 
 /* The light block a staged draw is drawn with, kept OUT of the record (perf item 2B). Consecutive
@@ -1530,12 +1578,35 @@ unsigned tgfx_native_frame_no(void) { return s_frame_no; }
 /* Residency class request for the next tgfx_tex_create (turok_gfx.h). */
 int g_tgfx_tex_evictable;
 
-/* Forward: the batch-final state tail lives with the staging entry points below, but the frame
- * rewind and the frame reset both have to clear it. These are NOT host-only: the tail is a shipped
- * path (a wholly-culled part that ends a gfx task), so the reset runs on the device too, and the
- * declaration has to sit outside the host-only block below. */
-static int s_tail_valid, s_tail_pos;
-static void turok_native_apply_state(const TGfxNativeDraw *rd);
+/* The culled-section exit (tgfx_native_stage_culled): 0 = off, a culled section stages a record;
+ * 1 = it stages none. */
+#ifndef TUROK_CULLEXIT
+#define TUROK_CULLEXIT 1
+#endif
+static int s_keep_culled;
+void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
+
+#if defined(PLATFORM_3DS)
+static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
+#else
+/* By value, so both arms run in one binary (a cross-binary comparison moves texture handles). Off
+ * under the instruments that address the staged stream by record: the gate of geometry.c's
+ * turokNodeCullOn, plus the census and the hoisted-cull verifier, which read the culled records. */
+static int turok_cullexit_level(void)
+{
+    static int s = -1;
+    if (s < 0) {
+        extern int turok_nc_on(void);
+        const char *e = getenv("TUROK_CULLEXIT"), *rc = turokEnv(TENV_RETAIN_CHECK);
+        const char *sc = turokEnv(TENV_SECT_CHECK);
+        s = (e && *e) ? atoi(e) : TUROK_CULLEXIT;
+        if (tgfx_native_debug_isolation_active() || (rc && atoi(rc) == 1) || (sc && atoi(sc) == 1)
+            || turok_nc_on() || turokEnv(TENV_P1VERIFY))
+            s = 0;
+    }
+    return s;
+}
+#endif
 
 #if !defined(PLATFORM_3DS)
 /* TUROK_STAGEHASH: 64-bit FNV-1a over everything the backends consume from the game for one frame.
@@ -1549,6 +1620,46 @@ static uint64_t sh_f(uint64_t h, float f)
 {
     uint32_t u; memcpy(&u, &f, sizeof u);
     return sh_u(h, u, 4);
+}
+static uint64_t sh_tex(uint64_t h, TGfxTex t, int canon)
+{
+    if (!canon) return sh_u(h, t, 4);
+    h = sh_u(h, (uint32_t) (tgfx_tex_hash(t) >> 32), 4);
+    return sh_u(h, (uint32_t) tgfx_tex_hash(t), 4);
+}
+static uint64_t sh_mat(uint64_t h, const TGfxMaterial *m, int canon)
+{
+    int j;
+    h = sh_u(h, m->key.combine, 2); h = sh_u(h, m->key.render, 2);
+    h = sh_u(h, m->key.flags, 4);
+    h = sh_tex(h, m->tex, canon);
+    if (m->key.flags & TGFX_MF_TEX1) h = sh_tex(h, m->tex1, canon);
+    for (j = 0; j < 4; j++) h = sh_u(h, m->prim[j], 1);
+    for (j = 0; j < 4; j++) h = sh_u(h, m->env[j], 1);
+    h = sh_u(h, m->prim_lod, 1);
+    h = sh_f(h, m->tex_scale_s); h = sh_f(h, m->tex_scale_t);
+    h = sh_f(h, m->tex_q_s);     h = sh_f(h, m->tex_q_t);
+    return h;
+}
+static uint64_t sh_state(uint64_t h, const TGfxNativeDraw *d)   /* the MP and every st_* field */
+{
+    int j;
+    for (j = 0; j < 16; j++) h = sh_f(h, d->mp[j]);
+    for (j = 0; j < 4; j++) h = sh_u(h, d->st_fog[j], 1);
+    h = sh_u(h, (uint16_t) d->st_fmul, 2); h = sh_u(h, (uint16_t) d->st_foff, 2);
+    h = sh_u(h, d->st_gf, 1); h = sh_u(h, d->st_df, 1); h = sh_u(h, d->st_cy2, 1);
+    h = sh_u(h, d->st_dt, 1); h = sh_u(h, d->st_du, 1); h = sh_u(h, d->st_dc, 1);
+    h = sh_u(h, d->st_dsp, 1); h = sh_u(h, d->st_zm, 1);
+    h = sh_f(h, d->st_ao); h = sh_f(h, d->st_asc); h = sh_f(h, d->st_arat);
+    return sh_u(h, (uint32_t) d->st_afb, 4);
+}
+static uint64_t sh_dyn(uint64_t h, const TGfxVtxDyn *v)
+{
+    int k;
+    h = sh_f(h, v->x); h = sh_f(h, v->y); h = sh_f(h, v->z);
+    h = sh_f(h, v->u); h = sh_f(h, v->v);
+    for (k = 0; k < 4; k++) h = sh_u(h, v->rgba[k], 1);
+    return h;
 }
 static int s_sh_canon = -1;   /* TUROK_STAGEHASH=canon: hash texture CONTENT, not the handle */
 static uint64_t stagehash_range(uint32_t from)
@@ -1566,38 +1677,15 @@ static uint64_t stagehash_range(uint32_t from)
          * where a section culled by the in-stage test still carries the one its caller built. The
          * material is therefore not part of what a culled record promises; the lights already were not. */
         if (d->kind != TGFX_STAGE_CULLED) {
-            h = sh_u(h, d->mat.key.combine, 2); h = sh_u(h, d->mat.key.render, 2);
-            h = sh_u(h, d->mat.key.flags, 4);
             /* TUROK_STAGEHASH=canon hashes the texture's CONTENT instead of its handle. A handle is an
              * allocation position, so it moves whenever the set of decoded textures changes — which is
              * exactly what a change that decodes less (item 1) does. Canonicalised, the hash compares what
              * a draw samples, not where the registry happened to put it. */
-            if (s_sh_canon) {
-            h = sh_u(h, (uint32_t) (tgfx_tex_hash(d->mat.tex) >> 32), 4);
-            h = sh_u(h, (uint32_t) tgfx_tex_hash(d->mat.tex), 4);
-            } else h = sh_u(h, d->mat.tex, 4);
-            if (d->mat.key.flags & TGFX_MF_TEX1) {
-            if (s_sh_canon) {
-                h = sh_u(h, (uint32_t) (tgfx_tex_hash(d->mat.tex1) >> 32), 4);
-                h = sh_u(h, (uint32_t) tgfx_tex_hash(d->mat.tex1), 4);
-            } else h = sh_u(h, d->mat.tex1, 4);
-        }
-        for (j = 0; j < 4; j++) h = sh_u(h, d->mat.prim[j], 1);
-        for (j = 0; j < 4; j++) h = sh_u(h, d->mat.env[j], 1);
-        h = sh_u(h, d->mat.prim_lod, 1);
-        h = sh_f(h, d->mat.tex_scale_s); h = sh_f(h, d->mat.tex_scale_t);
-        h = sh_f(h, d->mat.tex_q_s);     h = sh_f(h, d->mat.tex_q_t);
+            h = sh_mat(h, &d->mat, s_sh_canon);
         }
         h = sh_u(h, (uint32_t) d->dyn_off, 4); h = sh_u(h, (uint32_t) d->ndyn, 4);
         h = sh_u(h, (uint32_t) d->prim, 4);    h = sh_u(h, d->kind, 1);
-        for (j = 0; j < 16; j++) h = sh_f(h, d->mp[j]);
-        for (j = 0; j < 4; j++) h = sh_u(h, d->st_fog[j], 1);
-        h = sh_u(h, (uint16_t) d->st_fmul, 2); h = sh_u(h, (uint16_t) d->st_foff, 2);
-        h = sh_u(h, d->st_gf, 1); h = sh_u(h, d->st_df, 1); h = sh_u(h, d->st_cy2, 1);
-        h = sh_u(h, d->st_dt, 1); h = sh_u(h, d->st_du, 1); h = sh_u(h, d->st_dc, 1);
-        h = sh_u(h, d->st_dsp, 1); h = sh_u(h, d->st_zm, 1);
-        h = sh_f(h, d->st_ao); h = sh_f(h, d->st_asc); h = sh_f(h, d->st_arat);
-        h = sh_u(h, (uint32_t) d->st_afb, 4);
+        h = sh_state(h, d);
         if (d->kind == TGFX_STAGE_CULLED) continue;   /* a culled record carries no lights */
         L = turok_native_record_lights(d);
         h = sh_u(h, (uint32_t) L->lit_n, 4); h = sh_u(h, (uint32_t) L->la_en, 4);
@@ -1608,15 +1696,75 @@ static uint64_t stagehash_range(uint32_t from)
         for (j = 0; j < 2; j++)
             for (k = 0; k < 3; k++) h = sh_f(h, L->la_coeff[j][k]);
     }
-    for (j = (from ? s_dynn : 0); j < s_dynn; j++) {
-        const TGfxVtxDyn *v = &s_dynpool[j];
-        h = sh_f(h, v->x); h = sh_f(h, v->y); h = sh_f(h, v->z);
-        h = sh_f(h, v->u); h = sh_f(h, v->v);
-        for (k = 0; k < 4; k++) h = sh_u(h, v->rgba[k], 1);
-    }
+    for (j = (from ? s_dynn : 0); j < s_dynn; j++) h = sh_dyn(h, &s_dynpool[j]);
     return h;
 }
 static uint64_t stagehash_frame(void) { return stagehash_range(0); }
+
+/* TUROK_DRAWNHASH=1: one line per frame of what the frame DREW, for same-binary A/Bs of changes that
+ * remove culled records (TUROK_CULLEXIT, TUROK_NODECULL). h = the drawn records in order, by value
+ * (mesh and textures by content hash, the vertices of a dynamic draw, the lights resolved through the
+ * pool: only the entries a draw reads). b = the backend state at every batch end. t = the engine
+ * trackers (geometry.c). Not hashed: the record count, culled records, the light cache's generation
+ * and flags. The work counters follow at exit. */
+static uint64_t s_dh_batch;
+static void drawnhash_report(void)
+{
+    const double f = s_frame_no ? (double) s_frame_no : 1.0;
+    fprintf(stderr, "[drawnhash] level=%d frames=%u per frame: staged=%.2f culled_staged=%.2f exits=%.2f"
+            " publishes=%.2f coeff_sets=%.2f normal_dirs=%.2f tails=%.2f tails_applied=%.2f\n",
+            turok_cullexit_level(), s_frame_no, s_cx.staged / f, s_cx.staged_culled / f, s_cx.exits / f,
+            s_cx.publishes / f, s_cx.coeffs / f, s_cx.dirs / f, s_cx.tails / f, s_cx.tails_applied / f);
+}
+int turok_drawnhash_on(void)
+{
+    static int s = -1;
+    if (s < 0) {
+        const char *e = getenv("TUROK_DRAWNHASH");
+        s = (e && *e && *e != '0') ? 1 : 0;
+        if (s) atexit(drawnhash_report);
+    }
+    return s;
+}
+static void drawnhash_frame(void)
+{
+    extern uint64_t turok_drawnhash_trackers(void);
+    uint64_t h = 14695981039346656037ull;
+    uint32_t i, drawn = 0;
+    int j, k;
+    for (i = 0; i < s_native_count; i++) {
+        const TGfxNativeDraw *d = &s_native_draws[i];
+        const TGfxLightSet *L;
+        s_cx.staged++;
+        if (d->kind == TGFX_STAGE_CULLED) { s_cx.staged_culled++; continue; }
+        drawn++;
+        h = sh_u(h, d->kind, 1);
+        if (d->mesh != TGFX_NULL) {
+            h = sh_u(h, (uint32_t) (tgfx_mesh_hash(d->mesh) >> 32), 4);
+            h = sh_u(h, (uint32_t) tgfx_mesh_hash(d->mesh), 4);
+        }
+        h = sh_mat(h, &d->mat, 1);
+        h = sh_u(h, (uint32_t) d->prim, 4); h = sh_u(h, (uint32_t) d->ndyn, 4);
+        if (d->dyn_off >= 0)
+            for (j = 0; j < d->ndyn; j++) h = sh_dyn(h, &s_dynpool[d->dyn_off + j]);
+        h = sh_state(h, d);
+        L = turok_native_record_lights(d);
+        h = sh_u(h, (uint32_t) L->lit_n, 4);
+        for (j = 0; j < L->lit_n; j++)          /* the last entry is the ambient: a colour only */
+            for (k = 0; k < 3; k++) {
+                if (j < L->lit_n - 1) h = sh_f(h, L->lit_coeff[j][k]);
+                h = sh_u(h, L->lit_col[j][k], 1);
+            }
+        h = sh_u(h, (uint32_t) L->la_en, 4);
+        if (L->la_en)
+            for (j = 0; j < 2; j++)
+                for (k = 0; k < 3; k++) h = sh_f(h, L->la_coeff[j][k]);
+    }
+    fprintf(stderr, "[drawnhash] f=%u drawn=%u h=%016llx b=%016llx t=%016llx\n", s_frame_no, drawn,
+            (unsigned long long) h, (unsigned long long) s_dh_batch,
+            (unsigned long long) turok_drawnhash_trackers());
+    s_dh_batch = 0;
+}
 /* WORLD-RETAIN check mode: hash of the records staged since `from`; rewind drops them again. */
 uint64_t tgfx_native_stagehash_since(uint32_t from) { return stagehash_range(from); }
 static unsigned s_light_trips;            /* tripwire reports printed, capped like the other check instruments */
@@ -1626,7 +1774,7 @@ void tgfx_native_staged_rewind(uint32_t n)
     int found = 0;
     if (n >= s_native_count) return;
     s_native_count = n;
-    s_tail_valid = 0;         /* a rewind invalidates any pending batch-final tail (check oracles) */
+    s_tail.valid = TAIL_NONE;         /* a rewind invalidates any pending batch-final tail (check oracles) */
     /* The pool rewinds with the list, down to one past the HIGHEST index any kept record names.
      * There is no shortcut (see the invariant above): a depth-clear record names entry 0 between
      * high indices, and after a rewind the next intern appends where the truncation left the pool,
@@ -1668,6 +1816,7 @@ void tgfx_native_end_frame(void)
 {
     s_nat_pub_valid = 0;   /* the replay overwrote the backend's published lights */
 #if !defined(PLATFORM_3DS)
+    if (turok_drawnhash_on()) drawnhash_frame();
     {   /* TUROK_STAGEHASH: one line per replayed frame (docs/PERF_O3DS_60FPS_PLAN.md item 36). */
         static int s_sh = -1;
         if (s_sh < 0) s_sh = turokEnv(TENV_STAGEHASH) ? 1 : 0;
@@ -1715,7 +1864,7 @@ void tgfx_native_end_frame(void)
      * 3DS). Dropping it here — not at start-of-frame — is the same rule as the staging rewind
      * (PD failure-catalogue #7): the build of the NEXT frame happens before its present. */
     s_fc_valid = 0;
-    s_tail_valid = 0;         /* the batch-final tail covers exactly the frame just replayed */
+    s_tail.valid = TAIL_NONE;         /* the batch-final tail covers exactly the frame just replayed */
     /* PD-revision 4: the staged draws are gone, so handles whose owning cart block was evicted
      * during this frame's build phase can now be destroyed for real. */
     tgfx_owner_flush();
@@ -2105,9 +2254,6 @@ static void turok_native_p1_report(void)
 
 int tgfx_native_pretest_culled(TGfxMesh m)
 {
-    float mp[16];
-    const TGfxDrawState *st;
-
     if (m == TGFX_NULL) return 0;
     if (!tgfx_native_mesh_selected(m)) return 0;
     if (s_p1_verify < 0) {
@@ -2116,9 +2262,8 @@ int tgfx_native_pretest_culled(TGfxMesh m)
         if (s_p1_verify) atexit(turok_native_p1_report);
 #endif
     }
-    st = tgfx_drawstate_get_frame();
-    turok_native_mtx_get_mp(mp);
-    return turok_native_mesh_culled(m, mp, st) ? 1 : 0;
+    turok_native_mtx_mp_ready();
+    return turok_native_mesh_culled(m, s_nat_mp, &s_frame_state) ? 1 : 0;
 }
 
 /* item 1 (docs/merge-evidence/p1-hoisted-cull.md): the cull test hoisted ABOVE the section's texture
@@ -2132,14 +2277,12 @@ int tgfx_native_pretest_culled(TGfxMesh m)
  * construction because nothing between the pretest site and the stage site writes the matrix stack or
  * the frame draw state (see the proof at the call site, src/PR/tengine/geometry.c, and the runtime
  * falsification below). */
-static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
-                                        int pretest)
+/* The next record of the list as a mesh draw (not counted yet), or NULL when there is no room. */
+static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMaterial *mat)
 {
     TGfxNativeDraw *d;
-    if (m == TGFX_NULL || mat == NULL || st == NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
-    if (!native_draws_ensure((int) s_native_count + 1)) return 0;
-    if (!turok_native_light_room()) return 0;
+    if (!native_draws_ensure((int) s_native_count + 1)) return NULL;
+    if (!turok_native_light_room()) return NULL;
     d = &s_native_draws[s_native_count];
     d->mesh = m;
     d->mat  = *mat;
@@ -2147,6 +2290,17 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     d->ndyn = 0;
     d->prim = TGFX_PRIM_TRIS;
     d->kind = TGFX_STAGE_DRAW;
+    return d;
+}
+
+static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
+                                        int pretest)
+{
+    TGfxNativeDraw *d;
+    if (m == TGFX_NULL || mat == NULL || st == NULL) return 0;
+    if (!tgfx_native_mesh_selected(m)) return 0;
+    d = turok_native_open_mesh(m, mat);
+    if (!d) return 0;
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_get_mp(d->mp);
 #if !defined(PLATFORM_3DS)
@@ -2204,17 +2358,17 @@ uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const 
  * The fix leaves the STREAM untouched — no extra records, so the stagehash oracle, the record
  * indices and the census counts all stay comparable between the arms — and remembers, outside the
  * list, the state the last record of the removed run would have carried:
- *   - `s_tail_pos` is the staged count when the tail was produced: the tail sits where record
- *     `s_tail_pos + 1` would have been;
+ *   - `s_tail.pos` is the staged count when the tail was produced: the tail sits where record
+ *     `s_tail.pos + 1` would have been;
  *   - a later tail overwrites an earlier one (only the last removed record can be batch-final);
  *   - any real record staged after the tail makes it unreachable (that batch ends at >= pos+1);
- *   - replay_all applies it iff a batch ends exactly at `s_tail_pos`, and CONSUMES it, so a
+ *   - replay_all applies it iff a batch ends exactly at `s_tail.pos`, and CONSUMES it, so a
  *     following empty batch cannot apply it twice.
  * Its existence condition mirrors turok_native_stage_impl's own failure conditions (draw-pool
  * room, light-pool room), so "the baseline staged nothing here" and "no tail was recorded"
  * coincide instead of diverging at a pool limit.
  */
-static TGfxNativeDraw s_tail_rec;   /* s_tail_valid / s_tail_pos: forward-declared above */
+static TGfxNativeDraw s_tail_rec;   /* TAIL_FULL: the state s_tail stands for */
 static unsigned s_tail_applied, s_tail_recorded;  /* TUROK_NCSTATE: applied / recorded */
 
 int tgfx_native_stage_state_tail(const TGfxDrawState *st)
@@ -2231,10 +2385,78 @@ int tgfx_native_stage_state_tail(const TGfxDrawState *st)
     s_tail_rec.prim    = TGFX_PRIM_TRIS;
     s_tail_rec.lit_i   = TGFX_LIGHT_NONE;   /* a culled record carries no lights (replay sends none) */
     turok_native_fill_state(&s_tail_rec, st);
-    s_tail_pos   = (int) s_native_count;
-    s_tail_valid = 1;
+    s_tail.pos   = (int) s_native_count;
+    s_tail.valid = TAIL_FULL;
     s_tail_recorded++;
+    CX_COUNT(tails);
     return 1;
+}
+
+static void __attribute__((noinline)) turok_native_tail_materialise(void)
+{
+    turok_native_fill_from_frame(&s_tail_rec, s_tail.rm, s_tail.gf);
+    s_tail.valid = TAIL_FULL;
+}
+
+/* ── a culled replay stages no record ──────────────────────────────────────────────────────────
+ * The section replays (geometry.c turokSectReplay, the CGeometry__RetainReplay stage loop) know a
+ * section's mesh, material and mode words before they stage it. For a section the cull test rejects,
+ * the record was a copy of all of that which the replay then skips; the only parts of it anything can
+ * observe are the light publish (it advances the coefficient cache) and, when it is the last record of
+ * its batch, its state. tgfx_native_stage_culled does exactly those two and stages nothing.
+ *
+ * A REAL record is still staged while somebody reads the list by position: a WORLD-RETAIN capture
+ * (s_keep_culled, set by geometry.c together with its capture slot: turokRetainSect reads the record
+ * back and RetainEnd counts them) and the host instruments in turok_cullexit_level(). Both callers
+ * run only with fx_mode NONE. The flag is read on the culled path only.
+ *
+ * -DTUROK_CULLEXIT=0 (3DS) / TUROK_CULLEXIT=0 in the environment (host) restores the record. */
+static int __attribute__((noinline)) turok_native_stage_culled_record(TGfxMesh m, const TGfxMaterial *mat,
+                                                                      uint32_t rm, int gf)
+{
+    TGfxDrawState st = s_frame_state;
+    tgfx_drawstate_apply_rendermode(&st, rm);
+    st.gf = (uint8_t) gf;
+    return (int) turok_native_stage_impl(m, mat, &st, 1);
+}
+
+/* A section already known to be culled. -1 = answered without a record, else the index of the culled
+ * record (0 = no room). */
+int __attribute__((noinline)) tgfx_native_stage_culled(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf)
+{
+    if (turok_cullexit_level() == 0 || s_keep_culled)
+        return turok_native_stage_culled_record(m, mat, rm, gf);
+    turok_native_publish_lights();
+    s_tail.rm    = rm;
+    s_tail.gf    = gf;
+    s_tail.pos   = (int) s_native_count;
+    s_tail.valid = TAIL_LAZY;
+    CX_COUNT(exits); CX_COUNT(tails);
+    return -1;
+}
+
+/* Stage a replayed section, its state being the frame's plus its own render-mode word and G_FOG: the
+ * same test and the same record as tgfx_native_stage_state, with the test run before the record is
+ * written. Returns the record index, 0 = not staged, -1 = culled without a record. */
+int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf)
+{
+    TGfxNativeDraw *d;
+    int idx;
+    if (m == TGFX_NULL || !tgfx_native_mesh_selected(m)) return 0;
+    HWI_ZONE_BEGIN(capture);
+    turok_native_mtx_mp_ready();
+    if (turok_native_mesh_culled(m, s_nat_mp, &s_frame_state)) {
+        idx = tgfx_native_stage_culled(m, mat, rm, gf);
+        HWI_ZONE_END(capture);
+        return idx;
+    }
+    d = turok_native_open_mesh(m, mat);
+    if (!d) { HWI_ZONE_END(capture); return 0; }
+    memcpy(d->mp, s_nat_mp, sizeof d->mp);
+    turok_native_fill_from_frame(d, rm, gf);
+    turok_native_capture_lights(d);
+    HWI_ZONE_END(capture);
+    return (int) ++s_native_count;
 }
 
 /* S6/S8: stage a per-frame dynamic draw (sky fan today, particles/fx later). The vertices are
@@ -2476,10 +2698,12 @@ void tgfx_native_replay_all(void)
      * that record's state — not the last surviving record's — is what outlives the batch. Apply
      * it once. The renderstub suppresses GPU-side work, and a real culled-last record applies
      * nothing under the stub, so the tail must not either. */
-    if (s_tail_valid && s_tail_pos == (int) n) {
+    if (s_tail.valid && s_tail.pos == (int) n) {
         extern int g_cfg_renderstub;
-        s_tail_valid = 0;
+        turok_native_tail_keep();
+        s_tail.valid = TAIL_NONE;
         s_tail_applied++;
+        CX_COUNT(tails_applied);
         if (!g_cfg_renderstub) turok_native_apply_state(&s_tail_rec);
     }
 #if !defined(PLATFORM_3DS)
@@ -2491,6 +2715,7 @@ void tgfx_native_replay_all(void)
          * culled records from the stream on purpose, so folding `n` in would compare the lever's
          * own bookkeeping and report a difference that is the design. */
         s_ncstate_batch = nc_bytes(s_ncstate_batch, (const unsigned char *) &snap, (int) sizeof snap);
+        s_dh_batch      = nc_bytes(s_dh_batch,      (const unsigned char *) &snap, (int) sizeof snap);
     }
 #endif
 }

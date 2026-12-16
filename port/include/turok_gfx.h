@@ -593,6 +593,14 @@ uint32_t tgfx_native_stage_state(TGfxMesh m, const TGfxMaterial *mat, const TGfx
 int      tgfx_native_pretest_culled(TGfxMesh m);
 uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                      int pretest_culled);
+/* A replayed section whose state is the frame's plus its own render-mode word and G_FOG. stage_or_cull
+ * runs the cull test first and, for a culled section, stages no record: it publishes the lights and
+ * notes the batch-final tail. stage_culled is the same for a section the caller already tested. Both
+ * return the record index, 0 = not staged, -1 = culled without a record. keep_culled(1) makes culled
+ * sections stage a real record (a WORLD-RETAIN capture reads it back). See tgfx_common.c. */
+int      tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf);
+int      tgfx_native_stage_culled(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf);
+void     tgfx_native_keep_culled(int on);
 /* WORLD-RETAIN (geometry.c): read back a staged mesh draw; handle identity checks; check-mode helpers. */
 uint32_t tgfx_native_staged_count(void);
 int      tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat);   /* 0: not a mesh draw */
