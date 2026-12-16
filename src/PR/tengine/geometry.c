@@ -1116,7 +1116,7 @@ static void turokMatCensus(const TGfxMaterial *pMat)
  * mode, geometry-mode bits DrawSection writes, section prim/env, and the texture loader's "current
  * texture" (dropped, so the next slow draw reloads and re-stamps).
  * ==========================================================================*/
-#define RET_SECTS	4
+#define RET_SECTS	10
 #define RET_SLOTS	256
 #define RET_GEOM_MASK	(G_SHADE | G_SHADING_SMOOTH | G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN | G_FOG)
 
