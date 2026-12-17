@@ -26,7 +26,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // General constants
 /////////////////////////////////////////////////////////////////////////////
-#define	MAKE_LONGHUNT_START_REGARDLESS_OF_HUMVEES	0
 #define	LONGHUNT_HEALTH									1000
 
 
@@ -938,26 +937,6 @@ void Longhunt_Code_WAIT_FOR_START(CGameObjectInstance *pThis, CLonghunt *pLonghu
 	CGameRegion	*pRegion ;
 	CVector3		vPos ;
 
-#if MAKE_LONGHUNT_START_REGARDLESS_OF_HUMVEES
-
-	// Add boss bar and start pickups
-	COnScreen__AddBossBar(&GetApp()->m_OnScreen, (CBoss *)pLonghunt) ;
-	AI_GetDyn(pThis)->m_Invincible = FALSE ;
-	CPickupMonitor__Activate(&GetApp()->m_Scene.m_PickupMonitor) ;
-
-	// Set longhunter position
-	CVector3__Set(&vPos, -60*SCALING_FACTOR,0,0) ;
-	pRegion = CScene__NearestRegion(&GetApp()->m_Scene, &vPos) ;
-	pThis->ah.ih.m_vPos = vPos ;
-	pThis->ah.ih.m_pCurrentRegion = pRegion ;
-	AI_NudgeRotY(pThis, AI_GetAngle(pThis, pTurok->ah.ih.m_vPos)) ;
-
-	// Pu into start modes
-	pLonghunt->m_Boss.m_Mode = LONGHUNT_RUN_MODE ;
-	pLonghunt->m_Boss.m_Action = LONGHUNT_ATTACK_ACTION ;
-
-
-#else
 	// Player trying to get key?
 	if ((CInstanceHdr__IsOnGround(&pTurok->ah.ih)) && (ci_player.pWallCollisionRegion))
 	{
@@ -990,7 +969,6 @@ void Longhunt_Code_WAIT_FOR_START(CGameObjectInstance *pThis, CLonghunt *pLonghu
 			CCamera__FadeToCinema(&GetApp()->m_Camera, CINEMA_FLAG_PLAY_LONGHUNTER) ;
 		}
 	}
-#endif
 }
 
 

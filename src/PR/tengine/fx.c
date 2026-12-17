@@ -59,7 +59,6 @@
 /*****************************************************************************
 *	Constants
 *****************************************************************************/
-#define	LEAVE_SWOOSHES_ONSCREEN		0
 
 #define	SWOOSH_EDGE_SCALER	1000.0f
 
@@ -656,10 +655,6 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 	frame_increment = PrevFrameIncrement ;
 
 
-#if LEAVE_SWOOSHES_ONSCREEN
-	return TRUE ;
-#else
-
 	// Return true if active edges
 	if ((!CSwoosh__EdgeListLength(pSwoosh)) &&
 		 ((pSwoosh->m_LifeTime == 0) ||
@@ -667,8 +662,6 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 		return FALSE ;
 	else
 		return TRUE ;
-
-#endif
 }
 
 

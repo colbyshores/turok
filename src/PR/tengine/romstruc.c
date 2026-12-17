@@ -3455,10 +3455,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 				return;
 			}
 
-#ifdef RANDOM_AI
-			if (CGameObjectInstance__IsCycleCompleted(pThis))
-				AI_SetDesiredAnimByIndex(pThis, RANDOM(pThis->m_nAnims), FALSE);
-#else
 			// set cycle completed flag for AI
 			if (CGameObjectInstance__IsCycleCompleted(pThis))
 				pThis->m_AI.m_dwStatusFlags |= AI_CYCLECOMPLETED;
@@ -3479,7 +3475,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 				else
 					AI_Advance(pThis);
 			}
-#endif
 			break;
 	}
 

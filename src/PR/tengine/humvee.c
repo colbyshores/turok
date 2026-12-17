@@ -22,7 +22,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // General Constants
 /////////////////////////////////////////////////////////////////////////////
-#define	MAKE_HUMVEE_START_RIGHT_AWAY	0	// Skips cinema
 
 #define	HUMVEE_HEALTH					750
 
@@ -1150,12 +1149,8 @@ void Humvee_Code_WAIT_FOR_START(CGameObjectInstance *pThis, CHumvee *pHumvee)
 	// No movement for now!
 	pHumvee->m_Boss.m_AnimSpeed = 0.0f ;
 
-#if MAKE_HUMVEE_START_RIGHT_AWAY
-	if (1)
-#else
 	// Humvee 0 jumps in over player
 	if ((AI_GetEA(pThis)->m_Id == 0) && (GetApp()->m_BossFlags & BOSS_FLAG_LONGHUNTER_START_HUMVEE1))
-#endif
 	{
 		GetApp()->m_BossVars.m_StartBossTimer += frame_increment ;
 		if (GetApp()->m_BossVars.m_StartBossTimer > SECONDS_TO_FRAMES(0.5f))

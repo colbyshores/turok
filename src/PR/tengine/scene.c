@@ -4625,11 +4625,7 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 #define SKY_ZSPEED	(0.15f*SCALING_FACTOR)
 void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 {
-#ifdef GROUND_LAYER
-	static Vtx				fv[2][SKY_LEVELS+1][5][3];
-#else
 	static Vtx				fv[2][SKY_LEVELS][5][3];
-#endif
 	int						v, l,
 								side;
 	Vtx						*pVert;

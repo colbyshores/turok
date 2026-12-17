@@ -859,9 +859,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 				case PLAYER_BELOW_WATERSURFACE:
 					if (!pThis->InAntiGrav)
 					{
-#ifdef ALLOW_UPSIDEDOWN_UNDERWATER
-						CTMove__TurnOnXAxis(pThis, pApp, pCTControl);
-#else
 #ifdef PLATFORM_3DS
 						{	extern int g_cfg_recenter_look;
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
@@ -873,7 +870,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 #ifdef PLATFORM_3DS
 							}
 						}
-#endif
 #endif
 						pCI = &ci_playerunderwater;
 					}
@@ -2874,12 +2870,6 @@ void CTMove__GroundRollMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *pC
 		pThis->Mode = TMMODE_GROUND;
 		return;
 	}
-
-
-	// make camera roll on z-axis
-#ifdef Z_ROLL
-	pThis->RotZPlayer -= (-pThis->HeadZRot);
-#endif
 }
 
 
@@ -6576,25 +6566,6 @@ CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *
 
 	// turok moving down
 		resb = 0;
-
-#ifdef TMOVE_ALLOW_WEAPON_WHILE_CLIMBING
-	if (!pThis->ClimbOneHand)
-	{
-		if (!pThis->ClimbWeaponRemove)
-		{
-			if ( (!CTMove__WeaponEmpty(pThis, AI_OBJECT_WEAPON_SEMIAUTOMATICPISTOL, 1)) &&
-				    CTMove__WeaponExist(pThis, AI_OBJECT_WEAPON_SEMIAUTOMATICPISTOL)			)
-			{
-				CTMove__SelectWeaponByAIType(pThis, AI_OBJECT_WEAPON_SEMIAUTOMATICPISTOL, TRUE);
-			}
-			else
-			{
-				CTMove__SelectWeaponByAIType(pThis, AI_OBJECT_WEAPON_KNIFE, TRUE);
-			}
-			pThis->ClimbWeaponRemove = TRUE;
-		}
-	}
-#endif
 
 	// do climbing
 	if (pThis->ClimbOneHand)
