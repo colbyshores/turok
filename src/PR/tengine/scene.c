@@ -4789,7 +4789,7 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 #endif
 	CInstanceHdr			*pInstance;
 	CGameStaticInstance	*pStatic;
-	int						cInst, nInsts;//, ccInst;
+	int						cInst, nInsts;
 	float						xCenter2, yCenter2, zCenter2,
 								xPos2, yPos2, zPos2;
 	SortStruct				sorts[MAX_SORT], *pSort;
@@ -4879,7 +4879,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 								divisor, farClip,
 								minX, minZ, maxX, maxZ,
 								t;
-	CVector3					sv[3], vv[3], vAB, vBC, vCross, vC[5], vA, vB;//, vDelta;
+	CVector3					sv[3], vv[3], vAB, vBC, vCross, vC[5], vA, vB;
 	CTextureInfo			textureInfo;
 	static float			cFrame = 0;
 	int						cAnimFrame;
