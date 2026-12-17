@@ -12,8 +12,7 @@
 
 typedef enum {
     SOFT_FULL,          /* every voice, dry and effects buses (the PC backend) */
-    SOFT_AUX_ONLY,      /* only the effects bus, and only for voices that send to it; the dry bus is silent */
-    SOFT_DRY_MUTE       /* every voice rendered, dry bus silent (test: must equal SOFT_AUX_ONLY's effects bus) */
+    SOFT_AUX_ONLY       /* only the effects bus, and only for voices that send to it; the dry bus is silent */
 } SoftVoiceMode;
 
 int  softVoiceInit(const TurokVoicePack *pack, int outputRate, SoftVoiceMode mode);

@@ -18,7 +18,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "turok_env.h"
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
 #include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
@@ -415,16 +414,13 @@ float turok_drawdist_sanitize(float v)
 /* Far-clip split policy. When ON, the draw-distance slider drives ONLY a scenery-only VISUAL far clip
  * (m_VisualFarClip: projection far plane, fog/sky, and a second scenery frustum/rect); the GAMEPLAY far clip
  * (m_FarClip: animation rect, AI sight/wake, resurrection, movement, hearing, pickups) stays at the stock
- * region target. Always ON on 3DS. On the PC host it is OFF by default (PC keeps its existing coupled policy)
- * and turned ON only by the TUROK_FAR_SPLIT=1 test env so the split path is exercisable headlessly. */
+ * region target. ON on 3DS; OFF on the PC host, which keeps the coupled policy. */
 int turok_far_split(void)
 {
 #ifdef PLATFORM_3DS
     return 1;
 #else
-    static int s = -1;
-    if (s < 0) { const char *e = turokEnv(TENV_FAR_SPLIT); s = (e && atoi(e)) ? 1 : 0; }
-    return s;
+    return 0;
 #endif
 }
 
@@ -435,17 +431,10 @@ float turok_gameplay_drawdist(void)
     return turok_far_split() ? 1.0f : g_cfg_drawdist;
 }
 
-/* Host-only diagnostic (TUROK_FARSTATS=1): enables the CScene__DrawEnvironment counters that report whether the
- * wider VISUAL rect reaches the fixed 128-grid / 2048-sort limits. Always off on 3DS (no environment). */
+/* CScene__DrawEnvironment asks whether to count its grid and sort limits; no build reports them. */
 int turok_farstats(void)
 {
-#ifdef PLATFORM_3DS
     return 0;
-#else
-    static int s = -1;
-    if (s < 0) { const char *e = turokEnv(TENV_FARSTATS); s = (e && atoi(e)) ? 1 : 0; }
-    return s;
-#endif
 }
 
 /* ---- the key table ----

@@ -23,7 +23,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 #include <pthread.h>
 #include <time.h>
 
@@ -40,35 +39,15 @@
                                                 * 44100 is the recording rate); the synth plays ratio=1.0
                                                 * native, so device+synth rate must = the stored rate. */
 #define AUDIO_FRAME_SAMPLES 512                /* stereo frames produced per synth pump */
-#define AUDIO_QUEUE_LIMIT_DEFAULT 2048         /* PC samples buffered ahead (~93ms @22050) = the SFX trigger
-                                                * latency. ★ HISTORY: this was briefly raised to 4096 (~186ms) to
-                                                * chase a "music truncated / jaguar roar cut off mid-roar" report
-                                                * on the theory of an output-queue UNDERRUN — but that theory was
-                                                * DISPROVEN by measurement: the SDL push sink NEVER underran (queue
-                                                * low-water held at 4096-512, 0 underruns) even under stress on the
-                                                * user's own machine, the producer never stalled >12ms (<<186ms to
-                                                * drain), and the PC already buffered MORE than the clean 3DS ring
-                                                * (~134ms) — so depth was never the cause. The real cause was
-                                                * FPS-coupled music-management (DoSeqFades running the fade per
-                                                * RENDER frame = 2-5x too fast at high FPS, cutting music during
-                                                * transitions), fixed by tick-gating it to 30Hz in tengine.c. So
-                                                * this default is back to the SFX-latency-tuned 2048. Tune at
-                                                * runtime with TUROK_AUDIO_QUEUE (samples; e.g. 4096/6144 for more
-                                                * output headroom on a weak host). TUROK_AUDIOLOG=1 reports the SDL
-                                                * queue low-water + underrun count. PC-only — the 3DS has its own
-                                                * AUDIO_QUEUE_LIMIT in audio_3ds.c. */
+#define AUDIO_QUEUE_LIMIT 2048                 /* PC samples buffered ahead (~93ms @22050): the SFX trigger
+                                                * latency. A deeper queue does not help: the SDL sink does not
+                                                * underrun at this depth. The 3DS has its own limit in
+                                                * audio_3ds.c. (vault: 30-architecture/patterns/
+                                                * a-fixed-step-per-call-on-the-render-loop-runs-at-render-rate) */
 #define AUDIO_REFILL_GUARD  64                 /* cap frames/iter so a non-backing sink (WAV) can't spin */
 
-static int s_queue_limit = AUDIO_QUEUE_LIMIT_DEFAULT;
-
-/* Underrun low-water instrumentation (TUROK_AUDIOLOG=1): tracks the minimum buffered-sample depth the
- * audio thread ever observes. A low-water at/near 0 = the queue drained = an underrun = truncated audio. */
-static int s_audiolog   = 0;
-static s32 s_lowwater   = 0x7fffffff;
-static long s_underruns = 0;
 
 static int        s_rate    = AUDIO_RATE;
-static int        s_enabled = 1;
 static const s16 *s_nextBuf  = NULL;
 static u32        s_nextSize  = 0;
 
@@ -104,11 +83,8 @@ static void wav_header(FILE *f, int rate)
 
 s32 audioInit(void)
 {
-    const char *e = getenv("TUROK_NOAUDIO");
-    if (e && atoi(e)) { s_enabled = 0; return 0; }
-
     /* TUROK_AUDIO_WAV takes precedence (headless verification, any backend incl. GFX=sdl2). */
-    e = getenv("TUROK_AUDIO_WAV");
+    const char *e = getenv("TUROK_AUDIO_WAV");
     if (e && *e) {
         s_wav = fopen(e, "wb");
         if (s_wav) { wav_header(s_wav, s_rate); s_wav_bytes = 0;
@@ -142,7 +118,7 @@ s32 audioGetBytesBuffered(void)
 #if defined(GFX_USE_SDL2)
     if (s_dev) return (s32)SDL_GetQueuedAudioSize(s_dev);
 #endif
-    /* Sink-agnostic synthetic back-pressure (the WAV dump AND the NOAUDIO/null sink — neither has a
+    /* Sink-agnostic synthetic back-pressure (the WAV dump and the null sink — neither has a
      * real device queue): model production as a device draining at the sample rate, so the audio
      * thread produces at ~real-time instead of flat-out. Flat-out spins a core and hogs the synth
      * lock, starving the game thread — a headless-only artifact (the SDL device path returns above
@@ -171,7 +147,7 @@ void audioEndFrame(void)
      * audioGetSamplesBuffered() < LIMIT gate decides WHETHER to produce a frame); re-checking it
      * here would DROP every frame produced right at the LIMIT boundary — and with the real-time
      * pacer holding the buffer at ~LIMIT, that's nearly all of them, starving the WAV/device. */
-    if (s_nextBuf && s_nextSize && s_enabled) {
+    if (s_nextBuf && s_nextSize) {
 #if defined(GFX_USE_SDL2)
         if (s_dev) SDL_QueueAudio(s_dev, s_nextBuf, s_nextSize);
         else
@@ -202,7 +178,7 @@ static void evtq_frame(void)
 
 void audioClose(void)
 {
-    if (s_audiolog || g_alEvtqDropped || g_alSndpCoalesced)
+    if (g_alEvtqDropped || g_alSndpCoalesced)
         fprintf(stderr, "[audio] event queues: peak %lu posts per synth frame, %lu coalesced, %lu dropped\n",
                 s_evtqPeak, g_alSndpCoalesced, g_alEvtqDropped);
 #if defined(GFX_USE_SDL2)
@@ -224,8 +200,6 @@ static pthread_t       s_thr;
 static pthread_mutex_t s_synthLock;
 static volatile int    s_quit   = 0;
 static int             s_active = 0;
-static int             s_testtone = 0;
-static double          s_phase  = 0.0;
 
 void audioSynthLock(void)    { if (s_active) pthread_mutex_lock(&s_synthLock); }
 void audioSynthUnlock(void)  { if (s_active) pthread_mutex_unlock(&s_synthLock); }
@@ -237,26 +211,11 @@ int  audioThreadActive(void) { return s_active; }
 #include "turok_env.h"
 void audioThreadSignal(int sig) { if (s_active) pthread_kill(s_thr, sig); }
 
-/* The single seam later stages swap. S1: a 440Hz tone / silence -> audioSetNextBuffer.
- * S3+: replace the body with amgrFrame() (the naudio synth writes PCM and calls
- * osAiSetNextBuffer -> audioSetNextBuffer itself); the loop below is unchanged. */
+/* One synth frame -> audioSetNextBuffer. */
 static void audio_synth_frame(void)
 {
     static s16 frame[AUDIO_FRAME_SAMPLES * 2];
-    if (s_testtone) {
-        const double step = 2.0 * 3.14159265358979323846 * 440.0 / s_rate;
-        int i;
-        for (i = 0; i < AUDIO_FRAME_SAMPLES; i++) {
-            s16 v = (s16)(8000.0 * sin(s_phase));
-            frame[i * 2 + 0] = v;
-            frame[i * 2 + 1] = v;
-            s_phase += step;
-            if (s_phase > 6.283185307179586) s_phase -= 6.283185307179586;
-        }
-        audioSetNextBuffer(frame, (u32)sizeof(frame));
-        return;
-    }
-    /* S3/S4 (default, non-tone): drive the real synth + the classic-ABI Acmd mixer.
+    /* Drive the real synth + the classic-ABI Acmd mixer.
      * turokAudioManagerFrame() (audiomgr.c) synthesizes one frame straight into the
      * audio-heap output buffer and calls audioSetNextBuffer itself, so the thread loop's
      * audioEndFrame() pushes it to the device. This is the SINGLE S3 seam. The ready-gate
@@ -282,24 +241,10 @@ static void *audioThreadMain(void *arg)
     (void)arg;
     while (!s_quit) {
         int n = 0;
-        /* Low-water sample: the depth we see BEFORE refilling this wake. If it hit 0 while the
-         * synth had audio to play, the SDL queue underran (device played silence = truncation).
-         * Only meaningful once the synth is live (turok_audio_ready) — the pre-bank startup phase
-         * legitimately sits at 0 (silence). NOTE: only the real SDL device path (GFX_USE_SDL2)
-         * gives a true depth; the WAV/null sink uses a synthetic pacer, so run this on hardware. */
-        { extern int turok_audio_ready; if (s_audiolog && turok_audio_ready) {
-            s32 buffered = audioGetSamplesBuffered();
-            if (buffered < s_lowwater) s_lowwater = buffered;
-            if (buffered == 0) {
-                s_underruns++;
-                fprintf(stderr, "[audio] UNDERRUN #%ld — buffered=0 samples (queue drained; sound truncated)\n",
-                        s_underruns);
-            }
-        } }
         /* refill until the device backlog is healthy (back-pressure = queue depth), exactly
          * like PD audio_3ds.c's audioThreadMain. Lock PER frame (released between) so a game
          * thread producer isn't blocked for a whole multi-frame batch. */
-        while (audioGetSamplesBuffered() < s_queue_limit && n++ < AUDIO_REFILL_GUARD) {
+        while (audioGetSamplesBuffered() < AUDIO_QUEUE_LIMIT && n++ < AUDIO_REFILL_GUARD) {
             pthread_mutex_lock(&s_synthLock);
             audio_synth_frame();   /* -> audioSetNextBuffer  (S3: amgrFrame) */
             audioEndFrame();       /* -> push to device / WAV */
@@ -333,12 +278,8 @@ void audioThreadStart(void)
         fprintf(stderr, "[audio] lockstep: %d synth frames per presented frame, no audio thread\n", s_lockstep);
         return;
     }
-    e = getenv("TUROK_AUDIO_THREAD");   if (e && atoi(e) == 0) { fprintf(stderr, "[audio] thread disabled (TUROK_AUDIO_THREAD=0)\n"); return; }
-    e = getenv("TUROK_AUDIO_TESTTONE"); s_testtone = (e && atoi(e)) ? 1 : 0;
-    e = getenv("TUROK_AUDIO_QUEUE");    if (e && atoi(e) > 0) s_queue_limit = atoi(e);
-    e = getenv("TUROK_AUDIOLOG");       s_audiolog = (e && atoi(e)) ? 1 : 0;
     fprintf(stderr, "[audio] queue limit = %d samples (~%dms @%dHz)\n",
-            s_queue_limit, (s_queue_limit * 1000) / s_rate, s_rate);
+            AUDIO_QUEUE_LIMIT, (AUDIO_QUEUE_LIMIT * 1000) / s_rate, s_rate);
 
     pthread_mutexattr_init(&attr);
     pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
@@ -348,7 +289,7 @@ void audioThreadStart(void)
     s_quit = 0;
     if (pthread_create(&s_thr, NULL, audioThreadMain, NULL) == 0) {
         s_active = 1;
-        fprintf(stderr, "[audio] thread started%s\n", s_testtone ? " (S1 440Hz test tone)" : " (silent — awaiting synth)");
+        fprintf(stderr, "[audio] thread started (silent — awaiting synth)\n");
     } else {
         pthread_mutex_destroy(&s_synthLock);
         fprintf(stderr, "[audio] pthread_create failed — audio thread disabled\n");
@@ -358,10 +299,6 @@ void audioThreadStart(void)
 void audioThreadStop(void)
 {
     if (!s_active) return;
-    if (s_audiolog)
-        fprintf(stderr, "[audio] low-water = %d samples (~%dms), underruns = %ld\n",
-                s_lowwater == 0x7fffffff ? -1 : s_lowwater,
-                s_lowwater == 0x7fffffff ? -1 : (s_lowwater * 1000) / s_rate, s_underruns);
     s_quit = 1;
     pthread_join(s_thr, NULL);
     pthread_mutex_destroy(&s_synthLock);

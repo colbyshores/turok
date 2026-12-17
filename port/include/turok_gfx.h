@@ -16,10 +16,36 @@
 #ifndef TUROK_GFX_H
 #define TUROK_GFX_H
 
-#include "turok_statetrace.h"
-
 #include <stdint.h>
 #include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The state a draw is drawn with, as a backend publishes it (tgfx_get_published_state). The TUROK_NCSTATE
+ * census hashes it at every batch end. Lights: `lights_n` counts the ambient, which is the last entry. */
+#define TGFX_SNAPSHOT_MAX_LIGHTS 8   /* 7 directional lights + the ambient */
+typedef struct {
+    float    mp[16], mv[16], proj[16];   /* modelview * projection and its two factors */
+    int      mv_depth;                   /* the modelview stack level of the draw */
+    int      lights_n;
+    float    lights_coeff[TGFX_SNAPSHOT_MAX_LIGHTS][3];
+    uint8_t  lights_col[TGFX_SNAPSHOT_MAX_LIGHTS][3];
+    int      lookat_enabled;             /* the TEXGEN reflect-map axes */
+    float    lookat[2][3];
+    uint8_t  fog_rgba[4];
+    int      fog_mul, fog_offset;
+    int      geom_fog, draw_fog, cycle_2cyc;
+    int      depth_test, depth_update, depth_compare, depth_special;
+    int      zmode;
+    float    aspect_ofs, aspect_scale, aspect_ratio;   /* the X-aspect triple */
+    int      aspect_fb_active;
+} TGfxStateSnapshot;
+
+#ifdef __cplusplus
+}
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -355,10 +381,8 @@ void turok_native_publish_lights(void);
  * so this header stays free of N64 headers. */
 void turok_native_walk_geometry_mode(uint32_t clear, uint32_t set);
 void turok_native_walk_render_mode(uint32_t combined);   /* c0|c1 of gDPSetRenderMode */
-/* WHAT THE DRAW IS ACTUALLY DRAWN WITH — the backend's own published state (the fog colour, the
- * two combiner facts, the cycle type, the depth state, the X-aspect triple). The native path's
- * state oracle reports this, because a draw is submitted against the BACKEND's state, not against
- * the interpreter's live values. */
+/* What the draw is drawn with: the backend's own published state (the fog colour, the two combiner
+ * facts, the cycle type, the depth state, the X-aspect triple), not the engine's live values. */
 void tgfx_get_published_state(TGfxStateSnapshot *snap);
 
 /* ---------- the N64 Mtx decode, SHARED ----------

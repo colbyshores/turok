@@ -68,7 +68,6 @@ static const TurokVoicePack *s_pack;
 static int      s_outputRate = 22050;
 static SoftVoiceMode s_mode = SOFT_FULL;
 static int      s_rendered;
-static unsigned long s_frames, s_renderedSum, s_alive, s_renderedPeak;      /* statistics for the test hook */
 static Voice    s_voice[TUROK_VOICE_MAX];
 static int16_t  s_bus[4][TUROK_VOICE_BUS_SAMPLES];
 static int32_t  s_sum[4][TUROK_VOICE_BUS_SAMPLES];     /* Q(BUS_FRAC) */
@@ -216,7 +215,6 @@ void softVoiceFrame(int nSamples)
         if (vo->stopped) { vo->sample = NULL; vo->stopped = 0; }
         if (vo->queued) { vo->sample = vo->queued; vo->queued = NULL; vo->begun = 0; }
         if (!vo->sample) continue;
-        s_alive++;
         /* aux-only: a voice that has never sent to the reverb is not played (most sounds are dry); one whose
          * send starts later (an attack that begins at silence) starts from its beginning then, and once
          * playing it plays out, so the reverb keeps its tail */
@@ -227,11 +225,8 @@ void softVoiceFrame(int nSamples)
         }
         memcpy(vo->mix, vo->mixTarget, sizeof vo->mix);
     }
-    s_frames++;
-    s_renderedSum += (unsigned long)s_rendered;
-    if ((unsigned long)s_rendered > s_renderedPeak) s_renderedPeak = (unsigned long)s_rendered;
     for (c = 0; c < 4; c++) {
-        if ((c < M_AUX_L && s_mode != SOFT_FULL) || !s_rendered)    /* a silent bus: no dry signal here, or no voice */
+        if ((c < M_AUX_L && s_mode == SOFT_AUX_ONLY) || !s_rendered)    /* a silent bus: no dry signal here, or no voice */
             memset(s_bus[c], 0, (size_t)nSamples * sizeof(int16_t));
         else
             for (i = 0; i < nSamples; i++) s_bus[c][i] = toS16(s_sum[c][i]);
@@ -292,27 +287,9 @@ int softVoiceRendered(void) { return s_rendered; }
 /* ---- the PC voice backend: the interface, one to one ---- */
 
 #ifndef PLATFORM_3DS
-#include <stdio.h>
-#include "turok_env.h"
-
-static void printStats(void)
-{
-    fprintf(stderr, "[voice] soft engine: %lu frames, voices playing %.2f/frame, rendered %.2f/frame (peak %lu)\n",
-            s_frames, s_frames ? (double)s_alive / (double)s_frames : 0.0,
-            s_frames ? (double)s_renderedSum / (double)s_frames : 0.0, s_renderedPeak);
-}
-
 int turokVoiceInit(const TurokVoicePack *pack, int outputRate)
 {
-    /* test hooks: TUROK_VOICE_SOFT=auxonly plays only what the 3DS CPU plays (the reverb, no dry signal);
-     * =drymute renders every voice but drops the dry signal. The two must sound identical. */
-    const char *e = turokEnv(TENV_VOICE_SOFT);
-    SoftVoiceMode mode = SOFT_FULL;
-
-    if (e && !strcmp(e, "auxonly")) mode = SOFT_AUX_ONLY;
-    else if (e && !strcmp(e, "drymute")) mode = SOFT_DRY_MUTE;
-    if (e) { fprintf(stderr, "[voice] test mode TUROK_VOICE_SOFT=%s\n", e); atexit(printStats); }
-    return softVoiceInit(pack, outputRate, mode);
+    return softVoiceInit(pack, outputRate, SOFT_FULL);
 }
 
 void turokVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, const TurokVoiceMix *mix)

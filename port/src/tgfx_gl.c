@@ -12,7 +12,6 @@
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 
 #include "turok_gfx.h"
-#include "turok_statetrace.h"
 #include "turok_env.h"
 #include "tgfx_resid.h"
 #include "turok_bannerdump.h"

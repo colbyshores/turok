@@ -57,19 +57,6 @@ void turokVideoSwap(void *frameBuf)
 #endif
     if (g_frame <= 8 || (g_frame % 60) == 0)
         fprintf(stderr, "[turok] frame %ld\n", g_frame);
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-    /* TUROK_CRASHTEST=N: fault on the main thread after N frames (N = 1 means 30), to check that the
-     * crash handler writes turok_crash.log. */
-    { static long s_crashtest = -2;
-      if (s_crashtest == -2) { const char *e = getenv("TUROK_CRASHTEST");
-                               s_crashtest = (e && *e) ? strtol(e, NULL, 10) : -1;
-                               if (s_crashtest == 1) s_crashtest = 30; }
-      if (s_crashtest > 0 && g_frame >= s_crashtest) {
-          fprintf(stderr, "[turok] TUROK_CRASHTEST: forcing a NULL deref on the main thread at frame %ld\n", g_frame);
-          *(volatile int *)0 = 0;   /* -> SIGSEGV -> crash_handler */
-      }
-    }
-#endif
     /* Capture is in turokGfxEndFrame, keyed to real render frames: the osRecvMesg frame pump also calls
      * turokVideoSwap, on ticks that render nothing. */
     if (g_max_frames && g_frame >= g_max_frames)

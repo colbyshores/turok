@@ -234,8 +234,8 @@ void tgfx_native_set_lookat(int enabled, const float coeffs[2][3]) {
  * (vault: turok/findings/p1-aspect-x-parity) */
 static float s_ar_ofs = 0.0f, s_ar_scale = 1.0f, s_ar_ratio = 1.0f;
 static int   s_ar_fb = 0;
-/* The state a draw is drawn with: the backend's own published state. The state oracle reports
- * this, not the engine's live values, because a draw is submitted against the backend's state:
+/* The state a draw is drawn with: the backend's own published state, not the engine's live values,
+ * because a draw is submitted against the backend's state:
  * fog colour, the two combiner facts, the cycle type, the depth state and the X-aspect triple
  * are all consumed from here. */
 void tgfx_get_published_state(TGfxStateSnapshot *snap)
@@ -246,7 +246,7 @@ void tgfx_get_published_state(TGfxStateSnapshot *snap)
     {
         int n = s_lit_n;
         if (n < 0) n = 0;
-        if (n > TGFX_TRACE_MAX_LIGHTS) n = TGFX_TRACE_MAX_LIGHTS;
+        if (n > TGFX_SNAPSHOT_MAX_LIGHTS) n = TGFX_SNAPSHOT_MAX_LIGHTS;
         snap->lights_n = n;
         for (int i = 0; i < n; i++) {
             snap->lights_coeff[i][0] = s_lit_coeff[i][0];
