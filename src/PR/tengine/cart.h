@@ -267,6 +267,9 @@ extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
 // replay, the texture loader), so skipping it here leaves the cache list exactly as it was.
 extern BOOL			g_cartPeekOnly;
 #define		CART_PEEKING()		(g_cartPeekOnly)
+// The port keeps the whole cart image in RAM (romdata.c) and a ROM address is a host pointer into it, so a raw
+// (never compressed) block can be read in place, as the DMA would copy it, without asking the cache for it.
+#define		CART_ROM_BYTES(rp)	((void*) (rp))
 #else
 #define		CART_PEEKING()		(FALSE)
 #endif
@@ -352,6 +355,9 @@ void 		CCartCache__Empty(CCartCache *pThis);
 BOOL 		CCartCache__Compress(CCartCache *pThis);
 void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void		CCartCache__KeepAroundAnotherFrame(CCartCache *pThis);
+#ifdef PLATFORM_PORT
+void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)
+#endif
 
 // Compression operations
 /////////////////////////////////////////////////////////////////////////////

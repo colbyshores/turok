@@ -4733,12 +4733,14 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
  *    writes anim states, flags, cache pointers, geometry, bounds rect, the position clamp and the orientation
  *    matrix; the native renderer has already converted the matrices it was given), and runs with
  *    frame_increment 0 (the orientation build steps the melt by it);
- *  - the cart cache is only PEEKED (g_cartPeekOnly, set only inside DrawStill): a block is used only if it is
- *    already resident, and nothing in the cache changes, not even its LRU order or ages (cart.h
- *    CCacheEntry__ResetAge). Eviction order decides when a grid section is reloaded, and a reload rebuilds the
- *    static and simple instances inside it from ROM, so an extra load, discard or even an LRU touch could change
- *    game state later. So there is no fetch at all, and no first-load hitch: an actor whose model, animation or
- *    any texture set its drawn parts use is not resident stays undrawn this frame (never half drawn).
+ *  - the cart cache is only PEEKED (g_cartPeekOnly, set only inside DrawStill): a resident block is used as it is,
+ *    and nothing in the cache changes, not even its LRU order or ages (cart.h CCacheEntry__ResetAge). Eviction
+ *    order decides when a grid section is reloaded, and a reload rebuilds the static and simple instances inside
+ *    it from ROM, so an extra load, discard or even an LRU touch could change game state later. A block that is
+ *    not resident (the usual case on the first approach: a model is loaded when it is first drawn near) comes
+ *    from the far store instead (cart.c CCartCache__FarStoreBlock), which builds it outside the cache, one block a
+ *    frame: an actor whose model, animation or any texture set its drawn parts use is not at hand yet stays
+ *    undrawn this frame (never half drawn).
  * Skipped (no known start pose, or a pose that is gameplay state): dead, gone, regenerating or frozen actors,
  * bosses, devices and doors, translucent or fading actors, actors hidden by AI_VISIBLE or killed outside the view,
  * actors with swoosh trails or a custom orientation callback, and everything during the resurrect and pickup-key
@@ -4751,15 +4753,16 @@ static CGameObjectInstance	*s_apFarStill[FARSTILL_MAX_CANDIDATES];
 static float				s_aFarStillD2[FARSTILL_MAX_CANDIDATES];
 static int					s_nFarStill;
 
-/* TRUE when every texture set the draw will use is resident: for each node, the sections of the part
- * CGameObjectInstance__DrawNodePart picks (same part index rule as CGeometry__DrawPart). Peek only. */
+/* TRUE when every texture set the draw will use is at hand (resident, or in the far store, which builds one block
+ * a frame): for each node, the sections of the part CGameObjectInstance__DrawNodePart picks (same part index rule
+ * as CGeometry__DrawPart). Peek only. */
 static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThis, CIndexedSet *pisNodes)
 {
 	CCartCache		*pCache = GetCache();
 	CIndexedSet		isNode, isParts, isPart, isSection;
 	CUnindexedSet	usPartIndices;
 	CGameSection	*pSection;
-	CCacheEntry		*pceTextureSet;
+	CTextureLoader	textureLoader;
 	DWORD			*partIndices;
 	int				cNode, nNodes = CIndexedSet__GetBlockCount(pisNodes), nPart, nPartIndices, cSection, nSections;
 	BOOL			resident = TRUE;
@@ -4785,11 +4788,8 @@ static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThi
 				pSection = (CGameSection*) CIndexedSet__GetBlock(&isSection, 0);
 				if (pSection->m_TextureLoader.m_rpTextureSet)
 				{
-					pceTextureSet = NULL;
-					CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pceTextureSet,
-													 pSection->m_TextureLoader.m_rpTextureSet, pSection->m_TextureLoader.m_TextureSetSize,
-													 "Geometry Texture (still)");
-					resident = (pceTextureSet != NULL);
+					textureLoader = pSection->m_TextureLoader;	/* a copy: the section's own loader is left as it is */
+					resident = CTextureLoader__RequestTextureSet(&textureLoader, pCache, "Geometry Texture (still)");
 				}
 				CIndexedSet__Destruct(&isSection);
 			}
@@ -4836,7 +4836,8 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 		CIndexedSet__ConstructFromRawData(&isIndex, CCacheEntry__GetData(pThis->m_pceAnimsIndex), FALSE);
 		rpAddress = CIndexedSet__GetROMAddressAndSize(&isIndex, pThis->m_rpAnims, pThis->m_nDesiredAnim, &size);
 		CIndexedSet__Destruct(&isIndex);
-		CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pThis->m_asCurrent.m_pceAnim, rpAddress, size, "Animation (still)");
+		CCartCache__RequestBlock(pCache, pThis, (pfnCACHENOTIFY) CGameObjectInstance__DecompressAnim, NULL,
+										 &pThis->m_asCurrent.m_pceAnim, rpAddress, size, "Animation (still)");
 
 		CIndexedSet__ConstructFromRawData(&isIndex, CCacheEntry__GetData(pThis->m_pceObjectIndex), FALSE);
 		rpAddress = CIndexedSet__GetROMAddressAndSize(&isIndex, pThis->m_rpObject, CART_GRAPHOBJ_isGeometry, &size);

@@ -304,6 +304,10 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 {
 	void *pNewData;
 
+#ifdef PLATFORM_PORT
+	if (!pThis->m_pOwner)		/* an entry of the far store (CCartCache__FarStoreBlock): its memory is the heap's */
+		return malloc(NewSize);
+#endif
 	CCacheEntry__ResetAge(pThis);		// don't discard self
 	pNewData = CCartCache__Alloc(pThis->m_pOwner, NewSize, AllocTop);
 
@@ -319,8 +323,11 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 
 void CCacheEntry__DeallocAndReplaceData(CCacheEntry *pThis, void *pNewData, DWORD NewLength)
 {
-
-
+#ifdef PLATFORM_PORT
+	if (!pThis->m_pOwner)		/* a far store entry */
+		free(pThis->m_pData);
+	else
+#endif
    DEALLOC(pThis->m_pData);
    pThis->m_pData = pNewData;
 	pThis->m_DataLength = NewLength;
@@ -387,6 +394,7 @@ void CCartCache__Construct(CCartCache *pThis)
    /* A level reset constructs the cache over the previous scene's entries without emptying it; release
     * the native resources those entries own (tgfx_owner_release_span). */
    tgfx_owner_release_span(&pThis->m_CacheEntries[0], &pThis->m_CacheEntries[CARTCACHE_CACHEENTRY_COUNT]);
+   CCartCache__FarStoreFlush();
 #endif
    pThis->m_DiscardAge = 2;
    pThis->m_pNotifyHead = pThis->m_pNotifyTail = NULL;
@@ -591,6 +599,116 @@ BOOL CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress)
 
 #ifdef PLATFORM_PORT
 BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock */
+
+/* FAR STORE: blocks for the render-only far draws (CGameObjectInstance__DrawStill).
+ * They run with g_cartPeekOnly set so that nothing in the cart cache changes, and a block that is not resident
+ * used to leave them undrawn. A far object is usually not resident on the first approach (its model and texture
+ * sets are loaded when it is first drawn near), so far enemies still popped in there.
+ * A peeked block that is not resident is built here instead: copied from the cart image in RAM (CART_ROM_BYTES,
+ * as the DMA would copy it) into the heap, and decompressed by the requester's own callback, exactly as
+ * CCartCache__BlockReceived does it. Its entry has no owner (m_pOwner NULL): it is in no cache list or hash table,
+ * and CCacheEntry__DoAllocDataForReplacement and CCacheEntry__DeallocAndReplaceData give it heap memory, never
+ * the pool's, so the cart cache, its memory pool and its LRU order never see it. Its entries also fail the
+ * section replay's "allocated, in the hash table" test, so a replay never takes one for a cache block.
+ *
+ * Bounded: FARSTORE_SLOTS blocks and FARSTORE_BYTES of decoded data, one decode a frame (a far object waits a
+ * frame per missing block; DrawStill draws an actor only when every block it uses is there), the least recently
+ * used slot that was not used this frame is reused first. Its native meshes and textures are owned by its entries,
+ * as a cache block's are, and released with them. The level reset (CCartCache__Construct) empties it. */
+#define FARSTORE_SLOTS		24
+#define FARSTORE_BYTES		(512*1024)
+
+static struct
+{
+	CCacheEntry		ce;
+	pfnCACHENOTIFY	pfnDecompress;		/* the block as decompressed by this callback */
+	DWORD			lastUsed;			/* frame_number */
+} s_farStore[FARSTORE_SLOTS];
+static DWORD	s_farStoreBytes, s_farStoreDecodeFrame = (DWORD) -1;
+
+static void CCartCache__FarStoreFree(int cSlot)
+{
+	CCacheEntry	*pEntry = &s_farStore[cSlot].ce;
+
+	tgfx_owner_release(pEntry);
+	free(pEntry->m_pData);
+	s_farStoreBytes -= pEntry->m_DataLength;
+	pEntry->m_pData = NULL;
+	pEntry->m_rpAddress = NULL;
+}
+
+void CCartCache__FarStoreFlush(void)
+{
+	int	c;
+
+	for (c=0; c<FARSTORE_SLOTS; c++)
+		if (s_farStore[c].ce.m_rpAddress)
+			CCartCache__FarStoreFree(c);
+}
+
+/* Out of line: CCartCache__RequestBlock runs thousands of times a frame and must not carry this. */
+static __attribute__((noinline)) CCacheEntry *CCartCache__FarStoreBlock(void *pNotifyPtr, pfnCACHENOTIFY pfnDecompress,
+																						CCacheEntry **ppceTarget,
+																						ROMAddress *rpRequestAddress, DWORD rLength)
+{
+	CCacheEntry	*pEntry;
+	int			c, cSlot = -1, cNew;
+
+	for (c=0; c<FARSTORE_SLOTS; c++)
+	{
+		pEntry = &s_farStore[c].ce;
+		if (pEntry->m_rpAddress == rpRequestAddress && pEntry->m_rLength >= rLength && s_farStore[c].pfnDecompress == pfnDecompress)
+		{
+			s_farStore[c].lastUsed = frame_number;
+			return pEntry;
+		}
+		if (s_farStore[c].lastUsed != frame_number && (cSlot < 0 || s_farStore[c].lastUsed < s_farStore[cSlot].lastUsed))
+			cSlot = c;
+	}
+	if (cSlot < 0 || s_farStoreDecodeFrame == frame_number)
+		return NULL;
+	s_farStoreDecodeFrame = frame_number;
+	if (s_farStore[cSlot].ce.m_rpAddress)
+		CCartCache__FarStoreFree(cSlot);
+
+	if (rLength & 0x1)		/* as the DMA reads it */
+		rLength++;
+	cNew = cSlot;
+	pEntry = &s_farStore[cNew].ce;
+	memset(pEntry, 0, sizeof(*pEntry));
+	pEntry->m_pData = malloc(rLength);
+	if (!pEntry->m_pData)
+		return NULL;
+	memcpy(pEntry->m_pData, CART_ROM_BYTES((DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK), rLength);
+	pEntry->m_DataLength = rLength;
+	pEntry->m_rpAddress = rpRequestAddress;		/* the decompress callbacks read it (a palette version) */
+	pEntry->m_rLength = rLength;
+	s_farStore[cNew].pfnDecompress = pfnDecompress;
+	s_farStore[cNew].lastUsed = frame_number;
+
+	*ppceTarget = pEntry;
+	if (pfnDecompress)
+		pfnDecompress(pNotifyPtr, ppceTarget);
+	if (pEntry->m_pData)
+	{
+		s_farStoreBytes += pEntry->m_DataLength;
+		/* keep the decoded total within budget: the least recently used first, never one in use this frame */
+		while (s_farStoreBytes > FARSTORE_BYTES)
+		{
+			for (c=0, cSlot=-1; c<FARSTORE_SLOTS; c++)
+				if (s_farStore[c].ce.m_rpAddress && s_farStore[c].lastUsed != frame_number
+						&& (cSlot < 0 || s_farStore[c].lastUsed < s_farStore[cSlot].lastUsed))
+					cSlot = c;
+			CCartCache__FarStoreFree((cSlot < 0) ? cNew : cSlot);	/* all in use this frame: drop the new one */
+			if (!pEntry->m_rpAddress)
+				return NULL;
+		}
+		return pEntry;
+	}
+	tgfx_owner_release(pEntry);		/* a failed decompress may have built part of it */
+	pEntry->m_rpAddress = NULL;
+	return NULL;
+}
 #endif
 
 void CCartCache__RequestBlock(CCartCache *pThis,
@@ -620,13 +738,15 @@ void CCartCache__RequestBlock(CCartCache *pThis,
       retrieve = TRUE;
 
 #ifdef PLATFORM_PORT
-	/* PEEK (far still actors, CGameObjectInstance__DrawStill): hand out a block only if it is already
-	 * resident at the requested length, and change nothing: no age or LRU move, no allocation (so no discard),
-	 * no notify callback. The cache's eviction order, and so every later load the game makes, stays exactly
-	 * what it would have been without the draw. A miss leaves the target NULL. */
+	/* PEEK (the render-only far draws: CGameObjectInstance__DrawStill): hand out a block if it is
+	 * already resident at the requested length, and change nothing: no age or LRU move, no allocation (so no
+	 * discard), no notify callback. The cache's eviction order, and so every later load the game makes, stays
+	 * exactly what it would have been without the draw. A miss is served by the far store (outside the cache), or
+	 * leaves the target NULL. */
 	if (g_cartPeekOnly)
 	{
-		*ppceTarget = retrieve ? NULL : pCacheEntry;
+		*ppceTarget = retrieve ? CCartCache__FarStoreBlock(pNotifyPtr, pfnDecompress, ppceTarget, rpRequestAddress, rLength)
+									  : pCacheEntry;
 		return;
 	}
 #endif
