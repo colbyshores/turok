@@ -167,17 +167,17 @@ C3D_CFLAGS := $(ARCH) -marm -mword-relocations -g -O2 -ffunction-sections -fdata
 LIBS    := -L$(LIBCTRU)/lib -L$(PORTLIBS)/lib $(C3D_LIB) -lctru -lz -lm
 
 # --- sources -----------------------------------------------------------------
-# Game engine (exclude coll.c — stale vs CCollisionInfo2, same as the PC build).
-GAME_C := $(filter-out src/PR/tengine/coll.c, $(wildcard src/PR/tengine/*.c))
-# libaudio synth + CSP music (real al* — so the audio_lib_stub.c is excluded from PORT_C below).
+# Game engine.
+GAME_C := $(wildcard src/PR/tengine/*.c)
+# libaudio synth + CSP music (the real al* implementation).
 TSND_C := $(wildcard turoksnd/abi/*.c)
 # gu matrix utils (the 5 the PC build compiles) — port-owned native seam (todo 11).
 GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
           port/src/gu/lookat.c port/src/gu/lookatref.c
-# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink + the superseded libaudio stub.
+# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink.
 # input.c is KEPT (it's the platform-agnostic pad seam; input_3ds.c only adds the HID poll). The 3DS
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).
-PORT_C := $(filter-out port/src/audio.c port/src/audio_lib_stub.c, \
+PORT_C := $(filter-out port/src/audio.c, \
             $(wildcard port/src/*.c)) \
           port/fast3d/gfx_3ds.c
 # Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/osmesa/egl).

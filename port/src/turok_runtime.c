@@ -57,7 +57,7 @@ long long int aspMainTextStart[1], aspMainDataStart[1];
 long long int rspbootTextStart[1], rspbootTextEnd[1];
 
 /* ---- RNC (Rob Northen ProPack) decompressor entry points ------------------
- * On the N64 these were hand-written MIPS asm (rnc1.s/rnc2.s). The portable C decoder
+ * On the N64 these are hand-written MIPS assembly. The portable C decoder
  * UnpackRNC (unpack.c) reads the method byte from the RNC header and dispatches, so both
  * M1 and M2 wrappers route through it. Needed to decode the cart's RNC assets at runtime. */
 extern unsigned short UnpackRNC(void *FilePtr, unsigned char *OutputBuffer);

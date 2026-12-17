@@ -57,5 +57,5 @@ src/PR/tengine/sched.c 3 0 0 0 8
 src/PR/tengine/sun.c 2 4 0 0 2
 src/PR/tengine/tengine.c 15 17 0 6 8
 src/PR/tengine/tengine.h 1 0 0 0 0
-src/PR/tengine/textload.c 3 0 0 2 2
+src/PR/tengine/textload.c 2 0 0 2 2
 src/PR/tengine/tmove.c 1 0 0 0 2

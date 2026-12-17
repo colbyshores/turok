@@ -1,7 +1,6 @@
 /* turok_adpcm.c — host C port of the ANIMATION ADPCM decoder.
  *
- * The original `adpcmDecode` lives in src/PR/tengine/adpcm.s (MIPS assembly), which can't
- * compile on the host. It decompresses the per-node, per-frame quaternion (CRotFrame) and
+ * The original `adpcmDecode` is hand-written MIPS assembly, which cannot compile on the host. It decompresses the per-node, per-frame quaternion (CRotFrame) and
  * position (CPosFrame) keyframe streams in anim.c (CGameObjectInstance__DecompressAnim).
  * Without a real implementation the symbol resolved to a no-op audio stub, so every node
  * rotation decoded to a ZERO quaternion -> CQuatern__ToMatrix -> zero 3x3 -> all animated

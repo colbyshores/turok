@@ -89,8 +89,7 @@ The leak is the SGI/IRIX development tree Acclaim/Iguana used. What matters:
 player/camera (`camera.c`, `*cam.c`, `tmove.c`, `control.c`, `tcontrol.c`), collision (`*coll.c`,
 `collinfo.c`, `unicol.c`, `hash.c`), assets/IO (`cart.c`, `romstruc.c`, `unpack.c`, `textload.c`,
 `loadsave.c`, `persist.c`, `anim.c`, `mattable.c`), audio (`audio.c`, `audiomgr.c`, `audheap.c`), frontend
-(`frontend.c`, `onscrn.c`, `pause.c`, `options.c`, `attract.c`, `cheats.c`). `coll.c` (the old monolithic
-collision) is excluded from both builds.
+(`frontend.c`, `onscrn.c`, `pause.c`, `options.c`, `attract.c`, `cheats.c`).
 
 ### Hard facts from the source and ROM
 

@@ -20,7 +20,7 @@ port/
 | Category | Rule | Examples |
 |---|---|---|
 | **`turok_` prefix** | engine/boot **glue rewritten for Turok** (the analog of banjo's `bk_` / PD's `pd*`) | `turok_main.c`, `turok_gfx.c`, `turok_runtime.c`, `turok_adpcm.c`, `turok_port.h` |
-| **plain names** | the **portable / shared platform layer** kept under the same name as banjo/PD so the framework stays diffable (and a reusable library can lift it verbatim) | `os_shim.c`, `romdata.c`, `audio.c`/`audio.h`, `input.c`/`input.h`, `system.c`/`system.h`, `audio_lib_stub.c`, `platform.h`, and all `fast3d/gfx_*` files |
+| **plain names** | the **portable / shared platform layer** kept under the same name as banjo/PD so the framework stays diffable (and a reusable library can lift it verbatim) | `os_shim.c`, `romdata.c`, `audio.c`/`audio.h`, `input.c`/`input.h`, `system.c`/`system.h`, `platform.h`, and all `fast3d/gfx_*` files |
 | **`_3ds` suffix** | **3DS-only** implementation of a shared role (compiled only when `PLATFORM_3DS`) | `gfx_3ds.c`, `gfx_citro3d.cpp` (more arrive at M3 — see roadmap) |
 
 > Banjo kept one shim un-prefixed (`os_shim.c`) by precedent; turok follows that exactly. PD calls the same
@@ -41,8 +41,7 @@ port/
 | `turok_gfx.c` | Fast3D bridge (`gfx_init/run/start_frame/end_frame`) + frame capture (`TUROK_CAPTURE_*`→PNG) | `bk_gfx.c` / `video.c` |
 | `input.c` | host controller seam — `inputReadController(idx, void *npad)` (fill the N64 pad, **opaque handle**) + `inputSetState` (backend push) + `inputInit`; `TUROK_FAKEINPUT` for headless | `input.c` / `input.c` |
 | `audio.c` | host audio **sink** — the same stash (`audioSetNextBuffer`) + push-with-back-pressure (`audioEndFrame`) contract as PD/banjo `audio.c` (SDL2 queue / headless WAV), **plus the dedicated audio thread** (`audioThreadStart`/`SynthLock`, pthread, gated by `TUROK_AUDIO_THREAD`) folded in — PD spins that thread only on 3DS, turok also on desktop | `audio.c` (sink) + `audio_3ds.c` (thread) |
-| `turok_adpcm.c` | host C port of `adpcmDecode` (was `adpcm.s`) — decodes anim keyframe quaternion/position streams | *(none — turok-specific)* |
-| `audio_lib_stub.c` | benign libaudio (`al*`) synth stubs until the M4 mixer lands | `audio_lib_stub.c` / — |
+| `turok_adpcm.c` | host C port of `adpcmDecode` (MIPS assembly on the N64) — decodes anim keyframe quaternion/position streams | *(none — turok-specific)* |
 | `system.c` | host `sys*` helpers (log, fatal-error, args, sleep/relax) implementing the `system.h` contract | `system.c` / `system.c` |
 
 ### `port/include/`
@@ -123,5 +122,5 @@ GFX=egl  TUROK_OUT=/tmp/tb bash tools/build_port.sh release   # headless hardwar
 
 `GFX_DEF` is threaded identically into three compile groups — `port/src` (so `turok_gfx.c` picks the window
 manager), the `fast3d` C++ TUs (so `gfx_opengl.cpp` picks the GL loader), and the link libs. `turok_port.h` is
-force-included by exact path in both `build_port.sh` and `Makefile.port`; do not move it. `coll.c` is excluded
-(deferred). Build `-m32` (N64 pointer width), link with `g++` (Fast3D C++ runtime).
+force-included by exact path in both `build_port.sh` and `Makefile.port`; do not move it. Build
+`-m32` (N64 pointer width), link with `g++` (Fast3D C++ runtime).

@@ -64,10 +64,10 @@ CC="gcc -m32 $OPT -g $SAN"
 
 echo "[build] mode=$MODE out=$OUT"
 
-# Game TUs (coll.c deferred — stale vs CCollisionInfo2, off the M0->M2 path).
+# Game TUs.
 ng=0
 for f in src/PR/tengine/*.c; do
-  b=$(basename "$f" .c); [ "$b" = coll ] && continue
+  b=$(basename "$f" .c)
   $CC $GAME_D $GAME_I $FI $WARN -c "$f" -o "$OBJ/$b.o"; ng=$((ng+1))
 done
 echo "[build] game TUs: $ng"
@@ -75,7 +75,6 @@ echo "[build] game TUs: $ng"
 # Port layer (turok_gfx.c needs the fast3d headers too).
 for f in port/src/*.c; do
   b=$(basename "$f" .c)
-  [ "$b" = audio_lib_stub ] && continue   # M4: the real libaudio (turoksnd/abi) below provides the al* symbols
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
 done
 # turok's OWN libaudio (turoksnd/abi) — the real synth + CSP music player (M4 audio). Compiled against
