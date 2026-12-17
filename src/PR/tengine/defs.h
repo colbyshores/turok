@@ -6,10 +6,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // settings
 
-#define	SHIP_IT
-
-
-
 #define	ENGLISH
 
 
@@ -135,23 +131,10 @@
 /////////////////////////////////////////////////////////////////////////////
 // macros
 
-
-
-#define ASSERT(expr)
-
 #define PASCAL
 #define CYCLES_TO_NSEC	OS_CYCLES_TO_NSEC
 
 extern DWORD		frame_number;
-
-#define TRACE0(a0)
-#define TRACE(a0, a1)
-#define TRACE1(a0, a1)
-#define TRACE2(a0, a1, a2)
-#define TRACE3(a0, a1, a2, a3)
-#define TRACE4(a0, a1, a2, a3, a4)
-#define TRACE5(a0, a1, a2, a3, a4, a5)
-#define TRACE6(a0, a1, a2, a3, a4, a5, a6)
 
 #define max(a, b)  MAX(a, b)
 #define min(a, b)  MIN(a, b)
