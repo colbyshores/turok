@@ -234,17 +234,38 @@ static int ringHasFree(void)
  * The main loop bumps g_turok_hb once per present (os_shim.c) and sets g_turok_phase at each per-frame
  * stage. If the heartbeat stops advancing for ~3s the main thread is hung; log the last phase (gfx_run /
  * present / game) + frame so the next freeze's boot.log NAMES the stuck subsystem. Gated on `debug 1` (via
- * plat3dsBootLog) so a clean play build is silent; logs ONCE per stall. */
+ * plat3dsBootLog) so a clean play build is silent; logs ONCE per stall.
+ * The HOME menu and sleep block the main thread inside aptMainLoop (gfx_3ds handle_events, phase
+ * "gpu_done") while this thread keeps polling, so the heartbeat stops for as long as the player is away.
+ * The APT hooks run on the main thread; the watchdog stays quiet while away and restarts its window
+ * at every transition, so a resume gets the full ~3s before a stall can be reported. */
+static volatile int sAptAway  = 0;            /* between ONSUSPEND/ONSLEEP and ONRESTORE/ONWAKEUP */
+static volatile u32 sAptEpoch = 0;            /* bumped at every suspend/resume transition */
+static aptHookCookie sAptCookie;
+
+static void audioAptHook(APT_HookType hook, void *param)
+{
+    (void)param;
+    if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)        sAptAway = 1;
+    else if (hook == APTHOOK_ONRESTORE || hook == APTHOOK_ONWAKEUP)  sAptAway = 0;
+    else return;
+    sAptEpoch++;
+}
+
 static void audioWatchdogTick(void)
 {
     extern volatile const char *g_turok_phase;
     extern volatile unsigned    g_turok_hb;
     static unsigned lastHb = 0xFFFFFFFFu;
+    static u32      lastEpoch = 0;
     static u64      lastChangeTick = 0;
     static int      fired = 0;
     u64 now = svcGetSystemTick();
     unsigned hb = g_turok_hb;
-    if (hb != lastHb) { lastHb = hb; lastChangeTick = now; fired = 0; return; }
+    u32 epoch = sAptEpoch;
+    if (hb != lastHb || epoch != lastEpoch || sAptAway) {
+        lastHb = hb; lastEpoch = epoch; lastChangeTick = now; fired = 0; return;
+    }
     if (lastChangeTick == 0) { lastChangeTick = now; return; }
     /* SYSCLOCK_ARM11 ticks ~268MHz; ~3s threshold. Only arm once frames have started (hb advanced). */
     if (!fired && lastHb != 0xFFFFFFFFu && (now - lastChangeTick) > (u64)SYSCLOCK_ARM11 * 3ULL) {
@@ -404,11 +425,13 @@ void audioThreadStart(void)
     if (!sThread)
         sThread = threadCreate(audioThreadMain, NULL, 256 * 1024, prio, -2, false);  /* app core */
     sActive = (sThread != NULL);
+    if (sActive) aptHook(&sAptCookie, audioAptHook, NULL);
 }
 
 void audioThreadStop(void)
 {
     if (!sActive) return;
+    aptUnhook(&sAptCookie);
     sQuit = 1;
     threadJoin(sThread, U64_MAX);
     threadFree(sThread);
