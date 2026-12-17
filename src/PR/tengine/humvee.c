@@ -1376,23 +1376,6 @@ void Humvee_Setup_DEATH(CGameObjectInstance *pThis, CHumvee *pHumvee)
 
 
 
-/*****************************************************************************
-*
-*	Function:		Humvee_DisplayMode()
-*
-******************************************************************************
-*
-*	Description:	Displays current mode when debug is set
-*
-*	Inputs:			*pBoss	-	Ptr to boss vars
-*
-*	Outputs:			None
-*
-*****************************************************************************/
-
-
-
-
 void Humvee_StopSound(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	if (pHumvee->m_SoundHandle != -1)

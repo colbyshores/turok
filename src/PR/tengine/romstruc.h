@@ -145,11 +145,6 @@ typedef struct CROMBounds_t
 	CVector3			m_vMin, m_vMax;
 } CROMBounds;
 
-// CROMBounds operations
-/////////////////////////////////////////////////////////////////////////////
-
-void 			CROMBounds__Print(CROMBounds *pThis);
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CBoundsRect_t
@@ -172,7 +167,6 @@ typedef struct CBoundsRect_t
 						&& ((pVector3)->z >= (pThis)->m_MinZ) && ((pVector3)->z <= (pThis)->m_MaxZ))
 void 			CBoundsRect__EncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[]);
 void 			CBoundsRect__AddEncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[]);
-void 			CBoundsRect__Print(CBoundsRect *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
 

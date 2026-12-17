@@ -69,7 +69,6 @@ int i3D_memoryCheckGlobal();
 
 void FreeMem(int *pTotal, int *pLargest);
 BOOL BlockBelowFreeChunk(void *pAddress);
-void PrintLowestFree();
 
 // Overloaded memory functions
 /////////////////////////////////////////////////////////////////////////////

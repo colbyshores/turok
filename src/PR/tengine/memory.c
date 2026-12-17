@@ -729,6 +729,3 @@ BOOL BlockBelowFreeChunk(void *pAddress)
 	}
 }
 
-void PrintLowestFree()
-{
-}

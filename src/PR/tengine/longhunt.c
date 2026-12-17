@@ -1417,22 +1417,6 @@ void Longhunt_Code_DEATH(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 
 
 
-/*****************************************************************************
-*
-*	Function:		Longhunt_DisplayMode()
-*
-******************************************************************************
-*
-*	Description:	Displays current mode when debug is set
-*
-*	Inputs:			*pBoo	-	Ptr to boss vars
-*
-*	Outputs:			None
-*
-*****************************************************************************/
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Longhunter model index
 /////////////////////////////////////////////////////////////////////////////
@@ -1447,5 +1431,3 @@ int CGameObjectInstance__GetLonghunterModelIndex(CGameObjectInstance *pThis, int
 			return 0 ;
 	}
 }
-
-

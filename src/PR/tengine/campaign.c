@@ -2451,22 +2451,6 @@ void Campaigner_Setup_KILL_TUROK(CGameObjectInstance *pThis, CCampaigner *pCampa
 }
 
 
-/*****************************************************************************
-*
-*	Function:		Campaigner_DisplayMode()
-*
-******************************************************************************
-*
-*	Description:	Displays current mode when debug is set
-*
-*	Inputs:			*pBoss	-	Ptr to boss vars
-*
-*	Outputs:			None
-*
-*****************************************************************************/
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Campaigner texture index
 /////////////////////////////////////////////////////////////////////////////
@@ -2524,5 +2508,3 @@ int CGameObjectInstance__GetCampaignerModelIndex(CGameObjectInstance *pThis, int
 			return 0 ;
 	}
 }
-
-

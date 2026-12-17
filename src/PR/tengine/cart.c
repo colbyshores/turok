@@ -282,10 +282,8 @@ void 				CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry)
 void 				CCartCache__DeleteCacheEntry(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void 				CCartCache__DeleteNotifyEntry(CCartCache *pThis, CNotifyEntry *pNotify);
 CCacheEntry* 	CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry *pLastLowest);
-void 				CCartCache__PrintMemory(CCartCache *pThis);
 BOOL 				CCartCache__DiscardCacheEntry(CCartCache *pThis);
 void* 			CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop);
-void				CCartCache__MemoryDump(CCartCache *pThis);
 void BrokenUpDMA(void *pRAM, ROMAddress *rpROM, DWORD Length);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -490,10 +488,6 @@ BOOL CCartCache__DiscardCacheEntry(CCartCache *pThis)
 	}
 }
 
-void CCartCache__MemoryDump(CCartCache *pThis)
-{
-}
-
 void* CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop)
 {
 	void *pData;
@@ -513,11 +507,7 @@ void* CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop)
 		do
 		{
 			if (!CCartCache__DiscardCacheEntry(pThis))
-			{
-				CCartCache__MemoryDump(pThis);
-
 				return NULL;
-			}
 
 			if (AllocTop)
 				pData = ALLOCTOP(Size);
@@ -1056,16 +1046,6 @@ CCacheEntry* CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry
 	}
 
 	return pLowest;
-}
-
-void CCartCache__PrintMemory(CCartCache *pThis)
-{
-	CCacheEntry *pEntry = pThis->m_pCacheHead;
-	while (pEntry)
-	{
-
-		pEntry = pEntry->m_pNext;
-	}
 }
 
 // Compression

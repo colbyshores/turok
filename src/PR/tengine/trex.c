@@ -2327,21 +2327,6 @@ void TRex_Code_EAT_TUROK(CGameObjectInstance *pThis, CTRex *pTRex)
 
 
 
-/*****************************************************************************
-*
-*	Function:		TRex_DisplayMode()
-*
-******************************************************************************
-*
-*	Description:	Displays current mode when debug is set
-*
-*	Inputs:			*pBoss	-	Ptr to boss vars
-*
-*	Outputs:			None
-*
-*****************************************************************************/
-
-
 /////////////////////////////////////////////////////////////////////////////
 // TRex texture index
 /////////////////////////////////////////////////////////////////////////////
@@ -2392,10 +2377,3 @@ int CGameObjectInstance__GetTRexTextureIndex(CGameObjectInstance *pThis, int nNo
 			return 0 ;
 	}
 }
-
-
-
-
-
-
-

@@ -21,7 +21,6 @@ BOOL CAttractDemo__StartOfRecordingDemo(void) ;
 
 void CAttractDemo__Update() ;
 void CAttractDemo__CheckForUpdatingGameVars() ;
-void CAttractDemo__EventDebug() ;
 
 void CAttractDemo__RequestNewDemo(void) ;
 void CAttractDemo__CheckForNewDemoRequest(void) ;

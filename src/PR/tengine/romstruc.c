@@ -972,19 +972,8 @@ BOOL CGameRegion__IsCliff(CGameRegion *pThis)
 	return (dot <= ANGLE_LEDGE_COSINE);
 }
 
-// CROMBounds
-/////////////////////////////////////////////////////////////////////////////
-
-void CROMBounds__Print(CROMBounds *pThis)
-{
-}
-
 // CBoundsRect
 /////////////////////////////////////////////////////////////////////////////
-
-void CBoundsRect__Print(CBoundsRect *pThis)
-{
-}
 
 void CBoundsRect__EncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[])
 {

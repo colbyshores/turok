@@ -166,10 +166,6 @@ static char	text_areyousure[] = {0x6D, 0x72, 0x57, 0x4D, 0x7A, 0x57, 0x80, 0x4E,
 #define	MENU_HORIZONTAL_THRESHHOLD	30
 #define	MENU_VERTICAL_THRESHHOLD	30
 
-// TEMP
-void			CCartCache__MemoryDump(CCartCache *pThis);
-void			printFaultData(OSThread *);
-
 
 // CEngineApp implementation
 /////////////////////////////////////////////////////////////////////////////
@@ -202,7 +198,6 @@ void			CEngineApp__DrawSunGlare(CEngineApp *pThis);
 void			CEngineApp__DrawDeath(CEngineApp *pThis);
 void			CEngineApp__PlayerLostLife(CEngineApp *pThis);
 void 			CEngineApp__BuildDispList(CEngineApp *pThis);
-void			CEngineApp__ScreenShot(CEngineApp *pThis);
 void			CEngineApp__SetCameraToTurok(CEngineApp *pThis);
 void			CEngineApp__DoPause(CEngineApp *pThis);
 #define		ToggleEvenOdd() even_odd ^= 1
@@ -2663,10 +2658,6 @@ int turokMenuActive(void)
 	return (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bOptions || pApp->m_bLoad;
 }
 #endif
-
-void CEngineApp__ScreenShot(CEngineApp *pThis)
-{
-}
 
 // set camera's position based on turok's position
 void CEngineApp__SetCameraToTurok(CEngineApp *pThis)

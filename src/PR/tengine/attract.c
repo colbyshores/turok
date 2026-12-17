@@ -641,12 +641,6 @@ void CAttractDemo__CheckForUpdatingGameVars()
 	}
 }
 
-void CAttractDemo__EventDebug(void)
-{
-
-}
-
-
 BOOL CAttractDemo__Active(void)
 {
 	CAttractDemo	*pThis = &AttractDemo ;

@@ -39,7 +39,6 @@ CVector3 CVector3__Project(CVector3 *pvThis, CVector3 *pvSurfaceUnitNormal);
 CVector3 CVector3__ProjectCrease(CVector3 *pvThis, CVector3 *pvNormalA, CVector3 *pvNormalB);
 CVector3 CVector3__Redirect(CVector3 *pvThis, CVector3 *pvSurfaceUnitNormal);
 BOOL		CVector3__Clamp(CVector3 *pvThis, float MaxVal);
-void		CVector3__Print(CVector3 *pvThis);
 #define	CVector3__IsEqual(pvLeft, pvRight) (((pvLeft)->x == (pvRight)->x) && ((pvLeft)->y == (pvRight)->y) && ((pvLeft)->z == (pvRight)->z))
 struct CQuatern_t CVector3__GetDirectionRotation(CVector3 *pvThis);
 
@@ -71,7 +70,6 @@ void 		CMtxF__VectorMult4x4(CMtxF mfThis, const CVector3 *pvIn, CVector3 *pvOut)
 void 		CMtxF__Translate(CMtxF mfThis, float X, float Y, float Z);
 void 		CMtxF__Scale(CMtxF mfThis, float X, float Y, float Z);
 void 		CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z);
-void 		CMtxF__Print(CMtxF mfThis);
 void		CMtxF__Copy(CMtxF mfThis, CMtxF mfSource);
 void		CMtxF__Invert(CMtxF mfThis, CMtxF mfIn);
 
@@ -165,7 +163,6 @@ void 			CQuatern__BlendLinear(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern
 void 			CQuatern__BlendSpherical(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB);
 void			CQuatern__BlendThreshold(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB);
 void			CQuatern__GetCloser(CQuatern *pqThis, CQuatern *pqTarget);
-void			CQuatern__Print(CQuatern *pqThis);
 
 /////////////////////////////////////////////////////////////////////////////
 
