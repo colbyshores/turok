@@ -24,13 +24,14 @@ enum OptionSelections
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
 	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
+	OPTIONS_FPSCAP,				// PC only: 30 fps cap toggle row (the 3DS has it in the display submenu)
 	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
 #endif
 #ifdef PLATFORM_3DS
 	OPTIONS_SWAPSTICKS,			// 3DS only: swap Circle Pad <-> C-stick (which stick moves vs looks)
 	OPTIONS_RECENTER,			// 3DS only: toggle vertical-look auto-recenter (ON=view returns to horizon; OFF=holds)
 	OPTIONS_INVERTLOOK,			// 3DS only: toggle vertical-look invert (ON=push up looks down; OFF=normal)
-	OPTIONS_DISPLAY,			// 3DS only: enters the display submenu (3D depth invert/strength + bottom-screen backlight)
+	OPTIONS_DISPLAY,			// 3DS only: enters the display submenu (3D depth, bottom-screen backlight, 30 fps cap)
 #endif
 #ifdef PLATFORM_PORT
 	OPTIONS_PADCONTROLS,		// PC + 3DS port: enters the gamepad button-remap submenu

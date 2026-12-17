@@ -18,12 +18,13 @@
 #define OPTIONS_HEIGHT	(200)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 48)
 #elif defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-/* PC: the draw-distance row (24px) plus the new PC rows (resolution + fullscreen + controls + gamepad, 12px
- * each) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box and tighten the
- * header gap so every row stays on-screen. PC-only, so 3DS/N64 layout is byte-identical (the #else below). */
+/* PC: the draw-distance row (24px) plus the new PC rows (resolution + fullscreen + fps cap + controls +
+ * gamepad, 12px each) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box and
+ * tighten the header gap so every row stays on-screen (the last row lands at y=229). PC-only, so 3DS/N64
+ * layout is byte-identical (the #else below). */
 #define OPTIONS_WIDTH	(208)
-#define OPTIONS_HEIGHT	(250)
-#define OPTIONSMENU_Y 			(OPTIONS_Y + 30)
+#define OPTIONS_HEIGHT	(262)
+#define OPTIONSMENU_Y 			(OPTIONS_Y + 24)
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
  * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
@@ -130,6 +131,8 @@ static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
 
 #ifdef PLATFORM_PORT
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
+static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
+static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (default)
 static int	s_DrawDistLatch = 0;	// LEFT/RIGHT step latch: one 0.5x step per press. FILE-SCOPE on purpose —
 										// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
 #endif
@@ -146,12 +149,13 @@ static char	text_recenter_off[] = {"hold view"};		// recenter_look 0: pitch stay
 static char	text_invert_on[]    = {"invert look"};		// invert_look 1 (default): push the look stick up = look down
 static char	text_invert_off[]   = {"normal look"};		// invert_look 0: push up = look up
 
-/* ── DISPLAY submenu (3D depth + bottom-screen backlight) ────────────────────────────────────────────────
+/* ── DISPLAY submenu (3D depth + bottom-screen backlight + 30 fps cap) ───────────────────────────────────
  * A sub-mode of the options screen (like the PC CONTROLS submenu): a single main-menu row "display" opens a
- * small box with three rows — 3D depth invert, 3D depth strength, bottom-screen backlight — plus back. State =
- * FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth layout-corruption gotcha).
- * All three drive turok.cfg values applied LIVE (turok3dsRefreshStereo / turok3dsRefreshBottomBacklight), so a
- * toggle takes effect immediately. LARGE_FONT = plain words + digits only (no ':' / '-' / '.'). */
+ * small box with four rows — 3D depth invert, 3D depth strength, bottom-screen backlight, 30 fps cap — plus
+ * back. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth layout-corruption
+ * gotcha). All four drive turok.cfg values applied LIVE (turok3dsRefreshStereo / turok3dsRefreshBottomBacklight;
+ * the fps cap is read at every present), so a toggle takes effect immediately. LARGE_FONT = plain words +
+ * digits only (no ':' / '-' / '.'). */
 static char	text_display[]      = {"display"};			// main-menu row -> the display submenu
 static char	text_stswap_off[]   = {"invert 3d off"};	// stereo_swap 0 (default): normal depth
 static char	text_stswap_on[]    = {"invert 3d on"};		// stereo_swap 1: the OLD inverted/pseudoscopic sign (escape hatch; 0 is the HW-confirmed fix)
@@ -167,10 +171,11 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_SWAP		(0)
 #define DISPLAY_ROW_STRENGTH	(1)
 #define DISPLAY_ROW_BOTLIGHT	(2)
-#define DISPLAY_ROW_BACK		(3)
-#define DISPLAY_ROWS			(4)
+#define DISPLAY_ROW_FPSCAP		(3)
+#define DISPLAY_ROW_BACK		(4)
+#define DISPLAY_ROWS			(5)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(84)
+#define DISPLAY_HEIGHT			(100)
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -281,7 +286,7 @@ static int	s_ResLatch = 0;		// LEFT/RIGHT step latch — one step per press (del
 
 /* Live-apply seam: options sets the cfg + hands the request to gfx_sdl2, which applies it next frame at the
  * top of gfx_sdl_handle_events (the same game-thread/frame boundary Alt-Enter already uses — strictly safe). */
-extern int g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen;
+extern int g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen, g_cfg_framecap30;
 extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty;
 
 static void options_apply_resolution(void)
@@ -320,13 +325,14 @@ t_Option options[]=
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	OPTIONSMENU_SPACING, s_res_label,			// String reassigned each Draw (multi-state text row)
 	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
+	OPTIONSMENU_SPACING, text_fpscap_off,		// 30 fps cap toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
 #ifdef PLATFORM_3DS
 	OPTIONSMENU_SPACING, text_move_cstick,		// swap-sticks toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_recenter_on,		// recenter-look toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_invert_on,		// invert-look toggle; String reassigned each Draw
-	OPTIONSMENU_SPACING, text_display,			// -> display submenu (3D depth + bottom backlight)
+	OPTIONSMENU_SPACING, text_display,			// -> display submenu (3D depth, bottom backlight, 30 fps cap)
 #endif
 #ifdef PLATFORM_PORT
 	OPTIONSMENU_SPACING, text_padcontrols,		// -> gamepad button-remap submenu (PC controller + 3DS)
@@ -689,10 +695,14 @@ INT32 COptions__Update(COptions *pThis)
 				break ;
 			}
 			case OPTIONS_FULLSCREEN:
+			case OPTIONS_FPSCAP:
 			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
 				if (step && !s_ResLatch) {
 					s_ResLatch = 1;
-					options_toggle_fullscreen();
+					if (pThis->m_Selection == OPTIONS_FPSCAP)
+						g_cfg_framecap30 ^= 1;
+					else
+						options_toggle_fullscreen();
 				} else if (!step) {
 					s_ResLatch = 0;
 				}
@@ -723,6 +733,11 @@ INT32 COptions__Update(COptions *pThis)
 		else if (ReturnValue == OPTIONS_FULLSCREEN)	/* activate toggles fullscreen */
 		{
 			options_toggle_fullscreen() ;
+			ReturnValue = -1 ;
+		}
+		else if (ReturnValue == OPTIONS_FPSCAP)		/* activate toggles the 30 fps cap (applies at the next present) */
+		{
+			g_cfg_framecap30 ^= 1 ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_CONTROLS)	/* activate enters the key/mouse rebind submenu */
@@ -943,9 +958,10 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_3DS
 //------------------------------------------------------------------------
-// DISPLAY submenu (3D depth invert/strength + bottom-screen backlight) — a sub-mode of the options screen.
-// Every row activates (A) — 3D invert toggles, 3D depth cycles low->medium->high->max, bottom light toggles,
-// back saves + returns. All applied LIVE. B (cancel) also backs out. Stereo is only visible on real HW.
+// DISPLAY submenu (3D depth invert/strength + bottom-screen backlight + 30 fps cap) — a sub-mode of the options
+// screen. Every row activates (A) — 3D invert toggles, 3D depth cycles low->medium->high->max, bottom light and
+// the 30 fps cap toggle, back saves + returns. All applied LIVE. B (cancel) also backs out. Stereo is only
+// visible on real HW.
 //------------------------------------------------------------------------
 static INT32 options_display_update(COptions *pThis)
 {
@@ -960,7 +976,7 @@ static INT32 options_display_update(COptions *pThis)
 
 		if (!back && CTControl__IsUseMenu(pCTControl))
 		{
-			extern int g_cfg_stereo_swap, g_cfg_bottom_backlight ;
+			extern int g_cfg_stereo_swap, g_cfg_bottom_backlight, g_cfg_framecap30 ;
 			extern float g_cfg_stereo_strength ;
 			extern void turok3dsRefreshStereo(void) ;
 			extern void turok3dsRefreshBottomBacklight(void) ;
@@ -973,6 +989,8 @@ static INT32 options_display_update(COptions *pThis)
 					turok3dsRefreshStereo() ; break ;
 				case DISPLAY_ROW_BOTLIGHT:
 					g_cfg_bottom_backlight ^= 1 ; turok3dsRefreshBottomBacklight() ; break ;
+				case DISPLAY_ROW_FPSCAP:
+					g_cfg_framecap30 ^= 1 ; break ;
 				default: /* DISPLAY_ROW_BACK */
 					back = 1 ; break ;
 			}
@@ -994,7 +1012,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 {
 	int   i, y ;
 	char *line ;
-	extern int g_cfg_stereo_swap, g_cfg_bottom_backlight ;
+	extern int g_cfg_stereo_swap, g_cfg_bottom_backlight, g_cfg_framecap30 ;
 	static char *str_lbl[4] = { text_str_low, text_str_med, text_str_high, text_str_max } ;
 
 	if (pThis->m_Alpha == 0)
@@ -1022,6 +1040,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_SWAP:     line = g_cfg_stereo_swap ? text_stswap_on : text_stswap_off ; break ;
 			case DISPLAY_ROW_STRENGTH: line = str_lbl[display_strength_index()] ; break ;
 			case DISPLAY_ROW_BOTLIGHT: line = g_cfg_bottom_backlight ? text_botlight_on : text_botlight_off ; break ;
+			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
 			default:                   line = text_back_row ; break ;
 		}
 
@@ -1490,6 +1509,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				strcpy(s_res_label, "desktop") ;
 			options[OPTIONS_RESOLUTION].String = s_res_label ;
 			options[OPTIONS_FULLSCREEN].String = g_cfg_fullscreen ? text_fullscreen_on : text_fullscreen_off ;
+			options[OPTIONS_FPSCAP].String = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ;
 #endif
 
 #ifdef PLATFORM_3DS

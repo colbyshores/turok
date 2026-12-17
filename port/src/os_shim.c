@@ -162,6 +162,16 @@ void turok_statehash_print(unsigned p, unsigned gf, unsigned rng, unsigned n, un
 /* realstep switch, resolved at the first present (osViSwapBuffer): -2 = not yet, 0 = off, 1 = on. */
 static int s_realstep = -2;
 
+/* 30 FPS cap (player key `framecap30`), re-read at every present; 0 while a dev rate (3DS `fps`, PC
+ * TUROK_FPS) is set. The display backend realizes it on refresh counts so it does not judder: the 3DS
+ * begins a frame no sooner than the 2nd VBlank after the last (gfx_citro3d.cpp), the PC SDL window swaps
+ * with a vsync interval of refresh/30 and sets g_turok_cap_on_refresh. Without refresh pacing (headless,
+ * or a refused vsync interval) the present pacing below sleeps to 30 fps instead. While capped there is no
+ * render interpolation (turok_render_alpha returns 0): each present shows the logic state as it is. */
+static int s_cap30 = 0;
+int g_turok_cap_on_refresh = 0;
+int turok_framecap30(void) { return s_cap30; }
+
 /* The fields one logic step stands for when realstep is off and the tick gate is armed: one
  * tick interval (2 at TICK 30). With realstep on, n_fields already carries the measured step; with
  * no gate (TICK 0) the step length is unknown and the engine's own floor stands. 0 = no override.
@@ -195,7 +205,7 @@ float turok_render_alpha(void)
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
     if (DETTICK_ON()) return g_dettick_alpha;
 #endif
-    if (g_tick_interval_ns <= 0 || g_tick_last.tv_sec == 0) return 0.0f;
+    if (s_cap30 || g_tick_interval_ns <= 0 || g_tick_last.tv_sec == 0) return 0.0f;
     if (s_alpha_cached_scene == s_alpha_scene) return s_alpha_cached;
     {
         struct timespec now; port_mono(&now);
@@ -394,26 +404,32 @@ void osViSwapBuffer(void *frameBuf)
      * headless SFX/music capture sets TUROK_FPS=<n> to run the game at real time too. */
     {
         static int s_pfps = -2;
+        extern int g_cfg_framecap30;
+        int pfps;
         if (s_pfps == -2) {
 #ifdef PLATFORM_3DS
-            /* 3DS: present-rate cap from turok.cfg `fps`. -1 = platform default, which is 0
-             * (uncapped/vsync): the unlocked build presents as fast as the console sustains, with the
-             * logic gate above holding the simulation at 30 Hz. `fps 30` restores the old locked cap
-             * (A/B only); `fps 60` caps at 60. Keeping the -1 sentinel uncapped makes a stale config
-             * harmless instead of silently re-capping the game. */
-            extern int g_cfg_fps; s_pfps = (g_cfg_fps >= 0) ? g_cfg_fps : 0;
+            /* 3DS: dev present-rate cap from turok.cfg `fps`. -1 = not set: uncapped/vsync (the unlocked
+             * build presents as fast as the console sustains, with the logic gate below holding the
+             * simulation at 30 Hz) unless the player's framecap30 is on. `fps 30` is the old sleep-paced
+             * lock (A/B only); `fps 60` caps at 60. */
+            extern int g_cfg_fps; s_pfps = (g_cfg_fps >= 0) ? g_cfg_fps : -1;
 #else
-            const char *e = getenv("TUROK_FPS"); s_pfps = (e && *e) ? atoi(e) : 0;
+            const char *e = getenv("TUROK_FPS"); s_pfps = (e && *e) ? atoi(e) : -1;
 #endif
         }
-        if (s_pfps > 0 && !DETTICK_ON()) {
+        s_cap30 = (s_pfps < 0 && g_cfg_framecap30 && !DETTICK_ON()) ? 1 : 0;
+        pfps = (s_pfps > 0) ? s_pfps : 0;
+#ifndef PLATFORM_3DS
+        if (s_cap30 && !g_turok_cap_on_refresh) pfps = 30;   /* no refresh pacing: sleep to 30 fps */
+#endif
+        if (pfps > 0 && !DETTICK_ON()) {
             static struct timespec plast = {0, 0};
             struct timespec now; port_mono(&now);
             if (plast.tv_sec) {
                 /* HOLD: with logic on every present (tick 0) the present is the step's clock, so it also
                  * waits out the hold. With a tick gate the gate waits instead (below), and the present
                  * keeps its rate for the render-only frames. An unpaced run (fps 0) waits for nothing. */
-                long long tgt = 1000000000LL / s_pfps;
+                long long tgt = 1000000000LL / pfps;
                 long long el = port_elapsed_ns(&now, &plast);
                 if (s_tick <= 0) tgt = turok_hold_span_ns(tgt, hold, field_ns);
                 if (el < tgt) {
@@ -461,6 +477,12 @@ void osViSwapBuffer(void *frameBuf)
             if (g_tick_last.tv_sec == 0) { g_tick_last = now; g_turok_logic_tick_next = 1; }
             else {
                 long long el = port_elapsed_ns(&now, &g_tick_last);
+                /* Capped, the presents are refresh-locked ~one tick apart, and `now` is read after the
+                 * frame's CPU work, so the measured interval jitters by that work's variation around the
+                 * span. Accept a tick up to 3/4 field early so the jitter cannot skip one (a skipped tick
+                 * repeats a frame). The accumulator below still advances by exactly one span, so the
+                 * average rate is unchanged, and 2 fields + 3/4 stays short of a 3-field hold. */
+                if (s_cap30) el += field_ns * 3 / 4;
                 if (el >= g_tick_span_ns) {
                     g_turok_logic_tick_next = 1;
                     /* Phase accumulate: advance the tick time by exactly one span, not to `now`.

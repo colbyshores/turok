@@ -42,7 +42,7 @@ chk() { # mode "cfg text" expected
   got=$(cd "$W" && ./$m 2>/dev/null) || { echo "FAIL [$m] '$cfg': aborted (sanitizer?)"; fail=1; return; }
   [ "$got" = "$want" ] && echo "ok   [$m] $(printf "$cfg" | tr '\n' ' ')" || { echo "FAIL [$m] '$cfg'"; echo "   want: $want"; echo "   got:  $got"; fail=1; }
 }
-D="fps=0 tick=30 realstep=-1"
+D="fps=-1 tick=30 realstep=-1"
 chk play    ''                                   "$D renderstub=0 drawdist=1 nearclip=4"
 chk play    'drawdist nan\nnearclip nan\n'        "$D renderstub=0 drawdist=1 nearclip=4"
 chk play    'drawdist inf\nnearclip -inf\n'       "$D renderstub=0 drawdist=1 nearclip=4"
@@ -94,5 +94,23 @@ avchk av1 'audio_voices 0\n'  ''                  1 "3DS default 1: an old card'
 avchk av1 'audio_voices 0\n'  'audio_voices 0\n' 0 "3DS: turok.dev.cfg audio_voices 0 selects the software mixer"
 avchk av1 ''                   'audio_voices 0\n' 0 "3DS: dev cfg alone selects the software mixer"
 avchk av0 'audio_voices 1\n'  ''                  0 "a 3DS build whose default is 0 is not switched on by the player cfg either"
+# framecap30 is a player key (saved in turok.cfg, default off); the dev `fps` stays unset (-1) unless given.
+cat > "$W/drv3.c" <<'C'
+#include <stdio.h>
+int g_turok_walk_mode;
+extern int g_cfg_framecap30, g_cfg_fps;
+extern void turokConfigLoad(void);
+int main(void){ turokConfigLoad(); printf("%d %d\n", g_cfg_framecap30, g_cfg_fps); return 0; }
+C
+cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -Iport/include -I"$W/inc" "$W/drv3.c" port/src/config.c -lm -o "$W/fc" || { echo "build fc FAILED"; exit 1; }
+fcchk() { # "player cfg" "dev cfg" expected label
+  printf "$1" > "$W/sdmc:/3ds/turok/turok.cfg"; printf "$2" > "$W/sdmc:/3ds/turok/turok.dev.cfg"
+  got=$(cd "$W" && ./fc 2>/dev/null)
+  [ "$got" = "$3" ] && echo "ok   [framecap30] $4" || { echo "FAIL [framecap30] $4: want '$3' got '$got'"; fail=1; }
+}
+fcchk ''                ''          "0 -1" "default off, dev fps unset"
+fcchk 'framecap30 1\n'  ''          "1 -1" "player turok.cfg turns it on"
+fcchk 'framecap30 nan\n' ''         "0 -1" "a non-finite value is rejected"
+fcchk 'framecap30 1\n'  'fps 60\n'  "1 60" "dev fps is read alongside (os_shim gives it precedence)"
 rm -f "$W/sdmc:/3ds/turok/turok.cfg" "$W/sdmc:/3ds/turok/turok.dev.cfg"
 [ $fail = 0 ] && echo "test_config_finite: PASS" || { echo "test_config_finite: FAIL"; exit 1; }

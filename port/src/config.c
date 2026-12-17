@@ -60,8 +60,12 @@ int   g_cfg_forcetint    = 0;        /* QA: force a full-screen tint every frame
                                       * the 3DS cannot read. Value "r,g,b,a" (0..255; a == 0 = inert), parsed
                                       * into g_cfg_forcetint_rgba. */
 unsigned char g_cfg_forcetint_rgba[4] = { 0, 0, 0, 0 };
-int   g_cfg_fps          = 0;        /* present-rate cap (3DS); -1 = platform default (0 on 3DS = uncapped),
-                                      * 0 = uncapped/vsync, 30/60 = locked caps. */
+int   g_cfg_fps          = -1;       /* present-rate cap (3DS, dev); -1 = not set: uncapped, or the player's
+                                      * framecap30. 0 = uncapped/vsync, 30/60 = sleep-paced caps (A/B). A set
+                                      * value overrides framecap30. */
+int   g_cfg_framecap30   = 0;        /* player option: 1 = present at most every 2nd display refresh (30 fps
+                                      * on a 60 Hz screen). Ignored while the dev `fps` (3DS) or TUROK_FPS (PC)
+                                      * is set. os_shim.c turok_framecap30. */
 int   g_cfg_realstep     = -1;       /* N64 field accounting: 1 = feed the real elapsed vblank count of each
                                       * logic step into n_fields (what the N64 scheduler did), so
                                       * frame_increment grows when a frame runs long and the game keeps real
@@ -490,6 +494,7 @@ static const CfgKey s_keys[] = {
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
+    { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },

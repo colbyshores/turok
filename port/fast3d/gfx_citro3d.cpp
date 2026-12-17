@@ -75,6 +75,7 @@ extern "C" void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count); // 
 // needs it to put the per-eye target and eye delta in front of a list boundary.
 extern "C" void C3Di_UpdateContext(void);
 extern "C" int g_cfg_c3ddiet;                      // config.c — turok.cfg `c3ddiet`: mode word of the citro3d submission diet
+extern "C" int turok_framecap30(void);              // os_shim.c — 1 while the player's 30 fps cap is in force
 // ---------------------------------------------------------------------------
 // Tunables
 // ---------------------------------------------------------------------------
@@ -900,7 +901,14 @@ static void gfx_citro3d_start_frame(void) {
     sFrameCounter++;
 
     if (!sInFrame) {
+        // 30 fps cap: SYNCDRAW waits for the next VBlank; if none has passed since the last frame began, wait
+        // one first, so a frame begins no sooner than the 2nd VBlank after the last. A frame that already took
+        // two or more VBlanks waits only SYNCDRAW's one, as uncapped. Refresh-counted, so it cannot judder.
+        static u32 sCapVBlank;
+        if (turok_framecap30() && C3D_FrameCounter(0) == sCapVBlank)
+            C3D_FrameSync();
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        sCapVBlank = C3D_FrameCounter(0);
         sInFrame = true;
         tgfx_c3d_retire_drain();   // SYNCDRAW returned: the GPU is idle, retired spans and texture images are dead
     }

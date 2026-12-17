@@ -818,7 +818,34 @@ static inline void sync_framerate_with_timer(void) {
     previous_time = t;
 }
 
+/* 30 fps cap (os_shim.c turok_framecap30): swap with a vsync interval of refresh/30 (2 at 60 Hz), so frames
+ * stay on refresh boundaries; a 144 Hz display gets 5 (28.8 fps). Re-applied when the cap or the display
+ * refresh changes. If the driver refuses the interval, g_turok_cap_on_refresh stays 0 and os_shim sleeps to
+ * 30 fps instead. */
+extern "C" { int turok_framecap30(void); extern int g_turok_cap_on_refresh; }
+static void apply_framecap30(void) {
+    static int s_on = 0;
+    static uint32_t s_hz = 0;
+    const int on = turok_framecap30();
+    uint32_t hz = 0;
+    if (on) gfx_sdl_get_active_window_refresh_rate(&hz);
+    if (on == s_on && hz == s_hz) return;
+    s_on = on;
+    s_hz = hz;
+    int n = 1;
+    if (on) {
+        n = hz ? (int)(hz / 30) + ((hz % 30) > 2 ? 1 : 0) : 2;
+        if (n < 1) n = 1;
+    }
+    const bool ok = SDL_GL_SetSwapInterval(n) == 0 && SDL_GL_GetSwapInterval() == n;
+    if (!ok) SDL_GL_SetSwapInterval(1);
+    g_turok_cap_on_refresh = (on && ok) ? 1 : 0;
+    fprintf(stderr, "[gfx] 30 fps cap %s: display %u Hz, swap interval %d%s\n", on ? "on" : "off", hz,
+            ok ? n : 1, (on && !ok) ? " refused, sleeping to 30 fps" : "");
+}
+
 static void gfx_sdl_swap_buffers_begin(void) {
+    apply_framecap30();
     if (target_fps) {
         sync_framerate_with_timer();
     }
