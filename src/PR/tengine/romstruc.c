@@ -8856,6 +8856,44 @@ void resetage_verify_report(int same)
 #endif
 #endif
 
+#ifdef PLATFORM_PORT
+/* FAR BAND (split policy, draw distance above 1x). The split moves only the VISUAL far clip; the gameplay view
+ * volume stays stock, and an animated actor is drawn only if it passes that volume, so enemies used to pop in at
+ * the stock distance while the pushed-back fog said they should already be there. This predicate admits, for
+ * DRAWING ONLY, an actor that failed the gameplay tests but overlaps the visual frustum (visual_view_bounds_rect
+ * + visual_view_volume, built in CCamera__Update when m_VisualFarClip exceeds m_FarClip).
+ *
+ * Game state is unchanged by construction: the caller keeps ANIM_INSTANCE_VISIBLE clear (it gates AI, collision
+ * and the transparent-list order), steps no head tracking, shadow ramp or swoosh, and restores pmtDrawMtxs to
+ * NULL (boss node damage reads it). Excluded: bosses (head tracking/node matrices are gameplay), translucent
+ * actors (stock queues those only when visible; an inline draw would be out of depth order), actors in a special
+ * mode (TRANS_FADE_OUT steps the fade and SetGone inside the draw) and actors hidden by AI_VISIBLE.
+ *
+ * The actor still has to be inside the anim rect (CScene__DrawInstances), so one beyond it is not drawn: it has
+ * no animation (WentOutOfAnimBounds). An actor whose AI is not running is drawn frozen at its logic pose. The far
+ * band never takes the last half of the per-frame matrix pool, so it cannot starve a gameplay-visible actor drawn
+ * after it. */
+static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDevice, CVector3 *vTCorners)
+{
+	extern CAnimationMtxs AnimationMtxs;
+	CEngineApp	*pApp;
+
+	if (!turok_far_split())
+		return FALSE;
+	pApp = GetApp();
+	if (!(pApp->m_VisualFarClip > pApp->m_FarClip))	/* visual volume not built this frame (drawdist 1) */
+		return FALSE;
+	if (pThis->m_pBoss || CGameObjectInstance__HasTransparency(pThis) || pThis->m_Mode != IDLE_MODE)
+		return FALSE;
+	if (!(isDevice || (pThis->m_AI.m_dwStatusFlags2 & AI_VISIBLE)))
+		return FALSE;
+	if (AnimationMtxs.m_MtxsFree < MATTABLE_MATRICES/2)
+		return FALSE;
+	return		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &pApp->visual_view_bounds_rect)
+			&&	CViewVolume__IsOverlapping(&pApp->visual_view_volume, 8, vTCorners);
+}
+#endif
+
 void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 										 CCacheEntry *pceTextureSetsIndex)
 {
@@ -8866,6 +8904,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	 * order). On a render-only frame the test runs against the interpolated view, so the tick's value
 	 * is put back after the draw. */
 	DWORD _sgVisible = pThis->m_dwFlags & ANIM_INSTANCE_VISIBLE;
+	int farBand = 0, passRect, passVol;   /* far band: drawn for the visual far clip only (see InFarBand) */
 #endif
 	CIndexedSet				isObjectIndex,
 								isGeometry,
@@ -9186,6 +9225,29 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 						CGameObjectInstance__SendAnimEvents(pThis, &isCurrentAnim, mfOrient);
 				}
 
+#ifdef PLATFORM_PORT
+				/* FAR BAND (split policy): the gameplay tests below are evaluated exactly as stock and alone decide
+				 * ANIM_INSTANCE_VISIBLE. An actor that fails them but lies inside the scenery-only VISUAL frustum is
+				 * drawn as well (farBand), without becoming visible: see CGameObjectInstance__InFarBand. */
+				{
+					int gRect = isPlayer
+								|| (		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &view_bounds_rect)
+										&& (isDevice || (pThis->m_AI.m_dwStatusFlags2 & AI_VISIBLE)) );
+					int gVol = gRect
+								&& (isPlayer || CViewVolume__IsOverlapping(&view_volume, 8, isPlayer ? vt_player_corners : vTCorners));
+					farBand = !gVol && CGameObjectInstance__InFarBand(pThis, isDevice, vTCorners);
+					passRect = gRect || farBand;
+					passVol = gVol || farBand;
+				}
+				if (passRect)
+				{
+					if (passVol)
+					{
+						if (farBand)
+							CGameObjectInstance__SetNotVisible(pThis);   /* what stock did here: the actor stays not visible */
+						else
+							CGameObjectInstance__SetVisible(pThis);
+#else
 				// bounds check against view rect
 				if (		isPlayer
 						|| (		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &view_bounds_rect)
@@ -9195,6 +9257,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 					if (isPlayer || CViewVolume__IsOverlapping(&view_volume, 8, isPlayer ? vt_player_corners : vTCorners))
 					{
 						CGameObjectInstance__SetVisible(pThis);
+#endif
 
 						//ASSERT(pThis->m_pceObjectIndex);
 						CIndexedSet__ConstructFromRawData(&isObjectIndex,
@@ -9232,6 +9295,9 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 							if (pThis->pmtDrawMtxs)
 							{
 								// Update head tracking
+#ifdef PLATFORM_PORT
+								if (!farBand)   /* far band: draw the stored head angles, do not step them */
+#endif
 								AI_PerformHeadTracking(pThis);
 
 								isAbsoluteAnim = CGameObjectInstance__IsAbsoluteAnim(pThis, pThis->m_asCurrent.m_nAnim);
@@ -9249,7 +9315,16 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 								// draw shadow before model so model will be in front of shadow
 								// never draw shadow for devices?
 								if (!isDevice && !isPlayer)
+								{
+#ifdef PLATFORM_PORT
+									float fShadowPct = pThis->m_ShadowPercentage;   /* far band: the shadow fade-in ramp is not stepped */
+#endif
 									CGameObjectInstance__DrawShadow(pThis, ppDLP, &vShadowOffset);
+#ifdef PLATFORM_PORT
+									if (farBand)
+										pThis->m_ShadowPercentage = fShadowPct;
+#endif
+								}
 
 								// instance orientation
   								TUROK_MATRIX(ppDLP, &CGameObjectInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
@@ -9337,7 +9412,9 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									 * too far back. Tick state is untouched: only the drawn frame number changes, restored right after. */
 									{ extern float turok_render_alpha(void);
 									  float _a = turok_render_alpha();
-									  if (_a > 0.0f && !GetApp()->m_bPause && !GetApp()->m_bTraining) {   /* a paused/training actor is frozen: Advance returned early, so m_fStep is stale and there is nothing to interpolate */
+									  /* far band: an actor whose AI/anim is not running (sendEvents FALSE) is frozen and its m_fStep is
+									   * stale, so it is drawn at its logic frame (else the pose would wobble by a step every present). */
+									  if (_a > 0.0f && !GetApp()->m_bPause && !GetApp()->m_bTraining && (!farBand || sendEvents)) {   /* a paused/training actor is frozen: Advance returned early, so m_fStep is stale and there is nothing to interpolate */
 									    float _sC = pThis->m_asCurrent.m_fStep, _sB = pThis->m_asBlend.m_fStep;
 									    if (_sC > 0.0f && _ipfC >= _sC) pThis->m_asCurrent.m_cFrame = _ipfC - _sC * (1.0f - _a);
 									    if (_sB > 0.0f && _ipfB >= _sB) pThis->m_asBlend.m_cFrame   = _ipfB - _sB * (1.0f - _a);
@@ -9354,6 +9431,9 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									fx_mode = FXMODE_NONE ;
 
 									// add swoosh edge if a swoosh is active
+#ifdef PLATFORM_PORT
+									if (!farBand)   /* far band: swoosh trails are fx state; a not-visible actor adds none (stock) */
+#endif
 									if (pThis->m_ActiveSwooshes)
 										CFxSystem__CheckForAddingObjectSwooshEdge(&GetApp()->m_FxSystem, pThis, pThis->pmtDrawMtxs) ;
 								}
@@ -9376,6 +9456,10 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 						}
 
 						CIndexedSet__Destruct(&isObjectIndex);
+#ifdef PLATFORM_PORT
+						if (farBand)
+							pThis->pmtDrawMtxs = NULL;   /* stock left it NULL for a not-visible actor (boss node damage reads it) */
+#endif
 					}
 					else
 					{
