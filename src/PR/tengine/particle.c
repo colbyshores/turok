@@ -2760,7 +2760,15 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	if (max(0, (pThis->m_nFrames - cFrame)) < pThis->m_pEffect->m_nFadeOutDelay)
 		alpha = max(0, (alpha*(pThis->m_nFrames - cFrame)))/(pThis->m_pEffect->m_nFadeOutDelay + 1);
 
+#ifdef PLATFORM_PORT
+	/* The visibility fade ends at the far plane the player sees. Under the split policy (draw distance above 1x) that
+	 * is the VISUAL far clip, which the projection and the fog follow; m_FarClip stays the gameplay clip, and fading
+	 * against it gave every particle beyond it alpha 0, so torch flames popped in there, far in front of the fog.
+	 * Otherwise the two are equal (CEngineApp__UpdateVisualFarClip). Alpha is drawing only. */
+	farClip = GetApp()->m_VisualFarClip;
+#else
 	farClip = GetApp()->m_FarClip;
+#endif
 
 	switch (pThis->m_pEffect->m_Visibility)
 	{
