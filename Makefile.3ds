@@ -412,12 +412,19 @@ endif
 	@ls -lh $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
 	@echo "[release] SHA1:"
 	@sha1sum $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
+	@sha1sum $(OUTPUT).cia $(RELEASE_3DSX) > $(BUILD)/release.sha1
 	@echo "============================================================"
 
 # Push the CIA + 3dsx to archive.org. Metadata mirrors the forsaken3ds item
 # (mediatype/collection/creator/subject/description/language). Re-running replaces the
 # files in place at the same URL and keeps prior versions in the item history.
-archive-upload: $(OUTPUT).cia $(RELEASE_3DSX)
+# archive-upload NEVER builds: it uploads exactly what `release` produced and verified. (On 2026-12-17 a version
+# with build prerequisites re-made the 3dsx WITHOUT the RomFS and the CIA with other flags, and published a 1 MB
+# turok.3dsx.) The stamp is written by `release`; any file changed since then fails the check.
+archive-upload:
+	@test -f $(BUILD)/release.sha1 || { echo "[archive] FAIL: no $(BUILD)/release.sha1 - run 'make release' first (archive-upload does not build)"; exit 1; }
+	@sha1sum -c --quiet $(BUILD)/release.sha1 || { echo "[archive] FAIL: artifacts differ from what release produced"; exit 1; }
+	@test $$(stat -c %s $(RELEASE_3DSX)) -gt 8000000 || { echo "[archive] FAIL: $(RELEASE_3DSX) is too small to have the ROM bundled"; exit 1; }
 	@test -x "$(IA)" || { echo "[archive] ERROR: ia CLI not found at $(IA) (override with IA=<path>)"; exit 1; }
 	@echo "[archive] uploading to archive.org/details/$(IA_ITEM) ..."
 	$(IA) upload $(IA_ITEM) $(OUTPUT).cia $(RELEASE_3DSX) \
