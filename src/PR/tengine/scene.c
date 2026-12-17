@@ -1591,7 +1591,7 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 #ifdef PLATFORM_PORT
 			/* pROMInstances[0] is the player; it is decoded by TakeFromROMObjectInstance, which now
 			 * ORDERBYTES m_vPos (component-wise) and m_RotY back to host order. So feed it BIG-ENDIAN
-			 * values: m_WarpPoint.m_vPos is already host-order (swapped at scene.c:463) -> re-swap to
+			 * values: m_WarpPoint.m_vPos is already host-order -> re-swap to
 			 * big; m_RotY is stored big-endian -> decode locally, normalize, re-encode big. Without
 			 * this the player double-swaps to a garbage position -> garbage camera -> world clip-rejects. */
 			{
@@ -2019,7 +2019,7 @@ int CScene__GetObjectTypeFlag(CScene *pThis, int nObjType)
 
 	/* PORT: the Object Types block is a big-endian WORD array consumed RAW; on a little-endian host
 	 * the reverse lookup (object index -> logical type) for simple/static instances returns a byte-
-	 * swapped type, so AI_IsPickup() fails -> SIMPLE_FLAG_VISIBLE is never set (romstruc.c:1336) ->
+	 * swapped type, so AI_IsPickup() fails -> SIMPLE_FLAG_VISIBLE is never set ->
 	 * item PICKUPS never draw. (Sibling of the LookupObjectType fix.) ORDERBYTES = identity off-port. */
 	return ORDERBYTES(objectTypes[nObjType]);
 }
@@ -2946,7 +2946,7 @@ static unsigned long s_isQueueSum   = 0;   /* queued via CScene__TryAddTranspare
 static unsigned long s_isKillSum    = 0;   /* CGameObjectInstance__WentOutOfAnimBounds actually called */
 static int s_isCensusEnabled = -1;
 
-static int instscan_env_on(const char *name)
+static int scene_env_on(const char *name)
 {
 	extern char *getenv(const char*);
 	char *v = getenv(name);
@@ -2981,7 +2981,7 @@ static void instscan_instr_init(void)
 	extern int atexit(void (*)(void));
 	if (s_isCensusEnabled < 0)
 	{
-		s_isCensusEnabled = instscan_env_on("TUROK_INSTSCAN_CENSUS");
+		s_isCensusEnabled = scene_env_on("TUROK_INSTSCAN_CENSUS");
 		if (s_isCensusEnabled) atexit(instscan_census_atexit);
 	}
 }
@@ -3029,7 +3029,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 			/* Both arms of the anim test below opened with this exact expression, so it is evaluated
 			 * once per instance either way; hoisting it above the arms keeps that count and leaves one
 			 * copy of the inlined body instead of two. Both halves are pure field reads —
-			 * CBoundsRect__IsOverlapping (romstruc.h:201) and CScene__IsActive (scene.c:131) — so the
+			 * CBoundsRect__IsOverlapping and CScene__IsActive — so the
 			 * hoist cannot reorder a side effect. Worth doing here and not elsewhere: the PMU pass put
 			 * 27-39% of cycles in instruction-fetch stalls (docs/perf/PMU_COUNTERS_2026-12.md), so this
 			 * instance loop is competing for I-cache, and it is one of the hottest loops in the frame. */
@@ -3536,7 +3536,7 @@ void CScene__SetUpActiveFlags(CScene *pThis, CUnindexedSet *pusAnimInstances)
  * collision or static events: (ih.m_pEA != NULL) && (AI_TYPE_COLLISION || STATIC_INSTANCE_HASEVENTS).
  * The attribute/flag half of that predicate is fixed at grid-section decompression time and is never
  * mutated afterwards: m_pEA and the STATIC_INSTANCE_HASEVENTS bit of m_dwFlags are written only by
- * CGameStaticInstance__TakeFromROM* during decompression (romstruc.c:2219/2292 and 2345/2391) and no
+ * CGameStaticInstance__TakeFromROM* during decompression and no
  * runtime code clears them (grep STATIC_INSTANCE_HASEVENTS / m_pEA= / m_dwFlags= for statics), so the
  * set of slots that can EVER pass is exactly the set that passes at decompression. We precompute that
  * ordered slot list once per grid section and, on later builds, touch only those slots -- still
@@ -3596,13 +3596,6 @@ static void collscan_reset(void)
 }
 
 #ifdef SCENE_HOST_DIAG
-static int collscan_env_on(const char *name)
-{
-	extern char *getenv(const char*);
-	char *v = getenv(name);
-	return (v && *v && *v != '0');
-}
-
 static void collscan_census_atexit(void)
 {
 	extern int fprintf(void*, const char*, ...);
@@ -3625,9 +3618,9 @@ static void collscan_instr_init(void)
 	extern int atexit(void (*)(void));
 	if (s_csOracleEnabled < 0)
 	{
-		s_csOracleEnabled  = collscan_env_on("TUROK_COLLSCAN_ORACLE");
-		s_csStatsEnabled   = collscan_env_on("TUROK_COLLSCAN_STATS");
-		s_csSelfTest       = collscan_env_on("TUROK_COLLSCAN_SELFTEST");
+		s_csOracleEnabled  = scene_env_on("TUROK_COLLSCAN_ORACLE");
+		s_csStatsEnabled   = scene_env_on("TUROK_COLLSCAN_STATS");
+		s_csSelfTest       = scene_env_on("TUROK_COLLSCAN_SELFTEST");
 		if (s_csOracleEnabled) atexit(collscan_oracle_atexit);
 		if (s_csStatsEnabled)  atexit(collscan_census_atexit);
 	}
@@ -3637,7 +3630,7 @@ static void collscan_instr_init(void)
 /* Evaluate the static predicate for one grid section and append matches (ascending slot order) to the
  * caller's collision / static-events output arrays. useFull!=0 scans every slot 0..nStatInsts-1 (the
  * original full scan); otherwise it scans only cand[0..nCand-1]. Predicate and appends are identical to
- * the original loop (scene.c:3981-3996). */
+ * the original loop. */
 static void collscan_statics(CScene *pThis, CGameStaticInstance *staticInstances, int nStatInsts,
 							const int *cand, int nCand, int useFull,
 							CInstanceHdr **collOut, int *pNColl, int collCap,
@@ -5000,7 +4993,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 						pd->y = (float) pv->v.ob[1];
 						pd->z = (float) pv->v.ob[2];
 						/* raw 10.5 texcoord; the material's tex_scale carries the RSP multiplier
-						 * (the gSPTexture at textload.c:556 uses width*384 for the sky). */
+						 * (the gSPTexture in CTextureLoader__LoadTexture uses width*384 for the sky). */
 						pd->u = (float) pv->v.tc[0];
 						pd->v = (float) pv->v.tc[1];
 						pd->rgba[0] = pv->v.cn[0];

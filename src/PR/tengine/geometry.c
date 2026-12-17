@@ -741,7 +741,7 @@ BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 #ifdef PLATFORM_PORT
 /////////////////////////////////////////////////////////////////////////////
 //
-// GBI-free S2 — build a backend-agnostic TGfxMaterial from a section.
+// Build a backend-agnostic TGfxMaterial from a section.
 //
 // This does NOT re-derive the combine/render choice. CGeometry__SetCombineMode /
 // SetRenderMode have ALREADY run inside DrawSection's decision tree and left the chosen
@@ -753,7 +753,7 @@ BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 // m_pFormat supplies the mip/TRILERP LOD (MM16RGBA). The AA vs RA blender
 // word collapses: neither PICA200 nor our GL path does N64 coverage AA (spec §3).
 //
-// GBI-free S2 — combine-mode selector table. Built from the game's OWN G_CC_* macros using
+// Combine-mode selector table. Built from the game's OWN G_CC_* macros using
 // the same token-paste trick gDPSetCombineMode uses (G_CCMUX_##tok / G_ACMUX_##tok), so the
 // 16 selectors per row can never drift from geometry.h/gbi.h. Indexed 1:1 with TGfxCombine.
 #define TUROK_CC_ROW(p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15)	\
@@ -837,7 +837,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	}
 	pOut->prim_lod = hasTexture ? (BYTE) pTexInfo->m_pFormat->m_Effect : 0;
 
-	/* GBI-free S2 — fx_mode census (TUROK_NATIVE_FXLOG=1). Falsifiable evidence that the fx
+	/* fx_mode census (TUROK_NATIVE_FXLOG=1). Falsifiable evidence that the fx
 	 * colours are actually published instead of ASSUMED: it prints, per fx_mode, how many sections
 	 * per frame carried it and how far the published prim/env moved from the cart defaults the
 	 * material used to be built from (a non-zero delta is the effect the native path used to lose). */

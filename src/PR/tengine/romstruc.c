@@ -36,7 +36,7 @@
 #include "pickup.h"
 #include "hedtrack.h"
 
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
+/* Matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
@@ -4641,13 +4641,14 @@ int g_turok_cur_node = -1;
  * which adds the player, the RNG seed, game_frame_number and the cart cache LRU list and prints one line to stderr:
  *   [statehash] p=<present> gf=<game_frame_number> rng=<seed> n=<instances> crc=<hex>
  * Floats are hashed by bit pattern, so any one-ulp divergence shows. Draw order is deterministic. */
-extern char *getenv(const char *); extern int atoi(const char *);
+static const char *turokGetenv(const char *name) { extern char *getenv(const char *); return getenv(name); }
+extern int atoi(const char *);
 static int          g_sh_on = -1;
 static unsigned     g_sh_crc, g_sh_n;
 static unsigned     g_sh_tab[256];
 static void sh_init(void)
 {
-    const char *e = getenv("TUROK_STATEHASH"); unsigned i, j, c;
+    const char *e = turokGetenv("TUROK_STATEHASH"); unsigned i, j, c;
     g_sh_on = (e && atoi(e) > 0);
     for (i = 0; i < 256; i++) { c = i; for (j = 0; j < 8; j++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1; g_sh_tab[i] = c; }
     g_sh_crc = 0xFFFFFFFFu;
@@ -6610,12 +6611,11 @@ static void TurokAnimCensusReport(void)
 
 static void TurokAnimCensusInit(void)
 {
-	extern char *getenv(const char *name);
 	extern int atexit(void (*func)(void));
 
 	if (s_iAnimCensus < 0)
 	{
-		s_iAnimCensus = (getenv("TUROK_ANIM_CENSUS") != NULL) ? 1 : 0 ;
+		s_iAnimCensus = (turokGetenv("TUROK_ANIM_CENSUS") != NULL) ? 1 : 0 ;
 		if (s_iAnimCensus)
 			atexit(TurokAnimCensusReport);
 	}
