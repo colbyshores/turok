@@ -1949,6 +1949,36 @@ static struct
 unsigned long g_partMemoHits, g_partMemoMisses;   /* diag counters: requests skipped / performed */
 #endif
 
+#ifdef PLATFORM_PORT
+/* FAR BAND for particles (split policy, draw distance above 1x): a particle outside the gameplay view rect/volume
+ * but inside the VISUAL frustum is drawn too. CParticle__Draw writes m_cFrame (a run-once effect is ended early,
+ * which ends the particle), m_nRandomFrame and m_cAnimFrame, so those are put back: the draw changes no state.
+ * The stock test and its swoosh branch below run unchanged. Particles only exist inside the anim rect. */
+static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache *pCache, CROMBounds *pBounds)
+{
+	CEngineApp	*pApp = GetApp();
+	float		cFrame;
+	int			cAnimFrame, nRandomFrame;
+
+	if (!turok_far_split() || !(pApp->m_VisualFarClip > pApp->m_FarClip))
+		return;
+	if (		CBoundsRect__IsOverlappingBounds(&view_bounds_rect, pBounds)
+			&& CViewVolume__IsOverlappingBounds(&view_volume, pBounds) )
+		return;   /* drawn by the stock test */
+	if (		!CBoundsRect__IsOverlappingBounds(&pApp->visual_view_bounds_rect, pBounds)
+			|| !CViewVolume__IsOverlappingBounds(&pApp->visual_view_volume, pBounds) )
+		return;
+
+	cFrame = pParticle->m_cFrame;
+	cAnimFrame = pParticle->m_cAnimFrame;
+	nRandomFrame = pParticle->m_nRandomFrame;
+	CParticle__Draw(pParticle, ppDLP, pCache);
+	pParticle->m_cFrame = cFrame;
+	pParticle->m_cAnimFrame = cAnimFrame;
+	pParticle->m_nRandomFrame = nRandomFrame;
+}
+#endif
+
 void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 {
 	CParticle		*pParticle;
@@ -1996,6 +2026,9 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 			bounds.m_vMin.z = pParticle->ah.ih.m_vPos.z - diagD2;
 			bounds.m_vMax.z = pParticle->ah.ih.m_vPos.z + diagD2;
 
+#ifdef PLATFORM_PORT
+			CParticle__DrawFarBand(pParticle, ppDLP, pThis->m_pCache, &bounds);
+#endif
 			// draw particle if visible, if not visible, still add swooshes
 			if (		CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &bounds)
 					&& CViewVolume__IsOverlappingBounds(&view_volume, &bounds) )

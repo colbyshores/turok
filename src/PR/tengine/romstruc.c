@@ -1663,6 +1663,20 @@ void CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis)
 
 }
 
+#ifdef PLATFORM_PORT
+/* FAR BAND for simple instances (pickups, warps, morphs): CGameSimpleInstance__DrawFarBand runs the normal draw
+ * against the VISUAL frustum instead of the gameplay rects, with no Advance and no morph phase step, so a pickup
+ * the pushed-back fog shows is drawn without moving any game state. */
+static BOOL s_bSimpleFarBand = FALSE;
+#define SIMPLE_ANIM_RECT	(s_bSimpleFarBand ? &GetApp()->visual_view_bounds_rect : &anim_bounds_rect)
+#define SIMPLE_VIEW_RECT	(s_bSimpleFarBand ? &GetApp()->visual_view_bounds_rect : &view_bounds_rect)
+#define SIMPLE_VIEW_VOLUME	(s_bSimpleFarBand ? &GetApp()->visual_view_volume : &view_volume)
+#else
+#define SIMPLE_ANIM_RECT	(&anim_bounds_rect)
+#define SIMPLE_VIEW_RECT	(&view_bounds_rect)
+#define SIMPLE_VIEW_VOLUME	(&view_volume)
+#endif
+
 void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 										 CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
@@ -1683,17 +1697,17 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 		  && (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) )
 		return ;
 
-	if (CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pThis->m_Bounds))
+	if (CBoundsRect__IsOverlappingBounds(SIMPLE_ANIM_RECT, &pThis->m_Bounds))
 	{
 #ifdef PLATFORM_PORT
-		if (g_turok_logic_tick)   /* SIMGATE: pickups, warps and morphs advance (and emit particles) on logic ticks only */
+		if (g_turok_logic_tick && !s_bSimpleFarBand)   /* SIMGATE: pickups, warps and morphs advance (and emit particles) on logic ticks only */
 #endif
 		CGameSimpleInstance__Advance(pThis);
 
-		if (    (CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pThis->m_Bounds))
+		if (    (CBoundsRect__IsOverlappingBounds(SIMPLE_VIEW_RECT, &pThis->m_Bounds))
 			  && (pThis->m_wFlags & SIMPLE_FLAG_VISIBLE) )
 		{
-			if (CViewVolume__IsOverlappingBounds(&view_volume, &pThis->m_Bounds))
+			if (CViewVolume__IsOverlappingBounds(SIMPLE_VIEW_VOLUME, &pThis->m_Bounds))
 			{
 				CGameSimpleInstance__CalculateOrientationMatrix(pThis);
 
@@ -1766,7 +1780,7 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							 * once per PRESENT (2x at 60 fps / 30 Hz) instead of once per tick. Render-only presents pass
 							 * increment 0: the mesh is still (re)written for this present's parity buffer at the current
 							 * phase (CGeometry__Morph), the phase just does not advance. Tick presents are unchanged. */
-							CGeometry__MorphInc(&pThis->m_Geometry, 0, (g_turok_logic_tick && !GetApp()->m_bPause) ? pThis->m_MorphInc : 0.0f);   /* MiniMax: Advance returns before refreshing m_MorphInc while paused, so a paused tick would re-apply the last one */
+							CGeometry__MorphInc(&pThis->m_Geometry, 0, (g_turok_logic_tick && !GetApp()->m_bPause && !s_bSimpleFarBand) ? pThis->m_MorphInc : 0.0f);   /* MiniMax: Advance returns before refreshing m_MorphInc while paused, so a paused tick would re-apply the last one */
 #else
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, pThis->m_MorphInc);
 #endif
@@ -1794,6 +1808,19 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 		}
 	}
 }
+
+#ifdef PLATFORM_PORT
+void CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
+												  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
+{
+	CVector3	vPos = pThis->ah.ih.m_vPos;   /* CalculateOrientationMatrix clamps m_vPos to WORLD_LIMIT: put it back */
+
+	s_bSimpleFarBand = TRUE;
+	CGameSimpleInstance__Draw(pThis, ppDLP, pCache, pceTextureSetsIndex);
+	s_bSimpleFarBand = FALSE;
+	pThis->ah.ih.m_vPos = vPos;
+}
+#endif
 
 void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 {
@@ -8904,7 +8931,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	 * order). On a render-only frame the test runs against the interpolated view, so the tick's value
 	 * is put back after the draw. */
 	DWORD _sgVisible = pThis->m_dwFlags & ANIM_INSTANCE_VISIBLE;
-	int farBand = 0, passRect, passVol;   /* far band: drawn for the visual far clip only (see InFarBand) */
 #endif
 	CIndexedSet				isObjectIndex,
 								isGeometry,
@@ -8916,6 +8942,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	void						*pbNodes;
 	CCacheEntry				*pceGeometry;
 	BOOL						isPlayer, isDevice, isAbsoluteAnim, isAlive, better, sendEvents;
+	BOOL						inViewRect, inView, farBand = FALSE;
 	CVector3					vTCorners[8],
 								vDelta,
 								vShadowOffset;
@@ -9225,39 +9252,26 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 						CGameObjectInstance__SendAnimEvents(pThis, &isCurrentAnim, mfOrient);
 				}
 
-#ifdef PLATFORM_PORT
-				/* FAR BAND (split policy): the gameplay tests below are evaluated exactly as stock and alone decide
-				 * ANIM_INSTANCE_VISIBLE. An actor that fails them but lies inside the scenery-only VISUAL frustum is
-				 * drawn as well (farBand), without becoming visible: see CGameObjectInstance__InFarBand. */
-				{
-					int gRect = isPlayer
+				// bounds check against view rect
+				inViewRect =	isPlayer
 								|| (		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &view_bounds_rect)
 										&& (isDevice || (pThis->m_AI.m_dwStatusFlags2 & AI_VISIBLE)) );
-					int gVol = gRect
-								&& (isPlayer || CViewVolume__IsOverlapping(&view_volume, 8, isPlayer ? vt_player_corners : vTCorners));
-					farBand = !gVol && CGameObjectInstance__InFarBand(pThis, isDevice, vTCorners);
-					passRect = gRect || farBand;
-					passVol = gVol || farBand;
-				}
-				if (passRect)
-				{
-					if (passVol)
-					{
-						if (farBand)
-							CGameObjectInstance__SetNotVisible(pThis);   /* what stock did here: the actor stays not visible */
-						else
-							CGameObjectInstance__SetVisible(pThis);
-#else
-				// bounds check against view rect
-				if (		isPlayer
-						|| (		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &view_bounds_rect)
-								&& (isDevice || (pThis->m_AI.m_dwStatusFlags2 & AI_VISIBLE)) ) )
-				{
-					// bounds check against view volume
-					if (isPlayer || CViewVolume__IsOverlapping(&view_volume, 8, isPlayer ? vt_player_corners : vTCorners))
-					{
-						CGameObjectInstance__SetVisible(pThis);
+				// bounds check against view volume
+				inView = inViewRect && (isPlayer || CViewVolume__IsOverlapping(&view_volume, 8, isPlayer ? vt_player_corners : vTCorners));
+#ifdef PLATFORM_PORT
+				/* far band: drawn for the visual far clip only, never visible (see CGameObjectInstance__InFarBand) */
+				farBand = !inView && CGameObjectInstance__InFarBand(pThis, isDevice, vTCorners);
 #endif
+				if (inViewRect || farBand)
+				{
+					if (inView || farBand)
+					{
+#ifdef PLATFORM_PORT
+						if (farBand)
+							CGameObjectInstance__SetNotVisible(pThis);
+						else
+#endif
+						CGameObjectInstance__SetVisible(pThis);
 
 						//ASSERT(pThis->m_pceObjectIndex);
 						CIndexedSet__ConstructFromRawData(&isObjectIndex,

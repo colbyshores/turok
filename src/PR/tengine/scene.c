@@ -4928,10 +4928,10 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 #ifdef PLATFORM_PORT
 	/* ---- scenery-only extra band (split policy) -----------------------------------------------
 	 * When the split policy is active and the slider is above 1x, the VISUAL far clip reaches grids
-	 * beyond the gameplay rect. Draw ONLY static scenery from those extra-band grids: statics are
+	 * beyond the gameplay rect. Draw static scenery from those extra-band grids: statics are
 	 * side-effect free (CGameStaticInstance__Draw emits geometry only). Simple instances (pickups/warps)
-	 * are NOT touched here — they advance inside CGameSimpleInstance__Draw gated by the GAMEPLAY
-	 * anim_bounds_rect, so gameplay state is unchanged. Grids that overlap the gameplay rect are skipped
+	 * go through CGameSimpleInstance__DrawFarBand, which draws without advancing them (their normal
+	 * draw advances them), so gameplay state is unchanged. Grids that overlap the gameplay rect are skipped
 	 * (already walked by the loop above), so every near object is accepted by exactly one test and drawn
 	 * exactly once; extra-band statics are drawn once. The gameplay loop above is byte-identical to
 	 * baseline, so at drawdist 1 (visual == gameplay) this whole block is skipped and nothing changes. */
@@ -4943,6 +4943,8 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		CIndexedSet		 isGridSectionsV, isGridSectionV;
 		void			*pbStaticV;
 		CGameStaticInstance *staticsV, *pInstV;
+		CGameSimpleInstance *simplesV, *pSimpV;
+		int				 cSimpV, nSimpV;
 		CBoundsRect		*pBR;
 		float			 xc2, zc2;
 
@@ -5041,6 +5043,27 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 					}
 				}
 				CUnindexedSet__Destruct(&usStaticInstances);
+
+				/* Simple instances (pickups, warps, morphs) through the no-advance far draw, which tests the visual
+				 * frustum itself. Exactly-once: skipped when the near pass's draw admitted it (grid in the gameplay
+				 * query AND the anim rect, view rect and view volume tests of CGameSimpleInstance__Draw). Translucent
+				 * simples are left out: the transparent pass draws through CGameSimpleInstance__Draw, which advances. */
+				CUnindexedSet__ConstructFromRawData(&usSimpleInstances, CIndexedSet__GetBlock(&isGridSectionV, 1), FALSE);
+				simplesV = CUnindexedSet__GetBasePtr(&usSimpleInstances);
+				nSimpV = CUnindexedSet__GetBlockCount(&usSimpleInstances);
+				for (cSimpV=0; cSimpV<nSimpV; cSimpV++)
+				{
+					pSimpV = &simplesV[cSimpV];
+					if ((pSimpV->m_wFlags & (SIMPLE_FLAG_GONE | SIMPLE_FLAG_TRANSPARENCY)) || !CScene__IsActive(pThis, pSimpV))
+						continue;
+					if (    CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, &view_bounds_rect)
+						 && CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pSimpV->m_Bounds)
+						 && CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pSimpV->m_Bounds)
+						 && CViewVolume__IsOverlappingBounds(&view_volume, &pSimpV->m_Bounds))
+						continue;
+					CGameSimpleInstance__DrawFarBand(pSimpV, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+				}
+				CUnindexedSet__Destruct(&usSimpleInstances);
 			}
 			CIndexedSet__Destruct(&isGridSectionV);
 		}

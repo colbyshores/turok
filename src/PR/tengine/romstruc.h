@@ -514,6 +514,10 @@ void		CGameSimpleInstance__TakeFromROMSimpleInstance(CGameSimpleInstance *pThis,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
 void		CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 											  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
+#ifdef PLATFORM_PORT
+void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
+													  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
+#endif
 CQuatern CGameSimpleInstance__GetAimRotation(CGameSimpleInstance *pThis);
 
 #endif	// !WIN32
