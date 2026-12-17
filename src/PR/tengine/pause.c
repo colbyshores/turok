@@ -925,9 +925,8 @@ void CPause__InitPolygon(Gfx **ppDLP)
  *
  * ⇒ the iter-292 stage (TGFX_PRIM_TRIS, pixel-space verts, replay under the interpreter's live MP)
  * was never falsified; the question "does the marker replay" is still OPEN and now measurable on a
- * scene that contains the draw. Do that before gating: `TUROK_BARLOG=1` prints the bar's rect per
- * emit, `TUROK_BARALPHA=255` is the "does this draw own pixels" lever, and the scene table's
- * `pause` row is now frame 200 / max 300 (tools/golden_capture.sh).
+ * scene that contains the draw. Do that before gating: `TUROK_BARALPHA=255` is the "does this draw own
+ * pixels" lever, and the scene table's `pause` row is now frame 200 / max 300 (tools/golden_capture.sh).
  * (vault: 30-architecture/patterns/a-byte-identical-pair-falsifies-nothing-unless-the-arms-render-
  * differently.md + docs/gbi-free/findings/the-golden-map-scene-does-not-contain-the-map.md) */
 
@@ -1127,7 +1126,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	polyvertex++ ; 
 
 #ifdef PLATFORM_PORT
-	/* ★ P5 SCENE-OWNERSHIP PROBES (iter 312) — both default OFF, capture-only.
+	/* ★ P5 SCENE-OWNERSHIP PROBE (iter 312) — default OFF, capture-only.
 	 * `TUROK_BARALPHA=<0..255>` overwrites the bar's vertex alpha. Every vertex written above sets
 	 * `cn[3] = 0` and the bar's render mode (G_RM_XLU_SURF, set by a DIRECT gDPSetRenderMode in
 	 * CPause__InitPolygon) blends with the input alpha, so alpha 0 should paint nothing. Forcing it
@@ -1136,31 +1135,18 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	 * differently.md). MEASURED at capture frame 200 (the pose the `pause` golden scene now uses):
 	 * mae 0.81 / bad_pct 2.33 % vs the alpha-0 frame — the bar is real and owns pixels. At the old
 	 * frame 90 the same lever is byte-identical — because that frame contains no pause overlay at
-	 * all (findings/the-pause-golden-scene-was-a-world-frame.md).
-	 * `TUROK_BARLOG=1` prints the bar's rect + vertex alpha per emit, and — the datum iter 292 could
-	 * not get on a bar-less frame — how many emits there are. */
+	 * all (findings/the-pause-golden-scene-was-a-world-frame.md). */
 	{
 		extern char *getenv(const char *) ;
 		extern int atoi(const char *) ;
-		extern int fprintf(void *, const char *, ...) ;
-		extern void *stderr ;
-		static int s_pb = -1 ;
-		if (s_pb < 0) s_pb = getenv("TUROK_BARLOG") ? 1 : 0 ;
+		const char *ba = getenv("TUROK_BARALPHA") ;
+		if (ba)
 		{
-			const char *ba = getenv("TUROK_BARALPHA") ;
-			if (ba)
-			{
-				int av = atoi(ba) ;
-				int k ;
-				for (k = 0; k < polyvertex; k++)
-					vtxs[k].v.cn[3] = av ;
-			}
+			int av = atoi(ba) ;
+			int k ;
+			for (k = 0; k < polyvertex; k++)
+				vtxs[k].v.cn[3] = av ;
 		}
-		if (s_pb)
-			fprintf(stderr, "[pausebar] poly=%d v0=(%.1f,%.1f) v7=(%.1f,%.1f) rect=(%.1f,%.1f %.1fx%.1f) a=%.2f\n",
-				(int) polyvertex, (double) vtxs[0].v.ob[0], (double) vtxs[0].v.ob[1],
-				(double) vtxs[7].v.ob[0], (double) vtxs[7].v.ob[1],
-				(double) x, (double) y, (double) w, (double) h, (double) a) ;
 	}
 #endif
 	/* ★ P5 (iter 313) — the bar's native transport: stage the SAME 18 triangles through
@@ -1171,8 +1157,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	 * state literally (`TGFX_CC_SHADE`: rgb+a from the per-vertex cn; `TGFX_RM_XLU_SURF`: the exact
 	 * mode CPause__InitPolygon sets with a DIRECT gDPSetRenderMode, which never goes through
 	 * CGeometry__SetRenderMode, so `current_render_mode` is stale here and must not be copied).
-	 * The gate is S10 (2-D / menus). If the stage declines (no native backend) the GBI emit below
-	 * is the fallback, exactly as every other converted file does. */
+	 * The gate is S10 (2-D / menus). */
 #ifdef PLATFORM_PORT
 	{
 		static const unsigned char barTris[18][3] =
@@ -1181,20 +1166,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 			{4,5,8},{5,9,8}, {5,6,9},{6,10,9}, {6,7,10},{7,11,10},
 			{8,9,12},{9,13,12}, {9,10,13},{10,14,13}, {10,11,14},{11,15,14}
 		} ;
-		static int s_pb_nat = -1 ;
-		uint32_t pidx = 0 ;
 
-		if (s_pb_nat < 0)
-			s_pb_nat = 1 ;
-		/* Capture-only control for the A/B (the vault's "a byte-identical pair falsifies nothing"
-		 * rule): force the bar back onto its GBI emit on the SAME native arm, so `all` vs
-		 * `all + TUROK_PAUSEBAR_GBI=1` isolates exactly this draw's contribution. Default off. */
-		{
-			extern char *getenv(const char *) ;
-			if (getenv("TUROK_PAUSEBAR_GBI")) s_pb_nat = 0 ;
-		}
-
-		if (s_pb_nat)
 		{
 			TGfxVtxDyn		dv[54] ;
 			TGfxMaterial	pmat ;
@@ -1249,27 +1221,8 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 			/* gf: InitPolygon CLEARS G_FOG (:1643) and re-sets only SHADE|SHADING_SMOOTH
 			 * (:1644), so the bar never fogs — gf=0, NOT the frame base's fog-gate value. */
 			ds.gf = 0;
-
-			pidx = tgfx_native_stage_dyn_state(dv, 54, &pmat, TGFX_PRIM_TRIS, &ds) ;
-			{
-				extern char *getenv(const char *) ;
-				if (getenv("TUROK_PAUSEBARLOG"))
-				{
-					extern int fprintf(void *, const char *, ...) ;
-					extern void *stderr ;
-					fprintf(stderr, "[pausebar] native stage idx=%u nv=54 rect=(%.1f,%.1f %.1fx%.1f)\n",
-					        (unsigned) pidx, (double) x, (double) y, (double) w, (double) h) ;
-				}
-			}
+			tgfx_native_stage_dyn_state(dv, 54, &pmat, TGFX_PRIM_TRIS, &ds) ;
 		}
-		if (pidx != 0)
-		{
-		}
-		else
-#endif
-	{
-	}
-#ifdef PLATFORM_PORT
 	}
 #endif
 }
