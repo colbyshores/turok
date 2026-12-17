@@ -113,7 +113,6 @@ static char	text_options[] = {"optionen"} ;
 static char	text_keys[] = {"schl/ssel"} ;
 
 static char	text_load[] = {"spiel laden"} ;
-//static char	text_nextlevel[] = {"n<chster level"} ;	//a.
 static char	text_entercheat[] = {"cheat eingeben"} ;
 static char	text_cheatmenu[] = {"cheat men/"} ;		//u.
 static char	text_restart[] = {"spiel neu starten"} ;
@@ -291,12 +290,6 @@ void CPause__Construct(CPause *pThis)
 			pause_vtxs[e][i].v.cn[3] = 255;
 		}
 	}
-
-
-	// Allocate and setup pointer to title screen data
-	//pThis->m_pPauseScreen = (UINT16 *)PauseScreen ;		// Pointer to title screen data
-	//pThis->m_pPauseScreenArrow = (UINT16 *)Arrow ;		// Pointer to arrow data
-
 }
 
 

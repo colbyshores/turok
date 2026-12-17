@@ -306,17 +306,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 			pThis->m_vVelocity.y = (pThis->ih.m_vPos.y - startYPos)/dt;
 	}
 
-/*
-	if (pThis == &CEngineApp__GetPlayer(GetApp())->ah)
-	{
-		osSyncPrintf("-- collision done -- its:%d, cols:%d, pos(%f,%f,%f)\n\n",
-			cIteration,
-			cCollision,
-			pThis->ih.m_vPos.x,
-			pThis->ih.m_vPos.y,
-			pThis->ih.m_vPos.z);
-	}
-*/
 	return cCollision;
 }
 

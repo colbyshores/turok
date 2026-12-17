@@ -133,7 +133,6 @@ void BootEntry(void)
 	while ( TransferLength-- )
 	{
 		*ptr++=0x0;
-		// *ptr++=0xc9;		// ?
 	}
 
 	boot();

@@ -270,7 +270,6 @@ void CAIDynamic__ResetRegenerate(CAIDynamic *pThis, CEnemyAttributes *pEA)
 		else
 			pThis->m_dwStatusFlags &= ~AI_REGENERATEINTERANIM;
 
-//		pThis->m_cRegenerateAppearance = APPEARANCE_LENGTH;		// start off transparent
 		pThis->m_cRegenerateAppearance = 0.0;
 		pThis->m_cRegenerateAppearanceWhite = 0.0;
 		pThis->m_dwStatusFlags &= ~AI_REGENERATE;

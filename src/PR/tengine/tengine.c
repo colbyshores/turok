@@ -260,9 +260,6 @@ void mainproc(void *pArg);
 // the main thread is started.
 /////////////////////////////////////////////////////////////////////////////
 
-// necessary for RSP tasks:
-//u64 dram_stack[SP_DRAM_STACK_SIZE64];	// used for matrix stack
-
 
 static OSThread	idleThread;
 static OSThread	mainThread;
@@ -1759,14 +1756,6 @@ void CEngineApp__DoFlash(CEngineApp *pThis, u8 Flash, u8 FlashDec)
 			CScene__DoSoundEffect(&pThis->m_Scene,
 										  Sound, 1,
 										  pPlayer, &pPlayer->ah.ih.m_vPos, 0);
-		}
-		else
-		{
-/*
-	CScene__DoSoundEffect(&pThis->m_Scene,
-								  SOUND_HUMAN_EFFORTINJURY_GRUNT_1, 1,
-								  pPlayer, &pPlayer->ah.ih.m_vPos);
-*/
 		}
 	}
 }

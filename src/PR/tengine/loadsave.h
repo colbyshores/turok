@@ -44,13 +44,6 @@ enum SaveMemorySelections
 	SAVEMEMORY_EXIT,
 	SAVEMEMORY_END_SELECTION
 } ;
-/*
-enum SavePasswordSelections
-{
-	SAVEPASSWORD_EXIT,
-	SAVEPASSWORD_END_SELECTION
-} ;
-*/
 enum SaveTypes
 {
 	SAVE_MEMORYCARD,

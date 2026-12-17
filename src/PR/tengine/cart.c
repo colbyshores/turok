@@ -645,7 +645,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
    {
       // DON'T clear target address pointer!  This way it can continue using
 		// old data until new data comes back
-      //*ppceTarget = NULL;
 
 		// ROM address and length should be 2 byte aligned for DMA operation
 		if (rLength & 0x1)
@@ -1075,7 +1074,6 @@ void CCartCache__PrintMemory(CCartCache *pThis)
 DWORD CMP_GetDecompressedSize(void *pCompressedData)
 {
 
-	//return (DWORD) (BIGENDIANL(((RNC_fileptr)pCompressedData)->UncompressedSize));
 #if defined(PLATFORM_PORT)
 	/* The RNC unpacked-size field (DWORD at offset 4) is BIG-ENDIAN. On N64 the raw read below is
 	 * correct; on a little-endian host it byte-swaps to a multi-GB bogus size → the decompress alloc

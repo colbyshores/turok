@@ -729,7 +729,6 @@ void UpdateCFXVolume(INT32 channel)
 				}
 
 				pSound->Vol	= SF2FLOAT(pChannel->VolEnv.m_MaxValue) * pChannel->VolCalc.RawValue;
-				//pSound->MaxVol = pSound->Vol;   // 10/2
 				SetChannel(channel);
 				alSndpSetVol(Sndp, pSound->Vol*__GlobalSFXscalar);
 			}
@@ -1005,8 +1004,6 @@ void DoAmbientSounds()
 				CScene__DoSoundEffect(&GetApp()->m_Scene, pSoundList->SoundNum[s], 0, NULL, &AW.Ears.vPos, rand_type);
 		}
 	}
-
-	//audio_ambient_flags = 0;	// clear flag
 }
 
 /*****************************************************************************

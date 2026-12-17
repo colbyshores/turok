@@ -2282,9 +2282,7 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 			}
 			else
 			{
-/*				if (GetApp()->m_dwCheatFlags & CHEATFLAG_BIGENEMYMODE)
-					CMtxF__PreMultScale(mfBoundsOrient, xzs*pThis->m_vScale.x*3, ys*pThis->m_vScale.y*3, xzs*pThis->m_vScale.z*3) ;
-				else*/ if (GetApp()->m_dwCheatFlags & CHEATFLAG_TINYENEMYMODE)
+				if (GetApp()->m_dwCheatFlags & CHEATFLAG_TINYENEMYMODE)
 					CMtxF__PreMultScale(mfBoundsOrient, xzs*pThis->m_vScale.x*0.40f, ys*pThis->m_vScale.y*0.40f, xzs*pThis->m_vScale.z*0.40f) ;
 				else
 					CMtxF__PreMultScale(mfBoundsOrient, xzs*pThis->m_vScale.x, ys*pThis->m_vScale.y, xzs*pThis->m_vScale.z) ;
@@ -6382,10 +6380,6 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 			return CGameObjectInstance__GetTurokModelIndex(pThis, nNode) ;
 
 		case AI_OBJECT_DEVICE_PORTAL:
-
-				//cMorph += frame_increment*((1.0/FRAME_FPS)*PORTAL_IDLE_SPEED*(PORTAL_MORPH_FRAMES/10.0));
-			//	if (cMorph >= PORTAL_MORPH_FRAMES)
-			//		cMorph -= PORTAL_MORPH_FRAMES;
 
 			CGeometry__MorphInc(&pThis->m_Geometry, 0, frame_increment*((1.0f/FRAME_FPS)*PORTAL_IDLE_SPEED*(PORTAL_MORPH_FRAMES/10.0f)));
 			return even_odd;

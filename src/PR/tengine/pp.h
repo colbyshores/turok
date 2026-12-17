@@ -42,14 +42,11 @@
 
 #define BIGENDIANW(n)           (n)
 #define BIGENDIANL(n)           (n)
-//#define GETBIGENDIANW(x)        (x)
 
 #endif
 
 #define UPDATE_CRC(r,c)         r=CRCTable[((BYTE)(r)^(BYTE)(c))&0xFF]^(r>>8)
 
-//typedef unsigned char  BYTE;        // 8-bits
-//typedef unsigned short WORD;        // 16-bits
 typedef unsigned long  ULONG;        // 32-bits
 
 /* The RNC (Rob Northen ProPack) types below serve the runtime decompressor (UnpackRNC /

@@ -1949,10 +1949,6 @@ void Campaigner_ChooseTeleportDest(CGameObjectInstance *pThis, CCampaigner *pCam
 				Rot = -Rot ;
 		}
 
-		// Teleport behind turok?
-//		if (RANDOM(2))
-//			Rot += ANGLE_DTOR(180) ;
-
 		// Calculate destination
 		pCampaigner->m_vTeleportDest.x = TUROK_GetPos(pTurok).x - (CAMPAIGNER_TELEPORT_DEST_DIST * sin(Rot)) ;
 		pCampaigner->m_vTeleportDest.z = TUROK_GetPos(pTurok).z - (CAMPAIGNER_TELEPORT_DEST_DIST * cos(Rot)) ;
@@ -1966,7 +1962,6 @@ void Campaigner_ChooseTeleportDest(CGameObjectInstance *pThis, CCampaigner *pCam
 
 void Campaigner_Setup_TELEPORT(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
-//	Campaigner_ChooseTeleportDest(pThis, pCampaigner) ;
 	pCampaigner->m_Boss.m_Mode = CAMPAIGNER_TELEPORT_MODE ;
 	pCampaigner->m_Teleported = FALSE ;
 	pCampaigner->m_StartedFx = FALSE ;
@@ -2014,16 +2009,6 @@ void Campaigner_Code_TELEPORT(CGameObjectInstance *pThis, CCampaigner *pCampaign
 			CAnimInstanceHdr__Teleport((CAnimInstanceHdr *)pThis,
 												pCampaigner->m_vTeleportDest.x,
 												pCampaigner->m_vTeleportDest.z) ;
-
-
-			// Get closest region from the player!
-//			CInstanceHdr__GetNearPositionAndRegion(&pTurok->ah.ih,						 // Start
-//																pCampaigner->m_vTeleportDest,		 // vDest
-//																&pThis->ah.ih.m_vPos,				 // vOut
-//																&pThis->ah.ih.m_pCurrentRegion,	 // vOutRegion
-//																INTERSECT_BEHAVIOR_IGNORE, INTERSECT_BEHAVIOR_IGNORE);
-
-
 		}
 
 		// Start fade in
@@ -2290,8 +2275,6 @@ void Campaigner_Code_Evade(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	// Finished?
 	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
-//	if (pCampaigner->m_Boss.m_AnimPlayed)
-//		Campaigner_SetupMode(pThis, CAMPAIGNER_TELEPORT_MODE) ;
 		Campaigner_SetupMode(pThis, CAMPAIGNER_IDLE_MODE) ;
 }
 

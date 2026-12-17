@@ -65,7 +65,6 @@
 #define QUIT_MSG              10
 
 #define DMA_BUFFER_LENGTH     0x800		/* Larger buffers result in fewer DMA' but more  */
-//#define DMA_BUFFER_LENGTH     0x400		/* Larger buffers result in fewer DMA' but more  */
                                        /* memory being used.  */
 
 #define NUM_ACMD_LISTS        2			/* two lists used by this example                */

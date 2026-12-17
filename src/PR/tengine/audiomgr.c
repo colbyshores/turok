@@ -322,10 +322,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 		}
 	}
 
-    /* calculate how many samples needed for this frame to keep the DAC full */
-    /* this will vary slightly frame to frame, must recalculate every frame */
-    //samplesLeft = osAiGetLength() >> 2; /* divide by four, to convert bytes */
-                                        /* to stereo 16 bit samples */
 	 // no longer necessary to have extra samples, because the buffers
 	 // will be swapped exactly when the buffer runs out
 	 info->frameSamples = frameSize;
@@ -455,7 +451,6 @@ static void __amHandleDoneMsg(AudioInfo *info)
     samplesLeft = osAiGetLength()>>2;
     if (samplesLeft == 0 && !firstTime)
     {
-//		  ASSERT(FALSE);	// not needed
         firstTime = 0;
     }
 }

@@ -29,63 +29,6 @@ WORD InputValue(HUFFMAN_tableptr Table);
 WORD InputLenM2(void);
 WORD InputPosM2(void);
 
-/*
-int main(int argc, char *argv[])
-{
-    BYTE *InputBuffer,
-         *OutputBuffer;
-
-    int handle;
-
-    ULONG FileSize,
-         UncompressedSize;
-
-    if (argc < 2) {
-        printf("filename required.\n");
-        exit(EXIT_FAILURE);
-    }
-
-    if ((handle = open(argv[1], O_RDONLY | O_BINARY)) == -1) {
-        printf("failed to open: %s\n", argv[1]);
-        exit(EXIT_FAILURE);
-    }
-
-    FileSize = filelength(handle);
-
-    if ((InputBuffer = (BYTE *)malloc(FileSize)) == NULL) {
-        printf("failed to allocate input buffer\n");
-        exit(EXIT_FAILURE);
-    }
-
-    if (read(handle, InputBuffer, FileSize) != FileSize) {
-        close(handle);
-        printf("failed to read file\n");
-        exit(EXIT_FAILURE);
-    }
-
-    close(handle);
-
-    UncompressedSize = BIGENDIANL(((RNC_fileptr)InputBuffer)->UncompressedSize);
-
-    if ((OutputBuffer = (BYTE *)malloc(UncompressedSize)) == NULL) {
-        free((void *)InputBuffer);
-        printf("failed to allocate output buffer\n");
-        exit(EXIT_FAILURE);
-    }
-
-    if (UnpackRNC((RNC_fileptr)InputBuffer, OutputBuffer) != 0) {
-        printf("failed to unpack RNC file\n");
-        free((void *)InputBuffer);
-        free((void *)OutputBuffer);
-        exit(EXIT_FAILURE);
-    }
-
-    free((void *)InputBuffer);
-    free((void *)OutputBuffer);
-    return(EXIT_SUCCESS);
-}
-*/
-
 WORD UnpackRNC(RNC_fileptr FilePtr, BYTE *OutputBuffer)
 {
     WORD	result;
@@ -99,8 +42,6 @@ WORD UnpackRNC(RNC_fileptr FilePtr, BYTE *OutputBuffer)
 
     switch (FilePtr->Method) {
         case 0:
-				// Rob Northern's original lines - didn't compile
-            // _fmemcpy(OutputBuffer, &FilePtr->Data, BIGENDIANL(FilePtr->UncompressedSize));
             memcpy(OutputBuffer, &FilePtr->Data, BIGENDIANL(FilePtr->UncompressedSize));
             result = RNCERROR_OK;
             break;

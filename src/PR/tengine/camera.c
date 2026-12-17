@@ -517,16 +517,6 @@ void CCamera__UpdateWarp(CCamera *pThis)
 
 
 			// Set wobble
-/*
-			sx = CAMERA_WARP_FINAL_X_SCALE + 
-				  ((CAMERA_WARP_X_SCALE_RADIUS + 
-					(CAMERA_WARP_X_SCALE_RADIUS * sin(ANGLE_DTOR(t1*CAMERA_WARP_X_SPEED)))) * t) ;
-
-			sy = CAMERA_WARP_FINAL_Y_SCALE + 
-				  ((CAMERA_WARP_Y_SCALE_RADIUS + 
-					(CAMERA_WARP_Y_SCALE_RADIUS * sin(ANGLE_DTOR(t1*CAMERA_WARP_Y_SPEED)))) * t) ;
-*/
-
 			sx = CAMERA_WARP_FINAL_X_SCALE + 
 				  ((CAMERA_WARP_X_SCALE_RADIUS  ) * t) ;
 
@@ -565,16 +555,6 @@ void CCamera__UpdateWarp(CCamera *pThis)
 			z = -15 * SCALING_FACTOR ;
 
 			// Set wobble
-/*
-			sx = CAMERA_WARP_FINAL_X_SCALE + 
-				  ((CAMERA_WARP_X_SCALE_RADIUS + 
-					(CAMERA_WARP_X_SCALE_RADIUS * sin(ANGLE_DTOR(t*CAMERA_WARP_X_SPEED)))) * t1) ;
-
-			sy = CAMERA_WARP_FINAL_Y_SCALE + 
-				  ((CAMERA_WARP_Y_SCALE_RADIUS + 
-					(CAMERA_WARP_Y_SCALE_RADIUS * sin(ANGLE_DTOR(t*CAMERA_WARP_Y_SPEED)))) * t1) ;
-*/
-
 			sx = CAMERA_WARP_FINAL_X_SCALE + 
 				  ((CAMERA_WARP_X_SCALE_RADIUS) * t1) ;
 

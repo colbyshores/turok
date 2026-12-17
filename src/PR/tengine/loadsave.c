@@ -1393,61 +1393,6 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 }
 
 //------------------------------------------------------------------------
-// Draw password screen
-//------------------------------------------------------------------------
-/*
-void CSave__DrawPassword(CSave *pThis, Gfx **ppDLP)
-{	
-	int	i ;
-
-	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-
-	// draw box
-	COnScreen__DrawHilightBox(ppDLP,
-							 SAVE_X, SAVE_Y,
-							 SAVE_X+SAVE_WIDTH, SAVE_Y+SAVE_HEIGHT,
-							 2, FALSE, 
-							 20,20,20, 150 * pThis->m_Alpha) ;
-
-	// draw current selection box
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, SAVE_X+32, SAVEMENU_PASSWORDY,
-						SAVE_WIDTH-64, SAVEMENU_SPACING, pThis->m_Alpha) ;
-
-
-	// prepare to draw textures
-	COnScreen__InitFontDraw(ppDLP) ;
-
-	// draw heading
-	COnScreen__SetFontScale(1.0, 2.0) ;
-	COnScreen__SetFontColor(ppDLP,
-									200, 0, 200,
-									0, 200, 0) ;
-	COnScreen__DrawText(ppDLP,
-							  "password",
-							  320/2, 60,
-							  (int)(255 * pThis->m_Alpha), TRUE, TRUE);
-
-	// write the current password
-	CPassword__DrawString(ppDLP, 60+32+8, (int)(255 * pThis->m_Alpha)) ;
-
-
-	// draw each option
-	COnScreen__InitFontDraw(ppDLP) ;
-	for (i=0; i<SAVEPASSWORD_END_SELECTION; i++)
-	{
-		COnScreen__DrawText(ppDLP,
-								  savepassword_text[i],
-								  320/2, SAVEMENU_PASSWORDY + (i*SAVEMENU_SPACING),
-								  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
-	}
-}
-
-*/
-
-
-//------------------------------------------------------------------------
 // Construct REQUESTOR structure
 //------------------------------------------------------------------------
 // REQUESTOR OPTIONS

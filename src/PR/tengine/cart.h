@@ -237,7 +237,6 @@ typedef struct CCacheEntry_t
 
 	struct CCartCache_t	*m_pOwner;			// cart cache that this cache entry belongs to
 
-	//int            m_Age;            // age cycles left
 	DWORD				m_LastAccessed;	// last used frame number
    BOOL           m_InHashTable,    // cache entries can be in linked list, but not hash table
 						m_Compressed;		// if TRUE, object has been compressed and is waiting to discard

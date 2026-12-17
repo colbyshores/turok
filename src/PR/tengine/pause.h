@@ -69,11 +69,6 @@ typedef struct CPause_t
 	// Selection vars
 	INT32				m_Selection ;			// Current selection
 	int				m_RealSelection;
-
-	// Screen bitmap data pointers								
-	//UINT16			*m_pPauseScreen ;			// Pointer to pause screen data
-	//UINT16			*m_pPauseScreenArrow ;		// Pointer to pause screen arrow data
-
 } CPause ;
 
 

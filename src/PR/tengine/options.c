@@ -97,8 +97,6 @@ static char	text_levelicons[] = {"level icons"};
 static char	text_control_left[] = {"linksh<nder"};		//a.
 static char	text_control_right[] = {"rechtsh<nder"};	//a.
 
-//static char	text_blood_green[] = {"gr/nes blut"};		//u.
-
 static char	text_musicvolume[] = {"musik lautst<rke"};	//a.
 static char	text_sfxvolume[] = {"soundeffekt lautst<rke"};	//a.
 static char	text_opacity[] = {"undurchsichtigkeit"};
@@ -115,7 +113,6 @@ static char	text_control_left[] = {0x24, 0x19, 0x13, 0x18, 0x27, 0x2F, -1};
 static char	text_control_right[] = {0x21, 0x01, 0x13, 0x18, 0x27, 0x2F, -1};
 
 static char	text_blood_off[] = {0x32, 0x21, 0x40, 0x2F, 0x04, 0x19, -1};
-//static char	text_blood_red[] = {0x00, -1/*"red blood"*/};
 static char	text_blood_green[] = {0x32, 0x21, 0x40, 0x2F, 0x04, 0x27, -1};
 
 static char	text_musicvolume[] = {0x1C, 0x3E, 0x41, 0x2C, 0x40, 0x07, -1};

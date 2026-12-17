@@ -4,16 +4,8 @@
 #include "tengine.h"
 #include "dlists.h"
 
-// Remember, viewport structures have 2 bits of fraction in them
-/*
-Vp vp =
-{
-  SCREEN_WD*2, SCREEN_HT*2, G_MAXZ/2, 0,	// scale
-  SCREEN_WD*2, SCREEN_HT*2, G_MAXZ/2, 0,	// translate
-};
-*/
-
-// this version gives better precision
+// Remember, viewport structures have 2 bits of fraction in them.
+// A z scale of G_MAXZ with no z translate gives better precision than G_MAXZ/2 + G_MAXZ/2.
 Vp vp =
 {
   SCREEN_WD*2, SCREEN_HT*2, G_MAXZ, 0,		// scale

@@ -137,9 +137,6 @@ static char	text_penandinkmode_off[] = {"modus feder und tinte aus"};
 static char	text_purdycolors_on[] = {"h/bsche farben ein"};		//u.
 static char	text_purdycolors_off[] = {"h/bsche farben aus"};		//u.
 
-//static char	text_modifyenemy_on[] = {"gegner <ndern ein"};		//a.
-//static char	text_modifyenemy_off[] = {"gegner <ndern aus"};		//a.
-
 static char	text_infinitelives_on[] = {"unendliche leben ein"};
 static char	text_infinitelives_off[] = {"unendliche leben aus"};
 
@@ -218,9 +215,6 @@ static char	text_flymode_off[] = {0x0C, 0x05, 0x01, 0x1F, 0x41, 0x2F, 0x04, 0x19
 
 static char	text_quackmode_on[] = {0x35, 0x41, 0x0b, 0x41, 0x1f, 0x41, 0x2f, 0xeb, 0x04, 0x27, -1};
 static char	text_quackmode_off[] = {0x35, 0x41, 0x0b, 0x41, 0x1f, 0x41, 0x2f, 0xeb, 0x04, 0x19, -1};
-
-//static char	text_discomode_on[] = {-1};	// ?
-//static char	text_discomode_off[] = {-1};	// ?
 
 static char	text_warp_level_1[] = {0x26, 0x41, 0x23, 0x2F, 0x42, -1};
 static char	text_warp_level_2[] = {0x26, 0x41, 0x23, 0x2F, 0x43, -1};
@@ -839,7 +833,6 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 	COnScreen__InitFontDraw(ppDLP) ;
 	COnScreen__SetFontScale(0.7, CHEAT_SCALE) ;
 	COnScreen__SetFontColor(ppDLP, 200, 200, 200, 200, 200, 200) ;
-//	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 	yStart = CHEAT_Y + CHEATMENU_Y;
 
 	for (i=0; i<CHEAT_END_SELECTION; i++)

@@ -630,27 +630,6 @@ BOOL AI_Update_Weapon_TekBow ( CGameObjectInstance *pMe, CTControl *pCTControl, 
 
 				pCTMove->BowFlashOccurred = TRUE;
 			}
-			else if (pCTMove->BowStarted>TMOVE_SUPER_BOWENDPOSITION)
-			{
-				// turok has held arrow too long - super arrow fizzles out (loses its power)
-/*				vOffset.x = 0.07*SCALING_FACTOR;
-				vOffset.y = -0.6f*SCALING_FACTOR;
-				vOffset.z = 2.9f*SCALING_FACTOR;
-				
-				// get particle position
-				CGameObjectInstance__GetOffsetPositionAndRegion(CEngineApp__GetPlayer(GetApp()),
-																				vOffset,
-																				&vParticlePos,
-																				&pParticleRegion);
-
-				// create particle
-				CParticleSystem__CreateParticle(&GetApp()->m_Scene.m_ParticleSystem, &pMe->ah.ih, PARTICLE_TYPE_SARROWFIZZLE,
-														  vBaseVelocity, qRotateDirection,
-														  vParticlePos, pParticleRegion, PARTICLE_NOEDGE, TRUE);
-
-*/				
-
-			}
 		}
 
 		return TRUE;
