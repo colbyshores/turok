@@ -1618,6 +1618,10 @@ BOOL CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress)
 	return CHashTable__Lookup(&pThis->m_HashTable, rpAddress, (void**) &pCacheEntry);
 }
 
+#ifdef PLATFORM_PORT
+BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock */
+#endif
+
 void CCartCache__RequestBlock(CCartCache *pThis,
 										void *pNotifyPtr,
                               pfnCACHENOTIFY pfnDecompress,
@@ -1649,6 +1653,18 @@ void CCartCache__RequestBlock(CCartCache *pThis,
       retrieve = (pCacheEntry->m_rLength < rLength); // retrieve if requested length is larger
    else
       retrieve = TRUE;
+
+#ifdef PLATFORM_PORT
+	/* PEEK (far still actors, CGameObjectInstance__DrawStill): hand out a block only if it is already
+	 * resident at the requested length, and change nothing: no age or LRU move, no allocation (so no discard),
+	 * no notify callback. The cache's eviction order, and so every later load the game makes, stays exactly
+	 * what it would have been without the draw. A miss leaves the target NULL. */
+	if (g_cartPeekOnly)
+	{
+		*ppceTarget = retrieve ? NULL : pCacheEntry;
+		return;
+	}
+#endif
 
    if (retrieve)
    {

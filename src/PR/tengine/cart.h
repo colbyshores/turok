@@ -305,9 +305,20 @@ typedef struct CCacheEntry_t
 // re-accessed on later frames without relinking), and CCartCache__ResetAge re-stores the same
 // frame_number on the relink path, so list state and ages are bit-identical either way.
 extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
+#ifdef PLATFORM_PORT
+// PEEK (far still actors): while g_cartPeekOnly is set, a use of a block is not an access. Every age
+// stamp and LRU relink outside RequestBlock goes through this macro (CCacheEntry__GetData, the section
+// replay, the texture loader), so skipping it here leaves the cache list exactly as it was.
+extern BOOL			g_cartPeekOnly;
+#define		CART_PEEKING()		(g_cartPeekOnly)
+#else
+#define		CART_PEEKING()		(FALSE)
+#endif
 #define		CCacheEntry__ResetAge(pThis)			\
 	do {								\
 		CCacheEntry *_raCe = (pThis);			\
+		if (CART_PEEKING())					\
+			break;						\
 		_raCe->m_LastAccessed = frame_number;	\
 		if (_raCe->m_pOwner->m_pCacheHead != _raCe)	\
 			CCartCache__ResetAge(_raCe->m_pOwner, _raCe);	\

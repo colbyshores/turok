@@ -3476,6 +3476,30 @@ void CGameObjectInstance__RequestInitialAnimation(CGameObjectInstance *pThis)
 	}
 }
 
+/* The frame an animation starts on when it is (re)loaded: a new anim starts on frame 1 (a replayed door
+ * anim, AI_IGNORESOUNDEVENTS, on its last frame), an old one keeps its frame unless it ran past the end.
+ * Each keeps the fractional part. Returns FALSE when the frame is kept. Shared by
+ * CGameObjectInstance__AnimReceived and the far still-actor pose, so the two cannot drift apart. */
+static BOOL CGameObjectInstance__StartFrame(CGameObjectInstance *pThis, DWORD nFrames, float *pcFrame)
+{
+	float fraction = pThis->m_asCurrent.m_cFrame - ((int) pThis->m_asCurrent.m_cFrame);
+
+	if (CGameObjectInstance__IsAnimChanged(pThis))
+	{
+		if (pThis->m_AI.m_dwStatusFlags2 & AI_IGNORESOUNDEVENTS)
+			*pcFrame = (nFrames - 1) + fraction;		// go to last frame
+		else
+			*pcFrame = 1 + fraction;					// a new anim has been loaded: start on frame one (skip frame 0)
+		return TRUE;
+	}
+	if (pThis->m_asCurrent.m_cFrame >= nFrames)		// an old animation has been reloaded: keep current frame
+	{
+		*pcFrame = nFrames - 1 + fraction;
+		return TRUE;
+	}
+	return FALSE;
+}
+
 void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry **ppceTarget)
 {
 	CIndexedSet			isAnim,
@@ -3485,7 +3509,7 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 							*pbYRots,
 							*pbTransitionTable;
 	CROMTransition		*pTransition;
-	float					fraction;
+	float					startFrame;
 
 	ASSERT(ppceTarget == &pThis->m_asCurrent.m_pceAnim);
 	TRACE0("CGameObjectInstance: Animation received.\r\n");
@@ -3501,42 +3525,15 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 	pThis->m_asCurrent.m_nFrames 			= CUnindexedSet__GetBlockCount(&usYRots);
 	pThis->m_asCurrent.m_CycleCompleted	= FALSE;
 
-	fraction = pThis->m_asCurrent.m_cFrame - ((int) pThis->m_asCurrent.m_cFrame);
-
-	if (CGameObjectInstance__IsAnimChanged(pThis))
+	if (CGameObjectInstance__StartFrame(pThis, pThis->m_asCurrent.m_nFrames, &startFrame))
 	{
-		if (pThis->m_AI.m_dwStatusFlags2 & AI_IGNORESOUNDEVENTS)
-		{
-			// go to last frame
-			pThis->m_asCurrent.m_cFrame = (pThis->m_asCurrent.m_nFrames - 1) + fraction;
+		pThis->m_asCurrent.m_cFrame = startFrame;
 #ifdef PLATFORM_PORT
-			pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: a (re)loaded clip has no continuous predecessor: nothing to interpolate until its first Advance */
+		pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: a (re)loaded clip has no continuous predecessor: nothing to interpolate until its first Advance */
 #endif
-
-			CGameObjectInstance__SendAllDoorEvents(pThis, &isAnim);
-		}
-		else
-		{
-			// a new anim has been loaded
-			// start on frame one
-			pThis->m_asCurrent.m_cFrame = 1 + fraction; // skip frame 0
-#ifdef PLATFORM_PORT
-			pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: see above */
-#endif
-		}
 	}
-	else
-	{
-		// an old animation has been reloaded
-		// keep current frame
-		if (pThis->m_asCurrent.m_cFrame >= pThis->m_asCurrent.m_nFrames)
-		{
-			pThis->m_asCurrent.m_cFrame = pThis->m_asCurrent.m_nFrames - 1 + fraction;
-#ifdef PLATFORM_PORT
-			pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: see above */
-#endif
-		}
-	}
+	if (CGameObjectInstance__IsAnimChanged(pThis) && (pThis->m_AI.m_dwStatusFlags2 & AI_IGNORESOUNDEVENTS))
+		CGameObjectInstance__SendAllDoorEvents(pThis, &isAnim);
 	CGameObjectInstance__SetAnimNotChanged(pThis);
 
 
@@ -8805,7 +8802,7 @@ int g_turok_cur_node = -1;
 /* DETTICK state hash (host only, TUROK_STATEHASH=1; default off = one cached-int test per instance).
  * Every instance CGameObjectInstance__Draw visits on a LOGIC-tick frame is folded (position, yaw,
  * health) into a running CRC32; port/src/os_shim.c calls turok_statehash_emit() at the next present,
- * which adds the player, the RNG seed and game_frame_number and prints one line to stderr:
+ * which adds the player, the RNG seed, game_frame_number and the cart cache LRU list and prints one line to stderr:
  *   [statehash] p=<present> gf=<game_frame_number> rng=<seed> n=<instances> crc=<hex>
  * Floats are hashed by bit pattern, so any one-ulp divergence shows. Draw order is deterministic. */
 extern char *getenv(const char *); extern int atoi(const char *);
@@ -8846,6 +8843,15 @@ void turok_statehash_emit(unsigned present)
         unsigned seed = (unsigned) random_value, gf = (unsigned) game_frame_number;
         sh_bytes(&seed, 4); sh_bytes(&gf, 4);
         if (pl) { g_sh_crc ^= 0xA5A5A5A5u; sh_inst(pl); }
+        /* The cart cache LRU list (order, block, age, placement). Eviction order decides when a grid section
+         * is reloaded, and a reload rebuilds the static and simple instances inside it from ROM, so a draw
+         * that reorders this list (or allocates) changes game state later even when nothing above differs. */
+        { extern u8 _staticSegmentRomStart[]; CCacheEntry *pe;
+          for (pe = GetCache()->m_pCacheHead; pe; pe = pe->m_pNext)
+          { DWORD k[4];
+            k[0] = (DWORD) ((BYTE *) pe->m_rpAddress - _staticSegmentRomStart); k[1] = pe->m_rLength; k[2] = pe->m_LastAccessed;
+            k[3] = (DWORD) ((BYTE *) pe->m_pData - (BYTE *) dynamic_memory_pool);
+            sh_bytes(k, sizeof k); } }
         { extern void turok_statehash_print(unsigned, unsigned, unsigned, unsigned, unsigned);
           turok_statehash_print(present, gf, seed, g_sh_n, ~g_sh_crc); }
         g_sh_crc = 0xFFFFFFFFu; g_sh_n = 0;
@@ -8918,6 +8924,259 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
 		return FALSE;
 	return		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &pApp->visual_view_bounds_rect)
 			&&	CViewVolume__IsOverlapping(&pApp->visual_view_volume, 8, vTCorners);
+}
+#endif
+
+#ifdef PLATFORM_PORT
+/* FAR STILL ACTORS (split policy, draw distance above 1x). The far band above only reaches actors inside the anim
+ * rect (about 1.3-1.56x the stock far clip); beyond it an actor has no animation (WentOutOfAnimBounds) and is not
+ * drawn, so enemies still popped in there, in front of the pushed-back fog. Such actors are drawn here as still
+ * models, in the pose they will start in when they come back into range: the desired anim at the frame
+ * CGameObjectInstance__StartFrame picks (the one CGameObjectInstance__AnimReceived uses), unblended.
+ *
+ * CScene__DrawInstances drives it: FarStillBegin once per frame, FarStillConsider for each active actor it
+ * leaves undrawn beyond the anim rect, FarStillDraw after its loop.
+ *
+ * Game state is unchanged by construction:
+ *  - CGameObjectInstance__DrawStill saves the whole instance and copies it back after the draw (the draw path
+ *    writes anim states, flags, cache pointers, geometry, bounds rect, the position clamp and the orientation
+ *    matrix; the native renderer has already converted the matrices it was given), and runs with
+ *    frame_increment 0 (the orientation build steps the melt by it);
+ *  - the cart cache is only PEEKED (g_cartPeekOnly, set only inside DrawStill): a block is used only if it is
+ *    already resident, and nothing in the cache changes, not even its LRU order or ages (cart.h
+ *    CCacheEntry__ResetAge). Eviction order decides when a grid section is reloaded, and a reload rebuilds the
+ *    static and simple instances inside it from ROM, so an extra load, discard or even an LRU touch could change
+ *    game state later. So there is no fetch at all, and no first-load hitch: an actor whose model, animation or
+ *    any texture set its drawn parts use is not resident stays undrawn this frame (never half drawn).
+ * Skipped (no known start pose, or a pose that is gameplay state): dead, gone, regenerating or frozen actors,
+ * bosses, devices and doors, translucent or fading actors, actors hidden by AI_VISIBLE or killed outside the view,
+ * actors with swoosh trails or a custom orientation callback, and everything during the resurrect and pickup-key
+ * cinemas. At most FARSTILL_MAX_DRAWS are drawn, nearest first; with more candidates than that, the farthest
+ * drawn one changes as the distances reorder (it is at the far end of the fog, so that is not hysteresis-damped). */
+#define FARSTILL_MAX_DRAWS		8		/* still actors drawn per frame, nearest first: bounds the cost to ~8 skeletal draws */
+#define FARSTILL_MAX_CANDIDATES	24		/* nearest candidates kept; the spares stand in for ones whose data is not resident */
+
+static CGameObjectInstance	*s_apFarStill[FARSTILL_MAX_CANDIDATES];
+static float				s_aFarStillD2[FARSTILL_MAX_CANDIDATES];
+static int					s_nFarStill;
+
+/* TRUE when every texture set the draw will use is resident: for each node, the sections of the part
+ * CGameObjectInstance__DrawNodePart picks (same part index rule as CGeometry__DrawPart). Peek only. */
+static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThis, CIndexedSet *pisNodes)
+{
+	CCartCache		*pCache = GetCache();
+	CIndexedSet		isNode, isParts, isPart, isSection;
+	CUnindexedSet	usPartIndices;
+	CGameSection	*pSection;
+	CCacheEntry		*pceTextureSet;
+	DWORD			*partIndices;
+	int				cNode, nNodes = CIndexedSet__GetBlockCount(pisNodes), nPart, nPartIndices, cSection, nSections;
+	BOOL			resident = TRUE;
+
+	for (cNode=0; cNode<nNodes && resident; cNode++)
+	{
+		nPart = CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), cNode);
+		if (nPart < 0)
+			continue;
+		CIndexedSet__ConstructFromRawData(&isNode, CIndexedSet__GetBlock(pisNodes, cNode), FALSE);
+		CUnindexedSet__ConstructFromRawData(&usPartIndices, CIndexedSet__GetBlock(&isNode, CART_NODE_usPartIndices), FALSE);
+		nPartIndices = CUnindexedSet__GetBlockCount(&usPartIndices);
+		if (nPartIndices)
+		{
+			partIndices = (DWORD*) CUnindexedSet__GetBasePtr(&usPartIndices);
+			CIndexedSet__ConstructFromRawData(&isParts, CIndexedSet__GetBlock(&isNode, CART_NODE_isParts), FALSE);
+			CIndexedSet__ConstructFromRawData(&isPart, CIndexedSet__GetBlock(&isParts,
+					partIndices[((unsigned) nPart < (unsigned) nPartIndices) ? nPart : nPart % nPartIndices]), FALSE);
+			nSections = CIndexedSet__GetBlockCount(&isPart);
+			for (cSection=0; cSection<nSections && resident; cSection++)
+			{
+				CIndexedSet__ConstructFromRawData(&isSection, CIndexedSet__GetBlock(&isPart, cSection), FALSE);
+				pSection = (CGameSection*) CIndexedSet__GetBlock(&isSection, 0);
+				if (pSection->m_TextureLoader.m_rpTextureSet)
+				{
+					pceTextureSet = NULL;
+					CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pceTextureSet,
+													 pSection->m_TextureLoader.m_rpTextureSet, pSection->m_TextureLoader.m_TextureSetSize,
+													 "Geometry Texture (still)");
+					resident = (pceTextureSet != NULL);
+				}
+				CIndexedSet__Destruct(&isSection);
+			}
+			CIndexedSet__Destruct(&isPart);
+			CIndexedSet__Destruct(&isParts);
+		}
+		CUnindexedSet__Destruct(&usPartIndices);
+		CIndexedSet__Destruct(&isNode);
+	}
+	return resident;
+}
+
+static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
+{
+	extern CAnimationMtxs	AnimationMtxs;
+	extern int				g_turok_dodraw_bound;
+	static CGameObjectInstance	s_saved;		/* the whole instance, copied back after the draw */
+	CCartCache				*pCache = GetCache();
+	CIndexedSet				isIndex, isAnim, isGeometry, isNodes;
+	CUnindexedSet			usYRots;
+	ROMAddress				*rpAddress;
+	DWORD					size, nFrames;
+	CCacheEntry				*pceGeometry = NULL;
+	CVector3				vTCorners[8];
+	CMtxF					mfOrient;
+	CAnimDraw				AnimDraw;
+	float					prevFrameIncrement = frame_increment, startFrame;
+	int						nNodes;
+	BOOL					drawn = FALSE;
+
+	s_saved = *pThis;
+	g_cartPeekOnly = TRUE;
+	frame_increment = 0.0f;
+
+	CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pThis->m_pceAnimsIndex,
+									 pThis->m_rpAnims, IS_INDEX_SIZE(pThis->m_nAnims), "Animations Index (still)");
+	CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pThis->m_pceObjectIndex,
+									 pThis->m_rpObject, IS_INDEX_SIZE(CART_GRAPHOBJ_nItems), "Object Index (still)");
+	CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pThis->m_pceObjectInfo,
+									 pThis->m_rpObjectInfo, pThis->m_ObjectInfoSize, "Object Info (still)");
+	pThis->m_asCurrent.m_pceAnim = NULL;
+	if (pThis->m_pceAnimsIndex && pThis->m_pceObjectIndex && pThis->m_pceObjectInfo)
+	{
+		CIndexedSet__ConstructFromRawData(&isIndex, CCacheEntry__GetData(pThis->m_pceAnimsIndex), FALSE);
+		rpAddress = CIndexedSet__GetROMAddressAndSize(&isIndex, pThis->m_rpAnims, pThis->m_nDesiredAnim, &size);
+		CIndexedSet__Destruct(&isIndex);
+		CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pThis->m_asCurrent.m_pceAnim, rpAddress, size, "Animation (still)");
+
+		CIndexedSet__ConstructFromRawData(&isIndex, CCacheEntry__GetData(pThis->m_pceObjectIndex), FALSE);
+		rpAddress = CIndexedSet__GetROMAddressAndSize(&isIndex, pThis->m_rpObject, CART_GRAPHOBJ_isGeometry, &size);
+		CIndexedSet__Destruct(&isIndex);
+		CGeometry__RequestBlock(&pThis->m_Geometry, pCache, rpAddress, size, pceTextureSetsIndex);
+		pceGeometry = CGeometry__GetCacheEntry(&pThis->m_Geometry);
+	}
+
+	if (pThis->m_asCurrent.m_pceAnim && pceGeometry)
+	{
+		CIndexedSet__ConstructFromRawData(&isAnim, CCacheEntry__GetData(pThis->m_asCurrent.m_pceAnim), FALSE);
+		CUnindexedSet__ConstructFromRawData(&usYRots, CIndexedSet__GetBlock(&isAnim, CART_ANIM_usYRotations), FALSE);
+		nFrames = CUnindexedSet__GetBlockCount(&usYRots);
+
+		pThis->m_asCurrent.m_nAnim = pThis->m_nDesiredAnim;
+		pThis->m_asCurrent.m_nFrames = nFrames;
+		if (CGameObjectInstance__StartFrame(pThis, nFrames, &startFrame))
+			pThis->m_asCurrent.m_cFrame = startFrame;
+		CGameObjectInstance__SetNotBlending(pThis);
+
+		CGameObjectInstance__CalculateOrientationMatrix(pThis, FALSE, vTCorners, mfOrient);
+
+		CIndexedSet__ConstructFromRawData(&isGeometry, CCacheEntry__GetData(pceGeometry), FALSE);
+		CIndexedSet__ConstructFromRawData(&isNodes, CIndexedSet__GetBlock(&isGeometry, CART_GEOMETRY_isNodes), FALSE);
+		nNodes = CIndexedSet__GetBlockCount(&isNodes);
+
+		if (		nFrames >= 2 && pThis->m_asCurrent.m_cFrame >= 0
+				&&	CViewVolume__IsOverlapping(&GetApp()->visual_view_volume, 8, vTCorners)
+				&&	AnimationMtxs.m_MtxsFree - nNodes >= MATTABLE_MATRICES/2		/* never the last half of the pool */
+				&&	CGameObjectInstance__StillTexturesResident(pThis, &isNodes) )
+		{
+			pThis->pmtDrawMtxs = CAnimationMtxs__RequestMtxTable(nNodes);
+			g_turok_dodraw_bound = nNodes;
+			if (pThis->pmtDrawMtxs)
+			{
+				TUROK_MATRIX(ppDLP, &CGameObjectInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+				AnimDraw.ppDLP = ppDLP;
+				AnimDraw.pisNodes = &isNodes;
+				AnimDraw.pisCurrentAnim = &isAnim;
+				AnimDraw.pisBlendAnim = &isAnim;		/* not read: the actor is drawn unblended */
+				AnimDraw.RemoveRootXZ = !CGameObjectInstance__IsAbsoluteAnim(pThis, pThis->m_asCurrent.m_nAnim);
+				AnimDraw.Better = FALSE;
+				AnimDraw.Inter = FALSE;
+				CGameObjectInstance__DoDraw(pThis, &AnimDraw, 0, mfOrient, TRUE);
+				drawn = TRUE;
+			}
+		}
+		CIndexedSet__Destruct(&isNodes);
+		CIndexedSet__Destruct(&isGeometry);
+		CIndexedSet__Destruct(&isAnim);
+	}
+
+	frame_increment = prevFrameIncrement;
+	g_cartPeekOnly = FALSE;
+	*pThis = s_saved;
+	return drawn;
+}
+
+/* Once per frame, before CScene__DrawInstances' loop: TRUE when far still actors are drawn this frame. */
+BOOL CGameObjectInstance__FarStillBegin(void)
+{
+	CEngineApp	*pApp = GetApp();
+
+	s_nFarStill = 0;
+	return		turok_far_split()
+			&&	(pApp->m_VisualFarClip > pApp->m_FarClip)
+			&&	(pApp->m_Camera.m_Mode != CAMERA_CINEMA_TUROK_RESURRECT_MODE);
+}
+
+/* An active actor CScene__DrawInstances left undrawn beyond the anim rect (no animation): keep it if it is in a
+ * plain, alive state and its collision box overlaps the visual frustum, sorted nearest first (ties: list order). */
+void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
+{
+	CEngineApp	*pApp = GetApp();
+	CVector3	vCorners[8], *pPos;
+	float		r, h, dx, dz, d2;
+	int			c;
+
+	if (		!pInst->m_nAnims || !pInst->ah.ih.m_pEA
+			||	CGameObjectInstance__IsGone(pInst) || CGameObjectInstance__IsDevice(pInst)
+			||	CGameObjectInstance__HasTransparency(pInst)
+			||	pInst->m_pBoss || pInst->m_Mode != IDLE_MODE || pInst->m_ActiveSwooshes || pInst->m_pCalculateOrientation
+			||	(pInst->m_AI.m_dwStatusFlags & AI_ALREADY_DEAD) || !pInst->m_AI.m_Health
+			||	!(pInst->m_AI.m_dwStatusFlags2 & AI_VISIBLE)
+			||	(pInst->m_AI.m_dwStatusFlags2 & (AI_KILLOUTSIDEOFVIEW | AI_IGNORESOUNDEVENTS))
+			||	pInst->m_AI.m_cRegenerateAppearance || pInst->m_AI.m_cRegenerateAppearanceWhite
+			||	pInst->m_AI.m_FreezeTimer != 0.0f
+			||	(		(pInst->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA)
+					&&	(pApp->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) ) )
+		return;
+
+	/* A coarse box: collision radius around the base, up to the collision height, and r below the base as slack
+	 * for slopes and offset collision bases. It only pre-filters; DrawStill tests the model's own bounds. */
+	pPos = &pInst->ah.ih.m_vPos;
+	r = pInst->ah.ih.m_pEA->m_CollisionRadius;
+	h = pInst->ah.ih.m_pEA->m_CollisionHeight;
+	for (c=0; c<8; c++)
+	{
+		vCorners[c].x = pPos->x + ((c & 1) ? r : -r);
+		vCorners[c].y = pPos->y + ((c & 2) ? h : -r);
+		vCorners[c].z = pPos->z + ((c & 4) ? r : -r);
+	}
+	if (!CViewVolume__IsOverlapping(&pApp->visual_view_volume, 8, vCorners))
+		return;
+
+	dx = pPos->x - pApp->m_vTCorners[0].x;
+	dz = pPos->z - pApp->m_vTCorners[0].z;
+	d2 = dx*dx + dz*dz;
+	if (s_nFarStill == FARSTILL_MAX_CANDIDATES && !(d2 < s_aFarStillD2[s_nFarStill-1]))
+		return;
+	c = (s_nFarStill < FARSTILL_MAX_CANDIDATES) ? s_nFarStill++ : s_nFarStill-1;
+	for (; c > 0 && d2 < s_aFarStillD2[c-1]; c--)
+	{
+		s_apFarStill[c] = s_apFarStill[c-1];
+		s_aFarStillD2[c] = s_aFarStillD2[c-1];
+	}
+	s_apFarStill[c] = pInst;
+	s_aFarStillD2[c] = d2;
+}
+
+/* After CScene__DrawInstances' loop: draw up to FARSTILL_MAX_DRAWS candidates, nearest first. */
+void CGameObjectInstance__FarStillDraw(Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
+{
+	int		c, nDrawn;
+
+	if (!s_nFarStill)
+		return;
+	fx_mode = FXMODE_NONE;
+	for (c=0, nDrawn=0; c<s_nFarStill && nDrawn<FARSTILL_MAX_DRAWS; c++)
+		if (CGameObjectInstance__DrawStill(s_apFarStill[c], ppDLP, pceTextureSetsIndex))
+			nDrawn++;
 }
 #endif
 

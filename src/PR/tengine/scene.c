@@ -3444,6 +3444,9 @@ static void instscan_instr_init(void)
 void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 {
 	int 						cInstance, nInstances;
+#ifdef PLATFORM_PORT
+	BOOL						farStill;
+#endif
 	CGameObjectInstance	*instances, *pInst;
 
 	ASSERT(pThis->m_pceTextureSetsIndex);
@@ -3462,6 +3465,11 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 	// performance tuned
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_5);
 	// repeated in CGameObjectInstance__DrawShadow()
+
+#ifdef PLATFORM_PORT
+	/* split policy: actors beyond the anim rect are drawn as still models out to the visual far clip */
+	farStill = CGameObjectInstance__FarStillBegin();
+#endif
 
  	// skip self
    for (cInstance=1; cInstance<nInstances; cInstance++)
@@ -3526,9 +3534,18 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 					CGameObjectInstance__Draw(pInst, ppDLP,
 													  pThis->m_pceTextureSetsIndex);
 				}
+#ifdef PLATFORM_PORT
+				else if (farStill && CScene__IsActive(pThis, pInst))
+					CGameObjectInstance__FarStillConsider(pInst);	/* beyond the anim rect: a far still actor? */
+#endif
 			}
 		}
 	}
+
+#ifdef PLATFORM_PORT
+	if (farStill)
+		CGameObjectInstance__FarStillDraw(ppDLP, pThis->m_pceTextureSetsIndex);
+#endif
 
 		
 
