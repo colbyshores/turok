@@ -603,7 +603,7 @@ BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock
 /* FAR STORE: blocks for the render-only far draws (CGameObjectInstance__DrawStill, the far emitter billboards).
  * They run with g_cartPeekOnly set so that nothing in the cart cache changes, and a block that is not resident
  * used to leave them undrawn. A far object is usually not resident on the first approach (its model and texture
- * sets are loaded when it is first drawn near), so far enemies and torch flames still popped in there.
+ * sets are loaded when it is first drawn near), so far enemies, moving blocks and torch flames still popped in there.
  * A peeked block that is not resident is built here instead: copied from the cart image in RAM (CART_ROM_BYTES,
  * as the DMA would copy it) into the heap, and decompressed by the requester's own callback, exactly as
  * CCartCache__BlockReceived does it. Its entry has no owner (m_pOwner NULL): it is in no cache list or hash table,

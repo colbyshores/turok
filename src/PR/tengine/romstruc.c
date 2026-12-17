@@ -4741,10 +4741,12 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
  *    from the far store instead (cart.c CCartCache__FarStoreBlock), which builds it outside the cache, one block a
  *    frame: an actor whose model, animation or any texture set its drawn parts use is not at hand yet stays
  *    undrawn this frame (never half drawn).
- * Skipped (no known start pose, or a pose that is gameplay state): dead, gone, regenerating or frozen actors,
- * bosses, devices and doors, translucent or fading actors, actors hidden by AI_VISIBLE or killed outside the view,
- * actors with swoosh trails or a custom orientation callback, and everything during the resurrect and pickup-key
- * cinemas. At most FARSTILL_MAX_DRAWS are drawn, nearest first; with more candidates than that, the farthest
+ * Devices (doors, lifts, moving blocks and pillars) are drawn the same way: one beyond the anim rect is not run, so
+ * it is frozen and comes back in the pose it left in, the pose drawn here (with its root translation, as
+ * CGameObjectInstance__Draw draws a device). Skipped (no known start pose, or a pose that is gameplay state): dead,
+ * gone, regenerating or frozen actors, bosses, translucent or fading actors, actors hidden by AI_VISIBLE or killed
+ * outside the view, actors with swoosh trails or a custom orientation callback, and everything during the
+ * resurrect and pickup-key cinemas. At most FARSTILL_MAX_DRAWS are drawn, nearest first; with more candidates than that, the farthest
  * drawn one changes as the distances reorder (it is at the far end of the fog, so that is not hysteresis-damped). */
 #define FARSTILL_MAX_DRAWS		8		/* still actors drawn per frame, nearest first: bounds the cost to ~8 skeletal draws */
 #define FARSTILL_MAX_CANDIDATES	24		/* nearest candidates kept; the spares stand in for ones whose data is not resident */
@@ -4878,7 +4880,7 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 				AnimDraw.pisNodes = &isNodes;
 				AnimDraw.pisCurrentAnim = &isAnim;
 				AnimDraw.pisBlendAnim = &isAnim;		/* not read: the actor is drawn unblended */
-				AnimDraw.RemoveRootXZ = !CGameObjectInstance__IsAbsoluteAnim(pThis, pThis->m_asCurrent.m_nAnim);
+				AnimDraw.RemoveRootXZ = !(CGameObjectInstance__IsDevice(pThis) || CGameObjectInstance__IsAbsoluteAnim(pThis, pThis->m_asCurrent.m_nAnim));
 				AnimDraw.Inter = FALSE;
 				CGameObjectInstance__DoDraw(pThis, &AnimDraw, 0, mfOrient, TRUE);
 				drawn = TRUE;
@@ -4915,30 +4917,50 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 	float		r, h, dx, dz, d2;
 	int			c;
 
-	if (		!pInst->m_nAnims || !pInst->ah.ih.m_pEA
-			||	CGameObjectInstance__IsGone(pInst) || CGameObjectInstance__IsDevice(pInst)
-			||	CGameObjectInstance__HasTransparency(pInst)
+	if (		!pInst->m_nAnims
+			||	CGameObjectInstance__IsGone(pInst) || CGameObjectInstance__HasTransparency(pInst)
 			||	pInst->m_pBoss || pInst->m_Mode != IDLE_MODE || pInst->m_ActiveSwooshes || pInst->m_pCalculateOrientation
-			||	(pInst->m_AI.m_dwStatusFlags & AI_ALREADY_DEAD) || !pInst->m_AI.m_Health
-			||	!(pInst->m_AI.m_dwStatusFlags2 & AI_VISIBLE)
-			||	(pInst->m_AI.m_dwStatusFlags2 & (AI_KILLOUTSIDEOFVIEW | AI_IGNORESOUNDEVENTS))
-			||	pInst->m_AI.m_cRegenerateAppearance || pInst->m_AI.m_cRegenerateAppearanceWhite
-			||	pInst->m_AI.m_FreezeTimer != 0.0f
-			||	(		(pInst->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA)
+			||	(		pInst->ah.ih.m_pEA && (pInst->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA)
 					&&	(pApp->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) ) )
 		return;
 
-	/* A coarse box: collision radius around the base, up to the collision height, and r below the base as slack
-	 * for slopes and offset collision bases. It only pre-filters; DrawStill tests the model's own bounds. */
 	pPos = &pInst->ah.ih.m_vPos;
-	r = pInst->ah.ih.m_pEA->m_CollisionRadius;
-	h = pInst->ah.ih.m_pEA->m_CollisionHeight;
-	for (c=0; c<8; c++)
+	if (CGameObjectInstance__IsDevice(pInst))
 	{
-		vCorners[c].x = pPos->x + ((c & 1) ? r : -r);
-		vCorners[c].y = pPos->y + ((c & 2) ? h : -r);
-		vCorners[c].z = pPos->z + ((c & 4) ? r : -r);
+		/* A device (door, lift, moving block or pillar) has no AI state that hides it: the stock view test draws
+		 * it whatever its AI flags. Out of the anim rect it does not run, so it comes back in the pose it left in,
+		 * which is the pose DrawStill draws. Its box is the bounds rect of its model (it may have no enemy
+		 * attributes), as tall as it is wide, from r below its base. */
+		r = 0.5f*max(pInst->m_BoundsRect.m_MaxX - pInst->m_BoundsRect.m_MinX, pInst->m_BoundsRect.m_MaxZ - pInst->m_BoundsRect.m_MinZ);
+		for (c=0; c<8; c++)
+		{
+			vCorners[c].x = (c & 1) ? pInst->m_BoundsRect.m_MaxX : pInst->m_BoundsRect.m_MinX;
+			vCorners[c].y = pPos->y + ((c & 2) ? 2*r : -r);
+			vCorners[c].z = (c & 4) ? pInst->m_BoundsRect.m_MaxZ : pInst->m_BoundsRect.m_MinZ;
+		}
 	}
+	else
+	{
+		if (		!pInst->ah.ih.m_pEA
+				||	(pInst->m_AI.m_dwStatusFlags & AI_ALREADY_DEAD) || !pInst->m_AI.m_Health
+				||	!(pInst->m_AI.m_dwStatusFlags2 & AI_VISIBLE)
+				||	(pInst->m_AI.m_dwStatusFlags2 & (AI_KILLOUTSIDEOFVIEW | AI_IGNORESOUNDEVENTS))
+				||	pInst->m_AI.m_cRegenerateAppearance || pInst->m_AI.m_cRegenerateAppearanceWhite
+				||	pInst->m_AI.m_FreezeTimer != 0.0f )
+			return;
+
+		/* A coarse box: collision radius around the base, up to the collision height, and r below the base as slack
+		 * for slopes and offset collision bases. */
+		r = pInst->ah.ih.m_pEA->m_CollisionRadius;
+		h = pInst->ah.ih.m_pEA->m_CollisionHeight;
+		for (c=0; c<8; c++)
+		{
+			vCorners[c].x = pPos->x + ((c & 1) ? r : -r);
+			vCorners[c].y = pPos->y + ((c & 2) ? h : -r);
+			vCorners[c].z = pPos->z + ((c & 4) ? r : -r);
+		}
+	}
+	/* It only pre-filters; DrawStill tests the model's own bounds. */
 	if (!CViewVolume__IsOverlapping(&pApp->visual_view_volume, 8, vCorners))
 		return;
 
