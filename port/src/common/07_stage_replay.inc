@@ -14,10 +14,10 @@
  * verdicts cannot differ. TUROK_P1VERIFY (below) runs both and reports any frame where they do.
  * Returns 0 when the mesh would not be staged at all (not selected, no bounds, sectcull off), which
  * leaves those sections on the normal path exactly as they are today. */
+#if !defined(PLATFORM_3DS)
 static int s_p1_verify = -1;
 static int s_p1_diverge;
 
-#if !defined(PLATFORM_3DS)
 static void turok_native_p1_report(void)
 {   /* An absent line is not a zero: print the count even when it is 0. */
     fprintf(stderr, "[p1pretest] hoisted-vs-in-stage cull divergences: %d\n", s_p1_diverge);
@@ -28,12 +28,12 @@ int tgfx_native_pretest_culled(TGfxMesh m)
 {
     if (m == TGFX_NULL) return 0;
     if (!tgfx_native_mesh_selected(m)) return 0;
+#if !defined(PLATFORM_3DS)
     if (s_p1_verify < 0) {
         s_p1_verify = turokEnv(TENV_P1VERIFY) ? 1 : 0;
-#if !defined(PLATFORM_3DS)
         if (s_p1_verify) atexit(turok_native_p1_report);
-#endif
     }
+#endif
     turok_native_mtx_mp_ready();
     return turok_native_mesh_culled(m, s_nat_mp, &s_frame_state) ? 1 : 0;
 }
@@ -326,6 +326,7 @@ uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState
     return tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, st);
 }
 
+#if !defined(PLATFORM_3DS)
 /* Diagnostic: TUROK_NATIVE_RANGE=a,b draws ONLY staged records [a,b) so a bad draw can be
  * bisected out of a frame with plain captures (no rebuild per probe). */
 static int s_rng0 = -1, s_rng1 = 1 << 30;
@@ -348,6 +349,7 @@ int tgfx_native_debug_isolation_active(void)
     rng_parse();
     return (s_rng0 > 0 || s_rng1 < (1 << 30) || tgfx_native_onlymesh_active()) ? 1 : 0;
 }
+#endif
 
 /* Finale (DL=0): replay every staged draw in stage order — the staged list IS the
  * native ordered command stream, so no display list and no marker walk are needed.
@@ -415,8 +417,10 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
 #endif
     /* A culled record is skipped unless it ends the batch (see the section cull's note). */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_CULLED && idx != s_native_count) return;
+#if !defined(PLATFORM_3DS)
     rng_parse();
     if ((int)(idx - 1) < s_rng0 || (int)(idx - 1) >= s_rng1) return;
+#endif
     /* ★ P0.2 RENDER STUB, NATIVE PATH. The three Fast3D-backend stub sites do not
      * cover this path (cycle F: stub on/off gave identical gfx — a null experiment).
      * Suppress ALL GPU-side work here — state apply, texture bind/upload, VBO fill,

@@ -701,10 +701,14 @@ static INT32		s_fxSwooshStatVerts ;
  * without it an all-black/empty arm and a correct arm are indistinguishable in an A/B. */
 static int FxSwooshTint(void)
 {
+#if defined(PLATFORM_3DS)
+	return 0 ;
+#else
 	static int s_t = -1 ;
 	if (s_t < 0)
 		s_t = getenv("TUROK_NATIVE_FXTINT") ? 1 : 0 ;
 	return s_t ;
+#endif
 }
 
 static void FxSwooshFlush(Gfx **ppDLP, TGfxMaterial *pmat)
@@ -875,6 +879,9 @@ static BOOL FxSwooshNative(CSwoosh *pSwoosh, Gfx **ppDLP,
  * so this counter is how a run shows whether the seam was even exercised. */
 static void FxSwooshTally(BOOL native, INT32 verts)
 {
+#if defined(PLATFORM_3DS)
+	(void) native ; (void) verts ;
+#else
 	/* The engine headers `#define abs(n)` collide with <stdio.h>, so the port idiom is an
 	 * explicit extern here rather than an include (see geometry.c's other census hooks). */
 	extern int fprintf(void*, const char*, ...) ;
@@ -900,6 +907,7 @@ static void FxSwooshTally(BOOL native, INT32 verts)
 	}
 	if (native) { s_native++ ; s_verts += verts ; }
 	else        { s_gbi++ ; }
+#endif
 }
 #endif /* PLATFORM_PORT */
 

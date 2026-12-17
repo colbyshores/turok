@@ -1454,7 +1454,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	int		time, i ;
 	C16BitGraphic	*Grid ;
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	/* PORT (golden-capture QA hook — env-gated, zero effect unless set): TUROK_QA_SUN=1 makes the
 	 * player read as "standing in the sun" every frame, so the sun disc / lens-flare / glare path
 	 * (CSun__ReadZDepth -> COnScreen__DrawSun / DrawSunLensFlare / CEngineApp__DrawSunGlare) is
@@ -1491,6 +1491,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	CEngineApp__DrawFlash(pThis);
 
 #ifdef PLATFORM_PORT
+#if !defined(PLATFORM_3DS)
 	/* PORT (golden-capture QA hook — env-gated, zero effect unless TUROK_QA_TINT is set):
 	 * overlays a fixed full-screen tint through the SAME CEngineApp__RenderTint path the
 	 * underwater / sun-glare / warp fades use, so the fullscreen-tint raster path (seam S13)
@@ -1517,6 +1518,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		}
 		if (qt == 1) CEngineApp__RenderTint(pThis, qtc);
 	}
+#endif
 	/* ★ 3DS-7e (S13) A/B lever — the cfg twin of the env hook above. `getenv` is NULL on 3DS (no env
 	 * vars), so the device arm could not produce a `tint` scene at all; `turok.cfg forcetint r,g,b,a`
 	 * feeds the SAME CEngineApp__RenderTint call, i.e. the same DL position (after DrawWater/ColorFlash/
@@ -1532,7 +1534,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	if (		!CCamera__InLetterBoxMode(&GetApp()->m_Camera)
 			&&	!CCamera__InCinemaMode(&GetApp()->m_Camera) )
 	{
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 		/* PORT: the HUD overlay graphics (C16BitGraphic m_BlocksAcross/Down + per-block
 		 * C16BitPart m_BlockWidth/Height) are big-endian static blobs; the header fields are now
 		 * byte-swapped at read time (ONSCRN_SW16/32 in onscrn.c), so the HUD draws correctly.
@@ -1547,7 +1549,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		HWI_ZONE_BEGIN(hud);
 		COnScreen__Draw(&pThis->m_OnScreen, &pThis->m_pDLP);
 		HWI_ZONE_END(hud);
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	skip_hud: ;
 #endif
 	}
@@ -1592,8 +1594,10 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 			CTurokMovement.Lives = 2 ;			/* TMOVE_START_LIVES (tmove.c:149) */
 			CTMove__NewLifeSetup(&CTurokMovement) ;
 			pThis->m_WarpID = CTurokMovement.CurrentCheckpoint ;
+#if !defined(PLATFORM_3DS)
 			{ extern char *getenv(const char*); if(getenv("TUROK_MODELOG")){ extern int fprintf(void*,const char*,...); extern void *stderr;
 			    fprintf(stderr,"[GAMEOVER] all lives lost -> restart at checkpoint %d via MODE_RESETLEVEL\n", (int)CTurokMovement.CurrentCheckpoint); } }
+#endif
 			CEngineApp__SetupFadeTo(pThis, MODE_RESETLEVEL) ;
 		}
 #else
@@ -3508,7 +3512,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 				// Increase mode time
 				pThis->m_ModeTime += frame_increment ;
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 				/* TUROK_MODELOG: log every m_Mode transition (diagnose game-over -> black void). */
 				{ extern char *getenv(const char*); extern int atoi(const char*); static int ml=-2; static int last=-99;
 				  if(ml==-2){const char*e=getenv("TUROK_MODELOG");ml=(e&&atoi(e))?1:0;}
@@ -3666,18 +3670,19 @@ void CEngineApp__Main(CEngineApp *pThis)
 						 * intro/legal screen and loads a real level → exercises 3D geometry + the M5
 						 * level-data endianness layer. Unset = normal legal-screen boot. */
 						{
+							int id = -1;
+#if !defined(PLATFORM_3DS)
 							extern char *getenv(const char *);
 							const char *w = getenv("TUROK_WARP");
-							int id = -1;
 							if (w && *w)
 							{
 								int v = 0; const char *p = w;
 								while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
 								id = v;
 							}
-#ifdef PLATFORM_3DS
-							/* 3DS has no env vars (getenv -> NULL); take the warp from turok.cfg `warp <id>`. */
-							else { extern int g_cfg_warp; if (g_cfg_warp >= 0) id = g_cfg_warp; }
+#else
+							/* The 3DS has no environment; the warp comes from the cfg key `warp <id>`. */
+							{ extern int g_cfg_warp; if (g_cfg_warp >= 0) id = g_cfg_warp; }
 #endif
 							if (id >= 0)
 							{

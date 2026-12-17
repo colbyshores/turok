@@ -787,6 +787,7 @@ void CCamera__Update(CCamera *pThis)
 	 * aiming at the 2D sun/lens-flare pass, not a substitute for turning the player. TUROK_QA_PITCH=<radians>
 	 * does the same for the RENDER pitch (needed for the sun: it sits high in the sky, outside the default
 	 * vertical half-FOV, so an un-pitched capture can never see it). */
+#if !defined(PLATFORM_3DS)
 	{
 		extern char *getenv(const char*);
 		extern double atof(const char*);
@@ -799,6 +800,7 @@ void CCamera__Update(CCamera *pThis)
 		if (qy == 1) RotYOffset += qyv;
 		if (qp == 1) RotXOffset += qpv;
 	}
+#endif
 #endif
 
 #ifdef PLATFORM_PORT

@@ -260,6 +260,9 @@ void COnScreen__Set16BitEnv(int r, int g, int b, int a)
  * var away. Default 1 = staged, i.e. byte-identical behaviour to before this lever existed. */
 static int on16_block_on(void)
 {
+#if defined(PLATFORM_3DS)
+	return 1;
+#else
 	extern char *getenv(const char *);
 	static int	s_v = -1;
 	if (s_v < 0) {
@@ -267,6 +270,7 @@ static int on16_block_on(void)
 		s_v = (e && e[0] == '0') ? 0 : 1;
 	}
 	return s_v;
+#endif
 }
 
 /* ★★ iter 95 — the font path's PRIM is DL state too, and unlike ENV it is NOT a tint of the
@@ -298,6 +302,9 @@ static void on16_prim(int r, int g, int b)
  * this exact comparison — it is kept as the same instrument, just defaulted to the safe side. */
 static int on16_font_on(void)
 {
+#if defined(PLATFORM_3DS)
+	return 2;
+#else
 	extern char *getenv(const char *);
 	static int s_v = -1;
 	if (s_v < 0) {
@@ -309,6 +316,7 @@ static int on16_font_on(void)
 		s_v = (e && e[0] == '0') ? 0 : (e && e[0] == '1') ? 1 : 2;
 	}
 	return s_v;
+#endif
 }
 
 static int on16_native_on(void);

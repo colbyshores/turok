@@ -172,9 +172,11 @@ void CGeometry__ResetDrawModes(void)
 	 * renders transparent/glared/solid-color — the sustained, interactive "camera completely fucked
 	 * up while walking" regression (ANIMOBJ=0 sets no fx_mode, so it stays NONE = stable). Clearing
 	 * it here makes fx_mode strictly per-object-per-frame and cannot corrupt the world or HUD. */
+#if !defined(PLATFORM_3DS)
 	{ extern char *getenv(const char*); static int s_on=-1; if(s_on<0) s_on=getenv("TUROK_FXLEAK")?1:0;
 	  if(s_on && fx_mode != FXMODE_NONE){ extern int fprintf(void*,const char*,...); extern void*stderr; extern DWORD frame_number;
 	    static int _c=0; if(_c++<30) fprintf(stderr,"[fxleak] frame=%lu CAUGHT leaked fx_mode=%lu (would render objects/weapon as a solid-color blob) — cleared\n",(unsigned long)frame_number,(unsigned long)fx_mode); } }
+#endif
 	fx_mode = FXMODE_NONE ;
 	fx_color[0] = fx_color[1] = fx_color[2] = fx_color[3] = fx_color[4] = 255 ;
 #endif
@@ -829,6 +831,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	}
 	pOut->prim_lod = hasTexture ? (BYTE) pTexInfo->m_pFormat->m_Effect : 0;
 
+#if !defined(PLATFORM_3DS)
 	/* fx_mode census (TUROK_NATIVE_FXLOG=1). Falsifiable evidence that the fx
 	 * colours are actually published instead of ASSUMED: it prints, per fx_mode, how many sections
 	 * per frame carried it and how far the published prim/env moved from the cart defaults the
@@ -873,6 +876,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 			}
 		}
 	}
+#endif
 
 	/* GBI-free S2 — TEXCOORD NORMALIZATION (this was rendering every world surface as a
 	 * single flat texel colour). Fast3D does NOT feed the RSP's raw 10.5 texcoords to the
@@ -1308,6 +1312,9 @@ static SecSlot	s_sec_note;					/* what the slow path in flight produced */
  * allocated positions and any code change that moves a static shifts them. */
 static int turokSecDeferOn(void)
 {
+#if defined(PLATFORM_3DS)
+	return 1;
+#else
 	static int s_on = -1;
 	if (s_on < 0)
 	{
@@ -1315,6 +1322,7 @@ static int turokSecDeferOn(void)
 		s_on = !(e && e[0] == '0');
 	}
 	return s_on;
+#endif
 }
 
 /* The slow path reports what it did (kind 1: staged record idx; kind 2: skipped after the texture load;
@@ -1568,7 +1576,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		s_ret->entered++;
 #endif
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	{	/* GBI-free S2 — QA capture lever `TUROK_FXFORCE=<FXMODE_*>` (1..7): force one special-effect
 		 * mode on EVERY section. The fx path only fires on live game state (an enemy melting,
 		 * freezing, regenerating or glaring — romstruc.c:8969..9245, or a portal device), which
@@ -2439,6 +2447,9 @@ static uint64_t turokNativeHash(const void *a, size_t na, const void *b, size_t 
  * the fix adds can be measured against an otherwise identical native frame. */
 static int turokNativeMorphFixEnabled(void)
 {
+#if defined(PLATFORM_3DS)
+	return 1;
+#else
 	static int s = -1;
 	if (s < 0) {
 		extern char *getenv(const char*);
@@ -2446,6 +2457,7 @@ static int turokNativeMorphFixEnabled(void)
 		s = (v && v[0] == '0' && v[1] == '\0') ? 0 : 1;
 	}
 	return s;
+#endif
 }
 
 static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newVertices, int nVertices,

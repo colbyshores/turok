@@ -337,6 +337,9 @@ void tgfx_native_end_frame(void)
  * pure-interpreter frame isolates ONE mesh's native-vs-GBI rendering with everything else held
  * identical (PD `44_kill_the_gbi_log.md` per-subject instrumenting; gdx-3ds `gdx3ds_verify.h`).
  * Empty/unset = every section is native-capable (the normal S2 behaviour). */
+#if defined(PLATFORM_3DS)
+int tgfx_native_mesh_selected(TGfxMesh m) { (void) m; return 1; }   /* no environment: no filter */
+#else
 int tgfx_native_onlymesh_active(void);
 int tgfx_native_mesh_selected(TGfxMesh m)
 {
@@ -362,3 +365,4 @@ int tgfx_native_onlymesh_active(void)
     if (cached < 0) { const char *v = turokEnv(TENV_NATIVE_ONLYMESH); cached = (v && *v) ? 1 : 0; }
     return cached;
 }
+#endif

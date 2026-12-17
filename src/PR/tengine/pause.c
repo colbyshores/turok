@@ -1125,7 +1125,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	vtxs[polyvertex].v.cn[3] = 0 ;
 	polyvertex++ ; 
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	/* ★ P5 SCENE-OWNERSHIP PROBE (iter 312) — default OFF, capture-only.
 	 * `TUROK_BARALPHA=<0..255>` overwrites the bar's vertex alpha. Every vertex written above sets
 	 * `cn[3] = 0` and the bar's render mode (G_RM_XLU_SURF, set by a DIRECT gDPSetRenderMode in

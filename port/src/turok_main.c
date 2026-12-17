@@ -255,9 +255,11 @@ static void turok_watchdog_start(void) {
 
 int main(int argc, char **argv)
 {
+#ifndef PLATFORM_3DS
     const char *mf = getenv("TUROK_MAX_FRAMES");
     const char *cf = getenv("TUROK_CAPTURE_FRAME");
     const char *cp = getenv("TUROK_CAPTURE_PATH");
+#endif
     (void)argc; (void)argv;
 #ifndef PLATFORM_3DS
     /* TUROK_AMIX_SELFTEST=<frames>: the optimized mixer against the original, bit for bit
@@ -305,9 +307,11 @@ int main(int argc, char **argv)
 #endif
     turok_crash_capture_install();   /* always-on in release: catch a fatal fault -> turok_crash.log */
     turok_watchdog_start();          /* opt-in (TUROK_WATCHDOG=1): catch a freeze/spin */
+#ifndef PLATFORM_3DS
     if (mf) g_max_frames = strtol(mf, NULL, 10);
     if (cf) g_capture_frame = strtol(cf, NULL, 10);
     if (cp) g_capture_path = cp;
+#endif
 
     fprintf(stderr, "[turok] M2 host boot — max_frames=%ld capture_frame=%ld\n",
             g_max_frames, g_capture_frame);

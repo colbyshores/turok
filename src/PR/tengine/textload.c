@@ -198,6 +198,7 @@ TGfxTex g_turok_native_tex = TGFX_NULL;
 static uint16_t turokSwap16(uint16_t v) { return (uint16_t)((v << 8) | (v >> 8)); }
 static BYTE     turokScale5to8(int v)   { return (BYTE)((v * 255) / 31); }
 
+#if !defined(PLATFORM_3DS)
 /* ----------------------------------------------------------------------------------------
  * Texture identity instrument (the HD-pack manifest key, docs/RENDER_FEATURES_ROADMAP.md §2/§4.1;
  * the retired Phase 5b offline bake used the same key).
@@ -330,6 +331,7 @@ static void turokNativeTexDump(const char *pDir,
 	        nBitmapIndex, nBitmapBytes, nPaletteIndex, nPaletteBytes,
 	        nNumBitmaps, nNumPalettes);
 }
+#endif
 
 /* Identity cache: the ROM content behind (textureSet, bitmap, palette) is static (animation cycles
  * bitmap INDICES and never mutates bytes in place; the palette R/B version-swap runs once inside
@@ -407,7 +409,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	const WORD			*pPalette = NULL;
 	DWORD					nPaletteBytes = 0;
 	BYTE					*rgba;
-	int					nPalettes, w, h, n, i, nBitmapBytes;
+	int					nPalettes, w, h, n, i;
 	uint64_t				hash;
 	BOOL					known = FALSE;	/* the identity cache already maps this texture to its hash */
 
@@ -500,8 +502,6 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	for (i = 0; i < n * 4; i++)
 		rgba[i] = 0;
 
-	nBitmapBytes = 0;
-
 	{
 		switch (pFormat->m_Format)
 	{
@@ -567,6 +567,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	}
 	}
 
+#if !defined(PLATFORM_3DS)
 	{
 		static const char *sTexDumpDir = NULL;
 		static int sTexDumpInit = 0;
@@ -579,8 +580,8 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 		if (sTexDumpDir)
 		{
 			unsigned long long texKey;
+			int nBitmapBytes = turokNativeBitmapBytes(pFormat->m_Format, n);
 
-			nBitmapBytes = turokNativeBitmapBytes(pFormat->m_Format, n);
 			texKey = turokNativeTexKey(pFormat->m_Format, pFormat->m_WidthShift,
 			                            pFormat->m_HeightShift, nBitmap, nPalette,
 			                            pBitmap, nBitmapBytes,
@@ -595,6 +596,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 			                    CIndexedSet__GetBlockCount(&isPalettes));
 		}
 	}
+#endif
 
 	/* content hash: format/dims + the DECODED bytes (stable across cart-cache relocation) */
 	hash = 1469598103934665603ULL;

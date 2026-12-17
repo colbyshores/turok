@@ -640,11 +640,13 @@ void CCamera__Code_INTRO_ZOOM_TO_LOGO(CCamera *pThis)
 	 * this stage never advanced and MODE_TITLE was never reached) this shows the stage, its timer and
 	 * the app mode. Pair it with TUROK_MODELOG (printed from the retrace handler, so it ALSO proves
 	 * retrace delivery is alive — it printed nothing for MODE_TITLE until sched.c posted the retrace). */
+#if !defined(PLATFORM_3DS)
 	{ extern char *getenv(const char*); extern int fprintf(void*,const char*,...); extern void *stderr;
 	  static int il=-2; if(il==-2){const char*e=getenv("TUROK_FRONTENDLOG"); il=(e&&*e=='1')?1:0;}
 	  if(il) fprintf(stderr,"[FRONTENDLOG] f=%d warpID=%d appMode=%d m_Time=%.1f camMode=%d cinema=%d player=%p\n",
 	    (int)game_frame_number,(int)GetApp()->m_WarpID,(int)GetApp()->m_Mode,pThis->m_Time,(int)pThis->m_Mode,(int)pThis->m_CinemaMode,
 	    (void*)pTurok); }
+#endif
 #endif
 
 	// The end?

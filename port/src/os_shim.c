@@ -229,8 +229,12 @@ s32 osRecvMesg(OSMesgQueue *mq, OSMesg *msg, s32 flag)
          * reloads the scene every few frames. Sleeping caps the synthesized retraces at ~60 Hz, so it
          * runs at real speed. TUROK_FPS=0 disables it (unpaced, for bounded captures). */
         {
+#if defined(PLATFORM_3DS)
+            const int s_fps = 60;   /* no environment on the 3DS: TUROK_FPS reads as unset */
+#else
             static int s_fps = -1;
             if (s_fps < 0) { const char *e = getenv("TUROK_FPS"); s_fps = e ? atoi(e) : 60; }
+#endif
             if (s_fps > 0 && !DETTICK_ON()) {
                 static struct timespec last = {0, 0};
                 struct timespec now; port_mono(&now);

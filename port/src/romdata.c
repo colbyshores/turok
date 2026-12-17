@@ -63,8 +63,6 @@ extern int romfsMountSelf(const char *name);
 
 const char *turokRomPath(void)
 {
-    const char *rom = getenv("TUROK_ROM");
-    if (rom && *rom) return rom;            /* explicit override always wins */
 #ifdef PLATFORM_3DS
     /* A CIA install carries baserom.us.v12.z64 inside its RomFS, so it is self-contained on any
      * console. Mount it once and read from romfs:/; fall back to the SD card for .3dsx dev runs,
@@ -76,6 +74,8 @@ const char *turokRomPath(void)
     }
     return "sdmc:/3ds/turok/baserom.us.v12.z64";
 #else
+    const char *rom = getenv("TUROK_ROM");
+    if (rom && *rom) return rom;            /* explicit override always wins */
     /* PC: with no $TUROK_ROM, find the retail ROM so a plain `./turok` runs with the ROM beside it.
      * Search the executable's directory first (an install: turok and the ROM in one folder), then the
      * current directory (the repo root). Cached after the first lookup. Not found: NULL, and the caller
@@ -103,7 +103,11 @@ const char *turokRomPath(void)
 /* Load the cart data blob into the static segment. Returns 0 on success. */
 int romdataInit(void)
 {
+#ifdef PLATFORM_3DS
+    const char *path = NULL;               /* no environment on the 3DS: TUROK_CARTDATA reads as unset */
+#else
     const char *path = getenv("TUROK_CARTDATA");
+#endif
     FILE *f = NULL;
     long sz;
     int i;
