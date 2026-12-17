@@ -148,9 +148,9 @@ static void turokEmitEnvColor(Gfx **ppDLP, float r, float g, float b, float a)
 // CGeometry implementation
 /////////////////////////////////////////////////////////////////////////////
 
-void	CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, BOOL Better, int nFrame);
+void	CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
 #ifdef PLATFORM_PORT
-static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, BOOL Better, int nFrame);
+static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
 #endif
 
 // callbacks
@@ -751,8 +751,8 @@ BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 // of this file), the material key is a direct copy — ONE decision tree, no drift risk.
 //
 // pTexInfo is only valid when hasTexture (the section requested a texture set); its
-// m_pFormat supplies the mip/TRILERP LOD (MM16RGBA). Inter/Better (AA vs RA) collapse:
-// neither PICA200 nor our GL path does N64 coverage AA (spec §3).
+// m_pFormat supplies the mip/TRILERP LOD (MM16RGBA). The AA vs RA blender
+// word collapses: neither PICA200 nor our GL path does N64 coverage AA (spec §3).
 //
 // GBI-free S2 — combine-mode selector table. Built from the game's OWN G_CC_* macros using
 // the same token-paste trick gDPSetCombineMode uses (G_CCMUX_##tok / G_ACMUX_##tok), so the
@@ -867,7 +867,7 @@ static void turokStageTally(void)
 }
 
 void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, BOOL hasTexture,
-                              BOOL Inter, BOOL Better, TGfxMaterial *pOut)
+                              BOOL Inter, TGfxMaterial *pOut)
 {
 	DWORD	matFlags = pGameSect->m_dwMatFlags;
 	DWORD	flags = 0;
@@ -880,8 +880,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 		s_fxOld = getenv("TUROK_NATIVE_FXOLD") ? 1 : 0;
 	}
 
-	(void) Inter; (void) Better;   /* AA/RA and Inter collapse in the HAL */
-
+	(void) Inter;   /* Inter collapses in the HAL */
 	/* A material is a semantic value, not caller stack residue. Zero the whole
 	 * record first: fields this builder does not set (notably tex1) and the
 	 * representation padding after prim_lod must never leak into a backend. */
@@ -1084,7 +1083,7 @@ static void turokMatCensus(const TGfxMaterial *pMat)
  * INVALIDATION (every replay re-checks all of it; any failure falls through to the slow path, which
  * re-captures):
  *   - RetKey: instance geometry version/flags, object-index address, EA model/texture, app mode and
- *     pause (Inter/Better and the lighting override), spirit time, cheat flags (quack render mode,
+ *     pause (Inter and the lighting override), spirit time, cheat flags (quack render mode,
  *     disco lighting), draw_transparent/intersect_geometry. Anything a section's material reads.
  *   - fx_mode != NONE: never captured, never replayed.
  *   - display list headroom: DrawPart returns early below DISPLAY_LIST_RESERVE_FRONTEND; so does replay.
@@ -2144,7 +2143,7 @@ vol:
  * tgfx_native_stage_state; the retained bytes are the slow path's own output (no second implementation).
  *
  * Inputs (the key): the cheat bits the render-mode / lighting code reads (QUACKMODE, DISCO), "mode is
- * MODE_GAME" and spirit time (the PRELIT lighting condition), Inter, Better, draw_transparent /
+ * MODE_GAME" and spirit time (the PRELIT lighting condition), Inter, draw_transparent /
  * draw_intersect_geometry, s_dl_ac_thresh on entry (the material publishes it), and, for a section whose
  * texture set has more than one bitmap or palette, the texture frame (the caller's nFrame, or the
  * animation clock when nFrame < 0). The section's own fields are fixed at decompress; the mesh handle
@@ -2407,7 +2406,7 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
  * batch ends there.
  */
 static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *pCache,
-                             BOOL Inter, BOOL Better, int nFrame)
+                             BOOL Inter, int nFrame)
 {
 	CIndexedSet	isSection;
 	void		*pbSection;
@@ -2424,7 +2423,7 @@ static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *
 		return 0;
 	k0 = GetApp()->m_dwCheatFlags & SEC_CHEATS;
 	k1 = (GetApp()->m_Mode == MODE_GAME ? 1u : 0u) | (CTurokMovement.SpiritualTime > 0 ? 2u : 0u)
-		| (Inter ? 4u : 0u) | (Better ? 8u : 0u) | (draw_transparent_geometry ? 16u : 0u)
+		| (Inter ? 4u : 0u) | (draw_transparent_geometry ? 16u : 0u)
 		| (draw_intersect_geometry ? 32u : 0u) | (s_dl_ac_thresh ? 64u : 0u) | (nFrame < 0 ? 128u : 0u);
 	fe = (nFrame < 0) ? g_turok_tex_anim_frame : nFrame;
 	now = tgfx_native_frame_no();
@@ -2532,7 +2531,7 @@ static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *
 /* DrawPart entry: 1 = the whole part was handled by the cull pass (skip the section loop),
  * 0 = run the normal loop. */
 static int turokPartPreCull(CGeometry *pThis, CIndexedSet *isPart, CCartCache *pCache,
-                            BOOL Inter, BOOL Better, int nFrame)
+                            BOOL Inter, int nFrame)
 {
 	float	mn[3], mx[3];
 	int	minNv;
@@ -2543,11 +2542,11 @@ static int turokPartPreCull(CGeometry *pThis, CIndexedSet *isPart, CCartCache *p
 		return 0;
 	if (tgfx_native_union_culled(mn, mx, minNv) != 1)
 		return 0;
-	return turokPartCullPass(pThis, isPart, pCache, Inter, Better, nFrame);
+	return turokPartCullPass(pThis, isPart, pCache, Inter, nFrame);
 }
 #endif /* PLATFORM_PORT: NODECULL part 2 */
 
-void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int nNode, int nPart, BOOL Inter, BOOL Better, int nFrame)
+void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int nNode, int nPart, BOOL Inter, int nFrame)
 {
 	CIndexedSet		isGeometry,
 						isNodes, isNode,
@@ -2561,14 +2560,6 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 	DWORD				*partIndices,
 						dlistRemain;
 	int				nPartIndices, cSection, nSections;
-
-#ifdef PLATFORM_PORT
-	/* Better only picks the N64 AA or RA blender word. The two differ in IM_RD alone, which no backend
-	 * reads (tgfx_drawstate_apply_rendermode, and one switch case for both ids in each backend). It is
-	 * part of the section slot's key, though, and the caller sets it per enemy from its distance, so
-	 * near and far enemies of one model evicted each other's slot and took the slow path every frame. */
-	Better = FALSE;
-#endif
 
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
 	HWI_ZONE_BEGIN(drawp);
@@ -2625,7 +2616,7 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 #endif
 
 #ifdef PLATFORM_PORT
-			if (!turokPartPreCull(pThis, &isPart, pCache, Inter, Better, nFrame))
+			if (!turokPartPreCull(pThis, &isPart, pCache, Inter, nFrame))
 			{
 #endif
 			nSections = CIndexedSet__GetBlockCount(&isPart);
@@ -2635,7 +2626,7 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 				CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
 
 				HWI_ZONE_BEGIN(draws);
-				CGeometry__DrawSection(pThis, ppDLP, &isSection, pCache, Inter, Better, nFrame);
+				CGeometry__DrawSection(pThis, ppDLP, &isSection, pCache, Inter, nFrame);
 				HWI_ZONE_END(draws);
 
 				CIndexedSet__Destruct(&isSection);
@@ -2667,9 +2658,9 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 }
 
 #ifdef PLATFORM_PORT
-static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, BOOL Better, int nFrame)
+static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 #else
-void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, BOOL Better, int nFrame)
+void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 #endif
 {
 	void					*pbDispList;
@@ -3133,27 +3124,15 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			}
 			else
 			{
+				/* The RA blender word: its AA twin differs in IM_RD alone, which no backend reads
+				 * (tgfx_drawstate_apply_rendermode maps both ids to one case). */
 				if (Inter)
 				{
-					if (Better)
-					{
-						newRenderMode = G_RM_FOG_SHADE_A__G_RM_AA_ZB_OPA_INTER2;
-					}
-					else
-					{
-						newRenderMode = G_RM_FOG_SHADE_A__G_RM_RA_ZB_OPA_INTER2;
-					}
+					newRenderMode = G_RM_FOG_SHADE_A__G_RM_RA_ZB_OPA_INTER2;
 				}
 				else
 				{
-					if (Better)
-					{
-						newRenderMode = G_RM_FOG_SHADE_A__G_RM_AA_ZB_OPA_SURF2;
-					}
-					else
-					{
-						newRenderMode = G_RM_FOG_SHADE_A__G_RM_RA_ZB_OPA_SURF2;
-					}
+					newRenderMode = G_RM_FOG_SHADE_A__G_RM_RA_ZB_OPA_SURF2;
 				}
 			}
 		}
@@ -3221,7 +3200,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		{
 			turokMaterialFromSection(pGameSect, &textureInfo,
 					pGameSect->m_TextureLoader.m_rpTextureSet ? TRUE : FALSE,
-					Inter, Better, &mat);
+					Inter, &mat);
 			/* CTextureLoader__LoadTexture (called above) published the decoded, content-hash-deduped
 			 * TGfxTex for this section into g_turok_native_tex. Untextured sections keep the null
 			 * handle (their material has no texture). */
@@ -3290,7 +3269,7 @@ static void turokSectReport(void)
 }
 #endif
 
-void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, BOOL Better, int nFrame)
+void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
 	extern int g_turok_tex_anim_frame;
 	static int		s_on = -1;
@@ -3309,7 +3288,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		s_on = !turokMatCensusEnabled();
 	if (!s_on || fx_mode != FXMODE_NONE)
 	{
-		CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, Better, nFrame);
+		CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
 		return;
 	}
 	if (!s_sec_pool)
@@ -3325,7 +3304,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 #endif
 		if (!s_sec_pool)
 		{
-			CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, Better, nFrame);
+			CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
 			return;
 		}
 	}
@@ -3333,7 +3312,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	g = (CGameSection *) CIndexedSet__GetBlock(pisSection, 0);
 	k0 = GetApp()->m_dwCheatFlags & SEC_CHEATS;
 	k1 = (GetApp()->m_Mode == MODE_GAME ? 1u : 0u) | (CTurokMovement.SpiritualTime > 0 ? 2u : 0u)
-		| (Inter ? 4u : 0u) | (Better ? 8u : 0u) | (draw_transparent_geometry ? 16u : 0u)
+		| (Inter ? 4u : 0u) | (draw_transparent_geometry ? 16u : 0u)
 		| (draw_intersect_geometry ? 32u : 0u) | (s_dl_ac_thresh ? 64u : 0u) | (nFrame < 0 ? 128u : 0u);
 	fe = (nFrame < 0) ? g_turok_tex_anim_frame : nFrame;
 	SEC_COUNT(0);
@@ -3403,7 +3382,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 slow:
 #endif
 	s_sec_note.kind = 0;
-	CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, Better, nFrame);
+	CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
 #if !defined(PLATFORM_3DS)
 	if (checking)
 	{

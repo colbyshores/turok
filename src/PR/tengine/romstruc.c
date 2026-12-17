@@ -1431,14 +1431,14 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 
 							{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 2; }   /* S3/S5 census: simple instance */
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, even_odd, FALSE, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
+							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, even_odd, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 						}
 						else
 						{
 							{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 2; }   /* S3/S5 census: simple instance */
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, TRUE, pThis->ah.ih.m_pEA->m_nTexture);
+							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, pThis->ah.ih.m_pEA->m_nTexture);
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 						}
 
@@ -1750,8 +1750,7 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0,
 									  pThis->ih.m_pEA->m_nModel,
-									  !((GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE)/* || (GetApp()->m_Mode == MODE_LEGALSCREEN)*/),
-									  (GetApp()->m_bPause) || (GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE) || (GetApp()->m_Mode == MODE_LEGALSCREEN),
+									  !((GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE)),
 									  pThis->ih.m_pEA->m_nTexture);
 			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 
@@ -4924,7 +4923,6 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 				AnimDraw.pisCurrentAnim = &isAnim;
 				AnimDraw.pisBlendAnim = &isAnim;		/* not read: the actor is drawn unblended */
 				AnimDraw.RemoveRootXZ = !CGameObjectInstance__IsAbsoluteAnim(pThis, pThis->m_asCurrent.m_nAnim);
-				AnimDraw.Better = FALSE;
 				AnimDraw.Inter = FALSE;
 				CGameObjectInstance__DoDraw(pThis, &AnimDraw, 0, mfOrient, TRUE);
 				drawn = TRUE;
@@ -5037,7 +5035,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	DWORD						geometrySize;
 	void						*pbNodes;
 	CCacheEntry				*pceGeometry;
-	BOOL						isPlayer, isDevice, isAbsoluteAnim, isAlive, better, sendEvents;
+	BOOL						isPlayer, isDevice, isAbsoluteAnim, sendEvents;
 	BOOL						inViewRect, inView, farBand = FALSE;
 	CVector3					vTCorners[8],
 								vDelta,
@@ -5175,8 +5173,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 		pPlayer = CEngineApp__GetPlayer(GetApp());
 		isPlayer = (pThis == pPlayer);
 		isDevice = CGameObjectInstance__IsDevice(pThis);
-
-		isAlive = !(pThis->m_AI.m_dwStatusFlags & AI_ALREADY_DEAD);
 
 		if (!pThis->m_asCurrent.m_pceAnim)
 			CGameObjectInstance__RequestInitialAnimation(pThis);
@@ -5416,41 +5412,12 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 								// instance orientation
   								TUROK_MATRIX(ppDLP, &CGameObjectInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 
-								// draw some stuff with better quality anti-aliasing
-								// || pThis->m_pBoss ?
-								if (		(GetApp()->m_Mode == MODE_INTRO)
-										|| (GetApp()->m_Mode == MODE_LEGALSCREEN)
-										|| (GetApp()->m_Mode == MODE_TITLE)
-										|| (isPlayer)
-										|| (GetApp()->m_bPause))// || (pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SNIPER))
-								{
-									better = TRUE;
-								}
-								else
-								{
-									// draw dead enemies with better quality
-									if (isAlive)
-									{
-										// draw far enemies with better quality
-										// (far enemies look much better with full anti-aliasing
-										//  and don't take much screen area so they won't slow
-										//  the game down much)
-		#define BETTER_AA_DISTANCE	50*SCALING_FACTOR
-										better = distFromPlayerSquared > SQR(BETTER_AA_DISTANCE);
-									}
-									else
-									{
-										better = TRUE;
-									}
-								}
-
 								// draw instance
 								AnimDraw.ppDLP = ppDLP;
 								AnimDraw.pisNodes = &isNodes;
 								AnimDraw.pisCurrentAnim = &isCurrentAnim;
 								AnimDraw.pisBlendAnim = &isBlendAnim;
 								AnimDraw.RemoveRootXZ = !((isPlayer && !GetApp()->m_Camera.m_CinemaMode) || isDevice || isAbsoluteAnim);
-								AnimDraw.Better = better;
 								AnimDraw.Inter = FALSE;
 
 
@@ -6556,7 +6523,6 @@ static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimD
 							  nNode,
 							  CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), nNode),
 							  pAnimDraw->Inter,
-							  pAnimDraw->Better,
 							  CInstanceHdr__GetTextureIndex(&pThis->ah.ih, pThis->m_nTypeFlag, nNode));
 							  { extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 }

@@ -33,7 +33,7 @@ void 		CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
 									  		CCacheEntry *pceTextureSetsIndex);
 void 		CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache,
 									  int nNode, int nPart,
-									  BOOL Inter, BOOL Better, int nFrame);
+									  BOOL Inter, int nFrame);
 void		CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha);
 #define	CGeometry__IsModelLoaded(pThis) ((pThis)->m_pceGeometry != NULL)
 void		CGeometry__Morph(CGeometry *pThis, int nNode, float Frame);

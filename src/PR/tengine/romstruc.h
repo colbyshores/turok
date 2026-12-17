@@ -556,7 +556,6 @@ typedef struct CAnimDraw_t
                         *pisCurrentAnim,
                         *pisBlendAnim;
    BOOL                 RemoveRootXZ,
-                        Better,
 								Inter;
 } CAnimDraw;
 
