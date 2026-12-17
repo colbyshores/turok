@@ -221,3 +221,29 @@ And the C spelling is a trap worth recording: `__builtin_fminf`/`__builtin_fmaxf
 The hand-written alternative is a wash: `vcmpe.f32 a,b` + `vmovsm` + predicated `vmovblt.f32 a,b` is three instructions and one FPSCR transfer per fold — the same three instructions and the same one transfer the existing `vcmp`+`vmrs`+predicated-`orr` already costs per corner per plane — and the fold additionally loses the loop's early exit and adds five final compares. An integer-domain fold (map each finite float to its order-preserving int, integer min/max) is ~6 ARM ops per value against the existing 2, and needs a `vmov r,s` per value to get there.
 Left in place by this attempt, because it is a real win on its own: `tgfx_mesh_bounds` now hands back the mesh's own `mn`/`mx` by `const float *` instead of two 12-byte copies (246 calls a frame), which also drops two 12-byte stack buffers out of the hot caller. Verified pixel-identical on all nine deterministic golden scenes (TICK_FPS=0 FPS=0) against a freshly built parent.
 Lesson: on ARM11, "make it branchless" has a hard floor — the ISA cannot express a branchless float min/max at all, so any fold to an extremum is either a compare-and-select (same cost as the branches it removes) or a libm call. N14's instruction still stands, but the cheapest reading of it is that the corner loop is already near the floor for this CPU.
+
+## N16 game-thread item 3: AnimSpeedScaler anim-type lookup only for the player and bosses (3eb715e2): REVERTED (exact, below threshold)
+Non-player/boss objects skipped `GetAnimType` and kept its one lasting effect, the object-info LRU touch (the lookup
+always hits: requested earlier the same frame, undiscardable). Host oracle: original lookup run after the touch on
+1.19 M skipped calls, whole cache list and ages unchanged; dettick DIV2/3 identical, 16/16 goldens. Old 3DS (warp
+4002, zones off, 3 interleaved rounds, two matched code alignments): game -0.092 / -0.065 ms, tot -0.008 / -0.077,
+c3dcpu -0.008. About 2 us per call, not the zones-on profile's ~6. Below ~0.15 ms: reverted (8f03f4c5).
+Details: `docs/perf/GAME_THREAD_PASS_2026-12.md`.
+
+## N17 game-thread item 2: orientation matrix + bounds replay while the inputs are unchanged (058b7d97): REVERTED (exact, below threshold)
+128-slot side table keyed by every input of the plain build; a hit writes all outputs (caller matrix/corners, clamped
+position, the Mtx in the current even_odd slot, bounds, object-info touch). Host output oracle: 1.4 M calls, 0.65 M
+replayable, 0 mismatches over six warps at tick div 1/2/3; dettick DIV2/3 identical, 16/16 goldens. Old 3DS: with only
+.text matched, game -0.20 / -0.22 ms; with .text AND .bss matched (the table shifts later statics by 3072 mod 4096),
+game -0.124 vs its parent and -0.114 vs master 6f6ed1bb, tot -0.06 / -0.08. ~6 us per hit (21 hits/frame), not the
+profile's ~27 us per call (zone cost). Below ~0.15 ms: reverted (96620897). LESSON: a static table of tens of KB
+moves every later static; match .bss as well as .text before believing a 0.1 ms game delta.
+
+## N18 game-thread item 1: actor-level skip before the pose when every section will cull: NOT EXACT; the exact part-level form (cfg nodecull) REGRESSES
+Host census (temporary): the world AABB of an enemy's bound corners, tested with the stage planes and the union
+pre-cull's 3x margin, said "wholly outside" for actors that then DREW sections: 109 of 429 box-culled draws at 4002,
+24/122 at 3996, 71/472 at 8491 (leapers drew 34 records with the box outside; humans, robots, aliens likewise). The
+object-info bounds do not contain the posed mesh, so a pre-pose skip drops visible geometry. Not built. The exact
+post-pose form is the existing `nodecull` lever (default 0): host dettick DIV2/3 identical, 16/16 goldens, exits
+123 -> 18/frame at 4002 but eager light publishes 328 -> 400/frame; Old 3DS, same binary with the default baked 0
+vs 1: game +0.651 ms, tot +0.533, frames <= 2 vblanks 78.3% -> 75.2% (3 rounds, spread 0.02). Keep nodecull off.
