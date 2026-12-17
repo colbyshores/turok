@@ -250,6 +250,11 @@ $(OBJDIR)/port/src/c3d_ctx_3ds.c.o: port/src/c3d_ctx_3ds.c
 # gfx_citro3d_shbin.h masks for the Fast3D backend).
 $(OBJDIR)/port/src/tgfx_c3d.c.o: port/fast3d/shaders/tgfx_native_shbin.h
 
+# The two single-TU backends are assembled from .inc slices in a subdirectory (the port/src/*.c wildcard does
+# not see them); the object depends on every slice.
+$(OBJDIR)/port/src/tgfx_c3d.c.o: $(wildcard port/src/c3d/*.inc)
+$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc)
+
 # PICA200 vertex shader: picasso .v.pica -> .shbin, bin2s embeds it (+ regenerates the header).
 $(SHADER_O): port/fast3d/shaders/gfx_citro3d.v.pica
 	@mkdir -p $(@D)
