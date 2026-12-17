@@ -1889,14 +1889,6 @@ void UpdateSeq()
 	int nRequestedSeq = CTurokMovement.MusicID;
 	static	int		load_timeout = 0;
 
-#ifdef PLATFORM_PORT
-	{ extern void *stderr; extern int fprintf(void*, const char*, ...);
-	  static int s=-1, c=0; if(s<0){const char*e=getenv("TUROK_SEQLOG"); s=(e&&atoi(e))?1:0;}
-	  if(s && (c++%60)==0) fprintf(stderr,"[seq] req=%d cur=%d state=%d action=%d\n",
-	      nRequestedSeq, global_seqnum, SeqStateFlags, SeqStateAction); }
-#endif
-
-
 	switch(SeqStateFlags)
 	{
 
