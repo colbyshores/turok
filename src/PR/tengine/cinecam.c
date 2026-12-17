@@ -451,7 +451,6 @@ void CCamera__Setup_CINEMATIC_TUROK_WATER_DEATH(CCamera *pThis)
 	CCamera__SetTurokPosition(pThis, vPos) ;
 
 	// Move into open
-//	CCamera__MoveTurokToCollFreePos(pThis, 15*SCALING_FACTOR, -1*SCALING_FACTOR, 14) ;
 
 	// Put into cinema mode
 	pThis->m_CinemaMode = TRUE ;
@@ -735,7 +734,6 @@ void CCamera__Setup_CINEMATIC_TUROK_KILL_MANTIS(CCamera *pThis)
 	pThis->m_View.m_vEye.z = pTurok->ah.ih.m_vPos.z ;
 
 	// tell the engine that the mantis is dead
-	//BOSS_LevelComplete() ;
 }
 
 #define	KILLMANTIS_TOTAL_TIME		120
@@ -1242,9 +1240,6 @@ void CCamera__Code_CINEMATIC_TUROK_KILL_LONGHUNTER(CCamera *pThis)
 		{
 			pThis->m_CinemaFadingOut = TRUE ;
 
-//			GetApp()->m_CinemaFlags |= CINEMA_FLAG_TUROK_VICTORY ;
-//			CEngineApp__SetupFadeTo(GetApp(), MODE_RESETLEVEL) ;
-
 			CCamera__FadeToCinema(pThis, CINEMA_FLAG_TUROK_VICTORY) ;
 		}
 	}
@@ -1535,7 +1530,6 @@ void CCamera__Setup_CINEMATIC_TUROK_PICKUP_KEY(CCamera *pThis)
 #define	TUROKPICKUPKEY_TOTAL_TIME		60
 
 
-//char	KeyBuffer[20] ;
 void CCamera__Code_CINEMATIC_TUROK_PICKUP_KEY(CCamera *pThis)
 {
 	int keylev ;
@@ -1776,7 +1770,6 @@ void CCamera__Code_CINEMATIC_END_SEQUENCE(CCamera *pThis)
 				pThis->m_StageTime = 0 ;
 
 				// explosion anim
-				//AI_SetDesiredAnim(pTurok, AI_ANIM_EXTRA16, TRUE) ;
 			}
 			break ;
 
@@ -1894,14 +1887,12 @@ void CCamera__Setup_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 	pThis->m_Mode = CAMERA_CINEMA_END_SEQUENCE2_MODE ;
 
 	// make gravity a little slower so we can see turok fly out of the tunnel...
-//	ci_player.m_GravityAcceleration = .01 ;//GRAVITY_ACCELERATION/8 ;
 
 	// Put into cinema mode
 	pThis->m_CinemaMode = TRUE ;
 	pThis->m_LetterBoxScale = LETTERBOX_SCALE ;
 
 	// point camera at Turok
-	//pThis->m_pObject = pTurok ;
 
 	pThis->m_StageTime = 0 ;
 	pThis->m_Stage = 1 ;
@@ -1914,7 +1905,6 @@ void CCamera__Setup_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 	pThis->m_View.m_vEye.z = pTurok->ah.ih.m_vPos.z - (40 * SCALING_FACTOR) ;
 }
 
-//#define	ENDSEQ2_STAGE1_TIME  	15
 #define	ENDSEQ2_STAGE2_TIME  	(30*(1/1.5f))
 #define	ENDSEQ2_STAGE3_TIME  	(30*(1/1.5f))
 #define	ENDSEQ2_STAGE4_TIME  	(40*(1/1.5f))
@@ -1928,12 +1918,6 @@ void CCamera__Setup_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 #define	ENDSEQ2_SWIM2_TIME  		(60*2)
 
 //CCameraTrackInfo EndSeq2Track1 =
-//{
-//	ANGLE_DTOR(-30),		ANGLE_DTOR(30),		// YRotOffset,		FinalYRotOffset ;
-//	8*SCALING_FACTOR,  	8*SCALING_FACTOR, 	//	Radius,			FinalRadius ;
-//	3*SCALING_FACTOR,		3*SCALING_FACTOR,  	// EyeYOffset,		FinalEyeYOffset ;
-//	6*SCALING_FACTOR,		6*SCALING_FACTOR,  	// FocusYOffset,	FinalFocusYOffset ;
-//} ;
 
 // pan around while surfacing water
 CCameraTrackInfo EndSeq2TrackSurface =
@@ -2001,22 +1985,7 @@ void CCamera__Code_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 	switch (pThis->m_Stage)
 	{
 		// explosion going off all around (again)
-//		case 0:
-//			if (pTurok)
-//			{
-//				AI_SetDesiredAnim(pTurok, AI_ANIM_EXTRA17, TRUE) ;
-//				CCameraView__TweenTrackAroundObject(&pThis->m_View, &EndSeq2Track1,
-//															  COSINE_TWEEN(pThis->m_StageTime / ENDSEQ2_STAGE1_TIME),
-//															  pThis->m_pObject) ;
-//			}
 //
-//			if (pThis->m_StageTime > ENDSEQ2_STAGE1_TIME)
-//			{
-//				pThis->m_Stage++ ;
-//				pThis->m_StageTime = 0 ;
-//				AI_SetDesiredAnim(pTurok, AI_ANIM_EXTRA19, TRUE) ;
-//			}
-//			break ;
 
 		// running away down a hall (cut1) eye at track position, focus on turok
 		case 1:
@@ -2225,14 +2194,6 @@ void CCamera__Code_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 			CCameraView__TweenTrackAroundObject(&pThis->m_View, &EndSeq2TrackSurface,
 															  COSINE_TWEEN(pThis->m_StageTime / ENDSEQ2_SWIM1_TIME),
 															  pTurok) ;
-
-//			pThis->m_View.m_vEye.x = pTurok->ah.ih.m_vPos.x ;
-//			pThis->m_View.m_vEye.y = pTurok->ah.ih.m_vPos.y + (7.5 * SCALING_FACTOR) ;
-//			pThis->m_View.m_vEye.z = pTurok->ah.ih.m_vPos.z - (6 * SCALING_FACTOR) ;
-
-//			pThis->m_View.m_vFocus.x = pTurok->ah.ih.m_vPos.x ;
-//			pThis->m_View.m_vFocus.y = pTurok->ah.ih.m_vPos.y +(11*SCALING_FACTOR);
-//			pThis->m_View.m_vFocus.z = pTurok->ah.ih.m_vPos.z ;
 
 			if (pThis->m_StageTime > ENDSEQ2_SWIM1_TIME)
 			{

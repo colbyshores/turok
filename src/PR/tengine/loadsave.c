@@ -37,11 +37,7 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 
 // Position of menu selection
 #define LOADMENU_Y	 		(LOAD_Y + 48-6)
-//#define LOADMENU_PASSWORDY	(LOAD_Y + 64-6)
 #define LOADMENU_SPACING	20
-//#define LOADPASSWORD_SPACING	20
-//#define LOADPASSWORD_SUBWIDTH	24
-//#define LOADGRID_X		(LOAD_X + 72)
 
 
 // heading box
@@ -85,7 +81,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 
 // Position of menu selection
 #define SAVEMENU_Y	 		(SAVE_Y + 48)
-//#define SAVEMENU_PASSWORDY	(SAVE_Y+SAVE_HEIGHT - 32)
 #define SAVEMENU_SPACING	20
 
 
@@ -214,7 +209,6 @@ static char	text_cannotdelete[] = {"l>schen nicht m>glich"} ;		//o.o.
 static char	text_saveover[] = {"vorhandenes spiel"} ;
 static char	text_existinggame[] = {"/bershreiben"} ;					//u.
 static char	text_thisgame[] = {"diesen spielstand"} ;
-//static char	text_createnewslot[] = {"neuen spiecherplatz schaffen"} ;
 static char	text_createnewslot[] = {"neuen slot schaffen"} ;
 
 static char	text_invincibility[] = {"unverwundbarkeit"};
@@ -396,13 +390,6 @@ char *savememory_text[]=
 	text_exit,
 } ;
 
-/*
-char *savepassword_text[]=
-{
-	"exit",
-} ;
-*/
-
 
 //------------------------------------------------------------------------------
 // Load / Save Data
@@ -467,29 +454,15 @@ t_PasswordInfo	PasswordVariables[] =
 // Internal prototypes
 //------------------------------------------------------------------------
 INT32 CLoad__UpdateMemory(CLoad *pThis) ;
-//INT32 CLoad__UpdatePassword(CLoad *pThis) ;
 
 void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP) ;
-//void CLoad__DrawPassword(CLoad *pThis, Gfx **ppDLP) ;
 
 void CLoad__ExtractData(void) ;
 void CSave__PrepareData(void) ;
 
-//void CPassword__ClearData(void) ;
-//void CPassword__CreateChecksum(void) ;
-//BOOL CPassword__CheckChecksum(void) ;
-//void CPassword__Create(void) ;
-//void CPassword__DecodeToPlayer(void) ;
-//void CPassword__ConvertDataToString(void) ;
-//void CPassword__ConvertStringToData(void) ;
-//void CPassword__DrawString(Gfx **ppDLP, int y, int opacity) ;
-//void CPassword__GetData(void *data, int bits) ;
-
 INT32 CSave__UpdateMemory(CSave *pThis) ;
-//INT32 CSave__UpdatePassword(CSave *pThis) ;
 
 void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP) ;
-//void CSave__DrawPassword(CSave *pThis, Gfx **ppDLP) ;
 
 
 
@@ -532,9 +505,6 @@ void CLoad__Construct(CLoad *pThis)
 
 	// if setting up the file system causes an error, then use password
 	ret = SetupFileSystem() ;
-//	if (	(ret == PFS_ERR_CONTRFAIL)
-//		|| (ret == PFS_ERR_DEVICE)
-//		|| (ret == PFS_ERR_ID_FATAL))
 	if (ret)// == PFS_ERR_ID_FATAL)
 	{
 		pThis->m_Mode = LOAD_FADEDOWN ;
@@ -550,12 +520,6 @@ void CLoad__Construct(CLoad *pThis)
 									text_nocontroller, text_pakfound) ;
 		GetApp()->m_bMessageBox = TRUE ;
 		GetApp()->m_MessageBox.b_Active = FALSE ;
-//		pThis->m_LoadType = LOAD_PASSWORD ;
-//		pThis->m_EntryPos = password_nibbles ;
-//		if (pThis->m_EntryPos)
-//			pThis->m_Selection = LOADPASSWORD_ENTER ;
-//		else
-//			pThis->m_Selection = LOADPASSWORD_EXIT ;
 	}
 	else
 	{
@@ -574,10 +538,7 @@ INT32 CLoad__Update(CLoad *pThis)
 {
 	INT32				ReturnValue = -1 ;
 
-//	if (pThis->m_LoadType == LOAD_MEMORYCARD)
 		ReturnValue = CLoad__UpdateMemory(pThis) ;
-//	else
-//		ReturnValue = CLoad__UpdatePassword(pThis) ;
 
 	return ReturnValue ;
 }
@@ -626,13 +587,6 @@ INT32 CLoad__UpdateMemory(CLoad *pThis)
 				if (pThis->m_ASelection >= TurokFiles)
 					pThis->m_ASelection = 0 ;
 
-				//i = pThis->m_ASelection + 3 ;
-				//if (i >= TurokFiles)
-				//	i-=TurokFiles ;
-				//ReadFileIndex(i) ;
-
-				//LoadBarrel.m_Direction = BARREL_DOWN ;
-				//LoadBarrel.m_Selected = pThis->m_Selection ;
 			}
 			// options side
 			else
@@ -660,13 +614,6 @@ INT32 CLoad__UpdateMemory(CLoad *pThis)
 						pThis->m_ASelection = 0 ;
 				}
 
-				//i = pThis->m_Selection + 3 ;
-				//if (i >= TurokFiles)
-				//	i-=TurokFiles ;
-				//ReadFileIndex(i) ;
-			
-				//LoadBarrel.m_Direction = BARREL_UP ;
-				//LoadBarrel.m_Selected = pThis->m_Selection ;
 			}
 			// options side
 			else
@@ -741,10 +688,6 @@ INT32 CLoad__UpdateMemory(CLoad *pThis)
 		}
 
 			// load game
-			//CMessageBox__Construct(&GetApp()->m_MessageBox, pThis->m_pCTControl,
-			//								"game loaded", "checksum ok") ;
-			//GetApp()->m_bMessageBox = TRUE ;
-			//ReturnValue = -1 ;
 	}
 
 
@@ -754,267 +697,6 @@ INT32 CLoad__UpdateMemory(CLoad *pThis)
 
 
 //------------------------------------------------------------------------
-/*
-void CLoad__PasswordUP(CLoad *pThis)
-{
-	BarTimer = 0 ;
-	pThis->m_Selection-- ;
-	if (pThis->m_Selection < 0)
-		pThis->m_Selection = LOADPASSWORD_END_SELECTION-1 ;
-
-	if (loadpassword_text[pThis->m_Selection].items != 0)
-	{
-		if (pThis->m_SubSelection >= loadpassword_text[pThis->m_Selection].items)
-			pThis->m_SubSelection = loadpassword_text[pThis->m_Selection].items -1;
-	}
-	else
- 		pThis->m_SubSelection = 0 ;
-}
-
-void CLoad__PasswordDOWN(CLoad *pThis)
-{
-	BarTimer = 0 ;
-	pThis->m_Selection++ ;
-	if (pThis->m_Selection >= LOADPASSWORD_END_SELECTION)
-		pThis->m_Selection = 0 ;
-
-	if (loadpassword_text[pThis->m_Selection].items != 0)
-	{
-		if (pThis->m_SubSelection >= loadpassword_text[pThis->m_Selection].items)
-			pThis->m_SubSelection = loadpassword_text[pThis->m_Selection].items -1;
-	}
-	else
- 		pThis->m_SubSelection = 0 ;
-}
-
-void CLoad__PasswordLEFT(CLoad *pThis)
-{
-	BarTimer = 0 ;
-	pThis->m_SubSelection-- ;
-	if (pThis->m_SubSelection < 0)
-	{
-		pThis->m_SubSelection = 0 ;
-
-		if (pThis->m_Selection > 0)
-		{
-			if (loadpassword_text[pThis->m_Selection-1].items)
-				pThis->m_SubSelection = loadpassword_text[pThis->m_Selection-1].items-1 ;
-			CLoad__PasswordUP(pThis) ;
-		}
-	}
-}
-
-void CLoad__PasswordRIGHT(CLoad *pThis)
-{
-	BarTimer = 0 ;
-	pThis->m_SubSelection++ ;
-	if (pThis->m_SubSelection >=  loadpassword_text[pThis->m_Selection].items)
-	{
-		pThis->m_SubSelection = 0 ;
-  		CLoad__PasswordDOWN(pThis) ;
-	}
-}
-
-
-INT32 CLoad__UpdatePassword(CLoad *pThis)
-{
-	INT32				ReturnValue = -1 ;
-
-	if (GetApp()->m_bMessageBox)
-	{
-		ReturnValue = CMessageBox__Update(&GetApp()->m_MessageBox) ;
-		if (ReturnValue != -1)
-		{
-			GetApp()->m_bMessageBox = FALSE ;
-			ReturnValue = -1 ;
-		}
-	}
-
-	else
-	{
-		// Goto next selection?
-		if (CEngineApp__MenuDown(GetApp()))
-			CLoad__PasswordDOWN(pThis) ;
-
-		// Goto previous selection?
-		if (CEngineApp__MenuUp(GetApp()))
-			CLoad__PasswordUP(pThis) ;
-
-
-		// any sub items
-//		if (loadpassword_text[pThis->m_Selection].items)
-//		{
-			// Goto left selection?
-			if (CEngineApp__MenuLeft(GetApp()))
-   			CLoad__PasswordLEFT(pThis) ;
-
-			// Goto right selection?
-			if (CEngineApp__MenuRight(GetApp()))
-				CLoad__PasswordRIGHT(pThis) ;
-//		}
-
-
-
-		// Exit if start pressed
-		// returns to game when exited
-		if (CTControl__IsUseMenu(pCTControl))
-		{
-			ReturnValue = pThis->m_Selection ;
-
-			//while (pThis->m_EntryPos > 34)
-		  	//{
-			//	pThis->m_EntryPos-- ;
-			//  	password_nibbles-- ;
-		  	//}
-#define	MAX_PASSWORD		36			// MAKE THIS EVEN!!!
-			if (password_nibbles == MAX_PASSWORD)
-				pThis->m_EntryPos = password_nibbles-1 ;
-
-			switch (ReturnValue)
-			{
-				case LOADPASSWORD_GRID1:
-					password_string[pThis->m_EntryPos] = 0 + pThis->m_SubSelection ;
-					if (password_nibbles < MAX_PASSWORD)
-					{
-						password_nibbles++ ;
-						pThis->m_EntryPos++ ;
-					}
-					ReturnValue = -1 ;
-					break ;
-				case LOADPASSWORD_GRID2:
-					password_string[pThis->m_EntryPos] = 4 + pThis->m_SubSelection ;
-					if (password_nibbles < MAX_PASSWORD)
-					{
-						password_nibbles++ ;
-						pThis->m_EntryPos++ ;
-					}
-					ReturnValue = -1 ;
-					break ;
-				case LOADPASSWORD_GRID3:
-					password_string[pThis->m_EntryPos] = 8 + pThis->m_SubSelection ;
-					if (password_nibbles < MAX_PASSWORD)
-					{
-						password_nibbles++ ;
-						pThis->m_EntryPos++ ;
-					}
-					ReturnValue = -1 ;
-					break ;
-				case LOADPASSWORD_GRID4:
-					password_string[pThis->m_EntryPos] = 12 + pThis->m_SubSelection ;
-					if (password_nibbles < MAX_PASSWORD)
-					{
-						password_nibbles++ ;
-						pThis->m_EntryPos++ ;
-					}
-					ReturnValue = -1 ;
-					break ;
-
-				case LOADPASSWORD_DELETE:
-					if (pThis->m_EntryPos)
-					{
-						pThis->m_EntryPos-- ;
-						password_nibbles-- ;
-					}
-					ReturnValue = -1 ;
-					break ;
-
-				case LOADPASSWORD_ENTER:
-					// clear the data
-					CPassword__ClearData() ;
-
-					// convert current string to data
-					CPassword__ConvertStringToData() ;
-
-
-
-					
-					// all cheat mode character strings must be less than the level password
-					// check for invincibility cheat code
-					if (		(password_nibbles == 3)
-							&&	(!(GetApp()->m_dwEnabledCheatFlags & CHEATFLAG_INVINCIBILITY))
-							&&	(password_data[0] == 0xaaa0) )
-					{
-						// activate invincibility
-						GetApp()->m_dwEnabledCheatFlags |= CHEATFLAG_INVINCIBILITY;
-						CMessageBox__Construct(&GetApp()->m_MessageBox,
-													"invincibility", "activated") ;
-						GetApp()->m_bMessageBox = TRUE ;
-					}
-					// check for all weapons cheat code
-					else if (		(password_nibbles == 3)
-									&&	(!(GetApp()->m_dwEnabledCheatFlags & CHEATFLAG_ALLWEAPONS))
-									&&	(password_data[0] == 0xbbb0) )
-					{
-						// activate all weapons
-						GetApp()->m_dwEnabledCheatFlags |= CHEATFLAG_ALLWEAPONS;
-						CMessageBox__Construct(&GetApp()->m_MessageBox,
-													"all weapons", "activated") ;
-						GetApp()->m_bMessageBox = TRUE ;
-					}
-					// check for big heads cheat code
-					else if (		(password_nibbles == 3)
-									&&	(!(GetApp()->m_dwEnabledCheatFlags & CHEATFLAG_BIGHEADS))
-									&&	(password_data[0] == 0xccc0) )
-					{
-						// activate big heads
-						GetApp()->m_dwEnabledCheatFlags |= CHEATFLAG_BIGHEADS;
-						CMessageBox__Construct(&GetApp()->m_MessageBox,
-													"big heads", "activated") ;
-						GetApp()->m_bMessageBox = TRUE ;
-					}
-					// check for gallery cheat code
-					else if (		(password_nibbles == 3)
-									&&	(!(GetApp()->m_dwEnabledCheatFlags & CHEATFLAG_GALLERY))
-									&&	(password_data[0] == 0xddd0) )
-					{
-						// activate invincibility
-						GetApp()->m_dwEnabledCheatFlags |= CHEATFLAG_GALLERY;
-						CMessageBox__Construct(&GetApp()->m_MessageBox,
-													"gallery", "activated") ;
-						GetApp()->m_bMessageBox = TRUE ;
-					}
-
-
-					
-					// check if valid
-					else if (CPassword__CheckChecksum() == FALSE)
-					{
-						CMessageBox__Construct(&GetApp()->m_MessageBox,
-													"password invalid", "try again") ;
-						GetApp()->m_bMessageBox = TRUE ;
-					}
-					else
-					{
-						CScene__ResetPersistantData();
-
-						pThis->b_Active = FALSE ;
-						pThis->m_Mode = LOAD_FADEDOWN ;
-						GetApp()->m_bLoad = FALSE ;
-						GetApp()->m_bPause = FALSE ;
-						GetApp()->m_Pause.m_Mode = PAUSE_NULL ;
-
-						// decode the password and setup the player vars
-						CPassword__DecodeToPlayer() ;
-
-						GetApp()->m_JustLoadedGame = TRUE ;
-
-						GetApp()->m_WarpID = CTurokMovement.CurrentCheckpoint ;
-						CEngineApp__SetupFadeTo(GetApp(), MODE_RESETLEVEL);
-					}
-					ReturnValue = -1 ;
-					break ;
-
-				case LOADPASSWORD_EXIT:
-					pThis->m_Mode = LOAD_FADEDOWN ;
-					break ;
-			}
-		}
-	}
-
-
-	return ReturnValue ;
-}
-*/
 
 
 //------------------------------------------------------------------------
@@ -1053,14 +735,7 @@ void CLoad__Draw(CLoad *pThis, Gfx **ppDLP)
 	if (pThis->m_LoadType == LOAD_MEMORYCARD)
 	{
 		CLoad__DrawMemory(pThis, ppDLP) ;
-//		COnScreen__DrawBox(ppDLP,
-//							 0, 0,
-//							 SCREEN_WD, SCREEN_HT,
-//							 0,0,0, 140*pThis->m_Alpha) ;
 	}
-
-//	else
-//		CLoad__DrawPassword(pThis, ppDLP) ;
 
 	// draw a message box if needed
 	if (GetApp()->m_bMessageBox)
@@ -1068,9 +743,6 @@ void CLoad__Draw(CLoad *pThis, Gfx **ppDLP)
 }
 
 
-//-----------------------------------------------------------------------------------------------------
-// void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
-//-----------------------------------------------------------------------------------------------------
 void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 {
 	int	i, y, max ;
@@ -1137,7 +809,6 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	COnScreen__InitFontDraw(ppDLP) ;
 	COnScreen__SetFontScale(1.0, 1.0) ;
 
-//	COnScreen__SetFontColor(ppDLP, 50, 255, 50, 255, 255, 50) ;
 	COnScreen__SetFontColor(ppDLP, 255, 255, 0, 255, 255, 50) ;
 	COnScreen__DrawText(ppDLP,
 							  text_controllerpak,
@@ -1150,7 +821,6 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 
 	y = 0 ;
 	max = (TurokFiles) ? TurokFiles : 1 ;
-//	for (i=pThis->m_FirstVisible; i<max; i++)
 	for (i=0; i<max; i++)
 	{
 		if (i==pThis->m_ASelection)
@@ -1165,8 +835,6 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 		y++ ;
 
 
-//		if (i>(pThis->m_FirstVisible+pThis->m_MaxVisible)-1)
-//			break ;
 	}
 
 	// draw options down right side
@@ -1185,81 +853,6 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	}
 }
 
-
-//-----------------------------------------------------------------------------------------------------
-// void CLoad__DrawPassword(CLoad *pThis, Gfx **ppDLP)
-//-----------------------------------------------------------------------------------------------------
-/*
-void CLoad__DrawPassword(CLoad *pThis, Gfx **ppDLP)
-{
-	int		i, y ;
-	int		x, w ;
-
-	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-
-	// draw box
-	COnScreen__DrawHilightBox(ppDLP,
-							 LOAD_X, LOAD_Y,
-							 LOAD_X+LOAD_WIDTH, LOAD_Y+LOAD_HEIGHT,
-							 2, FALSE, 
-							 0,0,0, 150 * pThis->m_Alpha) ;
-
-
-	// draw current selection box
-	y = LOADMENU_PASSWORDY ;
-	i = 0;
-	while (i!=pThis->m_Selection)
-		y += loadpassword_text[i++].Spacing ;
-
-	// each letter in grid
-	if (loadpassword_text[pThis->m_Selection].items == 4)
-	{
-		x = LOADGRID_X + (pThis->m_SubSelection * LOADPASSWORD_SUBWIDTH) ;
-		w = LOADPASSWORD_SUBWIDTH ;
-	}
-	// regular bar
-	else
-	{
-		x = LOAD_X +16 ;
-		w = LOAD_WIDTH-32 ;
-	}
-
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, x, y,
-						w, 18, pThis->m_Alpha) ;
-
-
-	// prepare to draw textures
-	COnScreen__InitFontDraw(ppDLP) ;
-
-	// draw heading
-	COnScreen__SetFontColor(ppDLP,
-									200, 0, 200,
-									0, 200, 0) ;
-	COnScreen__DrawText(ppDLP,
-							  "enter password",
-							  320/2, 30,
-							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
-
-
-
-	// write the current password
-	CPassword__DrawString(ppDLP, 30+20, (int)(255 * pThis->m_Alpha)) ;
-
-	// draw each option
-	COnScreen__InitFontDraw(ppDLP) ;
-	y = LOADMENU_PASSWORDY ;
-	for (i=0; i<LOADPASSWORD_END_SELECTION; i++)
-	{
-		COnScreen__DrawText(ppDLP,
-								  loadpassword_text[i].String,
-								  320/2, y,
-								  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
-		y += loadpassword_text[i].Spacing ;
-	}
-}
-*/
 
 
 /*****************************************************************************
@@ -1304,9 +897,6 @@ void CSave__Construct(CSave *pThis)
 
 	// if setting up the file system causes an error, then use password
 	ret = SetupFileSystem() ;
-//	if (	(ret == PFS_ERR_CONTRFAIL)
-//		|| (ret == PFS_ERR_DEVICE)
-//		|| (ret == PFS_ERR_ID_FATAL))
 	if (ret)// == PFS_ERR_ID_FATAL)
 	{
 		pThis->m_Mode = SAVE_FADEDOWN ;
@@ -1322,8 +912,6 @@ void CSave__Construct(CSave *pThis)
 									text_nocontroller, text_pakfound) ;
 		GetApp()->m_bMessageBox = TRUE ;
 		GetApp()->m_MessageBox.b_Active = FALSE ;
-//		pThis->m_SaveType = SAVE_PASSWORD ;
-//		CPassword__Create() ;
 	}
 	else
 	{
@@ -1346,8 +934,6 @@ INT32 CSave__Update(CSave *pThis)
 
 	if (pThis->m_SaveType == SAVE_MEMORYCARD)
 		ReturnValue = CSave__UpdateMemory(pThis) ;
-//	else
-//		ReturnValue = CSave__UpdatePassword(pThis) ;
 
 	return ReturnValue ;
 }
@@ -1366,9 +952,6 @@ void CSave__HandleError(int ret)
 			GetApp()->m_MessageBox.b_Active = FALSE ;
 
 			// force exit pause and continue game
-			//pThis->m_Mode = SAVE_FADEDOWN ;
-			//GetApp()->m_bPause = FALSE ;
-			//GetApp()->m_Pause.m_Mode = PAUSE_NULL ;
 			break ;
 
 		case -1:
@@ -1441,7 +1024,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 				GetApp()->m_Pause.m_Mode = PAUSE_FADEDOWN ;
 				GetApp()->m_bPause = FALSE ;
 			}
-			//GetApp()->m_bMessageBox = FALSE ;
 			GetApp()->m_MessageBox.m_Mode = MESSAGEBOX_FADEDOWN ;
 			GetApp()->m_MessageBox.b_Active = FALSE ;
 			ReturnValue = -1 ;
@@ -1507,7 +1089,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 		// Goto next selection?
 		if (CEngineApp__MenuDown(GetApp()))
 		{
-			// name side (+ create new slot)
 			if (pThis->m_Side == 0)
 			{
 				BarTimer = 0 ;
@@ -1528,7 +1109,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 		// Goto previous selection?
 		if (CEngineApp__MenuUp(GetApp()))
 		{
-			// name side (+ create new slot)
 			if (pThis->m_Side == 0)
 			{
 				BarTimer = 0 ;
@@ -1580,7 +1160,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 					GetApp()->m_Requestor.m_Selection = REQUESTOR_NO ;
 					SaveRequestMode = 1 ;
 					ReturnValue = -1 ;
-   				//ret = SaveCurrent(pThis->m_ASelection-1) ;
 				}
 				break ;
 
@@ -1603,7 +1182,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 					GetApp()->m_Requestor.m_Selection = REQUESTOR_NO ;
 					SaveRequestMode = 2 ;
 					ReturnValue = -1 ;
-					//ret = DeleteCurrent(pThis->m_ASelection-1) ;
 				}
 
 				ReturnValue = -1 ;
@@ -1632,54 +1210,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 //-----------------------------------------------------------------------------------------------------
 // ----------- PASSWORD ------------------------
 //-----------------------------------------------------------------------------------------------------
-/*
-INT32 CSave__UpdatePassword(CSave *pThis)
-{
-	INT32				ReturnValue = -1 ;
-
-	// handle message box if active
-	if (GetApp()->m_bMessageBox)
-	{
-		ReturnValue = CMessageBox__Update(&GetApp()->m_MessageBox) ;
-		if (ReturnValue != -1)
-		{
-			GetApp()->m_bMessageBox = FALSE ;
-			ReturnValue = -1 ;
-		}
-	}
-	// otherwise handle password
-	else
-	{
-		// Goto next selection?
-		if (CEngineApp__MenuDown(GetApp()))
-		{
-			BarTimer = 0 ;
-			pThis->m_Selection++ ;
-			if (pThis->m_Selection >= SAVEPASSWORD_END_SELECTION)
-				pThis->m_Selection = 0 ;
-		}
-
-		// Goto previous selection?
-		if (CEngineApp__MenuUp(GetApp()))
-		{
-			BarTimer = 0 ;
-			pThis->m_Selection-- ;
-			if (pThis->m_Selection < 0)
-				pThis->m_Selection = SAVEPASSWORD_END_SELECTION-1 ;
-		}
-
-		// Exit if start pressed
-		// returns to options
-		if (CTControl__IsUseMenu(pCTControl))
-			ReturnValue = pThis->m_Selection ;
-
-		if (ReturnValue == SAVEPASSWORD_EXIT)
-			pThis->m_Mode = SAVE_FADEDOWN ;
-	}
-
-	return ReturnValue ;
-}
-*/
 
 
 //------------------------------------------------------------------------
@@ -1715,17 +1245,7 @@ void CSave__Draw(CSave *pThis, Gfx **ppDLP)
 	COnScreen__InitBoxDraw(ppDLP) ;
 
 
-//	if (pThis->m_SaveType == SAVE_MEMORYCARD)
-//	{
-//		COnScreen__DrawBox(ppDLP,
-//							 0, 0,
-//							 SCREEN_WD, SCREEN_HT,
-//							 0,0,0, 100*pThis->m_Alpha) ;
-
 		CSave__DrawMemory(pThis, ppDLP) ;
-//	}
-//	else
-//		CSave__DrawPassword(pThis, ppDLP) ;
 
 	// draw the requestor if needed
 	if (GetApp()->m_bRequestor)
@@ -1743,7 +1263,6 @@ void CSave__Draw(CSave *pThis, Gfx **ppDLP)
 void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 {	
 	int		i, y ;
-	//char		buffer[32] ;
 
 
 	// were gonna draw some boxes
@@ -1835,7 +1354,6 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 	COnScreen__SetFontScale(1.0, 1.0) ;
 
 	// draw normal names
-//	for (i=pThis->m_FirstVisible; i<TurokFiles; i++)
 	for (i=0; i<TurokFiles; i++)
 	{
 		if (i==(pThis->m_ASelection-1))
@@ -1849,20 +1367,9 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 								  (int)(255 * pThis->m_Alpha), FALSE, FALSE) ;
 		y++ ;
 
-//		if (i>(pThis->m_FirstVisible+pThis->m_MaxVisible)-1)
-//			break ;
 	}
 
 	// display blocks free
-	//COnScreen__SetFontScale(0.7, 0.7) ;
-	//COnScreen__SetFontColor(ppDLP,
-	//								200, 200, 200,
-	//								200, 200, 0) ;
-	//sprintf(buffer, "%d blocks free", FreePages) ;
-	//COnScreen__DrawText(ppDLP,
-	//						  buffer,
-	//						  SAVE_NAMEX+8, SAVE_NAMEY+SAVE_NAMEH-11,
-	//						  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 
 
 	// draw options down right side
@@ -2075,11 +1582,6 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, REQUESTOR_X+32, REQUESTORMENU_Y+6+(pThis->m_Selection*REQUESTORMENU_SPACING),
 						REQUESTOR_WIDTH-64, 18, pThis->m_Alpha) ;
-//	COnScreen__DrawHilightBox(ppDLP,
-//								 REQUESTOR_X+32, REQUESTORMENU_Y+6 + (pThis->m_Selection*REQUESTORMENU_SPACING),
-//								 REQUESTOR_X+REQUESTOR_WIDTH-32, REQUESTORMENU_Y+6 + (pThis->m_Selection*REQUESTORMENU_SPACING)+18,
-//								 1, TRUE,
-//								 70,40,127, 255 *pThis->m_Alpha) ;
 
 	// prepare to draw textures
 	COnScreen__InitFontDraw(ppDLP);
@@ -2220,11 +1722,6 @@ void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP)
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, MESSAGEBOX_X+32, MESSAGEBOXMENU_Y,
 						MESSAGEBOX_WIDTH-64, 18, pThis->m_Alpha) ;
-//	COnScreen__DrawHilightBox(ppDLP,
-//							 MESSAGEBOX_X+32, MESSAGEBOXMENU_Y,
-//							 MESSAGEBOX_X+MESSAGEBOX_WIDTH-32, MESSAGEBOXMENU_Y+18,
-//							 1, FALSE, 
-//							 127,127,0, 255*pThis->m_Alpha) ;
 
 
 	// prepare to draw textures
@@ -2261,451 +1758,6 @@ void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP)
 //-----------------------------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------------------------
-/*
-// maximum characters of password to display per line
-#define	MAX_PASSWORD_LINE		18
-
-//-----------------------------------------------------------------------------------------------------
-// draw a line of the password
-//-----------------------------------------------------------------------------------------------------
-void CPassword__DrawLine(Gfx **ppDLP, int y, int opacity, int chars, int offset)
-{
-	int	x, i ;
-	char	string[2] ;
-
-	// printing 1 char at a time, so make a null terminator
-	string[1] = '\0' ;
-
-	// centre x
-	x = 320 /2 ;
-	x -= (chars *12) /2 ;
-
-	for (i=0; i<chars; i++)
-	{
-		string[0] = password_entries[password_string[i+offset]] ;
-
-		// if in load mode, flash current letter
-		if (((i+offset) == password_nibbles-1) && (GetApp()->m_bLoad))
-		{
-			if ((frame_number&7)<4)
-			{
-				COnScreen__DrawText(ppDLP, string,
-									  x, y, opacity, FALSE, TRUE) ;
-			}
-		}
-		else
-			COnScreen__DrawText(ppDLP, string,
-								  x, y, opacity, FALSE, TRUE) ;
-		x += 12 ;
-	}
-}
-
-//-----------------------------------------------------------------------------------------------------
-// draw current password, character at a time
-//-----------------------------------------------------------------------------------------------------
-void CPassword__DrawString(Gfx **ppDLP, int y, int opacity)
-{
-	int	count ;
-	int	offset = 0;
-
-	COnScreen__SetFontScale(1.0, 1.0) ;
-	COnScreen__SetFontColor(ppDLP,
-									255, 255, 255,
-									255, 0, 255) ;
-
-	// single line
-	if (password_nibbles < MAX_PASSWORD_LINE)
-		CPassword__DrawLine(ppDLP, y, opacity, password_nibbles, 0) ;
-
-	// multi line
-	else
-	{
-		count = password_nibbles ;
-		while (count >MAX_PASSWORD_LINE)
-		{
-			CPassword__DrawLine(ppDLP, y, opacity, MAX_PASSWORD_LINE, offset) ;
-			y += 16 ;
-			offset += MAX_PASSWORD_LINE ;
-			count -= MAX_PASSWORD_LINE ;
-		}
-		CPassword__DrawLine(ppDLP, y, opacity, count, offset) ;
-	}
-}
-
-
-
-
-//-----------------------------------------------------------------------------------------------------
-// Clear password data, and positional vars
-//-----------------------------------------------------------------------------------------------------
-void CPassword__ClearData(void)
-{
-	int	i ;
-	password_nibble = 0 ;
-	password_bit = 0 ;
-
-	for (i=0; i<sizeof(password_data) / sizeof(u16); i++)
-		password_data[i] = 0 ;
-}
-
-
-#ifdef CREATE_PASSWORD
-//-----------------------------------------------------------------------------------------------------
-// CreateChecksum
-// makes a checksum out of all the data, and sticks it in the first byte
-//-----------------------------------------------------------------------------------------------------
-void CPassword__CreateChecksum(void)
-{
-	int	i, byte, index  ;
-	char	checksum ;
-
-	checksum = 0 ;
-	index = 0 ;
-	for (i=2; i<password_nibbles; i++)
-	{
-		if ((i&3)==0)
-			index++ ;
-
-		switch (i&3)
-		{
-			case 0:
-			case 1:
-				byte = password_data[index]>>8 ;
-				break ;
-			case 2:
-			case 3:
-				byte = password_data[index] ;
-				break ;
-		}
-		byte &= 0xff ;
-		checksum += byte ;
-	}
-
-	if (checksum == 0)
-		checksum = 1 ;
-
-	password_data[0] |= (checksum<<8) ;
-
-	//rmonPrintf("checksum is %d\n", checksum) ;
-}
-	
-//-----------------------------------------------------------------------------------------------------
-// CheckChecksum
-// reads data and checks if password is ok
-//-----------------------------------------------------------------------------------------------------
-BOOL CPassword__CheckChecksum(void)
-{
-	int	i, byte, index ;
-	char	checksum, original ;
-
-
-	checksum = 0 ;
-	index = 0 ;
-	for (i=2; i<password_nibbles; i++)
-	{
-		if ((i&3)==0)
-			index++ ;
-
-		switch (i&3)
-		{
-			case 0:
-			case 1:
-				byte = password_data[index]>>8 ;
-				break ;
-			case 2:
-			case 3:
-				byte = password_data[index] ;
-				break ;
-		}
-		byte &= 0xff ;
-		checksum += byte ;
-	}
-
-	if (checksum == 0)
-		checksum = 1 ;
-
-	original = (password_data[0] >>8) &0xff ;
-
-	if (checksum != original)
-		return FALSE ;
-	else
-		return TRUE ;
-}
-	
-//-----------------------------------------------------------------------------------------------------
-// Add to the password string
-// reads a variable, and adds it to the current
-// password bit by bit, by reading current bit,
-// shifting to bottom bit, then shifting to current bit in password and ORing...
-//-----------------------------------------------------------------------------------------------------
-void CPassword__AddData(void *data, int bits)
-{
-	u16	number ;
-	u16	bitstatus ;
-	float	spare ;
-
-	number = *(int *)data ;
-	number &= (1<<bits)-1 ;
-//	rmonPrintf("Adding %d (%d bits)\n", number, bits) ;
-
-	while (bits--)
-	{
-		// read bit from number, and shift to bottom
-		bitstatus = number & (1<<bits) ;
-		bitstatus >>= bits ;
-
-		// move bit to correct place for ORing
-		bitstatus <<= (15-password_bit) ;
-
-		// store in password
-		password_data[password_nibble/4] |= bitstatus ;
-
-		// increase and wrap counters
-		password_bit++ ;
-		if (password_bit >15)
-		{
-			password_bit = 0 ;
-			password_nibble += 4;
-		}
-	}
-	password_nibbles = password_nibble ;
-
-	spare = password_bit/4.0 ;
-	spare += .5 ;
-
-	password_nibbles += spare ;
-}
-
-//-----------------------------------------------------------------------------------------------------
-// Get data from the password string
-// gets data and store at correct bit in destination number
-//-----------------------------------------------------------------------------------------------------
-void CPassword__GetData(void *data, int bits)
-{
-	u16	number, word ;
-
-	number = 0 ;
-	while (bits--)
-	{
-		// read data from string
-		word = password_data[password_nibble/4] ;
-
-		// shift down to correct bit
-		word &= (1<<(15-password_bit)) ;
-		word >>= (15-password_bit) ;
-
-		// OR into current, and shift up for next bit
-		number <<= 1; 
-		number |= word;
-
-		// increase and wrap counters
-		password_bit++ ;
-		if (password_bit >15)
-		{
-			password_bit = 0 ;
-			password_nibble += 4;
-		}
-	}
-
-	*(int *)data = number ;
-//	rmonPrintf("Retreiving %d\n", number) ;
-}
-
-
-
-//-----------------------------------------------------------------------------------------------------
-// Create a password for current game
-// reads all variables from table and stores as a bitstream
-//-----------------------------------------------------------------------------------------------------
-void CPassword__Create(void)
-{
-	int	i, temp ;
-
-	CPassword__ClearData() ;
-	password_nibbles = 0 ;
-
-	// leave 8 bits for a checksum
-	password_bit = 8 ;
-	password_nibbles = 2;
-	for (i=0; i< sizeof(PasswordVariables) / sizeof(t_PasswordInfo); i++)
-		CPassword__AddData(PasswordVariables[i].Data, PasswordVariables[i].Bits) ;
-
-	// 8bit health
-	temp = CEngineApp__GetPlayer(GetApp())->m_AI.m_Health ;
-	CPassword__AddData(&temp, 8);
-
-	// 4bit weapon
-	temp = CTurokMovement.WeaponSelectIndex ;
-	CPassword__AddData(&temp, 4);
-
-
-
-	// 16bit save id
-	CPassword__AddData(&CTurokMovement.CurrentCheckpoint, 16) ;
-
-	// prepend the checksum
-	CPassword__CreateChecksum() ;
-
-//	rmonPrintf("%d entries added to password\n", i) ;
-//	rmonPrintf("%d bits remaining\n", password_bit) ;
-
-//	password_nibble = 0;
-//	password_bit = 0 ;
-//	for (i=0; i< sizeof(PasswordVariables) / sizeof(t_PasswordInfo); i++)
-// 		CPassword__GetData(PasswordVariables[i].Data, PasswordVariables[i].Bits) ;
-//
-//	rmonPrintf("%d entries read back from password\n", i) ;
-
-	CPassword__ConvertDataToString() ;
-
-	password_active = TRUE ;
-}
-
-
-//-----------------------------------------------------------------------------------------------------
-// Decode a password for current game
-// puts all variables back where they came from!
-//-----------------------------------------------------------------------------------------------------
-void CPassword__DecodeToPlayer(void)
-{
-	int				i, temp ;
-
-	// retreive info from password into player data
-	password_nibble = 2;
-	password_bit = 8 ;
-	for (i=0; i< sizeof(PasswordVariables) / sizeof(t_PasswordInfo); i++)
- 		CPassword__GetData(PasswordVariables[i].Data, PasswordVariables[i].Bits) ;
-
-	// 8bit health
-	CPassword__GetData(&temp, 8);
-	AI_GetDyn(CEngineApp__GetPlayer(GetApp()))->m_Health = temp ;
-
-	// 4bit weapon
-	CPassword__GetData(&temp, 4);
-	CTurokMovement.WeaponSelectIndex = temp ;
-
-
-	// 16bit save id
-	CPassword__GetData(&CTurokMovement.CurrentCheckpoint, 16) ;
-
-	if (CTurokMovement.ArmorAmount)
-		CTurokMovement.ArmorFlag = TRUE ;
-	else
-		CTurokMovement.ArmorFlag = FALSE ;
-
-	CTurokMovement.Level2Access = CTurokMovement.Level2Keys ;
-	CTurokMovement.Level3Access = CTurokMovement.Level3Keys ;
-	CTurokMovement.Level4Access = CTurokMovement.Level4Keys ;
-	CTurokMovement.Level5Access = CTurokMovement.Level5Keys ;
-	CTurokMovement.Level6Access = CTurokMovement.Level6Keys ;
-	CTurokMovement.Level7Access = CTurokMovement.Level7Keys ;
-	CTurokMovement.Level8Access = CTurokMovement.Level8Keys ;
-}
-
-#endif
-
-
-//----------------------------------------------------------
-// Convert the password data to a printable string
-//----------------------------------------------------------
-void CPassword__ConvertDataToString(void)
-{
-	u16	dcount = 0;
-	u16	scount = 0;
-	u16	byte ;
-	int	nibble = 0 ;
-	BOOL	working = TRUE ;
-
-	while (working)
-	{
-		// read a byte from data
-		byte = password_data[dcount] ;
-
-		// convert to nibble
-		switch (nibble)
-		{
-			case 0:
-				byte >>= 12 ;
-				break ;
-			case 1:
-				byte >>= 8 ;
-				break ;
-			case 2:
-				byte >>= 4 ;
-				break ;
-		}
-		byte &= 0x0f ;
-
-		// store converted nibble in string
-		password_string[scount] = byte ;
-
-		// move along in nibbles, move along data if nibble 0
-		nibble++ ;
-		if (nibble >3)
-		{
-			nibble = 0 ;
-			dcount++ ;
-		}
-
-		// advance string position and check for end
-		scount++ ;
-		if (scount >= password_nibbles)
-			working = FALSE ;
-	}
-}
-
-//----------------------------------------------------------
-// Convert the password string back to data
-//----------------------------------------------------------
-void CPassword__ConvertStringToData(void)
-{
-	u16	dcount = 0;
-	u16	scount = 0;
-	u16	byte ;
-	u16	data ;
-	int	nibble = 0 ;
-	BOOL	working = TRUE ;
-
-	while (working)
-	{
-		// read a byte from string
-		data = password_string[scount] & 0x0f ;
-
-		// convert to nibble
-		switch (nibble)
-		{
-			case 0:
-				byte = (data<<12) ;
-				break ;
-			case 1:
-				byte |= (data<<8) ;
-				break ;
-			case 2:
-				byte |= (data<<4) ;
-				break ;
-			case 3:
-				byte |= (data) ;
-				break ;
-		}
-
-		// store converted nibble in data
-		password_data[dcount] = byte ;
-
-		// move along in nibbles, move along data if nibble 0
-		nibble++ ;
-		if (nibble >3)
-		{
-			nibble = 0 ;
-			dcount++ ;
-		}
-
-		// advance string position and check for end
-		scount++ ;
-		if (scount >= password_nibbles)
-			working = FALSE ;
-	}
-}
-*/
 
 //-----------------------------------------------------------------------------------------------------
 // Get data from various places, and put it in the persistant data block
@@ -2717,9 +1769,6 @@ void CSave__PrepareData(void)
 {
 	CPersistantData	*persist ;
 	persist = (CPersistantData *)CScene__GetPersistantDataStruct(&GetApp()->m_Scene) ;
-
-	//rmonPrintf("ptr:%08x\n", persist) ;
-	//rmonPrintf("data:%08x\n", persistant_data) ;
 
 	persist->SemiAutomaticPistolFlag		= CTurokMovement.SemiAutomaticPistolFlag ;
 	persist->RiotShotgunFlag				= CTurokMovement.RiotShotgunFlag ;
@@ -2780,8 +1829,6 @@ void CSave__PrepareData(void)
 	persist->HAnalog							= GetApp()->m_Options.m_HAnalog ;
 	persist->VAnalog							= GetApp()->m_Options.m_VAnalog ;
 
-//	rmonPrintf("analog write:%d\n", persist->Analog) ;
-
 	persist->Difficulty						= GetApp()->m_Difficulty ;
 
 	persist->Health							= CEngineApp__GetPlayer(GetApp())->m_AI.m_Health ;
@@ -2790,10 +1837,6 @@ void CSave__PrepareData(void)
 	persist->Tokens							= CTurokMovement.Tokens ;
 	persist->Lives								= CTurokMovement.Lives ;
 
-	//rmonPrintf("save health:%d\n", persist->Health) ;
-	//rmonPrintf("save lives:%d\n", persist->Lives) ;
-
-//	persist->Checkpoint						= GetApp()->m_WarpID;
 	persist->Checkpoint						= CTurokMovement.CurrentCheckpoint;
 	persist->CheatFlags						= GetApp()->m_dwCheatFlags;
 	persist->EnabledCheatFlags	  			= GetApp()->m_dwEnabledCheatFlags;
@@ -2811,12 +1854,8 @@ void CSave__PrepareData(void)
 
 void CLoad__ExtractData(void)
 {
-//	float				VolChange;
 	CPersistantData	*persist ;
 	persist = (CPersistantData *)CScene__GetPersistantDataStruct(&GetApp()->m_Scene) ;
-
-	//rmonPrintf("ptr:%08x\n", persist) ;
-	//rmonPrintf("data:%08x\n", persistant_data) ;
 
 	CTurokMovement.SemiAutomaticPistolFlag		= persist->SemiAutomaticPistolFlag ;
 	CTurokMovement.RiotShotgunFlag				= persist->RiotShotgunFlag ;
@@ -2870,7 +1909,6 @@ void CLoad__ExtractData(void)
 	CTurokMovement.RunWalkToggle					= persist->RunWalk ;
 	GetApp()->m_Options.m_RHControl				= persist->ControlSide ;
 	GetApp()->m_Options.m_Blood					= persist->Blood ;
-//	GetApp()->m_Options.m_Stereo					= persist->Stereo ;
   	GetApp()->m_Options.m_MusicVolume			= persist->MusicVolume ;
   	GetApp()->m_Options.m_SFXVolume				= persist->SFXVolume ;
   	GetApp()->m_Options.m_Opacity					= persist->Opacity ;	
@@ -2881,15 +1919,9 @@ void CLoad__ExtractData(void)
 
 	// set music volume
 	GetApp()->m_ActualMusicVolume = ((float)GetApp()->m_Options.m_MusicVolume / 255.0);
-//	VolChange = GetApp()->m_Options.m_MusicVolume/255.0;
-//	__GlobalSEQvolume = (INT16)(VolChange * MAX_SEQ_VOL);
-//	alCSPSetVol(seqp, __GlobalSEQvolume);
 	// set sfx volume
 	GetApp()->m_ActualSFXVolume = ((float)GetApp()->m_Options.m_SFXVolume / 255.0);
-//	__GlobalSFXscalar = GetApp()->m_Options.m_SFXVolume/255.0;
 
-
-//	rmonPrintf("analog read:%d\n", persist->Analog) ;
 
 	GetApp()->m_Difficulty							= persist->Difficulty ;
 
@@ -2899,10 +1931,6 @@ void CLoad__ExtractData(void)
 	CTurokMovement.Tokens							= persist->Tokens ;
 	CTurokMovement.Lives								= persist->Lives ;
 
-	//rmonPrintf("load health:%d\n", persist->Health) ;
-	//rmonPrintf("load lives:%d\n", persist->Lives) ;
-
-	//GetApp()->m_WarpID								= persist->Checkpoint ;
 	CTurokMovement.CurrentCheckpoint				= persist->Checkpoint ;
 	GetApp()->m_dwCheatFlags 						= persist->CheatFlags ;
 	GetApp()->m_dwEnabledCheatFlags 				= persist->EnabledCheatFlags ;
@@ -3187,8 +2215,6 @@ char text_garymode[] = {"garys cheat"} ;
 char cht_bigcheat[] = 	{_m,_s,_t,_r,_b,_g,_s,_h,_t,_p,_r,_g,_r,_m,_m,_r};
 char text_bigcheat[] = {"the big cheat"} ;
 #endif
-//char cht_bigenemy[] =	{_n,_t,_h,_n,_p,_l,_m,_b};
-//char cht_allenemies[] =	{_c,_c,_l,_m,_n,_c};
 
 //	{text_showallenemies,	sizeof(cht_allenemies),	cht_allenemies,	CHEATFLAG_SHOWALLENEMIES},	// 6
 //	{text_bigenemymode,		sizeof(cht_bigenemy),	cht_bigenemy,		CHEATFLAG_BIGENEMYMODE},	// 8
@@ -3396,8 +2422,6 @@ INT32 CCheatCode__Update(CCheatCode *pThis)
 
 
 		// any sub items
-//		if (loadpassword_text[pThis->m_Selection].items)
-//		{
 			// Goto left selection?
 			if (CEngineApp__MenuLeft(GetApp()))
    			CCheatCode__PasswordLEFT(pThis) ;
@@ -3405,7 +2429,6 @@ INT32 CCheatCode__Update(CCheatCode *pThis)
 			// Goto right selection?
 			if (CEngineApp__MenuRight(GetApp()))
 				CCheatCode__PasswordRIGHT(pThis) ;
-//		}
 
 
 
@@ -4059,7 +3082,6 @@ void CGamePak__Construct(CGamePak *pThis)
 //------------------------------------------------------------------------
 INT32 CGamePak__Update(CGamePak *pThis)
 {
-//	int				ret ;
 	INT32				ReturnValue = -1 ;
 
 
@@ -4121,19 +3143,12 @@ INT32 CGamePak__Update(CGamePak *pThis)
 //------------------------------------------------------------------------
 // Draw gamepak screen information
 //------------------------------------------------------------------------
-/*
-#define	MAX_PAUSE_VTXS		16
-extern	Vtx	pause_vtxs[2][MAX_PAUSE_VTXS];		// enough for 6 triangles
-extern	Mtx	mtx_pause;
-*/
 
 void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
 {
 	int		/*e,*/ i, y ;
 	float		intensity ;
 	char		buffer[32] ;
-
-/*	Vtx 			*vtxs ;*/
 
 	// update fade status
 	switch (pThis->m_Mode)
@@ -4249,65 +3264,6 @@ void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
 	}
 
 
-
-/*
-	guOrtho(&mtx_pause,
-				0, SCREEN_WD-1,
-				0, SCREEN_HT-1,
-				-200, 200,
-				32);		// precision scaler
-	for (e=0; e<2; e++)
-	{
-		for (i=0; i<MAX_PAUSE_VTXS; i++)
-		{
-			pause_vtxs[e][i].v.ob[0] = 0;
-			pause_vtxs[e][i].v.ob[1] = 0;
-			pause_vtxs[e][i].v.ob[2] = 0;
-			pause_vtxs[e][i].v.flag = 0;
-			pause_vtxs[e][i].v.tc[0] = 0;
-			pause_vtxs[e][i].v.tc[1] = 0;
-			pause_vtxs[e][i].v.cn[0] = 0;
-			pause_vtxs[e][i].v.cn[1] = 200;
-			pause_vtxs[e][i].v.cn[2] = 0;
-			pause_vtxs[e][i].v.cn[3] = 255;
-		}
-	}
-	CPause__InitPolygon(ppDLP) ;
-
-	vtxs = pause_vtxs[even_odd];
-
-	vtxs[0].v.ob[0] = 0 ;
-	vtxs[0].v.ob[1] = 0 ;
-	vtxs[0].v.cn[0] = 255 ;
-	vtxs[0].v.cn[1] = 0 ;
-	vtxs[0].v.cn[2] = 0 ;
-
-	vtxs[1].v.ob[0] = 100 ;
-	vtxs[1].v.ob[1] = 0 ;
-	vtxs[1].v.cn[0] = 0 ;
-	vtxs[1].v.cn[1] = 255 ;
-	vtxs[1].v.cn[2] = 0 ;
-
-	vtxs[2].v.ob[0] = 100 ;
-	vtxs[2].v.ob[1] = 100 ;
-	vtxs[2].v.cn[0] = 0 ;
-	vtxs[2].v.cn[1] = 0 ;
-	vtxs[2].v.cn[2] = 255 ;
-
-	vtxs[3].v.ob[0] = 0 ;
-	vtxs[3].v.ob[1] = 100 ;
-	vtxs[3].v.cn[0] = 255 ;
-	vtxs[3].v.cn[1] = 0 ;
-	vtxs[3].v.cn[2] = 255 ;
-
-
-	gSPVertex((*ppDLP)++,
-     			 RSP_ADDRESS(vtxs),
-     			 4, 0);
-	gSP2Triangles((*ppDLP)++,
-					  0, 1, 2, 0,
-					  2, 3, 0, 0);
-*/
 
 
 }

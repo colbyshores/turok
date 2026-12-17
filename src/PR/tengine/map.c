@@ -187,7 +187,6 @@ void RevealMap()
 #if ENABLE_MAP
 
 	CGameObjectInstance *pPlayer;
-//	OSTime	startTime;
 	static int occasion = REVEAL_EVERY;
 
 	if (--occasion)
@@ -309,22 +308,10 @@ void CEngineApp__DrawMap(CEngineApp *pThis)
 
 	TUROK_MATRIX(&pThis->m_pDLP, &mtx_map, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 
-//  	gDPSetScissor(pThis->m_pDLP++, G_SC_NON_INTERLACE, NOMAP_CLIPX, NOMAP_CLIPY-1, SCREEN_WD-NOMAP_CLIPX+1, SCREEN_HT-NOMAP_CLIPY) ;
-
 	if (pThis->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP)
 		RevealMap();
 	
 	DoDrawMap(&pThis->m_pDLP);
-
-/*
-	gDPPipeSync(pThis->m_pDLP++);
-	gDPSetCycleType(pThis->m_pDLP++, G_CYC_1CYCLE);
-	gDPSetBlendColor(pThis->m_pDLP++, 255, 255, 255, 255);
-	gDPSetPrimDepth(pThis->m_pDLP++, 0xffff, 0xffff);
-	gDPSetDepthSource(pThis->m_pDLP++, G_ZS_PRIM);
-	gDPSetRenderMode(pThis->m_pDLP++, G_RM_VISCVG, G_RM_VISCVG2);
-	gDPFillRectangle(pThis->m_pDLP++, 0, 0, SCREEN_WD-1, SCREEN_HT-1);
-*/
 
 #endif
 }
@@ -675,7 +662,6 @@ void DoDrawMap(Gfx **ppDLP)
 
 	cVertex = 0;
 	cConnection = 0 ;
-	//rmonPrintf("nBlocks:%d, nRegions:%d\n", nBlocks, CUnindexedSet__GetBlockCount(&usRegions));
 
 	drawWholeMap = !(pApp->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP);
 
@@ -748,9 +734,6 @@ void DoDrawMap(Gfx **ppDLP)
 								else if (pRegion->m_nRegionSet < pRegion->m_pNeighbors[cEdge]->m_nRegionSet)
 									drawedge = TRUE ;
 
-								//else if (pRegion->m_pNeighbors[cEdge]->m_wFlags & REGFLAG_CLIFF)
-								//	drawedge = TRUE ;
-
 
 								if (drawedge)
 								{
@@ -777,8 +760,6 @@ void DoDrawMap(Gfx **ppDLP)
 										{
 
 											//---------------------------------- point 1
-											//ASSERT(fabs(pvCorner->x) < 32767);
-											//ASSERT(fabs(pvCorner->z) < 32767);
 
 											addvertex = TRUE ;
 
@@ -803,8 +784,6 @@ void DoDrawMap(Gfx **ppDLP)
 												Connections[cConnection++] = cVertex-1 ;
 
 											//---------------------------------- point 2
-											//ASSERT(fabs(pvCorner2->x) < 32767);
-											//ASSERT(fabs(pvCorner2->z) < 32767);
 											Connections[cConnection++] = cVertex ;
 											vtxs[cVertex].v.ob[0] = (short) pvCorner2->x;
 											vtxs[cVertex].v.ob[1] = (short) pvCorner2->z;
@@ -847,14 +826,10 @@ map_finished_adding_vertices:
 		nLoad = min(VERTEX_CACHE_SIZE, nRemainingVertices);
 		MAP_VTX(ppDLP, &vtxs[cVertex], nLoad, 0);
 
-//rmonPrintf("loaded %d, from %d\n", nLoad, cVertex) ;
-
 		// go through the lines until trying to draw out of loaded vertices range
-		//while ((Connections[i]-cVertex < (nLoad-1)) && (i < (cConnection-1)))
 		while ((Connections[i+1]-cVertex < nLoad) && (i < (cConnection-1)))
 		{
 
-//rmonPrintf("connecting %d to %d\n", Connections[i]-cVertex, Connections[i+1]-cVertex) ;
 			MAP_LINE_IDX(ppDLP, &vtxs[cVertex], Connections[i]-cVertex, Connections[i+1]-cVertex);
 
  			i += 2 ;
@@ -905,16 +880,9 @@ map_finished_adding_vertices:
 	{
 		pInstance = GetApp()->m_Scene.m_pActiveAnimInstances[i];
 
-		//rmonPrintf("flag:%d\n", AI_GetEA(pInstance)->m_dwTypeFlags2 & AI_TYPE2_DONTDRAWONMAP) ;
-
 		showenemy = FALSE ;
 
 
-//		if ((GetApp()->m_dwCheatFlags & CHEATFLAG_SHOWALLENEMIES) &&
-//			(!CGameObjectInstance__IsDevice(pInstance)))
-//			showenemy = TRUE ;
-
-//		else
 		if ((CAnimInstanceHdr__CastYeThyRay(&pPlayer->ah, &pInstance->ah.ih)) &&
 			(!CGameObjectInstance__IsDevice(pInstance)) &&
 			(!(AI_GetEA(pInstance)->m_dwTypeFlags2 & AI_TYPE2_DONTDRAWONMAP)))
@@ -1057,62 +1025,5 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
 {
 	RevealMap();
 }
-
-/*
-void CEngineApp__RevealAllMap(CEngineApp *pThis)
-{
-	CGameRegion			*regions, *pRegion;
-	int					cRegion,
-							nBlocks,
-							cBlock,
-							i ;
-	CIndexedSet			isCollision;
-	CUnindexedSet		usRegions,
-							usBlocks;
-	void					*pbRegions,
-							*pbBlocks;
-	CROMRegionBlock	*blocks, *pBlock;
-
-
-	if (!cache_is_valid)
-		return ;
-
-
-	// use CCacheEntry__GetDataPtr() if accessing cache in higher priority thread
-	CIndexedSet__ConstructFromRawData(&isCollision,
-												 CCacheEntry__GetData(pThis->m_Scene.m_pceCollision),
-												 FALSE);
-
-
-	pbRegions = CIndexedSet__GetBlock(&isCollision, CART_COLLISION_usRegions);
-	CUnindexedSet__ConstructFromRawData(&usRegions, pbRegions, FALSE);
-
-	regions = (CGameRegion*) CUnindexedSet__GetBasePtr(&usRegions);
-
-	pbBlocks =  CIndexedSet__GetBlock(&isCollision, CART_COLLISION_usBlockBounds);
-	CUnindexedSet__ConstructFromRawData(&usBlocks, pbBlocks, FALSE);
-
-	blocks = (CROMRegionBlock*) CUnindexedSet__GetBasePtr(&usBlocks);
-	nBlocks = CUnindexedSet__GetBlockCount(&usBlocks);
-
-	// search through blocks
-	cRegion = 0;
-	for (cBlock=0; cBlock<nBlocks; cBlock++)
-	{
-		pBlock = &blocks[cBlock];
-
-		for (i=0; i<pBlock->m_nRegions; i++)
-		{
-			// get a pointer to current region
-			pRegion = &regions[cRegion];
-
-			pRegion->m_wFlags |= REGFLAG_REGIONENTERED ;
-			CScene__SetRegionFlag(&pThis->m_Scene, cRegion, TRUE) ;
-
-			cRegion++;
-		}
-	}
-}
-*/
 
 

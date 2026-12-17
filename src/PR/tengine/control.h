@@ -73,8 +73,6 @@ extern	t_File		FileDirectory[] ;
 
 
 /* external declarations */
-//int		InitControllers			( void );
-//u16		ReadController				( int ControllerSlot );
 int		InitControllersAdvanced	( void );		  			/* initializes controller data */
 
 void		ReadPlayerController(void) ;

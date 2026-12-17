@@ -61,7 +61,6 @@ typedef struct CQuatern_t
 // CMtxF operations
 /////////////////////////////////////////////////////////////////////////////
 
-//#define 	CMtxF__ToMtx(mfThis, mFixed) guMtxF2L((mfThis), &(mFixed))
 #define	CMtxF__ToMtx(mfThis, mFixed) CMtxF__ToMtxFast((mfThis), &(mFixed))
 #define 	CMtxF__FromMtx(mfThis, mFixed) guMtxL2F((mfThis), &(mFixed))
 void 		CMtxF__Identity(CMtxF mfThis);
@@ -78,7 +77,6 @@ void		CMtxF__Invert(CMtxF mfThis, CMtxF mfIn);
 
 
 
-// Optimised matrix operations (assumes column 4 is {0,0,0,1}
 void CMtxF__PostMult(CMtxF mfThis, CMtxF mfLeft, CMtxF mfRight) ;
 
 void CMtxF__PreMultTranslate(CMtxF mfThis, FLOAT Tx, FLOAT Ty, FLOAT Tz) ;
@@ -113,7 +111,6 @@ void CMtxF__ToMtxPostMultTranslate(CMtxF mfThis, Mtx *m, FLOAT Tx, FLOAT Ty, FLO
 
 /////////////////////////////////////////////////////////////////////////////
 
-//#define		BlendFLOAT(u, A, B) ((1.0-(u))*(A) + (u)*(B))
 #define		BlendFLOAT(u, A, B) ((A) + (u)*(((float)(B)) - (A)))
 #define		GetCosineBlender(u) ((cos((1.0f-(u))*ANGLE_PI) + 1.0f)/2.0f)
 #define		GetHermiteBlender(r1, r2, u) ( (-2.0f + ((float)r2) + ((float)r1))*((float)u)*((float)u)*((float)u) + (3.0f - ((float)r2) - 2.0f*((float)r1))*((float)u)*((float)u) + ((float)r1)*((float)u) )

@@ -25,7 +25,6 @@ CCollisionInfo2	ci_climbing_character;
 CCollisionInfo2	ci_climbing_swimming_character;
 CCollisionInfo2	ci_underwater_climbing_character;
 CCollisionInfo2	ci_underwater_character;
-//CCollisionInfo2	ci_underwater_walk_character;
 CCollisionInfo2	ci_underwater_character_dead;
 CCollisionInfo2	ci_underwater_character_float_dead;
 CCollisionInfo2	ci_particle;
@@ -58,7 +57,6 @@ void		CCollisionInfo__SetClimbingAndSwimmingCharacterDefaults(CCollisionInfo2 *p
 void		CCollisionInfo__SetUnderwaterClimbingCharacterDefaults(CCollisionInfo2 *pThis);
 void		CCollisionInfo__SetUnderwaterCharacterDefaults(CCollisionInfo2 *pThis);
 void		CCollisionInfo__SetUnderwaterCharacterDeadDefaults(CCollisionInfo2 *pThis);
-//void		CCollisionInfo__SetUnderwaterWalkCharacterDefaults(CCollisionInfo2 *pThis);
 void		CCollisionInfo__SetUnderwaterCharacterFloatDeadDefaults(CCollisionInfo2 *pThis);
 void		CCollisionInfo__SetMovementTestDefaults(CCollisionInfo2 *pThis);
 void		CCollisionInfo__SetSwimmerMovementTestDefaults(CCollisionInfo2 *pThis);
@@ -128,9 +126,6 @@ void CCollisionInfo__Reset()
 
 	CCollisionInfo__SetUnderwaterCharacterDefaults(&ci_underwater_character);
 	CCollisionInfo__ClearCollision(&ci_underwater_character);
-
-//	CCollisionInfo__SetUnderwaterWalkCharacterDefaults(&ci_underwater_walk_character);
-//	CCollisionInfo__ClearCollision(&ci_underwater_walk_character);
 
 	CCollisionInfo__SetUnderwaterCharacterDeadDefaults(&ci_underwater_character_dead);
 	CCollisionInfo__ClearCollision(&ci_underwater_character_dead);
@@ -331,10 +326,8 @@ void CCollisionInfo__SetPlayerClimbingSideStepCharacterDefaults(CCollisionInfo2 
 							|	COLLISIONFLAG_INSTANCEUPDOWN
 							|	COLLISIONFLAG_TRACKGROUND
 							|	COLLISIONFLAG_USEHEIGHT;
-							//|	COLLISIONFLAG_TWOREDIRECTIONS;
 
 	pThis->InstanceBehavior			= INTERSECT_BEHAVIOR_GREASE;
-//	pThis->WallBehavior				= INTERSECT_BEHAVIOR_STICK;
 	pThis->WallBehavior				= INTERSECT_BEHAVIOR_SLIDE;
 	pThis->GroundBehavior			= INTERSECT_BEHAVIOR_STICK;
 	pThis->GravityAcceleration		= 0.0f;
@@ -514,27 +507,6 @@ void CCollisionInfo__SetUnderwaterCharacterDefaults(CCollisionInfo2 *pThis)
 	pThis->AirFriction				= 0.0f;
 	pThis->WaterFriction				= 0.0f;
 }
-
-/*
-void CCollisionInfo__SetUnderwaterWalkCharacterDefaults(CCollisionInfo2 *pThis)
-{
-	pThis->dwFlags =		COLLISIONFLAG_PHYSICS
-							|	COLLISIONFLAG_CLIMBDOWN
-							|	COLLISIONFLAG_ENTERWATER
-							|	COLLISIONFLAG_USEWALLRADIUS
-							|	COLLISIONFLAG_TRACKGROUND
-							|	COLLISIONFLAG_WATERCOLLISION;
-
-	pThis->InstanceBehavior			= INTERSECT_BEHAVIOR_GREASE;
-	pThis->WallBehavior				= INTERSECT_BEHAVIOR_SLIDE;
-	pThis->GroundBehavior			= INTERSECT_BEHAVIOR_SLIDE;
-	pThis->GravityAcceleration		= GRAVITY_ACCELERATION;
-	pThis->BounceReturnEnergy		= 0.3f;
-	pThis->GroundFriction			= 0.7f;
-	pThis->AirFriction				= 0.0f;
-	pThis->WaterFriction				= 0.0f;
-}
-*/
 
 void CCollisionInfo__SetUnderwaterCharacterDeadDefaults(CCollisionInfo2 *pThis)
 {

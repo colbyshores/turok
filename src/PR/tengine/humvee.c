@@ -1060,9 +1060,6 @@ void Humvee_SendEvent(CGameObjectInstance *pThis, CHumvee *pHumvee, INT32 Event,
 	// Transform event position
 	Humvee_TransformPos(pThis, pvPos, &vWorld) ;
 
-//	AI_DoParticle(pThis, PARTICLE_TYPE_SARROWFLASH, vWorld) ;
-//	AI_DoParticle(pThis, PARTICLE_TYPE_ENEMY_MUZZLEFLASH, vWorld) ;
-
 	// Send event
 	AI_Event_Dispatcher(&pThis->ah.ih, &pThis->ah.ih,
 							  Event, AI_SPECIES_ALL,
@@ -1114,7 +1111,6 @@ void Humvee_FireGuns(CGameObjectInstance *pThis, CHumvee *pHumvee)
 	// Play sound every 4 frames
 	if ((game_frame_number & 3) == 3)
 		AI_DoSound((CInstanceHdr *)pThis, SOUND_RIFLE_SHOT, 1, 0) ;
-//		AI_DoSound((CInstanceHdr *)pThis, SOUND_MACHINE_GUN_SHOT_1, 1, 0) ;
 }
 
 
@@ -1228,10 +1224,6 @@ void Humvee_Setup_JUMP_INTO_ARENA(CGameObjectInstance *pThis, CHumvee *pHumvee)
 
 void Humvee_Code_JUMP_INTO_ARENA(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
-//	if (BOSS_InfrontOfTurok(pThis))
-//		rmonPrintf("Infront!!\r\n") ;
-//	else
-//		rmonPrintf("Behind!!\r\n") ;
 
 	// If fade finished, bring on that puppy
 	if ((GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_FIRST_HUMVEE_MODE) ||
@@ -1281,7 +1273,6 @@ void Humvee_Code_IDLE(CGameObjectInstance *pThis, CHumvee *pHumvee)
 void Humvee_Code_Movement(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	FLOAT	DeltaAngle = pHumvee->m_Boss.m_DeltaAngle ;
-//	FLOAT	Assist = HUMVEE_TURN_SPEED * pHumvee->m_Boss.m_PlaybackAnimSpeed ;
 
 	FLOAT	Speed, Assist ;
 	
@@ -1292,7 +1283,6 @@ void Humvee_Code_Movement(CGameObjectInstance *pThis, CHumvee *pHumvee)
 	Assist = HUMVEE_TURN_SPEED * Speed ;
 
 	// Go straight?
-//	if (abs(DeltaAngle) <= HUMVEE_FACING_ANGLE)
 		pHumvee->m_Boss.m_Mode = HUMVEE_RUN_MODE ;
 
 	// Turok dead?
@@ -1315,21 +1305,18 @@ void Humvee_Code_Movement(CGameObjectInstance *pThis, CHumvee *pHumvee)
 			// Turn left?
 			if (DeltaAngle < -HUMVEE_TURN90_ANGLE)
 			{
-//				if (pHumvee->m_Boss.m_Mode != HUMVEE_TURN_LEFT90_MODE)
 				{
 					Assist *= 2 ;
 					pThis->ah.m_vVelocity.x = pHumvee->m_Boss.m_LastVel.x * 2 ;
 					pThis->ah.m_vVelocity.z = pHumvee->m_Boss.m_LastVel.z * 2 ;
 
 					Humvee_SEvent_GeneralSound(&pThis->ah.ih, pThis->ah.ih.m_vPos, SOUND_GENERIC_85) ;
-//					pHumvee->m_Boss.m_Mode = HUMVEE_TURN_LEFT90_MODE ;
 				}
 			}
 			else
 			// Turn Right?
 			if (DeltaAngle > HUMVEE_TURN90_ANGLE)
 			{
-//				if (pHumvee->m_Boss.m_Mode != HUMVEE_TURN_RIGHT90_MODE)
 				{
 					Assist *= 2 ;
 					pThis->ah.m_vVelocity.x = pHumvee->m_Boss.m_LastVel.x * 2 ;
@@ -1337,7 +1324,6 @@ void Humvee_Code_Movement(CGameObjectInstance *pThis, CHumvee *pHumvee)
 
 
 					Humvee_SEvent_GeneralSound(&pThis->ah.ih, pThis->ah.ih.m_vPos, SOUND_GENERIC_85) ;
-//					pHumvee->m_Boss.m_Mode = HUMVEE_TURN_RIGHT90_MODE ;
 				}
 			}
 		}
@@ -1357,12 +1343,6 @@ void Humvee_Code_STOP(CGameObjectInstance *pThis, CHumvee *pHumvee)
 	// Finished?
 	if (pHumvee->m_Boss.m_AnimPlayed)
 	{
-//		if (pHumvee->m_Boss.m_Action == HUMVEE_SHOOT_ACTION)
-//		{
-//			pHumvee->m_MachineGunTime = SECONDS_TO_FRAMES(3) ;
-//			Humvee_SetupMode(pThis, HUMVEE_FIRE_MACHINE_GUN_MODE) ;
-//		}
-//		else
 			Humvee_SetupMode(pThis, HUMVEE_RUN_MODE) ;
 	}
 }

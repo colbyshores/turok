@@ -212,9 +212,6 @@ void CCamera__Code_LEGALSCREEN_LOGO(CCamera *pThis)
 #define CAMERA_INTRO_ACCLAIM_LOGO_TOTAL_TIME	SECONDS_TO_FRAMES(7)
 #define CAMERA_INTRO_ACCLAIM_LOGO_TIME			SECONDS_TO_FRAMES(2.8f)
 
-//#define CAMERA_INTRO_ACCLAIM_LOGO_TOTAL_TIME	SECONDS_TO_FRAMES(8)
-//#define CAMERA_INTRO_ACCLAIM_LOGO_TIME			SECONDS_TO_FRAMES(6)
-
 
 
 // eye,rotation
@@ -717,7 +714,6 @@ void CCamera__Setup_GAME_INTRO(CCamera *pThis)
 
 	// Put into cinema mode
 	pThis->m_CinemaMode = TRUE ;
-//	pThis->m_LetterBoxScale = LETTERBOX_SCALE ;
 
 	COnScreen__InitializeGameText() ;
 }
@@ -787,9 +783,6 @@ void CCamera__Code_GAME_INTRO(CCamera *pThis)
 #ifndef KANJI
 			COnScreen__AddGameTextForTime(text_hub3,7) ;
 #endif
-//#ifdef GERMAN
-//			COnScreen__AddGameTextForTime(text_hub4,7) ;
-//#endif
 		}
 	}
 	// Exit/ end
@@ -815,7 +808,6 @@ void CCamera__Setup_GAME_KEY_INTRO(CCamera *pThis)
 
 	// Put into cinema mode
 	pThis->m_CinemaMode = TRUE ;
-//	pThis->m_LetterBoxScale = LETTERBOX_SCALE ;
 
 	COnScreen__AddGameTextForTime(text_locatekey1,7) ;
 	COnScreen__AddGameTextForTime(text_locatekey2,7) ;
@@ -823,8 +815,6 @@ void CCamera__Setup_GAME_KEY_INTRO(CCamera *pThis)
 
 
 #define GAME_INTRO_KEY_TOTAL_TIME	SECONDS_TO_FRAMES(5)
-
-//CVector3 KeyCentre = {-1136*SCALING_FACTOR, 50*SCALING_FACTOR, 372*SCALING_FACTOR} ;
 
 void CCamera__Code_GAME_KEY_INTRO(CCamera *pThis)
 {

@@ -66,34 +66,6 @@ void CLine__CalculateXZDirection(CLine *pThis)
 	}
 }
 
-/*
-//----------------------------------------------------------------------------
-// Calculates normalized direction vector for line
-//----------------------------------------------------------------------------
-void CLine__CalculateDirection(CLine *pThis)
-{
-	FLOAT	Mag ;
-
-	Mag = (pThis->m_vDelta.x * pThis->m_vDelta.x) +
-			(pThis->m_vDelta.y * pThis->m_vDelta.y) +
-			(pThis->m_vDelta.z * pThis->m_vDelta.z) ;
-
-	if (Mag != 0)
-	{
-		Mag = 1 / sqrt(Mag) ;
-		pThis->m_vDir.x = pThis->m_vDelta.x * Mag ;
-		pThis->m_vDir.y = pThis->m_vDelta.y * Mag ;
-		pThis->m_vDir.z = pThis->m_vDelta.z * Mag ;
-	}
-	else
-	{
-		pThis->m_vDir.x = 0 ;
-		pThis->m_vDir.y = 0 ;
-		pThis->m_vDir.z = 0 ;
-	}
-}
-*/
-
 
 
 //----------------------------------------------------------------------------
@@ -113,7 +85,6 @@ BOOL CLine__IntersectsLine(CLine *pThis, CLine *pLine, FLOAT *pt)
 	if (MDotN == 0)
 		return FALSE ;
 
-	// Calculate ASDotN ;
 	ASDotN = (vAS.x * pThis->m_vNormal.x) + (vAS.z * pThis->m_vNormal.z) ;
 
 	// Find intersection t
@@ -122,27 +93,4 @@ BOOL CLine__IntersectsLine(CLine *pThis, CLine *pLine, FLOAT *pt)
 }
 
 
-
-/*
-//----------------------------------------------------------------------------
-// Determines which side of a line a point is on
-//----------------------------------------------------------------------------
-INT32 CLine__PtSide(CLine *pLine, CVector3 *pvPt)
-{
-	CVector3	vN, vDir ;
-
-	// Calculate normal of line
-	vN = pLine->m_vNormal ;
-
-	// Calculate direction from point to pt0 of line
-	vDir.x = pvPt->x - pLine->m_vPt[0].x ;
-	vDir.z = pvPt->z - pLine->m_vPt[0].z ;
-
-	// Calc Dot product
-	if (((vN.x * vDir.x) + (vN.z * vDir.z)) <= 0)
-		return 0 ;
-	else
-		return 1 ;
-}
-*/
 

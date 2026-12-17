@@ -1187,8 +1187,6 @@ void Campaigner_Update(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 	if (CGameObjectInstance__IsBlending(pThis))
 		return ;
 
-//	osSyncPrintf("Mode:%d\r\n", pCampaigner->m_Boss.m_Mode) ;
-
 	// Call update function if there is one
 	if ((pCampaigner->m_Boss.m_Mode >= 0 ) &&
 		 (pCampaigner->m_Boss.m_pModeTable[pCampaigner->m_Boss.m_Mode].m_pUpdateFunction))
@@ -1397,19 +1395,8 @@ void Campaigner_GetTarget(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 
 
 	// Calculate angle to look at
-//	if ((!CTurokMovement.Active) && (pCampaigner->m_Boss.m_DistFromTarget <= CAMPAIGNER_WALK_DIST))
-//		pCampaigner->m_Boss.m_DeltaAngle = AI_GetAvoidanceAngle(pThis, TUROK_GetPos(pTurok), pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR) ;
-//	else
-//		pCampaigner->m_Boss.m_DeltaAngle = AI_GetAvoidanceAngle(pThis, pCampaigner->m_Boss.m_vTarget, pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR) ;
 
 	// Calculate angle to look at
-//	if (CTurokMovement.Active)
-//		pCampaigner->m_Boss.m_DeltaAngle = AI_GetAvoidanceAngle(pThis, TUROK_GetPos(pTurok), pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR) ;
-//	else
-//	if (pCampaigner->m_Boss.m_DistFromTarget <= CAMPAIGNER_WALK_DIST)
-//		pCampaigner->m_Boss.m_DeltaAngle = AI_GetAvoidanceAngle(pThis, TUROK_GetPos(pTurok), pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR) ;
-//	else
-//		pCampaigner->m_Boss.m_DeltaAngle = AI_GetAvoidanceAngle(pThis, pCampaigner->m_Boss.m_vTarget, pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR) ;
 
 
 	pCampaigner->m_Boss.m_DeltaAngle = AI_GetAvoidanceAngle(pThis, TUROK_GetPos(pTurok), pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR) ;
@@ -1465,7 +1452,6 @@ void Campaigner_PerformRunAttack(CGameObjectInstance *pThis, CCampaigner *pCampa
 	// Perform a run attack
 	Campaigner_RunScript(pThis, pCampaigner, &pCampaigner->m_RunAttackScript) ;
 
-//	Campaigner_SetupMode(pThis, CSelection__Choose(CampaignerRunAttackSelection)) ;
 }
 
 
@@ -1779,10 +1765,6 @@ void Campaigner_Code_IN_HOLE_ATTACK(CGameObjectInstance *pThis, CCampaigner *pCa
 void Campaigner_Code_Movement(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	FLOAT	DeltaAngle = pCampaigner->m_Boss.m_DeltaAngle ;
-//	CGameObjectInstance *pTurok = CEngineApp__GetPlayer(GetApp());
-//	osSyncPrintf("DeltaAngle:%f RDeltaAngle:%f\r\n",
-//					 ANGLE_RTOD(DeltaAngle),
-//					 ANGLE_RTOD(AI_GetAvoidanceAngle(pThis, TUROK_GetPos(pTurok), pTurok, AVOIDANCE_RADIUS_DISTANCE_FACTOR))) ;
 
 	// Within run distance?
 	if ((pCampaigner->m_Boss.m_DistFromTarget	> CAMPAIGNER_RUN_DIST) ||
@@ -1929,7 +1911,6 @@ void Campaigner_Code_CloseAttack(CGameObjectInstance *pThis, CCampaigner *pCampa
 void Campaigner_Code_RunAttack(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	// Track player during first half of super blast
-//	if ((pCampaigner->m_Boss.m_Mode == CAMPAIGNER_MAGIC_SUPER_BLAST_MODE) && (pThis->m_asCurrent.m_cFrame <= 30))
 	if ((pCampaigner->m_Boss.m_Mode != CAMPAIGNER_MAGIC_SCATTER_BLAST_MODE) && (pThis->m_asCurrent.m_cFrame <= 30))
 		BOSS_RotateToFaceTurok(pThis, (CBoss *)pCampaigner, CAMPAIGNER_TURN_ON_THE_SPOT_SPEED) ;
 
@@ -2450,7 +2431,6 @@ void Campaigner_Setup_DEATH(CGameObjectInstance *pThis, CCampaigner *pCampaigner
 	CSpecialFx__StartScript(&pCampaigner->m_SpecialFx, CampaignerFxDeath) ;
 
 	// tell the engine that the main boss for this level is dead
-	//BOSS_LevelComplete() ;
 
 	GetApp()->m_BossFlags |= BOSS_FLAG_CAMPAIGNER_DEAD	;
 

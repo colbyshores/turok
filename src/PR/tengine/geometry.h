@@ -11,7 +11,6 @@
 // globals
 extern	DWORD			current_combine_mode ;
 extern	DWORD			current_render_mode ;
-//DWORD			saved = 0;
 
 extern	BOOL			draw_transparent_geometry ;
 extern	BOOL			draw_intersect_geometry ;

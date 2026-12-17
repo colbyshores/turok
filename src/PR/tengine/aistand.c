@@ -12,8 +12,6 @@
 
 void AI_PerformTurn(CGameObjectInstance *pMe, FLOAT TurnSpeed);
 
-//#define AI_GetAvoidanceAngle(pMe, vPos, pInst) AI_GetAngle(pMe, vPos)
-
 
 BOOL IsPlayerAlive()
 {
@@ -22,7 +20,6 @@ BOOL IsPlayerAlive()
 
 CVector3 GetPlayerPos()
 {
-	//return CAnimInstanceHdr__GetPosWithGround(&CEngineApp__GetPlayer(GetApp())->ah);
 	return CEngineApp__GetPlayer(GetApp())->ah.ih.m_vPos;
 }
 
@@ -488,40 +485,6 @@ void AI_Standard_Attack(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 	// get avoidance radius
 	avoidrad = AI_GetAvoidanceRadiusFactor(pMe);
 
-/*
-	// DEBUG stuff
-	switch(waterFlag)
-	{
-		case	AI_NOT_NEAR_WATER:
-			if (waterEnemyFlag == AI_NOT_NEAR_WATER)     osSyncPrintf("leaper not near water, player not near water\n");
-			if (waterEnemyFlag == AI_BELOW_WATERSURFACE) osSyncPrintf("leaper not near water, player below water surface\n");
-			if (waterEnemyFlag == AI_ABOVE_WATERSURFACE) osSyncPrintf("leaper not near water, player above water surface\n");
-			if (waterEnemyFlag == AI_ON_WATERSURFACE)    osSyncPrintf("leaper not near water, player on water surface\n");
-			break;
-
-		case	AI_BELOW_WATERSURFACE:
-			if (waterEnemyFlag == AI_NOT_NEAR_WATER)     osSyncPrintf("leaper below water, player not near water\n");
-			if (waterEnemyFlag == AI_BELOW_WATERSURFACE) osSyncPrintf("leaper below water, player below water surface\n");
-			if (waterEnemyFlag == AI_ABOVE_WATERSURFACE) osSyncPrintf("leaper below water, player above water surface\n");
-			if (waterEnemyFlag == AI_ON_WATERSURFACE)    osSyncPrintf("leaper below water, player on water surface\n");
-			break;
-
-		case	AI_ABOVE_WATERSURFACE:
-			if (waterEnemyFlag == AI_NOT_NEAR_WATER)     osSyncPrintf("leaper above water, player not near water\n");
-			if (waterEnemyFlag == AI_BELOW_WATERSURFACE) osSyncPrintf("leaper above water, player below water surface\n");
-			if (waterEnemyFlag == AI_ABOVE_WATERSURFACE) osSyncPrintf("leaper above water, player above water surface\n");
-			if (waterEnemyFlag == AI_ON_WATERSURFACE)    osSyncPrintf("leaper above water, player on water surface\n");
-			break;
-
-		case	AI_ON_WATERSURFACE:
-			if (waterEnemyFlag == AI_NOT_NEAR_WATER)     osSyncPrintf("leaper on water, player not near water\n");
-			if (waterEnemyFlag == AI_BELOW_WATERSURFACE) osSyncPrintf("leaper on water, player below water surface\n");
-			if (waterEnemyFlag == AI_ABOVE_WATERSURFACE) osSyncPrintf("leaper on water, player above water surface\n");
-			if (waterEnemyFlag == AI_ON_WATERSURFACE)    osSyncPrintf("leaper on water, player on water surface\n");
-			break;
-	}
-*/
-
 	// calculate angle to face to point at destination
 	nType = CInstanceHdr__TypeFlag(&pMe->ah.ih);
 	if ((nType >= AI_OBJECT_WEAPON_START) && (nType <= AI_OBJECT_WEAPON_END))
@@ -532,7 +495,6 @@ void AI_Standard_Attack(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 		case AI_OBJECT_CHARACTER_HUMAN1:
 		case AI_OBJECT_CHARACTER_RAPTOR:
 			vDestPos = AI_GetZigZagPosition(pMe, pDest);
-//			vDestPos = AI_GetPos(pDest);
 			break;
 
 		default:
@@ -748,7 +710,6 @@ void AI_Standard_Attack(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 						AI_GetDyn(pMe)->m_AvoidanceAngle =
 						turnang = AI_GetAvoidanceAngle(pMe, AI_GetDyn(pMe)->m_vLeashCoor, CEngineApp__GetPlayer(GetApp()), avoidrad);
 						AI_Make_Run(pMe, turnang);
-//						AI_Make_Get_Attention(pMe);
 					}
 				}
 			}
@@ -1246,85 +1207,6 @@ void AI_Standard_ExplodedLand(CGameObjectInstance *pMe, int waterFlag)
 
 
 
-/*
-// do ai for standard evade
-// ai will turn away from any object it collides with then walk a short distance
-//
-void AI_Standard_Evade ( CGameObjectInstance *pMe )
-{
-	// declare variables
-	float		ang;
-
-
-	// which evade mode are we in ?
-	switch (AI_GetDyn(pMe)->m_Evade)
-	{
-		case AI_EVADE_START:
-			TRACE0("AI: Evade Start\r\n");
-			// ai should turn 110 degrees from the direction the collision occured at
-			// calculate angle to face to point at turok
-//			if (RANDOM(100)<50)
-//				pMe->m_EvadeAngle = pMe->m_RotY+ANGLE_DTOR(-110);
-//			else
-//				pMe->m_EvadeAngle = pMe->m_RotY+ANGLE_DTOR(+110);
-
-			// calculate angle to face to point at turok
-			ang = AI_GetAngle(pMe, GetPlayerPos());
-			if (ang>0)
-				pMe->m_EvadeAngle = ang-ANGLE_DTOR(+110);
-			else
-				pMe->m_EvadeAngle = ang-ANGLE_DTOR(-110);
-
-			// ai now starts the evade turn
-			AI_GetDyn(pMe)->m_Evade=AI_EVADE_TURN;
-			break;
-
-		case AI_EVADE_TURN:
-			TRACE0("AI: Evade Turn\r\n");
-			// ai is performing the turn
-			ang = pMe->m_EvadeAngle - pMe->m_RotY;
-			if ( ang < -ANGLE_PI )
-				ang += (2 * ANGLE_PI);
-			else if ( ang > ANGLE_PI )
-				ang -= (2 * ANGLE_PI);
-
-			if (AI_Make_Turn ( pMe, ang ))
-			{
-				// ai should walk this new direction for a while to escape the object they collided with
-				AI_GetDyn(pMe)->m_Evade=AI_EVADE_MOVE;
-				pMe->m_EvadeAngle = RANDOM(5)+15;
-			}
-			break;
-
-		case AI_EVADE_MOVE:
-			TRACE0("AI: Evade Move\r\n");
-			if (pMe->m_EvadeAngle-- <0)
-			{
-				// ai should now face towards turok
-				AI_GetDyn(pMe)->m_Evade=AI_EVADE_FACETUROK;
-			}
-			else
-			{
-				// ai is performing walk
-				AI_SetDesiredAnim(pMe, AI_ANIM_RUN, FALSE);
-				AI_GetDyn(pMe)->m_dwStatusFlags &= (~AI_WAITFOR_CYCLE);
-			}
-			break;
-
-		case AI_EVADE_FACETUROK:
-			// calculate angle to face to point at turok
-			ang = AI_GetAngle(pMe, GetPlayerPos());
-			if (AI_Make_Run(pMe, ang))
-			{
-				// ai should now go back to normal ai cycle & chase turok
-				AI_GetDyn(pMe)->m_Evade=AI_EVADE_NONE;
-			}
-			break;
-	}
-
-}
-*/
-
 
 
 // do ai for standard follow mode
@@ -1580,7 +1462,6 @@ void AI_Standard_Sniper(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 {
 	float		projectileang,
 				dist;
-//				turnang;
 	int		random;
 	CVector3	vDestPos;
 
@@ -1588,13 +1469,9 @@ void AI_Standard_Sniper(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 
 	// get projectile angle - is it worth firing ?
 	vDestPos = AI_GetPos(pDest);
-//	projectileang = AI_GetAngle(pMe, vDestPos);
 	dist = AI_DistanceSquared(pMe, vDestPos);
-//	turnang = AI_GetAngle(pMe, vDestPos);
 	random = RANDOM(99);
 
-//	AI_GetDyn(pMe)->m_AvoidanceAngle = projectileang;
-//	AI_PerformTurn(pMe, ANGLE_DTOR(60));
 	projectileang = AI_GetAngle(pMe, vDestPos);
 
 	// ai is not within close attack range - does ai fire projectiles ?
@@ -1608,7 +1485,6 @@ void AI_Standard_Sniper(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 		if (RANDOM(100) >= dist)
 		{
 			AI_Standard_Projectile_Attack(pMe, projectileang, FALSE);
-//			AI_GetDyn(pMe)->m_dwStatusFlags |= AI_WAITFOR_CYCLE;
 		}
 		else
 		{
@@ -1630,12 +1506,10 @@ void AI_Standard_Sniper(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 //
 BOOL AI_Standard_HeadingForWall(CGameObjectInstance *pAI, float radiusFactor)
 {
-//	CGameRegion		*pRegion;
 	CVector3			vCurrentPos,
 						vPos;
 
 
-//	pRegion = pAI->ah.ih.m_pCurrentRegion;
 	vCurrentPos = pAI->ah.ih.m_vPos;
 	vPos.x = pAI->ah.ih.m_vPos.x + sin(pAI->m_RotY + ANGLE_PI)*(radiusFactor*pAI->ah.ih.m_pEA->m_CollisionRadius);
 	vPos.z = pAI->ah.ih.m_vPos.z + cos(pAI->m_RotY + ANGLE_PI)*(radiusFactor*pAI->ah.ih.m_pEA->m_CollisionRadius);
@@ -1645,12 +1519,10 @@ BOOL AI_Standard_HeadingForWall(CGameObjectInstance *pAI, float radiusFactor)
 	// check to see if ai is heading for a wall
 	if (CAnimInstanceHdr__IsObstructed(&pAI->ah, vPos, NULL))
 	{
-		//osSyncPrintf("heading for wall\n");
 		return TRUE;
 	}
 	else
 	{
-		//osSyncPrintf("ok\n");
 		return FALSE;
 	}
 }

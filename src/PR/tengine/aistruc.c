@@ -4,8 +4,6 @@
 
 #include "stdafx.h"
 
-//#include "ai.h"
-
 #include "tengine.h"
 
 #include "romstruc.h"
@@ -273,7 +271,6 @@ void CAIDynamic__ResetRegenerate(CAIDynamic *pThis, CEnemyAttributes *pEA)
 			pThis->m_dwStatusFlags &= ~AI_REGENERATEINTERANIM;
 
 //		pThis->m_cRegenerateAppearance = APPEARANCE_LENGTH;		// start off transparent
-//		pThis->m_dwStatusFlags |= AI_REGENERATE;
 		pThis->m_cRegenerateAppearance = 0.0;
 		pThis->m_cRegenerateAppearanceWhite = 0.0;
 		pThis->m_dwStatusFlags &= ~AI_REGENERATE;
@@ -329,7 +326,6 @@ void CAIDynamic__ResetInteractiveAnim(CAIDynamic *pThis, CEnemyAttributes *pEA)
 void CAIDynamic__SetHealth(CAIDynamic *pThis, CEnemyAttributes *pEA, int nTypeFlag)
 {
 	// maxhealth is only used for player, but to be safe set it for every ai.
-//	pThis->m_MaxHealth = AI_HEALTH_PLAYER;
 
 
 	// set health

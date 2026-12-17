@@ -160,7 +160,6 @@ void amCreateAudioMgr(ALSynConfig *c, OSPri pri, amConfig *amc)
     {
         alLink((ALLink*)&dmaBuffs[i+1],(ALLink*)&dmaBuffs[i]);
         dmaBuffs[i].ptr = alHeapAlloc(c->heap, 1, DMA_BUFFER_LENGTH);
-        //rmonPrintf("Buffer(%d): %x\n", i, dmaBuffs[i].ptr );
     }
 
     /* last buffer already linked, but still needs buffer */
@@ -193,7 +192,6 @@ void amCreateAudioMgr(ALSynConfig *c, OSPri pri, amConfig *amc)
 
 	// removed!
 	// Start the audio thread ticking!
-	//osSendMesg(&__am.audioFrameMsgQ,&AudioConsumedMsg,OS_MESG_NOBLOCK);
 }
 
 /******************************************************************************
@@ -208,7 +206,6 @@ void amCreateAudioMgr(ALSynConfig *c, OSPri pri, amConfig *amc)
  * played.
  *
  *****************************************************************************/
-//#define DISABLE_AUDIO
 
 static void __amMain(void *arg)
 {
@@ -218,8 +215,6 @@ static void __amMain(void *arg)
 	AudioInfo   *lastInfo = 0;
 	OSScClient  client;
 	u32			RetraceCount=0;
-//	static BOOL	first = TRUE;
-//	OSTime		lastTime, thisTime;
 
 #ifndef DISABLE_AUDIO
     osScAddClient(&sc, &client, &__am.audioFrameMsgQ);
@@ -255,12 +250,10 @@ static void __amMain(void *arg)
 						osRecvMesg(&__am.audioReplyMsgQ, (OSMesg *)&msg,OS_MESG_BLOCK);
 				 		__amHandleDoneMsg(msg->done.info);
 						lastInfo = msg->done.info;
-						//osSyncPrintf("Data process time =%lld\n",OS_CYCLES_TO_USEC(osGetTime()-ProcTime));
 					}
 					else
 					{
 						break;
-						//rmonPrintf("not valid task\n");
 					}
 				}
             	break;
@@ -303,14 +296,7 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 	 s16			*audioPtr;
     Acmd			*cmdp;
     s32			cmdLen;
-    //int			samplesLeft = 0;
 	 int			check = 0;
-
-//	static s16			*buffer1 = NULL;
-//	static s16			*buffer2 = NULL;
-//	static s16			*buffer3 = NULL;
-//	int					temp = 0;
-//	INT32					*pTemp;
 
 
 	 // audFrameCnt updated here
@@ -329,7 +315,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 		{
 
 			// no longer needed
-			//osAiSetNextBuffer(lastInfo->data, lastInfo->frameSamples<<2);
 		}
 
 		if (check < 0)
@@ -341,16 +326,12 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
     /* this will vary slightly frame to frame, must recalculate every frame */
     //samplesLeft = osAiGetLength() >> 2; /* divide by four, to convert bytes */
                                         /* to stereo 16 bit samples */
-    //info->frameSamples = 16 + (frameSize - samplesLeft + EXTRA_SAMPLES)& ~0xf;
 	 // no longer necessary to have extra samples, because the buffers
 	 // will be swapped exactly when the buffer runs out
 	 info->frameSamples = frameSize;
 
     if(info->frameSamples < minFrameSize)
         info->frameSamples = minFrameSize;
-
-	//ASSERT(((DWORD)lastInfo->data + (lastInfo->frameSamples<<2)) & 0x00003FFF != 0x00002000);
-	//check = osAiSetNextBuffer(lastInfo->data, lastInfo->frameSamples<<2);
 
 	cmdp = alAudioFrame(__am.ACMDList[curAcmdList], &cmdLen, audioPtr,
 							info->frameSamples);
@@ -376,7 +357,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 #ifdef USE_FIFO
 	t->list.t.flags  = 0;
 #else
-//   t->list.t.flags  = OS_TASK_DP_WAIT;
    t->list.t.flags  = 0;
 #endif
 
@@ -595,7 +575,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
  *****************************************************************************/
 ALDMAproc __amDmaNew(AMDMAState **state)
 {
-//    int         i;
 
     if(!dmaState.initialized)  /* only do this once */
     {
@@ -605,8 +584,6 @@ ALDMAproc __amDmaNew(AMDMAState **state)
     }
 
     *state = &dmaState;  /* state is never used in this case */
-
-	//rmonPrintf("dmaNew\n");
 
     return __amDMA;
 }
@@ -625,8 +602,6 @@ static void __clearAudioDMA(void)
     OSIoMesg     *iomsg = 0;
     AMDMABuffer  *dmaPtr,*nextPtr;
     static int		DMAbuffers = 0; //, maxDMAbuffers = 0;
-//	 static int		maxDMAcount = 0;
-//	 static float			maxAudioTime = 0.0;
 
 
 

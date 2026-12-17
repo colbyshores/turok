@@ -181,7 +181,6 @@ typedef struct s_GameText
 
 
 
-// Special icon constants (0 = None)
 enum SpecialIcons
 {
 	ONSCRN_RUN_ICON = 1,
@@ -281,7 +280,6 @@ BOOL		COnScreen__IsWeaponOverlayOn(COnScreen *pThis);
 void		COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP);
 void		COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked);
 void		COnScreen__DrawSunLensFlare(COnScreen *pThis, Gfx **ppDLP);
-//#define	COnScreen__ResetWeaponSelection(pThis)	((pThis)->m_SelectPosition=0)
 void		COnScreen__DrawSun(Gfx **ppDL);
 
 
@@ -289,17 +287,7 @@ void		COnScreen__DrawSun(Gfx **ppDL);
 /////////////////////////////////////////////////////////////////////////////
 // Texture draw functions
 /////////////////////////////////////////////////////////////////////////////
-//void COnScreen__InitTextureDraw(Gfx **ppDLP, int Opacity) ;
 //
-//void COnScreen__DrawTexture(Gfx **ppDLP,
-//									 void *pTexture,
-//									 int XPos, int YPos,
-//									 int TextureWidth, int TextureHeight) ;
-//void COnScreen__DrawScaledTexture(Gfx **ppDLP,
-//											 void *pTexture,
-//											float XPos, float YPos,
-//											int TextureWidth, int TextureHeight,
-//											float XScale, float YScale) ;
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -321,9 +309,6 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 // Misc draw functions
 /////////////////////////////////////////////////////////////////////////////
 
-
-//void COnScreen__DrawGridGraphic(Gfx **ppDLP, CGridGraphic *Grid, INT16 XPos, INT16 YPos)  ;
-//void COnScreen__DrawScaledGridGraphic(Gfx **ppDLP, CGridGraphic *Grid, float XPos, float YPos, float XScale, float YScale)  ;
 
 void COnScreen__DrawDigits(Gfx **ppDLP,
 									int nNumber,
@@ -361,9 +346,6 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale) ;
 
 
-
-//void COnScreen__DrawFrameBufferLine(UINT16 *pBuffer, INT16 x1, INT16 y1, INT16 x2, INT16 y2, UINT16 Color) ;
-//void COnScreen__DrawCompass(UINT16 *pBuffer, COnScreen *pThis) ;
 
 
 /////////////////////////////////////////////////////////////////////////////

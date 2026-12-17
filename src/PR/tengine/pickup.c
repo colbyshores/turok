@@ -603,12 +603,7 @@ void CPickup_Pickup(CGameSimpleInstance *pPickup)
 			CTurokMovement.SpiritualTime = SECONDS_TO_FRAMES(SPIRITUAL_TIMER) ;
 			break ;
 
-//		case AI_OBJECT_PICKUP_MAP:
-//			COnScreen__AddGameText("map") ;
-//			CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_4, 0, NULL, &vPos, 0);
-//			CEngineApp__RevealAllMap(GetApp()) ;
 //			// set map TRUE
-//			break ;
 
 		case AI_OBJECT_PICKUP_KEY2:
 			CTurokMovement.LastKeyTexture = 0 ;
@@ -738,7 +733,6 @@ chrono:
 			}
 
 			CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_HEALTH_PICKUP_1, 0, NULL, &vPos, 0);
-//   		COnScreen__AddGameText("life force") ;
 			break ;
 
 		case AI_OBJECT_PICKUP_LARGE_TOKEN:
@@ -754,7 +748,6 @@ chrono:
 			}
 
 			CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_HEALTH_PICKUP_1, 0, NULL, &vPos, 0);
-//   		COnScreen__AddGameText("10 life force") ;
 			break ;
 
 
@@ -1390,11 +1383,9 @@ void CSelectionList__AddWeaponAmmoPickupsTurokIsHolding(CSelectionList *pThis, I
 
 	if ((CTurokMovement.TekBowFlag) && (GenerateArrows))
 	{
-//		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_ARROWS,			  Weight*0.33) ;
 		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_EXPARROWSSMALL, Weight*0.33) ;
 
 //		No 15 lot's of arrows
-//		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_EXPARROWSLARGE, Weight*0.33) ;
 	}
 
 	if ((CTurokMovement.SemiAutomaticPistolFlag) ||
@@ -1406,8 +1397,6 @@ void CSelectionList__AddWeaponAmmoPickupsTurokIsHolding(CSelectionList *pThis, I
 
 	if ((CTurokMovement.AutomaticShotgunFlag) || (CTurokMovement.RiotShotgunFlag))
 	{
-//		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_SHOTGUN, Weight*0.3) ;
-//		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_SHOTGUNBOX, Weight*0.2) ;
 		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_EXPSHOTGUN, Weight*0.3) ;
 		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_AMMO_EXPSHOTGUNBOX, Weight*0.2) ;
 	}
@@ -1481,7 +1470,6 @@ CDynamicSimple *CPickupGenerator__Generate(CPickupGenerator *pThis, INT32 Type, 
 	pPickup = CScene__GeneratePickup(&GetApp()->m_Scene, 
 												pThis->m_pRegion, 
 												pThis->m_vPos, 
-//												Type,Time) ;
 												Type,-1) ;
 
 	// Set pickup life time, and montitor flag

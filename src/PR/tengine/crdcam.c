@@ -3,24 +3,13 @@
 #include "cppu64.h"
 
 #include "tengine.h"
-//#include "dlists.h"
 #include "scaling.h"
-//#include "particle.h"
-//#include "mattable.h"
-//#include "tcontrol.h"
 #include "tmove.h"
-//#include "audio.h"
-//#include "sfx.h"
-//#include "textload.h"
-//#include "regtype.h"
 
 
 #include "crdcam.h"
 #include "cammodes.h"
 #include "camera.h"
-//#include "mantis.h"
-//#include "trex.h"
-//#include "campaign.h"
 
 
 

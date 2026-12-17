@@ -1,14 +1,5 @@
 // memory.c
 
-//#include <sys/types.h>
-//#include <libetc.h>
-//#include <libgte.h>
-//#include <libgpu.h>
-//#include <libgs.h>
-//#include <libsn.h>
-
-//#include "engine.h"
-
 #include "stdafx.h"
 #include "memory.h"
 
@@ -17,8 +8,6 @@
 void r_memcpy(void *pDest, void *pSrc, int Count)
 {
 	int i;
-
-	//TRACE3("memcpy(%x, %x, %x)\r\n", pDest, pSrc, Count);
 
 	for (i=0; i<Count; i++)
 		((BYTE*)pDest)[i] = ((BYTE*)pSrc)[i];
@@ -36,8 +25,6 @@ void r_memcpy(void *pDest, void *pSrc, int Count)
 void memset(void *pDest, BYTE Val, int Count)
 {
 	int i;
-
-	//TRACE3("memset(%x, %x, %x)\r\n", pDest, Val, Count);
 
 	for (i=0; i<Count; i++)
 		((BYTE*)pDest)[i] = Val;
@@ -85,13 +72,11 @@ void	i3D_initMemoryAllocation (void *pAddress, int Size)
 	//---	Init. memory allocation lists
 	_global_pool.addr = NULL ;
  	_global_pool.size = NULL ;
- 	//_global_pool.free_head = (t_Memory *)MEMORY_START ;
 	_global_pool.free_head = (t_Memory *) pAddress ;
  	_global_pool.free_tail = _global_pool.free_head ;
 	_global_pool.free_head->prev = NULL ;
 	_global_pool.free_head->next = NULL ;
 	_global_pool.free_head->addr = (void *)((int)_global_pool.free_head + sizeof (t_Memory)) ;
-	//_global_pool.free_head->size = MEMORY_LENGTH - sizeof (t_Memory) ;
 	_global_pool.free_head->size = Size - sizeof (t_Memory) ;
 
  	_global_pool.used_head = NULL ;
@@ -293,10 +278,6 @@ void	*i3D_reallocPool (t_MemoryPool *pool, void *address, int size)
 	{
 		newaddr = i3D_mallocPool (pool, size) ;
 
-			//printf ("old addr = %p\n", address) ;
-			//printf ("new addr = %p\n", newaddr) ;
-			//printf ("newsize = %d (%d)\n", size, oldsize) ;
-
 		if (newaddr != address)
 		{
 			source = (UINT32*) address ;
@@ -441,7 +422,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 	if (pointer->addr == address)
 	{
 		size = pointer->size ;
-//		pointer->addr = NULL ;
 
 		//---	Remove deallocated memory from used linked list
 		prev = pointer->prev ;
@@ -472,7 +452,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 		//---	Insert free entry in found position
 		if (free == pool->free_head)
 		{
-				//TRACE0 ("Free at head\n") ;
 			//---	Insert entry at head of list
 			pointer->prev = NULL ;
 			pointer->next = pool->free_head ;
@@ -483,7 +462,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 		{
 			if (free == NULL)
 			{
-					//TRACE0 ("Free at tail\n") ;
 				//---	Insert entry at end of list
 				prev->next = pointer ;
 				pointer->prev = prev ;
@@ -492,7 +470,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 			}
 			else
 			{
-					//TRACE0 ("Free in middle\n") ;
 				//---	Insert entry somewhere in the middle of list
 				prev->next = pointer ;
 				pointer->prev = prev ;
@@ -521,7 +498,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 
 				pointer = prev ;
 
-						//TRACE0 ("Link Prev\n");
 			}
 		}
 
@@ -541,13 +517,10 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 				if (next)
 					next->prev = pointer ;
 
-						//TRACE0 ("Link Next\n");
 			}
 		}
 		else
 			pool->free_tail = pointer ;
-
-//		pointer->addr = NULL ;
 
 		return	size ;
 	}
@@ -706,7 +679,6 @@ int		i3D_freeAll (void)
 int		i3D_memoryCheck (t_MemoryPool *pool)
 {
 	t_Memory	*pointer ;
-	//int			total_size ;
 	int			size ;
 	int			largest ;
 
@@ -717,7 +689,6 @@ int		i3D_memoryCheck (t_MemoryPool *pool)
 		pool = &_global_pool ;
 
 	pointer = pool->free_head ;
-	//total_size = size + sizeof (t_Memory) ;
 
 	largest = 0 ;
 

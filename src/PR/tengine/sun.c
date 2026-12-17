@@ -36,7 +36,6 @@ void CSunFrameData__RDPComplete(CSunFrameData *pThis)
 	int					i, v;
 
 	// depth data must be on own cache line
-	//osSyncPrintf("depth addr:%x\n", pThis->m_DepthData);
 	osInvalDCache(pThis->m_DepthData, 2*sizeof(u64));
 
 	// should only be called by scheduler when last RDP task is complete

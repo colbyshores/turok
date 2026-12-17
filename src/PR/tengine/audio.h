@@ -16,7 +16,6 @@
 #define SOUND_PLAY_MUSIC
 #define SOUND_PLAY_EFFECTS
 #define SOUND_USE_REVERB
-//#define DISABLE_SFX
 #define SEQUENCE_BUFFER_SIZE 16384
 
 #define INITIAL_POS				0
@@ -37,7 +36,6 @@
 
 #define DUMMY_CHANNEL			MAX_VOICES
 #define DUMMY_VOICE_ID			99
-//#define MAX_UPDATES             64
 #ifdef PLATFORM_PORT
 /* PORT: size the synth's ALParam pool for the event backlog, not for the N64's 30Hz cadence.
  * Every sndp/CSP event the synth handles in one alAudioFrame becomes an ALParam (alSynSetVol/Pan/
@@ -53,10 +51,7 @@
 #else
 #define MAX_UPDATES           128
 #endif
-//#define MAX_EVENTS            64
-//#define MAX_EVENTS            128
 #define MAX_EVENTS            512  /* port: large margin so CSP evtq never overflows → no spin */
-//#define AUDIO_HEAP_SIZE       233472
 #define AUDIO_HEAP_SIZE       299008
 #define EXTRA_SAMPLES         80
 #define NUM_OUTPUT_BUFFERS    3			/* Need three of these */
@@ -98,7 +93,6 @@
 #define	DEFAULT_VOLUME				32000
 #define	DEFAULT_RADIUS				10
 #define	MAX_SEQ_LENGTH				20000
-//#define EVT_COUNT					64
 #define	MAX_PITCH					1
 #define	MAX_SEQ_VOL					32000//0x7fff
 #define	AMBIENT_FXMIX				70
@@ -314,7 +308,6 @@ extern t_AudioWorld			AW;
 extern float					__GlobalSFXscalar;
 extern INT16					__GlobalSEQvolume;
 extern ALCSPlayer				*seqp;
-//extern unsigned long			audio_ambient_flags;
 
 #endif
 

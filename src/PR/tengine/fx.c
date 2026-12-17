@@ -1342,12 +1342,7 @@ void CFxSystem__Draw(CFxSystem *pThis, Gfx **ppDLP)
 	CFxSystem__DrawSwooshes(pThis, ppDLP) ;
 
 	// Wait just in case
-	//gDPPipeSync((*ppDLP)++) ;
 
-//	osSyncPrintf("Frm:%d VerticesFree:%d EdgesFree:%d\r\n",
-//					 game_frame_number,
-//					 pThis->m_VtxsFree,
-//					 pThis->m_SwooshEdgeList.m_Length) ;
 }
 
 
@@ -1393,7 +1388,6 @@ void AI_SEvent_SwooshAllHands(CInstanceHdr *pThis, CVector3 vPos, float Value)
 				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &CampaignerRightHandSwooshInfo) ;
 
 			case AI_OBJECT_CHARACTER_LONGHUNTER_BOSS:
-//				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &LonghuntLeftHandSwooshInfo) ;
 				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &LonghuntRightHandSwooshInfo) ;
 				break ;
 
@@ -1426,9 +1420,6 @@ void AI_SEvent_SwooshLeftHand(CInstanceHdr *pThis, CVector3 vPos, float Value)
 	{
 		switch(CGameObjectInstance__TypeFlag((CGameObjectInstance *)pThis))
 		{
-//			case AI_OBJECT_CHARACTER_LONGHUNTER_BOSS:
-//				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &LonghuntLeftHandSwooshInfo) ;
-//				break ;
 
 			case AI_OBJECT_CHARACTER_HUMAN1:
 				AI_SEvent_HumanSwoosh((CGameObjectInstance *)pThis) ;
@@ -1675,9 +1666,6 @@ void AI_SEvent_SwooshTail(CInstanceHdr *pThis, CVector3 vPos, float Value)
 	{
 		switch(CGameObjectInstance__TypeFlag((CGameObjectInstance *)pThis))
 		{
-//			case AI_OBJECT_CHARACTER_TREX_BOSS:
-//				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &RedSwooshInfo, &TRexTailSwooshNodeInfo) ;
-//				break ;
 
 			case AI_OBJECT_CHARACTER_HUMAN1:
 				AI_SEvent_HumanSwoosh((CGameObjectInstance *)pThis) ;
@@ -1708,9 +1696,6 @@ void AI_SEvent_SwooshLeftToes(CInstanceHdr *pThis, CVector3 vPos, float Value)
 	{
 		switch(CGameObjectInstance__TypeFlag((CGameObjectInstance *)pThis))
 		{
-//			case AI_OBJECT_CHARACTER_LONGHUNTER_BOSS:
-//				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &LonghuntLeftToesSwooshInfo) ;
-//				break ;
 
 			case AI_OBJECT_CHARACTER_HUMAN1:
 				AI_SEvent_HumanSwoosh((CGameObjectInstance *)pThis) ;
@@ -1741,9 +1726,6 @@ void AI_SEvent_SwooshRightToes(CInstanceHdr *pThis, CVector3 vPos, float Value)
 	{
 		switch(CGameObjectInstance__TypeFlag((CGameObjectInstance *)pThis))
 		{
-//			case AI_OBJECT_CHARACTER_LONGHUNTER_BOSS:
-//				CFxSystem__AddObjectSwoosh(&GetApp()->m_FxSystem, (CGameObjectInstance *)pThis, &LonghuntRightToesSwooshInfo) ;
-//				break ;
 
 			case AI_OBJECT_CHARACTER_HUMAN1:
 				AI_SEvent_HumanSwoosh((CGameObjectInstance *)pThis) ;
@@ -2454,8 +2436,6 @@ void AI_SEvent_HumanSwoosh(CGameObjectInstance *pThis)
 	CFxSystem	*pFxSystem = &GetApp()->m_FxSystem ;
 	INT32	Swoosh1 = -1 ;
 	INT32	Swoosh2 = -1 ;
-
-//	enemy_speed_scaler = 0.25 ;
 
 	switch (type)
 	{

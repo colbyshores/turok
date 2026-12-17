@@ -1491,14 +1491,6 @@ void AI_Single_Event(CInstanceHdr *pThis, CInstanceHdr *pOrigin, int Event, CVec
 			break;
 
 		case AI_SEVENT_GENERAL_SOUND:
-/*
-			if (	(pThis)
-				&&	(AI_GetDyn((CGameObjectInstance *)pThis)->m_dwStatusFlags2	& AI_IGNORESOUNDEVENTS))
-			{
-				break ;
-			}
-			else
-*/
 			AI_SEvent_GeneralSound(pThis, vPos, Value);
 			break;
 
@@ -1911,7 +1903,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 				nAnim = AI_GetEA(pMe)->m_InteractiveAnim - 1 + AI_ANIM_INTERACTIVE_ANIMATION1;
 				AI_SetDesiredAnim(pMe, nAnim, TRUE);
 				CGameObjectInstance__RestartAnim(pMe);
-				//AI_GetDyn(pMe)->m_Invincible = TRUE;
 			}
 
 			// show interactive anim once ?
@@ -1939,7 +1930,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 		if (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_END_SEQUENCE2_MODE)
 			frame_increment *= 1.5f ;
 		// update turok on screen weapon animations (only for u64 engine)
-		//if (!AI_Cycle_Completed(pMe)) return;									// wait for animation cycle to be completed
 		if (AI_Update_Turok_Weapon(pMe)) return;
 		return;
 	}
@@ -1951,7 +1941,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 	{
 		// kill this ai
 		AI_SEvent_InstantDeath(&pMe->ah.ih);
-//		AI_CompletelyKillOff(pMe);
 		return;
 	}
 
@@ -2027,7 +2016,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 
 		AI_SetDesiredAnim(pMe, nAnim, TRUE);
 		CGameObjectInstance__RestartAnim(pMe);
-		//AI_GetDyn(pMe)->m_Invincible = TRUE;
 		return;
 	}
 
@@ -2155,14 +2143,9 @@ void AI_Advance(CGameObjectInstance *pMe)
 	if (		(AI_GetDyn(pMe)->m_dwStatusFlags & AI_EV_EXPLOSION)
 			&&	(!(AI_GetEA(pMe)->m_dwTypeFlags & AI_TYPE_FLYING)) )
 	{
-//#ifdef GERMAN
 //		// convert explosion into normal hit
-//		AI_GetDyn(pMe)->m_dwStatusFlags &= ~AI_EV_EXPLOSION;
-//		AI_GetDyn(pMe)->m_dwStatusFlags |= AI_EV_HIT;
-//#else
 		// ai has an explosion death anim - it is ok to explode it when it is dead
 		AI_Standard_Explosion(pMe);
-//#endif
 	}
 
 	// has this ai been hit ?
@@ -2407,7 +2390,6 @@ void AI_Advance(CGameObjectInstance *pMe)
 			&& (AI_GetDyn(pMe)->m_Health) )
 	{
 		// kill this ai
-//		AI_CompletelyKillOff(pMe);
 		AI_SEvent_InstantDeath(&pMe->ah.ih);
 		return;
 	}
@@ -2771,7 +2753,6 @@ void AI_Multi_Event(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, int event, 
 
 
 		default:
-			//ASSERT (FALSE);
 	}
 }
 
@@ -2779,18 +2760,10 @@ void AI_Multi_Event(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, int event, 
 // value is the ID to trigger
 void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3 vPos, float Value)
 {
-//	float		radiusSquared;
-//	CVector3	vDelta;
-//	float		radius ;
 	int		nAnim;
 	FLOAT		Id ;
 	BOOL		Activated = FALSE ;
 	BOOL		floorcheck ;
-
-//	radius = 90 * SCALING_FACTOR;
-//	radiusSquared = radius*radius ;
-
-//	CVector3__Subtract(&vDelta, &pAI->ah.ih.m_vPos, &vPos);
 
 	// Special case id checking types
 	switch (CGameObjectInstance__TypeFlag(pAI))
@@ -2798,7 +2771,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 		// Special walls in MANTIS BOSS stage
 		case AI_OBJECT_DEVICE_WALL:
 			// Only mantis can trigger breakable walls, if on wall or flying
-			//if ((nType == AI_OBJECT_CHARACTER_MANTIS_BOSS) &&
 			if ((CInstanceHdr__TypeFlag(pOrigin) == AI_OBJECT_CHARACTER_MANTIS_BOSS) &&
 				 (((CGameObjectInstance *)pOrigin)->m_pBoss->m_ModeFlags & (BF_LEFT_WALL_MODE | BF_RIGHT_WALL_MODE | BF_FLYING_MODE)))
 			{
@@ -2841,8 +2813,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 		switch (CGameObjectInstance__TypeFlag(pAI))
 		{
 			case AI_OBJECT_DEVICE_DOOR:
-//				if ((CEngineApp__GetPlayer(GetApp()) == (CGameObjectInstance *)pOrigin) &&
-//					(CInstanceHdr__IsOnGround(&CEngineApp__GetPlayer(GetApp())->ah.ih)))
 
 				DoorAI_MEvent_OpenClose(pAI, FALSE);
 				break ;
@@ -2864,7 +2834,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 	{
 		case AI_OBJECT_DEVICE_DOOR:
 			// only player can trigger doors (so MANTIS doesnt trigger crystal)
-//			if (CEngineApp__GetPlayer(GetApp()) == (CGameObjectInstance *)pOrigin)
 
 			DoorAI_MEvent_OpenClose(pAI, TRUE);
 			break;
@@ -2872,7 +2841,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 		case AI_OBJECT_DEVICE_ACTION:
 		case AI_OBJECT_DEVICE_ANIMOFFSCREENACTION:
 			// only player can trigger actions (so MANTIS doesnt trigger rising walls)
-			//if (CEngineApp__GetPlayer(GetApp()) == (CGameObjectInstance *)pOrigin)
 				ActionAI_MEvent_Go(pAI);
 			break;
 
@@ -2935,7 +2903,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 					AI_GetDyn(pAI)->m_dwStatusFlags2 &= ~AI_HOLDINTANIMON1STFRAME;
 					AI_SetDesiredAnim(pAI, nAnim, TRUE);
 					CGameObjectInstance__RestartAnim(pAI);
-					//AI_GetDyn(pAI)->m_Invincible = TRUE;
 					AI_GetDyn(pAI)->m_dwStatusFlags2 |= AI_VISIBLE;
 				}
 			}
@@ -2943,9 +2910,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 
 
 		// rotating doors
-		//case AI_OBJECT_DEVICE_SPINDOOR:
-		//	SpinDoorAI_MEvent_Spin(pAI);
-		//	break;
 
 
 		// laser
@@ -3016,7 +2980,6 @@ void AI_MEvent_Statue(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3 
 		// cacoon on MANTIS BOSS stage
 		case AI_OBJECT_DEVICE_STATUE:
 			// only player can trigger statue
-			//if (CEngineApp__GetPlayer(GetApp()) == (CGameObjectInstance *)pOrigin)
 				StatueAI_MEvent_Go(pAI);
 			break;
 	}
@@ -3054,9 +3017,6 @@ void AI_SEvent_Generate_Pickup(CInstanceHdr *pThis, CVector3 vPos, float Value)
 	{
 		pAnim = (CGameObjectInstance*) pThis;
 
-//		if (!(pAnim->m_AI.m_dwStatusFlags & AI_ALREADY_DEAD))
-
-		//AI_DoPickup(&pAnim->ah.ih, pAnim->ah.ih.m_vPos, (int)Value, 0);
 		AI_DoPickup(&pAnim->ah.ih, vPos, (int)Value, 0);
 	}
 }
@@ -3107,10 +3067,8 @@ void AI_SEvent_BlowGunFire (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Breath              Particles (TRex)",
 void AI_SEvent_BreathPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-//	AI_DoParticle(pThis, PARTICLE_TYPE_BREATH, vPos);
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_BREATH, vPos);
 
-//	AI_AimParticleAtPlayer(pThis, PARTICLE_TYPE_BREATH, vPos, ANGLE_DTOR(15)) ;
 	AI_SEvent_StartFireSound(pThis, vPos, Value) ;
 }
 
@@ -3171,7 +3129,6 @@ void AI_SEvent_ExplosiveLaunched (CInstanceHdr *pThis, CVector3 vPos, float Valu
 void AI_SEvent_EyeFirePart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_EYEFIRE, vPos) ;
-//	AI_AimParticleAtPlayer(pThis, PARTICLE_TYPE_EYEFIRE, vPos, ANGLE_DTOR(15)) ;
 }
 
 //	"Eyefire             Sound     (TRex)",
@@ -3560,7 +3517,6 @@ void AI_MEvent_Explosion(CGameObjectInstance	*pAI,
 	float				rad2, damage, hits;
 	CVector3			vAIPos,
 						vExp;
-//	CGameRegion		*pRegion;
 	CVector3			vCurrentPos;
 
 	// display debug info
@@ -3577,7 +3533,6 @@ void AI_MEvent_Explosion(CGameObjectInstance	*pAI,
 	rad2 = AI_DistanceSquared(pAI, vPos);
 	if (rad2 < rad)
 	{
-//		pRegion = pAI->ah.ih.m_pCurrentRegion;
 		vCurrentPos = pAI->ah.ih.m_vPos;
 
 		// check to see if explosion is blocked
@@ -3673,11 +3628,6 @@ void AI_MEvent_Explosion(CGameObjectInstance	*pAI,
 				}
 
 //				// remove any velocity for exploding enemies in german version
-//				#ifdef	GERMAN
-//				vExp.x = 0;
-//				vExp.y = 0;
-//				vExp.z = 0;
-//				#endif
 
 				// store explosion vector
 				vExp.x *= 15;
@@ -3746,8 +3696,6 @@ void AI_MEvent_Freeze(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3 
 	if (rad2 < rad)
 	{
 		// check to see if explosion is blocked
-//		if (!CAnimInstanceHdr__IsObstructed(&pAI->ah, vPos, NULL))
-//		{
 			// increase ai's agitation
 			AI_Increase_Agitation(pAI, AI_AGITATION_EXPLOSION, 300);
 			AI_SetAttacker(pAI, pOrigin);
@@ -3800,7 +3748,6 @@ void AI_MEvent_Freeze(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3 
 				default:
 					break;
 			}
-//		}
 	}
 }
 
@@ -3845,7 +3792,6 @@ void AI_MEvent_WeaponImpact(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVe
 		vExp.z *= damage;
 
 		// get distance from player to this ai
-//		vPlayerPos = AI_GetPos(CEngineApp__GetPlayer(GetApp()));
 		vEnemy     = AI_GetPos(pAI);
 		CVector3__Subtract(&vEnemy, &vPos, &vEnemy);
 		mag = CVector3__Magnitude(&vEnemy);
@@ -4475,10 +4421,6 @@ void AI_SEvent_Footfall (CInstanceHdr *pThis, CVector3 vPos, float Value )
 			AI_DoSound(pThis, SOUND_LEAPER_FOOTFALL, 1, 0);
 			break;
 
-//		case AI_OBJECT_CHARACTER_ALIEN:
-//			AI_DoSound(pThis, SOUND_ALIEN_FOOTFALL, 1, 0);
-//			break;
-
 		case AI_OBJECT_CHARACTER_HULK:
 			AI_DoSound(pThis, SOUND_HULK_FOOTFALL, 1, 0);
 			break;
@@ -4494,7 +4436,6 @@ void AI_SEvent_Footfall (CInstanceHdr *pThis, CVector3 vPos, float Value )
 			break;
 
 		case AI_OBJECT_CHARACTER_MANTIS_BOSS:
-//			AI_DoSound(pThis, SOUND_MANTIS_INJURY, 1, 0);
 			break;
 
 		case AI_OBJECT_CHARACTER_TREX_BOSS:
@@ -5172,7 +5113,6 @@ void AI_SEvent_KnifeRightParticles (CInstanceHdr *pThis, CVector3 vPos, float Va
 // 	"Green Blood Arc Particles (Any)"
 void AI_SEvent_GreenBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	//AI_DoParticle(pThis, PARTICLE_TYPE_GREENBLOOD, vPos);
 
 	if (pThis->m_Type == I_ANIMATED)
 	{
@@ -5185,7 +5125,6 @@ void AI_SEvent_GreenBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float
 // 	"Spurt Blood Arc Particles (Any)"
 void AI_SEvent_SpurtBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	//AI_DoParticle(pThis, PARTICLE_TYPE_SPURT_BLOOD, vPos);
 
 	if (pThis->m_Type == I_ANIMATED)
 	{
@@ -5629,8 +5568,6 @@ void AI_SEvent_KnifeTomahawkBlood_Particles (CInstanceHdr *pThis, CVector3 vPos,
 
 
 	// is blood off ?
-//	if (!GetApp()->m_Options.m_Blood)
-//		return;
 
 	if (nHits == AI_MORTAL_WOUND_KT_HITS)
 	{
@@ -5685,8 +5622,6 @@ void AI_SEvent_KnifeTomahawkBlood_Particles (CInstanceHdr *pThis, CVector3 vPos,
 	{
 		case I_ANIMATED:
 			pAnim = (CGameObjectInstance*) pThis;
-//			if (AI_GetEA(pAnim)->m_dwTypeFlags2 & AI_TYPE2_NOBLOOD)
-//				break;
 
 			// don't generate blood if enemy is invincible
 			if (AI_GetDyn(pAnim)->m_Invincible)
@@ -7390,7 +7325,6 @@ void AI_MEvent_Shockwave_Damage(CGameObjectInstance *pAI, CInstanceHdr *pOrigin,
 				case AI_OBJECT_CHARACTER_TRICERATOPS:
 				case AI_OBJECT_CHARACTER_PTERANODON:
 					vExp.y  = damage*0.25f + ((RANDOM(2)+1)*SCALING_FACTOR);
-					//rmonPrintf("damage:%f, vExp (%f, %f, %f)\n", damage, vExp.x, vExp.y, vExp.z);
 					break;
 
 				// to be exploded only through animation
@@ -7471,7 +7405,6 @@ void AI_SEvent_GeneralSound(CInstanceHdr *pThis, CVector3 vPos, float Value)
 		CAudioList__AddGeneralSound(pThis, vPos, Value) ;
 	else
 	{
-		//TRACE1("S Event General - Sound Type = %d\n", (int) Value);
 		SoundHandle = AI_DoSound(pThis, (int) Value, 1, 0);
 
 		// Special case cinema sound which camera needs to keep handle of so they can be turned
@@ -7510,8 +7443,6 @@ void AI_DoHit (CGameObjectInstance *pAI, int hits)
 		AI_Decrease_Health ( pAI, hits, TRUE, TRUE );
 
 		// interrupt animations
-		//if (AI_GetDyn(pAI)->m_Health)
-		//	AI_GetDyn(pAI)->m_dwStatusFlags &= ~AI_WAITFOR_CYCLE;
 	}
 }
 
@@ -7680,65 +7611,6 @@ void AI_AimParticleAtPlayer(CInstanceHdr *pThis, int nType, CVector3 vPos, FLOAT
 											  qFinal,
 											  vParticlePos, pParticleRegion, PARTICLE_NOEDGE, Blood);
 
-/*
-	CEngineApp				*pApp;
-	CGameObjectInstance	*pPlayer;
-	CVector3					vParticlePos,
-								vPlayerPos,
-								vDelta,
-								vVelocity;
-	CQuatern					qFinal, qYRot, qXRot ;
-	CGameRegion				*pParticleRegion;
-
-	FLOAT						XZAngle, XYAngle, DeltaAngle ;
-
-	// Get player pointer
-	pApp = GetApp() ;
-	if (pThis->m_Type == I_ANIMATED)
-	{
-		pPlayer = ((CGameObjectInstance*)pThis)->m_pAttackerCGameObjectInstance ;
-		if (!pPlayer)
-			pPlayer = CEngineApp__GetPlayer(pApp) ;
-	}
-	else
-		pPlayer = CEngineApp__GetPlayer(pApp) ;
-
-	// Get particle position
-	CInstanceHdr__GetNearPositionAndRegion(pThis, vPos, &vParticlePos, &pParticleRegion, INTERSECT_BEHAVIOR_STICK, INTERSECT_BEHAVIOR_STICK) ;
-
-	// Find aiming rotation
-	vPlayerPos = AI_GetPos(pPlayer);
-	vPlayerPos.y += (TUROK_HEIGHT/2)*SCALING_FACTOR;
-
-	CVector3__Subtract(&vDelta, &vPlayerPos, &vParticlePos) ;
-	XZAngle = CVector3__XZAngle(&vDelta) ;
-
-	// Limit XZ angle
-	if (pThis->m_Type == I_ANIMATED)
-	{
-		DeltaAngle = AngleDiff(((CGameObjectInstance *)pThis)->m_RotY, XZAngle) ;
-		if (DeltaAngle < -MaxYRot)
-			DeltaAngle = -MaxYRot ;
-		else
-		if (DeltaAngle > MaxYRot)
-			DeltaAngle = MaxYRot ;
-
-		XZAngle = ((CGameObjectInstance *)pThis)->m_RotY + DeltaAngle ;
-	}
-
-	// Calculate direction - note ground orientation is not taken into account
-	XYAngle = CVector3__XYAngle(&vDelta) ;
-	CQuatern__BuildFromAxisAngle(&qXRot, 1, 0, 0, XYAngle) ;
-	CQuatern__BuildFromAxisAngle(&qYRot, 0, 1, 0, XZAngle + ANGLE_DTOR(180)) ;
-	CQuatern__Mult(&qFinal, &qXRot, &qYRot) ;
-
-
-	vVelocity.x = vVelocity.y = vVelocity.z = 0 ;
-	CParticleSystem__CreateParticle(&pApp->m_Scene.m_ParticleSystem, pThis, nType,
-											  vVelocity,
-											  qFinal,
-											  vParticlePos, pParticleRegion, PARTICLE_NOEDGE, TRUE) ;
-*/
 }
 
 
@@ -7868,7 +7740,6 @@ float AI_GetAvoidanceAngle(CGameObjectInstance *pAI, CVector3 vPos, CGameObjectI
 
 	if (!CAnimInstanceHdr__IsObstructed(&pAI->ah, vPos, &pCI))
 	{
-		//rmonPrintf("unobstructed\r\n");
 		return goalAngle;
 	}
 
@@ -7876,7 +7747,6 @@ float AI_GetAvoidanceAngle(CGameObjectInstance *pAI, CVector3 vPos, CGameObjectI
 	if (pCI->pWallCollisionRegion)
 		AICollidedWithWall = TRUE;
 
-	//rightHanded = (((DWORD) pAI) & 0x100) ? 1 : 0;
 	rightHanded = ((((DWORD) pAI) % sizeof(CGameObjectInstance)) & 1) ? 1 : 0;
 
 	vTryPos.y = pAI->ah.ih.m_vPos.y;
@@ -7900,14 +7770,11 @@ float AI_GetAvoidanceAngle(CGameObjectInstance *pAI, CVector3 vPos, CGameObjectI
 				returnOffset = ANGLE_DTOR(-15);
 			}
 
-			//vTryPos.x = pAI->ah.ih.m_vPos.x + sin(pAI->m_RotY + ANGLE_PI + tryAngle)*(AVOIDANCE_DISTANCE*SCALING_FACTOR);
-			//vTryPos.z = pAI->ah.ih.m_vPos.z + cos(pAI->m_RotY + ANGLE_PI + tryAngle)*(AVOIDANCE_DISTANCE*SCALING_FACTOR);
 			vTryPos.x = pAI->ah.ih.m_vPos.x + sin(pAI->m_RotY + ANGLE_PI + tryAngle)*(radiusFactor*pAI->ah.ih.m_pEA->m_CollisionRadius);
 			vTryPos.z = pAI->ah.ih.m_vPos.z + cos(pAI->m_RotY + ANGLE_PI + tryAngle)*(radiusFactor*pAI->ah.ih.m_pEA->m_CollisionRadius);
 
 			if (!CAnimInstanceHdr__IsObstructed(&pAI->ah, vTryPos, NULL))
 			{
-				//rmonPrintf("offset:%f\r\n", (tryAngle - goalAngle)*180/ANGLE_PI);
 				tryAngle += returnOffset;
 				NormalizeRotation(&tryAngle);
 				return tryAngle;
@@ -7918,17 +7785,6 @@ float AI_GetAvoidanceAngle(CGameObjectInstance *pAI, CVector3 vPos, CGameObjectI
 	// go toward goal
 	return goalAngle;
 
-/*
-	if (RANDOM(2))
-	{
-		// go toward goal
-		return goalAngle;
-	}
-	else
-	{
-		return ANGLE_DTOR(RANDOM(360)) - ANGLE_DTOR(180);
-	}
-*/
 }
 
 
@@ -8745,14 +8601,11 @@ void AI_Make_SwimRetreat(CGameObjectInstance *pAI, float ang)
 void AI_AssistSniperTurn(CGameObjectInstance *pAI)
 {
 	float		projectileang;
-//				dist;
 	CVector3	vDestPos;
 
 #ifdef ALLOW_SNIPER_TURNING
 	float		turnAng;
 	BOOL		negative;
-//	int		curAnim,
-//				curAnimTest;
 
 	int		picked;
 
@@ -8796,7 +8649,6 @@ void AI_AssistSniperTurn(CGameObjectInstance *pAI)
 
 	// get projectile angle
 	vDestPos = AI_GetPos(pAI->m_pAttackerCGameObjectInstance);
-//	dist = AI_DistanceSquared(pAI, vDestPos);
 	projectileang = AI_GetAngle(pAI, vDestPos);
 
 #ifdef ALLOW_SNIPER_TURNING
@@ -8902,8 +8754,6 @@ BOOL AI_Make_Turn ( CGameObjectInstance *pAI, float ang )
 
 	int		swimtype[]={AI_ANIM_IDLE_SWIM};
 	int		swimweight[]={2};
-
-	//TRACE("ang:%f\r\n", ang*180.0/ANGLE_PI);
 
 	waterFlag = AI_GetWaterStatus(pAI);
 
@@ -9036,7 +8886,6 @@ unsigned char AI_Cycle_Completed ( CGameObjectInstance *pAI )
 	if ( AI_GetDyn(pAI)->m_dwStatusFlags & AI_WAITFOR_CYCLE )
 	{
 		// Make movement more responsive
-//		if (AI_IsInMovementAnim(pAI))
 		if (0)
 		{
 			// No interruptions on blends!
@@ -9286,7 +9135,6 @@ void AI_Decrease_Health(CGameObjectInstance *pAI, int hits, BOOL FlashScreen, BO
 
 		if (CTurokMovement.ArmorFlag)
 		{
-			//CTurokMovement.ArmorAmount = max(0, CTurokMovement.ArmorAmount - hits);
 			CTurokMovement.ArmorAmount -= hits ;
 
 			// calc flash size & duration
@@ -9497,9 +9345,6 @@ int AI_GetMaterial(CInstanceHdr *pThis)
 		case AI_OBJECT_STATIC_WATERSURFACE:
 			return REGMAT_WATERSURFACE;
 
-//		case AI_OBJECT_STATIC_WATERFLOOR:
-//			return REGMAT_WATERFLOOR;
-
 		case AI_OBJECT_DEVICE_EXPTARGET:
 		case AI_OBJECT_CHARACTER_ROBOT:
 		case AI_OBJECT_STATIC_STEEL:
@@ -9509,14 +9354,9 @@ int AI_GetMaterial(CInstanceHdr *pThis)
 		case AI_OBJECT_CHARACTER_GENERICMETAL:
 			return REGMAT_STEEL;
 
-//		case AI_OBJECT_STATIC_FOLIAGE:
-//			return REGMAT_FOLIAGE;
-
 		case AI_OBJECT_STATIC_GRASS:
 			return REGMAT_GRASS;
 
-//		case AI_OBJECT_STATIC_DIRT:
-//			return REGMAT_DIRT;
 	}
 
 	// default
@@ -9616,9 +9456,6 @@ int AI_GetWaterStatus(CGameObjectInstance *pThis)
 		if (EyeY < pRegionSet->m_WaterElevation)
 		{
 			// ai is below water surface level
-//			if (pRegionSet->m_dwFlags & REGFLAG_SHALLOWWATER)
-//				waterFlag = AI_ON_WATERSURFACE;
-//			else
 				waterFlag = AI_BELOW_WATERSURFACE;
 		}
 		else if (AI_GetPos(pThis).y >= pRegionSet->m_WaterElevation)
@@ -9640,11 +9477,6 @@ int AI_GetWaterStatus(CGameObjectInstance *pThis)
 
 
 	// if ai is in shallow water & is touching ground make them move like they are not in water
-//	if (		(CInstanceHdr__IsOnGround(&pThis->ah.ih))
-//			&&	(waterFlag == AI_ON_WATERSURFACE) )
-//	{
-//		waterFlag = AI_NOT_NEAR_WATER;
-//	}
 
 	return waterFlag;
 }
@@ -9841,8 +9673,6 @@ CDynamicSimple *AI_DoPickup(CInstanceHdr *pThis, CVector3 vPos, int nType, FLOAT
 	CVector3__Normalize(&vRandom) ;
 
   	CVector3__MultScaler(&vScaled, &vRandom, 40*SCALING_FACTOR);
-
-	//CVector3__MultScaler(&vFinal, &vScaled, 15) ;
 
 	// Special case time
 	if (nType == AI_OBJECT_PICKUP_MORTAL_WOUND)

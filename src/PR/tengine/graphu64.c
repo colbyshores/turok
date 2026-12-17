@@ -248,13 +248,9 @@ void CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z)
 #else
 void CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z)
 {
-	//static float	dtor = 3.1415926 / 180.0;
 	float	sine;
 	float	cosine;
 	float	ab, bc, ca, t;
-
-	//guNormalize(&X, &Y, &Z);
-	//Theta *= dtor;
 
 	sine = sin(Theta);
 	cosine = cos(Theta);
@@ -377,7 +373,6 @@ void CMtxF__Invert(CMtxF mfThis, CMtxF mfIn)
 // CQuatern
 /////////////////////////////////////////////////////////////////////////////
 
-//#define Q2M_NORMALIZE
 void CQuatern__ToMatrix(CQuatern *pqThis, CMtxF mfRotate)
 {
 	float		x, x2,
@@ -488,7 +483,6 @@ void CQuatern__Normalize(CQuatern *pqThis)
 	}
 }
 
-//#define BLEND_COMPLEX
 void CQuatern__BlendLinear(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB)
 {
 #ifdef BLEND_COMPLEX
@@ -565,7 +559,6 @@ void CQuatern__BlendSpherical(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern
 		pqThis->t = vA*pqA->t + vB*pqB->t;
 
 		// optional
-		//CQuatern__Normalize(pqThis);
    }
 }
 
@@ -625,11 +618,9 @@ void CQuatern__BlendThreshold(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern
 		}
 
 		// optional
-		//CQuatern__Normalize(pqThis);
 	}
 }
 
-//#define GETCLOSER_MAX_DEGREE_INC		35
 #define GETCLOSER_MAX_DEGREE_INC		25
 #define GETCLOSER_MIN_DEGREE_INC		0.01f
 void CQuatern__GetCloser(CQuatern *pqThis, CQuatern *pqTarget)
@@ -1118,18 +1109,6 @@ float RotDifference(float A, float B)
 	return A - B;
 }
 
-/*
-void NormalizeRotation(float *pTheta)
-{
-	ASSERT(pTheta);
-
-	if (*pTheta < -ANGLE_PI)
-		*pTheta += 2*ANGLE_PI;
-	else if (*pTheta > ANGLE_PI)
-		*pTheta -= 2*ANGLE_PI;
-}
-*/
-
 void NormalizeRotation(float *pTheta)
 {
 
@@ -1160,30 +1139,6 @@ void NormalizeRotation(float *pTheta)
 }
 
 // polynomial approximation
-/*
-float acos(float x)
-{
-	int				i;
-	float 			val, x2, f;
-	//static float 	coef[] = { -1.0/6.0, -3.0/40.0, -5.0/112.0, -35.0/1152.0, -63.0/2816.0 };
-
-	static float 	coef[] = { -1.0f/6.0f, -3.0f/40.0f, -5.0f/112.0f, -35.0f/1152.0f, -63.0f/2816.0f,
-									  -231.0f/13312.0f, -143.0f/557056.0f, -12155.0f/1245184.0f, -46189.0f/5505024.0f, -88179.0f/12058624.0f };
-
-	x2 = x*x;
-	val = ANGLE_PI/2 - x;
-	f = x;
-
-	//for (i=0; i<5; i++)
-	for (i=0; i<10; i++)
-	{
-		f *= x2;
-		val += f*coef[i];
-	}
-
-	return val;
-}
-*/
 
 // 4K lookup table
 float acos(float x)
@@ -1710,8 +1665,6 @@ float acos(float x)
 				0x3D,0x35,0x1F,0x5F,0x00,0x00,0x00,0x00
 			};
 
-	//ASSERT((x >= -1) && (x <= 1));
-
 #ifdef PLATFORM_PORT
 	/* ★ ENDIANNESS — THE "camera completely fucked up when I press W" ROOT BUG. The acos lookup table
 	 * act[] stores its 1024 floats as BIG-ENDIAN bytes (N64 native). On a little-endian host
@@ -1727,13 +1680,6 @@ float acos(float x)
 	      b[i*4+0] = b[i*4+3]; b[i*4+3] = t0;
 	      b[i*4+1] = b[i*4+2]; b[i*4+2] = t1; } } }
 #endif
-
-/*
-	if (x < 0)
-		return ANGLE_PI - ((float*)act)[(int) (-x*1023)];
-	else
-		return ((float*)act)[(int) (x*1023)];
-*/
 
 	if (x < 0)
 	{

@@ -162,12 +162,6 @@ void		CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL Co
 /////////////////////////////////////////////////////////////////////////////
 
 #define IS_ALIGNMENT		8
-/*
-typedef union {
-    DWORD v;
-    BYTE	 force_alignment[IS_ALIGNMENT];
-} CISAlignedValue;
-*/
 #define IS_NHEADERS     1
 
 #define IS_BLOCKCOUNT   0
@@ -286,7 +280,6 @@ extern BOOL			g_cartPeekOnly;
 		if (_raCe->m_pOwner->m_pCacheHead != _raCe)	\
 			CCartCache__ResetAge(_raCe->m_pOwner, _raCe);	\
 	} while (0)
-// calls ResetAge()
 void* 		CCacheEntry__GetData(CCacheEntry *pThis);
 // doesn't call ResetAge()
 #define		CCacheEntry__GetDataPtr(pThis) ((pThis)->m_pData)
@@ -356,7 +349,6 @@ void 		CCartCache__RequestBlock(CCartCache *pThis,
 
 BOOL		CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress);
 #define	CCartCache__SetDiscardAge(pThis, DiscardAge) (pThis)->m_DiscardAge = DiscardAge
-//void 		CCartCache__AgeEntries(CCartCache *pThis);
 void 		CCartCache__Empty(CCartCache *pThis);
 BOOL 		CCartCache__Compress(CCartCache *pThis);
 void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);

@@ -18,7 +18,6 @@
 struct CCollisionInfo2_t;
 
 // remove for no camera rotation in roll move
-//#define	Z_ROLL
 
 // in combat max timer (secs) - when it runs out turok is not in combat mode
 #define	TMOVE_INCOMBAT_TIMER			2.5f
@@ -46,7 +45,6 @@ struct CCollisionInfo2_t;
 #define	TJUMP_UPFORCE_INC					(1.5f*SCALING_FACTOR)			// jump force increment on holding jump button
 #define	TJUMP_UPFORCE_MAX					(7*SCALING_FACTOR)			// max upwards jump force
 #define	TJUMP_ROLL_FORCE					(2*15.0f*SCALING_FACTOR)			// rolling upwards force
-//#define	TTHEAD_LAND_KNEEBEND				-0.9								// knee bend caused by landing
 #define	TJUMP_MULTIPLIER					5.0f									// jump multiplier (bigger means jumps go further along ground)
 #define	TJUMP_LOOKANG_SMOOTH				5.0f									// look angle change smoother
 #define	TJUMP_LOOKANG_INC					0.06f								// look down angle (bigger number means camera looks down further for a bigger jump)
@@ -511,7 +509,6 @@ extern	void		CTMove__WeaponBarrelFire			(CTMove *pThis, int nWeapon);
 extern	int		CTMove__GetAmmoOfSelectedWeapon	(CTMove *pThis);
 void					CTMove__LoudNoise						(CTMove *pThis);
 void					CTMove__QuietNoise					(CTMove *pThis);
-//BOOL					CTMove__IsCompletelyDead			(CTMove *pThis);
 BOOL					CTMove__IsInCombat					(CTMove *pThis);
 void					CTMove__SetCombatTimer				(CTMove *pThis, float Timer);
 void					CTMove__UpdateCombatTimer			(CTMove *pThis);

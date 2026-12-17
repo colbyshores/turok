@@ -195,8 +195,6 @@ float		CFXPitchTable[] =
 		1.80,  1.87,  1.93,  2.00
 };
 
-//#define		BlendFLOAT(u, A, B) ((A) + (u)*(((float)(B)) - (A)))
-
 /*****************************************************************************
 *   Function Title: INT32 pow(float x, INT32 y)
 ******************************************************************************
@@ -251,8 +249,6 @@ void DoSoundElement(CROMSoundElement *pElement,
 		channel = SoundHandleToChannel(handle, 0);
  		if (channel == -1)
 		{
-			//rmonPrintf("SoundDropped\n");
-			//rmonPrintf("SoundDropped: %d, %s\n", pElement->m_nSampleNum, test_sound_effects[pElement->m_nSampleNum]);
 
 			return;
 		}
@@ -307,7 +303,6 @@ void DoFrontEndSound(int SampleNum, int SndFlags)
 	channel = SoundHandleToChannel(handle, 0);
 	if (channel == -1)
 	{
-		//rmonPrintf("sound dropped\n");
 		return;
 	}
 
@@ -318,8 +313,6 @@ void DoFrontEndSound(int SampleNum, int SndFlags)
 	VecPos.x = AW.Ears.vPos.x;
 	VecPos.y = AW.Ears.vPos.y;
 	VecPos.z = AW.Ears.vPos.z;
-
-	//rmonPrintf("play sound (%d)\n", handle);
 
 	playElement(handle, &VecPos, 0);
 
@@ -452,11 +445,9 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 		pChannel->CFXhandle = cfxhandle;
 		pChannel->VirtualHandle = AW.sfx_counter++;
 		pChannel->PhysicalHandle = DUMMY_VOICE_ID;
-		//rmonPrintf("DUMMY CHANNEL\n");
 	}
 	else
 	{
-		//ASSERT(AW.ChannelLock == -1);
 		AW.ChannelLock = NextVoice;
 
 		// allocate sound in player
@@ -520,7 +511,6 @@ void SetReverbMix(int channel, int SndFlags)
 {
 
 	t_Channel		*pChannel = &AW.VoiceChannels[channel];
-	//int				dwFlags;
 
 
 	if (		(CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE)
@@ -537,8 +527,6 @@ void SetReverbMix(int channel, int SndFlags)
 	}
 
 
-	//dwFlags = audio_ambient_flags;
-
 	switch(CTurokMovement.AmbientSound)
 	{
 		case REG_AMBIENTCAVES:
@@ -554,16 +542,6 @@ void SetReverbMix(int channel, int SndFlags)
 			break;
 	}
 
-
-/*	if(dwFlags & REGFLAG_AMBIENTCAVES)
-		pChannel->theSFX.FXmix = CAVE_FXMIX;
-
-	else if(dwFlags & REGFLAG_AMBIENTCATACOMBS)
-		pChannel->theSFX.FXmix = CATACOMBS_FXMIX;
-
-	else if(dwFlags & REGFLAG_AMBIENTCATACOMBLARGE)
-		pChannel->theSFX.FXmix = CATACOMBS_LARGE_FXMIX;
-*/
 
 }
 
@@ -585,7 +563,6 @@ void SetCFXPitch(CROMSoundElement *pElement, INT32 channel, int SndFlags)
 	t_Channel		*pChannel = &AW.VoiceChannels[channel];
 	float				PitchCents;
 	float				dif;
-//	static int		RandPitch = 0;
 
 
 
@@ -612,7 +589,6 @@ void SetCFXPitch(CROMSoundElement *pElement, INT32 channel, int SndFlags)
 		pChannel->PitchCalc.RawValue = SF2FLOAT(pEnv->m_StartFactor);
 	}
 
-	//PitchCents = pElement->m_Pitch.m_MaxValue;
 	PitchCents = SF2FLOAT(pEnv->m_MaxValue);
 	pSound->Pitch = ConvertPitch(PitchCents);
 	pEnv->m_MaxValue = FLOAT2SF(pSound->Pitch);
@@ -712,10 +688,8 @@ void UpdateCFXVolume(INT32 channel)
 	ALSndPlayer       *Sndp = &AW.SndPlayerList.Sndp;
 	t_SndObject			*pSound = &AW.VoiceChannels[channel].theSFX;
 	t_Channel			*pChannel = &AW.VoiceChannels[channel];
-	//t_SoundPlayer		*sndplayer;
 	int					ramp_up;
 	CROMEnvelope		*pEnv = &AW.VoiceChannels[channel].VolEnv ;
-   //int               dbVolume;
 
 
    if ( pChannel->ChannelFlags & VOL_ENV_ENABLED )
@@ -787,7 +761,6 @@ void UpdateCFXPitch(INT32 channel)
 	ALSndPlayer       *Sndp = &AW.SndPlayerList.Sndp;
 	t_SndObject			*pSound = &AW.VoiceChannels[channel].theSFX;
 	t_Channel			*pChannel = &AW.VoiceChannels[channel];
-//	t_SoundPlayer		*sndplayer;
 	float					PitchCents;
 	CROMEnvelope		*pEnv = &AW.VoiceChannels[channel].PitchEnv ;
 	int					ramp_up;
@@ -802,14 +775,12 @@ void UpdateCFXPitch(INT32 channel)
 		}
 		else
 		{
-//			sndplayer = &AW.SndPlayerList;
 
 			if(pChannel->PitchCalc.IncrValue < 0)
 				ramp_up = 1;
 			else
 				ramp_up = 0;
 
-			//if(pChannel->PitchCalc.RawValue != pEnv->m_EndFactor)
 			if( (ramp_up && (pChannel->PitchCalc.RawValue < SF2FLOAT(pEnv->m_EndFactor))) ||
 						(!ramp_up && (pChannel->PitchCalc.RawValue > SF2FLOAT(pEnv->m_EndFactor))))
 			{
@@ -822,9 +793,6 @@ void UpdateCFXPitch(INT32 channel)
 
 				PitchCents = pChannel->PitchCalc.RawValue;
 				pSound->Pitch = ConvertPitch(PitchCents);
-				//osSyncPrintf("PitchCents: %2.4f\n", PitchCents);
-				//osSyncPrintf("N64Pitch: %2.4f\n", pSound->Pitch );
-				//osSyncPrintf("Pitch: (%2.2f, %2.2f)\n", PitchCents, pSound->Pitch );
 				SetChannel(channel);
 				alSndpSetPitch(Sndp, pSound->Pitch);
 			}
@@ -860,9 +828,6 @@ float ConvertPitch(float PitchCents)
 		Value1 = CFXPitchTable[TableIndex1];
 		Value2 = CFXPitchTable[TableIndex3];
 		u = TableIndex2-TableIndex1;
-		//osSyncPrintf("index1: %d, index2: %2.2f\n", TableIndex1, TableIndex2);
-		//osSyncPrintf("Value1: %2.2f, Value2: %2.2f\n", Value1, Value2);
-		//osSyncPrintf("blend: (%2.2f, %2.2f, %2.2f) %2.2f\n", u, Value1, Value2, BlendFLOAT(u, Value1, Value2));
 		return  BlendFLOAT(u , Value1, Value2);
 	}
 	else
@@ -883,13 +848,11 @@ float ConvertPitch(float PitchCents)
 *****************************************************************************/
 void UpdateCFXChannel(t_SoundPlayer *sndplayer, INT16 Channel)
 {
-//	ALSndPlayer		*Sndp;
 	int				status;
 	t_Channel		*pChannel = &AW.VoiceChannels[Channel];
 
 
 	// find out if Channel[i] is playing a CFX sound
-//	Sndp = &sndplayer->Sndp;
 	status = SetChannel(Channel);
 
 
@@ -1064,7 +1027,6 @@ void DoSoundScenes()
 	static INT16	PrevSound, PrevPrevSound;
 	static INT16	*pSoundScene = SoundScenes;
 	static	int	SoundSceneCounter = 0;
-	//int				dwFlags;
 
 
 	if (!cache_is_valid)
@@ -1075,11 +1037,6 @@ void DoSoundScenes()
 
 	SoundSceneCounter++;
 
-//	if (!audio_ambient_flags)
-//		return ;
-
-	//dwFlags = audio_ambient_flags;
-
 	if (		(CTurokMovement.AmbientSound == REG_AMBIENTCAVES)
 			||	(		(CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE)
 					&&	(!CTurokMovement.InAntiGrav) )
@@ -1089,17 +1046,8 @@ void DoSoundScenes()
 		return;
 	}
 
-/*	if((dwFlags & REGFLAG_AMBIENTCAVES) || (CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE) || (CTMove__IsInCombat(&CTurokMovement)))
- 	{
-		CurtainUp = 0;
-		return;
-	}
-*/
-
 	if((CheckProbability(10) == TRUE)&& (SoundSceneCounter%20 == 0) && !CurtainUp)
-	//if(((AW.sfx_timer%(60*6)) == 0) && !CurtainUp)
 	{
-		//rmonPrintf("SoundScene started...\n");
 		pSoundScene = SoundScenes + (8*SOUND_RANDOM(MAX_SOUND_SCENES));
 		CurtainUp = 1;
 		CurrentDelay = 0;
@@ -1126,7 +1074,6 @@ void DoSoundScenes()
 
 			CScene__DoSoundEffect(&GetApp()->m_Scene, CurrentSound, 0, NULL, &AW.Ears.vPos, AMB_SCENE_POSITION);
 			SoundCount++;
-			//CurrentDelay = RANDOM(90);
 			CurrentDelay = SOUND_RANDOM(6);
 		}
 		else
@@ -1135,7 +1082,6 @@ void DoSoundScenes()
 		if((SoundCount == 7) && (CurrentDelay == 0))
 		{
 			CurtainUp = 0;
-			//rmonPrintf("SoundScene done...\n");
 		}
 	}
 }

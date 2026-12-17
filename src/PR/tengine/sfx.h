@@ -278,7 +278,6 @@ extern CSoundSample sound_samples[];
 
 #define	SOUNDSAMPLE_DEFAULT	0
 #define	SOUNDSAMPLE_COUNT		250
-//#define	SOUNDSAMPLE_COUNT		48
 
 /////////////////////////////////////////////////////////////////////////////
 

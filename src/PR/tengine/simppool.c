@@ -202,8 +202,6 @@ CDynamicSimple* CSimplePool__CreateSimpleInstance(CSimplePool *pThis, int nType,
 	pDyn->s.ah.ih.m_nObjType = nObjType;
 
 	pDyn->s.ah.ih.m_vPos = vPos;
-	//CQuatern__Identity(&pDyn->s.m_qRot);
-	//pDyn->s.m_RotY = 0;
 	pDyn->s.m_RotAngle = 0;
 	pDyn->s.m_AngleVel = 0;
 	pDyn->s.vRotAxis.x = 0 ;
@@ -355,7 +353,6 @@ void CDynamicSimple__Advance(CDynamicSimple *pThis)
 	{
 		pThis->m_SparkleTime -= frame_increment ;
 		vPos = pThis->s.ah.ih.m_vPos ;
-//		vPos.y += (4.25*SCALING_FACTOR) ;
 		AI_DoParticle(&pThis->s.ah.ih, PARTICLE_TYPE_GENERIC230, vPos);
 	}
 
@@ -450,8 +447,6 @@ void CDynamicSimple__Advance(CDynamicSimple *pThis)
 		if (check)
 		{
 			// randomize bounce vector
-			//pThis->s.ah.m_vVelocity = CVector3__RandomizeDirectionX(&pThis->s.ah.m_vVelocity, 0.2);
-			//pThis->s.ah.m_vVelocity = CVector3__RandomizeDirectionZ(&pThis->s.ah.m_vVelocity, 0.2);
 
 			if (pThis->s.ah.m_vVelocity.y > (20*SCALING_FACTOR))
 				AI_DoSound((CInstanceHdr *)pThis, 623, 1, 0);

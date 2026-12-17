@@ -12,7 +12,6 @@
 #include "romstruc.h"
 #include "onscrn.h"
 #include "volume.h"
-//#include "frontend.h"
 #include "pause.h"
 #include "boss.h"
 #include "fx.h"
@@ -242,9 +241,6 @@ typedef struct CPersistantData_t
 
 /////////////////////////////////////////////////////////////////////////////
 
-// Main applicaiton object (global in tengine.cpp)
-/////////////////////////////////////////////////////////////////////////////
-
 typedef struct CEngineApp_t
 {
 	// Frame buffer vars
@@ -263,7 +259,6 @@ typedef struct CEngineApp_t
 
 	CCamera				m_Camera;
 	CFxSystem			m_FxSystem ;
-//	CFrontEnd			m_FrontEnd;
 	CPause				m_Pause;
 	COptions				m_Options;
 	CKeys					m_Keys;
@@ -282,7 +277,6 @@ typedef struct CEngineApp_t
 							m_dwEnabledCheatFlags;				// cheat flags
 	int					m_Level ;
 	int					m_BossLevel ;
-	//						m_LevelStatus ;
 	INT32					m_hMusic;
 
 	u8						m_FadeFast, m_FadeStatus, unused1, unused2;
@@ -506,7 +500,6 @@ void			CEngineApp__DrawTint(CEngineApp *pThis, BYTE Color[4]);
 int			CEngineApp__GetPlayerWaterStatus(CEngineApp *pThis);
 float			CEngineApp__GetPlayerWaterDepth(CEngineApp *pThis);
 BOOL			CEngineApp__PlayerInShallowWater(CEngineApp *pThis);
-//float			CEngineApp__GetPlayerWaterFloatForce(CEngineApp *pThis);
 float			CEngineApp__GetWaterDepthWherePlayerIs(CEngineApp *pThis);
 float			CEngineApp__GetGroundHeightWherePlayerIs(CEngineApp *pThis);
 #define		CEngineApp__GetEyePos(pThis) ((pThis)->m_vTCorners[0])
@@ -514,8 +507,6 @@ int			CEngineApp__GetPlayerClimbStatus(CEngineApp *pThis);
 float			CEngineApp__GetPlayerHeightFromBottomOfCliff(CEngineApp *pThis);
 float			CEngineApp__GetPlayerHeightFromTopOfCliff(CEngineApp *pThis);
 int			CEngineApp__GetPlayerDuckStatus(CEngineApp *pThis);
-//void			CEngineApp__DoWarpReturn(CEngineApp *pThis);
-//void			CEngineApp__DoWarp(CEngineApp *pThis, int WarpID);
 void			CEngineApp__DoDeath(CEngineApp *pThis);
 void			CEngineApp__GetScreenCoordinates(CEngineApp *pThis, CVector3 *pvIn, float *pX, float *pY);
 
@@ -559,8 +550,6 @@ extern int			nDisplayLists,
 // Functions with global scope
 /////////////////////////////////////////////////////////////////////////////
 
-//CEngineApp* GetApp();
-
 #define GetApp() (&engine_app)
 #define GetCache() (&engine_app.m_Scene.m_Cache)
 
@@ -575,7 +564,6 @@ extern Gfx					display_list_a[];
 extern Gfx					display_list_b[];
 extern Gfx					line_list_a[];
 extern Gfx					line_list_b[];
-//extern void     			*cfb_ptrs[2];
 
 extern u64					fifo_buffer[];
 extern u64					gfx_yield_buf[];
@@ -586,7 +574,6 @@ extern u64					schedule_stack[];
 extern u64					idle_thread_stack[];
 
 #define						fault_thread_stack		boot_stack
-//extern u64					fault_thread_stack[];
 
 extern u64					main_thread_stack[];
 extern u64					audio_stack[];
@@ -666,9 +653,6 @@ extern float			cpu_time;
 
 extern float			refresh_rate;
 
-//extern ROMAddress		*rp_current_textureset;
-//extern DWORD			current_texture;
-
 #define RENDERMODE_CLEAR			0
 #define RENDERMODE_INTER			1
 #define RENDERMODE_CUTOUT			2
@@ -697,8 +681,6 @@ extern	CEngineApp	engine_app;
 
 // dummy new and delete operators so linker will be happy
 /////////////////////////////////////////////////////////////////////////////
-//void* operator new(size_t nSize);
-//void operator delete(void* pAddress);
 
 
 /////////////////////////////////////////////////////////////////////////////

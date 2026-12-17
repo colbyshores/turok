@@ -6,7 +6,6 @@
 static void shortsort(char *lo, char *hi, unsigned width,
                 int (*comp)(const void *, const void *),
 					 void (*swap)(const void *, const void *));
-//static void swap(char *p, char *q, unsigned int width);
 
 /* this parameter defines the cutoff between using quick sort and
    insertion sort for arrays; arrays with lengths shorter or equal to the

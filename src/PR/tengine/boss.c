@@ -343,7 +343,6 @@ void CBossesStatus__RestoreAllBossesStatus(CBossesStatus *pThis)
 			AI_Event_Dispatcher(pEvent->m_pInst, pEvent->m_pInst, pEvent->m_nType,
 									  AI_SPECIES_ALL, pEvent->m_vPos, pEvent->m_Value) ;
 
-//			osSyncPrintf("%d DispatchEvent:%d Value:%f\r\n", i, pEvent->m_nType, pEvent->m_Value) ;
 		}
 
 		pEvent++ ;
@@ -398,13 +397,6 @@ void CBossesStatus__SaveEvent(CBossesStatus *pThis, CInstanceHdr *pInst, int nTy
 	{
 
 		// Event match?
-//		if ((pEvent->m_pInst == pInst) &&
-//			 (pEvent->m_nType == nType) &&
-//			 (pEvent->m_vPos.x == vPos.x) &&
-//			 (pEvent->m_vPos.y == vPos.y) &&
-//			 (pEvent->m_vPos.z == vPos.z) &&
-//			 (pEvent->m_Value == Value))
-//			return ;
 
 		// Event match?
 		if ( (pEvent->m_nType == nType) &&
@@ -416,8 +408,6 @@ void CBossesStatus__SaveEvent(CBossesStatus *pThis, CInstanceHdr *pInst, int nTy
 
 		pEvent++ ;
 	}
-
-//	osSyncPrintf("%d SaveEvent:%d Value:%f\r\n", pThis->m_CurrentEvent, nType, Value) ;
 
 	// Store event
 	pEvent = &pThis->m_EventData[pThis->m_CurrentEvent++] ;
@@ -496,9 +486,6 @@ void BOSS_Initialise(CGameObjectInstance *pThis, INT32 nObjectType)
 	CBoss *pBoss ;
 
 	// Already initialized?
-//	if (CBossesStatus__BossWasSaved(&GetApp()->m_BossesStatus, pThis))
-//		pBoss = pThis->m_pBoss ;
-//	else
 	if (1)
 	{
 		// Setup active flag
@@ -594,8 +581,6 @@ void BOSS_Initialise(CGameObjectInstance *pThis, INT32 nObjectType)
 *****************************************************************************/
 void BOSS_LevelComplete(void)
 {
-//	GetApp()->m_pBossActive = NULL ;
-//	CPickupMonitor__Deactivate(&GetApp()->m_Scene.m_PickupMonitor) ;
 }
 
 
@@ -618,7 +603,6 @@ void BOSS_UpdateAnimation(CGameObjectInstance *pThis)
 {
 	// Get pointer to boss vars
 	CBoss						*pBoss = pThis->m_pBoss ;
-//	INT32						EndFrame ;
 
 	// Restart new anim if in different mode
 	if (pBoss->m_OldMode != pBoss->m_Mode)
@@ -714,7 +698,6 @@ void BOSS_UpdateSounds(CGameObjectInstance *pThis)
 	switch(CGameObjectInstance__TypeFlag(pThis))
 	{
 		case AI_OBJECT_CHARACTER_LONGHUNTER_BOSS:
-//			if (GetApp()->m_BossFlags & BOSS_FLAG_LONGHUNTER_SWITCH_PRESSED)
 			if (GetApp()->m_BossFlags & BOSS_FLAG_LONGHUNTER_DEAD)
 			{
 				// Start water sound
@@ -984,8 +967,6 @@ INT32 BOSS_InProjectilePath(CGameObjectInstance *pThis, CBoss *pBoss, FLOAT Angl
 void BOSS_PerformTurn(CGameObjectInstance *pThis, CBoss *pBoss, FLOAT TurnSpeed, FLOAT DeltaAngle)
 {
 	FLOAT	Temp ;
-
-//, DeltaAngle = pBoss->m_DeltaAngle ;
 
 	// Limit turn speed
 	Temp = DeltaAngle ;
@@ -1767,12 +1748,10 @@ void CShield__Update(CShield *pThis)
 			pParticle->m_WhiteColor[0] = pColor->m_WhiteColor.Red ;
 			pParticle->m_WhiteColor[1] = pColor->m_WhiteColor.Green ;
 			pParticle->m_WhiteColor[2] = pColor->m_WhiteColor.Blue ;
-			//pParticle->m_WhiteColor[3] = pColor->m_WhiteColor.Alpha ;
 
 			pParticle->m_BlackColor[0] = pColor->m_BlackColor.Red ;
 			pParticle->m_BlackColor[1] = pColor->m_BlackColor.Green ;
 			pParticle->m_BlackColor[2] = pColor->m_BlackColor.Blue ;
-			//pParticle->m_BlackColor[3] = pColor->m_BlackColor.Alpha ;
 
 			// Setup alpha
 			pParticle->m_AlphaScaler = ((128 + (100 * sin(ANGLE_DTOR(game_frame_number*16)))) *

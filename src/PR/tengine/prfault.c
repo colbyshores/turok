@@ -36,11 +36,9 @@
 #define SCREEN_SIZE_X 320*RESOLUTION
 #define SCREEN_SIZE_Y 240*RESOLUTION
 #define SCREEN_SIZE_VY 240*2*RESOLUTION
-//#define NUM_OF_X (SCREEN_SIZE_X/PATTERN_SIZE_X - X_MARGIN)
 #define NUM_OF_Y (SCREEN_SIZE_Y/PATTERN_SIZE_Y - Y_MARGIN)
 #define NUM_OF_VY SCREEN_SIZE_VY/PATTERN_SIZE_Y
 int NUM_OF_X;
-//#define NUM_OF_X (SCREEN_SIZE_X/PATTERN_SIZE_X - X_MARGIN)
 
 #define NUM_OF_CHAR 0x5f
 
@@ -635,7 +633,6 @@ void printFaultData(OSThread *t)
 
 	init_draw();
 
-	//setcolor(HL_R, HL_G, HL_B);
 	setcolor(N_R, N_G, N_B);
 	setbgcolor(40, 40, 80);
 
@@ -645,9 +642,7 @@ void printFaultData(OSThread *t)
 
 	NUM_OF_X = (SCREEN_SIZE_X/PATTERN_SIZE_X - X_MARGIN) - 20;
 
-	//setcolor(255, 120, 120);
 	draw_puts("TUROK ENGINE");
-	//setcolor(N_R, N_G, N_B);
 	
 	draw_puts(" --- ");
 
@@ -692,10 +687,6 @@ void printFaultData(OSThread *t)
 		draw_puts("Fault in thread ");
 		draw_decimal(t->id);
 		draw_puts("\n");
-
-		//draw_puts("\n\nepc: ");
-		//draw_uint(tc->pc);
-		//draw_puts("\n");
 
 		printRegisterScr(tc->cause, "cause", causeDesc);
 

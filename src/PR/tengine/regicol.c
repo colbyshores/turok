@@ -72,23 +72,6 @@ void CCollide__RegionCollision(CCollide *pThis)
 				
 				doGroundCollision = TRUE;
 
-/*				
-				// don't do ground collision if it is nearly parallel to slide
-				if (	(		(pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_SLIDE)
-							|| (pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_REDIRECT)
-							|| (pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_GREASE)
-							|| (pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_SLIDEBOUNCE) )
-						&& (pThis->SlidingType == SLIDING_TYPE_PLANE) )
-				{
-					denom = CVector3__Magnitude(&vGroundNormal)*CVector3__Magnitude(&pThis->vSliding);
-					if (denom != 0.0)
-					{
-						slideDot = CVector3__Dot(&vGroundNormal, &pThis->vSliding);
-						if (slideDot/denom < 0.999)
-							doGroundCollision = FALSE;
-					}
-				}
-*/
 				if (doGroundCollision)
 				{
 
@@ -116,23 +99,6 @@ void CCollide__RegionCollision(CCollide *pThis)
 				vCeilingNormal = CGameRegion__GetCeilingNormal(*ppCurrentRegion);
 				
 				doCeilingCollision = TRUE;
-/*				
-				// don't do ceiling collision if it is nearly parallel to slide
-				if (	(		(pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_SLIDE)
-							|| (pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_REDIRECT)
-							|| (pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_GREASE)
-							|| (pThis->pCI->GroundBehavior == INTERSECT_BEHAVIOR_SLIDEBOUNCE) )
-						&& (pThis->SlidingType == SLIDING_TYPE_PLANE) )
-				{
-					denom = CVector3__Magnitude(&vCeilingNormal)*CVector3__Magnitude(&pThis->vSliding);
-					if (denom != 0.0)
-					{
-						slideDot = CVector3__Dot(&vCeilingNormal, &pThis->vSliding);
-						if (slideDot/denom < 0.999)
-							doCeilingCollision = FALSE;
-					}
-				}
-*/
 				if (doCeilingCollision)
 				{
 
@@ -251,10 +217,6 @@ void CCollide__RegionCollision(CCollide *pThis)
 				}	/* close corner-read block */
 			}
 
-//			if (		(waterT <= groundT)
-//					&& (waterT <= ceilingT)
-//					&& (waterT <= edgeMinT)
-//					&& (waterT < pThis->clint.t) )
 			if (		(waterT <= edgeMinT)
 					&&	(waterT < pThis->clint.t) )
 			{
@@ -280,16 +242,11 @@ void CCollide__RegionCollision(CCollide *pThis)
 			}
 
 
-//			if (		(groundT <= ceilingT)
-//					&& (groundT <= edgeMinT)
-//					&& (groundT < pThis->clint.t) )
 // TEMP
-//			if (doGroundCollision && (groundT >= lowestT) && !pThis->TrackingGround)
 			if (		(groundT <= edgeMinT)
 					&&	(groundT < pThis->clint.t) )
 			{
 // TEMP
-//vGroundNormal = CGameRegion__GetGroundNormal(*ppCurrentRegion);
 
 				// ground intersection
 
@@ -344,31 +301,11 @@ void CCollide__RegionCollision(CCollide *pThis)
 				CVector3__Blend(&vComparePos, edgeMinT, pvCurrentPos, &pThis->vDesired);
 
 				pEnter = CCollide__CanEnter(pThis, *ppCurrentRegion, nClosestEdge, &vComparePos);
-/*
-				if (		(pThis->pCI->GroundBehavior != INTERSECT_BEHAVIOR_IGNORE)
-						&& !pThis->TrackingGround
-						&& pEnter )
-				{
-					// Make sure instance isn't entering region before intersecting ground leading
-					// up to it.  This extra test is necessary because of precision problems.
-					// Occasionally, with steep slopes, the region edge intersection t is
-					// incorrectly lower than the ground t.
-				
-					CVector3__Blend(&vIntersect, edgeMinT, pvCurrentPos, &pThis->vDesired);
-
-					desiredGroundHeight = CGameRegion__GetGroundHeight(pEnter, vIntersect.x, vIntersect.z);
-
-#define GROUND_INTERSECT_PRECISION_THRESHOLD		(1.0*SCALING_FACTOR)
-
-					if ((desiredGroundHeight - vIntersect.y) > GROUND_INTERSECT_PRECISION_THRESHOLD)
-				}
-*/
 
 				if (		!pEnter
 						|| pThis->TrackingGround
 						|| ((pThis->pCI->dwFlags & COLLISIONFLAG_TRACKGROUND) && (pEnter->m_wFlags & REGFLAG_CLIFF)) )	// climbable cliff
 // TEMP
-//				if (!pEnter || (pThis->pCI->dwFlags & COLLISIONFLAG_TRACKGROUND))
 				{
 					vNormal.y = 0;
 

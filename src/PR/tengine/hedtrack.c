@@ -386,7 +386,6 @@ void AI_HeadTrack(CGameObjectInstance *pThis, CHeadTrackInfo *pInfo,
 
 	// Get target to look at
 	pTarget = pThis->m_pAttackerCGameObjectInstance ;
-//	pTarget = CEngineApp__GetPlayer(GetApp()) ;
 
 
 

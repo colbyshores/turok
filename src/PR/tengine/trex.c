@@ -28,7 +28,6 @@
 // General constants
 /////////////////////////////////////////////////////////////////////////////
 #define TREX_HEALTH	6000
-//#define TREX_HEALTH	5
 
 
 
@@ -790,7 +789,6 @@ void CCollisionInfo__SetTRexCollisionDefaults(CCollisionInfo2 *pThis)
 							|	COLLISIONFLAG_TRACKGROUND
 							|	COLLISIONFLAG_CANENTERRESTRICTEDAREA ;
 //							|  COLLISIONFLAG_CLIMBUP 
-//							|  COLLISIONFLAG_CLIMBDOWN ;
 
 	pThis->InstanceBehavior			= INTERSECT_BEHAVIOR_SLIDE ;
 	pThis->WallBehavior				= INTERSECT_BEHAVIOR_SLIDE ;
@@ -999,9 +997,6 @@ CSwooshEdgeVertexInfo TRexLaserSwooshVertices[] =
 //	 {{0,		-150,	0},		{255,	0,	0},	MIN_OPAQ}},	// end
 
 // UP
-//	{{{0,		0,	150},		{255,	0, 0},	MAX_OPAQ},	// Start
-//	 {{0,		0,	150},		{255,	0,	0},	MIN_OPAQ}},	// end
-//} ;
 
 CSwooshInfo	TRexLaserSwooshInfo =
 {
@@ -1047,15 +1042,12 @@ void TRex_UpdateFireSound(CGameObjectInstance *pThis, CTRex *pTRex)
 
 		// CRASHES IT!!!!
 		// Set new volume
-//		UpdateSoundVolume(pTRex->m_FireSoundHandle,
-//								((float)pTRex->m_FireSoundVolume * __GlobalSFXscalar)) ;
 
 		// Volume off?
 		if (pTRex->m_FireSoundVolume == 0)
 			TRex_StopFireSound(pThis, pTRex) ;
 		else
 		{
-			// Fade out volume (fast during pause)
 			if (GetApp()->m_bPause)
 				pTRex->m_FireSoundVolume -= 8000 ;
 			else
@@ -1162,7 +1154,6 @@ void TRex_UpdateLaserSound(CGameObjectInstance *pThis, CTRex *pTRex)
 
 			t = 1.0f - (t / (SCALING_FACTOR * 300)) ;
 			t *= t*t ;
-//			osSyncPrintf("t:%f\r\n", t) ;
 
 			if (t < 0.2f)
 				t = 0.2f ;
@@ -1222,8 +1213,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 	CGameObjectInstance *pTurok ;
 
  
-//	pTRex->m_Boss.m_ModeFlags |= BF_LASER_ON ;
-
 	// Update looping sounds
 	TRex_UpdateSound(pThis, pTRex) ;
 
@@ -1257,7 +1246,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 	if (BOSS_Health(pThis) <= 0)
 	{
 		// tell the engine that the main boss for this level is dead
-		//BOSS_LevelComplete() ;
 
 		switch(pTRex->m_Boss.m_Mode)
 		{
@@ -2056,7 +2044,6 @@ void TRex_Code_Movement(CGameObjectInstance *pThis, CTRex *pTRex)
 void TRex_Code_RUN_BITE(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	// Finished turn?
-//	if (pTRex->m_Boss.m_AnimPlayed)
 	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
 		TRex_SetupMode((CGameObjectInstance *)pThis, TREX_RUN_MODE) ;
 }
@@ -2074,7 +2061,6 @@ void TRex_Code_RUN_BITE(CGameObjectInstance *pThis, CTRex *pTRex)
 void TRex_Code_Attack(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	// Finished?
-//	if (pTRex->m_Boss.m_AnimPlayed)
 	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
 		TRex_SetupMode((CGameObjectInstance *)pThis, TREX_IDLE_MODE) ;
 }
@@ -2087,7 +2073,6 @@ void TRex_Code_Attack(CGameObjectInstance *pThis, CTRex *pTRex)
 void TRex_Code_LedgeAttack(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	// Finished?
-//	if (pTRex->m_Boss.m_AnimPlayed)
 	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
 		TRex_SetupMode((CGameObjectInstance *)pThis, TREX_IDLE_MODE) ;
 }
@@ -2138,7 +2123,6 @@ void TRex_Code_FireLoop(CGameObjectInstance *pThis, CTRex *pTRex)
 void TRex_Code_FireIn(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	// Finished?
-//	if (pTRex->m_Boss.m_AnimPlayed)
 	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
 		TRex_SetupMode((CGameObjectInstance *)pThis, pTRex->m_Boss.m_Mode + 1) ;
 }
@@ -2281,7 +2265,6 @@ void TRex_Code_CAVE_TAIL_SLAM(CGameObjectInstance *pThis, CTRex *pTRex)
 void TRex_Code_Explode(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	// Finished turn?
-//	if (pTRex->m_Boss.m_AnimPlayed)
 	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
 		TRex_SetupMode((CGameObjectInstance *)pThis, TREX_IDLE_MODE) ;
 }

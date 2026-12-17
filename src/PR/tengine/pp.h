@@ -92,7 +92,6 @@ extern BYTE BitBuffBits,
 #endif
 
 extern ULONG PackRNC(BYTE *Input, BYTE *Output, ULONG Len, BYTE Method);
-//extern WORD UnpackRNC(RNC_fileptr FilePtr, BYTE *OutputBuffer);
 extern void Propack_UnpackM1(void *FilePtr, void *OutputBuffer);
 extern void Propack_UnpackM2(void *FilePtr, void *OutputBuffer);
 

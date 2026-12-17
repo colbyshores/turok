@@ -66,8 +66,6 @@
 
 
 // compass position defines
-//#define	COMPASS_XPOS							((320/2)-(64/2))
-//#define	COMPASS_YPOS							16
 
 
 // world position defines
@@ -739,7 +737,6 @@ CBarrel		WeaponSelectBarrel ;
 /////////////////////////////////////////////////////////////////////////////
 // Internal Prototypes
 /////////////////////////////////////////////////////////////////////////////
-//void COnScreen__DrawCompassGraphic(Gfx **ppDLP, C16BitGraphic *Grid, INT16 XPos, INT16 YPos) ;
 void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity) ;
 
 void COnScreen__Draw16BitScrollTexture(Gfx **ppDLP,
@@ -782,9 +779,6 @@ void COnScreen__Construct(COnScreen *pThis)
 
 	pThis->m_HealthAlert = FALSE ;
 	pThis->m_ArmorAlert = FALSE ;
-
-//	pThis->m_CompassPos = 0;
-//	pThis->m_CompassAccel = 0;
 
 	pThis->m_SelectPosition = 0;
 	pThis->m_BarrelDirection = 0;
@@ -873,19 +867,6 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 	//--------------------------------------------------------------------------------------
 	// display enemy modify stuff
-/*
-	if ((GetApp()->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY) && (CTurokMovement.pModifyEnemy))
-	{
-		COnScreen__InitFontDraw(ppDLP) ;
-
-		sprintf(floatbuff, "x %.2f", AI_GetDyn(CTurokMovement.pModifyEnemy)->m_vLeashCoor.x / SCALING_FACTOR) ;
-		COnScreen__DrawText(ppDLP, floatbuff, 64, 20, 255, FALSE, TRUE);
-		sprintf(floatbuff, "z %.2f", AI_GetDyn(CTurokMovement.pModifyEnemy)->m_vLeashCoor.z / SCALING_FACTOR) ;
-		COnScreen__DrawText(ppDLP, floatbuff, 64, 20+16, 255, FALSE, TRUE);
-		sprintf(floatbuff, "yrot %.2f", ANGLE_RTOD(CTurokMovement.pModifyEnemy->m_RotY)) ;
-		COnScreen__DrawText(ppDLP, floatbuff, 64, 20+32, 255, FALSE, TRUE);
-	}
-*/
 
 
 	// Prepare for drawing texture graphics
@@ -966,7 +947,6 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 		{
 			if ((pThis->m_Health <= LOWHEALTH_ALERT) && (pThis->m_HealthAlert))
 			{
-				//osSyncPrintf("health:%d\n", pThis->m_Health) ;
 				COnScreen__AddGameText(text_low_health) ;
 				pThis->m_HealthAlert = FALSE ;
 			}
@@ -1065,17 +1045,9 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 										 yoff+32) ;
 		}
 
-//#ifdef DISPLAY_FRAMERATE
-
-
-//#ifdef DISPLAY_COORDINATES
 
 		//--------------------------------------------------------------------------------------
 		// Draw compass graphics
-//		COnScreen__DrawCompassGraphic(ppDLP,
-//											(C16BitGraphic *)NESWOverlay,
-//											COMPASS_XPOS,
-//											COMPASS_YPOS) ;
 
 
 		//--------------------------------------------------------------------------------------
@@ -1197,7 +1169,6 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 	COnScreen__DrawParticleLensFlares(pThis, ppDLP);
 
 	// draw lens flare for sun
-	//COnScreen__DrawSunLensFlare(pThis, ppDLP);
 
 
 	//--------------------------------------------------------------------------------------
@@ -1574,7 +1545,6 @@ void COnScreen__SetHealth(COnScreen *pThis, int nHealth)
 //----------------------------------------------------------------------------------------
 // set on screen lives
 //
-//char	lifebuffer[32] ;
 
 void COnScreen__SetLives(COnScreen *pThis, int nLives)
 {
@@ -1584,18 +1554,8 @@ void COnScreen__SetLives(COnScreen *pThis, int nLives)
 	if (pThis->m_Lives != nLives)
 	{
 		COverlay__RunScript(&pThis->m_LivesOverlay, LivesChangeOverlayScript) ;
-		//COverlay__RunScript(&pThis->m_TokensOverlay, TokensChangeOverlayScript) ;
 		pThis->m_Lives = nLives;
 
-		//if (nLives ==1)
-		//	COnScreen__AddGameText("1 life left") ;
-	  	//else if (nLives ==0)
-		//	COnScreen__AddGameText("last life") ;
-		//else
-	  	//{
-		//	sprintf(lifebuffer, "%d lives left", nLives) ;
-		//	COnScreen__AddGameText(lifebuffer) ;
-		//}
 	}
 }
 
@@ -1730,13 +1690,6 @@ void COnScreen__QuickWeaponChange(COnScreen *pThis, int SelectPosition)
 	pThis->m_BarrelDirection = 1 ;
 
 	// force the current weapon selection to be setup...
-//	if (COnScreen__IsWeaponOverlayOn(pThis) == FALSE)
-//	{
-//		WeaponSelectBarrel.m_Selected = pThis->m_SelectPosition ;
-//		WeaponSelectBarrel.m_SelectedAngle = pThis->m_SelectPosition * WeaponSelectBarrel.m_DisplayStep ;
-//		WeaponSelectBarrel.m_Current = WeaponSelectBarrel.m_Selected ;
-//		WeaponSelectBarrel.m_CurrentAngle = WeaponSelectBarrel.m_SelectedAngle ;
-//	}
 	// make start at 0 and spin down to correct weapon
 	if (COnScreen__IsWeaponOverlayOn(pThis) == FALSE)
 	{
@@ -2140,20 +2093,16 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 		// how many digits to draw (remove leading zeros)
 // made left justified by carl, on the basis of it looking nicer!
 // I just took out all this nx +- stuff here...
-//		nX -= (4-nDigits) * (nNumWidth+nNumSpacer);
 		maxcnt = 4-1;
 		if (num1000==0)
 		{
 			maxcnt--;
-//			nX += (nNumWidth+nNumSpacer);
 			if (num100==0)
 			{
 				maxcnt--;
-//				nX += (nNumWidth+nNumSpacer);
 				if (num10==0)
 				{
 					maxcnt--;
-//					nX += (nNumWidth+nNumSpacer);
 				}
 			}
 		}
@@ -3524,9 +3473,6 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 		{
 			width = ONSCRN_SW32(((C16BitPart *)Part)->m_BlockWidth) ;
 			height = ONSCRN_SW32(((C16BitPart *)Part)->m_BlockHeight) ;
-		//rmonPrintf("width %08x height %08x\n", width, height) ;
-		//rmonPrintf("Part:%08x\n", Part);
-		//rmonPrintf("m_pData:%08x\n", ((C16BitPart*) Part)->m_pData);
 
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
@@ -3606,36 +3552,6 @@ void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, floa
 }
 
 // -------------------------------------------------------------------------------------------------------------
-/*
-
-void COnScreen__DrawCompass(UINT16 *pBuffer, COnScreen *pThis)
-{
-	INT16			x1, y1 ;
-	INT16			x2, y2 ;
-	INT16			ax1, ay1 ;
-
-	CGameObjectInstance	*pTurok ;
-	FLOAT						yrot ;
-
-  	//pFBuffer = CEngineApp__GetFrameData(GetApp())->m_pFrameBuffer ;
-
-	// get a pointer to the player and extract the view direction
-	pTurok = CEngineApp__GetPlayer(GetApp());
-	yrot = pTurok->m_RotY ;
-	x1 = pThis->m_CompassOverlay.m_X+8 ;
-	y1 = pThis->m_CompassOverlay.m_Y+8 ;
-	x2 = x1 - (20 * sin(yrot)) ;
-	y2 = y1 + (20 * cos(yrot)) ;
-	COnScreen__DrawFrameBufferLine(pBuffer, x1, y1, x2, y2, (31<<11)|31) ;
-
-	ax1 = x1 - (16 * sin(yrot-.2)) ;
-	ay1 = y1 + (16 * cos(yrot-.2)) ;
-	COnScreen__DrawFrameBufferLine(pBuffer, ax1, ay1, x2, y2, (31<<11)|31) ;
-	ax1 = x1 - (16 * sin(yrot+.2)) ;
-	ay1 = y1 + (16 * cos(yrot+.2)) ;
-	COnScreen__DrawFrameBufferLine(pBuffer, ax1, ay1, x2, y2, (31<<11)|31) ;
-}
-*/
 
 
 // -------------------------------------------------------------------------------------------------------------
@@ -3762,21 +3678,17 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 			switch (active->Mode)
 			{
 				case GAMETEXT_FADEUP:
-					//active->Scale += (1.0/5) ;
 					active->Alpha += (255/8) ;
 					if (active->Alpha >=255)
 					{
 						active->Alpha = 255 ;
 						active->Mode = GAMETEXT_DISPLAY ;
-						//active->Scale = 2.0 ;
 						active->Time = active->DisplayTime ;
 					}
 					active->Scale = sin(active->Alpha * (M_PI/2)/255) ;
 					break ;
 
 				case GAMETEXT_DISPLAY:
-					//active->Scale -= .3 ;
-				  	//if (active->Scale < 1.0)
 					active->Scale = 1.0 ;
 
 					active->Time -= frame_increment ;
@@ -3786,7 +3698,6 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 
 				case GAMETEXT_FADEDOWN:
 					active->Scale -= sin(255-(active->Alpha * M_PI/255))/3 ;
-					//active->Scale -= .1 ;
 					if (active->Scale <0)
 						active->Scale = 0 ;
 					active->Alpha -= 24 ;
@@ -3794,7 +3705,6 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 					{
 						active->Alpha = 0 ;
 						active->Mode = GAMETEXT_NULL ;
-						//active->Mode = GAMETEXT_FADEUP ;
 					}
 					break ;
 
@@ -3820,9 +3730,6 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 // Barrel Scroll o'rama
 //
 // Spin stuff around a barrel, fading and scaling for distance
-//-----------------------------------------------------------------------------------------------------
-//#define	BARREL_DISPLAYED		12
-//#define	BARREL_STEP				((M_PI*2)/BARREL_DISPLAYED)
 
 void CBarrel__Construct(CBarrel *pThis, int items,
 								int x, int y, int xstep, int ystep,
@@ -3879,7 +3786,6 @@ void CBarrel__Update(CBarrel *pThis)
 		pThis->m_CurrentAngle += pThis->m_AngleAccel ;
 		pThis->m_ViewAngleOffset += pThis->m_AngleAccel ;
 
-		// normalize rotation (no negatives!)
 		if (pThis->m_CurrentAngle < 0)
 			pThis->m_CurrentAngle += (pThis->m_Buffersize * pThis->m_DisplayStep) ;
 		else if (pThis->m_CurrentAngle > (pThis->m_Buffersize * pThis->m_DisplayStep))
@@ -3933,15 +3839,7 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 			index += pThis->m_Buffersize ;
 	}
 
-//	index = pThis->m_Current -4;
-//	if (index <0)
-//		index += pThis->m_Buffersize ;
-
 	// check incase not enough items!
-//	if (index == -2)
-//		index = 0 ;
-//	else if ((index <0) || (index > pThis->m_Buffersize-1))
-//		index = pThis->m_Buffersize-1 ;
 
 	for (i=0 ; i<pThis->m_Display; i++)
 	{
@@ -3973,223 +3871,3 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 //-----------------------------------------------------------------------------------------------------
 // an attempt at a map
 //-----------------------------------------------------------------------------------------------------
-/*
-#define CLIP_LEFT		0
-#define CLIP_RIGHT 	319
-#define CLIP_TOP		0
-#define CLIP_BOTTOM	239
-// draw a line into the frame buffer
-void COnScreen__DrawFrameBufferLine(UINT16 *pBuffer, INT16 x1, INT16 y1, INT16 x2, INT16 y2, UINT16 Color)
-{
-	INT32	yadd ;					// add for line bias
-	INT32	dx, dy ;					// signed delta x and y
-	INT32	i ;						// temporary var
-	INT32	error_term ;			// bresnham decision var
-
-
-	//---	Swap endpoints if necessary to make line go left to right
-	if (x2 < x1)
-	{
-		i = x1 ;
-		x1 = x2 ;
-		x2 = i ;
-		i = y1 ;
-		y1 = y2 ;
-		y2 = i ;
-	}
-
-	//---	Do a Trivial rejection clip test
-	if ((x1 > CLIP_RIGHT) || (x2 < CLIP_LEFT))
-		return ;
-	if (y1 < y2)
-	{
-		if ((y1 > CLIP_BOTTOM) || (y2 < CLIP_TOP))
-			return ;
-	}
-	else
-	{
-		if ((y2 > CLIP_BOTTOM) || (y1 < CLIP_TOP))
-			return ;
-	}
-
-	//---	Get DeltaX & DeltaY for line in current orientation
-	dx = x2 - x1 ;
-	dy = y2 - y1 ;
-
-	//---	Clip the line against each edge of the screen in turn
-	if (x1 < CLIP_LEFT)
-	{
-		y1 += dy * (CLIP_LEFT - x1) / dx ;
-		x1 = CLIP_LEFT ;
-	}
-	if (y1 < CLIP_TOP)
-	{
-		x1 += dx * (CLIP_TOP - y1) / dy ;
-		y1 = CLIP_TOP ;
-	}
-	if (y1 > CLIP_BOTTOM)
-	{
-		x1 += dx * (CLIP_BOTTOM - y1) / dy ;
-		y1 = CLIP_BOTTOM ;
-	}
-	if (x2 > CLIP_RIGHT)
-	{
-		y2 += dy * (CLIP_RIGHT - x2) / dx ;
-		x2 = CLIP_RIGHT ;
-	}
-	if (y2 < CLIP_TOP)
-	{
-		x2 += dx * (CLIP_TOP - y2) / dy ;
-		y2 = CLIP_TOP ;
-	}
-	if (y2 > CLIP_BOTTOM)
-	{
-		x2 += dx * (CLIP_BOTTOM - y2) / dy ;
-		y2 = CLIP_BOTTOM ;
-	}
-
-	//---	Get new DeltaX & DeltaY for clipped line
-	dx = x2 - x1 ;
-	dy = y2 - y1 ;
-
-	if ( ((dx <  0) && ((x1 > CLIP_RIGHT) || (x2 < CLIP_LEFT))) ||
-		 ((dx >= 0) && ((x2 > CLIP_RIGHT) || (x1 < CLIP_LEFT))) ||
-		 ((dy <  0) && ((y1 > CLIP_BOTTOM) || (y2 < CLIP_TOP))) ||
-		 ((dy >= 0) && ((y2 > CLIP_BOTTOM) || (y1 < CLIP_TOP))))
-		 return ;
-
-	//---	Get modulos & pointers to the first pixels
-	pBuffer +=	(y1 * 320) + x1 ;
-
-	if (dy < 0)
-	{
-		dy = -dy ;
-		yadd = -320 ;
-	}
-	else
-		yadd = 320 ;
-
-	if (dx < dy)
-	{
-		error_term = -dy / 2 ;
-		for (i = dy ; i >= 0 ; i--)
-		{
-			*pBuffer = Color ;
-			pBuffer += yadd ;
-
-			error_term += dx ;
-
-			if (error_term > 0)
-			{
-				error_term -= dy ;
-				pBuffer++ ;
-			}
-		}
-	}
-	else
-	{
-		error_term = -dx / 2 ;
-		for (i = dx ; i >= 0 ; i--)
-		{
-			*pBuffer++ = Color ;
-
-			error_term += dy ;
-
-			if (error_term > 0)
-			{
-				error_term -= dx ;
-				pBuffer += yadd ;
-			}
-		}
-	}
-}
-
-
-#define LINESCALE		10
-#define MIDX			(SCREEN_WD/2)
-#define MIDY			(SCREEN_HT/2)
-
-void COnScreen__DrawMap(UINT16 *framebuffer)
-{
-	CGameRegion		*regions, *pRegion;
-	int				cRegion, nRegions;
-	CIndexedSet		isCollision;
-	CUnindexedSet	usRegions;
-	void				*pbRegions;
-
-	int				x1, y1,
-						x2, y2,
-						cx, cy ;
-	CGameObjectInstance	*pTurok ;
-	FLOAT						yrot ;
-
-
-	if (!cache_is_valid)
-		return ;
-
-	// get a pointer to the player and extract the view direction
-	pTurok = CEngineApp__GetPlayer(GetApp());
-	cx = pTurok->ah.ih.m_vPos.x ;
-	cy = pTurok->ah.ih.m_vPos.z ;
-
-
-	// use CCacheEntry__GetDataPtr() if accessing cache in higher priority thread
-	CIndexedSet__ConstructFromRawData(&isCollision,
-												 //CCacheEntry__GetData(GetApp()->m_Scene.m_pceCollision),
-												 CCacheEntry__GetDataPtr(GetApp()->m_Scene.m_pceCollision),
-												 FALSE);
-
-	pbRegions = CIndexedSet__GetBlock(&isCollision, CART_COLLISION_usRegions);
-
-	CUnindexedSet__ConstructFromRawData(&usRegions, pbRegions, FALSE);
-
-	regions = (CGameRegion*) CUnindexedSet__GetBasePtr(&usRegions);
-	nRegions = CUnindexedSet__GetBlockCount(&usRegions);
-
-	for (cRegion=0; cRegion<nRegions; cRegion++)
-	{
-		pRegion = &regions[cRegion];
-
-		if ((!pRegion->m_pNeighbors[0]) || (pRegion->m_pNeighbors[0]->m_nRegionSet != pRegion->m_nRegionSet))
-		{
-			x1 = (pRegion->m_pCorners[0]->m_vCorner.x - cx) / LINESCALE;
-			y1 = (cy - pRegion->m_pCorners[0]->m_vCorner.z) / LINESCALE;
-			x2 = (pRegion->m_pCorners[1]->m_vCorner.x - cx) / LINESCALE;
-			y2 = (cy - pRegion->m_pCorners[1]->m_vCorner.z)/ LINESCALE;
-			COnScreen__DrawFrameBufferLine(framebuffer, x1+MIDX, y1+MIDY, x2+MIDX, y2+MIDY, 31) ;
-		}
-		if ((!pRegion->m_pNeighbors[1]) || (pRegion->m_pNeighbors[1]->m_nRegionSet != pRegion->m_nRegionSet))
-		{
-			x1 = (pRegion->m_pCorners[1]->m_vCorner.x - cx) / LINESCALE;
-			y1 = (cy - pRegion->m_pCorners[1]->m_vCorner.z) / LINESCALE;
-			x2 = (pRegion->m_pCorners[2]->m_vCorner.x - cx) / LINESCALE;
-			y2 = (cy - pRegion->m_pCorners[2]->m_vCorner.z)/ LINESCALE;
-			COnScreen__DrawFrameBufferLine(framebuffer, x1+MIDX, y1+MIDY, x2+MIDX, y2+MIDY, 31) ;
-		}
-		if ((!pRegion->m_pNeighbors[2]) || (pRegion->m_pNeighbors[2]->m_nRegionSet != pRegion->m_nRegionSet))
-		{
-			x1 = (pRegion->m_pCorners[2]->m_vCorner.x - cx) / LINESCALE;
-			y1 = (cy - pRegion->m_pCorners[2]->m_vCorner.z) / LINESCALE;
-			x2 = (pRegion->m_pCorners[0]->m_vCorner.x - cx) / LINESCALE;
-			y2 = (cy - pRegion->m_pCorners[0]->m_vCorner.z)/ LINESCALE;
-			COnScreen__DrawFrameBufferLine(framebuffer, x1+MIDX, y1+MIDY, x2+MIDX, y2+MIDY, 31) ;
-		}
-	}
-
-	CUnindexedSet__Destruct(&usRegions);
-	CIndexedSet__Destruct(&isCollision);
-
-
-	// draw a pointer in direction player facing
-	yrot = pTurok->m_RotY ;
-
-	x1 = (8 * sin(yrot-.3)) ;
-	y1 = -(8 * cos(yrot-.3)) ;
-	COnScreen__DrawFrameBufferLine(framebuffer, MIDX, MIDY, x1+MIDX, y1+MIDY, (31<<11)|31) ;
-	x1 = (8 * sin(yrot+.3)) ;
-	y1 = -(8 * cos(yrot+.3)) ;
-	COnScreen__DrawFrameBufferLine(framebuffer, MIDX, MIDY, x1+MIDX, y1+MIDY, (31<<11)|31) ;
-
-
-}
-*/

@@ -42,8 +42,6 @@ static s32     __scSchedule(OSSched *sc, OSScTask **sp, OSScTask **dp,
 static void		__scNewCmd(OSSched *sc);
 
 
-//#define SC_FR
-
 float		this_rsp_graphics_time;
 
 OSTime	rsp_audio_start_time;
@@ -365,7 +363,6 @@ void __scHandleRetrace(OSSched *sc)
 			// task got yielded and completed at the same time
 			// sp complete message got lost
 
-			// prepare for scHandleRSP()
 			sc->gfxListHead->state &= ~(OS_SC_YIELD | OS_SC_YIELDED);
 			sc->curRSPTask = sc->gfxListHead;
 
@@ -557,7 +554,6 @@ OSScTask *__scTaskReady(OSScTask *t)
 
 	if (t)
 	{
-		//if (		((t->framebuffer != osViGetCurrentFramebuffer()) && (t->framebuffer != osViGetNextFramebuffer()))
 		if (		((t->framebuffer != p_current_fb) && (t->framebuffer != p_pending_fb))
 				|| (count++ == 20) )
 		{
@@ -727,7 +723,6 @@ s32 __scSchedule(OSSched *sc, OSScTask **sp, OSScTask **dp, s32 availRCP)
 					if (gfx->state & OS_SC_YIELDED)
 					{
 						// can hit this if RDP finishes at yield req
-						// ASSERT(gfx->state & OS_SC_DP);
 
 						if (avail & OS_SC_SP)
 						{

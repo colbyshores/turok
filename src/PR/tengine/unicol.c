@@ -50,7 +50,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 							cIteration,			// iteration counter
 							cCollision,			// collision counter
 							nMaxCollisions;	// max number of collisions allowed
-//							prevGroundBehavior;
 	CCollide				cd;					// collision data shared by collision
 													//   routines
 	float					remainT,				// remaining motion (range: 0.0 - 1.0)
@@ -71,7 +70,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	CROMRegionSet		*pRegionSet;
 
 	// TEMP
-	//pCI->dwFlags |= COLLISIONFLAG_USEWALLRADIUS;
 
 
 #ifdef PLATFORM_PORT
@@ -175,14 +173,10 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	if (CVector3__IsEqual(&pThis->ih.m_vPos, &cd.vDesired))
 		return 0;
 
-	//prevGroundBehavior = pCI->GroundBehavior;
 	if (pRegionSet)
 		cd.StartedInDeathFall = (pRegionSet->m_dwFlags & REGFLAG_FALLDEATH);
 	else
 		cd.StartedInDeathFall = FALSE;
-
-	//if (pRegionSet && (pRegionSet->m_dwFlags & REGFLAG_FALLDEATH))
-	//	pCI->GroundBehavior = INTERSECT_BEHAVIOR_IGNORE;
 
 	cd.AllowRedirection = (cCollision + 1) < nMaxCollisions;
 
@@ -195,13 +189,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 									1.0 - min(1.0, pCI->GroundFriction));
 	}
 
-/*
-	if ((pThis == &CEngineApp__GetPlayer(GetApp())->ah) && (pCI == &ci_player))
-	{
-		osSyncPrintf("ducking:%d\n", (pCI->dwFlags & COLLISIONFLAG_DUCKING) != 0);
-		//osSyncPrintf("-- collision start -- pInst:%x\n", pThis);
-	}
-*/
 	do
 	{
 		// initialize CCollide variables for iteration
@@ -309,20 +296,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	}
 
 
-/*
-	if (pCI->GroundBehavior != INTERSECT_BEHAVIOR_IGNORE)
-	{
-		// keep above ground
-		groundHeight = CInstanceHdr__GetGroundHeight(&pThis->ih);
-		if (cd.UsePhysics && (remainT > 0.01))
-//		if (cd.UsePhysics && (remainT > 0.01) && !cd.TrackingGround)
-			pThis->ih.m_vPos.y = max(cd.vDesired.y, groundHeight);
-		else
-			pThis->ih.m_vPos.y = max(pThis->ih.m_vPos.y, groundHeight);
-
-		// ceiling?
-	}
-*/
 	// set y velocity for ramps
 	if (		cd.TrackingGround
 			&& cd.UsePhysics
@@ -332,10 +305,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 		if ((pThis->ih.m_vPos.y - startYPos) < (20.0*SCALING_FACTOR))
 			pThis->m_vVelocity.y = (pThis->ih.m_vPos.y - startYPos)/dt;
 	}
-
-	//CVector3__Clamp(&pThis->ih.m_vPos, WORLD_LIMIT);
-
-	//pCI->GroundBehavior = prevGroundBehavior;
 
 /*
 	if (pThis == &CEngineApp__GetPlayer(GetApp())->ah)
@@ -393,7 +362,6 @@ void CClosestIntersect__Store(CClosestIntersect *pThis, CAnimInstanceHdr *pInst)
 // faster than this.
 
 #define INTERSECT_BACKOFF_DIST	(0.02*SCALING_FACTOR)
-//#define INTERSECT_BACKOFF_DIST	(0)
 
 BOOL CCollide__IntersectPlane(CCollide *pThis,
 										CVector3 *pvNormal, CVector3 *pvPointOnPlane,
@@ -437,12 +405,6 @@ BOOL CCollide__IntersectPlane(CCollide *pThis,
 
 	if (t < -0.2)
 		t = -0.2;
-
-//	if (		(!pThis->AllowRedirection && (t < 0.0))
-//			||	(t < -0.1) )
-//	{
-//		t = 0.0;
-//	}
 
 	pThis->clint.t = t;
 	CVector3__Blend(&pThis->clint.vIntersect, t,
@@ -757,7 +719,6 @@ BOOL CCollide__IntersectCylinder(CCollide *pThis,
 		{
 			// movement did cross cylinder
 
-			//t = max(0.0, (hdotM - sqrt(sub))*invMagDelta);
 			t = (hdotM - sqrt(sub))*invMagDelta;
 			if (t < pThis->clint.t)
 			{
@@ -811,7 +772,6 @@ CGameRegion* CCollide__CanEnter(CCollide *pThis, CGameRegion *pCurrent, int nDes
 
 
 	// TEMP
-	//return pDesired;
 
 
 	if (!pDesired)
@@ -903,24 +863,6 @@ CGameRegion* CCollide__CanEnter(CCollide *pThis, CGameRegion *pCurrent, int nDes
 
 
 	// bump in to wall above ceiling
-/*
-	if ((pDesired->m_wFlags & REGFLAG_CEILING) && !(pCurrent->m_wFlags & REGFLAG_CEILING))
-	{
-		if (pInst->ih.m_vPos.y > CGameRegion__GetCeilingHeight(pDesired, pInst->ih.m_vPos.x, pInst->ih.m_vPos.z))
-		{
-			// only hit front side of ceiling
-			vCeilingNormal = CGameRegion__GetCeilingNormal(pDesired);
-			
-			vDelta.x = pInst->ih.m_vPos.x - pDesired->m_pCorners[0]->m_vCorner.x;
-			vDelta.y = pInst->ih.m_vPos.y - pDesired->m_pCorners[0]->m_Ceiling;
-			vDelta.z = pInst->ih.m_vPos.z - pDesired->m_pCorners[0]->m_vCorner.z;
-
-			dot = CVector3__Dot(&vCeilingNormal, &vDelta);
-			if (dot >= 0.0)
-				return NULL;
-		}
-	}
-*/
 	if ((pDesired->m_wFlags & REGFLAG_CEILING) && !(pCurrent->m_wFlags & REGFLAG_CEILING))
 		if (pvComparePos->y > CGameRegion__GetCeilingHeight(pDesired, pvComparePos->x, pvComparePos->z))
 			return NULL;
@@ -985,9 +927,7 @@ CGameRegion* CCollide__CanEnter(CCollide *pThis, CGameRegion *pCurrent, int nDes
 			else
 			{
 #define COMPARE_HEIGHT_RANGE	(0.1*SCALING_FACTOR)
-//#define COMPARE_HEIGHT_RANGE	(1*SCALING_FACTOR)
 				compareHeight = pInst->ih.m_vPos.y + COMPARE_HEIGHT_RANGE;
-				//compareHeight = pInst->ih.m_vPos.y;
 
 				// change to intersection?
 
@@ -1079,54 +1019,12 @@ void CCollide__TrackGround(CCollide *pThis)
 		{
 			pThis->TrackingGround = FALSE;
 
-/*				
-			if (pThis->AllowRedirection)
-			{
-				desiredGroundHeight = CGameRegion__GetGroundHeight(pInst->ih.m_pCurrentRegion, pThis->vDesired.x, pThis->vDesired.z);
-		
-#define ZERO_XZ_THRESHOLD	(0.5*SCALING_FACTOR)
-				if ((pThis->vDesired.y - desiredGroundHeight) < ZERO_XZ_THRESHOLD)
-				{
-					// fall straight down the cliff
-					pThis->vDesired.x = pInst->ih.m_vPos.x;
-					pThis->vDesired.z = pInst->ih.m_vPos.z;
-				}
-			}
-*/
-/*
-			if (pThis->AllowRedirection)
-			{
-				CVector3__Subtract(&vDelta,
-										 &pThis->vDesired,
-										 &pInst->ih.m_pCurrentRegion->m_pCorners[0]->m_vCorner);
-
-				dot = CVector3__Dot(&vNormal, &vDelta);
-				if (dot <= 0.0)
-				{
-					// fall down the cliff
-					pThis->vDesired.x = pInst->ih.m_vPos.x;
-					pThis->vDesired.z = pInst->ih.m_vPos.z;
-				}
-
-				if (dot <= 0.0)
-				{
-					sprintf(string, "y %.1f v %.1f",
-							pThis->vDesired.y - pInst->ih.m_vPos.y,
-							pInst->m_vVelocity.y);
-					COnScreen__AddGameTextWithId(string, 1023);
-				}
-			}
-*/
 			return;
 		}
 	}
 
 	currentGroundHeight = CGameRegion__GetGroundHeight(pInst->ih.m_pCurrentRegion, pInst->ih.m_vPos.x, pInst->ih.m_vPos.z);
 	desiredGroundHeight = CGameRegion__GetGroundHeight(pInst->ih.m_pCurrentRegion, pThis->vDesired.x, pThis->vDesired.z);
-
-//#define TRACKGROUND_THRESHOLD (0.1*SCALING_FACTOR)
-	//pThis->TrackingGround =		((pInst->ih.m_vPos.y - currentGroundHeight) < TRACKGROUND_THRESHOLD)
-	//								&& ((pThis->vDesired.y - desiredGroundHeight) < TRACKGROUND_THRESHOLD);
 
 	if (pInst->ih.m_pCurrentRegion && !PORT_CORNER_BAD(pInst->ih.m_pCurrentRegion, 0))
 	{
@@ -1142,22 +1040,10 @@ void CCollide__TrackGround(CCollide *pThis)
 	dot = CVector3__Dot(&vNormal, &vDelta);
 	pThis->TrackingGround = (dot <= 0.0);
 
-//	osSyncPrintf("dot:%f norm(%f,%f,%f) delt(%f,%f,%f)\n",
-//		dot,
-//		vNormal.x,vNormal.y,vNormal.z,
-//		vDelta.x,vDelta.y,vDelta.z);
-
 	// TEMP
-	//pThis->TrackingGround =	TRUE;
-	//pThis->TrackingGround =	FALSE;
-
-//	if (pThis->pInst == &CEngineApp__GetPlayer(GetApp())->ah)
-//		osSyncPrintf("tg:%d ", pThis->TrackingGround);
 
 	if (pThis->TrackingGround)
 	{
-		//pInst->ih.m_vPos.y = currentGroundHeight;
-		//pThis->vDesired.y = desiredGroundHeight;
 
 		dx = pThis->vDesired.x - pInst->ih.m_vPos.x;
 		dy = desiredGroundHeight - currentGroundHeight;
@@ -1171,26 +1057,15 @@ void CCollide__TrackGround(CCollide *pThis)
 			pThis->vDesired.y = currentGroundHeight;
 			return;
 		}
-//		if (magSq <= SQR(0.1*SCALING_FACTOR))
-//		{
-//			pThis->TrackingGround = FALSE;
-//			return;
-//		}
 
 		// don't move as far
 		moveFactor = sqrt(groundMagSq/magSq);
-
-//		CVector3__Blend(&pThis->vDesired, moveFactor, &pInst->ih.m_vPos, &pThis->vDesired);
 
 		pThis->vDesired.x = pInst->ih.m_vPos.x + moveFactor*(pThis->vDesired.x - pInst->ih.m_vPos.x);
 		pThis->vDesired.y = currentGroundHeight + moveFactor*dy;
 		pThis->vDesired.z = pInst->ih.m_vPos.z + moveFactor*(pThis->vDesired.z - pInst->ih.m_vPos.z);
 
 
-//		if (pThis->pInst == &CEngineApp__GetPlayer(GetApp())->ah)
-//			osSyncPrintf("current:%f, desired:%f ", currentGroundHeight, desiredGroundHeight);
 	}
 
-//	if (pThis->pInst == &CEngineApp__GetPlayer(GetApp())->ah)
-//		osSyncPrintf("\n");
 }

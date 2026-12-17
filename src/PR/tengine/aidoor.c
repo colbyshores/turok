@@ -38,9 +38,6 @@ void CInstanceHdr__DeviceParticleCollision(CInstanceHdr *pThis, struct CParticle
 		case AI_OBJECT_DEVICE_ARROWTARGET:
 			ArrowTarget_ParticleCollision(pThis, pParticle);
 			break;
-//		case AI_OBJECT_DEVICE_EXPTARGET:
-//			ExplosiveTarget_ParticleCollision(pThis);
-//			break;
 	}
 }
 
@@ -59,10 +56,6 @@ void ArrowTarget_ParticleCollision(CInstanceHdr *pThis, struct CParticle_t *pPar
 
 void ExplosiveTarget_ParticleCollision(CGameObjectInstance *pThis)
 {
-//	switch (pParticle->ah.ih.m_nObjType)
-//	{
-//		case PARTICLE_TYPE_GRENADE:
-//		case PARTICLE_TYPE_ROCKET:
 			ExplosiveTargetAI_MEvent_Go(pThis) ;
 
 			// set flags to dead so player can walk through this instance
@@ -71,8 +64,6 @@ void ExplosiveTarget_ParticleCollision(CGameObjectInstance *pThis)
 			AI_GetDyn(pThis)->m_Health = 0;
 
 			CScene__SetInstanceFlag(&GetApp()->m_Scene, pThis, TRUE);
-//			break;
-//	}
 }
 
 
@@ -314,16 +305,6 @@ void WallAI_Advance(CGameObjectInstance *pThis)
 	}
 }
 
-//void SpinDoorAI_Advance(CGameObjectInstance *pThis)
-//{
-//	if (!(pThis->m_AI.m_dwStatusFlags & AI_STARTED))
-//	{
-//		AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_STILL1, TRUE);
-//		pThis->m_AI.m_dwStatusFlags |= AI_STARTED;
-//		pThis->m_AI.m_RetreatTimer = 0 ;
-//	}
-//}
-
 
 //---------------------------------------------------------------
 // Advance routine for LASER
@@ -562,12 +543,7 @@ void CollapsingPlatformAI_Advance(CGameObjectInstance *pThis)
 				pThis->m_AI.m_RetreatTimer -= frame_increment ;
 
 			// finished?
-			//if (!(pThis->m_AI.m_dwStatusFlags & AI_STARTED))
-		  	//{
 			//	// fool it to keep moveing
-			//	pThis->m_AI.m_dwStatusFlags |= AI_DOOROPEN ;
-			//	pThis->m_AI.m_dwStatusFlags &= ~AI_DOORPREOPEN ;
-			//}
 		}
 	}
 }
@@ -690,22 +666,11 @@ void FloodAI_Advance(CGameObjectInstance *pThis)
 	CGameRegion__UnMakeInstantDeath(pThis->ah.ih.m_pCurrentRegion) ;
 	CGameRegion__ToWater(pThis->ah.ih.m_pCurrentRegion) ;
 
-//		pThis->ah.ih.m_vPos.y += 10 ;
 //
-//		pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ah.ih.m_pCurrentRegion);
-//		if (pRegionSet)
-//			pRegionSet->m_WaterElevation = pThis->ah.ih.m_vPos.y ;
 //
 //		// reached end, stop it
-//		if (pThis->ah.ih.m_vPos.y >= pThis->ah.ih.m_pEA->m_DeadHeight)
-//		{
 //			// move to correct position
-//			pThis->ah.ih.m_vPos.y = pThis->ah.ih.m_pEA->m_DeadHeight ;
-//			if (pRegionSet)
-//				pRegionSet->m_WaterElevation = pThis->ah.ih.m_vPos.y ;
 //
-//			pThis->m_AI.m_dwStatusFlags |= AI_DOOROPEN ;
-//		}
 	}
 }
 
@@ -1157,10 +1122,6 @@ void DoorAI_SEvent_AllowBlockEntry(CInstanceHdr *pThis, CVector3 vPos, BOOL Allo
 	CGameRegion				*pDoorRegion;
 
 	CInstanceHdr__GetNearPositionAndRegion(pThis, vPos, &vDoorPos, &pDoorRegion, INTERSECT_BEHAVIOR_IGNORE, INTERSECT_BEHAVIOR_IGNORE);
-//	rmonPrintf("thisPos:(%f, %f, %f), desired(%f, %f, %f), out(%f, %f, %f)\n",
-//		pThis->m_vPos.x, pThis->m_vPos.y, pThis->m_vPos.z,
-//		vPos.x, vPos.y, vPos.z,
-//		vDoorPos.x, vDoorPos.y, vDoorPos.z);
 
 	if (AllowEntry)
 		CGameRegion__OpenDoor(pDoorRegion);
@@ -1313,49 +1274,11 @@ void WallAI_MEvent_Right(CGameObjectInstance *pThis)
 //----------------------------------------------------------------------------
 // SPINDOOR
 // used by doors in catacombs that rotate 360 degress in 4 stages
-//void SpinDoorAI_MEvent_Spin(CGameObjectInstance *pThis)
-//{
-//	int	position ;
 //
 //	// if anim completed
-//	if (CGameObjectInstance__IsCycleCompleted(pThis))
-//	{
 //		// goto next anim
-//		position = pThis->m_AI.m_RetreatTimer ;
-//		position++ ;
-//		position &= 7 ;
 //
-//		pThis->m_AI.m_RetreatTimer = position ;
 //
-//		switch (position)
-//		{
-//			case 0:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_STILL1, TRUE);
-//				break ;
-//			case 1:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_ROTATE1, TRUE);
-//				break ;
-//			case 2:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_STILL2, TRUE);
-//				break ;
-//			case 3:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_ROTATE2, TRUE);
-//				break ;
-//			case 4:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_STILL3, TRUE);
-//				break ;
-//			case 5:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_ROTATE3, TRUE);
-//				break ;
-//			case 6:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_STILL4, TRUE);
-//				break ;
-//			case 7:
-//				AI_SetDesiredAnim(pThis, AI_ANIM_SPINDOOR_ROTATE4, TRUE);
-//				break ;
-//		}
-//	}
-//}
 
 
 //----------------------------------------------------------------------------
@@ -1542,7 +1465,6 @@ void PortalAI_MEvent_Start(CGameObjectInstance *pThis)
 
 	if ((!(pThis->m_AI.m_dwStatusFlags & AI_STARTED)) && (access))
 	{
-	//	AI_DoSound((CInstanceHdr *)pThis, 572, 1, 0);
 		CScene__SetInstanceFlag(&GetApp()->m_Scene, pThis, TRUE);
 		pThis->m_AI.m_dwStatusFlags |= AI_STARTED ; ;
 		pThis->m_AI.m_Time1 = 0 ;
@@ -1691,9 +1613,6 @@ void DrainAI_MEvent_Start(CGameObjectInstance *pThis)
 	if (!(pThis->m_AI.m_dwStatusFlags & AI_STARTED))
 	{
 		AI_DoSound((CInstanceHdr *)pThis, SOUND_RIVER_FLOW_HEAVY, 1, 0);
-//		CScene__DoSoundEffect(&GetApp()->m_Scene,
-//									SOUND_RIVER_FLOW_HEAVY, 1,
-//								   &pThis->ah.ih, &pThis->ah.ih.m_vPos, 0) ;
 
 
 		CScene__SetInstanceFlag(&GetApp()->m_Scene, pThis, TRUE);
@@ -1804,12 +1723,7 @@ void SpinElevatorAI_MEvent_Start(CGameObjectInstance *pThis)
 
 		pThis->m_AI.m_ViewAngleOffset = pThis->m_RotY ;
 		// start shaking?
-		//if (pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_DEVICESCREENSHAKE)
-	  	//{
 		//	// total time of elevator movement
-		//	time = pThis->ah.ih.m_pEA->m_Aggression ;
-		//	CTMove__DoTremorEffectFull(&CTurokMovement, pThis->ah.ih.m_vPos, (9*SCALING_FACTOR)/8, -ANGLE_PI/30, time) ;
-	  	//}
 	}
 }
 

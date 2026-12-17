@@ -57,23 +57,14 @@ static char	text_bigheads_off[] = {"big head sesh off"};
 static char	text_allmap_on[] = {"all map on"};
 static char	text_allmap_off[] = {"all map off"};
 
-//static char	text_showallenemies_on[] = {"show all enemies on"};
-//static char	text_showallenemies_off[] = {"show all enemies off"};
-
 static char	text_tinyenemymode_on[] = {"tiny enemy mode on"};
 static char	text_tinyenemymode_off[] = {"tiny enemy mode off"};
-
-//static char	text_bigenemymode_on[] = {"big enemy mode on"};
-//static char	text_bigenemymode_off[] = {"big enemy mode off"};
 
 static char	text_penandinkmode_on[] = {"pen and ink mode on"};
 static char	text_penandinkmode_off[] = {"pen and ink mode off"};
 
 static char	text_purdycolors_on[] = {"purdy colors on"};
 static char	text_purdycolors_off[] = {"purdy colors off"};
-
-//static char	text_modifyenemy_on[] = {"modify enemy on"};
-//static char	text_modifyenemy_off[] = {"modify enemy off"};
 
 static char	text_infinitelives_on[] = {"infinite lives on"};
 static char	text_infinitelives_off[] = {"infinite lives off"};
@@ -137,14 +128,8 @@ static char	text_bigheads_off[] = {"modus grosse k>pfe aus"};		//o.
 static char	text_allmap_on[] = {"ganze karte ein"};
 static char	text_allmap_off[] = {"ganze karte aus"};
 
-//static char	text_showallenemies_on[] = {"alle gegner zeigen ein"};
-//static char	text_showallenemies_off[] = {"alle gegner zeigen aus"};
-
 static char	text_tinyenemymode_on[] = {"modus kleine gegner ein"};
 static char	text_tinyenemymode_off[] = {"modus kleine gegner aus"};
-
-//static char	text_bigenemymode_on[] = {"modus grosse gegner ein"};
-//static char	text_bigenemymode_off[] = {"modus grosse gegner aus"};
 
 static char	text_penandinkmode_on[] = {"modus feder und tinte ein"};
 static char	text_penandinkmode_off[] = {"modus feder und tinte aus"};
@@ -216,23 +201,14 @@ static char	text_bigheads_off[] = {0x2E, 0x05, 0x00, 0x0F, 0x1B, 0x04, 0x19, -1}
 static char	text_allmap_on[] = {0x19, 0x23, 0x1B, 0x40, 0x36, 0x04, 0x27, -1};
 static char	text_allmap_off[] = {0x19, 0x23, 0x1B, 0x40, 0x36, 0x04, 0x19, -1};
 
-//static char	text_showallenemies_on[] = {0x1B, 0x40, 0x36, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x27, -1};
-//static char	text_showallenemies_off[] = {0x1B, 0x40, 0x36, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x19, -1};
-
 static char	text_tinyenemymode_on[] = {0x1C, 0x15, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x27, -1};
 static char	text_tinyenemymode_off[] = {0x1C, 0x15, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x19, -1};
-
-//static char	text_bigenemymode_on[] = {0x2E, 0x05, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x27, -1};
-//static char	text_bigenemymode_off[] = {0x2E, 0x05, 0x03, 0x16, 0x1C, 0x41, 0x04, 0x19, -1};
 
 static char	text_penandinkmode_on[] = {0x12, 0x07, 0x0C, 0x10, 0x3D, 0x41, 0x04, 0x27, -1};
 static char	text_penandinkmode_off[] = {0x12, 0x07, 0x0C, 0x10, 0x3D, 0x41, 0x04, 0x19, -1};
 
 static char	text_purdycolors_on[] = {0x05, 0x21, 0x41, 0x09, 0x27, 0x13, 0x25, 0x41, 0x23, 0x04, 0x27, -1};
 static char	text_purdycolors_off[] = {0x05, 0x21, 0x41, 0x09, 0x27, 0x13, 0x25, 0x41, 0x23, 0x04, 0x19, -1};
-
-//static char	text_modifyenemy_on[] = {0x03, 0x16, 0x1C, 0x41, 0x1F, 0x2E, 0x3A, 0x19, 0x39, 0x01, 0x04, 0x27, -1};
-//static char	text_modifyenemy_off[] = {0x03, 0x16, 0x1C, 0x41, 0x1F, 0x2E, 0x3A, 0x19, 0x39, 0x01, 0x04, 0x19, -1};
 
 static char	text_infinitelives_on[] = {0x2b, 0x27, 0x06, 0x1d, 0x2a, 0x27, 0xeb, 0x04, 0x27, -1};
 static char	text_infinitelives_off[] = {0x2b, 0x27, 0x06, 0x1d, 0x2a, 0x27, 0xeb, 0x04, 0x19, -1};
@@ -510,22 +486,10 @@ INT32 CCheat__Update(CCheat *pThis)
 				GetApp()->m_dwCheatFlags ^= CHEATFLAG_ALLMAP;
 				break ;
 
-//			case	CHEAT_SHOWALLENEMIES:
-//				ReturnValue = -1 ;
-//				GetApp()->m_dwCheatFlags ^= CHEATFLAG_SHOWALLENEMIES;
-//				break ;
-
 			case	CHEAT_TINYENEMYMODE:
 				ReturnValue = -1 ;
 				GetApp()->m_dwCheatFlags ^= CHEATFLAG_TINYENEMYMODE;
-//				GetApp()->m_dwCheatFlags &= ~CHEATFLAG_BIGENEMYMODE;
 				break ;
-
-//			case	CHEAT_BIGENEMYMODE:
-//				ReturnValue = -1 ;
-//				GetApp()->m_dwCheatFlags ^= CHEATFLAG_BIGENEMYMODE;
-//				GetApp()->m_dwCheatFlags &= ~CHEATFLAG_TINYENEMYMODE;
-//				break ;
 
 			case	CHEAT_PENANDINKMODE:
 				ReturnValue = -1 ;
@@ -645,11 +609,6 @@ INT32 CCheat__Update(CCheat *pThis)
 				CEngineApp__SetupFadeTo(GetApp(), MODE_RESETLEVEL);
 				break ;
 
-//			case	CHEAT_MODIFYENEMY:
-//				ReturnValue = -1 ;
-//				GetApp()->m_dwCheatFlags ^= CHEATFLAG_MODIFYENEMY;
-//				break ;
-
 			case	CHEAT_ALLKEYS:
 				CTurokMovement.Level2Keys = 7 ;
 				CTurokMovement.Level3Keys = 7 ;
@@ -760,7 +719,6 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 	CHEAT_HEIGHT += (CHEATMENU_Y*2) ;
 
 	// temptemptemptemptemptemptemptemp
-	//CTurokMovement.Tokens = amount ;
 
 	// time to start scaling
 	if (amount > 12)
@@ -792,15 +750,6 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 		CHEAT_HEIGHT += (CHEATMENU_Y*2) ;
 		CHEAT_SCALE = (float)(CHEATMENU_SPACING+1) / 18.0 ;
 	}
-/*
-	if (CHEAT_HEIGHT > 220)
-	{
-		CHEATMENU_SPACING = (220-(CHEATMENU_Y*2))/amount ;
-		CHEAT_HEIGHT = amount * CHEATMENU_SPACING ;
-		CHEAT_HEIGHT += (CHEATMENU_Y*2) ;
-		CHEAT_SCALE = (float)CHEATMENU_SPACING / 18 ;
-	}
-*/
 
 	CHEAT_Y =((240/2) - (CHEAT_HEIGHT/2)) ;
 
@@ -849,20 +798,10 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 	else
 		cheat_text[CHEAT_ALLMAP] = text_allmap_off ;
 
-//	if (GetApp()->m_dwCheatFlags & CHEATFLAG_SHOWALLENEMIES)
-//		cheat_text[CHEAT_SHOWALLENEMIES] = text_showallenemies_on ;
-//	else
-//		cheat_text[CHEAT_SHOWALLENEMIES] = text_showallenemies_off ;
-
 	if (GetApp()->m_dwCheatFlags & CHEATFLAG_TINYENEMYMODE)
 		cheat_text[CHEAT_TINYENEMYMODE] = text_tinyenemymode_on ;
 	else
 		cheat_text[CHEAT_TINYENEMYMODE] = text_tinyenemymode_off ;
-
-//	if (GetApp()->m_dwCheatFlags & CHEATFLAG_BIGENEMYMODE)
-//		cheat_text[CHEAT_BIGENEMYMODE] = text_bigenemymode_on ;
-//	else
-//		cheat_text[CHEAT_BIGENEMYMODE] = text_bigenemymode_off ;
 
 	if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 		cheat_text[CHEAT_PENANDINKMODE] = text_penandinkmode_on ;
@@ -873,11 +812,6 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 		cheat_text[CHEAT_PURDYCOLORS] = text_purdycolors_on ;
 	else
 		cheat_text[CHEAT_PURDYCOLORS] = text_purdycolors_off ;
-
-//	if (GetApp()->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY)
-//		cheat_text[CHEAT_MODIFYENEMY] = text_modifyenemy_on ;
-//	else
-//		cheat_text[CHEAT_MODIFYENEMY] = text_modifyenemy_off ;
 
 	if (GetApp()->m_dwCheatFlags & CHEATFLAG_INFINITELIVES)
 		cheat_text[CHEAT_INFINITELIVES] = text_infinitelives_on ;
@@ -960,7 +894,6 @@ INT32 CGInst__Update(CGInst *pThis)
 void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 {
 	int		i, y ;
-//	float		mod ;
 
 	// update fade status
 	switch (pThis->m_Mode)
@@ -998,13 +931,6 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, GINST_X+8, /*GINST_Y+*/GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING),
 						GINST_WIDTH-16, GINSTMENU_SPACING, pThis->m_Alpha) ;
-
-//	mod = 27.0*cos((FLOAT)pThis->m_SelectionTimer/4.0) ;
-//	COnScreen__DrawHilightBox(ppDLP,
-//							 GINST_X+8, GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING),
-//							 GINST_X+GINST_WIDTH-8, GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING)+16,
-//							 1, FALSE,
-//							 100+mod,0,100+mod, pThis->m_Alpha * 255) ;
 
 
 	// draw heading

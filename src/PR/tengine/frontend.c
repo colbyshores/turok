@@ -118,8 +118,6 @@ void CLegalScreen__Draw(Gfx **ppDLP)
 	COnScreen__InitFontDraw(ppDLP) ;
 
 
-	//COnScreen__SetFontScale(0.6, 0.5) ;
-	//COnScreen__SetFontColor(ppDLP, 50, 255, 50, 255, 255, 50) ;
 	COnScreen__SetFontScale(1.0f, 1.0f) ;
 	COnScreen__SetFontColor(ppDLP, 150, 150, 150, 150, 150, 150) ;
 
@@ -149,13 +147,10 @@ void CLegalScreen__Draw(Gfx **ppDLP)
 		COnScreen__PrepareSmallFont(ppDLP) ;
 
 		y = 92 ;
-	//	COnScreen__DrawText(ppDLP, "turok dinosaur hunter", 320/2, y, 255, TRUE, TRUE) ;
-	//	y += YOFF ;
 		COnScreen__DrawText(ppDLP, "{ 1997 acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
 		COnScreen__DrawText(ppDLP, "all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-	//	COnScreen__DrawText(ppDLP, "(turok) # @ 1997, gbpc, a subsidiary of", 320/2, y, 255, TRUE, FALSE) ;
 		COnScreen__DrawText(ppDLP, "turok: }&{ 1997,gbpc,a subsidiary", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
 		COnScreen__DrawText(ppDLP, "of golden books family", 320/2, y, 255, TRUE, FALSE) ;
@@ -174,7 +169,6 @@ void CLegalScreen__Draw(Gfx **ppDLP)
 		y += YOFF ;
 		COnScreen__DrawText(ppDLP, "acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-	//	COnScreen__DrawText(ppDLP, "# @ 1997 acclaim entertainment, inc.", 320/2, y, 255, TRUE, FALSE) ;
 		COnScreen__DrawText(ppDLP, "}&{ 1997 acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
 		COnScreen__DrawText(ppDLP, "all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
@@ -744,8 +738,6 @@ void CCredits__Construct(void)
 	Credits.Pause = FALSE ;
 	Credits.SizeY = CREDIT_SIZE * Credits.pData->ys ;
 
-//	GetApp()->m_WarpID = CHEAT_GALLERY_WARP_ID;
-//	CEngineApp__SetupFadeTo(GetApp(), MODE_CREDITS);
 }
 
 /*****************************************************************************
@@ -868,18 +860,12 @@ void CCredits__Draw(Gfx **ppDLP)
 		if (y <= (MinY+40))
 		{
 			time = (((float)((MinY+40)-y)) / ((float)40)) ;
-//			xscale = BlendFLOATCosine(time, credit->xs, credit->xs*2) ;
-//			yscale = BlendFLOATCosine(time, credit->ys, 0) ;
 			opacity = BlendFLOATCosine(time, 255, 0) ;
-//			yscaleadd = credit->ys ;
 		}
 		else if (y > (MaxY-40))
 		{
 			time = (((float)(MaxY-y)) / ((float)40)) ;
-//			xscale = BlendFLOATCosine(time, credit->xs*2, credit->xs) ;
-//			yscale = BlendFLOATCosine(time, 0, credit->ys) ;
 			opacity = BlendFLOATCosine(time, 0, 255) ;
-//			yscaleadd = yscale ;
 		}
 		else
 		{

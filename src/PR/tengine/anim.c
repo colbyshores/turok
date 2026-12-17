@@ -41,12 +41,7 @@ int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
 
 
 				// is a transition requested?
-   //if (pThis->m_nDesiredAnim == pThis->m_nAnim)
-	//{
 	//	// no
-	//	deliveredAnim = -1;
-	//}
-	//else
 	if (TRUE)
    {
 
@@ -88,12 +83,6 @@ int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
             // do transition
             deliveredAnim = ORDERBYTES(pEntry->m_nDeliveredAnim);	/* PORT: big-endian DWORD */
 
-				//TRACE5("nAnim:%d, cFrame:%f, desired:%d, waitFrame:%d, delivered:%d\r\n",
-				//		pThis->m_nAnim,
-				//		pThis->m_cFrame,
-				//		pThis->m_nDesiredAnim,
-				//		pEntry->m_nWaitForFrame,
-				//		deliveredAnim);
          }
 			else
 			{
@@ -491,13 +480,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 			for (cFrame=0; cFrame<nFrames; cFrame++)
 			{
 				pRotFrame = &rotFrames[cFrame];
-
-				//pRotFrame->m_qRot.x = INT162FLOAT(rawBuffers[0][cFrame], 1);
-				//pRotFrame->m_qRot.y = INT162FLOAT(rawBuffers[1][cFrame], 1);
-				//pRotFrame->m_qRot.z = INT162FLOAT(rawBuffers[2][cFrame], 1);
-				//pRotFrame->m_qRot.t = INT162FLOAT(rawBuffers[3][cFrame], 1);
-				
-				//CQuatern__Normalize(&pRotFrame->m_qRot);
 
 				pRotFrame->x = rawBuffers[0][cFrame];
 				pRotFrame->y = rawBuffers[1][cFrame];

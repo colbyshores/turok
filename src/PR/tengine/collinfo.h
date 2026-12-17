@@ -14,24 +14,16 @@ struct CGameRegion_t;
 /////////////////////////////////////////////////////////////////////////////
 
 // remove some old flags
-//#define COLLISIONFLAG_BOUNCEOFFGROUND				(1 << 0)
-//#define COLLISIONFLAG_CANCLIMB						(1 << 1)
-//#define COLLISIONFLAG_UPDATEVELOCITY				(1 << 2)
 #define COLLISIONFLAG_IGNOREDEAD						(1 << 3)
 #define COLLISIONFLAG_USEWALLRADIUS					(1 << 4)
 #define COLLISIONFLAG_SMALLWALLRADIUS				(1 << 5)
-//#define COLLISIONFLAG_PREVENTOSC						(1 << 6)
-//#define COLLISIONFLAG_NOHILLSLOWDOWN				(1 << 7)
 #define COLLISIONFLAG_WATERCOLLISION				(1 << 8)
-//#define COLLISIONFLAG_NOGROUNDMOVEMENT				(1 << 9)
 #define COLLISIONFLAG_MOVETHROUGHDOORS				(1 << 10)
 #define COLLISIONFLAG_PICKUPCOLLISION				(1 << 11)
 #define COLLISIONFLAG_CANCLIMBCLIMBABLE			(1 << 12)
 #define COLLISIONFLAG_CLIFFONLY						(1 << 13)
-//#define COLLISIONFLAG_STICKTOGROUND					(1 << 14)
 #define COLLISIONFLAG_DUCKING							(1 << 15)
 #define COLLISIONFLAG_CANENTERRESTRICTEDAREA		(1 << 16)
-//#define COLLISIONFLAG_NOFLOORCOLLISION				(1 << 17)
 #define COLLISIONFLAG_AVOIDPRESSUREPLATE			(1 << 18)
 
 // new flags
@@ -108,7 +100,6 @@ extern CCollisionInfo2	ci_climbing_character;
 extern CCollisionInfo2	ci_climbing_swimming_character;
 extern CCollisionInfo2	ci_underwater_climbing_character;
 extern CCollisionInfo2	ci_underwater_character;
-//extern CCollisionInfo2	ci_underwater_walk_character;
 extern CCollisionInfo2	ci_underwater_character_dead;
 extern CCollisionInfo2	ci_underwater_character_float_dead;
 extern CCollisionInfo2	ci_particle;

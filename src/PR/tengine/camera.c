@@ -147,7 +147,6 @@ CCameraModeInfo	CameraModeTable[] =
 
 
 // Collision structure used to move turok away from walls
-//CCollisionInfo		ci_moveintoopen ;
 
 
 void CShake__Construct(CShake *pThis) ;
@@ -163,23 +162,6 @@ FLOAT CShake__Update(CShake *pThis) ;
 *
 *
 *****************************************************************************/
-
-/*
-void CCollisionInfo__SetMoveIntoOpenDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE ;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE ;
-	pThis->m_GravityAcceleration	= GRAVITY_WATER_ACCELERATION/4 ;
-	pThis->m_BounceReturnEnergy	= 1.0f ;
-	pThis->m_GroundFriction			= 0 ;
-	pThis->m_AirFriction				= 0 ;
-	pThis->m_WaterFriction			= 0 ;
-	pThis->m_dwFlags					= COLLISIONFLAG_USEWALLRADIUS |
-											  COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_WATERCOLLISION |
-											  COLLISIONFLAG_MOVETHROUGHDOORS |
-											  COLLISIONFLAG_CANENTERRESTRICTEDAREA ;
-}
-*/
 
 
 void CShake__Construct(CShake *pThis)
@@ -392,7 +374,6 @@ void CCamera__Construct(CCamera *pThis)
 	}
 
 	// Prepare collision structure
-	//CCollisionInfo__SetMoveIntoOpenDefaults(&ci_moveintoopen) ;
 }
 
 
@@ -698,7 +679,6 @@ void CCamera__Update(CCamera *pThis)
 	 * (CCamera__KeepBelowCeiling). */
 	if ((!CEngineApp__GetPlayer(GetApp())) && (!pThis->m_CinemaMode)) return;
 #endif
-	//Mtx						mProjection[2];
 	CMtxF						mfLookAt,
 								mfHead, mfEye, mfGround, mfPos,
 								mfRot180, mfViewMat, mfView,
@@ -768,11 +748,6 @@ void CCamera__Update(CCamera *pThis)
 		else
 			CCameraView__CalculateXYRotation(&pThis->m_View) ;
 
-
-//		rmonPrintf("Rot x,y,z: %f,%f,%f\r\n",
-//					  ANGLE_RTOD(vRotation.x),
-//					  ANGLE_RTOD(vRotation.y),
-//					  ANGLE_RTOD(vRotation.z)) ;
 
 		// Set track rotation vars
 		RotXOffset = pThis->m_View.m_vRotation.x ;
@@ -844,7 +819,6 @@ void CCamera__Update(CCamera *pThis)
 #endif
 
 	// Add warp spin - THIS CRASHES LEVEL 4!!!!!
-//	RotZOffset += pThis->m_WarpSpin ;
 
 	// Calculate head rotation
 	CQuatern__BuildFromAxisAngle(&qRotZ, 0,0,1, RotZOffset) ;
@@ -954,7 +928,6 @@ void CCamera__Update(CCamera *pThis)
 #endif
 
 	// Keep x scale at 1
-//	aspect = (SCREEN_WD*pThis->m_XScale)/(SCREEN_HT*pThis->m_YScale) ;
 
 	// Keep copy
 	pThis->m_Fov = fov ;
@@ -988,8 +961,6 @@ void CCamera__Update(CCamera *pThis)
 
 	CMtxF__PostMult4x4(mfTemp1, mfView, mfPerspective);
 	CMtxF__PostMult4x4(pEngine->m_mfProjection, mfTemp1, mfFlipX);
-
-	//CMtxF__ToMtx(pEngine->m_mfProjection, mProjection[even_odd]);
 
 	CMtxF__Clamp(pEngine->m_mfProjection) ;
 	CMtxF__ToMtx(pEngine->m_mfProjection, pFData->m_mProjection);
@@ -1039,11 +1010,9 @@ void CCamera__Update(CCamera *pThis)
 
 //////////////////////////////////
 //	// Should be off for specular highlights
-//	gSPLookAt(pEngine->m_pDLP++, RSP_ADDRESS(pl));
 //////////////////////////////////
 
 
-	// Calculate view region (used for clipping)
 	viewLength = SCALING_MAX_DIST(pEngine->m_FarClip, FIELD_OF_VIEW_ANGLE(fov, aspect));
 
 	vCorners[0].x = 0;

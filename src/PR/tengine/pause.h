@@ -70,9 +70,6 @@ typedef struct CPause_t
 	INT32				m_Selection ;			// Current selection
 	int				m_RealSelection;
 
-//	float				m_MusicVolume,
-//						m_SFXVolume;
-
 	// Screen bitmap data pointers								
 	//UINT16			*m_pPauseScreen ;			// Pointer to pause screen data
 	//UINT16			*m_pPauseScreenArrow ;		// Pointer to pause screen arrow data
@@ -88,8 +85,6 @@ extern	float		BarTimer ;
 void CPause__Construct(CPause *pThis) ;
 INT32 CPause__Update(CPause *pThis) ;
 void CPause__Draw(CPause *pThis, Gfx **ppDLP) ;
-
-//INT32 CPause__Update(CPause *pThis, void *pBuffer) ;
 
 void CPause__DrawRock(Gfx **ppDLP, int x, int y, float xscale, float yscale, int opacity) ;
 

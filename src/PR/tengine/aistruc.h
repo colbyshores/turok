@@ -18,9 +18,6 @@ struct CGameRegion_t;
 #define GRAVITY_ACCELERATION			(-12*SCALING_FACTOR*15)
 #define GRAVITY_WATER_ACCELERATION	(-1.8f*SCALING_FACTOR*15)
 
-//#define GRAVITY_ACCELERATION			-5					// in feet/sec^2
-//#define GRAVITY_WATER_ACCELERATION	-0.7	//-1.1	//-1.5				// in feet/sec^2
-
 /////////////////////////////////////////////////////////////////////////////
 
 #define	AI_OBJECT_CHARACTER_PLAYER							0
@@ -1389,19 +1386,6 @@ void		CAIDynamic__SetMeltTiming(CAIDynamic *pThis, CEnemyAttributes *pEA, int nO
 void		CAIDynamic__RandomizeHuman(CAIDynamic *pThis, CEnemyAttributes *pEA, struct CGameObjectInstance_t *pInstance) ;
 
 /////////////////////////////////////////////////////////////////////////////
-
-/*
-typedef struct AIinstance_t
-{
-	CVector3				m_vPos;
-	float					m_RotY,
-							m_EvadeAngle;
-
-	CEnemyAttributes	ea;
-	CAIDynamic			dyn;
-	short					requestanim;				// requested animation
-} AIinstance;
-*/
 
 /////////////////////////////////////////////////////////////////////////////
 #endif	// _INC_AISTRUC

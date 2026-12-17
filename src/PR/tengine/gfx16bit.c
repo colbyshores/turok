@@ -99,7 +99,6 @@
 #include "overlay/boxes/rok.h"
 
 // compass
-//#include "overlay/compass/nesw.h"
 
 // ammo
 #include "overlay/ammo/arrow.h"
@@ -111,7 +110,6 @@
 #include "overlay/ammo/minigun.h"
 #include "overlay/ammo/grenade.h"
 #include "overlay/ammo/rocket.h"
-//#include "overlay/ammo/shockwav.h"
 #include "overlay/ammo/kamf.h"
 
 // weapons
@@ -131,7 +129,6 @@
 #include "overlay/weapons/crone.h"
 
 
-//#include "overlay/pause/slab.h"
 #include "overlay/pause/pause.h"
 #include "overlay/pause/game.h"
 #include "overlay/pause/options.h"

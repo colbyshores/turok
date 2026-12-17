@@ -64,8 +64,6 @@ BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 			return FALSE;
 
 		// if in special enemy modify mode don't run weapon ai
-//		if (pApp->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY)
-//			return FALSE;
 
 		CTMove__LoadPlayerWeapon(&CTurokMovement);
 
@@ -89,7 +87,6 @@ BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 			pCTMove->WeaponTimer -= frame_increment*(1.0f/FRAME_FPS);
 			if (pCTMove->WeaponTimer > 0.0f)
 			{
-//				AI_Update_Weapon_Movement_Anim(pMe, pCTControl, pCTMove, waterFlag);
 				AI_SetDesiredAnim(pMe, AI_ANIM_WEAPON_OFFSCREEN, TRUE);
 				AI_GetDyn(pMe)->m_dwStatusFlags &= ~AI_WAITFOR_CYCLE;
 				return FALSE;
@@ -277,7 +274,6 @@ BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 								break;
 
 							case AI_OBJECT_WEAPON_CHRONOSCEPTER:
-//								nSound = SOUND_READY_;
 								nSound = -1;
 								break;
 
@@ -557,8 +553,6 @@ BOOL AI_Update_Weapon_Tomahawk ( CGameObjectInstance *pMe, CTControl *pCTControl
 			// do stab
 			AI_SetDesiredAnim ( pMe, AI_ANIM_WEAPON_STAB, TRUE );
 		}
-
-		//CScene__DoSoundEffect(&GetApp()->m_Scene, sfx_num, 0, NULL, &tempvec, 0);
 
 		AI_GetDyn(pMe)->m_dwStatusFlags |= AI_WAITFOR_CYCLE;
 		CGameObjectInstance__RestartAnim(pMe);
@@ -880,7 +874,6 @@ BOOL AI_Update_Weapon_MachineGun ( CGameObjectInstance *pMe, CTControl *pCTContr
 	}
 	else
 	{
-//		pCTMove->AmmoUseCounter = TWEAPON_MACHINEGUN_USECNT;
 		pCTMove->FireFirstMachineGunBullet = TRUE;
 		if (CTMove__WeaponEmpty(pCTMove, AI_OBJECT_WEAPON_MACHINEGUN, 1))
 		{
@@ -912,7 +905,6 @@ BOOL AI_Update_Weapon_RiotShotgun ( CGameObjectInstance *pMe, CTControl *pCTCont
 	
 	// using riot shotgun ?
 	if ( CTControl__IsPrimaryFire ( pCTControl ) )
-//	if ( CTControl__IsGrenadeLauncherFired ( pCTControl ) )
 	{
 		// fire riot shotgun
 		pCTMove->AmmoUseCounter=0.0f;
@@ -1093,7 +1085,6 @@ BOOL AI_Update_Weapon_MiniGun ( CGameObjectInstance *pMe, CTControl *pCTControl,
 
 			vPos = AI_GetPos(pMe);
 			CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_MINIGUN_STOP, 0, NULL, &vPos, 0);
-			//BarrelStop = 1;
 		}
 
 		// sfx needs to be restarted if trigger is pressed again

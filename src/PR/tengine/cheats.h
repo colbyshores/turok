@@ -14,9 +14,6 @@
 // WARNING !!!!!!!!!!!
 // flags must be in same order as cheat selections below
 //
-//#define	CHEATFLAG_SHOWALLENEMIES	(1<<6)
-//#define	CHEATFLAG_BIGENEMYMODE		(1<<8)
-//#define	CHEATFLAG_MODIFYENEMY		(1<<25)
 #ifndef KANJI
 #define	CHEATFLAG_INVINCIBILITY		(1<<0)
 #define	CHEATFLAG_SPIRITMODE			(1<<1)

@@ -11,22 +11,14 @@
 
 
 #define	ENGLISH
-//#define	KANJI
-//#define	GERMAN
 
 
-
-//#define	AUTO_CHEAT							// turns cheats on by default
 
 #define	USE_ZBUFFER
 #define	USE_FOG
 #define	USE_FIFO
-//#define	SHOW_COVERAGE
-//#define 	FIFO_SIZE			0x10000	// must be at least 0x100 (256 bytes)
-//#define 	FIFO_SIZE			0x20000	// must be at least 0x100 (256 bytes)
 #define 	FIFO_SIZE			0x10000	// must be at least 0x100 (256 bytes)
 
-//#define	GLIST_LEN			16384		// should include space for matrix, texture loads, material settings,
 //												// and branch to geometry list for each node
 #define	LINELIST_LEN		2048
 /* The N64's per-frame display-list budget. The native renderer emits no GBI command into these lists
@@ -35,8 +27,6 @@
 #define	GLIST_LEN			(16384 - LINELIST_LEN)
 
 #define	FRAME_FPS			15					// 3D anim playback fps
-//#define	FRAME_FPS			(60/FRAME_RATE)		// anim playback
-//#define	FRAME_RATE			4
 
 #define	REFRESHES_TO_FRAME_INC(nRefreshes, RefreshRate) (((nRefreshes)*FRAME_FPS)/RefreshRate)
 #define	FRAME_INC_TO_REFRESHES(frameInc) ((frameInc)*refresh_rate*(1.0/FRAME_FPS))
@@ -73,10 +63,8 @@
  * weapon shot's muzzle-flash/smoke instantly fills the pool and AllocateParticle evicts the BULLET
  * before it can advance/collide -> projectiles never damage; and steam/smoke/flame effects can't
  * sustain enough particles to animate. Restored to the original (commented-out) 128. */
-//#define	PARTICLES_MAX_COUNT		128
 #define	PARTICLES_MAX_COUNT		128
 
-//#define	MATTABLE_MATRICES			400
 #ifdef PLATFORM_PORT
 /* The as-leaked value (32) is far too small: the now-active player + enemy skeletons need ~15
  * matrices each, so a couple of animated objects exhaust the per-frame pool. On the host we have
@@ -98,7 +86,6 @@
 #define	NEWGROUNDROT_FACTOR		0.125
 #define	NEWSHADOWROT_FACTOR		0.4
 
-//#define	WORLD_LIMIT					18000	// based on 3*v*v=sqrt(32767)
 #define	WORLD_LIMIT					(1400*SCALING_FACTOR)
 
 /////////////////////////////////////////////////////////////////////////////
@@ -199,15 +186,11 @@ void SetBitStreamFlag(BYTE Bits[], int nBit, BOOL Set);
 #define SQR_TWEEN(Tween)		((Tween)*(Tween))
 
 
-//#define CQuatern__Blend(pqThis, u, pqA, pqB) CQuatern__BlendSpherical(pqThis, u, pqA, pqB)
-//#define CQuatern__Blend(pqThis, u, pqA, pqB) CQuatern__BlendLinear(pqThis, u, pqA, pqB)
 #define CQuatern__Blend(pqThis, u, pqA, pqB) CQuatern__BlendThreshold(pqThis, u, pqA, pqB)
 
 // replace with OS_K0_TO_PHYSICAL(p) if appropriate
 #define RSP_ADDRESS(p) (p)
 #define RDP_ADDRESS(p) (p)
-//#define RSP_ADDRESS(p) OS_K0_TO_PHYSICAL(p)
-//#define RDP_ADDRESS(p) OS_K0_TO_PHYSICAL(p)
 
 #define RANDOM(range)		 (RandomSwapWord() % (range))
 #define SOUND_RANDOM(range) (SoundRandomSwapWord() % (range))

@@ -6,8 +6,6 @@
 /////////////////////////////////////////////////////////////////////////////
 
 #define PERSISTANT_DATA_MAX_SIZE		7000
-//#define PERSISTANT_DATA_MAX_SIZE		7680
-//#define PERSISTANT_DATA_MAX_SIZE		1024
 
 extern	u32				CrashId ;
 extern	u32				CrashMode ;

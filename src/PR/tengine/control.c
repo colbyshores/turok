@@ -40,7 +40,6 @@ t_File		FileDirectory[16] ;
 
 u16				CompanyCode	  = '51' ;
 u32				GameCode		  = 'NTUE' ;
-//char				GameName[16]  = {'t', 'u', 'r', 'o', 'k', 0,0,0,0,0,0,0,0,0,0,0} ;
 char				GameName[16]  = {0x2d, 0x2e, 0x2b, 0x28, 0x24, 0,0,0,0,0,0,0,0,0,0,0} ;
 char				ExtName[4]    = {0,0,0,0} ;
 
@@ -77,8 +76,6 @@ returns the lowest numbered controller connected to the system
 int InitControllersAdvanced ( void )
 {
 	/* declare variables */
-	//OSMesgQueue    serialMsgQ;
-	//OSMesg         serialMsg;
 
 	u16				i, cnt;
 	u16				controller ;
@@ -88,7 +85,6 @@ int InitControllersAdvanced ( void )
 	osSetEventMesg(OS_EVENT_SI, &serialMsgQ, (OSMesg)1);
 	osContInit(&serialMsgQ, &validcontrollers, &statusdata[0]) ;
 
-//	if (osContInit(&serialMsgQ, &validcontrollers, &statusdata[0]) == 0)
 	if (validcontrollers)
 	{
 		controller = -1 ;
@@ -278,8 +274,6 @@ void StartSerialQ(void)
 	osSetEventMesg(OS_EVENT_SI, &serialMsgQ, (OSMesg)1);
 	osContInit(&serialMsgQ, &validcontrollers, &statusdata[0]) ;
 
-//	cntrlReadYet = FALSE ;
-//	cntrlReadInProg = FALSE ;
 }
 
 void EndSerialQ(void)
@@ -287,8 +281,6 @@ void EndSerialQ(void)
 	// put SI association back
 	osSetEventMesg(OS_EVENT_SI, &gfxFrameMsgQ, (OSMesg)&controllermsg);
 
-	//osContStartReadData(&gfxFrameMsgQ);
-	//osContGetReadData(controllerdata);
 }
 
 
@@ -357,8 +349,6 @@ int GetDirectoryInfo(void)
 		if (ret == 0)
 			FreePages = bytes / 256 ;
 	}
-//	else
-//		rmonPrintf("numfiles ret:%d\n", ret) ;
 
 
 	TurokFiles = 0;
@@ -443,8 +433,6 @@ int ScanFileList(BOOL showall)
 				if ((FileState.company_code == CompanyCode) && (FileState.game_code == GameCode))
 				{
 					available |= 1<< (FileState.ext_name[0] - 0x1a) ;
-//					if (FileState.ext_name[0] == LowestAvailableTurokFile)
-//						LowestAvailableTurokFile++ ;
 
 					ActualTurokFiles++ ;
 					Turok = TRUE ;
@@ -513,7 +501,6 @@ int DeleteCurrent(int index)
 							 FileState.game_name,
 							 FileState.ext_name) ;
 	}
-//	rmonPrintf("delete ret:%d\n", ret) ;
 
 	EndSerialQ() ;
 	return ret ;
@@ -542,25 +529,18 @@ int LoadCurrent(int index)
 		// check if turok game
 		if ((FileState.company_code == CompanyCode) && (FileState.game_code == GameCode) && (FileState.file_size == size))
 		{
-			//osWritebackDCache(data, FileState.file_size);
 			ret = osPfsReadWriteFile(&ControllerPak,				// *pfs
 								 FileDirectory[index].index,	// file number
 								 PFS_READ,							// flag
 								 0,									// start offset
 								 FileState.file_size,			// size
 								 data);								// area to read to
-			//osInvalDCache(data, FileState.file_size);
 	 
-			//rmonPrintf("actual read ret:%d\n", ret);
-			//rmonPrintf("reading %d bytes from %s\n", FileState.file_size, FileDirectory[index].string);
-
 			CScene__PersistantDataLoaded(&GetApp()->m_Scene) ;
 		}
 		else
 			ret = -1 ;
 	}
-
-	//rmonPrintf("load ret:%d\n", ret) ;
 
 	EndSerialQ() ;
 	return ret ;
@@ -584,24 +564,17 @@ int SaveNew(void)
 	size *= 256 ;
 
 	ExtName[0] = LowestAvailableTurokFile ;
-	//rmonPrintf("attempting to create turok %.4s\n", ExtName) ;
 	ret = osPfsAllocateFile(&ControllerPak, CompanyCode, GameCode, GameName, ExtName, size, &filenumb) ;
 
 	if (ret == 0)
 	{
-		//rmonPrintf("allocation ok, new file:%d\n", filenumb) ;
-		//osWritebackDCache(data, size);
 		ret = osPfsReadWriteFile(&ControllerPak,				// *pfs
 							 filenumb,							// freshly allocated file number
 							 PFS_WRITE,							// flag
 							 0,									// start offset
 							 size,								// size
 							 data);								// area to write from
-		//rmonPrintf("actual save ret:%d\n", ret);
-		//rmonPrintf("writing %d bytes to %5s%4s\n", size, GameName, ExtName);
 	}
-//	else
-//		rmonPrintf("save new ret:%d\n", ret) ;
 
 	EndSerialQ() ;
 	return ret ;
@@ -629,25 +602,19 @@ int SaveCurrent(int index)
 		// check if turok game
 		if ((FileState.company_code == CompanyCode) && (FileState.game_code == GameCode) && (FileState.file_size == size))
 		{
-			//osWritebackDCache(data, size);
 			ret = osPfsReadWriteFile(&ControllerPak,				// *pfs
 								 FileDirectory[index].index,	// file number
 								 PFS_WRITE,							// flag
 								 0,									// start offset
 								 size,								// size
 								 data);								// area to write from
-			//rmonPrintf("actual save ret:%d\n", ret);
-			//rmonPrintf("writing %d bytes to %5s%4s\n", FileState.file_size, FileState.game_name, FileState.ext_name);
 		}
 		else
 		{
-			//rmonPrintf("filesize:%d  datasize:%d\n", FileState.file_size, size);
 
 			ret = -1 ;
 		}
 	}
-//	else
-//		rmonPrintf("save current ret:%d\n", ret) ;
 
 	EndSerialQ() ;
 	return ret ;

@@ -18,7 +18,6 @@ typedef struct CLine_t
 
 void CLine__Construct(CLine *pThis, CVector3 *pvPt1, CVector3 *pvPt2) ;
 void CLine__CalculateXZDirection(CLine *pThis) ;
-//void CLine__CalculateDirection(CLine *pThis) ;
 BOOL CLine__IntersectsLine(CLine *pThis, CLine *pLine, FLOAT *pt) ;
 
 #endif	// __WALLCOLL_H__

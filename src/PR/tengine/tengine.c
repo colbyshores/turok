@@ -262,8 +262,6 @@ void faultproc(void *pArg);
 // the main thread is started.
 /////////////////////////////////////////////////////////////////////////////
 
-//u64	stack_must_be_16_byte_aligned;
-
 // necessary for RSP tasks:
 //u64 dram_stack[SP_DRAM_STACK_SIZE64];	// used for matrix stack
 
@@ -278,11 +276,8 @@ static OSThread	faultThread;
 // require a lot more.
 /////////////////////////////////////////////////////////////////////////////
 
-//#define NUM_PI_MSGS  8
-
 // scheduler globals
 OSSched			sc;
-//OSMesgQueue		*sched_cmdQ;
 OSScClient		gfxClient;
 
 OSMesgQueue		faultMsgQ;
@@ -358,11 +353,6 @@ float			cpu_time = 0.0;
 
 float			weapon_z_rotation = 0.0;
 
-//ROMAddress	*rp_current_textureset;
-//DWORD			current_texture;
-
-//DWORD			idle_count;
-
 BOOL			player_is_moving = TRUE;
 BOOL			cache_is_valid = FALSE;
 
@@ -379,8 +369,6 @@ CTControl	*pCTControl;	// pointer to turok controller data
 CTMove		*pCTMove;		// pointer to turok movement object
 
 float			refresh_rate;
-
-//float			pad1;
 
 // global matrices
 /////////////////////////////////////////////////////////////////////////////
@@ -434,7 +422,6 @@ void faultproc(void *pArg)
 	u32					fpstat;
 	OSThread				*curr;
 	CGameObjectInstance *pPlayer ;
-	//static OSThread	*curr, *last;
 
 
 	osSetEventMesg(OS_EVENT_FAULT, &faultMsgQ, (OSMesg) MSG_FAULT);
@@ -450,13 +437,8 @@ void faultproc(void *pArg)
 	// The trunc.w.s instruction causes this exception when the input
 	// value is larger than the maximum fixed point value.  This is
 	// can happen in the game, so I'm disabling the exception.
-	//fpstat &= ~(FPCSR_CE | FPCSR_FS | FPCSR_EV | FPCSR_FI | FPCSR_RM_RN);
-	//fpstat &= ~FPCSR_CE;
-	//fpstat = 0;
 
 	__osSetFpcCsr(fpstat);
-
-	//last = (OSThread*) NULL;
 
 	while (TRUE)
 	{
@@ -477,10 +459,6 @@ void faultproc(void *pArg)
 		else
 			CrashId = 0x4341524d ;
 
-		//CrashMode = GetApp()->m_Mode ;
-
-		//CrashFrame = game_frame_number ;
-
 		CrashWarp.m_vPos = pPlayer->ah.ih.m_vPos;
 		CrashWarp.m_RotY = pPlayer->m_RotY;
 		CrashWarp.m_nLevel = GetApp()->m_Scene.m_nLevel;
@@ -493,32 +471,11 @@ void faultproc(void *pArg)
 	{
 		CrashId = 0;
 	}
-/*
-
-	pPlayer = CEngineApp__GetPlayer(GetApp());
-	if (pPlayer)
-	{
-		CSave__PrepareData() ;
-		CrashId = 0x4341524c ;
-		CrashMode = GetApp()->m_Mode ;
-
-		CrashFrame = game_frame_number ;
-
-		CrashWarp.m_vPos = pPlayer->ah.ih.m_vPos;
-		CrashWarp.m_RotY = pPlayer->m_RotY;
-		CrashWarp.m_nLevel = GetApp()->m_Scene.m_nLevel;
-		if (pPlayer->ah.ih.m_pCurrentRegion)
-			CrashWarp.m_nRegion = ((DWORD)pPlayer->ah.ih.m_pCurrentRegion - (DWORD)p_regions)/sizeof(CROMRegion);
-		else
-			CrashWarp.m_nRegion = -1;
-	}
-*/
 	osWritebackDCacheAll();
 
 
 	osSetIntMask(OS_IM_NONE) ;
 	((pfnReboot)0x80000400)() ;
-//#else
 
 		// returns the most recent faulted thread
 		curr = __osGetCurrFaultedThread();
@@ -551,7 +508,6 @@ void faultproc(void *pArg)
 			// recover?
 		}
 
-//#endif
 	}
 }
 
@@ -775,7 +731,6 @@ void CEngineApp__Boot(CEngineApp *pThis)
 
 void CEngineApp__Idle(CEngineApp *pThis, void *pArg)
 {
-	//int i;
 
 	// Initialize video
 	//////////////////////////////////////////////////////////////////////////
@@ -786,7 +741,6 @@ void CEngineApp__Idle(CEngineApp *pThis, void *pArg)
 	//////////////////////////////////////////////////////////////////////////
 
 	osCreatePiManager((OSPri)OS_PRIORITY_PIMGR, &PiMessageQ, PiMessages,
-			//NUM_PI_MSGS);
 			DMA_QUEUE_SIZE);
 
 	// Start RMON for debugging & data xfer (make sure to start PI Mgr first)
@@ -916,7 +870,6 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 	// Reset Z buffer
 	//////////////////////////////////////////////////////////////////////////
 
-//#ifdef	USE_ZBUFFER
 	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b,
 			SCREEN_WD, RDP_ADDRESS(zbuffer));
 
@@ -928,13 +881,9 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 
 	turokFrameClearFill(pThis->m_pDLP, 0, 0, SCREEN_WD-1, SCREEN_HT-1);
 
-//	TUROK_PIPE_SYNC(pThis->m_pDLP);
-//#endif
-
 	// Reset color frame buffer
 	//////////////////////////////////////////////////////////////////////////
 
-	//TUROK_CYCLE(pThis->m_pDLP, G_CYC_FILL);
 	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WD,
 		   			  RDP_ADDRESS(CEngineApp__GetFrameData(pThis)->m_pFrameBuffer));
 
@@ -973,7 +922,6 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 													 SCREEN_WD - 1, SCREEN_HT - 1) ;
 
 		// Fill rest of screen with fog color
-//		TUROK_PIPE_SYNC(pThis->m_pDLP);
 		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(r,g,b,1) << 16 |
 				GPACK_RGBA5551(r,g,b,1));
 
@@ -1056,7 +1004,6 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 	/* P5: the reset's EXECUTION is the staged op + marker above when the native path owns the frame;
 	 * this fill is Fast3D's execution of the same reset. The `gDPSetFillColor` load is gated with it
 	 * (both are read only by `gfx_dp_*`, compiled out at `TUROK_GBI_RASTER == 0`). */
-//	TUROK_PIPE_SYNC(pThis->m_pDLP);
 
 	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WD,
 		   			  RDP_ADDRESS(CEngineApp__GetFrameData(pThis)->m_pFrameBuffer));
@@ -1073,7 +1020,6 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 #endif
 
-//	TUROK_PIPE_SYNC(pThis->m_pDLP);
 //*/
 }
 
@@ -1421,7 +1367,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	 *     `m_FogStart`/`m_FogColor` into the C3D fog LUT / the TEV fog stage. Compiling them out
 	 *     would not delete an emit, it would delete the native fog's input. */
 	TUROK_TEXFILTER(pThis->m_pDLP, G_TF_BILERP);
-  	//TUROK_TEXFILTER(pThis->m_pDLP, G_TF_POINT);
 
 	// G_AD_PATTERN produces darker pixels on the cloud border
 	// G_AD_NOTPATTERN produces lighter pixels on the cloud border
@@ -1433,7 +1378,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	{
 	TUROK_GEOM_SET(pThis->m_pDLP, G_FOG);
 
-	//TUROK_FOG_POS(pThis->m_pDLP, 992, 1000);
 	TUROK_FOG_POS(pThis->m_pDLP, (unsigned short) pThis->m_FogStart, 1000);
 	tgfx_drawstate_frame_fog_position((int)(unsigned short) pThis->m_FogStart, 1000);
 
@@ -1445,7 +1389,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	}
 #endif
 #endif
-   //TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
 
 	CTextureLoader__InvalidateTextureCache();
 	CAnimationMtxs__Update() ;
@@ -1470,16 +1413,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 *****************************************************************************/
 void CEngineApp__DrawLEGALSCREEN(CEngineApp *pThis)
 {
-//	pThis->m_FogColor[0] = 0 ;
-//	pThis->m_FogColor[1] = 0 ;
-//	pThis->m_FogColor[2] = 0 ;
-//	pThis->m_FogColor[3] = 0 ;
-//	pThis->m_LastFogColor[0] = 0 ;
-//	pThis->m_LastFogColor[1] = 0 ;
-//	pThis->m_LastFogColor[2] = 0 ;
-//	pThis->m_LastFogColor[3] = 0 ;
-
-//	pThis->m_Scene.m_pPlayer = NULL ;
 
 
 	CEngineApp__SetupDraw(pThis) ;
@@ -1505,16 +1438,6 @@ void CEngineApp__DrawLEGALSCREEN(CEngineApp *pThis)
 *****************************************************************************/
 void CEngineApp__DrawGAMEPAK(CEngineApp *pThis)
 {
-//	pThis->m_FogColor[0] = 0 ;
-//	pThis->m_FogColor[1] = 0 ;
-//	pThis->m_FogColor[2] = 0 ;
-//	pThis->m_FogColor[3] = 0 ;
-//	pThis->m_LastFogColor[0] = 0 ;
-//	pThis->m_LastFogColor[1] = 0 ;
-//	pThis->m_LastFogColor[2] = 0 ;
-//	pThis->m_LastFogColor[3] = 0 ;
-
-//	pThis->m_Scene.m_pPlayer = NULL ;
 
 	CEngineApp__SetupDraw(pThis) ;
 
@@ -1641,9 +1564,6 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
 
 
-//	if (pThis->m_GamePak.m_Mode != GAMEPAK_NULL)
-//		CGamePak__Draw(&pThis->m_GamePak, &pThis->m_pDLP) ;
-
 
 	CEngineApp__DrawFade(pThis) ;
 }
@@ -1663,8 +1583,6 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 *****************************************************************************/
 extern	UINT8		GameOverOverlay[] ;
 
-//char	buffer1[32] ;
-//char	buffer2[32] ;
 char			timebuffer[8] ;
 
 void CEngineApp__DrawGAME(CEngineApp *pThis)
@@ -1672,12 +1590,6 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	float		x ;
 	int		time, i ;
 	C16BitGraphic	*Grid ;
-//	DWORD		dls, dle;
-
-//	sprintf(buffer1, "level %d boss lvl %d", pThis->m_Level, pThis->m_BossLevel) ;
-//	sprintf(buffer2, "warp %d cur %d", pThis->m_WarpID, pThis->m_CurrentWarpID) ;
-//	COnScreen__AddGameTextWithId(buffer1, 32) ;
-//	COnScreen__AddGameTextWithId(buffer2, 33) ;
 
 #ifdef PLATFORM_PORT
 	/* PORT (golden-capture QA hook — env-gated, zero effect unless set): TUROK_QA_SUN=1 makes the
@@ -1752,8 +1664,6 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		if (g_cfg_forcetint) CEngineApp__RenderTint(pThis, g_cfg_forcetint_rgba);
 	}
 #endif
-
-//	dls = (DWORD) pThis->m_pDLP;
 
 	// Only draw on screen info if not in letter box or cinematic mode
 	if (		!CCamera__InLetterBoxMode(&GetApp()->m_Camera)
@@ -1845,8 +1755,6 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	{
 		if (!((pThis->m_Training.m_Mode == TRAINING_FADEDOWN) && (pThis->m_Training.m_Alpha == 0.0)))
 		{
-			//sprintf(buffer, "mode %d", pThis->m_Training.m_Mode) ;
-			//COnScreen__AddGameTextWithId(buffer, 45) ;
 			CTraining__Draw(&pThis->m_Training, &pThis->m_pDLP) ;
 		}
 	}
@@ -1898,10 +1806,6 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		COnScreen__DrawText(&pThis->m_pDLP, timebuffer, (320/2)-(80/2), 32, 255, TRUE, TRUE) ;
 	}
 
-//	dle = (DWORD) pThis->m_pDLP;
-//	COnScreen__Init16BitDraw(&pThis->m_pDLP, 255);
-//	COnScreen__DrawDigits(&pThis->m_pDLP, (dle - dls)/sizeof(Gfx), 50, 50);
-
 	// must be last if you wanna fade everything...
 	if (pThis->m_MapMode == 0)
 	{
@@ -1928,10 +1832,6 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 *****************************************************************************/
 void CEngineApp__DrawCREDITS(CEngineApp *pThis)
 {
-//	static	float	xscale_vel = 3.0 ;
-//	static	float	xscale_pos = 0 ;
-//	static	float	yscale_vel = 2.0 ;
-//	static	float	yscale_pos = 0 ;
 
 
 	CEngineApp__SetupDraw(pThis) ;
@@ -1940,21 +1840,6 @@ void CEngineApp__DrawCREDITS(CEngineApp *pThis)
 
 	// prepare to font textures
 	// using billinear interpolation for scaled bitmaps
-//	COnScreen__InitFontDraw(&pThis->m_pDLP) ;
-
-//	COnScreen__SetFontScale(2.0+xscale_pos, 2.0+yscale_pos) ;
-// 	COnScreen__SetFontColor(&pThis->m_pDLP,
-//									  200,0,200,
-//									  0,200,0) ;
-//	COnScreen__DrawText(&pThis->m_pDLP,
-//								  "credits",
-//								  320/2, 40,
-//								  255, TRUE, TRUE) ;
-//
-//	xscale_pos -= xscale_vel * .02 ;
-//	xscale_vel += xscale_pos ;
-//	yscale_pos -= yscale_vel * .01 ;
-//	yscale_vel += yscale_pos ;
 
 	CCredits__Draw(&pThis->m_pDLP);
 
@@ -1987,7 +1872,6 @@ void CEngineApp__DoFlash(CEngineApp *pThis, u8 Flash, u8 FlashDec)
 	pPlayer = CEngineApp__GetPlayer(pThis);
 	if (pPlayer)
 	{
-		//vPos = CAnimInstanceHdr__GetPosWithGround(&pPlayer->ah);
 		vPos = pPlayer->ah.ih.m_vPos;
 
 		if (pPlayer->m_AI.m_Health <= 0)
@@ -2213,8 +2097,6 @@ void CEngineApp__SetupFadeTo(CEngineApp *pThis, DWORD Mode)
 	pThis->m_NextMode = Mode ;
 
 	// Call mode constructors here when needed
-//	if (Mode == MODE_LEGALSCREEN)
-//		CLegalScreen__Construct() ;
 }
 
 
@@ -2253,7 +2135,6 @@ void CEngineApp__UpdateGallery(CEngineApp *pThis)
 
 #define	GALLERY_MAX_CHARACTERS		31
 #define	GALLERY_WIDTH					5
-//#define	GALLERY_HEIGHT					5
 #define	PORTRAIT_START_X				(-239.19 *SCALING_FACTOR)
 #define	PORTRAIT_START_Z				( 358.80 *SCALING_FACTOR)
 #define	GALLERY_GAP						( 119.60 *SCALING_FACTOR)
@@ -2496,7 +2377,6 @@ void CEngineApp__DrawDeath(CEngineApp *pThis)
 			color[3] = min(255, pThis->m_uDeath*255);
 
 // removed because it looks crap & also screws up the game over
-//			CEngineApp__DrawTint(pThis, color);
 
 			if ((pThis->m_uDeath >= 1) || (CCamera__InCinemaMode(&pThis->m_Camera)))
 			{
@@ -2554,7 +2434,6 @@ void CEngineApp__WarpReturn(CEngineApp *pThis)
 
 void CEngineApp__Warp(CEngineApp *pThis, int WarpID, int nType, BOOL StoreWarpReturn)
 {
-//	float Seconds[] = { 0.25, 0.5 };
 	float Seconds[] = { 0.5, 0.5 };
 
 	float SoundEffects[] = { SOUND_WARP_INOUT, SOUND_WARP_INOUT };
@@ -2714,10 +2593,6 @@ void CEngineApp__DrawWarp(CEngineApp *pThis)
 				if (pThis->m_FadeStatus == FADE_NULL)
 					CEngineApp__Reset(pThis, MODE_RESETLEVEL);
 
-				//if (pThis->m_WarpID < 0)
-				//	CScene__ReturnToLastWarp(&pThis->m_Scene, pTurok);
-				//else
-				//	CScene__WarpInstance(&pThis->m_Scene, pTurok, pThis->m_WarpID);
 			}
 			break;
 
@@ -2767,7 +2642,6 @@ BOOL CEngineApp__MenuLeft(CEngineApp *pThis)
 			&& (pThis->m_MenuUpChangeCount == MENU_START_SPEED) )
 	{
 		pThis->m_MenuLeftChangeCount = MENU_START_SPEED;
-		//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 		return TRUE;
 	}
 	else
@@ -2784,7 +2658,6 @@ BOOL CEngineApp__MenuLeft(CEngineApp *pThis)
 			if (pThis->m_MenuLeftChangeCount >= MAX_MENU_SPEED)
 			{
 				pThis->m_MenuLeftChangeCount = 0;
-				//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 				return TRUE;
 			}
 			else
@@ -2812,7 +2685,6 @@ BOOL CEngineApp__MenuRight(CEngineApp *pThis)
 			&& (pThis->m_MenuUpChangeCount == MENU_START_SPEED) )
 	{
 		pThis->m_MenuRightChangeCount = MENU_START_SPEED;
-		//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 		return TRUE;
 	}
 	else
@@ -2829,7 +2701,6 @@ BOOL CEngineApp__MenuRight(CEngineApp *pThis)
 			if (pThis->m_MenuRightChangeCount >= MAX_MENU_SPEED)
 			{
 				pThis->m_MenuRightChangeCount = 0;
-				//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 				return TRUE;
 			}
 			else
@@ -2857,7 +2728,6 @@ BOOL CEngineApp__MenuDown(CEngineApp *pThis)
 			&& (pThis->m_MenuLeftChangeCount == MENU_START_SPEED) )
 	{
 		pThis->m_MenuDownChangeCount = MENU_START_SPEED;
-		//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 		return TRUE;
 	}
 	else
@@ -2874,7 +2744,6 @@ BOOL CEngineApp__MenuDown(CEngineApp *pThis)
 			if (pThis->m_MenuDownChangeCount >= MAX_MENU_SPEED)
 			{
 				pThis->m_MenuDownChangeCount = 0;
-				//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 				return TRUE;
 			}
 			else
@@ -2902,7 +2771,6 @@ BOOL CEngineApp__MenuUp(CEngineApp *pThis)
 			&& (pThis->m_MenuLeftChangeCount == MENU_START_SPEED) )
 	{
 		pThis->m_MenuUpChangeCount = MENU_START_SPEED;
-		//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 		return TRUE;
 	}
 	else
@@ -2919,7 +2787,6 @@ BOOL CEngineApp__MenuUp(CEngineApp *pThis)
 			if (pThis->m_MenuUpChangeCount >= MAX_MENU_SPEED)
 			{
 				pThis->m_MenuUpChangeCount = 0;
-				//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_GENERIC_1, 0, NULL, &pThis->m_Camera.m_vPos, 0);
 				return TRUE;
 			}
 			else
@@ -3010,10 +2877,6 @@ void CEngineApp__SetCameraToTurok(CEngineApp *pThis)
 	pThis->m_qGround	= pPlayer->m_qGround;
 
 	// sound position
-//	ears.vPos.x = pThis->m_XPos;
-//	ears.vPos.y = pThis->m_YPos;
-//	ears.vPos.z = pThis->m_ZPos;
-//	ears.YRot = pPlayer->m_RotY;
 
 	// Get ears from camera so pause menu and title menu work properly
 	ears.vPos = pThis->m_Camera.m_vPos ;
@@ -3054,7 +2917,6 @@ void CEngineApp__InitGame(CEngineApp *pThis)
 
 	// add ourselves to the scheduler to receive retrace messages
 	osScAddClient(&sc, &gfxClient, &gfxFrameMsgQ);
-	//sched_cmdQ = osScGetCmdQ(&sc);
 
 	// call the initialization routines
 	CEngineApp__Construct(pThis);
@@ -3298,16 +3160,6 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 		skyElevation = pRegionSet->m_SkyElevation;
 	}
 
-//	if (CTurokMovement.SpiritualTime > SPIRITUAL_TIMEOUT)
-//	{
-//		if (fieldOfView != 2.0)
-//		{
-//			pThis->m_cRegionSetBlend = 0;
-//			pThis->m_LastFieldOfView = pThis->m_FieldOfView;
-//			fieldOfView = 2.0 ;
-//		}
-//	}
-
 	if (pRegionSet->m_BlendLength == 0)
 		pThis->m_cRegionSetBlend = 1;
 	else
@@ -3447,8 +3299,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 {
 	OSScTask		*t;
 
-	//rmonPrintf("pFData->m_DisplayListSize:%x\n", pFData->m_DisplayListSize);
-
 	// build graphics task
 	t = &pFData->m_Task;
 
@@ -3554,7 +3404,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 void CEngineApp__UpdatePause(CEngineApp *pThis)
 {
 	INT32						ret;
-	//CGameObjectInstance	*pPlayer;
 
 	if (pThis->m_bTraining)
 	{
@@ -3565,8 +3414,6 @@ void CEngineApp__UpdatePause(CEngineApp *pThis)
 			pThis->m_bTrainingMode = FALSE ;
 			pThis->m_bTraining	= FALSE;
 
-//			pThis->m_WarpID = 0 ;
-//			CEngineApp__SetupFadeTo(pThis, MODE_RESETLEVEL);
 			CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME);
 		}
 	}
@@ -3595,8 +3442,6 @@ void CEngineApp__UpdatePause(CEngineApp *pThis)
 			particle_speed_scaler = old_particle_speed_scaler;
 
 			// switch volume back to what it was
-//			pThis->m_ActualMusicVolume = pThis->m_Pause.m_MusicVolume;
-//			pThis->m_ActualSFXVolume = pThis->m_Pause.m_SFXVolume;
 		}
 	}
 	else
@@ -3606,7 +3451,6 @@ void CEngineApp__UpdatePause(CEngineApp *pThis)
 		if (		(CTControl__IsStart(pCTControl))
 				&& (!CTControl__IsPrimaryFire(pCTControl)) )
 		{
-			//CCartCache__MemoryDump(&pThis->m_Scene.m_Cache);
 
 			// can only pause if not already paused, and no cinema is active!
 			if ((pThis->m_bPause == FALSE) && (!CCamera__InCinemaMode(&pThis->m_Camera)))
@@ -3624,7 +3468,6 @@ void CEngineApp__UpdatePause(CEngineApp *pThis)
 					GetApp()->m_Requestor.m_Selection = REQUESTOR_NO ;
 					RequestorMode = -1 ;
 
-					//CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME);
 				}
 				else
 				{
@@ -3712,8 +3555,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 	int		warp ;
 	float		dm;
 	int		ret ;
-//	CGameObjectInstance	*pTurok ;
-//	CROMWarpPoint			*pWarpPoint ;
 	BOOL firstFrame = TRUE;
 
 	if (osTvType == 0)
@@ -3759,10 +3600,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 	pThis->m_Difficulty = MEDIUM ;
 
 
-//#ifdef AUTO_CHEAT
-//	pThis->m_dwEnabledCheatFlags = -1;
-//#endif
-
 	CEngineApp__InitGame(pThis);
 	memset(cfb_16_a, 0, 320*240*2);
 	osViSwapBuffer(cfb_16_a);
@@ -3794,8 +3631,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 	while (TRUE)
 	{
 		// force trap for test
-		//if (frame_number > 400)
-		//	*((char*)(NULL)) = 0;
 
 		osRecvMesg(&gfxFrameMsgQ, (OSMesg*) &pMsg, OS_MESG_BLOCK);
 #ifdef PLATFORM_PORT
@@ -3813,17 +3648,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 				}
 
 				// if no controller plugged in upon startup, keep polling for one!
-				//if (!validcontrollers)
-				//{
-				//	Controller = InitControllersAdvanced();
-				//	if (validcontrollers)
-				//		pCTControl = CTControl__CTControl();
-				//}
 
 				if (joyReadCount++ == 10)
 				{
-					//Controller = InitControllersAdvanced();
-					//pCTControl = CTControl__CTControl();
 
 					cntrlReadInProg = FALSE;
 					joyReadCount = 0;
@@ -3955,12 +3782,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 						pThis->m_WarpID = LEGALSCREEN_WARP_ID ;
 
 						// CRASH
-						//if ((CrashId == 0x4341524c) && (CrashMode == MODE_GAME))
 						if (		(CrashId == 0x4341524c)
 								||	(CrashId == 0x4341524d) )
 						{
-							//pThis->m_WarpID = 0 ;
-							//CEngineApp__NewLife(pThis) ;
 							pThis->m_Mode = MODE_RESETLEVEL ;
 
 							CTMove__CTMove();
@@ -4035,11 +3859,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 					// --------------------------- LEGAL SCREEN ---------------------------
 					case MODE_LEGALSCREEN:
-						//pThis->m_FogColor[0] = 0 ;
-						//pThis->m_FogColor[1] = 0 ;
-						//pThis->m_FogColor[2] = 0 ;
-						//pThis->m_FogColor[3] = 0 ;
-						//pThis->m_cRegionSetBlend = 1;
 
 						pThis->m_Pause.m_Mode = PAUSE_FADEUP ;
 						pThis->m_Pause.m_Alpha = 0.0 ;
@@ -4061,16 +3880,12 @@ void CEngineApp__Main(CEngineApp *pThis)
 							sky_speed_scaler = 1.0 ;
 
 							// check for corrupted controller pak
-//							if (pThis->m_FirstRun)
 							{
 								ret = SetupFileSystem() ;
 								if (	(ret == PFS_ERR_CONTRFAIL)
 									|| (ret == PFS_ERR_DEVICE)
 									|| (ret == PFS_ERR_ID_FATAL))
 								{
-									//GetApp()->m_bPause = TRUE;
-									//CPause__Construct(&GetApp()->m_Pause);
-//									GetApp()->m_Pause.m_Mode = PAUSE_NORMAL;
 									CMessageBox__Construct(&GetApp()->m_MessageBox,
 																text_errorcontroller, text_pakdamaged) ;
 									GetApp()->m_bMessageBox = TRUE ;
@@ -4100,9 +3915,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 	
 
 						// stab in the dark attempt at fixing a bug...
-						//draw_transparent_geometry = TRUE ;
-						//draw_intersect_geometry = TRUE ;
-						//fx_mode = FXMODE_NONE ;
 
 
 						// store this warp id as the current levels warp id
@@ -4233,14 +4045,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 						if (CEngineApp__GetPlayer(pThis))
 							CEngineApp__GetPlayer(pThis)->m_AI.m_Health = health ;
 
-//	rmonPrintf("warp id:%d\n", pThis->m_WarpID) ;
-
 						// if at start of level, display keys remaining
-						//if (		((pThis->m_WarpID % 999) == 0)
-						//		&&	(!CCamera__InCinemaMode(&pThis->m_Camera)) )
-					  	//{
-						//	CPickup__DisplayKeysRemaining() ;
-						//}
 
 
 						sky_speed_scaler = 1.0 ;
@@ -4420,11 +4225,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 					// --------------------------- CREDITS ---------------------------
 					case MODE_CREDITS:
-//						pThis->m_FogColor[0] = 0 ;
-//						pThis->m_FogColor[1] = 0 ;
-//						pThis->m_FogColor[2] = 0 ;
-//						pThis->m_FogColor[3] = 0 ;
-//						pThis->m_cRegionSetBlend = 1;
 
 						if (nDisplayLists)
 						{
@@ -4490,20 +4290,17 @@ void CEngineApp__Main(CEngineApp *pThis)
 				switch (pThis->m_Mode)
 				{
 					case MODE_GAMEPAK:
-						//nDisplayLists++;
 						CEngineApp__UpdateGAMEPAK(pThis) ;
 						CEngineApp__UpdateFade(pThis) ;
 						break;
 
 					case MODE_LEGALSCREEN:
-						//nDisplayLists++;
 						CEngineApp__UpdateLEGALSCREEN(pThis) ;
 						CEngineApp__UpdateFade(pThis) ;
 						break;
 
 
 					case MODE_TITLE:
-						//nDisplayLists++;
 						CEngineApp__UpdateTITLE(pThis) ;
 						CEngineApp__UpdateFade(pThis) ;
 						break;
@@ -4513,7 +4310,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 					case MODE_INTRO:
 					case MODE_GAME:
 					case MODE_GAMEOVER:
-						//nDisplayLists++;
 						HWI_ZONE_BEGIN(simB);
 						CEngineApp__UpdateGAME(pThis) ;
 						HWI_ZONE_END(simB);
@@ -4530,9 +4326,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 					case MODE_WAITFORDISPLAY:
 						nDisplayLists++;
 						break;
-
-					//case MODE_FRONTEND_TITLE:
-					//	break;
 
 					case MODE_CREDITS:
 						CEngineApp__UpdateCREDITS(pThis) ;
@@ -4607,10 +4400,6 @@ void CEngineApp__UpdateGAMEPAK(CEngineApp *pThis)
 	{
 		ReadControllerAdvanced();
 
-//		if ( CTControl__IsStart(pCTControl))
-//		{
-//				CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME) ;
-//		}
 	}
 
 	// 60 fps
@@ -4662,7 +4451,6 @@ void CEngineApp__UpdateLEGALSCREEN(CEngineApp *pThis)
 		if (	(pThis->m_LegalTimer++ > 0)
 			&& (PlayerControllerData.button != START_BUTTON))
 		{
-//			ASSERT(FALSE) ;
 			pThis->m_GamePakCheck = FALSE ;
 		}
 
@@ -4675,10 +4463,8 @@ void CEngineApp__UpdateLEGALSCREEN(CEngineApp *pThis)
 				CEngineApp__SetupFadeTo(pThis, MODE_GAMEPAK) ;
 		}
 
-//		else if ((pThis->m_LegalBypass) && (CTControl__IsStart(pCTControl)))
 		else if ((CTControl__IsStart(pCTControl)))
 		{
-//			if (!IntroFirstRun)
 			if (TRUE)
 			{
 				pThis->m_WarpID = INTRO_ZOOM_TO_LOGO_WARP_ID ;
@@ -4754,7 +4540,6 @@ void CEngineApp__UpdateTITLE(CEngineApp *pThis)
 	if (cntrlReadYet)
 	{
 		ReadControllerAdvanced() ;
-		//StartPressed = CTControl__IsStart(pCTControl) ;
 
 		if (CPause__Update(&pThis->m_Pause) != -1)
 			StartPressed = TRUE ;
@@ -4838,8 +4623,6 @@ void CEngineApp__NewLife(CEngineApp *pThis)
 	// setup life
 	CTMove__NewLifeSetup(&CTurokMovement);
 
-//	rmonPrintf("checkpoint id:%d\n", CTurokMovement.CurrentCheckpoint) ;
-
 	// DO NOT SET WARPID TO ANYTHING HERE COZ IT CONTAINS THE CHECKPOINT ID TO START AT!
 
 	CEngineApp__SetupFadeTo(pThis, MODE_RESETLEVEL);
@@ -4859,7 +4642,6 @@ void CEngineApp__NewLife(CEngineApp *pThis)
 *	Outputs:			None
 *
 *****************************************************************************/
-//char	buff[32] ;
 
 #ifdef PLATFORM_PORT
 /* SIMGATE: the player's display (interpolated) pose on a logic tick drawn with the logic pose; read by
@@ -4984,9 +4766,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 		if ((CTControl__IsStart(pCTControl)) && (pThis->m_FadeStatus == FADE_NULL))
 			pThis->m_Camera.m_StartPressed = TRUE ;
 	}
-
-//	sprintf(buff, "crash %d", CrashId) ;
-//	COnScreen__AddGameTextWithId(buff, 39) ;
 
 	// Calculate frame rate
 	switch(pThis->m_CurrentWarpID)
@@ -5420,8 +5199,6 @@ void CEngineApp__UpdateCREDITS(CEngineApp *pThis)
 	{
 		ReadControllerAdvanced();
 
-//		if (CTControl__IsStart(pCTControl))
-//			CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME) ;
 	}
 
 	CEngineApp__UpdateCameraAttributes(pThis);
@@ -5439,9 +5216,6 @@ void CEngineApp__UpdateCREDITS(CEngineApp *pThis)
 	{
 		if (CTControl__IsStart(pCTControl))
 			CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME) ;
-//		ret = CPause__Update(&pThis->m_Pause);
-//		if (ret != -1)
-//				CEngineApp__SetupFadeTo(GetApp(), MODE_RESETGAME);
 	}
 }
 
@@ -5450,9 +5224,7 @@ void CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields)
 	// hey Rob, these are here to stop the fog being black on the
 	// title page, and to setup the camera position correctly for
 	// sound
-	//CEngineApp__SetCameraToTurok(pThis);
 	CCamera__Update(&pThis->m_Camera) ;
-	//CEngineApp__UpdateCameraAttributes(pThis);
 
 
 	nNextFields = CALC_FRAMERATE(nMinimumFields);
@@ -5463,7 +5235,6 @@ void CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields)
 	  if (tf > nNextFields) nNextFields = tf; }
 #endif
 
-//	frame_increment = nNextFields/(float) FRAME_RATE;
 	frame_increment = REFRESHES_TO_FRAME_INC(nNextFields, refresh_rate);
 #ifdef PLATFORM_PORT
 	/* SIMGATE: the front-end modes (legal screen, game pak, title, credits) step their timers on

@@ -11,11 +11,7 @@
 /////////////////////////////////////////////////////////////////////////////
 
 // Position and dimentions of screen
-//#ifdef GERMAN
 #define TRAINING_WIDTH	(280)
-//#else
-//#define TRAINING_WIDTH	(268)
-//#endif
 #define TRAINING_HEIGHT	(180)
 #define TRAINING_X		((320/2) - (TRAINING_WIDTH/2))
 #define TRAINING_Y		((240/2) - (TRAINING_HEIGHT/2))
@@ -731,7 +727,6 @@ static char text_btrain4[] = {0xC4, 0xC5, 0x6F, 0x76, 0xc6, 0x7d, 0x70, -1};
 static char text_swimming[] = {0x0C, 0x01, 0x1C, 0x27, 0x29, -1};
 static char text_ctrain1[] = {0xC7, 0x77, 0x63, 0xc9, 0xca, 0x64, -1};
 static char text_ctrain2[] = {0xE4, 0x33, 0x0F, 0x27, 0x20, 0x15, 0x40, 0x13, -1};
-//static char text_ctrain3[] = {0xBA, 0xC1, 0x60, -1};
 static char text_ctrain4[] = {0xC8, 0x91, 0x58, 0x70, 0x60, 0x64, -1};
 static char text_ctrain5[] = {0xE9, 0x13, 0x22, 0x28, 0x41, 0x33, 0x0F, 0x27, -1};
 
@@ -1055,12 +1050,6 @@ void CTraining__Construct(CTraining *pThis, s32 id)
 
 	pThis->m_ID = id ;
 
-//	old_enemy_speed_scaler = enemy_speed_scaler ;
-//	old_sky_speed_scaler = sky_speed_scaler ;
-//	old_particle_speed_scaler = particle_speed_scaler ;
-//	sky_speed_scaler = 0.0 ;
-//	enemy_speed_scaler = 0.0 ;
-//	particle_speed_scaler = 0 ;
 }
 
 

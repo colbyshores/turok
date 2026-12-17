@@ -8,15 +8,6 @@
  * Date: 18.03.95
  *----------------------------------------------------------------------------*/
 
-/*
-#include <malloc.h>
-#include <mem.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <fcntl.h>
-#include <string.h>
-*/
-
 
 
 #include "stdafx.h"

@@ -91,8 +91,6 @@ s32	params[SECTION_COUNT*SECTION_SIZE+2] =
 };
 
 
-//#define SEQUENCE_BUFFER_SIZE 16
-
 /**** audio globals ****/
 t_AudioWorld			AW;
 ALBankFile				*seqbankPtr;
@@ -110,10 +108,7 @@ int						SeqStateFlags = SEQSTATE_IDLE;
 int						SeqStateAction = 0;
 int						SeqFadeLevel;
 int						testhandle = -1;
-//unsigned long			audio_ambient_flags = 0;
 
-
-//int						db_channel= -1;
 
 void romcpy(const char *src, const char *dest, const int len);
 void SortSounds();
@@ -146,9 +141,6 @@ void initAudio(void)
     amConfig			amc;
 	int					i;
 	ALInstrument		*inst;
-	//ALSndId			*idPtr;
-	//ALSound			*newsndptr;
-	//ALSndPlayer		*PlayerPtr;
 	OSPri					ospri;
 
 	ospri = osGetThreadPri(NULL);	// set priority higher to avoid
@@ -422,7 +414,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 	Channel = FindEnvSound(pInstance);
 	if(Channel == -1)
 	{
-		//Channel = GetNextVoice(-1, sfxnum, ENVIRONMENTAL_PRIORITY, vPos, 0);
 		Channel = GetNextVoice(-1, sfxnum, pElement->m_Priority, vPos, 0);
 
 		if ( (Channel == -1) || (Channel == DUMMY_CHANNEL) )
@@ -448,7 +439,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 		if (idPtr[Channel] == -1)
 		{
 			// we were unable to allocate sound
-			//onPrintf("env sound alloc failed\n");
 			pChannel->VirtualHandle = -1;
 			pChannel->PhysicalHandle = -1;
 			pChannel->theSFX.Priority = 0;
@@ -464,7 +454,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 	   pChannel->ChannelFlags = 0;
 
 		sndptr = &pChannel->theSFX;
-		//sndptr->Priority = ENVIRONMENTAL_PRIORITY;
 
 
 		sndptr->Vol = DEFAULT_VOLUME;
@@ -552,7 +541,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
  ****************************************************************************/
 INT16 playElement(INT32 VirtualHandle, CVector3 *vPos, int flags)
 {
-//	t_SoundPlayer	*sndplayer;
 	INT16				Channel;
 	ALSndPlayer		*Sndp;
 	t_SndObject		*sndptr;
@@ -580,7 +568,6 @@ INT16 playElement(INT32 VirtualHandle, CVector3 *vPos, int flags)
 	ospri = osGetThreadPri(NULL);
 	osSetThreadPri(NULL, PRIORITY_AUDIOLOCK); audioSynthLock();
 
-//	sndplayer = &AW.SndPlayerList;
 	Sndp = AW.VoiceChannels[Channel].SndPlayer;
 	sndptr = &AW.VoiceChannels[Channel].theSFX;
 
@@ -656,7 +643,6 @@ void StopChannel(INT16 Channel)
 {
 	t_SoundPlayer	*sndplayer;
 	ALSndPlayer		*Sndp;
-	//t_SndObject		*pSound = &AW.VoiceChannels[Channel].theSFX;
 
 	sndplayer = &AW.SndPlayerList;
 	Sndp = &sndplayer->Sndp;
@@ -666,8 +652,6 @@ void StopChannel(INT16 Channel)
 		alSndpStop(Sndp);
 	}
 
-	//SetChannel(Channel);
-	//alSndpStop(Sndp);
 }
 
 
@@ -739,7 +723,6 @@ int DeallocateChannel(INT16 Channel)
 	pChannel->theSFX.SfxNum = -1;
 	pChannel->theSFX.pEnvSound = NULL;
 
-	//rmonPrintf("dealloc ch(%d)\n", Channel);
 	return 0;
 
 }
@@ -755,18 +738,10 @@ int DeallocateChannel(INT16 Channel)
 *****************************************************************************/
 INT16 GetNextVoice(INT16	cfxnum, INT16	sfxnum, INT16 Priority, CVector3 *vPos, WORD Flags)
 {
-	//INT16			PriorityCount, Priority;
 	int				i;
-//	int				TimeDif;
 	t_SoundPlayer	*sndplayer;
 	int				lowestPriority, nextChannel, oldestAge, age;
 	t_Channel		*pChannel;
-	//t_SndObject		*pSound;
-//	float				NewSndDist;
-//	float				dx, dy, dz;
-
-	//ASSERT(Priority >= 1);
-	//TRACE1("(g) WARNING: Priority = %d\n", Priority);
 
 	sndplayer = &AW.SndPlayerList;
 	lowestPriority = Priority;
@@ -787,7 +762,6 @@ INT16 GetNextVoice(INT16	cfxnum, INT16	sfxnum, INT16 Priority, CVector3 *vPos, W
 			{
 				age = AW.sfx_timer - pChannel->theSFX.StartTime;
 
-				//if (age >= oldestAge)
 				{
 					oldestAge = age;
 					lowestPriority = pChannel->theSFX.Priority;
@@ -849,7 +823,6 @@ void EnqueSFX(int Channel, INT32 VirtualHandle, CVector3 *vPos)
 	OSPri				ospri;
 
 
-	//rmonPrintf("EnqueSFX(%d, %d)\n", Channel, VirtualHandle);
 	// check if there is any room in the que
 
 	ospri = osGetThreadPri(NULL);
@@ -868,7 +841,6 @@ void EnqueSFX(int Channel, INT32 VirtualHandle, CVector3 *vPos)
 		pQue->QuedChannel.theSFX.vPos.x = vPos->x;
 		pQue->QuedChannel.theSFX.vPos.y = vPos->y;
 		pQue->QuedChannel.theSFX.vPos.z = vPos->z;
-		//InsertQueueEntryBefore(&WaitQueue,pQue);
 		pPos = WaitQueue.Next;
 		// Find correct position within wait queue
 		Priority = pQue->QuedChannel.theSFX.Priority;
@@ -920,7 +892,6 @@ void ProcessSFXQue()
 	while(pQue != &WaitQueue )
 	{
 		pNext = pQue->Next;
-		//osSyncPrintf("(%d, %d)\n", AW.QueStartPos, AW.QueCurrentPos );
 		if((AW.sfx_timer - pQue->QuedChannel.theSFX.StartTime) > MAX_QUE_TIME)
 		{
 			RemoveQueueEntry(pQue);
@@ -953,7 +924,6 @@ void ProcessSFXQue()
 					pChannel->PhysicalHandle = idPtr[NextVoice];
 					pChannel->theSFX.StartTime = AW.sfx_timer;
 
-					//rmonPrintf("Qplay (%d, %d)\n", NextVoice, pChannel->VirtualHandle);
 					playElement(pChannel->VirtualHandle, &pChannel->theSFX.vPos, 0);
 
 					// remove sfx from que
@@ -972,8 +942,6 @@ void ProcessSFXQue()
 			else
 			{
 				// try stopping sound again, this may not be needed
-				//StopChannel(NextVoice);
-				//rmonPrintf("(p) channel(%d) not free\n", NextVoice);
 				return;
 			}
 		}
@@ -1013,7 +981,6 @@ INT16 modifySFX(INT32 VirtualHandle)
 
 	sndplayer = &AW.SndPlayerList;
 	// this should work, will have to check this later
-	//Sndp = AW.VoiceChannels[Channel].SndPlayer;
 	Sndp = &AW.SndPlayerList.Sndp;
 	sndptr = &AW.VoiceChannels[Channel].theSFX;
 
@@ -1126,16 +1093,8 @@ void killCFX(INT32 VirtualHandle)
 					// Sound is being delayed, clear timer
 				if(pChannel->delay > 0)
 				{
-					//rmonPrintf("ch(%d): delayed(%d), stopping...\n", i, pChannel->delay);
 					pChannel->delay = 0;
 					pChannel->ChannelFlags &= ~CH_FLAG_DELAYED_START;
-//					if(sndplayer->idlist[i] != -1)
-//					{
-//						if (SetChannel(i) != AL_STOPPED)
-//						{
-//							StopChannel(i);
-//						}
-//					}
 				}
 				else
 				{
@@ -1149,10 +1108,6 @@ void killCFX(INT32 VirtualHandle)
 				}
 			}
 		}
-//		else
-//		{
-//			
-//		}
 	}
 
 	audioSynthUnlock(); osSetThreadPri(NULL, ospri);
@@ -1178,15 +1133,12 @@ void killAllSFX(void)
 	ospri = osGetThreadPri(NULL);
 	osSetThreadPri(NULL, PRIORITY_AUDIOLOCK); audioSynthLock();
 
-	//rmonPrintf("Killall...\n");
-
 	sndplayer = &AW.SndPlayerList;
 	pChannel = &AW.VoiceChannels[0];
 	for(i = 0; i < MAX_VOICES; i++)
 	{
 		if(sndplayer->idlist[i] != -1)
 		{
-			//rmonPrintf("Ch(%d,%d) killed\n", i, AW.VoiceChannels[i].CFXhandle);
 
 			if(pChannel->theSFX.StartTime > 0)
 				pChannel->theSFX.StartTime = 0;
@@ -1217,7 +1169,6 @@ void  UpdateWorldSound(void)
 {
 	int				i;
 	t_SoundPlayer	*sndplayer;
-	//ALSndPlayer		*Sndp;
 	t_Channel		*pChannel;
 	int				channel_count = 0;
 
@@ -1242,16 +1193,10 @@ void  UpdateWorldSound(void)
 
 	ProcessSFXQue();
 
-	//if((AW.sfx_timer%120) == 0)
-//		rmonPrintf("count: %d\n", channel_count);
-		//CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_HUMAN_DEATH_SCREAM_1+RANDOM(3), 0, NULL, &AW.Ears.vPos, RANDOMIZE_PITCH);
-
 
 // DO NOT UNCOMMENT - SEE IAN IF YOU'VE GOT ANY PROBLEMS WITH THIS!!!
-//	DoSoundScenes();
 
 	DoAmbientSounds();
-	//ProcessSFXQue();
 #ifndef PLATFORM_PORT
 	/* On N64 the audio manager thread serialises via osSetThreadPri(PRIORITY_AUDIOLOCK), so
 	 * DoSeqFades() is safe here. On the port it's called from tengine.c UpdateGAME under
@@ -1273,7 +1218,6 @@ void  UpdateWorldSound(void)
 *****************************************************************************/
 void UpdateSoundVector(int CFXhandle, CVector3 *NewPos)
 {
-//	int			Channel ;
 	int			i ;
 	t_Channel	*pChannel;
 
@@ -1378,7 +1322,6 @@ void UpdateEnvironmentSound(t_SoundPlayer	*sndplayer, INT16	i)
 
 		if((AW.sfx_timer - pChannel->theSFX.StartTime) > ENVIRONMENT_LIFE)
 		{
-			//rmonPrintf("env stopping(%d:%d)\n", i, AW.sfx_timer - pChannel->theSFX.StartTime);
 
 			if((pChannel->ChannelFlags & CH_FLAG_ENV_FADEOUT) == 0)
 			{
@@ -1416,7 +1359,6 @@ void UpdateEnvironmentSound(t_SoundPlayer	*sndplayer, INT16	i)
 int VirtualToPhysical(INT32 VirtualHandle, INT32 HandleType)
 {
 	int i ;
-//	int SearchKey;
 	t_Channel *pChannel;
 
 
@@ -1620,8 +1562,6 @@ void SetSoundPosition(INT32 channel, float X, float Y, float Z, int flags)
 #define	NORMAL_MINVOL		0.5
 #define	LOUD_MINVOL			0.8
 
-	//rmonPrintf("(%2.2f, %2.2f, %2.2f)\n", X, Y, Z);
-
 	if (channel == -1)
 		return;
 
@@ -1777,7 +1717,6 @@ void SetupSeq()
 
 	for(i = 0; i < MAX_VOICES; i++)
 	{
-		//alCSPSetChlVol(seqp, i, __GlobalSEQvolume);
 		alCSPSetChlFXMix(seqp, i, 0);
 	}
 
@@ -1893,7 +1832,6 @@ BOOL LoadSeq(int nTune)
 	{ static int m=-1; if(m<0){const char*e=getenv("TUROK_MUSIC"); m=(e&&!atoi(e))?0:1;} if(!m) return FALSE; }
 #endif
 #else
-//	if (!cache_is_valid)
 		return FALSE;
 #endif
 
@@ -1922,7 +1860,6 @@ void SeqReceived(void *pThis, CCacheEntry **ppceTarget)
 {
 	void *pbTune = CCacheEntry__GetData(*ppceTarget);
 	int	size = (*ppceTarget)->m_DataLength;
-//	int nRequestedSeq = CTurokMovement.MusicID;
 
 
 
@@ -1952,7 +1889,6 @@ void UpdateSeq()
 {
 	int nRequestedSeq = CTurokMovement.MusicID;
 	static	int		load_timeout = 0;
-//	static	int		timeout_counter = 0;
 
 #ifdef PLATFORM_PORT
 	{ extern void *stderr; extern int fprintf(void*, const char*, ...);
@@ -1960,8 +1896,6 @@ void UpdateSeq()
 	  if(s && (c++%60)==0) fprintf(stderr,"[seq] req=%d cur=%d state=%d action=%d\n",
 	      nRequestedSeq, global_seqnum, SeqStateFlags, SeqStateAction); }
 #endif
-
-	//return;
 
 
 	switch(SeqStateFlags)
@@ -1999,7 +1933,6 @@ void UpdateSeq()
 			if( SeqStateAction & SEQ_LOAD_DONE)
 			{
 				SeqStateFlags = SEQSTATE_PLAY;		// If the load is complete, switch to play
-//				timeout_counter = 0;
 				SeqStateAction = 0;
 			}
 			else
@@ -2040,16 +1973,6 @@ void UpdateSeq()
 				}
 
 			}
-
-/*
-			if(CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE)
-			{
-				SeqStateAction = 0;
-				SeqFadeLevel  =  __GlobalSEQvolume;
-				SeqStateAction = SEQ_FADE_DOWN;
-				SeqStateFlags = SEQSTATE_FADE;
-			}
-*/
 
 			break;
 	}

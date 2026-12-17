@@ -96,17 +96,11 @@ static char text_extralife[] = {0x42, 0xeb, 0x00, 0x40, 0x36, -1} ;
 // BUT PUT IT TO 0 FOR THE FINAL SHIP VERSION!!!!!!!
 
 #define THE_BIG_WHOLE_GAME_START_WARP_ID	0		// Start of game
-//#define THE_BIG_WHOLE_GAME_START_WARP_ID		2998	// Longhunter
-//#define THE_BIG_WHOLE_GAME_START_WARP_ID		4999	// Mantis
-//#define THE_BIG_WHOLE_GAME_START_WARP_ID		8997	// Trex
-//#define THE_BIG_WHOLE_GAME_START_WARP_ID		8999	// Campaigner
 
 
 
 #define GetSlowFastSlowBlender(u) GetCosineBlender(u)
 #define GetSlowFastBlender(u) GetCosineBlender(((u)*0.5f)*2.0f)
-//#define	TMOVE_ALLOW_WEAPON_WHILE_CLIMBING	// allows weapon use on cliffs
-//#define	ALLOW_UPSIDEDOWN_UNDERWATER			// allows player to go upside down while under the water
 
 
 float GetFastSlowBlender(float u)
@@ -294,8 +288,6 @@ CTMove *CTMove__CTMove(void)
 	CTurokMovement.CurrentCheckpoint = THE_BIG_WHOLE_GAME_START_WARP_ID	;
 
 	// starting weapon (should be one of the following three weapons that he always has)
-//	CTurokMovement.WeaponSelect				= AI_OBJECT_WEAPON_KNIFE;
-//	CTurokMovement.WeaponSelectIndex			= 0;
 
 	// return pointer to turok movement object
 	return &CTurokMovement;
@@ -433,7 +425,6 @@ void CTMove__NewLifeSetup(CTMove *pThis)
 	pThis->ClimbWeaponRemove			= FALSE;
 
 // REMOVED by Ian - solves problem of dying on cliffs
-//	pThis->WeaponAtStartOfClimb		= -1;
 
 	pThis->WeaponAtStartOfDuck			= -1;
 	pThis->WeaponAtStartOfWaterDive	= -1;
@@ -523,7 +514,6 @@ void CTMove__NewLifeSetup(CTMove *pThis)
 
 	// load correct weapon & animation
 	CTMove__LoadPlayerWeapon(pThis);
-//	pThis->WeaponCount = 20;
 	pThis->WeaponMode = TWEAPONMODE_ON;
 
 	// kill weapon sfx's
@@ -591,11 +581,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	CCollisionInfo2		*pCI = NULL;
 	BYTE						tint[4] = {255, 255, 255, 255};
 	CVector3					vPos ;
-//	static float			ycoor,
-//								ycoorjump = -30000.0;
-//	static char				buffer1[60],
-//								buffer2[60];
-//	static char				ste[80] ;
 
 	vPos.x = AW.Ears.vPos.x;
 	vPos.y = AW.Ears.vPos.y;
@@ -642,9 +627,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	pThis->PrevAntiGrav = pThis->InAntiGrav;
 	pThis->InAntiGrav = CTMove__InAntiGrav(pThis);
 
-//	sprintf(ste, "index %d", pThis->m_WeaponSelectIndex);
-//	COnScreen__AddGameTextWithId(ste, 4);
-
 	// Update music/ambient sounds so that they work during the intro.. otherwise they erm don't.
 	if (pRegionSet)
 	{
@@ -664,17 +646,12 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		else
 			pThis->AmbientSound = REG_AMBIENTNONE;
 
-//		sprintf(ste, "Music ID %d", pThis->MusicID) ;
-//		COnScreen__AddGameTextWithId(ste,32) ;
-
-//		ASSERT(pThis->AmbientSound == REG_AMBIENTNONE);
 	}
 	else
 	{
 
 //		This line was commented out on 12/15/96 By Stephen Broumley.
 //		It stops the music restarting during cinemas and such. Let's hope it doesn't break anything......
-//		pThis->MusicID = 255;
 		pThis->AmbientSound = REG_AMBIENTNONE;
 	}
 
@@ -1168,7 +1145,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 								pThis->WeaponAtStartOfWaterDive = CTMove__GetWeaponAIType(pThis);
 
 							CTMove__RemoveWeaponFromScreen(pThis, pApp);
-							//COnScreen__SetAirMode(&pApp->m_OnScreen, AIRMODE_FADEON) ;
 
 							// Start camera wobble
 							CCamera__TurokGoneBelowWater(pCamera) ;
@@ -1230,7 +1206,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 								// do leaving anti grav chamber sfx
 								if (pThis->PrevMode == TMMODE_SWIMWATER)
 								{
-									//AI_DoSound(&pIns->ah.ih, SOUND_GENERIC_17, 1, 0);
 								}
 							}
 							else
@@ -1580,7 +1555,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			if (pRegionSet->m_dwFlags & (REGFLAG_CHECKPOINT | REGFLAG_SAVEPOINT))
 			{
 				pThis->CurrentCheckpoint = pRegionSet->m_SaveCheckpointID;
-//	 rmonPrintf("touched checkpoint id:%d\n", pThis->CurrentCheckpoint) ;
 			}
 		}
 
@@ -1620,7 +1594,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			{
 				if (CInstanceHdr__IsOnGround(&pIns->ah.ih))
 				{
-					//if (pThis->JustEnteredLockRegion)
 					{
 						switch (pRegionSet->m_PressureID)
 						{
@@ -1653,23 +1626,10 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 								COnScreen__AddGameTextWithId(text_finallevel, 0x81) ;
 								break ;
 
-							//default:
-							//	pThis->JustEnteredLockRegion = TRUE ;
-							//	break ;
 						}
-						//if (txtA)
-						//	txtA->DisplayTime = 40 ;
-						//if (txtB)
-						//	txtB->DisplayTime = 40 ;
-						//if ((txtA) || (txtB))
-						//	pThis->JustEnteredLockRegion = FALSE ;
 					}
 				}
-//				else
-//					pThis->JustEnteredLockRegion = TRUE ;
 			}
-//			else
-//				pThis->JustEnteredLockRegion = TRUE ;
 		}
 
 
@@ -1733,26 +1693,9 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	COnScreen__SetLives(&pApp->m_OnScreen, pThis->Lives);
 	COnScreen__SetTokens(&pApp->m_OnScreen, pThis->Tokens);
 
-//	if (!(pApp->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY))
 		CTMove__UpdateMap(pThis, pApp);
 
 	// modify enemies position ?
-/*	if (pApp->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY)
-	{
-		CTMove__ModifyEnemy(pThis, pApp);
-
-		if (CTControl__IsSelectEnemyPrev(pCTControl))
-			CTMove__ChangeEnemy(pThis, pApp, FALSE);
-
-		else if (CTControl__IsSelectEnemyNext(pCTControl))
-			CTMove__ChangeEnemy(pThis, pApp, TRUE);
-
-		CTMove__MoveEnemy(pThis, pApp, pCTControl);
-
-		if (CTControl__IsGrenadeLauncherFired(pCTControl))
-			CTMove__ResetEnemy(pThis);
-	}
-*/
 
 	// don't allow turoks eyes to get closer than this distance
 	if (pApp->m_YPosOffset<0.5f*SCALING_FACTOR)
@@ -1760,20 +1703,8 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 
 // should be 116.390594
-//	if (pIns && pCamera && (!CCamera__InCinemaMode(pCamera)) )
-//	{
-//		ycoor = pIns->ah.ih.m_vPos.y;
-//		if (ycoorjump < pIns->ah.ih.m_vPos.y)
-//			ycoorjump = pIns->ah.ih.m_vPos.y;
 //
-//		sprintf(buffer1, "%f", ycoor);
-//		sprintf(buffer2, "%f", ycoorjump - ycoor);
 //
-//		COnScreen__AddGameTextWithId(buffer1, 27);
-//		COnScreen__AddGameTextWithId(buffer2, 28);
-//	}
-//		sprintf(buffer1, "%f", pIns->ah.m_vVelocity.y);
-//		COnScreen__AddGameTextWithId(buffer1, 27);
 
 }
 
@@ -1810,8 +1741,6 @@ void CTMove__FlyMode(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl)
 	pThis->RotXPlayer += dm * frame_increment * 2;
 
 	pApp->m_RotXOffset = pThis->RotXPlayer;
-//	pApp->m_RotYOffset = pThis->RotYPlayer;
-//	pApp->m_RotZOffset = pThis->RotZPlayer;
 
 	// initialize current position into desired position before we change it
 	vDesiredPos = pIns->ah.ih.m_vPos;
@@ -1820,13 +1749,9 @@ void CTMove__FlyMode(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl)
 	vDesiredPos = CTMove__ControlFlySideStep(pThis, pApp, pCTControl, vDesiredPos);
 	vDesiredPos = CTMove__ControlFlyUpDown  (pThis, pApp, pCTControl, vDesiredPos);
 
-//	pIns->ah.ih.m_vPos = vDesiredPos;
-//	osSyncPrintf("x:%f y:%f z:%f\n", vDesiredPos.x, vDesiredPos.y, vDesiredPos.z);
 
 
 
-
-//	CAnimInstanceHdr__Collision(&pIns->ah, &pIns->ah.ih.m_pCurrentRegion, &pIns->ah.ih.m_vPos, vDesiredPos, &ci_nocollisionatall, TRUE, TRUE, TRUE, TRUE);
 	pIns->ah.ih.m_vPos = vDesiredPos;
 }
 
@@ -1916,7 +1841,6 @@ void CTMove__GroundMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 		// initialize - digital jump
 		pThis->Mode		         = TMMODE_GRDJUMP;
 
-		//pThis->JumpUpForce		= 0;
 		// jump up force must overpower gravity in order to lift the player at all
 		pThis->JumpUpForce		= ci_player.GravityAcceleration * (-1.0f/FRAME_FPS);
 
@@ -2849,8 +2773,6 @@ void CTMove__GroundRollMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *pC
 	if ( pIns == NULL ) return;
 
 	// turok moves view
-//	pApp->m_RotYOffset = (CTControl__IsLookRight(pCTControl) - CTControl__IsLookLeft(pCTControl))*ANGLE_DTOR( 90)/80;
-//	pApp->m_RotXOffset = (CTControl__IsLookUp   (pCTControl) - CTControl__IsLookDown(pCTControl))*ANGLE_DTOR(-60)/80;
 
 	// turn turok
 	CTMove__Turn ( pThis, pApp, pCTControl );
@@ -2880,7 +2802,6 @@ void CTMove__GroundRollMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *pC
 
 		dm = pThis->HeadZRoll - pThis->HeadZRot;
 		dm = dm / (TTHEAD_ZROLL_SMOOTH*22);
-//		pThis->HeadZRot += dm;
 		if ( pThis->HeadZRoll < 0 )
 			ss = +rs - pThis->SideStepSpeed;
 		else
@@ -2892,7 +2813,6 @@ void CTMove__GroundRollMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *pC
 		// middle of roll
 		dm = pThis->HeadZRoll - pThis->HeadZRot;
 		dm = dm / (TTHEAD_ZROLL_SMOOTH*8);
-//		pThis->HeadZRot += (dm*1.3);
 
 		if ( pThis->HeadZRoll < 0 )
 			ss = +rs - pThis->SideStepSpeed;
@@ -2913,14 +2833,10 @@ void CTMove__GroundRollMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *pC
 		if ( pThis->HeadZRot > 0 )
 		{
 			dm = (0-pThis->HeadZRot) / TTHEAD_ZROT_SMOOTH;
-//			pThis->HeadZRot += dm;
-//			if ( pThis->HeadZRot < 0 ) pThis->HeadZRot = 0;
 		}
 		else if ( pThis->HeadZRot < 0 )
 		{
 			dm = (0-pThis->HeadZRot) / TTHEAD_ZROT_SMOOTH;
-//			pThis->HeadZRot += dm;
-//			if ( pThis->HeadZRot > 0 ) pThis->HeadZRot = 0;
 		}
 
 
@@ -2991,7 +2907,6 @@ void CTMove__GroundJumpNSMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *
 	vDesiredPos = CTMove__ControlMovement ( pThis, pApp, pCTControl, vDesiredPos );
 	CTMove__Turn ( pThis, pApp, pCTControl );
 
-//#define JUMP_SPECIAL		12.402036
 #define JUMP_SPECIAL		14.28292f
 
 	// is jump pressed ?
@@ -3035,10 +2950,7 @@ void CTMove__GroundJumpNSMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *
 	{
 		CAnimInstanceHdr__Collision3(&pIns->ah, vDesiredPos, &ci_player);
 		pThis->pLastCI = &ci_player;
-//		{
 //			// turok has collided with something
-//			TRACE0("Viewer colliding with boundary during jump.\r\n");
-//		}
 	}
 
 
@@ -3084,7 +2996,6 @@ void CTMove__DoRotOffsets(CTMove *pThis, CEngineApp *pApp)
 	pApp->m_RotXOffset -= pThis->GunKickXRot;
 	pApp->m_RotXOffset -= pThis->SpdChgXOffset;
 	pApp->m_RotYOffset -= pThis->HeadYRot;
-//	pApp->m_RotXOffset -= pThis->JumpLookAng;
 	pThis->RotZPlayer -= (-pThis->HeadZRot);
 	pApp->m_YPosOffset += pThis->HeadYPosLand;
 }
@@ -3536,9 +3447,6 @@ BOOL CTMove__WeaponFull (CTMove *pThis, int weapon, BOOL explosive)
 			}
 			break;
 
-//		case AI_OBJECT_WEAPON_SHOCKWAVE:
-//			break;
-
 		case AI_OBJECT_WEAPON_TECHWEAPON2:
 			if (pThis->BackPackFlag)
 			{
@@ -3617,9 +3525,6 @@ int CTMove__WeaponAmmoPercentage(CTMove *pThis, int weapon, BOOL explosive)
 				return ((pThis->RocketAmmo*100) / MAX_ROCKETS_BACKPACK) ;
 			else
 				return ((pThis->RocketAmmo*100) / MAX_ROCKETS) ;
-
-//		case AI_OBJECT_WEAPON_SHOCKWAVE:
-//			break;
 
 		case AI_OBJECT_WEAPON_TECHWEAPON2:
 			if (pThis->BackPackFlag)
@@ -3803,15 +3708,11 @@ int CTMove__GetAmmoOfSelectedWeapon(CTMove *pThis)
 		case AI_OBJECT_WEAPON_SEMIAUTOMATICPISTOL:
 		case AI_OBJECT_WEAPON_ASSAULTRIFLE:
 			return pThis->BulletPool ;
-			//return pThis->SemiAutomaticPistolAmmo;
-			//return pThis->AssaultRifleAmmo;
 
 		case AI_OBJECT_WEAPON_MACHINEGUN:
 		case AI_OBJECT_WEAPON_TECHWEAPON1:
 		case AI_OBJECT_WEAPON_SHOCKWAVE:
 			return pThis->EnergyPool ;
-			//return pThis->MachineGunAmmo;
-			//return pThis->TechWeapon1Ammo;
 
 		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
 		case AI_OBJECT_WEAPON_AUTOMATICSHOTGUN:
@@ -3819,8 +3720,6 @@ int CTMove__GetAmmoOfSelectedWeapon(CTMove *pThis)
 				return pThis->ExpShotgunPool ;
 			else
 				return pThis->ShotgunPool ;
-			//return pThis->RiotShotgunAmmo;
-			//return pThis->AutomaticShotgunAmmo;
 
 		case AI_OBJECT_WEAPON_MINIGUN:
 			return pThis->MiniGunAmmo *4;				// gives player sense of using more bullets than they really are
@@ -3933,15 +3832,6 @@ void CTMove__GetWeaponOffset ( CTMove *pThis, CVector3 *pvVec )
 	pvVec->z = 0;
 
 	// TEMP
-//	if (		(pThis->WeaponMode == TWEAPONMODE_OFF)
-//			||	(pThis->WeaponMode == TWEAPONMODE_STAYOFF) )
-//	{
-//		pvVec->z = 200*SCALING_FACTOR;
-//	}
-//	else
-//	{
-//		pvVec->z = 0;
-//	}
 
 
 	pPlayer = CEngineApp__GetPlayer(GetApp());
@@ -4226,7 +4116,6 @@ BOOL CTMove__SelectWeaponByAIType(CTMove *pThis, int nType, BOOL Reselect)
 			{
 				if (pThis->WeaponSelect != nType || Reselect)
 				{
-					//pThis->WeaponCurrent     = -1;
 					pThis->WeaponSelect      = nType;
 					pThis->WeaponSelectIndex = cnt;
 					pThis->WeaponChanged     = TRUE;
@@ -4278,7 +4167,6 @@ void CTMove__RemoveWeaponFromScreen(CTMove *pThis, CEngineApp *pApp)
 	if (!pPlayer) return;
 
 	// make weapon drop off screen
-	//pThis->WeaponCurrent = -1;
 	pThis->WeaponSelect  = -1;
 	pThis->WeaponSelectIndex = -1;
 	pThis->WeaponChanged     = FALSE;
@@ -4294,29 +4182,14 @@ void CTMove__RemoveWeaponFromScreen(CTMove *pThis, CEngineApp *pApp)
 //
 void CTMove__DoTremorEffectFull(CTMove *pThis, CVector3 vPos, float shake, float ang, float time)
 {
-//	CVector3					vDelta;
-//	float						distanceSquaredOld,
-//								distanceSquaredNew;
-//	CGameObjectInstance	*pPlayer;
 
 
-//	if (pThis->TremorTimer > 0.0)
-//	{
-//		pPlayer = CEngineApp__GetPlayer(GetApp());
 //
 //		// get distance between new tremor & turok's current position
-//		CVector3__Subtract(&vDelta, &vPos, &pPlayer->ah.ih.m_vPos);
-//		distanceSquaredNew = CVector3__MagnitudeSquared(&vDelta);
 //
 //		// get distance between turok & old tremor
-//		CVector3__Subtract(&vDelta, &pThis->vTremorPos, &pPlayer->ah.ih.m_vPos);
-//		distanceSquaredOld = CVector3__MagnitudeSquared(&vDelta);
-//	}
 //
 //	// is newer tremor closer ?
-//	if (		(distanceSquaredNew <= distanceSquaredOld)
-//			||	(pThis->TremorTimer == 0.0) )
-//	{
 		pThis->vTremorPos = vPos;
 		pThis->TremorTimer = time;
 		pThis->TremorTimerMax = time;
@@ -4324,10 +4197,6 @@ void CTMove__DoTremorEffectFull(CTMove *pThis, CVector3 vPos, float shake, float
 		pThis->TremorShake = shake;
 		pThis->TremorZRot = fabs(ang/3);
 
-//		rmonPrintf("tx:%f ty:%f, tz:%f\n", vPos.x, vPos.y, vPos.z);
-//		rmonPrintf("px:%f py:%f, pz:%f\n", pPlayer->ah.ih.m_vPos.x, pPlayer->ah.ih.m_vPos.y, pPlayer->ah.ih.m_vPos.z);
-
-//	}
 }
 
 
@@ -4374,7 +4243,6 @@ void CTMove__UpdateTremorEffect(CTMove *pThis)
 		dz = pThis->vTremorPos.z - pIns->ah.ih.m_vPos.z;
 		distance = sqrt(dx*dx + dz*dz);
 		distance = max(0, ((100*SCALING_FACTOR) - distance));
-//		rmonPrintf("distance:%f\n", distance);
 		shake = shake * distance / (100*SCALING_FACTOR);
 		angle = angle * distance / (100*SCALING_FACTOR);
 		zrot  = zrot  * distance / (100*SCALING_FACTOR);
@@ -4448,7 +4316,6 @@ void CTMove__SpecialEffect(CTMove *pThis, int wfired)
 
 	pPlayer = CEngineApp__GetPlayer(pApp);
 
-	//vPos = CAnimInstanceHdr__GetPosWithGround(&pPlayer->ah);
 	vPos = pPlayer->ah.ih.m_vPos;
 
 	// do weapon special effect
@@ -4722,22 +4589,9 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 
 
 	// auto aim angle thresholds
-//	#define	TMOVE_AUTOAIM_ANGLE_TEKBOW						22
-//	#define	TMOVE_AUTOAIM_ANGLE_SEMIAUTOMATICPISTOL	22
-//	#define	TMOVE_AUTOAIM_ANGLE_TECHWEAPON1				22
 //
-//	#define	TMOVE_AUTOAIM_ANGLE_ASSAULTRIFLE				14
-//	#define	TMOVE_AUTOAIM_ANGLE_RIOTSHOTGUN				14
 //
-//	#define	TMOVE_AUTOAIM_ANGLE_AUTOMATICSHOTGUN		6
-//	#define	TMOVE_AUTOAIM_ANGLE_MINIGUN					6
-//	#define	TMOVE_AUTOAIM_ANGLE_MACHINEGUN				6
-//	#define	TMOVE_AUTOAIM_ANGLE_CHRONOSCEPTER			6
 //
-//	#define	TMOVE_AUTOAIM_ANGLE_GRENADELAUNCHER			1
-//	#define	TMOVE_AUTOAIM_ANGLE_ROCKET						1
-//	#define	TMOVE_AUTOAIM_ANGLE_SHOCKWAVE					1
-//	#define	TMOVE_AUTOAIM_ANGLE_TECHWEAPON2				1
 
 	#define	TMOVE_AUTOAIM_ANGLE_TEKBOW						18
 	#define	TMOVE_AUTOAIM_ANGLE_SEMIAUTOMATICPISTOL	18
@@ -5511,17 +5365,6 @@ void CTMove__UpdateRunWalkToggle(CTMove *pThis, CTControl *pCTControl)
 void CTMove__UpdateSwimBurstToggle(CTMove *pThis, CTControl *pCTControl)
 {
 	// is player changing swim/burst mode ?
-/*	if (  (CTControl__IsBurstSwimToggle(pCTControl)) )
-	{
-		pThis->SwimBurstToggle = ~pThis->SwimBurstToggle;
-		COnScreen__SetSwimBurstIcon(&GetApp()->m_OnScreen, pThis->SwimBurstToggle ? ONSCRN_BURST_ICON : ONSCRN_SWIM_ICON);
-		if (    (pThis->SwimBurstToggle)
-			  && (pThis->BurstTimer > TMOVE_BURST_END_TIME) )
-		{
-			pThis->BurstTimer = 0.0f;
-		}
-	}
-*/
 }
 
 
@@ -6261,20 +6104,6 @@ void CTMove__UnderwaterOxygen(CTMove *pThis, CEngineApp *pApp)
 
 
 //	// turok making death sounds  - drowning ?
-//	if (pThis->OxygenOut)
-//	{
-//		pThis->OutOfAirSfxTimer += frame_increment*(1.0/FRAME_FPS);
-//		if (pThis->OutOfAirSfxTimer >= TMOVE_OUTOFAIR_SFX_TIMER)
-//		{
-//			pThis->OutOfAirSfxTimer -= TMOVE_OUTOFAIR_SFX_TIMER;
-//			n = RANDOM(2);
-//			switch (n)
-//			{
-//				case 0:	AI_DoSound(&pIns->ah.ih, SOUND_GENERIC_14, 1, 0);		break;
-//				case 1:	AI_DoSound(&pIns->ah.ih, SOUND_GENERIC_15, 1, 0);		break;
-//			}
-//		}
-//	}
 }
 
 
@@ -6291,7 +6120,6 @@ float CTMove__GetOxygenStatus(CTMove *pThis)
 		oxy = 1.0f;
 	else
 		oxy = min(1.0f, val/TMOVE_OXYGEN_DISPLAY_TIMER);
-//		oxy = min(1.0, pThis->Oxygen/TMOVE_OXYGEN_AIRGULP_TIMER);
 
 
 	return (1.0f-oxy);
@@ -6550,9 +6378,6 @@ void CTMove__SetClimbCamera(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 		ang = pThis->ActualRotYPlayer + ANGLE_DTOR(200);
 		pThis->ActualRotYPlayer -= CTControl__IsClimbLookLeft(pCTControl)*ang/80;
 
-//		pThis->ActualRotYPlayer  = CTControl__IsClimbLookRight(pCTControl)*ANGLE_DTOR( 270)/80;
-//		pThis->ActualRotYPlayer += CTControl__IsClimbLookLeft (pCTControl)*ANGLE_DTOR(-100)/80;
-
 		// make head tilt down as player looks left or right
 		ang  = ANGLE_RTOD(pThis->ActualRotYPlayer);
 		if (ang < -110) ang = -110;
@@ -6584,7 +6409,6 @@ void CTMove__ClimbingMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCon
 {
 	CGameObjectInstance		*pIns;
 	CVector3						vDesiredPos;
-//	float							prevY;
 
 
 	// get instance pointer to turok
@@ -6592,28 +6416,12 @@ void CTMove__ClimbingMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCon
 	if (pIns == NULL) return;
 
 	// initialize current position into desired position before we change it
-//	vDesiredPos = pIns->ah.ih.m_vPos;
-//	prevY = vDesiredPos.y;
 
 	// update movement of turok
 	vDesiredPos = CTMove__ControlClimbMovement(pThis, pApp, pCTControl, pIns->ah.ih.m_vPos);
 	CAnimInstanceHdr__Collision3(&pIns->ah, vDesiredPos, &ci_player);
 	pThis->pLastCI = &ci_player;
 
-/*
-	// move turok into cliff so he can't sidestep off (if we're not climbing)
-	if (fabs(pThis->MoveSpeed) <= 0.2f)// && (!pThis->OnLadder))
-	{
-		pIns->ah.ih.m_vPos.y = prevY;
-		vDesiredPos = pIns->ah.ih.m_vPos;
-		vDesiredPos = CTMove__ClimbMoveIntoCliff(pThis, pApp, pCTControl, vDesiredPos);
-		CAnimInstanceHdr__Collision3(&pIns->ah, vDesiredPos, &ci_player_climbing_sidestep_character);
-		pThis->pLastCI = &ci_player_climbing_sidestep_character;
-
-		pIns->ah.ih.m_vPos.y = prevY;
-		vDesiredPos = pIns->ah.ih.m_vPos;
-	}
-*/
 }
 
 
@@ -6623,8 +6431,6 @@ void CTMove__ClimbingMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCon
 CVector3 CTMove__ControlClimbMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos)
 {
 	vDesiredPos = CTMove__ControlCliffUpDown  (pThis, pApp, pCTControl, vDesiredPos);
-//	if (!pThis->OnLadder)
-//		vDesiredPos = CTMove__ControlClimbSideStep(pThis, pApp, pCTControl, vDesiredPos);
 
 
 	return vDesiredPos;
@@ -6769,33 +6575,6 @@ CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *
 	}
 
 	// turok moving down
-/*	if (resf==0 && pThis->OnLadder)
-	{
-		resb = CTControl__IsClimbDown(pCTControl);
-		if (    (resb < 0)
-			  && (!pThis->ClimbOneHand)
-			  && (!CTControl__IsClimbLeft(pCTControl))
-			  && (!CTControl__IsClimbRight(pCTControl)) )
-		{
-			pThis->ClimbOneHand = TRUE;
-			pThis->Time1 = 0;
-			pThis->ClimbCameraWobble = TRUE;
-
-			if (pThis->ClimbHand)
-				AI_DoSound(&pIns->ah.ih, SOUND_GENERIC_23,  1, 0);
-			else
-				AI_DoSound(&pIns->ah.ih, SOUND_GENERIC_24,  1, 0);
-
-			if (pThis->ClimbWeaponRemove)
-			{
-				CTMove__RemoveWeaponFromScreen(pThis, pApp);
-				pThis->ClimbWeaponRemove = FALSE;
-			}
-		}
-		else
-			resb = 0;
-	}
-	else*/
 		resb = 0;
 
 #ifdef TMOVE_ALLOW_WEAPON_WHILE_CLIMBING
@@ -6947,7 +6726,6 @@ CVector3 CTMove__ControlClimbSideStep(CTMove *pThis, CEngineApp *pApp, CTControl
 
 
 #define	TMOVE_MAX_CLIMB_SIDESTEP_SPEED				(0.5f*SCALING_FACTOR)
-//#define	TMOVE_MAX_CLIMB_SIDESTEP_SPEED				(0*SCALING_FACTOR)
 #define	TMOVE_CLIMB_SIDESTEP_SPEED_SMOOTH			8
 #define	TMOVE_CLIMB_SIDESTEP_SPEED_STOP_SMOOTH		4
 #define	TMOVE_CLIMB_SIDESTEP_LEFT_ANG					ANGLE_DTOR(-65)
@@ -7037,26 +6815,8 @@ void CTMove__DoDucking(CTMove *pThis, CEngineApp *pApp)
 
 
 //	// if big turok cheat mode is on - do not allow ducking
-//	if (GetApp()->m_dwCheatFlags & CHEATFLAG_BIGTUROKMODE)
-//	{
-//		ci_player.dwFlags											&= (~COLLISIONFLAG_DUCKING);
-//		ci_playerunderwater.dwFlags							&= (~COLLISIONFLAG_DUCKING);
-//		ci_playeronwatersurface.dwFlags						&= (~COLLISIONFLAG_DUCKING);
-//		ci_player_climbing_sidestep_character.dwFlags	&= (~COLLISIONFLAG_DUCKING);
-//		pThis->JumpAllowed = TRUE;
-//		return;
-//	}
 //	// is tiny turok cheat mode is on - allow ducking without ducking
-//	else if (GetApp()->m_dwCheatFlags & CHEATFLAG_TINYTUROKMODE)
-//	{
 //		// player is ducked down - they may enter a ducking region
-//		ci_player.dwFlags											|= COLLISIONFLAG_DUCKING;
-//		ci_playerunderwater.dwFlags							|= COLLISIONFLAG_DUCKING;
-//		ci_playeronwatersurface.dwFlags						|= COLLISIONFLAG_DUCKING;
-//		ci_player_climbing_sidestep_character.dwFlags	|= COLLISIONFLAG_DUCKING;
-//		pThis->JumpAllowed = TRUE;
-//		return;
-//	}
 
 	// get ducking state
 	duckFlag = CEngineApp__GetPlayerDuckStatus(pApp);
@@ -7349,14 +7109,12 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 			{
 				// player is holding map toggle button down - move map around using map control functions
 				pThis->MapScrolling = TRUE;
-//				rmonPrintf("map is on : holding map button in\n");
 			}
 			else
 			{
 				// map is not on - bring it on & player is holding map button
 				pThis->MapToggle = TRUE;
 				pThis->MapScrolling = TRUE;
-//				rmonPrintf("map is now on : holding map button\n");
 			}
 		}
 	}
@@ -7376,20 +7134,11 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 			else
 				pThis->MapToggle = TRUE;
 
-//			if (pThis->MapToggle)
-//				rmonPrintf("map toggled on\n");
-//			else
-//				rmonPrintf("map toggled off\n");
 		}
 		else
 		{
 			// player let got of holding map button
 			pThis->MapScrolling = FALSE;
-
-//			if (pThis->MapToggle)
-//				rmonPrintf("map is on : player stopped moving the map\n");
-//			else
-//				rmonPrintf("map is off : player stopped moving the map\n");
 
 		}
 
@@ -7490,7 +7239,6 @@ void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 		if (pApp->m_MapStatus != MAP_NULL)
 			pApp->m_MapStatus = MAP_FADEDOWN ;
 
-//		pApp->m_MapMode = FALSE;
 		pThis->RealMapOffsetX = 0.0f;
 		pThis->RealMapOffsetZ = 0.0f;
 		pThis->MapOffsetX = 0.0f;
@@ -7519,42 +7267,6 @@ BOOL CTMove__IsClimbing(CTMove *pThis)
 //
 BOOL CTMove__ClearWeaponZBuffer(CTMove *pThis)
 {
-/*	CGameRegion				*pRegion;
-	CVector3					vCurrent,
-								vDesired,
-								vCurrentPos;
-	CGameObjectInstance	*pTurok;
-	float						sinRotY,
-								cosRotY;
-
-
-	ASSERT(cache_is_valid);
-
-	pTurok = CEngineApp__GetPlayer(GetApp());
-	if (!pTurok)
-		return TRUE;
-
-	pRegion = pTurok->ah.ih.m_pCurrentRegion;
-
-	sinRotY = sin(pTurok->m_RotY + ANGLE_PI);
-	cosRotY = cos(pTurok->m_RotY + ANGLE_PI);
-
-	vCurrent = pTurok->ah.ih.m_vPos;
-	vCurrent.y += 0.8f*pTurok->ah.ih.m_pEA->m_CollisionHeight;
-
-	// test for straight infront of turok
-	vCurrentPos = vCurrent;
-	vDesired = vCurrent;
-	vDesired.x += (6*SCALING_FACTOR)*sinRotY;
-	vDesired.z += (6*SCALING_FACTOR)*cosRotY;
-
-	if (CAnimInstanceHdr__Collision(&pTurok->ah, &pRegion, &vCurrentPos, vDesired, &ci_movetest, FALSE, TRUE, TRUE, TRUE))
-		return TRUE;
-
-
-
-	return FALSE;
-*/
 	return TRUE;
 }
 
@@ -7563,195 +7275,6 @@ BOOL CTMove__ClearWeaponZBuffer(CTMove *pThis)
 
 // modify enemy
 //
-/*
-int CTMove__ModifyEnemy(CTMove *pThis, CEngineApp *pApp)
-{
-	int						nInsts,
-								i,
-								iCurrent = -1;
-	CGameObjectInstance	*pPlayer,
-								*pInstance,
-								*pCurrent = NULL;
-
-
-	nInsts = pApp->m_Scene.m_nActiveAnimInstances;
-	pPlayer = CEngineApp__GetPlayer(pApp) ;
-
-	for (i=0; i<nInsts; i++)
-	{
-		pInstance = GetApp()->m_Scene.m_pActiveAnimInstances[i];
-
-		if (		(!CGameObjectInstance__IsDevice(pInstance))
-				&& (pInstance != pPlayer) )
-		{
-			pCurrent = pInstance;
-			iCurrent = i;
-			if (pCurrent == pThis->pModifyEnemy)
-				break;
-		}
-	}
-
-	if (i == nInsts)
-	{
-		pThis->pModifyEnemy = pCurrent;
-	}
-
-	return iCurrent;
-}
-
-
-// change enemy
-// TRUE = next
-// FALSE = previous
-//
-void CTMove__ChangeEnemy(CTMove *pThis, CEngineApp *pApp, BOOL Direction)
-{
-	int						index,
-								nInsts;
-	CGameObjectInstance	*pPlayer,
-								*pInstance;
-
-
-	index = CTMove__ModifyEnemy(pThis, pApp);
-	if (index == -1)
-		return;
-
-
-	nInsts = pApp->m_Scene.m_nActiveAnimInstances;
-	pPlayer = CEngineApp__GetPlayer(pApp);
-
-	do
-	{
-		if (Direction)
-		{
-			index++;
-			if (index >= nInsts)
-				index = 0;
-		}
-		else
-		{
-			index--;
-			if (index<0)
-				index = nInsts-1;
-		}
-
-		pInstance = GetApp()->m_Scene.m_pActiveAnimInstances[index];
-		if (pInstance == pThis->pModifyEnemy)
-			break;
-
-	} while (		(CGameObjectInstance__IsDevice(pInstance))
-					|| (pInstance == pPlayer) );
-
-
-	pThis->pModifyEnemy = pInstance;
-}
-
-
-
-// move enemy
-//
-
-void CTMove__MoveEnemy(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl)
-{
-	float						sinRotY,
-								cosRotY,
-								sinSideY,
-								cosSideY;
-	CVector3					vDesiredPos;
-	CGameObjectInstance	*pInstance;
-
-
-	pInstance = pThis->pModifyEnemy;
-	if (!pInstance)
-		return;
-
-	// rotate enemy left
-	if (CTControl__IsEnemyRotLeft(pCTControl))
-	{
-		pInstance->m_RotY -= ANGLE_DTOR(0.25f);
-		NormalizeRotation(&pInstance->m_RotY);
-	}
-	// rotate enemy right
-	if (CTControl__IsEnemyRotRight(pCTControl))
-	{
-		pInstance->m_RotY += ANGLE_DTOR(0.25f);
-		NormalizeRotation(&pInstance->m_RotY);
-	}
-
-	// calculate sin & cos for straight ahead direction
-	sinRotY = sin(pInstance->m_RotY + ANGLE_PI);
-	cosRotY = cos(pInstance->m_RotY + ANGLE_PI);
-
-	// calculate sin & cos for side stepping right direction
-	sinSideY = sin(pInstance->m_RotY - ANGLE_PI/2);
-	cosSideY = cos(pInstance->m_RotY - ANGLE_PI/2);
-
-	vDesiredPos = AI_GetPos(pInstance);
-
-	// move enemy forward
-	if (CTControl__IsEnemyForward(pCTControl))
-	{
-		vDesiredPos.x += (0.25f*SCALING_FACTOR)*sinRotY;
-		vDesiredPos.z += (0.25f*SCALING_FACTOR)*cosRotY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.x += (0.25f*SCALING_FACTOR)*sinRotY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.z += (0.25f*SCALING_FACTOR)*cosRotY;
-	}
-	// move enemy backward
-	if (CTControl__IsEnemyBackward(pCTControl))
-	{
-		vDesiredPos.x -= (0.25f*SCALING_FACTOR)*sinRotY;
-		vDesiredPos.z -= (0.25f*SCALING_FACTOR)*cosRotY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.x -= (0.25f*SCALING_FACTOR)*sinRotY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.z -= (0.25f*SCALING_FACTOR)*cosRotY;
-	}
-	// move enemy left
-	if (CTControl__IsEnemyLeft(pCTControl))
-	{
-		vDesiredPos.x -= (0.25f*SCALING_FACTOR)*sinSideY;
-		vDesiredPos.z -= (0.25f*SCALING_FACTOR)*cosSideY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.x -= (0.25f*SCALING_FACTOR)*sinSideY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.z -= (0.25f*SCALING_FACTOR)*cosSideY;
-	}
-	// move enemy right
-	if (CTControl__IsEnemyRight(pCTControl))
-	{
-		vDesiredPos.x += (0.25f*SCALING_FACTOR)*sinSideY;
-		vDesiredPos.z += (0.25f*SCALING_FACTOR)*cosSideY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.x += (0.25f*SCALING_FACTOR)*sinSideY;
-		AI_GetDyn(pInstance)->m_vLeashCoor.z += (0.25f*SCALING_FACTOR)*cosSideY;
-	}
-
-	CAnimInstanceHdr__Collision3(&pInstance->ah, vDesiredPos, &ci_character);
-	pThis->pLastCI = &ci_character;
-}
-
-
-
-// reset enemy position
-//
-void CTMove__ResetEnemy(CTMove *pThis)
-{
-	CGameObjectInstance	*pInstance;
-	CVector3					vDesiredPos;
-	int						nAnim;
-
-
-	pInstance = pThis->pModifyEnemy;
-	if (pInstance)
-	{
-		vDesiredPos = AI_GetDyn(pInstance)->m_vLeashCoor;
-		CAnimInstanceHdr__Collision3(&pInstance->ah, vDesiredPos, &ci_raycast);
-		pThis->pLastCI = &ci_raycast;
-
-		CAIDynamic__ResetInteractiveAnim(AI_GetDyn(pInstance), AI_GetEA(pInstance));
-
-		AI_GetDyn(pInstance)->m_dwStatusFlags |= AI_WAITFOR_CYCLE;
-		nAnim = AI_GetEA(pInstance)->m_InteractiveAnim - 1 + AI_ANIM_INTERACTIVE_ANIMATION1;
-		AI_SetDesiredAnim(pInstance, nAnim, TRUE);
-		CGameObjectInstance__RestartAnim(pInstance);
-	}
-}
-*/
 
 
 // reset drawn weapons

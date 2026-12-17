@@ -554,7 +554,6 @@ void Longhunt_Update(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 												    AI_OBJECT_PICKUP_KEY5, vPos,vPos,pRegion,0) ;
 	}
 
-//	enemy_speed_scaler = 0.25 ;
 	// Update action AI
 	Longhunt_UpdateAction(pThis, pLonghunt) ;
 
@@ -585,8 +584,6 @@ void Longhunt_Update(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 
 
 	// No interruptions on blends!
-//	if (CGameObjectInstance__IsBlending(pThis))
-//		return ;
 
 
 	// Call update function if there is one
@@ -940,8 +937,6 @@ void Longhunt_Code_WAIT_FOR_START(CGameObjectInstance *pThis, CLonghunt *pLonghu
 	CGameObjectInstance *pTurok = CEngineApp__GetPlayer(GetApp()) ;
 	CGameRegion	*pRegion ;
 	CVector3		vPos ;
-
-//	osSyncPrintf("SwitchesOn:%d\r\n", GetApp()->m_BossVars.m_SwitchesOn) ;
 
 #if MAKE_LONGHUNT_START_REGARDLESS_OF_HUMVEES
 
@@ -1405,7 +1400,6 @@ void Longhunt_Setup_DEATH(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 	GetApp()->m_BossFlags |= BOSS_FLAG_LONGHUNTER_FORCEFIELD_GONE ;
 
 	// tell the engine that the main boss for this level is dead
-	//BOSS_LevelComplete() ;
 
 	CCamera__SetObjectToTrack(&GetApp()->m_Camera, pThis) ;
 	CPickupMonitor__Deactivate(&GetApp()->m_Scene.m_PickupMonitor) ;
@@ -1468,7 +1462,6 @@ int CGameObjectInstance__GetLonghunterModelIndex(CGameObjectInstance *pThis, int
 {
 	switch(nNode)
 	{
-		// Right hand (with gun)
 		case 18:
 			return (pThis->m_pBoss->m_Mode == LONGHUNT_DEATH_MODE) ;
 

@@ -120,7 +120,6 @@ void CHashTable__InitHashTable(CHashTable *pThis, UINT nHashSize, BOOL bAllocNow
 
 	if (bAllocNow)
 	{
-		//m_pHashTable = new CAssoc* [nHashSize];
 		pThis->m_pHashTable = (CAssoc**) ALLOCTOP(sizeof(CAssoc*) * nHashSize);
 
 		memset(pThis->m_pHashTable, 0, sizeof(CAssoc*) * nHashSize);
@@ -176,9 +175,6 @@ CAssoc* CHashTable__NewAssoc(CHashTable *pThis)
 
 	pAssoc->key = pAssoc->value = NULL;
 
-	//memset(&pAssoc->key, 0, sizeof(void*));
-	//memset(&pAssoc->value, 0, sizeof(void*));
-
 	return pAssoc;
 }
 
@@ -190,7 +186,6 @@ void CHashTable__FreeAssoc(CHashTable *pThis, CAssoc *pAssoc)
 }
 
 CAssoc* CHashTable__GetAssocAt(CHashTable *pThis, void* key, UINT *pnHash)
-// find association (or return NULL)
 {
 	CAssoc *pAssoc;
 

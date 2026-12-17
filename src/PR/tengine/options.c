@@ -97,8 +97,6 @@ static char	text_levelicons[] = {"level icons"};
 static char	text_control_left[] = {"linksh<nder"};		//a.
 static char	text_control_right[] = {"rechtsh<nder"};	//a.
 
-//static char	text_blood_off[] = {"kein blut"};
-//static char	text_blood_red[] = {"rotes blut"};
 //static char	text_blood_green[] = {"gr/nes blut"};		//u.
 
 static char	text_musicvolume[] = {"musik lautst<rke"};	//a.
@@ -460,7 +458,6 @@ void COptions__Construct(COptions *pThis)
 	// Setup default selection
 	pThis->m_Selection = 0 ;
 
-//	if (pThis->m_Mode == OPTIONS_NULL)
 		pThis->m_Alpha = 0 ;
 
 	pThis->m_Mode = OPTIONS_FADEUP ;
@@ -475,7 +472,6 @@ void COptions__Construct(COptions *pThis)
 INT32 COptions__Update(COptions *pThis)
 {
 	float				delta ;
-//	float				VolChange;
 	INT32				ReturnValue = -1 ;
 
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
@@ -546,9 +542,6 @@ INT32 COptions__Update(COptions *pThis)
 
 				GetApp()->m_ActualMusicVolume = ((float)pThis->m_MusicVolume / 255.0);
 
-//				VolChange = pThis->m_MusicVolume/255.0;
-//				__GlobalSEQvolume = (INT16)(VolChange * MAX_SEQ_VOL);
-//				alCSPSetVol(seqp, __GlobalSEQvolume);
 				// update music vol
 
 			break ;
@@ -563,8 +556,6 @@ INT32 COptions__Update(COptions *pThis)
 					pThis->m_SFXVolume = 255;
 
 				GetApp()->m_ActualSFXVolume = ((float)pThis->m_SFXVolume / 255.0);
-
-//				__GlobalSFXscalar = pThis->m_SFXVolume/255.0;
 
 				// update sfx vol
 			break ;
@@ -734,8 +725,6 @@ INT32 COptions__Update(COptions *pThis)
 #endif
 		else if (ReturnValue == OPTIONS_EXIT)
 		{
-//			GetApp()->m_Pause.m_MusicVolume = GetApp()->m_ActualMusicVolume;
-//			GetApp()->m_Pause.m_SFXVolume = GetApp()->m_ActualSFXVolume;
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 			/* persist the g_cfg-backed settings (resolution, fullscreen, draw distance, …) once on menu close.
 			 * A pending DESKTOP request has been applied by now, so g_cfg_win_w/h holds the resolved dims. */
@@ -750,24 +739,7 @@ INT32 COptions__Update(COptions *pThis)
 			ReturnValue = -1 ;
 
 		// do corresponding action
-//		switch (ReturnValue)
-//		{
-//			case OPTIONS_LOAD:
-//				ReturnValue = -1 ;
-//				pThis->m_Mode = OPTIONS_FADEDOWN ;
 
-//				CLoad__Construct(&GetApp()->m_Load, pThis->m_pCTControl) ;
-//				GetApp()->m_bLoad = TRUE ;
-//				break ;
-
-//			case OPTIONS_SAVE:
-//				ReturnValue = -1 ;
-//				pThis->m_Mode = OPTIONS_FADEDOWN ;
-
-//				CSave__Construct(&GetApp()->m_Save, pThis->m_pCTControl) ;
-//				GetApp()->m_bSave = TRUE ;
-//				break ;
-//		}
 	}
 
 	return ReturnValue ;
@@ -1157,8 +1129,6 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 	int		i, y ;
 	int		slidex, slidey ;
 	int		x1 ;
-//	float		slider_yoff ;
-//	float		slider_scale ;
 
 	// update fade status
 	switch (pThis->m_Mode)
@@ -1289,8 +1259,6 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 				y += options[i].Spacing ;
 
-				//if (i == pThis->m_Selection)
-				//	COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 			}
 
 
@@ -1309,12 +1277,6 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 												(C16BitGraphic *)BarOverlay,
 												x1, slidey+5) ;
 			// slider
-			//slider_scale = 0.8 + (0.2*sin((float)slidex * M_PI / 118)) ;
-			//slider_yoff = (((C16BitGraphic *)SliderOverlay)->m_Height * slider_scale) / 2 ;
-			//COnScreen__Draw16BitScaledGraphic(ppDLP,
-			//									(C16BitGraphic *)SliderOverlay,
-			//									x1+slidex+2, slidey-slider_yoff+12,
-			//									slider_scale, slider_scale) ;
 			COnScreen__Draw16BitGraphic(ppDLP,
 												(C16BitGraphic *)SliderOverlay,
 												x1+slidex+2, slidey-3) ;
@@ -1415,19 +1377,6 @@ char *keyoptions[]=
 	text_exit
 } ;
 
-/*int ConvertKey(int BitKey)
-{
-	int	count = 0;
-
-	while (BitKey != 0)
-	{
-		if (BitKey & 1)
-			count++ ;
-		BitKey >>= 1 ;
-	}
-	return count ;
-}
-*/
 /////////////////////////////////////////////////////////////////////////////
 // Functions
 /////////////////////////////////////////////////////////////////////////////

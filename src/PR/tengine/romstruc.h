@@ -115,10 +115,6 @@ float				CGameRegion__GetHillAngle(CGameRegion *pThis,
 													  float StartX, float StartZ,
 													  float EndX, float EndZ);
 BOOL				CGameRegion__InRegion(CGameRegion *pThis, float X, float Z);
-//CGameRegion*	CGameRegion__CanEnter(CGameRegion *pCurrent, CVector3 *pvCurrent, float CompareHeight, float RotY,
-//												 int nDesiredEdge, CVector3 *pvDesired,
-//												 BOOL MoveUpLedges, BOOL MoveDownLedges, BOOL EnterWater, BOOL ExitWater,
-//												 struct CCollisionInfo_t *pCI);
 DWORD				CGameRegion__GetGroundMaterial(CGameRegion *pThis);
 DWORD				CGameRegion__GetWallMaterial(CGameRegion *pThis);
 BOOL				CGameRegion__GetGroundIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
@@ -214,110 +210,6 @@ void 			CGameGridBounds__TakeFromROMGridBounds(CGameGridBounds *pThis, CROMGridB
 
 /////////////////////////////////////////////////////////////////////////////
 
-//struct CInstanceHdr_t;
-//enum EWallCollisionType { WALL_STICK, WALL_SLIDE, WALL_SLIDE_AND_BOUNCE, WALL_REDIRECT, WALL_BOUNCE };
-//enum EInstCollisionType { INSTANCE_STICK, INSTANCE_SLIDE, INSTANCE_NOCOLLISION };
-//enum EMoveTestType { MOVETEST_LOOKING, MOVETEST_AVOIDANCE, MOVETEST_MOVEMENT };
-
-/*
-// wall collision types
-#define	WALL_STICK			0
-#define	WALL_SLIDE			1
-#define	WALL_SLIDEBOUNCE	2
-#define	WALL_REDIRECT		3
-#define	WALL_BOUNCE			4
-#define	WALL_NOCOLLISION	5
-
-
-// instance collision types
-#define	INSTANCE_NOCOLLISION		0
-#define	INSTANCE_STICK				1
-#define	INSTANCE_SLIDE				2
-#define	INSTANCE_GREASE			3
-
-// ground collision types
-//#define	GROUND_NOCOLLISION		0
-//#define	GROUND_STICK				1
-//#define	GROUND_SLIDE				2
-
-#define COLLISIONFLAG_BOUNCEOFFGROUND				(1 << 0)
-#define COLLISIONFLAG_CANCLIMB						(1 << 1)
-#define COLLISIONFLAG_UPDATEVELOCITY				(1 << 2)
-#define COLLISIONFLAG_IGNOREDEAD						(1 << 3)
-#define COLLISIONFLAG_USEWALLRADIUS					(1 << 4)
-#define COLLISIONFLAG_SMALLWALLRADIUS				(1 << 5)
-#define COLLISIONFLAG_PREVENTOSC						(1 << 6)
-#define COLLISIONFLAG_NOHILLSLOWDOWN				(1 << 7)
-#define COLLISIONFLAG_WATERCOLLISION				(1 << 8)
-#define COLLISIONFLAG_NOGROUNDMOVEMENT				(1 << 9)
-#define COLLISIONFLAG_MOVETHROUGHDOORS				(1 << 10)
-#define COLLISIONFLAG_PICKUPCOLLISION				(1 << 11)
-#define COLLISIONFLAG_CANCLIMBCLIMBABLE			(1 << 12)
-#define COLLISIONFLAG_CLIFFONLY						(1 << 13)
-#define COLLISIONFLAG_STICKTOGROUND					(1 << 14)
-#define COLLISIONFLAG_DUCKING							(1 << 15)
-#define COLLISIONFLAG_CANENTERRESTRICTEDAREA		(1 << 16)
-#define COLLISIONFLAG_NOFLOORCOLLISION				(1 << 17)
-#define COLLISIONFLAG_AVOIDPRESSUREPLATE			(1 << 18)
-
-
-//#define COLLISIONFLAG_AVOIDWATER						(1 << 17)
-
-
-typedef struct CCollisionInfo_t
-{
-// input
-	DWORD 							m_WallBehavior,
-										m_InstanceBehavior,
-										m_dwFlags;
-	float								m_GravityAcceleration,	// in ft/sec^2
-										m_BounceReturnEnergy,	// 1.0 means perfectly elastic collision
-										m_GroundFriction,			// 0.0 means no friction, 1.0 means 100% friction
-										m_AirFriction,
-										m_WaterFriction;
-// output
-	BOOL								m_WallCollision;
-	CVector3							m_vWallCollisionPos;
-	CGameRegion						*m_pWallCollisionRegion;
-	int								m_nWallCollisionEdge;
-
-	struct CInstanceHdr_t		*m_pInstanceCollision;
-	CVector3							m_vInstanceCollisionPos;
-
-#define GROUNDCOLLISION_NONE		0
-#define GROUNDCOLLISION_GROUND	1
-#define GROUNDCOLLISION_CEILING	2
-	int								m_GroundCollision;
-	CVector3							m_vGroundCollisionPos;
-	CGameRegion						*m_pGroundCollisionRegion;
-
-	BOOL								m_WaterCollision;
-	CVector3							m_vWaterCollisionPos;
-	CGameRegion						*m_pWaterCollisionRegion;
-
-	CVector3							m_vCollisionVelocity;
-} CCollisionInfo;
-
-// CCollisionInfo operations
-/////////////////////////////////////////////////////////////////////////////
-
-void		CCollisionInfo__SetPlayerDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetNoCollisionAtAllDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetPlayerUnderwaterDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetPlayerAntiGravDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetPlayerOnWaterSurfaceDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetCharacterDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetParticleDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetPickupDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetUnderwaterCharacterDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetUnderwaterCharacterDeadDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetUnderwaterCharacterFloatDeadDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetUnderwaterClimbingCharacterDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetMovementTestDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetNearRegionTestDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetPlayerClimbingSideStepCharacterDefaults(CCollisionInfo *pThis);
-void		CCollisionInfo__SetFlyingCharacterDefaults(CCollisionInfo *pThis);
-*/
 /////////////////////////////////////////////////////////////////////////////
 
 #define I_STATIC		0
@@ -363,7 +255,6 @@ typedef struct CAnimInstanceHdr_t
 	CInstanceHdr		ih;
 
 	CVector3				m_vVelocity;
-							//m_vPrevBackoff;
 } CAnimInstanceHdr;
 
 // CAnimInstanceHdr operations
@@ -627,7 +518,6 @@ typedef struct CGameObjectInstance_t
 								*m_rpObjectIndexAddress;
 */
 
-	//CCartCache				*m_pCache;
 	short						m_nAnims,
 								m_nDesiredAnim;
 	CBoundsRect				m_BoundsRect;
@@ -726,17 +616,6 @@ void 		CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis
 #define  CGameObjectInstance__SetGone(pThis) ((pThis)->m_dwFlags |= ANIM_INSTANCE_GONE)
 #define  CGameObjectInstance__SetNotGone(pThis) ((pThis)->m_dwFlags &= ~ANIM_INSTANCE_GONE)
 
-/*
-// didn't work
-#define	CGameObjectInstance__IsFirstBlendFrame(pThis) ((pThis)->m_dwFlags & ANIM_INSTANCE_FIRSTBLENDFR)
-#define  CGameObjectInstance__SetFirstBlendFrame(pThis) ((pThis)->m_dwFlags |= ANIM_INSTANCE_FIRSTBLENDFR)
-#define  CGameObjectInstance__SetNotFirstBlendFrame(pThis) ((pThis)->m_dwFlags &= ~ANIM_INSTANCE_FIRSTBLENDFR)
-
-#define	CGameObjectInstance__IsBlendingToRight(pThis) ((pThis)->m_dwFlags & ANIM_INSTANCE_BLENDTORIGHT)
-#define  CGameObjectInstance__SetBlendingToRight(pThis) ((pThis)->m_dwFlags |= ANIM_INSTANCE_BLENDTORIGHT)
-#define  CGameObjectInstance__SetNotBlendingToRight(pThis) ((pThis)->m_dwFlags &= ~ANIM_INSTANCE_BLENDTORIGHT)
-*/
-
 #define	CGameObjectInstance__IsDevice(pThis) ((pThis)->m_dwFlags & ANIM_INSTANCE_DEVICE)
 #define	CGameObjectInstance__HasTransparency(pThis) ((pThis)->m_dwFlags & ANIM_INSTANCE_TRANSPARENCY)
 
@@ -802,8 +681,6 @@ void     CGameGeometryInfo__TakeFromROMGeometryInfo(CGameGeometryInfo *pThis, CR
 typedef struct CROMInitialOrientation_t
 {
    CVector3		m_vPos;
-	//CQuatern    m_qRot;
-	//SF			m_PosX, m_PosY, m_PosZ, m_unused;
 	INT16		m_RotX, m_RotY, m_RotZ, m_RotT;
 } CROMInitialOrientation;
 
@@ -825,7 +702,6 @@ typedef struct CROMNodeIndex_t
 
 typedef struct CRotFrame_t
 {
-   //CQuatern    m_qRot;
 	INT16		x, y, z, t;
 } CRotFrame;
 
@@ -1094,10 +970,6 @@ typedef struct CROMEnvelope_t
 						m_StartFactor, m_EndFactor;
 	WORD				m_nDuration, m_EnvStartTime;
 
-//	float				m_MaxValue,
-//						m_StartFactor, m_EndFactor;
-//	DWORD				m_nDuration, m_EnvStartTime;
-
 } CROMEnvelope;
 
 ///////////////////////////////////////////////////////////////////////////
@@ -1114,17 +986,6 @@ typedef struct CROMSoundElement_t
 	BYTE				m_RadioVolume,
 						unused2;
 
-//	DWORD				m_nSampleNum,
-//						m_nDelayTime,
-//						m_Priority,
-//						m_dwFlags,
-//						m_Probability;
-//	CROMEnvelope	m_Volume,
-//						m_Pitch;
-//	BYTE				m_RadioVolume,
-//						unused2,
-//						unused3,
-//						unused4;
 } CROMSoundElement;
 
 // CROMSoundElement operations

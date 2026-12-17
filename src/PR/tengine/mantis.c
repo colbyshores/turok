@@ -184,7 +184,6 @@ void Mantis_Code_CINEMA(CGameObjectInstance *pThis, CMantis *pMantis) ;
 
 
 // Special fx lights
-//Lights1	MantisLight ;
 
 
 // Mantis itself
@@ -635,7 +634,6 @@ CBoss *Mantis_Initialise(CGameObjectInstance *pThis)
 
 	// Setup mantis vars
 	pMantis->m_pStageInfo = MantisStageInfo ;
-//	pMantis->m_pStageInfo = &MantisStageInfo[3] ;
 	pMantis->m_FlySpitTotal = 0 ;
 	pMantis->m_Boss.m_Stage = 0 ;
 	Mantis_SetupStageInfo(pThis, pMantis, pMantis->m_pStageInfo) ;
@@ -731,7 +729,6 @@ void CCollisionInfo__SetMantisCollisionDefaults(CCollisionInfo2 *pThis)
 *****************************************************************************/
 void Mantis_SetupStageInfo(CGameObjectInstance *pThis, CMantis *pMantis, CMantisStageInfo *Info)
 {
-//	CInstanceHdr	*pOrigin = (CInstanceHdr *)pThis ;
 
 	pMantis->m_FloorAttackScript.m_pStart =
 	pMantis->m_FloorAttackScript.m_pCurrent = Info->pFloorAttackScript ;
@@ -760,8 +757,6 @@ void Mantis_SetupStageInfo(CGameObjectInstance *pThis, CMantis *pMantis, CMantis
 
 //	// Start pillars moving out of the ground?
 //	// SENDS OUT ID 64 - MAKE SURE WALLS HAVE THIS ID!!!!!
-//	if (pMantis->m_Boss.m_Stage == 3)
-//		AI_Event_Dispatcher(pOrigin, pOrigin, AI_MEVENT_PRESSUREPLATE, pOrigin->m_pEA->m_dwSpecies, pOrigin->m_vPos, 64);
 }
 
 
@@ -794,10 +789,6 @@ void Mantis_SetupStageInfo(CGameObjectInstance *pThis, CMantis *pMantis, CMantis
 void Mantis_Update(CGameObjectInstance *pThis, CMantis *pMantis)
 {
 //	rmonPrintf("Wall At Left Side:%d    Wall At Right Side:%d\r\n",
-//				  Mantis_WallAtLeftSide(pThis, pMantis),
-//				  Mantis_WallAtRightSide(pThis, pMantis)) ;
-
-//	rmonPrintf("Wall Collision: %d\r\n", pMantis->m_Boss.m_pCollisionInfo->m_WallCollision) ;
 
 
 	// Update wall collision radius to stop mantis poking through walls
@@ -963,8 +954,6 @@ void Mantis_UpdateAnimSpeed(CGameObjectInstance *pThis, CMantis *pMantis)
 	{
 		case MANTIS_JUMP_FLOOR_A_MODE:
 		case MANTIS_JUMP_FLOOR_C_MODE:
-//		case MANTIS_JUMP_FLOOR_TO_CEILING_MODE:
-//		case MANTIS_JUMP_CEILING_TO_FLOOR_MODE:
 		case MANTIS_EXPLODE_FLOOR_BACK_MODE:
 		case MANTIS_EXPLODE_FLOOR_FRONT_MODE:
 		case MANTIS_EXPLODE_FLOOR_LEFT_MODE:
@@ -1568,7 +1557,6 @@ BOOL Mantis_WallAtSide(CGameObjectInstance *pThis, CMantis *pMantis, FLOAT Dir)
 	FLOAT		Angle ;
 	FLOAT		WallAngle1, WallAngle2, WallAngle3 ;
 
-	//	CCollisionInfo *pCollisionInfo = pMantis->m_Boss.m_pCollisionInfo ;
 	CCollisionInfo2 *pCollisionInfo = &ci_movetest ;
 	Angle = pThis->m_RotY + Dir ;
 
@@ -1944,7 +1932,6 @@ void Mantis_CheckForCollapsingWall(CGameObjectInstance *pThis, CMantis *pMantis)
 	{
 
 		pMantis->m_WallCollapseTime += frame_increment ;
-//		if (pMantis->m_WallCollapseTime >= SECONDS_TO_FRAMES(0.10))
 		{
 			pMantis->m_WallCollapseTime = 0 ;
 
@@ -1977,7 +1964,6 @@ void Mantis_CheckForCollapsingWall(CGameObjectInstance *pThis, CMantis *pMantis)
 void Mantis_StartGlow(CGameObjectInstance *pThis, CMantis *pMantis, INT16 Count)
 {
 	// Only glow if mantis is attacking
-//	CSpecialFx__StartScript(&pMantis->m_SpecialFx, pMantis->m_pStageInfo->pAttackGlowFx) ;
 }
 
 
@@ -2170,9 +2156,6 @@ void Mantis_Setup_FloorAttack(CGameObjectInstance *pThis, CMantis *pMantis)
 		// Glow on rage!
 		CSpecialFx__StartScript(&pMantis->m_SpecialFx, pMantis->m_pStageInfo->pAttackGlowFx) ;
 
-//		if (pMantis->m_Boss.m_Mode == MANTIS_RAGE_FLOOR_MODE)
-//			Mantis_SetupMode(pThis, MANTIS_VICTORY_IDLE_FLOOR_MODE) ;
-//		else
 			Mantis_SetupMode(pThis, MANTIS_RAGE_FLOOR_MODE) ;
 	}
 	else
@@ -2392,7 +2375,6 @@ void Mantis_Hover(CGameObjectInstance *pThis, CMantis *pMantis)
 	pMantis->m_FlyTime += ANGLE_DTOR(360/20) * frame_increment ;
 
  	// Dampen vel
-//	BOSS_GetVel(pThis).y -= BOSS_GetVel(pThis).y / 32 ;
 }
 
 void Mantis_Setup_JUMP_FLOOR_A(CGameObjectInstance *pThis, CMantis *pMantis)
@@ -2427,7 +2409,6 @@ void Mantis_Setup_JUMP_FLOOR_B(CGameObjectInstance *pThis, CMantis *pMantis)
 	pMantis->m_Boss.m_Mode = MANTIS_JUMP_FLOOR_B_MODE ;
 
 	// Give a bit of y vel
-//	BOSS_GetVel(pThis).y = BOSS_GetPos(pThis).y - pMantis->m_Boss.m_LastPos.y ;
 }
 
 void Mantis_Code_JUMP_FLOOR_B(CGameObjectInstance *pThis, CMantis *pMantis)
@@ -2625,7 +2606,6 @@ void Mantis_Code_JumpToWallA(CGameObjectInstance *pThis, CMantis *pMantis)
 	else
 	// Anim finished?
 	if (pMantis->m_Boss.m_AnimPlayed)
-//	if (pThis->m_asCurrent.m_cFrame >= (pThis->m_asCurrent.m_nFrames - 5))
 		Mantis_SetupMode(pThis, pMantis->m_Boss.m_Mode + 1) ;
 }
 

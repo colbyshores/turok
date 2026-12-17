@@ -600,7 +600,6 @@ void CParticle__Construct(CParticle *pThis)
 	pThis->ah.ih.m_pEA = &particle_attributes;
 	pThis->ah.ih.m_Type = I_PARTICLE;
 	pThis->m_dwFlags = 0;
-	//pThis->ah.m_vPrevBackoff.x = pThis->ah.m_vPrevBackoff.y = pThis->ah.m_vPrevBackoff.z = 0;
 }
 
 void CParticle__Delete(CParticle *pThis)
@@ -823,7 +822,6 @@ void CParticle__SpawnWaterSurfaceCollision(CParticle *pThis, int nType)
 
 CParticle*				CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priority);
 void						CParticleSystem__DeallocateParticleByPriority(CParticleSystem *pThis, BYTE Priority);
-//CROMParticleEffect*	CParticleSystem__LookupEffectType(CParticleSystem *pThis, int nType);
 CParticle*				CParticleSystem__FindMatchingSource(CParticleSystem *pThis,
 																		   CInstanceHdr *pSource,
 																		   CROMParticleEffect *pEffect /*=NULL*/);
@@ -867,8 +865,6 @@ void CParticleSystem__Construct(CParticleSystem *pThis)
 			case 0:
 				pV->v.ob[0] = -1;
 				pV->v.ob[1] = 1;
-				//pV->v.tc[0] = 64*(1 << 6);
-				//pV->v.tc[1] = 64*(1 << 6);
 				pV->v.tc[0] = 64*(1 << 7);
 				pV->v.tc[1] = 64*(1 << 7);
 				break;
@@ -876,7 +872,6 @@ void CParticleSystem__Construct(CParticleSystem *pThis)
 				pV->v.ob[0] = 1;
 				pV->v.ob[1] = 1;
 				pV->v.tc[0] = 0;
-				//pV->v.tc[1] = 64*(1 << 6);
 				pV->v.tc[1] = 64*(1 << 7);
 				break;
 			case 2:
@@ -888,7 +883,6 @@ void CParticleSystem__Construct(CParticleSystem *pThis)
 			case 3:
 				pV->v.ob[0] = -1;
 				pV->v.ob[1] = -1;
-				//pV->v.tc[0] = 64*(1 << 6);
 				pV->v.tc[0] = 64*(1 << 7);
 				pV->v.tc[1] = 0;
 				break;
@@ -915,31 +909,6 @@ void CParticleSystem__Construct(CParticleSystem *pThis)
 
 void CParticleSystem__DeallocateParticleByPriority(CParticleSystem *pThis, BYTE Priority)
 {
-/*
-	CParticle	*pParticle, *pLowestPriorityParticle;
-	BYTE			lowestPriority;
-
-	lowestPriority = 100;
-	pLowestPriorityParticle = NULL;
-
-	pParticle = pThis->m_pActiveTail;
-	while (pParticle)
-	{
-		if (pParticle->m_pEffect->m_Priority < lowestPriority)
-		{
-			lowestPriority = pParticle->m_pEffect->m_Priority;
-			pLowestPriorityParticle = pParticle;
-
-			if (lowestPriority == 0)
-				break;
-		}
-
-		pParticle = pParticle->m_pLast;
-	}
-
-	if (pLowestPriorityParticle && (lowestPriority <= Priority))
-		CParticleSystem__DeallocateParticle(pThis, pLowestPriorityParticle);
-*/
 
 // /*
 	CParticle	*pParticle;
@@ -956,11 +925,6 @@ void CParticleSystem__DeallocateParticleByPriority(CParticleSystem *pThis, BYTE 
 		pParticle = pParticle->m_pLast;
 	}
 // */
-/*
-	ASSERT(pThis->m_pActiveTail);
-	CParticleSystem__DeallocateParticle(pThis, pThis->m_pActiveTail);
-	ASSERT(pThis->m_pFreeHead);
-*/
 }
 
 CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priority)
@@ -970,9 +934,6 @@ CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priori
 	if (!pThis->m_pFreeHead)
 	{
 
-		//CParticleSystem__DeallocateParticle(pThis, pThis->m_pActiveTail);
-
-		//rmonPrintf("Stealing oldest particle\n");
 		CParticleSystem__DeallocateParticleByPriority(pThis, Priority);
 	}
 
@@ -1009,47 +970,6 @@ CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priori
 
 void CParticleSystem__AddParticleToDrawList(CParticleSystem *pThis, CParticle *pParticle)
 {
-/*
-	CGameObjectInstance	*pPlayer;
-	CVector3					vDelta;
-	CParticle				*pCurrent, *pNext;
-
-	ASSERT(pParticle);
-
-	pPlayer = CEngineApp__GetPlayer(GetApp());
-	CVector3__Subtract(&vDelta, &pParticle->ah.ih.m_vPos, &pPlayer->ah.ih.m_vPos);
-	pParticle->m_DistanceSquared = CVector3__MagnitudeSquared(&vDelta);
-
-	pCurrent = NULL;
-	pNext = pThis->m_pDrawHead;
-	while (pNext)
-	{
-		if (pNext->m_DistanceSquared < pParticle->m_DistanceSquared)
-			break;
-
-		pCurrent = pNext;
-		pNext = pNext->m_pDrawNext;
-	}
-
-	if (pCurrent)
-	{
-		// add after pCurrent
-		pParticle->m_pDrawNext = pCurrent->m_pDrawNext;
-		if (pCurrent->m_pDrawNext)
-			pCurrent->m_pDrawNext->m_pDrawLast = pParticle;
-		pParticle->m_pDrawLast = pCurrent;
-		pCurrent->m_pDrawNext = pParticle;
-	}
-	else
-	{
-		// add to head of list
-		if (pThis->m_pDrawHead)
-			pThis->m_pDrawHead->m_pDrawLast = pParticle;
-		pParticle->m_pDrawNext = pThis->m_pDrawHead;
-		pThis->m_pDrawHead = pParticle;
-		pParticle->m_pDrawLast = NULL;
-	}
-*/
 
 	CGameObjectInstance	*pPlayer;
 	CVector3					vDelta;
@@ -1069,7 +989,6 @@ void CParticleSystem__AddParticleToDrawList(CParticleSystem *pThis, CParticle *p
 	pMatch = pThis->m_pDrawHead;
 	while (pMatch)
 	{
-//		if (pMatch->ah.ih.m_nObjType == pParticle->ah.ih.m_nObjType)
 		if (pMatch->m_pEffect == pParticle->m_pEffect)
 			break;
 
@@ -1084,7 +1003,6 @@ void CParticleSystem__AddParticleToDrawList(CParticleSystem *pThis, CParticle *p
 		pNext = pMatch;
 		while (pNext)
 		{
-			//if (		(pNext->ah.ih.m_nObjType != pParticle->ah.ih.m_nObjType)
 			if (		(pNext->m_pEffect != pParticle->m_pEffect)
 					|| (pNext->m_DistanceSquared < pParticle->m_DistanceSquared) )
 			{
@@ -1372,14 +1290,6 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 	if (!(pThis->m_pceParticleEffects && pThis->m_pceTextureSetsIndex))
 		return;
 
-/*
-	// TEMP
-	if (nType == PARTICLE_TYPE_ARROW)
-//		nType = PARTICLE_TYPE_ARROWEXPLOSIVE ;
-		nType = PARTICLE_TYPE_GENERIC220 ;
-	// TEMP
-*/
-
 	CIndexedSet__ConstructFromRawData(&isParticleEffects,
 												 CCacheEntry__GetData(pThis->m_pceParticleEffects),
 												 FALSE);
@@ -1595,13 +1505,6 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 							}
 
 							// delay velocity ?
-//							pParticle->m_nVelocityDelay = pEffect->m_nVelocityDelay;
-//							if (pParticle->m_nVelocityDelay)
-//							{
-//								pParticle->ah.m_vVelocity.x = pParticle->ah.m_vVelocity.y = pParticle->ah.m_vVelocity.z = 0;
-//							}
-//							else
-//							{
 								// Check for starting swoosh
 								CParticle__CheckForStartingSwoosh(pParticle) ;
 
@@ -1609,7 +1512,6 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 								// set particle velocity with no velocity delay
 								CVector3__MultScaler(&pParticle->ah.m_vVelocity, &vDirection,
 															SF2FLOAT(pEffect->m_Velocity) + CParticle__GetRandomFloat(SF2FLOAT(pEffect->m_VelocityRandom)));
-//							}
 
 							if (pEffect->m_dwFlags & PARTICLE_BEHAVIOR_ADDSOURCEVELOCITY)
 								CVector3__Add(&pParticle->ah.m_vVelocity, &pParticle->ah.m_vVelocity, &vBaseVelocity);
@@ -1697,11 +1599,6 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 							if (pEffect->m_dwFlags & PARTICLE_BEHAVIOR_BOUNCEONLYONCE)
 								pCI->dwFlags |= COLLISIONFLAG_ENDONBOUNCE;
 
-							//if (pEffect->m_dwFlags & PARTICLE_BEHAVIOR_RETAINVELOCITY)
-							//	pCI->m_dwFlags &= ~COLLISIONFLAG_UPDATEVELOCITY;
-							//else
-							//	pCI->m_dwFlags |= COLLISIONFLAG_UPDATEVELOCITY;
-
 							if (pEffect->m_Visibility != PARTICLE_VISIBLE_INVISIBLE)
 								CParticleSystem__AddParticleToDrawList(pThis, pParticle);
 
@@ -1776,7 +1673,6 @@ void CParticleSystem__DetonateGrenade(CParticleSystem *pThis)
 	pParticle = pThis->m_pActiveTail;
 	while (pParticle)
 	{
-		//if ((pParticle->ah.ih.m_nObjType == PARTICLE_TYPE_GRENADE)  && (pParticle->m_nFrames < 0))
 		if (pParticle->ah.ih.m_nObjType == PARTICLE_TYPE_GRENADE)
 		{
 			pParticle->m_cFrame = pParticle->m_nFrames;
@@ -1797,7 +1693,6 @@ void CParticleSystem__DetonateAllGrenades(CParticleSystem *pThis)
 	pParticle = pThis->m_pActiveTail;
 	while (pParticle)
 	{
-		//if ((pParticle->ah.ih.m_nObjType == PARTICLE_TYPE_GRENADE)  && (pParticle->m_nFrames < 0))
 		if (pParticle->ah.ih.m_nObjType == PARTICLE_TYPE_GRENADE)
 		{
 			time += 2;
@@ -1896,7 +1791,6 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 
 	for (cEffect=0; cEffect<nEffects; cEffect++)
 		effects[cEffect].m_pImpact = &impacts[(int) effects[cEffect].m_pImpact];
-		//effects[cEffect]->m_pImpact = &impacts[(int) effects[cEffect]->m_pImpact];
 
 	CIndexedSet__Destruct(&isParticleEffects);
 	CUnindexedSet__Destruct(&usParticles);
@@ -2014,19 +1908,12 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 		}
 
 
-		//if (cloud_sparkle)
-		//{
-		//	gDPSetAlphaCompare((*ppDLP)++, G_AC_NONE);
-		//	cloud_sparkle = FALSE ;
-	  	//}
 	}
 }
 
 // process impact collision here
 void CParticle__Advance(CParticle *pThis)
 {
-	//CMtxF			mfRot;
-	//CVector3		vDirection, vRotDir;
 	float			newSize;
 
 	if (pThis->m_cFrame < 0)
@@ -2056,7 +1943,6 @@ void CParticle__Advance(CParticle *pThis)
 
 	if ((GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE) == 0)
 	{
-	//	pThis->m_Rotation += (SF2FLOAT(pThis->m_pEffect->m_RotationInc)*frame_increment);
 		pThis->m_Rotation += (pThis->m_RotationInc * frame_increment);
 	}
 
@@ -2077,26 +1963,12 @@ void CParticle__Advance(CParticle *pThis)
 		v_particle_glare_pos = pThis->ah.ih.m_vPos;
 
 	// velocity delay ?
-//	if (pThis->m_nVelocityDelay)
-//	{
-//		if (--pThis->m_nVelocityDelay == 0)
-//		{
 //			// Check for starting swoosh
-//			CParticle__CheckForStartingSwoosh(pThis) ;
 //
-//			vDirection.x = SF2FLOAT(pThis->m_pEffect->m_DirectionX);
-//			vDirection.y = SF2FLOAT(pThis->m_pEffect->m_DirectionY);
-//			vDirection.z = SF2FLOAT(pThis->m_pEffect->m_DirectionZ);
 //
 //			// TEMP - vDirection needs to rotate as turok changes view direction
-//			CMtxF__VectorMult(mfRot, &vDirection, &vRotDir);
-//			vDirection = CVector3__RandomizeDirection(&vRotDir, SF2FLOAT(pThis->m_pEffect->m_DirectionSpray));
 //
 //			// set particle velocity with no velocity delay
-//			CVector3__MultScaler(&pThis->ah.m_vVelocity, &vDirection,
-//										SF2FLOAT(pThis->m_pEffect->m_Velocity) + CParticle__GetRandomFloat(SF2FLOAT(pThis->m_pEffect->m_VelocityRandom)));
-//		}
-//	}
 
 	// collision
 	if (pThis->m_CI.pWaterCollisionRegion)
@@ -2729,10 +2601,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	}
 	else
 	{
-		//if (pThis->m_pEffect->m_FpsVelThreshold)
-		//	rmonPrintf("fps:%f\n", Fps);
 
-		//cAnimFrame = pThis->m_cFrame*pThis->m_FPS*(1.0/FRAME_FPS);
 		cAnimFrame = pThis->m_cFramePos;
 		cUseFrame[0] = (int) cAnimFrame;
 
@@ -2869,11 +2738,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	}
 	else if ((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_INTERSECTION) && (pThis->m_pEffect->m_Alignment != PARTICLE_ALIGN_AUTO))
 	{
-		//if (cloud_sparkle)
-		//{
-		//	gDPSetAlphaCompare((*ppDLP)++, G_AC_NONE);
-		//	cloud_sparkle = FALSE ;
-		//}
 		CGeometry__SetRenderMode(ppDLP, G_RM_ZB_XLU_DECAL__G_RM_ZB_XLU_DECAL2);
 	}
 	else
@@ -2881,18 +2745,12 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_SPARKLE)
 		{
 			// cloud sparkle
-			//cloud_sparkle = TRUE ;
 			CGeometry__SetRenderMode(ppDLP, RM_ROB_ZB_PCL_SURF_BLEND1__RM_ROB_ZB_PCL_SURF_BLEND2);
 		}
 		else
 		{
 			if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_ZBUFFER)
 			{
-				//if (cloud_sparkle)
-				//{
-				//	gDPSetAlphaCompare((*ppDLP)++, G_AC_NONE);
-				//	cloud_sparkle = FALSE ;
-				//}
 
 				if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 					CGeometry__SetRenderMode(ppDLP, G_RM_AA_ZB_TEX_EDGE__G_RM_AA_ZB_TEX_EDGE2);
@@ -2902,11 +2760,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			}
 			else
 			{
-				//if (cloud_sparkle)
-				//{
-				// 	gDPSetAlphaCompare((*ppDLP)++, G_AC_NONE);
-				//	cloud_sparkle = FALSE ;
-				//}
 
 				if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 					CGeometry__SetRenderMode(ppDLP, G_RM_AA_TEX_EDGE__G_RM_AA_TEX_EDGE2);
@@ -2952,28 +2805,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 
 	if (crossfade)
 	{
-/*
-		totalSprite = alpha/255.0f;
-
-
-		fTemp = totalSprite*fraction;
-		denom = 1 - fTemp;
-		if (denom == 0)
-		{
-			if (fraction == 0)
-				alphaValues[0] = 255;
-			else
-				alphaValues[0] = 0;
-		}
-		else
-		{
-			alphaValues[0] = max(0, min(255, 255*(totalSprite - fTemp)/denom));
-		}
-
-		alphaValues[1] = max(0, min(255, 255*fTemp));
-*/
-		//alphaValues[0] = max(0, min(255, 255*cos(fraction*(ANGLE_PI/2))));
-		//alphaValues[1] = max(0, min(255, 255*cos((1-fraction)*(ANGLE_PI/2))));
 
 		alphaValues[0] = max(0, min(255, alpha*(1-fraction)));
 		alphaValues[1] = max(0, min(255, alpha*fraction));
@@ -3130,36 +2961,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	if (pThis->m_ActiveSwooshes)
 		CFxSystem__CheckForAddingParticleSwooshEdge(&GetApp()->m_FxSystem, pThis, &CParticle__GetOrientationMatrix(pThis)) ;
 
-/*
-	CMtxF__VectorMult4x4(GetApp()->m_mfProjection, &pThis->ah.ih.m_vPos, &vProj);
-
-
-	vProj.x = (vProj.x * (SCREEN_WD/2)) + (SCREEN_WD/2);
-	vProj.y = (vProj.y * -(SCREEN_HT/2)) + (SCREEN_HT/2);
-
-
-	gDPPipeSync((*ppDLP)++);
-
-	gDPSetRenderMode((*ppDLP)++,
-							G_RM_CLD_SURF,
-							G_RM_CLD_SURF2);
-
-	gDPSetCombineMode((*ppDLP)++,
-							G_CC_PRIMITIVE,
-							G_CC_PRIMITIVE);
-
-	gDPSetPrimColor((*ppDLP)++,
-						 256, 256,				// LOD stuff
-						 255, 0, 0,
-						 128);
-
-	gDPScisFillRectangle((*ppDLP)++,
-								(int) vProj.x, (int) vProj.y,
-								(int) (vProj.x + 10), (int) (vProj.y + 10));
-
-
-	CGeometry__ResetDrawModes();
-*/
 }
 
 

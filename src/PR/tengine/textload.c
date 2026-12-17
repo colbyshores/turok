@@ -46,8 +46,6 @@ void CTextureLoader__InvalidateTextureCache()
 #endif
 	rp_current_textureset = NULL;
 #ifdef PLATFORM_PORT
-	/* GBI-free S2: the HAL's current native texture is derived from the same cache state;
-	 * drop it so a reload re-decodes instead of reusing a stale handle. */
 	{ extern TGfxTex g_turok_native_tex; g_turok_native_tex = TGFX_NULL; }
 #endif
 }

@@ -4,21 +4,6 @@
 //	ADPCM.H
 //*****************************************************************************
 
-/*
-#define	DEBUG	1
-
-#if DEBUG
-#define	ASSERT(x) {if(!(x)){printf("ASSERTION FAILED: File '%s' Line %d\n", __FILE__, __LINE__) ; exit (EXIT_FAILURE) ; }}
-#define	DB(x) printf x
-#else
-#define	ASSERT(x)
-#define	DB(x)
-#endif
-
-#define	FALSE	0
-#define	TRUE	1
-*/
-
 //*****************************************************************************
 //	Defines
 //*****************************************************************************

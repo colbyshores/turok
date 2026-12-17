@@ -16,14 +16,7 @@ _Static_assert(CARTCACHE_CACHEENTRY_COUNT >= MEMORY_POOL_SIZE / 2048,
 					"cart.h: one cache entry per 2 KB of pool, so the pool fills before the entry table");
 #endif
 
-//extern WORD Propack_Unpack(RNC_fileptr, BYTE *OutputBuffer);
-
 // TEMP
-
-//DWORD FixAlignment(DWORD Size, DWORD Alignment)
-//{
-//	return (Size + (Alignment - 1)) & ~(Alignment - 1);
-//}
 
 /////////////////////////////////////////////////////////////////////////////
 // CIndexedSet
@@ -276,116 +269,6 @@ void CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL Cop
 
 ///////////////////////////////////////////////////////////////////////////////////
 
-/*
-void AddBlocks(CIndexedSet& Set)
-{
-   char *blocks[] = { "[block_a]", "[block_b   ]", "[bl_c]", "[block_d]" };
-   for(int i=0; i<4; i++)
-      Set.AddBlock(blocks[i], strlen(blocks[i])+1);
-}
-void PrintContents(CIndexedSet& Set)
-{
-   int nBlocks = Set.GetBlockCount();
-   printf("There are %d blocks\n\n", nBlocks);
-
-   for (int i=0; i<nBlocks; i++)
-   {
-      DWORD length;
-      char *data = (char*) Set.GetBlock(i, &length);
-      printf("Block %d: %s\nlength: %d\n", i, data, length);
-   }
-}
-
-void AddBlocks(CUnindexedSet& Set)
-{
-   for(DWORD i=0; i<4; i++)
-      Set.AddBlock(&i, sizeof(DWORD));
-}
-void PrintContents(CUnindexedSet& Set)
-{
-   DWORD *pData = (DWORD*) Set.GetBasePtr();
-   for (int i=0; i<4; i++)
-      printf("Block %d: %d\n", i, pData[i]);
-}
-
-int main(int argc, char *argv[], char *envp[])
-{
-   {
-      CIndexedSet romtest;
-
-      AddBlocks(romtest);
-
-      romtest.WriteToFile("test.bin");
-      romtest.ReadFromFile("test.bin");
-
-      PrintContents(romtest);
-   }
-
-   printf("\n\n");
-
-   {
-      CUnindexedSet romtest2;
-
-      AddBlocks(romtest2);
-
-      romtest2.WriteToFile("test2.bin");
-      romtest2.ReadFromFile("test2.bin");
-
-      PrintContents(romtest2);
-   }
-
-   // wait for key
-   char buffer[1000];
-   gets(buffer);
-
-   return 0;
-}
-*/
-
-/*
-// CCartCache Utility
-/////////////////////////////////////////////////////////////////////////////
-
-void* CCartCache__BestAlloc(DWORD Size);
-
-void* CCartCache__BestAlloc(DWORD Size)
-{
-#ifdef COMPRESS_MEMORY
-
-	void *pData;
-
-	pData = ALLOC(Size);
-
-	if (pData)
-	{
-		if (BlockBelowFreeChunk(pData))
-		{
-			// use bottom allocation if block is compressed
-			return pData;
-		}
-		else
-		{
-			// otherwise alloc off top of heap
-			// (data will be compressed later)
-
-			DEALLOC(pData);
-
-			return ALLOCTOP(Size);
-		}
-	}
-	else
-	{
-		return NULL;
-	}
-
-#else
-
-	return ALLOC(Size);
-
-#endif
-}
-*/
-
 // CCartCache implelementation (gives CCacheEntry friend access)
 /////////////////////////////////////////////////////////////////////////////
 
@@ -423,7 +306,6 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 {
 	void *pNewData;
 
-	//pNewData = CCartCache__BestAlloc(NewSize);
 	CCacheEntry__ResetAge(pThis);		// don't discard self
 	pNewData = CCartCache__Alloc(pThis->m_pOwner, NewSize, AllocTop);
 
@@ -432,7 +314,6 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 	}
 	else
 	{
-		//ASSERT(FALSE);
 	}
 
 	return pNewData;
@@ -591,7 +472,6 @@ void CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry)
 
 BOOL CCartCache__DiscardCacheEntry(CCartCache *pThis)
 {
-	//CCartCache__PrintMemory(pThis);
 
 	if (!pThis->m_pCacheTail)
 	{
@@ -635,7 +515,6 @@ void* CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop)
 			if (!CCartCache__DiscardCacheEntry(pThis))
 			{
 				CCartCache__MemoryDump(pThis);
-				//ASSERT(FALSE);
 
 				return NULL;
 			}
@@ -653,32 +532,6 @@ void* CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop)
 
 CCacheEntry* CCartCache__AllocCacheEntry(CCartCache *pThis)
 {
-/*
-	CCacheEntry *pEntry;
-
-	if (pThis->m_pCacheFreeHead)
-	{
-		pEntry = pThis->m_pCacheFreeHead;
-
-		pThis->m_pCacheFreeHead = pThis->m_pCacheFreeHead->m_pNextFree;
-
-		ASSERT(pEntry->m_Allocated == CACHEENTRY_UNALLOCATED);
-		pEntry->m_Allocated = CACHEENTRY_ALLOCATED;
-		pEntry->m_pOwner = pThis;
-		pEntry->m_LastAccessed = frame_number;
-
-#ifdef TRACE_MEM
-		TRACE("Cache: Allocated cache entry: %x.\r\n", pEntry);
-#endif
-		return pEntry;
-	}
-	else
-	{
-		TRACE0("Cache: WARNING - Could not allocate cache entry.\r\n");
-		ASSERT(FALSE);
-		return NULL;
-	}
-*/
 	CCacheEntry *pEntry;
 
 	if (!pThis->m_pCacheFreeHead)
@@ -688,7 +541,6 @@ CCacheEntry* CCartCache__AllocCacheEntry(CCartCache *pThis)
 		}
 		else
 		{
-			//ASSERT(FALSE);
 			return NULL;
 		}
 	}
@@ -728,7 +580,6 @@ CNotifyEntry* CCartCache__AllocNotifyEntry(CCartCache *pThis)
 	}
 	else
 	{
-		//ASSERT(FALSE);
 		return NULL;
 	}
 }
@@ -859,23 +710,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 				BrokenUpDMA(pData,
 								(ROMAddress*) ((DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK),
 								rLength);
-/*
-				//rmonPrintf("----  rpRequestAddress:%x, rLength:%x, pData:%x\r\n", rpRequestAddress, rLength, pData);
-
-				//memset(pData, 0, rLength);
-
-				osWritebackDCache(pData, rLength);
-				osInvalDCache(dynamic_memory_pool, MEMORY_POOL_SIZE);
-
-				osPiStartDma(&dmaIOMessageBuf, OS_MESG_PRI_NORMAL, OS_READ,
-								 (DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK, pData, rLength,
-								 &dmaMessageQ);
-
-				// wait for DMA to finish
-				osRecvMesg(&dmaMessageQ, NULL, OS_MESG_BLOCK);
-				osInvalDCache(pData, rLength);
-*/
-//				romcpy(pData, (DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK, rLength);
 				CCartCache__BlockReceived(pThis, rpRequestAddress, rLength, pData);
 			}
 		}
@@ -883,7 +717,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
    else
    {
       // ??
-      //pCacheEntry->ResetAge();
 #ifdef PLATFORM_PORT
 		/* PORT: a hit hands the entry to the caller, so it has to count as used this frame. Left
 		 * at its old age it can still be the cache tail, and the caller's NEXT request, on a miss,
@@ -973,7 +806,6 @@ void CCartCache__BlockReceived(CCartCache *pThis,
 		pCacheEntry->m_DataLength	= rLength;
       pCacheEntry->m_InHashTable = TRUE;
 		pCacheEntry->m_Compressed	= FALSE;
-		//CCacheEntry__ResetAge(pCacheEntry);
 
       // add to cache hash table
       CHashTable__SetAt(&pThis->m_HashTable, rpRequestedAddress, pCacheEntry);
@@ -1077,42 +909,6 @@ void CCartCache__BlockReceived(CCartCache *pThis,
 	}
 	HWI_ZONE_END(blk);
 }
-
-/*
-void CCartCache__AgeEntries(CCartCache *pThis)
-{
-	CCacheEntry *pCacheEntry,
-					*pDeleteEntry;
-
-	// TEST
-	//return;
-
-	pCacheEntry = pThis->m_pCacheHead;
-   while (pCacheEntry)
-   {
-		// delete entry if reached discard age, or age == 2 and block has been compressed
-		// TEST
-		if ((pCacheEntry->m_Age == pThis->m_DiscardAge) || ((pCacheEntry->m_Age == 2) && pCacheEntry->m_Compressed))
-		//if ((pCacheEntry->m_Age == pThis->m_DiscardAge) && (!pCacheEntry->m_Compressed))
-      {
-
-         pDeleteEntry = pCacheEntry;
-
-         // move on to next entry
-         pCacheEntry = pCacheEntry->m_pNext;
-
-         CCartCache__DeleteCacheEntry(pThis, pDeleteEntry);
-      }
-      else
-      {
-         pCacheEntry->m_Age++;
-
-         // move on to next entry
-         pCacheEntry = pCacheEntry->m_pNext;
-      }
-   }
-}
-*/
 
 void CCartCache__DeleteNotifyEntry(CCartCache *pThis, CNotifyEntry *pNotify)
 {
@@ -1265,33 +1061,6 @@ CCacheEntry* CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry
 
 void CCartCache__PrintMemory(CCartCache *pThis)
 {
-/*
-	CCacheEntry *pLastLowest;
-
-	pLastLowest = NULL;
-
-	TRACE0("\r\n-----------------------\r\n");
-	PrintLowestFree();
-	TRACE0("\r\n-----------------------\r\n");
-
-	do
-	{
-		pLastLowest = CCartCache__FindNextLowestCacheEntry(pThis, pLastLowest);
-
-		if (pLastLowest)
-		{
-			TRACE5("addr: %s rAddr:%x addr: %x, len: %x %s\r\n",
-					 BlockBelowFreeChunk(pLastLowest->m_pData) ? "B " : (pLastLowest->m_Compressed ? " C" : "  "),
-					 pLastLowest->m_rpAddress,
-					 pLastLowest->m_pData,
-					 pLastLowest->m_DataLength,
-					 pLastLowest->m_szDescription);
-		}
-
-	} while (pLastLowest);
-
-	TRACE0("\r\n-----------------------\r\n");
-*/
 	CCacheEntry *pEntry = pThis->m_pCacheHead;
 	while (pEntry)
 	{
@@ -1323,10 +1092,7 @@ BOOL CMP_DecompressData(void *pCompressedData, void *pOutputBuffer)
 	BYTE	*bytes = (BYTE*) pCompressedData;
 
 
-//	return (UnpackRNC((RNC_fileptr)pCompressedData, pOutputBuffer) == RNCERROR_OK);
-
 	// assembly version does not return anything
-	//Propack_Unpack((RNC_fileptr)pCompressedData, pOutputBuffer);
 
 
 	switch (bytes[3])

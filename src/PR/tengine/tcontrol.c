@@ -187,7 +187,6 @@ CTControl* CTControl__CTControl(BOOL Right)
 	 * charge (the draw ramps only WHILE the trigger is HELD, so it fired at minimum draw), and the firing anim
 	 * doesn't sustain. The shipped game uses DOWN for primary fire; restore it (one flag fixes all three). */
 	pCTControl->TypeFire1		= CTTYPE_DOWN;
-//	pCTControl->TypeFire1		= CTTYPE_SINGLE;
 
 	// single press - weapons firing
 	pCTControl->PreGrenadeLauncherFired			= 0;

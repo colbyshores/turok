@@ -103,7 +103,6 @@ extern	UINT8	RunOverlay[] ;
 extern	UINT8	RokOverlay[] ;
 
 // compass
-//extern	UINT8	NESWOverlay[] ;
 
 // ammo
 extern	UINT8	AmmoArrowOverlay[] ;
@@ -116,7 +115,6 @@ extern	UINT8	AmmoArrowOverlay[] ;
 extern	UINT8	AmmoMinigunOverlay[] ;
 extern	UINT8	AmmoGrenadeOverlay[] ;
 extern	UINT8	AmmoRocketOverlay[] ;
-//extern	UINT8	AmmoShockwaveOverlay[] ;
 extern	UINT8	AmmoKamfOverlay[] ;
 
 // weapons

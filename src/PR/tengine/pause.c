@@ -27,25 +27,16 @@
 // Temporary pause screen storage
 /////////////////////////////////////////////////////////////////////////////
 
-//#include "pausescr.h"
-//#include "arrow.h"
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
 // Pixel dimentions of pause screen
-//#define PAUSE_WIDTH	190
-//#define PAUSE_HEIGHT	160
 
 // Pixel dimentions of arrow graphics
-//#define ARROW_WIDTH	32
-//#define ARROW_HEIGHT	32
 
 // Position to draw puase screen at
-//#define PAUSE_X_POS	((320/2) - (PAUSE_WIDTH/2))
-//#define PAUSE_Y_POS	((240/2) - (PAUSE_HEIGHT/2))
 
 // Position and dimentions of pause screen
 #ifdef GERMAN
@@ -53,9 +44,7 @@
 #else
 #define PAUSE_WIDTH	(180)
 #endif
-//#define PAUSE_HEIGHT	(180)
 #define PAUSE_X		((320/2) - (PAUSE_WIDTH/2))
-//#define PAUSE_Y		((240/2) - (PAUSE_HEIGHT/2))
 
 
 // Position of menu selection 1!
@@ -65,9 +54,7 @@
 
 // Position and dimentions of title box
 #define TITLE_WIDTH	(180)
-//#define TITLE_HEIGHT	(72)
 #define TITLE_X		((320/2) - (TITLE_WIDTH/2))
-//#define TITLE_Y		(136)
 
 
 // Position of menu selection 1!
@@ -97,9 +84,6 @@ static char	text_options[] = {"options"} ;
 static char	text_keys[] = {"keys"} ;
 
 static char	text_load[] = {"load game"} ;
-//static char	text_save[] = {"save"} ;
-//static char	text_prevlevel[] = {"prev level"} ;
-//static char	text_nextlevel[] = {"next level"} ;
 
 static char	text_entercheat[] = {"enter cheat"} ;
 static char	text_cheatmenu[] = {"cheat menu"} ;
@@ -129,8 +113,6 @@ static char	text_options[] = {"optionen"} ;
 static char	text_keys[] = {"schl/ssel"} ;
 
 static char	text_load[] = {"spiel laden"} ;
-//static char	text_save[] = {"speichern"} ;
-//static char	text_prevlevel[] = {"voriger level"} ;
 //static char	text_nextlevel[] = {"n<chster level"} ;	//a.
 static char	text_entercheat[] = {"cheat eingeben"} ;
 static char	text_cheatmenu[] = {"cheat men/"} ;		//u.
@@ -160,8 +142,6 @@ static char	text_options[] = {0x04, 0x36, 0x0B, 0x3F, 0x27, -1};
 static char	text_keys[] = {0x82, 0x83, 0x93, -1};
 
 static char	text_load[] = {0x25, 0x41, 0x2F, -1};
-//static char	text_prevlevel[] = {0x8E, 0x26, 0x41, 0x23, 0x2F, -1};
-//static char	text_nextlevel[] = {0xAC, 0x26, 0x41, 0x23, 0x2F, -1};
 static char	text_entercheat[] = {0x02, 0x21, 0x26, 0x2b, 0x09, 0x41, 0x2f, -1};
 static char	text_cheatmenu[] = {0x02, 0x21, 0x26, 0x2B, 0x1E, 0x15, 0x3E, 0x41, -1};
 static char	text_restart[] = {0x22, 0x0C, 0x0F, 0x41, 0x13, 0x74, 0x57, 0x5d, -1};
@@ -886,21 +866,11 @@ char *test_sound_effects[]=
 // Functions
 /////////////////////////////////////////////////////////////////////////////
 
-//void WriteGraphicToScreen(UINT16 *Screen, UINT16 *Data, INT32 Width, INT32 Height, INT32 X, INT32 Y)
-//{
-//	Screen += X + (Y*320) ;
 //
 //	// Raster graphic line by line
-//	while(Height--)
-//	{
 //		// Write one line
-//		memcpy((UINT8 *)Screen, (UINT8 *)Data, Width*2) ;
 //
 //		// Next line
-//		Data += Width ;
-//		Screen += 320 ;
-//	}
-//}
 
 
 void CPause__Construct(CPause *pThis)
@@ -926,10 +896,7 @@ void CPause__Construct(CPause *pThis)
 
 	if (GetApp()->m_Mode == MODE_GAME)
 	{
-//		pThis->m_MusicVolume = GetApp()->m_ActualMusicVolume;
-// 		pThis->m_SFXVolume = GetApp()->m_ActualSFXVolume;
 		GetApp()->m_ActualMusicVolume = 0.0;
-//		GetApp()->m_ActualSFXVolume = 0.0;
 	}
 
 	RequestorMode = NULL ;
@@ -969,10 +936,6 @@ void CPause__Construct(CPause *pThis)
 		}
 	}
 
-
-	//rmonPrintf("PAUSE\n");
-	//StopSeq(0);
-	//PlaySeq(1);
 
 	// Allocate and setup pointer to title screen data
 	//pThis->m_pPauseScreen = (UINT16 *)PauseScreen ;		// Pointer to title screen data
@@ -1050,7 +1013,6 @@ INT32 CPause__Update(CPause *pThis)
 
 #if SFXTEST
 	static int		sfx_num = 0;
-	//CVector3			tempvec;
 #endif
 
 	CTurokMovement.InMenuTimer = .3 ;
@@ -1164,10 +1126,8 @@ INT32 CPause__Update(CPause *pThis)
 			GetApp()->m_Pause.m_Mode = PAUSE_FADEDOWN ;
 			GetApp()->m_bPause = FALSE ;
 
-			//pThis->m_Mode = PAUSE_FADEUP ;
 			GetApp()->m_Save.b_Active = FALSE ;
 			ReturnValue = -1 ;
-			//pThis->m_Selection = PAUSE_RESUME ;
 		}
 	}
 
@@ -1275,7 +1235,6 @@ INT32 CPause__Update(CPause *pThis)
 
 	#if SFXTEST
 			sfx_num++;
-			//osSyncPrintf("SFX: %d, %s\n", sfx_num, test_sound_effects[sfx_num]);
 			osSyncPrintf("SFX: %d\n", sfx_num);
 	#endif
 
@@ -1445,8 +1404,6 @@ INT32 CPause__Update(CPause *pThis)
 					RequestorMode = TITLE_TRAINING ;
 					ReturnValue = -1 ;
 
-//					GetApp()->m_bTrainingMode = TRUE ;
-//					pThis->m_Mode = PAUSE_FADEDOWN ;
 					break ;
 
 
@@ -1519,8 +1476,6 @@ INT32 CPause__Update(CPause *pThis)
 
 
 				case PAUSE_RESUME:
-//				case PAUSE_PREVLEVEL:
-//				case PAUSE_NEXTLEVEL:
 					pThis->m_Mode = PAUSE_FADEDOWN ;
 					break ;
 
@@ -2124,8 +2079,6 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 		}
 	}
 	// only draw other screens when this has faded away...
-//	else
-//	{
 		if (GetApp()->m_bLoad)
 			CLoad__Draw(&GetApp()->m_Load, ppDLP) ;
 
@@ -2149,7 +2102,6 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 
 		if (GetApp()->m_bGInst)
 			CGInst__Draw(&GetApp()->m_GInst, ppDLP) ;
-//	}
 
 	if (GetApp()->m_bRequestor)
 		CRequestor__Draw(&GetApp()->m_Requestor, ppDLP) ;
@@ -2160,117 +2112,4 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 
 }
 
-
-/*
-//------------------------------------------------------------------------
-//
-// FRAMEBUFFER Method
-//
-//------------------------------------------------------------------------
-INT32 CPause__Update(CPause *pThis, void *pBuffer)
-{
-	static BOOL		pressed = FALSE;
-	INT32				ReturnValue = -1 ;
-	static int		sfx_num = 0;
-	CVector3			tempvec;
-
-	// Goto next selection?
-	if (CTControl__IsClickDown(pThis->m_pCTControl))
-	{
-		pThis->m_Time = 0 ;
-		pThis->m_Selection++ ;
-		if (pThis->m_Selection >= PAUSE_END_SELECTION)
-			pThis->m_Selection = 0 ;
-
-
-#if SFXTEST
-		sfx_num++;
-		rmonPrintf("SFX: %d\n", sfx_num);
-#endif
-
-	}
-
-	// Goto previous selection?
-	if (CTControl__IsClickUp(pThis->m_pCTControl))
-	{
-		pThis->m_Time = 0 ;
-		pThis->m_Selection-- ;
-		if (pThis->m_Selection < 0)
-			pThis->m_Selection = PAUSE_END_SELECTION-1 ;
-
-#if SFXTEST
-		sfx_num--;
-		if(sfx_num < 0)
-			sfx_num = 0;
-		rmonPrintf("SFX: %d\n", sfx_num);
-
-#endif
-	}
-
-#if SFXTEST
-
-	if(CTControl__IsSelectWeaponPrev(pThis->m_pCTControl))
-	{
-		tempvec.x = 0.00;
-		tempvec.y = 0.00;
-		tempvec.z = 0.00;
-
-		CScene__DoSoundEffect(&GetApp()->m_Scene, sfx_num, 0, NULL, &tempvec);
-	}
-
-	if(CTControl__IsSelectWeaponNext(pThis->m_pCTControl))
-		killAllSFX();
-
-#endif
-
-#if SFXTEST
-	if(CTControl__IsSideStepRight(pThis->m_pCTControl))
-	{
-		sfx_num += 5;
-		rmonPrintf("sfxnum: %d\n", sfx_num);
-	}
-
-	if(CTControl__IsSideStepLeft(pThis->m_pCTControl))
-	{
-		sfx_num -= 5;
-		if(sfx_num < 0)
-			sfx_num = 0;
-		rmonPrintf("sfxnum: %d\n", sfx_num);
-	}
-
-#endif
-
-
-	// Draw pause screen
-	WriteGraphicToScreen((UINT16 *)pBuffer, pThis->m_pPauseScreen, PAUSE_WIDTH, PAUSE_HEIGHT,
-									  PAUSE_X_POS, PAUSE_Y_POS) ;
-
-	// Draw selection arrow
-	WriteGraphicToScreen((UINT16 *)pBuffer, pThis->m_pPauseScreenArrow, ARROW_WIDTH, ARROW_HEIGHT,
-									  MENU_X_POS, MENU_Y_POS + (pThis->m_Selection * MENU_SPACING)) ;
-
-
-	// Exit if start pressed
-	if (pressed)
-	{
-		if (!CTControl__IsStart(pThis->m_pCTControl))
-		{
-			ReturnValue = pThis->m_Selection ;
-			pressed = FALSE;
-		}
-	}
-	else
-	{
-		if (CTControl__IsStart(pThis->m_pCTControl))
-			pressed = TRUE;
-	}
-
-	// Go back to front end if paused for too long
-	if (pThis->m_Time++ > (60*30))
-		ReturnValue = PAUSE_RESTART_GAME ;
-
-	return ReturnValue ;
-}
-
-*/
 

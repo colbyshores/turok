@@ -16,8 +16,6 @@
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
-//#define CGameObjectInstance struct CGameObjectInstance_t
-
 
 #define BOSS_Health(pThis)	(pThis->m_AI.m_Health)
 #define BOSS_GetPos(pThis) (pThis->ah.ih.m_vPos)
