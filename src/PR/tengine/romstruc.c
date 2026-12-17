@@ -5,6 +5,7 @@
 
 #include "romstruc.h"
 #include "turok_hwinstr.h"
+#include "turok_env.h"
 #include "cart.h"
 #include "rommodel.h"
 #include "scaling.h"
@@ -4636,14 +4637,13 @@ int g_turok_cur_node = -1;
  * which adds the player, the RNG seed, game_frame_number and the cart cache LRU list and prints one line to stderr:
  *   [statehash] p=<present> gf=<game_frame_number> rng=<seed> n=<instances> crc=<hex>
  * Floats are hashed by bit pattern, so any one-ulp divergence shows. Draw order is deterministic. */
-static const char *turokGetenv(const char *name) { extern char *getenv(const char *); return getenv(name); }
 extern int atoi(const char *);
 static int          g_sh_on = -1;
 static unsigned     g_sh_crc, g_sh_n;
 static unsigned     g_sh_tab[256];
 static void sh_init(void)
 {
-    const char *e = turokGetenv("TUROK_STATEHASH"); unsigned i, j, c;
+    const char *e = turokEnv(TENV_STATEHASH); unsigned i, j, c;
     g_sh_on = (e && atoi(e) > 0);
     for (i = 0; i < 256; i++) { c = i; for (j = 0; j < 8; j++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1; g_sh_tab[i] = c; }
     g_sh_crc = 0xFFFFFFFFu;
@@ -6610,7 +6610,7 @@ static void TurokAnimCensusInit(void)
 
 	if (s_iAnimCensus < 0)
 	{
-		s_iAnimCensus = (turokGetenv("TUROK_ANIM_CENSUS") != NULL) ? 1 : 0 ;
+		s_iAnimCensus = (turokEnv(TENV_ANIM_CENSUS) != NULL) ? 1 : 0 ;
 		if (s_iAnimCensus)
 			atexit(TurokAnimCensusReport);
 	}

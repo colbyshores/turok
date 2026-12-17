@@ -42,8 +42,14 @@ typedef enum TurokEnvId {
     TENV_BANNER_DUMP,           /* TUROK_BANNER_DUMP: directory for the HOME banner scene dump (banner/) */
     TENV_SFXLOG,                /* TUROK_SFXLOG: 1 = log every sound trigger (banner/) */
     TENV_SFX_ONLY,              /* TUROK_SFX_ONLY: sound id: only that sound plays (banner/) */
-    TENV_SFX_FORCE,             /* TUROK_SFX_FORCE: sound id played in place of every triggered one (banner/) */
+    TENV_SFX_FORCE,             /* TUROK_SFX_FORCE: sound id played in place of any trigger (banner/) */
     TENV_FAR_SPLIT,             /* TUROK_FAR_SPLIT: 1 = the 3DS far-clip split policy on the PC host */
+    TENV_STATEHASH,             /* TUROK_STATEHASH: >0 = a [statehash] line per logic tick (dettick_ab) */
+    TENV_ANIM_CENSUS,           /* TUROK_ANIM_CENSUS: report the animation sampler counters at exit */
+    TENV_INSTSCAN_CENSUS,       /* TUROK_INSTSCAN_CENSUS: report the instance-scan counters at exit */
+    TENV_COLLSCAN_ORACLE,       /* TUROK_COLLSCAN_ORACLE: check the static scan against a full walk */
+    TENV_COLLSCAN_STATS,        /* TUROK_COLLSCAN_STATS: report the collision static-scan counters at exit */
+    TENV_COLLSCAN_SELFTEST,     /* TUROK_COLLSCAN_SELFTEST: run the collision static-scan self-test */
     TENV_COUNT
 } TurokEnvId;
 

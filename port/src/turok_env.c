@@ -44,6 +44,12 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_SFX_ONLY]           = "TUROK_SFX_ONLY",
     [TENV_SFX_FORCE]          = "TUROK_SFX_FORCE",
     [TENV_FAR_SPLIT]          = "TUROK_FAR_SPLIT",
+    [TENV_STATEHASH]          = "TUROK_STATEHASH",
+    [TENV_ANIM_CENSUS]        = "TUROK_ANIM_CENSUS",
+    [TENV_INSTSCAN_CENSUS]    = "TUROK_INSTSCAN_CENSUS",
+    [TENV_COLLSCAN_ORACLE]    = "TUROK_COLLSCAN_ORACLE",
+    [TENV_COLLSCAN_STATS]     = "TUROK_COLLSCAN_STATS",
+    [TENV_COLLSCAN_SELFTEST]  = "TUROK_COLLSCAN_SELFTEST",
 };
 
 static const char *s_value[TENV_COUNT];

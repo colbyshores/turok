@@ -2963,10 +2963,10 @@ static unsigned long s_isQueueSum   = 0;   /* queued via CScene__TryAddTranspare
 static unsigned long s_isKillSum    = 0;   /* CGameObjectInstance__WentOutOfAnimBounds actually called */
 static int s_isCensusEnabled = -1;
 
-static int scene_env_on(const char *name)
+/* 1 when the switch is set to a value that does not start with '0'. */
+static int scene_env_on(TurokEnvId id)
 {
-	extern char *getenv(const char*);
-	char *v = getenv(name);
+	const char *v = turokEnv(id);
 	return (v && *v && *v != '0');
 }
 
@@ -2998,7 +2998,7 @@ static void instscan_instr_init(void)
 	extern int atexit(void (*)(void));
 	if (s_isCensusEnabled < 0)
 	{
-		s_isCensusEnabled = scene_env_on("TUROK_INSTSCAN_CENSUS");
+		s_isCensusEnabled = scene_env_on(TENV_INSTSCAN_CENSUS);
 		if (s_isCensusEnabled) atexit(instscan_census_atexit);
 	}
 }
@@ -3629,9 +3629,9 @@ static void collscan_instr_init(void)
 	extern int atexit(void (*)(void));
 	if (s_csOracleEnabled < 0)
 	{
-		s_csOracleEnabled  = scene_env_on("TUROK_COLLSCAN_ORACLE");
-		s_csStatsEnabled   = scene_env_on("TUROK_COLLSCAN_STATS");
-		s_csSelfTest       = scene_env_on("TUROK_COLLSCAN_SELFTEST");
+		s_csOracleEnabled  = scene_env_on(TENV_COLLSCAN_ORACLE);
+		s_csStatsEnabled   = scene_env_on(TENV_COLLSCAN_STATS);
+		s_csSelfTest       = scene_env_on(TENV_COLLSCAN_SELFTEST);
 		if (s_csOracleEnabled) atexit(collscan_oracle_atexit);
 		if (s_csStatsEnabled)  atexit(collscan_census_atexit);
 	}
