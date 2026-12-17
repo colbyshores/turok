@@ -611,8 +611,10 @@ blamed on a camera clamp, and (worst) a 288 KB screenshot write **between A/B ca
 the camera and invalidated two published comparisons**. That last one is not a performance problem;
 it is the instrument changing what it measures.
 
-**AS BUILT (`TUROK_NETLOG`, default 0):** `port/src/net3ds_log.{c,h}`, armed by `plat3dsNetLogInit()`
-from `main()` **after** `turokConfigLoad` (so the `debug 1` gate is known) and after libctru init.
+**AS BUILT (`TUROK_NETLOG`, default 0):** `port/src/net3ds_log.{c,h}`, armed by `plat3dsNetLogInit()`,
+which must run **after** `turokConfigLoad` (so the `debug 1` gate is known) and after libctru init.
+**Nothing calls `plat3dsNetLogInit()` today**, so the sink has never been armed and every line goes to the
+SD. Developer builds only: `TUROK_DEV=0` (the `release` target) does not link `net3ds_log.c`.
 When armed, `plat3dsBootLog` sends the line as a UDP datagram and skips the SD; otherwise the old path
 runs unchanged. Host from `sdmc:/3ds/turok/netlog.txt` (`ip` or `ip:port`), else broadcast.
 ★ It PRESERVES the property the per-line `fopen` exists for — the line has left the process before the
