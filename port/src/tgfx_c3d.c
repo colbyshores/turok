@@ -52,9 +52,8 @@
 /* The game's own G_CCMUX_[x] / G_ACMUX_[x] ids (the raw contents of g_turok_cc_selectors' rows). */
 #include "PR/gbi.h"
 
-/* The on-hardware trace channel (sys_3ds.c; gated on turok.cfg `debug 1`). Declared here rather
- * than pulling in the whole 3DS port header — this file only needs the one symbol. */
-extern void plat3dsBootLog(const char *msg);
+/* The boot.log trace channel (developer builds, `debug 1`) and the TUROK_DEV switch. */
+#include "turok_dev.h"
 
 /* The native (retained-mesh) PICA vertex shader, embedded by picasso+bin2s from
  * port/fast3d/shaders/tgfx_native.v.pica (Makefile.3ds). GENERATED — do not edit. */
@@ -234,7 +233,6 @@ typedef struct {
 
 static unsigned s_reg_fail;   /* creates refused because the texture or mesh registry could not grow */
 static uint32_t s_tex_hold;   /* the frame-hold generation; defined with C3D_FRAME_TEX_OWNER */
-extern unsigned int plat3dsHeapLargestFree(void);
 /* Textures outrank retained expansions: on a texture-upload OOM, queue every retained span for release
  * (freed after the next C3D_FrameBegin, so nothing in flight is touched). Those meshes fall back to the
  * streaming path on their next draw; the texture retries a few frames later into the freed space. */
@@ -384,6 +382,7 @@ static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, siz
     }
     return 0;
 }
+#if TUROK_DEV
 /* The line also watches the malloc heap: its largest free block is what a registry growth or a decode
  * buffer needs, and free bytes alone do not show a heap split into small holes. regFail counts texture
  * and mesh creates refused because their registry could not grow. The residency columns: texBudKB is the
@@ -412,6 +411,7 @@ static void c3d_texpool_memw(void) {
              (unsigned) (rs.peak[TGFX_RK_MESH][TGFX_HEAP_GPU] >> 10), s_tex_retire_n);
     plat3dsBootLog(b);
 }
+#endif
 /* Frame boundary (after C3D_FrameBegin(SYNCDRAW): the GPU is idle). Images past the texture budget and,
  * under linear pressure, images idle for C3D_TEXPOOL_IDLE_AGE frames are evicted oldest first, so uploads
  * rarely have to evict mid-frame. TUROK_TEXPOOL_STRESS instead evicts every evictable image not used this
@@ -445,7 +445,9 @@ static void c3d_texpool_frame(void) {
             c3d_texpool_evict_slot(c[k]);
     }
 #endif
+#if TUROK_DEV
     if (g_cfg_debug && (s_texpool_frame % C3D_TEXPOOL_MEMW_EVERY) == 0) c3d_texpool_memw();
+#endif
 }
 /* Frame boundary, after c3d_texpool_frame has advanced the frame. When a mesh was refused a span, release
  * the spans no draw has used for C3D_RET_IDLE_AGE frames, so the budget holds the meshes being drawn and
@@ -643,7 +645,8 @@ void tgfx_init(void) {
      * line here instead of as a silently-unlit frame three phases later. */
     c3d_native_shader_init();
     /* The self-tests are instruments: they run when `debug 1` or the dev key `selftest 1` is set, never on a
-     * player's console. */
+     * player's console, and a shipped build does not contain the call. */
+#if TUROK_DEV
     if (g_cfg_debug || g_cfg_selftest) {
         /* 3DS-2: measure the TEV budget for every combine the game can produce (no GPU touched). */
         tgfx_c3d_mat_selftest();
@@ -660,6 +663,7 @@ void tgfx_init(void) {
          * properties of the plan/apply path, so both are assertions here rather than beliefs. */
         tgfx_c3d_hw_selftest();
     }
+#endif
 }
 
 
@@ -1349,7 +1353,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
          * renders through Fast3D (the native draw is 3DS-1..3), so this table is the ONLY
          * observable of the gate — and it is exactly the table the C3D draw will consume, so
          * "did the seam arm on hardware?" becomes a measurement instead of an assumption. */
-        {   extern int g_cfg_debug; extern void plat3dsBootLog(const char *);
+        {   extern int g_cfg_debug;
             static unsigned s_creates, s_kb; static int s_logged;
             const unsigned b = (unsigned)((size_t)nv * sizeof(TGfxVtxN64) + (size_t)ni * sizeof(uint16_t));
             s_creates++; s_kb += (b + 1023u) / 1024u;

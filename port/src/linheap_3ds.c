@@ -60,8 +60,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-
-extern void plat3dsBootLog(const char *msg);
+#include "turok_dev.h"
 
 /* turok.cfg flags (config.c — shared loader/saver, so PC parses them harmlessly too). */
 extern int g_cfg_linstress;   /* >0 = run the two-thread churn test for this many seconds at boot */
@@ -143,6 +142,7 @@ void __wrap_linearFree(void *p)
     tgfx_linheap_unlock();
 }
 
+#if TUROK_DEV
 /* -------------------------------------------------------------------------------------------- */
 /* the two-arm stress test                                                                       */
 /* -------------------------------------------------------------------------------------------- */
@@ -279,5 +279,6 @@ void tgfx_linheap_stress(int seconds)
              s_MainOps, s_SideOps, (unsigned)free0, (unsigned)free1, (unsigned)s_Corrupt);
     plat3dsBootLog(buf);
 }
+#endif /* TUROK_DEV */
 
 #endif /* PLATFORM_3DS */

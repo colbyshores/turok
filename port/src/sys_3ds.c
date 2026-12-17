@@ -6,9 +6,9 @@
  * default 32 KB stack -> heap free-list corruption / data-abort. Override __stacksize__ to 2 MB (both
  * sibling 3DS ports do this).
  *
- * plat3dsBootLog is THE on-hardware trace channel (a .3dsx has no visible stdout): append+flush to
- * sdmc:/3ds/turok/boot.log every line (so a data-abort can't lose the trail) + svcOutputDebugString
- * (Luma / Mandarine log). It's the equivalent of the PC build's stderr trace; gfx_citro3d.cpp calls it.
+ * plat3dsBootLog is the on-hardware trace channel of developer builds (turok_dev.h; a .3dsx has no
+ * visible stdout): each line is flushed to sdmc:/3ds/turok/boot.log and sent to svcOutputDebugString
+ * (Luma / Mandarine log). It is the equivalent of the PC build's stderr trace.
  */
 #ifdef PLATFORM_3DS
 #include <3ds.h>
@@ -18,9 +18,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "turok_dev.h"
+#if TUROK_DEV
 #include "net3ds_log.h"
-
-void plat3dsBootLog(const char *msg);
+#endif
 
 /* 2 MB; overrides libctru's WEAK 32 KB default. */
 unsigned int __stacksize__ = 2 * 1024 * 1024;
@@ -190,8 +191,8 @@ void __appInit(void)
 #endif /* TUROK_DIAG_APPINIT */
 
 #define TUROK_BOOTLOG_DIR  "sdmc:/3ds/turok"
-#define TUROK_BOOTLOG_PATH "sdmc:/3ds/turok/boot.log"
 
+#if TUROK_DEV
 /* ---- MDK-style main-heap probe -------------------------------------------------------------
  * Turok's existing MEM heartbeat mostly describes the GPU/linear heap. It cannot distinguish
  * "bytes free" from "a block large enough for the next allocation is available", which is the
@@ -243,6 +244,7 @@ void plat3dsHeapProbe(const char *tag)
              (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
     plat3dsBootLog(b);
 }
+#endif /* TUROK_DEV */
 
 /* Ensure the SD data directory exists so the save (turok.pak), settings (turok.cfg) and boot.log can be
  * written. On the .3dsx the player creates sdmc:/3ds/turok themselves to drop the ROM in, but the CIA bundles
@@ -255,6 +257,9 @@ void plat3dsEnsureDataDir(void)
     mkdir(TUROK_BOOTLOG_DIR, 0777);
 }
 
+#if TUROK_DEVLOG
+#define TUROK_BOOTLOG_PATH "sdmc:/3ds/turok/boot.log"
+
 /* Batched-SD-handle state (file scope so both the writer and the frame-boundary
  * commit below share one lock and one handle). */
 static FILE *s_logf = NULL;
@@ -264,13 +269,12 @@ static int s_logstarted = 0;
 
 void plat3dsBootLog(const char *msg)
 {
-    /* Diagnostics OFF by default — a clean play build writes no boot.log / debug spam. Re-enable the
-     * boot + trace logging with turok.cfg `debug 1`. (g_cfg_debug defaults 0; the few BL() lines before
-     * turokConfigLoad runs are simply skipped, which is fine.) */
+    /* Off unless turok.dev.cfg sets `debug 1`; the BL() lines before turokConfigLoad are skipped. */
     extern int g_cfg_debug;
     if (!g_cfg_debug) return;
     if (!msg) return;
 
+#if TUROK_DEV
     /* ★ NET SINK (TUROK_NETLOG — see net3ds_log.h and the shared vault wire contract). When armed the
      * SD is taken OFF this path entirely. That preserves the property the per-line fopen below exists
      * for — the line has LEFT THE PROCESS before we return, so a data abort cannot lose the trail —
@@ -292,6 +296,7 @@ void plat3dsBootLog(const char *msg)
         net3dsNetTick();   /* HELLO/STAT heartbeat + host command pump */
         return;
     }
+#endif
 
     svcOutputDebugString(msg, (int)strlen(msg));   /* Luma3DS / Mandarine debug console */
     /* One handle stays open across frames and every line is flushed, so the bytes leave libc at once.
@@ -338,6 +343,9 @@ void plat3dsBootLogFrame(void)
     LightLock_Unlock(&s_loglock);
 }
 
+#endif /* TUROK_DEVLOG */
+
+#if TUROK_DEV
 /* Arm the UDP telemetry sink. Call from main() AFTER libctru init and after turokConfigLoad (so the
  * `debug` gate is known). MUST NOT be called earlier: socInit needs the heap and the soc:U service,
  * and on this platform creating anything before the C runtime is up is a documented crash class —
@@ -349,7 +357,9 @@ void plat3dsNetLogInit(void)
     if (!g_cfg_debug) return;   /* same gate as plat3dsBootLog — a play build opens no socket */
     net3dsNetInit("turok", "sdmc:/3ds/turok/netlog.txt", "built=" __DATE__ " " __TIME__);
 }
+#endif /* TUROK_DEV */
 
+#if TUROK_DEVLOG
 /* printf-style boot.log trace (debugging). Same `debug 1` gate (via plat3dsBootLog). */
 #include <stdarg.h>
 void plat3dsLogv(const char *fmt, ...)
@@ -358,7 +368,6 @@ void plat3dsLogv(const char *fmt, ...)
     va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
     plat3dsBootLog(buf);
 }
-
 
 /* Frame-locked top-screen capture (GBI-free 3DS-6). Writes a plain P6 PPM to `path` and logs the
  * dimensions / non-black count. This is deliberately NOT the emulator's wall-clock screenshot: the
@@ -420,6 +429,7 @@ int plat3dsCaptureTopFB(const char *path)
     plat3dsBootLog(b);
     return 0;
 }
+#endif /* TUROK_DEVLOG */
 
 /* Pass the real newlib stderr (a macro here) to the global-symbol shim in stderr_3ds.c — the game's
  * port traces reference a global `stderr` symbol that newlib (macro) doesn't provide. */

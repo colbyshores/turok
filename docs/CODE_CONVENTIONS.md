@@ -56,6 +56,9 @@ what goes is section 5; the rules in short:
   compiled out or gated by a developer key and sits in a `*_diag.inc` or `90_selftest.inc` slice.
 - A build flag that can change codegen for verification only (`VERIFY_CFLAGS`) is refused by every
   release path, like `TUROK_HW_HARNESS`.
+- `TUROK_DEV` (`port/include/turok_dev.h`) is 1 in developer builds and 0 in `make -f Makefile.3ds
+  release`. A diagnostic that writes a file, opens a socket or reads a DEV key is compiled out when it
+  is 0; `release` refuses `TUROK_DEV=1`.
 
 ## 4. Gates and proof
 

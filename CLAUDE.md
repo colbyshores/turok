@@ -244,7 +244,7 @@ the archive.org release pipeline (the same flow as `../forsaken`). It builds a *
 retail ROM bundled** and uploads it to **`archive.org/details/turok3ds-port`**:
 
 ```bash
-make -f Makefile.3ds release          # force-clean build -> build_3ds/turok.cia (+ ROM-bundled .3dsx),
+make -f Makefile.3ds release          # force-clean TUROK_DEV=0 build -> build_3ds/turok.cia (+ ROM-bundled .3dsx),
                                        #   prints the artifacts + SHA1. Verify these before uploading.
 make -f Makefile.3ds archive-upload    # push turok.cia + turok.3dsx to archive.org/details/turok3ds-port
 make -f Makefile.3ds archive           # release + archive-upload in one shot
@@ -540,6 +540,10 @@ debugging" / "clean build"** = revert them. Most are runtime flags (NO rebuild) 
      `[memw]` every 600 frames) land inside frames. The handle is closed (one ~237 ms SD transaction on the
      appliance card) only at exit, on a watchdog STALL, or by an explicit `plat3dsBootLogCommit()`; lines after
      the last commit can be missing if the process dies without exiting (the Luma crash dump records a fault).
+   - Developer builds only. `make -f Makefile.3ds` builds with `TUROK_DEV=1`; `make -f Makefile.3ds release` builds
+     with `TUROK_DEV=0` (and refuses `TUROK_DEV=1`), which compiles out the logger, the frame capture, the boot
+     self-tests, the memory reports, `turok.dev.cfg` and every DEV key (`port/include/turok_dev.h`). A harness
+     build keeps the logger and the capture in either mode, so the runner can still prove a `TUROK_DEV=0` build runs.
    - Read the trace at `sdmc:/3ds/turok/boot.log` (host: same path under `…/sdmc/…`). **Last line = where it hung/crashed.**
      `: > boot.log` (or `rm`) before a run for a fresh trace. Add more `BL("…")` points + rebuild to narrow.
 2. **gdbstub (the gdb debugger — for HANGS).** Emulator setting in `~/.config/mandarine-emu/qt-config.ini`.

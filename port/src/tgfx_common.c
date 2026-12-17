@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "turok_hwinstr.h"
+#include "turok_dev.h"
 #include "turok_env.h"
 #include "tgfx_resid.h"
 #if !defined(PLATFORM_3DS)
@@ -33,6 +34,7 @@ void tgfx_native_init(void)
     if (s_init_done) return;
     s_init_done = 1;
 
+#if TUROK_DEV
     /* The near-clip self-test runs before anything else so a broken clipper is caught without a
      * GPU, a capture or a device. */
     if (turokEnvHasWord(TENV_SELFTEST, "clip"))
@@ -45,6 +47,7 @@ void tgfx_native_init(void)
         tgfx_cullexit_selftest();
     if (turokEnvHasWord(TENV_SELFTEST, "stagecull"))
         tgfx_stagecull_selftest();
+#endif
 #endif
 }
 

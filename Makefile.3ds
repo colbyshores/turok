@@ -103,6 +103,14 @@ MATHFLAGS := -fno-math-errno
 CBASE   := $(ARCH) $(OPT) $(WARN) $(DEFINES) -std=gnu11 -fcommon -fno-strict-aliasing -fwrapv -fno-short-enums $(MATHFLAGS)
 CXXBASE := $(ARCH) $(OPT) $(WARN) $(DEFINES) -std=gnu++20 -fno-rtti -fno-exceptions $(MATHFLAGS)
 
+# TUROK_DEV: 1 = developer build (the default for `all`): turok.dev.cfg and the DEV config keys, the
+# boot.log channel, frame capture, the boot self-tests and the memory reports (port/include/turok_dev.h).
+# 0 = what ships: all of those are compiled out and net3ds_log.c is not linked. `release` builds with 0
+# and refuses TUROK_DEV=1. A flip needs a clean build (objects are keyed by path only).
+TUROK_DEV ?= 1
+CBASE   += -DTUROK_DEV=$(TUROK_DEV)
+CXXBASE += -DTUROK_DEV=$(TUROK_DEV)
+
 # VERIFY_CFLAGS: set only by tools/verify_identical.sh (pins __LINE__/__FILE__ so a cleanup can be
 # proven object-identical). It changes codegen inputs, so `release` refuses it.
 CBASE   += $(VERIFY_CFLAGS)
@@ -174,10 +182,10 @@ TSND_C := $(wildcard turoksnd/abi/*.c)
 # gu matrix utils (the 5 the PC build compiles) — port-owned native seam (todo 11).
 GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
           port/src/gu/lookat.c port/src/gu/lookatref.c
-# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink.
+# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink, and the network log outside developer builds.
 # input.c is KEPT (it's the platform-agnostic pad seam; input_3ds.c only adds the HID poll). The 3DS
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).
-PORT_C := $(filter-out port/src/audio.c, \
+PORT_C := $(filter-out port/src/audio.c $(if $(filter 0,$(TUROK_DEV)),port/src/net3ds_log.c), \
             $(wildcard port/src/*.c)) \
           port/fast3d/gfx_3ds.c
 # Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/osmesa/egl).
@@ -368,13 +376,18 @@ endif
 ifeq ($(TEXPOOL_STRESS),1)
 	$(error TEXPOOL_STRESS must never ship: it is the texture-residency proof build)
 endif
+ifneq ($(origin TUROK_DEV),file)
+ifneq ($(TUROK_DEV),0)
+	$(error TUROK_DEV=$(TUROK_DEV) must never ship: a release is built with TUROK_DEV=0)
+endif
+endif
 ifeq ($(CIA_VOICEPACK_STAGED),)
 	@echo "[release] note: no $(CIA_VOICEPACK) - shipping without the voice pack (audio_voices 1 needs it; tools/build_voicepack.sh builds it)"
 endif
-	@echo "[release] clean build for a fresh, diagnostic-free tree..."
+	@echo "[release] clean build for a fresh, diagnostic-free tree (TUROK_DEV=0)..."
 	@$(MAKE) -f Makefile.3ds clean
 	@echo "[release] building self-contained CIA + 3dsx (retail ROM bundled)..."
-	@$(MAKE) -f Makefile.3ds $(OUTPUT).cia release-3dsx
+	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 $(OUTPUT).cia release-3dsx
 	@echo
 	@echo "============================================================"
 	@echo "[release] DONE — artifacts ready for archive.org/details/$(IA_ITEM):"

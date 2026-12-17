@@ -17,6 +17,7 @@
 #include <time.h>
 #include <ultra64.h>
 #include "turok_hwinstr.h"
+#include "turok_dev.h"
 #include "turok_realstep.h"
 /* note: no <string.h> — glibc's <strings.h> bcopy/bzero conflict with libultra's
  * os_libc.h declarations. Use __builtin_mem* (no header, no conflict). */
@@ -315,7 +316,7 @@ void osViSwapBuffer(void *frameBuf)
 {
     HWI_MARK(present, 0);
     s_alpha_scene++;   /* #06: the next scene samples its own alpha (first consumer after this present) */
-#ifdef PLATFORM_3DS
+#if defined(PLATFORM_3DS) && TUROK_DEV
     /* Present-interval diagnostic (cfg diagperf 1): a 240-entry ring of wall-clock present
      * intervals (osGetTime does not depend on the CPU clock), summarised to boot.log every 120
      * presents. It profiles a retail console, where the harness [hwtime] buckets do not exist. */
@@ -546,7 +547,7 @@ void osViSwapBuffer(void *frameBuf)
 #endif
     HWI_MARK(frame, 0);
 #ifdef PLATFORM_3DS
-    { extern void plat3dsBootLogFrame(void); plat3dsBootLogFrame(); }  /* commit batched SD handle */
+    plat3dsBootLogFrame();       /* boot.log frame boundary */
 #endif
 }
 s32  osDpSetNextBuffer(void *p, u64 sz)              { (void)p;(void)sz; return 0; }

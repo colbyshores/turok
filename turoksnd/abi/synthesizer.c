@@ -23,7 +23,7 @@
 static int g_allocParamCap;     /* pool size, for the exhaustion warning */
 int g_allocParamExhausted;      /* count of failed allocations */
 #ifdef PLATFORM_3DS
-extern void plat3dsBootLog(const char *);
+#include "turok_dev.h"
 #endif
 #endif
 #include <assert.h>

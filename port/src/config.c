@@ -5,7 +5,9 @@
  *   turok.cfg      the player's settings and binds. The options menu rewrites it (turokConfigSave).
  *   turok.dev.cfg  developer and diagnostic keys. Read after turok.cfg, never written, absent on a
  *                  player's card.
- * The key table (s_keys) classifies every key as PLAYER or DEV; only PLAYER rows are saved.
+ * The key table (s_keys) classifies every key as PLAYER or DEV; only PLAYER rows are saved. A shipped
+ * build (TUROK_DEV 0, turok_dev.h) has no DEV rows and no developer file: a DEV key in turok.cfg is
+ * ignored like an unknown key, and every DEV setting keeps its compiled default.
  *
  * Path: PC = $TUROK_CFG or ./turok.cfg ; 3DS = sdmc:/3ds/turok/turok.cfg. The developer file is the same
  * path with `.cfg` replaced by `.dev.cfg`.
@@ -20,6 +22,7 @@
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
 #include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
+#include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS for the draw-distance ceiling */
@@ -455,11 +458,11 @@ int turok_farstats(void)
 #endif
 }
 
-/* ---- the key table
- * ------------------------------------------------------------------------------------------- One row per
- * `key value` setting. PLAYER rows are what turokConfigSave writes to turok.cfg. DEV rows are instruments and
- * A/B levers: they are read from turok.dev.cfg (a DEV row in turok.cfg is still honoured, with a warning),
- * and never written. Binds (`bind_*`, `pad_*`) and the string key `forcetint` are parsed separately. */
+/* ---- the key table ----
+ * One row per `key value` setting. PLAYER rows are what turokConfigSave writes to turok.cfg. DEV rows are
+ * instruments and A/B levers: they are read from turok.dev.cfg (a DEV row in turok.cfg is still honoured,
+ * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`) and the
+ * string key `forcetint` are parsed separately. */
 enum { CK_BOOL, CK_INT, CK_CLAMP, CK_F2, CK_F4 };   /* CK_CLAMP: int clamped to [lo, hi]; CK_F2/F4: float,
                                                      * saved with 2/4 decimals */
 enum { CC_PLAYER, CC_DEV };
@@ -496,6 +499,7 @@ static const CfgKey s_keys[] = {
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
+#if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },
@@ -532,6 +536,7 @@ static const CfgKey s_keys[] = {
     { "stagecull",         CK_CLAMP, CC_DEV, 0, &g_cfg_stagecull, 0, 2 },
     { "nodecull",          CK_BOOL,  CC_DEV, 0, &g_cfg_nodecull },
     { "natfog",            CK_CLAMP, CC_DEV, 0, &g_cfg_natfog, 0, 2 },
+#endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
 
@@ -560,6 +565,7 @@ static const char *cfg_path(void)
 #endif
 }
 
+#if TUROK_DEV
 /* The developer file sits beside the player file: `<name>.cfg` -> `<name>.dev.cfg` (turok.cfg ->
  * turok.dev.cfg). */
 static const char *dev_cfg_path(void)
@@ -575,6 +581,7 @@ static const char *dev_cfg_path(void)
     strcpy(path + n, ".dev.cfg");
     return path;
 }
+#endif
 
 /* B3: a numeric value must be finite and representable in the key's storage BEFORE any conversion.
  * `(int)val` of a NaN/inf/out-of-range double and `(float)val` of an out-of-range double are undefined or
@@ -635,6 +642,7 @@ static void cfg_parse_file(const char *path, int is_dev)
 #ifdef PLATFORM_PORT
         if (!strncmp(key, "pad_", 4))  { turokConfigParsePad(key, sval); continue; }
 #endif
+#if TUROK_DEV
         if (!strcmp(key, "forcetint")) {              /* "r,g,b,a" */
             int v[4] = { 0, 0, 0, 0 };
             const char *q = sval;
@@ -648,6 +656,7 @@ static void cfg_parse_file(const char *path, int is_dev)
             g_cfg_forcetint = g_cfg_forcetint_rgba[3] ? 1 : 0;
             continue;
         }
+#endif
         for (i = 0; i < N_RETIRED; i++) {
             if (!strcmp(key, s_retired[i])) {
                 if (!warned_retired[i])
@@ -662,10 +671,12 @@ static void cfg_parse_file(const char *path, int is_dev)
             ;
         if (i == N_KEYS || sscanf(line, "%*s %lf", &val) != 1)
             continue;
+#if TUROK_DEV
         if (s_keys[i].cls == CC_DEV && !is_dev && !warned[i]) {
             warned[i] = 1;
             fprintf(stderr, "[config] dev key '%s' in turok.cfg: move it to turok.dev.cfg\n", key);
         }
+#endif
 #ifdef PLATFORM_3DS
         /* The 3DS default for audio_voices is the DSP voice backend (TUROK_VOICE_DEFAULT). Every turok.cfg this
          * port ever wrote carries `audio_voices 0`, because the key was saved with its old default; honouring it
@@ -693,7 +704,9 @@ void turokConfigLoad(void)
 #endif
 
     cfg_parse_file(cfg_path(), 0);
+#if TUROK_DEV
     cfg_parse_file(dev_cfg_path(), 1);
+#endif
 
 #if defined(PLATFORM_3DS) && !TUROK_HW_INSTRUMENTED
     /* renderstub suppresses every draw, so a value left over from a profiling session (or copied in
@@ -716,8 +729,10 @@ void turokConfigLoad(void)
     }
 #endif
 
+#if TUROK_DEV
     if (g_cfg_selftest)
         g_cfg_debug = 1;                  /* the self-test results are boot.log lines */
+#endif
 
     /* Snap the draw distance to its 0.5 steps and clamp it to this console's ceiling (turok_drawdist_sanitize). */
     g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist);
