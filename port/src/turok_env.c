@@ -25,18 +25,14 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_REGENSTATE]           = "TUROK_REGENSTATE",
     [TENV_FORCERUN]             = "TUROK_FORCERUN",
     [TENV_AUDIO_LOCKSTEP]     = "TUROK_AUDIO_LOCKSTEP",
-    [TENV_VOICESTATS]         = "TUROK_VOICESTATS",
-    [TENV_VOICE_SOFT]         = "TUROK_VOICE_SOFT",
     [TENV_VOICEPACK]          = "TUROK_VOICEPACK",
     [TENV_WAVEDUMP]           = "TUROK_WAVEDUMP",
     [TENV_DRAWSTATS]          = "TUROK_DRAWSTATS",
     [TENV_STAGEHASH]          = "TUROK_STAGEHASH",
-    [TENV_CAPONCE_CHECK]      = "TUROK_CAPONCE_CHECK",
     [TENV_RETAIN_CHECK]       = "TUROK_RETAIN_CHECK",
     [TENV_SECT_CHECK]         = "TUROK_SECT_CHECK",
     [TENV_NATIVE_RANGE]       = "TUROK_NATIVE_RANGE",
     [TENV_SELFTEST]           = "TUROK_SELFTEST",
-    [TENV_MEMW]               = "TUROK_MEMW",
     [TENV_P1VERIFY]           = "TUROK_P1VERIFY",
     [TENV_TEXDUMP]            = "TUROK_TEXDUMP",
     [TENV_TEXDUMP_RAW]        = "TUROK_TEXDUMP_RAW",
@@ -44,8 +40,6 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_CAPTURE_PATH]       = "TUROK_CAPTURE_PATH",
     [TENV_CAPTURE_ALL]        = "TUROK_CAPTURE_ALL",
     [TENV_BANNER_DUMP]        = "TUROK_BANNER_DUMP",
-    [TENV_FAR_SPLIT]          = "TUROK_FAR_SPLIT",
-    [TENV_FARSTATS]           = "TUROK_FARSTATS",
 };
 
 static const char *s_value[TENV_COUNT];

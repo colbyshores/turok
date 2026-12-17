@@ -206,9 +206,8 @@ TUROK_OUT=/tmp/tbx_tex GFX=egl bash tools/build_port.sh release
 TUROK_NATIVE_OWNERTEST=1 TUROK_MAX_FRAMES=300 ./turok   # expect [ownertest] PASS
 ```
 
-Do **not** use `make -f Makefile.port link` — it is a stale M1-era
-target that fails on missing fast3d includes. `build_port.sh` is the
-real host build (it force-recompiles; NFS timestamps defeat `make`).
+`tools/build_port.sh` is the host build (it force-recompiles; NFS
+timestamps defeat `make`).
 
 Hardware appliance (Old 3DS, 192.168.4.167, netload autoboot; slider
 state matters — mono vs stereo changed results historically).

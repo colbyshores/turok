@@ -20,6 +20,7 @@
 #include "turok_voice.h"
 #include "voice_3ds.h"          /* the hardware backend's statistics window */      /* AUDIO-HW: hardware voices; the report reads their window */
 #include "turok_hwinstr.h"
+#include "turok_dev.h"
 
 #define OUTPUT_RATE_HZ     22050.0f
 /* 8 buffers * the 368-sample (NUM_FIELDS=1) Turok synth frame = ~134ms of ring at 22050 Hz. PD ships 4,
@@ -74,7 +75,7 @@ s32 audioInit(void)
      * dspfirm present (real 3DS, or Mandarine + LLE DSP) `audio_3ds 1` gives working audio. */
     { extern int g_cfg_audio_3ds; if (!g_cfg_audio_3ds) return 0; }
     if (ndspInit() != 0) {                      /* no dspfirm.cdc -> run silent, still boot */
-        { extern void plat3dsLogv(const char*, ...); plat3dsLogv("[AUD] ndspInit FAILED -> silent"); }
+        plat3dsLogv("[AUD] ndspInit FAILED -> silent");
         return 0;
     }
 
@@ -93,7 +94,7 @@ s32 audioInit(void)
         sWaveBufs[i].status     = NDSP_WBUF_DONE;
     }
     sReady = 1;
-    { extern void plat3dsLogv(const char*, ...); plat3dsLogv("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ); }
+    plat3dsLogv("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
     return 0;
 }
 
@@ -182,7 +183,6 @@ extern void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16])
 /* Main thread, once per present (os_shim.c): write any report the audio thread left. */
 void audioFlushReport(void)
 {
-    extern void plat3dsLogv(const char*, ...);
     int k;
     for (k = 0; k < 4; k++)
         if (sRepReady[k]) { __sync_synchronize(); plat3dsLogv("%s", sRep[k]); sRepReady[k] = 0; }
@@ -239,7 +239,6 @@ static void audioWatchdogTick(void)
 {
     extern volatile const char *g_turok_phase;
     extern volatile unsigned    g_turok_hb;
-    extern void plat3dsLogv(const char*, ...);
     static unsigned lastHb = 0xFFFFFFFFu;
     static u64      lastChangeTick = 0;
     static int      fired = 0;
@@ -251,7 +250,7 @@ static void audioWatchdogTick(void)
     if (!fired && lastHb != 0xFFFFFFFFu && (now - lastChangeTick) > (u64)SYSCLOCK_ARM11 * 3ULL) {
         plat3dsLogv("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
                     g_turok_phase ? g_turok_phase : "?", hb);
-        { extern void plat3dsBootLogCommit(void); plat3dsBootLogCommit(); }
+        plat3dsBootLogCommit();
         fired = 1;
     }
     HWI_MARK(audio, 0);          /* the harness samples the main-thread phase here */
@@ -300,7 +299,6 @@ static void audioThreadMain(void *arg)
         {   u64 now = svcGetSystemTick();
             if (!sAst.t0) sAst.t0 = now;
             else if (now - sAst.t0 >= (u64)SYSCLOCK_ARM11 * 5ULL && sAst.frames) {
-                extern void plat3dsLogv(const char*, ...);
                 const u64 us = SYSCLOCK_ARM11 / 1000000ULL;
                 u64 wall = now - sAst.t0;
                 /* realtime%: samples produced vs samples the DSP consumed in the window */
@@ -370,7 +368,8 @@ void audioThreadStart(void)
     RecursiveLock_Init(&sSynthLock);
     { extern int g_cfg_synth_unlock_mix; sMixUnlocked = g_cfg_synth_unlock_mix ? 1 : 0; }
     { extern int g_cfg_audio_prof; sProf = g_cfg_audio_prof ? 1 : 0; turokAudioMixerProfile(sProf); }
-    { extern int g_cfg_amix_selftest; extern void plat3dsLogv(const char*, ...);
+#if TUROK_DEV
+    { extern int g_cfg_amix_selftest;
       extern int turokAudioMixerSelftest(int frames, unsigned seed);
       if (g_cfg_amix_selftest) {   /* the ARM paths (SSAT) can only be proven on the device */
           int bad = 0, s; u64 t0 = svcGetSystemTick();
@@ -378,6 +377,7 @@ void audioThreadStart(void)
           plat3dsLogv("[amixtest] 8 seeds x 400 frames x 6 voices: %d mismatching frame(s) -> %s (%ums)",
                       bad, bad ? "FAIL" : "PASS", (unsigned)((svcGetSystemTick() - t0) / (SYSCLOCK_ARM11 / 1000)));
       } }
+#endif
     sQuit = 0;
 
     APT_CheckNew3DS(&isN3ds);
@@ -391,7 +391,6 @@ void audioThreadStart(void)
         /* default 50 (#30): an out-of-range dev value clamps into 5..80 instead of silently restoring an old default */
         u32 pct = (g_cfg_audio_core1_pct < 5) ? 5u : ((g_cfg_audio_core1_pct > 80) ? 80u : (u32) g_cfg_audio_core1_pct);
         Result r = APT_SetAppCpuTimeLimit(pct);
-        extern void plat3dsLogv(const char*, ...);
         plat3dsLogv("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
         /* MiniMax pass 3: when the OS refuses the limit the audio thread would run on the shared system core with NO cap, starving the OS
          * side: fall back to the app core (the same fallback a failed threadCreate uses) instead of scheduling uncapped on core 1. */

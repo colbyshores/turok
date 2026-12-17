@@ -12,7 +12,6 @@
 
 #include "gfx_api.h"
 #include "turok_gfx.h"
-#include "turok_statetrace.h"
 
 extern int   g_turok_internal_w, g_turok_internal_h;   /* config.c */
 extern float g_turok_aspect;                           /* published for camera.c */
@@ -45,7 +44,6 @@ void gfx_init(const struct GfxInitSettings *settings)
 
 void gfx_start_frame(void)
 {
-    tgfx_statetrace_frame_advance();
     s_wapi->handle_events();
     s_wapi->get_dimensions(&gfx_current_window_dimensions.width, &gfx_current_window_dimensions.height,
                            &s_window_pos_x, &s_window_pos_y);

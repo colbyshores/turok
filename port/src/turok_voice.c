@@ -16,7 +16,7 @@
 #include "turok_audiodiag.h"
 
 #ifdef PLATFORM_3DS
-extern void plat3dsLogv(const char *, ...);
+#include "turok_dev.h"
 extern const char *turokRomPath(void);          /* mounts romfs: as a side effect */
 extern void *linearAlloc(size_t size);          /* the pack must be DSP-visible (linear) memory */
 extern void  linearFree(void *p);

@@ -24,18 +24,14 @@ typedef enum TurokEnvId {
     TENV_REGENSTATE,            /* TUROK_REGENSTATE: trace a regenerated enemy's combat state */
     TENV_FORCERUN,              /* TUROK_FORCERUN: force the run/walk overlay on */
     TENV_AUDIO_LOCKSTEP,        /* TUROK_AUDIO_LOCKSTEP: PC: N synth frames per presented frame, no audio thread */
-    TENV_VOICESTATS,            /* TUROK_VOICESTATS: report voice-engine statistics at exit */
-    TENV_VOICE_SOFT,            /* TUROK_VOICE_SOFT: test hook, "auxonly" or "drymute" (soft voice engine) */
     TENV_VOICEPACK,             /* TUROK_VOICEPACK: path of the voice pack (PC; 3DS uses romfs/sdmc) */
     TENV_WAVEDUMP,              /* TUROK_WAVEDUMP: directory to dump decoded voice waves into */
     TENV_DRAWSTATS,             /* TUROK_DRAWSTATS: one [drawstats] line per replayed frame */
     TENV_STAGEHASH,             /* TUROK_STAGEHASH: one [stagehash] line per replayed frame (host) */
-    TENV_CAPONCE_CHECK,         /* TUROK_CAPONCE_CHECK: self-check of the cached light publish and MP */
     TENV_RETAIN_CHECK,          /* TUROK_RETAIN_CHECK: 1 = WORLD-RETAIN replay-vs-slow-path check, 2 = counters (host) */
     TENV_SECT_CHECK,            /* TUROK_SECT_CHECK: 1 = SECTION-FAST replay-vs-slow-path check, 2 = counters (host) */
     TENV_NATIVE_RANGE,          /* TUROK_NATIVE_RANGE: "a,b" replays only staged records [a,b) */
     TENV_SELFTEST,              /* TUROK_SELFTEST: comma list of renderer self-tests to run: clip,frame,owner */
-    TENV_MEMW,                  /* TUROK_MEMW: N = a [memw] residency line every N frames, plus [memlvl] (host) */
     TENV_P1VERIFY,              /* TUROK_P1VERIFY: re-run the in-stage cull test and report any disagreement
                                  * with the hoisted one (item 1, docs/merge-evidence/p1-hoisted-cull.md) */
     TENV_TEXDUMP,               /* TUROK_TEXDUMP: directory to write every decoded texture into */
@@ -44,8 +40,6 @@ typedef enum TurokEnvId {
     TENV_CAPTURE_PATH,          /* TUROK_CAPTURE_PATH: the CAPTURE_FRAME PNG path (default turok_frame.png) */
     TENV_CAPTURE_ALL,           /* TUROK_CAPTURE_ALL: directory to save every render frame into */
     TENV_BANNER_DUMP,           /* TUROK_BANNER_DUMP: directory for the HOME banner scene dump (banner/) */
-    TENV_FAR_SPLIT,             /* TUROK_FAR_SPLIT: 1 = the 3DS far-clip split policy on the PC host */
-    TENV_FARSTATS,              /* TUROK_FARSTATS: 1 = report the visual rect's grid and sort limits */
     TENV_COUNT
 } TurokEnvId;
 

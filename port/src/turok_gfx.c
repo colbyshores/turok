@@ -18,6 +18,7 @@
 #include "turok_env.h"
 #include "turok_gfx.h"       /* native HAL: tgfx_native_init, tgfx_init */
 #include "turok_hwinstr.h"
+#include "turok_dev.h"
 #if defined(PLATFORM_3DS)
 #include "gfx_3ds.h"         /* libctru window manager (top/bottom screens, aptMainLoop) */
 #include "gfx_citro3d.h"     /* PICA200 Citro3D renderer */
@@ -69,11 +70,11 @@ void turokGfxInit(int w, int h)
     settings.window_settings.height = (uint32_t)s_h;
 
 #ifdef PLATFORM_3DS
-    {   extern void plat3dsBootLog(const char *); plat3dsBootLog("[tgfx] gfx_init: enter"); }
+    plat3dsBootLog("[tgfx] gfx_init: enter");
 #endif
     gfx_init(&settings);
 #ifdef PLATFORM_3DS
-    {   extern void plat3dsBootLog(const char *); plat3dsBootLog("[tgfx] gfx_init: done"); }
+    plat3dsBootLog("[tgfx] gfx_init: done");
 #endif
     s_inited = 1;
     /* HAL init is eager, right after gfx_init() has created the backend context, so a backend
@@ -83,7 +84,9 @@ void turokGfxInit(int w, int h)
     tgfx_init();
     /* The resource-ownership contract self-test (TUROK_SELFTEST=owner) needs the backend context, which
      * gfx_init just created. (vault: turok/findings/pd-revision-4-resource-ownership) */
+#if TUROK_DEV
     if (turokEnvHasWord(TENV_SELFTEST, "owner")) tgfx_owner_selftest();
+#endif
     gfx_start_frame();        /* open the first frame so the first gfx task has a frame */
     s_frame_open = 1;
     /* The native-draw staging list starts empty (static zero) and is rewound in turokGfxEndFrame after
@@ -117,6 +120,7 @@ void turokGfxEndFrame(void)
     tgfx_native_end_frame();
 
 #if defined(PLATFORM_3DS)
+#if TUROK_DEVLOG
     /* Frame-locked device capture. The 3DS has no env vars, so the frame index comes from turok.cfg
      * `capture_frame`. Like PC TUROK_CAPTURE_FRAME it is keyed to real render frames, not frame-pump
      * ticks, and written once. The game keeps running after the write only so the guest stays healthy.
@@ -128,12 +132,12 @@ void turokGfxEndFrame(void)
         static int s_cap_3ds_done = 0;
         if (s_cap_3ds == -2) s_cap_3ds = g_cfg_capture_frame;
         if (!s_cap_3ds_done && s_cap_3ds >= 0 && s_frame_no == s_cap_3ds) {
-            extern int plat3dsCaptureTopFB(const char *path);
             int rc = plat3dsCaptureTopFB("sdmc:/3ds/turok/frame_capture.ppm");
             fprintf(stderr, "[gfx] frame-locked capture at RENDER frame %d (rc=%d)\n", s_frame_no, rc);
             s_cap_3ds_done = 1;
         }
     }
+#endif
 #else
     if (s_cap_render == -2) { const char *e = turokEnv(TENV_CAPTURE_FRAME); s_cap_render = e ? atoi(e) : -1; }
     /* Capture keys off real render frames, not the osRecvMesg frame-pump ticks. */

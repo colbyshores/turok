@@ -57,19 +57,6 @@ void turokVideoSwap(void *frameBuf)
 #endif
     if (g_frame <= 8 || (g_frame % 60) == 0)
         fprintf(stderr, "[turok] frame %ld\n", g_frame);
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-    /* TUROK_CRASHTEST=N: fault on the main thread after N frames (N = 1 means 30), to check that the
-     * crash handler writes turok_crash.log. */
-    { static long s_crashtest = -2;
-      if (s_crashtest == -2) { const char *e = getenv("TUROK_CRASHTEST");
-                               s_crashtest = (e && *e) ? strtol(e, NULL, 10) : -1;
-                               if (s_crashtest == 1) s_crashtest = 30; }
-      if (s_crashtest > 0 && g_frame >= s_crashtest) {
-          fprintf(stderr, "[turok] TUROK_CRASHTEST: forcing a NULL deref on the main thread at frame %ld\n", g_frame);
-          *(volatile int *)0 = 0;   /* -> SIGSEGV -> crash_handler */
-      }
-    }
-#endif
     /* Capture is in turokGfxEndFrame, keyed to real render frames: the osRecvMesg frame pump also calls
      * turokVideoSwap, on ticks that render nothing. */
     if (g_max_frames && g_frame >= g_max_frames)
@@ -260,7 +247,7 @@ static void turok_watchdog_start(void) {
 
 /* 3DS boot-milestone trace to sdmc:/3ds/turok/boot.log (the on-device debugging channel; a no-op on PC). */
 #ifdef PLATFORM_3DS
-extern void plat3dsBootLog(const char *);
+#include "turok_dev.h"
 #define BL(s) plat3dsBootLog(s)
 #else
 #define BL(s) ((void)0)
@@ -311,8 +298,10 @@ int main(int argc, char **argv)
     /* Optional two-thread linear-heap churn (`linstress <seconds>`), run before anything else allocates
      * and before the audio thread claims the syscore on an Old 3DS, which would leave the side thread
      * no contention to test. (vault: turok/findings/3ds5b-linear-heap-lock-belongs-to-the-allocator) */
+#if TUROK_DEV
     { extern int g_cfg_linstress; extern void tgfx_linheap_stress(int);
       if (g_cfg_linstress > 0) tgfx_linheap_stress(g_cfg_linstress); }
+#endif
 #endif
     turok_crash_capture_install();   /* always-on in release: catch a fatal fault -> turok_crash.log */
     turok_watchdog_start();          /* opt-in (TUROK_WATCHDOG=1): catch a freeze/spin */

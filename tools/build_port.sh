@@ -52,9 +52,13 @@ if [ -n "${VERIFY_CFLAGS:-}" ] && [ "${TUROK_VERIFY_BUILD:-}" != 1 ]; then
 fi
 OPT="$OPT ${VERIFY_CFLAGS:-}"
 
+# TUROK_DEV (port/include/turok_dev.h): 1 = developer build (default; the gate tools need it), 0 = what
+# ships (turok.dev.cfg and the DEV config keys compiled out).
+DEV_D="-DTUROK_DEV=${TUROK_DEV:-1}"
+
 # TUROK_GBI_DL is pinned 0 (see port/include/turok_port.h): the =1 interpreter was
 # deleted, so every build is the native renderer.
-GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DSHIP_IT -DTUROK_GBI_DL=0"
+GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DSHIP_IT -DTUROK_GBI_DL=0 $DEV_D"
 GAME_I="-Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include"
 PORT_I="-Ilib/ultralib/include -Ilib/ultralib/include/PRinternal -Iport/include"
 GU_I="$PORT_I -Ilib/ultralib/include/PR"
@@ -62,7 +66,7 @@ WARN="-w -fcommon -fno-builtin -fno-strict-aliasing -fno-stack-protector -fno-pi
 FI="-include port/include/turok_port.h"
 CC="gcc -m32 $OPT -g $SAN"
 
-echo "[build] mode=$MODE out=$OUT"
+echo "[build] mode=$MODE out=$OUT dev=${TUROK_DEV:-1}"
 
 # Game TUs.
 ng=0
@@ -75,7 +79,7 @@ echo "[build] game TUs: $ng"
 # Port layer (turok_gfx.c needs the fast3d headers too).
 for f in port/src/*.c; do
   b=$(basename "$f" .c)
-  $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
+  $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
 done
 # turok's OWN libaudio (turoksnd/abi) — the real synth + CSP music player (M4 audio). Compiled against
 # the GAME's libaudio.h (PR before buildss) so the game + lib share one ABI; buildss only supplies em.h
@@ -91,7 +95,7 @@ for f in mtxutil ortho perspective lookat lookatref; do
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $GU_I $WARN -c port/src/gu/$f.c -o "$OBJ/gu_$f.o"
 done
 # Fast3D layer (C++20) — F3DEX interpreter + OpenGL backend + OSMesa headless WM.
-F3D_D="-DPLATFORM_PORT=1 $GFX_DEF -D_LANGUAGE_C=1 -DF3DEX_GBI -DN_MICRO -DNDEBUG -DTUROK_GBI_DL=0"
+F3D_D="-DPLATFORM_PORT=1 $GFX_DEF -D_LANGUAGE_C=1 -DF3DEX_GBI -DN_MICRO -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D"
 F3D_I="-Ilib/ultralib/include -Iport/fast3d -Iport/fast3d/shaders -Iport/include"
 # Native-only: the interpreter (gfx_pc) and combiner compiler (gfx_cc) were
 # deleted; port/src/tgfx_frame.c provides the frame lifecycle instead.

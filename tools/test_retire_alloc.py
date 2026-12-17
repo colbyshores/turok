@@ -3,10 +3,14 @@
 (textures) from port/src/tgfx_c3d.c, with realloc made to fail on demand. Asserts ownership conservation:
 a failed reserve is reported BEFORE a span/image is published, a retire after a successful reserve cannot
 fail, nothing is freed early, and pending bytes return to 0 on drain."""
-import subprocess, sys, tempfile
+import re, subprocess, sys, tempfile
 from pathlib import Path
 repo = Path(__file__).resolve().parent.parent
-src = (repo / "port/src/tgfx_c3d.c").read_text()
+def expand(path):
+    """The translation unit as the compiler sees it: the host file with its c3d/*.inc slices inlined."""
+    return "\n".join(expand(path.parent / m.group(1)) if (m := re.match(r'#include "(c3d/[^"]+)"', line)) else line
+                     for line in path.read_text().split("\n"))
+src = expand(repo / "port/src/tgfx_c3d.c")
 def between(a, b):
     i = src.index(a); return src[i:src.index(b, i)]
 spans = between("typedef struct { void *p; uint32_t bytes; } C3dRetire;", "static void c3d_ret_log(")

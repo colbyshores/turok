@@ -12,8 +12,7 @@
  * The dedicated-audio-thread entry points mirror perfect_dark/port/src/audio_3ds.c
  * (audioThreadStart/Stop, audioSynthLock/Unlock) — the N64 audio-manager thread made
  * real. PD spins it only on 3DS (desktop inline); turok also runs it on desktop (pthread),
- * gated by TUROK_AUDIO_THREAD, but the contract is identical so a future library can choose
- * per platform.
+ * with the same contract, so a future library can choose per platform.
  */
 
 /* --- the sink (same 5-function contract as PD/banjo audio.c) --- */
