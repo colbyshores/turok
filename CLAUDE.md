@@ -641,6 +641,41 @@ with `|| true`, but the harness may block/auto-background a bare long `sleep`.**
 or a reboot for a hard wedge. Never `rm -rf /tmp/.mount_mandar*` while one is live.
 
 
+## 9b-2. THE OLD 3DS APPLIANCE IS THE AGENT'S INSTRUMENT — operate it AUTONOMOUSLY (owner, 2026-12-17)
+
+> *"you need to work autonomously, this is a fucking appliance for YOUR use."* Never ask the owner to quit a game,
+> press START, power-cycle, or confirm a reboot; never leave a push waiting on him. The guard still applies
+> (`run-data/HARDWARE_ALLOWED` must exist; only the owner creates it; only 192.168.4.167; strictly serial; never
+> `DoApplicationJump`). Within that, a push, a recovery reboot and a re-push are all yours to do without asking.
+
+Full runbook: vault `20-runbooks/3ds-autonomous-hardware-profiling-loop.md` and
+`50-tooling/3ds-appliance-push-needs-the-netload-stub.md`.
+
+**Pushing a PLAY build (a build for a human or a manual check): `tools/hw_play.sh <turok.3dsx>`.** It sources the
+guard, wakes ATM, pushes through `3dslink`, reboots the console itself when the push is refused, and verifies the
+transfer. Do not hand-roll `3dslink`/`atmctl`.
+
+- A `3dslink` push only lands while the **netload stub is listening**. A pushed play build keeps running and the stub is
+  gone, so the next push is refused until the console returns to the stub. Harness runs return by themselves (autoquit +
+  chain-load); a play build does not.
+- **Getting back to the stub:** reboot (`atmctl cmd reboot`; `config_autoboot netload` autoboots the stub, ~90-100 s).
+  That is the routine move for an agent. The runbook's "never reboot after START" applies only to a human who has just
+  held START (clean exit, NS relaunches the stub itself). Do not ask the owner to do either.
+- **Send the file as `turok.3dsx`** (`hw_play.sh` copies it to that name). A first push under an odd name
+  (`turok.3dsx.farpopin_…`) logged `status=ok` but nothing appeared on the owner's screen; the cause was not isolated,
+  so do not rely on any other name.
+- **`transfers.log` `status=ok` proves the bytes arrived, not that the game launched.** Confirm the launch from a fresh
+  `boot.log` (md5 changed) or from the owner, never from the push line alone.
+- Wake ATM with a **directed** `atmctl --ip <ip> discover` before every HTTP read (`:8080` can accept and then say
+  nothing); HTTP is ~28 KB/s with up to 40 s to first byte.
+- Never `sed`-edit a bash script that is already running (it executes the old text); queue a new script.
+- A **release** the owner will play or that ships must contain `voicepack/voices.pak` (the DSP voice backend is the
+  3DS default and plays from it); `make -f Makefile.3ds release` builds it via `tools/release_voicepack.sh` and fails
+  without it. Check "voices.pak did not reach the RomFS" never appears, and test a release on the appliance BEFORE
+  uploading it.
+
+---
+
 ## 9c. ARM11 / Old 3DS platform rules (adopted from T2K)
 
 Rule IDs (R1–R11, T1/T2, P1–P6) are T2K's, from `/mnt/nas/Development/t2k/AGENTS.md`
