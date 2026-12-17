@@ -4,10 +4,6 @@
 
 #include "stdafx.h"
 
-#ifdef WIN32
-#define AI_DECLARE_EVENT_STRINGS
-#endif
-
 //#include "ai.h"
 
 #ifndef WIN32
