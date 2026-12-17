@@ -15,7 +15,6 @@
 
 #ifdef PLATFORM_PORT
 #include "turok_gfx.h"      /* GBI-free HAL (S1: native section meshes) */
-#include "turok_env.h"      /* turokEnv() debug switches */
 extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern int   atoi(const char *);
@@ -1055,28 +1054,6 @@ typedef struct {
 
 static RetSlot	*s_ret_pool;
 static uint32_t	s_ret_nocand_frame;				/* #23: frame at which a full scan found no free/idle slot (0 = unknown) */
-unsigned long	s_ret_scanSkipped, s_ret_scanProbes;	/* diag: scans skipped / probes performed */
-#if !defined(PLATFORM_3DS)
-static unsigned long s_rsChecks, s_rsMismatch;
-static void retscan_verify_atexit(void)
-{
-	extern int fprintf(void *, const char *, ...); extern void *stderr;
-	fprintf(stderr, "retscan verify: %lu compares, %lu mismatches | scans skipped=%lu probes performed=%lu\n", s_rsChecks, s_rsMismatch, s_ret_scanSkipped, s_ret_scanProbes);
-}
-static int retscan_verify_on(void)
-{
-	extern char *getenv(const char *); extern int atexit(void (*)(void));
-	static int on = -1;
-	if (on < 0) { on = getenv("TUROK_RETSCAN_VERIFY") ? 1 : 0; if (on) atexit(retscan_verify_atexit); }
-	return on;
-}
-static void retscan_verify_report(int same)
-{
-	extern int fprintf(void *, const char *, ...); extern void *stderr; extern void exit(int);
-	s_rsChecks++;
-	if (!same) { s_rsMismatch++; fprintf(stderr, "RETSCAN MISMATCH: a scan skipped by the no-candidate flag would have found a free/idle slot\n"); exit(1); }
-}
-#endif
 static uint32_t	s_ret_next;
 static RetSlot	*s_ret;							/* the slot being captured, else NULL */
 static uint32_t	s_ret_n0;						/* staged count at capture begin */
@@ -1105,47 +1082,6 @@ static int turokRetKeySame(const RetKey *a, const RetKey *b)
 	for (i = 0; i < (int) (sizeof(RetKey) / sizeof(uint32_t)); i++)
 		d |= x[i] ^ y[i];
 	return d == 0;
-}
-
-#if !defined(PLATFORM_3DS)
-/* Host proof instrument. TUROK_RETAIN_CHECK=1: on every replay hit also run the slow path and compare
- * its staged records (STAGEHASH's field hash) and the engine trackers with the replay's; =2: counters only. */
-static int		s_ret_mode = -1;
-static int		s_ret_checking;
-static uint64_t	s_ret_h;
-static uint32_t	s_ret_trk[5];
-static unsigned	s_ret_n[6];						/* calls, hit, miss, captures, volatile, mismatches */
-static void turokRetTrackers(uint32_t t[5])
-{
-	t[0] = current_render_mode; t[1] = current_combine_mode; t[2] = s_native_staged_rm;
-	t[3] = tgfx_native_geom_mode() & RET_GEOM_MASK;
-	{ uint32_t p, e; memcpy(&p, s_turokSecPrim, 4); memcpy(&e, s_turokSecEnv, 4); t[4] = p ^ (e * 2654435761u); }
-}
-#define RET_COUNT(i)	(s_ret_n[i]++)
-#else
-#define RET_COUNT(i)	((void) 0)
-#endif
-
-/* Is the retain replay-vs-slow-path check oracle (TUROK_RETAIN_CHECK=1) armed? The node pre-cull
- * must not run under it: the check replays a retain hit, rewinds the records it staged and lets the
- * slow path run to compare, so a pre-cull that staged nothing would have the check rewind records
- * that were never staged and report a false MISMATCH. Reading it here also INITIALISES it, so the
- * answer is right from the first DrawPart even when a DrawPart precedes the first retain replay
- * (the lazy init in CGeometry__RetainReplay would otherwise still read -1 and let the lever through
- * for the actor path while the retain path was being checked). Host-only diagnostic: the 3DS build
- * has no s_ret_mode at all, so this is the accessor the shared gate uses instead of the variable. */
-static int turokRetainCheckOn(void)
-{
-#if !defined(PLATFORM_3DS)
-	if (s_ret_mode < 0)
-	{
-		const char *e = turokEnv(TENV_RETAIN_CHECK);
-		s_ret_mode = e ? atoi(e) : 0;
-	}
-	return s_ret_mode == 1;
-#else
-	return 0;
-#endif
 }
 
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
@@ -1319,8 +1255,6 @@ void turok_ncstate_frame_end(uint32_t frameNo)
 #endif
 
 #ifdef PLATFORM_PORT
-static int turokSectCheckOn(void);      /* defined with the section-replay cache below */
-
 /* ──────────────────────────────────────────────────────────────────────────────
  * NODECULL — node/part union-AABB pre-replay cull (SPEC_HOTLOOP_NEXT item 1; cfg `nodecull`,
  * default 0, same-binary A/B lever; device bake knob TUROK_HW_NODECULL). The TUROK_NODECENSUS
@@ -1358,17 +1292,11 @@ static int turokNodeCullOn(void)
 	if (!g_cfg_nodecull && !s_env)
 		return 0;
 	/* ★ The lever removes staged records, so it must not run while an instrument is reading that
-	 * stream by position or comparing it against the slow path:
-	 *  - TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH bisect a frame by RECORD INDEX; removing
-	 *    records moves every index after the removal, so the probe would compare two different
-	 *    streams (this is why the isolation probes and the lever are mutually exclusive rather
-	 *    than merely noisy);
-	 *  - TUROK_SECT_CHECK=1 / TUROK_RETAIN_CHECK=1 replay a section, rewind it and run the slow
-	 *    path to compare. The cull pass never reaches DrawSection, so their coverage would vanish
-	 *    silently — and the retain check would rewind records the replay no longer staged and
-	 *    report a false MISMATCH.
-	 * Both are host diagnostics; the shipped path is unaffected either way. */
-	if (tgfx_native_debug_isolation_active() || turokRetainCheckOn() || turokSectCheckOn())
+	 * stream by position: TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH bisect a frame by RECORD INDEX;
+	 * removing records moves every index after the removal, so the probe would compare two different
+	 * streams (this is why the isolation probes and the lever are mutually exclusive rather than
+	 * merely noisy). Both are host diagnostics; the shipped path is unaffected either way. */
+	if (tgfx_native_debug_isolation_active())
 		return 0;
 	return 1;
 }
@@ -1792,19 +1720,8 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	RetKey		k;
 	DWORD		dlistRemain;
 	int			i;
-	uint32_t	n0;
 
 	(void) pCache;
-#if !defined(PLATFORM_3DS)
-	if (s_ret_mode < 0)
-	{
-		const char *e = turokEnv(TENV_RETAIN_CHECK);
-		s_ret_mode = e ? atoi(e) : 0;
-	}
-	if (s_ret_mode && (s_ret_n[0]++ & 1023) == 1023)
-		fprintf(stderr, "[retain] calls=%u hit=%u miss=%u cap=%u vol=%u mismatch=%u\n",
-				s_ret_n[0], s_ret_n[1], s_ret_n[2], s_ret_n[3], s_ret_n[4], s_ret_n[5]);
-#endif
 	if (!pThis->m_tgfxRetain || fx_mode != FXMODE_NONE || !pThis->ih.m_pEA)
 		return FALSE;
 	s = &s_ret_pool[pThis->m_tgfxRetain - 1];
@@ -1832,7 +1749,6 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	}
 
 	/* hit: the slow path's side effects, in its order */
-	n0 = tgfx_native_staged_count();
 	for (i = 0; i < s->nce; i++)
 	{
 		CCacheEntry__ResetAge(s->ce[i]);
@@ -1871,21 +1787,8 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	memcpy(s_turokSecEnv, s->env, 4);
 	CTextureLoader__InvalidateTextureCache();
 	s->last_frame = tgfx_native_frame_no();
-	RET_COUNT(1);
-#if !defined(PLATFORM_3DS)
-	if (s_ret_mode == 1)
-	{	/* check: remember what the replay produced, drop it and let the slow path run */
-		s_ret_h = tgfx_native_stagehash_since(n0);
-		turokRetTrackers(s_ret_trk);
-		tgfx_native_staged_rewind(n0);
-		s_ret_checking = 1;
-		return FALSE;
-	}
-#endif
-	(void) n0;
 	return TRUE;
 miss:
-	RET_COUNT(2);
 	return FALSE;
 }
 
@@ -1913,23 +1816,9 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 		/* #23 (skip-work): within ONE frame, once a scan has found every slot owned and not idle, no later capture of that frame can find a
 		 * candidate: a slot's idleness (last_frame + 2 < now) cannot change inside a frame, a chosen slot is stamped last_frame = now (never a
 		 * candidate again), and a slot only becomes free through the `vol:` release below, which clears the flag. So the 256-slot scan is skipped
-		 * and the same fallback slot (the next in turn) is taken, exactly as the scan would have. TUROK_RETSCAN_VERIFY (host) scans anyway and aborts
-		 * if a candidate exists. */
+		 * and the same fallback slot (the next in turn) is taken, exactly as the scan would have. */
 		if (s_ret_nocand_frame == now + 1u)
 		{
-			s_ret_scanSkipped++;
-#if !defined(PLATFORM_3DS)
-			if (retscan_verify_on())
-			{
-				for (n = 0; n < RET_SLOTS; n++)
-				{
-					s = &s_ret_pool[(s_ret_next + n) & (RET_SLOTS - 1)];
-					if (!s->owner || s->last_frame + 2 < now)
-						break;
-				}
-				retscan_verify_report(n == RET_SLOTS);
-			}
-#endif
 			n = RET_SLOTS;
 		}
 		else
@@ -1940,7 +1829,6 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 				if (!s->owner || s->last_frame + 2 < now)
 					break;
 			}
-			s_ret_scanProbes += n + 1;
 			if (n == RET_SLOTS)
 				s_ret_nocand_frame = now + 1u;     /* stored as now+1 so that frame 0 is distinguishable from 'unknown' (0) */
 		}
@@ -1989,26 +1877,10 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 		return;
 	s_ret = NULL;
 	tgfx_native_keep_culled(0);
-#if !defined(PLATFORM_3DS)
-	if (s_ret_checking)
-	{
-		uint32_t t[5];
-		s_ret_checking = 0;
-		turokRetTrackers(t);
-		if (tgfx_native_stagehash_since(s_ret_n0) != s_ret_h || memcmp(t, s_ret_trk, sizeof t))
-		{
-			if (s_ret_n[5]++ < 8)
-				fprintf(stderr, "[retain] MISMATCH f=%u records %s trackers %s\n", tgfx_native_frame_no(),
-						tgfx_native_stagehash_since(s_ret_n0) != s_ret_h ? "differ" : "equal",
-						memcmp(t, s_ret_trk, sizeof t) ? "differ" : "equal");
-		}
-	}
-#endif
 	if (s->vol == 1)
 	{	/* volatile for good: park the slot so the instance is neither replayed nor captured again */
 		s->owner = pThis;
 		pThis->m_tgfxRetain = (DWORD) (s - s_ret_pool) + 1;
-		RET_COUNT(4);
 		return;
 	}
 	s->ce[0] = pThis->m_pceObjectIndex;
@@ -2031,12 +1903,10 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 	memcpy(s->env, s_turokSecEnv, 4);
 	s->owner = pThis;
 	pThis->m_tgfxRetain = (DWORD) (s - s_ret_pool) + 1;
-	RET_COUNT(3);
 	return;
 vol:
 	s->owner = NULL;
 	s_ret_nocand_frame = 0;			/* a slot just became free: the next capture must scan again (#23) */
-	RET_COUNT(4);
 }
 #endif /* PLATFORM_PORT: WORLD-RETAIN */
 
@@ -2087,32 +1957,6 @@ static SecSlot	*s_sec_pool;
 static uint32_t	s_sec_next;
 static SecSlot	s_sec_note;					/* what the slow path in flight produced */
 
-#if !defined(PLATFORM_3DS)
-static int		s_sec_mode = -1;			/* TUROK_SECT_CHECK: 1 = check every replay, 2 = counters */
-static unsigned	s_sec_n[8];					/* calls, hit, capture, staged hit, mismatch, miss, deferred captures, deferred replays that skipped the texture-cache drop */
-#define SEC_COUNT(i)	(s_sec_n[i]++)
-#else
-#define SEC_COUNT(i)	((void) 0)
-#endif
-
-/* Is the replay-vs-slow-path check oracle (TUROK_SECT_CHECK=1) armed? The node pre-cull answers
- * sections without ever reaching DrawSection, so under the check it would silently remove those
- * sections from the oracle's coverage; the gate keeps the oracle meaning what it says. Reading it
- * here also initialises it, so the answer is right from the first DrawPart. */
-static int turokSectCheckOn(void)
-{
-#if !defined(PLATFORM_3DS)
-	if (s_sec_mode < 0)
-	{
-		const char *e = turokEnv(TENV_SECT_CHECK);
-		s_sec_mode = e ? atoi(e) : 0;
-	}
-	return s_sec_mode == 1;
-#else
-	return 0;
-#endif
-}
-
 /* TUROK_P1DEFER=0 turns the item 1 deferral off IN THE SAME BINARY, so the before/after comparison is
  * layout-controlled: a cross-binary comparison is not sound here, because texture handles are
  * allocated positions and any code change that moves a static shifts them. */
@@ -2123,19 +1967,6 @@ static int turokSecDeferOn(void)
 	{
 		const char *e = getenv("TUROK_P1DEFER");
 		s_on = !(e && e[0] == '0');
-	}
-	return s_on;
-}
-
-/* TUROK_P1INVAL=1 restores the pre-fix behaviour — a DEFERRED (kind 3) replay drops the engine texture
- * cache every frame, exactly as a kind 1 replay does — so the fix can be A/B'd in the same binary. */
-static int turokSecInvalLegacy(void)
-{
-	static int s_on = -1;
-	if (s_on < 0)
-	{
-		const char *e = getenv("TUROK_P1INVAL");
-		s_on = (e && e[0] == '1') ? 1 : 0;
 	}
 	return s_on;
 }
@@ -2177,7 +2008,6 @@ static void turokSectNote(CGameSection *g, int kind, uint32_t idx, int gf, const
 		n->multi = 0;
 		if (!n->mesh_hash || (DWORD) n->mesh != g->m_tgfxMesh)
 			return;
-		SEC_COUNT(6);
 	}
 	n->kind = (uint8_t) kind;
 }
@@ -2245,10 +2075,8 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 		 * ResetAge stays: a culled section referenced its texture set in the baseline too (through
 		 * RequestTextureSet), so pinning it is unchanged behaviour, and it keeps the slot's own
 		 * residency check above passing instead of falling back to the slow path every frame. */
-		if (s->kind != 3 || turokSecInvalLegacy())
+		if (s->kind != 3)
 			CTextureLoader__InvalidateTextureCache();
-		else
-			SEC_COUNT(7);
 	}
 	current_combine_mode = s->cur_cc;
 	memcpy(s_turokSecPrim, s->prim, 4);
@@ -2401,7 +2229,7 @@ static int turokPartCullPass(CGeometry *pThis, CIndexedSet *isPart, CCartCache *
 			CCacheEntry__ResetAge(s->ce);
 			LRU_NOTE(s->ce);
 			g->m_TextureLoader.m_pceTextureSet = s->ce;
-			if (s->kind != 3 || turokSecInvalLegacy())
+			if (s->kind != 3)
 				CTextureLoader__InvalidateTextureCache();
 		}
 		current_combine_mode = s->cur_cc;
@@ -3167,14 +2995,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 }
 
 #ifdef PLATFORM_PORT
-#if !defined(PLATFORM_3DS)
-static void turokSectReport(void)
-{
-	fprintf(stderr, "[sectfast] calls=%u hit=%u (staged %u) miss=%u cap=%u mismatch=%u deferred=%u deferred_noinval=%u\n",
-			s_sec_n[0], s_sec_n[1], s_sec_n[3], s_sec_n[5], s_sec_n[2], s_sec_n[4], s_sec_n[6], s_sec_n[7]);
-}
-#endif
-
 void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
 	extern int g_turok_tex_anim_frame;
@@ -3183,11 +3003,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	uint32_t		k0, k1, i, now;
 	int32_t			fe;
 	int				idx;
-#if !defined(PLATFORM_3DS)
-	uint32_t		n0 = 0, trk[5], trkNow[5];
-	uint64_t		h = 0;
-	int				checking = 0, acIn = 0;
-#endif
 
 	if (fx_mode != FXMODE_NONE)
 	{
@@ -3197,14 +3012,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	if (!s_sec_pool)
 	{
 		s_sec_pool = (SecSlot *) calloc(SEC_SLOTS, sizeof *s_sec_pool);
-#if !defined(PLATFORM_3DS)
-		{
-			const char *e = turokEnv(TENV_SECT_CHECK);
-			s_sec_mode = e ? atoi(e) : 0;
-			if (s_sec_mode)
-				atexit(turokSectReport);
-		}
-#endif
 		if (!s_sec_pool)
 		{
 			CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
@@ -3218,7 +3025,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		| (Inter ? 4u : 0u) | (draw_transparent_geometry ? 16u : 0u)
 		| (draw_intersect_geometry ? 32u : 0u) | (s_dl_ac_thresh ? 64u : 0u) | (nFrame < 0 ? 128u : 0u);
 	fe = (nFrame < 0) ? g_turok_tex_anim_frame : nFrame;
-	SEC_COUNT(0);
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	if (turok_nc_on())
 	{
@@ -3239,34 +3045,12 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		if (s->owner == g && s->k0 == k0 && s->k1 == k1 && (!s->multi || s->frame == fe)
 			&& !(s->kind == 3 && s_ret))
 		{
-#if !defined(PLATFORM_3DS)
-			if (s_sec_mode == 1)
-			{	/* check: replay, remember what it staged and left behind, drop it, run the slow path */
-				n0 = tgfx_native_staged_count();
-				acIn = s_dl_ac_thresh;
-				idx = turokSectReplay(g, s);
-				if (idx >= 0)
-				{
-					h = tgfx_native_stagehash_since(n0);
-					turokRetTrackers(trk);
-					trk[0] ^= (uint32_t) s_dl_ac_thresh * 0x9E3779B1u;
-					tgfx_native_staged_rewind(n0);
-					s_dl_ac_thresh = acIn;
-					checking = 1;
-					SEC_COUNT(1);
-				}
-				goto slow;
-			}
-#endif
 			idx = turokSectReplay(g, s);
 			if (idx >= 0)
 			{
-				SEC_COUNT(1);
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 				nc_attrib(idx);
 #endif
-				if (s->kind == 1)
-					SEC_COUNT(3);
 				if (s_ret)
 				{
 					s_ret->entered++;
@@ -3277,31 +3061,9 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 				return;
 			}
 		}
-		SEC_COUNT(5);
 	}
-	else
-		SEC_COUNT(5);
-#if !defined(PLATFORM_3DS)
-slow:
-#endif
 	s_sec_note.kind = 0;
 	CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
-#if !defined(PLATFORM_3DS)
-	if (checking)
-	{
-		turokRetTrackers(trkNow);
-		trkNow[0] ^= (uint32_t) s_dl_ac_thresh * 0x9E3779B1u;
-		if (tgfx_native_stagehash_since(n0) != h || memcmp(trk, trkNow, sizeof trk))
-		{
-			if (s_sec_n[4]++ < 8)
-				fprintf(stderr, "[sectfast] MISMATCH f=%u records %s trackers %s kind=%d\n", tgfx_native_frame_no(),
-						tgfx_native_stagehash_since(n0) != h ? "differ" : "equal",
-						memcmp(trk, trkNow, sizeof trk) ? "differ" : "equal", (int) s_sec_note.kind);
-		}
-	}
-	if ((s_sec_mode == 2 || s_sec_mode == 1) && (s_sec_n[0] & 4095) == 4095)
-		turokSectReport();
-#endif
 	if (!s_sec_note.kind || fx_mode != FXMODE_NONE || (s_sec_note.textured && !g->m_TextureLoader.m_pceTextureSet))
 		return;
 
@@ -3333,7 +3095,6 @@ slow:
 	s->last_frame = now;
 	turokSectTrackers(s);
 	g->m_tgfxFast = (DWORD) (s - s_sec_pool) + 1;
-	SEC_COUNT(2);
 }
 #endif /* PLATFORM_PORT: SECTION-FAST wrapper */
 
