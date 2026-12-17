@@ -310,12 +310,11 @@ void tgfx_frame_clear_apply(int target_w, int target_h);
 
 /* ---------- transforms (CPU stack, top uploaded per draw) ---------- */
 void tgfx_set_projection(const float m[16]);
-/* Decode an N64 fixed-point Mtx (the split integer/fraction layout produced by CMtxF__ToMtx)
- * into the same float[16] layout as tgfx_set_projection, so a game-fed projection matches
- * Fast3D's own decode (and therefore MP = modelview * projection) bit-for-bit. S3/S4 seam. */
-void tgfx_set_projection_n64mtx(const void *mtx);
 void tgfx_load_matrix(const float m[16]);
-/* Helper for existing N64 Mtx (s15.16) values produced by the game: */
+/* The game's N64 fixed-point Mtx (the split integer/fraction layout CMtxF__ToMtx produces), decoded by
+ * turok_n64mtx_to_float into the float[16] layout above and passed to tgfx_set_projection /
+ * tgfx_load_matrix. Shared by every backend (tgfx_common.c). */
+void tgfx_set_projection_n64mtx(const void *mtx);
 void tgfx_load_n64mtx(const void *mtx);
 
 /* ---------- the native path's own display-list state (fed BY THE WALK) ----------

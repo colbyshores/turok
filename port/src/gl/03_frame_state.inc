@@ -128,26 +128,6 @@ void tgfx_set_scissor(int x, int y, int w, int h) {
 void tgfx_set_projection(const float m[16]) { memcpy(s_proj, m, sizeof s_proj); }
 void tgfx_load_matrix(const float m[16]) { memcpy(s_mvstack[s_mvdepth], m, sizeof s_mvstack[0]); }
 
-/* Decode an N64 `Mtx` (libultra `long m[4][4]`) into a float[16]. The Mtx is not 16 contiguous
- * s15.16 words: the first 8 words are the integer portion and the last 8 the fraction portion,
- * two 16-bit elements per word (high half = left element, low half = right). out[i*4+j] is the
- * decoded matrix[i][j]; mat_mul(s_proj, s_mv) then gives MP = modelview * P. */
-static void n64mtx_to_float(const void *mtx, float *out) {
-    const int32_t *addr = (const int32_t *)mtx;
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j += 2) {
-            int32_t  int_part  = addr[i * 2 + j / 2];
-            uint32_t frac_part = (uint32_t) addr[8 + i * 2 + j / 2];
-            int32_t v0 = (int32_t)((uint32_t)(int_part & 0xffff0000) | (frac_part >> 16));
-            int32_t v1 = (int32_t)(((uint32_t)int_part << 16) | (frac_part & 0xffff));
-            out[i * 4 + j]     = (float) v0 / 65536.0f;
-            out[i * 4 + j + 1] = (float) v1 / 65536.0f;
-        }
-    }
-}
-void tgfx_load_n64mtx(const void *mtx) { float f[16]; n64mtx_to_float(mtx, f); tgfx_load_matrix(f); }
-void tgfx_set_projection_n64mtx(const void *mtx) { float f[16]; n64mtx_to_float(mtx, f); tgfx_set_projection(f); }
-
 /* ============================ lighting / fog ============================ */
 /* The engine's live G_FOG bit (see turok_gfx.h): 1 while the display list has fog enabled, 0
  * for the 2D/UI/sky passes that clear it. */

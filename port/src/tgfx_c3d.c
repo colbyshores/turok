@@ -769,24 +769,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
 /* ============================ transforms ============================ */
 void tgfx_set_projection(const float m[16]) { memcpy(s_proj, m, sizeof s_proj); }
 void tgfx_load_matrix(const float m[16]) { memcpy(s_mvstack[s_mvdepth], m, sizeof s_mvstack[0]); }
-static void n64mtx_to_float(const void *mtx, float *out) {
-    /* N64 `Mtx`: first 8 int32 words = integer portion, last 8 = fraction portion, two 16-bit
-     * elements per word (high half = left element). Mirrors gfx_pc.cpp gfx_sp_matrix; see
-     * tgfx_gl.c for the full note. out[i*4+j] == Fast3D matrix[i][j]. */
-    const int32_t *addr = (const int32_t *)mtx;
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j += 2) {
-            int32_t  int_part  = addr[i * 2 + j / 2];
-            uint32_t frac_part = (uint32_t) addr[8 + i * 2 + j / 2];
-            int32_t v0 = (int32_t)((uint32_t)(int_part & 0xffff0000) | (frac_part >> 16));
-            int32_t v1 = (int32_t)(((uint32_t)int_part << 16) | (frac_part & 0xffff));
-            out[i * 4 + j]     = (float) v0 / 65536.0f;
-            out[i * 4 + j + 1] = (float) v1 / 65536.0f;
-        }
-    }
-}
-void tgfx_load_n64mtx(const void *mtx) { float f[16]; n64mtx_to_float(mtx, f); tgfx_load_matrix(f); }
-void tgfx_set_projection_n64mtx(const void *mtx) { float f[16]; n64mtx_to_float(mtx, f); tgfx_set_projection(f); }
 
 /* ============================ lighting / fog ============================ */
 /* ==================== FOG (cross-cutting box): recorded + planned as a TEV stage ============

@@ -700,6 +700,10 @@ void turok_n64mtx_to_float(const void *mtx, float out[16])
     }
 }
 
+/* The game's fixed-point matrices into the backend's CPU transform stack (turok_gfx.h). */
+void tgfx_load_n64mtx(const void *mtx) { float f[16]; turok_n64mtx_to_float(mtx, f); tgfx_load_matrix(f); }
+void tgfx_set_projection_n64mtx(const void *mtx) { float f[16]; turok_n64mtx_to_float(mtx, f); tgfx_set_projection(f); }
+
 /* out = a * b, row-major, the interpreter's `gfx_matrix_mul` (gfx_pc.cpp:1627). */
 static void turok_nmtx_mul(float *out, const float *a, const float *b)
 {
