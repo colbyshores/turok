@@ -157,12 +157,6 @@ static char	text_areyousure[] = {0x6D, 0x72, 0x57, 0x4D, 0x7A, 0x57, 0x80, 0x4E,
 //			preventing the fault thread from doing anything.
 /////////////////////////////////////////////////////////////////////////////
 
-//#define DISPLAY_TIMING
-
-
-#ifdef DISPLAY_TIMING
-#undef DISPLAY_TIMING
-#endif
 
 
 // analog menu control defines
@@ -1463,14 +1457,8 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	TUROK_TEXFILTER(pThis->m_pDLP, G_TF_BILERP);
   	//TUROK_TEXFILTER(pThis->m_pDLP, G_TF_POINT);
 
-#ifdef SCREEN_SHOT
-  	TUROK_CDITHER(pThis->m_pDLP, G_CD_ENABLE);
-	TUROK_ADITHER(pThis->m_pDLP, G_AD_NOISE);
-#else
 	// G_AD_PATTERN produces darker pixels on the cloud border
 	// G_AD_NOTPATTERN produces lighter pixels on the cloud border
-
-#endif	// SCREEN_SHOT
 
 #ifdef USE_FOG
 #ifdef PLATFORM_PORT
@@ -2990,36 +2978,6 @@ int turokMenuActive(void)
 
 void CEngineApp__ScreenShot(CEngineApp *pThis)
 {
-#ifdef SCREEN_SHOT
-	unsigned short *pFrameBuffer;
-	int offset, x, y;
-
-	rmonPrintf("****** BEGIN FRAME DUMP ******\r\n");
-	rmonPrintf("%d %d\r\n", SCREEN_WD, SCREEN_HT);
-
-	pFrameBuffer = CEngineApp__GetFrameData(pThis)->m_pFrameBuffer;
-
-	for (y=0; y<SCREEN_HT; y++)
-	{
-		for (x=0; x<(SCREEN_WD/8); x++)
-		{
-			offset = x*8 + y*SCREEN_WD;
-
-			rmonPrintf("%x %x %x %x %x %x %x %x\r\n",
-					pFrameBuffer[offset + 0],
-					pFrameBuffer[offset + 1],
-					pFrameBuffer[offset + 2],
-					pFrameBuffer[offset + 3],
-
-					pFrameBuffer[offset + 4],
-					pFrameBuffer[offset + 5],
-					pFrameBuffer[offset + 6],
-					pFrameBuffer[offset + 7]);
-		}
-	}
-
-	rmonPrintf("\r\n\r\n\r\n");
-#endif
 }
 
 // set camera's position based on turok's position
@@ -3852,8 +3810,6 @@ void CEngineApp__ResetMenus(CEngineApp *pThis)
  *
  **********************************************************************/
 
-//#define DB_LOOP
-
 #define	MAX_DISPLAY_LISTS	(2)
 
 #define CALC_FRAMERATE(nMinimumFields) max(nMinimumFields,((n_fields + n_l_fields + n_ll_fields + n_lll_fields + 2) - max(n_fields, max(n_l_fields, max(n_ll_fields, n_lll_fields))))/3)
@@ -4680,9 +4636,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 					case MODE_INTRO:
 					case MODE_GAME:
 					case MODE_GAMEOVER:
-#ifdef DB_LOOP
-						rmonPrintf("%x: RCP task complete\n", pFrameData);
-#endif
 						//nDisplayLists++;
 						HWI_ZONE_BEGIN(simB);
 						CEngineApp__UpdateGAME(pThis) ;

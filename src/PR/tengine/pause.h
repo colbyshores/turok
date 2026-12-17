@@ -24,9 +24,6 @@ enum PauseSelections
 #endif
 
 	PAUSE_LOAD,
-#ifdef PAUSE_SAVE
-	PAUSE_SAVE,
-#endif
 //	PAUSE_PREVLEVEL,
 //	PAUSE_NEXTLEVEL,
 	PAUSE_ENTERCHEAT,

@@ -50,7 +50,6 @@
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 #define DO_CINEMATICS			1		// Set to one to activate death cinemas
-#define TEST_LETTERBOX_VIEW	0		// Set to one to view letter box screen
 #define WATER_WOBBLE				1
 
 
@@ -937,10 +936,6 @@ void CCamera__Update(CCamera *pThis)
 	else
 #endif
 		pThis->m_XScale = pThis->m_YScale = 1 ;
-
-#if TEST_LETTERBOX_VIEW
-	pThis->m_LetterBoxScale = LETTERBOX_SCALE ;
-#endif
 
 	// Setup field of view and aspect ratio
 	fov = pEngine->m_FieldOfView*pThis->m_YScale ;
@@ -1915,11 +1910,7 @@ BOOL CCamera__UpdateTurokPosition(CCamera *pThis)
 
 BOOL CCamera__InLetterBoxMode(CCamera *pThis)
 {
-#if TEST_LETTERBOX_VIEW
-	return TRUE ;
-#else
 	return (pThis->m_LetterBoxScale != 0.0f) ;
-#endif
 }
 
 

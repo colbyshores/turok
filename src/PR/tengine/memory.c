@@ -9,8 +9,6 @@
 
 //#include "engine.h"
 
-//#define	CHECK		OFF
-
 #include "stdafx.h"
 #include "memory.h"
 
@@ -19,15 +17,6 @@
 #define UINT32 unsigned long
 #endif
 
-#define ON 	1
-#define OFF 0
-
-//#undef IG_DEBUG
-#ifdef IG_DEBUG
-#define	CHECK		ON
-#else
-#define	CHECK		OFF
-#endif
 
 #ifndef WIN32
 ///*
@@ -72,48 +61,6 @@ void				*_global_pool_address	= NULL,
 					*_global_pool_end			= NULL;
 int				_global_pool_size			= 0;
 
-
-#if	CHECK
-void checklist (void) ;
-void checklist (void)
-{
-	t_Memory	*pointer ;
-	t_Memory	*prev ;
-	//t_Memory	*next ;
-	//t_Memory	*free ;
-
-	pointer = _global_pool.used_head ;
-
-	if (pointer == NULL)
-		return ;
-
-	//if ((pointer < (t_Memory *)MEMORY_START) || (pointer > (t_Memory *)MEMORY_END))
-	if ((pointer < (t_Memory *)_global_pool_address) || (pointer > (t_Memory *)_global_pool_end))
-		ASSERT(FALSE) ;
-
-	if (pointer->prev != NULL)
-		ASSERT(FALSE) ;
-
-	while (pointer)
-	{
-		if (pointer->next)
-		{
-			//if ((pointer->next < (t_Memory *)MEMORY_START) || (pointer->next > (t_Memory *)MEMORY_END))
-			if ((pointer->next < (t_Memory *)_global_pool_address) || (pointer->next > (t_Memory *)_global_pool_end))
-		 		ASSERT(FALSE) ;
-		}
-
-		prev = pointer ;
-		pointer = pointer->next ;
-
-		if (pointer)
-		{
-			if (pointer->prev != prev)
-				ASSERT(FALSE) ;
-		}
-	}
-}
-#endif
 
 int i3D_memoryCheckGlobal()
 {
@@ -675,32 +622,8 @@ int		i3D_freeAllPool (t_MemoryPool *pool)
 
 void	*i3D_malloc (int size)
 {
-#if CHECK
-				void	*addr ;
-
- 				checklist () ;
-
-				addr = i3D_mallocPool (&_global_pool, size) ;
-#ifdef TRACE_MEM
-				TRACE2("+ Allocated %x, len:%x\r\n", addr, size);
-#endif
-				checklist () ;
-
-#ifdef TRACE_MEM
-				if (addr == FALSE)
-				{
-					TRACE("ALLOC: WARNING - Could not alloc memory, len %x.\r\n", size);
-				}
-#endif
-
-				return	addr ;
-#else
 	void *addr = i3D_mallocPool (&_global_pool, size);
-#ifdef TRACE_MEM
-	TRACE2("+ Allocated %x, len:%x\r\n", addr, size);
-#endif
 	return (addr) ;
-#endif
 }
 
 
@@ -724,29 +647,8 @@ void	*i3D_malloc (int size)
 void	*i3D_mallocTop (int size)
 {
 				void	*addr ;
-#if CHECK
- 					checklist () ;
-				addr = i3D_mallocPoolTop (&_global_pool, size) ;
- 					checklist () ;
-#ifdef TRACE_MEM
-				TRACE2("+ AllocatedTop %x, len:%x\r\n", addr, size);
-#endif
-
-#ifdef TRACE_MEM
-				if (addr == FALSE)
-				{
-					TRACE("ALLOCTOP: WARNING - Could not alloc memory, len %x.\r\n", size);
-				}
-#endif
-
-				return	addr ;
-#else
 				addr = i3D_mallocPoolTop (&_global_pool, size);
-#ifdef TRACE_MEM
-				TRACE2("+ AllocatedTop %x, len:%x\r\n", addr, size);
-#endif
 	return addr ;
-#endif
 }
 
 
@@ -768,34 +670,8 @@ void	*i3D_mallocTop (int size)
 
 int		i3D_free (void *address)
 {
-#if CHECK
-				int	flag ;
-
-// TEST
-//return 0;
-
-				ASSERT(address);
- 					checklist () ;
-
-				flag = i3D_freePool (&_global_pool, address) ;
-#ifdef TRACE_MEM
-				TRACE("- Deallocated %x\r\n", address);
-#endif
-
- 					checklist () ;
-
-				if (flag == FALSE)
-					ASSERT(FALSE) ;
-
-
-				return	flag ;
-#else
 	ASSERT(address);
-#ifdef TRACE_MEM
-	TRACE("- Deallocated %x\r\n", address);
-#endif
 	return (i3D_freePool (&_global_pool, address)) ;
-#endif
 }
 
 

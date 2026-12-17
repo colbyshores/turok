@@ -179,9 +179,6 @@ void ProcessPlayerController(void)
 	if ( sx == -128 ) sx = -127;
 	if ( sy == -128 ) sy = -127;
 
-#define	ANALOG_SCALER_TEST
-#ifdef ANALOG_SCALER_TEST
-
 	scalerh = ((float)GetApp()->m_Options.m_HAnalog) / 128.0;
 #ifdef PLATFORM_PORT
 	/* PORT: the two analog-sensitivity sliders are repurposed as PER-STICK (options menu shows "look
@@ -212,13 +209,6 @@ void ProcessPlayerController(void)
 
 	ControlStates.StickX = ((s8)nx);
 	ControlStates.StickY = ((s8)ny);
-
-#else
-
-	ControlStates.StickX = sx;
-	ControlStates.StickY = sy;
-
-#endif
 
 	/* calculate smooth stick movement */
 	sx = ControlStates.StickX;

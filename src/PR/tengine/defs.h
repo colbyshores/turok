@@ -7,11 +7,6 @@
 // settings
 
 #define	SHIP_IT
-//#define	IG_DEBUG							// turns on traces and memory validation
-//#define 	TRACE_MEM
-#define	TRAP_ON_ASSERT
-#define	DISPLAY_FRAMERATE
-#define	DISPLAY_COORDINATES
 
 
 
@@ -24,7 +19,6 @@
 //#define	AUTO_CHEAT							// turns cheats on by default
 //#define	EDIT_FOG_AND_LIGHTS				// allows editing of fog and lights
 
-//#define	SCREEN_SHOT						// trigger does screen shot
 #define	USE_ZBUFFER
 #define	USE_FOG
 #define	USE_FIFO
@@ -155,29 +149,9 @@
 /////////////////////////////////////////////////////////////////////////////
 // macros
 
-#undef IG_DEBUG
-#undef SCREEN_SHOT
 
-#undef TRAP_ON_ASSERT
-#undef DISPLAY_FRAMERATE
-#undef DISPLAY_COORDINATES
-
-
-#ifdef SCREEN_SHOT
-#undef DISPLAY_FRAMERATE
-#endif
-
-
-#ifdef IG_DEBUG
-
-//#define ASSERT(expr) (expr) ? ((void)0) : igAssert(__FILE__, __LINE__, #expr)
-#define ASSERT(expr) (expr) ? ((void)0) : igAssert(__FILE__, __LINE__, NULL)
-
-#else	// !IG_DEBUG
 
 #define ASSERT(expr)
-
-#endif
 
 #define PASCAL
 #define CYCLES_TO_NSEC	OS_CYCLES_TO_NSEC
@@ -188,16 +162,6 @@ extern const char	*trap_file;
 extern const char	*trap_expr;
 extern int			trap_thread;
 
-#ifdef IG_DEBUG
-#define TRACE0(a0) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0); }
-#define TRACE(a0, a1) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1); }
-#define TRACE1(a0, a1) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1); }
-#define TRACE2(a0, a1, a2) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1, a2); }
-#define TRACE3(a0, a1, a2, a3) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1, a2, a3); }
-#define TRACE4(a0, a1, a2, a3, a4) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1, a2, a3, a4); }
-#define TRACE5(a0, a1, a2, a3, a4, a5) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1, a2, a3, a4, a5); }
-#define TRACE6(a0, a1, a2, a3, a4, a5, a6) { rmonPrintf("Fr.%d: ",frame_number); rmonPrintf(a0, a1, a2, a3, a4, a5, a6); }
-#else
 #define TRACE0(a0)
 #define TRACE(a0, a1)
 #define TRACE1(a0, a1)
@@ -206,7 +170,6 @@ extern int			trap_thread;
 #define TRACE4(a0, a1, a2, a3, a4)
 #define TRACE5(a0, a1, a2, a3, a4, a5)
 #define TRACE6(a0, a1, a2, a3, a4, a5, a6)
-#endif
 
 #define max(a, b)  MAX(a, b)
 #define min(a, b)  MIN(a, b)

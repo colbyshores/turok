@@ -17,19 +17,12 @@
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
-#define SHOW_MATTABLE_STATS	0	// Don't change this!!
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Variables
 /////////////////////////////////////////////////////////////////////////////
 Mtx				MtxPool[MATTABLE_MATRICES * 2] ;
 CAnimationMtxs	AnimationMtxs ;
-
-#if SHOW_MATTABLE_STATS
-INT32	MaxMtxsRequested ;
-INT32	MtxsAllocated ;
-#endif
 
 
 /*****************************************************************************
@@ -58,10 +51,6 @@ void CAnimationMtxs__Construct(void)
 	AnimationMtxs.m_pmFreeMtx = MtxPool ;
 	AnimationMtxs.m_MtxsRequested = 0 ;
 
-#if SHOW_MATTABLE_STATS
-	MaxMtxsRequested = 0 ;
-	MtxsAllocated = 0 ;
-#endif
 }
 
 
@@ -92,11 +81,6 @@ void CAnimationMtxs__Update(void)
 	AnimationMtxs.m_MtxsRequested = 0 ;
 
 
-#if SHOW_MATTABLE_STATS
-	rmonPrintf("MtxsAlloc:%d MaxMtxsRequested:%d\r\n", 
-				  MtxsAllocated, MaxMtxsRequested) ;
-	MtxsAllocated = 0 ;
-#endif
 }
 
 
@@ -131,15 +115,7 @@ Mtx *CAnimationMtxs__RequestMtxTable(INT32 Size)
 		AnimationMtxs.m_pmFreeMtx += Size ;
 		AnimationMtxs.m_MtxsFree -= Size ;
 
-#if SHOW_MATTABLE_STATS
-		MtxsAllocated += Size ;
-#endif
 	}
-
-#if SHOW_MATTABLE_STATS
-	if (AnimationMtxs.m_MtxsRequested > MaxMtxsRequested)
-		MaxMtxsRequested = AnimationMtxs.m_MtxsRequested ;
-#endif
 
 
 	ASSERT(pMtx != NULL) ;

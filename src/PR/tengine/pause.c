@@ -202,9 +202,6 @@ char *pause_text[]=
 	text_editlight,
 #endif
 	text_load,
-#ifdef PAUSE_SAVE
-	text_save,
-#endif
 //	text_prevlevel,
 //	text_nextlevel,
 	text_entercheat,
@@ -1512,16 +1509,6 @@ INT32 CPause__Update(CPause *pThis)
 					CLoad__Construct(&GetApp()->m_Load) ;
 					GetApp()->m_bLoad = TRUE ;
 					break ;
-
-#ifdef PAUSE_SAVE
-				case PAUSE_SAVE:
-					ReturnValue = -1 ;
-					pThis->m_Mode = PAUSE_FADEDOWN ;
-
-					CSave__Construct(&GetApp()->m_Save) ;
-					GetApp()->m_bSave = TRUE ;
-					break ;
-#endif
 
 				case PAUSE_OPTIONS:
 					ReturnValue = -1 ;

@@ -12,13 +12,6 @@ int			trap_thread = -1;
 void igAssert(const char *szFile, int nLine, const char *szExpr)
 {
 
-#ifdef TRAP_ON_ASSERT
-	trap_line = nLine;
-	trap_file = szFile;
-	trap_expr = szExpr;
-
-	*((char*)(NULL)) = 0;
-#endif
 }
 
 void romcpy(const char *src, const char *dest, const int len)

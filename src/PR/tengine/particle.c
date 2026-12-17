@@ -982,9 +982,6 @@ CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priori
 	{
 		ASSERT(pThis->m_pActiveTail);
 
-#ifdef TRACE_MEM
-	TRACE("CParticleSystem: Stealing oldest particle: %x.\r\n", pThis->m_pActiveTail);
-#endif
 		//CParticleSystem__DeallocateParticle(pThis, pThis->m_pActiveTail);
 
 		//rmonPrintf("Stealing oldest particle\n");
@@ -1016,10 +1013,6 @@ CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priori
 
 	// not in draw list yet
 	pParticle->m_pDrawLast = pParticle->m_pDrawNext = NULL;
-
-#ifdef TRACE_MEM
-	TRACE("CParticleSystem: Allocated particle: %x.\r\n", pParticle);
-#endif
 
 	ASSERT(!(pParticle->m_dwFlags & PARTICLE_ALLOCATED));
 	pParticle->m_dwFlags |= PARTICLE_ALLOCATED;
@@ -1235,9 +1228,6 @@ void CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pPar
 	if (pThis->m_pDrawTail == pParticle)
 		pThis->m_pDrawTail = pParticle->m_pDrawLast;
 
-#ifdef TRACE_MEM
-	TRACE("CParticleSystem: Deallocated particle: %x.\r\n", pParticle);
-#endif
 }
 
 void CParticleSystem__DeallocateAllParticles(CParticleSystem *pThis)

@@ -42,17 +42,7 @@ static s32     __scSchedule(OSSched *sc, OSScTask **sp, OSScTask **dp,
 static void		__scNewCmd(OSSched *sc);
 
 
-//#define SC_LOGGING
 //#define SC_FR
-
-//#define SC_FIC
-
-#ifdef SC_LOGGING
-#define SC_LOG_LEN      32*1024
-static OSLog    scLog;
-static OSLog    *l = &scLog;
-static u32      logArray[SC_LOG_LEN/sizeof(u32)];
-#endif
 
 float		this_rsp_graphics_time;
 
@@ -94,10 +84,6 @@ void osCreateScheduler(OSSched *sc, void *stack, OSPri priority,
     osSetEventMesg(OS_EVENT_PRENMI, &sc->interruptQ, (OSMesg)PRE_NMI_MSG);
 
     osViSetEvent(&sc->interruptQ, (OSMesg)VIDEO_MSG, numFields);
-
-#ifdef SC_LOGGING
-    osCreateLog(l, logArray, sizeof(logArray));
-#endif
 
     osCreateThread(&sc->thread, THREAD_SCHED, __scMain, (void *)sc, stack, priority);
     osStartThread(&sc->thread);
@@ -159,18 +145,10 @@ static void __scMain(void *arg)
 	OSMesg		msg;
 	OSSched		*sc = (OSSched *)arg;
 	OSScClient	*client;
-#ifdef SC_LOGGING
-	static int	count = 0;
-#endif
 
 	while (TRUE)
 	{
 		osRecvMesg(&sc->interruptQ, &msg, OS_MESG_BLOCK);
-
-#ifdef SC_LOGGING
-		if (!(++count % 1024))
-			osFlushLog(l);
-#endif
 
 		switch ((int) msg)
 		{
@@ -341,10 +319,6 @@ void __scHandleRetrace(OSSched *sc)
  
  	sc->frameCount++;
 
-#ifdef SC_LOGGING
-	osLogEvent(l, 500, 4, sc->frameCount, sc->curRSPTask, sc->curRDPTask);
-#endif
-
 	// read the task command queue and schedule tasks
 	while (osRecvMesg(&sc->cmdQ, (OSMesg*) &rspTask, OS_MESG_NOBLOCK) != -1)
 		__scAppendList(sc, rspTask);
@@ -366,9 +340,6 @@ void __scHandleRetrace(OSSched *sc)
 		pFrameData = p_waiting_frames[c_finished];
 		if ((c_field + 1) >= pFrameData->m_nPredictFields)
 		{
-#ifdef SC_FIC
-			rmonPrintf("retrace- actual:%d  predict:%d\n", c_field+1, pFrameData->m_nPredictFields);
-#endif
 
 			p_pending_fb = pFrameData->m_pFrameBuffer;
 			osViSwapBuffer(pFrameData->m_pFrameBuffer);
@@ -380,16 +351,10 @@ void __scHandleRetrace(OSSched *sc)
 		}
 		else
 		{
-#ifdef SC_FIC
-			rmonPrintf("retrace- delaying\n");
-#endif
 		}
 	}
 	else
 	{
-#ifdef SC_FIC
-		rmonPrintf("retrace- none ready\n");
-#endif
 	}
 
 	// recover from lockup
@@ -461,10 +426,6 @@ void __scHandleRSP(OSSched *sc)
 	t = sc->curRSPTask;
 	sc->curRSPTask = 0;
 
-#ifdef SC_LOGGING
-	osLogEvent(l, 510, 3, t, t->state, t->flags);
-#endif
-
 	if ((t->state & OS_SC_YIELD) && osSpTaskYielded(&t->list))
 	{
 		t->state |= OS_SC_YIELDED;
@@ -477,10 +438,6 @@ void __scHandleRSP(OSSched *sc)
 			if (sc->gfxListTail == 0)
 				sc->gfxListTail = t;
 		}
-
-#ifdef SC_LOGGING
-		osLogEvent(l, 521, 1, t);
-#endif
 
 		ASSERT(t->list.t.type == M_GFXTASK);
 
@@ -546,10 +503,6 @@ void __scHandleRDP(OSSched *sc)
 
     t = sc->curRDPTask;
 
-#ifdef SC_LOGGING
-    osLogEvent(l, 515, 3, t, t->state, t->flags);
-#endif
-
     t->state &= ~OS_SC_NEEDS_RDP;
 
 	ASSERT(t->list.t.type == M_GFXTASK);
@@ -579,9 +532,6 @@ void __scHandleRDP(OSSched *sc)
 			n_fields = c_field + 1;
 			if (((c_field + 1) >= pFrameData->m_nPredictFields) && !n_waiting && !n_pending)
 			{
-#ifdef SC_FIC
-				rmonPrintf("rsp done- actual:%d  predict:%d\n", c_field+1, pFrameData->m_nPredictFields);
-#endif
 
 				p_pending_fb = pFrameData->m_pFrameBuffer;
 				osViSwapBuffer(pFrameData->m_pFrameBuffer);
@@ -589,9 +539,6 @@ void __scHandleRDP(OSSched *sc)
 			}
 			else
 			{
-#ifdef SC_FIC
-				rmonPrintf("rsp done- wait\n");
-#endif
 
 				n_waiting++;
 
@@ -642,18 +589,12 @@ s32 __scTaskComplete(OSSched *sc, OSScTask *t)
 
 		ASSERT (t->msgQ);
 
-#ifdef SC_LOGGING
-		osLogEvent(l, 504, 1, t);
-#endif
 		if (t->list.t.type == M_GFXTASK)
 		{
 			if ((t->flags & OS_SC_SWAPBUFFER) && (t->flags & OS_SC_LAST_TASK))
 			{
 				osViSwapBuffer(t->framebuffer);
 
-#ifdef SC_LOGGING
-				osLogEvent(l, 525, 1, t->framebuffer);
-#endif
 			}
 		}
 
@@ -679,9 +620,6 @@ void __scAppendList(OSSched *sc, OSScTask *t)
 
 		sc->audioListTail = t;
 		sc->doAudio = 1;
-#ifdef SC_LOGGING
-		osLogEvent(l, 506, 1, t);
-#endif
 	}
 	else
 	{
@@ -691,9 +629,6 @@ void __scAppendList(OSSched *sc, OSScTask *t)
 			sc->gfxListHead = t;
 
 		sc->gfxListTail = t;
-#ifdef SC_LOGGING
-		osLogEvent(l, 507, 1, t);
-#endif
 	}
 
 	t->next = NULL;
@@ -703,10 +638,6 @@ void __scAppendList(OSSched *sc, OSScTask *t)
 void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp)
 {
 	int rv;
-
-#ifdef SC_LOGGING
-	osLogEvent(l, 511, 2, sp, dp);
-#endif
 
 	ASSERT(sc->curRSPTask == 0);
 
@@ -750,10 +681,6 @@ void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp)
 	{
 		ASSERT(dp->list.t.output_buff);
 
-#ifdef SC_LOGGING
-		osLogEvent(l, 523, 3, dp, dp->list.t.output_buff,
-					  (u32)*dp->list.t.output_buff_size);
-#endif
 		rv = osDpSetNextBuffer(dp->list.t.output_buff,
 									  *dp->list.t.output_buff_size);
 
@@ -768,9 +695,6 @@ void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp)
 
 static void __scYield(OSSched *sc)
 {
-#ifdef SC_LOGGING
-	osLogEvent(l, 503, 1, sc->curRSPTask);
-#endif
 
 	if (sc->curRSPTask->list.t.type == M_GFXTASK)
 	{
@@ -780,9 +704,6 @@ static void __scYield(OSSched *sc)
 	}
 	else
 	{
-#ifdef SC_LOGGING
-		osLogEvent(l, 508, 1, sc->curRSPTask);
-#endif
 	}
 }
 
@@ -792,10 +713,6 @@ s32 __scSchedule(OSSched *sc, OSScTask **sp, OSScTask **dp, s32 availRCP)
 	s32 avail = availRCP;
 	OSScTask *gfx = sc->gfxListHead;
 	OSScTask *audio = sc->audioListHead;
-
-#ifdef SC_LOGGING
-	osLogEvent(l, 517, 3, *sp, *dp, availRCP);
-#endif
 
 	if (sc->doAudio && (avail & OS_SC_SP))
 	{
@@ -816,31 +733,19 @@ s32 __scSchedule(OSSched *sc, OSScTask **sp, OSScTask **dp, s32 availRCP)
 	}
 	else
 	{
-#ifdef SC_LOGGING
-		osLogEvent(l, 520, 1, gfx);
-#endif
 		if (__scTaskReady(gfx))
 		{
-#ifdef SC_LOGGING
-			osLogEvent(l, 522, 3, gfx, gfx->state, gfx->flags);
-#endif
 			switch (gfx->flags & OS_SC_TYPE_MASK)
 			{
 				case (OS_SC_XBUS):
 					if (gfx->state & OS_SC_YIELDED)
 					{
-#ifdef SC_LOGGING
-						osLogEvent(l, 518, 0);
-#endif
 						// can hit this if RDP finishes at yield req
 						// ASSERT(gfx->state & OS_SC_DP);
 
 						if (avail & OS_SC_SP)
 						{
 							// if SP is available
-#ifdef SC_LOGGING
-							osLogEvent(l, 519, 0);
-#endif
 							*sp = gfx;
 							avail &= ~OS_SC_SP;
 

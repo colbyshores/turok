@@ -316,16 +316,10 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	CRotFrame				*rotFrames, *pRotFrame;
 	CPosFrame				*posFrames, *pPosFrame;
 	CTranslationOffset	*pTransOffset;
-#ifdef IG_DEBUG
-	OSTime			startTime, endTime, diffTime;
-#endif
 
 	ASSERT(ppceTarget == &pThis->m_asCurrent.m_pceAnim);
 
 	TRACE0("CGameObjectInstance: Decompressing animation data.\r\n");
-#ifdef IG_DEBUG
-	startTime = osGetTime();
-#endif
 
 	if (!CCacheEntry__DecompressTemp(pThis->m_asCurrent.m_pceAnim))
 		return;
@@ -635,10 +629,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_asCurrent.m_pceAnim, pBytes, allocSize);
 
-#ifdef IG_DEBUG
-	endTime = osGetTime();
-	diffTime = endTime - startTime;
-#endif
 	TRACE("...Finished animation decompression in %8.2f msec.\r\n",
 			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
 

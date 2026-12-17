@@ -11,14 +11,7 @@
 
 #define SWAP_U16(a) ( ((a & 0xff) << 8) | ((unsigned short)(a) >> 8) )
 
-//#ifdef DEBUG_TRACE
-
-#ifdef DEBUG_TRACE
-#define AUDIOTRACE(x) rmonPrintf x
-
-#else
 #define AUDIOTRACE(x)
-#endif
 
 #define SOUND_PLAY_MUSIC
 #define SOUND_PLAY_EFFECTS
@@ -44,7 +37,6 @@
 
 #define DUMMY_CHANNEL			MAX_VOICES
 #define DUMMY_VOICE_ID			99
-#define DEBUG_TRACE				1
 //#define MAX_UPDATES             64
 #ifdef PLATFORM_PORT
 /* PORT: size the synth's ALParam pool for the event backlog, not for the N64's 30Hz cadence.

@@ -2001,20 +2001,6 @@ void CTMove__GroundMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 	if (CAnimInstanceHdr__Collision3(&pIns->ah, vDesiredPos, &ci_player))
 	{
 		// player has collided with something
-#ifdef IG_DEBUG
-		if (ci_player.pInstanceCollision && ci_player.pWallCollisionRegion)
-		{
-			TRACE0("CTMove: Player collision with instance and boundary\r\n");
-		}
-		else if (ci_player.pInstanceCollision)
-		{
-			TRACE0("CTMove: Player collision with instance\r\n");
-		}
-		else if (ci_player.pWallCollisionRegion)
-		{
-			TRACE0("CTMove: Player collision with boundary\r\n");
-		}
-#endif
 	}
 
 	pThis->pLastCI = &ci_player;

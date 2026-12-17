@@ -4,10 +4,6 @@
 #include "stdafx.h"
 #include "debug.h"
 
-#ifdef IG_DEBUG
-#define AI_DECLARE_EVENT_STRINGS
-#endif
-
 #include "ai.h"
 #ifdef PLATFORM_PORT
 #include "turok_env.h"   /* turokEnv() debug switches */

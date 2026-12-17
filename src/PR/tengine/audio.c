@@ -1,4 +1,3 @@
-//#define IG_DEBUG
 
 #include <ultra64.h>
 #include <libaudio.h>

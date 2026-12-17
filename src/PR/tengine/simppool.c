@@ -89,10 +89,6 @@ CDynamicSimple* CSimplePool__AllocateSimpleInstance(CSimplePool *pThis)
 	{
 		ASSERT(pThis->m_pActiveTail);
 
-#ifdef TRACE_MEM
-	TRACE("CDynamicSimple: Stealing oldest instance: %x.\r\n", pThis->m_pActiveTail);
-#endif
-
 		CSimplePool__DeallocateSimpleInstance(pThis, pThis->m_pActiveTail);
 	}
 
@@ -116,10 +112,6 @@ CDynamicSimple* CSimplePool__AllocateSimpleInstance(CSimplePool *pThis)
 	// update tail of active list
 	if (!pThis->m_pActiveTail)
 		pThis->m_pActiveTail = pDyn;
-
-#ifdef TRACE_MEM
-	TRACE("CSimplePool: Allocated instance: %x.\r\n", pDyn);
-#endif
 
 	ASSERT(!CDynamicSimple__IsAllocated(pDyn));
 	CDynamicSimple__SetAllocated(pDyn);
@@ -167,9 +159,6 @@ void CSimplePool__DeallocateSimpleInstance(CSimplePool *pThis, CDynamicSimple *p
 	pDyn->m_pLast= NULL ;
 	pThis->m_pFreeHead = pDyn;
 
-#ifdef TRACE_MEM
-	TRACE("CSimplePool: Deallocated simple instance: %x.\r\n", pDyn);
-#endif
 }
 
 CDynamicSimple* CSimplePool__CreateSimpleInstance(CSimplePool *pThis, int nType,

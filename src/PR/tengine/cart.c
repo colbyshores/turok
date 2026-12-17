@@ -33,7 +33,6 @@ _Static_assert(CARTCACHE_CACHEENTRY_COUNT >= MEMORY_POOL_SIZE / 2048,
 //extern WORD Propack_Unpack(RNC_fileptr, BYTE *OutputBuffer);
 
 // TEMP
-//#define CACHE_DO_MEMORY_DUMP
 
 //DWORD FixAlignment(DWORD Size, DWORD Alignment)
 //{
@@ -275,11 +274,7 @@ int CIndexedSet__AddBlock(CIndexedSet *pThis, const void *pBlock, DWORD Size)
    ASSERT(pNewData);
    if (pNewData)
    {
-#ifdef _DEBUG
-		memset(pNewData, 0xcd, newSize);
-#else
 		memset(pNewData, 0, newSize);
-#endif
 
       pdwOld = (DWORD*) pThis->m_pData;
       pdwNew = (DWORD*) pNewData;
@@ -358,11 +353,7 @@ int CIndexedSet__AddBlocks(CIndexedSet *pThis, void *pBlocks[], DWORD Sizes[], i
    ASSERT(pNewData);
    if (pNewData)
    {
-#ifdef _DEBUG
-		memset(pNewData, 0xcd, newSize);
-#else
 		memset(pNewData, 0, newSize);
-#endif
 
       pdwOld = (DWORD*) pThis->m_pData;
       pdwNew = (DWORD*) pNewData;
@@ -1227,9 +1218,6 @@ BOOL CCacheEntry__DoDecompress(CCacheEntry *pThis, BOOL AllocTop)
 
 #else
 
-#ifdef IG_DEBUG
-	OSTime			startTime, endTime, diffTime;
-#endif
 	DWORD				allocSize;
 	void				*pCompressedData, *pBytes;
 	BOOL				ret;
@@ -1242,10 +1230,6 @@ BOOL CCacheEntry__DoDecompress(CCacheEntry *pThis, BOOL AllocTop)
 			&& (headers[1] == 'N')
 			&& (headers[2] == 'C') )
 	{
-#ifdef IG_DEBUG
-		TRACE0("CCacheEntry: Starting decompression...\r\n");
-		startTime = osGetTime();
-#endif
 
 		// allocate block for decompressed data
 		allocSize = CMP_GetDecompressedSize(pCompressedData);
@@ -1260,14 +1244,6 @@ BOOL CCacheEntry__DoDecompress(CCacheEntry *pThis, BOOL AllocTop)
 		}
 
 		CCacheEntry__DeallocAndReplaceData(pThis, pBytes, allocSize);
-
-#ifdef IG_DEBUG
-		endTime = osGetTime();
-		diffTime = endTime - startTime;
-
-		TRACE("...Finished cache entry decompression in %8.2f msec.\r\n",
-				((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
-#endif
 
 		return (pBytes != NULL);
 	}
@@ -1403,45 +1379,6 @@ BOOL CCartCache__DiscardCacheEntry(CCartCache *pThis)
 
 void CCartCache__MemoryDump(CCartCache *pThis)
 {
-#ifdef CACHE_DO_MEMORY_DUMP
-	CCacheEntry *pEntry;
-	DWORD			workingSet, totalUsed,
-					cacheEntries;
-	int			total, largest;
-
-	rmonPrintf("\n\nCCartCache: Start memory dump...\n\n");
-	rmonPrintf("       Age        Size   Description\n");
-	rmonPrintf("----------  ----------   --------------------------------------------------\n");
-
-	workingSet = 0;
-	totalUsed = 0;
-	cacheEntries = 0;
-	pEntry = pThis->m_pCacheHead;
-	while (pEntry)
-	{
-		cacheEntries++;
-		totalUsed += pEntry->m_DataLength;
-		if ((pEntry->m_LastAccessed + 1) >= frame_number)
-			workingSet += pEntry->m_DataLength;
-
-		rmonPrintf("%10d  %10d   %s\n",
-					  frame_number - pEntry->m_LastAccessed,
-					  pEntry->m_DataLength,
-					  pEntry->m_szDescription);
-
-		pEntry = pEntry->m_pNext;
-	}
-
-	rmonPrintf("\n...Finished memory dump\n\n");
-	rmonPrintf("working set:  %10d\n", workingSet);
-	rmonPrintf("in cache:     %10d\n", totalUsed);
-	rmonPrintf("cache size:   %10d\n", MEMORY_POOL_SIZE);
-
-	FreeMem(&total, &largest);
-	rmonPrintf("largest free: %10d\n\n", largest);
-
-	rmonPrintf("cache entries in use: %d of %d\n\n", cacheEntries, CARTCACHE_CACHEENTRY_COUNT);
-#endif
 }
 
 void* CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop)
@@ -1537,9 +1474,6 @@ CCacheEntry* CCartCache__AllocCacheEntry(CCartCache *pThis)
 	pEntry->m_pOwner = pThis;
 	pEntry->m_LastAccessed = frame_number;
 
-#ifdef TRACE_MEM
-	TRACE("Cache: Allocated cache entry: 0x%x.\r\n", pEntry);
-#endif
 	return pEntry;
 }
 
@@ -1553,9 +1487,6 @@ void CCartCache__DeallocCacheEntry(CCartCache *pThis, CCacheEntry *pEntry)
 	pEntry->m_pNextFree = pThis->m_pCacheFreeHead;
 	pThis->m_pCacheFreeHead = pEntry;
 
-#ifdef TRACE_MEM
-	TRACE("Cache: Deallocated cache entry: 0x%x.\r\n", pEntry);
-#endif
 }
 
 CNotifyEntry* CCartCache__AllocNotifyEntry(CCartCache *pThis)
@@ -1568,9 +1499,6 @@ CNotifyEntry* CCartCache__AllocNotifyEntry(CCartCache *pThis)
 
 		pThis->m_pNotifyFreeHead = pThis->m_pNotifyFreeHead->m_pNextFree;
 
-#ifdef TRACE_MEM
-		TRACE("Cache: Allocated notify entry: 0x%x.\r\n", pEntry);
-#endif
 		return pEntry;
 	}
 	else
@@ -1588,9 +1516,6 @@ void CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry)
 	pEntry->m_pNextFree = pThis->m_pNotifyFreeHead;
 	pThis->m_pNotifyFreeHead = pEntry;
 
-#ifdef TRACE_MEM
-	TRACE("Cache: Deallocated notify entry: 0x%x.\r\n", pEntry);
-#endif
 }
 
 BOOL CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress)
@@ -2303,10 +2228,6 @@ BOOL CCartCache__Compress(CCartCache *pThis)
 	void				*pNewData;
 	BOOL				found;
 
-#ifdef CARTCACHE_SHOW_COMPRESSION
- 	CCartCache__PrintMemory(pThis);
-#endif
-
 	// first, try to move blocks down
 	pCacheEntry = pThis->m_pCacheHead;
 	while (pCacheEntry)
@@ -2354,16 +2275,6 @@ BOOL CCartCache__Compress(CCartCache *pThis)
 						// copy data to lower spot
 						memcpy(pNewData, pCacheEntry->m_pData, pCacheEntry->m_DataLength);
 						pCacheEntry->m_pData = pNewData;
-
-#ifdef CARTCACHE_SHOW_COMPRESSION
-      				TRACE6("* Cache: \"%s\" %s at 0x%x, len 0x%x from 0x%x to 0x%x.\r\n",
-					 			 pCacheEntry->m_szDescription,
-						 		 "\\|/  Lowered",
-						 		 pCacheEntry->m_rpAddress,
-						 		 pCacheEntry->m_DataLength,
-						 		 pOldEntry->m_pData,
-						 		 pCacheEntry->m_pData);
-#endif
 
 						pLookup = NULL;
 						ASSERT(!pCacheEntry->m_Compressed);
@@ -2429,12 +2340,6 @@ BOOL CCartCache__Compress(CCartCache *pThis)
 		}
 	}
 
-#ifdef CARTCACHE_SHOW_COMPRESSION
-	TRACE2("lowest: \"%s\" m_pData: 0x%x, descr:0x%x\r\n",
-			 pCacheEntry->m_szDescription,
-			 pCacheEntry->m_pData);
-#endif
-
 	//return FALSE;
 
 #if 0
@@ -2497,16 +2402,6 @@ BOOL CCartCache__Compress(CCartCache *pThis)
 			// copy data to higher spot
 			memcpy(pNewData, pCacheEntry->m_pData, pCacheEntry->m_DataLength);
 			pCacheEntry->m_pData = pNewData;
-
-#ifdef CARTCACHE_SHOW_COMPRESSION
-      	TRACE6("* Cache: \"%s\" %s at 0x%x, len 0x%x from 0x%x to 0x%x.\r\n",
-					 pCacheEntry->m_szDescription,
-					 "/|\\  Raised",
-					 pCacheEntry->m_rpAddress,
-					 pCacheEntry->m_DataLength,
-					 pOldEntry->m_pData,
-					 pCacheEntry->m_pData);
-#endif
 
 			ASSERT(!pCacheEntry->m_Compressed);
 			pLookup = NULL;
