@@ -6,7 +6,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // settings
 
-#define	MAKE_CART
 #define	SHIP_IT
 //#define	IG_DEBUG							// turns on traces and memory validation
 //#define 	TRACE_MEM
@@ -156,12 +155,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // macros
 
-#ifdef SHIP_IT
-#define MAKE_CART
-#endif
-
-#ifdef MAKE_CART
-
 #undef IG_DEBUG
 #undef SCREEN_SHOT
 
@@ -169,8 +162,6 @@
 #undef TRAP_ON_ASSERT
 #undef DISPLAY_FRAMERATE
 #undef DISPLAY_COORDINATES
-#endif
-
 #endif
 
 

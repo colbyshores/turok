@@ -199,10 +199,6 @@ void TRex_Code_STUN_OUT(CGameObjectInstance *pThis, CTRex *pTRex)  ;
 void TRex_Code_EAT_TUROK(CGameObjectInstance *pThis, CTRex *pTRex) ;
 
 
-#ifndef MAKE_CART
-void TRex_DisplayMode(CBoss *pBoss) ;
-#endif
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Variables
@@ -901,10 +897,6 @@ CBoss *TRex_Initialise(CGameObjectInstance *pThis)
 	pTRex->m_Boss.m_pPostDrawFunction = (void *)TRex_PostDraw ;
 	pTRex->m_Boss.m_pPauseFunction = (void *)TRex_UpdateSound ;
 
-
-#ifndef MAKE_CART
-	pTRex->m_Boss.m_pDisplayModeFunction = (void *)TRex_DisplayMode ;
-#endif
 
 	// Setup misc
 	CCollisionInfo__SetTRexCollisionDefaults(&pTRex->m_Boss.m_CollisionInfo) ;
@@ -2410,11 +2402,6 @@ void TRex_Code_EAT_TUROK(CGameObjectInstance *pThis, CTRex *pTRex)
 *	Outputs:			None
 *
 *****************************************************************************/
-#ifndef MAKE_CART
-void TRex_DisplayMode(CBoss *pBoss)
-{
-}
-#endif
 
 
 /////////////////////////////////////////////////////////////////////////////

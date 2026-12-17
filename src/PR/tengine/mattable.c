@@ -16,15 +16,8 @@
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
-#ifndef MAKE_CART
-
-#define SHOW_MATTABLE_STATS	0
-
-#else
 
 #define SHOW_MATTABLE_STATS	0	// Don't change this!!
-
-#endif
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -95,15 +88,6 @@ void CAnimationMtxs__Update(void)
 
 	// Set free mtx to start of pool
 	AnimationMtxs.m_pmFreeMtx = &MtxPool[MATTABLE_MATRICES * even_odd] ;
-
-#ifndef MAKE_CART
-	// Check to see if too many matrices were requested last frame
-	if (AnimationMtxs.m_MtxsRequested > MATTABLE_MATRICES)
-	{
-		rmonPrintf("\r\n\r\n%d Matrices were requested last frame!!\r\n\r\n", AnimationMtxs.m_MtxsRequested) ;
-		ASSERT(FALSE) ;
-	}
-#endif
 
 	AnimationMtxs.m_MtxsRequested = 0 ;
 

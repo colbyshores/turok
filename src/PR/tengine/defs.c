@@ -11,10 +11,6 @@ int			trap_thread = -1;
 
 void igAssert(const char *szFile, int nLine, const char *szExpr)
 {
-#ifndef MAKE_CART
-	rmonPrintf("\r\n\r\nASSERTION FAILED!  file:%s, line:%d\r\n", szFile, nLine);
-	rmonPrintf("%s = 0\r\n\r\n", szExpr);
-#endif
 
 #ifdef TRAP_ON_ASSERT
 	trap_line = nLine;

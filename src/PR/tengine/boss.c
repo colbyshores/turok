@@ -28,19 +28,8 @@
 
 
 
-#ifndef MAKE_CART
-
-#define	DEBUG_BOSS					0		// Displays modes if set to TRUE
-#define	SHOW_BOSS_HEALTH			1		// Show boss bar or whatever!
-#define	GIVE_PLAYER_ALL_WEAPONS	1		// Give player all weapons
-
-#else
-
-#define	DEBUG_BOSS					0		// Displays modes if set to TRUE
 #define	SHOW_BOSS_HEALTH			1		// Show boss bar or whatever!
 #define	GIVE_PLAYER_ALL_WEAPONS	0	// Give player all weapons
-
-#endif
 
 
 
@@ -492,9 +481,6 @@ void CBoss__Construct(CBoss *pThis)
 	pThis->m_pPauseFunction = NULL ;
 	pThis->m_pRestoreFunction = NULL ;
 
-#ifndef MAKE_CART
-	pThis->m_pDisplayModeFunction = NULL ;
-#endif
 }
 
 
@@ -665,12 +651,6 @@ void BOSS_UpdateAnimation(CGameObjectInstance *pThis)
 		// Update old mode
 		pBoss->m_OldMode = pBoss->m_Mode ;
 
-#ifndef MAKE_CART
-#if DEBUG_BOSS
-		// Display mode change
-		pBoss->m_pDisplayModeFunction(pBoss) ;
-#endif
-#endif
 	}
 
 

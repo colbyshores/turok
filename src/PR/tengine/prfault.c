@@ -761,11 +761,6 @@ void printFaultData(OSThread *t)
 
 	switch (t->id)
 	{
-#ifndef MAKE_CART
-		case THREAD_RMON:
-			printStack(rmon_stack, RMON_STACKSIZE, tc);
-			break;
-#endif
 
 		case THREAD_IDLE:
 			printStack(idle_thread_stack, IDLE_STACKSIZE, tc);

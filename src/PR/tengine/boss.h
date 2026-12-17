@@ -222,10 +222,6 @@ typedef struct CBoss_t
 	void (*m_pPauseFunction)(void *pThis, void *pBoss) ;
 	void (*m_pRestoreFunction)(void *pThis, void *pBoss) ;
 
-#ifndef MAKE_CART
-	void (*m_pDisplayModeFunction)(void *pBoss) ;			// Debug function
-#endif
-
 } CBoss ;
 
 

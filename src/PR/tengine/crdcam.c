@@ -2,10 +2,6 @@
 
 #include "cppu64.h"
 
-#ifndef MAKE_CART
-#include <PR/ramrom.h>	// needed for argument passing into the app
-#endif
-
 #include "tengine.h"
 //#include "dlists.h"
 #include "scaling.h"

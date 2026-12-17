@@ -177,10 +177,6 @@ void Mantis_Code_DEATH(CGameObjectInstance *pThis, CMantis *pMantis) ;
 void Mantis_Code_CINEMA(CGameObjectInstance *pThis, CMantis *pMantis) ;
 
 
-#ifndef MAKE_CART
-void Mantis_DisplayMode(CBoss *pBoss) ;
-#endif
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Variables
@@ -658,10 +654,6 @@ CBoss *Mantis_Initialise(CGameObjectInstance *pThis)
 	pMantis->m_FlinchGlow = FALSE ;
 	pMantis->m_Boss.m_pPreDrawFunction = (void *)Mantis_PreDraw ;
 	pMantis->m_Boss.m_pPostDrawFunction = (void *)Mantis_PostDraw ;
-
-#ifndef MAKE_CART
-	pMantis->m_Boss.m_pDisplayModeFunction = (void *)Mantis_DisplayMode ;
-#endif
 
 	// Setup misc
 	CCollisionInfo__SetMantisCollisionDefaults(&pMantis->m_Boss.m_CollisionInfo) ;
@@ -2880,9 +2872,4 @@ void Mantis_Code_CINEMA(CGameObjectInstance *pThis, CMantis *pMantis)
 *	Outputs:			None
 *
 *****************************************************************************/
-#ifndef MAKE_CART
-void Mantis_DisplayMode(CBoss *pBoss)
-{
-}
-#endif
 

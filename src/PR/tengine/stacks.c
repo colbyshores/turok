@@ -15,9 +15,6 @@ u64	main_thread_stack[MAIN_STACKSIZE/sizeof(u64)];
 //u64	fault_thread_stack[FAULT_STACKSIZE/sizeof(u64)];		// #defined in tengine.h
 u64	boot_stack[STACKSIZE/sizeof(u64)];
 u64	audio_stack[AUDIO_STACKSIZE/sizeof(u64)];
-#ifndef MAKE_CART
-u64	rmon_stack[RMON_STACKSIZE/sizeof(u64)];
-#endif
 
 
 

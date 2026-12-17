@@ -387,10 +387,6 @@ void Campaigner_ActivateShield(CGameObjectInstance *pThis, CCampaigner *pCampaig
 void Campaigner_DeactivateShield(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
 
 
-#ifndef MAKE_CART
-void Campaigner_DisplayMode(CBoss *pBoss) ;
-#endif
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Variables
@@ -891,10 +887,6 @@ CBoss *Campaigner_Initialise(CGameObjectInstance *pThis)
 
 	pCampaigner->m_Boss.m_pPreDrawFunction = (void *)Campaigner_PreDraw ;
 	pCampaigner->m_Boss.m_pPostDrawFunction = (void *)Campaigner_PostDraw ;
-
-#ifndef MAKE_CART
-	pCampaigner->m_Boss.m_pDisplayModeFunction = (void *)Campaigner_DisplayMode ;
-#endif
 
 	// Setup misc
 	CCollisionInfo__SetCampaignerCollisionDefaults(&pCampaigner->m_Boss.m_CollisionInfo) ;
@@ -2512,11 +2504,6 @@ void Campaigner_Setup_KILL_TUROK(CGameObjectInstance *pThis, CCampaigner *pCampa
 *	Outputs:			None
 *
 *****************************************************************************/
-#ifndef MAKE_CART
-void Campaigner_DisplayMode(CBoss *pBoss)
-{
-}
-#endif
 
 
 

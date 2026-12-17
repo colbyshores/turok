@@ -590,9 +590,6 @@ extern u64					idle_thread_stack[];
 
 extern u64					main_thread_stack[];
 extern u64					audio_stack[];
-#ifndef MAKE_CART
-extern u64					rmon_stack[];
-#endif
 
 
 // Memory pool for dynamic allocations

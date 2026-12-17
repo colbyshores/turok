@@ -168,10 +168,6 @@ void Longhunt_Setup_DEATH(CGameObjectInstance *pThis, CLonghunt *pLonghunt) ;
 void Longhunt_Code_DEATH(CGameObjectInstance *pThis, CLonghunt *pLonghunt) ;
 
 
-#ifndef MAKE_CART
-void Longhunt_DisplayMode(CBoss *pBoss) ;
-#endif
-
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -386,10 +382,6 @@ CBoss *Longhunt_Initialise(CGameObjectInstance *pThis)
 	pLonghunt->m_Boss.m_ActionStage = 0 ;
 
 	pLonghunt->m_Boss.m_pRestoreFunction = (void *)Longhunt_OpenForceField ;
-
-#ifndef MAKE_CART
-	pLonghunt->m_Boss.m_pDisplayModeFunction = (void *)Longhunt_DisplayMode ;
-#endif
 
 
 	// Make boss invincible for now
@@ -1466,12 +1458,6 @@ void Longhunt_Code_DEATH(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 *	Outputs:			None
 *
 *****************************************************************************/
-#ifndef MAKE_CART
-
-void Longhunt_DisplayMode(CBoss *pBoss)
-{
-}
-#endif
 
 
 

@@ -3,10 +3,6 @@
 #include "cppu64.h"
 #include "os_internal.h"
 
-#ifndef MAKE_CART
-#include <PR/ramrom.h>	// needed for argument passing into the app
-#endif
-
 #include "tengine.h"
 #include "dlists.h"
 #include "scaling.h"
@@ -164,10 +160,8 @@ static char	text_areyousure[] = {0x6D, 0x72, 0x57, 0x4D, 0x7A, 0x57, 0x80, 0x4E,
 //#define DISPLAY_TIMING
 
 
-#ifdef MAKE_CART
 #ifdef DISPLAY_TIMING
 #undef DISPLAY_TIMING
-#endif
 #endif
 
 
@@ -282,11 +276,7 @@ void faultproc(void *pArg);
 
 static OSThread	idleThread;
 static OSThread	mainThread;
-#ifdef MAKE_CART
 static OSThread	faultThread;
-#else
-static OSThread	rmonThread;
-#endif
 
 // this number (the depth of the message queue) needs to be equal
 // to the maximum number of possible overlapping PI requests.
@@ -805,40 +795,10 @@ void CEngineApp__SetupShadowVtxs()
 
 void CEngineApp__Boot(CEngineApp *pThis)
 {
-#ifndef MAKE_CART
-	int 	i;
-   u32 	argbuf[16];
-	u32 	*pArg;
-	char	*ap;
-#endif
 
    // note: can't call rmonPrintf() until you set up the rmon thread.
 
    osInitialize();
-
-#ifndef MAKE_CART
-   pArg = (u32*) RAMROM_APP_WRITE_ADDR;
-   for (i=0; i<sizeof(argbuf)/4; i++, pArg++)
-	{
-	 	// Assume no DMA
-		osPiRawReadIo((u32)pArg, &argbuf[i]);
-	}
-
-   // Parse the options
-   ap = (char*) argbuf;
-   while (*ap != '\0')
-	{
-		while (*ap == ' ')
-	   	ap++;
-
-		if ( (*ap == '-') && ((*(ap+1) == 'd') || (*(ap+1) == 'D')) )
-		{
-	    	CEngineApp__SetDebugMode(pThis, TRUE);
-	    	ap += 2;
-		}
-	}
-
-#endif
 
 	// kick off idle thread
 	//////////////////////////////////////////////////////////////////////////
@@ -871,23 +831,14 @@ void CEngineApp__Idle(CEngineApp *pThis, void *pArg)
 	// Start RMON for debugging & data xfer (make sure to start PI Mgr first)
 	//////////////////////////////////////////////////////////////////////////
 
-#ifndef MAKE_CART
-	 osCreateThread(&rmonThread, THREAD_RMON, rmonMain, (void*) 0,
-						rmon_stack+RMON_STACKSIZE/sizeof(u64),
-						(OSPri) OS_PRIORITY_RMON );
-	osStartThread(&rmonThread);
-#endif
-
 	// fault detection thread
 	//////////////////////////////////////////////////////////////////////////
 
-#ifdef MAKE_CART
     osCreateMesgQueue(&faultMsgQ, &faultMsgBuf, 1);
     osCreateThread(&faultThread, THREAD_FAULT, faultproc, pArg,
 					    fault_thread_stack+STACKSIZE/sizeof(u64),
 					    (OSPri) 50);
     osStartThread(&faultThread);
-#endif
 
 	// Create main thread
 	//////////////////////////////////////////////////////////////////////////
@@ -3164,9 +3115,6 @@ void CEngineApp__InitGame(CEngineApp *pThis)
 	ASSERT(!((DWORD)main_thread_stack & 0xf));
 	ASSERT(!((DWORD)boot_stack & 0xf));
 	ASSERT(!((DWORD)audio_stack & 0xf));
-#ifndef MAKE_CART
-	ASSERT(!((DWORD)rmon_stack & 0xf));
-#endif
 
   	// queue for OS messages indicating DMA completions
 	osCreateMesgQueue(&dmaMessageQ, &dmaMessageBuf, 1);
@@ -3560,11 +3508,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	  long _n = pThis->m_pDLP - pFData->m_pDisplayList;
 	  if (_n > _mx) { _mx = _n; if(_n>=GLIST_LEN) fprintf(stderr,"[dlcount] new max %ld / GLIST_LEN=%d  *** OVERFLOW — corrupting adjacent memory ***\n",
 	    _n, GLIST_LEN); } }
-#endif
-
-#ifndef MAKE_CART
-	if ((pThis->m_pDLP - pFData->m_pDisplayList) > GLIST_LEN)
-		rmonPrintf("over by:%d\n", (pThis->m_pDLP - pFData->m_pDisplayList) - GLIST_LEN) ;
 #endif
 
 	ASSERT((pThis->m_pDLP - pFData->m_pDisplayList) < GLIST_LEN);

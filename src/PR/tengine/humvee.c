@@ -148,10 +148,6 @@ void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP) ;
 void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP) ;
 
 
-#ifndef MAKE_CART
-void Humvee_DisplayMode(CBoss *pBoss) ;
-#endif
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Variables
@@ -340,10 +336,6 @@ CBoss *Humvee_Initialise(CGameObjectInstance *pThis)
 
 	pHumvee->m_Boss.m_pPauseFunction = (void *)Humvee_UpdateSound ;
 
-
-#ifndef MAKE_CART
-	pHumvee->m_Boss.m_pDisplayModeFunction = (void *)Humvee_DisplayMode ;
-#endif
 
 	// Aim for Turok to begin with - fixes running into wall bug
 	pHumvee->m_TargetNumber = 1 ;
@@ -1422,11 +1414,6 @@ void Humvee_Setup_DEATH(CGameObjectInstance *pThis, CHumvee *pHumvee)
 *	Outputs:			None
 *
 *****************************************************************************/
-#ifndef MAKE_CART
-void Humvee_DisplayMode(CBoss *pBoss)
-{
-}
-#endif
 
 
 
