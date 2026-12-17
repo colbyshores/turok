@@ -4,8 +4,8 @@
 #ifdef PLATFORM_PORT
 extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #endif
-/* Host-only diagnostics: the env-driven oracles, censuses and stats (TUROK_COLLLIST_*, TUROK_LISTCAP,
- * TUROK_INSTSCAN_CENSUS, TUROK_COLLSCAN_*). The 3DS has no environment, so none of it can run there, and compiling it
+/* Host-only diagnostics: the env-driven oracles, censuses and stats (TUROK_INSTSCAN_CENSUS,
+ * TUROK_COLLSCAN_*). The 3DS has no environment, so none of it can run there, and compiling it
  * in cost ~12 KB of text, ~20 KB of BSS, 28 double-precision instructions and a load-and-branch per instance in
  * CScene__DrawInstances, a loop the PMU pass found instruction-fetch bound (docs/audit/AUDIT_O3DS_SONNET_2026-12-15.md,
  * F2). SCENE_DIAG(stmt) is the one-line form at a use site and compiles to nothing off the host. */
@@ -2467,98 +2467,6 @@ static int				s_collSnapCount = 0;
 static int				s_collSnapValid = 0;
 static CBoundsRect		s_collSnapRect;
 
-#ifdef SCENE_HOST_DIAG
-/* host instrumentation counters (only touched when the matching env is set) */
-static unsigned long	s_collBuilds = 0, s_collReplays = 0, s_collFallbacks = 0;
-static unsigned long	s_collOracleCompares = 0, s_collOracleMismatches = 0, s_collOracleStale = 0;
-static int				s_collOracleRegistered = 0, s_collStatsRegistered = 0;
-static int				s_oracleEnabled = -1, s_statsEnabled = -1, s_capEnabled = -1;
-static int				s_capHW[3] = {0,0,0};
-static long				s_capFirstOverflowTick[3] = {-1,-1,-1};
-
-static int coll_env_on(const char *name)
-{
-	extern char *getenv(const char*);
-	char *v = getenv(name);
-	return (v && *v && *v != '0');
-}
-
-static void coll_stats_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "colllist stats: builds=%lu replays=%lu fallbacks=%lu\n",
-			s_collBuilds, s_collReplays, s_collFallbacks);
-}
-
-static void coll_oracle_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "colllist oracle: %lu compares, %lu mismatches (stale-rebuild=%lu)\n",
-			s_collOracleCompares, s_collOracleMismatches, s_collOracleStale);
-}
-
-static void coll_cap_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "colllist listcap: collision hw=%d/%d firstOverflowTick=%ld | static hw=%d/%d firstOverflowTick=%ld | anim hw=%d/%d firstOverflowTick=%ld\n",
-			s_capHW[0], COLLISION_MAX_INSTANCES, s_capFirstOverflowTick[0],
-			s_capHW[1], STATICEVENTS_MAX_INSTANCES, s_capFirstOverflowTick[1],
-			s_capHW[2], MAX_ACTIVE_ANIM_INSTANCES, s_capFirstOverflowTick[2]);
-}
-
-static void coll_instr_init(void)
-{
-	extern int atexit(void (*)(void));
-	if (s_oracleEnabled < 0)
-	{
-		s_oracleEnabled = coll_env_on("TUROK_COLLLIST_ORACLE");
-		s_statsEnabled  = coll_env_on("TUROK_COLLLIST_STATS");
-		s_capEnabled    = coll_env_on("TUROK_LISTCAP");
-		if (s_oracleEnabled) atexit(coll_oracle_atexit);
-		if (s_statsEnabled)  atexit(coll_stats_atexit);
-		if (s_capEnabled)    atexit(coll_cap_atexit);
-	}
-}
-
-static void coll_cap_observe(CScene *pThis)
-{
-	int n[3], cap[3], i;
-	long tick = (long) game_frame_number;
-	if (s_capEnabled != 1) return;
-	n[0]   = pThis->m_nInstances;
-	n[1]   = pThis->m_nStaticEventsInstances;
-	n[2]   = pThis->m_nActiveAnimInstances;
-	cap[0] = COLLISION_MAX_INSTANCES;
-	cap[1] = STATICEVENTS_MAX_INSTANCES;
-	cap[2] = MAX_ACTIVE_ANIM_INSTANCES;
-	for (i = 0; i < 3; i++)
-	{
-		if (n[i] > s_capHW[i]) s_capHW[i] = n[i];
-		if (n[i] >= cap[i] && s_capFirstOverflowTick[i] < 0) s_capFirstOverflowTick[i] = tick;
-	}
-}
-
-/* Independent oracle reference (host, TUROK_COLLLIST_ORACLE): the lists as the TICK's build left them, captured
- * at the end of that build. The old comparison copied the live lists twice and compared the copies with each
- * other, so it could not fail. This one is the baseline's own behaviour: the old render-only path restored
- * exactly these lists, so every render-only present must find them unchanged. */
-static CInstanceHdr			*s_orcInst[COLLISION_MAX_INSTANCES];
-static CGameStaticInstance	*s_orcStat[STATICEVENTS_MAX_INSTANCES];
-static CGameObjectInstance	*s_orcAnim[MAX_ACTIVE_ANIM_INSTANCES];
-static int					s_orcN[3] = {0, 0, 0}, s_orcValid = 0;
-static void coll_oracle_capture(CScene *pThis)
-{
-	s_orcN[0] = pThis->m_nInstances; s_orcN[1] = pThis->m_nStaticEventsInstances; s_orcN[2] = pThis->m_nActiveAnimInstances;
-	memcpy(s_orcInst, pThis->m_pInstances, s_orcN[0] * sizeof(s_orcInst[0]));
-	memcpy(s_orcStat, pThis->m_pStaticEventsInstances, s_orcN[1] * sizeof(s_orcStat[0]));
-	memcpy(s_orcAnim, pThis->m_pActiveAnimInstances, s_orcN[2] * sizeof(s_orcAnim[0]));
-	s_orcValid = 1;
-}
-#endif /* SCENE_HOST_DIAG */
-
 /* Record the grid sections the tick's build just requested. pRect is the anim rect the build
  * used. Invalidates the snapshot (so the old path runs) if the grid directory is unavailable,
  * the count would exceed capacity, or any requested section came back non-resident. */
@@ -2642,82 +2550,6 @@ static int coll_snap_replay(CScene *pThis)
 	return ok;
 }
 
-#ifdef SCENE_HOST_DIAG
-static int coll_lists_differ(int nA, void **a, int nB, void **b)
-{
-	int c, n = (nA > nB) ? nA : nB;
-	if (nA != nB) return 1;
-	for (c = 0; c < n; c++)
-		if (a[c] != b[c]) return 1;
-	return 0;
-}
-
-/* Host-only debug oracle: run the old rebuild and confirm the lists my path leaves are exactly
- * the lists the old path leaves (saved == kept, identical by construction). Also count how often
- * a fresh rebuild would have produced a DIFFERENT list than the kept one (staleness signal). */
-static void coll_oracle(CScene *pThis, CUnindexedSet *pusAnimInstances,
-						CBoundsRect tickRect, CBoundsRect drawAnimRect)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	extern void exit(int);
-
-	static CInstanceHdr			*kInst[COLLISION_MAX_INSTANCES];
-	static CGameStaticInstance	*kStat[STATICEVENTS_MAX_INSTANCES];
-	static CGameObjectInstance	*kAnim[MAX_ACTIVE_ANIM_INSTANCES];
-	static CInstanceHdr			*sInst[COLLISION_MAX_INSTANCES];
-	static CGameStaticInstance	*sStat[STATICEVENTS_MAX_INSTANCES];
-	static CGameObjectInstance	*sAnim[MAX_ACTIVE_ANIM_INSTANCES];
-	int nInst, nStat, nAnim;
-
-	if (!s_collOracleRegistered) { s_collOracleRegistered = 1; }
-
-	/* kept lists = what my path left in pThis */
-	nInst = pThis->m_nInstances; nStat = pThis->m_nStaticEventsInstances; nAnim = pThis->m_nActiveAnimInstances;
-	memcpy(kInst, pThis->m_pInstances, nInst * sizeof(kInst[0]));
-	memcpy(kStat, pThis->m_pStaticEventsInstances, nStat * sizeof(kStat[0]));
-	memcpy(kAnim, pThis->m_pActiveAnimInstances, nAnim * sizeof(kAnim[0]));
-
-	/* saved lists = what the old path saves and restores */
-	memcpy(sInst, pThis->m_pInstances, nInst * sizeof(sInst[0]));
-	memcpy(sStat, pThis->m_pStaticEventsInstances, nStat * sizeof(sStat[0]));
-	memcpy(sAnim, pThis->m_pActiveAnimInstances, nAnim * sizeof(sAnim[0]));
-
-	/* run the old rebuild (result lands in pThis) */
-	anim_bounds_rect = tickRect;
-	CScene__BuildInstanceCollisionList(pThis, pusAnimInstances);
-	anim_bounds_rect = drawAnimRect;
-
-	/* informational: would the rebuild have produced a different list than the kept one? */
-	if (coll_lists_differ(pThis->m_nInstances, (void**)pThis->m_pInstances, nInst, (void**)kInst)
-	 || coll_lists_differ(pThis->m_nStaticEventsInstances, (void**)pThis->m_pStaticEventsInstances, nStat, (void**)kStat)
-	 || coll_lists_differ(pThis->m_nActiveAnimInstances, (void**)pThis->m_pActiveAnimInstances, nAnim, (void**)kAnim))
-		s_collOracleStale++;
-
-	/* restore saved (== what the old path leaves) */
-	pThis->m_nInstances = nInst;
-	pThis->m_nStaticEventsInstances = nStat;
-	pThis->m_nActiveAnimInstances = nAnim;
-	memcpy(pThis->m_pInstances, sInst, nInst * sizeof(sInst[0]));
-	memcpy(pThis->m_pStaticEventsInstances, sStat, nStat * sizeof(sStat[0]));
-	memcpy(pThis->m_pActiveAnimInstances, sAnim, nAnim * sizeof(sAnim[0]));
-
-	/* hard gate (independent): the lists in use on this render-only present must equal the lists the TICK's
-	 * build produced (what the baseline's restore path left in place). s_orc* were captured at the end of that
-	 * build, before anything else could touch them, so a replay that damaged or replaced them cannot pass. */
-	s_collOracleCompares += (unsigned long)(nInst + nStat + nAnim);
-	if (!s_orcValid
-	 || coll_lists_differ(nInst, (void**)kInst, s_orcN[0], (void**)s_orcInst)
-	 || coll_lists_differ(nStat, (void**)kStat, s_orcN[1], (void**)s_orcStat)
-	 || coll_lists_differ(nAnim, (void**)kAnim, s_orcN[2], (void**)s_orcAnim))
-	{
-		s_collOracleMismatches++;
-		fprintf(stderr, "COLLLIST MISMATCH frame %u: lists in use differ from the tick build's (inst %d/%d stat %d/%d anim %d/%d valid=%d)\n",
-				(unsigned)game_frame_number, nInst, s_orcN[0], nStat, s_orcN[1], nAnim, s_orcN[2], s_orcValid);
-		exit(1);
-	}
-}
-#endif /* SCENE_HOST_DIAG */
 #endif /* PLATFORM_PORT */
 
 void CScene__Draw(CScene *pThis, Gfx **ppDLP)
@@ -2781,8 +2613,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			int					nInstances, nStaticEvents, nActiveAnim;
 			CBoundsRect			drawAnimRect = anim_bounds_rect;
 
-			SCENE_DIAG(coll_instr_init());
-
 			if (game_frame_number == 0)
 				s_collSnapValid = 0;   /* level start: drop the previous level's snapshot */
 
@@ -2790,23 +2620,15 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			{
 				s_tickAnimRect = anim_bounds_rect;
 				CScene__BuildInstanceCollisionList(pThis, &usInstances);
-				SCENE_DIAG(s_collBuilds++);
-				SCENE_DIAG(coll_cap_observe(pThis));
 				coll_snap_record(pThis, &s_tickAnimRect);
-				SCENE_DIAG(if (s_oracleEnabled) coll_oracle_capture(pThis));
 			}
 			else if (game_frame_number)
 			{
-				if (coll_snap_replay(pThis))
+				/* If every grid section the tick requested is still resident at the same cache
+				 * entry and data pointer, the lists the tick built are still valid: keep them, no
+				 * rebuild and no array save/restore this present. */
+				if (!coll_snap_replay(pThis))
 				{
-					/* every grid section the tick requested is still resident at the same cache
-					 * entry and data pointer, so the lists the tick built are still valid: keep
-					 * them, no rebuild and no array save/restore this present. */
-					SCENE_DIAG(s_collReplays++);
-				}
-				else
-				{
-					SCENE_DIAG(s_collFallbacks++);
 					nInstances = pThis->m_nInstances;
 					nStaticEvents = pThis->m_nStaticEventsInstances;
 					nActiveAnim = pThis->m_nActiveAnimInstances;
@@ -2825,8 +2647,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 					memcpy(pThis->m_pStaticEventsInstances, s_pStaticEvents, nStaticEvents * sizeof(s_pStaticEvents[0]));
 					memcpy(pThis->m_pActiveAnimInstances, s_pActiveAnim, nActiveAnim * sizeof(s_pActiveAnim[0]));
 				}
-
-				SCENE_DIAG(if (s_oracleEnabled) coll_oracle(pThis, &usInstances, s_tickAnimRect, drawAnimRect));
 			}
 		}
 #else
@@ -2991,19 +2811,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 	 * mutating; initCFX/PlayEnvironmentSound copy field values), and never stores the pointer, so a
 	 * stack copy is safe + avoids corrupting the shared (and possibly re-streamed) cart block. */
 	{ extern int turok_audio_ready; if (!turok_audio_ready) return -1; }
-#if !defined(PLATFORM_3DS)
-	/* Host dev tool (banner/): TUROK_SFXLOG=1 logs every sound trigger; TUROK_SFX_ONLY=<id> lets only
-	 * that sound id through, so one effect can be captured alone with TUROK_AUDIO_WAV. */
-	{ extern char *getenv(const char *); extern int atoi(const char *); extern int fprintf(void *, const char *, ...);
-	  extern void *stderr;
-	  static int only = -2, log = 0, force = -1;
-	  if (only == -2) { const char *e = getenv("TUROK_SFX_ONLY"); only = (e && *e) ? atoi(e) : -1;
-	                    e = getenv("TUROK_SFXLOG"); log = (e && *e == '1');
-	                    e = getenv("TUROK_SFX_FORCE"); force = (e && *e) ? atoi(e) : -1; }
-	  if (log) fprintf(stderr, "[sfx] id=%d vol=%.2f frame=%d\n", nSoundType, (double) Volume, (int) game_frame_number);
-	  if (only >= 0 && nSoundType != only) return -1;
-	  if (force >= 0) nSoundType = force; }
-#endif
 #ifdef PLATFORM_3DS
 	/* 3DS: audio output is off by default (ndsp skipped); the SFX dispatch (DoSoundElement) then derefs a
 	 * NULL sound element on host (unmapped Read @ +0xC/+0xE), crashing the level. Gate it on the same
@@ -3513,29 +3320,8 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 #define MAX_GRID	128
 #ifdef PLATFORM_PORT
 /* #21: parsed view of the grid directory, see CScene__GetGridSections. */
-static struct { void *pData; CCacheEntry *pEntry; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; unsigned long hits, misses; } s_gv;
+static struct { void *pData; CCacheEntry *pEntry; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; } s_gv;
 static void gridview_reset(void) { s_gv.pData = NULL; s_gv.pEntry = NULL; s_gv.pScene = NULL; s_gv.nXs = 0; s_gv.nZs = 0; s_gv.minXs = s_gv.maxXs = s_gv.minZs = s_gv.maxZs = NULL; s_gv.gridBounds = NULL; }
-#if !defined(PLATFORM_3DS)
-static unsigned long s_gvChecks, s_gvMismatch;
-static void gridview_verify_atexit(void)
-{
-	extern int fprintf(void *, const char *, ...); extern void *stderr;
-	fprintf(stderr, "gridview verify: %lu compares, %lu mismatches | view hits=%lu misses=%lu (%lu CUnindexedSet constructions avoided)\n", s_gvChecks, s_gvMismatch, s_gv.hits, s_gv.misses, s_gv.hits * 5);
-}
-static int gridview_verify_on(void)
-{
-	extern char *getenv(const char *); extern int atexit(void (*)(void));
-	static int on = -1;
-	if (on < 0) { on = getenv("TUROK_GRIDVIEW_VERIFY") ? 1 : 0; if (on) atexit(gridview_verify_atexit); }
-	return on;
-}
-static void gridview_verify_report(int same)
-{
-	extern int fprintf(void *, const char *, ...); extern void *stderr; extern void exit(int);
-	s_gvChecks++;
-	if (!same) { s_gvMismatch++; fprintf(stderr, "GRIDVIEW MISMATCH: the cached grid directory view differs from a fresh parse\n"); exit(1); }
-}
-#endif
 #endif
 
 static CGameGridBounds	**s_ppGridQuery;
@@ -3602,8 +3388,7 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	/* #21 (skip-work): the grid directory (cell counts, the four axis arrays and the cell table) is level-owned and immutable, so its parsed VIEW is kept
 	 * while the cache entry's data pointer and the scene are the same, instead of re-constructing five CUnindexedSet views per query (a collision-list query and an
 	 * environment query run every present, plus one for the #01 band). The view is dropped by gridview_reset() from CScene__Construct (a new level) and rebuilt
-	 * whenever the data pointer differs. CCacheEntry__GetData is still called here (it ages the entry exactly as before). TUROK_GRIDVIEW_VERIFY (host) re-parses
-	 * on every call and aborts if the cached view differs. */
+	 * whenever the data pointer differs. CCacheEntry__GetData is still called here (it ages the entry exactly as before). */
 	{
 		void *pData = CCacheEntry__GetData(pThis->m_pceGridBounds);
 		if (s_gv.pData == pData && s_gv.pEntry == pThis->m_pceGridBounds && s_gv.pScene == pThis && s_gv.nXs > 0)
@@ -3612,28 +3397,9 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 			minXs = s_gv.minXs; maxXs = s_gv.maxXs; minZs = s_gv.minZs; maxZs = s_gv.maxZs;
 			gridBounds = s_gv.gridBounds;
 			gvBuilt = 0;
-			s_gv.hits++;
-#if !defined(PLATFORM_3DS)
-			if (gridview_verify_on())
-			{
-				CIndexedSet vIs; CUnindexedSet vA, vB, vC, vD, vE;
-				CIndexedSet__ConstructFromRawData(&vIs, pData, FALSE);
-				CUnindexedSet__ConstructFromRawData(&vA, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMinXs), FALSE);
-				CUnindexedSet__ConstructFromRawData(&vB, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMaxXs), FALSE);
-				CUnindexedSet__ConstructFromRawData(&vC, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMinZs), FALSE);
-				CUnindexedSet__ConstructFromRawData(&vD, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usMaxZs), FALSE);
-				CUnindexedSet__ConstructFromRawData(&vE, CIndexedSet__GetBlock(&vIs, CART_GRIDBOUNDS_usBounds), FALSE);
-				gridview_verify_report(nXs == CUnindexedSet__GetBlockCount(&vA) && nZs == CUnindexedSet__GetBlockCount(&vC)
-					&& minXs == (float*) CUnindexedSet__GetBasePtr(&vA) && maxXs == (float*) CUnindexedSet__GetBasePtr(&vB)
-					&& minZs == (float*) CUnindexedSet__GetBasePtr(&vC) && maxZs == (float*) CUnindexedSet__GetBasePtr(&vD)
-					&& gridBounds == (CGameGridBounds*) CUnindexedSet__GetBasePtr(&vE)
-					&& (nXs * nZs) == CUnindexedSet__GetBlockCount(&vE));
-			}
-#endif
 		}
 		else
 		{
-			s_gv.misses++;
 #endif
 	CIndexedSet__ConstructFromRawData(&isGridBounds,
 												 CCacheEntry__GetData(pThis->m_pceGridBounds),
@@ -5266,7 +5032,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		TGfxDrawState	ds;
 		DWORD			multU, multV;
 		float			texW, texH, shiftScale;
-		uint32_t		idx;
 		int				i;
 
 		multU = ((DWORD) 1 << textureInfo.m_pFormat->m_WidthShift) * 384;
@@ -5320,17 +5085,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		/* dt = ((zbuf || dsp) && cycle in {0,1}) ? 1 : 0; cycle is 0 (1-cycle) and zbuf is
 		 * rspinit_dl's G_ZBUFFER (the sky never clears it) -> 1 regardless of dsp. */
 		ds.dt = ((tgfx_drawstate_last_zbuf() != 0) || (ds.dsp != 0)) ? 1 : 0;
-
-		idx = tgfx_native_stage_dyn_state(skyDyn, nSkyDyn, &mat, TGFX_PRIM_TRIS, &ds);
-		if (idx != 0)
-		{
-			{ extern int fprintf(void*,const char*,...); extern char *getenv(const char*);
-			  extern void *stderr;
-			  if (getenv("TUROK_NATIVE_SKYLOG"))
-				fprintf(stderr, "[sky] native fan tris=%d cc=%d rm=%d env=%d,%d,%d\n",
-				        nSkyDyn / 3, (int) mat.key.combine, (int) mat.key.render,
-				        mat.env[0], mat.env[1], mat.env[2]); }
-		}
+		tgfx_native_stage_dyn_state(skyDyn, nSkyDyn, &mat, TGFX_PRIM_TRIS, &ds);
 	}
 #endif
 }
