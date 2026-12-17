@@ -4701,31 +4701,6 @@ void turok_statehash_emit(unsigned present)
 BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *pisAnim);
 #endif
 #ifdef PLATFORM_PORT
-unsigned long g_resetAgeSkipped;      /* ResetAge calls skipped by the #15 identity skip (diag counter) */
-#if !defined(PLATFORM_3DS)
-static unsigned long s_raVerifyChecks, s_raVerifyMismatch;
-static void resetage_verify_atexit(void)
-{
-	extern int fprintf(void *, const char *, ...); extern void *stderr;
-	fprintf(stderr, "resetage verify: %lu compares, %lu mismatches\n", s_raVerifyChecks, s_raVerifyMismatch);
-}
-int resetage_verify_on(void)
-{
-	extern char *getenv(const char *); extern int atexit(void (*)(void));
-	static int on = -1;
-	if (on < 0) { on = getenv("TUROK_RESETAGE_VERIFY") ? 1 : 0; if (on) atexit(resetage_verify_atexit); }
-	return on;
-}
-void resetage_verify_report(int same)
-{
-	extern int fprintf(void *, const char *, ...); extern void *stderr; extern void exit(int);
-	s_raVerifyChecks++;
-	if (!same) { s_raVerifyMismatch++; fprintf(stderr, "RESETAGE MISMATCH: the three caller ResetAge calls changed the list head order or ages (frame %u)\n", (unsigned) game_frame_number); exit(1); }
-}
-#endif
-#endif
-
-#ifdef PLATFORM_PORT
 /* FAR BAND (split policy, draw distance above 1x). The split moves only the VISUAL far clip; the gameplay view
  * volume stays stock, and an animated actor is drawn only if it passes that volume, so enemies used to pop in at
  * the stock distance while the pushed-back fog said they should already be there. This predicate admits, for
@@ -5107,34 +5082,12 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 		return;
 
 	// make sure geometry and animation requests don't push these out of the cache
-#ifdef PLATFORM_PORT
 	/* #15 (skip-work): the three requests above each leave their entry touched THIS frame, in the order anims, object index, object info: a request that
 	 * hits ages its entry (the port's ResetAge-on-hit), a request that misses inserts the new entry at the head already stamped with frame_number. After
 	 * the third request the list head is therefore info, object index, anims (most recent first) with all three aged to frame_number. The three ResetAge
 	 * calls below repeat the SAME touch sequence, which re-links each entry to the head in the same order and leaves the list and the ages exactly as they
-	 * are (the head early-out covers the last one). They are an identity here, so they are skipped: 3 relinks per visible actor draw.
-	 * TUROK_RESETAGE_VERIFY (host) runs them anyway and aborts if the head three or their ages change. */
-	{
-		extern unsigned long g_resetAgeSkipped;
-#if !defined(PLATFORM_3DS)
-		extern int resetage_verify_on(void);
-		if (resetage_verify_on())
-		{
-			CCartCache *pc = GetCache();
-			CCacheEntry *b0 = pc->m_pCacheHead, *b1 = b0 ? b0->m_pNext : NULL, *b2 = b1 ? b1->m_pNext : NULL;
-			DWORD a0 = b0 ? b0->m_LastAccessed : 0, a1 = b1 ? b1->m_LastAccessed : 0, a2 = b2 ? b2->m_LastAccessed : 0;
-			CCacheEntry__ResetAge(pThis->m_pceAnimsIndex);
-			CCacheEntry__ResetAge(pThis->m_pceObjectIndex);
-			CCacheEntry__ResetAge(pThis->m_pceObjectInfo);
-			{ CCacheEntry *c0 = pc->m_pCacheHead, *c1 = c0 ? c0->m_pNext : NULL, *c2 = c1 ? c1->m_pNext : NULL;
-			  extern void resetage_verify_report(int same);
-			  resetage_verify_report(b0 == c0 && b1 == c1 && b2 == c2 && a0 == (c0 ? c0->m_LastAccessed : 0) && a1 == (c1 ? c1->m_LastAccessed : 0) && a2 == (c2 ? c2->m_LastAccessed : 0)); }
-		}
-		else
-#endif
-			g_resetAgeSkipped += 3;
-	}
-#else
+	 * are (the head early-out covers the last one). They are an identity here, so the port skips them: 3 relinks per visible actor draw. */
+#ifndef PLATFORM_PORT
 	CCacheEntry__ResetAge(pThis->m_pceAnimsIndex);
 	CCacheEntry__ResetAge(pThis->m_pceObjectIndex);
 	CCacheEntry__ResetAge(pThis->m_pceObjectInfo);
@@ -6571,76 +6524,6 @@ static CGameObjectInstance	*s_pTwoPassInstance ;
 static BOOL					s_bSameInstReentry ;
 #endif
 
-#if defined(PLATFORM_PORT) && defined(PLATFORM_3DS)
-#define TUROK_OPL_CENSUS_INIT()
-#define TUROK_OPL_INC(field)
-#define TUROK_OPL_VERIFY_SNAP(i, m)
-#elif defined(PLATFORM_PORT)
-/* Item #05 host-only census + verifier. TUROK_OPLIST_CENSUS=1 prints op-list traffic at exit;
- * TUROK_OPLIST_VERIFY=1 snapshots every staged matrix during pass A (exactly the bytes the old
- * snapshot path copied into the op) and memcmp's it against the pmtDrawMtxs[nNode] slot the compact
- * replay reads, printing "OPLIST MISMATCH" and exit(1) on any difference. Neither is compiled for
- * the 3DS build. */
-static unsigned long	s_cOplDraws ;          // DoDraw calls (visible actor draws)
-static unsigned long	s_cOplCompactDraws ;   // draws that used the compact two-pass replay
-static unsigned long	s_cOplOps ;            // ops replayed by compact draws
-static unsigned long	s_cOplNonPopOps ;      // non-pop ops replayed (each skipped a 64-byte matrix copy)
-static unsigned long	s_cOplFbBoss, s_cOplFbSwoosh, s_cOplFbReentry, s_cOplFbTooMany ;
-static unsigned long	s_cOplFbOverflow, s_cOplFbRepeat, s_cOplFbOob, s_cOplFbSameInst ;
-static unsigned long	s_cOplVerifyCompares, s_cOplVerifyMismatches ;
-static int				s_iOplCensus = -1 ;
-static int				s_iOplVerify = -1 ;
-static Mtx				s_rgOplVerifyMtx[TUROK_DODRAW_OP_MAX] ;   // pass-A snapshot, verify only
-
-static void TurokOplCensusReport(void)
-{
-	extern int fprintf(void *file, const char *fmt, ...);
-	extern int fflush(void *file);
-	extern void *stderr;
-	unsigned long oldBytes = s_cOplNonPopOps * (unsigned long)sizeof(Mtx) ;   // matrix bytes the snapshot path would copy
-	unsigned long newBytes = 0 ;                                              // compact copies no matrix into the op
-	unsigned long perOld = s_cOplDraws ? oldBytes / s_cOplDraws : 0 ;
-	unsigned long perNew = s_cOplDraws ? newBytes / s_cOplDraws : 0 ;
-
-	fprintf(stderr, "[oplistcensus] sizeofOp=%lu oldOpBytes=%lu draws=%lu compactDraws=%lu ops=%lu nonPopOps=%lu\n",
-			(unsigned long)sizeof(TTurokDrawOp), (unsigned long)(sizeof(Mtx) + 2 * sizeof(int)),
-			s_cOplDraws, s_cOplCompactDraws, s_cOplOps, s_cOplNonPopOps);
-	fprintf(stderr, "[oplistcensus] matrixBytesAvoided=%lu bytesCopiedPerActor old=%lu new=%lu\n",
-			oldBytes, perOld, perNew);
-	fprintf(stderr, "[oplistcensus] fallbacks boss=%lu swoosh=%lu reentry=%lu tooMany=%lu overflow=%lu repeat=%lu oob=%lu sameInst=%lu\n",
-			s_cOplFbBoss, s_cOplFbSwoosh, s_cOplFbReentry, s_cOplFbTooMany,
-			s_cOplFbOverflow, s_cOplFbRepeat, s_cOplFbOob, s_cOplFbSameInst);
-	fflush(stderr);
-}
-
-static void TurokOplVerifyReport(void)
-{
-	extern int fprintf(void *file, const char *fmt, ...);
-	extern int fflush(void *file);
-	extern void *stderr;
-	fprintf(stderr, "oplist verify: %lu compares, %lu mismatches\n",
-			s_cOplVerifyCompares, s_cOplVerifyMismatches);
-	fflush(stderr);
-}
-
-static void TurokOplInit(void)
-{
-	extern char *getenv(const char *name);
-	extern int atexit(void (*func)(void));
-
-	if (s_iOplCensus < 0)
-	{
-		s_iOplCensus = (getenv("TUROK_OPLIST_CENSUS") != NULL) ? 1 : 0 ;
-		s_iOplVerify = (getenv("TUROK_OPLIST_VERIFY") != NULL) ? 1 : 0 ;
-		if (s_iOplCensus) atexit(TurokOplCensusReport);
-		if (s_iOplVerify) atexit(TurokOplVerifyReport);
-	}
-}
-#define TUROK_OPL_CENSUS_INIT()	TurokOplInit()
-#define TUROK_OPL_INC(field)	do { if (s_iOplCensus) (field)++; } while (0)
-#define TUROK_OPL_VERIFY_SNAP(i, m)	do { if (s_iOplVerify) s_rgOplVerifyMtx[(i)] = *(m); } while (0)
-#endif
-
 /* =====================================================================================
  * Item #03 — PER-DRAW ANIMATION SAMPLER (read-only).
  *
@@ -7344,7 +7227,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 
 		if (s_cDrawOps < TUROK_DODRAW_OP_MAX)
 		{
-			TUROK_OPL_VERIFY_SNAP(s_cDrawOps, pmFinal) ;   /* verify: the bytes the old snapshot path copied */
 			s_rgDrawOps[s_cDrawOps].nFlags = nMtxFlags ;
 			s_rgDrawOps[s_cDrawOps].nNode = nNode ;
 			s_cDrawOps++ ;
@@ -7412,35 +7294,9 @@ static void CGameObjectInstance__DoDrawReplay(CGameObjectInstance *pThis, CAnimD
 
 		if (nNode < 0)
 		{
-			TUROK_OPL_INC(s_cOplOps);
 			TUROK_POP_MATRIX(pAnimDraw->ppDLP);
 			continue ;
 		}
-
-		TUROK_OPL_INC(s_cOplOps);
-		TUROK_OPL_INC(s_cOplNonPopOps);
-
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-		/* Verifier: compare the matrix the compact path is about to emit (pmtDrawMtxs[nNode] read now)
-		 * against the matrix the old snapshot path copied into the op during pass A. Any difference
-		 * means the slot was rewritten between the passes — the compact path's only assumption. */
-		if (s_iOplVerify)
-		{
-			extern int memcmp(const void *, const void *, unsigned long);
-			extern int fprintf(void *file, const char *fmt, ...);
-			extern int fflush(void *file);
-			extern void *stderr;
-			extern void exit(int code);
-			s_cOplVerifyCompares++ ;
-			if (memcmp(&s_rgOplVerifyMtx[cOp], &pThis->pmtDrawMtxs[nNode], sizeof(Mtx)) != 0)
-			{
-				s_cOplVerifyMismatches++ ;
-				fprintf(stderr, "OPLIST MISMATCH op=%d node=%d (pmtDrawMtxs[nNode] changed between pass A and replay)\n", cOp, nNode);
-				fflush(stderr);
-				exit(1);
-			}
-		}
-#endif
 
 		/* compact: emit the byte-identical staged matrix straight from the actor's slot — no matrix was
 		 * copied into the op. Single-visit validation guarantees this slot still holds pass A's value. */
@@ -7461,16 +7317,12 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 	TurokAnimSamplerConstruct(&sampler, pThis, pAnimDraw) ;
 
 #ifdef PLATFORM_PORT
-	TUROK_OPL_CENSUS_INIT();
-	TUROK_OPL_INC(s_cOplDraws);
-
 	/* Tripwire: a nested DoDraw on the same instance during the two-pass window would rewrite the
 	 * shared pmtDrawMtxs and invalidate a compact replay. DoDraw has one non-recursive call site and
-	 * DrawNodePart never re-enters it, so this cannot fire today; it is a diagnostic (see census). */
+	 * DrawNodePart never re-enters it, so this cannot fire today; it is a tripwire, not a gate. */
 	if (s_bInTwoPass && pThis == s_pTwoPassInstance)
 	{
 		s_bSameInstReentry = TRUE ;
-		TUROK_OPL_INC(s_cOplFbSameInst);
 	}
 
 	/* Boss and swoosh objects publish composed node matrices to readers outside the walk
@@ -7501,25 +7353,14 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 		 * repeated node index, no out-of-range node skipped. Any of those falls through to single-pass. */
 		if (!s_bDrawOpsFull && !s_bDrawRepeat && !s_bDrawOob && !s_bSameInstReentry)
 		{
-			TUROK_OPL_INC(s_cOplCompactDraws);
 			CGameObjectInstance__DoDrawReplay(pThis, pAnimDraw) ;
 			s_bInTwoPass = FALSE ;
 			s_pTwoPassInstance = NULL ;
 			return ;
 		}
 
-		if (s_bDrawOpsFull) TUROK_OPL_INC(s_cOplFbOverflow);
-		if (s_bDrawRepeat) TUROK_OPL_INC(s_cOplFbRepeat);
-		if (s_bDrawOob) TUROK_OPL_INC(s_cOplFbOob);
 		s_bInTwoPass = FALSE ;
 		s_pTwoPassInstance = NULL ;
-	}
-	else
-	{
-		if (pThis->m_pBoss != NULL) TUROK_OPL_INC(s_cOplFbBoss);
-		else if (pThis->m_ActiveSwooshes != 0) TUROK_OPL_INC(s_cOplFbSwoosh);
-		else if (s_bInTwoPass) TUROK_OPL_INC(s_cOplFbReentry);
-		else TUROK_OPL_INC(s_cOplFbTooMany);
 	}
 #endif
 
