@@ -1872,6 +1872,7 @@ static struct
 	DWORD			frame;		/* frame_number the list was collected on */
 	int				n;
 	CFarEmitter		a[FAREMIT_MAX_EMITTERS];
+	float			clock;		/* particle time, as a live particle's m_cFrame advances (CParticleSystem__DrawFarEmitters) */
 } s_farEmit;
 
 /* The particle type a static event spawns, -1 for an event that spawns none. AI_SEvent_GenericN spawns
@@ -1926,14 +1927,14 @@ void CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat)
 	s_farEmit.a[c].d2 = d2;
 }
 
-/* Build the still particle an effect would spawn at vPos, with the mean of each random term; FALSE when the effect
- * would not be spawned by a far static (near-only, blood or impact effects, and ground or wall alignment, which
- * need an edge) or spawns nothing on average. nPhase picks the point of its life cycle. */
+/* Build the particle an effect would spawn at vPos, at its birth, with the mean of each random term; FALSE when the
+ * effect would not be spawned by a far static (near-only, blood or impact effects, and ground or wall alignment, which
+ * need an edge) or spawns nothing on average. CParticle__AgeFar then ages it. */
 static BOOL CParticle__BuildFar(CParticle *pThis, CROMParticleEffect *pEffect, int nType,
 										  CIndexedSet *pisTextureSetsIndex, ROMAddress *rpTextureSets,
-										  CVector3 *pvPos, CGameRegion *pRegion, DWORD nPhase)
+										  CVector3 *pvPos, CGameRegion *pRegion)
 {
-	int		alignment, nFrames, nRandom, nMin, nMax, n, nSum, cFrame;
+	int		alignment, nFrames, nRandom, nMin, nMax, n, nSum;
 	float	coverage;
 
 	if (pEffect->m_dwFlags & (PARTICLE_BEHAVIOR_PLAYONLYWHENNEAR | PARTICLE_BEHAVIOR_BLOODEFFECT | PARTICLE_BEHAVIOR_IMPACTEFFECT))
@@ -1983,19 +1984,43 @@ static BOOL CParticle__BuildFar(CParticle *pThis, CROMParticleEffect *pEffect, i
 	pThis->m_Size = SF2FLOAT(pEffect->m_Size) + 0.5f*SF2FLOAT(pEffect->m_SizeRandom);
 	pThis->m_SizeScaler = SF2FLOAT(pEffect->m_Scaler) + 0.5f*SF2FLOAT(pEffect->m_ScalerRandom);
 	pThis->m_Rotation = SF2FLOAT(pEffect->m_Rotation) + 0.5f*SF2FLOAT(pEffect->m_RotationRandom);
+	pThis->m_RotationInc = SF2FLOAT(pEffect->m_RotationInc) + 0.5f*SF2FLOAT(pEffect->m_RotationIncRandom);
 	memcpy(pThis->m_WhiteColor, pEffect->m_WhiteColor, sizeof(pThis->m_WhiteColor));
 	memcpy(pThis->m_BlackColor, pEffect->m_BlackColor, sizeof(pThis->m_BlackColor));
+	return TRUE;
+}
 
-	/* Its life frame and the size CParticle__Advance grows it to by then (one frame a step). */
-	cFrame = (int) (nPhase % (DWORD) nFrames);
-	pThis->m_cFrame = (float) cFrame;
-	pThis->m_cFramePos = cFrame*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
-	for (n=0; n<cFrame; n++)
+/* Age a far billboard the way the live particle ages, from the particle time `clock` (its own phase added): every
+ * logic step adds the step to m_cFrame, and m_cFrame*FPS/FRAME_FPS to the bitmap position (CParticle__Advance). A
+ * live particle is spawned again one step after it ends: when its life is over, or, for a run-once animation, when
+ * its last bitmap has been drawn (CParticle__Draw ends it there), so the billboard runs through that cycle. The life
+ * frame and the bitmap therefore advance continuously at the live rate, and a run-once flame shows each bitmap once
+ * per cycle, as the near flame does. nBitmaps is the texture set's bitmap count. FALSE when the size has shrunk away. */
+static BOOL CParticle__AgeFar(CParticle *pThis, int nBitmaps, float clock)
+{
+	extern float		g_turok_anim_step;	/* the last logic step's frame_increment (tengine.c) */
+	CROMParticleEffect	*pEffect = pThis->m_pEffect;
+	float				step = (g_turok_anim_step > 0.0f) ? g_turok_anim_step : 1.0f,
+						bitmapsPerFrame = pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler,
+						life = (float) pThis->m_nFrames,
+						age;
+	int					cStep, nSteps;
+
+	if (pEffect->m_Playback == PARTICLE_PLAYBACK_RUNONCE && bitmapsPerFrame > 0.0f && (nBitmaps - 1)/bitmapsPerFrame < life)
+		life = (nBitmaps - 1)/bitmapsPerFrame;
+	life += step;
+	age = clock - life*(int) (clock/life);
+
+	pThis->m_cFrame = age;
+	pThis->m_cFramePos = age*bitmapsPerFrame;
+	pThis->m_Rotation += pThis->m_RotationInc*age;
+	if (pEffect->m_dwFlags & PARTICLE_BEHAVIOR_SCALELINEAR)
+		pThis->m_Size = min(400*SCALING_FACTOR, pThis->m_Size + pThis->m_SizeScaler*SCALING_FACTOR*age);
+	else
 	{
-		if (pEffect->m_dwFlags & PARTICLE_BEHAVIOR_SCALELINEAR)
-			pThis->m_Size = min(400*SCALING_FACTOR, pThis->m_Size + pThis->m_SizeScaler*SCALING_FACTOR);
-		else
-			pThis->m_Size = min(400*SCALING_FACTOR, pThis->m_Size*pThis->m_SizeScaler);
+		nSteps = (int) (age/step);
+		for (cStep=0; cStep<nSteps; cStep++)
+			pThis->m_Size += (min(400*SCALING_FACTOR, pThis->m_Size*pThis->m_SizeScaler) - pThis->m_Size)*step;
 	}
 	return pThis->m_Size > 0;
 }
@@ -2015,10 +2040,15 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 	DWORD				*types, eventsSize;
 	CMtxF				mfOrient;
 	CVector3			vOffset, vWorld;
+	CTextureInfo		textureInfo;
 	int					cEmitter, cEvent, nEvents, nEffects, nType, cEffect, first, last, nSprites = 0;
 
 	if (s_farEmit.frame != frame_number || !s_farEmit.n || !(pThis->m_pceParticleEffects && pThis->m_pceTextureSetsIndex))
 		return;
+	/* particle time runs as a live particle's (CParticleSystem__Advance): by frame_increment on a logic step, 0 on a
+	 * render-only present, scaled by particle_speed_scaler (slow in spiritual time, 0 while paused). It only has to
+	 * run while far emitters are drawn: its phase is arbitrary, so a frame without any does not need to step it. */
+	s_farEmit.clock += frame_increment*particle_speed_scaler;
 
 	s_partMemo.pCache = NULL;
 	CQuatern__ToMatrix(&GetApp()->m_qViewAlignNoZ, mf_particle_facescreen);
@@ -2058,9 +2088,15 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 			CMtxF__VectorMult(mfOrient, &vOffset, &vWorld);
 			for (cEffect=first; cEffect<=last && nSprites<FAREMIT_MAX_SPRITES; cEffect++)
 			{
+				if (!CParticle__BuildFar(&s_far, &effects[cEffect], nType, &isTextureSetsIndex, rpTextureSets, &vWorld, pFar->pRegion))
+					continue;
+				/* the bitmap count sets a run-once cycle (CParticle__AgeFar); the set is peeked, or built by the far store */
+				if (!CTextureLoader__RequestTextureSet(&s_far.m_TextureLoader, pThis->m_pCache, "Particle Texture Set (far)"))
+					continue;
+				CTextureLoader__GetTextureInfo(&s_far.m_TextureLoader, &textureInfo);
 				/* the phase is offset by the position so neighbouring torches do not flicker in step */
-				if (!CParticle__BuildFar(&s_far, &effects[cEffect], nType, &isTextureSetsIndex, rpTextureSets, &vWorld, pFar->pRegion,
-												 game_frame_number + (DWORD) ((int) vWorld.x*7 + (int) vWorld.z*13)))
+				if (!CParticle__AgeFar(&s_far, textureInfo.m_nBitmaps,
+											  s_farEmit.clock + (float) (((int) vWorld.x*7 + (int) vWorld.z*13) & 63)))
 					continue;
 				CParticle__Draw(&s_far, ppDLP, pThis->m_pCache);
 				nSprites++;
