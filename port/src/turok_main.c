@@ -1,14 +1,14 @@
 /* turok_main.c — host entry point and boot driver.
  *
  * On the N64 the game boots through libultra threads:
- *     boot()      -> CEngineApp__Boot : OS/app init, creates+starts idleThread, ASSERT(FALSE)
+ *     boot()      -> CEngineApp__Boot : OS/app init, creates+starts idleThread
  *     idle()      -> CEngineApp__Idle : osViBlack, PI manager, creates+starts mainThread, becomes idle
  *     mainproc()  -> CEngineApp__Main : the per-frame game loop (never returns)
  *
- * os_shim is single-threaded and cooperative: osStartThread is a no-op, and under SHIP_IT the ASSERT(FALSE)
- * after each start compiles to nothing, so each wrapper returns after its setup. main() runs the chain by
- * hand, romdataInit(); boot(); mainproc(NULL), and skips idle() (see main). CEngineApp__Main loops
- * forever; after TUROK_MAX_FRAMES a longjmp from the per-frame osViSwapBuffer hook ends a bounded run.
+ * os_shim is single-threaded and cooperative: osStartThread is a no-op, so each wrapper returns after its
+ * setup. main() runs the chain by hand, romdataInit(); boot(); mainproc(NULL), and skips idle() (see main).
+ * CEngineApp__Main loops forever; after TUROK_MAX_FRAMES a longjmp from the per-frame osViSwapBuffer hook
+ * ends a bounded run.
  */
 #include <stdio.h>
 #include <stdlib.h>

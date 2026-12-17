@@ -3339,7 +3339,6 @@ static CGameGridBounds	**s_ppGridQuery;
 static int					*s_piGridQuery;
 static int					s_nGridQueryCap;
 static int					s_bGridQueryDiag;
-int							g_nGridQueryHigh, g_nGridQueryTrunc;		/* host stats: largest result, truncations */
 
 static int CScene__GridQueryReserve(int nNeed)
 {
@@ -3496,8 +3495,6 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 
 					nGridSections++;
 				}
-				else
-					g_nGridQueryTrunc++;
 			}
 		}
 	}
@@ -3505,8 +3502,6 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	*ppGrids = pgrids;
 	*pIndices = indices;
 	*pnGrids = nGridSections;
-	if (nGridSections > g_nGridQueryHigh)
-		g_nGridQueryHigh = nGridSections;
 
 
 #ifdef PLATFORM_PORT
@@ -4133,26 +4128,13 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	int						nSortCap;
 	CEngineApp				*pApp;
 #ifdef PLATFORM_PORT
-	/* TUROK_FARSTATS=1 host diagnostic: does the wider VISUAL rect reach the fixed grid/sort limits? */
-	extern int turok_farstats(void);
 	extern float g_cfg_drawdist;
-#ifdef SCENE_HOST_DIAG
-	int		fs_on = turok_farstats();
-#else
-	const int	fs_on = 0;   /* the 3DS has no env: every fs_on block below is dead code and compiles away */
-#endif
-	int		fs_maxStatGrid = 0;   /* max static instances in any one grid this frame (both passes) */
-	int		fs_gridsV = 0;        /* grids returned by the visual query this frame */
-	int		fs_trunc = 0;         /* 128-grid truncation hits this frame (gameplay + visual queries) */
 #endif
 
 	pThis->m_nTransparentInstances = 0;
 
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
-#ifdef PLATFORM_PORT
-	if (fs_on) { extern int g_nGridQueryTrunc; static int s_truncSeen; fs_trunc = g_nGridQueryTrunc - s_truncSeen; s_truncSeen = g_nGridQueryTrunc; }
-#endif
 
 	/* #09: the grid sort and the per-grid static sort used to live in a 16 KiB stack array of MAX_SORT (2048)
 	 * entries and the per-grid list was filled with an unchecked `sorts[nVisInsts++]`. Both now use one
@@ -4233,7 +4215,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				staticInstances = CUnindexedSet__GetBasePtr(&usStaticInstances);
 				nStatInsts = CUnindexedSet__GetBlockCount(&usStaticInstances);
 #ifdef PLATFORM_PORT
-				if (fs_on && nStatInsts > fs_maxStatGrid) fs_maxStatGrid = nStatInsts;
 #endif
 
 				/* reserve against this section's validated count before collecting (can only grow) */
@@ -4353,8 +4334,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		float			 xc2, zc2;
 
 		CScene__GetGridSections(pThis, &GetApp()->visual_view_bounds_rect, &pGridsV, &indicesV, &nGridsV);
-		fs_gridsV = nGridsV;
-		if (fs_on) { extern int g_nGridQueryTrunc; static int s_truncSeenV; fs_trunc += g_nGridQueryTrunc - s_truncSeenV; s_truncSeenV = g_nGridQueryTrunc; }
 
 		/* The sort/permutation scratch above was sized for the NEAR query (nGrids). The visual rect returns more
 		 * grids, so grow it for nGridsV before it is indexed (an overrun here corrupted the heap: realloc() invalid
@@ -4409,7 +4388,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				CUnindexedSet__ConstructFromRawData(&usStaticInstances, pbStaticV, FALSE);
 				staticsV = CUnindexedSet__GetBasePtr(&usStaticInstances);
 				nStatV = CUnindexedSet__GetBlockCount(&usStaticInstances);
-				if (fs_on && nStatV > fs_maxStatGrid) fs_maxStatGrid = nStatV;
 
 				for (cStatV=0; cStatV<nStatV; cStatV++)
 				{
@@ -4469,20 +4447,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		}
 
 		CIndexedSet__Destruct(&isGridSectionsV);
-	}
-
-	if (fs_on)
-	{
-		extern int fprintf(void*,const char*,...); extern void *stderr;
-		static int s_maxGrid=0, s_maxGridV=0, s_maxStat=0, s_trunc=0;
-		if (nGrids   > s_maxGrid)  s_maxGrid  = nGrids;
-		if (fs_gridsV> s_maxGridV) s_maxGridV = fs_gridsV;
-		if (fs_maxStatGrid > s_maxStat) s_maxStat = fs_maxStatGrid;
-		s_trunc += fs_trunc;
-		fprintf(stderr, "[farstats] gf=%u grids=%u gridsV=%u maxStatGrid=%u trunc=%u | max(grids=%u gridsV=%u stat=%u) cumTrunc=%u\n",
-			(unsigned)game_frame_number, (unsigned)nGrids, (unsigned)fs_gridsV,
-			(unsigned)fs_maxStatGrid, (unsigned)fs_trunc,
-			(unsigned)s_maxGrid, (unsigned)s_maxGridV, (unsigned)s_maxStat, (unsigned)s_trunc);
 	}
 #endif
 

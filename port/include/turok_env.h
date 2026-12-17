@@ -19,17 +19,11 @@ typedef enum TurokEnvId {
     TENV_NATIVE_ONLYMESH,       /* TUROK_NATIVE_ONLYMESH: draw only these mesh handles */
     TENV_NATIVE_DYNLOG,         /* TUROK_NATIVE_DYNLOG: log dynamic draws */
     TENV_NATIVE_DYNFRAME,       /* TUROK_NATIVE_DYNFRAME: "N" or "N-": frame gate of DYNLOG */
-    TENV_KILLALL,               /* TUROK_KILLALL: kill every active enemy from frame 100 */
-    TENV_REGENLOG,              /* TUROK_REGENLOG: log the TUROK_KILLALL kills */
-    TENV_REGENSTATE,            /* TUROK_REGENSTATE: trace a regenerated enemy's combat state */
-    TENV_FORCERUN,              /* TUROK_FORCERUN: force the run/walk overlay on */
     TENV_AUDIO_LOCKSTEP,        /* TUROK_AUDIO_LOCKSTEP: PC: N synth frames per presented frame, no audio thread */
     TENV_VOICEPACK,             /* TUROK_VOICEPACK: path of the voice pack (PC; 3DS uses romfs/sdmc) */
     TENV_WAVEDUMP,              /* TUROK_WAVEDUMP: directory to dump decoded voice waves into */
     TENV_DRAWSTATS,             /* TUROK_DRAWSTATS: one [drawstats] line per replayed frame */
     TENV_STAGEHASH,             /* TUROK_STAGEHASH: one [stagehash] line per replayed frame (host) */
-    TENV_RETAIN_CHECK,          /* TUROK_RETAIN_CHECK: 1 = WORLD-RETAIN replay-vs-slow-path check, 2 = counters (host) */
-    TENV_SECT_CHECK,            /* TUROK_SECT_CHECK: 1 = SECTION-FAST replay-vs-slow-path check, 2 = counters (host) */
     TENV_NATIVE_RANGE,          /* TUROK_NATIVE_RANGE: "a,b" replays only staged records [a,b) */
     TENV_SELFTEST,              /* TUROK_SELFTEST: comma list of renderer self-tests to run: clip,frame,owner */
     TENV_P1VERIFY,              /* TUROK_P1VERIFY: re-run the in-stage cull test and report any disagreement

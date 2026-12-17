@@ -536,7 +536,6 @@ BOOL					CTMove__SelectWeaponByAIType		(CTMove *pThis, int nType, BOOL Reselect)
 void					CTMove__RemoveWeaponFromScreen	(CTMove *pThis, CEngineApp *pApp);
 int					CTMove__GetWeaponAIType				(CTMove *pThis);
 CVector3				CTMove__ControlClimbSideStep		(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos);
-void					CTMove__TurnOnXAxis					(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl);
 BOOL					CTMove__TurokHasAnyWeaponInList	(CTMove *pThis, INT16 *pWeaponList);
 void					CTMove__UpdateWeaponPosition		(CTMove *pThis);
 BOOL					CTMove__DoesWeaponAutoAim			(CTMove *pThis, int WFired);

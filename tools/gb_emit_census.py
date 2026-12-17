@@ -46,7 +46,7 @@ OPCODES = {
 }
 
 GAME_D = ("-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO "
-          "-D_FINALROM -DNDEBUG -DSHIP_IT").split()
+          "-D_FINALROM -DNDEBUG").split()
 GAME_I = ["-Isrc/PR/tengine", "-Ilib/ultralib/include", "-Ilib/ultralib/include/PR",
           "-Iport/include"]
 FI = ["-include", "port/include/turok_port.h"]

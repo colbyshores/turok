@@ -1106,7 +1106,6 @@ static int turokRetKeySame(const RetKey *a, const RetKey *b)
  * ══════════════════════════════════════════════════════════════════════════════ */
 /* 0 = off, 1 = one fingerprint line per frame, 2 = plus the per-component detail (so a divergence
  * names its cause instead of only its presence). */
-extern int turok_drawnhash_on(void);	/* tgfx_common.c: TUROK_DRAWNHASH reads the same trackers */
 static int turok_ncstate_on(void)
 {
 	static int s = -1;
@@ -1130,7 +1129,7 @@ static uint64_t nc_hash_mix(uint64_t h, uint32_t v)
 static uint64_t s_nc_lru = 14695981039346656037ull;
 static void turokLruNote(const CCacheEntry *e)
 {
-	if (!turok_ncstate_on() && !turok_drawnhash_on()) return;
+	if (!turok_ncstate_on()) return;
 	s_nc_lru = nc_hash_mix(s_nc_lru, (uint32_t) (uintptr_t) e);
 }
 #define LRU_NOTE(e)	turokLruNote(e)
@@ -1189,24 +1188,6 @@ static uint64_t turok_nc_trackers(uint64_t h)
 		h = nc_hash_mix(h, s_turokSecPrim[i]);
 		h = nc_hash_mix(h, s_turokSecEnv[i]);
 	}
-	return h;
-}
-
-/* TUROK_DRAWNHASH's tracker half: the mirrors now and at every part end, the LRU touch order, the
- * texture-cache invalidations. Called before turok_ncstate_frame_end, which resets the folds itself
- * when it is armed. */
-uint64_t turok_drawnhash_trackers(void)
-{
-	uint64_t h = turok_nc_trackers(14695981039346656037ull);
-
-	h = nc_hash_mix(h, (uint32_t) s_nc_trk);	h = nc_hash_mix(h, (uint32_t) (s_nc_trk >> 32));
-	h = nc_hash_mix(h, (uint32_t) s_nc_lru);	h = nc_hash_mix(h, (uint32_t) (s_nc_lru >> 32));
-	h = nc_hash_mix(h, tgfx_drawstate_last_rendermode());
-	h = nc_hash_mix(h, (uint32_t) (tgfx_drawstate_last_geomfog() | tgfx_drawstate_last_zbuf() << 1));
-	h = nc_hash_mix(h, turok_tex_inval_count());
-	h = nc_hash_mix(h, rp_current_textureset ? 1u : 0u);
-	if (!turok_ncstate_on())
-		s_nc_trk = s_nc_lru = 14695981039346656037ull;
 	return h;
 }
 
@@ -2377,7 +2358,7 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 				tgfx_native_replay_all();
 #endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-			if (turok_ncstate_on() || turok_drawnhash_on())
+			if (turok_ncstate_on())
 				turok_ncstate_part_end();
 #endif
 			CIndexedSet__Destruct(&isParts);

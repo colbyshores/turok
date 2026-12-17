@@ -2991,63 +2991,6 @@ void CTMove__DoRotOffsets(CTMove *pThis, CEngineApp *pApp)
 }
 
 
-// turok control for turning around on x-axis while swimming underwater
-//
-void CTMove__TurnOnXAxis(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl)
-{
-	// declare variables
-	float resu, resd, dm;
-	CGameObjectInstance *pIns;
-	int	waterFlag;
-
-
-	// get instance pointer to turok
-	pIns = CEngineApp__GetPlayer(pApp);
-	if (pIns == NULL)
-		return;
-
-	// get player water status
-	waterFlag = CEngineApp__GetPlayerWaterStatus(pApp);
-	if (waterFlag != PLAYER_BELOW_WATERSURFACE)
-		return;
-
-	// *** turok looking down
-	resd = CTControl__IsLookUp(pCTControl);
-	if (resd > 0)
-	{
-		// analogue look down
-		dm = resd;
-		dm /= TTURN_ANALOGUE_SCALER;
-		pThis->LookUpDownSpeed = -dm;
-	}
-
-	// *** turok looking up
-	resu = CTControl__IsLookDown(pCTControl);
-	if (resu > 0)
-	{
-		// analogue look up
-		dm = resu;
-		dm /= TTURN_ANALOGUE_SCALER;
-		pThis->LookUpDownSpeed = dm;
-	}
-
-	// where is player turning ?
-	dm = (pThis->LookUpDownSpeed - pThis->ActualLookUpDownSpeed) / 2;
-	pThis->ActualLookUpDownSpeed += dm;
-
-	if ((resu == 0) && (resd == 0))
-	{
-		dm = 0 - pThis->LookUpDownSpeed;
-		dm = dm / (TTURN_STOP_SMOOTH*3);
-		pThis->LookUpDownSpeed += dm;
-	}
-
-	pThis->ActualRotXPlayer += ANGLE_DTOR(pThis->ActualLookUpDownSpeed)*frame_increment/2.7f;
-	NormalizeRotation(&pThis->ActualRotXPlayer);
-	pThis->RotXPlayer = BlendRotFLOAT(frame_increment/3, pThis->RotXPlayer, pThis->ActualRotXPlayer);
-}
-
-
 // turok control for turning
 //
 void CTMove__Turn(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl)

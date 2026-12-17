@@ -153,10 +153,8 @@ static int turok_cullexit_level(void)
 {
     if (s_cullexit < 0) {
         extern int turok_nc_on(void);
-        const char *rc = turokEnv(TENV_RETAIN_CHECK);
-        const char *sc = turokEnv(TENV_SECT_CHECK);
         s_cullexit = TUROK_CULLEXIT;
-        if (tgfx_native_debug_isolation_active() || (rc && atoi(rc) == 1) || (sc && atoi(sc) == 1)
+        if (tgfx_native_debug_isolation_active()
             || turok_nc_on() || turokEnv(TENV_P1VERIFY)
             || turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
             s_cullexit = 0;
@@ -257,41 +255,6 @@ static uint64_t stagehash_range(uint32_t from)
     return h;
 }
 static uint64_t stagehash_frame(void) { return stagehash_range(0); }
-
-/* geometry.c's tracker census asks whether a drawn-record hash is being written; none exists. */
-int turok_drawnhash_on(void) { return 0; }
-/* WORLD-RETAIN check mode: hash of the records staged since `from`; rewind drops them again. */
-uint64_t tgfx_native_stagehash_since(uint32_t from) { return stagehash_range(from); }
-static unsigned s_light_trips;            /* tripwire reports printed, capped like the other check instruments */
-void tgfx_native_staged_rewind(uint32_t n)
-{
-    uint32_t k, hi = 0;
-    int found = 0;
-    if (n >= s_native_count) return;
-    s_native_count = n;
-    s_tail.valid = TAIL_NONE;         /* a rewind invalidates any pending batch-final tail (check oracles) */
-    /* The pool rewinds with the list, down to one past the HIGHEST index any kept record names.
-     * There is no shortcut (see the invariant above): a depth-clear record names entry 0 between
-     * high indices, and after a rewind the next intern appends where the truncation left the pool,
-     * so the newest record is not the highest one. Truncating below a live index lets the next
-     * intern overwrite an entry an earlier kept draw still names, and that draw then replays with
-     * another draw's lights. Rewind only runs in the host replay-vs-slow-path check modes, so the
-     * full scan costs nothing where it runs. */
-    for (k = 0; k < n; k++)
-        if (s_native_draws[k].lit_i != TGFX_LIGHT_NONE &&
-            (!found || s_native_draws[k].lit_i > hi)) { hi = s_native_draws[k].lit_i; found = 1; }
-    s_lightn = found ? (int) hi + 1 : 1;
-    /* Tripwire, not a second opinion on `hi`: if this reconstruction is ever broken again the check
-     * modes print their MISMATCH token instead of quietly rendering a frame with wrong lights. */
-    for (k = 0; k < n; k++) {
-        uint32_t i = s_native_draws[k].lit_i;
-        if (i == TGFX_LIGHT_NONE || i < (uint32_t) s_lightn) continue;
-        if (s_light_trips++ < 8)
-            fprintf(stderr, "[lightpool] MISMATCH kept record %u names entry %u, pool holds %d\n",
-                    k, i, s_lightn);
-        if ((int) i < s_lightcap) s_lightn = (int) i + 1;   /* keep the kept records' reads in bounds */
-    }
-}
 #endif
 
 /* WORLD-RETAIN: read back a staged mesh draw (its mesh and material are all a replay needs). */

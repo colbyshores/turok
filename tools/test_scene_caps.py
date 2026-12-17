@@ -75,8 +75,8 @@ int main(void)
     CGameGridBounds **g; int *id, n;
     CScene__GetGridSections(&sc, &q, &g, &id, &n);
     int ok = (n == 136); for (int i = 0; i < n && ok; i++) if (id[i] != i) ok = 0;
-    printf("#09 17x8 query: %d cells, ids ordered 0..135: %s, truncations=%d\n", n, ok ? "yes" : "NO", g_nGridQueryTrunc);
-    if (!ok || g_nGridQueryTrunc) fail = 1;
+    printf("#09 17x8 query: %d cells, ids ordered 0..135: %s\n", n, ok ? "yes" : "NO");
+    if (!ok) fail = 1;
     /* camera in the LAST cell must still select it */
     CBoundsRect last = {16.2f, 16.4f, 7.2f, 7.4f};
     CScene__GetGridSections(&sc, &last, &g, &id, &n);

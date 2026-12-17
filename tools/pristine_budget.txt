@@ -28,7 +28,7 @@ port/src/c3d/11_dynamic_2d.inc 12 0 0 3 7
 port/src/common/01_nearclip.inc 2 0 0 1 1
 port/src/common/02_ownership.inc 0 0 0 2 2
 port/src/common/03_matrix_light.inc 12 0 0 17 13
-port/src/common/04_transport.inc 3 0 0 1 3
+port/src/common/04_transport.inc 2 0 0 1 3
 port/src/common/05_frame.inc 2 0 0 0 1
 port/src/common/07_stage_replay.inc 7 0 0 1 1
 port/src/config.c 0 2 6 0 0

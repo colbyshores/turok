@@ -624,14 +624,12 @@ uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const 
 int      tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf);
 int      tgfx_native_stage_culled(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf);
 void     tgfx_native_keep_culled(int on);
-/* WORLD-RETAIN (geometry.c): read back a staged mesh draw; handle identity checks; check-mode helpers. */
+/* WORLD-RETAIN (geometry.c): read back a staged mesh draw; handle identity checks. */
 uint32_t tgfx_native_staged_count(void);
 int      tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat);   /* 0: not a mesh draw */
 uint32_t tgfx_native_geom_mode(void);
 uint64_t tgfx_mesh_hash(TGfxMesh m);    /* content hash while the handle is live, else 0 */
 uint64_t tgfx_tex_hash(TGfxTex t);
-uint64_t tgfx_native_stagehash_since(uint32_t from);   /* host only */
-void     tgfx_native_staged_rewind(uint32_t n);        /* host only */
 uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                                      int prim, const TGfxDrawState *st);
 uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState *st);

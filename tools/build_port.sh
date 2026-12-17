@@ -58,7 +58,7 @@ DEV_D="-DTUROK_DEV=${TUROK_DEV:-1}"
 
 # TUROK_GBI_DL is pinned 0 (see port/include/turok_port.h): the =1 interpreter was
 # deleted, so every build is the native renderer.
-GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DSHIP_IT -DTUROK_GBI_DL=0 $DEV_D"
+GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D"
 GAME_I="-Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include"
 PORT_I="-Ilib/ultralib/include -Ilib/ultralib/include/PRinternal -Iport/include"
 GU_I="$PORT_I -Ilib/ultralib/include/PR"

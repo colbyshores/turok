@@ -198,14 +198,12 @@ static void turok_native_fill_from_frame(TGfxNativeDraw *d, uint32_t rm, int gf)
  * so that op replays `set_lights(0)`/`set_lookat(0)` exactly as when the block was inline. The pool
  * is frame-scoped like the staging list and rewinds with it (PD failure-catalogue #7, the same rule
  * as s_dynpool).
- * ★ THE INVARIANT: an entry a live record names is never rewritten. Interning only ever APPENDS at
- * `s_lightn` (a match reuses the last entry, it does not overwrite it), and the rewind never truncates
- * below the highest index a kept record names — so a read through a record yields the same bytes for
- * the whole frame, which is what makes the STAGEHASH oracle read by value the way the old embedded
- * block did. A record's index is NOT monotonic along the list: the S4 depth-clear op is a zeroed
- * record and names entry 0 in the middle of a run of high indices, and after a mid-frame rewind the
- * next intern appends where the truncation left the pool, so a later record can name a LOWER entry
- * than an earlier one. The rewind therefore scans every kept record, not just the last. */
+ * THE INVARIANT: an entry a live record names is never rewritten. Interning only ever APPENDS at
+ * `s_lightn` (a match reuses the last entry, it does not overwrite it), and the pool rewinds only with
+ * the whole staging list in tgfx_native_end_frame — so a read through a record yields the same bytes
+ * for the whole frame, which is what makes the STAGEHASH oracle read by value. A record's index is NOT
+ * monotonic along the list: the S4 depth-clear op is a zeroed record and names entry 0 in the middle
+ * of a run of high indices. */
 typedef struct {
     int      lit_n, la_en;
     float    lit_coeff[TUROK_NATIVE_MAX_LIGHTS][3];
@@ -236,8 +234,8 @@ static uint32_t s_stage_refused;
 static const TGfxLightSet s_light_zero;   /* all-zero set: the DEFINED read for a record naming no live entry */
 
 /* Every read of a record's light block goes through here, so a record that names a truncated or
- * absent entry reads zeros instead of whatever the realloc'd pool happens to hold there. With the
- * rewind's high-water rule it cannot happen; it stays total so that it never can. */
+ * absent entry reads zeros instead of whatever the realloc'd pool happens to hold there. The
+ * invariant above rules that out; the read stays total so that it never can. */
 static const TGfxLightSet *turok_native_record_lights(const TGfxNativeDraw *d)
 {
     return (d->lit_i < (uint32_t) s_lightn) ? &s_lightpool[d->lit_i] : &s_light_zero;

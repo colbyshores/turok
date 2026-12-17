@@ -58,7 +58,7 @@ OUTPUT  := $(BUILD)/$(TARGET)
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
 # Platform gates. PLATFORM_PORT guards the endian/null-tolerance work in src/PR/tengine;
-# PLATFORM_3DS is 3DS-only. (No -DSHIP_IT vs the PC build? The PC build sets it; keep parity.)
+# PLATFORM_3DS is 3DS-only.
 PORT_DEFINES := -DPLATFORM_PORT=1 -DPLATFORM_3DS=1 -D__3DS__ -D_3DS
 # The 3DS plays the sound effects and music on the DSP's hardware voices (cfg audio_voices defaults to 1 here;
 # the PC and N64 builds keep the software Acmd mixer). Falls back to the software mixer when voices.pak is missing
@@ -66,7 +66,7 @@ PORT_DEFINES := -DPLATFORM_PORT=1 -DPLATFORM_3DS=1 -D__3DS__ -D_3DS
 PORT_DEFINES += -DTUROK_VOICE_DEFAULT=1
 
 # Mirror tools/build_port.sh GAME_D exactly (minus host-only bits).
-GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DSHIP_IT -DTUROK_GBI_DL=0
+GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0
 DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 
 # Game-tree includes (mirror GAME_I) + libctru/citro3d.

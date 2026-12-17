@@ -122,7 +122,6 @@ extern "C" {
 #endif
 int   turok_far_split(void);
 float turok_gameplay_drawdist(void);
-int   turok_farstats(void);
 #ifdef __cplusplus
 }
 #endif

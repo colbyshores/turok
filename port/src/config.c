@@ -435,12 +435,6 @@ float turok_gameplay_drawdist(void)
     return turok_far_split() ? 1.0f : g_cfg_drawdist;
 }
 
-/* CScene__DrawEnvironment asks whether to count its grid and sort limits; no build reports them. */
-int turok_farstats(void)
-{
-    return 0;
-}
-
 /* ---- the key table ----
  * One row per `key value` setting. PLAYER rows are what turokConfigSave writes to turok.cfg. DEV rows are
  * instruments and A/B levers: they are read from turok.dev.cfg (a DEV row in turok.cfg is still honoured,
