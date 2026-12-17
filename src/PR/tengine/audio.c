@@ -302,14 +302,11 @@ void initAudio(void)
 		SortSounds(inst);
 	}
 
-#ifndef DISABLE_SFX
 	 // Initialize the soundplayer
    AW.SPConfig.maxSounds = MAX_VOICES;
    AW.SPConfig.maxEvents = MAX_EVENTS;
    AW.SPConfig.heap  = &hp;
 	alSndpNew(&AW.SndPlayerList.Sndp, &AW.SPConfig);
-
-#endif
 
 	AW.sfx_counter = 0;
 	AW.ChannelLock = -1;
@@ -389,12 +386,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 	int				sfxnum = pElement->m_nSampleNum;
 	static int		ObstructedFadeVol = DEFAULT_VOLUME;
 
-
-#ifdef DISABLE_SFX
-
-	return -1;
-
-#endif
 
 #ifdef PLATFORM_PORT
 	/* PORT/HW: bail if the SFX bank never loaded (no ROM on the SD) — the sfxBank->instArray[0] deref

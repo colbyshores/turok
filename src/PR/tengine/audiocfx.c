@@ -409,12 +409,6 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 	if (sfxnum > AW.SndPlayerList.sfxBank->instArray[0]->soundCount)
 		return -1;
 
-#ifdef DISABLE_SFX
-
-	return -1;
-
-#endif
-
 	ospri = osGetThreadPri(NULL);
 	osSetThreadPri(NULL, PRIORITY_AUDIOLOCK); audioSynthLock();
 

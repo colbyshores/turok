@@ -24,7 +24,7 @@ cd "$(dirname "$0")/.."
 GBI_DL="${1:-0}"
 VERBOSE="${2:-}"
 
-DEFS="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=$GBI_DL"
+DEFS="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=$GBI_DL"
 INC="-Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include -include port/include/turok_port.h"
 
 total=0

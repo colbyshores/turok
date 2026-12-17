@@ -45,7 +45,7 @@ OPCODES = {
     0xb7: 'SETGEOMODE', 0xb8: 'ENDDL', 0xde: 'DL',
 }
 
-GAME_D = ("-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO "
+GAME_D = ("-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI "
           "-D_FINALROM -DNDEBUG").split()
 GAME_I = ["-Isrc/PR/tengine", "-Ilib/ultralib/include", "-Ilib/ultralib/include/PR",
           "-Iport/include"]

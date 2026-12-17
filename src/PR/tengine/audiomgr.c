@@ -216,9 +216,7 @@ static void __amMain(void *arg)
 	OSScClient  client;
 	u32			RetraceCount=0;
 
-#ifndef DISABLE_AUDIO
     osScAddClient(&sc, &client, &__am.audioFrameMsgQ);
-#endif
 
     while (!done)
     {
