@@ -30,8 +30,6 @@
 #endif
 
 
-#define	USE_ORIGINAL_MATRIX	0
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Angle defines for a pentagon
@@ -2391,10 +2389,6 @@ void CParticle__CalculateOrientationMatrix(CParticle *pThis,
 														 float *pDistanceFromPlayer /*=NULL*/,
 														 BOOL *pIntersectWithGround  /*=NULL*/)
 {
-#if USE_ORIGINAL_MATRIX
-	CMtxF						mfScale, mfPos,
-								mfTemp2;
-#endif
 	CMtxF						mfRotate,
 								mfTemp1,
 								*pmfAlign;
@@ -2412,15 +2406,8 @@ void CParticle__CalculateOrientationMatrix(CParticle *pThis,
 	}
 	else
 	{
-#if USE_ORIGINAL_MATRIX
-		CMtxF__Translate(mfTemp1, -SF2FLOAT(pThis->m_pEffect->m_RotationPivotX), -SF2FLOAT(pThis->m_pEffect->m_RotationPivotY), 0);
-		CMtxF__RotateZ(mfTemp2, pThis->m_Rotation) ;
-		CMtxF__PostMult(mfRotate, mfTemp1, mfTemp2);
-#else
-		// Optimized matrix version
 		CMtxF__RotateZ(mfRotate, pThis->m_Rotation) ;
 		CMtxF__PreMultTranslate(mfRotate, -SF2FLOAT(pThis->m_pEffect->m_RotationPivotX), -SF2FLOAT(pThis->m_pEffect->m_RotationPivotY), 0);
-#endif
 	}
 
 	pmfAlign = CParticle__GetAlignmentRotation(pThis);
@@ -2481,18 +2468,9 @@ void CParticle__CalculateOrientationMatrix(CParticle *pThis,
 
 	CVector3__Clamp(&vPos, WORLD_LIMIT);
 
-#if USE_ORIGINAL_MATRIX
-	CMtxF__Scale(mfScale, scaler, scaler, scaler);
-	CMtxF__Translate(mfPos, vPos.x, vPos.y, vPos.z);
-	CMtxF__PostMult(mfTemp1, mfScale, mfRotate);
-	CMtxF__PostMult(mfTemp2, mfTemp1, *pmfAlign);
-	CMtxF__PostMult(mfTemp1, mfTemp2, mfPos);
-#else
-	// Optimized matrix version
 	CMtxF__PreMultScale(mfRotate, scaler, scaler, scaler);
 	CMtxF__PostMult(mfTemp1, mfRotate, *pmfAlign);
 	CMtxF__PostMultTranslate(mfTemp1, vPos.x, vPos.y, vPos.z);
-#endif
 
 	CMtxF__ToMtx(mfTemp1, CParticle__GetOrientationMatrix(pThis));
 

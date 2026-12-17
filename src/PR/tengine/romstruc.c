@@ -66,8 +66,6 @@
 //#define PLANT_FIX
 
 
-#define USE_ORIGINAL_MATRIX		0
-
 
 
 #define GR_TOTAL_TILT_FACTOR	0.75f
@@ -1357,31 +1355,6 @@ void CGameSimpleInstance__Advance(CGameSimpleInstance *pThis)
 
 void CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis)
 {
-#if USE_ORIGINAL_MATRIX
-	CMtxF		mfScale, mfRot, mfPos,
-				mfTemp1, mfTemp2;
-	int		nObjType;
-
-	nObjType = CInstanceHdr__TypeFlag(&pThis->ah.ih);
-
-	CMtxF__Scale(mfScale, pThis->m_Scale, pThis->m_Scale, pThis->m_Scale);
-
-	if (AI_IsPickup(nObjType))
-		CQuatern__ToMatrix(&GetApp()->m_Scene.m_qRotYPickup, mfRot);
-	else
-		CMtxF__RotateY(mfRot, pThis->m_RotAngle);
-//		CMtxF__RotateY(mfRot, pThis->m_RotY);
-
-	CVector3__Clamp(&pThis->ah.ih.m_vPos, WORLD_LIMIT);
-	CMtxF__Translate(mfPos, pThis->ah.ih.m_vPos.x, pThis->ah.ih.m_vPos.y + pThis->m_OffsetY, pThis->ah.ih.m_vPos.z);
-
-	CMtxF__PostMult(mfTemp1, mfScale, mfRot);
-	CMtxF__PostMult(mfTemp2, mfTemp1, mfPos);
-
-	CMtxF__ToMtx(mfTemp2, CGameSimpleInstance__GetOrientationMatrix(pThis));
-
-#else
-	// Using optimized matrix functions
 	CMtxF		mfFinal ;
 	int		nObjType;
 
@@ -1409,8 +1382,6 @@ void CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis)
 	CMtxF__PostMultTranslate(mfFinal, pThis->ah.ih.m_vPos.x, pThis->ah.ih.m_vPos.y + pThis->m_OffsetY, pThis->ah.ih.m_vPos.z) ;
 
 	CMtxF__ToMtx(mfFinal, CGameSimpleInstance__GetOrientationMatrix(pThis)) ;
-
-#endif
 
 }
 
@@ -1575,10 +1546,6 @@ void CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
 
 void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 {
-#if USE_ORIGINAL_MATRIX
-	CMtxF			mfPos, mfScale,
-					mfTemp1, mfTemp2;
-#endif
 	CMtxF			mfRotate ;
 	CVector3		vTranslate;
 
@@ -1596,21 +1563,10 @@ void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 	vTranslate.y = groundHeight;
 	CVector3__Clamp(&vTranslate, WORLD_LIMIT);
 
-#if USE_ORIGINAL_MATRIX
-	CQuatern__ToMatrix(&qShadow, mfRotate);
-	CMtxF__Scale(mfScale, radius, 1, radius);
-	CMtxF__Translate(mfPos, vTranslate.x, vTranslate.y, vTranslate.z);
-	CMtxF__PostMult(mfTemp1, mfScale, mfRotate);
-	CMtxF__PostMult(mfTemp2, mfTemp1, mfPos);
-	CMtxF__ToMtx(mfTemp2, CGameSimpleInstance__GetShadowMatrix(pThis));
-
-#else
-	// Optimized matrix version
 	CQuatern__ToMatrix(&qShadow, mfRotate);
 	CMtxF__PreMultScale(mfRotate, radius, 1, radius);
 	CMtxF__PostMultTranslate(mfRotate, vTranslate.x, vTranslate.y, vTranslate.z);
 	CMtxF__ToMtx(mfRotate, CGameSimpleInstance__GetShadowMatrix(pThis));
-#endif
 
 	CGeometry__DrawShadow(ppDLP, &CGameSimpleInstance__GetShadowMatrix(pThis), TRUE, 150);
 }
@@ -1670,10 +1626,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 																				 CGameRegion Regions[], CEnemyAttributes Variations[],
 																				 float GridDistance)
 {
-#if USE_ORIGINAL_MATRIX
-	CMtxF		mfPos, mfScale ;
-	CMtxF		mfTemp1, mfTemp2;
-#endif
 
 	CMtxF		mfRotate ;
 	CVector3	vPos;
@@ -1717,20 +1669,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 		default:						ASSERT(FALSE);					break;
 	}
 
-#if USE_ORIGINAL_MATRIX
-	// calculate orientation matrix
-	CMtxF__Scale(mfScale, pSource->m_Scale, pSource->m_Scale, pSource->m_Scale);
-	CMtxF__RotateY(mfRotate, theta) ;
-	CMtxF__Translate(mfPos, vPos.x, vPos.y, vPos.z);
-
-	CMtxF__PostMult(mfTemp1, mfScale, mfRotate);
-	CMtxF__PostMult(mfTemp2, mfTemp1, mfPos);
-
-	CMtxF__ToMtx(mfTemp2, pThis->m_mOrientation);
-
-#else
-
-	// Optimized matrix version 2 with fixed point translation
 	{
 	float scale = ORDERBYTES(pSource->m_Scale);	/* PORT: big-endian float */
 	CMtxF__RotateY(mfRotate, theta) ;
@@ -1739,8 +1677,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 	CMtxF__ToMtx(mfRotate, pThis->m_mOrientation);
 	//CMtxF__ToMtxPostMultTranslate(mfRotate, &(pThis->m_mOrientation), vPos.x, vPos.y, vPos.z);
 	}
-
-#endif
 
 
 	pThis->ih.m_vPos = vPos;
@@ -1775,10 +1711,6 @@ void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, 
 																	 ROMAddress *rpObjectAddress,
 																	 CGameRegion Regions[], CEnemyAttributes Variations[])
 {
-#if USE_ORIGINAL_MATRIX
-	CMtxF		mfPos, mfScale ;
-	CMtxF		mfTemp1, mfTemp2;
-#endif
 
 	CQuatern	qRot;
 	CMtxF		mfRotate ;
@@ -1814,22 +1746,6 @@ void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, 
 	qRot.t = pSource->m_RotT*(1.0f/127.0f);
 	CQuatern__Normalize(&qRot);
 
-#if USE_ORIGINAL_MATRIX
-
-	// calculate orientation matrix
-	CMtxF__Scale(mfScale, pSource->m_vScale.x, pSource->m_vScale.y, pSource->m_vScale.z);
-	CQuatern__ToMatrix(&qRot, mfRotate);
-
-	//CVector3__Clamp(&pSource->m_vPos, WORLD_LIMIT);
-	CMtxF__Translate(mfPos, pSource->m_vPos.x, pSource->m_vPos.y, pSource->m_vPos.z);
-
-	CMtxF__PostMult(mfTemp1, mfScale, mfRotate);
-	CMtxF__PostMult(mfTemp2, mfTemp1, mfPos);
-
-	CMtxF__ToMtx(mfTemp2, pThis->m_mOrientation);
-#else
-
-	// Optimized matrix version
 	CQuatern__ToMatrix(&qRot, mfRotate);
 	CMtxF__PreMultScale(mfRotate, vScale.x, vScale.y, vScale.z);
 
@@ -1838,8 +1754,6 @@ void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, 
 
 	CMtxF__ToMtx(mfRotate, pThis->m_mOrientation);
 	//CMtxF__ToMtxPostMultTranslate(mfRotate, &(pThis->m_mOrientation), vPos.x, vPos.y, vPos.z);
-
-#endif
 
 
 	pThis->ih.m_vPos = vPos;
@@ -2419,10 +2333,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 	CIndexedSet	isObjectInfo;
 	CROMBounds	*pBounds;
 
-#if USE_ORIGINAL_MATRIX
-	CMtxF			mfPos, mfScale, mfRotate ;
-#endif
-
 	CMtxF			mfBoundsOrient ;
 	CMtxF			mfTemp1, mfTemp2;
 
@@ -2461,20 +2371,9 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 		CTMove__GetWeaponOffset(&CTurokMovement, &vWeaponOffset);
 		vWeaponOffset.z -= 26.9f*SCALING_FACTOR;
 
-#if USE_ORIGINAL_MATRIX
-		CMtxF__Scale(mfScale, xzs*pThis->m_vScale.x, ys*pThis->m_vScale.y, xzs*pThis->m_vScale.z);
-		CMtxF__Translate(mfPos, vWeaponOffset.x, vWeaponOffset.y, vWeaponOffset.z);
-
-		CMtxF__PostMult(mfBoundsOrient, mfScale, GetApp()->m_mfViewOrient);
-		CMtxF__PostMult(mfTemp2, mf_3dstudio_to_u64, mfBoundsOrient);
-		CMtxF__PostMult(mfOrient, mfPos, mfTemp2);
-#else
- 		// Using optimized matrix functions
 		CMtxF__CopyPreMultScale(mfBoundsOrient, GetApp()->m_mfViewOrient, xzs*pThis->m_vScale.x, ys*pThis->m_vScale.y, xzs*pThis->m_vScale.z);
 		CMtxF__CopyPreMult3DSToU64(mfOrient, mfBoundsOrient) ;
 		CMtxF__PreMultTranslate(mfOrient, vWeaponOffset.x, vWeaponOffset.y, vWeaponOffset.z);
-
-#endif
 
 	}
 	else
@@ -2507,17 +2406,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 		}
 		else
 		{
-#if USE_ORIGINAL_MATRIX
-			CQuatern__ToMatrix(&qTemp2, mfRotate);
-			CVector3__Clamp(&pThis->ah.ih.m_vPos, WORLD_LIMIT);
-			CMtxF__Translate(mfPos, pThis->ah.ih.m_vPos.x, pThis->ah.ih.m_vPos.y, pThis->ah.ih.m_vPos.z);
-			CMtxF__Scale(mfScale, xzs*pThis->m_vScale.x, ys*pThis->m_vScale.y, xzs*pThis->m_vScale.z);
-			CMtxF__PostMult(mfTemp1, mfScale, mfRotate);
-			CMtxF__PostMult(mfBoundsOrient, mfTemp1, mfPos);
-			CMtxF__PostMult(mfOrient, mf_3dstudio_to_u64, mfBoundsOrient);
-
-#else
-			// Using optimized matrix functions
 			CQuatern__ToMatrix(&qTemp2, mfBoundsOrient) ;
 
 			if (   (GetApp()->m_Mode != MODE_GAME)
@@ -2539,7 +2427,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 			CVector3__Clamp(&pThis->ah.ih.m_vPos, WORLD_LIMIT);
 			CMtxF__PostMultTranslate(mfBoundsOrient, pThis->ah.ih.m_vPos.x, pThis->ah.ih.m_vPos.y, pThis->ah.ih.m_vPos.z) ;
 			CMtxF__CopyPreMult3DSToU64(mfOrient, mfBoundsOrient) ;
-#endif
 		}
 	}
 	CMtxF__ToMtx(mfOrient, CGameObjectInstance__GetOrientationMatrix(pThis));
@@ -2889,9 +2776,6 @@ CVector3 CGameObjectInstance__GetNodeBlendPos(CGameObjectInstance *pThis, CGameA
 	CIndexedSet		isAnim;
 	CVector3			vBlend, vA, vB,
 						vDelta, vRotDelta;
-#if USE_ORIGINAL_MATRIX
-	CMtxF				mfRotate, mfRotY;
-#endif
 	CMtxF				mfRotProd;
 
 	ASSERT(pasAnim->m_pceAnim);
@@ -2915,15 +2799,8 @@ CVector3 CGameObjectInstance__GetNodeBlendPos(CGameObjectInstance *pThis, CGameA
 	vDelta.z = vBlend.y;
 
 	// rotate delta
-#if USE_ORIGINAL_MATRIX
-	CQuatern__ToMatrix(&pThis->m_qRot, mfRotate);
-	CMtxF__RotateY(mfRotY, pThis->m_RotY);
-	CMtxF__PostMult(mfRotProd, mfRotY, mfRotate);
-#else
-	// use optimized matrix functions
 	CQuatern__ToMatrix(&pThis->m_qRot, mfRotProd);
 	CMtxF__PreMultRotateY(mfRotProd, pThis->m_RotY);
-#endif
 
 	CMtxF__VectorMult(mfRotProd, &vDelta, &vRotDelta);
 
@@ -2942,9 +2819,6 @@ void CGameObjectInstance__MoveToEndOfAbsoluteAnim(CGameObjectInstance *pThis, CG
 	CVector3			vStart, vCurrent,
 						vDelta, vRotDelta,
 						vDesired;
-#if USE_ORIGINAL_MATRIX
-	CMtxF				mfRotate, mfRotY;
-#endif
 	CMtxF				mfRotProd;
 
 	ASSERT(pasAnim->m_pceAnim);
@@ -2961,15 +2835,8 @@ void CGameObjectInstance__MoveToEndOfAbsoluteAnim(CGameObjectInstance *pThis, CG
 	vDelta.z = vCurrent.y - vStart.y;
 
 	// rotate delta
-#if USE_ORIGINAL_MATRIX
-	CQuatern__ToMatrix(&pThis->m_qRot, mfRotate);
-	CMtxF__RotateY(mfRotY, pThis->m_RotY);
-	CMtxF__PostMult(mfRotProd, mfRotY, mfRotate);
-#else
-	// use optimized matrix functions
 	CQuatern__ToMatrix(&pThis->m_qRot, mfRotProd);
 	CMtxF__PreMultRotateY(mfRotProd, pThis->m_RotY);
-#endif
 
 	CMtxF__VectorMult(mfRotProd, &vDelta, &vRotDelta);
 
@@ -3529,9 +3396,6 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 						fraction,
 						vA, vB;
 
-#if USE_ORIGINAL_MATRIX
-	CMtxF				mfRotate, mfRotY ;
-#endif
 	CMtxF				mfRotProd ;
 
 	BOOL				blending;
@@ -3715,15 +3579,8 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 	}
 
 	// rotate delta
-#if USE_ORIGINAL_MATRIX
-	CQuatern__ToMatrix(&pThis->m_qRot, mfRotate);
-	CMtxF__RotateY(mfRotY, pThis->m_RotY) ;
-	CMtxF__PostMult(mfRotProd, mfRotY, mfRotate);
-#else
-	// Use optimized matrix functions
 	CQuatern__ToMatrix(&pThis->m_qRot, mfRotProd) ;
 	CMtxF__PreMultRotateY(mfRotProd, pThis->m_RotY) ;
-#endif
 
 	CMtxF__VectorMult(mfRotProd, &vDelta, &vRotDelta);
 
@@ -4114,10 +3971,6 @@ void CGameObjectInstance__SendAllDoorEvents(CGameObjectInstance *pThis, CIndexed
 
 void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CVector3 *pvOffset)
 {
-#if USE_ORIGINAL_MATRIX
-	CMtxF			mfPos, mfScale,
-					mfTemp1, mfTemp2;
-#endif
 	CMtxF			mfRotate ;
 	CVector3		vTranslate;
 
@@ -4191,21 +4044,10 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		vTranslate.y = groundHeight + raise + + pvOffset->y;
 		CVector3__Clamp(&vTranslate, WORLD_LIMIT);
 
-#if USE_ORIGINAL_MATRIX
-		CQuatern__ToMatrix(&pThis->m_qShadow, mfRotate);
-		CMtxF__Scale(mfScale, radius, 1, radius);
-		CMtxF__Translate(mfPos, vTranslate.x, vTranslate.y, vTranslate.z);
-		CMtxF__PostMult(mfTemp1, mfScale, mfRotate);
-		CMtxF__PostMult(mfTemp2, mfTemp1, mfPos);
-		CMtxF__ToMtx(mfTemp2, *pmShadow);
-
-#else
-		// Optimized matrix version
 		CQuatern__ToMatrix(&pThis->m_qShadow, mfRotate);
 		CMtxF__PreMultScale(mfRotate, radius, 1, radius);
 		CMtxF__PostMultTranslate(mfRotate, vTranslate.x, vTranslate.y, vTranslate.z);
 		CMtxF__ToMtx(mfRotate, *pmShadow);
-#endif
 
 		// calc shadow transparency value
 		if (pThis->m_AI.m_cRegenerateAppearance)
@@ -10327,17 +10169,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	}
 
 
-#if USE_ORIGINAL_MATRIX
-	CQuatern__ToMatrix(&qFinalRot, mfRotate);
-
-	CMtxF__Translate(mfTranslate,
-						  vFinalBlendPos.x, vFinalBlendPos.y, vFinalBlendPos.z);
-
-	CMtxF__PostMult(mfProd1, mfRotate, mfTranslate);
-
-#else
-
-	// Using optimized matrix functions
 	CQuatern__ToMatrix(&qFinalRot, mfProd1) ;
 
 	// Make head big?
@@ -10359,8 +10190,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	//	CMtxF__PreMultScale(mfProd1, 3,3,3);
 
 	CMtxF__PostMultTranslate(mfProd1, vFinalBlendPos.x, vFinalBlendPos.y, vFinalBlendPos.z) ;
-
-#endif
 
 	pmFinal = &(pThis->pmtDrawMtxs[nNode]) ;
 
