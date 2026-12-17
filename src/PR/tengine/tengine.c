@@ -30,8 +30,6 @@
 extern	int	WeaponOrder[] ;
 extern	int	RequestorMode ;
 
-extern	BOOL persistant_data_loaded ;
-
 extern char	text_errorcontroller[] ;
 extern char	text_pakdamaged[] ;
 
@@ -476,15 +474,7 @@ void CEngineApp__Construct(CEngineApp *pThis)
 // anything that should be reset each time a new game is started
 void CEngineApp__InitializeGameVars(CEngineApp *pThis)
 {
-	if (		(CrashId == 0x4341524c)
-			||	(CrashId == 0x4341524d) )
-	{
-		persistant_data_loaded = TRUE ;
-	}
-	else
-	{
-		CScene__ResetPersistantData();
-	}
+	CScene__ResetPersistantData();
 
 	pThis->m_nCurrentRegionSet = (DWORD) -1 ;
 	pThis->m_Flash = 0;
@@ -3614,36 +3604,13 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 						pThis->m_WarpID = LEGALSCREEN_WARP_ID ;
 
-						// CRASH
-						if (		(CrashId == 0x4341524c)
-								||	(CrashId == 0x4341524d) )
-						{
-							pThis->m_Mode = MODE_RESETLEVEL ;
+						pThis->m_LegalTimer = 0 ;
+						CLegalScreen__Construct() ;
+						pThis->m_Mode = MODE_RESETLEVEL ;
 
-							CTMove__CTMove();
-							CLoad__ExtractData() ;
-
-							if (CrashId == 0x4341524c)
-								pThis->m_WarpID = CRASH_WARP_ID ;
-							else
-								pThis->m_WarpID = CTurokMovement.CurrentCheckpoint ;
-
-							CScene__DoSoundEffect(&pThis->m_Scene,
-														 SOUND_WARP_INOUT, 1,
-														 CEngineApp__GetPlayer(pThis), &AW.Ears.vPos, 0);
-
-							pThis->m_JustLoadedGame = TRUE ;
-						}
-						else
-						{
-							pThis->m_LegalTimer = 0 ;
-							CLegalScreen__Construct() ;
-							pThis->m_Mode = MODE_RESETLEVEL ;
-
-							// IAN - I added this to fix a bug hopefully i didn't screw anything up
-							CTMove__NewLifeSetup(&CTurokMovement);
-							pThis->m_WarpID = LEGALSCREEN_WARP_ID ;
-						}
+						// IAN - I added this to fix a bug hopefully i didn't screw anything up
+						CTMove__NewLifeSetup(&CTurokMovement);
+						pThis->m_WarpID = LEGALSCREEN_WARP_ID ;
 #ifdef PLATFORM_PORT
 						/* PORT: optional warp-to-level for bring-up. TUROK_WARP=<id> (0,1000,...,8000 =
 						 * the 9 level entry points — see the debug warp switch ~tengine.c:3351) skips the
@@ -3672,7 +3639,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 							}
 						}
 #endif
-						CrashId = 0 ;
 						break;
 
 					// --------------------------- GAMEPAK MANAGER ---------------------------

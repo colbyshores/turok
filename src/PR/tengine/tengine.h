@@ -376,7 +376,6 @@ typedef struct CEngineApp_t
 
 #define RETURN_WARP_ID	-1
 #define CINEMA_WARP_ID	-2
-#define CRASH_WARP_ID	-3
 
 #define WARP_NOT_WARPING		0
 #define WARP_WARPING_OUT		1

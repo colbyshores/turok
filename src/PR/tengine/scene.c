@@ -487,13 +487,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 		}
 	}
 	else
-	if (pThis->m_nWarpID == CRASH_WARP_ID)
-	{
-		pThis->m_WarpFound = TRUE;
-		pThis->m_WarpPoint = CrashWarp;
-		pThis->m_nLevel = pThis->m_WarpPoint.m_nLevel;
-	}
-	else
 	if (pThis->m_nWarpID == CINEMA_WARP_ID)
 	{
 			pThis->m_WarpFound = TRUE ;
