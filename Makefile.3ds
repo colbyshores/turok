@@ -293,8 +293,8 @@ $(CIA_ROMFS)/baserom.us.v12.z64: $(CIA_ROM)
 	@mkdir -p $(CIA_ROMFS)
 	cp -f $(CIA_ROM) $@
 # the voice pack (cfg `audio_voices 1`: the DSP plays the sound effects and music) rides in the RomFS beside the
-# ROM when it has been built (tools/build_voicepack.sh); without it the release still builds and the game
-# plays through the software mixer
+# ROM. `release` builds it first when it is missing (tools/release_voicepack.sh) and refuses to finish without
+# it; a plain dev build without it still runs, through the software mixer
 CIA_VOICEPACK ?= voicepack/voices.pak
 CIA_VOICEPACK_STAGED := $(if $(wildcard $(CIA_VOICEPACK)),$(CIA_ROMFS)/voices.pak)
 $(CIA_ROMFS)/voices.pak: $(CIA_VOICEPACK)
@@ -386,13 +386,13 @@ ifneq ($(TUROK_DEV),0)
 	$(error TUROK_DEV=$(TUROK_DEV) must never ship: a release is built with TUROK_DEV=0)
 endif
 endif
-ifeq ($(CIA_VOICEPACK_STAGED),)
-	@echo "[release] note: no $(CIA_VOICEPACK) - shipping without the voice pack (audio_voices 1 needs it; tools/build_voicepack.sh builds it)"
-endif
+	@echo "[release] the voice pack is part of every release (the DSP plays the sound from it)..."
+	@tools/release_voicepack.sh
 	@echo "[release] clean build for a fresh, diagnostic-free tree (TUROK_DEV=0)..."
 	@$(MAKE) -f Makefile.3ds clean
 	@echo "[release] building self-contained CIA + 3dsx (retail ROM bundled)..."
 	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 $(OUTPUT).cia release-3dsx
+	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@echo
 	@echo "============================================================"
 	@echo "[release] DONE — artifacts ready for archive.org/details/$(IA_ITEM):"
