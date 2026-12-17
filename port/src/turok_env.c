@@ -43,6 +43,7 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_SFXLOG]             = "TUROK_SFXLOG",
     [TENV_SFX_ONLY]           = "TUROK_SFX_ONLY",
     [TENV_SFX_FORCE]          = "TUROK_SFX_FORCE",
+    [TENV_FAR_SPLIT]          = "TUROK_FAR_SPLIT",
 };
 
 static const char *s_value[TENV_COUNT];

@@ -43,6 +43,7 @@ typedef enum TurokEnvId {
     TENV_SFXLOG,                /* TUROK_SFXLOG: 1 = log every sound trigger (banner/) */
     TENV_SFX_ONLY,              /* TUROK_SFX_ONLY: sound id: only that sound plays (banner/) */
     TENV_SFX_FORCE,             /* TUROK_SFX_FORCE: sound id played in place of every triggered one (banner/) */
+    TENV_FAR_SPLIT,             /* TUROK_FAR_SPLIT: 1 = the 3DS far-clip split policy on the PC host */
     TENV_COUNT
 } TurokEnvId;
 

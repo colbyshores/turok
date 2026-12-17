@@ -23,6 +23,7 @@
 #include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
 #include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
+#include "turok_env.h"               /* TENV_FAR_SPLIT */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS for the draw-distance ceiling */
 #include <stdbool.h>
@@ -414,13 +415,16 @@ float turok_drawdist_sanitize(float v)
 /* Far-clip split policy. When ON, the draw-distance slider drives ONLY a scenery-only VISUAL far clip
  * (m_VisualFarClip: projection far plane, fog/sky, and a second scenery frustum/rect); the GAMEPLAY far clip
  * (m_FarClip: animation rect, AI sight/wake, resurrection, movement, hearing, pickups) stays at the stock
- * region target. ON on 3DS; OFF on the PC host, which keeps the coupled policy. */
+ * region target. ON on 3DS. On the PC host it is OFF (the coupled policy) unless the TUROK_FAR_SPLIT=1 test
+ * switch turns it on, so the far band, the far still actors and the split clip are exercisable headlessly. */
 int turok_far_split(void)
 {
 #ifdef PLATFORM_3DS
     return 1;
 #else
-    return 0;
+    static int s = -1;
+    if (s < 0) { const char *e = turokEnv(TENV_FAR_SPLIT); s = (e && atoi(e)) ? 1 : 0; }
+    return s;
 #endif
 }
 

@@ -567,6 +567,10 @@ debugging" / "clean build"** = revert them. Most are runtime flags (NO rebuild) 
 6. **PC-side debugging (the ground-truth target — fastest iteration).** `tools/build_port.sh debug` (-O0 +
    memcpy/SIGSEGV guard), `tools/build_port.sh ubsan` (-fsanitize=alignment, the ARM-alignment pre-flight),
    `TUROK_WATCHDOG=1` (backtrace a freeze), `romdata.c` DMA logging. Headless audio: `TUROK_AUDIO_WAV=x.wav`.
+   Host test switches (env table, `port/include/turok_env.h`): `TUROK_FAR_SPLIT=1` runs the 3DS far-clip split
+   policy on the PC, so with `drawdist` above 1 in the `TUROK_CFG` file the far band, the far still actors and the
+   split clip are exercised headlessly; `TUROK_SFXLOG=1`, `TUROK_SFX_ONLY=<id>`, `TUROK_SFX_FORCE=<id>` log, filter
+   or substitute sound triggers (the banner capture, `banner/README.md`).
 
 **Screenshot the running 3DS game (★ CORRECTED 2026-06-22 — the old "window is titled `turok`" was wrong for the
 current build):** the current Mandarine titles its window **`Mandarine <hash>`** (e.g. `Mandarine 418c25c`), NOT
