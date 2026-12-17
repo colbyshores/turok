@@ -1749,11 +1749,11 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 	impacts = (CROMParticleImpact*) CUnindexedSet__GetBasePtr(&usImpacts);
 
 #ifdef PLATFORM_PORT
-	/* PORT: the whole CROMParticleEffect/CROMParticleImpact payload is big-endian and was read RAW —
-	 * mirror the WIN32 encoders (romstruc.c:8352 / 8373) field-for-field, in place once (this is the
-	 * one-shot RNC decompress callback). Without this: m_pImpact index is byte-swapped -> &impacts[wild]
-	 * -> SEGV in CParticle__EndLife; m_nParticles/SF physics are garbage -> wrong/no particles. BYTE
-	 * fields (colors, behaviors, priority, randomize*) are endian-safe and left raw. SF = WORD. */
+	/* PORT: the whole CROMParticleEffect/CROMParticleImpact payload is big-endian in the cart, so swap
+	 * every multi-byte field in place, once (this is the one-shot RNC decompress callback). Without
+	 * this: m_pImpact index is byte-swapped -> &impacts[wild] -> SEGV in CParticle__EndLife;
+	 * m_nParticles/SF physics are garbage -> wrong/no particles. BYTE fields (colors, behaviors,
+	 * priority, randomize*) are endian-safe and left raw. SF = WORD. */
 	{ int _e, _i, _c, _ni = CUnindexedSet__GetBlockCount(&usImpacts);
 	  for (_i = 0; _i < _ni; _i++)
 	    for (_c = 0; _c < PARTICLE_IMPACTS_AMT; _c++) {

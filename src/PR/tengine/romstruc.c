@@ -19,11 +19,6 @@
  extern float turok_gameplay_drawdist(void);   /* 1.0 on the split path (stock AI wake); g_cfg_drawdist otherwise */
 #endif
 
-#ifdef WIN32
-#include "turokdoc.h"
-#include "objinst.h"
-#include "level.h"
-#else
 #include "tengine.h"
 #include "ai.h"
 #include "aistruc.h"
@@ -64,7 +59,6 @@
 #include "introcam.h"
 #include "cammodes.h"
 #include "cinecam.h"
-#endif
 
 #include "debug.h"
 
@@ -76,20 +70,11 @@
 #define USE_ORIGINAL_MATRIX		0
 
 
-#ifdef WIN32
-#define ANGLE_PI			3.14159265358979323846f
-#define ANGLE_DTOR(deg)	   (deg*(ANGLE_PI/180))
-#define ANGLE_RTOD(radian) (radian*180.0f/ANGLE_PI)
-#endif
-
 
 #define GR_TOTAL_TILT_FACTOR	0.75f
 #define GR_ZTILT_FACTOR			0.5f
 #define GR_MAX_XTILT				25
 #define GR_MAX_ZTILT				25
-
-#ifndef WIN32
-#endif
 
 // globals
 CVector3	vt_player_corners[8];
@@ -117,21 +102,6 @@ float SF2FLOAT(SF sfValue)
 #define COLLISION_PRECISION_SCALER	(1 << (32 - COLLISION_PRECISION_BITS))
 #define COLLISION_MAX_VALUE			(1500.0f*COLLISION_PRECISION_SCALER)
 
-#ifdef WIN32
-void CROMCorner__TakeFromCorner(CROMCorner *pThis, CCorner *pSource)
-{
-   CROMCornerEnc *pEnc = (CROMCornerEnc*) pThis;
-
-	//pThis->m_vCorner = ORDERBYTES(pSource->m_vCorner * SCALING_FACTOR);
-   //pThis->m_Ceiling = ORDERBYTES((float) (pSource->m_Ceiling * SCALING_FACTOR));
-
-	pEnc->x = ORDERBYTES(EncodeFloatToINT32(&pSource->m_vCorner.x, COLLISION_MAX_VALUE));
-	pEnc->y = ORDERBYTES(EncodeFloatToINT32(&pSource->m_vCorner.y, COLLISION_MAX_VALUE));
-	pEnc->z = ORDERBYTES(EncodeFloatToINT32(&pSource->m_vCorner.z, COLLISION_MAX_VALUE));
-	pEnc->c = ORDERBYTES(EncodeFloatToINT32(&pSource->m_Ceiling, COLLISION_MAX_VALUE));
-}
-#endif
-
 void CROMCorner__Decode(CROMCorner *pThis)
 {
 	CROMCornerEnc *pEnc = (CROMCornerEnc*) pThis;
@@ -154,98 +124,6 @@ void CROMCorner__Decode(CROMCorner *pThis)
 
 // CROMRegion
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void CROMRegion__TakeFromRegion(CROMRegion *pThis, CRegion *pSource,
-										  CMap<CRegion*, CRegion*, int, int> &RegionPtrToIndexMap,
-										  CMap<CCorner*, CCorner*, int, int> &CornerPtrToIndexMap,
-										  CObArray &Regions,
-										  int nRegionSet,
-										  CRegionSet *pRegionSet)
-{
-	pThis->m_nRegionSet = ORDERBYTES((WORD) nRegionSet);
-
-	// note: losing hi word
-	WORD wFlags = (WORD) pRegionSet->m_dwFlags;
-	if (pSource->IsLedge())
-		wFlags |= REGFLAG_CLIFF;
-
-	pThis->m_wFlags = ORDERBYTES(wFlags);
-
-	int i;
-	for (i=0; i<3; i++)
-	{
-		int pos;
-		BOOL found = CornerPtrToIndexMap.Lookup(pSource->m_pCorners[i], pos);
-		ASSERT(found);
-		//int pos = SearchObArray(Corners, pSource->m_pCorners[i]);
-		//ASSERT(pos != -1);
-		ASSERT(pos < USHRT_MAX);
-
-		pThis->m_Corners[i] = ORDERBYTES((unsigned short) pos);
-
-		if (pSource->m_pNeighbors[i])
-		{
-			BOOL found = RegionPtrToIndexMap.Lookup(pSource->m_pNeighbors[i], pos);
-			ASSERT(found);
-			//pos = SearchObArray(Regions, pSource->m_pNeighbors[i]);
-			//ASSERT(pos != -1);
-			ASSERT(pos < USHRT_MAX);
-		}
-		else
-		{
-			pos = -1;
-
-			if (pRegionSet->m_dwFlags & REGFLAG_BRIDGE)
-			{
-				// find suitable fall guesses
-				CCorner *pCornerA = pSource->m_pCorners[i];
-				ASSERT_VALID(pCornerA);
-
-				CCorner *pCornerB = pSource->m_pCorners[(i + 1)%3];
-				ASSERT_VALID(pCornerB);
-
-				CVector3 vCenter = (pCornerA->m_vCorner + pCornerB->m_vCorner)*0.5f;
-
-				float closestDistance;
-				int cRegion, nRegions = Regions.GetSize();
-				for (cRegion=0; cRegion<nRegions; cRegion++)
-				{
-					CRegion *pGuess = (CRegion*) Regions[cRegion];
-					ASSERT_VALID(pGuess);
-
-					if (pGuess != pSource)
-					{
-						if (pGuess->InRegion(vCenter))
-						{
-							float groundHeight = pGuess->GetGroundHeight(vCenter.x, vCenter.z);
-							if (groundHeight < vCenter.y)
-							{
-								float distance = vCenter.y - groundHeight;
-								if (pos == -1)
-								{
-									pos = cRegion;
-									closestDistance = distance;
-								}
-								else
-								{
-									if (distance < closestDistance)
-									{
-										pos = cRegion;
-										closestDistance = distance;
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-
-		pThis->m_Neighbors[i] = ORDERBYTES((unsigned short) pos);
-	}
-}
-#endif
 
 // CGameRegion implementation
 /////////////////////////////////////////////////////////////////////////////
@@ -279,9 +157,8 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 	unsigned short	neighbor;
 
 #ifdef PLATFORM_PORT
-	/* PORT: CROMRegion fields are big-endian in the cart blob (the WIN32 encode path
-	 * CROMRegion__TakeFromRegion wraps each in ORDERBYTES; the decode here must undo it). Without
-	 * this the corner indices below are byte-swapped → &Corners[wrong] → NULL/wild m_pCorners → the
+	/* PORT: CROMRegion fields are big-endian in the cart blob, so the decode here must swap each
+	 * one. Without this the corner indices below are byte-swapped → &Corners[wrong] → NULL/wild m_pCorners → the
 	 * GetGroundNormal/Height crashes during instance placement, and the region geometry is garbage. */
 	pThis->m_nRegionSet = ORDERBYTES(pSource->m_nRegionSet);
 	pThis->m_wFlags = ORDERBYTES(pSource->m_wFlags);
@@ -332,7 +209,6 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 	//		pThis->m_pNeighbors[1],
 	//		pThis->m_pNeighbors[2]);
 }
-#ifndef WIN32
 
 void CGameRegion__OpenDoor(CGameRegion *pThis)
 {
@@ -1135,18 +1011,8 @@ BOOL CGameRegion__IsCliff(CGameRegion *pThis)
 	return (dot <= ANGLE_LEDGE_COSINE);
 }
 
-#endif
-
 // CROMBounds
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void	CROMBounds__TakeFromCBounds(CROMBounds *pThis, CBounds *pSource)
-{
-	pThis->m_vMin = ORDERBYTES(pSource->GetMinimum() * SCALING_FACTOR);
-	pThis->m_vMax = ORDERBYTES(pSource->GetMaximum() * SCALING_FACTOR);
-}
-#endif
 
 void CROMBounds__Print(CROMBounds *pThis)
 {
@@ -1163,35 +1029,13 @@ void CROMBounds__Print(CROMBounds *pThis)
 // CBoundsRect
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CBoundsRect__TakeFromCBounds(CBoundsRect *pThis, CBounds *pSource)
-{
-	CVector3 vMin = pSource->GetMinimum();
-	CVector3 vMax = pSource->GetMaximum();
-
-	pThis->m_MinX = ORDERBYTES((float) (vMin.x * SCALING_FACTOR));
-	pThis->m_MinZ = ORDERBYTES((float) (vMin.z * SCALING_FACTOR));
-	pThis->m_MaxX = ORDERBYTES((float) (vMax.x * SCALING_FACTOR));
-	pThis->m_MaxZ = ORDERBYTES((float) (vMax.z * SCALING_FACTOR));
-}
-#endif
-
 void CBoundsRect__Print(CBoundsRect *pThis)
 {
-#ifdef WIN32
-	TRACE3("CBoundRect: MinX:%.1f, MinZ:%.1f, MaxX:%.1f, MaxZ:",
-			 pThis->m_MinX,
-			 pThis->m_MinZ,
-			 pThis->m_MaxX);
-	TRACE1("%.1f\r\n",
-			 pThis->m_MaxZ);
-#else
 	TRACE4("CBoundRect: MinX:%.1f, MinZ:%.1f, MaxX:%.1f, MaxZ:%.1f\r\n",
 			 pThis->m_MinX,
 			 pThis->m_MinZ,
 			 pThis->m_MaxX,
 			 pThis->m_MaxZ);
-#endif
 }
 
 void CBoundsRect__EncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[])
@@ -1226,24 +1070,8 @@ void CBoundsRect__AddEncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[])
 // CROMRegionBlock
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMRegionBlock__TakeFromCBounds(CROMRegionBlock *pThis, CBounds *pSource, int nRegions)
-{
-	CBoundsRect__TakeFromCBounds(&pThis->m_BoundsRect, pSource);
-
-	pThis->m_nRegions = ORDERBYTES((DWORD) nRegions);
-}
-#endif
-
 // CROMGridBounds
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void CROMGridBounds__TakeFromCBounds(CROMGridBounds *pThis, CBounds *pSource)
-{
-	CBoundsRect__TakeFromCBounds(&pThis->m_BoundsRect, pSource);
-}
-#endif
 
 // CGameGridBounds
 /////////////////////////////////////////////////////////////////////////////
@@ -1262,81 +1090,9 @@ void CGameGridBounds__TakeFromROMGridBounds(CGameGridBounds *pThis, CROMGridBoun
 // CROMSimpleInstance
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMSimpleInstance__TakeFromCObjectInstance(CROMSimpleInstance *pThis,
-															    CObjectInstance *pSource,
-															    int nObject, int nVariation,
-															    CObArray *pRegions,
-															    float Scaler,
-																 int nID,
-																 CTurokDoc *pDoc)
-{
-	ASSERT(nObject >= 0);
-	ASSERT(nVariation >= 0);
-
-	pThis->m_nObjType		= ORDERBYTES((WORD) nObject);
-	pThis->m_nVariation	= ORDERBYTES((WORD) nVariation);
-
-	CVector3 vPos = pSource->m_vPos;
-
-	if (pSource->m_pVariation)
-		if (!(pSource->m_pVariation->m_ea.m_dwTypeFlags & AI_TYPE_TRACKGROUND))
-			ASSERT(!pSource->m_pCurrentRegion);
-
-	if (pSource->m_pCurrentRegion)
-		vPos.y += pSource->m_pCurrentRegion->GetGroundHeight(vPos.x, vPos.z);
-
-   pThis->m_vPos		= ORDERBYTES(vPos * SCALING_FACTOR);
-
-	CRegion *pRegion = pSource->FindClosestRegion(pRegions);
-	if (pRegion)
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) SearchObArray(*pRegions, pRegion));
-	else
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) -1);
-
-	pThis->m_nID = ORDERBYTES((WORD) nID);
-
-	//CBounds bounds = pSource->GetTransformedBounds(TRUE);
-	//pThis->m_MaxRadius = ORDERBYTES((float) (bounds.GetMaxRadiusFromVector(pSource->m_vPos) * SCALING_FACTOR));
-
-
-	CVector3 vPrevScale = pSource->m_vScale;
-	pSource->m_vScale = CVector3(SCALING_SIMPLE_SCALE,SCALING_SIMPLE_SCALE,SCALING_SIMPLE_SCALE);
-	pSource->CalculateOrientMatrix();
-
-	CBounds bounds = pSource->GetTransformedBounds();
-
-	pSource->m_vScale = vPrevScale;
-	pSource->CalculateOrientMatrix();
-
-	CVector3 vBasePos = CVector3(0,0,0) * pSource->m_mOrient;
-
-	pThis->m_MaxRadius = ORDERBYTES((float) (bounds.GetMaxRadiusFromVector(vBasePos) * SCALING_FACTOR));
-
-
-	WORD wFlags = 0;
-	if (nObject == AI_OBJECT_WARP_DYNAMIC)
-		wFlags |= SIMPLE_FLAG_WARP_DYNAMIC;
-
-	if (pSource->m_pObjType->HasTransparency(pDoc))
-		wFlags |= SIMPLE_FLAG_TRANSPARENCY;
-	if (pSource->m_pObjType->HasEvents())
-		wFlags |= SIMPLE_FLAG_TRANSPARENCY;
-
-	pThis->m_wFlags = ORDERBYTES((WORD) wFlags);
-
-	float rotY = pSource->m_qRot.GetRotationMatrix().ExtractYRotation();
-	pThis->m_RotY = FLOAT2INT8(max(-pi, min(pi, rotY)), pi);
-
-	pThis->m_bActiveFlags = (BYTE) pSource->m_dwActiveFlags;
-}
-#endif
-
 
 // CGameSimpleInstance implementation
 /////////////////////////////////////////////////////////////////////////////
-
-#ifndef WIN32
 
 #define	CGameSimpleInstance__GetOrientationMatrix(pThis) ((pThis)->m_mOrientation[even_odd])
 #define	CGameSimpleInstance__GetShadowMatrix(pThis) ((pThis)->m_mShadow[even_odd])
@@ -1347,12 +1103,8 @@ void		CGameSimpleInstance__AdvanceMorph(CGameSimpleInstance *pThis);
 void		CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis);
 void		CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP);
 
-#endif
-
 // CGameSimpleInstance
 /////////////////////////////////////////////////////////////////////////////
-
-#ifndef WIN32
 
 #define WARP_CLOSE_TIME		0.87f
 
@@ -1864,321 +1616,17 @@ void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 	CGeometry__DrawShadow(ppDLP, &CGameSimpleInstance__GetShadowMatrix(pThis), TRUE, 150);
 }
 
-#endif
-
 // CROMEfficientStaticInstance
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-BOOL CROMEfficientStaticInstance__TakeFromCObjectInstance(CROMEfficientStaticInstance *pThis,
-																			 CObjectInstance *pSource,
-																			 CTurokDoc *pDoc,
-																			 int nObject, int nVariation,
-																			 CObArray *pRegions,
-																			 float Scaler,
-																			 BOOL To3DSSpace,
-																			 int nGeometryVersion)
-{
-	ASSERT(nObject >= 0);
-	ASSERT(nVariation >= 0);
-
-	if (nGeometryVersion == -1)
-		return FALSE;
-
-	pThis->m_bFlags = nGeometryVersion;
-	ASSERT(!(pThis->m_bFlags & ~EFFICIENT_ROT_MASK));
-
-	float gridDistance = pDoc->GetGridDistance();
-
-	pThis->m_nObjType		= ORDERBYTES((WORD) nObject);
-	pThis->m_nVariation	= ORDERBYTES((WORD) nVariation);
-
-
-   if (		(pSource->m_vScale.x != pSource->m_vScale.y)
-			|| (pSource->m_vScale.x != pSource->m_vScale.z) )
-	{
-		return FALSE;
-	}
-	pThis->m_Scale	= ORDERBYTES(pSource->m_vScale.x * (SCALING_FACTOR/Scaler));
-
-	if (gridDistance == 0)
-		return FALSE;
-	CVector3 vPos = pSource->m_vPos;
-	if (pSource->m_pCurrentRegion)
-		if (pSource->m_pCurrentRegion->GetGroundHeight(vPos.x, vPos.z) != 0)
-			return FALSE;
-
-	float fx;
-	if (vPos.x >= 0)
-		fx = vPos.x + 0.005f;
-	else
-		fx = vPos.x - 0.005f;
-	int ix = fx/gridDistance;
-	if (fabs(ix*gridDistance - vPos.x) > 0.01f)
-		return FALSE;
-	if (abs(ix) > 255)
-		return FALSE;
-	pThis->m_nPosX = (BYTE) abs(ix);
-	if (ix < 0)
-		pThis->m_bFlags |= EFFICIENT_FLAGS_POSX_NEG;
-
-	float fz;
-	if (vPos.z >= 0)
-		fz = vPos.z + 0.005f;
-	else
-		fz = vPos.z - 0.005f;
-	int iz = fz/gridDistance;
-	if (fabs(iz*gridDistance - vPos.z) > 0.01f)
-		return FALSE;
-	if (abs(iz) > 255)
-		return FALSE;
-	pThis->m_nPosZ = (BYTE) abs(iz);
-	if (iz < 0)
-		pThis->m_bFlags |= EFFICIENT_FLAGS_POSZ_NEG;
-
-	float fy;
-	if (vPos.y >= 0)
-		fy = vPos.y + 0.005f;
-	else
-		fy = vPos.y - 0.005f;
-	int iy = fy/EFFICIENT_Y_ACCURACY;
-	if (fabs(iy*EFFICIENT_Y_ACCURACY - vPos.y) > 0.01f)
-		return FALSE;
-	if (abs(iy) > 32767)
-		return FALSE;
-	pThis->m_nPosY = ORDERBYTES((short) iy);
-
-
-	CBounds bounds = pSource->GetTransformedBounds(To3DSSpace);
-
-	CVector3 vMin = bounds.GetMinimum() - vPos;
-
-	fx = vMin.x - 0.9f;
-	ix = (int) fx;
-	if (abs(ix) > 127)
-		return FALSE;
-	pThis->m_nMinX = ix;
-
-	fy = vMin.y - 0.9f;
-	iy = (int) fy;
-	if (abs(iy) > 127)
-		return FALSE;
-	pThis->m_nMinY = iy;
-
-	fz = vMin.z - 0.9f;
-	iz = (int) fz;
-	if (abs(iz) > 127)
-		return FALSE;
-	pThis->m_nMinZ = iz;
-
-	CVector3 vMax = bounds.GetMaximum() - vPos;
-
-	fx = vMax.x + 0.9f;
-	ix = (int) fx;
-	if (abs(ix) > 127)
-		return FALSE;
-	pThis->m_nMaxX = ix;
-
-	fy = vMax.y + 0.9f;
-	iy = (int) fy;
-	if (abs(iy) > 127)
-		return FALSE;
-	pThis->m_nMaxY = iy;
-
-	fz = vMax.z + 0.9f;
-	iz = (int) fz;
-	if (abs(iz) > 127)
-		return FALSE;
-	pThis->m_nMaxZ = iz;
-
-
-	CRegion *pRegion = pSource->FindClosestRegion(pRegions);
-	if (pRegion)
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) SearchObArray(*pRegions, pRegion));
-	else
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) -1);
-
-	WORD wFlags = nGeometryVersion & STATIC_INSTANCE_GEOMVER_MASK;
-
-	if (pSource->m_pObjType->HasTransparency(pDoc))
-		wFlags |= STATIC_INSTANCE_TRANSPARENCY;
-	if (pSource->m_pObjType->HasEvents())
-		wFlags |= STATIC_INSTANCE_HASEVENTS;
-
-	pThis->m_wFlags = ORDERBYTES(wFlags);
-
-	pThis->m_bActiveFlags = (BYTE) pSource->m_dwActiveFlags;
-
-	return TRUE;
-}
-#endif
 
 // CROMStaticInstance
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMStaticInstance__TakeFromCObjectInstance(CROMStaticInstance *pThis,
-														 	    CObjectInstance *pSource,
-																 CTurokDoc *pDoc,
-																 int nObject, int nVariation,
-																 CObArray *pRegions,
-																 float Scaler,
-																 BOOL To3DSSpace,
-																 int nGeometryVersion)
-{
-	ASSERT(nObject >= 0);
-	ASSERT(nVariation >= 0);
-
-	pThis->m_nObjType		= ORDERBYTES((WORD) nObject);
-	pThis->m_nVariation	= ORDERBYTES((WORD) nVariation);
-
-
-	CVector3 vScale = pSource->m_vScale * (SCALING_FACTOR/Scaler);
-	pThis->m_vScale = ORDERBYTES(vScale);
-
-
-	CVector3 vPos = pSource->m_vPos;
-	//if (pSource->m_pVariation)
-	//{
-		//if (pSource->m_pVariation->m_ea.m_dwTypeFlags & AI_TYPE_TRACKGROUND)
-		//{
-
-	if (pSource->m_pVariation)
-		if (!(pSource->m_pVariation->m_ea.m_dwTypeFlags & AI_TYPE_TRACKGROUND))
-			ASSERT(!pSource->m_pCurrentRegion);
-
-	if (pSource->m_pCurrentRegion)
-		vPos.y += pSource->m_pCurrentRegion->GetGroundHeight(vPos.x, vPos.z);
-		//}
-	//}
-   vPos *= SCALING_FACTOR;
-	pThis->m_vPos		= ORDERBYTES(vPos);
-
-	CRegion *pRegion = pSource->FindClosestRegion(pRegions);
-	if (pRegion)
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) SearchObArray(*pRegions, pRegion));
-	else
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) -1);
-
-
-	// use standard lighting if not standard geometry version
-	if (nGeometryVersion == -1)
-		nGeometryVersion = 0;
-
-	BYTE bFlags = nGeometryVersion & STATIC_INSTANCE_GEOMVER_MASK;
-
-	if (pSource->m_pObjType->HasTransparency(pDoc))
-		bFlags |= STATIC_INSTANCE_TRANSPARENCY;
-	if (pSource->m_pObjType->HasEvents())
-		bFlags |= STATIC_INSTANCE_HASEVENTS;
-
-	pThis->m_bFlags = bFlags;
-
-	pThis->m_bActiveFlags = (BYTE) pSource->m_dwActiveFlags;
-
-
-	float x, y, z, t;
-	pSource->m_qRot.GetValues(&x, &y, &z, &t);
-
-	x = x*127 + ((x < 0) ? -0.5f : 0.5f);
-	y = y*127 + ((y < 0) ? -0.5f : 0.5f);
-	z = z*127 + ((z < 0) ? -0.5f : 0.5f);
-	t = t*127 + ((t < 0) ? -0.5f : 0.5f);
-
-	pThis->m_RotX = (signed char) max(-127, min(127, (int) x));
-	pThis->m_RotY = (signed char) max(-127, min(127, (int) y));
-	pThis->m_RotZ = (signed char) max(-127, min(127, (int) z));
-	pThis->m_RotT = (signed char) max(-127, min(127, (int) t));
-
-
-	CBounds bounds = pSource->GetTransformedBounds(To3DSSpace);
-	CVector3 vMin = (bounds.GetMinimum() * SCALING_FACTOR) - vPos;
-	CVector3 vMax = (bounds.GetMaximum() * SCALING_FACTOR) - vPos;
-
-	pThis->m_BoundsMinX = ORDERBYTES(FLOAT2SF(vMin.x));
-	pThis->m_BoundsMinY = ORDERBYTES(FLOAT2SF(vMin.y));
-	pThis->m_BoundsMinZ = ORDERBYTES(FLOAT2SF(vMin.z));
-
-	pThis->m_BoundsMaxX = ORDERBYTES(FLOAT2SF(vMax.x));
-	pThis->m_BoundsMaxY = ORDERBYTES(FLOAT2SF(vMax.y));
-	pThis->m_BoundsMaxZ = ORDERBYTES(FLOAT2SF(vMax.z));
-}
-#endif
-
 // CROMObjectInstance
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMObjectInstance__TakeFromCObjectInstance(CROMObjectInstance *pThis,
-																 CObjectInstance *pSource, CObArray *pGraphicObjects,
-																 float MinScale,
-																 CObArray *pRegions, int nVariation,
-																 CTurokDoc *pDoc)
-{
-	BOOL device = pSource->m_pObjType->IsDevice();
-
-	BYTE bFlags = 0;
-	if (device)
-		bFlags |= ANIM_INSTANCE_DEVICE;
-	if (pSource->m_pObjType->HasTransparency(pDoc))
-		bFlags |= ANIM_INSTANCE_TRANSPARENCY;
-
-	pThis->m_bFlags = bFlags;
-
-	pThis->m_bActiveFlags = pSource->m_dwActiveFlags;
-
-   pThis->m_nObjType			= ORDERBYTES((WORD) SearchObArray(*pGraphicObjects, pSource->m_pObjType));
-	pThis->m_nTypeFlag		= ORDERBYTES((WORD) pSource->m_pObjType->GetObjectTypeFlag());
-
-	if (pSource->m_pCurrentRegion)
-	{
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) SearchObArray(*pRegions, pSource->m_pCurrentRegion));
-
-	   CVector3 vPos = pSource->m_vPos;
-		vPos.y += pSource->m_pCurrentRegion->GetGroundHeight(vPos.x, vPos.z);
-		pThis->m_vPos				= ORDERBYTES(vPos * SCALING_FACTOR);
-	}
-	else
-	{
-		if (device)
-		{
-			// place devices in regions even when track ground is off
-			CRegion *pRegion = pSource->FindClosestRegion(pRegions);
-			if (pRegion)
-				pThis->m_nCurrentRegion	= ORDERBYTES((WORD) SearchObArray(*pRegions, pRegion));
-			else
-				pThis->m_nCurrentRegion	= ORDERBYTES((WORD) -1);
-		}
-		else
-		{
-			pThis->m_nCurrentRegion	= ORDERBYTES((WORD) -1);
-		}
-
-	   pThis->m_vPos				= ORDERBYTES(pSource->m_vPos * SCALING_FACTOR);
-	}
-
-	// check to see if wall collision is off for this instance
-	if (pSource->m_pVariation->m_ea.m_dwTypeFlags & AI_TYPE_NOWALLCOLLISION)
-		pThis->m_nCurrentRegion	= ORDERBYTES((WORD) -1);
-
-	pThis->m_nVariation		= ORDERBYTES((WORD) nVariation);
-
-	CVector3 vScale;
-	if (pSource->m_pObjType->IsCharacterPlayer())
-		vScale = CVector3(SCALING_PLAYERWEAPON_SCALE, SCALING_PLAYERWEAPON_SCALE, SCALING_PLAYERWEAPON_SCALE);
-	else
-		vScale = pSource->m_vScale;
-	pThis->m_vScale			= ORDERBYTES(vScale * (pSource->m_pObjType->GetDetailScale()/MinScale));
-
-	float rotY = pSource->m_qRot.GetRotationMatrix().ExtractYRotation();
-	pThis->m_RotY = ORDERBYTES(FLOAT2INT16(max(-pi, min(pi, rotY)), pi));
-}
-#endif
-
 // CGameObjectInstance implementation
 /////////////////////////////////////////////////////////////////////////////
-
-#ifndef WIN32
 
 void 				CGameObjectInstance__Advance(CGameObjectInstance *pThis);
 void 				CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis);
@@ -2214,13 +1662,9 @@ void 				CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEnt
 void				CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP);
 void				CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP);
 
-#endif
-
 
 // CGameStaticInstance
 /////////////////////////////////////////////////////////////////////////////
-
-#ifndef WIN32
 
 void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance *pThis, CROMEfficientStaticInstance *pSource,
 																				 ROMAddress *rpObjectAddress,
@@ -2623,10 +2067,7 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 #endif
 }
 
-#endif
 
-
-#ifndef WIN32
 void CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCache, BOOL ConstantRateFrame)
 {
 	CIndexedSet			isObjectIndex;
@@ -2723,7 +2164,6 @@ void CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCa
 		CIndexedSet__Destruct(&isObjectIndex);
 	}
 }
-#endif
 
 // CGameObjectInstance
 /////////////////////////////////////////////////////////////////////////////
@@ -2754,9 +2194,7 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 	else
 		pThis->ah.ih.m_pCurrentRegion	= &Regions[ORDERBYTES(pSource->m_nCurrentRegion)];
 
-#ifndef WIN32
 	pThis->m_qGround = pThis->m_qShadow = CInstanceHdr__GetGroundRotation(&pThis->ah.ih);
-#endif
 
 	/* PORT: m_vPos/m_vScale are big-endian CVector3 floats. The aggregate ORDERBYTES is a NO-OP
 	 * (it only swaps 2/4-byte scalars), so these were left big-endian — read on LE a big-endian
@@ -2805,7 +2243,6 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
    pThis->m_pceObjectIndex = pThis->m_pceAnimsHeader = pThis->m_pceAnimsIndex = pThis->m_pceObjectInfo = NULL;
 
 
-#ifndef WIN32
 	CAIDynamic__Reset(&pThis->m_AI, pThis->ah.ih.m_pEA, pThis->ah.ih.m_vPos, pThis);
 
 	// Clear draw vars
@@ -2867,10 +2304,7 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 			pThis->ah.ih.m_vPos.y = groundHeight;
 	}
 
-#endif
 }
-
-#ifndef WIN32
 
 int CGameObjectInstance__GetAnimType(CGameObjectInstance *pThis, int nAnimIndex)
 {
@@ -3016,11 +2450,7 @@ int CGameObjectInstance__GetRandomAnimIndex(CGameObjectInstance *pThis, int nIte
 	if (!totalWeight)
 		return -1;
 
-#ifdef WIN32
-	randomNumber = rand() % totalWeight;
-#else
 	randomNumber = RANDOM(totalWeight);
-#endif
 
 	for (cMatch=nMatches-1; cMatch>=0; cMatch--)
 	{
@@ -3080,11 +2510,7 @@ int CGameObjectInstance__GetRandomAnimIndexWithCheck(CGameObjectInstance *pThis,
 	if (!totalWeight)
 		return -1;
 
-#ifdef WIN32
-	randomNumber = rand() % totalWeight;
-#else
 	randomNumber = RANDOM(totalWeight);
-#endif
 
 	for (cMatch=nMatches-1; cMatch>=0; cMatch--)
 	{
@@ -3102,16 +2528,10 @@ int CGameObjectInstance__GetRandomAnimIndexWithCheck(CGameObjectInstance *pThis,
 
 	return -1;
 }
-#endif
 
 // DON'T CALL BEFORE m_pceObjectInfo HAS BEEN RECEIVED
 void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis, BOOL FollowView, CVector3 vTCorners[8], CMtxF mfOrient)
 {
-#ifdef WIN32
-   CMatrix 	mPos, mScale;
-
-   pThis->m_mOrientation = mScale.Scale(pThis->m_vScale) * mPos.Translate(pThis->ah.ih.m_vPos);
-#else
 	CIndexedSet	isObjectInfo;
 	CROMBounds	*pBounds;
 
@@ -3284,7 +2704,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 	CBoundsRect__EncloseVectors(&pThis->m_BoundsRect, 8, vTCorners);
 
 	CIndexedSet__Destruct(&isObjectInfo);
-#endif
 }
 
 void CGameObjectInstance__SetDesiredAnim(CGameObjectInstance *pThis, int nAnim)
@@ -3313,8 +2732,6 @@ void CGameObjectInstance__RestartAnim(CGameObjectInstance *pThis)
 		CGameObjectInstance__SetNotBlending(pThis);
 	}
 }
-
-#ifndef WIN32
 
 void CGameObjectInstance__Reset(CGameObjectInstance *pThis,
 										  CIndexedSet *pisObjectsIndex, ROMAddress *rpObjectsAddress,
@@ -5071,17 +4488,8 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 	frame_increment = PrevFrameIncrement ;
 }
 
-#endif //!WIN32
-
 // CROMGeometryInfo
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void CROMGeometryInfo__TakeFromGraphicObject(CROMGeometryInfo *pThis, CGraphicObject* /* pSource */)
-{
-	pThis->unused = 0;
-}
-#endif
 
 // CGameGeometryInfo
 /////////////////////////////////////////////////////////////////////////////
@@ -5094,49 +4502,6 @@ void CGameGeometryInfo__TakeFromROMGeometryInfo(CGameGeometryInfo *pThis, CROMGe
 
 // CROMInitialOrientation
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void CROMInitialOrientation__TakeFromNode(CROMInitialOrientation *pThis,
-													   CNode *pNode, int nAnim, CVector3 vTranslationScaler,
-														float RemoveYRotValue)
-{
-	ASSERT_VALID(pNode);
-
-   CVector3 vInitialTranslation = pNode->GetInitialTranslation(nAnim);
-   CVector3 vScaledTranslation(vInitialTranslation.x * vTranslationScaler.x,
-                               vInitialTranslation.y * vTranslationScaler.y,
-                               vInitialTranslation.z * vTranslationScaler.z);
-
-	pThis->m_vPos = ORDERBYTES(vScaledTranslation);
-
-
-	CQuaternion qRot = pNode->GetInitialRotation(nAnim);
-
-	// remove y rotation for root node
-	// using Z axis becaus rot is in 3D Studio coord system
-	qRot *= CQuaternion(0, 0, -RemoveYRotValue);
-
-   //qRot = ORDERBYTES(qRot);
-
-   float x, y, z, t;
-   qRot.GetValues(&x, &y, &z, &t);
-
-   //pThis->m_qRot.x = x;
-   //pThis->m_qRot.y = y;
-   //pThis->m_qRot.z = z;
-   //pThis->m_qRot.t = t;
-
-	//pThis->m_PosX = ORDERBYTES(FLOAT2SF(vScaledTranslation.x));
-	//pThis->m_PosY = ORDERBYTES(FLOAT2SF(vScaledTranslation.y));
-	//pThis->m_PosZ = ORDERBYTES(FLOAT2SF(vScaledTranslation.z));
-	//pThis->m_unused = ORDERBYTES((SF) 0);
-
-	pThis->m_RotX = ORDERBYTES(FLOAT2INT16(max(-1, min(1, x)), 1));
-	pThis->m_RotY = ORDERBYTES(FLOAT2INT16(max(-1, min(1, y)), 1));
-	pThis->m_RotZ = ORDERBYTES(FLOAT2INT16(max(-1, min(1, z)), 1));
-	pThis->m_RotT = ORDERBYTES(FLOAT2INT16(max(-1, min(1, t)), 1));
-}
-#endif
 
 // CROMNodeIndex
 /////////////////////////////////////////////////////////////////////////////
@@ -5171,95 +4536,11 @@ void CRotFrame__TakeFromQuaternion(CRotFrame *pThis, CQuaternion *pSource)
 // CTranslationOffset
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CTranslationOffset__TakeFromOffsetScale(CTranslationOffset *pThis, CVector3 vOffset, float Scale, BOOL Compressed)
-{
-	pThis->m_Compressed	= ORDERBYTES((DWORD) Compressed);
-	pThis->m_vOffset		= ORDERBYTES(vOffset);
-	pThis->m_Scale			= ORDERBYTES(Scale);
-}
-#endif
-
 // CPosFrame
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CPosFrame__TakeFromVector3(CPosFrame *pThis, CVector3 *pSource)
-{
-   pThis->m_vPos = ORDERBYTES(*pSource);
-}
-#endif
-
 // CROMSection
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-
-void CROMSection__TakeFromMaterial(CROMSection *pThis, CMaterial *pSource, BOOL PreLit, BOOL ShadeAlpha,
-											  WORD MultU, WORD MultV)
-{
-	DWORD dwAddFlags = 0;
-
-	if (pSource)
-		if (pSource->m_dwFlags & MATERIAL_PSEUDOCOLOR)
-			dwAddFlags |= MATERIAL_TRANSPARENCY;
-
-	if (ShadeAlpha)
-		dwAddFlags |= MATERIAL_SHADE_ALPHA | MATERIAL_TRANSPARENCY;
-
-	if (PreLit)
-	{
-		dwAddFlags |= MATERIAL_PRELIT;
-
-		//if (pSource)
-		//{
-		//	if (pSource->m_dwFlags & MATERIAL_REFLECT_MAP)
-		//		dwAddFlags |= MATERIAL_SELF_ILLUMINATED;
-		//}
-	}
-
-	// two sided facets have been duplicated
-	DWORD dwRemoveFlags = 0;
-#ifdef PLANT_FIX
-	dwRemoveFlags |= MATERIAL_TWO_SIDED;
-#endif
-
-	pThis->m_MultU = ORDERBYTES(MultU);
-	pThis->m_MultV = ORDERBYTES(MultV);
-
-	if (pSource)
-	{
-		pThis->m_dwMatFlags = ORDERBYTES((pSource->m_dwFlags & ~dwRemoveFlags) | dwAddFlags);
-		pThis->m_nTextureSet = ORDERBYTES((DWORD) pSource->m_nTexture);
-
-		pThis->m_Color[0] = pSource->m_Color[0];
-		pThis->m_Color[1] = pSource->m_Color[1];
-		pThis->m_Color[2] = pSource->m_Color[2];
-		pThis->m_Color[3] = pSource->m_Color[3];
-
-		pThis->m_BlackColor[0] = pSource->m_BlackColor[0];
-		pThis->m_BlackColor[1] = pSource->m_BlackColor[1];
-		pThis->m_BlackColor[2] = pSource->m_BlackColor[2];
-		pThis->m_BlackColor[3] = pSource->m_BlackColor[3];
-	}
-	else
-	{
-		pThis->m_dwMatFlags = ORDERBYTES(dwAddFlags);
-		pThis->m_nTextureSet = ORDERBYTES((DWORD) -1);
-
-		pThis->m_Color[0] = 255;
-		pThis->m_Color[1] = 255;
-		pThis->m_Color[2] = 255;
-		pThis->m_Color[3] = 255;
-
-		pThis->m_BlackColor[0] = 255;
-		pThis->m_BlackColor[1] = 255;
-		pThis->m_BlackColor[2] = 255;
-		pThis->m_BlackColor[3] = 255;
-	}
-}
-
-#endif
 
 // CGameSection
 /////////////////////////////////////////////////////////////////////////////
@@ -5291,7 +4572,6 @@ void CGameSection__TakeFromRomSection(CGameSection *pThis, CROMSection *pSource,
 												 CCacheEntry__GetData(pceTextureSetsIndex),
 												 FALSE);
 
-#ifndef WIN32
 	{
 	DWORD nTextureSet = ORDERBYTES(pSource->m_nTextureSet);	/* PORT: big-endian DWORD index */
 	if (nTextureSet == (DWORD) -1)
@@ -5307,7 +4587,6 @@ void CGameSection__TakeFromRomSection(CGameSection *pThis, CROMSection *pSource,
 		CTextureLoader__ConstructFromAddressSize(&pThis->m_TextureLoader, rpTextureSet, textureSetSize);
 	}
 	}	/* PORT: close nTextureSet local scope */
-#endif
 
 	CIndexedSet__Destruct(&isTextureSets);
 }
@@ -5315,171 +4594,10 @@ void CGameSection__TakeFromRomSection(CGameSection *pThis, CROMSection *pSource,
 // CROMTextureFormat
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-
-void CROMTextureFormat__TakeFromTextureSet(CROMTextureFormat *pThis, CTextureSet *pSource)
-{
-	ASSERT(pSource->GetTextureCount());
-
-	CTexture *pFirstTexture = pSource->GetTexture(0);
-	ASSERT_VALID(pFirstTexture);
-
-	if (pSource->IsSharpen())
-		pThis->m_EffectMode = TEXTURE_EFFECT_SHARPEN;
-	else
-	{
-		switch (pSource->GetDetail())
-		{
-			case TEXTURE_DETAIL_OFF:
-				pThis->m_EffectMode = TEXTURE_EFFECT_NONE;
-				break;
-
-			case TEXTURE_DETAIL_X2:
-				pThis->m_EffectMode = TEXTURE_EFFECT_DETAIL_X2;
-				break;
-
-			case TEXTURE_DETAIL_X4:
-				pThis->m_EffectMode = TEXTURE_EFFECT_DETAIL_X4;
-				break;
-
-			default:
-				ASSERT(FALSE);
-				break;
-		}
-	}
-
-	float f = pSource->GetEffect();
-	pThis->m_Effect = max(0, min(255, ceil((1 - f*f)*255)));
-
-	if (pSource->IsMipMap())
-	{
-		pThis->m_Format = TEXTURE_FORMAT_MM16RGBA;
-	}
-	else if (pSource->IsIA() && (pFirstTexture->m_BitsPerPixel == 4))
-	{
-		pThis->m_Format = TEXTURE_FORMAT_CI4_IA;
-	}
-	else if (pFirstTexture->m_BitsPerPixel == 8)
-	{
-		pThis->m_Format = TEXTURE_FORMAT_CI8_RGBA;
-	}
-	else if (pFirstTexture->m_BitsPerPixel == 4)
-	{
-		pThis->m_Format = TEXTURE_FORMAT_CI4_RGBA;
-	}
-	else
-	{
-		ASSERT(FALSE);
-		return;
-	}
-
-	WORD playbackSpeed = 1;
-	int pos = pFirstTexture->m_Name.ReverseFind('.');
-	if (pos > 0)
-	{
-		switch (pFirstTexture->m_Name[pos - 1])
-		{
-			case '2':	playbackSpeed = 2;	break;
-			case '3':	playbackSpeed = 3;	break;
-			case '4':	playbackSpeed = 4;	break;
-			case '5':	playbackSpeed = 5;	break;
-			case '6':	playbackSpeed = 6;	break;
-			case '7':	playbackSpeed = 7;	break;
-			case '8':	playbackSpeed = 8;	break;
-			case '9':	playbackSpeed = 9;	break;
-		}
-	}
-	pThis->m_PlaybackSpeed = playbackSpeed;
-
-	if (pSource->IsMipMap())
-	{
-		pThis->m_WidthShift = 5;
-		pThis->m_HeightShift = 5;
-	}
-	else
-	{
-		switch (pFirstTexture->m_Width)
-		{
-			case 1:		pThis->m_WidthShift = 0;	break;
-			case 2:		pThis->m_WidthShift = 1;	break;
-			case 4:		pThis->m_WidthShift = 2;	break;
-			case 8:		pThis->m_WidthShift = 3;	break;
-			case 16:		pThis->m_WidthShift = 4;	break;
-			case 32:		pThis->m_WidthShift = 5;	break;
-			case 64:		pThis->m_WidthShift = 6;	break;
-			case 128:	pThis->m_WidthShift = 7;	break;
-			case 256:	pThis->m_WidthShift = 8;	break;
-			case 1024:	pThis->m_WidthShift = 9;	break;
-			case 2048:	pThis->m_WidthShift = 10;	break;
-			default:		pThis->m_WidthShift = 0;	ASSERT(FALSE);
-		}
-
-		switch (pFirstTexture->m_Height)
-		{
-			case 1:		pThis->m_HeightShift = 0;	break;
-			case 2:		pThis->m_HeightShift = 1;	break;
-			case 4:		pThis->m_HeightShift = 2;	break;
-			case 8:		pThis->m_HeightShift = 3;	break;
-			case 16:		pThis->m_HeightShift = 4;	break;
-			case 32:		pThis->m_HeightShift = 5;	break;
-			case 64:		pThis->m_HeightShift = 6;	break;
-			case 128:	pThis->m_HeightShift = 7;	break;
-			case 256:	pThis->m_HeightShift = 8;	break;
-			case 1024:	pThis->m_HeightShift = 9;	break;
-			case 2048:	pThis->m_HeightShift = 10;	break;
-			default:		pThis->m_HeightShift = 0;	ASSERT(FALSE);
-		}
-	}
-}
-
-#endif
-
 // CROMLevel
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMLevel__TakeFromLevel(CROMLevel *pThis, CLevel *pSource, float GridDistance)
-{
-	pThis->m_GridDistance = ORDERBYTES(GridDistance * SCALING_FACTOR);
-
-	COLORREF blackColor, whiteColor;
-	pSource->GetSkyColors(&blackColor, &whiteColor);
-
-	pThis->m_BlackColor[0] = GetRValue(blackColor);
-	pThis->m_BlackColor[1] = GetGValue(blackColor);
-	pThis->m_BlackColor[2] = GetBValue(blackColor);
-
-	pThis->m_WhiteColor[0] = GetRValue(whiteColor);
-	pThis->m_WhiteColor[1] = GetGValue(whiteColor);
-	pThis->m_WhiteColor[2] = GetBValue(whiteColor);
-
-	pThis->m_DirectionalLight[0] = GetRValue(pSource->m_DirectionalLight);
-	pThis->m_DirectionalLight[1] = GetGValue(pSource->m_DirectionalLight);
-	pThis->m_DirectionalLight[2] = GetBValue(pSource->m_DirectionalLight);
-
-	pThis->m_AmbientLight[0] = GetRValue(pSource->m_AmbientLight);
-	pThis->m_AmbientLight[1] = GetGValue(pSource->m_AmbientLight);
-	pThis->m_AmbientLight[2] = GetBValue(pSource->m_AmbientLight);
-
-	pThis->m_bFlags = (BYTE) pSource->m_dwFlags;
-
-	CVector3 vDir = pSource->m_vLight;
-
-//#define LIGHT_MAGNITUDE	60
-#define LIGHT_MAGNITUDE	120
-	float mag = vDir.Magnitude();
-	if (mag != 0)
-		vDir *= LIGHT_MAGNITUDE/mag;
-
-	pThis->m_Direction[0] = (signed char) -vDir.x;
-	pThis->m_Direction[1] = (signed char) -vDir.y;
-	pThis->m_Direction[2] = (signed char) -vDir.z;
-}
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
-
-#ifndef WIN32
 
 /*
 BOOL CGameRegion__IsLedge(CGameRegion *pThis)
@@ -8561,237 +7679,23 @@ CInstanceHdr* CAnimInstanceHdr__InstanceCollision(CAnimInstanceHdr *pThis,
 	return pCollisionInstance;
 }
 */
-#endif
 
 // CROMParticleImpact implementation
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-
-void CROMParticleImpact__TakeFromParticleEffect(CROMParticleImpact *pThis, CParticleEffect *pSource)
-{
-	for (int cCnt=0; cCnt<PARTICLE_IMPACTS_AMT; cCnt++)
-	{
-		pThis->m_ImpactEventType   [cCnt] = ORDERBYTES((WORD)pSource->m_ImpactEventType   [cCnt]);
-		pThis->m_ImpactEventNumber [cCnt] = ORDERBYTES(      pSource->m_ImpactEventNumber [cCnt]);
-		pThis->m_ImpactParticleType[cCnt] = ORDERBYTES((WORD)pSource->m_ImpactParticleType[cCnt]);
-		pThis->m_ImpactSoundType   [cCnt] = ORDERBYTES((WORD)pSource->m_ImpactSoundType   [cCnt]);
-	}
-
-#if (PARTICLE_IMPACTS_AMT & 0x1)
-	pThis->m_UnusedWord = ORDERBYTES((WORD) 0);
-#endif
-}
-
-#endif
-
 // CROMParticleEffect implementation
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-
-void CROMParticleEffect__TakeFromParticleEffect(CROMParticleEffect *pThis, CParticleEffect *pSource, int nImpact)
-{
-	pThis->m_pImpact = (CROMParticleImpact*) ORDERBYTES((DWORD) nImpact);
-
-	pThis->m_dwFlags					= ORDERBYTES(pSource->m_dwFlags);
-
-	pThis->m_WhiteColor[0] = GetRValue(pSource->m_WhiteColor);
-	pThis->m_WhiteColor[1] = GetGValue(pSource->m_WhiteColor);
-	pThis->m_WhiteColor[2] = GetBValue(pSource->m_WhiteColor);
-
-	pThis->m_BlackColor[0] = GetRValue(pSource->m_BlackColor);
-	pThis->m_BlackColor[1] = GetGValue(pSource->m_BlackColor);
-	pThis->m_BlackColor[2] = GetBValue(pSource->m_BlackColor);
-
-	pThis->m_Priority					= (BYTE)pSource->m_Priority;
-	pThis->m_FPS						= (BYTE)pSource->m_FPS;
-	pThis->m_InstanceBehavior		= (BYTE)pSource->m_InstanceBehavior;
-	pThis->m_WallBehavior			= (BYTE)pSource->m_WallBehavior;
-	pThis->m_GroundBehavior			= (BYTE)pSource->m_GroundBehavior;
-	pThis->m_Alignment				= (BYTE)pSource->m_Alignment;
-	pThis->m_Playback					= (BYTE)pSource->m_Playback;
-	pThis->m_Visibility				= (BYTE)pSource->m_Visibility;
-	pThis->m_nFadeInDelay			= (BYTE)pSource->m_nFadeInDelay;
-	pThis->m_nFadeOutDelay			= (BYTE)pSource->m_nFadeOutDelay;
-	pThis->m_RandomizeHue			= pSource->m_RandomizeHue;
-	pThis->m_RandomizeSaturation	= pSource->m_RandomizeSaturation;
-	pThis->m_RandomizeBrightness	= pSource->m_RandomizeBrightness;
-
-	pThis->m_nTextureSet						= ORDERBYTES((short) pSource->m_nTexture);
-	pThis->m_nParticles						= ORDERBYTES((short)pSource->m_nParticles);
-	pThis->m_nParticleRandom				= ORDERBYTES((short)pSource->m_nParticleRandom);
-	pThis->m_nParticleFrames				= ORDERBYTES((short)pSource->m_nParticleFrames);
-	pThis->m_nParticleFrameRandom			= ORDERBYTES((short)pSource->m_nParticleFrameRandom);
-	pThis->m_nParticleDelayFramesRandom = ORDERBYTES((short)pSource->m_nParticleDelayFramesRandom);
-
-	pThis->m_BounceEnergy			= ORDERBYTES(FLOAT2SF(pSource->m_BounceEnergy));
-	pThis->m_DirectionSpray			= ORDERBYTES(FLOAT2SF(pSource->m_DirectionSpray));
-	pThis->m_SprayX					= ORDERBYTES(FLOAT2SF(pSource->m_SprayX));
-	pThis->m_SprayY					= ORDERBYTES(FLOAT2SF(pSource->m_SprayY));
-	pThis->m_SprayZ					= ORDERBYTES(FLOAT2SF(pSource->m_SprayZ));
-	pThis->m_DirectionX				= ORDERBYTES(FLOAT2SF(pSource->m_DirectionX));
-	pThis->m_DirectionY				= ORDERBYTES(FLOAT2SF(pSource->m_DirectionY));
-	pThis->m_DirectionZ				= ORDERBYTES(FLOAT2SF(pSource->m_DirectionZ));
-	pThis->m_Gravity					= ORDERBYTES(FLOAT2SF(pSource->m_Gravity*SCALING_FACTOR));
-	pThis->m_GravityRandom			= ORDERBYTES(FLOAT2SF(pSource->m_GravityRandom*SCALING_FACTOR));
-	pThis->m_GroundFriction			= ORDERBYTES(FLOAT2SF(pSource->m_GroundFriction));
-	pThis->m_FpsVelThreshold		= ORDERBYTES(FLOAT2SF(pSource->m_FpsVelThreshold*SCALING_FACTOR));
-	pThis->m_AirFriction				= ORDERBYTES(FLOAT2SF(pSource->m_AirFriction));
-	pThis->m_WaterFriction			= ORDERBYTES(FLOAT2SF(pSource->m_WaterFriction));
-	pThis->m_Size						= ORDERBYTES(FLOAT2SF(pSource->m_Size*SCALING_FACTOR));
-	pThis->m_SizeRandom				= ORDERBYTES(FLOAT2SF(pSource->m_SizeRandom*SCALING_FACTOR));
-	pThis->m_Scaler					= ORDERBYTES(FLOAT2SF(pSource->m_Scaler));
-	pThis->m_ScalerRandom			= ORDERBYTES(FLOAT2SF(pSource->m_ScalerRandom));
-	pThis->m_Velocity					= ORDERBYTES(FLOAT2SF(pSource->m_Velocity*SCALING_FACTOR));
-	pThis->m_VelocityRandom			= ORDERBYTES(FLOAT2SF(pSource->m_VelocityRandom*SCALING_FACTOR));
-	pThis->m_PosRandomX				= ORDERBYTES(FLOAT2SF(pSource->m_PosRandomX*SCALING_FACTOR));
-	pThis->m_PosRandomY				= ORDERBYTES(FLOAT2SF(pSource->m_PosRandomY*SCALING_FACTOR));
-	pThis->m_PosRandomZ				= ORDERBYTES(FLOAT2SF(pSource->m_PosRandomZ*SCALING_FACTOR));
-	pThis->m_Rotation					= ORDERBYTES(FLOAT2SF(ANGLE_DTOR(pSource->m_Rotation)));
-	pThis->m_RotationRandom			= ORDERBYTES(FLOAT2SF(ANGLE_DTOR(pSource->m_RotationRandom)));
-	pThis->m_RotationInc				= ORDERBYTES(FLOAT2SF(ANGLE_DTOR(pSource->m_RotationInc)));
-	pThis->m_RotationIncRandom		= ORDERBYTES(FLOAT2SF(ANGLE_DTOR(pSource->m_RotationIncRandom)));
-	pThis->m_RotationPivotX			= ORDERBYTES(FLOAT2SF(pSource->m_RotationPivotX*SCALING_FACTOR));
-	pThis->m_RotationPivotY			= ORDERBYTES(FLOAT2SF(pSource->m_RotationPivotY*SCALING_FACTOR));
-	pThis->m_PosX						= ORDERBYTES(FLOAT2SF(pSource->m_PosX*SCALING_FACTOR));
-	pThis->m_PosY						= ORDERBYTES(FLOAT2SF(pSource->m_PosY*SCALING_FACTOR));
-	pThis->m_PosZ						= ORDERBYTES(FLOAT2SF(pSource->m_PosZ*SCALING_FACTOR));
-
-	pThis->unused = 0;
-}
-
-#endif
 
 
 // CROMWarpPoint implementation
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-
-void CROMWarpPoint__TakeFromObjectInstance(CROMWarpPoint *pThis, CObjectInstance *pSource,
-														 int nLevel, int nRegion)
-{
-	CVector3 vPos = pSource->m_vPos;
-
-	if (pSource->m_pCurrentRegion)
-	{
-		pThis->m_nRegion = ORDERBYTES((WORD) nRegion);
-		vPos.y += pSource->m_pCurrentRegion->GetGroundHeight(vPos.x, vPos.z);
-	}
-	else
-	{
-		pThis->m_nRegion	= ORDERBYTES((WORD) -1);
-	}
-
-	pThis->m_vPos = ORDERBYTES(vPos * SCALING_FACTOR);
-	pThis->m_RotY = ORDERBYTES(pSource->GetYRot());
-	pThis->m_nLevel = ORDERBYTES((WORD) nLevel);
-}
-
-#endif
-
 // CROMRegionSet implementation
 /////////////////////////////////////////////////////////////////////////////
-#ifdef WIN32
-
-void CROMRegionSet__TakeFromRegionSet(CROMRegionSet *pThis, CRegionSet *pSource)
-{
-	pThis->m_FogColor[0]			= GetRValue(pSource->m_FogColor);
-	pThis->m_FogColor[1]			= GetGValue(pSource->m_FogColor);
-	pThis->m_FogColor[2]			= GetBValue(pSource->m_FogColor);
-	pThis->m_FogColor[3]			= 255;
-
-	pThis->m_WaterColor[0]		= GetRValue(pSource->m_WaterColor);
-	pThis->m_WaterColor[1]		= GetGValue(pSource->m_WaterColor);
-	pThis->m_WaterColor[2]		= GetBValue(pSource->m_WaterColor);
-	pThis->m_WaterColor[3]		= (BYTE)(pSource->m_WaterOpacity*255/100);
-
-	DWORD fogStart					= (DWORD) max(0, min(1000, (100 - pSource->m_FogThickness)*(1000/100)));
-	pThis->m_FogStart				= ORDERBYTES(fogStart);
-
-	DWORD waterStart				= (DWORD) max(0, min(1000, (100 - pSource->m_WaterThickness)*(1000/100)));
-	pThis->m_WaterStart			= ORDERBYTES(waterStart);
-
-	pThis->m_FarClip				= ORDERBYTES(pSource->m_FarClip*SCALING_FACTOR);
-	pThis->m_FieldOfView			= ORDERBYTES(pSource->m_FieldOfView);
-
-	pThis->m_WaterFarClip		= ORDERBYTES(pSource->m_WaterFarClip*SCALING_FACTOR);
-	pThis->m_WaterFieldOfView	= ORDERBYTES(pSource->m_WaterFieldOfView);
-
-	pThis->m_WaterElevation		= ORDERBYTES(pSource->m_WaterElevation*SCALING_FACTOR);
-
-	pThis->m_SkyElevation		= ORDERBYTES(pSource->m_SkyElevation);
-	pThis->m_SkySpeed				= ORDERBYTES(pSource->m_SkySpeed);
-
-	pThis->m_DeathHitPoints		= ORDERBYTES((WORD)pSource->m_DeathHitPoints);
-	pThis->m_DeathTimeDelay		= ORDERBYTES(pSource->m_DeathTimeDelay);
-
-	pThis->m_PressureID			= ORDERBYTES((WORD)pSource->m_PressureID);
-	pThis->m_WarpID				= ORDERBYTES((WORD)pSource->m_WarpID);
-	pThis->m_MusicID				= (BYTE) pSource->m_MusicID;
-	pThis->m_AmbientSounds		= (BYTE) pSource->m_AmbientSounds;
-	pThis->m_MapColor				= (BYTE) pSource->m_MapColor;
-	pThis->m_SaveCheckpointID	= ORDERBYTES((WORD)pSource->m_SaveCheckpointID);
-	pThis->m_PressurePlateSoundNumber = ORDERBYTES((WORD)pSource->m_PressurePlateSoundNumber);
-
-	pThis->m_BlendLength			= ORDERBYTES(pSource->m_BlendLength);
-
-	pThis->m_dwFlags				= ORDERBYTES(pSource->m_dwFlags);
-
-	pThis->m_GroundMat			= (BYTE) pSource->m_GroundMat;
-	pThis->m_WallMat				= (BYTE) pSource->m_WallMat;
-
-	pThis->m_bActiveFlags		= (BYTE) pSource->m_dwActiveFlags;
-}
-
-#endif
 
 // CROMSoundElement implementation
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-
-void CROMSoundElement__TakeFromElement(CROMSoundElement *pThis, CSoundElement *pSource)
-{
-	pThis->m_nSampleNum	= ORDERBYTES((WORD) sound_samples[pSource->m_nSample].m_nSample);
-	pThis->m_nDelayTime	= ORDERBYTES((WORD) (pSource->m_StartTime*60.0f));
-	pThis->m_Priority		= ORDERBYTES((WORD) pSource->m_Priority);
-	pThis->m_RadioVolume	= pSource->m_RadioVolume;
-	pThis->m_Probability	= ORDERBYTES((WORD) pSource->m_Probability);
-	pThis->m_wFlags		= ORDERBYTES((WORD)pSource->m_dwFlags);
-
-	pThis->m_Volume.m_MaxValue			= ORDERBYTES(FLOAT2SF(pSource->m_Volume.m_MaxValue));
-	pThis->m_Volume.m_StartFactor		= ORDERBYTES(FLOAT2SF(pSource->m_Volume.m_StartFactor));
-	pThis->m_Volume.m_EndFactor		= ORDERBYTES(FLOAT2SF(pSource->m_Volume.m_EndFactor));
-	pThis->m_Volume.m_nDuration		= ORDERBYTES((WORD)  (pSource->m_Volume.m_Duration*60.0f));
-	pThis->m_Volume.m_EnvStartTime	= ORDERBYTES((WORD)  (pSource->m_Volume.m_EnvStartTime*60.0f));
-
-
-	pThis->m_Pitch.m_MaxValue			= ORDERBYTES(FLOAT2SF(pSource->m_Pitch.m_MaxValue));
-	pThis->m_Pitch.m_StartFactor		= ORDERBYTES(FLOAT2SF(pSource->m_Pitch.m_StartFactor));
-	pThis->m_Pitch.m_EndFactor			= ORDERBYTES(FLOAT2SF(pSource->m_Pitch.m_EndFactor));
-	pThis->m_Pitch.m_nDuration			= ORDERBYTES((WORD)  (pSource->m_Pitch.m_Duration*60.0f));
-	pThis->m_Pitch.m_EnvStartTime		= ORDERBYTES((WORD)  (pSource->m_Pitch.m_EnvStartTime*60.0f));
-
-//	pThis->m_Volume.m_MaxValue = ORDERBYTES( (float) pSource->m_Volume.m_MaxValue );
-//	pThis->m_Volume.m_StartFactor = ORDERBYTES(pSource->m_Volume.m_StartFactor);
-//	pThis->m_Volume.m_EndFactor = ORDERBYTES(pSource->m_Volume.m_EndFactor);
-//	pThis->m_Volume.m_nDuration = ORDERBYTES((DWORD) (pSource->m_Volume.m_Duration*60.0));
-//	pThis->m_Volume.m_EnvStartTime = ORDERBYTES((DWORD) (pSource->m_Volume.m_EnvStartTime*60.0));
-//	pThis->m_Pitch.m_MaxValue = ORDERBYTES( (float) pSource->m_Pitch.m_MaxValue);
-//	pThis->m_Pitch.m_StartFactor = ORDERBYTES(pSource->m_Pitch.m_StartFactor);
-//	pThis->m_Pitch.m_EndFactor = ORDERBYTES(pSource->m_Pitch.m_EndFactor);
-//	pThis->m_Pitch.m_nDuration = ORDERBYTES((DWORD) (pSource->m_Pitch.m_Duration*60.0));
-//	pThis->m_Pitch.m_EnvStartTime = ORDERBYTES((DWORD) (pSource->m_Pitch.m_EnvStartTime*60.0));
-
-}
-
-
-#endif
-
-
-#ifndef WIN32
 
 int g_turok_dodraw_bound = 0;   /* PORT: nNodes of the object currently in DoDraw — bounds pmtDrawMtxs[nNode] */
 #ifdef TUROK_NAN_CANARY   /* canary context only — see the block in CGameObjectInstance__DoDraw */
@@ -11876,6 +10780,4 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 
 	CGameObjectInstance__DoDrawWalk(pThis, pAnimDraw, nNode, mfParent, OnlyChild, DDRAW_PASS_SINGLE, &sampler) ;
 }
-
-#endif
 

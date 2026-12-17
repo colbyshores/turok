@@ -1512,7 +1512,7 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 		CUnindexedSet__DeinterleaveCopy(&usBlocks, pbNewBlocks, FALSE);
 #ifdef PLATFORM_PORT
 		/* CROMRegionBlock = { CBoundsRect m_BoundsRect{float MinX,MinZ,MaxX,MaxZ}; DWORD m_nRegions } —
-		 * all 5 scalars big-endian (per WIN32 CROMRegionBlock__TakeFromCBounds), no decode fn. A raw
+		 * all 5 scalars big-endian, no decode fn. A raw
 		 * big-endian m_nRegions overruns regions[] in CGameRegion__FindNextLowerRegion → wild ptr. Swap once. */
 		{
 			CUnindexedSet usNewBlk; int nBlocks, b; CROMRegionBlock *swb;
@@ -4085,7 +4085,7 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 
 
 #ifdef PLATFORM_PORT
-	if (gvBuilt)     /* #21 review: the six views exist only when this call re-parsed (a cache hit constructs none, and a WIN32 Destruct would free m_pData of a garbage struct) */
+	if (gvBuilt)     /* #21 review: the six views exist only when this call re-parsed (a cache hit constructs none) */
 #endif
 	{
 	CIndexedSet__Destruct(&isGridBounds);
