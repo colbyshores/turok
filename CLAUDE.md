@@ -534,7 +534,12 @@ debugging" / "clean build"** = revert them. Most are runtime flags (NO rebuild) 
 1. **Boot/trace logging (`plat3dsBootLog` / the `BL("…")` lines + `svcOutputDebugString`).** Runtime, no rebuild.
    - ON: add a line `debug 1` to `sdmc:/3ds/turok/turok.dev.cfg` (developer keys; host:
      `~/.local/share/mandarine-emu/sdmc/3ds/turok/turok.dev.cfg`). Gates `g_cfg_debug` (config.c) →
-     `plat3dsBootLog` (sys_3ds.c). OFF: drop the line (or `debug 0`). The logger costs frame time on hardware.
+     `plat3dsBootLog` (sys_3ds.c). OFF: drop the line (or `debug 0`).
+   - **`debug 1` costs frame time on hardware; never profile or judge smoothness with it on.** Every line is an
+     SD write (`fputs` + `fflush`), the boot self-tests run, and the periodic report lines (`[audio]` every 5 s,
+     `[memw]` every 600 frames) land inside frames. The handle is closed (one ~237 ms SD transaction on the
+     appliance card) only at exit, on a watchdog STALL, or by an explicit `plat3dsBootLogCommit()`; lines after
+     the last commit can be missing if the process dies without exiting (the Luma crash dump records a fault).
    - Read the trace at `sdmc:/3ds/turok/boot.log` (host: same path under `…/sdmc/…`). **Last line = where it hung/crashed.**
      `: > boot.log` (or `rm`) before a run for a fresh trace. Add more `BL("…")` points + rebuild to narrow.
 2. **gdbstub (the gdb debugger — for HANGS).** Emulator setting in `~/.config/mandarine-emu/qt-config.ini`.
