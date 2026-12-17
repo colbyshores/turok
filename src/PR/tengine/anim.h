@@ -5,11 +5,7 @@
 
 #include "cart.h"
 
-#ifdef WIN32
-#include "model.h"
-#else
 #include "graphu64.h"
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -49,10 +45,6 @@ typedef struct CROMTransition_t
 // CROMTransition operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void 		CROMTransition__TakeFromTransitionTable(CROMTransition *pThis, CTransitionTable *pTable);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMTransitionEntry_t
@@ -64,11 +56,6 @@ typedef struct CROMTransitionEntry_t
 
 // CROMTransitionEntry operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void		CROMTransitionEntry__TakeFromTransitionEntry(CROMTransitionEntry *pThis, CTransitionEntry *pEntry,
-																		int AnimIndices[], int nAnims);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -84,10 +71,6 @@ typedef struct CROMEventEntry_t
 
 // CROMEvent operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void		CROMEventEntry__TakeFromEventEntry(CROMEventEntry *pThis, CEventEntry *pSource, float Scaler);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_ANIM

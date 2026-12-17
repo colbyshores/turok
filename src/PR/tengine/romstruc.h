@@ -7,28 +7,14 @@
 
 #include "anim.h"
 
-#ifdef WIN32
-#include "graphic.h"
-#include "region.h"
-#include "partfx.h"
-#include "soundfx.h"
-#include <afxtempl.h>
-#else
 #include "rommodel.h"
 #include "geometry.h"
 #include "region.h"
 #include "parttype.h"
 #include "textload.h"
-#endif
 
 #include "aistruc.h"
 #include "graphu64.h"
-
-#ifdef WIN32
-class CObjectInstance;
-class CObArray;
-class CLevel;
-#endif
 
 struct CCollisionInfo2_t;
 
@@ -64,10 +50,6 @@ typedef struct CROMCorner_t
 // CROMCorner operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void			CROMCorner__TakeFromCorner(CROMCorner *pThis, CCorner *pSource);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMRegion_t
@@ -80,15 +62,6 @@ typedef struct CROMRegion_t
 
 // CROMRegion operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void			CROMRegion__TakeFromRegion(CROMRegion *pThis, CRegion *pSource,
-													CMap<CRegion*, CRegion*, int, int> &RegionPtrToIndexMap,
-													CMap<CCorner*, CCorner*, int, int> &CornerPtrToIndexMap,
-													CObArray &Regions,
-													int nRegionSet,
-													CRegionSet *pRegionSet);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -179,9 +152,6 @@ typedef struct CROMBounds_t
 // CROMBounds operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void			CROMBounds__TakeFromCBounds(CROMBounds *pThis, CBounds *pSource);
-#endif
 void 			CROMBounds__Print(CROMBounds *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -195,9 +165,6 @@ typedef struct CBoundsRect_t
 // CBoundsRect operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void			CBoundsRect__TakeFromCBounds(CBoundsRect *pThis, CBounds *pSource);
-#endif
 #define 		CBoundsRect__IsOverlapping(pThis, pCompare)																\
 	   				(((pThis)->m_MaxX > (pCompare)->m_MinX) && ((pThis)->m_MinX < (pCompare)->m_MaxX)  	\
 	  					&& ((pThis)->m_MaxZ > (pCompare)->m_MinZ) && ((pThis)->m_MinZ < (pCompare)->m_MaxZ))
@@ -222,10 +189,6 @@ typedef struct CROMRegionBlock_t
 // CROMRegionBlock operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void			CROMRegionBlock__TakeFromCBounds(CROMRegionBlock *pThis, CBounds *pSource, int nRegions);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMGridBounds_t
@@ -235,10 +198,6 @@ typedef struct CROMGridBounds_t
 
 // CROMGridBounds operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void			CROMGridBounds__TakeFromCBounds(CROMGridBounds *pThis, CBounds *pSource);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -251,9 +210,7 @@ typedef struct CGameGridBounds_t
 // CGameGridBounds operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifndef WIN32
 void 			CGameGridBounds__TakeFromROMGridBounds(CGameGridBounds *pThis, CROMGridBounds *pSource);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -412,7 +369,6 @@ typedef struct CAnimInstanceHdr_t
 // CAnimInstanceHdr operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifndef WIN32
 /*
 BOOL				CAnimInstanceHdr__Collision(CAnimInstanceHdr *pThis,
 														 CGameRegion **ppCurrentRegion,
@@ -443,8 +399,6 @@ BOOL				CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pT
 void				CAnimInstanceHdr__Teleport(CAnimInstanceHdr *pThis, float X, float Z);
 #define			CAnimInstanceHdr__GetVelocityRotation(pThis) CVector3__GetDirectionRotation(&(pThis)->m_vVelocity)
 
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMSimpleInstance_t
@@ -463,16 +417,6 @@ typedef struct CROMSimpleInstance_t
 // CROMSimpleInstance operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void 		CROMSimpleInstance__TakeFromCObjectInstance(CROMSimpleInstance *pThis,
-																 	  CObjectInstance *pSource,
-																	  int nObject, int nVariation,
-																	  CObArray *pRegions,
-																 	  float Scaler,
-																	  int nID,
-																	  CTurokDoc *pDoc);
-#endif
-
 #define	SIMPLE_FLAG_GONE				(1 << 0)
 #define	SIMPLE_FLAG_VISIBLE			(1 << 1)
 #define	SIMPLE_FLAG_WARP_DYNAMIC	(1 << 2)
@@ -481,7 +425,6 @@ void 		CROMSimpleInstance__TakeFromCObjectInstance(CROMSimpleInstance *pThis,
 #define	SIMPLE_FLAG_TRANSPARENCY	(1 << 5)
 #define	SIMPLE_FLAG_CLOSEDWARP		(1 << 6)
 
-#ifndef WIN32
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CGameSimpleInstance_t
@@ -520,7 +463,6 @@ void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
 #endif
 CQuatern CGameSimpleInstance__GetAimRotation(CGameSimpleInstance *pThis);
 
-#endif	// !WIN32
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMEfficientStaticInstance_t
@@ -552,17 +494,6 @@ typedef struct CROMEfficientStaticInstance_t
 // CROMEfficientStaticInstance operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-BOOL 		CROMEfficientStaticInstance__TakeFromCObjectInstance(CROMEfficientStaticInstance *pThis,
-																				  CObjectInstance *pSource,
-																				  CTurokDoc *pDoc,
-																				  int nObject, int nVariation,
-																				  CObArray *pRegions,
-																				  float Scaler,
-																				  BOOL To3DSSpace,
-																				  int nGeometryVersion);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMStaticInstance_t
@@ -582,17 +513,6 @@ typedef struct CROMStaticInstance_t
 // CROMStaticInstance operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void 		CROMStaticInstance__TakeFromCObjectInstance(CROMStaticInstance *pThis,
-																 	  CObjectInstance *pSource,
-																	  CTurokDoc *pDoc,
-																	  int nObject, int nVariation,
-																	  CObArray *pRegions,
-																 	  float Scaler,
-																	  BOOL To3DSSpace,
-																	  int nGeometryVersion);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 // don't change the position of these
@@ -610,12 +530,8 @@ typedef struct CGameStaticInstance_t
    CCacheEntry			*m_pceObjectIndex,
 							*m_pceStaticEvents;
 	ROMAddress			*m_rpObjectIndexAddress;
-#ifdef WIN32
-   CMatrix				m_mOrientation;
-#else
 	Mtx					m_mOrientation;
 	CGeometry			m_Geometry;
-#endif
 	CROMBounds			m_Bounds;
 	DWORD					m_dwFlags;
 #ifdef PLATFORM_PORT
@@ -626,7 +542,6 @@ typedef struct CGameStaticInstance_t
 // CGameStaticInstance operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifndef WIN32
 void		CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance *pThis, CROMEfficientStaticInstance *pSource,
 																					  ROMAddress *rpObjectAddress,
 																					  CGameRegion Regions[], CEnemyAttributes Variations[],
@@ -642,7 +557,6 @@ void		CGeometry__RetainBegin(CGameStaticInstance *pThis);
 void		CGeometry__RetainEnd(CGameStaticInstance *pThis);
 #endif
 void		CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCache, BOOL ConstantRateFrame);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -661,14 +575,6 @@ typedef struct CROMObjectInstance_t
 
 // CROMObjectInstance operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void 		CROMObjectInstance__TakeFromCObjectInstance(CROMObjectInstance *pThis,
-																 	  CObjectInstance *pSource, CObArray *pGraphicObjects,
-																 	  float MinScale,
-																	  CObArray *pRegions, int nVariation,
-																	  CTurokDoc *pDoc);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -697,13 +603,9 @@ typedef struct CGameObjectInstance_t
 								m_cMelt,
 								m_ShadowPercentage; // calculate from duck, rather than store?
 
-#ifdef WIN32
-   CMatrix        		m_mOrientation;
-#else
 	Mtx						m_mOrientation[2];
 	CGeometry				m_Geometry;
 	Mtx						*pmtDrawMtxs ;
-#endif
 
 	ROMAddress				*m_rpObject,
 								*m_rpObjectInfo,
@@ -754,7 +656,6 @@ typedef struct CGameObjectInstance_t
 	BYTE							m_BlendStart,
 									m_BlendFinish;
 
-#ifndef WIN32
 	INT16							m_ActiveSwooshes ;	// Actice swooshes on object		// use bitfield
 
 	FLOAT							m_HeadTrackBlend ;		// 0 = all anim, 1 = all tracking!
@@ -766,7 +667,6 @@ typedef struct CGameObjectInstance_t
 	FLOAT							m_HeadTiltAngleVel ;		// ""	"" velocity
 
 	struct CHeadTrackInfo_t	*m_pHeadTrackInfo ;	// Ptr to head track info or NULL if none
-#endif
 
 	CAIDynamic				m_AI;
 	struct CGameObjectInstance_t	*m_pEventCGameObjectInstance;							// move to CAIDynamic
@@ -791,7 +691,6 @@ enum CGameObjectInstanceModes
 
 // CGameObjectInstance anim draw structure
 /////////////////////////////////////////////////////////////////////////////
-#ifndef WIN32
 typedef struct CAnimDraw_t
 {
    Gfx                  **ppDLP;
@@ -802,7 +701,6 @@ typedef struct CAnimDraw_t
                         Better,
 								Inter;
 } CAnimDraw;
-#endif
 
 // CGameObjectInstance operations
 /////////////////////////////////////////////////////////////////////////////
@@ -856,7 +754,6 @@ void		CGameObjectInstance__Jerk(CGameObjectInstance *pThis);
 
 #define	CGameObjectInstance__TypeFlag(pThis)	((pThis)->m_nTypeFlag)
 
-#ifndef WIN32
 void 		CGameObjectInstance__Reset(CGameObjectInstance *pThis,
 										  		CIndexedSet *pisObjectsIndex, ROMAddress *rpObjectsAddress,
 												int StartupAnimType);	// = -1
@@ -877,8 +774,6 @@ void		CGameObjectInstance__FarStillDraw(Gfx **ppDLP, CCacheEntry *pceTextureSets
 #endif
 BOOL		CGameObjectInstance__IsFacingCliff(CGameObjectInstance *pThis);
 
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMGeometryInfo_t
@@ -888,10 +783,6 @@ typedef struct CROMGeometryInfo_t
 
 // CROMGeometryInfo operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void     CROMGeometryInfo__TakeFromGraphicObject(CROMGeometryInfo *pThis, CGraphicObject *pSource);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -919,12 +810,6 @@ typedef struct CROMInitialOrientation_t
 // CROMInitialOrientation operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void     CROMInitialOrientation__TakeFromNode(CROMInitialOrientation *pThis,
-															 CNode *pNode, int nAnim, CVector3 vTranslationScaler,
-															 float RemoveYRotValue);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMNodeIndex_t
@@ -936,11 +821,6 @@ typedef struct CROMNodeIndex_t
 // CROMNodeIndex operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void		CROMNodeIndex__TakeFromShorts(CROMNodeIndex *pThis,
-													short nTranslationSet, short nRotationSet);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CRotFrame_t
@@ -951,10 +831,6 @@ typedef struct CRotFrame_t
 
 // CRotFrame operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-//void     CRotFrame__TakeFromQuaternion(CRotFrame *pThis, CQuaternion *pSource);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -968,10 +844,6 @@ typedef struct CTranslationOffset_t
 // CTranslationOffset operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void     CTranslationOffset__TakeFromOffsetScale(CTranslationOffset *pThis, CVector3 vOffset, float Scale, BOOL Compressed);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CPosFrame_t
@@ -982,15 +854,9 @@ typedef struct CPosFrame_t
 // CPosFrame operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void     CPosFrame__TakeFromVector3(CPosFrame *pThis, CVector3 *pSource);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
-#ifndef WIN32		// already defined in model.h
 #define VERTEX_CACHE_SIZE				32
-#endif
 
 #define POLYSTREAM_VA_POS        	0
 #define POLYSTREAM_VB_POS        	5
@@ -1023,19 +889,12 @@ typedef struct CROMSection_t
 // CROMSection operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void		CROMSection__TakeFromMaterial(CROMSection *pThis, CMaterial *pSource, BOOL PreLit, BOOL ShadeAlpha,
-													WORD MultU, WORD MultV);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CGameSection_t
 {
 	DWORD				m_dwMatFlags;						// see matdefs.h
-#ifndef WIN32
 	CTextureLoader	m_TextureLoader;
-#endif
 	BYTE				m_Color[4],							// RGBA
 						m_BlackColor[4];
 	WORD				m_MultU, m_MultV;
@@ -1079,10 +938,6 @@ typedef struct CROMTextureFormat_t
 // CROMTextureFormat operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void		CROMTextureFormat__TakeFromTextureSet(CROMTextureFormat *pThis, CTextureSet *pSource);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 #define LEVEL_STORE_MAP			(1 << 0)
@@ -1102,10 +957,6 @@ typedef struct CROMLevel_t
 // CROMLevel operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void		CROMLevel__TakeFromLevel(CROMLevel *pThis, CLevel *pSource, float GridDistance);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMParticleImpact_t
@@ -1120,10 +971,6 @@ typedef struct CROMParticleImpact_t
 } CROMParticleImpact;
 
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void CROMParticleImpact__TakeFromParticleEffect(CROMParticleImpact *pThis, CParticleEffect *pSource);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -1192,10 +1039,6 @@ typedef struct CROMParticleEffect_t
 // CROMParticleEffect operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void		CROMParticleEffect__TakeFromParticleEffect(CROMParticleEffect *pThis, CParticleEffect *pSource, int nImpact);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CROMWarpPoint_t
@@ -1208,11 +1051,6 @@ typedef struct CROMWarpPoint_t
 
 // CROMWarpPoint operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void		CROMWarpPoint__TakeFromObjectInstance(CROMWarpPoint *pThis, CObjectInstance *pSource,
-															  int nLevel, int nRegion);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -1247,10 +1085,6 @@ typedef struct CROMRegionSet_t
 
 // CROMRegionSet operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void		CROMRegionSet__TakeFromRegionSet(CROMRegionSet *pThis, CRegionSet *pSource);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -1295,10 +1129,6 @@ typedef struct CROMSoundElement_t
 
 // CROMSoundElement operations
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void		CROMSoundElement__TakeFromElement(CROMSoundElement *pThis, CSoundElement *pSource);
-#endif
 
 ///////////////////////////////////////////////////////////////////////////
 #endif // _INC_ROMSTRUC

@@ -4,14 +4,6 @@
 
 #include "debug.h"
 
-#ifdef WIN32
-#include <math.h>
-#pragma warning(disable : 4244)
-
-#define ANGLE_PI			3.14159265358979323846
-#define ANGLE_DTOR(deg)	(deg*(ANGLE_PI/180))
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 // CParticleSettingsDlg dialog
 

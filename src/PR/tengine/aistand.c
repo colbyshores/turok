@@ -3,25 +3,12 @@
 
 
 #include "stdafx.h"
-#ifdef WIN32
-#include <math.h>
-#endif
 #include "ai.h"
 #include "aistand.h"
 
-#ifdef WIN32
-#include "..\romstruc.h"
-#else
 #include "romstruc.h"
 #include "tengine.h"
 #include "tmove.h"
-#endif
-
-#ifdef WIN32
-#define RANDOM(n) (rand()%n)
-#define ANGLE_PI			3.14159265358979323846f
-#define ANGLE_DTOR(deg)	(deg*(ANGLE_PI/180))
-#endif
 
 void AI_PerformTurn(CGameObjectInstance *pMe, FLOAT TurnSpeed);
 
@@ -30,21 +17,13 @@ void AI_PerformTurn(CGameObjectInstance *pMe, FLOAT TurnSpeed);
 
 BOOL IsPlayerAlive()
 {
-#ifdef WIN32
-	return TRUE;
-#else
 	return (CEngineApp__GetPlayer(GetApp())->m_AI.m_Health > 0);
-#endif
 }
 
 CVector3 GetPlayerPos()
 {
-#ifdef WIN32
-	return CVector3(0,0,0);
-#else
 	//return CAnimInstanceHdr__GetPosWithGround(&CEngineApp__GetPlayer(GetApp())->ah);
 	return CEngineApp__GetPlayer(GetApp())->ah.ih.m_vPos;
-#endif
 }
 
 

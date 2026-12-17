@@ -26,7 +26,6 @@ BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 	 * (no level loaded). N64 tolerates the NULL deref; a protected host faults. Bail. */
 	if (!pMe) return FALSE;
 #endif
-#ifndef WIN32
 
 	CTControl	*pCTControl = NULL;
 	CTMove		*pCTMove    = NULL;
@@ -397,8 +396,6 @@ BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 		return TRUE;
 	}
 
-#endif
-
 	return FALSE;
 }
 
@@ -473,7 +470,6 @@ void AI_Update_Weapon_Movement_Anim(CGameObjectInstance *pMe, CTControl *pCTCont
 }
 
 
-#ifndef WIN32
 // turoks knife
 //
 BOOL AI_Update_Weapon_Knife(CGameObjectInstance *pMe, CTControl *pCTControl, CTMove *pCTMove, int waterFlag)
@@ -1672,6 +1668,4 @@ void AI_Kill_Weapon_SFX(CTMove *pThis)
 }
 
 
-
-#endif
 

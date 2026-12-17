@@ -9,7 +9,6 @@
 // forward declarations
 struct CQuatern_t;
 
-#ifndef WIN32
 /////////////////////////////////////////////////////////////////////////////
 
 typedef struct CVector3_t
@@ -51,7 +50,6 @@ FLOAT CVector3__Dist(CVector3 *pThis, CVector3 *pvPos) ;
 
 
 /////////////////////////////////////////////////////////////////////////////
-#endif
 
 typedef float CMtxF[4][4];
 
@@ -110,19 +108,15 @@ void CMtxF__CopyPreMult3DSToU64(CMtxF mfThis, CMtxF mfSource) ;
 void CMtxF__PostMult3DSToU64(CMtxF mfThis) ;
 void CMtxF__CopyPostMult3DSToU64(CMtxF mfThis, CMtxF mfSource) ;
 
-#ifndef WIN32
 void CMtxF__ToMtxFast(CMtxF mfThis, Mtx *m) ;
 void CMtxF__ToMtxPostMultTranslate(CMtxF mfThis, Mtx *m, FLOAT Tx, FLOAT Ty, FLOAT Tz) ;
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
 //#define		BlendFLOAT(u, A, B) ((1.0-(u))*(A) + (u)*(B))
 #define		BlendFLOAT(u, A, B) ((A) + (u)*(((float)(B)) - (A)))
-#ifndef WIN32
 #define		GetCosineBlender(u) ((cos((1.0f-(u))*ANGLE_PI) + 1.0f)/2.0f)
 #define		GetHermiteBlender(r1, r2, u) ( (-2.0f + ((float)r2) + ((float)r1))*((float)u)*((float)u)*((float)u) + (3.0f - ((float)r2) - 2.0f*((float)r1))*((float)u)*((float)u) + ((float)r1)*((float)u) )
-#endif
 #define		BlendFLOATCosine(u, A, B) (BlendFLOAT(GetCosineBlender(u), A, B))
 
 float			BlendRotFLOAT(float u, float A, float B);

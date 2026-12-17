@@ -12,13 +12,7 @@
 #include "stdafx.h"
 #include "memory.h"
 
-#ifdef WIN32
-#define INT32 signed long
-#define UINT32 unsigned long
-#endif
 
-
-#ifndef WIN32
 ///*
 void r_memcpy(void *pDest, void *pSrc, int Count)
 {
@@ -48,7 +42,6 @@ void memset(void *pDest, BYTE Val, int Count)
 	for (i=0; i<Count; i++)
 		((BYTE*)pDest)[i] = Val;
 }
-#endif
 #endif
 
 /*****************************************************************************

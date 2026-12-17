@@ -6,13 +6,8 @@
 #include "anim.h"
 #include "cartdir.h"
 
-#ifdef WIN32
-#include "utils.h"
-#define frame_increment (1.0)
-#else
 #include "tengine.h"
 #include "adpcm2.h"
-#endif
 
 // CGameAnimateState implementation
 /////////////////////////////////////////////////////////////////////////////
@@ -219,66 +214,18 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 // CROMTransition
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMTransition__TakeFromTransitionTable(CROMTransition *pThis, CTransitionTable *pTable)
-{
-	pThis->m_BlendFromLength 	= ORDERBYTES((WORD) pTable->m_BlendFromLength);
-	pThis->m_nExitToFrame		= ORDERBYTES((WORD) pTable->m_nExitToFrame);
-	pThis->m_BlendStart			= ORDERBYTES((WORD) pTable->m_BlendStart);
-	pThis->m_BlendFinish			= ORDERBYTES((WORD) pTable->m_BlendStart);
-}
-#endif
-
 
 // CROMTransitionEntry
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-void CROMTransitionEntry__TakeFromTransitionEntry(CROMTransitionEntry *pThis, CTransitionEntry *pEntry,
-																  int AnimIndices[], int nAnims)
-{
-	int cAnim;
-	for (cAnim=0; cAnim<nAnims; cAnim++)
-		if (AnimIndices[cAnim] == pEntry->m_nRequestedAnim)
-			pThis->m_nRequestedAnim = ORDERBYTES((DWORD) cAnim);
-
-	pThis->m_nWaitForFrame 	= ORDERBYTES((DWORD) pEntry->m_nFrame);
-
-	for (cAnim=0; cAnim<nAnims; cAnim++)
-		if (AnimIndices[cAnim] == pEntry->m_nDeliveredAnim)
-			pThis->m_nDeliveredAnim = ORDERBYTES((DWORD) cAnim);
-}
-#endif
 
 
 // CROMEventEntry
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void CROMEventEntry__TakeFromEventEntry(CROMEventEntry *pThis, CEventEntry *pSource, float Scaler)
-{
-	pThis->m_nFrame  = ORDERBYTES((unsigned short) pSource->m_nFrame);
-	pThis->m_nEvent  = ORDERBYTES((unsigned short) pSource->m_nEvent);
-	pThis->m_Value   = ORDERBYTES(pSource->m_Value);
-
-	// convert vOffset to 3D Studio coordinate system so it can use
-	// the same orientation matrix as the model
-	CVector3 v3ds(pSource->m_vOffset.x, pSource->m_vOffset.z, pSource->m_vOffset.y);
-
-	CVector3 vOffset = v3ds * Scaler;
-	TruncateFloat2(&vOffset.x);
-	TruncateFloat2(&vOffset.y);
-	TruncateFloat2(&vOffset.z);
-
-	pThis->m_vOffset = ORDERBYTES(vOffset);
-}
-#endif
-
 
 // CGameObjectInstance
 /////////////////////////////////////////////////////////////////////////////
 
-#ifndef WIN32
 void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry **ppceTarget)
 {
 	CIndexedSet				isAnim, isNewAnim;
@@ -637,4 +584,3 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	CUnindexedSet__Destruct(&usTranslationSets);
 	CUnindexedSet__Destruct(&usRotationSets);
 }
-#endif

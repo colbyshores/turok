@@ -4,26 +4,12 @@
 
 #include "stdafx.h"
 #include "cart.h"
-#ifdef WIN32
-#include "propack\source\c\pp.h"
-#else
 #include "pp.h"
-#endif
 
 #include "debug.h"
 #include "turok_hwinstr.h"
 
-#ifdef WIN32
-
-DWORD frame_number = 0;
-#define	HASH_ALLOC_BLOCK	48		// should be > maximum entries in hash table to reduce fragmentation
-#define	HASH_TABLE_SIZE	31		// should be prime number
-
-#else
-
 #include "tengine.h"
-
-#endif
 
 #ifdef PLATFORM_PORT
 _Static_assert(CARTCACHE_CACHEENTRY_COUNT >= MEMORY_POOL_SIZE / 2048,
@@ -46,9 +32,7 @@ void CIndexedSet__Construct(CIndexedSet *pThis)
 {
 	int newSize;
 
-#ifndef WIN32
 	ASSERT(FALSE);
-#endif
 
 	newSize = IS_INDEX_SIZE(0);
    pThis->m_pData = ALLOC(newSize);
@@ -143,329 +127,6 @@ ROMAddress* CIndexedSet__GetROMAddressAndSize(CIndexedSet *pThis,
    return (ROMAddress*) (((DWORD) rpBaseAddress) + offset);
 }
 
-#ifdef WIN32
-
-int CIndexedSet__AddBlockDWORD(CIndexedSet *pThis, DWORD dwData)
-{
-   DWORD dwOrdered = ORDERBYTES(dwData);
-
-   return CIndexedSet__AddBlock(pThis, &dwOrdered, sizeof(DWORD));
-}
-
-int CIndexedSet__AddBlockIS(CIndexedSet *pThis, CIndexedSet *pisBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CIndexedSet__GetRawData(pisBlock, &pData, &dataSize);
-
-   return CIndexedSet__AddBlock(pThis, pData, dataSize);
-}
-
-int CIndexedSet__AddBlockUS(CIndexedSet *pThis, CUnindexedSet *pusBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CUnindexedSet__GetRawData(pusBlock, &pData, &dataSize);
-
-   return CIndexedSet__AddBlock(pThis, pData, dataSize);
-}
-
-int CIndexedSet__AddBlockSS(CIndexedSet *pThis, CStreamSet *ssBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CStreamSet__GetRawData(ssBlock, &pData, &dataSize);
-
-   return CIndexedSet__AddBlock(pThis, pData, dataSize);
-}
-
-int CIndexedSet__AddCompressedBlockIS(CIndexedSet *pThis, CIndexedSet *pisBlock, DWORD *pCompressedSize, BOOL Better)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CIndexedSet__GetRawData(pisBlock, &pData, &dataSize);
-
-	return CIndexedSet__CompressAndAddBlock(pThis, pData, dataSize, pCompressedSize, Better);
-}
-
-int CIndexedSet__AddCompressedBlockUS(CIndexedSet *pThis, CUnindexedSet *pusBlock, DWORD *pCompressedSize, BOOL Better)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CUnindexedSet__GetRawData(pusBlock, &pData, &dataSize);
-
-	return CIndexedSet__CompressAndAddBlock(pThis, pData, dataSize, pCompressedSize, Better);
-}
-
-int CIndexedSet__AddCompressedBlockSS(CIndexedSet *pThis, CStreamSet *pssBlock, DWORD *pCompressedSize, BOOL Better)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CStreamSet__GetRawData(pssBlock, &pData, &dataSize);
-
-	return CIndexedSet__CompressAndAddBlock(pThis, pData, dataSize, pCompressedSize, Better);
-}
-
-int CIndexedSet__CompressAndAddBlock(CIndexedSet *pThis, void *pData, DWORD Length, DWORD *pCompressedSize, BOOL Better)
-{
-#ifdef WIN32
-	BYTE *pOut;
-	DWORD outLength;
-	CMP_CompressData(Better, pData, Length, &pOut, &outLength);
-
-	if (pOut)
-	{
-		int pos = CIndexedSet__AddBlock(pThis, pOut, outLength);
-		if (pCompressedSize)
-			*pCompressedSize = outLength;
-
-		CMP_DeallocData(pOut);
-
-		return pos;
-	}
-	else
-	{
-		if (pCompressedSize)
-			*pCompressedSize = 0;
-
-		return -1;
-	}
-#else
-	return -1;
-#endif
-}
-
-int CIndexedSet__AddBlock(CIndexedSet *pThis, const void *pBlock, DWORD Size)
-{
-   void     			*pNewData,
-            			*pSource, *pDest;
-   DWORD					*pdwOld, *pdwNew;
-   int      			i, numb,
-            			length,
-							prevIndexSize, newIndexSize,
-							prevDataSize,
-							newSize,
-							slide,
-							alignedSize;
-
-#ifndef WIN32
-	ASSERT(FALSE);
-#endif
-
-   ASSERT(pThis->m_pData);
-   ASSERT(pBlock);
-   ASSERT(Size > 0);
-   ASSERT(pThis->m_AutoDeleteData);  // adding a block is only possible for dynamic data
-
-	alignedSize = FixAlignment(Size, IS_ALIGNMENT);
-
-	prevIndexSize	= IS_INDEX_SIZE(CIndexedSet__GetBlockCount(pThis));
-	newIndexSize	= IS_INDEX_SIZE(CIndexedSet__GetBlockCount(pThis) + 1);
-	slide = newIndexSize - prevIndexSize;
-   prevDataSize = CIndexedSet__GetNextOffset(pThis) - prevIndexSize;
-	newSize = newIndexSize + prevDataSize + alignedSize;
-	pNewData = ALLOC(newSize);
-   ASSERT(pNewData);
-   if (pNewData)
-   {
-		memset(pNewData, 0, newSize);
-
-      pdwOld = (DWORD*) pThis->m_pData;
-      pdwNew = (DWORD*) pNewData;
-
-      // increase block count
-      pdwNew[IS_BLOCKCOUNT] = ORDERBYTES(ORDERBYTES(pdwOld[IS_BLOCKCOUNT]) + 1);
-
-      // copy offsets and slide for new value
-      numb = ORDERBYTES(pdwOld[IS_BLOCKCOUNT]);
-      for (i=0; i<=numb; i++)
-         pdwNew[IS_NHEADERS + i] = ORDERBYTES(ORDERBYTES(pdwOld[IS_NHEADERS + i]) + slide);
-
-      // update next offset
-		pdwNew[IS_NHEADERS + ORDERBYTES(pdwNew[IS_BLOCKCOUNT])] = ORDERBYTES((DWORD) newSize);
-
-      // copy old data
-		pSource	= ((BYTE*) pThis->m_pData) + prevIndexSize;
-
-		pDest		= ((BYTE*) pNewData) + newIndexSize;
-
-		length	= prevDataSize;
-
-		memcpy(pDest, pSource, length);
-
-      // copy new data
-		pDest = ((BYTE*) pNewData) + newIndexSize + prevDataSize;
-      memcpy(pDest, pBlock, Size);
-
-		ASSERT(pThis->m_pData);
-      DEALLOC(pThis->m_pData);
-
-      pThis->m_pData = pNewData;
-
-      return CIndexedSet__GetBlockCount(pThis) - 1;
-   }
-   else
-   {
-      return -1;
-   }
-}
-
-int CIndexedSet__AddBlocks(CIndexedSet *pThis, void *pBlocks[], DWORD Sizes[], int nBlocks)
-{
-   void     			*pNewData,
-            			*pSource, *pDest;
-   DWORD					*pdwOld, *pdwNew;
-   int      			i, numb,
-            			length,
-							prevIndexSize, newIndexSize,
-							prevDataSize, newDataSize,
-							newSize,
-							slide,
-							cBlock;
-
-
-#ifndef WIN32
-	ASSERT(FALSE);
-#endif
-
-   ASSERT(pThis->m_pData);
-   ASSERT(pThis->m_AutoDeleteData);  // adding a block is only possible for dynamic data
-
-	newDataSize = 0;
-	for (cBlock=0; cBlock<nBlocks; cBlock++)
-	{
-		Sizes[cBlock] = FixAlignment(Sizes[cBlock], IS_ALIGNMENT);
-		newDataSize += Sizes[cBlock];
-	}
-
-	prevIndexSize	= IS_INDEX_SIZE(CIndexedSet__GetBlockCount(pThis));
-	newIndexSize	= IS_INDEX_SIZE(CIndexedSet__GetBlockCount(pThis) + nBlocks);
-	slide = newIndexSize - prevIndexSize;
-   prevDataSize = CIndexedSet__GetNextOffset(pThis) - prevIndexSize;
-	newSize = newIndexSize + prevDataSize + newDataSize;
-	pNewData = ALLOC(newSize);
-   ASSERT(pNewData);
-   if (pNewData)
-   {
-		memset(pNewData, 0, newSize);
-
-      pdwOld = (DWORD*) pThis->m_pData;
-      pdwNew = (DWORD*) pNewData;
-
-      // copy offsets and slide for new value
-      numb = ORDERBYTES(pdwOld[IS_BLOCKCOUNT]);
-      for (i=0; i<=numb; i++)
-         pdwNew[IS_NHEADERS + i] = ORDERBYTES(ORDERBYTES(pdwOld[IS_NHEADERS + i]) + slide);
-
-      // copy old data
-		pSource	= ((BYTE*) pThis->m_pData) + prevIndexSize;
-		pDest		= ((BYTE*) pNewData) + newIndexSize;
-		length	= prevDataSize;
-
-		memcpy(pDest, pSource, length);
-
-		// copy block count
-		pdwNew[IS_BLOCKCOUNT] = pdwOld[IS_BLOCKCOUNT];
-
-		newDataSize = 0;
-		for (cBlock=0; cBlock<nBlocks; cBlock++)
-		{
-			// copy new data
-			pDest = ((BYTE*) pNewData) + newIndexSize + prevDataSize + newDataSize;
-			memcpy(pDest, pBlocks[cBlock], Sizes[cBlock]);
-
-			// increase block count
-			pdwNew[IS_BLOCKCOUNT] = ORDERBYTES(ORDERBYTES(pdwNew[IS_BLOCKCOUNT]) + 1);
-
-			newDataSize += Sizes[cBlock];
-
-			// update next offset
-			pdwNew[IS_NHEADERS + ORDERBYTES(pdwNew[IS_BLOCKCOUNT])] = ORDERBYTES((DWORD) (newIndexSize + prevDataSize + newDataSize));
-		}
-
-		ASSERT(pThis->m_pData);
-      DEALLOC(pThis->m_pData);
-
-      pThis->m_pData = pNewData;
-
-      return CIndexedSet__GetBlockCount(pThis) - 1;
-   }
-   else
-   {
-      return -1;
-   }
-}
-
-BOOL CIndexedSet__WriteToFile(CIndexedSet *pThis, const char *FileName)
-{
-   int      size;
-   FILE     *pFile;
-
-   ASSERT(pThis->m_pData);
-
-   size = CIndexedSet__GetNextOffset(pThis);
-
-   pFile = fopen(FileName, "wb");
-   if (pFile)
-   {
-      fwrite(pThis->m_pData, 1, size, pFile);
-
-      fclose(pFile);
-      return TRUE;
-   }
-   else
-   {
-      return FALSE;
-   }
-}
-
-BOOL CIndexedSet__ReadFromFile(CIndexedSet *pThis, const char *FileName)
-{
-   FILE     *pFile;
-   void     *pNewData;
-
-   pFile = fopen(FileName, "rb");
-   if (pFile)
-   {
-      fseek(pFile, 0, SEEK_END);
-      long length = ftell(pFile);
-      fseek(pFile, 0, SEEK_SET);
-
-      pNewData = ALLOC(length);
-      ASSERT(pNewData);
-      if (pThis->m_pData)
-      {
-         fread(pNewData, 1, length, pFile);
-
-         if (pThis->m_pData && pThis->m_AutoDeleteData)
-            DEALLOC(pThis->m_pData);
-
-         pThis->m_pData = pNewData;
-         pThis->m_AutoDeleteData = TRUE;
-
-         fclose(pFile);
-         return TRUE;
-      }
-      else
-      {
-         fclose(pFile);
-         return FALSE;
-      }
-   }
-   else
-   {
-      return FALSE;
-   }
-}
-
-#endif
-
 // CStreamSet implelementation
 /////////////////////////////////////////////////////////////////////////////
 
@@ -475,136 +136,6 @@ DWORD 	CStreamSet__GetSize(CStreamSet *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
 // CStreamSet
-
-#ifdef WIN32
-
-void CStreamSet__Construct(CStreamSet *pThis)
-{
-   int newSize;
-
-#ifndef WIN32
-	ASSERT(FALSE);
-#endif
-
-	newSize = SS_HEADER_SIZE;
-   pThis->m_pData = ALLOC(newSize);
-   ASSERT(pThis->m_pData);
-   CStreamSet__SetSize(pThis, newSize);
-   pThis->m_CurrentAllocSize = newSize;
-   pThis->m_AutoDeleteData = TRUE;
-}
-
-void CStreamSet__ConstructFromRawData(CStreamSet *pThis,
-												  void *pData, BOOL AutoDeleteData /*=FALSE*/)
-{
-   ASSERT(pData);
-
-   pThis->m_pData 				= pData;
-   pThis->m_CurrentAllocSize 	= 0;
-   pThis->m_AutoDeleteData 	= AutoDeleteData;
-}
-
-void CStreamSet__SetSize(CStreamSet *pThis, DWORD Size)
-{
-   DWORD *pdwData;
-
-	pdwData = (DWORD*) pThis->m_pData;
-   pdwData[SS_SIZE] = ORDERBYTES(Size);
-}
-
-void CStreamSet__GetRawData(CStreamSet *pThis, void **ppData, DWORD *pSize)
-{
-   ASSERT(pThis->m_pData);
-   ASSERT(ppData);
-   ASSERT(pSize);
-
-   *ppData  = (void*) pThis->m_pData;
-   *pSize = CStreamSet__GetSize(pThis);
-}
-
-void CStreamSet__AttatchRawData(CStreamSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
-{
-   if (pThis->m_pData && pThis->m_AutoDeleteData)
-      DEALLOC(pThis->m_pData);
-
-   pThis->m_pData = pData;
-   pThis->m_CurrentAllocSize = 0;
-   pThis->m_AutoDeleteData = AutoDeleteData;
-}
-
-void* CStreamSet__GetBasePtrAndSize(CStreamSet *pThis, DWORD *pSize)
-{
-   ASSERT(pSize);
-
-   *pSize = CStreamSet__GetSize(pThis) - SS_HEADER_SIZE;
-   return CStreamSet__GetBasePtr(pThis);
-}
-
-void CStreamSet__AddBlockBYTE(CStreamSet *pThis, BYTE bData)
-{
-   CStreamSet__AddBlock(pThis, &bData, sizeof(BYTE));
-}
-
-void CStreamSet__AddBlockWORD(CStreamSet *pThis, WORD wData)
-{
-   WORD wOrdered = ORDERBYTES(wData);
-
-   CStreamSet__AddBlock(pThis, &wOrdered, sizeof(WORD));
-}
-
-void CStreamSet__AddBlockDWORD(CStreamSet *pThis, DWORD dwData)
-{
-   DWORD dwOrdered = ORDERBYTES(dwData);
-
-   CStreamSet__AddBlock(pThis, &dwOrdered, sizeof(DWORD));
-}
-
-void CStreamSet__AddBlock(CStreamSet *pThis, const void *pBlock, const DWORD Size)
-{
-	DWORD 	oldSize,
-				requiredSize,
-				newSize;
-	void 		*pNewData;
-
-#ifndef WIN32
-	ASSERT(FALSE);
-#endif
-
-	ASSERT(pThis->m_pData);
-   ASSERT(pBlock);
-   ASSERT(Size > 0);
-   ASSERT(pThis->m_AutoDeleteData);  // adding a block is only possible for dynamic data
-
-   oldSize = CStreamSet__GetSize(pThis);
-
-   requiredSize = oldSize + Size;
-   if (pThis->m_CurrentAllocSize < requiredSize)
-   {
-      newSize = max(2*pThis->m_CurrentAllocSize, requiredSize);
-      pNewData = ALLOC(newSize);
-      ASSERT(pNewData);
-      if (pNewData)
-      {
-         // copy old data
-         memcpy(pNewData, pThis->m_pData, oldSize);
-
-         DEALLOC(pThis->m_pData);
-         pThis->m_pData = pNewData;
-         pThis->m_CurrentAllocSize = newSize;
-      }
-      else
-      {
-         return;
-      }
-   }
-
-   // copy new data
-   memcpy(((BYTE*)pThis->m_pData) + oldSize, pBlock, Size);
-
-   CStreamSet__SetSize(pThis, requiredSize);
-}
-
-#endif
 
 // CUnindexedSet implelementation
 /////////////////////////////////////////////////////////////////////////////
@@ -620,9 +151,7 @@ void CUnindexedSet__Construct(CUnindexedSet *pThis)
 {
    int newSize;
 
-#ifndef WIN32
 	ASSERT(FALSE);
-#endif
 
 	newSize = US_HEADER_SIZE;
    pThis->m_pData = ALLOC(newSize);
@@ -638,9 +167,7 @@ void CUnindexedSet__ConstructWithSize(CUnindexedSet *pThis,
 {
    int newSize;
 
-#ifndef WIN32
 	ASSERT(FALSE);
-#endif
 
 	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
    pThis->m_pData = ALLOC(newSize);
@@ -655,9 +182,7 @@ void CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCo
 {
    int newSize;
 
-#ifndef WIN32
 	ASSERT(FALSE);
-#endif
 
    ASSERT(!CUnindexedSet__GetBlockCount(pThis));
 
@@ -741,178 +266,6 @@ void* CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize)
    return ((BYTE*)pThis->m_pData) + US_HEADER_SIZE;
 }
 
-#ifdef WIN32
-
-int CUnindexedSet__AddBlockBYTE(CUnindexedSet *pThis, BYTE bData)
-{
-   return CUnindexedSet__AddBlock(pThis, &bData, sizeof(BYTE));
-}
-
-int CUnindexedSet__AddBlockWORD(CUnindexedSet *pThis, WORD wData)
-{
-   WORD wOrdered = ORDERBYTES(wData);
-
-   return CUnindexedSet__AddBlock(pThis, &wOrdered, sizeof(WORD));
-}
-
-int CUnindexedSet__AddBlockDWORD(CUnindexedSet *pThis, DWORD dwData)
-{
-   DWORD dwOrdered = ORDERBYTES(dwData);
-
-   return CUnindexedSet__AddBlock(pThis, &dwOrdered, sizeof(DWORD));
-}
-
-int CUnindexedSet__AddBlockFloat(CUnindexedSet *pThis, float fData)
-{
-	float fOrdered = ORDERBYTES(fData);
-
-	return CUnindexedSet__AddBlock(pThis, &fOrdered, sizeof(float));
-}
-
-int CUnindexedSet__AddBlockIS(CUnindexedSet *pThis, struct CIndexedSet_t *pisBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CIndexedSet__GetRawData(pisBlock, &pData, &dataSize);
-
-   return CUnindexedSet__AddBlock(pThis, pData, dataSize);
-}
-
-int CUnindexedSet__AddBlockUS(CUnindexedSet *pThis, CUnindexedSet *pusBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CUnindexedSet__GetRawData(pusBlock, &pData, &dataSize);
-
-   return CUnindexedSet__AddBlock(pThis, pData, dataSize);
-}
-
-int CUnindexedSet__AddBlockSS(CUnindexedSet *pThis, CStreamSet *ssBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-
-   CStreamSet__GetRawData(ssBlock, &pData, &dataSize);
-
-   return CUnindexedSet__AddBlock(pThis, pData, dataSize);
-}
-
-int CUnindexedSet__AddBlock(CUnindexedSet *pThis, const void *pBlock, const DWORD Size)
-{
-	DWORD 	oldSize,
-				requiredSize,
-				newSize,
-				oldBlockCount;
-	void 		*pNewData;
-
-#ifndef WIN32
-	ASSERT(FALSE);
-#endif
-
-	ASSERT(pThis->m_pData);
-   ASSERT(pBlock);
-   ASSERT(Size > 0);
-   ASSERT(pThis->m_AutoDeleteData);  // adding a block is only possible for dynamic data
-
-   if (CUnindexedSet__GetBlockCount(pThis))
-      ASSERT(CUnindexedSet__GetBlockSize(pThis) == Size);
-   else
-      CUnindexedSet__SetBlockSize(pThis, Size);
-
-   oldSize = CUnindexedSet__GetSize(pThis);
-
-   requiredSize = oldSize + Size;
-   if (pThis->m_CurrentAllocSize < requiredSize)
-   {
-      newSize = max(2*pThis->m_CurrentAllocSize, requiredSize);
-      pNewData = ALLOC(newSize);
-      ASSERT(pNewData);
-      if (pNewData)
-      {
-         // copy old data
-         memcpy(pNewData, pThis->m_pData, oldSize);
-
-         DEALLOC(pThis->m_pData);
-         pThis->m_pData = pNewData;
-         pThis->m_CurrentAllocSize = newSize;
-      }
-      else
-      {
-         return -1;
-      }
-   }
-
-   // copy new data
-   memcpy(((BYTE*)pThis->m_pData) + oldSize, pBlock, Size);
-
-	oldBlockCount = CUnindexedSet__GetBlockCount(pThis);
-   CUnindexedSet__SetBlockCount(pThis, oldBlockCount + 1);
-
-	return oldBlockCount;
-}
-
-BOOL CUnindexedSet__Interleave(CUnindexedSet *pThis)
-{
-	int blockSize = CUnindexedSet__GetBlockSize(pThis);
-	int blockCount = CUnindexedSet__GetBlockCount(pThis);
-	BYTE *outBytes = new BYTE[blockCount*blockSize];
-	BYTE *inBytes = (BYTE*) CUnindexedSet__GetBasePtr(pThis);
-	if (outBytes)
-	{
-		BYTE *pOutPlace = outBytes;
-
-		for (int cSize=0; cSize<blockSize; cSize++)
-		{
-			for (int cBlock=0; cBlock<blockCount; cBlock++)
-			{
-				*pOutPlace = inBytes[cBlock*blockSize + cSize];
-				pOutPlace++;
-			}
-		}
-
-		memcpy(inBytes, outBytes, blockCount*blockSize);
-
-		delete [] outBytes;
-
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
-BOOL CUnindexedSet__Deinterleave(CUnindexedSet *pThis)
-{
-	int blockSize = CUnindexedSet__GetBlockSize(pThis);
-	int blockCount = CUnindexedSet__GetBlockCount(pThis);
-	BYTE *outBytes = new BYTE[blockCount*blockSize];
-	BYTE *inBytes = (BYTE*) CUnindexedSet__GetBasePtr(pThis);
-	if (outBytes)
-	{
-		BYTE *pOutPlace = outBytes;
-
-		for (int cBlock=0; cBlock<blockCount; cBlock++)
-		{
-			for (int cSize=0; cSize<blockSize; cSize++)
-			{
-				*pOutPlace = inBytes[cSize*blockCount + cBlock];
-				pOutPlace++;
-			}
-		}
-
-		memcpy(inBytes, outBytes, blockCount*blockSize);
-
-		delete [] outBytes;
-
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
-#endif
-
 void CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL CopyBack)
 {
 	BYTE	*inBytes, *pOutPlace;
@@ -946,67 +299,6 @@ void CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL Cop
 	if (CopyBack)
 		memcpy(pThis->m_pData, pDest, US_HEADER_SIZE + blockCount*blockSize);
 }
-
-#ifdef WIN32
-BOOL CUnindexedSet__WriteToFile(CUnindexedSet *pThis, const char *FileName)
-{
-	FILE *pFile;
-
-	ASSERT(pThis->m_pData);
-
-   pFile = fopen(FileName, "wb");
-   if (pFile)
-   {
-      fwrite(pThis->m_pData, 1, CUnindexedSet__GetSize(pThis), pFile);
-
-      fclose(pFile);
-      return TRUE;
-   }
-   else
-   {
-      return FALSE;
-   }
-}
-
-BOOL CUnindexedSet__ReadFromFile(CUnindexedSet *pThis, const char *FileName)
-{
-   FILE 		*pFile;
-	void 		*pNewData;
-
-	pFile = fopen(FileName, "rb");
-   if (pFile)
-   {
-      fseek(pFile, 0, SEEK_END);
-      long length = ftell(pFile);
-      fseek(pFile, 0, SEEK_SET);
-
-      pNewData = ALLOC(length);
-      ASSERT(pNewData);
-      if (pThis->m_pData)
-      {
-         fread(pNewData, 1, length, pFile);
-
-         if (pThis->m_pData && pThis->m_AutoDeleteData)
-            DEALLOC(pThis->m_pData);
-
-         pThis->m_pData = pNewData;
-         pThis->m_AutoDeleteData = TRUE;
-
-         fclose(pFile);
-         return TRUE;
-      }
-      else
-      {
-         fclose(pFile);
-         return FALSE;
-      }
-   }
-   else
-   {
-      return FALSE;
-   }
-}
-#endif
 
 ///////////////////////////////////////////////////////////////////////////////////
 
@@ -1145,11 +437,7 @@ void BrokenUpDMA(void *pRAM, ROMAddress *rpROM, DWORD Length);
 void* CCacheEntry__GetData(CCacheEntry *pThis)
 {
 
-#ifndef WIN32
-
 	// extra debugging info
-
-#endif
 
 	ASSERT(pThis->m_Allocated == CACHEENTRY_ALLOCATED);
 	ASSERT(!pThis->m_Compressed);
@@ -1186,11 +474,9 @@ void CCacheEntry__DeallocAndReplaceData(CCacheEntry *pThis, void *pNewData, DWOR
 {
    ASSERT(pThis->m_pData);
 
-#ifndef WIN32
 	TRACE4("CCacheEntry: Replacing 0x%x, len 0x%x with 0x%x, len 0x%x.\r\n",
 			 pThis->m_pData, pThis->m_DataLength,
 			 pNewData, NewLength);
-#endif
 
    DEALLOC(pThis->m_pData);
    pThis->m_pData = pNewData;
@@ -1211,12 +497,6 @@ void CCacheEntry__DecompressCallback(void *pVoid, CCacheEntry **ppceTarget)
 
 BOOL CCacheEntry__DoDecompress(CCacheEntry *pThis, BOOL AllocTop)
 {
-#ifdef WIN32
-
-	ASSERT(FALSE);
-	return FALSE;
-
-#else
 
 	DWORD				allocSize;
 	void				*pCompressedData, *pBytes;
@@ -1251,7 +531,6 @@ BOOL CCacheEntry__DoDecompress(CCacheEntry *pThis, BOOL AllocTop)
 	{
 		return TRUE;
 	}
-#endif
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1320,9 +599,7 @@ void CCartCache__KeepAroundAnotherFrame(CCartCache *pThis)
 
 void CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry)
 {
-#ifndef WIN32
 	ASSERT(osGetThreadId(NULL) == THREAD_MAIN);
-#endif
 
 	ASSERT(pCacheEntry);
 	ASSERT(pCacheEntry->m_pOwner == pThis);
@@ -1545,9 +822,7 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 						*pSearchNotify;
 	void				*pData;
 
-#ifndef WIN32
 	ASSERT(osGetThreadId(NULL) == THREAD_MAIN);
-#endif
 
    ASSERT(rpRequestAddress);
    ASSERT(ppceTarget);
@@ -1645,10 +920,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 						 rpRequestAddress,
 						 rLength);
 
-#ifdef WIN32
-				// FOR TESTING, I'M JUST COPYING DATA AND CALLING BlockReceived()
-				memcpy(pData, (void*) ((DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK), rLength);
-#else
 				// FOR NOW, REQUEST IS SYNCHRONOUS
 				BrokenUpDMA(pData,
 								(ROMAddress*) ((DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK),
@@ -1670,7 +941,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 				osInvalDCache(pData, rLength);
 */
 //				romcpy(pData, (DWORD) rpRequestAddress & ~CACHE_BLOCK_VERSION_MASK, rLength);
-#endif
 				CCartCache__BlockReceived(pThis, rpRequestAddress, rLength, pData);
 			}
 		}
@@ -1698,7 +968,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 }
 
 // /*
-#ifndef WIN32
 void BrokenUpDMA(void *pRAM, ROMAddress *rpROM, DWORD Length)
 {
 	DWORD transferLength,
@@ -1728,7 +997,6 @@ void BrokenUpDMA(void *pRAM, ROMAddress *rpROM, DWORD Length)
 
 	osInvalDCache(pRAM, Length);
 }
-#endif
 // */
 
 void CCartCache__BlockReceived(CCartCache *pThis,
@@ -2108,14 +1376,12 @@ void CCartCache__PrintMemory(CCartCache *pThis)
 	TRACE0("\r\n-----------------------\r\n");
 	while (pEntry)
 	{
-#ifndef WIN32
 		TRACE5("rAddr:0x%x, addr:0x%x, len:0x%x, access:%d - \"%s\"\r\n",
 				 pEntry->m_rpAddress,
 				 pEntry->m_pData,
 				 pEntry->m_DataLength,
 				 pEntry->m_LastAccessed,
 				 pEntry->m_szDescription);
-#endif
 
 		pEntry = pEntry->m_pNext;
 	}
@@ -2436,70 +1702,8 @@ BOOL CCartCache__Compress(CCartCache *pThis)
 // Compression
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-
-// method 1 - for high performance compression and normal unpacking
-// method 2 - for good compression and very fast unpacking
-void CMP_CompressData(BOOL better, void *pData, DWORD Length, BYTE **ppOut, DWORD *pLength)
-{
-	ASSERT(ppOut);
-	ASSERT(pLength);
-	VERIFY(Length);
-
-	BYTE *pBuffer = new BYTE[Length + 1000000];
-	if (pBuffer)
-	{
-//		BOOL better = AfxGetApp()->GetProfileInt("Compression", "Better", FALSE);
-//		AfxGetApp()->WriteProfileInt("Compression", "Better", better);
-
-		*pLength = (DWORD) PackRNC((BYTE*) pData, pBuffer, Length, (BYTE) (better ? 1 : 2));
-		if (*pLength > 0)
-		{
-			*ppOut = new BYTE[*pLength];
-			if (ppOut)
-				memcpy(*ppOut, pBuffer, *pLength);
-			else
-				*pLength = 0;
-		}
-		else if (*pLength == 0)
-		{
-			// failed to pack data
-			*ppOut = new BYTE[Length];
-			if (ppOut)
-				memcpy(*ppOut, pData, Length);
-			else
-				*pLength = 0;
-		}
-		else
-		{
-			VERIFY(FALSE);
-		}
-
-		delete [] pBuffer;
-	}
-	else
-	{
-		*pLength = 0;
-		*ppOut = NULL;
-		MessageBeep(MB_ICONEXCLAMATION);
-		AfxMessageBox("ERROR!\n\nOut of memory", MB_ICONEXCLAMATION | MB_OK);
-	}
-}
-
-void CMP_DeallocData(BYTE *pData)
-{
-	if (pData)
-		delete [] pData;
-}
-
-#endif
-
 DWORD CMP_GetDecompressedSize(void *pCompressedData)
 {
-#ifdef WIN32
-	ASSERT(FALSE);
-	return 0;
-#else
 	ASSERT(pCompressedData);
 
 	//return (DWORD) (BIGENDIANL(((RNC_fileptr)pCompressedData)->UncompressedSize));
@@ -2512,15 +1716,10 @@ DWORD CMP_GetDecompressedSize(void *pCompressedData)
 #else
 	return ((DWORD*)pCompressedData)[1];
 #endif
-#endif
 }
 
 BOOL CMP_DecompressData(void *pCompressedData, void *pOutputBuffer)
 {
-#ifdef WIN32
-	ASSERT(FALSE);
-	return FALSE;
-#else
 	BYTE	*bytes = (BYTE*) pCompressedData;
 
 	ASSERT(pCompressedData);
@@ -2550,74 +1749,8 @@ BOOL CMP_DecompressData(void *pCompressedData, void *pOutputBuffer)
 
 	return TRUE;
 
-#endif
 }
 
 
 // CFastISBuilder
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-
-CFastISBuilder::CFastISBuilder(int nBlocks)
-{
-	m_nBlocks = nBlocks;
-	m_cBlock = 0;
-
-	if (nBlocks)
-	{
-		m_Sizes = new DWORD[nBlocks];
-		m_pBlocks = new void*[nBlocks];
-	}
-	else
-	{
-		m_Sizes = NULL;
-		m_pBlocks = NULL;
-	}
-}
-
-void CFastISBuilder::AddTo(CIndexedSet *pisDest)
-{
-	ASSERT(m_cBlock == m_nBlocks);
-
-	if (m_Sizes && m_pBlocks)
-		CIndexedSet__AddBlocks(pisDest, m_pBlocks, m_Sizes, m_nBlocks);
-}
-
-CFastISBuilder::~CFastISBuilder()
-{
-	if (m_Sizes)
-		delete [] m_Sizes;
-	if (m_pBlocks)
-		delete [] m_pBlocks;
-}
-
-int CFastISBuilder::AddBlock(void *pBlock, DWORD Size)
-{
-	ASSERT(m_cBlock < m_nBlocks);
-
-	m_pBlocks[m_cBlock] = pBlock;
-	m_Sizes[m_cBlock] = Size;
-
-	return m_cBlock++;
-}
-
-int CFastISBuilder::AddBlock(CIndexedSet *pisBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-   CIndexedSet__GetRawData(pisBlock, &pData, &dataSize);
-
-	return AddBlock(pData, dataSize);
-}
-
-int CFastISBuilder::AddBlock(CUnindexedSet *pusBlock)
-{
-   void     *pData;
-   DWORD    dataSize;
-   CUnindexedSet__GetRawData(pusBlock, &pData, &dataSize);
-
-	return AddBlock(pData, dataSize);
-}
-
-#endif

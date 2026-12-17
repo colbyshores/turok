@@ -6,76 +6,14 @@
 
 //#include "ai.h"
 
-#ifndef WIN32
 #include "tengine.h"
-#endif
 
 #include "romstruc.h"
 #include "scaling.h"
 #include "aistruc.h"
 
-#ifdef WIN32
-#define RANDOM(n) (rand()%n)
-#define ANGLE_PI			3.14159265358979323846
-#define ANGLE_DTOR(deg)	(deg*(ANGLE_PI/180))
-#endif
-
 // CEnemyAttributes
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-
-void CEnemyAttributes__TakeFromVariation(CEnemyAttributes *pThis, CVariation *pSource)
-{
-	pThis->m_SightRadius			= ORDERBYTES(pSource->m_ea.m_SightRadius*SCALING_FACTOR
-														*pSource->m_ea.m_SightRadius*SCALING_FACTOR);
-	pThis->m_SightAngle			= ORDERBYTES(pSource->m_ea.m_SightAngle);	
-	pThis->m_QuietRadius			= ORDERBYTES(pSource->m_ea.m_QuietRadius*SCALING_FACTOR
-														*pSource->m_ea.m_QuietRadius*SCALING_FACTOR);
-	pThis->m_LoudRadius			= ORDERBYTES(pSource->m_ea.m_LoudRadius*SCALING_FACTOR
-														*pSource->m_ea.m_LoudRadius*SCALING_FACTOR);
-	pThis->m_ProjectileRadius	= ORDERBYTES(pSource->m_ea.m_ProjectileRadius*SCALING_FACTOR
-														*pSource->m_ea.m_ProjectileRadius*SCALING_FACTOR);
-	pThis->m_LeashRadius	      = ORDERBYTES(pSource->m_ea.m_LeashRadius*SCALING_FACTOR
-														*pSource->m_ea.m_LeashRadius*SCALING_FACTOR);
-
-	// NOT SQUARED!
-	pThis->m_CollisionRadius		= ORDERBYTES(pSource->m_ea.m_CollisionRadius*SCALING_FACTOR);
-	pThis->m_CollisionWallRadius	= ORDERBYTES(pSource->m_ea.m_CollisionWallRadius*SCALING_FACTOR);
-	pThis->m_CollisionHeight		= ORDERBYTES(pSource->m_ea.m_CollisionHeight*SCALING_FACTOR);
-	pThis->m_DeadHeight				= ORDERBYTES(pSource->m_ea.m_DeadHeight*SCALING_FACTOR);
-											
-	pThis->m_AttackRadius			= ORDERBYTES(pSource->m_ea.m_AttackRadius*SCALING_FACTOR
-															*pSource->m_ea.m_AttackRadius*SCALING_FACTOR);
-
-	// if random resurrection and regeneration are set, only do regeneration
-	DWORD dwTemp = pSource->m_ea.m_dwTypeFlags;
-	if ((dwTemp & AI_TYPE_RANDOMRESURRECTION) && pSource->m_ea.m_Regenerate)
-		dwTemp &= ~AI_TYPE_RANDOMRESURRECTION;
-
-	pThis->m_dwTypeFlags				= ORDERBYTES(dwTemp);	
-	pThis->m_dwTypeFlags2			= ORDERBYTES(pSource->m_ea.m_dwTypeFlags2);	
-	pThis->m_wTypeFlags3				= ORDERBYTES(pSource->m_ea.m_wTypeFlags3);
-	
-
-	pThis->m_dwSpecies				= ORDERBYTES(pSource->m_ea.m_dwSpecies);	
-	pThis->m_StartHealth				= ORDERBYTES(pSource->m_ea.m_StartHealth);
-	pThis->m_Id							= ORDERBYTES(pSource->m_ea.m_Id);
-	pThis->m_DeathId					= ORDERBYTES(pSource->m_ea.m_DeathId);
-	pThis->m_Regenerate				= ORDERBYTES(pSource->m_ea.m_Regenerate);
-	pThis->m_AttackStyle				= pSource->m_ea.m_AttackStyle;
-	pThis->m_Aggression				= pSource->m_ea.m_Aggression;
-	pThis->m_InteractiveAnim		= pSource->m_ea.m_InteractiveAnim;
-	pThis->m_InteractiveAnimDelay	= ORDERBYTES(pSource->m_ea.m_InteractiveAnimDelay);
-	pThis->m_FlyingHeight			= ORDERBYTES(pSource->m_ea.m_FlyingHeight*SCALING_FACTOR);
-
-	pThis->m_nModel					= pSource->m_ea.m_nModel;
-	pThis->m_nTexture					= pSource->m_ea.m_nTexture;
-
-	pThis->unused1 = 0;
-}
-
-#endif
 
 void CEnemyAttributes__SetDefaults(CEnemyAttributes *pThis)
 {
@@ -111,7 +49,6 @@ void CEnemyAttributes__SetDefaults(CEnemyAttributes *pThis)
 
 // CAIDynamic
 /////////////////////////////////////////////////////////////////////////////
-#ifndef WIN32
 
 void CAIDynamic__Reset(CAIDynamic *pThis, CEnemyAttributes *pEA, CVector3 vStartPos, struct CGameObjectInstance_t *pInstance)
 {
@@ -437,7 +374,6 @@ void CAIDynamic__SetHealth(CAIDynamic *pThis, CEnemyAttributes *pEA, int nTypeFl
 			break;
 	}
 }
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 

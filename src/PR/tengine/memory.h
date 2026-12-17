@@ -5,14 +5,7 @@
 
 #include <stddef.h>
 
-#ifndef WIN32
 #include "defs.h"
-#endif
-
-#ifdef WIN32
-// don't fuss when functions are automatically made inline
-#pragma warning(disable : 4711)
-#endif
 
 /*****************************************************************************
  *
@@ -87,20 +80,12 @@ void PrintLowestFree();
 // Overloaded memory functions
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-#define ALLOC(size) (new BYTE[size])
-#define ALLOCTOP(size) (new BYTE[size])
-#define DEALLOC(ptr) (delete [] (BYTE*)ptr)
-#else
 #define ALLOC(size) i3D_malloc(size)
 #define ALLOCTOP(size) i3D_mallocTop(size)
 #define DEALLOC(ptr) i3D_free(ptr)
-#endif
 
-#ifndef WIN32
 void r_memcpy(void *pDest, void *pSrc, int Count);
 void memset(void *pDest, BYTE Val, int Count);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 

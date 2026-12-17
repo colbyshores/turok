@@ -4,13 +4,6 @@
 //	ADPCM.H
 //*****************************************************************************
 
-#ifdef WIN32
-// don't fuss when int's are converted to FLOAT's
-#pragma warning(disable : 4244)
-// don't fuss when functions are automatically made inline
-#pragma warning(disable : 4711)
-#endif
-
 /*
 #define	DEBUG	1
 
@@ -25,15 +18,6 @@
 #define	FALSE	0
 #define	TRUE	1
 */
-
-#ifdef WIN32
-typedef	unsigned char	u8 ;
-typedef unsigned short	u16 ;
-typedef unsigned long	u32 ;
-typedef signed char		s8 ;
-typedef signed short	s16 ;
-typedef signed long		s32 ;
-#endif
 
 //*****************************************************************************
 //	Defines

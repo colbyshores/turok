@@ -310,9 +310,6 @@ void CHashTable__GetNextAssoc(CHashTable *pThis, HASHPOS *prNextPosition, void *
 	}
 
 	// find next association
-#ifdef WIN32
-	ASSERT(AfxIsValidAddress(pAssocRet, sizeof(CAssoc)));
-#endif
 	if ((pAssocNext = pAssocRet->pNext) == NULL)
 	{
 		// go to next bucket

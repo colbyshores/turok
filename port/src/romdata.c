@@ -3,8 +3,7 @@
  * Turok locates every asset by walking a self-describing CIndexedSet directory anchored at
  * _staticSegmentRomStart (see scene.c / cart.c). The game hands (u32)base+offset to osPiStartDma as a
  * "device address". The cart data blob is loaded into the _staticSegmentRomStart buffer
- * (turok_runtime.c), so those device addresses are valid host pointers and romPiRead is a memcpy, like
- * cart.c's #ifdef WIN32 path (`memcpy(pData, (void*)addr, len)`).
+ * (turok_runtime.c), so those device addresses are valid host pointers and romPiRead is a memcpy.
  *
  * Path B (the default): the retail v1.2 blob read from the ROM (turokRomPath). Path A: the source tree's
  * own matched dev cartdata.dat, or TUROK_CARTDATA=<path>, used when no ROM is found.
@@ -171,7 +170,7 @@ int romdataInit(void)
 }
 
 /* The single PI/DMA read seam. devAddr is base+offset into the loaded blob, already a host pointer
- * (32-bit pointers); copy nbytes to dst. Mirrors cart.c's WIN32 memcpy. */
+ * (32-bit pointers); copy nbytes to dst. */
 extern u8 _staticSegmentRomEnd[];
 static int s_dma_calls = 0;
 void romPiRead(void *dst, u32 devAddr, u32 nbytes)

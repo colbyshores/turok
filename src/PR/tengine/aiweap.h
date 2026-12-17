@@ -10,28 +10,12 @@
 #include "ai.h"
 #include "aistand.h"
 
-#ifdef WIN32
-#include "..\objinst.h"
-#endif
-
-#ifdef WIN32
-#include "..\romstruc.h"
-#include "..\scaling.h"
-#else
 #include "romstruc.h"
 #include "tengine.h"
 #include "scaling.h"
-#endif
-
-#ifdef WIN32
-#define ANGLE_PI			3.14159265358979323846f
-#define ANGLE_DTOR(deg)	(deg*(ANGLE_PI/180))
-#endif
 
 
-#ifndef WIN32
 #include "tmove.h"
-#endif
 
 
 

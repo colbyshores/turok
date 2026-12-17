@@ -8,14 +8,6 @@
 #include "hash.h"
 #include "memory.h"
 
-#ifdef WIN32
-#include "utils.h"
-// don't fuss for singed - unsigned conversions
-#pragma warning(disable : 4018)
-// don't fuss when functions are automatically made inline
-#pragma warning(disable : 4711)
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 
 // preallocated cache and notify entries
@@ -51,13 +43,10 @@
 		(((a) >> 8) & 0x0000ff00) | 		\
 		((unsigned long)(a) >>24) )
 
-#ifdef WIN32
-//#define ORDERBYTES(data) SWAP_U32(data)
-#define ORDERBYTES(data) RevBytes(data)            /* their PC tools: C++ overloaded per type */
-#elif defined(PLATFORM_PORT)
+#if defined(PLATFORM_PORT)
 /* PORT endianness (CLAUDE.md §2): little-endian host reading big-endian ROM data — every
- * ORDERBYTES read must byte-swap (the N64 path is a no-op, being natively big-endian). Their
- * WIN32 tools used a C++ overloaded RevBytes; the C port replaces it with a TYPE-GENERIC swap.
+ * ORDERBYTES read must byte-swap (the N64 path is a no-op, being natively big-endian). It is a
+ * TYPE-GENERIC swap.
  *
  * Dispatch by SIZE via __builtin_choose_expr (whose UN-chosen branch is not type-checked) so
  * 4- and 2-byte scalars (u32/s32/float, u16/s16) swap in a type-preserving union, while larger
@@ -102,11 +91,7 @@ typedef struct CStreamSet_t
 void		CStreamSet__Construct(CStreamSet *pThis);
 void		CStreamSet__ConstructFromRawData(CStreamSet *pThis,
 														void *pData, BOOL AutoDeleteData /*=FALSE*/);
-#ifdef WIN32
-#define 	CStreamSet__Destruct(pThis) if ((pThis)->m_pData && (pThis)->m_AutoDeleteData) DEALLOC((pThis)->m_pData)
-#else
 #define 	CStreamSet__Destruct(pThis)
-#endif
 
 void 		CStreamSet__AddBlock(CStreamSet *pThis, const void *pBlock, const DWORD Size);
 void		CStreamSet__AddBlockBYTE(CStreamSet *pThis, BYTE bData);
@@ -149,11 +134,7 @@ void		CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 															void *pData, BOOL AutoDeleteData /*=FALSE*/);
 void		CUnindexedSet__ConstructWithAllocatedBlock(CUnindexedSet *pThis,
 																	 void *pData, int BlockSize, int BlockCount, BOOL AutoDeleteData /*=FALSE*/);
-#ifdef WIN32
-#define 	CUnindexedSet__Destruct(pThis) if ((pThis)->m_pData && (pThis)->m_AutoDeleteData) DEALLOC((pThis)->m_pData)
-#else
 #define	CUnindexedSet__Destruct(pThis)
-#endif
 
 void		CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCount);
 
@@ -176,12 +157,6 @@ void* 	CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize);
 // storage
 void 		CUnindexedSet__GetRawData(CUnindexedSet *pThis, void **ppData, DWORD *pSize);
 void 		CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
-#ifdef WIN32
-BOOL 		CUnindexedSet__WriteToFile(CUnindexedSet *pThis, const char *FileName);
-BOOL 		CUnindexedSet__ReadFromFile(CUnindexedSet *pThis, const char *FileName);
-BOOL		CUnindexedSet__Interleave(CUnindexedSet *pThis);
-BOOL		CUnindexedSet__Deinterleave(CUnindexedSet *pThis);
-#endif
 void		CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL CopyBack);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -212,11 +187,7 @@ typedef struct CIndexedSet_t
 
 void		   CIndexedSet__Construct(CIndexedSet *pThis);
 void		   CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
-#ifdef WIN32
-#define		CIndexedSet__Destruct(pThis) if ((pThis)->m_pData && (pThis)->m_AutoDeleteData) DEALLOC((pThis)->m_pData)
-#else
 #define		CIndexedSet__Destruct(pThis)
-#endif
 
 int 		   CIndexedSet__AddBlockDWORD(CIndexedSet *pThis, DWORD dwData);
 int         CIndexedSet__AddBlockSS(CIndexedSet *pThis, CStreamSet *ssBlock);
@@ -252,10 +223,6 @@ DWORD 	   CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DW
 void 		   CIndexedSet__GetRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize);
 void 		   CIndexedSet__AttatchRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
 void			CIndexedSet__DetatchRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize);
-#ifdef WIN32
-BOOL 		   CIndexedSet__WriteToFile(CIndexedSet *pThis, const char *FileName);
-BOOL 		   CIndexedSet__ReadFromFile(CIndexedSet *pThis, const char *FileName);
-#endif
 /////////////////////////////////////////////////////////////////////////////
 
 #define CACHE_BLOCK_VERSION_MASK			0xc0000000
@@ -404,32 +371,6 @@ DWORD		CMP_GetDecompressedSize(void *pCompressedData);
 BOOL		CMP_DecompressData(void *pCompressedData, void *pOutputBuffer);
 
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-
-class CFastISBuilder
-{
-// Construction
-public:
-	CFastISBuilder(int nBlocks);
-	~CFastISBuilder();
-
-// Operations
-public:
-	int AddBlock(void *pBlock, DWORD Size);
-	int AddBlock(CIndexedSet *pisBlock);
-	int AddBlock(CUnindexedSet *pusBlock);
-
-	void AddTo(CIndexedSet *pisDest);
-
-// Data members
-protected:
-	int				m_cBlock, m_nBlocks;
-	DWORD				*m_Sizes;
-	void				**m_pBlocks;
-};
-
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_CART

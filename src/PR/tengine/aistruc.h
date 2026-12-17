@@ -5,24 +5,9 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-#include "graphic.h"
-#else
 #include "graphu64.h"
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
-
-#ifdef WIN32
-
-// don't fuss when functions are automatically made inline
-#pragma warning(disable : 4711)
-
-// forward declarations
-class CObjectInstance;
-class CVariation;
-
-#endif
 
 struct CGameObjectInstance_t;
 struct CGameRegion_t;
@@ -1282,11 +1267,9 @@ struct CGameRegion_t;
 #define	AI_EVADE_FACETUROK		4				// ai now turns towards turok
 
 // fading in/out time
-#ifndef WIN32
 #define	APPEARANCE_LENGTH			(0.5f*FRAME_FPS)
 #define	APPEARANCEWHITE_LENGTH	(1.2f*FRAME_FPS)
 #define	MELT_LENGTH					(4.0f*FRAME_FPS)
-#endif
 
 // knife & tomahawk attack types
 #define	AI_KNIFE_LEFT_ATTACK				0
@@ -1356,9 +1339,6 @@ typedef struct CEnemyAttributes_t
 // CEnemyAttributes operations
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef WIN32
-void		CEnemyAttributes__TakeFromVariation(CEnemyAttributes *pThis, CVariation *pSource);
-#endif
 void		CEnemyAttributes__SetDefaults(CEnemyAttributes *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1413,9 +1393,6 @@ void		CAIDynamic__RandomizeHuman(CAIDynamic *pThis, CEnemyAttributes *pEA, struc
 /*
 typedef struct AIinstance_t
 {
-//#ifdef WIN32
-//	CObjectInstance  *pInstance;					// pointer to instance in editor
-//#endif
 	CVector3				m_vPos;
 	float					m_RotY,
 							m_EvadeAngle;

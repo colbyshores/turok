@@ -14,11 +14,6 @@
 #define	SCALING_PLAYER_SCALE					0.02f
 #define	SCALING_SIMPLE_SCALE					1.0f
 
-#ifdef WIN32
-#define 	SCREEN_WD								320
-#define 	SCREEN_HT								240
-#endif
-
 #define	DEFAULT_FOG_THICKNESS				0.8f
 #define	DEFAULT_FIELD_OF_VIEW				47.5f
 #define	FIELD_OF_VIEW_ANGLE(fov, aspect)	((fov)*(aspect))

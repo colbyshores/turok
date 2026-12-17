@@ -29,10 +29,10 @@
 #define MAX_LEN_M2      255
 #define MAX_RAW_M2      72
 
-/* PLATFORM_PORT is little-endian like WIN32, so it needs the byte-swapping versions: the RNC
- * data (sizes, words) is big-endian, and a no-op here makes InitUnpack compute a multi-GB
+/* The port hosts are little-endian, so they need the byte-swapping versions: the RNC data
+ * (sizes, words) is big-endian, and a no-op here makes InitUnpack compute a multi-GB
  * OutputEnd → the decompressor overruns the output buffer and segfaults. */
-#if defined(WIN32) || defined(PLATFORM_PORT)
+#if defined(PLATFORM_PORT)
 
 #define BIGENDIANW(n)           (((n&0xFF)<<8)+((n&0xFF00)>>8))
 #define BIGENDIANL(n)           ((BIGENDIANW(n)<<16)+BIGENDIANW((n>>16)))
@@ -52,11 +52,10 @@
 //typedef unsigned short WORD;        // 16-bits
 typedef unsigned long  ULONG;        // 32-bits
 
-/* PORT: the RNC (Rob Northen ProPack) types below were gated WIN32-only, but the
- * runtime decompressor (UnpackRNC / Propack_UnpackM2, RNC method 2 = Huffman) lives
- * in unpack.c/huffman.c and is needed on the host to decode the cart's RNC assets.
- * Widen the guard to the port build so they compile off-Windows. */
-#if defined(WIN32) || defined(PLATFORM_PORT)
+/* The RNC (Rob Northen ProPack) types below serve the runtime decompressor (UnpackRNC /
+ * Propack_UnpackM2, RNC method 2 = Huffman) in unpack.c/huffman.c, which decodes the cart's
+ * RNC assets on the host. */
+#if defined(PLATFORM_PORT)
 
 typedef struct rncfile {
     BYTE Id[3];
