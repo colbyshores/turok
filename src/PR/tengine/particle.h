@@ -117,6 +117,10 @@ void			CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSo
 void			CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pParticle);
 void			CParticleSystem__DeallocateAllParticles(CParticleSystem *pThis);
 void			CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP);
+#ifdef PLATFORM_PORT
+void			CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat);
+void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP);
+#endif
 void			CParticleSystem__DetonateGrenade(CParticleSystem *pThis);
 void			CParticleSystem__DetonateAllGrenades(CParticleSystem *pThis);
 

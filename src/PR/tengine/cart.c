@@ -600,10 +600,10 @@ BOOL CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress)
 #ifdef PLATFORM_PORT
 BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock */
 
-/* FAR STORE: blocks for the render-only far draws (CGameObjectInstance__DrawStill).
+/* FAR STORE: blocks for the render-only far draws (CGameObjectInstance__DrawStill, the far emitter billboards).
  * They run with g_cartPeekOnly set so that nothing in the cart cache changes, and a block that is not resident
  * used to leave them undrawn. A far object is usually not resident on the first approach (its model and texture
- * sets are loaded when it is first drawn near), so far enemies still popped in there.
+ * sets are loaded when it is first drawn near), so far enemies and torch flames still popped in there.
  * A peeked block that is not resident is built here instead: copied from the cart image in RAM (CART_ROM_BYTES,
  * as the DMA would copy it) into the heap, and decompressed by the requester's own callback, exactly as
  * CCartCache__BlockReceived does it. Its entry has no owner (m_pOwner NULL): it is in no cache list or hash table,
@@ -738,7 +738,7 @@ void CCartCache__RequestBlock(CCartCache *pThis,
       retrieve = TRUE;
 
 #ifdef PLATFORM_PORT
-	/* PEEK (the render-only far draws: CGameObjectInstance__DrawStill): hand out a block if it is
+	/* PEEK (the render-only far draws: CGameObjectInstance__DrawStill, the far emitters): hand out a block if it is
 	 * already resident at the requested length, and change nothing: no age or LRU move, no allocation (so no
 	 * discard), no notify callback. The cache's eviction order, and so every later load the game makes, stays
 	 * exactly what it would have been without the draw. A miss is served by the far store (outside the cache), or

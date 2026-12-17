@@ -2936,6 +2936,9 @@ void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
 
 	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
+#ifdef PLATFORM_PORT
+	CParticleSystem__DrawFarEmitters(&pThis->m_ParticleSystem, ppDLP);	/* split policy: the flames of far emitters */
+#endif
 }
 
 #ifdef SCENE_HOST_DIAG
@@ -4396,6 +4399,9 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						 && CViewVolume__IsOverlappingBounds(&GetApp()->visual_view_volume, &pInstV->m_Bounds)
 						 && CScene__IsActive(pThis, pInstV))
 					{
+						/* an emitter beyond the anim rect sends no events, so its flame does not exist: draw a still one */
+						if ((pInstV->m_dwFlags & STATIC_INSTANCE_HASEVENTS) && !CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pInstV->m_Bounds))
+							CParticleSystem__FarEmitterConsider(pInstV);
 						/* Translucent far scenery shares the 64-entry transparent list with the animated actors, which
 						 * are queued LATER (CScene__DrawInstances runs after this function). Leave
 						 * TUROK_FAR_TRANSP_RESERVE entries for them and for the near statics' overflow: a far

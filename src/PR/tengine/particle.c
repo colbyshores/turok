@@ -1839,6 +1839,244 @@ static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache
 	pParticle->m_cAnimFrame = cAnimFrame;
 	pParticle->m_nRandomFrame = nRandomFrame;
 }
+
+/* FAR EMITTERS (split policy, draw distance above 1x). A static instance with events (a torch, a brazier, steam,
+ * foam) spawns its particles only while it overlaps the anim rect (it is on the static-events list), and a particle
+ * dies when it leaves the rect. Beyond the rect the flame does not exist, so the scenery band drew the torch without
+ * it and the flame popped in at the anim rect, well in front of the pushed-back fog. Each such emitter in the visual
+ * frustum gets one billboard per particle effect its events spawn, built from the effect definition the way
+ * CParticleSystem__CreateParticle builds a particle but with the mean in place of every random draw, at the point
+ * the event fires, cycling through the particle's life so an animated flame still flickers.
+ *
+ * Game state is unchanged by construction: no particle is allocated, the RNG is not drawn, and only render state
+ * is written (the scratch particle, the particle texture memo). The static's event table is read in place from the
+ * cart image (CART_ROM_BYTES: the object index and the static events are raw blocks), so the cache is not asked for
+ * them, and the texture set is only PEEKED (g_cartPeekOnly, see CGameObjectInstance__DrawStill): the resident one, or else
+ * the far store's (cart.c CCartCache__FarStoreBlock), so a flame that has not been near yet still draws.
+ * Nearest emitters first, at most FAREMIT_MAX_EMITTERS of them and FAREMIT_MAX_SPRITES billboards a frame.
+ * The emitters are copied when the scenery band finds them (CParticleSystem__FarEmitterConsider) because a static
+ * lives in its grid section's cache block, and they are drawn after the live particles, in the same state. */
+#define FAREMIT_MAX_EMITTERS	12		/* emitters per frame, nearest first */
+#define FAREMIT_MAX_SPRITES	16		/* billboards per frame: one quad each */
+
+typedef struct
+{
+	ROMAddress		*rpObjectIndex;
+	Mtx				mOrientation;
+	CGameRegion		*pRegion;
+	float			d2;
+} CFarEmitter;
+
+static struct
+{
+	DWORD			frame;		/* frame_number the list was collected on */
+	int				n;
+	CFarEmitter		a[FAREMIT_MAX_EMITTERS];
+} s_farEmit;
+
+/* The particle type a static event spawns, -1 for an event that spawns none. AI_SEvent_GenericN spawns
+ * PARTICLE_TYPE_GENERICN; both id ranges come in runs of consecutive ids, and these are the runs the two share
+ * (tools/test_far_emitter_types.py checks them against the headers and the handlers in ai.c). */
+static int CParticle__StaticEventType(int nEvent)
+{
+	static const struct { short ev1, evN, type1; } runs[] =
+	{
+		{ AI_SEVENT_GENERIC1,	AI_SEVENT_GENERIC30,	PARTICLE_TYPE_GENERIC1		},
+		{ AI_SEVENT_GENERIC31,	AI_SEVENT_GENERIC100,	PARTICLE_TYPE_GENERIC31		},
+		{ AI_SEVENT_GENERIC101,	AI_SEVENT_GENERIC160,	PARTICLE_TYPE_GENERIC101	},
+		{ AI_SEVENT_GENERIC161,	AI_SEVENT_GENERIC200,	PARTICLE_TYPE_GENERIC161	},
+		{ AI_SEVENT_GENERIC201,	AI_SEVENT_GENERIC260,	PARTICLE_TYPE_GENERIC201	},
+	};
+	int c;
+
+	if (nEvent == AI_SEVENT_WATER_FOAM)
+		return PARTICLE_TYPE_WATER_FOAM;
+	if (nEvent == AI_SEVENT_WATER_STEAM)
+		return PARTICLE_TYPE_WATER_STEAM;
+	for (c=0; c<(int) (sizeof(runs)/sizeof(runs[0])); c++)
+		if (nEvent >= runs[c].ev1 && nEvent <= runs[c].evN)
+			return runs[c].type1 + (nEvent - runs[c].ev1);
+	return -1;
+}
+
+/* Called by the scenery band of CScene__DrawEnvironment for an active static with events that is in the visual
+ * frustum but outside the anim rect. Keeps the nearest FAREMIT_MAX_EMITTERS of the frame. */
+void CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat)
+{
+	CVector3	*pvEye = &GetApp()->m_vTCorners[0];
+	float		dx, dz, d2;
+	int			c;
+
+	if (s_farEmit.frame != frame_number)
+	{
+		s_farEmit.frame = frame_number;
+		s_farEmit.n = 0;
+	}
+	dx = 0.5f*(pStat->m_Bounds.m_vMin.x + pStat->m_Bounds.m_vMax.x) - pvEye->x;
+	dz = 0.5f*(pStat->m_Bounds.m_vMin.z + pStat->m_Bounds.m_vMax.z) - pvEye->z;
+	d2 = dx*dx + dz*dz;
+	if (s_farEmit.n == FAREMIT_MAX_EMITTERS && !(d2 < s_farEmit.a[FAREMIT_MAX_EMITTERS-1].d2))
+		return;
+	c = (s_farEmit.n < FAREMIT_MAX_EMITTERS) ? s_farEmit.n++ : FAREMIT_MAX_EMITTERS-1;
+	for (; c > 0 && d2 < s_farEmit.a[c-1].d2; c--)
+		s_farEmit.a[c] = s_farEmit.a[c-1];
+	s_farEmit.a[c].rpObjectIndex = pStat->m_rpObjectIndexAddress;
+	s_farEmit.a[c].mOrientation = pStat->m_mOrientation;
+	s_farEmit.a[c].pRegion = pStat->ih.m_pCurrentRegion;
+	s_farEmit.a[c].d2 = d2;
+}
+
+/* Build the still particle an effect would spawn at vPos, with the mean of each random term; FALSE when the effect
+ * would not be spawned by a far static (near-only, blood or impact effects, and ground or wall alignment, which
+ * need an edge) or spawns nothing on average. nPhase picks the point of its life cycle. */
+static BOOL CParticle__BuildFar(CParticle *pThis, CROMParticleEffect *pEffect, int nType,
+										  CIndexedSet *pisTextureSetsIndex, ROMAddress *rpTextureSets,
+										  CVector3 *pvPos, CGameRegion *pRegion, DWORD nPhase)
+{
+	int		alignment, nFrames, nRandom, nMin, nMax, n, nSum, cFrame;
+	float	coverage;
+
+	if (pEffect->m_dwFlags & (PARTICLE_BEHAVIOR_PLAYONLYWHENNEAR | PARTICLE_BEHAVIOR_BLOODEFFECT | PARTICLE_BEHAVIOR_IMPACTEFFECT))
+		return FALSE;
+	switch (pEffect->m_Alignment)
+	{
+		case PARTICLE_ALIGN_YAXIS:	alignment = PARTICLE_SCREENY;	break;
+		case PARTICLE_ALIGN_SCREEN:	alignment = PARTICLE_SCREEN;	break;
+		case PARTICLE_ALIGN_UP:		alignment = PARTICLE_UP;		break;
+		case PARTICLE_ALIGN_AUTO:	alignment = PARTICLE_NOEDGE;	break;	/* a static spawns with no edge (AI_DoParticle) */
+		default:					return FALSE;
+	}
+	if (pEffect->m_WallBehavior == INTERSECT_BEHAVIOR_IGNORE)
+		pRegion = NULL;
+	else if (!pRegion && alignment == PARTICLE_UP)
+		return FALSE;	/* the orientation build reads the ground height under it */
+
+	/* Particles per event, averaged over the uniform count the RNG would pick (CParticle__GetRandom). An event fires
+	 * about once a frame, so a particle that lives nFrames is on screen about mean*nFrames times over: one billboard
+	 * at full alpha when that is 1 or more (once at most for a create-once effect), fainter for a sparse effect. */
+	nRandom = pEffect->m_nParticleRandom;
+	nMin = pEffect->m_nParticles + ((nRandom < 0) ? nRandom : 0);
+	nMax = pEffect->m_nParticles + ((nRandom > 0) ? nRandom : 0);
+	for (n=nMin, nSum=0; n<=nMax; n++)
+		nSum += (n > 0) ? n : 0;
+	nFrames = pEffect->m_nParticleFrames + pEffect->m_nParticleFrameRandom/2;
+	if (!nSum || nFrames < 1)
+		return FALSE;
+	coverage = (float) nSum/(float) (nMax - nMin + 1);
+	if (!(pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CREATEONCE))
+		coverage *= nFrames;
+
+	memset(pThis, 0, sizeof(*pThis));
+	CTextureLoader__ConstructFromIndex(&pThis->m_TextureLoader, pisTextureSetsIndex, rpTextureSets, pEffect->m_nTextureSet);
+	pThis->ah.ih.m_Type = I_PARTICLE;
+	pThis->ah.ih.m_nObjType = nType;
+	pThis->ah.ih.m_pCurrentRegion = pRegion;
+	pThis->ah.ih.m_vPos.x = pvPos->x + SF2FLOAT(pEffect->m_PosX) + 0.5f*SF2FLOAT(pEffect->m_PosRandomX);
+	pThis->ah.ih.m_vPos.y = pvPos->y + SF2FLOAT(pEffect->m_PosY) + 0.5f*SF2FLOAT(pEffect->m_PosRandomY);
+	pThis->ah.ih.m_vPos.z = pvPos->z + SF2FLOAT(pEffect->m_PosZ) + 0.5f*SF2FLOAT(pEffect->m_PosRandomZ);
+	pThis->m_pEffect = pEffect;
+	pThis->m_Alignment = alignment;
+	pThis->m_nFrames = nFrames;
+	pThis->m_FPS = pEffect->m_FPS;
+	pThis->m_nRandomFrame = -1;
+	pThis->m_AlphaScaler = (UINT8) (255.0f*min(1.0f, coverage));
+	pThis->m_Size = SF2FLOAT(pEffect->m_Size) + 0.5f*SF2FLOAT(pEffect->m_SizeRandom);
+	pThis->m_SizeScaler = SF2FLOAT(pEffect->m_Scaler) + 0.5f*SF2FLOAT(pEffect->m_ScalerRandom);
+	pThis->m_Rotation = SF2FLOAT(pEffect->m_Rotation) + 0.5f*SF2FLOAT(pEffect->m_RotationRandom);
+	memcpy(pThis->m_WhiteColor, pEffect->m_WhiteColor, sizeof(pThis->m_WhiteColor));
+	memcpy(pThis->m_BlackColor, pEffect->m_BlackColor, sizeof(pThis->m_BlackColor));
+
+	/* Its life frame and the size CParticle__Advance grows it to by then (one frame a step). */
+	cFrame = (int) (nPhase % (DWORD) nFrames);
+	pThis->m_cFrame = (float) cFrame;
+	pThis->m_cFramePos = cFrame*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
+	for (n=0; n<cFrame; n++)
+	{
+		if (pEffect->m_dwFlags & PARTICLE_BEHAVIOR_SCALELINEAR)
+			pThis->m_Size = min(400*SCALING_FACTOR, pThis->m_Size + pThis->m_SizeScaler*SCALING_FACTOR);
+		else
+			pThis->m_Size = min(400*SCALING_FACTOR, pThis->m_Size*pThis->m_SizeScaler);
+	}
+	return pThis->m_Size > 0;
+}
+
+/* After CParticleSystem__Draw (CScene__DrawParticles): the billboards of this frame's far emitters (see FAR EMITTERS
+ * above), in the particle draw state that function sets up, set up again here (the same values) because there may
+ * have been no live particle to draw. */
+void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
+{
+	static CParticle	s_far;		/* scratch: CParticle__Draw takes a particle */
+	CFarEmitter			*pFar;
+	CIndexedSet			isParticleEffects, isTextureSetsIndex, isObjectIndex;
+	CUnindexedSet		usTypes, usParticles, usEvents;
+	CROMParticleEffect	*effects;
+	CROMEventEntry		*events;
+	ROMAddress			*rpEvents, *rpTextureSets;
+	DWORD				*types, eventsSize;
+	CMtxF				mfOrient;
+	CVector3			vOffset, vWorld;
+	int					cEmitter, cEvent, nEvents, nEffects, nType, cEffect, first, last, nSprites = 0;
+
+	if (s_farEmit.frame != frame_number || !s_farEmit.n || !(pThis->m_pceParticleEffects && pThis->m_pceTextureSetsIndex))
+		return;
+
+	s_partMemo.pCache = NULL;
+	CQuatern__ToMatrix(&GetApp()->m_qViewAlignNoZ, mf_particle_facescreen);
+	CMtxF__RotateY(mf_particle_facescreen_yaxis, GetApp()->m_RotY);
+	turok_native_walk_geometry_mode((uint32_t) (G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN), 0u);
+
+	/* GetDataPtr: reading the two resident tables is not an access (no age, no LRU move) */
+	CIndexedSet__ConstructFromRawData(&isParticleEffects, CCacheEntry__GetDataPtr(pThis->m_pceParticleEffects), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usTypes, CIndexedSet__GetBlock(&isParticleEffects, CART_PARTICLEEFFECTS_usTypes), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usParticles, CIndexedSet__GetBlock(&isParticleEffects, CART_PARTICLEEFFECTS_usParticles), FALSE);
+	types = CUnindexedSet__GetBasePtr(&usTypes);
+	nEffects = CUnindexedSet__GetBlockCount(&usTypes);
+	effects = (CROMParticleEffect*) CUnindexedSet__GetBasePtr(&usParticles);
+	CIndexedSet__ConstructFromRawData(&isTextureSetsIndex, CCacheEntry__GetDataPtr(pThis->m_pceTextureSetsIndex), FALSE);
+	rpTextureSets = CCacheEntry__GetRequestedAddress(pThis->m_pceTextureSetsIndex);
+
+	g_cartPeekOnly = TRUE;
+	for (cEmitter=0; cEmitter<s_farEmit.n && nSprites<FAREMIT_MAX_SPRITES; cEmitter++)
+	{
+		pFar = &s_farEmit.a[cEmitter];
+		CIndexedSet__ConstructFromRawData(&isObjectIndex, CART_ROM_BYTES(pFar->rpObjectIndex), FALSE);
+		rpEvents = CIndexedSet__GetROMAddressAndSize(&isObjectIndex, pFar->rpObjectIndex, CART_GRAPHOBJ_usStaticEvents, &eventsSize);
+		CUnindexedSet__ConstructFromRawData(&usEvents, CART_ROM_BYTES(rpEvents), FALSE);
+		events = (CROMEventEntry*) CUnindexedSet__GetBasePtr(&usEvents);
+		nEvents = CUnindexedSet__GetBlockCount(&usEvents);
+		CMtxF__FromMtx(mfOrient, pFar->mOrientation);
+
+		for (cEvent=0; cEvent<nEvents && nSprites<FAREMIT_MAX_SPRITES; cEvent++)
+		{
+			nType = CParticle__StaticEventType(ORDERBYTES(events[cEvent].m_nEvent));
+			if (nType < 0 || !BinaryRange(types, nEffects, nType, &first, &last))
+				continue;
+			/* where CGameStaticInstance__SendEvents fires it */
+			vOffset.x = ORDERBYTES(events[cEvent].m_vOffset.x);
+			vOffset.y = ORDERBYTES(events[cEvent].m_vOffset.y);
+			vOffset.z = ORDERBYTES(events[cEvent].m_vOffset.z);
+			CMtxF__VectorMult(mfOrient, &vOffset, &vWorld);
+			for (cEffect=first; cEffect<=last && nSprites<FAREMIT_MAX_SPRITES; cEffect++)
+			{
+				/* the phase is offset by the position so neighbouring torches do not flicker in step */
+				if (!CParticle__BuildFar(&s_far, &effects[cEffect], nType, &isTextureSetsIndex, rpTextureSets, &vWorld, pFar->pRegion,
+												 game_frame_number + (DWORD) ((int) vWorld.x*7 + (int) vWorld.z*13)))
+					continue;
+				CParticle__Draw(&s_far, ppDLP, pThis->m_pCache);
+				nSprites++;
+			}
+		}
+		CUnindexedSet__Destruct(&usEvents);
+		CIndexedSet__Destruct(&isObjectIndex);
+	}
+	g_cartPeekOnly = FALSE;
+	s_partMemo.pCache = NULL;	/* the memo may name a far store entry: never hand that to a live particle */
+
+	CIndexedSet__Destruct(&isTextureSetsIndex);
+	CUnindexedSet__Destruct(&usParticles);
+	CUnindexedSet__Destruct(&usTypes);
+	CIndexedSet__Destruct(&isParticleEffects);
+}
 #endif
 
 void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
