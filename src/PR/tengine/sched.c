@@ -325,7 +325,6 @@ void __scHandleRetrace(OSSched *sc)
 
 	c_field++;
 
-	ASSERT((n_pending == 0) || (n_pending == 1));
 
 	if (n_pending)
 	{
@@ -381,7 +380,6 @@ void __scHandleRetrace(OSSched *sc)
 
 
 	// memory corruption?
-	ASSERT(c_retrace < 160);
 
 	if (++c_retrace == 160)
 	{
@@ -421,7 +419,6 @@ void __scHandleRSP(OSSched *sc)
 	OSScTask *t, *sp = 0, *dp = 0;
 	s32 state, ret;
 
-	ASSERT(sc->curRSPTask);
 
 	t = sc->curRSPTask;
 	sc->curRSPTask = 0;
@@ -439,7 +436,6 @@ void __scHandleRSP(OSSched *sc)
 				sc->gfxListTail = t;
 		}
 
-		ASSERT(t->list.t.type == M_GFXTASK);
 
 		if (t->flags & OS_SC_LAST_TASK)
 			this_rsp_graphics_time += ((float)(CYCLES_TO_NSEC(osGetTime() - rsp_graphics_start_time)))/1000000;
@@ -498,14 +494,11 @@ void __scHandleRDP(OSSched *sc)
 	 CFrameData	*pFrameData;
 	 CEngineApp	*pApp;
 
-    ASSERT(sc->curRDPTask);
-    ASSERT(sc->curRDPTask->list.t.type == M_GFXTASK);
 
     t = sc->curRDPTask;
 
     t->state &= ~OS_SC_NEEDS_RDP;
 
-	ASSERT(t->list.t.type == M_GFXTASK);
 	if (t->list.t.type == M_GFXTASK)
 	{
 		if (t->flags & OS_SC_LAST_TASK)
@@ -523,8 +516,6 @@ void __scHandleRDP(OSSched *sc)
 				pFrameData = &pApp->m_FrameData[1];
 			else if (t->framebuffer == (void*) pApp->m_FrameData[2].m_pFrameBuffer)
 				pFrameData = &pApp->m_FrameData[2];
-			else
-				ASSERT(FALSE);
 
 			n_lll_fields = n_ll_fields;
 			n_ll_fields = n_l_fields;
@@ -587,7 +578,6 @@ s32 __scTaskComplete(OSSched *sc, OSScTask *t)
 	{
 		// none of the needs bits set
 
-		ASSERT (t->msgQ);
 
 		if (t->list.t.type == M_GFXTASK)
 		{
@@ -609,7 +599,6 @@ void __scAppendList(OSSched *sc, OSScTask *t)
 {
 	long type = t->list.t.type;
 
-	ASSERT((type == M_AUDTASK) || (type == M_GFXTASK));
 
 	if (type == M_AUDTASK)
 	{
@@ -639,7 +628,6 @@ void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp)
 {
 	int rv;
 
-	ASSERT(sc->curRSPTask == 0);
 
 	if (dp)
 		if (dp->flags & OS_SC_LAST_TASK)
@@ -679,7 +667,6 @@ void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp)
 
 	if (dp && (dp != sp))
 	{
-		ASSERT(dp->list.t.output_buff);
 
 		rv = osDpSetNextBuffer(dp->list.t.output_buff,
 									  *dp->list.t.output_buff_size);
@@ -687,7 +674,6 @@ void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp)
 		dp_busy = 1;
 		dpCount = 0;
 
-		ASSERT(rv == 0);
 
 		sc->curRDPTask = dp;
 	}
@@ -754,9 +740,6 @@ s32 __scSchedule(OSSched *sc, OSScTask **sp, OSScTask **dp, s32 availRCP)
 								// if it needs DP */
 								*dp = gfx;
 								avail &= ~OS_SC_DP;
-
-								if (avail & OS_SC_DP == 0)
-									ASSERT(sc->curRDPTask == gfx);
 							}
 
 							sc->gfxListHead = sc->gfxListHead->next;

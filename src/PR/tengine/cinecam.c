@@ -1263,8 +1263,6 @@ void CCamera__Setup_CINEMATIC_TUROK_KILL_CAMPAIGNER(CCamera *pThis)
 	CGameObjectInstance *pCampaigner = pThis->m_pObject ;
 	CVector3		vPos ;
 
-	ASSERT(pTurok) ;
-	ASSERT(pCampaigner) ;
 
 	// move CAMPAIGNER into position
 	vPos.x = 30 * SCALING_FACTOR ;

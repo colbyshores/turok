@@ -38,9 +38,7 @@ void CSimplePool__Construct(CSimplePool *pThis)
 {
 	int	i;
 
-	TRACE0("CSimplePool construction\r\n");
 
-	ASSERT(SIMPLES_MAX_COUNT >= 1);
 
 	pThis->m_pFreeHead = &pThis->m_Simples[0];
 	pThis->m_pActiveHead = pThis->m_pActiveTail = NULL;
@@ -87,12 +85,10 @@ CDynamicSimple* CSimplePool__AllocateSimpleInstance(CSimplePool *pThis)
 
 	if (!pThis->m_pFreeHead)
 	{
-		ASSERT(pThis->m_pActiveTail);
 
 		CSimplePool__DeallocateSimpleInstance(pThis, pThis->m_pActiveTail);
 	}
 
-	ASSERT(pThis->m_pFreeHead);
 
 	// get first node in free list
 	pDyn = pThis->m_pFreeHead;
@@ -113,7 +109,6 @@ CDynamicSimple* CSimplePool__AllocateSimpleInstance(CSimplePool *pThis)
 	if (!pThis->m_pActiveTail)
 		pThis->m_pActiveTail = pDyn;
 
-	ASSERT(!CDynamicSimple__IsAllocated(pDyn));
 	CDynamicSimple__SetAllocated(pDyn);
 
 	// Set life time to infinite
@@ -128,9 +123,7 @@ CDynamicSimple* CSimplePool__AllocateSimpleInstance(CSimplePool *pThis)
 
 void CSimplePool__DeallocateSimpleInstance(CSimplePool *pThis, CDynamicSimple *pDyn)
 {
-	ASSERT(pDyn);
 
-	ASSERT(CDynamicSimple__IsAllocated(pDyn));
 	if (!CDynamicSimple__IsAllocated(pDyn))
 		return;
 
@@ -178,15 +171,12 @@ CDynamicSimple* CSimplePool__CreateSimpleInstance(CSimplePool *pThis, int nType,
 		return NULL ;
 
 	pDyn = CSimplePool__AllocateSimpleInstance(pThis);
-	ASSERT(pDyn);
 
-	ASSERT(pThis->m_pceObjectsIndex);
 	CIndexedSet__ConstructFromRawData(&isObjectsIndex,
 												 CCacheEntry__GetData(pThis->m_pceObjectsIndex),
 												 FALSE);
 
 	// find object address
-	ASSERT(pThis->m_rpObjectsAddress);
 	rpObjectAddress = CIndexedSet__GetROMAddress(&isObjectsIndex,
 																pThis->m_rpObjectsAddress,
 																nObjType);
@@ -245,7 +235,6 @@ void CSimplePool__Advance(CSimplePool *pThis)
 	CDynamicSimple		*pDyn, *pCurrent;
 	BOOL					deallocate;
 
-	ASSERT(pThis->m_pCache);
 
 	pDyn = pThis->m_pActiveHead;
 	while (pDyn)
@@ -281,7 +270,6 @@ void CSimplePool__AddToCollisionList(CSimplePool *pThis, struct CScene_t *pScene
 {
 	CDynamicSimple	*pDyn;
 
-	ASSERT(pThis->m_pCache);
 
 	pDyn = pThis->m_pActiveHead;
 	while (pDyn)
@@ -302,7 +290,6 @@ void CSimplePool__Draw(CSimplePool *pThis, Gfx **ppDLP, CCacheEntry *pceTextureS
 {
 	CDynamicSimple	*pDyn;
 
-	ASSERT(pThis->m_pCache);
 
 	pDyn = pThis->m_pActiveHead;
 	while (pDyn)

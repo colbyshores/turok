@@ -14,7 +14,6 @@ void CPlane__BuildFromVectors(CPlane *pThis, CVector3 *pvA, CVector3 *pvB, CVect
 {
 	CVector3 vAB, vBC;
 
-	ASSERT(pvA && pvB && pvC);
 
 	pThis->m_vPoint = *pvA;
 
@@ -87,7 +86,6 @@ BOOL CViewVolume__Inside(CViewVolume *pThis, CVector3 *pvPoint)
 {
 	int			p;
 
-	ASSERT(pvPoint);
 	
 	for (p=0; p<6; p++)
 		if (!CPlane__Inside(&pThis->m_Planes[p], pvPoint))

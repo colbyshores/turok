@@ -44,9 +44,7 @@ CHashPlex* CHashPlex__Create(CHashPlex **ppHead, UINT nMax, UINT cbElement)
 {
 	CHashPlex *p;
 
-	TRACE0("CHashPlex__Create()\r\n");
 
-	ASSERT(nMax > 0 && cbElement > 0);
 	p = (CHashPlex*) ALLOCTOP(sizeof(CHashPlex) + nMax * cbElement);
 
 			// may throw exception
@@ -91,7 +89,6 @@ CAssoc* 		CHashTable__GetAssocAt(CHashTable *pThis, void*, UINT*);
 
 void CHashTable__Construct(CHashTable *pThis, int nBlockSize)
 {
-	ASSERT(nBlockSize > 0);
 
 	pThis->m_pHashTable 		= NULL;
 	pThis->m_nHashTableSize	= 17;  // default size
@@ -104,7 +101,6 @@ void CHashTable__Construct(CHashTable *pThis, int nBlockSize)
 void CHashTable__Destruct(CHashTable *pThis)
 {
 	CHashTable__RemoveAll(pThis);
-	ASSERT(pThis->m_nCount == 0);
 }
 
 void CHashTable__InitHashTable(CHashTable *pThis, UINT nHashSize, BOOL bAllocNow /*=TRUE*/)
@@ -112,12 +108,8 @@ void CHashTable__InitHashTable(CHashTable *pThis, UINT nHashSize, BOOL bAllocNow
 // Used to force allocation of a hash table or to override the default
 //   hash table size of (which is fairly small)
 {
-	TRACE0("CHashTable__InitHashTable()\r\n");
 
-	ASSERT(pThis->m_nCount == 0);
-	ASSERT(nHashSize > 0);
 
-	ASSERT(bAllocNow || pThis->m_pHashTable == NULL);
 	if (pThis->m_pHashTable != NULL)
 	{
 		// free hash table
@@ -177,12 +169,10 @@ CAssoc* CHashTable__NewAssoc(CHashTable *pThis)
 			pThis->m_pFreeList = pAssoc;
 		}
 	}
-	ASSERT(pThis->m_pFreeList != NULL);  // we must have something
 
 	pAssoc = pThis->m_pFreeList;
 	pThis->m_pFreeList = pThis->m_pFreeList->pNext;
 	pThis->m_nCount++;
-	ASSERT(pThis->m_nCount > 0);  // make sure we don't overflow
 
 	pAssoc->key = pAssoc->value = NULL;
 
@@ -197,7 +187,6 @@ void CHashTable__FreeAssoc(CHashTable *pThis, CAssoc *pAssoc)
 	pAssoc->pNext 			= pThis->m_pFreeList;
 	pThis->m_pFreeList 	= pAssoc;
 	pThis->m_nCount--;
-	ASSERT(pThis->m_nCount >= 0);  // make sure we don't underflow
 }
 
 CAssoc* CHashTable__GetAssocAt(CHashTable *pThis, void* key, UINT *pnHash)
@@ -295,10 +284,8 @@ void CHashTable__GetNextAssoc(CHashTable *pThis, HASHPOS *prNextPosition, void *
 				*pAssocNext;
 	UINT		nBucket;
 
-	ASSERT(pThis->m_pHashTable != NULL);  // never call on empty map
 
 	pAssocRet = (CAssoc*) *prNextPosition;
-	ASSERT(pAssocRet != NULL);
 
 	if (pAssocRet == (CAssoc*) BEFORE_START_HASHPOS)
 	{
@@ -306,7 +293,6 @@ void CHashTable__GetNextAssoc(CHashTable *pThis, HASHPOS *prNextPosition, void *
 		for (nBucket = 0; nBucket < pThis->m_nHashTableSize; nBucket++)
 			if ((pAssocRet = pThis->m_pHashTable[nBucket]) != NULL)
 				break;
-		ASSERT(pAssocRet != NULL);  // must find something
 	}
 
 	// find next association

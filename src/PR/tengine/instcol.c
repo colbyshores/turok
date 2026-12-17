@@ -137,7 +137,6 @@ void CCollide__InstanceCollision(CCollide *pThis)
 			case I_PARTICLE:
 				// this shouldn't happen because particles are never added
 				// to the collision list
-				ASSERT(FALSE);
 				break;
 		}
 

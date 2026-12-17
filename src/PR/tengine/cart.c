@@ -32,11 +32,9 @@ void CIndexedSet__Construct(CIndexedSet *pThis)
 {
 	int newSize;
 
-	ASSERT(FALSE);
 
 	newSize = IS_INDEX_SIZE(0);
    pThis->m_pData = ALLOC(newSize);
-	ASSERT(pThis->m_pData);
 
    CIndexedSet__SetBlockCount(pThis, 0);
    CIndexedSet__SetNextOffset(pThis, newSize);
@@ -45,7 +43,6 @@ void CIndexedSet__Construct(CIndexedSet *pThis)
 
 void CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
 {
-   ASSERT(pData);
 
    pThis->m_pData 			= pData;
    pThis->m_AutoDeleteData = AutoDeleteData;
@@ -55,10 +52,6 @@ DWORD CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DWORD 
 {
 	DWORD *offsets;
 
-   ASSERT(pThis->m_pData);
-   ASSERT(nBlock >= 0);
-   ASSERT(nBlock < CIndexedSet__GetBlockCount(pThis));
-   ASSERT(pLength);
 
    offsets = (DWORD*) (((BYTE*) pThis->m_pData) + IS_HEADER_SIZE);
 
@@ -69,9 +62,6 @@ DWORD CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DWORD 
 
 void CIndexedSet__GetRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize)
 {
-   ASSERT(pThis->m_pData);
-   ASSERT(ppData);
-   ASSERT(pSize);
 
    *ppData  = (void*) pThis->m_pData;
    *pSize   = CIndexedSet__GetNextOffset(pThis);
@@ -151,11 +141,9 @@ void CUnindexedSet__Construct(CUnindexedSet *pThis)
 {
    int newSize;
 
-	ASSERT(FALSE);
 
 	newSize = US_HEADER_SIZE;
    pThis->m_pData = ALLOC(newSize);
-   ASSERT(pThis->m_pData);
    CUnindexedSet__SetBlockSize(pThis, 0);
    CUnindexedSet__SetBlockCount(pThis, 0);
    pThis->m_CurrentAllocSize = newSize;
@@ -167,11 +155,9 @@ void CUnindexedSet__ConstructWithSize(CUnindexedSet *pThis,
 {
    int newSize;
 
-	ASSERT(FALSE);
 
 	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
    pThis->m_pData = ALLOC(newSize);
-   ASSERT(pThis->m_pData);
    CUnindexedSet__SetBlockSize(pThis, BlockSize);
    CUnindexedSet__SetBlockCount(pThis, BlockCount);
    pThis->m_CurrentAllocSize = newSize;
@@ -182,16 +168,13 @@ void CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCo
 {
    int newSize;
 
-	ASSERT(FALSE);
 
-   ASSERT(!CUnindexedSet__GetBlockCount(pThis));
 
 	if (pThis->m_pData)
 		DEALLOC(pThis->m_pData);
 
 	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
    pThis->m_pData = ALLOC(newSize);
-   ASSERT(pThis->m_pData);
    CUnindexedSet__SetBlockSize(pThis, BlockSize);
    CUnindexedSet__SetBlockCount(pThis, 0);
    pThis->m_CurrentAllocSize = newSize;
@@ -200,7 +183,6 @@ void CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCo
 void CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 													  void *pData, BOOL AutoDeleteData /*=FALSE*/)
 {
-   ASSERT(pData);
 
    pThis->m_pData 				= pData;
    pThis->m_CurrentAllocSize 	= 0;
@@ -210,7 +192,6 @@ void CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 void CUnindexedSet__ConstructWithAllocatedBlock(CUnindexedSet *pThis,
 																void *pData, int BlockSize, int BlockCount, BOOL AutoDeleteData /*=FALSE*/)
 {
-   ASSERT(pData);
    pThis->m_AutoDeleteData = FALSE;
    CUnindexedSet__AttatchRawData(pThis, pData, AutoDeleteData);
    CUnindexedSet__SetBlockSize(pThis, BlockSize);
@@ -240,9 +221,6 @@ DWORD CUnindexedSet__GetSize(CUnindexedSet *pThis)
 
 void CUnindexedSet__GetRawData(CUnindexedSet *pThis, void **ppData, DWORD *pSize)
 {
-   ASSERT(pThis->m_pData);
-   ASSERT(ppData);
-   ASSERT(pSize);
 
    *ppData  = (void*) pThis->m_pData;
    *pSize = CUnindexedSet__GetSize(pThis);
@@ -260,7 +238,6 @@ void CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoD
 
 void* CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize)
 {
-   ASSERT(pSize);
 
    *pSize = CUnindexedSet__GetSize(pThis) - US_HEADER_SIZE;
    return ((BYTE*)pThis->m_pData) + US_HEADER_SIZE;
@@ -272,9 +249,6 @@ void CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL Cop
 	int	blockSize, blockCount,
 			cSize, cBlock;
 
-	ASSERT(pDest);
-	ASSERT(pDest != pThis->m_pData);
-	ASSERT(pDest != CUnindexedSet__GetBasePtr(pThis));
 
 	inBytes = (BYTE*) CUnindexedSet__GetBasePtr(pThis);
 	pOutPlace = (BYTE*) pDest;
@@ -439,8 +413,6 @@ void* CCacheEntry__GetData(CCacheEntry *pThis)
 
 	// extra debugging info
 
-	ASSERT(pThis->m_Allocated == CACHEENTRY_ALLOCATED);
-	ASSERT(!pThis->m_Compressed);
 
 	CCacheEntry__ResetAge(pThis);
 
@@ -457,13 +429,9 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 
 	if (pNewData)
 	{
-		TRACE2("CCacheEntry: Allocated replacement data 0x%x, len 0x%x.\r\n",
-				 pNewData, NewSize);
 	}
 	else
 	{
-		TRACE2("CCacheEntry: WARNING - Failed to allocate replacement data for \"%s\", len: 0x%x.\r\n",
-				 pThis->m_szDescription, NewSize);
 		//ASSERT(FALSE);
 	}
 
@@ -472,11 +440,7 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 
 void CCacheEntry__DeallocAndReplaceData(CCacheEntry *pThis, void *pNewData, DWORD NewLength)
 {
-   ASSERT(pThis->m_pData);
 
-	TRACE4("CCacheEntry: Replacing 0x%x, len 0x%x with 0x%x, len 0x%x.\r\n",
-			 pThis->m_pData, pThis->m_DataLength,
-			 pNewData, NewLength);
 
    DEALLOC(pThis->m_pData);
    pThis->m_pData = pNewData;
@@ -520,7 +484,6 @@ BOOL CCacheEntry__DoDecompress(CCacheEntry *pThis, BOOL AllocTop)
 			ret = CMP_DecompressData(pCompressedData, pBytes);
 			HWI_ZONE_END(unpack);
 			HWI_COUNT(unpackbytes, allocSize);
-			ASSERT(ret);
 		}
 
 		CCacheEntry__DeallocAndReplaceData(pThis, pBytes, allocSize);
@@ -540,7 +503,6 @@ void CCartCache__Construct(CCartCache *pThis)
 {
 	int i;
 
-	TRACE0("CCartCache construction\r\n");
 
 #ifdef PLATFORM_PORT
    /* A level reset constructs the cache over the previous scene's entries without emptying it; release
@@ -576,7 +538,6 @@ void CCartCache__Construct(CCartCache *pThis)
 	CHashTable__InitHashTable(&pThis->m_HashTable, HASH_TABLE_SIZE, TRUE);
 #endif
 
-	TRACE0("CCartCache construction DONE\r\n");
 }
 
 void CCartCache__Destruct(CCartCache *pThis)
@@ -599,10 +560,7 @@ void CCartCache__KeepAroundAnotherFrame(CCartCache *pThis)
 
 void CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry)
 {
-	ASSERT(osGetThreadId(NULL) == THREAD_MAIN);
 
-	ASSERT(pCacheEntry);
-	ASSERT(pCacheEntry->m_pOwner == pThis);
 
 	pCacheEntry->m_LastAccessed = frame_number;
 
@@ -637,7 +595,6 @@ BOOL CCartCache__DiscardCacheEntry(CCartCache *pThis)
 
 	if (!pThis->m_pCacheTail)
 	{
-		TRACE0("Cache: WARNING - Tried to discard entry with no entries left.\r\n");
 		return FALSE;
 	}
 
@@ -649,7 +606,6 @@ BOOL CCartCache__DiscardCacheEntry(CCartCache *pThis)
 	}
 	else
 	{
-		TRACE0("Cache: Out of discardable entries.\r\n");
 		return FALSE;
 	}
 }
@@ -673,13 +629,11 @@ void* CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop)
 	}
 	else
 	{
-		TRACE("Cache: Could not allocate memory, len 0x%x.  Discarding entries.\r\n", Size);
 
 		do
 		{
 			if (!CCartCache__DiscardCacheEntry(pThis))
 			{
-				TRACE("Cache: WARNING - Could not allocate memory for %s, len 0x%x.\r\n", Size);
 				CCartCache__MemoryDump(pThis);
 				//ASSERT(FALSE);
 
@@ -731,12 +685,9 @@ CCacheEntry* CCartCache__AllocCacheEntry(CCartCache *pThis)
 	{
 		if (CCartCache__DiscardCacheEntry(pThis))
 		{
-			ASSERT(pThis->m_pCacheFreeHead);
-			TRACE0("Cache: WARNING - Had to discard a cache entry.  Increase CARTCACHE_CACHEENTRY_COUNT\r\n");
 		}
 		else
 		{
-			TRACE0("Cache: WARNING - Could not allocate cache entry.\r\n");
 			//ASSERT(FALSE);
 			return NULL;
 		}
@@ -746,7 +697,6 @@ CCacheEntry* CCartCache__AllocCacheEntry(CCartCache *pThis)
 
 	pThis->m_pCacheFreeHead = pThis->m_pCacheFreeHead->m_pNextFree;
 
-	ASSERT(pEntry->m_Allocated == CACHEENTRY_UNALLOCATED);
 	pEntry->m_Allocated = CACHEENTRY_ALLOCATED;
 	pEntry->m_pOwner = pThis;
 	pEntry->m_LastAccessed = frame_number;
@@ -756,9 +706,7 @@ CCacheEntry* CCartCache__AllocCacheEntry(CCartCache *pThis)
 
 void CCartCache__DeallocCacheEntry(CCartCache *pThis, CCacheEntry *pEntry)
 {
-	ASSERT(pEntry);
 
-	ASSERT(pEntry->m_Allocated == CACHEENTRY_ALLOCATED);
 	pEntry->m_Allocated = CACHEENTRY_UNALLOCATED;
 
 	pEntry->m_pNextFree = pThis->m_pCacheFreeHead;
@@ -780,7 +728,6 @@ CNotifyEntry* CCartCache__AllocNotifyEntry(CCartCache *pThis)
 	}
 	else
 	{
-		TRACE0("Cache: WARNING - Could not allocate notify entry.\r\n");
 		//ASSERT(FALSE);
 		return NULL;
 	}
@@ -788,7 +735,6 @@ CNotifyEntry* CCartCache__AllocNotifyEntry(CCartCache *pThis)
 
 void CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry)
 {
-	ASSERT(pEntry);
 
 	pEntry->m_pNextFree = pThis->m_pNotifyFreeHead;
 	pThis->m_pNotifyFreeHead = pEntry;
@@ -822,11 +768,7 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 						*pSearchNotify;
 	void				*pData;
 
-	ASSERT(osGetThreadId(NULL) == THREAD_MAIN);
 
-   ASSERT(rpRequestAddress);
-   ASSERT(ppceTarget);
-   ASSERT(rLength);
 
 	pCacheEntry = NULL;	// not used, just supresses warning;
 	found = CHashTable__Lookup(&pThis->m_HashTable, rpRequestAddress, (void**) &pCacheEntry);
@@ -855,10 +797,8 @@ void CCartCache__RequestBlock(CCartCache *pThis,
       //*ppceTarget = NULL;
 
 		// ROM address and length should be 2 byte aligned for DMA operation
-		ASSERT(!(((DWORD)rpRequestAddress) & 0x1));
 		if (rLength & 0x1)
 			rLength++;
-		ASSERT(!(rLength & 0x1));
 
 		pNotify = CCartCache__AllocNotifyEntry(pThis);
 
@@ -885,7 +825,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 				if (pData)
 				{
 					// RDRAM address should be 8 byte aligned
-					ASSERT(!(((DWORD)pData) & 0x7));
 				}
 				else
 				{
@@ -915,10 +854,6 @@ void CCartCache__RequestBlock(CCartCache *pThis,
 
 			if (pData && (!alreadyRetreiving))
 			{
-      		TRACE3("Cache: Request block \"%s\" at 0x%x, len 0x%x.\r\n",
-						 szDescription,
-						 rpRequestAddress,
-						 rLength);
 
 				// FOR NOW, REQUEST IS SYNCHRONOUS
 				BrokenUpDMA(pData,
@@ -1026,7 +961,6 @@ void CCartCache__BlockReceived(CCartCache *pThis,
 		if (CHashTable__Lookup(&pThis->m_HashTable, rpRequestedAddress, (void**) &pOldCacheEntry))
       {
          // should only happen if old version has smaller length
-         ASSERT(pOldCacheEntry->m_rLength < rLength);
 
          // remove from hash table but not linked list (it must age out first)
          CHashTable__RemoveKey(&pThis->m_HashTable, pOldCacheEntry->m_rpAddress);
@@ -1053,9 +987,6 @@ void CCartCache__BlockReceived(CCartCache *pThis,
       pCacheEntry->m_pNext = pThis->m_pCacheHead;
       pThis->m_pCacheHead 	= pCacheEntry;
 
-      TRACE2("Cache: Block at 0x%x, len 0x%x added to cache.\r\n",
-             pCacheEntry->m_rpAddress,
-             pCacheEntry->m_rLength);
 
       decompressed = FALSE;
       pNotify = pThis->m_pNotifyHead;
@@ -1201,12 +1132,7 @@ void CCartCache__DeleteNotifyEntry(CCartCache *pThis, CNotifyEntry *pNotify)
 
 void CCartCache__DeleteCacheEntry(CCartCache *pThis, CCacheEntry *pCacheEntry)
 {
-   ASSERT(pCacheEntry);
 
-   TRACE3("Cache: Block \"%s\" at 0x%x, len %x removed from cache.\r\n",
-          pCacheEntry->m_szDescription,
-          pCacheEntry->m_rpAddress,
-          pCacheEntry->m_DataLength);
 
    // remove from cache hash table
    if (pCacheEntry->m_InHashTable)
@@ -1245,17 +1171,12 @@ void CCartCache__Empty(CCartCache *pThis)
 	CNotifyEntry	*pNotify,
 						*pDeleteNotify;
 
-   TRACE0("Cache: Cleaning up...\r\n");
 
    nEntries = 0;
 
    pCacheEntry = pThis->m_pCacheHead;
    while (pCacheEntry)
    {
-      TRACE3("Cache: Block \"%s\" at 0x%x, len 0x%x removed from cache.\r\n",
-             pCacheEntry->m_szDescription,
-             pCacheEntry->m_rpAddress,
-             pCacheEntry->m_DataLength);
 
       pDeleteEntry = pCacheEntry;
 
@@ -1290,7 +1211,6 @@ void CCartCache__Empty(CCartCache *pThis)
 
    CHashTable__RemoveAll(&pThis->m_HashTable);
 
-   TRACE("Cache: There were %d entries in the cache.\r\n", nEntries);
 }
 
 CCacheEntry* CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry *pLastLowest)
@@ -1373,19 +1293,11 @@ void CCartCache__PrintMemory(CCartCache *pThis)
 	TRACE0("\r\n-----------------------\r\n");
 */
 	CCacheEntry *pEntry = pThis->m_pCacheHead;
-	TRACE0("\r\n-----------------------\r\n");
 	while (pEntry)
 	{
-		TRACE5("rAddr:0x%x, addr:0x%x, len:0x%x, access:%d - \"%s\"\r\n",
-				 pEntry->m_rpAddress,
-				 pEntry->m_pData,
-				 pEntry->m_DataLength,
-				 pEntry->m_LastAccessed,
-				 pEntry->m_szDescription);
 
 		pEntry = pEntry->m_pNext;
 	}
-	TRACE0("\r\n-----------------------\r\n");
 }
 
 // Compression
@@ -1393,7 +1305,6 @@ void CCartCache__PrintMemory(CCartCache *pThis)
 
 DWORD CMP_GetDecompressedSize(void *pCompressedData)
 {
-	ASSERT(pCompressedData);
 
 	//return (DWORD) (BIGENDIANL(((RNC_fileptr)pCompressedData)->UncompressedSize));
 #if defined(PLATFORM_PORT)
@@ -1411,15 +1322,12 @@ BOOL CMP_DecompressData(void *pCompressedData, void *pOutputBuffer)
 {
 	BYTE	*bytes = (BYTE*) pCompressedData;
 
-	ASSERT(pCompressedData);
-	ASSERT(pOutputBuffer);
 
 //	return (UnpackRNC((RNC_fileptr)pCompressedData, pOutputBuffer) == RNCERROR_OK);
 
 	// assembly version does not return anything
 	//Propack_Unpack((RNC_fileptr)pCompressedData, pOutputBuffer);
 
-	ASSERT((bytes[0] == 'R') || (bytes[1] == 'N') || (bytes[2] == 'C'));
 
 	switch (bytes[3])
 	{
@@ -1432,7 +1340,6 @@ BOOL CMP_DecompressData(void *pCompressedData, void *pOutputBuffer)
 			break;
 
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 

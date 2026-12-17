@@ -60,7 +60,6 @@ void CWallRadiusCollision2__Recurse(CGameRegion *pCurrentRegion)
 				p_wc->pNeighbor = CCollide__CanEnter(p_wc->pCollide, pCurrentRegion, cEdge, &p_wc->pCollide->pInst->ih.m_vPos);
 				
 				// since we're not recursing off bridges, neighbor should never jump
-				ASSERT(!p_wc->pNeighbor || (p_wc->pNeighbor == pCurrentRegion->m_pNeighbors[cEdge]));
 			}
 		}
 

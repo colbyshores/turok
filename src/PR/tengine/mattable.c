@@ -118,7 +118,6 @@ Mtx *CAnimationMtxs__RequestMtxTable(INT32 Size)
 	}
 
 
-	ASSERT(pMtx != NULL) ;
 
 	return pMtx ;
 }

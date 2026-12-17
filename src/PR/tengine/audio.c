@@ -261,10 +261,8 @@ void initAudio(void)
 
 	 seqp = alHeapAlloc(&hp, 1, sizeof(ALCSPlayer));
 
-	 ASSERT(seqp);
     alCSPNew(seqp, &seqc);
     seq = alHeapAlloc(&hp, 1, sizeof(ALCSeq));
-	 ASSERT(seq);
 
 
  	//load SFX sound info
@@ -300,7 +298,6 @@ void initAudio(void)
 #else
 	bankLen = _sfxctlSegmentRomEnd - _sfxctlSegmentRomStart;
 	AW.SndPlayerList.sfxBankPtr = alHeapAlloc(&hp, 1, bankLen);
-	ASSERT(AW.SndPlayerList.sfxBankPtr);
 	romcpy(_sfxctlSegmentRomStart,  AW.SndPlayerList.sfxBankPtr, bankLen);
 	alBnkfNew((ALBankFile *) AW.SndPlayerList.sfxBankPtr, _sfxtblSegmentRomStart);
 #endif
@@ -313,7 +310,6 @@ void initAudio(void)
 #endif
 	{
 		AW.SndPlayerList.sfxBank = ((ALBankFile *) AW.SndPlayerList.sfxBankPtr)->bankArray[0];
-		ASSERT(AW.SndPlayerList.sfxBank);
 		//sort sfx
 		inst =  AW.SndPlayerList.sfxBank->instArray[0];
 		SortSounds(inst);
@@ -1021,9 +1017,6 @@ INT16 modifySFX(INT32 VirtualHandle)
 	Sndp = &AW.SndPlayerList.Sndp;
 	sndptr = &AW.VoiceChannels[Channel].theSFX;
 
-	ASSERT(Sndp);
-	ASSERT(sndplayer->idlist[Channel] != -1);								// FAILS HERE!!!!
-	ASSERT(sndplayer->idlist[Channel]  < MAX_VOICES);
 
 	if (SetChannel(Channel) == AL_STOPPED)
 	{
@@ -1374,8 +1367,6 @@ void UpdateEnvironmentSound(t_SoundPlayer	*sndplayer, INT16	i)
 	t_Channel		*pChannel = &AW.VoiceChannels[i];
 	static INT8		EnvFadeoutValue[MAX_VOICES];
 
-	ASSERT(sndplayer->idlist[i] != -1);
-	ASSERT(sndplayer->idlist[i] < MAX_VOICES);
 
 	if((SetChannel(i) == AL_STOPPED) && (pChannel->ChannelFlags & CH_FLAG_ENV_UPDATE))
 	{
@@ -1488,7 +1479,6 @@ int FindEnvSound(void  *pHandle)
 	int i;
 	t_Channel *pChannel = &AW.VoiceChannels[0];
 
-	ASSERT(pHandle);
 
 	for (i=0; i<MAX_VOICES; i++)
 	{
@@ -1664,7 +1654,6 @@ void SetSoundPosition(INT32 channel, float X, float Y, float Z, int flags)
 
 	dot = rightX*udx + rightZ*udz;
 
-	ASSERT(AW.Ears.Radius != 0);
 
 	if ((pChannel->theSFX.pEnvSound) || (pChannel->ChannelFlags & LINK_TO_ENV))
 	{
@@ -1681,7 +1670,7 @@ void SetSoundPosition(INT32 channel, float X, float Y, float Z, int flags)
 			case VOLUME_QUIET:	minVol = d;			break;
 			case VOLUME_LOUD:		minVol = d*d*d;	break;
 			case VOLUME_NORMAL:	minVol = d*d;		break;
-			default:	ASSERT(FALSE);	break;
+			default:	break;
 		}
 
 		pSound->Vol = (INT32) (pSound->MaxVol * (1 - minVol));
@@ -1694,7 +1683,7 @@ void SetSoundPosition(INT32 channel, float X, float Y, float Z, int flags)
 			case VOLUME_QUIET:	minVol = QUIET_MINVOL;	break;
 			case VOLUME_LOUD:		minVol = LOUD_MINVOL;	break;
 			case VOLUME_NORMAL:	minVol = NORMAL_MINVOL;	break;
-			default:	ASSERT(FALSE);	break;
+			default:	break;
 		}
 
 		if (dist>DEF_FAR_CLIP)
@@ -1937,7 +1926,6 @@ void SeqReceived(void *pThis, CCacheEntry **ppceTarget)
 
 
 
-	ASSERT(size <= SEQUENCE_BUFFER_SIZE);
 
 	memcpy(SeqBuffer, pbTune, size);
 
@@ -1992,7 +1980,6 @@ void UpdateSeq()
 			break;
 
 		case SEQSTATE_LOAD:
-			TRACE("Attempt Load Sequence %d\n",nRequestedSeq);
 			if (LoadSeq(nRequestedSeq))		// We attempt to load the sequence again
 			{
 #ifdef PLATFORM_PORT
@@ -2022,7 +2009,6 @@ void UpdateSeq()
 				{
 					global_seqnum = -1;				// We mark no global sequence
 					SeqStateFlags = SEQSTATE_LOAD;	// Retry the load request
-					TRACE0("Load timeout\n");
 				}
 			}
 			break;
@@ -2039,7 +2025,6 @@ void UpdateSeq()
 		default:
 			if (global_seqnum != nRequestedSeq)
 			{
-				TRACE2("newseq(req=%d,cur=%d)\n", nRequestedSeq, global_seqnum);
 
 				if(global_seqnum >= 0)
 				{

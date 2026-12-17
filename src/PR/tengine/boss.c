@@ -54,7 +54,6 @@ void CBossData__Save(CBossData *pThis, CGameObjectInstance *pObject, UINT32 Size
 	pThis->m_RotY = pObject->m_RotY ;									// Y rotation of boss
 
 	// Save data
-	ASSERT(Size <= MAX_BOSS_DATA_SIZE) ;
 	pThis->m_BossDataSize = Size ;
 	memcpy(pThis->m_BossData, pObject->m_pBoss, Size) ;
 

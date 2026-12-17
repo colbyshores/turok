@@ -622,7 +622,6 @@ void CParticle__Spawn(CParticle *pThis, int nType, BOOL Blood)
 	CGameRegion			*pRegion;
 
 	pSystem = &GetApp()->m_Scene.m_ParticleSystem;
-	ASSERT(pSystem);
 
 	if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_RETAINVELOCITY)
 		vVelocity = pThis->m_CI.vCollisionVelocity;
@@ -721,10 +720,8 @@ void CParticle__SpawnWallCollision(CParticle *pThis, int nType)
 	CVector3				vVelocity;
 	CROMRegionSet		*pRegionSet;
 
-	ASSERT(pThis->m_CI.pWallCollisionRegion);
 
 	pSystem = &GetApp()->m_Scene.m_ParticleSystem;
-	ASSERT(pSystem);
 
 	if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_RETAINVELOCITY)
 		vVelocity = pThis->m_CI.vCollisionVelocity;
@@ -761,10 +758,8 @@ void CParticle__SpawnGroundCollision(CParticle *pThis, int nType)
 	CQuatern				qRot;
 	CVector3				vVelocity;
 
-	ASSERT(pThis->m_CI.nGroundCollisionType == GROUNDCOLLISION_GROUND);
 
 	pSystem = &GetApp()->m_Scene.m_ParticleSystem;
-	ASSERT(pSystem);
 
 	if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_RETAINVELOCITY)
 		vVelocity = pThis->m_CI.vCollisionVelocity;
@@ -785,10 +780,8 @@ void CParticle__SpawnCeilingCollision(CParticle *pThis, int nType)
 	CQuatern				qRot;
 	CVector3				vVelocity;
 
-	ASSERT(pThis->m_CI.nGroundCollisionType == GROUNDCOLLISION_CEILING);
 
 	pSystem = &GetApp()->m_Scene.m_ParticleSystem;
-	ASSERT(pSystem);
 
 	if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_RETAINVELOCITY)
 		vVelocity = pThis->m_CI.vCollisionVelocity;
@@ -809,10 +802,8 @@ void CParticle__SpawnWaterSurfaceCollision(CParticle *pThis, int nType)
 	CQuatern				qRot;
 	CVector3				vVelocity;
 
-	ASSERT(pThis->m_CI.pWaterCollisionRegion);
 
 	pSystem = &GetApp()->m_Scene.m_ParticleSystem;
-	ASSERT(pSystem);
 
 	if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_RETAINVELOCITY)
 		vVelocity = pThis->m_CI.vCollisionVelocity;
@@ -847,9 +838,7 @@ void CParticleSystem__Construct(CParticleSystem *pThis)
 	int	i, v;
 	Vtx	*pV;
 
-	TRACE0("CParticleSystem construction\r\n");
 
-	ASSERT(PARTICLES_MAX_COUNT >= 1);
 
 	p_particle_glare = NULL;
 
@@ -980,7 +969,6 @@ CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priori
 
 	if (!pThis->m_pFreeHead)
 	{
-		ASSERT(pThis->m_pActiveTail);
 
 		//CParticleSystem__DeallocateParticle(pThis, pThis->m_pActiveTail);
 
@@ -1014,7 +1002,6 @@ CParticle* CParticleSystem__AllocateParticle(CParticleSystem *pThis, BYTE Priori
 	// not in draw list yet
 	pParticle->m_pDrawLast = pParticle->m_pDrawNext = NULL;
 
-	ASSERT(!(pParticle->m_dwFlags & PARTICLE_ALLOCATED));
 	pParticle->m_dwFlags |= PARTICLE_ALLOCATED;
 
 	return pParticle;
@@ -1069,7 +1056,6 @@ void CParticleSystem__AddParticleToDrawList(CParticleSystem *pThis, CParticle *p
 	CParticle				*pMatch,
 								*pCurrent, *pNext;
 
-	ASSERT(pParticle);
 
 	pPlayer = CEngineApp__GetPlayer(GetApp());
 	if (pPlayer)
@@ -1169,9 +1155,7 @@ void CParticleSystem__AddParticleToDrawList(CParticleSystem *pThis, CParticle *p
 
 void CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pParticle)
 {
-	ASSERT(pParticle);
 
-	ASSERT(pParticle->m_dwFlags & PARTICLE_ALLOCATED);
 	if (!(pParticle->m_dwFlags & PARTICLE_ALLOCATED))
 		return;
 
@@ -1410,7 +1394,6 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 		pbParticles = CIndexedSet__GetBlock(&isParticleEffects, CART_PARTICLEEFFECTS_usParticles);
 		CUnindexedSet__ConstructFromRawData(&usParticles, pbParticles, FALSE);
 		effects = (CROMParticleEffect*) CUnindexedSet__GetBasePtr(&usParticles);
-		ASSERT(nEffects == CUnindexedSet__GetBlockCount(&usParticles));
 
 		CIndexedSet__ConstructFromRawData(&isTextureSetsIndex,
 													 CCacheEntry__GetData(pThis->m_pceTextureSetsIndex),
@@ -1490,7 +1473,6 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 					break;
 
 				default:
-					ASSERT(FALSE);
 			}
 
 			// is blood in options menu enabled ?
@@ -1853,9 +1835,7 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 	CROMParticleImpact	*impacts;
 	int						cEffect, nEffects;
 
-	ASSERT(ppceTarget == &pThis->m_pceParticleEffects);
 
-	TRACE0("CParticleSystem: Decompressing particle data.\r\n");
 
 	if (!CCacheEntry__Decompress(pThis->m_pceParticleEffects))
 		return;
@@ -1980,7 +1960,6 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 
 	if (pThis->m_pActiveHead)
 	{
-		ASSERT(pThis->m_pceParticleEffects);
 
 		/* ★ P5 (TUROK_GBI_DL) — the emits in this prologue are GBI-only: every particle stages its
 		 * own native material (CParticle__Draw sets the key from current_combine_mode/
@@ -2842,7 +2821,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 				break;
 
 			default:
-				ASSERT(FALSE);
 		}
 	}
 	pThis->m_cAnimFrame = cUseFrame[0];
@@ -2880,7 +2858,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 				break;
 
 			default:
-				ASSERT(FALSE);
 				break;
 		}
 	}

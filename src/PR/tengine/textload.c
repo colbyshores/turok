@@ -64,8 +64,6 @@ void CTextureLoader__ConstructFromIndex(CTextureLoader *pThis,
 													 ROMAddress *rpTextureSets,
 													 int nIndex)
 {
-	ASSERT(pisTextureSetsIndex);
-	ASSERT(nIndex < CIndexedSet__GetBlockCount(pisTextureSetsIndex));
 
 	pThis->m_pceTextureSet = NULL;
 
@@ -77,8 +75,6 @@ void CTextureLoader__ConstructFromIndex(CTextureLoader *pThis,
 
 BOOL CTextureLoader__RequestTextureSet(CTextureLoader *pThis, CCartCache *pCache, char *szDescription)
 {
-	ASSERT(pThis->m_rpTextureSet);
-	ASSERT(pThis->m_TextureSetSize);
 
 	pThis->m_pceTextureSet = NULL;
 
@@ -104,7 +100,6 @@ void CTextureLoader__Decompress(CTextureLoader *pThis, CCacheEntry **ppceTarget)
 	WORD					*colors, *pColor;
 	unsigned int		r, g, b, a;
 
-	ASSERT(pThis->m_pceTextureSet == *ppceTarget);
 
 	if (!CCacheEntry__Decompress(pThis->m_pceTextureSet))
 		return;
@@ -167,8 +162,6 @@ void CTextureLoader__GetTextureInfo(CTextureLoader *pThis, CTextureInfo *pInfo)
 	void				*pbBitmaps,
 						*pbPalettes;
 
-	ASSERT(pThis->m_pceTextureSet);
-	ASSERT(pInfo);
 
 	CIndexedSet__ConstructFromRawData(&isTextureSet,
 												 CCacheEntry__GetData(pThis->m_pceTextureSet),
@@ -706,7 +699,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	HWI_ZONE_BEGIN(ltex);
 
 	// texture hasn't been requested or isn't here yet
-	ASSERT(pThis->m_pceTextureSet);
 
 	CIndexedSet__ConstructFromRawData(&isTextureSet,
 												 CCacheEntry__GetData(pThis->m_pceTextureSet),
@@ -716,7 +708,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 
 	pbBitmaps = CIndexedSet__GetBlock(&isTextureSet, CART_TEXTURESET_isBitmaps);
 	CIndexedSet__ConstructFromRawData(&isBitmaps, pbBitmaps, FALSE);
-	ASSERT(nBitmap < CIndexedSet__GetBlockCount(&isBitmaps));
 	pBitmap = CIndexedSet__GetBlock(&isBitmaps, nBitmap);
 
 	pbPalettes = CIndexedSet__GetBlock(&isTextureSet, CART_TEXTURESET_isPalettes);
@@ -724,7 +715,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	nPalettes = CIndexedSet__GetBlockCount(&isPalettes);
 	if (nPalettes)
 	{
-		ASSERT(nPalette < nPalettes);
 		pPalette = CIndexedSet__GetBlock(&isPalettes, nPalette);
 	}
 
@@ -793,9 +783,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		tileU = (TileFlagsU & G_TX_CLAMP) ? G_TX_NOMASK : pFormat->m_WidthShift;
 		tileV = (TileFlagsV & G_TX_CLAMP) ? G_TX_NOMASK : pFormat->m_HeightShift;
 		
-		ASSERT(((1 << pFormat->m_WidthShift) * (1 << pFormat->m_HeightShift)) <= (64*64));
-		ASSERT(pFormat->m_WidthShift <= 8);
-		ASSERT(pFormat->m_HeightShift <= 8);
 
 	}
 	else

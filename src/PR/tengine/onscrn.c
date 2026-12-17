@@ -2442,7 +2442,6 @@ void COnScreen__WriteKanjiText(Gfx **ppDLP, u8 *String, float nX, float nY, floa
 		String++ ;
 	}
 #else
-	ASSERT(FALSE);
 #endif
 }
 

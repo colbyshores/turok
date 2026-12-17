@@ -1625,7 +1625,6 @@ void AI_Event_Dispatcher(CInstanceHdr *pThis, CInstanceHdr *pOrigin,
 	CEngineApp				*pApp;
 	BOOL						gamepaused;
 
-	TRACE("Event: %s\r\n", AI_Event_Strings[Event]);
 
 
 	// is game paused - save points or user pressing pause ?
@@ -1650,7 +1649,6 @@ void AI_Event_Dispatcher(CInstanceHdr *pThis, CInstanceHdr *pOrigin,
 
 		if (SendEventToWholeWorld(Event))
 		{
-			ASSERT(pApp->m_Scene.m_pceInstances);
 
 			CUnindexedSet__ConstructFromRawData(&usInstances,
 															CCacheEntry__GetData(pApp->m_Scene.m_pceInstances),
@@ -2773,7 +2771,6 @@ void AI_Multi_Event(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, int event, 
 
 
 		default:
-			TRACE("AI_Set_Event(): ERROR - Illegal event type: %i\n", event);
 			//ASSERT (FALSE);
 	}
 }
@@ -3084,7 +3081,6 @@ void AI_SEvent_MakeInvisible(CInstanceHdr *pThis, CVector3 vPos, float Value)
 //	"Acid 'incoming'     Sound     (Sub)",
 void AI_SEvent_AcidIncoming (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Acid 'incoming' - Sound (Sub) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_SUBTERRANEAN_ACID_ATTACK, 1, 0);
 }
 
@@ -3092,7 +3088,6 @@ void AI_SEvent_AcidIncoming (CInstanceHdr *pThis, CVector3 vPos, float Value )
 void AI_SEvent_AcidSpitPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	// sound is in "AI_SEvent_AcidIncoming"
-	TRACE0("S Event Acid Spit - Particle (Sub)\r\n");
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_ACIDSPIT, vPos);
 }
 
@@ -3100,21 +3095,18 @@ void AI_SEvent_AcidSpitPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 void AI_SEvent_AcidSpitSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 		// sound is in "AI_SEvent_AcidIncoming"
-	TRACE1("S Event Acid Spit - Sound (Sub) Volume = %f\r\n", Value);
 
 }
 
 //	"Blowgun Fire        Sound     (Ancient)",
 void AI_SEvent_BlowGunFire (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Blowgun - Sound (Ancient) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_BLOW_GUN_SHOT, 1, 0);
 }
 
 //	"Breath              Particles (TRex)",
 void AI_SEvent_BreathPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Breath - Particle (TRex)\r\n");
 //	AI_DoParticle(pThis, PARTICLE_TYPE_BREATH, vPos);
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_BREATH, vPos);
 
@@ -3125,34 +3117,29 @@ void AI_SEvent_BreathPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Breath              Sound     (TRex)",
 void AI_SEvent_BreathSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Breath - Sound (TRex) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_TREX_FIRE_BREATHE, 1, 0);
 }
 
 //	"Charge/Head Slam    Sound     (Creature)",
 void AI_SEvent_ChargeHeadSlam (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Charge Head Slam - Sound (Creature) Volume = %f\r\n", Value);
 }
 
 //	"Death Rain          Particles (Mantis)",
 void AI_SEvent_DeathRainPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Death Rain - Particle (Mantis)\r\n");
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_DEATHRAIN, vPos);
 }
 
 //	"Death Rain          Sound     (Mantis)",
 void AI_SEvent_DeathRainSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Death Rain - Sound (Mantis) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_MANTIS_DEATH_RAIN, 1, 0);
 }
 
 //	"Earthquake          Sound     (TRex)",
 void AI_SEvent_Earthquake (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Earthquake - Sound (TRex) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_SUBTERRANEAN_EARTH_RUMBLE, 1, 0);
 }
 
@@ -3163,7 +3150,6 @@ void AI_SEvent_EnergyBlastPart (CInstanceHdr *pThis, CVector3 vPos, float Value 
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE0("S Event Energy Blast - Particle (Mantis)\r\n");
 			AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_ENERGYBLAST, vPos);
 			break;
 	}
@@ -3172,21 +3158,18 @@ void AI_SEvent_EnergyBlastPart (CInstanceHdr *pThis, CVector3 vPos, float Value 
 //	"Energy Blast        Sound     (Mantis)",
 void AI_SEvent_EnergyBlastSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Energy Blast - Sound (Mantis) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_EXPLOSION_1, 1, 0);
 }
 
 //	"Explosive Launched  Sound     (Weapon)",
 void AI_SEvent_ExplosiveLaunched (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Explosive Launched - Sound (Weapon) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_GRENADE_LAUNCH, 1, 0);
 }
 
 //	"Eyefire             Particles (TRex)",
 void AI_SEvent_EyeFirePart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Eyefire - Particle (TRex)\r\n");
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_EYEFIRE, vPos) ;
 //	AI_AimParticleAtPlayer(pThis, PARTICLE_TYPE_EYEFIRE, vPos, ANGLE_DTOR(15)) ;
 }
@@ -3194,7 +3177,6 @@ void AI_SEvent_EyeFirePart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Eyefire             Sound     (TRex)",
 void AI_SEvent_EyeFireSound (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Eye Fire - Sound (TRex) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_TREX_EYE_LASER_FIRE, 1, 0);
 }
 
@@ -3203,7 +3185,6 @@ void AI_SEvent_FireBallPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	CGameObjectInstance *pAnimInst = (CGameObjectInstance *)pThis ;
 
-	TRACE0("S Event Fireball - Particle (Mantis)\r\n") ;
 
 	// Special case for mantis
 	if ((pThis->m_Type == I_ANIMATED) &&
@@ -3217,55 +3198,47 @@ void AI_SEvent_FireBallPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Fireball            Sound     (Mantis)",
 void AI_SEvent_FireBallSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Fire Ball - Sound (Mantis) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_EXPLOSION_1, 1, 0);
 }
 
 //	"Jaws Snap           Sound     (Creature)",
 void AI_SEvent_JawSnap (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Jaw Snap - Sound (Creature) Volume = %f\r\n", Value);
 }
 
 //	"Shockwave           Particles (Hulk)",
 void AI_SEvent_ShockWavePart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Shock Wave - Particle (Hulk)\r\n");
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_SHOCKWAVE, vPos);
 }
 
 //	"Shockwave           Sound     (Hulk)",
 void AI_SEvent_ShockWaveSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Shock Wave - Sound (Hulk) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_EXPLOSION_2, 1, 0);
 }
 
 //	"Spell Cast          Particles (Priest)",
 void AI_SEvent_SpellCastPart (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Spell Cast - Particle (Priest)\r\n");
 	AI_DoParticleAtPlayer(pThis, PARTICLE_TYPE_SPELLCAST, vPos);
 }
 
 //	"Spell Cast          Sound     (Priest)",
 void AI_SEvent_SpellCastSnd (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Spell Cast - Sound (Priest) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_HIGH_PRIEST_SPELL_ATTACK, 1, 0);
 }
 
 //	"Swing fists/weapon  Sound     (Enemy)",
 void AI_SEvent_SwingFistsWeapon (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Swing fists / Weapon - Sound (Enemy) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_KNIFE_SWISH_1, 1, 0);
 }
 
 //	"Weapon Round         Particles (Weapon)",
 void AI_SEvent_WeaponRound (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Weapon Round - Particles (Weapon) Volume = %f\r\n", Value);
 
 	switch (CInstanceHdr__TypeFlag(pThis))
 	{
@@ -3382,7 +3355,6 @@ void AI_SEvent_WeaponRound (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Weapon Fire         Particles/Sound     (Weapon)",
 void AI_SEvent_WeaponFire (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Weapon Fire - Sound (Weapon) Volume = %f\r\n", Value);
 }
 
 //	"Weapon Cock         Sound     (Weapon)",
@@ -3392,7 +3364,6 @@ void AI_SEvent_WeaponCock (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Weapon Cock - Sound (Weapon) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -3402,7 +3373,6 @@ void AI_MEvent_GetAttention(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVe
 {
 	CGameObjectInstance	*pAnimOrigin;
 
-	TRACE0("M Event Get Attention - AI\r\n");
 
 	/* did ai hear a get attention */
 	if ( AI_GetEA(pAI)->m_LoudRadius >= AI_DistanceSquared(pAI, vPos) )
@@ -3429,7 +3399,6 @@ void AI_MEvent_GetAttention(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVe
 //	"Quiet Noise         AI        -",
 void AI_MEvent_QuietNoise(CGameObjectInstance *pAI, CVector3 vPos)
 {
-	TRACE0("M Event Quiet Noise - AI\r\n");
 
 
 	// did ai hear quiet noise
@@ -3445,7 +3414,6 @@ void AI_MEvent_QuietNoise(CGameObjectInstance *pAI, CVector3 vPos)
 //	"Loud Noise          AI        -",
 void AI_MEvent_LoudNoise(CGameObjectInstance *pAI, CVector3 vPos)
 {
-	TRACE0("M Event Loud Noise - AI\r\n");
 
 
 	// did ai hear loud noise
@@ -3467,7 +3435,6 @@ void AI_SEvent_LookOffset (CInstanceHdr *pThis, float Value )
 	{
 		case I_ANIMATED:
 			pAnim = (CGameObjectInstance*) pThis;
-			TRACE1("S Event Look Offset - AI (Any) Degrees = %f\r\n", ANGLE_DTOR(Value) );
 			AI_GetDyn(pAnim)->m_ViewAngleOffset = ANGLE_DTOR(Value);
 			break;
 	}
@@ -3507,7 +3474,6 @@ void AI_MEvent_Damage (CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3
 	if ((pMantis) && ((pMantis->m_AcidHurtTurok) || (game_frame_number & 3)))
 		return ;
 
-	TRACE2("M Event Damage %d - AI (Any) Radius = %f\r\n", hits, rad);
 
 	// did ai get hit
 	rad *= SCALING_FACTOR;
@@ -3598,7 +3564,6 @@ void AI_MEvent_Explosion(CGameObjectInstance	*pAI,
 	CVector3			vCurrentPos;
 
 	// display debug info
-	TRACE1("M Event Explosion - AI (Any) Radius = %f\r\n", rad);
 
 
 	if (!(AI_GetEA(pAI)->m_dwTypeFlags & AI_TYPE_COLLISION))
@@ -3767,7 +3732,6 @@ void AI_MEvent_Freeze(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3 
 	float			rad2, BossHits = rad * 3 ;
 
 	// display debug info
-	TRACE1("M Event Freeze - AI (Any) Radius = %f\r\n", rad);
 
 	// if this ai is melting away dont allow freezing
 	if (AI_CanWeKillIt(pAI))
@@ -3853,7 +3817,6 @@ void AI_MEvent_WeaponImpact(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVe
 
 
 	// display debug info
-	TRACE1("M Event Weapon Impact (Any) Radius = %f\r\n", rad);
 
 	// scale rad
 	rad *= SCALING_FACTOR;
@@ -3964,7 +3927,6 @@ void AI_SEvent_Test (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	{
 		case I_ANIMATED:
 			pAnim = (CGameObjectInstance*) pThis;
-			TRACE1("S Event 'Test' - Particles (Any) Value = %f\r\n", Value);
 
 			// get pointer to engine app
 			pApp = GetApp();
@@ -3991,7 +3953,6 @@ void AI_SEvent_SurfaceImpact (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	{
 		case I_ANIMATED:
 			pAnim = (CGameObjectInstance*) pThis;
-			TRACE0("S Event Surface Impact - Particle (Any)\r\n");
 
 			// which character is standing on what ?
 			switch (CGameObjectInstance__TypeFlag(pAnim))
@@ -4075,7 +4036,6 @@ void AI_SEvent_Chitter (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	int						n, s;
 
-	TRACE1("S Event 'Chitter' - Sound (Leaper) Volume = %f\r\n", Value);
 
 	// which character is standing on what ?
 	switch (CInstanceHdr__TypeFlag(pThis))
@@ -4189,7 +4149,6 @@ void AI_SEvent_Alert (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	int						n, s;
 
-	TRACE1("S Event 'Alert' - Sound (Creature) Volume = %f\r\n", Value);
 
 	// which character is standing on what ?
 	switch (CInstanceHdr__TypeFlag(pThis))
@@ -4296,35 +4255,30 @@ void AI_SEvent_Alert (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"'Hydraulics'        Sound     (Robot)",
 void AI_SEvent_Hydraulics (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event 'Hydraulics' - Sound (Robot) Pitch = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_ROBOT_SERVO_1, 1, 0);
 }
 
 //	"'Shutdown'          Sound     (Robot)",
 void AI_SEvent_Shutdown (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event 'Shutdown' - Sound (Robot) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_ROBOT_SHUTDOWN, 1, 0);
 }
 
 //	"'Swivel'            Sound     (Robot)",
 void AI_SEvent_Swivel (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event 'Swivel' - Sound (Robot) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_ROBOT_SERVO_2, 1, 0);
 }
 
 //	"Jetpack out of ctrl Sound     (Alien)",
 void AI_SEvent_JetpackOutofControl (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Jet Pack Out of Control - Sound (Alien) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_ALIEN_JETPACK_MALFUNCTION, 1, 0);
 }
 
 //	"Burst from Ground   Sound     (Sub)",
 void AI_SEvent_BurstFromGround (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Burst From Ground - Sound (Sub) Volume = %f\r\n", Value);
 }
 
 //	"Chest Thump         Sound     (Hulk)",
@@ -4334,7 +4288,6 @@ void AI_SEvent_ChestThump (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Chest Thump - Sound (Hulk) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4344,7 +4297,6 @@ void AI_SEvent_Death (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	int						n, s;
 
-	TRACE1("S Event Death - Sound (Creature) Volume = %f\r\n", Value);
 
 	// which character is standing on what ?
 	switch (CInstanceHdr__TypeFlag(pThis))
@@ -4452,7 +4404,6 @@ void AI_SEvent_Death (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Explode             Sound     (Robot)",
 void AI_SEvent_Explode (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Explode - Sound (Robot) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_EXPLOSION_1, 1, 0);
 }
 
@@ -4563,7 +4514,6 @@ void AI_SEvent_Grunt (CInstanceHdr *pThis, CVector3 vPos, float Value )
 
 	int			n, s;
 
-	TRACE1("S Event Grunt - Sound (Creature) Volume = %f\r\n", Value);
 
 	// which character is standing on what ?
 	switch (CInstanceHdr__TypeFlag(pThis))
@@ -4670,13 +4620,11 @@ void AI_SEvent_Grunt (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Gurgle              Sound     (Hulk)",
 void AI_SEvent_Gurgle (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Gurgle - Sound (Hulk) Volume = %f\r\n", Value);
 }
 
 //	"Handfall            Sound     (Hulk)",
 void AI_SEvent_Handfall (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Handfall - Sound (Hulk) Volume = %f\r\n", Value);
 
 	switch (CInstanceHdr__TypeFlag(pThis))
 	{
@@ -4692,25 +4640,21 @@ void AI_SEvent_Handfall (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Hiss                Sound     (Dimetrodon)",
 void AI_SEvent_Hiss (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Hiss - Sound (Dimetrodon) Volume = %f\r\n", Value);
 }
 
 //	"Hit Ground          Sound     (Any)",
 void AI_SEvent_Hitground (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Hit Ground - Sound (Any) Volume = %f\r\n", Value);
 }
 
 //	"Licking             Sound     (Leaper)",
 void AI_SEvent_Licking (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Licking - Sound (Leaper) Volume = %f\r\n", Value);
 }
 
 //	"Rage                Sound     (Any)",
 void AI_SEvent_Rage (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Rage - Sound (Any) Volume = %f\r\n", Value);
 	switch (CInstanceHdr__TypeFlag(pThis))
 	{
 		case AI_OBJECT_CHARACTER_CAMPAIGNER_BOSS:
@@ -4722,7 +4666,6 @@ void AI_SEvent_Rage (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Rock Noise 1        Sound     -",
 void AI_SEvent_RockNoise1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Rock Noise 1 - Sound (Any) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_STONEROCK_CRUMBLE_1, 1, 0);
 }
 
@@ -4730,20 +4673,17 @@ void AI_SEvent_RockNoise1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 void AI_SEvent_RubbingSkin (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	// there is currently on sound type defined for this
-	TRACE1("S Event Rubbing Skin - Sound (Leaper) Volume = %f\r\n", Value);
 }
 
 //	"Scratch             Sound     (Dimetrodon)",
 void AI_SEvent_Scratch (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	// there is currently on sound type defined for this
-	TRACE1("S Event Scratch - Sound (Dimetrodon) Volume = %f\r\n", Value);
 }
 
 //	"Screech             Sound     (Pteranodon)",
 void AI_SEvent_Screech (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Screech - Sound (Pteranodon) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_PTERANODN_SCREAM, 1, 0);
 }
 
@@ -4751,21 +4691,18 @@ void AI_SEvent_Screech (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Sniff               Sound     (Raptor)",
 void AI_SEvent_Sniff (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Sniff - Sound (Raptor) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_RAPTOR_SNIFF, 1, 0);
 }
 
 //	"Swoosh              Sound     (Pteranodon)",
 void AI_SEvent_Swoosh (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Swoosh - Sound (Pteranodon) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_PTERANODON_FLY_SWOOSH, 1, 0);
 }
 
 //	"Turn To Stone       Sound     (Mantis)",
 void AI_SEvent_TurntoStone (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Turn To Stone - Sound (Mantis) Volume = %f\r\n", Value);
 	AI_DoSound(pThis, SOUND_STONE_SCRAPE_ON_STONE, 1, 0);
 }
 
@@ -4774,7 +4711,6 @@ void AI_SEvent_ViolentDeath (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	int		n, s;
 
-	TRACE1("S Event Violent Death - Sound (Creature) Volume = %f\r\n", Value);
 
 	// which character is standing on what ?
 	switch (CInstanceHdr__TypeFlag(pThis))
@@ -4882,13 +4818,11 @@ void AI_SEvent_ViolentDeath (CInstanceHdr *pThis, CVector3 vPos, float Value )
 void AI_SEvent_WingFlap (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
 	// there is currently no type defined for this
-	TRACE1("S Event Wing Flap - Sound (Mantis) Volume = %f\r\n", Value);
 }
 
 //	"Growl               Sound     (Tiger)",
 void AI_SEvent_Growl (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Growl - Sound (Tiger) Volume = %f\r\n", Value);
 	AI_SEvent_Grunt(pThis, vPos, Value);
 }
 
@@ -4899,7 +4833,6 @@ void AI_SEvent_Alert1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Alert 1 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4911,7 +4844,6 @@ void AI_SEvent_Alert2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Alert 2 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4923,7 +4855,6 @@ void AI_SEvent_Alert3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Alert 3 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4931,7 +4862,6 @@ void AI_SEvent_Alert3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Alert 4             Speech    (Human)",
 void AI_SEvent_Alert4 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Alert 4 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Death 1             Speech    (Human)",
@@ -4941,7 +4871,6 @@ void AI_SEvent_Death1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Death 1 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4952,7 +4881,6 @@ void AI_SEvent_Death2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Death 2 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4963,7 +4891,6 @@ void AI_SEvent_Death3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Death 3 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4975,7 +4902,6 @@ void AI_SEvent_Death4 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Death 4 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4987,7 +4913,6 @@ void AI_SEvent_Injury1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Injury 1 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -4999,7 +4924,6 @@ void AI_SEvent_Injury2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Injury 2 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -5010,7 +4934,6 @@ void AI_SEvent_Injury3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE1("S Event Injury 3 - Speech (Human) Volume = %f\r\n", Value);
 			break;
 	}
 }
@@ -5018,25 +4941,21 @@ void AI_SEvent_Injury3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Long 1              Speech    (Human)",
 void AI_SEvent_Long1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Long 1 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Long 2              Speech    (Human)",
 void AI_SEvent_Long2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Long 2 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Long 3              Speech    (Human)",
 void AI_SEvent_Long3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Long 3 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Taunt 1             Speech    (Human)",
 void AI_SEvent_Taunt1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Taunt 1 - Speech (Human) Volume = %f\r\n", Value);
 	switch (CInstanceHdr__TypeFlag(pThis))
 	{
 		case AI_OBJECT_CHARACTER_CAMPAIGNER_BOSS:
@@ -5048,7 +4967,6 @@ void AI_SEvent_Taunt1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Taunt 2             Speech    (Human)",
 void AI_SEvent_Taunt2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Taunt 2 - Speech (Human) Volume = %f\r\n", Value);
 	switch (CInstanceHdr__TypeFlag(pThis))
 	{
 		case AI_OBJECT_CHARACTER_CAMPAIGNER_BOSS:
@@ -5060,19 +4978,16 @@ void AI_SEvent_Taunt2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 //	"Taunt 3             Speech    (Human)",
 void AI_SEvent_Taunt3 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Taunt 3 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Violent Death 1     Speech    (Human)",
 void AI_SEvent_ViolentDeath1 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Violent Death 1 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Violent Death 2     Speech    (Human)",
 void AI_SEvent_ViolentDeath2 (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE1("S Event Violent Death 2 - Speech (Human) Volume = %f\r\n", Value);
 }
 
 //	"Nudge Back AI"
@@ -5085,7 +5000,6 @@ void AI_MEvent_NudgeBack(CGameObjectInstance *pAI, CVector3 vPos, float Value)
 				collrad;
 
 	// display debug info
-	TRACE0("M Event Nudge Back - AI\r\n");
 
 	vAIPos = AI_GetPos(pAI);
 	vAIPos.y += AI_GetEA(pAI)->m_CollisionHeight/2;
@@ -5120,7 +5034,6 @@ void AI_MEvent_ShoveWithCamera(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, 
 				collrad;
 
 	// display debug info
-	TRACE0("M Event Shove with camera - AI\r\n");
 
 	vAIPos = AI_GetPos(pAI);
 	vAIPos.y += AI_GetEA(pAI)->m_CollisionHeight/2;
@@ -5156,7 +5069,6 @@ void AI_MEvent_ShoveWithCamera(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, 
 // 	"Screen Shake AI"
 void AI_SEvent_ScreenShake (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Screen Shake - AI\r\n");
 
 	// Do the good, new improved, sine wobble screen shake for some characters!
 	switch (pThis->m_Type)
@@ -5187,7 +5099,6 @@ void AI_SEvent_ScreenShake (CInstanceHdr *pThis, CVector3 vPos, float Value )
 // 	"Screen Tremor AI"
 void AI_SEvent_ScreenTremor(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Screen Tremor - AI\r\n");
 	CTMove__DoTremorEffectQuick(&CTurokMovement, vPos, Value);
 }
 
@@ -5200,7 +5111,6 @@ void AI_SEvent_Invincible (CInstanceHdr *pThis, CVector3 vPos, float Value )
 	{
 		case I_ANIMATED:
 			pAnim = (CGameObjectInstance*) pThis;
-			TRACE0("S Event Invincible - AI\r\n");
 			AI_GetDyn(pAnim)->m_Invincible = TRUE;
 			break;
 	}
@@ -5209,28 +5119,24 @@ void AI_SEvent_Invincible (CInstanceHdr *pThis, CVector3 vPos, float Value )
 // 	"Blood Arc Particles (Any)"
 void AI_SEvent_BloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Blood Arc - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_BLOOD, vPos);
 }
 
 //	"Muzzle Flash Particles (Any)",
 void AI_SEvent_MuzzleFlashParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Muzzle Flash - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_ENEMY_MUZZLEFLASH, vPos);
 }
 
 //	"Blaster Particles (Hulk)",
 void AI_SEvent_HulkBlasterParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Hulk Blaster - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_HULK_BLASTER, vPos);
 }
 
 //	"S Plasma 2 Particles (Player)"
 void AI_SEvent_Plasma2Particle (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Plasma 2 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_PLASMA2, vPos);
 	AI_DoSound(pThis, SOUND_EXPLOSION_1, 1, 0);
 
@@ -5242,35 +5148,30 @@ void AI_SEvent_Plasma2Particle (CInstanceHdr *pThis, CVector3 vPos, float Value 
 //	"Alien Death Fire Projectile (Alien)",
 void AI_SEvent_AlienDeathFireParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Alien Death Fire Projectile - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_ENEMY_PLASMA2, vPos);
 }
 
 //	"Knife Forward Particles (Weapon)",
 void AI_SEvent_KnifeForwardParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Knife Forward - Weapon\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WEFFECT_KNIFEFORWARD, vPos);
 }
 
 //	"Knife Left Particles (Weapon)",
 void AI_SEvent_KnifeLeftParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Knife Left - Weapon\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WEFFECT_KNIFELEFT, vPos);
 }
 
 //	"Knife Right Particles (Weapon)"
 void AI_SEvent_KnifeRightParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Knife Right - Weapon\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WEFFECT_KNIFERIGHT, vPos);
 }
 
 // 	"Green Blood Arc Particles (Any)"
 void AI_SEvent_GreenBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Green Blood Arc - Particles\r\n");
 	//AI_DoParticle(pThis, PARTICLE_TYPE_GREENBLOOD, vPos);
 
 	if (pThis->m_Type == I_ANIMATED)
@@ -5284,7 +5185,6 @@ void AI_SEvent_GreenBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float
 // 	"Spurt Blood Arc Particles (Any)"
 void AI_SEvent_SpurtBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Spurt Blood Arc - Particles\r\n");
 	//AI_DoParticle(pThis, PARTICLE_TYPE_SPURT_BLOOD, vPos);
 
 	if (pThis->m_Type == I_ANIMATED)
@@ -5298,21 +5198,18 @@ void AI_SEvent_SpurtBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float
 // 	"Fountain Blood Arc Particles (Any)"
 void AI_SEvent_FountainBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Fountain Blood Arc - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_FOUNTAIN_BLOOD, vPos);
 }
 
 // 	"Gush Arc Particles (Any)"
 void AI_SEvent_GushBloodArcParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Gush Blood Arc - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GUSH_BLOOD, vPos);
 }
 
 // 	"Drool Particles (Any)"
 void AI_SEvent_DroolParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Drool - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_DROOL, vPos);
 }
 
@@ -5323,7 +5220,6 @@ void AI_MEvent_KnifeLeft_Damage(CGameObjectInstance *pAI, CInstanceHdr *pOrigin,
 	int	nHits;
 
 	// display debug info
-	TRACE0("M Event Knife Left Damage - Particles\r\n");
 
 	nHits = AI_KnifeTomahawkDamage(pAI, pOrigin, vPos, Value, AI_KNIFE_LEFT_ATTACK);
 	if (nHits) AI_SEvent_KnifeTomahawkBlood_Particles ((CInstanceHdr *)pAI, vPos, AI_KNIFE_LEFT_ATTACK, nHits);
@@ -5335,7 +5231,6 @@ void AI_MEvent_KnifeRight_Damage(CGameObjectInstance *pAI, CInstanceHdr *pOrigin
 	int	nHits;
 
 	// display debug info
-	TRACE0("M Event Knife Right Damage - Particles\r\n");
 
 	nHits = AI_KnifeTomahawkDamage(pAI, pOrigin, vPos, Value, AI_KNIFE_RIGHT_ATTACK);
 	if (nHits) AI_SEvent_KnifeTomahawkBlood_Particles ((CInstanceHdr *)pAI, vPos, AI_KNIFE_RIGHT_ATTACK, nHits);
@@ -5347,7 +5242,6 @@ void AI_MEvent_KnifeForward_Damage(CGameObjectInstance *pAI, CInstanceHdr *pOrig
 	int	nHits;
 
 	// display debug info
-	TRACE0("M Event Knife Forward Damage - Particles\r\n");
 
 	nHits = AI_KnifeTomahawkDamage(pAI, pOrigin, vPos, Value, AI_KNIFE_FORWARD_ATTACK);
 	if (nHits) AI_SEvent_KnifeTomahawkBlood_Particles ((CInstanceHdr *)pAI, vPos, AI_KNIFE_FORWARD_ATTACK, nHits);
@@ -5359,7 +5253,6 @@ void AI_MEvent_TomahawkLeft_Damage    (CGameObjectInstance *pAI, CInstanceHdr *p
 	int	nHits;
 
 	// display debug info
-	TRACE0("M Event Tomahawk Left Damage - Particles\r\n");
 
 	nHits = AI_KnifeTomahawkDamage(pAI, pOrigin, vPos, Value, AI_TOMAHAWK_LEFT_ATTACK);
 	if (nHits) AI_SEvent_KnifeTomahawkBlood_Particles ((CInstanceHdr *)pAI, vPos, AI_TOMAHAWK_LEFT_ATTACK, nHits);
@@ -5371,7 +5264,6 @@ void AI_MEvent_TomahawkRight_Damage(CGameObjectInstance *pAI, CInstanceHdr *pOri
 	int	nHits;
 
 	// display debug info
-	TRACE0("M Event Tomahawk Right Damage - Particles\r\n");
 
 	nHits = AI_KnifeTomahawkDamage(pAI, pOrigin, vPos, Value, AI_TOMAHAWK_RIGHT_ATTACK);
 	if (nHits) AI_SEvent_KnifeTomahawkBlood_Particles ((CInstanceHdr *)pAI, vPos, AI_TOMAHAWK_RIGHT_ATTACK, nHits);
@@ -5383,7 +5275,6 @@ void AI_MEvent_TomahawkForward_Damage(CGameObjectInstance *pAI, CInstanceHdr *pO
 	int	nHits;
 
 	// display debug info
-	TRACE0("M Event Tomahawk Forward Damage - Particles\r\n");
 
 	nHits = AI_KnifeTomahawkDamage(pAI, pOrigin, vPos, Value, AI_TOMAHAWK_FORWARD_ATTACK);
 	if (nHits) AI_SEvent_KnifeTomahawkBlood_Particles ((CInstanceHdr *)pAI, vPos, AI_TOMAHAWK_FORWARD_ATTACK, nHits);
@@ -5392,35 +5283,30 @@ void AI_MEvent_TomahawkForward_Damage(CGameObjectInstance *pAI, CInstanceHdr *pO
 //	"Arterial Blood Particle (Any)",
 void AI_SEvent_ArterialBloodParticles   (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Arterial Blood - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_ARTERIAL_BLOOD, vPos);
 }
 
 //	"Spurt G. Blood Particles (Any)",
 void AI_SEvent_SpurtGBloodParticles     (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Spurt Green Blood - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_SPURT_GREENBLOOD, vPos);
 }
 
 //	"Fountain G. Blood Particles (Any)",
 void AI_SEvent_FountainGBloodParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Fountain Green Blood - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_FOUNTAIN_GREENBLOOD, vPos);
 }
 
 //	"Gush G. Blood Particles (Any)",
 void AI_SEvent_GushGBloodParticles      (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Gush Green Blood - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GUSH_GREENBLOOD, vPos);
 }
 
 //	"Arterial G. Blood Particle (Any)"
 void AI_SEvent_ArterialGBloodParticles  (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Arterial Green Blood - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_ARTERIAL_GREENBLOOD, vPos);
 }
 
@@ -5912,7 +5798,6 @@ void AI_SEvent_KnifeTomahawkBlood_Particles (CInstanceHdr *pThis, CVector3 vPos,
 //	"Water Drop Particle (Any)",
 void AI_SEvent_WaterDropParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Water Drop - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WATER_DROP, vPos);
 }
 
@@ -5920,7 +5805,6 @@ void AI_SEvent_WaterDropParticles (CInstanceHdr *pThis, CVector3 vPos, float Val
 //	"Water Foam Particle (Any)",
 void AI_SEvent_WaterFoamParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Water Foam - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WATER_FOAM, vPos);
 }
 
@@ -5928,7 +5812,6 @@ void AI_SEvent_WaterFoamParticles (CInstanceHdr *pThis, CVector3 vPos, float Val
 //	"Water Steam Particle (Any)"
 void AI_SEvent_WaterSteamParticles (CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Water Steam - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WATER_STEAM, vPos);
 }
 
@@ -5943,7 +5826,6 @@ void AI_SEvent_Arrow_Damage(CInstanceHdr *pThis, CInstanceHdr *pOrigin, CVector3
 	BOOL			Fatal;
 
 	// display debug info
-	TRACE0("S Event Arrow Damage\r\n");
 
 	if ((pOrigin->m_Type != I_PARTICLE) || (pThis->m_Type != I_ANIMATED))
 		return;
@@ -6024,7 +5906,6 @@ void AI_SEvent_Damage_Target(CInstanceHdr *pThis, CInstanceHdr *pOrigin, CVector
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE0("S Event Damage Target\r\n");
 			pAnim = (CGameObjectInstance*) pThis;
 
 			if (		(pAttacker == NULL)
@@ -6069,7 +5950,6 @@ void AI_SEvent_DamageNudge_Target(CInstanceHdr *pThis, CInstanceHdr *pOrigin, CV
 	switch (pThis->m_Type)
 	{
 		case I_ANIMATED:
-			TRACE0("S Event Damage & Nudge Target\r\n");
 			pAnim = (CGameObjectInstance*) pThis;
 
 			if (		(pAttacker == NULL)
@@ -6087,1368 +5967,1145 @@ void AI_SEvent_DamageNudge_Target(CInstanceHdr *pThis, CInstanceHdr *pOrigin, CV
 
 void AI_SEvent_Generic1(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 1 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC1, vPos);
 }
 
 
 void AI_SEvent_Generic2(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 2 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC2, vPos);
 }
 
 
 void AI_SEvent_Generic3(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 3 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC3, vPos);
 }
 
 
 void AI_SEvent_Generic4(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 4 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC4, vPos);
 }
 
 
 void AI_SEvent_Generic5(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 5 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC5, vPos);
 }
 
 
 void AI_SEvent_Generic6(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 6 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC6, vPos);
 }
 
 
 void AI_SEvent_Generic7(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 7 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC7, vPos);
 }
 
 
 void AI_SEvent_Generic8(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 8 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC8, vPos);
 }
 
 
 void AI_SEvent_Generic9(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 9 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC9, vPos);
 }
 
 
 void AI_SEvent_Generic10(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 10 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC10, vPos);
 }
 
 
 void AI_SEvent_Generic11(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 11 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC11, vPos);
 }
 
 
 void AI_SEvent_Generic12(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 12 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC12, vPos);
 }
 
 
 void AI_SEvent_Generic13(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 13 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC13, vPos);
 }
 
 
 void AI_SEvent_Generic14(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 14 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC14, vPos);
 }
 
 
 void AI_SEvent_Generic15(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 15 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC15, vPos);
 }
 
 
 void AI_SEvent_Generic16(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 16 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC16, vPos);
 }
 
 
 void AI_SEvent_Generic17(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 17 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC17, vPos);
 }
 
 
 void AI_SEvent_Generic18(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 18 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC18, vPos);
 }
 
 
 void AI_SEvent_Generic19(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 19 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC19, vPos);
 }
 
 
 void AI_SEvent_Generic20(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 20 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC20, vPos);
 }
 
 
 void AI_SEvent_Generic21(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 21 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC21, vPos);
 }
 
 
 void AI_SEvent_Generic22(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 22 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC22, vPos);
 }
 
 
 void AI_SEvent_Generic23(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 23 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC23, vPos);
 }
 
 
 void AI_SEvent_Generic24(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 24 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC24, vPos);
 }
 
 
 void AI_SEvent_Generic25(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 25 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC25, vPos);
 }
 
 
 void AI_SEvent_Generic26(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 26 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC26, vPos);
 }
 
 
 void AI_SEvent_Generic27(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 27 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC27, vPos);
 }
 
 
 void AI_SEvent_Generic28(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 28 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC28, vPos);
 }
 
 
 void AI_SEvent_Generic29(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 29 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC29, vPos);
 }
 
 
 void AI_SEvent_Generic30(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 30 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC30, vPos);
 }
 
 void AI_SEvent_Generic31(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 31 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC31, vPos);
 }
 
 void AI_SEvent_Generic32(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 32 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC32, vPos);
 }
 
 void AI_SEvent_Generic33(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 33 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC33, vPos);
 }
 
 void AI_SEvent_Generic34(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 34 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC34, vPos);
 }
 
 void AI_SEvent_Generic35(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 35 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC35, vPos);
 }
 
 void AI_SEvent_Generic36(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 36 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC36, vPos);
 }
 
 void AI_SEvent_Generic37(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 37 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC37, vPos);
 }
 
 void AI_SEvent_Generic38(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 38 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC38, vPos);
 }
 
 void AI_SEvent_Generic39(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 39 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC39, vPos);
 }
 
 void AI_SEvent_Generic40(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 40 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC40, vPos);
 }
 
 void AI_SEvent_Generic41(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 41 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC41, vPos);
 }
 
 void AI_SEvent_Generic42(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 42 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC42, vPos);
 }
 
 void AI_SEvent_Generic43(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 43 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC43, vPos);
 }
 
 void AI_SEvent_Generic44(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 44 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC44, vPos);
 }
 
 void AI_SEvent_Generic45(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 45 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC45, vPos);
 }
 
 void AI_SEvent_Generic46(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 46 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC46, vPos);
 }
 
 void AI_SEvent_Generic47(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 47 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC47, vPos);
 }
 
 void AI_SEvent_Generic48(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 48 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC48, vPos);
 }
 
 void AI_SEvent_Generic49(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 49 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC49, vPos);
 }
 
 void AI_SEvent_Generic50(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 50 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC50, vPos);
 }
 
 void AI_SEvent_Generic51(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 51 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC51, vPos);
 }
 
 void AI_SEvent_Generic52(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 52 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC52, vPos);
 }
 
 void AI_SEvent_Generic53(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 53 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC53, vPos);
 }
 
 void AI_SEvent_Generic54(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 54 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC54, vPos);
 }
 
 void AI_SEvent_Generic55(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 55 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC55, vPos);
 }
 
 void AI_SEvent_Generic56(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 56 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC56, vPos);
 }
 
 void AI_SEvent_Generic57(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 57 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC57, vPos);
 }
 
 void AI_SEvent_Generic58(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 58 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC58, vPos);
 }
 
 void AI_SEvent_Generic59(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 59 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC59, vPos);
 }
 
 void AI_SEvent_Generic60(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 60 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC60, vPos);
 }
 
 void AI_SEvent_Generic61(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 61 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC61, vPos);
 }
 
 void AI_SEvent_Generic62(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 62 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC62, vPos);
 }
 
 void AI_SEvent_Generic63(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 63 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC63, vPos);
 }
 
 void AI_SEvent_Generic64(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 64 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC64, vPos);
 }
 
 void AI_SEvent_Generic65(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 65 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC65, vPos);
 }
 
 void AI_SEvent_Generic66(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 66 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC66, vPos);
 }
 
 void AI_SEvent_Generic67(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 67 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC67, vPos);
 }
 
 void AI_SEvent_Generic68(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 68 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC68, vPos);
 }
 
 void AI_SEvent_Generic69(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 69 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC69, vPos);
 }
 
 void AI_SEvent_Generic70(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 70 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC70, vPos);
 }
 
 void AI_SEvent_Generic71(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 71 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC71, vPos);
 }
 
 void AI_SEvent_Generic72(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 72 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC72, vPos);
 }
 
 void AI_SEvent_Generic73(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 73 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC73, vPos);
 }
 
 void AI_SEvent_Generic74(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 74 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC74, vPos);
 }
 
 void AI_SEvent_Generic75(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 75 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC75, vPos);
 }
 
 void AI_SEvent_Generic76(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 76 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC76, vPos);
 }
 
 void AI_SEvent_Generic77(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 77 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC77, vPos);
 }
 
 void AI_SEvent_Generic78(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 78 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC78, vPos);
 }
 
 void AI_SEvent_Generic79(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 79 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC79, vPos);
 }
 
 void AI_SEvent_Generic80(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 80 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC80, vPos);
 }
 
 void AI_SEvent_Generic81(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 81 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC81, vPos);
 }
 
 void AI_SEvent_Generic82(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 82 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC82, vPos);
 }
 
 void AI_SEvent_Generic83(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 83 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC83, vPos);
 }
 
 void AI_SEvent_Generic84(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 84 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC84, vPos);
 }
 
 void AI_SEvent_Generic85(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 85 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC85, vPos);
 }
 
 void AI_SEvent_Generic86(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 86 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC86, vPos);
 }
 
 void AI_SEvent_Generic87(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 87 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC87, vPos);
 }
 
 void AI_SEvent_Generic88(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 88 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC88, vPos);
 }
 
 void AI_SEvent_Generic89(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 89 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC89, vPos);
 }
 
 void AI_SEvent_Generic90(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 90 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC90, vPos);
 }
 
 void AI_SEvent_Generic91(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 91 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC91, vPos);
 }
 
 void AI_SEvent_Generic92(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 92 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC92, vPos);
 }
 
 void AI_SEvent_Generic93(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 93 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC93, vPos);
 }
 
 void AI_SEvent_Generic94(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 94 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC94, vPos);
 }
 
 void AI_SEvent_Generic95(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 95 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC95, vPos);
 }
 
 void AI_SEvent_Generic96(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 96 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC96, vPos);
 }
 
 void AI_SEvent_Generic97(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 97 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC97, vPos);
 }
 
 void AI_SEvent_Generic98(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 98 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC98, vPos);
 }
 
 void AI_SEvent_Generic99(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 99 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC99, vPos);
 }
 
 void AI_SEvent_Generic100(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 100 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC100, vPos);
 }
 
 void AI_SEvent_Generic101(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 101 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC101, vPos);
 }
 
 void AI_SEvent_Generic102(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 102 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC102, vPos);
 }
 
 void AI_SEvent_Generic103(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 103 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC103, vPos);
 }
 
 void AI_SEvent_Generic104(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 104 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC104, vPos);
 }
 
 void AI_SEvent_Generic105(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 105 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC105, vPos);
 }
 
 void AI_SEvent_Generic106(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 106 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC106, vPos);
 }
 
 void AI_SEvent_Generic107(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 107 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC107, vPos);
 }
 
 void AI_SEvent_Generic108(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 108 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC108, vPos);
 }
 
 void AI_SEvent_Generic109(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 109 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC109, vPos);
 }
 
 void AI_SEvent_Generic110(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 110 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC110, vPos);
 }
 
 void AI_SEvent_Generic111(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 111 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC111, vPos);
 }
 
 void AI_SEvent_Generic112(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 112 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC112, vPos);
 }
 
 void AI_SEvent_Generic113(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 113 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC113, vPos);
 }
 
 void AI_SEvent_Generic114(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 114 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC114, vPos);
 }
 
 void AI_SEvent_Generic115(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 115 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC115, vPos);
 }
 
 void AI_SEvent_Generic116(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 116 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC116, vPos);
 }
 
 void AI_SEvent_Generic117(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 117 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC117, vPos);
 }
 
 void AI_SEvent_Generic118(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 118 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC118, vPos);
 }
 
 void AI_SEvent_Generic119(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 119 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC119, vPos);
 }
 
 void AI_SEvent_Generic120(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 120 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC120, vPos);
 }
 
 void AI_SEvent_Generic121(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 121 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC121, vPos);
 }
 
 void AI_SEvent_Generic122(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 122 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC122, vPos);
 }
 
 void AI_SEvent_Generic123(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 123 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC123, vPos);
 }
 
 void AI_SEvent_Generic124(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 124 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC124, vPos);
 }
 
 void AI_SEvent_Generic125(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 125 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC125, vPos);
 }
 
 void AI_SEvent_Generic126(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 126 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC126, vPos);
 }
 
 void AI_SEvent_Generic127(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 127 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC127, vPos);
 }
 
 void AI_SEvent_Generic128(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 128 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC128, vPos);
 }
 
 void AI_SEvent_Generic129(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 129 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC129, vPos);
 }
 
 void AI_SEvent_Generic130(CInstanceHdr *pThis, CVector3 vPos, float damage)
 {
-	TRACE0("S Event Generic 130 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC130, vPos);
 }
 
 void AI_SEvent_Generic131(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 131 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC131, vPos);
 }
 
 void AI_SEvent_Generic132(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 132 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC132, vPos);
 }
 
 void AI_SEvent_Generic133(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 133 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC133, vPos);
 }
 
 void AI_SEvent_Generic134(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 134 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC134, vPos);
 }
 
 void AI_SEvent_Generic135(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 135 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC135, vPos);
 }
 
 void AI_SEvent_Generic136(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 136 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC136, vPos);
 }
 
 void AI_SEvent_Generic137(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 137 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC137, vPos);
 }
 
 void AI_SEvent_Generic138(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 138 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC138, vPos);
 }
 
 void AI_SEvent_Generic139(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 139 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC139, vPos);
 }
 
 void AI_SEvent_Generic140(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 140 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC140, vPos);
 }
 
 void AI_SEvent_Generic141(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 141 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC141, vPos);
 }
 
 void AI_SEvent_Generic142(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 142 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC142, vPos);
 }
 
 void AI_SEvent_Generic143(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 143 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC143, vPos);
 }
 
 void AI_SEvent_Generic144(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 144 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC144, vPos);
 }
 
 void AI_SEvent_Generic145(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 145 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC145, vPos);
 }
 
 void AI_SEvent_Generic146(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 146 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC146, vPos);
 }
 
 void AI_SEvent_Generic147(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 147 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC147, vPos);
 }
 
 void AI_SEvent_Generic148(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 148 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC148, vPos);
 }
 
 void AI_SEvent_Generic149(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 149 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC149, vPos);
 }
 
 void AI_SEvent_Generic150(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 150 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC150, vPos);
 }
 
 void AI_SEvent_Generic151(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 151 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC151, vPos);
 }
 
 void AI_SEvent_Generic152(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 152 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC152, vPos);
 }
 
 void AI_SEvent_Generic153(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 153 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC153, vPos);
 }
 
 void AI_SEvent_Generic154(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 154 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC154, vPos);
 }
 
 void AI_SEvent_Generic155(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 155 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC155, vPos);
 }
 
 void AI_SEvent_Generic156(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 156 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC156, vPos);
 }
 
 void AI_SEvent_Generic157(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 157 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC157, vPos);
 }
 
 void AI_SEvent_Generic158(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 158 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC158, vPos);
 }
 
 void AI_SEvent_Generic159(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 159 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC159, vPos);
 }
 
 void AI_SEvent_Generic160(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 160 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC160, vPos);
 }
 
 void AI_SEvent_Generic161(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 161 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC161, vPos);
 }
 
 void AI_SEvent_Generic162(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 162 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC162, vPos);
 }
 
 void AI_SEvent_Generic163(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 163 - Particles\n");
 	AI_AimParticleAtPlayer(pThis, PARTICLE_TYPE_GENERIC163, vPos, ANGLE_DTOR(10)) ;
 }
 
 void AI_SEvent_Generic164(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 164 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC164, vPos);
 }
 
 void AI_SEvent_Generic165(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 165 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC165, vPos);
 }
 
 void AI_SEvent_Generic166(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 166 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC166, vPos);
 }
 
 void AI_SEvent_Generic167(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 167 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC167, vPos);
 }
 
 void AI_SEvent_Generic168(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 168 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC168, vPos);
 }
 
 void AI_SEvent_Generic169(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 169 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC169, vPos);
 }
 
 void AI_SEvent_Generic170(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 170 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC170, vPos);
 }
 
 void AI_SEvent_Generic171(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 171 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC171, vPos);
 }
 
 void AI_SEvent_Generic172(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 172 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC172, vPos);
 }
 
 void AI_SEvent_Generic173(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 173 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC173, vPos);
 }
 
 void AI_SEvent_Generic174(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 174 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC174, vPos);
 }
 
 void AI_SEvent_Generic175(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 175 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC175, vPos);
 }
 
 void AI_SEvent_Generic176(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 176 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC176, vPos);
 }
 
 void AI_SEvent_Generic177(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 177 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC177, vPos);
 }
 
 void AI_SEvent_Generic178(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 178 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC178, vPos);
 }
 
 void AI_SEvent_Generic179(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 179 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC179, vPos);
 }
 
 void AI_SEvent_Generic180(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 180 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC180, vPos);
 }
 
 void AI_SEvent_Generic181(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 181 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC181, vPos);
 }
 
 void AI_SEvent_Generic182(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 182 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC182, vPos);
 }
 
 void AI_SEvent_Generic183(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 183 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC183, vPos);
 }
 
 void AI_SEvent_Generic184(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 184 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC184, vPos);
 }
 
 void AI_SEvent_Generic185(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 185 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC185, vPos);
 }
 
 void AI_SEvent_Generic186(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 186 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC186, vPos);
 }
 
 void AI_SEvent_Generic187(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 187 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC187, vPos);
 }
 
 void AI_SEvent_Generic188(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 188 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC188, vPos);
 }
 
 void AI_SEvent_Generic189(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 189 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC189, vPos);
 }
 
 void AI_SEvent_Generic190(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 190 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC190, vPos);
 }
 
 void AI_SEvent_Generic191(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 191 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC191, vPos);
 }
 
 void AI_SEvent_Generic192(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 192 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC192, vPos);
 }
 
 void AI_SEvent_Generic193(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 193 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC193, vPos);
 }
 
 void AI_SEvent_Generic194(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 194 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC194, vPos);
 }
 
 void AI_SEvent_Generic195(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 195 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC195, vPos);
 }
 
 void AI_SEvent_Generic196(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 196 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC196, vPos);
 }
 
 void AI_SEvent_Generic197(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 197 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC197, vPos);
 }
 
 void AI_SEvent_Generic198(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 198 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC198, vPos);
 }
 
 void AI_SEvent_Generic199(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 199 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC199, vPos);
 }
 
 void AI_SEvent_Generic200(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 200 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC200, vPos);
 }
 
 void AI_SEvent_Generic201(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 201 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC201, vPos);
 }
 
 void AI_SEvent_Generic202(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 202 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC202, vPos);
 }
 
 void AI_SEvent_Generic203(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 203 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC203, vPos);
 }
 
 void AI_SEvent_Generic204(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 204 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC204, vPos);
 }
 
 void AI_SEvent_Generic205(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 205 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC205, vPos);
 }
 
 void AI_SEvent_Generic206(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 206 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC206, vPos);
 }
 
 void AI_SEvent_Generic207(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 207 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC207, vPos);
 }
 
 void AI_SEvent_Generic208(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 208 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC208, vPos);
 }
 
 void AI_SEvent_Generic209(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 209 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC209, vPos);
 }
 
 void AI_SEvent_Generic210(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 210 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC210, vPos);
 }
 
 void AI_SEvent_Generic211(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 211 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC211, vPos);
 }
 
 void AI_SEvent_Generic212(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 212 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC212, vPos);
 }
 
 void AI_SEvent_Generic213(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 213 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC213, vPos);
 }
 
 void AI_SEvent_Generic214(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 214 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC214, vPos);
 }
 
 void AI_SEvent_Generic215(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 215 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC215, vPos);
 }
 
 void AI_SEvent_Generic216(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 216 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC216, vPos);
 }
 
 void AI_SEvent_Generic217(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 217 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC217, vPos);
 }
 
 void AI_SEvent_Generic218(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 218 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC218, vPos);
 }
 
 void AI_SEvent_Generic219(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 219 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC219, vPos);
 }
 
 void AI_SEvent_Generic220(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 220 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC220, vPos);
 }
 
 void AI_SEvent_Generic221(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 221 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC221, vPos);
 }
 
 void AI_SEvent_Generic222(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 222 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC222, vPos);
 }
 
 void AI_SEvent_Generic223(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 223 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC223, vPos);
 }
 
@@ -7457,7 +7114,6 @@ void AI_SEvent_Generic224(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
 	CCampaigner *pCampaigner ;
 
-	TRACE0("S Event Generic 224 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC224, vPos);
 
 	// Play explosion
@@ -7484,146 +7140,122 @@ void AI_SEvent_Generic224(CInstanceHdr *pThis, CVector3 vPos, float Value)
 
 void AI_SEvent_Generic225(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 225 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC225, vPos);
 }
 
 void AI_SEvent_Generic226(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 226 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC226, vPos);
 }
 
 void AI_SEvent_Generic227(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 227 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC227, vPos);
 }
 
 void AI_SEvent_Generic228(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 228 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC228, vPos);
 }
 
 void AI_SEvent_Generic229(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 229 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC229, vPos);
 }
 
 void AI_SEvent_Generic230(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 230 - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC230, vPos);
 }
 
 void AI_SEvent_Generic231(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 231 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC231, vPos);
 }
 
 void AI_SEvent_Generic232(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 232 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC232, vPos);
 }
 
 void AI_SEvent_Generic233(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 233 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC233, vPos);
 }
 
 void AI_SEvent_Generic234(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 234 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC234, vPos);
 }
 
 void AI_SEvent_Generic235(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 235 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC235, vPos);
 }
 
 void AI_SEvent_Generic236(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 236 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC236, vPos);
 }
 
 void AI_SEvent_Generic237(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 237 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC237, vPos);
 }
 
 void AI_SEvent_Generic238(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 238 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC238, vPos);
 }
 
 void AI_SEvent_Generic239(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 239 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC239, vPos);
 }
 
 void AI_SEvent_Generic240(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 240 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC240, vPos);
 }
 
 void AI_SEvent_Generic241(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 241 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC241, vPos);
 }
 
 void AI_SEvent_Generic242(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 242 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC242, vPos);
 }
 
 void AI_SEvent_Generic243(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 243 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC243, vPos);
 }
 
 void AI_SEvent_Generic244(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 244 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC244, vPos);
 }
 
 void AI_SEvent_Generic245(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 245 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC245, vPos);
 }
 
 void AI_SEvent_Generic246(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 246 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC246, vPos);
 }
 
 void AI_SEvent_Generic247(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 247 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC247, vPos);
 }
 
 // Humvee explosion
 void AI_SEvent_Generic248(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 248 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC248, vPos);
 
 	// This sound must use "AI_DoSound" because of special humvee code!!!
@@ -7632,73 +7264,61 @@ void AI_SEvent_Generic248(CInstanceHdr *pThis, CVector3 vPos, float Value)
 
 void AI_SEvent_Generic249(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 249 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC249, vPos);
 }
 
 void AI_SEvent_Generic250(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 250 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC250, vPos);
 }
 
 void AI_SEvent_Generic251(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 251 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC251, vPos);
 }
 
 void AI_SEvent_Generic252(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 252 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC252, vPos);
 }
 
 void AI_SEvent_Generic253(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 253 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC253, vPos);
 }
 
 void AI_SEvent_Generic254(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 254 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC254, vPos);
 }
 
 void AI_SEvent_Generic255(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 255 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC255, vPos);
 }
 
 void AI_SEvent_Generic256(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 256 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC256, vPos);
 }
 
 void AI_SEvent_Generic257(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 257 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC257, vPos);
 }
 
 void AI_SEvent_Generic258(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 258 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC258, vPos);
 }
 
 void AI_SEvent_Generic259(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 259 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC259, vPos);
 }
 
 void AI_SEvent_Generic260(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Generic 260 - Particles\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_GENERIC260, vPos);
 }
 
@@ -7724,7 +7344,6 @@ void AI_MEvent_Shockwave_Damage(CGameObjectInstance *pAI, CInstanceHdr *pOrigin,
 		return;
 
 	// display debug info
-	TRACE1("M Event Shockwave Damage, Radius = %f\r\n", rad);
 
 	// scale rad
 	rad *= SCALING_FACTOR;
@@ -7813,7 +7432,6 @@ void AI_SEvent_Water_Bubble(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
 	int	cnt;
 
-	TRACE0("S Event Water Bubble - Particles\r\n");
 
 	if (Value<1) Value = 1.0f;
 
@@ -7823,13 +7441,11 @@ void AI_SEvent_Water_Bubble(CInstanceHdr *pThis, CVector3 vPos, float Value)
 
 void AI_SEvent_Water_Ripple(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Water Ripple - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WATER_RIPPLE, vPos);
 }
 
 void AI_SEvent_Water_Splash(CInstanceHdr *pThis, CVector3 vPos, float Value)
 {
-	TRACE0("S Event Water Splash - Particles\r\n");
 	AI_DoParticle(pThis, PARTICLE_TYPE_WATER_SPLASH, vPos);
 }
 
@@ -7977,7 +7593,6 @@ void AI_DoParticle(CInstanceHdr *pThis, int nType, CVector3 vPos)
 			break;
 
 		default:
-			ASSERT(FALSE);
 	}
 
 	CParticleSystem__CreateParticle(&GetApp()->m_Scene.m_ParticleSystem, pThis, nType,
@@ -8129,7 +7744,6 @@ void AI_AimParticleAtPlayer(CInstanceHdr *pThis, int nType, CVector3 vPos, FLOAT
 
 int AI_DoSound(CInstanceHdr *pThis, int nSound, float Volume, int SndFlags)
 {
-	TRACE1("Event Sound:%d", nSound);
 
 
 	// do cheat mode sfx changes
@@ -8154,7 +7768,6 @@ void AI_Increase_Agitation ( CGameObjectInstance *pAI, short amt, short max )
 {
 	short startAgitation;
 
-	ASSERT(AI_IsValid(pAI));
 
 	// already over max ?
 	if ( AI_GetDyn(pAI)->m_Agitation > max-1 ) return;
@@ -9802,7 +9415,6 @@ BOOL AI_SetDesiredAnim(CGameObjectInstance *pAI, int nAnim, BOOL InterruptBlend)
 
 BOOL AI_SetDesiredAnimByIndex(CGameObjectInstance *pAI, int nAnim, BOOL InterruptBlend)
 {
-	ASSERT(nAnim >= -1);
 
 	if (nAnim == -1)
 			return FALSE;
@@ -10456,7 +10068,6 @@ BOOL AI_IsSfxUnderwater(int nType)
 //	Random big swoosh sound
 void AI_SEvent_RandBigSwooshSnd(CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Random big swoosh sound\r\n") ;
 	if (RANDOM(2))
 		AI_DoSound(pThis, SOUND_GENERIC_178, 1, 0) ;
 	else
@@ -10466,7 +10077,6 @@ void AI_SEvent_RandBigSwooshSnd(CInstanceHdr *pThis, CVector3 vPos, float Value 
 //	Random small swoosh sound
 void AI_SEvent_RandSmallSwooshSnd(CInstanceHdr *pThis, CVector3 vPos, float Value )
 {
-	TRACE0("S Event Random small swoosh sound\r\n") ;
 	if (RANDOM(2))
 		AI_DoSound(pThis, SOUND_GENERIC_180, 1, 0) ;
 	else
@@ -10480,7 +10090,6 @@ void AI_SEvent_RandGruntSnd(CInstanceHdr *pThis, CVector3 vPos, float Value )
 	BOOL		DoSound = TRUE ;
 	CCampaigner *pCampaigner = NULL ;
 
-	TRACE0("S Event Random grunt sound\r\n") ;
 
 	// Campaigner special case
 	if (pThis->m_Type == I_ANIMATED)

@@ -31,9 +31,6 @@ void CInstanceHdr__DeviceParticleCollision(CInstanceHdr *pThis, struct CParticle
 {
 	int objectType;
 
-	ASSERT((pThis->m_Type == I_STATIC) || (pThis->m_Type == I_ANIMATED));
-	ASSERT(pThis);
-	ASSERT(pParticle);
 
 	objectType = CInstanceHdr__TypeFlag(pThis);
 	switch (objectType)

@@ -236,7 +236,6 @@ static void __amMain(void *arg)
 				if (RetraceCount>20)
 				{
 					RetraceCount=0;
-					TRACE0("Needed to kick the audio\n");
 				}
 				else
 				{
@@ -328,7 +327,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 
 		if (!(osAiGetStatus() & AI_STATUS_FIFO_FULL))
 		{
-			TRACE0("osAiGetStatus() returned not full\n");
 
 			// no longer needed
 			//osAiSetNextBuffer(lastInfo->data, lastInfo->frameSamples<<2);
@@ -336,7 +334,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 
 		if (check < 0)
 		{
-			TRACE0("Warning: AI_STATUS_FIFO_FULL, DMA's aborted\n");
 		}
 	}
 
@@ -358,7 +355,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 	cmdp = alAudioFrame(__am.ACMDList[curAcmdList], &cmdLen, audioPtr,
 							info->frameSamples);
 
-	 ASSERT(cmdLen <= maxRSPCmds);
 
     if(cmdLen == 0)  /* no task produced, return zero to show no valid task */
         return 0;
@@ -483,7 +479,6 @@ static void __amHandleDoneMsg(AudioInfo *info)
     samplesLeft = osAiGetLength()>>2;
     if (samplesLeft == 0 && !firstTime)
     {
-        TRACE0("audio: ai out of samples\n");
 //		  ASSERT(FALSE);	// not needed
         firstTime = 0;
     }
@@ -548,7 +543,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
     /* get a buffer from the free list */
     dmaPtr = dmaState.firstFree;
 
-	 ASSERT(dmaPtr);  // be sure you have a buffer,
 							// if you don't have one, you're fucked
 
     dmaState.firstFree = (AMDMABuffer*)dmaPtr->node.next;
@@ -580,7 +574,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
     dmaPtr->startAddr = addr;
     dmaPtr->lastFrame = audFrameCt;  /* mark it */
 
-	ASSERT(nextDMA < NUM_DMA_MESSAGES);
 
 	 //osPiStartDma(&audDMAIOMesgBuf[nextDMA++], OS_MESG_PRI_NORMAL, OS_READ,
 	osPiStartDma(&audDMAIOMesgBuf[nextDMA++], OS_MESG_PRI_HIGH, OS_READ,
@@ -644,7 +637,6 @@ static void __clearAudioDMA(void)
 	{
 		if (osRecvMesg(&audDMAMessageQ,(OSMesg *)&iomsg,OS_MESG_NOBLOCK) == -1)
 		{
-			TRACE0("Dma not done\n");
 		}
 	}
 

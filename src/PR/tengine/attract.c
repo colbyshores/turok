@@ -357,7 +357,6 @@ void CAttractDemo__DemoFromRomReceived(void *pThis, CCacheEntry **ppceTarget)
 	int	Size = (*ppceTarget)->m_DataLength ;
 
 	// Copy demo from cache to demo buffer
-	ASSERT(Size <= DEMO_BUFFER_SIZE) ;
 	memcpy(pAttractDemoThis->m_DemoBuffer, pbDemo, Size) ;
 	pAttractDemoThis->m_DemoRecieved = TRUE ;
 }

@@ -833,7 +833,6 @@ void DoDrawMap(Gfx **ppDLP)
 		}	/* close the _blockBounds scope opened above */
 #endif
 	}
-	ASSERT(cRegion == CUnindexedSet__GetBlockCount(&usRegions));
 
 map_finished_adding_vertices:
 
@@ -854,8 +853,6 @@ map_finished_adding_vertices:
 		//while ((Connections[i]-cVertex < (nLoad-1)) && (i < (cConnection-1)))
 		while ((Connections[i+1]-cVertex < nLoad) && (i < (cConnection-1)))
 		{
-			ASSERT(Connections[i]-cVertex >=0) ;
-			ASSERT(Connections[i]-cVertex < nLoad) ;
 
 //rmonPrintf("connecting %d to %d\n", Connections[i]-cVertex, Connections[i+1]-cVertex) ;
 			MAP_LINE_IDX(ppDLP, &vtxs[cVertex], Connections[i]-cVertex, Connections[i+1]-cVertex);

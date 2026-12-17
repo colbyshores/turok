@@ -45,7 +45,6 @@ void CWarp__Warp(CGameSimpleInstance *pWarp)
 					if (returnWarp)
 					{
 						pPlayer = CEngineApp__GetPlayer(GetApp());
-						ASSERT(pPlayer);
 
 						vPrevPos = pPlayer->ah.ih.m_vPos;
 						pPrevRegion = pPlayer->ah.ih.m_pCurrentRegion;

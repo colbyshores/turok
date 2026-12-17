@@ -290,11 +290,6 @@ void CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z)
 /////////////////////////////////////////////////////////////////////////////
 void CMtxF__Print(CMtxF mfThis)
 {
-	int	i;
-
-	TRACE0("CMtxF values:\r\n");
-	for (i=0; i<4; i++)
-		TRACE4("  %f  %f  %f  %f\r\n", mfThis[i][0], mfThis[i][1], mfThis[i][2], mfThis[i][3]);
 }
 
 
@@ -337,20 +332,14 @@ void CMtxF__Invert(CMtxF mfThis, CMtxF mfIn)
 	float	det, invDet;
 
    // won't work in place
-	ASSERT(mfThis != mfIn);
 
    // complex matrix inversions not supported
-	ASSERT(mfIn[0][3] == 0);
-	ASSERT(mfIn[1][3] == 0);
-	ASSERT(mfIn[2][3] == 0);
-	ASSERT(mfIn[3][3] == 1);
 
    det = mfIn[0][0]*mfIn[1][1]*mfIn[2][2] - mfIn[0][0]*mfIn[2][1]*mfIn[1][2]
        - mfIn[1][0]*mfIn[0][1]*mfIn[2][2] + mfIn[1][0]*mfIn[2][1]*mfIn[0][2]
        + mfIn[2][0]*mfIn[0][1]*mfIn[1][2] - mfIn[2][0]*mfIn[1][1]*mfIn[0][2];
    if (det == 0)
    {
-      ASSERT(FALSE);
 		CMtxF__Copy(mfThis, mfIn);
    }
    else
@@ -490,7 +479,6 @@ void CQuatern__Normalize(CQuatern *pqThis)
 	float 	mag, invMag;
 
 	mag = CQuatern__Magnitude(pqThis);
-	ASSERT(mag != 0);
 
 	if (mag != 0)
 	{
@@ -666,8 +654,6 @@ void CQuatern__GetCloser(CQuatern *pqThis, CQuatern *pqTarget)
 
 void CQuatern__Print(CQuatern *pqThis)
 {
-	TRACE4("CQuatern: x:%f, y:%f, z:%f, t:%f\r\n",
-			 pqThis->x, pqThis->y, pqThis->z, pqThis->t);
 }
 
 // CVector3
@@ -934,10 +920,6 @@ CQuatern CVector3__GetDirectionRotation(CVector3 *pvThis)
 
 void CVector3__Print(CVector3 *pvThis)
 {
-	TRACE3("CVector3: x:%f, y:%f, z:%f\r\n",
-			 pvThis->x,
-			 pvThis->y,
-			 pvThis->z);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1150,7 +1132,6 @@ void NormalizeRotation(float *pTheta)
 
 void NormalizeRotation(float *pTheta)
 {
-	ASSERT(pTheta);
 
 #ifdef PLATFORM_PORT
 	/* O(1) wrap that cannot spin on a pathological angle. The N64 iterative

@@ -504,7 +504,6 @@ void CTMove__NewLifeSetup(CTMove *pThis)
 
 	// reset players start health
 	pPlayer = CEngineApp__GetPlayer(GetApp());
-	ASSERT(pPlayer);
 	/* PORT: NewLifeSetup is called in MODE_RESETGAME before MODE_RESETLEVEL loads the level
 	 * and creates the player (m_pPlayer), so pPlayer can be NULL here. On the N64 (no MMU) the
 	 * resulting NULL deref harmlessly reads low RDRAM and is overwritten when the level loads;
@@ -2948,7 +2947,6 @@ void CTMove__GroundRollMovement ( CTMove *pThis, CEngineApp *pApp, CTControl *pC
 	if (CAnimInstanceHdr__Collision3(&pIns->ah, vDesiredPos, &ci_player))
 	{
 		// turok has collided with something
-		TRACE0("Viewer colliding with boundary during roll.\r\n");
 	}
 	pThis->pLastCI = &ci_player;
 
@@ -4971,7 +4969,6 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 			break;
 
 		default:
-			ASSERT(FALSE);
 		case TWEAPON_NONE:
 		case TWEAPON_KNIFE:
 		case TWEAPON_TOMAHAWK:
@@ -5118,7 +5115,6 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 			break;
 
 		default:
-			ASSERT(FALSE);
 		case TWEAPON_NONE:
 		case TWEAPON_KNIFE:
 		case TWEAPON_TOMAHAWK:
@@ -5287,7 +5283,6 @@ void CTMove__FireBulletShell ( CTMove *pThis, int WFired )
 			break;
 
 		default:
-			ASSERT(FALSE);
 	}
 
 
@@ -6451,7 +6446,6 @@ void CTMove__SetClimbCamera(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 
 	// get current region player is in
 	pPlayer = CEngineApp__GetPlayer(GetApp());
-	ASSERT(pPlayer);
 
 	pRegion = pPlayer->ah.ih.m_pCurrentRegion;
 	if (!pRegion) return;

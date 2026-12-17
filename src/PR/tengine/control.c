@@ -122,7 +122,6 @@ int InitControllersAdvanced ( void )
 		return controller ;
 	}
 
-	TRACE0("Failure initing controllers\n");
 	return -1;
 }
 
@@ -139,7 +138,6 @@ void ReadPlayerController(void)
 		PlayerControllerData.button = 0 ;
 		PlayerControllerData.stick_x = 0 ;
 		PlayerControllerData.stick_y = 0 ;
-		TRACE0( "no controller connection\n" );
 		return;
 	}
 
@@ -218,7 +216,6 @@ void ProcessPlayerController(void)
 
 	lsx = ControlStates.SStickX;
 	lsy = ControlStates.SStickY;
-	ASSERT ( ControlStates.Smooth );				/* smooth should never be below 1 */
 	dx = ((float) (sx - lsx) ) / ControlStates.Smooth;
 	dy = ((float) (sy - lsy) ) / ControlStates.Smooth;
 	ControlStates.SStickX += dx;

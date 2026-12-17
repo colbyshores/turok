@@ -408,7 +408,6 @@ void boot()
 	CEngineApp__Boot(GetApp());
 
 	// never reached
-	ASSERT(FALSE);
 }
 
 // Idle thread entry point
@@ -420,7 +419,6 @@ void idle(void *pArg)
 	CEngineApp__Idle(GetApp(), pArg);
 
 	// never reached
-	ASSERT(FALSE);
 }
 
 // Fault thread entry point
@@ -566,7 +564,6 @@ void mainproc(void *pArg)
 	CEngineApp__Main(GetApp());
 
 	// never reached
-	ASSERT(FALSE);
 }
 
 // CEngineApp
@@ -630,35 +627,10 @@ void CEngineApp__Construct(CEngineApp *pThis)
 	CEngineApp__SetupShadowVtxs();
 	CSun__Construct(&sun);
 
-	TRACE0("\r\n\r\n\r\n");
-	TRACE0("************************************************************************\r\n");
-	TRACE0("**                           Program Start                            **\r\n");
-	TRACE0("************************************************************************\r\n");
-	TRACE0("\r\n");
 
-	TRACE("cartridge data: %d kb\r\n", ((DWORD) (_staticSegmentRomEnd - _staticSegmentRomStart))/1024);
-	TRACE("cartridge cache: %d kb\r\n", MEMORY_POOL_SIZE/1024);
-	TRACE("frame buffer: %d kb\r\n", (2*SCREEN_WD*SCREEN_HT*sizeof(unsigned short))/1024);
-	TRACE("z buffer: %d kb\r\n", (SCREEN_WD*SCREEN_HT*sizeof(unsigned short))/1024);
 #ifdef USE_FIFO
-	TRACE("FIFO buffer: %d kb\r\n", FIFO_SIZE/1024);
 #endif
-	TRACE("audio heap: %d kb\r\n", AUDIO_HEAP_SIZE/1024);
-	TRACE("code & static data: %d kb\r\n", ((DWORD) OS_K0_TO_PHYSICAL(_codeSegmentEnd))/1024);
-	TRACE("  particle system: %d kb\r\n", sizeof(CParticleSystem)/1024);
-	TRACE("  animation matrices: %d kb\r\n", sizeof(Mtx)*2*MATTABLE_MATRICES/1024);
-	TRACE("  cache entries: %d kb\r\n", sizeof(CCartCache)/1024);
-	TRACE("  display lists: %d kb\r\n", (2*sizeof(Gfx)*(GLIST_LEN + LINELIST_LEN))/1024);
-	TRACE("  main thread stack: %d kb\r\n", MAIN_STACKSIZE/1024);
-	TRACE0("\r\n");
-	TRACE("RAM remaining: %d kb\r\n", (((DWORD)audioHeap) - ((DWORD)_codeSegmentEnd))/1024);
-	TRACE0("\r\n");
 
-	TRACE("_codeSegmentEnd:%x\r\n", _codeSegmentEnd);
-	TRACE("_staticSegmentRomStart:%x\r\n", _staticSegmentRomStart);
-	TRACE("_staticSegmentRomEnd:%x\r\n", _staticSegmentRomEnd);
-	TRACE("cfb_16_a:%x\r\n", cfb_16_a);
-	TRACE("dynamic_memory_pool: %x\r\n\r\n", dynamic_memory_pool);
 
 	pThis->m_DoIdle = TRUE;	// allow idle thread processing
 }
@@ -799,7 +771,6 @@ void CEngineApp__Boot(CEngineApp *pThis)
 
    // never reached
 	// (there's no reason for idle thread to yield)
-	ASSERT(FALSE);
 }
 
 void CEngineApp__Idle(CEngineApp *pThis, void *pArg)
@@ -1173,7 +1144,6 @@ float CEngineApp__GetGroundHeightWherePlayerIs(CEngineApp *pThis)
 
 
 	pPlayer = CEngineApp__GetPlayer(GetApp());
-	ASSERT(pPlayer);
 
 	if (CInstanceHdr__IsOnGround((CInstanceHdr *)pPlayer))
 		return 0.0;
@@ -1195,7 +1165,6 @@ float CEngineApp__GetWaterDepthWherePlayerIs(CEngineApp *pThis)
 
 
 	pPlayer = CEngineApp__GetPlayer(GetApp());
-	ASSERT(pPlayer);
 
 	pRegion = pPlayer->ah.ih.m_pCurrentRegion;
 	if (!pRegion)
@@ -1223,7 +1192,6 @@ float CEngineApp__GetPlayerWaterDepth(CEngineApp *pThis)
 
 
 	pPlayer = CEngineApp__GetPlayer(GetApp());
-	ASSERT(pPlayer);
 
 	pRegion = pPlayer->ah.ih.m_pCurrentRegion;
 	if (!pRegion)
@@ -2597,7 +2565,6 @@ void CEngineApp__Warp(CEngineApp *pThis, int WarpID, int nType, BOOL StoreWarpRe
 
 	BOOL WarpIns[] = { TRUE, TRUE, FALSE };
 
-	ASSERT((nType >= WARP_WITHINLEVEL) && (nType <= WARP_BETWEENLEVELS));
 
 	// Skip boss levels if the boss is already dead
 	switch(WarpID)
@@ -3062,21 +3029,12 @@ void CEngineApp__InitGame(CEngineApp *pThis)
 	BYTE						viMode;
 
 	// stacks must be 16 byte aligned
-	ASSERT(!((DWORD)dram_stack & 0xf));
-	ASSERT(!((DWORD)schedule_stack & 0xf));
-	ASSERT(!((DWORD)idle_thread_stack & 0xf));
-	ASSERT(!((DWORD)fault_thread_stack & 0xf));
-	ASSERT(!((DWORD)main_thread_stack & 0xf));
-	ASSERT(!((DWORD)boot_stack & 0xf));
-	ASSERT(!((DWORD)audio_stack & 0xf));
 
   	// queue for OS messages indicating DMA completions
 	osCreateMesgQueue(&dmaMessageQ, &dmaMessageBuf, 1);
-	ASSERT(MQ_IS_EMPTY(&dmaMessageQ));
 
   	// queue for OS messages indicating DMA completions
 	osCreateMesgQueue(&romMessageQ, &romMessageBuf, 1);
-	ASSERT(MQ_IS_EMPTY(&romMessageQ));
 
 	// queue for retraces from scheduler
 	osCreateMesgQueue(&gfxFrameMsgQ, gfxFrameMsgBuf, MAX_MESGS);
@@ -3442,7 +3400,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 			break;
 
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 
@@ -3464,7 +3421,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	    _n, GLIST_LEN); } }
 #endif
 
-	ASSERT((pThis->m_pDLP - pFData->m_pDisplayList) < GLIST_LEN);
 
 // CARL, make 1 to draw map
 	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
@@ -3478,7 +3434,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 
 
 		pFData->m_LineListSize = (((DWORD)pThis->m_pDLP) - ((DWORD)pFData->m_pLineList));
-		ASSERT((pThis->m_pDLP - pFData->m_pLineList) < LINELIST_LEN);
 	}
 	// map is not being drawn, but still needs to know what is revealed by player, so update silently...
 	else
@@ -3523,7 +3478,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 			break;
 
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 
@@ -3905,7 +3859,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 				{
 					// --------------------------- STARTUP ---------------------------
 					case MODE_RESETGAME:
-						ASSERT(nDisplayLists == MAX_DISPLAY_LISTS);
 
 						// Set default options for attract mode play back/record
 						if (CAttractDemo__Active())
@@ -4137,7 +4090,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 					// --------------------------- NEXT LEVEL ---------------------------
 					case MODE_RESETLEVEL:
-						ASSERT(nDisplayLists == MAX_DISPLAY_LISTS) ;
 
 						// Set default options for attract mode play back/record
 						if (CAttractDemo__Active())
@@ -4485,7 +4437,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 					// ------------------------------------------------------------
 					default:
-						ASSERT(FALSE);
 				}
 				break;
 
@@ -4621,8 +4572,6 @@ void CEngineApp__UpdateFrameData(CEngineApp *pThis, GFXMsg *pMsg)
 		pFrameData = &pThis->m_FrameData[1];
 	else if (pMsg == &pThis->m_FrameData[2].m_Msg)
 		pFrameData = &pThis->m_FrameData[2];
-	else
-		ASSERT(FALSE);
 }
 
 

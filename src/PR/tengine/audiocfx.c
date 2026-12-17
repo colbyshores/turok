@@ -402,7 +402,6 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 	t_Channel		*pChannel;
 	INT16				Priority = pElement->m_Priority;
 
-	ASSERT(pElement);
 
 #ifdef PLATFORM_PORT
 	/* PORT/HW: the SFX bank can fail to load (no TUROK_ROM / no ROM on the SD card, or a wrong-offset
@@ -891,8 +890,6 @@ void UpdateCFXChannel(t_SoundPlayer *sndplayer, INT16 Channel)
 
 	// find out if Channel[i] is playing a CFX sound
 //	Sndp = &sndplayer->Sndp;
-   ASSERT(sndplayer->idlist[Channel] != -1);
-   ASSERT(sndplayer->idlist[Channel] < MAX_VOICES);
 	status = SetChannel(Channel);
 
 

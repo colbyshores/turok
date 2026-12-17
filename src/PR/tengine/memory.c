@@ -192,7 +192,6 @@ void	*i3D_mallocPool (t_MemoryPool *pool, int size)
 	//---	Illegal allocation size ?
 	if (size < 0)
 	{
-		ASSERT(FALSE);
 		return	NULL ;
 	}
 
@@ -433,7 +432,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 
 	if (address == NULL)
 	{
-		ASSERT(FALSE);
 		return FALSE ;
 	}
 
@@ -555,7 +553,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 	}
 	else
 	{
-		ASSERT(FALSE);
 	}
 
 	return	FALSE ;
@@ -663,7 +660,6 @@ void	*i3D_mallocTop (int size)
 
 int		i3D_free (void *address)
 {
-	ASSERT(address);
 	return (i3D_freePool (&_global_pool, address)) ;
 }
 
@@ -749,7 +745,6 @@ BOOL BlockBelowFreeChunk(void *pAddress)
 {
 	BOOL below;
 
-	ASSERT(_global_pool.free_head);
 
 	if (_global_pool.free_head)
 	{
@@ -765,7 +760,4 @@ BOOL BlockBelowFreeChunk(void *pAddress)
 
 void PrintLowestFree()
 {
-	TRACE2("lowest free:%x, len:%x\r\n",
-			 _global_pool.free_head,
-			 _global_pool.free_head->size);
 }

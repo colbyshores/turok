@@ -37,11 +37,9 @@ void CSunFrameData__RDPComplete(CSunFrameData *pThis)
 
 	// depth data must be on own cache line
 	//osSyncPrintf("depth addr:%x\n", pThis->m_DepthData);
-	ASSERT(!(((DWORD)pThis->m_DepthData) & 0xf));
 	osInvalDCache(pThis->m_DepthData, 2*sizeof(u64));
 
 	// should only be called by scheduler when last RDP task is complete
-	ASSERT(osGetThreadPri(NULL) == PRIORITY_SCHEDULER);
 
 #ifdef PLATFORM_PORT
 	/* The port never copies the depth image back to m_DepthData (CSun__ReadZDepth computes

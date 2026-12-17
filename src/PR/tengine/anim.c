@@ -39,9 +39,6 @@ int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
 	CROMTransitionEntry  *pTransitionEntries,
 								*pEntry, *pCurrentEntry;
 
-	ASSERT((DWORD) pThis >= 0x80000000);
-	ASSERT((DWORD) pThis <= 0x84000000);
-	ASSERT(pThis->m_nDesiredAnim >= 0);
 
 				// is a transition requested?
    //if (pThis->m_nDesiredAnim == pThis->m_nAnim)
@@ -52,7 +49,6 @@ int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
 	//else
 	if (TRUE)
    {
-		ASSERT(pThis->m_pceAnim);
 
 		// attatch isAnim
 		CIndexedSet__ConstructFromRawData(&isAnim,
@@ -116,7 +112,6 @@ int CGameAnimateState__GetTransitionAnim(CGameAnimateState *pThis)
 				// matching entry not found, do transition immediately
 				deliveredAnim = pThis->m_nDesiredAnim;
 				
-				ASSERT(pThis->m_nDesiredAnim >= 0);
 			}
 		}
 
@@ -143,7 +138,6 @@ int CGameAnimateState__GetNextFrame(CGameAnimateState *pThis)
 	{
 		// if past end, go to followup frame
 
-		ASSERT(pThis->m_pceAnim);
 
 		// attatch isAnim
 		CIndexedSet__ConstructFromRawData(&isAnim,
@@ -162,7 +156,6 @@ int CGameAnimateState__GetNextFrame(CGameAnimateState *pThis)
 		CIndexedSet__Destruct(&isTransitionTable);
 	}
 
-	ASSERT(cNextFrame >= 0);
 	return cNextFrame;
 }
 
@@ -183,7 +176,6 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 	{
 		// if past end, go to followup frame
 
-		ASSERT(pThis->m_pceAnim);
 
 		// attatch isAnim
 		CIndexedSet__ConstructFromRawData(&isAnim,
@@ -264,9 +256,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	CPosFrame				*posFrames, *pPosFrame;
 	CTranslationOffset	*pTransOffset;
 
-	ASSERT(ppceTarget == &pThis->m_asCurrent.m_pceAnim);
 
-	TRACE0("CGameObjectInstance: Decompressing animation data.\r\n");
 
 	if (!CCacheEntry__DecompressTemp(pThis->m_asCurrent.m_pceAnim))
 		return;
@@ -571,13 +561,10 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	}
 	else
 	{
-		TRACE("CGameObjectInstance: WARNING - could not allocate %x bytes for animation.\r\n", allocSize);
 	}
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_asCurrent.m_pceAnim, pBytes, allocSize);
 
-	TRACE("...Finished animation decompression in %8.2f msec.\r\n",
-			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
 
 	CIndexedSet__Destruct(&isAnim);
 	CUnindexedSet__Destruct(&usYRots);

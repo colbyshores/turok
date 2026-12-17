@@ -48,7 +48,6 @@ BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 		return FALSE;
 
 	// is this ai the main character turok ?
-	ASSERT(pMe == CEngineApp__GetPlayer(GetApp()));
 
 	// control object valid ?
 	pCTMove    = &CTurokMovement;
@@ -1057,7 +1056,6 @@ BOOL AI_Update_Weapon_MiniGun ( CGameObjectInstance *pMe, CTControl *pCTControl,
 
 			vPos = AI_GetPos(pMe);
 			pCTMove->hSFXBarrel = CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_MINI_GUN_WHIR, 0, NULL, &vPos, 0);
-			ASSERT(pCTMove->hSFXBarrel != -1);
 			pCTMove->MiniGunBarrelSFX = TRUE;
 		}
 

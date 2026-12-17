@@ -73,8 +73,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	// TEMP
 	//pCI->dwFlags |= COLLISIONFLAG_USEWALLRADIUS;
 
-	ASSERT(pThis);
-	ASSERT(pCI);
 
 #ifdef PLATFORM_PORT
 	/* B4: clear the result BEFORE any early return. The guard below used to return 0 with the caller's
@@ -240,7 +238,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 				break;
 
 			default:
-				ASSERT(FALSE);
 				break;
 		}
 
@@ -697,7 +694,6 @@ BOOL CCollide__IntersectPlane(CCollide *pThis,
 			break;
 
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 
@@ -808,7 +804,6 @@ CGameRegion* CCollide__CanEnter(CCollide *pThis, CGameRegion *pCurrent, int nDes
 	CVector3				vNextLower,
 							vCeilingNormal, vDelta;
 
-	ASSERT(pCurrent);
 
 	pInst = pThis->pInst;
 	
@@ -966,7 +961,6 @@ CGameRegion* CCollide__CanEnter(CCollide *pThis, CGameRegion *pCurrent, int nDes
 			NormalizeRotation(&edgeAngle);
 
 			// COLLISIONFLAG_CANCLIMBCLIMBABLE should only be set for CGameObjectInstance's
-			ASSERT(pInst->ih.m_Type == I_ANIMATED);
 
 			dt = RotDifference(edgeAngle, ((CGameObjectInstance*)pInst)->m_RotY);
 

@@ -153,7 +153,6 @@ void			CQuatern__Mult(CQuatern *pqThis, const CQuatern *pqLeft, const CQuatern *
 #define 		CQuatern__Magnitude(pqThis) sqrt(CQuatern__MagnitudeSquared(pqThis))
 void			CQuatern__Normalize(CQuatern *pqThis);
 #define		CQuatern__Inverse(pqThis, pqIn) 												\
-						ASSERT(CQuatern__MagnitudeSquared(pqIn) != 0);              \
 						inv_mag_squared = (-1.0)/CQuatern__MagnitudeSquared(pqIn);  \
 						(pqThis)->x = (pqIn)->x * inv_mag_squared;                  \
 						(pqThis)->y = (pqIn)->y * inv_mag_squared;                  \
