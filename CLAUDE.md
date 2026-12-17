@@ -233,6 +233,8 @@ TUROK_CAPTURE_FRAME=120 TUROK_CAPTURE_PATH=t.png TUROK_WARP=0 /tmp/<dir>/turok  
 ./play_level.sh                                           # play a level in a window
 make -f Makefile.3ds -j$(nproc)                           # 3DS -> build_3ds/turok.3dsx
 tools/verify_identical.sh [BASE]                          # proof a cleanup is object-identical
+tools/check.sh --3ds-build build_3ds                      # the cheap gates, one PASS/FAIL line each
+tools/check.sh --3ds-build build_3ds --full --base-bin B  # + golden, dettick, self-tests against binary B
 ```
 
 devkitPro is at `/opt/devkitpro` (devkitARM, libctru, citro3d, picasso).
@@ -459,6 +461,11 @@ tools/build_port.sh debug      # -O0 + memcpy/SIGSEGV guard linked in (for crash
 TUROK_MAX_FRAMES=8 /tmp/<dir>/turok      # run headless, bounded
 pkill -x turok                 # never `pkill -f` (it matches your own shell); add `|| true` under `set -e`
 ```
+
+Before a commit, run `tools/check.sh` (needs a finished 3DS build, `--3ds-build DIR`): the census, the
+ARM11 alignment, no-Fast3D, GBI and harness-marker gates and the `tools/test_*` fixtures. `--full
+--base-bin <previous commit's GFX=egl binary>` adds the golden, dettick and self-test comparisons. It
+exits non-zero if any gate fails; a gate that cannot run counts as a failure.
 
 **Debugging methodology that WORKS here** (gdb can't unwind through the asm `memcpy`; 32-bit ASan aborts in
 its own init and prints nothing):
