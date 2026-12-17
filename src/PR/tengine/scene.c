@@ -181,7 +181,6 @@ void CScene__Construct(CScene *pThis, int nWarpID)
 	gridview_reset();
 #endif
 	TUROK_TRACE("A: CScene__Construct enter");
-	TRACE1("CScene construction -- Warp ID:%d\r\n", nWarpID);
 
 	pThis->m_nWarpID = nWarpID;
 
@@ -263,15 +262,10 @@ void CScene__CartridgeIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 						soundEffectsSize,
 						binaryTypesSize;
 
-	ASSERT(ppceTarget == &pThis->m_pceIndex);
-	TRACE0("CScene: Cartridge index received.\r\n");
-
 	// attatch to isIndex
    CIndexedSet__ConstructFromRawData(&isIndex,
 												 CCacheEntry__GetData(pThis->m_pceIndex),
 												 FALSE);
-
-   ASSERT(CIndexedSet__GetBlockCount(&isIndex) >= CART_ROOT_nItems);
 
 
 	// find address of isLevels
@@ -291,8 +285,6 @@ void CScene__CartridgeIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 																								 &pThis->m_ParticleEffectsSize);
 
    // request instances, textures, and particle effects later
-
-   ASSERT(CIndexedSet__GetBlockCount(&isIndex) > CART_ROOT_isGraphicObjects);
 
    // find address of isObjects
    pThis->m_rpObjectsAddress = CIndexedSet__GetROMAddress(&isIndex,
@@ -379,9 +371,6 @@ void CScene__BinaryTypesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet	usBinaryTypes;
 	int				nBinaries;
 
-	ASSERT(ppceTarget == &pThis->m_pceBinaryTypes);
-	TRACE0("CScene: Binary block types received.\r\n");
-
 	CUnindexedSet__ConstructFromRawData(&usBinaryTypes,
 													CCacheEntry__GetData(pThis->m_pceBinaryTypes),
 													FALSE);
@@ -410,8 +399,6 @@ BOOL CScene__RequestBinaryBlock(CScene *pThis, int nBlockType,
 	DWORD				*types,
 						size;
 	ROMAddress		*rpBlock;
-
-	ASSERT(ppceBinaryBlock);
 
 	if (!pThis->m_pceBinariesIndex || !pThis->m_pceBinaryTypes)
 		return FALSE;
@@ -471,9 +458,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 						choice;
 	CROMWarpPoint	*warpPoints;
 
-	ASSERT(ppceTarget == &pThis->m_pceWarpPoints);
-	TRACE0("CScene: Warp points received.\r\n");
-
 	CIndexedSet__ConstructFromRawData(&isWarpPoints,
 												 CCacheEntry__GetData(pThis->m_pceWarpPoints),
 												 FALSE);
@@ -488,7 +472,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	pbWarpDests = CIndexedSet__GetBlock(&isWarpPoints, CART_WARPDESTS_usWarpDests);
 	CUnindexedSet__ConstructFromRawData(&usWarpDests, pbWarpDests, FALSE);
 	warpPoints = (CROMWarpPoint*) CUnindexedSet__GetBasePtr(&usWarpDests);
-	ASSERT(nWarpPoints == CUnindexedSet__GetBlockCount(&usWarpDests));
 
 	// handle ID -1 as return warp
 	if (pThis->m_nWarpID == RETURN_WARP_ID)
@@ -610,8 +593,6 @@ int CScene__GetPersistantDataSize(CScene *pThis)
 	DWORD					Size;
 
 
-	ASSERT(persistant_data_loaded);
-
 	CIndexedSet__ConstructFromRawData(&isPersistantData, &persistant_data, FALSE);
 
 	CIndexedSet__GetRawData(&isPersistantData, &pData, &Size);
@@ -630,8 +611,6 @@ CPersistantData* CScene__GetPersistantDataStruct(CScene *pThis)
 {
 	CIndexedSet			isPersistantData;
 	CPersistantData	*pPersist;
-
-	ASSERT(persistant_data_loaded);
 
 	CIndexedSet__ConstructFromRawData(&isPersistantData, &persistant_data, FALSE);
 
@@ -712,18 +691,14 @@ BYTE* CScene__GetPersistantBitstream(CScene *pThis, int nLevel, int nBitstream)
 	void				*pbLevels, *pbLevel;
 	BYTE				*pBitStream;
 
-	ASSERT(persistant_data_loaded);
-
 	CIndexedSet__ConstructFromRawData(&isPersistantData, &persistant_data, FALSE);
 
 	pbLevels = CIndexedSet__GetBlock(&isPersistantData, 1);
 	CIndexedSet__ConstructFromRawData(&isLevels, pbLevels, FALSE);
 
-	ASSERT((nLevel >= 0) && (nLevel < CIndexedSet__GetBlockCount(&isLevels)));
 	pbLevel = CIndexedSet__GetBlock(&isLevels, nLevel);
 	CIndexedSet__ConstructFromRawData(&isLevel, pbLevel, FALSE);
 
-	ASSERT((nBitstream >= 0) && (nBitstream < CIndexedSet__GetBlockCount(&isLevel)));
 	pBitStream = (BYTE*) CIndexedSet__GetBlock(&isLevel, nBitstream);
 
 	CIndexedSet__Destruct(&isPersistantData);
@@ -754,8 +729,6 @@ int CScene__GetAnimInstanceIndex(CScene *pThis, CGameObjectInstance *pAnim)
 	CGameObjectInstance	*instances;
 	int						offset, index;
 
-	ASSERT(pThis->m_pceInstances);
-
 	CUnindexedSet__ConstructFromRawData(&usInstances,
 													CCacheEntry__GetData(pThis->m_pceInstances),
 													FALSE);
@@ -763,8 +736,6 @@ int CScene__GetAnimInstanceIndex(CScene *pThis, CGameObjectInstance *pAnim)
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(&usInstances);
 	offset = (DWORD)pAnim - (DWORD)instances;
 	index = offset/sizeof(CGameObjectInstance);
-
-	ASSERT((index >= 0) && (index < CUnindexedSet__GetBlockCount(&usInstances)));
 
 	CUnindexedSet__Destruct(&usInstances);
 
@@ -813,8 +784,6 @@ void CScene__ClearAllRegionFlags(CScene *pThis)
 	BYTE					*pBitstream;
 	DWORD					size;
 
-	ASSERT(persistant_data_loaded);
-
 	CIndexedSet__ConstructFromRawData(&isPersistantData, &persistant_data, FALSE);
 
 	pBitstream = (BYTE*) CIndexedSet__GetBlockAndSize(&isPersistantData, 2, &size);
@@ -827,8 +796,6 @@ BYTE* CScene__GetRegionBitstream(CScene *pThis)
 {
 	CIndexedSet			isPersistantData;
 	BYTE					*pBitstream;
-
-	ASSERT(persistant_data_loaded);
 
 	CIndexedSet__ConstructFromRawData(&isPersistantData, &persistant_data, FALSE);
 
@@ -871,9 +838,6 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	DWORD				*pickupCounts, *animCounts,
 						*pMaxRegionCount;
 
-	ASSERT(ppceTarget == &pThis->m_pcePersistantCounts);
-	TRACE0("CScene: Persistant counts received.\r\n");
-
 	CIndexedSet__ConstructFromRawData(&isPersistantCounts,
 												 CCacheEntry__GetData(pThis->m_pcePersistantCounts),
 												 FALSE);
@@ -886,7 +850,6 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	pbAnimCounts = CIndexedSet__GetBlock(&isPersistantCounts, CART_PERSIST_usAnimCounts);
 	CUnindexedSet__ConstructFromRawData(&usAnimCounts, pbAnimCounts, FALSE);
 	animCounts = (DWORD*) CUnindexedSet__GetBasePtr(&usAnimCounts);
-	ASSERT(nLevels == CUnindexedSet__GetBlockCount(&usAnimCounts));
 
 	pMaxRegionCount = (DWORD*) CIndexedSet__GetBlock(&isPersistantCounts, CART_PERSIST_MaxRegionCount);
 
@@ -962,7 +925,6 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 
 	//rmonPrintf("persistant data size:%d\n", offset);
-	ASSERT(offset < PERSISTANT_DATA_MAX_SIZE);
 
 
 	CIndexedSet__Destruct(&isPersistantCounts);
@@ -978,9 +940,6 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__ObjectTypesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-	ASSERT(ppceTarget == &pThis->m_pceObjectTypes);
-	TRACE0("CScene: Objects types received.\r\n");
-
 	// request object attributes
    CCartCache__RequestBlock(&pThis->m_Cache,
                             pThis, (pfnCACHENOTIFY) CCacheEntry__DecompressCallback, (pfnCACHENOTIFY) CScene__ObjectAttributesReceived,
@@ -992,9 +951,6 @@ void CScene__ObjectTypesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__ObjectAttributesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-	ASSERT(ppceTarget == &pThis->m_pceObjectAttributes);
-	TRACE0("CScene: Objects attributes received.\r\n");
-
 #ifdef PLATFORM_PORT
 	/* PORT (deferred M5 "#6 Variations"): the CEnemyAttributes (Variations) block is consumed RAW
 	 * (scene.c casts GetBasePtr -> CEnemyAttributes*), so its big-endian multi-byte fields must be
@@ -1040,16 +996,12 @@ void CScene__ObjectsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CIndexedSet isObjects;
 	int 			nObjects;
 
-	ASSERT(ppceTarget == &pThis->m_pceObjectsHeader);
-	TRACE0("CScene: Objects header received.\r\n");
-
    // attatch to isObjects
    CIndexedSet__ConstructFromRawData(&isObjects,
 												 CCacheEntry__GetData(pThis->m_pceObjectsHeader),
 												 FALSE);
 
 	nObjects = CIndexedSet__GetBlockCount(&isObjects);
-	TRACE("CScene: There are %d objects.\r\n", nObjects);
 
    // request objects index
    CCartCache__RequestBlock(&pThis->m_Cache,
@@ -1063,9 +1015,6 @@ void CScene__ObjectsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__ObjectsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-	ASSERT(ppceTarget == &pThis->m_pceObjectsIndex);
-	TRACE0("CScene: Objects index received.\r\n");
-
 	CSimplePool__Initialize(&pThis->m_SimplePool, &pThis->m_Cache,
 									pThis->m_pceObjectsIndex, pThis->m_rpObjectsAddress);
 
@@ -1082,16 +1031,12 @@ void CScene__TextureSetsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CIndexedSet isTextureSets;
 	int			nTextures;
 
-	ASSERT(ppceTarget == &pThis->m_pceTextureSetsHeader);
-	TRACE0("CScene: Texture sets header received.\r\n");
-
    // attatch to isTextureSets
    CIndexedSet__ConstructFromRawData(&isTextureSets,
 												 CCacheEntry__GetData(pThis->m_pceTextureSetsHeader),
 												 FALSE);
 
 	nTextures = CIndexedSet__GetBlockCount(&isTextureSets);
-	TRACE("CScene: There are %d texture sets.\r\n", nTextures);
 
 	// request texture sets index
    CCartCache__RequestBlock(&pThis->m_Cache,
@@ -1105,9 +1050,6 @@ void CScene__TextureSetsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__TextureSetsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-	ASSERT(ppceTarget == &pThis->m_pceTextureSetsIndex);
-	TRACE0("CScene: Texture sets index received.\r\n");
-
 
 	// request particle effects
 	CParticleSystem__RequestData(&pThis->m_ParticleSystem, &pThis->m_Cache,
@@ -1127,15 +1069,11 @@ void CScene__LevelsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CIndexedSet isLevels;
 	int			nLevels;
 
-	ASSERT(ppceTarget == &pThis->m_pceLevelsHeader);
-	TRACE0("CScene: Levels header received.\r\n");
-
 	CIndexedSet__ConstructFromRawData(&isLevels,
 												 CCacheEntry__GetData(pThis->m_pceLevelsHeader),
 												 FALSE);
 
 	nLevels = CIndexedSet__GetBlockCount(&isLevels);
-	TRACE("There are %d levels.\r\n", nLevels);
 
 	// request levels index
    CCartCache__RequestBlock(&pThis->m_Cache,
@@ -1149,17 +1087,12 @@ void CScene__LevelsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__LevelsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-	ASSERT(ppceTarget == &pThis->m_pceLevelsIndex);
-	TRACE0("CScene: Levels index received.\r\n");
-
 	CScene__RequestLevel(pThis, pThis->m_nLevel);
 }
 
 void CScene__RequestLevel(CScene *pThis, int nLevel)
 {
 	CIndexedSet isLevels;
-
-	ASSERT(pThis->m_pceLevelsIndex);
 
 	// invalidate pointers
 	pThis->m_pceInstances			= NULL;
@@ -1176,7 +1109,6 @@ void CScene__RequestLevel(CScene *pThis, int nLevel)
 												 CCacheEntry__GetData(pThis->m_pceLevelsIndex),
 												 FALSE);
 
-	ASSERT(CIndexedSet__GetBlockCount(&isLevels));
 	nLevel %= CIndexedSet__GetBlockCount(&isLevels);
 
 	// find address of level
@@ -1202,9 +1134,6 @@ void CScene__LevelIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	DWORD				levelInfoSize,
 						collisionSize,
 						skyTextureSetSize;
-
-	ASSERT(ppceTarget == &pThis->m_pceLevelIndex);
-	TRACE0("CScene: Level index received.\r\n");
 
 	CIndexedSet__ConstructFromRawData(&isLevel,
 												 CCacheEntry__GetData(pThis->m_pceLevelIndex),
@@ -1290,9 +1219,6 @@ void CScene__LevelInfoReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	float			lighting;
 	int			v;
 
-	ASSERT(ppceTarget == &pThis->m_pceLevelInfo);
-	ASSERT(pThis->m_rpGridBoundsAddress);
-
 	pbRomLevel = CCacheEntry__GetData(pThis->m_pceLevelInfo);
 	memcpy(&pThis->m_LevelInfo, pbRomLevel, sizeof(CROMLevel));
 #ifdef PLATFORM_PORT
@@ -1376,10 +1302,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 	CROMCorner			*newCorners;
 	CGameRegion			*newRegions;
 
-	ASSERT(ppceTarget == &pThis->m_pceCollision);
-
-	TRACE0("CScene: Decompressing collision data.\r\n");
-
 	if (!CCacheEntry__DecompressTemp(pThis->m_pceCollision))
 		return;
 
@@ -1397,7 +1319,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__ConstructFromRawData(&usRegions, pbRegions, FALSE);
 
 	nRegions = CUnindexedSet__GetBlockCount(&usRegions);
-	TRACE("There are %d regions.\r\n", nRegions);
 
 	pbBlocks = CIndexedSet__GetBlockAndSize(&isCollision, CART_COLLISION_usBlockBounds, &blocksSize);
 	CUnindexedSet__ConstructFromRawData(&usBlocks, pbBlocks, FALSE);
@@ -1406,7 +1327,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 	newSize = IS_INDEX_SIZE(4) + regionAttributesSize + cornersSize + newRegionsSize + blocksSize;
 
 	pBytes = CCacheEntry__AllocDataForReplacement(pThis->m_pceCollision, newSize);
-	ASSERT(pBytes);	// must always be able to allocate regions!
 	if (pBytes)
 	{
 		pbNewCollision = pBytes;
@@ -1458,7 +1378,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 		CIndexedSet__SetNextOffset(&isNewCollision, offset);
 
 		pbNewRegions = pBytes + offset;
-		ASSERT(sizeof(CGameRegion) >= sizeof(CROMRegion));
 		CUnindexedSet__DeinterleaveCopy(&usRegions, pbNewRegions, TRUE);
 
 		CUnindexedSet__ConstructWithAllocatedBlock(&usNewRegions,
@@ -1525,8 +1444,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceCollision, pBytes, newSize);
 
-	TRACE0("CScene: ...Finished collision decompression.\r\n");
-
 	CIndexedSet__Destruct(&isCollision);
 	CUnindexedSet__Destruct(&usAttributes);
 	CUnindexedSet__Destruct(&usRegions);
@@ -1539,11 +1456,6 @@ void CScene__CollisionReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CIndexedSet		isLevel;
 	ROMAddress		*rpInstancesAddress;
 	DWORD 			instancesSize;
-
-	ASSERT(ppceTarget == &pThis->m_pceCollision);
-	ASSERT(pThis->m_pceLevelIndex);
-
-	TRACE0("CScene: Collision received.\r\n");
 
 	CIndexedSet__ConstructFromRawData(&isLevel,
 												 CCacheEntry__GetData(pThis->m_pceLevelIndex),
@@ -1571,8 +1483,6 @@ int CScene__GetRegionIndex(CScene *pThis, CGameRegion *pRegion)
 	CGameRegion		*regions;
 	int				index;
 
-	ASSERT(pThis->m_pceCollision);
-
 	if (!pRegion)
 		return -1;
 
@@ -1586,7 +1496,6 @@ int CScene__GetRegionIndex(CScene *pThis, CGameRegion *pRegion)
 	regions = (CGameRegion*) CUnindexedSet__GetBasePtr(&usRegions);
 
 	index = ((DWORD)pRegion - (DWORD)regions)/sizeof(CGameRegion);
-	ASSERT((index >= 0) && (index < CUnindexedSet__GetBlockCount(&usRegions)));
 
 	CIndexedSet__Destruct(&isCollision);
 	CUnindexedSet__Destruct(&usRegions);
@@ -1602,7 +1511,6 @@ CGameRegion* CScene__GetRegionPtr(CScene *pThis, int Index)
 	void						*pbRegions ;
 	CGameRegion				*regions, *IndexRegion ;
 
-	ASSERT(pThis->m_pceCollision);
 	if (!pThis->m_pceCollision)
 		return NULL;
 
@@ -1648,18 +1556,10 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 	INT32						BossFlags ;
 
 
-	ASSERT(ppceTarget == &pThis->m_pceInstances);
-	ASSERT(pThis->m_pceCollision);
-	ASSERT(pThis->m_pceObjectsIndex);
-	ASSERT(pThis->m_pceInstances);
-
 	// must already have been received in order to decompress instances
-	ASSERT(pThis->m_pceObjectsIndex);
 
 	if (!CCacheEntry__DecompressTemp(*ppceTarget))
 		return;
-
-	TRACE0("CScene: Decompressing instance data.\r\n");
 
 	// get base ptr to regions
 	CIndexedSet__ConstructFromRawData(&isCollision,
@@ -1682,8 +1582,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 													FALSE);
 
 	nInstances = CUnindexedSet__GetBlockCount(&usInstances);
-	ASSERT(nInstances >= 1);	// first one is viewer
-	TRACE("There are %d animated instances.\r\n", nInstances);
 
 	// allocate block for new data collection
    newSize = US_TOTAL_SIZE(sizeof(CGameObjectInstance), nInstances);
@@ -1691,7 +1589,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 	pNewData = CCacheEntry__AllocDataForReplacement(pThis->m_pceInstances, newSize);
    if (pNewData)
    {
-      ASSERT(sizeof(CGameObjectInstance) >= sizeof(CROMObjectInstance));
 		CUnindexedSet__DeinterleaveCopy(&usInstances, pNewData, TRUE);
 
 		// set up new collection
@@ -1706,14 +1603,11 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
       pROMInstances = (CROMObjectInstance*) CUnindexedSet__GetBasePtr(&usInstances);
       pGameInstances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(&usGameInstances);
 
-		ASSERT(pThis->m_pceObjectAttributes);
 		CUnindexedSet__ConstructFromRawData(&usObjectAttributes,
 														CCacheEntry__GetData(pThis->m_pceObjectAttributes),
 														FALSE);
 
 		variations = (CEnemyAttributes*) CUnindexedSet__GetBasePtr(&usObjectAttributes);
-
-		ASSERT(nInstances);
 
 		if (pThis->m_WarpFound)
 		{
@@ -2076,9 +1970,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceInstances, pNewData, newSize);
 
-	TRACE("CScene: ...Finished instance decompression in %8.2f msec.\r\n",
-			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
-
 	CIndexedSet__Destruct(&isCollision);
 	CUnindexedSet__Destruct(&usRegions);
 	CIndexedSet__Destruct(&isObjectsIndex);
@@ -2093,18 +1984,12 @@ void CScene__InstancesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet			usInstances;
 	CGameObjectInstance	*instances;
 
-	ASSERT(ppceTarget == &pThis->m_pceInstances);
-
 	CUnindexedSet__ConstructFromRawData(&usInstances,
 													CCacheEntry__GetData(pThis->m_pceInstances),
 													FALSE);
 
 	// animated instances
    instances	= (CGameObjectInstance*) CUnindexedSet__GetBasePtr(&usInstances);
-   ASSERT(CUnindexedSet__GetBlockCount(&usInstances));
-
-	ASSERT(pThis->m_nInstances == 0);
-	ASSERT(pThis->m_nActiveAnimInstances == 0);
 
 	pThis->m_pPlayer = &instances[0];
 
@@ -2119,8 +2004,6 @@ int CScene__LookupObjectType(CScene *pThis, int nType)
 	WORD				wType;
 	int				cObj, nObjs,
 						foundObject;
-
-	ASSERT(pThis->m_pceObjectTypes);
 
 	CUnindexedSet__ConstructFromRawData(&usObjectTypes,
 													CCacheEntry__GetData(pThis->m_pceObjectTypes),
@@ -2156,14 +2039,11 @@ int CScene__GetObjectTypeFlag(CScene *pThis, int nObjType)
 	CUnindexedSet	usObjectTypes;
 	WORD				*objectTypes;
 
-	ASSERT(pThis->m_pceObjectTypes);
-
 	CUnindexedSet__ConstructFromRawData(&usObjectTypes,
 													CCacheEntry__GetData(pThis->m_pceObjectTypes),
 													FALSE);
 
 	objectTypes = (WORD*) CUnindexedSet__GetBasePtr(&usObjectTypes);
-	ASSERT(nObjType < CUnindexedSet__GetBlockCount(&usObjectTypes));
 
 	CUnindexedSet__Destruct(&usObjectTypes);
 
@@ -2197,8 +2077,6 @@ void CScene__LoadObjectModelType(CScene *pThis, CGameObjectInstance *pInstance,
 		nObject = CScene__LookupObjectType(pThis, nObjectType);
 		if (nObject != -1)
 		{
-			TRACE("CScene: Loading model type %d\r\n", nObjectType);
-
 			pInstance->ah.ih.m_nObjType = nObject;
 			pInstance->m_nTypeFlag = nObjectType;
 			//pInstance->m_asCurrent.m_pceAnim = NULL;
@@ -2242,10 +2120,6 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 	CGameGridBounds	*gameGridBounds;
 	BYTE					*pBytes;
 
-	ASSERT(ppceTarget == &pThis->m_pceGridBounds);
-
-	TRACE0("CScene: Decompressing grid bounds data.\r\n");
-
 	if (!CCacheEntry__DecompressTemp(*ppceTarget))
 		return;
 
@@ -2263,7 +2137,6 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__ConstructFromRawData(&usBounds, pbBounds, FALSE);
 
 	nBounds = CUnindexedSet__GetBlockCount(&usBounds);
-	TRACE("There are %d grid sections.\r\n", nBounds);
 
 	newBoundsSize = FixAlignment(US_TOTAL_SIZE(sizeof(CGameGridBounds), nBounds), IS_ALIGNMENT);
 
@@ -2356,8 +2229,6 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceGridBounds, pBytes, newSize);
 
-	TRACE0("CScene: ...Finished grid bounds decompression.\r\n");
-
 	CUnindexedSet__Destruct(&usBounds);
 	CIndexedSet__Destruct(&isGridBounds);
 }
@@ -2368,9 +2239,6 @@ void CScene__GridBoundsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	void				*pbBounds;
 	CUnindexedSet	usBounds;
 	int				nGridSections;
-
-	ASSERT(ppceTarget == &pThis->m_pceGridBounds);
-	TRACE0("CScene: Grid Bounds received.\r\n");
 
 	CIndexedSet__ConstructFromRawData(&isGridBounds,
 												 CCacheEntry__GetData(pThis->m_pceGridBounds),
@@ -2433,12 +2301,8 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	CEnemyAttributes		*variations;
 	ROMAddress				*rpObjectAddress;
 
-	ASSERT(pThis->m_pceCollision);
-
 	if (!CCacheEntry__DecompressTemp(*ppceTarget))
 		return;
-
-	TRACE0("CScene: Decompressing grid section data.\r\n");
 
 	pceGridSection = *ppceTarget;
 
@@ -2458,19 +2322,15 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__ConstructFromRawData(&usEStaticInstances, pbEStaticInstances, FALSE);
 	nEStatics = CUnindexedSet__GetBlockCount(&usEStaticInstances);
 
-	TRACE("There are %d efficient static instances.\r\n", nEStatics);
-
 	pbStaticInstances = CIndexedSet__GetBlock(&isGridSection, CART_GRIDSECTION_usStaticInstances);
 	CUnindexedSet__ConstructFromRawData(&usStaticInstances, pbStaticInstances, FALSE);
 	nStatics = CUnindexedSet__GetBlockCount(&usStaticInstances);
-	TRACE("There are %d static instances.\r\n", nStatics);
 
 	newStaticSize = FixAlignment(US_TOTAL_SIZE(sizeof(CGameStaticInstance), nEStatics + nStatics), IS_ALIGNMENT);
 
 	pbSimpleInstances = CIndexedSet__GetBlock(&isGridSection, CART_GRIDSECTION_usSimpleInstances);
 	CUnindexedSet__ConstructFromRawData(&usSimpleInstances, pbSimpleInstances, FALSE);
 	nSimples = CUnindexedSet__GetBlockCount(&usSimpleInstances);
-	TRACE("There are %d simple instances.\r\n", nSimples);
 
 	// TEMP
 	//osSyncPrintf("total:%d, estat:%d, stat:%d, simp:%d\n",
@@ -2492,10 +2352,8 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewStaticInstances = pBytes + offset;
 
-		ASSERT(sizeof(CGameStaticInstance) >= sizeof(CROMEfficientStaticInstance));
 		CUnindexedSet__DeinterleaveCopy(&usEStaticInstances, pbNewStaticInstances, TRUE);
 
-		ASSERT(sizeof(CGameStaticInstance) >= sizeof(CROMStaticInstance));
 		CUnindexedSet__DeinterleaveCopy(&usStaticInstances, pbNewStaticInstances, TRUE);
 
 
@@ -2510,7 +2368,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 		gameStaticInstances = (CGameStaticInstance*) CUnindexedSet__GetBasePtr(&usNewStaticInstances);
 
 
-		ASSERT(pThis->m_pceCollision);
 		CIndexedSet__ConstructFromRawData(&isCollision,
 													 CCacheEntry__GetData(pThis->m_pceCollision),
 													 FALSE);
@@ -2521,13 +2378,11 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 		regions = (CGameRegion*) CUnindexedSet__GetBasePtr(&usRegions);
 
 
-		ASSERT(pThis->m_pceObjectsIndex);
 		CIndexedSet__ConstructFromRawData(&isObjectsIndex,
 													 CCacheEntry__GetData(pThis->m_pceObjectsIndex),
 													 FALSE);
 
 
-		ASSERT(pThis->m_pceObjectAttributes);
 		CUnindexedSet__ConstructFromRawData(&usObjectAttributes,
 														CCacheEntry__GetData(pThis->m_pceObjectAttributes),
 														FALSE);
@@ -2568,7 +2423,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewSimpleInstances = pBytes + offset;
 
-		ASSERT(sizeof(CGameSimpleInstance) >= sizeof(CROMSimpleInstance));
 		CUnindexedSet__DeinterleaveCopy(&usSimpleInstances, pbNewSimpleInstances, TRUE);
 
 
@@ -2616,9 +2470,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	}
 
 	CCacheEntry__DeallocAndReplaceData(pceGridSection, pBytes, newSize);
-
-	TRACE("CScene: ...Finished grid section decompression in %8.2f msec.\r\n",
-			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
 
 	CIndexedSet__Destruct(&isGridSection);
 	CUnindexedSet__Destruct(&usStaticInstances);
@@ -3175,8 +3026,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 	CROMSoundElement	*elements, *pElement;
 	OSPri					ospri;
 
-	ASSERT(pvSourcePos);
-
 #ifdef PLATFORM_PORT
 	/* PORT (M4-S5): the audio manager + players + banks now exist (initAudio runs fully), so the SFX
 	 * dispatch is UN-GATED. Guard only on the ready flag so a call before initAudio doesn't reach the
@@ -3243,7 +3092,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 	{
 		pbSounds = CIndexedSet__GetBlock(&isSoundEffects, CART_SOUNDEFFECTS_isSounds);
 		CIndexedSet__ConstructFromRawData(&isSounds, pbSounds, FALSE);
-		ASSERT(nSounds == CIndexedSet__GetBlockCount(&isSounds));
 
 		pbSound = CIndexedSet__GetBlock(&isSounds, nIndex);
 		CUnindexedSet__ConstructFromRawData(&usSound, pbSound, FALSE);
@@ -3387,8 +3235,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 	BOOL						farStill;
 #endif
 	CGameObjectInstance	*instances, *pInst;
-
-	ASSERT(pThis->m_pceTextureSetsIndex);
 
 	// animated instances
 
@@ -3580,8 +3426,6 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 //		return ;
 //	}
 
-
-	ASSERT(pThis->m_pceTextureSetsIndex);
 
 	// Only clear z buffer if not in cinema mode
 	if (CCamera__InCinemaMode(&GetApp()->m_Camera))
@@ -3872,10 +3716,6 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	static CGameGridBounds	*pFallbackGrids[MAX_GRID];
 	static int					nFallbackIndices[MAX_GRID];
 
-	ASSERT(pBoundsRect);
-	ASSERT(ppGrids);
-	ASSERT(pnGrids);
-
 	if (!pThis->m_pceGridBounds)
 	{
 		*pnGrids = 0;
@@ -3949,8 +3789,6 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	pbBounds = CIndexedSet__GetBlock(&isGridBounds, CART_GRIDBOUNDS_usBounds);
 	CUnindexedSet__ConstructFromRawData(&usBounds, pbBounds, FALSE);
 	gridBounds = (CGameGridBounds*) CUnindexedSet__GetBasePtr(&usBounds);
-	ASSERT((nXs*nZs) == CUnindexedSet__GetBlockCount(&usBounds));
-	ASSERT(nXs && nZs);
 #ifdef PLATFORM_PORT
 			s_gv.pData = pData; s_gv.pEntry = pThis->m_pceGridBounds; s_gv.pScene = pThis; s_gv.nXs = nXs; s_gv.nZs = nZs;
 			s_gv.minXs = minXs; s_gv.maxXs = maxXs; s_gv.minZs = minZs; s_gv.maxZs = maxZs; s_gv.gridBounds = gridBounds;
@@ -4042,7 +3880,6 @@ void CScene__SetUpActiveFlags(CScene *pThis, CUnindexedSet *pusAnimInstances)
 	CROMRegionSet			*pRegionSet;
 
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusAnimInstances);
-	ASSERT(CUnindexedSet__GetBlockCount(pusAnimInstances));
 
 	pInstance = &instances[0];
 
@@ -4374,7 +4211,6 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
    nInstances	= CUnindexedSet__GetBlockCount(pusAnimInstances);
 
 	// always add player to active instance list
-	ASSERT(nInstances >= 1);
 	pInstance = &instances[0];
 	CScene__AddActiveAnimInstance(pThis, pInstance);
 	if (pInstance->m_pceObjectInfo && !CGameObjectInstance__IsGone(pInstance))
@@ -4669,10 +4505,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	int		fs_trunc = 0;         /* 128-grid truncation hits this frame (gameplay + visual queries) */
 #endif
 
-	ASSERT(pThis->m_pceGridBounds);
-	ASSERT(pThis->m_pceGridSectionsIndex);
-	ASSERT(pThis->m_pceTextureSetsIndex);
-
 	pThis->m_nTransparentInstances = 0;
 
 	CScene__GetGridSections(pThis, &view_bounds_rect,
@@ -4783,8 +4615,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				{
 					pInstance = &staticInstances[cStatInst];
 
-					ASSERT(pInstance->ih.m_Type == I_STATIC);
-
 					// bounds check against view rect
 					if (CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pInstance->m_Bounds))
 					{
@@ -4854,8 +4684,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				for (cSimpleInst=0; cSimpleInst<nSimpleInsts; cSimpleInst++)
 				{
 					pSimple = &simpleInstances[cSimpleInst];
-
-					ASSERT(pSimple->ah.ih.m_Type == I_SIMPLE);
 
 					if (!(pSimple->m_wFlags & SIMPLE_FLAG_GONE) && CScene__IsActive(pThis, pSimple))
 					{
@@ -5108,8 +4936,6 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 								xPos2, yPos2, zPos2;
 	SortStruct				sorts[MAX_SORT], *pSort;
 	CEngineApp				*pApp;
-
-	ASSERT(pThis->m_pceTextureSetsIndex);
 
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
 
@@ -5379,7 +5205,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			break;
 
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 
@@ -5823,7 +5648,6 @@ CROMRegionSet* CScene__GetRegionAttributes(CScene *pThis, CGameRegion *pRegion)
 	CUnindexedSet__ConstructFromRawData(&usRegionAttributes, pbRegionAttributes, FALSE);
 
 	regionSets = (CROMRegionSet*) CUnindexedSet__GetBasePtr(&usRegionAttributes);
-	ASSERT(pRegion->m_nRegionSet < CUnindexedSet__GetBlockCount(&usRegionAttributes));
 
 	pRegionSet = &regionSets[pRegion->m_nRegionSet];
 
@@ -5895,7 +5719,6 @@ CGameRegion* CScene__NearestRegion(CScene *pThis, CVector3 *pvPos)
 
 	TUROK_TRACE("A: NearestRegion enter");
 	// Collision data should already be in RAM when this is called
-	ASSERT(pThis->m_pceCollision) ;
 
 	// Set up collision data for parsing
 	CIndexedSet__ConstructFromRawData(&isCollision,

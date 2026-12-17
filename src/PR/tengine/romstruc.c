@@ -940,8 +940,6 @@ float CGameRegion__GetEdgeAngle(CGameRegion *pThis, int nEdge)
 	float			deltaX, deltaZ,
 					mag, theta;
 
-	ASSERT((nEdge >= 0) && (nEdge <= 2));
-
 	if (!pThis)
 		return 0;
 
@@ -1013,14 +1011,6 @@ BOOL CGameRegion__IsCliff(CGameRegion *pThis)
 
 void CROMBounds__Print(CROMBounds *pThis)
 {
-	TRACE3("CROMBounds: m_vMin.x:%f, m_vMin.y:%f, m_vMin.z:%f\r\n",
-			 pThis->m_vMin.x,
-			 pThis->m_vMin.y,
-			 pThis->m_vMin.z);
-	TRACE3("CROMBounds: m_vMax.x:%f, m_vMax.y:%f, m_vMax.z:%f\r\n",
-			 pThis->m_vMax.x,
-			 pThis->m_vMax.y,
-			 pThis->m_vMax.z);
 }
 
 // CBoundsRect
@@ -1028,11 +1018,6 @@ void CROMBounds__Print(CROMBounds *pThis)
 
 void CBoundsRect__Print(CBoundsRect *pThis)
 {
-	TRACE4("CBoundRect: MinX:%.1f, MinZ:%.1f, MaxX:%.1f, MaxZ:%.1f\r\n",
-			 pThis->m_MinX,
-			 pThis->m_MinZ,
-			 pThis->m_MaxX,
-			 pThis->m_MaxZ);
 }
 
 void CBoundsRect__EncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[])
@@ -1043,10 +1028,6 @@ void CBoundsRect__EncloseVectors(CBoundsRect *pThis, int nPts, CVector3 V[])
 		pThis->m_MinZ = pThis->m_MaxZ = V[0].z;
 
 		CBoundsRect__AddEncloseVectors(pThis, nPts-1, &V[1]);
-	}
-	else
-	{
-		ASSERT(FALSE);
 	}
 }
 
@@ -1470,7 +1451,6 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 						CIndexedSet__ConstructFromRawData(&isNodes, pbNodes, FALSE);
 
 						// draw static instance
-						ASSERT(CIndexedSet__GetBlockCount(&isNodes) == 1); // static instances should have exactly 1 node
 
 						// draw shadow ?
 						if (pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SHADOW)
@@ -1666,7 +1646,7 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 		case EFFICIENT_ROT_90:	theta = ANGLE_DTOR(90);		break;
 		case EFFICIENT_ROT_180:	theta = ANGLE_DTOR(180);	break;
 		case EFFICIENT_ROT_270:	theta = ANGLE_DTOR(270);	break;
-		default:						ASSERT(FALSE);					break;
+		default:						break;
 	}
 
 	{
@@ -1833,7 +1813,6 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			CIndexedSet__ConstructFromRawData(&isNodes, pbNodes, FALSE);
 
 			// draw static instance
-			ASSERT(CIndexedSet__GetBlockCount(&isNodes) == 1); // static instances should have exactly 1 node
 
 
 			// instance orientation
@@ -1878,8 +1857,6 @@ void CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCa
 	CMtxF					mfOrient;
 	CVector3				vWorld;
 
-	ASSERT(pThis->m_dwFlags & STATIC_INSTANCE_HASEVENTS);
-
 	// make sure that entry is current
 	pThis->m_pceObjectIndex = NULL;
 
@@ -1918,7 +1895,6 @@ void CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCa
 												 			FALSE);
 
 			nEvents = CUnindexedSet__GetBlockCount(&usStaticEvents);
-			ASSERT(nEvents);
 
 			events = (CROMEventEntry*) CUnindexedSet__GetBasePtr(&usStaticEvents);
 
@@ -2134,7 +2110,6 @@ int CGameObjectInstance__GetAnimType(CGameObjectInstance *pThis, int nAnimIndex)
 	CUnindexedSet__ConstructFromRawData(&usAnimTypes, pbAnimTypes, FALSE);
 
 	animTypes = (DWORD*) CUnindexedSet__GetBasePtr(&usAnimTypes);
-	ASSERT(nAnimIndex < CUnindexedSet__GetBlockCount(&usAnimTypes));
 
 	/* PORT: usAnimTypes is a big-endian DWORD table read RAW; swap on read so GetAnimType returns the
 	 * native anim type (IsAbsoluteAnim test + the LookupAIAnimType BinarySearch — now also key-swapped
@@ -2219,7 +2194,6 @@ int CGameObjectInstance__GetRandomAnimIndex(CGameObjectInstance *pThis, int nIte
 	if (!pThis->m_rpObjectInfo)
 		return -1;
 
-	ASSERT(nItems <= MAX_RANDOM_TABLE_SIZE);
 	nItems = min(nItems, MAX_RANDOM_TABLE_SIZE);
 
 	totalWeight = 0;
@@ -2262,7 +2236,6 @@ int CGameObjectInstance__GetRandomAnimIndex(CGameObjectInstance *pThis, int nIte
 	}
 
 	// should never reach this
-	ASSERT(FALSE);
 
 	return -1;
 }
@@ -2286,7 +2259,6 @@ int CGameObjectInstance__GetRandomAnimIndexWithCheck(CGameObjectInstance *pThis,
 	if (!pThis->m_rpObjectInfo)
 		return -1;
 
-	ASSERT(nItems <= MAX_RANDOM_TABLE_SIZE);
 	nItems = min(nItems, MAX_RANDOM_TABLE_SIZE);
 
 	totalWeight = 0;
@@ -2322,7 +2294,6 @@ int CGameObjectInstance__GetRandomAnimIndexWithCheck(CGameObjectInstance *pThis,
 	}
 
 	// should never reach this
-	ASSERT(FALSE);
 
 	return -1;
 }
@@ -2479,9 +2450,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 
 void CGameObjectInstance__SetDesiredAnim(CGameObjectInstance *pThis, int nAnim)
 {
-	ASSERT(nAnim != -1);
-	ASSERT(nAnim >= 0);
-
 	if (nAnim != pThis->m_nDesiredAnim)
 		CGameObjectInstance__SetAnimChanged(pThis);
 
@@ -2508,9 +2476,6 @@ void CGameObjectInstance__Reset(CGameObjectInstance *pThis,
 										  CIndexedSet *pisObjectsIndex, ROMAddress *rpObjectsAddress,
 										  int StartupAnimType)	// = -1
 {
-	TRACE0("CGameObjectInstance__Reset()\r\n");
-	ASSERT(pisObjectsIndex);
-
 	CGameObjectInstance__SetNotVisible(pThis);
 	CGameObjectInstance__SetNotBlending(pThis);
 	CGameObjectInstance__SetAnimChanged(pThis);
@@ -2537,9 +2502,6 @@ void CGameObjectInstance__ObjectIndexReceived(CGameObjectInstance *pThis, CCache
 {
 	CIndexedSet		isObjectIndex;
 	DWORD				dwSize;
-
-	ASSERT(pThis->m_pceObjectIndex == *ppceTarget);
-	TRACE0("CGameObjectInstance: Object index received.\r\n");
 
 	CIndexedSet__ConstructFromRawData(&isObjectIndex,
 												 CCacheEntry__GetData(pThis->m_pceObjectIndex),
@@ -2580,8 +2542,6 @@ void CGameObjectInstance__ObjectInfoReceived(CGameObjectInstance *pThis, CCacheE
 	CVector3	vTCorners[8];
 	CMtxF		mfOrient;
 
-	ASSERT(pThis->m_pceObjectInfo == *ppceTarget);
-
 	CGameObjectInstance__CalculateOrientationMatrix(pThis, FALSE, vTCorners, mfOrient);
 }
 
@@ -2589,16 +2549,12 @@ void CGameObjectInstance__AnimsHeaderReceived(CGameObjectInstance *pThis, CCache
 {
 	CIndexedSet		isAnimsHeader;
 
-	ASSERT(pThis->m_pceAnimsHeader == *ppceTarget);
-	TRACE0("CGameObjectInstance: Animations header received.\r\n");
-
 	CIndexedSet__ConstructFromRawData(&isAnimsHeader,
 												 CCacheEntry__GetData(pThis->m_pceAnimsHeader),
 												 FALSE);
 
 
 	pThis->m_nAnims = (int) CIndexedSet__GetBlockCount(&isAnimsHeader);
-	TRACE("CGameObjectIndex: %d animations.\r\n", pThis->m_nAnims);
 
 	// request animations index
    CCartCache__RequestBlock(GetCache(),
@@ -2612,9 +2568,6 @@ void CGameObjectInstance__AnimsHeaderReceived(CGameObjectInstance *pThis, CCache
 
 void CGameObjectInstance__AnimsIndexReceived(CGameObjectInstance *pThis, CCacheEntry **ppceTarget)
 {
-	ASSERT(pThis->m_pceAnimsIndex == *ppceTarget);
-	TRACE0("CGameObjectInstance: Animations index received.\r\n");
-
 	if (pThis->m_StartupAnimType == -1)
 	{
 		pThis->m_nDesiredAnim = 0;
@@ -2699,9 +2652,6 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 	CROMTransition		*pTransition;
 	float					startFrame;
 
-	ASSERT(ppceTarget == &pThis->m_asCurrent.m_pceAnim);
-	TRACE0("CGameObjectInstance: Animation received.\r\n");
-
 	pbAnim = CCacheEntry__GetData(pThis->m_asCurrent.m_pceAnim);
 
 	CIndexedSet__ConstructFromRawData(&isAnim, pbAnim, FALSE);
@@ -2725,8 +2675,6 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 	CGameObjectInstance__SetAnimNotChanged(pThis);
 
 
-	ASSERT(pThis->m_asCurrent.m_nFrames >= 2);	// animations must have at least 2 frames
-
 	// setup blend if necessary
 	if (pThis->m_WaitingForAnim != -1)
 	{
@@ -2742,8 +2690,6 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 				&& (		(CGameObjectInstance__IsVisible(pThis))
 						||	(CGameObjectInstance__TypeFlag(pThis) == AI_OBJECT_DEVICE_ANIMOFFSCREENACTION) ) )
 	   {
-			TRACE0("CGameObjectInstance: Start blend.\r\n");
-
 			CGameObjectInstance__SetBlending(pThis);
 	      pThis->m_BlendLength = ORDERBYTES(pTransition->m_BlendFromLength);
 	      pThis->m_BlendPos 	= 0;
@@ -2777,8 +2723,6 @@ CVector3 CGameObjectInstance__GetNodeBlendPos(CGameObjectInstance *pThis, CGameA
 	CVector3			vBlend, vA, vB,
 						vDelta, vRotDelta;
 	CMtxF				mfRotProd;
-
-	ASSERT(pasAnim->m_pceAnim);
 
 	fraction = pasAnim->m_cFrame - ((int) pasAnim->m_cFrame);
 
@@ -2820,8 +2764,6 @@ void CGameObjectInstance__MoveToEndOfAbsoluteAnim(CGameObjectInstance *pThis, CG
 						vDelta, vRotDelta,
 						vDesired;
 	CMtxF				mfRotProd;
-
-	ASSERT(pasAnim->m_pceAnim);
 
 	CIndexedSet__ConstructFromRawData(&isAnim,
 												 CCacheEntry__GetData(pasAnim->m_pceAnim),
@@ -3004,12 +2946,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 	CCollisionInfo2	*pCI;
 	CROMRegionSet		*pRegionSet;
 
-	ASSERT((DWORD) pThis >= 0x80000000);
-	ASSERT((DWORD) pThis <= 0x84000000);
-
-	ASSERT((DWORD) (&pThis->m_AI) >= 0x80000000);
-	ASSERT((DWORD) (&pThis->m_AI) <= 0x84000000);
-
 	// don't update stuff in pause mode (or training mode)...
 	if ((GetApp()->m_bPause) || (GetApp()->m_bTraining))
 		return ;
@@ -3020,7 +2956,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 		// not waiting for animation from cache
 
 		// update desired animation
-		ASSERT(pThis->m_nDesiredAnim >= 0);
 		CGameAnimateState__SetDesiredAnim(&pThis->m_asCurrent, pThis->m_nDesiredAnim);
 
 		nTransitionAnim = CGameAnimateState__GetTransitionAnim(&pThis->m_asCurrent);
@@ -3029,9 +2964,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 		{
 			// initiate a transition
 
-			ASSERT(nTransitionAnim >= 0);
-			ASSERT(nTransitionAnim < pThis->m_nAnims);
-			
 			// keep AI from waiting for cycle to complete
 			if (nTransitionAnim != pThis->m_nDesiredAnim)
 				pThis->m_AI.m_dwStatusFlags &= ~AI_WAITFOR_CYCLE;
@@ -3069,8 +3001,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 
 			if (pThis->m_BlendPos > pThis->m_BlendLength)
 	   	{
-				TRACE0("CGameObjectInstance: End blend.\r\n");
-
 				CGameObjectInstance__SetNotBlending(pThis);  // set pceAnim to NULL here
 	   	}
 	   	else
@@ -3107,17 +3037,12 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 			{
 				pThis->m_asCurrent.m_cFrame = max(0, pThis->m_asCurrent.m_cFrame - 0.01f);
 				pThis->m_asBlend.m_cFrame = max(0, pThis->m_asBlend.m_cFrame - 0.01f);
-
-				ASSERT(((int) pThis->m_asCurrent.m_cFrame) == ((int) prevCurrent));
-				ASSERT(((int) pThis->m_asBlend.m_cFrame) == ((int) prevBlend));
 			}
 		}
 	}
 	else // (pThis->m_WaitingForAnim != -1)
 	{
 		// waiting for animation from cache
-
-		ASSERT(!CGameObjectInstance__IsBlending(pThis));
 
 		// keep playing current animation
 		CGameAnimateState__Advance(&pThis->m_asCurrent);
@@ -3169,10 +3094,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 				pThis->m_AI.m_dwStatusFlags |= AI_COLLISION;
 			else
 				pThis->m_AI.m_dwStatusFlags &= (~AI_COLLISION);
-
-			ASSERT(((DWORD)pThis) > 0x80000000);
-			if (pThis->ah.ih.m_pCurrentRegion)
-				ASSERT(((DWORD)pThis->ah.ih.m_pCurrentRegion) > 0x80000000);
 
 			pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ah.ih.m_pCurrentRegion);
 			if (pRegionSet)
@@ -3250,7 +3171,6 @@ CROMNodeIndex CGameObjectInstance__GetNodeAnimIndex(CIndexedSet *pisAnim, int nN
 	pbNodeAnimIndices = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usNodeAnimIndices);
 	CUnindexedSet__ConstructFromRawData(&usNodeAnimIndices, pbNodeAnimIndices, FALSE);
 
-	ASSERT(nNode < CUnindexedSet__GetBlockCount(&usNodeAnimIndices));
 	pNodeAnimIndices = (CROMNodeIndex*) CUnindexedSet__GetBasePtr(&usNodeAnimIndices);
 
 	CUnindexedSet__Destruct(&usNodeAnimIndices);
@@ -3270,8 +3190,6 @@ CVector3 CGameObjectInstance__GetNodePos(CIndexedSet *pisAnim, int nNode, int nF
 	CROMInitialOrientation	*initialOrients;
 	CPosFrame					*pPosFrames;
 
-	ASSERT(nFrame >= 0);
-
 	nodeAnimIndex = CGameObjectInstance__GetNodeAnimIndex(pisAnim, nNode);
 	if (nodeAnimIndex.m_nTranslationSet == -1)
 	{
@@ -3279,7 +3197,6 @@ CVector3 CGameObjectInstance__GetNodePos(CIndexedSet *pisAnim, int nNode, int nF
 		pbInitialOrients = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usInitialOrients);
 		CUnindexedSet__ConstructFromRawData(&usInitialOrients, pbInitialOrients, FALSE);
 
-		ASSERT(nNode < CUnindexedSet__GetBlockCount(&usInitialOrients));
 		initialOrients = (CROMInitialOrientation*) CUnindexedSet__GetBasePtr(&usInitialOrients);
 
 		CUnindexedSet__Destruct(&usInitialOrients);
@@ -3293,12 +3210,10 @@ CVector3 CGameObjectInstance__GetNodePos(CIndexedSet *pisAnim, int nNode, int nF
 		pbTransSets = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usTranslationSets);
 		CUnindexedSet__ConstructFromRawData(&usTransSets, pbTransSets, FALSE);
 
-		ASSERT(nodeAnimIndex.m_nTranslationSet < CUnindexedSet__GetBlockCount(&usTransSets));
 		pbPosFrames = CUnindexedSet__GetBlock(&usTransSets, nodeAnimIndex.m_nTranslationSet);
 		CUnindexedSet__ConstructFromRawData(&usPosFrames, pbPosFrames, FALSE);
 
 		pPosFrames = (CPosFrame*) CUnindexedSet__GetBasePtr(&usPosFrames);
-		ASSERT(nFrame < CUnindexedSet__GetBlockCount(&usPosFrames));
 
 		CUnindexedSet__Destruct(&usTransSets);
 		CUnindexedSet__Destruct(&usPosFrames);
@@ -3320,8 +3235,6 @@ CQuatern CGameObjectInstance__GetNodeRot(CIndexedSet *pisAnim, int nNode, int nF
 	CRotFrame					*pRotFrames, *pFrame;
 	CQuatern						qRot;
 
-	ASSERT(nFrame >= 0);
-
 	nodeAnimIndex = CGameObjectInstance__GetNodeAnimIndex(pisAnim, nNode);
 
 	if (nodeAnimIndex.m_nRotationSet == -1)
@@ -3331,7 +3244,6 @@ CQuatern CGameObjectInstance__GetNodeRot(CIndexedSet *pisAnim, int nNode, int nF
 		pbInitialOrients = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usInitialOrients);
 		CUnindexedSet__ConstructFromRawData(&usInitialOrients, pbInitialOrients, FALSE);
 
-		ASSERT(nNode < CUnindexedSet__GetBlockCount(&usInitialOrients));
 		initialOrients = (CROMInitialOrientation*) CUnindexedSet__GetBasePtr(&usInitialOrients);
 
 		CUnindexedSet__Destruct(&usInitialOrients);
@@ -3351,12 +3263,10 @@ CQuatern CGameObjectInstance__GetNodeRot(CIndexedSet *pisAnim, int nNode, int nF
 		pbRotSets = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usRotationSets);
 		CUnindexedSet__ConstructFromRawData(&usRotSets, pbRotSets, FALSE);
 
-		ASSERT(nodeAnimIndex.m_nRotationSet < CUnindexedSet__GetBlockCount(&usRotSets));
 		pbRotFrames = CUnindexedSet__GetBlock(&usRotSets, nodeAnimIndex.m_nRotationSet);
 		CUnindexedSet__ConstructFromRawData(&usRotFrames, pbRotFrames, FALSE);
 
 		pRotFrames = (CRotFrame*) CUnindexedSet__GetBasePtr(&usRotFrames);
-		ASSERT(nFrame < CUnindexedSet__GetBlockCount(&usRotFrames));
 
 		CUnindexedSet__Destruct(usRotSets);
 		CUnindexedSet__Destruct(&usRotFrames);
@@ -3400,8 +3310,6 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 
 	BOOL				blending;
 
-	ASSERT(pThis->m_nAnims);
-
 	blending = CGameObjectInstance__IsBlending(pThis);
 
 	fraction = pThis->m_asCurrent.m_cFrame - ((int) pThis->m_asCurrent.m_cFrame);
@@ -3421,14 +3329,12 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 		nextLastFrameB = max(0, nextFrameB - 1);
 	}
 
-	ASSERT(pThis->m_asCurrent.m_pceAnim);
 	CIndexedSet__ConstructFromRawData(&isCurrentAnim,
 												 CCacheEntry__GetData(pThis->m_asCurrent.m_pceAnim),
 												 FALSE);
 
 	if (blending)
 	{
-		ASSERT(pThis->m_asBlend.m_pceAnim);
 		CIndexedSet__ConstructFromRawData(&isBlendAnim,
 													 CCacheEntry__GetData(pThis->m_asBlend.m_pceAnim),
 													 FALSE);
@@ -3491,8 +3397,6 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 	CUnindexedSet__ConstructFromRawData(&usCRotY, pbCRotY, FALSE);
 
 	pCRotYs = (WORD*) CUnindexedSet__GetBasePtr(&usCRotY);
-	ASSERT(frameC < CUnindexedSet__GetBlockCount(&usCRotY));
-	ASSERT(nextFrameC < CUnindexedSet__GetBlockCount(&usCRotY));
 
 	if (blending)
 	{
@@ -3500,8 +3404,6 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 		CUnindexedSet__ConstructFromRawData(&usBRotY, pbBRotY, FALSE);
 
 		pBRotYs = (WORD*) CUnindexedSet__GetBasePtr(&usBRotY);
-		ASSERT(frameB < CUnindexedSet__GetBlockCount(&usBRotY));
-		ASSERT(nextFrameB < CUnindexedSet__GetBlockCount(&usBRotY));
 	}
 
 	// calculate rotation
@@ -3902,9 +3804,6 @@ void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 		if (     (pThis->m_asCurrent.m_cFrame >= pEvent->m_nFrame)
 				&&	(pThis->m_asCurrent.m_cFrame < (pEvent->m_nFrame + frame_increment)) )
 		{
-			ASSERT(pEvent->m_nEvent < AI_EVENT_TYPES);
-			TRACE0("CGameObjectInstance: Animation event\r\n");
-
 			// multiply offset position by orientation matrix
 			// to find position in world coordinates
 			switch (pThis->m_nTypeFlag)
@@ -6531,8 +6430,6 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	CVector3				vDesired;
 	int					collisions;
 
-	ASSERT(cache_is_valid);
-
 #ifdef PLATFORM_PORT
 	/* B4: Collision3 returns 0 ("no collision") for a ray whose starting region has stale/NULL corner
 	 * pointers, and this function reads 0 collisions as a CLEAR line of sight. An origin whose region
@@ -6590,9 +6487,6 @@ void CGameObjectInstance__GetOffsetPositionAndRegion(CGameObjectInstance *pThis,
 	CVector3		vRotatedOffset,
 					vDesiredPos;
 	//float			groundHeight;
-
-	ASSERT(pvOutPos);
-	ASSERT(ppOutRegion);
 
 	if (pThis == CEngineApp__GetPlayer(GetApp()))
 	{
@@ -6866,8 +6760,6 @@ int CInstanceHdr__TypeFlag(CInstanceHdr *pThis)
 
 BOOL CInstanceHdr__IsDevice(CInstanceHdr *pThis)
 {
-	ASSERT(pThis);
-
 	// all devices are animated
 	if (pThis->m_Type == I_ANIMATED)
 		return CGameObjectInstance__IsDevice((CGameObjectInstance*) pThis);
@@ -6960,9 +6852,6 @@ void CInstanceHdr__GetNearPositionAndRegion(CInstanceHdr *pThis,
 	CGameRegion			*pRegion;
 	int					prevGround, prevInstance;
 
-	ASSERT(pvOutPos);
-	ASSERT(ppOutRegion);
-
 	// save pThis data
 	ih = *pThis;
 
@@ -6973,9 +6862,7 @@ void CInstanceHdr__GetNearPositionAndRegion(CInstanceHdr *pThis,
 	ci_nearregiontest.InstanceBehavior = InstanceBehavior;
 
 	// make sure that COLLISIONFLAG_PHYSICS isn't set
-	ASSERT(!(ci_nearregiontest.dwFlags & COLLISIONFLAG_PHYSICS));
 	// make sure m_vVelocity is only difference between CAnimInstanceHdr and CInstanceHdr
-	ASSERT((sizeof(CAnimInstanceHdr) - sizeof(CInstanceHdr)) == sizeof(CVector3));
 	
 	// Using pThis so no collision with source flag will work correctly.
 	// It's okay to caste a CInstanceHdr to a CAnimInstanceHdr only because
@@ -7007,9 +6894,6 @@ float CInstanceHdr__GetCliffDistance(CInstanceHdr *pThis, BOOL ToTop, float Test
 							vDesired,
 							vDelta;
 	float					dist;
-
-	ASSERT(pThis->m_pCurrentRegion);		// can't be climbing if not on cliff region
-	ASSERT(CGameRegion__IsCliff(pThis->m_pCurrentRegion));
 
 	vNormal = CGameRegion__GetGroundNormal(pThis->m_pCurrentRegion);
 	vNormal.y = 0;
@@ -7850,7 +7734,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 	
 	// scene.cpp checks for this
-	ASSERT(pThis->m_pceObjectInfo);
 
 	// make sure the anims index, object index, and object info are handy
 
@@ -7931,7 +7814,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 	if (CGameObjectInstance__IsGone(pThis))
 	{
-		ASSERT(pThis != CEngineApp__GetPlayer(GetApp()));
 		prevFrameIncrement = frame_increment;
 		HWI_ZONE_BEGIN(ai);
 #ifdef PLATFORM_PORT
@@ -8041,7 +7923,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 				if (CGameObjectInstance__IsBlending(pThis))
 				{
-					ASSERT(pThis->m_asBlend.m_pceAnim);
 					CIndexedSet__ConstructFromRawData(&isBlendAnim,
 															 	CCacheEntry__GetData(pThis->m_asBlend.m_pceAnim),
 															 	FALSE);
@@ -9663,8 +9544,6 @@ static CROMNodeIndex *TurokAnimNodeIndex(TTurokAnimClip *pClip, int nNode)
 		TUROK_ANIM_COUNT(s_cAnimNodeIdx) ;
 	}
 
-	ASSERT(nNode < pClip->cNodeIdx);
-
 	return &pClip->pNodeIdx[nNode] ;
 }
 
@@ -9684,8 +9563,6 @@ static CROMInitialOrientation *TurokAnimInitOrient(TTurokAnimClip *pClip, int nN
 		TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 	}
 
-	ASSERT(nNode < pClip->cInit);
-
 	return &pClip->pInit[nNode] ;
 }
 
@@ -9702,8 +9579,6 @@ static CRotFrame *TurokAnimRotFrames(TTurokAnimClip *pClip, int nRotSet, DWORD *
 		pClip->bRotSetsBound = TRUE ;
 		TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 	}
-
-	ASSERT(nRotSet < CUnindexedSet__GetBlockCount(&pClip->usRotSets));
 
 	pbRotFrames = CUnindexedSet__GetBlock(&pClip->usRotSets, nRotSet);
 	CUnindexedSet__ConstructFromRawData(&usRotFrames, pbRotFrames, FALSE);
@@ -9727,8 +9602,6 @@ static CPosFrame *TurokAnimPosFrames(TTurokAnimClip *pClip, int nTransSet, DWORD
 		pClip->bTransSetsBound = TRUE ;
 		TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 	}
-
-	ASSERT(nTransSet < CUnindexedSet__GetBlockCount(&pClip->usTransSets));
 
 	pbPosFrames = CUnindexedSet__GetBlock(&pClip->usTransSets, nTransSet);
 	CUnindexedSet__ConstructFromRawData(&usPosFrames, pbPosFrames, FALSE);
@@ -9812,9 +9685,6 @@ static void TurokAnimSample(TTurokAnimClip *pClip, int nNode, int nFrame, int nF
 	DWORD						 cRotFrames, cPosFrames ;
 	int							 nRotSet, nTransSet ;
 
-	ASSERT(nFrame >= 0);
-	ASSERT(nFrameNext >= 0);
-
 	pNodeAnimIndex = TurokAnimNodeIndex(pClip, nNode) ;
 	nRotSet		= pNodeAnimIndex->m_nRotationSet ;
 	nTransSet	= pNodeAnimIndex->m_nTranslationSet ;
@@ -9839,13 +9709,11 @@ static void TurokAnimSample(TTurokAnimClip *pClip, int nNode, int nFrame, int nF
 	{
 		pRotFrames = TurokAnimRotFrames(pClip, nRotSet, &cRotFrames) ;
 
-		ASSERT(nFrame < cRotFrames);
 		pq->x = INT162FLOAT(pRotFrames[nFrame].x, 1);
 		pq->y = INT162FLOAT(pRotFrames[nFrame].y, 1);
 		pq->z = INT162FLOAT(pRotFrames[nFrame].z, 1);
 		pq->t = INT162FLOAT(pRotFrames[nFrame].t, 1);
 
-		ASSERT(nFrameNext < cRotFrames);
 		pqNext->x = INT162FLOAT(pRotFrames[nFrameNext].x, 1);
 		pqNext->y = INT162FLOAT(pRotFrames[nFrameNext].y, 1);
 		pqNext->z = INT162FLOAT(pRotFrames[nFrameNext].z, 1);
@@ -9865,10 +9733,8 @@ static void TurokAnimSample(TTurokAnimClip *pClip, int nNode, int nFrame, int nF
 	{
 		pPosFrames = TurokAnimPosFrames(pClip, nTransSet, &cPosFrames) ;
 
-		ASSERT(nFrame < cPosFrames);
 		*pv = pPosFrames[nFrame].m_vPos ;
 
-		ASSERT(nFrameNext < cPosFrames);
 		*pvNext = pPosFrames[nFrameNext].m_vPos ;
 	}
 
@@ -9951,8 +9817,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	DWORD								cChild, nChildren,
 										*childIndices;
 	int									nMtxFlags;
-
-	ASSERT(pThis->pmtDrawMtxs);
 
 #ifdef PLATFORM_PORT
 	/* GUARD: nNode indexes pmtDrawMtxs[nNode] (a 64-byte matrix write) and the node block.

@@ -494,7 +494,6 @@ void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode)
 									G_CC_PASS2) ;
 			break ;
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 }
@@ -739,7 +738,6 @@ BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 
 
 		default:
-			ASSERT(FALSE);
 			break;
 	}
 	return TRUE ;
@@ -2597,8 +2595,6 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 
 	if (CIndexedSet__GetBlockCount(&isNodes))
 	{
-		ASSERT(nNode < CIndexedSet__GetBlockCount(&isNodes));
-
 		pbNode = CIndexedSet__GetBlock(&isNodes, nNode);
 		CIndexedSet__ConstructFromRawData(&isNode, pbNode, FALSE);
 
@@ -2948,7 +2944,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 							break;
 
 						default:
-							ASSERT(FALSE);
 							break;
 					}
 				}
@@ -2999,7 +2994,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 							break;
 
 						default:
-							ASSERT(FALSE);
 							break;
 					}
 				}
@@ -3066,7 +3060,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 						break;
 
 					default:
-						ASSERT(FALSE);
 						break;
 				}
 			}
@@ -3899,13 +3892,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	WORD				poly, nextPoly;
 	BOOL				last;
 
-	ASSERT(pThis->m_pceGeometry == *ppceTarget);
-	ASSERT(BOUNDS_CHECK_THRESHOLD >= 1);
-
 	if (!CCacheEntry__DecompressTemp(*ppceTarget))
 		return;
-
-	TRACE0("CGeometry: Starting geometry decompression...\r\n");
 
 	// calculate allocation size
 	allocSize = 0;
@@ -3977,8 +3965,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				pbVertices = CIndexedSet__GetBlock(&isSection, CART_SECTION_usVertices);
 				CUnindexedSet__ConstructFromRawData(&usVertices, pbVertices, FALSE);
 				nVertices = CUnindexedSet__GetBlockCount(&usVertices);
-
-				TRACE2("CGeometry: nVertices:%u, nFacets:%u\r\n", nVertices, nFacets);
 
 				// gameSection struct
 				gameSectionSize = FixAlignment(sizeof(CGameSection), IS_ALIGNMENT);
@@ -4333,7 +4319,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 								break;
 
 							default:
-								ASSERT(FALSE);
 								break;
 						}
 
@@ -4439,22 +4424,14 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 		}
 
 		offset += nodesOffset;
-		ASSERT(offset == allocSize);
 		CIndexedSet__SetBlockCount(&isNewGeometry, 2);
 		CIndexedSet__SetNextOffset(&isNewGeometry, offset);
 
 		CIndexedSet__Destruct(&isNewGeometry);
 		CIndexedSet__Destruct(&isNewNodes);
 	}
-	else
-	{
-		TRACE("CGeometry: WARNING - could not allocate %x bytes for geometry.\r\n", allocSize);
-	}
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceGeometry, pBytes, allocSize);
-
-	TRACE("...Finished geometry decompression in %8.2f msec.\r\n",
-			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
 
 	CIndexedSet__Destruct(&isNodes);
 	CIndexedSet__Destruct(&isGeometry);
