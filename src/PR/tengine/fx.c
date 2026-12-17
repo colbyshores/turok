@@ -730,7 +730,7 @@ static void FxSwooshFlush(Gfx **ppDLP, TGfxMaterial *pmat)
 		ds.gf = 0;
 		/* cy2: the reference prologue op was G_CYC_1CYCLE (its native walk feed was removed in
 		 * T6; fx.c:1453 is the geometry clear that followed it) → 1-cycle, cy2 = 0. The frame
-		 * base cannot supply this: under USE_FOG tengine leaves it at 2CYCLE
+		 * base cannot supply this: tengine leaves it at 2CYCLE
 		 * (tengine.c:1081/1151). */
 		ds.cy2 = 0;
 		/* dt: the walk's depth-test expression with this site's own cycle —

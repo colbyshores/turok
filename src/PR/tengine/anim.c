@@ -453,8 +453,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 		rotationSetsOffset = US_HEADER_SIZE;
 		newRotationSetSize = US_HEADER_SIZE + nFrames*sizeof(CRotFrame);
 
-#define COMPRESS_ANIM
-#ifdef COMPRESS_ANIM
 		for (cRotationSet=0; cRotationSet<nRotationSets; cRotationSet++)
 		{
 			// usRotationSet
@@ -491,17 +489,6 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 
 			CUnindexedSet__Destruct(&usRotationSet);
 		}
-#else
-		for (cRotationSet=0; cRotationSet<nRotationSets; cRotationSet++)
-		{
-			// usRotationSet
-			pbRotationSet = CUnindexedSet__GetBlock(&usRotationSets, cRotationSet);
-			pbNewRotationSet = pBytes + offset + rotationSetsOffset;
-			memcpy(pbNewRotationSet, pbRotationSet, newRotationSetSize);
-
-			rotationSetsOffset += newRotationSetSize;
-		}
-#endif
 
 		offset += rotationSetsOffset;
 		CIndexedSet__SetBlockCount(&isNewAnim, 5);

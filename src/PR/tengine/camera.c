@@ -49,8 +49,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
-#define DO_CINEMATICS			1		// Set to one to activate death cinemas
-#define WATER_WOBBLE				1
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -867,7 +865,6 @@ void CCamera__Update(CCamera *pThis)
 	// projection
 	CMtxF__PostMult(mfView, mfViewMat, mfLookAt) ;
 
-#if WATER_WOBBLE
 	// Add under water camera wobble
 	if (		(CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE)
 			&&	(!CTurokMovement.InAntiGrav)
@@ -908,7 +905,6 @@ void CCamera__Update(CCamera *pThis)
 										 CAMERA_ZOOM_TO_UNDER_WATER_WOBBLE_SPEED) ;
 	}
 	else
-#endif
 		pThis->m_XScale = pThis->m_YScale = 1 ;
 
 	// Setup field of view and aspect ratio
@@ -1756,8 +1752,6 @@ void CCamera__FadeToCinema(CCamera *pThis, INT32 CinemaFlag)
 
 BOOL CCamera__CheckForTurokDeathCinematic(CCamera *pThis)
 {
-#if DO_CINEMATICS
-
 	CEngineApp				*pEngine = GetApp() ;
 	CGameObjectInstance	*pTurok ;
 	CROMRegionSet			*pRegionSet ;
@@ -1847,12 +1841,6 @@ BOOL CCamera__CheckForTurokDeathCinematic(CCamera *pThis)
 	}
 	else
 		return FALSE ;
-
-#else
-
-	return (pThis->m_CinemaMode) ;
-
-#endif
 }
 
 

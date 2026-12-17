@@ -28,7 +28,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
-#define DO_INTRO			1		// Set to one to activate intro
 
 
 
@@ -247,15 +246,9 @@ CCameraPosTrackInfo AcclaimLogoEyeFocusPosTrack =
 
 void CCamera__Setup_INTRO_ACCLAIM_LOGO(CCamera *pThis)
 {
-#if DO_INTRO
 	pThis->m_Mode = CAMERA_INTRO_ACCLAIM_LOGO_MODE ;
 	pThis->m_CinemaMode = TRUE ;
 	pThis->m_LetterBoxScale = 0 ;
-
-#else
-	GetApp()->m_Mode = MODE_TITLE ;
-	GetApp()->m_WarpID = 0 ;
-#endif
 
 	SkipIntro = FALSE ;
 }

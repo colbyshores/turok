@@ -2913,7 +2913,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 				 * inherited (particle.c:1961-1967), so the funnel mirror IS this site's answer. */
 				ds.gf = tgfx_drawstate_last_geomfog();
 				/* cy2: the prologue feeds G_CYC_1CYCLE (particle.c:1966) → 1-cycle, cy2 = 0. The
-				 * frame base cannot supply it: under USE_FOG tengine leaves it at 2CYCLE
+				 * frame base cannot supply it: tengine leaves it at 2CYCLE
 				 * (tengine.c:1081/1151), and the sky's own 1CYCLE feed is unmirrored. */
 				ds.cy2 = 0;
 				/* dt: the walk's depth-test expression at this site's own cycle —

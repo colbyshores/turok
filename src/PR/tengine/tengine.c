@@ -475,10 +475,6 @@ void CEngineApp__Construct(CEngineApp *pThis)
 	CSun__Construct(&sun);
 
 
-#ifdef USE_FIFO
-#endif
-
-
 	pThis->m_DoIdle = TRUE;	// allow idle thread processing
 }
 
@@ -825,13 +821,8 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 	// Return to 1 cycle mode
 	//////////////////////////////////////////////////////////////////////////
 
-#ifdef USE_FOG
    TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
    tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
-#else
-	TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
-	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
-#endif
 }
 
 /* ★ P5 classification: the same shape as ClearBuffers — the mid-frame z reset recorded into the
@@ -891,13 +882,8 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 	// Return to 1 cycle mode
 	//////////////////////////////////////////////////////////////////////////
 
-#ifdef USE_FOG
    TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
    tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
-#else
-	TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
-	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
-#endif
 
 //*/
 }
@@ -1250,7 +1236,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	// G_AD_PATTERN produces darker pixels on the cloud border
 	// G_AD_NOTPATTERN produces lighter pixels on the cloud border
 
-#ifdef USE_FOG
 #ifdef PLATFORM_PORT
 	{ extern int g_cfg_fog; if (g_cfg_fog)		/* PC+3DS: fog master toggle (turok.cfg `fog`) */
 #endif
@@ -1266,7 +1251,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	}
 #ifdef PLATFORM_PORT
 	}
-#endif
 #endif
 
 	CTextureLoader__InvalidateTextureCache();
@@ -3193,7 +3177,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
    t->list.t.dram_stack_size	= SP_DRAM_STACK_SIZE8;					// task dram stack size
 	t->list.t.yield_data_ptr	= (u64*) gfx_yield_buf;					// task yield buffer ptr
 	t->list.t.yield_data_size	= OS_YIELD_DATA_SIZE;					// task yield buffer size
-#ifdef USE_FIFO
 	switch (microcode_version)
 	{
 		case MICROCODE_HIGH_PRECISION:
@@ -3212,12 +3195,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 
 	t->list.t.output_buff     	= fifo_buffer;								// task output buffer ptr (not always used)
 	t->list.t.output_buff_size	= (u64*) ((int)fifo_buffer + (int)FIFO_SIZE);	// task output buffer size ptr
-#else
-	t->list.t.ucode				= (u64*) gspF3DEX_NoNTextStart;			// task ucode pointer
-	t->list.t.ucode_data			= (u64*) gspF3DEX_NoNDataStart;			// task ucode data pointer
-	t->list.t.output_buff		= NULL;										// task output buffer ptr (not always used)
-	t->list.t.output_buff_size = 0;											// task output buffer size ptr
-#endif
 
 	t->next			= 0;									// next task (none)
 
@@ -3248,17 +3225,10 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 		t->list.t.dram_stack_size	= SP_DRAM_STACK_SIZE8;					// task dram stack size
 		t->list.t.yield_data_ptr	= (u64*) gfx_yield_buf;					// task yield buffer ptr
 		t->list.t.yield_data_size	= OS_YIELD_DATA_SIZE;					// task yield buffer size
-#ifdef USE_FIFO
 		t->list.t.ucode				= (u64*) gspL3DEX_fifoTextStart;	// task ucode pointer
 		t->list.t.ucode_data			= (u64*) gspL3DEX_fifoDataStart;	// task ucode data pointer
 		t->list.t.output_buff     	= fifo_buffer;								// task output buffer ptr (not always used)
 		t->list.t.output_buff_size	= (u64*) ((int)fifo_buffer + (int)FIFO_SIZE);	// task output buffer size ptr
-#else
-		t->list.t.ucode				= (u64*) gspLine3DTextStart;			// task ucode pointer
-		t->list.t.ucode_data			= (u64*) gspLine3DDataStart;			// task ucode data pointer
-		t->list.t.output_buff		= NULL;										// task output buffer ptr (not always used)
-		t->list.t.output_buff_size = 0;											// task output buffer size ptr
-#endif
 
 		t->next			= 0;									// next task (none)
 		t->flags			= OS_SC_NEEDS_RSP | OS_SC_NEEDS_RDP | OS_SC_LAST_TASK;

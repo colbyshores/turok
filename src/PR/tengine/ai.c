@@ -36,7 +36,6 @@ extern float turok_gameplay_drawdist(void);
 
 // if defined uses turn animations in sniping
 // if not defined sniper will turn on spot
-#define	ALLOW_SNIPER_TURNING
 
 /* PORT: AI_AssistSniperTurn and AI_Make_Turn pass nItems = 6 for their 3-entry 90-degree turn tables, so
  * the retail IDO build read the next local array on the stack (asm-verified: retail 0x80072880 and
@@ -8574,7 +8573,6 @@ void AI_AssistSniperTurn(CGameObjectInstance *pAI)
 	float		projectileang;
 	CVector3	vDestPos;
 
-#ifdef ALLOW_SNIPER_TURNING
 	float		turnAng;
 	BOOL		negative;
 
@@ -8611,7 +8609,6 @@ void AI_AssistSniperTurn(CGameObjectInstance *pAI)
 									 AI_ANIM_TURNR902    RETAIL_TAIL(11, 8, 4)};
 
 	int		turnr90weight[]={1, 10000, 1000000 RETAIL_TAIL(139, 136, 133)};
-#endif
 
 
 	// only assist sniper if he is alive
@@ -8622,7 +8619,6 @@ void AI_AssistSniperTurn(CGameObjectInstance *pAI)
 	vDestPos = AI_GetPos(pAI->m_pAttackerCGameObjectInstance);
 	projectileang = AI_GetAngle(pAI, vDestPos);
 
-#ifdef ALLOW_SNIPER_TURNING
 	if (projectileang < 0)
 	{
 		turnAng = -projectileang;
@@ -8676,9 +8672,6 @@ void AI_AssistSniperTurn(CGameObjectInstance *pAI)
 		// 0 - 20
 		AI_NudgeRotY(pAI, frame_increment*projectileang/AI_TURN_SMOOTHNESS);
 	}
-#else
-		AI_NudgeRotY(pAI, frame_increment*projectileang/AI_TURN_SMOOTHNESS);
-#endif
 }
 
 BOOL AI_Make_Turn ( CGameObjectInstance *pAI, float ang )

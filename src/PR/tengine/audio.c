@@ -191,11 +191,7 @@ void initAudio(void)
     c.maxPVoices	= MAX_VOICES*2;
     c.maxUpdates	= MAX_UPDATES;
     c.dmaproc		= 0;                  // audio mgr will fill this in
-#ifdef SOUND_USE_REVERB
 	 c.fxType		= AL_FX_CUSTOM;
-#else
-	 c.fxType		= AL_FX_NONE;
-#endif
 
     c.heap			= &hp;
 
@@ -611,11 +607,7 @@ INT16 playElement(INT32 VirtualHandle, CVector3 *vPos, int flags)
 	}
 
 	alSndpSetPitch(Sndp, sndptr->Pitch);
-#ifdef SOUND_USE_REVERB
 	alSndpSetFXMix(Sndp, sndptr->FXmix);
-#else
-	alSndpSetFXMix(Sndp, 0);
-#endif
    alSndpSetPan(Sndp, sndptr->Pan);
 
    alSndpSetVol(Sndp, sndptr->Vol*__GlobalSFXscalar);
@@ -991,11 +983,7 @@ INT16 modifySFX(INT32 VirtualHandle)
 	}
 
 	alSndpSetPitch(Sndp, sndptr->Pitch);
-#ifdef SOUND_USE_REVERB
    alSndpSetFXMix(Sndp, sndptr->FXmix);
-#else
-	alSndpSetFXMix(Sndp, 0);
-#endif
    alSndpSetPan(Sndp, sndptr->Pan);
    alSndpSetVol(Sndp, sndptr->Vol*__GlobalSFXscalar);
 	audioSynthUnlock(); osSetThreadPri(NULL, ospri);

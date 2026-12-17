@@ -21,7 +21,6 @@ DWORD		sound_random_value;
 
 // CMtxF
 /////////////////////////////////////////////////////////////////////////////
-#define MATRIX_OPTIMISE	1		// Unroll loops, calls to CMtxF__Identity etc.
 
 
 
@@ -123,7 +122,6 @@ void CMtxF__VectorMult4x4(CMtxF mfThis, const CVector3 *pvIn, CVector3 *pvOut)
 /////////////////////////////////////////////////////////////////////////////
 //	CMtxF__Identity
 /////////////////////////////////////////////////////////////////////////////
-#if MATRIX_OPTIMISE
 void CMtxF__Identity(CMtxF mfThis)
 {
 	mfThis[0][0] = mfThis[1][1] = mfThis[2][2] = mfThis[3][3] = 1 ;
@@ -133,16 +131,6 @@ void CMtxF__Identity(CMtxF mfThis)
 	mfThis[2][0] = mfThis[2][1] = mfThis[2][3] =
 	mfThis[3][0] = mfThis[3][1] = mfThis[3][2] = 0 ;
 }
-#else
-void CMtxF__Identity(CMtxF mfThis)
-{
-	int	i, j;
-
-	for (i=0; i<4; i++)
-		for (j=0; j<4; j++)
-			mfThis[i][j] = (i == j) ? 1 : 0;
-}
-#endif
 
 
 
@@ -150,7 +138,6 @@ void CMtxF__Identity(CMtxF mfThis)
 /////////////////////////////////////////////////////////////////////////////
 //	CMtxF__Translate
 /////////////////////////////////////////////////////////////////////////////
-#if MATRIX_OPTIMISE
 void CMtxF__Translate(CMtxF mfThis, float X, float Y, float Z)
 {
 	mfThis[0][0] = mfThis[1][1] = mfThis[2][2] = mfThis[3][3] = 1 ;
@@ -163,23 +150,12 @@ void CMtxF__Translate(CMtxF mfThis, float X, float Y, float Z)
 	mfThis[3][1] = Y ;
 	mfThis[3][2] = Z ;
 }
-#else
-void CMtxF__Translate(CMtxF mfThis, float X, float Y, float Z)
-{
-	CMtxF__Identity(mfThis);
-
-	mfThis[3][0] = X;
-	mfThis[3][1] = Y;
-	mfThis[3][2] = Z;
-}
-#endif
 
 
 
 /////////////////////////////////////////////////////////////////////////////
 //	CMtxF__Scale
 /////////////////////////////////////////////////////////////////////////////
-#if MATRIX_OPTIMISE
 void CMtxF__Scale(CMtxF mfThis, float X, float Y, float Z)
 {
 	mfThis[0][0] = X ;
@@ -192,23 +168,12 @@ void CMtxF__Scale(CMtxF mfThis, float X, float Y, float Z)
 	mfThis[2][0] = mfThis[2][1] = mfThis[2][3] =
 	mfThis[3][0] = mfThis[3][1] = mfThis[3][2] = 0 ;
 }
-#else
-void CMtxF__Scale(CMtxF mfThis, float X, float Y, float Z)
-{
-	CMtxF__Identity(mfThis);
-
-	mfThis[0][0] = X;
-	mfThis[1][1] = Y;
-	mfThis[2][2] = Z;
-}
-#endif
 
 
 
 /////////////////////////////////////////////////////////////////////////////
 //	CMtxF__Rotate
 /////////////////////////////////////////////////////////////////////////////
-#if MATRIX_OPTIMISE
 void CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z)
 {
 	float	sine ;
@@ -245,39 +210,6 @@ void CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z)
 	mfThis[1][0] = ab-Z ;
 	mfThis[0][1] = ab+Z ;
 }
-#else
-void CMtxF__Rotate(CMtxF mfThis, float Theta, float X, float Y, float Z)
-{
-	float	sine;
-	float	cosine;
-	float	ab, bc, ca, t;
-
-	sine = sin(Theta);
-	cosine = cos(Theta);
-
-	t = (1-cosine);
-	ab = X*Y*t;
-	bc = Y*Z*t;
-	ca = Z*X*t;
-
-	CMtxF__Identity(mfThis);
-
-	t = X*X;
-	mfThis[0][0] = t+cosine*(1-t);
-	mfThis[2][1] = bc-X*sine;
-	mfThis[1][2] = bc+X*sine;
-
-	t = Y*Y;
-	mfThis[1][1] = t+cosine*(1-t);
-	mfThis[2][0] = ca+Y*sine;
-	mfThis[0][2] = ca-Y*sine;
-
-	t = Z*Z;
-	mfThis[2][2] = t+cosine*(1-t);
-	mfThis[1][0] = ab-Z*sine;
-	mfThis[0][1] = ab+Z*sine;
-}
-#endif
 
 
 
@@ -292,7 +224,6 @@ void CMtxF__Print(CMtxF mfThis)
 /////////////////////////////////////////////////////////////////////////////
 //	CMtxF__Copy
 /////////////////////////////////////////////////////////////////////////////
-#if MATRIX_OPTIMISE
 #define	MATRIX_COLUMN_COPY(r)				\
  	mfThis[r][0] = mfSource[r][0] ; \
 	mfThis[r][1] = mfSource[r][1] ; \
@@ -306,18 +237,6 @@ void CMtxF__Copy(CMtxF mfThis, CMtxF mfSource)
 	MATRIX_COLUMN_COPY(2) ;
 	MATRIX_COLUMN_COPY(3) ;
 }
-
-#else
-void CMtxF__Copy(CMtxF mfThis, CMtxF mfSource)
-{
-	int	i, j;
-
-	for (i=0; i<4; i++)
-		for (j=0; j<4; j++)
-			mfThis[i][j] = mfSource[i][j];
-}
-#endif
-
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -379,9 +298,6 @@ void CQuatern__ToMatrix(CQuatern *pqThis, CMtxF mfRotate)
 				y, y2,
 				z, z2,
 				t, t2;
-#ifdef Q2M_NORMALIZE
-	float		denom, invDenom;
-#endif
 
 	float		xy2,
 				tz2,
@@ -401,34 +317,6 @@ void CQuatern__ToMatrix(CQuatern *pqThis, CMtxF mfRotate)
 
 	t	= pqThis->t;
 	t2 = t*t;
-
-#ifdef Q2M_NORMALIZE
-	denom = t2 + x2 + y2 + z2;
-	if (denom == 0)
-		invDenom = 1;
-	else
-		invDenom = 1/denom;
-
-	mfRotate[0][0] = (t2 + x2 - y2 - z2)*invDenom;
-	mfRotate[1][0] = (2*x*y - 2*t*z)		*invDenom;
-   mfRotate[2][0] = (2*x*z + 2*t*y)		*invDenom;
-   mfRotate[3][0] = 0;
-
-   mfRotate[0][1] = (2*x*y + 2*t*z)		*invDenom;
-   mfRotate[1][1] = (t2 - x2 + y2 - z2)*invDenom;
-   mfRotate[2][1] = (2*y*z - 2*t*x)		*invDenom;
-   mfRotate[3][1] = 0;
-
-   mfRotate[0][2] = (2*x*z - 2*t*y)		*invDenom;
-   mfRotate[1][2] = (2*y*z + 2*t*x)		*invDenom;
-   mfRotate[2][2] = (t2 - x2 - y2 + z2)*invDenom;
-   mfRotate[3][2] = 0;
-
-   mfRotate[0][3] = 0;
-   mfRotate[1][3] = 0;
-   mfRotate[2][3] = 0;
-	mfRotate[3][3] = 1;
-#else
 
 	// USING THIS ONE
 	xy2 = 2*x*y ;
@@ -458,7 +346,6 @@ void CQuatern__ToMatrix(CQuatern *pqThis, CMtxF mfRotate)
    mfRotate[3][1] = 0;
    mfRotate[3][2] = 0;
 	mfRotate[3][3] = 1;
-#endif
 }
 
 void CQuatern__Mult(CQuatern *pqThis, const CQuatern *pqLeft, const CQuatern *pqRight)
@@ -485,35 +372,11 @@ void CQuatern__Normalize(CQuatern *pqThis)
 
 void CQuatern__BlendLinear(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB)
 {
-#ifdef BLEND_COMPLEX
-
-	CQuatern		qBN;
-	float			dot, dotN;
-
-	// try both directions
-	qBN = *pqB;
-	CQuatern__Negate(&qBN);
-
-	dot 	= CQuatern__Dot(pqA, pqB);
-	dotN	= CQuatern__Dot(pqA, &qBN);
-
-	if (dot < dotN)
-		pqB = &qBN;
-
-	pqThis->x = BlendFLOAT(u, pqA->x, pqB->x);
-	pqThis->y = BlendFLOAT(u, pqA->y, pqB->y);
-	pqThis->z = BlendFLOAT(u, pqA->z, pqB->z);
-	pqThis->t = BlendFLOAT(u, pqA->t, pqB->t);
-
-#else
-
 	// simple version
 	pqThis->x = BlendFLOAT(u, pqA->x, pqB->x);
 	pqThis->y = BlendFLOAT(u, pqA->y, pqB->y);
 	pqThis->z = BlendFLOAT(u, pqA->z, pqB->z);
 	pqThis->t = BlendFLOAT(u, pqA->t, pqB->t);
-
-#endif
 }
 
 void CQuatern__BlendSpherical(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB)

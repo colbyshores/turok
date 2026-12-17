@@ -32,14 +32,11 @@
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
-#define ENABLE_MAP			1		// Set to 1 for final game! (0 for recording demos)
 
 
 /////////////////////////////////////////////////////////////////////////////
 // Variables
 /////////////////////////////////////////////////////////////////////////////
-
-#if ENABLE_MAP
 
 void SetupMapVertices();
 void DoDrawMap(Gfx **ppDLP);
@@ -92,13 +89,8 @@ static int			s_mapNativeN;
 
 #define		REVEAL_DIST			(40*SCALING_FACTOR)
 
-#endif
-
-
 void DoRevealMap(CGameRegion *pRegion)
 {
-#if ENABLE_MAP
-
 	// limit recursion if we're running out of stack space
 	if ( (DWORD)&pRegion < ((DWORD)main_thread_stack + MAIN_STACKSIZE/10) )
 		return;
@@ -156,14 +148,11 @@ void DoRevealMap(CGameRegion *pRegion)
 #ifdef PLATFORM_PORT
 	}	/* close the _c0/_c1/_c2 aligned-corner scope */
 #endif
-#endif
 }
 
 
 void ClearRecurseFlags(CGameRegion *pRegion)
 {
-#if ENABLE_MAP
-
 	pRegion->m_wFlags &= ~REGFLAG_RECURSE;
 
 	if (pRegion->m_pNeighbors[0])
@@ -177,15 +166,11 @@ void ClearRecurseFlags(CGameRegion *pRegion)
 	if (pRegion->m_pNeighbors[2])
 		if (pRegion->m_pNeighbors[2]->m_wFlags & REGFLAG_RECURSE)
 			ClearRecurseFlags(pRegion->m_pNeighbors[2]);
-
-#endif
 }
 
 #define REVEAL_EVERY		5
 void RevealMap()
 {
-#if ENABLE_MAP
-
 	CGameObjectInstance *pPlayer;
 	static int occasion = REVEAL_EVERY;
 
@@ -210,14 +195,10 @@ void RevealMap()
 
 	DoRevealMap(pPlayer->ah.ih.m_pCurrentRegion);
 	ClearRecurseFlags(pPlayer->ah.ih.m_pCurrentRegion);
-
-#endif
 }
 
 void CEngineApp__SetupMap(CEngineApp *pThis)
 {
-#if ENABLE_MAP
-
   guOrtho(&mtx_map,
 	  0, SCREEN_WD-1,
 	  0, SCREEN_HT-1,
@@ -225,14 +206,10 @@ void CEngineApp__SetupMap(CEngineApp *pThis)
 	  32);		// precision scaler
 
   SetupMapVertices();
-
-#endif
 }
 
 void SetupMapVertices()
 {
-#if ENABLE_MAP
-
 	int e, i;
 
 
@@ -294,15 +271,11 @@ void SetupMapVertices()
 			cmp_vtxs[e][i].v.cn[3] = 255;
 		}
 	}
-
-#endif
 }
 
 
 void CEngineApp__DrawMap(CEngineApp *pThis)
 {
-#if ENABLE_MAP
-
 	CEngineApp__SetupSegments(pThis);
 
 
@@ -312,14 +285,10 @@ void CEngineApp__DrawMap(CEngineApp *pThis)
 		RevealMap();
 	
 	DoDrawMap(&pThis->m_pDLP);
-
-#endif
 }
 
 BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
 {
-#if ENABLE_MAP
-
 	int			e;
 	CVector3		*pvCornerA, *pvCornerB;
 	float			vNX, vNY;
@@ -340,8 +309,6 @@ BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
 	}
 
 	return TRUE;
-
-#endif
 }
 
 
@@ -529,8 +496,6 @@ static void MapNativeFlush(Gfx **ppDLP)
 
 void DoDrawMap(Gfx **ppDLP)
 {
-#if ENABLE_MAP
-
 	CGameRegion			*regions, *pRegion;
 	int					cRegion,
 							nBlocks,
@@ -1009,8 +974,6 @@ map_finished_adding_vertices:
 	CEngineApp__DrawWarp(GetApp());
 	CEngineApp__DrawDeath(GetApp());
 	CEngineApp__DrawFade(GetApp()) ;
-
-#endif
 }
 
 

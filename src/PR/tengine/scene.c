@@ -2683,11 +2683,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 					DrawSelf = FALSE ;
 					CSun__ReadZDepth(&sun, ppDLP);
 					TUROK_PIPE_SYNC(*ppDLP);
-				#ifdef USE_FOG
 					TUROK_CYCLE(*ppDLP, G_CYC_2CYCLE);
-				#else		// !USE_FOG
-					TUROK_CYCLE(*ppDLP, G_CYC_1CYCLE);
-				#endif
 					break ;
 			}
 
@@ -3150,11 +3146,7 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 	{
 		TUROK_PIPE_SYNC(*ppDLP);
 
-#ifdef USE_FOG
 		TUROK_CYCLE(*ppDLP, G_CYC_2CYCLE);
-#else		// !USE_FOG
-		TUROK_CYCLE(*ppDLP, G_CYC_1CYCLE);
-#endif
 	}
 	else
 	{
@@ -3281,9 +3273,7 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 		}
 	}
 
-#ifdef USE_FOG
 	TUROK_GEOM_SET(*ppDLP, G_FOG);
-#endif
 
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
@@ -4172,11 +4162,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		pSort->dist = xCenter2*xCenter2 + zCenter2*zCenter2;
 	}
 
-#ifdef USE_ZBUFFER
 	qsort(sorts, nGrids, sizeof(SortStruct), RevSortCompare, SortSwap);
-#else
-	qsort(sorts, nGrids, sizeof(SortStruct), SortCompare, SortSwap);
-#endif
 
 	for (cGrid=0; cGrid<nGrids; cGrid++)
 		gridIndices[cGrid] = (int) sorts[cGrid].p;
@@ -4277,11 +4263,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				if (nVisInsts > g_nEnvSortHigh)
 					g_nEnvSortHigh = nVisInsts;
 
-#ifdef USE_ZBUFFER
 				qsort(sorts, nVisInsts, sizeof(SortStruct), RevSortCompare, SortSwap);
-#else
-				qsort(sorts, nVisInsts, sizeof(SortStruct), SortCompare, SortSwap);
-#endif
 
 				// draw
 				for (cVisInst=0; cVisInst<nVisInsts; cVisInst++)
@@ -4372,11 +4354,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 			sorts[cGridV].p = (void*) cGridV;
 			sorts[cGridV].dist = xc2*xc2 + zc2*zc2;
 		}
-#ifdef USE_ZBUFFER
 		qsort(sorts, nGridsV, sizeof(SortStruct), RevSortCompare, SortSwap);
-#else
-		qsort(sorts, nGridsV, sizeof(SortStruct), SortCompare, SortSwap);
-#endif
 		for (cVisible=0; cVisible<nGridsV; cVisible++)
 			gridIndices[cVisible] = (int) sorts[cVisible].p;
 
@@ -4725,10 +4703,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	// makes sky look better (due to alpha values interpolation)
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
 
-#ifdef USE_FOG
 	TUROK_GEOM_CLR(*ppDLP, G_FOG);
    TUROK_CYCLE(*ppDLP, G_CYC_1CYCLE);
-#endif
 
 	CGeometry__SetRenderMode(ppDLP, G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
 

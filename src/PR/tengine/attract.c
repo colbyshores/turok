@@ -18,8 +18,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
-#define PLAY_DEMOS							   1	// Play demo's in frontend
-#define PLAY_ROM_DEMOS							1	// 1 = play rom binaries, 0 = play c file
 
 
 #define ATTRACT_DATA_STICK_BITS				8	// Analog x,y bits to store (8 is all bits)
@@ -41,18 +39,6 @@
 // CFile test demo
 /////////////////////////////////////////////////////////////////////////////
 
-#if PLAY_DEMOS
-#if !PLAY_ROM_DEMOS
-
-UINT32 CFileDemoBuffer[] =
-{
-        0,
-} ;
-                                         
-#endif
-#endif
-
-                                                                                                               
 
 /////////////////////////////////////////////////////////////////////////////
 // List of binary demo id's that will play during the front end
@@ -380,16 +366,13 @@ BOOL CAttractDemo__LoadDemoFromRom(int nDemo)
 // Reads demo binary data from rom
 void CAttractDemo__RequestNewDemo(void)
 {
-#if PLAY_ROM_DEMOS
 	CAttractDemo	*pThis = &AttractDemo ;
 	pThis->m_DemoRequested = TRUE ;
 	pThis->m_DemoRecieved = FALSE ;
-#endif
 }
 
 void CAttractDemo__CheckForNewDemoRequest(void)
 {
-#if PLAY_ROM_DEMOS
 	CAttractDemo	*pThis = &AttractDemo ;
 
 	// Requesting a demo?
@@ -402,7 +385,6 @@ void CAttractDemo__CheckForNewDemoRequest(void)
 		if (*pThis->m_pCurrentDemo == 0)
 			pThis->m_pCurrentDemo = RomBinaryDemoList ;
 	}
-#endif
 }
 
 
@@ -506,12 +488,9 @@ void CAttractDemo__UpdateChecksum(void)
 
 BOOL CAttractDemo__Play(void)
 {
-#if PLAY_DEMOS
 	CAttractDemo	*pThis = &AttractDemo ;
 
 	BOSS_LevelComplete() ;
-
-#if PLAY_ROM_DEMOS
 
 	// Is demo ready?
 	if (!pThis->m_DemoRecieved)
@@ -519,18 +498,8 @@ BOOL CAttractDemo__Play(void)
 
 	// Play rom demo
 	CAttractDemo__ConstructPlay(pThis->m_DemoBuffer) ;
-#else
-
-	// Play C File demo
-	CAttractDemo__ConstructPlay((UINT8 *)CFileDemoBuffer) ;
-#endif
 
 	return TRUE ;
-
-#else
-	return FALSE ;
-
-#endif
 }
 
 void CAttractDemo__Construct()

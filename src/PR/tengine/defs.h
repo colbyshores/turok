@@ -10,9 +10,6 @@
 
 
 
-#define	USE_ZBUFFER
-#define	USE_FOG
-#define	USE_FIFO
 #define 	FIFO_SIZE			0x10000	// must be at least 0x100 (256 bytes)
 
 //												// and branch to geometry list for each node

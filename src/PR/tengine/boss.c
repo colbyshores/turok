@@ -23,9 +23,6 @@
 // Debug constants
 /////////////////////////////////////////////////////////////////////////////
 
-#define BOSS_SAVE		1
-
-
 
 
 #define	SHOW_BOSS_HEALTH			1		// Show boss bar or whatever!
@@ -36,7 +33,6 @@
 // Save status of a boss
 void CBossData__Save(CBossData *pThis, CGameObjectInstance *pObject, UINT32 Size)
 {
-#if BOSS_SAVE
 	// Must be on a boss level
 	if (!GetApp()->m_BossLevel)
 		return ;
@@ -71,15 +67,12 @@ void CBossData__Save(CBossData *pThis, CGameObjectInstance *pObject, UINT32 Size
 	pThis->m_Mode = pObject->m_Mode ;
 	pThis->m_ModeTime	= pObject->m_ModeTime ;
 	pThis->m_ModeMisc1 = pObject->m_ModeMisc1 ;
-#endif
 }
 
 
 // Restore status of a boss
 void CBossData__Restore(CBossData *pThis)
 {
-#if BOSS_SAVE
-
 	CGameObjectInstance *pObject = pThis->m_pObject ;
 
 	// Must be on a boss level
@@ -117,9 +110,6 @@ void CBossData__Restore(CBossData *pThis)
 	// Call restore function
 	if (pObject->m_pBoss->m_pRestoreFunction)
 		pObject->m_pBoss->m_pRestoreFunction(pObject, pObject->m_pBoss) ;
-
-#endif
-
 }
 
 
@@ -195,21 +185,16 @@ INT32 CGameObjectInstance__GetBossDataSize(CGameObjectInstance *pThis)
 
 void CBossesStatus__SaveBossStatus(CBossesStatus *pThis, CGameObjectInstance *pObject)
 {
-#if BOSS_SAVE
-
 	// Must be on a boss level
 	if (!GetApp()->m_BossLevel)
 		return ;
 
 	CBossData__Save(&pThis->m_BossData[CGameObjectInstance__GetBossSaveIndex(pObject)], pObject,
 						 CGameObjectInstance__GetBossDataSize(pObject)) ;
-#endif
 }
 
 void CBossesStatus__RestoreBossStatus(CBossesStatus *pThis, CGameObjectInstance *pObject)
 {
-#if BOSS_SAVE
-
 	// Must be on a boss level
 	if (!GetApp()->m_BossLevel)
 		return ;
@@ -217,13 +202,10 @@ void CBossesStatus__RestoreBossStatus(CBossesStatus *pThis, CGameObjectInstance 
 	// Restore this boss?
 	if (pThis->m_BossData[CGameObjectInstance__GetBossSaveIndex(pObject)].m_pObject == pObject)
 		CBossData__Restore(&pThis->m_BossData[CGameObjectInstance__GetBossSaveIndex(pObject)]) ;
-#endif
 }
 
 CBossData *CBossesStatus__BossWasSaved(CBossesStatus *pThis, CGameObjectInstance *pObject)
 {
-#if BOSS_SAVE
-
 	// Must be on a boss level
 	if (!GetApp()->m_BossLevel)
 		return NULL ;
@@ -232,11 +214,6 @@ CBossData *CBossesStatus__BossWasSaved(CBossesStatus *pThis, CGameObjectInstance
 		return &pThis->m_BossData[CGameObjectInstance__GetBossSaveIndex(pObject)] ;
 	else
 		return NULL ;
-#else
-
-	return NULL ;
-
-#endif
 
 }
 
@@ -244,8 +221,6 @@ CBossData *CBossesStatus__BossWasSaved(CBossesStatus *pThis, CGameObjectInstance
 // Keep track of bosses status
 void CBossesStatus__SaveAllBossesStatus(CBossesStatus *pThis)
 {
-#if BOSS_SAVE
-
 	int				i ;
 	CDynamicSimple	*pDyn ;
 	CBossPickup		*pPickup ;
@@ -314,7 +289,6 @@ void CBossesStatus__SaveAllBossesStatus(CBossesStatus *pThis)
 	// Save misc info
 	pThis->m_pBossActive = GetApp()->m_pBossActive ;
 	pThis->m_PickupMonitorActive = GetApp()->m_Scene.m_PickupMonitor.m_Active ;
-#endif
 }
 
 
@@ -323,7 +297,6 @@ void CBossesStatus__SaveAllBossesStatus(CBossesStatus *pThis)
 
 void CBossesStatus__RestoreAllBossesStatus(CBossesStatus *pThis)
 {
-#if BOSS_SAVE
 	int			i ;
 	CBossEvent	*pEvent ;
 	CBossPickup	*pPickup ;
@@ -370,14 +343,12 @@ void CBossesStatus__RestoreAllBossesStatus(CBossesStatus *pThis)
 	// Restore misc info
 	GetApp()->m_pBossActive = pThis->m_pBossActive ;
 	GetApp()->m_Scene.m_PickupMonitor.m_Active = pThis->m_PickupMonitorActive ;
-#endif
 }
 
 
 
 void CBossesStatus__SaveEvent(CBossesStatus *pThis, CInstanceHdr *pInst, int nType, CVector3 vPos, float Value)
 {
-#if BOSS_SAVE
 	CBossEvent		*pEvent ;
 	int				i ;
 
@@ -415,7 +386,6 @@ void CBossesStatus__SaveEvent(CBossesStatus *pThis, CInstanceHdr *pInst, int nTy
 	pEvent->m_nType = nType ;
 	pEvent->m_vPos = vPos ;
 	pEvent->m_Value = Value ;
-#endif
 
 }
 

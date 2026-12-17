@@ -24,7 +24,6 @@
 /////////////////////////////////////////////////////////////////////////////
 
 #define	CAMPAIGNER_HEALTH					3000
-#define	CAMPAIGNER_CHECK_FOR_EVADE		1
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1192,10 +1191,8 @@ void Campaigner_Update(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 		 (pCampaigner->m_Boss.m_pModeTable[pCampaigner->m_Boss.m_Mode].m_pUpdateFunction))
 		 (pCampaigner->m_Boss.m_pModeTable[pCampaigner->m_Boss.m_Mode].m_pUpdateFunction)(pThis, (CBoss *)pCampaigner) ;
 
-#if CAMPAIGNER_CHECK_FOR_EVADE
 	// Check for evading projectiles
 	Campaigner_CheckForEvade(pThis, pCampaigner) ;
-#endif
 
 	// Put into limp?
 	if (pCampaigner->m_pDamage->m_Flags & CAMP_RIGHT_UPPER_LEG_GEOM_DAMAGE_FLAG)

@@ -354,11 +354,7 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
    t->list.t.ucode_boot_size =
         ((int) rspbootTextEnd - (int) rspbootTextStart);
 
-#ifdef USE_FIFO
 	t->list.t.flags  = 0;
-#else
-   t->list.t.flags  = 0;
-#endif
 
    t->list.t.ucode = (u64 *) aspMainTextStart;
    t->list.t.ucode_data = (u64 *) aspMainDataStart;
