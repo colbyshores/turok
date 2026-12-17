@@ -148,8 +148,8 @@ turok/
 ├── port/
 │   ├── include/          turok_gfx.h (native HAL), turok_port.h (force-include), turok_align.h,
 │   │                     turok_env.h (env switch table), turok_voice.h, platform.h, …
-│   ├── src/              tgfx_common.c, tgfx_gl.c (+ gl/NN_*.inc slices), tgfx_c3d.c, tgfx_frame.c,
-│   │                     tgfx_resid.c, os_shim.c, romdata.c, turok_main.c, turok_gfx.c, config.c,
+│   ├── src/              tgfx_common.c, tgfx_gl.c, tgfx_c3d.c (+ their common/, gl/, c3d/ NN_*.inc slices),
+│   │                     tgfx_frame.c, tgfx_resid.c, os_shim.c, romdata.c, turok_main.c, turok_gfx.c, config.c,
 │   │                     turok_amixer.c, turok_audiobank.c, turok_adpcm.c, turok_voice.c,
 │   │                     voice_3ds.c, voice_soft.c, audio.c / audio_3ds.c, input.c / input_3ds.c,
 │   │                     sys_3ds.c, linheap_3ds.c, net3ds_log.c, gu/ (matrix helpers)
@@ -267,7 +267,7 @@ make -f Makefile.3ds archive           # release + archive-upload in one shot
 - Prereqs (gitignored, user-supplied): `baserom.us.v12.z64`, `turok.jpg`, `turok.ico`, `turok.wav`, and the
   `makerom`/`bannertool` binaries in `tools/3ds-cia/`.
 - `release` refuses harness and verification flags (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`,
-  `TUROK_CMDDUMP`, `TUROK_TEXPOOL_STRESS`).
+  `CMDDUMP`, `TEXPOOL_STRESS`) and any `TUROK_DEV` other than 0.
 
 ---
 
@@ -487,9 +487,9 @@ its own init and prints nothing):
 **The loop (one iteration):**
 1. **Build** the change: `make -f Makefile.3ds` → `build_3ds/turok.3dsx` (the 3DS make is NOT NFS-stale like the
    PC one; it's fine. After a PC-shared file also `tools/build_port.sh` to confirm PC still builds.)
-2. **Health-check Mandarine** (it WEDGES after ~5-10 rapid launches — the #1 time-sink): `pkill -9 -f
-   'AppRun.wrapped'; pkill -9 -f '\.mount_mandar'` (the AppImage child is `AppRun.wrapped`, NOT matched by
-   `pkill mandarine`), then a **~40 s cooldown** before relaunch. NEVER `rm -rf /tmp/.mount_mandar*` while one is
+2. **Health-check Mandarine** (it WEDGES after ~5-10 rapid launches — the #1 time-sink): `pkill -9 AppRun || true`
+   (the AppImage child is `AppRun.wrapped`, NOT matched by `pkill mandarine`; never `-f`, see the shell gotchas
+   below), then a **~40 s cooldown** before relaunch. NEVER `rm -rf /tmp/.mount_mandar*` while one is
    live — it corrupts the AppImage mount and Mandarine then exits-on-launch (empty log) until a long recovery.
 3. **Launch + trace.** Two channels, pick per need:
    - **boot.log (FAST, default):** gdbstub OFF (`~/.config/mandarine-emu/qt-config.ini use_gdbstub=false`),
@@ -497,9 +497,9 @@ its own init and prints nothing):
      `~/.local/share/mandarine-emu/sdmc/3ds/turok/boot.log`. **The LAST line = where it hung/crashed** (written by
      `plat3dsBootLog`, aka the `BL("…")` macro in turok_main.c, per-line fflush). To narrow, add more `BL("…")`
      trace points around the suspect span and rebuild. (Stage the ROM at `…/sdmc/3ds/turok/baserom.us.v12.z64`.)
-   - **gdb (RELIABLE pin, slower):** gdbstub ON; harness `/tmp/boot_probe.sh <gdb-cmds> <elf> <3dsx>` (polls
-     `:24689`, runs `gdb-multiarch -batch` timeout-bounded — a hung `continue` ⇒ rc 124, last printed breakpoint
-     = the hang boundary; `[New Thread N]` = a thread was created). Use when boot.log is too coarse or Mandarine's
+   - **gdb (RELIABLE pin, slower):** gdbstub ON; poll `:24689`, then run `gdb-multiarch -batch` under `timeout`
+     (a hung `continue` ⇒ rc 124, the last printed breakpoint = the hang boundary; `[New Thread N]` = a thread
+     was created). Use when boot.log is too coarse or Mandarine's
      no-gdb path is being flaky. ★ GOTCHA: needs `use_gdbstub=true` AND `use_gdbstub\default=false` (a reboot
      resets `\default=true`, which makes Mandarine IGNORE the value → port never opens). NB gdb's `continue` runs
      ASYNC on Mandarine's stub and a guest data-abort is NOT forwarded as a signal — so gdb is good for HANGS, bad
@@ -523,10 +523,10 @@ its own init and prints nothing):
 5. **Audio verification (the "pipe the audio" tooling).** The classic-ABI synth+mixer is PC-validated; to hear/
    measure SFX+music, capture the game's synthesized PCM to a WAV and analyze it (no speakers needed):
    `TUROK_FPS=30 TUROK_FAKEINPUT=5 TUROK_AUDIO_WAV=/tmp/a.wav TUROK_MUSIC=1 <pc-build>` + frames = seconds×30
-   (the headless audio recipe), then inspect peak / %-active / dominant frequency. On the **3DS** path, audio is
-   gated off until `ndspInit` works (the DSP-firmware item); once on, capture Mandarine's PulseAudio out
-   (`parec`/`pacat`) to a WAV and analyze the same way. Use audio as a liveness signal too (silence vs. a tone vs.
-   real SFX tells you how far the synth got).
+   (the headless audio recipe), then inspect peak / %-active / dominant frequency. On the **3DS** path (audio on by
+   default, `audio_3ds 1`; it needs `dspfirm.cdc`), capture Mandarine's PulseAudio out (`parec`/`pacat`) to a WAV
+   and analyze the same way. Use audio as a liveness signal too (silence vs. a tone vs. real SFX tells you how far
+   the synth got).
 
 **Stop conditions:** the game reaches `mainproc`/its frame loop, renders a non-black frame (capture the
 Mandarine top-FB via `plat3dsCaptureTopFB` / a screenshot), or a genuine product decision / a wedged emulator
@@ -556,9 +556,9 @@ debugging" / "clean build"** = revert them. Most are runtime flags (NO rebuild) 
 2. **gdbstub (the gdb debugger — for HANGS).** Emulator setting in `~/.config/mandarine-emu/qt-config.ini`.
    - ON: `use_gdbstub=true` **AND** `use_gdbstub\default=false` (★ `\default=true` makes Mandarine IGNORE the value;
      a machine reboot resets it to `true`, so always set both). Port `24689`. OFF: `use_gdbstub=false`.
-   - Harness: `/tmp/boot_probe.sh <gdb-cmds> <elf> <3dsx>` (kills `AppRun.wrapped`/`.mount_mandar`, polls `:24689`,
-     runs `gdb-multiarch -batch`). gdb's `continue` is ASYNC on Mandarine + a guest fault is NOT forwarded as a
-     signal → gdb is good for HANGS (breakpoints + the last-reached one), useless for CRASHES (use #3).
+   - Run: poll `:24689`, then `gdb-multiarch -batch` under `timeout` with the breakpoints. gdb's `continue` is
+     ASYNC on Mandarine + a guest fault is NOT forwarded as a signal → gdb is good for HANGS (breakpoints + the
+     last-reached one), useless for CRASHES (use #3).
 3. **The Mandarine crash LOG (the faulting PC, no gdb — BEST for a crash).** `log_filter=*:Trace` (qt-config.ini, on)
    → `~/.local/share/mandarine-emu/log/mandarine_log.txt`. `: > <log>` before a run; a guest wild/NULL deref logs
    `HW.Memory <Error> … unmapped ReadNN @ 0x<addr> at PC 0x<pc>` → `arm-none-eabi-addr2line -f -e build_3ds/turok.elf

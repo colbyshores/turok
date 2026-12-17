@@ -53,7 +53,7 @@ what goes is section 5; the rules in short:
 - Harness and profiling hooks do not live in the main code path. The `turok_hwinstr.h` markers are the
   one exception: they generate no code outside a harness build, and `TUROK_HW_HARNESS` appears in no
   source file but that header (`tools/check_hwi_sites.sh`). Any other diagnostic is
-  compiled out or gated by a developer key and sits in a `*_diag.inc` or `90_selftest.inc` slice.
+  compiled out or gated by a developer key and sits in a `*_diag.inc` or `*_selftest.inc` slice.
 - A build flag that can change codegen for verification only (`VERIFY_CFLAGS`) is refused by every
   release path, like `TUROK_HW_HARNESS`.
 - `TUROK_DEV` (`port/include/turok_dev.h`) is 1 in developer builds and 0 in `make -f Makefile.3ds

@@ -201,6 +201,7 @@ Useful entry points:
 | Task | Command / location |
 |---|---|
 | PC reproducible build | `tools/build_port.sh` |
+| Gate suite (one PASS/FAIL line per gate) | `tools/check.sh` (`--help`) |
 | 3DS acceptance build | `make -f Makefile.3ds native-only` |
 | No-interpreter gate | `tools/check_no_fast3d.sh` |
 | Emulator boot/capture check | `tools/ralph_emu_check.sh` |
