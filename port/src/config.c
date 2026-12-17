@@ -106,13 +106,10 @@ int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at 
 int   g_cfg_nocensus     = 0;        /* No-op. Nothing reads it; the variable and the `nocensus` key stay
                                       * because the hardware-harness overlay assigns the variable. */
 #ifdef PLATFORM_3DS
-int   g_cfg_c3ddiet = 7;            /* Never saved. The mode word of the vendored citro3d's submission diet
-                                     * (lib/citro3d/gdx/c3d_gdx.h). 7 = the diet (default: the same command
-                                     * words as stock, less CPU per draw); 0 = the stock citro3d draw path;
-                                     * +256 runs stock and diet for every draw and compares words and state
-                                     * (263), +2048 adds the comparer's self-test (2311); 512 = per-section
-                                     * profile of the stock path; 1024 = whole-call profile of stock, 1031 of
-                                     * the diet. */
+int   g_cfg_c3ddiet = 7;            /* Never saved. The diet bits of the vendored citro3d's submission diet
+                                     * (lib/citro3d/gdx/c3d_gdx.h, C3DGDX_DIET_MASK). 7 = the diet (default:
+                                     * the same command words as stock, less CPU per draw); 0 = the stock
+                                     * citro3d draw path. */
 #endif
 #ifdef TUROK_CMDDUMP
 int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU command list of render frame
@@ -182,18 +179,11 @@ int   g_cfg_widescreen   = 1;        /* 1 = Hor+ widescreen (project at the outp
 float g_cfg_nearclip     = 4.0f;
 int   g_cfg_memlog       = 0;        /* 3DS: 1 = per-second MEM heartbeat (linFreeKB/linMinKB/texOOM) to
                                       * boot.log (needs `debug 1`), for linear-heap pressure. */
-int   g_cfg_natfog       = 0;        /* 3DS fog gate (A/B lever): 0 = the G_FOG geometry bit only, a stable
-                                      * per-draw enable (default); 1 = geom || draw, which fogs unfogged-blend
-                                      * draws (blue over-tint); 2 = geom && draw, the GL expression, but on
-                                      * 3DS the blend-derived draw bit is unstable for terrain and 0 for the
-                                      * shadow decal.
-                                      * (vault: turok/findings/blend-derived-fog-gate-and-trilerp-collapse) */
 int   g_cfg_stagecull    = 1;        /* 3DS: answer the replay's stereo X and near tests at stage time
-                                      * (tgfx_common.c). 0 = off, 2 = verify: keep the replay tests and compare */
+                                      * (tgfx_common.c). 0 = off: the replay runs both tests. */
 int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage time (turok_native_mesh_culled;
-                                      * exact, render-only): 0 = off, every section drawn; 1 = every mesh
-                                      * (default); 2 = only meshes of more than 24 vertices, the set the N64's
-                                      * gSPCullDisplayList covered. */
+                                      * exact, render-only): 1 = every mesh (default); 0 = off, every
+                                      * section drawn. */
 int   g_cfg_nodecull     = 0;        /* node/part union-AABB pre-cull (A/B lever, SPEC_HOTLOOP_NEXT item 1):
                                       * 1 = at CGeometry__DrawPart / retain-replay entry, test the union AABB of
                                       * the part's (or captured) section meshes with the shipped section
@@ -532,10 +522,9 @@ static const CfgKey s_keys[] = {
     { "stereo_z",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_z },
     { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },
     /* native renderer levers */
-    { "sectcull",          CK_CLAMP, CC_DEV, 0, &g_cfg_sectcull, 0, 2 },
-    { "stagecull",         CK_CLAMP, CC_DEV, 0, &g_cfg_stagecull, 0, 2 },
+    { "sectcull",          CK_BOOL,  CC_DEV, 0, &g_cfg_sectcull },
+    { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },
     { "nodecull",          CK_BOOL,  CC_DEV, 0, &g_cfg_nodecull },
-    { "natfog",            CK_CLAMP, CC_DEV, 0, &g_cfg_natfog, 0, 2 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
@@ -545,7 +534,7 @@ static const char *const s_retired[] = {
     "mpflip", "nativepoint", "bake", "fogclamp", "bake_textures", "bake_mesh", "bake_swz",
     "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
     "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
-    "native", "drawdistmax",
+    "native", "drawdistmax", "natfog",
 };
 #define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 

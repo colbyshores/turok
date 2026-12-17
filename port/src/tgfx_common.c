@@ -1170,7 +1170,7 @@ typedef struct {
     int ndyn, prim;
     uint8_t kind;       /* TGFX_STAGE_DRAW, or TGFX_STAGE_DEPTH_CLEAR (S4 mid-frame z reset) */
     uint8_t tested;     /* 3DS, cfg stagecull: 1 = the stage cull ran this record's stereo X and near tests (replay
-                         * skips them); 2/3 = verify mode, the stage-time stereo verdict was 0/1. 0 = not tested */
+                         * skips them); 0 = not tested */
     /* The MP captured at STAGE (DL-build) time: modelview * projection in the INTERPRETER's flat
      * layout, so the bytes are identical to the `rsp.MP_matrix` the interpreter hands over
      * (verified element-by-element). The native modelview stack's top is this draw's modelview
@@ -1198,7 +1198,6 @@ static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st);
 extern int tgfx_mesh_is_dynamic(TGfxMesh m);   /* tgfx_c3d.c: a morph destination, rewritten in place */
 int g_tgfx_near_tested;                       /* the next draw's near test was answered at stage */
 extern int g_cfg_stagecull;
-static unsigned s_sc_checked, s_sc_diff;      /* verify mode (stagecull 2) */
 #endif
 _Static_assert(sizeof(TGfxNativeDraw) == 164,
                "staging record: 164 B with the light block in the side pool (perf item 2B)");
@@ -1902,19 +1901,6 @@ int tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat)
 void tgfx_native_end_frame(void)
 {
     s_nat_pub_valid = 0;   /* the replay overwrote the backend's published lights */
-#if defined(PLATFORM_3DS)
-    if (g_cfg_stagecull == 2) {   /* verify: the stage verdicts against the replay tests (debug 1) */
-        static unsigned n;
-        if (!(++n & 255)) {
-            extern void plat3dsBootLog(const char *);
-            extern unsigned g_tgfx_near_rejects;
-            char l[128];
-            snprintf(l, sizeof l, "[tgfx] stagecull verify: checked=%u stereo_diff=%u near_rejects=%u",
-                     s_sc_checked, s_sc_diff, g_tgfx_near_rejects);
-            plat3dsBootLog(l);
-        }
-    }
-#endif
     {   /* at most one line per 64 frames while stages are being refused; silent otherwise */
         static uint32_t said, said_frame;
         if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {
@@ -2245,15 +2231,10 @@ static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st)
 {
     extern int g_cfg_sectcull;
     const float *mn, *mx;
-    float sa, sb;
-    int nv, x = 0;
+    (void) st;
     if (!g_cfg_stagecull || !g_cfg_sectcull) return;
-    nv = tgfx_mesh_bounds(d->mesh, &mn, &mx);
-    if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24) || tgfx_mesh_is_dynamic(d->mesh)) return;
-    if (g_cfg_stagecull == 1) { d->tested = 1; return; }
-    if (turok_native_sc_shear(d->mesh, st, &sa, &sb))
-        (void) turok_native_box_outside_both(mn, mx, 0, d->mp, sa, sb, &x);
-    d->tested = (uint8_t) (2 + x);
+    if (tgfx_mesh_bounds(d->mesh, &mn, &mx) <= 0 || tgfx_mesh_is_dynamic(d->mesh)) return;
+    d->tested = 1;
 }
 #else
 #define turok_native_sc_mark(d, st) ((void) 0)
@@ -2268,12 +2249,12 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
 
     if (!g_cfg_sectcull) return 0;
     nv = tgfx_mesh_bounds(m, &mn, &mx);
-    if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
+    if (nv <= 0) return 0;
     planes = turok_native_cull_planes(st);
 #if defined(PLATFORM_3DS)
     {
         float sa, sb;
-        if (g_cfg_stagecull == 1 && turok_native_sc_shear(m, st, &sa, &sb)) {
+        if (g_cfg_stagecull && turok_native_sc_shear(m, st, &sa, &sb)) {
             int x;
             mask = turok_native_box_outside_both(mn, mx, planes, mp, sa, sb, &x);
             if (x) return 1;
@@ -2292,8 +2273,7 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
  * union, in the same node-local space the stage-time MP maps) against THE ONE shipped section
  * predicate — same planes, same margins, same MP cache, same sectcull gates. Returns 1 = wholly
  * outside (every section box inside it is individually culled), 0 = not, -1 = untestable
- * (sectcull off, no bounds, or the sectcull==2 vertex-count gate — pass the min vertex count of
- * the sections in the box).
+ * (sectcull off, or no bounds: `nv` is the min vertex count of the sections in the box).
  *
  * WHY the verdict implies per-section cull, plane by plane — this is the correctness claim the
  * whole lever rests on, and TUROK_NODECENSUS re-measures it as viol/contain on every warp:
@@ -2316,7 +2296,6 @@ int tgfx_native_union_culled(const float *mn, const float *mx, int nv)
     unsigned planes, mask;
     float mp[16], ez;
     if (!g_cfg_sectcull || nv <= 0) return -1;
-    if (g_cfg_sectcull == 2 && nv <= 24) return -1;
     planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
     turok_native_mtx_get_mp(mp);
     {   /* the near-plane slack, bounded exactly as ex/ey are, TIMES THREE.
@@ -2372,7 +2351,7 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
         if (!d->st_afb && (d->st_ao != 0.0f || d->st_asc != rat)) return 0;
     }
     nv = tgfx_mesh_bounds(d->mesh, &mn, &mx);
-    if (nv <= 0 || (g_cfg_sectcull == 2 && nv <= 24)) return 0;
+    if (nv <= 0) return 0;
     return turok_native_stereo_x_box(mn, mx, d->mp, sa, sb);
 }
 #endif
@@ -2418,8 +2397,8 @@ static int tgfx_stagecull_selftest(void)
  * of this compiles into the 3DS build, and the census is off unless TUROK_NODECENSUS is set. */
 
 /* A box verdict through the shipped planes/margins with the CURRENT stage-time MP and frame draw
- * state. Returns 1 = wholly outside (culled), 0 = not, -1 = untestable (sectcull off, no bounds,
- * or the sectcull==2 vertex-count gate). A NEAR-only mask counts as culled: the near predicate is
+ * state. Returns 1 = wholly outside (culled), 0 = not, -1 = untestable (sectcull off, no bounds).
+ * A NEAR-only mask counts as culled: the near predicate is
  * linear in (x,y,z), so a box wholly behind it contains only points behind it, and every section
  * box inside the union confirms BEHIND in tgfx_mesh_near_state (which tests the same 8 AABB
  * corners with the same expression) — subject to the float-evaluation margin derived inside
@@ -2444,7 +2423,6 @@ int tgfx_nc_mesh_verdict(TGfxMesh m)
     if (m == TGFX_NULL || !tgfx_native_mesh_selected(m)) return -1;
     nv = tgfx_mesh_bounds(m, &mn, &mx);
     if (nv <= 0) return -1;
-    if (g_cfg_sectcull == 2 && nv <= 24) return -1;
     planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
     turok_native_mtx_get_mp(mp);
     mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
@@ -3032,9 +3010,7 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         if (d->tested == 1 && !tgfx_mesh_is_dynamic(d->mesh))
             g_tgfx_near_tested = 1;
         else {
-            const int x = turok_native_stereo_x_culled(d);
-            if (d->tested >= 2) { s_sc_checked++; s_sc_diff += (unsigned) (x != (d->tested == 3)); }
-            if (x) d->kind = TGFX_STAGE_CULLED;
+            if (turok_native_stereo_x_culled(d)) d->kind = TGFX_STAGE_CULLED;
         }
     }
 #endif

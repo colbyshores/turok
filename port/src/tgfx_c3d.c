@@ -798,7 +798,7 @@ void tgfx_load_matrix(const float m[16]) { memcpy(s_mvstack[s_mvdepth], m, sizeo
 static int     s_fog_valid;                 /* tgfx_set_fog has been called for this draw */
 static uint8_t s_fog_rgba[4];               /* the G_FOG colour */
 static int     s_fog_mul, s_fog_off;        /* RAW G_MOVEMEM fm/fo (int16, may be negative) */
-static int     s_fog_geom, s_fog_draw;      /* the interpreter's two live fog bits */
+static int     s_fog_geom;                  /* the draw's live G_FOG geometry bit */
 
 void tgfx_set_fog(const uint8_t rgba[4], int16_t fm, int16_t fo)
 {
@@ -806,13 +806,10 @@ void tgfx_set_fog(const uint8_t rgba[4], int16_t fm, int16_t fo)
     s_fog_mul = fm; s_fog_off = fo;
     s_fog_valid = 1;
 }
-/* The interpreter's live G_FOG bit (see turok_gfx.h). The Citro3D backend still renders world draws
- * on the GBI path, so nothing is gated on it YET; it is recorded because the native draw (3DS-3)
- * must fog from the interpreter's decision, exactly like depth above. */
+/* The draw's live G_FOG bit (see turok_gfx.h): the fog gate of c3d_mat_wants_fog. */
 void tgfx_set_geom_fog(int on) { s_fog_geom = on ? 1 : 0; }
-/* The interpreter's live blend-derived fog bit (see turok_gfx.h). Same reasoning: recorded for the
- * native draw, which must not fog a draw the interpreter decided is unfogged. */
-void tgfx_set_draw_fog(int on) { s_fog_draw = on ? 1 : 0; }
+/* The blend-derived fog bit (see turok_gfx.h). The 3DS gate does not use it (c3d_mat_wants_fog). */
+void tgfx_set_draw_fog(int on) { (void) on; }
 
 /* ★ 3DS-3d — THE OTHER THREE PER-DRAW UNIFORM SOURCES. The PICA vertex shader (tgfx_native.v.pica)
  * computes lighting, the reflect-map axes and the fog factor itself; until this seam the C3D backend had
@@ -2226,17 +2223,10 @@ static int c3d_mat_wants_fog(const TGfxMaterial *m)
 {
     if (!s_fog_valid) return 0;
     if (!(m->key.flags & TGFX_MF_FOG)) return 0;
-    /* Fog GATE, selectable at runtime for on-device A/B (turok.cfg `natfog`). The staged record
-     * carries each draw's OWN geom/blend fog bits (tgfx_common.c:1577), so all modes read this
-     * draw's bits; the only question is which bits are trustworthy on the 3DS path:
-     *   0 = G_FOG only (default) — the stable per-draw enable the old GBI route keyed fog on.
-     *   1 = geom || draw — legacy native; fogs unfogged-blend draws -> the blue over-tint.
-     *   2 = geom && draw — the GL expression; but on 3DS the blend-derived `draw` bit is unstable
-     *       for terrain (near ground flickered fogged/unfogged as sections swapped) and reads 0 for
-     *       the shadow decal's blend mode (which turned the black blob white). */
-    { extern int g_cfg_natfog;
-      if (g_cfg_natfog == 1) return (s_fog_geom || s_fog_draw) ? 1 : 0;
-      if (g_cfg_natfog == 2) return (s_fog_geom && s_fog_draw) ? 1 : 0; }
+    /* The gate is the draw's own G_FOG geometry bit, a stable per-draw enable. The blend-derived bit
+     * is not usable here: OR-ing it in fogs unfogged-blend draws (a blue over-tint), and AND-ing it
+     * (the GL expression) flickers near terrain and reads 0 for the shadow decal's blend mode.
+     * (vault: turok/findings/blend-derived-fog-gate-and-trilerp-collapse) */
     return s_fog_geom ? 1 : 0;
 }
 
@@ -3173,7 +3163,6 @@ static unsigned  s_nat_mat_rejects;
 static int       s_frame_draw;
 static int       s_noplan_log;
 /* The near-plane leg (see tgfx_draw_mesh_mvp): draws dropped / counted, cleared per frame. */
-unsigned g_tgfx_near_rejects;   /* running total, for the stagecull verify line */
 static int       s_near_skip, s_near_strad;
 
 /* The port's RENDER frame index (port/src/turok_gfx.c) — the index `turok.cfg capture_frame` and the
@@ -3618,7 +3607,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
      * No behaviour changes on the shipped configuration unless a mesh really is wholly behind. */
     extern int g_tgfx_near_tested;
     switch (g_tgfx_near_tested ? TGFX_NEAR_IN : tgfx_mesh_near_state(m, mp)) {
-        case TGFX_NEAR_BEHIND:   s_near_skip++; g_tgfx_near_rejects++; return;
+        case TGFX_NEAR_BEHIND:   s_near_skip++; return;
         case TGFX_NEAR_STRADDLE: s_near_strad++; break;
         default: break;
     }

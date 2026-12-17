@@ -291,7 +291,6 @@ static bool sInFrame = false;
 static uint32_t sNativeFrameClearRGBA8 = 0;
 static bool     sNativeFrameClearSet = false;
 static int  sFrameCounter = 0;   // monotonic frame counter (heartbeat)
-static u32  sDietReadTicks;      // `c3ddiet` profile modes: ticks one svcGetSystemTick read costs (taken out of the figures)
 
 // ★ 8x8 all-white texture, permanently bound to the always-free PICA unit 2.
 // Literal SHADER_1 maps to GPU_TEXTURE2 (src operand) and SHADER_0 to
@@ -812,8 +811,7 @@ static void gfx_citro3d_init(void) {
 #if TUROK_DEV
     { extern int g_cfg_memlog; if (g_cfg_memlog) sMemLog = true; }
 #endif
-    C3Dgdx_mode = (u32)g_cfg_c3ddiet & C3DGDX_MODE_MASK;
-    if (C3Dgdx_mode & (C3DGDX_PROF_SPLIT | C3DGDX_PROF_TOTAL)) sDietReadTicks = C3Dgdx_Calibrate();
+    C3Dgdx_mode = (u32)g_cfg_c3ddiet & C3DGDX_DIET_MASK;   // the diet bits; the library's verify and profile modes stay off
     { char b[48]; snprintf(b, sizeof b, "[c3ddiet] mode=0x%lx", (unsigned long)C3Dgdx_mode); plat3dsBootLog(b); }
     // 8x8 all-white RGBA8 (PICA minimum size) for the unit-2 literal source.
     // Linear-heap data → plain CPU memset is safe (NOT VRAM), then flush.
@@ -1174,52 +1172,6 @@ static void gfx_citro3d_end_frame(void) {
     }
 }
 
-// Receipts of the citro3d submission diet's verify and profile modes (lib/citro3d/gdx/c3d_gdx.h): one
-// boot-log window per 64 presented frames. Nothing here runs unless `c3ddiet` arms one of them.
-static void dietReport(void) {
-    static u32 frames, totVfy, totBad, totUnv;
-    if (!(C3Dgdx_mode & (C3DGDX_VERIFY | C3DGDX_PROF_SPLIT | C3DGDX_PROF_TOTAL)) || (++frames & 63)) return;
-    static const char *const kSec[C3DGDX_SEC_COUNT] = { "fb", "prog", "attr", "buf", "eff", "tex",
-                                                        "teb", "tev", "lf", "vsu", "gsu", "drw" };
-    C3Dgdx_Stats s;
-    C3Dgdx_GetStats(&s, 1);
-    char b[400];
-    if (C3Dgdx_mode & C3DGDX_VERIFY) {
-        totVfy += s.verified; totBad += s.mismatchWords + s.mismatchState; totUnv += s.unverifiable;
-        snprintf(b, sizeof b, "[c3ddiet] f=%lu mode=0x%lx draws=%lu words=%lu vfy=%lu badwords=%lu badstate=%lu unv=%lu"
-                 " | total vfy=%lu bad=%lu unv=%lu first=%lu@%lu stock=%08lx diet=%08lx",
-                 (unsigned long)frames, (unsigned long)C3Dgdx_mode, (unsigned long)s.draws, (unsigned long)s.words,
-                 (unsigned long)s.verified, (unsigned long)s.mismatchWords, (unsigned long)s.mismatchState,
-                 (unsigned long)s.unverifiable, (unsigned long)totVfy, (unsigned long)totBad, (unsigned long)totUnv,
-                 (unsigned long)s.firstBadDraw, (unsigned long)s.firstBadWord, (unsigned long)s.firstBadStock,
-                 (unsigned long)s.firstBadDiet);
-        plat3dsBootLog(b);
-    }
-    if (s.splitDraws) {   // per section: ns per draw (clock reads taken out) / % of draws that emitted / words per 100 draws
-        int n = snprintf(b, sizeof b, "[c3dprof] f=%lu split draws=%lu read=%lu unif=%lu same=%lu",
-                         (unsigned long)frames, (unsigned long)s.splitDraws, (unsigned long)sDietReadTicks,
-                         (unsigned long)s.unifVec4, (unsigned long)s.unifSame);
-        for (int i = 0; i < C3DGDX_SEC_COUNT && n < (int)sizeof b; i++) {
-            u64 reads = (u64)(i == C3DGDX_SEC_DRAW ? 2 : 1) * sDietReadTicks * s.splitDraws;   // DRAW is closed twice per draw
-            u64 t = s.secTicks[i] > reads ? s.secTicks[i] - reads : 0;
-            n += snprintf(b + n, sizeof b - n, " %s=%lu/%lu/%lu", kSec[i],
-                          (unsigned long)(t * 1000000000ull / SYSCLOCK_ARM11 / s.splitDraws),
-                          (unsigned long)((u64)s.secFired[i] * 100 / s.splitDraws),
-                          (unsigned long)((u64)s.secWords[i] * 100 / s.splitDraws));
-        }
-        plat3dsBootLog(b);
-    }
-    if (s.totDraws) {
-        u64 reads = (u64)sDietReadTicks * s.totDraws;
-        u64 t = s.totTicks > reads ? s.totTicks - reads : 0;
-        snprintf(b, sizeof b, "[c3dprof] f=%lu total mode=0x%lx draws=%lu ns/draw=%lu words/draw=%lu unif=%lu same=%lu",
-                 (unsigned long)frames, (unsigned long)C3Dgdx_mode, (unsigned long)s.totDraws,
-                 (unsigned long)(t * 1000000000ull / SYSCLOCK_ARM11 / s.totDraws),
-                 (unsigned long)(s.draws ? s.words / s.draws : 0), (unsigned long)s.unifVec4, (unsigned long)s.unifSame);
-        plat3dsBootLog(b);
-    }
-}
-
 // The top-left framebuffer the last C3D_FrameEnd transferred into. C3D_FrameBufTransfer reads
 // gfxGetFramebuffer (the back buffer) inside FrameEnd; the queue's finish callback then swaps, after which
 // gfxGetFramebuffer names the OTHER buffer, holding the frame before. Read by the frame capture only.
@@ -1245,7 +1197,6 @@ static void gfx_citro3d_finish_render(void) {
         C3D_FrameEnd(0);
         g_turok_phase = "gpu_done";
         sInFrame = false;
-        dietReport();
     }
 }
 
