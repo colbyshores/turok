@@ -50,6 +50,9 @@
 # (see docs/gbi-free/PROGRESS.md P0.3, tools/golden_capture.sh). Re-packed to ~110 KB each.
 !docs/gbi-free/golden/*.png
 
+# --- Music rips (e.g. a FLAC soundtrack) ---
+*.flac
+
 # --- Compressed asset blobs ---
 *.rnc
 *.cmp
@@ -91,7 +94,7 @@ gmon.out
 /turok.jpg
 /turok.ico
 /turok.wav
-/turok.cia
+*.cia
 /tools/3ds-cia/*
 !/tools/3ds-cia/README.md
 
