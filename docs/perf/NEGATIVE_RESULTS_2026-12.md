@@ -247,3 +247,13 @@ object-info bounds do not contain the posed mesh, so a pre-pose skip drops visib
 post-pose form is the existing `nodecull` lever (default 0): host dettick DIV2/3 identical, 16/16 goldens, exits
 123 -> 18/frame at 4002 but eager light publishes 328 -> 400/frame; Old 3DS, same binary with the default baked 0
 vs 1: game +0.651 ms, tot +0.533, frames <= 2 vblanks 78.3% -> 75.2% (3 rounds, spread 0.02). Keep nodecull off.
+
+## N19 trig lookup table (1024-entry interpolated sin/cos): NOT BUILT (estimate far below the 0.5 ms trigger)
+Device census (zones off, Old 3DS): the game calls `sinf` 119.5 and `cosf` 111.3 times per present at warp 4002
+(58.6 / 54.7 at 8491). `acos` is already the game's own 4K table, `sqrt` is the inline `vsqrt.f32`, and the game
+calls no atan2/asin/tan. Micro-benchmark: newlib `sinf` 459 ns, `cosf` 458 ns, a 1024-entry lerp table 296 / 327 ns
+(~1.5x, not the 5-10x a desktop CPU gives: the VFP11 floor-and-interpolate is one dependent chain of ~80 cycles).
+All sin/cos together cost 0.106 ms per frame at 4002, so the table saves 0.034-0.056 ms; free trig would save 0.11 ms.
+About 85-90% of the calls feed game state (orientation, AI steering, ground rotation), so a table would also change
+the tick hashes and desync the attract demo for nothing. Not worth porting. Details and per-site table:
+`docs/perf/DEVICE_QUEUE_2026-12-17.md` (JOB 3).
