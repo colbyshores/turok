@@ -247,26 +247,10 @@ void CScene__Destruct(CScene *pThis)
 }
 
 
-#ifdef IG_DEBUG
-void CScene__AddCollisionInstance(CScene *pThis, CInstanceHdr *pInst)
-{
-	ASSERT(pInst);
-
-	if (pThis->m_nInstances == COLLISION_MAX_INSTANCES)
-	{
-		TRACE0("CScene: WARNING - Allocate more collision instance entries!\r\n");
-	}
-	else
-	{
-		pThis->m_pInstances[pThis->m_nInstances++] = pInst;
-	}
-}
-#else
 #ifdef PLATFORM_PORT
 #define CScene__AddCollisionInstance(pThis, pInst) do { LCS_ADD(g_lcsColl, pThis->m_nInstances, COLLISION_MAX_INSTANCES); if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst; } while (0)
 #else
 #define CScene__AddCollisionInstance(pThis, pInst) if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst;
-#endif
 #endif
 
 void CScene__CartridgeIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
@@ -1664,10 +1648,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 	INT32						BossFlags ;
 
 
-#ifdef IG_DEBUG
-	OSTime					startTime, endTime, diffTime;
-#endif
-
 	ASSERT(ppceTarget == &pThis->m_pceInstances);
 	ASSERT(pThis->m_pceCollision);
 	ASSERT(pThis->m_pceObjectsIndex);
@@ -1680,9 +1660,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 		return;
 
 	TRACE0("CScene: Decompressing instance data.\r\n");
-#ifdef IG_DEBUG
-   startTime = osGetTime();
-#endif
 
 	// get base ptr to regions
 	CIndexedSet__ConstructFromRawData(&isCollision,
@@ -2121,11 +2098,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceInstances, pNewData, newSize);
 
-#ifdef IG_DEBUG
-   endTime = osGetTime();
-	diffTime = endTime - startTime;
-#endif
-
 	TRACE("CScene: ...Finished instance decompression in %8.2f msec.\r\n",
 			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
 
@@ -2482,9 +2454,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	CGameRegion				*regions;
 	CEnemyAttributes		*variations;
 	ROMAddress				*rpObjectAddress;
-#ifdef IG_DEBUG
-	OSTime					startTime, endTime, diffTime;
-#endif
 
 	ASSERT(pThis->m_pceCollision);
 
@@ -2492,9 +2461,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 		return;
 
 	TRACE0("CScene: Decompressing grid section data.\r\n");
-#ifdef IG_DEBUG
-   startTime = osGetTime();
-#endif
 
 	pceGridSection = *ppceTarget;
 
@@ -2672,11 +2638,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	}
 
 	CCacheEntry__DeallocAndReplaceData(pceGridSection, pBytes, newSize);
-
-#ifdef IG_DEBUG
-   endTime = osGetTime();
-	diffTime = endTime - startTime;
-#endif
 
 	TRACE("CScene: ...Finished grid section decompression in %8.2f msec.\r\n",
 			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
@@ -5372,12 +5333,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
    TUROK_CYCLE(*ppDLP, G_CYC_1CYCLE);
 #endif
 
-#ifdef SCREEN_SHOT
-
-	CGeometry__SetRenderMode(ppDLP, G_RM_AA_ZB_XLU_INTER__G_RM_AA_ZB_XLU_INTER2);
-#else
 	CGeometry__SetRenderMode(ppDLP, G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
-#endif
 
 
 	//gDPSetCombineMode((*ppDLP)++,

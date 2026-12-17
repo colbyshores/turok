@@ -63,7 +63,6 @@
 #include "debug.h"
 
 //#define RANDOM_AI
-//#define BOUNDS_HULKS
 //#define PLANT_FIX
 
 
@@ -1876,10 +1875,6 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 	void				*pbNodes;
 	CCacheEntry		*pceGeometry;
 // TEST
-#ifdef BOUNDS_HULKS
-	static Mtx     mBound[2][7];
-	CMtxF				mfbScale, mfbTrans, mfbProd;
-#endif
 
 	// Draw in "pickup key" cinema?
 	if (    pThis->ih.m_pEA && (pThis->ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA) 
@@ -1935,105 +1930,6 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			ASSERT(CIndexedSet__GetBlockCount(&isNodes) == 1); // static instances should have exactly 1 node
 
 
-#ifdef BOUNDS_HULKS
-// TEST
-//////////////////////
-///*
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, pThis->m_BoundsRect.m_MinX, 0, pThis->m_BoundsRect.m_MinZ);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][0]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][0], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//////////////////////
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, pThis->m_BoundsRect.m_MinX, 0, pThis->m_BoundsRect.m_MaxZ);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][1]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][1], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//////////////////////
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, pThis->m_BoundsRect.m_MaxX, 0, pThis->m_BoundsRect.m_MaxZ);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][2]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][2], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//////////////////////
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, pThis->m_BoundsRect.m_MaxX, 0, pThis->m_BoundsRect.m_MinZ);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][3]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][3], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//*/
-//////////////////////
-//////////////////////
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, view_tri_region.m_X[0], 0, view_tri_region.m_Z[0]);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][4]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][4], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//////////////////////
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, view_tri_region.m_X[1], 0, view_tri_region.m_Z[1]);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][5]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][5], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//////////////////////
-			CMtxF__Scale(mfbScale, .0003f, .0003f, .0003f);
-			CMtxF__Translate(mfbTrans, view_tri_region.m_X[2], 0, view_tri_region.m_Z[2]);
-			CMtxF__PostMult(mfbProd, mfbScale, mfbTrans);
-			CMtxF__ToMtx(mfbProd, mBound[even_odd][6]);
-
-  			TUROK_MATRIX(ppDLP, &mBound[even_odd][6], G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH);
-
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, FALSE, pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
-
-			TUROK_POP_MATRIX(ppDLP);
-//////////////////////
-#endif
-
 			// instance orientation
   			TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 #ifdef PLATFORM_PORT
@@ -2048,11 +1944,7 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0,
 									  pThis->ih.m_pEA->m_nModel,
 									  !((GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE)/* || (GetApp()->m_Mode == MODE_LEGALSCREEN)*/),
-#ifdef SCREEN_SHOT
-									  TRUE,
-#else
 									  (GetApp()->m_bPause) || (GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE) || (GetApp()->m_Mode == MODE_LEGALSCREEN),
-#endif
 									  pThis->ih.m_pEA->m_nTexture);
 			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 
@@ -3242,9 +3134,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 	DWORD					animSize;
 	float					fraction,
 							u,
-#ifndef SHIP_IT
-							prevCurrent,
-#endif
 							prevBlend;
 	CVector3				vOldPos, vDesiredPos;
 	CQuatern				qNewGround;
@@ -3357,9 +3246,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 			// avoid precision problems
 			if (((int) pThis->m_asBlend.m_cFrame) > ((int) prevBlend))
 			{
-#ifndef SHIP_IT
-				prevCurrent = pThis->m_asCurrent.m_cFrame;
-#endif
 				pThis->m_asCurrent.m_cFrame = max(0, pThis->m_asCurrent.m_cFrame - 0.01f);
 				pThis->m_asBlend.m_cFrame = max(0, pThis->m_asBlend.m_cFrame - 0.01f);
 
@@ -6096,7 +5982,6 @@ typedef struct EDGELISTITEM_t
 //#define	BACKOFF_RAYS	4
 //define JUMPING_RADIUS_FACTOR		0.25
 #define JUMPING_RADIUS_FACTOR		1
-//#define BACKOFF_PRINTS
 BOOL CAnimInstanceHdr__BackOffFromWall(CAnimInstanceHdr *pThis,
 													CGameRegion **ppCurrentRegion,
 													CVector3 vStartPos,
@@ -8113,12 +7998,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 								distFromPlayerSquared;
 	CGameObjectInstance	*pPlayer;
 	CMtxF						mfOrient;
-//#define DRAW_BOUNDS
-#ifdef DRAW_BOUNDS
-	CQuatern					qID;
-	int						bc;
-	CVector3					vZero;
-#endif
 	int						nNodes;
 	CAnimDraw				AnimDraw;
 
@@ -8614,18 +8493,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									if (pThis->m_ActiveSwooshes)
 										CFxSystem__CheckForAddingObjectSwooshEdge(&GetApp()->m_FxSystem, pThis, pThis->pmtDrawMtxs) ;
 								}
-
-		#ifdef DRAW_BOUNDS
-								CQuatern__Identity(&qID);
-								vZero.x = vZero.y = vZero.z = 0;
-								for (bc=0; bc<8; bc++)
-								{
-									CParticleSystem__CreateParticle(&GetApp()->m_Scene.m_ParticleSystem, &pThis->ah.ih, PARTICLE_TYPE_GENERIC100,
-																		  	vZero, qID,
-																		  	(isPlayer ? vt_player_corners : vTCorners)[bc],
-																		  	NULL, PARTICLE_NOEDGE);
-								}
-		#endif
 
 								CIndexedSet__Destruct(&isGeometry);
 								CIndexedSet__Destruct(&isNodes);
@@ -9734,11 +9601,7 @@ static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimD
 							  nNode,
 							  CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), nNode),
 							  pAnimDraw->Inter,
-#ifdef SCREEN_SHOT
-							  TRUE,
-#else
 							  pAnimDraw->Better,
-#endif
 							  CInstanceHdr__GetTextureIndex(&pThis->ah.ih, pThis->m_nTypeFlag, nNode));
 							  { extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 }

@@ -3898,9 +3898,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	short				minX, minY, minZ, maxX, maxY, maxZ;
 	WORD				poly, nextPoly;
 	BOOL				last;
-#ifdef IG_DEBUG
-	OSTime			startTime, endTime, diffTime;
-#endif
 
 	ASSERT(pThis->m_pceGeometry == *ppceTarget);
 	ASSERT(BOUNDS_CHECK_THRESHOLD >= 1);
@@ -3909,9 +3906,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 		return;
 
 	TRACE0("CGeometry: Starting geometry decompression...\r\n");
-#ifdef IG_DEBUG
-   startTime = osGetTime();
-#endif
 
 	// calculate allocation size
 	allocSize = 0;
@@ -4459,10 +4453,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceGeometry, pBytes, allocSize);
 
-#ifdef IG_DEBUG
-   endTime = osGetTime();
-	diffTime = endTime - startTime;
-#endif
 	TRACE("...Finished geometry decompression in %8.2f msec.\r\n",
 			((float)(CYCLES_TO_NSEC(diffTime)))/1000000);
 
