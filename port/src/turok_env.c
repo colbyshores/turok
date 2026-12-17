@@ -38,6 +38,14 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_SELFTEST]           = "TUROK_SELFTEST",
     [TENV_MEMW]               = "TUROK_MEMW",
     [TENV_P1VERIFY]           = "TUROK_P1VERIFY",
+    [TENV_TEXDUMP]            = "TUROK_TEXDUMP",
+    [TENV_TEXDUMP_RAW]        = "TUROK_TEXDUMP_RAW",
+    [TENV_CAPTURE_FRAME]      = "TUROK_CAPTURE_FRAME",
+    [TENV_CAPTURE_PATH]       = "TUROK_CAPTURE_PATH",
+    [TENV_CAPTURE_ALL]        = "TUROK_CAPTURE_ALL",
+    [TENV_BANNER_DUMP]        = "TUROK_BANNER_DUMP",
+    [TENV_FAR_SPLIT]          = "TUROK_FAR_SPLIT",
+    [TENV_FARSTATS]           = "TUROK_FARSTATS",
 };
 
 static const char *s_value[TENV_COUNT];

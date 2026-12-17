@@ -21,6 +21,7 @@
 
 #include "turok_gfx.h"
 #include "turok_bannerdump.h"
+#include "turok_env.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,7 +38,7 @@ unsigned tgfx_native_frame_no(void);
 static int tbd_enabled(void)
 {
     if (s_on < 0) {
-        s_dir = getenv("TUROK_BANNER_DUMP");
+        s_dir = turokEnv(TENV_BANNER_DUMP);
         s_on = (s_dir && *s_dir) ? 1 : 0;
     }
     return s_on;

@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "turok_env.h"
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
 #include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
@@ -429,7 +430,7 @@ int turok_far_split(void)
     return 1;
 #else
     static int s = -1;
-    if (s < 0) { const char *e = getenv("TUROK_FAR_SPLIT"); s = (e && atoi(e)) ? 1 : 0; }
+    if (s < 0) { const char *e = turokEnv(TENV_FAR_SPLIT); s = (e && atoi(e)) ? 1 : 0; }
     return s;
 #endif
 }
@@ -442,14 +443,14 @@ float turok_gameplay_drawdist(void)
 }
 
 /* Host-only diagnostic (TUROK_FARSTATS=1): enables the CScene__DrawEnvironment counters that report whether the
- * wider VISUAL rect reaches the fixed 128-grid / 2048-sort limits. Always off on 3DS (no getenv). */
+ * wider VISUAL rect reaches the fixed 128-grid / 2048-sort limits. Always off on 3DS (no environment). */
 int turok_farstats(void)
 {
 #ifdef PLATFORM_3DS
     return 0;
 #else
     static int s = -1;
-    if (s < 0) { const char *e = getenv("TUROK_FARSTATS"); s = (e && atoi(e)) ? 1 : 0; }
+    if (s < 0) { const char *e = turokEnv(TENV_FARSTATS); s = (e && atoi(e)) ? 1 : 0; }
     return s;
 #endif
 }

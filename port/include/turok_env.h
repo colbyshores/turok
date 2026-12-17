@@ -38,6 +38,14 @@ typedef enum TurokEnvId {
     TENV_MEMW,                  /* TUROK_MEMW: N = a [memw] residency line every N frames, plus [memlvl] (host) */
     TENV_P1VERIFY,              /* TUROK_P1VERIFY: re-run the in-stage cull test and report any disagreement
                                  * with the hoisted one (item 1, docs/merge-evidence/p1-hoisted-cull.md) */
+    TENV_TEXDUMP,               /* TUROK_TEXDUMP: directory to write every decoded texture into */
+    TENV_TEXDUMP_RAW,           /* TUROK_TEXDUMP_RAW: with TEXDUMP, also write each texture's raw inputs */
+    TENV_CAPTURE_FRAME,         /* TUROK_CAPTURE_FRAME: N = save render frame N as a PNG, then exit */
+    TENV_CAPTURE_PATH,          /* TUROK_CAPTURE_PATH: the CAPTURE_FRAME PNG path (default turok_frame.png) */
+    TENV_CAPTURE_ALL,           /* TUROK_CAPTURE_ALL: directory to save every render frame into */
+    TENV_BANNER_DUMP,           /* TUROK_BANNER_DUMP: directory for the HOME banner scene dump (banner/) */
+    TENV_FAR_SPLIT,             /* TUROK_FAR_SPLIT: 1 = the 3DS far-clip split policy on the PC host */
+    TENV_FARSTATS,              /* TUROK_FARSTATS: 1 = report the visual rect's grid and sort limits */
     TENV_COUNT
 } TurokEnvId;
 

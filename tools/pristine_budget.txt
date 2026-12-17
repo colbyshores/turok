@@ -29,7 +29,6 @@ port/src/turok_amixer.c 0 1 0 0 1
 port/src/turok_amixer_ref.inc 0 1 0 0 1
 port/src/turok_audiobank.c 0 0 0 0 1
 port/src/turok_env.c 0 1 0 0 0
-port/src/turok_gfx.c 0 2 0 0 0
 port/src/turok_main.c 0 9 0 0 0
 port/src/turok_statetrace.c 1 2 0 0 0
 src/PR/tengine/ai.c 0 2 0 0 0
@@ -58,6 +57,5 @@ src/PR/tengine/sched.c 3 0 0 0 8
 src/PR/tengine/sun.c 2 4 0 0 2
 src/PR/tengine/tengine.c 15 17 0 6 8
 src/PR/tengine/tengine.h 1 0 0 0 0
-src/PR/tengine/textload.c 3 3 0 2 2
+src/PR/tengine/textload.c 3 0 0 2 2
 src/PR/tengine/tmove.c 1 0 0 0 2
-src/PR/tengine/unpack.c 1 0 0 0 0

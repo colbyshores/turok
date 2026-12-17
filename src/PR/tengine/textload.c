@@ -10,6 +10,7 @@
 
 #include "debug.h"
 #include "turok_hwinstr.h"
+#include "turok_env.h"
 
 
 // global variables
@@ -235,7 +236,6 @@ static BYTE     turokScale5to8(int v)   { return (BYTE)((v * 255) / 31); }
  * -------------------------------------------------------------------------------------- */
 /* The engine headers `#define abs(n)` collide with <stdio.h>, so the port idiom (see fx.c:991)
  * is explicit externs rather than an include. */
-extern char *getenv(const char*) ;
 extern int sprintf(char*, const char*, ...) ;
 extern int snprintf(char*, unsigned, const char*, ...) ;
 extern void *fopen(const char*, const char*) ;
@@ -336,7 +336,7 @@ static void turokNativeTexDump(const char *pDir,
 
 	/* TUROK_TEXDUMP_RAW: also write the exact raw inputs the key covers, so a texture can
 	 * be located in the cartridge by byte search (which root/block it came from). */
-	if (getenv("TUROK_TEXDUMP_RAW"))
+	if (turokEnv(TENV_TEXDUMP_RAW))
 	{
 		char rpath[512];
 
@@ -605,7 +605,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 
 		if (!sTexDumpInit)
 		{
-			sTexDumpDir = getenv("TUROK_TEXDUMP");
+			sTexDumpDir = turokEnv(TENV_TEXDUMP);
 			sTexDumpInit = 1;
 		}
 		if (sTexDumpDir)
@@ -767,9 +767,8 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		s_texDecodes++;
 #ifdef PLATFORM_PORT
 		{	/* TUROK_TEX_CENSUS: report the decode load at exit (item 1's before/after metric). */
-			extern char *getenv(const char *);
 			static int s_rep;
-			if (!s_rep && getenv("TUROK_TEX_CENSUS"))
+			if (!s_rep && turokEnv(TENV_TEX_CENSUS))
 			{
 				s_rep = 1;
 				atexit(turokTexDecodeReport);

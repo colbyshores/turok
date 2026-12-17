@@ -135,10 +135,10 @@ void turokGfxEndFrame(void)
         }
     }
 #else
-    if (s_cap_render == -2) { const char *e = getenv("TUROK_CAPTURE_FRAME"); s_cap_render = e ? atoi(e) : -1; }
+    if (s_cap_render == -2) { const char *e = turokEnv(TENV_CAPTURE_FRAME); s_cap_render = e ? atoi(e) : -1; }
     /* Capture keys off real render frames, not the osRecvMesg frame-pump ticks. */
     if (s_cap_render >= 0 && s_frame_no == s_cap_render) {
-        const char *p = getenv("TUROK_CAPTURE_PATH"); if (!p) p = "turok_frame.png";
+        const char *p = turokEnv(TENV_CAPTURE_PATH); if (!p) p = "turok_frame.png";
         int rc = turokGfxSavePng(p);
         fprintf(stderr, "[gfx] captured RENDER frame %d -> %s (rc=%d)\n", s_frame_no, p, rc);
         exit(0);   /* got the requested render frame — done */
@@ -146,7 +146,7 @@ void turokGfxEndFrame(void)
     {   /* TUROK_CAPTURE_ALL=<dir>: every render frame to <dir>/cap_NNNNN.png, numbered like
          * TUROK_CAPTURE_FRAME and like TUROK_BANNER_DUMP's frame files (banner/). */
         static const char *s_cap_all = (const char *) 1;
-        if (s_cap_all == (const char *) 1) s_cap_all = getenv("TUROK_CAPTURE_ALL");
+        if (s_cap_all == (const char *) 1) s_cap_all = turokEnv(TENV_CAPTURE_ALL);
         if (s_cap_all && *s_cap_all) {
             char p[1024];
             snprintf(p, sizeof p, "%s/cap_%05d.png", s_cap_all, s_frame_no);
