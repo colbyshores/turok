@@ -122,5 +122,5 @@ GFX=egl  TUROK_OUT=/tmp/tb bash tools/build_port.sh release   # headless hardwar
 
 `GFX_DEF` is threaded identically into three compile groups — `port/src` (so `turok_gfx.c` picks the window
 manager), the `fast3d` C++ TUs (so `gfx_opengl.cpp` picks the GL loader), and the link libs. `turok_port.h` is
-force-included by exact path in both `build_port.sh` and `Makefile.port`; do not move it. Build
+force-included by exact path in both `build_port.sh` and `Makefile.3ds`; do not move it. Build
 `-m32` (N64 pointer width), link with `g++` (Fast3D C++ runtime).

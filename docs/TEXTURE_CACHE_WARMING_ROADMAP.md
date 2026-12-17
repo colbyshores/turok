@@ -252,7 +252,7 @@ log every refusal. Decode-ring bytes (`w*h*4` each, 256 ring) are heap
 
 ## 5. Verification protocol (every milestone)
 
-1. `make -f Makefile.port` (host) builds clean; `TUROK_NATIVE_OWNERTEST=1`
+1. `tools/build_port.sh` (host) builds clean; `TUROK_NATIVE_OWNERTEST=1`
    host run prints PASS (ownership changes only).
 2. Appliance: build on a scratch worktree = `hw-soak` + this branch merged
    locally (never pushed; `hw-soak` rules in AGENTS.md unchanged), then
