@@ -1942,17 +1942,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 				case AI_OBJECT_DEVICE_KEYFLOOR:
 					break ;
 
-// TREX ELEVATOR AND PLATFORMS NOW GONE!!
-#if 0
-				case AI_OBJECT_DEVICE_TREXELEVATOR:
-					if (instanceFlag)
-					{
-						pGameInstance->m_AI.m_dwStatusFlags = AI_STARTED | AI_DOOROPEN ;
-						CGameObjectInstance__SetGone(pGameInstance) ;
-					}
-					break ;
-#endif
-
 				case AI_OBJECT_DEVICE_CRYSTAL:
 					if (BossFlags & BOSS_FLAG_MANTIS_CRYSTAL_STARTED)
 					{
@@ -2037,17 +2026,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 					}
 
 					break ;
-#if 0
-// Gone now!!
-				case AI_OBJECT_DEVICE_LONGHUNTER_SWITCH:
-					if (BossFlags & BOSS_FLAG_LONGHUNTER_SWITCH_PRESSED)
-					{
-						pGameInstance->m_AI.m_dwStatusFlags |= AI_DOOROPEN | AI_STARTED ;
-						pGameInstance->m_AI.m_dwStatusFlags2 |= AI_IGNORESOUNDEVENTS ;
-						startupAnim = AI_ANIM_LONGHUNTER_SWITCH_GO ;
-					}
-					break ;
-#endif
 
 				case AI_OBJECT_CINEMA_TUROK_ARROW:
 					switch(GetApp()->m_WarpID)
@@ -5967,55 +5945,3 @@ CGameRegion* CScene__NearestRegion(CScene *pThis, CVector3 *pvPos)
 	TUROK_TRACE("A: NearestRegion exit");
 	return pDesired ;
 }
-
-#if 0
-int CScene__CheckSounds(CScene *pThis)
-{
-	CIndexedSet			isSoundEffects,
-							isSounds;
-	CUnindexedSet		usSound;
-	void					*pbSounds,
-							*pbSound;
-	DWORD					cSound, nSounds,
-							cElement, nElements;
-	CROMSoundElement	*elements, *pElement;
-
-	if (!cache_is_valid)
-		return ;
-
-	ASSERT(cache_is_valid);
-	ASSERT(pThis->m_pceSoundEffects);
-
-	CIndexedSet__ConstructFromRawData(&isSoundEffects,
-												 CCacheEntry__GetDataPtr(pThis->m_pceSoundEffects),
-												 FALSE);
-
-	pbSounds = CIndexedSet__GetBlock(&isSoundEffects, CART_SOUNDEFFECTS_isSounds);
-	CIndexedSet__ConstructFromRawData(&isSounds, pbSounds, FALSE);
-	nSounds = CIndexedSet__GetBlockCount(&isSounds);
-
-	for (cSound=0; cSound<nSounds; cSound++)
-	{
-		pbSound = CIndexedSet__GetBlock(&isSounds, cSound);
-		CUnindexedSet__ConstructFromRawData(&usSound, pbSound, FALSE);
-
-		nElements = CUnindexedSet__GetBlockCount(&usSound);
-		elements = (CROMSoundElement*) CUnindexedSet__GetBasePtr(&usSound);
-
-		for (cElement=0; cElement<nElements; cElement++)
-		{
-			pElement = &elements[cElement];
-
-			// check it
-			ASSERT(pElement->m_RadioVolume <= 2) ;
-			ASSERT(pElement->m_RadioVolume >= 0) ;
-		}
-
-		CUnindexedSet__Destruct(&usSound);
-	}
-
-	CIndexedSet__Destruct(&isSounds);
-
-	CIndexedSet__Destruct(&isSoundEffects);
-}
-#endif

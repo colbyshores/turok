@@ -1730,14 +1730,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 
 #else
 
-#if 0
-	// Optimized matrix version
-	CMtxF__RotateY(mfRotate, theta) ;
-	CMtxF__PreMultScale(mfRotate, pSource->m_Scale, pSource->m_Scale, pSource->m_Scale);
-	CMtxF__PostMultTranslate(mfRotate, vPos.x, vPos.y, vPos.z);
-	CMtxF__ToMtx(mfRotate, pThis->m_mOrientation);
-#endif
-
 	// Optimized matrix version 2 with fixed point translation
 	{
 	float scale = ORDERBYTES(pSource->m_Scale);	/* PORT: big-endian float */
@@ -3835,26 +3827,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 		case AI_OBJECT_DEVICE_COLLAPSINGPLATFORM:
 			CollapsingPlatformAI_Advance(pThis);
 			break;
-
-
-// TREX ELEVATOR AND PLATFORMS NOW GONE!!
-#if 0
-
-		case AI_OBJECT_DEVICE_TREXELEVATOR:
-			TrexElevatorAI_Advance(pThis);
-			break;
-
-		case AI_OBJECT_DEVICE_TREXPLATFORM:
-			TrexPlatformAI_Advance(pThis);
-			break;
-#endif
-
-#if 0
-// gone now!!
-		case AI_OBJECT_DEVICE_LONGHUNTER_SWITCH:
-			LonghunterSwitchAI_Advance(pThis);
-			break;
-#endif
 
 		case AI_OBJECT_DEVICE_PORTAL:
 			PortalAI_Advance(pThis);
