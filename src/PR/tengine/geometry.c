@@ -54,7 +54,6 @@ _Static_assert((int) TGFX_RM_PASS_CLD_SURF_2D == G_RM_PASS__G_RM_CLD_SURF2,
 // globals
 DWORD			current_combine_mode ;
 DWORD			current_render_mode ;
-//DWORD			saved = 0;
 
 BOOL			draw_transparent_geometry = TRUE ;
 BOOL			draw_intersect_geometry = TRUE ;
@@ -180,9 +179,6 @@ void CGeometry__ResetDrawModes(void)
 	fx_mode = FXMODE_NONE ;
 	fx_color[0] = fx_color[1] = fx_color[2] = fx_color[3] = fx_color[4] = 255 ;
 #endif
-
-	//rmonPrintf("saved:%d\n", saved) ;
-	//saved = 0 ;
 }
 
 
@@ -303,7 +299,6 @@ void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode)
 	 * port: when synced this is a visual no-op; when desynced it re-syncs gfx_pc every section. */
 	if (current_combine_mode == mode)
 	{
-		//saved++;
 		return ;
 	}
 #endif
@@ -2567,9 +2562,6 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 						dlistRemain;
 	int				nPartIndices, cSection, nSections;
 
-//	if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
-//		Better = TRUE;
-
 #ifdef PLATFORM_PORT
 	/* Better only picks the N64 AA or RA blender word. The two differ in IM_RD alone, which no backend
 	 * reads (tgfx_drawstate_apply_rendermode, and one switch case for both ids in each backend). It is
@@ -2693,8 +2685,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	int					defer;		/* item 1: culled here, so no decode and no material build */
 #endif
 
-	//Inter = FALSE;
-	//Better = FALSE;
 	newRenderMode = (DWORD) -1;
 #ifdef PLATFORM_PORT
 	retAnim = (nFrame < 0);	/* the texture frame follows the animation clock (WORLD-RETAIN: volatile) */
@@ -3117,9 +3107,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	else
 	{
 		if (pGameSect->m_dwMatFlags & MATERIAL_MASK)
-		//if (		(pGameSect->m_dwMatFlags & MATERIAL_MASK)
-		//		|| (fx_mode == FXMODE_TOTRANSPARENT_NOISE)
-		//		|| (fx_mode == FXMODE_FROMCOLOR_TOTRANSPARENT_NOISE) )
 		{
 			if (CGeometry__SetRenderMode(ppDLP, G_RM_FOG_SHADE_A__G_RM_AA_ZB_TEX_EDGE2))
 			{
@@ -3215,7 +3202,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	// reflection maps
 	if (pGameSect->m_dwMatFlags & MATERIAL_REFLECT_MAP)
 		geomMode |= G_TEXTURE_GEN | G_LIGHTING;
-		//geomMode |= G_TEXTURE_GEN | G_LIGHTING | G_TEXTURE_GEN_LINEAR;
 
 	turokEmitSetGeometryMode(ppDLP, geomMode);
 
@@ -3293,9 +3279,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	if (pGameSect->m_TextureLoader.m_rpTextureSet)
 		if (textureInfo.m_pFormat->m_Format == TEXTURE_FORMAT_MM16RGBA)
 			turokEmitTexLod(*ppDLP, G_TL_TILE);
-
-	// for sparkle testing
-	//gDPSetAlphaCompare((*ppDLP)++, G_AC_NONE);
 }
 
 #ifdef PLATFORM_PORT
@@ -3687,9 +3670,7 @@ void CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
                             "Object Geometry");
 }
 
-//#define PRINT_VTX_LOADS
 #define BOUNDS_CHECK_THRESHOLD	24
-//#define BOUNDS_CHECK_THRESHOLD	16
 
 #ifdef PLATFORM_PORT
 /* --------------------------------------------------------------------------
@@ -4037,9 +4018,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	pBytes = CCacheEntry__AllocDataForReplacement(pThis->m_pceGeometry, allocSize);
 	if (pBytes)
 	{
-		// for debugging
-		//memset(pBytes, 0xcd, allocSize);
-
 		// isNewGeometry
 		pbNewGeometry = pBytes;
 		CIndexedSet__ConstructFromRawData(&isNewGeometry, pbNewGeometry, FALSE);
@@ -4330,8 +4308,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 									+ pVert->n.n[1]*dir[1]
 									+ pVert->n.n[2]*dir[2]) + 16384) >> 9;
 
-							//dot = max(0, min(63, dot));
-							// slightly faster version
 							dot = (dot < 0) ? 0 : ((dot > 63) ? 63 : dot);
 
 							pVert->v.cn[0] = light_table_red[dot];

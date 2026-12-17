@@ -97,7 +97,6 @@ void 		CScene__RequestLevel(CScene *pThis, int nLevel);
 void		CScene__SendStaticEvents(CScene *pThis);
 BOOL		CScene__BetterSelfClipping(CScene *pThis, CGameObjectInstance *pSelf);
 int		CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection);
-//BYTE*		CScene__GetGridPickupFlags(CScene *pThis, int nGridSection);
 /* #10: capacity-aware append. The old macro silently discarded an entry when the list was full, and a
  * visible translucent ACTOR takes this path INSTEAD of calling its actor routine in the opaque walk (the
  * Draw call is also its AI, Advance and anim-event dispatch), so a full list skipped a live enemy's whole
@@ -215,8 +214,6 @@ void CScene__Construct(CScene *pThis, int nWarpID)
 	pThis->m_SkyHeightSet = FALSE ;
 	pThis->m_SkyHeight = 0 ;
 	pThis->m_LevelInfoReceived = FALSE;
-
-	//pThis->m_pLastWarpCurrentRegion = NULL;
 
 	pThis->m_RotYPickup = 0;
 	CQuatern__Identity(&pThis->m_qRotYPickup);
@@ -569,17 +566,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__Destruct(&usIDs);
 	CUnindexedSet__Destruct(&usWarpDests);
 }
-/*
-void CScene__RequestObjectTypes(CScene *pThis)
-{
-	// request object types
-   CCartCache__RequestBlock(&pThis->m_Cache,
-									 pThis, NULL, (pfnCACHENOTIFY) CScene__ObjectTypesReceived,
-                            &pThis->m_pceObjectTypes,
-                            pThis->m_rpObjectTypesAddress, pThis->m_ObjectTypesSize,
-                            "Objects Types");
-}
-*/
 
 void* CScene__GetPersistantDataAddress(CScene *pThis)
 {
@@ -864,7 +850,6 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CIndexedSet__SetNextOffset(&isPersistantData, offset);
 
 	// persistant data struct
-	//pbPersistantStruct = pBytes + offset;
 	offset += FixAlignment(sizeof(CPersistantData), IS_ALIGNMENT);
 	CIndexedSet__SetBlockCount(&isPersistantData, 1);
 	CIndexedSet__SetNextOffset(&isPersistantData, offset);
@@ -878,11 +863,8 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CIndexedSet__SetBlockCount(&isLevels, 0);
 	CIndexedSet__SetNextOffset(&isLevels, levelsOffset);
 
-	//rmonPrintf("nLevels:%d\n", nLevels);
 	for (cLevel=0; cLevel<nLevels; cLevel++)
 	{
-		//rmonPrintf("%d  nPickups:%d, nAnims:%d\n", cLevel, pickupCounts[cLevel], animCounts[cLevel]);
-
 		// isLevel
 		pbLevel = pBytes + offset + levelsOffset;
 		CIndexedSet__ConstructFromRawData(&isLevel, pbLevel, FALSE);
@@ -893,13 +875,11 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 		CIndexedSet__SetNextOffset(&isLevel, levelOffset);
 
 		// pickup stream
-		//pbPickupStream = pBytes + offset + levelsOffset + levelOffset;
 		levelOffset += FixAlignment(GetBitStreamSize(ORDERBYTES(pickupCounts[cLevel])), IS_ALIGNMENT);  /* PORT: big-endian count */
 		CIndexedSet__SetBlockCount(&isLevel, 1);
 		CIndexedSet__SetNextOffset(&isLevel, levelOffset);
 
 		// anim stream
-		//pbAnimStream = pBytes + offset + levelsOffset + levelOffset;
 		levelOffset += FixAlignment(GetBitStreamSize(ORDERBYTES(animCounts[cLevel])), IS_ALIGNMENT);  /* PORT: big-endian count */
 		CIndexedSet__SetBlockCount(&isLevel, 2);
 		CIndexedSet__SetNextOffset(&isLevel, levelOffset);
@@ -922,9 +902,6 @@ void CScene__PersistantCountsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	offset += FixAlignment(GetBitStreamSize(ORDERBYTES(*pMaxRegionCount)), IS_ALIGNMENT);  /* PORT: big-endian count */
 	CIndexedSet__SetBlockCount(&isPersistantData, 3);
 	CIndexedSet__SetNextOffset(&isPersistantData, offset);
-
-
-	//rmonPrintf("persistant data size:%d\n", offset);
 
 
 	CIndexedSet__Destruct(&isPersistantCounts);
@@ -1097,7 +1074,6 @@ void CScene__RequestLevel(CScene *pThis, int nLevel)
 	// invalidate pointers
 	pThis->m_pceInstances			= NULL;
 	pThis->m_pceLevelIndex			= NULL;
-	//pThis->m_pceGridPickupCounts	= NULL;
 	pThis->m_pceGridBounds			= NULL;
 	pThis->m_pceGridSectionsIndex = NULL;
 	pThis->m_pceCollision			= NULL;
@@ -1249,11 +1225,8 @@ void CScene__LevelInfoReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	// build pre-light table
 	for (i=0; i<64; i++)
 	{
-		//lighting = i*(2.0/32.0) - 1;
-		//v = (BYTE) (min(max(0, (lighting+0.5)/1.5*(1 - ambient)) + ambient, 1) * 256);
 		lighting = i/63.0f;
 		v = max(0, min(255, lighting*255));
-		//rmonPrintf("v:%d\n", v);
 
 		light_table_red[i]	= (BYTE) min(255, ( (((int)pThis->m_LevelInfo.m_AmbientLight[0]) << 8)
 												 + pThis->m_LevelInfo.m_DirectionalLight[0]*v ) >> 8);
@@ -1338,7 +1311,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 
 
 		pbNewRegionAttributes = pBytes + offset;
-		//memcpy(pbNewRegionAttributes, pbRegionAttributes, regionAttributesSize);
 		CUnindexedSet__DeinterleaveCopy(&usAttributes, pbNewRegionAttributes, FALSE);
 #ifdef PLATFORM_PORT
 		/* CROMRegionSet has no decode fn — swap once here. 2 DWORD + 9 float (swap4), m_dwFlags (swap4),
@@ -1368,7 +1340,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 
 
 		pbNewCorners = pBytes + offset;
-		//memcpy(pbNewCorners, pbCorners, cornersSize);
 		CUnindexedSet__DeinterleaveCopy(&usCorners, pbNewCorners, FALSE);
 
 		CUnindexedSet__ConstructFromRawData(&usNewCorners, pbNewCorners, FALSE);
@@ -1909,7 +1880,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 						case LONGHUNT_LEVEL_WATER2_ID:
 						case LONGHUNT_LEVEL_WATER3_ID:
 						case LONGHUNT_LEVEL_WATER4_ID:
-//							if (GetApp()->m_BossFlags & BOSS_FLAG_LONGHUNTER_SWITCH_PRESSED)
 							if (GetApp()->m_BossFlags & BOSS_FLAG_LONGHUNTER_DEAD)
 							{
 								pGameInstance->m_AI.m_dwStatusFlags |= AI_STARTED | AI_DOOROPEN ;
@@ -2079,14 +2049,12 @@ void CScene__LoadObjectModelType(CScene *pThis, CGameObjectInstance *pInstance,
 		{
 			pInstance->ah.ih.m_nObjType = nObject;
 			pInstance->m_nTypeFlag = nObjectType;
-			//pInstance->m_asCurrent.m_pceAnim = NULL;
 
 			CIndexedSet__ConstructFromRawData(&isObjectsIndex,
 														 CCacheEntry__GetData(pThis->m_pceObjectsIndex),
 														 FALSE);
 
 			// make sure it doesn't start with a higher animation than the object has
-			//CGameObjectInstance__SetDesiredAnim(pInstance, 0);
 			// load object data
 			CGameObjectInstance__Reset(pInstance,
 												&isObjectsIndex, pThis->m_rpObjectsAddress,
@@ -2284,7 +2252,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 								usObjectAttributes,
 								usRegions;
 	BYTE						*pBytes;
-		//						*pickupFlags;
 	int						//nGridSection,
 								cEStatic, nEStatics,
 								cStatic, nStatics,
@@ -2331,10 +2298,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	pbSimpleInstances = CIndexedSet__GetBlock(&isGridSection, CART_GRIDSECTION_usSimpleInstances);
 	CUnindexedSet__ConstructFromRawData(&usSimpleInstances, pbSimpleInstances, FALSE);
 	nSimples = CUnindexedSet__GetBlockCount(&usSimpleInstances);
-
-	// TEMP
-	//osSyncPrintf("total:%d, estat:%d, stat:%d, simp:%d\n",
-	//	nEStatics + nStatics + nSimples, nEStatics, nStatics, nSimples);
 
 	newSimpleSize = FixAlignment(US_TOTAL_SIZE(sizeof(CGameSimpleInstance), nSimples), IS_ALIGNMENT);
 
@@ -2434,9 +2397,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 
 		romSimpleInstances = (CROMSimpleInstance*) CUnindexedSet__GetBasePtr(&usSimpleInstances);
 		gameSimpleInstances = (CGameSimpleInstance*) CUnindexedSet__GetBasePtr(&usNewSimpleInstances);
-
-		//nGridSection = CScene__FindGridSection(pThis, ppceTarget);
-		//ASSERT(nGridSection != -1);
 
 		// simple instances
 		for (cSimple=0; cSimple<nSimples; cSimple++)
@@ -2974,9 +2934,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		// clears the Z buffer
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 		{
-//			if (CTurokMovement.InSun)
-//				COnScreen__DrawSun(ppDLP);
-
 			CScene__DrawSelf(pThis, ppDLP, &usInstances);
 		}
 
@@ -3153,7 +3110,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 
 BOOL CScene__Idle(CScene *pThis)
 {
-	//return CCartCache__Compress(&pThis->m_Cache);
 	return FALSE;
 }
 
@@ -3332,40 +3288,15 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 		CGameObjectInstance__FarStillDraw(ppDLP, pThis->m_pceTextureSetsIndex);
 #endif
 
-		
-
-/*		
-		if (CGameObjectInstance__IsVisible(pInst) && CGameObjectInstance__HasTransparency(pInst))
-		{
-			CScene__AddTransparentInstance(pThis, &pInst->ah.ih);
-		}
-		else
-		{
-			CGameObjectInstance__Draw(pInst, ppDLP,
-											  pThis->m_pceTextureSetsIndex);
-		}
-	}
-*/
 }
 
 BOOL CScene__BetterSelfClipping(CScene *pThis, CGameObjectInstance *pSelf)
 {
 	switch (CGameObjectInstance__TypeFlag(pSelf))
 	{
-		//case AI_OBJECT_WEAPON_KNIFE:
-		//case AI_OBJECT_WEAPON_TOMAHAWK:
 		case AI_OBJECT_WEAPON_TEKBOW:
-		//case AI_OBJECT_WEAPON_SEMIAUTOMATICPISTOL:
-		//case AI_OBJECT_WEAPON_ASSAULTRIFLE:
-		//case AI_OBJECT_WEAPON_MACHINEGUN:
 		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
-		//case AI_OBJECT_WEAPON_AUTOMATICSHOTGUN:
-		//case AI_OBJECT_WEAPON_MINIGUN:
-		//case AI_OBJECT_WEAPON_GRENADE_LAUNCHER:
-		//case AI_OBJECT_WEAPON_TECHWEAPON1:
-		//case AI_OBJECT_WEAPON_TECHWEAPON2:
 		case AI_OBJECT_WEAPON_ROCKET:
-		//case AI_OBJECT_WEAPON_SHOCKWAVE:
 		case AI_OBJECT_WEAPON_CHRONOSCEPTER:
 			return TRUE;
 
@@ -3378,11 +3309,6 @@ void CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP
 {
 	int 						nInstances;
 	CGameObjectInstance	*instances;
-
-	// Don't draw player during intro
-// CARL
-//	if (GetApp()->m_Mode == MODE_INTRO || GetApp()->m_Mode == MODE_GALLERY)
-//		return ;
 
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
@@ -3411,21 +3337,6 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 		TUROK_TEXPERSP(*ppDLP, G_TP_PERSP);
 		CGeometry__ResetDrawModes();
 	}
-
-	// Don't draw player during intro
-// CARL
-//	if (GetApp()->m_Mode == MODE_INTRO || GetApp()->m_Mode == MODE_GALLERY)
-//	{
-//		TUROK_PIPE_SYNC(*ppDLP);
-//
-//#ifdef USE_FOG
-//		TUROK_CYCLE(*ppDLP, G_CYC_2CYCLE);
-//#else		// !USE_FOG
-//		TUROK_CYCLE(*ppDLP, G_CYC_1CYCLE);
-//#endif
-//		return ;
-//	}
-
 
 	// Only clear z buffer if not in cinema mode
 	if (CCamera__InCinemaMode(&GetApp()->m_Camera))
@@ -3591,46 +3502,6 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 		}
 	}
 }
-
-/*
-int CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection)
-{
-	CIndexedSet			isGridBounds;
-	void					*pbBounds;
-	CUnindexedSet		usBounds;
-	CGameGridBounds	*gridBounds;
-	int					cBound, nBounds,
-							found;
-
-	ASSERT(pThis->m_pceGridBounds);
-
-	CIndexedSet__ConstructFromRawData(&isGridBounds,
-												 CCacheEntry__GetData(pThis->m_pceGridBounds),
-												 FALSE);
-
-	pbBounds = CIndexedSet__GetBlock(&isGridBounds, CART_GRIDBOUNDS_usBounds);
-	CUnindexedSet__ConstructFromRawData(&usBounds, pbBounds, FALSE);
-
-	nBounds = CUnindexedSet__GetBlockCount(&usBounds);
-	gridBounds = (CGameGridBounds*) CUnindexedSet__GetBasePtr(&usBounds);
-
-	found = -1;
-	for (cBound=0; cBound<nBounds; cBound++)
-	{
-		if (&gridBounds[cBound].m_pceGridSection == ppceGridSection)
-		{
-			found = cBound;
-			break;
-		}
-	}
-
-	CIndexedSet__Destruct(&isGridBounds);
-	CUnindexedSet__Destruct(&usBounds);
-
-	ASSERT(found != -1);
-	return found;
-}
-*/
 
 /* #09: the query result used to be two static arrays of 128 entries and the loop below silently stopped
  * accepting cells after 128 in row-major order, so a near cell visited late could be dropped from BOTH
@@ -4529,22 +4400,16 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	yPos2 = -2*CEngineApp__GetEyePos(pApp).y;
 	zPos2 = -2*CEngineApp__GetEyePos(pApp).z;
 
-	// TEMP
-	//nGrids = (frame_number/5)%(nGrids + 1);
-
 	// make list of visible grid rects
 	for (cGrid=0; cGrid<nGrids; cGrid++)
 	{
 		pBounds = pGridBounds[cGrid];
 		pSort = &sorts[cGrid];
 
-		//xCenter2 = pBounds->m_BoundsRect.m_MinX + pBounds->m_BoundsRect.m_MaxX;
-		//zCenter2 = pBounds->m_BoundsRect.m_MinZ + pBounds->m_BoundsRect.m_MaxZ;
 		xCenter2 = pBounds->m_BoundsRect.m_MinX + pBounds->m_BoundsRect.m_MaxX + xPos2;
 		zCenter2 = pBounds->m_BoundsRect.m_MinZ + pBounds->m_BoundsRect.m_MaxZ + zPos2;
 
 		pSort->p = (void*) cGrid;
-		//pSort->dist = abs(xPos2 - xCenter2) + abs(zPos2 - zCenter2);
 		pSort->dist = xCenter2*xCenter2 + zCenter2*zCenter2;
 	}
 
@@ -4632,15 +4497,11 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 							{
 								pSort = &sorts[nVisInsts++];
 
-								//xCenter2 = pInstance->m_Bounds.m_vMin.x + pInstance->m_Bounds.m_vMax.x;
-								//yCenter2 = pInstance->m_Bounds.m_vMin.y + pInstance->m_Bounds.m_vMax.y;
-								//zCenter2 = pInstance->m_Bounds.m_vMin.z + pInstance->m_Bounds.m_vMax.z;
 								xCenter2 = pInstance->m_Bounds.m_vMin.x + pInstance->m_Bounds.m_vMax.x + xPos2;
 								yCenter2 = pInstance->m_Bounds.m_vMin.y + pInstance->m_Bounds.m_vMax.y + yPos2;
 								zCenter2 = pInstance->m_Bounds.m_vMin.z + pInstance->m_Bounds.m_vMax.z + zPos2;
 
 								pSort->p = pInstance;
-								//pSort->dist = abs(xPos2 - xCenter2) + abs(yPos2 - yCenter2) + abs(zPos2 - zCenter2);
 								pSort->dist = xCenter2*xCenter2 + yCenter2*yCenter2 + zCenter2*zCenter2;
 							}
 							else
@@ -4662,9 +4523,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 #else
 				qsort(sorts, nVisInsts, sizeof(SortStruct), SortCompare, SortSwap);
 #endif
-
-				// TEMP
-				//nVisInsts = (frame_number/3)%(nVisInsts + 1);
 
 				// draw
 				for (cVisInst=0; cVisInst<nVisInsts; cVisInst++)
@@ -4956,9 +4814,6 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 			case I_STATIC:
 				pStatic = (CGameStaticInstance*) pInstance;
 
-				//xCenter2 = pStatic->m_Bounds.m_vMin.x + pStatic->m_Bounds.m_vMax.x;
-				//yCenter2 = pStatic->m_Bounds.m_vMin.y + pStatic->m_Bounds.m_vMax.y;
-				//zCenter2 = pStatic->m_Bounds.m_vMin.z + pStatic->m_Bounds.m_vMax.z;
 				xCenter2 = pStatic->m_Bounds.m_vMin.x + pStatic->m_Bounds.m_vMax.x + xPos2;
 				yCenter2 = pStatic->m_Bounds.m_vMin.y + pStatic->m_Bounds.m_vMax.y + yPos2;
 				zCenter2 = pStatic->m_Bounds.m_vMin.z + pStatic->m_Bounds.m_vMax.z + zPos2;
@@ -4966,9 +4821,6 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 
 			case I_SIMPLE:
 			case I_ANIMATED:
-				//xCenter2 = 2*pInstance->m_vPos.x;
-				//yCenter2 = 2*pInstance->m_vPos.y;
-				//zCenter2 = 2*pInstance->m_vPos.z;
 				xCenter2 = 2*pInstance->m_vPos.x + xPos2;
 				yCenter2 = 2*pInstance->m_vPos.y + yPos2;
 				zCenter2 = 2*pInstance->m_vPos.z + zPos2;
@@ -4976,7 +4828,6 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 		}
 
 		pSort->p = pInstance;
-		//pSort->dist = abs(xPos2 - xCenter2) + abs(yPos2 - yCenter2) + abs(zPos2 - zCenter2);
 		pSort->dist = xCenter2*xCenter2 + yCenter2*yCenter2 + zCenter2*zCenter2;
 	}
 
@@ -5008,16 +4859,9 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 }
 
 
-//#define GROUND_LAYER
-//#define SUNSET
-
-//#define SKY_HEIGHT	28
-
 #define SKY_LEVELS	2
 #define SKY_DROP 		13
 #define TRACK_HEIGHT_MULT	0.5f
-//#define SKY_XSPEED	(0.1*SCALING_FACTOR)
-//#define SKY_ZSPEED	(0.2*SCALING_FACTOR)
 #define SKY_XSPEED	(0.075f*SCALING_FACTOR)
 #define SKY_ZSPEED	(0.15f*SCALING_FACTOR)
 void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
@@ -5035,8 +4879,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 								divisor, farClip,
 								minX, minZ, maxX, maxZ,
 								t;
-								//clipDist,
-								//maxOpac;
 	CVector3					sv[3], vv[3], vAB, vBC, vCross, vC[5], vA, vB;//, vDelta;
 	CTextureInfo			textureInfo;
 	static float			cFrame = 0;
@@ -5096,7 +4938,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 	farClip = 200*SCALING_FACTOR;
 
-	//divisor = 2.0*GetApp()->m_FarClip*(SKY_LEVELS+1);
 	divisor = 2.0f*farClip*(SKY_LEVELS+1);
 	cScrollX += (frame_increment*sky_speed_scaler*SKY_XSPEED)*GetApp()->m_SkySpeed/100.0f;
 	if (cScrollX > divisor)
@@ -5108,12 +4949,9 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 	CTextureLoader__LoadTexture(&pThis->m_SkyTextureLoader, ppDLP,
 										 cAnimFrame % textureInfo.m_nBitmaps, 0,
-										 //(1 << (8 + textureInfo.m_pFormat->m_WidthShift)),
-										 //(1 << (8 + textureInfo.m_pFormat->m_HeightShift)),
 										 (1 << textureInfo.m_pFormat->m_WidthShift) * 384,
 										 (1 << textureInfo.m_pFormat->m_HeightShift) * 384,
 										 G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR,
-										 //G_TX_NOLOD);
 										 skyTileShift);
 
   	TUROK_MATRIX(ppDLP, &mtx_identity, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
@@ -5140,43 +4978,11 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	CGeometry__SetRenderMode(ppDLP, G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
 
 
-	//gDPSetCombineMode((*ppDLP)++,
-	//					  	G_CC_MODULATERGB, G_CC_MODULATERGB);
-
-
 	switch (textureInfo.m_pFormat->m_Format)
 	{
 		case TEXTURE_FORMAT_CI4_IA:
 			CGeometry__SetCombineMode(ppDLP, G_CC_ROB_PSEUDOCOLOR_SHADEALPHA__G_CC_ROB_PSEUDOCOLOR_SHADEALPHA);
 
-			//gDPSetCombineMode((*ppDLP)++, G_CC_BLENDPEDECALA, G_CC_BLENDPEDECALA);
-			//gDPSetCombineMode((*ppDLP)++, G_CC_BLENDIA, G_CC_BLENDIA);
-			//gDPSetCombineMode((*ppDLP)++, G_CC_MODULATERGBA, G_CC_MODULATERGBA);
-
-			/* ★ P5 (TUROK_GBI_DL=0): the env colour is PURE EMIT for the native sky. The S6
-			 * staging below (`scene.c` sky material) rebuilds `mat.env[0..2]` from the SAME
-			 * source constants — `m_LevelInfo.m_WhiteColor[]` for this CI4_IA branch, 255 for
-			 * the other formats, which emit nothing here — and nothing else in a native-only
-			 * frame reads `rdp.env_color` (the rasteriser's consumers are compiled out, and the
-			 * marker only publishes fog/geometry/MP). So with the display-list build off the
-			 * word has no reader. */
-/*
-			gDPSetEnvColor((*ppDLP)++,
-								 pThis->m_LevelInfo.m_BlackColor[0],
-								 pThis->m_LevelInfo.m_BlackColor[1],
-								 pThis->m_LevelInfo.m_BlackColor[2],
-								 255);
-
- /*
-			nearColor[0] = 255;
-			nearColor[1] = 255;
-			nearColor[2] = 255;
-
-			farColor[0] = 255;
-			farColor[1] = 255;
-			farColor[2] = 255;
-*/
-// /*
 			nearColor[0] = pThis->m_LevelInfo.m_BlackColor[0];
 			nearColor[1] = pThis->m_LevelInfo.m_BlackColor[1];
 			nearColor[2] = pThis->m_LevelInfo.m_BlackColor[2];
@@ -5184,10 +4990,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			farColor[0] = pThis->m_LevelInfo.m_BlackColor[0];
 			farColor[1] = pThis->m_LevelInfo.m_BlackColor[1];
 			farColor[2] = pThis->m_LevelInfo.m_BlackColor[2];
-			//farColor[0] = 255;
-			//farColor[1] = 0;
-			//farColor[2] = 0;
-// */
 			break;
 
 		case TEXTURE_FORMAT_CI4_RGBA:
@@ -5235,8 +5037,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	}
 
 
-	//vC = GetApp()->m_vTCorners;
-
 	lookingUp = (GetApp()->m_vTCorners[1].y + GetApp()->m_vTCorners[2].y + GetApp()->m_vTCorners[3].y + GetApp()->m_vTCorners[4].y)*0.25f > GetApp()->m_vTCorners[0].y;
 
 #ifdef PLATFORM_PORT
@@ -5248,9 +5048,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	if (turok_far_split()) skyClampDrawdist = 0;
 #endif
 
-	//CVector3__Subtract(&vDelta, &GetApp()->m_vTCorners[0], &GetApp()->m_vTCorners[1]);
-	//clipDist = CVector3__Magnitude(&vDelta);
-	
 	for (l=0; l<SKY_LEVELS; l++)
 	{
 		// copy corners to vC
@@ -5289,7 +5086,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		vA.z = vC[0].z;
 
 		for (v=1; v<5; v++)
-		//for (v=1; v<2; v++)
 		{
 			vB.x = vC[v].x;
 			vB.y = height;
@@ -5306,24 +5102,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 				vC[v].y = height;
 				vC[v].z = BlendFLOAT(t, vC[0].z, vC[v].z);
 			}
-/*			
-			if (t > 1)
-			{
-				divisor = vC[v].y - vC[0].y;
-				if (divisor == 0)
-					t = 1;
-				else
-					t = (height - vC[0].y)/divisor;
-			}
-
-			if (t >= 0)
-			{
-				vC[v].x = BlendFLOAT(t, vC[0].x, vC[v].x);
-				vC[v].z = BlendFLOAT(t, vC[0].z, vC[v].z);
-
-				vC[v].y = height;
-			}
-*/
 		}
 
 
@@ -5412,26 +5190,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 						pVert->v.cn[2] = farColor[2];
 
 						pVert->v.cn[3] = 0;
-
-/*
-						//pVert->v.cn[3] = maxOpac[v];
-
-						
-						CVector3__Subtract(&vDelta, &vv[v], &vv[0]);
-						divisor = CVector3__Magnitude(&vDelta);
-						//divisor = vv[v].y - vv[0].y;
-						//if (divisor == 0)
-						//	maxOpac = 0;
-						//else
-							//maxOpac = max(0, min(1, 1 - fabs(height - vv[0].y)/divisor));
-							maxOpac = max(0, min(1, 1 - divisor/clipDist));
-
-
-						if (l)
-							pVert->v.cn[3] = (BYTE) (BOTTOM_OPAC*maxOpac);
-						else
-							pVert->v.cn[3] = (BYTE) (TOP_OPAC*maxOpac);
-*/
 					}
 					else
 					{

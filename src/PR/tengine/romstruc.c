@@ -62,11 +62,6 @@
 
 #include "debug.h"
 
-//#define RANDOM_AI
-//#define PLANT_FIX
-
-
-
 
 #define GR_TOTAL_TILT_FACTOR	0.75f
 #define GR_ZTILT_FACTOR			0.5f
@@ -129,7 +124,6 @@ void				CGameRegion__DoOpenDoor(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoCloseDoor(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoMakeFall(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoMakeWarp(CGameRegion *pThis, WORD nRegionSet);
-//void				CGameRegion__DoMakeInstantDeath(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoSetGroundHeight(CGameRegion *pThis, float Height, WORD nRegionSet);
 CGameRegion*	CGameRegion__FindNextLowerRegion(CGameRegion *pThis, CVector3 vPos);
 
@@ -184,11 +178,6 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 	pThis->m_nRegionSet = pSource->m_nRegionSet;
 	pThis->m_wFlags = pSource->m_wFlags;
 
-	//TRACE3("Neighbors 0:%d, 1:%d, 2:%d\r\n",
-	//		pSource->m_Neighbors[0],
-	//		pSource->m_Neighbors[1],
-	//		pSource->m_Neighbors[2]);
-
 	for (i=0; i<3; i++)
 	{
 		pThis->m_pCorners[i] = &Corners[pSource->m_Corners[i]];
@@ -200,11 +189,6 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 			pThis->m_pNeighbors[i] = &Regions[neighbor];
 	}
 #endif
-
-	//TRACE3("pNeighbors 0:%x, 1:%x, 2:%x\r\n",
-	//		pThis->m_pNeighbors[0],
-	//		pThis->m_pNeighbors[1],
-	//		pThis->m_pNeighbors[2]);
 }
 
 void CGameRegion__OpenDoor(CGameRegion *pThis)
@@ -524,10 +508,6 @@ CVector3 CGameRegion__GetGroundNormal(CGameRegion *pThis)
 #endif
 		)
 	{
-		//ASSERT((DWORD) pThis->m_pCorners[0] > 0x80000000);
-		//ASSERT((DWORD) pThis->m_pCorners[1] > 0x80000000);
-		//ASSERT((DWORD) pThis->m_pCorners[2] > 0x80000000);
-
 #ifdef PLATFORM_PORT
 		/* PORT (ARM align): m_pCorners[i] points into the byte-parsed CROMCorner cart buffer, so
 		 * m_vCorner (CVector3, 12B) is a possibly-misaligned aggregate — a direct read fuses to ldm,
@@ -772,12 +752,7 @@ BOOL CGameRegion__GetGroundIntersection(CGameRegion *pThis, CVector3 *pvStart, C
 	else
 		vCorner.x = vCorner.y = vCorner.z = 0;
 
-	//if (pvEnd->y >= pvStart->y)
-	//	return FALSE;
-
-
 	normalDotMovementDelta = CVector3__Dot(&vNormal, &vDelta);
-	//if (normalDotMovementDelta == 0)
 	if (normalDotMovementDelta >= 0)
 	{
 		*Out = 1;
@@ -807,11 +782,7 @@ BOOL CGameRegion__GetCeilingIntersection(CGameRegion *pThis, CVector3 *pvStart, 
 	vCorner.y = pThis->m_pCorners[0]->m_Ceiling;
 	vCorner.z = pThis->m_pCorners[0]->m_vCorner.z;
 
-	//if (pvEnd->y <= pvStart->y)
-	//	return FALSE;
-
 	normalDotMovementDelta = CVector3__Dot(&vNormal, &vDelta);
-	//if (normalDotMovementDelta == 0)
 	if (normalDotMovementDelta >= 0)
 	{
 		*Out = 1;
@@ -846,12 +817,6 @@ BOOL CGameRegion__CalculateWaterIntersection(CGameRegion *pThis, CVector3 *pvSta
 
 	if (!pRegionSetCache)
 		return FALSE;
-
-	//if (!(pRegionSetCache->m_dwFlags & REGIONSET_HASWATER))
-	//	return FALSE;
-
-	//if (pvEnd->y >= pvStart->y)
-	//	return FALSE;
 
 	divisor = pvEnd->y - pvStart->y;
 	if (divisor == 0)
@@ -1155,7 +1120,6 @@ void CGameSimpleInstance__TakeFromROMSimpleInstance(CGameSimpleInstance *pThis, 
 		}
 	}
 
-	//pThis->m_cFrame = 0;
 	pThis->m_MorphInc = 0;
 
 	pThis->m_nID = ORDERBYTES(pSource->m_nID);	/* PORT: big-endian WORD */
@@ -1223,7 +1187,6 @@ void CGameSimpleInstance__AdvanceWarp(CGameSimpleInstance *pThis)
 
 	if (pThis->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_RETURNWARP)
 	{
-		//pThis->m_cFrame += frame_increment*((1.0/FRAME_FPS)*WARP_IDLE_SPEED);
 		pThis->m_MorphInc = frame_increment*((1.0f/FRAME_FPS)*WARP_IDLE_SPEED);
 
 		CScene__DoSoundEffect(&GetApp()->m_Scene, 572, 1, &pThis->ah.ih, &pThis->ah.ih.m_vPos, 0) ;
@@ -1241,7 +1204,6 @@ void CGameSimpleInstance__AdvanceWarp(CGameSimpleInstance *pThis)
 		if (pThis->m_Time >= end)
 		{
 			pThis->m_wFlags &= ~SIMPLE_FLAG_VISIBLE;
-			//pThis->m_cFrame = 0;
 			pThis->m_Time = 0;
 		}
 	}
@@ -1300,7 +1262,6 @@ void CGameSimpleInstance__AdvanceWarp(CGameSimpleInstance *pThis)
 
 		t *= WARP_FRAMES/10.0f;
 
-		//pThis->m_cFrame += frame_increment*(1.0/FRAME_FPS)*t;
 		pThis->m_MorphInc = frame_increment*(1.0f/FRAME_FPS)*t;
 	}
 
@@ -1311,7 +1272,6 @@ void CGameSimpleInstance__AdvanceWarp(CGameSimpleInstance *pThis)
 #define MORPH_IDLE_SPEED		8
 void CGameSimpleInstance__AdvanceMorph(CGameSimpleInstance *pThis)
 {
-	//pThis->m_cFrame += frame_increment*((1.0/FRAME_FPS)*MORPH_IDLE_SPEED);
 	pThis->m_MorphInc = frame_increment*((1.0f/FRAME_FPS)*MORPH_IDLE_SPEED);
 }
 
@@ -1341,7 +1301,6 @@ void CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis)
 
 	nObjType = CInstanceHdr__TypeFlag(&pThis->ah.ih);
 
-	//CQuatern__ToMatrix(&pThis->m_qRot, mfFinal) ;
 	if (AI_IsPickup(nObjType))
 	{
 		CQuatern__ToMatrix(&GetApp()->m_Scene.m_qRotYPickup, mfFinal);
@@ -1354,7 +1313,6 @@ void CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis)
 	else
 	{
 		CMtxF__RotateY(mfFinal, pThis->m_RotAngle);
-//		CMtxF__RotateY(mfFinal, pThis->m_RotY);
 	}
 
 	CMtxF__PreMultScale(mfFinal, pThis->m_Scale, pThis->m_Scale, pThis->m_Scale) ;
@@ -1391,9 +1349,6 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 	DWORD				geometrySize;
 	void				*pbNodes;
 	int				nObjType;
-	//static DWORD	morphFrame = (DWORD) -1;
-	//static float	morphDist = 0;
-	//float				dist;
 
 	// Draw in "pickup key" cinema?
 	if (    pThis->ah.ih.m_pEA && (pThis->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA) 
@@ -1462,19 +1417,6 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 						nObjType = CInstanceHdr__TypeFlag(&pThis->ah.ih);
 						if (AI_IsWarp(nObjType) || AI_IsMorph(nObjType))
 						{
-/*
-							dist = fabs(pThis->ah.ih.m_vPos.x - GetApp()->m_vTCorners[0].x) + fabs(pThis->ah.ih.m_vPos.z - GetApp()->m_vTCorners[0].z);
-
-							// only morph for closest object
-							// there is only one copy of the model per object type
-							if ((frame_number != morphFrame) || (dist < morphDist))
-							{
-								morphFrame = frame_number;
-								morphDist = dist;
-
-								CGeometry__Morph(&pThis->m_Geometry, 0, pThis->m_cFrame);
-							}
-*/
 #ifdef PLATFORM_PORT
 							/* #19: m_MorphInc is written by Advance, which runs on logic ticks only, so it still holds the
 							 * LAST TICK's increment on a render-only present; CGeometry__MorphInc's once-per-update guard is
@@ -1582,7 +1524,6 @@ void				CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 																	CMtxF mfOrient);
 void				CGameObjectInstance__SendAllDoorEvents(CGameObjectInstance *pThis, CIndexedSet *pisAnim);
 void				CGameObjectInstance__RequestInitialAnimation(CGameObjectInstance *pThis);
-//CQuatern			CGameObjectInstance__GetHeadRotation(CGameObjectInstance *pThis);
 int				CGameObjectInstance__GetAnimType(CGameObjectInstance *pThis, int nAnimIndex);
 BOOL				CGameObjectInstance__IsAbsoluteAnim(CGameObjectInstance *pThis, int nAnimIndex);
 void				CGameObjectInstance__MoveToEndOfAbsoluteAnim(CGameObjectInstance *pThis, CGameAnimateState *pasAnim);
@@ -1630,8 +1571,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 		vPos.z = -vPos.z;
 	vPos.y = ((short)ORDERBYTES(pSource->m_nPosY))*(EFFICIENT_Y_ACCURACY*SCALING_FACTOR);	/* PORT: big-endian short */
 
-	//CVector3__Clamp(&vPos, WORLD_LIMIT);
-
 	pThis->m_Bounds.m_vMin.x = vPos.x + pSource->m_nMinX*SCALING_FACTOR;
 	pThis->m_Bounds.m_vMin.y = vPos.y + pSource->m_nMinY*SCALING_FACTOR;
 	pThis->m_Bounds.m_vMin.z = vPos.z + pSource->m_nMinZ*SCALING_FACTOR;
@@ -1655,7 +1594,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 	CMtxF__PreMultScale(mfRotate, scale, scale, scale) ;
 	CMtxF__PostMultTranslate(mfRotate, vPos.x, vPos.y, vPos.z);
 	CMtxF__ToMtx(mfRotate, pThis->m_mOrientation);
-	//CMtxF__ToMtxPostMultTranslate(mfRotate, &(pThis->m_mOrientation), vPos.x, vPos.y, vPos.z);
 	}
 
 
@@ -1673,20 +1611,6 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 #endif
 }
 
-/*
-typedef struct CROMStaticInstance_t
-{
-	WORD				m_nObjType,
-						m_nCurrentRegion,
-						m_nVariation,
-						m_wFlags;
-   CVector3       m_vPos,
-						m_vScale;
-	SF					m_BoundsMinX, m_BoundsMinY, m_BoundsMinZ,
-						m_BoundsMaxX, m_BoundsMaxY, m_BoundsMaxZ;
-	signed char		m_RotX, m_RotY, m_RotZ, m_RotT;
-} CROMStaticInstance;
-*/
 void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, CROMStaticInstance *pSource,
 																	 ROMAddress *rpObjectAddress,
 																	 CGameRegion Regions[], CEnemyAttributes Variations[])
@@ -1729,11 +1653,9 @@ void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, 
 	CQuatern__ToMatrix(&qRot, mfRotate);
 	CMtxF__PreMultScale(mfRotate, vScale.x, vScale.y, vScale.z);
 
-	//CVector3__Clamp(&pSource->m_vPos, WORLD_LIMIT);
 	CMtxF__PostMultTranslate(mfRotate, vPos.x, vPos.y, vPos.z);
 
 	CMtxF__ToMtx(mfRotate, pThis->m_mOrientation);
-	//CMtxF__ToMtxPostMultTranslate(mfRotate, &(pThis->m_mOrientation), vPos.x, vPos.y, vPos.z);
 
 
 	pThis->ih.m_vPos = vPos;
@@ -1946,9 +1868,6 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 																	 CGameRegion Regions[], CEnemyAttributes Variations[])
 {
 	float groundHeight;
-	//int ObjectType;
-
-	//pThis->ah.m_vPrevBackoff.x = pThis->ah.m_vPrevBackoff.y = pThis->ah.m_vPrevBackoff.z = 0;
 
 	pThis->ah.ih.m_Type		= I_ANIMATED;
 	pThis->ah.ih.m_nObjType	= ORDERBYTES(pSource->m_nObjType);
@@ -1988,9 +1907,6 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 #else
    pThis->m_vScale 			= ORDERBYTES(pSource->m_vScale);
 #endif
-   //pThis->m_pceObjectIndex = NULL;
-	//pThis->m_pceAnimsHeader = pThis->m_pceAnimsIndex = NULL;
-	//pThis->m_pCache = NULL;
 	pThis->m_nAnims = 0;
 	pThis->m_BlendStart = pThis->m_BlendFinish = 0;
 
@@ -2003,7 +1919,6 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 	pThis->ah.m_vVelocity.x = pThis->ah.m_vVelocity.y = pThis->ah.m_vVelocity.z = 0;
 	CQuatern__Identity(&pThis->m_qGround);
 	CQuatern__Identity(&pThis->m_qShadow);
-	//pThis->m_ShadowIntensity = 1;
 
 	CGameObjectInstance__SetDesiredAnim(pThis, 0);
 	CGameObjectInstance__SetNotBlending(pThis);
@@ -2042,7 +1957,6 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 	pThis->m_ActiveSwooshes = FALSE ;
 
 	pThis->m_nTypeFlag = ORDERBYTES(pSource->m_nTypeFlag);	/* PORT: big-endian WORD */
-	//ObjectType = CScene__GetObjectTypeFlag(&GetApp()->m_Scene, pThis->ah.ih.m_nObjType) ;
 	CAIDynamic__SetMeltTiming(&pThis->m_AI, pThis->ah.ih.m_pEA, pThis->m_nTypeFlag);
 
 	// Special case setups
@@ -2138,8 +2052,6 @@ int CGameObjectInstance__LookupAIAnimType(CGameObjectInstance *pThis, int nType)
 	void				*pbAnimTypes;
 	DWORD				*animTypes;
 	int				nAnims, nIndex;
-//						nFirst, nLast;
-//	static int		nPlace = 0;
 
 	if (!pThis->m_rpObjectInfo)
 		return -1;
@@ -2166,11 +2078,6 @@ int CGameObjectInstance__LookupAIAnimType(CGameObjectInstance *pThis, int nType)
 	nAnims = CUnindexedSet__GetBlockCount(&usAnimTypes);
 
 	nIndex = BinarySearch(animTypes, nAnims, nType);
-
-//	if (BinaryRange(animTypes, nAnims, nType, &nFirst, &nLast))
-//		nIndex = nFirst + (nPlace++)%(nLast+1 - nFirst);
-//	else
-//		nIndex = -1;
 
 	CIndexedSet__Destruct(&isObjectInfo);
 	CUnindexedSet__Destruct(&usAnimTypes);
@@ -2200,12 +2107,6 @@ int CGameObjectInstance__GetRandomAnimIndex(CGameObjectInstance *pThis, int nIte
 	nMatches = 0;
 	for (cItem=0; cItem<nItems; cItem++)
 	{
-//		if (!		(		(pThis->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDOVIOLENTDEATH)
-//						&&	(		(AITypes[cItem] == AI_ANIM_DEATH_VIOLENT)
-//								||	(AITypes[cItem] == AI_ANIM_DEATH_VIOLENTLESSCHANCE)
-//								||	(AITypes[cItem] == AI_ANIM_DEATH_VIOLENT2LESSCHANCE)
-//								||	(AITypes[cItem] == AI_ANIM_DEATH_VIOLENT2) ) ) )
-//		{
 			nIndex = CGameObjectInstance__LookupAIAnimType(pThis, AITypes[cItem]);
 			if (nIndex != -1)
 			{
@@ -2216,7 +2117,6 @@ int CGameObjectInstance__GetRandomAnimIndex(CGameObjectInstance *pThis, int nIte
 				nMatches++;
 				totalWeight += Weights[cItem];
 			}
-//		}
 	}
 
 	if (!totalWeight)
@@ -2307,14 +2207,12 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 	CMtxF			mfBoundsOrient ;
 	CMtxF			mfTemp1, mfTemp2;
 
-//					mfAimRot, mfNPivot, mfPivot, mfView, mfAim;
 	CQuatern    qRotY,
 					qTemp1, qTemp2;
 	CVector3		vWeaponOffset,
 //					vRotateAxis,
 					vCorners[8];
 
-	//float			groundHeight;
 	int			c;
 	float			u, u2, ys, xzs;
 
@@ -2410,8 +2308,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 												 FALSE);
 
 	pBounds = (CROMBounds*) CIndexedSet__GetBlock(&isObjectInfo, CART_OBJECTINFO_bounds);
-
-	//CROMBounds__Print(pBounds);
 
 	{
 #ifdef PLATFORM_PORT
@@ -2793,21 +2689,6 @@ void CGameObjectInstance__MoveToEndOfAbsoluteAnim(CGameObjectInstance *pThis, CG
 	CIndexedSet__Destruct(&isAnim);
 }
 
-/*
-#define JERK_FRAMES	3
-void CGameObjectInstance__Jerk(CGameObjectInstance *pThis)
-{
-	float fraction;
-
-	fraction = pThis->m_asCurrent.m_cFrame - ((int) pThis->m_asCurrent.m_cFrame);
-
-	pThis->m_asCurrent.m_cFrame = max(fraction + 1, pThis->m_asCurrent.m_cFrame - JERK_FRAMES);
-
-	if (CGameObjectInstance__IsBlending(pThis))
-		pThis->m_asBlend.m_cFrame = max(fraction + 1, pThis->m_asBlend.m_cFrame - JERK_FRAMES);
-}
-*/
-
 CCollisionInfo2* CGameObjectInstance__GetCollisionInfo(CGameObjectInstance *pThis)
 {
 	CCollisionInfo2	*pCI;
@@ -2840,16 +2721,6 @@ CCollisionInfo2* CGameObjectInstance__GetCollisionInfo(CGameObjectInstance *pThi
 	if (pThis->m_pBoss)
 	{
 		pCI = &pThis->m_pBoss->m_CollisionInfo;
-
-
-// NEEDS TO BE WORKED INTO BOSS COLLISION INFO STRUCT
-//	// Allow TRex to get off elevator at beginning of level
-//	// and Humvee to enter arena at beginning of level
-//	if ((pThis->m_pBoss) && (pThis->m_pBoss->m_ModeFlags & BF_ENTER_MODE))
-//	{
-//		climber = TRUE ;
-//		climbDown = TRUE ;
-//	}
 	}
 	else if (pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_NOWALLCOLLISION)
 	{
@@ -2872,9 +2743,6 @@ CCollisionInfo2* CGameObjectInstance__GetCollisionInfo(CGameObjectInstance *pThi
 				}
 				else
 				{
-//					if (CGameObjectInstance__TypeFlag(pThis) == AI_OBJECT_CHARACTER_SLUDGEBOY)
-//						pCI = &ci_underwater_walk_character;
-//					else
 					pCI = &ci_underwater_character;
 				}
 			}
@@ -3006,7 +2874,6 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 	   	else
 	   	{
 				u = pThis->m_BlendPos / ((pThis->m_BlendLength)+frame_increment);
-				//pThis->m_uBlender = GetCosineBlender(u);
 				pThis->m_uBlender = GetHermiteBlender(pThis->m_BlendStart, pThis->m_BlendFinish, u);
 
 				CGameAnimateState__Advance(&pThis->m_asBlend);
@@ -3117,12 +2984,9 @@ void CGameObjectInstance__Advance(CGameObjectInstance *pThis)
 		{
 			qNewGround = CInstanceHdr__GetGroundRotation(&pThis->ah.ih);
 
-			//if (!(pThis->m_dwFlags & ANIM_INSTANCE_NEAREDGE))
-			//{
 			CQuatern__Blend(&pThis->m_qShadow,
 								 min(1, NEWSHADOWROT_FACTOR*frame_increment),
 								 &pThis->m_qShadow, &qNewGround);
-			//}
 
 
 			nearWater = FALSE;
@@ -3248,7 +3112,6 @@ CQuatern CGameObjectInstance__GetNodeRot(CIndexedSet *pisAnim, int nNode, int nF
 
 		CUnindexedSet__Destruct(&usInitialOrients);
 
-		//return initialOrients[nNode].m_qRot;
 		pInit = &initialOrients[nNode];
 
 		qRot.x = INT162FLOAT(pInit->m_RotX, 1);
@@ -3271,7 +3134,6 @@ CQuatern CGameObjectInstance__GetNodeRot(CIndexedSet *pisAnim, int nNode, int nF
 		CUnindexedSet__Destruct(usRotSets);
 		CUnindexedSet__Destruct(&usRotFrames);
 
-		//return pRotFrames[nFrame].m_qRot;
 		pFrame = &pRotFrames[nFrame];
 
 		qRot.x = INT162FLOAT(pFrame->x, 1);
@@ -3374,18 +3236,6 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 	}
 
 
-/*
-	// collision offset based on root node movement (z axis up and down in 3ds space)
-	pThis->ah.ih.m_CollisionHeightOffset = vBlendPos.z*pThis->m_vScale.y;
-
-	if (pThis->m_AI.m_Health > 0)
-		pThis->ah.ih.m_CollisionHeightOffset -= pThis->ah.ih.m_pEA->m_CollisionHeight/2;
-	else
-		pThis->ah.ih.m_CollisionHeightOffset -= pThis->ah.ih.m_pEA->m_DeadHeight/2;
-
-	if ((pThis->ah.ih.m_CollisionHeightOffset < 0) && (CInstanceHdr__IsOnGround(&pThis->ah.ih)))
-		pThis->ah.ih.m_CollisionHeightOffset = 0;
-*/
 	// collision offset based on root node movement (z axis up and down in 3ds space)
 	pThis->ah.ih.m_CollisionHeightOffset = vBlendPos.z*pThis->m_vScale.y;
 	pThis->ah.ih.m_CollisionHeightOffset -= pThis->ah.ih.m_pEA->m_CollisionHeight*(3.0f/5.0f);
@@ -3428,39 +3278,9 @@ void CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis)
 	vA = max(0, frame_increment - fraction);
 	vB = min(frame_increment, fraction);
 
-	//TRACE4("vA:%f, vB:%f inc:%f, frac:%f\r\n", vA, vB, frame_increment, fraction);
-
-	//finalRotBlend = (vA * (rotBlend - lastRotBlend)) + (vB * (nextRotBlend - nextLastRotBlend));
 	finalRotBlend = vA*RotDifference(rotBlend, lastRotBlend) + vB*RotDifference(nextRotBlend, nextLastRotBlend);
 	pThis->m_RotY -= finalRotBlend;
 	NormalizeRotation(&pThis->m_RotY);
-
-// DIDN'T WORK!
-/*
-	// prevent snapping
-	if (blending)
-	{
-		if (CGameObjectInstance__IsFirstBlendFrame(pThis))
-		{
-			CGameObjectInstance__SetNotFirstBlendFrame(pThis);
-
-			// decide to blend to right or to left
-			if (RotDifference(INT162FLOAT(pBRotYs[frameB], ANGLE_PI), INT162FLOAT(pCRotYs[frameC], ANGLE_PI)) > 0)
-				CGameObjectInstance__SetBlendingToRight(pThis);
-			else
-				CGameObjectInstance__SetNotBlendingToRight(pThis);
-		}
-
-		if ((RotDifference(pThis->m_RotY, INT162FLOAT(pCRotYs[frameC], ANGLE_PI)) > 0) ^ (CGameObjectInstance__IsBlendingToRight(pThis) != 0))
-		{
-			// do 180 flip if it's blending the wrong way
-			if (pThis->m_RotY > 0)
-				pThis->m_RotY -= ANGLE_PI;
-			else
-				pThis->m_RotY += ANGLE_PI;
-		}
-	}
-*/
 
 	// don't accumulate Y axis
 	// use Y for Z to switch from 3D Studio coordinate system
@@ -3541,8 +3361,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 		case AI_OBJECT_DEVICE_DOOR:
 			// no AI -- all handled by events
 			// for now, use random for testing
-			//if (CGameObjectInstance__IsCycleCompleted(pThis))
-			//	CGameObjectInstance__SetDesiredAnim(pThis, RANDOM(pThis->m_nAnims));
 			DoorAI_Advance(pThis);
 			break;
 		case AI_OBJECT_DEVICE_ACTION:
@@ -3564,9 +3382,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 		case AI_OBJECT_DEVICE_WALL:
 			WallAI_Advance(pThis);
 			break;
-//		case AI_OBJECT_DEVICE_SPINDOOR:
-//			SpinDoorAI_Advance(pThis);
-//			break;
 		case AI_OBJECT_DEVICE_LASER:
 			LaserAI_Advance(pThis);
 			break;
@@ -3653,7 +3468,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 
 // TEMP S.B.
 			if ((GetApp()->m_bPause) && (!pThis->m_pBoss))
-//			if (1)
 			{
 				CGameObjectInstance__PauseAI(pThis);
 			}
@@ -3671,7 +3485,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 	}
 
 	// Update head tracking
-	//AI_PerformHeadTracking(pThis) ;
 }
 
 
@@ -3710,7 +3523,6 @@ void CGameObjectInstance__PauseAI(CGameObjectInstance *pThis)
 				picked = CGameObjectInstance__GetRandomAnimIndex(pThis, 1, waterAnimTypes, waterAnimWeights, NULL);
 
 			AI_SetDesiredAnimByIndex(pThis, picked, FALSE);
-//			AI_SetDesiredAnimByIndex(pThis, AI_ANIM_IDLE, FALSE);
 		}
 	}
 }
@@ -3821,11 +3633,6 @@ void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 					break;
 			}
 
-//			rmonPrintf("xyz %f,%f,%f\r\n",
-//						  pEvent->m_vOffset.x/SCALING_FACTOR,
-//						  pEvent->m_vOffset.y/SCALING_FACTOR,
-//						  pEvent->m_vOffset.z/SCALING_FACTOR) ;
-
 			AI_Event_Dispatcher(&pThis->ah.ih, &pThis->ah.ih,
 									  pEvent->m_nEvent, AI_SPECIES_ALL,
 									  vWorld, pEvent->m_Value);
@@ -3903,29 +3710,15 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		if (!pmShadow)
 			return;
 
-		//if (pThis->m_dwFlags & ANIM_INSTANCE_NEAREDGE)
-		//	groundHeight = pThis->ah.ih.m_vPos.y;
-		//else
-		//groundHeight = CInstanceHdr__GetGroundHeight(&pThis->ah.ih);
 		groundHeight = CGameRegion__GetGroundHeight(pThis->ah.ih.m_pCurrentRegion,
 																  pThis->ah.ih.m_vPos.x + pvOffset->x,
 																  pThis->ah.ih.m_vPos.z + pvOffset->z);
-		//rmonPrintf("groundHeight:%f\n", groundHeight);
 
 
 		height = pThis->ah.ih.m_vPos.y + pThis->ah.ih.m_CollisionHeightOffset - groundHeight;
 		radius = max(0, min(pThis->ah.ih.m_pEA->m_CollisionRadius, pThis->ah.ih.m_pEA->m_CollisionRadius - height*0.1f));
 
 		// raise shadow a bit above ground to avoid problems
-		//if (pThis->m_dwFlags & ANIM_INSTANCE_NEAREDGE)
-		//{
-		//	raise = 0;
-		//
-		//	// TEMP
-		//	raise += 0.5;
-		//}
-		//else
-		//{
 		if (isPlayer)
 		{
 			raise = 1.5f*SCALING_FACTOR;
@@ -3936,7 +3729,6 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 			raise = 0;
 			radius *= 0.7f;
 		}
-		//}
 
 		vTranslate.x = pThis->ah.ih.m_vPos.x + pvOffset->x;
 		vTranslate.z = pThis->ah.ih.m_vPos.z + pvOffset->z;
@@ -3952,7 +3744,6 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		if (pThis->m_AI.m_cRegenerateAppearance)
 			shadowTransparency = (BYTE) max(0, min(255, (1 - pThis->m_AI.m_cRegenerateAppearance/APPEARANCE_LENGTH)*(200 - height*(isPlayer ? (9/SCALING_FACTOR) : (12.5f/SCALING_FACTOR)))));
 		else
-			//shadowTransparency = (BYTE) max(0, min(255, (1 - pThis->m_cMelt/MELT_LENGTH)*(200 - height*(isPlayer ? (9/SCALING_FACTOR) : (12.5/SCALING_FACTOR)))));
 			shadowTransparency = (BYTE) max(0, min(255, (1 - pThis->m_cMelt/MELT_LENGTH)*(200 - height*(12.5f/SCALING_FACTOR))));
 
 
@@ -4034,8 +3825,6 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 
 		if (pThis->m_asCurrent.m_pceAnim)
 		{
-			//ASSERT(pThis->m_asCurrent.m_pceAnim);
-
 			// This function in "cinecam.cpp"
 			frame_increment *= CGameObjectInstance__AnimSpeedScaler(pThis) ;
 			HWI_ZONE_BEGIN(adv);
@@ -4115,23 +3904,6 @@ void CROMNodeIndex__TakeFromShorts(CROMNodeIndex *pThis,
 // CRotFrame
 /////////////////////////////////////////////////////////////////////////////
 
-/*
-#ifdef WIN32
-void CRotFrame__TakeFromQuaternion(CRotFrame *pThis, CQuaternion *pSource)
-{
-   CQuaternion qRot = ORDERBYTES(*pSource);
-
-   float x, y, z, t;
-   qRot.GetValues(&x, &y, &z, &t);
-
-   pThis->m_qRot.x = x;
-   pThis->m_qRot.y = y;
-   pThis->m_qRot.z = z;
-   pThis->m_qRot.t = t;
-}
-#endif
-*/
-
 // CTranslationOffset
 /////////////////////////////////////////////////////////////////////////////
 
@@ -4197,26 +3969,6 @@ void CGameSection__TakeFromRomSection(CGameSection *pThis, CROMSection *pSource,
 /////////////////////////////////////////////////////////////////////////////
 
 /////////////////////////////////////////////////////////////////////////////
-
-/*
-BOOL CGameRegion__IsLedge(CGameRegion *pThis)
-{
-	CVector3		vNormal, vUp;
-	float			dot;
-
-	if (!pThis)
-		return FALSE;
-
-	vNormal = CGameRegion__GetGroundUnitNormal(pThis);
-
-	vUp.x = 0;
-	vUp.y = 1;
-	vUp.z = 0;
-
-	dot = CVector3__Dot(&vNormal, &vUp);
-	return (dot <= ANGLE_LEDGE_COSINE);
-}
-*/
 
 // does no floor or ceiling testing
 BOOL CGameRegion__InRegion(CGameRegion *pThis, float X, float Z)
@@ -4335,1903 +4087,6 @@ CGameRegion* CGameRegion__FindNextLowerRegion(CGameRegion *pThis, CVector3 vPos)
 	return pDesired;
 }
 
-/*
-CGameRegion* CGameRegion__CanEnter(CGameRegion *pCurrent, CVector3 *pvCurrent, float CompareHeight, float RotY,
-											  int nDesiredEdge, CVector3 *pvDesired,
-											  BOOL MoveUpLedges, BOOL MoveDownLedges, BOOL EnterWater, BOOL ExitWater,
-											  struct CCollisionInfo_t *pCI)
-{
-	CGameRegion		*pDesired;
-	CROMRegionSet	*pDesiredRegionSet,
-						*pCurrentRegionSet;
-
-//						*regions, *pRegion;
-	float				currentHeight,
-						desiredHeight,
-//						groundHeight,
-//						distance, closestDistance,
-						edgeAngle, dt;
-	int				cEdge;
-//						cRegion, nRegions;
-	BOOL				found;
-//	CIndexedSet		isCollision;
-//	CUnindexedSet	usRegions;
-//	void				*pbRegions;
-	CVector3			vNextLower;
-
-	ASSERT(pCurrent);
-
-	pDesired = pCurrent->m_pNeighbors[nDesiredEdge];
-	if (!pDesired)
-		return NULL;
-
-	if (pCurrent->m_wFlags & REGFLAG_BRIDGE)
-	{
-		// if pDesired is linked back to pCurrent, this is a normal
-		// transition -- otherwise, the instance went off the edge of
-		// a bridge
-
-		found = FALSE;
-		for (cEdge=0; cEdge<3; cEdge++)
-		{
-			if (pDesired->m_pNeighbors[cEdge] == pCurrent)
-			{
-				found = TRUE;
-				break;
-			}
-		}
-
-		if (!found)
-		{
-			// this is a bridge transition
-			// first, see if pvCurrent is within pDesired
-
-			if (!CGameRegion__InRegion(pDesired, pvCurrent->x, pvCurrent->z))
-			{
-				// missed with guess
-				// search all regions
-
-				vNextLower.x = pvCurrent->x;
-				vNextLower.y = CompareHeight;
-				vNextLower.z = pvCurrent->z;
-
-				pDesired = CGameRegion__FindNextLowerRegion(pCurrent, vNextLower);
-				if (!pDesired)
-					return NULL;
-			}
-		}
-	}
-
-	// WHY SPECIAL CASE THIS -- WHAT'S WRONG WITH RESTRICTED AREAS?
-	// Used to keep TREX out of big life area
-	if ((pCI->m_dwFlags & COLLISIONFLAG_AVOIDPRESSUREPLATE) &&
-		 ((pDesired->m_wFlags & REGFLAG_PRESSUREPLATE) ||
-		  (pDesired->m_wFlags & REGFLAG_PRESSUREPLATENEEDSCOLLISION)))
-		return NULL;
-
-
-	// keep bad guys out of trouble
-	if (		(pDesired->m_wFlags & REGFLAG_RESTRICTEDAREA)
-			&& !(pCI->m_dwFlags & COLLISIONFLAG_CANENTERRESTRICTEDAREA) )
-	{
-		return NULL;
-	}
-
-	// need to know if this is shallow water
-	pDesiredRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pDesired);
-	pCurrentRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pCurrent);
-
-	// allowed to exit water ?
-	if (		!ExitWater
-
-			&& !(		(pDesired->m_wFlags & REGFLAG_HASWATER)
-					&&	(!(pDesiredRegionSet->m_dwFlags & REGFLAG_SHALLOWWATER)) )
-
-			&& (		(pCurrent->m_wFlags & REGFLAG_HASWATER)
-					&&	(!(pCurrentRegionSet->m_dwFlags & REGFLAG_SHALLOWWATER)) ) )
-	{
-		return NULL;
-	}
-
-	// avoid water
-	if (		!EnterWater
-
-			&& (		(pDesired->m_wFlags & REGFLAG_HASWATER)
-					&&	(!(pDesiredRegionSet->m_dwFlags & REGFLAG_SHALLOWWATER)) )
-
-			&& !(		(pCurrent->m_wFlags & REGFLAG_HASWATER)
-					&&	(!(pCurrentRegionSet->m_dwFlags & REGFLAG_SHALLOWWATER)) ) )
-	{
-		return NULL;
-	}
-
-	// need to be ducking to enter ducking area
-	if (		(pDesired->m_wFlags & REGFLAG_DUCK)
-			&&	!(pCI->m_dwFlags & COLLISIONFLAG_DUCKING) )
-	{
-		return NULL;
-	}
-
-	// can't enter closed door
-//	if (		!(pCI->m_dwFlags & COLLISIONFLAG_MOVETHROUGHDOORS)
-//			&&	(pDesired->m_wFlags & REGFLAG_DOOR) && !(pCurrent->m_wFlags & REGFLAG_DOOR)
-//			&& !(pDesired->m_wFlags & REGFLAG_OPENDOOR) )
-//	{
-//		return NULL;
-//	}
-
-	// S.B. 11/30/96 - fixes walk through door on mantis level
-	// Can't enter closed door
-	if (		!(pCI->m_dwFlags & COLLISIONFLAG_MOVETHROUGHDOORS)
-			&&	(pDesired->m_wFlags & REGFLAG_DOOR)
-			&& !(pDesired->m_wFlags & REGFLAG_OPENDOOR) )
-	{
-		return NULL;
-	}
-
-
-	// bump in to wall above ceiling
-	if ((pDesired->m_wFlags & REGFLAG_CEILING) && !(pCurrent->m_wFlags & REGFLAG_CEILING))
-		if (pvCurrent->y > CGameRegion__GetCeilingHeight(pDesired, pvCurrent->x, pvCurrent->z))
-			return NULL;
-
-	if (pCI->m_dwFlags & COLLISIONFLAG_CLIFFONLY)
-	{
-		if (CGameRegion__IsCliff(pDesired))
-			return pDesired;
-		else
-			return NULL;
-	}
-
-	// stay on climbable portion of cliff
-	if (		(pCI->m_dwFlags & COLLISIONFLAG_CANCLIMBCLIMBABLE)
-			&& CGameRegion__IsCliff(pCurrent)
-			&& CGameRegion__IsCliff(pDesired)
-			&& (pCurrent->m_wFlags & REGFLAG_CLIMBABLE)
-			&& !(pDesired->m_wFlags & REGFLAG_CLIMBABLE) )
-	{
-		currentHeight = CGameRegion__GetGroundHeight(pCurrent, pvCurrent->x, pvCurrent->z);
-		if (CompareHeight < (currentHeight + 0.1f*SCALING_FACTOR))
-			return NULL;
-	}
-
-	if (CGameRegion__IsCliff(pDesired))
-	{
-		if ((pDesired->m_wFlags & REGFLAG_CLIMBABLE) && (pCI->m_dwFlags & COLLISIONFLAG_CANCLIMBCLIMBABLE))
-		{
-			// test angle
-			edgeAngle = CGameRegion__GetEdgeAngle(pCurrent, nDesiredEdge);
-			edgeAngle += ANGLE_PI;
-			NormalizeRotation(&edgeAngle);
-
-			dt = RotDifference(edgeAngle, RotY);
-
-#define ALLOW_CLIMB_ANGLE	ANGLE_DTOR(40)
-
-			if (fabs(dt) <= ALLOW_CLIMB_ANGLE)
-				MoveUpLedges = TRUE;
-		}
-
-		if (MoveUpLedges && MoveDownLedges)
-			return pDesired;
-
-		currentHeight = CGameRegion__GetGroundHeight(pCurrent, pvCurrent->x, pvCurrent->z);
-		desiredHeight = CGameRegion__GetGroundHeight(pDesired, pvDesired->x, pvDesired->z);
-
-		if (desiredHeight > currentHeight)
-		{
-			if (MoveUpLedges)
-			{
-				return pDesired;
-			}
-			else
-			{
-				CompareHeight += 0.1f*SCALING_FACTOR;
-
-				return (		(CompareHeight > pDesired->m_pCorners[0]->m_vCorner.y)
-							&& (CompareHeight > pDesired->m_pCorners[1]->m_vCorner.y)
-							&& (CompareHeight > pDesired->m_pCorners[2]->m_vCorner.y)) ? pDesired : NULL;
-			}
-		}
-		else
-		{
-			return MoveDownLedges ? pDesired : NULL;
-		}
-	}
-	else
-	{
-		return pDesired;
-	}
-}
-
-void CCollisionInfo__SetPlayerDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= GRAVITY_ACCELERATION;
-	pThis->m_BounceReturnEnergy	= 0;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_CANCLIMBCLIMBABLE | COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_PREVENTOSC | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_PICKUPCOLLISION | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetNoCollisionAtAllDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_NOCOLLISION;
-	pThis->m_InstanceBehavior		= INSTANCE_NOCOLLISION;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_NOFLOORCOLLISION;
-}
-
-void CCollisionInfo__SetPlayerUnderwaterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= GRAVITY_WATER_ACCELERATION;
-	pThis->m_BounceReturnEnergy	= 0;
-	pThis->m_GroundFriction			= 0.9f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0.08f;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_PREVENTOSC | COLLISIONFLAG_NOGROUNDMOVEMENT | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_PICKUPCOLLISION | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetPlayerAntiGravDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0;
-	pThis->m_GroundFriction			= 0.9f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_PREVENTOSC | COLLISIONFLAG_NOGROUNDMOVEMENT | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_PICKUPCOLLISION | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetPlayerOnWaterSurfaceDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0;
-	pThis->m_GroundFriction			= 0.9f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_CANCLIMBCLIMBABLE | COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_PREVENTOSC | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_PICKUPCOLLISION | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetCharacterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDEBOUNCE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= GRAVITY_ACCELERATION;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetFlyingCharacterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDEBOUNCE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetClimbingCharacterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDEBOUNCE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= GRAVITY_ACCELERATION;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_CANCLIMB | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetPlayerClimbingSideStepCharacterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_STICK;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0;
-	pThis->m_GroundFriction			= 0;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_CANCLIMBCLIMBABLE | COLLISIONFLAG_IGNOREDEAD | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_PREVENTOSC | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_PICKUPCOLLISION | COLLISIONFLAG_STICKTOGROUND | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetUnderwaterCharacterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetUnderwaterCharacterDeadDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= GRAVITY_WATER_ACCELERATION/4;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0.04f;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetUnderwaterCharacterFloatDeadDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;//-(GRAVITY_WATER_ACCELERATION/9.0f);
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0.04f;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetUnderwaterClimbingCharacterDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_SLIDE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0.3f;
-	pThis->m_GroundFriction			= 0.7f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_CANCLIMB | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_WATERCOLLISION;
-}
-
-void CCollisionInfo__SetParticleDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_BOUNCE;
-	pThis->m_InstanceBehavior		= INSTANCE_STICK;
-	pThis->m_GravityAcceleration	= GRAVITY_EARTH/10;
-	pThis->m_BounceReturnEnergy	= 17.0f/24.0f;
-	pThis->m_GroundFriction			= 0.1f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_BOUNCEOFFGROUND | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetPickupDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_BOUNCE;
-	pThis->m_InstanceBehavior		= INSTANCE_SLIDE;
-	pThis->m_GravityAcceleration	= GRAVITY_EARTH/4;
-	pThis->m_BounceReturnEnergy	= 0.5f;
-	pThis->m_GroundFriction			= 0.4f;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_UPDATEVELOCITY | COLLISIONFLAG_USEWALLRADIUS | COLLISIONFLAG_BOUNCEOFFGROUND | COLLISIONFLAG_WATERCOLLISION | COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetMovementTestDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_STICK;
-	pThis->m_InstanceBehavior		= INSTANCE_STICK;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 1;
-	pThis->m_GroundFriction			= 0;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_NOHILLSLOWDOWN;
-}
-
-void CCollisionInfo__SetRayCastDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_STICK;
-	pThis->m_InstanceBehavior		= INSTANCE_NOCOLLISION;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 0;
-	pThis->m_GroundFriction			= 0;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_CANENTERRESTRICTEDAREA;
-}
-
-void CCollisionInfo__SetNearRegionTestDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_STICK;
-	pThis->m_InstanceBehavior		= INSTANCE_NOCOLLISION;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 1;
-	pThis->m_GroundFriction			= 0;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_NOHILLSLOWDOWN | COLLISIONFLAG_MOVETHROUGHDOORS | COLLISIONFLAG_CANENTERRESTRICTEDAREA | COLLISIONFLAG_NOFLOORCOLLISION;
-}
-
-void CCollisionInfo__SetNoWaterMovementTestDefaults(CCollisionInfo *pThis)
-{
-	pThis->m_WallBehavior			= WALL_STICK;
-	pThis->m_InstanceBehavior		= INSTANCE_STICK;
-	pThis->m_GravityAcceleration	= 0;
-	pThis->m_BounceReturnEnergy	= 1;
-	pThis->m_GroundFriction			= 0;
-	pThis->m_AirFriction				= 0;
-	pThis->m_WaterFriction			= 0;
-	pThis->m_dwFlags					= COLLISIONFLAG_NOHILLSLOWDOWN;
-}
-
-void CCollisionInfo__ClearCollision(CCollisionInfo *pThis)
-{
-	pThis->m_WallCollision = FALSE;
-	pThis->m_pInstanceCollision = NULL;
-	pThis->m_GroundCollision = GROUNDCOLLISION_NONE;
-	pThis->m_WaterCollision = FALSE;
-}
-
-// returns TRUE for a collision
-// on exit, *ppCurrentRegion contains pointer to new region
-// and *pvCurrentPos contains position after collision
-// (will be equal to vDesiredPos if no collision)
-#define COLLISION_MAX_ITERATIONS		100
-#define TRACK_GROUND_HEIGHT			(0.1f*SCALING_FACTOR)
-BOOL CAnimInstanceHdr__Collision(CAnimInstanceHdr *pThis,
-											CGameRegion **ppCurrentRegion,
-											CVector3 *pvCurrentPos,
-											CVector3 vDesiredPos,
-											CCollisionInfo *pCI,
-											BOOL ClimbUp, BOOL ClimbDown, BOOL EnterWater, BOOL ExitWater)
-{
-	int						iterations,
-								bouncesLeft,
-								cEdge, nLast, nSmallest;
-	float						remain,
-								uphillCosine, prevUphillCosine,
-								friction,
-								gravity,
-								groundHeight, ceilingHeight,
-								t, minT, groundT, waterT, ceilingT, minGroundCeilingT,
-								deltaX, deltaZ,
-								normalX, normalZ,
-								dotNormalDelta,
-								collisionEdgeDeltaX, collisionEdgeDeltaZ,
-								closestWallDeltaX, closestWallDeltaZ,
-								closestInstDeltaX, closestInstDeltaZ,
-								magEdge,
-								unitEdgeX, unitEdgeZ,
-								velocityDotEdge, deltaDotEdge,
-								magVelocitySquared, magVelocity, newMagVelocity,
-								headHeight,
-								rotY;
-	BOOL						regionChanged, desiredChanged,
-								startedOnGround, movingAlongGround,
-								collided, underWater,
-								isPlayer,
-								slide,
-								ceilingCollision;
-	CVector3					vStartPos,
-								vVelocity,
-								vSlide,
-								vUseDesired,
-								vInstCollisionDesiredPos,
-								vGroundNormal,
-								vCorner, vNextCorner,
-								vWallNormal,
-								vPickupPos;
-	CGameRegion				*pSmallest;
-	CROMRegionSet			*pRegionSet;
-	DWORD						prevInstanceBehavior;
-	CGameObjectInstance	*pAnim;
-	CInstanceHdr			*pPickup;
-
-
-#if 0
-	// Call Steve's collision
-	CVector3__MultScaler(&vVelocity, &pThis->m_vVelocity, frame_increment) ;
-	CVector3__Add(&vVelocity, &vVelocity, &vDesiredPos) ;
-	CVector3__Subtract(&vVelocity, &vVelocity, pvCurrentPos) ;
-	return CAnimInstanceHdr__Collision2(pThis,
-										  ppCurrentRegion,
-										  pvCurrentPos,
-										  vVelocity,
-										  pCI,
-										  ClimbUp, ClimbDown, EnterWater, ExitWater, TRUE) ;
-#endif
-
-
-	//rmonPrintf("climbUp:%d, climbDown:%d\n", ClimbUp, ClimbDown);
-	//rmonPrintf("gravity = %f\n", pCI->m_GravityAcceleration);
-
-	// reset collision output
-	CCollisionInfo__ClearCollision(pCI);
-
-	if (pThis->ih.m_Type == I_ANIMATED)
-	{
-		pAnim = (CGameObjectInstance*) pThis;
-		rotY = pAnim->m_RotY;
-	}
-	else
-	{
-		pAnim = NULL;
-		rotY = 0;
-	}
-
-	isPlayer = ( pAnim == CEngineApp__GetPlayer(GetApp()) );
-
-//	if (isPlayer)
-//		osSyncPrintf("frame:%d\n", game_frame_number) ;
-
-	// hold on to start position to find first collision
-	vStartPos = *pvCurrentPos;
-
-	// deal with velocity as distance (velocity*time)
-//rmonPrintf("vel.y:%f\n", pThis->m_vVelocity.y);
-	CVector3__MultScaler(&vVelocity, &pThis->m_vVelocity, frame_increment);
-
-	// allow appropriate number of bounces
-	groundHeight = CGameRegion__GetGroundHeight(*ppCurrentRegion, pvCurrentPos->x, pvCurrentPos->z);
-	if (     (pCI->m_WallBehavior == WALL_BOUNCE)
-			|| ((pCI->m_WallBehavior == WALL_SLIDEBOUNCE) && ((pvCurrentPos->y - groundHeight) > 0.01f)) )
-	{
-		bouncesLeft = 2;	// RANDOM(3) + 1;
-	}
-	else
-	{
-		bouncesLeft = 0;
-	}
-
-
-	// ground friction
-	if ((pvCurrentPos->y - groundHeight) <= 0.01f)
-	{
-		friction = max(0, min(1, 1 - pCI->m_GroundFriction*frame_increment));
-
-		vVelocity.x *= friction;
-		vVelocity.z *= friction;
-
-		// slow down velocity if it's downhill
-		if (vVelocity.y < 0)
-			vVelocity.y *= friction;
-	}
-
-
-	// add gravity to velocity
-	gravity = pCI->m_GravityAcceleration*(SCALING_FACTOR/FRAME_FPS)*frame_increment*frame_increment;
-	vVelocity.y += gravity;
-
-	//if ((pCI->m_dwFlags & COLLISIONFLAG_NOGROUNDMOVEMENT) && (vDesiredPos.y >= pvCurrentPos->y))
-	if (pCI->m_dwFlags & COLLISIONFLAG_NOGROUNDMOVEMENT)
-		startedOnGround = FALSE;
-	else
-		startedOnGround = ((pvCurrentPos->y - groundHeight) <= 0.01f);
-
-
-	// air/water friction
-	if (pCI->m_WaterFriction == pCI->m_AirFriction)
-	{
-		friction = pCI->m_AirFriction;
-	}
-	else
-	{
-		underWater = FALSE;
-		if (*ppCurrentRegion)
-		{
-			if ((*ppCurrentRegion)->m_wFlags & REGFLAG_HASWATER)
-			{
-				pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, *ppCurrentRegion);
-				if (pRegionSet)
-					underWater = (pvCurrentPos->y < pRegionSet->m_WaterElevation);
-			}
-		}
-
-		if (underWater)
-			friction = pCI->m_WaterFriction;
-		else
-			friction = pCI->m_AirFriction;
-	}
-
-	if (friction != 0)
-	{
-		magVelocitySquared = CVector3__MagnitudeSquared(&pThis->m_vVelocity);
-		magVelocity = sqrt(magVelocitySquared);
-		if (magVelocity != 0)
-		{
-			newMagVelocity = magVelocity - min(magVelocity, friction*magVelocitySquared*frame_increment*(1/SCALING_FACTOR));
-
-			//rmonPrintf("friction:%f, magVelocity:%f, newMagVelocity:%f\n", friction, magVelocity, newMagVelocity);
-			CVector3__MultScaler(&vVelocity, &vVelocity, newMagVelocity/magVelocity);
-		}
-	}
-
-
-	// add slide to vDesiredPos if on ground
-	if ((*ppCurrentRegion) && startedOnGround)
-	{
-		slide =		CGameRegion__IsCliff(*ppCurrentRegion)
-					&& !((*ppCurrentRegion)->m_wFlags & REGFLAG_CLIMBABLE)
-					&& (vVelocity.y <= 0)
-					&& !(pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_CLIMBER)
-					&& !(pCI->m_dwFlags & COLLISIONFLAG_NOHILLSLOWDOWN);
-
-		if (pAnim)
-			if (pAnim->m_dwFlags & ANIM_INSTANCE_HANGINGON)
-				slide = FALSE;
-
-		if (pAnim)
-			if ( (pAnim->ah.ih.m_pEA->m_dwTypeFlags & AI_ALREADY_DEAD) && !(pCI->m_dwFlags & COLLISIONFLAG_NOHILLSLOWDOWN) )
-				slide = TRUE;
-
-		if (slide)
-		{
-			//rmonPrintf("sliding\n");
-
-			vSlide = CGameRegion__GetSlideVector(*ppCurrentRegion, gravity);
-
-			uphillCosine = CGameRegion__GetUphillCosine(*ppCurrentRegion,
-																	  pvCurrentPos->x, pvCurrentPos->z,
-																	  pvCurrentPos->x + vSlide.x, pvCurrentPos->z + vSlide.z);
-			ASSERT(uphillCosine != 0);
-			vDesiredPos.x += vSlide.x/uphillCosine;
-			vDesiredPos.y += vSlide.y;
-			vDesiredPos.z += vSlide.z/uphillCosine;
-		}
-	}
-
-	// add gravity to desired position
-	CVector3__Add(&vDesiredPos, &vDesiredPos, &vVelocity);
-
-	// skip collision if there is no movement
-// IS THIS WORKING RIGHT?
-//
-//	if (		(vDesiredPos.x == pvCurrentPos->x)
-//			&&	(vDesiredPos.y == pvCurrentPos->y)
-//			&& (vDesiredPos.z == pvCurrentPos->z) )
-//	{
-//		if (pCI->m_dwFlags & COLLISIONFLAG_UPDATEVELOCITY)
-//			CVector3__MultScaler(&pThis->m_vVelocity, &vVelocity, 1/frame_increment);
-//
-//		return FALSE;
-//	}
-
-
-	// initialize variables for loop
-	iterations = 0;
-	remain = 1;
-	regionChanged = TRUE;
-	desiredChanged = TRUE;
-	movingAlongGround = TRUE;
-	collided = FALSE;
-	prevUphillCosine = 1;
-	nLast = -1;
-
-	// piecewise collision loop
-	do
-	{
-		groundHeight = CGameRegion__GetGroundHeight(*ppCurrentRegion, pvCurrentPos->x, pvCurrentPos->z);
-
-		if (regionChanged)
-		{
-			regionChanged = FALSE;
-
-			// move slower on ground if going up
-			if (		(!(pCI->m_dwFlags & COLLISIONFLAG_NOHILLSLOWDOWN))
-					&& ((pvCurrentPos->y - groundHeight) < TRACK_GROUND_HEIGHT) )
-			{
-				uphillCosine = CGameRegion__GetUphillCosine(*ppCurrentRegion,
-																		  pvCurrentPos->x,
-																		  pvCurrentPos->z,
-																		  vDesiredPos.x,
-																		  vDesiredPos.z);
-			}
-			else
-			{
-				uphillCosine = 1;
-			}
-
-			if (uphillCosine != prevUphillCosine)
-			{
-				desiredChanged = TRUE;
-				prevUphillCosine = uphillCosine;
-			}
-		}
-
-		if (desiredChanged)
-		{
-			desiredChanged = FALSE;
-
-			vUseDesired.x = BlendFLOAT(uphillCosine, pvCurrentPos->x, vDesiredPos.x);
-			vUseDesired.y = vDesiredPos.y;
-			vUseDesired.z = BlendFLOAT(uphillCosine, pvCurrentPos->z, vDesiredPos.z);
-
-			// move along ground
-			if (startedOnGround && ((pvCurrentPos->y - groundHeight) < 10*TRACK_GROUND_HEIGHT) && (vVelocity.y <= 0))
-			{
-				//vVelocity.y = gravity;
-				movingAlongGround = TRUE;
-			}
-			else
-			{
-				movingAlongGround = FALSE;
-			}
-
-			// instance collision
-			if (iterations != 0)
-			{
-				// reduce number of iterations in many cases
-				prevInstanceBehavior = pCI->m_InstanceBehavior;
-
-				if (pCI->m_InstanceBehavior != INSTANCE_NOCOLLISION)
-					pCI->m_InstanceBehavior = INSTANCE_STICK;
-			}
-
-			if (uphillCosine != 0)
-			{
-				vInstCollisionDesiredPos = *pvCurrentPos;
-				CAnimInstanceHdr__InstanceCollision(pThis,
-																*ppCurrentRegion,
-																&vInstCollisionDesiredPos, vUseDesired,
-																pCI);
-				// keep pickups from jerking camera
-				if ((pCI->m_dwFlags & COLLISIONFLAG_PICKUPCOLLISION) && pCI->m_pInstanceCollision)
-				{
-					if (pCI->m_pInstanceCollision->m_Type == I_SIMPLE)
-					{
-						// do collision again without pickup collision
-						pPickup = pCI->m_pInstanceCollision;
-						vPickupPos = pCI->m_vInstanceCollisionPos;
-						pCI->m_dwFlags &= ~COLLISIONFLAG_PICKUPCOLLISION;
-						vInstCollisionDesiredPos = *pvCurrentPos;
-
-						CAnimInstanceHdr__InstanceCollision(pThis,
-																		*ppCurrentRegion,
-																		&vInstCollisionDesiredPos, vUseDesired,
-																		pCI);
-
-						pCI->m_dwFlags |= COLLISIONFLAG_PICKUPCOLLISION;
-						pCI->m_pInstanceCollision = pPickup;
-						pCI->m_vInstanceCollisionPos = vPickupPos;
-					}
-				}
-				vUseDesired = vInstCollisionDesiredPos;
-
-				// convert back to desired
-				vDesiredPos.x = BlendFLOAT(1/uphillCosine, pvCurrentPos->x, vUseDesired.x);
-				vDesiredPos.y = vUseDesired.y;
-				vDesiredPos.z = BlendFLOAT(1/uphillCosine, pvCurrentPos->z, vUseDesired.z);
-			}
-
-			if (iterations != 0)
-				pCI->m_InstanceBehavior = prevInstanceBehavior;
-		}
-
-		// calculate minT
-		deltaX = vUseDesired.x - pvCurrentPos->x;
-		deltaZ = vUseDesired.z - pvCurrentPos->z;
-
-		minT = 1;
-		//pSmallest = (CGameRegion*) -1;
-		if (*ppCurrentRegion)
-		{
-			for (cEdge=0; cEdge<3; cEdge++)
-			{
-				//pNeighbor = (*ppCurrentRegion)->m_pNeighbors[cEdge];
-
-				// don't test deflected edge (nLast)
-				if (cEdge != nLast)
-				{
-					vCorner		= (*ppCurrentRegion)->m_pCorners[cEdge]->m_vCorner;
-					vNextCorner	= (*ppCurrentRegion)->m_pCorners[(cEdge + 1)%3]->m_vCorner;
-
-					normalX = vNextCorner.z - vCorner.z;
-					normalZ = vCorner.x - vNextCorner.x;
-
-					dotNormalDelta = normalX*deltaX + normalZ*deltaZ;
-
-					// skip edge if:
-					// it is parallel to movement
-					// edge or delta is degenerate
-					// edge is behind delta
-					if (dotNormalDelta < 0)
-					{
-						// find value t such that ((vCurrent + t*(vDesired - vCurrent)) - vCorner) * vNormal = 0
-						t = (   normalX*(pvCurrentPos->x - vCorner.x)
-								+ normalZ*(pvCurrentPos->z - vCorner.z) )
-								/ -dotNormalDelta;
-
-						// use closest intersection
-						if (t < minT)
-						{
-							minT = t;
-
-							//pSmallest = pNeighbor;
-							nSmallest = cEdge;
-
-							collisionEdgeDeltaX = -normalZ;
-							collisionEdgeDeltaZ = normalX;
-						}
-					}
-				}
-			}
-		}
-		nLast = -1;
-
-		if (		(pCI->m_dwFlags & COLLISIONFLAG_NOFLOORCOLLISION)
-				|| (*ppCurrentRegion && ((*ppCurrentRegion)->m_wFlags & REGFLAG_FALLDEATH)) )
-		{
-			groundT = 1;
-		}
-		else if (pCI->m_dwFlags & COLLISIONFLAG_STICKTOGROUND)
-		{
-			CGameRegion__GetGroundIntersection(*ppCurrentRegion, pvCurrentPos, &vUseDesired, &groundT);
-			groundT = max(0, min(1, groundT));
-		}
-		else
-		{
-			if (movingAlongGround || (pCI->m_dwFlags & (COLLISIONFLAG_NOHILLSLOWDOWN | COLLISIONFLAG_NOGROUNDMOVEMENT)))
-			{
-				groundT = 1;
-			}
-			else
-			{
-				// calculate groundT
-				if (!CGameRegion__GetGroundIntersection(*ppCurrentRegion, pvCurrentPos, &vUseDesired, &groundT))
-					groundT = 1;
-			}
-		}
-
-		if ((pCI->m_dwFlags & COLLISIONFLAG_WATERCOLLISION) && (!pCI->m_WaterCollision))
-		{
-			if (CGameRegion__CalculateWaterIntersection(*ppCurrentRegion, pvCurrentPos, &vUseDesired, &waterT))
-			{
-				if ((waterT < groundT) && (waterT < minT))
-				{
-					pCI->m_WaterCollision = TRUE;
-					CVector3__Blend(&pCI->m_vWaterCollisionPos, waterT, pvCurrentPos, &vUseDesired);
-					pCI->m_pWaterCollisionRegion = *ppCurrentRegion;
-				}
-			}
-		}
-
-		if (*ppCurrentRegion)
-		{
-			if ((*ppCurrentRegion)->m_wFlags & REGFLAG_CEILING)
-			{
-				if (!CGameRegion__GetCeilingIntersection(*ppCurrentRegion, pvCurrentPos, &vUseDesired, &ceilingT))
-					ceilingT = 1;
-			}
-			else
-			{
-				ceilingT = 1;
-			}
-		}
-		else
-		{
-			ceilingT = 1;
-		}
-
-		ceilingCollision = (ceilingT < groundT);
-		minGroundCeilingT = ceilingCollision ? ceilingT : groundT;
-
-		if (minGroundCeilingT < minT)
-		{
-			// ceiling/ground collison
-
-			CVector3__Blend(pvCurrentPos, minGroundCeilingT, pvCurrentPos, &vUseDesired);
-
-			if (!pCI->m_GroundCollision)
-			{
-				pCI->m_GroundCollision = ceilingCollision ? GROUNDCOLLISION_CEILING : GROUNDCOLLISION_GROUND;
-				pCI->m_vGroundCollisionPos = *pvCurrentPos;
-				pCI->m_pGroundCollisionRegion = *ppCurrentRegion;
-			}
-
-			if (pCI->m_dwFlags & COLLISIONFLAG_BOUNCEOFFGROUND)
-			{
-				if (bouncesLeft)
-				{
-					remain -= minGroundCeilingT;
-
-					vDesiredPos.x -= vVelocity.x*remain;
-					vDesiredPos.y -= vVelocity.y*remain;
-					vDesiredPos.z -= vVelocity.z*remain;
-
-					vVelocity.y -= gravity*remain;
-
-					// bounce velocity off ceiling/ground
-					if (ceilingCollision)
-						vGroundNormal = CGameRegion__GetCeilingUnitNormal(*ppCurrentRegion);
-					else
-						vGroundNormal = CGameRegion__GetGroundUnitNormal(*ppCurrentRegion);
-
-					vVelocity = CVector3__Reflect(&vVelocity, &vGroundNormal, pCI->m_BounceReturnEnergy);
-
-					vVelocity.y += gravity*remain;
-
-					vDesiredPos.x += vVelocity.x*remain;
-					vDesiredPos.y += vVelocity.y*remain;
-					vDesiredPos.z += vVelocity.z*remain;
-
-					desiredChanged = TRUE;
-					bouncesLeft--;
-				}
-				else
-				{
-					remain = 0;
-				}
-			}
-			else
-			{
-				vVelocity.y = 0;
-
-				remain = 0;
-			}
-		}
-		else if (minT < 1)
-		{
-			// region edge
-
-			// move to edge
-			CVector3__Blend(pvCurrentPos, minT, pvCurrentPos, &vUseDesired);
-			remain -= minT;
-
-			pSmallest = CGameRegion__CanEnter(*ppCurrentRegion, pvCurrentPos, vStartPos.y, rotY,
-														 nSmallest, &vDesiredPos,
-														 ClimbUp, ClimbDown, EnterWater, ExitWater, pCI);
-			if (pSmallest)
-			{
-				//rmonPrintf("enteredNewRegion:%x\n", pSmallest);
-
-				// collision with another region
-				// make current region and continue collision
-				*ppCurrentRegion	= pSmallest;
-				regionChanged = TRUE;
-			}
-			else
-			{
-				if (!pCI->m_WallCollision)
-				{
-					pCI->m_WallCollision = TRUE;
-					pCI->m_vWallCollisionPos = *pvCurrentPos;
-					pCI->m_nWallCollisionEdge = nSmallest;
-					pCI->m_pWallCollisionRegion = *ppCurrentRegion;
-
-					if (pCI->m_pInstanceCollision)
-					{
-						// clear instance collision if wall collision was closer
-
-						closestWallDeltaX = pCI->m_vWallCollisionPos.x - vStartPos.x;
-						closestWallDeltaZ = pCI->m_vWallCollisionPos.z - vStartPos.z;
-						closestInstDeltaX = pCI->m_vInstanceCollisionPos.x - vStartPos.x;
-						closestInstDeltaZ = pCI->m_vInstanceCollisionPos.z - vStartPos.z;
-
-						if (	  (closestWallDeltaX*closestWallDeltaX + closestWallDeltaZ*closestWallDeltaZ)
-								< (closestInstDeltaX*closestInstDeltaX + closestInstDeltaZ*closestInstDeltaZ) )
-						{
-							pCI->m_pInstanceCollision = NULL;
-						}
-					}
-				}
-
-				if (pCI->m_WallBehavior == WALL_STICK)
-				{
-					vVelocity.x = vVelocity.y = vVelocity.z = 0;
-
-					remain = 0;
-				}
-				else
-				{
-					if (bouncesLeft)
-					{
-						vDesiredPos.x -= vVelocity.x*remain;
-						vDesiredPos.y -= vVelocity.y*remain;
-						vDesiredPos.z -= vVelocity.z*remain;
-
-						// bounce velocity
-						vWallNormal.x = collisionEdgeDeltaZ;
-						vWallNormal.y = 0;
-						vWallNormal.z = -collisionEdgeDeltaX;
-						CVector3__Normalize(&vWallNormal);
-						vVelocity = CVector3__Reflect(&vVelocity, &vWallNormal, pCI->m_BounceReturnEnergy);
-
-						vDesiredPos.x += vVelocity.x*remain;
-						vDesiredPos.y += vVelocity.y*remain;
-						vDesiredPos.z += vVelocity.z*remain;
-
-						nLast = nSmallest;
-						desiredChanged = TRUE;
-						bouncesLeft--;
-						collided = TRUE;
-					}
-					else
-					{
-						if (collided)
-						{
-							pvCurrentPos->y = vUseDesired.y;
-							remain = 0;
-						}
-						else
-						{
-							magEdge	= sqrt(collisionEdgeDeltaX*collisionEdgeDeltaX
-												 + collisionEdgeDeltaZ*collisionEdgeDeltaZ);
-							if (magEdge == 0)
-							{
-								remain = 0;
-							}
-							else
-							{
-								unitEdgeX = collisionEdgeDeltaX/magEdge;
-								unitEdgeZ = collisionEdgeDeltaZ/magEdge;
-
-								if (pCI->m_WallBehavior == WALL_REDIRECT)
-								{
-									vDesiredPos.x -= vVelocity.x*remain;
-									vDesiredPos.y -= vVelocity.y*remain;
-									vDesiredPos.z -= vVelocity.z*remain;
-
-									// redirect velocity
-									velocityDotEdge = vVelocity.x*unitEdgeX + vVelocity.z*unitEdgeZ;
-									vVelocity.x = velocityDotEdge*unitEdgeX;
-									vVelocity.z = velocityDotEdge*unitEdgeZ;
-
-									vDesiredPos.x += vVelocity.x*remain;
-									vDesiredPos.y += vVelocity.y*remain;
-									vDesiredPos.z += vVelocity.z*remain;
-								}
-								else
-								{
-									// slide
-									deltaDotEdge = deltaX*unitEdgeX + deltaZ*unitEdgeZ;
-									vDesiredPos.x = pvCurrentPos->x + (1 - minT)*deltaDotEdge*unitEdgeX;
-									vDesiredPos.z = pvCurrentPos->z + (1 - minT)*deltaDotEdge*unitEdgeZ;
-								}
-
-								nLast = nSmallest;
-								desiredChanged = TRUE;
-							}
-						}
-
-						collided = TRUE;
-					}
-				}
-			}
-		}
-		else
-		{
-			// completed movement
-
-			*pvCurrentPos = vUseDesired;
-
-			remain = 0;
-		}
-	} while ((remain > 0.0001f) && (++iterations < COLLISION_MAX_ITERATIONS));
-
-	if (*ppCurrentRegion)
-	{
-		if ((*ppCurrentRegion)->m_wFlags & REGFLAG_CEILING)
-		{
-			ceilingHeight = CGameRegion__GetCeilingHeight(*ppCurrentRegion, pvCurrentPos->x, pvCurrentPos->z);
-			if (isPlayer)
-			{
-				// keep eye away from ceiling
-				headHeight = CEngineApp__GetEyePos(GetApp()).y + 1.5f*(TUROK_HEIGHT - TUROK_EYE_HEIGHT);
-
-				if (headHeight > ceilingHeight)
-				{
-					pvCurrentPos->y -= headHeight - ceilingHeight;
-					vVelocity.y = 0;
-				}
-			}
-			else
-			{
-				pvCurrentPos->y = min(pvCurrentPos->y, ceilingHeight);
-			}
-		}
-	}
-
-	groundHeight = CGameRegion__GetGroundHeight(*ppCurrentRegion, pvCurrentPos->x, pvCurrentPos->z);
-
-	if (		!(pCI->m_dwFlags & COLLISIONFLAG_NOFLOORCOLLISION)
-			&&	!(*ppCurrentRegion && ((*ppCurrentRegion)->m_wFlags & REGFLAG_FALLDEATH)) )
-	{
-		if (pCI->m_dwFlags & COLLISIONFLAG_NOHILLSLOWDOWN)
-		{
-			pvCurrentPos->y = max(groundHeight, vDesiredPos.y);
-		}
-		else if (pCI->m_dwFlags & COLLISIONFLAG_NOGROUNDMOVEMENT)
-		{
-			pvCurrentPos->y = max(pvCurrentPos->y, groundHeight);
-		}
-		else
-		{
-			if (startedOnGround && movingAlongGround)
-			{
-				if ((pvCurrentPos->y - groundHeight) < 10*TRACK_GROUND_HEIGHT)
-				{
-					pvCurrentPos->y = groundHeight;
-					vVelocity.y = 0;
-				}
-			}
-			else
-			{
-				if (pvCurrentPos->y < groundHeight)
-				{
-					pvCurrentPos->y = groundHeight;
-					vVelocity.y = 0;
-				}
-			}
-		}
-	}
-
-	//rmonPrintf("iterations:%d\n", iterations);
-
-	if (iterations == COLLISION_MAX_ITERATIONS)
-	{
-		// invalid region
-		TRACE0("WARNING - Region collision passed maximum iterations -- CHECK FOR INVALID REGIONS\r\n");
-		//rmonPrintf("collision problem!\n");
-		// TEMP
-		//ASSERT(FALSE);
-	}
-
-	pCI->m_vCollisionVelocity = pThis->m_vVelocity;
-
-	if ((pCI->m_dwFlags & COLLISIONFLAG_UPDATEVELOCITY) && (frame_increment != 0.0f))
-		CVector3__MultScaler(&pThis->m_vVelocity, &vVelocity, 1/frame_increment);
-
-	if ((pCI->m_dwFlags & COLLISIONFLAG_USEWALLRADIUS) && pAnim)
-	{
-		//if (isPlayer || CGameObjectInstance__IsVisible(pAnim))
-		if (!isPlayer && CGameObjectInstance__IsVisible(pAnim))
-		{
-			//CAnimInstanceHdr__HangOnToCliffEdges(pThis, *ppCurrentRegion, vStartPos, pvCurrentPos, pCI);
-
-			CAnimInstanceHdr__BackOffFromWall(pThis, ppCurrentRegion, vStartPos, pvCurrentPos, pCI, ClimbUp, ClimbDown);
-		}
-	}
-
-	return (pCI->m_pInstanceCollision || pCI->m_WallCollision);
-}
-
-//#define	HANGON_SCALER	1.414213562373		// (1/sin(pi/4))
-#define	HANGON_SCALER	1
-BOOL CAnimInstanceHdr__HangOnToCliffEdges(CAnimInstanceHdr *pThis,
-														CGameRegion *pCurrentRegion,
-														CVector3 vStartPos,
-														CVector3 *pvCurrentPos,
-														CCollisionInfo *pCI)
-{
-	float						radius,
-								maxY,
-								distFromEdgeSquared, distFromThisEdgeSquared,
-								dx, dz;
-	int						cRay;
-	BOOL						collision,
-								nearEdge;
-	CVector3					vDesired,
-								vVelocity,
-								vCurrentPos;
-	CGameRegion				*pRegion, *pNeighbor;
-	CGameObjectInstance	*pAnim;
-
-	//rmonPrintf("vStartPos.y:%f, pvCurrentPos->y:%f\n", vStartPos.y, pvCurrentPos->y);
-
-	if (!pCurrentRegion)
-		return FALSE;
-
-	vVelocity = pThis->m_vVelocity;
-	// zero velocity so there won't be extra movement
-	pThis->m_vVelocity.x = pThis->m_vVelocity.y = pThis->m_vVelocity.z = 0;
-
-	radius = pThis->ih.m_pEA->m_CollisionWallRadius*HANGON_SCALER;
-	distFromEdgeSquared = radius*radius;
-
-	maxY = pvCurrentPos->y + 0.01f*SCALING_FACTOR;
-	vDesired.y = CGameRegion__GetGroundHeight(pCurrentRegion, pvCurrentPos->x, pvCurrentPos->z);
-
-	collision = FALSE;
-	nearEdge = FALSE;
-
-	for (cRay=0; cRay<4; cRay++)
-	{
-		switch (cRay)
-		{
-			case 0:
-				vDesired.x = pvCurrentPos->x - radius;
-				vDesired.z = pvCurrentPos->z - radius;
-				break;
-
-			case 1:
-				vDesired.x = pvCurrentPos->x + radius;
-				vDesired.z = pvCurrentPos->z - radius;
-				break;
-
-			case 2:
-				vDesired.x = pvCurrentPos->x - radius;
-				vDesired.z = pvCurrentPos->z + radius;
-				break;
-
-			case 3:
-				vDesired.x = pvCurrentPos->x + radius;
-				vDesired.z = pvCurrentPos->z + radius;
-				break;
-		}
-
-		pRegion = pCurrentRegion;
-		vCurrentPos = *pvCurrentPos;
-		vCurrentPos.y = vDesired.y;
-
-		CAnimInstanceHdr__Collision(pThis, &pRegion, &vCurrentPos, vDesired, &ci_nearregiontest, FALSE, FALSE);
-		if (ci_nearregiontest.m_WallCollision)
-		{
-			//rmonPrintf("hang on wall collision\n");
-			pNeighbor = pRegion->m_pNeighbors[ci_nearregiontest.m_nWallCollisionEdge];
-			if (pNeighbor)
-			{
-				if (pNeighbor->m_wFlags & REGFLAG_CLIFF)
-				{
-					//rmonPrintf("near edge\n");
-					nearEdge = TRUE;
-					dx = vCurrentPos.x - pvCurrentPos->x;
-					dz = vCurrentPos.z - pvCurrentPos->z;
-					distFromThisEdgeSquared = dx*dx + dz*dz;
-					if (distFromThisEdgeSquared < distFromEdgeSquared)
-						distFromEdgeSquared = distFromThisEdgeSquared;
-				}
-			}
-		}
-
-		pRegion = pCurrentRegion;
-		vCurrentPos = *pvCurrentPos;
-		vCurrentPos.y = vDesired.y;
-
-		CAnimInstanceHdr__Collision(pThis, &pRegion, &vCurrentPos, vDesired, &ci_nearregiontest, FALSE, TRUE);
-		if (ci_nearregiontest.m_WallCollision || (pCurrentRegion->m_wFlags & REGFLAG_CLIFF))
-		//if ( (ci_nearregiontest.m_WallCollision || (pCurrentRegion->m_wFlags & REGFLAG_CLIFF))
-//				&& !(pRegion->m_wFlags & REGFLAG_CLIFF) )
-		{
-			pRegion = pCurrentRegion;
-			vCurrentPos = *pvCurrentPos;
-			vCurrentPos.y = vDesired.y;
-
-			//CAnimInstanceHdr__Collision(pThis, &pRegion, &vCurrentPos, vDesired, &ci_nearregiontest, TRUE, FALSE);
-			CAnimInstanceHdr__Collision(pThis, &pRegion, &vCurrentPos, vDesired, &ci_nearregiontest, TRUE, TRUE);
-
-			//rmonPrintf("ray:%d, height:%f\n", cRay, vCurrentPos.y);
-
-#if 0
-			if (ci_nearregiontest.m_WallCollision)
-			{
-				//rmonPrintf("hang on wall collision\n");
-				pNeighbor = pRegion->m_pNeighbors[ci_nearregiontest.m_nWallCollisionEdge];
-				if (pNeighbor)
-					if (pNeighbor->m_wFlags & REGFLAG_CLIFF)
-					{
-						//rmonPrintf("near edge\n");
-						nearEdge = TRUE;
-					}
-			}
-#endif
-			if ((vCurrentPos.y > maxY) && (vCurrentPos.y <= (vStartPos.y + 0.1f*SCALING_FACTOR)))
-			{
-				//groundHeight = CGameRegion__GetGroundHeight(pCurrentRegion, vCurrentPos.x, vCurrentPos.z);
-				//if (vCurrentPos.y > (groundHeight + 0.1*SCALING_FACTOR))
-				//{
-				maxY = vCurrentPos.y;
-
-				if (pThis->ih.m_Type == I_ANIMATED)
-					if ( ((CGameObjectInstance*)pThis)->m_dwFlags & ANIM_INSTANCE_HANGINGON )
-						vVelocity.y = 0;
-
-				//vVelocity.y = 0;
-
-				collision = TRUE;
-				pCI->m_GroundCollision = GROUNDCOLLISION_GROUND;
-				pCI->m_vGroundCollisionPos = *pvCurrentPos;
-				pCI->m_vGroundCollisionPos.y = maxY;
-				pCI->m_pGroundCollisionRegion = pRegion;
-				//}
-			}
-		}
-	}
-
-	if (collision)
-	{
-		//rmonPrintf("vStartPos.y:%f, pvCurrentPos->y:%f, maxY:%f\n", vStartPos.y, pvCurrentPos->y, maxY);
-		pvCurrentPos->y = maxY;
-	}
-
-	//rmonPrintf("f:%d, finalY:%f\n", frame_number, maxY);
-
-	if (pThis->ih.m_Type == I_ANIMATED)
-	{
-		pAnim = (CGameObjectInstance*) pThis;
-
-		if (nearEdge)
-		{
-			pAnim->m_dwFlags |= ANIM_INSTANCE_NEAREDGE;
-
-			pAnim->m_ShadowIntensity = sqrt(distFromEdgeSquared)/radius;
-		}
-		else
-		{
-			pAnim->m_dwFlags &= ~ANIM_INSTANCE_NEAREDGE;
-			pAnim->m_ShadowIntensity = 1;
-		}
-
-		if (collision)
-			pAnim->m_dwFlags |= ANIM_INSTANCE_HANGINGON;
-		else
-			pAnim->m_dwFlags &= ~ANIM_INSTANCE_HANGINGON;
-	}
-
-	pThis->m_vVelocity = vVelocity;
-
-	return collision;
-}
-
-typedef struct EDGELISTITEM_t
-{
-	CGameRegion		*pRegion;
-	int				nEdge;
-	CROMCorner		*pSCorner, *pECorner;
-	float				mag, magP,
-						uX, uZ,
-						spX, spZ;
-	BOOL				box;
-} EDGELISTITEM;
-
-#define	BACKOFF_RAYS	7
-//#define	BACKOFF_RAYS	4
-//define JUMPING_RADIUS_FACTOR		0.25
-#define JUMPING_RADIUS_FACTOR		1
-BOOL CAnimInstanceHdr__BackOffFromWall(CAnimInstanceHdr *pThis,
-													CGameRegion **ppCurrentRegion,
-													CVector3 vStartPos,
-													CVector3 *pvCurrentPos,
-													CCollisionInfo *pCI,
-													BOOL ClimbUp, BOOL ClimbDown)
-{
-	EDGELISTITEM	edges[BACKOFF_RAYS],
-						*pEdge, *pEdge2,
-						*pSmallest;
-	CROMCorner		*pCorners[2*BACKOFF_RAYS],
-						*pClosestCorner, *pNextClosestCorner,
-						*pCorner;
-	float				rX, rZ,
-						deltaX, deltaZ,
-						magDeltaSq, magScaler,
-						radius,
-						theta, incTheta,
-						sinTheta, cosTheta,
-						rayX, rayZ,
-						invMagEdge,
-						srX, srZ,
-						erX, erZ,
-						sDot, eDot,
-						distanceSquared, closestDistanceSquared,
-						closestDistance, invClosestDistance,
-						dx, dz,
-						mdx, mdz,
-						backOffMag,
-						mag,
-						radiusSquared,
-						t, minT,
-						cX, cZ, cnX, cnZ,
-						dotNormalDelta,
-						normalX, normalZ;
-	BOOL				collision,
-						ignoreDead, prevIgnoreDead,
-						match,
-						startedOnGround;
-	DWORD				prevInstanceBehavior;
-	CVector3			vVelocity,
-						vCurrentPos,
-						vDesired,
-						vBackOffDelta,
-						vReflectNormal;
-	int				cRay,
-						cCorner, nCorners,
-						cEdge, nEdges,
-						nBoxes;
-	CGameRegion		*pRegion;
-	CROMCorner		*pA, *pB;
-	float				abX, abZ, magAb, unX, unZ, invMag,
-						apX, apZ, magAp, cornerCosTheta, pointCosTheta,
-						groundHeight;
-	BOOL				goToCorner, updateVelocity;
-	CCollisionInfo ciTemp;
-
-	if (!*ppCurrentRegion)
-		return FALSE;
-
-	//rmonPrintf("bo\n");
-
-	if (pThis->ih.m_Type == I_ANIMATED)
-		startedOnGround = ( ((CGameObjectInstance*) pThis)->m_dwFlags | ANIM_INSTANCE_HANGINGON );
-	else
-		startedOnGround = FALSE;
-
-	if (!startedOnGround)
-	{
-		groundHeight = CGameRegion__GetGroundHeight(*ppCurrentRegion, vStartPos.x, vStartPos.z);
-		startedOnGround = ((vStartPos.y - groundHeight) <= 0.01f);
-	}
-
-	rX = pvCurrentPos->x;
-	rZ = pvCurrentPos->z;
-
-	deltaX = rX - vStartPos.x;
-	deltaZ = rZ - vStartPos.z;
-
-	magDeltaSq = deltaX*deltaX + deltaZ*deltaZ;
-	if (magDeltaSq == 0)
-		return FALSE;
-
-	radius = pThis->ih.m_pEA->m_CollisionWallRadius;
-	if (pCI->m_dwFlags & COLLISIONFLAG_SMALLWALLRADIUS)
-		radius *= JUMPING_RADIUS_FACTOR;
-	if (radius == 0)
-		return FALSE;
-
-	radiusSquared = radius*radius;
-
-	magScaler = 2*radius/sqrt(magDeltaSq);
-	deltaX *= magScaler;
-	deltaZ *= magScaler;
-
-	collision = FALSE;
-
-	// use same ignore dead flag as pCI
-	ignoreDead = (pCI->m_dwFlags & COLLISIONFLAG_IGNOREDEAD);
-	if (ignoreDead)
-	{
-		prevIgnoreDead = (ci_movetest.m_dwFlags & COLLISIONFLAG_IGNOREDEAD);
-		ci_movetest.m_dwFlags |= COLLISIONFLAG_IGNOREDEAD;
-	}
-
-	prevInstanceBehavior = ci_movetest.m_InstanceBehavior;
-	ci_movetest.m_InstanceBehavior = INSTANCE_NOCOLLISION;
-
-	vVelocity = pThis->m_vVelocity;
-	// zero velocity so there won't be extra movement
-	pThis->m_vVelocity.x = pThis->m_vVelocity.y = pThis->m_vVelocity.z = 0;
-
-	vDesired.y = pvCurrentPos->y;
-
-	nCorners = nEdges = nBoxes = 0;
-
-	// find all wall edges
-	theta = ANGLE_DTOR(-90);
-	incTheta = ANGLE_DTOR(180)/(BACKOFF_RAYS - 1);
-	for (cRay=0; cRay<BACKOFF_RAYS; cRay++)
-	{
-		sinTheta = sin(theta);
-		cosTheta = cos(theta);
-
-		rayX = deltaX*cosTheta + deltaZ*sinTheta;
-		rayZ = -deltaX*sinTheta + deltaZ*cosTheta;
-
-		vDesired.x = rX + rayX;
-		vDesired.z = rZ + rayZ;
-
-		pRegion = *ppCurrentRegion;
-		vCurrentPos = *pvCurrentPos;
-
-		CAnimInstanceHdr__Collision(pThis, &pRegion, &vCurrentPos, vDesired, &ci_movetest, ClimbUp, ClimbDown, TRUE, TRUE);
-		if (ci_movetest.m_WallCollision)
-		{
-			if (!pCI->m_WallCollision)
-			{
-				pCI->m_WallCollision = TRUE;
-				pCI->m_vWallCollisionPos = ci_movetest.m_vWallCollisionPos;
-				pCI->m_pWallCollisionRegion = ci_movetest.m_pWallCollisionRegion;
-				pCI->m_nWallCollisionEdge = ci_movetest.m_nWallCollisionEdge;
-			}
-
-			// only add each edge once
-			match = FALSE;
-			for (cEdge=0; cEdge<nEdges; cEdge++)
-			{
-				pEdge = &edges[cEdge];
-
-				if (		(ci_movetest.m_pWallCollisionRegion == pEdge->pRegion)
-						&&	(ci_movetest.m_nWallCollisionEdge == pEdge->nEdge) )
-				{
-					match = TRUE;
-					break;
-				}
-			}
-
-			if (!match)
-			{
-				dx = vCurrentPos.x - pvCurrentPos->x;
-				dz = vCurrentPos.z - pvCurrentPos->z;
-				if ((dx*dx + dz*dz) < radiusSquared)
-				{
-					pEdge = &edges[nEdges];
-
-					pEdge->pRegion = ci_movetest.m_pWallCollisionRegion;
-					pEdge->nEdge = ci_movetest.m_nWallCollisionEdge;
-
-					pCorners[nCorners++] = pEdge->pSCorner = ci_movetest.m_pWallCollisionRegion->m_pCorners[ci_movetest.m_nWallCollisionEdge];
-					pCorners[nCorners++] = pEdge->pECorner = ci_movetest.m_pWallCollisionRegion->m_pCorners[(ci_movetest.m_nWallCollisionEdge + 1)%3];
-
-					pEdge->uX = pEdge->pECorner->m_vCorner.x - pEdge->pSCorner->m_vCorner.x;
-					pEdge->uZ = pEdge->pECorner->m_vCorner.z - pEdge->pSCorner->m_vCorner.z;
-
-					pEdge->mag = sqrt(pEdge->uX*pEdge->uX + pEdge->uZ*pEdge->uZ);
-					if (pEdge->mag != 0)
-					{
-						nEdges++;
-
-						invMagEdge = 1/pEdge->mag;
-						pEdge->uX *= invMagEdge;
-						pEdge->uZ *= invMagEdge;
-
-						srX = rX - pEdge->pSCorner->m_vCorner.x;
-						srZ = rZ - pEdge->pSCorner->m_vCorner.z;
-
-						sDot = pEdge->uX*srX + pEdge->uZ*srZ;
-
-						pEdge->spX = sDot*pEdge->uX;
-						pEdge->spZ = sDot*pEdge->uZ;
-						pEdge->magP = sqrt(pEdge->spX*pEdge->spX + pEdge->spZ*pEdge->spZ);
-
-						erX = rX - pEdge->pECorner->m_vCorner.x;
-						erZ = rZ - pEdge->pECorner->m_vCorner.z;
-
-						eDot = pEdge->uX*erX + pEdge->uZ*erZ;
-
-
-						pEdge->box = ((sDot >= 0) && (eDot <= 0));
-						if (pEdge->box)
-							nBoxes++;
-					}
-				}
-				else
-				{
-					// just add corners
-					pCorners[nCorners++] = ci_movetest.m_pWallCollisionRegion->m_pCorners[ci_movetest.m_nWallCollisionEdge];
-					pCorners[nCorners++] = ci_movetest.m_pWallCollisionRegion->m_pCorners[(ci_movetest.m_nWallCollisionEdge + 1)%3];
-				}
-			}
-		}
-
-		theta += incTheta;
-	}
-
-	ci_movetest.m_InstanceBehavior = prevInstanceBehavior;
-
-#ifdef BACKOFF_PRINTS
-	rmonPrintf("nBoxes:%d, nEdges:%d, nCorners:%d\n", nBoxes, nEdges, nCorners);
-#endif
-
-	if (nBoxes >= 1)
-	{
-		pEdge = &edges[0];
-		if (nEdges >= 2)
-		{
-			pEdge2 = &edges[nEdges - 1];
-			if (pEdge->pECorner == pEdge2->pSCorner)
-			{
-				// detect if in corner
-				theta = (ANGLE_PI - acos(pEdge->uX*pEdge2->uX + pEdge->uZ*pEdge2->uZ))/2;
-				sinTheta = sin(theta);
-				if (sinTheta != 0)
-				{
-					mag = radius*cos(theta)/sinTheta;
-					if ( ((pEdge->mag - pEdge->magP) <= mag) && (pEdge2->magP <= mag) )
-					{
-#ifdef BACKOFF_PRINTS
-						rmonPrintf("in corner -- mag:%f\n", mag);
-#endif
-
-						// in corner, so go to corner
-						pEdge = pEdge2;
-						pEdge->spX = mag*pEdge->uX;
-						pEdge->spZ = mag*pEdge->uZ;
-					}
-					else
-					{
-						// otherwise, back off of closer side
-						if (pEdge2->magP < (pEdge->mag - pEdge->magP))
-							pEdge = pEdge2;
-					}
-				}
-
-				// back off from pEdge
-				vDesired.x = pEdge->pSCorner->m_vCorner.x + pEdge->spX + radius*pEdge->uZ;
-				vDesired.y = pvCurrentPos->y;
-				vDesired.z = pEdge->pSCorner->m_vCorner.z + pEdge->spZ - radius*pEdge->uX;
-
-				vReflectNormal.x = pEdge->uZ;
-				vReflectNormal.y = 0;
-				vReflectNormal.z = -pEdge->uX;
-
-				collision = TRUE;
-			}
-			else
-			{
-				// back away from corner area
-#ifdef BACKOFF_PRINTS
-				rmonPrintf("corner area\n");
-#endif
-
-				deltaX = rX - vStartPos.x;
-				deltaZ = rZ - vStartPos.z;
-
-				minT = 1;
-				pSmallest = NULL;
-				for (cEdge=0; cEdge<nEdges; cEdge++)
-				{
-					pEdge = &edges[cEdge];
-
-					cX = pEdge->pSCorner->m_vCorner.x + pEdge->uZ*radius;
-					cZ = pEdge->pSCorner->m_vCorner.z - pEdge->uX*radius;
-					cnX = pEdge->pECorner->m_vCorner.x + pEdge->uZ*radius;
-					cnZ = pEdge->pECorner->m_vCorner.z - pEdge->uX*radius;
-
-					normalX = cnZ - cZ;
-					normalZ = cX - cnX;
-
-					dotNormalDelta = normalX*deltaX + normalZ*deltaZ;
-
-					// skip edge if:
-					// it is parallel to movement
-					// edge or delta is degenerate
-					// edge is behind delta
-					if (dotNormalDelta < 0)
-					{
-						// find value t such that ((vCurrent + t*(vDesired - vCurrent)) - vCorner) * vNormal = 0
-						t = (   normalX*(vStartPos.x - cX)
-								+ normalZ*(vStartPos.z - cZ) )
-								/ -dotNormalDelta;
-
-						// use closest intersection
-						if (t < minT)
-						{
-							minT = t;
-
-							pSmallest = pEdge;
-						}
-					}
-				}
-
-				if (pSmallest)
-				{
-					vDesired.x = BlendFLOAT(minT, vStartPos.x, rX);
-					vDesired.y = pvCurrentPos->y;
-					vDesired.z = BlendFLOAT(minT, vStartPos.z, rZ);
-
-					vReflectNormal.x = pSmallest->uZ;
-					vReflectNormal.y = 0;
-					vReflectNormal.z = -pSmallest->uX;
-
-					collision = TRUE;
-				}
-			}
-		}
-		else
-		{
-			// back off from pEdge
-			vDesired.x = pEdge->pSCorner->m_vCorner.x + pEdge->spX + radius*pEdge->uZ;
-			vDesired.y = pvCurrentPos->y;
-			vDesired.z = pEdge->pSCorner->m_vCorner.z + pEdge->spZ - radius*pEdge->uX;
-
-			vReflectNormal.x = pEdge->uZ;
-			vReflectNormal.y = 0;
-			vReflectNormal.z = -pEdge->uX;
-
-			collision = TRUE;
-		}
-	}
-	else
-	{
-		// find closest corner
-		pClosestCorner = pNextClosestCorner = NULL;
-		closestDistanceSquared = 2*2*radiusSquared;
-		for (cCorner=0; cCorner<nCorners; cCorner++)
-		{
-			pCorner = pCorners[cCorner];
-
-			if (pCorner != pClosestCorner)
-			{
-				dx = pvCurrentPos->x - pCorner->m_vCorner.x;
-				dz = pvCurrentPos->z - pCorner->m_vCorner.z;
-				distanceSquared = dx*dx + dz*dz;
-
-				if (distanceSquared < closestDistanceSquared)
-				{
-					mdx = dx;
-					mdz = dz;
-					closestDistanceSquared = distanceSquared;
-					pNextClosestCorner = pClosestCorner;
-					pClosestCorner = pCorner;
-				}
-			}
-		}
-
-		if (pNextClosestCorner)
-		{
-			pA = pClosestCorner;
-			pB = pNextClosestCorner;
-
-			abX = pB->m_vCorner.x - pA->m_vCorner.x;
-			abZ = pB->m_vCorner.z - pA->m_vCorner.z;
-			magAb = sqrt(abX*abX + abZ*abZ);
-
-			if (magAb == 0)
-			{
-				unX = unZ = 0;
-			}
-			else
-			{
-				// last ray was to right
-				if ((abX*rayX + abZ*rayZ) < 0)
-				{
-					unX = -abZ;
-					unZ = abX;
-				}
-				else
-				{
-					unX = abZ;
-					unZ = -abX;
-				}
-
-				invMag = 1/magAb;
-				unX *= invMag;
-				unZ *= invMag;
-			}
-
-			apX = pvCurrentPos->x - pA->m_vCorner.x;
-			apZ = pvCurrentPos->z - pB->m_vCorner.z;
-
-			if ((abX*unX + abZ*unZ) < 0)
-			{
-				goToCorner = TRUE;
-			}
-			else
-			{
-				magAp = sqrt(apX*apX + apZ*apZ);
-				if (magAp == 0)
-				{
-					goToCorner = TRUE;
-				}
-				else
-				{
-					cornerCosTheta = magAb/(2*radius);
-					pointCosTheta = (abX*apX + abZ*apZ)/(magAb*magAp);
-
-					goToCorner = (pointCosTheta > cornerCosTheta);
-				}
-			}
-
-#ifdef BACKOFF_PRINTS
-			rmonPrintf("double corner -- go to corner:%d\n", goToCorner);
-#endif
-
-			if (goToCorner)
-			{
-				backOffMag = sqrt((0.5f*magAb)*(0.5f*magAb) + radiusSquared);
-
-				vDesired.x = 0.5f*(pA->m_vCorner.x + pB->m_vCorner.x) + backOffMag*unX;
-				vDesired.y = pvCurrentPos->y;
-				vDesired.z = 0.5f*(pA->m_vCorner.z + pB->m_vCorner.z) + backOffMag*unZ;
-
-				vReflectNormal.x = unX;
-				vReflectNormal.y = 0;
-				vReflectNormal.z = unZ;
-
-				collision = TRUE;
-			}
-			else
-			{
-				if (pClosestCorner && (closestDistanceSquared < radiusSquared))
-				{
-					closestDistance = sqrt(closestDistanceSquared);
-					if (closestDistance != 0)
-					{
-						backOffMag = radius - closestDistance;
-
-						invClosestDistance = 1/closestDistance;
-						vBackOffDelta.x = backOffMag*mdx*invClosestDistance;
-						vBackOffDelta.y = 0;
-						vBackOffDelta.z = backOffMag*mdz*invClosestDistance;
-
-						CVector3__Add(&vDesired, pvCurrentPos, &vBackOffDelta);
-
-						vReflectNormal.x = mdx*invClosestDistance;
-						vReflectNormal.y = 0;
-						vReflectNormal.z = mdz*invClosestDistance;
-
-						collision = TRUE;
-					}
-				}
-			}
-		}
-		else if (pClosestCorner && (closestDistanceSquared < radiusSquared))
-		{
-#ifdef BACKOFF_PRINTS
-			rmonPrintf("single corner\n");
-#endif
-
-			closestDistance = sqrt(closestDistanceSquared);
-			if (closestDistance != 0)
-			{
-				backOffMag = radius - closestDistance;
-
-				invClosestDistance = 1/closestDistance;
-				vBackOffDelta.x = backOffMag*mdx*invClosestDistance;
-				vBackOffDelta.y = 0;
-				vBackOffDelta.z = backOffMag*mdz*invClosestDistance;
-
-				CVector3__Add(&vDesired, pvCurrentPos, &vBackOffDelta);
-
-				vReflectNormal.x = mdx*invClosestDistance;
-				vReflectNormal.y = 0;
-				vReflectNormal.z = mdz*invClosestDistance;
-
-				collision = TRUE;
-			}
-		}
-	}
-
-	if (collision)
-	{
-		pThis->m_vVelocity.x = pThis->m_vVelocity.y = pThis->m_vVelocity.z = 0;
-		vDesired.y = pvCurrentPos->y;
-
-		ciTemp = *pCI;
-		ciTemp.m_dwFlags &= ~COLLISIONFLAG_USEWALLRADIUS;
-
-		CAnimInstanceHdr__Collision(pThis, ppCurrentRegion, pvCurrentPos, vDesired, &ciTemp, ClimbUp, ClimbDown, TRUE, TRUE);
-
-		updateVelocity = (pCI->m_dwFlags & COLLISIONFLAG_UPDATEVELOCITY);
-
-		if (updateVelocity)
-		{
-			if (		(pCI->m_WallBehavior == WALL_BOUNCE)
-					|| ((pCI->m_WallBehavior == WALL_SLIDEBOUNCE) && !startedOnGround) )
-			{
-				pThis->m_vVelocity = CVector3__Reflect(&vVelocity, &vReflectNormal, pCI->m_BounceReturnEnergy);
-			}
-			else if (pCI->m_WallBehavior == WALL_STICK)
-			{
-				pThis->m_vVelocity.x = pThis->m_vVelocity.y = pThis->m_vVelocity.z = 0;
-			}
-			else
-			{
-				updateVelocity = FALSE;
-			}
-		}
-
-		if (!updateVelocity)
-			pThis->m_vVelocity = vVelocity;
-	}
-	else
-	{
-		pThis->m_vVelocity = vVelocity;
-	}
-
-	if (ignoreDead)
-		if (!prevIgnoreDead)
-			ci_movetest.m_dwFlags &= ~COLLISIONFLAG_IGNOREDEAD;
-
-	return collision;
-}
-*/
-
 void CAnimInstanceHdr__Teleport(CAnimInstanceHdr *pThis, float X, float Z)
 {
 	CVector3		vVelocity,
@@ -6240,144 +4095,30 @@ void CAnimInstanceHdr__Teleport(CAnimInstanceHdr *pThis, float X, float Z)
 	BOOL			avoidWater = (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_TELEPORTAVOIDWATER);
 	BOOL			avoidCliffs = (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_TELEPORTAVOIDCLIFFS);
 	DWORD			dwPrevFlags;
-
 	groundHeight = CGameRegion__GetGroundHeight(pThis->ih.m_pCurrentRegion, pThis->ih.m_vPos.x, pThis->ih.m_vPos.z);
 	prevHeight = pThis->ih.m_vPos.y - groundHeight;
-
 	vVelocity = pThis->m_vVelocity;
 	pThis->m_vVelocity.x = pThis->m_vVelocity.y = pThis->m_vVelocity.z = 0;
 	vDesired.x = X;
 	vDesired.y = pThis->ih.m_vPos.y;
 	vDesired.z = Z;
 
-
 	dwPrevFlags = ci_movetest.dwFlags;
-
 	if (avoidWater)
 		ci_movetest.dwFlags &= ~COLLISIONFLAG_ENTERWATER;
 	else
 		ci_movetest.dwFlags |= COLLISIONFLAG_ENTERWATER;
-
 	if (avoidCliffs)
 		ci_movetest.dwFlags &= ~(COLLISIONFLAG_CLIMBUP | COLLISIONFLAG_CLIMBDOWN);
 	else
 		ci_movetest.dwFlags |= (COLLISIONFLAG_CLIMBUP | COLLISIONFLAG_CLIMBDOWN);
-
 	CAnimInstanceHdr__Collision3(pThis, vDesired, &ci_movetest);
 
 	ci_movetest.dwFlags = dwPrevFlags;
-
 	pThis->m_vVelocity = vVelocity;
-
 	groundHeight = CGameRegion__GetGroundHeight(pThis->ih.m_pCurrentRegion, pThis->ih.m_vPos.x, pThis->ih.m_vPos.z);
 	pThis->ih.m_vPos.y = groundHeight + prevHeight;
 }
-
-/*
-// returns TRUE if vPos is within MaxDist
-// and there is a region edge between the instance and vPos
-BOOL CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis,
-												CVector3 vPos,
-												enum EMoveTestType moveTestType)
-{
-	CGameRegion		*pRegion;
-	CVector3			vCurrentPos;
-	BOOL				climbUp, climbDown, EnterWater, ExitWater;
-
-
-	pRegion = pThis->ih.m_pCurrentRegion;
-	vCurrentPos = pThis->ih.m_vPos;
-
-	// can this ai enter water or not ?
-	if (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_AVOIDWATER)
-		EnterWater = FALSE;
-	else
-		EnterWater = TRUE;
-
-	// can this ai exit the water ?
-	if (pThis->ih.m_pEA->m_dwTypeFlags2 & AI_TYPE2_STAYINWATER)
-		ExitWater = FALSE;
-	else
-		ExitWater = TRUE;
-
-
-//	if ( ((CGameObjectInstance *)pThis) != CEngineApp__GetPlayer(GetApp()) )
-//	{
-//		rmonPrintf("Enter Water = %d\n", EnterWater);
-//		ASSERT(EnterWater);
-//	}
-//	else
-//	{
-//		rmonPrintf("player\n");
-//	}
-
-
-	if (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_CLIMBER)
-	{
-		climbUp = TRUE;
-		climbDown = TRUE;
-	}
-	else
-	{
-		switch (moveTestType)
-		{
-			case MOVETEST_LOOKING:
-				climbUp = TRUE;
-				climbDown = TRUE;
-				break;
-
-			case MOVETEST_AVOIDANCE:
-				climbUp = FALSE;
-				climbDown = FALSE;
-				break;
-
-			case MOVETEST_MOVEMENT:
-				climbUp = FALSE;
-				climbDown = TRUE;
-				break;
-
-			default:
-				ASSERT(FALSE);
-		}
-	}
-
-	return CAnimInstanceHdr__Collision(pThis, &pRegion, &vCurrentPos, vPos, &ci_movetest, climbUp, climbDown, EnterWater, ExitWater);
-}
-*/
-
-/*
-BOOL CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis, CVector3 vDesired, CCollisionInfo2 **ppCIUsed)
-{
-	CCollisionInfo2	*pCI;
-	CAnimInstanceHdr	animInst;
-	BOOL					climber;
-
-	climber = pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_CLIMBER;
-
-	if (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_AVOIDWATER)
-	{
-		if (climber)
-			pCI = &ci_climbing_movetest;
-		else
-			pCI = &ci_movetest;
-	}
-	else if (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE2_STAYINWATER)
-	{
-		pCI = &ci_swimming_movetest;
-	}
-	else
-	{
-		pCI = &ci_climbing_swimming_movetest;
-	}
-
-	if (ppCIUsed)
-		*ppCIUsed = pCI;
-
-	animInst = *pThis;
-
-	return CAnimInstanceHdr__Collision3(&animInst, vDesired, pCI);
-}
-*/
 
 BOOL CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis, CVector3 vDesired, CCollisionInfo2 **ppCIUsed /*=NULL*/)
 {
@@ -6385,7 +4126,6 @@ BOOL CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis, CVector3 vDesired, 
 	CAnimInstanceHdr	ah;
 	BOOL					climber;
 	int					collisions;
-
 	if (pThis == &CEngineApp__GetPlayer(GetApp())->ah)
 	{
 		pCI = &ci_movetest;
@@ -6393,7 +4133,6 @@ BOOL CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis, CVector3 vDesired, 
 	else
 	{
 		climber = pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_CLIMBER;
-
 		if (pThis->ih.m_pEA->m_dwTypeFlags & AI_TYPE_AVOIDWATER)
 		{
 			if (climber)
@@ -6410,16 +4149,13 @@ BOOL CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis, CVector3 vDesired, 
 			pCI = &ci_climbing_swimming_movetest;
 		}
 	}
-
 	if (ppCIUsed)
 		*ppCIUsed = pCI;
-
 	// save pThis data
 	ah = *pThis;
 	collisions = CAnimInstanceHdr__Collision3(pThis, vDesired, pCI);
 	// restore pThis data
 	*pThis = ah;
-
 	return collisions;
 }
 
@@ -6429,7 +4165,6 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	CAnimInstanceHdr	ah;
 	CVector3				vDesired;
 	int					collisions;
-
 #ifdef PLATFORM_PORT
 	/* B4: Collision3 returns 0 ("no collision") for a ray whose starting region has stale/NULL corner
 	 * pointers, and this function reads 0 collisions as a CLEAR line of sight. An origin whose region
@@ -6439,14 +4174,10 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	if (PORT_REGION_BAD(pThis->ih.m_pCurrentRegion))
 		return FALSE;
 #endif
-
 	ah = *pThis;
-
 	pThis->ih.m_vPos.y += 0.8f*pThis->ih.m_pEA->m_CollisionHeight;
-
 	vDesired = pTarget->m_vPos;
 	vDesired.y += 0.8f*pTarget->m_pEA->m_CollisionHeight;
-
 	collisions = CAnimInstanceHdr__Collision3(pThis, vDesired, &ci_raycast);
 	
 	*pThis = ah;
@@ -6454,63 +4185,28 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	return !collisions;
 }
 
-/*
-void CGameObjectInstance__GetNearPositionAndRegion(CGameObjectInstance *pThis,
-																	CVector3 vDesiredPos,
-																   CVector3 *pvOutPos, CGameRegion **ppOutRegion)
-{
-	CVector3		vOldVelocity;
-
-	ASSERT(pvOutPos);
-	ASSERT(ppOutRegion);
-
-	*ppOutRegion	= pThis->ah.ih.m_pCurrentRegion;
-	*pvOutPos		= pThis->ah.ih.m_vPos;
-
-	// don't let velocity affect offset location
-	vOldVelocity = pThis->ah.m_vVelocity;
-	pThis->ah.m_vVelocity.x = 0;
-	pThis->ah.m_vVelocity.y = 0;
-	pThis->ah.m_vVelocity.z = 0;
-
-	CAnimInstanceHdr__Collision(&pThis->ah, ppOutRegion, pvOutPos, vDesiredPos, &ci_movetest, FALSE, TRUE);
-	pvOutPos->y = vDesiredPos.y;
-
-	pThis->ah.m_vVelocity = vOldVelocity;
-}
-*/
-
 void CGameObjectInstance__GetOffsetPositionAndRegion(CGameObjectInstance *pThis,
 																	  CVector3 vDesiredOffset,
 																	  CVector3 *pvOutPos, CGameRegion **ppOutRegion)
 {
 	CVector3		vRotatedOffset,
 					vDesiredPos;
-	//float			groundHeight;
-
 	if (pThis == CEngineApp__GetPlayer(GetApp()))
 	{
 		vDesiredOffset.x = -vDesiredOffset.x;
 		vDesiredOffset.z = -vDesiredOffset.z;
-
 		CMtxF__VectorMult(GetApp()->m_mfViewOrient, &vDesiredOffset, &vDesiredPos);
-
-		//groundHeight = CInstanceHdr__GetGroundHeight(&pThis->ah.ih);
-
-		//vDesiredPos.y -= groundHeight;
 	}
 	else
 	{
 		vRotatedOffset = CGameObjectInstance__GetRotatedDirection(pThis, vDesiredOffset);
 		CVector3__Add(&vDesiredPos, &pThis->ah.ih.m_vPos, &vRotatedOffset);
 	}
-
 	CInstanceHdr__GetNearPositionAndRegion(&pThis->ah.ih,
 														vDesiredPos,
 														pvOutPos, ppOutRegion,
 														INTERSECT_BEHAVIOR_STICK, INTERSECT_BEHAVIOR_STICK);
 }
-
 CQuatern CGameSimpleInstance__GetAimRotation(CGameSimpleInstance *pThis)
 {
 	return CInstanceHdr__GetGroundRotation(&pThis->ah.ih);
@@ -6520,7 +4216,6 @@ CQuatern CGameObjectInstance__GetAimRotation(CGameObjectInstance *pThis)
 {
 	CEngineApp	*pApp;
 	CQuatern		qRot, qRotY;
-
 	pApp = GetApp();
 
 	if (pThis == CEngineApp__GetPlayer(pApp))
@@ -6917,351 +4612,6 @@ float CInstanceHdr__GetCliffDistance(CInstanceHdr *pThis, BOOL ToTop, float Test
 
 	return dist;
 }
-
-/*
-CInstanceHdr* CAnimInstanceHdr__InstanceCollision(CAnimInstanceHdr *pThis,
-																  CGameRegion *pCurrentRegion,
-																  CVector3 *pvCurrentPos, CVector3 vDesiredPos,
-																  CCollisionInfo *pCI)
-{
-	CEngineApp				*pApp;
-	int						cInst, nInsts;
-	float						r1, r2, rt,
-								startMinX, startMaxX,
-								startMinZ, startMaxZ,
-								endMinX, endMaxX,
-								endMinZ, endMaxZ,
-								minX, maxX,
-								minZ, maxZ,
-								mx, mz,
-								magM,
-								scaleM,
-								minSMagC, sMagC,
-								ix, iz,
-								iMinX, iMaxX,
-								iMinZ, iMaxZ,
-								dix, diz,
-								diDotm,
-								px, pz,
-								fx, fz,
-								magRSquared, magR,
-								magP, scaleP,
-								cx, cz,
-								rtx, rtz,
-								lftx, lftz,
-								prtx, prtz,
-								magPrt,
-								magMmagPrtSquared,
-								remainFactorG, remainFactorNG, remainFactor,
-								lx, lz,
-								finalX, finalZ,
-								thisHeight, instHeight,
-								thisTall, instTall;
-	CInstanceHdr			*pCollisionInstance, *pInst;
-	CGameObjectInstance	*pAlive;
-	CVector3					vImpactPos;
-	BOOL						doCollision;
-
-	pApp = GetApp();
-
-	nInsts = CEngineApp__GetAllInstanceCount(pApp);
-
-	if ((pCI->m_InstanceBehavior == INSTANCE_NOCOLLISION) || !nInsts)
-	{
-		*pvCurrentPos = vDesiredPos;
-		return NULL;
-	}
-
-	r1 = pThis->ih.m_pEA->m_CollisionRadius;
-	thisTall = pThis->ih.m_pEA->m_CollisionHeight;
-
-	// start bounds
-	startMinX = pvCurrentPos->x - r1;
-	startMaxX = pvCurrentPos->x + r1;
-	startMinZ = pvCurrentPos->z - r1;
-	startMaxZ = pvCurrentPos->z + r1;
-
-	// end bounds
-	endMinX = vDesiredPos.x - r1;
-	endMaxX = vDesiredPos.x + r1;
-	endMinZ = vDesiredPos.z - r1;
-	endMaxZ = vDesiredPos.z + r1;
-
-	// movement bounds
-	minX = min(startMinX, endMinX);
-	maxX = max(startMaxX, endMaxX);
-	minZ = min(startMinZ, endMinZ);
-	maxZ = max(startMaxZ, endMaxZ);
-
-	// calculate constants for collision placement
-	mx = vDesiredPos.x - pvCurrentPos->x;
-	mz = vDesiredPos.z - pvCurrentPos->z;
-
-	magM = sqrt(mx*mx + mz*mz);
-	if (magM == 0)
-	{
-		// skip collision if no movement
-
-		pvCurrentPos->y = vDesiredPos.y;
-		return NULL;
-	}
-
-	// find closest collision
-	minSMagC = magM;
-	pCollisionInstance = NULL;
-	for (cInst=0; cInst<nInsts; cInst++)
-	{
-		pInst = CEngineApp__GetInstance(pApp, cInst);
-
-		pAlive = NULL;
-		doCollision = TRUE;
-
-		// don't collide with self
-		if (pInst == &pThis->ih)
-		{
-			doCollision = FALSE;
-		}
-
-		// keep certain particles from colliding with their source
-		if (pThis->ih.m_Type == I_PARTICLE)
-		{
-			if (		(pInst == ((CParticle*) pThis)->m_pSource)
-					&& (((CParticle*) pThis)->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CANNOTHITSOURCE) )
-			{
-				doCollision = FALSE;
-			}
-
-			// don't allow shooting of invisible types
-			if (pInst->m_Type == I_ANIMATED)
-			{
-				pAlive = (CGameObjectInstance*) pInst;
-
-				if (		(AI_GetDyn(pAlive)->m_cRegenerateAppearance > 0.0f)
-						||	(pAlive->m_cMelt > 0.0f) )
-				{
-					doCollision = FALSE;
-				}
-			}
-		}
-
-		switch (pInst->m_Type)
-		{
-			case I_ANIMATED:
-				pAlive = (CGameObjectInstance*) pInst;
-				if (pAlive->m_AI.m_dwStatusFlags & AI_EXPTARGETEXPLODED)
-				{
-					doCollision = FALSE;
-				}
-				else if (pCI->m_dwFlags & COLLISIONFLAG_IGNOREDEAD)
-				{
-					// some things don't collide with dead stuff
-					// (mainly the player and particles)
-					if (pAlive->m_AI.m_Health == 0)
-					{
-						doCollision = FALSE;
-					}
-				}
-				else if (pAlive->m_cMelt != 0.0f)
-				{
-					// don't collide with stuff that's melting
-					doCollision = FALSE;
-				}
-				break;
-
-			case I_SIMPLE:
-				if (!(pCI->m_dwFlags & COLLISIONFLAG_PICKUPCOLLISION))
-				{
-					// only the player should be affected by pickups
-					doCollision = FALSE;
-				}
-				break;
-
-			case I_PARTICLE:
-				// this shouldn't happen because particles are never added
-				// to the collision list
-				ASSERT(FALSE);
-		}
-
-		if (doCollision)
-		{
-			r2 = pInst->m_pEA->m_CollisionRadius;
-			rt = r1 + r2;
-
-			// instance position
-			ix = pInst->m_vPos.x;
-			iz = pInst->m_vPos.z;
-
-			// rough collision check
-
-			// bounding box comparison
-			iMinX = ix - r2;
-			iMaxX = ix + r2;
-			iMinZ = iz - r2;
-			iMaxZ = iz + r2;
-
-			if ((maxX > iMinX) && (minX < iMaxX) && (maxZ > iMinZ) && (minZ < iMaxZ))
-			{
-				if (pInst->m_Type == I_SIMPLE)
-				{
-					// walk right through pickups that aren't applicable
-					doCollision = CPickup__CanInstancePickItUp((CGameSimpleInstance*) pInst, pThis);
-				}
-
-				if (doCollision)
-				{
-					// A lot of these letters are from a diagram that I erased off
-					// my whiteboard ages ago.  Oops.  Give me a ring and we'll figure it out.
-
-					dix = ix - pvCurrentPos->x;
-					diz = iz - pvCurrentPos->z;
-
-					diDotm = dix*mx + diz*mz;
-
-					// skip instances behind direction of movement
-					if (diDotm > 0)
-					{
-						// exact collision check
-
-						scaleM = diDotm/(magM*magM);
-
-						px = mx*scaleM;
-						pz = mz*scaleM;
-
-						fx = dix - px;
-						fz = diz - pz;
-
-						magRSquared = rt*rt - (fx*fx + fz*fz);
-
-						// no collision if (magRSquared <= 0)
-						if (magRSquared > 0)
-						{
-							magR = sqrt(magRSquared);
-							magP = sqrt(px*px + pz*pz);
-
-							// should always be true when (magM != 0) and (diDotM > 0)
-							if (magP > 0)
-							{
-								sMagC = max(0, magP - magR);
-								if (sMagC < minSMagC)
-								{
-									scaleP = sMagC/magP;
-
-									cx = px*scaleP;
-									cz = pz*scaleP;
-
-									vImpactPos.x = pvCurrentPos->x + cx;
-									vImpactPos.y = pvCurrentPos->y + (sMagC/magM)*(vDesiredPos.y - pvCurrentPos->y);
-									vImpactPos.z = pvCurrentPos->z + cz;
-
-									instTall = pInst->m_pEA->m_CollisionHeight;
-									if (pAlive)
-										if (pAlive->m_AI.m_Health <= 0)
-											instTall = pInst->m_pEA->m_DeadHeight;
-
-									// height offset comes from from animation
-
-									// animation translations are absolute, so the root can move up and down
-									// from the instance height
-
-									thisHeight = vImpactPos.y + pThis->ih.m_CollisionHeightOffset;
-									instHeight = pInst->m_vPos.y + pInst->m_CollisionHeightOffset;
-
-									if ( (instHeight <= (thisHeight + thisTall)) && (thisHeight <= (instHeight + instTall)) )
-									{
-										minSMagC = sMagC;
-
-										pCollisionInstance = pInst;
-
-										// slide projects motion onto tangent of intersecion on circle
-										// grease aims motion alogin tangent with same amplitude
-										// slide actually uses a blend between the two because it feels better
-										if ((pCI->m_InstanceBehavior == INSTANCE_SLIDE) || (pCI->m_InstanceBehavior == INSTANCE_GREASE))
-										{
-											rtx = dix - cx;
-											rtz = diz - cz;
-
-											// decide which way to slide
-
-											// left vector
-											lftx = -mz;
-											lftz = mx;
-
-											if ((lftx*dix + lftz*diz) >= 0)
-											{
-												// on left size, so slide right
-												prtx = rtz;
-												prtz = -rtx;
-											}
-											else
-											{
-												// on right side, so slide left
-												prtx = -rtz;
-												prtz = rtx;
-											}
-
-											magPrt = sqrt(prtx*prtx + prtz*prtz);
-											magMmagPrtSquared = magM*(prtx*prtx + prtz*prtz);
-											if ((magPrt == 0) || (magMmagPrtSquared == 0))
-											{
-												lx = lz = 0;
-											}
-											else
-											{
-												remainFactorG = (magM - sMagC)/magPrt;
-												remainFactorNG = ((magM - sMagC)*(mx*prtx + mz*prtz))/magMmagPrtSquared;
-
-												if (pCI->m_InstanceBehavior == INSTANCE_GREASE)
-													remainFactor = remainFactorG;
-												else
-													remainFactor = BlendFLOAT(COLLISION_GREASE_FACTOR, remainFactorNG, remainFactorG);
-
-												lx = prtx*remainFactor;
-												lz = prtz*remainFactor;
-											}
-
-											finalX = vImpactPos.x + lx;
-											finalZ = vImpactPos.z + lz;
-										}
-										else
-										{
-											finalX = vImpactPos.x;
-											finalZ = vImpactPos.z;
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-
-	if (pCollisionInstance)
-	{
-		pvCurrentPos->x = finalX;
-		pvCurrentPos->y = vDesiredPos.y;
-		pvCurrentPos->z = finalZ;
-		if ((pCI->m_InstanceBehavior == INSTANCE_SLIDE) || (pCI->m_InstanceBehavior == INSTANCE_GREASE))
-			pvCurrentPos->y = vDesiredPos.y;
-		else
-			pvCurrentPos->y = vImpactPos.y;
-
-		// update instance collision if this is the first one
-		if (!pCI->m_pInstanceCollision)
-		{
-			pCI->m_pInstanceCollision		= pCollisionInstance;
-			pCI->m_vInstanceCollisionPos	= vImpactPos;
-		}
-	}
-	else
-	{
-		*pvCurrentPos = vDesiredPos;
-	}
-
-	return pCollisionInstance;
-}
-*/
 
 // CROMParticleImpact implementation
 /////////////////////////////////////////////////////////////////////////////
@@ -7710,8 +5060,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	// Clear incase anything uses it (TRex!!)
 	pThis->pmtDrawMtxs = NULL ;
 
-	//rmonPrintf("%x: Draw\n", pThis);
-
 	// this routine will get called every frame for every
 	// animated instance
 ///////////// NOT ANYMORE! ////////////////////////
@@ -7728,7 +5076,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 		return ;
 
 	// not ready to draw first time yet
-	//if (!pThis->m_nAnims || !pThis->m_pceObjectInfo)
 	if (!pThis->m_nAnims)
 		return;
 
@@ -7796,21 +5143,13 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 #endif
 
 	// make sure anims index stays around
-	//if (pThis->m_pceAnimsIndex)
-	//	CCacheEntry__ResetAge(pThis->m_pceAnimsIndex);
 
 	// make sure object index stays around
-	//if (pThis->m_pceObjectIndex)
-	//	CCacheEntry__ResetAge(pThis->m_pceObjectIndex);
 
 	// need object info to figure out bounds and anims index to advance
-	//if (pThis->m_pceObjectInfo && pThis->m_pceAnimsIndex)
-	//{
 	// make sure object info stays around
-	//CCacheEntry__ResetAge(pThis->m_pceObjectInfo);
 
 	// bounds check against anim rect
-	//if (isPlayer || (isAlive || && (pThis->m_pBoss || CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &anim_bounds_rect))))
 
 	if (CGameObjectInstance__IsGone(pThis))
 	{
@@ -7831,7 +5170,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 		// make sure old animation doesn't get used
 		pThis->m_asCurrent.m_pceAnim = NULL;
 	}
-	//else if (isPlayer || pThis->m_pBoss || CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &anim_bounds_rect))
 	else
 	{
 		pPlayer = CEngineApp__GetPlayer(GetApp());
@@ -7930,7 +5268,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 				if (!isPlayer)
 				{
-					//CGameObjectInstance__CalculateOrientationMatrix(pThis, isPlayer, vTCorners);
 #ifdef PLATFORM_PORT
 					/* draw at the interpolated world pos/yaw (prev->cur by alpha). The d2 guard rejects a warp/teleport or
 					 * a pre-first-snapshot/garbage/NaN delta -> snap to cur. Restored right after the matrix build. */
@@ -8010,7 +5347,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 #endif
 						CGameObjectInstance__SetVisible(pThis);
 
-						//ASSERT(pThis->m_pceObjectIndex);
 						CIndexedSet__ConstructFromRawData(&isObjectIndex,
 													 				CCacheEntry__GetData(pThis->m_pceObjectIndex),
 													 				FALSE);
@@ -8115,7 +5451,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 								AnimDraw.pisBlendAnim = &isBlendAnim;
 								AnimDraw.RemoveRootXZ = !((isPlayer && !GetApp()->m_Camera.m_CinemaMode) || isDevice || isAbsoluteAnim);
 								AnimDraw.Better = better;
-								//AnimDraw.Inter = isPlayer;
 								AnimDraw.Inter = FALSE;
 
 
@@ -8223,16 +5558,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 				CIndexedSet__Destruct(&isBlendAnim);
 		}
 	}
-/*
-	else
-	{
-		CGameObjectInstance__SetNotVisible(pThis);
-
-		// make sure old animation doesn't get used
-		pThis->m_asCurrent.m_pceAnim = NULL;
-	}
-*/
-	//}
 }
 
 
@@ -8324,9 +5649,6 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	// regeneration appearance ?
 	else if (pThis->m_AI.m_cRegenerateAppearance)
 	{
-//		fx_mode = FXMODE_TOTRANSPARENT;
-//		fx_color[3] = max(0, min(255, 255 - (int) (pThis->m_AI.m_cRegenerateAppearance*(255/APPEARANCE_LENGTH))));
-
 		fx_mode = FXMODE_TOCOLORANDTRANSPARENT;
 		fx_color[0] = 240;		// env r
 		fx_color[1] = 240;		// env g
@@ -8376,7 +5698,6 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 		glareLight.l[0].l.dir [1] = (signed char) vPos.y;
 		glareLight.l[0].l.dir [2] = (signed char) vPos.z;
 
-		//gDPPipeSync((*ppDLP)++);
 		TUROK_LIGHTS1(ppDLP, glareLight);
 
 		fx_mode = FXMODE_GLARE;
@@ -8387,53 +5708,14 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	}
 	else
 	{
-/*		if (	  (GetApp()->m_Mode == MODE_GAME)
-			  && (GetApp()->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY) )
-		{
-			if (pThis == CTurokMovement.pModifyEnemy)
-			{
-				fx_mode = FXMODE_TOCOLOR;
-				fx_color[0] = 255 ;
-				fx_color[1] = 0 ;
-				fx_color[2] = 255 ;
-				fx_color[3] = (frame_number%64 <32) ? frame_number%64 : 64-(frame_number%64) ;
-				fx_color[3] *= 3 ;
-
-			}
-		}
-*/		switch (CGameObjectInstance__TypeFlag(pThis))
+		switch (CGameObjectInstance__TypeFlag(pThis))
 		{
 			case AI_OBJECT_DEVICE_PORTAL:
 				fx_mode = FXMODE_TOTRANSPARENT;
 				fx_color[3] = 255 * pThis->m_AI.m_Time1 ;
-				//fx_color[3] = (BYTE) max(0, min(255, fabs(((frame_number%60) - 30.0)) * 255.0/30.0));
 				break ;
 		}
 	}
-
-	// NOTE: This mode may not work properly with untextured objects
-	//fx_mode = FXMODE_TOCOLORANDTRANSPARENT;
-	//fx_color[0] = 255;	// env r
-	//fx_color[1] = 0;	// env g
-	//fx_color[2] = 0;	// env b
-	//fx_color[3] = 0;	// env a		0: 0% color, 255: 100% color
-	//fx_color[4] = 128;	// prim a	0: transparent, 255: opaque
-
-	//fx_mode = FXMODE_TOTRANSPARENT;
-	//fx_color[3] = 128;	// env a		0: transparent, 255: opaque
-
-	// NOTE: This mode is the only mode besides FXMODE_NONE that uses the z-buffer
-	//fx_mode = FXMODE_TOCOLOR;
-	//fx_color[0] = 255;	// env r
-	//fx_color[1] = 0;	// env g
-	//fx_color[2] = 0;	// env b
-	//fx_color[3] = 0;	// env a		0: 0% color, 255: 100% color
-
-	//fx_mode = FXMODE_FROMCOLOR_TOTRANSPARENT
-	//fx_color[0] = 255;	// env r
-	//fx_color[1] = 0;	// env g
-	//fx_color[2] = 0;	// env b
-	//fx_color[3] = 128;	// env a		0: transparent, 255: opaque
 }
 
 void CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
@@ -8442,7 +5724,6 @@ void CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	if (		(p_particle_glare)
 			&&	(CEngineApp__GetPlayer(GetApp()) == pThis) )
 	{
-		//gDPPipeSync((*ppDLP)++);
 		TUROK_LIGHTS1(ppDLP, thelight);
 	}
 
@@ -9001,10 +6282,6 @@ int CInstanceHdr__GetKeyFloorTextureIndex(CInstanceHdr *pThis, int nNode)
 			nKey = CTurokMovement.ChronoSceptorPieces;
 			nTexture = 0;
 			break ;
-
-
-		//default:
-		//	return pThis->ah.ih.m_pEA->m_nTexture;
 	}
 
 	id = pThis->m_pEA->m_Id % 10 ;
@@ -9154,8 +6431,6 @@ int CGameObjectInstance__GetTurokFeathersModelIndex(CGameObjectInstance *pThis, 
 int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, int nNode)
 {
 	int				type;
-	//static DWORD	morphFrame = -1;
-	//static float	cMorph = 0;
 
 	switch (nType)
 	{
@@ -9194,42 +6469,27 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 			return CGameObjectInstance__GetTurokModelIndex(pThis, nNode) ;
 
 		case AI_OBJECT_DEVICE_PORTAL:
-			//if (morphFrame != frame_number)
-			//{
-			//	morphFrame = frame_number;
 
 				//cMorph += frame_increment*((1.0/FRAME_FPS)*PORTAL_IDLE_SPEED*(PORTAL_MORPH_FRAMES/10.0));
 			//	if (cMorph >= PORTAL_MORPH_FRAMES)
 			//		cMorph -= PORTAL_MORPH_FRAMES;
 
 			CGeometry__MorphInc(&pThis->m_Geometry, 0, frame_increment*((1.0f/FRAME_FPS)*PORTAL_IDLE_SPEED*(PORTAL_MORPH_FRAMES/10.0f)));
-			//}
 			return even_odd;
 
 		// FootSoldier (only human with switchable models)
 		case AI_OBJECT_CHARACTER_HUMAN1:
 			// Bone
-//			AI_GetEA(pThis)->m_AttackStyle = 0 ;
-//			AI_GetDyn(pThis)->m_WeaponModel = 1 ;
 
 			// Sword
-//			AI_GetEA(pThis)->m_AttackStyle = 0 ;
-//			AI_GetDyn(pThis)->m_WeaponModel = 14 ;
 
 			// Mace
-//			AI_GetEA(pThis)->m_AttackStyle = 0 ;
-//			AI_GetDyn(pThis)->m_WeaponModel = 2 ;
 
 			// Sceptre
-//			AI_GetEA(pThis)->m_AttackStyle = 22 ;
 
 			// Pole1
-//			AI_GetEA(pThis)->m_AttackStyle = 3 ;
-//			AI_GetDyn(pThis)->m_WeaponModel = 3 ;
 
 			// Pole2
-//			AI_GetEA(pThis)->m_AttackStyle = 3 ;
-//			AI_GetDyn(pThis)->m_WeaponModel = 16 ;
 
 
 			type = AI_GetEA(pThis)->m_AttackStyle ;
@@ -10043,15 +7303,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 								  pThis->m_pHeadTrackInfo->BigHeadScale,
 								  pThis->m_pHeadTrackInfo->BigHeadScale) ;
 	}
-
-	// TEMP
-	//if (nNode == 0)
-	//	CMtxF__PreMultScale(mfProd1, 1.6, 1.6, 1.6);
-	//else
-	//	CMtxF__PreMultScale(mfProd1, 0.8, 0.8, 0.8);
-
-	//if (OnlyChild)
-	//	CMtxF__PreMultScale(mfProd1, 3,3,3);
 
 	CMtxF__PostMultTranslate(mfProd1, vFinalBlendPos.x, vFinalBlendPos.y, vFinalBlendPos.z) ;
 

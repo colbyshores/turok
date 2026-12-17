@@ -260,29 +260,6 @@ typedef struct CAnimInstanceHdr_t
 // CAnimInstanceHdr operations
 /////////////////////////////////////////////////////////////////////////////
 
-/*
-BOOL				CAnimInstanceHdr__Collision(CAnimInstanceHdr *pThis,
-														 CGameRegion **ppCurrentRegion,
-														 CVector3 *pvCurrentPos,
-														 CVector3 vDesiredPos,
-														 CCollisionInfo *pCI,
-														 BOOL ClimbUp, BOOL ClimbDown, BOOL EnterWater, BOOL ExitWater);
-BOOL				CAnimInstanceHdr__HangOnToCliffEdges(CAnimInstanceHdr *pThis,
-																	 CGameRegion *pCurrentRegion,
-																	 CVector3 vStartPos,
-																	 CVector3 *pvCurrentPos,
-																	 CCollisionInfo *pCI);
-BOOL				CAnimInstanceHdr__BackOffFromWall(CAnimInstanceHdr *pThis,
-																 CGameRegion **ppCurrentRegion,
-																 CVector3 vStartPos,
-																 CVector3 *pvCurrentPos,
-																 CCollisionInfo *pCI,
-																 BOOL ClimbUp, BOOL ClimbDown);
-CInstanceHdr*	CAnimInstanceHdr__InstanceCollision(CAnimInstanceHdr *pThis,
-																	CGameRegion *pCurrentRegion,
-																   CVector3 *pvCurrentPos, CVector3 vDesiredPos,
-																   CCollisionInfo *pCI);
-*/
 BOOL				CAnimInstanceHdr__IsObstructed(CAnimInstanceHdr *pThis,
 															 CVector3 vDesired,
 															 struct CCollisionInfo2_t **ppCIUsed /*=NULL*/);
@@ -508,15 +485,6 @@ typedef struct CGameObjectInstance_t
 	WORD						m_ObjectInfoSize,
 								m_nTypeFlag;
 
-
-/*
-   CCacheEntry				*m_pceObjectIndex,
-								*m_pceAnimsHeader,
-								*m_pceAnimsIndex,
-								*m_pceObjectInfo;
-	ROMAddress				*m_rpAnimsIndexAddress,
-								*m_rpObjectIndexAddress;
-*/
 
 	short						m_nAnims,
 								m_nDesiredAnim;
