@@ -23,8 +23,6 @@
 #define ANGLE_DTOR(deg)	(deg*(ANGLE_PI/180))
 #endif
 
-#define	DEBUG_STAND_AI		0
-
 void AI_PerformTurn(CGameObjectInstance *pMe, FLOAT TurnSpeed);
 
 //#define AI_GetAvoidanceAngle(pMe, vPos, pInst) AI_GetAngle(pMe, vPos)
@@ -104,10 +102,6 @@ void AI_Standard_Idle(CGameObjectInstance *pMe)
 							  14,
 							  5	};
 
-
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Idle\r\n") ;
-#endif
 
 
 	// get water status of ai
@@ -261,10 +255,6 @@ void AI_Standard_Agitated(CGameObjectInstance *pMe)
 							  5,
 							  5	};
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Agitated\r\n") ;
-#endif
-
 	if (AI_GetEA(pMe)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
 		picked = CGameObjectInstance__GetRandomAnimIndex(pMe, 7, types2, weights, &pickedType);
 	else
@@ -284,10 +274,6 @@ void AI_Standard_Retreat(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 								avoidrad;
 	CVector3					vPos;
 	BOOL						rightHanded;
-
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Retreat\r\n") ;
-#endif
 
 
 	// set destination position
@@ -361,9 +347,6 @@ BOOL AI_Standard_Teleport(CGameObjectInstance *pMe)
 	{
 		if (!(AI_GetDyn(pMe)->m_dwStatusFlags & AI_TELEPORTING))
 		{
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Teleport\r\n") ;
-#endif
 
 			return AI_Make_Teleport_Away(pMe);
 		}
@@ -382,10 +365,6 @@ void AI_Standard_TeleportMoveSlow(CGameObjectInstance *pMe)
 								avoidrad;
 	CGameObjectInstance	*pDest;
 	CVector3					vDestPos;
-
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_TeleportMoveSlow\r\n") ;
-#endif
 
 	// get avoidance radius
 	avoidrad = AI_GetAvoidanceRadiusFactor(pMe);
@@ -515,10 +494,6 @@ void AI_Standard_Attack(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 								 AI_ANIM_EVADE_LEFT,
 								 AI_ANIM_EVADE_RIGHT};
 	int	evadeweights[]={8, 10, 10};
-
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Attack\r\n") ;
-#endif
 
 
 	// get ai water status
@@ -852,10 +827,6 @@ void AI_Standard_Projectile_Attack(CGameObjectInstance *pMe, float turnang, BOOL
 	if (turned)
 	{
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Projectile_Attack\r\n") ;
-#endif
-
 		if (AI_GetEA(pMe)->m_dwTypeFlags & AI_TYPE_PROJECTILEWEAPON1)
 			AnimInfo[0][2] = 1;
 
@@ -966,10 +937,6 @@ void AI_Standard_Death(CGameObjectInstance *pMe)
 	int	swimtypes[]={AI_ANIM_DEATH_SWIM};
 	int	swimweights[]={1};
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Death\r\n") ;
-#endif
-
 	// violent death's ?
 	if (AI_GetEA(pMe)->m_wTypeFlags3 & AI_TYPE3_DONTDOVIOLENTDEATH)
 	{
@@ -1064,10 +1031,6 @@ void AI_Standard_Sink(CGameObjectInstance *pMe)
 	int	posetypes[]={AI_ANIM_DEATH_SWIM_SINK_POSE};
 	int	poseweights[]={1};
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Sink\r\n") ;
-#endif
-
 	pRegion = pMe->ah.ih.m_pCurrentRegion;
 	if (!pRegion)
 		return;
@@ -1107,10 +1070,6 @@ void AI_Standard_Float(CGameObjectInstance *pMe)
 	int	bobtypes[]={AI_ANIM_DEATH_SWIM_SURFACE_BOB};
 	int	bobweights[]={1};
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Float\r\n") ;
-#endif
-
 	pRegion = pMe->ah.ih.m_pCurrentRegion;
 	if (!pRegion)
 		return;
@@ -1139,9 +1098,6 @@ void AI_Standard_Float(CGameObjectInstance *pMe)
 //
 void AI_Standard_Hit(CGameObjectInstance *pMe)
 {
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Hit\r\n") ;
-#endif
 
 	// hit is registered
 	AI_GetDyn(pMe)->m_dwStatusFlags &= ~AI_EV_HIT;
@@ -1172,10 +1128,6 @@ void AI_Standard_Explosion(CGameObjectInstance *pMe)
 	int	swimtypes[]={AI_ANIM_DEATH_SWIM};
 	int	swimweights[]={1};
 
-
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Explosion\r\n") ;
-#endif
 
 	// get this ai
 	AI_GetDyn(pMe)->m_dwStatusFlags &= ~AI_EV_EXPLOSION;
@@ -1409,10 +1361,6 @@ void AI_Standard_Follow(CGameObjectInstance *pMe, CGameObjectInstance *pLeader)
 				curAnimTest;
 
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Follow\r\n") ;
-#endif
-
 	// get avoidance radius
 	avoidrad = AI_GetAvoidanceRadiusFactor(pMe);
 
@@ -1538,10 +1486,6 @@ void AI_Standard_DeadBodyRiddle(CGameObjectInstance *pMe)
 	int	expforweights[]={100000,100000,1};
 
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_DeadBodyRiddle\r\n") ;
-#endif
-
 	// what is the last death animation ?
 	switch(AI_GetDyn(pMe)->m_DeathAnimType)
 	{
@@ -1662,10 +1606,6 @@ void AI_Standard_Sniper(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 	CVector3	vDestPos;
 
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Sniper\r\n") ;
-#endif
-
 
 	// get projectile angle - is it worth firing ?
 	vDestPos = AI_GetPos(pDest);
@@ -1753,10 +1693,6 @@ void AI_Standard_Keep_It_Flying(CGameObjectInstance *pMe, CGameObjectInstance *p
 	if (    (AI_GetEA(pMe)->m_dwTypeFlags & AI_TYPE_FLYING)
 		  && (AI_GetDyn(pMe)->m_Health > 0) )
 	{
-
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Keep_It_Flying\r\n") ;
-#endif
 
 		// how far is flying thing from the ai it is attacking
 		vDestPos = AI_GetPos(pDest);
@@ -1877,10 +1813,6 @@ void AI_Standard_Flying(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 	int swweights[]={5,5,5,5,5,5,5,5,5,5,5,5,5,5,
 						  5,5,5,5,5,5,5,5,5,5,5,5,5,5};
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_Standard_Flying\r\n") ;
-#endif
-
 	// get avoidance radius
 	avoidrad = AI_GetAvoidanceRadiusFactor(pMe);
 
@@ -2000,9 +1932,6 @@ void AI_PerformTurn(CGameObjectInstance *pMe, FLOAT TurnSpeed)
 	// Finally do the turn!
 	AI_NudgeRotY(pMe, DeltaAngle) ;
 
-#if DEBUG_STAND_AI
-	rmonPrintf("AI_AssistRun: - Assisting!\r\n") ;
-#endif
 }
 
 
@@ -2139,9 +2068,6 @@ void AI_UpdateLeashPos(CGameObjectInstance *pMe)
 	// Going back to leash and hit cliff
 	if ((AI_GetDyn(pMe)->m_dwStatusFlags & AI_GOBACKTOLEASH) && (AICollidedWithWall))
 	{
-#if DEBUG_STAND_AI
-		rmonPrintf("Leash Pos Updated!!!!\r\n") ;
-#endif
 		AI_GetDyn(pMe)->m_vLeashCoor = AI_GetPos(pMe) ;
 	}
 }

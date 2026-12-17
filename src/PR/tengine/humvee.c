@@ -24,7 +24,6 @@
 /////////////////////////////////////////////////////////////////////////////
 #define	MAKE_HUMVEE_START_RIGHT_AWAY	0	// Skips cinema
 
-#define	DEBUG_HUMVEE					0
 #define	HUMVEE_HEALTH					750
 
 
@@ -356,12 +355,6 @@ CBoss *Humvee_Initialise(CGameObjectInstance *pThis)
 	pThis->m_pCollisionFunction = (void *)Humvee_CollisionFunction ;
 	pHumvee->m_CollisionTime = 0 ;
 
-#if DEBUG_HUMVEE
-	rmonPrintf("\r\n\r\n\r\nHumvee:%d - ", AI_GetEA(pThis)->m_Id) ;
-
-	rmonPrintf("HUMVEE HERE WE GO!!\r\n") ;
-#endif
-
 	// Setup misc
 	CCollisionInfo__SetHumveeEnterCollisionDefaults(&pHumvee->m_Boss.m_CollisionInfo) ;
 
@@ -687,10 +680,6 @@ void Humvee_Update(CGameObjectInstance *pThis, CHumvee *pHumvee)
 	if (pHumvee->m_Boss.m_PercentageHealth < pHumvee->m_pStageInfo->HealthLimit)
 	{
 		Humvee_SetupStageInfo(pThis, pHumvee, ++pHumvee->m_pStageInfo) ;
-#if DEBUG_HUMVEE
-			rmonPrintf("Humvee:%d - ", AI_GetEA(pThis)->m_Id) ;
-			rmonPrintf("\r\n....NEXT ATTACK STAGE....\r\n") ;
-#endif
 	}
 
 	// Update anim speed
@@ -765,11 +754,6 @@ void Humvee_CollisionFunction(CGameObjectInstance *pThis, CCollisionInfo2 *pColl
 		 (pHumvee->m_Boss.m_Mode != HUMVEE_DEATH_MODE))
 	{
 
-#if DEBUG_HUMVEE
-		rmonPrintf("Humvee:%d - ", AI_GetEA(pThis)->m_Id) ;
-		rmonPrintf("Collision Speed:%f\r\n", pHumvee->m_Boss.m_Speed/SCALING_FACTOR) ;
-#endif
-
 		// Going fast enough and collision timer done?
 		if ((pHumvee->m_Boss.m_Speed > (1.0f*SCALING_FACTOR)) && (pHumvee->m_CollisionTime == 0))
 		{
@@ -836,22 +820,6 @@ void Humvee_GetTarget(CGameObjectInstance *pThis, CHumvee *pHumvee)
 		if (pHumvee->m_TargetNumber > 1)
 			pHumvee->m_TargetNumber = 0 ;
 
-
-#if DEBUG_HUMVEE
-		if (BOSS_Health(pThis) > 0)
-		{
-			if (pHumvee->m_TargetNumber)
-			{
-				rmonPrintf("\r\nHumvee:%d - ", AI_GetEA(pThis)->m_Id) ;
-				rmonPrintf("Going to run down Turok!\r\n") ;
-			}
-			else
-			{
-				rmonPrintf("\r\nHumvee:%d - ", AI_GetEA(pThis)->m_Id) ;
-				rmonPrintf("Going away for a little drive...\r\n") ;
-			}
-		}
-#endif
 
 		SetNewTarget = TRUE ;
 	}
@@ -967,11 +935,6 @@ BOOL Humvee_CheckHitByExplosion(CGameObjectInstance *pThis, CHumvee *pHumvee)
 		// Clear explosion flag
 		AI_GetDyn(pThis)->m_dwStatusFlags &= ~AI_EV_EXPLOSION ;
 
-
-#if DEBUG_HUMVEE
-		rmonPrintf("Humvee:%d - ", AI_GetEA(pThis)->m_Id) ;
-		rmonPrintf("\r\n...EXPLOSION HIT!!...\r\n") ;
-#endif
 
 		// Been hit enough?
 		if (++pHumvee->m_ExplosionHits >= pHumvee->m_pStageInfo->HitsBeforeExplode)
@@ -1462,53 +1425,6 @@ void Humvee_Setup_DEATH(CGameObjectInstance *pThis, CHumvee *pHumvee)
 #ifndef MAKE_CART
 void Humvee_DisplayMode(CBoss *pBoss)
 {
-#if DEBUG_HUMVEE
-	rmonPrintf("Humvee:%d - ", ((CHumvee *)pBoss)->m_Id) ;
-
-	switch(pBoss->m_Mode)
-	{
-		case HUMVEE_WAIT_FOR_START_MODE:
-			rmonPrintf("HUMVEE_WAIT_FOR_START_MODE\r\n") ;
-			break ;
-		case HUMVEE_JUMP_INTO_ARENA_MODE:
-			rmonPrintf("HUMVEE_JUMP_INTO_ARENA_MODE\r\n") ;
-			break ;
-		case HUMVEE_IDLE_MODE:
-			rmonPrintf("HUMVEE_IDLE_MODE\r\n") ;
-			break ;
-		case HUMVEE_FIRE_MACHINE_GUN_MODE:
-			rmonPrintf("HUMVEE_FIRE_MACHINE_GUN_MODE\r\n") ;
-			break ;
-		case HUMVEE_RUN_MODE:
-			rmonPrintf("HUMVEE_RUN_MODE\r\n") ;
-			break ;
-		case HUMVEE_TURN_LEFT90_MODE:
-			rmonPrintf("HUMVEE_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case HUMVEE_TURN_RIGHT90_MODE:
-			rmonPrintf("HUMVEE_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case HUMVEE_TURN180_MODE:
-			rmonPrintf("HUMVEE_TURN180_MODE\r\n") ;
-			break ;
-		case HUMVEE_STOP_MODE:
-			rmonPrintf("HUMVEE_STOP_MODE\r\n") ;
-			break ;
-		case HUMVEE_EXPLODE_LEFT_MODE:
-			rmonPrintf("HUMVEE_EXPLODE_LEFT_MODE\r\n") ;
-			break ;
-		case HUMVEE_EXPLODE_RIGHT_MODE:
-			rmonPrintf("HUMVEE_EXPLODE_RIGHT_MODE\r\n") ;
-			break ;
-		case HUMVEE_DEATH_MODE:
-			rmonPrintf("HUMVEE_DEATH_MODE\r\n") ;
-			break ;
-
-		default:
-			rmonPrintf("Mode: %d\r\n", pBoss->m_Mode) ;
-			break ;
-	}
-#endif
 }
 #endif
 

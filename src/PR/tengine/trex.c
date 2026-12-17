@@ -27,7 +27,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // General constants
 /////////////////////////////////////////////////////////////////////////////
-#define DEBUG_TREX	0
 #define TREX_HEALTH	6000
 //#define TREX_HEALTH	5
 
@@ -907,10 +906,6 @@ CBoss *TRex_Initialise(CGameObjectInstance *pThis)
 	pTRex->m_Boss.m_pDisplayModeFunction = (void *)TRex_DisplayMode ;
 #endif
 
-#if DEBUG_TREX
-	rmonPrintf("\r\n\r\n\r\nTREX HERE WE GO!! Prepare for Attack Action") ;
-#endif
-
 	// Setup misc
 	CCollisionInfo__SetTRexCollisionDefaults(&pTRex->m_Boss.m_CollisionInfo) ;
 	BOSS_Health(pThis) = TREX_HEALTH ;
@@ -1260,10 +1255,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	CGameObjectInstance *pTurok ;
 
-#if DEBUG_TREX
-	INT32	OldAction ;
-#endif
-
  
 //	pTRex->m_Boss.m_ModeFlags |= BF_LASER_ON ;
 
@@ -1333,9 +1324,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 	TRex_CheckForTurokInCave(pThis, pTRex) ;
 
 	// Decide which action to do
-#if DEBUG_TREX
-	OldAction = pTRex->m_Boss.m_Action ;
-#endif
 
 
 	if (pTRex->m_Boss.m_Action == TREX_ON_ELEVATOR_ACTION)
@@ -1405,34 +1393,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 		pTRex->m_Boss.m_Action = TREX_ATTACK_ACTION ;
 
 
-#if DEBUG_TREX
-	if (OldAction != pTRex->m_Boss.m_Action)
-	{
-		switch(pTRex->m_Boss.m_Action)
-		{
-			case TREX_ON_ELEVATOR_ACTION:
-				rmonPrintf("\r\n...ON ELEVATOR ACTION...\r\n") ;
-				break ;
-
-			case TREX_EXIT_ELEVATOR_ACTION:
-				rmonPrintf("\r\n...EXIT ELEVATOR ACTION...\r\n") ;
-				break ;
-
-			case TREX_CAVE_ATTACK_ACTION:
-				rmonPrintf("\r\n...CAVE ATTACK ACTION...\r\n") ;
-				break ;
-
-			case TREX_LEDGE_ATTACK_ACTION:
-				rmonPrintf("\r\n...LEDGE ATTACK ACTION...\r\n") ;
-				break ;
-
-			case TREX_ATTACK_ACTION:
-				rmonPrintf("\r\n...ATTACK ACTION...\r\n") ;
-				break ;
-		}
-	}
-#endif
-
 	// Get target and distance from it
 	TRex_GetTarget(pThis, pTRex) ;
 
@@ -1445,9 +1405,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 	if (pTRex->m_Boss.m_PercentageHealth < pTRex->m_pStageInfo->HealthLimit)
 	{
 		TRex_SetupStageInfo(pThis, pTRex, ++pTRex->m_pStageInfo) ;
-#if DEBUG_TREX
-			rmonPrintf("\r\n....NEXT ATTACK STAGE....\r\n") ;
-#endif
 	}
 
 
@@ -1699,11 +1656,6 @@ BOOL TRex_CheckForTurokInCave(CGameObjectInstance *pThis, CTRex *pTRex)
 			 (pTurokPos->z >= pCave->m_Corner1.z) && (pTurokPos->z <= pCave->m_Corner2.z))
 		{
 
-#if DEBUG_TREX
-			if (pOldCave != pCave)
-				rmonPrintf("Turok entered Hole\r\n") ;
-#endif
-
 			// Record cave
 			pTRex->m_pTurokInCave = pCave ;
 			break ;
@@ -1722,9 +1674,6 @@ BOOL TRex_CheckForTurokInCave(CGameObjectInstance *pThis, CTRex *pTRex)
 			  ((pTRex->m_Boss.m_Mode == TREX_CAVE_TAIL_SLAM_MODE) ||
 			   (pTRex->m_Boss.m_Mode == TREX_TAIL_SLAM_MODE))))
 		{
-#if DEBUG_TREX
-			rmonPrintf("Crush event sent!\r\n") ;
-#endif
 
 			AI_Event_Dispatcher(&pTurok->ah.ih, &pTurok->ah.ih, AI_MEVENT_PRESSUREPLATE,
 									  pTurok->ah.ih.m_pEA->m_dwSpecies, pTurok->ah.ih.m_vPos,
@@ -1831,9 +1780,6 @@ BOOL TRex_CheckForMaxRunTime(CGameObjectInstance *pThis, CTRex *pTRex)
 		if ((pTRex->m_RunTime > TREX_MAX_RUN_TIME) &&
 			 (abs(pTRex->m_Boss.m_LookDeltaAngle) < ANGLE_DTOR(20)))
 		{
-	#if DEBUG_TREX
-			rmonPrintf("Been running too long.. time for an attack..\r\n") ;
-	#endif
 
 			pTRex->m_RunTime -= TREX_MAX_RUN_TIME ;
 			TRex_RunScriptCommand(pThis, pTRex, &pTRex->m_RunAttackScript, TREX_IDLE_MODE) ;
@@ -1872,9 +1818,6 @@ BOOL TRex_CheckForMaxTurnTime(CGameObjectInstance *pThis, CTRex *pTRex)
 		pTRex->m_TurnTime += frame_increment ;
 		if (pTRex->m_TurnTime > TREX_MAX_TURN_TIME)
 		{
-	#if DEBUG_TREX
-			rmonPrintf("Been turning too long.. time for an attack..\r\n") ;
-	#endif
 
 			pTRex->m_TurnTime -= TREX_MAX_TURN_TIME ;
 			TRex_RunScriptCommand(pThis, pTRex, &pTRex->m_TurnAttackScript, TREX_IDLE_MODE) ;
@@ -1927,10 +1870,6 @@ BOOL TRex_CheckHitByExplosion(CGameObjectInstance *pThis, CTRex *pTRex)
 		// Clear explosion flag
 		AI_GetDyn(pThis)->m_dwStatusFlags &= ~AI_EV_EXPLOSION ;
 
-
-#if DEBUG_TREX
-		rmonPrintf("\r\n...EXPLOSION HIT!!...\r\n") ;
-#endif
 
 		// Been hit enough?
 		if (++pTRex->m_ExplosionHits >= pTRex->m_pStageInfo->HitsBeforeExplode)
@@ -2300,9 +2239,6 @@ void TRex_Code_CAVE_STOOP(CGameObjectInstance *pThis, CTRex *pTRex)
 	{
 		TRex_RunScriptCommand(pThis, pTRex, &pTRex->m_CaveAttackScript, TREX_CAVE_LOOK_MODE) ;
 
-#if DEBUG_TREX
-		rmonPrintf("TRex dist from centre of cave look pos:%f\r\n", sqrt(AI_XZDistanceSquared(pThis, pTRex->m_pTurokInCave->m_vLookPos)) / SCALING_FACTOR) ;
-#endif
 	}
 
 }
@@ -2477,135 +2413,6 @@ void TRex_Code_EAT_TUROK(CGameObjectInstance *pThis, CTRex *pTRex)
 #ifndef MAKE_CART
 void TRex_DisplayMode(CBoss *pBoss)
 {
-#if DEBUG_TREX
-	switch(pBoss->m_Mode)
-	{
-		case TREX_ON_ELEVATOR_IDLE_MODE:
-			rmonPrintf("TREX_ON_ELEVATOR_IDLE_MODE\r\n") ;
-			break ;
-		case TREX_ON_ELEVATOR_RAGE_MODE:
-			rmonPrintf("TREX_ON_ELEVATOR_RAGE_MODE\r\n") ;
-			break ;
-		case TREX_ON_ELEVATOR_LOOK_MODE:
-			rmonPrintf("TREX_ON_ELEVATOR_LOOK_MODE\r\n") ;
-			break ;
-		case TREX_EXIT_ELEVATOR_MODE:
-			rmonPrintf("TREX_EXIT_ELEVATOR_MODE\r\n") ;
-			break ;
-		case TREX_LOOK_MODE:
-			rmonPrintf("TREX_LOOK_MODE\r\n") ;
-			break ;
-		case TREX_TURN_LEFT90_MODE:
-			rmonPrintf("TREX_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case TREX_TURN_RIGHT90_MODE:
-			rmonPrintf("TREX_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case TREX_TURN180_MODE:
-			rmonPrintf("TREX_TURN180_MODE\r\n") ;
-			break ;
-		case TREX_RUN_MODE:
-			rmonPrintf("TREX_RUN_MODE\r\n") ;
-			break ;
-		case TREX_RUN_TURN_LEFT90_MODE:
-			rmonPrintf("TREX_RUN_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case TREX_RUN_TURN_RIGHT90_MODE:
-			rmonPrintf("TREX_RUN_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case TREX_RUN_BITE_MODE:
-			rmonPrintf("TREX_RUN_BITE_MODE\r\n") ;
-			break ;
-		case TREX_LIMP_MODE:
-			rmonPrintf("TREX_LIMP_MODE\r\n") ;
-			break ;
-		case TREX_LIMP_TURN_LEFT90_MODE:
-			rmonPrintf("TREX_LIMP_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case TREX_LIMP_TURN_RIGHT90_MODE:
-			rmonPrintf("TREX_LIMP_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case TREX_TAIL_SLAM_MODE:
-			rmonPrintf("TREX_TAIL_SLAM_MODE\r\n") ;
-			break ;
-		case TREX_BITE_MODE:
-			rmonPrintf("TREX_BITE_MODE\r\n") ;
-			break ;
-		case TREX_RAGE_MODE:
-			rmonPrintf("TREX_RAGE_MODE\r\n") ;
-			break ;
-		case TREX_BREATH_FIRE_MODE:
-			rmonPrintf("TREX_BREATH_FIRE_MODE\r\n") ;
-			break ;
-		case TREX_BREATH_FIRE_IN_MODE:
-			rmonPrintf("TREX_BREATH_FIRE_IN_MODE\r\n") ;
-			break ;
-		case TREX_BREATH_FIRE_OUT_MODE:
-			rmonPrintf("TREX_BREATH_FIRE_OUT_MODE\r\n") ;
-			break ;
-		case TREX_EYE_FIRE_MODE:
-			rmonPrintf("TREX_EYE_FIRE_MODE\r\n") ;
-			break ;
-		case TREX_EYE_FIRE_IN_MODE:
-			rmonPrintf("TREX_EYE_FIRE_IN_MODE\r\n") ;
-			break ;
-		case TREX_EYE_FIRE_OUT_MODE:
-			rmonPrintf("TREX_EYE_FIRE_OUT_MODE\r\n") ;
-			break ;
-		case TREX_BITE_UP_MODE:
-			rmonPrintf("TREX_BITE_UP_MODE\r\n") ;
-			break ;
-		case TREX_FIRE_UP_MODE:
-			rmonPrintf("TREX_FIRE_UP_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_STOOP_MODE:
-			rmonPrintf("TREX_CAVE_STOOP_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_LOOK_MODE:
-			rmonPrintf("TREX_CAVE_LOOK_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_BITE_MODE:
-			rmonPrintf("TREX_CAVE_BITE_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_OUT_MODE:
-			rmonPrintf("TREX_CAVE_OUT_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_NOSE_HIT_MODE:
-			rmonPrintf("TREX_CAVE_NOSE_HIT_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_RAGE_MODE:
-			rmonPrintf("TREX_CAVE_RAGE_MODE\r\n") ;
-			break ;
-		case TREX_CAVE_TAIL_SLAM_MODE:
-			rmonPrintf("TREX_CAVE_TAIL_SLAM_MODE\r\n") ;
-			break ;
-		case TREX_EXPLODE_LEFT_MODE:
-			rmonPrintf("TREX_EXPLODE_LEFT_MODE\r\n") ;
-			break ;
-		case TREX_EXPLODE_RIGHT_MODE:
-			rmonPrintf("TREX_EXPLODE_RIGHT_MODE\r\n") ;
-			break ;
-		case TREX_EXPLODE_FRONT_MODE:
-			rmonPrintf("TREX_EXPLODE_FRONT_MODE\r\n") ;
-			break ;
-		case TREX_EXPLODE_BACK_MODE:
-			rmonPrintf("TREX_EXPLODE_BACK_MODE\r\n") ;
-			break ;
-		case TREX_STUNNED_MODE:
-			rmonPrintf("TREX_STUNNED_MODE\r\n") ;
-			break ;
-		case TREX_STUN_OUT_MODE:
-			rmonPrintf("TREX_STUN_OUT_MODE\r\n") ;
-			break ;
-		case TREX_DEATH_MODE:
-			rmonPrintf("TREX_DEATH_MODE\r\n") ;
-			break ;
-
-		default:
-			rmonPrintf("Mode: %d\r\n", pBoss->m_Mode) ;
-			break ;
-	}
-#endif
 }
 #endif
 

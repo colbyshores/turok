@@ -23,7 +23,6 @@
 // General constants
 /////////////////////////////////////////////////////////////////////////////
 
-#define	DEBUG_CAMPAIGNER					0
 #define	CAMPAIGNER_HEALTH					3000
 #define	CAMPAIGNER_CHECK_FOR_EVADE		1
 
@@ -897,10 +896,6 @@ CBoss *Campaigner_Initialise(CGameObjectInstance *pThis)
 	pCampaigner->m_Boss.m_pDisplayModeFunction = (void *)Campaigner_DisplayMode ;
 #endif
 
-#if DEBUG_CAMPAIGNER
-	rmonPrintf("\r\n\r\n\r\nCAMPAIGNERER HERE WE GO!! Prepare for Attack Action\r\n") ;
-#endif
-
 	// Setup misc
 	CCollisionInfo__SetCampaignerCollisionDefaults(&pCampaigner->m_Boss.m_CollisionInfo) ;
 	BOSS_Health(pThis) = CAMPAIGNER_HEALTH ;
@@ -1246,9 +1241,6 @@ void Campaigner_Update(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 	{
 		pCampaigner->m_Boss.m_Stage++ ;
 		Campaigner_SetupStageInfo(pThis, pCampaigner, ++pCampaigner->m_pStageInfo) ;
-#if DEBUG_CAMPAIGNER
-			rmonPrintf("\r\n....NEXT ATTACK STAGE....\r\n") ;
-#endif
 	}
 
 	// Update anim speed
@@ -1662,10 +1654,6 @@ BOOL Campaigner_CheckHitByExplosion(CGameObjectInstance *pThis, CCampaigner *pCa
 
 		// Clear explosion flag
 		AI_GetDyn(pThis)->m_dwStatusFlags &= ~AI_EV_EXPLOSION ;
-
-#if DEBUG_CAMPAIGNER
-		rmonPrintf("\r\n...EXPLOSION HIT!!...\r\n") ;
-#endif
 
 		// Force anim to restart if same mode
 		pCampaigner->m_Boss.m_OldMode = -1 ;
@@ -2527,179 +2515,6 @@ void Campaigner_Setup_KILL_TUROK(CGameObjectInstance *pThis, CCampaigner *pCampa
 #ifndef MAKE_CART
 void Campaigner_DisplayMode(CBoss *pBoss)
 {
-#if DEBUG_CAMPAIGNER
-	switch(pBoss->m_Mode)
-	{
-		case CAMPAIGNER_IN_HOLE_IDLE_MODE:
-			rmonPrintf("CAMPAIGNER_IN_HOLE_IDLE_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_IN_HOLE_ATTACK_MODE:
-			rmonPrintf("CAMPAIGNER_IN_HOLE_ATTACK_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_TALK_MODE:
-			rmonPrintf("CAMPAIGNER_TALK_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_RAGE_MODE:
-			rmonPrintf("CAMPAIGNER_RAGE_MODE\r\n") ;
-			break ;
-
-		case CAMPAIGNER_VICTORY_MODE:
-			rmonPrintf("CAMPAIGNER_VICTORY_MODE\r\n") ;
-			break ;
-
-		case CAMPAIGNER_IDLE_MODE:
-			rmonPrintf("CAMPAIGNER_IDLE_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_TURN180_MODE:
-			rmonPrintf("CAMPAIGNER_TURN180_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_TURN_LEFT90_MODE:
-			rmonPrintf("CAMPAIGNER_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_TURN_RIGHT90_MODE:
-			rmonPrintf("CAMPAIGNER_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WALK_MODE:
-			rmonPrintf("CAMPAIGNER_WALK_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WALK_TURN180_MODE:
-			rmonPrintf("CAMPAIGNER_WALK_TURN180_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WALK_TURN_LEFT90_MODE:
-			rmonPrintf("CAMPAIGNER_WALK_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WALK_TURN_RIGHT90_MODE:
-			rmonPrintf("CAMPAIGNER_WALK_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_LIMP_MODE:
-			rmonPrintf("CAMPAIGNER_LIMP_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_LIMP_TURN180_MODE:
-			rmonPrintf("CAMPAIGNER_LIMP_TURN180_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_LIMP_TURN_LEFT90_MODE:
-			rmonPrintf("CAMPAIGNER_LIMP_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_LIMP_TURN_RIGHT90_MODE:
-			rmonPrintf("CAMPAIGNER_LIMP_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_RUN_MODE:
-			rmonPrintf("CAMPAIGNER_RUN_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_RUN_TURN180_MODE:
-			rmonPrintf("CAMPAIGNER_RUN_TURN180_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_RUN_TURN_LEFT90_MODE:
-			rmonPrintf("CAMPAIGNER_RUN_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_RUN_TURN_RIGHT90_MODE:
-			rmonPrintf("CAMPAIGNER_RUN_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-
-		// Close up attacks
-		case CAMPAIGNER_RUN_WEAPON_OVERHEAD_SMASH_MODE:
-			rmonPrintf("CAMPAIGNER_RUN_WEAPON_OVERHEAD_SMASH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WEAPON_FOREARM_SLASH_MODE:
-			rmonPrintf("CAMPAIGNER_WEAPON_FOREARM_SLASH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WEAPON_BACKHAND_SLASH_MODE:
-			rmonPrintf("CAMPAIGNER_WEAPON_BACKHAND_SLASH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WEAPON_OVERHEAD_SLASH_MODE:
-			rmonPrintf("CAMPAIGNER_WEAPON_OVERHEAD_SLASH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WEAPON_FOREARM_SLASH2_MODE:
-			rmonPrintf("CAMPAIGNER_WEAPON_FOREARM_SLASH2_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WEAPON_BACKHAND_SLASH2_MODE:
-			rmonPrintf("CAMPAIGNER_WEAPON_BACKHAND_SLASH2_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_WEAPON_OVERHEAD_SLASH2_MODE:
-			rmonPrintf("CAMPAIGNER_WEAPON_OVERHEAD_SLASH2_MODE\r\n") ;
-			break ;
-
-		case CAMPAIGNER_ATTACK_BACKHAND_MODE:
-			rmonPrintf("CAMPAIGNER_ATTACK_BACKHAND_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_ATTACK_SWIPE_MODE:
-			rmonPrintf("CAMPAIGNER_ATTACK_SWIPE_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_ATTACK_BLOW_MODE:
-			rmonPrintf("CAMPAIGNER_ATTACK_BLOW_MODE\r\n") ;
-			break ;
-
-		case CAMPAIGNER_MAGIC_ENERGY_BLAST_MODE:
-			rmonPrintf("CAMPAIGNER_MAGIC_ENERGY_BLAST_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_MAGIC_SUMMON_EXPLOSION_MODE:
-			rmonPrintf("CAMPAIGNER_MAGIC_SUMMON_EXPLOSION_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_MAGIC_SUPER_BLAST_MODE:
-			rmonPrintf("CAMPAIGNER_MAGIC_SUPER_BLAST_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_MAGIC_SCATTER_BLAST_MODE:
-			rmonPrintf("CAMPAIGNER_MAGIC_SCATTER_BLAST_MODE\r\n") ;
-			break ;
-
-		case CAMPAIGNER_TELEPORT_MODE:
-			rmonPrintf("CAMPAIGNER_TELEPORT_MODE\r\n") ;
-			break ;
-
-		// Evades
-		case CAMPAIGNER_EVADE_BACK_FLIP_MODE:
-			rmonPrintf("CAMPAIGNER_EVADE_BACK_FLIP_MODE\r\n") ;
-			break ;
-
-		case CAMPAIGNER_EVADE_MEGA_JUMP_MODE:
-			rmonPrintf("CAMPAIGNER_EVADE_MEGA_JUMP_MODE\r\n") ;
-			break ;
-
-		// Flinches
-		case CAMPAIGNER_RIGHT_SHOULDER_FLINCH_MODE:
-			rmonPrintf("CAMPAIGNER_RIGHT_SHOULDER_FLINCH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_LEFT_SHOULDER_FLINCH_MODE:
-			rmonPrintf("CAMPAIGNER_LEFT_SHOULDER_FLINCH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_CHEST_FLINCH_MODE:
-			rmonPrintf("CAMPAIGNER_CHEST_FLINCH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_BACK_FLINCH_MODE:
-			rmonPrintf("CAMPAIGNER_BACK_FLINCH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_DAMAGE_SHORTING_OUT_MODE:
-			rmonPrintf("CAMPAIGNER_DAMAGE_SHORTING_OUT_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_KNEE_FALL_FLINCH_MODE:
-			rmonPrintf("CAMPAIGNER_KNEE_FALL_FLINCH_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_KNEE_GETUP_MODE:
-			rmonPrintf("CAMPAIGNER_KNEE_GETUP_MODE\r\n") ;
-			break ;
-
-		// Impacts
-		case CAMPAIGNER_EXPLODE_FRONT_MODE:
-			rmonPrintf("CAMPAIGNER_EXPLODE_FRONT_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_EXPLODE_BACK_MODE:
-			rmonPrintf("CAMPAIGNER_EXPLODE_BACK_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_EXPLODE_LEFT_MODE:
-			rmonPrintf("CAMPAIGNER_EXPLODE_LEFT_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_EXPLODE_RIGHT_MODE:
-			rmonPrintf("CAMPAIGNER_EXPLODE_RIGHT_MODE\r\n") ;
-			break ;
-		case CAMPAIGNER_DEATH_MODE:
-			rmonPrintf("CAMPAIGNER_DEATH_MODE\r\n") ;
-			break ;
-
-		default:
-			rmonPrintf("Mode: %d\r\n", pBoss->m_Mode) ;
-			break ;
-	}
-#endif
 }
 #endif
 

@@ -60,7 +60,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // Debug Constants
 /////////////////////////////////////////////////////////////////////////////
-#define DEBUG_ATTRACT							0	// Display attract info
 #define ATTRACT_SHOW_CHECKSUM				 	0	// Show each frames checksum
 
 #define ATTRACT_SHOW_BUTTON_CHANGES			0	// Show each record
@@ -1046,10 +1045,6 @@ void CAttractDemo__Update()
 			osSyncPrintf("RECORDING ATTRACT DEMO - RANDOM(10000):%d!\r\n", RANDOM(10000)) ;
 #endif
 
-#if DEBUG_ATTRACT
-		if (pThis->m_Play)
-			osSyncPrintf("PLAYING ATTRACT DEMO - RANDOM(10000):%d!\r\n", RANDOM(10000)) ;
-#endif
 		pThis->m_Active = TRUE ;
 	}
 
@@ -1066,15 +1061,6 @@ void CAttractDemo__Update()
 		// Update playing
 		if (pThis->m_Play)
 			CAttractDemo__UpdatePlay(pThis) ;
-
-#if DEBUG_ATTRACT
-		// Show last frame
-		if ((!pThis->m_Active) || (pThis->m_Finished))
-			osSyncPrintf("// End Frame:%d, TotalTime:%f Checksum:%d\r\n", 
-						  pThis->m_PlayRecordFrame,
-						  pThis->m_TotalTime / 15, pThis->m_Checksum) ;
-
-#endif
 
 		// Next frame
 		pThis->m_PlayRecordFrame++ ;
@@ -1115,13 +1101,6 @@ void CAttractDemo__CheckForUpdatingGameVars()
 
 void CAttractDemo__EventDebug(void)
 {
-#if DEBUG_ATTRACT
-	CAttractDemo	*pThis = &AttractDemo ;
-	osSyncPrintf("Event!: AttractFrame:%d  GameFrame:%d Rand(10000):%d frm_inc %f\r\n", 
-				  pThis->m_PlayRecordFrame, game_frame_number,
-				  RANDOM(10000), frame_increment) ;
-
-#endif
 
 }
 

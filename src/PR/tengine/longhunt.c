@@ -27,8 +27,6 @@
 // General constants
 /////////////////////////////////////////////////////////////////////////////
 #define	MAKE_LONGHUNT_START_REGARDLESS_OF_HUMVEES	0
-#define	DEBUG_LONGHUNT										0
-#define	DEBUG_LONGHUNT_HEADTRACK						0
 #define	LONGHUNT_HEALTH									1000
 
 
@@ -393,10 +391,6 @@ CBoss *Longhunt_Initialise(CGameObjectInstance *pThis)
 	pLonghunt->m_Boss.m_pDisplayModeFunction = (void *)Longhunt_DisplayMode ;
 #endif
 
-#if DEBUG_LONGHUNT
-	rmonPrintf("\r\n\r\n\r\nLONGHUNTER HERE WE GO!! Prepare for Attack Action\r\n") ;
-#endif
-
 
 	// Make boss invincible for now
 	AI_GetDyn(pThis)->m_Invincible = TRUE ;
@@ -618,9 +612,6 @@ void Longhunt_Update(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 	{
 		pLonghunt->m_Boss.m_Stage++ ;
 		Longhunt_SetupStageInfo(pThis, pLonghunt, ++pLonghunt->m_pStageInfo) ;
-#if DEBUG_LONGHUNT
-			rmonPrintf("\r\n....NEXT ATTACK STAGE....\r\n") ;
-#endif
 	}
 
 
@@ -824,20 +815,8 @@ void Longhunt_GetTarget(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 BOOL Longhunt_InProjectilePath(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 {
 
-#if DEBUG_LONGHUNT
-	if (BOSS_InProjectilePath(pThis, (CBoss *)pLonghunt, LONGHUNT_PROJECTILE_ANGLE))
-	{
-		rmonPrintf("In projectile path!\r\n") ;
-		return TRUE ;
-	}
-	else
-		return FALSE ;
-#else
-
 	return (BOSS_InProjectilePath(pThis, (CBoss *)pLonghunt,
 			  LONGHUNT_PROJECTILE_ANGLE)) ;
-
-#endif
 
 }
 
@@ -1491,123 +1470,6 @@ void Longhunt_Code_DEATH(CGameObjectInstance *pThis, CLonghunt *pLonghunt)
 
 void Longhunt_DisplayMode(CBoss *pBoss)
 {
-#if DEBUG_LONGHUNT
-	switch(pBoss->m_Mode)
-	{
-		case LONGHUNT_WAIT_FOR_START_MODE:
-			rmonPrintf("LONGHUNT_WAIT_FOR_START_MODE\r\n") ;
-			break ;
-		case LONGHUNT_SUMMON_HUMVEE_MODE:
-			rmonPrintf("LONGHUNT_SUMMON_HUMVEE_MODE\r\n") ;
-			break ;
-		case LONGHUNT_WAIT_FOR_HUMVEE_ENTRANCE_MODE:
-			rmonPrintf("LONGHUNT_WAIT_FOR_HUMVEE_ENTRANCE_MODE\r\n") ;
-			break ;
-		case LONGHUNT_WAIT_FOR_HUMVEES_DEATH_MODE:
-			rmonPrintf("LONGHUNT_WAIT_FOR_HUMVEES_DEATH_MODE\r\n") ;
-			break ;
-
-		case LONGHUNT_STAND_IDLE_MODE:
-			rmonPrintf("LONGHUNT_STAND_IDLE_MODE\r\n") ;
-			break ;
-		case LONGHUNT_STAND_TURN180_MODE:
-			rmonPrintf("LONGHUNT_STAND_TURN180_MODE\r\n") ;
-			break ;
-		case LONGHUNT_STAND_TURN_LEFT90_MODE:
-			rmonPrintf("LONGHUNT_STAND_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case LONGHUNT_STAND_TURN_RIGHT90_MODE:
-			rmonPrintf("LONGHUNT_STAND_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case LONGHUNT_TAUNT1_MODE:
-			rmonPrintf("LONGHUNT_TAUNT1_MODE\r\n") ;
-			break ;
-		case LONGHUNT_WALK_MODE:
-			rmonPrintf("LONGHUNT_WALK_MODE\r\n") ;
-			break ;
-		case LONGHUNT_WALK_TURN180_MODE:
-			rmonPrintf("LONGHUNT_WALK_TURN180_MODE\r\n") ;
-			break ;
-		case LONGHUNT_WALK_TURN_LEFT90_MODE:
-			rmonPrintf("LONGHUNT_WALK_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case LONGHUNT_WALK_TURN_RIGHT90_MODE:
-			rmonPrintf("LONGHUNT_WALK_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case LONGHUNT_RUN_MODE:
-			rmonPrintf("LONGHUNT_RUN_MODE\r\n") ;
-			break ;
-		case LONGHUNT_RUN_TURN180_MODE:
-			rmonPrintf("LONGHUNT_RUN_TURN180_MODE\r\n") ;
-			break ;
-		case LONGHUNT_RUN_TURN_LEFT90_MODE:
-			rmonPrintf("LONGHUNT_RUN_TURN_LEFT90_MODE\r\n") ;
-			break ;
-		case LONGHUNT_RUN_TURN_RIGHT90_MODE:
-			rmonPrintf("LONGHUNT_RUN_TURN_RIGHT90_MODE\r\n") ;
-			break ;
-		case LONGHUNT_EVADE_LEFT_MODE:
-			rmonPrintf("LONGHUNT_EVADE_LEFT_MODE\r\n") ;
-			break ;
-		case LONGHUNT_EVADE_RIGHT_MODE:
-			rmonPrintf("LONGHUNT_EVADE_RIGHT_MODE\r\n") ;
-			break ;
-		case LONGHUNT_ROUNDHOUSE_MODE:
-			rmonPrintf("LONGHUNT_ROUNDHOUSE_MODE\r\n") ;
-			break ;
-		case LONGHUNT_JUMP_KICK_MODE:
-			rmonPrintf("LONGHUNT_JUMP_KICK_MODE\r\n") ;
-			break ;
-		case LONGHUNT_SWING_PUNCH_MODE:
-			rmonPrintf("LONGHUNT_SWING_PUNCH_MODE\r\n") ;
-			break ;
-
-		case LONGHUNT_LOAD_NET_MODE:
-			rmonPrintf("LONGHUNT_LOAD_NET_MODE\r\n") ;
-			break ;
-		case LONGHUNT_FIRE_NET_MODE:
-			rmonPrintf("LONGHUNT_FIRE_NET_MODE\r\n") ;
-			break ;
-		case LONGHUNT_LOAD_GRENADE_MODE:
-			rmonPrintf("LONGHUNT_LOAD_GRENADE_MODE\r\n") ;
-			break ;
-		case LONGHUNT_FIRE_GRENADE_MODE:
-			rmonPrintf("LONGHUNT_FIRE_GRENADE_MODE\r\n") ;
-			break ;
-		case LONGHUNT_LEAP_SMASH_ROLL_MODE:
-			rmonPrintf("LONGHUNT_LEAP_SMASH_ROLL_MODE\r\n") ;
-			break ;
-
-		case LONGHUNT_BACK_FLINCH_MODE:
-			rmonPrintf("LONGHUNT_BACK_FLINCH_MODE\r\n") ;
-			break ;
-		case LONGHUNT_HEAD_FLINCH_MODE:
-			rmonPrintf("LONGHUNT_HEAD_FLINCH_MODE\r\n") ;
-			break ;
-		case LONGHUNT_LEFT_SHOULDER_FLINCH_MODE:
-			rmonPrintf("LONGHUNT_LEFT_SHOULDER_FLINCH_MODE\r\n") ;
-			break ;
-		case LONGHUNT_RIGHT_SHOULDER_FLINCH_MODE:
-			rmonPrintf("LONGHUNT_RIGHT_SHOULDER_FLINCH_MODE\r\n") ;
-			break ;
-		case LONGHUNT_STOMACH_FLINCH_MODE:
-			rmonPrintf("LONGHUNT_STOMACH_FLINCH_MODE\r\n") ;
-			break ;
-		case LONGHUNT_KNEE_FLINCH_MODE:
-			rmonPrintf("LONGHUNT_KNEE_FLINCH_MODE\r\n") ;
-			break ;
-
-
-		case LONGHUNT_DEATH_MODE:
-			rmonPrintf("LONGHUNT_DEATH_MODE\r\n") ;
-			break ;
-
-
-		default:
-			rmonPrintf("Mode: %d\r\n", pBoss->m_Mode) ;
-			break ;
-	}
-#endif
 }
 #endif
 

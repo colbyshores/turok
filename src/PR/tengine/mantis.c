@@ -27,9 +27,6 @@
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
-#define	DEBUG_MANTIS	  				0
-#define	DEBUG_MANTIS_HEAD_TRACK		0
-#define	DEBUG_MANTIS_CEILING_TURNS	0
 #define	MANTIS_HEALTH					3000
 
 
@@ -649,11 +646,7 @@ CBoss *Mantis_Initialise(CGameObjectInstance *pThis)
 
 	// Put into start mode
 
-#if DEBUG_MANTIS_HEAD_TRACK
-	pMantis->m_Boss.m_Mode = MANTIS_IDLE_FLOOR_MODE ;
-#else
 	pMantis->m_Boss.m_Mode = MANTIS_SLEEPING_FLOOR_MODE ;
-#endif
 
 	pMantis->m_Boss.m_ModeAnimSpeed = 0 ;
 	pMantis->m_Boss.m_Action = MANTIS_ATTACK_ACTION ;
@@ -668,10 +661,6 @@ CBoss *Mantis_Initialise(CGameObjectInstance *pThis)
 
 #ifndef MAKE_CART
 	pMantis->m_Boss.m_pDisplayModeFunction = (void *)Mantis_DisplayMode ;
-#endif
-
-#if DEBUG_MANTIS
-	rmonPrintf("\r\n\r\n\r\n\r\nMANTIS HERE WE GO!!\r\n\r\n") ;
 #endif
 
 	// Setup misc
@@ -869,9 +858,6 @@ void Mantis_Update(CGameObjectInstance *pThis, CMantis *pMantis)
 	if (pMantis->m_Boss.m_PercentageHealth < pMantis->m_pStageInfo->HealthLimit)
 	{
 		Mantis_SetupStageInfo(pThis, pMantis, ++pMantis->m_pStageInfo) ;
-#if DEBUG_MANTIS
-			rmonPrintf("\r\n....NEXT ATTACK STAGE....\r\n") ;
-#endif
 	}
 
 
@@ -1297,12 +1283,6 @@ INT32 Mantis_ClosestWall(CGameObjectInstance *pThis, CMantis *pMantis)
 	{
 		Mantis_ChooseWallJumpPos(pThis, pMantis) ;
 
-#if DEBUG_MANTIS
-		rmonPrintf("Chosen Wall %d, Jump Pos %d\r\n",
-					  pMantis->m_WallToAimFor,
-					  pMantis->m_WallToAimForJumpPos) ;
-#endif
-
 	}
 
 	return pMantis->m_WallToAimFor ;
@@ -1363,9 +1343,6 @@ INT32 Mantis_DividingWall(CGameObjectInstance *pThis, CMantis *pMantis)
 
 void Mantis_UpdateAction(CGameObjectInstance *pThis, CMantis *pMantis)
 {
-#if DEBUG_MANTIS
-	INT32	Action = pMantis->m_Boss.m_Action ;
-#endif
 
 	// Boss dead?
 	if (!BOSS_Health(pThis))
@@ -1394,9 +1371,6 @@ void Mantis_UpdateAction(CGameObjectInstance *pThis, CMantis *pMantis)
 			if ((pMantis->m_Boss.m_Stage > 1) && (Mantis_ClosestWall(pThis, pMantis) != -1))
 			{
 				pMantis->m_Boss.m_Action = MANTIS_BREAK_WALL_ACTION ;
-#if DEBUG_MANTIS
-				rmonPrintf("\r\nGoing to break wall %d\r\n\r\n", pMantis->m_WallToAimFor) ;
-#endif
 			}
 			else
 			// Break dividing wall?
@@ -1404,9 +1378,6 @@ void Mantis_UpdateAction(CGameObjectInstance *pThis, CMantis *pMantis)
 			{
 				pMantis->m_Boss.m_Action = MANTIS_BREAK_WALL_ACTION ;
 
-#if DEBUG_MANTIS
-				rmonPrintf("\r\nGoing to break dividing wall %d\r\n\r\n", pMantis->m_WallToAimFor) ;
-#endif
 			}
 			break ;
 
@@ -1437,23 +1408,6 @@ void Mantis_UpdateAction(CGameObjectInstance *pThis, CMantis *pMantis)
 			break ;
 	}
 
-#if DEBUG_MANTIS
-	if (Action != pMantis->m_Boss.m_Action)
-	{
-		switch(pMantis->m_Boss.m_Action)
-		{
-			case MANTIS_ATTACK_ACTION:
-				rmonPrintf("\r\nMANTIS_ATTACK_ACTION\r\n\r\n") ;
-				break ;
-			case MANTIS_BREAK_WALL_ACTION:
-				rmonPrintf("\r\nMANTIS_BREAK_WALL_ACTION\r\n\r\n") ;
-				break ;
-			case MANTIS_RAGE_ACTION:
-				rmonPrintf("\r\nMANTIS_RAGE_ACTION\r\n\r\n") ;
-				break ;
-		}
-	}
-#endif
 }
 
 
@@ -2083,11 +2037,6 @@ void Mantis_RunScript(CGameObjectInstance *pThis, CMantis *pMantis, CBossScript 
 *****************************************************************************/
 void Mantis_Code_FloorMovement(CGameObjectInstance *pThis, CMantis *pMantis)
 {
-#if DEBUG_MANTIS_HEAD_TRACK
-
-	pMantis->m_Boss.m_Mode = MANTIS_IDLE_FLOOR_MODE ;
-
-#else
 
 	FLOAT			DeltaAngle ;
 
@@ -2136,7 +2085,6 @@ void Mantis_Code_FloorMovement(CGameObjectInstance *pThis, CMantis *pMantis)
 			}
 		}
 	}
-#endif
 
 }
 
@@ -2182,21 +2130,12 @@ void Mantis_Setup_BREAK_FLOOR(CGameObjectInstance *pThis, CMantis *pMantis)
 
 void Mantis_Code_BREAK_FLOOR(CGameObjectInstance *pThis, CMantis *pMantis)
 {
-#if DEBUG_MANTIS_CEILING_TURNS
-	// Anim finished?
-	if (pMantis->m_Boss.m_AnimPlayed)
-	{
-		Mantis_SetupMode(pThis, MANTIS_JUMP_FLOOR_TO_CEILING_MODE) ;
-		AI_GetDyn(pThis)->m_Invincible = FALSE ;
-	}
-#else
 	// Anim finished?
 	if (pMantis->m_Boss.m_AnimPlayed)
 	{
 		Mantis_SetupMode(pThis, MANTIS_IDLE_FLOOR_MODE) ;
 		CPickupMonitor__Activate(&GetApp()->m_Scene.m_PickupMonitor) ;
 	}
-#endif
 
 }
 
@@ -2256,9 +2195,6 @@ void Mantis_Setup_FloorAttack(CGameObjectInstance *pThis, CMantis *pMantis)
 	else
 	{
 		// Do close attack or normal attack!
-#if DEBUG_MANTIS
-		rmonPrintf("Dist From Target %f\r\n", pMantis->m_Boss.m_DistFromTarget/SCALING_FACTOR) ;
-#endif
 		if (pMantis->m_Boss.m_DistFromTarget < MANTIS_ATTACK_CLOSE_DIST)
 			Mantis_RunScript(pThis, pMantis, &pMantis->m_FloorCloseAttackScript) ;
 		else
@@ -2281,9 +2217,6 @@ void Mantis_Code_FloorAttack(CGameObjectInstance *pThis, CMantis *pMantis)
 
 void Mantis_Setup_CeilingAttack(CGameObjectInstance *pThis, CMantis *pMantis)
 {
-#if DEBUG_MANTIS_CEILING_TURNS
-	pMantis->m_Boss.m_Mode = MANTIS_IDLE_CEILING_MODE ;
-#else
 
 	// Going to break a wall? If so jump to floor!
 	if (pMantis->m_GotoFloor)
@@ -2294,7 +2227,6 @@ void Mantis_Setup_CeilingAttack(CGameObjectInstance *pThis, CMantis *pMantis)
 
 	// Do move
 	Mantis_RunScript(pThis, pMantis, &pMantis->m_CeilingAttackScript) ;
-#endif
 }
 
 void Mantis_Code_CeilingAttack(CGameObjectInstance *pThis, CMantis *pMantis)
@@ -2951,177 +2883,6 @@ void Mantis_Code_CINEMA(CGameObjectInstance *pThis, CMantis *pMantis)
 #ifndef MAKE_CART
 void Mantis_DisplayMode(CBoss *pBoss)
 {
-#if DEBUG_MANTIS
-	switch(pBoss->m_Mode)
-	{
-		case MANTIS_BREAK_FLOOR_MODE:
-			rmonPrintf("MANTIS_BREAK_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_IDLE_FLOOR_MODE:
-			rmonPrintf("MANTIS_IDLE_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_LOOK_FLOOR_MODE:
-			rmonPrintf("MANTIS_LOOK_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_WALK_FLOOR_MODE:
-			rmonPrintf("MANTIS_WALK_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_TURN_FLOOR_LEFT90_MODE:
-			rmonPrintf("MANTIS_TURN_FLOOR_LEFT90_MODE\r\n") ;
-			break ;
-		case MANTIS_TURN_FLOOR_RIGHT90_MODE:
-			rmonPrintf("MANTIS_TURN_FLOOR_RIGHT90_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_A_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_A_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_B_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_B_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_C_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_C_MODE\r\n") ;
-			break ;
-		case MANTIS_PHASE_FLOOR_MODE:
-			rmonPrintf("MANTIS_PHASE_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_BLAST_FLOOR_MODE:
-			rmonPrintf("MANTIS_BLAST_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_SPIT_FLOOR_MODE:
-			rmonPrintf("MANTIS_SPIT_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_SIDE_SWIPE_FLOOR_MODE:
-			rmonPrintf("MANTIS_SIDE_SWIPE_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_FORWARD_SWIPE_FLOOR_MODE:
-			rmonPrintf("MANTIS_FORWARD_SWIPE_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_VICTORY_IDLE_FLOOR_MODE:
-			rmonPrintf("MANTIS_VICTORY_IDLE_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_RAGE_FLOOR_MODE:
-			rmonPrintf("MANTIS_RAGE_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_CEILING_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_IDLE_CEILING_MODE:
-			rmonPrintf("MANTIS_IDLE_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_RAIN_CEILING_MODE:
-			rmonPrintf("MANTIS_RAIN_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_SPIT_CEILING_MODE:
-			rmonPrintf("MANTIS_SPIT_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_WALK_CEILING_MODE:
-			rmonPrintf("MANTIS_WALK_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_TURN_CEILING_LEFT90_MODE:
-			rmonPrintf("MANTIS_TURN_CEILING_LEFT90_MODE\r\n") ;
-			break ;
-		case MANTIS_TURN_CEILING_RIGHT90_MODE:
-			rmonPrintf("MANTIS_TURN_CEILING_RIGHT90_MODE\r\n") ;
-			break ;
-		case 	MANTIS_JUMP_CEILING_TO_FLOOR_MODE:
-			rmonPrintf("MANTIS_JUMP_CEILING_TO_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_LEFT_WALL_A_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_LEFT_WALL_A_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_LEFT_WALL_B_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_LEFT_WALL_B_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_LEFT_WALL_C_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_LEFT_WALL_C_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_RIGHT_WALL_TO_LEFT_WALL_A_MODE:
-			rmonPrintf("MANTIS_JUMP_RIGHT_WALL_TO_LEFT_WALL_A_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_RIGHT_WALL_TO_LEFT_WALL_B_MODE:
-			rmonPrintf("MANTIS_JUMP_RIGHT_WALL_TO_LEFT_WALL_B_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_RIGHT_WALL_TO_LEFT_WALL_C_MODE:
-			rmonPrintf("MANTIS_JUMP_RIGHT_WALL_TO_LEFT_WALL_C_MODE\r\n") ;
-			break ;
-		case MANTIS_IDLE_LEFT_WALL_MODE:
-			rmonPrintf("MANTIS_IDLE_LEFT_WALL_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_LEFT_WALL_TO_FLOOR_MODE:
-			rmonPrintf("MANTIS_JUMP_LEFT_WALL_TO_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_LEFT_WALL_TO_CEILING_MODE:
-			rmonPrintf("MANTIS_JUMP_LEFT_WALL_TO_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_SPIT_LEFT_WALL_MODE:
-			rmonPrintf("MANTIS_SPIT_LEFT_WALL_MODE\r\n") ;
-			break ;
-		case MANTIS_SPIT_LEFT_WALL_LOOP_MODE:
-			rmonPrintf("MANTIS_SPIT_LEFT_WALL_LOOP_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_RIGHT_WALL_A_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_RIGHT_WALL_A_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_RIGHT_WALL_B_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_RIGHT_WALL_B_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_FLOOR_TO_RIGHT_WALL_C_MODE:
-			rmonPrintf("MANTIS_JUMP_FLOOR_TO_RIGHT_WALL_C_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_LEFT_WALL_TO_RIGHT_WALL_A_MODE:
-			rmonPrintf("MANTIS_JUMP_LEFT_WALL_TO_RIGHT_WALL_A_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_LEFT_WALL_TO_RIGHT_WALL_B_MODE:
-			rmonPrintf("MANTIS_JUMP_LEFT_WALL_TO_RIGHT_WALL_B_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_LEFT_WALL_TO_RIGHT_WALL_C_MODE:
-			rmonPrintf("MANTIS_JUMP_LEFT_WALL_TO_RIGHT_WALL_C_MODE\r\n") ;
-			break ;
-		case MANTIS_IDLE_RIGHT_WALL_MODE:
-			rmonPrintf("MANTIS_IDLE_RIGHT_WALL_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_RIGHT_WALL_TO_FLOOR_MODE:
-			rmonPrintf("MANTIS_JUMP_RIGHT_WALL_TO_FLOOR_MODE\r\n") ;
-			break ;
-		case MANTIS_JUMP_RIGHT_WALL_TO_CEILING_MODE:
-			rmonPrintf("MANTIS_JUMP_RIGHT_WALL_TO_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_SPIT_RIGHT_WALL_MODE:
-			rmonPrintf("MANTIS_SPIT_RIGHT_WALL_MODE\r\n") ;
-			break ;
-		case MANTIS_SPIT_RIGHT_WALL_LOOP_MODE:
-			rmonPrintf("MANTIS_SPIT_RIGHT_WALL_LOOP_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_FLOOR_BACK_MODE:
-			rmonPrintf("MANTIS_EXPLODE_FLOOR_BACK_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_FLOOR_FRONT_MODE:
-			rmonPrintf("MANTIS_EXPLODE_FLOOR_FRONT_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_FLOOR_LEFT_MODE:
-			rmonPrintf("MANTIS_EXPLODE_FLOOR_LEFT_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_FLOOR_RIGHT_MODE:
-			rmonPrintf("MANTIS_EXPLODE_FLOOR_RIGHT_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_CEILING_MODE:
-			rmonPrintf("MANTIS_EXPLODE_CEILING_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_LEFT_WALL_MODE:
-			rmonPrintf("MANTIS_EXPLODE_LEFT_WALL_MODE\r\n") ;
-			break ;
-		case MANTIS_EXPLODE_RIGHT_WALL_MODE:
-			rmonPrintf("MANTIS_EXPLODE_RIGHT_WALL_MODE\r\n") ;
-			break ;
-		case MANTIS_DEATH_FLOOR_MODE:
-			rmonPrintf("MANTIS_DEATH_FLOOR_MODE\r\n") ;
-			break ;
-
-		default:
-			rmonPrintf("Mode %d:\r\n", pBoss->m_Mode) ;
-			break ;
-	}
-#endif
 }
 #endif
 

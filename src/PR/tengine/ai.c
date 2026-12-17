@@ -39,8 +39,6 @@ extern float g_cfg_drawdist;
 extern float turok_gameplay_drawdist(void);
 #endif
 
-#define	DEBUG_AI		0
-
 // if defined uses turn animations in sniping
 // if not defined sniper will turn on spot
 #define	ALLOW_SNIPER_TURNING
@@ -8554,9 +8552,6 @@ BOOL AI_Make_Run ( CGameObjectInstance *pAI, float ang )
 	// which way should we turn ?
 	if ( ang < ANGLE_DTOR(-170) )
 	{
-#if DEBUG_AI
-		rmonPrintf("AI_Make_Run: Turn 180\r\n") ;
-#endif
 		// turn around 180 degrees
 		if (AI_GetEA(pAI)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
 			picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 6, turn180type2, turn180weight, NULL);
@@ -8576,9 +8571,6 @@ BOOL AI_Make_Run ( CGameObjectInstance *pAI, float ang )
 	}
 	else if ( ang < ANGLE_DTOR(-80) )
 	{
-#if DEBUG_AI
-		rmonPrintf("AI_Make_Run: Turn left 90\r\n") ;
-#endif
 		// turn left 90 degrees
 		if (AI_GetEA(pAI)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
 			picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 3, turnl90type2, turnl90weight, NULL);
@@ -8598,9 +8590,6 @@ BOOL AI_Make_Run ( CGameObjectInstance *pAI, float ang )
 	}
 	else if ( ang < ANGLE_DTOR(80) )
 	{
-#if DEBUG_AI
-		rmonPrintf("AI_Make_Run: Run\r\n") ;
-#endif
 		// Running
 		if (AI_GetEA(pAI)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
 			picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 2, runtype2, runweight, NULL);
@@ -8626,9 +8615,6 @@ BOOL AI_Make_Run ( CGameObjectInstance *pAI, float ang )
 		// do random turn ?
 		if (RANDOM(300)<2)
 		{
-#if DEBUG_AI
-		rmonPrintf("AI_Make_Run: Random Turn\r\n") ;
-#endif
 			if (AI_GetEA(pAI)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
 				picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 6, turn180type2, turn180weight, NULL);
 			else
@@ -8657,9 +8643,6 @@ BOOL AI_Make_Run ( CGameObjectInstance *pAI, float ang )
 	}
 	else if ( ang < ANGLE_DTOR(170) )
 	{
-#if DEBUG_AI
-		rmonPrintf("AI_Make_Run: Turn right 90\r\n") ;
-#endif
 		// turn right 90 degrees
 		if (AI_GetEA(pAI)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
 			picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 3, turnr90type2, turnr90weight, NULL);
