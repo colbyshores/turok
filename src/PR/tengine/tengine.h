@@ -21,11 +21,9 @@
 #include "sun.h"
 #include "train.h"
 
-#define THREAD_RMON				0
 #define THREAD_IDLE				1
 #define THREAD_AUDIO				3
 #define THREAD_SCHED				4
-#define THREAD_FAULT				5
 #define THREAD_MAIN				6
 
 #define PRIORITY_IDLEINIT		10
@@ -58,7 +56,6 @@
 
 
 #define CONTROLLER_MSG			(OS_SC_LAST_MSG + 1)
-#define MSG_FAULT					0x10
 
 #define DMA_QUEUE_SIZE			200
 #define MAX_MESGS					64
@@ -572,8 +569,6 @@ extern u64					dram_stack[];
 extern u64					boot_stack[];
 extern u64					schedule_stack[];
 extern u64					idle_thread_stack[];
-
-#define						fault_thread_stack		boot_stack
 
 extern u64					main_thread_stack[];
 extern u64					audio_stack[];

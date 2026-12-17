@@ -253,8 +253,6 @@ void boot();
 void idle(void *pArg);
 // main thread entry point
 void mainproc(void *pArg);
-// fault thread entry point
-void faultproc(void *pArg);
 
 
 // Stacks for the threads as well as message queues for synchronization
@@ -268,7 +266,6 @@ void faultproc(void *pArg);
 
 static OSThread	idleThread;
 static OSThread	mainThread;
-static OSThread	faultThread;
 
 // this number (the depth of the message queue) needs to be equal
 // to the maximum number of possible overlapping PI requests.
@@ -279,9 +276,6 @@ static OSThread	faultThread;
 // scheduler globals
 OSSched			sc;
 OSScClient		gfxClient;
-
-OSMesgQueue		faultMsgQ;
-OSMesg			faultMsgBuf;
 
 OSMesg 			PiMessages[DMA_QUEUE_SIZE];
 OSMesgQueue		PiMessageQ;
@@ -408,109 +402,6 @@ void idle(void *pArg)
 
 	// never reached
 }
-
-// Fault thread entry point
-/////////////////////////////////////////////////////////////////////////////
-
-typedef	void (*pfnReboot)() ;
-
-extern CGameRegion *p_regions;
-void faultproc(void *pArg)
-{
-	OSMesg				msg = NULL;		// supresses warning
-	OSTime				startTime;
-	u32					fpstat;
-	OSThread				*curr;
-	CGameObjectInstance *pPlayer ;
-
-
-	osSetEventMesg(OS_EVENT_FAULT, &faultMsgQ, (OSMesg) MSG_FAULT);
-
-
-	// fetch the current floating-point control/status register
-	fpstat = __osGetFpcCsr();
-
-	// enable divide-by-zero exception for floating point
-	fpstat |= FPCSR_EZ;
-
-	// _Disable_ unimplemented operation exception for floating point.
-	// The trunc.w.s instruction causes this exception when the input
-	// value is larger than the maximum fixed point value.  This is
-	// can happen in the game, so I'm disabling the exception.
-
-	__osSetFpcCsr(fpstat);
-
-	while (TRUE)
-	{
-		osRecvMesg(&faultMsgQ, (OSMesg*) &msg, OS_MESG_BLOCK);
-
-	// create the persistant data block
-	if (		cache_is_valid
-			&& (GetApp()->m_Mode == MODE_GAME)
-			&& CEngineApp__GetPlayer(GetApp()) )
-	{
-		pPlayer = CEngineApp__GetPlayer(GetApp());
-
-		if (frame_number > 150)
-		{
-			CrashId = 0x4341524c ;
-			CSave__PrepareData() ;
-		}
-		else
-			CrashId = 0x4341524d ;
-
-		CrashWarp.m_vPos = pPlayer->ah.ih.m_vPos;
-		CrashWarp.m_RotY = pPlayer->m_RotY;
-		CrashWarp.m_nLevel = GetApp()->m_Scene.m_nLevel;
-		if (pPlayer->ah.ih.m_pCurrentRegion)
-			CrashWarp.m_nRegion = ((DWORD)pPlayer->ah.ih.m_pCurrentRegion - (DWORD)p_regions)/sizeof(CGameRegion);
-		else
-			CrashWarp.m_nRegion = -1;
-	}
-	else
-	{
-		CrashId = 0;
-	}
-	osWritebackDCacheAll();
-
-
-	osSetIntMask(OS_IM_NONE) ;
-	((pfnReboot)0x80000400)() ;
-
-		// returns the most recent faulted thread
-		curr = __osGetCurrFaultedThread();
-
-		if (trap_thread == THREAD_MAIN)
-			curr = &mainThread;
-
-		if (curr)
-		{
-			// wait for 1 second for display lists to finish up
-			startTime = osGetTime();
-
-			while ((((float)CYCLES_TO_NSEC(osGetTime() - startTime))/1000000) < 2);
-
-			if (osTvType == 0)
-				osViSetMode(&osViModeTable[OS_VI_PAL_HPF1]);
-			else if (osTvType == 1)
-				osViSetMode(&osViModeTable[OS_VI_NTSC_HPF1]);
-			else
-				osViSetMode(&osViModeTable[OS_VI_MPAL_HPF1]);
-
-
-			osViSetSpecialFeatures(OS_VI_GAMMA_OFF);
-			osViSwapBuffer(cfb_16_a);
-
-			printFaultData(curr);
-
-			while (TRUE);
-
-			// recover?
-		}
-
-	}
-}
-
 
 // Main thread entry point
 /////////////////////////////////////////////////////////////////////////////
@@ -742,18 +633,6 @@ void CEngineApp__Idle(CEngineApp *pThis, void *pArg)
 
 	osCreatePiManager((OSPri)OS_PRIORITY_PIMGR, &PiMessageQ, PiMessages,
 			DMA_QUEUE_SIZE);
-
-	// Start RMON for debugging & data xfer (make sure to start PI Mgr first)
-	//////////////////////////////////////////////////////////////////////////
-
-	// fault detection thread
-	//////////////////////////////////////////////////////////////////////////
-
-    osCreateMesgQueue(&faultMsgQ, &faultMsgBuf, 1);
-    osCreateThread(&faultThread, THREAD_FAULT, faultproc, pArg,
-					    fault_thread_stack+STACKSIZE/sizeof(u64),
-					    (OSPri) 50);
-    osStartThread(&faultThread);
 
 	// Create main thread
 	//////////////////////////////////////////////////////////////////////////

@@ -143,10 +143,6 @@
 #define CYCLES_TO_NSEC	OS_CYCLES_TO_NSEC
 
 extern DWORD		frame_number;
-extern int			trap_line; 
-extern const char	*trap_file;
-extern const char	*trap_expr;
-extern int			trap_thread;
 
 #define TRACE0(a0)
 #define TRACE(a0, a1)
@@ -167,7 +163,6 @@ extern int			trap_thread;
 #define floor(n) ((n >= 0) ? ((int)(n)) : ((((int)(n)) == n) ? ((int)(n)) : (((int)(n)) - 1)))
 #define ceil(n) ((n <= 0) ? ((int)(n)) : ((((int)(n)) == n) ? ((int)(n)) : (((int)(n)) + 1)))
 void romcpy(const char *src, const char *dest, const int len);
-void igAssert(const char *szFile, int nLine, const char *szExpr);
 int BinarySearch(DWORD Keys[], int nItems, DWORD SearchKey);
 BOOL BinaryRange(DWORD Keys[], int nItems, DWORD SearchKey, int *pFirst, int *pLast);
 int GetBitStreamSize(int nBits);

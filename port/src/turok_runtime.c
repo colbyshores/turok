@@ -64,9 +64,3 @@ extern unsigned short UnpackRNC(void *FilePtr, unsigned char *OutputBuffer);
 
 int Propack_UnpackM1(void *src, void *dst) { return UnpackRNC(src, (unsigned char *)dst); }
 int Propack_UnpackM2(void *src, void *dst) { return UnpackRNC(src, (unsigned char *)dst); }
-
-/* ---- libultra internals the game references (fault/FPU control) ------------
- * Diagnostics only on N64; harmless no-ops on the host. */
-OSThread *__osGetCurrFaultedThread(void) { return (OSThread *)0; }
-u32 __osGetFpcCsr(void)        { return 0; }
-u32 __osSetFpcCsr(u32 fpccsr)  { (void)fpccsr; return 0; }

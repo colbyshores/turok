@@ -3,17 +3,6 @@
 #include "cppu64.h"
 #include "tengine.h"
 
-// globals
-int			trap_line;
-const char	*trap_file = NULL;
-const char	*trap_expr;
-int			trap_thread = -1;
-
-void igAssert(const char *szFile, int nLine, const char *szExpr)
-{
-
-}
-
 void romcpy(const char *src, const char *dest, const int len)
 {
 
