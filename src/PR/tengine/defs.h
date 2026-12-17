@@ -17,7 +17,6 @@
 
 
 //#define	AUTO_CHEAT							// turns cheats on by default
-//#define	EDIT_FOG_AND_LIGHTS				// allows editing of fog and lights
 
 #define	USE_ZBUFFER
 #define	USE_FOG

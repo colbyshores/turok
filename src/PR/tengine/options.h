@@ -45,27 +45,6 @@ enum OptionSelections
 } ;
 
 
-#ifdef EDIT_FOG_AND_LIGHTS
-enum FogSelections
-{
-	FOG_RED,
-	FOG_GREEN,
-	FOG_BLUE,
-	FOG_END_SELECTION
-} ;
-
-enum LightSelections
-{
-	LIGHT_ARED,
-	LIGHT_AGREEN,
-	LIGHT_ABLUE,
-	LIGHT_DRED,
-	LIGHT_DGREEN,
-	LIGHT_DBLUE,
-	LIGHT_END_SELECTION
-} ;
-#endif
-
 
 enum OptionsModes
 {
@@ -101,21 +80,6 @@ typedef struct COption_t
 	BOOL				b_Active ;
 	BOOL				m_RHControl;
 	BOOL				m_Blood;					// 0, 1 or 2
-
-#ifdef EDIT_FOG_AND_LIGHTS
-// temporary fog edit stuff
-	BOOL				m_EditFog ;
-	INT32				m_Red ;
-	INT32				m_Green ;
-	INT32				m_Blue ;
-	BOOL				m_EditLight ;
-	INT32				m_ARed ;
-	INT32				m_AGreen ;
-	INT32				m_ABlue ;
-	INT32				m_DRed ;
-	INT32				m_DGreen ;
-	INT32				m_DBlue ;
-#endif
 
 	// Selection vars
 	INT32				m_Selection ;		// Current selection

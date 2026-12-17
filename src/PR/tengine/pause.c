@@ -96,11 +96,6 @@ static char	text_resume[] = {"resume game"} ;
 static char	text_options[] = {"options"} ;
 static char	text_keys[] = {"keys"} ;
 
-#ifdef EDIT_FOG_AND_LIGHTS
-static char	text_editfog[] = {"edit fog"} ;
-static char	text_editlight[] = {"edit light"} ;
-#endif
-
 static char	text_load[] = {"load game"} ;
 //static char	text_save[] = {"save"} ;
 //static char	text_prevlevel[] = {"prev level"} ;
@@ -197,10 +192,6 @@ char *pause_text[]=
 	text_resume,
 	text_options,
 	text_keys,
-#ifdef EDIT_FOG_AND_LIGHTS
-	text_editfog,
-	text_editlight,
-#endif
 	text_load,
 //	text_prevlevel,
 //	text_nextlevel,
@@ -1525,26 +1516,6 @@ INT32 CPause__Update(CPause *pThis)
 					CKeys__Construct(&GetApp()->m_Keys) ;
 					GetApp()->m_bKeys = TRUE ;
 					break ;
-
-#ifdef EDIT_FOG_AND_LIGHTS
-				case PAUSE_EDITFOG:
-					ReturnValue = -1 ;
-					pThis->m_Mode = PAUSE_FADEDOWN ;
-
-					COptions__Construct(&GetApp()->m_Options) ;
-					GetApp()->m_Options.m_EditFog = TRUE ;
-					GetApp()->m_bOptions = TRUE ;
-					break ;
-
-				case PAUSE_EDITLIGHT:
-					ReturnValue = -1 ;
-					pThis->m_Mode = PAUSE_FADEDOWN ;
-
-					COptions__Construct(&GetApp()->m_Options) ;
-					GetApp()->m_Options.m_EditLight = TRUE ;
-					GetApp()->m_bOptions = TRUE ;
-					break ;
-#endif
 
 
 				case PAUSE_RESUME:
