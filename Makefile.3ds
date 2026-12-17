@@ -292,6 +292,17 @@ $(CIA_DIR)/banner.bnr: $(CIA_BANNER_SRC)
 $(CIA_ROMFS)/baserom.us.v12.z64: $(CIA_ROM)
 	@mkdir -p $(CIA_ROMFS)
 	cp -f $(CIA_ROM) $@
+# Release version. The native renderer replaced the Fast3D interpreter, so every release is 2.x (owner,
+# 2026-12-17): the CIA carries it as its title version (so FBI installs it as an update, and an older 1.x or 0.x
+# can never be installed over it) and archive.org shows it. Bump deliberately: RELEASE_VERSION=2.1.0.
+RELEASE_VERSION ?= 2.0.0
+RELEASE_MAJOR   := $(word 1,$(subst ., ,$(RELEASE_VERSION)))
+RELEASE_MINOR   := $(or $(word 2,$(subst ., ,$(RELEASE_VERSION))),0)
+RELEASE_MICRO   := $(or $(word 3,$(subst ., ,$(RELEASE_VERSION))),0)
+ifneq ($(RELEASE_MAJOR),2)
+$(error RELEASE_VERSION=$(RELEASE_VERSION): every release is 2.x since the native renderer replaced Fast3D)
+endif
+
 # the voice pack (cfg `audio_voices 1`: the DSP plays the sound effects and music) rides in the RomFS beside the
 # ROM. `release` builds it first when it is missing (tools/release_voicepack.sh) and refuses to finish without
 # it; a plain dev build without it still runs, through the software mixer
@@ -314,6 +325,7 @@ $(UNALIGNED_OK): $(OUTPUT).elf tools/check_unaligned_stores.sh
 $(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) port/3ds/turok.rsf
 	$(MAKEROM) -f cia -target t -exefslogo -elf $(OUTPUT).elf -rsf port/3ds/turok.rsf \
 		-icon $(CIA_DIR)/icon.smdh -banner $(CIA_DIR)/banner.bnr -o $@ \
+		-major $(RELEASE_MAJOR) -minor $(RELEASE_MINOR) -micro $(RELEASE_MICRO) \
 		-DAPP_TITLE="$(APP_TITLE)" -DAPP_PRODUCT_CODE="$(APP_PRODUCT_CODE)" -DAPP_UNIQUE_ID="$(APP_UNIQUE_ID)" \
 		-DAPP_ROMFS_DIR="$(CIA_ROMFS)"
 	@echo "[3ds] built $@"
@@ -395,6 +407,7 @@ endif
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@echo
 	@echo "============================================================"
+	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(RELEASE_MAJOR).$(RELEASE_MINOR).$(RELEASE_MICRO))"
 	@echo "[release] DONE — artifacts ready for archive.org/details/$(IA_ITEM):"
 	@ls -lh $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
 	@echo "[release] SHA1:"
@@ -410,6 +423,7 @@ archive-upload: $(OUTPUT).cia $(RELEASE_3DSX)
 	$(IA) upload $(IA_ITEM) $(OUTPUT).cia $(RELEASE_3DSX) \
 		--retries 5 \
 		--metadata="mediatype:software" \
+	--metadata="version:$(RELEASE_VERSION)" \
 		--metadata="collection:open_source_software" \
 		--metadata="title:Turok: Dinosaur Hunter (3DS Port)" \
 		--metadata="creator:Colby Shores (3DS Port)" \
