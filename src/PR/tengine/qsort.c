@@ -272,22 +272,3 @@ static void shortsort (
 *Exceptions:
 *
 *******************************************************************************/
-#if 0
-static void swap (
-    char *a,
-    char *b,
-    unsigned width
-    )
-{
-    char tmp;
-
-    if ( a != b )
-        /* Do the swap one character at a time to avoid potential alignment
-           problems. */
-        while ( width-- ) {
-            tmp = *a;
-            *a++ = *b;
-            *b++ = tmp;
-        }
-}
-#endif

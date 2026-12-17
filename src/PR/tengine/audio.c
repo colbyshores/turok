@@ -248,7 +248,6 @@ void initAudio(void)
 
 	amCreateAudioMgr(&c, PRIORITY_AUDIO, &amc);
 
-#if 1
     /*
      * Create the sequence and the sequence player
      */
@@ -266,8 +265,6 @@ void initAudio(void)
     alCSPNew(seqp, &seqc);
     seq = alHeapAlloc(&hp, 1, sizeof(ALCSeq));
 	 ASSERT(seq);
-
-#endif
 
 
  	//load SFX sound info
@@ -343,18 +340,6 @@ void initAudio(void)
 #endif
 	{ extern void turokVoiceSetup(int outputRate); turokVoiceSetup(OUTPUT_RATE); }   /* cfg audio_voices: voices through the voice interface (default: software mixer) */
 	turok_audio_ready = 1;   /* synth + players + banks built — audio thread may now drive the synth */
-#endif
-
-#if 0		// test code
-	 		// allocate sound in player
-	inst =  AW.SndPlayerList.sfxBank->instArray[0];
-	idPtr = AW.SndPlayerList.idlist;
-	PlayerPtr = &AW.SndPlayerList.Sndp;
-
-	newsndptr = inst->soundArray[57];
-	idPtr[0] = alSndpAllocate(PlayerPtr, newsndptr);
-	SetChannel(0);
-	StartChannel(0);
 #endif
 
 	audioSynthUnlock(); osSetThreadPri(NULL, ospri);
@@ -1375,26 +1360,6 @@ void UpdateSoundVolume(int CFXhandle, INT16 NewVolume)
 	audioSynthUnlock(); osSetThreadPri(NULL, ospri);
 }
 
-#if 0
-INT16 GetSoundVolume(int CFXhandle)
-{
-	int			i ;
-	t_Channel	*pChannel;
-
-	pChannel = &AW.VoiceChannels[0] ;
-
-	for (i=0; i < MAX_VOICES_ALL; i++)
-	{
-			if(CFXhandle == pChannel->CFXhandle)
-				return pChannel->theSFX.Vol ;
-
-			pChannel++;
-	}
-
-	return 0 ;
-}
-#endif
-
 
 /*****************************************************************************
 *	Function Title:  void UpdateEnvironmentSound(t_SoundPlayer	*sndplayer, INT16	i)
@@ -1470,8 +1435,6 @@ int VirtualToPhysical(INT32 VirtualHandle, INT32 HandleType)
 
 	pChannel = &AW.VoiceChannels[0];
 
-#if 1
-
 
 	for (i=0; i < MAX_VOICES_ALL; i++)
 	{
@@ -1481,22 +1444,6 @@ int VirtualToPhysical(INT32 VirtualHandle, INT32 HandleType)
 		pChannel++;
 	}
 
-
-#else
-
-	for (i=0; i < MAX_VOICES_ALL; i++)
-	{
-			if(HandleType == ELEMENT_HANDLE)
-				SearchKey = pChannel->VirtualHandle;
-			else
-				SearchKey = pChannel->CFXhandle;
-
-			if (SearchKey == VirtualHandle)
-				return i;
-
-			pChannel++;
-	}
-#endif
 
 	return -1;
 }

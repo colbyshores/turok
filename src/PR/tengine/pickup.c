@@ -1331,16 +1331,6 @@ void CSelectionList__AddHealthPickup(CSelectionList *pThis, INT16 Weight)
 {
 	CGameObjectInstance *pTurok = CEngineApp__GetPlayer(GetApp()) ;
 
-#if 0
-	if (TUROK_Health(pTurok) > 60)
-		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_HEALTH_2, Weight) ;
-	else
-	if (TUROK_Health(pTurok) > 40)
-		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_HEALTH_10, Weight) ;
-	else
-		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_HEALTH_25, Weight) ;
-#endif
-
 
 	if (TUROK_Health(pTurok) > 20)
 		CSelectionList__AddPickup(pThis, AI_OBJECT_PICKUP_HEALTH_2, Weight) ;

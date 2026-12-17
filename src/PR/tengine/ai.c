@@ -2886,12 +2886,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 		case AI_OBJECT_DEVICE_PRESSUREACTION:
 			PressureActionAI_MEvent_Go(pAI);
 			break;
-#if 0
-// Gone now
-		case AI_OBJECT_DEVICE_LONGHUNTER_SWITCH:
-			LonghunterSwitchAI_MEvent_Go(pAI, Value);
-			break;
-#endif
 
 		case AI_OBJECT_DEVICE_PORTAL:
 			PortalAI_MEvent_Start(pAI);
@@ -2983,18 +2977,6 @@ void AI_MEvent_PressurePlate(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CV
 			break;
 
 // TREX ELEVATOR AND PLATFORMS NOW GONE!!
-#if 0
-
-		// trex elevator
-		case AI_OBJECT_DEVICE_TREXELEVATOR:
-			TrexElevatorAI_MEvent_Start(pAI);
-			break;
-
-		// trex platform
-		case AI_OBJECT_DEVICE_TREXPLATFORM:
-			TrexPlatformAI_MEvent_Start(pAI);
-			break;
-#endif
 
 
 		// drain
@@ -8607,29 +8589,6 @@ BOOL AI_Make_Run ( CGameObjectInstance *pAI, float ang )
 // TEMP
 // S.B. 08/23/96
 // TOOK OUT RANDOM TURN
-#if 0
-		// do random turn ?
-		if (RANDOM(300)<2)
-		{
-			if (AI_GetEA(pAI)->m_dwTypeFlags2 & AI_TYPE2_USE2NDSETOFMOVES)
-				picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 6, turn180type2, turn180weight, NULL);
-			else
-				picked = CGameObjectInstance__GetRandomAnimIndex(pAI, 6, turn180type1, turn180weight, NULL);
-
-			if (picked==-1)
-			{
-				AI_NudgeRotY(pAI, frame_increment*ang/AI_RUNTURN_SMOOTHNESS);
-				AI_GetDyn(pAI)->m_dwStatusFlags &= (~AI_WAITFOR_CYCLE);
-				return FALSE;
-			}
-			else
-			{
-				AI_SetDesiredAnimByIndex(pAI, picked, FALSE);
-				AI_GetDyn(pAI)->m_dwStatusFlags       |= AI_WAITFOR_CYCLE;
-				return FALSE;
-			}
-		}
-#endif
 
 		// make ai turn a direction
 		AI_NudgeRotY(pAI, frame_increment*ang/AI_RUNTURN_SMOOTHNESS);
@@ -10609,29 +10568,6 @@ CVector3 AI_GetZigZagPosition(CGameObjectInstance *pThis, CGameObjectInstance *p
 	vPos = pTarget->ah.ih.m_vPos ;
 
 // TAKEN OUT FOR NOW
-#if 0
-	// Don't zig zag to other enemies
-	if (CEngineApp__GetPlayer(GetApp()) != pTarget)
-		return vPos ;
-
-	// Get angle of sine
-	Angle = (game_frame_number * frame_increment * ZIG_ZAG_SPEED) +
-			  (FLOAT)CGameObjectInstance__MagicNumber(pThis) ;
-
-	// Calculate radius of sine
-	Radius = (sqrt(AI_DistanceSquared(pThis, vPos)) - (ZIG_ZAG_CUT_OFF_DIST)) * ZIG_ZAG_SCALE_FACTOR ;
-	if (Radius > MAX_ZIG_ZAG_RADIUS)
-		Radius = MAX_ZIG_ZAG_RADIUS ;
-	else
-	if (Radius < 0)
-		Radius = 0 ;
-
-	// Add sine along normal
-	CLine__Construct(&Line, &pThis->ah.ih.m_vPos, &vPos) ;
-	CVector3__Normalize(&Line.m_vNormal) ;
-	vPos.x += Line.m_vNormal.x * Radius * sin(Angle) ;
-	vPos.z += Line.m_vNormal.z * Radius * cos(Angle) ;
-#endif
 
 	return vPos ;
 }

@@ -626,17 +626,10 @@ void DoDrawMap(Gfx **ppDLP)
 
 	CMtxF__Invert(mfInvMap, mfMap);
 
-#if 1
 	vCorners[0].x = 0;			vCorners[0].y = 0;			vCorners[0].z = 0;
 	vCorners[1].x = SCREEN_WD;	vCorners[1].y = 0;			vCorners[1].z = 0;
 	vCorners[2].x = SCREEN_WD;	vCorners[2].y = SCREEN_HT;	vCorners[2].z = 0;
 	vCorners[3].x = 0;			vCorners[3].y = SCREEN_HT;	vCorners[3].z = 0;
-#else
-	vCorners[0].x = NOMAP_CLIPX;				vCorners[0].y = NOMAP_CLIPY; 	vCorners[0].z = 0;
-	vCorners[1].x = SCREEN_WD-NOMAP_CLIPX;	vCorners[1].y = NOMAP_CLIPY;	vCorners[1].z = 0;
-	vCorners[2].x = SCREEN_WD-NOMAP_CLIPX;	vCorners[2].y = SCREEN_HT-NOMAP_CLIPY;	vCorners[2].z = 0;
-	vCorners[3].x = NOMAP_CLIPX;				vCorners[3].y = SCREEN_HT-NOMAP_CLIPY;	vCorners[3].z = 0;
-#endif
 
 	for (i=0; i<4; i++)
 		CMtxF__VectorMult(mfInvMap, &vCorners[i], &vTCorners[i]);
@@ -743,31 +736,6 @@ void DoDrawMap(Gfx **ppDLP)
  					// if not completly clipped
 					if (!(clip[0] & clip[1] & clip[2]))
 					{
-#if 0
-#if 0
-						// make visible if in clipping region
-						if ( ((cx - pApp->m_XPos) < 1.0) && ((cz - pApp->m_ZPos) < 1.0))
-							pRegion->m_wFlags |= REGFLAG_REGIONENTERED ;
-#else
-						// check if already visible, or should become visible
-						if (!(pRegion->m_wFlags & REGFLAG_REGIONENTERED))
-						{
-							for (cEdge=0; cEdge<3; cEdge++)
-							{
-								pvCorner = &pRegion->m_pCorners[cEdge]->m_vCorner;
-								dx = pApp->m_XPos - pvCorner->x ;
-								dz = pApp->m_ZPos - pvCorner->z ;
-								dx = SQR(dx) + SQR(dz) ;
-								if (dx < VIEW_DEPTH)
-								{
-									pRegion->m_wFlags |= REGFLAG_REGIONENTERED ;
-									CScene__SetRegionFlag(&GetApp()->m_Scene, cRegion, TRUE) ;
-									break ;
-								}
-							}
-						}
-#endif
-#endif
 						if (drawWholeMap || (pRegion->m_wFlags & REGFLAG_REGIONENTERED))
 						{
 							// check each edge

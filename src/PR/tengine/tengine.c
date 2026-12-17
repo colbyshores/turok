@@ -636,7 +636,6 @@ void CEngineApp__Construct(CEngineApp *pThis)
 	TRACE0("************************************************************************\r\n");
 	TRACE0("\r\n");
 
-#if 1
 	TRACE("cartridge data: %d kb\r\n", ((DWORD) (_staticSegmentRomEnd - _staticSegmentRomStart))/1024);
 	TRACE("cartridge cache: %d kb\r\n", MEMORY_POOL_SIZE/1024);
 	TRACE("frame buffer: %d kb\r\n", (2*SCREEN_WD*SCREEN_HT*sizeof(unsigned short))/1024);
@@ -660,7 +659,6 @@ void CEngineApp__Construct(CEngineApp *pThis)
 	TRACE("_staticSegmentRomEnd:%x\r\n", _staticSegmentRomEnd);
 	TRACE("cfb_16_a:%x\r\n", cfb_16_a);
 	TRACE("dynamic_memory_pool: %x\r\n\r\n", dynamic_memory_pool);
-#endif
 
 	pThis->m_DoIdle = TRUE;	// allow idle thread processing
 }
@@ -3469,11 +3467,7 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	ASSERT((pThis->m_pDLP - pFData->m_pDisplayList) < GLIST_LEN);
 
 // CARL, make 1 to draw map
-#if 1
 	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
-#else
-	pFData->m_DrawMap = FALSE;
-#endif
 
 	// line draw display list
 	if (pFData->m_DrawMap)
@@ -3632,74 +3626,6 @@ void CEngineApp__UpdatePause(CEngineApp *pThis)
 			case PAUSE_RESUME:
 				pThis->m_bPause = FALSE ;
 				break;
-#if 0
-			case PAUSE_PREVLEVEL:
-				pThis->m_pBossActive = NULL ;
-				pThis->m_bPause = FALSE;
-				switch (pThis->m_WarpBase)
-				{
-					//case 9000:
-					//case 9100:
-					//case 9200:
-					//case 9300:
-					//case 9400:
-					//case 9500:
-					//case 9600:
-					//case 9700:
-					//case 9800:
-					//	pThis->m_WarpBase -= 100 ;
-					//	if (pThis->m_WarpBase <9000)
-					//		pThis->m_WarpBase = 8000 ;	// goto lastlevel
-					//	break ;
-
-					//case 2000:
-					//	pThis->m_WarpBase = 0 ;
-					//	break ;
-
-
-					default:
-						pThis->m_WarpBase -= 1000 ;
-						if (pThis->m_WarpBase < 0)
-							pThis->m_WarpBase = 8000 ;
-						break ;
-				}
-				pThis->m_WarpID = pThis->m_WarpBase ;
-				CEngineApp__Warp(pThis, pThis->m_WarpID, WARP_BETWEENLEVELS, FALSE);
-				break ;
-
-			case PAUSE_NEXTLEVEL:
-				pThis->m_pBossActive = NULL;
-				pThis->m_bPause = FALSE;
-				switch (pThis->m_WarpBase)
-				{
-					//case 9000:
-					//case 9100:
-					//case 9200:
-					//case 9300:
-					//case 9400:
-					//case 9500:
-					//case 9600:
-					//case 9700:
-					//case 9800:
-					//	pThis->m_WarpBase += 100 ;
-					//	if (pThis->m_WarpBase >9800)
-					//		pThis->m_WarpBase = 20000 ;	// goto bosses
-					//	break ;
-
-					//case 0:
-					//	pThis->m_WarpBase = 2000 ;
-					//	break ;
-
-					default:
-						pThis->m_WarpBase += 1000 ;
-						if (pThis->m_WarpBase > 8000)
-							pThis->m_WarpBase = 0 ;
-						break ;
-				}
-				pThis->m_WarpID = pThis->m_WarpBase ;
-				CEngineApp__Warp(pThis, pThis->m_WarpID, WARP_BETWEENLEVELS, FALSE);
-				break ;
-#endif
 
 			case PAUSE_RESTART_GAME:
 				pThis->m_bPause = FALSE ;

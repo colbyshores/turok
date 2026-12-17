@@ -245,21 +245,6 @@ CCameraPosTrackInfo AcclaimLogoEyeFocusPosTrack =
 } ;
 
 
-#if 0
-// Original
-CCameraPosTrackInfo AcclaimLogoPosTrack = 
-{
-	{-36*SCALING_FACTOR,		-2*SCALING_FACTOR,	-28*SCALING_FACTOR},	// Start eye
-	{-1.0f*SCALING_FACTOR,	-2*SCALING_FACTOR,	-26*SCALING_FACTOR},	// Final eye
-
-	{-1.0f*SCALING_FACTOR,	-2*SCALING_FACTOR,	0*SCALING_FACTOR},	// Start focus
-	{-1.0f*SCALING_FACTOR,	-2*SCALING_FACTOR,	0*SCALING_FACTOR},	// Final focus
-
-	{ANGLE_DTOR(0), ANGLE_DTOR(0), ANGLE_DTOR(0)},						// Start angles
-	{ANGLE_DTOR(0), ANGLE_DTOR(0), ANGLE_DTOR(0)},						// Final angles
-} ;
-#endif
-
 
 
 

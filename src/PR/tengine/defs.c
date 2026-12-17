@@ -16,36 +16,6 @@ void igAssert(const char *szFile, int nLine, const char *szExpr)
 
 void romcpy(const char *src, const char *dest, const int len)
 {
-#if 0
-	//osSyncPrintf("2-1\n");
-   ASSERT(MQ_IS_EMPTY(&romMessageQ));
-	//rmonPrintf("empty:%d\n", MQ_IS_EMPTY(&romMessageQ));
-	//osSyncPrintf("2-2\n");
-	 
-	osWritebackDCache((void*) dest, (s32) len);
-
-	//osSyncPrintf("2-3\n");
-	osInvalDCache((void*) dest, (s32) len);
-   //osPiStartDma(&romIOMessageBuf, OS_MESG_PRI_NORMAL, OS_READ,
-   osPiStartDma(&romIOMessageBuf, OS_MESG_PRI_HIGH, OS_READ,
-                (u32)src, (void*) dest, (u32) len, &romMessageQ);
-	//osSyncPrintf("2-4\n");
-
-	//osRecvMesg(&dmaMessageQ, &dummyMesg, OS_MESG_BLOCK);
-   while (osRecvMesg(&romMessageQ, NULL, OS_MESG_NOBLOCK) == -1);
-
-	//osSyncPrintf("2-5\n");
-	//while (MQ_IS_EMPTY(&romMessageQ));
-	//osSyncPrintf("&romMessageQ:%x\n", &romMessageQ);
-	//osSyncPrintf("2-6\n");
-	//osRecvMesg(&romMessageQ, NULL, OS_MESG_BLOCK);
-	//osSyncPrintf("2-7\n");
-
-	osInvalDCache((void*) dest, (s32) len);
-	//osSyncPrintf("2-8\n");
-
-
-#else
 
     OSIoMesg dmaIoMesgBuf;
     OSMesg dummyMesg;
@@ -56,7 +26,6 @@ void romcpy(const char *src, const char *dest, const int len)
     (void) osRecvMesg(&dmaMessageQ, &dummyMesg, OS_MESG_BLOCK);
 
 
-#endif
 }
 
 

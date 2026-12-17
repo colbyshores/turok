@@ -613,20 +613,6 @@ CCaveInfo CaveHoleList[] =
 	 {(175*SCALING_FACTOR)-TREX_STOOP_DIST,0,((-53-36)/2)*SCALING_FACTOR},	// TRex target before stoop
 	 {((175+192)/2)*SCALING_FACTOR,0,((-53-36)/2)*SCALING_FACTOR}},			// TRex target look pos
 
-#if 0
-	// Left tunnel
-	{{-59*SCALING_FACTOR, 0, 118*SCALING_FACTOR},	// x1,y1,z1
-	 {-15*SCALING_FACTOR, 0, 153*SCALING_FACTOR},	// x2,y2,z2
-	 {((-57-47)/2)*SCALING_FACTOR,0,(118*SCALING_FACTOR)-TREX_STOOP_DIST},	// TRex target before stoop
-	 {((-57-47)/2)*SCALING_FACTOR,0,125*SCALING_FACTOR}},			// TRex target look pos
-
-	// Right tunnel
-	{{15*SCALING_FACTOR, 0, 118*SCALING_FACTOR},	// x1,y1,z1
-	 {59*SCALING_FACTOR, 0, 153*SCALING_FACTOR},	// x2,y2,z2
-	 {((48+57)/2)*SCALING_FACTOR,0,(118*SCALING_FACTOR)-TREX_STOOP_DIST},	// TRex target before stoop
-	 {((48+57)/2)*SCALING_FACTOR,0,125*SCALING_FACTOR}},			// TRex target look pos
-#endif
-
 } ;
 
 // Damage flags
@@ -1158,14 +1144,6 @@ void TRex_UpdateLaserSound(CGameObjectInstance *pThis, CTRex *pTRex)
 		vI.y += (vI.y - pTurok->ah.ih.m_vPos.y) * t ;
 		vI.z += (vI.z - pTurok->ah.ih.m_vPos.z) * t ;
 
-#if 0
-		osSyncPrintf("Beam:(x,y,z): %f,%f,%f Turok(x,y,z): %f,%f,%f\r\n",
-						 vI.x, vI.y, vI.z,
-						 pTurok->ah.ih.m_vPos.x,
-						 pTurok->ah.ih.m_vPos.y,
-						 pTurok->ah.ih.m_vPos.z) ;
-#endif
-
 		// Start laser?
 		if (pTRex->m_LaserSoundHandle == -1)
 		{
@@ -1181,10 +1159,6 @@ void TRex_UpdateLaserSound(CGameObjectInstance *pThis, CTRex *pTRex)
 		{
 			UpdateSoundVector(pTRex->m_LaserSoundHandle, &vI) ;
 			t = sqrt(AI_DistanceSquared(pTurok, vI)) ;
-
-#if 0
-			osSyncPrintf("Dist from Turok:%f\r\n", t / SCALING_FACTOR) ;
-#endif
 
 			t = 1.0f - (t / (SCALING_FACTOR * 300)) ;
 			t *= t*t ;
@@ -1324,12 +1298,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 		if (pTRex->m_Boss.m_ActionTime >= SECONDS_TO_FRAMES(3.5f))
 		{
 // ELEVATOR NOW STAYS UP - SIMPLY MAKE TREX ATTACK!!
-#if 0
-			// Make trex walk off elevator
-			pTRex->m_Boss.m_Action = TREX_EXIT_ELEVATOR_ACTION ;
-			pTRex->m_Boss.m_ActionTime = 0 ;
-			pTRex->m_Boss.m_Mode = TREX_ON_ELEVATOR_LOOK_MODE ;
-#else
 			// Make trex attack
 			pTRex->m_Boss.m_Action = TREX_ATTACK_ACTION ;
 			pTRex->m_Boss.m_ActionTime = 0 ;
@@ -1337,7 +1305,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 			pTRex->m_Boss.m_AnimRepeats = 1 ;
 
 			return ;
-#endif
 
 		}
 	}
@@ -1356,10 +1323,6 @@ void TRex_Update(CGameObjectInstance *pThis, CTRex *pTRex)
 				pTRex->m_Boss.m_AnimRepeats = 1 ;
 
 // PLATFORMS HAVE GONE!!!!!
-#if 0
-				// Make TRex avoid center hole in arena
-				pTRex->m_Boss.m_CollisionInfo.dwFlags &= ~COLLISIONFLAG_CANENTERRESTRICTEDAREA ;
-#endif
 
 				// This return stop update function from stopping tail slam anim
 				return ;
@@ -1945,14 +1908,6 @@ void TRex_Code_OnElevator(CGameObjectInstance *pThis, CTRex *pTRex)
 void TRex_Code_Movement(CGameObjectInstance *pThis, CTRex *pTRex)
 {
 	FLOAT	DeltaAngle = pTRex->m_Boss.m_DeltaAngle ;
-
-#if 0
-	// Look?
-	pTRex->m_LookTime += frame_increment ;
-	if (pTRex->m_LookTime > SECONDS_TO_FRAMES(4))
-		TRex_SetupMode((CGameObjectInstance *)pThis, TREX_LOOK_MODE) ;
-	else
-#endif
 
 	// Run or limp?
 	if (!(pTRex->m_pDamage->m_Flags & TREX_THIGH_TEX_DAMAGE_FLAG))

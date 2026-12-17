@@ -72,64 +72,6 @@
 //	Different colored swooshes
 //////////////////////////////////////////////////////////////////////////////
 
-#if 0
-
-// Bright red swoosh
-CSwooshInfo	RedSwooshInfo =
-{
-	SECONDS_TO_FRAMES(0.75f),		// Total time on screen
-	SECONDS_TO_FRAMES(0.5f),			// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.25f),		// Total edge life time
-	{{{255,0,0}, {0,0,0}, MAX_OPAQ/2, MIN_OPAQ},			// Edge1: StCol, EndCol, StTrans,EndTrans
-	 {{255,240,240}, {255,0,0}, MAX_OPAQ, MIN_OPAQ}},	// Edge2: StCol, EndCol, StTrans,EndTrans
-} ;
-
-// Bright yellow swoosh
-CSwooshInfo	YellowSwooshInfo =
-{
-	SECONDS_TO_FRAMES(0.75f),		// Total time on screen
-	SECONDS_TO_FRAMES(0.5f),			// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.25f),		// Total edge life time
-	{{{255,255,5}, {0,0,0}, MAX_OPAQ/2, MIN_OPAQ},			// Edge1: StCol, EndCol, StTrans,EndTrans
-	 {{255,255,240}, {255,255,5}, MAX_OPAQ, MIN_OPAQ}},	// Edge2: StCol, EndCol, StTrans,EndTrans
-} ;
-
-
-// Bright blue swoosh
-CSwooshInfo	BlueSwooshInfo =
-{
-	SECONDS_TO_FRAMES(0.75f),		// Total time on screen
-	SECONDS_TO_FRAMES(0.5f),		// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.4f),			// Total edge life time
-
-	// Dim edge
-	{{{0,0,255}, {0,0,0}, MAX_OPAQ/4, MIN_OPAQ},			// Edge1: StCol, EndCol, StTrans,EndTrans
-
-	// Bright edge
-	 {{240,240,255}, {0,0,255}, MAX_OPAQ, MIN_OPAQ}},	// Edge2: StCol, EndCol, StTrans,EndTrans
-} ;
-
-// Generic sublte weapon swoosh
-CSwooshInfo	WeaponSwooshInfo =
-{
-	SECONDS_TO_FRAMES(0.4f*5),		// Total time on screen
-	SECONDS_TO_FRAMES(0.2f*5),		// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.2f*5),		// Total edge life time
-	{{{255,255,255}, {140,140,140}, MAX_OPAQ, MIN_OPAQ},			// Edge1: StCol, EndCol, StTrans,EndTrans
-	 {{255,255,255}, {140,140,140}, MAX_OPAQ, MIN_OPAQ}},	// Edge2: StCol, EndCol, StTrans,EndTrans
-} ;
-
-// Generic sublte weapon swoosh
-CSwooshInfo	WeaponSwooshInfo =
-{
-	SECONDS_TO_FRAMES(0.4f),		// Total time on screen
-	SECONDS_TO_FRAMES(0.2f),		// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.2f),		// Total edge life time
-	{{{255,255,255}, {140,140,140}, MAX_OPAQ/4, MIN_OPAQ},			// Edge1: StCol, EndCol, StTrans,EndTrans
-	 {{140,140,100}, {40,40,40}, MAX_OPAQ/16, MIN_OPAQ}},	// Edge2: StCol, EndCol, StTrans,EndTrans
-} ;
-#endif
-
 
 //////////////////////////////////////////////////////////////////////////////
 //	Swoosh node info
@@ -367,16 +309,6 @@ CSwooshInfo	CampaignerRightHandSwooshInfo =
 //	TRex
 //
 //////////////////////////////////////////////////////////////////////////////
-#if 0
-CSwooshNodeInfo TRexTailSwooshNodeInfo =
-{
-	30,								// Object node
-	1.0f,								// Edge scale
-	{{0,0,0},						// Edge pt1
-	{-0*SCALING_FACTOR, -0*SCALING_FACTOR, -3*SCALING_FACTOR}}	// Edge pt2
-} ;
-
-#endif
 
 
 //////////////////////////////////////////////////////////////////////////////
@@ -451,38 +383,6 @@ CSwooshInfo	LonghuntRightFootEvadeSwooshInfo =
 //////////////////////////////////////////////////////////////////////////////
 // Longhunter subtle left hand swoosh
 //////////////////////////////////////////////////////////////////////////////
-#if 0
-CSwooshEdgeVertexInfo LonghuntLeftHandSwooshVertices[] =
-{
-	// Pos			Color					Alpha
-	{{{0,	0,	0}, {255,	255,	255},	MAX_OPAQ},	// Start
-	 {{0,	3,	0}, {255,	255,	255},	MIN_OPAQ}},		// end
-
-	{{{0,	6,	0}, {255,	255,  255},	MAX_OPAQ},	// Start
-	 {{0,	3,	0}, {255,	255,	255},	MIN_OPAQ}},		// end
-} ;
-CSwooshEdgeVertexInfo LonghuntLeftHandSwooshVertices[] =
-{
-	// Pos			Color					Alpha
-	{{{0,	0,	0}, {0,	0,		0},	MAX_OPAQ/3},	// Start
-	 {{0,	3,	0}, {0,	0,		0},	MIN_OPAQ}},		// end
-
-	{{{0,	6,	0}, {10,	10,  10},	MAX_OPAQ/3},	// Start
-	 {{0,	3,	0}, {0,	0,		0},	MIN_OPAQ}},		// end
-} ;
-
-CSwooshInfo	LonghuntLeftHandSwooshInfo =
-{
-	SECONDS_TO_FRAMES(0.75f*0.75f),		// Total time on screen
-	SECONDS_TO_FRAMES(0.5f*0.75f),		// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.25f*0.75f),		// Total edge life time
-	14,										// Object node
-	SCALING_FACTOR,						// Scale
-	NULL,										// General flags
-	2,											// No of edge vertices
-	LonghuntLeftHandSwooshVertices	// Edge vertices
-} ;
-#endif
 
 
 //////////////////////////////////////////////////////////////////////////////
@@ -513,42 +413,6 @@ CSwooshInfo	LonghuntRightHandSwooshInfo =
 //////////////////////////////////////////////////////////////////////////////
 // Longhunt subtle toe jumping swoosh
 //////////////////////////////////////////////////////////////////////////////
-#if 0
-CSwooshEdgeVertexInfo LonghuntToeSwooshVertices[] =
-{
-	// Pos							Color					Alpha
-	{{{0,		-1,		0},	{255,	255, 255},	MAX_OPAQ},	// Start
-	 {{0,		0,			0},	{255,	255, 255},	MIN_OPAQ}},		// end
-
-	{{{0,		1, 		0},	{255,	255, 255},	MAX_OPAQ},	// Start
-	 {{0,		0,			0},	{255,	255, 255},	MIN_OPAQ}},		// end
-} ;
-
-CSwooshInfo	LonghuntLeftToesSwooshInfo =
-{
-	SECONDS_TO_FRAMES(1.0f*0.75f),	// Total time on screen
-	SECONDS_TO_FRAMES(0.5f*0.75f),	// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.3f*0.75f),	// Total edge life time
-	4,										// Object node
-	SCALING_FACTOR,					// Scale
-	NULL,									// General flags
-	2,										// No of edge vertices
-	LonghuntToeSwooshVertices		// Edge vertices
-} ;
-
-CSwooshInfo	LonghuntRightToesSwooshInfo =
-{
-	SECONDS_TO_FRAMES(1.0f*0.75f),	// Total time on screen
-	SECONDS_TO_FRAMES(0.5f*0.75f),	// Total time before fade swoosh out
-	SECONDS_TO_FRAMES(0.3f*0.75f),	// Total edge life time
-	9,										// Object node
-	SCALING_FACTOR,					// Scale
-	NULL,									// General flags
-	2,										// No of edge vertices
-	LonghuntToeSwooshVertices		// Edge vertices
-} ;
-
-#endif
 
 
 /*****************************************************************************
@@ -1129,14 +993,6 @@ void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Gfx **ppDLP)
 void CFxSystem__Construct(CFxSystem *pThis)
 {
 	INT32	i ;
-
-#if 0
-	GetApp()->m_dwEnabledCheatFlags = -1;
-//	GetApp()->m_dwCheatFlags |= CHEATFLAG_INVINCIBILITY |
-//										 CHEATFLAG_ALLWEAPONS |
-//										 CHEATFLAG_UNLIMITEDAMMO ;
-	GetApp()->m_dwCheatFlags = -1 ;
-#endif
 
 
 	// Initialise swoosh list

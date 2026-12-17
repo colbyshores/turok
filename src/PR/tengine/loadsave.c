@@ -747,17 +747,6 @@ INT32 CLoad__UpdateMemory(CLoad *pThis)
 			//ReturnValue = -1 ;
 	}
 
-#if 0
-	if (pThis->m_ASelection > (pThis->m_FirstVisible+pThis->m_MaxVisible))
-		pThis->m_FirstVisible = pThis->m_ASelection - pThis->m_MaxVisible ;
-	if ((pThis->m_FirstVisible+pThis->m_MaxVisible) > (TurokFiles-1))
-		pThis->m_FirstVisible = TurokFiles-1 - pThis->m_MaxVisible ;
-	if (pThis->m_FirstVisible<0)
-		pThis->m_FirstVisible = 0;
-	if (pThis->m_ASelection < pThis->m_FirstVisible)
-		pThis->m_FirstVisible = pThis->m_ASelection ;
-#endif
-
 
 
 	return ReturnValue ;
@@ -1635,20 +1624,6 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 				break ;
 		}
 	}
-#if 0
-	// scroll down check
-	if (pThis->m_ASelection > (pThis->m_FirstVisible+pThis->m_MaxVisible+1))
-		pThis->m_FirstVisible = pThis->m_ASelection - pThis->m_MaxVisible-1 ;
-	// length clip check
-	if ((pThis->m_FirstVisible+pThis->m_MaxVisible) > (TurokFiles-1))
-		pThis->m_FirstVisible = TurokFiles-1 - pThis->m_MaxVisible ;
-	// scroll up check
-	if ((pThis->m_ASelection-1) < pThis->m_FirstVisible)
-		pThis->m_FirstVisible = pThis->m_ASelection-1 ;
-	// error check
-	if (pThis->m_FirstVisible<0)
-		pThis->m_FirstVisible = 0;
-#endif
 
 	return ReturnValue ;
 }

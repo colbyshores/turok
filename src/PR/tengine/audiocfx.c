@@ -281,7 +281,6 @@ void DoSoundElement(CROMSoundElement *pElement,
 *****************************************************************************/
 void DoFrontEndSound(int SampleNum, int SndFlags)
 {
-#if 1
 	INT32						handle, channel;
 	CVector3					VecPos;
 	CROMSoundElement		Element;
@@ -323,7 +322,6 @@ void DoFrontEndSound(int SampleNum, int SndFlags)
 	//rmonPrintf("play sound (%d)\n", handle);
 
 	playElement(handle, &VecPos, 0);
-#endif
 
 }
 
@@ -621,16 +619,6 @@ void SetCFXPitch(CROMSoundElement *pElement, INT32 channel, int SndFlags)
 	pEnv->m_MaxValue = FLOAT2SF(pSound->Pitch);
 
 
-#if 0
-	rmonPrintf("Env, Max: %2.2f\n",  SF2FLOAT(pEnv->m_MaxValue));
-	rmonPrintf("Env, Start: %2.2f\n", SF2FLOAT(pEnv->m_StartFactor));
-	rmonPrintf("Env, End: %2.2f\n", SF2FLOAT(pEnv->m_EndFactor));
-	rmonPrintf("Env, Dur: %d\n", pEnv->m_nDuration);
-	rmonPrintf("Env, Time: %d\n", pEnv->m_EnvStartTime);
-	rmonPrintf("Incr: %2.5f\n", pChannel->PitchCalc.IncrValue);
-	rmonPrintf("Raw: %2.5f\n", pChannel->PitchCalc.RawValue);
-#endif
-
 }
 
 /*****************************************************************************
@@ -669,16 +657,6 @@ void SetCFXVolume(CROMSoundElement *pElement, INT32 channel)
 		pEnv->m_MaxValue = FLOAT2SF(CFXVolumeTable[abs(dbVolume)]);
 		pSound->MaxVol = SF2FLOAT(pEnv->m_MaxValue);
 
-
-#if 0
-		rmonPrintf("Env, Max: %2.2f\n",  SF2FLOAT(pEnv->m_MaxValue));
-		rmonPrintf("Env, Start: %2.2f\n", SF2FLOAT(pEnv->m_StartFactor));
-		rmonPrintf("Env, End: %2.2f\n", SF2FLOAT(pEnv->m_EndFactor));
-		rmonPrintf("Env, Dur: %d\n", pEnv->m_nDuration	);
-		rmonPrintf("Env, Time: %d\n", pEnv->m_EnvStartTime	 );
-		rmonPrintf("Incr: %2.5f\n", pChannel->VolCalc.IncrValue);
-		rmonPrintf("Raw: %2.5f\n", pChannel->VolCalc.RawValue);
-#endif
 
 	}
 	else

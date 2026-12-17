@@ -450,14 +450,6 @@ void CBossVars__Construct(CBossVars *pThis)
 	pThis->m_SwitchFlags = 0 ;
 	pThis->m_StartBossTimer = 0 ;
 
-#if 0
-	osSyncPrintf("Longhunter Size:%d\r\n", sizeof(CLonghunt)) ;
-	osSyncPrintf("Humvee Size:%d\r\n", sizeof(CHumvee)) ;
-	osSyncPrintf("Mantis Size:%d\r\n", sizeof(CMantis)) ;
-	osSyncPrintf("TRex Size:%d\r\n", sizeof(CTRex)) ;
-	osSyncPrintf("Campainger Size:%d\r\n", sizeof(CCampaigner)) ;
-#endif
-
 }
 
 
@@ -654,28 +646,12 @@ void BOSS_UpdateAnimation(CGameObjectInstance *pThis)
 	}
 
 
-#if 1
 	// Update anim vars
 	if (pThis->m_asCurrent.m_CycleCompleted)
 	{
 		pThis->m_asCurrent.m_CycleCompleted = FALSE ;
 		pBoss->m_AnimPlayed++ ;
 	}
-
-#else
-
-	// Special
-	if (pThis->m_asCurrent.m_CycleCompleted)
-		pBoss->m_AnimPastEnd = FALSE ;
-
-
-	EndFrame = (pThis->m_asCurrent.m_nFrames * 0.8f) ;
-	if ((!pBoss->m_AnimPastEnd) && (pThis->m_asCurrent.m_cFrame >= EndFrame))
-	{
-		pBoss->m_AnimPastEnd = TRUE ;
-		pBoss->m_AnimPlayed++ ;
-	}
-#endif
 
 	// Set anim speed - in one of those Rob strange manners
 	if (pBoss->m_ModeFlags & BF_RUN_AT_MODE_ANIM_SPEED)
@@ -753,12 +729,6 @@ void BOSS_UpdateSounds(CGameObjectInstance *pThis)
 			break ;
 	}
 }
-#if 0
-	SOUND_RIVER_FLOW_LIGHTLY,
-	SOUND_RIVER_FLOW_MEDIUM,
-	SOUND_RIVER_FLOW_HEAVY,
-	SOUND_WATERFALL_RUSH,
-#endif
 
 
 /*****************************************************************************
@@ -1289,20 +1259,9 @@ void BOSS_SetPosition(CGameObjectInstance *pThis, FLOAT x, FLOAT z)
 	vDesiredPos.y = pThis->ah.ih.m_vPos.y ;
 	vDesiredPos.z = z ;
 
-#if 0
-	// Get closest region!
-	CInstanceHdr__GetNearPositionAndRegion(&pThis->ah.ih,
-														vDesiredPos,
-														&vNearestPos,
-														&pRegion,
-														INTERSECT_BEHAVIOR_IGNORE, INTERSECT_BEHAVIOR_IGNORE) ;
-#else
-
 	// Get absolute region
 	vNearestPos = vDesiredPos ;
 	pRegion = CScene__NearestRegion(&GetApp()->m_Scene, &vDesiredPos) ;
-
-#endif
 
 	// Get y position
 	vNearestPos.y = CGameRegion__GetGroundHeight(pRegion, vNearestPos.x, vNearestPos.z) ;

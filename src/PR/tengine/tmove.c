@@ -2041,29 +2041,6 @@ void CTMove__DoGrdHeadMovements(CTMove *pThis)
 		}
 
 		// make head dip down farther the faster turok moves forward
-#if	0
-		if ( pThis->MoveSpeed >= 0.05f )
-		{
-			// turok is moving forwards
-			dm = 1 - cosf ( (TMOVE_MAX_RUNSPEED*1.5f-pThis->MoveSpeed) * ANGLE_PI / TMOVE_MAX_RUNSPEED*1.5f );
-			dm = dm / TTHEAD_HEADSPD_DIP;
-
-			// make head come back up after it has dipped down - we do not want to keep looking at our feet
-			pThis->RunTime += TTHEAD_RUN_DIPUP;
-			if ( dm > 0 )
-			{
-				dm -= pThis->RunTime;
-				if ( dm < 0 ) dm = 0;
-			}
-			pThis->SpdChgX = dm;
-		}
-		else if ( pThis->MoveSpeed <= -0.05f )
-		{
-			// turok is moving backwards
-//			pThis->SpdChgX = TTHEAD_HEADBACK_DIP;
-			pThis->SpdChgX = 0;
-		}
-#endif
 
 		// make speed change x offset match the speed change x
 		dm  = pThis->SpdChgX - pThis->SpdChgXOffset;

@@ -611,16 +611,6 @@ void CAttractDemo__UpdatePlay()
 
 	CAttractDemo__UpdateChecksum() ;
 
-#if 0
-	osSyncPrintf("F:%d x:%f z:%f xvl:%f zvl:%f f_inc:%f\r\n",
-				  game_frame_number,
-				  CEngineApp__GetPlayer(GetApp())->ah.ih.m_vPos.x,	
-				  CEngineApp__GetPlayer(GetApp())->ah.ih.m_vPos.z,
-				  CEngineApp__GetPlayer(GetApp())->ah.m_vVelocity.x,	
-				  CEngineApp__GetPlayer(GetApp())->ah.m_vVelocity.z,
-				  frame_increment) ;
-#endif
-
 }
 
 

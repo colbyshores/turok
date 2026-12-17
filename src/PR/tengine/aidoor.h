@@ -43,15 +43,6 @@ void		FadeInFadeOutAI_Advance(CGameObjectInstance *pThis) ;
 
 
 // PLATFORMS HAVE GONE!!!!!
-#if 0
-
-void		TrexElevatorAI_Advance(CGameObjectInstance *pThis) ;
-void		TrexElevatorAI_MEvent_Start(CGameObjectInstance *pThis);
-
-void		TrexPlatformAI_Advance(CGameObjectInstance *pThis) ;
-void		TrexPlatformAI_MEvent_Start(CGameObjectInstance *pThis);
-
-#endif
 
 
 // multi events
@@ -86,14 +77,6 @@ void		DoorAI_SEvent_AllowBlockEntry(CInstanceHdr *pThis, CVector3 vPos, BOOL All
 void		CInstanceHdr__DeviceParticleCollision(CInstanceHdr *pThis, struct CParticle_t *pParticle);
 void		ArrowTarget_ParticleCollision(CInstanceHdr *pThis, struct CParticle_t *pParticle);
 void		ExplosiveTarget_ParticleCollision(CGameObjectInstance *pThis);
-
-#if 0
-// gone now!!
-
-// Longhunter switches
-void		LonghunterSwitchAI_MEvent_Go(CGameObjectInstance *pThis, FLOAT Value) ;
-void		LonghunterSwitchAI_Advance(CGameObjectInstance *pThis) ;
-#endif
 
 
 /////////////////////////////////////////////////////////////////////////////

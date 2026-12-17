@@ -389,19 +389,6 @@ void AI_HeadTrack(CGameObjectInstance *pThis, CHeadTrackInfo *pInfo,
 //	pTarget = CEngineApp__GetPlayer(GetApp()) ;
 
 
-#if 0
-	pTarget = CEngineApp__GetPlayer(GetApp()) ;
-
-//	pThis->m_HeadTiltAngle += ANGLE_DTOR(5) ;
-	pThis->m_HeadTiltAngle = 0 ;
-
-	pThis->m_HeadTurnAngle += ANGLE_DTOR(5) ;
-//	pThis->m_HeadTurnAngle = 0 ;
-
-	pThis->m_HeadTrackBlend = 1.0 ;
-	return ;
-#endif
-
 
 	// No tracking?
 	if ((!TrackTarget) || (!pTarget) || (!pThis->m_AI.m_Health) ||

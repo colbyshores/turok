@@ -45,25 +45,5 @@ void CCredits__Draw(Gfx **ppDLP) ;
 
 
 
-#if 0
-/////////////////////////////////////////////////////////////////////////////
-typedef struct CFrontEnd_t
-{
-	INT32		m_Mode;
-} CFrontEnd;
-
-extern	INT32		option_option ;
-extern	INT32		option_music_volume ;
-extern	INT32		option_sfx_volume ;
-extern	INT32		option_onscreen_opacity ;
-
-
-// CFrontEnd operations
-/////////////////////////////////////////////////////////////////////////////
-
-void		CFrontEnd__Construct(CFrontEnd *pThis);
-BOOL		CFrontEnd__Update(CFrontEnd *pThis, BOOL Start);
-#endif
-
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_FRONTEND

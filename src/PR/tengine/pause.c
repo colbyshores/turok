@@ -1641,13 +1641,6 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	h1 = (h/3) ;			// yoffsets for fading alphas
 	h2 = h-(h/3) ;
 
-#if 0
-	r = 96+(32 * sin((float)frame_number/8)) ;
-	b = 96+(32 * cos((float)frame_number/8)) ;
-	//g = 96+(32 * cos((float)frame_number/42)) ;
-	g = 128-r ;
-#endif
-
 	BarTimer += .06 * frame_increment ;
 	if (BarTimer >2)
 		BarTimer -= 2 ;

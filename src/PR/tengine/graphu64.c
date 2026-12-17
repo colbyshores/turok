@@ -28,59 +28,6 @@ DWORD		sound_random_value;
 /////////////////////////////////////////////////////////////////////////////
 //	CMtxF__PostMult
 /////////////////////////////////////////////////////////////////////////////
-#if 0
-
-#if MATRIX_OPTIMISE
-#define	MATRIX_K_LOOP(i,j)					\
- 	value = mfLeft[i][0] * mfRight[0][j] + \
-			  mfLeft[i][1] * mfRight[1][j] + \
-			  mfLeft[i][2] * mfRight[2][j] + \
-			  mfLeft[i][3] * mfRight[3][j] ; \
-	mfThis[i][j] = value ;
-
-//#define	MATRIX_K_LOOP(i,j)						\
-//	value = mfLeft[i][0] * mfRight[0][j] ;		\
-//   value += mfLeft[i][1] * mfRight[1][j] ;	\
-//   value += mfLeft[i][2] * mfRight[2][j] ;	\
-//   value += mfLeft[i][3] * mfRight[3][j] ;	\
-//	mfThis[i][j] = value ;
-
-#define	MATRIX_J_LOOP(i)	\
-	MATRIX_K_LOOP(i,0) ;		\
-	MATRIX_K_LOOP(i,1) ;		\
-	MATRIX_K_LOOP(i,2) ;		\
-	MATRIX_K_LOOP(i,3) ;
-
-void CMtxF__PostMult(CMtxF mfThis, CMtxF mfLeft, CMtxF mfRight)
-{
-	register	float		value ;
-	MATRIX_J_LOOP(0) ;
-	MATRIX_J_LOOP(1) ;
-	MATRIX_J_LOOP(2) ;
-	MATRIX_J_LOOP(3) ;
-}
-#else
-void CMtxF__PostMult(CMtxF mfThis, CMtxF mfLeft, CMtxF mfRight)
-{
-	int 		i, j, k;
-	float		value;
-
-	for (i=0; i<4; i++)
-	{
-   	for (j=0; j<4; j++)
-		{
-      	value = 0;
-
-			for (k=0; k<4; k++)
-         	value += mfLeft[i][k] * mfRight[k][j];
-
-			mfThis[i][j] = value;
-		}
-	}
-}
-#endif
-
-#endif
 
 
 

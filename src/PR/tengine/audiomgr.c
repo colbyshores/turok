@@ -527,7 +527,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
     /* first check to see if a currently existing buffer contains the
        sample that you need.  */
 
-#if 1
     while(dmaPtr)
     {
         buffEnd = dmaPtr->startAddr + DMA_BUFFER_LENGTH;
@@ -543,7 +542,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
         lastDmaPtr = dmaPtr;
         dmaPtr = (AMDMABuffer*)dmaPtr->node.next;
     }
-#endif
 
     /* get here, and you didn't find a buffer, so dma a new one */
 
@@ -685,26 +683,6 @@ static void __clearAudioDMA(void)
 		  dmaPtr = nextPtr;
     }
 
-
-#if 0
-	if(DMAbuffers > maxDMAbuffers)
-		maxDMAbuffers = DMAbuffers;
-
-	if(nextDMA > maxDMAcount)
-		maxDMAcount = nextDMA;
-
-	if(rsp_audio_time > maxAudioTime)
-		maxAudioTime = rsp_audio_time;
-
-	if((AW.sfx_timer % 120) == 0)
-	{
-		//osSyncPrintf("maxDMAbuffers: %d\n", maxDMAbuffers );
-		//osSyncPrintf("maxDMAcount: %d\n", maxDMAcount);
-		//osSyncPrintf("DMAcount: %d\n", nextDMA);
-		//osSyncPrintf("maxAudioTime: %2.2f msec\n\n", maxAudioTime);
-		//osSyncPrintf("rsp_audio_time: %2.2f msec\n\n", rsp_audio_time);
-	}
-#endif
 
     nextDMA = 0;  // Reset number of DMAs
     audFrameCt++;

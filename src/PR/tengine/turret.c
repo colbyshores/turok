@@ -58,7 +58,6 @@ void Turret_TrackPlayer(CGameObjectInstance *pThis, CTurretTrackInfo *pInfo)
 	if (pThis->m_AI.m_Health <= 0)
 		AI_SetDesiredAnim(pThis, AI_ANIM_DEATH_NORMAL, TRUE) ;
 
-#if 1
 	// Get target to aim at
 	pTarget = pThis->m_pAttackerCGameObjectInstance ;
 	if (!pTarget)
@@ -126,12 +125,6 @@ void Turret_TrackPlayer(CGameObjectInstance *pThis, CTurretTrackInfo *pInfo)
 	else
 	if (pThis->m_HeadTiltAngle < -pInfo->MaxTiltAngle)
 		pThis->m_HeadTiltAngle = -pInfo->MaxTiltAngle ;
-#else
-
-	pThis->m_HeadTiltAngle += ANGLE_DTOR(2) ;
-//	pThis->m_HeadTurnAngle += ANGLE_DTOR(2) ;
-
-#endif
 }
 
 
