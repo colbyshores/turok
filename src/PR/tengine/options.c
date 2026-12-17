@@ -26,7 +26,7 @@
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 30)
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
- * grow the box + tighten the header gap so every row stays on-screen (New-3DS last row lands ~y=232, within
+ * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
  * 240). 3DS-only; the N64 build keeps the stock 210 box. */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(278)
@@ -130,7 +130,7 @@ static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
 
 #ifdef PLATFORM_PORT
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
-static INT32 s_DrawDistSlider = 128;	// draw-distance bar position (0..255). FILE-SCOPE on purpose —
+static int	s_DrawDistLatch = 0;	// LEFT/RIGHT step latch: one 0.5x step per press. FILE-SCOPE on purpose —
 										// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
 #endif
 
@@ -443,15 +443,7 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_HAnalog = 100 ;
 	pThis->m_VAnalog = 100 ;
 #ifdef PLATFORM_PORT
-	/* seed the draw-distance slider from g_cfg_drawdist (1..max -> 0..255; max = 3 PC, 2 New 3DS, 1 Old 3DS=locked) */
-	{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
-		float mxr = turok_drawdist_max() - 1.0f;
-		int dd = (mxr > 0.01f) ? (int)(((g_cfg_drawdist - 1.0f) / mxr) * 255.0f + 0.5f) : 0;
-		s_DrawDistSlider = (dd < 0) ? 0 : (dd > 255) ? 255 : dd;
-		/* OG 3DS (max==1x): HIDE the row — zero spacing makes the selection bar, text list AND slider
-		 * accumulation all skip it; the text/slider draws and the navigation check Spacing==0 to skip too. */
-		options[OPTIONS_DRAWDIST].Spacing = (mxr <= 0.01f) ? 0 : OPTIONSBIG_SPACING;
-	}
+	s_DrawDistLatch = 0;
 #endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	/* Seed the resolution selector from the saved window size: exact preset match, else the nearest preset by
@@ -466,10 +458,10 @@ void COptions__SetDefaults(COptions *pThis)
 		if (s_ResIndex < 0) s_ResIndex = best;
 		s_ResLatch = 0;
 	}
-	/* HIDE the right/left-handed toggle on PC (Spacing=0 collapses it out of the bar/text/nav — same mechanism
-	 * as the hidden OG-3DS draw-dist row). The whole PC scheme (WASD on the C-buttons) is only correct with
-	 * m_RHControl=TRUE; left-handed moves movement to the D-pad and makes the C-buttons fire the run/walk toggle,
-	 * so every WASD press would toggle run/walk. With SDL-side remapping hand-ness is meaningless, so lock it. */
+	/* HIDE the right/left-handed toggle on PC (Spacing=0 collapses it out of the bar/text/nav). The whole PC
+	 * scheme (WASD on the C-buttons) is only correct with m_RHControl=TRUE; left-handed moves movement to the
+	 * D-pad and makes the C-buttons fire the run/walk toggle, so every WASD press would toggle run/walk. With
+	 * SDL-side remapping hand-ness is meaningless, so lock it. */
 	options[OPTIONS_CONTROL].Spacing = 0;
 #endif
 	pThis->m_RHControl = TRUE;
@@ -572,7 +564,7 @@ INT32 COptions__Update(COptions *pThis)
 			if (pThis->m_Selection >= OPTIONS_END_SELECTION)
 				pThis->m_Selection = 0 ;
 #ifdef PLATFORM_PORT
-			/* skip any HIDDEN row (Spacing==0): the OG-3DS draw-dist row and the PC-hidden control row. */
+			/* skip any HIDDEN row (Spacing==0): the PC-hidden control row. */
 			{	int guard = 0 ;
 				while (options[pThis->m_Selection].Spacing == 0 && guard++ < OPTIONS_END_SELECTION) {
 					pThis->m_Selection++ ;
@@ -668,14 +660,17 @@ INT32 COptions__Update(COptions *pThis)
 				break ;
 #ifdef PLATFORM_PORT
 			case OPTIONS_DRAWDIST:
-			{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
-				s_DrawDistSlider += delta ;
-				if (s_DrawDistSlider < 0)   s_DrawDistSlider = 0;
-				if (s_DrawDistSlider > 255) s_DrawDistSlider = 255;
-				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x New 3DS, 1x Old 3DS = locked). The engine's
-				 * fog is normalized to the far plane, so pushing the plane out makes the fog RECEDE and THIN on
-				 * its own (the gradient just stretches over more distance) — exactly the desired look. */
-				g_cfg_drawdist = 1.0f + ((float)s_DrawDistSlider / 255.0f) * (turok_drawdist_max() - 1.0f) ;
+			{	extern float g_cfg_drawdist; extern float turok_drawdist_sanitize(float v);
+				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
+				 * per press. The engine's fog is normalized to the far plane, so pushing the plane out makes the
+				 * fog RECEDE and THIN on its own (the gradient just stretches over more distance). */
+				int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
+				if (step && !s_DrawDistLatch) {
+					s_DrawDistLatch = 1;
+					g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist + 0.5f * (float)step) ;
+				} else if (!step) {
+					s_DrawDistLatch = 0;
+				}
 				break ;
 			}
 #endif
@@ -1523,7 +1518,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			for (i=0; i<OPTIONS_END_SELECTION; i++)
 			{
 #ifdef PLATFORM_PORT
-				if (options[i].Spacing == 0) continue;  /* hidden row: OG draw-dist, PC control toggle */
+				if (options[i].Spacing == 0) continue;  /* hidden row: PC control toggle */
 #endif
 				if (options[i].Spacing == OPTIONSBIG_SPACING)
 				{
@@ -1634,10 +1629,9 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 
 #ifdef PLATFORM_PORT
-			// DRAW DISTANCE (PC+3DS port slider) — hidden on OG 3DS (Spacing collapsed to 0)
-			if (options[OPTIONS_DRAWDIST].Spacing != 0)
-			{
-				slidex = s_DrawDistSlider *118 / 255;
+			// DRAW DISTANCE (PC+3DS port slider): the knob sits on the 0.5x step, 1x at the left end
+			{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
+				slidex = (int)((g_cfg_drawdist - 1.0f) / (turok_drawdist_max() - 1.0f) * 118.0f + 0.5f);
 				slidey += options[OPTIONS_DRAWDIST].Spacing ;
 				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)BarOverlay, x1, slidey+5) ;
 				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)SliderOverlay, x1+slidex+2, slidey-3) ;

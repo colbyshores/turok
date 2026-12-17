@@ -155,9 +155,9 @@ int   g_turok_internal_w     = 0;
 int   g_turok_internal_h     = 0;
 /* Draw distance. One slider: the engine's fog is normalized to the projection far plane, so it recedes with
  * it. The defaults are stock Turok. */
-float g_cfg_drawdist     = 1.0f;     /* far-clip multiplier. 1 = stock; up to turok_drawdist_max() pushes the
-                                      * far plane out so the fog thins and reveals the vista it hid. */
-float g_cfg_drawdist_max_override = 1.0f;   /* dev-only (turok.dev.cfg `drawdistmax`): 3DS draw-distance ceiling, 1..2 */
+float g_cfg_drawdist     = 1.0f;     /* far-clip multiplier in 0.5 steps. 1 = stock; up to turok_drawdist_max()
+                                      * pushes the far plane out so the fog thins and reveals the vista it hid.
+                                      * Always a value of turok_drawdist_sanitize(). */
 int   g_cfg_fog          = 1;        /* fog master. 1 = on (stock haze); 0 = off. */
 
 /* Widescreen (Hor+). gfx_start_frame publishes g_turok_aspect each frame as the real output aspect (PC
@@ -388,27 +388,30 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
 }
 #endif  /* PLATFORM_PORT */
 
-/* Draw-distance ceiling. PC = up to 3x (the slider is a PC feature). 3DS is locked at stock 1x by default
- * (draw distance is framerate-gated there); the options menu hides the slider row when the max is 1x. On 3DS
- * the dev key `drawdistmax` (turok.dev.cfg, clamped 1..2) raises this ceiling so the scenery-only VISUAL far
- * clip can extend while gameplay stays stock — see turok_far_split()/turok_gameplay_drawdist(). */
+/* Draw-distance ceiling: the top of the options-menu slider. PC 3x; Old 3DS 2x; New 3DS 4x. The player picks
+ * the value; the default stays stock 1x. On the 3DS the slider moves only the scenery-only VISUAL far clip while
+ * gameplay stays stock (turok_far_split()/turok_gameplay_drawdist()). The ceiling is per console, not per save:
+ * a card written on a New 3DS at 4x loads at 2x on an Old 3DS. */
 float turok_drawdist_max(void)
 {
 #ifdef PLATFORM_3DS
-    /* New 3DS: the slider is offered up to 2x (default stays 1x = stock; the slider only moves the VISUAL far
-     * clip, see turok_far_split()). Old 3DS: locked at stock 1x (slider row hidden) because its CPU/GPU budget
-     * does not hold 33.3 ms at 2x (device measurement, docs/perf); the dev key `drawdistmax` (turok.dev.cfg only,
-     * clamped 1..2) raises it for profiling on either model. NOTE: the New 3DS 2x ceiling is NOT measured yet. */
     static int s_new3ds = -1;
-    float mx = g_cfg_drawdist_max_override;     /* dev ceiling, default 1.0 */
     if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
-    if (!(mx >= 1.0f)) mx = 1.0f;               /* also catches NaN */
-    if (mx > 2.0f) mx = 2.0f;
-    if (s_new3ds && mx < 2.0f) mx = 2.0f;
-    return mx;
+    return s_new3ds ? 4.0f : 2.0f;
 #else
-    return 3.0f;                              /* PC = up to 3x */
+    return 3.0f;
 #endif
+}
+
+/* The draw-distance value set: 1x to turok_drawdist_max() in 0.5 steps. Snaps to the nearest step (a half
+ * step rounds up) and clamps into range; a NaN or a value below 1 becomes 1. The load path and the menu both
+ * store only what this returns. */
+float turok_drawdist_sanitize(float v)
+{
+    float mx = turok_drawdist_max();
+    if (!(v >= 1.0f)) return 1.0f;               /* also catches NaN */
+    if (v >= mx) return mx;
+    return (float)(int)(v * 2.0f + 0.5f) * 0.5f; /* 1 <= v < mx, so the int conversion is in range */
 }
 
 /* Far-clip split policy. When ON, the draw-distance slider drives ONLY a scenery-only VISUAL far clip
@@ -482,8 +485,8 @@ static const CfgKey s_keys[] = {
     { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
-    /* The slider is g_cfg_drawdist on every platform (menu, save, load unchanged). Under the split policy it is
-     * VISUAL only: gameplay readers go through turok_gameplay_drawdist() (1.0 under split). */
+    /* The slider is g_cfg_drawdist on every platform. Under the split policy it is VISUAL only: gameplay
+     * readers go through turok_gameplay_drawdist() (1.0 under split). */
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
@@ -491,7 +494,6 @@ static const CfgKey s_keys[] = {
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },
     { "fakeinput",         CK_INT,  CC_DEV, 0, &g_cfg_fakeinput },
-    { "drawdistmax",       CK_F4,   CC_DEV, 0, &g_cfg_drawdist_max_override },
     { "capture_frame",     CK_INT,  CC_DEV, 0, &g_cfg_capture_frame },
     { "forcemap",          CK_BOOL, CC_DEV, 0, &g_cfg_forcemap },
     { "fps",               CK_INT,  CC_DEV, 0, &g_cfg_fps },
@@ -532,7 +534,7 @@ static const char *const s_retired[] = {
     "mpflip", "nativepoint", "bake", "fogclamp", "bake_textures", "bake_mesh", "bake_swz",
     "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
     "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
-    "native",
+    "native", "drawdistmax",
 };
 #define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 
@@ -658,10 +660,6 @@ static void cfg_parse_file(const char *path, int is_dev)
             warned[i] = 1;
             fprintf(stderr, "[config] dev key '%s' in turok.cfg: move it to turok.dev.cfg\n", key);
         }
-        /* drawdistmax raises the shipping 3DS draw-distance ceiling (a perf/safety lock), so unlike the other dev
-         * keys it is honoured ONLY from turok.dev.cfg: a hand-edited player turok.cfg cannot unlock it. */
-        if (!is_dev && s_keys[i].ptr == (void *)&g_cfg_drawdist_max_override)
-            continue;
 #ifdef PLATFORM_3DS
         /* The 3DS default for audio_voices is the DSP voice backend (TUROK_VOICE_DEFAULT). Every turok.cfg this
          * port ever wrote carries `audio_voices 0`, because the key was saved with its old default; honouring it
@@ -715,12 +713,8 @@ void turokConfigLoad(void)
     if (g_cfg_selftest)
         g_cfg_debug = 1;                  /* the self-test results are boot.log lines */
 
-    /* Clamp the draw-distance slider to the platform ceiling (PC 3x; 3DS 1x, or the dev ceiling). Under the
-     * split policy (always on 3DS) the slider is VISUAL only: gameplay readers use turok_gameplay_drawdist() = 1.0. */
-    { float mx = turok_drawdist_max();
-      if (!(g_cfg_drawdist >= 1.0f)) g_cfg_drawdist = 1.0f;       /* also catches NaN */
-      if (g_cfg_drawdist > mx)       g_cfg_drawdist = mx;
-    }
+    /* Snap the draw distance to its 0.5 steps and clamp it to this console's ceiling (turok_drawdist_sanitize). */
+    g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist);
 
     /* Clamp the near clip to a sane range (0.5..16). 16 = stock; below ~0.5 risks close-up z precision. */
     if (!(g_cfg_nearclip >= 0.5f)) g_cfg_nearclip = 0.5f;   /* also catches NaN */

@@ -4,15 +4,21 @@
 #     through every clamp), valid boundary values and the -1 sentinels still work, overlay order holds;
 #   * renderstub is forced off in a play build and honoured in a harness build (B1: via
 #     TUROK_HW_INSTRUMENTED, not the raw define);
-#   * built with -fsanitize=undefined,float-cast-overflow so an out-of-range conversion aborts.
+#   * built with -fsanitize=undefined,float-cast-overflow so an out-of-range conversion aborts;
+#   * drawdist snaps to 0.5 steps and clamps to the console's ceiling (Old 3DS 2x, New 3DS 4x, PC 3x).
 set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d /tmp/cfgfinite.XXXXXX); trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/sdmc:/3ds/turok" "$W/inc"
-# host stand-in for libctru's <3ds.h> (config.c asks APT whether this is a New 3DS; the host fixtures are an Old 3DS)
+# host stand-in for libctru's <3ds.h> (config.c asks APT whether this is a New 3DS; the fixtures are an Old 3DS
+# unless built with -DFAKE_NEW3DS)
 cat > "$W/inc/3ds.h" <<'H'
 #include <stdbool.h>
+#ifdef FAKE_NEW3DS
+static inline int APT_CheckNew3DS(bool *o) { *o = true; return 0; }
+#else
 static inline int APT_CheckNew3DS(bool *o) { *o = false; return 0; }
+#endif
 H
 cat > "$W/drv.c" <<'C'
 #include <stdio.h>
@@ -25,8 +31,8 @@ int main(void){ turokConfigLoad();
          g_cfg_fps,g_cfg_tick,g_cfg_realstep,g_cfg_renderstub,g_cfg_drawdist,g_cfg_nearclip); return 0; }
 C
 fail=0
-for mode in play harness; do
-  X=""; [ $mode = harness ] && X="-DTUROK_HW_HARNESS"
+for mode in play harness new3ds; do
+  X=""; [ $mode = harness ] && X="-DTUROK_HW_HARNESS"; [ $mode = new3ds ] && X="-DFAKE_NEW3DS"
   cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
      -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include -I"$W/inc" "$W/drv.c" port/src/config.c -lm -o "$W/$mode" || { echo "build $mode FAILED"; exit 1; }
 done
@@ -42,23 +48,29 @@ chk play    'drawdist nan\nnearclip nan\n'        "$D renderstub=0 drawdist=1 ne
 chk play    'drawdist inf\nnearclip -inf\n'       "$D renderstub=0 drawdist=1 nearclip=4"
 chk play    'fps 1e300\ntick nan\nrealstep inf\n' "$D renderstub=0 drawdist=1 nearclip=4"
 chk play    'drawdist 1e300\nnearclip 1e300\n'    "$D renderstub=0 drawdist=1 nearclip=4"
-chk play    'drawdist 1e20\nnearclip 1e20\n'    "$D renderstub=0 drawdist=1 nearclip=16"
+chk play    'drawdist 1e20\nnearclip 1e20\n'    "$D renderstub=0 drawdist=2 nearclip=16"
 chk play    'nearclip 0.5\n'                      "$D renderstub=0 drawdist=1 nearclip=0.5"
 chk play    'nearclip 16\n'                       "$D renderstub=0 drawdist=1 nearclip=16"
 chk play    'nearclip 99\n'                       "$D renderstub=0 drawdist=1 nearclip=16"
-chk play    'fps -1\ntick -1\nrealstep -1\nrenderstub 1\ndrawdist 2\n' "fps=-1 tick=-1 realstep=-1 renderstub=0 drawdist=1 nearclip=4"
+chk play    'fps -1\ntick -1\nrealstep -1\nrenderstub 1\ndrawdist 2\n' "fps=-1 tick=-1 realstep=-1 renderstub=0 drawdist=2 nearclip=4"
 chk play    'fps 60\ntick 0\nrealstep 0\n'        "fps=60 tick=0 realstep=0 renderstub=0 drawdist=1 nearclip=4"
 chk harness 'renderstub 1\n'                      "$D renderstub=1 drawdist=1 nearclip=4"
 chk harness 'drawdist nan\nnearclip nan\nrenderstub 1\n' "$D renderstub=1 drawdist=1 nearclip=4"
-# #01: `drawdistmax` (the 3DS draw-distance ceiling) is honoured only from turok.dev.cfg. In a player turok.cfg it is
-# ignored, so a hand-edited player file cannot unlock a distance the shipping build locks at 1x.
-printf 'drawdist 2\n' > "$W/sdmc:/3ds/turok/turok.dev.cfg"; printf 'drawdistmax 2\ndrawdist 2\n' > "$W/sdmc:/3ds/turok/turok.cfg"
-got=$(cd "$W" && ./play 2>/dev/null); want="$D renderstub=0 drawdist=1 nearclip=4"
-[ "$got" = "$want" ] && echo "ok   [play] drawdistmax in player turok.cfg does not unlock the ceiling" || { echo "FAIL player-cfg drawdistmax: want '$want' got '$got'"; fail=1; }
-rm -f "$W/sdmc:/3ds/turok/turok.cfg"
-printf 'drawdistmax 2\ndrawdist 2\n' > "$W/sdmc:/3ds/turok/turok.dev.cfg"
-got=$(cd "$W" && ./play 2>/dev/null); want="$D renderstub=0 drawdist=2 nearclip=4"
-[ "$got" = "$want" ] && echo "ok   [play] drawdistmax in turok.dev.cfg raises the ceiling" || { echo "FAIL dev-cfg drawdistmax: want '$want' got '$got'"; fail=1; }
+# Draw distance: 0.5 steps, clamped to the console's ceiling (Old 3DS 2x, New 3DS 4x). A half step rounds up.
+chk play    'drawdist 1.5\n'                     "$D renderstub=0 drawdist=1.5 nearclip=4"
+chk play    'drawdist 1.2\n'                     "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist 1.25\n'                    "$D renderstub=0 drawdist=1.5 nearclip=4"
+chk play    'drawdist 1.7843\n'                  "$D renderstub=0 drawdist=2 nearclip=4"
+chk play    'drawdist 0.3\n'                     "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist -5\n'                      "$D renderstub=0 drawdist=1 nearclip=4"
+chk play    'drawdist 4\n'                       "$D renderstub=0 drawdist=2 nearclip=4"
+chk new3ds  'drawdist 4\n'                       "$D renderstub=0 drawdist=4 nearclip=4"
+chk new3ds  'drawdist 3.9\n'                     "$D renderstub=0 drawdist=4 nearclip=4"
+chk new3ds  'drawdist 2.74\n'                    "$D renderstub=0 drawdist=2.5 nearclip=4"
+chk new3ds  'drawdist 1e20\n'                    "$D renderstub=0 drawdist=4 nearclip=4"
+chk new3ds  'drawdist nan\n'                     "$D renderstub=0 drawdist=1 nearclip=4"
+# `drawdistmax` is retired: the ceiling is the console's, and neither file can raise it.
+chk play    'drawdistmax 4\ndrawdist 4\n'        "$D renderstub=0 drawdist=2 nearclip=4"
 # audio_voices (3DS): the platform default is the DSP voice backend. A turok.cfg written by any earlier build carries
 # `audio_voices 0` (the key used to be saved with its old default), so the player file must NOT pin the software
 # mixer; turok.dev.cfg still can (the lever back), and an absent key keeps the default.
