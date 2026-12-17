@@ -421,39 +421,6 @@ void __scHandleRetrace(OSSched *sc)
 	if (++c_retrace == 160)
 	{
 		// RCP crash or infinite loop in game thread
-#ifndef SHIP_IT
-		trap_thread = THREAD_MAIN;
-
-		if (sc->curRSPTask)
-		{
-			if (sc->curRSPTask->list.t.type == M_GFXTASK)
-				igAssert(__FILE__, __LINE__, "TIMEOUT: RSP graphics task");
-			else
-				igAssert(__FILE__, __LINE__, "TIMEOUT: RSP audio task");
-		}
-		else
-		{
-			if (sc->curRDPTask)
-			{
-				if (sc->curRDPTask->list.t.type == M_GFXTASK)
-					igAssert(__FILE__, __LINE__, "TIMEOUT: RDP graphics task");
-				else
-					igAssert(__FILE__, __LINE__, "TIMEOUT: RDP audio task");
-			}
-			else
-			{
-				if (sc->gfxListHead)
-				{
-					sprintf(buffer, "TIMEOUT: can't sched:0x%x\n", sc->gfxListHead->state);
-					igAssert(__FILE__, __LINE__, buffer);
-				}
-				else
-				{
-					igAssert(__FILE__, __LINE__, "TIMEOUT: no tasks");
-				}
-			}
-		}
-#endif
 		
 		// reboot
 		*((char*)(NULL)) = 0;
@@ -539,10 +506,6 @@ void __scHandleRSP(OSSched *sc)
 				ret = osSendMesg(t->msgQ, t->msg, OS_MESG_NOBLOCK);
 				if (ret == -1)
 				{
-#ifndef SHIP_IT
-					trap_thread = THREAD_MAIN;
-					igAssert(__FILE__, __LINE__, "-- MQ FULL --");
-#endif
 
 					// reboot
 					*((char*)(NULL)) = 0;
@@ -556,10 +519,6 @@ void __scHandleRSP(OSSched *sc)
 			ret = osSendMesg(t->msgQ, t->msg, OS_MESG_NOBLOCK);
 			if (ret == -1)
 			{
-#ifndef SHIP_IT
-				trap_thread = THREAD_MAIN;
-				igAssert(__FILE__, __LINE__, "-- MQ FULL --");
-#endif
 
 				// reboot
 				*((char*)(NULL)) = 0;

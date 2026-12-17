@@ -68,20 +68,6 @@ void CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL Aut
    pThis->m_AutoDeleteData = AutoDeleteData;
 }
 
-#ifndef SHIP_IT
-DWORD CIndexedSet__GetOffset(CIndexedSet *pThis, const int nBlock)
-{
-	DWORD *offsets;
-
-	ASSERT(pThis->m_pData);
-   ASSERT(nBlock >= 0);
-   ASSERT(nBlock < CIndexedSet__GetBlockCount(pThis));
-
-   offsets = (DWORD*) (((BYTE*) pThis->m_pData) + IS_HEADER_SIZE);
-   return ORDERBYTES(offsets[nBlock]);
-}
-#endif
-
 DWORD CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DWORD *pLength)
 {
 	DWORD *offsets;
@@ -1171,10 +1157,6 @@ void* CCacheEntry__GetData(CCacheEntry *pThis)
 #ifndef WIN32
 
 	// extra debugging info
-#ifndef SHIP_IT
-	if (pThis->m_Allocated != CACHEENTRY_ALLOCATED)
-		igAssert(__FILE__, __LINE__, pThis->m_szDescription);
-#endif
 
 #endif
 

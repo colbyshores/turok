@@ -105,10 +105,6 @@ static char	text_load[] = {"load game"} ;
 //static char	text_save[] = {"save"} ;
 //static char	text_prevlevel[] = {"prev level"} ;
 //static char	text_nextlevel[] = {"next level"} ;
-#ifndef SHIP_IT
-static char	text_debug_on[] = {"debug on"} ;
-static char	text_debug_off[] = {"debug off"} ;
-#endif
 
 static char	text_entercheat[] = {"enter cheat"} ;
 static char	text_cheatmenu[] = {"cheat menu"} ;
@@ -141,10 +137,6 @@ static char	text_load[] = {"spiel laden"} ;
 //static char	text_save[] = {"speichern"} ;
 //static char	text_prevlevel[] = {"voriger level"} ;
 //static char	text_nextlevel[] = {"n<chster level"} ;	//a.
-#ifndef SHIP_IT
-static char	text_debug_on[] = {"debug ein"} ;
-static char	text_debug_off[] = {"debug aus"} ;
-#endif
 static char	text_entercheat[] = {"cheat eingeben"} ;
 static char	text_cheatmenu[] = {"cheat men/"} ;		//u.
 static char	text_restart[] = {"spiel neu starten"} ;
@@ -175,10 +167,6 @@ static char	text_keys[] = {0x82, 0x83, 0x93, -1};
 static char	text_load[] = {0x25, 0x41, 0x2F, -1};
 //static char	text_prevlevel[] = {0x8E, 0x26, 0x41, 0x23, 0x2F, -1};
 //static char	text_nextlevel[] = {0xAC, 0x26, 0x41, 0x23, 0x2F, -1};
-#ifndef SHIP_IT
-static char	text_debug_on[] = {0x2E, 0x30, 0x40, 0x29, 0x04, 0x27, -1};
-static char	text_debug_off[] = {0x2E, 0x30, 0x40, 0x29, 0x04, 0x19, -1};
-#endif
 static char	text_entercheat[] = {0x02, 0x21, 0x26, 0x2b, 0x09, 0x41, 0x2f, -1};
 static char	text_cheatmenu[] = {0x02, 0x21, 0x26, 0x2B, 0x1E, 0x15, 0x3E, 0x41, -1};
 static char	text_restart[] = {0x22, 0x0C, 0x0F, 0x41, 0x13, 0x74, 0x57, 0x5d, -1};
@@ -219,9 +207,6 @@ char *pause_text[]=
 #endif
 //	text_prevlevel,
 //	text_nextlevel,
-#ifndef SHIP_IT
-	text_debug_off,
-#endif
 	text_entercheat,
 	text_cheatmenu,
 	text_restart,
@@ -1502,12 +1487,6 @@ INT32 CPause__Update(CPause *pThis)
 		{
 			switch (ReturnValue)
 			{
-#ifndef SHIP_IT
-				case PAUSE_DEBUG:
-					ReturnValue = -1 ;
-					GetApp()->m_bDebug ^= TRUE ;
-					break ;
-#endif
 				case PAUSE_ENTERCHEAT:
 					ReturnValue = -1 ;
 
@@ -2042,9 +2021,6 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 					PAUSE_Y,
 					TITLE_HEIGHT,
 					TITLE_Y;
-#ifndef SHIP_IT
-	char		buffer[16] ;
-#endif
 
 	// update fade status
 	switch (pThis->m_Mode)
@@ -2120,10 +2096,6 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 
 			// display version number
-	#ifndef SHIP_IT
-			sprintf(buffer, "build %d", VERSION_NUMBER) ;
-			COnScreen__DrawText(ppDLP, buffer, 320/2, 16, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
-	#endif
 
 			yStart = TITLE_Y + TITLEMENU_Y;
 
@@ -2175,13 +2147,6 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 												(C16BitGraphic *)PauseOverlay,
 												320/2 - (ONSCRN_SW16(((C16BitGraphic *)PauseOverlay)->m_Width)/2), PAUSE_Y+8) ;
 
-
-#ifndef SHIP_IT
-			if (GetApp()->m_bDebug)
-				pause_text[PAUSE_DEBUG] = text_debug_on ;
-			else
-				pause_text[PAUSE_DEBUG] = text_debug_off ;
-#endif
 
 			// draw each option
 			COnScreen__InitFontDraw(ppDLP) ;

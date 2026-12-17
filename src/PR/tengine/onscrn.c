@@ -873,19 +873,6 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 	static float 	oxygen,
 						health = 0.0;
 
-#ifndef SHIP_IT
-//	char			floatbuff[32] ;
-
-	int				i;
-	float				slowest, value;
-	char				*string;
-
-	CGameObjectInstance *pTurok = CEngineApp__GetPlayer(GetApp());
-
-	if (!pTurok)
-		return;
-#endif
-
 
 	//--------------------------------------------------------------------------------------
 	// display enemy modify stuff
@@ -1082,142 +1069,9 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 		}
 
 //#ifdef DISPLAY_FRAMERATE
-#ifndef SHIP_IT
-	if (GetApp()->m_bDebug)
-	{
-		// increase time, if not finished
-		if (GetApp()->m_bPause == FALSE)
-			GetApp()->m_LevelTime += frame_increment ;
-
-		COnScreen__InitFontDraw(ppDLP) ;
-		COnScreen__PrepareSmallFont(ppDLP) ;
-
-		COnScreen__SetFontColor(ppDLP, 255, 55, 255, 255, 255, 255) ;
-		COnScreen__DrawText(ppDLP, "time", 80, 22, 255, TRUE, TRUE) ;
-
-		COnScreen__SetFontScale(1.0, 2.0) ;
-		time = GetApp()->m_LevelTime / FRAME_FPS ;
-		i = 192+(63 * cos((float)game_frame_number/3)) ;
-		COnScreen__SetFontColor(ppDLP, i, i, i, i, i, i) ;
-		sprintf(textbuffer, "%02d:%02d", time/60, time%60) ;
-		COnScreen__DrawText(ppDLP, textbuffer, 80, 32, 255, TRUE, TRUE) ;
-
-		COnScreen__Init16BitDraw(ppDLP, GetApp()->m_Options.m_Opacity) ;
-
-//		if (!(GetApp()->m_dwCheatFlags & CHEATFLAG_MODIFYENEMY))
-		{
-			//--------------------------------------------------------------------------------------
-			COnScreen__DrawDigits(ppDLP,
-										 GetApp()->m_Scene.m_nActiveAnimInstances - 1,
-										 60,
-										 POSITION_YPOS + 40 + (0*16));
-
-			ASSERT(frame_increment) ;
-			COnScreen__DrawDigits(ppDLP,
-										 (int) (FRAME_FPS/frame_increment),
-										 60,
-										 POSITION_YPOS + 40 + (1*16));
-
-			COnScreen__DrawDigits(ppDLP,
-										 (int) rsp_graphics_time,
-										 60,
-										 POSITION_YPOS + 50 + (2*16));
-
-			COnScreen__DrawDigits(ppDLP,
-										 (int) (rsp_audio_time*FRAME_INC_TO_REFRESHES(frame_increment)),
-										 60,
-										 POSITION_YPOS + 50 + (3*16));
-
-			COnScreen__DrawDigits(ppDLP,
-										 (int) rsp_total_time,
-										 60,
-										 POSITION_YPOS + 60 + (4*16));
-
-			COnScreen__DrawDigits(ppDLP,
-										 (int) rdp_time,
-										 60,
-										 POSITION_YPOS + 60 + (5*16));
-
-			COnScreen__DrawDigits(ppDLP,
-										 (int) cpu_time,
-										 60,
-										 POSITION_YPOS + 60 + (6*16));
-
-			COnScreen__InitFontDraw(ppDLP) ;
-			COnScreen__PrepareLargeFont(ppDLP);
-			COnScreen__SetFontScale(0.8, 0.7) ;
-			COnScreen__SetFontColor(ppDLP,
-											255, 255, 255,
-											255, 255, 255) ;
-
-			COnScreen__DrawText(ppDLP, "ais", 25, POSITION_YPOS + 40 + (0*16), 255, FALSE, FALSE);
-			COnScreen__DrawText(ppDLP, "fps", 25, POSITION_YPOS + 40 + (1*16), 255, FALSE, FALSE);
-
-			COnScreen__DrawText(ppDLP, "spg", 25, POSITION_YPOS + 50 + (2*16), 255, FALSE, FALSE);
-			COnScreen__DrawText(ppDLP, "spa", 25, POSITION_YPOS + 50 + (3*16), 255, FALSE, FALSE);
-
-			slowest = max(rsp_total_time, max(rdp_time, cpu_time));
-			for (i=0; i<3; i++)
-			{
-				switch (i)
-				{
-					case 0:
-						string = "rsp";
-						value = rsp_total_time;
-						break;
-					case 1:
-						string = "rdp";
-						value = rdp_time;
-						break;
-					case 2:
-						string = "cpu";
-						value = cpu_time;
-						break;
-				}
-
-				if (value == slowest)
-				{
-					COnScreen__SetFontColor(ppDLP,
-													255, 128, 128,
-													255, 0, 0) ;
-				}
-
-				COnScreen__DrawText(ppDLP, string, 25, POSITION_YPOS + 60 + (4*16) + i*16, 255, FALSE, FALSE);
-
-				if (value == slowest)
-				{
-					COnScreen__SetFontColor(ppDLP,
-													255, 255, 255,
-													255, 255, 255) ;
-				}
-			}
-
-			COnScreen__Init16BitDraw(ppDLP, GetApp()->m_Options.m_Opacity) ;
-		}
-	}
-#endif
 
 
 //#ifdef DISPLAY_COORDINATES
-#ifndef SHIP_IT
-	if (GetApp()->m_bDebug)
-	{
-		//--------------------------------------------------------------------------------------
-		// display world position
-		COnScreen__DrawDigits(ppDLP,
-									 (int)(pTurok->ah.ih.m_vPos.x/SCALING_FACTOR),
-									 POSITION_XPOS,
-									 POSITION_YPOS);
-		COnScreen__DrawDigits(ppDLP,
-									 (int)(pTurok->ah.ih.m_vPos.y/SCALING_FACTOR),
-									 POSITION_XPOS,
-									 POSITION_YPOS+16);
-		COnScreen__DrawDigits(ppDLP,
-									 (int)(pTurok->ah.ih.m_vPos.z/SCALING_FACTOR),
-									 POSITION_XPOS,
-									 POSITION_YPOS+32);
-	}
-#endif
 
 		//--------------------------------------------------------------------------------------
 		// Draw compass graphics

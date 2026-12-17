@@ -158,11 +158,9 @@
 #undef IG_DEBUG
 #undef SCREEN_SHOT
 
-#ifdef SHIP_IT
 #undef TRAP_ON_ASSERT
 #undef DISPLAY_FRAMERATE
 #undef DISPLAY_COORDINATES
-#endif
 
 
 #ifdef SCREEN_SHOT
@@ -177,12 +175,7 @@
 
 #else	// !IG_DEBUG
 
-#ifdef SHIP_IT
 #define ASSERT(expr)
-#else
-//#define ASSERT(expr) (expr) ? ((void)0) : igAssert(__FILE__, __LINE__, #expr)
-#define ASSERT(expr) (expr) ? ((void)0) : igAssert(__FILE__, __LINE__, NULL)
-#endif
 
 #endif
 

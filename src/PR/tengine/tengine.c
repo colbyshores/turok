@@ -470,7 +470,6 @@ void faultproc(void *pArg)
 	{
 		osRecvMesg(&faultMsgQ, (OSMesg*) &msg, OS_MESG_BLOCK);
 
-#ifdef SHIP_IT
 	// create the persistant data block
 	if (		cache_is_valid
 			&& (GetApp()->m_Mode == MODE_GAME)
@@ -527,7 +526,6 @@ void faultproc(void *pArg)
 
 	osSetIntMask(OS_IM_NONE) ;
 	((pfnReboot)0x80000400)() ;
-#endif
 //#else
 
 		// returns the most recent faulted thread

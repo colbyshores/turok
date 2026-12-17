@@ -241,11 +241,7 @@ ROMAddress* CIndexedSet__GetROMAddressAndSize(CIndexedSet *pThis,
 #define	   CIndexedSet__GetBlockAndSize(pThis, nBlock, pLength) CIndexedSet__GetAddressAndSize((pThis), (pThis)->m_pData, (nBlock), (pLength))
 #define	   CIndexedSet__GetBlockCount(pThis) ORDERBYTES(((DWORD*) (pThis)->m_pData)[IS_BLOCKCOUNT])
 
-#ifdef SHIP_IT
 #define		CIndexedSet__GetOffset(pThis, nBlock) ORDERBYTES( ((DWORD*) ((pThis)->m_pData))[IS_NHEADERS + (nBlock)] )
-#else
-DWORD 	   CIndexedSet__GetOffset(CIndexedSet *pThis, const int nBlock);
-#endif
 DWORD 	   CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DWORD *pLength);
 
 #define		CIndexedSet__SetBlockCount(pThis, nBlocks) ((DWORD*) ((pThis)->m_pData))[IS_BLOCKCOUNT] = ORDERBYTES((DWORD) (nBlocks))
