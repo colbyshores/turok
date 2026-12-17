@@ -40,6 +40,9 @@ typedef enum TurokEnvId {
     TENV_CAPTURE_PATH,          /* TUROK_CAPTURE_PATH: the CAPTURE_FRAME PNG path (default turok_frame.png) */
     TENV_CAPTURE_ALL,           /* TUROK_CAPTURE_ALL: directory to save every render frame into */
     TENV_BANNER_DUMP,           /* TUROK_BANNER_DUMP: directory for the HOME banner scene dump (banner/) */
+    TENV_SFXLOG,                /* TUROK_SFXLOG: 1 = log every sound trigger (banner/) */
+    TENV_SFX_ONLY,              /* TUROK_SFX_ONLY: sound id: only that sound plays (banner/) */
+    TENV_SFX_FORCE,             /* TUROK_SFX_FORCE: sound id played in place of every triggered one (banner/) */
     TENV_COUNT
 } TurokEnvId;
 

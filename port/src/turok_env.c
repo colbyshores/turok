@@ -40,6 +40,9 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_CAPTURE_PATH]       = "TUROK_CAPTURE_PATH",
     [TENV_CAPTURE_ALL]        = "TUROK_CAPTURE_ALL",
     [TENV_BANNER_DUMP]        = "TUROK_BANNER_DUMP",
+    [TENV_SFXLOG]             = "TUROK_SFXLOG",
+    [TENV_SFX_ONLY]           = "TUROK_SFX_ONLY",
+    [TENV_SFX_FORCE]          = "TUROK_SFX_FORCE",
 };
 
 static const char *s_value[TENV_COUNT];

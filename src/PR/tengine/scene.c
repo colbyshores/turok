@@ -17,6 +17,7 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #endif
 #include "scene.h"
 #include "turok_hwinstr.h"
+#include "turok_env.h"
 #include "cartdir.h"
 #include "tengine.h"
 #include "mattable.h"
@@ -2807,6 +2808,26 @@ int CScene__DoSoundEffect(CScene *pThis,
 	 * mutating; initCFX/PlayEnvironmentSound copy field values), and never stores the pointer, so a
 	 * stack copy is safe + avoids corrupting the shared (and possibly re-streamed) cart block. */
 	{ extern int turok_audio_ready; if (!turok_audio_ready) return -1; }
+#ifdef SCENE_HOST_DIAG
+	/* Banner audio hook (banner/README.md): TUROK_SFXLOG=1 logs every sound trigger, TUROK_SFX_ONLY=<id>
+	 * lets only that sound id through and TUROK_SFX_FORCE=<id> plays that id in its place, so one effect
+	 * can be captured alone with TUROK_AUDIO_WAV. */
+	{ extern int atoi(const char *); extern int fprintf(void *, const char *, ...); extern void *stderr;
+	  static int s_read, s_log, s_only = -1, s_force = -1;
+	  if (!s_read) {
+		const char *e = turokEnv(TENV_SFXLOG);
+		s_log = (e && *e == '1');
+		e = turokEnv(TENV_SFX_ONLY);
+		if (e && *e) s_only = atoi(e);
+		e = turokEnv(TENV_SFX_FORCE);
+		if (e && *e) s_force = atoi(e);
+		s_read = 1;
+	  }
+	  if (s_log)
+		fprintf(stderr, "[sfx] id=%d vol=%.2f frame=%d\n", nSoundType, (double) Volume, (int) game_frame_number);
+	  if (s_only >= 0 && nSoundType != s_only) return -1;
+	  if (s_force >= 0) nSoundType = s_force; }
+#endif
 #ifdef PLATFORM_3DS
 	/* 3DS: audio output is off by default (ndsp skipped); the SFX dispatch (DoSoundElement) then derefs a
 	 * NULL sound element on host (unmapped Read @ +0xC/+0xE), crashing the level. Gate it on the same
