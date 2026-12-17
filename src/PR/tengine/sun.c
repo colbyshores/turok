@@ -273,29 +273,6 @@ static float Sun__NativeOpacity(CVector3 *pvSunPos)
 	return (float) v * (1.0f / 11.0f);
 }
 
-/* Falsifiable self-test (TUROK_NATIVE_SUNTEST=1): a ray straight DOWN from the eye MUST hit the ground
- * the player is standing on. If the ray machinery is inert (the old always-clear behaviour) it reports
- * down=clear and FAILS, so a green result cannot be produced by a dead code path. */
-static void Sun__SelfTest(CVector3 *pvEye)
-{
-	CVector3 vDown, vUp, vSlant;
-	BOOL		bDown, bUp, bSlant;
-
-	CVector3__Set(&vDown, pvEye->x, pvEye->y - 512.0f, pvEye->z);
-	CVector3__Set(&vUp,   pvEye->x, pvEye->y + 512.0f, pvEye->z);
-	/* descends 256 over 128 units of travel: below any ground a player can stand on, and it leaves the
-	 * player's own region, so a green slant also exercises the neighbour hop in Sun__SampleBlocked. */
-	CVector3__Set(&vSlant, pvEye->x + 128.0f, pvEye->y - 256.0f, pvEye->z + 128.0f);
-
-	bDown  = Sun__RayClear(pvEye, &vDown);
-	bUp    = Sun__RayClear(pvEye, &vUp);
-	bSlant = Sun__RayClear(pvEye, &vSlant);
-
-	{ extern int fprintf(void*,const char*,...); extern void *stderr;
-	  fprintf(stderr, "[suntest] down=%s (MUST be blocked) up=%s slant=%s -> %s\n",
-	          bDown ? "clear" : "blocked", bUp ? "clear" : "blocked", bSlant ? "clear" : "blocked",
-	          bDown ? "FAIL (ray test is inert)" : "PASS"); }
-}
 #endif /* PLATFORM_PORT */
 
 // must call every frame for CSunFrame__RDPComplete() to work properly
@@ -311,26 +288,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 	
 	pSunFrame = CEngineApp__GetSunFrameData(GetApp());
 
-#ifdef PLATFORM_PORT
-	/* S12 self-test: run once the player exists (env-gated, no effect unset). */
-	if (CEngineApp__GetPlayer(GetApp()))
-	{
-		extern char *getenv(const char*);
-		static int s_suntest = -2;
-
-		if (s_suntest == -2)
-		{
-			const char *e = getenv("TUROK_NATIVE_SUNTEST");
-			s_suntest = (e && *e == '1') ? 0 : 1;
-		}
-		if (s_suntest == 0)
-		{
-			s_suntest = 1;
-			Sun__SelfTest(&CEngineApp__GetEyePos(GetApp()));
-		}
-	}
-#endif
-
 	if (		(!CTurokMovement.InSun)
 			&& (!(GetApp()->m_WarpID == CREDITS_WARP_ID)) )
 	{
@@ -345,7 +302,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 	CVector3__Add(&vPos, &(CEngineApp__GetEyePos(GetApp())), &vOffset);
 	
 	pSunFrame->m_Visible = CViewVolume__IsOverlappingNoFarClip(&view_volume, 1, &vPos);
-	{ extern int fprintf(void*,const char*,...); extern void*stderr; static int _n=0; if(_n++<4) fprintf(stderr,"[SUN] sunpos=(%.0f,%.0f,%.0f) vis=%d\n",(double)vPos.x,(double)vPos.y,(double)vPos.z,(int)pSunFrame->m_Visible); }
 
 	if (!pSunFrame->m_Visible)
 		return;
@@ -365,15 +321,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 	 * display list, so on the port this function is state-free apart from m_Visible / m_Opacity. */
 	{
 		sun.m_Opacity = Sun__NativeOpacity(&vPos);
-		{ extern int fprintf(void*,const char*,...); extern char *getenv(const char*); extern void *stderr;
-		  if (getenv("TUROK_NATIVE_SUNLOG"))
-		  {
-			static int _n = 0;
-			if (_n++ < 8)
-				fprintf(stderr, "[sun] native opacity=%.2f sun=(%.0f,%.0f,%.0f) screen=(%.0f,%.0f)\n",
-				        (double) sun.m_Opacity, (double) vPos.x, (double) vPos.y, (double) vPos.z,
-				        (double) pThis->m_ScreenX, (double) pThis->m_ScreenY);
-		  } }
 		(void) pSource; (void) alignedX; (void) xm3; (void) x; (void) y;
 		return;
 	}

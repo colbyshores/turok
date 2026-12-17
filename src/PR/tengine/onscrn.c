@@ -12,7 +12,6 @@
 
 #include "gfx16bit.h"
 #ifdef PLATFORM_PORT
-#include "turok_env.h"   /* turokEnv() debug switches */
 #endif
 #include "turok_hwinstr.h"
 
@@ -249,19 +248,6 @@ static void on16_env(int r, int g, int b, int a)
 void COnScreen__Set16BitEnv(int r, int g, int b, int a)
 {
 	on16_env(r, g, b, a);
-}
-
-/* TUROK_NATIVE_HUDPOINT=0 forces the BILINEAR arm (the one that measured worse) so the A/B above
- * stays re-testable without editing code again. */
-static int on16_force_point(void)
-{
-	extern char *getenv(const char *);
-	static int	s_v = -2;
-	if (s_v == -2) {
-		const char *e = getenv("TUROK_NATIVE_HUDPOINT");
-		s_v = (e && (e[0] == '0' || e[0] == '1')) ? (e[0] - '0') : -1;
-	}
-	return s_v;              /* 1 = point, 0 = bilinear, -1 = no override (use the latch) */
 }
 
 /* ★★ iter 107 — CONSUMER ATTRIBUTION LEVER (`TUROK_NATIVE_BLOCK=0`). The S10 seam has three
@@ -1052,9 +1038,6 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 		//--------------------------------------------------------------------------------------
 		// Display run / walk icon
-#ifdef PLATFORM_PORT
-		if (turokEnv(TENV_FORCERUN)) pThis->m_RunWalkOverlay.m_OnScreen = 1;
-#endif
 		if (COverlay__OnScreen(&pThis->m_RunWalkOverlay))
 		{
 			if (pThis->m_WalkRunIcon==ONSCRN_WALK_ICON)
@@ -2680,34 +2663,6 @@ static TGfxTex on16_tex_full(void *image, void *opacity, int w, int h, const int
 			d[3] = (uint8_t) ((n4 * 17u * ea) / 255u);
 		}
 	}
-	{   /* TEMP PROBE (TUROK_NATIVE_TEXDUMP=<dir>): write the precombined texel block out as
-	     * raw RGBA32 (row-major, w*h*4 bytes) so the native texture CONTENT can be compared
-	     * against the block the GBI arm draws on screen. The A/B residual for `pause` is a
-	     * per-texel disagreement (some texels match, some show the background), which cannot
-	     * be told apart from a draw-state/blend problem in the final PNG — this can. */
-		extern char *getenv(const char *);
-		extern void *fopen(const char *, const char *);
-		extern int fwrite(const void *, int, int, void *);
-		extern int fclose(void *);
-		extern int fprintf(void *, const char *, ...);
-		extern void *stderr;
-		const char *dir = getenv("TUROK_NATIVE_TEXDUMP");
-		static int s_seq = 0;
-		if (dir != 0 && dir[0] != 0)
-		{
-			char path[256];
-			void *fp;
-			sprintf(path, "%s/on16_%03d_%dx%d.rgba", dir, s_seq++, w, h);
-			fp = fopen(path, "wb");
-			if (fp != 0)
-			{
-				fwrite(s_on16_pix, 1, w * h * 4, fp);
-				fclose(fp);
-				fprintf(stderr, "[texdump] %s hash=%llu envA=%d\n", path,
-						(unsigned long long) hash, env[3]);
-			}
-		}
-	}
 	/* Each slot owns its texture under its own address as the ownership token, so a full registry
 	 * can recycle the oldest slot: tgfx_owner_release queues the free until END of frame (draws
 	 * already staged this frame still name the handle). The old code created ownerless textures
@@ -3030,27 +2985,6 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	tgfx_hud_ndc(x,     y,     &x0, &y0);
 	tgfx_hud_ndc(x + w, y + h, &x1, &y1);
 
-	{   /* TEMP PROBE (TUROK_NATIVE_HUDLOG=1): the rect + texture identity of each staged 2-D
-	     * block, so the A/B residual can be attributed to a wrong RECT vs a wrong PIXEL. */
-		extern char *getenv(const char *);
-		extern int atoi(const char *);
-		extern int fprintf(void *, const char *, ...);
-		extern void *stderr;
-		static int s_on = -1, s_n = 0, s_cap = 0;
-		if (s_on < 0) {
-			const char *v = getenv("TUROK_NATIVE_HUDLOG");
-			s_on = v ? 1 : 0;
-			/* the value may carry the line cap (e.g. TUROK_NATIVE_HUDLOG=20000) so a single
-			 * captured FRAME's staged list can be dumped; a bare `1` keeps the old cap of 40. */
-			s_cap = (v && v[0] >= '1' && v[0] <= '9') ? atoi(v) : 0;
-			if (s_cap < 40) s_cap = 40;
-		}
-		if (s_on && s_n++ < s_cap)
-			fprintf(stderr, "[hud] tex=%u px=(%.0f,%.0f %.0fx%.0f) ndc=(%.3f..%.3f, %.3f..%.3f)\n",
-				(unsigned) tex, (double) x, (double) y, (double) w, (double) h,
-				(double) x0, (double) x1, (double) y0, (double) y1);
-	}
-
 	/* ul, ll, ur, lr — a TRIANGLE_STRIP of (ul,ll,ur) + (ll,ur,lr), the same two triangles the
 	 * interpreter submits as (ul,ll,ur) + (ll,lr,ur) (gfx_pc.cpp:2847-2848); culling is off, so the
 	 * reversed winding of the second triangle is not observable. */
@@ -3088,19 +3022,16 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	 * texel — alpha 0, i.e. the block renders as the background behind it), or the TEX1 path (a
 	 * second texture unit is sampled with no tile bound), or lose CLAMP. MEASURED on the `pause`
 	 * frame: quads 43/46/47 draw the background instead of the block while 44/45/48/49/50 are
-	 * pixel-exact against the reference; `TUROK_NATIVE_TEXDUMP` proves the precombined texture
-	 * bytes themselves match the reference block. Restoring the assignment takes both scenes to
-	 * 0.0000 % coverage. findings/p4-the-residual-was-an-uninitialised-material-key-flags.md */
+	 * pixel-exact against the reference, and the precombined texture bytes themselves match the
+	 * reference block. Restoring the assignment takes both scenes to 0.0000 % coverage. findings/p4-the-residual-was-an-uninitialised-material-key-flags.md */
 	mat.key.flags = (uint32_t) (TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T);
 	/* ★ NO UV CENTRE BIAS — already handled downstream, not here: the TGFX_PRIM_QUADS_NDC branch
 	 * of tgfx_draw_dyn_mvp forces `u_uvBias = 0` (port/src/tgfx_gl.c:2417), which is the right
 	 * answer for a gSPTextureRectangle twin (the interpreter's `u += 0.5f` sits inside `if
 	 * (!is_rect)`, gfx_pc.cpp:2131-2145). Measured in iter 82: forcing it here as well changes
-	 * nothing (byte-identical PNGs), so there is no bias to remove.
-	 * The sampler lever stays (it is measurably inert, see below) so the claim is re-testable. */
+	 * nothing (byte-identical PNGs), so there is no bias to remove. */
 	{
-		int pt = on16_force_point();
-		if (pt < 0) pt = s_on16_tex_point;   /* the DL-state latch (Init16BitDraw = point, InitFontDraw = bilerp) */
+		int pt = s_on16_tex_point;   /* the DL-state latch (Init16BitDraw = point, InitFontDraw = bilerp) */
 		/* ★ CLAMP is set above (in the flags initialiser) because the DL says so and the default is
 		 * REPEAT. Every onscreen block is loaded
 		 * with `G_TX_CLAMP, G_TX_CLAMP` — the font glyph tile (onscrn.c:2936-2944, and the large-font
@@ -3284,24 +3215,6 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 
 	tgfx_hud_ndc((float) x1, (float) y1, &x0, &y0);
 	tgfx_hud_ndc((float) x2, (float) y2, &x1f, &y1f);
-
-	{   /* same probe/env as the block stager, so a capture's staged 2-D list covers both kinds */
-		extern char *getenv(const char *);
-		extern int atoi(const char *);
-		extern int fprintf(void *, const char *, ...);
-		extern void *stderr;
-		static int s_on = -1, s_n = 0, s_cap = 0;
-		if (s_on < 0) {
-			const char *e = getenv("TUROK_NATIVE_HUDLOG");
-			s_on = e ? 1 : 0;
-			s_cap = (e && e[0] >= '1' && e[0] <= '9') ? atoi(e) : 0;
-			if (s_cap < 40) s_cap = 40;
-		}
-		if (s_on && s_n++ < s_cap)
-			fprintf(stderr, "[hud] box px=(%d,%d %dx%d) rgba=(%d,%d,%d,%d) cmb=%lu rm=%lu\n",
-					(int) x1, (int) y1, (int) (x2 - x1), (int) (y2 - y1), r, g, b, a,
-					(unsigned long) current_combine_mode, (unsigned long) current_render_mode);
-	}
 
 	v[0].x = x0;  v[0].y = y0;  v[0].z = -1.0f; v[0].u = 0.0f; v[0].v = 0.0f;
 	v[1].x = x0;  v[1].y = y1f; v[1].z = -1.0f; v[1].u = 0.0f; v[1].v = 1.0f;
