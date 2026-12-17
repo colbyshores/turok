@@ -264,6 +264,13 @@ make -f Makefile.3ds archive           # release + archive-upload in one shot
   strip it.
 - **CIA Title ID = `000400000F705300`** (UniqueId `0xf7053`, Makefile `APP_UNIQUE_ID`), distinct from
   Forsaken's and from the devkitPro template default. Never change it without checking for collisions.
+- ★ **Every release is 2.x** (owner, 2026-12-17: the native renderer replaced Fast3D). `RELEASE_VERSION` in
+  `Makefile.3ds` (default `2.0.0`) becomes the CIA title version and the archive.org `version` field; any other major
+  is a build error. Tag with `tools/tag_release.sh v2.X.Y` (it refuses anything but `v2.*`); never create a `v1.*` or
+  `v0.*` tag or lower the CIA version (FBI will not install a downgrade).
+- ★ **Every release ships `voicepack/voices.pak`** (the DSP voice backend is the 3DS default and plays from it; without
+  it the CPU mixer runs). `release` builds it via `tools/release_voicepack.sh` and fails without it. Test a release on
+  the Old 3DS appliance BEFORE uploading it.
 - Prereqs (gitignored, user-supplied): `baserom.us.v12.z64`, `turok.jpg`, `turok.ico`, `turok.wav`, and the
   `makerom`/`bannertool` binaries in `tools/3ds-cia/`.
 - `release` refuses harness and verification flags (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`,
