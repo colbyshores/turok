@@ -808,63 +808,13 @@ const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] =
 #undef TUROK_CC
 #undef TUROK_CC_ROW
 
-static int turokMatCensusEnabled(void)
-{
-	extern char *getenv(const char *);
-	static int s_on = -1;
-	if (s_on < 0)
-		s_on = getenv("TUROK_MAT_CENSUS") ? 1 : 0;
-	return s_on;
-}
-
 /////////////////////////////////////////////////////////////////////////////
 //
-// GBI-free S3/S5 EVIDENCE CENSUS (TUROK_NATIVE_STAGELOG=1).
-//
-// The spec lists S3 (node transforms) and S5 (scene orchestration) as independent seams, but the
-// S2 marker protocol already carries both: the NOOP marker is emitted IN PLACE of each section's
-// gSPDisplayList, so it sits inside the caller's modelview PUSH/POP scope and inside the caller's
-// draw ORDER, and the interpreter replays it with the MP matrix it recomputes eagerly at every
-// G_MTX (port/fast3d/gfx_pc.cpp:1417 push / :1450 pop — NOT a lazily-pushed value like viewport).
-// This census is the falsifiable half of that argument: it tallies, per frame, which KIND of owner
-// staged each native draw. World terrain is CGameStaticInstance (grid) → CGeometry__DrawPart;
-// actors are CGameObjectInstance__DoDraw (per node, gSPMatrix MUL|PUSH); pickups / props are
-// CGameSimpleInstance__Draw. If actor/simple counts are non-zero the node-transform+ordering path
-// IS being exercised natively; if they were zero, S3/S5 would be unproven.
-// The owner is set by those three callers in romstruc.c immediately before CGeometry__DrawPart.
-int g_tgfx_stage_owner = 0;   /* 0=world/static, 1=actor (object instance), 2=simple instance, 3=other */
-
-static void turokStageTally(void)
-{
-#if defined(PLATFORM_3DS)
-	/* Release-inert on the device: the log is gated on an env var that cannot exist on 3DS,
-	 * so the cached probe + branch per staged section is pure weight. Empty body -> the
-	 * call sites inline to nothing at -O2. */
-	return;
-#else
-	extern char *getenv(const char *);
-	extern int fprintf(void *, const char *, ...);
-	extern void *stderr;
-	static int s_on = -1;
-	static unsigned long s_cnt[4];
-	static unsigned s_frame = 0xffffffffu;
-	int nFrame = (int) game_frame_number;
-
-	if (s_on < 0)
-		s_on = getenv("TUROK_NATIVE_STAGELOG") ? 1 : 0;
-	if (!s_on)
-		return;
-	if (nFrame != s_frame)
-	{
-		if (s_frame >= 0 && (s_frame % 60) == 0 && (s_cnt[0] | s_cnt[1] | s_cnt[2] | s_cnt[3]))
-			fprintf(stderr, "[stage] frame=%d world=%lu actor=%lu simple=%lu other=%lu\n",
-				s_frame, s_cnt[0], s_cnt[1], s_cnt[2], s_cnt[3]);
-		s_cnt[0] = s_cnt[1] = s_cnt[2] = s_cnt[3] = 0;
-		s_frame = nFrame;
-	}
-	s_cnt[g_tgfx_stage_owner & 3]++;
-#endif  /* PLATFORM_3DS */
-}
+// The kind of owner that staged the draw in flight: 0 = world/static (CGameStaticInstance), 1 = actor
+// (CGameObjectInstance__DoDraw node), 2 = simple instance (CGameSimpleInstance__Draw), 3 = other.
+// The three callers in romstruc.c set it immediately before CGeometry__DrawPart; the NODECENSUS
+// attribution reads it.
+int g_tgfx_stage_owner = 0;
 
 void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, BOOL hasTexture,
                               BOOL Inter, TGfxMaterial *pOut)
@@ -872,13 +822,6 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	DWORD	matFlags = pGameSect->m_dwMatFlags;
 	DWORD	flags = 0;
 	int	i;
-	static int s_fxOld = -1;
-
-	if (s_fxOld < 0)
-	{
-		extern char *getenv(const char *);
-		s_fxOld = getenv("TUROK_NATIVE_FXOLD") ? 1 : 0;
-	}
 
 	(void) Inter;   /* Inter collapses in the HAL */
 	/* A material is a semantic value, not caller stack residue. Zero the whole
@@ -889,19 +832,9 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	for (i = 0; i < 4; i++)
 	{
 		/* Captured at the emit sites: on the fx_mode path these are fx_color, not the cart's
-		 * m_Color/m_BlackColor (see the turokEmitPrimColor/EnvColor note at the top of this file).
-		 * TUROK_NATIVE_FXOLD=1 restores the PRE-FIX derivation (cart colours, fx ignored) — the
-		 * falsification arm of the fx A/B, so the fix's contribution is measured, not asserted. */
-		if (!s_fxOld)
-		{
-			pOut->prim[i] = s_turokSecPrim[i];
-			pOut->env[i]  = s_turokSecEnv[i];
-		}
-		else
-		{
-			pOut->prim[i] = pGameSect->m_Color[i];
-			pOut->env[i]  = pGameSect->m_BlackColor[i];
-		}
+		 * m_Color/m_BlackColor (see the turokEmitPrimColor/EnvColor note at the top of this file). */
+		pOut->prim[i] = s_turokSecPrim[i];
+		pOut->env[i]  = s_turokSecEnv[i];
 	}
 	pOut->prim_lod = hasTexture ? (BYTE) pTexInfo->m_pFormat->m_Effect : 0;
 
@@ -1043,28 +976,6 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	pOut->key.flags = flags;
 }
 
-static void turokMatCensus(const TGfxMaterial *pMat)
-{
-	static unsigned char	seen[TGFX_CC_COUNT][TGFX_RM_COUNT];
-	static unsigned long	total = 0;
-	extern int fprintf(void *, const char *, ...);
-	extern void *stderr;
-
-	total++;
-	if (pMat->key.combine >= TGFX_CC_COUNT || pMat->key.render >= TGFX_RM_COUNT)
-	{
-		fprintf(stderr, "[matcensus] UNMAPPED cc=%u rm=%u flags=0x%x\n",
-			(unsigned) pMat->key.combine, (unsigned) pMat->key.render, (unsigned) pMat->key.flags);
-		return;
-	}
-	if (!seen[pMat->key.combine][pMat->key.render])
-	{
-		seen[pMat->key.combine][pMat->key.render] = 1;
-		fprintf(stderr, "[matcensus] cc=%u rm=%u flags=0x%x (first seen, call #%lu)\n",
-			(unsigned) pMat->key.combine, (unsigned) pMat->key.render,
-			(unsigned) pMat->key.flags, total);
-	}
-}
 #endif /* PLATFORM_PORT */
 
 
@@ -1941,13 +1852,12 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	{
 		const RetSect	*r = &s->sect[i];
 
-		if (tgfx_native_stage_or_cull(r->mesh, &r->mat, r->rm, r->gf))
-		{
-			turokStageTally();
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+		if (tgfx_native_stage_or_cull(r->mesh, &r->mat, r->rm, r->gf))
 			nc_attrib((int) tgfx_native_staged_count());
+#else
+		tgfx_native_stage_or_cull(r->mesh, &r->mat, r->rm, r->gf);
 #endif
-		}
 	}
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	s_nc_partFully = s_nc_nodeFully = 0;
@@ -2352,8 +2262,6 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 		idx = (s->kind == 3)
 			? tgfx_native_stage_culled(s->mesh, &s->mat, s->rm, s->gf)
 			: tgfx_native_stage_or_cull(s->mesh, &s->mat, s->rm, s->gf);
-		if (idx)
-			turokStageTally();
 		if (idx < 0)
 			idx = 0;		/* culled without a record */
 	}
@@ -3205,7 +3113,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			 * TGfxTex for this section into g_turok_native_tex. Untextured sections keep the null
 			 * handle (their material has no texture). */
 			mat.tex = pGameSect->m_TextureLoader.m_rpTextureSet ? g_turok_native_tex : TGFX_NULL;
-			turokMatCensus(&mat);
 		}
 		else
 		{
@@ -3231,7 +3138,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 				: tgfx_native_stage_state((TGfxMesh) pGameSect->m_tgfxMesh, &mat, &ds);
 			if (idx != 0)
 			{
-				turokStageTally();
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 				nc_attrib(idx);
 #endif
@@ -3272,7 +3178,6 @@ static void turokSectReport(void)
 void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
 	extern int g_turok_tex_anim_frame;
-	static int		s_on = -1;
 	CGameSection	*g;
 	SecSlot			*s;
 	uint32_t		k0, k1, i, now;
@@ -3284,9 +3189,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	int				checking = 0, acIn = 0;
 #endif
 
-	if (s_on < 0)
-		s_on = !turokMatCensusEnabled();
-	if (!s_on || fx_mode != FXMODE_NONE)
+	if (fx_mode != FXMODE_NONE)
 	{
 		CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
 		return;
@@ -3498,17 +3401,6 @@ static TGfxMesh turokNativeShadowMesh(void)
 	/* As with the texture above: latch only success, so a transient linear
 	 * allocation failure is retried instead of losing the shadow mesh. */
 	s_tried = (s_mesh != TGFX_NULL);
-	{
-		/* One-shot handle print: lets a probe target just the shadow draw with
-		 * TUROK_NATIVE_ONLYMESH / TUROK_NATIVE_SKIPMESH=<mesh> (see findings note). */
-		extern char *getenv(const char *);
-		extern int fprintf(void *, const char *, ...);
-		extern void *stderr;
-
-		if (getenv("TUROK_NATIVE_SHADOWLOG"))
-			fprintf(stderr, "[shadow] handles mesh=%u tex=%u\n",
-			        (unsigned) s_mesh, (unsigned) turokNativeShadowTex());
-	}
 	return s_mesh;
 }
 
@@ -3550,33 +3442,6 @@ static uint32_t turokNativeStageShadow(BOOL Decal, BYTE Alpha, const TGfxDrawSta
 	return tgfx_native_stage_state(mesh, &mat, st);
 }
 
-/* Census (TUROK_NATIVE_SHADOWLOG=1): count native vs GBI shadows per frame, so "S7 is on" is
- * measured rather than assumed (the same instrument shape as S6's SKYLOG / S1's MULTIPARTLOG;
- * the old S1 MORPHLOG census was folded into MULTIPARTLOG in iter 35). */
-static void turokShadowCensus(int native)
-{
-	extern char *getenv(const char *);
-	extern int fprintf(void *, const char *, ...);
-	extern void *stderr;
-	static int		s_on = -1;
-	static unsigned long	s_native, s_gbi;
-	static unsigned		s_frame = 0xffffffffu;
-	unsigned		frame = (unsigned) game_frame_number;
-
-	if (s_on < 0)
-		s_on = getenv("TUROK_NATIVE_SHADOWLOG") ? 1 : 0;
-	if (!s_on)
-		return;
-
-	if (frame != s_frame)
-	{
-		if (s_frame != 0xffffffffu && (s_native | s_gbi))
-			fprintf(stderr, "[shadow] frame=%u native=%lu gbi=%lu\n", s_frame, s_native, s_gbi);
-		s_native = s_gbi = 0;
-		s_frame = frame;
-	}
-	if (native) s_native++; else s_gbi++;
-}
 #endif /* PLATFORM_PORT */
 
 void CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha)
@@ -3610,8 +3475,6 @@ void CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha)
 			ds.gf = 1;   /* G_FOG set above */
 			idx = turokNativeStageShadow(Decal, Alpha, &ds);
 		}
-
-		turokShadowCensus(idx != 0);
 
 		if (idx != 0)
 		{
@@ -3692,18 +3555,6 @@ static int turokNativeMorphFixEnabled(void)
 		extern char *getenv(const char*);
 		const char *v = getenv("TUROK_NATIVE_MORPHFIX");
 		s = (v && v[0] == '0' && v[1] == '\0') ? 0 : 1;
-	}
-	return s;
-}
-
-static int turokNativeMultiPartLog(void)
-{
-	static int s = -1;
-	if (s < 0) {
-		extern char *getenv(const char*);
-		const char *v = getenv("TUROK_NATIVE_MULTIPARTLOG");
-		/* Same convention as TUROK_NATIVE_MORPHFIX: "0" disables, unset is off. */
-		s = (v && !(v[0] == '0' && v[1] == '\0')) ? 1 : 0;
 	}
 	return s;
 }
@@ -4332,13 +4183,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						(DWORD) turokNativeBuildSectionMesh(facets, nFacets, newVertices, nVertices,
 						                                     hashSalt);
 					tgfx_owner_end();
-					if (nParts >= 3 && turokNativeMultiPartLog()) {
-						static int s_bld;
-						if ((s_bld++ % 32) == 0)
-							fprintf(stderr, "[multipart] build #%d nParts=%d part=%d sect=%d nv=%d mesh=%ld\n",
-							        s_bld, nParts, (int) cPart, (int) cSection, nVertices,
-							        (long) pbNewGameSection->m_tgfxMesh);
-					}
 				}
 #endif
 
@@ -4555,16 +4399,9 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 						if (turokNativeMorphFixEnabled() && nDestVertices > 0 &&
 						    (nVertices[0] == nDestVertices) && (nVertices[1] == nDestVertices)) {
 							CGameSection *pGameSect = (CGameSection*) CIndexedSet__GetBlock(&isDestSection, 0);
-							if (pGameSect && pGameSect->m_tgfxMesh != (DWORD) TGFX_NULL) {
+							if (pGameSect && pGameSect->m_tgfxMesh != (DWORD) TGFX_NULL)
 								tgfx_mesh_update_verts((TGfxMesh) pGameSect->m_tgfxMesh,
 								                       (const TGfxVtxN64 *) destVertices, nDestVertices);
-								if (turokNativeMultiPartLog()) {
-									static int s_upd;
-									if ((s_upd++ % 32) == 0)
-										fprintf(stderr, "[multipart] update #%d nv=%d mesh=%ld\n",
-										        s_upd, nDestVertices, (long) pGameSect->m_tgfxMesh);
-								}
-							}
 						}
 #endif
 
