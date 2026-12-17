@@ -35,7 +35,6 @@ extern void audioSynthUnlock(void);
 #define BASE_DISTANCE						40*SCALING_FACTOR
 
 
-extern char *test_sound_effects[];
 int	db_CFX = -1;
 int	db_CFX_counter = 0;
 

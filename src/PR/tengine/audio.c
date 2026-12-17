@@ -44,7 +44,6 @@ extern void audioSynthUnlock(void);
 #define CHORUS_K					33554432
 
 extern OSSched         sc;
-extern char *test_sound_effects[];
 
 extern char _sfxctlSegmentRomStart[], _sfxctlSegmentRomEnd[];
 extern char _sfxtblSegmentRomStart[], _sfxtblSegmentRomEnd[];
