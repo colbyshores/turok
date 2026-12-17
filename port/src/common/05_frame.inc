@@ -145,17 +145,14 @@ void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
 #if defined(PLATFORM_3DS)
 static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
 #else
-/* By value, so both arms run in one binary (a cross-binary comparison moves texture handles). Off
- * under the instruments that address the staged stream by record: the gate of geometry.c's
- * turokNodeCullOn, plus the census and the hoisted-cull verifier, which read the culled records. */
+/* Off under the instruments that address the staged stream by record (the isolation probes) or read
+ * the culled records: the hoisted-cull verifier and the banner dump. */
 static int s_cullexit = -1;
 static int turok_cullexit_level(void)
 {
     if (s_cullexit < 0) {
-        extern int turok_nc_on(void);
         s_cullexit = TUROK_CULLEXIT;
-        if (tgfx_native_debug_isolation_active()
-            || turok_nc_on() || turokEnv(TENV_P1VERIFY)
+        if (tgfx_native_debug_isolation_active() || turokEnv(TENV_P1VERIFY)
             || turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
             s_cullexit = 0;
     }
@@ -319,22 +316,6 @@ void tgfx_native_end_frame(void)
         }
     }
 #endif
-#if !defined(PLATFORM_3DS)
-    {   /* TUROK_NODECENSUS: the frame's staged list is complete here (attribution lives in
-         * geometry.c; it reads records through tgfx_nc_kind/tgfx_nc_state_eq). */
-        extern int turok_nc_on(void);
-        if (turok_nc_on()) {
-            extern void turok_nc_frame_end(uint32_t);
-            turok_nc_frame_end(s_frame_no);
-        }
-    }
-#endif
-#if !defined(PLATFORM_3DS)
-    {   /* TUROK_NCSTATE: the frame's state fingerprint (self-gated; see geometry.c) */
-        extern void turok_ncstate_frame_end(uint32_t);
-        turok_ncstate_frame_end(s_frame_no);
-    }
-#endif
     s_frame_no++;
     s_native_count = 0;
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
@@ -373,7 +354,7 @@ int tgfx_native_mesh_selected(TGfxMesh m)
     return 0;
 }
 
-/* Is the ONLYMESH filter armed? Its `s_on` is a function-local static; the nodecull gate needs to
+/* Is the ONLYMESH filter armed? Its `s_on` is a function-local static; the culled-exit gate needs to
  * know without re-reading the environment (see tgfx_native_debug_isolation_active). */
 int tgfx_native_onlymesh_active(void)
 {

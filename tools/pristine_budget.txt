@@ -15,7 +15,7 @@ port/include/turok_port.h 1 0 0 5 0
 port/src/audio.c 0 1 0 0 0
 port/src/audio_3ds.c 2 1 0 0 0
 port/src/c3d/01_pool.inc 2 0 0 0 0
-port/src/c3d/02_shader_init.inc 29 0 0 1 3
+port/src/c3d/02_shader_init.inc 28 0 0 1 3
 port/src/c3d/03_textures.inc 13 0 0 0 3
 port/src/c3d/04_meshes.inc 4 0 0 0 0
 port/src/c3d/05_combiner_plan.inc 36 0 0 6 20
@@ -30,7 +30,7 @@ port/src/common/02_ownership.inc 0 0 0 2 2
 port/src/common/03_matrix_light.inc 12 0 0 17 13
 port/src/common/04_transport.inc 2 0 0 1 3
 port/src/common/05_frame.inc 2 0 0 0 1
-port/src/common/07_stage_replay.inc 7 0 0 1 1
+port/src/common/07_stage_replay.inc 6 0 0 1 1
 port/src/config.c 0 2 6 0 0
 port/src/input.c 0 1 0 0 0
 port/src/linheap_3ds.c 7 0 0 0 0
@@ -51,7 +51,7 @@ src/PR/tengine/cart.c 2 0 0 1 1
 src/PR/tengine/defs.h 1 0 0 0 2
 src/PR/tengine/dlists.h 1 0 0 0 0
 src/PR/tengine/fx.c 5 2 0 2 8
-src/PR/tengine/geometry.c 24 14 0 10 25
+src/PR/tengine/geometry.c 22 10 0 10 25
 src/PR/tengine/geometry.h 0 0 0 0 1
 src/PR/tengine/graphu64.c 1 0 0 0 0
 src/PR/tengine/introcam.c 0 2 0 0 0

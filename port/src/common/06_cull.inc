@@ -1,6 +1,6 @@
 /* === 06_cull.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
  * The section frustum cull: the planes, the box tests, the stage-time stereo X and near tests
- * (stagecull), the union pre-cull and the host census surface over the same predicate.
+ * (stagecull).
  * Not a header; the include order in the host file is load-bearing. */
 /* ============================ section frustum cull ============================
  * The N64 culled sections on the RSP: geometry.c loaded a section's 8 bounding-box vertices and issued
@@ -47,9 +47,7 @@
 /* The planes the section cull tests for THIS draw state: the aspect gate (the backends read
  * arat == 0 as 1 — gl/03_frame_state.inc, tgfx_c3d.c — so does the identity test) and, on the
  * 3DS, the stereo shear (x moves after the MP; turok_native_stereo_x_culled tests those planes
- * per eye at replay) and a warp zoom below 1 (widens x and y). Split out of
- * turok_native_mesh_culled unchanged so the TUROK_NODECENSUS box test (host) runs the SAME plane
- * set as the shipped per-mesh test — one test, one place. */
+ * per eye at replay) and a warp zoom below 1 (widens x and y). */
 static unsigned turok_native_cull_planes(const TGfxDrawState *st)
 {
     unsigned planes = SCULL_XN | SCULL_XP | SCULL_YN | SCULL_YP | SCULL_NEAR;
@@ -70,17 +68,10 @@ static unsigned turok_native_cull_planes(const TGfxDrawState *st)
  * is not wholly outside any single plane). The margin bounds PICA's f24 MVP exactly as before,
  * bounded once per box from its largest coordinates: |x|max*|mp[0]| + |y|max*|mp[4]| +
  * |z|max*|mp[8]| + |mp[12]|, plus the same for w. The NEAR-only confirmation stays with the
- * caller because it is mesh-specific (tgfx_mesh_near_state).
- *
- * `near_margin` (M5, review of 0fc236c) is EXTRA slack on the near plane, used only by the union
- * pre-cull, which has no mesh to run the per-mesh near confirmation on — see
- * tgfx_native_union_culled. The shipped per-mesh path passes 0.0f, which is bit-identical to the
- * previous `>= 0.0f`: IEEE-754 compares -0.0 equal to 0.0, so `x >= -0.0f` and `x >= 0.0f` agree
- * for every x (including -0.0) and disagree for none. */
-static unsigned turok_native_box_outside(const float *mn, const float *mx, unsigned planes, const float *mp,
-                                         float near_margin)
+ * caller because it is mesh-specific (tgfx_mesh_near_state). The near test is written `>= -0.0f`, as in
+ * turok_native_box_outside_both: IEEE-754 compares -0.0 equal to 0.0, so it is the `>= 0` test. */
+static unsigned turok_native_box_outside(const float *mn, const float *mx, unsigned planes, const float *mp)
 {
-    const float nez = -near_margin;   /* hoisted: the shipped path folds this to -0.0f */
     float ex, ey;
     int c;
     {   /* per-draw bound of the terms' magnitude: |x|max*|mp[0]| + |y|max*|mp[4]| + |z|max*|mp[8]| + |mp[12]| */
@@ -105,7 +96,7 @@ static unsigned turok_native_box_outside(const float *mn, const float *mx, unsig
         if (cx - cw >  ex) out |= SCULL_XP;
         if (cy + cw < -ey) out |= SCULL_YN;
         if (cy - cw >  ey) out |= SCULL_YP;
-        if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= nez)) out |= SCULL_NEAR;
+        if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= -0.0f)) out |= SCULL_NEAR;
         planes &= out;
         if (!planes) return 0;  /* no plane has every corner so far outside it */
     }
@@ -151,7 +142,7 @@ static int turok_native_stereo_x_box(const float *mn, const float *mx, const flo
     return 1;
 }
 
-/* turok_native_box_outside (near_margin 0) and turok_native_stereo_x_box in one pass over the corners: the
+/* turok_native_box_outside and turok_native_stereo_x_box in one pass over the corners: the
  * same expressions and margins, so the same two answers (TUROK_SELFTEST=stagecull compares them). Returns the
  * surviving plane mask; *xculled = the two-eye verdict. */
 static unsigned turok_native_box_outside_both(const float *mn, const float *mx, unsigned planes, const float *mp,
@@ -253,71 +244,14 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
             mask = turok_native_box_outside_both(mn, mx, planes, mp, sa, sb, &x);
             if (x) return 1;
         } else
-            mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
+            mask = turok_native_box_outside(mn, mx, planes, mp);
     }
 #else
-    mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
+    mask = turok_native_box_outside(mn, mx, planes, mp);
 #endif
     if (mask == 0) return 0;
     if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
     return 1;
-}
-
-/* Union-AABB pre-cull test (SPEC_HOTLOOP_NEXT item 1): an object-space AABB (a part or node
- * union, in the same node-local space the stage-time MP maps) against THE ONE shipped section
- * predicate — same planes, same margins, same MP cache, same sectcull gates. Returns 1 = wholly
- * outside (every section box inside it is individually culled), 0 = not, -1 = untestable
- * (sectcull off, or no bounds: `nv` is the min vertex count of the sections in the box).
- *
- * WHY the verdict implies per-section cull, plane by plane — this is the correctness claim the
- * whole lever rests on, and TUROK_NODECENSUS re-measures it as viol/contain on every warp:
- *  - X/Y: the union box CONTAINS every section box, so its ex/ey margins (bounded from the
- *    union's own coordinate magnitudes) are >= a section's. Being outside a plane by more than
- *    the union's margin implies being outside it by more than the section's, so the section's own
- *    test marks the same plane.
- *  - NEAR: the shipped per-mesh path does not trust the corner test alone — a NEAR-only mask is
- *    confirmed with tgfx_mesh_near_state(), which re-evaluates the same expression on the MESH's
- *    own 8 AABB corners. The union has no mesh to confirm with, and both evaluations are float: a
- *    section corner can round that expression to exactly >= 0 where the union corners rounded < 0,
- *    which would claim a cull the shipped test would not. So the union passes a near margin of the
- *    same 2^-13-of-|MVP| form as ex/ey, scaled by 3 to pay for BOTH float evaluations (the bound is
- *    derived at the computation below), making it STRICTLY conservative on near-only: a box that is
- *    near-only-outside inside the margin is not claimed. The union then culls less than it could,
- *    never more than the sections do. */
-int tgfx_native_union_culled(const float *mn, const float *mx, int nv)
-{
-    extern int g_cfg_sectcull;
-    unsigned planes, mask;
-    float mp[16], ez;
-    if (!g_cfg_sectcull || nv <= 0) return -1;
-    planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
-    turok_native_mtx_get_mp(mp);
-    {   /* the near-plane slack, bounded exactly as ex/ey are, TIMES THREE.
-         *
-         * Two float evaluations have to be bridged here, not one, because the union has no mesh to
-         * confirm with: (a) the union corner value the union test actually computed, and (b) the
-         * SECTION corner value the shipped per-mesh test would have computed. Each can differ from
-         * the exact linear form f by at most eps*S(box), with S(box) the sum of the terms'
-         * magnitudes for that box and eps = 2^-13 the same margin constant ex/ey use (which is
-         * ~1000x the true f32 dot-product error, so the bound is generous, not tight).
-         *
-         * The near clip form is linear in (x,y,z) and the section box is inside the union box, so
-         * the maximum of f over the section box is at most its maximum over the union's corners:
-         *     max_section g  <=  max_union f + eps*S_section            [containment + linearity]
-         *                  <=  max_union g + eps*S_union + eps*S_section
-         * and the union claims NEAR only when max_union g < -k*eps*S_union, hence
-         *     max_section g  <  (2 - k) * eps * S_union        [S_section <= S_union]
-         * which is STRICTLY negative — i.e. the section's own `>= 0` test marks the plane — only for
-         * k > 2. k = 3 is the smallest integer that closes the implication strictly, so it is what
-         * the margin uses. With k = 1 (the first cut of this fix) the two single-evaluation errors
-         * were not both paid for, and the claim rested on the census rather than on the bound. */
-        const float ax = SCULL_ABSMAX(mn[0], mx[0]), ay = SCULL_ABSMAX(mn[1], mx[1]), az = SCULL_ABSMAX(mn[2], mx[2]);
-        const float bw = ax * SCULL_ABS(mp[3]) + ay * SCULL_ABS(mp[7]) + az * SCULL_ABS(mp[11]) + SCULL_ABS(mp[15]);
-        ez = (ax * SCULL_ABS(mp[2]) + ay * SCULL_ABS(mp[6]) + az * SCULL_ABS(mp[10]) + SCULL_ABS(mp[14])
-              + (1.0f + TGFX_NEAR_GB) * bw) * (3.0f / 8192.0f);
-    }
-    mask = turok_native_box_outside(mn, mx, planes, mp, ez);
-    return mask != 0u;
 }
 
 #if defined(PLATFORM_3DS)
@@ -367,7 +301,7 @@ static int tgfx_stagecull_selftest(void)
         mp[12] = SC_RND() * 6.0f; mp[13] = SC_RND() * 6.0f; mp[14] = SC_RND() * 6.0f; mp[15] = SC_RND() * 6.0f;
         sa = SC_RND() * 0.3f; sb = SC_RND() * 0.03f;
         planes = (t & 1) ? (SCULL_YN | SCULL_YP | SCULL_NEAR) : (unsigned) (r & 0x1f);
-        a = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
+        a = turok_native_box_outside(mn, mx, planes, mp);
         xa = turok_native_stereo_x_box(mn, mx, mp, sa, sb);
         b = turok_native_box_outside_both(mn, mx, planes, mp, sa, sb, &xb);
         if ((a != 0) != (b != 0) || (a == SCULL_NEAR) != (b == SCULL_NEAR) || xa != xb) fails++;
@@ -381,79 +315,3 @@ static int tgfx_stagecull_selftest(void)
 }
 #endif
 
-#if !defined(PLATFORM_3DS)
-/* ============================ TUROK_NODECENSUS host-only census surface ============================
- * The node-level pre-cull census (docs/perf/SPEC_HOTLOOP_NEXT_2026-12.md item 1) lives in
- * src/PR/tengine/geometry.c, where the geometry directory walk is. These accessors expose THE ONE
- * cull test (turok_native_cull_planes + turok_native_box_outside + the per-mesh gates), the
- * stage-time MP cache, and the staged record's kind/captured state, so the census measures the
- * shipped predicate instead of a second implementation that could drift from it. Host-only: none
- * of this compiles into the 3DS build, and the census is off unless TUROK_NODECENSUS is set. */
-
-/* A box verdict through the shipped planes/margins with the CURRENT stage-time MP and frame draw
- * state. Returns 1 = wholly outside (culled), 0 = not, -1 = untestable (sectcull off, no bounds).
- * A NEAR-only mask counts as culled: the near predicate is
- * linear in (x,y,z), so a box wholly behind it contains only points behind it, and every section
- * box inside the union confirms BEHIND in tgfx_mesh_near_state (which tests the same 8 AABB
- * corners with the same expression) — subject to the float-evaluation margin derived inside
- * tgfx_native_union_culled, which is what makes that implication hold rather than nearly hold.
- * The census verifies the implication per section rather than trusting it (the viol counters). */
-int tgfx_nc_box_culled(const float *mn, const float *mx, int nv)
-{
-    return tgfx_native_union_culled(mn, mx, nv);
-}
-
-/* The per-mesh verdict, same gates and test as turok_native_mesh_culled, with the untestable case
- * distinguishable (the census's exactness check: a fully-culled union must imply verdict 1 for
- * every section inside it). */
-int tgfx_nc_mesh_verdict(TGfxMesh m)
-{
-    extern int g_cfg_sectcull;
-    const float *mn, *mx;
-    unsigned planes, mask;
-    float mp[16];
-    int nv;
-    if (!g_cfg_sectcull) return -1;
-    if (m == TGFX_NULL || !tgfx_native_mesh_selected(m)) return -1;
-    nv = tgfx_mesh_bounds(m, &mn, &mx);
-    if (nv <= 0) return -1;
-    planes = turok_native_cull_planes(tgfx_drawstate_get_frame());
-    turok_native_mtx_get_mp(mp);
-    mask = turok_native_box_outside(mn, mx, planes, mp, 0.0f);
-    if (mask == 0) return 0;
-    if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
-    return 1;
-}
-
-/* The MP the next staged draw of this matrix context would capture (same cache, same compute). */
-void tgfx_nc_cur_mp(float out[16]) { turok_native_mtx_get_mp(out); }
-
-/* Staged record kind, normalised for the census: 0 = no such record, 1 = DRAW, 2 = CULLED,
- * 3 = anything else (depth-clear op). */
-int tgfx_nc_kind(uint32_t idx1)
-{
-    if (idx1 == 0 || idx1 > s_native_count) return 0;
-    if (s_native_draws[idx1 - 1].kind == TGFX_STAGE_DRAW) return 1;
-    if (s_native_draws[idx1 - 1].kind == TGFX_STAGE_CULLED) return 2;
-    return 3;
-}
-
-/* Do two staged records capture the same fog/geom-fog/draw-fog/cycle/depth/aspect state? These
- * are the fields tgfx_native_replay applies for the batch-final record, i.e. the state that
- * outlives the batch and reaches tgfx_hud_ndc / the letterbox bands. Field-by-field (no struct
- * padding is ever compared). */
-int tgfx_nc_state_eq(uint32_t a1, uint32_t b1)
-{
-    const TGfxNativeDraw *a, *b;
-    if (a1 == 0 || a1 > s_native_count || b1 == 0 || b1 > s_native_count) return 0;
-    a = &s_native_draws[a1 - 1];
-    b = &s_native_draws[b1 - 1];
-    return memcmp(a->st_fog, b->st_fog, sizeof a->st_fog) == 0
-        && a->st_fmul == b->st_fmul && a->st_foff == b->st_foff
-        && a->st_gf == b->st_gf && a->st_df == b->st_df && a->st_cy2 == b->st_cy2
-        && a->st_dt == b->st_dt && a->st_du == b->st_du && a->st_dc == b->st_dc
-        && a->st_dsp == b->st_dsp && a->st_zm == b->st_zm
-        && a->st_ao == b->st_ao && a->st_asc == b->st_asc && a->st_arat == b->st_arat
-        && a->st_afb == b->st_afb;
-}
-#endif /* !PLATFORM_3DS: census surface */

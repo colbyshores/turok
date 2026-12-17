@@ -119,52 +119,23 @@ uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const 
     return turok_native_stage_impl(m, mat, st, pretest ? 1 : 0);
 }
 
-/* ── the batch-final state a wholly-culled part would have left behind (B2, review of 0fc236c) ──
+/* ── the batch-final state of a culled section that staged no record ──
  * A culled staged record is skipped at replay UNLESS it is the last record of the batch, in which
- * case its fog/combiner/depth/aspect state outlives the batch (see tgfx_native_replay). The node
- * pre-cull takes those records out of the stream entirely, so when a wholly-culled part is the
- * last thing a gfx task staged, the state that outlives the batch would silently come from an
- * earlier record instead. The census measured 0/616 batches ending on a culled record in the host
- * dettick warps — which is exactly why the pixel goldens could not see it: it is a latent
- * divergence in every batch that DOES (an all-culled task, a menu task, a multi-task frame), not
- * a common one.
- *
- * The fix leaves the STREAM untouched — no extra records, so the stagehash oracle, the record
- * indices and the census counts all stay comparable between the arms — and remembers, outside the
- * list, the state the last record of the removed run would have carried:
+ * case its fog/combiner/depth/aspect state outlives the batch (see tgfx_native_replay). The culled
+ * exit (tgfx_native_stage_culled) stages no record, so the stream stays untouched and s_tail
+ * remembers, outside the list, the state the last culled section would have carried:
  *   - `s_tail.pos` is the staged count when the tail was produced: the tail sits where record
  *     `s_tail.pos + 1` would have been;
- *   - a later tail overwrites an earlier one (only the last removed record can be batch-final);
+ *   - a later tail overwrites an earlier one (only the last culled section can be batch-final);
  *   - any real record staged after the tail makes it unreachable (that batch ends at >= pos+1);
  *   - replay_all applies it iff a batch ends exactly at `s_tail.pos`, and CONSUMES it, so a
  *     following empty batch cannot apply it twice.
  * Its existence condition mirrors turok_native_stage_impl's own failure conditions (draw-pool
- * room, light-pool room), so "the baseline staged nothing here" and "no tail was recorded"
- * coincide instead of diverging at a pool limit.
+ * room, light-pool room), so "no record would have been staged here" and "no tail was recorded"
+ * coincide instead of diverging at a pool limit. The tail is noted as TAIL_LAZY and written into
+ * s_tail_rec only when it is needed (turok_native_tail_materialise).
  */
 static TGfxNativeDraw s_tail_rec;   /* TAIL_FULL: the state s_tail stands for */
-static unsigned s_tail_applied, s_tail_recorded;  /* TUROK_NCSTATE: applied / recorded */
-
-int tgfx_native_stage_state_tail(const TGfxDrawState *st)
-{
-    if (st == NULL) return 0;
-    /* The same two capacity conditions a real stage of this section would have needed. */
-    if (!native_draws_ensure((int) s_native_count + 1)) return 0;
-    if (!turok_native_light_room()) return 0;
-    memset(&s_tail_rec, 0, sizeof s_tail_rec);
-    s_tail_rec.kind    = TGFX_STAGE_CULLED;
-    s_tail_rec.mesh    = TGFX_NULL;
-    s_tail_rec.dyn_off = -1;
-    s_tail_rec.ndyn    = 0;
-    s_tail_rec.prim    = TGFX_PRIM_TRIS;
-    s_tail_rec.lit_i   = TGFX_LIGHT_NONE;   /* a culled record carries no lights (replay sends none) */
-    turok_native_fill_state(&s_tail_rec, st);
-    s_tail.pos   = (int) s_native_count;
-    s_tail.valid = TAIL_FULL;
-    s_tail_recorded++;
-    CX_COUNT(tails);
-    return 1;
-}
 
 static void __attribute__((noinline)) turok_native_tail_materialise(void)
 {
@@ -367,102 +338,16 @@ static void rng_parse(void)
     if (v && *v) { int a = 0, b = 0; if (sscanf(v, "%d,%d", &a, &b) == 2) { s_rng0 = a; s_rng1 = b; } }
 }
 
-/* ★ ISOLATION PROBES AND THE NODE PRE-CULL DO NOT MIX (minor, review of 0fc236c). TUROK_NATIVE_RANGE
- * bisects a frame by RECORD INDEX, and a lever that removes records moves every index after the
- * removal — so the probe would bisect a different stream in each arm. geometry.c's nodecull gate
- * asks this before taking the fast path, which keeps the probe's meaning intact instead of letting
- * it drift silently. (TUROK_NATIVE_ONLYMESH is covered the same way, through the gate.) */
+/* Isolation probes and the culled exit do not mix. TUROK_NATIVE_RANGE bisects a frame by RECORD
+ * INDEX, and a culled section that stages no record moves every index after it, so the probe would
+ * bisect a different stream than the one it names. turok_cullexit_level asks this and stages culled
+ * records while a probe is armed. (TUROK_NATIVE_ONLYMESH is covered the same way.) */
 int tgfx_native_debug_isolation_active(void)
 {
     extern int tgfx_native_onlymesh_active(void);
     rng_parse();
     return (s_rng0 > 0 || s_rng1 < (1 << 30) || tgfx_native_onlymesh_active()) ? 1 : 0;
 }
-
-#if !defined(PLATFORM_3DS)
-/* ── TUROK_NCSTATE — the host state oracle for the node pre-cull (review of 0fc236c) ──────────
- * The pixel goldens compare what a frame LOOKS like. They cannot see state that is overwritten
- * before the next draw, and the node pre-cull is exactly the kind of change whose divergence can
- * hide there: the state a batch leaves behind, the light-coefficient cache, the engine tracker
- * mirrors, the texture-cache invalidations and the cart-cache LRU touch order. This block exposes
- * the pieces that live in this TU; geometry.c samples them once per frame, folds in the rest and
- * prints one hash per frame. The A/B is then "run the same deterministic scene with the lever off
- * and on and diff the [ncstate] lines" — one binary, one knob, the same-binary comparison the
- * device work needs (cross-binary A/B moves texture-handle positions and fakes differences).
- *
- * The accumulators here are always-on on the host (one FNV per batch end, ~1 batch/frame) so the
- * sampler never has to be threaded through the replay path. They are compiled out of the 3DS
- * build entirely.
- */
-static uint64_t s_ncstate_batch;
-
-static uint64_t nc_mix(uint64_t h, uint32_t v)
-{
-    int i;
-    for (i = 0; i < 4; i++) { h ^= (v >> (i * 8)) & 0xFFu; h *= 1099511628211ull; }
-    return h;
-}
-static uint64_t nc_bytes(uint64_t h, const unsigned char *b, int n)
-{
-    int i;
-    for (i = 0; i < n; i++) { h ^= b[i]; h *= 1099511628211ull; }
-    return h;
-}
-
-/* Take (and reset) the per-frame hash of "what each batch left in the backend". */
-uint64_t tgfx_native_ncstate_batch_hash(void)
-{
-    uint64_t h = s_ncstate_batch;
-    s_ncstate_batch = 14695981039346656037ull;
-    return h;
-}
-
-/* The light-coefficient CACHE — the state the reviewer correctly pointed out no golden measures.
- * What matters is not only what reached the backend (that is in the batch hash) but what the cache
- * believes: the published coefficients, the dirty/valid flags and the intern generation, because a
- * publish at a different moment changes what a LATER publish produces. */
-/* How many batch-final tails were applied since the counter was read (evidence that the path is
- * live in a given scene, not just correct — a lever that never fires is not tested). */
-unsigned tgfx_native_tail_applied(unsigned *recorded)
-{
-    unsigned n = s_tail_applied;
-    s_tail_applied = 0;
-    if (recorded) { *recorded = s_tail_recorded; s_tail_recorded = 0; }
-    return n;
-}
-
-/* TUROK_NCSTATE detail: the individual light-cache fields, so a divergence names its cause
- * instead of just its presence. */
-void tgfx_native_ncstate_light_detail(unsigned *gen, unsigned *lightn, unsigned *dirty, unsigned *valid,
-                                      unsigned *nlights, uint64_t *coeff)
-{
-	if (gen) *gen = (unsigned) s_pub_gen;
-	if (lightn) *lightn = (unsigned) s_lightn;
-	if (dirty) *dirty = (unsigned) s_nat_mtx_dirty;
-	if (valid) *valid = (unsigned) s_nat_pub_valid;
-	if (nlights) *nlights = (unsigned) s_nat_num_lights;
-	if (coeff) { uint64_t h = 14695981039346656037ull;
-		h = nc_bytes(h, (const unsigned char *) s_nat_pub_coeff, (int) sizeof s_nat_pub_coeff);
-		h = nc_bytes(h, (const unsigned char *) s_nat_pub_col, (int) sizeof s_nat_pub_col);
-		*coeff = h; }
-}
-
-uint64_t tgfx_native_ncstate_light_hash(void)
-{
-    uint64_t h = 14695981039346656037ull;
-    h = nc_mix(h, (uint32_t) s_nat_pub_n);
-    h = nc_mix(h, (uint32_t) s_nat_pub_valid);
-    h = nc_mix(h, (uint32_t) s_nat_mtx_dirty);
-    h = nc_mix(h, (uint32_t) s_nat_pub_lookat_enabled);
-    h = nc_mix(h, (uint32_t) s_pub_gen);
-    h = nc_mix(h, (uint32_t) s_nat_num_lights);
-    h = nc_mix(h, (uint32_t) s_lightn);
-    h = nc_bytes(h, (const unsigned char *) s_nat_pub_coeff, (int) sizeof s_nat_pub_coeff);
-    h = nc_bytes(h, (const unsigned char *) s_nat_pub_col, (int) sizeof s_nat_pub_col);
-    h = nc_bytes(h, (const unsigned char *) s_nat_pub_lookat, (int) sizeof s_nat_pub_lookat);
-    return h;
-}
-#endif /* !PLATFORM_3DS: TUROK_NCSTATE */
 
 /* Finale (DL=0): replay every staged draw in stage order — the staged list IS the
  * native ordered command stream, so no display list and no marker walk are needed.
@@ -472,16 +357,6 @@ uint64_t tgfx_native_ncstate_light_hash(void)
 void tgfx_native_replay_all(void)
 {
     uint32_t i, n = s_native_count;
-#if !defined(PLATFORM_3DS)
-    {   /* TUROK_NODECENSUS: the batch about to replay is [watermark+1, n]; its LAST record's
-         * state outlives the batch when it is culled (see tgfx_native_replay). */
-        extern int turok_nc_on(void);
-        if (turok_nc_on() && n > s_replay_watermark) {
-            extern void turok_nc_batch(uint32_t, uint32_t);
-            turok_nc_batch(s_replay_watermark + 1, n);
-        }
-    }
-#endif
     for (i = s_replay_watermark + 1; i <= n; i++) {
         /* No publish_lights() here: each record carries the lights published at
          * its own stage time, and replay applies them (see the DL=0 block in
@@ -490,29 +365,16 @@ void tgfx_native_replay_all(void)
         tgfx_native_replay(i, NULL);
     }
     s_replay_watermark = n;
-    /* B2: this batch ended exactly where a wholly-culled part's last record would have sat, so
-     * that record's state — not the last surviving record's — is what outlives the batch. Apply
-     * it once. The renderstub suppresses GPU-side work, and a real culled-last record applies
+    /* This batch ended exactly where the last culled section's record would have sat, so that
+     * section's state — not the last staged record's — is what outlives the batch. Apply it once. The renderstub suppresses GPU-side work, and a real culled-last record applies
      * nothing under the stub, so the tail must not either. */
     if (s_tail.valid && s_tail.pos == (int) n) {
         extern int g_cfg_renderstub;
         turok_native_tail_keep();
         s_tail.valid = TAIL_NONE;
-        s_tail_applied++;
         CX_COUNT(tails_applied);
         if (!g_cfg_renderstub) turok_native_apply_state(&s_tail_rec);
     }
-#if !defined(PLATFORM_3DS)
-    {   /* TUROK_NCSTATE: record what this batch left behind in the backend (see ncstate below). */
-        TGfxStateSnapshot snap;
-        memset(&snap, 0, sizeof snap);
-        tgfx_get_published_state(&snap);
-        /* Only the STATE the batch left behind, never the record count: the lever removes
-         * culled records from the stream on purpose, so folding `n` in would compare the lever's
-         * own bookkeeping and report a difference that is the design. */
-        s_ncstate_batch = nc_bytes(s_ncstate_batch, (const unsigned char *) &snap, (int) sizeof snap);
-    }
-#endif
 }
 
 /* The state half of a record, applied to the backend. Shared by tgfx_native_replay and the

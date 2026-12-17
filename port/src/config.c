@@ -184,12 +184,6 @@ int   g_cfg_stagecull    = 1;        /* 3DS: answer the replay's stereo X and ne
 int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage time (turok_native_mesh_culled;
                                       * exact, render-only): 1 = every mesh (default); 0 = off, every
                                       * section drawn. */
-int   g_cfg_nodecull     = 0;        /* node/part union-AABB pre-cull (A/B lever, SPEC_HOTLOOP_NEXT item 1):
-                                      * 1 = at CGeometry__DrawPart / retain-replay entry, test the union AABB of
-                                      * the part's (or captured) section meshes with the shipped section
-                                      * predicate; when wholly outside, run the replay's side effects (texture
-                                      * ResetAge, engine trackers) without the per-section hash checks or the
-                                      * stage. Exact on all TUROK_NODECENSUS warps (viol=0). Default 0 = off. */
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* ── User-remappable input bindings (PC only) ──────────────────────────────────────────────────────────
  * The raw tokens, persisted in turok.cfg, are the source of truth. config.c is SDL-free, so it only stores
@@ -511,7 +505,6 @@ static const CfgKey s_keys[] = {
     /* native renderer levers */
     { "sectcull",          CK_BOOL,  CC_DEV, 0, &g_cfg_sectcull },
     { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },
-    { "nodecull",          CK_BOOL,  CC_DEV, 0, &g_cfg_nodecull },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
@@ -521,7 +514,7 @@ static const char *const s_retired[] = {
     "mpflip", "nativepoint", "bake", "fogclamp", "bake_textures", "bake_mesh", "bake_swz",
     "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
     "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
-    "native", "drawdistmax", "natfog",
+    "native", "drawdistmax", "natfog", "nodecull",
 };
 #define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 

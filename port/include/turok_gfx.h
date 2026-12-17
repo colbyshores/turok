@@ -23,34 +23,6 @@
 extern "C" {
 #endif
 
-/* The state a draw is drawn with, as a backend publishes it (tgfx_get_published_state). The TUROK_NCSTATE
- * census hashes it at every batch end. Lights: `lights_n` counts the ambient, which is the last entry. */
-#define TGFX_SNAPSHOT_MAX_LIGHTS 8   /* 7 directional lights + the ambient */
-typedef struct {
-    float    mp[16], mv[16], proj[16];   /* modelview * projection and its two factors */
-    int      mv_depth;                   /* the modelview stack level of the draw */
-    int      lights_n;
-    float    lights_coeff[TGFX_SNAPSHOT_MAX_LIGHTS][3];
-    uint8_t  lights_col[TGFX_SNAPSHOT_MAX_LIGHTS][3];
-    int      lookat_enabled;             /* the TEXGEN reflect-map axes */
-    float    lookat[2][3];
-    uint8_t  fog_rgba[4];
-    int      fog_mul, fog_offset;
-    int      geom_fog, draw_fog, cycle_2cyc;
-    int      depth_test, depth_update, depth_compare, depth_special;
-    int      zmode;
-    float    aspect_ofs, aspect_scale, aspect_ratio;   /* the X-aspect triple */
-    int      aspect_fb_active;
-} TGfxStateSnapshot;
-
-#ifdef __cplusplus
-}
-#endif
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 void     tgfx_native_init(void);             /* boot-time HAL self-tests (idempotent) */
 
 /* ---------- handles ---------- */
@@ -381,9 +353,6 @@ void turok_native_publish_lights(void);
  * so this header stays free of N64 headers. */
 void turok_native_walk_geometry_mode(uint32_t clear, uint32_t set);
 void turok_native_walk_render_mode(uint32_t combined);   /* c0|c1 of gDPSetRenderMode */
-/* What the draw is drawn with: the backend's own published state (the fog colour, the two combiner
- * facts, the cycle type, the depth state, the X-aspect triple), not the engine's live values. */
-void tgfx_get_published_state(TGfxStateSnapshot *snap);
 
 /* ---------- the N64 Mtx decode, SHARED ----------
  * The N64 `Mtx` is a fixed-point matrix whose FIRST 8 words are the integer portion and whose
@@ -637,23 +606,10 @@ uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState
  * for meshes not listed, so a single mesh's native draw can be A/B-ed against the interpreter's
  * rendering of the SAME mesh with the rest of the frame held identical. 1 = selected/unset. */
 int tgfx_native_mesh_selected(TGfxMesh m);
-/* Union-AABB pre-cull: 1 = the box is wholly outside the view (every section inside it is
- * individually culled), 0 = not, -1 = untestable. See tgfx_common.c. */
-int tgfx_native_union_culled(const float *mn, const float *mx, int nv);
-/* NODECULL (B2): remember the state the LAST record of a run of wholly-culled sections would have
- * left behind, so the batch that ends there still applies it. Call once per wholly-culled part,
- * with the draw state that section would have staged; 0 = no room (same as a failed stage). The
- * staged list itself is untouched. See the block comment at its definition. */
-int      tgfx_native_stage_state_tail(const TGfxDrawState *st);
 /* 1 while a per-record isolation probe (TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH) is armed;
  * levers that remove records must not run under one, or the probe bisects a different stream. */
 int      tgfx_native_debug_isolation_active(void);
 int      tgfx_native_onlymesh_active(void);
-/* TUROK_NCSTATE (host only): the state oracle for the node pre-cull. See tgfx_common.c. */
-uint64_t tgfx_native_ncstate_batch_hash(void);
-unsigned tgfx_native_tail_applied(unsigned *recorded);
-uint64_t tgfx_native_ncstate_light_hash(void);
-void tgfx_native_ncstate_light_detail(unsigned *, unsigned *, unsigned *, unsigned *, unsigned *, uint64_t *);
 void     tgfx_native_replay(uint32_t idx, const float *mp);       /* called by the interpreter */
 void     tgfx_native_replay_all(void);   /* DL=0 finale: replay the staged list in order, no walk */
 void     tgfx_native_frame_open(void);   /* DL=0 PC frame-open (tgfx_frame.c; gfx_pc replacement) */

@@ -67,7 +67,7 @@ static TGfxDrawState s_frame_state;
 static uint32_t      s_frame_cycle;   /* raw 2-bit G_CYC_* index */
 static int           s_frame_zbuf = 1;
 
-/* The batch-final state tail (its contract is at tgfx_native_stage_state_tail). TAIL_LAZY holds only
+/* The batch-final state tail (its contract is at s_tail_rec). TAIL_LAZY holds only
  * what a culled section contributes, the render-mode word and G_FOG; the rest of its state IS
  * s_frame_state, which is therefore copied only when a batch really ends on the tail, or just before
  * something rewrites s_frame_state: every writer below calls tail_keep first. */

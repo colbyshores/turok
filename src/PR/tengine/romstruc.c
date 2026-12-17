@@ -1430,14 +1430,12 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, pThis->m_MorphInc);
 #endif
 
-							{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 2; }   /* S3/S5 census: simple instance */
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, even_odd, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
 						}
 						else
 						{
-							{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 2; }   /* S3/S5 census: simple instance */
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, pThis->ah.ih.m_pEA->m_nTexture);
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
@@ -1747,7 +1745,6 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			tgfx_load_n64mtx(&pThis->m_mOrientation);
 #endif
 
-			{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 0; }   /* S3/S5 census: world/static */
 			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0,
 									  pThis->ih.m_pEA->m_nModel,
@@ -6466,8 +6463,7 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 
 static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw, int nNode)
 {
-	{ extern int g_tgfx_stage_owner; g_tgfx_stage_owner = 1;
-	  extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }   /* S3/S5 census: actor (DoDraw node) */
+	{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 	CGeometry__DrawPart(&pThis->m_Geometry, pAnimDraw->ppDLP, GetCache(),
 							  nNode,
 							  CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), nNode),

@@ -234,58 +234,6 @@ void tgfx_native_set_lookat(int enabled, const float coeffs[2][3]) {
  * (vault: turok/findings/p1-aspect-x-parity) */
 static float s_ar_ofs = 0.0f, s_ar_scale = 1.0f, s_ar_ratio = 1.0f;
 static int   s_ar_fb = 0;
-/* The state a draw is drawn with: the backend's own published state, not the engine's live values,
- * because a draw is submitted against the backend's state:
- * fog colour, the two combiner facts, the cycle type, the depth state and the X-aspect triple
- * are all consumed from here. */
-void tgfx_get_published_state(TGfxStateSnapshot *snap)
-{
-    if (!snap) return;
-    /* The light state the backend holds. The snapshot's lights use the engine's raw layout (0..255
-     * colours, raw coefficients), so the backend's normalised 0..1 colours are converted back. */
-    {
-        int n = s_lit_n;
-        if (n < 0) n = 0;
-        if (n > TGFX_SNAPSHOT_MAX_LIGHTS) n = TGFX_SNAPSHOT_MAX_LIGHTS;
-        snap->lights_n = n;
-        for (int i = 0; i < n; i++) {
-            snap->lights_coeff[i][0] = s_lit_coeff[i][0];
-            snap->lights_coeff[i][1] = s_lit_coeff[i][1];
-            snap->lights_coeff[i][2] = s_lit_coeff[i][2];
-            snap->lights_col[i][0] = (uint8_t)(s_lit_col[i][0] * 255.0f + 0.5f);
-            snap->lights_col[i][1] = (uint8_t)(s_lit_col[i][1] * 255.0f + 0.5f);
-            snap->lights_col[i][2] = (uint8_t)(s_lit_col[i][2] * 255.0f + 0.5f);
-        }
-        /* The ambient lives in its own slot (kept apart from the directional colours) and is the last
-         * entry of the snapshot layout. */
-        if (n > 0) {
-            snap->lights_col[n - 1][0] = (uint8_t)(s_lit_amb[0] * 255.0f + 0.5f);
-            snap->lights_col[n - 1][1] = (uint8_t)(s_lit_amb[1] * 255.0f + 0.5f);
-            snap->lights_col[n - 1][2] = (uint8_t)(s_lit_amb[2] * 255.0f + 0.5f);
-        }
-        snap->lookat_enabled = s_tg_valid ? 1 : 0;
-        memcpy(snap->lookat, s_lookat, sizeof snap->lookat);
-    }
-    snap->fog_rgba[0] = (uint8_t)s_fog_rgba[0];
-    snap->fog_rgba[1] = (uint8_t)s_fog_rgba[1];
-    snap->fog_rgba[2] = (uint8_t)s_fog_rgba[2];
-    snap->fog_rgba[3] = (uint8_t)s_fog_rgba[3];
-    snap->fog_mul    = s_fog_mul;
-    snap->fog_offset = s_fog_off;
-    snap->geom_fog   = s_geom_fog;
-    snap->draw_fog   = s_draw_fog;
-    snap->cycle_2cyc = s_cycle_2cyc;
-    snap->depth_test    = s_depth_test;
-    snap->depth_update  = s_depth_update;
-    snap->depth_compare = s_depth_compare;
-    snap->depth_special = s_depth_src_prim;
-    snap->zmode         = (int)s_zmode;
-    snap->aspect_ofs    = s_ar_ofs;
-    snap->aspect_scale  = s_ar_scale;
-    snap->aspect_ratio  = s_ar_ratio;
-    snap->aspect_fb_active = s_ar_fb;
-}
-
 void tgfx_native_set_aspect(float ofs, float scale, float ratio, int fb_active) {
     s_ar_ofs = ofs; s_ar_scale = scale;
     s_ar_ratio = (ratio != 0.0f) ? ratio : 1.0f;   /* a zero ratio means 1 */

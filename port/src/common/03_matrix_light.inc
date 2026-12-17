@@ -423,12 +423,12 @@ void turok_native_publish_lights(void)
      * `tgfx_native_replay` hands those values to `tgfx_native_set_lights`/`set_lookat` before it
      * submits the draw, so a stage-time backend write is the same conversion twice. Nothing reads
      * the backend's light state between stage and replay: the only draws submitted there are the
-     * replayed ones (each applies its own record first), `tgfx_get_published_state` is called only
-     * from that same point in the replay, and the two non-staged fills (`tgfx_2d_fill` on each arm)
-     * carry no LIGHTING/TEXGEN flag, so the shader's `u_lit`/`u_texgen` gates never look at them.
+     * replayed ones (each applies its own record first), and the two non-staged fills (`tgfx_2d_fill`
+     * on each arm) carry no LIGHTING/TEXGEN flag, so the shader's `u_lit`/`u_texgen` gates never look
+     * at them.
      * What MUST stay here is the coefficient cache above and its timing: it is keyed to the modelview
      * at the last invalidation, so skipping this call would change which draws get fresh coefficients. */
-    /* Keep the published values for the oracle. */
+    /* The published set every staged record interns (turok_native_light_intern). */
     s_nat_pub_n = n;
     memcpy(s_nat_pub_coeff, coeff, sizeof coeff);
     memcpy(s_nat_pub_col, col, sizeof col);

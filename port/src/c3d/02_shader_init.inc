@@ -371,19 +371,6 @@ static float c3d_fog_factor(float zw)
  * plan — a 1-cycle combiner must not emit its (dead) cycle-1 row as a real TEV stage. Recorded, not
  * a no-op, so the plan built at tgfx_bind_material reflects the same cycle count Fast3D uses. */
 static int s_cycle_2cyc;
-/* ★ WHAT THE DRAW IS ACTUALLY DRAWN WITH — the backend's own published state. The GL backend
- * has the full set; the 3DS backend folds the fog into its own combiner path, so the state the
- * oracle compares there is the fog colour and the cycle type only. */
-void tgfx_get_published_state(TGfxStateSnapshot *snap)
-{
-    if (!snap) return;
-    snap->fog_rgba[0] = s_fog_rgba[0];
-    snap->fog_rgba[1] = s_fog_rgba[1];
-    snap->fog_rgba[2] = s_fog_rgba[2];
-    snap->fog_rgba[3] = s_fog_rgba[3];
-    snap->cycle_2cyc = s_cycle_2cyc;
-}
-
 void tgfx_set_cycle_2cyc(int on) { s_cycle_2cyc = on ? 1 : 0; }
 /* The interpreter's live per-draw DEPTH state (see turok_gfx.h). Same reasoning as tgfx_set_geom_fog:
  * the native C3D draw must program depth from the interpreter's decision, not from the render-mode id. */
