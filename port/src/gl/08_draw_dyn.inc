@@ -87,11 +87,15 @@ static void dynlog_draw(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, co
 static TGfxVtxDyn *s_lnv; static int s_lncap;
 static int expand_lines_ndc(const TGfxVtxDyn *v, int nv, const float *mp)
 {
-    const float vw = (s_vp[2] > 0) ? (float) s_vp[2] : 320.0f;
-    const float vh = (s_vp[3] > 0) ? (float) s_vp[3] : 240.0f;
-    const float hw = vw * 0.5f, hh = vh * 0.5f;
-    const float half_px = 1.5f * 0.5f * (vh / 240.0f);
+    int tw, th;
+    float vw, vh, hw, hh, half_px;
     int i, n = 0;
+
+    tgfx_target_size(&tw, &th);   /* an unfed viewport is the full target (turok_gfx.h) */
+    vw = (s_vp[2] > 0) ? (float) s_vp[2] : (float) tw;
+    vh = (s_vp[3] > 0) ? (float) s_vp[3] : (float) th;
+    hw = vw * 0.5f; hh = vh * 0.5f;
+    half_px = 1.5f * 0.5f * (vh / 240.0f);
 
     if (((nv / 2) * 6) > s_lncap) {
         const int nc = (nv / 2) * 6 + 64;
@@ -149,6 +153,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                        const float *mp, int prim)
 {
     int lines = 0;
+    int screen_rect = 0;             /* a QUADS_NDC rect: full-target viewport, scissor only */
     int ndc = 0;                     /* caller already supplied NDC (identity-MVP) vertices */
     ClipVtx *dclip = NULL;
     int ndclip = 0;
@@ -185,6 +190,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         if (s_u_uvBias >= 0) glUniform2f(s_u_uvBias, 0.0f, 0.0f);
         prim = TGFX_PRIM_STRIP;   /* 4 verts -> the tail's GL_TRIANGLE_STRIP mapping */
         ndc = 1;
+        screen_rect = 1;
     }
     if (prim == TGFX_PRIM_LINES) {
         /* Expand the segments to screen-space quads, then submit them in NDC under an identity MVP (the
@@ -252,7 +258,13 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &prev_abuf);
         glGetIntegerv(GL_SCISSOR_BOX, box);
         prev_sc = glIsEnabled(GL_SCISSOR_TEST);
-        if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0], s_vp[1], s_vp[2], s_vp[3]);
+        if (screen_rect) {
+            /* A screen-space rect ignores the camera viewport (a letterbox band, a warp zoom) and is
+             * clipped by the scissor alone (turok_gfx.h, CLIP-RECT UNITS). */
+            int tw, th;
+            tgfx_target_size(&tw, &th);
+            glViewport(0, 0, tw, th);
+        } else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0], s_vp[1], s_vp[2], s_vp[3]);
         if (s_sc[2] > 0 && s_sc[3] > 0) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
         else glDisable(GL_SCISSOR_TEST);
         glBindVertexArray(s_vao);

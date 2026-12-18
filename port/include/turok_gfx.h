@@ -719,12 +719,26 @@ typedef enum { TGFX_PRIM_TRIS, TGFX_PRIM_STRIP, TGFX_PRIM_QUADS, TGFX_PRIM_LINES
                 * See findings/s10-hud-2d-seam-design.md. */
                TGFX_PRIM_QUADS_NDC } TGfxPrim;
 
+/* CLIP-RECT UNITS (one convention for every backend). Viewport and scissor rects
+ * (tgfx_set_viewport / tgfx_set_scissor, the backends' s_vp / s_sc) are in RENDER-TARGET units:
+ * window or internal-resolution pixels on PC, the logical 400x240 panel on 3DS. N64 screen space
+ * (TGFX_SCREEN_WD x TGFX_SCREEN_HT = 320x240) is NOT target space; never restate it as a rect.
+ * A TGFX_PRIM_QUADS_NDC quad is a screen-space rect (texrect, fill rect, tint, letterbox band): its
+ * NDC spans the WHOLE target, so it is drawn under the full-target viewport and clipped only by the
+ * scissor. The RDP draws a rect in screen coordinates; the viewport transforms vertices only
+ * (the interpreter: "the coordinates for texture rectangle shall bypass the viewport setting").
+ * tgfx_target_size() is the full target (tgfx_frame.c), in those units.
+ * Guarded by tools/test_c3d_band_viewport.py. */
+void tgfx_target_size(int *w, int *h);
+
 /* ---------- 2D ---------- */
 /* S10: an N64 on-screen PIXEL (not U10.2) -> device NDC, mirroring the interpreter's texrect
  * vertex build (gfx_pc.cpp:2801-2816): x/320-1, 1-y/240, then the X aspect adjustment and the
  * widescreen 2-D pillarbox. Used by the staged TGFX_PRIM_QUADS_NDC consumer (COnScreen__Draw16Bit*
  * in onscrn.c) so a native 2-D draw lands exactly where its gSPTextureRectangle twin does. */
 void tgfx_hud_ndc(float px, float py, float *ox, float *oy);
+/* An N64 fill rect -> NDC (tgfx_common.c): tgfx_hud_ndc, but a full-WIDTH fill spans the whole target. */
+void tgfx_fill_rect_ndc(float x1, float y1, float x2, float y2, float *ox0, float *oy0, float *ox1, float *oy1);
 void tgfx_2d_begin(int w, int h);                  /* ortho, depth off */
 void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGfxRender rm);
 void tgfx_2d_end(void);

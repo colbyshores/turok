@@ -287,6 +287,18 @@ uint32_t tgfx_native_stage_depth_clear(void)
     return ++s_native_count;   /* 1-based, same contract as the draw entry points */
 }
 
+/* An N64 fill rect (the gDPScisFillRectangle corners, N64 px) -> NDC: tgfx_hud_ndc's aspect adjustment and
+ * 2-D pillarbox, except that a fill spanning the full N64 WIDTH spans the whole target width. That is the
+ * interpreter's fill broaden (gfx_dp_fill_rectangle, fd7ecb67): a full-width fill is a screen dim / fade /
+ * backdrop, not a HUD block, so pillarboxing it leaves the widescreen side bands un-dimmed. Y needs no
+ * broaden in NDC: a full-height fill already maps to -1..1. Cold (a few box fills per frame). */
+void tgfx_fill_rect_ndc(float x1, float y1, float x2, float y2, float *ox0, float *oy0, float *ox1, float *oy1)
+{
+    tgfx_hud_ndc(x1, y1, ox0, oy0);
+    tgfx_hud_ndc(x2, y2, ox1, oy1);
+    if (x1 <= 0.0f && x2 >= (float) (TGFX_SCREEN_WD - 1)) { *ox0 = -1.0f; *ox1 = 1.0f; }
+}
+
 /* ★★ S13 — the fullscreen tint. `CEngineApp__RenderTint` emits
  * `gDPScisFillRectangle(0,0,SCREEN_WD,SCREEN_HT)` under G_CC_PRIMITIVE + G_RM_CLD_SURF
  * (tengine.c:2007): one whole-viewport fill of the PRIM colour, SRC_ALPHA/1-SRC_ALPHA, depth off.
