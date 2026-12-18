@@ -27,8 +27,11 @@ used by current builds.
   depends on the scene. Dense scenes — especially the opening temple cinematic
   and enemy-heavy areas — can still miss the logic rate. Performance tuning
   continues.
-- External HD texture packs are **not supported yet**. Texture residency and
-  level-load warming are the next planned work; see **Roadmap**.
+- HD textures: the iDDQD pack (moddb `iddqd-textures`, not included) can be
+  built into `hd_textures.pak` (`TUROK_HD_SRC=<iddqd.zip>`, see `tools/hd/`) and
+  switched on in the options (PC) / display menu (3DS). Off by default; every
+  texture without an HD entry keeps its N64 original. Old 3DS hardware
+  validation is pending.
 
 ## Repository map
 
@@ -185,9 +188,9 @@ Planned work, not currently shipped:
 1. **Texture residency and warming** — build a level's working texture set
    during loading and keep it resident for that level, removing first-use
    decode/upload hitches.
-2. **Replacement-texture support** — an identity-keyed override point designed
-   for a RomFS-bundled HD texture pack, including 512×512 textures, while
-   retaining the original ROM textures as the fallback for every missing entry.
+2. **Replacement-texture support** — in place for the iDDQD pack (ETC1/ETC1A4,
+   Gaussian mips, 256 tier on Old 3DS, 512 on New 3DS/PC); pending its Old 3DS
+   hardware run and the owner's call on defaults and delivery.
 3. **Optional presentation models** — evaluate lighting, shadow, and reflection
    approaches proven in the sibling MDK port behind explicit options/flags;
    vanilla rendering remains the default.
