@@ -20,6 +20,7 @@
 #   golden                   tools/golden_capture.sh, every scene's PNG byte-identical
 #   dettick                  tools/dettick_ab.sh (statehash stream and frames, warps 0/2000/6000)
 #   selftest                 TUROK_SELFTEST=cullexit,stagecull on both binaries
+#   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over
 #
 # Every gate runs. A gate that cannot run (no 3DS build, no base binary) is a FAIL, never a skip.
 # Logs: $CHECK_OUT (default a fresh /tmp/turok_check.XXXXXX), named after the gate.
@@ -126,6 +127,11 @@ if [ "$FULL" = 1 ]; then
 			[ "$ok" -eq 2 ]
 		}
 		run selftest 'PASS' selftest
+	fi
+	if [ -n "$NEW" ] && [ -x "$NEW" ]; then
+		run deathtest 'deathtest: PASS' env OUT="$OUT/deathtest" tools/deathtest_sweep.sh "$NEW"
+	else
+		result FAIL deathtest "no binary for this tree"
 	fi
 fi
 
