@@ -50,6 +50,7 @@
 #include "turok_dev.h"         // boot.log channel (developer builds) and the TUROK_DEV switch
 #include "c3d_gdx.h"         // the vendored citro3d's submission diet: mode word and counters (lib/citro3d/gdx)
 #include "c3d_ctx.h"         // citro3d's context as the native encoder sees it (plan item 37)
+#include "tgfx_depth3ds.h"    // the depth convention: map, compares, clears, bands
 
 extern "C" volatile const char *g_turok_phase;   // os_shim.c — freeze-watchdog phase breadcrumb
 extern "C" int g_cfg_renderstub;                  // config.c — turok.cfg `renderstub`; 1 = suppress ALL GPU
@@ -627,7 +628,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
              * draw re-emits its own alpha/cull/depth state. */
             C3D_AlphaTest(false, GPU_ALWAYS, 0);
             C3D_CullFace(GPU_CULL_NONE);
-            C3D_DepthMap(true, 0.0f, 0.0f);   // stores 0 = far: the native depth map is reversed (near 1)
+            C3D_DepthMap(true, 0.0f, TGFX3DS_DEPTH_FAR);
             C3D_DepthTest(true, GPU_ALWAYS, GPU_WRITE_DEPTH);
             vtxFormat(cmd->vf);
             C3D_DrawArrays(GPU_TRIANGLES, cmd->vboOffset, cmd->vertCount);
@@ -702,10 +703,8 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * is a workaround for the clear quad's depth not being far on this backend;
          * the proper fix is making the clear write true far depth. */
         if (afterClear && !(nd->flags & NATF_2D)) {
-            // Reversed like the world map (near stores more): z/w in [-1,0] -> [0.02, 0.01], all
-            // above the cleared 0, with the band's f24 precision of the old [0, 0.01] one.
-            C3D_DepthMap(true, -0.01f, 0.01f);
-            C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
+            C3D_DepthMap(true, TGFX3DS_DEPTH_VIEWMODEL_SCALE, TGFX3DS_DEPTH_VIEWMODEL_OFFSET);
+            C3D_DepthTest(true, TGFX3DS_DEPTH_TEST_NEARER, GPU_WRITE_ALL);
         }
         HWI_ZONE_BEGIN(dcall);
         vtxFormat(cmd->vf);
@@ -1115,8 +1114,7 @@ static void gfx_citro3d_end_frame(void) {
     if (sEyeDeltaSet) { tgfx_c3d_native_eye(0.f, 0.f); sEyeDeltaSet = false; }
     HWI_COUNT(stereo, stereo ? 1 : 0);
     HWI_ZONE_BEGIN(eyeL);                  // left/main eye: clear + replay
-    // Depth 0 is the far plane: the native depth map is reversed (-z/w, near 1; 05_combiner_plan.inc).
-    C3D_RenderTargetClear(left, C3D_CLEAR_ALL, clearRGBA8, 0);
+    C3D_RenderTargetClear(left, C3D_CLEAR_ALL, clearRGBA8, TGFX3DS_DEPTH_CLEAR_WORD);
     C3D_FrameDrawOn(left);
     if (eyeList) eyeList = eyeListOpen();
 #ifdef TUROK_CMDDUMP
@@ -1144,7 +1142,7 @@ static void gfx_citro3d_end_frame(void) {
             HWI_ZONE_BEGIN(eyeR);          // right eye, excluding the FrameSplit above
             const C3D_Mtx tfL = tf;
             buildTransform(&tf, 1.f, level, g_turok_warp_zoom);
-            C3D_RenderTargetClear(right, C3D_CLEAR_ALL, clearRGBA8, 0);
+            C3D_RenderTargetClear(right, C3D_CLEAR_ALL, clearRGBA8, TGFX3DS_DEPTH_CLEAR_WORD);
             C3D_FrameDrawOn(right);
             if (eyeWords && stereo) {
                 /* buildTransform's eyes differ only in row 1's z and w terms. */
@@ -1169,7 +1167,7 @@ static void gfx_citro3d_end_frame(void) {
     // is lit only while capturing (gfx_3ds.c), so the clear-to-black is invisible the rest of the time.
     C3D_RenderTarget *bottom = (C3D_RenderTarget *)gfx3dsBottomTarget();
     if (bottom) {
-        C3D_RenderTargetClear(bottom, C3D_CLEAR_ALL, 0x000000FF, 0);
+        C3D_RenderTargetClear(bottom, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
         C3D_FrameDrawOn(bottom);
         replayBottom();   // draws only if this frame recorded any cmd->bottom (the rebind touch buttons)
     }

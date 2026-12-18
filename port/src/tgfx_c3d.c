@@ -49,6 +49,7 @@
 #include "turok_hwinstr.h"
 #include "c3d_ctx.h"        /* citro3d's context as the native encoder sees it (plan item 37) */
 #include "tgfx_resid.h"
+#include "tgfx_depth3ds.h"   /* the depth convention: map, compares, clears, bands */
 
 #include "c3d/01_pool.inc"              /* handle tables, retained spans, texture residency */
 #include "c3d/02_shader_init.inc"       /* native vertex shader, init, transforms, fog and depth state */
