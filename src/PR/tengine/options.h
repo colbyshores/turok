@@ -25,6 +25,7 @@ enum OptionSelections
 	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
 	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
 	OPTIONS_FPSCAP,				// PC only: 30 fps cap toggle row (the 3DS has it in the display submenu)
+	OPTIONS_HDTEX,				// PC only: N64 / HD texture toggle row (the 3DS has it in the display submenu)
 	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
 #endif
 #ifdef PLATFORM_3DS
