@@ -302,17 +302,21 @@ void tgfx_native_end_frame(void)
                     (unsigned long long) stagehash_frame());
     }
     {   /* TUROK_DRAWSTATS: the load of the frame just replayed: staged draws, dynamic draws and their
-         * vertices (the world meshes' own vertex counts are not tracked here). */
+         * vertices, and the vertices the mesh draws submit (meshverts: the 3DS harness ring's nverts less the
+         * dynamic ones). */
+        extern int tgfx_mesh_draw_verts(TGfxMesh m);
         static int s_ds = -1;
         if (s_ds < 0) s_ds = turokEnv(TENV_DRAWSTATS) ? 1 : 0;
         if (s_ds && s_native_count) {
-            uint32_t i, ndyn = 0, nculled = 0;
+            uint32_t i, ndyn = 0, nculled = 0, nmv = 0;
             for (i = 0; i < s_native_count; i++) {
                 if (s_native_draws[i].kind == TGFX_STAGE_DRAW && s_native_draws[i].ndyn > 0) ndyn++;
                 if (s_native_draws[i].kind == TGFX_STAGE_CULLED) nculled++;
+                else if (s_native_draws[i].kind == TGFX_STAGE_DRAW && s_native_draws[i].mesh != TGFX_NULL)
+                    nmv += (uint32_t) tgfx_mesh_draw_verts(s_native_draws[i].mesh);
             }
-            fprintf(stderr, "[drawstats] f=%u draws=%u dyn=%u dynverts=%d culled=%u\n",
-                    s_frame_no, s_native_count - nculled, ndyn, s_dynn, nculled);
+            fprintf(stderr, "[drawstats] f=%u draws=%u dyn=%u dynverts=%d culled=%u meshverts=%u\n",
+                    s_frame_no, s_native_count - nculled, ndyn, s_dynn, nculled, nmv);
         }
     }
 #endif
