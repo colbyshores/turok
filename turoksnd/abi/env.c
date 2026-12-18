@@ -25,6 +25,9 @@
 #include <stdio.h>
 #include <math.h>
 #include <assert.h>
+#ifdef PLATFORM_PORT
+#include "turok_cvt.h"
+#endif
 
 #ifdef AUD_PROFILE
 extern u32 cnt_index, env_num, env_cnt, env_max, env_min, lastCnt[];
@@ -565,7 +568,12 @@ s16 _getRate(f64 vol, f64 tgt, s32 count, u16* ratel)
 
     a *= (a *= (a *= a));
     s = (s16) a;
+#ifdef PLATFORM_PORT
+    /* the fraction word is 0..65535 and is meant to wrap into the s16 (TUROK_F2S16) */
+    *ratel = TUROK_F2S16(0xffff * (a - (f32) s));
+#else
     *ratel = (s16)(0xffff * (a - (f32) s));
+#endif
 
 #ifdef AUD_PROFILE
     PROFILE_AUD(rate_num, rate_cnt, rate_max, rate_min);
