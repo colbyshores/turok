@@ -63,4 +63,9 @@ void c3d_ctx_effect_params(u32 out[C3DCTX_FX_PARAMS])
     out[17] = e->earlyDepthRef;
 }
 
+int c3d_ctx_gpu_idle(void)
+{
+    return gxCmdQueueWait(&__C3D_Context.gxQueue, 0) ? 1 : 0;
+}
+
 #endif /* __3DS__ */

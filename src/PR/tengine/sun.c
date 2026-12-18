@@ -8,12 +8,11 @@
 #include "geometry.h"
 #include "textload.h"
 #include "tmove.h"
-#include "regtype.h"
 
 #include "debug.h"
 
 #ifdef PLATFORM_PORT
-#include "turok_gfx.h"      /* GBI-free HAL (S12: native sun occlusion) */
+#include "turok_gfx.h"      /* the sun probe: rendered depth at the sun (S12) */
 #endif
 
 /////////////////////////////////////////////////////////////////////////////
@@ -42,9 +41,8 @@ void CSunFrameData__RDPComplete(CSunFrameData *pThis)
 	// should only be called by scheduler when last RDP task is complete
 
 #ifdef PLATFORM_PORT
-	/* The port never copies the depth image back to m_DepthData (CSun__ReadZDepth computes
-	 * sun.m_Opacity from the region graph instead, see Sun__NativeOpacity), so the z-block below is
-	 * stale. Propagate visibility only and keep the computed opacity. */
+	/* The port has no z-block in m_DepthData: CSun__ReadZDepth takes sun.m_Opacity from the
+	 * renderer's own depth probe (Sun__TakeProbe). Propagate visibility only. */
 	{
 		sun.m_Visible = pThis->m_Visible;
 		return;
@@ -111,286 +109,80 @@ void CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *
 }
 
 #ifdef PLATFORM_PORT
-/* Native sun occlusion. The N64 copies an 8x1 z-block around the sun's pixel and counts the samples
- * still at the far value (CSunFrameData__RDPComplete): "occluded" means level geometry is the nearest
- * surface there. The port has no depth readback (a one-pixel readback stalls the PICA on the 3DS), so a
- * CPU ray per footprint sample stands in for it, deterministic and identical on every backend.
- *
- * Each ray walks the region graph edge by edge (m_pNeighbors[e] lies across the edge from corner e to
- * corner e+1) from the player's region to the visual far clip, beyond which nothing is drawn. It never
- * calls CScene__NearestRegion: an O(nRegions) scan per frame is too slow on the 3DS.
- *  - Ground and ceiling are planes inside a region, so the two ends of the ray's span decide them.
- *  - An edge with no neighbour is a collision wall: solid level geometry stands there. Region data has no
- *    wall height, so the wall rises to the top of the drawn opaque static geometry that covers the
- *    crossing point (CSun__NoteOccluder), trusted up to SUN_WALL_MAX_RISE above the wall's foot, because
- *    a bounding box overstates the height of a sloping chunk.
- * Anything unresolved fails open (sun visible). (vault: turok/findings/sun-occlusion-region-walls) */
-#define SUN_WALK_MAX_EDGES  96        /* region edges crossed per ray before failing open         */
-#define SUN_WALL_MAX_RISE   800.0f    /* a wall hides the ray up to this far above its foot        */
-#define SUN_OCCLUDER_MARGIN 8.0f      /* XZ slack when matching a wall crossing to a drawn box     */
-#define SUN_OCCLUDERS_MAX   512       /* opaque statics kept per frame; any beyond are not tested  */
-/* MEASURED 2026-12-17, PC sweep of warps 0-8000: at most 58 edges per ray, 350 opaque statics per frame. */
+/* Sun occlusion from the rendered depth. The N64 copies an 8x1 z-block around the sun's pixel after the
+ * world is drawn and counts the samples still at the far value: the sun is hidden exactly where drawn
+ * geometry covers it. The port asks its renderer the same question (tgfx_native_stage_sun_probe): the
+ * probe is staged here, replays after the world and before the weapon's depth reset, and its answer
+ * arrives once that frame has rendered, i.e. one frame later, as on the N64 (RDPComplete).
+ * The points are where the sun star is DRAWN (tgfx_hud_ndc, the star's own mapping), so the star is
+ * hidden by whatever is drawn under it. (vault: turok/findings/sun-occlusion-rendered-depth) */
 
-/* 3 px of a 320x240 screen at the engine's 47.5 deg vertical FOV (scaling.h
- * DEFAULT_FIELD_OF_VIEW): the angular radius of the RDP's 8x1 z-block footprint. */
-#define SUN_RAY_ANGLE    0.010364f
+/* The footprint, in N64 screen pixels around the sun: the centre weighted 3 like the N64's sun pixel,
+ * eight neighbours 3 px out, so the flare fades as the sun slides behind an edge. */
+#define SUN_PROBE_REACH		3.0f
+#define SUN_PROBE_POINTS	9
+static const signed char	kSunProbeOffset[SUN_PROBE_POINTS][2] =
+	{ {0,0}, {-1,0}, {1,0}, {0,-1}, {0,1}, {-1,-1}, {1,-1}, {-1,1}, {1,1} };
+#define SUN_PROBE_WEIGHT_SUM	11
 
-typedef struct
+/* TRUE when the previous frame staged a probe, so the next result measured the sun as it is now. */
+static BOOL s_bSunProbed;
+
+/* TRUE when this frame's probe waits for CSun__StageCinemaProbe (see CSun__ReadZDepth). */
+static BOOL s_bSunProbeDeferred;
+
+/* Opacity from a finished probe: 1.0 = every point saw the far plane, 0.0 = all covered. */
+static float Sun__ProbeOpacity(uint32_t Mask)
 {
-	float		m_MinX, m_MinZ, m_MaxX, m_MaxZ, m_MaxY;
-} CSunOccluder;
-
-static CSunOccluder	s_SunOccluders[SUN_OCCLUDERS_MAX];
-static int				s_nSunOccluders;
-
-/* TRUE in a frame whose sun can be on screen; CGameStaticInstance__Draw records occluders only then. */
-BOOL						g_bSunWantsOccluders;
-
-/* CScene__DrawEnvironment empties the list before it draws, so it holds the frame's level geometry. The
- * camera and InSun are final by then, so this is CSun__ReadZDepth's own visibility test, made early:
- * a frame without the sun on screen records nothing. */
-void CSun__ResetOccluders(void)
-{
-	CVector3		vOffset, vPos;
-
-	s_nSunOccluders = 0;
-	g_bSunWantsOccluders = FALSE;
-
-	if ((!CTurokMovement.InSun) && (!(GetApp()->m_WarpID == CREDITS_WARP_ID)))
-		return;
-
-	CVector3__MultScaler(&vOffset, &sun.m_vDir, 1000*SCALING_FACTOR);
-	CVector3__Add(&vPos, &(CEngineApp__GetEyePos(GetApp())), &vOffset);
-	g_bSunWantsOccluders = CViewVolume__IsOverlappingNoFarClip(&view_volume, 1, &vPos);
-}
-
-/* Called by CGameStaticInstance__Draw. Translucent statics are left out: they do not hide the sun in
- * the reference render either. */
-void CSun__NoteOccluder(struct CROMBounds_t *pBounds, DWORD dwFlags)
-{
-	CSunOccluder	*pOcc;
-
-	if ((dwFlags & STATIC_INSTANCE_TRANSPARENCY) || (s_nSunOccluders >= SUN_OCCLUDERS_MAX))
-		return;
-
-	pOcc = &s_SunOccluders[s_nSunOccluders++];
-	pOcc->m_MinX = pBounds->m_vMin.x - SUN_OCCLUDER_MARGIN;
-	pOcc->m_MinZ = pBounds->m_vMin.z - SUN_OCCLUDER_MARGIN;
-	pOcc->m_MaxX = pBounds->m_vMax.x + SUN_OCCLUDER_MARGIN;
-	pOcc->m_MaxZ = pBounds->m_vMax.z + SUN_OCCLUDER_MARGIN;
-	pOcc->m_MaxY = pBounds->m_vMax.y;
-}
-
-/* TRUE when drawn opaque level geometry stands above height Y at the wall crossing (X, Z). */
-static BOOL Sun__WallHides(float X, float Y, float Z)
-{
-	int				i;
-	CSunOccluder	*pOcc;
-
-	for (i = 0, pOcc = s_SunOccluders; i < s_nSunOccluders; i++, pOcc++)
-	{
-		if (		(X >= pOcc->m_MinX) && (X <= pOcc->m_MaxX)
-				&&	(Z >= pOcc->m_MinZ) && (Z <= pOcc->m_MaxZ)
-				&&	(pOcc->m_MaxY > Y) )
-			return TRUE;
-	}
-
-	return FALSE;
-}
-
-/* Clamp V into the range of the three values: a triangle's plane never leaves its corners' range
- * over its own footprint, so this changes nothing inside it and keeps a point the walk carries a
- * hair outside (edges of neighbouring regions do not meet exactly) from reading a near-vertical
- * cliff triangle's plane thousands of units off. */
-static float Sun__Clamp3(float V, float A, float B, float C)
-{
-	float		lo, hi;
-
-	lo = (A < B) ? A : B;
-	hi = (A < B) ? B : A;
-	if (C < lo) lo = C;
-	if (C > hi) hi = C;
-
-	return (V < lo) ? lo : ((V > hi) ? hi : V);
-}
-
-/* TRUE when the ray (pvFrom, unit pvDir) at distance T is below the region's ground, or above the
- * ceiling of a ceiling region. */
-static BOOL Sun__SpanEndBlocked(CGameRegion *pRegion, CVector3 *pvFrom, CVector3 *pvDir, float T)
-{
-	float		x, y, z, ground, ceiling;
-
-	x = pvFrom->x + pvDir->x*T;
-	y = pvFrom->y + pvDir->y*T;
-	z = pvFrom->z + pvDir->z*T;
-
-	ground = Sun__Clamp3(CGameRegion__GetGroundHeight(pRegion, x, z),
-								turok_rd_f32(&pRegion->m_pCorners[0]->m_vCorner.y),
-								turok_rd_f32(&pRegion->m_pCorners[1]->m_vCorner.y),
-								turok_rd_f32(&pRegion->m_pCorners[2]->m_vCorner.y));
-	if (y < ground)
-		return TRUE;
-
-	if (!(pRegion->m_wFlags & REGFLAG_CEILING))
-		return FALSE;
-
-	ceiling = Sun__Clamp3(CGameRegion__GetCeilingHeight(pRegion, x, z),
-								 turok_rd_f32(&pRegion->m_pCorners[0]->m_Ceiling),
-								 turok_rd_f32(&pRegion->m_pCorners[1]->m_Ceiling),
-								 turok_rd_f32(&pRegion->m_pCorners[2]->m_Ceiling));
-
-	return (y > ceiling);
-}
-
-/* TRUE when the segment pvFrom->pvTo, cut at MaxDist, is clear of level geometry. */
-static BOOL Sun__RayClear(CVector3 *pvFrom, CVector3 *pvTo, float MaxDist)
-{
-	CGameObjectInstance	*pPlayer = CEngineApp__GetPlayer(GetApp());
-	CGameRegion			*pRegion, *pNext;
-	CVector3				vDir;
-	float					dist, t, tExit, tEdge,
-							ax, az, bx, bz, nx, nz, den,
-							x, y, z;
-	int					step, e, exitEdge;
-
-	if (!pPlayer)
-		return TRUE;
-
-	pRegion = pPlayer->ah.ih.m_pCurrentRegion;
-	if (!pRegion || PORT_REGION_BAD(pRegion))
-		return TRUE;
-
-	CVector3__Subtract(&vDir, pvTo, pvFrom);
-	dist = CVector3__Magnitude(&vDir);
-	if (!(dist > 0.0f))
-		return TRUE;
-	CVector3__MultScaler(&vDir, &vDir, 1.0f / dist);
-
-	if (dist > MaxDist)
-		dist = MaxDist;
-
-	t = 0.0f;
-	for (step = 0; step < SUN_WALK_MAX_EDGES; step++)
-	{
-		/* the edge the ray leaves this triangle through: the nearest one it is heading out of */
-		tExit = dist;
-		exitEdge = -1;
-		for (e = 0; e < 3; e++)
-		{
-			ax = turok_rd_f32(&pRegion->m_pCorners[e]->m_vCorner.x);
-			az = turok_rd_f32(&pRegion->m_pCorners[e]->m_vCorner.z);
-			bx = turok_rd_f32(&pRegion->m_pCorners[(e == 2) ? 0 : (e + 1)]->m_vCorner.x);
-			bz = turok_rd_f32(&pRegion->m_pCorners[(e == 2) ? 0 : (e + 1)]->m_vCorner.z);
-
-			/* inward edge normal, the convention of CGameRegion__InRegion */
-			nx = bz - az;
-			nz = ax - bx;
-			den = nx*vDir.x + nz*vDir.z;
-			if (den < 0.0f)
-			{
-				tEdge = -(nx*(pvFrom->x - ax) + nz*(pvFrom->z - az)) / den;
-				if ((tEdge < tExit) && (tEdge > (t - 0.01f)))
-				{
-					tExit = tEdge;
-					exitEdge = e;
-				}
-			}
-		}
-
-		if (exitEdge < 0)
-		{
-			/* No way out before the far clip. Either the clip point lies in this triangle, or the walk
-			 * lost the ray (a near-vertical cliff triangle has almost no XZ footprint): its ground plane
-			 * must not be extrapolated outside the triangle, so a lost walk fails open. */
-			x = pvFrom->x + vDir.x*dist;
-			z = pvFrom->z + vDir.z*dist;
-			if (!CGameRegion__InRegion(pRegion, x, z))
-				return TRUE;
-		}
-
-		/* ground and ceiling are planes inside the triangle: the span's two ends decide it */
-		if (Sun__SpanEndBlocked(pRegion, pvFrom, &vDir, t) || Sun__SpanEndBlocked(pRegion, pvFrom, &vDir, tExit))
-			return FALSE;
-
-		if (exitEdge < 0)
-			return TRUE;						/* reached the far clip inside the graph */
-
-		t = tExit + 0.001f;
-		pNext = pRegion->m_pNeighbors[exitEdge];
-
-		if (!pNext)
-		{
-			/* a collision wall: solid level geometry stands on this edge */
-			x = pvFrom->x + vDir.x*t;
-			y = pvFrom->y + vDir.y*t;
-			z = pvFrom->z + vDir.z*t;
-
-			if (		((y - CGameRegion__GetGroundHeight(pRegion, x, z)) < SUN_WALL_MAX_RISE)
-					&&	Sun__WallHides(x, y, z) )
-				return FALSE;
-
-			return TRUE;
-		}
-
-		if (PORT_REGION_BAD(pNext))
-			return TRUE;
-
-		pRegion = pNext;
-	}
-
-	return TRUE;								/* edge budget spent: fail open */
-}
-
-/* Fraction of the sun's RDP footprint (9 rays, centre weighted 3x like the original 8x1 block)
- * that is clear of geometry — 1.0 = fully visible, 0.0 = fully occluded. */
-static float Sun__NativeOpacity(CVector3 *pvSunPos)
-{
-	static const signed char	kOffset[9][2] = { {0,0}, {-1,0}, {1,0}, {0,-1}, {0,1}, {-1,-1}, {1,-1}, {-1,1}, {1,1} };
-	static const int				kWeight[9]    = { 3,     1,      1,     1,      1,     1,       1,      1,      1 };
-	CVector3						vEye, vDir, vRight, vAxis, vUp, vOffX, vOffY, vTarget;
-	float							dist, radius, maxDist;
-	int								i, v;
-
-	vEye = CEngineApp__GetEyePos(GetApp());
-	CVector3__Subtract(&vDir, pvSunPos, &vEye);
-	dist = CVector3__Magnitude(&vDir);
-	if (!(dist > 0.0f))
-		return 1.0f;
-	CVector3__MultScaler(&vDir, &vDir, 1.0f / dist);
-
-	/* any perpendicular basis — the 3x3 cluster is symmetric so its orientation does not matter */
-	if ((vDir.y > 0.99f) || (vDir.y < -0.99f))
-	{
-		CVector3__Set(&vAxis, 1.0f, 0.0f, 0.0f);
-	}
-	else
-	{
-		CVector3__Set(&vAxis, 0.0f, 1.0f, 0.0f);
-	}
-
-	CVector3__Cross(&vRight, &vDir, &vAxis);
-	CVector3__Normalize(&vRight);
-	CVector3__Cross(&vUp, &vRight, &vDir);
-	CVector3__Normalize(&vUp);
-
-	radius = dist * SUN_RAY_ANGLE;
-
-	/* nothing beyond the visual far clip is drawn, so nothing there can hide the sun */
-	maxDist = GetApp()->m_VisualFarClip;
+	int		i, v;
 
 	v = 0;
-	for (i = 0; i < 9; i++)
+	for (i = 0; i < SUN_PROBE_POINTS; i++)
 	{
-		CVector3__MultScaler(&vOffX, &vRight, (float) kOffset[i][0] * radius);
-		CVector3__MultScaler(&vOffY, &vUp,    (float) kOffset[i][1] * radius);
-		CVector3__Add(&vTarget, &vOffX, &vOffY);
-		CVector3__Add(&vTarget, &vTarget, pvSunPos);
-
-		if (Sun__RayClear(&vEye, &vTarget, maxDist))
-			v += kWeight[i];
+		if (Mask & (1u << i))
+			v += (i == 0) ? 3 : 1;
 	}
 
-	return (float) v * (1.0f / 11.0f);
+	return (float) v * (1.0f / (float) SUN_PROBE_WEIGHT_SUM);
+}
+
+/* Take the last finished probe into sun.m_Opacity. A result from before a frame without the sun is
+ * stale, so the opacity restarts at 0 (hidden until measured) instead of flashing an old value. */
+static void Sun__TakeProbe(void)
+{
+	uint32_t		mask;
+
+	if (tgfx_sun_probe_result(&mask) && s_bSunProbed)
+		sun.m_Opacity = Sun__ProbeOpacity(mask);
+	else if (!s_bSunProbed)
+		sun.m_Opacity = 0.0f;
+
+	s_bSunProbed = FALSE;
+}
+
+static void Sun__StageProbe(float X, float Y)
+{
+	float			ndc[SUN_PROBE_POINTS][2];
+	int			i;
+
+	for (i = 0; i < SUN_PROBE_POINTS; i++)
+	{
+		tgfx_hud_ndc(X + SUN_PROBE_REACH * (float) kSunProbeOffset[i][0],
+						 Y + SUN_PROBE_REACH * (float) kSunProbeOffset[i][1],
+						 &ndc[i][0], &ndc[i][1]);
+	}
+
+	s_bSunProbed = (tgfx_native_stage_sun_probe((const float (*)[2]) ndc, SUN_PROBE_POINTS) != 0);
+}
+
+/* Called by CScene__Draw once the world is drawn: stages the probe a cinema frame asked for. */
+void CSun__StageCinemaProbe(void)
+{
+	if (!s_bSunProbeDeferred)
+		return;
+
+	s_bSunProbeDeferred = FALSE;
+	Sun__StageProbe(sun.m_ScreenX, sun.m_ScreenY);
 }
 
 #endif /* PLATFORM_PORT */
@@ -407,6 +199,10 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 	
 	pSunFrame = CEngineApp__GetSunFrameData(GetApp());
+
+#ifdef PLATFORM_PORT
+	Sun__TakeProbe();
+#endif
 
 	if (		(!CTurokMovement.InSun)
 			&& (!(GetApp()->m_WarpID == CREDITS_WARP_ID)) )
@@ -437,10 +233,15 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 	xm3 = max(0, x-3);
 
 #ifdef PLATFORM_PORT
-	/* Replace the (unimplementable) z readback with the CPU ray. Nothing is emitted into the
-	 * display list, so on the port this function is state-free apart from m_Visible / m_Opacity. */
+	/* The z-block copy becomes the renderer's probe. Nothing is emitted into the display list, so on
+	 * the port this function is state-free apart from m_Visible / m_Opacity. In a cinema the game
+	 * draws the player, and so calls this, BEFORE the world: the N64's copy then read an empty z-buffer
+	 * and never hid the sun (its glare still draws in cinemas). The probe waits for the world there. */
 	{
-		sun.m_Opacity = Sun__NativeOpacity(&vPos);
+		if (CCamera__InCinemaMode(&GetApp()->m_Camera))
+			s_bSunProbeDeferred = TRUE;
+		else
+			Sun__StageProbe(pThis->m_ScreenX, pThis->m_ScreenY);
 		(void) pSource; (void) alignedX; (void) xm3; (void) x; (void) y;
 		return;
 	}

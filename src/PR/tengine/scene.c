@@ -2925,6 +2925,10 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 		CFxSystem__Draw(&GetApp()->m_FxSystem, ppDLP) ;
 
+#ifdef PLATFORM_PORT
+		CSun__StageCinemaProbe();	/* a cinema's sun probe, now that the world is drawn */
+#endif
+
 		// must draw self after particles because it
 		// clears the Z buffer
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
@@ -4465,7 +4469,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 	pThis->m_nTransparentInstances = 0;
 #ifdef PLATFORM_PORT
-	CSun__ResetOccluders();		/* the sun tests against this frame's statics only */
 	s_nFarT = s_nFarTCand[0] = s_nFarTCand[1] = 0;
 	SCENE_DIAG(s_fvFarTranspCut[0] = s_fvFarTranspCut[1] = -1.0f);
 #endif

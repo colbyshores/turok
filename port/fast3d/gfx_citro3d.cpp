@@ -51,6 +51,8 @@
 #include "c3d_gdx.h"         // the vendored citro3d's submission diet: mode word and counters (lib/citro3d/gdx)
 #include "c3d_ctx.h"         // citro3d's context as the native encoder sees it (plan item 37)
 #include "tgfx_depth3ds.h"    // the depth convention: map, compares, clears, bands
+#include "turok_gfx.h"         // the sun probe contract (TGFX_SUN_PROBE_*)
+#include "tgfx_pica_tile.h"    // c3d_top_fb_word: a pixel's word in a top render target
 
 extern "C" volatile const char *g_turok_phase;   // os_shim.c — freeze-watchdog phase breadcrumb
 extern "C" int g_cfg_renderstub;                  // config.c — turok.cfg `renderstub`; 1 = suppress ALL GPU
@@ -169,8 +171,9 @@ extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw) {
 // Recorded draw commands (replayed per eye)
 // ---------------------------------------------------------------------------
 
-// A cmd is a native draw (natIdx != 0, written by native_queue_impl) or the mid-frame depth clear
-// (clearDepth, written by gfx_citro3d_clear_framebuffer).
+// A cmd is a native draw (natIdx != 0, written by native_queue_impl), the mid-frame depth clear
+// (clearDepth, written by gfx_citro3d_clear_framebuffer) or the sun probe (sunProbe,
+// gfx_citro3d_native_sun_probe).
 typedef struct {
     uint32_t vboOffset;        // first vertex, as an index in the format `vf` from the linear heap base
     uint32_t vertCount;
@@ -183,6 +186,7 @@ typedef struct {
     bool     clearDepth;       // this cmd is the mid-frame depth-buffer reset (the viewmodel draws on top)
     bool     bottom;           // bottom-screen content (the gamepad-rebind touch buttons): replayed by
                                // replayBottom, skipped on every top-screen pass. No recorder sets it yet.
+    bool     sunProbe;         // this cmd marks the sun probe's points that still hold the far depth
 } DrawCmd;
 _Static_assert(sizeof(DrawCmd) == 32, "DrawCmd is the 32-byte replay record");
 
@@ -604,6 +608,33 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * degenerates into repeated splits - the stereo hang class. With the
          * buffer sized for a full stereo frame the split never triggers; a
          * future scene that outgrows it should grow the allocation, not split. */
+        if (cmd->sunProbe) {
+            /* S12 sun probe: stamp stencil 1 where the probe's quads pass a depth test against the far
+             * plane, i.e. where nothing has been drawn yet. Every write except the stencil is masked, so
+             * the picture is untouched; the stencil is unused otherwise and cleared with the depth at
+             * frame start. Screen-space like the sun star (mono transform, no parallax). The state is
+             * citro3d's, set and restored here; the native shadows of what it changed are dropped below,
+             * as for the depth clear. */
+            if (curNat) { bindCompatProgram(); curNat = false; }
+            C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
+            C3D_SetViewport(0, 0, TOP_W, TOP_H);
+            C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+            vpCmd = NULL;
+            C3D_AlphaTest(false, GPU_ALWAYS, 0);
+            C3D_CullFace(GPU_CULL_NONE);
+            C3D_DepthMap(true, 0.0f, TGFX3DS_DEPTH_SUN_PROBE);                       // every fragment at the far threshold
+            C3D_DepthTest(true, TGFX3DS_DEPTH_TEST_NEARER_OR_EQUAL, (GPU_WRITEMASK) 0);   // passes where stored <= it
+            C3D_StencilTest(true, GPU_ALWAYS, 1, 0xFF, 0xFF);
+            C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+            vtxFormat(cmd->vf);
+            C3D_DrawArrays(GPU_TRIANGLES, cmd->vboOffset, cmd->vertCount);
+            C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
+            C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
+            tgfx_mat_invalidate_depth();
+            tgfx_mat_invalidate_alpha();
+            tgfx_mat_invalidate_cull();
+            continue;
+        }
         if (cmd->clearDepth) {
             /* The quad is recorded for the compatibility program and the transform in
              * force at this stream position (eye for 3D, mono after 2D). A preceding
@@ -869,6 +900,85 @@ static void gfx_citro3d_init(void) {
 extern "C" void gfx_citro3d_set_bottom_recording(int on) { sBottomRecording = on ? 1 : 0; }
 
 
+// ---------------------------------------------------------------------------
+// S12 sun probe (turok_gfx.h): which of the sun's points still hold the far depth after the world
+// ---------------------------------------------------------------------------
+// The depth exists only between the world's draws and the weapon's depth reset, inside one GPU command
+// list, and reading it there would mean splitting the list and stalling the CPU on the GPU. So the
+// probe is a draw in the list (the replay branch above stamps stencil 1 wherever its quads pass the far
+// test), and the CPU reads those stencil bytes once the GPU has finished the frame and before the next
+// frame's clear erases them. One probe per frame; the result is a frame old, as the N64's z-block was.
+static struct {
+    bool recorded;                     // a probe cmd is in this frame's list
+    bool submitted;                    // ... and that list went to the GPU at C3D_FrameEnd
+    bool fresh;                        // a result not yet taken
+    uint32_t mask;                     // bit i: point i saw the far plane
+    int n;
+    uint32_t word[TGFX_SUN_PROBE_MAX]; // each point's word in the left top target
+} sSunProbe;
+
+// Record the probe: a 2x2-pixel quad around the centre of each point's pixel (clamped onto the panel),
+// so that pixel is covered whatever the rasteriser's edge rule; the CPU reads its stencil.
+extern "C" void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n) {
+    if (n < 1 || n > TGFX_SUN_PROBE_MAX || sCmdCount >= MAX_DRAW_CMDS) return;
+    uint32_t first;
+    float *dst = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 6u * (uint32_t)n, &first);
+    if (!dst) return;
+    static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
+    const float hx = 2.0f / (float)TOP_H, hy = 2.0f / (float)TOP_W;   // one pixel, in NDC (the panel is 400x240)
+    for (int i = 0; i < n; i++) {
+        uint32_t sx, sy;
+        c3d_top_ndc_pixel(ndc[i][0], ndc[i][1], &sx, &sy);
+        sSunProbe.word[i] = c3d_top_fb_word(sx, sy);
+        const float cx = ((float)sx + 0.5f) * hx - 1.0f, cy = 1.0f - ((float)sy + 0.5f) * hy;
+        const float q[4][2] = { { cx - hx, cy - hy }, { cx + hx, cy - hy }, { cx + hx, cy + hy }, { cx - hx, cy + hy } };
+        for (int k = 0; k < 6; k++) {
+            // z inside the clip volume; the probe's depth map replaces it with the far threshold
+            dst[0] = q[idx[k]][0]; dst[1] = q[idx[k]][1]; dst[2] = -0.5f; dst[3] = 1.0f;
+            dst[4] = 0.f; dst[5] = 0.f;
+            dst[6] = 1.f; dst[7] = 1.f; dst[8] = 1.f; dst[9] = 1.f;
+            dst += VBO_FLOATS_PER_VTX;
+        }
+    }
+    sSunProbe.n = n;
+    sSunProbe.recorded = true;
+    DrawCmd *c = &sCmds[sCmdCount++];
+    memset(c, 0, sizeof(*c));
+    c->sunProbe = true;
+    c->vboOffset = first;
+    c->vertCount = 6u * (uint32_t)n;
+}
+
+// Read the stamps of a finished frame. The GPU wrote them behind the CPU's data cache, so the range is
+// invalidated first (as the frame capture does for the framebuffer it reads).
+static void sunProbeHarvest(void) {
+    const C3D_RenderTarget *t = (const C3D_RenderTarget *)gfx3dsTopTarget(0);
+    const uint32_t *zs = t ? (const uint32_t *)t->frameBuf.depthBuf : NULL;
+    uint32_t mask = 0, lo = 0xFFFFFFFFu, hi = 0;
+    sSunProbe.submitted = false;
+    if (!zs) return;
+    for (int i = 0; i < sSunProbe.n; i++) {
+        if (sSunProbe.word[i] < lo) lo = sSunProbe.word[i];
+        if (sSunProbe.word[i] > hi) hi = sSunProbe.word[i];
+    }
+    GSPGPU_InvalidateDataCache((void *)(zs + lo), (hi - lo + 1u) * 4u);
+    for (int i = 0; i < sSunProbe.n; i++)
+        if ((zs[sSunProbe.word[i]] >> 24) != 0) mask |= 1u << i;   // D24S8: stencil is the top byte
+    sSunProbe.mask = mask;
+    sSunProbe.fresh = true;
+}
+
+// The game asks once per frame (CSun__ReadZDepth, during the next frame's build). The frame is usually
+// finished by then; if the GPU is still on it, the answer waits for the next frame's C3D_FrameBegin.
+extern "C" int gfx_citro3d_sun_probe_take(uint32_t *mask) {
+    if (sSunProbe.submitted && c3d_ctx_gpu_idle()) sunProbeHarvest();
+    if (!sSunProbe.fresh) return 0;
+    sSunProbe.fresh = false;
+    *mask = sSunProbe.mask;
+    return 1;
+}
+
+
 static void gfx_citro3d_start_frame(void) {
     sBottomRecording = 0;   // ★ 3DS bottom-screen: clear the record flag each frame (matched begin/end anyway)
 #if TUROK_DEV
@@ -913,7 +1023,9 @@ static void gfx_citro3d_start_frame(void) {
         sCapVBlank = C3D_FrameCounter(0);
         sInFrame = true;
         tgfx_c3d_retire_drain();   // SYNCDRAW returned: the GPU is idle, retired spans and texture images are dead
+        if (sSunProbe.submitted) sunProbeHarvest();   // before this frame's clear erases the stamps
     }
+    sSunProbe.recorded = false;    // a probe recorded into a list that never reached the GPU is dropped
     sVboOff = 0;
     sCmdCount = 0;
     sNatDrawCount = 0;
@@ -1196,6 +1308,7 @@ static void gfx_citro3d_finish_render(void) {
         /* ★ GBI-free 3DS-3b: the probe is recorded in end_frame's head now, so there is nothing to draw here. */
         sOutTopLeft = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &sOutW, &sOutH);   // FrameEnd's transfer target
         C3D_FrameEnd(0);
+        if (sSunProbe.recorded) { sSunProbe.submitted = true; sSunProbe.recorded = false; }
         g_turok_phase = "gpu_done";
         sInFrame = false;
     }
