@@ -541,8 +541,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     uvx[0][0] = nm->mat.tex_scale_s * us;
     uvx[0][1] = nm->mat.tex_scale_t * vs;
     if (gtex && ti >= 0 && ti < s_ntex) {
-        if (s_textures[ti].pw > 0) bs = 0.5f / (float) s_textures[ti].pw;
-        if (s_textures[ti].ph > 0) bt = 0.5f / (float) s_textures[ti].ph;
+        if (s_textures[ti].bw > 0) bs = 0.5f / (float) s_textures[ti].bw;
+        if (s_textures[ti].bh > 0) bt = 0.5f / (float) s_textures[ti].bh;
     }
     /* ★ 3DS-7c — the 2-D (texrect twin) convention: NO half-texel centre bias. The interpreter builds a
      * texrect's four verts straight from the U10.2 coordinates and samples the texel corner

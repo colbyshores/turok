@@ -5,7 +5,8 @@
  * The engine stages its draws here during the build phase (the native modelview stack, the light set
  * and the per-draw state are captured at stage time); the backend replays the staged list at the end
  * of the frame. The section frustum cull, the culled-section exit and the resource-ownership ledger
- * live here so the two backends cannot disagree about them.
+ * live here so the two backends cannot disagree about them, and so does the HD texture pack's selection
+ * (which image a texture identity draws with), which each backend realizes through tgfx_tex_create_hd.
  *
  * One translation unit assembled from common/NN_*.inc slices; the include order is load-bearing.
  */
@@ -26,4 +27,5 @@
 #include "common/05_frame.inc"          /* frame clear, stage hash, end of frame */
 #include "common/06_cull.inc"           /* section frustum cull, stage-time stereo cull */
 #include "common/07_stage_replay.inc"   /* hoisted cull, stage, replay, culled-section exit test */
+#include "common/08_hdtex.inc"          /* HD texture pack: lookup, reader thread, GPU images */
 

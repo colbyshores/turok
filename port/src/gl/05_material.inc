@@ -176,9 +176,9 @@ static void uv_bias_for(const TGfxMaterial *m, float *bs, float *bt) {
     *bs = 0.0f; *bt = 0.0f;
     if (!m || m->tex == TGFX_NULL) return;
     {   int ti = (int) m->tex - 1;
-        if (ti >= 0 && ti < s_ntex && s_textures[ti].used && s_textures[ti].w > 0 && s_textures[ti].h > 0) {
-            *bs = 0.5f / (float) s_textures[ti].w;
-            *bt = 0.5f / (float) s_textures[ti].h;
+        if (ti >= 0 && ti < s_ntex && s_textures[ti].used && s_textures[ti].bw > 0 && s_textures[ti].bh > 0) {
+            *bs = 0.5f / (float) s_textures[ti].bw;
+            *bt = 0.5f / (float) s_textures[ti].bh;
         }
     }
 }
@@ -269,7 +269,7 @@ void tgfx_bind_material(const TGfxMaterial *m) {
             /* G_TL_TILE sections (non-MM16RGBA) sample level 0: the RDP's tex_lod is off there, so the min
              * filter is GL_LINEAR with no mip. MM16RGBA sections keep the mip chain.
              * (vault: turok/findings/s1s2-map-residual-is-the-mip-path) */
-            int no_mip = (m->key.flags & TGFX_MF_NO_MIP) != 0;
+            int no_mip = (m->key.flags & TGFX_MF_NO_MIP) != 0 && !s_textures[ti].hd;   /* HD: its chain is the point */
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                             (pot && !no_mip) ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

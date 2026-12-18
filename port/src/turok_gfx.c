@@ -118,6 +118,7 @@ void turokGfxEndFrame(void)
      * stereo replay reads every slot twice (once per eye) inside gfx_end_frame, so a rewind at start of
      * frame is unsafe. (vault: turok/findings/pd-revision-2-end-of-frame-rewind) */
     tgfx_native_end_frame();
+    { extern void turokHdFrame(void); turokHdFrame(); }   /* HD pack: finished reads reach the next frame */
 
 #if defined(PLATFORM_3DS)
 #if TUROK_DEVLOG

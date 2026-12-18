@@ -100,6 +100,27 @@ const char *turokRomPath(void)
 #endif
 }
 
+/* A data file the player installs beside the game (the HD texture pack): 3DS RomFS, then the SD card folder;
+ * PC the executable's directory, then the current directory. 1 = found, its path in `out`. */
+int turokFindDataFile(const char *name, char *out, size_t n)
+{
+#ifdef PLATFORM_3DS
+    FILE *f;
+    const char *rom = turokRomPath();       /* mounts RomFS on first use */
+    if (rom && rom[0] == 'r') {
+        snprintf(out, n, "romfs:/%s", name);
+        if ((f = fopen(out, "rb"))) { fclose(f); return 1; }
+    }
+    snprintf(out, n, "sdmc:/3ds/turok/%s", name);
+    if ((f = fopen(out, "rb"))) { fclose(f); return 1; }
+    return 0;
+#else
+    if (rom_exe_relative(name, out, n) && rom_file_exists(out)) return 1;
+    snprintf(out, n, "%s", name);
+    return rom_file_exists(out);
+#endif
+}
+
 /* Load the cart data blob into the static segment. Returns 0 on success. */
 int romdataInit(void)
 {

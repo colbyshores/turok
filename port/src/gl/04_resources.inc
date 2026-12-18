@@ -13,8 +13,49 @@ static uint32_t gl_tex_price(int w, int h, int bpp) {
         if (h > 1) h >>= 1;
     }
 }
+/* Upload texels into slot `id` (a new slot, or one whose image tgfx_tex_evict dropped) and record its bytes. */
+static void gl_tex_fill(int id, int w, int h, TGfxTexFmt fmt, const void *texels) {
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    GLint ifmt = (fmt == TGFX_TF_IA8 || fmt == TGFX_TF_I8) ? GL_R8 : GL_RGBA8;
+    GLenum efmt = (fmt == TGFX_TF_IA8 || fmt == TGFX_TF_I8) ? GL_RED : GL_RGBA;
+    glTexImage2D(GL_TEXTURE_2D, 0, ifmt, w, h, 0, efmt, GL_UNSIGNED_BYTE, texels);
+    /* RDP LOD parity: the RDP picks a mip level from screen-space derivatives, so the texture gets a
+     * mip chain and GL_LINEAR_MIPMAP_LINEAR minification. With level 0 and GL_LINEAR only, every
+     * minified surface aliases (ground at range reads as texture noise).
+     * Not modelled: the per-draw TEXTFILT bit (G_TF_POINT) selects GL_NEAREST on the N64;
+     * TGfxMaterialKey has no filter field, so a point-sampled draw still gets bilinear here.
+     * (vault: turok/findings/native-texture-lod-parity) */
+    glGenerateMipmap(GL_TEXTURE_2D);
+    /* Guard the sampler to POT textures: a non-POT/odd size would leave the mip chain
+     * incomplete and GL then returns (0,0,0,1) for every sample of that texture — a
+     * black-draw regression, not a filtering nicety. (textload.c only feeds POT tiles,
+     * so this is belt-and-braces for a future/odd texture.) */
+    {
+        int pot = (w > 0) && (h > 0) && !(w & (w - 1)) && !(h & (h - 1));
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                        pot ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    }
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    s_textures[id].tex = tex; s_textures[id].w = w; s_textures[id].h = h;
+    s_textures[id].hd = 0; s_textures[id].gone = 0; s_textures[id].bw = w; s_textures[id].bh = h;
+    {   /* alpha range of the decoded texels (RGBA32: one alpha byte per texel) */
+        const unsigned char *b = (const unsigned char *) texels;
+        int mn = 255, mx = 0;
+        if (b && (fmt == TGFX_TF_RGBA32)) {
+            for (int i = 0; i < w * h; i++) { int a = b[i * 4 + 3];
+                if (a < mn) mn = a; if (a > mx) mx = a; }
+        } else { mn = mx = 255; }
+        s_textures[id].amin = mn; s_textures[id].amax = mx;
+    }
+    tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(w, h, ifmt == GL_R8 ? 1 : 4));
+}
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64_t content_hash) {
-    /* This backend keeps every texture resident; the class is still recorded, for the accounting. */
+    /* This backend keeps every texture resident unless tgfx_tex_evict drops one; the class is still
+     * recorded, for the accounting. */
     const int evictable = g_tgfx_tex_evictable;
     g_tgfx_tex_evictable = 0;
     if (!s_inited) tgfx_init();
@@ -22,6 +63,8 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
     if (h2 != TGFX_NULL) {
         /* dedup hit: another owner of the same GPU object */
         if (!evictable) tgfx_resid_set_class(TGFX_RK_TEX, (int) h2 - 1, TGFX_RC_PINNED);
+        if (s_textures[(int) h2 - 1].gone && texels && w > 0 && h > 0)
+            gl_tex_fill((int) h2 - 1, w, h, fmt, texels);   /* re-upload a dropped image into its slot */
         if (tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) h2))
             s_textures[(int)h2 - 1].refs++;
         return h2;
@@ -50,49 +93,100 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
             }
             id = s_ntex++;
         }
-        {
-            GLuint tex = 0;
-            glGenTextures(1, &tex);
-            glBindTexture(GL_TEXTURE_2D, tex);
-            GLint ifmt = (fmt == TGFX_TF_IA8 || fmt == TGFX_TF_I8) ? GL_R8 : GL_RGBA8;
-            GLenum efmt = (fmt == TGFX_TF_IA8 || fmt == TGFX_TF_I8) ? GL_RED : GL_RGBA;
-            glTexImage2D(GL_TEXTURE_2D, 0, ifmt, w, h, 0, efmt, GL_UNSIGNED_BYTE, texels);
-            /* RDP LOD parity: the RDP picks a mip level from screen-space derivatives, so the texture gets a
-             * mip chain and GL_LINEAR_MIPMAP_LINEAR minification. With level 0 and GL_LINEAR only, every
-             * minified surface aliases (ground at range reads as texture noise).
-             * Not modelled: the per-draw TEXTFILT bit (G_TF_POINT) selects GL_NEAREST on the N64;
-             * TGfxMaterialKey has no filter field, so a point-sampled draw still gets bilinear here.
-             * (vault: turok/findings/native-texture-lod-parity) */
-            glGenerateMipmap(GL_TEXTURE_2D);
-            /* Guard the sampler to POT textures: a non-POT/odd size would leave the mip chain
-             * incomplete and GL then returns (0,0,0,1) for every sample of that texture — a
-             * black-draw regression, not a filtering nicety. (textload.c only feeds POT tiles,
-             * so this is belt-and-braces for a future/odd texture.) */
-            {
-                int pot = (w > 0) && (h > 0) && !(w & (w - 1)) && !(h & (h - 1));
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                                pot ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-            }
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            s_textures[id].tex = tex; s_textures[id].w = w; s_textures[id].h = h;
-            s_textures[id].hash = content_hash; s_textures[id].used = 1; s_textures[id].refs = 1;
-            {   /* alpha range of the decoded texels (RGBA32: one alpha byte per texel) */
-                const unsigned char *b = (const unsigned char *) texels;
-                int mn = 255, mx = 0;
-                if (b && (fmt == TGFX_TF_RGBA32)) {
-                    for (int i = 0; i < w * h; i++) { int a = b[i * 4 + 3];
-                        if (a < mn) mn = a; if (a > mx) mx = a; }
-                } else { mn = mx = 255; }
-                s_textures[id].amin = mn; s_textures[id].amax = mx;
-            }
-            tgfx_resid_track(TGFX_RK_TEX, id, evictable ? TGFX_RC_EVICTABLE : TGFX_RC_PINNED);
-            tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(w, h, ifmt == GL_R8 ? 1 : 4));
-        }
+        s_textures[id].hash = content_hash; s_textures[id].used = 1; s_textures[id].refs = 1;
+        tgfx_resid_track(TGFX_RK_TEX, id, evictable ? TGFX_RC_EVICTABLE : TGFX_RC_PINNED);
+        gl_tex_fill(id, w, h, fmt, texels);
         tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t)(id + 1));
         return (TGfxTex)(id + 1);
     }
+}
+/* Drop a texture's image (the HD option switch, an HD image replacing an N64 one). The slot, handle, hash and
+ * owners stay; tgfx_tex_alive turns false, so every cache that kept the handle takes its slow path and the
+ * texture loader's next create re-uploads into the same slot. */
+void tgfx_tex_evict(TGfxTex t) {
+    int i = (int) t - 1;
+    if (i < 0 || i >= s_ntex || !s_textures[i].used || s_textures[i].gone) return;
+    glDeleteTextures(1, &s_textures[i].tex);
+    s_textures[i].tex = 0;
+    s_textures[i].gone = 1;
+    tgfx_resid_set_bytes(TGFX_RK_TEX, i, TGFX_HEAP_GPU, 0);
+    tgfx_resid_note_evict(TGFX_RK_TEX);
+}
+/* HD pack image (common/08_hdtex.inc): the same PICA-tiled ETC1/ETC1A4 chain the 3DS uploads, decoded per level
+ * to RGBA8 (tgfx_etc1.h), so both platforms show the same texels and the same Gaussian mips. */
+/* Upload an HD chain into slot `id`, decoding each level to RGBA8. 0 = no scratch memory. */
+static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
+    uint32_t *rgba = im->rgba ? NULL : (uint32_t *) malloc((size_t) im->w * im->h * 4);
+    const uint8_t *src = (const uint8_t *) im->data;
+    GLuint tex = 0;
+    int lv, w, h;
+    if (!im->rgba && !rgba) return 0;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    for (lv = 0, w = im->w, h = im->h; lv < im->levels; lv++, w >>= 1, h >>= 1) {
+        if (im->rgba) {                 /* decoded by the pack reader */
+            glTexImage2D(GL_TEXTURE_2D, lv, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, src);
+            src += (size_t) w * h * 4;
+            continue;
+        }
+        tgfx_etc1_decode(src, rgba, (uint32_t) w, (uint32_t) h, im->alpha);
+        glTexImage2D(GL_TEXTURE_2D, lv, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        src += tgfx_etc1_level_bytes((uint32_t) w, (uint32_t) h, im->alpha);
+    }
+    free(rgba);
+    /* The chain stops at 8 texels (PICA's smallest level) or at a non-square texture's 16-texel side: a
+     * shorter chain is complete for GL only with MAX_LEVEL saying where it ends. */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, im->levels - 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    s_textures[id].tex = tex; s_textures[id].w = im->w; s_textures[id].h = im->h;
+    s_textures[id].hd = 1; s_textures[id].gone = 0; s_textures[id].bw = im->bias_w; s_textures[id].bh = im->bias_h;
+    s_textures[id].amin = im->alpha ? 0 : 255; s_textures[id].amax = 255;
+    tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(im->w, im->h, 4));
+    return 1;
+}
+/* HD pack image (common/08_hdtex.inc): the same PICA-tiled ETC1/ETC1A4 chain the 3DS uploads, decoded per level
+ * to RGBA8 (tgfx_etc1.h), so both platforms show the same texels and the same Gaussian mips. */
+TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash) {
+    const int evictable = g_tgfx_tex_evictable;
+    TGfxTex h2;
+    int id = -1;
+    g_tgfx_tex_evictable = 0;
+    if (!s_inited) tgfx_init();
+    h2 = tgfx_tex_lookup(content_hash);
+    if (h2 != TGFX_NULL) {
+        if (!evictable) tgfx_resid_set_class(TGFX_RK_TEX, (int) h2 - 1, TGFX_RC_PINNED);
+        if (s_textures[(int) h2 - 1].gone && im && im->data && !gl_tex_fill_hd((int) h2 - 1, im))
+            return TGFX_NULL;
+        if (tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) h2)) s_textures[(int) h2 - 1].refs++;
+        return h2;
+    }
+    if (!im || !im->data || im->levels < 1) return TGFX_NULL;   /* NULL = name an existing hash only */
+    for (int i = 0; i < s_ntex; i++) if (!s_textures[i].used) { id = i; break; }
+    if (id < 0) {
+        if (s_ntex == s_captex) {
+            int nc = s_captex ? s_captex * 2 : 128;
+            GlTex *nt;
+            if (!tgfx_resid_reserve(TGFX_RK_TEX, nc)) return TGFX_NULL;
+            nt = (GlTex *) realloc(s_textures, nc * sizeof(GlTex));
+            if (!nt) return TGFX_NULL;
+            s_textures = nt; s_captex = nc;
+        }
+        id = s_ntex++;
+    }
+    memset(&s_textures[id], 0, sizeof s_textures[id]);
+    s_textures[id].hash = content_hash; s_textures[id].used = 1; s_textures[id].refs = 1;
+    tgfx_resid_track(TGFX_RK_TEX, id, evictable ? TGFX_RC_EVICTABLE : TGFX_RC_PINNED);
+    if (!gl_tex_fill_hd(id, im)) {
+        tgfx_resid_untrack(TGFX_RK_TEX, id);
+        s_textures[id].used = 0; s_textures[id].hash = 0;
+        return TGFX_NULL;
+    }
+    tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) (id + 1));
+    return (TGfxTex) (id + 1);
 }
 TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
     if (content_hash == 0) return TGFX_NULL;
@@ -102,7 +196,7 @@ TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
 }
 int tgfx_tex_alive(TGfxTex h) {
     int i = (int) h - 1;
-    return i >= 0 && i < s_ntex && s_textures[i].used;
+    return i >= 0 && i < s_ntex && s_textures[i].used && !s_textures[i].gone;
 }
 uint64_t tgfx_tex_hash(TGfxTex t) {
     int i = (int) t - 1;
@@ -118,7 +212,7 @@ void tgfx_tex_release(TGfxTex t) {
     /* One owner going away must not destroy an object another live block still references
      * (content-hash dedup shares the GPU object). */
     if (--s_textures[i].refs > 0) return;
-    glDeleteTextures(1, &s_textures[i].tex);
+    if (!s_textures[i].gone) glDeleteTextures(1, &s_textures[i].tex);
     tgfx_resid_untrack(TGFX_RK_TEX, i);
     s_textures[i].used = 0; s_textures[i].hash = 0; s_textures[i].refs = 0;
 }

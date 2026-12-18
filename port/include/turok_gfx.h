@@ -435,12 +435,27 @@ int     tgfx_tex_alive(TGfxTex h);                 /* handle still resolves to a
 int     tgfx_tex_retry_throttled(uint64_t content_hash);   /* a create of this content just failed transiently: skip the decode */
 #endif
 void    tgfx_tex_release(TGfxTex t);
+/* Drop the GPU image, keep the slot/handle/hash/owners: tgfx_tex_alive turns false, so every cache holding the
+ * handle takes its slow path, and the next create (with texels) re-uploads into the same handle. */
+void    tgfx_tex_evict(TGfxTex t);
 /* Residency class request for the next tgfx_tex_create (it reads and clears this). Set it to 1 only
  * when the caller passes the texels on EVERY use and re-creates whenever tgfx_tex_alive is false: the
  * texture is then `evictable` — the backend may drop its GPU image under memory pressure and the next
  * create re-uploads it into the same handle. Any create without it (a caller that keeps the handle)
  * makes the texture `pinned` for the rest of its life. */
 extern int g_tgfx_tex_evictable;
+/* An HD pack image (port/src/common/08_hdtex.inc): a PICA-tiled ETC1 (alpha 0) or ETC1A4 (alpha 1) mip chain, level 0 first,
+ * `levels` levels of w x h, w/2 x h/2, ... (tools/hd/build_hd_pack.py). bias_w/bias_h is the size of the N64
+ * texture it replaces: the material's uv scale and half-texel bias stay on that grid. Same dedup, owner and
+ * residency rules as tgfx_tex_create (g_tgfx_tex_evictable applies; im == NULL names an existing hash only);
+ * TGFX_NULL = no image, draw the N64 one. */
+typedef struct {
+    int w, h, alpha, levels;
+    const void *data;   /* the chain as stored, or (rgba != 0) the same levels decoded to RGBA8, level 0 first */
+    uint32_t bytes;     /* of the chain as stored (the image's GPU price on the 3DS) */
+    int bias_w, bias_h, rgba;
+} TGfxHdImage;
+TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash);
 
 /* ---------- static meshes ---------- */
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t content_hash);

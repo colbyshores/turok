@@ -210,6 +210,8 @@ static void gfx_3ds_handle_events(void) {
         // submitted, so it blocks forever → the "closing software" hang.)
         extern void audioThreadStop(void);  // join OUR audio worker (no-op if PD_AUDIO_THREAD=0); it is
         audioThreadStop();                  // JOINABLE, so left running it would also crash on svcExitProcess
+        extern void turokHdShutdown(void);  // join the HD pack reader for the same reason
+        turokHdShutdown();
         // ★ THEN stop libctru's OWN internal ndsp thread via ndspExit() (audioClose): ndspInit() spawns it,
         // and if it's still running its update loop when svcExitProcess unmaps memory it data-aborts on its
         // own stack (Luma quit dump: DFSR=0x805 write/translation, PC in ndspiReadChnState←ndspUpdateCapture,

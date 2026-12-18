@@ -64,7 +64,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
         return -1;
     }
     /* #29: no image without a guaranteed way to retire it; a refusal is the same transient OOM as TexInit. */
-    if (!c3d_tex_retire_reserve() || !c3d_texpool_admit(&t->tex, pw, ph, GPU_RGBA8, (size_t) pw * ph * 4)) {
+    if (!c3d_tex_retire_reserve() || !c3d_texpool_admit(&t->tex, pw, ph, GPU_RGBA8, 0, (size_t) pw * ph * 4)) {
         /* OOM on the LINEAR heap. The reference for this failure mode is CLAUDE.md's texture-OOM
          * note (C3D_TexInit failing under FCRAM pressure is a real, observed 3DS state): leave the
          * handle GPU-less so the draw skips it (an N64 missing texture is a no-show, not garbage). */
@@ -88,6 +88,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     C3D_TexSetFilter(&t->tex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&t->tex, GPU_REPEAT, GPU_REPEAT);
     t->pw = pw; t->ph = ph;
+    t->bw = pw; t->bh = ph;
     t->us = (float) t->w / (float) pw;
     t->vs = (float) t->h / (float) ph;
     t->ok = 1;
@@ -296,6 +297,88 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
         return (TGfxTex)(id + 1);
     }
 }
+/* HD pack image (common/08_hdtex.inc): the ETC1/ETC1A4 chain is already PICA-tiled, so the upload is a copy plus a
+ * cache flush. Same pool, residency class and retire rules as an RGBA8 image; priced at its real bytes. */
+static int c3d_tex_upload_hd(C3dTex *t, const TGfxHdImage *im) {
+    const GPU_TEXCOLOR fmt = im->alpha ? GPU_ETC1A4 : GPU_ETC1;
+    if (!c3d_tex_retire_reserve() || !c3d_texpool_admit(&t->tex, im->w, im->h, fmt, im->levels - 1, im->bytes)) {
+        s_texpool_oom++;
+        c3d_ret_shed();
+        return 0;
+    }
+    if (C3D_TexCalcTotalSize(t->tex.size, im->levels - 1) != im->bytes) {   /* the pack disagrees with PICA */
+        C3D_TexDelete(&t->tex);
+        return -1;
+    }
+    memcpy(t->tex.data, im->data, im->bytes);
+    C3D_TexFlush(&t->tex);
+    /* Forsaken's sampler for its Gaussian-mipped pack: bilinear within a level, nearest level
+     * (forsaken docs/notes/MIPMAP_EVIDENCE.md). The per-draw bind re-asserts mag/min only (09_*.inc). */
+    C3D_TexSetFilter(&t->tex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetFilterMipmap(&t->tex, GPU_NEAREST);
+    C3D_TexSetWrap(&t->tex, GPU_REPEAT, GPU_REPEAT);
+    t->pw = im->w; t->ph = im->h;
+    t->bw = im->bias_w; t->bh = im->bias_h;
+    t->us = 1.0f; t->vs = 1.0f;
+    t->ok = 1;
+    tgfx_resid_set_bytes(TGFX_RK_TEX, c3d_tex_slot(t), TGFX_HEAP_GPU, im->bytes);
+    return 1;
+}
+
+TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash) {
+    const int evictable = g_tgfx_tex_evictable;
+    TGfxTex h2;
+    g_tgfx_tex_evictable = 0;
+    if (!s_inited) tgfx_init();
+    h2 = tgfx_tex_lookup(content_hash);
+    if (h2 != TGFX_NULL) {
+        /* An evicted HD image: re-upload into its slot, like the hydrate branch of tgfx_tex_create. */
+        C3dTex *et = &s_textures[(int) h2 - 1];
+        if (et->perm_fail) return TGFX_NULL;
+        if (!evictable) tgfx_resid_set_class(TGFX_RK_TEX, (int) h2 - 1, TGFX_RC_PINNED);
+        tgfx_resid_use(TGFX_RK_TEX, (int) h2 - 1, C3D_TEXPOOL_NEXT);
+        if (!et->ok && im && im->data) {
+            int up = c3d_tex_upload_hd(et, im);
+            if (up < 0) { et->perm_fail = 1; return TGFX_NULL; }
+            if (up == 0) return TGFX_NULL;
+        }
+        if (tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) h2)) et->refs++;
+        return h2;
+    }
+    if (!im || !im->data || im->levels < 1) return TGFX_NULL;   /* NULL = name an existing hash only */
+    {
+        int id = -1, up;
+        C3dTex *t;
+        for (int i = 0; i < s_ntex; i++) if (!s_textures[i].used) { id = i; break; }
+        if (id < 0) {
+            if (s_ntex == s_captex) {
+                int nc = s_captex ? s_captex * 2 : 128;
+                C3dTex *nt;
+                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc)) { s_reg_fail++; return TGFX_NULL; }
+                nt = (C3dTex *) realloc(s_textures, nc * sizeof(C3dTex));
+                if (!nt) { s_reg_fail++; return TGFX_NULL; }
+                s_textures = nt; s_captex = nc;
+            }
+            id = s_ntex++;
+        }
+        t = &s_textures[id];
+        memset(t, 0, sizeof *t);
+        t->w = im->w; t->h = im->h; t->fmt = -1;   /* not an RGBA8 slot: the RGBA hydrate path rejects it */
+        t->hash = content_hash; t->used = 1; t->refs = 1;
+        tgfx_resid_track(TGFX_RK_TEX, id, evictable ? TGFX_RC_EVICTABLE : TGFX_RC_PINNED);
+        tgfx_resid_use(TGFX_RK_TEX, id, C3D_TEXPOOL_NEXT);
+        up = c3d_tex_upload_hd(t, im);
+        if (up <= 0) {                     /* no slot without an image: the caller draws the N64 texture */
+            tgfx_resid_untrack(TGFX_RK_TEX, id);
+            memset(t, 0, sizeof *t);
+            return TGFX_NULL;
+        }
+        if (!tgfx_hidx_insert(&s_texidx, id, content_hash)) s_texidx_bad = 1;
+        tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) (id + 1));
+        return (TGfxTex) (id + 1);
+    }
+}
+
 /* 3DS-4: the GPU texture behind a HAL handle, for the RECORD/REPLAY queue. Returned as `void *`
  * because this file is C and gfx_citro3d.cpp is C++ (the extern is `const void *` there); the
  * object is a C3D_Tex and only that TU dereferences it. Returns 0 when the handle has no GPU image
@@ -349,6 +432,13 @@ uint64_t tgfx_tex_hash(TGfxTex t) {
 uint64_t tgfx_mesh_hash(TGfxMesh m) {
     int i = (int) m - 1;
     return (i >= 0 && i < s_nmesh && s_meshes[i].used) ? s_meshes[i].hash : 0;
+}
+/* Drop a texture's image now (the HD option switch, an HD image replacing an N64 one): the eviction the pool
+ * makes under pressure, so an image a queued draw still names waits on the retire list. */
+void tgfx_tex_evict(TGfxTex t) {
+    int i = (int) t - 1;
+    if (i < 0 || i >= s_ntex || !s_textures[i].used || !s_textures[i].ok) return;
+    c3d_texpool_evict_one(&s_textures[i]);
 }
 void tgfx_tex_release(TGfxTex t) {
     int i = (int)t - 1;

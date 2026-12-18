@@ -170,6 +170,7 @@ typedef struct {
     uint32_t held;       /* == s_tex_hold while the frame owner already holds it (c3d_tex_hold) */
     int     pw, ph;
     float   us, vs;
+    int     bw, bh;   /* texel grid of the half-texel uv bias: pw/ph, or the N64 size an HD image replaces */
 } C3dTex;
 
 static unsigned s_reg_fail;   /* creates refused because the texture or mesh registry could not grow */
@@ -310,16 +311,18 @@ static void c3d_texpool_stress_touch(C3dTex *t) {
     c3d_texpool_drop(t);
 }
 #endif
-/* C3D_TexInit, evicting least-recently-used images until the allocation succeeds. */
-static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, size_t need) {
+/* C3D_TexInit (with `max_level` mip levels below the base), evicting least-recently-used images until the
+ * allocation succeeds. */
+static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, int max_level, size_t need) {
+    const C3D_TexInitParams p = { (u16) pw, (u16) ph, (u8) max_level, fmt, GPU_TEX_2D, false };
     const int *c;
     int n, k;
-    if (C3D_TexInit(tex, (u16) pw, (u16) ph, fmt)) return 1;
+    if (C3D_TexInitWithParams(tex, NULL, p)) return 1;
     n = tgfx_resid_lru(TGFX_RK_TEX, TGFX_HEAP_GPU, C3D_TEXPOOL_MIN_AGE, &c);
     for (k = 0; k < n; k++) {
         c3d_texpool_evict_slot(c[k]);
         s_texpool_ev_oom++;
-        if ((size_t) linearSpaceFree() >= need && C3D_TexInit(tex, (u16) pw, (u16) ph, fmt)) return 1;
+        if ((size_t) linearSpaceFree() >= need && C3D_TexInitWithParams(tex, NULL, p)) return 1;
     }
     return 0;
 }

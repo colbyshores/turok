@@ -332,6 +332,7 @@ int main(int argc, char **argv)
 #endif
       turokGfxInit(_gw, _gh); }
     BL("main: turokGfxInit done");
+    { extern void turokHdInit(void); turokHdInit(); }   /* HD texture pack, if installed (after config + RomFS) */
 
     if (setjmp(g_escape) == 0) {
         /* boot() = CEngineApp__Boot (OS/app init). idle() is skipped: on the N64 the idle thread

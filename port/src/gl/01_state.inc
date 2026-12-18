@@ -13,7 +13,11 @@ typedef struct { GLuint vbo, ibo; GLsizei index_count; uint64_t hash; int used;
                  uint16_t   *indices; int nindices; } GlMesh;
 typedef struct { GLuint tex; int w, h; uint64_t hash; int used; int refs;
                  /* decoded texel-alpha range (read by the dynamic-draw log) */
-                 int amin, amax; } GlTex;
+                 int amin, amax;
+                 /* HD pack image: its own mip chain, always sampled with it; the half-texel bias stays on the
+                  * grid of the N64 texture it replaces (bw x bh; w x h for every other texture). */
+                 int hd, bw, bh;
+                 int gone;   /* image dropped by tgfx_tex_evict: not alive until a create re-uploads it */ } GlTex;
 
 static GlMesh *s_meshes; static int s_nmesh, s_capmesh;
 static GlTex  *s_textures; static int s_ntex, s_captex;
