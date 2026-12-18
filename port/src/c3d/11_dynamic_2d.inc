@@ -300,7 +300,10 @@ static void c3d_stage_frame_clear_bands(void)
     memcpy(sv_vp, s_vp, sizeof sv_vp);
     memcpy(sv_sc, s_sc, sizeof sv_sc);
     s_dp_test = 0; s_dp_write = 0; s_cycle_2cyc = 0;   /* a fill rect is 1-cycle, like the reference */
-    s_vp[0] = 0; s_vp[1] = 0; s_vp[2] = TGFX_SCREEN_WD; s_vp[3] = TGFX_SCREEN_HT;
+    /* The whole panel: a zero rect is c3d_dyn_submit's / applyViewport's full-panel default. s_vp is in
+     * the panel's logical 400x240 units, not N64 screen units, so a 320x240 rect here filled only 320 of
+     * the 400 columns and a cinematic showed a bar of black clear beside the fog (test_c3d_band_viewport). */
+    s_vp[0] = s_vp[1] = s_vp[2] = s_vp[3] = 0;
     s_sc[0] = s_sc[1] = s_sc[2] = s_sc[3] = 0;
     tgfx_2d_begin(TGFX_SCREEN_WD, TGFX_SCREEN_HT);
     for (i = 0; i < s_fcbandn; i++) {
