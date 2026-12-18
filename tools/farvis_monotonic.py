@@ -13,10 +13,10 @@ of reach for a frame or two for reasons that are not distance (the far store bui
 only the vanish fails. The census ignores occlusion, so this is about the decision to draw, not about pixels.
 
 The far budgets (tengine.h FARVIS_*) keep their candidates nearest first (tengine.c CEngineApp__FarListSlot), and
-the census line names where each one cut this frame: tstaticcut (FARVIS_TSTATIC_MAX, translucent statics the
-gameplay list did not take), tsimplecut (FARVIS_TSIMPLE_MAX), stillcut (FARVIS_STILL_MAX, opaque far still actors
-and devices) and tstillcut (FARVIS_TSTILL_MAX, translucent ones). A miss at or past its class's cut is the policy
-working (the farthest is what a full budget leaves out) and is counted as `budget`, not as a vanish. A far draw that
+the census line names where each one cut this frame: tstaticcut and tsimplecut (the far translucent scenery budget,
+FARVIS_FAR_DRAWS_MAX draws / FARVIS_FAR_VERTS_MAX vertices, spent on statics first, then simples) and stillcut
+(FARVIS_STILL_MAX, opaque far still actors and devices). A miss at or past its class's cut is the policy working (the
+farthest is what a full budget leaves out) and is counted as `budget`, not as a vanish. A far draw that
 is waiting for its blocks (the far store builds one a frame) is counted as `waiting`, and fails only if it waits more
 than PENDING_MAX presents in a row (store thrash). Anything else
 that misses fails the gate, whatever its class. Objects the fog hides completely (CEngineApp__FarFoggedOut) are not
@@ -37,12 +37,14 @@ SCENES = [
     ("w4000-start",     4000, "287,1514,-10353,287,1514,-7353,3.14159,0,40,240"),
 ]
 DRAWDISTS = (2, 3)
-HEAD = re.compile(r"^\[farvis\] f(\d+) .* tstaticcut=(-?\d+) tsimplecut=(-?\d+) stillcut=(-?\d+) tstillcut=(-?\d+) :")
+HEAD = re.compile(r"^\[farvis\] f(\d+) .* tstaticcut=(-?\d+) tsimplecut=(-?\d+) stillcut=(-?\d+) :")
 ENTRY = re.compile(r" ([STpPAB])(-?\d+)@(-?\d+),(-?\d+),(-?\d+):(\d+):([012])")
 PENDING_MAX = 15    # presents a far draw may wait for its blocks (the far store builds one a frame) before it fails
 # the budget (tengine.h FARVIS_*) a class's far draws go through, as an index into the census line's cuts:
-# T -> FARVIS_TSTATIC_MAX, P -> FARVIS_TSIMPLE_MAX, A -> FARVIS_STILL_MAX, B -> FARVIS_TSTILL_MAX
-CUT = {"T": 0, "P": 1, "A": 2, "B": 3}
+# T, P -> the far translucent scenery budget (FARVIS_FAR_DRAWS_MAX / FARVIS_FAR_VERTS_MAX, statics first, then simples),
+# A -> FARVIS_STILL_MAX. B (translucent actors and devices) is NOT covered by the far draws: they keep the gameplay
+# distance (cost: a far still skeletal draw), so for B only a vanish fails.
+CUT = {"T": 0, "P": 1, "A": 2}
 
 
 def census(binary, warp, path, dd, tmp):
@@ -60,7 +62,7 @@ def census(binary, warp, path, dd, tmp):
     for line in out.decode("latin-1").splitlines():
         m = HEAD.match(line)
         if m and f0 + 2 <= int(m.group(1)) <= f1:
-            cuts = tuple(int(m.group(i)) for i in (2, 3, 4, 5))
+            cuts = tuple(int(m.group(i)) for i in (2, 3, 4))
             frames.append((cuts, {(k, int(ot), int(x), int(y), int(z)): (int(d), int(d1))
                                   for k, ot, x, y, z, d, d1 in ENTRY.findall(line)}))
     return frames

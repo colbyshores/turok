@@ -1399,7 +1399,12 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 						// draw static instance
 
 						// draw shadow ?
+#ifdef PLATFORM_PORT
+						/* far band: no blob shadow, a small decal under the fog (it was 11% of a far river tile's draw) */
+						if ((pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SHADOW) && !s_bSimpleFarBand)
+#else
 						if (pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SHADOW)
+#endif
 							CGameSimpleInstance__DrawShadow(pThis, ppDLP);
 
 						// instance orientation
@@ -1685,15 +1690,12 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 		return ;
 
 #ifdef PLATFORM_PORT
-	if (!CART_PEEKING())	/* a cache-neutral far draw neither replays nor captures: its blocks may be the far store's */
+	if (CGeometry__RetainReplay(pThis, ppDLP, pCache, pceTextureSetsIndex))
 	{
-		if (CGeometry__RetainReplay(pThis, ppDLP, pCache, pceTextureSetsIndex))
-		{
-			FARVIS_MARK(pThis);
-			return ;
-		}
-		CGeometry__RetainBegin(pThis);
+		FARVIS_MARK(pThis);
+		return ;
 	}
+	CGeometry__RetainBegin(pThis);
 #endif
 
 	// make sure object index is current
@@ -4703,11 +4705,11 @@ BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *
  *
  * Game state is unchanged by construction: the caller keeps ANIM_INSTANCE_VISIBLE clear (it gates AI, collision
  * and the transparent-list order), steps no head tracking, shadow ramp or swoosh, and restores pmtDrawMtxs to
- * NULL (boss node damage reads it). Excluded: bosses (head tracking/node matrices are gameplay), actors in a special
- * mode (TRANS_FADE_OUT steps the fade and SetGone inside the draw) and actors hidden by AI_VISIBLE. A translucent actor
- * or device (most human enemies carry the flag) is not drawn here: its draw would request its geometry and textures
- * through the cart cache, which stock never did for it, and so change game state. It goes to the translucent far still
- * actors instead (CGameObjectInstance__FarStillConsider), drawn cache neutral.
+ * NULL (boss node damage reads it). Excluded: bosses (head tracking/node matrices are gameplay), translucent
+ * actors and devices (most human enemies carry the flag; their draw would request geometry and textures through the cart
+ * cache, which stock never did for them, and so change game state; they keep the gameplay distance, see the far
+ * visibility policy's NOT covered list in tengine.c), actors in a special mode (TRANS_FADE_OUT steps the fade and SetGone
+ * inside the draw) and actors hidden by AI_VISIBLE.
  *
  * The actor still has to be inside the anim rect (CScene__DrawInstances), so one beyond it is not drawn: it has
  * no animation (WentOutOfAnimBounds). An actor whose AI is not running is drawn frozen at its logic pose. The far
@@ -4718,12 +4720,7 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
 	extern CAnimationMtxs AnimationMtxs;
 	if (!CEngineApp__FarBand())
 		return FALSE;
-	if (CGameObjectInstance__HasTransparency(pThis))
-	{
-		CGameObjectInstance__FarStillConsider(pThis);
-		return FALSE;
-	}
-	if (pThis->m_pBoss || pThis->m_Mode != IDLE_MODE)
+	if (pThis->m_pBoss || CGameObjectInstance__HasTransparency(pThis) || pThis->m_Mode != IDLE_MODE)
 		return FALSE;
 	if (!(isDevice || (pThis->m_AI.m_dwStatusFlags2 & AI_VISIBLE)))
 		return FALSE;
@@ -4759,22 +4756,19 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
  * Devices (doors, lifts, moving blocks and pillars) are drawn the same way: one beyond the anim rect is not run, so
  * it is frozen and comes back in the pose it left in, the pose drawn here (with its root translation, as
  * CGameObjectInstance__Draw draws a device). Skipped (no known start pose, or a pose that is gameplay state): dead,
- * gone, regenerating or frozen actors, bosses, fading actors, actors hidden by AI_VISIBLE or killed
- * outside the view, actors with swoosh trails or a custom orientation callback, and everything during the
- * resurrect and pickup-key cinemas, and anything the fog hides (CEngineApp__FarFoggedOutCorners).
- * Translucent actors and devices (most human enemies) have their own list and budget (tengine.h FARVIS_TSTILL_*), also
- * nearest first; besides the ones beyond the anim rect they take the ones inside it that the gameplay view test left out
- * (CGameObjectInstance__InFarBand), drawn here still in their start pose. Both are drawn after the actors' loop, before
- * the sorted translucent pass, so out of depth order as stock draws a translucent actor when the transparent list is full.
- * At most FARVIS_STILL_MAX / FARVIS_TSTILL_MAX are drawn, nearest first; with more candidates than that, the farthest
- * drawn one changes as the distances reorder (it is at the far end of the fog, so that is not hysteresis-damped). */
+ * gone, regenerating or frozen actors, bosses, translucent or fading actors (a still skeletal draw is the most
+ * expensive far draw: on the Old 3DS the translucent human enemies cost ~5 ms a frame at 2x, so they keep the gameplay
+ * distance), actors hidden by AI_VISIBLE or killed outside the view, actors with swoosh trails or a custom orientation
+ * callback, everything during the resurrect and pickup-key cinemas, and anything the fog hides
+ * (CEngineApp__FarFoggedOutCorners). At most FARVIS_STILL_MAX are drawn, nearest first; with more candidates than that,
+ * the farthest drawn one changes as the distances reorder (it is at the far end of the fog, so that is not
+ * hysteresis-damped). */
 typedef struct { CGameObjectInstance *pInst; float d2; } CFarStill;
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-float						g_fvFarStillCut[2] = { -1.0f, -1.0f };
+float						g_fvFarStillCut = -1.0f;
 #endif
-static CFarStill			s_aFarStill[FARVIS_STILL_CANDIDATES], s_aFarTStill[FARVIS_TSTILL_CANDIDATES];
-static int					s_nFarStill, s_nFarTStill;
-static BOOL					s_bFarStillOpen;		/* between FarStillBegin and FarStillDraw */
+static CFarStill			s_aFarStill[FARVIS_STILL_CANDIDATES];
+static int					s_nFarStill;
 
 /* TRUE when every texture set the draw will use is at hand (resident, or in the far store, which builds one block
  * a frame): for each node, the part CGameObjectInstance__DrawNodePart picks. Peek only. */
@@ -4783,7 +4777,7 @@ static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThi
 	int		cNode, nNodes = CIndexedSet__GetBlockCount(pisNodes);
 
 	for (cNode=0; cNode<nNodes; cNode++)
-		if (!CGeometry__PartTexturesAtHand(pisNodes, cNode, CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), cNode), GetCache()))
+		if (!CGeometry__PartTexturesAtHand(pisNodes, cNode, CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), cNode), GetCache(), NULL))
 		{
 			FARVIS_PENDING(pThis);
 			return FALSE;
@@ -4892,25 +4886,23 @@ BOOL CGameObjectInstance__FarStillBegin(void)
 {
 	CEngineApp	*pApp = GetApp();
 
-	s_nFarStill = s_nFarTStill = 0;
-	FARVIS_DIAG(g_fvFarStillCut[0] = g_fvFarStillCut[1] = -1.0f);
-	s_bFarStillOpen = CEngineApp__FarBand() && (pApp->m_Camera.m_Mode != CAMERA_CINEMA_TUROK_RESURRECT_MODE);
-	return s_bFarStillOpen;
+	s_nFarStill = 0;
+	FARVIS_DIAG(g_fvFarStillCut = -1.0f);
+	return CEngineApp__FarBand() && (pApp->m_Camera.m_Mode != CAMERA_CINEMA_TUROK_RESURRECT_MODE);
 }
 
-/* An active actor CScene__DrawInstances left undrawn beyond the anim rect (no animation), or a translucent one the
- * gameplay view test left out inside it: keep it if it is in a plain, alive state and its collision box overlaps the
- * visual frustum short of full fog, in its list (opaque or translucent), sorted nearest first (ties: list order). */
+/* An active actor CScene__DrawInstances left undrawn beyond the anim rect (no animation): keep it if it is in a plain,
+ * alive, opaque state and its collision box overlaps the visual frustum short of full fog, sorted nearest first (ties:
+ * list order). */
 void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 {
 	CEngineApp	*pApp = GetApp();
 	CVector3	vCorners[8], *pPos;
 	float		r, h, dx, dz, d2;
 	int			c;
-	BOOL		transp = CGameObjectInstance__HasTransparency(pInst) != 0;
 
-	if (		!s_bFarStillOpen || !pInst->m_nAnims
-			||	CGameObjectInstance__IsGone(pInst)
+	if (		!pInst->m_nAnims
+			||	CGameObjectInstance__IsGone(pInst) || CGameObjectInstance__HasTransparency(pInst)
 			||	pInst->m_pBoss || pInst->m_Mode != IDLE_MODE || pInst->m_ActiveSwooshes || pInst->m_pCalculateOrientation
 			||	(		pInst->ah.ih.m_pEA && (pInst->ah.ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA)
 					&&	(pApp->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) ) )
@@ -4959,50 +4951,26 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 	dx = pPos->x - pApp->m_vTCorners[0].x;
 	dz = pPos->z - pApp->m_vTCorners[0].z;
 	d2 = dx*dx + dz*dz;
-	if (transp)
+	c = CEngineApp__FarListSlot(s_aFarStill, sizeof(CFarStill), offsetof(CFarStill, d2), &s_nFarStill, FARVIS_STILL_CANDIDATES, d2);
+	if (c >= 0)
 	{
-		c = CEngineApp__FarListSlot(s_aFarTStill, sizeof(CFarStill), offsetof(CFarStill, d2), &s_nFarTStill, FARVIS_TSTILL_CANDIDATES, d2);
-		if (c >= 0)
-		{
-			s_aFarTStill[c].pInst = pInst;
-			s_aFarTStill[c].d2 = d2;
-		}
-	}
-	else
-	{
-		c = CEngineApp__FarListSlot(s_aFarStill, sizeof(CFarStill), offsetof(CFarStill, d2), &s_nFarStill, FARVIS_STILL_CANDIDATES, d2);
-		if (c >= 0)
-		{
-			s_aFarStill[c].pInst = pInst;
-			s_aFarStill[c].d2 = d2;
-		}
+		s_aFarStill[c].pInst = pInst;
+		s_aFarStill[c].d2 = d2;
 	}
 }
 
-/* Draw up to nMax of a far still list's candidates, nearest first. */
-static void CGameObjectInstance__FarStillDrawList(CFarStill *pList, int n, int nMax, float *pfCut, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
+/* After CScene__DrawInstances' loop: draw up to FARVIS_STILL_MAX candidates, nearest first. */
+void CGameObjectInstance__FarStillDraw(Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
 {
 	int		c, nDrawn;
 
-	for (c=0, nDrawn=0; c<n && nDrawn<nMax; c++)
-		if (CGameObjectInstance__DrawStill(pList[c].pInst, ppDLP, pceTextureSetsIndex))
-			nDrawn++;
-	FARVIS_DIAG(if (c < n) *pfCut = pList[c-1].d2);
-	(void) pfCut;
-}
-
-/* After CScene__DrawInstances' loop: the opaque and the translucent far still actors, each within its budget. */
-void CGameObjectInstance__FarStillDraw(Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
-{
-	float	*pfCut = NULL;
-
-	s_bFarStillOpen = FALSE;
-	if (!s_nFarStill && !s_nFarTStill)
+	if (!s_nFarStill)
 		return;
 	fx_mode = FXMODE_NONE;
-	FARVIS_DIAG(pfCut = g_fvFarStillCut);
-	CGameObjectInstance__FarStillDrawList(s_aFarStill, s_nFarStill, FARVIS_STILL_MAX, pfCut, ppDLP, pceTextureSetsIndex);
-	CGameObjectInstance__FarStillDrawList(s_aFarTStill, s_nFarTStill, FARVIS_TSTILL_MAX, pfCut ? pfCut + 1 : NULL, ppDLP, pceTextureSetsIndex);
+	for (c=0, nDrawn=0; c<s_nFarStill && nDrawn<FARVIS_STILL_MAX; c++)
+		if (CGameObjectInstance__DrawStill(s_aFarStill[c].pInst, ppDLP, pceTextureSetsIndex))
+			nDrawn++;
+	FARVIS_DIAG(if (c < s_nFarStill) g_fvFarStillCut = s_aFarStill[c-1].d2);
 }
 #endif
 

@@ -417,8 +417,9 @@ void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 void		CGeometry__RetainBegin(CGameStaticInstance *pThis);
 void		CGeometry__RetainEnd(CGameStaticInstance *pThis);
-BOOL		CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache);
-BOOL		CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex);
+BOOL		CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache, int *pnVerts);
+BOOL		CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex,
+								 int *pnVerts);
 #endif
 void		CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCache, BOOL ConstantRateFrame);
 
