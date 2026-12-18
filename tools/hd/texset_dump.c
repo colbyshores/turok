@@ -10,7 +10,8 @@
  * usage: texset_dump <baserom.us.v12.z64> <outdir>
  *   writes <outdir>/index.tsv (one row per set) and, per animation frame f of each set, the texture
  *   the engine draws for it — bitmap f % nbitmaps with palette f % npalettes — as
- *   <outdir>/SSSS_BB_PP.rgba (w*h*4 RGBA8). */
+ *   <outdir>/SSSS_BB_PP.rgba (w*h*4 RGBA8), and cart_id.txt: the CRC-32 of the texture-set index (the pack's
+ *   cart fingerprint). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +82,17 @@ static void version_swap(int fmt, BYTE *pals)
 	}
 }
 
+/* zlib's CRC-32; names the cart's texture-set list so a pack cannot be applied to another cart. */
+static uint32_t crc32_bytes(const BYTE *p, size_t n)
+{
+	uint32_t c = 0xFFFFFFFFu;
+	size_t i;
+	int k;
+	for (i = 0; i < n; i++)
+		for (c ^= p[i], k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+	return ~c;
+}
+
 static int write_file(const char *path, const void *p, size_t n)
 {
 	FILE *f = fopen(path, "wb");
@@ -106,6 +118,13 @@ int main(int argc, char **argv)
 	if (is_count(blob) != 11) { fprintf(stderr, "cart root count %u != 11\n", is_count(blob)); return 1; }
 	tsIndex = blob + is_off(blob, 3);              /* CART_ROOT_isTextureSets */
 	nsets = is_count(tsIndex);
+	{	/* the index as the runtime receives it (scene.c CScene__TextureSetsIndexReceived): count + offsets */
+		FILE *cf;
+		snprintf(path, sizeof path, "%s/cart_id.txt", argv[2]);
+		cf = fopen(path, "w");
+		if (!cf || fprintf(cf, "%08x\n", crc32_bytes(tsIndex, 4 + 4 * ((size_t) nsets + 1))) < 0 || fclose(cf) != 0)
+			{ perror(path); return 1; }
+	}
 	snprintf(path, sizeof path, "%s/index.tsv", argv[2]);
 	idx = fopen(path, "w");
 	if (!idx) { perror(path); return 1; }
