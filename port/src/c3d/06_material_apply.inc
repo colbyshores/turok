@@ -214,7 +214,7 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
      * plan could compare against two different spaces depending on what preceded it. Same dedup discipline
      * as the rest: re-issuing an identical register write is the documented PICA hazard. */
     if (!s_st.valid || s_st.dzoff != p->depth_zoff) {
-        C3D_DepthMap(true, 1.0f, p->depth_zoff);
+        C3D_DepthMap(true, -1.0f, p->depth_zoff);   /* reversed: -z/w + zoff (05_combiner_plan.inc) */
         s_st.dzoff = p->depth_zoff;
         s_wr_state++;
     }

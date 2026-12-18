@@ -139,7 +139,8 @@ typedef struct {
      * replay must be pure playback. `depth_zoff` is the Fast3D map offset (1.0, and 1.0-0.0015 for a
      * ZMODE_DEC decal's near-bias, gfx_citro3d.cpp:2625) — carried here so the native arm programs the
      * depth MAP it depends on instead of inheriting whatever the last Fast3D draw or the mid-frame clear
-     * quad left behind (the clear quad leaves `(0, 1)`, gfx_citro3d.cpp:3088). */
+     * quad left behind (the clear quad leaves `(0, 1)`, gfx_citro3d.cpp:3088). The map is now reversed
+     * (near 1, far 0): the compare is GREATER / GEQUAL and `depth_zoff` 0, or +0.0015 for a decal. */
     int depth_func;
     float depth_zoff;
     /* ★ 3DS-5(c) — PICA ZERO-COVERAGE DISCARD: a rule about SILICON, not about the frame.
@@ -533,9 +534,17 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * LESS, a translucent overlay at the same depth as its surface (the key-intro dust
      * over the temple stone) was rejected on the tie and the surface read as a black
      * rectangle; LEQUAL keeps the first fragment, as the reference does. */
+    /* The depth map is REVERSED: stored = -z/w + depth_zoff, near 1, far 0, buffer cleared to 0
+     * (gfx_citro3d.cpp end_frame), so LESS/LEQUAL above become GREATER/GEQUAL. The old map `z/w + 1`
+     * orders the same in exact arithmetic, but the PICA keeps depth in f24 (16 mantissa bits), and
+     * adding 1 put distant fragments on a 2^-17 grid near 1.0 (~128 steps of the 24-bit buffer):
+     * ~0.5 world units at 800 units and ~5 at 3000 with near 4 and the 2x/4x draw distance, so
+     * surfaces that close stored the same depth and z-fought on the 3DS only. -z/w keeps the f24's
+     * relative precision near 0, where distant fragments are. tools/test_pica_depth_map.py models it.
+     * (vault: 30-architecture/patterns/mdk-original-paint-order-and-pica-reversed-depth.md) */
     p->depth_func = !dp_cmp ? (int) GPU_ALWAYS
                   : (dp_srcprim || dp_zmode == TGFX_ZMODE_DEC || dp_zmode == TGFX_ZMODE_INTER)
-                      ? (int) GPU_LEQUAL : (int) GPU_LESS;
+                      ? (int) GPU_GEQUAL : (int) GPU_GREATER;
     /* The Fast3D arm's decal near-bias (gfx_citro3d.cpp:2796): a ZMODE_DEC draw gets a
      * 0.0015 window-depth pull so a coplanar decal (blob shadow, blood pool) does not sit at
      * exactly its surface's depth under LEQUAL and flicker per-pixel as the camera moves.
@@ -545,7 +554,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * terms at range, small up close; it is kept because it is the reference arm's own
      * mechanism and therefore the parity-correct one, cf. mdk-sdl ad997c4f, which chose
      * the distance-proportional pull where its oracle offered one.) */
-    p->depth_zoff = (dp_zmode == TGFX_ZMODE_DEC) ? 1.0f - 0.0015f : 1.0f;
+    p->depth_zoff = (dp_zmode == TGFX_ZMODE_DEC) ? 0.0015f : 0.0f;   /* reversed: nearer stores more */
     /* The GPU does not cull native draws. Fast3D culls in clip space on the CPU because the 3DS
      * transform does not preserve PICA's winding convention, and a GPU cull face with the wrong winding
      * removes the world's front faces. The material's CULL_BACK bit stays recorded (the PC arm consumes
