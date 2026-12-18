@@ -20,8 +20,9 @@
 #elif defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* PC: the draw-distance row (24px) plus the new PC rows (resolution + fullscreen + fps cap + controls +
  * gamepad, 12px each) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box and
- * tighten the header gap so every row stays on-screen (the last row lands at y=229). PC-only, so 3DS/N64
- * layout is byte-identical (the #else below). */
+ * tighten the header gap so every row stays on-screen (the last row lands at y=229; the textures row is paid
+ * for by 2px less between the six slider rows, OPTIONSBIG_SPACING). PC-only, so 3DS/N64 layout is
+ * byte-identical (the #else below). */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 24)
@@ -43,7 +44,11 @@
 
 // Position of menu selection
 
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#define OPTIONSBIG_SPACING		22		/* PC: room for the textures row (see OPTIONS_HEIGHT) */
+#else
 #define OPTIONSBIG_SPACING		24
+#endif
 #define OPTIONSMENU_SPACING	12
 
 #define OPTIONSLIGHT_SPACING		24
@@ -128,6 +133,22 @@ static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
 static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
 static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (default)
+static char	text_hdtex_on[]   = {"hd textures"};		// hdtex 1: the HD pack (port/src/common/08_hdtex.inc)
+static char	text_hdtex_off[]  = {"n64 textures"};		// hdtex 0 (default): the cart's own textures
+static char	text_hdtex_none[] = {"no hd pack"};			// hd_textures.pak is not installed: the row does nothing
+/* The texture row's label and its action (both menus). */
+static char *options_hdtex_label(void)
+{
+	extern int turokHdInstalled(void), turokHdEnabled(void);
+	return !turokHdInstalled() ? text_hdtex_none : turokHdEnabled() ? text_hdtex_on : text_hdtex_off;
+}
+static void options_hdtex_toggle(void)
+{
+	extern int turokHdInstalled(void), turokHdEnabled(void);
+	extern void turokHdSetEnabled(int on);
+	if (turokHdInstalled())
+		turokHdSetEnabled(!turokHdEnabled());
+}
 static int	s_DrawDistLatch = 0;	// LEFT/RIGHT step latch: one 0.5x step per press. FILE-SCOPE on purpose —
 										// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
 #endif
@@ -144,12 +165,13 @@ static char	text_recenter_off[] = {"hold view"};		// recenter_look 0: pitch stay
 static char	text_invert_on[]    = {"invert look"};		// invert_look 1 (default): push the look stick up = look down
 static char	text_invert_off[]   = {"normal look"};		// invert_look 0: push up = look up
 
-/* ── DISPLAY submenu (3D depth + bottom-screen backlight + 30 fps cap) ───────────────────────────────────
+/* ── DISPLAY submenu (3D depth + bottom-screen backlight + 30 fps cap + textures) ─────────────────────────
  * A sub-mode of the options screen (like the PC CONTROLS submenu): a single main-menu row "display" opens a
- * small box with four rows — 3D depth invert, 3D depth strength, bottom-screen backlight, 30 fps cap — plus
- * back. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth layout-corruption
- * gotcha). All four drive turok.cfg values applied LIVE (turok3dsRefreshStereo / turok3dsRefreshBottomBacklight;
- * the fps cap is read at every present), so a toggle takes effect immediately. LARGE_FONT = plain words +
+ * small box with five rows — 3D depth invert, 3D depth strength, bottom-screen backlight, 30 fps cap, N64/HD
+ * textures — plus back. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth
+ * layout-corruption gotcha). All five drive turok.cfg values applied LIVE (turok3dsRefreshStereo /
+ * turok3dsRefreshBottomBacklight; the fps cap is read at every present; turokHdSetEnabled re-selects every
+ * texture at its next draw), so a toggle takes effect immediately. LARGE_FONT = plain words +
  * digits only (no ':' / '-' / '.'). */
 static char	text_display[]      = {"display"};			// main-menu row -> the display submenu
 static char	text_stswap_off[]   = {"invert 3d off"};	// stereo_swap 0 (default): normal depth
@@ -167,10 +189,11 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_STRENGTH	(1)
 #define DISPLAY_ROW_BOTLIGHT	(2)
 #define DISPLAY_ROW_FPSCAP		(3)
-#define DISPLAY_ROW_BACK		(4)
-#define DISPLAY_ROWS			(5)
+#define DISPLAY_ROW_HDTEX		(4)
+#define DISPLAY_ROW_BACK		(5)
+#define DISPLAY_ROWS			(6)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(100)
+#define DISPLAY_HEIGHT			(116)
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -321,6 +344,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, s_res_label,			// String reassigned each Draw (multi-state text row)
 	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
 	OPTIONSMENU_SPACING, text_fpscap_off,		// 30 fps cap toggle; String reassigned each Draw
+	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
 #ifdef PLATFORM_3DS
@@ -614,11 +638,14 @@ INT32 COptions__Update(COptions *pThis)
 			}
 			case OPTIONS_FULLSCREEN:
 			case OPTIONS_FPSCAP:
+			case OPTIONS_HDTEX:
 			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
 				if (step && !s_ResLatch) {
 					s_ResLatch = 1;
 					if (pThis->m_Selection == OPTIONS_FPSCAP)
 						g_cfg_framecap30 ^= 1;
+					else if (pThis->m_Selection == OPTIONS_HDTEX)
+						options_hdtex_toggle();
 					else
 						options_toggle_fullscreen();
 				} else if (!step) {
@@ -656,6 +683,11 @@ INT32 COptions__Update(COptions *pThis)
 		else if (ReturnValue == OPTIONS_FPSCAP)		/* activate toggles the 30 fps cap (applies at the next present) */
 		{
 			g_cfg_framecap30 ^= 1 ;
+			ReturnValue = -1 ;
+		}
+		else if (ReturnValue == OPTIONS_HDTEX)		/* activate toggles N64 / HD textures (applies at the next draw) */
+		{
+			options_hdtex_toggle() ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_CONTROLS)	/* activate enters the key/mouse rebind submenu */
@@ -857,9 +889,9 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_3DS
 //------------------------------------------------------------------------
-// DISPLAY submenu (3D depth invert/strength + bottom-screen backlight + 30 fps cap) — a sub-mode of the options
-// screen. Every row activates (A) — 3D invert toggles, 3D depth cycles low->medium->high->max, bottom light and
-// the 30 fps cap toggle, back saves + returns. All applied LIVE. B (cancel) also backs out. Stereo is only
+// DISPLAY submenu (3D depth invert/strength + bottom-screen backlight + 30 fps cap + textures) — a sub-mode of
+// the options screen. Every row activates (A) — 3D invert toggles, 3D depth cycles low->medium->high->max, bottom
+// light, the 30 fps cap and the textures toggle, back saves + returns. All applied LIVE. B (cancel) also backs out. Stereo is only
 // visible on real HW.
 //------------------------------------------------------------------------
 static INT32 options_display_update(COptions *pThis)
@@ -890,6 +922,8 @@ static INT32 options_display_update(COptions *pThis)
 					g_cfg_bottom_backlight ^= 1 ; turok3dsRefreshBottomBacklight() ; break ;
 				case DISPLAY_ROW_FPSCAP:
 					g_cfg_framecap30 ^= 1 ; break ;
+				case DISPLAY_ROW_HDTEX:
+					options_hdtex_toggle() ; break ;
 				default: /* DISPLAY_ROW_BACK */
 					back = 1 ; break ;
 			}
@@ -940,6 +974,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_STRENGTH: line = str_lbl[display_strength_index()] ; break ;
 			case DISPLAY_ROW_BOTLIGHT: line = g_cfg_bottom_backlight ? text_botlight_on : text_botlight_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
+			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
 			default:                   line = text_back_row ; break ;
 		}
 
@@ -1204,6 +1239,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			options[OPTIONS_RESOLUTION].String = s_res_label ;
 			options[OPTIONS_FULLSCREEN].String = g_cfg_fullscreen ? text_fullscreen_on : text_fullscreen_off ;
 			options[OPTIONS_FPSCAP].String = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ;
+			options[OPTIONS_HDTEX].String = options_hdtex_label() ;
 #endif
 
 #ifdef PLATFORM_3DS
