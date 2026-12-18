@@ -3221,8 +3221,7 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 	float			x0, y0, x1f, y1f;
 	int				i;
 
-	tgfx_hud_ndc((float) x1, (float) y1, &x0, &y0);
-	tgfx_hud_ndc((float) x2, (float) y2, &x1f, &y1f);
+	tgfx_fill_rect_ndc((float) x1, (float) y1, (float) x2, (float) y2, &x0, &y0, &x1f, &y1f);
 
 	v[0].x = x0;  v[0].y = y0;  v[0].z = -1.0f; v[0].u = 0.0f; v[0].v = 0.0f;
 	v[1].x = x0;  v[1].y = y1f; v[1].z = -1.0f; v[1].u = 0.0f; v[1].v = 1.0f;

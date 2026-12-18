@@ -111,6 +111,13 @@ void gfx_end_frame(void)
     s_rapi->finish_render();
 }
 
+/* The render target, in the units every viewport/scissor rect is stored in (turok_gfx.h). */
+void tgfx_target_size(int *w, int *h)
+{
+    if (w) *w = (int) gfx_current_dimensions.width;
+    if (h) *h = (int) gfx_current_dimensions.height;
+}
+
 /* Viewport/scissor conversion: game space is 320x240, scaled to the current dimensions,
  * Y flipped. */
 static void tgfx_adjust_rect(int *x, int *y, int *w, int *h)

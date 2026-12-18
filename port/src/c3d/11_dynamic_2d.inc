@@ -7,7 +7,7 @@
  * pool) and replays through `tgfx_draw_dyn_mvp`. The shared dynamic submit (3DS-7c) lives below with
  * the transport it belongs to. */
 static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
-                           const float *mp, int is2d);
+                           const float *mp, int is2d, int screen_rect);
 
 /* ★ 3DS-7d (S11) — the automap's gspL3DEX segments.
  *
@@ -34,8 +34,10 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
 {
     /* The panel, not 320x240: this is the C3D backend, so the fallback (a mask without S4, whose
      * tgfx_set_viewport feed is what supplies s_vp) is the DEVICE resolution the interpreter would use. */
-    const float vw = (s_vp[2] > 0) ? (float) s_vp[2] : 400.0f;
-    const float vh = (s_vp[3] > 0) ? (float) s_vp[3] : 240.0f;
+    int tw, th;
+    tgfx_target_size(&tw, &th);   /* an unfed viewport is the full target (turok_gfx.h) */
+    const float vw = (s_vp[2] > 0) ? (float) s_vp[2] : (float) tw;
+    const float vh = (s_vp[3] > 0) ? (float) s_vp[3] : (float) th;
     const float hw = vw * 0.5f, hh = vh * 0.5f;
     const float n64_px = (width_px > 0.0f) ? width_px : 1.5f;   /* gfx_sp_line3d's (1.5 + wd/2), wd == 0 */
     const float half_px = n64_px * 0.5f * (vh / 240.0f);
@@ -119,11 +121,22 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
  * stage the material plan and queue the caller's vertices as they are. The one place that decides the
  * viewport/clip rect and the queue flags, like the world mesh path.
  * `is2d` marks a screen-space draw: its vertices are already clip-space (so `mp` is the identity) and the
- * replay must use the MONO transform, not the eye's (TGFX3DS_NATF_2D). */
-static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
-                           const float *mp, int is2d)
+ * replay must use the MONO transform, not the eye's (TGFX3DS_NATF_2D). `screen_rect` marks a QUADS_NDC
+ * rect, which takes the full-panel viewport and only the scissor (turok_gfx.h, CLIP-RECT UNITS). */
+/* The clip rect a dynamic draw queues: the game's viewport + scissor (3DS-6 iter 132: a native draw must
+ * not fall back to the full panel when the RDP viewport/scissor is narrower), except that a screen-space
+ * rect and an unfed viewport take the full panel. A zero rect is applyViewport's full-panel default; the
+ * stored rects are in the panel's logical 400x240 units. */
+static const int *c3d_dyn_clip(int screen_rect, int vp[4])
 {
-    int mi, vpx, vpy, vpw, vph;
+    if (screen_rect || s_vp[2] <= 0 || s_vp[3] <= 0) { vp[0] = vp[1] = vp[2] = vp[3] = 0; }
+    else { vp[0] = s_vp[0]; vp[1] = s_vp[1]; vp[2] = s_vp[2]; vp[3] = s_vp[3]; }
+    return (s_sc[2] > 0 && s_sc[3] > 0) ? s_sc : NULL;
+}
+static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
+                           const float *mp, int is2d, int screen_rect)
+{
+    int mi, vp[4];
     const int *sc;
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
@@ -141,14 +154,10 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
           } }
         return;
     }
-    /* The game's own clip rect, identically to the world path (3DS-6 iter 132): a native draw must not
-     * fall back to the full panel when the RDP viewport/scissor is narrower. */
-    vpx = s_vp[0]; vpy = s_vp[1]; vpw = s_vp[2]; vph = s_vp[3];
-    sc = (s_sc[2] > 0 && s_sc[3] > 0) ? s_sc : NULL;
-    if (vpw <= 0 || vph <= 0) { vpx = vpy = vpw = vph = 0; }
+    sc = c3d_dyn_clip(screen_rect, vp);
     if (!gfx_citro3d_native_queue(v, TGFX3DS_VF_DYN, nv, mp, 0xFFFFFFFFu,
                                   TGFX3DS_NATF_WORLD | (is2d ? TGFX3DS_NATF_2D : 0u),
-                                  NULL, 1.0f, 1.0f, vpx, vpy, vpw, vph, sc, mi)) {
+                                  NULL, 1.0f, 1.0f, vp[0], vp[1], vp[2], vp[3], sc, mi)) {
         if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native dyn: QUEUE REJECTED (cmd/vbo budget)");
         return;
     }
@@ -187,7 +196,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         for (k = 0; k < 6; k++) six[k] = v[tri[k]];
         memset(id, 0, sizeof id);
         id[0] = id[5] = id[10] = id[15] = 1.0f;   /* column-major identity (the same either way up) */
-        c3d_dyn_submit(six, 6, mat, id, 1);
+        c3d_dyn_submit(six, 6, mat, id, 1, 1);
         return;
     }
     if (prim == TGFX_PRIM_LINES) {
@@ -213,7 +222,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         if (n < 3 || !mat) return;
         memset(id, 0, sizeof id);
         id[0] = id[5] = id[10] = id[15] = 1.0f;
-        c3d_dyn_submit(s_lnv, n, mat, id, 1);
+        c3d_dyn_submit(s_lnv, n, mat, id, 1, 0);
         return;
     }
     if (prim != TGFX_PRIM_TRIS) {
@@ -227,7 +236,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
           } }
         return;
     }
-    c3d_dyn_submit(v, nv, mat, mp, 0);
+    c3d_dyn_submit(v, nv, mat, mp, 0, 0);
 }
 
 /* ============================ 2D ============================ */
@@ -289,21 +298,17 @@ void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGf
  * depth from the interpreter's LIVE word (`s_dp_test`), which at frame-open still holds the PREVIOUS
  * frame's last draw — so depth is forced off here and restored. The band is opaque (alpha 255), so even
  * though PASS_CLD_SURF_2D leaves blending on, src_alpha*1 + dst*0 == the band colour exactly (a
- * mathematical no-op, not a coverage compromise). Viewport/scissor are likewise set full-screen/off and
- * restored, because c3d_dyn_submit records the clip rect from the STORED s_vp/s_sc. */
+ * mathematical no-op, not a coverage compromise). The band quads are screen-space rects, so they take the
+ * full-panel viewport by convention (c3d_dyn_clip); the scissor is still the stored one (stale at
+ * frame-open, e.g. last frame's letterbox band), so it is switched off and restored. */
 static void c3d_stage_frame_clear_bands(void)
 {
     int i;
     int sv_t = s_dp_test, sv_w = s_dp_write, sv_c = s_cycle_2cyc;
-    int sv_vp[4], sv_sc[4];
+    int sv_sc[4];
     if (!s_nat_ready || s_fcbandn <= 0) return;
-    memcpy(sv_vp, s_vp, sizeof sv_vp);
     memcpy(sv_sc, s_sc, sizeof sv_sc);
     s_dp_test = 0; s_dp_write = 0; s_cycle_2cyc = 0;   /* a fill rect is 1-cycle, like the reference */
-    /* The whole panel: a zero rect is c3d_dyn_submit's / applyViewport's full-panel default. s_vp is in
-     * the panel's logical 400x240 units, not N64 screen units, so a 320x240 rect here filled only 320 of
-     * the 400 columns and a cinematic showed a bar of black clear beside the fog (test_c3d_band_viewport). */
-    s_vp[0] = s_vp[1] = s_vp[2] = s_vp[3] = 0;
     s_sc[0] = s_sc[1] = s_sc[2] = s_sc[3] = 0;
     tgfx_2d_begin(TGFX_SCREEN_WD, TGFX_SCREEN_HT);
     for (i = 0; i < s_fcbandn; i++) {
@@ -319,7 +324,6 @@ static void c3d_stage_frame_clear_bands(void)
                      rgba, TGFX_RM_PASS_CLD_SURF_2D);
     }
     s_dp_test = sv_t; s_dp_write = sv_w; s_cycle_2cyc = sv_c;
-    memcpy(s_vp, sv_vp, sizeof sv_vp);
     memcpy(s_sc, sv_sc, sizeof sv_sc);
 }
 void tgfx_2d_end(void) { }
