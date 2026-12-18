@@ -772,6 +772,18 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 				pIns->ah.m_vVelocity.y = -6*SCALING_FACTOR*15;   /* match cinecam.c fall velocity */
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
+			/* PORT: a player killed off the ground (mid-jump, knocked up, on a ledge or a climbing wall)
+			 * and not in a cinematic drops here, as on the N64. The death cinematic and the keel-over that
+			 * end in CEngineApp__DoDeath -> CEngineApp__PlayerLostLife (next life or game over) start only
+			 * once he is on the ground (CCamera__CheckForTurokDeathCinematic and the dead branch below), so
+			 * without the drop he hangs dead in mid-air for good. Outside a cinematic the level and its
+			 * collision are the live ones the alive frames use, so the key-pickup cinematic crash the
+			 * skip above avoids does not apply. (vault: turok/findings/death-in-mid-air-never-lands) */
+			else if (!CCamera__InCinemaMode(pCamera))
+			{
+				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
+				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
+			}
 #endif
 			pThis->pLastCI = &ci_playerdead;
 		}
