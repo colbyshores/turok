@@ -21,6 +21,7 @@
 #   dettick                  tools/dettick_ab.sh (statehash stream and frames, warps 0/2000/6000)
 #   selftest                 TUROK_SELFTEST=cullexit,stagecull on both binaries
 #   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over
+#   farvis                   tools/farvis_monotonic.py on NEW: nothing in view vanishes mid-distance (split policy)
 #
 # Every gate runs. A gate that cannot run (no 3DS build, no base binary) is a FAIL, never a skip.
 # Logs: $CHECK_OUT (default a fresh /tmp/turok_check.XXXXXX), named after the gate.
@@ -130,8 +131,10 @@ if [ "$FULL" = 1 ]; then
 	fi
 	if [ -n "$NEW" ] && [ -x "$NEW" ]; then
 		run deathtest 'deathtest: PASS' env OUT="$OUT/deathtest" tools/deathtest_sweep.sh "$NEW"
+		run farvis 'farvis: PASS' python3 tools/farvis_monotonic.py "$NEW"
 	else
 		result FAIL deathtest "no binary for this tree"
+		result FAIL farvis "no binary for this tree"
 	fi
 fi
 

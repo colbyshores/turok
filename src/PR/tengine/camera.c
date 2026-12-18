@@ -3,6 +3,9 @@
 #include "cppu64.h"
 
 #include "tengine.h"
+#ifdef PLATFORM_PORT
+#include "turok_env.h"
+#endif
 #include "dlists.h"
 #include "scaling.h"
 #include "particle.h"
@@ -753,6 +756,31 @@ void CCamera__Update(CCamera *pThis)
 		ZPos = pEngine->m_ZPos ;
 		qGround =  pEngine->m_qGround ;
 	}
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	/* far visibility test (tools/test_farvis_monotonic.sh): TUROK_FARVIS_PATH moves the render and cull camera from
+	 * p0 to p1 over logic frames f0..f1, at a fixed yaw and pitch. Host only. */
+	{
+		extern int	sscanf(const char *, const char *, ...);
+		static int	s_n = -1;
+		static float	s_p[10];
+		float		u;
+		if (s_n < 0)
+		{
+			const char *e = turokEnv(TENV_FARVIS_PATH);
+			s_n = e ? sscanf(e, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &s_p[0], &s_p[1], &s_p[2], &s_p[3], &s_p[4], &s_p[5], &s_p[6], &s_p[7], &s_p[8], &s_p[9]) : 0;
+		}
+		if (s_n == 10 && !pThis->m_CinemaMode)
+		{
+			u = (game_frame_number <= s_p[8]) ? 0.0f : (game_frame_number >= s_p[9]) ? 1.0f : (game_frame_number - s_p[8])/(s_p[9] - s_p[8]);
+			XPos = s_p[0] + u*(s_p[3] - s_p[0]);
+			YPos = s_p[1] + u*(s_p[4] - s_p[1]);
+			ZPos = s_p[2] + u*(s_p[5] - s_p[2]);
+			RotY = s_p[6]; RotXOffset = s_p[7];
+			RotYOffset = RotZOffset = YPosOffset = 0;
+			CQuatern__Identity(&qGround);
+		}
+	}
+#endif
 
 	// Add tremor
 	RotXOffset += pThis->m_vTremor.x ;
