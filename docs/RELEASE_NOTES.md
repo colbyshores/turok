@@ -7,6 +7,10 @@ installs a newer release over an older one.
 
 ## 2.1.0 (2026-12-18)
 
+- CIA title version: FBI shows the installed CIA as 2.0.0, because makerom v0.19.0 ignores the minor field
+  (`-minor`, and the minor bits of `-ver`). Release 2.1.0 is still 2.1.0 (tag, archive.org). Installing it over 2.0.0
+  in FBI is fine.
+
 Rendering
 - Far visibility: distant translucent scenery (waterfalls, river tiles) no longer vanishes as you walk toward it
   and reappears closer; far translucent scenery is drawn nearest-first under a per-frame budget sized by measured
