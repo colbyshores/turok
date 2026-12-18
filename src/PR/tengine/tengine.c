@@ -3063,14 +3063,17 @@ void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 
 /* FAR VISIBILITY POLICY (split policy, draw distance above 1x): the one definition every render-only far draw reads.
  * The gameplay tests (view_volume, view_bounds_rect, anim_bounds_rect) stay stock and own anything they admit; the
- * far draws (scenery band statics and simples, the far translucent lists, actors in the far band, far still actors,
+ * far draws (scenery band statics and simples, the far translucent scenery, actors in the far band, far still actors,
  * particles, far emitters) admit what the gameplay tests left out, out to the visual far clip, the projection's far
- * plane, and no further than the depth where the fog is full (CEngineApp__FarFoggedOut): nothing is drawn that the
- * fog hides, and nothing before it is left out by distance. A far draw with a budget (tengine.h FARVIS_*) keeps its
- * candidates nearest first (CEngineApp__FarListSlot), so what a full budget leaves out is always the farthest, most
- * fogged one, and a closer object is never dropped for a farther one. The far draws added after the stock band
- * (translucent scenery the gameplay list did not take, translucent actors) run cache neutral (g_cartPeekOnly, the far
- * store), so the cart cache, and with it game state, never sees them. Each far path used to restate its own band test
+ * plane, and no further than the depth where the fog is all but full (CEngineApp__FarFoggedOut, FARVIS_FOG_OUT). A far
+ * draw with a budget (tengine.h FARVIS_*, sized from Old 3DS measurements) spends it nearest first
+ * (CEngineApp__FarListSlot), so what a full budget leaves out is always the farthest, most fogged one, and a closer
+ * object is never dropped for a farther one of its class. The far draws added after the stock band (translucent scenery
+ * the gameplay list did not take) run cache neutral (g_cartPeekOnly, the far store), so the cart cache, and with it
+ * game state, never sees them.
+ * NOT covered (they keep the gameplay distance): translucent actors and devices (most human enemies; a still skeletal
+ * far draw cost ~1.2 ms each on the Old 3DS), what a full budget leaves out (the farthest river tiles first), lens
+ * flares (screen space, no fog), the sky (1x by design). Each far path used to restate its own band test
  * and budget, and far translucent scenery that did not fit in what the gameplay transparent list left over was dropped
  * in walk order: a waterfall vanished in the middle of the band and came back near. tools/farvis_monotonic.py
  * (check.sh --full) fails on any object that does that. */

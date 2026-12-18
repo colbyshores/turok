@@ -2412,8 +2412,8 @@ void CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
 #ifdef PLATFORM_PORT
 /* TRUE when every texture set the part CGeometry__DrawPart would draw for node nNode uses is at hand (with g_cartPeekOnly set:
  * resident, or from the far store, which builds one block a frame). Same part index rule as DrawPart. Copies the section's
- * loader, so the section is left as it is. */
-BOOL CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache)
+ * loader, so the section is left as it is. Adds the part's mesh vertices to *pnVerts when it is given. */
+BOOL CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache, int *pnVerts)
 {
 	CIndexedSet		isNode, isParts, isPart, isSection;
 	CUnindexedSet	usPartIndices;
@@ -2444,6 +2444,11 @@ BOOL CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, 
 				textureLoader = pSection->m_TextureLoader;
 				atHand = CTextureLoader__RequestTextureSet(&textureLoader, pCache, "Geometry Texture (far)");
 			}
+			if (pnVerts && pSection->m_tgfxMesh)
+			{
+				const float	*pMin, *pMax;
+				*pnVerts += tgfx_mesh_bounds((TGfxMesh) pSection->m_tgfxMesh, &pMin, &pMax);
+			}
 			CIndexedSet__Destruct(&isSection);
 		}
 		CIndexedSet__Destruct(&isPart);
@@ -2456,8 +2461,10 @@ BOOL CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, 
 
 /* The far translucent scenery (scene.c CScene__DrawFarTransparentOne), with g_cartPeekOnly set: TRUE when the object index,
  * the geometry (at its lighting version) and the texture sets of node 0's part nPart are all at hand, so the draw that
- * follows is whole. Fetches into locals: the instance is not touched. */
-BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex)
+ * follows is whole, and adds the vertices it submits to *pnVerts when it is given. Fetches into locals: the instance is
+ * not touched. */
+BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex,
+								  int *pnVerts)
 {
 	CCacheEntry		*pceIndex = NULL;
 	CGeometry		geometry;
@@ -2478,7 +2485,7 @@ BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD d
 	{
 		CIndexedSet__ConstructFromRawData(&isGeometry, CCacheEntry__GetData(geometry.m_pceGeometry), FALSE);
 		CIndexedSet__ConstructFromRawData(&isNodes, CIndexedSet__GetBlock(&isGeometry, CART_GEOMETRY_isNodes), FALSE);
-		atHand = CGeometry__PartTexturesAtHand(&isNodes, 0, nPart, pCache);
+		atHand = CGeometry__PartTexturesAtHand(&isNodes, 0, nPart, pCache, pnVerts);
 		CIndexedSet__Destruct(&isNodes);
 		CIndexedSet__Destruct(&isGeometry);
 	}
