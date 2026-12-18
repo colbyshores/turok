@@ -5254,8 +5254,10 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 					pVert->v.flag = 0;
 
-					pVert->v.tc[0] = (short) ((sv[v].x + offsetX) * (16384.0f/((l+1)*farClip)));
-					pVert->v.tc[1] = (short) ((sv[v].z + offsetZ) * (16384.0f/((l+1)*farClip)));
+					/* These run past the 16-bit range (the negative wrap offset above moves them away from
+					 * zero) and rely on the conversion wrapping, which repeats the texture seamlessly. */
+					pVert->v.tc[0] = TUROK_F2S16((sv[v].x + offsetX) * (16384.0f/((l+1)*farClip)));
+					pVert->v.tc[1] = TUROK_F2S16((sv[v].z + offsetZ) * (16384.0f/((l+1)*farClip)));
 
 					if (v)
 					{
