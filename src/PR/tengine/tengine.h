@@ -688,11 +688,41 @@ void			CEngineApp__NewLife(CEngineApp *pThis) ;
 void			scSendCommand(OSSched *sc, OSScTask *pTask);
 
 #ifdef PLATFORM_PORT
-/* the far visibility policy (tengine.c) */
+/* THE FAR VISIBILITY POLICY (tengine.c CEngineApp__FarBand): the band, the visual frustum, the fog-out and the far
+ * budgets, read by every render-only far draw. Each budget keeps its candidates nearest first
+ * (CEngineApp__FarListSlot), so what a full one leaves out is always its farthest, most fogged candidate. Every far
+ * draw added after the stock band runs cache neutral (g_cartPeekOnly + the far store), so game state does not see it. */
+#define FARVIS_STILL_MAX			8		/* opaque far still actors and devices drawn a frame (skeletal draws) */
+#define FARVIS_STILL_CANDIDATES		24		/* their candidates; the spares stand in for ones whose data is not at hand */
+#define FARVIS_TSTILL_MAX			4		/* translucent far actors and devices (most human enemies) drawn a frame, still */
+#define FARVIS_TSTILL_CANDIDATES	12
+#define FARVIS_TSTATIC_MAX			16		/* far translucent statics the gameplay list does not take (waterfalls, water) */
+#define FARVIS_TSIMPLE_MAX			24		/* far translucent simples (the rivers' flowing-water tiles) */
+#define FARVIS_EMITTERS_MAX			12		/* far emitters (static events beyond the anim rect) */
+#define FARVIS_EMITTER_SPRITES_MAX	16		/* their billboards a frame */
+#define FARVIS_STORE_SLOTS			24		/* far store (cart.c): blocks built outside the cart cache for the far draws */
+#define FARVIS_STORE_BYTES			(512*1024)
+#define FARVIS_STOCK_TRANSP_ROOM	40		/* far translucent statics the gameplay transparent list takes, as before (64 less
+										 * 24 kept for actors). That list orders the translucent actors' AI and its draws
+										 * touch the cart cache, so it stays as it was: this picks the path, not whether */
+#define FARVIS_FOG_OUT				254.5f	/* fog factor (of 255) from which an object is fully fogged and not drawn */
 BOOL			CEngineApp__FarBand(void);
 BOOL			CEngineApp__FarVisibleBounds(CROMBounds *pBounds);
 BOOL			CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorners);
+BOOL			CEngineApp__FarFoggedOut(CROMBounds *pBounds);
+BOOL			CEngineApp__FarFoggedOutCorners(int nPts, CVector3 *pCorners);
 int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, int cap, float d2);
+#endif
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSUS record: 1 drew, 2 waiting for its data (scene.c) */
+extern float	g_fvFarStillCut[2];	/* census: the d2 past which the far still budgets (opaque, translucent) left actors out, -1 none */
+#define		FARVIS_MARK(pInst)	CScene__FarVisMark(pInst, 1)
+#define		FARVIS_PENDING(pInst)	CScene__FarVisMark(pInst, 2)	/* a far draw whose blocks are not at hand yet (far store) */
+#define		FARVIS_DIAG(stmt)	do { stmt; } while (0)
+#else
+#define		FARVIS_MARK(pInst)	((void) 0)
+#define		FARVIS_PENDING(pInst)	((void) 0)
+#define		FARVIS_DIAG(stmt)	do { } while (0)
 #endif
 
 /////////////////////////////////////////////////////////////////////////////

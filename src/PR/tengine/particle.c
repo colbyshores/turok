@@ -1851,11 +1851,9 @@ static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache
  * cart image (CART_ROM_BYTES: the object index and the static events are raw blocks), so the cache is not asked for
  * them, and the texture set is only PEEKED (g_cartPeekOnly, see CGameObjectInstance__DrawStill): the resident one, or else
  * the far store's (cart.c CCartCache__FarStoreBlock), so a flame that has not been near yet still draws.
- * Nearest emitters first, at most FAREMIT_MAX_EMITTERS of them and FAREMIT_MAX_SPRITES billboards a frame.
+ * Nearest emitters first, at most FARVIS_EMITTERS_MAX of them and FARVIS_EMITTER_SPRITES_MAX billboards a frame.
  * The emitters are copied when the scenery band finds them (CParticleSystem__FarEmitterConsider) because a static
  * lives in its grid section's cache block, and they are drawn after the live particles, in the same state. */
-#define FAREMIT_MAX_EMITTERS	12		/* emitters per frame, nearest first */
-#define FAREMIT_MAX_SPRITES	16		/* billboards per frame: one quad each */
 
 typedef struct
 {
@@ -1869,7 +1867,7 @@ static struct
 {
 	DWORD			frame;		/* frame_number the list was collected on */
 	int				n;
-	CFarEmitter		a[FAREMIT_MAX_EMITTERS];
+	CFarEmitter		a[FARVIS_EMITTERS_MAX];
 	float			clock;		/* particle time, as a live particle's m_cFrame advances (CParticleSystem__DrawFarEmitters) */
 } s_farEmit;
 
@@ -1899,7 +1897,7 @@ static int CParticle__StaticEventType(int nEvent)
 }
 
 /* Called by the scenery band of CScene__DrawEnvironment for an active static with events that is in the visual
- * frustum but outside the anim rect. Keeps the nearest FAREMIT_MAX_EMITTERS of the frame. */
+ * frustum but outside the anim rect. Keeps the nearest FARVIS_EMITTERS_MAX of the frame. */
 void CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat)
 {
 	CVector3	*pvEye = &GetApp()->m_vTCorners[0];
@@ -1914,7 +1912,7 @@ void CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat)
 	dx = 0.5f*(pStat->m_Bounds.m_vMin.x + pStat->m_Bounds.m_vMax.x) - pvEye->x;
 	dz = 0.5f*(pStat->m_Bounds.m_vMin.z + pStat->m_Bounds.m_vMax.z) - pvEye->z;
 	d2 = dx*dx + dz*dz;
-	c = CEngineApp__FarListSlot(s_farEmit.a, sizeof(CFarEmitter), offsetof(CFarEmitter, d2), &s_farEmit.n, FAREMIT_MAX_EMITTERS, d2);
+	c = CEngineApp__FarListSlot(s_farEmit.a, sizeof(CFarEmitter), offsetof(CFarEmitter, d2), &s_farEmit.n, FARVIS_EMITTERS_MAX, d2);
 	if (c < 0)
 		return;
 	s_farEmit.a[c].rpObjectIndex = pStat->m_rpObjectIndexAddress;
@@ -2062,7 +2060,7 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 	rpTextureSets = CCacheEntry__GetRequestedAddress(pThis->m_pceTextureSetsIndex);
 
 	g_cartPeekOnly = TRUE;
-	for (cEmitter=0; cEmitter<s_farEmit.n && nSprites<FAREMIT_MAX_SPRITES; cEmitter++)
+	for (cEmitter=0; cEmitter<s_farEmit.n && nSprites<FARVIS_EMITTER_SPRITES_MAX; cEmitter++)
 	{
 		pFar = &s_farEmit.a[cEmitter];
 		CIndexedSet__ConstructFromRawData(&isObjectIndex, CART_ROM_BYTES(pFar->rpObjectIndex), FALSE);
@@ -2072,7 +2070,7 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 		nEvents = CUnindexedSet__GetBlockCount(&usEvents);
 		CMtxF__FromMtx(mfOrient, pFar->mOrientation);
 
-		for (cEvent=0; cEvent<nEvents && nSprites<FAREMIT_MAX_SPRITES; cEvent++)
+		for (cEvent=0; cEvent<nEvents && nSprites<FARVIS_EMITTER_SPRITES_MAX; cEvent++)
 		{
 			nType = CParticle__StaticEventType(ORDERBYTES(events[cEvent].m_nEvent));
 			if (nType < 0 || !BinaryRange(types, nEffects, nType, &first, &last))
@@ -2082,7 +2080,7 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 			vOffset.y = ORDERBYTES(events[cEvent].m_vOffset.y);
 			vOffset.z = ORDERBYTES(events[cEvent].m_vOffset.z);
 			CMtxF__VectorMult(mfOrient, &vOffset, &vWorld);
-			for (cEffect=first; cEffect<=last && nSprites<FAREMIT_MAX_SPRITES; cEffect++)
+			for (cEffect=first; cEffect<=last && nSprites<FARVIS_EMITTER_SPRITES_MAX; cEffect++)
 			{
 				if (!CParticle__BuildFar(&s_far, &effects[cEffect], nType, &isTextureSetsIndex, rpTextureSets, &vWorld, pFar->pRegion))
 					continue;

@@ -2409,6 +2409,83 @@ void CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
                             "Object Geometry");
 }
 
+#ifdef PLATFORM_PORT
+/* TRUE when every texture set the part CGeometry__DrawPart would draw for node nNode uses is at hand (with g_cartPeekOnly set:
+ * resident, or from the far store, which builds one block a frame). Same part index rule as DrawPart. Copies the section's
+ * loader, so the section is left as it is. */
+BOOL CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache)
+{
+	CIndexedSet		isNode, isParts, isPart, isSection;
+	CUnindexedSet	usPartIndices;
+	CGameSection	*pSection;
+	CTextureLoader	textureLoader;
+	DWORD			*partIndices;
+	int				nPartIndices, cSection, nSections;
+	BOOL			atHand = TRUE;
+
+	if (nPart < 0 || nNode >= CIndexedSet__GetBlockCount(pisNodes))
+		return TRUE;		/* DrawPart draws nothing */
+	CIndexedSet__ConstructFromRawData(&isNode, CIndexedSet__GetBlock(pisNodes, nNode), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usPartIndices, CIndexedSet__GetBlock(&isNode, CART_NODE_usPartIndices), FALSE);
+	nPartIndices = CUnindexedSet__GetBlockCount(&usPartIndices);
+	if (nPartIndices)
+	{
+		partIndices = (DWORD*) CUnindexedSet__GetBasePtr(&usPartIndices);
+		CIndexedSet__ConstructFromRawData(&isParts, CIndexedSet__GetBlock(&isNode, CART_NODE_isParts), FALSE);
+		CIndexedSet__ConstructFromRawData(&isPart, CIndexedSet__GetBlock(&isParts,
+				partIndices[((unsigned) nPart < (unsigned) nPartIndices) ? nPart : nPart % nPartIndices]), FALSE);
+		nSections = CIndexedSet__GetBlockCount(&isPart);
+		for (cSection=0; cSection<nSections && atHand; cSection++)
+		{
+			CIndexedSet__ConstructFromRawData(&isSection, CIndexedSet__GetBlock(&isPart, cSection), FALSE);
+			pSection = (CGameSection*) CIndexedSet__GetBlock(&isSection, 0);
+			if (pSection->m_TextureLoader.m_rpTextureSet)
+			{
+				textureLoader = pSection->m_TextureLoader;
+				atHand = CTextureLoader__RequestTextureSet(&textureLoader, pCache, "Geometry Texture (far)");
+			}
+			CIndexedSet__Destruct(&isSection);
+		}
+		CIndexedSet__Destruct(&isPart);
+		CIndexedSet__Destruct(&isParts);
+	}
+	CUnindexedSet__Destruct(&usPartIndices);
+	CIndexedSet__Destruct(&isNode);
+	return atHand;
+}
+
+/* The far translucent scenery (scene.c CScene__DrawFarTransparentOne), with g_cartPeekOnly set: TRUE when the object index,
+ * the geometry (at its lighting version) and the texture sets of node 0's part nPart are all at hand, so the draw that
+ * follows is whole. Fetches into locals: the instance is not touched. */
+BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex)
+{
+	CCacheEntry		*pceIndex = NULL;
+	CGeometry		geometry;
+	CIndexedSet		isIndex, isGeometry, isNodes;
+	ROMAddress		*rpGeometry;
+	DWORD			size;
+	BOOL			atHand = FALSE;
+
+	CCartCache__RequestBlock(pCache, NULL, NULL, NULL, &pceIndex, rpObjectIndex, IS_INDEX_SIZE(CART_GRAPHOBJ_nItems), "Static Object Index (far)");
+	if (!pceIndex)
+		return FALSE;
+	CIndexedSet__ConstructFromRawData(&isIndex, CCacheEntry__GetData(pceIndex), FALSE);
+	rpGeometry = CIndexedSet__GetROMAddressAndSize(&isIndex, rpObjectIndex, CART_GRAPHOBJ_isGeometry, &size);
+	CIndexedSet__Destruct(&isIndex);
+	memset(&geometry, 0, sizeof(geometry));
+	CGeometry__RequestBlock(&geometry, pCache, (ROMAddress*) ((DWORD) rpGeometry | dwVersion), size, pceTextureSetsIndex);
+	if (geometry.m_pceGeometry)
+	{
+		CIndexedSet__ConstructFromRawData(&isGeometry, CCacheEntry__GetData(geometry.m_pceGeometry), FALSE);
+		CIndexedSet__ConstructFromRawData(&isNodes, CIndexedSet__GetBlock(&isGeometry, CART_GEOMETRY_isNodes), FALSE);
+		atHand = CGeometry__PartTexturesAtHand(&isNodes, 0, nPart, pCache);
+		CIndexedSet__Destruct(&isNodes);
+		CIndexedSet__Destruct(&isGeometry);
+	}
+	return atHand;
+}
+#endif
+
 #define BOUNDS_CHECK_THRESHOLD	24
 
 #ifdef PLATFORM_PORT
