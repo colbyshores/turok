@@ -4706,12 +4706,7 @@ BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *
 static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDevice, CVector3 *vTCorners)
 {
 	extern CAnimationMtxs AnimationMtxs;
-	CEngineApp	*pApp;
-
-	if (!turok_far_split())
-		return FALSE;
-	pApp = GetApp();
-	if (!(pApp->m_VisualFarClip > pApp->m_FarClip))	/* visual volume not built this frame (drawdist 1) */
+	if (!CEngineApp__FarBand())
 		return FALSE;
 	if (pThis->m_pBoss || CGameObjectInstance__HasTransparency(pThis) || pThis->m_Mode != IDLE_MODE)
 		return FALSE;
@@ -4719,8 +4714,7 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
 		return FALSE;
 	if (AnimationMtxs.m_MtxsFree < MATTABLE_MATRICES/2)
 		return FALSE;
-	return		CBoundsRect__IsOverlapping(&pThis->m_BoundsRect, &pApp->visual_view_bounds_rect)
-			&&	CViewVolume__IsOverlapping(&pApp->visual_view_volume, 8, vTCorners);
+	return CEngineApp__FarVisibleCorners(&pThis->m_BoundsRect, 8, vTCorners);
 }
 #endif
 
@@ -4757,8 +4751,8 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
 #define FARSTILL_MAX_DRAWS		8		/* still actors drawn per frame, nearest first: bounds the cost to ~8 skeletal draws */
 #define FARSTILL_MAX_CANDIDATES	24		/* nearest candidates kept; the spares stand in for ones whose data is not resident */
 
-static CGameObjectInstance	*s_apFarStill[FARSTILL_MAX_CANDIDATES];
-static float				s_aFarStillD2[FARSTILL_MAX_CANDIDATES];
+typedef struct { CGameObjectInstance *pInst; float d2; } CFarStill;
+static CFarStill			s_aFarStill[FARSTILL_MAX_CANDIDATES];
 static int					s_nFarStill;
 
 /* TRUE when every texture set the draw will use is at hand (resident, or in the far store, which builds one block
@@ -4873,7 +4867,7 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 		nNodes = CIndexedSet__GetBlockCount(&isNodes);
 
 		if (		nFrames >= 2 && pThis->m_asCurrent.m_cFrame >= 0
-				&&	CViewVolume__IsOverlapping(&GetApp()->visual_view_volume, 8, vTCorners)
+				&&	CEngineApp__FarVisibleCorners(NULL, 8, vTCorners)
 				&&	AnimationMtxs.m_MtxsFree - nNodes >= MATTABLE_MATRICES/2		/* never the last half of the pool */
 				&&	CGameObjectInstance__StillTexturesResident(pThis, &isNodes) )
 		{
@@ -4909,9 +4903,7 @@ BOOL CGameObjectInstance__FarStillBegin(void)
 	CEngineApp	*pApp = GetApp();
 
 	s_nFarStill = 0;
-	return		turok_far_split()
-			&&	(pApp->m_VisualFarClip > pApp->m_FarClip)
-			&&	(pApp->m_Camera.m_Mode != CAMERA_CINEMA_TUROK_RESURRECT_MODE);
+	return CEngineApp__FarBand() && (pApp->m_Camera.m_Mode != CAMERA_CINEMA_TUROK_RESURRECT_MODE);
 }
 
 /* An active actor CScene__DrawInstances left undrawn beyond the anim rect (no animation): keep it if it is in a
@@ -4967,22 +4959,17 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 		}
 	}
 	/* It only pre-filters; DrawStill tests the model's own bounds. */
-	if (!CViewVolume__IsOverlapping(&pApp->visual_view_volume, 8, vCorners))
+	if (!CEngineApp__FarVisibleCorners(NULL, 8, vCorners))
 		return;
 
 	dx = pPos->x - pApp->m_vTCorners[0].x;
 	dz = pPos->z - pApp->m_vTCorners[0].z;
 	d2 = dx*dx + dz*dz;
-	if (s_nFarStill == FARSTILL_MAX_CANDIDATES && !(d2 < s_aFarStillD2[s_nFarStill-1]))
+	c = CEngineApp__FarListSlot(s_aFarStill, sizeof(CFarStill), offsetof(CFarStill, d2), &s_nFarStill, FARSTILL_MAX_CANDIDATES, d2);
+	if (c < 0)
 		return;
-	c = (s_nFarStill < FARSTILL_MAX_CANDIDATES) ? s_nFarStill++ : s_nFarStill-1;
-	for (; c > 0 && d2 < s_aFarStillD2[c-1]; c--)
-	{
-		s_apFarStill[c] = s_apFarStill[c-1];
-		s_aFarStillD2[c] = s_aFarStillD2[c-1];
-	}
-	s_apFarStill[c] = pInst;
-	s_aFarStillD2[c] = d2;
+	s_aFarStill[c].pInst = pInst;
+	s_aFarStill[c].d2 = d2;
 }
 
 /* After CScene__DrawInstances' loop: draw up to FARSTILL_MAX_DRAWS candidates, nearest first. */
@@ -4994,7 +4981,7 @@ void CGameObjectInstance__FarStillDraw(Gfx **ppDLP, CCacheEntry *pceTextureSetsI
 		return;
 	fx_mode = FXMODE_NONE;
 	for (c=0, nDrawn=0; c<s_nFarStill && nDrawn<FARSTILL_MAX_DRAWS; c++)
-		if (CGameObjectInstance__DrawStill(s_apFarStill[c], ppDLP, pceTextureSetsIndex))
+		if (CGameObjectInstance__DrawStill(s_aFarStill[c].pInst, ppDLP, pceTextureSetsIndex))
 			nDrawn++;
 }
 #endif

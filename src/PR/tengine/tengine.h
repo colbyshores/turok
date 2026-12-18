@@ -687,5 +687,13 @@ void			CEngineApp__NewLife(CEngineApp *pThis) ;
 
 void			scSendCommand(OSSched *sc, OSScTask *pTask);
 
+#ifdef PLATFORM_PORT
+/* the far visibility policy (tengine.c) */
+BOOL			CEngineApp__FarBand(void);
+BOOL			CEngineApp__FarVisibleBounds(CROMBounds *pBounds);
+BOOL			CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorners);
+int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, int cap, float d2);
+#endif
+
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TENGINE

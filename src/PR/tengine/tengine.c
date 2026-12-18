@@ -3060,6 +3060,59 @@ void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 	else
 		pThis->m_VisualFarClip = pThis->m_FarClip;
 }
+
+/* FAR VISIBILITY POLICY (split policy, draw distance above 1x): the one definition every render-only far draw reads.
+ * The gameplay tests (view_volume, view_bounds_rect, anim_bounds_rect) stay stock and own anything they admit; the
+ * far draws (scenery band statics and simples, actors in the far band, far still actors, particles, far emitters) admit what the gameplay tests left out, out to the visual far clip, which is also where the
+ * fog reaches full (the projection's far plane), so nothing past it is visible and nothing before it is left out by
+ * distance. A far draw with a budget keeps its candidates nearest first (CEngineApp__FarListSlot), so what a full
+ * budget leaves out is always the farthest, most fogged one, and a closer object is never dropped for a farther one.
+ * Each far path used to restate its own band test and budget. */
+BOOL CEngineApp__FarBand(void)
+{
+	CEngineApp	*pApp = GetApp();
+
+	return turok_far_split() && (pApp->m_VisualFarClip > pApp->m_FarClip);	/* the visual volume is built (camera.c) */
+}
+
+/* Inside the visual frustum: the bounds overlap the visual rect and volume. */
+BOOL CEngineApp__FarVisibleBounds(CROMBounds *pBounds)
+{
+	CEngineApp	*pApp = GetApp();
+
+	return		CBoundsRect__IsOverlappingBounds(&pApp->visual_view_bounds_rect, pBounds)
+			&&	CViewVolume__IsOverlappingBounds(&pApp->visual_view_volume, pBounds);
+}
+
+/* Inside the visual frustum, for a box given by its corners (and its XZ rect, when the caller has one). */
+BOOL CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorners)
+{
+	CEngineApp	*pApp = GetApp();
+
+	return		(!pRect || CBoundsRect__IsOverlapping(pRect, &pApp->visual_view_bounds_rect))
+			&&	CViewVolume__IsOverlapping(&pApp->visual_view_volume, nPts, pCorners);
+}
+
+/* A far budget: `cap` entries of `size` bytes, each with its squared distance at `d2Offset`, kept nearest first (ties:
+ * the earlier one first). Returns the index the new entry goes to, the entries after it moved down one (when the list
+ * was full its farthest falls off), or -1 when the list is full and d2 is not nearer than its farthest. The caller
+ * writes the entry, d2 included. */
+int CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, int cap, float d2)
+{
+	char	*pBase = (char*) pEntries;
+	int		c;
+
+#define FARLIST_D2(i)	(*(float*) (pBase + (i)*size + d2Offset))
+	if (*pn == cap && !(d2 < FARLIST_D2(cap-1)))
+		return -1;
+	if (*pn < cap)
+		(*pn)++;
+	for (c = *pn - 1; c > 0 && d2 < FARLIST_D2(c-1); c--)
+		;
+	memmove(pBase + (c+1)*size, pBase + c*size, (*pn - 1 - c)*size);
+#undef FARLIST_D2
+	return c;
+}
 #endif
 
 

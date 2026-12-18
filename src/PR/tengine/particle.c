@@ -1818,17 +1818,15 @@ unsigned long g_partMemoHits, g_partMemoMisses;   /* diag counters: requests ski
  * The stock test and its swoosh branch below run unchanged. Particles only exist inside the anim rect. */
 static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache *pCache, CROMBounds *pBounds)
 {
-	CEngineApp	*pApp = GetApp();
 	float		cFrame;
 	int			cAnimFrame, nRandomFrame;
 
-	if (!turok_far_split() || !(pApp->m_VisualFarClip > pApp->m_FarClip))
+	if (!CEngineApp__FarBand())
 		return;
 	if (		CBoundsRect__IsOverlappingBounds(&view_bounds_rect, pBounds)
 			&& CViewVolume__IsOverlappingBounds(&view_volume, pBounds) )
 		return;   /* drawn by the stock test */
-	if (		!CBoundsRect__IsOverlappingBounds(&pApp->visual_view_bounds_rect, pBounds)
-			|| !CViewVolume__IsOverlappingBounds(&pApp->visual_view_volume, pBounds) )
+	if (!CEngineApp__FarVisibleBounds(pBounds))
 		return;
 
 	cFrame = pParticle->m_cFrame;
@@ -1916,11 +1914,9 @@ void CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat)
 	dx = 0.5f*(pStat->m_Bounds.m_vMin.x + pStat->m_Bounds.m_vMax.x) - pvEye->x;
 	dz = 0.5f*(pStat->m_Bounds.m_vMin.z + pStat->m_Bounds.m_vMax.z) - pvEye->z;
 	d2 = dx*dx + dz*dz;
-	if (s_farEmit.n == FAREMIT_MAX_EMITTERS && !(d2 < s_farEmit.a[FAREMIT_MAX_EMITTERS-1].d2))
+	c = CEngineApp__FarListSlot(s_farEmit.a, sizeof(CFarEmitter), offsetof(CFarEmitter, d2), &s_farEmit.n, FAREMIT_MAX_EMITTERS, d2);
+	if (c < 0)
 		return;
-	c = (s_farEmit.n < FAREMIT_MAX_EMITTERS) ? s_farEmit.n++ : FAREMIT_MAX_EMITTERS-1;
-	for (; c > 0 && d2 < s_farEmit.a[c-1].d2; c--)
-		s_farEmit.a[c] = s_farEmit.a[c-1];
 	s_farEmit.a[c].rpObjectIndex = pStat->m_rpObjectIndexAddress;
 	s_farEmit.a[c].mOrientation = pStat->m_mOrientation;
 	s_farEmit.a[c].pRegion = pStat->ih.m_pCurrentRegion;

@@ -4123,9 +4123,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	SortStruct				*sorts, *pSort;
 	int						nSortCap;
 	CEngineApp				*pApp;
-#ifdef PLATFORM_PORT
-	extern float g_cfg_drawdist;
-#endif
 
 	pThis->m_nTransparentInstances = 0;
 #ifdef PLATFORM_PORT
@@ -4319,7 +4316,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	 * (already walked by the loop above), so every near object is accepted by exactly one test and drawn
 	 * exactly once; extra-band statics are drawn once. The gameplay loop above is byte-identical to
 	 * baseline, so at drawdist 1 (visual == gameplay) this whole block is skipped and nothing changes. */
-	if (turok_far_split() && g_cfg_drawdist > 1.0f)
+	if (CEngineApp__FarBand())
 	{
 		CGameGridBounds	**pGridsV;
 		int				*indicesV;
@@ -4398,9 +4395,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						 && CViewVolume__IsOverlappingBounds(&view_volume, &pInstV->m_Bounds)
 						 && CScene__IsActive(pThis, pInstV))
 						continue;
-					if (    CBoundsRect__IsOverlappingBounds(&GetApp()->visual_view_bounds_rect, &pInstV->m_Bounds)
-						 && CViewVolume__IsOverlappingBounds(&GetApp()->visual_view_volume, &pInstV->m_Bounds)
-						 && CScene__IsActive(pThis, pInstV))
+					if (CEngineApp__FarVisibleBounds(&pInstV->m_Bounds) && CScene__IsActive(pThis, pInstV))
 					{
 						/* an emitter beyond the anim rect sends no events, so its flame does not exist: draw a still one */
 						if ((pInstV->m_dwFlags & STATIC_INSTANCE_HASEVENTS) && !CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pInstV->m_Bounds))
