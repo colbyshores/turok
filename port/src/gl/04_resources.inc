@@ -293,6 +293,13 @@ int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
     return TGFX_NEAR_STRADDLE;
 }
 
+/* TUROK_DRAWSTATS: the vertices a draw of the mesh submits (its expanded index count), the figure the 3DS
+ * harness ring counts as nverts (c3d me->ni). */
+int tgfx_mesh_draw_verts(TGfxMesh m) {
+    int i = (int)m - 1;
+    return (i >= 0 && i < s_nmesh && s_meshes[i].used) ? (int) s_meshes[i].index_count : 0;
+}
+
 /* Hands back the mesh's object-space AABB by reference — see the header note: two pointer stores
  * instead of two 12-byte copies, which the frustum cull pays per staged draw. */
 int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
