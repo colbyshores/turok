@@ -31,6 +31,10 @@
  * UNGATED, so they must be defined on every target. See turok_align.h. */
 #include "turok_align.h"
 
+/* TUROK_F2S16: float to 16-bit integer that wraps like the N64 on the x87 PC build too. Used ungated
+ * by the game source, so it is defined on every target. See turok_cvt.h. */
+#include "turok_cvt.h"
+
 /* ── TUROK_GBI_DL — the GBI-removal build flag, now retired ───────────────────────────
  * The GBI is gone from the game path: the flag is pinned 0 on every target (below),
  * the =1 branches have been stripped from the tree, and the Fast3D interpreter
