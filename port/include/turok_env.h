@@ -44,6 +44,7 @@ typedef enum TurokEnvId {
     TENV_COLLSCAN_ORACLE,       /* TUROK_COLLSCAN_ORACLE: check the static scan against a full walk */
     TENV_COLLSCAN_STATS,        /* TUROK_COLLSCAN_STATS: report the collision static-scan counters at exit */
     TENV_COLLSCAN_SELFTEST,     /* TUROK_COLLSCAN_SELFTEST: run the collision static-scan self-test */
+    TENV_DEATHTEST,             /* TUROK_DEATHTEST: seed[,kind[,trials]]: the death-flow oracle */
     TENV_COUNT
 } TurokEnvId;
 

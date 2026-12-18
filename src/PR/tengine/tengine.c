@@ -26,6 +26,10 @@
 #include "bossflgs.h"
 #include "persist.h"
 #include "turok_hwinstr.h"
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#include "turok_env.h"
+#include "deathtest_diag.inc"
+#endif
 
 extern	int	WeaponOrder[] ;
 extern	int	RequestorMode ;
@@ -3481,6 +3485,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 				// Increase mode time
 				pThis->m_ModeTime += frame_increment ;
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+				turok_deathtest_frame(pThis) ;
+#endif
 
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 				/* TUROK_MODELOG: log every m_Mode transition (diagnose game-over -> black void). */
@@ -4614,6 +4621,9 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	if ((CTControl__IsStart(pCTControl)) && (pThis->m_FadeStatus == FADE_NULL))
 		pThis->m_Camera.m_StartPressed = TRUE ;
 
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+	turok_deathtest_game(pThis) ;
+#endif
 	// Update turok
 #ifdef PLATFORM_PORT
 	/* SIMGATE: the player moves, collides, fires and draws RNG on logic ticks only; the render

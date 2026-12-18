@@ -44,6 +44,7 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_COLLSCAN_ORACLE]    = "TUROK_COLLSCAN_ORACLE",
     [TENV_COLLSCAN_STATS]     = "TUROK_COLLSCAN_STATS",
     [TENV_COLLSCAN_SELFTEST]  = "TUROK_COLLSCAN_SELFTEST",
+    [TENV_DEATHTEST]          = "TUROK_DEATHTEST",
 };
 
 static const char *s_value[TENV_COUNT];
