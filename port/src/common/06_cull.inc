@@ -225,16 +225,13 @@ static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st)
 #define turok_native_sc_mark(d, st) ((void) 0)
 #endif
 
-static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
+/* The stage cull's verdict on a box under mp: 1 = wholly outside the view, so every triangle in it is. m is the mesh the
+ * box bounds (its stereo and near rules), or TGFX_NULL for a box that bounds several (a still actor's, in world space):
+ * that one is never confirmed behind the near plane alone (it is left to its meshes). */
+static int turok_native_box_culled(const float *mn, const float *mx, const float *mp, const TGfxDrawState *st, TGfxMesh m)
 {
-    extern int g_cfg_sectcull;
-    const float *mn, *mx;
     unsigned planes, mask;
-    int nv;
 
-    if (!g_cfg_sectcull) return 0;
-    nv = tgfx_mesh_bounds(m, &mn, &mx);
-    if (nv <= 0) return 0;
     planes = turok_native_cull_planes(st);
 #if defined(PLATFORM_3DS)
     {
@@ -250,8 +247,29 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     mask = turok_native_box_outside(mn, mx, planes, mp);
 #endif
     if (mask == 0) return 0;
-    if (mask == SCULL_NEAR) return tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
+    if (mask == SCULL_NEAR) return m != TGFX_NULL && tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND;
     return 1;
+}
+
+static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
+{
+    extern int g_cfg_sectcull;
+    const float *mn, *mx;
+
+    if (!g_cfg_sectcull) return 0;
+    if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
+    return turok_native_box_culled(mn, mx, mp, st, m);
+}
+
+/* STILL-RETAIN (geometry.c): 1 when a world-space box (a still actor's sections, each under its own modelview) is wholly
+ * outside the view under this frame's projection and draw state. With the camera in the projection a world box's MP is
+ * the projection, so this is the stage cull of every section in the box at once: all of them would be culled. */
+int tgfx_native_world_box_culled(const float mn[3], const float mx[3])
+{
+    extern int g_cfg_sectcull;
+
+    if (!g_cfg_sectcull) return 0;
+    return turok_native_box_culled(mn, mx, s_nmtx_proj, &s_frame_state, TGFX_NULL);
 }
 
 #if defined(PLATFORM_3DS)

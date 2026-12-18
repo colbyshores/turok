@@ -336,6 +336,7 @@ void turok_native_walk_matrix_n64(int flags, const void *mtx);  /* decode + feed
 void turok_native_walk_lights1(const void *lights1);            /* gSPSetLights1 feed, DL=0 */
 void turok_native_walk_lookat_pair(const void *la);             /* gSPLookAt feed, DL=0 */
 void turok_native_walk_pop(void);
+void tgfx_native_mtx_top(float out[16]);                         /* the modelview a draw staged now takes */
 /* The light count (the RSP's NUMLIGHT word — it COUNTS the ambient) and the light records (the
  * RSP's MOVEMEM, which carries the record's address and is copied at walk time). */
 void turok_native_walk_num_lights(int n);
@@ -687,6 +688,7 @@ enum { TGFX_NEAR_IN = 0, TGFX_NEAR_STRADDLE = 1, TGFX_NEAR_BEHIND = 2 };
  * the pointers stay valid for as long as nothing creates or frees a mesh, i.e. for the whole of any
  * caller below, none of which touches the mesh table between the fetch and the last read. */
 int  tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx);
+int  tgfx_native_world_box_culled(const float mn[3], const float mx[3]);   /* a world-space box wholly outside the view */
 
 /* GBI-free S2 — combine-mode selector table (built in geometry.c from the game's own
  * G_CC_* macros via the SAME token-paste gDPSetCombineMode uses, so it can never drift).

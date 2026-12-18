@@ -608,8 +608,8 @@ BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock
  * as the DMA would copy it) into the heap, and decompressed by the requester's own callback, exactly as
  * CCartCache__BlockReceived does it. Its entry has no owner (m_pOwner NULL): it is in no cache list or hash table,
  * and CCacheEntry__DoAllocDataForReplacement and CCacheEntry__DeallocAndReplaceData give it heap memory, never
- * the pool's, so the cart cache, its memory pool and its LRU order never see it. Its entries also fail the
- * section replay's "allocated, in the hash table" test, so a replay never takes one for a cache block.
+ * the pool's, so the cart cache, its memory pool and its LRU order never see it. A replay cache accepts one of its
+ * entries only while peeking (cart.h CCacheEntry__Held), so a gameplay draw never takes one for a cache block.
  *
  * Bounded: FARVIS_STORE_SLOTS blocks and FARVIS_STORE_BYTES of decoded data, one decode a frame (a far object waits a
  * frame per missing block; DrawStill draws an actor only when every block it uses is there), the least recently
@@ -642,6 +642,25 @@ void CCartCache__FarStoreFlush(void)
 	for (c=0; c<FARVIS_STORE_SLOTS; c++)
 		if (s_farStore[c].ce.m_rpAddress)
 			CCartCache__FarStoreFree(c);
+}
+
+/* A replay cache's test for a far store entry it kept (cart.h CCacheEntry__Held, peeking only): TRUE while the entry still
+ * holds the block at rpAddress. The replay is a use of the block, as the request it stands for would have been, so the
+ * block is kept for this frame (a far draw that replays its blocks must not have them evicted by the next far draw's
+ * decode). */
+BOOL CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress)
+{
+	int	c;
+
+	for (c=0; c<FARVIS_STORE_SLOTS; c++)
+		if (pEntry == &s_farStore[c].ce)
+		{
+			if (pEntry->m_rpAddress != rpAddress || !pEntry->m_pData)
+				return FALSE;
+			s_farStore[c].lastUsed = frame_number;
+			return TRUE;
+		}
+	return FALSE;
 }
 
 /* Out of line: CCartCache__RequestBlock runs thousands of times a frame and must not carry this. */

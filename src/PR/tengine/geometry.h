@@ -39,6 +39,31 @@ void		CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha);
 void		CGeometry__Morph(CGeometry *pThis, int nNode, float Frame);
 void		CGeometry__MorphInc(CGeometry *pThis, int nNode, float Increment);
 
+#ifdef PLATFORM_PORT
+/* STILL-RETAIN (geometry.c): a far still actor's draw, captured once per pose and replayed while its key holds. The key
+ * is everything its draw reads that can change while it stands (romstruc.c CGameObjectInstance__StillKey); it is
+ * compared word by word, so its builder zeroes it first. */
+#define STILL_KEY_NODES		32		/* nodes keyed (a human has 20); an actor with more is drawn without retaining */
+typedef struct
+{
+	Mtx			mOrient;							/* where it stands: the orientation matrix its draw loads */
+	ROMAddress	*rpAnim;							/* its pose: the animation block, the anim, the start frame */
+	DWORD		nAnim, cFrame;						/* (cFrame: the float's bits) */
+	DWORD		head[3];							/* head turn, tilt and tracking blend (bits) */
+	DWORD		nNodes;
+	WORD		part[STILL_KEY_NODES][2];			/* each node's model index and texture index */
+} CStillKey;
+/* compared word by word up to the end of part (an 8-byte aligned Mtx may give the struct tail padding, never interior) */
+#define STILL_KEY_WORDS		((__builtin_offsetof(CStillKey, part) + sizeof(((CStillKey *) 0)->part)) / 4)
+_Static_assert(STILL_KEY_WORDS == 55, "CStillKey: no interior padding");
+#define STILL_MISS			0		/* CGeometry__StillReplay: not replayed (draw it) */
+#define STILL_DRAWN			1		/* replayed */
+#define STILL_CULLED		2		/* the same pose, wholly outside the view: nothing to draw */
+int			CGeometry__StillReplay(const void *pOwner, const CStillKey *pKey, Gfx **ppDLP);
+BOOL		CGeometry__StillBegin(const void *pOwner, const CStillKey *pKey);
+void		CGeometry__StillEnd(CCacheEntry *pceObjectIndex, CGeometry *pGeometry);
+#endif
+
 /////////////////////////////////////////////////////////////////////////////
 
 // special effects globals
