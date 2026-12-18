@@ -9,6 +9,7 @@
 #   tools/build_port.sh            # build -> $OUT/turok
 #   tools/build_port.sh asan       # AddressSanitizer build (note: 32-bit ASan may not init)
 #   tools/build_port.sh debug      # -O0 + SIGSEGV/memcpy guard wrapped in
+#   tools/build_port.sh fcast      # reports every float->int conversion that overflows (tools/fcast_census.sh)
 #   TUROK_MAX_FRAMES=8 $OUT/turok   # run headless, bounded
 #
 # Debugging note: gdb can't unwind through the hand-written asm memcpy, and 32-bit ASan
@@ -42,6 +43,7 @@ case "$MODE" in
   debug) OPT="-O0 -fno-omit-frame-pointer" ;;
   asan)  OPT="-O0 -fno-omit-frame-pointer"; SAN="-fsanitize=address" ;;
   ubsan) OPT="-O1 -fno-omit-frame-pointer"; SAN="-fsanitize=alignment" ;;  # ARM11 alignment pre-flight (recover-mode; lists all sites)
+  fcast) OPT="-O1 -fno-omit-frame-pointer"; SAN="-fsanitize=float-cast-overflow -fsanitize-recover=all" ;;  # tools/fcast_census.sh
 esac
 
 # VERIFY_CFLAGS: verification builds only (tools/verify_identical.sh sets TUROK_VERIFY_BUILD=1 with it).

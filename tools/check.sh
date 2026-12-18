@@ -22,6 +22,7 @@
 #   selftest                 TUROK_SELFTEST=cullexit,stagecull on both binaries
 #   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over
 #   farvis                   tools/farvis_monotonic.py on NEW: nothing in view vanishes mid-distance (split policy)
+#   fcast                    tools/fcast_census.sh on this tree: no float->int conversion overflows (own build)
 #
 # Every gate runs. A gate that cannot run (no 3DS build, no base binary) is a FAIL, never a skip.
 # Logs: $CHECK_OUT (default a fresh /tmp/turok_check.XXXXXX), named after the gate.
@@ -136,6 +137,7 @@ if [ "$FULL" = 1 ]; then
 		result FAIL deathtest "no binary for this tree"
 		result FAIL farvis "no binary for this tree"
 	fi
+	run fcast 'fcast: PASS' env OUT="$OUT/fcast" tools/fcast_census.sh
 fi
 
 echo "---"
