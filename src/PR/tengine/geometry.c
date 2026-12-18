@@ -1034,98 +1034,118 @@ typedef struct {
 	TGfxTex		tex;
 	uint64_t	mesh_hash, tex_hash;
 	TGfxMaterial mat;
+	CCacheEntry	*ce;							/* its texture set's cart entry, NULL when untextured */
+	ROMAddress	*ce_addr;
 	uint32_t	rm;
 	uint8_t		gf;
+	uint8_t		mv;								/* STILL-RETAIN: the index of its modelview in RetSlot.mv */
 } RetSect;
 typedef struct {
 	const void	*owner;							/* the instance; NULL = dead slot */
 	RetKey		key;
 	uint32_t	last_frame, geom_mode, cur_rm, cur_cc, staged_rm;
-	CCacheEntry	*ce[2 + RET_SECTS];				/* object index, geometry, each textured section's set */
-	ROMAddress	*ce_addr[2 + RET_SECTS];
-	uint8_t		nce, nsect, entered, vol;
+	CCacheEntry	*ce[2];							/* object index, geometry (each textured section keeps its set's) */
+	ROMAddress	*ce_addr[2];
+	uint8_t		nsect, cap, nmv, entered, vol;
 	BYTE		prim[4], env[4];
-	RetSect		sect[RET_SECTS];
+	RetSect		*sect;							/* room for cap sections */
+	float		(*mv)[16];						/* STILL-RETAIN: the modelviews its sections take, in order; NULL for a
+												 * static (one matrix, its orientation) */
 } RetSlot;
 
 static RetSlot	*s_ret_pool;
+static RetSect	*s_ret_sects;					/* RET_SECTS per slot of s_ret_pool */
 static uint32_t	s_ret_nocand_frame;				/* #23: frame at which a full scan found no free/idle slot (0 = unknown) */
 static uint32_t	s_ret_next;
-static RetSlot	*s_ret;							/* the slot being captured, else NULL */
+static RetSlot	*s_ret;							/* the slot being captured (a static's or a still actor's), else NULL */
 static uint32_t	s_ret_n0;						/* staged count at capture begin */
 
-static void turokRetKey(const CGameStaticInstance *p, RetKey *k)
+/* The key fields that are not the instance's: what a section's material reads from the frame. A still actor's key is
+ * these alone (its own part is its CStillKey). */
+static void turokRetKeyFrame(RetKey *k)
 {
-	k->flags = p->m_dwFlags;
+	k->flags = 0;
+	k->addr = 0;
+	k->model = 0;
+	k->texture = 0;
 	k->cheat = GetApp()->m_dwCheatFlags;
-	k->addr = (DWORD) p->m_rpObjectIndexAddress;
 	k->mode = GetApp()->m_Mode;
 	k->pause = GetApp()->m_bPause ? 1 : 0;
 	k->spirit = (CTurokMovement.SpiritualTime > 0) ? 1 : 0;
 	k->transparent = draw_transparent_geometry;
 	k->intersect = draw_intersect_geometry;
+}
+
+static void turokRetKey(const CGameStaticInstance *p, RetKey *k)
+{
+	turokRetKeyFrame(k);
+	k->flags = p->m_dwFlags;
+	k->addr = (DWORD) p->m_rpObjectIndexAddress;
 	k->model = p->ih.m_pEA->m_nModel;
 	k->texture = p->ih.m_pEA->m_nTexture;
 }
 
 /* Word-wise key equality: identical result to memcmp over the key (padding-free, see the asserts
  * above), without the library call. OR-ing the word XORs keeps it branch-free. */
-static int turokRetKeySame(const RetKey *a, const RetKey *b)
+static int turokRetWordsSame(const void *a, const void *b, int nWords)
 {
 	const uint32_t *x = (const uint32_t *) a, *y = (const uint32_t *) b;
 	uint32_t d = 0;
 	int i;
-	for (i = 0; i < (int) (sizeof(RetKey) / sizeof(uint32_t)); i++)
+	for (i = 0; i < nWords; i++)
 		d |= x[i] ^ y[i];
 	return d == 0;
 }
+#define turokRetKeySame(a, b)	turokRetWordsSame((a), (b), (int) (sizeof(RetKey) / sizeof(uint32_t)))
 
-BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
+/* TRUE while everything a capture kept is still what it was: display-list room (DrawPart's own early out), every cart
+ * entry (cart.h CCacheEntry__Held: a far store block only while peeking), every mesh and texture by content hash. */
+static BOOL turokRetHeld(const RetSlot *s, Gfx **ppDLP)
 {
-	RetSlot		*s;
-	RetKey		k;
-	DWORD		dlistRemain;
-	int			i;
+	DWORD	dlistRemain;
+	int		i;
 
-	(void) pCache;
-	if (!pThis->m_tgfxRetain || fx_mode != FXMODE_NONE || !pThis->ih.m_pEA)
-		return FALSE;
-	s = &s_ret_pool[pThis->m_tgfxRetain - 1];
-	if (s->owner != pThis || s->vol)
-		goto miss;
-	turokRetKey(pThis, &k);
-	if (!turokRetKeySame(&k, &s->key))
-		goto miss;
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
 	if (dlistRemain < DISPLAY_LIST_RESERVE_FRONTEND)
-		goto miss;
-	for (i = 0; i < s->nce; i++)
-	{
-		const CCacheEntry *e = s->ce[i];
-		if (e->m_Allocated != CACHEENTRY_ALLOCATED || e->m_rpAddress != s->ce_addr[i] || e->m_Compressed || !e->m_InHashTable)
-			goto miss;
-	}
+		return FALSE;
+	for (i = 0; i < 2; i++)
+		if (!CCacheEntry__Held(s->ce[i], s->ce_addr[i]))
+			return FALSE;
+	for (i = 0; i < s->nsect; i++)		/* sections in a row share a texture set: ask once */
+		if (s->sect[i].ce && (!i || s->sect[i].ce != s->sect[i - 1].ce) && !CCacheEntry__Held(s->sect[i].ce, s->sect[i].ce_addr))
+			return FALSE;
 	for (i = 0; i < s->nsect; i++)
 	{
 		const RetSect *r = &s->sect[i];
 		if (tgfx_mesh_hash(r->mesh) != r->mesh_hash)
-			goto miss;
+			return FALSE;
 		if (r->tex && (tgfx_tex_hash(r->tex) != r->tex_hash || !tgfx_tex_alive(r->tex)))
-			goto miss;
+			return FALSE;
 	}
+	return TRUE;
+}
 
-	/* hit: the slow path's side effects, in its order */
-	for (i = 0; i < s->nce; i++)
+/* A hit: the slow path's side effects, in its order (the entries' ages: none while peeking, cart.h), the sections staged
+ * again (a still actor's each under its own modelview; the stage call re-derives the MP, the lights and the frame draw
+ * state), and the trackers the slow path leaves behind. */
+static void turokRetStage(RetSlot *s)
+{
+	int		i, mv = -1;
+
+	for (i = 0; i < 2; i++)
 		CCacheEntry__ResetAge(s->ce[i]);
-	pThis->m_pceObjectIndex = s->ce[0];
-	pThis->m_Geometry.m_pceTextureSetsIndex = pceTextureSetsIndex;
-	pThis->m_Geometry.m_pceGeometry = s->ce[1];
-	TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-	tgfx_load_n64mtx(&pThis->m_mOrientation);
+	for (i = 0; i < s->nsect; i++)
+		if (s->sect[i].ce)
+			CCacheEntry__ResetAge(s->sect[i].ce);
 	for (i = 0; i < s->nsect; i++)
 	{
 		const RetSect	*r = &s->sect[i];
 
+		if (s->mv && r->mv != mv)
+		{
+			mv = r->mv;
+			turok_native_walk_matrix(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, s->mv[mv]);
+		}
 		tgfx_native_stage_or_cull(r->mesh, &r->mat, r->rm, r->gf);
 	}
 	current_render_mode = s->cur_rm;
@@ -1137,9 +1157,48 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	memcpy(s_turokSecEnv, s->env, 4);
 	CTextureLoader__InvalidateTextureCache();
 	s->last_frame = tgfx_native_frame_no();
+}
+
+/* The instance's slot when a replay would hit, else NULL. No side effect. */
+static RetSlot *turokRetainReady(CGameStaticInstance *pThis, Gfx **ppDLP)
+{
+	RetSlot		*s;
+	RetKey		k;
+
+	if (!pThis->m_tgfxRetain || fx_mode != FXMODE_NONE || !pThis->ih.m_pEA)
+		return NULL;
+	s = &s_ret_pool[pThis->m_tgfxRetain - 1];
+	if (s->owner != pThis || s->vol)
+		return NULL;
+	turokRetKey(pThis, &k);
+	if (!turokRetKeySame(&k, &s->key) || !turokRetHeld(s, ppDLP))
+		return NULL;
+	return s;
+}
+
+BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
+{
+	RetSlot		*s = turokRetainReady(pThis, ppDLP);
+
+	(void) pCache;
+	if (!s)
+		return FALSE;
+	pThis->m_pceObjectIndex = s->ce[0];
+	pThis->m_Geometry.m_pceTextureSetsIndex = pceTextureSetsIndex;
+	pThis->m_Geometry.m_pceGeometry = s->ce[1];
+	TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+	tgfx_load_n64mtx(&pThis->m_mOrientation);
+	turokRetStage(s);
 	return TRUE;
-miss:
-	return FALSE;
+}
+
+/* Start capturing into slot s (its section room already set). */
+static void turokRetCaptureBegin(RetSlot *s)
+{
+	s->last_frame = tgfx_native_frame_no();
+	s_ret = s;
+	tgfx_native_keep_culled(1);		/* turokRetainSect reads every section's record back */
+	s_ret_n0 = tgfx_native_staged_count();
 }
 
 void CGeometry__RetainBegin(CGameStaticInstance *pThis)
@@ -1150,8 +1209,15 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 	if (!s_ret_pool)
 	{
 		s_ret_pool = (RetSlot *) calloc(RET_SLOTS, sizeof *s_ret_pool);
-		if (!s_ret_pool)
+		s_ret_sects = (RetSect *) calloc(RET_SLOTS * RET_SECTS, sizeof *s_ret_sects);
+		if (!s_ret_pool || !s_ret_sects)
+		{
+			free(s_ret_pool);
+			free(s_ret_sects);
+			s_ret_pool = NULL;
+			s_ret_sects = NULL;
 			return;
+		}
 	}
 	i = pThis->m_tgfxRetain;
 	if (i && s_ret_pool[i - 1].owner == pThis)
@@ -1187,11 +1253,9 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 		s_ret_next = (uint32_t) (s - s_ret_pool) + 1;
 	}
 	memset(s, 0, sizeof *s);
-	s->last_frame = now;
-	s->nce = 2;
-	s_ret = s;
-	tgfx_native_keep_culled(1);		/* turokRetainSect reads every section's record back */
-	s_ret_n0 = tgfx_native_staged_count();
+	s->sect = &s_ret_sects[(s - s_ret_pool) * RET_SECTS];
+	s->cap = RET_SECTS;
+	turokRetCaptureBegin(s);
 }
 
 /* DrawSection staged one record: remember it (idx is its 1-based record index). */
@@ -1200,7 +1264,7 @@ static void turokRetainSect(CGameSection *g, int textured, int animMulti, uint32
 	RetSlot		*s = s_ret;
 	RetSect		*r;
 
-	if (s->nsect >= RET_SECTS)
+	if (s->nsect >= s->cap)
 		{ s->vol = 1; return; }
 	r = &s->sect[s->nsect++];
 	if (!tgfx_native_staged_get(idx, &r->mesh, &r->mat))
@@ -1212,16 +1276,52 @@ static void turokRetainSect(CGameSection *g, int textured, int animMulti, uint32
 	r->gf = (uint8_t) gf;
 	if (!r->mesh_hash || (textured && !r->tex_hash))
 		s->vol = 2;
-	if ((r->mat.key.flags & TGFX_MF_TEXGEN) || animMulti)
-		s->vol = 1;
-	if (textured)
-		s->ce[s->nce++] = g->m_TextureLoader.m_pceTextureSet;
+	if (((r->mat.key.flags & TGFX_MF_TEXGEN) && !s->mv) || animMulti)
+		s->vol = 1;		/* a still actor's reflection section replays (see STILL-RETAIN) */
+	r->ce = textured ? g->m_TextureLoader.m_pceTextureSet : NULL;
+	if (textured && !r->ce)
+		s->vol = 2;
+	if (s->mv)
+	{	/* the modelview this section was staged under: a new one when it differs from the last kept */
+		float	m[16];
+
+		tgfx_native_mtx_top(m);
+		if (!s->nmv || memcmp(m, s->mv[s->nmv - 1], sizeof m))
+			memcpy(s->mv[s->nmv++], m, sizeof m);
+		r->mv = (uint8_t) (s->nmv - 1);
+	}
+}
+
+/* End a capture: TRUE when it is complete (every section entered staged exactly one record, no fx, no alpha compare left
+ * on, every entry present) and its replay state is kept; FALSE when it is not retained this time. */
+static BOOL turokRetCaptureEnd(RetSlot *s)
+{
+	int		i;
+
+	if (s->vol || !s->nsect || s->entered != s->nsect || tgfx_native_staged_count() - s_ret_n0 != s->nsect
+		|| fx_mode != FXMODE_NONE || s_dl_ac_thresh)
+		return FALSE;
+	for (i = 0; i < 2; i++)
+	{
+		if (!s->ce[i])
+			return FALSE;
+		s->ce_addr[i] = s->ce[i]->m_rpAddress;
+	}
+	for (i = 0; i < s->nsect; i++)
+		if (s->sect[i].ce)
+			s->sect[i].ce_addr = s->sect[i].ce->m_rpAddress;
+	s->cur_rm = current_render_mode;
+	s->cur_cc = current_combine_mode;
+	s->staged_rm = s_native_staged_rm;
+	s->geom_mode = tgfx_native_geom_mode() & RET_GEOM_MASK;
+	memcpy(s->prim, s_turokSecPrim, 4);
+	memcpy(s->env, s_turokSecEnv, 4);
+	return TRUE;
 }
 
 void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 {
 	RetSlot		*s = s_ret;
-	int			i;
 
 	if (!s)
 		return;
@@ -1235,28 +1335,181 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 	}
 	s->ce[0] = pThis->m_pceObjectIndex;
 	s->ce[1] = CGeometry__GetCacheEntry(&pThis->m_Geometry);
-	if (s->vol || !s->nsect || s->entered != s->nsect || tgfx_native_staged_count() - s_ret_n0 != s->nsect
-		|| fx_mode != FXMODE_NONE || s_dl_ac_thresh || !pThis->ih.m_pEA)
-		goto vol;
-	for (i = 0; i < s->nce; i++)
+	if (!pThis->ih.m_pEA || !turokRetCaptureEnd(s))
 	{
-		if (!s->ce[i])
-			goto vol;
-		s->ce_addr[i] = s->ce[i]->m_rpAddress;
+		s->owner = NULL;
+		s_ret_nocand_frame = 0;			/* a slot just became free: the next capture must scan again (#23) */
+		return;
 	}
 	turokRetKey(pThis, &s->key);
-	s->cur_rm = current_render_mode;
-	s->cur_cc = current_combine_mode;
-	s->staged_rm = s_native_staged_rm;
-	s->geom_mode = tgfx_native_geom_mode() & RET_GEOM_MASK;
-	memcpy(s->prim, s_turokSecPrim, 4);
-	memcpy(s->env, s_turokSecEnv, 4);
 	s->owner = pThis;
 	pThis->m_tgfxRetain = (DWORD) (s - s_ret_pool) + 1;
-	return;
-vol:
-	s->owner = NULL;
-	s_ret_nocand_frame = 0;			/* a slot just became free: the next capture must scan again (#23) */
+}
+
+/* ============================================================================
+ * STILL-RETAIN: the far still actors (romstruc.c CGameObjectInstance__DrawStill).
+ *
+ * A far still actor is drawn in a pose that does not change while it stays one (its start pose, unblended, frame
+ * increment 0), so its draw stages the same records every frame except for what the stage call re-derives (the MP,
+ * the lights, the frame draw state). Yet the draw re-posed every node (animation samples, quaternion blends, matrix
+ * builds and conversions), re-checked every part's textures and ran every section through the section path; and its
+ * far store blocks failed the section replay's entry test, so on the Old 3DS one far human cost about 1.2 ms a frame.
+ * Measured on the host (x86 user instructions, the device walks, translucent far humans at warp 2000): sections 51%
+ * (their far store texture sets sent them down the slow path), pose walk 27%, stage 11%, texture checks 8%.
+ *
+ * So the first draw of a pose captures what its sections staged, as WORLD-RETAIN does for a static, plus the modelview
+ * each section was staged under (an actor's sections hang off different nodes; with the camera in the projection, a
+ * modelview is the world transform, constant while the actor stands still). A later draw whose key (CStillKey: the
+ * orientation matrix, the animation block, anim and start frame, the head angles, each node's model and texture
+ * index, and the frame fields of RetKey) and kept entries, meshes and textures are unchanged loads each modelview and
+ * stages the records again: no pose walk, no part walk, no section path. The retained bytes are the normal draw's own
+ * output, and nothing here touches game state: the draw runs peeking (no cart cache change; far store blocks are
+ * accepted and kept, cart.h CCacheEntry__Held) and asks no animation matrices.
+ *
+ * Never retained (parked, the slot remembers it): more than STILL_SECTS sections, or an animated texture, as WORLD-RETAIN.
+ * A look-at (reflection) section is retained here, unlike WORLD-RETAIN: its texture coordinates come from the look-at
+ * axes, which the stage call re-derives from the current camera and modelview, as SECTION-FAST already relies on when it
+ * replays one (many far humans carry one). Not retained this time: anything turokRetCaptureEnd refuses.
+ * ==========================================================================*/
+#define STILL_SLOTS		16		/* actors kept: the far still budgets draw 12 a frame (tengine.h FARVIS_STILL_MAX + FARVIS_TSTILL_MAX) */
+#define STILL_SECTS		48		/* sections an actor may have (a far human: 13-27 staged) */
+
+typedef struct {
+	RetSlot		r;
+	CStillKey	key;
+	RetSect		sect[STILL_SECTS];
+	float		mv[STILL_SECTS][16];
+	float		boxMin[3], boxMax[3];			/* world box of its sections (each mesh's box under its modelview) */
+	BOOL		hasBox;							/* FALSE: a section has no box (never culled), so neither has the actor */
+} StillSlot;
+
+static StillSlot	*s_still_pool;
+static const void	*s_still_owner;		/* the actor being captured */
+
+/* The slot an actor holds, else NULL. */
+static StillSlot *turokStillFind(const void *pOwner)
+{
+	int		i;
+
+	if (s_still_pool)
+		for (i = 0; i < STILL_SLOTS; i++)
+			if (s_still_pool[i].r.owner == pOwner)
+				return &s_still_pool[i];
+	return NULL;
+}
+
+/* The world box of a capture's sections (each mesh's box under its modelview). Cold: once per captured pose. A section
+ * without a box (never culled) gives the actor none. */
+static void turokStillBox(StillSlot *s)
+{
+	const float	*mn, *mx, *m;
+	float		v;
+	int			i, c, k;
+
+	s->hasBox = (s->r.nsect > 0);
+	for (k = 0; k < 3; k++)
+	{
+		s->boxMin[k] = 1e30f;
+		s->boxMax[k] = -1e30f;
+	}
+	for (i = 0; i < s->r.nsect && s->hasBox; i++)
+	{
+		m = s->mv[s->sect[i].mv];
+		if (		tgfx_mesh_bounds(s->sect[i].mesh, &mn, &mx) <= 0
+				||	m[3] != 0.0f || m[7] != 0.0f || m[11] != 0.0f || m[15] != 1.0f )	/* not affine: never seen */
+		{
+			s->hasBox = FALSE;
+			break;
+		}
+		for (c = 0; c < 8; c++)
+		{
+			const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+			for (k = 0; k < 3; k++)
+			{
+				v = x*m[k] + y*m[4 + k] + z*m[8 + k] + m[12 + k];
+				if (v < s->boxMin[k])
+					s->boxMin[k] = v;
+				if (v > s->boxMax[k])
+					s->boxMax[k] = v;
+			}
+		}
+	}
+}
+
+int CGeometry__StillReplay(const void *pOwner, const CStillKey *pKey, Gfx **ppDLP)
+{
+	StillSlot	*s;
+	RetKey		k;
+
+	if (fx_mode != FXMODE_NONE || !(s = turokStillFind(pOwner)) || s->r.vol)
+		return STILL_MISS;
+	turokRetKeyFrame(&k);
+	if (!turokRetKeySame(&k, &s->r.key) || !turokRetWordsSame(pKey, &s->key, (int) STILL_KEY_WORDS))
+		return STILL_MISS;
+	if (s->hasBox && tgfx_native_world_box_culled(s->boxMin, s->boxMax))
+	{	/* wholly outside the view: every section would be culled, and nothing it kept is used. The box follows from the
+		 * key (the pose, where it stands, which parts) and the meshes' boxes (fixed for a model: the one morphing actor,
+		 * the portal, is never keyed). Measured (host, the device walk at warp 2000): 70% of the far humans the coarse
+		 * view-volume test admits are wholly outside, and their sections were 80% of the stage work. */
+		s->r.last_frame = tgfx_native_frame_no();
+		return STILL_CULLED;
+	}
+	if (!turokRetHeld(&s->r, ppDLP))
+		return STILL_MISS;
+	turokRetStage(&s->r);
+	return STILL_DRAWN;
+}
+
+BOOL CGeometry__StillBegin(const void *pOwner, const CStillKey *pKey)
+{
+	StillSlot	*s;
+	uint32_t	now = tgfx_native_frame_no();
+	int			i;
+
+	if (fx_mode != FXMODE_NONE || s_ret)
+		return FALSE;
+	if (!s_still_pool && !(s_still_pool = (StillSlot *) calloc(STILL_SLOTS, sizeof *s_still_pool)))
+		return FALSE;
+	if ((s = turokStillFind(pOwner)) != NULL)
+	{
+		if (s->r.vol == 1)
+			return FALSE;		/* parked: drawn without retaining */
+	}
+	else
+	{	/* a free slot, else the one used longest ago, never one used this frame */
+		for (i = 0; i < STILL_SLOTS; i++)
+			if (!s_still_pool[i].r.owner)
+				break;
+			else if (s_still_pool[i].r.last_frame != now && (!s || s_still_pool[i].r.last_frame < s->r.last_frame))
+				s = &s_still_pool[i];
+		if (i < STILL_SLOTS)
+			s = &s_still_pool[i];
+		if (!s)
+			return FALSE;
+	}
+	memset(&s->r, 0, sizeof s->r);
+	s->r.sect = s->sect;
+	s->r.mv = s->mv;
+	s->r.cap = STILL_SECTS;
+	s->key = *pKey;
+	s_still_owner = pOwner;
+	turokRetCaptureBegin(&s->r);
+	return TRUE;
+}
+
+void CGeometry__StillEnd(CCacheEntry *pceObjectIndex, CGeometry *pGeometry)
+{
+	RetSlot		*s = s_ret;
+
+	s_ret = NULL;
+	tgfx_native_keep_culled(0);
+	s->ce[0] = pceObjectIndex;
+	s->ce[1] = CGeometry__GetCacheEntry(pGeometry);
+	if (s->vol != 1 && !turokRetCaptureEnd(s))
+		return;			/* owner stays NULL: a free slot */
+	turokRetKeyFrame(&s->key);
+	s->owner = s_still_owner;	/* retained, or parked (vol 1) */
+	turokStillBox((StillSlot *) s);	/* s is the first member of its StillSlot */
 }
 #endif /* PLATFORM_PORT: WORLD-RETAIN */
 
@@ -1385,8 +1638,8 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 
 	if (s->textured)
 	{
-		const CCacheEntry *e = s->ce;
-		if (e->m_Allocated != CACHEENTRY_ALLOCATED || e->m_rpAddress != s->ce_addr || e->m_Compressed || !e->m_InHashTable)
+		CCacheEntry *e = s->ce;
+		if (!CCacheEntry__Held(e, s->ce_addr))
 			return -1;
 	}
 	if (s->kind == 1 || s->kind == 3)

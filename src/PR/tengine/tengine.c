@@ -3070,7 +3070,8 @@ void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
  * (CEngineApp__FarListSlot), so what a full budget leaves out is always the farthest, most fogged one, and a closer
  * object is never dropped for a farther one of its class. The far draws added after the stock band (translucent scenery
  * the gameplay list did not take) run cache neutral (g_cartPeekOnly, the far store), so the cart cache, and with it
- * game state, never sees them.
+ * game state, never sees them. A far still actor's draw is captured once per pose and replayed while the pose holds
+ * (geometry.c STILL-RETAIN).
  * NOT covered (they keep the gameplay distance): translucent actors and devices (most human enemies; a still skeletal
  * far draw cost ~1.2 ms each on the Old 3DS), what a full budget leaves out (the farthest river tiles first), lens
  * flares (screen space, no fog), the sky (1x by design). Each far path used to restate its own band test

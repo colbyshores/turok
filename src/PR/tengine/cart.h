@@ -357,6 +357,16 @@ void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void		CCartCache__KeepAroundAnotherFrame(CCartCache *pThis);
 #ifdef PLATFORM_PORT
 void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)
+BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
+// HELD: the one test a replay cache (geometry.c WORLD-RETAIN, SECTION-FAST, STILL-RETAIN) makes that a cart entry it kept
+// still holds the block it kept. A cache block: still allocated, decompressed and in the hash table at the same ROM
+// address. While peeking (a render-only far draw) also a far store block still at that address (cart.c
+// CCartCache__FarStoreHeld; the replay counts as its use this frame). Outside a peek a far store block is never accepted,
+// so a gameplay draw always requests its own block from the cache.
+#define		CCacheEntry__Held(pEntry, rpAddress)																			\
+	(		((pEntry)->m_Allocated == CACHEENTRY_ALLOCATED && (pEntry)->m_rpAddress == (rpAddress)						\
+				&& !(pEntry)->m_Compressed && (pEntry)->m_InHashTable)													\
+		||	(CART_PEEKING() && CCartCache__FarStoreHeld((pEntry), (rpAddress))) )
 #endif
 
 // Compression operations

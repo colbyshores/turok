@@ -4760,7 +4760,8 @@ static BOOL CGameObjectInstance__InFarBand(CGameObjectInstance *pThis, BOOL isDe
  * expensive far draw: on the Old 3DS the translucent human enemies cost ~5 ms a frame at 2x, so they keep the gameplay
  * distance), actors hidden by AI_VISIBLE or killed outside the view, actors with swoosh trails or a custom orientation
  * callback, everything during the resurrect and pickup-key cinemas, and anything the fog hides
- * (CEngineApp__FarFoggedOutCorners). At most FARVIS_STILL_MAX are drawn, nearest first; with more candidates than that,
+ * (CEngineApp__FarFoggedOutCorners). A still pose is drawn once and then replayed while it holds (geometry.c
+ * STILL-RETAIN). At most FARVIS_STILL_MAX are drawn, nearest first; with more candidates than that,
  * the farthest drawn one changes as the distances reorder (it is at the far end of the fog, so that is not
  * hysteresis-damped). */
 typedef struct { CGameObjectInstance *pInst; float d2; } CFarStill;
@@ -4785,6 +4786,37 @@ static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThi
 	return TRUE;
 }
 
+/* The STILL-RETAIN key of a far still actor's draw (geometry.h CStillKey): everything the draw reads that can change while
+ * it is drawn still. FALSE when its draw cannot be keyed (too many nodes, an index out of range, or a texture that follows
+ * the animation clock); it is then drawn without retaining. */
+static BOOL CGameObjectInstance__StillKey(CGameObjectInstance *pThis, int nNodes, CStillKey *pKey)
+{
+	int		cNode, nModel, nTexture;
+
+	if (nNodes > STILL_KEY_NODES || CGameObjectInstance__TypeFlag(pThis) == AI_OBJECT_DEVICE_PORTAL)
+		return FALSE;		/* a portal's geometry morphs every frame (CGameObjectInstance__GetModelIndex) */
+	pKey->mOrient = CGameObjectInstance__GetOrientationMatrix(pThis);
+	pKey->rpAnim = CCacheEntry__GetRequestedAddress(pThis->m_asCurrent.m_pceAnim);
+	pKey->nAnim = pThis->m_asCurrent.m_nAnim;
+	memcpy(&pKey->cFrame, &pThis->m_asCurrent.m_cFrame, sizeof(DWORD));
+	memcpy(&pKey->head[0], &pThis->m_HeadTurnAngle, sizeof(DWORD));
+	memcpy(&pKey->head[1], &pThis->m_HeadTiltAngle, sizeof(DWORD));
+	memcpy(&pKey->head[2], &pThis->m_HeadTrackBlend, sizeof(DWORD));
+	pKey->nNodes = nNodes;
+	for (cNode=0; cNode<nNodes; cNode++)
+	{	/* as CGameObjectInstance__DrawNodePart picks them */
+		nModel = CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), cNode);
+		nTexture = CInstanceHdr__GetTextureIndex(&pThis->ah.ih, pThis->m_nTypeFlag, cNode);
+		if (nModel < -1 || nModel > 0xfffe || nTexture < 0 || nTexture > 0xffff)
+			return FALSE;
+		pKey->part[cNode][0] = (WORD) (nModel + 1);
+		pKey->part[cNode][1] = (WORD) nTexture;
+	}
+	for (; cNode<STILL_KEY_NODES; cNode++)		/* the key is compared word by word: no stale words */
+		pKey->part[cNode][0] = pKey->part[cNode][1] = 0;
+	return TRUE;
+}
+
 static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
 {
 	extern CAnimationMtxs	AnimationMtxs;
@@ -4799,9 +4831,11 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 	CVector3				vTCorners[8];
 	CMtxF					mfOrient;
 	CAnimDraw				AnimDraw;
+	CStillKey				key;
 	float					prevFrameIncrement = frame_increment, startFrame;
 	int						nNodes;
-	BOOL					drawn = FALSE;
+	BOOL					drawn = FALSE, keyed;
+	int						replay;
 
 	s_saved = *pThis;
 	g_cartPeekOnly = TRUE;
@@ -4847,15 +4881,21 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 		CIndexedSet__ConstructFromRawData(&isNodes, CIndexedSet__GetBlock(&isGeometry, CART_GEOMETRY_isNodes), FALSE);
 		nNodes = CIndexedSet__GetBlockCount(&isNodes);
 
-		if (		nFrames >= 2 && pThis->m_asCurrent.m_cFrame >= 0
-				&&	CEngineApp__FarVisibleCorners(NULL, 8, vTCorners)
-				&&	AnimationMtxs.m_MtxsFree - nNodes >= MATTABLE_MATRICES/2		/* never the last half of the pool */
-				&&	CGameObjectInstance__StillTexturesResident(pThis, &isNodes) )
+		if (nFrames >= 2 && pThis->m_asCurrent.m_cFrame >= 0 && CEngineApp__FarVisibleCorners(NULL, 8, vTCorners))
 		{
-			pThis->pmtDrawMtxs = CAnimationMtxs__RequestMtxTable(nNodes);
-			g_turok_dodraw_bound = nNodes;
-			if (pThis->pmtDrawMtxs)
+			/* the same pose as last frame: replay it (geometry.c STILL-RETAIN), else draw it and keep the draw */
+			keyed = CGameObjectInstance__StillKey(pThis, nNodes, &key);
+			replay = keyed ? CGeometry__StillReplay(pThis, &key, ppDLP) : STILL_MISS;
+			if (replay == STILL_DRAWN)
+				drawn = TRUE;
+			else if (replay == STILL_CULLED)
+				FARVIS_MARK(pThis);		/* drawn, and all of it outside the view: it takes no budget */
+			else if (		AnimationMtxs.m_MtxsFree - nNodes >= MATTABLE_MATRICES/2		/* never the last half of the pool */
+						&&	CGameObjectInstance__StillTexturesResident(pThis, &isNodes)
+						&&	(pThis->pmtDrawMtxs = CAnimationMtxs__RequestMtxTable(nNodes)) )
 			{
+				g_turok_dodraw_bound = nNodes;
+				keyed = keyed && CGeometry__StillBegin(pThis, &key);
 				TUROK_MATRIX(ppDLP, &CGameObjectInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 				AnimDraw.ppDLP = ppDLP;
 				AnimDraw.pisNodes = &isNodes;
@@ -4864,9 +4904,12 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 				AnimDraw.RemoveRootXZ = !(CGameObjectInstance__IsDevice(pThis) || CGameObjectInstance__IsAbsoluteAnim(pThis, pThis->m_asCurrent.m_nAnim));
 				AnimDraw.Inter = FALSE;
 				CGameObjectInstance__DoDraw(pThis, &AnimDraw, 0, mfOrient, TRUE);
-				FARVIS_MARK(pThis);
+				if (keyed)
+					CGeometry__StillEnd(pThis->m_pceObjectIndex, &pThis->m_Geometry);
 				drawn = TRUE;
 			}
+			if (drawn)
+				FARVIS_MARK(pThis);
 		}
 		CIndexedSet__Destruct(&isNodes);
 		CIndexedSet__Destruct(&isGeometry);
@@ -4898,6 +4941,7 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 {
 	CEngineApp	*pApp = GetApp();
 	CVector3	vCorners[8], *pPos;
+	CBoundsRect	rect;
 	float		r, h, dx, dz, d2;
 	int			c;
 
@@ -4908,7 +4952,16 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 					&&	(pApp->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) ) )
 		return;
 
+	/* Nearest first: a full list takes no candidate that is not nearer than its farthest (CEngineApp__FarListSlot), so
+	 * such a one is refused before the view test. Most actors of a level are far away and behind or beside the view: the
+	 * view volume test was the cost of this function (host, warp 2000: ~1 k instructions an actor, ~100 k a frame). */
 	pPos = &pInst->ah.ih.m_vPos;
+	dx = pPos->x - pApp->m_vTCorners[0].x;
+	dz = pPos->z - pApp->m_vTCorners[0].z;
+	d2 = dx*dx + dz*dz;
+	if (s_nFarStill == FARVIS_STILL_CANDIDATES && !(d2 < s_aFarStill[FARVIS_STILL_CANDIDATES-1].d2))
+		return;
+
 	if (CGameObjectInstance__IsDevice(pInst))
 	{
 		/* A device (door, lift, moving block or pillar) has no AI state that hides it: the stock view test draws
@@ -4922,6 +4975,7 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 			vCorners[c].y = pPos->y + ((c & 2) ? 2*r : -r);
 			vCorners[c].z = (c & 4) ? pInst->m_BoundsRect.m_MaxZ : pInst->m_BoundsRect.m_MinZ;
 		}
+		rect = pInst->m_BoundsRect;
 	}
 	else
 	{
@@ -4943,14 +4997,15 @@ void CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst)
 			vCorners[c].y = pPos->y + ((c & 2) ? h : -r);
 			vCorners[c].z = pPos->z + ((c & 4) ? r : -r);
 		}
+		rect.m_MinX = pPos->x - r;
+		rect.m_MaxX = pPos->x + r;
+		rect.m_MinZ = pPos->z - r;
+		rect.m_MaxZ = pPos->z + r;
 	}
-	/* It only pre-filters; DrawStill tests the model's own bounds. */
-	if (!CEngineApp__FarVisibleCorners(NULL, 8, vCorners) || CEngineApp__FarFoggedOutCorners(8, vCorners))
+	/* It only pre-filters; DrawStill tests the model's own bounds. The box's rect against the visual rect first (cheap). */
+	if (!CEngineApp__FarVisibleCorners(&rect, 8, vCorners) || CEngineApp__FarFoggedOutCorners(8, vCorners))
 		return;
 
-	dx = pPos->x - pApp->m_vTCorners[0].x;
-	dz = pPos->z - pApp->m_vTCorners[0].z;
-	d2 = dx*dx + dz*dz;
 	c = CEngineApp__FarListSlot(s_aFarStill, sizeof(CFarStill), offsetof(CFarStill, d2), &s_nFarStill, FARVIS_STILL_CANDIDATES, d2);
 	if (c >= 0)
 	{
