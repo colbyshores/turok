@@ -15,6 +15,7 @@
 #include "turok_env.h"
 #include "tgfx_resid.h"
 #include "turok_bannerdump.h"
+#include "tgfx_etc1.h"        /* HD pack ETC1/ETC1A4 -> RGBA8 (tgfx_tex_create_hd) */
 
 #include <stdint.h>
 #include <string.h>

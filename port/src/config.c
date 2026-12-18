@@ -170,6 +170,7 @@ int   g_cfg_fog          = 1;        /* fog master. 1 = on (stock haze); 0 = off
  * HUD stays 4:3-centred. */
 float g_turok_aspect     = 1.3333f;  /* 4:3 until the first frame publishes it. */
 int   g_cfg_widescreen   = 1;        /* 1 = Hor+ widescreen (project at the output aspect); 0 = stock 4:3. */
+int   g_cfg_hdtex        = 0;        /* 1 = HD texture pack (hd_textures.pak) when installed; 0 = N64 textures. */
 
 /* Near clip distance. Stock Turok uses SCALING_NEAR_CLIP = far/64 = 16 units, a large near plane sized for
  * the N64's 16-bit z-buffer. With the eye within 16 units of a wall, the wall lies behind the near plane and
@@ -468,6 +469,7 @@ static const CfgKey s_keys[] = {
      * readers go through turok_gameplay_drawdist() (1.0 under split). */
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
+    { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
 #if TUROK_DEV

@@ -1021,6 +1021,12 @@ void CScene__TextureSetsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__TextureSetsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
+#ifdef PLATFORM_PORT
+	{	/* HD pack: which ROM address is which texture set (port/src/common/08_hdtex.inc) */
+		extern void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSets);
+		turokHdRegisterTextureSets(CCacheEntry__GetData(pThis->m_pceTextureSetsIndex), pThis->m_rpTextureSetsAddress);
+	}
+#endif
 
 	// request particle effects
 	CParticleSystem__RequestData(&pThis->m_ParticleSystem, &pThis->m_Cache,

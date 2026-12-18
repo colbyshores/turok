@@ -11,6 +11,9 @@
 #include "debug.h"
 #include "turok_hwinstr.h"
 #include "turok_env.h"
+#ifdef PLATFORM_PORT
+#include "turok_hdtex.h"
+#endif
 
 
 // global variables
@@ -400,6 +403,18 @@ static void turokTxidcStore(const void *set, int bmp, int pal, int w, int h, int
       s_txidc_nx[i] = *hd; *hd = (unsigned short)(i + 1); }
 }
 
+/* HD pack (port/src/common/08_hdtex.inc): drop the decoded image of every remembered identity `pick` names, so
+ * each cache holding its handle re-resolves the texture at its next draw (renderer state only). */
+void CTextureLoader__EvictDecoded(int (*pick)(const void *setId, int nBitmap, int nPalette))
+{
+	int i;
+
+	for (i = 0; i < TUROK_TXIDC_N; i++)
+		if (s_txidc[i].used && pick(s_txidc[i].set, s_txidc[i].bmp, s_txidc[i].pal))
+			tgfx_tex_evict(tgfx_tex_lookup(s_txidc[i].hash));
+	CTextureLoader__InvalidateTextureCache();
+}
+
 static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId)
 {
 	CIndexedSet			isBitmaps, isPalettes;
@@ -414,6 +429,15 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	BOOL					known = FALSE;	/* the identity cache already maps this texture to its hash */
 
 	g_turok_native_tex = TGFX_NULL;
+
+	/* HD pack (port/src/common/08_hdtex.inc): its image for this identity when installed, on and loaded; otherwise
+	 * the N64 decode below, which is always correct. */
+	if (g_turok_hd_active)
+	{
+		g_turok_native_tex = turokHdTexture(setId, nBitmap, nPalette);
+		if (g_turok_native_tex != TGFX_NULL)
+			return;
+	}
 
 	pFormat = (CROMTextureFormat*) CIndexedSet__GetBlock(pisTextureSet, CART_TEXTURESET_format);
 	if (!pFormat)
