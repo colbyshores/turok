@@ -38,4 +38,9 @@
 #define TGFX3DS_DEPTH_VIEWMODEL_SCALE      (-0.01f)
 #define TGFX3DS_DEPTH_VIEWMODEL_OFFSET     0.01f
 
+/* The sun probe's fragments (gfx_citro3d.cpp, turok_gfx.h S12): they store the far threshold, so the
+ * NEARER_OR_EQUAL test passes exactly where nothing nearer than it has been drawn. Far stores 0 here, so
+ * the threshold is the far value plus turok_gfx.h's TGFX_SUN_PROBE_FAR_EPS (GL's 1 - eps, reversed). */
+#define TGFX3DS_DEPTH_SUN_PROBE            (TGFX3DS_DEPTH_FAR + TGFX_SUN_PROBE_FAR_EPS)
+
 #endif /* TGFX_DEPTH3DS_H */

@@ -223,6 +223,15 @@ void tgfx_clear_depth_apply(void) {
     if (!tgfx_frame_owned()) return;      /* Fast3D's fill rect is the clear */
     gfx_citro3d_native_depth_clear();
 }
+/* S12 sun probe executor and result (turok_gfx.h). The record/replay backend owns the frame, so the
+ * probe is recorded into its command stream and read back there (gfx_citro3d.cpp). */
+extern void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n);
+extern int  gfx_citro3d_sun_probe_take(uint32_t *mask);
+void tgfx_sun_probe_apply(const float ndc[][2], int n) {
+    if (!s_inited) tgfx_init();
+    gfx_citro3d_native_sun_probe(ndc, n);
+}
+int tgfx_sun_probe_result(uint32_t *mask) { return gfx_citro3d_sun_probe_take(mask); }
 /* GBI-free S4: the game-fed backend clip rect. The native draw re-applies it at draw time, same as
  * tgfx_gl.c:2540-2542 — see the `natvp` note in tgfx_draw_mesh_mvp for why (it is the reference
  * implementation of this exact seam, one file over). */

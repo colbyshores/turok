@@ -274,7 +274,7 @@ uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMate
  * the replay at that marker runs `tgfx_clear_depth_apply()`, i.e. AFTER the world's native draws
  * (already submitted) and BEFORE the weapon's (staged after this index) — exactly the position the
  * interpreter gives the fill. Returns idx+1 for the caller's TGFX_NATIVE_TAG, 0 on failure. */
-uint32_t tgfx_native_stage_depth_clear(void)
+static uint32_t turok_native_stage_op(uint8_t kind)
 {
     TGfxNativeDraw *d;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
@@ -283,8 +283,27 @@ uint32_t tgfx_native_stage_depth_clear(void)
     memset(d, 0, sizeof *d);
     d->mesh = TGFX_NULL;
     d->dyn_off = -1;
-    d->kind = TGFX_STAGE_DEPTH_CLEAR;
+    d->kind = kind;
     return ++s_native_count;   /* 1-based, same contract as the draw entry points */
+}
+
+uint32_t tgfx_native_stage_depth_clear(void)
+{
+    return turok_native_stage_op(TGFX_STAGE_DEPTH_CLEAR);
+}
+
+/* S12 — the sun probe, as a staged OP for the same reason as the depth reset: the depth it reads exists
+ * only between the world's draws and the weapon's reset, so it must sit at its own stream position. The
+ * points are kept here (one probe per frame), as tgfx_clear_depth_rect keeps its rect. */
+static float s_sun_probe_ndc[TGFX_SUN_PROBE_MAX][2];
+static int   s_sun_probe_n;
+
+uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
+{
+    if (n < 1 || n > TGFX_SUN_PROBE_MAX) return 0;
+    memcpy(s_sun_probe_ndc, ndc, (size_t) n * sizeof ndc[0]);
+    s_sun_probe_n = n;
+    return turok_native_stage_op(TGFX_STAGE_SUN_PROBE);
 }
 
 /* An N64 fill rect (the gDPScisFillRectangle corners, N64 px) -> NDC: tgfx_hud_ndc's aspect adjustment and
@@ -462,6 +481,10 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
          * and every earlier staged native draw has been submitted to the GPU, so the depth reset
          * lands exactly where the display list put it. */
         tgfx_clear_depth_apply();
+        return;
+    }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SUN_PROBE) {
+        tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n);
         return;
     }
     if (s_native_draws[idx - 1].dyn_off >= 0) {

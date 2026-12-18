@@ -35,6 +35,63 @@ void tgfx_clear_depth_apply(void) {
     glScissor(sc_box[0], sc_box[1], sc_box[2], sc_box[3]);
     if (sc_on) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
 }
+/* Executor of the S12 sun probe (turok_gfx.h): the world is drawn and the weapon's depth reset has not
+ * run, so the depth buffer holds what the N64's z-block copy read. The nine depths are copied into a
+ * pixel-pack buffer, which the GPU fills in order without the CPU waiting for the frame (a direct read
+ * here stalled 3-6 ms on the host GPU); the next frame's CSun__ReadZDepth takes them, a frame later like
+ * the N64's RDPComplete and the 3DS backend. The read framebuffer is pointed at the draw target and
+ * restored, because the window backend can leave them different. */
+static GLuint   s_sun_pbo;
+static uint32_t s_sun_mask;
+static int      s_sun_n, s_sun_pending, s_sun_fresh;
+static void sun_probe_read(void) {
+    GLfloat d[TGFX_SUN_PROBE_MAX];
+    uint32_t mask = 0;
+    int i;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_sun_pbo);
+    glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr) (s_sun_n * (int) sizeof d[0]), d);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    for (i = 0; i < s_sun_n; i++)
+        if (d[i] >= 1.0f - TGFX_SUN_PROBE_FAR_EPS) mask |= 1u << i;
+    s_sun_mask = mask;
+    s_sun_pending = 0;
+    s_sun_fresh = 1;
+}
+void tgfx_sun_probe_apply(const float ndc[][2], int n) {
+    GLint draw_fb = 0, read_fb = 0;
+    int w, h, i;
+    if (!s_inited) tgfx_init();
+    if (s_sun_pending) sun_probe_read();   /* a result nobody took: retire it before reusing the buffer */
+    if (!s_sun_pbo) {
+        glGenBuffers(1, &s_sun_pbo);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, s_sun_pbo);
+        glBufferData(GL_PIXEL_PACK_BUFFER, TGFX_SUN_PROBE_MAX * (GLsizeiptr) sizeof(GLfloat), NULL, GL_STREAM_READ);
+    }
+    tgfx_target_size(&w, &h);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fb);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fb);
+    if (read_fb != draw_fb) glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint) draw_fb);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_sun_pbo);
+    for (i = 0; i < n; i++) {
+        /* NDC to a GL pixel (origin bottom-left), clamped onto the target as the N64 clamped the sun's */
+        float fx = (ndc[i][0] + 1.0f) * 0.5f * (float) w, fy = (ndc[i][1] + 1.0f) * 0.5f * (float) h;
+        GLint x = (fx > 0.0f) ? ((fx < (float) (w - 1)) ? (GLint) fx : w - 1) : 0;
+        GLint y = (fy > 0.0f) ? ((fy < (float) (h - 1)) ? (GLint) fy : h - 1) : 0;
+        glReadPixels(x, y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, (void *) (uintptr_t) (i * (int) sizeof(GLfloat)));
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    if (read_fb != draw_fb) glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint) read_fb);
+    s_sun_n = n;
+    s_sun_pending = 1;
+}
+int tgfx_sun_probe_result(uint32_t *mask) {
+    if (s_sun_pending) sun_probe_read();
+    if (!s_sun_fresh) return 0;
+    s_sun_fresh = 0;
+    *mask = s_sun_mask;
+    return 1;
+}
+
 void tgfx_set_viewport(int x, int y, int w, int h) {
     /* Store only: the camera feeds this at display-list build time, before the frame is open. The
      * native world draw re-applies the stored rect at draw time (tgfx_draw_mesh_mvp), which is where

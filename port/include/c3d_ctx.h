@@ -64,6 +64,10 @@ extern const C3dCtx g_c3d_ctx;
  * library's side of the enum-size boundary. */
 void c3d_ctx_effect_params(u32 out[C3DCTX_FX_PARAMS]);
 
+/* Nonzero when citro3d's GPU queue has nothing left to run, i.e. the last submitted frame has finished.
+ * A poll: it never waits. */
+int c3d_ctx_gpu_idle(void);
+
 /* The two public structs the encoder reads on the game's side of that boundary must be laid out as
  * the library lays them out. Both files that include this header check it, one per enum size. */
 _Static_assert(sizeof(C3D_Tex) == 24 && offsetof(C3D_Tex, dim) == 8 && offsetof(C3D_Tex, param) == 12 &&

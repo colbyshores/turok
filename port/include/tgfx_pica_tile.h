@@ -1,8 +1,9 @@
 /*
- * tgfx_pica_tile.h — the PICA200 texture TILE LAYOUT, as one implementation with two users.
+ * tgfx_pica_tile.h — the PICA200 TILE LAYOUT of textures and render targets, in one place.
  *
  * Kept as a standalone header (plain C99, compilable off-device). The retired Phase 5b offline
- * bake once shared it with a Python writer; the backend (port/src/tgfx_c3d.c) is now its only user.
+ * bake once shared it with a Python writer; the texture upload (port/src/tgfx_c3d.c) and the sun
+ * probe's read-back (port/fast3d/gfx_citro3d.cpp) use it now, and tools/test_sun_probe.py compiles it.
  *
  * The properties below were each measured elsewhere in this project before being written here:
  *
@@ -83,6 +84,27 @@ static inline void c3d_untile_rgba8(const uint32_t *src, uint32_t *dst,
             }
             offs += 64;
         }
+}
+
+/* The word index of top-screen pixel (sx, sy) -- (0,0) = top-left of the 400x240 panel as the player
+ * sees it -- inside a top render target, colour or depth alike (32 bits per pixel). The target is
+ * 240x400 because the panel is rotated: screen x walks memory rows, screen y walks memory columns from
+ * the far end, and the rows are tiled 8x8 in the same Morton order as a texture. Used to read the sun
+ * probe's stencil marks; tools/test_sun_probe.py checks it against an independent model of the layout. */
+static inline uint32_t c3d_top_fb_word(uint32_t sx, uint32_t sy)
+{
+    uint32_t x = 239u - sy, y = sx;
+    return (y & ~7u) * 240u + (x & ~7u) * 8u
+         + (uint32_t) c3d_tile_order[(x & 3u) + ((y & 3u) << 2)] + (((x >> 2) & 1u) << 4) + (((y >> 2) & 1u) << 5);
+}
+
+/* The top-screen pixel holding device-NDC point (nx, ny) (x right, y up, the space 2-D quads are drawn
+ * in), clamped onto the 400x240 panel. */
+static inline void c3d_top_ndc_pixel(float nx, float ny, uint32_t *sx, uint32_t *sy)
+{
+    const float fx = (nx + 1.0f) * 200.0f, fy = (1.0f - ny) * 120.0f;
+    *sx = (fx > 0.0f) ? ((fx < 399.0f) ? (uint32_t) fx : 399u) : 0u;
+    *sy = (fy > 0.0f) ? ((fy < 239.0f) ? (uint32_t) fy : 239u) : 0u;
 }
 
 #endif /* TGFX_PICA_TILE_H */

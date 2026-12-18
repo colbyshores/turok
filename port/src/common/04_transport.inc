@@ -16,7 +16,7 @@ typedef struct {
                     * growth (host probe: staging 3 dyn quads across one relocation left
                     * 2 of 3 records addressing retired storage). Resolved at replay. */
     int ndyn, prim;
-    uint8_t kind;       /* TGFX_STAGE_DRAW, or TGFX_STAGE_DEPTH_CLEAR (S4 mid-frame z reset) */
+    uint8_t kind;       /* TGFX_STAGE_*: a draw, or a stream op (depth reset, sun probe) */
     uint8_t tested;     /* 3DS, cfg stagecull: 1 = the stage cull ran this record's stereo X and near tests (replay
                          * skips them); 0 = not tested */
     /* The MP captured at STAGE (DL-build) time: modelview * projection in the INTERPRETER's flat
@@ -315,6 +315,7 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
 #define TGFX_STAGE_DRAW        0
 #define TGFX_STAGE_DEPTH_CLEAR 1
 #define TGFX_STAGE_CULLED      2   /* a mesh draw outside the view volume (stage_impl): never drawn */
+#define TGFX_STAGE_SUN_PROBE   3   /* S12: the depth at the sun, read between the world and the weapon */
 
 #define TGFX_NATIVE_MAX_DRAWS 65534   /* index+1 must fit the 16-bit tag payload (hard sanity ceiling) */
 /* The staging table grows geometrically from 512 records instead of reserving the

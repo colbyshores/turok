@@ -260,6 +260,28 @@ void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1);   /* CEngineApp__Cle
 uint32_t tgfx_native_stage_depth_clear(void);                 /* -> marker index+1, 0 = failed */
 void tgfx_clear_depth_apply(void);                            /* executor (replayed at the marker) */
 
+/* ---------- S12 sun probe: is the drawn world in front of the sun? ----------
+ * The N64 copied an 8x1 z-block around the sun's pixel after the world was drawn and counted the
+ * samples still at the far value (sun.c). This is that read, against the port's own depth buffer, so
+ * the sun is hidden by exactly the geometry that is drawn over it.
+ *   tgfx_native_stage_sun_probe — build phase: store up to TGFX_SUN_PROBE_MAX points (device NDC) and
+ *                                 stage the op, so it replays after the world's draws and before the
+ *                                 weapon's depth reset. Returns idx+1, 0 = failed.
+ *   tgfx_sun_probe_apply        — executor (replayed at the op): which points still hold the far depth.
+ *                                 GL reads the depth there and then. PICA cannot read mid-frame without
+ *                                 a stall, so it marks those points in the stencil buffer with a
+ *                                 depth-tested draw and reads the marks once the GPU has finished.
+ *   tgfx_sun_probe_result       — once per finished probe: 1 and the mask (bit i = point i saw nothing
+ *                                 drawn); 0 while no result is new. A point off the target is read at the
+ *                                 nearest edge pixel, as the N64 clamped the sun's pixel onto the screen.
+ * A point within TGFX_SUN_PROBE_FAR_EPS of the far plane ([0,1] depth, far = 1) counts as clear, the
+ * threshold the depth-truth sweep validated (the sky writes no depth). */
+#define TGFX_SUN_PROBE_MAX     9
+#define TGFX_SUN_PROBE_FAR_EPS 1.0e-5f
+uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n);
+void     tgfx_sun_probe_apply(const float ndc[][2], int n);
+int      tgfx_sun_probe_result(uint32_t *mask);
+
 /* ---------- S4 frame clear intent (see findings/s4-frame-clear-intent.md) ----------
  * `CEngineApp__ClearBuffers` does not call a clear API: it emits RDP fill-rect opcodes into the
  * display list (`gDPSetColorImage` -> z-buffer, fill to max, then a fog-colour fill of the
