@@ -3063,11 +3063,17 @@ void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 
 /* FAR VISIBILITY POLICY (split policy, draw distance above 1x): the one definition every render-only far draw reads.
  * The gameplay tests (view_volume, view_bounds_rect, anim_bounds_rect) stay stock and own anything they admit; the
- * far draws (scenery band statics and simples, actors in the far band, far still actors, particles, far emitters) admit what the gameplay tests left out, out to the visual far clip, which is also where the
- * fog reaches full (the projection's far plane), so nothing past it is visible and nothing before it is left out by
- * distance. A far draw with a budget keeps its candidates nearest first (CEngineApp__FarListSlot), so what a full
- * budget leaves out is always the farthest, most fogged one, and a closer object is never dropped for a farther one.
- * Each far path used to restate its own band test and budget. */
+ * far draws (scenery band statics and simples, the far translucent lists, actors in the far band, far still actors,
+ * particles, far emitters) admit what the gameplay tests left out, out to the visual far clip, the projection's far
+ * plane, and no further than the depth where the fog is full (CEngineApp__FarFoggedOut): nothing is drawn that the
+ * fog hides, and nothing before it is left out by distance. A far draw with a budget (tengine.h FARVIS_*) keeps its
+ * candidates nearest first (CEngineApp__FarListSlot), so what a full budget leaves out is always the farthest, most
+ * fogged one, and a closer object is never dropped for a farther one. The far draws added after the stock band
+ * (translucent scenery the gameplay list did not take, translucent actors) run cache neutral (g_cartPeekOnly, the far
+ * store), so the cart cache, and with it game state, never sees them. Each far path used to restate its own band test
+ * and budget, and far translucent scenery that did not fit in what the gameplay transparent list left over was dropped
+ * in walk order: a waterfall vanished in the middle of the band and came back near. tools/farvis_monotonic.py
+ * (check.sh --full) fails on any object that does that. */
 BOOL CEngineApp__FarBand(void)
 {
 	CEngineApp	*pApp = GetApp();
@@ -3091,6 +3097,77 @@ BOOL CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorn
 
 	return		(!pRect || CBoundsRect__IsOverlapping(pRect, &pApp->visual_view_bounds_rect))
 			&&	CViewVolume__IsOverlapping(&pApp->visual_view_volume, nPts, pCorners);
+}
+
+/* Fully fogged. The renderer's fog factor is clamp(zw*fm + fo, 0, 255) under gSPFogPosition(m_FogStart, 1000)
+ * (tgfx_drawstate_frame_fog_position: fm = 128000/(1000 - FogStart), fo = (500 - FogStart)*256/(1000 - FogStart)), zw being
+ * the projection's z/w at view depth d: zw = (f+n)/(f-n) - 2fn/((f-n)d), with n = g_cfg_nearclip and f the visual far
+ * (camera.c guPerspectiveF). The 3DS shader folds its depth remap into (2fm, fm+fo) (c3d 08_draw.inc), so the factor is the
+ * same there. Solved once a frame for the depth where it reaches FARVIS_FOG_OUT: an object whose nearest point is at least
+ * that deep would be drawn in the fog colour only. Also returns the view direction (the visual frustum's axis). */
+static float CEngineApp__FarFogOutDepth(CVector3 *pvFwd)
+{
+	extern float	g_cfg_nearclip;
+	extern float	sqrtf(float);
+	static DWORD	s_frame = (DWORD) -1;
+	static float	s_depth;
+	static CVector3	s_fwd;
+	CEngineApp		*pApp;
+	CVector3		*pC;
+	float			n, f, fs, zw, den, inv;
+
+	if (s_frame != frame_number)
+	{
+		s_frame = frame_number;
+		pApp = GetApp();
+		pC = pApp->m_vTCornersVisual;
+		s_fwd.x = 0.25f*(pC[1].x + pC[2].x + pC[3].x + pC[4].x) - pC[0].x;
+		s_fwd.y = 0.25f*(pC[1].y + pC[2].y + pC[3].y + pC[4].y) - pC[0].y;
+		s_fwd.z = 0.25f*(pC[1].z + pC[2].z + pC[3].z + pC[4].z) - pC[0].z;
+		inv = 1.0f/sqrtf(s_fwd.x*s_fwd.x + s_fwd.y*s_fwd.y + s_fwd.z*s_fwd.z);
+		s_fwd.x *= inv; s_fwd.y *= inv; s_fwd.z *= inv;
+
+		n = g_cfg_nearclip;
+		f = pApp->m_VisualFarClip;
+		fs = (float) pApp->m_FogStart;
+		s_depth = f;
+		if (fs < 1000.0f)
+		{
+			zw = (FARVIS_FOG_OUT*(1000.0f - fs) - (500.0f - fs)*256.0f)*(1.0f/128000.0f);
+			den = (f + n) - zw*(f - n);
+			if (zw < 1.0f && den > 0.0f && 2.0f*f*n < f*den)
+				s_depth = 2.0f*f*n/den;
+		}
+	}
+	*pvFwd = s_fwd;
+	return s_depth;
+}
+
+/* The nearest point of the bounds is at least as deep as full fog. */
+BOOL CEngineApp__FarFoggedOut(CROMBounds *pBounds)
+{
+	CVector3	vFwd, *pE = &GetApp()->m_vTCornersVisual[0];
+	float		depthOut = CEngineApp__FarFogOutDepth(&vFwd),
+				hx = 0.5f*(pBounds->m_vMax.x - pBounds->m_vMin.x),
+				hy = 0.5f*(pBounds->m_vMax.y - pBounds->m_vMin.y),
+				hz = 0.5f*(pBounds->m_vMax.z - pBounds->m_vMin.z),
+				depth = (pBounds->m_vMin.x + hx - pE->x)*vFwd.x + (pBounds->m_vMin.y + hy - pE->y)*vFwd.y + (pBounds->m_vMin.z + hz - pE->z)*vFwd.z;
+
+	depth -= hx*((vFwd.x < 0.0f) ? -vFwd.x : vFwd.x) + hy*((vFwd.y < 0.0f) ? -vFwd.y : vFwd.y) + hz*((vFwd.z < 0.0f) ? -vFwd.z : vFwd.z);
+	return !(depth < depthOut);
+}
+
+/* The same for a box given by its corners. */
+BOOL CEngineApp__FarFoggedOutCorners(int nPts, CVector3 *pCorners)
+{
+	CVector3	vFwd, *pE = &GetApp()->m_vTCornersVisual[0];
+	float		depthOut = CEngineApp__FarFogOutDepth(&vFwd);
+	int			c;
+
+	for (c=0; c<nPts; c++)
+		if ((pCorners[c].x - pE->x)*vFwd.x + (pCorners[c].y - pE->y)*vFwd.y + (pCorners[c].z - pE->z)*vFwd.z < depthOut)
+			return FALSE;
+	return TRUE;
 }
 
 /* A far budget: `cap` entries of `size` bytes, each with its squared distance at `d2Offset`, kept nearest first (ties:

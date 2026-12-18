@@ -611,19 +611,17 @@ BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock
  * the pool's, so the cart cache, its memory pool and its LRU order never see it. Its entries also fail the
  * section replay's "allocated, in the hash table" test, so a replay never takes one for a cache block.
  *
- * Bounded: FARSTORE_SLOTS blocks and FARSTORE_BYTES of decoded data, one decode a frame (a far object waits a
+ * Bounded: FARVIS_STORE_SLOTS blocks and FARVIS_STORE_BYTES of decoded data, one decode a frame (a far object waits a
  * frame per missing block; DrawStill draws an actor only when every block it uses is there), the least recently
  * used slot that was not used this frame is reused first. Its native meshes and textures are owned by its entries,
  * as a cache block's are, and released with them. The level reset (CCartCache__Construct) empties it. */
-#define FARSTORE_SLOTS		24
-#define FARSTORE_BYTES		(512*1024)
 
 static struct
 {
 	CCacheEntry		ce;
 	pfnCACHENOTIFY	pfnDecompress;		/* the block as decompressed by this callback */
 	DWORD			lastUsed;			/* frame_number */
-} s_farStore[FARSTORE_SLOTS];
+} s_farStore[FARVIS_STORE_SLOTS];
 static DWORD	s_farStoreBytes, s_farStoreDecodeFrame = (DWORD) -1;
 
 static void CCartCache__FarStoreFree(int cSlot)
@@ -641,7 +639,7 @@ void CCartCache__FarStoreFlush(void)
 {
 	int	c;
 
-	for (c=0; c<FARSTORE_SLOTS; c++)
+	for (c=0; c<FARVIS_STORE_SLOTS; c++)
 		if (s_farStore[c].ce.m_rpAddress)
 			CCartCache__FarStoreFree(c);
 }
@@ -654,7 +652,7 @@ static __attribute__((noinline)) CCacheEntry *CCartCache__FarStoreBlock(void *pN
 	CCacheEntry	*pEntry;
 	int			c, cSlot = -1, cNew;
 
-	for (c=0; c<FARSTORE_SLOTS; c++)
+	for (c=0; c<FARVIS_STORE_SLOTS; c++)
 	{
 		pEntry = &s_farStore[c].ce;
 		if (pEntry->m_rpAddress == rpRequestAddress && pEntry->m_rLength >= rLength && s_farStore[c].pfnDecompress == pfnDecompress)
@@ -693,9 +691,9 @@ static __attribute__((noinline)) CCacheEntry *CCartCache__FarStoreBlock(void *pN
 	{
 		s_farStoreBytes += pEntry->m_DataLength;
 		/* keep the decoded total within budget: the least recently used first, never one in use this frame */
-		while (s_farStoreBytes > FARSTORE_BYTES)
+		while (s_farStoreBytes > FARVIS_STORE_BYTES)
 		{
-			for (c=0, cSlot=-1; c<FARSTORE_SLOTS; c++)
+			for (c=0, cSlot=-1; c<FARVIS_STORE_SLOTS; c++)
 				if (s_farStore[c].ce.m_rpAddress && s_farStore[c].lastUsed != frame_number
 						&& (cSlot < 0 || s_farStore[c].lastUsed < s_farStore[cSlot].lastUsed))
 					cSlot = c;

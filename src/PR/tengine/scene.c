@@ -2546,6 +2546,187 @@ static int coll_snap_replay(CScene *pThis)
 
 #endif /* PLATFORM_PORT */
 
+#ifdef SCENE_HOST_DIAG
+/* FAR VISIBILITY CENSUS (TUROK_FARVIS_CENSUS=1, host only; tools/farvis_monotonic.py). After the frame is built,
+ * every static, simple and actor the far visibility policy says is in view (inside the visual frustum, short of full fog,
+ * active, and in a state that draws: CEngineApp__FarVisibleBounds / FarVisibleCorners / FarFoggedOut and the far still
+ * actors' state filter) is listed
+ * with its distance and whether anything drew it this frame (FARVIS_MARK at the draw sites: 1), or a far draw is waiting
+ * for its blocks (FARVIS_PENDING: 2, the far store builds one a frame). The test drives the
+ * camera along a line (TUROK_FARVIS_PATH) and fails on an object that drew, stopped drawing while still in view and
+ * nearer, and drew again: the mid-distance vanish, whatever the object's class. */
+#define FARVIS_MARKS	8192	/* open-addressed set of the instances drawn this frame */
+static struct { const void *p; DWORD frame; int how; } s_fvMark[FARVIS_MARKS];
+static int s_fvOn = -1;
+static float s_fvFarTranspCut[2] = { -1.0f, -1.0f };	/* the key past which the full far translucent lists (statics, simples) left entries out this frame, -1 none */
+static int scene_env_on(TurokEnvId id);
+
+static int CScene__FarVisOn(void)
+{
+	if (s_fvOn < 0)
+		s_fvOn = scene_env_on(TENV_FARVIS_CENSUS);
+	return s_fvOn;
+}
+
+void CScene__FarVisMark(const void *pInst, int how)
+{
+	unsigned	h;
+	int			k;
+
+	if (!CScene__FarVisOn())
+		return;
+	h = ((unsigned) (size_t) pInst >> 3) * 2654435761u;
+	for (k=0; k<FARVIS_MARKS; k++, h++)
+	{
+		h &= FARVIS_MARKS-1;
+		if (s_fvMark[h].frame != frame_number)
+		{
+			s_fvMark[h].p = pInst;
+			s_fvMark[h].frame = frame_number;
+			s_fvMark[h].how = how;
+			return;
+		}
+		if (s_fvMark[h].p == pInst)
+		{
+			if (how == 1)
+				s_fvMark[h].how = 1;	/* drew wins over waiting */
+			return;
+		}
+	}
+}
+
+static int CScene__FarVisMarked(const void *pInst)
+{
+	unsigned	h = ((unsigned) (size_t) pInst >> 3) * 2654435761u;
+	int			k;
+
+	for (k=0; k<FARVIS_MARKS; k++, h++)
+	{
+		h &= FARVIS_MARKS-1;
+		if (s_fvMark[h].frame != frame_number)
+			return 0;
+		if (s_fvMark[h].p == pInst)
+			return s_fvMark[h].how;
+	}
+	return 0;
+}
+
+/* distance: from the eye to the bounds center (statics, simples: the far translucent list's key), or across XZ to the
+ * position (actors: the far still list's key) */
+static void CScene__FarVisEntry(char kind, int ot, CVector3 *pC, int drawn)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr; extern float sqrtf(float);
+	CVector3	*pE = &GetApp()->m_vTCorners[0];
+	float		dx = pC->x - pE->x, dy = (kind == 'A' || kind == 'B') ? 0.0f : pC->y - pE->y, dz = pC->z - pE->z;
+
+	fprintf(stderr, " %c%d@%d,%d,%d:%d:%d", kind, ot, (int) pC->x, (int) pC->y, (int) pC->z,
+			(int) sqrtf(dx*dx + dy*dy + dz*dz), drawn);
+}
+
+static void CScene__FarVisCensus(CScene *pThis, CUnindexedSet *pusInstances)
+{
+	extern int fprintf(void *, const char *, ...); extern void *stderr; extern float sqrtf(float);
+	CEngineApp				*pApp = GetApp();
+	CGameGridBounds			**pGrids;
+	CIndexedSet				isGridSections, isGridSection;
+	CUnindexedSet			us;
+	CGameStaticInstance		*pStat;
+	CGameSimpleInstance		*pSimp;
+	CGameObjectInstance		*pInst;
+	ROMAddress				*rp;
+	DWORD					size;
+	CVector3				vC, vCorners[8];
+	int						*indices, nGrids, cGrid, c, n;
+	float					r, h;
+
+	if (!CScene__FarVisOn() || !CEngineApp__FarBand() || CCamera__InCinemaMode(&pApp->m_Camera))
+		return;
+	/* the budgets' cuts (nearest first: what they left out is at or past these distances), -1 when nothing was left out */
+	fprintf(stderr, "[farvis] f%u far=%d vfar=%d eye=%d,%d,%d tstaticcut=%d tsimplecut=%d stillcut=%d tstillcut=%d :", (unsigned) game_frame_number,
+			(int) pApp->m_FarClip, (int) pApp->m_VisualFarClip, (int) pApp->m_vTCorners[0].x, (int) pApp->m_vTCorners[0].y, (int) pApp->m_vTCorners[0].z,
+			(s_fvFarTranspCut[0] < 0.0f) ? -1 : (int) (0.5f*sqrtf(s_fvFarTranspCut[0])), (s_fvFarTranspCut[1] < 0.0f) ? -1 : (int) (0.5f*sqrtf(s_fvFarTranspCut[1])),
+			(g_fvFarStillCut[0] < 0.0f) ? -1 : (int) sqrtf(g_fvFarStillCut[0]), (g_fvFarStillCut[1] < 0.0f) ? -1 : (int) sqrtf(g_fvFarStillCut[1]));
+
+	CScene__GetGridSections(pThis, &pApp->visual_view_bounds_rect, &pGrids, &indices, &nGrids);
+	CIndexedSet__ConstructFromRawData(&isGridSections, CCacheEntry__GetData(pThis->m_pceGridSectionsIndex), FALSE);
+	for (cGrid=0; cGrid<nGrids; cGrid++)
+	{
+		rp = CIndexedSet__GetROMAddressAndSize(&isGridSections, pThis->m_rpGridSectionsAddress, indices[cGrid], &size);
+		pGrids[cGrid]->m_pceGridSection = NULL;
+		CCartCache__RequestBlock(&pThis->m_Cache, pThis, (pfnCACHENOTIFY) CScene__DecompressGridSection, NULL,
+										 &pGrids[cGrid]->m_pceGridSection, rp, size, "Grid Section (census)");
+		if (!pGrids[cGrid]->m_pceGridSection)
+			continue;
+		CIndexedSet__ConstructFromRawData(&isGridSection, CCacheEntry__GetData(pGrids[cGrid]->m_pceGridSection), FALSE);
+		if (CIndexedSet__GetBlockCount(&isGridSection))
+		{
+			CUnindexedSet__ConstructFromRawData(&us, CIndexedSet__GetBlock(&isGridSection, 0), FALSE);
+			pStat = (CGameStaticInstance*) CUnindexedSet__GetBasePtr(&us);
+			n = CUnindexedSet__GetBlockCount(&us);
+			for (c=0; c<n; c++, pStat++)
+				if (CScene__IsActive(pThis, pStat) && CEngineApp__FarVisibleBounds(&pStat->m_Bounds) && !CEngineApp__FarFoggedOut(&pStat->m_Bounds))
+				{
+					vC.x = 0.5f*(pStat->m_Bounds.m_vMin.x + pStat->m_Bounds.m_vMax.x);
+					vC.y = 0.5f*(pStat->m_Bounds.m_vMin.y + pStat->m_Bounds.m_vMax.y);
+					vC.z = 0.5f*(pStat->m_Bounds.m_vMin.z + pStat->m_Bounds.m_vMax.z);
+					CScene__FarVisEntry((pStat->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY) ? 'T' : 'S', pStat->ih.m_nObjType, &vC, CScene__FarVisMarked(pStat));
+				}
+			CUnindexedSet__Destruct(&us);
+			CUnindexedSet__ConstructFromRawData(&us, CIndexedSet__GetBlock(&isGridSection, 1), FALSE);
+			pSimp = (CGameSimpleInstance*) CUnindexedSet__GetBasePtr(&us);
+			n = CUnindexedSet__GetBlockCount(&us);
+			for (c=0; c<n; c++, pSimp++)
+				if (    !(pSimp->m_wFlags & SIMPLE_FLAG_GONE) && (pSimp->m_wFlags & SIMPLE_FLAG_VISIBLE)
+					 && CScene__IsActive(pThis, pSimp) && CEngineApp__FarVisibleBounds(&pSimp->m_Bounds) && !CEngineApp__FarFoggedOut(&pSimp->m_Bounds))
+					CScene__FarVisEntry((pSimp->m_wFlags & SIMPLE_FLAG_TRANSPARENCY) ? 'P' : 'p', pSimp->ah.ih.m_nObjType, &pSimp->ah.ih.m_vPos, CScene__FarVisMarked(pSimp));
+			CUnindexedSet__Destruct(&us);
+		}
+		CIndexedSet__Destruct(&isGridSection);
+	}
+	CIndexedSet__Destruct(&isGridSections);
+
+	/* actors and devices: the far still filter (a state that draws at any distance) and its coarse box (romstruc.c
+	 * CGameObjectInstance__FarStillConsider), in view and short of full fog */
+	pInst = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
+	n = CUnindexedSet__GetBlockCount(pusInstances);
+	for (c=1, pInst++; c<n; c++, pInst++)
+	{
+		if (    !pInst->m_pceObjectInfo || !pInst->m_nAnims || !CScene__IsActive(pThis, pInst) || CGameObjectInstance__IsGone(pInst)
+			 || pInst->m_pBoss || pInst->m_Mode != IDLE_MODE || pInst->m_ActiveSwooshes || pInst->m_pCalculateOrientation)
+			continue;
+		if (CGameObjectInstance__IsDevice(pInst))
+		{
+			r = 0.5f*max(pInst->m_BoundsRect.m_MaxX - pInst->m_BoundsRect.m_MinX, pInst->m_BoundsRect.m_MaxZ - pInst->m_BoundsRect.m_MinZ);
+			for (cGrid=0; cGrid<8; cGrid++)
+			{
+				vCorners[cGrid].x = (cGrid & 1) ? pInst->m_BoundsRect.m_MaxX : pInst->m_BoundsRect.m_MinX;
+				vCorners[cGrid].y = pInst->ah.ih.m_vPos.y + ((cGrid & 2) ? 2*r : 0.0f);
+				vCorners[cGrid].z = (cGrid & 4) ? pInst->m_BoundsRect.m_MaxZ : pInst->m_BoundsRect.m_MinZ;
+			}
+		}
+		else
+		{
+			if (    !pInst->ah.ih.m_pEA
+				 || (pInst->m_AI.m_dwStatusFlags & AI_ALREADY_DEAD) || !pInst->m_AI.m_Health
+				 || !(pInst->m_AI.m_dwStatusFlags2 & AI_VISIBLE) || (pInst->m_AI.m_dwStatusFlags2 & (AI_KILLOUTSIDEOFVIEW | AI_IGNORESOUNDEVENTS))
+				 || pInst->m_AI.m_cRegenerateAppearance || pInst->m_AI.m_cRegenerateAppearanceWhite || pInst->m_AI.m_FreezeTimer != 0.0f )
+				continue;
+			r = pInst->ah.ih.m_pEA->m_CollisionRadius;
+			h = pInst->ah.ih.m_pEA->m_CollisionHeight;
+			for (cGrid=0; cGrid<8; cGrid++)
+			{
+				vCorners[cGrid].x = pInst->ah.ih.m_vPos.x + ((cGrid & 1) ? r : -r);
+				vCorners[cGrid].y = pInst->ah.ih.m_vPos.y + ((cGrid & 2) ? h : 0.0f);
+				vCorners[cGrid].z = pInst->ah.ih.m_vPos.z + ((cGrid & 4) ? r : -r);
+			}
+		}
+		if (CEngineApp__FarVisibleCorners(NULL, 8, vCorners) && !CEngineApp__FarFoggedOutCorners(8, vCorners))
+			CScene__FarVisEntry(CGameObjectInstance__HasTransparency(pInst) ? 'B' : 'A', c, &pInst->ah.ih.m_vPos, CScene__FarVisMarked(pInst));
+	}
+	fprintf(stderr, "\n");
+}
+#endif
+
 void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 {
    CUnindexedSet usInstances;
@@ -2757,6 +2938,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 #endif
 		CPickupMonitor__Update(&pThis->m_PickupMonitor) ;
 
+		SCENE_DIAG(CScene__FarVisCensus(pThis, &usInstances));
 		CUnindexedSet__Destruct(&usInstances);
 	}
 }
@@ -4050,10 +4232,98 @@ int SortCompare(const void *pA, const void *pB)
 }
 
 #define MAX_SORT 2048
-#define TUROK_FAR_TRANSP_RESERVE 24
-/* Far translucent statics dropped because the transparent list was within TUROK_FAR_TRANSP_RESERVE of full (extra band
- * only; gameplay and near scenery are never dropped). Reported by CScene__TransparentDropReport. */
+#ifdef PLATFORM_PORT
+/* FAR TRANSLUCENT SCENERY (split policy, draw distance above 1x). The scenery band's translucent statics (waterfalls, water)
+ * used to go into the 64-entry gameplay transparent list only while it held fewer than FARVIS_STOCK_TRANSP_ROOM, and were
+ * dropped otherwise, in walk order. That list is filled first by the gameplay walk, which queues a level's translucent
+ * simples whether or not they are in view (warp 1000's river: 71 tiles), so a waterfall in the band vanished whenever the
+ * near frustum held enough of them, and came back once it entered the gameplay frustum. Translucent simples (the rivers'
+ * flowing-water tiles) were not drawn in the band at all.
+ * The gameplay list still takes what it took (it orders the translucent actors' AI, and its draws touch the cart cache,
+ * so what it holds is game state). What it does not take goes to the far lists below, one for statics and one for
+ * simples (tengine.h FARVIS_TSTATIC_MAX / FARVIS_TSIMPLE_MAX), each kept nearest first and skipping what the fog hides,
+ * and CScene__DrawFarTransparent merges them into the back-to-front order. Those draws are cache neutral
+ * (CScene__DrawFarTransparentOne) and advance nothing. */
+static SortStruct	s_farTStatic[FARVIS_TSTATIC_MAX], s_farTSimple[FARVIS_TSIMPLE_MAX];	/* ascending dist, the transparent pass's key */
+static int			s_nFarTStatic, s_nFarTSimple;
+/* Far translucent entries not drawn because a far list was full (the farthest ones). Reported by
+ * CScene__TransparentDropReport. */
 unsigned g_nFarTranspDrops;
+
+static void CScene__FarTranspConsider(SortStruct *pList, int *pn, int cap, CInstanceHdr *pInst, float dist)
+{
+	int	c;
+
+	if (*pn == cap)
+		g_nFarTranspDrops++;		/* this one or the current farthest */
+	c = CEngineApp__FarListSlot(pList, sizeof(SortStruct), offsetof(SortStruct, dist), pn, cap, dist);
+	if (c >= 0)
+	{
+		pList[c].p = pInst;
+		pList[c].dist = dist;
+	}
+	SCENE_DIAG(if (*pn == cap) s_fvFarTranspCut[pList == s_farTSimple] = pList[cap-1].dist);
+}
+
+/* One far translucent draw, cache neutral, as the far still actors draw (romstruc.c CGameObjectInstance__DrawStill): the cart
+ * cache is only peeked (a block that is not resident comes from the far store, one a frame), the object is drawn only once
+ * every block it uses is at hand (never half drawn), and the instance is copied back after the draw (the draw writes its
+ * cache pointers, geometry and orientation matrices; the native renderer has already converted the matrices). */
+static void CScene__DrawFarTransparentOne(CScene *pThis, Gfx **ppDLP, CInstanceHdr *pInst)
+{
+	static union { CGameStaticInstance st; CGameSimpleInstance si; } s_saved;
+	CGameStaticInstance		*pStat;
+	CGameSimpleInstance		*pSimp;
+
+	g_cartPeekOnly = TRUE;
+	if (pInst->m_Type == I_SIMPLE)
+	{
+		pSimp = (CGameSimpleInstance*) pInst;
+		if (!CGeometry__FarAtHand(&pThis->m_Cache, pSimp->m_rpObjectIndexAddress, 0,
+										  (AI_IsWarp(CInstanceHdr__TypeFlag(pInst)) || AI_IsMorph(CInstanceHdr__TypeFlag(pInst))) ? even_odd : 0,
+										  pThis->m_pceTextureSetsIndex))
+			FARVIS_PENDING(pInst);
+		else
+		{
+			s_saved.si = *pSimp;
+			CGameSimpleInstance__DrawFarBand(pSimp, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+			*pSimp = s_saved.si;
+		}
+	}
+	else
+	{
+		pStat = (CGameStaticInstance*) pInst;
+		if (!CGeometry__FarAtHand(&pThis->m_Cache, pStat->m_rpObjectIndexAddress, CACHE_BLOCK_VERSION(pStat->m_dwFlags & STATIC_INSTANCE_GEOMVER_MASK),
+										  pStat->ih.m_pEA->m_nModel, pThis->m_pceTextureSetsIndex))
+			FARVIS_PENDING(pInst);
+		else
+		{
+			s_saved.st = *pStat;
+			CGameStaticInstance__Draw(pStat, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+			*pStat = s_saved.st;
+		}
+	}
+	g_cartPeekOnly = FALSE;
+}
+
+/* Draw, farthest first, the far lists' entries farther than `dist` (all of them for a negative dist). */
+static void CScene__DrawFarTransparent(CScene *pThis, Gfx **ppDLP, float dist)
+{
+	float	dStat, dSimp;
+
+	for (;;)
+	{
+		dStat = s_nFarTStatic ? s_farTStatic[s_nFarTStatic-1].dist : -2.0f;
+		dSimp = s_nFarTSimple ? s_farTSimple[s_nFarTSimple-1].dist : -2.0f;
+		if (dStat > dist && !(dSimp > dStat))
+			CScene__DrawFarTransparentOne(pThis, ppDLP, (CInstanceHdr*) s_farTStatic[--s_nFarTStatic].p);
+		else if (dSimp > dist)
+			CScene__DrawFarTransparentOne(pThis, ppDLP, (CInstanceHdr*) s_farTSimple[--s_nFarTSimple].p);
+		else
+			break;
+	}
+}
+#endif
 /* Scratch for CScene__DrawEnvironment. Growing it reallocates, which would invalidate the pointers the
  * caller holds, so the gridIndices permutation is preserved by being stored in its own array and
  * `sorts` is only ever replaced BETWEEN grids (the grid-sort entries are dead by then: gridIndices has
@@ -4127,6 +4397,8 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	pThis->m_nTransparentInstances = 0;
 #ifdef PLATFORM_PORT
 	CSun__ResetOccluders();		/* the sun tests against this frame's statics only */
+	s_nFarTStatic = s_nFarTSimple = 0;
+	SCENE_DIAG(s_fvFarTranspCut[0] = s_fvFarTranspCut[1] = -1.0f);
 #endif
 
 	CScene__GetGridSections(pThis, &view_bounds_rect,
@@ -4327,7 +4599,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		CGameSimpleInstance *simplesV, *pSimpV;
 		int				 cSimpV, nSimpV;
 		CBoundsRect		*pBR;
-		float			 xc2, zc2;
+		float			 xc2, yc2, zc2;
 
 		CScene__GetGridSections(pThis, &GetApp()->visual_view_bounds_rect, &pGridsV, &indicesV, &nGridsV);
 
@@ -4400,17 +4672,18 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						/* an emitter beyond the anim rect sends no events, so its flame does not exist: draw a still one */
 						if ((pInstV->m_dwFlags & STATIC_INSTANCE_HASEVENTS) && !CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pInstV->m_Bounds))
 							CParticleSystem__FarEmitterConsider(pInstV);
-						/* Translucent far scenery shares the 64-entry transparent list with the animated actors, which
-						 * are queued LATER (CScene__DrawInstances runs after this function). Leave
-						 * TUROK_FAR_TRANSP_RESERVE entries for them and for the near statics' overflow: a far
-						 * translucent static past that is dropped (distant, visual only, no gameplay effect), never
-						 * drawn out of depth order and never allowed to push an actor onto the overflow path. */
 						if (pInstV->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY)
 						{
-							if (pThis->m_nTransparentInstances < MAX_TRANSPARENT_INSTANCES - TUROK_FAR_TRANSP_RESERVE)
+							/* the gameplay list takes it as before (game state); else the far list (see FAR TRANSLUCENT SCENERY) */
+							if (pThis->m_nTransparentInstances < FARVIS_STOCK_TRANSP_ROOM)
 								(void) CScene__TryAddTransparentInstance(pThis, &pInstV->ih);
-							else
-								g_nFarTranspDrops++;   /* owner decision: counted + logged, see CScene__TransparentDropReport */
+							else if (!CEngineApp__FarFoggedOut(&pInstV->m_Bounds))
+							{
+								xc2 = pInstV->m_Bounds.m_vMin.x + pInstV->m_Bounds.m_vMax.x + xPos2;
+								yc2 = pInstV->m_Bounds.m_vMin.y + pInstV->m_Bounds.m_vMax.y + yPos2;
+								zc2 = pInstV->m_Bounds.m_vMin.z + pInstV->m_Bounds.m_vMax.z + zPos2;
+								CScene__FarTranspConsider(s_farTStatic, &s_nFarTStatic, FARVIS_TSTATIC_MAX, &pInstV->ih, xc2*xc2 + yc2*yc2 + zc2*zc2);
+							}
 						}
 						else
 							CGameStaticInstance__Draw(pInstV, ppDLP,
@@ -4421,22 +4694,31 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 				/* Simple instances (pickups, warps, morphs) through the no-advance far draw, which tests the visual
 				 * frustum itself. Exactly-once: skipped when the near pass's draw admitted it (grid in the gameplay
-				 * query AND the anim rect, view rect and view volume tests of CGameSimpleInstance__Draw). Translucent
-				 * simples are left out: the transparent pass draws through CGameSimpleInstance__Draw, which advances. */
+				 * query AND the anim rect, view rect and view volume tests of CGameSimpleInstance__Draw). A translucent
+				 * one goes to the far translucent simples' list, drawn cache neutral in depth order. */
 				CUnindexedSet__ConstructFromRawData(&usSimpleInstances, CIndexedSet__GetBlock(&isGridSectionV, 1), FALSE);
 				simplesV = CUnindexedSet__GetBasePtr(&usSimpleInstances);
 				nSimpV = CUnindexedSet__GetBlockCount(&usSimpleInstances);
 				for (cSimpV=0; cSimpV<nSimpV; cSimpV++)
 				{
 					pSimpV = &simplesV[cSimpV];
-					if ((pSimpV->m_wFlags & (SIMPLE_FLAG_GONE | SIMPLE_FLAG_TRANSPARENCY)) || !CScene__IsActive(pThis, pSimpV))
+					if ((pSimpV->m_wFlags & SIMPLE_FLAG_GONE) || !CScene__IsActive(pThis, pSimpV))
 						continue;
 					if (    CBoundsRect__IsOverlapping(&pBounds->m_BoundsRect, &view_bounds_rect)
 						 && CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pSimpV->m_Bounds)
 						 && CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &pSimpV->m_Bounds)
 						 && CViewVolume__IsOverlappingBounds(&view_volume, &pSimpV->m_Bounds))
 						continue;
-					CGameSimpleInstance__DrawFarBand(pSimpV, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+					if (!(pSimpV->m_wFlags & SIMPLE_FLAG_TRANSPARENCY))
+						CGameSimpleInstance__DrawFarBand(pSimpV, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+					else if (    (pSimpV->m_wFlags & SIMPLE_FLAG_VISIBLE) && CEngineApp__FarVisibleBounds(&pSimpV->m_Bounds)
+							  && !CEngineApp__FarFoggedOut(&pSimpV->m_Bounds))
+					{
+						xc2 = 2*pSimpV->ah.ih.m_vPos.x + xPos2;
+						yc2 = 2*pSimpV->ah.ih.m_vPos.y + yPos2;
+						zc2 = 2*pSimpV->ah.ih.m_vPos.z + zPos2;
+						CScene__FarTranspConsider(s_farTSimple, &s_nFarTSimple, FARVIS_TSIMPLE_MAX, &pSimpV->ah.ih, xc2*xc2 + yc2*yc2 + zc2*zc2);
+					}
 				}
 				CUnindexedSet__Destruct(&usSimpleInstances);
 			}
@@ -4451,9 +4733,9 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 }
 
 #ifdef PLATFORM_PORT
-/* Transparent-list census (owner decision: keep drop-beyond-reserve, but make drops VISIBLE). One line per ~600
- * presents on the 3DS boot log / stderr on host, only when something changed: high-water mark, actors/statics
- * that took the immediate-dispatch overflow path, and far translucent statics dropped by the extra band. */
+/* Transparent-list census (owner decision: drops are bounded and VISIBLE). One line per ~600 presents on the 3DS
+ * boot log / stderr on host, only when something changed: high-water mark, actors/statics that took the
+ * immediate-dispatch overflow path, and the farthest far translucent entries the full far list left out. */
 static void CScene__ListCapReport(void)
 {
 	static unsigned s_lastKey;
@@ -4556,6 +4838,9 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 	for (cInst=0; cInst<nInsts; cInst++)
 	{
 		pInstance = (CInstanceHdr*) sorts[cInst].p;
+#ifdef PLATFORM_PORT
+		CScene__DrawFarTransparent(pThis, ppDLP, sorts[cInst].dist);	/* the far entries behind this one */
+#endif
 
 		switch (pInstance->m_Type)
 		{
@@ -4575,6 +4860,9 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 				break;
 		}
 	}
+#ifdef PLATFORM_PORT
+	CScene__DrawFarTransparent(pThis, ppDLP, -1.0f);	/* the rest, and the list is empty for the next frame */
+#endif
 }
 
 
