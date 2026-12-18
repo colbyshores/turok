@@ -248,9 +248,19 @@ def main():
         v = np.array([ps(hd_files[s][0], k) for k in f0], np.float32)
         z[i] = (v - np.median(v)) / (v.std() + 1e-6)
     pair = align(hd_sets, cart_sets, z)
+    used = set(pair.values())
+    # An HD set the alignment skipped (its art is far from the original) between two aligned sets with the
+    # same offset takes the cart set at that offset: nothing was inserted or dropped between them.
+    for s in hd_sets:
+        if s in pair:
+            continue
+        lo = next((pair[t] - t for t in range(s - 1, -1, -1) if t in pair), None)
+        hi = next((pair[t] - t for t in range(s + 1, hd_sets[-1] + 1) if t in pair), None)
+        if lo is not None and lo == hi and s + lo in sets and s + lo not in used:
+            pair[s] = s + lo
+            used.add(s + lo)
     # The remaster moved some sets to the end of its list; give each unaligned HD set its best free
     # cart set by content, then demand the same evidence as everything else below.
-    used = set(pair.values())
     for i, s in enumerate(hd_sets):
         if s not in pair:
             order = np.argsort(-z[i])
@@ -347,7 +357,8 @@ def write_map(path, rows):
     identity (a frame repeated in the cart); the higher PSNR wins."""
     byk = {}
     for r in rows:
-        if r['verdict'].startswith('CONFIRMED') and (r['hd_w'] > r['n64_w'] or r['hd_h'] > r['n64_h']):
+        div = 2 if 'crop' in r.get('fix', '') else 1          # a crop keeps one quadrant
+        if r['verdict'].startswith('CONFIRMED') and (r['hd_w'] // div > r['n64_w'] or r['hd_h'] // div > r['n64_h']):
             if r['key'] not in byk or r['psnr'] > byk[r['key']]['psnr']:
                 byk[r['key']] = r
     with open(path, 'w') as f:

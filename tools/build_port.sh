@@ -120,3 +120,7 @@ fi
 GLLIBS="-L/usr/lib/i386-linux-gnu $GFX_LIB"
 g++ -m32 $SAN -no-pie -fno-pie -rdynamic $WRAP "$OBJ"/*.o $GLLIBS -lm -lpthread -o "$OUT/turok"
 echo "[build] linked -> $OUT/turok"
+
+# The optional HD texture pack (tools/hd/make_hd_pack.sh), beside the binary where the game looks for it.
+# TUROK_HD_SRC=<iddqd.zip>; without it the build has the N64 textures only and says so.
+tools/hd/make_hd_pack.sh "${TUROK_HD_SRC:-}" "${TUROK_ROM:-$ROOT/baserom.us.v12.z64}" "$OUT/hd_textures.pak"
