@@ -11,6 +11,7 @@
 #include "scaling.h"
 #include "cartdir.h"
 #include "regtype.h"
+#include "sun.h"
 
 #ifdef PLATFORM_PORT
 /* A loaded host pointer is in the low (data/heap) range; NULL/small or N64 0x80xxxxxx-range
@@ -1671,6 +1672,11 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 	void				*pbNodes;
 	CCacheEntry		*pceGeometry;
 // TEST
+
+#ifdef PLATFORM_PORT
+	if (g_bSunWantsOccluders)		/* drawn level geometry can hide the sun */
+		CSun__NoteOccluder(&pThis->m_Bounds, pThis->m_dwFlags);
+#endif
 
 	// Draw in "pickup key" cinema?
 	if (    pThis->ih.m_pEA && (pThis->ih.m_pEA->m_wTypeFlags3 & AI_TYPE3_DONTDRAWONCINEMA) 

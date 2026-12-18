@@ -4128,6 +4128,9 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 #endif
 
 	pThis->m_nTransparentInstances = 0;
+#ifdef PLATFORM_PORT
+	CSun__ResetOccluders();		/* the sun tests against this frame's statics only */
+#endif
 
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
