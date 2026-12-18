@@ -81,6 +81,8 @@ def make_fixture(td):
     for s in range(14):
         w, h = (16, 32) if s == 7 else (32, 32) if s % 2 else (32, 16)
         sets.append((s, 1, w, h, 2 if s == 9 else 1, 'cutout' if s == 5 else None))
+    with open(os.path.join(n64, 'cart_id.txt'), 'w') as f:
+        f.write('5eed5eed\n')
     with open(os.path.join(n64, 'index.tsv'), 'w') as f:
         f.write('set\tfmt\tw\th\tnbmp\tnpal\tspeed\teffect\tversion\tsetbytes\n')
         for s, fmt, w, h, nb, alpha in sets:
@@ -151,9 +153,9 @@ def test_map_and_pack(td):
     subprocess.run([sys.executable, '-I', os.path.join(HD, 'build_hd_pack.py'), '--hd', hdsrc, '--map', mp, '--n64', n64,
                     "--out", pak, "--jobs", "2"], check=True, capture_output=True)
     data = open(pak, 'rb').read()
-    magic, ver, count, ioff, doff, size, icrc = struct.unpack_from('<8sIIIIII', data, 0)
-    check(magic == b'TRKHDPK1' and ver == 1 and ioff == 32 and doff == 32 + 28 * count and size == len(data),
-          'pack header (magic, version, offsets, size)')
+    magic, ver, count, ioff, doff, size, icrc, cart = struct.unpack_from('<8sIIIIIII', data, 0)
+    check(magic == b'TRKHDPK1' and ver == 1 and ioff == 36 and doff == 36 + 28 * count and size == len(data)
+          and cart == 0x5eed5eed, 'pack header (magic, version, offsets, size, cart fingerprint)')
     check(zlib.crc32(data[ioff:doff]) == icrc, 'pack index CRC')
     ents = [struct.unpack_from('<HBBHHBBBBIIII', data, ioff + 28 * i) for i in range(count)]
     keys = [(e[0], e[1], e[2]) for e in ents]

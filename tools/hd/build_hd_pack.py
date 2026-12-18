@@ -23,8 +23,10 @@ orientation and alpha rules):
      (catches orientation, crop and channel mistakes that a visual spot check would miss).
 
 Pack format (little-endian, both hosts are little-endian):
-  header  32 B: char magic[8] "TRKHDPK1"; u32 version (1); u32 count; u32 index_off (32);
-                u32 data_off; u32 file_size; u32 index_crc (CRC-32 of the index bytes)
+  header  36 B: char magic[8] "TRKHDPK1"; u32 version (1); u32 count; u32 index_off (36);
+                u32 data_off; u32 file_size; u32 index_crc (CRC-32 of the index bytes);
+                u32 cart_crc (CRC-32 of the cart's texture-set index, texset_dump cart_id.txt: the keys are
+                that cart's set numbers, so the runtime refuses the pack on any other cart)
   index   count x 28 B, sorted by (set, bmp, pal):
                 u16 set; u8 bmp; u8 pal; u16 w; u16 h (level 0, power of two);
                 u8 fmt (0 ETC1, 1 ETC1A4); u8 levels; u8 n64_wlog2; u8 n64_hlog2;
@@ -50,7 +52,7 @@ from hd_map import open_hd_source                  # noqa: E402
 
 MAGIC = b'TRKHDPK1'
 VERSION = 1
-HDR = struct.Struct('<8sIIIIII')
+HDR = struct.Struct('<8sIIIIIII')
 ENT = struct.Struct('<HBBHHBBBBIIII')
 TOP_MAX = 512
 PSNR_SLACK = 2.0
@@ -292,7 +294,8 @@ def main():
         index += ENT.pack(k[0], k[1], k[2], e['w'], e['h'], e['fmt'], e['levels'], e['n64_wlog2'], e['n64_hlog2'],
                           off, len(d), zlib.crc32(d), zlib.crc32(d[skip:]))
         off += len(d)
-    hdr = HDR.pack(MAGIC, VERSION, len(ok), HDR.size, data_off, off, zlib.crc32(bytes(index)))
+    cart = int(open(os.path.join(a.n64, 'cart_id.txt')).read().strip(), 16)
+    hdr = HDR.pack(MAGIC, VERSION, len(ok), HDR.size, data_off, off, zlib.crc32(bytes(index)), cart)
     tmp = a.out + '.tmp'
     with open(tmp, 'wb') as f:
         f.write(hdr)

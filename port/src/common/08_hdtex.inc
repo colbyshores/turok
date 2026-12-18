@@ -32,7 +32,7 @@ extern void plat3dsBootLog(const char *msg);
 
 #define HD_MAGIC              "TRKHDPK1"
 #define HD_VERSION            1u
-#define HD_HDR_BYTES          32u
+#define HD_HDR_BYTES          36u
 #define HD_ENT_BYTES          28u
 #define HD_MAX_PENDING        8
 #define HD_STALE_FRAMES       300u
@@ -57,6 +57,7 @@ typedef struct {
 int g_turok_hd_active;
 
 static FILE     *s_hd_fp;
+static uint32_t  s_hd_cart_crc;             /* the cart the pack's set numbers belong to */
 static HdEnt    *s_hd_ent;
 static int       s_hd_nent;
 static uint8_t  *s_hd_state;
@@ -239,7 +240,7 @@ static int hd_open(void)
     if (fread(hdr, 1, sizeof hdr, s_hd_fp) != sizeof hdr || memcmp(hdr, HD_MAGIC, 8) != 0 || rd32(hdr + 8) != HD_VERSION)
         goto bad;
     count = rd32(hdr + 12); index_off = rd32(hdr + 16); data_off = rd32(hdr + 20);
-    file_size = rd32(hdr + 24); index_crc = rd32(hdr + 28);
+    file_size = rd32(hdr + 24); index_crc = rd32(hdr + 28); s_hd_cart_crc = rd32(hdr + 32);
     if (count == 0 || count > 32767 || index_off != HD_HDR_BYTES || data_off != index_off + count * HD_ENT_BYTES)
         goto bad;
     if (fseek(s_hd_fp, 0, SEEK_END) != 0 || (end = ftell(s_hd_fp)) < 0 || (uint32_t) end != file_size) goto bad;
@@ -403,6 +404,13 @@ void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSet
     if (!s_hd_fp || !p) return;
     n = ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
     if (n == 0 || n > 32767) return;
+    /* The keys are set numbers of the cart the pack was built from (the retail v1.2 ROM). Another cart (the dev
+     * cartdata.dat fallback, another revision) numbers its sets differently: refuse rather than mis-texture. */
+    if (hd_crc32(p, 4 + 4 * (n + 1)) != s_hd_cart_crc) {
+        static int s_said;
+        if (!s_said++) hd_log("[hdtex] the pack was built for another cart - HD textures off");
+        return;
+    }
     if ((int) n > s_hd_nsets_alloc) {
         int16_t *f = (int16_t *) realloc(s_hd_set_first, n * sizeof *f);
         uint8_t *c;
