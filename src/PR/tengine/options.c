@@ -1292,15 +1292,15 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 }
 
 #ifdef PLATFORM_3DS
-/* ★ Draw the two bottom-screen rebind touch buttons, bracketed by the G_NOOP 0xB077 begin/end marker so the
- * Fast3D→citro3d backend routes these draws to sBottom (not the top screen). Content is in N64 320x240 coords;
- * the backend maps it full-screen onto the 320x240 bottom panel. LEFT half = cancel, RIGHT half = clear —
- * matched to the touch hit-test in input_3ds.c (touch.px < 160 = cancel). Reuses Turok's box + font drawing. */
+/* Draw the two bottom-screen rebind touch buttons, staged for the second screen (turok_gfx.h tgfx_stage_screen):
+ * the backend replays them into the bottom target, not the top screen. Content is in N64 320x240 coords, which the
+ * bottom panel shows 1:1. LEFT half = cancel, RIGHT half = clear — matched to the touch hit-test in input_3ds.c
+ * (touch.px < 160 = cancel). Reuses Turok's box + font drawing. */
 static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 {
 	int a = (int)(255 * pThis->m_Alpha) ;
 
-	{ extern void gfx_citro3d_set_bottom_recording(int); gfx_citro3d_set_bottom_recording(1); }	/* begin bottom-screen content */
+	tgfx_stage_screen(TGFX_SCREEN_BOTTOM);	/* begin bottom-screen content */
 
 	COnScreen__InitBoxDraw(ppDLP) ;
 	COnScreen__DrawHilightBox(ppDLP, PADBTM_LX0, PADBTM_Y0, PADBTM_LX1, PADBTM_Y1, 1, FALSE, 24, 40, 72, 220 * pThis->m_Alpha) ;
@@ -1313,7 +1313,7 @@ static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 	COnScreen__DrawText(ppDLP, text_btm_cancel, PADBTM_LX0 + 30, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
 	COnScreen__DrawText(ppDLP, text_btm_clear,  PADBTM_RX0 + 34, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
 
-	{ extern void gfx_citro3d_set_bottom_recording(int); gfx_citro3d_set_bottom_recording(0); }	/* end bottom-screen content */
+	tgfx_stage_screen(TGFX_SCREEN_TOP);		/* end bottom-screen content */
 }
 #endif
 #endif	/* PLATFORM_PORT */
