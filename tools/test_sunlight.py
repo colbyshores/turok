@@ -79,6 +79,7 @@ prog = r'''
 #include "turok_dev.h"
 int g_cfg_fx_sunlight, g_cfg_debug;
 void turok_fx_grass_level(int level) { (void) level; }   /* the ground detail's per-level hook (09_fxgrass.inc) */
+static void turok_fx_water_level(int l) { (void) l; }   /* the water reflection's level hook (09_fxwater.inc) */
 #include "%SRC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }

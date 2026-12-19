@@ -573,14 +573,14 @@ static unsigned  s_fxg_frame;
 static __attribute__((noinline)) void fxg_water_update(void)
 {
     uint32_t sig = 0;
-    if (turok_fx_game_water(NULL, NULL, 0, &sig) < 0) { s_fxg_nw = -1; return; }
+    if (turok_fx_game_water_boxes(NULL, NULL, 0, &sig) < 0) { s_fxg_nw = -1; return; }
     if (s_fxg_nw >= 0 && sig == s_fxg_wsig) return;
     if (!s_fxg_wbox) {   /* one block for the session: the boxes, then the heights */
         s_fxg_wbox = (float *) malloc(FXG_WATER_MAX * 5 * sizeof(float));
         if (!s_fxg_wbox) return;
         s_fxg_welev = s_fxg_wbox + FXG_WATER_MAX * 4;
     }
-    s_fxg_nw = turok_fx_game_water(s_fxg_wbox, s_fxg_welev, FXG_WATER_MAX, &s_fxg_wsig);
+    s_fxg_nw = turok_fx_game_water_boxes(s_fxg_wbox, s_fxg_welev, FXG_WATER_MAX, &s_fxg_wsig);
 }
 
 /* The water surface under an instance's grass: the highest water region whose box meets the instance's world box,

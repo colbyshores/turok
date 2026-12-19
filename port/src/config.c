@@ -484,6 +484,9 @@ typedef struct {
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
+int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
+int g_cfg_fx_warp_r = 100;   /* DEV: the surface warp's radius, % of the half-pixel distance (09_fxwater.inc) */
+int g_cfg_fx_water_var;   /* DEV: the fx_water 2 variant arm (turok_fx.h TURFX_WVAR_*), 0 = the shipped one */
 int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
 /* DEV capture poses (tmove.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
@@ -520,13 +523,14 @@ static const CfgKey s_keys[] = {
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off, the default everywhere */
-    { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 1 },
+    { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 2 },   /* 0 off, 1 sky, 2 scene */
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
     { "fx_rays",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_rays,    0, 2 },
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
     { "fx_ground",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_grass,   0, 2 },   /* "ground detail" (was fx_grass) */
+    { "fx_water_warp",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water_warp, 0, 2 },
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
@@ -571,6 +575,8 @@ static const CfgKey s_keys[] = {
     { "qa_pos_x",          CK_F2,    CC_DEV, 0, &g_cfg_qa_pos_x },
     { "qa_pos_z",          CK_F2,    CC_DEV, 0, &g_cfg_qa_pos_z },
     { "qa_pos_yaw",        CK_F4,    CC_DEV, 0, &g_cfg_qa_pos_yaw },
+    { "fx_water_var",      CK_CLAMP, CC_DEV, 0, &g_cfg_fx_water_var, 0, 3 },
+    { "fx_warp_r",         CK_CLAMP, CC_DEV, 0, &g_cfg_fx_warp_r, 10, 200 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))

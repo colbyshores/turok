@@ -148,7 +148,7 @@ static unsigned s_unif_dirty;
 static void c3d_unif_blocks_init(void)
 {
     const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.fx };
-    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 8 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
+    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 9 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
     int i, j;
     for (i = 0; i < C3D_UB_COUNT; i++) {
         int pos = 0;
@@ -221,13 +221,14 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
     s_upl_valid = 1;
 }
 
-/* The effects' vertex uniforms (turok_fx.h seams 2, 6 and 7): the fx block and the water_en / heat_en / grass_en
- * bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the heat warp, 3 = the
- * shell grass (heat_en and grass_en are read only under water_en). Called for every native draw only while an effect draw has
+/* The effects' vertex uniforms (turok_fx.h seams 2, 2b, 6 and 7): the fx block and the water_en / heat_en /
+ * grass_en / wrefl_en bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the
+ * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay (heat_en, grass_en and wrefl_en are read
+ * only under water_en, in that order). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
-#define C3D_FX_ROWS 8
+#define C3D_FX_ROWS 9
 static float s_upl_fx[C3D_FX_ROWS][4];
-static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass;
+static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass, s_upl_fx_wrefl;
 static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
 {
     if (on && (!s_upl_fx_valid || c3d_words_differ(s_upl_fx, fx, C3D_FX_ROWS * 4))) {
@@ -252,6 +253,11 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         c3d_bool_put(s_nat_u.grass_en, on == 3);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
         s_upl_fx_grass = (on == 3);
+    }
+    if (on && (on == 4) != s_upl_fx_wrefl) {   /* 4 = the water's scene reflection (seam 2b; grass_en off) */
+        c3d_bool_put(s_nat_u.wrefl_en, on == 4);
+        s_unif_dirty |= 1u << C3D_UB_BOOL;
+        s_upl_fx_wrefl = (on == 4);
     }
 }
 

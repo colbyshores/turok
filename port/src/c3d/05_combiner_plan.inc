@@ -460,6 +460,7 @@ static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
 
 /* Full plan for a material. `sel` = the 16 raw selectors (g_turok_cc_selectors[combine]).
  * `fog_mode`: 0 = no fog stage, 1 = per-vertex factor, 2 = per-draw factor (see c3d_plan_fog). */
+static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags);   /* the water reflection overlay, below */
 static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], int two_cyc,
                           int dp_test, int dp_write, int dp_cmp, int fog_mode,
                           int dp_srcprim, TGfxZMode dp_zmode,
@@ -659,6 +660,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     if (m->key.flags & TGFX_MF_WATER) c3d_fx_plan_water(p);
     if (m->key.flags & TGFX_MF_HEAT) { c3d_fx_plan_heat(p); fog_mode = 0; }
     if (m->key.flags & TGFX_MF_GRASS) { c3d_fx_plan_grass(p, (m->key.flags & TGFX_MF_GRASSMASK) != 0); if (fog_mode) fog_mode = 1; }
+    if (m->key.flags & TGFX_MF_WREFL) { c3d_fx_plan_wrefl(p, m->key.flags); fog_mode = 0; }
     c3d_plan_fog(p, fog_mode);
     if (p->nstages > 6) p->over_budget = 1;
     /* ★ 3DS-6 (iter 130) — the wrap pair, resolved here for the same reason as everything else in this
@@ -699,4 +701,63 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * the divergence costs rasterisation, not fidelity
      * (vault: turok/findings/3ds6-the-cull-divergence-is-real-and-not-the-residual). */
     p->cull = GPU_CULL_NONE;
+}
+
+/* The water's reflection overlay (turok_fx.h seam 2b): the reflection over the water by the Fresnel weight (the
+ * vertex program's r4.x, read through A_SRC_R) times PRIM alpha (the strength and the group's fog fade); PRIM rgb
+ * = the sky tint. Units: 0 = the cell's cube (WR_CUBE; alpha 0 = sky) or the sky plane; 1 = the scene copy at H
+ * (WR_A) or the sky (under a cube without A); 2 = the copy at the vertex's own point, shifted (WR_WARP).
+ * A's confidence (on screen, faded at the edges) is r4.y, read through RGB_SRC_G.
+ *   cube        s0 rgb = TEX1 * PRIM                 s1 rgb = lerp(TEX0, PREV, TEX0.a)   alpha = F * PRIM.a
+ *   cube + A    s0 rgb = lerp(TEX1, TEX0, PRIMARY.g) (the cube's own baked sky off screen)  alpha = F * PRIM.a
+ *   A           s0 rgb = TEX0 * PRIM                 s1 rgb = lerp(TEX1, PREV, PRIMARY.g) alpha = F * PRIM.a
+ *   sky         s0 rgb = TEX0 * PRIM                                                      alpha = F * PRIM.a
+ *   + warp      last: rgb = lerp(PREV, TEX2, PREV.a) (the sky alone: TEX2 + PREV * PREV.a, added as fx_water 1
+ *               adds it); alpha = PREV.a + (1 - PREV.a) = 1 (the shifted copy replaces the water's pixel)
+ * At most three stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
+static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, int r2, int o2,
+                        int af, int a0, int p0, int a1, int p1, int a2, int p2)
+{
+    memset(s, 0, sizeof *s);
+    s->rgb_func = rf; s->rgb_src[0] = r0; s->rgb_op[0] = o0; s->rgb_src[1] = r1; s->rgb_op[1] = o1;
+    s->rgb_src[2] = r2; s->rgb_op[2] = o2;
+    s->a_func = af; s->a_src[0] = a0; s->a_op[0] = p0; s->a_src[1] = a1; s->a_op[1] = p1; s->a_src[2] = a2; s->a_op[2] = p2;
+    s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_CPRIM;
+}
+static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
+{
+    const int cube = (flags & TGFX_MF_WR_CUBE) != 0, A = (flags & TGFX_MF_WR_A) != 0, warp = (flags & TGFX_MF_WR_WARP) != 0;
+    const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
+    const int Fa_src = GPU_PRIMARY_COLOR, Fa_op = GPU_TEVOP_A_SRC_R;    /* alpha = F (r4.x) * PRIM.a */
+    int n = 0;
+    if (cube && A)
+        c3d_tev_set(&p->st[n++], GPU_INTERPOLATE, GPU_TEXTURE1, C, GPU_TEXTURE0, C, GPU_PRIMARY_COLOR, GPU_TEVOP_RGB_SRC_G,
+                    GPU_MODULATE, Fa_src, Fa_op, GPU_CONSTANT, Al, GPU_PREVIOUS, Al);
+    else
+        c3d_tev_set(&p->st[n++], GPU_MODULATE, cube ? GPU_TEXTURE1 : GPU_TEXTURE0, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
+                    GPU_MODULATE, Fa_src, Fa_op, GPU_CONSTANT, Al, GPU_PREVIOUS, Al);
+    if (cube && !A) {
+        c3d_tev_set(&p->st[n], GPU_INTERPOLATE, GPU_TEXTURE0, C, GPU_PREVIOUS, C, GPU_TEXTURE0, GPU_TEVOP_RGB_SRC_ALPHA,
+                    GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+        p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
+        n++;
+    } else if (!cube && A) {
+        c3d_tev_set(&p->st[n], GPU_INTERPOLATE, GPU_TEXTURE1, C, GPU_PREVIOUS, C, GPU_PRIMARY_COLOR, GPU_TEVOP_RGB_SRC_G,
+                    GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+        p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
+        n++;
+    }
+    if (warp) {
+        if (!cube && !A)    /* the sky alone (fx_water 0/1 + warp): added over the shifted copy */
+            c3d_tev_set(&p->st[n], GPU_MULTIPLY_ADD, GPU_PREVIOUS, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEXTURE2, C,
+                        GPU_ADD, GPU_PREVIOUS, Al, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, Al);
+        else                /* a reflection laid over the shifted copy by F */
+            c3d_tev_set(&p->st[n], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE2, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
+                        GPU_ADD, GPU_PREVIOUS, Al, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, Al);
+        p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
+        n++;
+    }
+    p->nstages = n;
+    p->unsupported = 0;
+    p->subst = 0;
 }
