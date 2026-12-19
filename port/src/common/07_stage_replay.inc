@@ -73,6 +73,7 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     d->prim = TGFX_PRIM_TRIS;
     d->kind = TGFX_STAGE_DRAW;
     d->tested = 0;
+    d->screen = (uint8_t) g_tgfx_stage_screen;
     return d;
 }
 
@@ -267,6 +268,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     s_native_draws[s_native_count].ndyn = nv;
     s_native_draws[s_native_count].prim = prim;
     s_native_draws[s_native_count].kind = TGFX_STAGE_DRAW;
+    s_native_draws[s_native_count].screen = (uint8_t) g_tgfx_stage_screen;
     HWI_ZONE_BEGIN(capture);
     turok_native_capture_state(&s_native_draws[s_native_count], st);
     if (s_fx_mp_override) memcpy(s_native_draws[s_native_count].mp, s_fx_mp_override, sizeof s_native_draws[0].mp);
@@ -285,6 +287,41 @@ uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMate
                                      int prim, const TGfxDrawState *st)
 {
     return turok_native_stage_dyn_impl(v, nv, mat, prim, st);
+}
+
+/* ---- the second screen (turok_gfx.h) ---- */
+void tgfx_stage_screen(int screen)
+{
+    g_tgfx_stage_screen = (screen == TGFX_SCREEN_BOTTOM) ? TGFX_SCREEN_BOTTOM : TGFX_SCREEN_TOP;
+}
+
+int tgfx_has_bottom_screen(void)
+{
+#if defined(PLATFORM_3DS)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+int tgfx_bottom_keep(void)
+{
+#if defined(PLATFORM_3DS)
+    extern int gfx_citro3d_bottom_keep(void);
+    return gfx_citro3d_bottom_keep();
+#else
+    s_host_bottom_keep = 1;
+    return s_host_bottom_holds;
+#endif
+}
+
+/* Replay: the following records go to `screen`. The 3DS backend switches its queue; the host drops them. */
+static void turok_native_replay_screen(int screen)
+{
+    s_replay_screen = screen;
+#if defined(PLATFORM_3DS)
+    { extern void tgfx_c3d_set_screen(int); tgfx_c3d_set_screen(screen); }
+#endif
 }
 
 /* An effect overlay staged with its own matrix (the world projection for world-space quads), so the
@@ -503,6 +540,11 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
 #endif
     /* A culled record is skipped unless it ends the batch (see the section cull's note). */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_CULLED && idx != s_native_count) return;
+    /* The second screen: the backend learns the screen when it changes (one compare per record). */
+    if (s_native_draws[idx - 1].screen != s_replay_screen) turok_native_replay_screen(s_native_draws[idx - 1].screen);
+#if !defined(PLATFORM_3DS)
+    if (s_replay_screen != TGFX_SCREEN_TOP) { s_host_bottom_drawn = 1; return; }   /* no second screen here */
+#endif
 #if !defined(PLATFORM_3DS)
     rng_parse();
     if ((int)(idx - 1) < s_rng0 || (int)(idx - 1) >= s_rng1) return;

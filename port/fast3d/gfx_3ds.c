@@ -36,8 +36,9 @@ static bool  sStereoEnabled = true;   // master toggle (config/arg)
 static int   sTargetFps = 60;
 
 // ── Bottom-screen backlight (battery) ──────────────────────────────────────
-// The bottom screen is UNUSED (Turok's HUD is all top-screen; the bottom target is only cleared to black),
-// so its backlight is wasted power. Turn it off (turok.cfg bottom_backlight, default 0 = off). ★ But whenever
+// The bottom screen is normally UNUSED (Turok's HUD is all top-screen; the bottom target is only cleared to
+// black), so its backlight is wasted power; it is lit only while the second-screen seam shows content.
+// Turn it off (turok.cfg bottom_backlight, default 0 = off). ★ But whenever
 // we LEAVE the game — HOME menu (ONSUSPEND) or sleep (ONSLEEP) — power it back ON so the HOME menu / other
 // titles have a lit bottom screen; then re-apply our preference on return (ONRESTORE/ONWAKEUP). Without the
 // ONSUSPEND restore the HOME menu's bottom screen stays dark. gfx_3ds had no other APT hook, so this is it.
@@ -55,12 +56,19 @@ static void lcd_backlight_apply(void) {
 }
 // Live re-apply from the options menu when the player toggles bottom_backlight (both directions).
 void turok3dsRefreshBottomBacklight(void) { lcd_backlight_apply(); }
+// The bottom panel's backlight follows its content (gfx_3ds_handle_events): lit while something is shown on it,
+// the player's preference otherwise. -1 = re-decide at the next frame.
+static int s_bl_content = -1;
+extern void gfx_citro3d_bottom_lost(void);
 static void lcd_apt_hook(APT_HookType hook, void *param) {
     (void)param;
     if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)    // HOME menu / sleep → give the bottom screen back
         lcd_set_bottom(1);
-    else if (hook == APTHOOK_ONRESTORE || hook == APTHOOK_ONWAKEUP)  // back in-game → our preference (off by default)
+    else if (hook == APTHOOK_ONRESTORE || hook == APTHOOK_ONWAKEUP) {  // back in-game → our preference (off by default)
         lcd_backlight_apply();
+        gfx_citro3d_bottom_lost();   // the panel's retained picture is not trusted after the HOME menu: redraw it
+        s_bl_content = -1;           // and re-light it at the next frame if it has content
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -226,16 +234,17 @@ static void gfx_3ds_handle_events(void) {
 
     { extern void input3dsScan(void); input3dsScan(); }   // poll HID -> the inputSetState seam each frame
 
-    // ★ Gamepad-rebind bottom-screen touch buttons: light the bottom backlight ONLY while a capture is armed
-    // (the "press a button" window), then restore the user's preference (normally off = battery). Edge-only so
-    // we don't hit gspLcdInit/Exit every frame. The buttons themselves are drawn by options_pad_draw_bottom.
+    // The bottom backlight is lit ONLY while the bottom screen shows something: the gamepad-rebind touch buttons
+    // while a capture is armed (the "press a button" window), or any content the last frame presented or kept on
+    // the second screen (the bottom-screen map). Otherwise the user's preference (normally off = battery) is
+    // restored. Edge-only so we don't hit gspLcdInit/Exit every frame.
     { extern int g_padbind_capture_action;
-      static int s_bl_prev = 0;
-      int active = (g_padbind_capture_action >= 0) ? 1 : 0;
-      if (active != s_bl_prev) {
-          if (active) lcd_set_bottom(1);        // light up for the cancel/clear touch buttons
+      extern int gfx_citro3d_bottom_lit(void);
+      int active = (g_padbind_capture_action >= 0 || gfx_citro3d_bottom_lit()) ? 1 : 0;
+      if (active != s_bl_content) {
+          if (active) lcd_set_bottom(1);        // light up for the bottom-screen content
           else        lcd_backlight_apply();    // restore the turok.cfg preference (usually off)
-          s_bl_prev = active;
+          s_bl_content = active;
       }
     }
 

@@ -159,8 +159,10 @@ void tgfx_hud_ndc(float px, float py, float *ox, float *oy) {
      * SCREEN_WIDTH = 320, i.e. `x / 160 - 1`); dividing by 320 would shrink the HUD toward the centre. */
     float x = px * (1.0f / 160.0f) - 1.0f;
     float y = 1.0f - py * (1.0f / 120.0f);
-    x = c3d_aspect_adjust_x(x, 1.0f);
-    x = c3d_ws_pillarbox(x);
+    if (g_tgfx_stage_screen == TGFX_SCREEN_TOP) {   /* the bottom screen is the game's 4:3 space 1:1 */
+        x = c3d_aspect_adjust_x(x, 1.0f);
+        x = c3d_ws_pillarbox(x);
+    }
     if (ox) *ox = x;
     if (oy) *oy = y;
 }

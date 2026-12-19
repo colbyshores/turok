@@ -604,6 +604,30 @@ void     tgfx_mat_invalidate_alpha(void);   /* alpha test only: a direct C3D_Alp
 void     tgfx_native_end_frame(void);       /* rewind the staging list + drain deferred frees
                                              * AFTER both eyes replay (PD-revision 4); also
                                              * drops the recorded frame-clear intent (S4) */
+
+/* ---------- the second screen (3DS bottom screen) ----------
+ * The one route for drawing to the bottom screen. A draw is tagged with its screen when it is STAGED
+ * (build phase): everything staged between tgfx_stage_screen(TGFX_SCREEN_BOTTOM) and
+ * tgfx_stage_screen(TGFX_SCREEN_TOP) goes to the bottom screen; the end of the frame returns staging to
+ * the top. The bottom screen is a 320x240 2-D panel in the game's own screen units: no stereo, no
+ * widescreen pillarbox, no X aspect adjustment, so N64 2-D coordinates land 1:1 (tgfx_hud_ndc and the
+ * line expansion both honour the tag). The 3DS backend queues bottom draws into its own short list and
+ * replays it into the bottom render target after both eyes; a frame that stages nothing for the bottom
+ * screen costs what it cost before this seam (the bottom target is cleared, as it always was). The PC
+ * host has no second screen: bottom draws are dropped at replay.
+ *
+ * Retained picture: a user that redraws the bottom screen less often than every frame calls
+ * tgfx_bottom_keep() on the frames it stages nothing for it. When the backend still holds that user's
+ * last picture it returns 1 and leaves the bottom target alone that frame (no clear, no draw, no
+ * transfer: the panel keeps showing it); it returns 0 when the picture was lost (first use, a cleared
+ * frame, a return from the HOME menu or sleep), and the caller must stage a fresh picture this frame. */
+enum { TGFX_SCREEN_TOP = 0, TGFX_SCREEN_BOTTOM = 1 };
+void     tgfx_stage_screen(int screen);     /* build phase: the screen the following draws are staged for */
+extern int g_tgfx_stage_screen;             /* its current value (read per 2-D vertex, so not a call) */
+int      tgfx_has_bottom_screen(void);      /* 1 = this build presents a second screen (3DS) */
+int      tgfx_bottom_keep(void);            /* build phase: keep the last bottom picture; 0 = it is gone, redraw */
+#define  TGFX_BOTTOM_W 320                  /* the bottom panel, landscape, in its own pixels */
+#define  TGFX_BOTTOM_H 240
 /* ★ Explicit per-draw state (T1): the fog/combiner/depth/aspect values a staged draw owns.
  * Filled by the call site and carried in the record, so a staged draw does not depend on any
  * mutable global walk copy. Every draw staging entry point requires it. */

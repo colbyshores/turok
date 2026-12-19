@@ -19,6 +19,7 @@ typedef struct {
     uint8_t kind;       /* TGFX_STAGE_*: a draw, or a stream op (depth reset, sun probe) */
     uint8_t tested;     /* 3DS, cfg stagecull: 1 = the stage cull ran this record's stereo X and near tests (replay
                          * skips them); 0 = not tested */
+    uint8_t screen;     /* TGFX_SCREEN_*: the screen this draw was staged for (tgfx_stage_screen) */
     /* The MP captured at STAGE (DL-build) time: modelview * projection in the INTERPRETER's flat
      * layout, so the bytes are identical to the `rsp.MP_matrix` the interpreter hands over
      * (verified element-by-element). The native modelview stack's top is this draw's modelview
@@ -348,6 +349,17 @@ static int native_draws_ensure(int need) {
     return 1;
 }
 static uint32_t       s_replay_watermark;   /* DL=0 finale: draws already replayed this frame */
+
+/* The second screen (turok_gfx.h). s_stage_screen is what the next staged draw is tagged with;
+ * s_replay_screen is what the backend is currently queueing for. Both return to the top at frame end. */
+int g_tgfx_stage_screen;
+static int s_replay_screen;
+static void turok_native_replay_screen(int screen);   /* 07_stage_replay.inc */
+#if !defined(PLATFORM_3DS)
+/* The host has no second screen, but it keeps the same retained-picture bookkeeping as the 3DS backend so a
+ * caller that redraws the bottom screen on a cadence follows the same control flow on both (the state A/B). */
+static int s_host_bottom_drawn, s_host_bottom_keep, s_host_bottom_holds;
+#endif
 
 /* Vertex pool for the dynamic staged draws. Owned by the staging list, so it rewinds with it
  * (end-of-frame, after both stereo eyes replay — the same PD failure-catalogue #7 rule). */
