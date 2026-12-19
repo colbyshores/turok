@@ -158,8 +158,10 @@ static GLuint build_program(void) {
         "    vec3 D = W - u_fxeye.xyz;\n"
         "    float den = -D.y;\n"
         "    vec3 R = vec3(D.x, den, D.z);\n"
-        "    float r0 = fxh_tri(dot(W.xz, vec2(0.0113, 0.0071)) + u_fxpl.w);\n"
-        "    float r1 = fxh_tri(dot(W.xz, vec2(-0.0059, 0.0127)) - 1.37 * u_fxpl.w);\n"
+        /* the reflection's ripple: long waves (~600-700 units) that the coarse 160-unit grid resolves as well as
+         * the warp's fine one, so a cell switching grids at the warp's radius keeps its reflection (no pop) */
+        "    float r0 = fxh_tri(dot(W.xz, vec2(0.00137, 0.00083)) + u_fxpl.w);\n"
+        "    float r1 = fxh_tri(dot(W.xz, vec2(-0.00071, 0.00149)) - 1.37 * u_fxpl.w);\n"
         "    R.xz += 2.0 * R.y * u_fxpl.z * vec2(r0, r1);\n"
         "    float tx = ((R.x > 0.0 ? u_fxbox.z : u_fxbox.x) - W.x) / (abs(R.x) > 1.0e-4 ? R.x : 1.0e-4);\n"
         "    float tz = ((R.z > 0.0 ? u_fxbox.w : u_fxbox.y) - W.z) / (abs(R.z) > 1.0e-4 ? R.z : 1.0e-4);\n"
