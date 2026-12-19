@@ -12,6 +12,7 @@
 
 #include "gfx16bit.h"
 #ifdef PLATFORM_PORT
+#include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
 #endif
 #include "turok_hwinstr.h"
 
@@ -3791,3 +3792,35 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 //-----------------------------------------------------------------------------------------------------
 // an attempt at a map
 //-----------------------------------------------------------------------------------------------------
+
+#ifdef PLATFORM_PORT
+/* The frame readout (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout; numbers from
+ * port/include/turok_perfstats.h): three lines of the small font, right-aligned in the bottom-right corner,
+ * clear of the health and ammo (bottom left, ammo ends near x 150), lives (top left), tokens and run/walk (top
+ * right) and the air and boss bars (top centre). Unscaled, so each 8x8 glyph lands on whole pixels of the 3DS
+ * top screen; a line is at most 20 glyphs (160 px). Not drawn while the game is paused (the menus sit there).
+ * Called once per drawn frame while the readout is on; it also hands the game's warp id and pause state to
+ * perf.log. */
+#define PERF_READOUT_RIGHT	314
+#define PERF_READOUT_Y		205
+#define PERF_READOUT_STEP	10
+void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
+{
+	int i ;
+	turok_perf_game(WarpID, Paused ? 1 : 0) ;
+	if (Paused || !turok_perf_line(0))		/* hidden under the pause and options menus */
+		return ;
+	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__PrepareSmallFont(ppDLP) ;
+	COnScreen__SetFontColor(ppDLP, 255, 255, 255, 200, 200, 200) ;
+	GetApp()->m_OnScreen.m_ShadowXOff = 1 ;
+	GetApp()->m_OnScreen.m_ShadowYOff = 1 ;
+	for (i = 0; i < 3; i++)
+	{
+		const char *line = turok_perf_line(i) ;
+		if (line)
+			COnScreen__DrawText(ppDLP, (char *)line, PERF_READOUT_RIGHT - 8 * (int)strlen(line),
+									  PERF_READOUT_Y + i * PERF_READOUT_STEP, 255, FALSE, TRUE) ;
+	}
+}
+#endif
