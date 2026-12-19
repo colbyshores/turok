@@ -110,13 +110,22 @@ fi
 stage 5/6 "PC build"
 if want pc; then
 	echo "[build] tools/build_port.sh -> $PC_OUT (log: $LOGS/pc.log)"
-	GFX=${GFX:-sdl2} TUROK_OUT="$PC_OUT" tools/build_port.sh release > "$LOGS/pc.log" 2>&1 \
+	# the packs come from stage 4: build_port.sh must not make its own (TUROK_HD_SRC may be exported)
+	env -u TUROK_HD_SRC TUROK_N64PACK=0 GFX="${GFX:-sdl2}" TUROK_OUT="$PC_OUT" tools/build_port.sh release > "$LOGS/pc.log" 2>&1 \
 		|| { tail -20 "$LOGS/pc.log"; echo "[build] FAILED: PC build"; exit 1; }
 	for p in n64_textures.pak hd_textures.pak; do
 		if [ -s "$PACKS/$p" ]; then cp -f "$PACKS/$p" "$PC_OUT/$p"; else rm -f "$PC_OUT/$p"; fi
 	done
 	ln -sf "$ROM" "$PC_OUT/baserom.us.v12.z64"
-	echo "[build] PC: $PC_OUT/turok  (packs: $(cd "$PC_OUT" && ls *.pak 2>/dev/null | tr '\n' ' ')) "
+	# The launcher: runs the game in its own directory (settings, saves and the crash log land there) on SDL's X11
+	# driver (its Wayland driver crashes creating the GL window on some desktops; XWayland works).
+	cat > "$PC_OUT/turok.sh" <<'LAUNCH'
+#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-x11} exec ./turok "$@"
+LAUNCH
+	chmod +x "$PC_OUT/turok.sh"
+	echo "[build] PC: $PC_OUT/turok.sh to play  (texture packs: $(cd "$PC_OUT" && ls n64_textures.pak hd_textures.pak 2>/dev/null | tr '\n' ' '))"
 else
 	echo "[build] skipped"
 fi
