@@ -1058,21 +1058,22 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	else
 		CEngineApp__RevealMap(pThis);
 
-	if (!((pThis->m_MapMode || pThis->m_bPause) && (pThis->m_Mode == MODE_GAME) && cache_is_valid))
+	if (!((pThis->m_MapMode || pThis->m_bPause) && (pThis->m_Mode == MODE_GAME) && cache_is_valid)
+		|| tgfx_bottom_taken(TGFX_BOTTOM_MAP))
 	{
-		s_mapBottomShown = 0;	/* hidden: the bottom screen is cleared again and its backlight restored */
+		s_mapBottomShown = 0;	/* hidden, or the panel is another user's this frame (the pad-rebind buttons) */
 		return;
 	}
-	if (!MapBottomDue(pThis) && tgfx_bottom_keep())
+	if (!MapBottomDue(pThis) && tgfx_bottom_keep(TGFX_BOTTOM_MAP))
 		return;
 
 	CEngineApp__SetupSegments(pThis);
 	TUROK_MATRIX(&pThis->m_pDLP, &mtx_map, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 	s_mapBottomPass = 1;
 	g_cartPeekOnly = TRUE;
-	tgfx_stage_screen(TGFX_SCREEN_BOTTOM);
+	tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_MAP);
 	DoDrawMap(&pThis->m_pDLP);
-	tgfx_stage_screen(TGFX_SCREEN_TOP);
+	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_MAP);
 	g_cartPeekOnly = FALSE;
 	s_mapBottomPass = 0;
 }

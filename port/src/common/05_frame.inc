@@ -328,6 +328,8 @@ void tgfx_native_end_frame(void)
     /* the second screen: staging and the backend's queue both start the next frame on the top screen */
     g_tgfx_stage_screen = TGFX_SCREEN_TOP;
     if (s_replay_screen != TGFX_SCREEN_TOP) turok_native_replay_screen(TGFX_SCREEN_TOP);
+    if (s_bottom_users) s_bottom_owner = s_bottom_users;   /* a frame that staged bottom content drew a new picture */
+    s_bottom_users = 0;
 #if !defined(PLATFORM_3DS)
     s_host_bottom_holds = s_host_bottom_drawn ? 1 : (s_host_bottom_keep ? s_host_bottom_holds : 0);
     s_host_bottom_drawn = s_host_bottom_keep = 0;

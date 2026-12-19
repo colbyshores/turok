@@ -1300,7 +1300,7 @@ static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 {
 	int a = (int)(255 * pThis->m_Alpha) ;
 
-	tgfx_stage_screen(TGFX_SCREEN_BOTTOM);	/* begin bottom-screen content */
+	tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_PADBIND);	/* begin bottom-screen content */
 
 	COnScreen__InitBoxDraw(ppDLP) ;
 	COnScreen__DrawHilightBox(ppDLP, PADBTM_LX0, PADBTM_Y0, PADBTM_LX1, PADBTM_Y1, 1, FALSE, 24, 40, 72, 220 * pThis->m_Alpha) ;
@@ -1313,7 +1313,7 @@ static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 	COnScreen__DrawText(ppDLP, text_btm_cancel, PADBTM_LX0 + 30, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
 	COnScreen__DrawText(ppDLP, text_btm_clear,  PADBTM_RX0 + 34, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
 
-	tgfx_stage_screen(TGFX_SCREEN_TOP);		/* end bottom-screen content */
+	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_PADBIND);		/* end bottom-screen content */
 }
 #endif
 #endif	/* PLATFORM_PORT */
