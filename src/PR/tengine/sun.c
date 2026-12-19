@@ -257,3 +257,56 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 	// leaves in copy mode
 }
+
+
+#ifdef PLATFORM_PORT
+// -------- graphics effects: the game-side reads (port/include/turok_fx.h) --------
+// Read-only: the camera eye and axes and the sun's screen position, visibility, probe opacity and
+// direction, copied into the per-frame FX input block. Nothing here writes game state. The sun is read
+// field by field: CSun__GetSunData raises the calling thread's priority, which is not a read.
+#include "turok_fx.h"
+
+static void fxgame_norm(float v[3])
+{
+	float m = v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
+	if (m > 1.0e-12f)
+	{
+		m = 1.0f / sqrtf(m);
+		v[0] *= m; v[1] *= m; v[2] *= m;
+	}
+}
+
+void turok_fx_game_view(TurokFxFrame *f)
+{
+	CEngineApp	*a = GetApp();
+	const float	*p = f->proj;
+
+	f->eye[0] = a->m_vTCorners[0].x;
+	f->eye[1] = a->m_vTCorners[0].y;
+	f->eye[2] = a->m_vTCorners[0].z;
+	// The world projection carries the camera (clip = world * P, row-vector layout P[i][j] = p[i*4+j]):
+	// clip x and y run along the camera's right and up axes, and clip w is the distance along forward.
+	f->right[0] = p[0];  f->right[1] = p[4];  f->right[2] = p[8];
+	f->up[0]    = p[1];  f->up[1]    = p[5];  f->up[2]    = p[9];
+	f->fwd[0]   = p[3];  f->fwd[1]   = p[7];  f->fwd[2]   = p[11];
+	fxgame_norm(f->right);
+	fxgame_norm(f->up);
+	fxgame_norm(f->fwd);
+	// N64 null-tolerance: a forward of zero (no projection yet) falls back to the corner average.
+	if (f->fwd[0] == 0.0f && f->fwd[1] == 0.0f && f->fwd[2] == 0.0f)
+	{
+		f->fwd[0] = (a->m_vTCorners[1].x + a->m_vTCorners[2].x + a->m_vTCorners[3].x + a->m_vTCorners[4].x) * 0.25f - f->eye[0];
+		f->fwd[1] = (a->m_vTCorners[1].y + a->m_vTCorners[2].y + a->m_vTCorners[3].y + a->m_vTCorners[4].y) * 0.25f - f->eye[1];
+		f->fwd[2] = (a->m_vTCorners[1].z + a->m_vTCorners[2].z + a->m_vTCorners[3].z + a->m_vTCorners[4].z) * 0.25f - f->eye[2];
+		fxgame_norm(f->fwd);
+	}
+	f->sun_visible = sun.m_Visible ? 1 : 0;
+	f->sun_x = sun.m_ScreenX;
+	f->sun_y = sun.m_ScreenY;
+	f->sun_opacity = sun.m_Opacity;
+	f->sun_dir[0] = sun.m_vDir.x;
+	f->sun_dir[1] = sun.m_vDir.y;
+	f->sun_dir[2] = sun.m_vDir.z;
+	fxgame_norm(f->sun_dir);
+}
+#endif

@@ -24,6 +24,7 @@
 #include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
+#include "turok_fx.h"                /* the fx_* effect toggles */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS for the draw-distance ceiling */
 #include <stdbool.h>
@@ -446,6 +447,9 @@ typedef struct {
     int lo, hi;
 } CfgKey;
 
+/* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows;
+
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
     { "mouse_sensitivity", CK_F2,   CC_PLAYER, CP_PC,  &g_cfg_mouse_sens },
@@ -470,6 +474,11 @@ static const CfgKey s_keys[] = {
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
+    /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off, the default everywhere */
+    { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 1 },
+    { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
+    { "fx_rays",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_rays,    0, 2 },
+    { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },

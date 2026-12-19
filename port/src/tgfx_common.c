@@ -26,4 +26,5 @@
 #include "common/05_frame.inc"          /* frame clear, stage hash, end of frame */
 #include "common/06_cull.inc"           /* section frustum cull, stage-time stereo cull */
 #include "common/07_stage_replay.inc"   /* hoisted cull, stage, replay, culled-section exit test */
+#include "common/08_fx.inc"            /* graphics effects: toggles, FX inputs, water, sources, overlays */
 
