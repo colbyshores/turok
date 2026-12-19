@@ -191,7 +191,7 @@ def check_pc(r):
         if shutil.which("gcc"):
             for lib, key, grp, what in (("libSDL2-2.0.so.0", "sdl2-32", "pc", "window + input"),
                                         ("libGL.so.1", "gl-32", "pc", "OpenGL"),
-                                        ("libEGL.so.1", "egl-32", "release", "headless GL (voice pack, gates)"),
+                                        ("libEGL.so.1", "egl-32", "release", "headless GL (voice pack, ground-detail masks, gates)"),
                                         ("libgbm.so.1", "gbm-32", "release", "headless GL device"),
                                         ("libOSMesa.so.8", "osmesa-32", "optional", "software GL, GFX=osmesa")):
                 ok, why = link_test(tmp, "gcc", "c", [lib])
@@ -238,7 +238,7 @@ def check_3ds(r):
 
 
 def check_packs(r):
-    print("asset packs (voice pack, baked N64 textures, HD textures: tools/build.sh)")
+    print("asset packs (voice pack, baked N64 textures, HD textures, ground-detail masks: tools/build.sh)")
     for mod, key in (("numpy", "numpy"), ("PIL", "pillow")):
         rc, out = run([sys.executable, "-I", "-c", f"import {mod}; print({mod}.__version__)"])
         r.add("packs", f"python3 module {mod}", rc == 0, out.strip() if rc == 0 else "texture packs are skipped",

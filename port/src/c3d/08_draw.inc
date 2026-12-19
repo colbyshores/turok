@@ -148,7 +148,7 @@ static unsigned s_unif_dirty;
 static void c3d_unif_blocks_init(void)
 {
     const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.fx };
-    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 7 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
+    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 8 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
     int i, j;
     for (i = 0; i < C3D_UB_COUNT; i++) {
         int pos = 0;
@@ -221,13 +221,13 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
     s_upl_valid = 1;
 }
 
-/* The effects' vertex uniforms (turok_fx.h seams 2 and 5): the fx block and the water_en / heat_en bools,
- * deduplicated like the blocks above. `on` 0 = neither, 1 = the water reflection, 2 = the heat warp (both
- * bools: heat_en is read only under water_en). Called for every native draw only while an effect draw has
+/* The effects' vertex uniforms (turok_fx.h seams 2, 6 and 7): the fx block and the water_en / heat_en / grass_en
+ * bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the heat warp, 3 = the
+ * shell grass (heat_en and grass_en are read only under water_en). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
-#define C3D_FX_ROWS 7
+#define C3D_FX_ROWS 8
 static float s_upl_fx[C3D_FX_ROWS][4];
-static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat;
+static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass;
 static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
 {
     if (on && (!s_upl_fx_valid || c3d_words_differ(s_upl_fx, fx, C3D_FX_ROWS * 4))) {
@@ -247,6 +247,11 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         c3d_bool_put(s_nat_u.heat_en, on == 2);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
         s_upl_fx_heat = (on == 2);
+    }
+    if (on && (on == 3) != s_upl_fx_grass) {   /* 3 = the shell grass (water_en on, heat_en off, grass_en on) */
+        c3d_bool_put(s_nat_u.grass_en, on == 3);
+        s_unif_dirty |= 1u << C3D_UB_BOOL;
+        s_upl_fx_grass = (on == 3);
     }
 }
 
@@ -347,7 +352,7 @@ static const u32 s_draw_words[C3D_DRAW_WORDS] = {
  * GPUREG_VSH_FLOATUNIFORM_DATA packet of four words per register, in ascending register order;
  * then the bool register. A run joins adjacent blocks exactly when citro3d's register scan would.
  * Appends at `p` and returns the next free word; the caller has made room for C3D_UNIF_MAX_WORDS. */
-enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + 6,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
+enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + 8,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
        C3D_UNIF_MAX_WORDS = C3D_UB_COUNT * 4 + C3D_UNIF_VEC4S * 4 + 2 };   /* every block its own run, + the bool write */
 _Static_assert(C3D_UNIF_VEC4S * 4 <= 256, "one run fits one GPUCMD_Add packet (256 parameters)");
 static u32 *c3d_unif_emit(u32 *p)
@@ -522,7 +527,39 @@ static inline int c3d_draw_is_native(u32 f)
  * framebuffer caches, so it is set here the same way.
  * A draw c3d_draw_is_native or c3d_state_emit refuses goes to citro3d whole, native uniforms
  * included: nothing has been written or changed for it at that point. */
+static int  c3d_fx_grass_pending(void);              /* c3d/12_fx.inc: a grass draw is applied and not drawn yet */
+static void c3d_fx_grass_draws(uint32_t first);      /* ... its shells and chunk runs, from the span at `first` */
+static void c3d_native_draw_one(uint32_t first, uint32_t count);
 void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count)
+{
+    if (c3d_fx_grass_pending()) { c3d_fx_grass_draws(first); return; }
+    c3d_native_draw_one(first, count);
+}
+
+/* A draw packet only, for the second and later packets of one record (the shell grass): the state and the uniforms
+ * were written by the record's first packet, so C3D_DrawArrays's words follow directly. Through citro3d when the
+ * buffer has no room for them (its own test then splits) or when citro3d has state pending. */
+static void c3d_native_draw_again(uint32_t first, uint32_t count)
+{
+    const u32 f = *g_c3d_ctx.flags;
+    if ((f & ~(u32) (C3DCTX_F_ACTIVE | C3DCTX_F_DRAWUSED)) || C3D_BoolUnifsDirty[GPU_VERTEX_SHADER] || s_unif_dirty
+        || !gpuCmdBuf || gpuCmdBufOffset + C3D_DRAW_WORDS > gpuCmdBufSize) {
+        c3d_unif_to_citro();
+        C3D_DrawArrays(GPU_TRIANGLES, (int) first, (int) count);
+        return;
+    }
+    {   u32 *restrict d = &gpuCmdBuf[gpuCmdBufOffset];
+        int k;
+#pragma GCC unroll 22
+        for (k = 0; k < C3D_DRAW_WORDS; k++) d[k] = s_draw_words[k];
+        d[C3D_DRAW_W_COUNT] = count;
+        d[C3D_DRAW_W_FIRST] = first;
+        gpuCmdBufOffset += C3D_DRAW_WORDS;
+    }
+    *g_c3d_ctx.flags = f | C3DCTX_F_DRAWUSED;
+}
+
+static void c3d_native_draw_one(uint32_t first, uint32_t count)
 {
     u32 f = *g_c3d_ctx.flags;
     u32 *p = NULL;

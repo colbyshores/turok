@@ -13,7 +13,7 @@ port/src/linheap_3ds.c 8
 port/src/net3ds_log.c 3
 port/src/os_shim.c 1
 port/src/tgfx_c3d.c 20
-port/src/tgfx_common.c 58
+port/src/tgfx_common.c 66   # +8 ground detail (common/09_fxgrass.inc), all cold, none per frame/texture/read: the noise (one scratch block, made once), a section build (one block per grass section decompress, freed when the mesh is made), the mesh map and the water table (once), grass_masks.pak (the level table + its fixed read buffer, once; freed only when the pack is refused)
 port/src/tgfx_gl.c 17
 port/src/tgfx_resid.c 4
 port/src/turok_audiobank.c 5

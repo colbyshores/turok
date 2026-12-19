@@ -238,6 +238,13 @@ enum {
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* with HEATSRC: a lava emitter (it confirms the lava pool under it) */
     TGFX_MF_HEATSHOT   = 1u << 18,   /* with HEATSRC: an energy shot (a trail along its velocity, not a plume) */
+    /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (common/09_fxgrass.inc), only while
+     * fx_grass is on. The draw is a grass shell mesh repeated once per shell; its per-draw parameters (shells,
+     * offsets, the water and distance ramp) ride g_turok_fx_grass_cur for the draw call. */
+    TGFX_MF_GRASS      = 1u << 19,
+    /* With TGFX_MF_GRASS: the record carries a baked grass mask (texture unit 2 / texcoord2): its value thins the
+     * blades (poke-through, feathered borders). Absent without the optional pack. */
+    TGFX_MF_GRASSMASK  = 1u << 20,
 };
 
 typedef struct {

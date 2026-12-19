@@ -22,6 +22,8 @@ static void turok_fx_water_replay(uint32_t idx1);
 #define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
 static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
+static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);   /* 09_fxgrass.inc */
+static void turok_fx_grass_replay(uint32_t idx1);
 static void turok_fx_shadow_stretch(float mp[16]);
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
@@ -108,6 +110,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d, st);
         if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
+        if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
     }
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -226,6 +229,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_capture_lights(d);
     turok_native_sc_mark(d, &s_frame_state);
     if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
+    if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
@@ -596,6 +600,14 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
         tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
+        return;
+    }
+    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {
+        /* a shell-grass draw: its shells, chunks and ramp ride g_turok_fx_grass_cur for this call only */
+        turok_fx_grass_replay(idx);
+        if (g_turok_fx_grass_cur)
+            tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
+        g_turok_fx_grass_cur = NULL;
         return;
     }
     if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT) {

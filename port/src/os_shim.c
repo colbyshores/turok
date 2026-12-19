@@ -90,7 +90,14 @@ int g_turok_logic_tick = 1;
  * receive), so g_turok_logic_tick holds one value for a whole frame, including the work a frame does after
  * its own present (CEngineApp__PrepareFrame presents before the front-end modes run their logic). */
 static int g_turok_logic_tick_next = 1;
-void turok_logic_tick_begin_frame(void) { g_turok_logic_tick = g_turok_logic_tick_next; }
+#include "turok_grassbake.h"
+void turok_logic_tick_begin_frame(void)
+{
+    g_turok_logic_tick = g_turok_logic_tick_next;
+#ifdef TUROK_GRASSBAKE_HOST
+    if (turok_grassbake_touring()) g_turok_logic_tick = 0;   /* the mask bake's tour: the level holds still (no warp, no death) */
+#endif
+}
 /* SIMGATE: make the current frame a logic frame, and the frames after it until the next present. A reset
  * (tengine.c) presents nothing, so it would otherwise keep the flag of the last present. */
 void turok_force_logic_tick(void) { g_turok_logic_tick = g_turok_logic_tick_next = 1; }

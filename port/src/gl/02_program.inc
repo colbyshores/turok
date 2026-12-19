@@ -83,6 +83,13 @@ static GLuint build_program(void) {
         "out vec4 v_fxhc;\n"
         "out vec2 v_fxhn;\n"
         "float fxh_tri(float x){ return 4.0 * abs(x - floor(x) - 0.5) - 1.0; }\n"
+        /* Shell grass (turok_fx.h seam 7; u_fxg = 1 only on a TGFX_MF_GRASS draw): the floor copy lifted by the
+         * shell's height plus the sway (a triangle wave along the noise s), the noise position from the object
+         * position, and the ramp's (height above the water, distance) per pixel. Rows as on the PICA (fx[7]). */
+        "uniform int u_fxg;\n"
+        "uniform vec4 u_fxgv[8];\n"
+        "out vec2 v_fxgr;\n"
+        "out vec2 v_fxgm;\n"
         "void main(){\n"
         /* a_color is an UNSIGNED normalized byte, but a LIT vertex stores a SIGNED int8 normal in
          * cn; reinterpret each component as int8 (>=128 -> -256). A naive *255-128 would map byte
@@ -123,6 +130,22 @@ static GLuint build_program(void) {
         "    v_uv = a_uv * u_texScale + u_uvBias;\n"
         "  }\n"
         "  vec4 p = u_mvp * a_pos;\n"
+        "  v_fxgr = vec2(0.0); v_fxgm = vec2(0.0);\n"
+        "  if (u_fxg == 1) {\n"
+        "    vec4 o = vec4(a_pos.xyz, 1.0);\n"
+        "    float gs = dot(u_fxgv[2], o), gt = dot(u_fxgv[3], o), gh = dot(u_fxgv[4], o);\n"
+        "    vec3 d = u_fxgv[0].xyz * u_fxgv[6].x + u_fxgv[1].xyz * (fxh_tri(gs + u_fxgv[5].w) * u_fxgv[6].z);\n"
+        "    p = u_mvp * vec4(a_pos.xyz + d, 1.0);\n"
+        "    v_uv = vec2(gs, gt);\n"
+        /* the ramp: s = the height above the water (0.8 / 28, 0.8: FXG_RAMP_LAND / FXG_DEPTH), t = the vertex's
+         * world distance from the eye / the range (the chunk LOD's radial metric, not the clip depth) */
+        "    float gd = length(vec3((vec2(gs, gt) - u_fxgv[5].xy) * 20.0, gh - u_fxgv[5].z)) * u_fxgv[7].w;\n"
+        "    v_fxgr = vec2(gh * 0.028571429 + 0.8, gd);\n"
+        "    v_fxgm = vec2(gs, gt) * u_fxgv[7].x + u_fxgv[7].yz;\n"
+        /* the colour fade (FXG_G_T0 0.29 .. FXG_G_T1 0.85): the shell's shade goes to 1 as the ramp's rgb does */
+        "    float gg = clamp((0.85 - gd) * 1.7857143, 0.0, 1.0);\n"
+        "    v_color = vec4((a_color.rgb * u_fxgv[0].w + u_fxgv[1].w) * (u_fxgv[6].y * gg + 1.0), a_color.a);\n"
+        "  }\n"
         /* The fog factor is a uint8: (uint8)clamp(z*winv*mul+off, 0, 255), truncated to 1/255 before
          * interpolation. A negative w gives winv = INT16_MAX. */
         "  float fg = clamp(p.z / p.w * u_fogMul + u_fogOff, 0.0, 255.0);\n"
@@ -196,6 +219,13 @@ static GLuint build_program(void) {
         "uniform sampler2D u_fxhnoise;\n"
         "in vec4 v_fxhc;\n"
         "in vec2 v_fxhn;\n"
+        "uniform int u_fxg;\n"
+        "uniform sampler2D u_fxgramp;\n"
+        "uniform float u_fxgref;\n"
+        "uniform int u_fxgm;\n"
+        "uniform sampler2D u_fxgmask;\n"
+        "in vec2 v_fxgr;\n"
+        "in vec2 v_fxgm;\n"
         "out vec4 fragColor;\n"
         "#define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)\n"
         /* rgb selector -> vec3 (G_CCMUX_*: 0 COMBINED,1 TEXEL0,2 TEXEL1,3 PRIM,4 SHADE,5 ENV,
@@ -246,6 +276,20 @@ static GLuint build_program(void) {
         "  if (u_fxh == 1) {\n"
         "    fragColor = vec4(texture(u_fxhcopy, v_fxhc.xy / v_fxhc.w).rgb * u_prim.rgb,\n"
         "                     texture(u_fxhnoise, v_fxhn).a * v_color.a);\n"
+        "    return;\n"
+        "  }\n"
+        "  if (u_fxg == 1) {\n"
+        /* shell grass: alpha = noise rank - (1 - ramp), kept above the shell's reference (the PICA's SUBTRACT
+         * stage and alpha test); rgb = the noise variation faded to 0.5 (ENV) by the ramp's rgb, x shade x the
+         * identity's tint (PRIM = 2 x the ground's colour), then the fog: the PICA's stages 0-2 */
+        "    vec4 n = texture(u_tex, v_uv);\n"
+        "    vec4 gr = texture(u_fxgramp, v_fxgr);\n"
+        "    float ga = n.a - (1.0 - gr.a);\n"
+        "    if (u_fxgm == 1) ga -= 1.0 - texture(u_fxgmask, v_fxgm).a;\n"   /* the baked mask (PICA: stage 1's SUBTRACT) */
+        "    if (ga <= u_fxgref) discard;\n"
+        "    vec3 g = mix(u_env.rgb, n.rgb, gr.rgb) * v_color.rgb * u_prim.rgb;\n"
+        "    if (u_useFog == 1) g = mix(g, u_fogColor.rgb, v_fog);\n"
+        "    fragColor = vec4(g, 1.0);\n"
         "    return;\n"
         "  }\n"
         "  vec4 t0 = (u_useTex == 1) ? texture(u_tex, v_uv) : vec4(1.0);\n"

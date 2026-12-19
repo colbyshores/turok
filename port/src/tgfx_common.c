@@ -18,6 +18,9 @@
 #include "turok_hwinstr.h"
 #include "turok_dev.h"
 #include "turok_env.h"
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+#include "turok_grassbake.h"   /* the ground-detail mask bake's tour and hooks (port/host/grass_bake.c) */
+#endif
 #include "tgfx_resid.h"
 
 #include "common/01_nearclip.inc"       /* self-test dispatch, near clip */
@@ -31,5 +34,6 @@
 #include "common/08_fx.inc"            /* graphics effects: toggles, FX inputs, water, sources, overlays */
 #include "common/09_sunlight.inc"       /* sun lighting strength: the per-level render-side re-bake */
 #include "common/09_fxheat.inc"        /* the heat warp: sources, lava volume, the scene copy and its draws */
+#include "common/09_fxgrass.inc"       /* shell grass: the grass meshes, the shells, the water and distance ramp */
 #include "common/10_mapview.inc"       /* the bottom-screen map's view and touch controls (map.c drives it) */
 

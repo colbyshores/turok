@@ -1301,6 +1301,13 @@ static char	text_fx_heat_off[]   = {"heat warp off"};
 static char	text_fx_heat_1[]     = {"heat warp low"};
 static char	text_fx_heat_2[]     = {"heat warp medium"};
 static char	text_fx_heat_3[]     = {"heat warp high"};
+static char	text_fx_grass_off[]  = {"ground detail off"};
+static char	text_fx_grass_1[]    = {"ground detail low"};
+static char	text_fx_grass_2[]    = {"ground detail high"};
+/* the ground detail row (the shell grass, turok_fx.h seam 7) costs both processors (a record per grass section,
+ * shells of fill): "cpu+gpu". The large font has no '+' (it would draw a K), so the plus is the small font's glyph
+ * between two large-font words. */
+static char	text_fx_cost_plus[]  = {"+"};
 static char	text_fx_back[]       = {"back"};
 static int	s_FxActive = 0;		/* 1 = the effects submenu is showing */
 static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
@@ -1311,10 +1318,11 @@ static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
 #define FX_ROW_SHADOWS	(4)
 #define FX_ROW_SUNLIGHT	(5)
 #define FX_ROW_HEAT		(6)
-#define FX_ROW_BACK		(7)
-#define FX_ROWS			(8)
+#define FX_ROW_GRASS	(7)
+#define FX_ROW_BACK		(8)
+#define FX_ROWS			(9)
 #define FX_WIDTH		(280)		/* the longest label (21 large glyphs at 0.8) + the cost column */
-#define FX_HEIGHT		(148)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
+#define FX_HEIGHT		(164)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
 #define FX_COST_X		(FX_X + FX_WIDTH - 12 - 3*8)	/* three glyphs at the cost column's 0.6 scale (7.2 px) */
 #define FX_X			((320/2) - (FX_WIDTH/2))
 #define FX_Y			((240/2) - (FX_HEIGHT/2))
@@ -1343,6 +1351,7 @@ static INT32 options_fx_update(COptions *pThis)
 			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 2 ; break ;
 			case FX_ROW_SUNLIGHT: g_cfg_fx_sunlight = (g_cfg_fx_sunlight + 1) % (TURFX_SUNLIGHT_MAX + 1) ; break ;
 			case FX_ROW_HEAT:    g_cfg_fx_heat    = (g_cfg_fx_heat + 1) % 4 ; break ;
+			case FX_ROW_GRASS:   g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3 ; break ;
 			default:             back = 1 ; break ;
 		}
 		turok_fx_sanitize() ;
@@ -1363,6 +1372,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	static char *rays_lbl[3] = { text_fx_rays_off, text_fx_rays_1, text_fx_rays_2 } ;
 	static char *sunl_lbl[TURFX_SUNLIGHT_MAX + 1] = { text_fx_sunl_off, text_fx_sunl_1, text_fx_sunl_2, text_fx_sunl_3 } ;
 	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
+	static char *grass_lbl[3] = { text_fx_grass_off, text_fx_grass_1, text_fx_grass_2 } ;
 	static char *pre_lbl[5]  = { text_fx_pre_off, text_fx_pre_low, text_fx_pre_med, text_fx_pre_high, text_fx_pre_custom } ;
 	int   i, y ;
 	char *line, *cost ;
@@ -1389,6 +1399,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_SUNLIGHT: line = sunl_lbl[g_cfg_fx_sunlight % (TURFX_SUNLIGHT_MAX + 1)] ; break ;
 			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; cost = text_fx_cost_gpu ; break ;
+			case FX_ROW_GRASS:   line = grass_lbl[g_cfg_fx_grass % 3] ; cost = text_fx_cost_cpu ; break ;
 			default:             line = text_fx_back ; break ;
 		}
 		if (i == s_FxSel)
@@ -1396,7 +1407,19 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 		COnScreen__DrawText(ppDLP, line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-		if (cost)
+		if (cost && i == FX_ROW_GRASS)
+		{	/* "cpu+gpu": cpu, the small font's plus, gpu, ending where the other rows' hint ends */
+			COnScreen__SetFontScale(0.6, 0.45) ;
+			COnScreen__DrawText(ppDLP, text_fx_cost_cpu, FX_COST_X - 27, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__PrepareSmallFont(ppDLP) ;
+			COnScreen__SetFontScale(0.75, 0.75) ;
+			COnScreen__DrawText(ppDLP, text_fx_cost_plus, FX_COST_X - 6, y + 3, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__PrepareLargeFont(ppDLP) ;
+			COnScreen__SetFontScale(0.6, 0.45) ;
+			COnScreen__DrawText(ppDLP, text_fx_cost_gpu, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__SetFontScale(0.8, 0.6) ;
+		}
+		else if (cost)
 		{
 			COnScreen__SetFontScale(0.6, 0.45) ;
 			COnScreen__DrawText(ppDLP, cost, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
