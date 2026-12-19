@@ -411,6 +411,19 @@ int main(void) {
     ok(at[0][0] < FXH_AMP * 0.2f && at[0][2] > 0.99f * FXH_AMP && at[0][3] > 0.9f * FXH_AMP && at[0][4] < at[0][3] && at[0][5] < at[0][4]
        && at[0][6] < 1e-6f && at[0][7] > 0.0f && at[0][7] < 0.5f * FXH_AMP && at[0][8] > at[0][7] && at[0][9] > 0.99f * FXH_AMP,
        "starts near 0, full while held, falls after the hold, gone at hold + fade, back up from 0 when seen again (held again)"); }
+  /* ---- the laser's near ramp: 0 at FXH_SHOT_NEAR, full from twice it ---- */
+  { int z, wprev = 0, jump = 0, w130 = 0, w250 = 0; g_cfg_fx_heat = 1;
+    for (z = 100; z <= 300; z += 2) {
+      int wv;
+      turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, (float) z, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
+      wv = s_logn ? dv_wmax() : 0;
+      if (wv - wprev > 8) jump = 1;            /* 2 units of distance move the weight by at most ~4/255 */
+      if (z == 130) w130 = wv;
+      if (z == 250) w250 = wv;
+      wprev = wv;
+    }
+    printf("  laser near ramp: weight %d/255 at 130 units, %d/255 at 250\n", w130, w250);
+    ok(!jump && w130 > 0 && w130 < 40 && w250 > 200, "the laser trail grows in from 0 at 120 units (no pop at the near cut)"); }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");

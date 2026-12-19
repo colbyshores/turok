@@ -601,7 +601,8 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
 #define FXH_SHOT_HW     10.0f         /* trail half width at least (world units) */
 #define FXH_SHOT_T      0.06f         /* trail length = 0.06 s of flight ... */
 #define FXH_SHOT_LMAX   240.0f        /* ... at most 240 units */
-#define FXH_SHOT_NEAR   120.0f        /* a shot nearer than this (its first frame out of the muzzle) draws none */
+#define FXH_SHOT_NEAR   120.0f        /* a trail's weight is 0 at this distance (its first frame out of the muzzle)
+                                       * and full from twice it */
 #define FXH_SHOT_WFULL  0.03f         /* full weight from ~4 px half width at 400 wide (NDC 0.03) */
 #define FXH_SHOT_PX0    1.2f          /* a trail under 1.2 target pixels half width moves nothing */
 /* THE CULL RANGE. A plume or trail is built only while its peak displacement, at the render target's own pixel
@@ -768,7 +769,7 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             ax[2] = ay[0] * f->fwd[1] - ay[1] * f->fwd[0];
             for (k = 0; k < 3; k++) c[k] = s->pos[k];
             fxh_clip(P, c, cc);
-            if (TURFX_LT(cc[3], FXH_SHOT_NEAR)) continue;                   /* at the muzzle, or behind the eye */
+            if (TURFX_LE(cc[3], FXH_SHOT_NEAR)) continue;                   /* at the muzzle, or behind the eye */
             if (TURFX_LT(cc[3] * fog[0] + fog[1], s_fxh_fcull)) { s_fxh_culled++; continue; }   /* fogged under half a pixel */
             hw = 1.2f * s->radius;
             if (TURFX_LT(hw, FXH_SHOT_HW)) hw = FXH_SHOT_HW;
@@ -780,8 +781,14 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             L *= ls;                                                        /* ... as the eye sees it */
             if (TURFX_LT(L, 2.0f * hw)) L = 2.0f * hw;
             y0 = -0.25f * L; y1 = L;
-            amp8 = turok_fx_f2i((wn - s_fxh_wcull) * (256.0f / (FXH_SHOT_WFULL - s_fxh_wcull)));
-            if (amp8 > 256) amp8 = 256;
+            {   /* the width ramp, times the near ramp: 0 at FXH_SHOT_NEAR (the bolt's first frame out of the
+                 * muzzle), full from twice that, so the trail grows in instead of appearing at strength */
+                float a = (wn - s_fxh_wcull) * (256.0f / (FXH_SHOT_WFULL - s_fxh_wcull));
+                float nr = (cc[3] - FXH_SHOT_NEAR) * (1.0f / FXH_SHOT_NEAR);
+                if (TURFX_LT(256.0f, a)) a = 256.0f;
+                if (TURFX_LT(1.0f, nr)) nr = 1.0f;
+                amp8 = turok_fx_f2i(a * nr);
+            }
             if (amp8 < 1) continue;
             sh = FXH_SH_RISE;
             corners = 1;                                                    /* off-centre about c: its corners give the extent */
