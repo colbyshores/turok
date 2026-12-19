@@ -148,7 +148,7 @@ static unsigned s_unif_dirty;
 static void c3d_unif_blocks_init(void)
 {
     const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.fx };
-    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 7 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
+    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 11 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
     int i, j;
     for (i = 0; i < C3D_UB_COUNT; i++) {
         int pos = 0;
@@ -225,9 +225,9 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
  * deduplicated like the blocks above. `on` 0 = neither, 1 = the water reflection, 2 = the heat warp (both
  * bools: heat_en is read only under water_en). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
-#define C3D_FX_ROWS 7
+#define C3D_FX_ROWS 11
 static float s_upl_fx[C3D_FX_ROWS][4];
-static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat;
+static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_wrefl;
 static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
 {
     if (on && (!s_upl_fx_valid || c3d_words_differ(s_upl_fx, fx, C3D_FX_ROWS * 4))) {
@@ -247,6 +247,11 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         c3d_bool_put(s_nat_u.heat_en, on == 2);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
         s_upl_fx_heat = (on == 2);
+    }
+    if (on && (on == 3) != s_upl_fx_wrefl) {   /* 3 = the water's scene reflection (seam 2b) */
+        c3d_bool_put(s_nat_u.wrefl_en, on == 3);
+        s_unif_dirty |= 1u << C3D_UB_BOOL;
+        s_upl_fx_wrefl = (on == 3);
     }
 }
 

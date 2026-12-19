@@ -60,7 +60,7 @@
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[7]         ; water reflection (port/include/turok_fx.h), read only under water_en:
+.fvec fx[11]        ; water reflection (port/include/turok_fx.h), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
                     ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
@@ -72,6 +72,12 @@
 .bool water_en      ; true => outtc1 is the sky-plane texcoord and outclr.rgb the reflection weight
 .bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
                     ; it there costs the draws that are neither nothing: one more test on water/heat only.
+.bool wrefl_en      ; read only under water_en, heat_en false: the water's scene reflection (turok_fx.h seam 2b),
+                    ; fx[0..2] the object -> world rows, [3] (eye.xyz, sky height), [4] the sky affine,
+                    ; [5] the proxy box (x0, z0, x1, z1), [6] (water y, box top, ripple amplitude, phase),
+                    ; [7] (the cube's capture point xyz, 1 = unit 0 is the cube, 0 = unit 0 is the sky)
+                    ; [8] [9] the scene copy's s*w and t*w rows on the clip position (the heat warp's mapping)
+                    ; [10] (the warp's amplitude in copy units * w, its phase, 1 = texcoord1 is the copy, 0)
 
 ; ---------------- constants ----------------
 .constf inv255(0.003921569, 0.003921569, 0.003921569, 0.003921569) ; 1/255: u8 attr -> 0..1
@@ -85,6 +91,10 @@
 .constf tgneg(-1.0, -1.0, -1.0, -1.0)
 .constf fxc(0.12, 0.88, 12.0, 0.0)    ; Fresnel floor, its range, the ray-parameter clamp
 .constf fxh(0.5, 4.0, 0.0, 0.0)      ; the triangle wave: 4*|frac(x) - 0.5| - 1
+.constf fxk(0.0113, 0.0071, -0.0059, 0.0127)   ; the reflection's two ripple waves (k.xz per wave)
+.constf fxr(1.37, 0.0001, 1.7, 0.0)            ; the second wave's phase rate, the ray-slope floor, warp rate
+.constf fxq(0.0071, 0.0043, -0.0049, 0.0062)   ; the surface warp's two waves (k.xz per wave): ~120-unit periods
+.constf fxcl(0.002, 0.221, 0.935, 0.998)       ; the copy's written area (240x400 at s 0..240/256, t 112/512..1)
 
 .out outpos position
 .out outtc0 texcoord0.st
@@ -226,6 +236,119 @@
 		add r13.xy, fx[6].zw, r13.xy
 		mov outtc1, r13
 	.else
+	ifu wrefl_en
+		; The scene reflection overlay (seam 2b), the GL program's u_fxw == 2 branch: the world point W, the
+		; mirrored ray R (its xz tilted by two ripple waves, 2 * amp * R.y) run to the body's proxy box. Unit 0
+		; looks up the cube toward the hit H from the capture point (or samples the sky plane when the body has
+		; no cube: fx[7].w selects); unit 1 samples the sky plane, or, under the surface warp (fx[10].z), the
+		; scene copy at the vertex's own screen point shifted by two waves (per vertex: the grid is tessellated,
+		; and the vertex divides by w itself, as unit 1 has no projective mode). r4.x = the Fresnel weight (the
+		; TEV reads it as alpha through A_SRC_R: the fog factor keeps the alpha lane).
+		dp4 r10.x, fx[0], inpos
+		dp4 r10.y, fx[1], inpos
+		dp4 r10.z, fx[2], inpos
+		add r11.xyz, -fx[3].xyz, r10.xyz     ; D
+		mov r11.y, -r11.y                    ; R = (D.x, -D.y, D.z); R.y = eye.y - W.y
+		max r12.y, onevec.x, r11.y
+		rcp r12.y, r12.y
+		add r12.z, fx[3].w, -r10.y           ; sky height - W.y
+		mul r12.z, r12.z, r12.y
+		min r12.z, fxc.z, r12.z
+		mul r13.xy, r11.xz, r12.zz
+		add r13.xy, r10.xz, r13.xy
+		mul r13.xy, fx[4].xy, r13.xy
+		add r9.xy, fx[4].zw, r13.xy          ; r9 = the sky texcoord (the plain texcoord is not used here)
+		mov r9.zw, zerovec.zw
+		dp3 r14.x, r11, r11
+		rsq r14.x, r14.x
+		max r14.y, zerovec.x, r11.y
+		mul r14.x, r14.x, r14.y              ; cos of the ray to the vertical
+		add r14.x, onevec.x, -r14.x
+		mul r14.x, r14.x, r14.x
+		mul r14.x, r14.x, r14.x              ; (1 - cos)^4
+		mul r14.x, fxc.y, r14.x
+		add r14.x, fxc.x, r14.x
+		slt r14.y, zerovec.x, r11.y          ; 0 when the eye is under the water
+		mul r4.x, r14.x, r14.y               ; Fresnel (x the strength and the fog fade: the TEV constant)
+		mul r12.xy, fxk.xy, r10.xz
+		add r12.x, r12.x, r12.y              ; ripple wave 0's argument
+		mul r13.xy, fxk.zw, r10.xz
+		add r12.y, r13.x, r13.y              ; wave 1's
+		mov r13.x, fx[6].w                   ; the phase (periods)
+		mul r13.y, fxr.x, r13.x
+		add r12.x, r12.x, r13.x
+		add r12.y, r12.y, -r13.y
+		flr r13.xy, r12.xy
+		add r12.xy, r12.xy, -r13.xy          ; frac
+		add r12.xy, -fxh.xx, r12.xy
+		max r12.xy, r12.xy, -r12.xy
+		mul r12.xy, fxh.yy, r12.xy
+		add r12.xy, tgneg.xy, r12.xy         ; the two waves, -1..1
+		mul r13.x, fx[6].z, r11.y
+		add r13.x, r13.x, r13.x              ; 2 * amp * R.y
+		mul r12.xy, r12.xy, r13.xx
+		add r11.x, r11.x, r12.x
+		add r11.z, r11.z, r12.y
+		; the box: per axis the wall ahead (R > 0: x1/z1, else x0/z0), t = |wall - W| / |R|, the nearest of the
+		; two walls and the top, never behind the water point
+		slt r13.xy, zerovec.xx, r11.xz
+		mov r15.xy, fx[5].xy
+		mov r14.xy, fx[5].zw
+		add r14.xy, r14.xy, -r15.xy
+		mul r14.xy, r14.xy, r13.xy
+		add r14.xy, r14.xy, r15.xy           ; the wall ahead, per axis
+		add r14.xy, r14.xy, -r10.xz
+		rcp r15.x, r11.x
+		rcp r15.y, r11.z
+		mul r14.xy, r14.xy, r15.xy
+		max r14.xy, r14.xy, -r14.xy
+		min r14.x, r14.x, r14.y
+		max r15.x, fxr.y, r11.y
+		rcp r15.x, r15.x
+		mov r15.y, fx[6].y                   ; the box top
+		add r15.y, r15.y, -r10.y
+		mul r15.y, r15.y, r15.x
+		min r14.x, r14.x, r15.y
+		max r14.x, zerovec.x, r14.x
+		mul r15.xyz, r11.xyz, r14.xxx
+		add r15.xyz, r10.xyz, r15.xyz        ; H
+		add r15.xyz, -fx[7].xyz, r15.xyz     ; the cube direction from the capture point
+		mov r15.w, zerovec.w
+		add r15, r15, -r9                    ; unit 0: sky + (dir - sky) * fx[7].w
+		mul r15, fx[7].wwww, r15
+		add r15, r9, r15
+		mov outtc0, r15
+		; the surface warp: the copy at this vertex's screen point plus two waves of W.xz (homogeneous, so the
+		; shift is a world-scale one that shrinks with distance), divided by w here
+		mul r12.xy, fxq.xy, r10.xz
+		add r12.x, r12.x, r12.y
+		mul r13.xy, fxq.zw, r10.xz
+		add r12.y, r13.x, r13.y
+		mov r13.x, fx[10].y                  ; the warp's phase
+		mul r13.y, fxr.z, r13.x
+		add r12.x, r12.x, r13.x
+		add r12.y, r12.y, -r13.y
+		flr r13.xy, r12.xy
+		add r12.xy, r12.xy, -r13.xy
+		add r12.xy, -fxh.xx, r12.xy
+		max r12.xy, r12.xy, -r12.xy
+		mul r12.xy, fxh.yy, r12.xy
+		add r12.xy, tgneg.xy, r12.xy
+		mul r12.xy, fx[10].xx, r12.xy        ; * the amplitude
+		dp4 r13.x, fx[8], r0
+		dp4 r13.y, fx[9], r0
+		add r13.xy, r13.xy, r12.xy
+		max r14.x, fxr.y, r0.w
+		rcp r14.x, r14.x
+		mul r13.xy, r13.xy, r14.xx           ; the copy texcoord
+		max r13.xy, fxcl.xy, r13.xy          ; kept inside the written area: the texture around it is not the picture
+		min r13.xy, fxcl.zw, r13.xy
+		mov r13.zw, zerovec.zw
+		add r13, r13, -r9                    ; unit 1: sky + (copy - sky) * fx[10].z
+		mul r13, fx[10].zzzz, r13
+		add r13, r9, r13
+		mov outtc1, r13
+	.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a
 		; Fresnel weight from the ray's slope. The TEV adds sky * weight (the material's own shade moved to
@@ -257,6 +380,7 @@
 		slt r14.y, zerovec.x, r12.x          ; 0 when the eye is under the water
 		mul r14.x, r14.x, r14.y
 		mul r4.xyz, fx[5].xyz, r14.xxx
+	.end
 	.end
 	.else
 		mov outtc1, r9

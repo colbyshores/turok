@@ -20,7 +20,10 @@ int turok_fx_water_variant(void)
 {
     int v = g_cfg_fx_water_var;
 #if defined(PLATFORM_3DS)
-    if (v == TURFX_WVAR_B) v = 0;   /* the mirror replay is a PC prototype (DEVICE_PLAN: not affordable) */
+    /* The PICA builds the shipped variant only: the mirror replay is a PC prototype (DEVICE_PLAN: not affordable
+     * on either console as built), and the screen-copy reflection (A, C+A) would need a second copy-sampling unit
+     * beside the warp's: both are PC arms here. */
+    v = 0;
 #endif
     return (v >= TURFX_WVAR_A && v <= TURFX_WVAR_CA) ? v : TURFX_WVAR_SHIP;
 }
@@ -135,10 +138,11 @@ static __attribute__((noinline)) void fxw_cubes_load(int level)
  * two triangles of one mesh share their cut points, so no T-junction opens inside a mesh). Built the first time
  * the mesh is reflected, kept while the source mesh lives (its content hash is checked on every use), released
  * through a two-frame retire list (a queued draw may still name it). */
-#define FXW_TESS_LEN   160.0f
-#define FXW_TESS_NMAX  6
+#define FXW_TESS_LEN   160.0f   /* the reflection alone: its hit point varies slowly */
+#define FXW_TESS_LEN_WARP 48.0f /* the surface warp: a quarter of its ~120-unit waves, so a vertex grid carries them */
+#define FXW_TESS_NMAX  8
 #define FXW_TESS_MAX   48
-typedef struct { TGfxMesh src, tess; uint64_t hash; uint32_t last; } FxwTess;
+typedef struct { TGfxMesh src, tess; uint64_t hash; uint32_t last; int fine; } FxwTess;
 static FxwTess  s_fxw_tess[FXW_TESS_MAX];
 static int      s_fxw_ntess;
 static TGfxMesh s_fxw_retire[FXW_TESS_MAX];
@@ -158,8 +162,9 @@ static int16_t fxw_s16(float f)
     return (int16_t) (i < -32768 ? -32768 : (i > 32767 ? 32767 : i));
 }
 
-static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float scale)
+static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float scale, int fine)
 {
+    const float len = fine ? FXW_TESS_LEN_WARP : FXW_TESS_LEN;
     const TGfxVtxN64 *v;
     const uint16_t *ix;
     TGfxVtxN64 *ov;
@@ -178,7 +183,7 @@ static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float sca
         }
     }
     lmax = sqrtf(lmax) * scale;
-    while (n < FXW_TESS_NMAX && (float) n * FXW_TESS_LEN < lmax) n++;
+    while (n < FXW_TESS_NMAX && (float) n * len < lmax) n++;
     per_v = (n + 1) * (n + 2) / 2;
     per_i = n * n * 3;
     if ((ni / 3) * per_v > 65535) n = 1, per_v = 3, per_i = 3;
@@ -216,7 +221,8 @@ static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float sca
         }
     }
     s_cur_owner = NULL;                           /* the effects' own mesh: released here, never by a cart block */
-    out = tgfx_mesh_create(ov, nov, oi, noi, 0x6678777400000000ULL ^ (tgfx_mesh_hash(src) * 31u) ^ (uint64_t) n);
+    out = tgfx_mesh_create(ov, nov, oi, noi, 0x6678777400000000ULL ^ (tgfx_mesh_hash(src) * 31u) ^ (uint64_t) n
+                           ^ ((uint64_t) fine << 8));
     s_cur_owner = owner;
     s_fxw_tess_built++;
     s_fxw_tess_tris += (unsigned) (noi / 3);
@@ -229,12 +235,12 @@ static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float sca
     return out;
 }
 
-static __attribute__((noinline)) TGfxMesh fxw_tess_get(TGfxMesh src, float scale)
+static __attribute__((noinline)) TGfxMesh fxw_tess_get(TGfxMesh src, float scale, int fine)
 {
     const uint64_t h = tgfx_mesh_hash(src);
     int i, old = 0;
     for (i = 0; i < s_fxw_ntess; i++) {
-        if (s_fxw_tess[i].src != src) continue;
+        if (s_fxw_tess[i].src != src || s_fxw_tess[i].fine != fine) continue;
         if (s_fxw_tess[i].hash == h) { s_fxw_tess[i].last = s_fxw_frame; return s_fxw_tess[i].tess; }
         fxw_retire(s_fxw_tess[i].tess);           /* the handle was reused by other content */
         s_fxw_tess[i] = s_fxw_tess[--s_fxw_ntess];
@@ -248,7 +254,8 @@ static __attribute__((noinline)) TGfxMesh fxw_tess_get(TGfxMesh src, float scale
     s_fxw_tess[s_fxw_ntess].src = src;
     s_fxw_tess[s_fxw_ntess].hash = h;
     s_fxw_tess[s_fxw_ntess].last = s_fxw_frame;
-    s_fxw_tess[s_fxw_ntess].tess = fxw_tess_build(src, scale);
+    s_fxw_tess[s_fxw_ntess].fine = fine;
+    s_fxw_tess[s_fxw_ntess].tess = fxw_tess_build(src, scale, fine);
     return s_fxw_tess[s_fxw_ntess++].tess;
 }
 
@@ -268,7 +275,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
 {
     const int var = turok_fx_water_variant();
     const TurokFxFrame *f = &g_turok_fx;
-    float phase, phase2;
+    float phase;
     int i;
     if (!s_fx_water_n) return;
     turok_fx_view_now();
@@ -287,9 +294,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     if (var == TURFX_WVAR_B && g_cfg_fx_water >= 2) turok_native_stage_op(TGFX_STAGE_WATER_MIRROR);
 #endif
     {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
-        const uint32_t q2 = (f->heat_fields * 437u) & 0xFFFFu;   /* the glints' slow scroll, ~0.4 per second */
-        phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f);
-        phase2 = (float) q2 * (1.0f / 65536.0f) + f->heat_sub * (437.0f / 65536.0f); }
+        phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
     for (i = 0; i < s_fx_water_n && s_fxw_draw_n < FXW_DRAW_MAX; i++) {
         const uint32_t ri = s_fx_water_idx[i];
         TGfxNativeDraw *rd;
@@ -309,7 +314,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         b = fxw_body_find(h, bx, 1);
         scale = sqrtf(s_fx_water[i].model[0][0] * s_fx_water[i].model[0][0] + s_fx_water[i].model[1][0] * s_fx_water[i].model[1][0]
                       + s_fx_water[i].model[2][0] * s_fx_water[i].model[2][0]);
-        mesh = fxw_tess_get(rd->mesh, scale);
+        mesh = fxw_tess_get(rd->mesh, scale, g_cfg_fx_water_warp != 0);
         rd = &s_native_draws[ri - 1];
         if (mesh == TGFX_NULL) mesh = rd->mesh;
         memset(&m, 0, sizeof m);
@@ -317,7 +322,16 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;   /* the reflection over the water, the framebuffer alpha kept */
         m.key.flags   = TGFX_MF_WREFL;
         m.tex = f->sky_valid ? f->sky_tex : TGFX_NULL;
-        m.prim[0] = m.prim[1] = m.prim[2] = m.prim[3] = 255;
+        /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the section's centre (the GL
+         * program fogs per vertex; one fade per section is the PICA's, its fog factor rides the alpha lane) */
+        {   float c[3], wv, fog, a;
+            int k;
+            c[0] = 0.5f * (bx[0] + bx[2]); c[1] = h; c[2] = 0.5f * (bx[1] + bx[3]);
+            fog = rd->st_gf ? turok_fx_fog_at(c, &wv) : 0.0f;
+            rd = &s_native_draws[ri - 1];
+            a = TURFX_WATER_STRENGTH * (1.0f - fog) * (g_cfg_fx_water >= 1 ? 255.0f : 0.0f);
+            for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * f->sky_tint[k]);   /* tint <= 1 */
+            m.prim[3] = (uint8_t) turok_fx_f2i(a); }
         m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
         m.tex_scale_s = m.tex_scale_t = 1.0f;
         st = *tgfx_drawstate_get_frame();
@@ -355,9 +369,11 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         e->warp[0] = g_cfg_fx_water_warp ? FXW_WARP_AMP : 0.0f;
         e->warp[1] = g_cfg_fx_water >= 2 ? 2.0f : (float) g_cfg_fx_water;
         e->warp[2] = g_cfg_fx_water_warp >= 2 ? FXW_GLINT_GAIN : 0.0f;
-        e->warp[3] = phase2;
+        e->warp[3] = phase;        /* the warp's waves (~1.2 periods a second); the glints scroll at a third of it */
         e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
         e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
+        if (e->cube) m.key.flags |= TGFX_MF_WR_CUBE;
+        if (g_cfg_fx_water_warp) m.key.flags |= TGFX_MF_WR_WARP;
         idx = turok_fx_stage_mesh_mp(mesh, &m, &st, mp);
         if (!idx) { s_fxw_refused++; continue; }
         s_fxw_draw_idx[s_fxw_draw_n++] = idx;
@@ -509,8 +525,9 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
         static unsigned frames;
         if (g_cfg_debug && (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) && ++frames >= 120) {
             char b[200];
-            snprintf(b, sizeof b, "[fxw] level=%d sun=%.2f,%.2f,%.2f frames=%u var=%d staged=%u refused=%u bodies=%d tess=%d built=%u tris=%u",
-                     s_fxw_level, g_turok_fx.sun_dir[0], g_turok_fx.sun_dir[1], g_turok_fx.sun_dir[2], frames, turok_fx_water_variant(), s_fxw_staged, s_fxw_refused, s_fxw_nbody, s_fxw_ntess,
+            snprintf(b, sizeof b, "[fxw] level=%d sun%%=%d,%d,%d frames=%u var=%d staged=%u refused=%u bodies=%d tess=%d built=%u tris=%u",
+                     s_fxw_level, (int) turok_fx_f2i(100.0f * g_turok_fx.sun_dir[0]),
+                     (int) turok_fx_f2i(100.0f * g_turok_fx.sun_dir[1]), (int) turok_fx_f2i(100.0f * g_turok_fx.sun_dir[2]), frames, turok_fx_water_variant(), s_fxw_staged, s_fxw_refused, s_fxw_nbody, s_fxw_ntess,
                      s_fxw_tess_built, s_fxw_tess_tris);
 #if defined(PLATFORM_3DS)
             { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
