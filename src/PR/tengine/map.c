@@ -90,7 +90,7 @@ static int			s_mapNativeN;
 #define		REVEAL_DIST			(40*SCALING_FACTOR)
 
 #ifdef PLATFORM_PORT
-unsigned	g_turok_map_reveal_gen;		/* +1 whenever a region is revealed (CEngineApp__DrawMapBottom) */
+static void MapBtmNoteReveal(CGameRegion *r);	/* the bottom-screen map (CEngineApp__DrawMapBottom) */
 #endif
 
 void DoRevealMap(CGameRegion *pRegion)
@@ -114,7 +114,7 @@ void DoRevealMap(CGameRegion *pRegion)
 									 CScene__GetRegionIndex(&GetApp()->m_Scene, pRegion),
 									 TRUE);
 #ifdef PLATFORM_PORT
-		g_turok_map_reveal_gen++;	/* the bottom-screen map rebuilds its picture of the revealed regions */
+		MapBtmNoteReveal(pRegion);	/* the bottom-screen map draws it */
 #endif
 	}
 
@@ -1024,13 +1024,15 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
  * The only game value written here is the close button's: it turns CTurokMovement.MapToggle off, which is what
  * a second press of the map button does.
  *
- * Cost (CLAUDE.md 9c). The map's lines and floors are two retained meshes in world space, built when the map
- * opens and rebuilt only when the revealed regions change (at most once a second), the zoom step changes (the
- * line width is set per step) or the level changes; pan, zoom and follow are the modelview the GPU applies. A
- * shown frame stages two or three draws (floors, lines, then one batch of markers, buttons and fade); a frame
- * on which nothing moved keeps the panel's last picture (tgfx_bottom_keep) and stages none. The enemy markers'
- * rays run every MB_MARK_CADENCE render frames. A closed map costs nothing: no mesh, no draw, the panel is black
- * and its backlight off. The per-frame functions are integer and float add/multiply only.
+ * Cost (CLAUDE.md 9c). The map's lines and floors are retained meshes in world space; pan, zoom and follow are the
+ * modelview the GPU applies. The main meshes are built when the map opens, the zoom step changes (the line width
+ * is set per step), the style first needs floors or the level changes, MB_CHUNK regions a frame (the old meshes
+ * are drawn until the new ones land), so no frame walks a whole level. Regions revealed while the map is open go
+ * into a small delta mesh (at most MB_DELTA_MAX regions, rebuilt at most every MB_DELTA_FRAMES frames) that a main
+ * build folds in when it is full. A shown frame stages two to four mesh draws and one batch of markers, buttons
+ * and fade; a frame on which nothing moved keeps the panel's last picture (tgfx_bottom_keep) and stages none. The
+ * enemy markers' rays run every MB_MARK_CADENCE render frames. A closed map costs nothing: no mesh, no draw, the
+ * panel is black and its backlight off. The per-frame functions are integer and float add/multiply only.
  * ===================================================================================================== */
 #include "turok_mapview.h"
 
@@ -1040,22 +1042,30 @@ extern void		*malloc(__SIZE_TYPE__);
 extern void		free(void *);
 extern float	sqrtf(float);
 
-#define	MB_REBUILD_FRAMES	30		/* a reveal rebuilds the meshes at most once in this many render frames */
+#define	MB_CHUNK			512		/* regions a mesh build visits per render frame (about 1 ms on the Old 3DS, est.) */
+#define	MB_DELTA_MAX		256		/* regions revealed since the last full build, drawn as a delta mesh ... */
+#define	MB_DELTA_FRAMES		10		/* ... rebuilt at most every this many render frames; a full delta folds */
 #define	MB_MARK_CADENCE		3		/* the enemy markers' rays: 10 Hz at the 30 fps cap */
 #define	MB_HASH_TAG			0x6D61706200000000ull	/* "mapb": the meshes' content hashes (each build unique) */
 
+enum { MB_LINE, MB_FILL, MB_KINDS };
+enum { MB_MAIN, MB_DELTA, MB_SETS };
+
 static MapView		s_mv;
-static TGfxMesh		s_mbLine, s_mbFill;			/* the retained lines and floors, TGFX_NULL = none */
-static char			s_mbLineOwner, s_mbFillOwner;	/* their owner tags (tgfx_owner_*: freed after the replay) */
-static const void	*s_mbData;					/* the collision block they were built from */
-static const void	*s_mbEntry;
-static unsigned		s_mbGen;					/* g_turok_map_reveal_gen at the build */
-static DWORD		s_mbCheat;					/* the all-map cheat at the build */
-static int			s_mbZoom;					/* the zoom step the line width was built for */
-static int			s_mbFrame;					/* render frame of the last build */
-static int			s_mbBuilt;					/* the meshes match s_mbData (else build at once) */
-static int			s_mbFillWanted;				/* the floors are part of the build (the floors style was used) */
+static TGfxMesh		s_mbMesh[MB_SETS][MB_KINDS];		/* the retained meshes, TGFX_NULL = none */
+static char			s_mbOwner[MB_SETS][MB_KINDS];		/* their owner tags (tgfx_owner_*: freed after the replay) */
 static unsigned		s_mbHash;
+/* what the main meshes were built from: a change of any rebuilds them */
+static const void	*s_mbData, *s_mbEntry;			/* the collision block */
+static DWORD		s_mbCheat;						/* the all-map cheat */
+static int			s_mbZoom;						/* the zoom step (the line width) */
+static int			s_mbFill;						/* the floors are built (the floors style has been used) */
+static int			s_mbBuilt;						/* the main meshes exist for the above */
+static float		s_mbYRef;						/* the player's height at the build: the height shading */
+/* the regions revealed since the main build started (DoRevealMap), drawn by the delta meshes */
+static CGameRegion	*s_mbNew[MB_DELTA_MAX];
+static int			s_mbNewN, s_mbNewLost;			/* count; 1 = more than MB_DELTA_MAX (fold now) */
+static int			s_mbDeltaN, s_mbDeltaFrame;		/* the delta meshes hold s_mbNew[0 .. s_mbDeltaN) */
 static int			s_mbSaveDirty;				/* map_zoom / map_style changed since turok.cfg was written */
 static int			s_mbMarkFrame;
 static int			s_mbMarkN;					/* enemy markers: position and facing (panel sin, cos) */
@@ -1063,7 +1073,48 @@ static float		s_mbMarkX[MAX_VISIBLE_ENEMIES], s_mbMarkZ[MAX_VISIBLE_ENEMIES];
 static float		s_mbMarkS[MAX_VISIBLE_ENEMIES], s_mbMarkC[MAX_VISIBLE_ENEMIES];
 static uint32_t		s_mbMarkSig;				/* the markers' bits at the last draw, to tell a change */
 
-/* ---- the retained meshes (built when the map opens, the reveal changes, the zoom changes or the level changes) */
+/* A main build in progress: it visits MB_CHUNK regions a frame into growing scratch arrays and creates the meshes
+ * when it has visited them all (lines that frame, floors the next), so no frame pays for a whole level. The old
+ * meshes are drawn until then. */
+typedef struct {
+	int				active, step;			/* step 0 = visiting, 1 = create lines, 2 = create floors */
+	int				next, nReg, fill;
+	TGfxVtxN64		*v[MB_KINDS];
+	uint16_t		*i[MB_KINDS];
+	int				nv[MB_KINDS], ni[MB_KINDS], cap[MB_KINDS];
+} MbBuild;
+static MbBuild		s_mbB;
+
+/* The collision block's regions and region sets, read through the cache entry's data pointer (no LRU touch). */
+typedef struct {
+	const void		*data;
+	CGameRegion		*regions;
+	CROMRegionSet	*sets;
+	int				nReg, whole;
+} MbLevel;
+
+static int MapBtmLevel(CEngineApp *pApp, MbLevel *L)
+{
+	CIndexedSet		is;
+	CUnindexedSet	usR, usA;
+
+	L->data = pApp->m_Scene.m_pceCollision ? CCacheEntry__GetDataPtr(pApp->m_Scene.m_pceCollision) : NULL;
+	if (!L->data)
+		return 0;
+	CIndexedSet__ConstructFromRawData(&is, (void *) L->data, FALSE);
+	CUnindexedSet__ConstructFromRawData(&usR, CIndexedSet__GetBlock(&is, CART_COLLISION_usRegions), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usA, CIndexedSet__GetBlock(&is, CART_COLLISION_usRegionAttributes), FALSE);
+	L->regions = (CGameRegion *) CUnindexedSet__GetBasePtr(&usR);
+	L->sets = (CROMRegionSet *) CUnindexedSet__GetBasePtr(&usA);
+	L->nReg = (int) CUnindexedSet__GetBlockCount(&usR);
+	L->whole = !(pApp->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP) || (pApp->m_dwCheatFlags & CHEATFLAG_ALLMAP);
+	CIndexedSet__Destruct(&is);
+	CUnindexedSet__Destruct(&usR);
+	CUnindexedSet__Destruct(&usA);
+	return 1;
+}
+
+/* ---- the retained meshes ---- */
 
 static int16_t MapBtmS16(float f)
 {
@@ -1072,22 +1123,25 @@ static int16_t MapBtmS16(float f)
 	return (int16_t) f;
 }
 
-static void MapBtmVert(TGfxVtxN64 *o, float x, float z, const uint8_t c[4])
+/* The classic overlay's height cue (COLOR_VERTEX): brighter above the player, darker below, and faded (here:
+ * darkened, the panel is black) more than 50 steps away; the reference height is the player's at the build. */
+static void MapBtmShade(float y, int *col, int *opac)
 {
-	o->x = MapBtmS16(x);
-	o->y = MapBtmS16(z);
-	o->z = 0;
-	o->flag = 1;
-	o->s = o->t = 0;
-	o->cn.rgba[0] = c[0]; o->cn.rgba[1] = c[1]; o->cn.rgba[2] = c[2]; o->cn.rgba[3] = c[3];
+	int diff = (int) (((y - s_mbYRef) / SCALING_FACTOR) * 4.0f);
+	int c = 200 + diff, o = 255;
+	if (c < 150) c = 150; else if (c > 255) c = 255;
+	if (diff > 50) o -= diff - 50; else if (diff < -50) o -= 50 - diff;
+	if (o < 75) o = 75;
+	*col = c;
+	*opac = o;
 }
 
-/* The classic overlay's colour per region set (COLOR_VERTEX at a fixed brightness: the map is not redrawn as the
- * player climbs, so the classic height fade is not applied). */
-static void MapBtmLineColor(int mapColor, uint8_t c[4])
+/* The classic overlay's colour per region set, at that height. */
+static void MapBtmLineColor(int mapColor, float y, uint8_t c[4])
 {
-	const int k = 220;
-	int r = k, g = k, b = k;
+	int k, o, r, g, b;
+	MapBtmShade(y, &k, &o);
+	r = g = b = k;
 	switch (mapColor)
 	{
 		case REG_MAPCOLOR_GREEN:	r = 0;     g = k;     b = 0;     break;
@@ -1102,13 +1156,13 @@ static void MapBtmLineColor(int mapColor, uint8_t c[4])
 		case REG_MAPCOLOR_BLACK:	r = 0;     g = 0;     b = 0;     break;
 		default:					break;		/* white */
 	}
-	c[0] = (uint8_t) r; c[1] = (uint8_t) g; c[2] = (uint8_t) b; c[3] = 255;
+	c[0] = (uint8_t) ((r * o) >> 8); c[1] = (uint8_t) ((g * o) >> 8); c[2] = (uint8_t) ((b * o) >> 8); c[3] = 255;
 }
 
 /* The floors style's fill: the collision data has no link to the floor's texture, so a region is filled with the
- * colour of its ground material (the footstep surface: grass, water, stone, lava ...), lava and water flags first,
- * shaded by height across the level so terraces and pits read. */
-static void MapBtmFillColor(const CROMRegionSet *rs, float y, float yLo, float yInv, uint8_t c[4])
+ * colour of its ground material (the footstep surface: grass, water, stone, lava ...; the lava and water flags
+ * first), under the same height cue. */
+static void MapBtmFillColor(const CROMRegionSet *rs, float y, uint8_t c[4])
 {
 	static const uint8_t mat[10][3] = {
 		{  66, 104,  46 },	/* grass */
@@ -1123,212 +1177,287 @@ static void MapBtmFillColor(const CROMRegionSet *rs, float y, float yLo, float y
 		{  62, 134, 158 },	/* force field */
 	};
 	int m = (rs->m_GroundMat < 10) ? rs->m_GroundMat : REGMAT_DEFAULT;
-	float t = (y - yLo) * yInv;
-	int shade;
+	int k, o, s;
 
 	if (rs->m_dwFlags & REGFLAG_LAVA)
 		m = REGMAT_LAVA;
 	else if (rs->m_dwFlags & (REGFLAG_HASWATER | REGFLAG_SHALLOWWATER))
 		m = REGMAT_WATERSURFACE;
-	if (t < 0.0f) t = 0.0f;
-	if (t > 1.0f) t = 1.0f;
-	shade = 150 + (int) (t * 106.0f);		/* 150 .. 256, /256 below */
-	c[0] = (uint8_t) ((mat[m][0] * shade) >> 8);
-	c[1] = (uint8_t) ((mat[m][1] * shade) >> 8);
-	c[2] = (uint8_t) ((mat[m][2] * shade) >> 8);
+	MapBtmShade(y, &k, &o);
+	s = (k * o) >> 8;					/* 44 .. 255 */
+	c[0] = (uint8_t) ((mat[m][0] * s) / 200);
+	c[1] = (uint8_t) ((mat[m][1] * s) / 200);
+	c[2] = (uint8_t) ((mat[m][2] * s) / 200);
 	c[3] = 255;
+}
+
+/* Room for n more vertices and their indices in a scratch array (doubling); 0 = out of memory. */
+static int MapBtmGrow(MbBuild *B, int k, int nv, int ni)
+{
+	if (B->nv[k] + nv > 65535)
+		return 0;
+	if (B->nv[k] + nv > B->cap[k] || B->ni[k] + ni > B->cap[k] * 2)
+	{
+		int cap = B->cap[k] ? B->cap[k] * 2 : 1024;
+		TGfxVtxN64 *v;
+		uint16_t *x;
+		while (cap < B->nv[k] + nv || cap * 2 < B->ni[k] + ni)
+			cap *= 2;
+		v = (TGfxVtxN64 *) malloc((size_t) cap * sizeof *v);
+		x = (uint16_t *) malloc((size_t) cap * 2 * sizeof *x);
+		if (!v || !x)
+		{
+			free(v); free(x);
+			return 0;
+		}
+		if (B->nv[k]) memcpy(v, B->v[k], (size_t) B->nv[k] * sizeof *v);
+		if (B->ni[k]) memcpy(x, B->i[k], (size_t) B->ni[k] * sizeof *x);
+		free(B->v[k]); free(B->i[k]);
+		B->v[k] = v; B->i[k] = x; B->cap[k] = cap;
+	}
+	return 1;
+}
+
+static void MapBtmVert(MbBuild *B, int k, float x, float z, const uint8_t c[4])
+{
+	TGfxVtxN64 *o = &B->v[k][B->nv[k]++];
+	o->x = MapBtmS16(x);
+	o->y = MapBtmS16(z);
+	o->z = 0;
+	o->flag = 1;
+	o->s = o->t = 0;
+	o->cn.rgba[0] = c[0]; o->cn.rgba[1] = c[1]; o->cn.rgba[2] = c[2]; o->cn.rgba[3] = c[3];
+}
+
+/* One region into the scratch arrays, if the map shows it: its floor (when wanted) and the classic overlay's lines,
+ * an edge with no neighbour or bordering a higher region set, each a quad 1.5 px wide at the build's zoom step,
+ * extended by half a width at both ends so corners close. */
+static void MapBtmRegion(MbBuild *B, const MbLevel *L, CGameRegion *r, float hw)
+{
+	const CROMRegionSet *rs;
+	CVector3 c[3];
+	int e;
+
+	if (PORT_REGION_BAD(r) || (L->sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP))
+		return;
+	if (!L->whole && !(r->m_wFlags & REGFLAG_REGIONENTERED))
+		return;
+	rs = &L->sets[r->m_nRegionSet];
+	for (e = 0; e < 3; e++)
+	{
+		CVector3 cc;	/* a named local: the copy's store is aligned (turok_align.h) */
+		turok_memcpy_unaligned(&cc, &r->m_pCorners[e]->m_vCorner, sizeof cc);
+		c[e] = cc;
+	}
+	if (B->fill && MapBtmGrow(B, MB_FILL, 3, 3))
+		for (e = 0; e < 3; e++)
+		{
+			uint8_t col[4];
+			MapBtmFillColor(rs, c[e].y, col);
+			B->i[MB_FILL][B->ni[MB_FILL]++] = (uint16_t) B->nv[MB_FILL];
+			MapBtmVert(B, MB_FILL, c[e].x, c[e].z, col);
+		}
+	for (e = 0; e < 3; e++)
+	{
+		const CVector3 *a = &c[e], *b = &c[e == 2 ? 0 : e + 1];
+		float dx, dz, len, ux, uz;
+		uint8_t col[4];
+		uint16_t *x, base;
+		if (r->m_pNeighbors[e] && r->m_nRegionSet >= r->m_pNeighbors[e]->m_nRegionSet)
+			continue;
+		if (!MapBtmGrow(B, MB_LINE, 4, 6))
+			return;
+		dx = b->x - a->x;
+		dz = b->z - a->z;
+		len = sqrtf(dx * dx + dz * dz);
+		ux = (len > 0.001f) ? dx * (hw / len) : hw;
+		uz = (len > 0.001f) ? dz * (hw / len) : 0.0f;
+		MapBtmLineColor(rs->m_MapColor, 0.5f * (a->y + b->y), col);
+		base = (uint16_t) B->nv[MB_LINE];
+		MapBtmVert(B, MB_LINE, a->x - ux - uz, a->z - uz + ux, col);
+		MapBtmVert(B, MB_LINE, a->x - ux + uz, a->z - uz - ux, col);
+		MapBtmVert(B, MB_LINE, b->x + ux - uz, b->z + uz + ux, col);
+		MapBtmVert(B, MB_LINE, b->x + ux + uz, b->z + uz - ux, col);
+		x = &B->i[MB_LINE][B->ni[MB_LINE]];
+		x[0] = base; x[1] = base + 1; x[2] = base + 2; x[3] = base + 2; x[4] = base + 1; x[5] = base + 3;
+		B->ni[MB_LINE] += 6;
+	}
+}
+
+static void MapBtmScratchFree(MbBuild *B)
+{
+	int k;
+	for (k = 0; k < MB_KINDS; k++)
+	{
+		free(B->v[k]); free(B->i[k]);
+		B->v[k] = NULL; B->i[k] = NULL;
+		B->nv[k] = B->ni[k] = B->cap[k] = 0;
+	}
+	B->active = 0;
+}
+
+/* Replace mesh [set][k] with the scratch's (the old one is freed after this frame's replay). */
+static void MapBtmCreate(int set, int k, MbBuild *B)
+{
+	tgfx_owner_release(&s_mbOwner[set][k]);
+	s_mbMesh[set][k] = TGFX_NULL;
+	if (B->nv[k] <= 0 || B->ni[k] <= 0)
+		return;
+	tgfx_owner_begin(&s_mbOwner[set][k]);
+	s_mbMesh[set][k] = tgfx_mesh_create(B->v[k], B->nv[k], B->i[k], B->ni[k], MB_HASH_TAG | (uint64_t) (++s_mbHash));
+	tgfx_owner_end();
 }
 
 static void MapBtmRelease(void)
 {
-	tgfx_owner_release(&s_mbLineOwner);
-	tgfx_owner_release(&s_mbFillOwner);
-	s_mbLine = s_mbFill = TGFX_NULL;
+	int set, k;
+	for (set = 0; set < MB_SETS; set++)
+		for (k = 0; k < MB_KINDS; k++)
+		{
+			tgfx_owner_release(&s_mbOwner[set][k]);
+			s_mbMesh[set][k] = TGFX_NULL;
+		}
+	MapBtmScratchFree(&s_mbB);
 	s_mbBuilt = 0;
-	s_mbData = NULL;
+	s_mbData = s_mbEntry = NULL;
+	s_mbNewN = s_mbNewLost = s_mbDeltaN = 0;
 }
 
-static TGfxMesh MapBtmCreate(char *owner, const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni)
+/* DoRevealMap: a region was revealed. While the map is open it is drawn by the delta meshes until the next main
+ * build folds it in. */
+static void MapBtmNoteReveal(CGameRegion *r)
 {
-	TGfxMesh m;
-	if (nv <= 0 || ni <= 0)
-		return TGFX_NULL;
-	tgfx_owner_begin(owner);
-	m = tgfx_mesh_create(v, nv, idx, ni, MB_HASH_TAG | (uint64_t) (++s_mbHash));
-	tgfx_owner_end();
-	return m;
-}
-
-/* Build the lines (and, once the floors style has been used, the floors) of every revealed region of the level
- * (every region when the level does not store its map or the all-map cheat is on), in world space. Cold: runs
- * when the map opens and on the changes listed above. The lines are the classic overlay's: a region's edge that
- * has no neighbour or borders a region of a higher set, as a quad MB width wide at the current zoom step. */
-static __attribute__((noinline)) void MapBtmBuild(CEngineApp *pApp)
-{
-	CIndexedSet		is;
-	CUnindexedSet	usR, usA;
-	CGameRegion		*regions;
-	CROMRegionSet	*sets;
-	const void		*data;
-	TGfxVtxN64		*lv = NULL, *fv = NULL;
-	uint16_t		*li = NULL, *fi = NULL;
-	int				nReg, i, e, nEdge = 0, nFill = 0, drawWhole, wantFill = s_mbFillWanted;
-	float			hw, yLo = 1e30f, yHi = -1e30f, yInv;
-
-	tgfx_owner_release(&s_mbLineOwner);
-	tgfx_owner_release(&s_mbFillOwner);
-	s_mbLine = s_mbFill = TGFX_NULL;
-	s_mbFrame = turokGfxRenderFrame();
-	s_mbGen = g_turok_map_reveal_gen;
-	s_mbCheat = pApp->m_dwCheatFlags & CHEATFLAG_ALLMAP;
-	s_mbZoom = s_mv.zoom;
-	s_mbEntry = pApp->m_Scene.m_pceCollision;
-	data = s_mbEntry ? CCacheEntry__GetDataPtr(pApp->m_Scene.m_pceCollision) : NULL;
-	s_mbData = data;
-	s_mbBuilt = 1;
-	if (!data)
+	if (!s_mv.open)
 		return;
+	if (s_mbNewN < MB_DELTA_MAX)
+		s_mbNew[s_mbNewN++] = r;
+	else
+		s_mbNewLost = 1;
+}
 
-	CIndexedSet__ConstructFromRawData(&is, (void *) data, FALSE);
-	CUnindexedSet__ConstructFromRawData(&usR, CIndexedSet__GetBlock(&is, CART_COLLISION_usRegions), FALSE);
-	CUnindexedSet__ConstructFromRawData(&usA, CIndexedSet__GetBlock(&is, CART_COLLISION_usRegionAttributes), FALSE);
-	regions = (CGameRegion *) CUnindexedSet__GetBasePtr(&usR);
-	sets = (CROMRegionSet *) CUnindexedSet__GetBasePtr(&usA);
-	nReg = (int) CUnindexedSet__GetBlockCount(&usR);
-	drawWhole = !(pApp->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP) || s_mbCheat;
+/* Cold (event-driven; listed in check_fx_arm_ops): one step of a main build, or the whole delta build. */
+static __attribute__((noinline)) void MapBtmBuildStep(CEngineApp *pApp, const MbLevel *L)
+{
+	MbBuild *B = &s_mbB;
+	const float hw = 0.75f * (float) mapv_units_per_px(s_mv.zoom);	/* half of a 1.5 px line */
+	int end;
 
-	/* count, and the height range of what is drawn */
-	for (i = 0; i < nReg; i++)
+	if (!B->active)
 	{
-		CGameRegion *r = &regions[i];
-		if (PORT_REGION_BAD(r) || (sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP))
-			continue;
-		if (!drawWhole && !(r->m_wFlags & REGFLAG_REGIONENTERED))
-			continue;
-		nFill++;
-		for (e = 0; e < 3; e++)
-		{
-			CVector3 c;
-			turok_memcpy_unaligned(&c, &r->m_pCorners[e]->m_vCorner, sizeof c);
-			if (c.y < yLo) yLo = c.y;
-			if (c.y > yHi) yHi = c.y;
-			if (!r->m_pNeighbors[e] || r->m_nRegionSet < r->m_pNeighbors[e]->m_nRegionSet)
-				nEdge++;
-		}
+		/* start: what the meshes will be built from, and an empty reveal list (reveals from now on are the delta) */
+		MapBtmScratchFree(B);
+		B->active = 1;
+		B->step = 0;
+		B->next = 0;
+		B->nReg = L->nReg;
+		B->fill = s_mbFill;
+		s_mbData = L->data;
+		s_mbEntry = pApp->m_Scene.m_pceCollision;
+		s_mbCheat = pApp->m_dwCheatFlags & CHEATFLAG_ALLMAP;
+		s_mbZoom = s_mv.zoom;
+		s_mbYRef = pApp->m_YPos;
+		s_mbNewN = s_mbNewLost = 0;
+		s_mbDeltaN = -1;		/* the delta meshes are stale: rebuilt once this build lands */
 	}
-	if (nEdge * 4 > 65535)
-		nEdge = 65535 / 4;
-	if (nFill * 3 > 65535)
-		nFill = 65535 / 3;
-	if (!wantFill)
-		nFill = 0;
-	yInv = (yHi > yLo) ? 1.0f / (yHi - yLo) : 0.0f;
-	hw = 0.75f * (float) mapv_units_per_px(s_mv.zoom);	/* half of a 1.5 px line */
-
-	if (nEdge)
+	if (B->step == 0)
 	{
-		lv = (TGfxVtxN64 *) malloc((size_t) nEdge * 4 * sizeof *lv);
-		li = (uint16_t *) malloc((size_t) nEdge * 6 * sizeof *li);
+		end = B->next + MB_CHUNK;
+		if (end > B->nReg)
+			end = B->nReg;
+		for (; B->next < end; B->next++)
+			MapBtmRegion(B, L, &L->regions[B->next], hw);
+		if (B->next >= B->nReg)
+			B->step = 1;
+		return;
 	}
-	if (nFill)
+	if (B->step == 1)
 	{
-		fv = (TGfxVtxN64 *) malloc((size_t) nFill * 3 * sizeof *fv);
-		fi = (uint16_t *) malloc((size_t) nFill * 3 * sizeof *fi);
+		MapBtmCreate(MB_MAIN, MB_LINE, B);
+		B->step = 2;
+		return;
 	}
-	if (nEdge && (!lv || !li)) nEdge = 0;
-	if (nFill && (!fv || !fi)) nFill = 0;
-
-	{
-		int le = 0, lf = 0;
-		for (i = 0; i < nReg && (le < nEdge || lf < nFill); i++)
-		{
-			CGameRegion *r = &regions[i];
-			const CROMRegionSet *rs;
-			CVector3 c[3];
-			if (PORT_REGION_BAD(r) || (sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP))
-				continue;
-			if (!drawWhole && !(r->m_wFlags & REGFLAG_REGIONENTERED))
-				continue;
-			rs = &sets[r->m_nRegionSet];
-			for (e = 0; e < 3; e++)
-			{
-				CVector3 cc;	/* a named local: the copy's store is aligned (turok_align.h) */
-				turok_memcpy_unaligned(&cc, &r->m_pCorners[e]->m_vCorner, sizeof cc);
-				c[e] = cc;
-			}
-			if (lf < nFill)
-			{
-				for (e = 0; e < 3; e++)
-				{
-					uint8_t col[4];
-					MapBtmFillColor(rs, c[e].y, yLo, yInv, col);
-					MapBtmVert(&fv[lf * 3 + e], c[e].x, c[e].z, col);
-					fi[lf * 3 + e] = (uint16_t) (lf * 3 + e);
-				}
-				lf++;
-			}
-			for (e = 0; e < 3 && le < nEdge; e++)
-			{
-				const CVector3 *a = &c[e], *b = &c[e == 2 ? 0 : e + 1];
-				float dx, dz, len, ux, uz;
-				uint8_t col[4];
-				TGfxVtxN64 *o = &lv[le * 4];
-				uint16_t *x = &li[le * 6];
-				if (!(!r->m_pNeighbors[e] || r->m_nRegionSet < r->m_pNeighbors[e]->m_nRegionSet))
-					continue;
-				dx = b->x - a->x;
-				dz = b->z - a->z;
-				len = sqrtf(dx * dx + dz * dz);
-				ux = (len > 0.001f) ? dx * (hw / len) : hw;
-				uz = (len > 0.001f) ? dz * (hw / len) : 0.0f;
-				MapBtmLineColor(rs->m_MapColor, col);
-				/* the quad, extended by half a width at both ends so corners close */
-				MapBtmVert(&o[0], a->x - ux - uz, a->z - uz + ux, col);
-				MapBtmVert(&o[1], a->x - ux + uz, a->z - uz - ux, col);
-				MapBtmVert(&o[2], b->x + ux - uz, b->z + uz + ux, col);
-				MapBtmVert(&o[3], b->x + ux + uz, b->z + uz - ux, col);
-				x[0] = (uint16_t) (le * 4); x[1] = (uint16_t) (le * 4 + 1); x[2] = (uint16_t) (le * 4 + 2);
-				x[3] = (uint16_t) (le * 4 + 2); x[4] = (uint16_t) (le * 4 + 1); x[5] = (uint16_t) (le * 4 + 3);
-				le++;
-			}
-		}
-		nEdge = le;
-		nFill = lf;
-	}
-	CIndexedSet__Destruct(&is);
-	CUnindexedSet__Destruct(&usR);
-	CUnindexedSet__Destruct(&usA);
-
-	s_mbLine = MapBtmCreate(&s_mbLineOwner, lv, nEdge * 4, li, nEdge * 6);
-	s_mbFill = MapBtmCreate(&s_mbFillOwner, fv, nFill * 3, fi, nFill * 3);
-	free(lv); free(li); free(fv); free(fi);
+	MapBtmCreate(MB_MAIN, MB_FILL, B);
 	if (g_cfg_debug)
 	{
 		char b[160];
-		snprintf(b, sizeof b, "[mapbtm] build f=%d regions=%d lines=%d floors=%d zoom=%d gen=%u",
-				 s_mbFrame, nReg, nEdge, nFill, s_mv.zoom, s_mbGen);
+		snprintf(b, sizeof b, "[mapbtm] build f=%d regions=%d lines=%d floors=%d zoom=%d",
+				 turokGfxRenderFrame(), B->nReg, B->ni[MB_LINE] / 6, B->ni[MB_FILL] / 3, s_mv.zoom);
 		turokMapLog(b);
 	}
+	MapBtmScratchFree(B);
+	s_mbBuilt = 1;
 }
 
-/* 1 when the meshes were rebuilt this frame. Integer compares only: the level (cache entry and its data), the
- * reveal (throttled), the all-map cheat, the zoom step, and the floors' first use. */
+static __attribute__((noinline)) void MapBtmBuildDelta(const MbLevel *L)
+{
+	MbBuild D;
+	const float hw = 0.75f * (float) mapv_units_per_px(s_mv.zoom);
+	int n;
+
+	memset(&D, 0, sizeof D);
+	D.fill = s_mbFill;
+	for (n = 0; n < s_mbNewN; n++)
+		MapBtmRegion(&D, L, s_mbNew[n], hw);
+	MapBtmCreate(MB_DELTA, MB_LINE, &D);
+	MapBtmCreate(MB_DELTA, MB_FILL, &D);
+	if (g_cfg_debug)
+	{
+		char b[128];
+		snprintf(b, sizeof b, "[mapbtm] delta f=%d revealed=%d lines=%d floors=%d", turokGfxRenderFrame(), s_mbNewN,
+				 D.ni[MB_LINE] / 6, D.ni[MB_FILL] / 3);
+		turokMapLog(b);
+	}
+	MapBtmScratchFree(&D);
+	s_mbDeltaN = s_mbNewN;
+	s_mbDeltaFrame = turokGfxRenderFrame();
+}
+
+/* 1 when a mesh changed this frame. Integer compares only: the level (cache entry and its data), the all-map cheat,
+ * the zoom step and the floors' first use start a main build (a new one replaces one in progress); a build in
+ * progress takes one step; a reveal list that grew is drawn by the delta (throttled), and one that is full folds
+ * into a main build. */
 static __attribute__((noinline)) int MapBtmGeometry(CEngineApp *pApp)
 {
-	const void *entry = pApp->m_Scene.m_pceCollision;
-	const void *data = entry ? CCacheEntry__GetDataPtr(pApp->m_Scene.m_pceCollision) : NULL;
-	int stale = !s_mbBuilt || data != s_mbData || entry != s_mbEntry
-				|| (pApp->m_dwCheatFlags & CHEATFLAG_ALLMAP) != s_mbCheat || s_mv.zoom != s_mbZoom
-				|| (s_mv.style == MAPV_STYLE_FLOORS && !s_mbFillWanted);
+	MbLevel	L;
+	int		restart;
 
-	if (!stale && g_turok_map_reveal_gen != s_mbGen && turokGfxRenderFrame() - s_mbFrame >= MB_REBUILD_FRAMES)
-		stale = 1;
-	if (!stale)
+	if (!MapBtmLevel(pApp, &L))
+	{
+		if (s_mbBuilt || s_mbB.active)
+			MapBtmRelease();
 		return 0;
+	}
+	if (L.data != s_mbData || pApp->m_Scene.m_pceCollision != s_mbEntry)
+	{
+		if (s_mbData || s_mbB.active)
+			MapBtmRelease();			/* another level (or the block moved): nothing of the old one is drawn */
+		restart = 1;
+	}
+	else
+		restart = (pApp->m_dwCheatFlags & CHEATFLAG_ALLMAP) != s_mbCheat || s_mv.zoom != s_mbZoom
+				  || (s_mv.style == MAPV_STYLE_FLOORS && !s_mbFill);
 	if (s_mv.style == MAPV_STYLE_FLOORS)
-		s_mbFillWanted = 1;
-	MapBtmBuild(pApp);
-	return 1;
+		s_mbFill = 1;
+	if (restart || (!s_mbB.active && (!s_mbBuilt || (!L.whole && (s_mbNewLost || s_mbNewN >= MB_DELTA_MAX)))))
+	{
+		s_mbB.active = 0;				/* a build in progress starts over with the new settings */
+		MapBtmBuildStep(pApp, &L);
+		return 0;
+	}
+	if (s_mbB.active)
+	{
+		int step = s_mbB.step;
+		MapBtmBuildStep(pApp, &L);
+		return step != 0;
+	}
+	if (L.whole)
+		return 0;					/* everything is drawn already: no delta */
+	if (s_mbNewN != s_mbDeltaN && turokGfxRenderFrame() - s_mbDeltaFrame >= MB_DELTA_FRAMES)
+	{
+		MapBtmBuildDelta(&L);
+		return 1;
+	}
+	return 0;
 }
 
 /* ---- the markers: the player every frame, the enemies the classic map shows on a cadence ---- */
@@ -1507,10 +1636,17 @@ static __attribute__((noinline)) void MapBtmStage(CEngineApp *pApp)
 
 	/* the floors, then the lines over them: opaque, no depth */
 	MapBtmMaterial(&mat, &ds, TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH, (uint32_t) (G_RM_AA_XLU_LINE | G_RM_AA_XLU_LINE2));
-	if (s_mv.style == MAPV_STYLE_FLOORS && s_mbFill != TGFX_NULL)
-		tgfx_native_stage_state(s_mbFill, &mat, &ds);
-	if (s_mbLine != TGFX_NULL)
-		tgfx_native_stage_state(s_mbLine, &mat, &ds);
+	if (s_mv.style == MAPV_STYLE_FLOORS)
+	{
+		if (s_mbMesh[MB_MAIN][MB_FILL] != TGFX_NULL)
+			tgfx_native_stage_state(s_mbMesh[MB_MAIN][MB_FILL], &mat, &ds);
+		if (s_mbMesh[MB_DELTA][MB_FILL] != TGFX_NULL)
+			tgfx_native_stage_state(s_mbMesh[MB_DELTA][MB_FILL], &mat, &ds);
+	}
+	if (s_mbMesh[MB_MAIN][MB_LINE] != TGFX_NULL)
+		tgfx_native_stage_state(s_mbMesh[MB_MAIN][MB_LINE], &mat, &ds);
+	if (s_mbMesh[MB_DELTA][MB_LINE] != TGFX_NULL)
+		tgfx_native_stage_state(s_mbMesh[MB_DELTA][MB_LINE], &mat, &ds);
 
 	/* markers, buttons and fade in panel pixels, blended */
 	turok_native_walk_matrix(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, ident);
@@ -1526,7 +1662,7 @@ static void MapBtmEnd(void)
 {
 	mapv_close(&s_mv);
 	MapBtmRelease();
-	s_mbFillWanted = 0;
+	s_mbFill = 0;
 	s_mbMarkN = 0;
 }
 
