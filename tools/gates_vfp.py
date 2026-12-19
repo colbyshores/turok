@@ -34,6 +34,14 @@ instructions inside loop spans, for once-per-frame drivers whose hot part is a l
 function we compile (src/, port/, turoksnd/; vendored lib/ and the toolchain libraries are reported apart).
 R10 (build flags) is checked from `make -n` of every 3DS compile and the link.
 
+Third-party code (CLAUDE.md 9c Scope: vendored third-party code is out of scope). lib/ (citro3d) is not compiled
+into the judged set at all. third_party/ (the self-updater library, a git submodule) IS compiled and disassembled,
+so the R1 screen still sees its worker's entry, but its functions are never gated or baselined (their counts are
+printed on one note line). The prebuilt portlib archives the updater links (libcurl, mbedtls; THIRD_PARTY_ARCHIVES)
+carry `.f64` code of their own: the ELF census splits them out, so `F64 turok.elf` keeps its documented meaning
+(ours + lib/citro3d + toolchain, 828 on a build without the updater) and `F64 updater-portlibs` ratchets the
+third-party part on its own row (libcurl's progress/printf/getinfo; worker thread only).
+
 Exemptions: an inline pin in the exact 9c grammar,
     /* @vfp-exempt R<id>[,R<id>...] — <reason>. measured <cost-or-n/a>. Verified <YYYY-MM-DD>. */
 inside a function body (or directly in front of its definition) removes those rules' counts for that function.
@@ -106,6 +114,37 @@ def die(msg: str) -> None:
     print("gates_vfp: " + msg, file=sys.stderr)
     print("gates_vfp: FAIL (tooling)")
     sys.exit(2)
+
+
+THIRD_PARTY_SRC = ("third_party/",)
+THIRD_PARTY_ARCHIVES = ("libcurl.a", "libmbedtls.a", "libmbedx509.a", "libmbedcrypto.a")   # $(PORTLIBS)/lib
+
+
+def third_party_names(od: str) -> set[str]:
+    """Every function the updater's prebuilt portlib archives define (nm --defined-only)."""
+    lib = Path(os.environ.get("DEVKITPRO", "/opt/devkitpro")) / "portlibs" / "3ds" / "lib"
+    nm = Path(od).with_name("arm-none-eabi-nm")
+    names: set[str] = set()
+    for a in THIRD_PARTY_ARCHIVES:
+        if (lib / a).is_file():
+            out = subprocess.run([str(nm), "--defined-only", str(lib / a)], capture_output=True, text=True).stdout
+            names |= {base_name(ln.split()[-1]) for ln in out.splitlines() if re.search(r" [tTwW] ", ln)}
+    return names
+
+
+def elf_f64_by_function(od: str, elf: Path) -> dict[str, int]:
+    out = subprocess.run([od, "-d", "-C", str(elf)], capture_output=True, text=True).stdout
+    per: dict[str, int] = defaultdict(int)
+    fn = None
+    for ln in out.splitlines():
+        m = FUNC_RE.match(ln)
+        if m:
+            fn = base_name(m.group(1))
+            continue
+        m = INSN_RE.match(ln)
+        if m and fn and ".f64" in m.group(2):
+            per[fn] += 1
+    return per
 
 
 def objdump_path() -> str:
@@ -813,6 +852,8 @@ def main(argv=None) -> int:
         in_src = any(d.name == sym for d in defs_by_file.get(file, []))
         if status == "pending":
             corpus_rows.append((file, sym, status, "not on this branch yet", 0))
+        elif status == "conditional":       # compiled only with an optional component (e.g. TUROK_UPDATER)
+            corpus_rows.append((file, sym, status, "not in this build (optional component off)", 0))
         elif in_src:
             notes.append("corpus: %s::%s is defined but generates no code in the 3DS build" % (file, sym))
             corpus_rows.append((file, sym, status, "no code", 0))
@@ -858,6 +899,14 @@ def main(argv=None) -> int:
     r6all = libm_total(funcs)
 
     def key(k): return "%s::%s" % k
+    # third-party TUs (third_party/): disassembled for the R1 screen, never gated or baselined
+    tp = {k: v for k, v in results.items() if k[0].startswith(THIRD_PARTY_SRC)}
+    if tp:
+        notes.append("third-party (not gated, 9c Scope): %d functions in %s; R2 %d R3 %d R4 %d R11 %d T2 %d" % (
+            len(tp), ", ".join(sorted({k[0] for k in tp})), *(sum(v[r] for v in tp.values())
+                                                               for r in ("R2", "R3", "R4", "R11", "T2"))))
+        for k in tp:
+            del results[k]
     cur = {(r, key(k)): v[r] for k, v in results.items() for r in GATED if v[r]}
     # build census (CLAUDE.md: "3DS warnings stay 232, .f64 828"): compile warnings per TU from the -g compiles
     # (the link adds one "uses 32-bit enums" note per object on top: -fno-short-enums is deliberate), and the
@@ -865,6 +914,8 @@ def main(argv=None) -> int:
     wtotal = 0
     if not a.obj_root:
         for src, o in objs_by_src.items():
+            if src.startswith(THIRD_PARTY_SRC):
+                continue                    # third-party warnings are the library's (not ours to ratchet)
             e = Path(str(o)[:-2] + ".err")
             n = sum(1 for ln in (e.read_text(errors="replace").splitlines() if e.exists() else []) if "warning:" in ln)
             wtotal += n
@@ -874,9 +925,15 @@ def main(argv=None) -> int:
         if elf.is_file():
             f64 = sum(1 for ln in subprocess.run([od, "-d", str(elf)], capture_output=True, text=True).stdout.splitlines()
                       if ".f64" in ln)          # the documented census: objdump -d turok.elf | grep -c '\.f64' 
-            cur[("F64", "turok.elf")] = f64
-            notes.append("census: %d compile warnings in %d TUs; %d `.f64` instructions in %s"
-                         % (wtotal, len(objs_by_src), f64, elf))
+            # the updater's prebuilt portlibs (third party) split out: functions they define that no TU of ours does
+            tpn = third_party_names(od) - set(present_names)
+            f64_tp = sum(n for fn, n in elf_f64_by_function(od, elf).items() if fn in tpn) if tpn else 0
+            cur[("F64", "turok.elf")] = f64 - f64_tp
+            if f64_tp:
+                cur[("F64", "updater-portlibs")] = f64_tp
+            notes.append("census: %d compile warnings in %d TUs; %d `.f64` instructions in %s (%d of them in the "
+                         "updater's third-party portlibs %s, on their own row)"
+                         % (wtotal, len(objs_by_src), f64, elf, f64_tp, "/".join(THIRD_PARTY_ARCHIVES)))
         else:
             notes.append("census: %d compile warnings; no %s, so the ELF `.f64` count was not checked" % (wtotal, elf))
     hotkeys = {key(k) for k in hot} | {key(k) for k, v in results.items() if any(v[r] for r in HOT_ONLY)}
@@ -929,6 +986,9 @@ def main(argv=None) -> int:
     if ("F64", "turok.elf") in cur:
         print("  F64  census      `.f64` in turok.elf: %d (ratchet; ours + vendored + toolchain, see --r4-split)"
               % cur[("F64", "turok.elf")])
+    if ("F64", "updater-portlibs") in cur:
+        print("  F64  census      `.f64` in the updater's third-party portlibs: %d (ratchet; own row)"
+              % cur[("F64", "updater-portlibs")])
     r6hot = sorted(((v["R6"], key(k)) for k, v in info.items() if v["R6"]), reverse=True)
     print("  R6   info        libm calls: %d in hot functions (%d functions), %d in the whole build; not gated "
           "(trig LUTs ruled unnecessary). VFPv2 has no float floor: floorf is always a call." %
@@ -989,17 +1049,8 @@ def r4_split(od, build, present_names, hotkeys, key) -> None:
     if not elf.is_file():
         print("  r4-split: no %s" % elf)
         return
-    out = subprocess.run([od, "-d", "-C", str(elf)], capture_output=True, text=True).stdout
-    per = defaultdict(int)
-    fn = None
-    for ln in out.splitlines():
-        m = FUNC_RE.match(ln)
-        if m:
-            fn = base_name(m.group(1))
-            continue
-        m = INSN_RE.match(ln)
-        if m and fn and ".f64" in m.group(2):
-            per[fn] += 1
+    per = elf_f64_by_function(od, elf)
+    tpn = third_party_names(od)
     owner = present_names
     vend = set()
     lib = build / "libcitro3d.a"
@@ -1013,6 +1064,10 @@ def r4_split(od, build, present_names, hotkeys, key) -> None:
         srcs = owner.get(fn)
         if not srcs and fn in vend:
             b = "vendored lib/citro3d"
+        elif not srcs and fn in tpn:
+            b = "third-party updater portlibs"
+        elif srcs and all(s.startswith(THIRD_PARTY_SRC) for s in srcs):
+            b = "third-party third_party/ (updater)"
         elif not srcs:
             b = "toolchain (newlib/libctru/libgcc)"
         else:

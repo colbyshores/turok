@@ -162,3 +162,4 @@ T2	hot	src/PR/tengine/volume.c::CViewVolume__IsOverlapping	1
 T2	cold	turoksnd/abi/env.c::_frexpf	4
 W	census	port/fast3d/gfx_citro3d.cpp	6
 W	census	port/src/c3d_ctx_3ds.c	9
+F64	census	updater-portlibs	10
