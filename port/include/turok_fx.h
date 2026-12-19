@@ -211,13 +211,17 @@ void turok_fx_game_heat_clock(uint32_t *fields, float *sub);
  *   fx[0]   object-space vector of one world unit up (the shell lift)
  *   fx[1]   object-space vector of one world unit of wind sway
  *   fx[2..4] object -> (noise s, noise t, height above the water in world units): rows dotted with (x, y, z, 1)
- *   fx[5]   (ramp s per world unit of height, ramp s bias, ramp t per clip w, wind phase)
+ *   fx[5]   (eye s, eye t, eye height above the water, wind phase): the eye in the rows' frame; the vertex's world
+ *           distance from the eye, |((s, t) - eye st) * FXG_NOISE_TILE, h - eye h|, times fx[7].w is the ramp's t
  *   fx[6]   unused here: the backend writes each shell's row there (shell[k])
- *   fx[7]   the baked mask's texcoord from the noise position (only with TGFX_MF_GRASSMASK)
- *   shell[k] (lift in world units, shade, sway weight, alpha reference 0..1)
+ *   fx[7]   (mask scale, mask u bias, mask v bias, ramp t per world unit of eye distance); the mask uv = noise
+ *           (s, t) * scale + bias, read only with TGFX_MF_GRASSMASK
+ *   shell[k] (lift in world units, shade - 1, sway weight, alpha reference 0..1): the vertex program fades the shade
+ *           to 1 with the distance, (shade - 1) * g + 1
+ * The ramp's s (the height above the water) is h * (0.8 / 28) + 0.8 in both programs (FXG_RAMP_LAND / FXG_DEPTH).
  *   ck      `nck` (first triangle, triangle count, shells) triples: shell k draws the chunks whose count > k. */
 typedef struct {
-    float    fx[8][4];        /* fx[7] = (mask scale, mask u bias, mask v bias, 0): mask uv = noise (s, t) * k + bias */
+    float    fx[8][4];
     float    shell[TURFX_GRASS_SHELLS_MAX][4];
     int      nshell, nck;
     const uint16_t *ck;
@@ -235,8 +239,9 @@ void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap);
 /* scene.c, after CScene__DrawEnvironment: stage the frame's grass (one record per grass section in range), so the
  * shells draw after the opaque ground and before the actors and the translucent water. */
 void turok_fx_stage_grass(void);
-/* The two textures the grass draws sample: the noise (64x64, tileable; rgb a colour variation, alpha the blade
- * height rank, uniform 0..1) and the ramp (64x64 alpha: s the height above the water, t the distance). */
+/* The two textures the grass draws sample: the noise (128x128 with mips, tileable; rgb a colour variation, alpha the
+ * blade height rank, uniform 0..1) and the ramp (64x64: s the height above the water, t the eye distance / range;
+ * alpha the density, rgb the colour fade 1 -> 0). */
 TGfxTex turok_fx_grass_noise_tex(void);
 TGfxTex turok_fx_grass_ramp_tex(void);
 /* Game side (sun.c), read-only: the water regions of the loaded collision, peeked (no cart-cache age or LRU move):

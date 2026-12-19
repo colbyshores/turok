@@ -8,7 +8,16 @@
  * (the baked-looking occlusion). The threshold also takes a RAMP texture, sampled at (height above the water,
  * distance), whose coordinates are interpolated per pixel: the waterline cuts a big N64 triangle exactly where it
  * crosses the water plane, under the water only the highest noise peaks survive (speckles, thinning with depth),
- * and the shells fade out with distance before the chunk LOD drops them.
+ * and the shells dissolve with distance before the chunk LOD drops them (the distance fade, below).
+ *
+ * The distance fade (the far edge must not show): the vertex program measures each vertex's world DISTANCE from the
+ * eye (the same radial metric as the chunk LOD, not the clip depth: off-axis the depth is shorter than the distance,
+ * so a depth fade left shells standing at the screen sides where the radial LOD dropped their chunks). That distance
+ * is the ramp's t, interpolated per pixel: the ramp's alpha raises every shell's threshold until the noise keeps
+ * nothing (a per-pixel dissolve, no ring), and the ramp's rgb fades the noise's colour variation to the plain ground
+ * colour over the same band (the vertex shade fades the shell's root darkening the same way), so the tone does not
+ * jump either. A chunk drops a shell only where every one of its vertices is beyond that shell's band, and the ramp
+ * has thinned the shell to nothing at its band (the guard test proves both: tools/test_fx_grass.py).
  *
  * Where the work goes (CLAUDE.md 9c; the cost model in the design):
  *   load    the shell mesh is built when the cart decompresses the section (CGeometry__Decompress -> the native
@@ -88,6 +97,12 @@ static const FxgTier s_fxg_tier[2] = {
 #define FXG_DEPTH        28.0f              /* water depth at which the speckles are gone */
 #define FXG_RAMP_LAND    0.8f               /* ramp s of the waterline: s = h * (0.8 / DEPTH) + 0.8 */
 #define FXG_UP_COS2      0.5f               /* a floor triangle: its normal within 45 degrees of up (cos^2) */
+/* The colour fade over the ramp's t (eye distance / range): the shells keep their colour up to FXG_G_T0 (the top
+ * shell's chunk band on high, 140 of 480 units), then their colour variation and root darkening fade linearly to the
+ * plain ground colour at FXG_G_T1, before the alpha fade ends at 1. The vertex program evaluates the same line
+ * (tgfx_native.v.pica `fxgg`, the GL program's literal): change all three together. */
+#define FXG_G_T0         0.29f
+#define FXG_G_T1         0.85f
 
 /* ============================ the noise and the ramp (cold, made once) ============================ */
 static TGfxTex s_fxg_noise, s_fxg_ramp;
@@ -233,8 +248,11 @@ TGfxTex turok_fx_grass_ramp_tex(void)
     for (y = 0; y < 64; y++)
         for (x = 0; x < 64; x++) {
             /* s (x): FXG_RAMP_LAND is the waterline; above it land (1); below it the speckle density falls from 0.62
-             * at the waterline to 0 at FXG_DEPTH. t (y): the distance: full to 0.15 of the range, then down to just under each shell's reference at that shell's
-             * chunk band, so no shell is cut by its band (no straight ring at the LOD edges). */
+             * at the waterline to 0 at FXG_DEPTH. t (y): the eye distance / the range: full to 0.15 of the range, then
+             * down to just under each shell's reference at that shell's chunk band, so no shell is cut by its band
+             * (no ring at the LOD edges). rgb: the colour fade over t (FXG_G_T0..FXG_G_T1, 1 = the shell's own colour,
+             * 0 = the plain ground colour); it reaches 0 before the alpha does, so the last thin speckles carry no
+             * contrast. */
             const float s = ((float) x + 0.5f) * (1.0f / 64.0f), tt = ((float) y + 0.5f) * (1.0f / 64.0f);
             float h, d, q;
             if (TURFX_LE(FXG_RAMP_LAND, s)) h = 1.0f;
@@ -248,7 +266,11 @@ TGfxTex turok_fx_grass_ramp_tex(void)
                 if (TURFX_LT(1.0f, tt)) d = kl[5];
             }
             if (TURFX_LT(d, 0.0f)) d = 0.0f;
-            t[(y * 64 + x) * 4 + 0] = t[(y * 64 + x) * 4 + 1] = t[(y * 64 + x) * 4 + 2] = 255;
+            {   /* rgb: the colour fade (FXG_G_T0 .. FXG_G_T1), the same line the vertex program evaluates for the shade */
+                float g = (FXG_G_T1 - tt) * (1.0f / (FXG_G_T1 - FXG_G_T0));
+                g = TURFX_LT(g, 0.0f) ? 0.0f : (TURFX_LT(1.0f, g) ? 1.0f : g);
+                t[(y * 64 + x) * 4 + 0] = t[(y * 64 + x) * 4 + 1] = t[(y * 64 + x) * 4 + 2] = (uint8_t) (g * 255.0f + 0.5f);
+            }
             t[(y * 64 + x) * 4 + 3] = (uint8_t) (h * d * 255.0f + 0.5f);
         }
     s_cur_owner = NULL;
@@ -584,6 +606,7 @@ typedef struct {
     float    scale;              /* object -> world length (the chunk radius in world units) */
     TGfxTex  mask;               /* the baked mask (grass_masks.pak), TGFX_NULL without */
     float    wx_off, wz_off;     /* the instance's world x, z offset (the mask texcoord's integer tile) */
+    float    ntile[2], wy;       /* the integer noise tiles the s, t rows dropped, and the water height: the eye's row */
     float    mrow[4];            /* its texcoord from the noise position: (k, u bias, v bias, 0) */
 } FxgInst;
 #define FXG_INST_N 128
@@ -998,15 +1021,29 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
         in->fx[4][j] = M[1 * 4 + j];
     }
     in->wx_off = M[3]; in->wz_off = M[11];
-    in->fx[2][3] -= floorf(in->fx[2][3]);
-    in->fx[3][3] -= floorf(in->fx[3][3]);
+    in->ntile[0] = floorf(in->fx[2][3]);
+    in->ntile[1] = floorf(in->fx[3][3]);
+    in->fx[2][3] -= in->ntile[0];
+    in->fx[3][3] -= in->ntile[1];
     {   /* the pack: the visible water instead of the collision's, and the mask */
         const FxgPackEnt *pe = fxg_pack_find(wmn);
         if (pe && (pe->flags & 1u)) wy = pe->water_y;
         if (pe && (pe->flags & 2u)) fxg_mask_attach(in, pe);
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
-    in->scale = __builtin_sqrtf(M[0] * M[0] + M[4] * M[4] + M[8] * M[8]);      /* cold: once per instance */
+    in->wy = wy;
+    {   /* the largest stretch of the instance's 3x3 (its biggest row or column length: exact for a rotation times a
+         * scale, either order), so a chunk's object radius times it bounds every vertex's world offset from the
+         * chunk centre (the chunk LOD's drop rule leans on it). Cold: once per instance. */
+        float s2 = 0.0f;
+        for (i = 0; i < 3; i++) {
+            const float c2 = M[i] * M[i] + M[4 + i] * M[4 + i] + M[8 + i] * M[8 + i];
+            const float r2 = M[i * 4] * M[i * 4] + M[i * 4 + 1] * M[i * 4 + 1] + M[i * 4 + 2] * M[i * 4 + 2];
+            if (TURFX_LT(s2, c2)) s2 = c2;
+            if (TURFX_LT(s2, r2)) s2 = r2;
+        }
+        in->scale = __builtin_sqrtf(s2);
+    }
     memcpy(in->tkey, tk, sizeof tk);
     fxg_tint(in, c);
     return in;
@@ -1091,6 +1128,7 @@ void turok_fx_stage_grass(void)
         m.tex1 = TGFX_NULL;
         m.prim[0] = in->tint[0]; m.prim[1] = in->tint[1]; m.prim[2] = in->tint[2];
         m.prim[3] = 255;
+        m.env[0] = m.env[1] = m.env[2] = 128; m.env[3] = 255;   /* the noise colour's fade target (0.5, x2 = the tint) */
         m.tex_scale_s = m.tex_scale_t = 1.0f;
         m.tex_q_s = m.tex_q_t = 0.0f;
         idx = turok_fx_stage_mesh_mp(e->grass, &m, &st, c->mp);
@@ -1099,15 +1137,19 @@ void turok_fx_stage_grass(void)
         memcpy(dr->d.fx, in->fx, sizeof in->fx);
         dr->d.fx[0][3] = in->shade ? 1.0f : 0.0f;          /* colour = vertex * w0 + w1 (the shade, or white) */
         dr->d.fx[1][3] = in->shade ? 0.0f : 1.0f;
-        dr->d.fx[5][0] = FXG_RAMP_LAND / FXG_DEPTH;
-        dr->d.fx[5][1] = FXG_RAMP_LAND;
-        dr->d.fx[5][2] = 1.0f / tier->range;
+        /* the eye in the instance's noise frame (s, t in noise tiles, height above its water): the vertex program's
+         * distance is |(s, t, h) - this| with s, t scaled back to world units. Three multiply-adds per record. */
+        dr->d.fx[5][0] = f->eye[0] * (1.0f / FXG_NOISE_TILE) - in->ntile[0];
+        dr->d.fx[5][1] = f->eye[2] * (1.0f / FXG_NOISE_TILE) - in->ntile[1];
+        dr->d.fx[5][2] = f->eye[1] - in->wy;
         dr->d.fx[5][3] = phase;
         memset(dr->d.fx[6], 0, sizeof dr->d.fx[6]);
         memcpy(dr->d.fx[7], in->mrow, sizeof dr->d.fx[7]);
+        dr->d.fx[7][3] = 1.0f / tier->range;                /* ramp t per world unit of eye distance */
         dr->d.mask = in->mask;
         for (k = 0; k < TURFX_GRASS_SHELLS_MAX; k++) {
             memcpy(dr->d.shell[k], tier->shell[k], sizeof dr->d.shell[k]);
+            dr->d.shell[k][1] -= 1.0f;                      /* the row carries shade - 1: the vertex program fades it */
             dr->d.shell[k][2] *= tier->sway;
         }
         dr->d.nshell = nsh;

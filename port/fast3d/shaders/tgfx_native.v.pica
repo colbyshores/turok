@@ -76,9 +76,10 @@
 .bool grass_en      ; read only under water_en with heat_en false: the shell grass (turok_fx.h seam 7) instead of
                     ; the water. Nested there for the same reason: a draw that is none of the three pays nothing.
                     ; Its fx block: [0] (object up per world unit, colour mix) [1] (object sway per unit, 1 - mix)
-                    ; [2] [3] noise s, t rows [4] height above the water row [5] (ramp s scale, bias, ramp t per
-                    ; clip w, sway phase) [6] the shell (lift, shade, sway, alpha ref): the backend rewrites
-                    ; [6] between the repeated draw packets of one record.
+                    ; [2] [3] noise s, t rows [4] height above the water row [5] (the eye's s, t, height in
+                    ; that frame, sway phase) [6] the shell (lift, shade - 1, sway, alpha ref): the backend
+                    ; rewrites [6] between the repeated draw packets of one record [7] (mask k, u bias, v bias,
+                    ; ramp t per world unit of eye distance).
 
 ; ---------------- constants ----------------
 .constf inv255(0.003921569, 0.003921569, 0.003921569, 0.003921569) ; 1/255: u8 attr -> 0..1
@@ -92,6 +93,10 @@
 .constf tgneg(-1.0, -1.0, -1.0, -1.0)
 .constf fxc(0.12, 0.88, 12.0, 0.0)    ; Fresnel floor, its range, the ray-parameter clamp
 .constf fxh(0.5, 4.0, 0.0, 0.0)      ; the triangle wave: 4*|frac(x) - 0.5| - 1
+.constf fxg(0.028571429, 0.8, 20.0, 20.0)  ; grass: ramp s per unit of height, its bias (FXG_RAMP_LAND / FXG_DEPTH,
+                                     ; FXG_RAMP_LAND), world units per noise tile (FXG_NOISE_TILE)
+.constf fxgg(1.7857143, -0.26785714, 0.0, 0.0)  ; grass colour fade g = (T1 - t) / (T1 - T0) written on the flipped
+                                     ; ramp t (v = 1 - t): v / (T1 - T0) - (1 - T1) / (T1 - T0); FXG_G_T0 0.29, T1 0.85
 
 .out outpos position
 .out outtc0 texcoord0.st
@@ -267,17 +272,30 @@
 		mov r9.x, r10.x
 		add r9.y, onevec.y, -r10.y           ; 1-v
 		mov outtc0, r9
-		mul r15.x, fx[5].x, r10.z
-		add r15.x, fx[5].y, r15.x            ; ramp s: the height above the water
-		mul r15.y, fx[5].z, r0.w
-		add r15.y, onevec.y, -r15.y          ; ramp t: the distance, 1-v
+		mul r15.x, fxg.x, r10.z
+		add r15.x, fxg.y, r15.x              ; ramp s: the height above the water
+		; ramp t: the vertex's world distance from the eye (the chunk LOD's radial metric; the clip w is
+		; shorter off-axis and would leave shells standing at the screen sides where their chunks drop)
+		add r11.xyz, -fx[5].xyz, r10.xyz     ; (s, t, h) - the eye's
+		mul r11.xy, fxg.zw, r11.xy           ; noise tiles -> world units
+		dp3 r11.x, r11.xyz, r11.xyz
+		rsq r12.x, r11.x
+		mul r11.x, r11.x, r12.x              ; the distance (d^2 * 1/sqrt(d^2); the PICA's 0 * inf is 0)
+		mul r15.y, fx[7].w, r11.x
+		add r15.y, onevec.y, -r15.y          ; ramp t: distance / range, 1-v
 		mul r15.zw, fx[7].xxxx, r10.xxxy      ; the baked mask (unit 2, texcoord2 = outtc1.zw): noise s, t * k
 		add r15.zw, fx[7].xxyz, r15.zw        ; + the instance's bias
 		add r15.w, onevec.w, -r15.w          ; 1-v
 		mov outtc1, r15
 		mul r4.xyz, fx[0].www, r4.xyz        ; the vertex shade (mix 1) or white (mix 0)
 		add r4.xyz, fx[1].www, r4.xyz
-		mul r4.xyz, fx[6].yyy, r4.xyz        ; * the shell's shade (fx[6] read once more: r12 is spent)
+		mul r12.x, fxgg.x, r15.y             ; the colour fade g on the flipped ramp t, clamped to 0..1
+		add r12.x, fxgg.y, r12.x
+		max r12.x, zerovec.x, r12.x
+		min r12.x, onevec.x, r12.x
+		mul r12.x, fx[6].y, r12.x            ; (the shell's shade - 1) * g + 1: the root darkening fades out
+		add r12.x, onevec.x, r12.x
+		mul r4.xyz, r12.xxx, r4.xyz
 	.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a
