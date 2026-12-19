@@ -50,10 +50,12 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_sunlight;
-int g_cfg_fx_heat, g_cfg_fx_heat_force;
-/* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
+int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_grass;
+/* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py; the grass (09_fxgrass.inc)
+ * tools/test_fx_grass.py */
 static void turok_fx_heat_stage(void) {}
 static void turok_fx_heat_end_frame(void) {}
+static void turok_fx_grass_end_frame(void) {}
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
@@ -232,24 +234,26 @@ int main(void) {
       turok_fx_preset_apply(p);
       if (turok_fx_preset_get() != p) ok_rt = 0;
       { int w = g_cfg_fx_water, g = g_cfg_fx_glow, r = g_cfg_fx_rays, sh = g_cfg_fx_shadows, h = g_cfg_fx_heat;
-        int sl = g_cfg_fx_sunlight;
+        int sl = g_cfg_fx_sunlight, gr = g_cfg_fx_grass;
         turok_fx_sanitize();
         if (w != g_cfg_fx_water || g != g_cfg_fx_glow || r != g_cfg_fx_rays || sh != g_cfg_fx_shadows || h != g_cfg_fx_heat
-            || sl != g_cfg_fx_sunlight) ok_rng = 0; } }
+            || sl != g_cfg_fx_sunlight || gr != g_cfg_fx_grass) ok_rng = 0; } }
     ok(ok_rt, "every preset round-trips: apply -> the rows -> the same preset");
     ok(ok_rng, "every preset is inside the rows' ranges (sanitize leaves it alone)");
     turok_fx_preset_apply(TURFX_PRESET_OFF);
-    ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_shadows && !g_cfg_fx_heat && !g_cfg_fx_sunlight,
+    ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_shadows && !g_cfg_fx_heat && !g_cfg_fx_sunlight
+       && !g_cfg_fx_grass,
        "off = every effect 0");
     turok_fx_preset_apply(TURFX_PRESET_LOW);
-    ok(g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 1 && !g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_sunlight,
-       "low = shadows 1 + heat 1 (stock sunlight)");
+    ok(g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 1 && !g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_sunlight
+       && !g_cfg_fx_grass, "low = shadows 1 + heat 1 (stock sunlight, no grass)");
     turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
     ok(g_cfg_fx_water == 1 && g_cfg_fx_rays == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
-       && g_cfg_fx_sunlight == 1, "medium = low + water 1 + rays 1, heat 2, sunlight 1");
+       && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + water 1 + rays 1, heat 2, sunlight 1, grass 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
     ok(g_cfg_fx_water == 1 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
-       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX, "high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX)");
+       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2,
+       "high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX, grass 2)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);

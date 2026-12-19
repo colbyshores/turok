@@ -60,7 +60,7 @@
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[7]         ; water reflection (port/include/turok_fx.h), read only under water_en:
+.fvec fx[8]         ; water reflection (port/include/turok_fx.h), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
                     ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
@@ -69,9 +69,16 @@
                     ; [4] (s, t per wave 0, s, t per wave 1): the displacement in copy-texture units
                     ; [5] (near ramp a, b, fog fade a, b): k = clamp(w*a+b) * clamp(w*c+d)
                     ; [6] the noise position: texcoord * xy + zw
+                    ; [7] the shell grass's mask texcoord (k, u bias, v bias, 0); water and heat leave it 0
 .bool water_en      ; true => outtc1 is the sky-plane texcoord and outclr.rgb the reflection weight
 .bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
                     ; it there costs the draws that are neither nothing: one more test on water/heat only.
+.bool grass_en      ; read only under water_en with heat_en false: the shell grass (turok_fx.h seam 7) instead of
+                    ; the water. Nested there for the same reason: a draw that is none of the three pays nothing.
+                    ; Its fx block: [0] (object up per world unit, colour mix) [1] (object sway per unit, 1 - mix)
+                    ; [2] [3] noise s, t rows [4] height above the water row [5] (ramp s scale, bias, ramp t per
+                    ; clip w, sway phase) [6] the shell (lift, shade, sway, alpha ref): the backend rewrites
+                    ; [6] between the repeated draw packets of one record.
 
 ; ---------------- constants ----------------
 .constf inv255(0.003921569, 0.003921569, 0.003921569, 0.003921569) ; 1/255: u8 attr -> 0..1
@@ -89,7 +96,8 @@
 .out outpos position
 .out outtc0 texcoord0.st
 .out -      texcoord0w outtc0.p   ; read by unit 0 only in projective mode (the heat warp's scene copy)
-.out outtc1 texcoord1
+.out outtc1 texcoord1.xy
+.out -      texcoord2 outtc1.zw  ; the shell grass's baked mask (unit 2); other draws leave it unread
 .out outclr color
 
 .alias inpos v0      ; object-space position; .w is 1 (stored by a mesh, the default for a dynamic draw)
@@ -226,6 +234,51 @@
 		add r13.xy, fx[6].zw, r13.xy
 		mov outtc1, r13
 	.else
+	ifu grass_en
+		; The shell grass: the floor copy lifted by the shell's height along world up plus the sway (a
+		; triangle wave along the noise s), as a clip-space offset through the same mvp and the right eye's
+		; shear; the noise position (unit 0) and the ramp's (height above the water, distance) (unit 1)
+		; ride the texcoords, interpolated per pixel so the waterline cuts a big triangle where it crosses
+		; the water plane; the colour is the vertex shade (or white) times the shell's shade.
+		dp4 r10.x, fx[2], inpos              ; noise s
+		dp4 r10.y, fx[3], inpos              ; noise t
+		dp4 r10.z, fx[4], inpos              ; height above the water
+		add r11.x, fx[5].w, r10.x            ; s + phase
+		flr r12.x, r11.x
+		add r11.x, r11.x, -r12.x             ; frac
+		add r11.x, -fxh.x, r11.x
+		max r11.x, r11.x, -r11.x
+		mul r11.x, fxh.y, r11.x
+		add r11.x, tgneg.x, r11.x            ; the wave, -1..1
+		mul r11.x, fx[6].z, r11.x            ; * the shell's sway
+		mul r13, fx[1], r11.xxxx
+		mov r12, fx[6]
+		mul r12, fx[0], r12.xxxx             ; up * the shell's lift
+		add r13, r12, r13
+		mov r13.w, zerovec.w                 ; a direction
+		dp4 r14.x, mvp[0], r13
+		dp4 r14.y, mvp[1], r13
+		dp4 r14.z, mvp[2], r13
+		dp4 r14.w, mvp[3], r13
+		dp4 r5.x, eye[0], r14                ; the right eye's shear of the offset (0 for the left/mono)
+		add r14.y, r14.y, r5.x
+		add r0, r0, r14
+		mov outpos, r0
+		mov r9.x, r10.x
+		add r9.y, onevec.y, -r10.y           ; 1-v
+		mov outtc0, r9
+		mul r15.x, fx[5].x, r10.z
+		add r15.x, fx[5].y, r15.x            ; ramp s: the height above the water
+		mul r15.y, fx[5].z, r0.w
+		add r15.y, onevec.y, -r15.y          ; ramp t: the distance, 1-v
+		mul r15.zw, fx[7].xxxx, r10.xxxy      ; the baked mask (unit 2, texcoord2 = outtc1.zw): noise s, t * k
+		add r15.zw, fx[7].xxyz, r15.zw        ; + the instance's bias
+		add r15.w, onevec.w, -r15.w          ; 1-v
+		mov outtc1, r15
+		mul r4.xyz, fx[0].www, r4.xyz        ; the vertex shade (mix 1) or white (mix 0)
+		add r4.xyz, fx[1].www, r4.xyz
+		mul r4.xyz, fx[6].yyy, r4.xyz        ; * the shell's shade (fx[6] read once more: r12 is spent)
+	.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a
 		; Fresnel weight from the ray's slope. The TEV adds sky * weight (the material's own shade moved to
@@ -257,6 +310,7 @@
 		slt r14.y, zerovec.x, r12.x          ; 0 when the eye is under the water
 		mul r14.x, r14.x, r14.y
 		mul r4.xyz, fx[5].xyz, r14.xxx
+	.end
 	.end
 	.else
 		mov outtc1, r9
