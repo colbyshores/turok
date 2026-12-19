@@ -21,6 +21,12 @@
  * at the 256 tier, <= 342 KB at 512; baked: 32, one entry <= 11 KB in today's pack); a buffer nobody drew for
  * HD_STALE_FRAMES is dropped; at most `maxmake` GPU images per frame (the rest wait a frame, drawing what they
  * drew before). Failures are terminal per entry: that texture keeps the next source down for the rest of the run.
+ * Every request is eventually served (the pump owns the retries, not the caller): the engine keeps the image a
+ * draw returned and asks again only when that image dies, so a request refused for lack of a read slot is kept
+ * (`want_at`) and queued by the pump when a slot frees, and a finished read is handed back to its texture (its
+ * current image evicted, so the next draw asks again) at most `maxmake` per pack per frame, the rest at later
+ * frames. Without that, which textures ever got their pack image was decided by the reader's timing in the
+ * first frames of a view (run-data/hdtex_wrong_image_2026-12-19).
  * Memory: the read buffers are one block per pack, sized from the pack index at open (the pack read buffers,
  * below); nothing is allocated or freed per texture on either thread.
  */
@@ -45,6 +51,7 @@ extern void plat3dsBootLog(const char *msg);
 #define HD_ENT_BYTES          28u
 #define HD_QUEUE              40            /* >= the sum of the packs' maxpend */
 #define HD_STALE_FRAMES       300u
+#define HD_WANT_FRAMES        60u           /* a refused request older than this is handed back to its texture */
 #define HD_SET_SLOTS          4096          /* power of two, > 2x the cart's 1033 sets */
 #define PK_HD                 0
 #define PK_BAKED              1
@@ -85,6 +92,9 @@ typedef struct {
     uint8_t    *state, *fresh;               /* fresh: READY since the last frame pump */
     int8_t     *slotix;                      /* LOADING/READY: the pool slot holding the entry's bytes, else -1 */
     uint32_t   *ready_at;
+    uint32_t   *want_at;                     /* IDLE entry refused a read slot: frame + 1 of the request, else 0
+                                              * (the second half of the ready_at block: no allocation of its own) */
+    int         nwant;                       /* entries with want_at set */
     /* the pack read buffers (hd_pool_open): one block, allocated once */
     uint8_t    *pool;                        /* nslot reader slots, then the synchronous slot and the raw scratch */
     uint32_t    pool_bytes, slot, rawmax;    /* slot: the largest read at the active tier (PC: its RGBA8 decode) */
@@ -328,7 +338,10 @@ static void *hd_worker(void *arg)
         if (pk->state[i] == HD_QUEUED && (k = hd_slot_take(pk)) >= 0) {
             pk->state[i] = HD_LOADING;
         } else {
-            if (pk->state[i] == HD_QUEUED) { pk->state[i] = HD_IDLE; pk->pending--; }   /* no slot: asked again at the next draw */
+            if (pk->state[i] == HD_QUEUED) {         /* no slot (cannot happen while pending <= nslot): the pump re-queues it */
+                pk->state[i] = HD_IDLE; pk->pending--;
+                if (!pk->want_at[i]) { pk->want_at[i] = s_hd_frame + 1u; pk->nwant++; }
+            }
             i = -1;
         }
         HD_UNLOCK();
@@ -343,8 +356,8 @@ static void *hd_worker(void *arg)
 static void hd_free_index(HdPack *pk)
 {
     free(pk->ent); free(pk->state); free(pk->fresh); free(pk->slotix); free(pk->ready_at);
-    pk->ent = NULL; pk->state = NULL; pk->fresh = NULL; pk->slotix = NULL; pk->ready_at = NULL;
-    pk->nent = 0;
+    pk->ent = NULL; pk->state = NULL; pk->fresh = NULL; pk->slotix = NULL; pk->ready_at = NULL; pk->want_at = NULL;
+    pk->nent = 0; pk->nwant = 0;
 }
 
 static void hd_pool_close(HdPack *pk)
@@ -434,7 +447,8 @@ static int hd_open(HdPack *pk)
     pk->state = (uint8_t *) calloc(count, 1);
     pk->fresh = (uint8_t *) calloc(count, 1);
     pk->slotix = (int8_t *) malloc(count);
-    pk->ready_at = (uint32_t *) calloc(count, sizeof *pk->ready_at);
+    pk->ready_at = (uint32_t *) calloc(2u * count, sizeof *pk->ready_at);
+    pk->want_at = pk->ready_at ? pk->ready_at + count : NULL;
     if (!idx || !pk->ent || !pk->state || !pk->fresh || !pk->slotix || !pk->ready_at) goto bad;
     memset(pk->slotix, 0xFF, count);
     if (fseek(pk->fp, (long) index_off, SEEK_SET) != 0 || fread(idx, 1, count * HD_ENT_BYTES, pk->fp) != count * HD_ENT_BYTES
@@ -574,7 +588,9 @@ static void hd_drop_all(HdPack *pk)
         if (pk->state[i] == HD_READY) { hd_slot_put(pk, pk->slotix[i]); pk->slotix[i] = -1; pk->pending--; }
         if (pk->state[i] == HD_READY || pk->state[i] == HD_QUEUED) pk->state[i] = HD_IDLE;
         if (pk->state[i] == HD_LOADING) pk->state[i] = HD_IDLE;   /* the reader discards it on return */
+        pk->want_at[i] = 0;
     }
+    pk->nwant = 0;
     /* the pack's queued reads leave the queue; the other pack's stay in order */
     for (q = 0, n = 0; q < s_hd_qn; q++) {
         const int v = s_hd_queue[(s_hd_qhead + q) % HD_QUEUE];
@@ -596,7 +612,8 @@ static void hd_evict_baked_of(int hd_i)
     const int j = hd_find_set(&s_pk[PK_BAKED], e->set, e->bmp, e->pal);
     if (j >= 0) tgfx_tex_evict(tgfx_tex_lookup(hd_hash(&s_pk[PK_BAKED], j)));
 }
-/* CTextureLoader__EvictDecoded pickers: identities with an HD entry; identities whose read just landed. */
+/* CTextureLoader__EvictDecoded pickers: identities with an HD entry; identities whose read the pump just released
+ * or whose refused request it handed back (s_hd_pick). */
 static int hd_pick_any(const void *rp, int bmp, int pal) { return hd_find(&s_pk[PK_HD], rp, bmp, pal) >= 0; }
 static int s_hd_pick[HD_QUEUE], s_hd_npick;   /* the reads the frame pump just collected (pack << 16 | entry) */
 static int hd_pick_fresh(const void *rp, int bmp, int pal)
@@ -726,8 +743,24 @@ static uint64_t hd_hash(const HdPack *pk, int i)
     return h;
 }
 
+/* Under s_hd_lock: queue a read of IDLE entry i (the caller checked pending < nslot and the queue's room). */
+static void hd_queue_locked(HdPack *pk, int i)
+{
+    s_hd_queue[(s_hd_qhead + s_hd_qn) % HD_QUEUE] = (int) ((pk - s_pk) << 16) | i;
+    s_hd_qn++;
+    pk->pending++;
+    pk->state[i] = HD_QUEUED;
+#ifdef PLATFORM_3DS
+    LightSemaphore_Release(&s_hd_wake, 1);
+#else
+    pthread_cond_signal(&s_hd_wake);
+#endif
+}
+
 /* One pack's image for entry i: the resident one, else a finished read made into one (within this frame's
- * allowance), else TGFX_NULL with a read queued. */
+ * allowance), else TGFX_NULL with a read queued or, with no read slot free, the request kept for the pump.
+ * A TGFX_NULL answer is final for the caller until its image dies, so every refusal here leaves the entry
+ * where the pump will serve it: READY over the allowance goes back to `fresh` (released again next frame). */
 static TGfxTex hd_image(HdPack *pk, int i)
 {
     uint64_t hash = hd_hash(pk, i);
@@ -754,16 +787,14 @@ static TGfxTex hd_image(HdPack *pk, int i)
         HD_LOCK();
         if (ok) { buf = pk->sync_buf; pk->n_read++; }
         else if (pk->state[i] == HD_IDLE) { pk->state[i] = HD_FAILED; pk->n_fail++; }
+    } else if (pk->state[i] == HD_READY) {
+        /* over this frame's allowance: released to its texture again at a later pump */
+        if (!pk->fresh[i]) { pk->fresh[i] = 1; s_hd_ready_new = 1; }
     } else if (pk->state[i] == HD_IDLE && pk->pending < pk->nslot && s_hd_qn < HD_QUEUE) {
-        s_hd_queue[(s_hd_qhead + s_hd_qn) % HD_QUEUE] = (int) ((pk - s_pk) << 16) | i;
-        s_hd_qn++;
-        pk->pending++;
-        pk->state[i] = HD_QUEUED;
-#ifdef PLATFORM_3DS
-        LightSemaphore_Release(&s_hd_wake, 1);
-#else
-        pthread_cond_signal(&s_hd_wake);
-#endif
+        hd_queue_locked(pk, i);
+    } else if (pk->state[i] == HD_IDLE && !pk->want_at[i]) {
+        pk->want_at[i] = s_hd_frame + 1u;         /* every read slot is out: the pump queues it when one frees */
+        pk->nwant++;
     }
     HD_UNLOCK();
     if (!buf) return TGFX_NULL;
@@ -828,29 +859,57 @@ void turokHdFrame(void)
             hd_log(line);
         }
     }
-    if (!hd_any_open() || (!s_pk[PK_HD].pending && !s_pk[PK_BAKED].pending && !s_hd_ready_new)) return;   /* unlocked peek */
+    if (!hd_any_open() || (!s_pk[PK_HD].pending && !s_pk[PK_BAKED].pending && !s_hd_ready_new
+                           && !s_pk[PK_HD].nwant && !s_pk[PK_BAKED].nwant)) return;   /* unlocked peek */
     HD_LOCK();
     s_hd_npick = 0;
     if (s_hd_ready_new) {
+        /* Hand finished reads back to their textures, at most `maxmake` per pack per frame: each one released here
+         * is asked for at its next draw and made then (hd_image's allowance); the rest stay fresh for later frames. */
         s_hd_ready_new = 0;
-        for (p = 0; p < PK_N; p++)
+        for (p = 0; p < PK_N; p++) {
+            int budget = s_pk[p].maxmake;
             for (i = 0; i < s_pk[p].nent; i++)
                 if (s_pk[p].fresh[i]) {
+                    if (budget <= 0 || s_hd_npick >= HD_QUEUE) { s_hd_ready_new = 1; continue; }
+                    budget--;
                     s_pk[p].fresh[i] = 0;
                     s_pk[p].ready_at[i] = s_hd_frame;     /* the stale clock is the main thread's */
-                    if (s_hd_npick < HD_QUEUE) s_hd_pick[s_hd_npick++] = (p << 16) | i;
+                    s_hd_pick[s_hd_npick++] = (p << 16) | i;
                     if (p == PK_HD) hd_fresh = 1;
                 }
+        }
     }
     /* A read whose texture was not drawn again (left the view, level changed) gives its memory back. */
     for (p = 0; p < PK_N; p++)
         for (i = 0; i < s_pk[p].nent; i++)
-            if (s_pk[p].state[i] == HD_READY && s_hd_frame - s_pk[p].ready_at[i] > HD_STALE_FRAMES) {
+            if (s_pk[p].state[i] == HD_READY && !s_pk[p].fresh[i] && s_hd_frame - s_pk[p].ready_at[i] > HD_STALE_FRAMES) {
                 hd_slot_put(&s_pk[p], s_pk[p].slotix[i]); s_pk[p].slotix[i] = -1;
                 s_pk[p].state[i] = HD_IDLE;
                 s_pk[p].pending--;
                 s_pk[p].n_stale++;
             }
+    /* Requests refused for lack of a read slot, queued as slots free (entry order). One already served another way
+     * (queued, failed) or of a source switched off is dropped. One still waiting after HD_WANT_FRAMES is handed back
+     * to its texture instead (the image it draws evicted with the released reads below): drawn again, it asks again and
+     * waits anew; left the view, it costs nothing more. A request is never dropped while its texture holds a live
+     * image that would keep it from asking. */
+    for (p = 0; p < PK_N; p++) {
+        HdPack *pk = &s_pk[p];
+        for (i = 0; pk->nwant && i < pk->nent; i++) {
+            if (!pk->want_at[i]) continue;
+            if (pk->state[i] != HD_IDLE || (p == PK_HD && !g_turok_hd_active)) {
+                pk->want_at[i] = 0; pk->nwant--;
+            } else if (pk->pending < pk->nslot && s_hd_qn < HD_QUEUE) {
+                pk->want_at[i] = 0; pk->nwant--;
+                hd_queue_locked(pk, i);
+            } else if (s_hd_frame - (pk->want_at[i] - 1u) > HD_WANT_FRAMES && s_hd_npick < HD_QUEUE) {
+                pk->want_at[i] = 0; pk->nwant--;
+                s_hd_pick[s_hd_npick++] = (p << 16) | i;
+                if (p == PK_HD) hd_fresh = 1;     /* an HD request's texture may be drawing its baked image */
+            }
+        }
+    }
     HD_UNLOCK();
     /* A finished read reaches the screen at the texture's next draw: drop the image it replaces (the raw decode;
      * for an HD read also the baked image), so every cache holding that handle re-resolves and the old image's
