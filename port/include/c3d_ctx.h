@@ -72,10 +72,12 @@ int c3d_ctx_gpu_idle(void);
  * a full queue is svcBreak). A caller about to add entries checks this first and skips instead. */
 int c3d_ctx_gx_room(void);
 
-/* The frame readout's GPU completion stamp: on = chain a tick stamp in front of citro3d's GX queue callback,
- * off = restore it. done_tick = the tick (SYSCLOCK_ARM11 / 16) of the last queue completion. */
+/* The frame readout's GPU time (c3d_ctx_3ds.c): watch on = chain the completion stamp in front of citro3d's GX
+ * queue callback, off = restore it; mark(0) just before C3D_FrameEnd, mark(1) just after; span returns 1 and
+ * the last measured span (ticks of SYSCLOCK_ARM11 / 16) when a new one arrived since *seq, else 0. */
 void c3d_ctx_gpu_watch(int on);
-u32  c3d_ctx_gpu_done_tick(void);
+void c3d_ctx_gpu_mark(int after);
+int  c3d_ctx_gpu_span(u32 *seq, u32 *span);
 
 /* The two public structs the encoder reads on the game's side of that boundary must be laid out as
  * the library lays them out. Both files that include this header check it, one per enum size. */
