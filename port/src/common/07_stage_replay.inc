@@ -29,7 +29,6 @@ static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
 static int s_fxw_pending;
 static void turok_fx_wrefl_flush(void);
 #if !defined(PLATFORM_3DS)
-static void turok_fx_mirror_apply(uint32_t op_idx); /* common/09_fxwater.inc (PC prototype B) */
 static void turok_fx_wbake_apply(void);             /* common/09_fxwater.inc (the cube bake capture) */
 #endif
 static void turok_fx_shadow_stretch(float mp[16]);
@@ -615,10 +614,6 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         return;
     }
 #if !defined(PLATFORM_3DS)
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_MIRROR) {
-        turok_fx_mirror_apply(idx);
-        return;
-    }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) {
         turok_fx_wbake_apply();
         return;

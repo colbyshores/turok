@@ -19,12 +19,6 @@ const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
 int turok_fx_water_variant(void)
 {
     int v = g_cfg_fx_water_var;
-#if defined(PLATFORM_3DS)
-    /* The PICA builds the shipped variant only: the mirror replay is a PC prototype (DEVICE_PLAN: not affordable
-     * on either console as built), and the screen-copy reflection (A, C+A) would need a second copy-sampling unit
-     * beside the warp's: both are PC arms here. */
-    v = 0;
-#endif
     return (v >= TURFX_WVAR_A && v <= TURFX_WVAR_CA) ? v : TURFX_WVAR_SHIP;
 }
 
@@ -276,7 +270,7 @@ static int              s_fxw_draw_n, s_fxw_cursor;
 /* In-stream: the shipped variant without the warp needs no scene copy, so its draw follows the water record
  * directly (staged by 07's stage paths through turok_fx_wrefl_flush): the particles, the splashes and the sky that
  * the stream draws after the water then draw over the reflection, as they do over the water. The copy-sampling
- * variants (the warp, A, C+A) and the mirror (B) stay at the overlay point, after the copy. */
+ * variants (the warp, A, C+A) stay at the overlay point, after the copy. */
 static int turok_fx_wrefl_inline(void)
 {
     return g_cfg_fx_water >= 2 && !g_cfg_fx_water_warp && turok_fx_water_variant() == TURFX_WVAR_C;
@@ -302,9 +296,6 @@ static __attribute__((noinline)) void fxw_frame_prep(int stream_ops)
             if (!s_scene_copy_n) tgfx_native_stage_scene_copy(-1.0f, 1.0f);
             else { s_scene_copy_x[0] = -1.0f; s_scene_copy_x[1] = 1.0f; }
         }
-#if !defined(PLATFORM_3DS)
-        if (var == TURFX_WVAR_B && g_cfg_fx_water >= 2) turok_native_stage_op(TGFX_STAGE_WATER_MIRROR);
-#endif
     }
     {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
         s_fxw_phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
@@ -424,88 +415,6 @@ static __attribute__((noinline)) void turok_fx_wrefl_replay(uint32_t idx1)
 }
 
 #if !defined(PLATFORM_3DS)
-/* ============================ B: the mirror replay (PC prototype) ============================
- * At its op the backend switches to the mirror target and this replays the frame's world records again with the
- * reflected view: mp' = mp * P^-1 * M * P (row vectors; P = the world projection, M = the reflection in the
- * water plane), winding flipped, clipped at the plane. Records that are not world are skipped: the water itself
- * and its overlays, the heat warp, stream ops. The cost on a console is this loop: see DEVICE_PLAN. */
-void tgfx_fx_mirror_begin(const float clip_plane[4]);   /* gl/09_fx.inc */
-void tgfx_fx_mirror_end(void);
-static unsigned s_fxw_mirror_draws, s_fxw_mirror_culled;
-static int fxw_inv4_rowmajor(const float m[16], float o[16]);
-static __attribute__((noinline)) void turok_fx_mirror_apply(uint32_t op_idx)
-{
-    const float *P = g_turok_fx.proj;
-    float Pi[16], K[16], T[16], pl[4], mp[16];
-    float h = 0.0f;
-    uint32_t i;
-    int r, c, k, any = 0;
-    if (!s_fx_water_n || !fxw_inv4_rowmajor(P, Pi)) return;
-    for (k = 0; k < s_fx_water_n; k++) {          /* the plane: the nearest water's height (one plane per frame) */
-        if (!any || TURFX_LT(fabsf(s_fx_water_box[k][4] - g_turok_fx.eye[1]), fabsf(h - g_turok_fx.eye[1]))) h = s_fx_water_box[k][4];
-        any = 1;
-    }
-    /* T = Pi * M (M: y -> 2h - y, row vectors: x' = x * M) then K = T * P */
-    for (r = 0; r < 4; r++) {
-        T[r * 4 + 0] = Pi[r * 4 + 0];
-        T[r * 4 + 1] = -Pi[r * 4 + 1] + 2.0f * h * Pi[r * 4 + 3];
-        T[r * 4 + 2] = Pi[r * 4 + 2];
-        T[r * 4 + 3] = Pi[r * 4 + 3];
-    }
-    for (r = 0; r < 4; r++)
-        for (c = 0; c < 4; c++) {
-            float s = 0.0f;
-            for (k = 0; k < 4; k++) s += T[r * 4 + k] * P[k * 4 + c];
-            K[r * 4 + c] = s;
-        }
-    /* keep what was above the water: in the mirrored world y' < h, i.e. dot(world', (0,-1,0,h)) > 0; in mirrored clip
-     * space world' = clip' * Pi, so the clip-space plane is Pi * (0,-1,0,h)^T (one unit under the surface) */
-    for (r = 0; r < 4; r++) pl[r] = -Pi[r * 4 + 1] + (h + 1.0f) * Pi[r * 4 + 3];
-    tgfx_fx_mirror_begin(pl);
-    for (i = 1; i < op_idx; i++) {
-        const TGfxNativeDraw *rd = &s_native_draws[i - 1];
-        if (rd->kind != TGFX_STAGE_DRAW || rd->screen != TGFX_SCREEN_TOP) continue;
-        if (rd->mat.key.flags & (TGFX_MF_HEAT | TGFX_MF_WREFL | TGFX_MF_WATER)) continue;
-        {   int w, skip = 0;
-            for (w = 0; w < s_fx_water_n && !skip; w++) skip = s_fx_water_idx[w] == i;
-            if (skip) continue; }
-        for (r = 0; r < 4; r++)
-            for (c = 0; c < 4; c++) {
-                float s = 0.0f;
-                for (k = 0; k < 4; k++) s += rd->mp[r * 4 + k] * K[k * 4 + c];
-                mp[r * 4 + c] = s;
-            }
-        if (rd->mesh != TGFX_NULL && rd->dyn_off < 0 && turok_native_mesh_culled(rd->mesh, mp, &s_frame_state)) { s_fxw_mirror_culled++; continue; }
-        turok_native_apply_state(rd);
-        {   const TGfxLightSet *L = turok_native_record_lights(rd);
-            tgfx_native_set_lights(L->lit_n, &L->lit_coeff[0][0], &L->lit_col[0][0]);
-            tgfx_native_set_lookat(L->la_en, L->la_en ? L->la_coeff : NULL); }
-        if (rd->dyn_off >= 0) tgfx_draw_dyn_mvp(&s_dynpool[rd->dyn_off], rd->ndyn, &rd->mat, mp, rd->prim);
-        else tgfx_draw_mesh_mvp(rd->mesh, &rd->mat, mp);
-        s_fxw_mirror_draws++;
-    }
-    tgfx_fx_mirror_end();
-}
-static int fxw_inv4_rowmajor(const float m[16], float o[16])
-{   /* Gauss-Jordan on a copy (cold: once per mirror op) */
-    float a[4][8];
-    int r, c, k;
-    for (r = 0; r < 4; r++) for (c = 0; c < 4; c++) { a[r][c] = m[r * 4 + c]; a[r][c + 4] = (r == c) ? 1.0f : 0.0f; }
-    for (c = 0; c < 4; c++) {
-        int p = c;
-        for (r = c + 1; r < 4; r++) if (fabsf(a[r][c]) > fabsf(a[p][c])) p = r;
-        if (a[p][c] == 0.0f) return 0;
-        if (p != c) for (k = 0; k < 8; k++) { const float t = a[c][k]; a[c][k] = a[p][k]; a[p][k] = t; }
-        {   const float iv = 1.0f / a[c][c];
-            for (k = 0; k < 8; k++) a[c][k] *= iv; }
-        for (r = 0; r < 4; r++) if (r != c) {
-            const float fct = a[r][c];
-            for (k = 0; k < 8; k++) a[r][k] -= fct * a[c][k];
-        }
-    }
-    for (r = 0; r < 4; r++) for (c = 0; c < 4; c++) o[r * 4 + c] = a[r][c + 4];
-    return 1;
-}
 
 /* ============================ the cube bake capture (PC, build time) ============================
  * TUROK_FXW_BAKE=<path> TUROK_FXW_BAKE_FRAME=<n>: at render frame n, at the overlay point (the world, sky and
@@ -567,11 +476,10 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
 #if defined(PLATFORM_3DS)
             { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
 #else
-            fprintf(stderr, "%s mirror draws=%u culled=%u\n", b, s_fxw_mirror_draws, s_fxw_mirror_culled);
+            fprintf(stderr, "%s\n", b);
             {   int i2; for (i2 = 0; i2 < s_fxw_nbody; i2++)
                 fprintf(stderr, "[fxw] body %d: h=%.1f box=(%.0f,%.0f)-(%.0f,%.0f) cube=%d\n", i2, s_fxw_body[i2].h,
                         s_fxw_body[i2].box[0], s_fxw_body[i2].box[1], s_fxw_body[i2].box[2], s_fxw_body[i2].box[3], s_fxw_body[i2].cube); }
-            s_fxw_mirror_draws = s_fxw_mirror_culled = 0;
 #endif
             frames = 0; s_fxw_staged = s_fxw_refused = 0;
         }

@@ -74,10 +74,10 @@ static GLuint build_program(void) {
         "out vec3 v_fxw;\n"
         /* The water's scene reflection (turok_fx.h seam 2b; u_fxw = 2 only on a TGFX_MF_WREFL draw): the
          * mirrored ray (its normal tilted by two ripple waves) run to the body's proxy box; the variant samples
-         * at the hit H: A the scene copy at H's screen position, B the mirror target at the pixel's own, C the
-         * baked cube toward H from its capture point. Per vertex, as on the PICA. */
+         * at the hit H: A the scene copy at H's screen position, C the baked cube toward H from its capture
+         * point, C+A the copy where it has a picture and the cube elsewhere. Per vertex, as on the PICA. */
         "uniform int u_fxv;\n"
-        "uniform vec4 u_fxbox, u_fxpl, u_fxcap, u_fxclip, u_fxwp, u_fxsun;\n"
+        "uniform vec4 u_fxbox, u_fxpl, u_fxcap, u_fxwp, u_fxsun;\n"
         "uniform mat4 u_fxproj;\n"
         "out vec4 v_fxr;\n"
         "out vec4 v_fxg;\n"
@@ -171,15 +171,10 @@ static GLuint build_program(void) {
         "    float cv = max(den, 0.0) * inversesqrt(max(dot(D, D), 1.0e-6));\n"
         "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
         "    v_fxk.y = (0.12 + 0.88 * q) * 0.85 * step(0.0, den);\n"
-        "    if (u_fxv == 2) {\n"
-        "      v_fxa = vec4(dot(u_fxhc[0], p) + 0.006 * r0 * p.w, dot(u_fxhc[1], p) + 0.006 * r1 * p.w, 0.0, p.w);\n"
-        "      v_fxk.x = 1.0;\n"
-        "    } else {\n"
-        "      vec4 c = u_fxproj * vec4(H, 1.0);\n"
-        "      v_fxa = vec4(dot(u_fxhc[0], c), dot(u_fxhc[1], c), 0.0, c.w);\n"
-        "      vec2 n = c.xy / max(c.w, 1.0e-3);\n"
-        "      v_fxk.x = clamp((1.0 - max(abs(n.x), abs(n.y))) * 5.0, 0.0, 1.0) * step(0.0, c.w);\n"
-        "    }\n"
+        "    vec4 c = u_fxproj * vec4(H, 1.0);\n"
+        "    v_fxa = vec4(dot(u_fxhc[0], c), dot(u_fxhc[1], c), 0.0, c.w);\n"
+        "    vec2 n = c.xy / max(c.w, 1.0e-3);\n"
+        "    v_fxk.x = clamp((1.0 - max(abs(n.x), abs(n.y))) * 5.0, 0.0, 1.0) * step(0.0, c.w);\n"
         "    v_fxc = (u_fxcap.w > 0.5) ? (H - u_fxcap.xyz) : R;\n"
         /* the surface (fx_water_warp): the copy at the pixel's own place, shifted by two faster waves (a
          * world-scale shift: the homogeneous offset does not grow with w, so far water wobbles less on screen);
@@ -192,7 +187,6 @@ static GLuint build_program(void) {
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"
         "    v_fxs = sd * sd * u_fxsun.w;\n"
         "  }\n"
-        "  gl_ClipDistance[0] = dot(u_fxclip, p);\n"
         "  v_fxhc = vec4(0.0); v_fxhn = vec2(0.0);\n"
         "  if (u_fxh == 1) {\n"
         "    float w0 = fxh_tri(dot(u_fxhw[0].xyz, a_pos.xyz) + u_fxhw[0].w);\n"
@@ -254,7 +248,6 @@ static GLuint build_program(void) {
         "uniform vec4 u_fxcap;\n"
         "uniform float u_fxskon;\n"
         "uniform vec3 u_fxtint;\n"
-        "uniform sampler2D u_fxmir;\n"
         "uniform samplerCube u_fxcube;\n"
         "uniform vec4 u_fxwp;\n"
         "in vec4 v_fxr;\n"
@@ -320,12 +313,11 @@ static GLuint build_program(void) {
         "  if (u_fxw == 2) {\n"
         "    vec3 sky = texture(u_fxtex, v_fxuv).rgb * u_fxtint;\n"
         "    vec3 sc = sky; float conf = 0.0;\n"
-        "    if (u_fxv == 1 || u_fxv == 4) { sc = textureProj(u_fxhcopy, v_fxa.xyw).rgb; conf = v_fxk.x; }\n"
-        "    else if (u_fxv == 2) { sc = textureProj(u_fxmir, v_fxa.xyw).rgb; conf = textureProj(u_fxmir, v_fxa.xyw).a; }\n"
-        "    if (u_fxv >= 3 && u_fxcap.w > 0.5) {\n"
+        "    if (u_fxv == 1 || u_fxv == 3) { sc = textureProj(u_fxhcopy, v_fxa.xyw).rgb; conf = v_fxk.x; }\n"
+        "    if (u_fxv >= 2 && u_fxcap.w > 0.5) {\n"
         "      vec4 cb = texture(u_fxcube, v_fxc);\n"
         "      vec3 cc = mix(sky, cb.rgb, cb.a); float ca = max(cb.a, u_fxskon);\n"
-        "      if (u_fxv == 4) { sc = mix(cc, sc, conf); conf = max(conf, ca); } else { sc = cc; conf = ca; }\n"
+        "      if (u_fxv == 3) { sc = mix(cc, sc, conf); conf = max(conf, ca); } else { sc = cc; conf = ca; }\n"
         "      sky = cc;\n"
         "    }\n"
         "    vec3 r = mix(sky, sc, conf);\n"

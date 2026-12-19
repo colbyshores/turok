@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The water's scene reflection and surface warp (turok_fx.h seam 2b): the REAL port/src/common/08_fx.inc +
 09_fxwater.inc compiled on the host with stubbed neighbours (the stage, the mesh API), built as the 3DS build sees
-them (PLATFORM_3DS: the shipped variant, no host-only mirror / bake code). Checks:
+them (PLATFORM_3DS: the dev arms and the shipped variant, no host-only bake code). Checks:
   * off == absent: fx_water 0/1 without the warp stages no reflection draw and no scene copy
   * fx_water 2: one TGFX_MF_WREFL draw per water record, FX_BLEND (dst alpha kept), the water draw itself unflagged
   * the warp asks for the scene copy once a frame, and shares a copy the heat warp already staged (widened, not
@@ -129,15 +129,15 @@ int main(void) {
   ok(s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 1: the sky in the water draw, no overlay");
   turok_fx_end_frame();
   /* ---- fx_water 2 (the shipped variant: C; no pack -> the sky) ---- */
-  g_cfg_fx_water = 2; g_cfg_fx_water_var = TURFX_WVAR_A;   /* the arm is ignored on the 3DS */
+  g_cfg_fx_water = 2; g_cfg_fx_water_var = TURFX_WVAR_C;   /* the dev arm: C alone */
   frame(3, 0);
   ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
   ok(s_wrefl_draws == 3, "in-stream: staged with the water, before the overlay point");
   turok_fx_stage_overlays();
   ok(s_wrefl_draws == 3 && s_bad_draw == 0, "fx_water 2 (C, no warp): one WREFL / FX_BLEND draw per water record, in-stream");
   ok(s_fxw_draw_idx[0] == 2 && s_fxw_draw_idx[1] == 4 && s_fxw_draw_idx[2] == 6, "in-stream: each reflection right after its water record");
-  ok(s_copies == 0, "fx_water 2 without the warp on the 3DS: no scene copy (variant C; A is a PC arm)");
-  ok(turok_fx_water_variant() == TURFX_WVAR_SHIP, "the 3DS ignores fx_water_var: the shipped variant");
+  ok(s_copies == 0, "variant C without the warp: no scene copy");
+  ok(turok_fx_water_variant() == TURFX_WVAR_C, "fx_water_var selects the arm on the 3DS too (dev runs)");
   ok(s_tess_tris == 32 && s_tess_verts == 30 && s_tess_bad == 0 && fabs(s_tess_area - 435.0 * 435.0) < 1.0,
      "tessellation: the 615-unit diagonal -> n = 4 (32 tris), the lattice covers the square exactly");
   ok(s_fxw_nbody == 1 && s_fxw_body[0].box[0] == 0.0f && s_fxw_body[0].box[2] == 1435.0f && s_fxw_body[0].h == 50.0f,
