@@ -669,15 +669,24 @@ static void hd_register_pack(HdPack *pk, uint32_t n, uint32_t cart)
     pk->cart_ok = 1;
 }
 
+static uint32_t s_hd_cart_id;
+uint32_t turokHdCartId(void) { return s_hd_cart_id; }
+
 void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSets)
 {
     const uint8_t *p = (const uint8_t *) pIndexData;
     uint32_t n, s, cart;
     int k;
-    if (!hd_any_open() || !p) return;
+    if (!p) return;
     n = ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
     if (n == 0 || n > 32767) return;
+    if (!s_hd_crc_tab[1]) hd_crc_init();       /* the id is wanted with no texture pack too (grass_masks.pak) */
     cart = hd_crc32(p, 4 + 4 * (n + 1));
+    s_hd_cart_id = cart;
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    turok_grassbake_texsets(p, rpTextureSets);  /* the mask bake names textures by set (port/host/grass_bake.c) */
+#endif
+    if (!hd_any_open()) return;
     memset(s_hd_set_rp, 0, sizeof s_hd_set_rp);
     s_hd_nsets = (int) n;
     for (s = 0; s < n; s++) {

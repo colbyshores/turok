@@ -90,10 +90,15 @@ ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_g
    "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
 ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "low", "high")) and '{"grass ' not in opts,
    "options.c: the EFFECTS row reads ground detail off / low / high")
-bake = src[src.index("#if TUROK_DEV && !defined(PLATFORM_3DS)\n/* ============================ the host bake"):]
-bake = bake[:bake.index("#endif\n")]
-ok("turokEnv(TENV_GRASS_BAKE)" in src and "fopen(path, \"wb\")" in bake and src.count("fopen(") == 3,
-   "the pack is written only by the host bake (dev builds), read once by the runtime")
+hostbake = (repo / "port/host/grass_bake.c").read_text()
+code_inc = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+ok(src.count("fopen(") == 1 and "fwrite(" not in src and "\"wb\"" in hostbake and "TENV_GRASS_BAKE" in hostbake,
+   "the module only reads grass_masks.pak (one fopen); the bake that writes it lives in port/host (dev host only)")
+ok(all(re.search(r"#if TUROK_DEV && !defined\(PLATFORM_3DS\)\s*\n[^#]*" + re.escape(h), src) for h in
+       ("turok_grassbake_section(", "turok_grassbake_texture(", "turok_grassbake_level(", "turok_grassbake_refused(")),
+   "every bake hook in the module is under TUROK_DEV && !PLATFORM_3DS")
+mk3 = (repo / "Makefile.3ds").read_text()
+ok("port/host" not in mk3, "the 3DS build never compiles port/host")
 code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
 ok(re.search(r"(?<![\w.])\d+\.\d*(?:[eE][-+]?\d+)?(?![fF\w.])", code) is None, "no double literal in 09_fxgrass.inc (9c R4)")
 
@@ -113,6 +118,8 @@ const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] = {
 };
 static void turok_fx_view_now(void) { g_turok_fx.view_valid = 1; }
 static TGfxDrawState s_fs;
+uint32_t turokHdCartId(void) { return 0xC0FFEEu; }
+static uint32_t hd_crc32(const uint8_t *p, uint32_t n) { uint32_t c = 0xFFFFFFFFu, k; while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static uint64_t s_hash[64]; static int s_nmesh = 0;
 static TGfxVtxN64 s_lastv[8192]; static uint16_t s_lasti[8192]; static int s_lastnv, s_lastni;
@@ -128,7 +135,7 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   for (i = 0; i < s_lastnv; i++) { const float p[3] = { s_lastv[i].x, s_lastv[i].y, s_lastv[i].z };
     for (k = 0; k < 3; k++) { if (p[k] < s_bmn[k]) s_bmn[k] = p[k]; if (p[k] > s_bmx[k]) s_bmx[k] = p[k]; } }
   *mn = s_bmn; *mx = s_bmx; return 1; }
-static uint8_t s_tex[2][128 * 128 * 4 * 2]; static int s_ntex, s_levels[2];
+static uint8_t s_tex[4][128 * 128 * 4 * 2]; static int s_ntex, s_levels[4];
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh;
   memcpy(s_tex[s_ntex], t, (size_t) w * h * 4); s_levels[s_ntex] = 1; return (TGfxTex) (100 + s_ntex++); }
 TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hsh) { (void) hsh;
@@ -139,7 +146,8 @@ int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig) { if (s
   if (max < 1) return 0; memcpy(box, s_wbox, sizeof s_wbox); elev[0] = s_welev; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void) t; }
 static int s_pack_present;   /* the optional mask pack: absent = today's behaviour */
-int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", "/nonexistent"); return 1; }
+static const char *s_pack_path = "/nonexistent";
+int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", s_pack_path); return 1; }
 static int s_staged; static TGfxMaterial s_staged_mat;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
@@ -363,13 +371,53 @@ int main(void) {
          "a PRIM-only combiner tints with PRIM and drops the vertex shade");
       turok_fx_grass_end_frame(); }
     g_cfg_fx_grass = 0; turok_fx_grass_end_frame(); }
+  /* ---- grass_masks.pak: the Python encoder's pack read back by the module (tools/ground/build_ground_pack.py) ---- */
+  { static const float key[3] = { 100.25f, -20.0f, 300.5f }, near_key[3] = { 100.4f, -19.9f, 300.3f };
+    const uint8_t *e; FxgInst in; int ok_m = 1, x, z;
+    s_pack_present = 1; s_pack_path = PACK_GOOD; s_gm_state = -1; s_gm_level = -1;
+    fxg_gm_load(7);
+    e = fxg_gm_find(near_key);
+    ok(s_gm_state == 1 && s_gm_nent == 2 && e != NULL, "the pack opens (cart id, table CRC) and the level's blob loads");
+    ok(e && fxg_rdf(e + 12) == 42.5f && (fxg_rd32(e + 28) & 3u) == 3u, "the entry's visible water and flags read back");
+    ok(fxg_gm_find(key) == e && !fxg_gm_find((const float[3]) { 100.25f, -20.0f, 301.0f }), "the key matches within 0.25, not beyond");
+    memset(&in, 0, sizeof in);
+    if (e) fxg_mask_attach(&in, e);
+    for (z = 0; z < 64; z++) for (x = 0; x < 64; x++) {
+      const int want = (x >= 10 && x < 30 && z >= 5 && z < 9) ? 0 : ((x == 40 && z == 40) ? 77 : 255);
+      if (s_tex[s_ntex - 1][(z * 64 + x) * 4 + 3] != want) ok_m = 0; }
+    ok(in.mask != TGFX_NULL && ok_m, "the mask decodes to the bytes the encoder was given (stored, empty and full tiles)");
+    fxg_gm_load(8);
+    ok(s_gm_nent == 0, "a level the pack does not hold has no entries");
+    fclose(s_gm_fp); s_gm_fp = NULL; free(s_gm_block); s_gm_block = NULL;
+    s_pack_path = PACK_OTHER; s_gm_state = -1;
+    fxg_gm_load(7);
+    ok(s_gm_state == 0 && s_gm_nent == 0, "a pack baked from another cart is refused (no masks, the look without the pack)");
+    s_pack_present = 0; }
   puts(fail ? "test_fx_grass(c): FAIL" : "test_fx_grass(c): PASS");
   return fail; }
 '''
 prog = prog.replace("%INC%", str(inc))
+sys.path.insert(0, str(repo / "tools/ground"))
+import build_ground_pack as GP
+def fake_pack(path, cart):
+    m = bytearray(b"\xff" * 4096)
+    for z in range(5, 9):
+        for x in range(10, 30):
+            m[z * 64 + x] = 0
+    m[40 * 64 + 40] = 77
+    inst = [dict(mn=(100.25, -20.0, 300.5), mx=(200, 0, 400), cy=-1e6, wy=42.5, x0=90.0, z0=290.0, size=128.0,
+                 nontrivial=1, mask=bytes(m)),
+            dict(mn=(500, 0, 500), mx=(600, 10, 600), cy=-1e6, wy=-1e6, x0=0, z0=0, size=1, nontrivial=0, mask=b""),
+            dict(mn=(700, 0, 700), mx=(800, 10, 800), cy=5.0, wy=6.0, x0=0, z0=0, size=1, nontrivial=0, mask=b"")]
+    pak, _, _ = GP.build([dict(level=7, inst=inst)], cart)
+    Path(path).write_bytes(pak)
+    assert GP.decode_mask(GP.encode_mask(bytes(m))) == bytes(m)
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
+    fake_pack(d + "/good.pak", 0xC0FFEE)
+    fake_pack(d + "/other.pak", 0xBADCAFE)
     r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+                        '-DPACK_GOOD="%s/good.pak"' % d, '-DPACK_OTHER="%s/other.pak"' % d,
                         "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
                        capture_output=True, text=True)
     if r.returncode:

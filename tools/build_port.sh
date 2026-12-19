@@ -83,6 +83,14 @@ for f in port/src/*.c; do
   b=$(basename "$f" .c)
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
 done
+# Host developer tools linked into a dev build only (port/host/: never in a 3DS build or a TUROK_DEV=0 build):
+# the ground-detail mask bake (port/include/turok_grassbake.h).
+if [ "${TUROK_DEV:-1}" != 0 ]; then
+  for f in port/host/*.c; do
+    b=$(basename "$f" .c)
+    $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG -DTUROK_GBI_DL=0 $DEV_D $GFX_DEF $PORT_I $WARN -c "$f" -o "$OBJ/host_$b.o"
+  done
+fi
 # turok's OWN libaudio (turoksnd/abi) — the real synth + CSP music player (M4 audio). Compiled against
 # the GAME's libaudio.h (PR before buildss) so the game + lib share one ABI; buildss only supplies em.h
 # (it exists nowhere else). All 105 TUs compile -m32.

@@ -18,6 +18,9 @@
 #include "turok_hwinstr.h"
 #include "turok_dev.h"
 #include "turok_env.h"
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+#include "turok_grassbake.h"   /* the ground-detail mask bake's tour and hooks (port/host/grass_bake.c) */
+#endif
 #include "tgfx_resid.h"
 
 #include "common/01_nearclip.inc"       /* self-test dispatch, near clip */

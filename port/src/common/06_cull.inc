@@ -257,6 +257,9 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     const float *mn, *mx;
 
     if (!g_cfg_sectcull) return 0;
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    if (turok_grassbake_touring()) return 0;   /* the mask bake's tour: every section of the grid it draws is seen */
+#endif
     if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
     return turok_native_box_culled(mn, mx, mp, st, m);
 }

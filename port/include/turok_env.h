@@ -49,7 +49,7 @@ typedef enum TurokEnvId {
     TENV_DEATHTEST,             /* TUROK_DEATHTEST: seed[,kind[,trials]]: the death-flow oracle */
     TENV_FARVIS_CENSUS,         /* TUROK_FARVIS_CENSUS: 1 = a [farvis] line per present: what in the visual frustum drew */
     TENV_FARVIS_PATH,           /* TUROK_FARVIS_PATH: "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": the render camera's path */
-    TENV_GRASS_BAKE,            /* TUROK_GRASS_BAKE: path of the grass mask pack to bake into (merged; host, fx_grass on) */
+    TENV_GRASS_BAKE,            /* TUROK_GRASS_BAKE: the ground-detail bake: tour the level, write its GRB2 file here, exit (dev host) */
     TENV_COUNT
 } TurokEnvId;
 
