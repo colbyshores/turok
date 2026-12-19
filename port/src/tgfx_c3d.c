@@ -62,6 +62,7 @@
 #include "c3d/08_draw.inc"              /* per-eye MVP, uniform and state emit, native draw arrays */
 #include "tgfx_matreg.h"                /* the plan-pool key hash, used from here on */
 #include "c3d/09_retained_material.inc" /* plan pool, retained materials, apply, mesh draw */
+#include "c3d/12_fx.inc"                /* graphics effects: the water draw and unit 1 */
 #include "c3d/10_stereo_selftest.inc"   /* lights, lookat, aspect; stereo self-test */
 #include "c3d/11_dynamic_2d.inc"        /* dynamic geometry, 2-D quads, render targets */
 

@@ -14,6 +14,7 @@ static GLuint compile(GLenum type, const char *src) {
     return s;
 }
 
+static void fx_gl_init(GLuint p);   /* gl/09_fx.inc */
 static GLuint build_program(void) {
     /* Vertex stage: when the material is LIT, a_color.rgb holds the N64 normal (int8, [-128,127])
      * and the engine-supplied light coefficients are dotted against it; otherwise a_color is the
@@ -61,6 +62,16 @@ static GLuint build_program(void) {
         "out vec2 v_uv;\n"
         "out vec4 v_color;\n"
         "out float v_fog;\n"
+        /* Water reflection (turok_fx.h seam 2; u_fxw = 1 only on a TGFX_MF_WATER draw): the world point
+         * from the clip position, the eye ray mirrored at the water and run to the sky plane, the sky
+         * texcoord there and a Fresnel weight. Per vertex, as on the PICA. */
+        "uniform int u_fxw;\n"
+        "uniform mat4 u_fxpinv;\n"
+        "uniform vec4 u_fxeye;\n"
+        "uniform vec4 u_fxsky;\n"
+        "uniform vec3 u_fxtint;\n"
+        "out vec2 v_fxuv;\n"
+        "out vec3 v_fxw;\n"
         "void main(){\n"
         /* a_color is an UNSIGNED normalized byte, but a LIT vertex stores a SIGNED int8 normal in
          * cn; reinterpret each component as int8 (>=128 -> -256). A naive *255-128 would map byte
@@ -106,6 +117,17 @@ static GLuint build_program(void) {
         "  float fg = clamp(p.z / p.w * u_fogMul + u_fogOff, 0.0, 255.0);\n"
         "  if (u_qfog == 1) fg = floor(fg);\n"
         "  v_fog = fg / 255.0;\n"
+        "  v_fxuv = vec2(0.0); v_fxw = vec3(0.0);\n"
+        "  if (u_fxw == 1) {\n"
+        "    vec4 wq = u_fxpinv * p; vec3 W = wq.xyz / wq.w;\n"
+        "    vec3 D = W - u_fxeye.xyz;\n"
+        "    float den = -D.y;\n"
+        "    float t = min((u_fxeye.w - W.y) / max(den, 1.0), 12.0);\n"
+        "    v_fxuv = (W.xz + D.xz * t) * u_fxsky.xy + u_fxsky.zw;\n"
+        "    float cv = max(den, 0.0) * inversesqrt(max(dot(D, D), 1.0e-6));\n"
+        "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
+        "    v_fxw = u_fxtint * ((0.12 + 0.88 * q) * step(0.0, den));\n"
+        "  }\n"
         "  gl_Position = p;\n"
         "}\n";
     static const char *FS =
@@ -144,6 +166,10 @@ static GLuint build_program(void) {
         "uniform vec4 u_idc;\n"
         /* u_fogvis: nonzero paints the fog factor as greyscale; the host always uploads 0. */
         "uniform int u_fogvis;\n"
+        "uniform int u_fxw;\n"
+        "uniform sampler2D u_fxtex;\n"
+        "in vec2 v_fxuv;\n"
+        "in vec3 v_fxw;\n"
         "out vec4 fragColor;\n"
         "#define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)\n"
         /* rgb selector -> vec3 (G_CCMUX_*: 0 COMBINED,1 TEXEL0,2 TEXEL1,3 PRIM,4 SHADE,5 ENV,
@@ -210,6 +236,7 @@ static GLuint build_program(void) {
         "  if (u_edge == 1) { if (c.a > u_edgeref) c.a = 1.0; else discard; }\n"
         "  if (u_amask == 1 && c.a < 8.0 / 256.0) discard;\n"
         "  if (u_alphaRef > 0.0 && c.a < u_alphaRef) discard;\n"
+        "  if (u_fxw == 1) c.rgb = min(c.rgb + texture(u_fxtex, v_fxuv).rgb * v_fxw, vec3(1.0));\n"
         "  if (u_useFog == 1) c.rgb = mix(c.rgb, u_fogColor.rgb, v_fog);\n"
         "  fragColor = c;\n"
         "}\n";
@@ -275,6 +302,7 @@ void tgfx_init(void) {
         s_u_qfog     = glGetUniformLocation(s_prog, "u_qfog");
         s_u_idc      = glGetUniformLocation(s_prog, "u_idc");
         s_u_fogvis   = glGetUniformLocation(s_prog, "u_fogvis");
+        fx_gl_init(s_prog);
     }
     s_lit_n = 0;
     s_lit_amb[0] = s_lit_amb[1] = s_lit_amb[2] = 0.0f;
