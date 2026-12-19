@@ -33,8 +33,10 @@
 #   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over,
 #                            its cinematics start once, and the fall cinematic is not seen twice
 #   farvis                   tools/farvis_monotonic.py on NEW: nothing in view vanishes mid-distance (split policy)
-#   heatcap                  tools/heat_capture_check.sh on NEW: every heat tier vs heat off at 5 lava poses keeps
-#                            framebuffer alpha, changes <= 8 % of pixels, bounded luma change (no smear/seam)
+#   heatcap                  tools/heat_capture_check.sh on NEW: every heat tier vs heat off at 8 poses (lava,
+#                            pillar torches, two low torches, an energy shot) keeps framebuffer alpha, changes <= 8 %
+#                            of pixels, bounded luma change (no smear/seam); the low-torch and shot poses must ALSO
+#                            change a minimum share of the frame (never "invisible" again)
 #   fcast                    tools/fcast_census.sh on this tree: no float->int conversion overflows (own build)
 #
 # Every gate runs. A gate that cannot run (no 3DS build, no base binary) is a FAIL, never a skip.
