@@ -37,11 +37,7 @@
 
 const TurokFxGrassDraw *g_turok_fx_grass_cur;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
-/* the host bake (below): forward declarations */
-static int  s_fxg_bake = -1;
-static void fxg_bake_mesh(TGfxMesh g, const TGfxVtxN64 *ov, const uint16_t *oi, int n);
-static void fxg_bake_draw(TGfxMesh m, const TGfxMaterial *mat, const float *mv);
-static void fxg_bake_write(void);
+#include "turok_grassbake.h"   /* the mask bake (host developer builds): port/host/grass_bake.c */
 #endif
 
 /* ============================ the grass identities ============================
@@ -123,12 +119,10 @@ static float fxg_vnoise(int x, int y, int period, uint32_t seed)
 /* Rank `n` values into alpha bytes (uniform: every value 0..255 the same number of times, ties by index): a shell's
  * reference is then exactly the share of the ground its blades leave bare, at every mip level. A counting sort on a
  * 16-bit key (no qsort: the port renames it for the game). Cold. Returns 0 when the scratch is refused. */
-static int fxg_rank(const float *v, int n, uint8_t *rgba)
+static void fxg_rank(const float *v, int n, uint8_t *rgba, uint32_t *cnt, uint16_t *key)
 {
-    uint32_t *cnt = (uint32_t *) calloc(65537, sizeof *cnt);
-    uint16_t *key = (uint16_t *) malloc((size_t) n * sizeof *key);
     int i;
-    if (!cnt || !key) { free(cnt); free(key); return 0; }
+    memset(cnt, 0, 65537 * sizeof *cnt);
     for (i = 0; i < n; i++) {
         const float x = v[i] * 50000.0f;
         key[i] = (uint16_t) (TURFX_LT(x, 0.0f) ? 0 : (TURFX_LT(65535.0f, x) ? 65535 : (int) x));
@@ -136,8 +130,6 @@ static int fxg_rank(const float *v, int n, uint8_t *rgba)
     }
     for (i = 1; i <= 65536; i++) cnt[i] += cnt[i - 1];
     for (i = 0; i < n; i++) rgba[i * 4 + 3] = (uint8_t) (((uint64_t) cnt[key[i]]++ * 256u) / (uint64_t) n);
-    free(cnt); free(key);
-    return 1;
 }
 
 /* The blade noise: 128 x 128 over FXG_NOISE_TILE world units (0.16 units a texel), five mip levels down to 8 x 8.
@@ -149,22 +141,29 @@ static int fxg_rank(const float *v, int n, uint8_t *rgba)
  *          ~0.85 x the stored range, i.e. ~1.1-1.7 x the ground's mean colour after the gain; patches and a slight
  *          yellowing at world scale.
  * Made once, uploaded as a mip chain (tgfx_tex_create_hd: RGBA8, PICA-tiled on the 3DS) so the far ground does not
- * shimmer. Cold. */
+ * shimmer. Cold: one scratch block (the heights, the levels, the 3DS's tiled chain, the rank's counters), freed at once. */
 #define FXG_NW  128
 #define FXG_NLV 5
 TGfxTex turok_fx_grass_noise_tex(void)
 {
     const void *owner = s_cur_owner;
-    float *v = NULL;
-    uint8_t *lv[FXG_NLV] = { NULL };
-    uint32_t *chain = NULL;
+    float *v;
+    uint8_t *lv[FXG_NLV], *blk;
+    uint32_t *chain, *cnt;
+    uint16_t *key;
     size_t total = 0;
     int i, l, x, y, w;
     if (s_fxg_noise != TGFX_NULL) return s_fxg_noise;
-    v = (float *) malloc(FXG_NW * FXG_NW * sizeof *v);
-    for (l = 0, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) { lv[l] = (uint8_t *) malloc((size_t) w * w * 4); total += (size_t) w * w * 4; }
-    chain = (uint32_t *) malloc(total);
-    if (!v || !chain || !lv[FXG_NLV - 1]) goto out;
+    for (l = 0, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) total += (size_t) w * w * 4;
+    /* the levels are stored back to back: on the PC they ARE the chain; the 3DS tiles them into its own copy */
+    blk = (uint8_t *) malloc(FXG_NW * FXG_NW * sizeof *v + 65537 * sizeof *cnt + FXG_NW * FXG_NW * sizeof *key + 2 * total);
+    if (!blk) return TGFX_NULL;
+    v = (float *) blk;
+    cnt = (uint32_t *) (v + FXG_NW * FXG_NW);
+    key = (uint16_t *) (cnt + 65537);
+    lv[0] = (uint8_t *) (key + FXG_NW * FXG_NW);
+    for (l = 1, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) lv[l] = lv[l - 1] + (size_t) w * w * 4;
+    chain = (uint32_t *) (lv[0] + total);
     /* level 0: the tufts */
     for (i = 0; i < FXG_NW * FXG_NW; i++) v[i] = 0.10f * (float) (fxg_hash((uint32_t) i, 7u) & 1023u) * (1.0f / 1023.0f);
     for (i = 0; i < 2600; i++) {
@@ -181,7 +180,7 @@ TGfxTex turok_fx_grass_noise_tex(void)
                 if (TURFX_LT(*pv, hv)) *pv = hv;
             }
     }
-    if (!fxg_rank(v, FXG_NW * FXG_NW, lv[0])) goto out;
+    fxg_rank(v, FXG_NW * FXG_NW, lv[0], cnt, key);
     for (y = 0; y < FXG_NW; y++)
         for (x = 0; x < FXG_NW; x++) {
             uint8_t *p = &lv[0][(y * FXG_NW + x) * 4];
@@ -206,18 +205,14 @@ TGfxTex turok_fx_grass_noise_tex(void)
                 v[y * w + x] = (float) (q[0][3] + q[1][3] + q[2][3] + q[3][3]) * (1.0f / 1020.0f)
                              + (float) (fxg_hash((uint32_t) (y * w + x), 77u + (uint32_t) l) & 63u) * (1.0f / 1.0e6f);
             }
-        if (!fxg_rank(v, w * w, lv[l])) goto out;
+        fxg_rank(v, w * w, lv[l], cnt, key);
     }
     {   TGfxHdImage im;
         uint32_t *d = chain;
         memset(&im, 0, sizeof im);
         for (l = 0, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) {
 #if defined(PLATFORM_3DS)
-            uint32_t *src = (uint32_t *) malloc((size_t) w * w * 4);
-            if (!src) goto out;
-            memcpy(src, lv[l], (size_t) w * w * 4);
-            c3d_tile_rgba8(src, d, (uint32_t) w, (uint32_t) w, (uint32_t) w, (uint32_t) w);
-            free(src);
+            c3d_tile_rgba8((const uint32_t *) lv[l], d, (uint32_t) w, (uint32_t) w, (uint32_t) w, (uint32_t) w);
 #else
             memcpy(d, lv[l], (size_t) w * w * 4);
 #endif
@@ -234,9 +229,7 @@ TGfxTex turok_fx_grass_noise_tex(void)
         s_fxg_noise = tgfx_tex_create_hd(&im, 0x66785f6772617333ULL);
         s_cur_owner = owner;
     }
-out:
-    free(v); free(chain);
-    for (l = 0; l < FXG_NLV; l++) free(lv[l]);
+    free(blk);
     return s_fxg_noise;
 }
 TGfxTex turok_fx_grass_ramp_tex(void)
@@ -334,6 +327,13 @@ static int fxg_clip(const FxgV *in, int n, FxgV *out, int axis, float k, float s
     }
     return m;
 }
+static void fxg_refused(void)
+{
+    s_fxg_refused++;
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    turok_grassbake_refused();
+#endif
+}
 static int16_t fxg_s16(float v) { return (int16_t) (v < -32767.0f ? -32767 : (v > 32767.0f ? 32767 : (int) (v < 0.0f ? v - 0.5f : v + 0.5f))); }
 static uint8_t fxg_u8(float v) { return (uint8_t) (v <= 0.0f ? 0 : (v >= 255.0f ? 255 : (int) (v + 0.5f))); }
 
@@ -358,6 +358,9 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
     int *cell = NULL;
     int nt = 0, t, k, i, n, cap, gx0, gz0, gx1, gz1, ncx, ncz, nout = 0;
     float mn[2] = { 1.0e9f, 1.0e9f }, mx[2] = { -1.0e9f, -1.0e9f }, csz = FXG_CELL;
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    if (turok_grassbake_on()) turok_grassbake_section(ground, hash, texset, v, idx, ni, fxg_floor);   /* every set */
+#endif
     if (id < 0 || ground == TGFX_NULL || !v || !idx || ni < 3) return;
     /* the set's cart address, for the texture note (a handful of sets: a linear list) */
     for (i = 0; i < s_fxg_nrp && s_fxg_rp[i] != rpset; i++) {}
@@ -396,10 +399,11 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
         cap += (x1 - x0 + 1) * (z1 - z0 + 1) * 15;
     }
     if (cap > 65535) cap = 65535;
-    ov = (TGfxVtxN64 *) malloc((size_t) cap * sizeof *ov);
-    oi = (uint16_t *) malloc((size_t) cap * sizeof *oi);
-    cell = (int *) malloc((size_t) (cap / 3 + 1) * sizeof *cell);
-    if (!ov || !oi || !cell) goto out;
+    /* one scratch block for the build (the vertices, the cells, the index list), freed when the mesh is made */
+    ov = (TGfxVtxN64 *) malloc((size_t) cap * sizeof *ov + (size_t) (cap / 3 + 1) * sizeof *cell + (size_t) cap * sizeof *oi);
+    if (!ov) return;
+    cell = (int *) (ov + cap);
+    oi = (uint16_t *) (cell + cap / 3 + 1);
     for (t = 0; t + 2 < ni; t += 3) {
         const TGfxVtxN64 *a = &v[idx[t]], *b = &v[idx[t + 1]], *c = &v[idx[t + 2]];
         int cx, cz, tx0, tx1, tz0, tz1;
@@ -452,9 +456,9 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
         gh = hash ^ 0x6772617373736831ULL;
         if (!gh) gh = 1;
         g = tgfx_mesh_create(ov, nout, oi, nout, gh);   /* under the section's owner: dies with the ground mesh */
-        if (g == TGFX_NULL) { s_fxg_refused++; goto out; }
+        if (g == TGFX_NULL) { fxg_refused(); goto out; }
         e = fxg_slot(ground, 1);
-        if (!e) { s_fxg_refused++; goto out; }
+        if (!e) { fxg_refused(); goto out; }
         memset(e, 0, sizeof *e);
         e->ground = ground; e->grass = g; e->ghash = hash; e->grhash = gh; e->id = (uint8_t) id;
         for (c = 0, n = 0; c < ncx * ncz; c++) {
@@ -477,13 +481,9 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
         }
         s_fxg_built++;
         s_fxg_tris += (unsigned) ntri;
-#if TUROK_DEV && !defined(PLATFORM_3DS)
-        if (s_fxg_bake < 0) { s_fxg_bake = turokEnv(TENV_GRASS_BAKE) != NULL; if (s_fxg_bake) atexit(fxg_bake_write); }
-        if (s_fxg_bake) fxg_bake_mesh(g, ov, oi, nout);
-#endif
     }
 out:
-    free(ov); free(oi); free(cell);
+    free(ov);
 }
 
 /* ============================ the texture note (once per texture change) ============================ */
@@ -495,6 +495,9 @@ void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap)
 {
     int i, id = -1;
     if (tex == TGFX_NULL) return;
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    turok_grassbake_texture(tex, rpset, bitmap);
+#endif
     for (i = 0; i < s_fxg_nrp; i++)
         if (s_fxg_rp[i] == rpset) { id = s_fxg_rp_id[i]; break; }
     if (id >= 0 && !(bitmap >= 0 && bitmap < 8 && (s_fxg_ids[id].bmask >> bitmap) & 1u)) id = -1;
@@ -528,6 +531,9 @@ static FxgCand s_fxg_cand[FXG_CAND_MAX];
 static int     s_fxg_ncand;
 static unsigned s_fxg_cand_drop;
 
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);
+#endif
 /* Called by the common stage for every visible staged mesh draw while fx_grass is on. */
 static __attribute__((noinline)) void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
                                                             const float *mv, int cy2)
@@ -536,8 +542,7 @@ static __attribute__((noinline)) void turok_fx_grass_collect(TGfxMesh m, const T
     FxgCand *c;
     int i, t;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
-    if (s_fxg_bake < 0) { s_fxg_bake = turokEnv(TENV_GRASS_BAKE) != NULL; if (s_fxg_bake) atexit(fxg_bake_write); }
-    if (s_fxg_bake && mat) fxg_bake_draw(m, mat, mv);
+    if (turok_grassbake_touring()) { fxg_bake_collect(m, mat, mp, mv, cy2); return; }   /* the bake's tour: every draw */
 #endif
     if (!s_fxg_map || !mat || mat->tex == TGFX_NULL) return;
     if (mat->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN | TGFX_MF_WATER)) return;
@@ -570,10 +575,10 @@ static __attribute__((noinline)) void fxg_water_update(void)
     uint32_t sig = 0;
     if (turok_fx_game_water(NULL, NULL, 0, &sig) < 0) { s_fxg_nw = -1; return; }
     if (s_fxg_nw >= 0 && sig == s_fxg_wsig) return;
-    if (!s_fxg_wbox) {
-        s_fxg_wbox = (float *) malloc(FXG_WATER_MAX * 4 * sizeof(float));
-        s_fxg_welev = (float *) malloc(FXG_WATER_MAX * sizeof(float));
-        if (!s_fxg_wbox || !s_fxg_welev) { free(s_fxg_wbox); free(s_fxg_welev); s_fxg_wbox = s_fxg_welev = NULL; return; }
+    if (!s_fxg_wbox) {   /* one block for the session: the boxes, then the heights */
+        s_fxg_wbox = (float *) malloc(FXG_WATER_MAX * 5 * sizeof(float));
+        if (!s_fxg_wbox) return;
+        s_fxg_welev = s_fxg_wbox + FXG_WATER_MAX * 4;
     }
     s_fxg_nw = turok_fx_game_water(s_fxg_wbox, s_fxg_welev, FXG_WATER_MAX, &s_fxg_wsig);
 }
@@ -605,7 +610,6 @@ typedef struct {
     uint8_t  shade;              /* the combiner reads the shade colour: the blades take the vertex colour */
     float    scale;              /* object -> world length (the chunk radius in world units) */
     TGfxTex  mask;               /* the baked mask (grass_masks.pak), TGFX_NULL without */
-    float    wx_off, wz_off;     /* the instance's world x, z offset (the mask texcoord's integer tile) */
     float    ntile[2], wy;       /* the integer noise tiles the s, t rows dropped, and the water height: the eye's row */
     float    mrow[4];            /* its texcoord from the noise position: (k, u bias, v bias, 0) */
 } FxgInst;
@@ -667,55 +671,137 @@ static void fxg_tint_key(uint8_t key[12], const FxgCand *c)
     memcpy(&key[8], c->mat.env, 4);
 }
 
-/* ============================ the baked grass masks (optional pack, cold) ============================
- * grass_masks.pak (made by the host bake below from the user's own ROM; never committed): one entry per grass
- * instance, keyed by the level's collision signature and the instance's world box corner, holding
- *   - a 64 x 64 density mask over the instance's world xz box (+ a margin): 0 under static flat objects lying on the
- *     grass (poke-through), feathered with noise toward ground that is not grass (no straight material cut), 1 else;
- *   - the VISIBLE water surface over the instance (from the water-surface draws, not the collision's region value).
- * The runtime reads the whole pack once (a missing pack = today's behaviour, unchanged) and, when an instance is first
- * seen, makes its mask texture. Nothing here runs per frame. */
-#define FXG_MASK_W   64
-#define FXG_MASK_MAGIC 0x314d5247u   /* "GRM1" */
-typedef struct {
-    uint32_t sig;                /* the level's collision signature (turok_fx_game_water) */
-    int32_t  kx, ky, kz;         /* floor of the instance's world box minimum */
-    float    x0, z0, size;       /* the mask's world square */
-    float    water_y;            /* the visible water surface over the instance */
-    uint32_t flags;              /* 1 = water_y valid, 2 = mask valid */
-    uint8_t  mask[FXG_MASK_W * FXG_MASK_W];
-} FxgPackEnt;
-static FxgPackEnt *s_fxg_pack;
-static int         s_fxg_npack = -1;    /* -1 = not looked for yet */
+/* The world box of a shell mesh under an instance's object -> world rows M (world_i = M[i*4..] . (x, y, z, 1)): the
+ * mask pack's key. One function for the run time and the bake, so both compute it the same way. 0 = no bounds. */
+static int fxg_world_box(TGfxMesh grass, const float *M, float wmn[3], float wmx[3])
+{
+    const float *mn, *mx;
+    int i, j;
+    if (!tgfx_mesh_bounds(grass, &mn, &mx)) return 0;
+    for (i = 0; i < 3; i++) {
+        float a = M[i * 4 + 3], b = M[i * 4 + 3];
+        for (j = 0; j < 3; j++) {
+            const float p = M[i * 4 + j] * mn[j], q = M[i * 4 + j] * mx[j];
+            a += TURFX_LT(p, q) ? p : q;
+            b += TURFX_LT(p, q) ? q : p;
+        }
+        wmn[i] = a; wmx[i] = b;
+    }
+    return 1;
+}
+
+/* ============================ the baked masks (grass_masks.pak: optional, cold) ============================
+ * Made at build time by tools/ground/make_ground_pack.sh from the user's own ROM (a tour of every level by the host
+ * build: port/host/grass_bake.c; never committed). One entry per grass instance whose mask is not all grass, plus
+ * every instance with visible water, keyed by the cart level and the instance's world box minimum:
+ *   - a 64 x 64 density mask over its world xz square: 0 under thin static objects and other ground lying on the grass
+ *     (poke-through), feathered with noise toward ground that is not grass (no straight material cut), 255 else;
+ *   - the VISIBLE water surface over it (the water-surface draws, not the collision's region value).
+ * Format, little endian:
+ *   header (32)  "TUROKGM2", u32 version 1, u32 cart id (CRC-32 of the cart's texture-set index, turokHdCartId),
+ *                u32 levels, u32 largest level blob, u32 CRC-32 of the level table, u32 file size
+ *   table        levels x { u32 level, offset, size, entries, CRC-32 of the blob }, ascending level
+ *   level blob   entries x { f32 min x, y, z, water y, x0, z0, size; u32 flags (1 water y valid, 2 mask), u32 mask
+ *                offset in the blob }, then the masks: 16 bytes of 2-bit tile codes (8 x 8 tiles of 8 x 8 texels,
+ *                row-major, four codes a byte, low bits first: 0 all 255, 1 all 0, 2 stored), then 64 bytes per stored
+ *                tile in code order.
+ * Run time: the level table and ONE read buffer the size of the largest level blob are one allocation, made when the
+ * pack is first needed; a level's blob is read into it when the level loads (one read per level load, CRC-checked: a
+ * short or corrupt read = no masks in that level, the look without the pack); a mask is decoded into a static buffer
+ * and made into a texture at its instance's first sight. Nothing per frame, nothing allocated per read or per mask.
+ * A pack built from another cart is refused. */
+#define FXG_MASK_W     64
+#define FXG_GM_HDR     32u
+#define FXG_GM_LEV     20u
+#define FXG_GM_ENT     36u
+#define FXG_GM_KEY_EPS 0.25f              /* the key's tolerance: the PC bake (x87) and the 3DS (VFP) round differently */
+static FILE    *s_gm_fp;
+static uint8_t *s_gm_block;               /* the level table, then the read buffer */
+static uint32_t s_gm_nlev, s_gm_maxblob;
+static int      s_gm_state = -1;          /* -1 not opened yet, 0 off, 1 open */
+static int      s_gm_level = -1, s_gm_want = -1;
+static uint32_t s_gm_nent;
+static uint8_t *s_gm_blob;
 #define FXG_RETIRE_MAX 64
 static TGfxTex  s_fxg_retire[FXG_RETIRE_MAX];
 static uint8_t  s_fxg_retire_age[FXG_RETIRE_MAX];
 static int      s_fxg_nretire;
 extern int turokFindDataFile(const char *name, char *out, size_t n);
-static void fxg_pack_load(void)
+static uint32_t fxg_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
+static float fxg_rdf(const uint8_t *p) { const uint32_t u = fxg_rd32(p); float f; memcpy(&f, &u, 4); return f; }
+static void fxg_gm_log(const char *m)
+{
+#if defined(PLATFORM_3DS)
+    extern void plat3dsBootLog(const char *); plat3dsBootLog(m);
+#else
+    fprintf(stderr, "%s\n", m);
+#endif
+}
+static void fxg_gm_open(void)
 {
     char path[512];
-    FILE *f;
-    uint32_t hdr[2] = { 0, 0 };
-    s_fxg_npack = 0;
+    uint8_t h[FXG_GM_HDR];
+    const uint32_t cart = turokHdCartId();
+    long end;
+    uint32_t n, maxblob;
+    if (s_gm_state >= 0 || !cart) return;            /* opened, refused, or the cart's id is not known yet */
+    s_gm_state = 0;
     if (!turokFindDataFile("grass_masks.pak", path, sizeof path)) return;
-    f = fopen(path, "rb");
-    if (!f) return;
-    if (fread(hdr, 4, 2, f) == 2 && hdr[0] == FXG_MASK_MAGIC && hdr[1] > 0 && hdr[1] < 65536) {
-        s_fxg_pack = (FxgPackEnt *) malloc((size_t) hdr[1] * sizeof *s_fxg_pack);
-        if (s_fxg_pack && fread(s_fxg_pack, sizeof *s_fxg_pack, hdr[1], f) == hdr[1]) s_fxg_npack = (int) hdr[1];
-        else { free(s_fxg_pack); s_fxg_pack = NULL; }   /* a short read: no pack (today's behaviour) */
-    }
-    fclose(f);
+    s_gm_fp = fopen(path, "rb");
+    if (!s_gm_fp) return;
+    if (fread(h, 1, sizeof h, s_gm_fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0 || fxg_rd32(h + 8) != 1u) goto bad;
+    if (fxg_rd32(h + 12) != cart) { fxg_gm_log("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
+    n = fxg_rd32(h + 16); maxblob = fxg_rd32(h + 20);
+    if (n == 0 || n > 256 || maxblob == 0 || maxblob > (4u << 20)) goto bad;
+    if (fseek(s_gm_fp, 0, SEEK_END) != 0 || (end = ftell(s_gm_fp)) < 0 || (uint32_t) end != fxg_rd32(h + 28)) goto bad;
+    s_gm_block = (uint8_t *) malloc(n * FXG_GM_LEV + maxblob);
+    if (!s_gm_block || fseek(s_gm_fp, (long) FXG_GM_HDR, SEEK_SET) != 0
+        || fread(s_gm_block, 1, n * FXG_GM_LEV, s_gm_fp) != n * FXG_GM_LEV
+        || hd_crc32(s_gm_block, n * FXG_GM_LEV) != fxg_rd32(h + 24)) goto bad;
+    s_gm_nlev = n; s_gm_maxblob = maxblob;
+    s_gm_blob = s_gm_block + n * FXG_GM_LEV;
+    s_gm_state = 1;
+    {   char b[128];
+        snprintf(b, sizeof b, "[ground] grass_masks.pak: %u levels, read buffer %u KB (once)", (unsigned) n,
+                 (unsigned) ((n * FXG_GM_LEV + maxblob + 1023u) >> 10));
+        fxg_gm_log(b); }
+    return;
+bad:
+    fxg_gm_log("[ground] grass_masks.pak is not a valid pack - masks off");
+off:
+    if (s_gm_fp) fclose(s_gm_fp);
+    s_gm_fp = NULL;
+    free(s_gm_block);
+    s_gm_block = NULL;
 }
-static const FxgPackEnt *fxg_pack_find(const float wmn[3])
+/* The level's blob into the read buffer (a level load: cold). No blob for the level, or a bad read = no entries. */
+static void fxg_gm_load(int level)
 {
-    const int32_t kx = (int32_t) floorf(wmn[0]), ky = (int32_t) floorf(wmn[1]), kz = (int32_t) floorf(wmn[2]);
-    int i;
-    if (s_fxg_npack < 0) fxg_pack_load();
-    for (i = 0; i < s_fxg_npack; i++) {
-        const FxgPackEnt *e = &s_fxg_pack[i];
-        if (e->sig == s_fxg_wsig && e->kx == kx && e->ky == ky && e->kz == kz) return e;
+    uint32_t i;
+    s_gm_level = level; s_gm_nent = 0;
+    fxg_gm_open();
+    if (s_gm_state != 1) { if (s_gm_state < 0) s_gm_level = -1; return; }   /* the cart id comes later: retry then */
+    for (i = 0; i < s_gm_nlev; i++) {
+        const uint8_t *t = s_gm_block + i * FXG_GM_LEV;
+        const uint32_t off = fxg_rd32(t + 4), size = fxg_rd32(t + 8), cnt = fxg_rd32(t + 12);
+        if ((int) fxg_rd32(t) != level) continue;
+        if (size > s_gm_maxblob || cnt * FXG_GM_ENT > size || fseek(s_gm_fp, (long) off, SEEK_SET) != 0
+            || fread(s_gm_blob, 1, size, s_gm_fp) != size || hd_crc32(s_gm_blob, size) != fxg_rd32(t + 16)) {
+            fxg_gm_log("[ground] grass_masks.pak: a short or corrupt read - no masks in this level");
+            return;
+        }
+        s_gm_nent = cnt;
+        return;
+    }
+}
+/* The entry of the instance whose shell mesh's world box starts at wmn, NULL without. */
+static const uint8_t *fxg_gm_find(const float wmn[3])
+{
+    uint32_t i;
+    for (i = 0; i < s_gm_nent; i++) {
+        const uint8_t *e = s_gm_blob + i * FXG_GM_ENT;
+        if (fabsf(fxg_rdf(e) - wmn[0]) <= FXG_GM_KEY_EPS && fabsf(fxg_rdf(e + 4) - wmn[1]) <= FXG_GM_KEY_EPS
+            && fabsf(fxg_rdf(e + 8) - wmn[2]) <= FXG_GM_KEY_EPS) return e;
     }
     return NULL;
 }
@@ -725,242 +811,94 @@ static void fxg_retire(TGfxTex t)
     if (s_fxg_nretire < FXG_RETIRE_MAX) { s_fxg_retire[s_fxg_nretire] = t; s_fxg_retire_age[s_fxg_nretire++] = 0; }
     else tgfx_tex_release(t);   /* full (never at 64 instances a level): release now, a queued draw samples nothing */
 }
-static void fxg_mask_attach(FxgInst *in, const FxgPackEnt *pe)
+/* An entry's mask, decoded into a static buffer and made into the instance's texture (its first sight: cold). */
+static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
 {
-    static uint8_t rgba[FXG_MASK_W * FXG_MASK_W * 4];
+    static uint8_t m[FXG_MASK_W * FXG_MASK_W], rgba[FXG_MASK_W * FXG_MASK_W * 4];
     const void *owner = s_cur_owner;
-    const float k = FXG_NOISE_TILE / pe->size;
+    const uint32_t off = fxg_rd32(e + 32);
+    const float x0 = fxg_rdf(e + 16), z0 = fxg_rdf(e + 20), size = fxg_rdf(e + 24), k = FXG_NOISE_TILE / size;
+    const uint8_t *codes, *raw;
+    uint32_t tile, used = 0;
     int i;
-    for (i = 0; i < FXG_MASK_W * FXG_MASK_W; i++)
-        rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = rgba[i * 4 + 3] = pe->mask[i];
+    if (off + 16u > s_gm_maxblob || !(size > 1.0f)) return;
+    codes = s_gm_blob + off;
+    raw = codes + 16;
+    for (tile = 0; tile < 64u; tile++) {
+        const uint32_t c = (codes[tile >> 2] >> ((tile & 3u) * 2u)) & 3u;
+        const uint32_t tx = (tile & 7u) * 8u, tz = (tile >> 3) * 8u;
+        uint32_t y;
+        if (c == 2u && off + 16u + (used + 1u) * 64u > s_gm_maxblob) return;
+        for (y = 0; y < 8u; y++) {
+            uint8_t *row = &m[(tz + y) * FXG_MASK_W + tx];
+            if (c == 2u) memcpy(row, raw + used * 64u + y * 8u, 8);
+            else memset(row, c == 1u ? 0 : 255, 8);
+        }
+        used += c == 2u;
+    }
+    for (i = 0; i < FXG_MASK_W * FXG_MASK_W; i++) rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = rgba[i * 4 + 3] = m[i];
     s_cur_owner = NULL;
     in->mask = tgfx_tex_create(FXG_MASK_W, FXG_MASK_W, TGFX_TF_RGBA32, rgba,
-                               0x67726d0000000000ULL ^ ((uint64_t) pe->sig << 20) ^ ((uint64_t) (uint32_t) pe->kx << 8)
-                               ^ (uint64_t) (uint32_t) pe->kz ^ ((uint64_t) (uint32_t) pe->ky << 40));
+                               0x67726d3200000000ULL ^ ((uint64_t) (uint32_t) s_gm_level << 24) ^ (uint64_t) off);
     s_cur_owner = owner;
     /* mask u = (world x - x0) / size = s * k + ((world x - x0 - s * TILE) / size), the integer tile the noise row
-     * dropped put back: world x = (s + n) * TILE with n = floor(row offset / TILE) */
+     * dropped put back: world x = (s + n) * TILE with n = the instance's ntile */
     in->mrow[0] = k;
-    in->mrow[1] = (floorf(in->wx_off / FXG_NOISE_TILE) * FXG_NOISE_TILE - pe->x0) / pe->size;
-    in->mrow[2] = (floorf(in->wz_off / FXG_NOISE_TILE) * FXG_NOISE_TILE - pe->z0) / pe->size;
+    in->mrow[1] = (in->ntile[0] * FXG_NOISE_TILE - x0) / size;
+    in->mrow[2] = (in->ntile[1] * FXG_NOISE_TILE - z0) / size;
     in->mrow[3] = 0.0f;
 }
 
-
+/* The level being loaded (turok_sunlight_level, CScene__LevelInfoReceived: cold). The instance cache is flushed (its
+ * water and masks belong to the old level), and the level's mask blob is read while the ground detail is on (else at
+ * its first staged frame). A respawn or a reload of the same level keeps everything. */
+static int s_fxg_level = -1;
+void turok_fx_grass_level(int level)
+{
+    int i;
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    turok_grassbake_level(level);
+#endif
+    if (level == s_fxg_level) return;
+    s_fxg_level = level;
+    for (i = 0; i < FXG_INST_N; i++) {
+        fxg_retire(s_fxg_inst[i].mask);
+        memset(&s_fxg_inst[i], 0, sizeof s_fxg_inst[i]);
+    }
+    s_gm_want = level;
+    if (g_cfg_fx_grass) fxg_gm_load(level);
+}
 
 #if TUROK_DEV && !defined(PLATFORM_3DS)
-/* ============================ the host bake (TUROK_GRASS_BAKE=<pack>, dev builds only) ============================
- * Run the host build with fx_grass and fx_water on and the camera over the grass (warps, TUROK_FARVIS_PATH). It
- * records, per level (collision signature): every grass instance seen (its world floor triangles from the shell mesh),
- * every visible water-surface draw (the water classifier's flat translucent sections), and every thin static draw
- * (a slab, a plate, a log lying on the ground). At exit it makes each instance's mask and visible water height, prints
- * where the visible water and the collision disagree, and merges the entries into the pack. Nothing of this exists in
- * a release or 3DS build, and the game is only peeked as usual. */
-typedef struct { TGfxMesh grass; float *xyz; int nv; } FxgBkMesh;
-typedef struct { uint32_t sig; float mn[3], mx[3], cy; float *tri; int nt; } FxgBkInst;
-typedef struct { uint32_t sig; float mn[3], mx[3]; } FxgBkBox;
-static FxgBkMesh *s_bk_mesh; static int s_bk_nmesh, s_bk_cmesh;
-static FxgBkInst *s_bk_inst; static int s_bk_ninst, s_bk_cinst;
-static FxgBkBox  *s_bk_obj;  static int s_bk_nobj,  s_bk_cobj;
-static FxgBkBox  *s_bk_wat;  static int s_bk_nwat,  s_bk_cwat;
-static FxgBkBox  *s_bk_gnd;  static int s_bk_ngnd,  s_bk_cgnd;   /* other flat ground draws (what grass borders on) */
-#define FXG_GROW(arr, n, cap) do { if ((n) == (cap)) { (cap) = (cap) ? (cap) * 2 : 64; (arr) = realloc((arr), (size_t) (cap) * sizeof *(arr)); } } while (0)
-
-static void fxg_bake_mesh(TGfxMesh g, const TGfxVtxN64 *ov, const uint16_t *oi, int n)
+/* The bake's tour (turok_grassbake_touring): every staged world draw, culled or not, goes to the bake with what the
+ * grass collect makes of it; a grass identity's instance goes with its runtime key (fxg_world_box: the same function
+ * fxg_instance keys the pack with) and the collision's water under it. No candidate list, no cap. */
+static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2)
 {
-    FxgBkMesh *m;
-    int i;
-    for (i = 0; i < s_bk_nmesh; i++) if (s_bk_mesh[i].grass == g) return;
-    FXG_GROW(s_bk_mesh, s_bk_nmesh, s_bk_cmesh);
-    m = &s_bk_mesh[s_bk_nmesh++];
-    m->grass = g; m->nv = n;
-    m->xyz = (float *) malloc((size_t) n * 3 * sizeof(float));
-    for (i = 0; i < n; i++) { m->xyz[i * 3] = ov[oi[i]].x; m->xyz[i * 3 + 1] = ov[oi[i]].y; m->xyz[i * 3 + 2] = ov[oi[i]].z; }
-}
-
-static void fxg_bake_box(FxgBkBox **arr, int *n, int *cap, const float mn[3], const float mx[3])
-{
-    int i, k;
-    for (i = 0; i < *n; i++) {   /* the same draw seen again (every frame) */
-        const FxgBkBox *b = &(*arr)[i];
-        if (b->sig != s_fxg_wsig) continue;
-        for (k = 0; k < 3 && fabsf(b->mn[k] - mn[k]) < 0.5f && fabsf(b->mx[k] - mx[k]) < 0.5f; k++) {}
-        if (k == 3) return;
-    }
-    if (*n == *cap) { *cap = *cap ? *cap * 2 : 256; *arr = (FxgBkBox *) realloc(*arr, (size_t) *cap * sizeof **arr); }
-    (*arr)[*n].sig = s_fxg_wsig;
-    memcpy((*arr)[*n].mn, mn, sizeof (*arr)[*n].mn); memcpy((*arr)[*n].mx, mx, sizeof (*arr)[*n].mx);
-    (*n)++;
-}
-
-/* Every visible staged mesh draw while baking: a water surface, or a thin object lying on something. */
-static void fxg_bake_draw(TGfxMesh m, const TGfxMaterial *mat, const float *mv)
-{
-    const float *mn, *mx;
-    float a[3], b[3];
-    int i, j;
-    if (s_fxg_nw < 0 || !tgfx_mesh_bounds(m, &mn, &mx)) return;
+    const FxgMesh *e;
+    float rows[12], wmn[3], wmx[3];
+    int i, t, kind = 0, set = -1, bmp = -1;
+    (void) mp; (void) cy2;
+    if (!mat) return;
     for (i = 0; i < 3; i++) {
-        a[i] = b[i] = mv[12 + i];
-        for (j = 0; j < 3; j++) { const float p = mv[j * 4 + i] * mn[j], q = mv[j * 4 + i] * mx[j]; a[i] += p < q ? p : q; b[i] += p < q ? q : p; }
+        rows[i * 4 + 0] = mv[0 * 4 + i]; rows[i * 4 + 1] = mv[1 * 4 + i];
+        rows[i * 4 + 2] = mv[2 * 4 + i]; rows[i * 4 + 3] = mv[3 * 4 + i];
     }
-    if (mat->key.flags & TGFX_MF_WATER) { fxg_bake_box(&s_bk_wat, &s_bk_nwat, &s_bk_cwat, a, b); return; }
-    if (fxg_slot(m, 0)) return;                                    /* a grass ground itself */
-    if (b[1] - a[1] < 40.0f && b[0] - a[0] > 3.0f && b[2] - a[2] > 3.0f)  /* ground that is not grass (dirt, stone) */
-        fxg_bake_box(&s_bk_gnd, &s_bk_ngnd, &s_bk_cgnd, a, b);
-    if (b[1] - a[1] < 10.0f && b[0] - a[0] < 150.0f && b[2] - a[2] < 150.0f && b[0] - a[0] > 3.0f && b[2] - a[2] > 3.0f)
-        fxg_bake_box(&s_bk_obj, &s_bk_nobj, &s_bk_cobj, a, b);
-}
-
-static void fxg_bake_instance(const FxgCand *c, const float wmn[3], const float wmx[3], float collision_y)
-{
-    FxgBkInst *in;
-    const FxgBkMesh *bm = NULL;
-    int i, k;
-    for (i = 0; i < s_bk_ninst; i++)
-        if (s_bk_inst[i].sig == s_fxg_wsig && fabsf(s_bk_inst[i].mn[0] - wmn[0]) < 0.5f && fabsf(s_bk_inst[i].mn[1] - wmn[1]) < 0.5f
-            && fabsf(s_bk_inst[i].mn[2] - wmn[2]) < 0.5f) return;
-    for (i = 0; i < s_bk_nmesh; i++) if (s_bk_mesh[i].grass == c->e->grass) { bm = &s_bk_mesh[i]; break; }
-    if (!bm) return;
-    FXG_GROW(s_bk_inst, s_bk_ninst, s_bk_cinst);
-    in = &s_bk_inst[s_bk_ninst++];
-    in->sig = s_fxg_wsig; memcpy(in->mn, wmn, sizeof in->mn); memcpy(in->mx, wmx, sizeof in->mx); in->cy = collision_y;
-    in->nt = bm->nv / 3;
-    in->tri = (float *) malloc((size_t) bm->nv * 3 * sizeof(float));
-    for (i = 0; i < bm->nv; i++)
-        for (k = 0; k < 3; k++)
-            in->tri[i * 3 + k] = c->mv[k * 4] * bm->xyz[i * 3] + c->mv[k * 4 + 1] * bm->xyz[i * 3 + 1]
-                               + c->mv[k * 4 + 2] * bm->xyz[i * 3 + 2] + c->mv[k * 4 + 3];
-}
-
-/* The floor height at (x, z) if a grass triangle of this level covers it (1), else 0. */
-static int fxg_bake_floor(uint32_t sig, float x, float z, float *h)
-{
-    int i, t;
-    for (i = 0; i < s_bk_ninst; i++) {
-        const FxgBkInst *in = &s_bk_inst[i];
-        if (in->sig != sig || x < in->mn[0] - 1.0f || x > in->mx[0] + 1.0f || z < in->mn[2] - 1.0f || z > in->mx[2] + 1.0f) continue;
-        for (t = 0; t < in->nt; t++) {
-            const float *A = &in->tri[t * 9], *B = A + 3, *C = A + 6;
-            const float d = (B[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (B[2] - A[2]);
-            float u, v;
-            if (fabsf(d) < 1e-6f) continue;
-            u = ((x - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (z - A[2])) / d;
-            v = ((B[0] - A[0]) * (z - A[2]) - (x - A[0]) * (B[2] - A[2])) / d;
-            if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
-            *h = A[1] + u * (B[1] - A[1]) + v * (C[1] - A[1]);
-            return 1;
-        }
+    e = s_fxg_map ? fxg_slot(m, 0) : NULL;
+    if (e && e->grass != TGFX_NULL && tgfx_mesh_hash(m) == e->ghash && tgfx_mesh_hash(e->grass) == e->grhash
+        && mat->tex != TGFX_NULL && !(mat->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN | TGFX_MF_WATER))) {
+        for (t = 0; t < s_fxg_ntex && s_fxg_tex[t] != mat->tex; t++) {}
+        if (t < s_fxg_ntex && s_fxg_tex_id[t] == e->id) { kind = 1; bmp = s_fxg_tex_bmp[t]; }
+        else if (turok_grassbake_texture_identity(mat->tex, &set, &bmp) && set == s_fxg_ids[e->id].set)
+            kind = (bmp >= 0 && bmp < 8 && ((s_fxg_ids[e->id].bmask >> bmp) & 1u)) ? 3 : 2;   /* 3: grass, yet untagged */
+        else
+            kind = turok_grassbake_texture_identity(mat->tex, &set, &bmp) ? 2 : 3;
     }
-    return 0;
-}
-
-static void fxg_bake_write(void)
-{
-    const char *path = turokEnv(TENV_GRASS_BAKE);
-    FxgPackEnt *all = NULL, *e;
-    uint32_t n = 0, hdr[2];
-    int i, x, z, nnew = 0, nwm = 0;
-    FILE *f;
-    if (!path || !s_bk_ninst) return;
-    f = fopen(path, "rb");   /* merge with what earlier runs baked */
-    if (f) {
-        if (fread(hdr, 4, 2, f) == 2 && hdr[0] == FXG_MASK_MAGIC && hdr[1] < 65536) {
-            all = (FxgPackEnt *) malloc((size_t) (hdr[1] + (uint32_t) s_bk_ninst) * sizeof *all);
-            if (all && fread(all, sizeof *all, hdr[1], f) == hdr[1]) n = hdr[1];
-        }
-        fclose(f);
+    turok_grassbake_draw(m, mat, rows, kind);
+    if (kind == 1 && fxg_world_box(e->grass, rows, wmn, wmx)) {
+        if (s_fxg_nw < 0) fxg_water_update();
+        turok_grassbake_instance(wmn, wmx, fxg_water_y(wmn, wmx), m, rows, s_fxg_ids[e->id].set, bmp);
     }
-    if (!all) all = (FxgPackEnt *) malloc((size_t) s_bk_ninst * sizeof *all);
-    for (i = 0; i < s_bk_ninst; i++) {
-        const FxgBkInst *in = &s_bk_inst[i];
-        const float cx = 0.5f * (in->mn[0] + in->mx[0]), cz = 0.5f * (in->mn[2] + in->mx[2]);
-        const float size = (in->mx[0] - in->mn[0] > in->mx[2] - in->mn[2] ? in->mx[0] - in->mn[0] : in->mx[2] - in->mn[2]) + 16.0f;
-        const float cell = size / FXG_MASK_W;
-        static uint8_t grass[FXG_MASK_W * FXG_MASK_W];
-        static float hgt[FXG_MASK_W * FXG_MASK_W];
-        FxgPackEnt tmp;
-        float wy = -1.0e6f;
-        int k, w, found;
-        memset(&tmp, 0, sizeof tmp);
-        tmp.sig = in->sig;
-        tmp.kx = (int32_t) floorf(in->mn[0]); tmp.ky = (int32_t) floorf(in->mn[1]); tmp.kz = (int32_t) floorf(in->mn[2]);
-        tmp.x0 = cx - 0.5f * size; tmp.z0 = cz - 0.5f * size; tmp.size = size;
-        /* the visible water over the instance: the highest water-surface draw meeting its box, at most 60 above */
-        for (w = 0; w < s_bk_nwat; w++) {
-            const FxgBkBox *b = &s_bk_wat[w];
-            const float y = 0.5f * (b->mn[1] + b->mx[1]);
-            if (b->sig != in->sig || b->mx[0] < in->mn[0] || b->mn[0] > in->mx[0] || b->mx[2] < in->mn[2] || b->mn[2] > in->mx[2]) continue;
-            if (y < in->mn[1] - 60.0f || y > in->mx[1] + 60.0f) continue;
-            if (y > wy) wy = y;
-        }
-        if (wy > -1.0e5f) { tmp.water_y = wy; tmp.flags |= 1u; }
-        if ((wy > -1.0e5f) != (in->cy > -1.0e5f) || ((tmp.flags & 1u) && fabsf(wy - in->cy) > 1.0f)) {
-            nwm++;
-            fprintf(stderr, "[grassbake] water mismatch level=%08x box=%.0f,%.0f,%.0f..%.0f,%.0f,%.0f collision=%s%.1f visible=%s%.1f\n",
-                    in->sig, in->mn[0], in->mn[1], in->mn[2], in->mx[0], in->mx[1], in->mx[2],
-                    in->cy > -1.0e5f ? "" : "none ", in->cy > -1.0e5f ? in->cy : 0.0f, wy > -1.0e5f ? "" : "none ", wy > -1.0e5f ? wy : 0.0f);
-        }
-        /* the grass coverage and floor height per texel */
-        for (z = 0; z < FXG_MASK_W; z++)
-            for (x = 0; x < FXG_MASK_W; x++) {
-                float h = 0.0f;
-                const float px = tmp.x0 + (x + 0.5f) * cell, pz = tmp.z0 + (z + 0.5f) * cell;
-                int gi, other = 0;
-                grass[z * FXG_MASK_W + x] = (uint8_t) fxg_bake_floor(in->sig, px, pz, &h);
-                hgt[z * FXG_MASK_W + x] = h;
-                /* not grass AND known other ground: a material border; unknown (not seen by this bake) counts as grass,
-                 * so a seam with an unbaked grass neighbour is not thinned */
-                if (!grass[z * FXG_MASK_W + x]) {
-                    for (gi = 0; gi < s_bk_ngnd && !other; gi++) {
-                        const FxgBkBox *b = &s_bk_gnd[gi];
-                        other = b->sig == in->sig && px >= b->mn[0] && px <= b->mx[0] && pz >= b->mn[2] && pz <= b->mx[2];
-                    }
-                    if (!other) grass[z * FXG_MASK_W + x] = 2;   /* unknown: grass for the feather, no shells there anyway */
-                }
-            }
-        for (z = 0; z < FXG_MASK_W; z++)
-            for (x = 0; x < FXG_MASK_W; x++) {
-                const int ix = z * FXG_MASK_W + x;
-                const float wxp = tmp.x0 + (x + 0.5f) * cell, wzp = tmp.z0 + (z + 0.5f) * cell;
-                float d = 4.0f, m;
-                int dx, dz, o;
-                if (grass[ix] != 1) { tmp.mask[ix] = grass[ix] ? 255 : 0; continue; }
-                /* the distance (texels) to ground that is not grass: a feathered, noisy border */
-                for (dz = -4; dz <= 4; dz++)
-                    for (dx = -4; dx <= 4; dx++) {
-                        const int xx = x + dx, zz = z + dz;
-                        float r;
-                        if (xx < 0 || zz < 0 || xx >= FXG_MASK_W || zz >= FXG_MASK_W) continue;
-                        if (grass[zz * FXG_MASK_W + xx]) continue;   /* grass or unknown */
-                        r = sqrtf((float) (dx * dx + dz * dz));
-                        if (r < d) d = r;
-                    }
-                m = (d - 1.0f) / 2.5f + 0.45f * ((float) (fxg_hash((uint32_t) (wxp * 0.5f) & 1023u, (uint32_t) (wzp * 0.5f) & 1023u) & 255u) / 255.0f - 0.5f);
-                m = m < 0.0f ? 0.0f : (m > 1.0f ? 1.0f : m);
-                /* poke-through: under a thin static object whose top is above the floor and whose bottom is in shell reach */
-                for (o = 0; o < s_bk_nobj; o++) {
-                    const FxgBkBox *b = &s_bk_obj[o];
-                    if (b->sig != in->sig || wxp < b->mn[0] - 1.5f || wxp > b->mx[0] + 1.5f || wzp < b->mn[2] - 1.5f || wzp > b->mx[2] + 1.5f) continue;
-                    if (b->mx[1] > hgt[ix] + 0.5f && b->mn[1] < hgt[ix] + 9.0f) { m = 0.0f; break; }
-                }
-                tmp.mask[ix] = (uint8_t) (m * 255.0f + 0.5f);
-            }
-        tmp.flags |= 2u;
-        found = 0;
-        for (k = 0; k < (int) n; k++)
-            if (all[k].sig == tmp.sig && all[k].kx == tmp.kx && all[k].ky == tmp.ky && all[k].kz == tmp.kz) { all[k] = tmp; found = 1; break; }
-        if (!found) { all[n++] = tmp; nnew++; }
-    }
-    f = fopen(path, "wb");
-    if (!f) return;
-    hdr[0] = FXG_MASK_MAGIC; hdr[1] = n;
-    e = all;
-    if (fwrite(hdr, 4, 2, f) != 2 || fwrite(e, sizeof *e, n, f) != n) fprintf(stderr, "[grassbake] write FAILED: %s\n", path);
-    fclose(f);
-    fprintf(stderr, "[grassbake] %d instances (%d new, %u in the pack), %d thin objects, %d water surfaces, %d water mismatches -> %s\n",
-            s_bk_ninst, nnew, n, s_bk_nobj, s_bk_nwat, nwm, path);
-    free(all);
 }
 #endif
 
@@ -968,7 +906,7 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
 {
     const uint32_t key = fxg_mv_key(c->mv);
     FxgInst *in = NULL;
-    const float *mn, *mx, *M = c->mv;
+    const float *M = c->mv;
     float wmn[3], wmx[3], inv[9], det, wy;
     int i, j, old = 0;
     uint8_t tk[12];
@@ -984,24 +922,11 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
     }
     in = &s_fxg_inst[old];
     fxg_retire(in->mask);
-    in->mask = TGFX_NULL;
-    in->grass = c->e->grass; in->key = key; in->seen = s_fxg_frame;
-    /* the world box of the shell mesh, and the water under it */
-    if (!tgfx_mesh_bounds(c->e->grass, &mn, &mx)) return NULL;
-    for (i = 0; i < 3; i++) {
-        float a = M[i * 4 + 3], b = M[i * 4 + 3];
-        for (j = 0; j < 3; j++) {
-            const float p = M[i * 4 + j] * mn[j], q = M[i * 4 + j] * mx[j];
-            a += TURFX_LT(p, q) ? p : q;
-            b += TURFX_LT(p, q) ? q : p;
-        }
-        wmn[i] = a; wmx[i] = b;
-    }
+    memset(in, 0, sizeof *in);        /* keyed only once complete: a failed build below leaves a free slot */
+    in->seen = s_fxg_frame;
+    /* the world box of the shell mesh (the mask pack's key), and the water under it */
+    if (!fxg_world_box(c->e->grass, M, wmn, wmx)) return NULL;
     wy = fxg_water_y(wmn, wmx);
-#if TUROK_DEV && !defined(PLATFORM_3DS)
-    if (s_fxg_bake < 0) s_fxg_bake = turokEnv(TENV_GRASS_BAKE) != NULL;
-    if (s_fxg_bake) fxg_bake_instance(c, wmn, wmx, wy);
-#endif
     /* world up and the sway direction in object space: the inverse of the instance's 3x3 (rows M) */
     inv[0] = M[5] * M[10] - M[6] * M[9];  inv[1] = M[2] * M[9] - M[1] * M[10]; inv[2] = M[1] * M[6] - M[2] * M[5];
     inv[3] = M[6] * M[8] - M[4] * M[10];  inv[4] = M[0] * M[10] - M[2] * M[8]; inv[5] = M[2] * M[4] - M[0] * M[6];
@@ -1020,15 +945,14 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
         in->fx[3][j] = M[2 * 4 + j] * (1.0f / FXG_NOISE_TILE);
         in->fx[4][j] = M[1 * 4 + j];
     }
-    in->wx_off = M[3]; in->wz_off = M[11];
     in->ntile[0] = floorf(in->fx[2][3]);
     in->ntile[1] = floorf(in->fx[3][3]);
     in->fx[2][3] -= in->ntile[0];
     in->fx[3][3] -= in->ntile[1];
     {   /* the pack: the visible water instead of the collision's, and the mask */
-        const FxgPackEnt *pe = fxg_pack_find(wmn);
-        if (pe && (pe->flags & 1u)) wy = pe->water_y;
-        if (pe && (pe->flags & 2u)) fxg_mask_attach(in, pe);
+        const uint8_t *pe = fxg_gm_find(wmn);
+        if (pe && (fxg_rd32(pe + 28) & 1u)) wy = fxg_rdf(pe + 12);
+        if (pe && (fxg_rd32(pe + 28) & 2u)) fxg_mask_attach(in, pe);
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
     in->wy = wy;
@@ -1046,6 +970,7 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
     }
     memcpy(in->tkey, tk, sizeof tk);
     fxg_tint(in, c);
+    in->grass = c->e->grass; in->key = key;
     return in;
 }
 
@@ -1078,6 +1003,7 @@ void turok_fx_stage_grass(void)
     float phase = 0.0f;
     int ci;
     if (!g_cfg_fx_grass) return;
+    if (s_gm_want != s_gm_level && s_gm_want >= 0) fxg_gm_load(s_gm_want);   /* turned on mid-level (once) */
     if (!(s_fxg_frame & 31u) || s_fxg_nw < 0) fxg_water_update();
     if (!s_fxg_ncand) return;
     if (turok_fx_grass_noise_tex() == TGFX_NULL || turok_fx_grass_ramp_tex() == TGFX_NULL) return;

@@ -27,6 +27,9 @@ void    turokHdSetEnabled(int on);
 
 /* scene.c, when the cart's texture-set index arrives: learn which ROM address is which set. */
 void    turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSets);
+/* The running cart's id: the CRC-32 of its texture-set index (what every pack built from a ROM records and is checked
+ * against), 0 until turokHdRegisterTextureSets has seen the index. Known whether or not a texture pack is installed. */
+uint32_t turokHdCartId(void);
 
 /* textload.c: the HD image for this identity, or TGFX_NULL to decode the N64 texture. Creates or adopts
  * the GPU image under the caller's owner scope (tgfx_owner_begin), like tgfx_tex_create. */

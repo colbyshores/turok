@@ -4503,6 +4503,64 @@ static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSo
 	return 1;
 }
 
+#include "turok_grassbake.h"
+#ifdef TUROK_GRASSBAKE_HOST
+/* The ground-detail mask bake's tour (port/host/grass_bake.c, TUROK_GRASS_BAKE; host developer builds only): instead of
+ * the view, ONE grid section of the level per frame or few, every static instance in it drawn whatever the camera,
+ * its active flags or the section cull say (the cull steps aside while touring), so the bake sees the whole level.
+ * Simple instances are not drawn (their draw advances them). 1 = the tour drew this frame's environment. */
+static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
+{
+	CBoundsRect				all;
+	CGameGridBounds		**pGrids, *pBounds;
+	int						*indices, nGrids, g, c, nStat, nDrawn = 0;
+	CIndexedSet				isGridSections, isGridSection;
+	CUnindexedSet			usStatic;
+	ROMAddress				*rpAddr;
+	DWORD						size;
+	CGameStaticInstance	*statics;
+
+	all.m_MinX = all.m_MinZ = -1.0e9f;
+	all.m_MaxX = all.m_MaxZ = 1.0e9f;
+	CScene__GetGridSections(pThis, &all, &pGrids, &indices, &nGrids);
+	g = turok_grassbake_tour_grid(nGrids, pThis->m_nLevel);
+	if (g < 0)
+		return 0;
+	pThis->m_nTransparentInstances = 0;
+	pBounds = pGrids[g];
+	CIndexedSet__ConstructFromRawData(&isGridSections, CCacheEntry__GetData(pThis->m_pceGridSectionsIndex), FALSE);
+	rpAddr = CIndexedSet__GetROMAddressAndSize(&isGridSections, pThis->m_rpGridSectionsAddress, indices[g], &size);
+	pBounds->m_pceGridSection = NULL;
+	CCartCache__RequestBlock(&pThis->m_Cache, pThis, (pfnCACHENOTIFY) CScene__DecompressGridSection, NULL,
+									 &pBounds->m_pceGridSection, rpAddr, size, "Grid Section");
+	nStat = -1;
+	if (pBounds->m_pceGridSection)
+	{
+		CIndexedSet__ConstructFromRawData(&isGridSection, CCacheEntry__GetData(pBounds->m_pceGridSection), FALSE);
+		nStat = 0;
+		if (CIndexedSet__GetBlockCount(&isGridSection))
+		{
+			CUnindexedSet__ConstructFromRawData(&usStatic, CIndexedSet__GetBlock(&isGridSection, 0), FALSE);
+			statics = CUnindexedSet__GetBasePtr(&usStatic);
+			nStat = CUnindexedSet__GetBlockCount(&usStatic);
+			turok_grassbake_static(1);
+			for (c = 0; c < nStat; c++)
+			{
+				CGameStaticInstance__Draw(&statics[c], ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+				if (CGeometry__GetCacheEntry(&statics[c].m_Geometry))
+					nDrawn++;
+			}
+			turok_grassbake_static(0);
+			CUnindexedSet__Destruct(&usStatic);
+		}
+		CIndexedSet__Destruct(&isGridSection);
+	}
+	CIndexedSet__Destruct(&isGridSections);
+	turok_grassbake_tour_report(g, nStat < 0 ? 1 : nStat, nStat < 0 ? 0 : nDrawn);
+	return 1;
+}
+#endif
+
 void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 {
 	CUnindexedSet			usStaticInstances,
@@ -4528,6 +4586,10 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	int						nSortCap;
 	CEngineApp				*pApp;
 
+#ifdef TUROK_GRASSBAKE_HOST
+	if (turok_grassbake_on() && CScene__GrassBakeTour(pThis, ppDLP))
+		return;
+#endif
 	pThis->m_nTransparentInstances = 0;
 #ifdef PLATFORM_PORT
 	s_nFarT = s_nFarTCand[0] = s_nFarTCand[1] = 0;

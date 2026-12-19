@@ -236,6 +236,9 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
 /* textload.c, when the engine publishes a texture for (set address, bitmap): tag the handle when it is a grass
  * identity. Called once per texture change, not per draw. */
 void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap);
+/* The level being loaded (09_sunlight.inc's turok_sunlight_level, called from CScene__LevelInfoReceived): the grass
+ * flushes its per-instance cache and reads the level's baked masks (grass_masks.pak) while it is on. */
+void turok_fx_grass_level(int level);
 /* scene.c, after CScene__DrawEnvironment: stage the frame's grass (one record per grass section in range), so the
  * shells draw after the opaque ground and before the actors and the translucent water. */
 void turok_fx_stage_grass(void);
