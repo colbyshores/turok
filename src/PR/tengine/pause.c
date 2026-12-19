@@ -163,10 +163,9 @@ static char	text_areyousure[] = {0x6D, 0x72, 0x57, 0x4D, 0x7A, 0x57, 0x80, 0x4E,
 
 #ifdef PLATFORM_PORT
 static char	text_quit[] = {"quit game"} ;		// PC: quit to desktop; 3DS: quit to HOME menu
-#endif
-#ifdef PLATFORM_3DS
-/* The map row: names the automap's current screen and toggles it (turok.cfg map_bottom). The pause font has no
- * ':' and a 12 px advance, so the labels are plain words that fit the 180 px box. */
+/* The map row: names the automap's current screen and toggles it (turok.cfg map_bottom). Shown only where the
+ * build has a second screen (tgfx_has_bottom_screen: the 3DS); hidden by CPause__ResetMenuItems on the PC. The
+ * pause font has no ':' and a 12 px advance, so the labels are plain words that fit the 180 px box. */
 static char	text_map_classic[] = {"map classic"} ;	// map_bottom 0: the overlay on the top screen
 static char	text_map_bottom[]  = {"map on bottom"} ;	// map_bottom 1: the map on the bottom screen
 #endif
@@ -183,10 +182,8 @@ char *pause_text[]=
 	text_entercheat,
 	text_cheatmenu,
 	text_restart,
-#ifdef PLATFORM_3DS
-	text_map_classic,	// relabelled from map_bottom each draw (CPause__Draw)
-#endif
 #ifdef PLATFORM_PORT
+	text_map_classic,	// relabelled from map_bottom each draw (CPause__Draw); hidden without a second screen
 	text_quit,
 #endif
 } ;
@@ -322,6 +319,11 @@ void CPause__ResetMenuItems(CPause *pThis)
 		pause_menu_items[PAUSE_CHEATMENU] = 0;
 		title_menu_items[TITLE_CHEATMENU] = 0;
 	}
+#ifdef PLATFORM_PORT
+	// the map row only where the automap has a second screen to go to (the 3DS)
+	if (!tgfx_has_bottom_screen())
+		pause_menu_items[PAUSE_MAPSCREEN] = 0;
+#endif
 
 	// Setup default selection
 	pThis->m_Selection = PAUSE_RESUME ;
@@ -846,7 +848,7 @@ INT32 CPause__Update(CPause *pThis)
 					ReturnValue = -1 ;
 					break ;
 
-#ifdef PLATFORM_3DS
+#ifdef PLATFORM_PORT
 				case PAUSE_MAPSCREEN:
 					/* flip the map's screen; applied from the next frame, saved now like the display rows */
 					{	extern int g_cfg_map_bottom ;
@@ -1388,7 +1390,7 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 			yStart = PAUSE_Y + PAUSEMENU_Y;
 
-#ifdef PLATFORM_3DS
+#ifdef PLATFORM_PORT
 			{	extern int g_cfg_map_bottom ;
 				pause_text[PAUSE_MAPSCREEN] = g_cfg_map_bottom ? text_map_bottom : text_map_classic ;
 			}
