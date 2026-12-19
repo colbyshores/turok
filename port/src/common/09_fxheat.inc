@@ -493,10 +493,12 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
 }
 
 /* ============================ per frame ============================ */
+#ifndef FXH_A_MAX            /* (a fixture may set it) */
 #if defined(PLATFORM_3DS)
 #define FXH_A_MAX 8          /* heat-source patches: the Old 3DS budget (DESIGN 5.5) */
 #else
 #define FXH_A_MAX 16
+#endif
 #endif
 #define FXH_A_NX  2          /* a patch is 2 x 3 cells: the taper needs one interior column and two rows */
 #define FXH_A_NY  3
@@ -657,6 +659,7 @@ static void fxh_grow_x(const float c[4], float xr[2])
 
 static unsigned s_fxh_plumes, s_fxh_trails, s_fxh_culled;
 
+
 /* The cull, in the patch's own screen units, for the current render target: the plume height (NDC) and the trail
  * half width (NDC) at which the weight ramp starts. With px_full the batch's largest displacement in target pixels
  * (sideways over the width or lift over the height) and c = FXH_CULL_PX / px_full the weight that moves half a
@@ -694,8 +697,148 @@ static __attribute__((noinline)) void fxh_cull_ranges(void)
     if (TURFX_LT(px, 0.21f * FXH_AMP * fw)) px = 0.21f * FXH_AMP * fw;
     s_fxh_vfcull = FXH_CULL_PX / px;
 }
-static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
+/* One patch candidate: its geometry (an affine lattice base + gx dX + gy dY), weight and tracking key. */
+#define FXH_CAND_MAX TURFX_SRC_MAX
+typedef struct {
+    float   c[3], ax[3], ay[3], hw, y0, y1;  /* centre, the lattice axes, half width, the rows' span */
+    float   pos[3], rad, spd;                /* the source: tracking key (position, radius, a shot's speed) */
+    int     amp8;                            /* weight at full strength */
+    uint8_t sh, corners, kind, ok;           /* taper table; trail extent; 0 lava 1 plume 2 trail; inside the caps */
+} FxhCand;
+
+/* Write one patch (36 vertices) and grow the copy's x extent. Returns the vertex count. */
+static __attribute__((noinline)) int fxh_emit_patch(const FxhCand *g, int amp8, int np, int nv, float xr[2])
 {
+    const float *P = g_turok_fx.proj;
+    const uint8_t *tap = s_fxh_tap[g->sh], *tapa = s_fxh_tapa[g->sh];
+    const int rnd = g->sh == FXH_SH_RISE ? 255 : 0;   /* plumes, trails round up; lava as first shipped (its close range) */
+    float b[3], dx[3], dy[3], lat[FXH_A_NL][3], uoff;
+    uint8_t w8[FXH_A_NL];
+    int gx, gy, j, k;
+    for (k = 0; k < 3; k++) {
+        b[k] = g->c[k] - g->ax[k] * g->hw + g->ay[k] * g->y0;
+        dx[k] = g->ax[k] * (2.0f * g->hw / (float) FXH_A_NX);
+        dy[k] = g->ay[k] * ((g->y1 - g->y0) / (float) FXH_A_NY);
+    }
+    for (gx = 0, j = 0; gx <= FXH_A_NX; gx++)
+        for (gy = 0; gy <= FXH_A_NY; gy++, j++) {
+            for (k = 0; k < 3; k++) lat[j][k] = b[k] + dx[k] * (float) gx + dy[k] * (float) gy;
+            { const int wq = ((int) tap[j] * amp8 + rnd) >> 8;
+              w8[j] = (uint8_t) (wq ? wq : (tap[j] != 0));   /* a kept patch moves: weight >= 1 inside */ }
+        }
+    uoff = 0.37f * (float) np;                                      /* each patch its own noise */
+    for (j = 0; j < FXH_A_NV; j++) {
+        const int l = s_fxh_tri_l[j];
+        TGfxVtxDyn *o = &s_fxh_av[nv++];
+        o->x = lat[l][0]; o->y = lat[l][1]; o->z = lat[l][2];
+        o->u = s_fxh_tri_uv[j][0] + uoff; o->v = s_fxh_tri_uv[j][1];
+        o->rgba[0] = w8[l]; o->rgba[1] = o->rgba[2] = 255; o->rgba[3] = tapa[l];
+    }
+    if (g->corners) {
+        /* the trail's four corners (lattice points 0, NY, last column's 0 and NY) */
+        static const uint8_t cl[4] = { 0, FXH_A_NY, FXH_A_NX * (FXH_A_NY + 1), FXH_A_NL - 1 };
+        int q;
+        for (q = 0; q < 4; q++) {
+            float cq[4];
+            fxh_clip(P, lat[cl[q]], cq);
+            if (TURFX_LE(cq[3], 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; break; }
+            fxh_grow_x(cq, xr);
+        }
+    } else {
+        /* the patch's screen x extent: its centre column +- its half width */
+        const float sxs = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
+        float cc[4], iw, x, r;
+        fxh_clip(P, g->c, cc);
+        iw = 1.0f / cc[3]; x = cc[0] * iw; r = g->hw * sxs * iw;
+        if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
+        if (TURFX_LT(xr[1], x + r)) xr[1] = x + r;
+    }
+    return nv;
+}
+
+/* THE PATCH CAP without a pop. At most FXH_A_MAX patches (8 on the 3DS) and FXH_SHOT_MAX trails are drawn, nearest
+ * first; a source pushed past the cap by a nearer one used to lose its patch at full strength in one frame (7634:
+ * 58 % of frames over 8 on the 3DS). Now every candidate carries a strength s_fxh_tlev (0..1) kept from frame to
+ * frame by matching it to last frame's candidate of the same kind near the same place: inside the caps it rises,
+ * past them it falls, over FXH_FADE_CAP fields of game time; a fading patch keeps its slot until it reaches 0, and
+ * a source waiting inside the caps takes a slot only when one is free, so at most FXH_A_MAX are ever drawn (the cap
+ * and the one draw unchanged). A source that appears with a slot free starts at full strength and one that
+ * disappears (the particle is gone) goes at once, as before: those follow the particle, not the cap. While nothing
+ * is over the cap and nothing is mid-fade the strengths are all 1 and no matching is done (the first ship's path). */
+#define FXH_FADE_CAP 12.0f                    /* fields (0.2 s) */
+static FxhCand s_fxh_tk[FXH_CAND_MAX];        /* last frame's candidates (the matching keys) */
+static float   s_fxh_tklev[FXH_CAND_MAX];
+static int     s_fxh_ntk, s_fxh_tk_soft;      /* soft: some strength is between 0 and 1, or a source is waiting */
+static float   s_fxh_tlev[FXH_CAND_MAX];      /* this frame's strength per candidate */
+static unsigned s_fxh_capfades;               /* candidates fading because of the caps (the activity line) */
+static __attribute__((noinline)) void fxh_track(const FxhCand *cand, int nc, float dt)
+{
+    const float fd = dt * (1.0f / FXH_FADE_CAP);
+    int i, j, used = 0, soft = 0, over = 0;
+    for (i = 0; i < nc; i++) over += !cand[i].ok;
+    if (!over && !s_fxh_tk_soft) {                                    /* the first ship's path */
+        for (i = 0; i < nc; i++) s_fxh_tlev[i] = 1.0f;
+    } else {
+        uint8_t taken[FXH_CAND_MAX];
+        memset(taken, 0, sizeof taken);
+        for (i = 0; i < nc; i++) s_fxh_tlev[i] = -1.0f;              /* -1: new this frame */
+        for (j = 0; j < s_fxh_ntk; j++) {                             /* last frame's -> this frame's, nearest match */
+            const FxhCand *e = &s_fxh_tk[j];
+            float best = 0.0f; int bi = -1;
+            for (i = 0; i < nc; i++) {
+                const FxhCand *g = &cand[i];
+                float tol, dd, dx0, dx1, dx2;
+                if (taken[i] || g->kind != e->kind) continue;
+                tol = 0.75f * (TURFX_LT(e->rad, g->rad) ? g->rad : e->rad) + 1.5f * g->spd * dt * (1.0f / 60.0f) + 1.0f;
+                dx0 = g->pos[0] - e->pos[0]; dx1 = g->pos[1] - e->pos[1]; dx2 = g->pos[2] - e->pos[2];
+                dd = dx0 * dx0 + dx1 * dx1 + dx2 * dx2;
+                if (!TURFX_LT(dd, tol * tol)) continue;
+                if (bi < 0 || TURFX_LT(dd, best)) { best = dd; bi = i; }
+            }
+            if (bi >= 0) { taken[bi] = 1; s_fxh_tlev[bi] = s_fxh_tklev[j]; }
+        }
+        for (i = 0; i < nc; i++) {                                    /* past the caps: fade out, keeping the slot */
+            float l = s_fxh_tlev[i];
+            if (cand[i].ok) continue;
+            if (TURFX_LT(l, 0.0f)) { s_fxh_tlev[i] = 0.0f; continue; }   /* new past the caps: no slot */
+            l -= fd;
+            if (TURFX_LT(l, 0.0f)) l = 0.0f;
+            s_fxh_tlev[i] = l;
+            if (TURFX_LT(0.0f, l)) { used++; s_fxh_capfades++; }
+        }
+        for (i = 0; i < nc; i++) {                                    /* inside, holding a slot: rise */
+            float l = s_fxh_tlev[i];
+            if (!cand[i].ok || !TURFX_LT(0.0f, l)) continue;
+            l += fd;
+            if (TURFX_LT(1.0f, l)) l = 1.0f;
+            s_fxh_tlev[i] = l;
+            used++;
+        }
+        for (i = 0; i < nc; i++) {                                    /* inside, without a slot: take a free one */
+            const float l = s_fxh_tlev[i];
+            if (!cand[i].ok || TURFX_LT(0.0f, l)) continue;
+            if (used < FXH_A_MAX) {
+                s_fxh_tlev[i] = TURFX_LT(l, 0.0f) ? 1.0f : (TURFX_LT(1.0f, fd) ? 1.0f : fd);   /* new: full; waiting: fade in */
+                used++;
+            } else {
+                s_fxh_tlev[i] = 0.0f;                                 /* waits for a slot */
+            }
+        }
+        for (i = 0; i < nc; i++) {
+            const float l = s_fxh_tlev[i];
+            if (TURFX_LT(l, 1.0f) && (cand[i].ok || TURFX_LT(0.0f, l))) soft = 1;
+        }
+    }
+    memcpy(s_fxh_tk, cand, sizeof(FxhCand) * (size_t) nc);
+    memcpy(s_fxh_tklev, s_fxh_tlev, sizeof(float) * (size_t) nc);
+    s_fxh_ntk = nc;
+    s_fxh_tk_soft = soft;
+}
+
+static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2], float dt)
+{
+    FxhCand cand[FXH_CAND_MAX];
+    int nc = 0;
     const TurokFxFrame *f = &g_turok_fx;
     const float *P = f->proj;
     const TurokFxSource *src;
@@ -703,14 +846,13 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
     const float sy = sqrtf(P[1] * P[1] + P[5] * P[5] + P[9] * P[9]);
     const float sxs = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
     int i, nv = 0, np = 0, nshot = 0;
+    (void) sxs;
     if (!s_fxh_tab_ok) fxh_patch_table();
     fxh_cull_ranges();
-    for (i = 0; i < n && np < FXH_A_MAX; i++) {
+    for (i = 0; i < n && nc < FXH_CAND_MAX; i++) {
         const TurokFxSource *s = &src[i];
-        float c[3], cc[4], hw, y0, y1, hh_ndc, dx[3], dy[3], b[3], ax[3], ay[3], lat[FXH_A_NL][3], uoff;
-        const uint8_t *tap, *tapa;
-        uint8_t w8[FXH_A_NL];
-        int gx, gy, k, j, amp8, sh, rnd, corners = 0;
+        float c[3], cc[4], hw, y0, y1, hh_ndc, ax[3], ay[3], spd = 0.0f;
+        int k, amp8, sh, corners = 0, ok = 1;
         if (s->kinds & TURFX_SRC_LAVA) {
             /* LAVA. The billboard quads are 3-5x larger than their flame: the patch is the central 60 % of the
              * cluster, from 15 % up its quad to 35 % above it, pulled one radius toward the eye (the flames
@@ -755,7 +897,6 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
              * sees it (the velocity projected onto the screen plane, foreshortened), across = perpendicular to
              * that on the screen. A shot flying straight at or away from the eye is a round warp around it. */
             float sp2, isp, L, dp, ls, wn;
-            if (nshot >= FXH_SHOT_MAX) continue;
             sp2 = s->vel[0] * s->vel[0] + s->vel[1] * s->vel[1] + s->vel[2] * s->vel[2];
             if (!TURFX_LT(1.0f, sp2)) continue;                             /* not moving: not a shot in flight */
             isp = 1.0f / sqrtf(sp2);
@@ -792,49 +933,28 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             if (amp8 < 1) continue;
             sh = FXH_SH_RISE;
             corners = 1;                                                    /* off-centre about c: its corners give the extent */
+            spd = sp2 * isp;
+            ok = nshot < FXH_SHOT_MAX;                                      /* the shot cap: past it the trail fades out */
             nshot++;
             s_fxh_trails++;
         } else {
             continue;
         }
-        tap = s_fxh_tap[sh];
-        tapa = s_fxh_tapa[sh];
-        rnd = sh == FXH_SH_RISE ? 255 : 0;        /* plumes, trails round up; lava as first shipped (its close range) */
-        for (k = 0; k < 3; k++) {
-            b[k] = c[k] - ax[k] * hw + ay[k] * y0;
-            dx[k] = ax[k] * (2.0f * hw / (float) FXH_A_NX);
-            dy[k] = ay[k] * ((y1 - y0) / (float) FXH_A_NY);
+        {   FxhCand *g = &cand[nc++];
+            for (k = 0; k < 3; k++) { g->c[k] = c[k]; g->ax[k] = ax[k]; g->ay[k] = ay[k]; g->pos[k] = s->pos[k]; }
+            g->hw = hw; g->y0 = y0; g->y1 = y1; g->rad = s->radius; g->spd = spd;
+            g->amp8 = amp8; g->sh = (uint8_t) sh; g->corners = (uint8_t) corners;
+            g->kind = (uint8_t) (corners ? 2 : sh);                     /* 0 lava, 1 plume, 2 trail */
+            g->ok = (uint8_t) (ok && nc <= FXH_A_MAX);                  /* inside the patch cap (nearest first) */
         }
-        for (gx = 0, j = 0; gx <= FXH_A_NX; gx++)
-            for (gy = 0; gy <= FXH_A_NY; gy++, j++) {
-                for (k = 0; k < 3; k++) lat[j][k] = b[k] + dx[k] * (float) gx + dy[k] * (float) gy;
-                { const int wq = ((int) tap[j] * amp8 + rnd) >> 8;
-                  w8[j] = (uint8_t) (wq ? wq : (tap[j] != 0));   /* a kept patch moves: weight >= 1 inside */ }
-            }
-        uoff = 0.37f * (float) np;                                      /* each patch its own noise */
-        for (j = 0; j < FXH_A_NV; j++) {
-            const int l = s_fxh_tri_l[j];
-            TGfxVtxDyn *o = &s_fxh_av[nv++];
-            o->x = lat[l][0]; o->y = lat[l][1]; o->z = lat[l][2];
-            o->u = s_fxh_tri_uv[j][0] + uoff; o->v = s_fxh_tri_uv[j][1];
-            o->rgba[0] = w8[l]; o->rgba[1] = o->rgba[2] = 255; o->rgba[3] = tapa[l];
-        }
-        if (corners) {
-            /* the trail's four corners (lattice points 0, NY, last column's 0 and NY) */
-            static const uint8_t cl[4] = { 0, FXH_A_NY, FXH_A_NX * (FXH_A_NY + 1), FXH_A_NL - 1 };
-            int q;
-            for (q = 0; q < 4; q++) {
-                float cq[4];
-                fxh_clip(P, lat[cl[q]], cq);
-                if (TURFX_LE(cq[3], 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; break; }
-                fxh_grow_x(cq, xr);
-            }
-        } else {
-            /* the patch's screen x extent: its centre column +- its half width (cc is the clip of its centre line) */
-            const float iw = 1.0f / cc[3], x = cc[0] * iw, r = hw * sxs * iw;
-            if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
-            if (TURFX_LT(xr[1], x + r)) xr[1] = x + r;
-        }
+    }
+    fxh_track(cand, nc, dt);
+    for (i = 0; i < nc; i++) {
+        int amp;
+        if (!TURFX_LT(0.0f, s_fxh_tlev[i])) continue;
+        amp = turok_fx_f2i((float) cand[i].amp8 * s_fxh_tlev[i]);       /* exact at strength 1 */
+        if (amp < 1) continue;
+        nv = fxh_emit_patch(&cand[i], amp, np, nv, xr);
         np++;
     }
     s_fxh_patches += (unsigned) np;
@@ -962,7 +1082,7 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     dt = fxh_clock_step();
     turok_fx_sources_finish();
     fxh_fog_fade(fog);
-    if (g_cfg_fx_heat >= 1) nav = fxh_build_patches(xr, fog);
+    if (g_cfg_fx_heat >= 1) nav = fxh_build_patches(xr, fog, dt);
     if (g_cfg_fx_heat >= 2) {
         if (s_fxh_state) {
             fxh_confirm_pools();
