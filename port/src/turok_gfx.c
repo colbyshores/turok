@@ -310,6 +310,7 @@ static void perf_log_append(const char *line)
 static void perf_settings(char *out, size_t len)
 {
     extern int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat;
+    extern int g_cfg_fx_water_warp, g_cfg_fx_grass;
     extern int g_cfg_hdtex, g_cfg_framecap30, g_cfg_fog, g_cfg_widescreen;
     extern float g_cfg_drawdist;
     int stereo = 0, n3ds = -1;
@@ -320,9 +321,12 @@ static void perf_settings(char *out, size_t len)
     n3ds = s_n3ds;
     stereo = gfx3dsStereoActive();
 #endif
-    snprintf(out, len, "dd=%d.%d stereo=%d n3ds=%d fx=w%dg%dr%ds%dl%dh%d hd=%d cap30=%d fog=%d ws=%d",
+    /* fx: water, glow, rays, shadows, sunlight, heat, then p = the water ripple (fx_water_warp) and d = ground
+     * detail (fx_ground), appended so a reader of the first six keeps working */
+    snprintf(out, len, "dd=%d.%d stereo=%d n3ds=%d fx=w%dg%dr%ds%dl%dh%dp%dd%d hd=%d cap30=%d fog=%d ws=%d",
              dd10 / 10, dd10 % 10, stereo, n3ds, g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows,
-             g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_hdtex, g_cfg_framecap30, g_cfg_fog, g_cfg_widescreen);
+             g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass, g_cfg_hdtex, g_cfg_framecap30,
+             g_cfg_fog, g_cfg_widescreen);
 }
 
 static void perf_log_line(void)
