@@ -369,6 +369,21 @@ RELEASE_MICRO   := $(or $(word 3,$(subst ., ,$(RELEASE_VERSION))),0)
 ifneq ($(RELEASE_MAJOR),2)
 $(error RELEASE_VERSION=$(RELEASE_VERSION): every release is 2.x since the native renderer replaced Fast3D)
 endif
+# ★ The CIA TITLE VERSION, the number AM compares when it installs over the running title (it refuses one that is
+# not newer: the self-updater's install, and FBI's). makerom v0.19.0 (tools/3ds-cia) CANNOT write the title
+# version's minor field: `-minor N` and `-ver` both come out with minor 0, and the RSF's RemasterVersion lands in
+# the MAJOR field (measured 2026-12-18 on this makerom: `-major 2 -minor 2` and `-ver 2080` both give 2.0.0). The
+# published 2.1.0 CIA carries title version 2.0.0 (raw 2048) because of it. ../t2k found the same bug
+# (docs/3ds-updater-release.md) and moved its release counter into the MICRO slot, which makerom does write; so does
+# this: RELEASE_VERSION 2.<n>.0 -> title version 2.0.<n>. Monotonic in the minor and above every copy published so
+# far (2.0.0). The updater itself compares RELEASE_VERSION with the archive.org item's `version` (the library's
+# policy); this field only has to move with it so AM accepts the install. `release-version-check` refuses a
+# non-zero micro (2.n.1 would carry 2.n.0's title version and AM would refuse it as already installed) and a minor
+# above 15 (the micro slot is 4 bits: at 2.16 the scheme needs an owner decision; t2k bumps the major).
+CIA_TITLE_MAJOR := $(RELEASE_MAJOR)
+CIA_TITLE_MICRO := $(RELEASE_MINOR)
+CIA_TITLE_RAW    = $(shell expr $(CIA_TITLE_MAJOR) \* 1024 + $(CIA_TITLE_MICRO))
+CIA_TITLE_ID    := 000400000F705300
 
 # the voice pack (cfg `audio_voices 1`: the DSP plays the sound effects and music) rides in the RomFS beside the
 # ROM. `release` builds it first when it is missing (tools/release_voicepack.sh) and refuses to finish without
@@ -419,7 +434,7 @@ $(UNALIGNED_OK): $(OUTPUT).elf tools/check_unaligned_stores.sh
 $(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage port/3ds/turok.rsf
 	$(MAKEROM) -f cia -target t -exefslogo -elf $(OUTPUT).elf -rsf port/3ds/turok.rsf \
 		-icon $(CIA_DIR)/icon.smdh -banner $(CIA_DIR)/banner.bnr -o $@ \
-		-major $(RELEASE_MAJOR) -minor $(RELEASE_MINOR) -micro $(RELEASE_MICRO) \
+		-major $(CIA_TITLE_MAJOR) -minor 0 -micro $(CIA_TITLE_MICRO) \
 		-DAPP_TITLE="$(APP_TITLE)" -DAPP_PRODUCT_CODE="$(APP_PRODUCT_CODE)" -DAPP_UNIQUE_ID="$(APP_UNIQUE_ID)" \
 		-DAPP_ROMFS_DIR="$(CIA_ROMFS)"
 	@echo "[3ds] built $@"
@@ -443,7 +458,33 @@ IA          ?= $(HOME)/miniconda3/bin/ia
 IA_ITEM     ?= turok3ds-port
 RELEASE_3DSX := $(OUTPUT).3dsx
 
-.PHONY: release release-native release-3dsx archive-upload archive
+.PHONY: release release-native release-3dsx archive-upload archive archive-verify
+.PHONY: release-updater-check release-version-check release-titleid-check
+
+# A release without the updater has no way to update itself, and every copy of it would need FBI again. Refuse
+# that build instead of shipping a reduced artifact from a partial toolchain (../forsaken release-updater-check).
+# A git checkout of the submodule must be the pinned commit; a source tarball has no .git and is the pinned copy.
+release-updater-check:
+ifneq ($(UPDATER_ON),1)
+	@echo "[release] ABORT: the self-updater is not compiled in (needs 3ds-curl + 3ds-mbedtls: dkp-pacman -S 3ds-curl 3ds-mbedtls, the third_party/3ds-updater submodule, and not TUROK_UPDATER=0)"; exit 1
+else
+	@if [ -e $(UPDATER_SRC)/.git ]; then \
+		test "$$(git -C $(UPDATER_SRC) rev-parse HEAD)" = "$(UPDATER_COMMIT)" || \
+		{ echo "[release] ABORT: third_party/3ds-updater is not commit $(UPDATER_COMMIT) (git submodule update --init third_party/3ds-updater)"; exit 1; }; \
+	fi
+	@echo "[release] updater compiled in (3ds-updater $(UPDATER_COMMIT))"
+endif
+
+# The title version scheme above: 2.<n>.0 only, n <= 15.
+release-version-check:
+	@test "$(RELEASE_MICRO)" = 0 || { echo "[release] ABORT: RELEASE_VERSION=$(RELEASE_VERSION): the micro must be 0. The CIA title version carries the minor in its micro slot (makerom cannot write the minor field), so 2.$(RELEASE_MINOR).$(RELEASE_MICRO) would carry 2.$(RELEASE_MINOR).0's title version and AM would refuse it as already installed. Bump the minor."; exit 1; }
+	@test "$(RELEASE_MINOR)" -le 15 || { echo "[release] ABORT: RELEASE_VERSION=$(RELEASE_VERSION): the title version's micro slot holds 0-15; 2.16 and up need a new scheme (owner decision)"; exit 1; }
+	@echo "[release] version $(RELEASE_VERSION) -> CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO) (raw $(CIA_TITLE_RAW))"
+
+# Read the title ID and version back out of the BUILT artifact (makerom has already been wrong about the version
+# once: the 2.1.0 CIA carries 2.0.0).
+release-titleid-check:
+	@python3 tools/cia_title_version.py --expect-tid $(CIA_TITLE_ID) --expect-version $(CIA_TITLE_RAW) $(OUTPUT).cia
 
 # ── native-only 3DS build (the only build; the Fast3D interpreter is deleted) ─────────
 # `make -f Makefile.3ds native-only` force-cleans and rebuilds `all` (TUROK_GBI_DL is
@@ -495,12 +536,14 @@ ifneq ($(TUROK_DEV),0)
 	$(error TUROK_DEV=$(TUROK_DEV) must never ship: a release is built with TUROK_DEV=0)
 endif
 endif
+	@$(MAKE) -f Makefile.3ds --no-print-directory release-updater-check release-version-check
 	@echo "[release] the voice pack is part of every release (the DSP plays the sound from it)..."
 	@tools/release_voicepack.sh
 	@echo "[release] clean build for a fresh, diagnostic-free tree (TUROK_DEV=0)..."
 	@$(MAKE) -f Makefile.3ds clean
 	@echo "[release] building self-contained CIA + 3dsx (retail ROM bundled)..."
 	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 $(OUTPUT).cia release-3dsx
+	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
 	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
@@ -508,12 +551,13 @@ endif
 	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
 	@echo
 	@echo "============================================================"
-	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(RELEASE_MAJOR).$(RELEASE_MINOR).$(RELEASE_MICRO))"
+	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO), raw $(CIA_TITLE_RAW); updater $(UPDATER_COMMIT))"
 	@echo "[release] DONE — artifacts ready for archive.org/details/$(IA_ITEM):"
 	@ls -lh $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
 	@echo "[release] SHA1:"
 	@sha1sum $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
 	@sha1sum $(OUTPUT).cia $(RELEASE_3DSX) > $(BUILD)/release.sha1
+	@echo "$(RELEASE_VERSION)" > $(BUILD)/release.version
 	@echo "============================================================"
 
 # Push the CIA + 3dsx to archive.org. Metadata mirrors the forsaken3ds item
