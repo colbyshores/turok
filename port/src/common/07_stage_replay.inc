@@ -21,6 +21,7 @@ static void turok_fx_water_replay(uint32_t idx1);
 /* the classifier's first test, inline at the call: one shift and a mask for every staged mesh while fx_water is on */
 #define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
+static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
 static void turok_fx_shadow_stretch(float mp[16]);
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
@@ -249,7 +250,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
-    if (g_cfg_fx_glow) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
+    if (g_cfg_fx_glow || g_cfg_fx_heat) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -261,6 +262,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     memcpy(&s_dynpool[s_dynn], v, (size_t) nv * sizeof(TGfxVtxDyn));
     s_native_draws[s_native_count].mesh = TGFX_NULL;
     s_native_draws[s_native_count].mat  = *mat;
+    s_native_draws[s_native_count].mat.key.flags &= ~(uint32_t) (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA);   /* the gather's tag: no backend sees it */
     s_native_draws[s_native_count].dyn_off = s_dynn;
     s_native_draws[s_native_count].ndyn = nv;
     s_native_draws[s_native_count].prim = prim;
@@ -295,6 +297,21 @@ static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMat
     idx = turok_native_stage_dyn_impl(v, nv, mat, prim, st);
     s_fx_mp_override = NULL;
     return idx;
+}
+
+/* An effect's retained mesh staged with its own matrix (the heat volume's chunks: the chunk origin folded into
+ * the world projection), so the overlay point does not touch the native modelview stack either. No cull test:
+ * the caller has culled its chunks against the same projection. */
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
+                                       const float *mp)
+{
+    TGfxNativeDraw *d;
+    if (m == TGFX_NULL || mat == NULL || st == NULL || mp == NULL) return 0;
+    d = turok_native_open_mesh(m, mat);
+    if (!d) return 0;
+    memcpy(d->mp, mp, sizeof d->mp);
+    turok_native_capture_state(d, st);
+    return ++s_native_count;
 }
 
 /* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` records the rect
@@ -332,6 +349,16 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
     memcpy(s_sun_probe_ndc, ndc, (size_t) n * sizeof ndc[0]);
     s_sun_probe_n = n;
     return turok_native_stage_op(TGFX_STAGE_SUN_PROBE);
+}
+
+/* turok_fx.h seam 6 — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
+ * it copies exists only between the world's draws and the weapon's. One per frame; the extent is kept here. */
+static float s_scene_copy_x[2];
+uint32_t tgfx_native_stage_scene_copy(float x0, float x1)
+{
+    s_scene_copy_x[0] = TURFX_LT(x0, -1.0f) ? -1.0f : x0;
+    s_scene_copy_x[1] = TURFX_LT(1.0f, x1) ? 1.0f : x1;
+    return turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
 }
 
 /* An N64 fill rect (the gDPScisFillRectangle corners, N64 px) -> NDC: tgfx_hud_ndc's aspect adjustment and
@@ -513,6 +540,21 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SUN_PROBE) {
         tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n);
+        return;
+    }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
+        tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
+        return;
+    }
+    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT) {
+        /* a heat-warp draw (mesh or dynamic): its parameters ride g_turok_fx_heat_cur for this call only */
+        turok_fx_heat_replay(idx);
+        if (s_native_draws[idx - 1].dyn_off >= 0)
+            tgfx_draw_dyn_mvp(&s_dynpool[s_native_draws[idx - 1].dyn_off], s_native_draws[idx - 1].ndyn,
+                              &s_native_draws[idx - 1].mat, mp, s_native_draws[idx - 1].prim);
+        else
+            tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
+        g_turok_fx_heat_cur = NULL;
         return;
     }
     if (s_native_draws[idx - 1].dyn_off >= 0) {

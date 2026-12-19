@@ -224,6 +224,15 @@ enum {
      * toggle is on, on a flat translucent world section. The backends add the sky-plane reflection to such
      * a draw; the record's object->world rows ride g_turok_fx_water_cur for the draw call. */
     TGFX_MF_WATER      = 1u << 14,
+    /* Heat warp (turok_fx.h seam 6): set only by the effects' own staging (common/09_fxheat.inc), only while
+     * fx_heat is on. The draw samples the frame's scene copy (TGFX_STAGE_SCENE_COPY) at its own projected,
+     * displaced screen position; its per-draw parameters ride g_turok_fx_heat_cur for the draw call. */
+    TGFX_MF_HEAT       = 1u << 15,
+    /* A heat-source particle (lava flame, ember, torch: the classification table in turok_fx.h). Set by the
+     * game's particle draw only while fx_heat is on, read by the common dynamic stage's source gather and
+     * cleared there before the record is stored: no backend ever sees it. */
+    TGFX_MF_HEATSRC    = 1u << 16,
+    TGFX_MF_HEATLAVA   = 1u << 17,   /* with HEATSRC: a lava emitter (it confirms the lava pool under it) */
 };
 
 typedef struct {
@@ -289,6 +298,16 @@ void tgfx_clear_depth_apply(void);                            /* executor (repla
 uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n);
 void     tgfx_sun_probe_apply(const float ndc[][2], int n);
 int      tgfx_sun_probe_result(uint32_t *mask);
+
+/* ---------- the scene-colour copy (turok_fx.h seam 6) ----------
+ * One copy of the eye's colour target, taken where the effects' overlay point stages it (after the world,
+ * particles and fx, before the weapon's depth reset), for the distortion effects that sample the picture
+ * under them (the heat warp). Staged as an OP like the depth reset and the sun probe, so it lands at its own
+ * stream position; each backend executes it per eye (the PICA: a split and a GX texture copy of the eye
+ * target, GL: glCopyTexSubImage2D). `x0..x1` is the screen-horizontal extent that will be sampled (GL NDC x,
+ * -1..1): a backend may copy only those columns. */
+uint32_t tgfx_native_stage_scene_copy(float x0, float x1);
+void     tgfx_scene_copy_apply(float x0, float x1);
 
 /* ---------- S4 frame clear intent (see findings/s4-frame-clear-intent.md) ----------
  * `CEngineApp__ClearBuffers` does not call a clear API: it emits RDP fill-rect opcodes into the

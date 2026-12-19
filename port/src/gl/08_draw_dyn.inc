@@ -215,7 +215,8 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
      * and the live lookat axes, and TGfxVtxDyn carries only a colour (no normal), so the CPU cannot
      * reproduce the shader's TEXGEN branch. */
     if (!ndc && mp
-        && !(mat && (mat->key.flags & TGFX_MF_TEXGEN) && s_tg_valid)) {
+        && !(mat && (mat->key.flags & TGFX_MF_TEXGEN) && s_tg_valid)
+        && !(mat && (mat->key.flags & TGFX_MF_HEAT))) {   /* the heat warp needs its object positions */
         static ClipVtx *s_dclip; static int s_dcap;
         const float ts = mat ? mat->tex_scale_s : 0.0f, tt = mat ? mat->tex_scale_t : 0.0f;
         const float qs = mat ? mat->tex_q_s : 0.0f, qt = mat ? mat->tex_q_t : 0.0f;

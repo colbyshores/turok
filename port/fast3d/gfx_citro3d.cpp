@@ -187,6 +187,7 @@ typedef struct {
     bool     bottom;           // bottom-screen content (the gamepad-rebind touch buttons): replayed by
                                // replayBottom, skipped on every top-screen pass. No recorder sets it yet.
     bool     sunProbe;         // this cmd marks the sun probe's points that still hold the far depth
+    bool     sceneCopy;        // turok_fx.h seam 6: copy the eye's colour target, tile rows vboOffset..vertCount
 } DrawCmd;
 _Static_assert(sizeof(DrawCmd) == 32, "DrawCmd is the 32-byte replay record");
 
@@ -569,6 +570,94 @@ static void bindCompatProgram(void)
     tgfx_c3d_program_note_compat();
 }
 
+// ---------------------------------------------------------------------------
+// The scene-colour copy (turok_fx.h seam 6): the distortion effects' one copy of the eye's picture
+// ---------------------------------------------------------------------------
+// Recorded as a cmd where the effects' overlay point staged it (after the world, particles and fx, before the
+// weapon's depth reset). At replay the eye's command stream is split there (the split flushes the framebuffer
+// caches) and a GX texture copy moves the target's tile rows raw into a 256x512 RGBA8 texture: a 240-wide
+// portrait row of tiles is 7680 bytes, the texture's is 8192, one transfer with a line gap. The heat draws
+// staged after it sample that texture on unit 0 in projective mode (c3d/12_fx.inc).
+// STEREO: the left eye records its resubmittable list in TWO parts, [before the copy] and [after it]; the
+// right eye submits part one, takes ITS OWN copy, then submits part two, so each eye's heat samples its own
+// picture at its own parallax. The GX queue is serial, so the right copy cannot overwrite the texture before
+// the left eye's part two has run.
+// GX QUEUE BUDGET: citro3d's queue holds 32 entries and a full one is svcBreak. The copy adds a split and a
+// transfer per eye, and the right eye one more list submission. It is taken only with that room left for
+// both eyes; otherwise it is skipped and counted, and the heat draws, which find no copy, are not drawn.
+static u32 *sEyeList;       // first word of the open left-eye list (part two's, once a copy split it)
+static C3D_Tex sCopyTex;
+static int  sCopyState;     // 0 = not made yet, 1 = ready, -1 = the allocation failed (the effect stays off)
+static C3D_RenderTarget *sReplayTarget;   // the target the running replayRange draws into
+static bool sReplayListRec; // the running replay is the left eye recording its resubmittable list
+static u32 *sEyeSegA;       // the list's first part (before the copy) and its length
+static u32  sEyeSegAWords;
+static bool sCopyInList;    // the recorded list holds a copy: the right eye repeats it between the parts
+static int  sCopyRows[2];
+static bool sCopyFrameOk;   // this eye took its copy: the heat draws may sample it
+static unsigned sCopyTaken, sCopySkipped;
+extern "C" int g_cfg_debug;
+
+static bool copyTexReady(void) {
+    if (sCopyState) return sCopyState > 0;
+    C3D_TexInitParams p = { 256, 512, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
+    if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) {
+        p.onVram = false;   // VRAM is short: the linear heap samples slower but works
+        if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) { sCopyState = -1; plat3dsBootLog("[fxheat] scene copy: texture allocation FAILED, heat warp off"); return false; }
+    }
+    C3D_TexSetFilter(&sCopyTex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetWrap(&sCopyTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    sCopyState = 1;
+    { char lb[128]; snprintf(lb, sizeof lb, "[fxheat] scene copy texture 256x512 RGBA8 in %s", p.onVram ? "VRAM" : "linear");
+      plat3dsBootLog(lb); }
+    return true;
+}
+
+static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int r1) {
+    const u32 rowB = 240u * 8u * 4u, texRowB = 256u * 8u * 4u;
+    u8 *src = (u8 *)t->frameBuf.colorBuf + (u32)r0 * rowB;
+    u8 *dst = (u8 *)sCopyTex.data + (u32)r0 * texRowB;
+    GX_TextureCopy((u32 *)src, GX_BUFFER_DIM(rowB >> 4, 0), (u32 *)dst, GX_BUFFER_DIM(rowB >> 4, (texRowB - rowB) >> 4),
+                   (u32)(r1 - r0) * rowB, GX_TRANSFER_RAW_COPY(1));
+}
+
+static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
+    const int r0 = (int)cmd->vboOffset, r1 = (int)cmd->vertCount;
+    sCopyFrameOk = false;
+    if (!sReplayTarget || r1 <= r0 || !copyTexReady()) { sCopySkipped++; return; }
+    // a split + a copy here; in a recorded list also the right eye's part-one submission, split and copy
+    if (c3d_ctx_gx_room() < (sReplayListRec ? 8 : 3)) { sCopySkipped++; return; }
+    C3Di_UpdateContext();
+    if (sReplayListRec) {
+        u32 *start, *end, size, off;
+        GPUCMD_GetBuffer(&start, &size, &off);
+        gpuWordsSampleSegment();
+        C3D_FrameSplit(0);
+        GPUCMD_GetBuffer(&end, &size, &off);
+        if (start != sEyeList) { sCopySkipped++; return; }   // the list base moved: no copy, the heat stays off
+        sEyeSegA = start; sEyeSegAWords = (u32)(end - start);
+        sEyeList = end;                                     // part two starts here
+        sCopyInList = true; sCopyRows[0] = r0; sCopyRows[1] = r1;
+    } else {
+        gpuWordsSampleSegment();
+        C3D_FrameSplit(0);
+    }
+    copyRows(sReplayTarget, r0, r1);
+    sCopyFrameOk = true;
+    sCopyTaken++;
+}
+
+extern "C" void gfx_citro3d_native_scene_copy(int row0, int row1) {
+    if (sCmdCount >= MAX_DRAW_CMDS) return;
+    DrawCmd *c = &sCmds[sCmdCount++];
+    memset(c, 0, sizeof(*c));
+    c->sceneCopy = true;
+    c->vboOffset = (uint32_t)row0;
+    c->vertCount = (uint32_t)row1;
+}
+
+extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? (const void *)&sCopyTex : NULL; }
+
 static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     /* ★ 3DS RENDER STUB: nothing is recorded when it is on, but a command list can still be
      * replayed (e.g. a list captured before the switch was flipped). Skip the GPU draw. */
@@ -608,6 +697,10 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * degenerates into repeated splits - the stereo hang class. With the
          * buffer sized for a full stereo frame the split never triggers; a
          * future scene that outgrows it should grow the allocation, not split. */
+        if (cmd->sceneCopy) {
+            sceneCopyExec(cmd);   // a split and a transfer: no GPU state the draws read changes
+            continue;
+        }
         if (cmd->sunProbe) {
             /* S12 sun probe: stamp stencil 1 where the probe's quads pass a depth test against the far
              * plane, i.e. where nothing has been drawn yet. Every write except the stencil is masked, so
@@ -928,6 +1021,9 @@ extern "C" void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n) {
     const float hx = 2.0f / (float)TOP_H, hy = 2.0f / (float)TOP_W;   // one pixel, in NDC (the panel is 400x240)
     for (int i = 0; i < n; i++) {
         uint32_t sx, sy;
+        /* @vfp-exempt R2,R3 — the probe's pixel is the reference's truncated, clamped panel pixel, and
+         * tools/test_sun_probe.py checks that exact pixel against the depth/stencil layout; at most 9 points once
+         * a frame, not a hot loop. measured n/a. Verified 2026-12-18. */
         c3d_top_ndc_pixel(ndc[i][0], ndc[i][1], &sx, &sy);
         sSunProbe.word[i] = c3d_top_fb_word(sx, sy);
         const float cx = ((float)sx + 0.5f) * hx - 1.0f, cy = 1.0f - ((float)sy + 0.5f) * hy;
@@ -1042,7 +1138,6 @@ static void gfx_citro3d_start_frame(void) {
 // boundary, and every other state the draws read is re-sent inside the list. The two eyes' transforms
 // differ only by a clip-y term the native shader adds (tgfx_c3d_native_eye), so the right eye binds its
 // target, sets that delta and submits the same list again instead of re-running the per-draw apply.
-static u32 *sEyeList;       // first word of the open left-eye list
 static bool sEyeDeltaSet;   // the eye uniform holds a non-zero delta
 
 static bool eyeListOpen(void) {
@@ -1232,7 +1327,9 @@ static void gfx_citro3d_end_frame(void) {
 #ifdef TUROK_CMDDUMP
     g_turok_cmddump_live = cmdDump;
 #endif
+    sReplayTarget = left; sReplayListRec = eyeList; sCopyInList = false; sCopyFrameOk = false;
     replayRange(&tf, 0, sCmdCount);
+    sReplayListRec = false;
 #ifdef TUROK_CMDDUMP
     g_turok_cmddump_live = 0;
 #endif
@@ -1263,11 +1360,18 @@ static void gfx_citro3d_end_frame(void) {
                 C3Di_UpdateContext();   // right target and eye delta in front of the list
                 gpuWordsSampleSegment();
                 C3D_FrameSplit(0);
+                if (sCopyInList) {
+                    /* the list's part one, this eye's own scene copy, then part two (seam 6) */
+                    if (sEyeSegAWords) GX_ProcessCommandList(sEyeSegA, sEyeSegAWords * 4, 0);
+                    copyRows(right, sCopyRows[0], sCopyRows[1]);
+                    sCopyTaken++;
+                }
                 GX_ProcessCommandList(sEyeList, eyeWords * 4, 0);
                 /* The GPU now holds the list's last viewport and scissor; queue a re-send so the
                  * next draw does not trust citro3d's record of them. */
                 C3D_SetViewport(0, 0, right->frameBuf.width, right->frameBuf.height);
             } else {
+                sReplayTarget = right; sCopyFrameOk = false;
                 replayRange(&tf, 0, sCmdCount);
             }
             HWI_ZONE_END(eyeR);
@@ -1282,6 +1386,18 @@ static void gfx_citro3d_end_frame(void) {
         C3D_RenderTargetClear(bottom, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
         C3D_FrameDrawOn(bottom);
         replayBottom();   // draws only if this frame recorded any cmd->bottom (the rebind touch buttons)
+    }
+    sReplayTarget = NULL;
+    /* The scene copy's activity line (debug 1): an effect arm whose cost reads zero must show it ran. */
+    if (g_cfg_debug && (sCopyTaken | sCopySkipped)) {
+        static int sCopyFrames;
+        if (++sCopyFrames >= 120) {
+            char lb[128];
+            snprintf(lb, sizeof lb, "[fxheat] gpu: frames=%d copies taken=%u skipped=%u gxroom=%d",
+                     sCopyFrames, sCopyTaken, sCopySkipped, c3d_ctx_gx_room());
+            plat3dsBootLog(lb);
+            sCopyFrames = 0; sCopyTaken = sCopySkipped = 0;
+        }
     }
 }
 

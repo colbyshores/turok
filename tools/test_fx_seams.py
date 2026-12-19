@@ -12,7 +12,9 @@ Classes guarded:
                       conventions.
   * off == absent   - every stage/replay call site is gated by its toggle (source scan of 07_stage_replay.inc),
                       and the overlay point with every toggle 0 stages nothing and reads no game state.
-  * source list     - see the glow step: emissive classification, merge, cap, nearest-first."""
+  * source list     - see the glow step: emissive classification, merge, cap, nearest-first.
+  * preset row      - the EFFECTS preset is derived from the rows (never stored): every preset round-trips, a
+                      changed row reads custom, activate cycles off/low/medium/high and leaves custom to off."""
 import subprocess, sys, tempfile, re
 from pathlib import Path
 
@@ -48,6 +50,10 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_sunlight;
+int g_cfg_fx_heat, g_cfg_fx_heat_force;
+/* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
+static void turok_fx_heat_stage(void) {}
+static void turok_fx_heat_end_frame(void) {}
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
@@ -153,6 +159,7 @@ int main(void) {
     s_nmtx_proj[5] = 1.0f; s_nmtx_proj[13] = -200.0f;               /* y = y - 200 */
     s_nmtx_proj[2] = 0.5f; s_nmtx_proj[14] = -500.0f;
     g_turok_fx.view_valid = 0; s_fx_src_n = 0; s_fx_src_final = 0;
+    g_cfg_fx_glow = 1;   /* the gather classifies per toggle: emissive -> GLOW|LIGHT only while fx_glow is on */
     #define QUAD(cx, cy, cz, r) do { int _i; for (_i = 0; _i < 6; _i++) { q[_i].x = (cx) + ((_i == 1 || _i == 2 || _i == 4) ? (r) : -(r)); \
         q[_i].y = (cy) + ((_i >= 2 && _i != 3) ? (r) : -(r)); q[_i].z = (cz); } } while (0)
     for (k = 0; k < 5; k++) { QUAD(2000.0f + 3.0f * k, 300.0f + 5.0f * k, -500.0f, 20.0f); turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
@@ -165,7 +172,7 @@ int main(void) {
     { int sorted = 1, kept_near = 0; for (k = 1; k < n; k++) if (src[k].dist2 < src[k - 1].dist2) sorted = 0;
       for (k = 0; k < n; k++) if (src[k].pos[0] < 2500.0f) kept_near = 1;
       ok(sorted && kept_near, "nearest first, and the nearest emitters are the ones kept"); }
-    ok(src[0].kinds == (TURFX_SRC_GLOW | TURFX_SRC_HEAT | TURFX_SRC_LIGHT), "a fire source feeds glow, heat and light");
+    ok(src[0].kinds == (TURFX_SRC_GLOW | TURFX_SRC_LIGHT), "a fire source feeds glow and light (heat comes from the heat table)");
     { int capped = 1; for (k = 0; k < n; k++) if (src[k].radius > 2.0f * 20.0f * 1.7321f + 0.01f) capped = 0;
       ok(capped, "a merged source is at most twice its largest flame"); }
     /* the overlay point with glow on: exactly one batched draw */
@@ -219,6 +226,40 @@ int main(void) {
     g_turok_fx.sun_dir[0] = 0; g_turok_fx.sun_dir[2] = 0; g_turok_fx.sun_dir[1] = 1; s_fx_sh_ok = -1;   /* a new frame */
     memcpy(mp, mv, sizeof mv); turok_fx_shadow_stretch(mp);
     ok(!memcmp(mp, mv, sizeof mv), "sun overhead: the round blob is left alone"); }
+  /* ---- the EFFECTS preset row: derived from the rows, round trip, custom detection ---- */
+  { int p, ok_rt = 1, ok_rng = 1;
+    for (p = TURFX_PRESET_OFF; p <= TURFX_PRESET_HIGH; p++) {
+      turok_fx_preset_apply(p);
+      if (turok_fx_preset_get() != p) ok_rt = 0;
+      { int w = g_cfg_fx_water, g = g_cfg_fx_glow, r = g_cfg_fx_rays, sh = g_cfg_fx_shadows, h = g_cfg_fx_heat;
+        int sl = g_cfg_fx_sunlight;
+        turok_fx_sanitize();
+        if (w != g_cfg_fx_water || g != g_cfg_fx_glow || r != g_cfg_fx_rays || sh != g_cfg_fx_shadows || h != g_cfg_fx_heat
+            || sl != g_cfg_fx_sunlight) ok_rng = 0; } }
+    ok(ok_rt, "every preset round-trips: apply -> the rows -> the same preset");
+    ok(ok_rng, "every preset is inside the rows' ranges (sanitize leaves it alone)");
+    turok_fx_preset_apply(TURFX_PRESET_OFF);
+    ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_shadows && !g_cfg_fx_heat && !g_cfg_fx_sunlight,
+       "off = every effect 0");
+    turok_fx_preset_apply(TURFX_PRESET_LOW);
+    ok(g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 1 && !g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_sunlight,
+       "low = shadows 1 + heat 1 (stock sunlight)");
+    turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
+    ok(g_cfg_fx_water == 1 && g_cfg_fx_rays == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
+       && g_cfg_fx_sunlight == 1, "medium = low + water 1 + rays 1, heat 2, sunlight 1");
+    turok_fx_preset_apply(TURFX_PRESET_HIGH);
+    ok(g_cfg_fx_water == 1 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
+       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX, "high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX)");
+    g_cfg_fx_sunlight = 2;
+    ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
+    turok_fx_preset_apply(TURFX_PRESET_HIGH);
+    g_cfg_fx_glow = 1;
+    ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "one row changed afterwards reads as custom");
+    ok(turok_fx_preset_next() == TURFX_PRESET_OFF && turok_fx_preset_get() == TURFX_PRESET_OFF, "custom -> activate -> off");
+    ok(turok_fx_preset_next() == TURFX_PRESET_LOW && turok_fx_preset_next() == TURFX_PRESET_MEDIUM
+       && turok_fx_preset_next() == TURFX_PRESET_HIGH && turok_fx_preset_next() == TURFX_PRESET_OFF, "activate cycles off, low, medium, high, off");
+    turok_fx_preset_apply(99); ok(turok_fx_preset_get() == TURFX_PRESET_OFF, "an unknown preset changes nothing");
+    turok_fx_preset_apply(TURFX_PRESET_OFF); }
   puts(fail ? "test_fx_seams(c): FAIL" : "test_fx_seams(c): PASS");
   return fail; }
 '''

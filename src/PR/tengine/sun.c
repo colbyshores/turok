@@ -269,7 +269,7 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 static void fxgame_norm(float v[3])
 {
 	float m = v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
-	if (m > 1.0e-12f)
+	if (TURFX_LT(1.0e-12f, m))	// an integer-key compare: no vcmp/vmrs (CLAUDE.md 9c R3)
 	{
 		m = 1.0f / sqrtf(m);
 		v[0] *= m; v[1] *= m; v[2] *= m;
@@ -293,7 +293,7 @@ void turok_fx_game_view(TurokFxFrame *f)
 	fxgame_norm(f->up);
 	fxgame_norm(f->fwd);
 	// N64 null-tolerance: a forward of zero (no projection yet) falls back to the corner average.
-	if (f->fwd[0] == 0.0f && f->fwd[1] == 0.0f && f->fwd[2] == 0.0f)
+	if (!TURFX_LT(1.0e-12f, f->fwd[0] * f->fwd[0] + f->fwd[1] * f->fwd[1] + f->fwd[2] * f->fwd[2]))
 	{
 		f->fwd[0] = (a->m_vTCorners[1].x + a->m_vTCorners[2].x + a->m_vTCorners[3].x + a->m_vTCorners[4].x) * 0.25f - f->eye[0];
 		f->fwd[1] = (a->m_vTCorners[1].y + a->m_vTCorners[2].y + a->m_vTCorners[3].y + a->m_vTCorners[4].y) * 0.25f - f->eye[1];
@@ -308,6 +308,8 @@ void turok_fx_game_view(TurokFxFrame *f)
 	f->sun_dir[1] = sun.m_vDir.y;
 	f->sun_dir[2] = sun.m_vDir.z;
 	fxgame_norm(f->sun_dir);
+	if (g_cfg_fx_heat)
+		turok_fx_game_heat_clock(&f->heat_fields, &f->heat_sub);
 }
 
 float turok_fx_game_ground(float x, float z, int *ok)
@@ -318,6 +320,157 @@ float turok_fx_game_ground(float x, float z, int *ok)
 		return 0.0f;
 	*ok = 1;
 	return CGameRegion__GetGroundHeight(sc->m_pPlayer->ah.ih.m_pCurrentRegion, x, z);
+}
+
+// -------- the heat warp's game-side reads (port/include/turok_fx.h seam 6) --------
+// Both read only. The collision block is PEEKED (CCacheEntry__GetDataPtr): CCacheEntry__GetData stamps the
+// entry's age and relinks the cart cache's LRU list, which is game state the discard policy reads (vault
+// findings/draw-only-effects-must-peek-the-cart-cache).
+#include "regtype.h"
+#include "cartdir.h"
+extern void *malloc(__SIZE_TYPE__);
+extern void free(void *);
+
+static int fxgame_lava_regions(CGameRegion **regions, CROMRegionSet **sets)
+{
+	CEngineApp		*a = GetApp();
+	CScene			*s = &a->m_Scene;
+	CIndexedSet		isC;
+	CUnindexedSet	usR, usA;
+	void			*data;
+	int				nReg;
+	if (!cache_is_valid || !s->m_pceCollision)
+		return -1;
+	data = CCacheEntry__GetDataPtr(s->m_pceCollision);
+	if (!data)
+		return -1;
+	CIndexedSet__ConstructFromRawData(&isC, data, FALSE);
+	CUnindexedSet__ConstructFromRawData(&usR, CIndexedSet__GetBlock(&isC, CART_COLLISION_usRegions), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usA, CIndexedSet__GetBlock(&isC, CART_COLLISION_usRegionAttributes), FALSE);
+	*regions = (CGameRegion *) CUnindexedSet__GetBasePtr(&usR);
+	*sets = (CROMRegionSet *) CUnindexedSet__GetBasePtr(&usA);
+	nReg = (int) CUnindexedSet__GetBlockCount(&usR);
+	CIndexedSet__Destruct(&isC);
+	CUnindexedSet__Destruct(&usR);
+	CUnindexedSet__Destruct(&usA);
+	return nReg;
+}
+
+static void fxgame_corner(const CGameRegion *r, int c, float o[3])
+{
+	CVector3 v;
+	memcpy(&v, &r->m_pCorners[c]->m_vCorner, sizeof v);
+	o[0] = v.x; o[1] = v.y; o[2] = v.z;
+}
+
+static uint32_t fxgame_mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+
+int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig)
+{
+	CGameRegion		*regions = NULL;
+	CROMRegionSet	*sets = NULL;
+	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, k, nl = 0, npool = 0;
+	int				probe[3];
+	int32_t			*map;
+	uint32_t		h = 2166136261u;
+	if (nReg <= 0 || !regions || !sets)
+		return -1;
+	// the signature: the region count and three regions' corners, as raw bits (a cart-cache move keeps them)
+	probe[0] = 0; probe[1] = nReg / 2; probe[2] = nReg - 1;
+	h = fxgame_mix(h, (uint32_t) nReg);
+	for (i = 0; i < 3; i++)
+	{
+		const CGameRegion *r = &regions[probe[i]];
+		if (PORT_REGION_BAD(r))
+			return -1;
+		for (c = 0; c < 3; c++)
+		{
+			float p[3];
+			uint32_t b[3];
+			fxgame_corner(r, c, p);
+			memcpy(b, p, sizeof b);
+			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
+		}
+	}
+	if (sig)
+		*sig = h;
+	if (!tri)
+		return 0;
+	map = (int32_t *) malloc((__SIZE_TYPE__) nReg * sizeof(int32_t));
+	if (!map)
+		return 0;
+	// the lava regions: the damage flag OR the lava ground material
+	for (i = 0; i < nReg; i++)
+	{
+		const CGameRegion *r = &regions[i];
+		const CROMRegionSet *rs = &sets[r->m_nRegionSet];
+		map[i] = -1;
+		if (!((rs->m_dwFlags & REGFLAG_LAVA) || rs->m_GroundMat == REGMAT_LAVA) || PORT_REGION_BAD(r) || nl >= max)
+			continue;
+		map[i] = nl;
+		for (c = 0; c < 3; c++)
+			fxgame_corner(r, c, &tri[nl * 9 + c * 3]);
+		pool[nl] = (uint16_t) nl;          // union-find parent while building
+		nl++;
+	}
+	// pools: lava regions joined across shared edges; a border edge has no lava neighbour
+	for (i = 0; i < nReg; i++)
+	{
+		const CGameRegion *r = &regions[i];
+		uint8_t em = 0;
+		if (map[i] < 0)
+			continue;
+		for (c = 0; c < 3; c++)
+		{
+			const CGameRegion *nb = r->m_pNeighbors[c];
+			int ni = (nb && nb >= regions && nb < regions + nReg) ? (int) (nb - regions) : -1;
+			int a2 = map[i], b2 = (ni >= 0) ? map[ni] : -1;
+			if (b2 < 0) { em |= (uint8_t) (1u << c); continue; }
+			while (pool[a2] != a2) a2 = pool[a2];
+			while (pool[b2] != b2) b2 = pool[b2];
+			if (a2 != b2) pool[a2 > b2 ? a2 : b2] = (uint16_t) (a2 < b2 ? a2 : b2);
+		}
+		edge[map[i]] = em;
+	}
+	// pool ids 0..254. A union always makes the smaller root the parent, so every parent index is smaller
+	// than its child: one forward pass labels a root and copies the (already final) label of a parent.
+	for (i = 0; i < nl; i++)
+	{
+		if (pool[i] == i) { pool[i] = (uint16_t) (0x8000u | (unsigned) (npool < 254 ? npool : 254)); if (npool < 254) npool++; }
+		else pool[i] = pool[pool[i]];
+	}
+	for (i = 0; i < nl; i++) pool[i] &= 0x7FFFu;
+	for (k = 0; k < 255; k++) molten[k] = 0;
+	for (i = 0; i < nReg; i++)
+		if (map[i] >= 0 && sets[regions[i].m_nRegionSet].m_GroundMat == REGMAT_LAVA)
+			molten[pool[map[i]]] = 1;
+	free(map);
+	return nl;
+}
+
+// The heat warp's clock: the fields the logic stepped (the integer realstep count, os_shim.c), accumulated
+// while the game is not paused, plus the render interpolation inside the current step (render-only frames at
+// 60 fps over 30 Hz logic still move). Integer accumulation: no float -> int per frame (CLAUDE.md 9c R2).
+// Called once per rendered frame (the FX input block's view fetch).
+void turok_fx_game_heat_clock(uint32_t *fields, float *sub)
+{
+	extern float turok_render_alpha(void);
+	extern unsigned long g_turok_step_fields;
+	static uint32_t s_clock, s_step;
+	CEngineApp *a = GetApp();
+	if (a->m_bPause)
+	{
+		*fields = s_clock;
+		*sub = 0.0f;
+		return;
+	}
+	if (g_turok_step_fields)
+	{
+		s_step = (uint32_t) g_turok_step_fields;
+		s_clock += s_step;
+	}
+	*fields = s_clock;
+	*sub = turok_render_alpha() * (float) s_step;
 }
 
 #endif

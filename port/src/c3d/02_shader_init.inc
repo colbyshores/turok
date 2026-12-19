@@ -32,6 +32,7 @@ typedef struct {
     int eye3d;                                    /* bool: the draw takes the eye delta (false for 2-D) */
     int light_more;                               /* bool: lights 1..3 are present, so the program runs them */
     int fx, water_en;                             /* the water reflection block and its bool (turok_fx.h) */
+    int heat_en;                                  /* under water_en: the heat warp's texcoords (seam 6) */
 } C3dNativeUniforms;
 
 static DVLB_s           *s_nat_dvlb;
@@ -88,6 +89,7 @@ static void c3d_native_shader_init(void) {
     s_nat_u.light_more = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_more");
     s_nat_u.fx        = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "fx");
     s_nat_u.water_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "water_en");
+    s_nat_u.heat_en   = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "heat_en");
     {
         char line[224];
         snprintf(line, sizeof line,
@@ -108,7 +110,7 @@ static void c3d_native_shader_init(void) {
         || !C3D_BOOL_LOC_OK(s_nat_u.light_en) || !C3D_BOOL_LOC_OK(s_nat_u.fog_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.shade_white) || !C3D_BOOL_LOC_OK(s_nat_u.fogwinv)
         || !C3D_BOOL_LOC_OK(s_nat_u.eye3d) || !C3D_BOOL_LOC_OK(s_nat_u.light_more)
-        || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en)) {
+        || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en) || !C3D_BOOL_LOC_OK(s_nat_u.heat_en)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
          * location is undefined, so refuse to arm the native path at all — 3DS-3's draw gates on
          * this flag, and until then Fast3D renders the world (spec §7 fail-safe). */
@@ -120,7 +122,8 @@ static void c3d_native_shader_init(void) {
      * and 3ds6-the-shade-lane-is-not-the-ac-owner-and-the-default-arm-stays-byte-identical). */
     C3D_BoolUnifs[GPU_VERTEX_SHADER] &= (u16) ~(BIT(s_nat_u.fogwinv - 0x68)
                                                 | BIT(s_nat_u.shade_white - 0x68)
-                                                | BIT(s_nat_u.water_en - 0x68));
+                                                | BIT(s_nat_u.water_en - 0x68)
+                                                | BIT(s_nat_u.heat_en - 0x68));
     /* The vertex fetch layout the shader above declares (its ATTRIBUTE FORMATS block):
      *   v0 pos  s16 x3     v1 uv s16 x2     v2 cn  u8 x4
      * PICA does NOT normalise integer attributes (vault
@@ -244,6 +247,25 @@ static int s_vp[4];
 static int s_sc[4];
 void tgfx_set_viewport(int x, int y, int w, int h) { s_vp[0]=x; s_vp[1]=y; s_vp[2]=w; s_vp[3]=h; }
 void tgfx_set_scissor(int x, int y, int w, int h) { s_sc[0]=x; s_sc[1]=y; s_sc[2]=w; s_sc[3]=h; }
+#include "turok_fx.h"   /* turok_fx_f2i / TURFX_LE: the ARM11 cost helpers */
+/* turok_fx.h seam 6: the scene copy, recorded as a replay cmd at its stream position. The extent arrives as
+ * NDC x of the world viewport; the transport copies whole 8-pixel tile rows of the portrait target, and a
+ * tile row is 8 columns of the panel (c3d_top_fb_word: screen x walks the target's rows). */
+extern void gfx_citro3d_native_scene_copy(int row0, int row1);
+void tgfx_scene_copy_apply(float x0, float x1) {
+    float vx = 0.0f, vw = 400.0f;
+    int r0, r1;
+    if (s_vp[2] > 0 && s_vp[3] > 0) { vx = (float) s_vp[0]; vw = (float) s_vp[2]; }
+    /* tile rows, rounded outward by half a row (the extent already carries a margin): no floorf/ceilf, no vcvt */
+    r0 = turok_fx_f2i((vx + (x0 * 0.5f + 0.5f) * vw) * 0.125f - 0.5f);
+    r1 = turok_fx_f2i((vx + (x1 * 0.5f + 0.5f) * vw) * 0.125f + 0.5f);
+    if (TURFX_LE(x0, -1.0f)) r0 = 0;
+    if (TURFX_LE(1.0f, x1)) r1 = 50;
+    if (r0 < 0) r0 = 0;
+    if (r1 > 50) r1 = 50;
+    if (r1 - r0 < 4) { r1 = r0 + 4; if (r1 > 50) { r1 = 50; r0 = 46; } }   /* the transfer engine's 32-row floor */
+    gfx_citro3d_native_scene_copy(r0, r1);
+}
 
 /* S4: the frame clear, as a REAL clear op. `gfx_3ds` owns the C3D frame (C3D_FrameBegin/End +
  * the render target), so this cannot execute at build time; the intent is recorded by

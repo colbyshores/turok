@@ -15,6 +15,9 @@
 #include "fx.h"
 
 #include "debug.h"
+#ifdef PLATFORM_PORT
+#include "turok_fx.h"       /* the heat warp's particle classification (seam 6) */
+#endif
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
@@ -3144,6 +3147,8 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			/* CParticleSystem__Draw clears LIGHTING|CULL_BACK|TEXTURE_GEN; the texture is bound
 			 * with G_TX_WRAP|G_TX_MIRROR on both axes (multU/multV already fold the mirror). */
 			pmat.key.flags   = TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T;
+			if (g_cfg_fx_heat && pThis->m_pEffect)	/* graphics effects: a heat-source particle (turok_fx.h seam 6) */
+				pmat.key.flags |= turok_fx_heat_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet);
 			pmat.tex         = g_turok_native_tex;
 			pmat.prim[0] = pThis->m_WhiteColor[0];
 			pmat.prim[1] = pThis->m_WhiteColor[1];

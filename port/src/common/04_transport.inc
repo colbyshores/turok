@@ -316,6 +316,7 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
 #define TGFX_STAGE_DEPTH_CLEAR 1
 #define TGFX_STAGE_CULLED      2   /* a mesh draw outside the view volume (stage_impl): never drawn */
 #define TGFX_STAGE_SUN_PROBE   3   /* S12: the depth at the sun, read between the world and the weapon */
+#define TGFX_STAGE_SCENE_COPY  4   /* turok_fx.h seam 6: the scene-colour copy the distortion effects sample */
 
 #define TGFX_NATIVE_MAX_DRAWS 65534   /* index+1 must fit the 16-bit tag payload (hard sanity ceiling) */
 /* The staging table grows geometrically from 512 records instead of reserving the

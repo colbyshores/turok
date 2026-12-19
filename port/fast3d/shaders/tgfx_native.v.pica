@@ -60,10 +60,18 @@
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[6]         ; water reflection (port/include/turok_fx.h), read only under water_en:
+.fvec fx[7]         ; water reflection (port/include/turok_fx.h), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
+                    ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
+                    ; [0] (as, 0, 0, bs): the copy's s*w from the clip position   [1] (0, at, 0, bt): t*w
+                    ; [2] [3] the two waves (kx, ky, kz, phase) on the object position
+                    ; [4] (s, t per wave 0, s, t per wave 1): the displacement in copy-texture units
+                    ; [5] (near ramp a, b, fog fade a, b): k = clamp(w*a+b) * clamp(w*c+d)
+                    ; [6] the noise position: texcoord * xy + zw
 .bool water_en      ; true => outtc1 is the sky-plane texcoord and outclr.rgb the reflection weight
+.bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
+                    ; it there costs the draws that are neither nothing: one more test on water/heat only.
 
 ; ---------------- constants ----------------
 .constf inv255(0.003921569, 0.003921569, 0.003921569, 0.003921569) ; 1/255: u8 attr -> 0..1
@@ -76,9 +84,11 @@
 .constf zerovec(0.0, 0.0, 0.0, 0.0)
 .constf tgneg(-1.0, -1.0, -1.0, -1.0)
 .constf fxc(0.12, 0.88, 12.0, 0.0)    ; Fresnel floor, its range, the ray-parameter clamp
+.constf fxh(0.5, 4.0, 0.0, 0.0)      ; the triangle wave: 4*|frac(x) - 0.5| - 1
 
 .out outpos position
-.out outtc0 texcoord0
+.out outtc0 texcoord0.st
+.out -      texcoord0w outtc0.p   ; read by unit 0 only in projective mode (the heat warp's scene copy)
 .out outtc1 texcoord1
 .out outclr color
 
@@ -182,6 +192,40 @@
 	add r9.y, onevec.y, r9.y         ; 1-v
 	mov outtc0, r9
 	ifu water_en
+	ifu heat_en
+		; The heat warp: the scene copy's texcoord, homogeneous (unit 0 divides s and t by the
+		; texcoord0w lane, so a world-space sheet samples the exact screen point per fragment), plus a
+		; displacement from two triangle waves of the object position, weighted by the near ramp, the
+		; fog fade and the vertex's own weight (cn.r). The noise position rides texcoord1.
+		dp4 r10.x, fx[0], r0
+		dp4 r10.y, fx[1], r0
+		mov r10.zw, r0.ww                    ; texcoord0w = w
+		dp4 r11.x, fx[2], inpos
+		dp4 r11.y, fx[3], inpos
+		flr r12.xy, r11.xy
+		add r11.xy, r11.xy, -r12.xy          ; frac
+		add r11.xy, -fxh.xx, r11.xy          ; frac - 0.5
+		max r11.xy, r11.xy, -r11.xy          ; |frac - 0.5|
+		mul r11.xy, fxh.yy, r11.xy
+		add r11.xy, tgneg.xy, r11.xy         ; the two waves, -1..1
+		mul r12.xy, fx[5].xz, r0.ww
+		add r12.xy, fx[5].yw, r12.xy
+		max r12.xy, zerovec.xy, r12.xy
+		min r12.xy, onevec.xy, r12.xy
+		mul r12.x, r12.x, r12.y              ; near ramp * fog fade
+		mul r12.x, inv255.x, r12.x
+		mul r12.x, r12.x, incn.x             ; * the vertex's displacement weight
+		mul r12.x, r12.x, r0.w               ; homogeneous
+		mul r11.xy, r11.xy, r12.xx
+		mul r13.xy, fx[4].xy, r11.xx
+		add r10.xy, r10.xy, r13.xy
+		mul r13.xy, fx[4].zw, r11.yy
+		add r10.xy, r10.xy, r13.xy
+		mov outtc0, r10
+		mul r13.xy, fx[6].xy, intex.xy
+		add r13.xy, fx[6].zw, r13.xy
+		mov outtc1, r13
+	.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a
 		; Fresnel weight from the ray's slope. The TEV adds sky * weight (the material's own shade moved to
@@ -213,6 +257,7 @@
 		slt r14.y, zerovec.x, r12.x          ; 0 when the eye is under the water
 		mul r14.x, r14.x, r14.y
 		mul r4.xyz, fx[5].xyz, r14.xxx
+	.end
 	.else
 		mov outtc1, r9
 	.end

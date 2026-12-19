@@ -72,6 +72,17 @@ static GLuint build_program(void) {
         "uniform vec3 u_fxtint;\n"
         "out vec2 v_fxuv;\n"
         "out vec3 v_fxw;\n"
+        /* Heat warp (turok_fx.h seam 6; u_fxh = 1 only on a TGFX_MF_HEAT draw): the scene copy's texcoord
+         * from the clip position (projective, so a world-space sheet samples the exact screen point per
+         * fragment), displaced by two triangle waves of the object position, as on the PICA. a_color.r is the
+         * displacement weight, a_color.a the alpha, a_uv the noise position. */
+        "uniform int u_fxh;\n"
+        "uniform vec4 u_fxhc[2];\n"
+        "uniform vec4 u_fxhw[2];\n"
+        "uniform vec4 u_fxhd, u_fxhr, u_fxhn;\n"
+        "out vec4 v_fxhc;\n"
+        "out vec2 v_fxhn;\n"
+        "float fxh_tri(float x){ return 4.0 * abs(x - floor(x) - 0.5) - 1.0; }\n"
         "void main(){\n"
         /* a_color is an UNSIGNED normalized byte, but a LIT vertex stores a SIGNED int8 normal in
          * cn; reinterpret each component as int8 (>=128 -> -256). A naive *255-128 would map byte
@@ -128,6 +139,16 @@ static GLuint build_program(void) {
         "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
         "    v_fxw = u_fxtint * ((0.12 + 0.88 * q) * step(0.0, den));\n"
         "  }\n"
+        "  v_fxhc = vec4(0.0); v_fxhn = vec2(0.0);\n"
+        "  if (u_fxh == 1) {\n"
+        "    float w0 = fxh_tri(dot(u_fxhw[0].xyz, a_pos.xyz) + u_fxhw[0].w);\n"
+        "    float w1 = fxh_tri(dot(u_fxhw[1].xyz, a_pos.xyz) + u_fxhw[1].w);\n"
+        "    float k = clamp(p.w * u_fxhr.x + u_fxhr.y, 0.0, 1.0) * clamp(p.w * u_fxhr.z + u_fxhr.w, 0.0, 1.0)\n"
+        "            * a_color.r * p.w;\n"
+        "    vec2 st = vec2(dot(u_fxhc[0], p), dot(u_fxhc[1], p)) + (u_fxhd.xy * w0 + u_fxhd.zw * w1) * k;\n"
+        "    v_fxhc = vec4(st, 0.0, p.w);\n"
+        "    v_fxhn = a_uv * u_fxhn.xy + u_fxhn.zw;\n"
+        "  }\n"
         "  gl_Position = p;\n"
         "}\n";
     static const char *FS =
@@ -170,6 +191,11 @@ static GLuint build_program(void) {
         "uniform sampler2D u_fxtex;\n"
         "in vec2 v_fxuv;\n"
         "in vec3 v_fxw;\n"
+        "uniform int u_fxh;\n"
+        "uniform sampler2D u_fxhcopy;\n"
+        "uniform sampler2D u_fxhnoise;\n"
+        "in vec4 v_fxhc;\n"
+        "in vec2 v_fxhn;\n"
         "out vec4 fragColor;\n"
         "#define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)\n"
         /* rgb selector -> vec3 (G_CCMUX_*: 0 COMBINED,1 TEXEL0,2 TEXEL1,3 PRIM,4 SHADE,5 ENV,
@@ -215,6 +241,13 @@ static GLuint build_program(void) {
         "void main(){\n"
         "  if (u_idc.a > 0.5) { fragColor = vec4(u_idc.rgb, 1.0); return; }\n"
         "  if (u_fogvis == 1) { fragColor = vec4(vec3(v_fog), 1.0); return; }\n"
+        /* the heat warp: the displaced copy x the material's tint, alpha = noise gate x vertex alpha (one
+         * TEV stage on the PICA: MODULATE(TEXTURE0, CONSTANT), MODULATE(TEXTURE1.a, PRIMARY.a)) */
+        "  if (u_fxh == 1) {\n"
+        "    fragColor = vec4(texture(u_fxhcopy, v_fxhc.xy / v_fxhc.w).rgb * u_prim.rgb,\n"
+        "                     texture(u_fxhnoise, v_fxhn).a * v_color.a);\n"
+        "    return;\n"
+        "  }\n"
         "  vec4 t0 = (u_useTex == 1) ? texture(u_tex, v_uv) : vec4(1.0);\n"
         "  vec4 t1 = (u_useTex1 == 1) ? texture(u_tex1, v_uv) : t0;\n"   /* TEXEL1: a real second tile when bound, else TEXEL0 (TRILERP collapses) */
         "  vec4 c0 = cc_cycle(ivec4(u_cc[0],u_cc[1],u_cc[2],u_cc[3]), ivec4(u_cc[4],u_cc[5],u_cc[6],u_cc[7]), t0,t1,u_prim,u_env,v_color,vec4(0.0));\n"
