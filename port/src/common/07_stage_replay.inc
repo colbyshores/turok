@@ -356,8 +356,8 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
 static float s_scene_copy_x[2];
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1)
 {
-    s_scene_copy_x[0] = x0 < -1.0f ? -1.0f : x0;
-    s_scene_copy_x[1] = x1 > 1.0f ? 1.0f : x1;
+    s_scene_copy_x[0] = TURFX_LT(x0, -1.0f) ? -1.0f : x0;
+    s_scene_copy_x[1] = TURFX_LT(1.0f, x1) ? 1.0f : x1;
     return turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
 }
 

@@ -34,6 +34,30 @@
 extern "C" {
 #endif
 
+/* ---- ARM11 cost helpers for the effects' per-frame code (CLAUDE.md 9c R2/R3) ----
+ * The VFP11 has no cheap float compare-and-branch (vcmp + vmrs stalls the pipeline) and its float->int
+ * conversion (vcvt) is expensive, so the effects' per-frame code compares and converts through these instead.
+ * tools/check_fx_arm_ops.sh counts the ops in the 3DS objects and fails when they come back.
+ *   turok_fx_fkey(f)   an integer with the same order as f (any sign, not NaN): a < b  <=>  fkey(a) < fkey(b),
+ *                      so a float compare becomes one register move and an integer compare. Exact.
+ *   turok_fx_f2i(f)    round-to-nearest of |f| < 2^22 without vcvt: f + 1.5 * 2^23 puts the integer in the
+ *                      low mantissa bits (one vadd, one register move). Not a truncation: callers that need
+ *                      one subtract 0.5 first or tolerate the half-unit difference. */
+static inline int32_t turok_fx_fkey(float f)
+{
+    union { float f; int32_t i; } u;
+    u.f = f;
+    return u.i ^ ((u.i >> 31) & 0x7FFFFFFF);
+}
+static inline int32_t turok_fx_f2i(float f)
+{
+    union { float f; int32_t i; } u;
+    u.f = f + 12582912.0f;
+    return u.i - 0x4B400000;
+}
+#define TURFX_LT(a, b) (turok_fx_fkey(a) < turok_fx_fkey(b))
+#define TURFX_LE(a, b) (turok_fx_fkey(a) <= turok_fx_fkey(b))
+
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
@@ -69,7 +93,8 @@ typedef struct {
     float    sun_x, sun_y;    /* N64 screen pixels */
     float    sun_opacity;     /* 0..1, the S12 probe result */
     float    sun_dir[3];      /* unit, toward the sun */
-    float    heat_t;          /* seconds of unpaused game time (the heat warp's phase; frozen while paused) */
+    uint32_t heat_fields;     /* the heat warp's clock: 60 Hz fields of unpaused game time (frozen while paused) */
+    float    heat_sub;        /* + the render interpolation inside the current step, in fields (0..step) */
 } TurokFxFrame;
 extern TurokFxFrame g_turok_fx;
 
@@ -144,8 +169,9 @@ TGfxTex turok_fx_heat_noise_tex(void);
  * signature of the collision block (unchanged = the same level's data, even after a cart-cache move);
  * returns -1 when the collision is not loaded. Capped at `max` triangles. */
 int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig);
-/* Game side: the time the heat warp runs on (seconds of game time, stopped while paused). */
-float turok_fx_game_heat_time(void);
+/* Game side: the clock the heat warp runs on, integer fields of game time stopped while paused, plus the
+ * render-interpolation part of the current step (fields, float): no float -> int conversion per frame. */
+void turok_fx_game_heat_clock(uint32_t *fields, float *sub);
 
 #ifdef __cplusplus
 }
