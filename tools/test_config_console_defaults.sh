@@ -1,0 +1,96 @@
+#!/bin/bash
+# test_config_console_defaults.sh -- the per-console player defaults (config.c cfg_console_defaults) on the real
+# config.c loader and saver.
+#   * an ABSENT key takes the console's default: New 3DS drawdist 4 + framecap30 1, Old 3DS drawdist 2 +
+#     framecap30 1, PC drawdist 1 + framecap30 0 (owner decision 2026-12-18);
+#   * a value saved in turok.cfg wins exactly as before, including an explicit `drawdist 1` / `framecap30 0`;
+#   * turok.dev.cfg still overlays turok.cfg;
+#   * the first-boot save writes the defaults, and loading that file back gives the same values;
+#   * the default never exceeds the console's ceiling (turok_drawdist_max), so sanitize leaves it unchanged.
+set -u
+cd "$(dirname "$0")/.."
+W=$(mktemp -d /tmp/cfgdefaults.XXXXXX); trap 'rm -rf "$W"' EXIT
+mkdir -p "$W/sdmc:/3ds/turok" "$W/inc"
+# host stand-in for libctru's <3ds.h> (config.c asks APT whether this is a New 3DS)
+cat > "$W/inc/3ds.h" <<'H'
+#include <stdbool.h>
+#ifdef FAKE_NEW3DS
+static inline int APT_CheckNew3DS(bool *o) { *o = true; return 0; }
+#else
+static inline int APT_CheckNew3DS(bool *o) { *o = false; return 0; }
+#endif
+H
+cat > "$W/drv.c" <<'C'
+#include <stdio.h>
+#include <string.h>
+int g_turok_walk_mode;
+extern int g_cfg_framecap30;
+extern float g_cfg_drawdist;
+extern float turok_drawdist_max(void);
+extern void turokConfigLoad(void);
+extern void turokConfigSave(void);
+int main(int argc, char **argv) {
+  turokConfigLoad();
+  if (argc > 1 && !strcmp(argv[1], "save")) turokConfigSave();
+  printf("drawdist=%g framecap30=%d max=%g\n", g_cfg_drawdist, g_cfg_framecap30, turok_drawdist_max());
+  return 0; }
+C
+fail=0
+for mode in o3ds n3ds; do
+  X=""; [ $mode = n3ds ] && X="-DFAKE_NEW3DS"
+  cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
+     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include -I"$W/inc" "$W/drv.c" port/src/config.c -lm -o "$W/$mode" \
+     || { echo "build $mode FAILED"; exit 1; }
+done
+# PC: the same driver without PLATFORM_3DS (no <3ds.h>; the file is $TUROK_CFG)
+cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
+   -DPLATFORM_PORT -Iport/include "$W/drv.c" port/src/config.c port/src/turok_env.c -lm -o "$W/pc" || { echo "build pc FAILED"; exit 1; }
+
+P3="$W/sdmc:/3ds/turok/turok.cfg"; D3="$W/sdmc:/3ds/turok/turok.dev.cfg"
+PCC="$W/pc_turok.cfg"; PCD="$W/pc_turok.dev.cfg"
+chk() { # mode "player cfg" ("-" = no file) "dev cfg" ("-" = no file) expected label
+  local m=$1 pc=$2 dc=$3 want=$4 label=$5 pf df got
+  if [ $m = pc ]; then pf=$PCC; df=$PCD; else pf=$P3; df=$D3; fi
+  rm -f "$pf" "$df"
+  [ "$pc" = - ] || printf "$pc" > "$pf"
+  [ "$dc" = - ] || printf "$dc" > "$df"
+  got=$(cd "$W" && TUROK_CFG="$PCC" ./$m 2>/dev/null) || { echo "FAIL [$m] $label: aborted (sanitizer?)"; fail=1; return; }
+  [ "$got" = "$want" ] && echo "ok   [$m] $label" || { echo "FAIL [$m] $label"; echo "   want: $want"; echo "   got:  $got"; fail=1; }
+}
+O="max=2"; N="max=4"; C="max=3"
+# first run: no turok.cfg at all
+chk o3ds - - "drawdist=2 framecap30=1 $O" "first run: Old 3DS 2x + 30 fps cap"
+chk n3ds - - "drawdist=4 framecap30=1 $N" "first run: New 3DS 4x + 30 fps cap"
+chk pc   - - "drawdist=1 framecap30=0 $C" "first run: PC stock 1x, uncapped"
+# a turok.cfg that lacks the keys (written by an older build, or edited by hand)
+chk o3ds 'music 1\nfog 1\n' - "drawdist=2 framecap30=1 $O" "keys absent from turok.cfg: Old 3DS defaults"
+chk n3ds 'music 1\nfog 1\n' - "drawdist=4 framecap30=1 $N" "keys absent from turok.cfg: New 3DS defaults"
+chk pc   'music 1\nfog 1\n' - "drawdist=1 framecap30=0 $C" "keys absent from turok.cfg: PC defaults"
+# saved values win, both directions
+chk o3ds 'drawdist 1.0000\nframecap30 0\n' - "drawdist=1 framecap30=0 $O" "Old 3DS: saved 1x + cap off stay"
+chk n3ds 'drawdist 1.0000\nframecap30 0\n' - "drawdist=1 framecap30=0 $N" "New 3DS: saved 1x + cap off stay"
+chk n3ds 'drawdist 4.0000\nframecap30 1\n' - "drawdist=4 framecap30=1 $N" "New 3DS: the owner's card (4x, cap on)"
+chk n3ds 'drawdist 2.5000\n'               - "drawdist=2.5 framecap30=1 $N" "New 3DS: saved 2.5x, absent cap defaults on"
+chk o3ds 'framecap30 0\n'                  - "drawdist=2 framecap30=0 $O" "Old 3DS: saved cap off, absent drawdist defaults 2x"
+chk pc   'drawdist 3.0000\nframecap30 1\n' - "drawdist=3 framecap30=1 $C" "PC: saved 3x + cap on stay"
+# a card written on a New 3DS at 4x still loads at the Old 3DS ceiling
+chk o3ds 'drawdist 4.0000\nframecap30 1\n' - "drawdist=2 framecap30=1 $O" "Old 3DS: a New 3DS card's 4x clamps to 2x"
+# a rejected value keeps the console default
+chk n3ds 'drawdist nan\nframecap30 nan\n'  - "drawdist=4 framecap30=1 $N" "New 3DS: non-finite values keep the defaults"
+# turok.dev.cfg overlays turok.cfg as before
+chk n3ds 'drawdist 4.0000\n' 'drawdist 1\nframecap30 0\n' "drawdist=1 framecap30=0 $N" "dev cfg overlays the player cfg"
+
+# first-boot save (turok_main.c writes the defaults when turok.cfg is absent): the file carries them and reads back
+for m in o3ds n3ds; do
+  rm -f "$P3" "$D3"
+  first=$(cd "$W" && ./$m save 2>/dev/null)
+  dd=$(grep '^drawdist ' "$P3" || true); fc=$(grep '^framecap30 ' "$P3" || true)
+  want_dd="drawdist 2.0000"; [ $m = n3ds ] && want_dd="drawdist 4.0000"
+  [ "$dd" = "$want_dd" ] && [ "$fc" = "framecap30 1" ] && echo "ok   [$m] first-boot save writes '$dd' + '$fc'" \
+    || { echo "FAIL [$m] first-boot save: got '$dd' / '$fc'"; fail=1; }
+  again=$(cd "$W" && ./$m 2>/dev/null)
+  [ "$again" = "$first" ] && echo "ok   [$m] the saved file reads back the same ($again)" \
+    || { echo "FAIL [$m] round trip: first '$first' again '$again'"; fail=1; }
+done
+rm -f "$P3" "$D3" "$PCC" "$PCD"
+[ $fail = 0 ] && echo "test_config_console_defaults: PASS" || { echo "test_config_console_defaults: FAIL"; exit 1; }

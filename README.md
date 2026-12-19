@@ -22,11 +22,13 @@ used by current builds.
   and save systems run from the original engine code.
 - PC is the faster development and visual-parity target; the 3DS receives the
   same game and native draw stream through its Citro3D backend.
-- Presentation is uncapped; original game logic runs at 30 Hz. An explicit
-  older `fps 30` setting still caps presentation at 30 fps, and reaching 60 fps
-  depends on the scene. Dense scenes — especially the opening temple cinematic
-  and enemy-heavy areas — can still miss the logic rate. Performance tuning
-  continues.
+- Original game logic runs at 30 Hz. On 3DS, presentation defaults to the
+  30 fps cap (`framecap30 1`, the options menu's "30 fps cap") and the draw
+  distance defaults to 2x on Old 3DS and 4x on New 3DS; a value saved in
+  `turok.cfg` wins. PC defaults to uncapped presentation at 1x. With the cap
+  off, reaching 60 fps depends on the scene. Dense scenes — especially the
+  opening temple cinematic and enemy-heavy areas — can still miss the logic
+  rate. Performance tuning continues.
 - External HD texture packs are **not supported yet**. Texture residency and
   level-load warming are the next planned work; see **Roadmap**.
 
@@ -167,8 +169,9 @@ core pair available to homebrew rather than on the main simulation core.
 
 ## Performance notes
 
-The 3DS present rate is uncapped and the original game logic runs at 30 Hz.
-An explicit older `fps 30` option still caps presentation at 30 fps; 60 fps
+The original game logic runs at 30 Hz. The 3DS presents at most 30 fps by
+default (`framecap30 1`; the options menu turns the cap off), at a default draw
+distance of 2x on Old 3DS and 4x on New 3DS. With the cap off, 60 fps
 presentation depends on the scene. Measured on the project's Old 3DS test
 appliance, ordinary gameplay commonly holds the logic rate; the opening temple
 cinematic and enemy-heavy scenes are the current worst cases. New 3DS hardware

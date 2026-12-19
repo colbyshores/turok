@@ -193,7 +193,8 @@ Reader counts are non-`extern` references outside `config.c` **[verified by grep
 | `swap_sticks`, `recenter_look`, `invert_look` | 0, 1, 1 | `input_3ds.c`, `tmove.c`, `options.c` | 3DS |
 | `music` | 1 | `audio.c` | |
 | `stereo_strength`, `stereo_swap`, `bottom_backlight` | 3.0, 0, 0 | `gfx_citro3d.cpp`, `gfx_3ds.c`, `options.c` | 3DS |
-| `fog`, `drawdist`, `widescreen`, `nearclip` | 1, 1.0, 1, 4.0 | `tengine.c`, `camera.c`, `scene.c`, … | `nearclip` is the wall-clip fix; keep hand-editable |
+| `fog`, `drawdist`, `widescreen`, `nearclip` | 1, 1.0, 1, 4.0 | `tengine.c`, `camera.c`, `scene.c`, … | `nearclip` is the wall-clip fix; keep hand-editable. `drawdist` 1.0 is the PC default; the 3DS default is per console: Old 3DS 2.0, New 3DS 4.0 (`config.c` `cfg_console_defaults`) |
+| `framecap30` | 0 (PC); 1 (3DS) | `os_shim.c`, `gfx_citro3d.cpp`, `gfx_sdl2.cpp`, `options.c` | the 30 fps cap; 3DS default on, per `cfg_console_defaults` |
 | `bind_*` (13 actions × 2), `pad_*` | stock | `gfx_sdl2.cpp`, `input_3ds.c`, `options.c` | |
 
 **A = advanced / owner decision** — keep readable; whether they are saved is the owner's call
