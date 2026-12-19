@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Graphics effects, the shared seams: the REAL port/src/common/08_fx.inc compiled on the host with stubbed
+neighbours (the mesh bounds, the game view, the dynamic stage), plus the gate lines of the stage that call it.
+
+Classes guarded:
+  * water surface   - the classifier flags exactly the flat translucent world sections (world-space
+                      flatness through the modelview, any of the six translucent world render modes), never an
+                      opaque, small or sloped one; the side table hands every flagged record its own model rows
+                      in stream order and a record without an entry gets none.
+  * sky plane       - the shared texcoord affine reproduces CScene__DrawSky's own formula
+                      ((p - eye/2 + scroll) * 16384/far * scale), modulo whole texture repeats, on both v
+                      conventions.
+  * off == absent   - every stage/replay call site is gated by its toggle (source scan of 07_stage_replay.inc),
+                      and the overlay point with every toggle 0 stages nothing and reads no game state.
+  * source list     - see the glow step: emissive classification, merge, cap, nearest-first."""
+import subprocess, sys, tempfile, re
+from pathlib import Path
+
+repo = Path(__file__).resolve().parent.parent
+inc = repo / "port/src/common/08_fx.inc"
+stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
+
+fail = 0
+def ok(c, what):
+    global fail
+    print("%-70s %s" % (what, "ok" if c else "FAIL"))
+    if not c: fail = 1
+
+# --- source scan: every effect entry point in the stage/replay path sits behind its toggle ---
+water_calls = re.findall(r"^.*turok_fx_water_stage\(.*$", stage, re.M)
+water_calls = [l for l in water_calls if "static void" not in l]
+ok(len(water_calls) == 2 and all("if (g_cfg_fx_water)" in l for l in water_calls),
+   "both mesh stage paths call the water classifier only under fx_water")
+ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER)" in stage,
+   "replay reaches the water side table only for a flagged record")
+for fn in re.findall(r"^.*turok_fx_(?:gather|shadow)\w*\(.*$", stage, re.M):
+    if "static" in fn: continue
+    ok(re.search(r"if \(g_cfg_fx_\w+", fn) is not None, "gated: " + fn.strip()[:60])
+
+prog = r'''
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+#include "turok_fx.h"
+static float s_nmtx_proj[16];
+static float s_nmtx_stack[4][16];
+static int s_nmtx_depth;
+static const void *s_cur_owner;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows;
+static TGfxDrawState s_frame_state;
+const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
+/* mesh bounds: mesh 1 = 878 x 27 x 878 (the 1105 river tile), 2 = a 40-unit cube, 3 = 878 x 300 x 878 */
+static float b_mn[3] = {0,0,0}, b_mx[3];
+int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
+  if (m == 1) { b_mx[0] = 878; b_mx[1] = 27; b_mx[2] = 878; }
+  else if (m == 2) { b_mx[0] = 40; b_mx[1] = 40; b_mx[2] = 40; }
+  else if (m == 3) { b_mx[0] = 878; b_mx[1] = 300; b_mx[2] = 878; }
+  else return 0;
+  *mn = b_mn; *mx = b_mx; return 4; }
+static int s_view_calls;
+void turok_fx_game_view(TurokFxFrame *f) { s_view_calls++; f->eye[0] = 1000; f->eye[1] = 200; f->eye[2] = -500;
+  f->fwd[2] = -1; f->right[0] = 1; f->up[1] = 1; }
+static int s_staged;
+static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+                                      const TGfxDrawState *st, const float *mp) { (void)v;(void)mat;(void)prim;(void)st;(void)mp; s_staged += nv; return 1; }
+TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; return 7; }
+float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 1; return 0.0f; }
+#include "%INC%"
+static int fail;
+static void ok(int c, const char *w) { printf("%-70s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
+static void mv_scale_translate(float *mv, float sx, float sy, float sz, float tx, float ty, float tz) {
+  memset(mv, 0, 16 * sizeof(float)); mv[0] = sx; mv[5] = sy; mv[10] = sz; mv[15] = 1; mv[12] = tx; mv[13] = ty; mv[14] = tz; }
+int main(void) {
+  TGfxMaterial m; float mv[16], rot[16]; int i;
+  memset(&m, 0, sizeof m);
+  /* ---- water classifier ---- */
+  mv_scale_translate(mv, 0.35f, 0.35f, 0.35f, 100, -50, 900);
+  m.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; turok_fx_water_stage(&m, 1, 10, mv);
+  ok((m.key.flags & TGFX_MF_WATER) && s_fx_water_n == 1, "1105 river tile (rm 1, 878x27x878 at 0.35) is water");
+  for (i = 0; i < 3; i++) ok(s_fx_water[0].model[i][i] == 0.35f, "model row diagonal");
+  ok(s_fx_water[0].model[0][3] == 100 && s_fx_water[0].model[1][3] == -50 && s_fx_water[0].model[2][3] == 900,
+     "model rows carry the translation");
+  m.key.flags = 0; m.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; turok_fx_water_stage(&m, 1, 11, mv);
+  ok(!(m.key.flags & TGFX_MF_WATER), "opaque section is not water");
+  m.key.flags = 0; m.key.render = TGFX_RM_XLU_SURF; turok_fx_water_stage(&m, 2, 12, mv);
+  ok(!(m.key.flags & TGFX_MF_WATER), "small translucent section is not water");
+  m.key.flags = 0; turok_fx_water_stage(&m, 3, 13, mv);
+  ok(!(m.key.flags & TGFX_MF_WATER), "tall translucent section is not water");
+  /* the flat tile stood on its edge by the modelview: world-space flatness decides, not object space */
+  memset(rot, 0, sizeof rot); rot[0] = 1; rot[6] = 1; rot[9] = 1; rot[15] = 1;   /* y <-> z */
+  m.key.flags = 0; m.key.render = TGFX_RM_PASS_XLU_SURF; turok_fx_water_stage(&m, 1, 14, rot);
+  ok(!(m.key.flags & TGFX_MF_WATER), "a vertical flat section (a window) is not water");
+  m.key.flags = 0; m.key.render = TGFX_RM_XLU_INTER; turok_fx_water_stage(&m, 1, 20, mv);
+  ok(m.key.flags & TGFX_MF_WATER, "second water record");
+  /* ---- replay cursor ---- */
+  turok_fx_water_replay(5);  ok(g_turok_fx_water_cur == NULL, "record before any entry: none");
+  turok_fx_water_replay(10); ok(g_turok_fx_water_cur == &s_fx_water[0], "record 10 -> entry 0");
+  turok_fx_water_replay(15); ok(g_turok_fx_water_cur == NULL, "record without an entry: none");
+  turok_fx_water_replay(20); ok(g_turok_fx_water_cur == &s_fx_water[1], "record 20 -> entry 1");
+  /* ---- side table cap ---- */
+  for (i = 0; i < 80; i++) { m.key.flags = 0; m.key.render = TGFX_RM_XLU_SURF; turok_fx_water_stage(&m, 1, 100 + i, mv); }
+  ok(s_fx_water_n == TURFX_WATER_MAX && s_fx_water_refused == 80 - (TURFX_WATER_MAX - 2), "side table caps and counts refusals");
+  ok(!(m.key.flags & TGFX_MF_WATER), "a refused record is not flagged (no entry -> no reflection)");
+  turok_fx_end_frame();
+  ok(s_fx_water_n == 0 && g_turok_fx_water_cur == NULL, "frame boundary empties the table");
+  /* ---- sky affine == CScene__DrawSky's texcoord ---- */
+  { TGfxMaterial sky; float aff[4], aff3[4]; int k, bad = 0; const float far = 640.0f;
+    memset(&sky, 0, sizeof sky); sky.tex = 9; sky.tex_scale_s = 1.0f / 32768.0f; sky.tex_scale_t = 1.0f / 16384.0f;
+    sky.key.combine = TGFX_CC_MODULATERGB;
+    g_turok_fx.view_valid = 0; turok_fx_sky_publish(&sky, 1234.5f, -77.25f, 700.0f, far);
+    ok(g_turok_fx.sky_valid && g_turok_fx.sky_tint[0] == 1.0f, "sky published (white tint for MODULATERGB)");
+    turok_fx_sky_affine(1.0f, 1.0f, 0, aff);
+    turok_fx_sky_affine(0.5f, 0.25f, 1, aff3);
+    for (k = 0; k < 50; k++) {
+      float px = (float) (k * 613 % 4000) - 2000.0f, pz = (float) (k * 377 % 4000) - 2000.0f;
+      float rs = (px - 0.5f * g_turok_fx.eye[0] + 1234.5f) * (16384.0f / far) * sky.tex_scale_s;
+      float rt = (pz - 0.5f * g_turok_fx.eye[2] - 77.25f) * (16384.0f / far) * sky.tex_scale_t;
+      float us = px * aff[0] + aff[2], ut = pz * aff[1] + aff[3];
+      float ds = (rs - us) - floorf(rs - us + 0.5f), dt = (rt - ut) - floorf(rt - ut + 0.5f);
+      float vs = px * aff3[0] + aff3[2], vt = pz * aff3[1] + aff3[3];          /* padded + PICA v flip */
+      float es = (rs * 0.5f - vs) - floorf(rs * 0.5f - vs + 0.5f), et = ((1.0f - rt * 0.25f) - vt) - floorf((1.0f - rt * 0.25f) - vt + 0.5f);
+      if (fabsf(ds) > 1e-3f || fabsf(dt) > 1e-3f || fabsf(es) > 1e-3f || fabsf(et) > 1e-3f) bad++; }
+    ok(bad == 0, "sky affine == DrawSky texcoord (mod 1), GL and PICA conventions");
+    ok(fabsf(g_turok_fx.eye[0] * aff[0] + aff[2]) < 1.0f && fabsf(g_turok_fx.eye[2] * aff[1] + aff[3]) < 1.0f,
+       "the eye's own texcoord is in [0,1) (small numbers for f24)");
+    turok_fx_end_frame(); ok(g_turok_fx.sky_valid == 1, "sky survives one frame boundary (draws replayed before DrawSky)");
+    turok_fx_end_frame(); ok(g_turok_fx.sky_valid == 0, "and not two");
+  }
+  /* ---- off == absent: the overlay point with every toggle 0 ---- */
+  g_cfg_fx_water = g_cfg_fx_glow = g_cfg_fx_rays = g_cfg_fx_shadows = 0;
+  s_view_calls = 0; s_staged = 0; turok_fx_stage_overlays();
+  ok(s_view_calls == 0 && s_staged == 0, "all toggles 0: the overlay point stages nothing and reads nothing");
+  puts(fail ? "test_fx_seams(c): FAIL" : "test_fx_seams(c): PASS");
+  return fail; }
+'''
+prog = prog.replace("%INC%", str(inc))
+with tempfile.TemporaryDirectory() as d:
+    Path(d, "t.c").write_text(prog)
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+                        "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        print(r.stderr[:4000]); print("test_fx_seams: FAIL (build)"); sys.exit(2)
+    r = subprocess.run([d + "/t"], capture_output=True, text=True)
+    print(r.stdout, end="")
+    if r.returncode: fail = 1
+print("test_fx_seams: FAIL" if fail else "test_fx_seams: PASS")
+sys.exit(1 if fail else 0)
