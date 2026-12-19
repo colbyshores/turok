@@ -1,0 +1,1107 @@
+{
+ "version": 1,
+ "captured": "2026-12-16",
+ "capture_note": "Old 3DS device zones captured 2026-12-16 (o3ds_game_profile), host callgrind model 2026-12-10 validated against the device, audio matrix 2026-12-17. Refresh with tools/hotpath_corpus.py from a new profile; a function newly in the top 15 (or >= 256 calls/frame) is in scope from that capture on. tools/gates_vfp.py notes a corpus older than 45 days.",
+ "rules": "HOT = top 15 of a current profile (per-frame), OR >= 256 runs/frame, OR /* @hotpath */ (CLAUDE.md 9c). scope body = the whole function is hot; scope loops = only its loop spans (once-per-frame drivers). status pending = not on master yet (gate notes when it appears).",
+ "sources": [
+  "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+  "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+  "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+  "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+  "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)"
+ ],
+ "entries": [
+  {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawEnvironment",
+   "scope": "loops",
+   "why": "zone env #1: 6.32 ms/frame, 1 call (scenery walk; its loops are the hot part)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DrawNodePart",
+   "scope": "body",
+   "why": "zone npart #2: 3.57 ms, 84.5 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawPart",
+   "scope": "body",
+   "why": "zone npart #2 (g_dp_part): DrawPart under DrawNodePart, 85 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSection",
+   "scope": "body",
+   "why": "zones dp_fast 2.68 ms / dp_sect / r_stage 1.80 ms (gp2b, gp3): 115-116 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "turokSectReplay",
+   "scope": "body",
+   "why": "zones dp_fast 2.68 ms / dp_sect / r_stage 1.80 ms (gp2b, gp3): 115-116 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/unicol.c",
+   "symbol": "CAnimInstanceHdr__Collision3",
+   "scope": "body",
+   "why": "zone coll #3: 2.33 ms, 42.2 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/instcol.c",
+   "symbol": "CCollide__InstanceCollision",
+   "scope": "body",
+   "why": "zone c_inst (gp2a): 0.83 ms, 53.3 calls/frame (collision routine 0)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/regicol.c",
+   "symbol": "CCollide__RegionCollision",
+   "scope": "body",
+   "why": "zone c_reg (gp2a): 0.67 ms, 53.3 calls/frame (collision routine 2)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/wradcol.c",
+   "symbol": "CCollide__WallRadiusCollision2",
+   "scope": "body",
+   "why": "zone c_wall (gp2a): 0.11 ms, 53.3 calls/frame (collision routine 1)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/unicol.c",
+   "symbol": "CCollide__TrackGround",
+   "scope": "body",
+   "why": "zone c_track (gp2a): 0.11 ms, 53.3 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__Draw",
+   "scope": "body",
+   "why": "zone idraw #4: 1.52 ms, 42.9 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/volume.c",
+   "symbol": "CViewVolume__IsOverlapping",
+   "scope": "body",
+   "why": "zone d_vv (gp2a) 15.8 calls/frame; callgrind 279 tests + 2558 plane tests per frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/cinecam.c",
+   "symbol": "CGameObjectInstance__AnimSpeedScaler",
+   "scope": "body",
+   "why": "zone d_spd (gp2a): 0.27 ms, 42.3 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoAI",
+   "scope": "body",
+   "why": "zone ai #5: 1.21 ms, 41.9 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_Advance",
+   "scope": "body",
+   "why": "zone ai_adv (gp2a): 1.08 ms, 12.5 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__CalculateOrientationMatrix",
+   "scope": "body",
+   "why": "zone orient #6: 1.17 ms, 41.9 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoDrawWalk",
+   "scope": "body",
+   "why": "zone pose #7: 1.02 ms, 9.2 calls/frame (node walk)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__Advance",
+   "scope": "body",
+   "why": "zone adv #8: 0.94 ms, 41.9 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__AdvanceAccumulation",
+   "scope": "body",
+   "why": "zone a_acc (gp2a): 0.25 ms, 11.5 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CInstanceHdr__GetGroundRotation",
+   "scope": "body",
+   "why": "zone a_gnd (gp2a) 12.5 calls/frame; callgrind: 23-40 double acos calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/anim.c",
+   "symbol": "CGameAnimateState__Advance",
+   "scope": "body",
+   "why": "zone a_anim (gp2a): per anim state per object",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoDrawReplay",
+   "scope": "body",
+   "why": "zone dreplay #9: 0.59 ms, 9.2 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__BuildInstanceCollisionList",
+   "scope": "loops",
+   "why": "zone colllist #10: 0.45 ms, 1 call (one walk over every instance; 2.75 k D1 misses/frame in callgrind)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/tmove.c",
+   "symbol": "CTMove__UpdateTurokInstance",
+   "scope": "loops",
+   "why": "zone tmove #11: 0.33 ms, 1 call/frame (player movement)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawInstances",
+   "scope": "loops",
+   "why": "zone inst #12: 0.31 ms self, 1 call (drives the per-instance draws)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DoSoundEffect",
+   "scope": "body",
+   "why": "zone sfx #13: 0.26 ms, 4.9 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DrawShadow",
+   "scope": "body",
+   "why": "zone shadow #14: 0.22 ms, 2.6 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawTransparentInstances",
+   "scope": "loops",
+   "why": "zone trans #15: 0.18 ms, 1 call",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/cart.c",
+   "symbol": "CCartCache__RequestBlock",
+   "scope": "body",
+   "why": "zone req (gp3): 285.5 calls/frame (>= 256)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/aistand.c",
+   "symbol": "AI_Standard_Attack",
+   "scope": "body",
+   "why": "zone ai_attack (gp3, top 15 there): 0.34 ms, 7.1 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_Can_See_Target",
+   "scope": "body",
+   "why": "zone ai_see (gp3): 0.14 ms, 11.5 calls/frame",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_stage_state",
+   "scope": "body",
+   "why": "callgrind: 276 calls/frame, 188 k excl / 490 k incl Ir (28 % of DrawGAME)",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "turok_native_stage_impl",
+   "scope": "body",
+   "why": "callgrind: the body of tgfx_native_stage_state (a tail call on ARM), 276 calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/03_matrix_light.inc",
+   "symbol": "turok_nmtx_mul",
+   "scope": "body",
+   "why": "callgrind: 322 calls/frame, 12.1 % of Ir",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/03_matrix_light.inc",
+   "symbol": "turok_native_mtx_get_mp",
+   "scope": "body",
+   "why": "callgrind: 276 calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/03_matrix_light.inc",
+   "symbol": "turok_native_publish_lights",
+   "scope": "body",
+   "why": "callgrind: 287 calls/frame each",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/03_matrix_light.inc",
+   "symbol": "turok_native_calculate_normal_dir",
+   "scope": "body",
+   "why": "callgrind: 287 calls/frame each",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/04_transport.inc",
+   "symbol": "turok_native_capture_lights",
+   "scope": "body",
+   "why": "callgrind: 75 k incl Ir, per staged draw",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/03_matrix_light.inc",
+   "symbol": "turok_n64mtx_to_float",
+   "scope": "body",
+   "why": "callgrind: 229 calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/volume.c",
+   "symbol": "CViewVolume__IsOverlappingBounds",
+   "scope": "body",
+   "why": "callgrind: 279 calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/volume.c",
+   "symbol": "CPlane__Inside",
+   "scope": "body",
+   "why": "callgrind: 2558 calls/frame (inlined on ARM into IsOverlapping*)",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/graphu64.c",
+   "symbol": "CVector3__Subtract",
+   "scope": "body",
+   "why": "callgrind: 2946 calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/cart.c",
+   "symbol": "CCartCache__ResetAge",
+   "scope": "body",
+   "why": "callgrind: 1432 calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/graphu64.c",
+   "symbol": "CMtxF__ToMtxFast",
+   "scope": "body",
+   "why": "callgrind: 138 packs/frame, 16 vcvt.s32.f32 each (R8 round trip)",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/graphu64.c",
+   "symbol": "NormalizeRotation",
+   "scope": "body",
+   "why": "callgrind: 101-153 calls/frame (double add + fmodf)",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/graphu64.c",
+   "symbol": "CQuatern__BlendThreshold",
+   "scope": "body",
+   "why": "callgrind: in the hot set (double acos)",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_GetAngle",
+   "scope": "body",
+   "why": "callgrind: 33 double acos calls/frame",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameStaticInstance__Draw",
+   "scope": "body",
+   "why": "callgrind: 446 k incl Ir (25 % of DrawGAME), per static instance",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__RetainReplay",
+   "scope": "body",
+   "why": "callgrind: 331 k / 124 k incl Ir, per section",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSectionSlow",
+   "scope": "body",
+   "why": "callgrind: 331 k / 124 k incl Ir, per section",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "turokRetKey",
+   "scope": "body",
+   "why": "callgrind: 98 calls/frame (memset + memcmp of a 48 B key)",
+   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "replayRange",
+   "scope": "loops",
+   "why": "replay bucket: the per-eye walk over every recorded draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_replay_all",
+   "scope": "loops",
+   "why": "replay bucket: per staged draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_replay",
+   "scope": "loops",
+   "why": "replay bucket: per staged draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "tgfx_c3d_apply_native_draw",
+   "scope": "body",
+   "why": "c3dcpu/replay: once per staged draw (~124/frame, x2 eyes in stereo)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "c3d_native_stage_mat",
+   "scope": "body",
+   "why": "c3dcpu/replay: once per staged draw (~124/frame, x2 eyes in stereo)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "c3d_plan_get",
+   "scope": "body",
+   "why": "c3dcpu/replay: once per staged draw (~124/frame, x2 eyes in stereo)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "c3d_nat_fog_alpha",
+   "scope": "body",
+   "why": "c3dcpu/replay: once per staged draw (~124/frame, x2 eyes in stereo)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/06_material_apply.inc",
+   "symbol": "c3d_mat_apply",
+   "scope": "body",
+   "why": "c3dcpu: once per material change per draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/06_material_apply.inc",
+   "symbol": "tgfx_bind_material",
+   "scope": "body",
+   "why": "c3dcpu: once per material change per draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/08_draw.inc",
+   "symbol": "c3d_unif_emit",
+   "scope": "body",
+   "why": "c3dcpu: once per draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/08_draw.inc",
+   "symbol": "c3d_native_mvp",
+   "scope": "body",
+   "why": "c3dcpu: once per draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/08_draw.inc",
+   "symbol": "c3d_native_upload",
+   "scope": "body",
+   "why": "c3dcpu: once per draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/c3d/08_draw.inc",
+   "symbol": "tgfx_c3d_native_draw_arrays",
+   "scope": "body",
+   "why": "c3dcpu: once per draw",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/06_cull.inc",
+   "symbol": "turok_native_box_outside",
+   "scope": "body",
+   "why": "per staged mesh draw (the section cull; pinned R3 plane tests)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/06_cull.inc",
+   "symbol": "turok_native_box_outside_both",
+   "scope": "body",
+   "why": "per staged mesh draw (the section cull; pinned R3 plane tests)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/06_cull.inc",
+   "symbol": "turok_native_stereo_x_box",
+   "scope": "body",
+   "why": "per staged mesh draw (the section cull; pinned R3 plane tests)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/06_cull.inc",
+   "symbol": "turok_native_mesh_culled",
+   "scope": "body",
+   "why": "per staged mesh draw (the section cull; pinned R3 plane tests)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/audiomgr.c",
+   "symbol": "turokAudioManagerBuild",
+   "scope": "loops",
+   "why": "audio thread, once per audio frame (build_us 730-840)",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/audiomgr.c",
+   "symbol": "turokAudioManagerMix",
+   "scope": "loops",
+   "why": "audio thread, once per audio frame (build_us 730-840)",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/synthesizer.c",
+   "symbol": "alAudioFrame",
+   "scope": "loops",
+   "why": "audio thread: the synth frame, every voice's pull chain",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/env.c",
+   "symbol": "alEnvmixerPull",
+   "scope": "body",
+   "why": "audio thread: per voice per audio frame (up to 32 voices)",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/resample.c",
+   "symbol": "alResamplePull",
+   "scope": "body",
+   "why": "audio thread: per voice per audio frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/load.c",
+   "symbol": "alAdpcmPull",
+   "scope": "body",
+   "why": "audio thread: per voice per audio frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/auxbus.c",
+   "symbol": "alAuxBusPull",
+   "scope": "body",
+   "why": "audio thread: per bus per audio frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/mainbus.c",
+   "symbol": "alMainBusPull",
+   "scope": "body",
+   "why": "audio thread: per audio frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "turoksnd/abi/reverb.c",
+   "symbol": "alFxPull",
+   "scope": "body",
+   "why": "audio thread: the reverb per audio frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/voice_3ds.c",
+   "symbol": "turokVoiceFrame",
+   "scope": "body",
+   "why": "audio thread, DSP voice backend (3DS default): per audio frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/turok_amixer.c",
+   "symbol": "turokAudioMixer",
+   "scope": "body",
+   "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/turok_amixer.c",
+   "symbol": "k_adpcm",
+   "scope": "body",
+   "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/turok_amixer.c",
+   "symbol": "k_resample",
+   "scope": "body",
+   "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/turok_amixer.c",
+   "symbol": "k_envmixer",
+   "scope": "body",
+   "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/turok_amixer.c",
+   "symbol": "k_mix",
+   "scope": "body",
+   "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "port/src/turok_amixer.c",
+   "symbol": "k_interleave",
+   "scope": "body",
+   "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/particle.c",
+   "symbol": "CParticle__Advance",
+   "scope": "body",
+   "why": "per particle; part+padvp zones 0.10 ms at 4002 (below the top 15) but CParticle__Advance is in the callgrind hot set (section 5)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/particle.c",
+   "symbol": "CParticle__Draw",
+   "scope": "body",
+   "why": "per particle; part+padvp zones 0.10 ms at 4002 (below the top 15) but CParticle__Advance is in the callgrind hot set (section 5)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/particle.c",
+   "symbol": "CParticleSystem__Advance",
+   "scope": "loops",
+   "why": "zone padvp: 1 call/frame, the per-particle loop",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
+   "status": "active"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "sunProbeHarvest",
+   "scope": "body",
+   "why": "per frame sun occlusion probe (listed per-frame by check_fx_arm_ops)",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "active"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_native_sun_probe",
+   "scope": "body",
+   "why": "per frame sun occlusion probe (listed per-frame by check_fx_arm_ops)",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "active"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_sun_probe_take",
+   "scope": "body",
+   "why": "per frame sun occlusion probe (listed per-frame by check_fx_arm_ops)",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "turok_fx_heat_stage",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "fxh_build_patches",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "fxh_confirm_pools",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "fxh_frustum",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "fxh_chunk_visible",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "fxh_fog_fade",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "fxh_material",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "turok_fx_heat_replay",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "turok_fx_heat_end_frame",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/09_fxheat.inc",
+   "symbol": "turok_fx_heat_particle",
+   "scope": "body",
+   "why": "heat warp, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_gather",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_sources_finish",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_view_now",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_stage_overlays",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_build_glow",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_build_rays",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_quad",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_fog_at",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_shadow_frame",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_shadow_stretch",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_water_stage",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_water_replay",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_sky_publish",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_sky_affine",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_end_frame",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_preset_get",
+   "scope": "body",
+   "why": "effects (glow, rays, water, sky, shadows), per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/c3d/12_fx.inc",
+   "symbol": "c3d_fx_heat_stage",
+   "scope": "body",
+   "why": "effects PICA side, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/c3d/12_fx.inc",
+   "symbol": "c3d_fx_heat_apply",
+   "scope": "body",
+   "why": "effects PICA side, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/c3d/12_fx.inc",
+   "symbol": "c3d_fx_water_stage",
+   "scope": "body",
+   "why": "effects PICA side, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/c3d/12_fx.inc",
+   "symbol": "c3d_fx_water_apply",
+   "scope": "body",
+   "why": "effects PICA side, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/c3d/08_draw.inc",
+   "symbol": "c3d_fx_upload",
+   "scope": "body",
+   "why": "effects uniform upload, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects"
+  },
+  {
+   "file": "port/src/c3d/02_shader_init.inc",
+   "symbol": "tgfx_scene_copy_apply",
+   "scope": "body",
+   "why": "heat warp scene copy, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_stage_scene_copy",
+   "scope": "body",
+   "why": "heat warp scene copy, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "sceneCopyExec",
+   "scope": "body",
+   "why": "heat warp scene copy, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "copyRows",
+   "scope": "body",
+   "why": "heat warp scene copy, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_native_scene_copy",
+   "scope": "body",
+   "why": "heat warp scene copy, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_scene_copy_tex",
+   "scope": "body",
+   "why": "heat warp scene copy, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-heatwarp"
+  },
+  {
+   "file": "src/PR/tengine/sun.c",
+   "symbol": "turok_fx_game_view",
+   "scope": "body",
+   "why": "effects game-side reads, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "src/PR/tengine/sun.c",
+   "symbol": "turok_fx_game_heat_clock",
+   "scope": "body",
+   "why": "effects game-side reads, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "src/PR/tengine/sun.c",
+   "symbol": "turok_fx_game_ground",
+   "scope": "body",
+   "why": "effects game-side reads, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "src/PR/tengine/sun.c",
+   "symbol": "fxgame_norm",
+   "scope": "body",
+   "why": "effects game-side reads, per frame",
+   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
+   "status": "pending",
+   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  }
+ ],
+ "cold_always": [
+  "init, level load, asset decode/swap, menus/frontend, teardown: never put in the corpus (CLAUDE.md 9c Hot path)"
+ ]
+}
