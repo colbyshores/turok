@@ -240,8 +240,9 @@ enum {
     /* The scene reflection over a water surface (fx_water 2, turok_fx.h seam 2b): a second draw of the water,
      * staged at the overlay point, its parameters in g_turok_fx_wrefl_cur for the draw call. */
     TGFX_MF_WREFL      = 1u << 18,
-    TGFX_MF_WR_CUBE    = 1u << 19,   /* with WREFL: the body has a baked cube (the PICA plan's unit 0) */
-    TGFX_MF_WR_WARP    = 1u << 20,   /* with WREFL: the surface warp (the PICA plan's unit 1 = the scene copy) */
+    TGFX_MF_WR_CUBE    = 1u << 19,   /* with WREFL: the cell has a baked cube (the PICA plan's unit 0) */
+    TGFX_MF_WR_WARP    = 1u << 20,   /* with WREFL: the surface warp (the PICA plan's unit 2 = the scene copy) */
+    TGFX_MF_WR_A       = 1u << 21,   /* with WREFL: the screen-copy reflection (the PICA plan's unit 1 = the scene copy) */
 };
 
 typedef struct {

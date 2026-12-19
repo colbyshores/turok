@@ -23,11 +23,6 @@ static void turok_fx_water_replay(uint32_t idx1);
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
 static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
 static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
-/* fx_water 2 in-stream: a water record classified by turok_fx_water_stage leaves s_fxw_pending set when its
- * reflection draw follows it directly in the stream (the variant needs no scene copy): staged right after the
- * record is counted, so the particles and the sky that follow in the stream draw over it (09_fxwater.inc). */
-static int s_fxw_pending;
-static void turok_fx_wrefl_flush(void);
 #if !defined(PLATFORM_3DS)
 static void turok_fx_wbake_apply(void);             /* common/09_fxwater.inc (the cube bake capture) */
 #endif
@@ -126,9 +121,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     /* ★ THE TRANSFORM AND THE LIGHT STATE ARE CAPTURED AT STAGE (DL-BUILD) TIME, NOT AT REPLAY
      * TIME: the native modelview stack's top is this draw's modelview while the draw is being
      * staged, and replay only restores the captured values in stream order. */
-    {   const uint32_t idx = ++s_native_count;   /* 1-based so 0 can mean "no draw" */
-        if (s_fxw_pending) turok_fx_wrefl_flush();   /* fx_water 2 in-stream: the reflection right after the water */
-        return idx; }
+    return ++s_native_count;   /* 1-based so 0 can mean "no draw" */
 }
 
 uint32_t tgfx_native_stage_state(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st)
@@ -247,9 +240,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
                  s_nat_pub_n, s_nat_pub_coeff, s_nat_pub_col, s_nat_pub_lookat_enabled, s_nat_pub_lookat);
     }
 #endif
-    {   const int idx = (int) ++s_native_count;
-        if (s_fxw_pending) turok_fx_wrefl_flush();   /* fx_water 2 in-stream (see turok_native_stage_impl) */
-        return idx; }
+    return (int) ++s_native_count;
 }
 
 /* S6/S8: stage a per-frame dynamic draw (sky fan today, particles/fx later). The vertices are

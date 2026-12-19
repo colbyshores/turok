@@ -59,8 +59,7 @@ static void turok_fx_wrefl_stage(void) {}
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
-static int s_fxw_pending;
-static int turok_fx_wrefl_inline(void) { return 0; }
+static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];

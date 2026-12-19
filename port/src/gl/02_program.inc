@@ -77,7 +77,7 @@ static GLuint build_program(void) {
          * at the hit H: A the scene copy at H's screen position, C the baked cube toward H from its capture
          * point, C+A the copy where it has a picture and the cube elsewhere. Per vertex, as on the PICA. */
         "uniform int u_fxv;\n"
-        "uniform vec4 u_fxbox, u_fxpl, u_fxcap, u_fxwp, u_fxsun;\n"
+        "uniform vec4 u_fxbox, u_fxpl, u_fxcap, u_fxwp, u_fxsun, u_fxwf;\n"
         "uniform mat4 u_fxproj;\n"
         "out vec4 v_fxr;\n"
         "out vec4 v_fxg;\n"
@@ -181,7 +181,9 @@ static GLuint build_program(void) {
          * the glints' two scrolling noise positions and the sun's specular term along the mirrored ray */
         "    float q0 = fxh_tri(dot(W.xz, vec2(0.0071, 0.0043)) + u_fxwp.w);\n"
         "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) - 1.7 * u_fxwp.w);\n"
-        "    v_fxr = vec4(dot(u_fxhc[0], p) + u_fxwp.x * q0, dot(u_fxhc[1], p) + u_fxwp.x * q1, 0.0, p.w);\n"
+        /* the near field: the amplitude fades to zero by the radius (eye distance), so far water is not shifted */
+        "    float kw = u_fxwp.x * clamp(u_fxwf.x - length(D) * u_fxwf.y, 0.0, 1.0);\n"
+        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, 0.0, p.w);\n"
         "    float gp = 0.35 * u_fxwp.w;\n"
         "    v_fxg = vec4(W.xz * 0.0041 + vec2(gp, 0.31 * gp), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * gp, gp));\n"
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"

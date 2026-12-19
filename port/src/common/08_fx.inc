@@ -125,7 +125,7 @@ static int              s_fx_water_n, s_fx_water_cursor;
 static unsigned         s_fx_water_drawn, s_fx_water_refused;
 
 _Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
-static int turok_fx_wrefl_inline(void);   /* common/09_fxwater.inc: the reflection is staged in-stream (seam 2b) */
+static int turok_fx_wrefl_assign(int entry, TGfxMesh m, const float b[5], const float *mv);   /* common/09_fxwater.inc */
 static int turok_fx_is_xlu_world(unsigned rm) { return rm < 32u && ((TURFX_XLU_WORLD_MASK >> rm) & 1u); }
 
 /* Called for a staged (not culled) mesh draw while fx_water is on. `mv` is the draw's modelview (object ->
@@ -154,16 +154,16 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
     memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
     s_fx_water_idx[s_fx_water_n] = idx1;
     if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) {
-        /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; the draw itself stays plain, its
-         * reflection is a second draw staged at the overlay point (09_fxwater.inc) */
+        /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; the draw itself stays
+         * plain, its group's reflection is one draw staged at the overlay point (09_fxwater.inc) */
         const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
         const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
         const float py = cx * mv[1] + cy * mv[5] + cz * mv[9] + mv[13];
         const float pz = cx * mv[2] + cy * mv[6] + cz * mv[10] + mv[14];
         float *b = s_fx_water_box[s_fx_water_n];
         b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
+        if (!turok_fx_wrefl_assign(s_fx_water_n, m, b, mv)) return;   /* no water pool under it: not water */
         s_fx_water_n++;
-        s_fxw_pending = turok_fx_wrefl_inline();   /* its reflection follows it in the stream (09_fxwater.inc) */
         return;
     }
     s_fx_water_n++;
