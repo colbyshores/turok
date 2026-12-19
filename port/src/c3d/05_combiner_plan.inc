@@ -654,7 +654,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
  *   cube        s0 rgb = TEX1 * PRIM           s1 rgb = lerp(PREV, TEX0, TEX0.a)              alpha = F * PRIM.a
  *   sky         s0 rgb = TEX0 * PRIM                                                          alpha = F * PRIM.a
  *   cube + warp s0 rgb = TEX0                   s1 rgb = lerp(TEX1, PREV, PREV.a)             alpha = 1
- *   sky + warp  s0 rgb = TEX0 * PRIM            s1 rgb = lerp(TEX1, PREV, PREV.a)             alpha = 1
+ *   sky + warp  s0 rgb = TEX0 * PRIM            s1 rgb = TEX1 + PREV * PREV.a (fx_water 1 adds) alpha = 1
  * The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND (dst alpha kept). */
 static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, int r2, int o2,
                         int af, int a0, int p0, int a1, int p1, int a2, int p2)
@@ -685,9 +685,14 @@ static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
         p->st[1].rgb_const = p->st[1].a_const = C3D_S_UNSUP;
         p->nstages = 2;
     } else if (warp) {
-        /* rgb = PREV * PREV.a + TEX1 * (1 - PREV.a); alpha = PREV.a + (1 - PREV.a) = 1 */
-        c3d_tev_set(&p->st[1], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE1, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
-                    GPU_ADD, GPU_PREVIOUS, A, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, A);
+        /* cube: rgb = PREV * PREV.a + TEX1 * (1 - PREV.a) (the reflection laid over the shifted copy);
+         * sky: rgb = PREV * PREV.a + TEX1 (added, as fx_water 1 adds it); alpha = PREV.a + (1 - PREV.a) = 1 */
+        if (cube)
+            c3d_tev_set(&p->st[1], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE1, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
+                        GPU_ADD, GPU_PREVIOUS, A, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, A);
+        else
+            c3d_tev_set(&p->st[1], GPU_MULTIPLY_ADD, GPU_PREVIOUS, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEXTURE1, C,
+                        GPU_ADD, GPU_PREVIOUS, A, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, A);
         p->st[1].rgb_const = p->st[1].a_const = C3D_S_UNSUP;
         p->nstages = 2;
     }
