@@ -15,7 +15,7 @@ Classes guarded:
                        lava row also tags the pool evidence; the tags never reach a backend (stripped at stage).
   * the volume       - a damage floor (no lava material) builds nothing until a lava emitter is seen over it; a
                        molten pool builds curtains at medium and the combined mesh at high; chunks are drawn only
-                       while the pool's lava surface is drawn; a tier change releases the other mesh set; a level
+                       while lava emitters are staged over the pool (no per-section work); a tier change releases the other mesh set; a level
                        change (new collision signature) releases everything (two frames late)."""
 import subprocess, sys, tempfile, re
 from pathlib import Path
@@ -53,9 +53,7 @@ ok("if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY)" in stage, "the r
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT)" in stage, "the heat side table is reached only for a flagged record")
 ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA\)", stage) is not None,
    "the particle tags are stripped before the record is stored (no backend sees them)")
-for l in [l for l in stage.splitlines() if "turok_fx_heat_section(m" in l]:
-    ok("if (g_cfg_fx_heat >= 2 && s_fxh_npool)" in l, "gated: " + l.strip()[:60])
-ok(len([l for l in stage.splitlines() if "turok_fx_heat_section(m" in l]) == 2, "both mesh stage paths feed the lava-surface gate")
+ok("turok_fx_heat" not in stage.replace("turok_fx_heat_replay", "").replace("g_turok_fx_heat_cur", ""), "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
 ok("if (g_cfg_fx_glow || g_cfg_fx_heat) turok_fx_gather(" in stage, "the source gather runs only for glow or heat")
 fxs = fx.read_text()
 ok("if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
@@ -87,7 +85,8 @@ static int s_mesh_flat;   /* tgfx_mesh_bounds: 1 = a flat 900 x 2 x 900 section,
 int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   (void) m; if (!s_mesh_flat) return 0;
   b_mn[0] = -450; b_mn[1] = -1; b_mn[2] = -450; b_mx[0] = 450; b_mx[1] = 1; b_mx[2] = 450; *mn = b_mn; *mx = b_mx; return 4; }
-void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = 0; f->eye[1] = 100; f->eye[2] = 0;
+static int s_view_calls;
+void turok_fx_game_view(TurokFxFrame *f) { s_view_calls++; f->eye[0] = 0; f->eye[1] = 100; f->eye[2] = 0;
   f->fwd[0] = 0; f->fwd[1] = 0; f->fwd[2] = 1; f->right[0] = 1; f->up[1] = 1; f->heat_t = 1.25f; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
 /* the stage, recorded in order: 'C' = a scene copy, 'D' = a dynamic heat draw, 'M' = a mesh heat draw */
@@ -138,7 +137,7 @@ static void lava_flame(float x, float y, float z) {   /* one tagged lava-flame b
   for (i = 0; i < 6; i++) { q[i].x = x + ((i == 1 || i == 2 || i == 4) ? 20.0f : -20.0f); q[i].y = y + ((i >= 2 && i != 3) ? 20.0f : -20.0f); q[i].z = z; }
   turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
 int main(void) {
-  float mv[16]; int k, ncopy;
+  int k;
   memset(s_nmtx_stack, 0, sizeof s_nmtx_stack); for (k = 0; k < 4; k++) s_nmtx_stack[0][k * 5] = 1.0f;
   /* a camera at (0,100,0) looking down +z (row-vector clip = world * P): x = x, y = y - 100, w = z */
   memset(s_nmtx_proj, 0, sizeof s_nmtx_proj);
@@ -170,36 +169,39 @@ int main(void) {
   /* ---- tier 2 (A + curtains) ---- */
   g_cfg_fx_heat = 2; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(s_lava_calls == 1 && s_fxh_npool == 2, "medium: the level's lava list is read once (two pools)");
-  ok(s_mesh_made > 0 && s_fxh_nck > 0, "the molten pool's curtains are built");
+  ok(s_logn == 0 && s_mesh_made == 0, "no lava emitter over the pool: idle (no copy, no draw, nothing built)");
+  s_view_calls = 0; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
+  ok(s_view_calls == 0 && s_logn == 0, "idle frames read nothing from the game (one scan of the source list)");
+  turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
+  ok(s_mesh_made > 0 && s_fxh_nck > 0, "a lava emitter: the molten pool's curtains are built");
   { int only0 = 1, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].pool != 0 || s_fxh_ck[i].kind != FXH_CURT) only0 = 0;
     ok(only0, "the damage floor (no lava material) builds nothing"); }
-  ok(s_logn == 0, "the pool's surface is not drawn: no copy, no draw (the volume is culled)");
-  turok_fx_end_frame(); frame();
-  memset(mv, 0, sizeof mv); for (k = 0; k < 4; k++) mv[k * 5] = 1.0f; mv[12] = 0; mv[13] = -200; mv[14] = 1500;
-  s_mesh_flat = 1; turok_fx_heat_section(1, mv); s_mesh_flat = 0;
-  turok_fx_stage_overlays();
-  ok(s_log[0] == 'C' && s_logn > 1 && strspn(s_log + 1, "M") == (size_t) (s_logn - 1),
-     "the lava surface drawn: one copy, then the curtain chunks");
-  ncopy = 0; for (k = 0; k < s_logn; k++) ncopy += s_log[k] == 'C';
-  for (k = 0; k < 4; k++) lava_flame(3.0f * k, -180.0f, 900.0f);
-  turok_fx_end_frame(); frame(); for (k = 0; k < 4; k++) lava_flame(3.0f * k, -180.0f, 900.0f); turok_fx_stage_overlays();
   ok(s_log[0] == 'C' && s_logn > 2 && strspn(s_log + 1, "M") == (size_t) (s_logn - 2) && s_log[s_logn - 1] == 'D',
-     "flames and the volume: still ONE copy, the volume, then the patches");
+     "a lava emitter over the pool: ONE copy, the volume chunks, then the patches");
+  turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
+  ok(s_log[0] == 'C' && s_logn > 1 && strspn(s_log + 1, "M") == (size_t) (s_logn - 1),
+     "the next frame without the emitter: the volume stays (hysteresis), no patch");
+  for (k = 0; k < 60; k++) turok_fx_end_frame();
+  frame(); turok_fx_stage_overlays();
+  ok(s_logn == 0, "45+ frames without lava emitters: the volume is culled again");
   /* a lava emitter over the damage floor confirms it */
   turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
   { int has1 = 0, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].pool == 1) has1 = 1;
     ok(s_fxh_molten[1] == 2 && has1, "a lava emitter over the damage floor makes it molten (built)"); }
   /* ---- tier 3: the combined mesh set replaces the curtains ---- */
   { int live2 = s_mesh_live;
-    g_cfg_fx_heat = 3; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
-    { int all = 1, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].kind != FXH_ALL) all = 0;
-      ok(all && s_fxh_nck > 0, "high: the combined (sheets + curtains) set is built"); }
+    g_cfg_fx_heat = 3; turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
+    { int all = 1, i, p0 = 0, p1 = 0; for (i = 0; i < s_fxh_nck; i++) { if (s_fxh_ck[i].kind != FXH_ALL) all = 0; p0 |= s_fxh_ck[i].pool == 0; p1 |= s_fxh_ck[i].pool == 1; }
+      ok(all && s_fxh_nck > 0, "high: the combined (sheets + curtains) set is built");
+      ok(p0 && !p1, "one pool is built per frame (the cold build is spread)"); }
+    turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
+    { int i, p1 = 0; for (i = 0; i < s_fxh_nck; i++) p1 |= s_fxh_ck[i].pool == 1; ok(p1, "and the next seen pool the frame after"); }
     turok_fx_end_frame(); turok_fx_end_frame();
     ok(s_mesh_live < live2 + s_fxh_nck + 1 && s_fxh_nretire == 0, "the medium set is released (two frames late)"); }
   /* ---- level change: a new collision signature releases everything ---- */
-  s_sig = 78; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
-  ok(s_lava_calls >= 3, "a new signature re-reads the lava list");
-  s_lava_loaded = 0; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
+  s_sig = 78; for (k = 0; k < 32; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }
+  ok(s_lava_calls >= 3, "a new signature re-reads the lava list (polled every 32nd frame)");
+  s_lava_loaded = 0; for (k = 0; k < 32; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }
   turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
   ok(s_fxh_state == 0 && s_fxh_nck == 0 && s_mesh_live == 0, "no collision: the volume is gone and every mesh released");
   /* ---- the force arm: the copy alone ---- */

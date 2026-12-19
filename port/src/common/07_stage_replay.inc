@@ -22,8 +22,6 @@ static void turok_fx_water_replay(uint32_t idx1);
 #define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
 static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
-static void turok_fx_heat_section(TGfxMesh m, const float *mv);   /* common/09_fxheat.inc: a lava surface in view */
-static int  s_fxh_npool;                           /* common/09_fxheat.inc: the level's lava pools (0 = none) */
 static void turok_fx_shadow_stretch(float mp[16]);
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
@@ -109,7 +107,6 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d, st);
         if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
-        if (g_cfg_fx_heat >= 2 && s_fxh_npool) turok_fx_heat_section(m, s_nmtx_stack[s_nmtx_depth]);
     }
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -228,7 +225,6 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_capture_lights(d);
     turok_native_sc_mark(d, &s_frame_state);
     if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
-    if (g_cfg_fx_heat >= 2 && s_fxh_npool) turok_fx_heat_section(m, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
