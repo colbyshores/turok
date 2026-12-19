@@ -26,6 +26,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 - [3DS: build](#3ds-build)
 - [Installing on a 3DS](#installing-on-a-3ds)
 - [HD textures (the iDDQD pack)](#hd-textures-the-iddqd-pack)
+- [Ground detail mask pack](#ground-detail-mask-pack)
 - [Configuration reference](#configuration-reference)
 - [Controls](#controls)
 - [Architecture](#architecture)
@@ -258,6 +259,26 @@ If ModDB later serves a different file, the script says so and the build continu
 The first conversion encodes about 525 HD textures with `tex3ds -q high` on every core: it took 23 minutes on a
 16-core Linux machine that was also busy with other work. The results are cached by content in
 `~/.cache/turok_hd` (`TUROK_HD_CACHE` to move it), so later builds only repack them.
+
+## Ground detail mask pack
+
+The ground detail effect (`fx_ground`, options > effects) works without any pack. The optional `grass_masks.pak`
+refines it: no blades poke through slabs, plates or leaves lying on the grass, the grass feathers out toward dirt and
+stone instead of stopping at a straight triangle edge, and under water the grass thins at the water you SEE (the
+collision's water height is often a few units lower, sometimes absent).
+
+`tools/build.sh` makes it from your ROM (stage 4; `GROUND=0` skips it): a headless host build loads every level of
+the cartridge and draws every grid section of it, every static and simple instance, whatever the camera would see
+(`tools/ground/make_ground_pack.sh`, `port/host/grass_bake.c`). It needs the i386 EGL/GBM libraries the headless
+runs use; about two minutes, and cached until the ROM or the bake changes. The result is the same file every time
+(about 1.8 MB for the retail v1.2 ROM: masks are kept only where they are not plain grass). Without it, or with a
+pack baked from another ROM (the pack records the cartridge it came from and the game refuses a mismatch), the
+ground detail simply draws without masks.
+
+On 3DS, `make -f Makefile.3ds release TUROK_GROUNDPACK=1` puts the pack in the CIA and the release 3dsx; it is off by
+default, like the baked N64 textures. The pack holds only data derived from the ROM the release already bundles,
+so a release may carry it (the HD pack may not). For a dev build, copy `build_packs/grass_masks.pak` to
+`sdmc:/3ds/turok/`. The coverage and water tables of the last bake are in `build_packs/grass_masks.report/`.
 
 ## Configuration reference
 
