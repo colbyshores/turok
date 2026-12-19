@@ -273,9 +273,11 @@ int tgfx_native_staged_get(uint32_t idx1, TGfxMesh *m, TGfxMaterial *mat)
  * inside end_frame. Rewinding at start-of-frame would drop slots the second eye (or the GPU
  * work behind a SYNCDRAW fence) still references. Callers invoke this from turokGfxEndFrame
  * immediately after gfx_end_frame(). */
+static void turok_fx_end_frame(void);   /* common/08_fx.inc */
 void tgfx_native_end_frame(void)
 {
     s_nat_pub_valid = 0;   /* the replay overwrote the backend's published lights */
+    turok_fx_end_frame();
     {   /* at most one line per 64 frames while stages are being refused; silent otherwise */
         static uint32_t said, said_frame;
         if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {

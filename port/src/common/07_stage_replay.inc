@@ -14,6 +14,15 @@
  * verdicts cannot differ. TUROK_P1VERIFY (below) runs both and reports any frame where they do.
  * Returns 0 when the mesh would not be staged at all (not selected, no bounds, sectcull off), which
  * leaves those sections on the normal path exactly as they are today. */
+/* The effects slice (common/08_fx.inc) is included after this one; its stage and replay hooks: */
+#include "turok_fx.h"
+static void turok_fx_water_stage(TGfxMaterial *mat, TGfxMesh m, uint32_t idx1, const float *mv);
+static void turok_fx_water_replay(uint32_t idx1);
+/* the classifier's first test, inline at the call: one shift and a mask for every staged mesh while fx_water is on */
+#define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
+static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
+static void turok_fx_shadow_stretch(float mp[16]);
+static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
 static int s_p1_verify = -1;
 static int s_p1_diverge;
@@ -76,6 +85,8 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     if (!d) return 0;
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_get_mp(d->mp);
+    /* the blob shadow (its own combiner, used by nothing else), stretched away from the sun before the cull */
+    if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp);
 #if !defined(PLATFORM_3DS)
     /* TUROK_P1VERIFY: run the in-stage test anyway and report any disagreement with the hoisted one.
      * turok_native_mesh_culled is pure, so this is a free oracle for the identity claim. */
@@ -94,6 +105,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     } else {
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d, st);
+        if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     }
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -211,6 +223,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
     turok_native_sc_mark(d, &s_frame_state);
+    if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
@@ -236,6 +249,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
+    if (g_cfg_fx_glow) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -253,6 +267,8 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     s_native_draws[s_native_count].kind = TGFX_STAGE_DRAW;
     HWI_ZONE_BEGIN(capture);
     turok_native_capture_state(&s_native_draws[s_native_count], st);
+    if (s_fx_mp_override) memcpy(s_native_draws[s_native_count].mp, s_fx_mp_override, sizeof s_native_draws[0].mp);
+    else
     turok_native_mtx_get_mp(s_native_draws[s_native_count].mp);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -267,6 +283,18 @@ uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMate
                                      int prim, const TGfxDrawState *st)
 {
     return turok_native_stage_dyn_impl(v, nv, mat, prim, st);
+}
+
+/* An effect overlay staged with its own matrix (the world projection for world-space quads), so the
+ * overlay point does not have to touch the native modelview stack the game's draws are fed by. */
+static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+                                      const TGfxDrawState *st, const float *mp)
+{
+    uint32_t idx;
+    s_fx_mp_override = mp;
+    idx = turok_native_stage_dyn_impl(v, nv, mat, prim, st);
+    s_fx_mp_override = NULL;
+    return idx;
 }
 
 /* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` records the rect
@@ -498,6 +526,11 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         return;
     }
     HWI_ZONE_BEGIN(stage);
+    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER) {
+        turok_fx_water_replay(idx);   /* the backend reads g_turok_fx_water_cur for this draw only */
+        tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
+        g_turok_fx_water_cur = NULL;
+    } else
     tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
     HWI_ZONE_END(stage);
 #if defined(PLATFORM_3DS)

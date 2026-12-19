@@ -18,6 +18,7 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #include "scene.h"
 #include "turok_hwinstr.h"
 #include "turok_env.h"
+#include "turok_fx.h"
 #include "cartdir.h"
 #include "tengine.h"
 #include "mattable.h"
@@ -2933,6 +2934,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 		CSun__StageCinemaProbe();	/* a cinema's sun probe, now that the world is drawn */
+		turok_fx_stage_overlays();	/* graphics effects: halos and sun streaks, before the weapon (turok_fx.h) */
 #endif
 
 		// must draw self after particles because it
@@ -5402,6 +5404,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		 * rspinit_dl's G_ZBUFFER (the sky never clears it) -> 1 regardless of dsp. */
 		ds.dt = ((tgfx_drawstate_last_zbuf() != 0) || (ds.dsp != 0)) ? 1 : 0;
 		tgfx_native_stage_dyn_state(skyDyn, nSkyDyn, &mat, TGFX_PRIM_TRIS, &ds);
+		if (g_cfg_fx_water)		/* graphics effects: the sky plane the water reflects (turok_fx.h) */
+			turok_fx_sky_publish(&mat, cScrollX, cScrollZ, pThis->m_SkyHeight, 200*SCALING_FACTOR);
 	}
 #endif
 }

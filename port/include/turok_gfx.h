@@ -156,6 +156,10 @@ typedef enum {
      * texedge cutout is the HW-confirmed 0xC0 foliage rule (tgfx_c3d.c:1768) and it cannot also
      * force alpha to 1, so reusing TEX_EDGE_NODEPTH there would erase every dim map region. */
     TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH,
+    /* Effect overlays (turok_fx.h seam 4): ADDITIVE blend (src * src_alpha + dst), no depth write.
+     * FX_ADD tests depth (halos, light blobs), FX_ADD_NODEPTH does not (the sun streaks). */
+    TGFX_RM_FX_ADD,
+    TGFX_RM_FX_ADD_NODEPTH,
 
     TGFX_RM_COUNT
 } TGfxRender;
@@ -216,6 +220,10 @@ enum {
      * interpolations. Both tiles are sampled with the SAME uv (they always are: the RDP texrect
      * drives both tiles from one s/t), so no second uv attribute or scale is needed. */
     TGFX_MF_TEX1       = 1u << 13,
+    /* Water surface (turok_fx.h seam 2): set only by the common stage, only while the player's fx_water
+     * toggle is on, on a flat translucent world section. The backends add the sky-plane reflection to such
+     * a draw; the record's object->world rows ride g_turok_fx_water_cur for the draw call. */
+    TGFX_MF_WATER      = 1u << 14,
 };
 
 typedef struct {

@@ -31,6 +31,7 @@ typedef struct {
     int eye;                                      /* right-eye replay clip-y delta, else zero */
     int eye3d;                                    /* bool: the draw takes the eye delta (false for 2-D) */
     int light_more;                               /* bool: lights 1..3 are present, so the program runs them */
+    int fx, water_en;                             /* the water reflection block and its bool (turok_fx.h) */
 } C3dNativeUniforms;
 
 static DVLB_s           *s_nat_dvlb;
@@ -85,6 +86,8 @@ static void c3d_native_shader_init(void) {
     s_nat_u.eye       = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "eye");
     s_nat_u.eye3d     = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "eye3d");
     s_nat_u.light_more = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_more");
+    s_nat_u.fx        = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "fx");
+    s_nat_u.water_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "water_en");
     {
         char line[224];
         snprintf(line, sizeof line,
@@ -104,7 +107,8 @@ static void c3d_native_shader_init(void) {
         || !C3D_BOOL_LOC_OK(s_nat_u.uv_quant) || !C3D_BOOL_LOC_OK(s_nat_u.texgen_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.light_en) || !C3D_BOOL_LOC_OK(s_nat_u.fog_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.shade_white) || !C3D_BOOL_LOC_OK(s_nat_u.fogwinv)
-        || !C3D_BOOL_LOC_OK(s_nat_u.eye3d) || !C3D_BOOL_LOC_OK(s_nat_u.light_more)) {
+        || !C3D_BOOL_LOC_OK(s_nat_u.eye3d) || !C3D_BOOL_LOC_OK(s_nat_u.light_more)
+        || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
          * location is undefined, so refuse to arm the native path at all — 3DS-3's draw gates on
          * this flag, and until then Fast3D renders the world (spec §7 fail-safe). */
@@ -115,7 +119,8 @@ static void c3d_native_shader_init(void) {
      * are false for the program's lifetime (vault: turok/findings/gbi-free-3ds6-behind-camera-fog-rule-refuted
      * and 3ds6-the-shade-lane-is-not-the-ac-owner-and-the-default-arm-stays-byte-identical). */
     C3D_BoolUnifs[GPU_VERTEX_SHADER] &= (u16) ~(BIT(s_nat_u.fogwinv - 0x68)
-                                                | BIT(s_nat_u.shade_white - 0x68));
+                                                | BIT(s_nat_u.shade_white - 0x68)
+                                                | BIT(s_nat_u.water_en - 0x68));
     /* The vertex fetch layout the shader above declares (its ATTRIBUTE FORMATS block):
      *   v0 pos  s16 x3     v1 uv s16 x2     v2 cn  u8 x4
      * PICA does NOT normalise integer attributes (vault

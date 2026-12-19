@@ -18,14 +18,14 @@
 #define OPTIONS_HEIGHT	(200)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 48)
 #elif defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-/* PC: the draw-distance row (24px) plus the new PC rows (resolution + fullscreen + fps cap + controls +
- * gamepad, 12px each) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box and
- * tighten the header gap so every row stays on-screen (the last row lands at y=229; the textures row is paid
- * for by 2px less between the six slider rows, OPTIONSBIG_SPACING). PC-only, so 3DS/N64 layout is
- * byte-identical (the #else below). */
+/* PC: the draw-distance row plus the PC rows (resolution, fullscreen, fps cap, textures, effects, controls,
+ * gamepad) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box, tighten the
+ * header gap and the row spacing (OPTIONSBIG_SPACING 22, OPTIONSMENU_SPACING 11, below) so every row stays
+ * on-screen: first row at y=9, the last (exit) at y=229. PC-only, so 3DS/N64 layout is byte-identical (the
+ * #else below). */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
-#define OPTIONSMENU_Y 			(OPTIONS_Y + 24)
+#define OPTIONSMENU_Y 			(OPTIONS_Y + 20)
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
  * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
@@ -45,11 +45,14 @@
 // Position of menu selection
 
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-#define OPTIONSBIG_SPACING		22		/* PC: room for the textures row (see OPTIONS_HEIGHT) */
+/* PC: six slider rows at 22 px + nine visible small rows at 11 px (resolution, fullscreen, fps cap, textures,
+ * effects, controls, gamepad, blood, exit): first row y=9, last (exit) y=9+6*22+8*11=229 (see OPTIONSMENU_Y). */
+#define OPTIONSBIG_SPACING		22
+#define OPTIONSMENU_SPACING	11
 #else
 #define OPTIONSBIG_SPACING		24
-#endif
 #define OPTIONSMENU_SPACING	12
+#endif
 
 #define OPTIONSLIGHT_SPACING		24
 
@@ -149,6 +152,11 @@ static void options_hdtex_toggle(void)
 	if (turokHdInstalled())
 		turokHdSetEnabled(!turokHdEnabled());
 }
+static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics effects), defined below */
+static INT32 options_fx_update(COptions *pThis) ;
+static void  options_fx_draw(COptions *pThis, Gfx **ppDLP) ;
+static void  options_fx_open(void) ;
+static int   options_fx_active(void) ;
 static int	s_DrawDistLatch = 0;	// LEFT/RIGHT step latch: one 0.5x step per press. FILE-SCOPE on purpose —
 										// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
 #endif
@@ -190,10 +198,11 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_BOTLIGHT	(2)
 #define DISPLAY_ROW_FPSCAP		(3)
 #define DISPLAY_ROW_HDTEX		(4)
-#define DISPLAY_ROW_BACK		(5)
-#define DISPLAY_ROWS			(6)
+#define DISPLAY_ROW_EFFECTS		(5)		/* -> the EFFECTS submenu (graphics effects) */
+#define DISPLAY_ROW_BACK		(6)
+#define DISPLAY_ROWS			(7)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(116)
+#define DISPLAY_HEIGHT			(132)		/* 12 top + 7 rows x 16 + 8 bottom */
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -345,6 +354,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
 	OPTIONSMENU_SPACING, text_fpscap_off,		// 30 fps cap toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
+	OPTIONSMENU_SPACING, text_effects,			// -> the EFFECTS submenu (graphics effects)
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
 #ifdef PLATFORM_3DS
@@ -495,6 +505,10 @@ INT32 COptions__Update(COptions *pThis)
 	float				delta ;
 	INT32				ReturnValue = -1 ;
 
+#ifdef PLATFORM_PORT
+	if (options_fx_active())
+		return options_fx_update(pThis) ;
+#endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	if (s_ControlsActive)
 		return options_controls_update(pThis) ;
@@ -688,6 +702,11 @@ INT32 COptions__Update(COptions *pThis)
 		else if (ReturnValue == OPTIONS_HDTEX)		/* activate toggles N64 / HD textures (applies at the next draw) */
 		{
 			options_hdtex_toggle() ;
+			ReturnValue = -1 ;
+		}
+		else if (ReturnValue == OPTIONS_EFFECTS)	/* activate enters the EFFECTS submenu */
+		{
+			options_fx_open() ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_CONTROLS)	/* activate enters the key/mouse rebind submenu */
@@ -924,6 +943,8 @@ static INT32 options_display_update(COptions *pThis)
 					g_cfg_framecap30 ^= 1 ; break ;
 				case DISPLAY_ROW_HDTEX:
 					options_hdtex_toggle() ; break ;
+				case DISPLAY_ROW_EFFECTS:
+					options_fx_open() ; return -1 ;
 				default: /* DISPLAY_ROW_BACK */
 					back = 1 ; break ;
 			}
@@ -975,6 +996,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_BOTLIGHT: line = g_cfg_bottom_backlight ? text_botlight_on : text_botlight_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
 			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
+			case DISPLAY_ROW_EFFECTS:  line = text_effects ; break ;
 			default:                   line = text_back_row ; break ;
 		}
 
@@ -988,6 +1010,110 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	}
 }
 #endif	/* PLATFORM_3DS */
+
+#ifdef PLATFORM_PORT
+//------------------------------------------------------------------------
+// EFFECTS submenu (graphics effects, port/include/turok_fx.h) — a sub-mode of the options screen, entered
+// from the main list on PC and from the DISPLAY submenu on the 3DS. One row per effect; activate (A / Enter)
+// cycles its setting, back (or B) saves turok.cfg and returns. Every setting applies at the next frame.
+// State = FILE-SCOPE STATICS ONLY (the struct-growth layout gotcha). LARGE_FONT: lowercase, digits, spaces.
+//------------------------------------------------------------------------
+#include "turok_fx.h"
+static char	text_fx_water_off[]  = {"water reflection off"};
+static char	text_fx_water_on[]   = {"water reflection on"};
+static char	text_fx_glow_off[]   = {"glow off"};
+static char	text_fx_glow_1[]     = {"glow halos"};
+static char	text_fx_glow_2[]     = {"glow halos and lights"};
+static char	text_fx_rays_off[]   = {"sun rays off"};
+static char	text_fx_rays_1[]     = {"sun rays on"};
+static char	text_fx_rays_2[]     = {"sun rays high"};
+static char	text_fx_shad_off[]   = {"sun shadows off"};
+static char	text_fx_shad_on[]    = {"sun shadows on"};
+static char	text_fx_back[]       = {"back"};
+static int	s_FxActive = 0;		/* 1 = the effects submenu is showing */
+static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
+#define FX_ROW_WATER	(0)
+#define FX_ROW_GLOW		(1)
+#define FX_ROW_RAYS		(2)
+#define FX_ROW_SHADOWS	(3)
+#define FX_ROW_BACK		(4)
+#define FX_ROWS			(5)
+#define FX_WIDTH		(232)
+#define FX_HEIGHT		(100)
+#define FX_X			((320/2) - (FX_WIDTH/2))
+#define FX_Y			((240/2) - (FX_HEIGHT/2))
+#define FX_ROW_SP		(16)
+#define FX_MENU_Y		(FX_Y + 12)
+
+static void options_fx_open(void) { s_FxActive = 1 ; s_FxSel = 0 ; }
+static int  options_fx_active(void) { return s_FxActive ; }
+
+static INT32 options_fx_update(COptions *pThis)
+{
+	int back = 0 ;
+	extern int g_turok_menu_cancel ;
+	(void)pThis ;
+	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_FxSel >= FX_ROWS) s_FxSel = 0 ; }
+	if (CEngineApp__MenuUp(GetApp()))   { BarTimer = 0 ; if (--s_FxSel < 0) s_FxSel = FX_ROWS-1 ; }
+	if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ; back = 1 ; }
+	if (!back && CTControl__IsUseMenu(pCTControl))
+	{
+		switch (s_FxSel)
+		{
+			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % 2 ; break ;
+			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
+			case FX_ROW_RAYS:    g_cfg_fx_rays    = (g_cfg_fx_rays + 1) % 3 ; break ;
+			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 2 ; break ;
+			default:             back = 1 ; break ;
+		}
+		turok_fx_sanitize() ;
+	}
+	if (back)
+	{
+		extern void turokConfigSave(void) ;
+		turokConfigSave() ;
+		s_FxActive = 0 ;
+		s_FxSel = 0 ;
+	}
+	return -1 ;
+}
+
+static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
+{
+	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
+	static char *rays_lbl[3] = { text_fx_rays_off, text_fx_rays_1, text_fx_rays_2 } ;
+	int   i, y ;
+	char *line ;
+	if (pThis->m_Alpha == 0)
+		return ;
+	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__DrawHilightBox(ppDLP, FX_X, FX_Y, FX_X+FX_WIDTH, FX_Y+FX_HEIGHT,
+							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
+	y = FX_MENU_Y + s_FxSel * FX_ROW_SP ;
+	CPause__InitPolygon(ppDLP) ;
+	CPause__DrawBar(ppDLP, FX_X+8, y-1, FX_WIDTH-16, FX_ROW_SP, pThis->m_Alpha) ;
+	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__SetFontScale(0.8, 0.6) ;
+	y = FX_MENU_Y ;
+	for (i = 0; i < FX_ROWS; i++)
+	{
+		switch (i)
+		{
+			case FX_ROW_WATER:   line = g_cfg_fx_water ? text_fx_water_on : text_fx_water_off ; break ;
+			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; break ;
+			case FX_ROW_RAYS:    line = rays_lbl[g_cfg_fx_rays % 3] ; break ;
+			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; break ;
+			default:             line = text_fx_back ; break ;
+		}
+		if (i == s_FxSel)
+			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
+		else
+			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__DrawText(ppDLP, line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		y += FX_ROW_SP ;
+	}
+}
+#endif	/* PLATFORM_PORT: EFFECTS submenu */
 
 #ifdef PLATFORM_PORT
 //------------------------------------------------------------------------
@@ -1186,6 +1312,9 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			break ;
 	}
 
+#ifdef PLATFORM_PORT
+	if (options_fx_active()) { options_fx_draw(pThis, ppDLP) ; return ; }
+#endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	if (s_ControlsActive) { options_controls_draw(pThis, ppDLP) ; return ; }
 #endif
