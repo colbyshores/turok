@@ -246,9 +246,12 @@ static void gfx_3ds_handle_events(void) {
       extern int gfx_citro3d_bottom_lit(void);
       int active = (g_padbind_capture_action >= 0 || gfx_citro3d_bottom_lit()) ? 1 : 0;
       if (active != s_bl_content) {
+          extern int g_cfg_bottom_backlight;
           if (active) lcd_set_bottom(1);        // light up for the bottom-screen content
           else        lcd_backlight_apply();    // restore the turok.cfg preference (usually off)
           s_bl_content = active;
+          plat3dsLogv("[bottom] backlight %s (content %d, bottom_backlight %d)",
+                      (active || g_cfg_bottom_backlight) ? "on" : "off", active, g_cfg_bottom_backlight);
       }
     }
 
