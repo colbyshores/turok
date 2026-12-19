@@ -337,7 +337,10 @@ static GLuint build_program(void) {
         "      gl = u_fxwp.z * v_fxs * n * n * (u_useFog == 1 ? 1.0 - v_fog : 1.0); }\n"
         "    if (u_fxwp.x > 0.0) {\n"
         "      vec3 base = textureProj(u_fxhcopy, v_fxr.xyw).rgb;\n"
-        "      fragColor = vec4(mix(base, r, a) + gl * vec3(1.0, 0.95, 0.8), 1.0);\n"
+        /* the sky alone (fx_water 1 under the warp) is ADDED, as fx_water 1 adds it in the water draw; a scene
+         * reflection is laid over by the Fresnel weight */
+        "      vec3 o = (u_fxwp.y < 1.5) ? base + r * a : mix(base, r, a);\n"
+        "      fragColor = vec4(o + gl * vec3(1.0, 0.95, 0.8), 1.0);\n"
         "    } else {\n"
         "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), max(a, min(gl, 1.0)));\n"
         "    }\n"
