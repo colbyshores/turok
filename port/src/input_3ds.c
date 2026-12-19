@@ -35,7 +35,7 @@
 #define N64_CL    0x0002u
 #define N64_CR    0x0001u
 
-extern int   g_turok_walk_mode;        /* input.c — E-equivalent run/walk toggle (SELECT) */
+extern int   g_turok_walk_mode;        /* input.c — E-equivalent run/walk toggle (D-left by default) */
 extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */
 extern float g_turok_strafe;           /* input.c — analog strafe level (-1..+1, + = right), read by CTMove */
 extern float g_turok_forward;          /* input.c — analog forward level (-1..+1, + = forward), read by CTMove */
@@ -209,8 +209,9 @@ void input3dsScan(void)
      * an N64 bit; weapon cycle uses the held A/B bit (the engine tick-gates it at the locked 30 Hz, which is
      * safe on 3DS); WALK toggles on the button-down edge. Default scheme (turokPadSetDefaults): face diamond
      * X/B/Y/A = forward/back/strafe left/strafe right, R = fire, L = jump, D-up/down = weapon next/prev,
-     * SELECT = walk. The N64 D-pad is never asserted, because it is the engine's run/walk toggle; movement is
-     * the C-buttons. START stays wired to pause below, so a bad rebind cannot lock out the menu. */
+     * SELECT = the map, D-left = walk. The N64 D-pad is never asserted, because it is the engine's run/walk
+     * toggle; movement is the C-buttons. START stays wired to pause below, so a bad rebind cannot lock out
+     * the menu. */
     {   int a;
         for (a = 0; a < PADACT_MAX; a++) {
             u32 km = pad_btn_key(g_cfg_padbind[a]);

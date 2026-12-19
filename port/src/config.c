@@ -345,9 +345,9 @@ void turokPadSetDefaults(void)
     g_cfg_padbind[PADACT_STRAFE_R]  = PADBTN_A;
     g_cfg_padbind[PADACT_FIRE]      = PADBTN_R;
     g_cfg_padbind[PADACT_JUMP]      = PADBTN_L;
-    g_cfg_padbind[PADACT_MAP]       = PADBTN_NONE;   /* 3DS has no dedicated map button by default (bind
-                                                      * ZL/ZR) */
-    g_cfg_padbind[PADACT_WALK]      = PADBTN_SELECT;
+    g_cfg_padbind[PADACT_MAP]       = PADBTN_SELECT; /* opens and closes the bottom-screen map */
+    g_cfg_padbind[PADACT_WALK]      = PADBTN_DLEFT;  /* a free button on the Old 3DS (the D-pad's up/down
+                                                      * cycle the weapons) */
     g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_DUP;
     g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_DDOWN;
 #else /* PC controller */
