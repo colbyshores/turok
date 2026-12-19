@@ -12,7 +12,9 @@ Classes guarded:
                       conventions.
   * off == absent   - every stage/replay call site is gated by its toggle (source scan of 07_stage_replay.inc),
                       and the overlay point with every toggle 0 stages nothing and reads no game state.
-  * source list     - see the glow step: emissive classification, merge, cap, nearest-first."""
+  * source list     - see the glow step: emissive classification, merge, cap, nearest-first.
+  * preset row      - the EFFECTS preset is derived from the rows (never stored): every preset round-trips, a
+                      changed row reads custom, activate cycles off/low/medium/high and leaves custom to off."""
 import subprocess, sys, tempfile, re
 from pathlib import Path
 
@@ -224,6 +226,33 @@ int main(void) {
     g_turok_fx.sun_dir[0] = 0; g_turok_fx.sun_dir[2] = 0; g_turok_fx.sun_dir[1] = 1; s_fx_sh_ok = -1;   /* a new frame */
     memcpy(mp, mv, sizeof mv); turok_fx_shadow_stretch(mp);
     ok(!memcmp(mp, mv, sizeof mv), "sun overhead: the round blob is left alone"); }
+  /* ---- the EFFECTS preset row: derived from the rows, round trip, custom detection ---- */
+  { int p, ok_rt = 1, ok_rng = 1;
+    for (p = TURFX_PRESET_OFF; p <= TURFX_PRESET_HIGH; p++) {
+      turok_fx_preset_apply(p);
+      if (turok_fx_preset_get() != p) ok_rt = 0;
+      { int w = g_cfg_fx_water, g = g_cfg_fx_glow, r = g_cfg_fx_rays, sh = g_cfg_fx_shadows, h = g_cfg_fx_heat;
+        turok_fx_sanitize();
+        if (w != g_cfg_fx_water || g != g_cfg_fx_glow || r != g_cfg_fx_rays || sh != g_cfg_fx_shadows || h != g_cfg_fx_heat) ok_rng = 0; } }
+    ok(ok_rt, "every preset round-trips: apply -> the rows -> the same preset");
+    ok(ok_rng, "every preset is inside the rows' ranges (sanitize leaves it alone)");
+    turok_fx_preset_apply(TURFX_PRESET_OFF);
+    ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays && !g_cfg_fx_shadows && !g_cfg_fx_heat, "off = every effect 0");
+    turok_fx_preset_apply(TURFX_PRESET_LOW);
+    ok(g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 1 && !g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_rays, "low = shadows 1 + heat 1");
+    turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
+    ok(g_cfg_fx_water == 1 && g_cfg_fx_rays == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow,
+       "medium = low + water 1 + rays 1, heat 2");
+    turok_fx_preset_apply(TURFX_PRESET_HIGH);
+    ok(g_cfg_fx_water == 1 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3,
+       "high = every effect at its top level");
+    g_cfg_fx_glow = 1;
+    ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "one row changed afterwards reads as custom");
+    ok(turok_fx_preset_next() == TURFX_PRESET_OFF && turok_fx_preset_get() == TURFX_PRESET_OFF, "custom -> activate -> off");
+    ok(turok_fx_preset_next() == TURFX_PRESET_LOW && turok_fx_preset_next() == TURFX_PRESET_MEDIUM
+       && turok_fx_preset_next() == TURFX_PRESET_HIGH && turok_fx_preset_next() == TURFX_PRESET_OFF, "activate cycles off, low, medium, high, off");
+    turok_fx_preset_apply(99); ok(turok_fx_preset_get() == TURFX_PRESET_OFF, "an unknown preset changes nothing");
+    turok_fx_preset_apply(TURFX_PRESET_OFF); }
   puts(fail ? "test_fx_seams(c): FAIL" : "test_fx_seams(c): PASS");
   return fail; }
 '''
