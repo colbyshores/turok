@@ -1,4 +1,4 @@
-/* turok_mapview.h -- the bottom-screen map's view and touch controls (port/src/turok_mapview.c).
+/* turok_mapview.h -- the bottom-screen map's view and touch controls (port/src/common/10_mapview.inc).
  *
  * The automap on a second screen (map.c CEngineApp__DrawMapBottom) is a north-up map the player pans by
  * dragging, zooms with two buttons, re-centres with a third (follow: the view tracks the player every frame),

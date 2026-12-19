@@ -40,14 +40,13 @@ od, b3ds, mode, tl_audit = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 OBJS = {
     "port/src/tgfx_common.c.o": ["port/src/common/08_fx.inc", "port/src/common/09_fxheat.inc",
                                  "port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc",
-                                 "port/src/common/09_sunlight.inc"],
+                                 "port/src/common/09_sunlight.inc", "port/src/common/10_mapview.inc"],
     tl_audit: ["src/PR/tengine/textload.c"],
     "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc",
                               "port/src/c3d/11_dynamic_2d.inc"],
     "port/fast3d/gfx_citro3d.cpp.o": ["port/fast3d/gfx_citro3d.cpp"],
     "src/PR/tengine/sun.c.o": ["src/PR/tengine/sun.c"],
     "src/PR/tengine/map.c.o": ["src/PR/tengine/map.c"],
-    "port/src/turok_mapview.c.o": ["port/src/turok_mapview.c"],
     "port/src/config.c.o": ["port/src/config.c"],
 }
 # function -> its source file (for the pin check)
@@ -69,7 +68,7 @@ PER_FRAME = {
     "gfx_citro3d_native_sun_probe": 1, "gfx_citro3d_sun_probe_take": 1,
     # game side reads (sun.c)
     "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
-    # the second screen (turok_gfx.h) and the bottom-screen touch map (map.c, turok_mapview.c): staging tag, replay
+    # the second screen (turok_gfx.h) and the bottom-screen touch map (map.c, common/10_mapview.inc): staging tag, replay
     # switch, the bottom queue and its replay, the retained picture, the backlight read; the map's driver, its
     # geometry/marker/panel/stage steps and the view, touch and fade arithmetic
     "tgfx_stage_screen": 1, "tgfx_bottom_keep": 1, "tgfx_bottom_taken": 1, "turok_native_replay_screen": 1, "tgfx_c3d_set_screen": 1,

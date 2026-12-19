@@ -1004,7 +1004,7 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
  *
  * The map button (pad_map) opens it and closes it: it fades in on the bottom screen, whose backlight comes on for
  * it, and fades out to black before the backlight goes off again. Nothing of it is drawn on the top screen. It is
- * a north-up touch map (port/src/turok_mapview.c owns the view and the touch controls): drag to pan, buttons to
+ * a north-up touch map (port/src/common/10_mapview.inc owns the view and the touch controls): drag to pan, buttons to
  * zoom in and out, to follow the player again and to switch between outlines on black and outlines over the
  * floors, and to close it; a double tap on the map also follows the player again. It stays live while the game
  * runs and stays up in the pause menu if it was open.

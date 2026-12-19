@@ -120,7 +120,7 @@ void input3dsScan(void)
         hidCstickRead(&cs);             /* macro -> irrstCstickRead */
     } else { cs.dx = cs.dy = 0; }
 
-    /* The bottom-screen map's touch controls (map.c, turok_mapview.c): one sample a frame, in play and in the
+    /* The bottom-screen map's touch controls (map.c, common/10_mapview.inc): one sample a frame, in play and in the
      * pause menu; the map reads it only while it is shown. The pad-rebind capture below owns the touch screen
      * while it is armed. The clock is the system tick >> 18 (about 0.98 ms): a shift, not a divide. */
     {

@@ -355,7 +355,7 @@ In menus: D-pad to move and change sliders, A to choose, B to go back. While reb
 half of the bottom screen to cancel or the right half to clear the binding.
 
 <!-- MAP-CONTROLS: the bottom-screen touch map (feat/bottom-map-v2). Keep this section and the Map / Walk rows
-     above in step with port/src/turok_mapview.c and turokPadSetDefaults (config.c). -->
+     above in step with port/src/common/10_mapview.inc and turokPadSetDefaults (config.c). -->
 ### Map (3DS)
 
 The map button (**SELECT** by default) fades the map in on the bottom screen; a second press fades it out and
