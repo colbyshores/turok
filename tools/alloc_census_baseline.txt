@@ -1,0 +1,21 @@
+# tools/test_alloc_census.py baseline: heap allocation call sites per 3DS TU (with its .inc slices).
+# A rise fails the gate. Raise a number only for a reviewed site that is not per texture / per read /
+# per frame on a fixed heap (or that bounds itself), and say why in the commit.
+src/PR/tengine/audio.c 4
+src/PR/tengine/cart.c 4
+src/PR/tengine/geometry.c 11
+src/PR/tengine/scene.c 9
+src/PR/tengine/sun.c 4
+src/PR/tengine/textload.c 3
+port/src/audio_3ds.c 2
+port/src/linheap_3ds.c 8
+port/src/net3ds_log.c 3
+port/src/os_shim.c 1
+port/src/tgfx_c3d.c 20
+port/src/tgfx_common.c 58
+port/src/tgfx_gl.c 17
+port/src/tgfx_resid.c 4
+port/src/turok_audiobank.c 5
+port/src/turok_voice.c 6
+port/src/turok_wavedump.c 4
+port/fast3d/gfx_citro3d.cpp 2
