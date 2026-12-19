@@ -1,14 +1,15 @@
 {
  "version": 1,
- "captured": "2026-12-16",
- "capture_note": "Old 3DS device zones captured 2026-12-16 (o3ds_game_profile), host callgrind model 2026-12-10 validated against the device, audio matrix 2026-12-17. Refresh with tools/hotpath_corpus.py from a new profile; a function newly in the top 15 (or >= 256 calls/frame) is in scope from that capture on. tools/gates_vfp.py notes a corpus older than 45 days.",
+ "captured": "2026-12-18",
+ "capture_note": "Old 3DS hw_ring zones captured 2026-12-18 (feat/gfx-hdtex hardware runs TF20_{h,n}_w{4008,7999}: HD textures on/off, 400 s timedemo, fine zones; run-data/graphics_all_2026-12-18/hot_profile), on top of the 2026-12-16 device zones (o3ds_game_profile), host callgrind model 2026-12-10 validated against the device, audio matrix 2026-12-17. Refresh with tools/hotpath_corpus.py from a new profile; a function newly in the top 15 (or >= 256 calls/frame) is in scope from that capture on. tools/gates_vfp.py notes a corpus older than 45 days.",
  "rules": "HOT = top 15 of a current profile (per-frame), OR >= 256 runs/frame, OR /* @hotpath */ (CLAUDE.md 9c). scope body = the whole function is hot; scope loops = only its loop spans (once-per-frame drivers). status pending = not on master yet (gate notes when it appears).",
  "sources": [
   "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
   "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
   "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
   "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
-  "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)"
+  "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branches, merged in feat/graphics-all 2026-12-18)",
+  "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt"
  ],
  "entries": [
   {
@@ -737,7 +738,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -746,7 +747,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -755,7 +756,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -764,7 +765,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -773,7 +774,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -782,7 +783,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -791,7 +792,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -800,7 +801,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -809,7 +810,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -818,7 +819,7 @@
    "scope": "body",
    "why": "heat warp, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -827,7 +828,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -836,7 +837,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -845,7 +846,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -854,7 +855,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -863,7 +864,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -872,7 +873,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -881,7 +882,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -890,7 +891,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -899,7 +900,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -908,7 +909,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -917,7 +918,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -926,7 +927,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -935,7 +936,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -944,7 +945,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -953,7 +954,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -962,7 +963,7 @@
    "scope": "body",
    "why": "effects (glow, rays, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -971,7 +972,7 @@
    "scope": "body",
    "why": "effects PICA side, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -980,7 +981,7 @@
    "scope": "body",
    "why": "effects PICA side, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -989,7 +990,7 @@
    "scope": "body",
    "why": "effects PICA side, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -998,7 +999,7 @@
    "scope": "body",
    "why": "effects PICA side, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -1007,7 +1008,7 @@
    "scope": "body",
    "why": "effects uniform upload, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects"
   },
   {
@@ -1016,7 +1017,7 @@
    "scope": "body",
    "why": "heat warp scene copy, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -1025,7 +1026,7 @@
    "scope": "body",
    "why": "heat warp scene copy, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -1034,7 +1035,7 @@
    "scope": "body",
    "why": "heat warp scene copy, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -1043,7 +1044,7 @@
    "scope": "body",
    "why": "heat warp scene copy, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -1052,7 +1053,7 @@
    "scope": "body",
    "why": "heat warp scene copy, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -1061,7 +1062,7 @@
    "scope": "body",
    "why": "heat warp scene copy, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-heatwarp"
   },
   {
@@ -1070,7 +1071,7 @@
    "scope": "body",
    "why": "effects game-side reads, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -1079,7 +1080,7 @@
    "scope": "body",
    "why": "effects game-side reads, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -1088,7 +1089,7 @@
    "scope": "body",
    "why": "effects game-side reads, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
@@ -1097,8 +1098,48 @@
    "scope": "body",
    "why": "effects game-side reads, per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "pending",
+   "status": "active",
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
+  },
+  {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "tgfx_draw_mesh_mvp",
+   "scope": "body",
+   "why": "#3 zone stage 9.24 ms (Old 3DS hw_ring zone, HD textures on, warp 4008 dd 2; calls/frame not recorded by the ring)",
+   "source": "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
+   "status": "active"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_stage_or_cull",
+   "scope": "body",
+   "why": "#6 zone cap 5.67 ms (Old 3DS hw_ring zone, HD textures on, warp 4008 dd 2; calls/frame not recorded by the ring)",
+   "source": "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/tengine.c",
+   "symbol": "CEngineApp__UpdateGAME",
+   "scope": "loops",
+   "why": "#11 zone sim 0.94 ms (Old 3DS hw_ring zone, HD textures on, warp 4008 dd 2; calls/frame not recorded by the ring); once-per-frame driver: its loops are the hot part",
+   "source": "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
+   "status": "active"
+  },
+  {
+   "file": "src/PR/tengine/textload.c",
+   "symbol": "CTextureLoader__LoadTexture",
+   "scope": "body",
+   "why": "#13 zone ltex 0.84 ms (Old 3DS hw_ring zone, HD textures on, warp 4008 dd 2; calls/frame not recorded by the ring)",
+   "source": "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
+   "status": "active"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_native_queue",
+   "scope": "body",
+   "why": "#15 zone vbo 0.50 ms (Old 3DS hw_ring zone, HD textures on, warp 4008 dd 2; calls/frame not recorded by the ring)",
+   "source": "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
+   "status": "active"
   }
  ],
  "cold_always": [

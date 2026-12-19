@@ -313,6 +313,30 @@
   "d_req": {
    "file": "src/PR/tengine/romstruc.c",
    "symbol": "CGameObjectInstance__Draw"
+  },
+  "cap": {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_stage_or_cull"
+  },
+  "capture": {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_native_stage_or_cull"
+  },
+  "stage": {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "tgfx_draw_mesh_mvp"
+  },
+  "mat": {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "c3d_native_stage_mat"
+  },
+  "sim": {
+   "file": "src/PR/tengine/tengine.c",
+   "symbol": "CEngineApp__UpdateGAME"
+  },
+  "drawsect": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSection"
   }
  }
 }
