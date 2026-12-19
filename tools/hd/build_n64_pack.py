@@ -6,16 +6,19 @@ file and magic, built only from the ROM the build is given (never committed, nev
 so). The runtime prefers an HD entry, then a baked entry, then the raw N64 decode (the never-blank fallback).
 
 Input: the texset_dump output (tools/hd/texset_dump.c: every set's frames decoded exactly as textload.c does,
-index.tsv, cart_id.txt). ETC1/ETC1A4 is the DEFAULT for colour textures (the HD pack's format; owner, 2026-12-18):
-  ETC1 (4 bpp)     opaque colour textures;
-  ETC1A4 (8 bpp)   cut-out colour textures (alpha only 0/255: 4-bit alpha holds it exactly);
+index.tsv, cart_id.txt). ETC1/ETC1A4 is the DEFAULT (the HD pack's format; owner, 2026-12-18), grey included:
+  ETC1 (4 bpp)     opaque textures;
+  ETC1A4 (8 bpp)   cut-out textures (alpha only 0/255: 4-bit alpha holds it exactly);
 except these, which go lossless (the reason is in the report's `why` column):
-  grey       I/IA masks the combiner may read as coverage (L8/LA4/LA8, exact);
-  tiny       both sides <= 16 texels (sprites/icons, pixel-exact by design);
+  mask       grey with partial alpha: an I/IA coverage mask (smoke, glow, light, shadow): exact LA4/LA8;
+  tiny       both sides <= 16 texels AND a hard high-contrast edge (pixel-exact icons and sprites);
   hardedge   <= 4 visible colours with a hard high-contrast edge (a fringe would show);
-  palanim    a palette-animated set (more than one palette);
-  gate       the encode fails tools/hd/etc1_gate.py (the texture magnified 4x: dE76 p99 <= 6, max <= 12, worst
-             4x4-block mean <= 4, edge bleed <= 4; the owner's thresholds);
+  gate       the encode fails tools/hd/etc1_gate.py (the texture magnified 4x: dE76 p99 <= 10, max <= 20, worst
+             4x4-block mean <= 6.67, edge bleed <= 6.67; the owner's thresholds).
+No texture in the cart's sets is dynamic: palette animation selects another (bitmap, palette) identity of static ROM
+data (each its own entry here), and the only write to a palette is the once-per-load R/B version swap in
+CTextureLoader__Decompress, before any decode. The dynamic textures (onscrn HUD, render targets) never use this
+path.
 Lossless formats:
   L8 (8)           grey and opaque: exact;
   LA4 (8)          grey, every luminance and alpha a multiple of 17: exact;
@@ -142,22 +145,19 @@ HARD_EDGE = 96          # luma levels between neighbouring visible texels that m
 
 
 def exception(img, w, h, npal, grey, opaque, binary_a):
-    """the lossless class of a colour texture, or None for ETC1/ETC1A4 (see the module doc)."""
-    if grey:
-        return 'grey'
+    """the lossless class of a texture, or None for ETC1/ETC1A4 (see the module doc). `npal` is not a reason: a
+    palette-animated set's frames are static identities."""
     if not (opaque or binary_a):
-        return 'alpha'                               # partial alpha that 4-bit ETC1A4 alpha cannot hold (none in retail)
-    if w <= 16 and h <= 16:
-        return 'tiny'
+        return 'mask' if grey else 'alpha'           # partial alpha: a coverage mask (colour: none in retail)
     vis = img[..., 3] > 0
-    if len(np.unique(img[vis][:, :3], axis=0)) <= 4:
-        y = img[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
-        d = np.maximum(np.abs(np.roll(y, -1, 1) - y) * (vis & np.roll(vis, -1, 1)),
-                       np.abs(np.roll(y, -1, 0) - y) * (vis & np.roll(vis, -1, 0)))
-        if d.max() >= HARD_EDGE:
-            return 'hardedge'
-    if npal > 1:
-        return 'palanim'
+    y = img[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+    d = np.maximum(np.abs(np.roll(y, -1, 1) - y) * (vis & np.roll(vis, -1, 1)),
+                   np.abs(np.roll(y, -1, 0) - y) * (vis & np.roll(vis, -1, 0)))
+    hard = d.max() >= HARD_EDGE
+    if w <= 16 and h <= 16 and hard:
+        return 'tiny'
+    if hard and len(np.unique(img[vis][:, :3], axis=0)) <= 4:
+        return 'hardedge'
     return None
 
 
