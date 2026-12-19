@@ -15,6 +15,8 @@
 #   check_no_fast3d          no rasteriser linked in the 3DS ELF
 #   gbi_census               no game TU emits a GBI command (its CLEAN line)
 #   check_hwi_sites          the harness markers stay minimal
+#   check_fx_arm_ops         the effects' per-frame functions carry no float->int / float-compare branch / libm /
+#                            runtime divide / double in the 3DS objects (CLAUDE.md 9c; pinned allowances only)
 #   test_*.py, test_*.sh     the fixtures in tools/ (compiled from the real source blocks)
 # --full adds, each comparing BASE with NEW (both GFX=egl host builds):
 #   golden                   tools/golden_capture.sh, every scene's PNG byte-identical
@@ -78,9 +80,11 @@ run pristine_census 'WITHIN BUDGET' tools/pristine_census.sh
 if [ -f "$ELF" ]; then
 	run check_unaligned_stores 'PASS' tools/check_unaligned_stores.sh "$B3DS"
 	run check_no_fast3d 'PASS' tools/check_no_fast3d.sh "$ELF"
+	run check_fx_arm_ops 'PASS' tools/check_fx_arm_ops.sh "$B3DS"
 else
 	result FAIL check_unaligned_stores "no 3DS build at $B3DS (make -f Makefile.3ds BUILD=$B3DS)"
 	result FAIL check_no_fast3d "no ELF at $ELF"
+	result FAIL check_fx_arm_ops "no 3DS objects at $B3DS/obj"
 fi
 run gbi_census '^CLEAN:' tools/gbi_census.sh
 run check_hwi_sites 'PASS' tools/check_hwi_sites.sh
