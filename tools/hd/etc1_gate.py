@@ -3,25 +3,27 @@ pins the thresholds.
 
 ETC1/ETC1A4 is the DEFAULT for colour textures (owner, 2026-12-18: the shipped HD pack is ETC1 and plays great; the
 first, stricter gate's rejects were judged identical to the originals). This gate only sends an encode that is
-visibly off to the lossless formats. The thresholds are the owner's (final, 2026-12-18).
+visibly off to the lossless formats. The thresholds are the owner's (2026-12-18).
 
 Both images (the N64 original and the ETC1 decode, RGBA8 (h, w, 4)) are magnified 4x with bilinear filtering and
 wrap-around (as the 3DS shows a wall texture), then, over visible texels (colour weighted by the original's coverage,
 alpha error at 100 dE per 255 levels):
-  dE_p99   99th percentile of the per-texel CIELAB dE76 (sRGB D65)     <= 6
-  dE_max   largest dE76 anywhere                                       <= 12
-  blk_dE   largest MEAN dE76 over one 4x4 ETC block                    <= 4
+  dE_p99   99th percentile of the per-texel CIELAB dE76 (sRGB D65)     <= 10
+  dE_max   largest dE76 anywhere                                       <= 20
+  blk_dE   largest MEAN dE76 over one 4x4 ETC block                    <= 6.67
   edge     mean luma error on the original's high-contrast edges
-           (|grad| >= 48 levels), the edge-bleed check                 <= 4
+           (|grad| >= 48 levels), the edge-bleed check                 <= 6.67
+(The owner's second setting: his first floor 6 / 12 / 4 / 4 rejected the typical N64 encode, dE p99 7.8 / max 14;
+all four were scaled by 10/6.)
 `blocky` (the added luma step across the 4x4 block grid) is reported, not gated.
 """
 import numpy as np
 
 MAG = 4
-DE_P99 = 6.0
-DE_MAX = 12.0
-BLK_DE = 4.0
-EDGE = 4.0
+DE_P99 = 10.0
+DE_MAX = 20.0
+BLK_DE = 20.0 / 3        # the first floor's 4, scaled with p99/max (6 -> 10, 12 -> 20)
+EDGE = 20.0 / 3
 EDGE_GRAD = 48.0
 THRESHOLDS = dict(DE_P99=DE_P99, DE_MAX=DE_MAX, BLK_DE=BLK_DE, EDGE=EDGE, EDGE_GRAD=EDGE_GRAD, MAG=MAG)
 

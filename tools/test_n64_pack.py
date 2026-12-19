@@ -4,11 +4,12 @@
 
 1. Formats: pica_native.py's encoder against port/include/tgfx_pica_tile.h's c3d_decode_native (compiled here),
    every native format, round trip exact on representable texels.
-2. Gate: etc1_gate.py's thresholds are the owner's (dE76 p99 6, max 12, worst block 4, edge 4); a smooth opaque
-   gradient passes and a hard-edged low-colour sprite fails.
-3. Builder: a fake texset dump -> ETC1 by default for a colour texture, and the lossless exception classes (grey
-   L8/LA4/LA8, tiny, hard-edged low-colour, palette-animated, gate failure); the non-square chain stopped at its
-   16-texel side, level 0 exact, header/index CRCs and the cart id, the not-baked texture listed.
+2. Gate: etc1_gate.py's thresholds are the owner's (dE76 p99 10, max 20, worst block 6.67, edge 6.67); a smooth
+   opaque gradient passes and a hard-edged low-colour sprite fails.
+3. Builder: a fake texset dump -> ETC1 by default (colour, grey and palette-animated alike), and the lossless
+   exception classes (grey partial-alpha masks LA4/LA8, tiny hard-edged, <= 4 colours hard-edged, gate failure in its
+   exact format); the non-square chain stopped at its 16-texel side, level 0 exact, header/index CRCs and the cart id,
+   the not-baked texture listed.
 4. Loader: the REAL 08_hdtex.inc compiled against stub backends, an HD pack and a baked pack for one fake cart:
    precedence HD entry > baked entry > raw (TGFX_NULL) with the option on, baked > raw with it off; a failed HD read
    falls back to the baked image; the toggle switches sources both ways; the cart-id guard refuses each pack on
@@ -77,8 +78,8 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
               '%s: encode/decode round trip within %d/255, C decoder == Python decoder' % (f, 1 if f == 'rgba5551' else 0))
 
     # ---------------------------------------------------------------- 2. the perceptual gate
-    check(etc1_gate.THRESHOLDS == dict(DE_P99=6.0, DE_MAX=12.0, BLK_DE=4.0, EDGE=4.0, EDGE_GRAD=48.0, MAG=4),
-          'etc1 gate thresholds are the owner\'s (dE76 p99 6, max 12, worst block 4, edge 4 at grad 48, x4 magnified)')
+    check(etc1_gate.THRESHOLDS == dict(DE_P99=10.0, DE_MAX=20.0, BLK_DE=20.0 / 3, EDGE=20.0 / 3, EDGE_GRAD=48.0, MAG=4),
+          'etc1 gate thresholds are the owner\'s (dE76 p99 10, max 20, worst block 6.67, edge 6.67 at grad 48, x4 magnified)')
     from build_n64_pack import etc1_try, build_entry, chain_dims  # noqa: E402
     y, x = np.mgrid[0:32, 0:32].astype(np.float32)
     smooth = np.stack([60 + 2 * x, 80 + 1.5 * y, 120 + x * 0.5 + y * 0.5, np.full_like(x, 255)], -1).astype(np.uint8)
@@ -102,7 +103,10 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
     checker[(np.indices((32, 32)).sum(0) // 4) % 2 == 1, :3] = (250, 240, 30)
     tex = {0: imgs['l8'], 1: imgs['la4'], 2: imgs['la8'], 3: imgs['rgba5551'], 4: np.zeros((16, 4, 4), np.uint8),
            5: smooth, 6: np.repeat(np.repeat(imgs['rgba5551'][:8, :8], 2, 0), 8, 1),    # 6: 16x64 non-square
-           7: smooth.copy(), 8: smooth[:16, :16].copy(), 9: checker}
+           7: smooth.copy(), 8: smooth[:16, :16].copy(), 9: checker, 10: None}
+    tex[8][6:8, :, :3] = 255                         # 8: a 16x16 colour texture with a hard white stripe
+    g = smooth[..., 1].copy()
+    tex[10] = np.stack([g, g, g, np.full_like(g, 255)], -1)   # 10: a smooth opaque grey (stone/detail) texture
     npal = {7: 2}                                    # 7: a palette-animated set
     with open(os.path.join(D, 'index.tsv'), 'w') as f:
         f.write('set\tfmt\tw\th\tnbmp\tnpal\tspeed\teffect\tversion\tsetbytes\n')
@@ -124,17 +128,19 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
             e = struct.unpack_from('<HBBHHBBBBIIII', b, ioff + 28 * i)
             ents[e[0]] = e
             check(zlib.crc32(b[e[9]:e[9] + e[10]]) == e[11], 'entry %d data CRC' % e[0])
-        want = {0: 5, 1: 4, 2: 3, 3: 2}
-        check(all(ents.get(s, (0,) * 6)[5] == f for s, f in want.items()),
-              'formats: grey opaque L8, grey 4-bit LA4, grey+alpha LA8, cut-out RGBA16 -> RGBA5551 (got %s)'
+        want = {1: 4, 2: 3, 3: 2}
+        check(all(ents.get(s, (0,) * 6)[5] == f for s, f in want.items()) and ents.get(0, (0,) * 6)[5] in (0, 5),
+              'formats: grey 4-bit mask LA4, grey mask LA8, cut-out RGBA16 noise RGBA5551; opaque grey ETC1 or L8 (got %s)'
               % {s: ents[s][5] for s in want if s in ents})
         check(4 not in ents and 'not baked 4/0/0' in open(rep).read(), 'a 4-texel-wide texture is not baked (raw path) and is reported')
         why = {int(l.split('\t')[0]): l.rstrip('\n').split('\t')[-1] for l in open(rep) if l[0].isdigit()}
         check(ents.get(5, (0,) * 6)[5] == 0 and why.get(5) == 'etc1', 'ETC1 is the default: a smooth opaque colour texture is ETC1')
-        check(why.get(7) == 'palanim' and ents[7][5] not in (0, 1), 'a palette-animated set stays lossless (palanim)')
-        check(why.get(8) == 'tiny' and ents[8][5] not in (0, 1), 'a 16x16 colour texture stays lossless (tiny)')
+        check(why.get(7) == 'etc1' and ents[7][5] == 0, 'a palette-animated set is a normal ETC1 candidate (static identities)')
+        check(why.get(8) == 'tiny' and ents[8][5] not in (0, 1), 'a hard-edged 16x16 texture stays lossless (tiny)')
+        check(why.get(10) == 'etc1' and ents[10][5] == 0, 'a smooth opaque grey texture is ETC1 (grey is not a mask)')
+        check(why.get(1) == 'mask' and why.get(2) == 'mask', 'grey with partial alpha is a mask: exact LA4/LA8')
         check(why.get(9) == 'hardedge' and ents[9][5] not in (0, 1), 'a 2-colour hard-edged texture stays lossless (hardedge)')
-        check(why.get(3) == 'gate' and why.get(0) == 'grey', 'noise fails the gate (gate); grey is grey (%s)' % why)
+        check(why.get(3) == 'gate' and ents[3][5] == 2, 'colour noise fails the gate and keeps its exact format (%s)' % why)
         check(6 in ents and ents[6][6] == 1 and ents[6][3:5] == (64, 16), 'non-square 64x16: one level (short side 16)')
         for s, f in want.items():
             if s in ents:
