@@ -12,15 +12,17 @@
  *
  * Threads and ownership (CLAUDE.md 9c P4/P5):
  *  - main thread: lookup, queueing, GPU image creation (backends are single-owner), the per-frame pump;
- *  - reader thread: fseek + fread of one entry at a time into a malloc'd buffer (PC: and its decode to RGBA8),
- *    nothing else. No floats (R1 does not apply), no GPU calls, no engine state. Lower priority than the main
- *    thread on the 3DS, so it issues its reads while the main thread waits on the GPU/VBlank;
- *  - everything shared (queue, per-entry state, buffers) is under s_hd_lock; a READY buffer belongs to the
- *    main thread from the moment it takes it.
- * Bounds, per pack: at most `maxpend` entries queued, being read or waiting (HD: 8, one entry <= 87 KB at the
- * 256 tier, <= 342 KB at 512; baked: 32, one entry <= 171 KB, typically 2-11 KB); a buffer nobody drew for
+ *  - reader thread: fseek + fread of one entry at a time into a buffer of the pack's read pool (PC: and its
+ *    decode to RGBA8), nothing else. No floats (R1 does not apply), no GPU calls, no engine state. Lower priority
+ *    than the main thread on the 3DS, so it issues its reads while the main thread waits on the GPU/VBlank;
+ *  - everything shared (queue, per-entry state, the pools' free masks) is under s_hd_lock; a READY buffer belongs
+ *    to the main thread from the moment it takes it until it hands the buffer back after the image is made.
+ * Bounds, per pack: at most `nslot` (<= `maxpend`) entries queued, being read or waiting (HD: 8, one entry <= 87 KB
+ * at the 256 tier, <= 342 KB at 512; baked: 32, one entry <= 11 KB in today's pack); a buffer nobody drew for
  * HD_STALE_FRAMES is dropped; at most `maxmake` GPU images per frame (the rest wait a frame, drawing what they
  * drew before). Failures are terminal per entry: that texture keeps the next source down for the rest of the run.
+ * Memory: the read buffers are one block per pack, sized from the pack index at open (the pack read buffers,
+ * below); nothing is allocated or freed per texture on either thread.
  */
 #include "turok_hdtex.h"
 
@@ -81,8 +83,15 @@ typedef struct {
     HdEnt      *ent;
     int         nent;
     uint8_t    *state, *fresh;               /* fresh: READY since the last frame pump */
-    void      **buf;
+    int8_t     *slotix;                      /* LOADING/READY: the pool slot holding the entry's bytes, else -1 */
     uint32_t   *ready_at;
+    /* the pack read buffers (hd_pool_open): one block, allocated once */
+    uint8_t    *pool;                        /* nslot reader slots, then the synchronous slot and the raw scratch */
+    uint32_t    pool_bytes, slot, rawmax;    /* slot: the largest read at the active tier (PC: its RGBA8 decode) */
+    int         nslot;                       /* reader slots = the pending cap actually used (<= maxpend) */
+    uint32_t    slotfree;                    /* bit k set: reader slot k is free */
+    uint8_t    *sync_buf;                    /* TUROK_N64PACK_SYNC: the main thread's own slot */
+    uint8_t    *scratch, *scratch_sync;      /* PC: the raw chain before its decode (reader's, main thread's) */
     int16_t    *set_first;                   /* per cart set: first pack entry, -1 = none */
     uint8_t    *set_count;
     int         nsets_alloc;
@@ -181,57 +190,94 @@ static int hd_skip(const HdEnt *e, uint32_t *skip_bytes)
     return k;
 }
 
+/* ------------------------------------------------------------------ pack read buffers
+ * One seam for both packs: every entry read lands in a slot of its pack's pool, allocated ONCE when the pack opens
+ * (hd_pool_open) and freed at shutdown. Nothing is allocated or freed per texture on the reader or the main thread.
+ * Class: per-use allocation on a fixed-size heap. The old reader malloc'd each entry (up to 87 KB at the 256 tier,
+ * 342 KB at 512) and the main thread freed it after the upload; on the Old 3DS, whose malloc heap is a fixed 10 MiB
+ * that must still hold the updater's contiguous 4 MiB at the title screen, that churn cut the largest free block
+ * from 4.0 MB to 1.9 MB (256) and 0.17 MB (512) (run-data/hd_textures_device_2026-12-18, run-data/hdtex_read_pool_2026-12-18).
+ *  - slot: the pack's largest read at the active tier (PC: the RGBA8 decode of it), rounded up to 128 bytes;
+ *  - nslot: the pack's maxpend, fewer if that passes HD_POOL_BUDGET (at least 1). It IS the pending cap, so a read
+ *    taken off the queue always finds a free slot;
+ *  - the TUROK_N64PACK_SYNC arm's main-thread read has one slot of its own; the PC's raw reads one scratch each;
+ *  - 3DS: from the linear heap, not the malloc heap. The malloc heap is the scarce one (Old 3DS: 10 MiB, ~2.9 MB used,
+ *    largest free 4.0 MB with the updater needing 4 MiB of it); the linear heap has >= 20 MB free at the 256 tier and
+ *    the texture pool peaks at 4.9 MB of its 16.2 MB budget (9.7 MB at 512). Taken before the first frame, the pools
+ *    lower that budget by their size (Old 3DS, today's packs: HD 8 x 87424 + baked 32 x 10880 = 1023 KB).
+ * Budget per pack: 1 MiB at the 256 tier, 3 MiB at 512 (New 3DS: HD 8 x 349568 = 2.7 MB); PC 16 MiB (RGBA8). */
+#ifdef PLATFORM_3DS
+#define HD_POOL_BUDGET(cap)   ((cap) <= 256 ? (1u << 20) : (3u << 20))
+#define HD_POOL_ALLOC(n)      linearAlloc(n)
+#define HD_POOL_FREE(p)       linearFree(p)
+#else
+#define HD_POOL_BUDGET(cap)   (16u << 20)
+#define HD_POOL_ALLOC(n)      malloc(n)
+#define HD_POOL_FREE(p)       free(p)
+#endif
+#define HD_POOL_ALIGN         128u
+#define HD_POOL_MAXSLOT       32                 /* the free mask's width */
+
+static uint8_t *hd_slot_ptr(const HdPack *pk, int k) { return pk->pool + (uint32_t) k * pk->slot; }
+/* Under s_hd_lock. -1 when every slot is out (cannot happen while pending <= nslot; handled anyway). */
+static int hd_slot_take(HdPack *pk)
+{
+    int k;
+    for (k = 0; k < pk->nslot; k++)
+        if (pk->slotfree & (1u << k)) { pk->slotfree &= ~(1u << k); return k; }
+    return -1;
+}
+static void hd_slot_put(HdPack *pk, int k) { if (k >= 0) pk->slotfree |= 1u << k; }
+
 /* ------------------------------------------------------------------ reader thread */
-/* Read and check one entry through `fp` (the reader's handle, or the synchronous one): the chain as stored (3DS) or
- * decoded to RGBA8 (PC), malloc'd; NULL on a short read, a CRC mismatch or no memory. Touches no shared state. */
-static uint8_t *hd_load(const HdPack *pk, int i, FILE *fp, uint32_t *nbytes)
+/* Read and check one entry through `fp` (the reader's handle, or the synchronous one) into `dst`: the chain as
+ * stored (3DS) or, read into `scratch`, decoded to RGBA8 (PC). 0 on a short read or a CRC mismatch. Touches no
+ * shared state. */
+static int hd_load(const HdPack *pk, int i, FILE *fp, uint8_t *dst, uint8_t *scratch, uint32_t *nbytes)
 {
     const HdEnt *e = &pk->ent[i];
     uint32_t skip, n;
-    uint8_t *buf;
+    uint8_t *raw;
     int ok = 0;
     hd_skip(e, &skip);
     n = e->size - skip;
     *nbytes = n;
-    buf = (uint8_t *) malloc(n);
+#ifdef PLATFORM_3DS
+    raw = dst;
+    (void) scratch;
+#else
+    raw = scratch;
+#endif
     /* crc covers the whole chain, crc256 the tail from the first level <= 256 (the only skip there is). */
-    if (buf && fseek(fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(buf, 1, n, fp) == n)
-        ok = hd_crc32(buf, n) == (skip ? e->crc256 : e->crc);
+    if (n <= pk->rawmax && fseek(fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(raw, 1, n, fp) == n)
+        ok = hd_crc32(raw, n) == (skip ? e->crc256 : e->crc);
 #ifndef PLATFORM_3DS
     if (ok) {   /* the GL backend uploads RGBA8: decode the levels here, off the main thread (~4 ms per 512 chain) */
         const int top = hd_skip(e, &skip), nlev = e->levels - top;
         const uint32_t lw = (uint32_t) e->w >> top, lh = (uint32_t) e->h >> top;
-        uint32_t off = 0, px = 0, *rgba;
+        uint32_t off = 0, px = 0, *rgba = (uint32_t *) dst;   /* a slot holds the largest decode (hd_pool_open) */
         int k;
-        for (k = 0; k < nlev; k++) px += (lw >> k) * (lh >> k);
-        rgba = (uint32_t *) malloc((size_t) px * 4);
-        ok = rgba != NULL;
         for (k = 0, px = 0; ok && k < nlev; k++) {
             if (e->fmt <= 1)
-                tgfx_etc1_decode(buf + off, rgba + px, lw >> k, lh >> k, e->fmt);
+                tgfx_etc1_decode(raw + off, rgba + px, lw >> k, lh >> k, e->fmt);
             else
-                ok = c3d_decode_native(e->fmt, buf + off, rgba + px, lw >> k, lh >> k);
+                ok = c3d_decode_native(e->fmt, raw + off, rgba + px, lw >> k, lh >> k);
             off += hd_level_bytes(lw >> k, lh >> k, e->fmt);
             px += (lw >> k) * (lh >> k);
         }
-        if (!ok) free(rgba);
-        free(buf);
-        buf = ok ? (uint8_t *) rgba : NULL;
     }
 #endif
-    if (!ok) { free(buf); buf = NULL; }
-    return buf;
+    return ok;
 }
 
-static void hd_read_one(HdPack *pk, int i)
+static void hd_read_one(HdPack *pk, int i, int k)
 {
     const HdEnt *e = &pk->ent[i];
     uint32_t n;
-    uint8_t *buf = hd_load(pk, i, pk->fp, &n);
-    const int ok = buf != NULL;
+    const int ok = hd_load(pk, i, pk->fp, hd_slot_ptr(pk, k), pk->scratch, &n);
     HD_LOCK();
     if (ok && pk->state[i] == HD_LOADING) {
-        pk->buf[i] = buf; buf = NULL;
+        pk->slotix[i] = (int8_t) k; k = -1;
         pk->state[i] = HD_READY;
         pk->fresh[i] = 1;
         s_hd_ready_new = 1;
@@ -243,6 +289,7 @@ static void hd_read_one(HdPack *pk, int i)
     } else {
         pk->pending--;                             /* cancelled while reading (option turned off) */
     }
+    hd_slot_put(pk, k);                            /* a failed or cancelled read gives its slot back */
     HD_UNLOCK();
     if (!ok && pk->n_fail == 1) {
         char line[128];
@@ -250,7 +297,6 @@ static void hd_read_one(HdPack *pk, int i)
                  pk->name, (unsigned) e->set, (unsigned) e->bmp, (unsigned) e->pal, (unsigned) n);
         hd_log(line);
     }
-    free(buf);
 }
 
 #ifdef PLATFORM_3DS
@@ -261,7 +307,7 @@ static void *hd_worker(void *arg)
 {
     (void) arg;
     for (;;) {
-        int q, i;
+        int q, i, k = -1;
         HdPack *pk;
 #ifdef PLATFORM_3DS
         LightSemaphore_Acquire(&s_hd_wake, 1);
@@ -277,9 +323,14 @@ static void *hd_worker(void *arg)
         s_hd_qn--;
         pk = &s_pk[q >> 16];
         i = q & 0xFFFF;
-        if (pk->state[i] == HD_QUEUED) pk->state[i] = HD_LOADING; else i = -1;
+        if (pk->state[i] == HD_QUEUED && (k = hd_slot_take(pk)) >= 0) {
+            pk->state[i] = HD_LOADING;
+        } else {
+            if (pk->state[i] == HD_QUEUED) { pk->state[i] = HD_IDLE; pk->pending--; }   /* no slot: asked again at the next draw */
+            i = -1;
+        }
         HD_UNLOCK();
-        if (i >= 0) hd_read_one(pk, i);
+        if (i >= 0) hd_read_one(pk, i, k);
     }
 #ifndef PLATFORM_3DS
     return NULL;
@@ -289,9 +340,73 @@ static void *hd_worker(void *arg)
 /* ------------------------------------------------------------------ open / close */
 static void hd_free_index(HdPack *pk)
 {
-    free(pk->ent); free(pk->state); free(pk->fresh); free(pk->buf); free(pk->ready_at);
-    pk->ent = NULL; pk->state = NULL; pk->fresh = NULL; pk->buf = NULL; pk->ready_at = NULL;
+    free(pk->ent); free(pk->state); free(pk->fresh); free(pk->slotix); free(pk->ready_at);
+    pk->ent = NULL; pk->state = NULL; pk->fresh = NULL; pk->slotix = NULL; pk->ready_at = NULL;
     pk->nent = 0;
+}
+
+static void hd_pool_close(HdPack *pk)
+{
+    if (pk->pool) HD_POOL_FREE(pk->pool);
+    pk->pool = pk->sync_buf = pk->scratch = pk->scratch_sync = NULL;
+    pk->pool_bytes = pk->slot = pk->rawmax = 0;
+    pk->nslot = 0;
+    pk->slotfree = 0;
+}
+
+/* The pack read buffers, sized from the index at the active tier (s_hd_top_cap is final). 0 = no memory. */
+static int hd_pool_open(HdPack *pk)
+{
+    char line[192];
+    uint32_t rawmax = 0, outmax = 0, slot, budget = HD_POOL_BUDGET(s_hd_top_cap), bytes, scratch = 0;
+    int i, nslot, sync = pk->fp_sync != NULL;
+    uint8_t *p;
+    for (i = 0; i < pk->nent; i++) {
+        const HdEnt *e = &pk->ent[i];
+        uint32_t skip, n, px = 0, lw, lh;
+        const int top = hd_skip(e, &skip);
+        int k;
+        n = e->size - skip;
+        if (n > rawmax) rawmax = n;
+        lw = (uint32_t) e->w >> top; lh = (uint32_t) e->h >> top;
+        for (k = 0; k < e->levels - top; k++) px += (lw >> k) * (lh >> k);
+        if (px * 4u > outmax) outmax = px * 4u;
+    }
+#ifdef PLATFORM_3DS
+    outmax = rawmax;                               /* the chain is uploaded as stored */
+#else
+    scratch = (rawmax + HD_POOL_ALIGN - 1u) & ~(HD_POOL_ALIGN - 1u);
+#endif
+    slot = (outmax + HD_POOL_ALIGN - 1u) & ~(HD_POOL_ALIGN - 1u);
+    nslot = pk->maxpend < HD_POOL_MAXSLOT ? pk->maxpend : HD_POOL_MAXSLOT;
+    if (slot && (uint32_t) nslot * slot > budget) nslot = (int) (budget / slot);
+    if (nslot < 1) nslot = 1;
+    bytes = ((uint32_t) nslot + (uint32_t) sync) * slot + scratch * (1u + (uint32_t) sync);
+    p = (uint8_t *) HD_POOL_ALLOC(bytes);
+    if (!p) {
+        snprintf(line, sizeof line, "[hdtex] %s: no memory for the read buffers (%u KB) - %s textures off",
+                 pk->file, (unsigned) (bytes >> 10), pk->name);
+        hd_log(line);
+        return 0;
+    }
+    pk->pool = p; pk->pool_bytes = bytes; pk->slot = slot; pk->rawmax = rawmax; pk->nslot = nslot;
+    pk->slotfree = nslot >= 32 ? 0xFFFFFFFFu : (1u << nslot) - 1u;
+    p += (uint32_t) nslot * slot;
+    if (sync) { pk->sync_buf = p; p += slot; }
+    if (scratch) {
+        pk->scratch = p; p += scratch;
+        if (sync) pk->scratch_sync = p;
+    }
+    snprintf(line, sizeof line, "[hdtex] %s read buffers: %d x %u bytes%s = %u KB (%s), largest read %u bytes",
+             pk->name, nslot, (unsigned) slot, sync ? " + sync" : "", (unsigned) (bytes >> 10),
+#ifdef PLATFORM_3DS
+             "linear heap",
+#else
+             "malloc, once",
+#endif
+             (unsigned) rawmax);
+    hd_log(line);
+    return 1;
 }
 
 static int hd_open(HdPack *pk)
@@ -316,9 +431,10 @@ static int hd_open(HdPack *pk)
     pk->ent = (HdEnt *) calloc(count, sizeof *pk->ent);
     pk->state = (uint8_t *) calloc(count, 1);
     pk->fresh = (uint8_t *) calloc(count, 1);
-    pk->buf = (void **) calloc(count, sizeof *pk->buf);
+    pk->slotix = (int8_t *) malloc(count);
     pk->ready_at = (uint32_t *) calloc(count, sizeof *pk->ready_at);
-    if (!idx || !pk->ent || !pk->state || !pk->fresh || !pk->buf || !pk->ready_at) goto bad;
+    if (!idx || !pk->ent || !pk->state || !pk->fresh || !pk->slotix || !pk->ready_at) goto bad;
+    memset(pk->slotix, 0xFF, count);
     if (fseek(pk->fp, (long) index_off, SEEK_SET) != 0 || fread(idx, 1, count * HD_ENT_BYTES, pk->fp) != count * HD_ENT_BYTES
         || hd_crc32(idx, count * HD_ENT_BYTES) != index_crc)
         goto bad;
@@ -375,6 +491,15 @@ void turokHdInit(void)
 #if defined(TUROK_HD_TOP) && (TUROK_HD_TOP == 256 || TUROK_HD_TOP == 512)
     s_hd_top_cap = TUROK_HD_TOP;                    /* measurement builds only: the other tier (DEVICE_PLAN.md) */
 #endif
+    for (p = 0; p < PK_N; p++)                      /* the tier is final: size each pack's read buffers */
+        if (s_pk[p].fp && !hd_pool_open(&s_pk[p])) {
+            fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]);
+            if (s_pk[p].fp_sync) { fclose(s_pk[p].fp_sync); s_pk[p].fp_sync = NULL; }
+        }
+    if (!hd_any_open()) {
+        hd_update_active();
+        return;
+    }
 #ifdef PLATFORM_3DS
     {
         s32 prio = 0x30;
@@ -398,7 +523,7 @@ nothread:
     hd_log("[hdtex] reader thread not started - texture packs off");
     for (p = 0; p < PK_N; p++)
         if (s_pk[p].fp) {
-            fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]);
+            fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]); hd_pool_close(&s_pk[p]);
             if (s_pk[p].fp_sync) { fclose(s_pk[p].fp_sync); s_pk[p].fp_sync = NULL; }
         }
     hd_update_active();
@@ -425,7 +550,8 @@ void turokHdShutdown(void)
     for (p = 0; p < PK_N; p++) {
         HdPack *pk = &s_pk[p];
         if (!pk->fp) continue;
-        for (i = 0; i < pk->nent; i++) { free(pk->buf[i]); pk->buf[i] = NULL; }
+        for (i = 0; i < pk->nent; i++) pk->slotix[i] = -1;
+        hd_pool_close(pk);                         /* the reader has joined: no slot is in use */
         fclose(pk->fp); pk->fp = NULL;
         if (pk->fp_sync) { fclose(pk->fp_sync); pk->fp_sync = NULL; }
     }
@@ -443,7 +569,7 @@ static void hd_drop_all(HdPack *pk)
     HD_LOCK();
     for (i = 0; i < pk->nent; i++) {
         pk->fresh[i] = 0;
-        if (pk->state[i] == HD_READY) { free(pk->buf[i]); pk->buf[i] = NULL; pk->pending--; }
+        if (pk->state[i] == HD_READY) { hd_slot_put(pk, pk->slotix[i]); pk->slotix[i] = -1; pk->pending--; }
         if (pk->state[i] == HD_READY || pk->state[i] == HD_QUEUED) pk->state[i] = HD_IDLE;
         if (pk->state[i] == HD_LOADING) pk->state[i] = HD_IDLE;   /* the reader discards it on return */
     }
@@ -604,26 +730,29 @@ static TGfxTex hd_image(HdPack *pk, int i)
 {
     uint64_t hash = hd_hash(pk, i);
     TGfxTex t = tgfx_tex_lookup(hash);
-    void *buf = NULL;
+    uint8_t *buf = NULL;
+    int sk = -1;                                  /* the reader slot being consumed (returned after the create) */
     if (t != TGFX_NULL && tgfx_tex_alive(t)) {
         g_tgfx_tex_evictable = 1;                 /* re-created from the pack after an eviction */
         return tgfx_tex_create_hd(NULL, hash);    /* adopt under the caller's owner */
     }
     HD_LOCK();
     if (pk->state[i] == HD_READY && pk->creates < pk->maxmake) {
-        buf = pk->buf[i]; pk->buf[i] = NULL;
-        pk->state[i] = HD_IDLE;
-        pk->pending--;
+        sk = pk->slotix[i]; pk->slotix[i] = -1;
+        buf = hd_slot_ptr(pk, sk);
+        pk->state[i] = HD_IDLE;                   /* still pending (its slot is out) until hd_slot_put below */
         pk->creates++;
     } else if (pk->state[i] == HD_IDLE && pk->fp_sync && pk->creates < pk->maxmake) {
         uint32_t n;
+        int ok;
         pk->creates++;
         HD_UNLOCK();
-        buf = hd_load(pk, i, pk->fp_sync, &n);        /* the main thread's handle: the reader never touches it */
+        /* the main thread's handle and slot: the reader never touches either */
+        ok = hd_load(pk, i, pk->fp_sync, pk->sync_buf, pk->scratch_sync, &n);
         HD_LOCK();
-        if (buf) pk->n_read++;
+        if (ok) { buf = pk->sync_buf; pk->n_read++; }
         else if (pk->state[i] == HD_IDLE) { pk->state[i] = HD_FAILED; pk->n_fail++; }
-    } else if (pk->state[i] == HD_IDLE && pk->pending < pk->maxpend && s_hd_qn < HD_QUEUE) {
+    } else if (pk->state[i] == HD_IDLE && pk->pending < pk->nslot && s_hd_qn < HD_QUEUE) {
         s_hd_queue[(s_hd_qhead + s_hd_qn) % HD_QUEUE] = (int) ((pk - s_pk) << 16) | i;
         s_hd_qn++;
         pk->pending++;
@@ -654,8 +783,13 @@ static TGfxTex hd_image(HdPack *pk, int i)
 #endif
         im.bias_w = 1 << e->n64_wlog2; im.bias_h = 1 << e->n64_hlog2;
         g_tgfx_tex_evictable = 1;
-        t = tgfx_tex_create_hd(&im, hash);
-        free(buf);
+        t = tgfx_tex_create_hd(&im, hash);        /* copies the chain: the slot is free again after it */
+        if (sk >= 0) {
+            HD_LOCK();
+            hd_slot_put(pk, sk);
+            pk->pending--;
+            HD_UNLOCK();
+        }
         if (t != TGFX_NULL) { pk->n_made++; pk->made_bytes += im.bytes; }
         return t;
     }
@@ -710,7 +844,7 @@ void turokHdFrame(void)
     for (p = 0; p < PK_N; p++)
         for (i = 0; i < s_pk[p].nent; i++)
             if (s_pk[p].state[i] == HD_READY && s_hd_frame - s_pk[p].ready_at[i] > HD_STALE_FRAMES) {
-                free(s_pk[p].buf[i]); s_pk[p].buf[i] = NULL;
+                hd_slot_put(&s_pk[p], s_pk[p].slotix[i]); s_pk[p].slotix[i] = -1;
                 s_pk[p].state[i] = HD_IDLE;
                 s_pk[p].pending--;
                 s_pk[p].n_stale++;
