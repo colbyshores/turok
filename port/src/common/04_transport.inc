@@ -354,6 +354,8 @@ static uint32_t       s_replay_watermark;   /* DL=0 finale: draws already replay
  * s_replay_screen is what the backend is currently queueing for. Both return to the top at frame end. */
 int g_tgfx_stage_screen;
 static int s_replay_screen;
+static unsigned s_bottom_users;   /* bit per TGFX_BOTTOM_* user that staged for the bottom screen this frame */
+static unsigned s_bottom_owner;   /* the users whose picture the bottom panel was last drawn with */
 static void turok_native_replay_screen(int screen);   /* 07_stage_replay.inc */
 #if !defined(PLATFORM_3DS)
 /* The host has no second screen, but it keeps the same retained-picture bookkeeping as the 3DS backend so a

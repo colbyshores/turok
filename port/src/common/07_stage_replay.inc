@@ -290,9 +290,18 @@ uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMate
 }
 
 /* ---- the second screen (turok_gfx.h) ---- */
-void tgfx_stage_screen(int screen)
+void tgfx_stage_screen(int screen, int user)
 {
-    g_tgfx_stage_screen = (screen == TGFX_SCREEN_BOTTOM) ? TGFX_SCREEN_BOTTOM : TGFX_SCREEN_TOP;
+    if (screen == TGFX_SCREEN_BOTTOM) {
+        g_tgfx_stage_screen = TGFX_SCREEN_BOTTOM;
+        s_bottom_users |= 1u << (user & 31);
+    } else
+        g_tgfx_stage_screen = TGFX_SCREEN_TOP;
+}
+
+int tgfx_bottom_taken(int user)
+{
+    return (s_bottom_users & ~(1u << (user & 31))) != 0;
 }
 
 int tgfx_has_bottom_screen(void)
@@ -304,8 +313,9 @@ int tgfx_has_bottom_screen(void)
 #endif
 }
 
-int tgfx_bottom_keep(void)
+int tgfx_bottom_keep(int user)
 {
+    if (s_bottom_owner != (1u << (user & 31))) return 0;   /* the panel holds no picture of this user's */
 #if defined(PLATFORM_3DS)
     extern int gfx_citro3d_bottom_keep(void);
     return gfx_citro3d_bottom_keep();

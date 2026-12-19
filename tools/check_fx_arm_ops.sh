@@ -70,7 +70,7 @@ PER_FRAME = {
     "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
     # the second screen (turok_gfx.h) and the bottom-screen map (map.c): staging tag, replay switch, the bottom
     # queue and its replay, the retained picture, the backlight read, the map's rebuild cadence
-    "tgfx_stage_screen": 1, "tgfx_bottom_keep": 1, "turok_native_replay_screen": 1, "tgfx_c3d_set_screen": 1,
+    "tgfx_stage_screen": 1, "tgfx_bottom_keep": 1, "tgfx_bottom_taken": 1, "turok_native_replay_screen": 1, "tgfx_c3d_set_screen": 1,
     "gfx_citro3d_set_bottom_recording": 1, "gfx_citro3d_bottom_keep": 1, "gfx_citro3d_bottom_lit": 1,
     "replayBottom": 1, "turok_map_bottom": 1, "CEngineApp__DrawMapBottom": 1, "MapBottomDue": 1,
 }

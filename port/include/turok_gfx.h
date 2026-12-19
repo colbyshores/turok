@@ -607,8 +607,8 @@ void     tgfx_native_end_frame(void);       /* rewind the staging list + drain d
 
 /* ---------- the second screen (3DS bottom screen) ----------
  * The one route for drawing to the bottom screen. A draw is tagged with its screen when it is STAGED
- * (build phase): everything staged between tgfx_stage_screen(TGFX_SCREEN_BOTTOM) and
- * tgfx_stage_screen(TGFX_SCREEN_TOP) goes to the bottom screen; the end of the frame returns staging to
+ * (build phase): everything staged between tgfx_stage_screen(TGFX_SCREEN_BOTTOM, user) and
+ * tgfx_stage_screen(TGFX_SCREEN_TOP, user) goes to the bottom screen; the end of the frame returns staging to
  * the top. The bottom screen is a 320x240 2-D panel in the game's own screen units: no stereo, no
  * widescreen pillarbox, no X aspect adjustment, so N64 2-D coordinates land 1:1 (tgfx_hud_ndc and the
  * line expansion both honour the tag). The 3DS backend queues bottom draws into its own short list and
@@ -616,16 +616,25 @@ void     tgfx_native_end_frame(void);       /* rewind the staging list + drain d
  * screen costs what it cost before this seam (the bottom target is cleared, as it always was). The PC
  * host has no second screen: bottom draws are dropped at replay.
  *
+ * Users. Every user of the bottom screen has a TGFX_BOTTOM_* id and names it when it stages for the bottom
+ * screen. The panel shows one user's picture at a time: a user that finds it already taken this frame by
+ * another (tgfx_bottom_taken; the pad-rebind buttons stage during the menu draw, before the map) leaves it
+ * to that user. Add new users (stats, touch buttons) to the enum.
+ *
  * Retained picture: a user that redraws the bottom screen less often than every frame calls
- * tgfx_bottom_keep() on the frames it stages nothing for it. When the backend still holds that user's
- * last picture it returns 1 and leaves the bottom target alone that frame (no clear, no draw, no
- * transfer: the panel keeps showing it); it returns 0 when the picture was lost (first use, a cleared
- * frame, a return from the HOME menu or sleep), and the caller must stage a fresh picture this frame. */
+ * tgfx_bottom_keep(user) on the frames it stages nothing for it. When the panel still holds THAT user's
+ * last picture it returns 1 and the backend leaves the bottom target alone that frame (no clear, no draw,
+ * no transfer: the panel keeps showing it); it returns 0 when the picture is gone or another user's (first
+ * use, a cleared frame, another user drew last, a return from the HOME menu or sleep), and the caller must
+ * stage a fresh picture this frame. */
 enum { TGFX_SCREEN_TOP = 0, TGFX_SCREEN_BOTTOM = 1 };
-void     tgfx_stage_screen(int screen);     /* build phase: the screen the following draws are staged for */
+enum { TGFX_BOTTOM_MAP = 0, TGFX_BOTTOM_PADBIND = 1 };   /* the bottom screen's users */
+void     tgfx_stage_screen(int screen, int user);   /* build phase: the screen the following draws are staged
+                                                     * for; `user` (TGFX_BOTTOM_*) names a BOTTOM stager */
 extern int g_tgfx_stage_screen;             /* its current value (read per 2-D vertex, so not a call) */
 int      tgfx_has_bottom_screen(void);      /* 1 = this build presents a second screen (3DS) */
-int      tgfx_bottom_keep(void);            /* build phase: keep the last bottom picture; 0 = it is gone, redraw */
+int      tgfx_bottom_taken(int user);       /* build phase: another user staged bottom content this frame */
+int      tgfx_bottom_keep(int user);        /* build phase: keep `user`'s last picture; 0 = gone, redraw */
 #define  TGFX_BOTTOM_W 320                  /* the bottom panel, landscape, in its own pixels */
 #define  TGFX_BOTTOM_H 240
 /* ★ Explicit per-draw state (T1): the fog/combiner/depth/aspect values a staged draw owns.
