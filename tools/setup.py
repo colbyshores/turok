@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """setup.py - check everything the Turok port needs to build, and say exactly what is missing.
 
-    python3 tools/setup.py                  check everything (PC build, 3DS build, packs, CIA, ROM, HD pack)
+    python3 tools/setup.py                  check everything; fail if the PC + 3DS .3dsx build (tools/build.sh) cannot run
     python3 tools/setup.py --for pc         exit 1 only if something the PC build needs is missing
     python3 tools/setup.py --for 3ds        ... the 3DS .3dsx build
     python3 tools/setup.py --for release    ... the self-contained CIA + .3dsx (make -f Makefile.3ds release)
@@ -57,7 +57,7 @@ NEEDS = {
     "pc": {"core", "pc", "rom"},
     "3ds": {"core", "3ds", "rom"},
     "release": {"core", "3ds", "pc", "release", "rom"},
-    "all": {"core"},       # report everything, fail on nothing but core
+    "default": {"core", "pc", "3ds", "rom"},   # what a plain `tools/build.sh` (PC + 3DS .3dsx) needs
 }
 
 
@@ -152,7 +152,7 @@ def check_core(r):
     v = sys.version_info
     r.add("core", "python3 >= 3.8", v >= (3, 8), platform.python_version(), pkg_hint("python3"))
     sub = os.path.join(ROOT, "third_party", "3ds-updater", "src", "updater_3ds.cpp")
-    r.add("3ds", "submodule third_party/3ds-updater", os.path.exists(sub),
+    r.add("release", "submodule third_party/3ds-updater", os.path.exists(sub),
           "checked out" if os.path.exists(sub) else "not checked out (the 3DS self-updater)",
           "git submodule update --init")
 
@@ -371,7 +371,8 @@ def fix_rom(src):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
-    ap.add_argument("--for", dest="target", choices=sorted(NEEDS), default="all")
+    ap.add_argument("--for", dest="target", choices=sorted(NEEDS), default="default",
+                    help="the build to check for strictly (default: PC + 3DS .3dsx, what tools/build.sh makes)")
     ap.add_argument("--get-cia-tools", action="store_true")
     ap.add_argument("--fix-rom", metavar="FILE")
     a = ap.parse_args()
@@ -411,8 +412,8 @@ def main():
     if bad:
         print(f"NOT READY for '{a.target}': {len(bad)} required item(s) missing (marked * above).")
         return 1
-    print(f"READY for '{a.target}'." + ("" if a.target != "all" else
-          " (--for pc|3ds|release checks one target strictly)"))
+    print(f"READY for '{a.target}'." + (" Next: tools/build.sh  (the CIA: --for release, then tools/build.sh release)"
+                                        if a.target == "default" else ""))
     return 0
 
 
