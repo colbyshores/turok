@@ -15,6 +15,7 @@ void turok_perf_wait_begin(void);        /* the main thread is about to block (V
 void turok_perf_wait_end(void);          /* ... and is running again */
 const char *turok_perf_line(int i);      /* readout line 0..2, or NULL while the readout is off */
 int turok_perf_serial(void);             /* changes whenever the lines change (twice a second) */
+void turok_perf_self(int end);           /* brackets the readout's own text update (0 start, 1 end), for perf.log */
 void turok_perf_game(int warp_id, int paused);   /* the game's state for perf.log, once per drawn frame */
 #ifdef __cplusplus
 }

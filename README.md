@@ -42,6 +42,9 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 - **Draw distance** slider (1x up to the console's maximum, in 0.5 steps). On 3DS it moves only the scenery;
   gameplay (AI sight, wake-up range, pickups) stays at the stock distance.
 - **30 fps cap** option (presents at most every second display refresh).
+- **Frame stats** (options > display on 3DS, options on PC; off / on / log): a corner readout of fps, the worst frame
+  of the last 4 s, CPU and GPU milliseconds per frame and the frames over 33.3 ms in the last 10 s; `log` also writes
+  a line every 5 s with the settings in force to `perf.log`.
 - **HD textures**: the third-party iDDQD pack, converted for the 3DS GPU (ETC1, mipmapped); 256 px tier on
   Old 3DS, 512 px on New 3DS and PC. Off by default; every texture without an HD version keeps the original.
 - **Baked N64 textures**: every cartridge texture pre-converted from your ROM to the GPU's formats
@@ -224,6 +227,7 @@ The game itself writes, in the same folder:
 |---|---|
 | `turok.cfg` | your settings ([reference](#configuration-reference)); created with the console's defaults on first boot |
 | `turok.pak` | the game's save slots (the N64 Controller Pak) |
+| `perf.log`, `perf.log.1` | frame stats log, only with `perf_readout 2` |
 | `updater.cfg` | the self-updater switch, `checked=1` (on) or `checked=0` (never uses the network) |
 | `updater.log`, `update_tmp.cia` | the updater's log and download |
 
@@ -270,6 +274,7 @@ written there. A missing key takes the default below.
 |---|---|---|---|---|
 | `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 3, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). On 3DS only scenery; gameplay distance stays stock. |
 | `framecap30` | `0` | `1` | 0/1 | Present at most every second refresh (30 fps). Steadier frame pacing; game logic is 30 Hz either way. |
+| `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner; 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |
 | `fog` | `1` | `1` | 0/1 | The stock distance haze. |
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |

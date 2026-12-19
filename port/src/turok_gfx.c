@@ -175,7 +175,11 @@ int turokGfxRenderFrame(void) { return s_frame_no; }
 void turokGfxStartFrame(void)
 {
     if (!s_inited) return;
-    if (!s_frame_open) { gfx_start_frame(); s_frame_open = 1; if (g_cfg_perf_readout || g_turok_perf_on) turok_perf_frame(); }
+    if (!s_frame_open) {
+        gfx_start_frame();
+        s_frame_open = 1;
+        if (g_cfg_perf_readout || g_turok_perf_on) turok_perf_frame();   /* the frame readout: a frame starts */
+    }
     /* The staging list was rewound at the end of the previous frame (turokGfxEndFrame). Do not reset it
      * here: the 3DS stereo replay consumes it during gfx_end_frame. */
 }
@@ -201,8 +205,9 @@ int turokGfxInited(void) { return s_inited; }
  *              (c3d_ctx_3ds.c). A span that arrives late is counted at the next frame start.
  * The per-frame work is a clock read, a few adds and compares (turok_perfstats.h). The text is rebuilt when a
  * half-second window closes. In mode 2 a line every 5 s goes to a RAM buffer that is written to perf.log when
- * the game pauses (and at each line while it stays paused), the warp changes, the buffer fills or the game exits; a write's own time is taken out of the
- * frame it lands in, and the next line reports it (wr=, microseconds). */
+ * the game pauses (and at each line while it stays paused), the warp changes, the buffer fills or the game
+ * exits; a write's own time is taken out of the frame it lands in, and the next line reports it (wr=,
+ * microseconds). */
 #if defined(PLATFORM_3DS)
 extern unsigned long long svcGetSystemTick(void);
 extern void c3d_ctx_gpu_watch(int on);
@@ -254,6 +259,14 @@ const char *turok_perf_line(int i)
 }
 
 int turok_perf_serial(void) { return s_perf_serial; }
+
+/* The readout's own text update (raster + texture upload, onscrn.c): perf.log reports the last one (self=). */
+static uint32_t s_perf_self_t0, s_perf_self;
+void turok_perf_self(int end)
+{
+    if (!end) s_perf_self_t0 = perf_now();
+    else s_perf_self = perf_now() - s_perf_self_t0;
+}
 
 
 /* Append the buffer to perf.log (rolling it over past PERF_LOG_MAX) and empty it. */
@@ -317,14 +330,16 @@ static void perf_log_line(void)
     char num[112], set[112], line[288];
     if (!s_perf_session) {
         snprintf(line, sizeof line, "# perf.log session t=%u unix=%ld: fps/worst/cpu/gpu in ms over the line's span; "
-                 "over33 = frames over 35 ms; wr = the previous write in us", perf_uptime_s(), (long) time(NULL));
+                 "over33 = frames over 35 ms; wr = the previous write, self = the readout's last text update, in us",
+                 perf_uptime_s(), (long) time(NULL));
         perf_log_append(line);
         s_perf_session = 1;
     }
     tperf_logfields(&s_perf, PERF_LOG_WINS, num, sizeof num);
     perf_settings(set, sizeof set);
-    snprintf(line, sizeof line, "t=%u unix=%ld warp=%d paused=%d %s %s wr=%u", perf_uptime_s(), (long) time(NULL),
-             s_perf_warp, s_perf_paused, num, set, s_perf_wr_us);
+    snprintf(line, sizeof line, "t=%u unix=%ld warp=%d paused=%d %s %s wr=%u self=%u", perf_uptime_s(),
+             (long) time(NULL), s_perf_warp, s_perf_paused, num, set, s_perf_wr_us,
+             (unsigned) (((uint64_t) s_perf_self * 1000000u) / PERF_TPS));
     perf_log_append(line);
 }
 
