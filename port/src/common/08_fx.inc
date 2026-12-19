@@ -400,6 +400,94 @@ static void turok_fx_build_glow(void)
     }
 }
 
+/* Sun streaks (fx_rays): a streak texture made once (white; alpha = per-sector streak strength times a
+ * radial falloff, plus a soft core), drawn as a world-space billboard far along the sun direction, so it
+ * sits where the game draws the sun and, in stereo, near infinity. Depth is not tested: the S12 probe's
+ * opacity (one frame late, as on the N64) already fades it when the world covers the sun. The billboard
+ * turns with the camera's yaw so the streaks do not swim. fx_rays 2 adds a wider layer turned the other way. */
+static TGfxTex s_fx_streak;
+static uint32_t turok_fx_hash8(uint32_t i) { return ((i * 2654435761u) >> 13) & 255u; }
+static TGfxTex turok_fx_streak_tex(void)
+{
+    static uint8_t t[64 * 64 * 4];
+    const void *owner = s_cur_owner;
+    int x, y;
+    if (s_fx_streak != TGFX_NULL) return s_fx_streak;
+    for (y = 0; y < 64; y++)
+        for (x = 0; x < 64; x++) {
+            const float dx = ((float) x + 0.5f) * (1.0f / 32.0f) - 1.0f, dy = ((float) y + 0.5f) * (1.0f / 32.0f) - 1.0f;
+            const float r = sqrtf(dx * dx + dy * dy);
+            const float sec = (atan2f(dy, dx) + 3.14159265f) * (48.0f / 6.2831853f);   /* 48 streak sectors */
+            const int i0 = (int) sec;
+            const float fr = sec - (float) i0;
+            const float s0 = (float) turok_fx_hash8((uint32_t) (i0 % 48)) * (1.0f / 255.0f);
+            const float s1 = (float) turok_fx_hash8((uint32_t) ((i0 + 1) % 48)) * (1.0f / 255.0f);
+            const float sm = s0 + (s1 - s0) * fr * fr * (3.0f - 2.0f * fr);
+            float a = 0.0f;
+            uint8_t *p = &t[(y * 64 + x) * 4];
+            if (r < 1.0f) {
+                const float o = 1.0f - r, o2 = o * o, o3 = o2 * o;
+                const float in = r < 0.2f ? r * 5.0f : 1.0f;    /* streaks fade into a soft core */
+                a = sm * sm * sm * o2 * in + 0.45f * o3 * o3;
+                if (a > 1.0f) a = 1.0f;
+            }
+            p[0] = p[1] = p[2] = 255;
+            p[3] = (uint8_t) (a * 255.0f);
+        }
+    s_cur_owner = NULL;
+    s_fx_streak = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, t, 0x66785f7279733031ULL);
+    s_cur_owner = owner;
+    return s_fx_streak;
+}
+
+#define TURFX_RAYS_GAIN  0.50f
+#define TURFX_RAYS_SIZE  1.10f   /* billboard half-size in NDC heights */
+#define TURFX_RAYS_DIST  800.0f  /* world distance of the billboard along the sun direction */
+static unsigned s_fx_rays_drawn;
+static void turok_fx_build_rays(void)
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    const float *P = f->proj;
+    float c[3], w, cx, cy, sy, fade, h, k, yc, ys, m, opacity = f->sun_opacity, dir[3];
+    float a[3], b[3];
+    uint8_t col[4];
+    int q, visible = f->sun_visible;
+    for (q = 0; q < 3; q++) dir[q] = f->sun_dir[q];
+    if (g_cfg_fx_rays_force) {                                 /* the cost arm: centre of the view, opaque */
+        visible = 1; opacity = 1.0f;
+        for (q = 0; q < 3; q++) dir[q] = f->fwd[q];
+    }
+    if (!visible || !(opacity > 0.01f)) return;
+    for (q = 0; q < 3; q++) c[q] = f->eye[q] + dir[q] * TURFX_RAYS_DIST;
+    w = c[0] * P[3] + c[1] * P[7] + c[2] * P[11] + P[15];
+    if (w <= 1.0f) return;                                     /* the sun is behind the camera */
+    cx = (c[0] * P[0] + c[1] * P[4] + c[2] * P[8] + P[12]) / w;
+    cy = (c[0] * P[1] + c[1] * P[5] + c[2] * P[9] + P[13]) / w;
+    m = cx < 0.0f ? -cx : cx;
+    if ((cy < 0.0f ? -cy : cy) > m) m = cy < 0.0f ? -cy : cy;
+    fade = (1.4f - m) * (1.0f / 0.6f);                          /* full inside the screen, gone 40% beyond it */
+    if (fade <= 0.0f) return;
+    if (fade > 1.0f) fade = 1.0f;
+    sy = sqrtf(P[1] * P[1] + P[5] * P[5] + P[9] * P[9]);
+    if (!(sy > 0.0f)) return;
+    /* the camera's yaw, without trig: the forward direction's ground projection */
+    yc = f->fwd[0]; ys = f->fwd[2];
+    m = sqrtf(yc * yc + ys * ys);
+    if (m > 1.0e-4f) { yc /= m; ys /= m; } else { yc = 1.0f; ys = 0.0f; }
+    h = TURFX_RAYS_SIZE * w / sy;
+    k = TURFX_RAYS_GAIN * opacity * fade;
+    for (q = 0; q < 3; q++) { a[q] = (f->right[q] * yc + f->up[q] * ys) * h; b[q] = (f->up[q] * yc - f->right[q] * ys) * h; }
+    col[0] = (uint8_t) (255.0f * k); col[1] = (uint8_t) (232.0f * k); col[2] = (uint8_t) (190.0f * k); col[3] = 255;
+    turok_fx_quad(c, a, b, col);
+    if (g_cfg_fx_rays >= 2) {                                  /* the wider layer, turned the other way */
+        const float h2 = 1.6f * h, k2 = 0.6f;
+        for (q = 0; q < 3; q++) { a[q] = (f->right[q] * yc - f->up[q] * ys) * h2; b[q] = (f->up[q] * yc + f->right[q] * ys) * h2; }
+        for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) col[q] * k2);
+        turok_fx_quad(c, a, b, col);
+    }
+    s_fx_rays_drawn++;
+}
+
 void turok_fx_stage_overlays(void)
 {
     TGfxMaterial m;
@@ -413,6 +501,15 @@ void turok_fx_stage_overlays(void)
         if (s_fx_ovl_n && turok_fx_dot_tex() != TGFX_NULL) {
             turok_fx_overlay_material(&m, &st, 1);
             m.tex = s_fx_dot;
+            turok_fx_stage_dyn_mp(s_fx_ovl, s_fx_ovl_n, &m, TGFX_PRIM_TRIS, &st, g_turok_fx.proj);
+        }
+    }
+    if (g_cfg_fx_rays) {
+        s_fx_ovl_n = 0;
+        turok_fx_build_rays();
+        if (s_fx_ovl_n && turok_fx_streak_tex() != TGFX_NULL) {
+            turok_fx_overlay_material(&m, &st, 0);
+            m.tex = s_fx_streak;
             turok_fx_stage_dyn_mp(s_fx_ovl, s_fx_ovl_n, &m, TGFX_PRIM_TRIS, &st, g_turok_fx.proj);
         }
     }
@@ -430,4 +527,5 @@ static void turok_fx_end_frame(void)
     s_fx_src_n = 0;
     s_fx_src_final = 0;
     s_fx_halos = s_fx_blobs = 0;
+    s_fx_rays_drawn = 0;
 }

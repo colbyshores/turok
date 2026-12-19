@@ -35,6 +35,7 @@ extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
+extern int g_cfg_fx_rays_force; /* DEV (turok.dev.cfg): streaks at the screen centre, full opacity (cost arm) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
 
 /* ---- seam 1: the per-frame input block ---- */

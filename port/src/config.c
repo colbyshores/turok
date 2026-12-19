@@ -449,6 +449,7 @@ typedef struct {
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows;
+int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
@@ -514,6 +515,8 @@ static const CfgKey s_keys[] = {
     /* native renderer levers */
     { "sectcull",          CK_BOOL,  CC_DEV, 0, &g_cfg_sectcull },
     { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },
+    /* graphics effects: measurement arms */
+    { "fx_rays_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_rays_force },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
