@@ -263,7 +263,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     memcpy(&s_dynpool[s_dynn], v, (size_t) nv * sizeof(TGfxVtxDyn));
     s_native_draws[s_native_count].mesh = TGFX_NULL;
     s_native_draws[s_native_count].mat  = *mat;
-    s_native_draws[s_native_count].mat.key.flags &= ~(uint32_t) (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA);   /* the gather's tag: no backend sees it */
+    s_native_draws[s_native_count].mat.key.flags &= ~(uint32_t) (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA | TGFX_MF_HEATSHOT);   /* the gather's tags: no backend sees them */
     s_native_draws[s_native_count].dyn_off = s_dynn;
     s_native_draws[s_native_count].ndyn = nv;
     s_native_draws[s_native_count].prim = prim;

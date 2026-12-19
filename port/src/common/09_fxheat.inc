@@ -16,11 +16,19 @@ const TurokFxHeatDraw *g_turok_fx_heat_cur;
 
 /* ============================ the source table ============================
  * From the particle census of every warp and the cart's effect table (run-data/heat_torch_laser_2026-12-19/
- * census): the lava flames by their effect (flags + texture set, as first shipped); torches and fires by their
- * particle TYPE (GENERICn slots of the game's PARTICLE_TYPE_*: the census names what they draw). */
-uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type)
+ * census): the lava flames by their effect (flags + texture set, as first shipped); torches, fires and energy
+ * shots by their particle TYPE (the game's PARTICLE_TYPE_*; the shot names are checked against
+ * src/PR/tengine/parttype.h by tools/test_fx_heat.py; the torch and fire types are GENERICn slots). */
+enum { FXH_PT_PLASMA1 = 5, FXH_PT_PLASMA2 = 6, FXH_PT_EYEFIRE = 20, FXH_PT_ENEMY_PLASMA1 = 27,
+       FXH_PT_HULK_BLASTER = 43, FXH_PT_ENEMY_PLASMA2 = 81, FXH_PT_LHGUN_PULSE = 120 };
+uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type, const float *vel)
 {
     switch (type) {
+    case FXH_PT_PLASMA1: case FXH_PT_PLASMA2: case FXH_PT_LHGUN_PULSE:        /* the player's energy weapons */
+    case FXH_PT_ENEMY_PLASMA1: case FXH_PT_ENEMY_PLASMA2: case FXH_PT_HULK_BLASTER: case FXH_PT_EYEFIRE:
+        if (fl & 1u) return 0;   /* PARTICLE_BEHAVIOR_FADEOUT: ENEMY_PLASMA1's 2-frame muzzle flash, not the bolt */
+        if (vel) memcpy(s_fx_shot_vel, vel, sizeof s_fx_shot_vel);
+        return TGFX_MF_HEATSRC | TGFX_MF_HEATSHOT;
     case 131: case 285: case 286:     /* torches (effect 0x408a on set 988): 285 wall/floor (size 82), 286 pillar (122) */
     case 181: case 182: case 190: case 191: case 193: case 297:   /* fire niches, braziers, burning shrines (set 919) */
         return TGFX_MF_HEATSRC;
@@ -31,7 +39,6 @@ uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type)
     if (fl == 0x5008u && ts == 947) return TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA;                         /* lava splats */
     /* NOT 0x400b on 913 (the first table's "torch flame"): DUSTCLOUD_FOOTFALL / BODYFALL (types 28, 29, 142), the
      * walkers' dust; NOT the title sequence's flames on set 919 (types 277, 291) */
-    /* reserved: laser shots */
     return 0;
 }
 
@@ -560,7 +567,9 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
  *   PLUME  a torch, brazier or fire niche: the flame AND the air above it, wider than the flame, so whatever
  *          is seen behind (the floor behind a low torch, the wall, the sky over a pillar) shimmers; strongest
  *          just over the flame, fading with height; its weight follows its size on screen (fading with
- *          distance) and its size on screen is clamped (no full-screen smear up close).
+ *          distance) and its size on screen is clamped (no full-screen smear up close);
+ *   TRAIL  an energy shot: from a little ahead of the bolt back along its flight as the eye sees it (0.06 s of
+ *          flight, foreshortened), strongest just behind the bolt; at most FXH_SHOT_MAX a frame.
  * The batch draw carries the largest displacement (the plume's); lava keeps its own by its weight scale. */
 #define FXH_A_NL ((FXH_A_NX + 1) * (FXH_A_NY + 1))
 #define FXH_A_NV (FXH_A_NX * FXH_A_NY * 6)
@@ -573,6 +582,14 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
 #define FXH_PLUME_HMAX  0.8f          /* the plume's screen height at most (NDC: 0.8 = 40 % of the screen) */
 #define FXH_PLUME_HMIN  0.04f         /* under ~5 px tall: no plume */
 #define FXH_PLUME_HFULL 0.40f         /* full weight from 20 % of the screen height up */
+#define FXH_SHOT_MAX    4             /* shot trails per frame at most (they share the patch cap) */
+#define FXH_SHOT_HW     10.0f         /* trail half width at least (world units) */
+#define FXH_SHOT_T      0.06f         /* trail length = 0.06 s of flight ... */
+#define FXH_SHOT_LMAX   240.0f        /* ... at most 240 units */
+#define FXH_SHOT_NEAR   120.0f        /* a shot nearer than this (its first frame out of the muzzle) draws none */
+#define FXH_SHOT_WMIN   0.006f        /* trail half width on screen under ~1 px: none */
+#define FXH_SHOT_WFULL  0.03f         /* full weight from ~4 px half width */
+#define FXH_SHOT_WMAX   0.06f         /* trail half width on screen at most (~12 px at 400 wide) */
 enum { FXH_SH_LAVA = 0, FXH_SH_RISE = 1 };
 static uint8_t  s_fxh_tap[2][FXH_A_NL];         /* the displacement taper per shape and lattice point, 0..255 */
 static uint8_t  s_fxh_tapa[2][FXH_A_NL];        /* the alpha per shape and lattice point (lava: the taper; rise:
@@ -584,7 +601,7 @@ static int      s_fxh_tab_ok;
 static __attribute__((noinline)) void fxh_patch_table(void)
 {
     static const int qx[6] = { 0, 1, 1, 0, 1, 0 }, qy[6] = { 0, 0, 1, 0, 1, 1 };
-    static const float rise[FXH_A_NY + 1] = { 0.0f, 1.0f, 0.6f, 0.0f };   /* rows up the plume */
+    static const float rise[FXH_A_NY + 1] = { 0.0f, 1.0f, 0.6f, 0.0f };   /* rows up the plume / back the trail */
     int gx, gy, j, n = 0;
     for (gx = 0; gx <= FXH_A_NX; gx++)
         for (gy = 0; gy <= FXH_A_NY; gy++) {
@@ -607,7 +624,15 @@ static __attribute__((noinline)) void fxh_patch_table(void)
     s_fxh_tab_ok = 1;
 }
 
-static unsigned s_fxh_plumes;
+/* Grow the copy's x extent by the clip-space point c (w > 1 assumed by the caller). */
+static void fxh_grow_x(const float c[4], float xr[2])
+{
+    const float x = c[0] / c[3];
+    if (TURFX_LT(x, xr[0])) xr[0] = x;
+    if (TURFX_LT(xr[1], x)) xr[1] = x;
+}
+
+static unsigned s_fxh_plumes, s_fxh_trails;
 static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
 {
     const TurokFxFrame *f = &g_turok_fx;
@@ -616,14 +641,14 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
     const int n = turok_fx_sources(&src);
     const float sy = sqrtf(P[1] * P[1] + P[5] * P[5] + P[9] * P[9]);
     const float sxs = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
-    int i, nv = 0, np = 0;
+    int i, nv = 0, np = 0, nshot = 0;
     if (!s_fxh_tab_ok) fxh_patch_table();
     for (i = 0; i < n && np < FXH_A_MAX; i++) {
         const TurokFxSource *s = &src[i];
         float c[3], cc[4], hw, y0, y1, hh_ndc, dx[3], dy[3], b[3], ax[3], ay[3], lat[FXH_A_NL][3], uoff;
         const uint8_t *tap, *tapa;
         uint8_t w8[FXH_A_NL];
-        int gx, gy, k, j, amp8, sh;
+        int gx, gy, k, j, amp8, sh, corners = 0;
         if (s->kinds & TURFX_SRC_LAVA) {
             /* LAVA. The billboard quads are 3-5x larger than their flame: the patch is the central 60 % of the
              * cluster, from 15 % up its quad to 35 % above it, pulled one radius toward the eye (the flames
@@ -661,6 +686,44 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             sh = FXH_SH_RISE;
             for (k = 0; k < 3; k++) { ax[k] = f->right[k]; ay[k] = f->up[k]; }
             s_fxh_plumes++;
+        } else if (s->kinds & TURFX_SRC_SHOT) {
+            /* TRAIL: screen-parallel at the bolt (like the plume), along = back along the flight as the eye
+             * sees it (the velocity projected onto the screen plane, foreshortened), across = perpendicular to
+             * that on the screen. A shot flying straight at or away from the eye is a round warp around it. */
+            float sp2, isp, L, dp, ls, wn;
+            if (nshot >= FXH_SHOT_MAX) continue;
+            sp2 = s->vel[0] * s->vel[0] + s->vel[1] * s->vel[1] + s->vel[2] * s->vel[2];
+            if (!TURFX_LT(1.0f, sp2)) continue;                             /* not moving: not a shot in flight */
+            isp = 1.0f / sqrtf(sp2);
+            dp = -(s->vel[0] * f->fwd[0] + s->vel[1] * f->fwd[1] + s->vel[2] * f->fwd[2]) * isp;
+            for (k = 0; k < 3; k++) ay[k] = -s->vel[k] * isp - f->fwd[k] * dp;
+            ls = ay[0] * ay[0] + ay[1] * ay[1] + ay[2] * ay[2];             /* sin^2 of the flight's angle to the view */
+            if (TURFX_LT(ls, 0.01f)) { for (k = 0; k < 3; k++) ay[k] = f->up[k]; ls = 0.1f; }
+            else { const float il = 1.0f / sqrtf(ls); for (k = 0; k < 3; k++) ay[k] *= il; ls *= il; }
+            ax[0] = ay[1] * f->fwd[2] - ay[2] * f->fwd[1];
+            ax[1] = ay[2] * f->fwd[0] - ay[0] * f->fwd[2];
+            ax[2] = ay[0] * f->fwd[1] - ay[1] * f->fwd[0];
+            for (k = 0; k < 3; k++) c[k] = s->pos[k];
+            fxh_clip(P, c, cc);
+            if (TURFX_LT(cc[3], FXH_SHOT_NEAR)) continue;                   /* at the muzzle, or behind the eye */
+            if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;
+            hw = 1.2f * s->radius;
+            if (TURFX_LT(hw, FXH_SHOT_HW)) hw = FXH_SHOT_HW;
+            wn = hw * sxs / cc[3];
+            if (TURFX_LT(wn, FXH_SHOT_WMIN)) continue;
+            if (TURFX_LT(FXH_SHOT_WMAX, wn)) { hw *= FXH_SHOT_WMAX / wn; wn = FXH_SHOT_WMAX; }
+            L = sp2 * isp * FXH_SHOT_T;                                     /* speed x the trail's time ... */
+            if (TURFX_LT(FXH_SHOT_LMAX, L)) L = FXH_SHOT_LMAX;
+            L *= ls;                                                        /* ... as the eye sees it */
+            if (TURFX_LT(L, 2.0f * hw)) L = 2.0f * hw;
+            y0 = -0.25f * L; y1 = L;
+            amp8 = turok_fx_f2i((wn - FXH_SHOT_WMIN) * (256.0f / (FXH_SHOT_WFULL - FXH_SHOT_WMIN)));
+            if (amp8 > 256) amp8 = 256;
+            if (amp8 < 1) continue;
+            sh = FXH_SH_RISE;
+            corners = 1;                                                    /* off-centre about c: its corners give the extent */
+            nshot++;
+            s_fxh_trails++;
         } else {
             continue;
         }
@@ -684,10 +747,22 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             o->u = s_fxh_tri_uv[j][0] + uoff; o->v = s_fxh_tri_uv[j][1];
             o->rgba[0] = w8[l]; o->rgba[1] = o->rgba[2] = 255; o->rgba[3] = tapa[l];
         }
-        /* the patch's screen x extent: its centre column +- its half width (cc is the clip of its centre line) */
-        { const float iw = 1.0f / cc[3], x = cc[0] * iw, r = hw * sxs * iw;
-          if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
-          if (TURFX_LT(xr[1], x + r)) xr[1] = x + r; }
+        if (corners) {
+            /* the trail's four corners (lattice points 0, NY, last column's 0 and NY) */
+            static const uint8_t cl[4] = { 0, FXH_A_NY, FXH_A_NX * (FXH_A_NY + 1), FXH_A_NL - 1 };
+            int q;
+            for (q = 0; q < 4; q++) {
+                float cq[4];
+                fxh_clip(P, lat[cl[q]], cq);
+                if (TURFX_LE(cq[3], 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; break; }
+                fxh_grow_x(cq, xr);
+            }
+        } else {
+            /* the patch's screen x extent: its centre column +- its half width (cc is the clip of its centre line) */
+            const float iw = 1.0f / cc[3], x = cc[0] * iw, r = hw * sxs * iw;
+            if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
+            if (TURFX_LT(xr[1], x + r)) xr[1] = x + r;
+        }
         np++;
     }
     s_fxh_patches += (unsigned) np;
@@ -768,7 +843,7 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     const int want = g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT;
     /* Idle: no heat source staged this frame and no lava pool seen lately. One scan of the source list; the
      * collision signature is polled every 32nd frame so a level change still releases the old volume. */
-    for (i = 0; i < s_fx_src_n && !hot; i++) hot = (s_fx_src[i].kinds & TURFX_SRC_HEAT) != 0;
+    for (i = 0; i < s_fx_src_n && !hot; i++) hot = (s_fx_src[i].kinds & (TURFX_SRC_HEAT | TURFX_SRC_SHOT)) != 0;
     if (g_cfg_fx_heat >= 2 && (s_fxh_kind != want || !(s_fxh_frame & 31u))) {
         if (s_fxh_state && s_fxh_kind != want) fxh_release_all();   /* the tier changed: the other mesh set */
         fxh_level_update();
@@ -855,9 +930,9 @@ static void fxh_count_frame(void)
     static unsigned frames;
     if (++frames >= 120) {
         char b[224];
-        snprintf(b, sizeof b, "[fxheat] frames=%u copies=%u patches=%u (plumes=%u) chunks=%u draws=%u refused=%u "
+        snprintf(b, sizeof b, "[fxheat] frames=%u copies=%u patches=%u (plumes=%u trails=%u) chunks=%u draws=%u refused=%u "
                  "(lava tris=%d pools=%d chunks built=%d volume verts=%u)", frames, s_fxh_copies, s_fxh_patches,
-                 s_fxh_plumes, s_fxh_chunks, s_fxh_draws_staged, s_fxh_refused, s_fxh_ntri, s_fxh_npool,
+                 s_fxh_plumes, s_fxh_trails, s_fxh_chunks, s_fxh_draws_staged, s_fxh_refused, s_fxh_ntri, s_fxh_npool,
                  s_fxh_nck, s_fxh_vol_verts);
 #if defined(PLATFORM_3DS)
         { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
@@ -866,7 +941,7 @@ static void fxh_count_frame(void)
 #endif
         frames = 0;
         s_fxh_copies = s_fxh_patches = s_fxh_chunks = s_fxh_draws_staged = s_fxh_refused = 0;
-        s_fxh_plumes = 0;
+        s_fxh_plumes = s_fxh_trails = 0;
     }
 }
 #endif

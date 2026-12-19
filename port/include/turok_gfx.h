@@ -237,6 +237,7 @@ enum {
      * cleared there before the record is stored: no backend ever sees it. */
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* with HEATSRC: a lava emitter (it confirms the lava pool under it) */
+    TGFX_MF_HEATSHOT   = 1u << 18,   /* with HEATSRC: an energy shot (a trail along its velocity, not a plume) */
 };
 
 typedef struct {

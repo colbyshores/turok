@@ -131,7 +131,8 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
 
 /* ---- seam 3: the per-frame source list ---- */
 enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: a reserved consumer */
-       TURFX_SRC_LAVA = 8 };   /* with HEAT: merged from lava emitters (the heat warp's molten-pool evidence) */
+       TURFX_SRC_LAVA = 8,     /* with HEAT: merged from lava emitters (the heat warp's molten-pool evidence) */
+       TURFX_SRC_SHOT = 16 };  /* an energy shot in flight (the heat warp's trail); never merged with a flame */
 typedef struct {
     float   pos[3];           /* world centre */
     float   radius;           /* world radius of the merged emitter */
@@ -140,6 +141,7 @@ typedef struct {
     uint8_t kinds;            /* TURFX_SRC_* */
     int     n;                /* particles merged */
     float   dist2;            /* squared distance to the eye */
+    float   vel[3];           /* SHOT: the shot's world velocity (units per second); 0 for every other kind */
 } TurokFxSource;
 #define TURFX_SRC_MAX 24
 int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, nearest first */
@@ -170,9 +172,10 @@ int  turok_sunlight_active(void);   /* the latched state: 1 = this level's world
 /* The game's particle draw asks this for every billboard while fx_heat is on: TGFX_MF_HEATSRC when the
  * effect (its flags and texture set) or the particle's type is a heat source, else 0. The table (census
  * run-data/heat_torch_laser_2026-12-19): the lava flame licks 0x4000/0x1004000 on set 946 and splats 0x5008
- * on 947 (+ TGFX_MF_HEATLAVA); the torches and the fire niches / braziers by particle type. Laser shots are a
- * reserved row. */
-uint32_t turok_fx_heat_particle(uint32_t effect_flags, int texture_set, int particle_type);
+ * on 947 (+ TGFX_MF_HEATLAVA); the torches and the fire niches / braziers by particle type; the energy shots
+ * by particle type (+ TGFX_MF_HEATSHOT; `vel` = the particle's world velocity, read only for a shot, by the
+ * source gather the same draw reaches next). */
+uint32_t turok_fx_heat_particle(uint32_t effect_flags, int texture_set, int particle_type, const float *vel);
 /* The per-draw parameters of a TGFX_MF_HEAT draw, read by the backends between the common replay's set and
  * the draw call (like the water side table). The displacement is in SCREEN units (a full screen is 1), split
  * into the screen-up and screen-right components of each of the two waves; each backend maps them onto its
