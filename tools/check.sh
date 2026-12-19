@@ -22,7 +22,8 @@
 #   golden                   tools/golden_capture.sh, every scene's PNG byte-identical
 #   dettick                  tools/dettick_ab.sh (statehash stream and frames, warps 0/2000/6000)
 #   selftest                 TUROK_SELFTEST=cullexit,stagecull on both binaries
-#   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over
+#   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over,
+#                            its cinematics start once, and the fall cinematic is not seen twice
 #   farvis                   tools/farvis_monotonic.py on NEW: nothing in view vanishes mid-distance (split policy)
 #   fcast                    tools/fcast_census.sh on this tree: no float->int conversion overflows (own build)
 #
