@@ -3819,7 +3819,8 @@ static int		s_perf_serial = -1 ;
 static int perf_glyph(int c)
 {
 	static const char sym[] = "!\"#'*+,-./:=?@(){}&" ;
-	static const unsigned char code[] = { 0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x0d,0x0e,0x0b,0x0c,0x0a } ;
+	static const unsigned char code[] = { 0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,
+										  0x3e,0x3f,0x40,0x41,0x0d,0x0e,0x0b,0x0c,0x0a } ;
 	int i ;
 	if (c >= '0' && c <= '9') return c - 0x20 ;
 	if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return (c & 0x1f) + 0x19 ;
@@ -3850,7 +3851,7 @@ static void perf_raster(void)
 				if (!g) continue ;
 				src = &SmallFont[g * 64] ;
 				for (gy = 0; gy < 8; gy++)
-					for (gx = 0; gx < 16; gx++)
+					for (gx = 0; gx < 8; gx++)		/* the 16x8 cell's ink is in columns 0..7 */
 					{
 						const int nib = (gx & 1) ? (src[gy * 8 + (gx >> 1)] & 0x0f) : (src[gy * 8 + (gx >> 1)] >> 4) ;
 						const int px = x0 + 8 * k + gx + (pass ? 0 : 1) ;
@@ -3887,6 +3888,7 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 		uint64_t h = 1469598103934665603ULL ;
 		int li ;
 		const char *c ;
+		turok_perf_self(0) ;
 		perf_raster() ;
 		for (li = 0; li < 3; li++)		/* the content key: the three strings */
 			for (c = turok_perf_line(li); c && *c; c++) h = (h ^ (uint8_t) *c) * 1099511628211ULL ;
@@ -3895,6 +3897,7 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 		tgfx_owner_begin(&s_perf_tex) ;
 		s_perf_tex = tgfx_tex_create(PERF_TEX_W, PERF_TEX_H, TGFX_TF_RGBA32, s_perf_pix, h) ;
 		tgfx_owner_end() ;
+		turok_perf_self(1) ;
 		s_perf_serial = serial ;
 	}
 	if (s_perf_tex == TGFX_NULL)
