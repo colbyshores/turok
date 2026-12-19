@@ -762,14 +762,19 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			 * collision parse is incomplete so some region corner pointers are host-range GARBAGE (they
 			 * pass the TUROK_BADPTR/N64-range guard in CGameRegion__GetGroundNormal but deref unmapped
 			 * memory). BUT the FALL-DEATH cinematic sets GroundBehavior=INTERSECT_BEHAVIOR_IGNORE on all
-			 * ci_player* (cinecam.c:414-419) which gates the ground-corner deref off (unicol.c:1039-1044),
-			 * and waterFlag==PLAYER_NOT_NEAR_WATER here so there is no water-region deref either — so its
-			 * Collision3 is crash-safe. Run it ONLY for the fall-death cinematic so Turok actually DESCENDS
-			 * (else he hangs suspended in the AI_ANIM_DEATH_HIGH_FALL pose); keep the skip for the
-			 * crash-prone key-pickup cinematics. (Whole guard becomes dead code once M5 relocates corners.) */
+			 * ci_player* (CCamera__Code_CINEMATIC_TUROK_FALL_DEATH) which gates the ground-corner deref off
+			 * (CCollide__TrackGround), and waterFlag==PLAYER_NOT_NEAR_WATER here so there is no water-region
+			 * deref either — so its Collision3 is crash-safe. Run it ONLY for the fall-death cinematic so Turok
+			 * actually DESCENDS (else he hangs suspended in the AI_ANIM_DEATH_HIGH_FALL pose); keep the skip
+			 * for the crash-prone key-pickup cinematics. (Whole guard becomes dead code once M5 relocates
+			 * corners.)
+			 * The descent velocity is the stock one above. The -6*SCALING_FACTOR*15 the cinematic camera
+			 * writes is set after this step and overwritten here before the next collision, so on the N64
+			 * it never moved him; using it made him fall about 2.2 times as far (some 5,700 units instead of
+			 * 2,600 in the four-second cinematic), out of view before the fade-in ends. */
 			if (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
 			{
-				pIns->ah.m_vVelocity.y = -6*SCALING_FACTOR*15;   /* match cinecam.c fall velocity */
+				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
 			/* PORT: a player killed off the ground (mid-jump, knocked up, on a ledge or a climbing wall)
