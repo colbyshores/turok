@@ -148,7 +148,7 @@ static unsigned s_unif_dirty;
 static void c3d_unif_blocks_init(void)
 {
     const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.fx };
-    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 7 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
+    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 8 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
     int i, j;
     for (i = 0; i < C3D_UB_COUNT; i++) {
         int pos = 0;
@@ -225,7 +225,7 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
  * bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the heat warp, 3 = the
  * shell grass (heat_en and grass_en are read only under water_en). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
-#define C3D_FX_ROWS 7
+#define C3D_FX_ROWS 8
 static float s_upl_fx[C3D_FX_ROWS][4];
 static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass;
 static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
@@ -352,7 +352,7 @@ static const u32 s_draw_words[C3D_DRAW_WORDS] = {
  * GPUREG_VSH_FLOATUNIFORM_DATA packet of four words per register, in ascending register order;
  * then the bool register. A run joins adjacent blocks exactly when citro3d's register scan would.
  * Appends at `p` and returns the next free word; the caller has made room for C3D_UNIF_MAX_WORDS. */
-enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + 6,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
+enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + 8,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
        C3D_UNIF_MAX_WORDS = C3D_UB_COUNT * 4 + C3D_UNIF_VEC4S * 4 + 2 };   /* every block its own run, + the bool write */
 _Static_assert(C3D_UNIF_VEC4S * 4 <= 256, "one run fits one GPUCMD_Add packet (256 parameters)");
 static u32 *c3d_unif_emit(u32 *p)

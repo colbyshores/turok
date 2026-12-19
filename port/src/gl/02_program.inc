@@ -87,8 +87,9 @@ static GLuint build_program(void) {
          * shell's height plus the sway (a triangle wave along the noise s), the noise position from the object
          * position, and the ramp's (height above the water, distance) per pixel. Rows as on the PICA (fx[7]). */
         "uniform int u_fxg;\n"
-        "uniform vec4 u_fxgv[7];\n"
+        "uniform vec4 u_fxgv[8];\n"
         "out vec2 v_fxgr;\n"
+        "out vec2 v_fxgm;\n"
         "void main(){\n"
         /* a_color is an UNSIGNED normalized byte, but a LIT vertex stores a SIGNED int8 normal in
          * cn; reinterpret each component as int8 (>=128 -> -256). A naive *255-128 would map byte
@@ -129,7 +130,7 @@ static GLuint build_program(void) {
         "    v_uv = a_uv * u_texScale + u_uvBias;\n"
         "  }\n"
         "  vec4 p = u_mvp * a_pos;\n"
-        "  v_fxgr = vec2(0.0);\n"
+        "  v_fxgr = vec2(0.0); v_fxgm = vec2(0.0);\n"
         "  if (u_fxg == 1) {\n"
         "    vec4 o = vec4(a_pos.xyz, 1.0);\n"
         "    float gs = dot(u_fxgv[2], o), gt = dot(u_fxgv[3], o), gh = dot(u_fxgv[4], o);\n"
@@ -137,6 +138,7 @@ static GLuint build_program(void) {
         "    p = u_mvp * vec4(a_pos.xyz + d, 1.0);\n"
         "    v_uv = vec2(gs, gt);\n"
         "    v_fxgr = vec2(gh * u_fxgv[5].x + u_fxgv[5].y, p.w * u_fxgv[5].z);\n"
+        "    v_fxgm = vec2(gs, gt) * u_fxgv[7].x + u_fxgv[7].yz;\n"
         "    v_color = vec4((a_color.rgb * u_fxgv[0].w + u_fxgv[1].w) * u_fxgv[6].y, a_color.a);\n"
         "  }\n"
         /* The fog factor is a uint8: (uint8)clamp(z*winv*mul+off, 0, 255), truncated to 1/255 before
@@ -215,7 +217,10 @@ static GLuint build_program(void) {
         "uniform int u_fxg;\n"
         "uniform sampler2D u_fxgramp;\n"
         "uniform float u_fxgref;\n"
+        "uniform int u_fxgm;\n"
+        "uniform sampler2D u_fxgmask;\n"
         "in vec2 v_fxgr;\n"
+        "in vec2 v_fxgm;\n"
         "out vec4 fragColor;\n"
         "#define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)\n"
         /* rgb selector -> vec3 (G_CCMUX_*: 0 COMBINED,1 TEXEL0,2 TEXEL1,3 PRIM,4 SHADE,5 ENV,
@@ -272,7 +277,9 @@ static GLuint build_program(void) {
         /* shell grass: alpha = noise rank - (1 - ramp), kept above the shell's reference (the PICA's SUBTRACT
          * stage and alpha test); rgb = noise variation x shade x the identity's tint, then the fog */
         "    vec4 n = texture(u_tex, v_uv);\n"
-        "    if (n.a - (1.0 - texture(u_fxgramp, v_fxgr).a) <= u_fxgref) discard;\n"
+        "    float ga = n.a - (1.0 - texture(u_fxgramp, v_fxgr).a);\n"
+        "    if (u_fxgm == 1) ga -= 1.0 - texture(u_fxgmask, v_fxgm).a;\n"   /* the baked mask (PICA: stage 1's SUBTRACT) */
+        "    if (ga <= u_fxgref) discard;\n"
         "    vec3 g = n.rgb * v_color.rgb * u_prim.rgb;\n"
         "    if (u_useFog == 1) g = mix(g, u_fogColor.rgb, v_fog);\n"
         "    fragColor = vec4(g, 1.0);\n"
