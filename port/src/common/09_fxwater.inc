@@ -273,114 +273,147 @@ static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_GLINT_GAIN   3.0f
 
 
-static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
+/* In-stream: the shipped variant without the warp needs no scene copy, so its draw follows the water record
+ * directly (staged by 07's stage paths through turok_fx_wrefl_flush): the particles, the splashes and the sky that
+ * the stream draws after the water then draw over the reflection, as they do over the water. The copy-sampling
+ * variants (the warp, A, C+A) and the mirror (B) stay at the overlay point, after the copy. */
+static int turok_fx_wrefl_inline(void)
 {
-    const int var = turok_fx_water_variant();
+    return g_cfg_fx_water >= 2 && !g_cfg_fx_water_warp && turok_fx_water_variant() == TURFX_WVAR_C;
+}
+static float    s_fxw_phase;
+static uint32_t s_fxw_prep_frame = 0xFFFFFFFFu;
+static __attribute__((noinline)) void fxw_frame_prep(int stream_ops)
+{
     const TurokFxFrame *f = &g_turok_fx;
-    float phase;
-    int i;
-    if (!s_fx_water_n) return;
+    const int var = turok_fx_water_variant();
+    if (s_fxw_prep_frame == s_fxw_frame) return;
+    s_fxw_prep_frame = s_fxw_frame;
     turok_fx_view_now();
     if (s_fxw_level != s_fxw_level_loaded) {      /* a new level: the bodies and cubes of the old one go */
         fxw_cubes_release();
         s_fxw_level_loaded = s_fxw_level;
         if (s_fxw_level >= 0) fxw_cubes_load(s_fxw_level);
     }
-    /* A samples the scene copy: one per eye, shared with the heat warp (which may have staged it with a narrower
-     * extent: the water widens it to the whole width, the heat draws sample the same texture). */
-    if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA || g_cfg_fx_water_warp) {
-        if (!s_scene_copy_n) tgfx_native_stage_scene_copy(-1.0f, 1.0f);
-        else { s_scene_copy_x[0] = -1.0f; s_scene_copy_x[1] = 1.0f; }
-    }
-#if !defined(PLATFORM_3DS)
-    if (var == TURFX_WVAR_B && g_cfg_fx_water >= 2) turok_native_stage_op(TGFX_STAGE_WATER_MIRROR);
-#endif
-    {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
-        phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
-    for (i = 0; i < s_fx_water_n && s_fxw_draw_n < FXW_DRAW_MAX; i++) {
-        const uint32_t ri = s_fx_water_idx[i];
-        TGfxNativeDraw *rd;
-        TurokFxWreflDraw *e;
-        TGfxMaterial m;
-        TGfxDrawState st;
-        TGfxMesh mesh;
-        float mp[16], scale, bx[4], h;
-        uint32_t idx;
-        int b;
-        if (!ri || ri > s_native_count) continue;
-        rd = &s_native_draws[ri - 1];
-        if (rd->kind != TGFX_STAGE_DRAW || rd->mesh == TGFX_NULL) continue;
-        memcpy(mp, rd->mp, sizeof mp);            /* the record table may move while staging below */
-        h = s_fx_water_box[i][4];
-        memcpy(bx, s_fx_water_box[i], sizeof bx);
-        b = fxw_body_find(h, bx, 1);
-        scale = sqrtf(s_fx_water[i].model[0][0] * s_fx_water[i].model[0][0] + s_fx_water[i].model[1][0] * s_fx_water[i].model[1][0]
-                      + s_fx_water[i].model[2][0] * s_fx_water[i].model[2][0]);
-        mesh = fxw_tess_get(rd->mesh, scale, g_cfg_fx_water_warp != 0);
-        rd = &s_native_draws[ri - 1];
-        if (mesh == TGFX_NULL) mesh = rd->mesh;
-        memset(&m, 0, sizeof m);
-        m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
-        m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;   /* the reflection over the water, the framebuffer alpha kept */
-        m.key.flags   = TGFX_MF_WREFL;
-        m.tex = f->sky_valid ? f->sky_tex : TGFX_NULL;
-        /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the section's centre (the GL
-         * program fogs per vertex; one fade per section is the PICA's, its fog factor rides the alpha lane) */
-        {   float c[3], wv, fog, a;
-            int k;
-            c[0] = 0.5f * (bx[0] + bx[2]); c[1] = h; c[2] = 0.5f * (bx[1] + bx[3]);
-            fog = rd->st_gf ? turok_fx_fog_at(c, &wv) : 0.0f;
-            rd = &s_native_draws[ri - 1];
-            a = TURFX_WATER_STRENGTH * (1.0f - fog) * (g_cfg_fx_water >= 1 ? 255.0f : 0.0f);
-            for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * f->sky_tint[k]);   /* tint <= 1 */
-            m.prim[3] = (uint8_t) turok_fx_f2i(a); }
-        m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
-        m.tex_scale_s = m.tex_scale_t = 1.0f;
-        st = *tgfx_drawstate_get_frame();
-        memcpy(st.fog, rd->st_fog, sizeof st.fog);    /* the water's own fog */
-        st.fmul = rd->st_fmul; st.foff = rd->st_foff;
-        st.gf = rd->st_gf; st.df = rd->st_df; st.cy2 = 0;
-        st.dt = 1; st.du = 0; st.dc = 1; st.dsp = 0;
-        st.zm = (uint8_t) TGFX_ZMODE_DEC;              /* the decal pull: on the water's own plane */
-        st.ao = rd->st_ao; st.asc = rd->st_asc; st.arat = rd->st_arat; st.afb = rd->st_afb;
-        e = &s_fxw_draw[s_fxw_draw_n];
-        e->w = &s_fx_water[i];
-        e->var = var;
-        e->cube = 0;
-        e->cap[0] = e->cap[1] = e->cap[2] = e->cap[3] = 0.0f;
-        if (b >= 0) {
-            const FxwBody *B = &s_fxw_body[b];
-            float top;
-            memcpy(e->box, B->box, sizeof e->box);
-            top = 0.5f * (TURFX_LT(B->box[2] - B->box[0], B->box[3] - B->box[1]) ? B->box[3] - B->box[1] : B->box[2] - B->box[0]);
-            if (TURFX_LT(top, FXW_TOP_MIN)) top = FXW_TOP_MIN;
-            if (TURFX_LT(FXW_TOP_MAX, top)) top = FXW_TOP_MAX;
-            e->plane[1] = B->cube ? B->top : h + top;
-            if (B->cube && var >= TURFX_WVAR_C) {
-                e->cube = B->cube;
-                e->cap[0] = B->cap[0]; e->cap[1] = B->cap[1]; e->cap[2] = B->cap[2]; e->cap[3] = 1.0f;
-            }
-        } else {
-            memcpy(e->box, bx, sizeof e->box);
-            e->plane[1] = h + FXW_TOP_MIN;
+    if (stream_ops) {
+        /* A and the warp sample the scene copy: one per eye, shared with the heat warp (which may have staged it
+         * with a narrower extent: the water widens it to the whole width, the heat draws sample the same texture). */
+        if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA || g_cfg_fx_water_warp) {
+            if (!s_scene_copy_n) tgfx_native_stage_scene_copy(-1.0f, 1.0f);
+            else { s_scene_copy_x[0] = -1.0f; s_scene_copy_x[1] = 1.0f; }
         }
-        e->plane[0] = h;
-        e->plane[2] = FXW_RIPPLE_AMP;
-        e->plane[3] = phase;
-        /* the surface (fx_water_warp): the refraction wobble, the reflection kind it is layered with, glints */
-        e->warp[0] = g_cfg_fx_water_warp ? FXW_WARP_AMP : 0.0f;
-        e->warp[1] = g_cfg_fx_water >= 2 ? 2.0f : (float) g_cfg_fx_water;
-        e->warp[2] = g_cfg_fx_water_warp >= 2 ? FXW_GLINT_GAIN : 0.0f;
-        e->warp[3] = phase;        /* the warp's waves (~1.2 periods a second); the glints scroll at a third of it */
-        e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
-        e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
-        if (e->cube) m.key.flags |= TGFX_MF_WR_CUBE;
-        if (g_cfg_fx_water_warp) m.key.flags |= TGFX_MF_WR_WARP;
-        idx = turok_fx_stage_mesh_mp(mesh, &m, &st, mp);
-        if (!idx) { s_fxw_refused++; continue; }
-        s_fxw_draw_idx[s_fxw_draw_n++] = idx;
-        s_fxw_staged++;
+#if !defined(PLATFORM_3DS)
+        if (var == TURFX_WVAR_B && g_cfg_fx_water >= 2) turok_native_stage_op(TGFX_STAGE_WATER_MIRROR);
+#endif
     }
+    {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
+        s_fxw_phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
+}
+
+static __attribute__((noinline)) void fxw_stage_one(int i)
+{
+    const int var = turok_fx_water_variant();
+    const TurokFxFrame *f = &g_turok_fx;
+    const float phase = s_fxw_phase;
+    const uint32_t ri = s_fx_water_idx[i];
+    TGfxNativeDraw *rd;
+    TurokFxWreflDraw *e;
+    TGfxMaterial m;
+    TGfxDrawState st;
+    TGfxMesh mesh;
+    float mp[16], scale, bx[4], h;
+    uint32_t idx;
+    int b;
+    if (s_fxw_draw_n >= FXW_DRAW_MAX || !ri || ri > s_native_count) return;
+    rd = &s_native_draws[ri - 1];
+    if (rd->kind != TGFX_STAGE_DRAW || rd->mesh == TGFX_NULL) return;
+    memcpy(mp, rd->mp, sizeof mp);            /* the record table may move while staging below */
+    h = s_fx_water_box[i][4];
+    memcpy(bx, s_fx_water_box[i], sizeof bx);
+    b = fxw_body_find(h, bx, 1);
+    scale = sqrtf(s_fx_water[i].model[0][0] * s_fx_water[i].model[0][0] + s_fx_water[i].model[1][0] * s_fx_water[i].model[1][0]
+                  + s_fx_water[i].model[2][0] * s_fx_water[i].model[2][0]);
+    mesh = fxw_tess_get(rd->mesh, scale, g_cfg_fx_water_warp != 0);
+    rd = &s_native_draws[ri - 1];
+    if (mesh == TGFX_NULL) mesh = rd->mesh;
+    memset(&m, 0, sizeof m);
+    m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
+    m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;   /* the reflection over the water, the framebuffer alpha kept */
+    m.key.flags   = TGFX_MF_WREFL;
+    m.tex = f->sky_valid ? f->sky_tex : TGFX_NULL;
+    /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the section's centre (the GL
+     * program fogs per vertex; one fade per section is the PICA's, its fog factor rides the alpha lane) */
+    {   float c[3], wv, fog, a;
+        int k;
+        c[0] = 0.5f * (bx[0] + bx[2]); c[1] = h; c[2] = 0.5f * (bx[1] + bx[3]);
+        fog = rd->st_gf ? turok_fx_fog_at(c, &wv) : 0.0f;
+        rd = &s_native_draws[ri - 1];
+        a = TURFX_WATER_STRENGTH * (1.0f - fog) * (g_cfg_fx_water >= 1 ? 255.0f : 0.0f);
+        for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * f->sky_tint[k]);   /* tint <= 1 */
+        m.prim[3] = (uint8_t) turok_fx_f2i(a); }
+    m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
+    m.tex_scale_s = m.tex_scale_t = 1.0f;
+    st = *tgfx_drawstate_get_frame();
+    memcpy(st.fog, rd->st_fog, sizeof st.fog);    /* the water's own fog */
+    st.fmul = rd->st_fmul; st.foff = rd->st_foff;
+    st.gf = rd->st_gf; st.df = rd->st_df; st.cy2 = 0;
+    st.dt = 1; st.du = 0; st.dc = 1; st.dsp = 0;
+    st.zm = (uint8_t) TGFX_ZMODE_DEC;              /* the decal pull: on the water's own plane */
+    st.ao = rd->st_ao; st.asc = rd->st_asc; st.arat = rd->st_arat; st.afb = rd->st_afb;
+    e = &s_fxw_draw[s_fxw_draw_n];
+    e->w = &s_fx_water[i];
+    e->var = var;
+    e->cube = 0;
+    e->cap[0] = e->cap[1] = e->cap[2] = e->cap[3] = 0.0f;
+    if (b >= 0) {
+        const FxwBody *B = &s_fxw_body[b];
+        float top;
+        memcpy(e->box, B->box, sizeof e->box);
+        top = 0.5f * (TURFX_LT(B->box[2] - B->box[0], B->box[3] - B->box[1]) ? B->box[3] - B->box[1] : B->box[2] - B->box[0]);
+        if (TURFX_LT(top, FXW_TOP_MIN)) top = FXW_TOP_MIN;
+        if (TURFX_LT(FXW_TOP_MAX, top)) top = FXW_TOP_MAX;
+        e->plane[1] = B->cube ? B->top : h + top;
+        if (B->cube && var >= TURFX_WVAR_C) {
+            e->cube = B->cube;
+            e->cap[0] = B->cap[0]; e->cap[1] = B->cap[1]; e->cap[2] = B->cap[2]; e->cap[3] = 1.0f;
+        }
+    } else {
+        memcpy(e->box, bx, sizeof e->box);
+        e->plane[1] = h + FXW_TOP_MIN;
+    }
+    e->plane[0] = h;
+    e->plane[2] = FXW_RIPPLE_AMP;
+    e->plane[3] = phase;
+    /* the surface (fx_water_warp): the refraction wobble, the reflection kind it is layered with, glints */
+    e->warp[0] = g_cfg_fx_water_warp ? FXW_WARP_AMP : 0.0f;
+    e->warp[1] = g_cfg_fx_water >= 2 ? 2.0f : (float) g_cfg_fx_water;
+    e->warp[2] = g_cfg_fx_water_warp >= 2 ? FXW_GLINT_GAIN : 0.0f;
+    e->warp[3] = phase;        /* the warp's waves (~1.2 periods a second); the glints scroll at a third of it */
+    e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
+    e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
+    if (e->cube) m.key.flags |= TGFX_MF_WR_CUBE;
+    if (g_cfg_fx_water_warp) m.key.flags |= TGFX_MF_WR_WARP;
+    idx = turok_fx_stage_mesh_mp(mesh, &m, &st, mp);
+    if (!idx) { s_fxw_refused++; return; }
+    s_fxw_draw_idx[s_fxw_draw_n++] = idx;
+    s_fxw_staged++;
+}
+
+static void turok_fx_wrefl_flush(void)
+{
+    s_fxw_pending = 0;
+    if (!s_fx_water_n) return;
+    fxw_frame_prep(0);
+    fxw_stage_one(s_fx_water_n - 1);
+}
+
+/* The overlay point: every water record's reflection, unless they were staged in-stream. */
+static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
+{
+    int i;
+    if (!s_fx_water_n || turok_fx_wrefl_inline()) return;
+    fxw_frame_prep(1);
+    for (i = 0; i < s_fx_water_n; i++) fxw_stage_one(i);
 }
 
 /* Replay: the side-table entry of overlay record idx1 (records and entries are both in stream order). */
