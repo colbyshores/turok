@@ -44,6 +44,17 @@ used by current builds.
   **effects** submenu (3DS: display menu), with a preset row (off / low /
   medium / high). Sunlight strength is applied when a level loads. All off by
   default; hardware validation is pending.
+- Automap on the bottom screen (3DS): the pause menu's **map classic / map on
+  bottom** row (`map_bottom` in `turok.cfg`, default 0 = the classic overlay).
+  On the bottom screen the map shows while it is toggled on or the game is
+  paused. Hardware validation is pending.
+- Self-updater (3DS): **options > updates** checks archive.org for a newer
+  release on the title screen and installs it when you choose to; the title
+  screen names a newer version when one is found. The switch is `checked=` in
+  `sdmc:/3ds/turok/updater.cfg` (on by default; off = no network at all). It is
+  compiled in when devkitPro's `3ds-curl` and `3ds-mbedtls` are installed and
+  the `third_party/3ds-updater` submodule is checked out; `TUROK_UPDATER=0`
+  builds without it.
 
 ## Repository map
 
@@ -103,7 +114,11 @@ the quickest way to inspect rendering changes before testing on a 3DS.
 ## Build for Nintendo 3DS
 
 Requirements: devkitPro with devkitARM, libctru, Citro3D, and Picasso. The CIA
-packaging helpers live under `tools/3ds-cia/`.
+packaging helpers live under `tools/3ds-cia/`. The self-updater needs
+`3ds-curl` and `3ds-mbedtls` (`dkp-pacman -S 3ds-curl 3ds-mbedtls`) and
+`git submodule update --init third_party/3ds-updater`; `make release` refuses
+a build without it. Release versions are `2.<n>.0`; the CIA title version is
+`2.0.<n>` (makerom cannot write the minor field).
 
 Set up the toolchain path used by this checkout, then build the development
 `.3dsx`:
