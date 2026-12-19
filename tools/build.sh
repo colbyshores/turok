@@ -77,7 +77,7 @@ fi
 # 3 ------------------------------------------------------------------------------------------------------------
 stage 3/6 "voice pack"
 if want 3ds || want release; then
-	echo "[build] voicepack/voices.pak (builds a headless host binary and dumps the sound banks; a few minutes)..."
+	[ -s voicepack/voices.pak ] || echo "[build] voicepack/voices.pak: building it once from your ROM (a headless host binary reads the sound banks; a few minutes)..."
 	if ! tools/release_voicepack.sh > "$LOGS/voicepack.log" 2>&1; then
 		tail -20 "$LOGS/voicepack.log"; echo "[build] FAILED: voice pack (log: $LOGS/voicepack.log)"; exit 1
 	fi
@@ -98,7 +98,7 @@ if want pc || want 3ds || want packs; then
 		rm -f "$PACKS/n64_textures.pak"; echo "[build] N64PACK=0: no baked N64 pack (textures decode at run time)"
 	fi
 	if [ -n "$HD_SRC" ]; then
-		echo "[build] HD textures from the iDDQD pack (the first build encodes ~2,400 textures: long; cached after)..."
+		echo "[build] HD textures from the iDDQD pack (the first build encodes about 525 textures: around 25 minutes; cached after)..."
 		tools/hd/make_hd_pack.sh "$HD_SRC" "$ROM" "$PACKS/hd_textures.pak" 2>&1 \
 			| tee "$LOGS/hdpack.log" | grep -E '^\[hdpack\]' || true
 	else
