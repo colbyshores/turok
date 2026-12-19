@@ -24,6 +24,8 @@
 #   selftest                 TUROK_SELFTEST=cullexit,stagecull on both binaries
 #   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over
 #   farvis                   tools/farvis_monotonic.py on NEW: nothing in view vanishes mid-distance (split policy)
+#   heatcap                  tools/heat_capture_check.sh on NEW: every heat tier vs heat off at 5 lava poses keeps
+#                            framebuffer alpha, changes <= 8 % of pixels, bounded luma change (no smear/seam)
 #   fcast                    tools/fcast_census.sh on this tree: no float->int conversion overflows (own build)
 #
 # Every gate runs. A gate that cannot run (no 3DS build, no base binary) is a FAIL, never a skip.
@@ -137,9 +139,11 @@ if [ "$FULL" = 1 ]; then
 	if [ -n "$NEW" ] && [ -x "$NEW" ]; then
 		run deathtest 'deathtest: PASS' env OUT="$OUT/deathtest" tools/deathtest_sweep.sh "$NEW"
 		run farvis 'farvis: PASS' python3 tools/farvis_monotonic.py "$NEW"
+		run heatcap 'heatcap: PASS' env OUT="$OUT/heatcap" tools/heat_capture_check.sh "$NEW"
 	else
 		result FAIL deathtest "no binary for this tree"
 		result FAIL farvis "no binary for this tree"
+		result FAIL heatcap "no binary for this tree"
 	fi
 	run fcast 'fcast: PASS' env OUT="$OUT/fcast" tools/fcast_census.sh
 fi
