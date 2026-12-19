@@ -16,7 +16,15 @@ Classes guarded:
   * identities        - only a grass (set, bitmap) pair tags a texture; a handle re-published for another identity
                         loses its tag; a texture that is not grass never makes a candidate.
   * the ramp          - land (height >= 0) is full; under the water the density falls with depth and is gone at
-                        FXG_DEPTH; the distance fade is monotone and reaches 0 at the range.
+                        FXG_DEPTH; the distance fade is monotone and reaches 0 at the range; its rgb (the colour
+                        fade) falls from 1 to 0 and is 0 before the alpha fade ends.
+  * the far edge      - the fade's distance is the vertex's WORLD distance from the eye in both programs (the chunk
+                        LOD's radial metric, never the clip w); the PICA program, run on the host interpreter
+                        (tools/pica_vsh_equiv.py), gives the GL formula's ramp t and shade; on the real staging code, a
+                        chunk never drops a shell that would still draw a fragment (every vertex of a dropped chunk is
+                        past that shell's band, where the ramp has thinned it to nothing), and along the ground, screen
+                        row by screen row (centre and both sides), the drawn coverage equals the undropped one and
+                        changes by no more than a small step per row (no ring, no step).
   * the noise         - the blade rank (alpha) is uniform on 0..255, so a shell's reference IS its bare share.
   * tiers and LOD     - low 2 shells without sway, high 4 with sway; per tier the lift, the shade and the reference
                         rise with the shell; a nearer chunk never draws fewer shells than a farther one; a record
@@ -67,6 +75,16 @@ ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataP
 ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
 ok("g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3" in opts and "text_fx_cost_plus" in opts,
    "options.c: the EFFECTS row cycles 0/1/2 with the cpu+gpu hint")
+pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
+glp = (repo / "port/src/gl/02_program.inc").read_text()
+gblk = pica[pica.index("ifu grass_en"):pica.index("; The water reflection: the world point W")]
+ok("rsq " in gblk and "dp3 r11.x, r11.xyz, r11.xyz" in gblk and "r0.w" not in gblk,
+   "PICA: the ramp's t is the vertex's world distance (dp3/rsq), never the clip w")
+gvs = glp[glp.index('"  if (u_fxg == 1) {\\n"'):]
+gvs = gvs[:gvs.index('"  }\\n"')]
+ok("length(vec3(" in gvs and "p.w" not in gvs, "GL: the ramp's t is the vertex's world distance, never p.w")
+ok("fxgg(1.7857143, -0.26785714" in pica and "(0.85 - gd) * 1.7857143" in glp and "FXG_G_T0         0.29f" in src
+   and "FXG_G_T1         0.85f" in src, "the colour fade line is the same in the module, the PICA and the GL program")
 cfgc = (repo / "port/src/config.c").read_text()
 ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_grass",          CK_' not in cfgc,
    "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
@@ -131,6 +149,62 @@ static void ok(int c, const char *w) { printf("%-74s %s\n", w, c ? "ok" : "FAIL"
 static TGfxVtxN64 V(int x, int y, int z, int s, int t, int r) { TGfxVtxN64 v; memset(&v, 0, sizeof v);
   v.x = (int16_t) x; v.y = (int16_t) y; v.z = (int16_t) z; v.s = (int16_t) s; v.t = (int16_t) t;
   v.cn.rgba[0] = (uint8_t) r; v.cn.rgba[1] = 100; v.cn.rgba[2] = 50; v.cn.rgba[3] = 255; return v; }
+/* The ramp's alpha / rgb at t (land column), as the GPU samples it: linear between the 64 row centres, clamped. */
+static float ramp_at(const uint8_t *r, float t, int ch) {
+  float y = t * 64.0f - 0.5f; int y0; float f;
+  if (y < 0.0f) y = 0.0f; if (y > 63.0f) y = 63.0f;
+  y0 = (int) y; f = y - (float) y0; if (y0 >= 63) { y0 = 62; f = 1.0f; }
+  return ((1.0f - f) * r[(y0 * 64 + 63) * 4 + ch] + f * r[((y0 + 1) * 64 + 63) * 4 + ch]) * (1.0f / 255.0f); }
+/* Shell k's share of the ground at ramp t: keep rank - (1 - A) > ref, with the rank uniform on 0..1. */
+static float shell_cov(const uint8_t *r, float t, float ref) { float c = ramp_at(r, t, 3) - ref; return c > 0.0f ? c : 0.0f; }
+static void ok(int c, const char *w);
+/* The far edge, on the real staged record `d` of mesh `e` (identity instance matrix, floor at y = 0, the eye at
+ * g_turok_fx.eye). (1) every chunk the record leaves out for shell k (it draws `n` shells, k >= n) lies wholly past
+ * shell k's band: at every one of its vertices the ramp keeps nothing of shell k. (2) along the ground, screen row by
+ * screen row for the centre column and both side columns (+-35 degrees), the drawn coverage (shells limited by the
+ * chunk counts) equals the undropped coverage, and the visible speckle (coverage x the colour fade) changes by at most
+ * a small step between rows: a dissolve, no ring. */
+static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t *ramp, int tier) {
+  const FxgTier *T = &s_fxg_tier[tier];
+  int i, k, j, drop_bad = 0, row_bad = 0, eq_bad = 0, col, ndrop = 0, nrow = 0, nfade = 0; float worst = 0.0f;
+  for (i = 0; i < e->nck; i++) {
+    int n = 0, c, v;
+    for (c = 0; c < d->nck; c++) if (d->ck[c * 3] == e->ck[i][0]) n = d->ck[c * 3 + 2];
+    ndrop += T->nshell - n;
+    for (k = n; k < T->nshell; k++)
+      for (v = e->ck[i][0] * 3; v < (e->ck[i][0] + e->ck[i][1]) * 3; v++) {
+        const TGfxVtxN64 *z = &s_lastv[s_lasti[v]];
+        const float dx = z->x - g_turok_fx.eye[0], dy = z->y - g_turok_fx.eye[1], dz = z->z - g_turok_fx.eye[2];
+        const float t = sqrtf(dx * dx + dy * dy + dz * dz) / T->range;
+        if (ramp_at(ramp, t, 3) * 255.0f + 0.5f > T->shell[k][3] * 255.0f) drop_bad++; } }
+  ok(ndrop > 20 && drop_bad == 0, "a dropped chunk is past the shell's band at every vertex: the ramp kept nothing there");
+  for (col = -1; col <= 1; col++) {
+    const float yaw = 0.785398f + col * 0.6109f, pitch = -0.15f;   /* looking along the square's diagonal */
+    float prev = -1.0f; int row;
+    for (row = 0; row < 240; row++) {
+      const float a = pitch + (120.0f - row - 0.5f) * (0.7854f / 240.0f);    /* 45 degrees over 240 rows */
+      float dir[3], hit[3], tt, drawn = 0.0f, full = 0.0f, vis, dd;
+      int c, n = 0;
+      dir[0] = cosf(a) * cosf(yaw); dir[1] = sinf(a); dir[2] = cosf(a) * sinf(yaw);
+      if (dir[1] > -1e-4f) { prev = -1.0f; continue; }
+      tt = -g_turok_fx.eye[1] / dir[1];
+      for (j = 0; j < 3; j++) hit[j] = g_turok_fx.eye[j] + dir[j] * tt;
+      if (fabsf(hit[0]) > 499.0f || fabsf(hit[2]) > 499.0f) { prev = -1.0f; continue; }
+      dd = tt / T->range;
+      for (c = 0; c < e->nck; c++)
+        if (fabsf(hit[0] - e->ckc[c][0]) <= 64.0f && fabsf(hit[2] - e->ckc[c][2]) <= 64.0f) {
+          int q; for (q = 0; q < d->nck; q++) if (d->ck[q * 3] == e->ck[c][0]) n = d->ck[q * 3 + 2]; break; }
+      for (k = 0; k < T->nshell; k++) { const float cv = shell_cov(ramp, dd, T->shell[k][3]); full += cv; if (k < n) drawn += cv; }
+      if (fabsf(drawn - full) > 1e-6f) eq_bad++;
+      nrow++; if (full > 0.0f && full < 0.2f) nfade++;
+      vis = drawn * ramp_at(ramp, dd, 0);
+      if (prev >= 0.0f) { const float st = fabsf(vis - prev); if (st > worst) worst = st; if (st > 0.03f) row_bad++; }
+      prev = vis; } }
+  ok(nrow > 300 && nfade > 10 && eq_bad == 0, "along the ground (centre and side columns) the chunk LOD removes no visible coverage");
+  printf("  (far edge: %d dropped chunk-shells checked, %d ground rows, %d in the fade tail; worst row step %.4f)\n",
+         ndrop, nrow, nfade, worst);
+  ok(row_bad == 0, "row to row the visible speckle (coverage x colour contrast) moves by <= 0.03: no ring, no step");
+}
 static double tri_area_xz(const TGfxVtxN64 *a, const TGfxVtxN64 *b, const TGfxVtxN64 *c) {
   return 0.5 * fabs((double) (b->x - a->x) * (c->z - a->z) - (double) (c->x - a->x) * (b->z - a->z)); }
 int main(void) {
@@ -203,7 +277,19 @@ int main(void) {
       for (t = 0; t < 2; t++) for (kk = 0; kk < s_fxg_tier[t].nshell; kk++) {
         int row = (int) (s_fxg_tier[t].band[kk] / s_fxg_tier[t].range * 64.0f); if (row > 63) row = 63;
         if (r[(row * 64 + 63) * 4 + 3] >= (int) (s_fxg_tier[t].shell[kk][3] * 255.0f)) bad++; }
-      ok(!bad, "at each shell's chunk band the ramp is under its reference (the LOD ring fades, not cuts)"); } }
+      ok(!bad, "at each shell's chunk band the ramp is under its reference (the LOD ring fades, not cuts)"); }
+    { int y, mono = 1, g0 = -1, g1 = -1, a0 = -1;   /* the colour fade in the rgb: 1 near, falling, 0 before the alpha */
+      for (y = 0; y < 64; y++) {
+        const int g = r[(y * 64 + 63) * 4 + 0];
+        if (y && g > r[((y - 1) * 64 + 63) * 4 + 0]) mono = 0;
+        if (r[(y * 64 + 63) * 4 + 1] != g || r[(y * 64 + 30) * 4 + 2] != g) mono = 0;
+        if (g < 255 && g0 < 0) g0 = y;
+        if (g == 0 && g1 < 0) g1 = y;
+        if (r[(y * 64 + 63) * 4 + 3] <= 92 && a0 < 0) a0 = y; }    /* ~0.36: the last shell's reference + margin */
+      ok(mono && g0 >= (int) (FXG_G_T0 * 64.0f) - 1 && g1 > g0 && g1 <= (int) (FXG_G_T1 * 64.0f) + 1 && (a0 < 0 || g1 <= a0 + 64),
+         "the ramp's rgb: the shell colour near, fading to the plain ground colour, done before the range");
+      ok(g1 >= 0 && g1 < 63 && r[(63 * 64 + 63) * 4 + 3] < (int) (s_fxg_tier[1].shell[0][3] * 255.0f),
+         "the colour fade is complete before the density fade ends (the last speckles carry no contrast)"); } }
   { const uint8_t *n = s_tex[0]; int hist[16] = { 0 }, lo = 1 << 30, hi = 0, rgb_ok = 1, lvl, w, uni = 1; double rs = 0;
     for (i = 0; i < 128 * 128; i++) { hist[n[i * 4 + 3] >> 4]++; rs += n[i * 4 + 1]; if (n[i * 4 + 1] > 250) rgb_ok = 0; }
     if (rs / (128 * 128) < 0.45 * 255 || rs / (128 * 128) > 0.7 * 255) rgb_ok = 0;
@@ -262,7 +348,13 @@ int main(void) {
       ok(d->mask == TGFX_NULL && !(s_staged_mat.key.flags & TGFX_MF_GRASSMASK) && d->fx[7][0] == 0.0f,
          "without the mask pack: no mask, no mask flag, no mask row (today's behaviour)");
       ok(s_staged_mat.prim[0] == 2 * s_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * s_fxg_ids[0].rgb[0][1],
-         "TEXEL0*SHADE tints with twice the identity's mean texel (the noise is at half)"); }
+         "TEXEL0*SHADE tints with twice the identity's mean texel (the noise is at half)");
+      ok(s_staged_mat.env[0] == 128 && s_staged_mat.env[1] == 128 && s_staged_mat.env[2] == 128,
+         "the record's ENV is 0.5 grey: the noise colour's fade target (x2 tint = the ground's colour)");
+      ok(fabsf(d->fx[5][0] - (g_turok_fx.eye[0] / FXG_NOISE_TILE)) < 1e-3f && fabsf(d->fx[5][2] - (g_turok_fx.eye[1] - 10.0f)) < 1e-3f
+         && fabsf(d->fx[7][3] - 1.0f / s_fxg_tier[1].range) < 1e-9f && fabsf(d->shell[0][1] - (s_fxg_tier[1].shell[0][1] - 1.0f)) < 1e-6f,
+         "the eye row (s, t, height in the noise frame), ramp t per world unit, the rows' shade - 1");
+      far_edge(e, d, s_tex[1], 1); }
     turok_fx_grass_end_frame();
     ok(s_fxg_ncand == 0 && s_fxg_ndraw == 0, "the frame boundary empties the lists");
     { TGfxMaterial mp2 = m; mp2.key.combine = TGFX_CC_PRIMITIVE; mp2.prim[0] = 200; mp2.prim[1] = 10; mp2.prim[2] = 20;
@@ -285,5 +377,53 @@ with tempfile.TemporaryDirectory() as d:
     r = subprocess.run([d + "/t"], capture_output=True, text=True)
     print(r.stdout, end="")
     if r.returncode: fail = 1
+
+# ---- the PICA program on the host interpreter: the grass block's ramp t and shade = the GL formula = the true world
+# distance / range, for a rotated, scaled, translated instance (tools/pica_vsh_equiv.py, IEEE single precision) ----
+import math, os, shutil
+sys.path.insert(0, str(repo / "tools"))
+picasso = os.environ.get("PICASSO") or shutil.which("picasso") or "/opt/devkitpro/tools/bin/picasso"
+try:
+    import numpy as np
+    import pica_vsh_equiv as P
+    with tempfile.TemporaryDirectory() as d:
+        sb = d + "/n.shbin"
+        subprocess.run([picasso, "-o", sb, str(repo / "port/fast3d/shaders/tgfx_native.v.pica")], check=True,
+                       capture_output=True)
+        sh = P.Shader(sb)
+    F = np.float32
+    rng = np.random.default_rng(3)
+    c_, s_, sc = math.cos(0.7), math.sin(0.7), 0.35
+    M = np.array([[c_ * sc, 0, s_ * sc, 1234.5], [0, sc, 0, 40.0], [-s_ * sc, 0, c_ * sc, -2210.25]], F)
+    eye = np.array([1300.0, 95.0, -2150.0], F); WY, TILE, RANGE = 10.0, 20.0, 480.0
+    fx = np.zeros((8, 4), F)
+    fx[2] = M[0] / TILE; fx[3] = M[2] / TILE; fx[4] = M[1]
+    n0, n1 = math.floor(fx[2][3]), math.floor(fx[3][3]); fx[2][3] -= n0; fx[3][3] -= n1; fx[4][3] -= WY
+    fx[0] = [0, 1 / sc, 0, 1]; fx[1] = [0.3, 0, 0.2, 0]
+    fx[5] = [eye[0] / TILE - n0, eye[2] / TILE - n1, eye[1] - WY, -0.3]
+    fx[6] = [4.0, 0.64 - 1.0, 0.6, 0.58]; fx[7] = [0.05, 0.1, 0.2, 1.0 / RANGE]
+    tc1 = [o for o in sh.outs if o[0] == 5][0][1]; clr = [o for o in sh.outs if o[0] == 2][0][1]
+    worst = [0.0, 0.0, 0.0]; steps = 0
+    for i in range(300):
+        p = np.array([rng.uniform(-2000, 2000), rng.uniform(-50, 50), rng.uniform(-2000, 2000), 1], F)
+        col = rng.integers(0, 256, 4).astype(F)
+        at = np.zeros((16, 4), F); at[0] = p; at[2] = col
+        cnt = []
+        o = sh.run(at, dict(mvp=list(np.eye(4, dtype=F)), fx=list(fx), uvx=[[1, 1, 0, 0]] * 4, eye=[[0] * 4], fogv=[[0] * 4]),
+                   dict(water_en=1, grass_en=1, fog_en=1, eye3d=1), cnt)
+        steps = cnt[0]
+        gs, gt, gh = fx[2] @ p, fx[3] @ p, fx[4] @ p          # the GL program's formula
+        gd = math.sqrt(((gs - fx[5][0]) * 20) ** 2 + ((gt - fx[5][1]) * 20) ** 2 + (gh - fx[5][2]) ** 2) * fx[7][3]
+        gg = min(1.0, max(0.0, (0.85 - gd) * 1.7857143))
+        shade = (col[:3] / 255.0 * fx[0][3] + fx[1][3]) * (fx[6][1] * gg + 1)
+        worst[0] = max(worst[0], abs((1 - o[tc1][1]) - gd))
+        worst[1] = max(worst[1], abs(gd - float(np.linalg.norm(M @ p - eye)) / RANGE))
+        worst[2] = max(worst[2], float(np.max(np.abs(o[clr][:3] - shade))))
+    print("  (PICA grass vertex: %d instructions; |t PICA - t GL| %.1e, |t GL - world distance/range| %.1e, shade %.1e)"
+          % (steps, worst[0], worst[1], worst[2]))
+    ok(worst[0] < 1e-5 and worst[1] < 1e-5 and worst[2] < 1e-5,
+       "PICA program == GL formula == the world distance (ramp t) and the faded shade, sampled vertices")
+except (OSError, subprocess.CalledProcessError, ImportError) as ex:
+    ok(False, "the PICA program could not be assembled/interpreted (%s)" % ex)
 print("test_fx_grass: FAIL" if fail else "test_fx_grass: PASS")
 sys.exit(1 if fail else 0)

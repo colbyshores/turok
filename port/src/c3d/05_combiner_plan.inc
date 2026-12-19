@@ -402,32 +402,35 @@ static void c3d_fx_plan_heat(C3dMatPlan *p)
     p->subst = 0;
 }
 
-/* The shell grass (turok_fx.h seam 7): TWO stages, whatever the ground's combiner said (the stage constant carries the
- * ground combiner's colour, evaluated on the CPU, c3d_fx_grass_stage):
- *   0  rgb = TEXTURE0 (the noise's colour variation, stored at half) x PRIMARY (shade x shell shade)
+/* The shell grass (turok_fx.h seam 7): THREE stages, whatever the ground's combiner said (the stage constants are
+ * the material's ENV = 0.5 grey and PRIM = twice the ground combiner's colour, evaluated on the CPU at stage time):
+ *   0  rgb = INTERPOLATE(TEXTURE0, CONSTANT, TEXTURE1.rgb): the noise's colour variation (stored at half) faded to
+ *            0.5 by the ramp's rgb (the distance's colour fade; 1 near, 0 far)
  *      a   = TEXTURE0.a (the blade rank) - (1 - TEXTURE1.a) (the ramp: waterline and distance)
- *   1  rgb = PREVIOUS x CONSTANT  (the constant is TWICE the ground combiner's colour, so tips can pass it)
+ *   1  rgb = PREVIOUS x PRIMARY (the vertex shade x the shell's shade, itself faded to 1 by the vertex program)
  *      a   = PREVIOUS, or with a baked mask (TGFX_MF_GRASSMASK) PREVIOUS - (1 - TEXTURE2.a)
+ *   2  rgb = PREVIOUS x CONSTANT  (twice the ground's colour, so tips can pass it; far: 0.5 x 2 = the ground)
  *      a   = PREVIOUS
  * The plan's alpha test keeps a > the shell's reference (set per shell by the draw, c3d_fx_grass_apply); the fog
- * stage is appended after these as for any material. The GL twin is the native program's u_fxg branch. */
+ * stage is appended after these as for any material (4 of 6 stages; the PICA runs all six whatever the count). The
+ * GL twin is the native program's u_fxg branch. */
 static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
 {
     C3dTevStage *s = &p->st[0];
-    memset(&p->st[0], 0, 2 * sizeof p->st[0]);
-    s->rgb_func = GPU_MODULATE;
+    memset(&p->st[0], 0, 3 * sizeof p->st[0]);
+    s->rgb_func = GPU_INTERPOLATE;
     s->rgb_src[0] = GPU_TEXTURE0;      s->rgb_op[0] = GPU_TEVOP_RGB_SRC_COLOR;
-    s->rgb_src[1] = GPU_PRIMARY_COLOR; s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
-    s->rgb_src[2] = GPU_PREVIOUS;      s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[1] = GPU_CONSTANT;      s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[2] = GPU_TEXTURE1;      s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
     s->a_func = GPU_SUBTRACT;
     s->a_src[0] = GPU_TEXTURE0;        s->a_op[0] = GPU_TEVOP_A_SRC_ALPHA;
     s->a_src[1] = GPU_TEXTURE1;        s->a_op[1] = GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA;
     s->a_src[2] = GPU_PREVIOUS;        s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
-    s->rgb_const = C3D_S_UNSUP; s->a_const = C3D_S_UNSUP;
+    s->rgb_const = C3D_S_CENV; s->a_const = C3D_S_UNSUP;
     s = &p->st[1];
     s->rgb_func = GPU_MODULATE;
     s->rgb_src[0] = GPU_PREVIOUS;      s->rgb_op[0] = GPU_TEVOP_RGB_SRC_COLOR;
-    s->rgb_src[1] = GPU_CONSTANT;      s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[1] = GPU_PRIMARY_COLOR; s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
     s->rgb_src[2] = GPU_PREVIOUS;      s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
     s->a_func = GPU_REPLACE;
     s->a_src[0] = s->a_src[1] = s->a_src[2] = GPU_PREVIOUS;
@@ -436,8 +439,17 @@ static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
         s->a_func = GPU_SUBTRACT;
         s->a_src[1] = GPU_TEXTURE2; s->a_op[1] = GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA;
     }
+    s->rgb_const = C3D_S_UNSUP; s->a_const = C3D_S_UNSUP;
+    s = &p->st[2];
+    s->rgb_func = GPU_MODULATE;
+    s->rgb_src[0] = GPU_PREVIOUS;      s->rgb_op[0] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[1] = GPU_CONSTANT;      s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[2] = GPU_PREVIOUS;      s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->a_func = GPU_REPLACE;
+    s->a_src[0] = s->a_src[1] = s->a_src[2] = GPU_PREVIOUS;
+    s->a_op[0] = s->a_op[1] = s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_UNSUP;
-    p->nstages = 2;
+    p->nstages = 3;
     p->unsupported = 0;
     p->subst = 0;
     p->blend = 0;
