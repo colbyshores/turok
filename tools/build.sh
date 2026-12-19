@@ -77,7 +77,11 @@ fi
 # 3 ------------------------------------------------------------------------------------------------------------
 stage 3/6 "voice pack"
 if want 3ds || want release; then
-	tools/release_voicepack.sh 2>&1 | tee "$LOGS/voicepack.log"
+	echo "[build] voicepack/voices.pak (builds a headless host binary and dumps the sound banks; a few minutes)..."
+	if ! tools/release_voicepack.sh > "$LOGS/voicepack.log" 2>&1; then
+		tail -20 "$LOGS/voicepack.log"; echo "[build] FAILED: voice pack (log: $LOGS/voicepack.log)"; exit 1
+	fi
+	grep -E '^\[voicepack\] (using|built)' "$LOGS/voicepack.log" || true
 else
 	echo "[build] not needed for: ${TARGETS[*]} (the PC mixes in software)"
 fi
