@@ -197,15 +197,16 @@ int turokGfxInited(void) { return s_inited; }
  *   cpu      = interval - wait: the main thread's work for the frame
  *   gpu      = 3DS only: the frame's C3D_FrameEnd to the GPU queue's completion, the span C3D_GetDrawingTime
  *              measures. C3D_GetDrawingTime itself goes through libctru's double-precision osTickCounterRead,
- *              so the completion is stamped in integer ticks by c3d_ctx_gpu_watch instead.
+ *              so the span is measured in integer ticks by the queue callback c3d_ctx_gpu_watch chains in
+ *              (c3d_ctx_3ds.c). A span that arrives late is counted at the next frame start.
  * The per-frame work is a clock read, a few adds and compares (turok_perfstats.h). The text is rebuilt when a
  * half-second window closes. In mode 2 a line every 5 s goes to a RAM buffer that is written to perf.log when
- * the game pauses, the warp changes, the buffer fills or the game exits; a write's own time is taken out of the
+ * the game pauses (and at each line while it stays paused), the warp changes, the buffer fills or the game exits; a write's own time is taken out of the
  * frame it lands in, and the next line reports it (wr=, microseconds). */
 #if defined(PLATFORM_3DS)
 extern unsigned long long svcGetSystemTick(void);
 extern void c3d_ctx_gpu_watch(int on);
-extern uint32_t c3d_ctx_gpu_done_tick(void);
+extern int c3d_ctx_gpu_span(uint32_t *seq, uint32_t *span);
 extern int32_t APT_CheckNew3DS(_Bool *out);
 #define PERF_TPS       16756991u              /* SYSCLOCK_ARM11 / 16: the tick below */
 #define PERF_LOG_PATH  "sdmc:/3ds/turok/perf.log"
@@ -235,8 +236,8 @@ static uint32_t perf_uptime_s(void)
 int g_turok_perf_on = 0;
 static TPerfStats s_perf;
 static char       s_perf_text[3][TPERF_LINE];
-static uint32_t   s_perf_last, s_perf_wait, s_perf_wait_t0, s_perf_submit, s_perf_submit_pre;
-static int        s_perf_primed, s_perf_submitted, s_perf_logwin, s_perf_dbgwin;
+static uint32_t   s_perf_last, s_perf_wait, s_perf_wait_t0, s_perf_gpu_seq;
+static int        s_perf_primed, s_perf_logwin, s_perf_dbgwin;
 static int        s_perf_warp = -1, s_perf_paused, s_perf_flush_req, s_perf_session;
 static uint32_t   s_perf_wr_us;               /* the last perf.log write, microseconds */
 static char       s_perf_buf[PERF_BUF];
@@ -254,15 +255,6 @@ const char *turok_perf_line(int i)
 
 int turok_perf_serial(void) { return s_perf_serial; }
 
-#if defined(PLATFORM_3DS)
-/* The 3DS backend brackets C3D_FrameEnd: after = 0 just before it, 1 just after it returns (the GPU queue
- * starts at its end). */
-void turok_perf_gpu_submit(int after)
-{
-    if (after) { s_perf_submit = perf_now(); s_perf_submitted = 1; }
-    else s_perf_submit_pre = perf_now();
-}
-#endif
 
 /* Append the buffer to perf.log (rolling it over past PERF_LOG_MAX) and empty it. */
 static __attribute__((noinline)) void perf_log_flush(void)
@@ -353,7 +345,11 @@ static __attribute__((noinline)) void perf_window_closed(void)
 {
     tperf_lines(&s_perf, s_perf_text);
     s_perf_serial++;
-    if (g_turok_perf_on == 2 && ++s_perf_logwin >= PERF_LOG_WINS) { s_perf_logwin = 0; perf_log_line(); }
+    if (g_turok_perf_on == 2 && ++s_perf_logwin >= PERF_LOG_WINS) {
+        s_perf_logwin = 0;
+        perf_log_line();
+        if (s_perf_paused) s_perf_flush_req = 1;   /* nothing to disturb while paused: write it now */
+    }
     if (++s_perf_dbgwin >= TPERF_WINDOWS) {
         extern int g_cfg_debug;
         char num[112];
@@ -377,7 +373,7 @@ static __attribute__((noinline)) void perf_switch(int mode)
     if (!g_turok_perf_on) {
         tperf_init(&s_perf, PERF_TPS);
         memset(s_perf_text, 0, sizeof s_perf_text);
-        s_perf_primed = s_perf_submitted = 0;
+        s_perf_primed = 0;
         s_perf_logwin = s_perf_dbgwin = 0;
     }
 #if defined(PLATFORM_3DS)
@@ -400,14 +396,8 @@ static __attribute__((noinline)) void turok_perf_frame(void)
 
     now = perf_now();
 #if defined(PLATFORM_3DS)
-    if (s_perf_submitted) {
-        /* The queue normally completes after C3D_FrameEnd returns. If it completed inside the call (a GPU
-         * frame shorter than the call's own cache flush, or an emulator that runs the GPU synchronously),
-         * the GPU time is at most the call's length: count it from the call's start. A stamp older than
-         * the call is the previous frame's: no sample. */
-        uint32_t done = c3d_ctx_gpu_done_tick();
-        if ((int32_t) (done - s_perf_submit) >= 0) gpu = done - s_perf_submit;
-        else if ((int32_t) (done - s_perf_submit_pre) >= 0) gpu = done - s_perf_submit_pre;
+    {   uint32_t span;   /* the GPU span the queue callback measured since the last frame start, if any */
+        if (c3d_ctx_gpu_span(&s_perf_gpu_seq, &span)) gpu = span;
     }
 #endif
     if (s_perf_primed && tperf_feed(&s_perf, now - s_perf_last, s_perf_wait, gpu)) perf_window_closed();
@@ -417,6 +407,5 @@ static __attribute__((noinline)) void turok_perf_frame(void)
     }
     s_perf_last = perf_now();   /* the readout's own text and log work is not charged to the next frame */
     s_perf_wait = 0;
-    s_perf_submitted = 0;
     s_perf_primed = 1;
 }

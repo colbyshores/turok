@@ -74,17 +74,27 @@ int c3d_ctx_gx_room(void)
     return (int) q->maxEntries - (int) q->numEntries;
 }
 
-/* The frame readout's GPU time (turok_gfx.c): the tick (SYSCLOCK_ARM11 / 16) at which citro3d's GX queue last
- * completed, stamped by a callback chained in front of citro3d's own queue callback (its onQueueFinish, which
- * still runs unchanged after the stamp). This is the moment C3D_GetDrawingTime measures to; reading it here
- * keeps the readout in integer ticks. Installed only while the readout is on; the stamp runs on the GSP event
- * thread and is one 32-bit store. */
+/* The frame readout's GPU time (turok_gfx.c): from the frame's submission to citro3d's GX queue completing, the
+ * span C3D_GetDrawingTime reports, kept in integer ticks (SYSCLOCK_ARM11 / 16). A callback chained in front of
+ * citro3d's own queue callback (its onQueueFinish, which still runs unchanged after it) takes the stamp and
+ * computes the span itself, on the GSP event thread, so the answer does not depend on which thread runs
+ * first after the completion. The main thread marks the submission around C3D_FrameEnd; the span counts
+ * from the call's return, or from its start when the queue finished inside the call (a GPU frame shorter
+ * than the call's cache flush, or an emulator that runs the GPU synchronously). Completions of anything
+ * else (mid-frame transfers) are ignored: only an armed submission is measured. Installed only while the
+ * readout is on. */
 static void (*s_gpu_chain)(gxCmdQueue_s *);
-static volatile u32 s_gpu_done;
+static volatile u32 s_gpu_pre, s_gpu_post, s_gpu_span, s_gpu_seq;
+static volatile int s_gpu_armed, s_gpu_post_valid;
 
 static void gpu_done_stamp(gxCmdQueue_s *q)
 {
-    s_gpu_done = (u32) (svcGetSystemTick() >> 4);
+    if (s_gpu_armed) {
+        const u32 now = (u32) (svcGetSystemTick() >> 4);
+        s_gpu_span = (s_gpu_post_valid && (s32) (now - s_gpu_post) >= 0) ? now - s_gpu_post : now - s_gpu_pre;
+        s_gpu_seq++;
+        s_gpu_armed = 0;
+    }
     if (s_gpu_chain) s_gpu_chain(q);
 }
 
@@ -99,6 +109,25 @@ void c3d_ctx_gpu_watch(int on)
     }
 }
 
-u32 c3d_ctx_gpu_done_tick(void) { return s_gpu_done; }
+void c3d_ctx_gpu_mark(int after)
+{
+    if (!after) {
+        s_gpu_post_valid = 0;
+        s_gpu_pre = (u32) (svcGetSystemTick() >> 4);
+        s_gpu_armed = 1;
+    } else {
+        s_gpu_post = (u32) (svcGetSystemTick() >> 4);
+        s_gpu_post_valid = 1;
+    }
+}
+
+int c3d_ctx_gpu_span(u32 *seq, u32 *span)
+{
+    const u32 n = s_gpu_seq;
+    if (n == *seq) return 0;
+    *seq = n;
+    *span = s_gpu_span;
+    return 1;
+}
 
 #endif /* __3DS__ */
