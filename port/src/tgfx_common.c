@@ -29,4 +29,5 @@
 #include "common/07_stage_replay.inc"   /* hoisted cull, stage, replay, culled-section exit test */
 #include "common/08_hdtex.inc"          /* HD texture pack: lookup, reader thread, GPU images */
 #include "common/08_fx.inc"            /* graphics effects: toggles, FX inputs, water, sources, overlays */
+#include "common/09_fxheat.inc"        /* the heat warp: sources, lava volume, the scene copy and its draws */
 
