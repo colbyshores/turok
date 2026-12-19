@@ -25,6 +25,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 - [PC: build and run](#pc-build-and-run)
 - [3DS: build](#3ds-build)
 - [Installing on a 3DS](#installing-on-a-3ds)
+- [Water reflections](#water-reflections)
 - [HD textures (the iDDQD pack)](#hd-textures-the-iddqd-pack)
 - [Configuration reference](#configuration-reference)
 - [Controls](#controls)
@@ -47,9 +48,9 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 - **Baked N64 textures**: every cartridge texture pre-converted from your ROM to the GPU's formats
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
 - **Effects** submenu (options > effects on PC, options > display > effects on 3DS), all off by default:
-  water reflection, glow (halos / halos and lights), sun rays, sun-aligned shadows, sunlight strength (applied at
-  the next level load), lava heat warp, and a **preset** row (off / low / medium / high). Each row shows whether
-  the GPU or the CPU pays for it.
+  water reflection (sky, or the scene: see [Water reflections](#water-reflections)), water ripple, glow (halos /
+  halos and lights), sun rays, sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
+  warp, and a **preset** row (off / low / medium / high). Each row shows whether the GPU or the CPU pays for it.
 - **Map on the bottom screen** (3DS), see [Map](#map-3ds).
 - **Self-updater** (3DS): options > updates checks archive.org for a newer release on the title screen and
   installs it when you choose to. Off switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
@@ -125,11 +126,12 @@ Then play:
 | 1 prerequisites | `tools/setup.py --for <target>` | stops and prints the fix |
 | 2 HD source | `tools/hd/fetch_iddqd.sh` finds and SHA-256-checks `iddqd.zip` | "N64 textures only", the build goes on |
 | 3 voice pack | `voicepack/voices.pak` from your ROM (`tools/release_voicepack.sh`, a few minutes: it builds a headless host binary to read the sound banks); the 3DS DSP plays sound from it | the 3DS mixes in software (slower on Old 3DS) |
-| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes) and `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`) | textures decode at run time / N64 textures only |
+| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes), `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`) and `build_packs/water_cubes.pak` (the water reflection cubes, about an hour the first time, kept until the ROM changes) | textures decode at run time / N64 textures only / the water reflects only what is on screen |
 | 5 PC | `tools/build_port.sh` into `build_pc/`, with the packs and a link to the ROM beside it | |
 | 6 3DS | `make -f Makefile.3ds`, then `build_3ds/sdcard/3ds/turok/` with the `.3dsx`, ROM, voice pack and packs; or the CIA for `release` | |
 
-Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `TUROK_HD_SRC=/path/iddqd.zip`, `PC_OUT=dir`,
+Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `WATERPACK=0` (no water cubes), `WATERPACK_TOP=256`
+(larger cube faces for high PC resolutions), `TUROK_HD_SRC=/path/iddqd.zip`, `PC_OUT=dir`,
 `JOBS=n`. Logs go to `build_logs/`.
 
 **Already have the published CIA and only want HD textures?** `tools/build.sh packs` needs only the PC
@@ -217,6 +219,7 @@ carries the ROM and voice pack too.
 | `sdmc:/3ds/turok/voices.pak` | DSP voice pack (without it the CPU mixes the sound) |
 | `sdmc:/3ds/turok/n64_textures.pak` | baked N64 textures (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional; switch on in options > display) |
+| `sdmc:/3ds/turok/water_cubes.pak` | water reflection cubes (optional; used by **water reflects scene**) |
 
 The game itself writes, in the same folder:
 
@@ -230,6 +233,28 @@ The game itself writes, in the same folder:
 **Pack lookup order on 3DS:** a pack inside the CIA/`.3dsx` RomFS first, then `sdmc:/3ds/turok/`. A pack you put
 on the SD card is therefore used by any build that does not carry its own, including the published CIA, and it
 survives self-updates.
+
+## Water reflections
+
+options > effects (PC) / options > display > effects (3DS):
+
+| Row | Values |
+|---|---|
+| water reflection | **off**; **water reflects sky** (the scrolling sky plane); **water reflects scene** (the surroundings) |
+| water ripple | **off**; **on** (the water surface wobbles near you); **glints** (PC only: sun sparkles) |
+
+**water reflects scene** mirrors what is on screen (enemies, torches, splashes) and, off screen, what a cube map
+baked for that stretch of water shows (cliffs, trees, the sky's outline; static). The cubes come from
+`water_cubes.pak`, which the build makes from **your ROM** with the PC renderer: `tools/build.sh` does it in stage 4
+(or `tools/make_water_pack.sh <rom> <out.pak>` alone). It needs the PC prerequisites, the i386 EGL libraries,
+devkitPro's `tex3ds` and Python with numpy and Pillow, and takes about an hour the first time; it is kept until the
+ROM changes (`FORCE=1` rebuilds it). Without the pack the water reflects only what is on screen and fades to the sky
+toward the screen edges. The pack is derived from your ROM: keep it for yourself, never commit or publish it.
+
+Where it goes: beside the PC binary (`build_pc/water_cubes.pak`, done by `tools/build.sh pc`); on the 3DS in
+`sdmc:/3ds/turok/` (done by `tools/build.sh 3ds`) or inside a release built with
+`make -f Makefile.3ds release TUROK_WATERPACK=1`. The 3DS loads 64x64 faces; the PC picks 64, 128 or 256 by its
+render height, up to what the pack holds (`WATERPACK_TOP`, default 128).
 
 ## HD textures (the iDDQD pack)
 
@@ -274,7 +299,8 @@ written there. A missing key takes the default below.
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
 | `hdtex` | `0` | `0` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
-| `fx_water` | `0` | `0` | 0/1 | Water reflection. GPU. |
+| `fx_water` | `0` | `0` | 0 off, 1 sky, 2 scene | Water reflection ([details](#water-reflections)). GPU (2: one copy of the picture per eye, and `water_cubes.pak` if present). |
+| `fx_water_warp` | `0` | `0` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
 | `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 halos and lights | Glow around bright emitters. CPU (and some GPU fill). |
 | `fx_rays` | `0` | `0` | 0 off, 1 on, 2 high | Sun rays when the sun is in view. GPU (fill). |
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
@@ -282,7 +308,8 @@ written there. A missing key takes the default below.
 | `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + water,
-rays 1, heat 2, sunlight 1; high = everything at its top level) and shows "custom" when they match no preset.
+rays 1, heat 2, sunlight 1; high = everything at its top level, water at "scene" with the ripple on) and shows
+"custom" when they match no preset.
 The effects costs are design estimates; the Old 3DS hardware measurements are pending.
 
 ### Input, sound, 3DS screens
