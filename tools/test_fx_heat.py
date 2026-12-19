@@ -66,6 +66,19 @@ ok(m is not None and m.group(1).index("GX_ProcessCommandList(sEyeSegA") < m.grou
    "right eye: list part one, then ITS OWN copy, then part two")
 ok(c3d.count("copyRows(") == 3, "copyRows: defined once, called for the left/mono eye and for the right eye")
 ok(re.search(r"c3d_ctx_gx_room\(\) < \(sReplayListRec \? 8 : 3\)", c3d) is not None, "GX queue room checked before a copy (skip, never block)")
+# --- the overlay keeps the framebuffer's alpha (2026-12-18: SRC_ALPHA on the alpha pipe rewrote ~95 % of it,
+#     which every capture and compositor read as a grey smear with the sheet seams drawn in) ---
+hs = heat.read_text()
+ok(re.search(r"m->key.render\s*= \(uint16_t\) TGFX_RM_FX_BLEND;", hs) is not None and hs.count("TGFX_RM_") == 1,
+   "the heat draws use TGFX_RM_FX_BLEND and no other render mode")
+glm = (repo / "port/src/gl/05_material.inc").read_text()
+ok(re.search(r"case TGFX_RM_FX_BLEND:.*?glBlendFuncSeparate\(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE\)",
+             glm, re.S) is not None, "GL: FX_BLEND blends colour, keeps destination alpha (ZERO, ONE)")
+plan = (repo / "port/src/c3d/05_combiner_plan.inc").read_text()
+app = (repo / "port/src/c3d/06_material_apply.inc").read_text()
+ok(re.search(r"case TGFX_RM_FX_BLEND:\s*(/\*.*?\*/)?\s*p->blend = 1; p->depth_write = 0; p->blend_keep_a = 1;", plan) is not None
+   and "p->blend_keep_a ? GPU_ZERO" in app and "p->blend_keep_a ? GPU_ONE" in app and "s_st.bka != p->blend_keep_a" in app,
+   "PICA: FX_BLEND keeps destination alpha (ZERO, ONE), part of the deduped blend state")
 
 prog = r'''
 #include <stdio.h>
