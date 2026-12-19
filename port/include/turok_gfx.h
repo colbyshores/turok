@@ -245,6 +245,12 @@ enum {
     /* With TGFX_MF_GRASS: the record carries a baked grass mask (texture unit 2 / texcoord2): its value thins the
      * blades (poke-through, feathered borders). Absent without the optional pack. */
     TGFX_MF_GRASSMASK  = 1u << 20,
+    /* The scene reflection over a water surface (fx_water 2, turok_fx.h seam 2b): a second draw of the water,
+     * staged at the overlay point, its parameters in g_turok_fx_wrefl_cur for the draw call. */
+    TGFX_MF_WREFL      = 1u << 21,
+    TGFX_MF_WR_CUBE    = 1u << 22,   /* with WREFL: the cell has a baked cube (the PICA plan's unit 0) */
+    TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the surface warp (the PICA plan's unit 2 = the scene copy) */
+    TGFX_MF_WR_A       = 1u << 24,   /* with WREFL: the screen-copy reflection (the PICA plan's unit 1 = the scene copy) */
 };
 
 typedef struct {

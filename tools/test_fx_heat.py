@@ -53,8 +53,11 @@ def grep(pat, globs):
     return out
 src_globs = ["port/src/**/*.c", "port/src/**/*.inc", "port/fast3d/*.cpp", "port/fast3d/*.c", "src/PR/tengine/*.c"]
 callers = [x for x in grep(r"tgfx_native_stage_scene_copy\(", src_globs) if not x[1].startswith("uint32_t tgfx_native_stage_scene_copy")]
-ok(len(callers) == 1 and callers[0][0] == "port/src/common/09_fxheat.inc",
-   "ONE caller of the scene-copy seam (the heat warp's staging): %s" % [c[0] for c in callers])
+# the heat warp stages the copy; the water reflection (09_fxwater.inc) stages it only when no copy was staged this
+# frame (else it widens the heat's): one copy per frame either way
+ok(sorted(c[0] for c in callers) == ["port/src/common/09_fxheat.inc", "port/src/common/09_fxwater.inc"]
+   and "if (!s_scene_copy_n) tgfx_native_stage_scene_copy(" in (repo / "port/src/common/09_fxwater.inc").read_text(),
+   "the scene-copy seam: the heat warp's staging + the water's, which shares an already staged copy: %s" % [c[0] for c in callers])
 execs = [x for x in grep(r"tgfx_scene_copy_apply\(", src_globs) if not x[1].startswith("void tgfx_scene_copy_apply")]
 ok(len(execs) == 1 and execs[0][0] == "port/src/common/07_stage_replay.inc", "ONE executor call (the replay of the op)")
 defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc"])
@@ -109,9 +112,15 @@ static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
 int g_cfg_fx_grass;
 static void turok_fx_grass_end_frame(void) {}   /* the grass (09_fxgrass.inc) has its own fixture, test_fx_grass.py */
+/* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */
+static void turok_fx_wrefl_stage(void) {}
+static void turok_fx_wrefl_end_frame(void) {}
+static void turok_fx_wbake_stage(void) {}
+static void turok_fx_water_level(int l) { (void) l; }
+static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 static int s_tw = 400, s_th = 240;   /* the render target (tgfx_target_size) */
 void tgfx_target_size(int *w, int *h) { if (w) *w = s_tw; if (h) *h = s_th; }

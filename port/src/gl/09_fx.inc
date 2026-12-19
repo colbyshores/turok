@@ -25,6 +25,11 @@ static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 #define FX_GL_MASK_UNIT 7
 static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1, s_u_fxgm = -1, s_u_fxgmask = -1;
 static int   s_fx_gl_grass_last;
+/* The water's scene reflection (seam 2b): the baked cubes (C) on unit 8 (unit 7 is the grass mask's sampler2D: two
+ * sampler types on one unit make every draw GL_INVALID_OPERATION). */
+#define FX_GL_CUBE_UNIT 8
+static GLint s_u_fxv = -1, s_u_fxbox = -1, s_u_fxpl = -1, s_u_fxcap = -1, s_u_fxproj = -1, s_u_fxskon = -1;
+static GLint s_u_fxcube = -1, s_u_fxwp = -1, s_u_fxsun = -1, s_u_fxwf = -1;
 static void fx_gl_init(GLuint p)
 {
     s_u_fxg      = glGetUniformLocation(p, "u_fxg");
@@ -33,6 +38,23 @@ static void fx_gl_init(GLuint p)
     s_u_fxgref   = glGetUniformLocation(p, "u_fxgref");
     s_u_fxgm     = glGetUniformLocation(p, "u_fxgm");
     s_u_fxgmask  = glGetUniformLocation(p, "u_fxgmask");
+    s_u_fxv    = glGetUniformLocation(p, "u_fxv");
+    s_u_fxbox  = glGetUniformLocation(p, "u_fxbox");
+    s_u_fxpl   = glGetUniformLocation(p, "u_fxpl");
+    s_u_fxcap  = glGetUniformLocation(p, "u_fxcap");
+    s_u_fxproj = glGetUniformLocation(p, "u_fxproj");
+    s_u_fxskon = glGetUniformLocation(p, "u_fxskon");
+    s_u_fxcube = glGetUniformLocation(p, "u_fxcube");
+    s_u_fxwp   = glGetUniformLocation(p, "u_fxwp");
+    s_u_fxsun  = glGetUniformLocation(p, "u_fxsun");
+    s_u_fxwf   = glGetUniformLocation(p, "u_fxwf");
+    /* the cube sampler gets its own unit now: a samplerCube left on unit 0 beside the sampler2Ds there makes
+     * every draw GL_INVALID_OPERATION, whether or not the reflection is ever drawn */
+    {   GLint prev = 0;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &prev);
+        glUseProgram(p);
+        if (s_u_fxcube >= 0) glUniform1i(s_u_fxcube, FX_GL_CUBE_UNIT);
+        glUseProgram((GLuint) prev); }
     s_u_fxh      = glGetUniformLocation(p, "u_fxh");
     s_u_fxhc     = glGetUniformLocation(p, "u_fxhc[0]");
     s_u_fxhw     = glGetUniformLocation(p, "u_fxhw[0]");
@@ -164,6 +186,160 @@ static void fx_gl_heat(const TGfxMaterial *m)
     s_fx_gl_heat_last = 1;
 }
 
+/* ============================ the scene reflection (seam 2b) ============================ */
+static GLuint s_fx_gl_cube[16];            /* the baked cubes (C), handle = index + 1 */
+/* A cube from six ETC1A4 mip chains (the pack's PICA layout, n down to 8): decoded to RGBA8 per level, rows turned
+ * back to GL's (the pack stores the face's t = 1 row first, the PICA's memory order). Cold (level load). */
+int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6])
+{
+    int i, k, l;
+    GLint at = 0;
+    uint32_t *rgba, *flip;
+    if (!s_inited) tgfx_init();
+    for (i = 0; i < 16 && s_fx_gl_cube[i]; i++) {}
+    if (i == 16 || n < 8) return 0;
+    rgba = (uint32_t *) malloc((size_t) n * n * 4);
+    flip = (uint32_t *) malloc((size_t) n * n * 4);
+    if (!rgba || !flip) { free(rgba); free(flip); return 0; }
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
+    glActiveTexture(GL_TEXTURE0 + FX_GL_CUBE_UNIT);
+    glGenTextures(1, &s_fx_gl_cube[i]);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, s_fx_gl_cube[i]);
+    for (k = 0; k < 6; k++) {
+        const uint8_t *src = chain[k];
+        int sz = n;
+        for (l = 0; l < levels && sz >= 8; l++, sz >>= 1) {
+            int y;
+            tgfx_etc1_decode(src, rgba, (uint32_t) sz, (uint32_t) sz, 1);
+            for (y = 0; y < sz; y++) memcpy(flip + (size_t) y * sz, rgba + (size_t) (sz - 1 - y) * sz, (size_t) sz * 4);
+            glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, l, GL_RGBA8, sz, sz, 0, GL_RGBA, GL_UNSIGNED_BYTE, flip);
+            src += tgfx_etc1_level_bytes((uint32_t) sz, (uint32_t) sz, 1);
+        }
+    }
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, levels - 1);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    glActiveTexture((GLenum) at);
+    free(rgba); free(flip);
+    return i + 1;
+}
+void tgfx_fx_cube_release(int cube)
+{
+    if (cube < 1 || cube > 16 || !s_fx_gl_cube[cube - 1]) return;
+    glDeleteTextures(1, &s_fx_gl_cube[cube - 1]);
+    s_fx_gl_cube[cube - 1] = 0;
+}
+
+
+/* The cube bake's capture (host build tool): the picture, its depth and the world projection. */
+void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4])
+{
+    int vp[4], tw, th;
+    uint8_t *rgba;
+    float *dep;
+    FILE *fp;
+    fx_gl_viewport(vp, &tw, &th);
+    rgba = (uint8_t *) malloc((size_t) vp[2] * vp[3] * 4);
+    dep = (float *) malloc((size_t) vp[2] * vp[3] * 4);
+    if (!rgba || !dep || !path) { free(rgba); free(dep); return; }
+    glFinish();
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(vp[0], vp[1], vp[2], vp[3], GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glReadPixels(vp[0], vp[1], vp[2], vp[3], GL_DEPTH_COMPONENT, GL_FLOAT, dep);
+    fp = fopen(path, "wb");
+    if (fp) {
+        int32_t hd[2] = { vp[2], vp[3] };
+        fwrite("TWB2", 1, 4, fp);
+        fwrite(hd, sizeof hd, 1, fp);
+        fwrite(proj, sizeof(float), 16, fp);
+        fwrite(eye, sizeof(float), 4, fp);   /* the eye and the sky plane's height */
+        fwrite(rgba, 1, (size_t) vp[2] * vp[3] * 4, fp);
+        fwrite(dep, 4, (size_t) vp[2] * vp[3], fp);
+        fclose(fp);
+        fprintf(stderr, "[fxw-bake] %s %dx%d eye %.1f %.1f %.1f\n", path, vp[2], vp[3], eye[0], eye[1], eye[2]);
+    }
+    free(rgba); free(dep);
+}
+
+/* The copy's texcoord rows (homogeneous): s*w = x * (vpW/2)/W + w * (vpX + vpW/2)/W, t likewise. */
+static void fx_gl_copy_rows(float c[8])
+{
+    int vp[4], tw, th;
+    fx_gl_viewport(vp, &tw, &th);
+    c[0] = 0.5f * (float) vp[2] / (float) tw; c[1] = 0.0f; c[2] = 0.0f; c[3] = ((float) vp[0] + 0.5f * (float) vp[2]) / (float) tw;
+    c[4] = 0.0f; c[5] = 0.5f * (float) vp[3] / (float) th; c[6] = 0.0f; c[7] = ((float) vp[1] + 0.5f * (float) vp[3]) / (float) th;
+}
+
+static int s_fx_gl_wrefl_last;
+static void fx_gl_wrefl(const TGfxMaterial *m)
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    const TurokFxWreflDraw *e = g_turok_fx_wrefl_cur;
+    int ti = (int) f->sky_tex - 1, sky = 0, var;
+    float c[8], aff[4] = { 0, 0, 0, 0 };
+    (void) m;
+    if (!e || !e->w || s_u_fxw < 0) return;
+    var = e->var;
+    if ((var == TURFX_WVAR_A || var == TURFX_WVAR_CA) && !s_fx_gl_copy_ok) var = TURFX_WVAR_C;   /* no copy: the cube or sky */
+    {   float wp[4]; memcpy(wp, e->warp, sizeof wp);
+        if (!s_fx_gl_copy_ok) wp[0] = 0.0f;                   /* no copy this eye: no refraction */
+        if (s_u_fxwp >= 0) glUniform4fv(s_u_fxwp, 1, wp);
+        if (s_u_fxsun >= 0) glUniform4fv(s_u_fxsun, 1, e->sun);
+        if (s_u_fxwf >= 0) glUniform4fv(s_u_fxwf, 1, e->wfade);
+        if (wp[0] > 0.0f) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
+        if (wp[2] > 0.0f) {
+            const int ni = (int) turok_fx_heat_noise_tex() - 1;
+            if (ni >= 0 && ni < s_ntex && s_textures[ni].used) {
+                glActiveTexture(GL_TEXTURE0 + FX_GL_NOISE_UNIT);
+                glBindTexture(GL_TEXTURE_2D, s_textures[ni].tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                if (s_u_fxhnoise >= 0) glUniform1i(s_u_fxhnoise, FX_GL_NOISE_UNIT);
+            }
+        } }
+    if (memcmp(s_fx_gl_projseen, e->w->proj, sizeof s_fx_gl_projseen) != 0) {
+        memcpy(s_fx_gl_projseen, e->w->proj, sizeof s_fx_gl_projseen);
+        if (!fx_gl_inv4(e->w->proj, s_fx_gl_pinv)) memset(s_fx_gl_pinv, 0, sizeof s_fx_gl_pinv);
+    }
+    if (f->sky_valid && ti >= 0 && ti < s_ntex && s_textures[ti].used) {
+        sky = 1;
+        turok_fx_sky_affine(1.0f, 1.0f, 0, aff);
+        glActiveTexture(GL_TEXTURE0 + FX_GL_SKY_UNIT);
+        glBindTexture(GL_TEXTURE_2D, s_textures[ti].tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    fx_gl_copy_rows(c);
+    if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
+    if (e->cube >= 1 && e->cube <= 16 && s_fx_gl_cube[e->cube - 1]) {
+        glActiveTexture(GL_TEXTURE0 + FX_GL_CUBE_UNIT);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, s_fx_gl_cube[e->cube - 1]);
+    }
+    glActiveTexture(GL_TEXTURE0);
+    glUniformMatrix4fv(s_u_fxpinv, 1, GL_FALSE, s_fx_gl_pinv);
+    if (s_u_fxproj >= 0) glUniformMatrix4fv(s_u_fxproj, 1, GL_FALSE, e->w->proj);
+    glUniform4f(s_u_fxeye, f->eye[0], f->eye[1], f->eye[2], f->sky_h);
+    glUniform4f(s_u_fxsky, aff[0], aff[1], aff[2], aff[3]);
+    glUniform3f(s_u_fxtint, f->sky_tint[0], f->sky_tint[1], f->sky_tint[2]);
+    if (s_u_fxskon >= 0) glUniform1f(s_u_fxskon, sky ? 1.0f : 0.0f);
+    if (s_u_fxv >= 0) glUniform1i(s_u_fxv, var);
+    if (s_u_fxbox >= 0) glUniform4fv(s_u_fxbox, 1, e->box);
+    if (s_u_fxpl >= 0) glUniform4fv(s_u_fxpl, 1, e->plane);
+    {   float cap[4]; memcpy(cap, e->cap, sizeof cap);
+        if (!(e->cube >= 1 && e->cube <= 16 && s_fx_gl_cube[e->cube - 1])) cap[3] = 0.0f;
+        if (s_u_fxcap >= 0) glUniform4fv(s_u_fxcap, 1, cap); }
+    if (s_u_fxhc >= 0) glUniform4fv(s_u_fxhc, 2, c);
+    if (s_u_fxtex >= 0) glUniform1i(s_u_fxtex, FX_GL_SKY_UNIT);
+    if (s_u_fxhcopy >= 0) glUniform1i(s_u_fxhcopy, FX_GL_COPY_UNIT);
+    if (s_u_fxcube >= 0) glUniform1i(s_u_fxcube, FX_GL_CUBE_UNIT);
+    glUniform1i(s_u_fxw, 2);
+    s_fx_gl_water_last = 1;
+    s_fx_gl_wrefl_last = 1;
+}
+
 /* Per draw, from upload_material_uniforms. A water draw takes the reflection when the sky was published
  * this frame and its texture is live; every other draw only clears the flag the previous water draw set. */
 /* The grass draw's per-draw block and its ramp (shell 0's row; the draw loop writes the others). */
@@ -216,6 +392,7 @@ static void fx_gl_material(const TGfxMaterial *m)
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
     if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat(m);
     else if (s_fx_gl_heat_last) { if (s_u_fxh >= 0) glUniform1i(s_u_fxh, 0); s_fx_gl_heat_last = 0; }
+    if ((m->key.flags & TGFX_MF_WREFL) && g_turok_fx_wrefl_cur) { fx_gl_wrefl(m); return; }
     if (!(m->key.flags & TGFX_MF_WATER) || !w || !f->sky_valid) {
         if (s_fx_gl_water_last) {
             if (s_u_fxw >= 0) glUniform1i(s_u_fxw, 0);

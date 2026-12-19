@@ -68,7 +68,7 @@ ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {" in stage,
 ok("if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw | s_fxg_nretire)) return;" in src, "the frame boundary does nothing while off")
 ok(re.search(r"void turok_fx_stage_grass\(void\)\s*\{.*?if \(!g_cfg_fx_grass\) return;", src, re.S) is not None,
    "the stage returns first thing while off")
-water = sun[sun.index("int turok_fx_game_water("):]
+water = sun[sun.index("int turok_fx_game_water_boxes("):]
 water = water[:water.index("\n}\n")]
 ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataPtr(", ""),
    "sun.c: the water scan peeks the collision (GetDataPtr), never GetData")
@@ -77,7 +77,7 @@ ok("g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3" in opts and "text_fx_cost_plus"
    "options.c: the EFFECTS row cycles 0/1/2 with the cpu+gpu hint")
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
-gblk = pica[pica.index("ifu grass_en"):pica.index("; The water reflection: the world point W")]
+gblk = pica[pica.index("ifu grass_en"):pica.index("ifu wrefl_en")]   # the grass block (the water overlay is its else)
 ok("rsq " in gblk and "dp3 r11.x, r11.xyz, r11.xyz" in gblk and "r0.w" not in gblk,
    "PICA: the ramp's t is the vertex's world distance (dp3/rsq), never the clip w")
 gvs = glp[glp.index('"  if (u_fxg == 1) {\\n"'):]
@@ -148,7 +148,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hsh) { (void) hsh;
   if (!im->rgba || im->fmt != 6) return TGFX_NULL;
   memcpy(s_tex[s_ntex], im->data, im->bytes); s_levels[s_ntex] = im->levels; return (TGfxTex) (100 + s_ntex++); }
 static float s_wbox[4] = { -1000, 1000, -1000, 1000 }, s_welev = 10.0f;
-int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig) { if (sig) *sig = 7u; if (!box) return 0;
+int turok_fx_game_water_boxes(float *box, float *elev, int max, uint32_t *sig) { if (sig) *sig = 7u; if (!box) return 0;
   if (max < 1) return 0; memcpy(box, s_wbox, sizeof s_wbox); elev[0] = s_welev; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void) t; }
 static int s_pack_present;   /* the optional mask pack: absent = today's behaviour */

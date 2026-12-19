@@ -440,6 +440,27 @@ ground-pack-stage: $(if $(filter 1,$(TUROK_GROUNDPACK)),ground-pack)
 	@mkdir -p $(CIA_ROMFS)
 	@if [ "$(TUROK_GROUNDPACK)" = 1 ] && [ -s $(GROUND_PACK) ]; then cp -f $(GROUND_PACK) $(CIA_ROMFS)/grass_masks.pak; \
 	 else rm -f $(CIA_ROMFS)/grass_masks.pak; fi
+# the water reflection cubes (fx_water 2; tools/make_water_pack.sh): the PC renderer bakes every water cell of the ROM
+# this build bundles. Derived from the user's ROM like the N64 pack, so OFF by default (TUROK_WATERPACK=1 builds and
+# stages it; tools/build.sh release passes it on). Without it the water reflects the screen copy alone (variant A).
+# The 3DS only ever loads 64x64 faces, so the 3DS pack holds only those (about 11 MB for the whole game; the PC's
+# default 128 pack is about 45 MB): build_packs/water_cubes_3ds.pak (tools/build.sh stage 4) when it is current, else
+# build_packs/water_cubes.pak capped to 64 (tools/water_pack_cap.py: the same bytes the 3DS read from it), else a 64
+# bake. The cap step runs on whatever lands in $(WATER_PACK), so a larger pack left there by an earlier build is cut
+# too. The stage step also takes out a pack an earlier build left in the RomFS.
+TUROK_WATERPACK ?= 0
+WATER_PACK := $(BUILD)/water_cubes.pak
+WATER_TOP_3DS := 64
+.PHONY: water-pack water-pack-stage
+water-pack:
+	@if [ -s build_packs/water_cubes_3ds.pak ] && [ build_packs/water_cubes_3ds.pak -nt "$(CIA_ROM)" ]; then cp -f build_packs/water_cubes_3ds.pak $(WATER_PACK); \
+	 elif [ -s build_packs/water_cubes.pak ] && [ build_packs/water_cubes.pak -nt "$(CIA_ROM)" ]; then python3 -I tools/water_pack_cap.py build_packs/water_cubes.pak $(WATER_PACK) $(WATER_TOP_3DS); \
+	 else WATERPACK_TOP=$(WATER_TOP_3DS) tools/make_water_pack.sh "$(CIA_ROM)" $(WATER_PACK); fi
+	@if [ -s $(WATER_PACK) ]; then python3 -I tools/water_pack_cap.py $(WATER_PACK) $(WATER_PACK) $(WATER_TOP_3DS); fi
+water-pack-stage: $(if $(filter 1,$(TUROK_WATERPACK)),water-pack)
+	@mkdir -p $(CIA_ROMFS)
+	@if [ "$(TUROK_WATERPACK)" = 1 ] && [ -s $(WATER_PACK) ]; then cp -f $(WATER_PACK) $(CIA_ROMFS)/water_cubes.pak; \
+	 else rm -f $(CIA_ROMFS)/water_cubes.pak; fi
 # ARM11 alignment gate for shipped artifacts: tools/check_unaligned_stores.sh disassembles every
 # turok_memcpy_unaligned call site of THIS build (exact flags plus -g) and fails on a misalignment-unsafe
 # instruction or an untriaged change (see port/include/turok_align.h). The CIA and the release 3dsx
@@ -451,7 +472,7 @@ $(UNALIGNED_OK): $(OUTPUT).elf tools/check_unaligned_stores.sh
 		|| { cat $(BUILD)/unaligned_stores.log; echo "[release] FAILED: misalignment-unsafe code (see above); not packaging"; exit 1; }
 	@tail -n 1 $(BUILD)/unaligned_stores.log
 	@touch $@
-$(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage port/3ds/turok.rsf
+$(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage water-pack-stage port/3ds/turok.rsf
 	$(MAKEROM) -f cia -target t -exefslogo -elf $(OUTPUT).elf -rsf port/3ds/turok.rsf \
 		-icon $(CIA_DIR)/icon.smdh -banner $(CIA_DIR)/banner.bnr -o $@ \
 		-major $(CIA_TITLE_MAJOR) -minor 0 -micro $(CIA_TITLE_MICRO) \
@@ -525,7 +546,7 @@ native-only:
 
 # Self-contained HBL binary: the ELF + SMDH icon + the ROM bundled as RomFS (so the
 # .3dsx needs no SD-card ROM either), overwriting the plain dev .3dsx from `all`.
-release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage
+release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage water-pack-stage
 	@rm -f $(RELEASE_3DSX)
 	$(TDSXTOOL) $(OUTPUT).elf $(RELEASE_3DSX) --smdh=$(CIA_DIR)/icon.smdh --romfs=$(CIA_ROMFS)
 	@echo "[release] self-contained 3dsx (ROM bundled): $(RELEASE_3DSX)"
@@ -571,6 +592,8 @@ endif
 	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
 	@if [ -s $(CIA_ROMFS)/grass_masks.pak ]; then echo "[release] ground detail: baked masks in the RomFS ($$(du -h $(CIA_ROMFS)/grass_masks.pak | cut -f1))"; \
 	 else echo "[release] ground detail: no baked masks (no TUROK_GROUNDPACK=1)"; fi
+	@if [ -s $(CIA_ROMFS)/water_cubes.pak ]; then echo "[release] water reflection: 64x64 cubes in the RomFS ($$(du -h $(CIA_ROMFS)/water_cubes.pak | cut -f1))"; \
+	 else echo "[release] water reflection: no cubes, the screen copy alone (no TUROK_WATERPACK=1)"; fi
 	@echo
 	@echo "============================================================"
 	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO), raw $(CIA_TITLE_RAW); updater $(UPDATER_COMMIT))"
@@ -596,8 +619,9 @@ archive-upload:
 	@test $$(stat -c %s $(RELEASE_3DSX)) -gt 8000000 || { echo "[archive] FAIL: $(RELEASE_3DSX) is too small to have the ROM bundled"; exit 1; }
 	@# The iDDQD HD art is third-party: a personal build may carry it (TUROK_HD_SRC), a published one never does.
 	@test ! -e $(CIA_ROMFS)/hd_textures.pak || { echo "[archive] FAIL: this release carries hd_textures.pak (third-party iDDQD art, never redistributed); rebuild without TUROK_HD_SRC"; exit 1; }
-	@# n64_textures.pak and grass_masks.pak come from the ROM the release already bundles (nothing third-party): a
-	@# release may carry them, the owner decides with TUROK_N64PACK / TUROK_GROUNDPACK; no guard needed here.
+	@# n64_textures.pak, grass_masks.pak and water_cubes.pak come from the ROM the release already bundles (nothing
+	@# third-party): a release may carry them, the owner decides with TUROK_N64PACK / TUROK_GROUNDPACK /
+	@# TUROK_WATERPACK; no guard needed here.
 	@test -x "$(IA)" || { echo "[archive] ERROR: ia CLI not found at $(IA) (override with IA=<path>)"; exit 1; }
 	@test -s $(BUILD)/release.version || { echo "[archive] FAIL: no $(BUILD)/release.version - run 'make release' first"; exit 1; }
 	@python3 tools/cia_title_version.py --expect-tid $(CIA_TITLE_ID) \

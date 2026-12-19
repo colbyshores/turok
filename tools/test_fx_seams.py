@@ -31,8 +31,8 @@ def ok(c, what):
 # --- source scan: every effect entry point in the stage/replay path sits behind its toggle ---
 water_calls = re.findall(r"^.*turok_fx_water_stage\(.*$", stage, re.M)
 water_calls = [l for l in water_calls if "static void" not in l]
-ok(len(water_calls) == 2 and all("if (g_cfg_fx_water && turok_fx_water_cand(" in l for l in water_calls),
-   "both mesh stage paths call the water classifier only under fx_water")
+ok(len(water_calls) == 2 and all("if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(" in l for l in water_calls),
+   "both mesh stage paths call the water classifier only under fx_water / fx_water_warp")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER)" in stage,
    "replay reaches the water side table only for a flagged record")
 for fn in re.findall(r"^.*turok_fx_(?:gather|shadow)\w*\(.*$", stage, re.M):
@@ -50,12 +50,18 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_sunlight;
-int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_grass;
-/* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py; the grass (09_fxgrass.inc)
- * tools/test_fx_grass.py */
+int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_water_warp, g_cfg_fx_grass;
+/* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
 static void turok_fx_heat_stage(void) {}
 static void turok_fx_heat_end_frame(void) {}
+/* the grass (09_fxgrass.inc): tools/test_fx_grass.py */
 static void turok_fx_grass_end_frame(void) {}
+/* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */
+static void turok_fx_wrefl_stage(void) {}
+static void turok_fx_wrefl_end_frame(void) {}
+static void turok_fx_wbake_stage(void) {}
+static void turok_fx_water_level(int l) { (void) l; }
+static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
@@ -251,9 +257,9 @@ int main(void) {
     ok(g_cfg_fx_water == 1 && g_cfg_fx_rays == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
        && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + water 1 + rays 1, heat 2, sunlight 1, grass 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
-    ok(g_cfg_fx_water == 1 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
-       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2,
-       "high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX, grass 2)");
+    ok(g_cfg_fx_water == 2 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
+       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2 && g_cfg_fx_water_warp == 1,
+       "high = every effect at its top level (water 2, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);

@@ -62,7 +62,10 @@ static inline int32_t turok_fx_f2i(float f)
 #define TURFX_LE(a, b) (turok_fx_fkey(a) <= turok_fx_fkey(b))
 
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
-extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces */
+extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
+extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
+extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
+extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant arm, 0 = the shipped one (turok_fx_water_variant) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
@@ -73,6 +76,7 @@ extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and emb
 extern int g_cfg_fx_heat_force; /* DEV (turok.dev.cfg): take the scene copy every frame, draw nothing (cost arm H0) */
 extern int g_cfg_fx_grass;     /* 0 off, 1 low: 2 shells near the eye, 2 high: 4 shells, a wider range, wind (seam 7) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
+int  turok_fx_water_warp_max(void);   /* the top fx_water_warp level this platform draws: 2 (glints) on PC, 1 on the 3DS */
 /* The EFFECTS preset row: derived from the rows above, never stored (turok.cfg keeps the rows, the single
  * source of truth). off = everything 0; low = shadows + heat 1; medium = low + water + rays 1 + heat 2 +
  * sunlight 1; high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX). Any other combination reads
@@ -129,6 +133,43 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
 #define TURFX_WATER_STRENGTH 0.85f   /* the reflection weight at grazing angles */
 #define TURFX_WATER_FRESNEL0 0.12f   /* the weight looking straight down */
 #define TURFX_WATER_TMAX     12.0f   /* clamp of the ray parameter near the horizon */
+
+/* ---- seam 2b: the water reflects the scene (fx_water 2, port/src/common/09_fxwater.inc) ----
+ * A water draw at fx_water 2 is drawn plainly; the reflection is a second draw of the same surface (tessellated
+ * where its triangles are large), staged at the overlay point with TGFX_MF_WREFL and TGFX_RM_FX_BLEND, which
+ * blends the reflection over the water by a Fresnel weight and keeps the framebuffer's alpha. The reflected
+ * ray of every vertex is run to a box standing on the water body (the proxy of its shore) and the hit point H
+ * is what the variants sample:
+ *   A  the scene copy (seam 6) at H's own screen position (screen-space planar reflection, dynamic)
+ *   C  a cube map of the body baked at build time, looked up toward H from its capture point (static)
+ *   CA C where A has no picture (off screen), A elsewhere
+ * The sky plane (fx_water 1's term) is the fallback where a variant has nothing. */
+enum { TURFX_WVAR_A = 1, TURFX_WVAR_C = 2, TURFX_WVAR_CA = 3 };
+#define TURFX_WVAR_SHIP TURFX_WVAR_CA
+int turok_fx_water_variant(void);   /* fx_water_var (a dev arm), or the shipped variant when it is 0 */
+typedef struct {
+    const TurokFxWaterDraw *w;  /* the water draw's object->world rows and world projection */
+    float box[4];               /* the proxy box of the body: x0, z0, x1, z1 (world) */
+    float plane[4];             /* water y, box top y, ripple amplitude, ripple phase (periods) */
+    float cap[4];               /* the cube's capture point xyz, w = 1 when a cube is bound (else the sky) */
+    float warp[4];              /* refraction amplitude (0 = no warp), reflection kind (0 none, 1 sky, 2 scene),
+                                 * glint gain, the second ripple phase */
+    float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
+    float wfade[4];             /* the warp's near field: amplitude x clamp((R - |eye - W|) * k), (R * k, k, R, 0) */
+    int   var;                  /* TURFX_WVAR_* */
+    int   cube;                 /* the backend cube handle (tgfx_fx_cube_create), 0 = none */
+} TurokFxWreflDraw;
+extern const TurokFxWreflDraw *g_turok_fx_wrefl_cur;   /* valid for one TGFX_MF_WREFL draw at replay */
+/* Backend: a cube map from six ETC1A4 mip chains (the pack's layout: faces +X -X +Y -Y +Z -Z, each n x n down to
+ * `levels` levels, PICA tiled, the face's t = 1 row first); returns a handle > 0, 0 on failure. Cold (level load). */
+int  tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]);
+void tgfx_fx_cube_release(int cube);
+/* Backend: a mesh's own vertices and indices (read-only, valid while the handle lives); 0 when unknown. */
+int  tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
+/* Game side (sun.c), read-only like turok_fx_game_lava: the REGFLAG_HASWATER regions of the loaded collision, the
+ * region set's water elevation per triangle and pools (regions joined across shared edges at one elevation). Returns
+ * the triangle count (<= max), -1 when the collision is not loaded; with tri NULL only the signature is computed. */
+int  turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig);
 
 /* ---- seam 3: the per-frame source list ---- */
 enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: a reserved consumer */
@@ -254,7 +295,7 @@ TGfxTex turok_fx_grass_ramp_tex(void);
 /* Game side (sun.c), read-only: the water regions of the loaded collision, peeked (no cart-cache age or LRU move):
  * per region its world xz box (minx, maxx, minz, maxz) and the water surface height. Returns the count written
  * (capped at `max`), -1 when the collision is not loaded; `sig` as turok_fx_game_lava. */
-int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig);
+int turok_fx_game_water_boxes(float *box, float *elev, int max, uint32_t *sig);
 
 #ifdef __cplusplus
 }
