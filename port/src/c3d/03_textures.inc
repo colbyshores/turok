@@ -419,6 +419,21 @@ TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
     return r;
 }
 /* A true answer is a use: the texture loader asks this, then draws with the handle without a create. */
+int tgfx_tex_update(TGfxTex h, const void *texels) {
+    const int i = (int) h - 1;
+    C3dTex *t;
+    if (i < 0 || i >= s_ntex || !texels) return 0;
+    t = &s_textures[i];
+    if (!t->used || !t->ok || t->perm_fail || t->fmt != (int) TGFX_TF_RGBA32) return 0;
+    if (t->w == t->pw && t->h == t->ph)
+        c3d_tile_rgba8_exact((const uint32_t *) texels, (uint32_t *) t->tex.data, (uint32_t) t->w, (uint32_t) t->h);
+    else
+        c3d_tile_rgba8((const uint32_t *) texels, (uint32_t *) t->tex.data, (uint32_t) t->w, (uint32_t) t->h,
+                       (uint32_t) t->pw, (uint32_t) t->ph);
+    C3D_TexFlush(&t->tex);
+    return 1;
+}
+
 int tgfx_tex_alive(TGfxTex h) {
     int i = (int) h - 1;
     if (i < 0 || i >= s_ntex || !s_textures[i].used) return 0;

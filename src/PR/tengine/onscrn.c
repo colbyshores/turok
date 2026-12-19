@@ -3799,8 +3799,8 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
  * clear of the health and ammo (bottom left, the ammo ends near x 150), lives (top left), tokens and run/walk
  * (top right) and the air and boss bars (top centre). Not drawn while the game is paused (the menus sit there).
  *
- * ONE draw: the text is rasterised on the CPU into one RGBA32 texture when it changes (twice a second) and
- * staged as a single unscaled, point-sampled quad, so each glyph texel lands on one pixel of the 3DS top
+ * ONE draw: the text is rasterised on the CPU into one RGBA32 texture, rewritten in place when the text changes
+ * (twice a second, tgfx_tex_update), and staged as a single unscaled, point-sampled quad, so each glyph texel lands on one pixel of the 3DS top
  * screen. Drawn glyph by glyph it was 80+ extra 2-D draws a frame (measured on the host: 374 -> 456 at warp
  * 2000), several milliseconds on an Old 3DS, which would have skewed the very numbers it shows.
  * Called once per drawn frame while the readout is on; it also hands the game's warp id and pause state to
@@ -3839,11 +3839,12 @@ static void perf_raster(void)
 		for (li = 0; li < 3; li++)
 		{
 			const char *line = turok_perf_line(li) ;
+			const int off = pass ? 0 : 1 ;		/* the shadow sits one pixel down and right */
 			int len, x0 ;
 			if (!line) continue ;
 			len = (int) strlen(line) ;
-			x0 = PERF_TEX_W - 1 - 8 * len - 8 ;
-			if (x0 < 0) x0 = 0 ;
+			if (len > (PERF_TEX_W - 10) / 8) len = (PERF_TEX_W - 10) / 8 ;
+			x0 = PERF_TEX_W - 1 - 8 * len - 8 + off ;		/* >= 1, and a glyph's 8 ink columns end inside */
 			for (k = 0; k < len; k++)
 			{
 				const int g = perf_glyph(line[k]) ;
@@ -3851,27 +3852,28 @@ static void perf_raster(void)
 				if (!g) continue ;
 				src = &SmallFont[g * 64] ;
 				for (gy = 0; gy < 8; gy++)
-					for (gx = 0; gx < 8; gx++)		/* the 16x8 cell's ink is in columns 0..7 */
+				{
+					const UINT8 *row = src + gy * 8 ;
+					uint8_t *d = &s_perf_pix[((li * PERF_READOUT_STEP + gy + off) * PERF_TEX_W + x0 + 8 * k) * 4] ;
+					const int w = 255 - gy * 6 ;
+					if (!(row[0] | row[1] | row[2] | row[3]))
+						continue ;					/* an empty row (most of them) */
+					for (gx = 0; gx < 8; gx++, d += 4)	/* the 16x8 cell's ink is in columns 0..7 */
 					{
-						const int nib = (gx & 1) ? (src[gy * 8 + (gx >> 1)] & 0x0f) : (src[gy * 8 + (gx >> 1)] >> 4) ;
-						const int px = x0 + 8 * k + gx + (pass ? 0 : 1) ;
-						const int py = li * PERF_READOUT_STEP + gy + (pass ? 0 : 1) ;
-						uint8_t *d ;
-						int a ;
-						if (!nib || px >= PERF_TEX_W || py >= PERF_TEX_H) continue ;
-						d = &s_perf_pix[(py * PERF_TEX_W + px) * 4] ;
-						a = nib * 17 ;
-						if (pass == 0)
+						const int nib = (gx & 1) ? (row[gx >> 1] & 0x0f) : (row[gx >> 1] >> 4) ;
+						const int a = nib * 17 ;
+						if (!nib) continue ;
+						if (!pass)
 						{	/* shadow: black */
 							if (a > d[3]) { d[0] = d[1] = d[2] = 0 ; d[3] = (uint8_t) a ; }
 						}
 						else
 						{	/* glyph over the shadow */
-							const int w = 255 - gy * 6 ;
 							d[0] = d[1] = d[2] = (uint8_t) ((w * a + d[0] * (255 - a)) / 255) ;
 							if (a > d[3]) d[3] = (uint8_t) a ;
 						}
 					}
+				}
 			}
 		}
 }
@@ -3885,18 +3887,17 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 		return ;
 	if (serial != s_perf_serial || s_perf_tex == TGFX_NULL)
 	{
-		uint64_t h = 1469598103934665603ULL ;
-		int li ;
-		const char *c ;
 		turok_perf_self(0) ;
 		perf_raster() ;
-		for (li = 0; li < 3; li++)		/* the content key: the three strings */
-			for (c = turok_perf_line(li); c && *c; c++) h = (h ^ (uint8_t) *c) * 1099511628211ULL ;
-		h ^= 0x7065726672656164ULL ;	/* "perfread": apart from every other texture's key */
-		tgfx_owner_release(&s_perf_tex) ;	/* the old text: freed at the end of the frame */
-		tgfx_owner_begin(&s_perf_tex) ;
-		s_perf_tex = tgfx_tex_create(PERF_TEX_W, PERF_TEX_H, TGFX_TF_RGBA32, s_perf_pix, h) ;
-		tgfx_owner_end() ;
+		/* One texture for the session, rewritten in place; created again only if it lost its image. */
+		if (s_perf_tex == TGFX_NULL || !tgfx_tex_update(s_perf_tex, s_perf_pix))
+		{
+			tgfx_owner_release(&s_perf_tex) ;	/* a dead handle: freed at the end of the frame */
+			tgfx_owner_begin(&s_perf_tex) ;
+			s_perf_tex = tgfx_tex_create(PERF_TEX_W, PERF_TEX_H, TGFX_TF_RGBA32, s_perf_pix,
+										 0x7065726672656164ULL) ;	/* "perfread": its own key */
+			tgfx_owner_end() ;
+		}
 		turok_perf_self(1) ;
 		s_perf_serial = serial ;
 	}
