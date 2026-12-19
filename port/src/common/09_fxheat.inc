@@ -123,6 +123,9 @@ enum { FXH_CURT = 0, FXH_ALL = 1 };
  * phase speeds (periods per second) of every wave and noise scroll. */
 static const float s_fxh_bwave[2][3] = { { -0.0031f, 0.0143f, 0.0057f }, { 0.0061f, 0.0110f, 0.0023f } };
 #define FXH_AMP       0.024f                 /* the volume's displacement, screen heights (the curtains') */
+#define FXH_GRADE_G   236                    /* high: the warm grade (green, blue of the copy's multiplier) */
+#define FXH_GRADE_B   214
+#define FXH_GRADE_FOG 0.25f                  /* the grade is full from this much fog fade above the cut */
 #define FXH_SHEET_W   0.667f                 /* the sheets move 2/3 as far (the prototype's 0.016 vs 0.024) */
 typedef struct {
     TGfxMesh mesh;
@@ -541,7 +544,7 @@ static __attribute__((noinline)) void fxh_material(TGfxMaterial *m, TGfxDrawStat
     m->key.render  = (uint16_t) TGFX_RM_FX_BLEND;            /* SRC_ALPHA / 1-SRC_ALPHA, dst alpha kept, depth test */
     m->key.flags   = TGFX_MF_HEAT;
     m->prim[0] = m->prim[1] = m->prim[2] = m->prim[3] = 255;
-    if (g_cfg_fx_heat >= 3) { m->prim[1] = 236; m->prim[2] = 214; }   /* high: the volume's warm grade (one constant) */
+    if (g_cfg_fx_heat >= 3) { m->prim[1] = FXH_GRADE_G; m->prim[2] = FXH_GRADE_B; }   /* high: the volume's warm grade */
     m->env[0] = m->env[1] = m->env[2] = m->env[3] = 255;
     m->tex_scale_s = m->tex_scale_t = 1.0f;
     *st = *tgfx_drawstate_get_frame();
@@ -650,6 +653,7 @@ static unsigned s_fxh_plumes, s_fxh_trails, s_fxh_culled;
  * where it reaches c: x_cull = x0 + (X1 - x0) c, and the ramp then runs from x_cull. Recomputed only when the
  * target size changes (an integer compare); per patch the test stays one integer-key compare. */
 static float s_fxh_hcull = 1.0f, s_fxh_wcull = 1.0f, s_fxh_fcull = 1.0f, s_fxh_lcull = 1.0f, s_fxh_lfcull = 1.0f;
+static float s_fxh_vfcull = 0.03f;   /* the volume's fog cut: its full displacement moves half a target pixel */
 static int   s_fxh_res_w, s_fxh_res_h;
 static __attribute__((noinline)) void fxh_cull_ranges(void)
 {
@@ -674,6 +678,10 @@ static __attribute__((noinline)) void fxh_cull_ranges(void)
     c = FXH_CULL_PX * 256.0f / ((float) FXH_LAVA_Q * px);
     s_fxh_lcull = FXH_LAVA_HFULL * c;
     s_fxh_lfcull = c;
+    /* the volume: FXH_AMP screen heights up, 0.21 of it sideways */
+    px = FXH_AMP * fh;
+    if (TURFX_LT(px, 0.21f * FXH_AMP * fw)) px = 0.21f * FXH_AMP * fw;
+    s_fxh_vfcull = FXH_CULL_PX / px;
 }
 static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
 {
@@ -861,8 +869,10 @@ static __attribute__((noinline)) void fxh_frustum(void)
     s_fxh_sw = sqrtf(P[3] * P[3] + P[7] * P[7] + P[11] * P[11]);
 }
 
-/* Is a chunk in view (its bounding sphere against the planes) and not fogged out? Grows the x extent. */
-static __attribute__((noinline)) int fxh_chunk_visible(const FxhChunk *c, const float fog[2], float xr[2])
+/* Is a chunk in view (its bounding sphere against the planes) and not fogged out? Grows the x extent; *fade =
+ * the fog fade at the nearest clip w the sphere reaches (1 when it reaches the eye). The fog cut is the half-pixel
+ * one: the shader scales the displacement by the same fade, so the step at the cut is under FXH_CULL_PX. */
+static __attribute__((noinline)) int fxh_chunk_visible(const FxhChunk *c, const float fog[2], float xr[2], float *fade)
 {
     float q[4], wn;
     int i;
@@ -871,8 +881,9 @@ static __attribute__((noinline)) int fxh_chunk_visible(const FxhChunk *c, const 
             return 0;
     fxh_clip(g_turok_fx.proj, c->ctr, q);
     wn = q[3] - c->rad * s_fxh_sw;                                    /* the nearest clip w the sphere reaches */
-    if (TURFX_LE(wn, 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; return 1; }
-    if (TURFX_LT(wn * fog[0] + fog[1], 0.03f)) return 0;               /* fogged out */
+    if (TURFX_LE(wn, 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; *fade = 1.0f; return 1; }
+    *fade = wn * fog[0] + fog[1];
+    if (TURFX_LT(*fade, s_fxh_vfcull)) return 0;                      /* fogged under half a pixel */
     { const float iw = 1.0f / wn, x = q[0] * iw, r = c->rad * s_fxh_sx * iw;
       if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
       if (TURFX_LT(xr[1], x + r)) xr[1] = x + r; }
@@ -887,6 +898,7 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     TurokFxHeatDraw h;
     float xr[2] = { 2.0f, -2.0f }, fog[2], mp[16], ph_b0 = 0.0f, ph_b1 = 0.0f, ph_bn = 0.0f;
     int vis[FXH_VIS_MAX], nvis = 0, nav = 0, i, j, hot = 0;
+    float vfade[FXH_VIS_MAX];
     const int want = g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT;
     /* Idle: no heat source staged this frame and no lava pool seen lately. One scan of the source list; the
      * collision signature is polled every 32nd frame so a level change still releases the old volume. */
@@ -918,7 +930,7 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
                 if (!s_fxh_molten[c->pool]) continue;
                 if (!s_fxh_seen[c->pool] || s_fxh_frame + 1u - s_fxh_seen[c->pool] > FXH_SEEN_FRAMES) continue;
                 if (c->kind != want) continue;
-                if (fxh_chunk_visible(c, fog, xr)) vis[nvis++] = i;
+                if (fxh_chunk_visible(c, fog, xr, &vfade[nvis])) vis[nvis++] = i;
             }
         }
     }
@@ -946,6 +958,17 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         h.wave[0][3] = ph_b0 + c->ph[0];                                 /* the time's phase + the origin's */
         h.wave[1][3] = ph_b1 + c->ph[1];
         h.disp[0] = FXH_AMP; h.disp[1] = 0.0f; h.disp[2] = 0.0f; h.disp[3] = 0.21f * FXH_AMP;
+        /* high: the warm grade fades out with the fog toward the cut (full from FXH_GRADE_FOG above it), so a
+         * fogged chunk leaving at the cut takes no visible grade with it */
+        if (g_cfg_fx_heat >= 3) {
+            float g = (vfade[j] - s_fxh_vfcull) * (1.0f / FXH_GRADE_FOG);
+            int g8;
+            if (TURFX_LT(1.0f, g)) g = 1.0f;
+            g8 = turok_fx_f2i(g * 256.0f);
+            if (g8 < 0) g8 = 0;
+            m.prim[1] = (uint8_t) (255 - (((255 - FXH_GRADE_G) * g8) >> 8));
+            m.prim[2] = (uint8_t) (255 - (((255 - FXH_GRADE_B) * g8) >> 8));
+        }
         h.ramp[0] = 1.0f / 260.0f; h.ramp[1] = -40.0f / 260.0f;          /* small near the eye, full past 300 */
         h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
         h.noise[0] = h.noise[1] = 1.0f / 256.0f;
