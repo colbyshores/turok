@@ -11,6 +11,7 @@
 #include "gfx_window_manager_api.h"
 #include "gfx_screen_config.h"
 #include "turok_binds.h"      /* PC-only rebindable key/mouse tokens + capture seam (defined in config.c) */
+#include "turok_perf.h"   /* the frame readout's wait hooks */
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
 
 static SDL_Window* wnd;
@@ -846,10 +847,12 @@ static void apply_framecap30(void) {
 
 static void gfx_sdl_swap_buffers_begin(void) {
     apply_framecap30();
+    TUROK_PERF_WAIT_BEGIN();   // the frame readout: pacing and the vsync wait in the swap are not CPU time
     if (target_fps) {
         sync_framerate_with_timer();
     }
     SDL_GL_SwapWindow(wnd);
+    TUROK_PERF_WAIT_END();
 }
 
 static void gfx_sdl_swap_buffers_end(void) {

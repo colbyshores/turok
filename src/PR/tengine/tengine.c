@@ -1598,6 +1598,13 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 											x, (SCREEN_HT/2) - (Grid->m_Height/2)) ;
 	}
 
+#ifdef PLATFORM_PORT
+	/* the frame readout (turok.cfg perf_readout), under the menus */
+	{	extern int g_turok_perf_on ;
+		if (g_turok_perf_on)
+			COnScreen__DrawPerfReadout(&pThis->m_pDLP, pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
+	}
+#endif
 	// draw all menu screens last, over everything else
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;

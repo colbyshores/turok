@@ -19,6 +19,7 @@
 #include "turok_hwinstr.h"
 #include "turok_dev.h"
 #include "turok_realstep.h"
+#include "turok_perf.h"   /* the frame readout's wait hooks */
 /* note: no <string.h> — glibc's <strings.h> bcopy/bzero conflict with libultra's
  * os_libc.h declarations. Use __builtin_mem* (no header, no conflict). */
 #define memset __builtin_memset
@@ -122,9 +123,22 @@ static void port_mono(struct timespec *ts) { clock_gettime(CLOCK_MONOTONIC, ts);
  * reliably wired; elsewhere nanosleep. */
 #ifdef PLATFORM_3DS
 extern void svcSleepThread(long long ns);
-static void port_sleep_ns(long ns) { if (ns > 0) svcSleepThread((long long)ns); }
+static void port_sleep_ns(long ns)
+{
+    if (ns <= 0) return;
+    TUROK_PERF_WAIT_BEGIN();   /* the frame readout: a pacing sleep is not CPU time */
+    svcSleepThread((long long)ns);
+    TUROK_PERF_WAIT_END();
+}
 #else
-static void port_sleep_ns(long ns) { if (ns > 0) { struct timespec d = {0, ns}; nanosleep(&d, NULL); } }
+static void port_sleep_ns(long ns)
+{
+    struct timespec d = {0, ns};
+    if (ns <= 0) return;
+    TUROK_PERF_WAIT_BEGIN();   /* the frame readout: a pacing sleep is not CPU time */
+    nanosleep(&d, NULL);
+    TUROK_PERF_WAIT_END();
+}
 #endif
 
 /* Nanoseconds from `then` to `now`, in 64 bits. A 32-bit `long` (3DS and the -m32 host) holds only

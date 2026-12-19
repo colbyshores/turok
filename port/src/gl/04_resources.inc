@@ -100,6 +100,15 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
         return (TGfxTex)(id + 1);
     }
 }
+int tgfx_tex_update(TGfxTex h, const void *texels) {
+    const int i = (int) h - 1;
+    if (i < 0 || i >= s_ntex || !texels || !s_textures[i].used || s_textures[i].gone || s_textures[i].hd) return 0;
+    glBindTexture(GL_TEXTURE_2D, s_textures[i].tex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s_textures[i].w, s_textures[i].h, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    s_bound_valid = 0;   /* the bind above moved GL's binding under the material de-dup */
+    return 1;
+}
 /* Drop a texture's image (the HD option switch, an HD image replacing an N64 one). The slot, handle, hash and
  * owners stay; tgfx_tex_alive turns false, so every cache that kept the handle takes its slow path and the
  * texture loader's next create re-uploads into the same slot. */

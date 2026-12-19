@@ -66,6 +66,30 @@ static inline void c3d_tile_rgba8(const uint32_t *src, uint32_t *dst,
         }
 }
 
+/* c3d_tile_rgba8 for a source that already has the padded size (w == pw, h == ph, both multiples of 8): no
+ * clamping, and the in-tile position comes from a 64-entry table built from the same order. The frame readout
+ * rewrites its 256x32 text texture with it twice a second (tgfx_tex_update); tools/test_perfstats.c checks it
+ * against c3d_tile_rgba8. */
+static inline void c3d_tile_rgba8_exact(const uint32_t *src, uint32_t *dst, uint32_t w, uint32_t h)
+{
+    uint8_t pos[64];
+    uint32_t tx, ty;
+    int i;
+    for (i = 0; i < 64; i++) {
+        const int x2 = i & 7, y2 = i >> 3;
+        pos[i] = (uint8_t) (c3d_tile_order[(x2 & 3) + ((y2 & 3) << 2)] + ((x2 >> 2) << 4) + ((y2 >> 2) << 5));
+    }
+    for (ty = 0; ty < h; ty += 8)
+        for (tx = 0; tx < w; tx += 8, dst += 64) {
+            const uint32_t *row = src + ty * w + tx;
+            const uint8_t *p = pos;
+            uint32_t y2, x2;
+            for (y2 = 0; y2 < 8; y2++, row += w, p += 8)
+                for (x2 = 0; x2 < 8; x2++)
+                    dst[p[x2]] = c3d_rgba_to_abgr(row[x2]);
+        }
+}
+
 /* The inverse, used by the backend's self-tests and the texel probe. A tile order
  * that cannot be undone is unverifiable, and a permutation that is not a bijection silently
  * drops/repeats texels (a checkerboard tint that reads as "the art is wrong", days later). */
