@@ -11,8 +11,13 @@ Classes guarded:
   * off == absent    - every heat call site is gated by fx_heat; with fx_heat 0 the overlay point stages nothing.
   * only with heat   - no heat source and no lava in view: no copy, no draw. A source: exactly one copy, staged
                        BEFORE the heat draws, once per frame.
-  * census           - the heat table names the DESIGN rows (946/947 lava, 988/913 torches) and nothing else; a
-                       lava row also tags the pool evidence; the tags never reach a backend (stripped at stage).
+  * census           - the heat table names the census rows (946/947 lava; the torch, fire and energy-shot particle
+                       types) and nothing else: the walkers' dust (0x400b on 913, the first table's "torch") is not
+                       heat; a lava row also tags the pool evidence; the tags never reach a backend (stripped at
+                       stage).
+  * the patch shapes - a torch's plume covers the flame and rises well above it, wider than the flame, opaque with
+                       a tapered displacement, clamped on screen, gone when tiny; lava's own displacement is
+                       unchanged (its weight scale x the batch's).
   * the volume       - a damage floor (no lava material) builds nothing until a lava emitter is seen over it; a
                        molten pool builds curtains at medium and the combined mesh at high; chunks are drawn only
                        while lava emitters are staged over the pool (no per-section work); a tier change releases the other mesh set; a level
@@ -59,6 +64,8 @@ fxs = fx.read_text()
 ok("if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
 part = (repo / "src/PR/tengine/particle.c").read_text()
 ok("if (g_cfg_fx_heat && pThis->m_pEffect)" in part, "the particle tag is asked only under fx_heat")
+ok("turok_fx_heat_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet," in part
+   and "(int) pThis->ah.ih.m_nObjType)" in part, "the particle hook passes the particle type")
 # --- the PICA transport: once per eye ---
 ok("if (cmd->sceneCopy) {" in c3d and "sceneCopyExec(cmd);" in c3d, "the PICA replay executes the copy cmd at its position")
 m = re.search(r"if \(sCopyInList\) \{(.*?)\}\s*GX_ProcessCommandList\(sEyeList, eyeWords \* 4, 0\);", c3d, re.S)
@@ -107,8 +114,10 @@ static char s_log[256]; static int s_logn; static uint32_t s_idx;
 static float s_copy_x[2];
 static int s_fxh_npool;   /* declared by the stage slice (07) in the real TU */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_log[s_logn++] = 'C'; s_copy_x[0] = x0; s_copy_x[1] = x1; return ++s_idx; }
+static TGfxVtxDyn s_dv[1024]; static int s_dvn;
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)prim;(void)st;(void)mp;
+                                      const TGfxDrawState *st, const float *mp) { (void)prim;(void)st;(void)mp;
+  if (nv <= 1024) { memcpy(s_dv, v, sizeof(TGfxVtxDyn) * (size_t) nv); s_dvn = nv; }
   s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'D' : 'o'; return ++s_idx; }
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
   (void)m;(void)st;(void)mp; s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
@@ -142,13 +151,19 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; }
-static void lava_flame(float x, float y, float z) {   /* one tagged lava-flame billboard, staged like particle.c */
+static void billboard(uint32_t fl, int ts, int type, const float *vel, float x, float y, float z, float h) {   /* one billboard, staged like particle.c */
   TGfxMaterial pm; TGfxVtxDyn q[6]; int i;
   memset(&pm, 0, sizeof pm); pm.key.render = TGFX_RM_ZB_CLD_SURF; pm.key.combine = TGFX_CC_PSEUDOCOLOR_PRIMALPHA;
   pm.prim[0] = 253; pm.prim[1] = 236; pm.prim[2] = 140; pm.prim[3] = 200;
-  pm.key.flags = turok_fx_heat_particle(0x4000u, 946);
-  for (i = 0; i < 6; i++) { q[i].x = x + ((i == 1 || i == 2 || i == 4) ? 20.0f : -20.0f); q[i].y = y + ((i >= 2 && i != 3) ? 20.0f : -20.0f); q[i].z = z; }
+  pm.key.flags = turok_fx_heat_particle(fl, ts, type); (void) vel;
+  for (i = 0; i < 6; i++) { q[i].x = x + ((i == 1 || i == 2 || i == 4) ? h : -h); q[i].y = y + ((i >= 2 && i != 3) ? h : -h); q[i].z = z; }
   turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
+static void lava_flame(float x, float y, float z) { billboard(0x4000u, 946, 151, NULL, x, y, z, 20.0f); }
+static void torch(float x, float y, float z, float h) { billboard(0x408au, 988, 286, NULL, x, y, z, h); }
+/* the staged patch draw's vertex extents and its largest displacement weight */
+static float dv_min(int c) { float m = 1e30f; int i; for (i = 0; i < s_dvn; i++) { const float v = c == 0 ? s_dv[i].x : c == 1 ? s_dv[i].y : s_dv[i].z; if (v < m) m = v; } return m; }
+static float dv_max(int c) { float m = -1e30f; int i; for (i = 0; i < s_dvn; i++) { const float v = c == 0 ? s_dv[i].x : c == 1 ? s_dv[i].y : s_dv[i].z; if (v > m) m = v; } return m; }
+static int dv_wmax(void) { int m = 0, i; for (i = 0; i < s_dvn; i++) if (s_dv[i].rgba[0] > m) m = s_dv[i].rgba[0]; return m; }
 int main(void) {
   int k;
   memset(s_nmtx_stack, 0, sizeof s_nmtx_stack); for (k = 0; k < 4; k++) s_nmtx_stack[0][k * 5] = 1.0f;
@@ -156,13 +171,17 @@ int main(void) {
   memset(s_nmtx_proj, 0, sizeof s_nmtx_proj);
   s_nmtx_proj[0] = 1.0f; s_nmtx_proj[5] = 1.0f; s_nmtx_proj[13] = -100.0f; s_nmtx_proj[11] = 1.0f; s_nmtx_proj[10] = 1.0f; s_nmtx_proj[14] = -2.0f;
   /* ---- the census table ---- */
-  ok(turok_fx_heat_particle(0x4000u, 946) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
-     && turok_fx_heat_particle(0x1004000u, 946) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
-     && turok_fx_heat_particle(0x5008u, 947) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA), "lava flame licks and splats (946, 947) are lava heat sources");
-  ok(turok_fx_heat_particle(0x408au, 988) == TGFX_MF_HEATSRC && turok_fx_heat_particle(0x400bu, 913) == TGFX_MF_HEATSRC,
-     "pillar torches (988, 913) are heat sources, not lava");
-  ok(!turok_fx_heat_particle(0x4002u, 905) && !turok_fx_heat_particle(0x4000u, 947) && !turok_fx_heat_particle(0x25021u, 968),
-     "sparkles, a wrong set, and the (unverified) laser rows are not");
+  { const float v[3] = { 3840.0f, 0.0f, 0.0f };
+    ok(turok_fx_heat_particle(0x4000u, 946, 151) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
+       && turok_fx_heat_particle(0x1004000u, 946, 144) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
+       && turok_fx_heat_particle(0x5008u, 947, 145) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA), "lava flame licks and splats (946, 947) are lava heat sources");
+    ok(turok_fx_heat_particle(0x408au, 988, 285) == TGFX_MF_HEATSRC && turok_fx_heat_particle(0x408au, 988, 286) == TGFX_MF_HEATSRC
+       && turok_fx_heat_particle(0x4000u, 919, 191) == TGFX_MF_HEATSRC, "torches (285, 286) and fire niches (191) are heat sources, not lava");
+    ok(!turok_fx_heat_particle(0x400bu, 913, 28) && !turok_fx_heat_particle(0x400bu, 913, 29),
+       "the walkers' dust (0x400b on 913, types 28/29: the first table's 'torch flame') is NOT heat");
+    ok(!turok_fx_heat_particle(0x4000u, 919, 291) && !turok_fx_heat_particle(0x4002u, 905, 271) && !turok_fx_heat_particle(0x4000u, 947, 0),
+       "the title flames, sparkles and a wrong set are not");
+    (void) v; }
   /* ---- off == absent ---- */
   g_cfg_fx_heat = 0; frame(); turok_fx_stage_overlays();
   ok(s_logn == 0 && s_tex_made == 0, "fx_heat 0: the overlay point stages nothing, makes nothing");
@@ -217,6 +236,26 @@ int main(void) {
   s_lava_loaded = 0; for (k = 0; k < 32; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }
   turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
   ok(s_fxh_state == 0 && s_fxh_nck == 0 && s_mesh_live == 0, "no collision: the volume is gone and every mesh released");
+  /* ---- the patch shapes (tier 1, nothing else on screen) ---- */
+  g_cfg_fx_heat = 1; s_lava_loaded = 1;
+  { float r, top, bot, wid;
+    s_fxh_plumes = 0; turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 1000.0f, 60.0f); turok_fx_stage_overlays();
+    r = s_fx_src[0].radius; top = dv_max(1) - 100.0f; bot = 100.0f - dv_min(1); wid = dv_max(0) - dv_min(0);
+    ok(!strcmp(s_log, "CD") && s_fxh_plumes == 1, "a torch: one copy, one patch draw (its plume)");
+    ok(top > 2.5f * r && bot > 0.5f * r && bot < r && wid > 1.6f * r,
+       "the plume covers the flame and rises > 2.5 r above it, wider than the flame");
+    { int i, a0 = 1, edge0 = 1; for (i = 0; i < s_dvn; i++) { if (s_dv[i].rgba[3] != 255) a0 = 0;
+        if ((s_dv[i].y > dv_max(1) - 0.5f || s_dv[i].y < dv_min(1) + 0.5f || s_dv[i].x > dv_max(0) - 0.5f || s_dv[i].x < dv_min(0) + 0.5f) && s_dv[i].rgba[0]) edge0 = 0; }
+      ok(a0 && edge0 && dv_wmax() > 200, "opaque, the displacement 0 on the border (no seam) and full inside"); }
+    turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 150.0f, 60.0f); turok_fx_stage_overlays();
+    { const float h = (dv_max(1) - dv_min(1)) / (150.0f - s_fx_src[0].radius);   /* NDC height at the patch's own w */
+      ok(h <= FXH_PLUME_HMAX * 1.01f && h > FXH_PLUME_HMAX * 0.99f, "a near torch: the plume is clamped on screen (no full-screen smear)"); }
+    turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 20000.0f, 60.0f); turok_fx_stage_overlays();
+    ok(s_logn == 0, "a far torch (a speck): no plume, no copy"); }
+  /* lava keeps its first-ship displacement: its weight scale x the batch's = 0.012 at full weight */
+  turok_fx_end_frame(); frame(); for (k = 0; k < 4; k++) lava_flame(3.0f * k, -180.0f + 5.0f * k, 300.0f); turok_fx_stage_overlays();
+  { const float eff = s_fxh_draw[s_fxh_draw_n - 1].disp[1] * (float) dv_wmax() / 255.0f;
+    ok(eff > 0.0105f && eff < 0.0125f, "lava's own displacement is unchanged (the first ship's 0.012 at full weight)"); }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");
