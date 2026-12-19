@@ -649,9 +649,9 @@ BANNED_FLAGS = ("-ffast-math", "-Ofast", "-fsingle-precision-constant", "-funsaf
                 "-mfloat-abi=soft", "-mfloat-abi=softfp")
 
 
-def check_r10(root: Path, errors: list[str], notes: list[str]) -> None:
+def check_r10(root: Path, errors: list[str], notes: list[str], extra: list[str]) -> None:
     tmp = "/nonexistent/gates_vfp_r10"
-    out = subprocess.run(["make", "-s", "-f", "Makefile.3ds", "BUILD=" + tmp, "-n", tmp + "/turok.elf"],
+    out = subprocess.run(["make", "-s", "-B", "-f", "Makefile.3ds", "BUILD=" + tmp] + extra + ["-n", tmp + "/turok.elf"],
                          cwd=root, capture_output=True, text=True)
     lines = [ln for ln in out.stdout.splitlines() if re.search(r"arm-none-eabi-g(?:cc|\+\+)\s", ln)]
     if not lines:
@@ -733,6 +733,7 @@ def main(argv=None) -> int:
     ap.add_argument("--corpus", default=str(DEFAULT_CORPUS))
     ap.add_argument("--baseline", default=str(DEFAULT_BASELINE))
     ap.add_argument("--no-r10", action="store_true", help="skip the Makefile.3ds flag check (self-test trees)")
+    ap.add_argument("--r10-make-var", action="append", default=[], help="VAR=VALUE for the R10 make -n (self-test)")
     ap.add_argument("--today", help="YYYY-MM-DD (self-test)")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--burndown", action="store_true")
@@ -885,7 +886,7 @@ def main(argv=None) -> int:
 
     # ---- R10, R1
     if not a.no_r10:
-        check_r10(root, errors, notes)
+        check_r10(ROOT, errors, notes, a.r10_make_var)
     r1 = r1_screen(srcs, defs_by_file)
 
     # ---- report
