@@ -1323,6 +1323,11 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 						COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 				}
 			}
+#ifdef THREEDS_UPDATER
+			/* the 3DS self-updater found a newer build: one line above the menu saying where to take it */
+			{	extern void COptions__DrawUpdateHint(Gfx **ppDLP, float Alpha, int y) ;
+				COptions__DrawUpdateHint(ppDLP, pThis->m_Alpha, TITLE_Y - 14) ; }
+#endif
 		}
 		// GAME PAUSE
 		else
