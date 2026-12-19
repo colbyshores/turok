@@ -20,7 +20,17 @@ orientation and alpha rules):
      hardware (vault 30-architecture/patterns/pica200-nonsquare-etc1-mip-misread-cap-at-16.md);
   6. checked: level 0 decoded (pica_etc1.py), area-downscaled to the N64 size and compared with the N64
      original; it must stay within 2 dB of the mapping's own PSNR, capped at the 30 dB near-exact line
-     (catches orientation, crop and channel mistakes that a visual spot check would miss).
+     (catches orientation, crop and channel mistakes that a visual spot check would miss);
+  7. cut-out entries keep the cart texture's silhouette: the alpha-tested pixels ARE the object's outline, so an
+     HD cut-out is a replacement only if it covers the same shape. The agreement is the soft IoU of two coverage
+     maps at the HD level-0 size: the HD texels passing the runtime's alpha test, and the N64 original's opaque
+     texels magnified to that size; each averaged over cells of 1/8 of the short side, so a leaf edge moved by a
+     texel still agrees and a different framing does not. Both runtimes' cut-out rules are measured (PC TEX_EDGE
+     alpha > 0.19, 3DS foliage alpha > 0xC0) and the lower must reach SILHOUETTE_MIN. The iDDQD remaster redrew many foliage tiles for its own models (a mid-frond tile
+     became a whole frond with its tip, a leaf a branch); step 6 cannot see it, because its floor is relative to
+     the mapping's own PSNR (10 dB for a frond). On the cart's geometry such an image fills texels the original
+     left empty and empties texels it filled: set 1028's fern drew as a bowl
+     (run-data/hdtex_wrong_image_2026-12-19). A texture left out draws its N64 original, which is always right.
 
 Pack format (little-endian, both hosts are little-endian):
   header  36 B: char magic[8] "TRKHDPK1"; u32 version (1); u32 count; u32 index_off (36);
@@ -57,6 +67,25 @@ ENT = struct.Struct('<HBBHHBBBBIIII')
 TOP_MAX = 512
 PSNR_SLACK = 2.0
 EXACT_DB = 30.0                                   # hd_map.py's near-exact line
+SILHOUETTE_MIN = 0.74                             # step 7: in the retail census's widest gap near it (0.727 | 0.753),
+                                                  # run-data/hdtex_wrong_image_2026-12-19
+CUTOUT_REFS = (0.19, 0xC0 / 255.0)                # PC TEX_EDGE (gl/01_state.inc), 3DS foliage alpha test (c3d)
+
+
+def silhouette_agreement(hd, n64):
+    """Step 7: soft IoU of the coverage maps at the HD size (hd: decoded level 0; n64: the original, magnified
+    nearest), the lower of the two runtimes' cut-out rules."""
+    h, w = hd.shape[:2]
+    nh, nw = n64.shape[:2]
+    q = max(1, min(w, h) // 8)
+    orig = np.kron((n64[..., 3] > 0).astype(np.float32), np.ones((h // nh, w // nw), np.float32))
+    soft = lambda m: m.reshape(h // q, q, w // q, q).mean(axis=(1, 3))
+    worst = 1.0
+    for ref in CUTOUT_REFS:
+        a, b = soft((hd[..., 3].astype(np.float32) / 255.0 > ref).astype(np.float32)), soft(orig)
+        den = float(np.maximum(a, b).sum())
+        worst = min(worst, float(np.minimum(a, b).sum()) / den if den > 0 else 1.0)
+    return worst
 
 
 def read_map(path):
@@ -233,6 +262,11 @@ def build_entry(job):
     got = premul_psnr(small, ref)
     if got < min(r['psnr'], EXACT_DB) - PSNR_SLACK:
         return key, None, None, 'check failed: %.1f dB vs map %.1f dB' % (got, r['psnr'])
+    if r['alpha'] == 'cutout':
+        sil = silhouette_agreement(dec, n64)
+        if sil < SILHOUETTE_MIN:
+            return key, None, None, 'silhouette: coverage agreement %.2f < %.2f (another drawing of it)' % (
+                sil, SILHOUETTE_MIN)
     ent = dict(w=tw, h=th, fmt=1 if alpha else 0, levels=levels,
                n64_wlog2=r['n64_w'].bit_length() - 1, n64_hlog2=r['n64_h'].bit_length() - 1)
     return key, ent, data, '%dx%d %s L%d %.1fdB' % (tw, th, 'A4' if alpha else 'E1', levels, got)
