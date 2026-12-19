@@ -47,7 +47,7 @@ static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_sunlight;
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];

@@ -29,4 +29,5 @@
 #include "common/07_stage_replay.inc"   /* hoisted cull, stage, replay, culled-section exit test */
 #include "common/08_hdtex.inc"          /* HD texture pack: lookup, reader thread, GPU images */
 #include "common/08_fx.inc"            /* graphics effects: toggles, FX inputs, water, sources, overlays */
+#include "common/09_sunlight.inc"       /* sun lighting strength: the per-level render-side re-bake */
 
