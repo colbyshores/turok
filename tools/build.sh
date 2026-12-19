@@ -49,8 +49,11 @@ stage() { echo; echo "==== [$1] $2  (+$(( $(date +%s) - T0 ))s)"; }
 
 # 1 ------------------------------------------------------------------------------------------------------------
 stage 1/6 "prerequisites"
+CHECKED=" "
 for t in "${TARGETS[@]}"; do
 	chk=$t; [ "$chk" = packs ] && chk=pc          # the packs need the host gcc -m32 (texset_dump), tex3ds, numpy
+	case "$CHECKED" in *" $chk "*) continue ;; esac
+	CHECKED="$CHECKED$chk "
 	if ! python3 tools/setup.py --for "$chk" > "$LOGS/setup_$chk.log" 2>&1; then
 		cat "$LOGS/setup_$chk.log"
 		echo; echo "[build] stopped: install what is marked * above, then run tools/build.sh again."
