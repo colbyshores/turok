@@ -34,6 +34,9 @@ enum OptionSelections
 	OPTIONS_RECENTER,			// 3DS only: toggle vertical-look auto-recenter (ON=view returns to horizon; OFF=holds)
 	OPTIONS_INVERTLOOK,			// 3DS only: toggle vertical-look invert (ON=push up looks down; OFF=normal)
 	OPTIONS_DISPLAY,			// 3DS only: enters the display submenu (3D depth, bottom-screen backlight, 30 fps cap)
+#ifdef THREEDS_UPDATER
+	OPTIONS_UPDATES,			// 3DS self-updater only: enters the UPDATES submenu (port/include/turok_updater.h)
+#endif
 #endif
 #ifdef PLATFORM_PORT
 	OPTIONS_PADCONTROLS,		// PC + 3DS port: enters the gamepad button-remap submenu

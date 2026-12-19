@@ -75,6 +75,41 @@ endif
 GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0
 DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 
+# --- 3ds-updater (the in-game self-updater) ------------------------------------
+# The shared library third_party/3ds-updater (git submodule, upstream github.com/colbyshores/3ds-updater, pinned to
+# the commit ../forsaken pins) plus Turok's host seam port/src/updater_3ds_host.cpp. Same gate as the siblings
+# (../forsaken Makefile.3ds, ../mdk-sdl mdk_3ds/Makefile): it is compiled in only when devkitPro's 3ds-curl and
+# 3ds-mbedtls are installed (`dkp-pacman -S 3ds-curl 3ds-mbedtls`) AND the submodule is checked out. Without them,
+# or with TUROK_UPDATER=0, no updater object is compiled, nothing is defined and nothing is linked: the ELF is the
+# one this tree built before the updater existed (verified byte-identical, run-data/updater_2026-12-18/REPORT.md).
+#   TUROK_UPDATER=auto (default)  on when the portlibs and the submodule are present
+#   TUROK_UPDATER=0               off: the byte-identical build
+# `release` refuses a build without it (release-updater-check), as ../forsaken's does: a CIA without the updater
+# could never update itself.
+TUROK_UPDATER  ?= auto
+UPDATER_COMMIT := 9a69d9c6a50a2eac702bc431afc56ba6b23de034
+UPDATER_SRC    := third_party/3ds-updater
+UPDATER_PORTLIB_FILES := $(addprefix $(PORTLIBS)/lib/,libcurl.a libmbedtls.a libmbedx509.a libmbedcrypto.a)
+UPDATER_PORTLIB_FOUND := $(wildcard $(UPDATER_PORTLIB_FILES))
+UPDATER_ON :=
+ifneq ($(TUROK_UPDATER),0)
+ifeq ($(words $(UPDATER_PORTLIB_FOUND)),4)
+ifneq ($(wildcard $(UPDATER_SRC)/src/updater_3ds.cpp),)
+UPDATER_ON := 1
+else
+$(warning 3DS updater disabled: the submodule is not checked out (git submodule update --init third_party/3ds-updater))
+endif
+else
+$(warning 3DS updater disabled: missing portlib archives $(filter-out $(UPDATER_PORTLIB_FOUND),$(UPDATER_PORTLIB_FILES)) (dkp-pacman -S 3ds-curl 3ds-mbedtls))
+endif
+endif
+ifeq ($(UPDATER_ON),1)
+# The define reaches every TU, but only the files that test it change: the host seam, the engine's three hooks
+# (tengine.c per-frame, pause.c title hint, options.c UPDATES submenu) and gfx_3ds.c's quit path. Here, before
+# CBASE/CXXBASE take DEFINES with :=, or it would never reach them.
+DEFINES += -DTHREEDS_UPDATER
+endif
+
 # Game-tree includes (mirror GAME_I) + libctru/citro3d.
 GAME_INC := -Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include \
             -I$(C3D_DIR)/include -I$(LIBCTRU)/include -I$(PORTLIBS)/include
@@ -180,6 +215,24 @@ C3D_CFLAGS := $(ARCH) -marm -mword-relocations -g -O2 -ffunction-sections -fdata
               -DNDEBUG=1 -D__3DS__ -DCITRO3D_BUILD -I$(C3D_DIR)/include -I$(LIBCTRU)/include $(VERIFY_CFLAGS)
 LIBS    := -L$(LIBCTRU)/lib -L$(PORTLIBS)/lib $(C3D_LIB) -lctru -lz -lm
 
+UPDATER_O :=
+ifeq ($(UPDATER_ON),1)
+UPDATER_O := $(OBJDIR)/$(UPDATER_SRC)/src/updater_3ds.cpp.o $(OBJDIR)/port/src/updater_3ds_host.cpp.o
+# curl before mbedtls before ctru: static resolution is left to right, and curl takes the socket calls from
+# libctru's soc layer (and inflate from -lz, which LIBS already carries after -lctru).
+LIBS := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $(LIBS)
+endif
+# The library and the host seam: the port C++ flags plus the library's include/. The version macros reach only
+# the host seam (updater_host_local_version), so no other object depends on RELEASE_VERSION. Recursive (=) on
+# purpose: RELEASE_* are defined further down.
+# The C-only -Wno-* spellings in WARN are filtered out: g++ warns about each one (6 lines per TU, the
+# same lines gfx_citro3d.cpp already prints), and these two TUs are C++ from the start.
+UPDATER_C_ONLY_WARN := -Wno-implicit-int -Wno-implicit-function-declaration -Wno-int-conversion \
+                       -Wno-incompatible-pointer-types -Wno-return-mismatch -Wno-declaration-missing-parameter-type
+UPDATER_CFLAGS = $(filter-out $(UPDATER_C_ONLY_WARN),$(F3D_CFLAGS)) -I$(UPDATER_SRC)/include
+UPDATER_HOST_CFLAGS = $(UPDATER_CFLAGS) -DTUROK_RELEASE_MAJOR=$(RELEASE_MAJOR) -DTUROK_RELEASE_MINOR=$(RELEASE_MINOR) \
+                      -DTUROK_RELEASE_MICRO=$(RELEASE_MICRO) -DTUROK_RELEASE_VERSION='"$(RELEASE_VERSION)"'
+
 # --- sources -----------------------------------------------------------------
 # Game engine.
 GAME_C := $(wildcard src/PR/tengine/*.c)
@@ -209,7 +262,7 @@ PCXX_O := $(PORT_CXX:%=$(OBJDIR)/%.o)
 SHADER_O := $(OBJDIR)/shaders/gfx_citro3d_shbin.o
 NATIVE_SHADER_O := $(OBJDIR)/shaders/tgfx_native_shbin.o
 
-ALL_O := $(GAME_O) $(TSND_O) $(GU_O) $(PORT_O) $(PCXX_O)
+ALL_O := $(GAME_O) $(TSND_O) $(GU_O) $(PORT_O) $(PCXX_O) $(UPDATER_O)
 
 .PHONY: all objects clean cia
 .DEFAULT_GOAL := all
@@ -232,6 +285,14 @@ $(OBJDIR)/port/fast3d/%.cpp.o: port/fast3d/%.cpp
 $(OBJDIR)/port/src/%.cpp.o: port/src/%.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(F3D_CFLAGS) -c $< -o $@
+# The self-updater (only when UPDATER_ON; see the 3ds-updater block above). Explicit rules: the host seam must
+# take UPDATER_HOST_CFLAGS, not the port/src/%.cpp pattern's flags.
+$(OBJDIR)/$(UPDATER_SRC)/src/updater_3ds.cpp.o: $(UPDATER_SRC)/src/updater_3ds.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(UPDATER_CFLAGS) -c $< -o $@
+$(OBJDIR)/port/src/updater_3ds_host.cpp.o: port/src/updater_3ds_host.cpp port/include/turok_updater.h Makefile.3ds
+	@mkdir -p $(@D)
+	$(CXX) $(UPDATER_HOST_CFLAGS) -c $< -o $@
 $(OBJDIR)/port/fast3d/%.c.o: port/fast3d/%.c
 	@mkdir -p $(@D)
 	$(CC) $(PORT_CFLAGS) -c $< -o $@
@@ -308,6 +369,21 @@ RELEASE_MICRO   := $(or $(word 3,$(subst ., ,$(RELEASE_VERSION))),0)
 ifneq ($(RELEASE_MAJOR),2)
 $(error RELEASE_VERSION=$(RELEASE_VERSION): every release is 2.x since the native renderer replaced Fast3D)
 endif
+# ★ The CIA TITLE VERSION, the number AM compares when it installs over the running title (it refuses one that is
+# not newer: the self-updater's install, and FBI's). makerom v0.19.0 (tools/3ds-cia) CANNOT write the title
+# version's minor field: `-minor N` and `-ver` both come out with minor 0, and the RSF's RemasterVersion lands in
+# the MAJOR field (measured 2026-12-18 on this makerom: `-major 2 -minor 2` and `-ver 2080` both give 2.0.0). The
+# published 2.1.0 CIA carries title version 2.0.0 (raw 2048) because of it. ../t2k found the same bug
+# (docs/3ds-updater-release.md) and moved its release counter into the MICRO slot, which makerom does write; so does
+# this: RELEASE_VERSION 2.<n>.0 -> title version 2.0.<n>. Monotonic in the minor and above every copy published so
+# far (2.0.0). The updater itself compares RELEASE_VERSION with the archive.org item's `version` (the library's
+# policy); this field only has to move with it so AM accepts the install. `release-version-check` refuses a
+# non-zero micro (2.n.1 would carry 2.n.0's title version and AM would refuse it as already installed) and a minor
+# above 15 (the micro slot is 4 bits: at 2.16 the scheme needs an owner decision; t2k bumps the major).
+CIA_TITLE_MAJOR := $(RELEASE_MAJOR)
+CIA_TITLE_MICRO := $(RELEASE_MINOR)
+CIA_TITLE_RAW    = $(shell expr $(CIA_TITLE_MAJOR) \* 1024 + $(CIA_TITLE_MICRO))
+CIA_TITLE_ID    := 000400000F705300
 
 # the voice pack (cfg `audio_voices 1`: the DSP plays the sound effects and music) rides in the RomFS beside the
 # ROM. `release` builds it first when it is missing (tools/release_voicepack.sh) and refuses to finish without
@@ -358,7 +434,7 @@ $(UNALIGNED_OK): $(OUTPUT).elf tools/check_unaligned_stores.sh
 $(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage port/3ds/turok.rsf
 	$(MAKEROM) -f cia -target t -exefslogo -elf $(OUTPUT).elf -rsf port/3ds/turok.rsf \
 		-icon $(CIA_DIR)/icon.smdh -banner $(CIA_DIR)/banner.bnr -o $@ \
-		-major $(RELEASE_MAJOR) -minor $(RELEASE_MINOR) -micro $(RELEASE_MICRO) \
+		-major $(CIA_TITLE_MAJOR) -minor 0 -micro $(CIA_TITLE_MICRO) \
 		-DAPP_TITLE="$(APP_TITLE)" -DAPP_PRODUCT_CODE="$(APP_PRODUCT_CODE)" -DAPP_UNIQUE_ID="$(APP_UNIQUE_ID)" \
 		-DAPP_ROMFS_DIR="$(CIA_ROMFS)"
 	@echo "[3ds] built $@"
@@ -382,7 +458,33 @@ IA          ?= $(HOME)/miniconda3/bin/ia
 IA_ITEM     ?= turok3ds-port
 RELEASE_3DSX := $(OUTPUT).3dsx
 
-.PHONY: release release-native release-3dsx archive-upload archive
+.PHONY: release release-native release-3dsx archive-upload archive archive-verify
+.PHONY: release-updater-check release-version-check release-titleid-check
+
+# A release without the updater has no way to update itself, and every copy of it would need FBI again. Refuse
+# that build instead of shipping a reduced artifact from a partial toolchain (../forsaken release-updater-check).
+# A git checkout of the submodule must be the pinned commit; a source tarball has no .git and is the pinned copy.
+release-updater-check:
+ifneq ($(UPDATER_ON),1)
+	@echo "[release] ABORT: the self-updater is not compiled in (needs 3ds-curl + 3ds-mbedtls: dkp-pacman -S 3ds-curl 3ds-mbedtls, the third_party/3ds-updater submodule, and not TUROK_UPDATER=0)"; exit 1
+else
+	@if [ -e $(UPDATER_SRC)/.git ]; then \
+		test "$$(git -C $(UPDATER_SRC) rev-parse HEAD)" = "$(UPDATER_COMMIT)" || \
+		{ echo "[release] ABORT: third_party/3ds-updater is not commit $(UPDATER_COMMIT) (git submodule update --init third_party/3ds-updater)"; exit 1; }; \
+	fi
+	@echo "[release] updater compiled in (3ds-updater $(UPDATER_COMMIT))"
+endif
+
+# The title version scheme above: 2.<n>.0 only, n <= 15.
+release-version-check:
+	@test "$(RELEASE_MICRO)" = 0 || { echo "[release] ABORT: RELEASE_VERSION=$(RELEASE_VERSION): the micro must be 0. The CIA title version carries the minor in its micro slot (makerom cannot write the minor field), so 2.$(RELEASE_MINOR).$(RELEASE_MICRO) would carry 2.$(RELEASE_MINOR).0's title version and AM would refuse it as already installed. Bump the minor."; exit 1; }
+	@test "$(RELEASE_MINOR)" -le 15 || { echo "[release] ABORT: RELEASE_VERSION=$(RELEASE_VERSION): the title version's micro slot holds 0-15; 2.16 and up need a new scheme (owner decision)"; exit 1; }
+	@echo "[release] version $(RELEASE_VERSION) -> CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO) (raw $(CIA_TITLE_RAW))"
+
+# Read the title ID and version back out of the BUILT artifact (makerom has already been wrong about the version
+# once: the 2.1.0 CIA carries 2.0.0).
+release-titleid-check:
+	@python3 tools/cia_title_version.py --expect-tid $(CIA_TITLE_ID) --expect-version $(CIA_TITLE_RAW) $(OUTPUT).cia
 
 # ── native-only 3DS build (the only build; the Fast3D interpreter is deleted) ─────────
 # `make -f Makefile.3ds native-only` force-cleans and rebuilds `all` (TUROK_GBI_DL is
@@ -434,12 +536,14 @@ ifneq ($(TUROK_DEV),0)
 	$(error TUROK_DEV=$(TUROK_DEV) must never ship: a release is built with TUROK_DEV=0)
 endif
 endif
+	@$(MAKE) -f Makefile.3ds --no-print-directory release-updater-check release-version-check
 	@echo "[release] the voice pack is part of every release (the DSP plays the sound from it)..."
 	@tools/release_voicepack.sh
 	@echo "[release] clean build for a fresh, diagnostic-free tree (TUROK_DEV=0)..."
 	@$(MAKE) -f Makefile.3ds clean
 	@echo "[release] building self-contained CIA + 3dsx (retail ROM bundled)..."
 	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 $(OUTPUT).cia release-3dsx
+	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
 	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
@@ -447,12 +551,13 @@ endif
 	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
 	@echo
 	@echo "============================================================"
-	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(RELEASE_MAJOR).$(RELEASE_MINOR).$(RELEASE_MICRO))"
+	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO), raw $(CIA_TITLE_RAW); updater $(UPDATER_COMMIT))"
 	@echo "[release] DONE — artifacts ready for archive.org/details/$(IA_ITEM):"
 	@ls -lh $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
 	@echo "[release] SHA1:"
 	@sha1sum $(OUTPUT).cia $(RELEASE_3DSX) 2>/dev/null
 	@sha1sum $(OUTPUT).cia $(RELEASE_3DSX) > $(BUILD)/release.sha1
+	@echo "$(RELEASE_VERSION)" > $(BUILD)/release.version
 	@echo "============================================================"
 
 # Push the CIA + 3dsx to archive.org. Metadata mirrors the forsaken3ds item
@@ -468,11 +573,15 @@ archive-upload:
 	@sha1sum -c --quiet $(BUILD)/release.sha1 || { echo "[archive] FAIL: artifacts differ from what release produced"; exit 1; }
 	@test $$(stat -c %s $(RELEASE_3DSX)) -gt 8000000 || { echo "[archive] FAIL: $(RELEASE_3DSX) is too small to have the ROM bundled"; exit 1; }
 	@test -x "$(IA)" || { echo "[archive] ERROR: ia CLI not found at $(IA) (override with IA=<path>)"; exit 1; }
-	@echo "[archive] uploading to archive.org/details/$(IA_ITEM) ..."
+	@test -s $(BUILD)/release.version || { echo "[archive] FAIL: no $(BUILD)/release.version - run 'make release' first"; exit 1; }
+	@python3 tools/cia_title_version.py --expect-tid $(CIA_TITLE_ID) \
+		--expect-version $$(v=$$(cat $(BUILD)/release.version); expr $$(echo $$v | cut -d. -f1) \* 1024 + $$(echo $$v | cut -d. -f2)) $(OUTPUT).cia \
+		|| { echo "[archive] FAIL: the CIA's title version does not match release.version"; exit 1; }
+	@echo "[archive] uploading $$(cat $(BUILD)/release.version) to archive.org/details/$(IA_ITEM) ..."
 	$(IA) upload $(IA_ITEM) $(OUTPUT).cia $(RELEASE_3DSX) \
 		--retries 5 \
 		--metadata="mediatype:software" \
-	--metadata="version:$(RELEASE_VERSION)" \
+		--metadata="version:$$(cat $(BUILD)/release.version)" \
 		--metadata="collection:open_source_software" \
 		--metadata="title:Turok: Dinosaur Hunter (3DS Port)" \
 		--metadata="creator:Colby Shores (3DS Port)" \
@@ -481,6 +590,20 @@ archive-upload:
 		--metadata="subject:Nintendo 64" --metadata="subject:Port" --metadata="subject:Pica200" \
 		--metadata="subject:Citro3D" --metadata="subject:Dinosaur Hunter" \
 		--metadata="description:A homebrew port of <b>Turok: Dinosaur Hunter</b> (N64) to the Nintendo 3DS, built from the original Iguana engine source. Renders through a native Citro3D (PICA200) renderer with stereoscopic 3D; sound effects and music play on the 3DS DSP from a voice pack; save support. The retail ROM and the voice pack are bundled, so the .cia is a self-contained HOME-menu install and the .3dsx runs from the Homebrew Launcher with no files on the SD card. Install the CIA with FBI (open the .cia and choose Install)."
+	@# THE SELF-UPDATER'S MANIFEST is this item's top-level `version` metadata (third_party/3ds-updater reads
+	@# https://archive.org/metadata/$(IA_ITEM), compares metadata.version with its own RELEASE_VERSION and offers
+	@# files[turok.cia]); there is no separate manifest file, as on ../forsaken and ../t2k. `ia upload` leaves the
+	@# metadata of an existing item alone, so it is set here, AFTER the bytes are up: the library's README order
+	@# (a version that runs ahead of its bytes would offer the old artifact under the new number).
+	@echo "[archive] updater manifest: $(IA_ITEM) metadata version -> $$(cat $(BUILD)/release.version)"
+	$(IA) metadata $(IA_ITEM) --modify="version:$$(cat $(BUILD)/release.version)"
 	@echo "[archive] done -> https://archive.org/details/$(IA_ITEM)"
+	@echo "[archive] the catalog can take 5-70 min to serve the new files; then: make -f Makefile.3ds archive-verify"
+
+# What the updater on a console will see: the item's version and the served turok.cia must be this release's.
+# Read-only (one metadata GET); run it after archive-upload once the catalog has flipped.
+archive-verify:
+	@test -s $(BUILD)/release.version || { echo "[archive] FAIL: no $(BUILD)/release.version"; exit 1; }
+	@python3 -I tools/archive_verify.py $(IA_ITEM) turok.cia $$(cat $(BUILD)/release.version) $(OUTPUT).cia
 
 archive: release archive-upload
