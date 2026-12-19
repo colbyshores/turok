@@ -124,3 +124,10 @@ echo "[build] linked -> $OUT/turok"
 # The optional HD texture pack (tools/hd/make_hd_pack.sh), beside the binary where the game looks for it.
 # TUROK_HD_SRC=<iddqd.zip>; without it the build has the N64 textures only and says so.
 tools/hd/make_hd_pack.sh "${TUROK_HD_SRC:-}" "${TUROK_ROM:-$ROOT/baserom.us.v12.z64}" "$OUT/hd_textures.pak"
+# The optional baked N64 pack (tools/hd/make_n64_pack.sh): TUROK_N64PACK=1 builds it from the ROM beside the binary.
+# Off by default: the golden captures and the gate binaries are the runtime-decode arm.
+if [ "${TUROK_N64PACK:-0}" = 1 ]; then
+  tools/hd/make_n64_pack.sh "${TUROK_ROM:-$ROOT/baserom.us.v12.z64}" "$OUT/n64_textures.pak"
+else
+  rm -f "$OUT/n64_textures.pak"
+fi

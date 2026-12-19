@@ -531,9 +531,9 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 
 	g_turok_native_tex = TGFX_NULL;
 
-	/* HD pack (port/src/common/08_hdtex.inc): its image for this identity when installed, on and loaded; otherwise
-	 * the N64 decode below, which is always correct. */
-	if (g_turok_hd_active)
+	/* Texture packs (port/src/common/08_hdtex.inc): the HD image (option on) or the baked N64 image for this identity
+	 * when installed and loaded; otherwise the N64 decode below, which is always correct. */
+	if (g_turok_pack_active)
 	{
 		g_turok_native_tex = turokHdTexture(setId, nBitmap, nPalette);
 		if (g_turok_native_tex != TGFX_NULL)

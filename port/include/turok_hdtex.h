@@ -30,7 +30,9 @@ void    turokHdRegisterTextureSets(const void *pIndexData, const void *rpTexture
 
 /* textload.c: the HD image for this identity, or TGFX_NULL to decode the N64 texture. Creates or adopts
  * the GPU image under the caller's owner scope (tgfx_owner_begin), like tgfx_tex_create. */
-extern int g_turok_hd_active;           /* enabled && installed: the one test a disabled pack costs */
+extern int g_turok_hd_active;           /* the HD option is on and the HD pack is installed */
+extern int g_turok_pack_active;         /* any pack can answer (HD on, or the baked N64 pack installed): textload.c's one test */
+int     turokN64PackInstalled(void);    /* the baked N64 pack (n64_textures.pak) is installed and matches this cart */
 TGfxTex turokHdTexture(const void *rpTextureSet, int nBitmap, int nPalette);
 
 /* Main thread, once per presented frame: collect finished reads, drop stale ones. */

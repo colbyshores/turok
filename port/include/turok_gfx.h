@@ -452,13 +452,15 @@ void    tgfx_tex_evict(TGfxTex t);
  * create re-uploads it into the same handle. Any create without it (a caller that keeps the handle)
  * makes the texture `pinned` for the rest of its life. */
 extern int g_tgfx_tex_evictable;
-/* An HD pack image (port/src/common/08_hdtex.inc): a PICA-tiled ETC1 (alpha 0) or ETC1A4 (alpha 1) mip chain, level 0 first,
- * `levels` levels of w x h, w/2 x h/2, ... (tools/hd/build_hd_pack.py). bias_w/bias_h is the size of the N64
+/* A texture-pack image (port/src/common/08_hdtex.inc): a PICA-tiled mip chain, level 0 first, `levels` levels of
+ * w x h, w/2 x h/2, ... in format `fmt` (the pack index byte: 0 ETC1, 1 ETC1A4 (tools/hd/build_hd_pack.py), and for the
+ * baked N64 pack (tools/hd/build_n64_pack.py) also 2 RGBA5551, 3 LA8, 4 LA4, 5 L8, 6 RGBA8); `alpha` = the format
+ * carries alpha. bias_w/bias_h is the size of the N64
  * texture it replaces: the material's uv scale and half-texel bias stay on that grid. Same dedup, owner and
  * residency rules as tgfx_tex_create (g_tgfx_tex_evictable applies; im == NULL names an existing hash only);
  * TGFX_NULL = no image, draw the N64 one. */
 typedef struct {
-    int w, h, alpha, levels;
+    int w, h, alpha, levels, fmt;
     const void *data;   /* the chain as stored, or (rgba != 0) the same levels decoded to RGBA8, level 0 first */
     uint32_t bytes;     /* of the chain as stored (the image's GPU price on the 3DS) */
     int bias_w, bias_h, rgba;
