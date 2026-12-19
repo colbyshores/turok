@@ -20,19 +20,22 @@ void turok_fx_sanitize(void)
     g_cfg_fx_grass   = turok_fx_clampi(g_cfg_fx_grass, 0, 2);
 }
 
-/* The presets, one row each: water, glow, rays, shadows, heat, sunlight. Sunlight is a load-time bake (seam 5):
- * a preset that changes it shows from the next level load on, like the row itself. */
-#define TURFX_PRESET_COLS 6
+/* The presets, one row each: water, glow, rays, shadows, heat, sunlight, grass. Sunlight is a load-time bake (seam 5):
+ * a preset that changes it shows from the next level load on, like the row itself; grass builds its shell meshes as
+ * the cart decompresses sections, so it is complete from the next level load on too. Grass is off at low (the low
+ * preset is the Old-3DS-safe set: grass adds a record per grass section and up to four shells of fill), low at
+ * medium (2 shells, near), high at high (4 shells, the wider range, wind). */
+#define TURFX_PRESET_COLS 7
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
-    { 0, 0, 0, 0, 0, 0 },                    /* off */
-    { 0, 0, 0, 1, 1, 0 },                    /* low: sun shadows + heat patches */
-    { 1, 0, 1, 1, 2, 1 },                    /* medium: low + water + sun rays + heat curtains + sunlight low */
-    { 1, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX },   /* high: every effect at its top level */
+    { 0, 0, 0, 0, 0, 0, 0 },                    /* off */
+    { 0, 0, 0, 1, 1, 0, 0 },                    /* low: sun shadows + heat patches */
+    { 1, 0, 1, 1, 2, 1, 1 },                    /* medium: low + water + sun rays + heat curtains + sunlight low + grass low */
+    { 1, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 2 },   /* high: every effect at its top level */
 };
 int turok_fx_preset_get(void)
 {
     const int cur[TURFX_PRESET_COLS] = { g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows,
-                                         g_cfg_fx_heat, g_cfg_fx_sunlight };
+                                         g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_grass };
     int p, k;
     for (p = 0; p < 4; p++) {
         for (k = 0; k < TURFX_PRESET_COLS && cur[k] == s_fx_preset_rows[p][k]; k++) {}
@@ -49,6 +52,7 @@ void turok_fx_preset_apply(int p)
     g_cfg_fx_shadows  = s_fx_preset_rows[p][3];
     g_cfg_fx_heat     = s_fx_preset_rows[p][4];
     g_cfg_fx_sunlight = s_fx_preset_rows[p][5];
+    g_cfg_fx_grass    = s_fx_preset_rows[p][6];
 }
 int turok_fx_preset_next(void)
 {

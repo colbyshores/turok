@@ -123,7 +123,7 @@ TGfxTex turok_fx_grass_noise_tex(void)
         for (j = i; j > 0 && TURFX_LT(v[k], v[ord[j - 1]]); j--) ord[j] = ord[j - 1];
         ord[j] = k;
     }
-    for (i = 0; i < 64 * 64; i++) t[ord[i] * 4 + 3] = (uint8_t) ((i * 255) / (64 * 64 - 1));
+    for (i = 0; i < 64 * 64; i++) t[ord[i] * 4 + 3] = (uint8_t) (i >> 4);   /* 16 texels per value: exactly uniform */
     /* rgb: the colour variation the tint is multiplied by, stored at HALF (the draw doubles it: the PICA stage's
      * x2 scale, GL's * 2): a brightness swing, a slight yellowing in patches, lighter blade tips. Mean ~1. */
     for (y = 0; y < 64; y++)
