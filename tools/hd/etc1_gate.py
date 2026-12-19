@@ -1,29 +1,29 @@
-"""etc1_gate.py -- may an N64 texture ship as ETC1/ETC1A4? A perceptual, block-aware verdict on the texture as
-the 3DS shows it (magnified). Used by build_n64_pack.py; tools/test_n64_pack.py pins the thresholds.
+"""etc1_gate.py -- may an N64 colour texture ship as ETC1/ETC1A4? Used by build_n64_pack.py; tools/test_n64_pack.py
+pins the thresholds.
 
-Both images (the N64 original and the ETC1 decode, RGBA8 (h, w, 4)) are first magnified 4x with bilinear
-filtering and wrap-around (the sampler's REPEAT; the world textures tile), then, over visible texels only
-(colour weighted by the original's coverage, alpha/255):
-  dE_p99   99th percentile of the per-texel CIELAB dE76 (sRGB D65)            <= DE_P99
-  dE_max   largest dE76 anywhere (one wrong texel cluster is a visible spot)    <= DE_MAX
-  blk_dE   largest MEAN dE76 over one 4x4 ETC block (16x16 magnified)         <= BLK_DE
-  blocky   added step across 4x4-block boundaries: mean |luma step| at the
-           boundary columns/rows of the decode minus the same in the original,
-           in 8-bit luma levels (a "giant block" raises it)                      <= BLOCKY
+ETC1/ETC1A4 is the DEFAULT for colour textures (owner, 2026-12-18: the shipped HD pack is ETC1 and plays great; the
+first, stricter gate's rejects were judged identical to the originals). This gate only sends an encode that is
+visibly off to the lossless formats. The thresholds are the owner's (final, 2026-12-18).
+
+Both images (the N64 original and the ETC1 decode, RGBA8 (h, w, 4)) are magnified 4x with bilinear filtering and
+wrap-around (as the 3DS shows a wall texture), then, over visible texels (colour weighted by the original's coverage,
+alpha error at 100 dE per 255 levels):
+  dE_p99   99th percentile of the per-texel CIELAB dE76 (sRGB D65)     <= 6
+  dE_max   largest dE76 anywhere                                       <= 12
+  blk_dE   largest MEAN dE76 over one 4x4 ETC block                    <= 4
   edge     mean luma error on the original's high-contrast edges
-           (|grad| >= EDGE_GRAD levels), the edge-bleed check                    <= EDGE
-Any texture over ANY threshold stays lossless-native. dE76 ~2.3 is the textbook just-noticeable difference.
+           (|grad| >= 48 levels), the edge-bleed check                 <= 4
+`blocky` (the added luma step across the 4x4 block grid) is reported, not gated.
 """
 import numpy as np
 
 MAG = 4
-DE_P99 = 4.0
-DE_MAX = 10.0
-BLK_DE = 3.0
-BLOCKY = 1.0
-EDGE = 6.0
+DE_P99 = 6.0
+DE_MAX = 12.0
+BLK_DE = 4.0
+EDGE = 4.0
 EDGE_GRAD = 48.0
-THRESHOLDS = dict(DE_P99=DE_P99, DE_MAX=DE_MAX, BLK_DE=BLK_DE, BLOCKY=BLOCKY, EDGE=EDGE, EDGE_GRAD=EDGE_GRAD, MAG=MAG)
+THRESHOLDS = dict(DE_P99=DE_P99, DE_MAX=DE_MAX, BLK_DE=BLK_DE, EDGE=EDGE, EDGE_GRAD=EDGE_GRAD, MAG=MAG)
 
 
 def magnify(img, k=MAG):
@@ -56,35 +56,31 @@ def luma(rgb):
 
 
 def score(orig, dec):
-    """-> dict of the five measures (see the module doc)."""
+    """-> dict of the measures (see the module doc)."""
     mo, md = magnify(orig), magnify(dec)
     cov = mo[..., 3] / 255.0
     de = np.sqrt(((lab(mo[..., :3]) - lab(md[..., :3])) ** 2).sum(-1)) * cov
-    # alpha error counts too (ETC1A4's alpha must hold the original's 0/255 coverage): 255 levels = dE 100
     de = np.maximum(de, np.abs(mo[..., 3] - md[..., 3]) * (100.0 / 255.0))
     H, W = de.shape
     B = 4 * MAG
     blk = de.reshape(H // B, B, W // B, B).mean(axis=(1, 3))
     lo, ld = luma(mo[..., :3]) * cov, luma(md[..., :3]) * cov
     def bstep(l):
-        sx = np.abs(np.roll(l, -1, 1) - l)[:, B - 1::B]       # across vertical block boundaries
+        sx = np.abs(np.roll(l, -1, 1) - l)[:, B - 1::B]
         sy = np.abs(np.roll(l, -1, 0) - l)[B - 1::B, :]
         return (sx.mean() + sy.mean()) / 2
-    blocky = max(0.0, float(bstep(ld) - bstep(lo)))
     so = luma(orig[..., :3].astype(np.float32)) * (orig[..., 3] / 255.0)
     g = np.maximum(np.abs(np.roll(so, -1, 1) - so), np.abs(np.roll(so, -1, 0) - so))
     edge_m = np.repeat(np.repeat(g >= EDGE_GRAD, MAG, 0), MAG, 1)
-    edge = float(np.abs(lo - ld)[edge_m].mean()) if edge_m.any() else 0.0
     return dict(dE_p99=float(np.percentile(de, 99)), dE_max=float(de.max()), blk_dE=float(blk.max()),
-                blocky=blocky, edge=edge)
+                blocky=max(0.0, float(bstep(ld) - bstep(lo))),
+                edge=float(np.abs(lo - ld)[edge_m].mean()) if edge_m.any() else 0.0)
 
 
 def passes(s):
-    return (s['dE_p99'] <= DE_P99 and s['dE_max'] <= DE_MAX and s['blk_dE'] <= BLK_DE and s['blocky'] <= BLOCKY
-            and s['edge'] <= EDGE)
+    return s['dE_p99'] <= DE_P99 and s['dE_max'] <= DE_MAX and s['blk_dE'] <= BLK_DE and s['edge'] <= EDGE
 
 
 def margin(s):
-    """how far inside (<1) or outside (>1) the gate a texture sits: the worst ratio over the five measures."""
-    return max(s['dE_p99'] / DE_P99, s['dE_max'] / DE_MAX, s['blk_dE'] / BLK_DE, s['blocky'] / BLOCKY,
-               s['edge'] / EDGE)
+    """how far inside (< 1) or outside (> 1) the gate a texture sits: the worst ratio over the gated measures."""
+    return max(s['dE_p99'] / DE_P99, s['dE_max'] / DE_MAX, s['blk_dE'] / BLK_DE, s['edge'] / EDGE)
