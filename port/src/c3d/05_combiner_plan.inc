@@ -406,7 +406,7 @@ static void c3d_fx_plan_heat(C3dMatPlan *p)
  * ground combiner's colour, evaluated on the CPU, c3d_fx_grass_stage):
  *   0  rgb = TEXTURE0 (the noise's colour variation, stored at half) x PRIMARY (shade x shell shade)
  *      a   = TEXTURE0.a (the blade rank) - (1 - TEXTURE1.a) (the ramp: waterline and distance)
- *   1  rgb = (PREVIOUS + PREVIOUS) x CONSTANT  (ADD_MULTIPLY: the x2, clamped, then the tint)
+ *   1  rgb = PREVIOUS x CONSTANT  (the constant is TWICE the ground combiner's colour, so tips can pass it)
  *      a   = PREVIOUS
  * The plan's alpha test keeps a > the shell's reference (set per shell by the draw, c3d_fx_grass_apply); the fog
  * stage is appended after these as for any material. The GL twin is the native program's u_fxg branch. */
@@ -424,10 +424,10 @@ static void c3d_fx_plan_grass(C3dMatPlan *p)
     s->a_src[2] = GPU_PREVIOUS;        s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
     s->rgb_const = C3D_S_UNSUP; s->a_const = C3D_S_UNSUP;
     s = &p->st[1];
-    s->rgb_func = GPU_ADD_MULTIPLY;
+    s->rgb_func = GPU_MODULATE;
     s->rgb_src[0] = GPU_PREVIOUS;      s->rgb_op[0] = GPU_TEVOP_RGB_SRC_COLOR;
-    s->rgb_src[1] = GPU_PREVIOUS;      s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
-    s->rgb_src[2] = GPU_CONSTANT;      s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[1] = GPU_CONSTANT;      s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[2] = GPU_PREVIOUS;      s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
     s->a_func = GPU_REPLACE;
     s->a_src[0] = s->a_src[1] = s->a_src[2] = GPU_PREVIOUS;
     s->a_op[0] = s->a_op[1] = s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;

@@ -22,6 +22,9 @@
  * Nothing here writes game state; the game reads (sun.c) peek the cart cache. Every entry returns at once while
  * fx_grass is 0. Not a header; the include order in the host file is load-bearing. */
 #include "turok_fx.h"
+#if defined(PLATFORM_3DS)
+#include "tgfx_pica_tile.h"
+#endif
 
 const TurokFxGrassDraw *g_turok_fx_grass_cur;
 
@@ -60,17 +63,21 @@ typedef struct {
     float range;
     float band[TURFX_GRASS_SHELLS_MAX];
     float shell[TURFX_GRASS_SHELLS_MAX][4];
-    float sway;                              /* world units of sway at weight 1 (0: no wind) */
+    float sway;                              /* world units of lean/sway at weight 1 */
+    int   wind;                              /* 1: the sway moves (the clock); 0: a static lean */
 } FxgTier;
+/* The shades stay <= 1 (the vertex colour clamps on the PICA); the lightening comes from the noise rgb and the x2 tint:
+ * roots ~0.6 x the ground's colour, the top shell's tips ~1.4 x. Each shell's reference is set just above the distance
+ * ramp's value at that shell's chunk band (see the ramp), so a shell has faded out before its chunks stop drawing it. */
 static const FxgTier s_fxg_tier[2] = {
     { 2, 300.0f, { 300.0f, 150.0f, 0.0f, 0.0f },
-      { { 3.0f, 0.78f, 0.0f, 0.50f }, { 6.0f, 1.08f, 0.0f, 0.76f }, { 0 }, { 0 } }, 0.0f },
+      { { 3.0f, 0.55f, 0.35f, 0.42f }, { 6.0f, 0.95f, 1.00f, 0.70f }, { 0 }, { 0 } }, 0.8f, 0 },
     { 4, 480.0f, { 480.0f, 330.0f, 220.0f, 140.0f },
-      { { 2.0f, 0.72f, 0.05f, 0.45f }, { 4.0f, 0.85f, 0.25f, 0.60f }, { 6.0f, 0.98f, 0.56f, 0.73f },
-        { 8.0f, 1.12f, 1.00f, 0.84f } }, 2.0f },
+      { { 2.0f, 0.48f, 0.10f, 0.40f }, { 4.0f, 0.64f, 0.30f, 0.58f }, { 6.0f, 0.80f, 0.60f, 0.72f },
+        { 8.0f, 0.97f, 1.00f, 0.84f } }, 2.0f, 1 },
 };
 #define FXG_CELL        128.0f              /* chunk grid, object units (the jungle ground instances are scaled 0.35: 45 world units) */
-#define FXG_NOISE_TILE   32.0f              /* world units per noise tile (64 texels: half a unit each) */
+#define FXG_NOISE_TILE   20.0f              /* world units per noise tile (128 texels: 0.16 units each) */
 #define FXG_DEPTH        28.0f              /* water depth at which the speckles are gone */
 #define FXG_RAMP_LAND    0.8f               /* ramp s of the waterline: s = h * (0.8 / DEPTH) + 0.8 */
 #define FXG_UP_COS2      0.5f               /* a floor triangle: its normal within 45 degrees of up (cos^2) */
@@ -91,53 +98,123 @@ static float fxg_vnoise(int x, int y, int period, uint32_t seed)
     const float ab = a + (b - a) * sx, cd = c + (d - c) * sx;
     return ab + (cd - ab) * sy;
 }
+/* Rank `n` values into alpha bytes (uniform: every value 0..255 the same number of times, ties by index): a shell's
+ * reference is then exactly the share of the ground its blades leave bare, at every mip level. A counting sort on a
+ * 16-bit key (no qsort: the port renames it for the game). Cold. Returns 0 when the scratch is refused. */
+static int fxg_rank(const float *v, int n, uint8_t *rgba)
+{
+    uint32_t *cnt = (uint32_t *) calloc(65537, sizeof *cnt);
+    uint16_t *key = (uint16_t *) malloc((size_t) n * sizeof *key);
+    int i;
+    if (!cnt || !key) { free(cnt); free(key); return 0; }
+    for (i = 0; i < n; i++) {
+        const float x = v[i] * 50000.0f;
+        key[i] = (uint16_t) (TURFX_LT(x, 0.0f) ? 0 : (TURFX_LT(65535.0f, x) ? 65535 : (int) x));
+        cnt[key[i] + 1]++;
+    }
+    for (i = 1; i <= 65536; i++) cnt[i] += cnt[i - 1];
+    for (i = 0; i < n; i++) rgba[i * 4 + 3] = (uint8_t) (((uint64_t) cnt[key[i]]++ * 256u) / (uint64_t) n);
+    free(cnt); free(key);
+    return 1;
+}
+
+/* The blade noise: 128 x 128 over FXG_NOISE_TILE world units (0.16 units a texel), five mip levels down to 8 x 8.
+ *   alpha  the blade rank. Level 0: ~2600 tileable tufts, each a small cone (radius 1-2.2 texels, its own height) over a
+ *          low random floor, so a higher shell keeps fewer and smaller tips (the cone's cross-section shrinks with height).
+ *          Every smaller level is the 2x2 average of the level above, RE-RANKED: coverage-preserving mips (a box-filtered
+ *          alpha drifts to 0.5 and would turn every shell into all-or-nothing in the distance: the clumping).
+ *   rgb    the colour variation at HALF scale (the draw's constant carries twice the tint): roots ~0.5-0.6 x, tips up to
+ *          ~0.85 x the stored range, i.e. ~1.1-1.7 x the ground's mean colour after the gain; patches and a slight
+ *          yellowing at world scale.
+ * Made once, uploaded as a mip chain (tgfx_tex_create_hd: RGBA8, PICA-tiled on the 3DS) so the far ground does not
+ * shimmer. Cold. */
+#define FXG_NW  128
+#define FXG_NLV 5
 TGfxTex turok_fx_grass_noise_tex(void)
 {
-    static uint8_t t[64 * 64 * 4];
-    static float   v[64 * 64];
-    static uint16_t ord[64 * 64];
     const void *owner = s_cur_owner;
-    int x, y, i, j;
+    float *v = NULL;
+    uint8_t *lv[FXG_NLV] = { NULL };
+    uint32_t *chain = NULL;
+    size_t total = 0;
+    int i, l, x, y, w;
     if (s_fxg_noise != TGFX_NULL) return s_fxg_noise;
-    /* alpha: the blade height. Tufts: ~420 random centres (tileable), each a small cone of 1.5-3 texels with its own
-     * height, over a low random floor; then ranked so the alpha is uniform on 0..1 and a shell's reference is exactly
-     * the share of the ground its blades leave bare. */
-    for (i = 0; i < 64 * 64; i++) v[i] = 0.12f * (float) (fxg_hash((uint32_t) i, 7u) & 1023u) * (1.0f / 1023.0f);
-    for (i = 0; i < 420; i++) {
-        const uint32_t h = fxg_hash((uint32_t) i, 1234u);
-        const int cx = (int) (h & 63u), cy = (int) ((h >> 6) & 63u);
-        const float rad = 1.5f + (float) ((h >> 12) & 15u) * (1.5f / 15.0f);
-        const float top = 0.45f + (float) ((h >> 16) & 255u) * (0.55f / 255.0f);
+    v = (float *) malloc(FXG_NW * FXG_NW * sizeof *v);
+    for (l = 0, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) { lv[l] = (uint8_t *) malloc((size_t) w * w * 4); total += (size_t) w * w * 4; }
+    chain = (uint32_t *) malloc(total);
+    if (!v || !chain || !lv[FXG_NLV - 1]) goto out;
+    /* level 0: the tufts */
+    for (i = 0; i < FXG_NW * FXG_NW; i++) v[i] = 0.10f * (float) (fxg_hash((uint32_t) i, 7u) & 1023u) * (1.0f / 1023.0f);
+    for (i = 0; i < 2600; i++) {
+        const uint32_t h = fxg_hash((uint32_t) i, 1234u), h2 = fxg_hash((uint32_t) i, 4321u);
+        const int cx = (int) (h & 127u), cy = (int) ((h >> 7) & 127u);
+        const float rad = 1.0f + (float) ((h >> 14) & 15u) * (1.2f / 15.0f);
+        const float top = 0.40f + (float) (h2 & 255u) * (0.60f / 255.0f);
         int dx, dy;
         for (dy = -3; dy <= 3; dy++)
             for (dx = -3; dx <= 3; dx++) {
                 const float r = __builtin_sqrtf((float) (dx * dx + dy * dy));
                 const float hv = top * (1.0f - r / rad);
-                float *pv = &v[((cy + dy) & 63) * 64 + ((cx + dx) & 63)];
+                float *pv = &v[((cy + dy) & (FXG_NW - 1)) * FXG_NW + ((cx + dx) & (FXG_NW - 1))];
                 if (TURFX_LT(*pv, hv)) *pv = hv;
             }
     }
-    for (i = 0; i < 64 * 64; i++) ord[i] = (uint16_t) i;
-    for (i = 1; i < 64 * 64; i++) {                      /* insertion sort by value (4096 entries, once) */
-        const uint16_t k = ord[i];
-        for (j = i; j > 0 && TURFX_LT(v[k], v[ord[j - 1]]); j--) ord[j] = ord[j - 1];
-        ord[j] = k;
-    }
-    for (i = 0; i < 64 * 64; i++) t[ord[i] * 4 + 3] = (uint8_t) (i >> 4);   /* 16 texels per value: exactly uniform */
-    /* rgb: the colour variation the tint is multiplied by, stored at HALF (the draw doubles it: the PICA stage's
-     * x2 scale, GL's * 2): a brightness swing, a slight yellowing in patches, lighter blade tips. Mean ~1. */
-    for (y = 0; y < 64; y++)
-        for (x = 0; x < 64; x++) {
-            uint8_t *p = &t[(y * 64 + x) * 4];
-            const float patch = fxg_vnoise(x, y, 4, 37u), dry = fxg_vnoise(x, y, 2, 41u);
-            const float tip = (float) p[3] * (1.0f / 255.0f);
-            float br = 0.80f + 0.30f * patch + 0.20f * tip;
-            float r = br * (0.90f + 0.16f * dry), g = br, b = br * (0.96f - 0.12f * dry);
-            p[0] = (uint8_t) (r * 127.5f); p[1] = (uint8_t) (g * 127.5f); p[2] = (uint8_t) (b * 127.5f);
+    if (!fxg_rank(v, FXG_NW * FXG_NW, lv[0])) goto out;
+    for (y = 0; y < FXG_NW; y++)
+        for (x = 0; x < FXG_NW; x++) {
+            uint8_t *p = &lv[0][(y * FXG_NW + x) * 4];
+            const float patch = fxg_vnoise(x >> 1, y >> 1, 4, 37u), dry = fxg_vnoise(x >> 1, y >> 1, 2, 41u);
+            const float rk = (float) p[3] * (1.0f / 255.0f);
+            const float br = 0.50f + 0.12f * patch + 0.30f * rk * rk;     /* stored at half: x2 in the tint */
+            float r = br * (0.94f + 0.12f * dry), g = br, b = br * (0.92f - 0.12f * dry);
+            p[0] = (uint8_t) (TURFX_LT(1.0f, r) ? 255 : (int) (r * 255.0f));
+            p[1] = (uint8_t) (TURFX_LT(1.0f, g) ? 255 : (int) (g * 255.0f));
+            p[2] = (uint8_t) (TURFX_LT(1.0f, b) ? 255 : (int) (b * 255.0f));
         }
-    s_cur_owner = NULL;                       /* a pinned texture of the effects, owned by no block */
-    s_fxg_noise = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, t, 0x66785f6772617331ULL);
-    s_cur_owner = owner;
+    /* the mips: 2x2 average (rgb and the ranked alpha), then the alpha re-ranked */
+    for (l = 1, w = FXG_NW / 2; l < FXG_NLV; l++, w >>= 1) {
+        const uint8_t *u = lv[l - 1];
+        const int uw = w * 2;
+        for (y = 0; y < w; y++)
+            for (x = 0; x < w; x++) {
+                const uint8_t *q[4] = { &u[((2 * y) * uw + 2 * x) * 4], &u[((2 * y) * uw + 2 * x + 1) * 4],
+                                        &u[((2 * y + 1) * uw + 2 * x) * 4], &u[((2 * y + 1) * uw + 2 * x + 1) * 4] };
+                int c;
+                for (c = 0; c < 3; c++) lv[l][(y * w + x) * 4 + c] = (uint8_t) ((q[0][c] + q[1][c] + q[2][c] + q[3][c] + 2) >> 2);
+                v[y * w + x] = (float) (q[0][3] + q[1][3] + q[2][3] + q[3][3]) * (1.0f / 1020.0f)
+                             + (float) (fxg_hash((uint32_t) (y * w + x), 77u + (uint32_t) l) & 63u) * (1.0f / 1.0e6f);
+            }
+        if (!fxg_rank(v, w * w, lv[l])) goto out;
+    }
+    {   TGfxHdImage im;
+        uint32_t *d = chain;
+        memset(&im, 0, sizeof im);
+        for (l = 0, w = FXG_NW; l < FXG_NLV; l++, w >>= 1) {
+#if defined(PLATFORM_3DS)
+            uint32_t *src = (uint32_t *) malloc((size_t) w * w * 4);
+            if (!src) goto out;
+            memcpy(src, lv[l], (size_t) w * w * 4);
+            c3d_tile_rgba8(src, d, (uint32_t) w, (uint32_t) w, (uint32_t) w, (uint32_t) w);
+            free(src);
+#else
+            memcpy(d, lv[l], (size_t) w * w * 4);
+#endif
+            d += w * w;
+        }
+        im.w = im.h = FXG_NW; im.alpha = 1; im.levels = FXG_NLV; im.fmt = 6;   /* RGBA8 */
+        im.data = chain; im.bytes = (uint32_t) total; im.bias_w = im.bias_h = FXG_NW;
+#if defined(PLATFORM_3DS)
+        im.rgba = 0;
+#else
+        im.rgba = 1;
+#endif
+        s_cur_owner = NULL;                   /* a pinned texture of the effects, owned by no block */
+        s_fxg_noise = tgfx_tex_create_hd(&im, 0x66785f6772617333ULL);
+        s_cur_owner = owner;
+    }
+out:
+    free(v); free(chain);
+    for (l = 0; l < FXG_NLV; l++) free(lv[l]);
     return s_fxg_noise;
 }
 TGfxTex turok_fx_grass_ramp_tex(void)
@@ -149,13 +226,20 @@ TGfxTex turok_fx_grass_ramp_tex(void)
     for (y = 0; y < 64; y++)
         for (x = 0; x < 64; x++) {
             /* s (x): FXG_RAMP_LAND is the waterline; above it land (1); below it the speckle density falls from 0.62
-             * at the waterline to 0 at FXG_DEPTH. t (y): the distance, full to 0.35 of the range, 0 at the end. */
+             * at the waterline to 0 at FXG_DEPTH. t (y): the distance: full to 0.15 of the range, then down to just under each shell's reference at that shell's
+             * chunk band, so no shell is cut by its band (no straight ring at the LOD edges). */
             const float s = ((float) x + 0.5f) * (1.0f / 64.0f), tt = ((float) y + 0.5f) * (1.0f / 64.0f);
             float h, d, q;
             if (TURFX_LE(FXG_RAMP_LAND, s)) h = 1.0f;
             else { q = 1.0f - s * (1.0f / FXG_RAMP_LAND); h = 0.62f * (1.0f - q) * __builtin_sqrtf(1.0f - q); }
-            if (TURFX_LE(tt, 0.35f)) d = 1.0f;
-            else { q = (tt - 0.35f) * (1.0f / 0.65f); d = 1.0f - q * q * (3.0f - 2.0f * q); }
+            {   /* piecewise linear through (t, L): just under each shell's reference at that shell's chunk band */
+                static const float kt[6] = { 0.0f, 0.15f, 0.29f, 0.458f, 0.6875f, 1.0f };
+                static const float kl[6] = { 1.0f, 1.0f, 0.80f, 0.67f, 0.54f, 0.36f };
+                int j = 1;
+                while (j < 5 && TURFX_LT(kt[j], tt)) j++;
+                d = kl[j - 1] + (kl[j] - kl[j - 1]) * ((tt - kt[j - 1]) / (kt[j] - kt[j - 1]));
+                if (TURFX_LT(1.0f, tt)) d = kl[5];
+            }
             if (TURFX_LT(d, 0.0f)) d = 0.0f;
             t[(y * 64 + x) * 4 + 0] = t[(y * 64 + x) * 4 + 1] = t[(y * 64 + x) * 4 + 2] = 255;
             t[(y * 64 + x) * 4 + 3] = (uint8_t) (h * d * 255.0f + 0.5f);
@@ -529,7 +613,10 @@ static void fxg_tint(FxgInst *in, const FxgCand *c)
         }
         cb[0] = o[0]; cb[1] = o[1]; cb[2] = o[2];
     }
-    for (k = 0; k < 3; k++) in->tint[k] = (uint8_t) (o[k] * 255.0f + 0.5f);
+    for (k = 0; k < 3; k++) {   /* x2: the noise stores the colour at half, so tips can be lighter than the ground */
+        const float g2 = 2.0f * o[k];
+        in->tint[k] = (uint8_t) (TURFX_LT(1.0f, g2) ? 255 : (int) (g2 * 255.0f + 0.5f));
+    }
     in->shade = (uint8_t) uses;
 }
 static void fxg_tint_key(uint8_t key[12], const FxgCand *c)
@@ -632,7 +719,7 @@ void turok_fx_stage_grass(void)
     if (turok_fx_grass_noise_tex() == TGFX_NULL || turok_fx_grass_ramp_tex() == TGFX_NULL) return;
     tier = &s_fxg_tier[g_cfg_fx_grass >= 2 ? 1 : 0];
     turok_fx_view_now();
-    if (TURFX_LT(0.0f, tier->sway))
+    if (tier->wind)
         phase = fxg_phase(FXG_Q16_SWAY, FXG_SWAY_HZ);
     st = *tgfx_drawstate_get_frame();
     st.df = 0; st.cy2 = 0;
