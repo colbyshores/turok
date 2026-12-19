@@ -75,6 +75,41 @@ endif
 GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0
 DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 
+# --- 3ds-updater (the in-game self-updater) ------------------------------------
+# The shared library third_party/3ds-updater (git submodule, upstream github.com/colbyshores/3ds-updater, pinned to
+# the commit ../forsaken pins) plus Turok's host seam port/src/updater_3ds_host.cpp. Same gate as the siblings
+# (../forsaken Makefile.3ds, ../mdk-sdl mdk_3ds/Makefile): it is compiled in only when devkitPro's 3ds-curl and
+# 3ds-mbedtls are installed (`dkp-pacman -S 3ds-curl 3ds-mbedtls`) AND the submodule is checked out. Without them,
+# or with TUROK_UPDATER=0, no updater object is compiled, nothing is defined and nothing is linked: the ELF is the
+# one this tree built before the updater existed (verified byte-identical, run-data/updater_2026-12-18/REPORT.md).
+#   TUROK_UPDATER=auto (default)  on when the portlibs and the submodule are present
+#   TUROK_UPDATER=0               off: the byte-identical build
+# `release` refuses a build without it (release-updater-check), as ../forsaken's does: a CIA without the updater
+# could never update itself.
+TUROK_UPDATER  ?= auto
+UPDATER_COMMIT := 9a69d9c6a50a2eac702bc431afc56ba6b23de034
+UPDATER_SRC    := third_party/3ds-updater
+UPDATER_PORTLIB_FILES := $(addprefix $(PORTLIBS)/lib/,libcurl.a libmbedtls.a libmbedx509.a libmbedcrypto.a)
+UPDATER_PORTLIB_FOUND := $(wildcard $(UPDATER_PORTLIB_FILES))
+UPDATER_ON :=
+ifneq ($(TUROK_UPDATER),0)
+ifeq ($(words $(UPDATER_PORTLIB_FOUND)),4)
+ifneq ($(wildcard $(UPDATER_SRC)/src/updater_3ds.cpp),)
+UPDATER_ON := 1
+else
+$(warning 3DS updater disabled: the submodule is not checked out (git submodule update --init third_party/3ds-updater))
+endif
+else
+$(warning 3DS updater disabled: missing portlib archives $(filter-out $(UPDATER_PORTLIB_FOUND),$(UPDATER_PORTLIB_FILES)) (dkp-pacman -S 3ds-curl 3ds-mbedtls))
+endif
+endif
+ifeq ($(UPDATER_ON),1)
+# The define reaches every TU, but only the files that test it change: the host seam, the engine's three hooks
+# (tengine.c per-frame, pause.c title hint, options.c UPDATES submenu) and gfx_3ds.c's quit path. Here, before
+# CBASE/CXXBASE take DEFINES with :=, or it would never reach them.
+DEFINES += -DTHREEDS_UPDATER
+endif
+
 # Game-tree includes (mirror GAME_I) + libctru/citro3d.
 GAME_INC := -Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include \
             -I$(C3D_DIR)/include -I$(LIBCTRU)/include -I$(PORTLIBS)/include
@@ -180,6 +215,24 @@ C3D_CFLAGS := $(ARCH) -marm -mword-relocations -g -O2 -ffunction-sections -fdata
               -DNDEBUG=1 -D__3DS__ -DCITRO3D_BUILD -I$(C3D_DIR)/include -I$(LIBCTRU)/include $(VERIFY_CFLAGS)
 LIBS    := -L$(LIBCTRU)/lib -L$(PORTLIBS)/lib $(C3D_LIB) -lctru -lz -lm
 
+UPDATER_O :=
+ifeq ($(UPDATER_ON),1)
+UPDATER_O := $(OBJDIR)/$(UPDATER_SRC)/src/updater_3ds.cpp.o $(OBJDIR)/port/src/updater_3ds_host.cpp.o
+# curl before mbedtls before ctru: static resolution is left to right, and curl takes the socket calls from
+# libctru's soc layer (and inflate from -lz, which LIBS already carries after -lctru).
+LIBS := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $(LIBS)
+endif
+# The library and the host seam: the port C++ flags plus the library's include/. The version macros reach only
+# the host seam (updater_host_local_version), so no other object depends on RELEASE_VERSION. Recursive (=) on
+# purpose: RELEASE_* are defined further down.
+# The C-only -Wno-* spellings in WARN are filtered out: g++ warns about each one (6 lines per TU, the
+# same lines gfx_citro3d.cpp already prints), and these two TUs are C++ from the start.
+UPDATER_C_ONLY_WARN := -Wno-implicit-int -Wno-implicit-function-declaration -Wno-int-conversion \
+                       -Wno-incompatible-pointer-types -Wno-return-mismatch -Wno-declaration-missing-parameter-type
+UPDATER_CFLAGS = $(filter-out $(UPDATER_C_ONLY_WARN),$(F3D_CFLAGS)) -I$(UPDATER_SRC)/include
+UPDATER_HOST_CFLAGS = $(UPDATER_CFLAGS) -DTUROK_RELEASE_MAJOR=$(RELEASE_MAJOR) -DTUROK_RELEASE_MINOR=$(RELEASE_MINOR) \
+                      -DTUROK_RELEASE_MICRO=$(RELEASE_MICRO) -DTUROK_RELEASE_VERSION='"$(RELEASE_VERSION)"'
+
 # --- sources -----------------------------------------------------------------
 # Game engine.
 GAME_C := $(wildcard src/PR/tengine/*.c)
@@ -209,7 +262,7 @@ PCXX_O := $(PORT_CXX:%=$(OBJDIR)/%.o)
 SHADER_O := $(OBJDIR)/shaders/gfx_citro3d_shbin.o
 NATIVE_SHADER_O := $(OBJDIR)/shaders/tgfx_native_shbin.o
 
-ALL_O := $(GAME_O) $(TSND_O) $(GU_O) $(PORT_O) $(PCXX_O)
+ALL_O := $(GAME_O) $(TSND_O) $(GU_O) $(PORT_O) $(PCXX_O) $(UPDATER_O)
 
 .PHONY: all objects clean cia
 .DEFAULT_GOAL := all
@@ -232,6 +285,14 @@ $(OBJDIR)/port/fast3d/%.cpp.o: port/fast3d/%.cpp
 $(OBJDIR)/port/src/%.cpp.o: port/src/%.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(F3D_CFLAGS) -c $< -o $@
+# The self-updater (only when UPDATER_ON; see the 3ds-updater block above). Explicit rules: the host seam must
+# take UPDATER_HOST_CFLAGS, not the port/src/%.cpp pattern's flags.
+$(OBJDIR)/$(UPDATER_SRC)/src/updater_3ds.cpp.o: $(UPDATER_SRC)/src/updater_3ds.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(UPDATER_CFLAGS) -c $< -o $@
+$(OBJDIR)/port/src/updater_3ds_host.cpp.o: port/src/updater_3ds_host.cpp port/include/turok_updater.h Makefile.3ds
+	@mkdir -p $(@D)
+	$(CXX) $(UPDATER_HOST_CFLAGS) -c $< -o $@
 $(OBJDIR)/port/fast3d/%.c.o: port/fast3d/%.c
 	@mkdir -p $(@D)
 	$(CC) $(PORT_CFLAGS) -c $< -o $@
