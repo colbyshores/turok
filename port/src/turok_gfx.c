@@ -52,7 +52,6 @@ extern struct GfxRenderingAPI     TUROK_RAPI;      /* gfx_citro3d_api / gfx_open
 int turokGfxSavePng(const char *path);
 
 static void turok_perf_frame(void);
-static void turok_perf_submitted(void);
 
 static int s_inited = 0;
 static int s_w = 320, s_h = 240;      /* Turok renders 320x240 */
@@ -119,7 +118,6 @@ void turokGfxEndFrame(void)
     if (!s_inited) return;
     HWI_MARK(end, 0);
     if (s_frame_open) { gfx_end_frame(); s_frame_open = 0; }   /* buffer now holds this render frame */
-    if (g_turok_perf_on) turok_perf_submitted();
     /* Rewind the per-frame native-draw staging list after the frame is submitted and replayed. The 3DS
      * stereo replay reads every slot twice (once per eye) inside gfx_end_frame, so a rewind at start of
      * frame is unsafe. (vault: turok/findings/pd-revision-2-end-of-frame-rewind) */
@@ -237,12 +235,13 @@ static uint32_t perf_uptime_s(void)
 int g_turok_perf_on = 0;
 static TPerfStats s_perf;
 static char       s_perf_text[3][TPERF_LINE];
-static uint32_t   s_perf_last, s_perf_wait, s_perf_wait_t0, s_perf_submit;
+static uint32_t   s_perf_last, s_perf_wait, s_perf_wait_t0, s_perf_submit, s_perf_submit_pre;
 static int        s_perf_primed, s_perf_submitted, s_perf_logwin, s_perf_dbgwin;
 static int        s_perf_warp = -1, s_perf_paused, s_perf_flush_req, s_perf_session;
 static uint32_t   s_perf_wr_us;               /* the last perf.log write, microseconds */
 static char       s_perf_buf[PERF_BUF];
 static int        s_perf_buf_n;
+static int        s_perf_serial;              /* bumped whenever s_perf_text changes */
 
 void turok_perf_wait_begin(void) { s_perf_wait_t0 = perf_now(); }
 void turok_perf_wait_end(void)   { s_perf_wait += perf_now() - s_perf_wait_t0; }
@@ -253,7 +252,17 @@ const char *turok_perf_line(int i)
     return s_perf_text[i];
 }
 
-static void turok_perf_submitted(void) { s_perf_submit = perf_now(); s_perf_submitted = 1; }
+int turok_perf_serial(void) { return s_perf_serial; }
+
+#if defined(PLATFORM_3DS)
+/* The 3DS backend brackets C3D_FrameEnd: after = 0 just before it, 1 just after it returns (the GPU queue
+ * starts at its end). */
+void turok_perf_gpu_submit(int after)
+{
+    if (after) { s_perf_submit = perf_now(); s_perf_submitted = 1; }
+    else s_perf_submit_pre = perf_now();
+}
+#endif
 
 /* Append the buffer to perf.log (rolling it over past PERF_LOG_MAX) and empty it. */
 static __attribute__((noinline)) void perf_log_flush(void)
@@ -343,6 +352,7 @@ static void perf_log_exit(void) { if (g_turok_perf_on == 2) perf_log_flush(); }
 static __attribute__((noinline)) void perf_window_closed(void)
 {
     tperf_lines(&s_perf, s_perf_text);
+    s_perf_serial++;
     if (g_turok_perf_on == 2 && ++s_perf_logwin >= PERF_LOG_WINS) { s_perf_logwin = 0; perf_log_line(); }
     if (++s_perf_dbgwin >= TPERF_WINDOWS) {
         extern int g_cfg_debug;
@@ -391,8 +401,13 @@ static __attribute__((noinline)) void turok_perf_frame(void)
     now = perf_now();
 #if defined(PLATFORM_3DS)
     if (s_perf_submitted) {
+        /* The queue normally completes after C3D_FrameEnd returns. If it completed inside the call (a GPU
+         * frame shorter than the call's own cache flush, or an emulator that runs the GPU synchronously),
+         * the GPU time is at most the call's length: count it from the call's start. A stamp older than
+         * the call is the previous frame's: no sample. */
         uint32_t done = c3d_ctx_gpu_done_tick();
         if ((int32_t) (done - s_perf_submit) >= 0) gpu = done - s_perf_submit;
+        else if ((int32_t) (done - s_perf_submit_pre) >= 0) gpu = done - s_perf_submit_pre;
     }
 #endif
     if (s_perf_primed && tperf_feed(&s_perf, now - s_perf_last, s_perf_wait, gpu)) perf_window_closed();
