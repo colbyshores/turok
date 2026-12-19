@@ -177,6 +177,8 @@ int   g_cfg_fog          = 1;        /* fog master. 1 = on (stock haze); 0 = off
  * HUD stays 4:3-centred. */
 float g_turok_aspect     = 1.3333f;  /* 4:3 until the first frame publishes it. */
 int   g_cfg_widescreen   = 1;        /* 1 = Hor+ widescreen (project at the output aspect); 0 = stock 4:3. */
+int   g_cfg_perf_readout = 0;        /* frame stats (OPTIONS > DISPLAY): 0 off, 1 the corner readout, 2 the readout
+                                      * and a line every 5 s to perf.log (turok_gfx.c, turok_perfstats.h). */
 int   g_cfg_hdtex        = 0;        /* 1 = HD texture pack (hd_textures.pak) when installed; 0 = N64 textures. */
 
 /* Near clip distance. Stock Turok uses SCALING_NEAR_CLIP = far/64 = 16 units, a large near plane sized for
@@ -511,6 +513,7 @@ static const CfgKey s_keys[] = {
     { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
+    { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off, the default everywhere */
     { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 1 },
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },

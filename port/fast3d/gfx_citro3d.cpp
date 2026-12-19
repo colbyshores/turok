@@ -53,6 +53,7 @@
 #include "tgfx_depth3ds.h"    // the depth convention: map, compares, clears, bands
 #include "turok_gfx.h"         // the sun probe contract (TGFX_SUN_PROBE_*)
 #include "tgfx_pica_tile.h"    // c3d_top_fb_word: a pixel's word in a top render target
+#include "turok_perf.h"   // the frame readout's wait hooks
 
 extern "C" volatile const char *g_turok_phase;   // os_shim.c — freeze-watchdog phase breadcrumb
 extern "C" int g_cfg_renderstub;                  // config.c — turok.cfg `renderstub`; 1 = suppress ALL GPU
@@ -1140,9 +1141,11 @@ static void gfx_citro3d_start_frame(void) {
         // one first, so a frame begins no sooner than the 2nd VBlank after the last. A frame that already took
         // two or more VBlanks waits only SYNCDRAW's one, as uncapped. Refresh-counted, so it cannot judder.
         static u32 sCapVBlank;
+        TUROK_PERF_WAIT_BEGIN();   // the frame readout: the waits for VBlank and the last GPU frame are not CPU time
         if (turok_framecap30() && C3D_FrameCounter(0) == sCapVBlank)
             C3D_FrameSync();
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        TUROK_PERF_WAIT_END();
         sCapVBlank = C3D_FrameCounter(0);
         sInFrame = true;
         tgfx_c3d_retire_drain();   // SYNCDRAW returned: the GPU is idle, retired spans and texture images are dead
