@@ -1735,12 +1735,13 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 
 
 			// instance orientation
-  			TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 #ifdef PLATFORM_PORT
-			/* Mirror the static/world instance's modelview base into the native HAL. The
-			 * identity/local base is what world terrain (grid static instances) uses; actors extend
-			 * it via the DoDraw MUL/PUSH path. */
-			tgfx_load_n64mtx(&pThis->m_mOrientation);
+			/* The instance orientation, and the same matrix mirrored into the native HAL as the static/world
+			 * instance's modelview base (the identity/local base world terrain uses; actors extend it via the
+			 * DoDraw MUL/PUSH path): one decode feeds both, in that order. */
+			tgfx_feed_n64mtx(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);
+#else
+  			TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 #endif
 
 			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }

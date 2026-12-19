@@ -1187,8 +1187,7 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	pThis->m_pceObjectIndex = s->ce[0];
 	pThis->m_Geometry.m_pceTextureSetsIndex = pceTextureSetsIndex;
 	pThis->m_Geometry.m_pceGeometry = s->ce[1];
-	TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-	tgfx_load_n64mtx(&pThis->m_mOrientation);
+	tgfx_feed_n64mtx(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);	/* walk + HAL transform, one decode */
 	turokRetStage(s);
 	return TRUE;
 }

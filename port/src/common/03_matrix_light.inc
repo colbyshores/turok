@@ -58,10 +58,6 @@ void turok_n64mtx_to_float(const void *mtx, float out[16])
     }
 }
 
-/* The game's fixed-point matrices into the backend's CPU transform stack (turok_gfx.h). */
-void tgfx_load_n64mtx(const void *mtx) { float f[16]; turok_n64mtx_to_float(mtx, f); tgfx_load_matrix(f); }
-void tgfx_set_projection_n64mtx(const void *mtx) { float f[16]; turok_n64mtx_to_float(mtx, f); tgfx_set_projection(f); }
-
 /* out = a * b, row-major, the interpreter's `gfx_matrix_mul` (gfx_pc.cpp:1627). */
 static void turok_nmtx_mul(float *out, const float *a, const float *b)
 {
@@ -125,6 +121,15 @@ void turok_native_walk_matrix_n64(int flags, const void *mtx)
     float f[16];
     turok_n64mtx_to_float(mtx, f);
     turok_native_walk_matrix(flags, f);
+}
+/* turok_gfx.h: one decode feeds the walk, then the backend's CPU transform (projection or modelview), in that order. */
+void tgfx_feed_n64mtx(int flags, const void *mtx)
+{
+    float f[16];
+    turok_n64mtx_to_float(mtx, f);
+    turok_native_walk_matrix(flags, f);
+    if (flags & TUROK_G_MTX_PROJECTION) tgfx_set_projection(f);
+    else                                tgfx_load_matrix(f);
 }
 void turok_native_walk_lookat_pair(const void *la)
 {
