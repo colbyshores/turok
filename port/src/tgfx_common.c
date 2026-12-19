@@ -31,5 +31,6 @@
 #include "common/08_fx.inc"            /* graphics effects: toggles, FX inputs, water, sources, overlays */
 #include "common/09_sunlight.inc"       /* sun lighting strength: the per-level render-side re-bake */
 #include "common/09_fxheat.inc"        /* the heat warp: sources, lava volume, the scene copy and its draws */
+#include "common/09_fxgrass.inc"       /* shell grass: the grass meshes, the shells, the water and distance ramp */
 #include "common/10_mapview.inc"       /* the bottom-screen map's view and touch controls (map.c drives it) */
 

@@ -256,7 +256,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         if (near_state == TGFX_NEAR_BEHIND) return;
         /* A heat-warp draw (turok_fx.h seam 6) keeps its object-space vertices and its mp: its waves are
          * functions of the object position and nothing ties with it in depth, so GL clips it. */
-        if (near_state == TGFX_NEAR_STRADDLE && !(mat && (mat->key.flags & TGFX_MF_HEAT))) {
+        if (near_state == TGFX_NEAR_STRADDLE && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS)))) {
             nclip = build_clipped(i, mat, mp, &clipv);
             if (nclip < 3) return;                 /* nothing survived the clip */
             if (s_u_mvp >= 0) {                    /* clip-space positions -> identity MVP */
@@ -270,7 +270,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         }
         s_clipv = clipv; s_nclip = nclip;
     }
-    if (s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & TGFX_MF_HEAT))) {
+    if (s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS)))) {
         /* Pre-projection (build_projected): project on the CPU and submit clip space under an identity
          * MVP, so a depth tie against another draw resolves by the same numbers. */
         ClipVtx *clipv = NULL;
@@ -337,7 +337,22 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         } else {
             glBindBuffer(GL_ARRAY_BUFFER, s_meshes[i].vbo);
             attribs_static();
-            if (s_meshes[i].ibo) {
+            if (s_meshes[i].ibo && mat && (mat->key.flags & TGFX_MF_GRASS) && g_turok_fx_grass_cur) {
+                /* shell grass: one pass per shell, each over the chunks near enough for it (runs of adjacent
+                 * chunks merged), with that shell's row and alpha reference */
+                const TurokFxGrassDraw *g = g_turok_fx_grass_cur;
+                int k, c;
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_meshes[i].ibo);
+                for (k = 0; k < g->nshell; k++) {
+                    fx_gl_grass_shell(g->shell[k]);
+                    for (c = 0; c < g->nck; c++) {
+                        const int first = g->ck[c * 3];
+                        int n = 0;
+                        while (c < g->nck && g->ck[c * 3 + 2] > k && g->ck[c * 3] == first + n) { n += g->ck[c * 3 + 1]; c++; }
+                        if (n) { glDrawElements(GL_TRIANGLES, n * 3, GL_UNSIGNED_SHORT, (void*)(uintptr_t)((size_t) first * 6)); c--; }
+                    }
+                }
+            } else if (s_meshes[i].ibo) {
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_meshes[i].ibo);
                 glDrawElements(GL_TRIANGLES, s_meshes[i].index_count, GL_UNSIGNED_SHORT, (void*)0);
             }
