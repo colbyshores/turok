@@ -102,6 +102,7 @@ enum { GPU_SCISSOR_DISABLE = 0, GPU_SCISSOR_NORMAL = 3 };
 typedef struct { int16_t vpX, vpY, vpW, vpH, scX, scY, scW, scH; bool scissorOn; } DrawCmd;
 %VDIAG%
 int g_cfg_widescreen = 1; float g_turok_aspect = 400.0f / 240.0f;
+int g_tgfx_stage_screen;   /* the second screen's staging tag (turok_gfx.h): TOP unless a case sets it */
 static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
 static void C3D_SetViewport(u32 x, u32 y, u32 w, u32 h) { g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h; }
 static void C3D_SetScissor(int m, u32 l, u32 t, u32 r, u32 b) { g_sc_mode = m; g_sc[0] = l; g_sc[1] = t; g_sc[2] = r; g_sc[3] = b; }
@@ -188,6 +189,19 @@ int main(void)
         && qsc[0][0] == 48 && qsc[0][2] == 192;   /* portrait scissor left/right = landscape rows 48..192 */
       printf("hud rect N64 100,200..220,216 in cinema: panel x %6.1f..%6.1f (want %.1f..%.1f), rows %6.1f..%6.1f (want 200..216), scissor %s %u..%u  %s\n",
              x0, x1, want0, want1, t, b, qscm[0] ? "on" : "off", qsc[0][0], qsc[0][2], ok ? "ok" : "FAIL");
+      if (!ok) fail = 1; }
+    { /* 2b. the same HUD pixels staged for the BOTTOM screen: the game's 4:3 space 1:1 (no aspect adjustment, no
+       * widescreen pillarbox), so N64 px 100,200 is NDC 100/160-1, 1-200/120 exactly; staging returns to the top */
+      float ax, ay, bx, by; int ok;
+#define NDC_EQ(a, b) ((a) - (b) < 1e-4f && (b) - (a) < 1e-4f)
+      g_tgfx_stage_screen = TGFX_SCREEN_BOTTOM;
+      tgfx_hud_ndc(100.0f, 200.0f, &ax, &ay); tgfx_hud_ndc(320.0f, 0.0f, &bx, &by);
+      g_tgfx_stage_screen = TGFX_SCREEN_TOP;
+      ok = NDC_EQ(ax, 100.0f / 160.0f - 1.0f) && NDC_EQ(ay, 1.0f - 200.0f / 120.0f) && NDC_EQ(bx, 1.0f) && NDC_EQ(by, 1.0f);
+      tgfx_hud_ndc(320.0f, 0.0f, &bx, &by);
+      ok = ok && !NDC_EQ(bx, 1.0f);   /* the top screen still pillarboxes the right edge (0.8 at 5:3) */
+      printf("hud pixels staged for the bottom screen: ndc %.4f,%.4f; right edge bottom 1.0, top %.4f (pillarboxed)  %s\n",
+             ax, ay, bx, ok ? "ok" : "FAIL");
       if (!ok) fail = 1; }
     { /* 3. lines follow the camera viewport; an unfed viewport is the full panel */
       int vp[4]; int ok;

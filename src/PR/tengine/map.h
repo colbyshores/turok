@@ -15,6 +15,9 @@ void			CEngineApp__DrawMap(CEngineApp *pThis);
 void			CEngineApp__RevealMap(CEngineApp *pThis);
 void			CEngineApp__SetupMap(CEngineApp *pThis);
 BOOL			CEngineApp__DrawingMap(CEngineApp *pThis) ;
+#ifdef PLATFORM_PORT
+void			CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn);
+#endif
 
 enum MapStatus
 {

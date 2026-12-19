@@ -125,6 +125,7 @@ static __inline__ float turok_wrap_pi(float a) {
 extern "C" {
 #endif
 int   turok_far_split(void);
+int   turok_map_bottom(void);   /* 1 = the automap is drawn on the second screen (config.c) */
 float turok_gameplay_drawdist(void);
 #ifdef __cplusplus
 }

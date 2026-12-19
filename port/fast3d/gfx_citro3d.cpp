@@ -184,8 +184,8 @@ typedef struct {
     uint8_t  vf;               // VF_*: the vertex format of the span (0 = VF_COMPAT, what a memset leaves)
     bool     scissorOn;
     bool     clearDepth;       // this cmd is the mid-frame depth-buffer reset (the viewmodel draws on top)
-    bool     bottom;           // bottom-screen content (the gamepad-rebind touch buttons): replayed by
-                               // replayBottom, skipped on every top-screen pass. No recorder sets it yet.
+    bool     bottom;           // bottom-screen content (turok_gfx.h, the second screen): replayed by
+                               // replayBottom into the bottom target, skipped on every top-screen pass.
     bool     sunProbe;         // this cmd marks the sun probe's points that still hold the far depth
     bool     sceneCopy;        // turok_fx.h seam 6: copy the eye's colour target, tile rows vboOffset..vertCount
 } DrawCmd;
@@ -273,8 +273,16 @@ static __attribute__((noinline)) void vtxFormatSet(unsigned vf) {
 static inline void vtxFormat(unsigned vf) { if (vf != sVfCur) vtxFormatSet(vf); }
 
 
-static int       sBottomRecording = 0;      // 1 while recording the bottom-screen rebind buttons (gfx_citro3d_set_bottom_recording);
-                                            // reset every start_frame
+static int       sBottomRecording = 0;      // 1 while the replay queues bottom-screen draws (gfx_citro3d_set_bottom_recording,
+                                            // driven by the common replay from each record's screen); reset every start_frame
+// The frame's bottom-screen cmds in stream order. The bottom screen carries a handful of 2-D draws, so a short
+// list replaces a scan of every cmd: a frame with no bottom content does no bottom work beyond the clear.
+#define MAX_BOTTOM_CMDS 64
+static int       sBottomIdx[MAX_BOTTOM_CMDS];
+static int       sBottomCount = 0;
+static bool      sBottomKeep  = false;      // this frame: the game keeps the bottom screen's last picture (tgfx_bottom_keep)
+static bool      sBottomHolds = false;      // the bottom panel shows drawn content (a picture a keep can retain)
+static bool      sBottomLit   = false;      // the last frame presented or kept bottom content (gfx_3ds lights the panel)
 #if TUROK_DEV
 static bool      sMemLog = false;           // `memlog`: per-second MEM heartbeat in boot.log
 static uint32_t  sMemFreeMinKB = 0xFFFFFFFFu;  // sticky min free linear heap (KB)
@@ -510,6 +518,7 @@ static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int 
     DrawCmd *c; NatDraw *nd;
     if (!mp || nverts <= 0) return 0;
     if (sCmdCount >= MAX_DRAW_CMDS || !natdraw_reserve(sNatDrawCount + 1)) return 0;
+    if (sBottomRecording && sBottomCount >= MAX_BOTTOM_CMDS) return 0;
     HWI_ZONE_BEGIN(vbo);                    // VBO copy + cmd record
     if (v) {
         void *dst;
@@ -531,6 +540,7 @@ static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int 
     nd->matIdx = matIdx;
     c = &sCmds[sCmdCount++];
     memset(c, 0, sizeof(*c));               // clearDepth/bottom start false
+    if (sBottomRecording) { c->bottom = true; sBottomIdx[sBottomCount++] = sCmdCount - 1; }
     c->vboOffset = retFirst;
     c->vertCount = (uint32_t)nverts;
     c->vf = (uint8_t)vf;
@@ -863,20 +873,29 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     }
 }
 
-// ★ 3DS bottom screen: replay ONLY the cmd->bottom draws (the rebind touch buttons) to the currently-bound
-// bottom target. The recorded viewport/scissor are baked for the TOP screen, so we force a full-bottom
-// viewport + no scissor and use the mono transform (panel rotation, no stereo shear — the bottom is 2D and
-// non-stereo). The buttons are 2D ortho content, so one viewport covers them all. Returns true if it drew.
-static bool replayBottom(void) {
-    bool any = false;
-    for (int i = 0; i < sCmdCount; i++) if (sCmds[i].bottom) { any = true; break; }
-    if (!any) return false;
+// The bottom screen (turok_gfx.h, the second screen): replay the frame's bottom cmds into the bound bottom
+// target. The recorded viewports and scissors are the top panel's, so the whole bottom panel is the viewport,
+// there is no scissor, and every draw takes the mono transform (the panel rotation with no stereo shear: the
+// bottom screen is flat). The caller has zeroed the shader's eye delta. Same per-draw sequence as replayRange.
+static __attribute__((noinline)) void replayBottom(void) {
+    if (g_cfg_renderstub) return;
+    bindCompatProgram();
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
     C3D_SetViewport(0, 0, BOTTOM_W, BOTTOM_H);
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
-    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
-    /* No recorder sets `bottom` yet: the rebind buttons come back through the native 2-D path with a
-     * bottom flag (docs/PRISTINE_PLAN.md §10.1 item 1), whose draws are replayed here. */
-    return true;
+    tgfx_c3d_texbind_invalidate();
+    for (int k = 0; k < sBottomCount; k++) {
+        const DrawCmd *cmd = &sCmds[sBottomIdx[k]];
+        const NatDraw *nd = &sNatDraws[cmd->natIdx - 1];
+        if (nd->flags & NATF_2D) tgfx_c3d_native_draw_2d(1);
+        if (!tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, &sMonoTf)) continue;
+        vtxFormat(cmd->vf);
+        tgfx_c3d_native_draw_arrays(cmd->vboOffset, cmd->vertCount);
+    }
+    if (tgfx_c3d_program_is_native()) {
+        bindCompatProgram();   // leave the compatibility program and its transform installed, like replayRange
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -988,9 +1007,15 @@ static void gfx_citro3d_init(void) {
     plat3dsHeapProbe("gfx-init");
 }
 
-// ★ 3DS bottom-screen recording toggle (the game's G_NOOP 0xB077 begin/end marker; see gfx_pc.cpp). While on,
-// each recorded DrawCmd is tagged cmd->bottom → routed to sBottom in end_frame, skipped on the top passes.
+// The bottom-screen queue switch (tgfx_c3d_set_screen, from the common replay). While on, each queued DrawCmd is
+// tagged cmd->bottom and listed for replayBottom; the top passes skip it.
 extern "C" void gfx_citro3d_set_bottom_recording(int on) { sBottomRecording = on ? 1 : 0; }
+// tgfx_bottom_keep (build phase): keep the bottom panel's last picture this frame. 1 = it is there to keep.
+extern "C" int gfx_citro3d_bottom_keep(void) { sBottomKeep = true; return sBottomHolds ? 1 : 0; }
+// The panel's picture is gone (gfx_3ds: back from the HOME menu or sleep): the next keep must redraw.
+extern "C" void gfx_citro3d_bottom_lost(void) { sBottomHolds = false; }
+// The last frame showed bottom content: gfx_3ds lights the bottom backlight while this holds.
+extern "C" int gfx_citro3d_bottom_lit(void) { return sBottomLit ? 1 : 0; }
 
 
 // ---------------------------------------------------------------------------
@@ -1076,7 +1101,8 @@ extern "C" int gfx_citro3d_sun_probe_take(uint32_t *mask) {
 
 
 static void gfx_citro3d_start_frame(void) {
-    sBottomRecording = 0;   // ★ 3DS bottom-screen: clear the record flag each frame (matched begin/end anyway)
+    sBottomRecording = 0;   // the bottom queue starts empty and closed every frame
+    sBottomCount = 0;
 #if TUROK_DEV
     // ── Per-second memory heartbeat (`memlog 1`, needs `debug 1`): free linear heap, VRAM and FCRAM regions.
     if (sMemLog) {
@@ -1378,15 +1404,27 @@ static void gfx_citro3d_end_frame(void) {
         }
     }
 
-    // Bottom screen: normally just cleared (Turok's HUD is all top-screen). During a gamepad rebind the game
-    // draws two touch buttons (cancel / clear) here — cmd->bottom draws routed via replayBottom. Its backlight
-    // is lit only while capturing (gfx_3ds.c), so the clear-to-black is invisible the rest of the time.
+    // Bottom screen (turok_gfx.h, the second screen). Three cases:
+    //  - this frame queued bottom draws: clear the target and replay them (after both eyes, mono);
+    //  - nothing queued, but the game keeps the last picture and the panel still holds it: leave the target
+    //    alone. It is not drawn on, so C3D_FrameEnd neither transfers nor swaps it and the panel keeps showing
+    //    the last picture at no CPU or GPU cost;
+    //  - otherwise: cleared, exactly as before the seam (its backlight is off unless the player keeps it lit).
     C3D_RenderTarget *bottom = (C3D_RenderTarget *)gfx3dsBottomTarget();
     if (bottom) {
-        C3D_RenderTargetClear(bottom, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
-        C3D_FrameDrawOn(bottom);
-        replayBottom();   // draws only if this frame recorded any cmd->bottom (the rebind touch buttons)
+        const bool kept = sBottomCount == 0 && sBottomKeep && sBottomHolds;
+        if (!kept) {
+            C3D_RenderTargetClear(bottom, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
+            C3D_FrameDrawOn(bottom);
+            if (sBottomCount > 0) {
+                if (sEyeDeltaSet) { tgfx_c3d_native_eye(0.f, 0.f); sEyeDeltaSet = false; }   // no right-eye shear on the flat panel
+                replayBottom();
+            }
+            sBottomHolds = sBottomCount > 0;
+        }
+        sBottomLit = sBottomCount > 0 || kept;
     }
+    sBottomKeep = false;   // a keep covers one frame; the game asks again (during its next build) if it still wants it
     sReplayTarget = NULL;
     /* The scene copy's activity line (debug 1): an effect arm whose cost reads zero must show it ran. */
     if (g_cfg_debug && (sCopyTaken | sCopySkipped)) {

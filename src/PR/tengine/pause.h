@@ -25,6 +25,9 @@ enum PauseSelections
 	PAUSE_ENTERCHEAT,
 	PAUSE_CHEATMENU,
 	PAUSE_RESTART_GAME,
+#ifdef PLATFORM_3DS
+	PAUSE_MAPSCREEN,	// 3DS: the automap's screen, classic (top overlay) or bottom (turok.cfg map_bottom)
+#endif
 #ifdef PLATFORM_PORT
 	PAUSE_QUIT,			// PC: quit to desktop; 3DS: quit to the HOME menu
 #endif

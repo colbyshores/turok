@@ -30,19 +30,38 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
  * `wd` is 0 at every Turok call site, so the width is the constant 1.5 N64 px scaled with the viewport
  * height exactly like the reference. Returns vertices written (a multiple of 6), 0 = nothing to draw. */
 static TGfxVtxDyn *s_lnv; static int s_lncap;
+
+/* The screen the replay is queueing for (turok_gfx.h, the second screen). Set by the common replay when a
+ * record's screen differs from the last one, so it costs nothing per draw. The bottom screen is the game's
+ * 320x240 2-D space 1:1: its lines take the bottom panel's size and neither the X aspect adjustment nor the
+ * widescreen pillarbox, which exist only to fit the 4:3 picture into the 5:3 top panel. */
+static int s_c3d_bottom;
+extern void gfx_citro3d_set_bottom_recording(int on);
+void tgfx_c3d_set_screen(int screen)
+{
+    s_c3d_bottom = (screen == TGFX_SCREEN_BOTTOM) ? 1 : 0;
+    gfx_citro3d_set_bottom_recording(s_c3d_bottom);
+}
+
 static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float width_px)
 {
     /* The panel, not 320x240: this is the C3D backend, so the fallback (a mask without S4, whose
-     * tgfx_set_viewport feed is what supplies s_vp) is the DEVICE resolution the interpreter would use. */
+     * tgfx_set_viewport feed is what supplies s_vp) is the DEVICE resolution the interpreter would use.
+     * A bottom-screen draw takes the bottom panel, whatever the top's viewport is. */
     int tw, th;
+    float vw, vh;
     tgfx_target_size(&tw, &th);   /* an unfed viewport is the full target (turok_gfx.h) */
-    const float vw = (s_vp[2] > 0) ? (float) s_vp[2] : (float) tw;
-    const float vh = (s_vp[3] > 0) ? (float) s_vp[3] : (float) th;
+    if (s_c3d_bottom) { vw = (float) TGFX_BOTTOM_W; vh = (float) TGFX_BOTTOM_H; }
+    else {
+        vw = (s_vp[2] > 0) ? (float) s_vp[2] : (float) tw;
+        vh = (s_vp[3] > 0) ? (float) s_vp[3] : (float) th;
+    }
     const float hw = vw * 0.5f, hh = vh * 0.5f;
     const float n64_px = (width_px > 0.0f) ? width_px : 1.5f;   /* gfx_sp_line3d's (1.5 + wd/2), wd == 0 */
     const float half_px = n64_px * 0.5f * (vh / 240.0f);
     extern int g_turok_proj_is_2d;
     const int is2d = (g_turok_proj_is_2d != 0);
+    const int top = !s_c3d_bottom;
     int i, n = 0;
 
     if (nv < 2) return 0;
@@ -74,8 +93,10 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
         if (aw <= 0.0f || bw <= 0.0f) continue;       /* behind the eye (gfx_sp_line3d) */
         /* The interpreter applied these two to the vertex's clip x before projecting it, so the
          * divide must happen AFTER them (see the note above). */
-        ax = c3d_aspect_adjust_x(ax, aw); if (is2d) ax = c3d_ws_pillarbox(ax);
-        bx = c3d_aspect_adjust_x(bx, bw); if (is2d) bx = c3d_ws_pillarbox(bx);
+        if (top) {
+            ax = c3d_aspect_adjust_x(ax, aw); if (is2d) ax = c3d_ws_pillarbox(ax);
+            bx = c3d_aspect_adjust_x(bx, bw); if (is2d) bx = c3d_ws_pillarbox(bx);
+        }
         ax /= aw; ay /= aw; az /= aw;
         bx /= bw; by /= bw; bz /= bw;
 
