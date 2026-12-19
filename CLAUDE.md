@@ -299,9 +299,27 @@ make -f Makefile.3ds archive           # release + archive-upload in one shot
 Rule IDs (R1–R11, T1/T2, P1–P6) are T2K's, from `/mnt/nas/Development/t2k/AGENTS.md`
 (rev 2026-10-14, amended 2026-10-19), so they can be cross-referenced; `mdk-sdl` and
 `forsaken` carry the same contract in their own `AGENTS.md`. The C++ "C with classes" half of T2K
-is deliberately NOT adopted: Turok is C (`src/PR/tengine/` + `port/`). T2K's gate scripts
-(`tools/runner/gates_vfp.py`, `audit_*.py`) are not ported here, so everything below is **review +
-hardware validation** until a gate exists; do not claim a rule "passed" from a build alone.
+is deliberately NOT adopted: Turok is C (`src/PR/tengine/` + `port/`).
+
+**The gate (2026-12-18).** `tools/gates_vfp.py` (ported from T2K's `gates_vfp.py`/`audit_r11_idiv.py`, self-contained
+in this repo) enforces R2, R3, R4, R5, R10, R11 and T2 from the **real 3DS objects**, not the source: it lists every
+compile from `make -f Makefile.3ds -n`, recompiles each TU with its exact command plus `-g` into `<build>/vfpgate/`
+(cached), disassembles, attributes every instruction to its innermost source function (so inlined helpers count as
+themselves) and finds natural loops. `tools/check.sh` runs it; `tools/test_gates_vfp.sh` proves it fails on each rule.
+Contract and counting rules: `tools/contracts/vfp_hotpath.md`. Coverage of every CLAUDE.md rule (gate or why
+review-only): `tools/contracts/rule_coverage.md`.
+- Run: `tools/gates_vfp.py build_3ds` (`--list` hot functions, `--burndown` baseline + pins, `--r4-split` the ELF's
+  `.f64` by owner). R2/R3/R5/R11 are judged on HOT functions; R4 and T2 on every function we compile.
+- Hot corpus: `tools/contracts/hotpath_corpus.json` (`file`, `symbol`, `scope` body|loops, `why`, `source`, `status`
+  active|pending). Refresh from a new capture with `tools/hotpath_corpus.py <profile>` (device zone table, callgrind,
+  or TSV; `--write` adds what entered the top 15 or >= 256 calls/frame). Or annotate `/* @hotpath */`.
+- Exemption: an inline pin in the grammar below, inside the function or directly in front of it. A pin that does not
+  parse, names an unknown rule, has no reason or `measured` part, or a future date FAILS the gate.
+- Ratchet: `tools/contracts/vfp_baseline.tsv` holds the legacy counts per (rule, function) plus the build census (3DS
+  compile warnings per TU, the ELF's `.f64` count). Above a row or a new row FAILS; below prints "can tighten":
+  `tools/gates_vfp.py build_3ds --bless`, review the diff, commit. Never bless away a new violation.
+- Still **review + hardware**: R1 (the gate lists `threadCreate` sites and whether the worker touches FPSCR), R6 and
+  R7 (counts printed, not gated), R8, R9, T1, P1-P6. Do not claim those "passed" from a build alone.
 
 **Turok context.** The game logic is original N64 C full of float math that must stay behaviorally
 identical; the 3DS build is devkitARM `-march=armv6k -mtune=mpcore -mfloat-abi=hard -O2`
@@ -317,7 +335,8 @@ A function/loop body is HOT if it runs per frame AND is in the top 15 of a captu
 >= 256 times per frame, OR is annotated `/* @hotpath */`. **The hot set comes from a current profile,
 never from memory**; a function that entered the top 15 since the last capture is newly in scope.
 Init, level load, menus, asset decode/swap, parsing and teardown are COLD: do not "clean them up" to
-satisfy hot-only rules. R2-R9 and R11 are hot-only; R1, R10, T1/T2 and P1-P6 are not.
+satisfy hot-only rules. R2, R3 and R5-R9 and R11 are hot-only; R1, R4 (the whole-build `double`
+ban), R10, T1/T2 and P1-P6 are not.
 
 ### MUST (build-blocking)
 
@@ -341,18 +360,22 @@ satisfy hot-only rules. R2-R9 and R11 are hot-only; R1, R10, T1/T2 and P1-P6 are
   nothing. The former "mechanics-gated `double`" exemption is withdrawn: bit-exact gameplay is not
   required and attract-demo desync is acceptable.
 - **R5 — Loop counters and indices MUST be integer.**
-- **R6 — No libm transcendentals in hot paths.** Trig goes through one LUT path shared by every
-  target; no `#ifdef __3DS__` LUT/libm fork (a host harness must prove the 3DS arithmetic). Do not use
-  `__builtin_floorf` for range reduction (VFPv2 has no float floor; it lowers to `bl floorf`; inspect
-  on a new toolchain). Init the table from every entry point before first use or every call returns 0.
+- **R6 — libm transcendentals in hot paths: measured guidance, not build-blocking** (owner ruling
+  2026-12-18: no trig LUTs). Prefer no `sinf`/`cosf`/`atan2f`/`fmodf`/... call in a hot path unless a
+  profile shows it is cheap enough or a pin records the measured reason; the gate prints a per-function
+  libm count as information. This newlib's `sinf`/`cosf` compute in double (44-45 `.f64` each). Do not
+  use `__builtin_floorf` for range reduction (VFPv2 has no float floor; it lowers to `bl floorf`;
+  inspect on a new toolchain).
 - **R10 — Build flags follow the devkitPro baseline and are verified.** `ARCH := -march=armv6k
   -mtune=mpcore -mfloat-abi=hard -mtp=soft` MUST reach compile AND link (check effective commands, not
   just the `ARCH` line). Keep `-mtp=soft` (thread-pointer helper, unrelated to the float ABI). Do not
   add `-ffast-math`/`-Ofast`, and do not add `-fsingle-precision-constant` globally: the tree was
-  written against default double literals, so it silently changes ported float math. T2K keeps
-  `-fno-math-errno` (lets `sqrtf` lower to `vsqrt.f32`); `Makefile.3ds` does not set it today, so
-  adding it is a measured change, and code must not depend on `errno` from math functions. Optimization
-  level or flag changes need a clean build, disassembly of an affected function, and a hardware capture.
+  written against default double literals, so it silently changes ported float math. `Makefile.3ds`
+  sets `-fno-math-errno` (`MATHFLAGS`, perf item 31: `sqrtf` lowers to `vsqrt.f32`); code must not
+  depend on `errno` from math functions. `tools/gates_vfp.py` checks every compile and the link for
+  the `ARCH` flags and `-O2` and fails on `-ffast-math`/`-Ofast`/`-fsingle-precision-constant`.
+  Optimization level or flag changes need a clean build, disassembly of an affected function, and a
+  hardware capture.
 
 ### Temperature-independent (apply in COLD paths too)
 
