@@ -39,15 +39,18 @@ static uint32_t c3d_fx_water_shade(const C3dLitSet *lit, uint32_t flags, const T
         for (k = 0; k < 3; k++) c[k] = lit->amb[k];
         for (i = 0; i < ndir; i++) {
             float d = lit->dir[i][0] * n0 + lit->dir[i][1] * n1 + lit->dir[i][2] * n2;
-            if (d > 0.0f) for (k = 0; k < 3; k++) c[k] += d * lit->col[i][k];
+            if (TURFX_LT(0.0f, d)) for (k = 0; k < 3; k++) c[k] += d * lit->col[i][k];
         }
     } else {
         for (k = 0; k < 3; k++) c[k] = (float) v0->cn.rgba[k];
     }
-    {   uint32_t r, g, b;
-        for (k = 0; k < 3; k++) { if (c[k] > 255.0f) c[k] = 255.0f; if (c[k] < 0.0f) c[k] = 0.0f; }
-        r = (uint32_t) c[0]; g = (uint32_t) c[1]; b = (uint32_t) c[2];
-        return 0xFF000000u | (b << 16) | (g << 8) | r;
+    {   int32_t q[3];   /* clamp after the conversion, in integers: no vcmp/vmrs, no vcvt (9c R2/R3) */
+        for (k = 0; k < 3; k++) {
+            q[k] = turok_fx_f2i(c[k]);   /* nearest (the old cast truncated: at most 1/255 brighter) */
+            if (q[k] < 0) q[k] = 0;
+            if (q[k] > 255) q[k] = 255;
+        }
+        return 0xFF000000u | ((uint32_t) q[2] << 16) | ((uint32_t) q[1] << 8) | (uint32_t) q[0];
     }
 }
 

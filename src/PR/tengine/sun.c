@@ -269,7 +269,7 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 static void fxgame_norm(float v[3])
 {
 	float m = v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
-	if (m > 1.0e-12f)
+	if (TURFX_LT(1.0e-12f, m))	// an integer-key compare: no vcmp/vmrs (CLAUDE.md 9c R3)
 	{
 		m = 1.0f / sqrtf(m);
 		v[0] *= m; v[1] *= m; v[2] *= m;
@@ -293,7 +293,7 @@ void turok_fx_game_view(TurokFxFrame *f)
 	fxgame_norm(f->up);
 	fxgame_norm(f->fwd);
 	// N64 null-tolerance: a forward of zero (no projection yet) falls back to the corner average.
-	if (f->fwd[0] == 0.0f && f->fwd[1] == 0.0f && f->fwd[2] == 0.0f)
+	if (!TURFX_LT(1.0e-12f, f->fwd[0] * f->fwd[0] + f->fwd[1] * f->fwd[1] + f->fwd[2] * f->fwd[2]))
 	{
 		f->fwd[0] = (a->m_vTCorners[1].x + a->m_vTCorners[2].x + a->m_vTCorners[3].x + a->m_vTCorners[4].x) * 0.25f - f->eye[0];
 		f->fwd[1] = (a->m_vTCorners[1].y + a->m_vTCorners[2].y + a->m_vTCorners[3].y + a->m_vTCorners[4].y) * 0.25f - f->eye[1];

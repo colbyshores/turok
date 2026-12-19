@@ -65,7 +65,7 @@ const TurokFxWaterDraw *g_turok_fx_water_cur;
 void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_z, float height, float far_clip)
 {
     TurokFxFrame *f = &g_turok_fx;
-    if (!mat || mat->tex == TGFX_NULL || !(far_clip > 0.0f)) return;
+    if (!mat || mat->tex == TGFX_NULL || !TURFX_LT(0.0f, far_clip)) return;
     f->sky_tex = mat->tex;
     f->sky_ts = mat->tex_scale_s;
     f->sky_tt = mat->tex_scale_t;
@@ -99,8 +99,8 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
     float bs = (f->sky_scroll[0] - 0.5f * f->eye[0]) * as;
     float bt = (f->sky_scroll[1] - 0.5f * f->eye[2]) * at;
     float es = f->eye[0] * as + bs, et = f->eye[2] * at + bt;   /* the eye's own uv */
-    bs -= floorf(es);
-    bt -= floorf(et);
+    bs -= (float) turok_fx_f2i(es);   /* whole repeats removed (nearest, not floor: the texture repeats, and */
+    bt -= (float) turok_fx_f2i(et);   /* the eye's own uv lands in [-0.5, 0.5]); no floorf, no vcvt (9c R2/R6) */
     if (flip_v) { at = -at; bt = 1.0f - bt; }
     out[0] = as; out[1] = at; out[2] = bs; out[3] = bt;
 }
@@ -133,8 +133,8 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
     wx = fabsf(mv[0]) * ex + fabsf(mv[4]) * ey + fabsf(mv[8]) * ez;
     wy = fabsf(mv[1]) * ex + fabsf(mv[5]) * ey + fabsf(mv[9]) * ez;
     wz = fabsf(mv[2]) * ex + fabsf(mv[6]) * ey + fabsf(mv[10]) * ez;
-    big = wx > wz ? wx : wz;
-    if (big < 64.0f || wy > 0.05f * big + 2.0f) return;   /* small, or not flat: not a water surface */
+    big = TURFX_LT(wz, wx) ? wx : wz;
+    if (TURFX_LT(big, 64.0f) || TURFX_LT(0.05f * big + 2.0f, wy)) return;   /* small, or not flat: not water */
     if (s_fx_water_n >= TURFX_WATER_MAX) { s_fx_water_refused++; return; }
     for (i = 0; i < 3; i++) {
         s_fx_water[s_fx_water_n].model[i][0] = mv[0 * 4 + i];
@@ -196,6 +196,19 @@ static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
     return 1;
 }
 
+/* 1/n (float) and ceil(2^32/n) for n = 2..255, made once: the gather's running means divide by a table.
+ * floor(x * ceil(2^32/n) / 2^32) == x / n exactly for x < 2^16 (x * n < 2^32), which the colour sums are. */
+static float    s_fx_inv[256];
+static uint32_t s_fx_inv32[256];
+static __attribute__((noinline)) void turok_fx_inv_init(void)
+{
+    int n;
+    for (n = 1; n < 256; n++) {
+        s_fx_inv[n] = 1.0f / (float) n;
+        s_fx_inv32[n] = n > 1 ? (uint32_t) ((0x100000000ULL + (uint64_t) n - 1u) / (uint64_t) n) : 0xFFFFFFFFu;
+    }
+}
+
 /* Called for every staged dynamic draw while fx_glow or fx_heat is on. A particle is one textured quad (6
  * vertices), drawn through the modelview on top of the native stack. Its kinds: GLOW|LIGHT for an emissive
  * colour pair (fx_glow), HEAT for a particle the game tagged from the heat table (fx_heat). Sources merge only
@@ -207,6 +220,7 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     uint8_t rgb[3], kinds = 0;
     int i, j, far_i;
     if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat) return;
+    if (!s_fx_inv32[2]) turok_fx_inv_init();
     if (g_cfg_fx_heat && (mat->key.flags & TGFX_MF_HEATSRC)) {
         kinds = (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_HEAT | TURFX_SRC_LAVA : TURFX_SRC_HEAT;
         rgb[0] = mat->prim[0]; rgb[1] = mat->prim[1]; rgb[2] = mat->prim[2];
@@ -221,7 +235,7 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     for (i = 0; i < 3; i++) c[i] *= (1.0f / 6.0f);
     for (i = 0; i < 6; i++) {
         const float dx = v[i].x - c[0], dy = v[i].y - c[1], dz = v[i].z - c[2], q = dx * dx + dy * dy + dz * dz;
-        if (q > r2) r2 = q;
+        if (TURFX_LT(r2, q)) r2 = q;
     }
     sc2 = M[0] * M[0] + M[1] * M[1] + M[2] * M[2];            /* the modelview's scale, squared */
     r2 *= sc2;
@@ -230,15 +244,18 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     for (j = 0; j < s_fx_src_n; j++) {
         TurokFxSource *s = &s_fx_src[j];
         const float dx = w[0] - s->pos[0], dy = w[1] - s->pos[1], dz = w[2] - s->pos[2];
-        const float big = s_fx_src_r2[j] > r2 ? s_fx_src_r2[j] : r2;
+        const float big = TURFX_LT(r2, s_fx_src_r2[j]) ? s_fx_src_r2[j] : r2;
         d2 = dx * dx + dy * dy + dz * dz;
-        if ((s->kinds & kinds) && d2 <= 4.0f * big) {
-            const float a = 1.0f / (float) (s->n + 1);
+        if ((s->kinds & kinds) && TURFX_LE(d2, 4.0f * big)) {
+            const float a = s_fx_inv[s->n < 255 ? s->n + 1 : 255];
             for (i = 0; i < 3; i++) s->pos[i] += (w[i] - s->pos[i]) * a;
-            for (i = 0; i < 3; i++) s->rgb[i] = (uint8_t) (((int) s->rgb[i] * s->n + (int) rgb[i]) / (s->n + 1));
-            if (r2 + 0.25f * d2 > s_fx_src_r2[j]) s_fx_src_r2[j] = r2 + 0.25f * d2;
-            if (w[1] < s->lowest) s->lowest = w[1];
-            if (r2 > s_fx_src_p2[j]) s_fx_src_p2[j] = r2;
+            /* the running mean colour: a Q16 reciprocal of the count, not a runtime divide (9c R11) */
+            if (s->n < 255)
+                for (i = 0; i < 3; i++)
+                    s->rgb[i] = (uint8_t) (((uint64_t) ((uint32_t) s->rgb[i] * (uint32_t) s->n + rgb[i]) * s_fx_inv32[s->n + 1]) >> 32);
+            if (TURFX_LT(s_fx_src_r2[j], r2 + 0.25f * d2)) s_fx_src_r2[j] = r2 + 0.25f * d2;
+            if (TURFX_LT(w[1], s->lowest)) s->lowest = w[1];
+            if (TURFX_LT(s_fx_src_p2[j], r2)) s_fx_src_p2[j] = r2;
             s->kinds |= kinds;
             s->n++;
             return;
@@ -250,9 +267,9 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
         j = s_fx_src_n++;
     } else {                                                  /* full: replace the farthest if this is nearer */
         far_i = 0;
-        for (j = 1; j < TURFX_SRC_MAX; j++) if (s_fx_src[j].dist2 > s_fx_src[far_i].dist2) far_i = j;
+        for (j = 1; j < TURFX_SRC_MAX; j++) if (TURFX_LT(s_fx_src[far_i].dist2, s_fx_src[j].dist2)) far_i = j;
         s_fx_src_dropped++;
-        if (s_fx_src[far_i].dist2 <= d2) return;
+        if (TURFX_LE(s_fx_src[far_i].dist2, d2)) return;
         j = far_i;
     }
     for (i = 0; i < 3; i++) { s_fx_src[j].pos[i] = w[i]; s_fx_src[j].rgb[i] = rgb[i]; }
@@ -274,12 +291,12 @@ static __attribute__((noinline)) void turok_fx_sources_finish(void)
         TurokFxSource *s = &s_fx_src[i];
         const float ex = s->pos[0] - g_turok_fx.eye[0], ey = s->pos[1] - g_turok_fx.eye[1], ez = s->pos[2] - g_turok_fx.eye[2];
         /* a cluster is at most twice its largest flame across: rising sparks must not inflate it */
-        s->radius = sqrtf(s_fx_src_r2[i] < 4.0f * s_fx_src_p2[i] ? s_fx_src_r2[i] : 4.0f * s_fx_src_p2[i]);
+        s->radius = sqrtf(TURFX_LT(s_fx_src_r2[i], 4.0f * s_fx_src_p2[i]) ? s_fx_src_r2[i] : 4.0f * s_fx_src_p2[i]);
         s->dist2 = ex * ex + ey * ey + ez * ez;
     }
     for (i = 1; i < s_fx_src_n; i++) {
         TurokFxSource t = s_fx_src[i];
-        for (j = i; j > 0 && s_fx_src[j - 1].dist2 > t.dist2; j--) s_fx_src[j] = s_fx_src[j - 1];
+        for (j = i; j > 0 && TURFX_LT(t.dist2, s_fx_src[j - 1].dist2); j--) s_fx_src[j] = s_fx_src[j - 1];
         s_fx_src[j] = t;
     }
     s_fx_src_final = 1;
@@ -353,10 +370,10 @@ static __attribute__((noinline)) float turok_fx_fog_at(const float p[3], float *
     const float cw = p[0] * P[3] + p[1] * P[7] + p[2] * P[11] + P[15];
     float f;
     *w_out = cw;
-    if (!fs->gf || cw <= 0.0f) return 0.0f;
+    if (!fs->gf || TURFX_LE(cw, 0.0f)) return 0.0f;
     f = (cz / cw) * (float) fs->fmul + (float) fs->foff;
-    if (f < 0.0f) f = 0.0f;
-    if (f > 255.0f) f = 255.0f;
+    if (TURFX_LT(f, 0.0f)) f = 0.0f;
+    if (TURFX_LT(255.0f, f)) f = 255.0f;
     return f * (1.0f / 255.0f);
 }
 
@@ -397,15 +414,15 @@ static __attribute__((noinline)) void turok_fx_build_glow(void)
         int q;
         if (!(s->kinds & TURFX_SRC_GLOW)) continue;
         fog = turok_fx_fog_at(s->pos, &w);
-        if (w <= 1.0f || fog > 0.97f) continue;               /* behind the eye, or fogged out */
+        if (TURFX_LE(w, 1.0f) || TURFX_LT(0.97f, fog)) continue;   /* behind the eye, or fogged out */
         iw = 1.0f / w;
         h = TURFX_HALO_SCALE * s->radius;
         r = h * sx * iw;                                       /* the halo's NDC half-width */
-        if (r < 0.0075f) continue;                             /* under ~1.5 px on the 400-wide panel */
+        if (TURFX_LT(r, 0.0075f)) continue;                    /* under ~1.5 px on the 400-wide panel */
         a = 3.14159265f * r * (h * sy * iw);
-        if (area + a > TURFX_HALO_AREA) {                      /* nearest first: the far ones shrink, then stop */
+        if (TURFX_LT(TURFX_HALO_AREA, area + a)) {             /* nearest first: the far ones shrink, then stop */
             const float left = TURFX_HALO_AREA - area;
-            if (left <= 0.0f) break;
+            if (TURFX_LE(left, 0.0f)) break;
             h *= sqrtf(left / a);
             a = left;
         }
@@ -416,7 +433,7 @@ static __attribute__((noinline)) void turok_fx_build_glow(void)
             ax[q] = f->right[q] * h; bx[q] = f->up[q] * h;
         }
         k = TURFX_HALO_GAIN * (1.0f - fog);
-        for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) s->rgb[q] * k);
+        for (q = 0; q < 3; q++) col[q] = (uint8_t) turok_fx_f2i((float) s->rgb[q] * k);   /* k <= 0.45: in range */
         col[3] = 255;
         turok_fx_quad(c, ax, bx, col);
         s_fx_halos++;
@@ -425,13 +442,13 @@ static __attribute__((noinline)) void turok_fx_build_glow(void)
             const float g = turok_fx_game_ground(s->pos[0], s->pos[2], &ok);
             const float above = s->lowest - g;
             const float lim = 12.0f * s->radius + 64.0f;       /* a lamp well above its floor lights nothing */
-            if (ok && above > 0.0f && above < lim) {
+            if (ok && TURFX_LT(0.0f, above) && TURFX_LT(above, lim)) {
                 const float bs = 1.2f * s->radius + 0.25f * above;
                 const float kb = TURFX_BLOB_GAIN * (1.0f - fog) * (1.0f - above / lim);
                 c[0] = s->pos[0]; c[1] = g + 0.5f; c[2] = s->pos[2];
                 ax[0] = bs; ax[1] = 0.0f; ax[2] = 0.0f;
                 bx[0] = 0.0f; bx[1] = 0.0f; bx[2] = bs;
-                for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) s->rgb[q] * kb);
+                for (q = 0; q < 3; q++) col[q] = (uint8_t) turok_fx_f2i((float) s->rgb[q] * kb);   /* kb <= 0.35 */
                 turok_fx_quad(c, ax, bx, col);
                 s_fx_blobs++;
                 nb++;
@@ -497,32 +514,33 @@ static __attribute__((noinline)) void turok_fx_build_rays(void)
         visible = 1; opacity = 1.0f;
         for (q = 0; q < 3; q++) dir[q] = f->fwd[q];
     }
-    if (!visible || !(opacity > 0.01f)) return;
+    if (!visible || !TURFX_LT(0.01f, opacity)) return;
     for (q = 0; q < 3; q++) c[q] = f->eye[q] + dir[q] * TURFX_RAYS_DIST;
     w = c[0] * P[3] + c[1] * P[7] + c[2] * P[11] + P[15];
-    if (w <= 1.0f) return;                                     /* the sun is behind the camera */
+    if (TURFX_LE(w, 1.0f)) return;                             /* the sun is behind the camera */
     cx = (c[0] * P[0] + c[1] * P[4] + c[2] * P[8] + P[12]) / w;
     cy = (c[0] * P[1] + c[1] * P[5] + c[2] * P[9] + P[13]) / w;
-    m = cx < 0.0f ? -cx : cx;
-    if ((cy < 0.0f ? -cy : cy) > m) m = cy < 0.0f ? -cy : cy;
+    m = fabsf(cx);
+    if (TURFX_LT(m, fabsf(cy))) m = fabsf(cy);
     fade = (1.4f - m) * (1.0f / 0.6f);                          /* full inside the screen, gone 40% beyond it */
-    if (fade <= 0.0f) return;
-    if (fade > 1.0f) fade = 1.0f;
+    if (TURFX_LE(fade, 0.0f)) return;
+    if (TURFX_LT(1.0f, fade)) fade = 1.0f;
     sy = sqrtf(P[1] * P[1] + P[5] * P[5] + P[9] * P[9]);
-    if (!(sy > 0.0f)) return;
+    if (!TURFX_LT(0.0f, sy)) return;
     /* the camera's yaw, without trig: the forward direction's ground projection */
     yc = f->fwd[0]; ys = f->fwd[2];
     m = sqrtf(yc * yc + ys * ys);
-    if (m > 1.0e-4f) { yc /= m; ys /= m; } else { yc = 1.0f; ys = 0.0f; }
+    if (TURFX_LT(1.0e-4f, m)) { yc /= m; ys /= m; } else { yc = 1.0f; ys = 0.0f; }
     h = TURFX_RAYS_SIZE * w / sy;
     k = TURFX_RAYS_GAIN * opacity * fade;
     for (q = 0; q < 3; q++) { a[q] = (f->right[q] * yc + f->up[q] * ys) * h; b[q] = (f->up[q] * yc - f->right[q] * ys) * h; }
-    col[0] = (uint8_t) (255.0f * k); col[1] = (uint8_t) (232.0f * k); col[2] = (uint8_t) (190.0f * k); col[3] = 255;
+    col[0] = (uint8_t) turok_fx_f2i(255.0f * k); col[1] = (uint8_t) turok_fx_f2i(232.0f * k);   /* k <= 0.5 */
+    col[2] = (uint8_t) turok_fx_f2i(190.0f * k); col[3] = 255;
     turok_fx_quad(c, a, b, col);
     if (g_cfg_fx_rays >= 2) {                                  /* the wider layer, turned the other way */
-        const float h2 = 1.6f * h, k2 = 0.6f;
+        const float h2 = 1.6f * h;
         for (q = 0; q < 3; q++) { a[q] = (f->right[q] * yc - f->up[q] * ys) * h2; b[q] = (f->up[q] * yc + f->right[q] * ys) * h2; }
-        for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) col[q] * k2);
+        for (q = 0; q < 3; q++) col[q] = (uint8_t) (((unsigned) col[q] * 154u) >> 8);   /* x 0.6, integer */
         turok_fx_quad(c, a, b, col);
     }
     s_fx_rays_drawn++;
@@ -574,12 +592,12 @@ static __attribute__((noinline)) void turok_fx_shadow_frame(void)
     const float *sd = g_turok_fx.sun_dir;
     float gx = -sd[0], gz = -sd[2], hz;            /* the shadow falls away from the sun */
     s_fx_sh_ok = 0;
-    if (!(sd[1] > 0.05f)) return;                  /* no sun direction (or a sun at the horizon) */
+    if (!TURFX_LT(0.05f, sd[1])) return;           /* no sun direction (or a sun at the horizon) */
     hz = sqrtf(gx * gx + gz * gz);
-    if (hz < 1.0e-3f) return;                      /* sun overhead: the round blob is right */
+    if (TURFX_LT(hz, 1.0e-3f)) return;             /* sun overhead: the round blob is right */
     s_fx_sh_g[0] = gx / hz; s_fx_sh_g[1] = gz / hz;
     s_fx_sh_k = 1.0f + 0.9f * hz / sd[1];
-    if (s_fx_sh_k > 2.5f) s_fx_sh_k = 2.5f;
+    if (TURFX_LT(2.5f, s_fx_sh_k)) s_fx_sh_k = 2.5f;
     s_fx_sh_ok = 1;
 }
 /* mp = mv * proj on entry. The pre-transform P (object space, row-vector) touches only x and z, so
@@ -595,11 +613,11 @@ static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
     /* the ground direction in object units: dot with the object's x and z axes (rows 0 and 2) */
     l0 = mv[0] * mv[0] + mv[1] * mv[1] + mv[2] * mv[2];
     l2 = mv[8] * mv[8] + mv[9] * mv[9] + mv[10] * mv[10];
-    if (l0 < 1.0e-6f || l2 < 1.0e-6f) return;
+    if (TURFX_LT(l0, 1.0e-6f) || TURFX_LT(l2, 1.0e-6f)) return;
     ax = (s_fx_sh_g[0] * mv[0] + s_fx_sh_g[1] * mv[2]) / l0;
     az = (s_fx_sh_g[0] * mv[8] + s_fx_sh_g[1] * mv[10]) / l2;
     m = ax * ax + az * az;
-    if (m < 1.0e-12f) return;
+    if (TURFX_LT(m, 1.0e-12f)) return;
     m = 1.0f / sqrtf(m);
     ex = ax * m; ez = az * m;
     /* P: S = I + (k-1) e e^T on x,z, then translate by (k-1) e (object units; the blob spans [-1,1]) */
