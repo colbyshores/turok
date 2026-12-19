@@ -21,6 +21,7 @@ static C3D_Tex    s_fx_white;
 static int        s_fx_white_ok;
 
 static int        s_fx_hd_n;     /* the heat draws of the frame (below) */
+static int        s_fx_u2;       /* unit 2 holds a grass mask (seam 7): unbound by the next ordinary draw */
 static void c3d_fx_grass_reset(void);
 static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_u1 = NULL; c3d_fx_grass_reset(); }
 static void c3d_fx_u1_foreign(void) { s_fx_u1 = NULL; s_fx_u1_sky = 0; }   /* the glyph path bound unit 1 */
@@ -189,6 +190,7 @@ static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
         return;
     }
     if (s_upl_fx_on) c3d_fx_upload(0, NULL);
+    if (s_fx_u2) { C3D_TexBind(2, NULL); s_fx_u2 = 0; }   /* a bound unit is sampled by every fragment after it */
     if (s_fx_u1_sky) {
         /* A unit with a texture bound is sampled by every fragment after it: leave a small one. */
         if (!s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
@@ -212,6 +214,7 @@ static void c3d_fx_list_begin(void)
     s_upl_fx_heat = 0;
     s_upl_fx_grass = 0;
     s_fx_u1 = NULL;
+    s_fx_u2 = 1;          /* unknown before the list: the first other draw unbinds unit 2 */
 }
 
 /* ============================ the shell grass (turok_fx.h seam 7) ============================
@@ -229,6 +232,7 @@ typedef struct {
     int         nshell, nck;
     uint16_t    ck[TURFX_GRASS_CK_MAX * 3];         /* (first triangle, triangles, shells) per chunk */
     const void *ramp;                               /* the ramp's C3D_Tex */
+    const void *mask;                               /* the baked mask's C3D_Tex (unit 2), NULL without */
 } C3dFxGrass;
 #define C3D_FX_GRASS_MAX 48
 static C3dFxGrass s_fx_gd[C3D_FX_GRASS_MAX];
@@ -244,12 +248,15 @@ static __attribute__((noinline)) int c3d_fx_grass_stage(const TGfxMaterial *m)
     float us = 1.0f, vs = 1.0f;
     TGfxTex ramp;
     int k;
-    (void) m;
     if (!g || s_fx_gd_n >= C3D_FX_GRASS_MAX || g->nck > TURFX_GRASS_CK_MAX || g->nshell < 1
         || g->nshell > TURFX_GRASS_SHELLS_MAX) return -1;
     ramp = turok_fx_grass_ramp_tex();
     e = &s_fx_gd[s_fx_gd_n];
     if (ramp == TGFX_NULL || !tgfx_c3d_tex_gpu(ramp, &e->ramp, &us, &vs) || !e->ramp) return -1;
+    e->mask = NULL;
+    if ((m->key.flags & TGFX_MF_GRASSMASK)
+        && (g->mask == TGFX_NULL || !tgfx_c3d_tex_gpu(g->mask, &e->mask, &us, &vs) || !e->mask)) return -1;
+    if (e->mask) c3d_tex_hold(g->mask);
     memcpy(e->fx, g->fx, sizeof e->fx);
     memcpy(e->shell, g->shell, sizeof e->shell);
     for (k = 0; k < TURFX_GRASS_SHELLS_MAX; k++) {
@@ -275,6 +282,12 @@ static __attribute__((noinline)) void c3d_fx_grass_apply(int fxg_i)
         s_fx_u1 = e->ramp;
     }
     s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
+    if (e->mask) {
+        C3D_TexSetWrap((C3D_Tex *) e->mask, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        C3D_TexSetFilter((C3D_Tex *) e->mask, GPU_LINEAR, GPU_LINEAR);
+        C3D_TexBind(2, (C3D_Tex *) e->mask);
+        s_fx_u2 = 1;
+    }
     c3d_fx_upload(3, (const float (*)[4]) e->fx);
     if (s_st.aten != 1 || s_st.atref != e->ref[0]) {
         C3D_AlphaTest(true, GPU_GREATER, e->ref[0]);

@@ -213,13 +213,15 @@ void turok_fx_game_heat_clock(uint32_t *fields, float *sub);
  *   fx[2..4] object -> (noise s, noise t, height above the water in world units): rows dotted with (x, y, z, 1)
  *   fx[5]   (ramp s per world unit of height, ramp s bias, ramp t per clip w, wind phase)
  *   fx[6]   unused here: the backend writes each shell's row there (shell[k])
+ *   fx[7]   the baked mask's texcoord from the noise position (only with TGFX_MF_GRASSMASK)
  *   shell[k] (lift in world units, shade, sway weight, alpha reference 0..1)
  *   ck      `nck` (first triangle, triangle count, shells) triples: shell k draws the chunks whose count > k. */
 typedef struct {
-    float    fx[7][4];
+    float    fx[8][4];        /* fx[7] = (mask scale, mask u bias, mask v bias, 0): mask uv = noise (s, t) * k + bias */
     float    shell[TURFX_GRASS_SHELLS_MAX][4];
     int      nshell, nck;
     const uint16_t *ck;
+    TGfxTex  mask;            /* the baked grass mask of this instance (grass_masks.pak), TGFX_NULL without the pack */
 } TurokFxGrassDraw;
 extern const TurokFxGrassDraw *g_turok_fx_grass_cur;
 /* CGeometry__Decompress built a section's native mesh `ground` (content hash `hash`) from these vertices and

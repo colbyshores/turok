@@ -22,7 +22,8 @@ static GLuint s_fx_gl_copy;                /* the scene copy: one texture the si
 static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 /* Shell grass: the ramp rides unit 6; the noise is the material's own texture (unit 0). */
 #define FX_GL_RAMP_UNIT 6
-static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1;
+#define FX_GL_MASK_UNIT 7
+static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1, s_u_fxgm = -1, s_u_fxgmask = -1;
 static int   s_fx_gl_grass_last;
 static void fx_gl_init(GLuint p)
 {
@@ -30,6 +31,8 @@ static void fx_gl_init(GLuint p)
     s_u_fxgv     = glGetUniformLocation(p, "u_fxgv[0]");
     s_u_fxgramp  = glGetUniformLocation(p, "u_fxgramp");
     s_u_fxgref   = glGetUniformLocation(p, "u_fxgref");
+    s_u_fxgm     = glGetUniformLocation(p, "u_fxgm");
+    s_u_fxgmask  = glGetUniformLocation(p, "u_fxgmask");
     s_u_fxh      = glGetUniformLocation(p, "u_fxh");
     s_u_fxhc     = glGetUniformLocation(p, "u_fxhc[0]");
     s_u_fxhw     = glGetUniformLocation(p, "u_fxhw[0]");
@@ -173,7 +176,19 @@ static int fx_gl_grass(const TGfxMaterial *m)
         s_fx_gl_grass_last = 0;
         return 0;
     }
-    glUniform4fv(s_u_fxgv, 7, &g->fx[0][0]);
+    glUniform4fv(s_u_fxgv, 8, &g->fx[0][0]);
+    {   /* the baked mask (optional pack): unit 7, clamped */
+        const int mi = (int) g->mask - 1;
+        const int on = (m->key.flags & TGFX_MF_GRASSMASK) && mi >= 0 && mi < s_ntex && s_textures[mi].used;
+        if (on) {
+            glActiveTexture(GL_TEXTURE0 + FX_GL_MASK_UNIT);
+            glBindTexture(GL_TEXTURE_2D, s_textures[mi].tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            if (s_u_fxgmask >= 0) glUniform1i(s_u_fxgmask, FX_GL_MASK_UNIT);
+        }
+        if (s_u_fxgm >= 0) glUniform1i(s_u_fxgm, on);
+    }
     glActiveTexture(GL_TEXTURE0 + FX_GL_RAMP_UNIT);
     glBindTexture(GL_TEXTURE_2D, s_textures[ri].tex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

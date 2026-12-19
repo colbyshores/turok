@@ -57,7 +57,7 @@ ok(len(calls) == 2 and all(l.strip().startswith("if (g_cfg_fx_grass) turok_fx_gr
    "both visible-mesh stage paths collect only under fx_grass")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {" in stage,
    "the replay reaches the grass side table only for a flagged record")
-ok("if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw)) return;" in src, "the frame boundary does nothing while off")
+ok("if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw | s_fxg_nretire)) return;" in src, "the frame boundary does nothing while off")
 ok(re.search(r"void turok_fx_stage_grass\(void\)\s*\{.*?if \(!g_cfg_fx_grass\) return;", src, re.S) is not None,
    "the stage returns first thing while off")
 water = sun[sun.index("int turok_fx_game_water("):]
@@ -67,6 +67,10 @@ ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataP
 ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
 ok("g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3" in opts and "text_fx_cost_plus" in opts,
    "options.c: the EFFECTS row cycles 0/1/2 with the cpu+gpu hint")
+bake = src[src.index("#if TUROK_DEV && !defined(PLATFORM_3DS)\n/* ============================ the host bake"):]
+bake = bake[:bake.index("#endif\n")]
+ok("turokEnv(TENV_GRASS_BAKE)" in src and "fopen(path, \"wb\")" in bake and src.count("fopen(") == 3,
+   "the pack is written only by the host bake (dev builds), read once by the runtime")
 code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
 ok(re.search(r"(?<![\w.])\d+\.\d*(?:[eE][-+]?\d+)?(?![fF\w.])", code) is None, "no double literal in 09_fxgrass.inc (9c R4)")
 
@@ -110,6 +114,9 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hsh) { (void) hsh;
 static float s_wbox[4] = { -1000, 1000, -1000, 1000 }, s_welev = 10.0f;
 int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig) { if (sig) *sig = 7u; if (!box) return 0;
   if (max < 1) return 0; memcpy(box, s_wbox, sizeof s_wbox); elev[0] = s_welev; return 1; }
+void tgfx_tex_release(TGfxTex t) { (void) t; }
+static int s_pack_present;   /* the optional mask pack: absent = today's behaviour */
+int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", "/nonexistent"); return 1; }
 static int s_staged; static TGfxMaterial s_staged_mat;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
@@ -247,6 +254,8 @@ int main(void) {
       ok(d->nshell == 4 && d->shell[3][2] > 0.0f, "high: the nearest chunk draws 4 shells with sway");
       ok(fabsf(d->fx[4][3] + 10.0f) < 1e-3f, "the height row is world y minus the water surface (10)");
       ok(fabsf(d->fx[0][1] - 1.0f) < 1e-4f && fabsf(d->fx[0][3] - 1.0f) < 1e-6f, "the lift is world up; MODULATERGB keeps the shade");
+      ok(d->mask == TGFX_NULL && !(s_staged_mat.key.flags & TGFX_MF_GRASSMASK) && d->fx[7][0] == 0.0f,
+         "without the mask pack: no mask, no mask flag, no mask row (today's behaviour)");
       ok(s_staged_mat.prim[0] == 2 * s_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * s_fxg_ids[0].rgb[0][1],
          "TEXEL0*SHADE tints with twice the identity's mean texel (the noise is at half)"); }
     turok_fx_grass_end_frame();

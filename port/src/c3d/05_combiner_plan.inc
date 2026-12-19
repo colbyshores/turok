@@ -407,10 +407,11 @@ static void c3d_fx_plan_heat(C3dMatPlan *p)
  *   0  rgb = TEXTURE0 (the noise's colour variation, stored at half) x PRIMARY (shade x shell shade)
  *      a   = TEXTURE0.a (the blade rank) - (1 - TEXTURE1.a) (the ramp: waterline and distance)
  *   1  rgb = PREVIOUS x CONSTANT  (the constant is TWICE the ground combiner's colour, so tips can pass it)
+ *      a   = PREVIOUS, or with a baked mask (TGFX_MF_GRASSMASK) PREVIOUS - (1 - TEXTURE2.a)
  *      a   = PREVIOUS
  * The plan's alpha test keeps a > the shell's reference (set per shell by the draw, c3d_fx_grass_apply); the fog
  * stage is appended after these as for any material. The GL twin is the native program's u_fxg branch. */
-static void c3d_fx_plan_grass(C3dMatPlan *p)
+static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
 {
     C3dTevStage *s = &p->st[0];
     memset(&p->st[0], 0, 2 * sizeof p->st[0]);
@@ -431,6 +432,10 @@ static void c3d_fx_plan_grass(C3dMatPlan *p)
     s->a_func = GPU_REPLACE;
     s->a_src[0] = s->a_src[1] = s->a_src[2] = GPU_PREVIOUS;
     s->a_op[0] = s->a_op[1] = s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
+    if (mask) {   /* the baked mask (unit 2): a -= 1 - mask, in the same stage (no extra stage) */
+        s->a_func = GPU_SUBTRACT;
+        s->a_src[1] = GPU_TEXTURE2; s->a_op[1] = GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA;
+    }
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_UNSUP;
     p->nstages = 2;
     p->unsupported = 0;
@@ -641,7 +646,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * caught it by reading both PC implementations.) */
     if (m->key.flags & TGFX_MF_WATER) c3d_fx_plan_water(p);
     if (m->key.flags & TGFX_MF_HEAT) { c3d_fx_plan_heat(p); fog_mode = 0; }
-    if (m->key.flags & TGFX_MF_GRASS) { c3d_fx_plan_grass(p); if (fog_mode) fog_mode = 1; }
+    if (m->key.flags & TGFX_MF_GRASS) { c3d_fx_plan_grass(p, (m->key.flags & TGFX_MF_GRASSMASK) != 0); if (fog_mode) fog_mode = 1; }
     c3d_plan_fog(p, fog_mode);
     if (p->nstages > 6) p->over_budget = 1;
     /* ★ 3DS-6 (iter 130) — the wrap pair, resolved here for the same reason as everything else in this
