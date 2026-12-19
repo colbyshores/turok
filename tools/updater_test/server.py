@@ -9,7 +9,8 @@ serves every scenario:
     meta_delay  seconds to stall before the metadata answer (a check the player walks away from)
     dl          ok | slow | short | 404     how turok.cia is served
 Routes (the paths the real hosts use, so updater.cfg only changes the host):
-    /metadata/turok3ds-port                 the captured turok3ds-port response with this server as d1/dir,
+    /metadata/turok3ds-port                 the captured turok3ds-port response with this server (the request's
+                                            Host) as d1 and its own dir,
                                             turok.cia's size/mtime/sha1 set to the payload's
     /32/items/turok3ds-port/turok.cia       the direct item-server URL the library builds from d1 + dir
     /download/turok3ds-port/turok.cia       the configured fallback route
@@ -61,7 +62,7 @@ def main(argv):
                 time.sleep(float(m.get('meta_delay', 0)))
                 d = json.loads(json.dumps(base))
                 d['metadata']['version'] = m.get('version', '2.1.0')
-                d['d1'] = f'127.0.0.1:{port}'
+                d['d1'] = self.headers.get('Host') or f'127.0.0.1:{port}'   # this server, as the client named it
                 d['dir'] = '/32/items/turok3ds-port'
                 for e in d['files']:
                     if e['name'] == 'turok.cia':
