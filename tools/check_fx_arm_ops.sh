@@ -2,7 +2,7 @@
 # check_fx_arm_ops.sh B3DS [--table] -- the ARM11 cost census of the graphics-effects per-frame code
 # (CLAUDE.md 9c R2/R3/R4/R6/R11), read from the 3DS build's own objects (arm-none-eabi-objdump), per function:
 #   f2i   vcvt/vcvtr to s32/u32 (float -> int)          cmpb  vmrs APSR_nzcv (a float compare driving a branch)
-#   libm  bl floorf/ceilf/roundf/sqrtf/sinf/...          idiv  bl __aeabi_idiv/uidiv/idivmod (runtime divide)
+#   libm  bl floorf/ceilf/roundf/sqrtf/sinf/...          idiv  bl __aeabi_idiv/uidiv/(u)ldivmod (runtime divide)
 #   f2iz  bl __aeabi_f2iz/d2iz                           f64   any .f64 instruction (a double)
 # PER-FRAME functions must count 0 in every column, except a count allowed below, and every allowance must sit
 # on a function whose source carries a pin in the 9c grammar (`@vfp-exempt R<id> — reason. measured ...
@@ -54,7 +54,7 @@ ALLOW = {
     "gfx_citro3d_native_sun_probe": {"f2i": 2, "cmpb": 4},
 }
 LIBM = r"(floorf|ceilf|roundf|lroundf|truncf|sqrtf|sinf|cosf|tanf|atan2f|atanf|powf|expf|logf|fmodf|floor|ceil|sqrt|sin|cos|atan2|pow|fmod)"
-IDIV = r"(__aeabi_[iu]div(mod)?|__divsi3|__udivsi3|__modsi3|__umodsi3)"
+IDIV = r"(__aeabi_[iu]div(mod)?|__aeabi_u?ldivmod|__divsi3|__udivsi3|__modsi3|__umodsi3|__divdi3|__udivdi3)"
 F2IZ = r"(__aeabi_f2[iu]z|__aeabi_d2[iu]z|__fixsfsi|__fixunssfsi)"
 COLS = ["f2i", "cmpb", "libm", "idiv", "f2iz", "f64"]
 def demangle(n):
