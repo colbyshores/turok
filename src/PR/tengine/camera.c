@@ -1163,11 +1163,12 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 	 * `TUROK_NATIVE=all` moved the whole frame (mae 44.5, bad_pct 88.6%, i.e. a wholesale
 	 * viewport/projection shift), so they leave WITH the interpreter, not before it. Only the
 	 * fourth emit below (gSPPerspNormalize) is truly unconsumed. */
-	TUROK_MATRIX(ppDLP, &pFData->m_mProjection, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 #ifdef PLATFORM_PORT
-	/* Mirror the game-computed projection (view*persp*flipX) into the native HAL, decoded with the
-	 * N64 Mtx layout, so a native world draw has the game's MP (findings/game-fed-transform-seam). */
-	tgfx_set_projection_n64mtx(&pFData->m_mProjection);
+	/* The projection, and the same game-computed projection (view*persp*flipX) mirrored into the native HAL so a
+	 * native world draw has the game's MP (findings/game-fed-transform-seam): one decode feeds both. */
+	tgfx_feed_n64mtx(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, &pFData->m_mProjection);
+#else
+	TUROK_MATRIX(ppDLP, &pFData->m_mProjection, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
 #endif
 
 	/* NOT gated: `CameraVp[even_odd]`.vp.vscale is the viewport SOURCE for the native mirror
