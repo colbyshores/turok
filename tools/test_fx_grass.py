@@ -67,6 +67,11 @@ ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataP
 ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
 ok("g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3" in opts and "text_fx_cost_plus" in opts,
    "options.c: the EFFECTS row cycles 0/1/2 with the cpu+gpu hint")
+cfgc = (repo / "port/src/config.c").read_text()
+ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_grass",          CK_' not in cfgc,
+   "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
+ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "low", "high")) and '{"grass ' not in opts,
+   "options.c: the EFFECTS row reads ground detail off / low / high")
 bake = src[src.index("#if TUROK_DEV && !defined(PLATFORM_3DS)\n/* ============================ the host bake"):]
 bake = bake[:bake.index("#endif\n")]
 ok("turokEnv(TENV_GRASS_BAKE)" in src and "fopen(path, \"wb\")" in bake and src.count("fopen(") == 3,

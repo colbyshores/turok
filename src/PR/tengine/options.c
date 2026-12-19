@@ -1273,11 +1273,12 @@ static char	text_fx_heat_off[]   = {"heat warp off"};
 static char	text_fx_heat_1[]     = {"heat warp low"};
 static char	text_fx_heat_2[]     = {"heat warp medium"};
 static char	text_fx_heat_3[]     = {"heat warp high"};
-static char	text_fx_grass_off[]  = {"grass off"};
-static char	text_fx_grass_1[]    = {"grass low"};
-static char	text_fx_grass_2[]    = {"grass high"};
-/* the grass row costs both processors (a record per grass section, shells of fill): "cpu+gpu". The large font has
- * no '+' (it would draw a K), so the plus is the small font's glyph between two large-font words. */
+static char	text_fx_grass_off[]  = {"ground detail off"};
+static char	text_fx_grass_1[]    = {"ground detail low"};
+static char	text_fx_grass_2[]    = {"ground detail high"};
+/* the ground detail row (the shell grass, turok_fx.h seam 7) costs both processors (a record per grass section,
+ * shells of fill): "cpu+gpu". The large font has no '+' (it would draw a K), so the plus is the small font's glyph
+ * between two large-font words. */
 static char	text_fx_cost_plus[]  = {"+"};
 static char	text_fx_back[]       = {"back"};
 static int	s_FxActive = 0;		/* 1 = the effects submenu is showing */
