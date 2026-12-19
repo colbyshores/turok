@@ -149,3 +149,6 @@ run-data/
 
 # --- Voice pack (built from the owner's ROM by tools/build_voicepack.sh) ---
 /voicepack/
+
+# --- Texture and voice packs: made from your ROM / third-party art, never committed ---
+*.pak
