@@ -1,6 +1,9 @@
-/* turok_mapview.c -- the bottom-screen map's view and touch controls. See port/include/turok_mapview.h.
- * Platform-neutral and engine-free: the 3DS build, the PC host build (TUROK_MAP_BOTTOM=1 runs the 3DS game path)
- * and the host unit test (tools/test_mapview.sh) compile the same file. */
+/* common/10_mapview.inc -- the bottom-screen map's view and touch controls. See port/include/turok_mapview.h.
+ * Platform-neutral and engine-free. It is a slice of tgfx_common.c rather than its own translation unit: every new
+ * 3DS object adds one line to the link's enum-size note (the dev build's warning ceiling counts them), so the
+ * module rides in an existing TU, as the effects and the sunlight slices do. The 3DS build, the PC host build
+ * (TUROK_MAP_BOTTOM=1 runs the 3DS game path) and the host unit test (tools/test_mapview.c #includes this file
+ * with -DMAPV_TEST) compile the same text. */
 #include <string.h>
 #include "turok_mapview.h"
 

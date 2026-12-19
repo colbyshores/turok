@@ -1305,7 +1305,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_update",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1314,7 +1314,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_hit",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1323,7 +1323,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_world_mtx",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1332,7 +1332,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_to_panel",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1341,7 +1341,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_panel_proj",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1350,7 +1350,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_sincos",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1359,7 +1359,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_units_per_px",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1368,7 +1368,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_px_per_unit",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1377,7 +1377,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "mapv_clamp_zoom",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1386,7 +1386,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "turokMapTouchFeed",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
@@ -1395,7 +1395,7 @@
    "branch": "feat/bottom-map-v2"
   },
   {
-   "file": "port/src/turok_mapview.c",
+   "file": "port/src/common/10_mapview.inc",
    "symbol": "turokMapTouchGet",
    "scope": "body",
    "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",

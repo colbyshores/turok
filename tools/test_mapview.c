@@ -1,5 +1,5 @@
-/* Host test for the bottom-screen map's view and touch controls: port/src/turok_mapview.c, compiled as-is with
- * -DMAPV_TEST (tools/test_mapview.sh, exit 0 = pass). It drives the module the way map.c does, one call per
+/* Host test for the bottom-screen map's view and touch controls: port/src/common/10_mapview.inc (a slice of
+ * tgfx_common.c in the game), #included below as-is with -DMAPV_TEST (tools/test_mapview.sh, exit 0 = pass). It drives the module the way map.c does, one call per
  * render frame, and checks:
  *   1. the buttons: every band of the column hits its button, the map area and the column's edges hit nothing,
  *      the bands tile the column (no gap, no overlap), and every button is at least 40 x 40 px (a finger);
@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "turok_mapview.h"
+#include "../port/src/common/10_mapview.inc"   /* the module under test, the same text the game compiles */
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
