@@ -297,10 +297,14 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
         return (TGfxTex)(id + 1);
     }
 }
-/* HD pack image (common/08_hdtex.inc): the ETC1/ETC1A4 chain is already PICA-tiled, so the upload is a copy plus a
+/* Pack image (common/08_hdtex.inc): the chain is already PICA-tiled in its GPU format, so the upload is a copy plus a
  * cache flush. Same pool, residency class and retire rules as an RGBA8 image; priced at its real bytes. */
 static int c3d_tex_upload_hd(C3dTex *t, const TGfxHdImage *im) {
-    const GPU_TEXCOLOR fmt = im->alpha ? GPU_ETC1A4 : GPU_ETC1;
+    /* the pack index byte -> PICA format (tools/hd/build_n64_pack.py FMT); anything else is refused (perm) */
+    static const GPU_TEXCOLOR k_fmt[7] = { GPU_ETC1, GPU_ETC1A4, GPU_RGBA5551, GPU_LA8, GPU_LA4, GPU_L8, GPU_RGBA8 };
+    GPU_TEXCOLOR fmt;
+    if (im->fmt < 0 || im->fmt > 6) return -1;
+    fmt = k_fmt[im->fmt];
     if (!c3d_tex_retire_reserve() || !c3d_texpool_admit(&t->tex, im->w, im->h, fmt, im->levels - 1, im->bytes)) {
         s_texpool_oom++;
         c3d_ret_shed();
@@ -312,7 +316,7 @@ static int c3d_tex_upload_hd(C3dTex *t, const TGfxHdImage *im) {
     }
     memcpy(t->tex.data, im->data, im->bytes);
     C3D_TexFlush(&t->tex);
-    /* Forsaken's sampler for its Gaussian-mipped pack: bilinear within a level, nearest level
+    /* Forsaken's sampler for its Gaussian-mipped packs: bilinear within a level, nearest level
      * (forsaken docs/notes/MIPMAP_EVIDENCE.md). The per-draw bind re-asserts mag/min only (09_*.inc). */
     C3D_TexSetFilter(&t->tex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetFilterMipmap(&t->tex, GPU_NEAREST);

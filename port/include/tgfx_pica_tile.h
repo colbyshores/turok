@@ -107,4 +107,44 @@ static inline void c3d_top_ndc_pixel(float nx, float ny, uint32_t *sx, uint32_t 
     *sy = (fy > 0.0f) ? ((fy < 239.0f) ? (uint32_t) fy : 239u) : 0u;
 }
 
+/* The uncompressed formats of the baked N64 pack (tools/hd/build_n64_pack.py, tools/hd/pica_native.py), as the
+ * GPU samples them: one level, PICA-tiled, -> linear RGBA8 (R in the low byte). Field expansion is bit
+ * replication. `fmt` is the pack's index byte: 2 RGBA5551 (u16 RRRRRGGGGGBBBBBA), 3 LA8 (byte0 alpha, byte1
+ * luminance), 4 LA4 (luminance << 4 | alpha), 5 L8, 6 RGBA8 (bytes A,B,G,R). Returns 0 for another fmt.
+ * The PC pack reader uses it so the GL backend shows the texels the 3DS samples. */
+static inline uint32_t c3d_pack_bits(int fmt)
+{
+    static const uint8_t bits[7] = { 4, 8, 16, 16, 8, 8, 32 };
+    return (fmt >= 0 && fmt < 7) ? bits[fmt] : 0u;
+}
+static inline int c3d_decode_native(int fmt, const uint8_t *src, uint32_t *dst, uint32_t w, uint32_t h)
+{
+    uint32_t offs = 0, x, y;
+    const uint32_t bpp = c3d_pack_bits(fmt) / 8u;
+    if (fmt < 2 || fmt > 6 || w < 8 || h < 8) return 0;
+    for (y = 0; y < h; y += 8)
+        for (x = 0; x < w; x += 8) {
+            int i;
+            for (i = 0; i < 64; i++) {
+                const int x2 = i & 7, y2 = i >> 3;
+                const int pos = c3d_tile_order[(x2 & 3) + ((y2 & 3) << 2)] + ((x2 >> 2) << 4) + ((y2 >> 2) << 5);
+                const uint8_t *t = src + (size_t) (offs + (uint32_t) pos) * bpp;
+                uint32_t r, g, b, a, v;
+                switch (fmt) {
+                case 2: v = (uint32_t) t[0] | ((uint32_t) t[1] << 8);
+                        r = v >> 11; g = (v >> 6) & 31u; b = (v >> 1) & 31u;
+                        r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
+                        a = (v & 1u) ? 255u : 0u; break;
+                case 3: r = g = b = t[1]; a = t[0]; break;
+                case 4: r = g = b = (uint32_t) (t[0] >> 4) * 17u; a = (uint32_t) (t[0] & 15u) * 17u; break;
+                case 5: r = g = b = t[0]; a = 255u; break;
+                default: a = t[0]; b = t[1]; g = t[2]; r = t[3]; break;
+                }
+                dst[(y + (uint32_t) y2) * w + x + (uint32_t) x2] = r | (g << 8) | (b << 16) | (a << 24);
+            }
+            offs += 64;
+        }
+    return 1;
+}
+
 #endif /* TGFX_PICA_TILE_H */

@@ -64,6 +64,12 @@ PORT_DEFINES := -DPLATFORM_PORT=1 -DPLATFORM_3DS=1 -D__3DS__
 # the PC and N64 builds keep the software Acmd mixer). Falls back to the software mixer when voices.pak is missing
 # or the backend does not start, so a build without the pack still has sound. Measured: docs/perf/AUDIO_30_2026-12.md.
 PORT_DEFINES += -DTUROK_VOICE_DEFAULT=1
+# TUROK_N64PACK_SYNC=1: a measurement arm of the baked N64 texture pack (port/src/common/08_hdtex.inc): an entry is
+# read on the main thread at its first use instead of drawing the runtime decode until the reader brings it.
+# Blocking I/O in the frame (P5): not shippable until the device plan (run-data/texture_prebake_2026-12-18) says so.
+ifeq ($(TUROK_N64PACK_SYNC),1)
+PORT_DEFINES += -DTUROK_N64PACK_SYNC=1
+endif
 
 # Mirror tools/build_port.sh GAME_D exactly (minus host-only bits).
 GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0
@@ -313,7 +319,7 @@ $(CIA_ROMFS)/voices.pak: $(CIA_VOICEPACK)
 	cp -f $< $@
 # the HD texture pack (tools/hd/, port/src/turok_hdtex.c) is optional: TUROK_HD_SRC=<iddqd.zip> builds it and the
 # CIA / release 3dsx carry it in the RomFS beside the ROM. Without it every target still builds, with the N64
-# textures only (the options row reads "no hd pack"); `make_hd_pack.sh` says which. The pack is content-cached,
+# textures only (the options row names the n64 set it draws); `make_hd_pack.sh` says which. The pack is content-cached,
 # so the step always runs and is cheap when nothing changed.
 TUROK_HD_SRC ?=
 HD_PACK := $(BUILD)/hd_textures.pak
@@ -324,6 +330,20 @@ hd-pack:
 $(CIA_ROMFS)/hd_textures.pak: hd-pack
 	@mkdir -p $(CIA_ROMFS)
 	@if [ -s $(HD_PACK) ]; then cp -f $(HD_PACK) $@; else rm -f $@; fi
+# the baked N64 texture pack (tools/hd/build_n64_pack.py): every cart texture pre-converted for the GPU from the ROM
+# this build bundles (ETC1/ETC1A4 only where a perceptual gate passes, else lossless native formats; Gaussian mips).
+# Optional and OFF by default (TUROK_N64PACK=1 builds and stages it): it is derived from the user's ROM, so whether a
+# release carries it is the owner's call. Without it the game decodes the N64 textures at run time (the options row
+# reads "n64 textures raw"). The stage step also takes out a pack an earlier build left in the RomFS.
+TUROK_N64PACK ?= 0
+N64_PACK := $(BUILD)/n64_textures.pak
+.PHONY: n64-pack n64-pack-stage
+n64-pack:
+	@tools/hd/make_n64_pack.sh "$(CIA_ROM)" $(N64_PACK) $(BUILD)/n64_textures.report.tsv
+n64-pack-stage: $(if $(filter 1,$(TUROK_N64PACK)),n64-pack)
+	@mkdir -p $(CIA_ROMFS)
+	@if [ "$(TUROK_N64PACK)" = 1 ] && [ -s $(N64_PACK) ]; then cp -f $(N64_PACK) $(CIA_ROMFS)/n64_textures.pak; \
+	 else rm -f $(CIA_ROMFS)/n64_textures.pak; fi
 # ARM11 alignment gate for shipped artifacts: tools/check_unaligned_stores.sh disassembles every
 # turok_memcpy_unaligned call site of THIS build (exact flags plus -g) and fails on a misalignment-unsafe
 # instruction or an untriaged change (see port/include/turok_align.h). The CIA and the release 3dsx
@@ -335,7 +355,7 @@ $(UNALIGNED_OK): $(OUTPUT).elf tools/check_unaligned_stores.sh
 		|| { cat $(BUILD)/unaligned_stores.log; echo "[release] FAILED: misalignment-unsafe code (see above); not packaging"; exit 1; }
 	@tail -n 1 $(BUILD)/unaligned_stores.log
 	@touch $@
-$(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) port/3ds/turok.rsf
+$(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage port/3ds/turok.rsf
 	$(MAKEROM) -f cia -target t -exefslogo -elf $(OUTPUT).elf -rsf port/3ds/turok.rsf \
 		-icon $(CIA_DIR)/icon.smdh -banner $(CIA_DIR)/banner.bnr -o $@ \
 		-major $(RELEASE_MAJOR) -minor $(RELEASE_MINOR) -micro $(RELEASE_MICRO) \
@@ -383,7 +403,7 @@ native-only:
 
 # Self-contained HBL binary: the ELF + SMDH icon + the ROM bundled as RomFS (so the
 # .3dsx needs no SD-card ROM either), overwriting the plain dev .3dsx from `all`.
-release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED)
+release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage
 	@rm -f $(RELEASE_3DSX)
 	$(TDSXTOOL) $(OUTPUT).elf $(RELEASE_3DSX) --smdh=$(CIA_DIR)/icon.smdh --romfs=$(CIA_ROMFS)
 	@echo "[release] self-contained 3dsx (ROM bundled): $(RELEASE_3DSX)"
@@ -396,6 +416,9 @@ ifeq ($(TUROK_HW_HARNESS),1)
 endif
 ifdef TUROK_AUTOQUIT
 	$(error TUROK_AUTOQUIT must never ship)
+endif
+ifeq ($(TUROK_N64PACK_SYNC),1)
+	$(error TUROK_N64PACK_SYNC is a measurement arm: no release until the device plan has a verdict on it)
 endif
 ifneq ($(strip $(VERIFY_CFLAGS)),)
 	$(error VERIFY_CFLAGS must never ship: it is for tools/verify_identical.sh only)
@@ -420,6 +443,8 @@ endif
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
 	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
+	@if [ -s $(CIA_ROMFS)/n64_textures.pak ]; then echo "[release] textures: baked N64 pack in the RomFS ($$(du -h $(CIA_ROMFS)/n64_textures.pak | cut -f1))"; \
+	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
 	@echo
 	@echo "============================================================"
 	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(RELEASE_MAJOR).$(RELEASE_MINOR).$(RELEASE_MICRO))"

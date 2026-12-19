@@ -120,7 +120,7 @@ static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
     const uint8_t *src = (const uint8_t *) im->data;
     GLuint tex = 0;
     int lv, w, h;
-    if (!im->rgba && !rgba) return 0;
+    if (!im->rgba && (!rgba || im->fmt > 1)) { free(rgba); return 0; }   /* raw chains: ETC1/ETC1A4 only */
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
     for (lv = 0, w = im->w, h = im->h; lv < im->levels; lv++, w >>= 1, h >>= 1) {
@@ -129,9 +129,9 @@ static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
             src += (size_t) w * h * 4;
             continue;
         }
-        tgfx_etc1_decode(src, rgba, (uint32_t) w, (uint32_t) h, im->alpha);
+        tgfx_etc1_decode(src, rgba, (uint32_t) w, (uint32_t) h, im->fmt);
         glTexImage2D(GL_TEXTURE_2D, lv, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-        src += tgfx_etc1_level_bytes((uint32_t) w, (uint32_t) h, im->alpha);
+        src += tgfx_etc1_level_bytes((uint32_t) w, (uint32_t) h, im->fmt);
     }
     free(rgba);
     /* The chain stops at 8 texels (PICA's smallest level) or at a non-square texture's 16-texel side: a
