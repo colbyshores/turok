@@ -61,6 +61,9 @@ extern TurokFxFrame g_turok_fx;
 void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_z, float height, float far_clip);
 /* fxgame.c: eye, camera axes and the sun, read from the game once per frame (read-only). */
 void turok_fx_game_view(TurokFxFrame *f);
+/* sun.c: the ground under a world point, from the player's region (the light blobs' floor). *ok = 0 when
+ * the player has no region. */
+float turok_fx_game_ground(float x, float z, int *ok);
 
 /* ---- seam 2: water ---- */
 /* The object->world rows of the water draw being replayed (3 rows of 4, row-major: world_i = dot(row_i,

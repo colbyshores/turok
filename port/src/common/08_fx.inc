@@ -134,6 +134,290 @@ static void turok_fx_water_replay(uint32_t idx1)
     }
 }
 
+/* ============================ seam 3: the per-frame source list ============================
+ * Bright emitters gathered from the frame's staged particle billboards (the one place every particle,
+ * near or far, passes through), merged per emitter, nearest first, capped. Classification is data, not
+ * behaviour bits: the torch and brazier flames carry no emissive flag (DESIGN census), so a particle is a
+ * source when its colour pair is bright and saturated. A particle's colour runs from ENV (texel 0) to
+ * PRIM (texel 1) under G_CC_ROB_PSEUDOCOLOR_PRIMALPHA; the flames measured at warps 2046/2766 draw
+ * PRIM 255,255,255 over ENV 247,203,0, the smoke and dust 173,173,156 / 140,139,113 and 215,210,174 /
+ * 114,114,86. Fire, plasma and energy pass; smoke, dust, blood (dark) and grey debris do not. */
+static TurokFxSource s_fx_src[TURFX_SRC_MAX];
+static float         s_fx_src_r2[TURFX_SRC_MAX];   /* squared radius while merging */
+static float         s_fx_src_p2[TURFX_SRC_MAX];   /* the largest single particle's squared radius */
+static int           s_fx_src_n;
+static unsigned      s_fx_src_seen, s_fx_src_dropped;
+
+static void turok_fx_view_now(void)
+{
+    if (g_turok_fx.view_valid) return;
+    memcpy(g_turok_fx.proj, s_nmtx_proj, sizeof g_turok_fx.proj);
+    turok_fx_game_view(&g_turok_fx);
+    g_turok_fx.view_valid = 1;
+}
+
+/* 1 = an emissive particle; its source colour in rgb (a quarter PRIM, three quarters ENV). */
+static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
+{
+    int mx, mn, k;
+    if (m->key.render != TGFX_RM_ZB_CLD_SURF || m->key.combine != TGFX_CC_PSEUDOCOLOR_PRIMALPHA) return 0;
+    if (m->prim[3] < 24) return 0;                            /* a particle that has faded out */
+    mx = mn = m->env[0];
+    for (k = 1; k < 3; k++) { if (m->env[k] > mx) mx = m->env[k]; if (m->env[k] < mn) mn = m->env[k]; }
+    if (mx < 160 || mx - mn < 96) return 0;                   /* dim, or grey: smoke, dust, debris */
+    for (k = 0; k < 3; k++) rgb[k] = (uint8_t) (((int) m->prim[k] + 3 * (int) m->env[k]) >> 2);
+    return 1;
+}
+
+/* Called for every staged dynamic draw while fx_glow is on. A particle is one textured quad (6 vertices),
+ * drawn through the modelview on top of the native stack. */
+static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim)
+{
+    const float *M;
+    float c[3], w[3], r2 = 0.0f, sc2, d2;
+    uint8_t rgb[3];
+    int i, j, far_i;
+    if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat || !turok_fx_emissive(mat, rgb)) return;
+    s_fx_src_seen++;
+    turok_fx_view_now();
+    M = s_nmtx_stack[s_nmtx_depth];
+    c[0] = c[1] = c[2] = 0.0f;
+    for (i = 0; i < 6; i++) { c[0] += v[i].x; c[1] += v[i].y; c[2] += v[i].z; }
+    for (i = 0; i < 3; i++) c[i] *= (1.0f / 6.0f);
+    for (i = 0; i < 6; i++) {
+        const float dx = v[i].x - c[0], dy = v[i].y - c[1], dz = v[i].z - c[2], q = dx * dx + dy * dy + dz * dz;
+        if (q > r2) r2 = q;
+    }
+    sc2 = M[0] * M[0] + M[1] * M[1] + M[2] * M[2];            /* the modelview's scale, squared */
+    r2 *= sc2;
+    for (i = 0; i < 3; i++) w[i] = c[0] * M[0 * 4 + i] + c[1] * M[1 * 4 + i] + c[2] * M[2 * 4 + i] + M[3 * 4 + i];
+    /* merge into a source within twice the larger radius: one torch is many flame particles */
+    for (j = 0; j < s_fx_src_n; j++) {
+        TurokFxSource *s = &s_fx_src[j];
+        const float dx = w[0] - s->pos[0], dy = w[1] - s->pos[1], dz = w[2] - s->pos[2];
+        const float big = s_fx_src_r2[j] > r2 ? s_fx_src_r2[j] : r2;
+        d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= 4.0f * big) {
+            const float a = 1.0f / (float) (s->n + 1);
+            for (i = 0; i < 3; i++) s->pos[i] += (w[i] - s->pos[i]) * a;
+            for (i = 0; i < 3; i++) s->rgb[i] = (uint8_t) (((int) s->rgb[i] * s->n + (int) rgb[i]) / (s->n + 1));
+            if (r2 + 0.25f * d2 > s_fx_src_r2[j]) s_fx_src_r2[j] = r2 + 0.25f * d2;
+            if (w[1] < s->lowest) s->lowest = w[1];
+            if (r2 > s_fx_src_p2[j]) s_fx_src_p2[j] = r2;
+            s->n++;
+            return;
+        }
+    }
+    {   const float ex = w[0] - g_turok_fx.eye[0], ey = w[1] - g_turok_fx.eye[1], ez = w[2] - g_turok_fx.eye[2];
+        d2 = ex * ex + ey * ey + ez * ez; }
+    if (s_fx_src_n < TURFX_SRC_MAX) {
+        j = s_fx_src_n++;
+    } else {                                                  /* full: replace the farthest if this is nearer */
+        far_i = 0;
+        for (j = 1; j < TURFX_SRC_MAX; j++) if (s_fx_src[j].dist2 > s_fx_src[far_i].dist2) far_i = j;
+        s_fx_src_dropped++;
+        if (s_fx_src[far_i].dist2 <= d2) return;
+        j = far_i;
+    }
+    for (i = 0; i < 3; i++) { s_fx_src[j].pos[i] = w[i]; s_fx_src[j].rgb[i] = rgb[i]; }
+    s_fx_src_r2[j] = r2;
+    s_fx_src_p2[j] = r2;
+    s_fx_src[j].lowest = w[1];
+    s_fx_src[j].kinds = TURFX_SRC_GLOW | TURFX_SRC_HEAT | TURFX_SRC_LIGHT;
+    s_fx_src[j].n = 1;
+    s_fx_src[j].dist2 = d2;
+}
+
+/* Finish the list for its consumers: radii, distances, nearest first (insertion sort, at most 24). */
+static int s_fx_src_final;
+static void turok_fx_sources_finish(void)
+{
+    int i, j;
+    if (s_fx_src_final) return;
+    for (i = 0; i < s_fx_src_n; i++) {
+        TurokFxSource *s = &s_fx_src[i];
+        const float ex = s->pos[0] - g_turok_fx.eye[0], ey = s->pos[1] - g_turok_fx.eye[1], ez = s->pos[2] - g_turok_fx.eye[2];
+        /* a cluster is at most twice its largest flame across: rising sparks must not inflate it */
+        s->radius = sqrtf(s_fx_src_r2[i] < 4.0f * s_fx_src_p2[i] ? s_fx_src_r2[i] : 4.0f * s_fx_src_p2[i]);
+        s->dist2 = ex * ex + ey * ey + ez * ez;
+    }
+    for (i = 1; i < s_fx_src_n; i++) {
+        TurokFxSource t = s_fx_src[i];
+        for (j = i; j > 0 && s_fx_src[j - 1].dist2 > t.dist2; j--) s_fx_src[j] = s_fx_src[j - 1];
+        s_fx_src[j] = t;
+    }
+    s_fx_src_final = 1;
+}
+
+int turok_fx_sources(const TurokFxSource **out)
+{
+    turok_fx_sources_finish();
+    if (out) *out = s_fx_src;
+    return s_fx_src_n;
+}
+
+/* ============================ seam 4: the overlay point ============================
+ * One batched additive draw per frame for every halo and light blob, staged with the world projection
+ * (identity model) after the world, particles and fx and before the weapon's depth reset. The soft dot is
+ * made once: white, alpha (1 - r^2)^2. */
+#define TURFX_OVL_MAX 64                          /* quads in the one overlay draw */
+static TGfxTex s_fx_dot;
+static TGfxTex turok_fx_dot_tex(void)
+{
+    static uint8_t t[32 * 32 * 4];
+    const void *owner = s_cur_owner;
+    int x, y;
+    if (s_fx_dot != TGFX_NULL) return s_fx_dot;
+    for (y = 0; y < 32; y++)
+        for (x = 0; x < 32; x++) {
+            const float dx = ((float) x + 0.5f) * (1.0f / 16.0f) - 1.0f, dy = ((float) y + 0.5f) * (1.0f / 16.0f) - 1.0f;
+            float a = 1.0f - (dx * dx + dy * dy);
+            uint8_t *p = &t[(y * 32 + x) * 4];
+            if (a < 0.0f) a = 0.0f;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = (uint8_t) (a * a * 255.0f);
+        }
+    s_cur_owner = NULL;                           /* a pinned texture of the effects, owned by no block */
+    s_fx_dot = tgfx_tex_create(32, 32, TGFX_TF_RGBA32, t, 0x66785f646f743031ULL);
+    s_cur_owner = owner;
+    return s_fx_dot;
+}
+
+static TGfxVtxDyn s_fx_ovl[TURFX_OVL_MAX * 6];
+static int        s_fx_ovl_n;                     /* vertices */
+
+/* One quad, centre c, half axes a and b (world), uniform colour. */
+static void turok_fx_quad(const float c[3], const float a[3], const float b[3], const uint8_t rgba[4])
+{
+    static const float uv[4][2] = { {0, 0}, {1, 0}, {1, 1}, {0, 1} };
+    static const int    ix[6]   = { 0, 1, 2, 0, 2, 3 };
+    static const float  sa[4]   = { -1, 1, 1, -1 }, sb[4] = { -1, -1, 1, 1 };
+    int k, i;
+    if (s_fx_ovl_n + 6 > TURFX_OVL_MAX * 6) return;
+    for (k = 0; k < 6; k++) {
+        TGfxVtxDyn *o = &s_fx_ovl[s_fx_ovl_n++];
+        const int q = ix[k];
+        o->x = c[0] + sa[q] * a[0] + sb[q] * b[0];
+        o->y = c[1] + sa[q] * a[1] + sb[q] * b[1];
+        o->z = c[2] + sa[q] * a[2] + sb[q] * b[2];
+        o->u = uv[q][0]; o->v = uv[q][1];
+        for (i = 0; i < 4; i++) o->rgba[i] = rgba[i];
+    }
+}
+
+/* The frame's fog factor at a world point (0 = clear, 1 = fully fogged), the native program's own
+ * expression on the world projection; 0 when this frame does not fog. */
+static float turok_fx_fog_at(const float p[3], float *w_out)
+{
+    const float *P = g_turok_fx.proj;
+    const TGfxDrawState *fs = tgfx_drawstate_get_frame();
+    const float cz = p[0] * P[2] + p[1] * P[6] + p[2] * P[10] + P[14];
+    const float cw = p[0] * P[3] + p[1] * P[7] + p[2] * P[11] + P[15];
+    float f;
+    *w_out = cw;
+    if (!fs->gf || cw <= 0.0f) return 0.0f;
+    f = (cz / cw) * (float) fs->fmul + (float) fs->foff;
+    if (f < 0.0f) f = 0.0f;
+    if (f > 255.0f) f = 255.0f;
+    return f * (1.0f / 255.0f);
+}
+
+static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st, int depth)
+{
+    memset(m, 0, sizeof *m);
+    m->key.combine = (uint16_t) TGFX_CC_MODULATERGBA;        /* texel * vertex colour, both pipes */
+    m->key.render  = (uint16_t) (depth ? TGFX_RM_FX_ADD : TGFX_RM_FX_ADD_NODEPTH);
+    m->key.flags   = TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T;
+    m->prim[0] = m->prim[1] = m->prim[2] = m->prim[3] = 255;
+    m->env[0] = m->env[1] = m->env[2] = m->env[3] = 255;
+    m->tex_scale_s = m->tex_scale_t = 1.0f;
+    *st = *tgfx_drawstate_get_frame();
+    st->gf = 0; st->df = 0; st->cy2 = 0;
+    st->dt = (uint8_t) (depth ? 1 : 0); st->du = 0; st->dc = (uint8_t) (depth ? 1 : 0); st->dsp = 0;
+    st->zm = (uint8_t) TGFX_ZMODE_DEC;                       /* the decal pull: blobs lie on the floor */
+}
+
+/* Glow halos (and, at fx_glow 2, light blobs on the ground under the nearest sources). */
+#define TURFX_HALO_SCALE   0.8f       /* halo half-size / the emitter radius (a flame sprite is mostly margin) */
+#define TURFX_HALO_GAIN    0.45f
+#define TURFX_HALO_AREA    2.0f       /* total halo area per eye, NDC units (the screen is 4) */
+#define TURFX_BLOB_MAX     8
+#define TURFX_BLOB_GAIN    0.35f
+static unsigned s_fx_halos, s_fx_blobs;   /* drawn this frame (the device plan's activity counters) */
+static void turok_fx_build_glow(void)
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    const float *P = f->proj;
+    const float sx = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
+    const float sy = sqrtf(P[1] * P[1] + P[5] * P[5] + P[9] * P[9]);
+    float area = 0.0f;
+    int i, nb = 0;
+    for (i = 0; i < s_fx_src_n; i++) {
+        const TurokFxSource *s = &s_fx_src[i];
+        float w, fog, h, ax[3], bx[3], c[3], to[3], d, a, k;
+        uint8_t col[4];
+        int q;
+        if (!(s->kinds & TURFX_SRC_GLOW)) continue;
+        fog = turok_fx_fog_at(s->pos, &w);
+        if (w <= 1.0f || fog > 0.97f) continue;               /* behind the eye, or fogged out */
+        h = TURFX_HALO_SCALE * s->radius;
+        a = 3.14159265f * (h * sx / w) * (h * sy / w);
+        if (h * sx / w < 0.0075f) continue;                    /* under ~1.5 px on the 400-wide panel */
+        if (area + a > TURFX_HALO_AREA) {                      /* nearest first: the far ones shrink, then stop */
+            const float left = TURFX_HALO_AREA - area;
+            if (left <= 0.0f) break;
+            h *= sqrtf(left / a);
+            a = left;
+        }
+        area += a;
+        /* pulled half a flame toward the eye, so a halo never sinks behind the sprite it surrounds */
+        for (q = 0; q < 3; q++) to[q] = f->eye[q] - s->pos[q];
+        d = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+        d = (d > 1.0f) ? (0.5f * s->radius / d) : 0.0f;
+        for (q = 0; q < 3; q++) { c[q] = s->pos[q] + to[q] * d; ax[q] = f->right[q] * h; bx[q] = f->up[q] * h; }
+        k = TURFX_HALO_GAIN * (1.0f - fog);
+        for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) s->rgb[q] * k);
+        col[3] = 255;
+        turok_fx_quad(c, ax, bx, col);
+        s_fx_halos++;
+        if (g_cfg_fx_glow >= 2 && nb < TURFX_BLOB_MAX) {
+            int ok = 0;
+            const float g = turok_fx_game_ground(s->pos[0], s->pos[2], &ok);
+            const float above = s->lowest - g;
+            const float lim = 12.0f * s->radius + 64.0f;       /* a lamp well above its floor lights nothing */
+            if (ok && above > 0.0f && above < lim) {
+                const float bs = 1.2f * s->radius + 0.25f * above;
+                const float kb = TURFX_BLOB_GAIN * (1.0f - fog) * (1.0f - above / lim);
+                c[0] = s->pos[0]; c[1] = g + 0.5f; c[2] = s->pos[2];
+                ax[0] = bs; ax[1] = 0.0f; ax[2] = 0.0f;
+                bx[0] = 0.0f; bx[1] = 0.0f; bx[2] = bs;
+                for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) s->rgb[q] * kb);
+                turok_fx_quad(c, ax, bx, col);
+                s_fx_blobs++;
+                nb++;
+            }
+        }
+    }
+}
+
+void turok_fx_stage_overlays(void)
+{
+    TGfxMaterial m;
+    TGfxDrawState st;
+    if (!(g_cfg_fx_glow || g_cfg_fx_rays)) return;          /* every overlay toggle 0: nothing at all */
+    turok_fx_view_now();
+    s_fx_ovl_n = 0;
+    if (g_cfg_fx_glow && s_fx_src_n) {
+        turok_fx_sources_finish();
+        turok_fx_build_glow();
+        if (s_fx_ovl_n && turok_fx_dot_tex() != TGFX_NULL) {
+            turok_fx_overlay_material(&m, &st, 1);
+            m.tex = s_fx_dot;
+            turok_fx_stage_dyn_mp(s_fx_ovl, s_fx_ovl_n, &m, TGFX_PRIM_TRIS, &st, g_turok_fx.proj);
+        }
+    }
+}
+
 /* ============================ the frame boundary ============================ */
 static void turok_fx_end_frame(void)
 {
@@ -143,9 +427,7 @@ static void turok_fx_end_frame(void)
     g_turok_fx_water_cur = NULL;
     s_fx_water_n = 0;
     s_fx_water_cursor = 0;
+    s_fx_src_n = 0;
+    s_fx_src_final = 0;
+    s_fx_halos = s_fx_blobs = 0;
 }
-
-/* ============================ seam 3/4: sources and overlays ============================
- * (filled in by the glow, god-ray and shadow steps) */
-int turok_fx_sources(const TurokFxSource **out) { if (out) *out = NULL; return 0; }
-void turok_fx_stage_overlays(void) { }

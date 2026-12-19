@@ -131,6 +131,46 @@ int main(void) {
   g_cfg_fx_water = g_cfg_fx_glow = g_cfg_fx_rays = g_cfg_fx_shadows = 0;
   s_view_calls = 0; s_staged = 0; turok_fx_stage_overlays();
   ok(s_view_calls == 0 && s_staged == 0, "all toggles 0: the overlay point stages nothing and reads nothing");
+  /* ---- source list (glow / heat / light consumers) ---- */
+  { TGfxMaterial pm; TGfxVtxDyn q[6]; int n, k; const TurokFxSource *src;
+    memset(&pm, 0, sizeof pm); pm.key.render = TGFX_RM_ZB_CLD_SURF; pm.key.combine = TGFX_CC_PSEUDOCOLOR_PRIMALPHA;
+    pm.prim[0] = pm.prim[1] = pm.prim[2] = 255; pm.prim[3] = 200; pm.env[0] = 247; pm.env[1] = 203; pm.env[2] = 0;
+    { uint8_t c[3]; ok(turok_fx_emissive(&pm, c) && c[0] > 240 && c[2] < 100, "flame colour pair (PRIM 255 / ENV 247,203,0) is a source");
+      TGfxMaterial sm = pm; sm.prim[0] = 173; sm.prim[1] = 173; sm.prim[2] = 156; sm.env[0] = 140; sm.env[1] = 139; sm.env[2] = 113;
+      ok(!turok_fx_emissive(&sm, c), "smoke (173,173,156 / 140,139,113) is not");
+      sm = pm; sm.env[0] = 114; sm.env[1] = 114; sm.env[2] = 86; ok(!turok_fx_emissive(&sm, c), "dust ENV 114,114,86 is not");
+      sm = pm; sm.env[0] = 120; sm.env[1] = 0; sm.env[2] = 0; ok(!turok_fx_emissive(&sm, c), "dark red (blood) is not");
+      sm = pm; sm.prim[3] = 10; ok(!turok_fx_emissive(&sm, c), "a faded flame is not");
+      sm = pm; sm.key.render = TGFX_RM_XLU_SURF; ok(!turok_fx_emissive(&sm, c), "not the particle preset: not a source"); }
+    memset(s_nmtx_stack, 0, sizeof s_nmtx_stack); for (k = 0; k < 4; k++) s_nmtx_stack[0][k * 5] = 1.0f;
+    /* a camera at the stub eye (1000,200,-500) looking down +x (row-vector clip = world * P) */
+    memset(s_nmtx_proj, 0, sizeof s_nmtx_proj);
+    s_nmtx_proj[3] = 1.0f; s_nmtx_proj[15] = -1000.0f;              /* w = x - 1000 */
+    s_nmtx_proj[8] = -1.0f; s_nmtx_proj[12] = -500.0f;              /* x = -(z + 500) */
+    s_nmtx_proj[5] = 1.0f; s_nmtx_proj[13] = -200.0f;               /* y = y - 200 */
+    s_nmtx_proj[2] = 0.5f; s_nmtx_proj[14] = -500.0f;
+    g_turok_fx.view_valid = 0; s_fx_src_n = 0; s_fx_src_final = 0;
+    #define QUAD(cx, cy, cz, r) do { int _i; for (_i = 0; _i < 6; _i++) { q[_i].x = (cx) + ((_i == 1 || _i == 2 || _i == 4) ? (r) : -(r)); \
+        q[_i].y = (cy) + ((_i >= 2 && _i != 3) ? (r) : -(r)); q[_i].z = (cz); } } while (0)
+    for (k = 0; k < 5; k++) { QUAD(2000.0f + 3.0f * k, 300.0f + 5.0f * k, -500.0f, 20.0f); turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
+    ok(s_fx_src_n == 1 && s_fx_src[0].n == 5, "five flames of one torch merge into one source");
+    QUAD(2000.0f, 300.0f, -500.0f, 20.0f); turok_fx_gather(q, 4, &pm, TGFX_PRIM_TRIS);
+    ok(s_fx_src_n == 1 && s_fx_src[0].n == 5, "a non-quad dynamic draw is not gathered");
+    for (k = 0; k < 40; k++) { QUAD(1000.0f + 400.0f * (k + 1), 200.0f, -500.0f, 20.0f); turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
+    n = turok_fx_sources(&src);
+    ok(n == TURFX_SRC_MAX && s_fx_src_dropped > 0, "the list caps at TURFX_SRC_MAX and counts the overflow");
+    { int sorted = 1, kept_near = 0; for (k = 1; k < n; k++) if (src[k].dist2 < src[k - 1].dist2) sorted = 0;
+      for (k = 0; k < n; k++) if (src[k].pos[0] < 2500.0f) kept_near = 1;
+      ok(sorted && kept_near, "nearest first, and the nearest emitters are the ones kept"); }
+    ok(src[0].kinds == (TURFX_SRC_GLOW | TURFX_SRC_HEAT | TURFX_SRC_LIGHT), "a fire source feeds glow, heat and light");
+    { int capped = 1; for (k = 0; k < n; k++) if (src[k].radius > 2.0f * 20.0f * 1.7321f + 0.01f) capped = 0;
+      ok(capped, "a merged source is at most twice its largest flame"); }
+    /* the overlay point with glow on: exactly one batched draw */
+    g_cfg_fx_glow = 1; s_staged = 0; s_fx_src_final = 0; turok_fx_stage_overlays();
+    ok(s_staged > 0 && s_staged <= TURFX_OVL_MAX * 6 && s_staged % 6 == 0, "glow on: one batched draw of whole quads");
+    turok_fx_end_frame(); s_staged = 0; turok_fx_stage_overlays();
+    ok(s_staged == 0, "glow on but no source this frame: no draw");
+    g_cfg_fx_glow = 0; }
   puts(fail ? "test_fx_seams(c): FAIL" : "test_fx_seams(c): PASS");
   return fail; }
 '''
