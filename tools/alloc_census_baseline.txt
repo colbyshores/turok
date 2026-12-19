@@ -6,15 +6,15 @@ src/PR/tengine/cart.c 4
 src/PR/tengine/geometry.c 11
 src/PR/tengine/map.c 10        # the 3DS bottom map's mesh scratch (feat/bottom-map-v2): event-driven builds (map opened, zoom/style/level changed) into doubling arrays capped at 65535 vertices, freed when the mesh lands; the delta's arrays persist for the map session
 src/PR/tengine/scene.c 9
-src/PR/tengine/sun.c 4
+src/PR/tengine/sun.c 6        # + the water reflection's region read (turok_fx_game_water): a map at level load, freed in the call
 src/PR/tengine/textload.c 3
 port/src/audio_3ds.c 2
 port/src/linheap_3ds.c 8
 port/src/net3ds_log.c 3
 port/src/os_shim.c 1
-port/src/tgfx_c3d.c 23        # the water reflection (seam 2b, exp/water-scene-reflect): one face scratch per cube face at level load, freed in the loop
-port/src/tgfx_common.c 67        # the water reflection (seam 2b): a body's cube faces at level load (freed after upload), a water mesh's tessellation scratch on first sight (freed when the mesh lands)
-port/src/tgfx_gl.c 23        # the water reflection (seam 2b): the host-only cube bake dump (once per bake run)
+port/src/tgfx_c3d.c 20
+port/src/tgfx_common.c 78        # the water reflection (seam 2b): the region read, the probes' face chains at level load, a group mesh's build scratch (all freed in the call), the host-only bake census
+port/src/tgfx_gl.c 29        # the water reflection (seam 2b): the host-only bake dump (once per bake run), a cube's ETC1A4 decode scratch at level load
 port/src/tgfx_resid.c 4
 port/src/turok_audiobank.c 5
 port/src/turok_voice.c 6
