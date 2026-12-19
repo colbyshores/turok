@@ -179,6 +179,10 @@ static float         s_fx_src_r2[TURFX_SRC_MAX];   /* squared radius while mergi
 static float         s_fx_src_p2[TURFX_SRC_MAX];   /* the largest single particle's squared radius */
 static int           s_fx_src_n;
 static unsigned      s_fx_src_seen, s_fx_src_dropped;
+/* The velocity of the shot particle being staged: the heat table (turok_fx_heat_particle, 09_fxheat.inc) writes
+ * it when it tags a shot, and the gather of that same particle's draw, the next thing particle.c does, reads it
+ * (only for a TGFX_MF_HEATSHOT material, which only that table call sets). */
+static float         s_fx_shot_vel[3];
 
 static __attribute__((noinline)) void turok_fx_view_now(void)
 {
@@ -227,7 +231,9 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat) return;
     if (!s_fx_inv32[2]) turok_fx_inv_init();
     if (g_cfg_fx_heat && (mat->key.flags & TGFX_MF_HEATSRC)) {
-        kinds = (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_HEAT | TURFX_SRC_LAVA : TURFX_SRC_HEAT;
+        /* a shot is its own kind: it never merges into a flame (it would drag the flame's plume along) */
+        kinds = (mat->key.flags & TGFX_MF_HEATSHOT) ? TURFX_SRC_SHOT
+              : (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_HEAT | TURFX_SRC_LAVA : TURFX_SRC_HEAT;
         rgb[0] = mat->prim[0]; rgb[1] = mat->prim[1]; rgb[2] = mat->prim[2];
     }
     if (g_cfg_fx_glow && turok_fx_emissive(mat, rgb)) kinds |= TURFX_SRC_GLOW | TURFX_SRC_LIGHT;
@@ -245,13 +251,14 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     sc2 = M[0] * M[0] + M[1] * M[1] + M[2] * M[2];            /* the modelview's scale, squared */
     r2 *= sc2;
     for (i = 0; i < 3; i++) w[i] = c[0] * M[0 * 4 + i] + c[1] * M[1 * 4 + i] + c[2] * M[2 * 4 + i] + M[3 * 4 + i];
-    /* merge into a source within twice the larger radius: one torch is many flame particles */
+    /* merge into a source within twice the larger radius: one torch is many flame particles (a shot merges only
+     * with shots: a burst is one trail, and a flame never takes a shot's velocity) */
     for (j = 0; j < s_fx_src_n; j++) {
         TurokFxSource *s = &s_fx_src[j];
         const float dx = w[0] - s->pos[0], dy = w[1] - s->pos[1], dz = w[2] - s->pos[2];
         const float big = TURFX_LT(r2, s_fx_src_r2[j]) ? s_fx_src_r2[j] : r2;
         d2 = dx * dx + dy * dy + dz * dz;
-        if ((s->kinds & kinds) && TURFX_LE(d2, 4.0f * big)) {
+        if ((s->kinds & kinds) && !((s->kinds ^ kinds) & TURFX_SRC_SHOT) && TURFX_LE(d2, 4.0f * big)) {
             const float a = s_fx_inv[s->n < 255 ? s->n + 1 : 255];
             for (i = 0; i < 3; i++) s->pos[i] += (w[i] - s->pos[i]) * a;
             /* the running mean colour: a Q16 reciprocal of the count, not a runtime divide (9c R11) */
@@ -284,6 +291,8 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     s_fx_src[j].kinds = kinds;
     s_fx_src[j].n = 1;
     s_fx_src[j].dist2 = d2;
+    if (kinds & TURFX_SRC_SHOT) memcpy(s_fx_src[j].vel, s_fx_shot_vel, sizeof s_fx_src[j].vel);
+    else memset(s_fx_src[j].vel, 0, sizeof s_fx_src[j].vel);
 }
 
 /* Finish the list for its consumers: radii, distances, nearest first (insertion sort, at most 24). */
