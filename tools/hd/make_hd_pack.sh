@@ -5,7 +5,7 @@
 #
 # The archive is third-party and never in the repo (TUROK_HD_SRC points at it). A missing input — archive,
 # ROM, tex3ds, Python's numpy/Pillow — is not an error: the step says so, removes any old pack and exits 0,
-# and the build is the N64-textures build (the menu row then reads "no hd pack"). A failure of the pack
+# and the build has no HD set (the menu row names the n64 set it draws and does nothing). A failure of the pack
 # tool itself is an error: a requested pack must not silently go missing from a release.
 # Encodes are cached by content in $TUROK_HD_CACHE (default ~/.cache/turok_hd): tex3ds -q high takes
 # 10-70 s per 512 texture, a cached rebuild about half a minute.

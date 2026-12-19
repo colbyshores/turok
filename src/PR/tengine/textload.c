@@ -345,17 +345,20 @@ static void turokNativeTexDump(const char *pDir,
  * size, replaced in ring order, split the allocator's free space into holes smaller than a 64x64
  * decode, after which every decode buffer and every registry growth fails.
  * MEASURED 2026-12-08, emulator with the Old 3DS heap split (10 MB malloc heap): 4.9 MB free, largest block 15 KB.
- * A ring: a full cache forgets its oldest identity, which costs one decode on its next use. */
-#define TUROK_TXIDC_N 256
+ * A ring: a full cache forgets its oldest identity, which costs one decode on its next use.
+ * 1024 entries, not 256: at 4x draw distance warp 8491 cycles more than 256 identities, the ring forgot
+ * identities whose images were still resident, and each forgotten one re-decoded and re-hashed only to find its
+ * own image (394 of 510 in-level decodes in 1,800 frames; run-data/texture_prebake_2026-12-18). 40 KB static. */
+#define TUROK_TXIDC_N 1024
 typedef struct { const void *set; int bmp, pal, w, h, fmt; uint64_t hash; int used; } TurokTxidcEntry;
 static TurokTxidcEntry s_txidc[TUROK_TXIDC_N];
 static unsigned s_txidc_next = 0;
 /* hit rate probe (dev only): logged once per mapping run. */
 static unsigned s_txidc_hit, s_txidc_miss, s_txidc_calls, s_texCalls;
-/* TXIDC-O1: open-hashed index over s_txidc. 512 buckets x uint16 head + 256 x uint16 next =
- * 1.5 KB static. Entries are linked while (and only while) they are used. The chain walk keeps
+/* TXIDC-O1: open-hashed index over s_txidc. 2048 buckets x uint16 head + 1024 x uint16 next =
+ * 6 KB static. Entries are linked while (and only while) they are used. The chain walk keeps
  * the minimum matching index (chains are ~0.5 long). */
-#define TUROK_TXIDC_B 512                 /* power of two (R11: mask, not %) */
+#define TUROK_TXIDC_B 2048                /* power of two (R11: mask, not %) */
 static unsigned short s_txidc_head[TUROK_TXIDC_B];   /* 1-based entry index, 0 = empty */
 static unsigned short s_txidc_nx[TUROK_TXIDC_N];     /* 1-based next in chain */
 static unsigned turokTxidcBucket(const void *set, int bmp, int pal, int w, int h, int fmt)
@@ -415,6 +418,104 @@ void CTextureLoader__EvictDecoded(int (*pick)(const void *setId, int nBitmap, in
 	CTextureLoader__InvalidateTextureCache();
 }
 
+/* ---- The N64 -> RGBA8 texel decode (one texture miss; tools/test_texdecode.py holds the previous byte loop as
+ * its oracle and checks this one against it, byte for byte, for every format and palette size).
+ * Output: n texels, one u32 per texel whose bytes are R,G,B,A in memory (the RGBA8 contract of tgfx_tex_create).
+ * A palette's entries are converted once into a table; a texel is then one load and one word store. An index past
+ * the end of the palette block (`nPalEntries`) reads the palette the way the byte loop did, so every read the
+ * old loop made is made here too and nothing else is read. Returns 0 for a format it does not decode. */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "turokNativeDecodeTexels writes RGBA as a little-endian u32"
+#endif
+static uint32_t turokRgba5551To8888(uint16_t pe)
+{
+	int a = pe & 1, r = pe >> 11, g = (pe >> 6) & 0x1f, b = (pe >> 1) & 0x1f;
+	return (uint32_t) turokScale5to8(r) | ((uint32_t) turokScale5to8(g) << 8)
+	     | ((uint32_t) turokScale5to8(b) << 16) | (a ? 0xFF000000u : 0u);
+}
+static uint32_t turokIa16To8888(uint16_t pe)
+{
+	uint32_t intensity = pe & 0xffu, alpha = (uint32_t) (pe >> 8);
+	return intensity | (intensity << 8) | (intensity << 16) | (alpha << 24);
+}
+static uint32_t turokPalTexel(int nFormat, const WORD *pPalette, int idx)
+{
+	uint16_t pe = pPalette ? turokSwap16(pPalette[idx]) : 0;
+	return nFormat == TEXTURE_FORMAT_CI4_IA ? turokIa16To8888(pe) : turokRgba5551To8888(pe);
+}
+static int turokNativeDecodeTexels(int nFormat, const BYTE *pBitmap, const WORD *pPalette, int nPalEntries,
+                                   int n, uint32_t *out)
+{
+	uint32_t lut[256];
+	int i, nl, need;
+
+	switch (nFormat)
+	{
+	case TEXTURE_FORMAT_CI8_RGBA:
+	case TEXTURE_FORMAT_CI4_RGBA:
+	case TEXTURE_FORMAT_CI4_IA:
+		need = (nFormat == TEXTURE_FORMAT_CI8_RGBA) ? 256 : 16;
+		/* the table covers the indices the palette block holds; without a palette every texel is 0 */
+		nl = pPalette ? (nPalEntries < need ? nPalEntries : need) : need;
+		if (nl < 0) nl = 0;
+		for (i = 0; i < nl; i++)
+			lut[i] = turokPalTexel(nFormat, pPalette, i);
+		if (nFormat == TEXTURE_FORMAT_CI8_RGBA)
+		{
+			if (nl == need)
+				for (i = 0; i < n; i++) out[i] = lut[pBitmap[i]];
+			else
+				for (i = 0; i < n; i++)
+				{
+					int idx = pBitmap[i];
+					out[i] = idx < nl ? lut[idx] : turokPalTexel(nFormat, pPalette, idx);
+				}
+		}
+		else if (nl == need)
+		{
+			for (i = 0; i + 1 < n; i += 2)
+			{
+				BYTE byte = pBitmap[i >> 1];
+				out[i] = lut[byte >> 4];
+				out[i + 1] = lut[byte & 0x0f];
+			}
+			if (i < n) out[i] = lut[pBitmap[i >> 1] >> 4];
+		}
+		else
+			for (i = 0; i < n; i++)
+			{
+				BYTE byte = pBitmap[i >> 1];
+				int idx = (i & 1) ? (byte & 0x0f) : (byte >> 4);
+				out[i] = idx < nl ? lut[idx] : turokPalTexel(nFormat, pPalette, idx);
+			}
+		return 1;
+
+	case TEXTURE_FORMAT_32_RGBA:
+		for (i = 0; i < n * 4; i++)
+			((BYTE *) out)[i] = pBitmap[i];
+		return 1;
+
+	case TEXTURE_FORMAT_MM16RGBA:
+		for (i = 0; i < n; i++)
+			out[i] = turokRgba5551To8888((uint16_t) ((pBitmap[2*i] << 8) | pBitmap[2*i+1]));
+		return 1;
+	}
+	return 0;
+}
+/* The texture's content hash: FNV-1a 64 over the 8 key bytes, then one round per decoded TEXEL (u32) rather than per
+ * byte (a quarter of the 64-bit multiplies; the multiply rounds were half of a texture miss's CPU, measured
+ * run-data/texture_prebake_2026-12-18). Still a function of the decoded image alone, so the backend's content
+ * dedup pairs exactly the textures it paired before; the hash VALUES differ from the byte form, and nothing
+ * persists them (they key the in-memory registry only). */
+static uint64_t turokNativeTexelHash(const BYTE key[8], const uint32_t *texels, int n)
+{
+	uint64_t h = 1469598103934665603ULL;
+	int i;
+	for (i = 0; i < 8; i++) { h ^= key[i]; h *= 1099511628211ULL; }
+	for (i = 0; i < n; i++) { h ^= texels[i]; h *= 1099511628211ULL; }
+	return h;
+}
+
 static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId)
 {
 	CIndexedSet			isBitmaps, isPalettes;
@@ -424,15 +525,15 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	const WORD			*pPalette = NULL;
 	DWORD					nPaletteBytes = 0;
 	BYTE					*rgba;
-	int					nPalettes, w, h, n, i;
+	int					nPalettes, w, h, n;
 	uint64_t				hash;
 	BOOL					known = FALSE;	/* the identity cache already maps this texture to its hash */
 
 	g_turok_native_tex = TGFX_NULL;
 
-	/* HD pack (port/src/common/08_hdtex.inc): its image for this identity when installed, on and loaded; otherwise
-	 * the N64 decode below, which is always correct. */
-	if (g_turok_hd_active)
+	/* Texture packs (port/src/common/08_hdtex.inc): the HD image (option on) or the baked N64 image for this identity
+	 * when installed and loaded; otherwise the N64 decode below, which is always correct. */
+	if (g_turok_pack_active)
 	{
 		g_turok_native_tex = turokHdTexture(setId, nBitmap, nPalette);
 		if (g_turok_native_tex != TGFX_NULL)
@@ -523,72 +624,13 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 		CIndexedSet__Destruct(&isBitmaps);
 		return;
 	}
-	for (i = 0; i < n * 4; i++)
-		rgba[i] = 0;
-
+	/* Every case below writes all n texels (the default frees and returns), so the buffer is not zeroed. */
+	if (!turokNativeDecodeTexels(pFormat->m_Format, pBitmap, pPalette, (int) (nPaletteBytes / 2u), n, (uint32_t *) rgba))
 	{
-		switch (pFormat->m_Format)
-	{
-		case TEXTURE_FORMAT_CI8_RGBA:
-			for (i = 0; i < n; i++)
-			{
-				uint16_t	pe = pPalette ? turokSwap16(pPalette[pBitmap[i]]) : 0;
-				int a = pe & 1, r = pe >> 11, g = (pe >> 6) & 0x1f, b = (pe >> 1) & 0x1f;
-				rgba[4*i+0] = turokScale5to8(r);
-				rgba[4*i+1] = turokScale5to8(g);
-				rgba[4*i+2] = turokScale5to8(b);
-				rgba[4*i+3] = a ? 255 : 0;
-			}
-			break;
-
-		case TEXTURE_FORMAT_CI4_RGBA:
-		case TEXTURE_FORMAT_CI4_IA:
-			for (i = 0; i < n; i++)
-			{
-				BYTE		byte = pBitmap[i >> 1];
-				int		idx = (i & 1) ? (byte & 0x0f) : (byte >> 4);
-				uint16_t	pe = pPalette ? turokSwap16(pPalette[idx]) : 0;
-
-				if (pFormat->m_Format == TEXTURE_FORMAT_CI4_IA)
-				{
-					BYTE intensity = (BYTE)(pe & 0xff), alpha = (BYTE)(pe >> 8);
-					rgba[4*i+0] = intensity; rgba[4*i+1] = intensity;
-					rgba[4*i+2] = intensity; rgba[4*i+3] = alpha;
-				}
-				else
-				{
-					int a = pe & 1, r = pe >> 11, g = (pe >> 6) & 0x1f, b = (pe >> 1) & 0x1f;
-					rgba[4*i+0] = turokScale5to8(r);
-					rgba[4*i+1] = turokScale5to8(g);
-					rgba[4*i+2] = turokScale5to8(b);
-					rgba[4*i+3] = a ? 255 : 0;
-				}
-			}
-			break;
-
-		case TEXTURE_FORMAT_32_RGBA:
-			for (i = 0; i < n * 4; i++)
-				rgba[i] = pBitmap[i];
-			break;
-
-		case TEXTURE_FORMAT_MM16RGBA:
-			for (i = 0; i < n; i++)
-			{
-				uint16_t	col16 = (uint16_t)((pBitmap[2*i] << 8) | pBitmap[2*i+1]);
-				int a = col16 & 1, r = col16 >> 11, g = (col16 >> 6) & 0x1f, b = (col16 >> 1) & 0x1f;
-				rgba[4*i+0] = turokScale5to8(r);
-				rgba[4*i+1] = turokScale5to8(g);
-				rgba[4*i+2] = turokScale5to8(b);
-				rgba[4*i+3] = a ? 255 : 0;
-			}
-			break;
-
-		default:
-			free(rgba);
-			CIndexedSet__Destruct(&isPalettes);
-			CIndexedSet__Destruct(&isBitmaps);
-			return;
-	}
+		free(rgba);
+		CIndexedSet__Destruct(&isPalettes);
+		CIndexedSet__Destruct(&isBitmaps);
+		return;
 	}
 
 #if !defined(PLATFORM_3DS)
@@ -622,15 +664,13 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	}
 #endif
 
-	/* content hash: format/dims + the DECODED bytes (stable across cart-cache relocation) */
-	hash = 1469598103934665603ULL;
+	/* content hash: format/dims + the DECODED texels (stable across cart-cache relocation) */
 	{
 		BYTE key[8];
 		key[0] = pFormat->m_Format; key[1] = pFormat->m_WidthShift;
 		key[2] = pFormat->m_HeightShift; key[3] = (BYTE) nBitmap;
 		key[4] = (BYTE) nPalette; key[5] = key[6] = key[7] = 0;
-		for (i = 0; i < 8; i++) { hash ^= key[i]; hash *= 1099511628211ULL; }
-		for (i = 0; i < n * 4; i++) { hash ^= rgba[i]; hash *= 1099511628211ULL; }
+		hash = turokNativeTexelHash(key, (const uint32_t *) rgba, n);
 	}
 
 	/* Record the identity's hash for later hits. */

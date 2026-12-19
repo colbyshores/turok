@@ -136,14 +136,16 @@ static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
 static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
 static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (PC default; the 3DS default is on)
-static char	text_hdtex_on[]   = {"hd textures"};		// hdtex 1: the HD pack (port/src/common/08_hdtex.inc)
-static char	text_hdtex_off[]  = {"n64 textures"};		// hdtex 0 (default): the cart's own textures
-static char	text_hdtex_none[] = {"no hd pack"};			// hd_textures.pak is not installed: the row does nothing
-/* The texture row's label and its action (both menus). */
+static char	text_hdtex_on[]   = {"hd textures"};		// hdtex 1: the HD pack over the n64 set (port/src/common/08_hdtex.inc)
+static char	text_hdtex_off[]  = {"n64 textures"};		// hdtex 0 (default): the cart's own textures, baked (n64_textures.pak)
+static char	text_hdtex_raw[]  = {"n64 textures raw"};	// the n64 set without the baked pack: the runtime decode
+/* The texture row's label (what is actually drawn) and its action (both menus). Without hd_textures.pak the row
+ * names the n64 set it shows and does nothing. */
 static char *options_hdtex_label(void)
 {
-	extern int turokHdInstalled(void), turokHdEnabled(void);
-	return !turokHdInstalled() ? text_hdtex_none : turokHdEnabled() ? text_hdtex_on : text_hdtex_off;
+	extern int turokHdInstalled(void), turokHdEnabled(void), turokN64PackInstalled(void);
+	return (turokHdInstalled() && turokHdEnabled()) ? text_hdtex_on
+	     : turokN64PackInstalled() ? text_hdtex_off : text_hdtex_raw;
 }
 static void options_hdtex_toggle(void)
 {
