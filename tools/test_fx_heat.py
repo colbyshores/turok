@@ -120,8 +120,9 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   (void) m; if (!s_mesh_flat) return 0;
   b_mn[0] = -450; b_mn[1] = -1; b_mn[2] = -450; b_mx[0] = 450; b_mx[1] = 1; b_mx[2] = 450; *mn = b_mn; *mx = b_mx; return 4; }
 static int s_view_calls;
+static uint32_t s_clk_f = 75; static float s_clk_s = 0.5f;   /* the heat clock (game time, 60 Hz fields) */
 void turok_fx_game_view(TurokFxFrame *f) { s_view_calls++; f->eye[0] = 0; f->eye[1] = 100; f->eye[2] = 0;
-  f->fwd[0] = 0; f->fwd[1] = 0; f->fwd[2] = 1; f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.5f; }
+  f->fwd[0] = 0; f->fwd[1] = 0; f->fwd[2] = 1; f->right[0] = 1; f->up[1] = 1; f->heat_fields = s_clk_f; f->heat_sub = s_clk_s; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
 /* the stage, recorded in order: 'C' = a scene copy, 'D' = a dynamic heat draw, 'M' = a mesh heat draw */
 static char s_log[256]; static int s_logn; static uint32_t s_idx;
@@ -165,7 +166,7 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 #include "%HEAT%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
-static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; }
+static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; s_clk_f += 2; }   /* a 30 Hz frame */
 static void billboard(uint32_t fl, int ts, int type, const float *vel, float x, float y, float z, float h) {   /* one billboard, staged like particle.c */
   TGfxMaterial pm; TGfxVtxDyn q[6]; int i;
   memset(&pm, 0, sizeof pm); pm.key.render = TGFX_RM_ZB_CLD_SURF; pm.key.combine = TGFX_CC_PSEUDOCOLOR_PRIMALPHA;
@@ -229,14 +230,17 @@ int main(void) {
   ok(s_mesh_made > 0 && s_fxh_nck > 0, "a lava emitter: the molten pool's curtains are built");
   { int only0 = 1, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].pool != 0 || s_fxh_ck[i].kind != FXH_CURT) only0 = 0;
     ok(only0, "the damage floor (no lava material) builds nothing"); }
+  ok(s_logn == 2 && !strcmp(s_log, "CD"), "first sight: the pool is built and its strength starts at 0 (patches only)");
+  turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
   ok(s_log[0] == 'C' && s_logn > 2 && strspn(s_log + 1, "M") == (size_t) (s_logn - 2) && s_log[s_logn - 1] == 'D',
-     "a lava emitter over the pool: ONE copy, the volume chunks, then the patches");
+     "a lava emitter over the pool: ONE copy, the volume chunks (fading in), then the patches");
   turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(s_log[0] == 'C' && s_logn > 1 && strspn(s_log + 1, "M") == (size_t) (s_logn - 1),
      "the next frame without the emitter: the volume stays (hysteresis), no patch");
-  for (k = 0; k < 60; k++) turok_fx_end_frame();
+  for (k = 0; k < 60; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }   /* 2 s of game time: hold + fade out */
+  turok_fx_end_frame();
   frame(); turok_fx_stage_overlays();
-  ok(s_logn == 0, "45+ frames without lava emitters: the volume is culled again");
+  ok(s_logn == 0, "held 1 s, faded over 0.5 s of game time: the volume is culled again");
   /* a lava emitter over the damage floor confirms it */
   turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
   { int has1 = 0, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].pool == 1) has1 = 1;
@@ -244,6 +248,7 @@ int main(void) {
   /* ---- tier 3: the combined mesh set replaces the curtains ---- */
   { int live2 = s_mesh_live;
     g_cfg_fx_heat = 3; turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
+    for (k = 0; k < 10; k++) { turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays(); }   /* faded in */
     { int all = 1, i, p0 = 0, p1 = 0; for (i = 0; i < s_fxh_nck; i++) { if (s_fxh_ck[i].kind != FXH_ALL) all = 0; p0 |= s_fxh_ck[i].pool == 0; p1 |= s_fxh_ck[i].pool == 1; }
       ok(all && s_fxh_nck > 0, "high: the combined (sheets + curtains) set is built");
       ok(s_mesh_prim[1] == 236 && s_mesh_prim[2] == 214, "high, no fog: the volume's warm grade is the first ship's (236, 214)");
@@ -372,6 +377,40 @@ int main(void) {
     }
     ok(okc, "the volume's fog cut is where its full displacement moves half a target pixel, at every resolution");
     s_tw = 400; s_th = 240; s_fxh_res_w = 0; }
+  /* ---- the emitter gate fades in game time: continuous, the same at any FPS above the tick ---- */
+  { /* an emitter over the pool for 30 fields (0.5 s), none after (held 60, faded over 30: gone at 120), seen again
+     * from 130 to 142; the volume's displacement every frame, at 30 Hz frames (2 fields) and 120 Hz (0.5) */
+    static const int ts[10] = { 0, 8, 30, 90, 100, 110, 120, 136, 146, 200 };
+    float dmax_step[2] = { 0, 0 }, at[2][10]; int run, okt = 1;
+    g_cfg_fx_heat = 2; s_lava_loaded = 1;
+    for (run = 0; run < 2; run++) {
+      const int sub = run ? 4 : 1;   /* render frames per 30 Hz tick */
+      float prev = 0.0f; int fr, q;
+      s_sig += 10; for (k = 0; k < 40; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }   /* a fresh level */
+      s_fxh_clk_ok = 0;
+      for (fr = 0; fr <= 101 * sub; fr++) {
+        const float t = (float) fr * 2.0f / (float) sub;       /* game time, fields */
+        float d = 0.0f; int i2;
+        turok_fx_end_frame(); s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0;
+        s_clk_f = 1000u + 2u * (uint32_t) (fr / sub); s_clk_s = 2.0f * (float) (fr % sub) / (float) sub;   /* ticks + the render part */
+        if (t < 30.0f || (t >= 130.0f && t < 142.0f)) lava_flame(0.0f, -180.0f, 1500.0f);
+        turok_fx_stage_overlays();
+        for (i2 = 0; i2 < s_fxh_draw_n; i2++) if (s_fxh_draw[i2].disp[0] > d) d = s_fxh_draw[i2].disp[0];
+        if (fabsf(d - prev) > dmax_step[run]) dmax_step[run] = fabsf(d - prev);
+        prev = d;
+        for (q = 0; q < 10; q++) if (fr == ts[q] * sub / 2) at[run][q] = d;
+      }
+    }
+    for (k = 0; k < 10; k++) if (fabsf(at[0][k] - at[1][k]) > FXH_AMP * 2.0f / FXH_FADE_IN + 1e-5f) okt = 0;
+    printf("  gate fade: largest per-frame step %.5f (30 Hz) / %.5f (120 Hz) of full %.3f\n  at fields", dmax_step[0], dmax_step[1], FXH_AMP);
+    for (k = 0; k < 10; k++) printf(" %d:%.4f/%.4f", ts[k], at[0][k], at[1][k]);
+    printf("\n");
+    ok(dmax_step[0] <= FXH_AMP * 2.0f / FXH_FADE_IN + 1e-5f && dmax_step[1] <= FXH_AMP * 0.5f / FXH_FADE_IN + 1e-5f,
+       "the gate fades in and out continuously (per frame at most dt / FADE_IN of full, 30 Hz and 120 Hz frames)");
+    ok(okt, "the fades follow game time: 30 and 120 frames a second agree within one 30 Hz frame of fade");
+    ok(at[0][0] < FXH_AMP * 0.2f && at[0][2] > 0.99f * FXH_AMP && at[0][3] > 0.9f * FXH_AMP && at[0][4] < at[0][3] && at[0][5] < at[0][4]
+       && at[0][6] < 1e-6f && at[0][7] > 0.0f && at[0][7] < 0.5f * FXH_AMP && at[0][8] > at[0][7] && at[0][9] > 0.99f * FXH_AMP,
+       "starts near 0, full while held, falls after the hold, gone at hold + fade, back up from 0 when seen again (held again)"); }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");

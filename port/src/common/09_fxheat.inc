@@ -145,8 +145,10 @@ static uint8_t  s_fxh_molten[FXH_POOL_MAX];   /* 1 = lava material, 2 = confirme
 static uint8_t  s_fxh_built[FXH_POOL_MAX];    /* bit kind: that part of the pool is built */
 static float    s_fxh_pbox[FXH_POOL_MAX][6];  /* pool bounds: min xyz, max xyz */
 static int32_t  s_fxh_pkey[FXH_POOL_MAX][6];  /* the same grown by the emitter margins, as order keys */
-static uint32_t s_fxh_frame, s_fxh_last_seen = 0x80000000u;   /* the last frame any pool was seen */
-static uint32_t s_fxh_seen[FXH_POOL_MAX];      /* the frame (+1) lava emitters were last staged over a pool */
+static uint32_t s_fxh_frame;                  /* render frames (the meshes' retirement) */
+static uint32_t s_fxh_seen[FXH_POOL_MAX];      /* the heat clock's field (+1) lava emitters were last staged over a pool */
+static float    s_fxh_plev[FXH_POOL_MAX];      /* the pool's volume strength, 0..1, moved in game time */
+static int      s_fxh_vol_live;                /* pools with strength > 0 (the stage keeps running while any fades) */
 static uint32_t s_fxh_sig;
 static int      s_fxh_kind = -1;              /* the mesh set held (FXH_CURT / FXH_ALL) */
 static int      s_fxh_state;                  /* 0 = nothing loaded, 1 = a level's lava list is held */
@@ -176,7 +178,8 @@ static __attribute__((noinline)) void fxh_release_all(void)
     s_fxh_ntri = s_fxh_npool = 0;
     memset(s_fxh_built, 0, sizeof s_fxh_built);
     memset(s_fxh_seen, 0, sizeof s_fxh_seen);
-    s_fxh_last_seen = s_fxh_frame - 0x80000000u;
+    memset(s_fxh_plev, 0, sizeof s_fxh_plev);
+    s_fxh_vol_live = 0;
     memset(s_fxh_molten, 0, sizeof s_fxh_molten);
     s_fxh_vol_verts = 0;
     s_fxh_state = 0;
@@ -229,11 +232,18 @@ static __attribute__((noinline)) void fxh_level_update(void)
 }
 
 /* The cull's occlusion stand-in: a pool's volume is drawn only while lava emitters (946/947, the census's
- * best lava detector) are staged over it, this frame or in the last FXH_SEEN_FRAMES. The frustum alone admits
- * a pool behind a wall (warp 8032: chunks in view from inside a corridor, nothing on screen, no emitters
- * drawn); the game stages the emitters only where its own visibility puts them. Read from the source list
- * the frame already built (fxh_confirm_pools): no per-section work. */
-#define FXH_SEEN_FRAMES 45
+ * best lava detector) are staged over it or were in the last FXH_HOLD fields of GAME time. The frustum alone
+ * admits a pool behind a wall (warp 8032: chunks in view from inside a corridor, nothing on screen, no
+ * emitters drawn); the game stages the emitters only where its own visibility puts them. Read from the source
+ * list the frame already built (fxh_confirm_pools): no per-section work. The volume fades: its strength (the
+ * displacement and the high tier's grade) rises over FXH_FADE_IN fields while held and falls over FXH_FADE_OUT
+ * fields after, from wherever it is (a pool seen again mid-fade turns back up). Game time (the heat clock: 60 Hz
+ * fields of unpaused game time + the render part of the step), so the fades take the same time at any FPS above
+ * the tick, stop while paused, and do not depend on render frames (the first ship counted 45 render frames). */
+#define FXH_HOLD      60                     /* fields (1 s) a pool stays at strength after its last emitter */
+#define FXH_FADE_IN   16.0f                  /* fields to full strength */
+#define FXH_FADE_OUT  30.0f                  /* fields to none */
+#define FXH_HELD(p) (s_fxh_seen[p] && g_turok_fx.heat_fields + 1u - s_fxh_seen[p] <= (uint32_t) FXH_HOLD)
 
 /* Distance in xz from p to the segment ab. */
 static float fxh_seg_dist(const float *p, const float *a, const float *b)
@@ -839,8 +849,7 @@ static __attribute__((noinline)) void fxh_confirm_pools(void)
             const int32_t *b = s_fxh_pkey[p];        /* the pool's box, grown, as order keys (made at load) */
             if (k[0] >= b[0] && k[0] <= b[3] && k[2] >= b[2] && k[2] <= b[5] && k[1] >= b[1] && k[1] <= b[4]) {
                 if (!s_fxh_molten[p]) s_fxh_molten[p] = 2;
-                s_fxh_seen[p] = s_fxh_frame + 1u;
-                s_fxh_last_seen = s_fxh_frame;
+                s_fxh_seen[p] = g_turok_fx.heat_fields + 1u;
             }
         }
     }
@@ -890,6 +899,39 @@ static __attribute__((noinline)) int fxh_chunk_visible(const FxhChunk *c, const 
     return 1;
 }
 
+/* The game time since the last staged frame, in fields (the heat clock's integer fields + its render part), >= 0
+ * and at most half a second; 0 when the frame before was idle. Once per staged frame. */
+static uint32_t s_fxh_clk_f, s_fxh_clk_frame;
+static float    s_fxh_clk_s;
+static int      s_fxh_clk_ok;
+static __attribute__((noinline)) float fxh_clock_step(void)
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    float dt = 0.0f;
+    /* only across consecutive staged frames: time spent idle (nothing hot, nothing fading) moves nothing */
+    if (s_fxh_clk_ok && s_fxh_frame == s_fxh_clk_frame + 1u)
+        dt = (float) (int32_t) (f->heat_fields - s_fxh_clk_f) + (f->heat_sub - s_fxh_clk_s);
+    s_fxh_clk_f = f->heat_fields; s_fxh_clk_s = f->heat_sub; s_fxh_clk_ok = 1; s_fxh_clk_frame = s_fxh_frame;
+    if (TURFX_LT(dt, 0.0f)) dt = 0.0f;
+    if (TURFX_LT(30.0f, dt)) dt = 30.0f;
+    return dt;
+}
+
+/* Every pool's volume strength toward held (1) or not (0), in game time. */
+static __attribute__((noinline)) void fxh_pool_levels(float dt)
+{
+    const float up = dt * (1.0f / FXH_FADE_IN), dn = dt * (1.0f / FXH_FADE_OUT);
+    int p, live = 0;
+    for (p = 0; p < s_fxh_npool; p++) {
+        float l = s_fxh_plev[p];
+        if (FXH_HELD(p)) { l += up; if (TURFX_LT(1.0f, l)) l = 1.0f; }
+        else             { l -= dn; if (TURFX_LT(l, 0.0f)) l = 0.0f; }
+        s_fxh_plev[p] = l;
+        live += TURFX_LT(0.0f, l);
+    }
+    s_fxh_vol_live = live;
+}
+
 static __attribute__((noinline)) void turok_fx_heat_stage(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
@@ -898,7 +940,7 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     TurokFxHeatDraw h;
     float xr[2] = { 2.0f, -2.0f }, fog[2], mp[16], ph_b0 = 0.0f, ph_b1 = 0.0f, ph_bn = 0.0f;
     int vis[FXH_VIS_MAX], nvis = 0, nav = 0, i, j, hot = 0;
-    float vfade[FXH_VIS_MAX];
+    float vfade[FXH_VIS_MAX], vlev[FXH_VIS_MAX], dt;
     const int want = g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT;
     /* Idle: no heat source staged this frame and no lava pool seen lately. One scan of the source list; the
      * collision signature is polled every 32nd frame so a level change still releases the old volume. */
@@ -908,29 +950,31 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         fxh_level_update();
         s_fxh_kind = want;
     }
-    if (!hot && !g_cfg_fx_heat_force && !(g_cfg_fx_heat >= 2 && s_fxh_frame - s_fxh_last_seen < FXH_SEEN_FRAMES)) return;
+    if (!hot && !g_cfg_fx_heat_force && !(g_cfg_fx_heat >= 2 && s_fxh_vol_live)) return;
     turok_fx_view_now();
+    dt = fxh_clock_step();
     turok_fx_sources_finish();
     fxh_fog_fade(fog);
     if (g_cfg_fx_heat >= 1) nav = fxh_build_patches(xr, fog);
     if (g_cfg_fx_heat >= 2) {
         if (s_fxh_state) {
             fxh_confirm_pools();
+            fxh_pool_levels(dt);
             fxh_frustum();
             /* A pool is built the first time it is seen (lava emitters over it), one pool per frame: the cold
              * build is spread over frames instead of stalling one, and a pool never seen costs no memory. */
             for (i = 0; i < s_fxh_npool; i++) {
                 if (!s_fxh_molten[i] || (s_fxh_built[i] & (1u << want))) continue;
-                if (!s_fxh_seen[i] || s_fxh_frame + 1u - s_fxh_seen[i] > FXH_SEEN_FRAMES) continue;
+                if (!FXH_HELD(i)) continue;
                 fxh_build_pool(i, want);
                 break;
             }
             for (i = 0; i < s_fxh_nck && nvis < FXH_VIS_MAX; i++) {
                 const FxhChunk *c = &s_fxh_ck[i];
                 if (!s_fxh_molten[c->pool]) continue;
-                if (!s_fxh_seen[c->pool] || s_fxh_frame + 1u - s_fxh_seen[c->pool] > FXH_SEEN_FRAMES) continue;
+                if (!TURFX_LT(0.0f, s_fxh_plev[c->pool])) continue;      /* faded out */
                 if (c->kind != want) continue;
-                if (fxh_chunk_visible(c, fog, xr, &vfade[nvis])) vis[nvis++] = i;
+                if (fxh_chunk_visible(c, fog, xr, &vfade[nvis])) { vlev[nvis] = s_fxh_plev[c->pool]; vis[nvis++] = i; }
             }
         }
     }
@@ -957,13 +1001,14 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         for (k = 0; k < 3; k++) { h.wave[0][k] = s_fxh_bwave[0][k]; h.wave[1][k] = s_fxh_bwave[1][k]; }
         h.wave[0][3] = ph_b0 + c->ph[0];                                 /* the time's phase + the origin's */
         h.wave[1][3] = ph_b1 + c->ph[1];
-        h.disp[0] = FXH_AMP; h.disp[1] = 0.0f; h.disp[2] = 0.0f; h.disp[3] = 0.21f * FXH_AMP;
+        h.disp[0] = FXH_AMP * vlev[j]; h.disp[1] = 0.0f; h.disp[2] = 0.0f; h.disp[3] = 0.21f * FXH_AMP * vlev[j];
         /* high: the warm grade fades out with the fog toward the cut (full from FXH_GRADE_FOG above it), so a
          * fogged chunk leaving at the cut takes no visible grade with it */
         if (g_cfg_fx_heat >= 3) {
             float g = (vfade[j] - s_fxh_vfcull) * (1.0f / FXH_GRADE_FOG);
             int g8;
             if (TURFX_LT(1.0f, g)) g = 1.0f;
+            g *= vlev[j];                                                /* and with the pool's fade */
             g8 = turok_fx_f2i(g * 256.0f);
             if (g8 < 0) g8 = 0;
             m.prim[1] = (uint8_t) (255 - (((255 - FXH_GRADE_G) * g8) >> 8));
