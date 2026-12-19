@@ -36,6 +36,8 @@ what it judges is what the ARM11 runs. Nothing here imports or points at the sib
 | R7 | `vdiv` / `vsqrt` | hot | information only |
 | R10 | build flags (above) | every command | hard fail |
 | R1 | `threadCreate(worker, ...)` sites and whether the worker's body reads/sets FPSCR | all | listed, review-only |
+| W | compiler warnings per TU from the `-g` compiles (15 today: `c3d_ctx_3ds.c` 9, the C-only `-Wno-*` options on the one C++ TU 6). The link adds one "uses 32-bit enums" note per object (217 today, deliberate `-fno-short-enums`): 15 + 217 = the 232 of the build log | our TUs | ratchet |
+| F64 | `.f64` lines in the linked `BUILD/turok.elf` (`objdump -d turok.elf \| grep -c '\.f64'`, 828 today: ours 571, toolchain 257, see `--r4-split`) | ELF | ratchet (skipped without an ELF) |
 
 R6 is information only by the owner's ruling (2026-12-18): no trig LUT mandate. Read the counts against a
 profile. Two facts to keep: VFPv2 has no float floor, so `floorf` is always `bl floorf`; and this newlib's

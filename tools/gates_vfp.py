@@ -393,6 +393,7 @@ def build_g_objects(root: Path, cache: Path, cmds: dict, closures: dict, text: d
         r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True)
         if r.returncode != 0:
             return src + ": " + (r.stderr.strip().splitlines() or ["?"])[-1]
+        Path(str(o)[:-2] + ".err").write_text(r.stderr)      # the compiler's warnings, kept with the object
         os.replace(str(o) + ".tmp", o)
         return None
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
@@ -400,8 +401,8 @@ def build_g_objects(root: Path, cache: Path, cmds: dict, closures: dict, text: d
     if errs:
         die("compile failed: " + "; ".join(errs[:3]))
     keep = set(objs.values())
-    for p in cache.glob("*.o"):
-        if p not in keep:
+    for p in list(cache.glob("*.o")) + list(cache.glob("*.err")):
+        if p.with_suffix(".o") not in keep:
             p.unlink()
     return objs, len(todo)
 
@@ -766,6 +767,7 @@ def main(argv=None) -> int:
             tu_files[src] = closure(root, src, cache)
         gobjs, ncompiled = build_g_objects(root, build / "vfpgate", cmds, tu_files, cache)
         objs = [(o, src) for src, o in sorted(gobjs.items())]
+    objs_by_src = {src: o for o, src in objs}
     if not objs:
         die("no objects")
     with ThreadPoolExecutor(max_workers=min(16, (os.cpu_count() or 4))) as ex:
@@ -857,6 +859,26 @@ def main(argv=None) -> int:
 
     def key(k): return "%s::%s" % k
     cur = {(r, key(k)): v[r] for k, v in results.items() for r in GATED if v[r]}
+    # build census (CLAUDE.md: "3DS warnings stay 232, .f64 828"): compile warnings per TU from the -g compiles
+    # (the link adds one "uses 32-bit enums" note per object on top: -fno-short-enums is deliberate), and the
+    # linked ELF's total `.f64` count (ours + vendored + toolchain; --r4-split attributes it)
+    wtotal = 0
+    if not a.obj_root:
+        for src, o in objs_by_src.items():
+            e = Path(str(o)[:-2] + ".err")
+            n = sum(1 for ln in (e.read_text(errors="replace").splitlines() if e.exists() else []) if "warning:" in ln)
+            wtotal += n
+            if n:
+                cur[("W", src)] = n
+        elf = build / "turok.elf"
+        if elf.is_file():
+            f64 = sum(1 for ln in subprocess.run([od, "-d", str(elf)], capture_output=True, text=True).stdout.splitlines()
+                      if ".f64" in ln)          # the documented census: objdump -d turok.elf | grep -c '\.f64' 
+            cur[("F64", "turok.elf")] = f64
+            notes.append("census: %d compile warnings in %d TUs; %d `.f64` instructions in %s"
+                         % (wtotal, len(objs_by_src), f64, elf))
+        else:
+            notes.append("census: %d compile warnings; no %s, so the ELF `.f64` count was not checked" % (wtotal, elf))
     hotkeys = {key(k) for k in hot} | {key(k) for k, v in results.items() if any(v[r] for r in HOT_ONLY)}
 
     base_path = Path(a.baseline)
@@ -867,7 +889,8 @@ def main(argv=None) -> int:
                      "(written by --bless; review the diff).\n"
                      "# rule\tclass\tfunction (TU::name)\tcount   class = hot|cold when blessed. A count may only go DOWN.\n")
             for (r, k), v in rows:
-                fh.write("%s\t%s\t%s\t%d\n" % (r, "hot" if k in hotkeys else "cold", k, v))
+                cls = "census" if r in ("W", "F64") else "hot" if k in hotkeys else "cold"
+                fh.write("%s\t%s\t%s\t%d\n" % (r, cls, k, v))
         print("gates_vfp: blessed %d rows into %s" % (len(rows), base_path))
     base = load_baseline(base_path)
 
@@ -901,6 +924,11 @@ def main(argv=None) -> int:
         scope = "hot only" if r in HOT_ONLY else "whole build"
         print("  %-4s %-11s units now: hot %5d  cold %5d   baseline rows %d"
               % (r, scope, tot[r][0], tot[r][1], sum(1 for (br, _) in base if br == r)))
+    print("  W    census      3DS compile warnings: %d (ratchet per TU; the link adds one enum-size note per object)"
+          % sum(v for (r, _), v in cur.items() if r == "W"))
+    if ("F64", "turok.elf") in cur:
+        print("  F64  census      `.f64` in turok.elf: %d (ratchet; ours + vendored + toolchain, see --r4-split)"
+              % cur[("F64", "turok.elf")])
     r6hot = sorted(((v["R6"], key(k)) for k, v in info.items() if v["R6"]), reverse=True)
     print("  R6   info        libm calls: %d in hot functions (%d functions), %d in the whole build; not gated "
           "(trig LUTs ruled unnecessary). VFPv2 has no float floor: floorf is always a call." %
