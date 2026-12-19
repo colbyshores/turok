@@ -693,6 +693,35 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		}
 	}
 
+#ifdef PLATFORM_PORT
+	/* Capture poses (developer keys in turok.dev.cfg, config.c; 0 / unset in a shipped build): `qa_weapon`
+	 * <AI_OBJECT_WEAPON_*> arms the player with that weapon (the all-weapons and unlimited-ammo cheats) so a
+	 * scripted capture can fire it (`fakeinput 6`); `qa_pos 1` + `qa_pos_x`, `qa_pos_z`, `qa_pos_yaw` stand the
+	 * player there once (the nearest region's ground, as the fly-mode cheat's exit does). Used by the heat
+	 * warp's torch and shot captures (tools/heat_capture_check.sh). */
+	{
+		extern int g_cfg_qa_weapon, g_cfg_qa_pos;
+		extern float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
+		if (g_cfg_qa_weapon > 0)
+		{
+			GetApp()->m_dwCheatFlags |= CHEATFLAG_ALLWEAPONS | CHEATFLAG_UNLIMITEDAMMO;
+			if (pThis->WeaponSelect != g_cfg_qa_weapon)
+				CTMove__SelectWeaponByAIType(pThis, g_cfg_qa_weapon, FALSE);
+		}
+		if (g_cfg_qa_pos == 1)
+		{
+			CVector3 v;
+			v.x = g_cfg_qa_pos_x; v.y = pIns->ah.ih.m_vPos.y; v.z = g_cfg_qa_pos_z;
+			pIns->ah.ih.m_pCurrentRegion = CScene__NearestRegion(&GetApp()->m_Scene, &v);
+			if (pIns->ah.ih.m_pCurrentRegion)
+				v.y = CGameRegion__GetGroundHeight(pIns->ah.ih.m_pCurrentRegion, v.x, v.z);
+			pIns->ah.ih.m_vPos = v;
+			pIns->m_RotY = g_cfg_qa_pos_yaw;
+			g_cfg_qa_pos = 2;
+		}
+	}
+#endif
+
 	if ((GetApp()->m_dwCheatFlags & CHEATFLAG_UNLIMITEDAMMO) || (CAttractDemo__Active()))
 	{
 		pThis->TekBowAmmo						= MAX_ARROWS;
