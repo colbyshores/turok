@@ -3646,6 +3646,14 @@ void CEngineApp__Main(CEngineApp *pThis)
 					turok_force_logic_tick();
 				}
 #endif
+#ifdef THREEDS_UPDATER
+				/* The 3DS self-updater (port/include/turok_updater.h) lives on the title screen only: it starts its
+				 * check there and gives its memory back before the title fades into anything that loads a level
+				 * (a game, a load, the attract demo), here, before the switch below runs that load. */
+				{	extern void turokUpdaterFrame(int frontEnd) ;
+					turokUpdaterFrame((pThis->m_Mode == MODE_TITLE)
+					                  && !((pThis->m_FadeStatus == FADE_DOWN) && (pThis->m_NextMode != MODE_TITLE))) ; }
+#endif
 				switch (pThis->m_Mode)
 				{
 					// --------------------------- STARTUP ---------------------------
