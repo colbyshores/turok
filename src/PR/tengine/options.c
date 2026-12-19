@@ -127,7 +127,7 @@ static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
 #ifdef PLATFORM_PORT
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
 static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
-static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (default)
+static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (PC default; the 3DS default is on)
 static int	s_DrawDistLatch = 0;	// LEFT/RIGHT step latch: one 0.5x step per press. FILE-SCOPE on purpose —
 										// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
 #endif
