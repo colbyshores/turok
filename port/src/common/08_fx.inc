@@ -15,6 +15,7 @@ void turok_fx_sanitize(void)
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
     g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 2);
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
+    g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
 }
 
 TurokFxFrame g_turok_fx;
