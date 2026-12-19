@@ -2,7 +2,7 @@
  "version": 1,
  "captured": "2026-12-18",
  "capture_note": "Old 3DS hw_ring zones captured 2026-12-18 (feat/gfx-hdtex hardware runs TF20_{h,n}_w{4008,7999}: HD textures on/off, 400 s timedemo, fine zones; run-data/graphics_all_2026-12-18/hot_profile), on top of the 2026-12-16 device zones (o3ds_game_profile), host callgrind model 2026-12-10 validated against the device, audio matrix 2026-12-17. Refresh with tools/hotpath_corpus.py from a new profile; a function newly in the top 15 (or >= 256 calls/frame) is in scope from that capture on. tools/gates_vfp.py notes a corpus older than 45 days.",
- "rules": "HOT = top 15 of a current profile (per-frame), OR >= 256 runs/frame, OR /* @hotpath */ (CLAUDE.md 9c). scope body = the whole function is hot; scope loops = only its loop spans (once-per-frame drivers). status pending = not on master yet (gate notes when it appears).",
+ "rules": "HOT = top 15 of a current profile (per-frame), OR >= 256 runs/frame, OR /* @hotpath */ (CLAUDE.md 9c). scope body = the whole function is hot; scope loops = only its loop spans (once-per-frame drivers). status pending = not on master yet (gate notes when it appears). status conditional = compiled only with an optional component (the self-updater: TUROK_UPDATER); absent from a build without it, not an error.",
  "sources": [
   "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
   "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
@@ -1140,6 +1140,123 @@
    "why": "#15 zone vbo 0.50 ms (Old 3DS hw_ring zone, HD textures on, warp 4008 dd 2; calls/frame not recorded by the ring)",
    "source": "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
    "status": "active"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_stage_screen",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_bottom_keep",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "tgfx_bottom_taken",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/src/common/07_stage_replay.inc",
+   "symbol": "turok_native_replay_screen",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/src/c3d/11_dynamic_2d.inc",
+   "symbol": "tgfx_c3d_set_screen",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_set_bottom_recording",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_bottom_keep",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_bottom_lit",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "replayBottom",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/src/config.c",
+   "symbol": "turok_map_bottom",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "CEngineApp__DrawMapBottom",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBottomDue",
+   "scope": "body",
+   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
+   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "active",
+   "branch": "feat/bottom-screen-map"
+  },
+  {
+   "file": "port/src/updater_3ds_host.cpp",
+   "symbol": "turokUpdaterFrame",
+   "scope": "body",
+   "why": "the self-updater driver, called once every frame from CEngineApp__Main (title and levels; in a level it only returns)",
+   "source": "feat/updater tengine.c per-frame hook (merged in feat/graphics-all 2026-12-18, third merge)",
+   "status": "conditional",
+   "branch": "feat/updater"
   }
  ],
  "cold_always": [

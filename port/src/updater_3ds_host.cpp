@@ -306,6 +306,7 @@ extern "C" void turokUpdaterFrame(int frontEnd)
 		else {
 			/* No done * 100 / total: a 64-bit divide is a runtime helper on the ARM11 (R11). A CIA is far under
 			 * 4 GiB, so both fit 32 bits and the ratio is one hardware float divide. */
+			/* @vfp-exempt R2 — the download percent: one float->int per frame, only on the title screen while a download runs (a level returns at the top of this function); the integer ratio would be a runtime divide (R11). measured n/a. Verified 2026-12-18. */
 			int p = (int)(100.0f * ((float)(u32)done / (float)(u32)total));
 			s_percent = p > 99 ? 99 : p;
 		}
