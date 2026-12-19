@@ -160,6 +160,10 @@ typedef enum {
      * FX_ADD tests depth (halos, light blobs), FX_ADD_NODEPTH does not (the sun streaks). */
     TGFX_RM_FX_ADD,
     TGFX_RM_FX_ADD_NODEPTH,
+    /* A distortion overlay (turok_fx.h seam 5, the heat warp): SRC_ALPHA / 1-SRC_ALPHA on colour, the
+     * destination ALPHA KEPT (ZERO, ONE), depth test, no depth write. An overlay that blends the picture over
+     * itself must not rewrite the framebuffer's alpha: a capture (and any compositor) reads it. */
+    TGFX_RM_FX_BLEND,
 
     TGFX_RM_COUNT
 } TGfxRender;

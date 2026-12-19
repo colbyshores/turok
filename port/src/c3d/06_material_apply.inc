@@ -20,7 +20,7 @@ static inline u32 c3d_words_differ(const void *a, const void *b, unsigned nwords
  * Turok submits long runs of same-material draws. So the last applied value is shadowed and an
  * unchanged one is not re-sent — identical state, fewer writes. `c3d_mat_invalidate()` drops the
  * shadow when anything else touches C3D state (the Fast3D path, a frame boundary). */
-static struct { int valid, blend, bsrc, bdst, dtest, dwrite, cull, aten, atref, dfunc; float dzoff; } s_st;
+static struct { int valid, blend, bsrc, bdst, bka, dtest, dwrite, cull, aten, atref, dfunc; float dzoff; } s_st;
 /* Register-write counters. They exist for ONE reason: "the dedup covers the whole apply path" is a
  * claim about a hardware-only hazard (re-issuing identical state provokes the PICA opaque-alpha
  * quirk), so `tgfx_c3d_hw_selftest` measures it — apply the same plan twice, expect zero writes —
@@ -183,12 +183,14 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
     }
     s_applied_nstages = p->nstages;
 
-    if (!s_st.valid || s_st.blend != p->blend || s_st.bsrc != p->blend_src || s_st.bdst != p->blend_dst) {
+    if (!s_st.valid || s_st.blend != p->blend || s_st.bsrc != p->blend_src || s_st.bdst != p->blend_dst
+        || s_st.bka != p->blend_keep_a) {
         if (p->blend) C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
                                      (GPU_BLENDFACTOR) p->blend_src, (GPU_BLENDFACTOR) p->blend_dst,
-                                     (GPU_BLENDFACTOR) p->blend_src, (GPU_BLENDFACTOR) p->blend_dst);
+                                     p->blend_keep_a ? GPU_ZERO : (GPU_BLENDFACTOR) p->blend_src,
+                                     p->blend_keep_a ? GPU_ONE : (GPU_BLENDFACTOR) p->blend_dst);
         else          C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
-        s_st.blend = p->blend; s_st.bsrc = p->blend_src; s_st.bdst = p->blend_dst;
+        s_st.blend = p->blend; s_st.bsrc = p->blend_src; s_st.bdst = p->blend_dst; s_st.bka = p->blend_keep_a;
         s_wr_state++;
     }
     if (!s_st.valid || s_st.dtest != p->depth_test || s_st.dwrite != p->depth_write || s_st.dfunc != p->depth_func) {
