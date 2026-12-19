@@ -1021,6 +1021,9 @@ extern "C" void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n) {
     const float hx = 2.0f / (float)TOP_H, hy = 2.0f / (float)TOP_W;   // one pixel, in NDC (the panel is 400x240)
     for (int i = 0; i < n; i++) {
         uint32_t sx, sy;
+        /* @vfp-exempt R2,R3 — the probe's pixel is the reference's truncated, clamped panel pixel, and
+         * tools/test_sun_probe.py checks that exact pixel against the depth/stencil layout; at most 9 points once
+         * a frame, not a hot loop. measured n/a. Verified 2026-12-18. */
         c3d_top_ndc_pixel(ndc[i][0], ndc[i][1], &sx, &sy);
         sSunProbe.word[i] = c3d_top_fb_word(sx, sy);
         const float cx = ((float)sx + 0.5f) * hx - 1.0f, cy = 1.0f - ((float)sy + 0.5f) * hy;

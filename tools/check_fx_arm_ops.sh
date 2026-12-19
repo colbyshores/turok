@@ -50,6 +50,8 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_inv_init"]
 # Allowances: function -> {column: max}. Each needs an @vfp-exempt pin in the function's source.
 ALLOW = {
+    # the S12 sun probe's pixel addressing (master code): exact truncation the fixture models, <= 9 points/frame
+    "gfx_citro3d_native_sun_probe": {"f2i": 2, "cmpb": 4},
 }
 LIBM = r"(floorf|ceilf|roundf|lroundf|truncf|sqrtf|sinf|cosf|tanf|atan2f|atanf|powf|expf|logf|fmodf|floor|ceil|sqrt|sin|cos|atan2|pow|fmod)"
 IDIV = r"(__aeabi_[iu]div(mod)?|__divsi3|__udivsi3|__modsi3|__umodsi3)"
