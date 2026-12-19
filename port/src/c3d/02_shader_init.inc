@@ -33,6 +33,7 @@ typedef struct {
     int light_more;                               /* bool: lights 1..3 are present, so the program runs them */
     int fx, water_en;                             /* the water reflection block and its bool (turok_fx.h) */
     int heat_en;                                  /* under water_en: the heat warp's texcoords (seam 6) */
+    int grass_en;                                 /* under water_en, heat_en false: the shell grass (seam 7) */
 } C3dNativeUniforms;
 
 static DVLB_s           *s_nat_dvlb;
@@ -90,6 +91,7 @@ static void c3d_native_shader_init(void) {
     s_nat_u.fx        = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "fx");
     s_nat_u.water_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "water_en");
     s_nat_u.heat_en   = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "heat_en");
+    s_nat_u.grass_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "grass_en");
     {
         char line[224];
         snprintf(line, sizeof line,
@@ -110,7 +112,8 @@ static void c3d_native_shader_init(void) {
         || !C3D_BOOL_LOC_OK(s_nat_u.light_en) || !C3D_BOOL_LOC_OK(s_nat_u.fog_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.shade_white) || !C3D_BOOL_LOC_OK(s_nat_u.fogwinv)
         || !C3D_BOOL_LOC_OK(s_nat_u.eye3d) || !C3D_BOOL_LOC_OK(s_nat_u.light_more)
-        || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en) || !C3D_BOOL_LOC_OK(s_nat_u.heat_en)) {
+        || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en) || !C3D_BOOL_LOC_OK(s_nat_u.heat_en)
+        || !C3D_BOOL_LOC_OK(s_nat_u.grass_en)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
          * location is undefined, so refuse to arm the native path at all — 3DS-3's draw gates on
          * this flag, and until then Fast3D renders the world (spec §7 fail-safe). */
@@ -123,7 +126,8 @@ static void c3d_native_shader_init(void) {
     C3D_BoolUnifs[GPU_VERTEX_SHADER] &= (u16) ~(BIT(s_nat_u.fogwinv - 0x68)
                                                 | BIT(s_nat_u.shade_white - 0x68)
                                                 | BIT(s_nat_u.water_en - 0x68)
-                                                | BIT(s_nat_u.heat_en - 0x68));
+                                                | BIT(s_nat_u.heat_en - 0x68)
+                                                | BIT(s_nat_u.grass_en - 0x68));
     /* The vertex fetch layout the shader above declares (its ATTRIBUTE FORMATS block):
      *   v0 pos  s16 x3     v1 uv s16 x2     v2 cn  u8 x4
      * PICA does NOT normalise integer attributes (vault

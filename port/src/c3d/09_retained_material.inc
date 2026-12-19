@@ -207,6 +207,7 @@ typedef struct {
     C3dLitSet    lit;         /* written for a lit or texgen material */
     int16_t      fx_i;        /* the water draw's entry in c3d/12_fx.inc, -1 for every other draw */
     int16_t      fxh_i;       /* the heat-warp draw's entry in c3d/12_fx.inc, -1 for every other draw */
+    int16_t      fxg_i;       /* the shell-grass draw's entry in c3d/12_fx.inc, -1 for every other draw */
 } C3dNatMat;
 /* The graphics effects slice (c3d/12_fx.inc, included after this one). */
 static void c3d_fx_frame_reset(void);
@@ -219,6 +220,8 @@ static void c3d_fx_u1_foreign(void);
 static int  c3d_fx_heat_stage(const TGfxMaterial *m);
 static int  c3d_fx_heat_ready(int fxh_i);
 static void c3d_fx_heat_apply(int fxh_i);
+static int  c3d_fx_grass_stage(const TGfxMaterial *m);
+static void c3d_fx_grass_apply(int fxg_i);
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
 /* The table grows geometrically to MAX_NAT_MATS_HARD; beyond that draws are rejected and counted
  * (s_nat_mat_rejects), never silently dropped. */
@@ -376,6 +379,11 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     if (m->key.flags & TGFX_MF_HEAT) {   /* a heat draw without its parameters is not drawn at all */
         e->fxh_i = (int16_t) c3d_fx_heat_stage(m);
         if (e->fxh_i < 0) { s_nat_mat_rejects++; return 0; }
+    }
+    e->fxg_i = -1;
+    if (m->key.flags & TGFX_MF_GRASS) {   /* a grass draw without its shells is not drawn at all */
+        e->fxg_i = (int16_t) c3d_fx_grass_stage(m);
+        if (e->fxg_i < 0) { s_nat_mat_rejects++; return 0; }
     }
     s_nat_mat_count++;
     /* Hold this draw's textures until the queued cmds have executed (see C3D_FRAME_TEX_OWNER): a
@@ -554,7 +562,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
             c3d_fx_u1_foreign();
         }
     }
-    if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);
+    if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
+    else if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);
     else c3d_fx_water_apply(nm->fx_i);
     memset(uvx, 0, sizeof uvx); memset(tgv, 0, sizeof tgv); memset(lights, 0, sizeof lights);
     /* ---- 3DS-3d: the UV path, transcribed from tgfx_gl.c:1362-1395 so the two arms are ONE function ----

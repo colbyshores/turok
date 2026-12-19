@@ -2799,7 +2799,7 @@ static int turokNativeMorphFixEnabled(void)
 }
 
 static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newVertices, int nVertices,
-							 uint64_t hashSalt)
+							 uint64_t hashSalt, DWORD texSet, const void *rpSet)
 {
 	int			slot[VERTEX_CACHE_SIZE];
 	int			nVertexLoads, cVertexLoad, cVertex, cFacet, i, k;
@@ -2875,6 +2875,9 @@ static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newV
 	 * frame-source part's mesh, because CGeometry__Morph updates the destination in place. */
 	if (hashSalt) { hash ^= hashSalt; if (!hash) hash = 1; }
 	mesh = tgfx_mesh_create((const TGfxVtxN64*) newVertices, nVertices, idx, k, hash);
+	/* fx_grass: the shell mesh of a grass-textured section, built from the same vertices (render side only) */
+	if (g_cfg_fx_grass && !hashSalt)
+		turok_fx_grass_section(mesh, hash, (const TGfxVtxN64*) newVertices, nVertices, idx, k, (int) texSet, rpSet);
 
 	free(idx);
 	return mesh;
@@ -3432,7 +3435,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					pbNewGameSection->m_tgfxMesh =
 						(DWORD) turokNativeBuildSectionMesh(facets, nFacets,
 						                                     pSunVerts ? (Vtx*) pSunVerts : newVertices, nVertices,
-						                                     hashSalt);
+						                                     hashSalt, ORDERBYTES(((CROMSection*) pbROMSection)->m_nTextureSet),
+						                                     (const void*) pbNewGameSection->m_TextureLoader.m_rpTextureSet);
 					tgfx_owner_end();
 				}
 #endif

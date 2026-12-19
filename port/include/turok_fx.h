@@ -71,6 +71,7 @@ extern int g_cfg_fx_rays_force; /* DEV (turok.dev.cfg): streaks at the screen ce
 extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and embers, 2 medium: + the heat curtains
                                 * standing on the lava shores, 3 high: + the heat sheets over the lava + a warm grade */
 extern int g_cfg_fx_heat_force; /* DEV (turok.dev.cfg): take the scene copy every frame, draw nothing (cost arm H0) */
+extern int g_cfg_fx_grass;     /* 0 off, 1 low: 2 shells near the eye, 2 high: 4 shells, a wider range, wind (seam 7) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
 /* The EFFECTS preset row: derived from the rows above, never stored (turok.cfg keeps the rows, the single
  * source of truth). off = everything 0; low = shadows + heat 1; medium = low + water + rays 1 + heat 2 +
@@ -200,6 +201,60 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 /* Game side: the clock the heat warp runs on, integer fields of game time stopped while paused, plus the
  * render-interpolation part of the current step (fields, float): no float -> int conversion per frame. */
 void turok_fx_game_heat_clock(uint32_t *fields, float *sub);
+
+/* ---- seam 7: shell grass (common/09_fxgrass.inc; design run-data/grass_2026-12-18/DESIGN.md) ----
+ * The ground of a grass section is drawn as it always is; the grass is a few copies of its floor triangles lifted
+ * by a shell height, alpha-tested against a tileable noise and a ramp texture (the height above the water and the
+ * distance). All shells of one section are ONE recorded draw: the backend repeats the draw packet per shell with
+ * one changed uniform row and one alpha-test reference, so a shell costs command words, not a draw.
+ * Everything here is render side: the meshes are copies, the game's data and the cart cache are only peeked. */
+#define TURFX_GRASS_SHELLS_MAX 4
+#define TURFX_GRASS_CK_MAX     64      /* chunks of one grass mesh (its floor cut on a grid, the distance LOD unit) */
+/* The per-draw parameters of a TGFX_MF_GRASS draw (the record's side-table entry), read by the backends between
+ * the common replay's set and the draw call.
+ *   fx[0]   object-space vector of one world unit up (the shell lift)
+ *   fx[1]   object-space vector of one world unit of wind sway
+ *   fx[2..4] object -> (noise s, noise t, height above the water in world units): rows dotted with (x, y, z, 1)
+ *   fx[5]   (eye s, eye t, eye height above the water, wind phase): the eye in the rows' frame; the vertex's world
+ *           distance from the eye, |((s, t) - eye st) * FXG_NOISE_TILE, h - eye h|, times fx[7].w is the ramp's t
+ *   fx[6]   unused here: the backend writes each shell's row there (shell[k])
+ *   fx[7]   (mask scale, mask u bias, mask v bias, ramp t per world unit of eye distance); the mask uv = noise
+ *           (s, t) * scale + bias, read only with TGFX_MF_GRASSMASK
+ *   shell[k] (lift in world units, shade - 1, sway weight, alpha reference 0..1): the vertex program fades the shade
+ *           to 1 with the distance, (shade - 1) * g + 1
+ * The ramp's s (the height above the water) is h * (0.8 / 28) + 0.8 in both programs (FXG_RAMP_LAND / FXG_DEPTH).
+ *   ck      `nck` (first triangle, triangle count, shells) triples: shell k draws the chunks whose count > k. */
+typedef struct {
+    float    fx[8][4];
+    float    shell[TURFX_GRASS_SHELLS_MAX][4];
+    int      nshell, nck;
+    const uint16_t *ck;
+    TGfxTex  mask;            /* the baked grass mask of this instance (grass_masks.pak), TGFX_NULL without the pack */
+} TurokFxGrassDraw;
+extern const TurokFxGrassDraw *g_turok_fx_grass_cur;
+/* CGeometry__Decompress built a section's native mesh `ground` (content hash `hash`) from these vertices and
+ * indices: while fx_grass is on and the section's texture set is a grass set, build its shell mesh (the floor
+ * triangles, cut into chunks), owned by the same cart block. `rpset` is the set's cart address. */
+void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v, int nv, const uint16_t *idx,
+                            int ni, int texset, const void *rpset);
+/* textload.c, when the engine publishes a texture for (set address, bitmap): tag the handle when it is a grass
+ * identity. Called once per texture change, not per draw. */
+void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap);
+/* The level being loaded (09_sunlight.inc's turok_sunlight_level, called from CScene__LevelInfoReceived): the grass
+ * flushes its per-instance cache and reads the level's baked masks (grass_masks.pak) while it is on. */
+void turok_fx_grass_level(int level);
+/* scene.c, after CScene__DrawEnvironment: stage the frame's grass (one record per grass section in range), so the
+ * shells draw after the opaque ground and before the actors and the translucent water. */
+void turok_fx_stage_grass(void);
+/* The two textures the grass draws sample: the noise (128x128 with mips, tileable; rgb a colour variation, alpha the
+ * blade height rank, uniform 0..1) and the ramp (64x64: s the height above the water, t the eye distance / range;
+ * alpha the density, rgb the colour fade 1 -> 0). */
+TGfxTex turok_fx_grass_noise_tex(void);
+TGfxTex turok_fx_grass_ramp_tex(void);
+/* Game side (sun.c), read-only: the water regions of the loaded collision, peeked (no cart-cache age or LRU move):
+ * per region its world xz box (minx, maxx, minz, maxz) and the water surface height. Returns the count written
+ * (capped at `max`), -1 when the collision is not loaded; `sig` as turok_fx_game_lava. */
+int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig);
 
 #ifdef __cplusplus
 }

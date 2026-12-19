@@ -26,6 +26,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 - [3DS: build](#3ds-build)
 - [Installing on a 3DS](#installing-on-a-3ds)
 - [HD textures (the iDDQD pack)](#hd-textures-the-iddqd-pack)
+- [Ground detail mask pack](#ground-detail-mask-pack)
 - [Configuration reference](#configuration-reference)
 - [Controls](#controls)
 - [Architecture](#architecture)
@@ -51,8 +52,9 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
 - **Effects** submenu (options > effects on PC, options > display > effects on 3DS), all off by default:
   water reflection, glow (halos / halos and lights), sun rays, sun-aligned shadows, sunlight strength (applied at
-  the next level load), lava heat warp, and a **preset** row (off / low / medium / high). Each row shows whether
-  the GPU or the CPU pays for it.
+  the next level load), lava heat warp, ground detail (a fine grass layer over the grassy ground that dissolves
+  into the distance), and a **preset** row (off / low / medium / high). Each row shows whether the GPU or the CPU
+  pays for it.
 - **Map on the bottom screen** (3DS), see [Map](#map-3ds).
 - **Self-updater** (3DS): options > updates checks archive.org for a newer release on the title screen and
   installs it when you choose to. Off switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
@@ -262,6 +264,26 @@ The first conversion encodes about 525 HD textures with `tex3ds -q high` on ever
 16-core Linux machine that was also busy with other work. The results are cached by content in
 `~/.cache/turok_hd` (`TUROK_HD_CACHE` to move it), so later builds only repack them.
 
+## Ground detail mask pack
+
+The ground detail effect (`fx_ground`, options > effects) works without any pack. The optional `grass_masks.pak`
+refines it: no blades poke through slabs, plates or leaves lying on the grass, the grass feathers out toward dirt and
+stone instead of stopping at a straight triangle edge, and under water the grass thins at the water you SEE (the
+collision's water height is often a few units lower, sometimes absent).
+
+`tools/build.sh` makes it from your ROM (stage 4; `GROUND=0` skips it): a headless host build loads every level of
+the cartridge and draws every grid section of it, every static and simple instance, whatever the camera would see
+(`tools/ground/make_ground_pack.sh`, `port/host/grass_bake.c`). It needs the i386 EGL/GBM libraries the headless
+runs use; about two minutes, and cached until the ROM or the bake changes. The result is the same file every time
+(about 1.8 MB for the retail v1.2 ROM: masks are kept only where they are not plain grass). Without it, or with a
+pack baked from another ROM (the pack records the cartridge it came from and the game refuses a mismatch), the
+ground detail simply draws without masks.
+
+On 3DS, `make -f Makefile.3ds release TUROK_GROUNDPACK=1` puts the pack in the CIA and the release 3dsx; it is off by
+default, like the baked N64 textures. The pack holds only data derived from the ROM the release already bundles,
+so a release may carry it (the HD pack may not). For a dev build, copy `build_packs/grass_masks.pak` to
+`sdmc:/3ds/turok/`. The coverage and water tables of the last bake are in `build_packs/grass_masks.report/`.
+
 ## Configuration reference
 
 Settings live in `turok.cfg` (PC: the current directory, or `TUROK_CFG`; 3DS: `sdmc:/3ds/turok/turok.cfg`), one
@@ -285,9 +307,10 @@ written there. A missing key takes the default below.
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
 | `fx_sunlight` | `0` | `0` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
+| `fx_ground` | `0` | `0` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off flat objects and visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + water,
-rays 1, heat 2, sunlight 1; high = everything at its top level) and shows "custom" when they match no preset.
+rays 1, heat 2, sunlight 1, ground detail low; high = everything at its top level) and shows "custom" when they match no preset.
 The effects costs are design estimates; the Old 3DS hardware measurements are pending.
 
 ### Input, sound, 3DS screens

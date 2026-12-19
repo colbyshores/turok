@@ -49,6 +49,7 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_DEATHTEST]          = "TUROK_DEATHTEST",
     [TENV_FARVIS_CENSUS]      = "TUROK_FARVIS_CENSUS",
     [TENV_FARVIS_PATH]        = "TUROK_FARVIS_PATH",
+    [TENV_GRASS_BAKE]         = "TUROK_GRASS_BAKE",
 };
 
 static const char *s_value[TENV_COUNT];

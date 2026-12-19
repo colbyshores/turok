@@ -110,6 +110,8 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight;
+int g_cfg_fx_grass;
+static void turok_fx_grass_end_frame(void) {}   /* the grass (09_fxgrass.inc) has its own fixture, test_fx_grass.py */
 static TGfxDrawState s_frame_state;
 static int s_tw = 400, s_th = 240;   /* the render target (tgfx_target_size) */
 void tgfx_target_size(int *w, int *h) { if (w) *w = s_tw; if (h) *h = s_th; }

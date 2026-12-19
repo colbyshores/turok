@@ -489,6 +489,7 @@ int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing dra
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
 float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
+int g_cfg_fx_grass;        /* 0 off, 1 low, 2 high (shell grass, turok_fx.h seam 7) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
@@ -525,6 +526,7 @@ static const CfgKey s_keys[] = {
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
+    { "fx_ground",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_grass,   0, 2 },   /* "ground detail" (was fx_grass) */
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
@@ -581,6 +583,11 @@ static const char *const s_retired[] = {
     "native", "drawdistmax", "natfog", "nodecull", "map_bottom",
 };
 #define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
+/* Renamed keys: the old name is still read (as the new one) and never written; the next save writes the new name. */
+static const char *const s_renamed[][2] = {
+    { "fx_grass", "fx_ground" },     /* the shell grass ships as the "ground detail" row (2026-12-19) */
+};
+#define N_RENAMED ((int)(sizeof s_renamed / sizeof s_renamed[0]))
 
 #ifdef PLATFORM_3DS
 #define CP_HERE CP_3DS
@@ -700,6 +707,8 @@ static void cfg_parse_file(const char *path, int is_dev)
         }
         if (i < N_RETIRED)
             continue;
+        for (i = 0; i < N_RENAMED; i++)
+            if (!strcmp(key, s_renamed[i][0])) { snprintf(key, sizeof key, "%s", s_renamed[i][1]); break; }
         for (i = 0; i < N_KEYS && strcmp(key, s_keys[i].name); i++)
             ;
         if (i == N_KEYS || sscanf(line, "%*s %lf", &val) != 1)
