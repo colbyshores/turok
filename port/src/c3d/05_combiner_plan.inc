@@ -379,6 +379,28 @@ static void c3d_fx_plan_water(C3dMatPlan *p)
     p->water = 1;
 }
 
+/* The heat warp (turok_fx.h seam 6): ONE stage, whatever the material's combiner said. RGB = the scene copy
+ * (unit 0, projective) x the tint constant (PRIM: white, or the warm grade at fx_heat 3); alpha = the noise
+ * gate (unit 1's alpha, the gate baked into the texture) x the vertex alpha. The GL twin is the native
+ * program's u_fxh branch. Blend, depth and the zero-coverage discard stay the render mode's. */
+static void c3d_fx_plan_heat(C3dMatPlan *p)
+{
+    C3dTevStage *s = &p->st[0];
+    memset(s, 0, sizeof *s);
+    s->rgb_func = GPU_MODULATE;
+    s->rgb_src[0] = GPU_TEXTURE0; s->rgb_op[0] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[1] = GPU_CONSTANT; s->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->rgb_src[2] = GPU_PREVIOUS; s->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
+    s->a_func = GPU_MODULATE;
+    s->a_src[0] = GPU_TEXTURE1;      s->a_op[0] = GPU_TEVOP_A_SRC_ALPHA;
+    s->a_src[1] = GPU_PRIMARY_COLOR; s->a_op[1] = GPU_TEVOP_A_SRC_ALPHA;
+    s->a_src[2] = GPU_PREVIOUS;      s->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
+    s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_UNSUP;
+    p->nstages = 1;
+    p->unsupported = 0;
+    p->subst = 0;
+}
+
 /* Full plan for a material. `sel` = the 16 raw selectors (g_turok_cc_selectors[combine]).
  * `fog_mode`: 0 = no fog stage, 1 = per-vertex factor, 2 = per-draw factor (see c3d_plan_fog). */
 static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], int two_cyc,
@@ -576,6 +598,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * its output variable for the texture sample; the independent review
      * caught it by reading both PC implementations.) */
     if (m->key.flags & TGFX_MF_WATER) c3d_fx_plan_water(p);
+    if (m->key.flags & TGFX_MF_HEAT) { c3d_fx_plan_heat(p); fog_mode = 0; }
     c3d_plan_fog(p, fog_mode);
     if (p->nstages > 6) p->over_budget = 1;
     /* ★ 3DS-6 (iter 130) — the wrap pair, resolved here for the same reason as everything else in this

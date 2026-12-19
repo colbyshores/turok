@@ -68,4 +68,10 @@ int c3d_ctx_gpu_idle(void)
     return gxCmdQueueWait(&__C3D_Context.gxQueue, 0) ? 1 : 0;
 }
 
+int c3d_ctx_gx_room(void)
+{
+    const gxCmdQueue_s *q = &__C3D_Context.gxQueue;
+    return (int) q->maxEntries - (int) q->numEntries;
+}
+
 #endif /* __3DS__ */
