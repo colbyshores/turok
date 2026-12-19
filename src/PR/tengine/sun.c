@@ -308,7 +308,7 @@ void turok_fx_game_view(TurokFxFrame *f)
 	f->sun_dir[1] = sun.m_vDir.y;
 	f->sun_dir[2] = sun.m_vDir.z;
 	fxgame_norm(f->sun_dir);
-	if (g_cfg_fx_heat)
+	if (g_cfg_fx_heat || g_cfg_fx_grass >= 2)	// the heat warp's waves and the grass's sway run on it
 		turok_fx_game_heat_clock(&f->heat_fields, &f->heat_sub);
 }
 
@@ -365,24 +365,19 @@ static void fxgame_corner(const CGameRegion *r, int c, float o[3])
 
 static uint32_t fxgame_mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
-int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig)
+// The collision's content signature: the region count and three regions' corners, as raw bits (a cart-cache move
+// keeps them). 0 when a probed region is bad.
+static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
 {
-	CGameRegion		*regions = NULL;
-	CROMRegionSet	*sets = NULL;
-	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, k, nl = 0, npool = 0;
-	int				probe[3];
-	int32_t			*map;
+	int				probe[3], i, c;
 	uint32_t		h = 2166136261u;
-	if (nReg <= 0 || !regions || !sets)
-		return -1;
-	// the signature: the region count and three regions' corners, as raw bits (a cart-cache move keeps them)
 	probe[0] = 0; probe[1] = nReg / 2; probe[2] = nReg - 1;
 	h = fxgame_mix(h, (uint32_t) nReg);
 	for (i = 0; i < 3; i++)
 	{
 		const CGameRegion *r = &regions[probe[i]];
 		if (PORT_REGION_BAD(r))
-			return -1;
+			return 0;
 		for (c = 0; c < 3; c++)
 		{
 			float p[3];
@@ -392,6 +387,21 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
 		}
 	}
+	*out = h;
+	return 1;
+}
+
+int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig)
+{
+	CGameRegion		*regions = NULL;
+	CROMRegionSet	*sets = NULL;
+	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, k, nl = 0, npool = 0;
+	int32_t			*map;
+	uint32_t		h;
+	if (nReg <= 0 || !regions || !sets)
+		return -1;
+	if (!fxgame_signature(regions, nReg, &h))
+		return -1;
 	if (sig)
 		*sig = h;
 	if (!tri)
@@ -446,6 +456,46 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 			molten[pool[map[i]]] = 1;
 	free(map);
 	return nl;
+}
+
+// fx_grass (turok_fx.h seam 7): the water regions (REGFLAG_HASWATER, the flag AI_GetWaterHeight reads) with the
+// water surface of their region set, peeked like the lava above. Load-time and level-change only (cold).
+int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig)
+{
+	CGameRegion		*regions = NULL;
+	CROMRegionSet	*sets = NULL;
+	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, n = 0;
+	uint32_t		h;
+	if (nReg <= 0 || !regions || !sets)
+		return -1;
+	if (!fxgame_signature(regions, nReg, &h))
+		return -1;
+	if (sig)
+		*sig = h;
+	if (!box)
+		return 0;
+	for (i = 0; i < nReg && n < max; i++)
+	{
+		const CGameRegion *r = &regions[i];
+		float p[3], b[4];
+		if (!(r->m_wFlags & REGFLAG_HASWATER) || PORT_REGION_BAD(r))
+			continue;
+		fxgame_corner(r, 0, p);
+		b[0] = b[1] = p[0];
+		b[2] = b[3] = p[2];
+		for (c = 1; c < 3; c++)
+		{
+			fxgame_corner(r, c, p);
+			if (TURFX_LT(p[0], b[0])) b[0] = p[0];
+			if (TURFX_LT(b[1], p[0])) b[1] = p[0];
+			if (TURFX_LT(p[2], b[2])) b[2] = p[2];
+			if (TURFX_LT(b[3], p[2])) b[3] = p[2];
+		}
+		memcpy(&box[n * 4], b, sizeof b);
+		elev[n] = sets[r->m_nRegionSet].m_WaterElevation;
+		n++;
+	}
+	return n;
 }
 
 // The heat warp's clock: the fields the logic stepped (the integer realstep count, os_shim.c), accumulated

@@ -481,6 +481,7 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sun
 int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
 int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
+int g_cfg_fx_grass;        /* 0 off, 1 low, 2 high (shell grass, turok_fx.h seam 7) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
@@ -515,6 +516,7 @@ static const CfgKey s_keys[] = {
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
+    { "fx_grass",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_grass,   0, 2 },
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },

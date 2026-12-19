@@ -237,6 +237,10 @@ enum {
      * cleared there before the record is stored: no backend ever sees it. */
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* with HEATSRC: a lava emitter (it confirms the lava pool under it) */
+    /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (common/09_fxgrass.inc), only while
+     * fx_grass is on. The draw is a grass shell mesh repeated once per shell; its per-draw parameters (shells,
+     * offsets, the water and distance ramp) ride g_turok_fx_grass_cur for the draw call. */
+    TGFX_MF_GRASS      = 1u << 18,
 };
 
 typedef struct {

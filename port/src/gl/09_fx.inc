@@ -20,8 +20,16 @@ static GLint s_u_fxhcopy = -1, s_u_fxhnoise = -1;
 static int   s_fx_gl_heat_last;
 static GLuint s_fx_gl_copy;                /* the scene copy: one texture the size of the target */
 static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
+/* Shell grass: the ramp rides unit 6; the noise is the material's own texture (unit 0). */
+#define FX_GL_RAMP_UNIT 6
+static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1;
+static int   s_fx_gl_grass_last;
 static void fx_gl_init(GLuint p)
 {
+    s_u_fxg      = glGetUniformLocation(p, "u_fxg");
+    s_u_fxgv     = glGetUniformLocation(p, "u_fxgv[0]");
+    s_u_fxgramp  = glGetUniformLocation(p, "u_fxgramp");
+    s_u_fxgref   = glGetUniformLocation(p, "u_fxgref");
     s_u_fxh      = glGetUniformLocation(p, "u_fxh");
     s_u_fxhc     = glGetUniformLocation(p, "u_fxhc[0]");
     s_u_fxhw     = glGetUniformLocation(p, "u_fxhw[0]");
@@ -155,11 +163,42 @@ static void fx_gl_heat(const TGfxMaterial *m)
 
 /* Per draw, from upload_material_uniforms. A water draw takes the reflection when the sky was published
  * this frame and its texture is live; every other draw only clears the flag the previous water draw set. */
+/* The grass draw's per-draw block and its ramp (shell 0's row; the draw loop writes the others). */
+static int fx_gl_grass(const TGfxMaterial *m)
+{
+    const TurokFxGrassDraw *g = g_turok_fx_grass_cur;
+    const int ri = (int) turok_fx_grass_ramp_tex() - 1;
+    if (!(m->key.flags & TGFX_MF_GRASS) || !g || ri < 0 || ri >= s_ntex || !s_textures[ri].used || s_u_fxg < 0) {
+        if (s_fx_gl_grass_last && s_u_fxg >= 0) glUniform1i(s_u_fxg, 0);
+        s_fx_gl_grass_last = 0;
+        return 0;
+    }
+    glUniform4fv(s_u_fxgv, 7, &g->fx[0][0]);
+    glActiveTexture(GL_TEXTURE0 + FX_GL_RAMP_UNIT);
+    glBindTexture(GL_TEXTURE_2D, s_textures[ri].tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glActiveTexture(GL_TEXTURE0);
+    if (s_u_fxgramp >= 0) glUniform1i(s_u_fxgramp, FX_GL_RAMP_UNIT);
+    glUniform1i(s_u_fxg, 1);
+    s_fx_gl_grass_last = 1;
+    return 1;
+}
+/* One shell: its row (fx[6]) and its alpha reference. */
+static void fx_gl_grass_shell(const float row[4])
+{
+    if (s_u_fxgv >= 0) glUniform4fv(s_u_fxgv + 6, 1, row);
+    if (s_u_fxgref >= 0) glUniform1f(s_u_fxgref, row[3]);
+}
+
 static void fx_gl_material(const TGfxMaterial *m)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const TurokFxWaterDraw *w = g_turok_fx_water_cur;
     int ti;
+    if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
+    else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
     if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat(m);
     else if (s_fx_gl_heat_last) { if (s_u_fxh >= 0) glUniform1i(s_u_fxh, 0); s_fx_gl_heat_last = 0; }
     if (!(m->key.flags & TGFX_MF_WATER) || !w || !f->sky_valid) {

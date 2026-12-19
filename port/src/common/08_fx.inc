@@ -17,6 +17,7 @@ void turok_fx_sanitize(void)
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
+    g_cfg_fx_grass   = turok_fx_clampi(g_cfg_fx_grass, 0, 2);
 }
 
 /* The presets, one row each: water, glow, rays, shadows, heat, sunlight. Sunlight is a load-time bake (seam 5):
@@ -667,12 +668,14 @@ static void turok_fx_count_frame(void)
 }
 #endif
 static void turok_fx_heat_end_frame(void);   /* common/09_fxheat.inc */
+static void turok_fx_grass_end_frame(void);  /* common/09_fxgrass.inc */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
 #if TUROK_DEV
     if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_rays | g_cfg_fx_shadows)) turok_fx_count_frame();
 #endif
     turok_fx_heat_end_frame();
+    turok_fx_grass_end_frame();
     g_turok_fx.sky_valid = s_fx_sky_fresh;
     s_fx_sky_fresh = 0;
     g_turok_fx.view_valid = 0;
