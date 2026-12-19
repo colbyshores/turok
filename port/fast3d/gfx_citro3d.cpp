@@ -1470,7 +1470,9 @@ static void gfx_citro3d_finish_render(void) {
         g_turok_phase = "gpu_frameend";                  /* watchdog: BLOCKED in C3D_FrameEnd = GPU sync/present wedge */
         /* ★ GBI-free 3DS-3b: the probe is recorded in end_frame's head now, so there is nothing to draw here. */
         sOutTopLeft = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &sOutW, &sOutH);   // FrameEnd's transfer target
+        if (g_turok_perf_on) turok_perf_gpu_submit(0);   // the frame readout's GPU time starts here ...
         C3D_FrameEnd(0);
+        if (g_turok_perf_on) turok_perf_gpu_submit(1);   // ... or here, when the queue finishes after the call
         if (sSunProbe.recorded) { sSunProbe.submitted = true; sSunProbe.recorded = false; }
         g_turok_phase = "gpu_done";
         sInFrame = false;

@@ -14,7 +14,9 @@ extern int g_turok_perf_on;
 void turok_perf_wait_begin(void);        /* the main thread is about to block (VBlank, GPU, pacing sleep) */
 void turok_perf_wait_end(void);          /* ... and is running again */
 const char *turok_perf_line(int i);      /* readout line 0..2, or NULL while the readout is off */
+int turok_perf_serial(void);             /* changes whenever the lines change (twice a second) */
 void turok_perf_game(int warp_id, int paused);   /* the game's state for perf.log, once per drawn frame */
+void turok_perf_gpu_submit(int after);   /* 3DS: around C3D_FrameEnd (0 before, 1 after) */
 #ifdef __cplusplus
 }
 #endif

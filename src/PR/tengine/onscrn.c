@@ -3795,32 +3795,112 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 /* The frame readout (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout; numbers from
- * port/include/turok_perfstats.h): three lines of the small font, right-aligned in the bottom-right corner,
- * clear of the health and ammo (bottom left, ammo ends near x 150), lives (top left), tokens and run/walk (top
- * right) and the air and boss bars (top centre). Unscaled, so each 8x8 glyph lands on whole pixels of the 3DS
- * top screen; a line is at most 20 glyphs (160 px). Not drawn while the game is paused (the menus sit there).
+ * port/include/turok_perfstats.h): three lines of the small HUD font, right-aligned in the bottom-right corner,
+ * clear of the health and ammo (bottom left, the ammo ends near x 150), lives (top left), tokens and run/walk
+ * (top right) and the air and boss bars (top centre). Not drawn while the game is paused (the menus sit there).
+ *
+ * ONE draw: the text is rasterised on the CPU into one RGBA32 texture when it changes (twice a second) and
+ * staged as a single unscaled, point-sampled quad, so each glyph texel lands on one pixel of the 3DS top
+ * screen. Drawn glyph by glyph it was 80+ extra 2-D draws a frame (measured on the host: 374 -> 456 at warp
+ * 2000), several milliseconds on an Old 3DS, which would have skewed the very numbers it shows.
  * Called once per drawn frame while the readout is on; it also hands the game's warp id and pause state to
  * perf.log. */
-#define PERF_READOUT_RIGHT	314
-#define PERF_READOUT_Y		205
+#define PERF_TEX_W			256		/* texture size: 20 glyphs of 8 px plus the shadow fit in 256 x 32 */
+#define PERF_TEX_H			32
+#define PERF_READOUT_RIGHT	314		/* the texture's right edge, HUD x */
+#define PERF_READOUT_Y		202		/* its top, HUD y: three 10 px rows end at 232 */
 #define PERF_READOUT_STEP	10
+
+static uint8_t	s_perf_pix[PERF_TEX_W * PERF_TEX_H * 4] ;
+static TGfxTex	s_perf_tex = TGFX_NULL ;
+static int		s_perf_serial = -1 ;
+
+/* The small font's glyph index for a character (COnScreen__WriteSmallText's table), 0 = blank. */
+static int perf_glyph(int c)
+{
+	static const char sym[] = "!\"#'*+,-./:=?@(){}&" ;
+	static const unsigned char code[] = { 0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,0x3f,0x40,0x41,0x0d,0x0e,0x0b,0x0c,0x0a } ;
+	int i ;
+	if (c >= '0' && c <= '9') return c - 0x20 ;
+	if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return (c & 0x1f) + 0x19 ;
+	for (i = 0; sym[i]; i++)
+		if (sym[i] == c) return code[i] ;
+	return 0 ;
+}
+
+/* Rasterise the three lines: a black shadow one pixel down-right, then the glyphs, white fading to light grey
+ * down each 8-pixel row like the HUD's own ramp. */
+static void perf_raster(void)
+{
+	int pass, li, k, gx, gy ;
+	memset(s_perf_pix, 0, sizeof s_perf_pix) ;
+	for (pass = 0; pass < 2; pass++)
+		for (li = 0; li < 3; li++)
+		{
+			const char *line = turok_perf_line(li) ;
+			int len, x0 ;
+			if (!line) continue ;
+			len = (int) strlen(line) ;
+			x0 = PERF_TEX_W - 1 - 8 * len - 8 ;
+			if (x0 < 0) x0 = 0 ;
+			for (k = 0; k < len; k++)
+			{
+				const int g = perf_glyph(line[k]) ;
+				const UINT8 *src ;
+				if (!g) continue ;
+				src = &SmallFont[g * 64] ;
+				for (gy = 0; gy < 8; gy++)
+					for (gx = 0; gx < 16; gx++)
+					{
+						const int nib = (gx & 1) ? (src[gy * 8 + (gx >> 1)] & 0x0f) : (src[gy * 8 + (gx >> 1)] >> 4) ;
+						const int px = x0 + 8 * k + gx + (pass ? 0 : 1) ;
+						const int py = li * PERF_READOUT_STEP + gy + (pass ? 0 : 1) ;
+						uint8_t *d ;
+						int a ;
+						if (!nib || px >= PERF_TEX_W || py >= PERF_TEX_H) continue ;
+						d = &s_perf_pix[(py * PERF_TEX_W + px) * 4] ;
+						a = nib * 17 ;
+						if (pass == 0)
+						{	/* shadow: black */
+							if (a > d[3]) { d[0] = d[1] = d[2] = 0 ; d[3] = (uint8_t) a ; }
+						}
+						else
+						{	/* glyph over the shadow */
+							const int w = 255 - gy * 6 ;
+							d[0] = d[1] = d[2] = (uint8_t) ((w * a + d[0] * (255 - a)) / 255) ;
+							if (a > d[3]) d[3] = (uint8_t) a ;
+						}
+					}
+			}
+		}
+}
+
 void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 {
-	int i ;
+	const int serial = turok_perf_serial() ;
+
 	turok_perf_game(WarpID, Paused ? 1 : 0) ;
 	if (Paused || !turok_perf_line(0))		/* hidden under the pause and options menus */
 		return ;
-	COnScreen__InitFontDraw(ppDLP) ;
-	COnScreen__PrepareSmallFont(ppDLP) ;
-	COnScreen__SetFontColor(ppDLP, 255, 255, 255, 200, 200, 200) ;
-	GetApp()->m_OnScreen.m_ShadowXOff = 1 ;
-	GetApp()->m_OnScreen.m_ShadowYOff = 1 ;
-	for (i = 0; i < 3; i++)
+	if (serial != s_perf_serial || s_perf_tex == TGFX_NULL)
 	{
-		const char *line = turok_perf_line(i) ;
-		if (line)
-			COnScreen__DrawText(ppDLP, (char *)line, PERF_READOUT_RIGHT - 8 * (int)strlen(line),
-									  PERF_READOUT_Y + i * PERF_READOUT_STEP, 255, FALSE, TRUE) ;
+		uint64_t h = 1469598103934665603ULL ;
+		int li ;
+		const char *c ;
+		perf_raster() ;
+		for (li = 0; li < 3; li++)		/* the content key: the three strings */
+			for (c = turok_perf_line(li); c && *c; c++) h = (h ^ (uint8_t) *c) * 1099511628211ULL ;
+		h ^= 0x7065726672656164ULL ;	/* "perfread": apart from every other texture's key */
+		tgfx_owner_release(&s_perf_tex) ;	/* the old text: freed at the end of the frame */
+		tgfx_owner_begin(&s_perf_tex) ;
+		s_perf_tex = tgfx_tex_create(PERF_TEX_W, PERF_TEX_H, TGFX_TF_RGBA32, s_perf_pix, h) ;
+		tgfx_owner_end() ;
+		s_perf_serial = serial ;
 	}
+	if (s_perf_tex == TGFX_NULL)
+		return ;
+	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
+	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_READOUT_RIGHT - PERF_TEX_W), (float) PERF_READOUT_Y,
+					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
 #endif
