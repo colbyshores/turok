@@ -6,12 +6,17 @@ file and magic, built only from the ROM the build is given (never committed, nev
 so). The runtime prefers an HD entry, then a baked entry, then the raw N64 decode (the never-blank fallback).
 
 Input: the texset_dump output (tools/hd/texset_dump.c: every set's frames decoded exactly as textload.c does,
-index.tsv, cart_id.txt). Per texture, the format is the fewest bytes per texel among those that keep it
-perceptually equal to the original:
-  ETC1 (4 bpp)     opaque, not grey, and the perceptual block-aware gate passes (tools/hd/etc1_gate.py: the
-                   texture magnified 4x as the 3DS shows it; dE76 p99/max, per-block mean dE, block-boundary
-                   step, edge bleed);
-  ETC1A4 (8 bpp)   cut-out (alpha only 0/255), not grey, and the same gate passes, alpha included;
+index.tsv, cart_id.txt). ETC1/ETC1A4 is the DEFAULT for colour textures (the HD pack's format; owner, 2026-12-18):
+  ETC1 (4 bpp)     opaque colour textures;
+  ETC1A4 (8 bpp)   cut-out colour textures (alpha only 0/255: 4-bit alpha holds it exactly);
+except these, which go lossless (the reason is in the report's `why` column):
+  grey       I/IA masks the combiner may read as coverage (L8/LA4/LA8, exact);
+  tiny       both sides <= 16 texels (sprites/icons, pixel-exact by design);
+  hardedge   <= 4 visible colours with a hard high-contrast edge (a fringe would show);
+  palanim    a palette-animated set (more than one palette);
+  gate       the encode fails tools/hd/etc1_gate.py (the texture magnified 4x: dE76 p99 <= 6, max <= 12, worst
+             4x4-block mean <= 4, edge bleed <= 4; the owner's thresholds);
+Lossless formats:
   L8 (8)           grey and opaque: exact;
   LA4 (8)          grey, every luminance and alpha a multiple of 17: exact;
   LA8 (16)         grey with alpha: exact (the N64 CI4 IA16 palettes: I8 + A8);
@@ -133,21 +138,48 @@ def native_chain(img, fmt, exe):
     return b''.join(out)
 
 
+HARD_EDGE = 96          # luma levels between neighbouring visible texels that make a low-colour texture "hard-edged"
+
+
+def exception(img, w, h, npal, grey, opaque, binary_a):
+    """the lossless class of a colour texture, or None for ETC1/ETC1A4 (see the module doc)."""
+    if grey:
+        return 'grey'
+    if not (opaque or binary_a):
+        return 'alpha'                               # partial alpha that 4-bit ETC1A4 alpha cannot hold (none in retail)
+    if w <= 16 and h <= 16:
+        return 'tiny'
+    vis = img[..., 3] > 0
+    if len(np.unique(img[vis][:, :3], axis=0)) <= 4:
+        y = img[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+        d = np.maximum(np.abs(np.roll(y, -1, 1) - y) * (vis & np.roll(vis, -1, 1)),
+                       np.abs(np.roll(y, -1, 0) - y) * (vis & np.roll(vis, -1, 0)))
+        if d.max() >= HARD_EDGE:
+            return 'hardedge'
+    if npal > 1:
+        return 'palanim'
+    return None
+
+
 def build_entry(job):
     """-> (key, entry, data, report row) or (key, None, None, reason)."""
-    key, w, h, path, exe = job
+    key, w, h, npal, path, exe = job
     img = np.fromfile(path, np.uint8).reshape(h, w, 4)
     if w < 8 or h < 8 or (w & (w - 1)) or (h & (h - 1)):
         return key, None, None, 'side below 8 or not a power of two: raw path'
     nat, grey, opaque, binary_a = classify(img)
     fmt, scores = nat, None
     data = None
-    if not grey and (opaque or binary_a):
+    why = exception(img, w, h, npal, grey, opaque, binary_a)
+    if why is None:
         edata, scores, _ = etc1_try(img, opaque, exe)
         if etc1_gate.passes(scores):
             fmt = 'etc1' if opaque else 'etc1a4'
+            why = 'etc1'
             dims = chain_dims(w, h)
             data = edata[:sum(level_bytes(lw, lh, fmt) for lw, lh in dims)]
+        else:
+            why = 'gate'
     if data is None:
         data = native_chain(img, fmt, exe)
     dims = chain_dims(w, h)
@@ -170,7 +202,7 @@ def build_entry(job):
     sc = scores or {}
     row = (key, fmt, w, h, len(dims), len(data), nat,
            sc.get('dE_p99', -1), sc.get('dE_max', -1), sc.get('blk_dE', -1), sc.get('blocky', -1), sc.get('edge', -1),
-           etc1_gate.margin(scores) if scores else -1)
+           etc1_gate.margin(scores) if scores else -1, why)
     return key, ent, data, row
 
 
@@ -180,7 +212,7 @@ def read_index(d):
         hdr = f.readline().rstrip('\n').split('\t')
         for line in f:
             r = dict(zip(hdr, line.rstrip('\n').split('\t')))
-            sets[int(r['set'])] = (int(r['w']), int(r['h']))
+            sets[int(r['set'])] = (int(r['w']), int(r['h']), int(r['npal']))
     return sets
 
 
@@ -234,8 +266,8 @@ def main():
         if not fn.endswith('.rgba'):
             continue
         s, b, p = (int(x) for x in fn[:-5].split('_'))
-        w, h = sets[s]
-        jobs.append(((s, b, p), w, h, os.path.join(a.n64, fn), a.tex3ds))
+        w, h, npal = sets[s]
+        jobs.append(((s, b, p), w, h, npal, os.path.join(a.n64, fn), a.tex3ds))
     with ProcessPoolExecutor(a.jobs) as ex:
         res = list(ex.map(build_entry, jobs, chunksize=4))
     res.sort(key=lambda x: x[0])
@@ -271,9 +303,9 @@ def main():
     if a.report:
         with open(a.report, 'w') as f:
             f.write('# build_n64_pack.py report; thresholds %s\n' % etc1_gate.THRESHOLDS)
-            f.write('set\tbmp\tpal\tfmt\tw\th\tlevels\tbytes\tnative\tdE_p99\tdE_max\tblk_dE\tblocky\tedge\tmargin\n')
+            f.write('set\tbmp\tpal\tfmt\tw\th\tlevels\tbytes\tnative\tdE_p99\tdE_max\tblk_dE\tblocky\tedge\tmargin\twhy\n')
             for r in rows:
-                f.write('%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%s\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.3f\n' % (r[0] + r[1:]))
+                f.write('%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%s\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.3f\t%s\n' % (r[0] + r[1:]))
             for k, why in bad:
                 f.write('# not baked %d/%d/%d: %s\n' % (k + (why,)))
     if a.sheet:
@@ -287,7 +319,13 @@ def main():
           '%.2f MB); %.0f s' % (len(ok), len(bad), a.out, off / 1048576.0, rgba8_bytes / 1048576.0, time.time() - t0))
     for f in sorted(split, key=lambda x: BITS[x]):
         c = split[f]
-        print('build_n64_pack:   %-8s %5d textures %8.1f KB (%d texels at level 0)' % (f, c[0], c[1] / 1024.0, c[2]))
+        print('build_n64_pack:   %-8s %5d textures %8.1f KB (%d texels at level 0, %.2f B/texel incl. mips)'
+              % (f, c[0], c[1] / 1024.0, c[2], c[1] / float(c[2])))
+    whys = {}
+    for r in rows:
+        whys[r[13]] = whys.get(r[13], 0) + 1
+    print('build_n64_pack:   why: %s; overall %.2f B/texel incl. mips' % (
+        ', '.join('%s %d' % kv for kv in sorted(whys.items())), sum(r[5] for r in rows) / float(sum(r[2] * r[3] for r in rows))))
 
 
 if __name__ == '__main__':

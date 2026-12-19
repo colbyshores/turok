@@ -4,11 +4,11 @@
 
 1. Formats: pica_native.py's encoder against port/include/tgfx_pica_tile.h's c3d_decode_native (compiled here),
    every native format, round trip exact on representable texels.
-2. Gate: etc1_gate.py's thresholds are the ones the report states; a smooth opaque gradient passes and a hard-edged
-   low-colour sprite fails (it must stay lossless-native).
-3. Builder: a fake texset dump (grey opaque, grey 4-bit, grey with alpha, RGBA5551 cut-out, a non-square texture,
-   a 4-texel-wide one) -> the expected format per texture, the non-square chain stopped at its 16-texel side,
-   level 0 exact, header/index CRCs and the cart id, the not-baked texture listed.
+2. Gate: etc1_gate.py's thresholds are the owner's (dE76 p99 6, max 12, worst block 4, edge 4); a smooth opaque
+   gradient passes and a hard-edged low-colour sprite fails.
+3. Builder: a fake texset dump -> ETC1 by default for a colour texture, and the lossless exception classes (grey
+   L8/LA4/LA8, tiny, hard-edged low-colour, palette-animated, gate failure); the non-square chain stopped at its
+   16-texel side, level 0 exact, header/index CRCs and the cart id, the not-baked texture listed.
 4. Loader: the REAL 08_hdtex.inc compiled against stub backends, an HD pack and a baked pack for one fake cart:
    precedence HD entry > baked entry > raw (TGFX_NULL) with the option on, baked > raw with it off; a failed HD read
    falls back to the baked image; the toggle switches sources both ways; the cart-id guard refuses each pack on
@@ -77,8 +77,8 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
               '%s: encode/decode round trip within %d/255, C decoder == Python decoder' % (f, 1 if f == 'rgba5551' else 0))
 
     # ---------------------------------------------------------------- 2. the perceptual gate
-    check(etc1_gate.THRESHOLDS == dict(DE_P99=4.0, DE_MAX=10.0, BLK_DE=3.0, BLOCKY=1.0, EDGE=6.0, EDGE_GRAD=48.0, MAG=4),
-          'etc1 gate thresholds are the reported ones (dE p99 4, max 10, block 3, blocky 1, edge 6 at grad 48, x4)')
+    check(etc1_gate.THRESHOLDS == dict(DE_P99=6.0, DE_MAX=12.0, BLK_DE=4.0, EDGE=4.0, EDGE_GRAD=48.0, MAG=4),
+          'etc1 gate thresholds are the owner\'s (dE76 p99 6, max 12, worst block 4, edge 4 at grad 48, x4 magnified)')
     from build_n64_pack import etc1_try, build_entry, chain_dims  # noqa: E402
     y, x = np.mgrid[0:32, 0:32].astype(np.float32)
     smooth = np.stack([60 + 2 * x, 80 + 1.5 * y, 120 + x * 0.5 + y * 0.5, np.full_like(x, 255)], -1).astype(np.uint8)
@@ -97,12 +97,17 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
     # ---------------------------------------------------------------- 3. the builder on a fake dump
     D = os.path.join(T, 'dump')
     os.makedirs(D)
+    checker = np.zeros((32, 32, 4), np.uint8)
+    checker[..., 3] = 255
+    checker[(np.indices((32, 32)).sum(0) // 4) % 2 == 1, :3] = (250, 240, 30)
     tex = {0: imgs['l8'], 1: imgs['la4'], 2: imgs['la8'], 3: imgs['rgba5551'], 4: np.zeros((16, 4, 4), np.uint8),
-           5: smooth, 6: np.repeat(np.repeat(imgs['rgba5551'][:8, :8], 2, 0), 8, 1)}   # 6: 16x64 non-square
+           5: smooth, 6: np.repeat(np.repeat(imgs['rgba5551'][:8, :8], 2, 0), 8, 1),    # 6: 16x64 non-square
+           7: smooth.copy(), 8: smooth[:16, :16].copy(), 9: checker}
+    npal = {7: 2}                                    # 7: a palette-animated set
     with open(os.path.join(D, 'index.tsv'), 'w') as f:
         f.write('set\tfmt\tw\th\tnbmp\tnpal\tspeed\teffect\tversion\tsetbytes\n')
         for s, im in tex.items():
-            f.write('%d\t1\t%d\t%d\t1\t1\t1\t255\t0\t0\n' % (s, im.shape[1], im.shape[0]))
+            f.write('%d\t1\t%d\t%d\t1\t%d\t1\t255\t0\t0\n' % (s, im.shape[1], im.shape[0], npal.get(s, 1)))
             im.tofile(os.path.join(D, '%04d_00_00.rgba' % s))
     open(os.path.join(D, 'cart_id.txt'), 'w').write('1234abcd\n')
     pak, rep = os.path.join(T, 'n64.pak'), os.path.join(T, 'rep.tsv')
@@ -124,7 +129,12 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
               'formats: grey opaque L8, grey 4-bit LA4, grey+alpha LA8, cut-out RGBA16 -> RGBA5551 (got %s)'
               % {s: ents[s][5] for s in want if s in ents})
         check(4 not in ents and 'not baked 4/0/0' in open(rep).read(), 'a 4-texel-wide texture is not baked (raw path) and is reported')
-        check(ents.get(5, (0,) * 6)[5] in (0, 2), 'the smooth texture is ETC1 or lossless, never something else')
+        why = {int(l.split('\t')[0]): l.rstrip('\n').split('\t')[-1] for l in open(rep) if l[0].isdigit()}
+        check(ents.get(5, (0,) * 6)[5] == 0 and why.get(5) == 'etc1', 'ETC1 is the default: a smooth opaque colour texture is ETC1')
+        check(why.get(7) == 'palanim' and ents[7][5] not in (0, 1), 'a palette-animated set stays lossless (palanim)')
+        check(why.get(8) == 'tiny' and ents[8][5] not in (0, 1), 'a 16x16 colour texture stays lossless (tiny)')
+        check(why.get(9) == 'hardedge' and ents[9][5] not in (0, 1), 'a 2-colour hard-edged texture stays lossless (hardedge)')
+        check(why.get(3) == 'gate' and why.get(0) == 'grey', 'noise fails the gate (gate); grey is grey (%s)' % why)
         check(6 in ents and ents[6][6] == 1 and ents[6][3:5] == (64, 16), 'non-square 64x16: one level (short side 16)')
         for s, f in want.items():
             if s in ents:
