@@ -20,12 +20,16 @@
 #elif defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* PC: the draw-distance row plus the PC rows (resolution, fullscreen, fps cap, textures, effects, controls,
  * gamepad) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box, tighten the
- * header gap and the row spacing (OPTIONSBIG_SPACING 22, OPTIONSMENU_SPACING 11, below) so every row stays
+ * header gap and the row spacing (OPTIONSBIG_SPACING 22, OPTIONSMENU_SPACING 11) so every row stays
  * on-screen: first row at y=9, the last (exit) at y=229. PC-only, so 3DS/N64 layout is byte-identical (the
  * #else below). */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 20)
+/* six slider rows at 22 px + nine visible small rows at 11 px (resolution, fullscreen, fps cap, textures,
+ * effects, controls, gamepad, blood, exit): first row y=9, last (exit) y=9+6*22+8*11=229 */
+#define OPTIONSBIG_SPACING		22
+#define OPTIONSMENU_SPACING	11
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
  * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
@@ -44,12 +48,7 @@
 
 // Position of menu selection
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-/* PC: six slider rows at 22 px + nine visible small rows at 11 px (resolution, fullscreen, fps cap, textures,
- * effects, controls, gamepad, blood, exit): first row y=9, last (exit) y=9+6*22+8*11=229 (see OPTIONSMENU_Y). */
-#define OPTIONSBIG_SPACING		22
-#define OPTIONSMENU_SPACING	11
-#else
+#ifndef OPTIONSBIG_SPACING		/* the PC layout above sets its own (22 / 11) */
 #define OPTIONSBIG_SPACING		24
 #define OPTIONSMENU_SPACING	12
 #endif
