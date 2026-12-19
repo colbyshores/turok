@@ -76,6 +76,14 @@ static void apply_render_state(TGfxRender rm) {
             glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;
 
+        /* ---- effect overlays (turok_fx.h): additive, no depth write ---- */
+        case TGFX_RM_FX_ADD:
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;
+        case TGFX_RM_FX_ADD_NODEPTH:
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;
+
         /* ---- invisible ---- */
         case TGFX_RM_NOOP:
         case TGFX_RM_VISCVG:
@@ -113,6 +121,7 @@ static void upload_material_uniforms(const TGfxMaterial *m) {
     if (s_u_prim >= 0) glUniform4f(s_u_prim, m->prim[0] / 255.0f, m->prim[1] / 255.0f, m->prim[2] / 255.0f, m->prim[3] / 255.0f);
     if (s_u_env  >= 0) glUniform4f(s_u_env,  m->env[0] / 255.0f,  m->env[1] / 255.0f,  m->env[2] / 255.0f,  m->env[3] / 255.0f);
     if (s_u_lit >= 0) glUniform1i(s_u_lit, (m->key.flags & TGFX_MF_LIGHTING) ? 1 : 0);
+    fx_gl_material(m);   /* graphics effects: the water reflection (gl/09_fx.inc) */
     if (s_u_shadeGain >= 0) glUniform1f(s_u_shadeGain, 1.0f);
     /* Texgen is per material; the coefficients are per frame (published at the marker) and
      * re-uploaded here so a de-duped material cannot inherit the previous flag. */

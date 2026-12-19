@@ -84,6 +84,7 @@ static uint32_t c3d_const_abgr(int cls, const uint8_t *prim, const uint8_t *env)
 /* The constant a stage's EFFECTIVE state wants. RGB and alpha can name different classes in one stage
  * (that is the collision the plan records); when they do, first-wins gives the RGB pipe its source and
  * the alpha pipe is left with the same register — the documented residual, not a silent drop. */
+static uint32_t s_fx_wlit_abgr = 0xFFFFFFFFu;   /* set by the apply of a water draw, read just below */
 static uint32_t c3d_stage_const(const C3dMatPlan *p, int idx, const TGfxMaterial *m, int fog_alpha)
 {
     static const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -103,6 +104,7 @@ static uint32_t c3d_stage_const(const C3dMatPlan *p, int idx, const TGfxMaterial
                : cv;
         return (cv & 0x00FFFFFFu) | (ca & 0xFF000000u);
     }
+    if (rc == C3D_S_WLIT) return s_fx_wlit_abgr;   /* the water draw's shade (c3d_fx_plan_water) */
     cv = c3d_const_abgr(rc != C3D_S_UNSUP ? rc : ac, prim, env);
     ca = (ac != C3D_S_UNSUP) ? c3d_const_abgr(ac, prim, env) : cv;
     return (cv & 0x00FFFFFFu) | (ca & 0xFF000000u);

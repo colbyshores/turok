@@ -139,7 +139,7 @@ static int   s_upl_bools = -1, s_upl_valid = 0;
  * (tgfx_c3d_native_draw_arrays) writes them itself instead of citro3d scanning 96 flags per shader
  * stage per draw. s_ublk is the float blocks in ascending register order, as citro3d's scan meets
  * them; bit i of s_unif_dirty is block i, C3D_UB_BOOL the bool register. */
-enum { C3D_UB_MVP, C3D_UB_UVX, C3D_UB_TGV, C3D_UB_LIGHTS, C3D_UB_FOGV, C3D_UB_COUNT, C3D_UB_BOOL = C3D_UB_COUNT };
+enum { C3D_UB_MVP, C3D_UB_UVX, C3D_UB_TGV, C3D_UB_LIGHTS, C3D_UB_FOGV, C3D_UB_FX, C3D_UB_COUNT, C3D_UB_BOOL = C3D_UB_COUNT };
 static struct { uint8_t reg, n; } s_ublk[C3D_UB_COUNT];
 static uint8_t  s_ubit[C3D_UB_COUNT];   /* block kind -> its bit in s_unif_dirty */
 static unsigned s_unif_dirty;
@@ -147,8 +147,8 @@ static unsigned s_unif_dirty;
 /* Called once the uniform locations are known. */
 static void c3d_unif_blocks_init(void)
 {
-    const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv };
-    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1 };   /* vec4s c3d_native_upload writes per block */
+    const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.fx };
+    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 6 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
     int i, j;
     for (i = 0; i < C3D_UB_COUNT; i++) {
         int pos = 0;
@@ -219,6 +219,28 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
       }
       s_upl_bools = bools; }
     s_upl_valid = 1;
+}
+
+/* The water reflection's uniforms (turok_fx.h seam 2): the fx block and the water_en bool, deduplicated
+ * like the blocks above. Called for every native draw only while a water draw has run since the list
+ * began (s_upl_fx_on); a frame without water never reaches it. */
+static float s_upl_fx[6][4];
+static int   s_upl_fx_valid, s_upl_fx_on;
+static void c3d_fx_upload(int on, const float fx[6][4])
+{
+    if (on && (!s_upl_fx_valid || c3d_words_differ(s_upl_fx, fx, 6 * 4))) {
+        C3D_FVec *a = &C3D_FVUnif[GPU_VERTEX_SHADER][s_nat_u.fx];
+        int i;
+        for (i = 0; i < 6; i++) a[i] = FVec4_New(fx[i][0], fx[i][1], fx[i][2], fx[i][3]);
+        s_unif_dirty |= s_ubit[C3D_UB_FX];
+        memcpy(s_upl_fx, fx, sizeof s_upl_fx);
+        s_upl_fx_valid = 1;
+    }
+    if (on != s_upl_fx_on) {
+        c3d_bool_put(s_nat_u.water_en, on);
+        s_unif_dirty |= 1u << C3D_UB_BOOL;
+        s_upl_fx_on = on;
+    }
 }
 
 /* ---- Plan item 37 DIRECT-CMD: a native draw writes its own PICA command words -------------------
@@ -318,7 +340,7 @@ static const u32 s_draw_words[C3D_DRAW_WORDS] = {
  * GPUREG_VSH_FLOATUNIFORM_DATA packet of four words per register, in ascending register order;
  * then the bool register. A run joins adjacent blocks exactly when citro3d's register scan would.
  * Appends at `p` and returns the next free word; the caller has made room for C3D_UNIF_MAX_WORDS. */
-enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1,       /* the blocks' sizes, as c3d_unif_blocks_init lists them */
+enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + 6,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
        C3D_UNIF_MAX_WORDS = C3D_UB_COUNT * 4 + C3D_UNIF_VEC4S * 4 + 2 };   /* every block its own run, + the bool write */
 _Static_assert(C3D_UNIF_VEC4S * 4 <= 256, "one run fits one GPUCMD_Add packet (256 parameters)");
 static u32 *c3d_unif_emit(u32 *p)
