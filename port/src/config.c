@@ -26,7 +26,8 @@
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
 #include "turok_fx.h"                /* the fx_* effect toggles */
 #ifdef PLATFORM_3DS
-#include <3ds.h>                     /* APT_CheckNew3DS for the draw-distance ceiling */
+#include <3ds.h>                     /* APT_CheckNew3DS: the draw-distance ceiling and the per-console
+                                      * defaults */
 #include <stdbool.h>
 #endif
 
@@ -70,7 +71,8 @@ int   g_cfg_fps          = -1;       /* present-rate cap (3DS, dev); -1 = not se
                                       * value overrides framecap30. */
 int   g_cfg_framecap30   = 0;        /* player option: 1 = present at most every 2nd display refresh (30 fps
                                       * on a 60 Hz screen). Ignored while the dev `fps` (3DS) or TUROK_FPS (PC)
-                                      * is set. os_shim.c turok_framecap30. */
+                                      * is set. os_shim.c turok_framecap30. PC default 0; the 3DS default is 1
+                                      * (cfg_console_defaults). */
 int   g_cfg_realstep     = -1;       /* N64 field accounting: 1 = feed the real elapsed vblank count of each
                                       * logic step into n_fields (what the N64 scheduler did), so
                                       * frame_increment grows when a frame runs long and the game keeps real
@@ -160,7 +162,7 @@ int   g_turok_req_dirty      = 0;    /* set by options.c; the backend clears it 
 int   g_turok_internal_w     = 0;
 int   g_turok_internal_h     = 0;
 /* Draw distance. One slider: the engine's fog is normalized to the projection far plane, so it recedes with
- * it. The defaults are stock Turok. */
+ * it. The PC default is stock Turok (1x); the 3DS default is per console (cfg_console_defaults). */
 float g_cfg_drawdist     = 1.0f;     /* far-clip multiplier in 0.5 steps. 1 = stock; up to turok_drawdist_max()
                                       * pushes the far plane out so the fog thins and reveals the vista it hid.
                                       * Always a value of turok_drawdist_sanitize(). */
@@ -382,16 +384,25 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
 }
 #endif  /* PLATFORM_PORT */
 
+#ifdef PLATFORM_3DS
+/* 1 on a New 3DS, 0 on an Old 3DS. Asked once and cached: the console does not change under a running game. */
+static int cfg_is_new3ds(void)
+{
+    static int s_new3ds = -1;
+    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
+    return s_new3ds;
+}
+#endif
+
 /* Draw-distance ceiling: the top of the options-menu slider. PC 3x; Old 3DS 2x; New 3DS 4x. The player picks
- * the value; the default stays stock 1x. On the 3DS the slider moves only the scenery-only VISUAL far clip while
- * gameplay stays stock (turok_far_split()/turok_gameplay_drawdist()). The ceiling is per console, not per save:
- * a card written on a New 3DS at 4x loads at 2x on an Old 3DS. */
+ * the value; the default is per console (cfg_console_defaults: PC 1x, Old 3DS 2x, New 3DS 4x). On the 3DS the
+ * slider moves only the scenery-only VISUAL far clip while gameplay stays stock (turok_far_split()/
+ * turok_gameplay_drawdist()). The ceiling is per console, not per save: a card written on a New 3DS at 4x loads
+ * at 2x on an Old 3DS. */
 float turok_drawdist_max(void)
 {
 #ifdef PLATFORM_3DS
-    static int s_new3ds = -1;
-    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
-    return s_new3ds ? 4.0f : 2.0f;
+    return cfg_is_new3ds() ? 4.0f : 2.0f;
 #else
     return 3.0f;
 #endif
@@ -674,9 +685,24 @@ static void cfg_parse_file(const char *path, int is_dev)
     fclose(f);
 }
 
+/* Per-console player defaults: the one place a default depends on the console rather than being a static
+ * initialiser. Runs at the top of turokConfigLoad, before either file is parsed, so it only decides what an
+ * ABSENT key means: a value saved in turok.cfg (or set in turok.dev.cfg) overwrites it exactly as before, and a
+ * rejected (non-finite) value leaves this default in place. The first-boot save in turok_main.c then writes
+ * these values to the new turok.cfg. Owner decision 2026-12-18: New 3DS 4x draw distance + 30 fps cap; Old 3DS
+ * 2x + 30 fps cap. PC keeps the static initialisers (1x, uncapped). */
+static void cfg_console_defaults(void)
+{
+#ifdef PLATFORM_3DS
+    g_cfg_drawdist   = cfg_is_new3ds() ? 4.0f : 2.0f;   /* each console's turok_drawdist_max() */
+    g_cfg_framecap30 = 1;
+#endif
+}
+
 /* Load settings from disk (silent no-op if a file is absent). Call once at startup, before gfx/input init. */
 void turokConfigLoad(void)
 {
+    cfg_console_defaults();           /* per-console defaults first, so any saved key overrides them */
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
     turokBindsSetDefaults();          /* stock scheme first, so cfg `bind_*` lines override + an absent file =
                                        * defaults */

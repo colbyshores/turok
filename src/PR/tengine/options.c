@@ -135,7 +135,7 @@ static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
 #ifdef PLATFORM_PORT
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
 static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
-static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (default)
+static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (PC default; the 3DS default is on)
 static char	text_hdtex_on[]   = {"hd textures"};		// hdtex 1: the HD pack (port/src/common/08_hdtex.inc)
 static char	text_hdtex_off[]  = {"n64 textures"};		// hdtex 0 (default): the cart's own textures
 static char	text_hdtex_none[] = {"no hd pack"};			// hd_textures.pak is not installed: the row does nothing
