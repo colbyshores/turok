@@ -260,13 +260,15 @@ static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_RIPPLE_AMP   0.035f   /* the normal's tilt (radians, about): the reflection's wobble */
 #define FXW_TOP_MIN      240.0f   /* the proxy box's height over the water: half its larger side, clamped */
 #define FXW_TOP_MAX      1600.0f
+#define FXW_WARP_AMP     2.0f     /* the refraction wobble: clip units * w (a world-scale shift: smaller far away) */
+#define FXW_GLINT_GAIN   3.0f
 
 
 static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
 {
     const int var = turok_fx_water_variant();
     const TurokFxFrame *f = &g_turok_fx;
-    float phase;
+    float phase, phase2;
     int i;
     if (!s_fx_water_n) return;
     turok_fx_view_now();
@@ -277,15 +279,17 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     }
     /* A samples the scene copy: one per eye, shared with the heat warp (which may have staged it with a narrower
      * extent: the water widens it to the whole width, the heat draws sample the same texture). */
-    if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA) {
+    if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA || g_cfg_fx_water_warp) {
         if (!s_scene_copy_n) tgfx_native_stage_scene_copy(-1.0f, 1.0f);
         else { s_scene_copy_x[0] = -1.0f; s_scene_copy_x[1] = 1.0f; }
     }
 #if !defined(PLATFORM_3DS)
-    if (var == TURFX_WVAR_B) turok_native_stage_op(TGFX_STAGE_WATER_MIRROR);
+    if (var == TURFX_WVAR_B && g_cfg_fx_water >= 2) turok_native_stage_op(TGFX_STAGE_WATER_MIRROR);
 #endif
     {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
-        phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
+        const uint32_t q2 = (f->heat_fields * 437u) & 0xFFFFu;   /* the glints' slow scroll, ~0.4 per second */
+        phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f);
+        phase2 = (float) q2 * (1.0f / 65536.0f) + f->heat_sub * (437.0f / 65536.0f); }
     for (i = 0; i < s_fx_water_n && s_fxw_draw_n < FXW_DRAW_MAX; i++) {
         const uint32_t ri = s_fx_water_idx[i];
         TGfxNativeDraw *rd;
@@ -347,6 +351,13 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         e->plane[0] = h;
         e->plane[2] = FXW_RIPPLE_AMP;
         e->plane[3] = phase;
+        /* the surface (fx_water_warp): the refraction wobble, the reflection kind it is layered with, glints */
+        e->warp[0] = g_cfg_fx_water_warp ? FXW_WARP_AMP : 0.0f;
+        e->warp[1] = g_cfg_fx_water >= 2 ? 2.0f : (float) g_cfg_fx_water;
+        e->warp[2] = g_cfg_fx_water_warp >= 2 ? FXW_GLINT_GAIN : 0.0f;
+        e->warp[3] = phase2;
+        e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
+        e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
         idx = turok_fx_stage_mesh_mp(mesh, &m, &st, mp);
         if (!idx) { s_fxw_refused++; continue; }
         s_fxw_draw_idx[s_fxw_draw_n++] = idx;
@@ -487,7 +498,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
         s_fxw_retire[k] = s_fxw_retire[i]; s_fxw_retire_age[k++] = s_fxw_retire_age[i];
     }
     s_fxw_nretire = k;
-    if (g_cfg_fx_water < 2 && (s_fxw_ntess || s_fxw_nbody)) {   /* the toggle left the scene reflection */
+    if (g_cfg_fx_water < 2 && !g_cfg_fx_water_warp && (s_fxw_ntess || s_fxw_nbody)) {   /* the toggles left */
         for (i = 0; i < s_fxw_ntess; i++) fxw_retire(s_fxw_tess[i].tess);
         s_fxw_ntess = 0;
         fxw_cubes_release();
@@ -496,10 +507,10 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
 #if TUROK_DEV
     {   extern int g_cfg_debug;
         static unsigned frames;
-        if (g_cfg_debug && g_cfg_fx_water >= 2 && ++frames >= 120) {
+        if (g_cfg_debug && (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) && ++frames >= 120) {
             char b[200];
-            snprintf(b, sizeof b, "[fxw] level=%d frames=%u var=%d staged=%u refused=%u bodies=%d tess=%d built=%u tris=%u",
-                     s_fxw_level, frames, turok_fx_water_variant(), s_fxw_staged, s_fxw_refused, s_fxw_nbody, s_fxw_ntess,
+            snprintf(b, sizeof b, "[fxw] level=%d sun=%.2f,%.2f,%.2f frames=%u var=%d staged=%u refused=%u bodies=%d tess=%d built=%u tris=%u",
+                     s_fxw_level, g_turok_fx.sun_dir[0], g_turok_fx.sun_dir[1], g_turok_fx.sun_dir[2], frames, turok_fx_water_variant(), s_fxw_staged, s_fxw_refused, s_fxw_nbody, s_fxw_ntess,
                      s_fxw_tess_built, s_fxw_tess_tris);
 #if defined(PLATFORM_3DS)
             { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }

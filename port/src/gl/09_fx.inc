@@ -24,7 +24,7 @@ static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 #define FX_GL_MIR_UNIT  6
 #define FX_GL_CUBE_UNIT 7
 static GLint s_u_fxv = -1, s_u_fxbox = -1, s_u_fxpl = -1, s_u_fxcap = -1, s_u_fxproj = -1, s_u_fxskon = -1;
-static GLint s_u_fxmir = -1, s_u_fxcube = -1, s_u_fxclip = -1;
+static GLint s_u_fxmir = -1, s_u_fxcube = -1, s_u_fxclip = -1, s_u_fxwp = -1, s_u_fxsun = -1;
 static void fx_gl_init(GLuint p)
 {
     s_u_fxv    = glGetUniformLocation(p, "u_fxv");
@@ -36,6 +36,8 @@ static void fx_gl_init(GLuint p)
     s_u_fxmir  = glGetUniformLocation(p, "u_fxmir");
     s_u_fxcube = glGetUniformLocation(p, "u_fxcube");
     s_u_fxclip = glGetUniformLocation(p, "u_fxclip");
+    s_u_fxwp   = glGetUniformLocation(p, "u_fxwp");
+    s_u_fxsun  = glGetUniformLocation(p, "u_fxsun");
     /* the cube sampler gets its own unit now: a samplerCube left on unit 0 beside the sampler2Ds there makes
      * every draw GL_INVALID_OPERATION, whether or not the reflection is ever drawn */
     {   GLint prev = 0;
@@ -315,6 +317,21 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
     if (!e || !e->w || s_u_fxw < 0) return;
     var = e->var;
     if ((var == TURFX_WVAR_A || var == TURFX_WVAR_CA) && !s_fx_gl_copy_ok) var = TURFX_WVAR_C;   /* no copy: the cube or sky */
+    {   float wp[4]; memcpy(wp, e->warp, sizeof wp);
+        if (!s_fx_gl_copy_ok) wp[0] = 0.0f;                   /* no copy this eye: no refraction */
+        if (s_u_fxwp >= 0) glUniform4fv(s_u_fxwp, 1, wp);
+        if (s_u_fxsun >= 0) glUniform4fv(s_u_fxsun, 1, e->sun);
+        if (wp[0] > 0.0f) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
+        if (wp[2] > 0.0f) {
+            const int ni = (int) turok_fx_heat_noise_tex() - 1;
+            if (ni >= 0 && ni < s_ntex && s_textures[ni].used) {
+                glActiveTexture(GL_TEXTURE0 + FX_GL_NOISE_UNIT);
+                glBindTexture(GL_TEXTURE_2D, s_textures[ni].tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                if (s_u_fxhnoise >= 0) glUniform1i(s_u_fxhnoise, FX_GL_NOISE_UNIT);
+            }
+        } }
     if (var == TURFX_WVAR_B && !s_fx_gl_mir_ok) var = TURFX_WVAR_C;
     if (memcmp(s_fx_gl_projseen, e->w->proj, sizeof s_fx_gl_projseen) != 0) {
         memcpy(s_fx_gl_projseen, e->w->proj, sizeof s_fx_gl_projseen);

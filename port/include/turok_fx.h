@@ -63,6 +63,7 @@ static inline int32_t turok_fx_f2i(float f)
 
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
+extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant, 0 = the shipped one (turok_fx_water_variant) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
@@ -149,6 +150,9 @@ typedef struct {
     float box[4];               /* the proxy box of the body: x0, z0, x1, z1 (world) */
     float plane[4];             /* water y, box top y, ripple amplitude, ripple phase (periods) */
     float cap[4];               /* the cube's capture point xyz, w = 1 when a cube is bound (else the sky) */
+    float warp[4];              /* refraction amplitude (0 = no warp), reflection kind (0 none, 1 sky, 2 scene),
+                                 * glint gain, the second ripple phase */
+    float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
     int   var;                  /* TURFX_WVAR_* */
     int   cube;                 /* the backend cube handle (tgfx_fx_cube_create), 0 = none */
 } TurokFxWreflDraw;
