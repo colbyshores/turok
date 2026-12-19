@@ -72,6 +72,7 @@ typedef struct { TGfxMesh mesh; TGfxMaterial mat; int dyn_off; uint8_t kind; uin
 #define TGFX_STAGE_DRAW 0
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static float s_scene_copy_x[2]; static int s_scene_copy_n, s_copies;
+static int s_fxw_pending; static void turok_fx_wrefl_flush(void);   /* 07's in the real TU */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_scene_copy_n++; s_copies++; s_scene_copy_x[0] = x0; s_scene_copy_x[1] = x1; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw; static TGfxMesh s_last_mesh;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
@@ -112,8 +113,9 @@ static void frame(int n, float dx) {
     memset(d, 0, sizeof *d); memset(mv, 0, sizeof mv);
     mv[0] = mv[5] = mv[10] = mv[15] = 1; mv[12] = dx + 500.0f * (float) i; mv[13] = 50;
     d->mesh = 1; d->mat.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; d->dyn_off = -1; memcpy(d->mp, mv, sizeof mv);
+    turok_fx_water_stage(&d->mat, 1, s_native_count + 1, mv);
     s_native_count++;
-    turok_fx_water_stage(&d->mat, 1, s_native_count, mv);
+    if (s_fxw_pending) turok_fx_wrefl_flush();   /* as 07's stage paths do once the record is counted */
   }
 }
 int main(void) {
@@ -130,8 +132,10 @@ int main(void) {
   g_cfg_fx_water = 2; g_cfg_fx_water_var = TURFX_WVAR_A;   /* the arm is ignored on the 3DS */
   frame(3, 0);
   ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
+  ok(s_wrefl_draws == 3, "in-stream: staged with the water, before the overlay point");
   turok_fx_stage_overlays();
-  ok(s_wrefl_draws == 3 && s_bad_draw == 0, "fx_water 2: one WREFL / FX_BLEND draw per water record");
+  ok(s_wrefl_draws == 3 && s_bad_draw == 0, "fx_water 2 (C, no warp): one WREFL / FX_BLEND draw per water record, in-stream");
+  ok(s_fxw_draw_idx[0] == 2 && s_fxw_draw_idx[1] == 4 && s_fxw_draw_idx[2] == 6, "in-stream: each reflection right after its water record");
   ok(s_copies == 0, "fx_water 2 without the warp on the 3DS: no scene copy (variant C; A is a PC arm)");
   ok(turok_fx_water_variant() == TURFX_WVAR_SHIP, "the 3DS ignores fx_water_var: the shipped variant");
   ok(s_tess_tris == 32 && s_tess_verts == 30 && s_tess_bad == 0 && fabs(s_tess_area - 435.0 * 435.0) < 1.0,
@@ -148,7 +152,7 @@ int main(void) {
   /* ---- the warp ---- */
   g_cfg_fx_water_warp = 1; s_wrefl_draws = 0; s_copies = 0; before = s_mesh_live;
   frame(1, 0); turok_fx_stage_overlays();
-  ok(s_copies == 1 && s_wrefl_draws == 1, "the warp: one copy, then the overlay");
+  ok(s_copies == 1 && s_wrefl_draws == 1 && s_fxw_draw_idx[0] == 3, "the warp: at the overlay point, one copy, then the overlay");
   ok(s_tess_tris == 128 && s_tess_bad == 0 && fabs(s_tess_area - 435.0 * 435.0) < 1.0 && s_mesh_live == before + 1,
      "the warp tessellates finer (48-unit grid, n capped at 8: 128 tris), exactly covering");
   ok(s_fxw_draw[0].warp[0] > 0.0f && s_fxw_draw[0].warp[1] == 2.0f, "the warp's entry: an amplitude, layered on the scene reflection");

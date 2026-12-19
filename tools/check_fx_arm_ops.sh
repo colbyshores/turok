@@ -65,7 +65,7 @@ PER_FRAME = {
     # the water's scene reflection / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
     "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "fxw_body_find": 1,
     "fxw_tess_get": 1, "turok_fx_water_variant": 1, "c3d_fx_wrefl_stage": 1, "c3d_fx_wrefl_apply": 1,
-    "c3d_fx_wrefl_ready": 1,
+    "c3d_fx_wrefl_ready": 1, "fxw_stage_one": 1, "fxw_frame_prep": 1, "turok_fx_wrefl_flush": 1, "turok_fx_wrefl_inline": 1,
     # PICA side (c3d/12_fx.inc, the copy, the sun probe)
     "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
     "c3d_fx_upload": 1, "tgfx_scene_copy_apply": 1, "tgfx_native_stage_scene_copy": 1, "sceneCopyExec": 1, "copyRows": 1,
