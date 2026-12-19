@@ -273,7 +273,7 @@ static GLuint build_program(void) {
          * stage and alpha test); rgb = noise variation x shade x the identity's tint, then the fog */
         "    vec4 n = texture(u_tex, v_uv);\n"
         "    if (n.a - (1.0 - texture(u_fxgramp, v_fxgr).a) <= u_fxgref) discard;\n"
-        "    vec3 g = min(n.rgb * v_color.rgb * 2.0, vec3(1.0)) * u_prim.rgb;\n"
+        "    vec3 g = n.rgb * v_color.rgb * u_prim.rgb;\n"
         "    if (u_useFog == 1) g = mix(g, u_fogColor.rgb, v_fog);\n"
         "    fragColor = vec4(g, 1.0);\n"
         "    return;\n"

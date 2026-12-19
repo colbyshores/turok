@@ -101,9 +101,12 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   for (i = 0; i < s_lastnv; i++) { const float p[3] = { s_lastv[i].x, s_lastv[i].y, s_lastv[i].z };
     for (k = 0; k < 3; k++) { if (p[k] < s_bmn[k]) s_bmn[k] = p[k]; if (p[k] > s_bmx[k]) s_bmx[k] = p[k]; } }
   *mn = s_bmn; *mx = s_bmx; return 1; }
-static uint8_t s_tex[2][64 * 64 * 4]; static int s_ntex;
+static uint8_t s_tex[2][128 * 128 * 4 * 2]; static int s_ntex, s_levels[2];
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh;
-  memcpy(s_tex[s_ntex], t, (size_t) w * h * 4); return (TGfxTex) (100 + s_ntex++); }
+  memcpy(s_tex[s_ntex], t, (size_t) w * h * 4); s_levels[s_ntex] = 1; return (TGfxTex) (100 + s_ntex++); }
+TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hsh) { (void) hsh;
+  if (!im->rgba || im->fmt != 6) return TGFX_NULL;
+  memcpy(s_tex[s_ntex], im->data, im->bytes); s_levels[s_ntex] = im->levels; return (TGfxTex) (100 + s_ntex++); }
 static float s_wbox[4] = { -1000, 1000, -1000, 1000 }, s_welev = 10.0f;
 int turok_fx_game_water(float *box, float *elev, int max, uint32_t *sig) { if (sig) *sig = 7u; if (!box) return 0;
   if (max < 1) return 0; memcpy(box, s_wbox, sizeof s_wbox); elev[0] = s_welev; return 1; }
@@ -184,17 +187,29 @@ int main(void) {
     ok(land, "land (height >= 0, s >= 0.8) is full density near the eye");
     ok(r[50 * 4 + 3] < 255 && r[50 * 4 + 3] > 100, "just under the waterline only part survives (the speckles)");
     ok(r[0 * 4 + 3] == 0, "at FXG_DEPTH below the water nothing survives");
-    ok(r[(63 * 64 + 63) * 4 + 3] <= 8, "at the range nothing survives"); }
-  { const uint8_t *n = s_tex[0]; int hist[16] = { 0 }, lo = 1 << 30, hi = 0, rgb_ok = 1;
-    for (i = 0; i < 64 * 64; i++) { hist[n[i * 4 + 3] >> 4]++; if (n[i * 4] > 180 || n[i * 4 + 1] > 180) rgb_ok = 0; }
+    { int t, kk, bad = 0;   /* at each shell's chunk band the ramp is under that shell's reference: no cut ring */
+      for (t = 0; t < 2; t++) for (kk = 0; kk < s_fxg_tier[t].nshell; kk++) {
+        int row = (int) (s_fxg_tier[t].band[kk] / s_fxg_tier[t].range * 64.0f); if (row > 63) row = 63;
+        if (r[(row * 64 + 63) * 4 + 3] >= (int) (s_fxg_tier[t].shell[kk][3] * 255.0f)) bad++; }
+      ok(!bad, "at each shell's chunk band the ramp is under its reference (the LOD ring fades, not cuts)"); } }
+  { const uint8_t *n = s_tex[0]; int hist[16] = { 0 }, lo = 1 << 30, hi = 0, rgb_ok = 1, lvl, w, uni = 1; double rs = 0;
+    for (i = 0; i < 128 * 128; i++) { hist[n[i * 4 + 3] >> 4]++; rs += n[i * 4 + 1]; if (n[i * 4 + 1] > 250) rgb_ok = 0; }
+    if (rs / (128 * 128) < 0.45 * 255 || rs / (128 * 128) > 0.7 * 255) rgb_ok = 0;
     for (i = 0; i < 16; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > hi) hi = hist[i]; }
+    { const uint8_t *m = n; for (lvl = 0, w = 128; lvl < s_levels[0]; lvl++, m += w * w * 4, w >>= 1) {
+        int hh[4] = { 0 }; for (i = 0; i < w * w; i++) hh[m[i * 4 + 3] >> 6]++;
+        for (i = 0; i < 4; i++) if (hh[i] != w * w / 4) uni = 0; } }
+    ok(s_levels[0] == 5 && uni, "the noise has a 5-level mip chain and every level's rank is uniform (no clumping far)");
     if (hi - lo > 2) printf("hist lo %d hi %d\n", lo, hi);
     ok(hi == lo, "the blade rank (alpha) is uniform: a shell's reference is its bare share");
-    ok(rgb_ok, "the colour variation is stored at half (the draw doubles it)"); }
+    ok(rgb_ok, "the colour variation is stored at half (mean ~0.5-0.7: the tint carries x2)"); }
   /* ---- tiers ---- */
   { int t, mono = 1;
-    ok(s_fxg_tier[0].nshell == 2 && !(s_fxg_tier[0].sway > 0.0f), "low: 2 shells, no wind");
-    ok(s_fxg_tier[1].nshell == 4 && s_fxg_tier[1].sway > 0.0f, "high: 4 shells and wind");
+    ok(s_fxg_tier[0].nshell == 2 && !s_fxg_tier[0].wind, "low: 2 shells, a static lean, no wind");
+    ok(s_fxg_tier[1].nshell == 4 && s_fxg_tier[1].wind && s_fxg_tier[1].sway > 0.0f, "high: 4 shells and wind");
+    { int t2, sh_ok = 1; for (t2 = 0; t2 < 2; t2++) for (k = 0; k < s_fxg_tier[t2].nshell; k++)
+        if (s_fxg_tier[t2].shell[k][1] > 1.0f) sh_ok = 0;
+      ok(sh_ok, "every shade <= 1 (the PICA clamps the vertex colour)"); }
     for (t = 0; t < 2; t++) for (k = 1; k < s_fxg_tier[t].nshell; k++) {
       if (!(s_fxg_tier[t].shell[k][0] > s_fxg_tier[t].shell[k - 1][0])) mono = 0;
       if (!(s_fxg_tier[t].shell[k][1] > s_fxg_tier[t].shell[k - 1][1])) mono = 0;
@@ -232,13 +247,13 @@ int main(void) {
       ok(d->nshell == 4 && d->shell[3][2] > 0.0f, "high: the nearest chunk draws 4 shells with sway");
       ok(fabsf(d->fx[4][3] + 10.0f) < 1e-3f, "the height row is world y minus the water surface (10)");
       ok(fabsf(d->fx[0][1] - 1.0f) < 1e-4f && fabsf(d->fx[0][3] - 1.0f) < 1e-6f, "the lift is world up; MODULATERGB keeps the shade");
-      ok(s_staged_mat.prim[0] == s_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == s_fxg_ids[0].rgb[0][1],
-         "TEXEL0*SHADE tints with the identity's mean texel"); }
+      ok(s_staged_mat.prim[0] == 2 * s_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * s_fxg_ids[0].rgb[0][1],
+         "TEXEL0*SHADE tints with twice the identity's mean texel (the noise is at half)"); }
     turok_fx_grass_end_frame();
     ok(s_fxg_ncand == 0 && s_fxg_ndraw == 0, "the frame boundary empties the lists");
     { TGfxMaterial mp2 = m; mp2.key.combine = TGFX_CC_PRIMITIVE; mp2.prim[0] = 200; mp2.prim[1] = 10; mp2.prim[2] = 20;
       turok_fx_grass_collect(5, &mp2, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
-      ok(s_staged == 1 && s_staged_mat.prim[0] == 200 && s_staged_mat.prim[1] == 10 && s_fxg_draw[0].d.fx[0][3] == 0.0f,
+      ok(s_staged == 1 && s_staged_mat.prim[0] == 255 && s_staged_mat.prim[1] == 20 && s_fxg_draw[0].d.fx[0][3] == 0.0f,
          "a PRIM-only combiner tints with PRIM and drops the vertex shade");
       turok_fx_grass_end_frame(); }
     g_cfg_fx_grass = 0; turok_fx_grass_end_frame(); }
