@@ -406,7 +406,7 @@ typedef struct {
     TGfxMaterial   mat;
     uint8_t        bmp, cy2;     /* the ground texture's bitmap, the draw's 2-cycle flag */
 } FxgCand;
-#define FXG_CAND_MAX 64
+#define FXG_CAND_MAX 128                 /* a dense view (warp 1007) notes ~95 grass sections */
 static FxgCand s_fxg_cand[FXG_CAND_MAX];
 static int     s_fxg_ncand;
 static unsigned s_fxg_cand_drop;
