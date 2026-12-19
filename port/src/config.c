@@ -135,6 +135,9 @@ float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth multiplier: scales both
 int   g_cfg_stereo_swap  = 0;
 int   g_cfg_bottom_backlight = 0;    /* 3DS: 0 = power off the unused bottom-screen backlight to save battery;
                                       * 1 = keep it lit. */
+int   g_cfg_map_bottom   = 0;        /* 3DS: where the automap goes. 0 = classic (the overlay on the top screen),
+                                      * 1 = the bottom screen (shown while the map is toggled on or the game is
+                                      * paused). The pause menu's map row toggles it. */
 int   g_cfg_gamepad      = 1;        /* PC: 1 = use a connected game controller; 0 = ignore it (for a drifting
                                       * pad). Env TUROK_GAMEPAD overrides. */
 int   g_cfg_fullscreen   = 0;        /* PC: 1 = borderless desktop fullscreen; 0 = windowed. */
@@ -435,6 +438,20 @@ int turok_far_split(void)
 #endif
 }
 
+/* The automap on the second screen (g_cfg_map_bottom). Only the 3DS has one. The PC host never shows it there;
+ * the TUROK_MAP_BOTTOM=1 test switch runs the 3DS game path anyway (the map's draws are staged for the bottom
+ * screen and dropped at replay), so the state A/B and the cost counters can exercise it headlessly. */
+int turok_map_bottom(void)
+{
+#ifdef PLATFORM_3DS
+    return g_cfg_map_bottom;
+#else
+    static int s = -1;
+    if (s < 0) { const char *e = turokEnv(TENV_MAP_BOTTOM); s = (e && atoi(e)) ? 1 : 0; }
+    return s;
+#endif
+}
+
 /* Gameplay draw-distance multiplier. 1.0 (stock) whenever the split policy is ON, so AI sight/wake/resurrection
  * keep their stock limits; the coupled g_cfg_drawdist otherwise (PC default policy unchanged). */
 float turok_gameplay_drawdist(void)
@@ -482,6 +499,7 @@ static const CfgKey s_keys[] = {
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
+    { "map_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_map_bottom },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
     /* The slider is g_cfg_drawdist on every platform. Under the split policy it is VISUAL only: gameplay
      * readers go through turok_gameplay_drawdist() (1.0 under split). */
