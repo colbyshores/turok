@@ -11,8 +11,19 @@ Classes guarded:
   * off == absent    - every heat call site is gated by fx_heat; with fx_heat 0 the overlay point stages nothing.
   * only with heat   - no heat source and no lava in view: no copy, no draw. A source: exactly one copy, staged
                        BEFORE the heat draws, once per frame.
-  * census           - the heat table names the DESIGN rows (946/947 lava, 988/913 torches) and nothing else; a
-                       lava row also tags the pool evidence; the tags never reach a backend (stripped at stage).
+  * census           - the heat table names the census rows (946/947 lava; the torch, fire and energy-shot particle
+                       types) and nothing else: the walkers' dust (0x400b on 913, the first table's "torch") and
+                       the muzzle flash are not heat; a lava row also tags the pool evidence; a shot carries its
+                       velocity; the tags never reach a backend (stripped at stage). The shot types are the game's
+                       own PARTICLE_TYPE_* numbers (parttype.h).
+  * the patch shapes - a torch's plume covers the flame and rises well above it, wider than the flame, opaque with
+                       a tapered displacement, clamped on screen, gone when tiny; a shot's trail runs back along
+                       its flight; shots never merge with flames; at most FXH_SHOT_MAX trails; lava's own
+                       displacement is unchanged (its weight scale x the batch's).
+  * the cull range   - a plume is built only while it moves at least FXH_CULL_PX target pixels; its weight is 0
+                       exactly at the cull (no pop); the range scales with the render target (400x240, 640x480,
+                       1280x1024, 3840x2160); past it there is no patch and no copy. Lava patches: the same
+                       rule on their own ramp, unchanged at close range.
   * the volume       - a damage floor (no lava material) builds nothing until a lava emitter is seen over it; a
                        molten pool builds curtains at medium and the combined mesh at high; chunks are drawn only
                        while lava emitters are staged over the pool (no per-section work); a tier change releases the other mesh set; a level
@@ -51,7 +62,7 @@ ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/g
    "each backend realises the copy once (GL, PICA)")
 ok("if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY)" in stage, "the replay dispatches the op by kind")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT)" in stage, "the heat side table is reached only for a flagged record")
-ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA\)", stage) is not None,
+ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA \| TGFX_MF_HEATSHOT\)", stage) is not None,
    "the particle tags are stripped before the record is stored (no backend sees them)")
 ok("turok_fx_heat" not in stage.replace("turok_fx_heat_replay", "").replace("g_turok_fx_heat_cur", ""), "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
 ok("if (g_cfg_fx_glow || g_cfg_fx_heat) turok_fx_gather(" in stage, "the source gather runs only for glow or heat")
@@ -59,6 +70,14 @@ fxs = fx.read_text()
 ok("if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
 part = (repo / "src/PR/tengine/particle.c").read_text()
 ok("if (g_cfg_fx_heat && pThis->m_pEffect)" in part, "the particle tag is asked only under fx_heat")
+pt = (repo / "src/PR/tengine/parttype.h").read_text()
+hs0 = heat.read_text()
+for name in ["PLASMA1", "PLASMA2", "EYEFIRE", "ENEMY_PLASMA1", "HULK_BLASTER", "ENEMY_PLASMA2", "LHGUN_PULSE"]:
+    a = re.search(r"#define\s+PARTICLE_TYPE_%s\s+(\d+)" % name, pt)
+    b = re.search(r"FXH_PT_%s = (\d+)" % name, hs0)
+    ok(a is not None and b is not None and a.group(1) == b.group(1), "shot type %s = parttype.h's PARTICLE_TYPE_%s" % (name, name))
+ok("turok_fx_heat_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet," in part
+   and "(int) pThis->ah.ih.m_nObjType, &pThis->ah.m_vVelocity.x)" in part, "the particle hook passes the type and the velocity")
 # --- the PICA transport: once per eye ---
 ok("if (cmd->sceneCopy) {" in c3d and "sceneCopyExec(cmd);" in c3d, "the PICA replay executes the copy cmd at its position")
 m = re.search(r"if \(sCopyInList\) \{(.*?)\}\s*GX_ProcessCommandList\(sEyeList, eyeWords \* 4, 0\);", c3d, re.S)
@@ -92,6 +111,8 @@ static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight;
 static TGfxDrawState s_frame_state;
+static int s_tw = 400, s_th = 240;   /* the render target (tgfx_target_size) */
+void tgfx_target_size(int *w, int *h) { if (w) *w = s_tw; if (h) *h = s_th; }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float b_mn[3], b_mx[3];
 static int s_mesh_flat;   /* tgfx_mesh_bounds: 1 = a flat 900 x 2 x 900 section, else unknown */
@@ -99,19 +120,23 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   (void) m; if (!s_mesh_flat) return 0;
   b_mn[0] = -450; b_mn[1] = -1; b_mn[2] = -450; b_mx[0] = 450; b_mx[1] = 1; b_mx[2] = 450; *mn = b_mn; *mx = b_mx; return 4; }
 static int s_view_calls;
+static uint32_t s_clk_f = 75; static float s_clk_s = 0.5f;   /* the heat clock (game time, 60 Hz fields) */
 void turok_fx_game_view(TurokFxFrame *f) { s_view_calls++; f->eye[0] = 0; f->eye[1] = 100; f->eye[2] = 0;
-  f->fwd[0] = 0; f->fwd[1] = 0; f->fwd[2] = 1; f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.5f; }
+  f->fwd[0] = 0; f->fwd[1] = 0; f->fwd[2] = 1; f->right[0] = 1; f->up[1] = 1; f->heat_fields = s_clk_f; f->heat_sub = s_clk_s; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
 /* the stage, recorded in order: 'C' = a scene copy, 'D' = a dynamic heat draw, 'M' = a mesh heat draw */
 static char s_log[256]; static int s_logn; static uint32_t s_idx;
 static float s_copy_x[2];
 static int s_fxh_npool;   /* declared by the stage slice (07) in the real TU */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_log[s_logn++] = 'C'; s_copy_x[0] = x0; s_copy_x[1] = x1; return ++s_idx; }
+static TGfxVtxDyn s_dv[1024]; static int s_dvn;
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)prim;(void)st;(void)mp;
+                                      const TGfxDrawState *st, const float *mp) { (void)prim;(void)st;(void)mp;
+  if (nv <= 1024) { memcpy(s_dv, v, sizeof(TGfxVtxDyn) * (size_t) nv); s_dvn = nv; }
   s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'D' : 'o'; return ++s_idx; }
+static uint8_t s_mesh_prim[3]; static float s_mesh_disp;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
-  (void)m;(void)st;(void)mp; s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
+  (void)m;(void)st;(void)mp; memcpy(s_mesh_prim, mat->prim, 3); s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
 static int s_tex_made;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; s_tex_made++; return 7; }
 static int s_mesh_live, s_mesh_made, s_mesh_verts; static TGfxMesh s_mesh_next = 100;
@@ -137,18 +162,26 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
     pool[p * 2 + t] = (uint16_t) p; }
   memset(molten, 0, 255); molten[0] = 1;
   return 4; }
+#define FXH_A_MAX 8   /* the 3DS patch cap: the cap tests below run at the tight one */
 #include "%FX%"
 #include "%HEAT%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
-static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; }
-static void lava_flame(float x, float y, float z) {   /* one tagged lava-flame billboard, staged like particle.c */
+static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; s_clk_f += 2; }   /* a 30 Hz frame */
+static void billboard(uint32_t fl, int ts, int type, const float *vel, float x, float y, float z, float h) {   /* one billboard, staged like particle.c */
   TGfxMaterial pm; TGfxVtxDyn q[6]; int i;
   memset(&pm, 0, sizeof pm); pm.key.render = TGFX_RM_ZB_CLD_SURF; pm.key.combine = TGFX_CC_PSEUDOCOLOR_PRIMALPHA;
   pm.prim[0] = 253; pm.prim[1] = 236; pm.prim[2] = 140; pm.prim[3] = 200;
-  pm.key.flags = turok_fx_heat_particle(0x4000u, 946);
-  for (i = 0; i < 6; i++) { q[i].x = x + ((i == 1 || i == 2 || i == 4) ? 20.0f : -20.0f); q[i].y = y + ((i >= 2 && i != 3) ? 20.0f : -20.0f); q[i].z = z; }
+  pm.key.flags = turok_fx_heat_particle(fl, ts, type, vel);
+  for (i = 0; i < 6; i++) { q[i].x = x + ((i == 1 || i == 2 || i == 4) ? h : -h); q[i].y = y + ((i >= 2 && i != 3) ? h : -h); q[i].z = z; }
   turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
+static void lava_flame(float x, float y, float z) { billboard(0x4000u, 946, 151, NULL, x, y, z, 20.0f); }
+static void torch(float x, float y, float z, float h) { billboard(0x408au, 988, 286, NULL, x, y, z, h); }
+static void shot(float x, float y, float z, float vx, float vy, float vz) { const float v[3] = { vx, vy, vz }; billboard(0x24040u, 968, 120, v, x, y, z, 3.0f); }
+/* the staged patch draw's vertex extents and its largest displacement weight */
+static float dv_min(int c) { float m = 1e30f; int i; for (i = 0; i < s_dvn; i++) { const float v = c == 0 ? s_dv[i].x : c == 1 ? s_dv[i].y : s_dv[i].z; if (v < m) m = v; } return m; }
+static float dv_max(int c) { float m = -1e30f; int i; for (i = 0; i < s_dvn; i++) { const float v = c == 0 ? s_dv[i].x : c == 1 ? s_dv[i].y : s_dv[i].z; if (v > m) m = v; } return m; }
+static int dv_wmax(void) { int m = 0, i; for (i = 0; i < s_dvn; i++) if (s_dv[i].rgba[0] > m) m = s_dv[i].rgba[0]; return m; }
 int main(void) {
   int k;
   memset(s_nmtx_stack, 0, sizeof s_nmtx_stack); for (k = 0; k < 4; k++) s_nmtx_stack[0][k * 5] = 1.0f;
@@ -156,13 +189,22 @@ int main(void) {
   memset(s_nmtx_proj, 0, sizeof s_nmtx_proj);
   s_nmtx_proj[0] = 1.0f; s_nmtx_proj[5] = 1.0f; s_nmtx_proj[13] = -100.0f; s_nmtx_proj[11] = 1.0f; s_nmtx_proj[10] = 1.0f; s_nmtx_proj[14] = -2.0f;
   /* ---- the census table ---- */
-  ok(turok_fx_heat_particle(0x4000u, 946) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
-     && turok_fx_heat_particle(0x1004000u, 946) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
-     && turok_fx_heat_particle(0x5008u, 947) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA), "lava flame licks and splats (946, 947) are lava heat sources");
-  ok(turok_fx_heat_particle(0x408au, 988) == TGFX_MF_HEATSRC && turok_fx_heat_particle(0x400bu, 913) == TGFX_MF_HEATSRC,
-     "pillar torches (988, 913) are heat sources, not lava");
-  ok(!turok_fx_heat_particle(0x4002u, 905) && !turok_fx_heat_particle(0x4000u, 947) && !turok_fx_heat_particle(0x25021u, 968),
-     "sparkles, a wrong set, and the (unverified) laser rows are not");
+  { const float v[3] = { 3840.0f, 0.0f, 0.0f };
+    ok(turok_fx_heat_particle(0x4000u, 946, 151, NULL) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
+       && turok_fx_heat_particle(0x1004000u, 946, 144, NULL) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA)
+       && turok_fx_heat_particle(0x5008u, 947, 145, NULL) == (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA), "lava flame licks and splats (946, 947) are lava heat sources");
+    ok(turok_fx_heat_particle(0x408au, 988, 285, NULL) == TGFX_MF_HEATSRC && turok_fx_heat_particle(0x408au, 988, 286, NULL) == TGFX_MF_HEATSRC
+       && turok_fx_heat_particle(0x4000u, 919, 191, NULL) == TGFX_MF_HEATSRC, "torches (285, 286) and fire niches (191) are heat sources, not lava");
+    ok(!turok_fx_heat_particle(0x400bu, 913, 28, NULL) && !turok_fx_heat_particle(0x400bu, 913, 29, NULL),
+       "the walkers' dust (0x400b on 913, types 28/29: the first table's 'torch flame') is NOT heat");
+    ok(!turok_fx_heat_particle(0x4000u, 919, 291, NULL) && !turok_fx_heat_particle(0x4002u, 905, 271, NULL) && !turok_fx_heat_particle(0x4000u, 947, 0, NULL),
+       "the title flames, sparkles and a wrong set are not");
+    memset(s_fx_shot_vel, 0, sizeof s_fx_shot_vel);
+    ok(turok_fx_heat_particle(0x24040u, 968, 120, v) == (TGFX_MF_HEATSRC | TGFX_MF_HEATSHOT) && s_fx_shot_vel[0] == 3840.0f,
+       "an energy shot (LHGUN_PULSE) is a shot heat source and hands its velocity to the gather");
+    ok(turok_fx_heat_particle(0x08044040u, 914, 27, v) == (TGFX_MF_HEATSRC | TGFX_MF_HEATSHOT) && !turok_fx_heat_particle(0x4041u, 916, 27, v),
+       "ENEMY_PLASMA1's bolt is a shot, its FADEOUT muzzle flash is not");
+    ok(!turok_fx_heat_particle(0x4041u, 973, 26, v) && !turok_fx_heat_particle(0x26040u, 921, 116, v), "bullets and rockets are not shots"); }
   /* ---- off == absent ---- */
   g_cfg_fx_heat = 0; frame(); turok_fx_stage_overlays();
   ok(s_logn == 0 && s_tex_made == 0, "fx_heat 0: the overlay point stages nothing, makes nothing");
@@ -189,14 +231,17 @@ int main(void) {
   ok(s_mesh_made > 0 && s_fxh_nck > 0, "a lava emitter: the molten pool's curtains are built");
   { int only0 = 1, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].pool != 0 || s_fxh_ck[i].kind != FXH_CURT) only0 = 0;
     ok(only0, "the damage floor (no lava material) builds nothing"); }
+  ok(s_logn == 2 && !strcmp(s_log, "CD"), "first sight: the pool is built and its strength starts at 0 (patches only)");
+  turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
   ok(s_log[0] == 'C' && s_logn > 2 && strspn(s_log + 1, "M") == (size_t) (s_logn - 2) && s_log[s_logn - 1] == 'D',
-     "a lava emitter over the pool: ONE copy, the volume chunks, then the patches");
+     "a lava emitter over the pool: ONE copy, the volume chunks (fading in), then the patches");
   turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(s_log[0] == 'C' && s_logn > 1 && strspn(s_log + 1, "M") == (size_t) (s_logn - 1),
      "the next frame without the emitter: the volume stays (hysteresis), no patch");
-  for (k = 0; k < 60; k++) turok_fx_end_frame();
+  for (k = 0; k < 60; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }   /* 2 s of game time: hold + fade out */
+  turok_fx_end_frame();
   frame(); turok_fx_stage_overlays();
-  ok(s_logn == 0, "45+ frames without lava emitters: the volume is culled again");
+  ok(s_logn == 0, "held 1 s, faded over 0.5 s of game time: the volume is culled again");
   /* a lava emitter over the damage floor confirms it */
   turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
   { int has1 = 0, i; for (i = 0; i < s_fxh_nck; i++) if (s_fxh_ck[i].pool == 1) has1 = 1;
@@ -204,8 +249,10 @@ int main(void) {
   /* ---- tier 3: the combined mesh set replaces the curtains ---- */
   { int live2 = s_mesh_live;
     g_cfg_fx_heat = 3; turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
+    for (k = 0; k < 10; k++) { turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays(); }   /* faded in */
     { int all = 1, i, p0 = 0, p1 = 0; for (i = 0; i < s_fxh_nck; i++) { if (s_fxh_ck[i].kind != FXH_ALL) all = 0; p0 |= s_fxh_ck[i].pool == 0; p1 |= s_fxh_ck[i].pool == 1; }
       ok(all && s_fxh_nck > 0, "high: the combined (sheets + curtains) set is built");
+      ok(s_mesh_prim[1] == 236 && s_mesh_prim[2] == 214, "high, no fog: the volume's warm grade is the first ship's (236, 214)");
       ok(p0 && !p1, "one pool is built per frame (the cold build is spread)"); }
     turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
     { int i, p1 = 0; for (i = 0; i < s_fxh_nck; i++) p1 |= s_fxh_ck[i].pool == 1; ok(p1, "and the next seen pool the frame after"); }
@@ -217,6 +264,203 @@ int main(void) {
   s_lava_loaded = 0; for (k = 0; k < 32; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }
   turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
   ok(s_fxh_state == 0 && s_fxh_nck == 0 && s_mesh_live == 0, "no collision: the volume is gone and every mesh released");
+  /* ---- the patch shapes (tier 1, nothing else on screen) ---- */
+  g_cfg_fx_heat = 1; s_lava_loaded = 1;
+  { float r, top, bot, wid;
+    s_fxh_plumes = 0; turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 1000.0f, 60.0f); turok_fx_stage_overlays();
+    r = s_fx_src[0].radius; top = dv_max(1) - 100.0f; bot = 100.0f - dv_min(1); wid = dv_max(0) - dv_min(0);
+    ok(!strcmp(s_log, "CD") && s_fxh_plumes == 1, "a torch: one copy, one patch draw (its plume)");
+    ok(top > 2.5f * r && bot > 0.5f * r && bot < r && wid > 1.6f * r,
+       "the plume covers the flame and rises > 2.5 r above it, wider than the flame");
+    { int i, a0 = 1, edge0 = 1; for (i = 0; i < s_dvn; i++) { if (s_dv[i].rgba[3] != 255) a0 = 0;
+        if ((s_dv[i].y > dv_max(1) - 0.5f || s_dv[i].y < dv_min(1) + 0.5f || s_dv[i].x > dv_max(0) - 0.5f || s_dv[i].x < dv_min(0) + 0.5f) && s_dv[i].rgba[0]) edge0 = 0; }
+      ok(a0 && edge0 && dv_wmax() > 200, "opaque, the displacement 0 on the border (no seam) and full inside"); }
+    turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 150.0f, 60.0f); turok_fx_stage_overlays();
+    { const float h = (dv_max(1) - dv_min(1)) / (150.0f - s_fx_src[0].radius);   /* NDC height at the patch's own w */
+      ok(h <= FXH_PLUME_HMAX * 1.01f && h > FXH_PLUME_HMAX * 0.99f, "a near torch: the plume is clamped on screen (no full-screen smear)"); }
+    turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 20000.0f, 60.0f); turok_fx_stage_overlays();
+    ok(s_logn == 0, "a far torch (a speck): no plume, no copy"); }
+  { float ahead, behind;
+    s_fxh_trails = 0; turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, 800.0f, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
+    ahead = dv_max(0); behind = -dv_min(0);
+    ok(!strcmp(s_log, "CD") && s_fxh_trails == 1 && behind > 2.0f * ahead && behind > 150.0f,
+       "a shot crossing the view: one trail, running back along its flight");
+    turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, 30.0f, 0.0f, 0.0f, 3840.0f); turok_fx_stage_overlays();
+    ok(s_logn == 0, "a shot at the muzzle: no trail");
+    turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, 800.0f, 0.0f, 0.0f, 3840.0f); turok_fx_stage_overlays();
+    ok(!strcmp(s_log, "CD") && dv_max(0) - dv_min(0) > 10.0f && dv_max(1) - dv_min(1) > 10.0f, "a shot flying straight away: a round warp around it");
+    turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, 800.0f, 20.0f); shot(0.0f, 100.0f, 800.0f, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
+    ok(s_fx_src_n == 2, "a shot through a flame does not merge with it");
+    s_fxh_trails = 0; turok_fx_end_frame(); frame();
+    for (k = 0; k < 6; k++) shot(-300.0f + 120.0f * k, 100.0f, 800.0f, 3840.0f, 0.0f, 0.0f);
+    turok_fx_stage_overlays();
+    ok(s_dvn == FXH_SHOT_MAX * FXH_A_NV, "six shots appearing at once: FXH_SHOT_MAX trails drawn"); }
+  /* lava keeps its first-ship displacement: its weight scale x the batch's = 0.012 at full weight */
+  turok_fx_end_frame(); frame(); for (k = 0; k < 4; k++) lava_flame(3.0f * k, -180.0f + 5.0f * k, 300.0f); turok_fx_stage_overlays();
+  { const float eff = s_fxh_draw[s_fxh_draw_n - 1].disp[1] * (float) dv_wmax() / 255.0f;
+    ok(eff > 0.0105f && eff < 0.0125f, "lava's own displacement is unchanged (the first ship's 0.012 at full weight)"); }
+  /* ---- the cull range: continuous, and scaled with the render target ---- */
+  { static const int res[4][2] = { { 400, 240 }, { 640, 480 }, { 1280, 1024 }, { 3840, 2160 } };
+    float zc[4]; int r, cont = 1, beyond = 1;
+    for (r = 0; r < 4; r++) {
+      float lo = 300.0f, hi = 1.0e6f; int it, wlast = 0;
+      s_tw = res[r][0]; s_th = res[r][1];
+      for (it = 0; it < 60; it++) {           /* bisect the farthest distance that still builds a plume */
+        const float z = 0.5f * (lo + hi);
+        turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, z, 60.0f); turok_fx_stage_overlays();
+        if (s_logn) { lo = z; wlast = dv_wmax(); } else hi = z;
+      }
+      zc[r] = lo;
+      {   /* the last built plume moves under 0.05 target px: its weight x the batch's displacement in px */
+        const float pxfull = (FXH_A_DISP_R * (float) s_tw > FXH_A_DISP_U * (float) s_th) ? FXH_A_DISP_R * (float) s_tw : FXH_A_DISP_U * (float) s_th;
+        if (wlast > 1) cont = 0;
+        printf("  cull at %4dx%-4d: plume kept to z = %7.0f (h %.4f NDC), last weight %d/255 = %.3f px\n",
+               s_tw, s_th, zc[r], s_fxh_hcull, wlast, (float) wlast / 255.0f * pxfull); }
+      turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, zc[r] * 1.01f, 60.0f); turok_fx_stage_overlays();
+      if (s_logn != 0) beyond = 0;
+    }
+    ok(cont, "no pop: at the cull the last plume built has weight 1/255 (one 8-bit step), every resolution");
+    ok(beyond, "past the cull: no patch and no copy");
+    ok(zc[0] > 4000.0f && zc[0] < 7000.0f, "400x240: the plume of a 60-unit flame is culled at ~5.3k units (0.0588 NDC tall, 7 px)");
+    ok(zc[2] / zc[0] > 3.0f && zc[2] / zc[0] < 4.5f && zc[3] / zc[0] > 7.5f && zc[3] / zc[0] < 10.0f && zc[1] > zc[0],
+       "the range scales with the target: 1280x1024 ~3.6x, 3840x2160 ~8x the 400x240 range");
+    { float lo = 300.0f, hi = 1.0e6f; int it, w1 = 0;   /* trails: the same rule on their half width */
+      s_tw = 400; s_th = 240;
+      for (it = 0; it < 60; it++) { const float z = 0.5f * (lo + hi);
+        turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, z, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
+        if (s_logn) { lo = z; w1 = dv_wmax(); } else hi = z; }
+      ok(w1 <= 1, "a trail too: weight 1/255 at its cull (no pop)"); }
+    s_tw = 400; s_th = 240; }
+  /* ---- the lava patches: the same half-pixel rule on their own ramp ---- */
+  { static const int res[4][2] = { { 400, 240 }, { 640, 480 }, { 1280, 1024 }, { 3840, 2160 } };
+    float zc[4]; int r, cont = 1, beyond = 1, nearsame = 1;
+    for (r = 0; r < 4; r++) {
+      float lo = 100.0f, hi = 1.0e6f; int it, wlast = 0;
+      s_tw = res[r][0]; s_th = res[r][1];
+      for (it = 0; it < 60; it++) {
+        const float z = 0.5f * (lo + hi);
+        turok_fx_end_frame(); frame(); lava_flame(0.0f, 100.0f, z); turok_fx_stage_overlays();
+        if (s_logn) { lo = z; wlast = dv_wmax(); } else hi = z;
+      }
+      zc[r] = lo;
+      { const float pxl = ((FXH_A_DISP_R * (float) s_tw > FXH_A_DISP_U * (float) s_th) ? FXH_A_DISP_R * (float) s_tw : FXH_A_DISP_U * (float) s_th);
+        if (wlast > 1) cont = 0;
+        printf("  lava cull at %4dx%-4d: patch kept to z = %7.0f (h %.5f NDC), last weight %d/255 = %.3f px\n",
+               s_tw, s_th, zc[r], s_fxh_lcull, wlast, (float) wlast / 255.0f * pxl); }
+      turok_fx_end_frame(); frame(); lava_flame(0.0f, 100.0f, zc[r] * 1.01f); turok_fx_stage_overlays();
+      if (s_logn != 0) beyond = 0;
+      /* close range: a patch at full size (>= 6 % of the screen) has the first ship's weight (128 = half the batch) */
+      turok_fx_end_frame(); frame(); lava_flame(0.0f, 100.0f, 300.0f); turok_fx_stage_overlays();
+      { int tmax = 0, q; for (q = 0; q < FXH_A_NL; q++) if (s_fxh_tap[FXH_SH_LAVA][q] > tmax) tmax = s_fxh_tap[FXH_SH_LAVA][q];
+        if (dv_wmax() != (tmax * FXH_LAVA_Q) >> 8) nearsame = 0; }   /* the first ship's (251 x 256 >> 8) at half the scale */
+    }
+    ok(cont, "lava: no pop, the last patch kept has weight 1/255 at every resolution (was a 0.8 px step at 400x240)");
+    ok(beyond, "lava: past its cull no patch and no copy");
+    ok(nearsame, "lava at close range keeps the first ship's weight at every resolution");
+    ok(zc[2] / zc[0] > 2.8f && zc[3] / zc[0] > 6.5f, "lava: the range scales with the target (~3x at 1280x1024, ~7x at 3840x2160)");
+    s_tw = 400; s_th = 240; }
+  /* ---- the volume's fog cut: half a target pixel, and the warm grade fades out before it ---- */
+  { static const int res[4][2] = { { 400, 240 }, { 640, 480 }, { 1280, 1024 }, { 3840, 2160 } };
+    int r, okc = 1;
+    FxhChunk ck; float xr[2], fog[2], fd;
+    memset(&ck, 0, sizeof ck); ck.ctr[2] = 1000.0f; ck.rad = 10.0f; fxh_frustum();
+    for (r = 0; r < 4; r++) {
+      float px;
+      s_tw = res[r][0]; s_th = res[r][1]; s_fxh_res_w = 0; fxh_cull_ranges();
+      px = FXH_AMP * (float) s_th; if (px < 0.21f * FXH_AMP * (float) s_tw) px = 0.21f * FXH_AMP * (float) s_tw;
+      if (s_fxh_vfcull * px < 0.499f || s_fxh_vfcull * px > 0.501f) okc = 0;
+      /* a fog line whose fade at the chunk's nearest w is just under / just over the cut */
+      fog[0] = 0.0f; fog[1] = s_fxh_vfcull * 0.999f; xr[0] = 2.0f; xr[1] = -2.0f;
+      if (fxh_chunk_visible(&ck, fog, xr, &fd)) okc = 0;
+      fog[1] = s_fxh_vfcull * 1.001f;
+      if (!fxh_chunk_visible(&ck, fog, xr, &fd)) okc = 0;
+      printf("  volume fog cut at %4dx%-4d: fade %.4f (full displacement %.1f px)\n", s_tw, s_th, s_fxh_vfcull, px);
+    }
+    ok(okc, "the volume's fog cut is where its full displacement moves half a target pixel, at every resolution");
+    s_tw = 400; s_th = 240; s_fxh_res_w = 0; }
+  /* ---- the emitter gate fades in game time: continuous, the same at any FPS above the tick ---- */
+  { /* an emitter over the pool for 30 fields (0.5 s), none after (held 60, faded over 30: gone at 120), seen again
+     * from 130 to 142; the volume's displacement every frame, at 30 Hz frames (2 fields) and 120 Hz (0.5) */
+    static const int ts[10] = { 0, 8, 30, 90, 100, 110, 120, 136, 146, 200 };
+    float dmax_step[2] = { 0, 0 }, at[2][10]; int run, okt = 1;
+    g_cfg_fx_heat = 2; s_lava_loaded = 1;
+    for (run = 0; run < 2; run++) {
+      const int sub = run ? 4 : 1;   /* render frames per 30 Hz tick */
+      float prev = 0.0f; int fr, q;
+      s_sig += 10; for (k = 0; k < 40; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }   /* a fresh level */
+      s_fxh_clk_ok = 0;
+      for (fr = 0; fr <= 101 * sub; fr++) {
+        const float t = (float) fr * 2.0f / (float) sub;       /* game time, fields */
+        float d = 0.0f; int i2;
+        turok_fx_end_frame(); s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0;
+        s_clk_f = 1000u + 2u * (uint32_t) (fr / sub); s_clk_s = 2.0f * (float) (fr % sub) / (float) sub;   /* ticks + the render part */
+        if (t < 30.0f || (t >= 130.0f && t < 142.0f)) lava_flame(0.0f, -180.0f, 1500.0f);
+        turok_fx_stage_overlays();
+        for (i2 = 0; i2 < s_fxh_draw_n; i2++) if (s_fxh_draw[i2].disp[0] > d) d = s_fxh_draw[i2].disp[0];
+        if (fabsf(d - prev) > dmax_step[run]) dmax_step[run] = fabsf(d - prev);
+        prev = d;
+        for (q = 0; q < 10; q++) if (fr == ts[q] * sub / 2) at[run][q] = d;
+      }
+    }
+    for (k = 0; k < 10; k++) if (fabsf(at[0][k] - at[1][k]) > FXH_AMP * 2.0f / FXH_FADE_IN + 1e-5f) okt = 0;
+    printf("  gate fade: largest per-frame step %.5f (30 Hz) / %.5f (120 Hz) of full %.3f\n  at fields", dmax_step[0], dmax_step[1], FXH_AMP);
+    for (k = 0; k < 10; k++) printf(" %d:%.4f/%.4f", ts[k], at[0][k], at[1][k]);
+    printf("\n");
+    ok(dmax_step[0] <= FXH_AMP * 2.0f / FXH_FADE_IN + 1e-5f && dmax_step[1] <= FXH_AMP * 0.5f / FXH_FADE_IN + 1e-5f,
+       "the gate fades in and out continuously (per frame at most dt / FADE_IN of full, 30 Hz and 120 Hz frames)");
+    ok(okt, "the fades follow game time: 30 and 120 frames a second agree within one 30 Hz frame of fade");
+    ok(at[0][0] < FXH_AMP * 0.2f && at[0][2] > 0.99f * FXH_AMP && at[0][3] > 0.9f * FXH_AMP && at[0][4] < at[0][3] && at[0][5] < at[0][4]
+       && at[0][6] < 1e-6f && at[0][7] > 0.0f && at[0][7] < 0.5f * FXH_AMP && at[0][8] > at[0][7] && at[0][9] > 0.99f * FXH_AMP,
+       "starts near 0, full while held, falls after the hold, gone at hold + fade, back up from 0 when seen again (held again)"); }
+  /* ---- the laser's near ramp: 0 at FXH_SHOT_NEAR, full from twice it ---- */
+  { int z, wprev = 0, jump = 0, w130 = 0, w250 = 0; g_cfg_fx_heat = 1;
+    for (z = 100; z <= 300; z += 2) {
+      int wv;
+      turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, (float) z, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
+      wv = s_logn ? dv_wmax() : 0;
+      if (wv - wprev > 8) jump = 1;            /* 2 units of distance move the weight by at most ~4/255 */
+      if (z == 130) w130 = wv;
+      if (z == 250) w250 = wv;
+      wprev = wv;
+    }
+    printf("  laser near ramp: weight %d/255 at 130 units, %d/255 at 250\n", w130, w250);
+    ok(!jump && w130 > 0 && w130 < 40 && w250 > 200, "the laser trail grows in from 0 at 120 units (no pop at the near cut)"); }
+  /* ---- the patch cap: nothing drops at strength ---- */
+  { /* 20 torches, 10 walking toward the eye and 10 away, crossing; 6 more appear near the eye at frame 40;
+     * per torch its drawn weight (its candidate's strength x full weight) frame to frame */
+    float wprev[26], maxjump = 0.0f; int fr, t, maxdrawn = 0, okj = 1;
+    g_cfg_fx_heat = 1; s_fxh_tk_soft = 0; s_fxh_ntk = 0; s_tw = 400; s_th = 240; s_fxh_res_w = 0; s_fxh_capfades = 0;
+    for (t = 0; t < 26; t++) wprev[t] = -1.0f;
+    for (fr = 0; fr < 120; fr++) {
+      int nd, c2;
+      turok_fx_end_frame(); frame();
+      for (t = 0; t < 26; t++) {
+        float z;
+        if (t >= 20 && fr < 40) continue;
+        z = t < 10 ? 2400.0f - 12.0f * (float) fr - 60.0f * (float) t : (t < 20 ? 900.0f + 12.0f * (float) fr + 60.0f * (float) (t - 10) : 700.0f + 40.0f * (float) (t - 20));
+        torch(-1000.0f + 100.0f * (float) t, 100.0f, z, 30.0f);
+      }
+      turok_fx_stage_overlays();
+      nd = s_dvn / FXH_A_NV; if (!s_logn) nd = 0;
+      if (nd > maxdrawn) maxdrawn = nd;
+      for (t = 0; t < 26; t++) {   /* the torch's candidate: the one at its x */
+        float w = -1.0f;
+        for (c2 = 0; c2 < s_fxh_ntk; c2++)
+          if (fabsf(s_fxh_tk[c2].pos[0] - (-1000.0f + 100.0f * (float) t)) < 1.0f)
+            w = s_fxh_tklev[c2] * (float) s_fxh_tk[c2].amp8 / 256.0f;
+        if (w >= 0.0f && wprev[t] >= 0.0f) {
+          const float jmp = fabsf(w - wprev[t]);
+          /* allowed per 30 Hz frame: the fade (2 / FXH_FADE_CAP) plus the size ramp's own change */
+          if (jmp > maxjump) maxjump = jmp;
+          if (jmp > 2.0f / FXH_FADE_CAP + 0.05f) okj = 0;
+        }
+        wprev[t] = w;
+      }
+    }
+    printf("  patch cap: at most %d drawn (cap %d), the largest per-frame change of a torch's weight %.3f of full\n", maxdrawn, FXH_A_MAX, maxjump);
+    ok(maxdrawn <= FXH_A_MAX, "the cap holds: never more than FXH_A_MAX patches");
+    ok(okj, "crossing the cap and newcomers in a full cap: every weight changes by at most one fade step a frame");
+    ok(s_fxh_capfades > 20, "(the cap was crossed: patches faded out past it instead of dropping)"); }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");
