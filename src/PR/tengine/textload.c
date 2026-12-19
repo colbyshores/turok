@@ -516,6 +516,12 @@ static uint64_t turokNativeTexelHash(const BYTE key[8], const uint32_t *texels, 
 	return h;
 }
 
+/* The decode's texels: a fixed buffer, not a malloc per texture miss (the per-use-allocation class of the texture packs'
+ * read pool, port/src/common/08_hdtex.inc). Every texture of the retail cart is <= 4096 texels (64x64; the baked pack's
+ * 2371 identities); a larger one, if a cart had it, takes the old malloc. Main thread only, not re-entered. */
+#define TUROK_DECODE_TEXELS 4096
+static uint32_t s_turokDecodeTexels[TUROK_DECODE_TEXELS];
+
 static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, int nPalette, const void *setId)
 {
 	CIndexedSet			isBitmaps, isPalettes;
@@ -617,7 +623,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	  }
 #endif
 	}
-	rgba = (BYTE*) malloc((size_t) n * 4);
+	rgba = n <= TUROK_DECODE_TEXELS ? (BYTE*) s_turokDecodeTexels : (BYTE*) malloc((size_t) n * 4);
 	if (!rgba)
 	{
 		CIndexedSet__Destruct(&isPalettes);
@@ -627,7 +633,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	/* Every case below writes all n texels (the default frees and returns), so the buffer is not zeroed. */
 	if (!turokNativeDecodeTexels(pFormat->m_Format, pBitmap, pPalette, (int) (nPaletteBytes / 2u), n, (uint32_t *) rgba))
 	{
-		free(rgba);
+		if (rgba != (BYTE*) s_turokDecodeTexels) free(rgba);
 		CIndexedSet__Destruct(&isPalettes);
 		CIndexedSet__Destruct(&isBitmaps);
 		return;
@@ -680,7 +686,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	g_tgfx_tex_evictable = 1;	/* CTextureLoader__LoadTexture re-creates on every use */
 	g_turok_native_tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
 
-	free(rgba);
+	if (rgba != (BYTE*) s_turokDecodeTexels) free(rgba);
 	CIndexedSet__Destruct(&isPalettes);
 	CIndexedSet__Destruct(&isBitmaps);
 }
