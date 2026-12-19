@@ -122,8 +122,8 @@ Then play:
 |---|---|---|
 | 1 prerequisites | `tools/setup.py --for <target>` | stops and prints the fix |
 | 2 HD source | `tools/hd/fetch_iddqd.sh` finds and SHA-256-checks `iddqd.zip` | "N64 textures only", the build goes on |
-| 3 voice pack | `voicepack/voices.pak` from your ROM (`tools/release_voicepack.sh`); the 3DS DSP plays sound from it | the 3DS mixes in software (slower on Old 3DS) |
-| 4 texture packs | `build_packs/n64_textures.pak` (about a minute) and `build_packs/hd_textures.pak` (long the first time, cached in `~/.cache/turok_hd`) | textures decode at run time / N64 textures only |
+| 3 voice pack | `voicepack/voices.pak` from your ROM (`tools/release_voicepack.sh`, a few minutes: it builds a headless host binary to read the sound banks); the 3DS DSP plays sound from it | the 3DS mixes in software (slower on Old 3DS) |
+| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes) and `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`) | textures decode at run time / N64 textures only |
 | 5 PC | `tools/build_port.sh` into `build_pc/`, with the packs and a link to the ROM beside it | |
 | 6 3DS | `make -f Makefile.3ds`, then `build_3ds/sdcard/3ds/turok/` with the `.3dsx`, ROM, voice pack and packs; or the CIA for `release` | |
 
@@ -163,7 +163,8 @@ beside the binary.
 Useful environment variables for the PC binary: `TUROK_ROM` (ROM path; default: beside the binary, then the
 current directory), `TUROK_CFG` (settings file), `TUROK_WARP=<level>` (start in a level), `TUROK_FPS`
 (present cap, 0 = v-sync), `TUROK_TICK_FPS` (logic rate, keep 30), `TUROK_MAX_FRAMES=<n>` (exit after n frames),
-`TUROK_CAPTURE_FRAME=<n> TUROK_CAPTURE_PATH=x.png` (save rendered frame n as a PNG and exit).
+`TUROK_CAPTURE_FRAME=<n> TUROK_CAPTURE_PATH=x.png` (save rendered frame n as a PNG and exit; use a `GFX=egl`
+build for captures, the windowed build's capture can come out black).
 
 ## 3DS: build
 
@@ -251,9 +252,9 @@ The script accepts only the release the texture map (`tools/hd/hd_map.tsv`) was 
 If ModDB later serves a different file, the script says so and the build continues with N64 textures
 (`TUROK_HD_ALLOW_UNVERIFIED=1` tries it anyway; textures may land on the wrong surfaces).
 
-The first conversion encodes every HD texture with `tex3ds -q high` and takes a long time (see
-`run-data`/the report for the measured figure on a 16-core machine); results are cached by content in
-`~/.cache/turok_hd` (`TUROK_HD_CACHE` to move it), and a rebuild takes about half a minute.
+The first conversion encodes about 525 HD textures with `tex3ds -q high` on every core: it took 23 minutes on a
+16-core Linux machine that was also busy with other work. The results are cached by content in
+`~/.cache/turok_hd` (`TUROK_HD_CACHE` to move it), so later builds only repack them.
 
 ## Configuration reference
 
