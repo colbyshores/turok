@@ -1172,6 +1172,10 @@ void CScene__SetupRealTimeLight(CScene *pThis)
 		thelight.l[0].l.colc[i] = thelight.l[0].l.col[i] = pThis->m_LevelInfo.m_DirectionalLight[i];
 		thelight.l[0].l.dir[i] = pThis->m_LevelInfo.m_Direction[i];
 	}
+#ifdef PLATFORM_PORT
+	/* fx_sunlight (turok_fx.h seam 5): the record is render-only; no-op unless this level was latched on */
+	turok_sunlight_actor(thelight.a.l.col, thelight.a.l.colc, thelight.l[0].l.col, thelight.l[0].l.colc);
+#endif
 
 	vDir.x = pThis->m_LevelInfo.m_Direction[0];
 	vDir.y = pThis->m_LevelInfo.m_Direction[1];
@@ -1219,6 +1223,12 @@ void CScene__LevelInfoReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	else
 		microcode_version = MICROCODE_HIGH_PRECISION;
 
+
+#ifdef PLATFORM_PORT
+	/* fx_sunlight: latch the step for this level from its own light (the census came with the collision) */
+	turok_sunlight_level(pThis->m_nLevel, pThis->m_LevelInfo.m_AmbientLight, pThis->m_LevelInfo.m_DirectionalLight,
+	                     pThis->m_LevelInfo.m_Direction);
+#endif
 
 	// set up real-time light
 	CScene__SetupRealTimeLight(pThis) ;
@@ -1423,11 +1433,50 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__Destruct(&usBlocks);
 }
 
+#ifdef PLATFORM_PORT
+/* fx_sunlight (turok_fx.h seam 5): how many of this level's regions are in the sun (REGFLAG_SUN, the flag that
+ * shows the sun disc). GetDataPtr, not GetData: reading for the renderer must not age the block or move it in the
+ * cache's LRU list (game state). */
+static void CScene__SunlightCensus(CScene *pThis)
+{
+	CIndexedSet		isCollision;
+	CUnindexedSet	usAttributes, usRegions;
+	CROMRegionSet	*regionSets;
+	CGameRegion		*regions;
+	int				nSets, nRegions, cRegion, nSun = 0;
+
+	if (!pThis->m_pceCollision || !CCacheEntry__GetDataPtr(pThis->m_pceCollision))
+	{
+		turok_sunlight_regions(0, 0);
+		return;
+	}
+	CIndexedSet__ConstructFromRawData(&isCollision, CCacheEntry__GetDataPtr(pThis->m_pceCollision), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usAttributes,
+													CIndexedSet__GetBlock(&isCollision, CART_COLLISION_usRegionAttributes), FALSE);
+	CUnindexedSet__ConstructFromRawData(&usRegions, CIndexedSet__GetBlock(&isCollision, CART_COLLISION_usRegions), FALSE);
+	nSets = CUnindexedSet__GetBlockCount(&usAttributes);
+	regionSets = (CROMRegionSet*) CUnindexedSet__GetBasePtr(&usAttributes);
+	nRegions = CUnindexedSet__GetBlockCount(&usRegions);
+	regions = (CGameRegion*) CUnindexedSet__GetBasePtr(&usRegions);
+	for (cRegion = 0; cRegion < nRegions; cRegion++)
+		if (regions[cRegion].m_nRegionSet < nSets && (regionSets[regions[cRegion].m_nRegionSet].m_dwFlags & REGFLAG_SUN))
+			nSun++;
+	turok_sunlight_regions(nSun, nRegions);
+	CIndexedSet__Destruct(&isCollision);
+	CUnindexedSet__Destruct(&usAttributes);
+	CUnindexedSet__Destruct(&usRegions);
+}
+#endif
+
 void CScene__CollisionReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
 	CIndexedSet		isLevel;
 	ROMAddress		*rpInstancesAddress;
 	DWORD 			instancesSize;
+
+#ifdef PLATFORM_PORT
+	CScene__SunlightCensus(pThis);
+#endif
 
 	CIndexedSet__ConstructFromRawData(&isLevel,
 												 CCacheEntry__GetData(pThis->m_pceLevelIndex),

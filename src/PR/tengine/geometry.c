@@ -15,6 +15,7 @@
 
 #ifdef PLATFORM_PORT
 #include "turok_gfx.h"      /* GBI-free HAL (S1: native section meshes) */
+#include "turok_fx.h"       /* fx_sunlight: the render copy of a PRELIT section */
 extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern int   atoi(const char *);
@@ -2932,6 +2933,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	Vtx				*vertices, *newVertices, *pVert, *boundsVertices;
 	BYTE				*inBytes, *pOutPlace;
 #ifdef PLATFORM_PORT
+	const void		*pSunVerts;
 #endif
 	int				cBlock, cSize;
 	BOOL				boundsCheck;
@@ -3330,6 +3332,9 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					}
 #endif
 
+#ifdef PLATFORM_PORT
+					pSunVerts = NULL;
+#endif
 					// light vertices
 					if (		(pbNewGameSection->m_dwMatFlags & MATERIAL_PRELIT)
 							&& !(GetApp()->m_dwCheatFlags & CHEATFLAG_PURDYCOLORS) )
@@ -3368,6 +3373,13 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 								break;
 						}
 
+#ifdef PLATFORM_PORT
+						/* fx_sunlight: the mesh's colours from the level's re-baked curve, taken from a render copy
+						 * while the normals are still there; the cached section keeps the game's bake below. Morph
+						 * nodes (nParts >= 3) re-upload the game's colours each frame, so they stay stock. */
+						if (nParts < 3)
+							pSunVerts = turok_sunlight_section(newVertices, nVertices, dir);
+#endif
 						for (cVertex=0; cVertex<nVertices; cVertex++)
 						{
 							pVert = &newVertices[cVertex];
@@ -3418,7 +3430,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						hashSalt = (uint64_t)(uintptr_t) newVertices * 0x9E3779B97F4A7C15ULL;
 					tgfx_owner_begin(*ppceTarget);
 					pbNewGameSection->m_tgfxMesh =
-						(DWORD) turokNativeBuildSectionMesh(facets, nFacets, newVertices, nVertices,
+						(DWORD) turokNativeBuildSectionMesh(facets, nFacets,
+						                                     pSunVerts ? (Vtx*) pSunVerts : newVertices, nVertices,
 						                                     hashSalt);
 					tgfx_owner_end();
 				}

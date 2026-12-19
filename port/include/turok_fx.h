@@ -18,6 +18,9 @@
  *   4. The overlay point: turok_fx_stage_overlays(), called once per frame after the world, particles and
  *      fx and before the weapon's depth reset. Every overlay draw is staged there as an ordinary dynamic
  *      draw, so it replays in stream order and the right eye resubmits it like any other draw.
+ *   5. Per-level render-side lighting (port/src/common/09_sunlight.inc): latched once per level load from the
+ *      level's own light and sun data; adjusts only render copies (a section's mesh vertices, the actor
+ *      light record), never the cached level data. Zero per-frame work.
  *
  * Plain C types only (included by the game and by both backends, like turok_gfx.h).
  */
@@ -35,6 +38,7 @@ extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
+extern int g_cfg_fx_sunlight;  /* 0 stock N64 lighting, 1..TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
 extern int g_cfg_fx_rays_force; /* DEV (turok.dev.cfg): streaks at the screen centre, full opacity (cost arm) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
 
@@ -100,6 +104,26 @@ int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, neares
 
 /* ---- seam 4: the overlay point (game hook after CFxSystem__Draw) ---- */
 void turok_fx_stage_overlays(void);
+
+/* ---- seam 5: per-level render-side lighting (common/09_sunlight.inc) ---- */
+#define TURFX_SUNLIGHT_MAX 3
+/* A level counts as sunlit when at least 1 in TURFX_SUNLIGHT_SUN_SHARE of its collision regions carries the flag
+ * that shows the sun disc (REGFLAG_SUN). Interiors, caves and night levels have none or a handful. */
+#define TURFX_SUNLIGHT_SUN_SHARE 10
+int  turok_sunlight_is_sunlit(int sun_regions, int regions);
+/* CScene__CollisionReceived: the level's region census (read through GetDataPtr: no cache age, no LRU move). */
+void turok_sunlight_regions(int sun_regions, int regions);
+/* CScene__LevelInfoReceived, before the real-time light is set up: latch fx_sunlight for this level. The step
+ * read here holds until a different level loads, so every section of one level is baked with one curve. */
+void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3]);
+/* CScene__SetupRealTimeLight: scale the actor light record (col and colc of the ambient and the directional
+ * light) for the latched step. No-op while inactive. */
+void turok_sunlight_actor(uint8_t amb[3], uint8_t ambc[3], uint8_t dcol[3], uint8_t dcolc[3]);
+/* CGeometry__Decompress, a PRELIT section, BEFORE the game bakes its colours over the normals: a render copy of
+ * the vertices (16-byte N64 Vtx) coloured with the latched curve, or NULL (inactive: draw the game's own).
+ * The copy is valid until the next call. `dir` = the game's own bake direction for this block. */
+const void *turok_sunlight_section(const void *vtx, int nv, const int dir[3]);
+int  turok_sunlight_active(void);   /* the latched state: 1 = this level's world and actors are re-baked */
 
 #ifdef __cplusplus
 }
