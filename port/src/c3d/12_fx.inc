@@ -192,14 +192,19 @@ static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
         return;
     }
     if (s_upl_fx_on) c3d_fx_upload(0, NULL);
-    if (s_fx_u2) { C3D_TexBind(2, NULL); s_fx_u2 = 0; }   /* a bound unit is sampled by every fragment after it */
+    /* A unit with a texture bound is sampled by every fragment after it: leave a small one. Never NULL on units 1
+     * and 2: the vendored citro3d's C3D_TexBind reads the texture's type there (lib/citro3d/source/texture.c,
+     * `unitId > 0 && C3D_TexGetType(tex)`), so a NULL is a read of address 12: a data abort on the console (Mandarine
+     * reads 0 and carries on; it logged one "unmapped Read32 @ 0x0000000C" per frame from this line, effects on or
+     * off, because the list begin marks unit 2 unknown). Unit 2 held a white texture before the effects used it
+     * (gfx_citro3d.cpp setupPipeline, sWhiteTex), so white is also the state the rest of the frame had. */
+    if ((s_fx_u2 || s_fx_u1_sky) && !s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
+        memset(s_fx_white.data, 0xFF, s_fx_white.size);
+        GSPGPU_FlushDataCache(s_fx_white.data, s_fx_white.size);
+        s_fx_white_ok = 1;
+    }
+    if (s_fx_u2) { if (s_fx_white_ok) C3D_TexBind(2, &s_fx_white); s_fx_u2 = 0; }
     if (s_fx_u1_sky) {
-        /* A unit with a texture bound is sampled by every fragment after it: leave a small one. */
-        if (!s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
-            memset(s_fx_white.data, 0xFF, s_fx_white.size);
-            GSPGPU_FlushDataCache(s_fx_white.data, s_fx_white.size);
-            s_fx_white_ok = 1;
-        }
         if (s_fx_white_ok) { C3D_TexBind(1, &s_fx_white); s_fx_u1 = &s_fx_white; }
         s_fx_u1_sky = 0;
     }
