@@ -2955,6 +2955,10 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		CScene__DrawEnvironment(pThis, ppDLP);
 		HWI_ZONE_END(env);
 #ifdef PLATFORM_PORT
+		if (g_cfg_fx_grass)
+			turok_fx_stage_grass();	/* shell grass over the ground just drawn, before actors and water (turok_fx.h) */
+#endif
+#ifdef PLATFORM_PORT
 		/* SIMGATE: static-instance events fire on logic ticks only. With frame_increment 0 the
 		 * constant-rate flag is false, but the every-frame events still fired on render-only frames. */
 		if (g_turok_logic_tick)

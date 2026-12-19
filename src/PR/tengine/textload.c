@@ -13,6 +13,7 @@
 #include "turok_env.h"
 #ifdef PLATFORM_PORT
 #include "turok_hdtex.h"
+#include "turok_fx.h"
 #endif
 
 
@@ -788,6 +789,8 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		turokNativeDecodeTexture(&isTextureSet, nBitmap, nPalette, (const void *)pThis->m_rpTextureSet);
 		HWI_ZONE_END(texdec);
 		tgfx_owner_end();
+		if (g_cfg_fx_grass)		/* fx_grass: is the published texture a grass ground (turok_fx.h seam 7) */
+			turok_fx_grass_tex_note(g_turok_native_tex, (const void *)pThis->m_rpTextureSet, nBitmap);
 #endif
 
 		/* ★ P5 (TUROK_GBI_DL) — everything below is the RDP TEXTURE-UPLOAD half of this call and it is
