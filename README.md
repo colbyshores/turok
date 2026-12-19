@@ -299,15 +299,19 @@ The first conversion encodes about 525 HD textures with `tex3ds -q high` on ever
 ## Ground detail mask pack
 
 The ground detail effect (`fx_ground`, options > effects) works without any pack. The optional `grass_masks.pak`
-refines it: no blades poke through slabs, plates or leaves lying on the grass, the grass feathers out toward dirt and
-stone instead of stopping at a straight triangle edge, and under water the grass thins at the water you SEE (the
-collision's water height is often a few units lower, sometimes absent).
+refines it: no blades poke through anything lying on the grass (slabs, key floors and other devices, rocks, steps,
+basin floors), the grass feathers out toward dirt and stone instead of stopping at a straight triangle edge, and
+under water the grass thins at the water you SEE, texel by texel at the rippled surface's own height (the
+collision's water height is often a few units lower, sometimes absent). Pickups never clear the grass under them
+(they are collected), and arches and overhangs leave the grass under them.
 
 `tools/build.sh` makes it from your ROM (stage 4; `GROUND=0` skips it): a headless host build loads every level of
-the cartridge and draws every grid section of it, every static and simple instance, whatever the camera would see
+the cartridge and draws every grid section of it, every static and simple instance, whatever the camera would see,
+then every level object (doors, key floors, platforms) still in its placed pose
 (`tools/ground/make_ground_pack.sh`, `port/host/grass_bake.c`). It needs the i386 EGL/GBM libraries the headless
 runs use; about two minutes, and cached until the ROM or the bake changes. The result is the same file every time
-(about 1.8 MB for the retail v1.2 ROM: masks are kept only where they are not plain grass). Without it, or with a
+(about 2.7 MB for the retail v1.2 ROM: masks are kept only where they are not plain grass; 128 x 128 over the
+900-unit floors, 64 x 64 elsewhere). Without it, or with a
 pack baked from another ROM (the pack records the cartridge it came from and the game refuses a mismatch), the
 ground detail simply draws without masks.
 
@@ -340,7 +344,7 @@ written there. A missing key takes the default below.
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
 | `fx_sunlight` | `0` | `0` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
-| `fx_ground` | `0` | `0` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off flat objects and visible water. |
+| `fx_ground` | `0` | `0` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + water,
 rays 1, heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "scene" with the ripple

@@ -23,14 +23,32 @@ extern "C" {
 int  turok_grassbake_on(void);                /* TUROK_GRASS_BAKE is set (read once) */
 int  turok_grassbake_touring(void);           /* the tour is running: the culls step aside */
 
-/* scene.c, the environment pass: the grid section to draw in full this frame (0..ngrids-1), or -1 = draw as usual
- * (not baking, or the level is still settling). Ends the process when the tour is done. */
+/* scene.c, the environment pass: the grid section to draw in full this frame (0..ngrids-1), -1 = draw as usual
+ * (not baking, or the level is still settling), or TUROK_GRASSBAKE_OBJECTS once every grid is done: the level's
+ * objects are drawn (below). Ends the process when the tour is done. */
+#define TUROK_GRASSBAKE_OBJECTS (-2)
 int  turok_grassbake_tour_grid(int ngrids, int level);
+/* scene.c, the object phase: for each level object (an animated instance; not the player), 1 = draw it still now
+ * (romstruc.c CGameObjectInstance__DrawStillBake), then report whether it drew; after the loop, the frame's report
+ * (the phase ends when every object drew, or at a frame cap). Only a device's opaque draws become solids: an actor
+ * or a pickup moves or goes, so it never reaches a mask. */
+int  turok_grassbake_object(int index, int type, int device, const float pos[3]);
+void turok_grassbake_object_drawn(int index, int drawn);
+void turok_grassbake_objects_report(void);
 /* scene.c: after drawing grid `grid`, its static instances and how many of them had their geometry this frame */
 void turok_grassbake_tour_report(int grid, int nstatic, int ndrawn);
-/* scene.c: 1 around the tour's own static-instance draws, 0 after: only those are recorded (an actor, a particle or
- * anything the game logic moves never reaches a mask, so the bake does not depend on what the level's AI does) */
+/* scene.c: 1 around the tour's own static-instance draws, 2 around its simple instances, 0 after: only the tour's
+ * own draws are recorded (an actor, a particle or anything the game logic moves never reaches a mask, so the bake
+ * does not depend on what the level's AI does) */
 void turok_grassbake_static(int on);
+/* scene.c: the type (AI_OBJECT_*) of the simple instance the tour draws next: a pickup is never a solid (it goes) */
+void turok_grassbake_simple(int type);
+/* scene.c: the active flags (CInstanceHdr m_bActiveFlags) of the instance the tour draws next: it draws only while
+ * the player's region set's flags meet them (CScene__IsActive), so the bake pairs grass only with water, solids and
+ * ground that some region shows together with it */
+void turok_grassbake_active(int flags);
+/* sun.c: the active-flag values of the level's region sets (seen[v] = 1); the region count, -1 without collision */
+int  turok_fx_game_region_active_flags(unsigned char seen[256]);
 
 /* the ground detail module (common/09_fxgrass.inc), all render side: */
 void turok_grassbake_level(int level);        /* the level being loaded (the cart level index) */

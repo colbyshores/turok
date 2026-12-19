@@ -4919,6 +4919,16 @@ static BOOL CGameObjectInstance__DrawStill(CGameObjectInstance *pThis, Gfx **ppD
 	return drawn;
 }
 
+#include "turok_grassbake.h"
+#ifdef TUROK_GRASSBAKE_HOST
+/* The ground-detail mask bake's object phase (scene.c CScene__GrassBakeTour, host developer builds only): a level
+ * object drawn still in its placed pose, game state untouched, as a far still actor is. */
+BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
+{
+	return CGameObjectInstance__DrawStill(pThis, ppDLP, pceTextureSetsIndex);
+}
+#endif
+
 /* Once per frame, before CScene__DrawInstances' loop: TRUE when far still actors are drawn this frame. */
 BOOL CGameObjectInstance__FarStillBegin(void)
 {

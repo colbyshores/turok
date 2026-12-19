@@ -613,7 +613,8 @@ typedef struct {
     uint8_t  tint[3];            /* the ground combiner's colour for the identity's mean texel, white shade */
     uint8_t  shade;              /* the combiner reads the shade colour: the blades take the vertex colour */
     float    scale;              /* object -> world length (the chunk radius in world units) */
-    TGfxTex  mask;               /* the baked mask (grass_masks.pak), TGFX_NULL without */
+    TGfxTex  mask;               /* the baked mask (grass_masks.pak), TGFX_NULL without (or released while idle) */
+    uint32_t gm_ent;             /* its pack entry (offset in the level blob + 1), 0 = none: a released mask is remade */
     float    ntile[2], wy;       /* the integer noise tiles the s, t rows dropped, and the water height: the eye's row */
     float    mrow[4];            /* its texcoord from the noise position: (k, u bias, v bias, 0) */
 } FxgInst;
@@ -698,24 +699,32 @@ static int fxg_world_box(TGfxMesh grass, const float *M, float wmn[3], float wmx
  * Made at build time by tools/ground/make_ground_pack.sh from the user's own ROM (a tour of every level by the host
  * build: port/host/grass_bake.c; never committed). One entry per grass instance whose mask is not all grass, plus
  * every instance with visible water, keyed by the cart level and the instance's world box minimum:
- *   - a 64 x 64 density mask over its world xz square: 0 under thin static objects and other ground lying on the grass
- *     (poke-through), feathered with noise toward ground that is not grass (no straight material cut), 255 else;
+ *   - a 64 x 64 density mask over its world xz square (128 x 128 over the jungle's 900-unit floors: a texel stays
+ *     5.6-7.5 units): 0 where a solid (a static or simple instance's opaque draw, or a device the level places: key
+ *     floors, slabs, rocks, steps, gates) has a surface within the blades' reach over the grass, or where other ground
+ *     lies on it (poke-through), feathered with noise toward ground that is not grass (no straight material cut),
+ *     255 else;
  *   - the VISIBLE water surface over it (the water-surface draws, not the collision's region value).
  * Format, little endian:
- *   header (32)  "TUROKGM2", u32 version 1, u32 cart id (CRC-32 of the cart's texture-set index, turokHdCartId),
- *                u32 levels, u32 largest level blob, u32 CRC-32 of the level table, u32 file size
+ *   header (32)  "TUROKGM2", u32 version (2; 1 = 64 x 64 masks only, read too), u32 cart id (CRC-32 of the cart's
+ *                texture-set index, turokHdCartId), u32 levels, u32 largest level blob, u32 CRC-32 of the level table,
+ *                u32 file size
  *   table        levels x { u32 level, offset, size, entries, CRC-32 of the blob }, ascending level
  *   level blob   entries x { f32 min x, y, z, water y, x0, z0, size; u32 flags (1 water y valid, 2 mask, 4 no water
- *                plane: neither the visible nor the collision's: the water is in the mask texel by texel), u32 mask
- *                offset in the blob }, then the masks: 16 bytes of 2-bit tile codes (8 x 8 tiles of 8 x 8 texels,
- *                row-major, four codes a byte, low bits first: 0 all 255, 1 all 0, 2 stored), then 64 bytes per stored
- *                tile in code order.
+ *                plane: neither the visible nor the collision's: the water is in the mask texel by texel, 8 the mask is
+ *                128 x 128), u32 mask offset in the blob }, then the masks: (W / 8)^2 2-bit tile codes (tiles of 8 x 8
+ *                texels, row-major, four codes a byte, low bits first: 0 all 255, 1 all 0, 2 stored; 16 bytes at W 64,
+ *                64 at 128), then 64 bytes per stored tile in code order.
  * Run time: the level table and ONE read buffer the size of the largest level blob are one allocation, made when the
  * pack is first needed; a level's blob is read into it when the level loads (one read per level load, CRC-checked: a
  * short or corrupt read = no masks in that level, the look without the pack); a mask is decoded into a static buffer
- * and made into a texture at its instance's first sight. Nothing per frame, nothing allocated per read or per mask.
- * A pack built from another cart is refused. */
+ * and made into a texture at its instance's first sight, and released when its instance has not been drawn for
+ * FXG_MASK_IDLE frames (made again at its next sight), so the masks alive are the ones of the ground recently in
+ * view. Nothing allocated per read or per mask; per frame, one instance's idle test. A pack built from another cart
+ * is refused. */
 #define FXG_MASK_W     64
+#define FXG_MASK_MAX   128
+#define FXG_MASK_IDLE  600u               /* frames unseen before an instance's mask texture is released */
 #define FXG_GM_HDR     32u
 #define FXG_GM_LEV     20u
 #define FXG_GM_ENT     36u
@@ -754,7 +763,8 @@ static void fxg_gm_open(void)
     if (!turokFindDataFile("grass_masks.pak", path, sizeof path)) return;
     s_gm_fp = fopen(path, "rb");
     if (!s_gm_fp) return;
-    if (fread(h, 1, sizeof h, s_gm_fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0 || fxg_rd32(h + 8) != 1u) goto bad;
+    if (fread(h, 1, sizeof h, s_gm_fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0
+        || (fxg_rd32(h + 8) != 1u && fxg_rd32(h + 8) != 2u)) goto bad;
     if (fxg_rd32(h + 12) != cart) { fxg_gm_log("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
     n = fxg_rd32(h + 16); maxblob = fxg_rd32(h + 20);
     if (n == 0 || n > 256 || maxblob == 0 || maxblob > (4u << 20)) goto bad;
@@ -810,42 +820,87 @@ static const uint8_t *fxg_gm_find(const float wmn[3])
     }
     return NULL;
 }
+#if TUROK_DEV
+/* The pack's per-instance census (developer builds, the [fxgrass] line): every instance built (a first sight) looks
+ * its key up; how many hit an entry, got a mask, a visible water plane, or the texel-by-texel water. With debug on,
+ * one [gm] line per instance (cold: a first sight) with its key and, on a miss, the nearest entry's key distance, so
+ * a key that drifted (PC bake vs 3DS VFP) reads as a near miss, not as an all-grass instance. */
+static unsigned s_gm_st_look, s_gm_st_hit, s_gm_st_mask, s_gm_st_plane, s_gm_st_noplane;
+static void fxg_gm_note(const float wmn[3], const uint8_t *pe, int masked)
+{
+    extern int g_cfg_debug;
+    const uint32_t fl = pe ? fxg_rd32(pe + 28) : 0u;
+    s_gm_st_look++;
+    s_gm_st_hit += pe != NULL;
+    s_gm_st_mask += (unsigned) masked;
+    s_gm_st_plane += (fl & 5u) == 1u;
+    s_gm_st_noplane += (fl & 4u) != 0u;
+    if (g_cfg_debug) {
+        char b[200];
+        float best = 1.0e9f;
+        uint32_t i;
+        if (!pe)
+            for (i = 0; i < s_gm_nent; i++) {
+                const uint8_t *e = s_gm_blob + i * FXG_GM_ENT;
+                const float d = fmaxf(fabsf(fxg_rdf(e) - wmn[0]), fmaxf(fabsf(fxg_rdf(e + 4) - wmn[1]), fabsf(fxg_rdf(e + 8) - wmn[2])));
+                if (TURFX_LT(d, best)) best = d;
+            }
+        /* thousandths as integers: no double on the 3DS (9c R4), even in a developer line */
+        snprintf(b, sizeof b, "[gm] level=%d key_milli=%ld,%ld,%ld hit=%d flags=%u mask=%d nearest_milli=%ld entries=%u",
+                 s_gm_level, (long) (wmn[0] * 1000.0f), (long) (wmn[1] * 1000.0f), (long) (wmn[2] * 1000.0f), pe != NULL,
+                 (unsigned) fl, masked, pe ? 0L : (long) (fminf(best, 1.0e6f) * 1000.0f), (unsigned) s_gm_nent);
+        fxg_gm_log(b);
+    }
+}
+#endif
 static void fxg_retire(TGfxTex t)
 {
     if (t == TGFX_NULL) return;
     if (s_fxg_nretire < FXG_RETIRE_MAX) { s_fxg_retire[s_fxg_nretire] = t; s_fxg_retire_age[s_fxg_nretire++] = 0; }
     else tgfx_tex_release(t);   /* full (never at 64 instances a level): release now, a queued draw samples nothing */
 }
-/* An entry's mask, decoded into a static buffer and made into the instance's texture (its first sight: cold). */
+/* An entry's mask, decoded into a static buffer and made into the instance's texture (its first sight, or its first
+ * sight after an idle release: cold). */
 static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
 {
-    static uint8_t m[FXG_MASK_W * FXG_MASK_W], rgba[FXG_MASK_W * FXG_MASK_W * 4];
+    static uint8_t rgba[FXG_MASK_MAX * FXG_MASK_MAX * 4];
     const void *owner = s_cur_owner;
     const uint32_t off = fxg_rd32(e + 32);
     const float x0 = fxg_rdf(e + 16), z0 = fxg_rdf(e + 20), size = fxg_rdf(e + 24), k = FXG_NOISE_TILE / size;
+    const uint32_t w = (fxg_rd32(e + 28) & 8u) ? FXG_MASK_MAX : FXG_MASK_W, tw = w / 8u, ncode = tw * tw / 4u;
     const uint8_t *codes, *raw;
     uint32_t tile, used = 0;
-    int i;
-    if (off + 16u > s_gm_maxblob || !(size > 1.0f)) return;
+    if (off + ncode > s_gm_maxblob || !(size > 1.0f)) return;
     codes = s_gm_blob + off;
-    raw = codes + 16;
-    for (tile = 0; tile < 64u; tile++) {
+    raw = codes + ncode;
+    for (tile = 0; tile < tw * tw; tile++) {
         const uint32_t c = (codes[tile >> 2] >> ((tile & 3u) * 2u)) & 3u;
-        const uint32_t tx = (tile & 7u) * 8u, tz = (tile >> 3) * 8u;
-        uint32_t y;
-        if (c == 2u && off + 16u + (used + 1u) * 64u > s_gm_maxblob) return;
+        const uint32_t tx = (tile % tw) * 8u, tz = (tile / tw) * 8u;
+        uint32_t y, x;
+        if (c == 2u && off + ncode + (used + 1u) * 64u > s_gm_maxblob) return;
         for (y = 0; y < 8u; y++) {
-            uint8_t *row = &m[(tz + y) * FXG_MASK_W + tx];
-            if (c == 2u) memcpy(row, raw + used * 64u + y * 8u, 8);
-            else memset(row, c == 1u ? 0 : 255, 8);
+            uint8_t *row = &rgba[((tz + y) * w + tx) * 4u];
+            for (x = 0; x < 8u; x++) {
+                const uint8_t v = c == 2u ? raw[used * 64u + y * 8u + x] : (c == 1u ? 0 : 255);
+                row[x * 4u] = row[x * 4u + 1] = row[x * 4u + 2] = row[x * 4u + 3] = v;
+            }
         }
         used += c == 2u;
     }
-    for (i = 0; i < FXG_MASK_W * FXG_MASK_W; i++) rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = rgba[i * 4 + 3] = m[i];
     s_cur_owner = NULL;
-    in->mask = tgfx_tex_create(FXG_MASK_W, FXG_MASK_W, TGFX_TF_RGBA32, rgba,
+    in->mask = tgfx_tex_create((int) w, (int) w, TGFX_TF_RGBA32, rgba,
                                0x67726d3200000000ULL ^ ((uint64_t) (uint32_t) s_gm_level << 24) ^ (uint64_t) off);
     s_cur_owner = owner;
+    {   /* the same entry's texture may still wait in the retire queue (released at an eviction or while idle, seen
+         * again within two frame boundaries): the create named the live one by its hash, so it must not be released */
+        int r;
+        for (r = 0; r < s_fxg_nretire; r++)
+            if (in->mask != TGFX_NULL && s_fxg_retire[r] == in->mask) {
+                s_fxg_retire[r] = s_fxg_retire[--s_fxg_nretire]; s_fxg_retire_age[r] = s_fxg_retire_age[s_fxg_nretire];
+                break;
+            }
+    }
+    in->gm_ent = (uint32_t) (e - s_gm_blob) + 1u;
     /* mask u = (world x - x0) / size = s * k + ((world x - x0 - s * TILE) / size), the integer tile the noise row
      * dropped put back: world x = (s + n) * TILE with n = the instance's ntile */
     in->mrow[0] = k;
@@ -920,6 +975,8 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
         if (s_fxg_inst[i].grass == c->e->grass && s_fxg_inst[i].key == key) {
             in = &s_fxg_inst[i];
             in->seen = s_fxg_frame;
+            if (in->mask == TGFX_NULL && in->gm_ent && in->gm_ent - 1u + FXG_GM_ENT <= s_gm_nent * FXG_GM_ENT)
+                fxg_mask_attach(in, s_gm_blob + in->gm_ent - 1u);   /* released while idle: made again (cold) */
             if (memcmp(in->tkey, tk, sizeof tk)) { memcpy(in->tkey, tk, sizeof tk); fxg_tint(in, c); }
             return in;
         }
@@ -959,6 +1016,9 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
         if (pe && (fxg_rd32(pe + 28) & 1u)) wy = fxg_rdf(pe + 12);
         if (pe && (fxg_rd32(pe + 28) & 4u)) wy = -1.0e6f;   /* no plane: the mask carries the water texel by texel */
         if (pe && (fxg_rd32(pe + 28) & 2u)) fxg_mask_attach(in, pe);
+#if TUROK_DEV
+        fxg_gm_note(wmn, pe, in->mask != TGFX_NULL);
+#endif
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
     in->wy = wy;
@@ -1151,11 +1211,14 @@ static void turok_fx_grass_end_frame(void)
 #if TUROK_DEV
     { extern int g_cfg_debug;
       if (g_cfg_debug && g_cfg_fx_grass && ++s_fxg_stat_frames >= 120) {
-          char b[256];
+          char b[384];
           snprintf(b, sizeof b, "[fxgrass] frames=%u draws=%u shells=%u chunks=%u packets=%u verts=%u dropped=%u "
-                   "(meshes built=%u tris=%u refused=%u water regions=%d)", s_fxg_stat_frames, s_fxg_stat_draws,
+                   "(meshes built=%u tris=%u refused=%u water regions=%d) pack: level=%d entries=%u instances=%u hit=%u "
+                   "mask=%u plane=%u texelwater=%u eye=%ld,%ld,%ld", s_fxg_stat_frames, s_fxg_stat_draws,
                    s_fxg_stat_shells, s_fxg_stat_chunks, s_fxg_stat_packets, s_fxg_stat_verts, s_fxg_cand_drop,
-                   s_fxg_built, s_fxg_tris, s_fxg_refused, s_fxg_nw);
+                   s_fxg_built, s_fxg_tris, s_fxg_refused, s_fxg_nw, s_gm_level, (unsigned) s_gm_nent, s_gm_st_look,
+                   s_gm_st_hit, s_gm_st_mask, s_gm_st_plane, s_gm_st_noplane,
+                   (long) g_turok_fx.eye[0], (long) g_turok_fx.eye[1], (long) g_turok_fx.eye[2]);
 #if defined(PLATFORM_3DS)
           { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
 #else
@@ -1165,6 +1228,12 @@ static void turok_fx_grass_end_frame(void)
           s_fxg_stat_packets = s_fxg_stat_verts = 0;
       } }
 #endif
+    {   /* one instance a frame: a mask unseen for FXG_MASK_IDLE frames is released (its entry remakes it at its next
+         * sight), so the mask textures alive are those of the ground recently in view */
+        static unsigned sweep;
+        FxgInst *in = &s_fxg_inst[sweep++ & (FXG_INST_N - 1)];
+        if (in->mask != TGFX_NULL && s_fxg_frame - in->seen > FXG_MASK_IDLE) { fxg_retire(in->mask); in->mask = TGFX_NULL; }
+    }
     {   /* retired masks: released two frame boundaries later (no queued draw names them) */
         int i, k;
         for (i = 0, k = 0; i < s_fxg_nretire; i++) {

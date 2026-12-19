@@ -141,16 +141,18 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   for (i = 0; i < s_lastnv; i++) { const float p[3] = { s_lastv[i].x, s_lastv[i].y, s_lastv[i].z };
     for (k = 0; k < 3; k++) { if (p[k] < s_bmn[k]) s_bmn[k] = p[k]; if (p[k] > s_bmx[k]) s_bmx[k] = p[k]; } }
   *mn = s_bmn; *mx = s_bmx; return 1; }
-static uint8_t s_tex[4][128 * 128 * 4 * 2]; static int s_ntex, s_levels[4];
+static uint8_t s_tex[8][128 * 128 * 4 * 2]; static int s_ntex, s_levels[8], s_texw[8], s_released;
+static TGfxTex s_tex_force;   /* != NULL: the create "finds" this live texture by its hash */
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh;
-  memcpy(s_tex[s_ntex], t, (size_t) w * h * 4); s_levels[s_ntex] = 1; return (TGfxTex) (100 + s_ntex++); }
+  if (s_tex_force != TGFX_NULL) return s_tex_force;
+  memcpy(s_tex[s_ntex], t, (size_t) w * h * 4); s_levels[s_ntex] = 1; s_texw[s_ntex] = w; return (TGfxTex) (100 + s_ntex++); }
 TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hsh) { (void) hsh;
   if (!im->rgba || im->fmt != 6) return TGFX_NULL;
   memcpy(s_tex[s_ntex], im->data, im->bytes); s_levels[s_ntex] = im->levels; return (TGfxTex) (100 + s_ntex++); }
 static float s_wbox[4] = { -1000, 1000, -1000, 1000 }, s_welev = 10.0f;
 int turok_fx_game_water_boxes(float *box, float *elev, int max, uint32_t *sig) { if (sig) *sig = 7u; if (!box) return 0;
   if (max < 1) return 0; memcpy(box, s_wbox, sizeof s_wbox); elev[0] = s_welev; return 1; }
-void tgfx_tex_release(TGfxTex t) { (void) t; }
+void tgfx_tex_release(TGfxTex t) { (void) t; s_released++; }
 static int s_pack_present;   /* the optional mask pack: absent = today's behaviour */
 static const char *s_pack_path = "/nonexistent";
 int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", s_pack_path); return 1; }
@@ -398,7 +400,7 @@ int main(void) {
     s_pack_present = 1; s_pack_path = PACK_GOOD; s_gm_state = -1; s_gm_level = -1;
     fxg_gm_load(7);
     e = fxg_gm_find(near_key);
-    ok(s_gm_state == 1 && s_gm_nent == 2 && e != NULL, "the pack opens (cart id, table CRC) and the level's blob loads");
+    ok(s_gm_state == 1 && s_gm_nent == 3 && e != NULL, "the pack opens (cart id, table CRC) and the level's blob loads");
     ok(e && fxg_rdf(e + 12) == 42.5f && (fxg_rd32(e + 28) & 3u) == 3u, "the entry's visible water and flags read back");
     ok(fxg_gm_find(key) == e && !fxg_gm_find((const float[3]) { 100.25f, -20.0f, 301.0f }), "the key matches within 0.25, not beyond");
     memset(&in, 0, sizeof in);
@@ -407,6 +409,32 @@ int main(void) {
       const int want = (x >= 10 && x < 30 && z >= 5 && z < 9) ? 0 : ((x == 40 && z == 40) ? 77 : 255);
       if (s_tex[s_ntex - 1][(z * 64 + x) * 4 + 3] != want) ok_m = 0; }
     ok(in.mask != TGFX_NULL && ok_m, "the mask decodes to the bytes the encoder was given (stored, empty and full tiles)");
+    ok(in.gm_ent == (uint32_t) (e - s_gm_blob) + 1u, "the instance keeps its entry, so an idle-released mask can be remade");
+    { /* a 128 x 128 mask (flag 8: the 900-unit floors), stored, empty and full tiles at the far corner too */
+      static const float k128[3] = { 2000.0f, 5.0f, 3000.0f };
+      const uint8_t *e2 = fxg_gm_find(k128);
+      FxgInst i2; int ok2 = 1;
+      memset(&i2, 0, sizeof i2);
+      ok(e2 && (fxg_rd32(e2 + 28) & 10u) == 10u, "a 128 x 128 entry carries flag 8");
+      if (e2) fxg_mask_attach(&i2, e2);
+      for (z = 0; z < 128; z++) for (x = 0; x < 128; x++) {
+        const int want = (x >= 100 && x < 124 && z >= 70 && z < 73) ? 0 : ((x == 127 && z == 127) ? 9 : ((z >= 8 && z < 16) ? 0 : 255));
+        if (s_tex[s_ntex - 1][(z * 128 + x) * 4 + 3] != want) ok2 = 0; }
+      ok(i2.mask != TGFX_NULL && s_texw[s_ntex - 1] == 128 && ok2, "the 128 x 128 mask decodes to the encoder's bytes");
+      /* idle release: an instance unseen for FXG_MASK_IDLE frames loses its mask texture at the sweep, keeps its entry */
+      s_fxg_inst[5] = i2; s_fxg_inst[5].seen = 0u; s_fxg_frame = FXG_MASK_IDLE + 2u; g_cfg_fx_grass = 1;
+      { int f; const int r0 = s_released; for (f = 0; f < FXG_INST_N + 4; f++) turok_fx_grass_end_frame();
+        ok(s_fxg_inst[5].mask == TGFX_NULL && s_fxg_inst[5].gm_ent == i2.gm_ent && s_released > r0,
+           "an idle mask is released (two frame boundaries later) and its entry kept for the next sight"); }
+      { /* seen again while its texture still waits in the retire queue: the remade mask names the live texture (the
+         * create finds it by hash), so the queued release must be cancelled */
+        const TGfxTex live = (TGfxTex) 555; int f, r0;
+        FxgInst i3; memset(&i3, 0, sizeof i3);
+        fxg_retire(live);
+        s_tex_force = live; fxg_mask_attach(&i3, e2); s_tex_force = TGFX_NULL;
+        r0 = s_released; for (f = 0; f < 4; f++) turok_fx_grass_end_frame();
+        ok(i3.mask == live && s_released == r0, "a mask remade before its queued release keeps its texture (release cancelled)"); }
+      g_cfg_fx_grass = 0; }
     fxg_gm_load(8);
     ok(s_gm_nent == 0, "a level the pack does not hold has no entries");
     fclose(s_gm_fp); s_gm_fp = NULL; free(s_gm_block); s_gm_block = NULL;
@@ -426,13 +454,23 @@ def fake_pack(path, cart):
         for x in range(10, 30):
             m[z * 64 + x] = 0
     m[40 * 64 + 40] = 77
+    m2 = bytearray(b"\xff" * (128 * 128))
+    for z in range(70, 73):
+        for x in range(100, 124):
+            m2[z * 128 + x] = 0
+    for z in range(8, 16):
+        m2[z * 128:(z + 1) * 128] = b"\x00" * 128
+    m2[127 * 128 + 127] = 9
     inst = [dict(mn=(100.25, -20.0, 300.5), mx=(200, 0, 400), cy=-1e6, wy=42.5, x0=90.0, z0=290.0, size=128.0,
-                 nontrivial=1, mask=bytes(m)),
-            dict(mn=(500, 0, 500), mx=(600, 10, 600), cy=-1e6, wy=-1e6, x0=0, z0=0, size=1, nontrivial=0, mask=b""),
-            dict(mn=(700, 0, 700), mx=(800, 10, 800), cy=5.0, wy=6.0, x0=0, z0=0, size=1, nontrivial=0, mask=b"")]
+                 nontrivial=1, w=64, mask=bytes(m)),
+            dict(mn=(500, 0, 500), mx=(600, 10, 600), cy=-1e6, wy=-1e6, x0=0, z0=0, size=1, nontrivial=0, w=64, mask=b""),
+            dict(mn=(700, 0, 700), mx=(800, 10, 800), cy=5.0, wy=6.0, x0=0, z0=0, size=1, nontrivial=0, w=64, mask=b""),
+            dict(mn=(2000, 5, 3000), mx=(2900, 5, 3900), cy=-1e6, wy=-1e6, x0=1990.0, z0=2990.0, size=920.0,
+                 nontrivial=1, w=128, mask=bytes(m2))]
     pak, _, _ = GP.build([dict(level=7, inst=inst)], cart)
     Path(path).write_bytes(pak)
     assert GP.decode_mask(GP.encode_mask(bytes(m))) == bytes(m)
+    assert GP.decode_mask(GP.encode_mask(bytes(m2), 128), 128) == bytes(m2)
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
     fake_pack(d + "/good.pak", 0xC0FFEE)

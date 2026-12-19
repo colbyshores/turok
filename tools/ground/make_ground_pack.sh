@@ -12,7 +12,8 @@
 # pack and exits 0, and the game draws the ground detail without masks. A failure of the bake itself is an error.
 #
 # Environment: TUROK_BAKE_BIN=<turok> use this GFX=egl developer host build instead of building one; JOBS=<n>
-# parallel levels (default: the CPU count); FORCE=1 bake even when the cached pack matches.
+# parallel levels (default: the CPU count); FORCE=1 bake even when the cached pack matches; KEEP_GRB=<dir> keep the
+# per-level intermediates there (ROM-derived like the pack: never commit them).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ROM=${1:-} OUT=${2:?usage: $0 <rom> <out.pak> [report-dir]} REPORT=${3:-}
@@ -90,5 +91,6 @@ if [ -n "$REPORT" ]; then
 	cp "$TMP/skipped" "$REPORT/skipped.tsv"
 	grep -h "^\[grassbake\]" "$TMP"/log/*.log > "$REPORT/bake_log.txt" || true
 fi
+[ -z "${KEEP_GRB:-}" ] || { mkdir -p "$KEEP_GRB" && cp "$TMP"/grb/*.grb "$KEEP_GRB"/; }
 echo "$KEY" > "$OUT.stamp"
 echo "[groundpack] BUILT: $OUT ($(stat -c %s "$OUT") bytes)"

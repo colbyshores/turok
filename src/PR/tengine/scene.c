@@ -4529,6 +4529,42 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 	all.m_MaxX = all.m_MaxZ = 1.0e9f;
 	CScene__GetGridSections(pThis, &all, &pGrids, &indices, &nGrids);
 	g = turok_grassbake_tour_grid(nGrids, pThis->m_nLevel);
+	if (g == TUROK_GRASSBAKE_OBJECTS)
+	{
+		/* the level's objects (index 0 is the player), each drawn still where the level puts it, under the same
+		 * accept-all visual volume as the simple instances below */
+		extern BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex);
+		CViewVolume				volSave = pApp->visual_view_volume;
+		CBoundsRect				rectSave = pApp->visual_view_bounds_rect;
+		CGameObjectInstance	*inst;
+		int						p, n;
+		float						pos[3];
+		pThis->m_nTransparentInstances = 0;
+		if (pThis->m_pceInstances)
+		{
+			for (p = 0; p < 6; p++)
+				pApp->visual_view_volume.m_Planes[p].m_vNormal.x = pApp->visual_view_volume.m_Planes[p].m_vNormal.y
+					= pApp->visual_view_volume.m_Planes[p].m_vNormal.z = 0.0f;
+			pApp->visual_view_bounds_rect = all;
+			CUnindexedSet__ConstructFromRawData(&usStatic, CCacheEntry__GetData(pThis->m_pceInstances), FALSE);
+			inst = (CGameObjectInstance *) CUnindexedSet__GetBasePtr(&usStatic);
+			n = CUnindexedSet__GetBlockCount(&usStatic);
+			for (c = 1; c < n; c++)
+			{
+				pos[0] = inst[c].ah.ih.m_vPos.x; pos[1] = inst[c].ah.ih.m_vPos.y; pos[2] = inst[c].ah.ih.m_vPos.z;
+				if (CGameObjectInstance__IsGone(&inst[c])
+					 || !turok_grassbake_object(c, CGameObjectInstance__TypeFlag(&inst[c]), CGameObjectInstance__IsDevice(&inst[c]) ? 1 : 0, pos))
+					continue;
+				turok_grassbake_active(inst[c].ah.ih.m_bActiveFlags);
+				turok_grassbake_object_drawn(c, CGameObjectInstance__DrawStillBake(&inst[c], ppDLP, pThis->m_pceTextureSetsIndex));
+			}
+			CUnindexedSet__Destruct(&usStatic);
+			pApp->visual_view_volume = volSave;
+			pApp->visual_view_bounds_rect = rectSave;
+		}
+		turok_grassbake_objects_report();
+		return 1;
+	}
 	if (g < 0)
 		return 0;
 	pThis->m_nTransparentInstances = 0;
@@ -4551,6 +4587,7 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 			turok_grassbake_static(1);
 			for (c = 0; c < nStat; c++)
 			{
+				turok_grassbake_active(((CInstanceHdr *) &statics[c])->m_bActiveFlags);
 				CGameStaticInstance__Draw(&statics[c], ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 				if (CGeometry__GetCacheEntry(&statics[c].m_Geometry))
 					nDrawn++;
@@ -4571,7 +4608,11 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 				turok_grassbake_static(2);
 				for (c = 0; c < nSimple; c++)
 					if (!(simples[c].m_wFlags & SIMPLE_FLAG_GONE))
+					{
+						turok_grassbake_simple(CInstanceHdr__TypeFlag(&simples[c].ah.ih));
+						turok_grassbake_active(simples[c].ah.ih.m_bActiveFlags);
 						CGameSimpleInstance__DrawFarBand(&simples[c], ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+					}
 				turok_grassbake_static(0);
 				CUnindexedSet__Destruct(&usStatic);
 				pApp->visual_view_volume = volSave;

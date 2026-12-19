@@ -460,6 +460,25 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 
 // fx_grass (turok_fx.h seam 7): the water regions as boxes (REGFLAG_HASWATER, the flag AI_GetWaterHeight reads) with the
 // water surface of their region set, peeked like the lava above. Load-time and level-change only (cold).
+#include "turok_grassbake.h"
+#ifdef TUROK_GRASSBAKE_HOST
+/* The ground-detail mask bake (host developer builds): which active-flag values the level's region sets carry
+ * (seen[v] = 1). The player's region set's flags decide which instances draw (scene.c CScene__IsActive), so two
+ * instances are ever seen together only if one region's flags meet both. Returns the region count, -1 without one. */
+int turok_fx_game_region_active_flags(unsigned char seen[256])
+{
+	CGameRegion		*regions = NULL;
+	CROMRegionSet	*sets = NULL;
+	int				nReg = fxgame_lava_regions(&regions, &sets), i;
+	if (nReg <= 0 || !regions || !sets)
+		return -1;
+	for (i = 0; i < nReg; i++)
+		if (!PORT_REGION_BAD(&regions[i]))
+			seen[sets[regions[i].m_nRegionSet].m_bActiveFlags] = 1;
+	return nReg;
+}
+#endif
+
 int turok_fx_game_water_boxes(float *box, float *elev, int max, uint32_t *sig)
 {
 	CGameRegion		*regions = NULL;

@@ -7,7 +7,8 @@
 DIR holds one LEVEL.grb per baked level (tools/ground/make_ground_pack.sh). The pack (format: the comment "the baked
 masks" in port/src/common/09_fxgrass.inc) keeps an entry for every grass instance whose mask is not all grass or that
 has visible water; an all-grass instance without water needs no entry (the run time then looks as it does without
-the pack). Masks are stored as 8 x 8 tiles of 8 x 8 texels: a tile that is all 255 or all 0 costs two bits.
+the pack). Masks (64 x 64, or 128 x 128 over the 900-unit floors: flag 8) are stored as tiles of 8 x 8 texels: a
+tile that is all 255 or all 0 costs two bits.
 
 --report writes coverage.tsv (per level: grid sections, static instances drawn, grass-set placements and what they
 were, instances baked), water.tsv (every grass instance whose visible water height and collision water height
@@ -36,40 +37,53 @@ def read_grb(path):
     d = open(path, "rb").read()
     if d[:4] != b"GRB2":
         raise ValueError("%s: not a GRB2 file" % path)
-    ver, level, ninst, nwat, nthin = struct.unpack_from("<IiIII", d, 4)
-    stats = struct.unpack_from("<16I", d, 24)
-    o = 24 + 64
+    ver, level, ninst, nwat, nsol, nobj = struct.unpack_from("<IiIIII", d, 4)
+    if ver != 2:
+        raise ValueError("%s: GRB2 version %d (this packer reads 2: re-run the bake)" % (path, ver))
+    stats = struct.unpack_from("<16I", d, 28)
+    o = 28 + 64
     inst = []
     for _ in range(ninst):
         f = struct.unpack_from("<11f", d, o); o += 44
-        wset, wbmp, iset, ibmp, flags = struct.unpack_from("<iiiiI", d, o); o += 20
-        mask = d[o:o + MASK_W * MASK_W]; o += MASK_W * MASK_W
+        wset, wbmp, iset, ibmp, flags, nown, nsolt, nbord, nwatt, w, af = struct.unpack_from("<iiiiIIIIIII", d, o); o += 44
+        if w not in (64, 128):
+            raise ValueError("%s: mask side %d" % (path, w))
+        mask = d[o:o + w * w]; o += w * w
         inst.append(dict(mn=f[0:3], mx=f[3:6], cy=f[6], wy=f[7], x0=f[8], z0=f[9], size=f[10],
-                         wset=wset, wbmp=wbmp, set=iset, bmp=ibmp, nontrivial=flags & 1, noplane=(flags >> 1) & 1, mask=mask))
+                         wset=wset, wbmp=wbmp, set=iset, bmp=ibmp, nontrivial=flags & 1, noplane=(flags >> 1) & 1,
+                         own=nown, solid_texels=nsolt, border_texels=nbord, water_texels=nwatt, w=w, af=af, mask=mask))
     wat = []
     for _ in range(nwat):
         f = struct.unpack_from("<6f", d, o); o += 24
-        s, b = struct.unpack_from("<ii", d, o); o += 8
-        wat.append(dict(mn=f[0:3], mx=f[3:6], set=s, bmp=b))
-    thin = []
-    for _ in range(nthin):
+        s, b, af = struct.unpack_from("<iii", d, o); o += 12
+        wat.append(dict(mn=f[0:3], mx=f[3:6], set=s, bmp=b, af=af))
+    sol = []
+    for _ in range(nsol):
         f = struct.unpack_from("<6f", d, o); o += 24
-        s, b = struct.unpack_from("<ii", d, o); o += 8
-        thin.append(dict(mn=f[0:3], mx=f[3:6], set=s, bmp=b))
+        s, b, src, typ, rm, nt, tex, af = struct.unpack_from("<iiiiiiii", d, o); o += 32
+        sol.append(dict(mn=f[0:3], mx=f[3:6], set=s, bmp=b, src=src, type=typ, render=rm, tris=nt, texels=tex, af=af))
+    obj = []
+    for _ in range(nobj):
+        f = struct.unpack_from("<3f", d, o); o += 12
+        idx, typ, dev, drawn, ns, no = struct.unpack_from("<iiiiii", d, o); o += 24
+        obj.append(dict(pos=f, idx=idx, type=typ, dev=dev, drawn=drawn, solid_draws=ns, other_draws=no))
     if o != len(d):
         raise ValueError("%s: %d trailing bytes" % (path, len(d) - o))
     names = ("grids", "grids_complete", "statics", "statics_drawn", "gset", "gset_grass", "gset_other_bitmap",
-             "gset_untagged", "refused", "frames", "water_draws", "thin", "other_ground", "frames_max", "grids_capped", "x")
-    return dict(level=level, stats=dict(zip(names, stats)), inst=inst, water=wat, thin=thin)
+             "gset_untagged", "refused", "frames", "water_draws", "solids", "other_ground", "frames_max", "grids_capped",
+             "object_frames")
+    return dict(level=level, stats=dict(zip(names, stats)), inst=inst, water=wat, solids=sol, objects=obj)
 
 
-def encode_mask(mask):
-    """16 bytes of 2-bit tile codes (0 all 255, 1 all 0, 2 stored), then 64 bytes per stored tile."""
-    codes = bytearray(16)
+def encode_mask(mask, w=MASK_W):
+    """(w/8)^2 2-bit tile codes (0 all 255, 1 all 0, 2 stored; 16 bytes at w 64, 64 at 128), then 64 bytes per
+    stored tile."""
+    nt = (w // 8) * (w // 8)
+    codes = bytearray(nt // 4)
     raw = bytearray()
-    for tile in range(64):
-        tx, tz = (tile & 7) * 8, (tile >> 3) * 8
-        t = b"".join(mask[(tz + y) * MASK_W + tx:(tz + y) * MASK_W + tx + 8] for y in range(8))
+    for tile in range(nt):
+        tx, tz = (tile % (w // 8)) * 8, (tile // (w // 8)) * 8
+        t = b"".join(mask[(tz + y) * w + tx:(tz + y) * w + tx + 8] for y in range(8))
         c = 0 if t == b"\xff" * 64 else 1 if t == b"\x00" * 64 else 2
         codes[tile >> 2] |= c << ((tile & 3) * 2)
         if c == 2:
@@ -77,16 +91,18 @@ def encode_mask(mask):
     return bytes(codes) + bytes(raw)
 
 
-def decode_mask(blob):
-    m = bytearray(MASK_W * MASK_W)
+def decode_mask(blob, w=MASK_W):
+    m = bytearray(w * w)
+    nt = (w // 8) * (w // 8)
+    nc = nt // 4
     used = 0
-    for tile in range(64):
+    for tile in range(nt):
         c = (blob[tile >> 2] >> ((tile & 3) * 2)) & 3
-        tx, tz = (tile & 7) * 8, (tile >> 3) * 8
+        tx, tz = (tile % (w // 8)) * 8, (tile // (w // 8)) * 8
         for y in range(8):
-            row = (tz + y) * MASK_W + tx
+            row = (tz + y) * w + tx
             if c == 2:
-                m[row:row + 8] = blob[16 + used * 64 + y * 8:16 + used * 64 + y * 8 + 8]
+                m[row:row + 8] = blob[nc + used * 64 + y * 8:nc + used * 64 + y * 8 + 8]
             else:
                 m[row:row + 8] = (b"\x00" if c == 1 else b"\xff") * 8
         used += c == 2
@@ -110,12 +126,13 @@ def build(levels, cart):
         for it in ents:
             if it["nontrivial"]:
                 moffs.append(base + len(masks))
-                masks += encode_mask(it["mask"])
+                masks += encode_mask(it["mask"], it["w"])
             else:
                 moffs.append(0xFFFFFFFF)
         for it, mo in zip(ents, moffs):
             noplane = it.get("noplane", 0)
-            flags = (1 if it["wy"] > NO_WATER * 0.5 and not noplane else 0) | (2 if it["nontrivial"] else 0) | (4 if noplane else 0)
+            flags = (1 if it["wy"] > NO_WATER * 0.5 and not noplane else 0) | (2 if it["nontrivial"] else 0) | (4 if noplane else 0) \
+                | (8 if it["w"] == 128 else 0)
             out += struct.pack("<7fII", it["mn"][0], it["mn"][1], it["mn"][2],
                                it["wy"] if flags & 1 else 0.0, it["x0"], it["z0"], it["size"], flags, mo)
         out += masks
@@ -128,7 +145,7 @@ def build(levels, cart):
         table += struct.pack("<IIIII", level, off, len(b), n, zlib.crc32(b) & 0xFFFFFFFF)
         off += len(b)
     maxblob = max((len(b) for _, b, _ in blobs), default=0)
-    hdr = b"TUROKGM2" + struct.pack("<IIIIII", 1, cart, len(blobs), maxblob, zlib.crc32(bytes(table)) & 0xFFFFFFFF, off)
+    hdr = b"TUROKGM2" + struct.pack("<IIIIII", 2, cart, len(blobs), maxblob, zlib.crc32(bytes(table)) & 0xFFFFFFFF, off)
     return hdr + bytes(table) + b"".join(b for _, b, _ in blobs), counts, maxblob
 
 
@@ -156,7 +173,7 @@ def main():
     with open(tmp, "wb") as f:
         f.write(pak)
     os.replace(tmp, a.out)
-    raw = sum(len(lv["inst"]) * (MASK_W * MASK_W + 36) for lv in levels)
+    raw = sum(sum(it["w"] * it["w"] + 36 for it in lv["inst"]) for lv in levels)
     print("[groundpack] %d levels baked, %d with entries, %d instances, %d entries (%d masks), %d bytes "
           "(raw would be %d), largest level blob %d, cart %08x -> %s"
           % (len(levels), sum(1 for c in counts.values() if c[0]), sum(len(lv["inst"]) for lv in levels),
@@ -225,7 +242,7 @@ def sheet(png, lv):
     rows = (len(inst) + cols - 1) // cols
     img = Image.new("L", (cols * 66, max(1, rows) * 66), 40)
     for i, it in enumerate(inst):
-        img.paste(Image.frombytes("L", (MASK_W, MASK_W), it["mask"]), ((i % cols) * 66 + 1, (i // cols) * 66 + 1))
+        img.paste(Image.frombytes("L", (it["w"], it["w"]), it["mask"]).resize((MASK_W, MASK_W)), ((i % cols) * 66 + 1, (i // cols) * 66 + 1))
     img.save(png)
 
 
