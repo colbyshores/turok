@@ -64,6 +64,7 @@ static inline int32_t turok_fx_f2i(float f)
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
+extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
 extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant arm, 0 = the shipped one (turok_fx_water_variant) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
@@ -152,16 +153,21 @@ typedef struct {
     float warp[4];              /* refraction amplitude (0 = no warp), reflection kind (0 none, 1 sky, 2 scene),
                                  * glint gain, the second ripple phase */
     float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
+    float wfade[4];             /* the warp's near field: amplitude x clamp((R - |eye - W|) * k), (R * k, k, R, 0) */
     int   var;                  /* TURFX_WVAR_* */
     int   cube;                 /* the backend cube handle (tgfx_fx_cube_create), 0 = none */
 } TurokFxWreflDraw;
 extern const TurokFxWreflDraw *g_turok_fx_wrefl_cur;   /* valid for one TGFX_MF_WREFL draw at replay */
-/* Backend: a cube map from six RGBA8 faces (n x n each, GL order +X -X +Y -Y +Z -Z, rows top-down, the GL
- * cube-face orientation); returns a handle > 0, 0 on failure. Cold (level load). */
-int  tgfx_fx_cube_create(int n, const uint8_t *rgba6);
+/* Backend: a cube map from six ETC1A4 mip chains (the pack's layout: faces +X -X +Y -Y +Z -Z, each n x n down to
+ * `levels` levels, PICA tiled, the face's t = 1 row first); returns a handle > 0, 0 on failure. Cold (level load). */
+int  tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]);
 void tgfx_fx_cube_release(int cube);
 /* Backend: a mesh's own vertices and indices (read-only, valid while the handle lives); 0 when unknown. */
 int  tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
+/* Game side (sun.c), read-only like turok_fx_game_lava: the REGFLAG_HASWATER regions of the loaded collision, the
+ * region set's water elevation per triangle and pools (regions joined across shared edges at one elevation). Returns
+ * the triangle count (<= max), -1 when the collision is not loaded; with tri NULL only the signature is computed. */
+int  turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig);
 
 /* ---- seam 3: the per-frame source list ---- */
 enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: a reserved consumer */

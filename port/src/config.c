@@ -483,6 +483,7 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sun
 int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
 int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
+int g_cfg_fx_warp_r = 100;   /* DEV: the surface warp's radius, % of the half-pixel distance (09_fxwater.inc) */
 int g_cfg_fx_water_var;   /* DEV: the fx_water 2 variant arm (turok_fx.h TURFX_WVAR_*), 0 = the shipped one */
 int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
 
@@ -560,6 +561,7 @@ static const CfgKey s_keys[] = {
     { "fx_rays_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_rays_force },
     { "fx_heat_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_heat_force },
     { "fx_water_var",      CK_CLAMP, CC_DEV, 0, &g_cfg_fx_water_var, 0, 3 },
+    { "fx_warp_r",         CK_CLAMP, CC_DEV, 0, &g_cfg_fx_warp_r, 10, 200 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))

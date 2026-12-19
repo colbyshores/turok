@@ -62,10 +62,10 @@ PER_FRAME = {
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
     "turok_fx_water_replay": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
-    # the water's scene reflection / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
-    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "fxw_body_find": 1,
-    "fxw_tess_get": 1, "turok_fx_water_variant": 1, "c3d_fx_wrefl_stage": 1, "c3d_fx_wrefl_apply": 1,
-    "c3d_fx_wrefl_ready": 1, "fxw_stage_one": 1, "fxw_frame_prep": 1, "turok_fx_wrefl_flush": 1, "turok_fx_wrefl_inline": 1,
+    # the water's reflection overlay / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
+    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
+    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_warp_radius": 1, "turok_fx_water_variant": 1, "c3d_fx_wrefl_stage": 1,
+    "c3d_fx_wrefl_apply": 1, "c3d_fx_wrefl_ready": 1,
     # PICA side (c3d/12_fx.inc, the copy, the sun probe)
     "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
     "c3d_fx_upload": 1, "tgfx_scene_copy_apply": 1, "tgfx_native_stage_scene_copy": 1, "sceneCopyExec": 1, "copyRows": 1,
@@ -103,7 +103,8 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_heat_noise_tex", "turok_fx_dot_tex", "turok_fx_streak_tex", "turok_fx_game_lava",
         "turok_fx_inv_init",
         # the water reflection's per-level cube load and its tessellation (first sight of a water mesh)
-        "fxw_cubes_load", "fxw_cubes_release", "fxw_tess_build", "tgfx_fx_cube_create", "tgfx_fx_cube_release",
+        "fxw_pools_read", "fxw_probes_load", "fxw_probes_release", "fxw_level_update", "fxw_group_build",
+        "fxw_groups_release", "fxw_face_want", "tgfx_fx_cube_create", "tgfx_fx_cube_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
         "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",

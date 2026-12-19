@@ -53,6 +53,7 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_FXW_BAKE]           = "TUROK_FXW_BAKE",
     [TENV_FXW_BAKE_FRAME]     = "TUROK_FXW_BAKE_FRAME",
     [TENV_FXW_CENSUS]         = "TUROK_FXW_CENSUS",
+    [TENV_FXW_REGIONS]        = "TUROK_FXW_REGIONS",
 };
 
 static const char *s_value[TENV_COUNT];

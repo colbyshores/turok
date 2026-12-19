@@ -448,6 +448,82 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 	return nl;
 }
 
+// The water reflection's census (turok_fx.h seam 2b), read-only like the lava read above: the regions that carry
+// REGFLAG_HASWATER, their region set's water elevation, and pools = water regions joined across shared edges at the
+// same elevation (within 1 unit). Writes up to `max` triangles (world xyz x3), the elevation per triangle and the
+// pool id per triangle (0..254); returns the count, -1 when the collision is not loaded. `sig` as the lava read.
+int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig)
+{
+	CGameRegion		*regions = NULL;
+	CROMRegionSet	*sets = NULL;
+	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, nw = 0, npool = 0;
+	int32_t			*map;
+	if (nReg <= 0 || !regions || !sets)
+		return -1;
+	if (sig)
+	{
+		uint32_t h = fxgame_mix(2166136261u, (uint32_t) nReg);
+		for (i = 0; i < nReg; i += (nReg > 64 ? nReg / 64 : 1))
+		{
+			float p[3];
+			uint32_t b[3];
+			if (PORT_REGION_BAD(&regions[i]))
+				return -1;
+			fxgame_corner(&regions[i], 0, p);
+			memcpy(b, p, sizeof b);
+			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
+		}
+		*sig = h;
+	}
+	if (!tri)
+		return 0;
+	map = (int32_t *) malloc((__SIZE_TYPE__) nReg * sizeof(int32_t));
+	if (!map)
+		return 0;
+	for (i = 0; i < nReg; i++)
+	{
+		const CGameRegion *r = &regions[i];
+		map[i] = -1;
+		if (!(r->m_wFlags & REGFLAG_HASWATER) || PORT_REGION_BAD(r) || nw >= max)
+			continue;
+		map[i] = nw;
+		for (c = 0; c < 3; c++)
+			fxgame_corner(r, c, &tri[nw * 9 + c * 3]);
+		elev[nw] = sets[r->m_nRegionSet].m_WaterElevation;
+		pool[nw] = (uint16_t) nw;          // union-find parent while building
+		nw++;
+	}
+	for (i = 0; i < nReg; i++)
+	{
+		const CGameRegion *r = &regions[i];
+		if (map[i] < 0)
+			continue;
+		for (c = 0; c < 3; c++)
+		{
+			const CGameRegion *nb = r->m_pNeighbors[c];
+			int ni = (nb && nb >= regions && nb < regions + nReg) ? (int) (nb - regions) : -1;
+			int a2 = map[i], b2 = (ni >= 0) ? map[ni] : -1;
+			float de;
+			if (b2 < 0)
+				continue;
+			de = elev[a2] - elev[b2];
+			if (de > 1.0f || de < -1.0f)
+				continue;
+			while (pool[a2] != a2) a2 = pool[a2];
+			while (pool[b2] != b2) b2 = pool[b2];
+			if (a2 != b2) pool[a2 > b2 ? a2 : b2] = (uint16_t) (a2 < b2 ? a2 : b2);
+		}
+	}
+	for (i = 0; i < nw; i++)
+	{
+		if (pool[i] == i) { pool[i] = (uint16_t) (0x8000u | (unsigned) (npool < 254 ? npool : 254)); if (npool < 254) npool++; }
+		else pool[i] = pool[pool[i]];
+	}
+	for (i = 0; i < nw; i++) pool[i] &= 0x7FFFu;
+	free(map);
+	return nw;
+}
+
 // The heat warp's clock: the fields the logic stepped (the integer realstep count, os_shim.c), accumulated
 // while the game is not paused, plus the render interpolation inside the current step (render-only frames at
 // 60 fps over 30 Hz logic still move). Integer accumulation: no float -> int per frame (CLAUDE.md 9c R2).

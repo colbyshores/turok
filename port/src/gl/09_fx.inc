@@ -23,7 +23,7 @@ static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 /* The water's scene reflection (seam 2b): the baked cubes (C) on unit 7. */
 #define FX_GL_CUBE_UNIT 7
 static GLint s_u_fxv = -1, s_u_fxbox = -1, s_u_fxpl = -1, s_u_fxcap = -1, s_u_fxproj = -1, s_u_fxskon = -1;
-static GLint s_u_fxcube = -1, s_u_fxwp = -1, s_u_fxsun = -1;
+static GLint s_u_fxcube = -1, s_u_fxwp = -1, s_u_fxsun = -1, s_u_fxwf = -1;
 static void fx_gl_init(GLuint p)
 {
     s_u_fxv    = glGetUniformLocation(p, "u_fxv");
@@ -35,6 +35,7 @@ static void fx_gl_init(GLuint p)
     s_u_fxcube = glGetUniformLocation(p, "u_fxcube");
     s_u_fxwp   = glGetUniformLocation(p, "u_fxwp");
     s_u_fxsun  = glGetUniformLocation(p, "u_fxsun");
+    s_u_fxwf   = glGetUniformLocation(p, "u_fxwf");
     /* the cube sampler gets its own unit now: a samplerCube left on unit 0 beside the sampler2Ds there makes
      * every draw GL_INVALID_OPERATION, whether or not the reflection is ever drawn */
     {   GLint prev = 0;
@@ -175,27 +176,42 @@ static void fx_gl_heat(const TGfxMaterial *m)
 
 /* ============================ the scene reflection (seam 2b) ============================ */
 static GLuint s_fx_gl_cube[16];            /* the baked cubes (C), handle = index + 1 */
-int tgfx_fx_cube_create(int n, const uint8_t *rgba6)
+/* A cube from six ETC1A4 mip chains (the pack's PICA layout, n down to 8): decoded to RGBA8 per level, rows turned
+ * back to GL's (the pack stores the face's t = 1 row first, the PICA's memory order). Cold (level load). */
+int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6])
 {
-    int i, k;
+    int i, k, l;
     GLint at = 0;
+    uint32_t *rgba, *flip;
     if (!s_inited) tgfx_init();
     for (i = 0; i < 16 && s_fx_gl_cube[i]; i++) {}
-    if (i == 16) return 0;
+    if (i == 16 || n < 8) return 0;
+    rgba = (uint32_t *) malloc((size_t) n * n * 4);
+    flip = (uint32_t *) malloc((size_t) n * n * 4);
+    if (!rgba || !flip) { free(rgba); free(flip); return 0; }
     glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
     glActiveTexture(GL_TEXTURE0 + FX_GL_CUBE_UNIT);
     glGenTextures(1, &s_fx_gl_cube[i]);
     glBindTexture(GL_TEXTURE_CUBE_MAP, s_fx_gl_cube[i]);
-    for (k = 0; k < 6; k++)
-        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, 0, GL_RGBA8, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                     rgba6 + (size_t) k * n * n * 4);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    for (k = 0; k < 6; k++) {
+        const uint8_t *src = chain[k];
+        int sz = n;
+        for (l = 0; l < levels && sz >= 8; l++, sz >>= 1) {
+            int y;
+            tgfx_etc1_decode(src, rgba, (uint32_t) sz, (uint32_t) sz, 1);
+            for (y = 0; y < sz; y++) memcpy(flip + (size_t) y * sz, rgba + (size_t) (sz - 1 - y) * sz, (size_t) sz * 4);
+            glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, l, GL_RGBA8, sz, sz, 0, GL_RGBA, GL_UNSIGNED_BYTE, flip);
+            src += tgfx_etc1_level_bytes((uint32_t) sz, (uint32_t) sz, 1);
+        }
+    }
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, levels - 1);
+    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
     glActiveTexture((GLenum) at);
+    free(rgba); free(flip);
     return i + 1;
 }
 void tgfx_fx_cube_release(int cube)
@@ -260,6 +276,7 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
         if (!s_fx_gl_copy_ok) wp[0] = 0.0f;                   /* no copy this eye: no refraction */
         if (s_u_fxwp >= 0) glUniform4fv(s_u_fxwp, 1, wp);
         if (s_u_fxsun >= 0) glUniform4fv(s_u_fxsun, 1, e->sun);
+        if (s_u_fxwf >= 0) glUniform4fv(s_u_fxwf, 1, e->wfade);
         if (wp[0] > 0.0f) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
         if (wp[2] > 0.0f) {
             const int ni = (int) turok_fx_heat_noise_tex() - 1;
