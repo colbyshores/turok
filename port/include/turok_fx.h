@@ -76,6 +76,10 @@ extern const TurokFxWaterDraw *g_turok_fx_water_cur;
  * uv = hit.xz * (a_s, a_t) + (b_s, b_t) in the bound sky texture's normalised space, with the PICA/GL v
  * convention applied by the caller. `pad_s`/`pad_t` are the texture's padded-size corrections (1 on GL). */
 void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
+/* The translucent world render modes a water surface can use (the classifier's first, inline test). */
+#define TURFX_XLU_WORLD_MASK ((1u << TGFX_RM_PASS_XLU_SURF) | (1u << TGFX_RM_FOG_SHADE_A_XLU_SURF) \
+                              | (1u << TGFX_RM_PASS_ZB_XLU_SURF) | (1u << TGFX_RM_FOG_SHADE_A_XLU_SURF_ZUPD) \
+                              | (1u << TGFX_RM_XLU_INTER) | (1u << TGFX_RM_XLU_SURF))
 #define TURFX_WATER_STRENGTH 0.85f   /* the reflection weight at grazing angles */
 #define TURFX_WATER_FRESNEL0 0.12f   /* the weight looking straight down */
 #define TURFX_WATER_TMAX     12.0f   /* clamp of the ray parameter near the horizon */

@@ -29,7 +29,7 @@ def ok(c, what):
 # --- source scan: every effect entry point in the stage/replay path sits behind its toggle ---
 water_calls = re.findall(r"^.*turok_fx_water_stage\(.*$", stage, re.M)
 water_calls = [l for l in water_calls if "static void" not in l]
-ok(len(water_calls) == 2 and all("if (g_cfg_fx_water)" in l for l in water_calls),
+ok(len(water_calls) == 2 and all("if (g_cfg_fx_water && turok_fx_water_cand(" in l for l in water_calls),
    "both mesh stage paths call the water classifier only under fx_water")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER)" in stage,
    "replay reaches the water side table only for a flagged record")
@@ -49,6 +49,9 @@ static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force;
 static TGfxDrawState s_frame_state;
+static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
+  for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
+  memcpy(out, t, sizeof t); }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 /* mesh bounds: mesh 1 = 878 x 27 x 878 (the 1105 river tile), 2 = a 40-unit cube, 3 = 878 x 300 x 878 */
 static float b_mn[3] = {0,0,0}, b_mx[3];
@@ -186,6 +189,36 @@ int main(void) {
     g_turok_fx.sun_visible = 0; g_cfg_fx_rays_force = 1; s_staged = 0; turok_fx_stage_overlays();
     ok(s_staged == 12, "rays_force (DEV cost arm): drawn at the view centre regardless of the sun");
     g_cfg_fx_rays_force = 0; g_cfg_fx_rays = 0; }
+  /* ---- blob shadows stretched along the sun, in the quad's own (sloped) plane ---- */
+  { float mv[16], mp[16], id[16]; int k, plane = 1, near = 1; const float c30 = 0.8660254f, s30 = 0.5f;
+    float nrm[3], d0, e[3];
+    memset(id, 0, sizeof id); for (k = 0; k < 4; k++) id[k * 5] = 1.0f; memcpy(s_nmtx_proj, id, sizeof id);
+    /* object x,z scaled by radius 30, tilted 30 degrees about world x (a slope), at (500, 40, -200) */
+    memset(mv, 0, sizeof mv);
+    mv[0] = 30.0f;                                     /* object x -> world x */
+    mv[4] = 0.0f; mv[5] = c30; mv[6] = s30;            /* object y (the ground normal) */
+    mv[8] = 0.0f; mv[9] = -s30 * 30.0f; mv[10] = c30 * 30.0f;   /* object z -> along the slope */
+    mv[12] = 500.0f; mv[13] = 40.0f; mv[14] = -200.0f; mv[15] = 1.0f;
+    memcpy(s_nmtx_stack[0], mv, sizeof mv); s_nmtx_depth = 0;
+    g_turok_fx.view_valid = 1; g_turok_fx.sun_dir[0] = -0.515f; g_turok_fx.sun_dir[1] = 0.735f; g_turok_fx.sun_dir[2] = -0.441f;
+    memcpy(mp, mv, sizeof mv); turok_fx_shadow_stretch(mp);
+    nrm[0] = mv[4]; nrm[1] = mv[5]; nrm[2] = mv[6]; d0 = nrm[0]*mv[12] + nrm[1]*mv[13] + nrm[2]*mv[14];
+    for (k = 0; k < 4; k++) { const float ox = (k & 1) ? 1.0f : -1.0f, oz = (k & 2) ? 1.0f : -1.0f;
+      const float wx = ox*mp[0] + oz*mp[8] + mp[12], wy = ox*mp[1] + oz*mp[9] + mp[13], wz = ox*mp[2] + oz*mp[10] + mp[14];
+      if (fabsf(nrm[0]*wx + nrm[1]*wy + nrm[2]*wz - d0) > 1e-2f) plane = 0; }
+    ok(plane, "stretched corners stay on the blob's own sloped plane");
+    /* the edge under the actor (object -e) does not move; the centre moves away from the sun */
+    { const float gx = 0.515f, gz = 0.441f; float ax = (gx*mv[0] + gz*mv[2]) / (mv[0]*mv[0]+mv[1]*mv[1]+mv[2]*mv[2]);
+      float az = (gx*mv[8] + gz*mv[10]) / (mv[8]*mv[8]+mv[9]*mv[9]+mv[10]*mv[10]); float m = sqrtf(ax*ax+az*az);
+      e[0] = -ax / m; e[2] = -az / m;
+      for (k = 0; k < 3; k++) { const float a0 = e[0]*mv[k] + e[2]*mv[8+k] + mv[12+k], a1 = e[0]*mp[k] + e[2]*mp[8+k] + mp[12+k];
+        if (fabsf(a0 - a1) > 1e-2f) near = 0; }
+      ok(near, "the blob's edge under the actor stays put");
+      ok((mp[12] - mv[12]) * 0.515f + (mp[14] - mv[14]) * 0.441f > 1.0f, "the shadow centre moves away from the sun"); }
+    ok(s_fx_shadows_drawn == 1, "one stretched shadow counted");
+    g_turok_fx.sun_dir[0] = 0; g_turok_fx.sun_dir[2] = 0; g_turok_fx.sun_dir[1] = 1; s_fx_sh_ok = -1;   /* a new frame */
+    memcpy(mp, mv, sizeof mv); turok_fx_shadow_stretch(mp);
+    ok(!memcmp(mp, mv, sizeof mv), "sun overhead: the round blob is left alone"); }
   puts(fail ? "test_fx_seams(c): FAIL" : "test_fx_seams(c): PASS");
   return fail; }
 '''
