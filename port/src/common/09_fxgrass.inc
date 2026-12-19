@@ -607,6 +607,7 @@ static int      s_fxg_ndraw, s_fxg_cursor;
 static uint16_t s_fxg_ckpool[FXG_CKPOOL];
 static int      s_fxg_nckpool;
 static unsigned s_fxg_stat_draws, s_fxg_stat_shells, s_fxg_stat_chunks, s_fxg_stat_frames;
+static unsigned s_fxg_stat_packets, s_fxg_stat_verts;
 
 #define FXG_SWAY_HZ  0.23f
 #define FXG_Q16_SWAY ((uint32_t) (FXG_SWAY_HZ * (65536.0f / 60.0f) + 0.5f))
@@ -701,6 +702,21 @@ void turok_fx_stage_grass(void)
         s_fxg_stat_draws++;
         s_fxg_stat_shells += (unsigned) nsh;
         s_fxg_stat_chunks += (unsigned) nck;
+#if TUROK_DEV
+        {   /* the backends' packets: per shell, the runs of adjacent chunks near enough for it (the cost model) */
+            extern int g_cfg_debug;
+            const uint16_t *q = dr->d.ck;
+            int kk, cc;
+            if (g_cfg_debug)
+                for (kk = 0; kk < nsh; kk++)
+                    for (cc = 0; cc < nck; cc++) {
+                        const int f0 = q[cc * 3];
+                        int nn = 0;
+                        while (cc < nck && q[cc * 3 + 2] > kk && q[cc * 3] == f0 + nn) { nn += q[cc * 3 + 1]; cc++; }
+                        if (nn) { s_fxg_stat_packets++; s_fxg_stat_verts += (unsigned) nn * 3u; cc--; }
+                    }
+        }
+#endif
     }
 }
 
@@ -718,16 +734,18 @@ static void turok_fx_grass_end_frame(void)
 #if TUROK_DEV
     { extern int g_cfg_debug;
       if (g_cfg_debug && g_cfg_fx_grass && ++s_fxg_stat_frames >= 120) {
-          char b[200];
-          snprintf(b, sizeof b, "[fxgrass] frames=%u draws=%u shells=%u chunks=%u dropped=%u (meshes built=%u tris=%u "
-                   "refused=%u water regions=%d)", s_fxg_stat_frames, s_fxg_stat_draws, s_fxg_stat_shells,
-                   s_fxg_stat_chunks, s_fxg_cand_drop, s_fxg_built, s_fxg_tris, s_fxg_refused, s_fxg_nw);
+          char b[256];
+          snprintf(b, sizeof b, "[fxgrass] frames=%u draws=%u shells=%u chunks=%u packets=%u verts=%u dropped=%u "
+                   "(meshes built=%u tris=%u refused=%u water regions=%d)", s_fxg_stat_frames, s_fxg_stat_draws,
+                   s_fxg_stat_shells, s_fxg_stat_chunks, s_fxg_stat_packets, s_fxg_stat_verts, s_fxg_cand_drop,
+                   s_fxg_built, s_fxg_tris, s_fxg_refused, s_fxg_nw);
 #if defined(PLATFORM_3DS)
           { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
 #else
           fprintf(stderr, "%s\n", b);
 #endif
           s_fxg_stat_frames = s_fxg_stat_draws = s_fxg_stat_shells = s_fxg_stat_chunks = s_fxg_cand_drop = 0;
+          s_fxg_stat_packets = s_fxg_stat_verts = 0;
       } }
 #endif
     g_turok_fx_grass_cur = NULL;
