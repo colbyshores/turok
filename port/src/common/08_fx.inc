@@ -283,17 +283,19 @@ static void turok_fx_quad(const float c[3], const float a[3], const float b[3], 
 {
     static const float uv[4][2] = { {0, 0}, {1, 0}, {1, 1}, {0, 1} };
     static const int    ix[6]   = { 0, 1, 2, 0, 2, 3 };
-    static const float  sa[4]   = { -1, 1, 1, -1 }, sb[4] = { -1, -1, 1, 1 };
-    int k, i;
+    float p[4][3];
+    int k;
     if (s_fx_ovl_n + 6 > TURFX_OVL_MAX * 6) return;
+    for (k = 0; k < 3; k++) {                       /* the four corners: c -a -b, c +a -b, c +a +b, c -a +b */
+        const float m = c[k] - b[k], n = c[k] + b[k];
+        p[0][k] = m - a[k]; p[1][k] = m + a[k]; p[2][k] = n + a[k]; p[3][k] = n - a[k];
+    }
     for (k = 0; k < 6; k++) {
         TGfxVtxDyn *o = &s_fx_ovl[s_fx_ovl_n++];
         const int q = ix[k];
-        o->x = c[0] + sa[q] * a[0] + sb[q] * b[0];
-        o->y = c[1] + sa[q] * a[1] + sb[q] * b[1];
-        o->z = c[2] + sa[q] * a[2] + sb[q] * b[2];
+        o->x = p[q][0]; o->y = p[q][1]; o->z = p[q][2];
         o->u = uv[q][0]; o->v = uv[q][1];
-        for (i = 0; i < 4; i++) o->rgba[i] = rgba[i];
+        memcpy(o->rgba, rgba, 4);
     }
 }
 
@@ -346,15 +348,17 @@ static void turok_fx_build_glow(void)
     int i, nb = 0;
     for (i = 0; i < s_fx_src_n; i++) {
         const TurokFxSource *s = &s_fx_src[i];
-        float w, fog, h, ax[3], bx[3], c[3], to[3], d, a, k;
+        float w, iw, fog, h, ax[3], bx[3], c[3], a, k, r;
         uint8_t col[4];
         int q;
         if (!(s->kinds & TURFX_SRC_GLOW)) continue;
         fog = turok_fx_fog_at(s->pos, &w);
         if (w <= 1.0f || fog > 0.97f) continue;               /* behind the eye, or fogged out */
+        iw = 1.0f / w;
         h = TURFX_HALO_SCALE * s->radius;
-        a = 3.14159265f * (h * sx / w) * (h * sy / w);
-        if (h * sx / w < 0.0075f) continue;                    /* under ~1.5 px on the 400-wide panel */
+        r = h * sx * iw;                                       /* the halo's NDC half-width */
+        if (r < 0.0075f) continue;                             /* under ~1.5 px on the 400-wide panel */
+        a = 3.14159265f * r * (h * sy * iw);
         if (area + a > TURFX_HALO_AREA) {                      /* nearest first: the far ones shrink, then stop */
             const float left = TURFX_HALO_AREA - area;
             if (left <= 0.0f) break;
@@ -362,11 +366,11 @@ static void turok_fx_build_glow(void)
             a = left;
         }
         area += a;
-        /* pulled half a flame toward the eye, so a halo never sinks behind the sprite it surrounds */
-        for (q = 0; q < 3; q++) to[q] = f->eye[q] - s->pos[q];
-        d = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
-        d = (d > 1.0f) ? (0.5f * s->radius / d) : 0.0f;
-        for (q = 0; q < 3; q++) { c[q] = s->pos[q] + to[q] * d; ax[q] = f->right[q] * h; bx[q] = f->up[q] * h; }
+        /* pulled half a flame toward the camera, so a halo never sinks behind the sprite it surrounds */
+        for (q = 0; q < 3; q++) {
+            c[q] = s->pos[q] - f->fwd[q] * (0.5f * s->radius);
+            ax[q] = f->right[q] * h; bx[q] = f->up[q] * h;
+        }
         k = TURFX_HALO_GAIN * (1.0f - fog);
         for (q = 0; q < 3; q++) col[q] = (uint8_t) ((float) s->rgb[q] * k);
         col[3] = 255;
