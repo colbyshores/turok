@@ -1084,6 +1084,9 @@ typedef struct {
 	int				nv[MB_KINDS], ni[MB_KINDS], cap[MB_KINDS];
 } MbBuild;
 static MbBuild		s_mbB;
+static MbBuild		s_mbD;		/* the delta's scratch: kept for the map session (a delta every MB_DELTA_FRAMES
+								 * frames while regions are revealed must not malloc/free each time; it grows to
+								 * MB_DELTA_MAX regions' worth at most) and freed with the meshes */
 
 /* The collision block's regions and region sets, read through the cache entry's data pointer (no LRU touch). */
 typedef struct {
@@ -1318,6 +1321,7 @@ static void MapBtmRelease(void)
 			s_mbMesh[set][k] = TGFX_NULL;
 		}
 	MapBtmScratchFree(&s_mbB);
+	MapBtmScratchFree(&s_mbD);
 	s_mbBuilt = 0;
 	s_mbData = s_mbEntry = NULL;
 	s_mbNewN = s_mbNewLost = s_mbDeltaN = 0;
@@ -1390,24 +1394,24 @@ static __attribute__((noinline)) void MapBtmBuildStep(CEngineApp *pApp, const Mb
 
 static __attribute__((noinline)) void MapBtmBuildDelta(const MbLevel *L)
 {
-	MbBuild D;
+	MbBuild *D = &s_mbD;
 	const float hw = 0.75f * (float) mapv_units_per_px(s_mv.zoom);
-	int n;
+	int n, k;
 
-	memset(&D, 0, sizeof D);
-	D.fill = s_mbFill;
+	for (k = 0; k < MB_KINDS; k++)
+		D->nv[k] = D->ni[k] = 0;		/* reuse the session's arrays (MapBtmGrow only grows them) */
+	D->fill = s_mbFill;
 	for (n = 0; n < s_mbNewN; n++)
-		MapBtmRegion(&D, L, s_mbNew[n], hw);
-	MapBtmCreate(MB_DELTA, MB_LINE, &D);
-	MapBtmCreate(MB_DELTA, MB_FILL, &D);
+		MapBtmRegion(D, L, s_mbNew[n], hw);
+	MapBtmCreate(MB_DELTA, MB_LINE, D);
+	MapBtmCreate(MB_DELTA, MB_FILL, D);
 	if (g_cfg_debug)
 	{
 		char b[128];
 		snprintf(b, sizeof b, "[mapbtm] delta f=%d revealed=%d lines=%d floors=%d", turokGfxRenderFrame(), s_mbNewN,
-				 D.ni[MB_LINE] / 6, D.ni[MB_FILL] / 3);
+				 D->ni[MB_LINE] / 6, D->ni[MB_FILL] / 3);
 		turokMapLog(b);
 	}
-	MapBtmScratchFree(&D);
 	s_mbDeltaN = s_mbNewN;
 	s_mbDeltaFrame = turokGfxRenderFrame();
 }

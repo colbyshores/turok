@@ -4,6 +4,7 @@
 src/PR/tengine/audio.c 4
 src/PR/tengine/cart.c 4
 src/PR/tengine/geometry.c 11
+src/PR/tengine/map.c 10        # the 3DS bottom map's mesh scratch (feat/bottom-map-v2): event-driven builds (map opened, zoom/style/level changed) into doubling arrays capped at 65535 vertices, freed when the mesh lands; the delta's arrays persist for the map session
 src/PR/tengine/scene.c 9
 src/PR/tengine/sun.c 4
 src/PR/tengine/textload.c 3
