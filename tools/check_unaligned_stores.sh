@@ -35,9 +35,8 @@
 #     clip[cNextEdge] through a pointer set to sp+96 and stepped by 4, so 4-aligned), qRotY;
 #   C m_pEA->m_CollisionHeight (romstruc.c CalculateOrientationMatrix): the CEnemyAttributes array of a cart
 #     unindexed set, not one of the byte-parsed buffers above; the AI reads it with vldr everywhere.
-#   DoDrawMap re-triaged 2026-12-18 (the bottom-screen map gave it a second caller, so GCC no longer emits the
-#     .part.0.isra.0 clone that took pApp's fields as arguments): the clone's 12 plus pApp->m_XPos/m_ZPos and the
-#     four GetApp()->m_MapAlpha reads behind map.c MAP_ALPHA, all loads from CEngineApp (class A).
+#   MapBtmRegion (the bottom-screen map's mesh build): the 10 are its local corner array c[3] (sp+12, stepped by
+#     12: the copy into it and the vldr of c[e], a and b), class B.
 # In every function the copied value is then read from its aligned local (_vc, _alignedCorner, _bnd,
 # _c0-_c2, vPoint, vCorner, _vca/_vcb, CLine__Construct's turok_rd_f32 locals), never from the source.
 # Exit 0 = safe, 1 = unsafe instruction (or site list / triage out of date), 2 = tooling missing.
@@ -57,6 +56,7 @@ src/PR/tengine/map.c DoDrawMap
 src/PR/tengine/map.c DoDrawMap
 src/PR/tengine/map.c DoDrawMap
 src/PR/tengine/map.c DoDrawMap
+src/PR/tengine/map.c MapBtmRegion
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
@@ -74,8 +74,9 @@ src/PR/tengine/wradcol.c CWallRadiusCollision2__Recurse
 TRIAGED="
 CGeometry__Morph 0 da39a3ee5e
 CGeometry__MorphInc 0 da39a3ee5e
-DoDrawMap 18 d36cba4fa7
+DoDrawMap.part.0.isra.0 12 813f4fc92e
 DoRevealMap 1 9e329ac751
+MapBtmRegion 10 f06fbbb12f
 CGameObjectInstance__CalculateOrientationMatrix 33 da0dbfe58f
 CGameRegion__GetGroundHeight 0 da39a3ee5e
 CGameRegion__GetGroundIntersection 2 aba2afa5c7

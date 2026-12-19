@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check_fx_arm_ops.sh B3DS [--table] -- the ARM11 cost census of the graphics per-frame code: the effects, the
-# texture packs' main-thread hooks, the texture first-use decode + hash, and the second-screen seam
-# (CLAUDE.md 9c R2/R3/R4/R6/R11), read from the 3DS build's own objects (arm-none-eabi-objdump), per function:
+# texture packs' main-thread hooks, the texture first-use decode + hash, the second-screen seam and the bottom-screen
+# map (CLAUDE.md 9c R2/R3/R4/R6/R11), read from the 3DS build's own objects (arm-none-eabi-objdump), per function:
 #   f2i   vcvt/vcvtr to s32/u32 (float -> int)          cmpb  vmrs APSR_nzcv (a float compare driving a branch)
 #   libm  bl floorf/ceilf/roundf/sqrtf/sinf/...          idiv  bl __aeabi_idiv/uidiv/(u)ldivmod (runtime divide)
 #   f2iz  bl __aeabi_f2iz/d2iz                           f64   any .f64 instruction (a double)
@@ -47,6 +47,7 @@ OBJS = {
     "port/fast3d/gfx_citro3d.cpp.o": ["port/fast3d/gfx_citro3d.cpp"],
     "src/PR/tengine/sun.c.o": ["src/PR/tengine/sun.c"],
     "src/PR/tengine/map.c.o": ["src/PR/tengine/map.c"],
+    "port/src/turok_mapview.c.o": ["port/src/turok_mapview.c"],
     "port/src/config.c.o": ["port/src/config.c"],
 }
 # function -> its source file (for the pin check)
@@ -68,11 +69,16 @@ PER_FRAME = {
     "gfx_citro3d_native_sun_probe": 1, "gfx_citro3d_sun_probe_take": 1,
     # game side reads (sun.c)
     "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
-    # the second screen (turok_gfx.h) and the bottom-screen map (map.c): staging tag, replay switch, the bottom
-    # queue and its replay, the retained picture, the backlight read, the map's rebuild cadence
+    # the second screen (turok_gfx.h) and the bottom-screen touch map (map.c, turok_mapview.c): staging tag, replay
+    # switch, the bottom queue and its replay, the retained picture, the backlight read; the map's driver, its
+    # geometry/marker/panel/stage steps and the view, touch and fade arithmetic
     "tgfx_stage_screen": 1, "tgfx_bottom_keep": 1, "tgfx_bottom_taken": 1, "turok_native_replay_screen": 1, "tgfx_c3d_set_screen": 1,
     "gfx_citro3d_set_bottom_recording": 1, "gfx_citro3d_bottom_keep": 1, "gfx_citro3d_bottom_lit": 1,
-    "replayBottom": 1, "turok_map_bottom": 1, "CEngineApp__DrawMapBottom": 1, "MapBottomDue": 1,
+    "replayBottom": 1, "turok_map_bottom": 1, "CEngineApp__DrawMapBottom": 1,
+    "MapBtmGeometry": 1, "MapBtmMarkers": 1, "MapBtmPanel": 1, "MapBtmStage": 1, "MapBtmTri": 1, "MapBtmArrow": 1,
+    "MapBtmRing": 1, "mapv_update": 1, "mapv_hit": 1, "mapv_world_mtx": 1, "mapv_to_panel": 1, "mapv_panel_proj": 1,
+    "mapv_sincos": 1, "mapv_units_per_px": 1, "mapv_px_per_unit": 1, "mapv_clamp_zoom": 1, "turokMapTouchFeed": 1,
+    "turokMapTouchGet": 1,
 }
 # A texture's first use on the main thread (lands inside the frame that draws it): the pack selection seam and its
 # lookups (common/08_hdtex.inc), the identity cache and the decode + content hash (textload.c, audit object).
@@ -94,7 +100,10 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_inv_init",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
-        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close"]
+        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",
+        # the bottom-screen map's mesh builds (map opened, zoom / style / level changed: MB_CHUNK regions a frame;
+        # the reveal delta: up to MB_DELTA_MAX regions, at most every MB_DELTA_FRAMES frames)
+        "MapBtmBuildStep", "MapBtmBuildDelta", "MapBtmRegion", "MapBtmGrow", "MapBtmCreate"]
 # Allowances: function -> {column: max}. Each needs an @vfp-exempt pin in the function's source.
 ALLOW = {
     # the S12 sun probe's pixel addressing (master code): exact truncation the fixture models, <= 9 points/frame

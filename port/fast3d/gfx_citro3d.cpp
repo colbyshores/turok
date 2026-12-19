@@ -283,6 +283,7 @@ static int       sBottomCount = 0;
 static bool      sBottomKeep  = false;      // this frame: the game keeps the bottom screen's last picture (tgfx_bottom_keep)
 static bool      sBottomHolds = false;      // the bottom panel shows drawn content (a picture a keep can retain)
 static bool      sBottomLit   = false;      // the last frame presented or kept bottom content (gfx_3ds lights the panel)
+static bool      sBottomBlank = false;      // the panel shows a cleared frame (black): an empty frame leaves it alone
 #if TUROK_DEV
 static bool      sMemLog = false;           // `memlog`: per-second MEM heartbeat in boot.log
 static uint32_t  sMemFreeMinKB = 0xFFFFFFFFu;  // sticky min free linear heap (KB)
@@ -1013,7 +1014,7 @@ extern "C" void gfx_citro3d_set_bottom_recording(int on) { sBottomRecording = on
 // tgfx_bottom_keep (build phase): keep the bottom panel's last picture this frame. 1 = it is there to keep.
 extern "C" int gfx_citro3d_bottom_keep(void) { sBottomKeep = true; return sBottomHolds ? 1 : 0; }
 // The panel's picture is gone (gfx_3ds: back from the HOME menu or sleep): the next keep must redraw.
-extern "C" void gfx_citro3d_bottom_lost(void) { sBottomHolds = false; }
+extern "C" void gfx_citro3d_bottom_lost(void) { sBottomHolds = false; sBottomBlank = false; }
 // The last frame showed bottom content: gfx_3ds lights the bottom backlight while this holds.
 extern "C" int gfx_citro3d_bottom_lit(void) { return sBottomLit ? 1 : 0; }
 
@@ -1404,16 +1405,20 @@ static void gfx_citro3d_end_frame(void) {
         }
     }
 
-    // Bottom screen (turok_gfx.h, the second screen). Three cases:
+    // Bottom screen (turok_gfx.h, the second screen). Four cases:
     //  - this frame queued bottom draws: clear the target and replay them (after both eyes, mono);
     //  - nothing queued, but the game keeps the last picture and the panel still holds it: leave the target
     //    alone. It is not drawn on, so C3D_FrameEnd neither transfers nor swaps it and the panel keeps showing
     //    the last picture at no CPU or GPU cost;
-    //  - otherwise: cleared, exactly as before the seam (its backlight is off unless the player keeps it lit).
+    //  - nothing queued and the panel already shows a cleared frame: leave it alone the same way (the panel
+    //    stays black; its backlight is off unless the player keeps it lit). This is every frame of play with
+    //    the map closed: no clear, no transfer;
+    //  - otherwise (the first empty frame after content, after the HOME menu or sleep): cleared to black.
     C3D_RenderTarget *bottom = (C3D_RenderTarget *)gfx3dsBottomTarget();
     if (bottom) {
         const bool kept = sBottomCount == 0 && sBottomKeep && sBottomHolds;
-        if (!kept) {
+        const bool blank = sBottomCount == 0 && !kept && sBottomBlank;
+        if (!kept && !blank) {
             C3D_RenderTargetClear(bottom, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
             C3D_FrameDrawOn(bottom);
             if (sBottomCount > 0) {
@@ -1421,6 +1426,7 @@ static void gfx_citro3d_end_frame(void) {
                 replayBottom();
             }
             sBottomHolds = sBottomCount > 0;
+            sBottomBlank = sBottomCount == 0;
         }
         sBottomLit = sBottomCount > 0 || kept;
     }
