@@ -133,8 +133,9 @@ static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMat
                                       const TGfxDrawState *st, const float *mp) { (void)prim;(void)st;(void)mp;
   if (nv <= 1024) { memcpy(s_dv, v, sizeof(TGfxVtxDyn) * (size_t) nv); s_dvn = nv; }
   s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'D' : 'o'; return ++s_idx; }
+static uint8_t s_mesh_prim[3]; static float s_mesh_disp;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
-  (void)m;(void)st;(void)mp; s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
+  (void)m;(void)st;(void)mp; memcpy(s_mesh_prim, mat->prim, 3); s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
 static int s_tex_made;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; s_tex_made++; return 7; }
 static int s_mesh_live, s_mesh_made, s_mesh_verts; static TGfxMesh s_mesh_next = 100;
@@ -245,6 +246,7 @@ int main(void) {
     g_cfg_fx_heat = 3; turok_fx_end_frame(); frame(); lava_flame(0.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
     { int all = 1, i, p0 = 0, p1 = 0; for (i = 0; i < s_fxh_nck; i++) { if (s_fxh_ck[i].kind != FXH_ALL) all = 0; p0 |= s_fxh_ck[i].pool == 0; p1 |= s_fxh_ck[i].pool == 1; }
       ok(all && s_fxh_nck > 0, "high: the combined (sheets + curtains) set is built");
+      ok(s_mesh_prim[1] == 236 && s_mesh_prim[2] == 214, "high, no fog: the volume's warm grade is the first ship's (236, 214)");
       ok(p0 && !p1, "one pool is built per frame (the cold build is spread)"); }
     turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
     { int i, p1 = 0; for (i = 0; i < s_fxh_nck; i++) p1 |= s_fxh_ck[i].pool == 1; ok(p1, "and the next seen pool the frame after"); }
@@ -351,6 +353,25 @@ int main(void) {
     ok(nearsame, "lava at close range keeps the first ship's weight at every resolution");
     ok(zc[2] / zc[0] > 2.8f && zc[3] / zc[0] > 6.5f, "lava: the range scales with the target (~3x at 1280x1024, ~7x at 3840x2160)");
     s_tw = 400; s_th = 240; }
+  /* ---- the volume's fog cut: half a target pixel, and the warm grade fades out before it ---- */
+  { static const int res[4][2] = { { 400, 240 }, { 640, 480 }, { 1280, 1024 }, { 3840, 2160 } };
+    int r, okc = 1;
+    FxhChunk ck; float xr[2], fog[2], fd;
+    memset(&ck, 0, sizeof ck); ck.ctr[2] = 1000.0f; ck.rad = 10.0f; fxh_frustum();
+    for (r = 0; r < 4; r++) {
+      float px;
+      s_tw = res[r][0]; s_th = res[r][1]; s_fxh_res_w = 0; fxh_cull_ranges();
+      px = FXH_AMP * (float) s_th; if (px < 0.21f * FXH_AMP * (float) s_tw) px = 0.21f * FXH_AMP * (float) s_tw;
+      if (s_fxh_vfcull * px < 0.499f || s_fxh_vfcull * px > 0.501f) okc = 0;
+      /* a fog line whose fade at the chunk's nearest w is just under / just over the cut */
+      fog[0] = 0.0f; fog[1] = s_fxh_vfcull * 0.999f; xr[0] = 2.0f; xr[1] = -2.0f;
+      if (fxh_chunk_visible(&ck, fog, xr, &fd)) okc = 0;
+      fog[1] = s_fxh_vfcull * 1.001f;
+      if (!fxh_chunk_visible(&ck, fog, xr, &fd)) okc = 0;
+      printf("  volume fog cut at %4dx%-4d: fade %.4f (full displacement %.1f px)\n", s_tw, s_th, s_fxh_vfcull, px);
+    }
+    ok(okc, "the volume's fog cut is where its full displacement moves half a target pixel, at every resolution");
+    s_tw = 400; s_th = 240; s_fxh_res_w = 0; }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");
