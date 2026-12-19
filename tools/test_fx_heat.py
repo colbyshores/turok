@@ -162,6 +162,7 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
     pool[p * 2 + t] = (uint16_t) p; }
   memset(molten, 0, 255); molten[0] = 1;
   return 4; }
+#define FXH_A_MAX 8   /* the 3DS patch cap: the cap tests below run at the tight one */
 #include "%FX%"
 #include "%HEAT%"
 static int fail;
@@ -293,7 +294,7 @@ int main(void) {
     s_fxh_trails = 0; turok_fx_end_frame(); frame();
     for (k = 0; k < 6; k++) shot(-300.0f + 120.0f * k, 100.0f, 800.0f, 3840.0f, 0.0f, 0.0f);
     turok_fx_stage_overlays();
-    ok(s_fxh_trails == FXH_SHOT_MAX, "six shots: FXH_SHOT_MAX trails"); }
+    ok(s_dvn == FXH_SHOT_MAX * FXH_A_NV, "six shots appearing at once: FXH_SHOT_MAX trails drawn"); }
   /* lava keeps its first-ship displacement: its weight scale x the batch's = 0.012 at full weight */
   turok_fx_end_frame(); frame(); for (k = 0; k < 4; k++) lava_flame(3.0f * k, -180.0f + 5.0f * k, 300.0f); turok_fx_stage_overlays();
   { const float eff = s_fxh_draw[s_fxh_draw_n - 1].disp[1] * (float) dv_wmax() / 255.0f;
@@ -424,6 +425,42 @@ int main(void) {
     }
     printf("  laser near ramp: weight %d/255 at 130 units, %d/255 at 250\n", w130, w250);
     ok(!jump && w130 > 0 && w130 < 40 && w250 > 200, "the laser trail grows in from 0 at 120 units (no pop at the near cut)"); }
+  /* ---- the patch cap: nothing drops at strength ---- */
+  { /* 20 torches, 10 walking toward the eye and 10 away, crossing; 6 more appear near the eye at frame 40;
+     * per torch its drawn weight (its candidate's strength x full weight) frame to frame */
+    float wprev[26], maxjump = 0.0f; int fr, t, maxdrawn = 0, okj = 1;
+    g_cfg_fx_heat = 1; s_fxh_tk_soft = 0; s_fxh_ntk = 0; s_tw = 400; s_th = 240; s_fxh_res_w = 0; s_fxh_capfades = 0;
+    for (t = 0; t < 26; t++) wprev[t] = -1.0f;
+    for (fr = 0; fr < 120; fr++) {
+      int nd, c2;
+      turok_fx_end_frame(); frame();
+      for (t = 0; t < 26; t++) {
+        float z;
+        if (t >= 20 && fr < 40) continue;
+        z = t < 10 ? 2400.0f - 12.0f * (float) fr - 60.0f * (float) t : (t < 20 ? 900.0f + 12.0f * (float) fr + 60.0f * (float) (t - 10) : 700.0f + 40.0f * (float) (t - 20));
+        torch(-1000.0f + 100.0f * (float) t, 100.0f, z, 30.0f);
+      }
+      turok_fx_stage_overlays();
+      nd = s_dvn / FXH_A_NV; if (!s_logn) nd = 0;
+      if (nd > maxdrawn) maxdrawn = nd;
+      for (t = 0; t < 26; t++) {   /* the torch's candidate: the one at its x */
+        float w = -1.0f;
+        for (c2 = 0; c2 < s_fxh_ntk; c2++)
+          if (fabsf(s_fxh_tk[c2].pos[0] - (-1000.0f + 100.0f * (float) t)) < 1.0f)
+            w = s_fxh_tklev[c2] * (float) s_fxh_tk[c2].amp8 / 256.0f;
+        if (w >= 0.0f && wprev[t] >= 0.0f) {
+          const float jmp = fabsf(w - wprev[t]);
+          /* allowed per 30 Hz frame: the fade (2 / FXH_FADE_CAP) plus the size ramp's own change */
+          if (jmp > maxjump) maxjump = jmp;
+          if (jmp > 2.0f / FXH_FADE_CAP + 0.05f) okj = 0;
+        }
+        wprev[t] = w;
+      }
+    }
+    printf("  patch cap: at most %d drawn (cap %d), the largest per-frame change of a torch's weight %.3f of full\n", maxdrawn, FXH_A_MAX, maxjump);
+    ok(maxdrawn <= FXH_A_MAX, "the cap holds: never more than FXH_A_MAX patches");
+    ok(okj, "crossing the cap and newcomers in a full cap: every weight changes by at most one fade step a frame");
+    ok(s_fxh_capfades > 20, "(the cap was crossed: patches faded out past it instead of dropping)"); }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");
