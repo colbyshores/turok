@@ -2696,8 +2696,16 @@ void CEngineApp__SetCameraToTurok(CEngineApp *pThis)
 
 			/* PORT: in cinema mode keepInSphere is forced TRUE even when pRegionSet is NULL (the
 			 * player's region has no attributes), so this FALLDEATH deref crashes on a NULL pRegionSet.
-			 * The original "let it crash" was an N64-deliberate stuck-player snap; guard it on host. */
-			if (pRegionSet && (pRegionSet->m_dwFlags & REGFLAG_FALLDEATH))
+			 * The original "let it crash" was an N64-deliberate stuck-player snap; guard it on host.
+			 * Putting him back under the pit floor makes the fall-death check fire for a player who left
+			 * the world alive. Once the fall cinematic runs that death is already under way, and the lift
+			 * put him back above the cinematic camera to fall past it a second time (a pit near the world
+			 * edge, or the long game-over wait on the last life). He stays on the sphere instead. */
+			if (pRegionSet && (pRegionSet->m_dwFlags & REGFLAG_FALLDEATH)
+#ifdef PLATFORM_PORT
+			    && pThis->m_Camera.m_Mode != CAMERA_CINEMA_TUROK_FALL_DEATH_MODE
+#endif
+			   )
 			{
 				pThis->m_YPos = pPlayer->ah.ih.m_vPos.y;
 
