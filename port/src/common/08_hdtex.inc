@@ -103,8 +103,10 @@ typedef struct {
 int g_turok_hd_active;                       /* the HD option is on and the HD pack is usable */
 int g_turok_pack_active;                     /* any pack can answer: the one test textload.c makes */
 
+/* HD maxmake 2: a made HD image costs ~1 ms (256 tier) on the Old 3DS main thread; at 4 a frame reached 6-10 ms of them
+ * (run-data/hd_textures_device_2026-12-18). Baked images are 2-11 KB copies. */
 static HdPack s_pk[PK_N] = {
-    { "hd_textures.pak",  "TRKHDPK1", "hd",    1, 8,  4,  { 'H', 'D', 'T', 'X' } },
+    { "hd_textures.pak",  "TRKHDPK1", "hd",    1, 8,  2,  { 'H', 'D', 'T', 'X' } },
     { "n64_textures.pak", "TRKN64PK", "baked", 6, 32, 16, { 'N', '6', '4', 'B' } },
 };
 static int       s_hd_top_cap = 512;           /* largest level side a draw may use (Old 3DS: 256) */
