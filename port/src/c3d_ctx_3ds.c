@@ -74,4 +74,31 @@ int c3d_ctx_gx_room(void)
     return (int) q->maxEntries - (int) q->numEntries;
 }
 
+/* The frame readout's GPU time (turok_gfx.c): the tick (SYSCLOCK_ARM11 / 16) at which citro3d's GX queue last
+ * completed, stamped by a callback chained in front of citro3d's own queue callback (its onQueueFinish, which
+ * still runs unchanged after the stamp). This is the moment C3D_GetDrawingTime measures to; reading it here
+ * keeps the readout in integer ticks. Installed only while the readout is on; the stamp runs on the GSP event
+ * thread and is one 32-bit store. */
+static void (*s_gpu_chain)(gxCmdQueue_s *);
+static volatile u32 s_gpu_done;
+
+static void gpu_done_stamp(gxCmdQueue_s *q)
+{
+    s_gpu_done = (u32) (svcGetSystemTick() >> 4);
+    if (s_gpu_chain) s_gpu_chain(q);
+}
+
+void c3d_ctx_gpu_watch(int on)
+{
+    gxCmdQueue_s *q = &__C3D_Context.gxQueue;
+    if (on && q->callback != gpu_done_stamp) {
+        s_gpu_chain = q->callback;
+        q->callback = gpu_done_stamp;
+    } else if (!on && q->callback == gpu_done_stamp) {
+        q->callback = s_gpu_chain;
+    }
+}
+
+u32 c3d_ctx_gpu_done_tick(void) { return s_gpu_done; }
+
 #endif /* __3DS__ */
