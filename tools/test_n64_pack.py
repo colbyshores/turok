@@ -12,7 +12,8 @@
 4. Loader: the REAL 08_hdtex.inc compiled against stub backends, an HD pack and a baked pack for one fake cart:
    precedence HD entry > baked entry > raw (TGFX_NULL) with the option on, baked > raw with it off; a failed HD read
    falls back to the baked image; the toggle switches sources both ways; the cart-id guard refuses each pack on
-   another cart; a corrupt pack and a pack with the other pack's magic are refused at open.
+   another cart; a corrupt pack and a pack with the other pack's magic are refused at open. Both reader arms: the
+   default (every read on the reader thread) and TUROK_N64PACK_SYNC=1 (a baked entry read on first use).
 Needs gcc, tex3ds, numpy, Pillow. PASS/FAIL lines; exit 1 on failure.
 """
 import os, struct, subprocess, sys, tempfile, zlib
@@ -189,47 +190,51 @@ int main(int argc, char **argv) {
   turokHdInit();
   turokHdRegisterTextureSets(idx, (const void *) (uintptr_t) 0x10000);
   printf("installed hd=%d baked=%d pack_active=%d\n", turokHdInstalled(), turokN64PackInstalled(), g_turok_pack_active);
+  printf("first3=%d\n", pack_of(turokHdTexture((const void *) (uintptr_t) (0x10000 + 0x100 * 3), 0, 0)));   /* one call, no frame */
   for (int s = 0; s < 4; s++) printf("set%d=%d\n", s, pack_of(resolve(s, 200)));
   if (g_cfg_hdtex) { turokHdSetEnabled(0); printf("off: set1=%d\n", pack_of(resolve(1, 200))); turokHdSetEnabled(1); printf("on: set1=%d\n", pack_of(resolve(1, 200))); }
   turokHdShutdown();
   return 0; }
 '''
-    hdtex = open(os.path.join(ROOT, 'port', 'src', 'common', '08_hdtex.inc')).read()
-    src = os.path.join(T, 'loader.c')
-    open(src, 'w').write(stubs + hdtex + main)
-    exe = os.path.join(T, 'loader')
-    built = cc(src, exe, ['-I' + os.path.join(ROOT, 'port', 'include')])
-    check(built, 'the real 08_hdtex.inc compiles against the stub backends')
-    idxf = os.path.join(T, 'idx.bin')
-    open(idxf, 'wb').write(index)
+    for EXTRA, arm in (([], 'async'), (['-DTUROK_N64PACK_SYNC=1'], 'sync')):
+        hdtex = open(os.path.join(ROOT, 'port', 'src', 'common', '08_hdtex.inc')).read()
+        src = os.path.join(T, 'loader_%s.c' % arm)
+        open(src, 'w').write(stubs + hdtex + main)
+        exe = os.path.join(T, 'loader_' + arm)
+        built = cc(src, exe, ["-I" + os.path.join(ROOT, "port", "include")] + EXTRA)
+        check(built, '[%s] the real 08_hdtex.inc compiles against the stub backends' % arm)
+        idxf = os.path.join(T, 'idx.bin')
+        open(idxf, 'wb').write(index)
 
-    def run(name, hdpak, n64pak, opt):
-        d = os.path.join(T, name)
-        os.makedirs(d)
-        if hdpak:
-            open(os.path.join(d, 'hd_textures.pak'), 'wb').write(hdpak)
-        if n64pak:
-            open(os.path.join(d, 'n64_textures.pak'), 'wb').write(n64pak)
-        r = subprocess.run([exe, d, idxf, str(opt)], capture_output=True, text=True, timeout=60)
-        return dict(l.split('=', 1) for l in r.stdout.replace(': ', '_').split() if '=' in l) if r.returncode == 0 else {}
-    if built:
-        HDP = pack(b'TRKHDPK1', good, [(1, 0, 0, 0, 16, 16), (2, 0, 0, 1, 16, 16), (3, 0, 0, 0, 16, 16, 'bad')])
-        N64 = pack(b'TRKN64PK', good, [(1, 0, 0, 5, 8, 8), (3, 0, 0, 0, 8, 8)])
-        r = run('both_on', HDP, N64, 1)
-        check(r.get('set0') == '-1' and r.get('set1') == '0' and r.get('set2') == '0' and r.get('set3') == '1',
-              'option on: HD entry > baked entry > raw (sets 1,2 HD; 3 baked: its HD read fails its CRC; 0 raw) %s' % r)
-        check(r.get('off_set1') == '1' and r.get('on_set1') == '0', 'toggle: off -> the baked image, on -> the HD image again')
-        r = run('both_off', HDP, N64, 0)
-        check(r.get('set1') == '1' and r.get('set2') == '-1' and r.get('set3') == '1' and r.get('set0') == '-1',
-              'option off: baked where it has an entry, raw elsewhere (HD never) %s' % r)
-        r = run('wrongcart', pack(b'TRKHDPK1', good ^ 1, [(1, 0, 0, 0, 16, 16)]), pack(b'TRKN64PK', good ^ 2, [(1, 0, 0, 5, 8, 8)]), 1)
-        check(r.get('baked') == '0' and all(r.get('set%d' % s) == '-1' for s in range(4)), 'cart-id guard: both packs refused on another cart %s' % r)
-        bad = bytearray(N64)
-        bad[36 + 8] = 9                                  # an unknown fmt byte
-        r = run('corrupt', None, bytes(bad), 0)
-        check(r.get('baked') == '0' and r.get('set1') == '-1', 'a pack with a corrupt index is refused at open %s' % r)
-        r = run('hdmagic_in_n64', None, pack(b'TRKHDPK1', good, [(1, 0, 0, 0, 8, 8)]), 0)
-        check(r.get('set1') == '-1', 'the baked loader refuses an HD-magic file named n64_textures.pak')
+        def run(name, hdpak, n64pak, opt):
+            d = os.path.join(T, arm + '_' + name)
+            os.makedirs(d)
+            if hdpak:
+                open(os.path.join(d, 'hd_textures.pak'), 'wb').write(hdpak)
+            if n64pak:
+                open(os.path.join(d, 'n64_textures.pak'), 'wb').write(n64pak)
+            r = subprocess.run([exe, d, idxf, str(opt)], capture_output=True, text=True, timeout=60)
+            return dict(l.split('=', 1) for l in r.stdout.replace(': ', '_').split() if '=' in l) if r.returncode == 0 else {}
+        if built:
+            HDP = pack(b'TRKHDPK1', good, [(1, 0, 0, 0, 16, 16), (2, 0, 0, 1, 16, 16), (3, 0, 0, 0, 16, 16, 'bad')])
+            N64 = pack(b'TRKN64PK', good, [(1, 0, 0, 5, 8, 8), (3, 0, 0, 0, 8, 8)])
+            r = run('both_on', HDP, N64, 1)
+            check(r.get('set0') == '-1' and r.get('set1') == '0' and r.get('set2') == '0' and r.get('set3') == '1',
+                  '[%s] ' % arm + 'option on: HD entry > baked entry > raw (sets 1,2 HD; 3 baked: its HD read fails its CRC; 0 raw) %s' % r)
+            check(r.get('first3') == ('1' if arm == 'sync' else '-1'),
+                  '[%s] first use of a baked-only texture: %s' % (arm, 'the baked image at once' if arm == 'sync' else 'raw now, baked after the read'))
+            check(r.get('off_set1') == '1' and r.get('on_set1') == '0', '[%s] ' % arm + 'toggle: off -> the baked image, on -> the HD image again')
+            r = run('both_off', HDP, N64, 0)
+            check(r.get('set1') == '1' and r.get('set2') == '-1' and r.get('set3') == '1' and r.get('set0') == '-1',
+                  '[%s] ' % arm + 'option off: baked where it has an entry, raw elsewhere (HD never) %s' % r)
+            r = run('wrongcart', pack(b'TRKHDPK1', good ^ 1, [(1, 0, 0, 0, 16, 16)]), pack(b'TRKN64PK', good ^ 2, [(1, 0, 0, 5, 8, 8)]), 1)
+            check(r.get('baked') == '0' and all(r.get('set%d' % s) == '-1' for s in range(4)), '[%s] ' % arm + 'cart-id guard: both packs refused on another cart %s' % r)
+            bad = bytearray(N64)
+            bad[36 + 8] = 9                                  # an unknown fmt byte
+            r = run('corrupt', None, bytes(bad), 0)
+            check(r.get('baked') == '0' and r.get('set1') == '-1', '[%s] ' % arm + 'a pack with a corrupt index is refused at open %s' % r)
+            r = run('hdmagic_in_n64', None, pack(b'TRKHDPK1', good, [(1, 0, 0, 0, 8, 8)]), 0)
+            check(r.get('set1') == '-1', '[%s] ' % arm + 'the baked loader refuses an HD-magic file named n64_textures.pak')
 
 print('test_n64_pack: ' + ('FAIL (%d)' % len(fails) if fails else 'PASS'))
 sys.exit(1 if fails else 0)

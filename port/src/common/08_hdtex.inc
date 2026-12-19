@@ -47,6 +47,13 @@ extern void plat3dsBootLog(const char *msg);
 #define PK_HD                 0
 #define PK_BAKED              1
 #define PK_N                  2
+/* TUROK_N64PACK_SYNC=1 (a measurement arm, default 0): a baked entry nobody has read yet is read on the MAIN thread at
+ * its first use, through its own FILE handle, so the first draw is the baked image instead of a runtime decode. It
+ * trades the decode's CPU for a small blocking read (P5: an exception that needs a device measurement first:
+ * run-data/texture_prebake_2026-12-18/DEVICE_PLAN.md). The HD pack is always read by the reader thread. */
+#ifndef TUROK_N64PACK_SYNC
+#define TUROK_N64PACK_SYNC 0
+#endif
 
 /* Per-entry state. Plain defines, and a semaphore rather than a LightEvent below: an enum-typed argument
  * would add this TU to the 3DS link's enum-size warnings. */
@@ -68,6 +75,7 @@ typedef struct {
     int         maxfmt, maxpend, maxmake;
     uint8_t     tag[4];                      /* registry-key tag: the two packs never share a GPU image */
     FILE       *fp;
+    FILE       *fp_sync;                     /* TUROK_N64PACK_SYNC: the main thread's own handle (never the reader's) */
     uint32_t    cart_crc;                    /* the cart the pack's set numbers belong to */
     int         cart_ok;                     /* turokHdRegisterTextureSets matched it to the running cart */
     HdEnt      *ent;
@@ -174,7 +182,9 @@ static int hd_skip(const HdEnt *e, uint32_t *skip_bytes)
 }
 
 /* ------------------------------------------------------------------ reader thread */
-static void hd_read_one(HdPack *pk, int i)
+/* Read and check one entry through `fp` (the reader's handle, or the synchronous one): the chain as stored (3DS) or
+ * decoded to RGBA8 (PC), malloc'd; NULL on a short read, a CRC mismatch or no memory. Touches no shared state. */
+static uint8_t *hd_load(const HdPack *pk, int i, FILE *fp, uint32_t *nbytes)
 {
     const HdEnt *e = &pk->ent[i];
     uint32_t skip, n;
@@ -182,9 +192,10 @@ static void hd_read_one(HdPack *pk, int i)
     int ok = 0;
     hd_skip(e, &skip);
     n = e->size - skip;
+    *nbytes = n;
     buf = (uint8_t *) malloc(n);
     /* crc covers the whole chain, crc256 the tail from the first level <= 256 (the only skip there is). */
-    if (buf && fseek(pk->fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(buf, 1, n, pk->fp) == n)
+    if (buf && fseek(fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(buf, 1, n, fp) == n)
         ok = hd_crc32(buf, n) == (skip ? e->crc256 : e->crc);
 #ifndef PLATFORM_3DS
     if (ok) {   /* the GL backend uploads RGBA8: decode the levels here, off the main thread (~4 ms per 512 chain) */
@@ -208,6 +219,16 @@ static void hd_read_one(HdPack *pk, int i)
         buf = ok ? (uint8_t *) rgba : NULL;
     }
 #endif
+    if (!ok) { free(buf); buf = NULL; }
+    return buf;
+}
+
+static void hd_read_one(HdPack *pk, int i)
+{
+    const HdEnt *e = &pk->ent[i];
+    uint32_t n;
+    uint8_t *buf = hd_load(pk, i, pk->fp, &n);
+    const int ok = buf != NULL;
     HD_LOCK();
     if (ok && pk->state[i] == HD_LOADING) {
         pk->buf[i] = buf; buf = NULL;
@@ -322,6 +343,7 @@ static int hd_open(HdPack *pk)
     }
     free(idx);
     pk->nent = (int) count;
+    if (TUROK_N64PACK_SYNC && pk == &s_pk[PK_BAKED]) pk->fp_sync = fopen(path, "rb");   /* NULL: the reader serves it */
     return 1;
 bad:
     free(idx);
@@ -375,7 +397,10 @@ void turokHdInit(void)
 nothread:
     hd_log("[hdtex] reader thread not started - texture packs off");
     for (p = 0; p < PK_N; p++)
-        if (s_pk[p].fp) { fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]); }
+        if (s_pk[p].fp) {
+            fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]);
+            if (s_pk[p].fp_sync) { fclose(s_pk[p].fp_sync); s_pk[p].fp_sync = NULL; }
+        }
     hd_update_active();
 }
 
@@ -402,6 +427,7 @@ void turokHdShutdown(void)
         if (!pk->fp) continue;
         for (i = 0; i < pk->nent; i++) { free(pk->buf[i]); pk->buf[i] = NULL; }
         fclose(pk->fp); pk->fp = NULL;
+        if (pk->fp_sync) { fclose(pk->fp_sync); pk->fp_sync = NULL; }
     }
     hd_update_active();
 }
@@ -589,6 +615,14 @@ static TGfxTex hd_image(HdPack *pk, int i)
         pk->state[i] = HD_IDLE;
         pk->pending--;
         pk->creates++;
+    } else if (pk->state[i] == HD_IDLE && pk->fp_sync && pk->creates < pk->maxmake) {
+        uint32_t n;
+        pk->creates++;
+        HD_UNLOCK();
+        buf = hd_load(pk, i, pk->fp_sync, &n);        /* the main thread's handle: the reader never touches it */
+        HD_LOCK();
+        if (buf) pk->n_read++;
+        else if (pk->state[i] == HD_IDLE) { pk->state[i] = HD_FAILED; pk->n_fail++; }
     } else if (pk->state[i] == HD_IDLE && pk->pending < pk->maxpend && s_hd_qn < HD_QUEUE) {
         s_hd_queue[(s_hd_qhead + s_hd_qn) % HD_QUEUE] = (int) ((pk - s_pk) << 16) | i;
         s_hd_qn++;
