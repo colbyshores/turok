@@ -10,9 +10,12 @@
 3. Pack (build_hd_pack.py): header and index CRCs, sorted keys, ETC1 for opaque / ETC1A4 for cut-out
    originals, the non-square ETC1 chain stopped at its 16-texel side, crc256 over the 256 tail, and level 0
    decoded back to the N64 size matching the original (orientation, crop).
+4. Silhouette (build_hd_pack.py step 7): a cut-out upscaled faithfully is packed; the same subject redrawn with
+   another framing (a mid-frond tile become a whole frond with its tip: retail set 1028, whose fern drew as a
+   bowl, run-data/hdtex_wrong_image_2026-12-19) is left out, whatever its colour PSNR.
 Needs tex3ds (devkitPro tools/bin), gcc, numpy, Pillow. Prints PASS or FAIL lines; exit 1 on failure.
 """
-import os, struct, subprocess, sys, tempfile, zlib
+import io, os, struct, subprocess, sys, tempfile, zlib
 import numpy as np
 from PIL import Image
 
@@ -191,10 +194,44 @@ def test_map_and_pack(td):
     check(ok_pix, 'level 0 decodes back onto the N64 original (orientation, crop, channels)')
 
 
+def frond(w, h, taper):
+    """A cut-out palm-frond tile: a rachis down the middle, leaflets slanting to the edges; `taper` narrows it to a
+    tip at the bottom (the remaster's whole-frond framing) instead of running edge to edge (the cart's tile)."""
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
+    dx = np.abs(x - w / 2.0)
+    leaf = ((y * 8.0 / h - dx * 8.0 / w) % 2.0) < 1.0
+    reach = (w / 2.0) * (1.0 - y / h) if taper else w / 2.0
+    a = ((dx < w / 32.0 + 0.5) | (leaf & (dx < reach))).astype(np.uint8) * 255
+    img = np.zeros((h, w, 4), np.uint8)
+    img[..., 0], img[..., 1], img[..., 2], img[..., 3] = 60, 120 + (y * 2).astype(np.uint8) % 60, 40, a
+    return img
+
+
+def test_silhouette(td):
+    import shutil
+    sys.path.insert(0, HD)
+    import build_hd_pack as bp
+    tex3ds = shutil.which('tex3ds') or os.path.join(os.environ.get('DEVKITPRO', '/opt/devkitpro'), 'tools/bin/tex3ds')
+    ver = subprocess.run([tex3ds, '--version'], capture_output=True).stdout
+    n64 = frond(32, 32, False)
+    arms = (('faithful 4x upscale', frond(128, 128, False), True),
+            ('redrawn as a whole frond with its tip', frond(128, 128, True), False))
+    for what, big, keep in arms:
+        buf = io.BytesIO()
+        Image.fromarray(big[::-1].copy(), 'RGBA').save(buf, format='PNG')   # the archive stores rows bottom-up
+        r = dict(set=1028, bmp=0, pal=0, fix=set(), n64_w=32, n64_h=32, alpha='cutout', psnr=0.0)
+        key, ent, data, why = bp.build_entry((r, buf.getvalue(), n64, tex3ds, 512, '', ver))
+        f = getattr(bp, 'silhouette_agreement', None)
+        agree = f(np.asarray(Image.fromarray(big, 'RGBA')), n64) if f else float('nan')
+        check(bool(ent) == keep, 'silhouette gate: a cut-out %s is %s (agreement %.2f; %s)'
+              % (what, 'packed' if keep else 'left out', agree, why))
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         test_decoders(td)
         test_map_and_pack(td)
+        test_silhouette(td)
     print('test_hd_pack: %s' % ('PASS' if not fails else 'FAIL (%d)' % len(fails)))
     sys.exit(1 if fails else 0)
 
