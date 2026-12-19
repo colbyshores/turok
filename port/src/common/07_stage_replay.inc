@@ -18,6 +18,8 @@
 #include "turok_fx.h"
 static void turok_fx_water_stage(TGfxMaterial *mat, TGfxMesh m, uint32_t idx1, const float *mv);
 static void turok_fx_water_replay(uint32_t idx1);
+static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
+static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
 static int s_p1_verify = -1;
 static int s_p1_diverge;
@@ -242,6 +244,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
+    if (g_cfg_fx_glow) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -259,6 +262,8 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     s_native_draws[s_native_count].kind = TGFX_STAGE_DRAW;
     HWI_ZONE_BEGIN(capture);
     turok_native_capture_state(&s_native_draws[s_native_count], st);
+    if (s_fx_mp_override) memcpy(s_native_draws[s_native_count].mp, s_fx_mp_override, sizeof s_native_draws[0].mp);
+    else
     turok_native_mtx_get_mp(s_native_draws[s_native_count].mp);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -273,6 +278,18 @@ uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMate
                                      int prim, const TGfxDrawState *st)
 {
     return turok_native_stage_dyn_impl(v, nv, mat, prim, st);
+}
+
+/* An effect overlay staged with its own matrix (the world projection for world-space quads), so the
+ * overlay point does not have to touch the native modelview stack the game's draws are fed by. */
+static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+                                      const TGfxDrawState *st, const float *mp)
+{
+    uint32_t idx;
+    s_fx_mp_override = mp;
+    idx = turok_native_stage_dyn_impl(v, nv, mat, prim, st);
+    s_fx_mp_override = NULL;
+    return idx;
 }
 
 /* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` records the rect

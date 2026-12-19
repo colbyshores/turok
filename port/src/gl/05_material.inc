@@ -76,6 +76,14 @@ static void apply_render_state(TGfxRender rm) {
             glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;
 
+        /* ---- effect overlays (turok_fx.h): additive, no depth write ---- */
+        case TGFX_RM_FX_ADD:
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;
+        case TGFX_RM_FX_ADD_NODEPTH:
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;
+
         /* ---- invisible ---- */
         case TGFX_RM_NOOP:
         case TGFX_RM_VISCVG:

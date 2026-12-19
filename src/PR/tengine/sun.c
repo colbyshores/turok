@@ -309,4 +309,15 @@ void turok_fx_game_view(TurokFxFrame *f)
 	f->sun_dir[2] = sun.m_vDir.z;
 	fxgame_norm(f->sun_dir);
 }
+
+float turok_fx_game_ground(float x, float z, int *ok)
+{
+	CScene	*sc = &GetApp()->m_Scene;
+	*ok = 0;
+	if (!sc->m_pPlayer || !sc->m_pPlayer->ah.ih.m_pCurrentRegion)
+		return 0.0f;
+	*ok = 1;
+	return CGameRegion__GetGroundHeight(sc->m_pPlayer->ah.ih.m_pCurrentRegion, x, z);
+}
+
 #endif
