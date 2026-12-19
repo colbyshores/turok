@@ -89,7 +89,7 @@ static __attribute__((noinline)) void fxw_cubes_load(int level)
 #if defined(PLATFORM_3DS)
     snprintf(path, sizeof path, "sdmc:/3ds/turok/water_cubes/water_%d.twc", level);
 #else
-    {   const char *d = getenv("TUROK_WATER_CUBES");
+    {   const char *d = turokEnv(TENV_WATER_CUBES);
         snprintf(path, sizeof path, "%s/water_%d.twc", d ? d : "water_cubes", level); }
 #endif
     fp = fopen(path, "rb");
@@ -183,7 +183,9 @@ static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float sca
         }
     }
     lmax = sqrtf(lmax) * scale;
-    while (n < FXW_TESS_NMAX && (float) n * len < lmax) n++;
+    n = turok_fx_f2i(lmax / len + 0.4999f);   /* ceil, solved (9c T1/T2: no float loop condition) */
+    if (n < 1) n = 1;
+    if (n > FXW_TESS_NMAX) n = FXW_TESS_NMAX;
     per_v = (n + 1) * (n + 2) / 2;
     per_i = n * n * 3;
     if ((ni / 3) * per_v > 65535) n = 1, per_v = 3, per_i = 3;
@@ -227,7 +229,7 @@ static __attribute__((noinline)) TGfxMesh fxw_tess_build(TGfxMesh src, float sca
     s_fxw_tess_built++;
     s_fxw_tess_tris += (unsigned) (noi / 3);
 #if !defined(PLATFORM_3DS)
-    if (getenv("TUROK_FXW_CENSUS"))
+    if (turokEnv(TENV_FXW_CENSUS))
         fprintf(stderr, "[fxw-tess] mesh %u: %d tris, longest edge %.0f world units -> n=%d, %d tris\n",
                 (unsigned) src, ni / 3, lmax, n, noi / 3);
 #endif
@@ -484,8 +486,8 @@ static void turok_fx_wbake_stage(void)
 {
     extern int turokGfxRenderFrame(void);
     if (s_fxw_bake_frame == -2) {
-        const char *f = getenv("TUROK_FXW_BAKE_FRAME");
-        s_fxw_bake_path = getenv("TUROK_FXW_BAKE");
+        const char *f = turokEnv(TENV_FXW_BAKE_FRAME);
+        s_fxw_bake_path = turokEnv(TENV_FXW_BAKE);
         s_fxw_bake_frame = (s_fxw_bake_path && f) ? atoi(f) : -1;
     }
     if (s_fxw_bake_frame < 0 || turokGfxRenderFrame() != s_fxw_bake_frame) return;

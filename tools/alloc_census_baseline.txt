@@ -12,9 +12,9 @@ port/src/audio_3ds.c 2
 port/src/linheap_3ds.c 8
 port/src/net3ds_log.c 3
 port/src/os_shim.c 1
-port/src/tgfx_c3d.c 20
-port/src/tgfx_common.c 58
-port/src/tgfx_gl.c 17
+port/src/tgfx_c3d.c 23        # the water reflection (seam 2b, exp/water-scene-reflect): one face scratch per cube face at level load, freed in the loop
+port/src/tgfx_common.c 67        # the water reflection (seam 2b): a body's cube faces at level load (freed after upload), a water mesh's tessellation scratch on first sight (freed when the mesh lands)
+port/src/tgfx_gl.c 23        # the water reflection (seam 2b): the host-only cube bake dump (once per bake run)
 port/src/tgfx_resid.c 4
 port/src/turok_audiobank.c 5
 port/src/turok_voice.c 6
