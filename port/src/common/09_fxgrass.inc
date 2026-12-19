@@ -982,7 +982,11 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
 
 /* ============================ stage: the records (after the environment) ============================ */
 typedef struct { TurokFxGrassDraw d; uint32_t idx1; } FxgDraw;
+#if defined(PLATFORM_3DS)
 #define FXG_DRAW_MAX 48
+#else
+#define FXG_DRAW_MAX FXG_CAND_MAX           /* the PC's range grows with the resolution (fxg_res_scale): every candidate */
+#endif
 #define FXG_CKPOOL   (FXG_DRAW_MAX * TURFX_GRASS_CK_MAX * 3)
 static FxgDraw  s_fxg_draw[FXG_DRAW_MAX];
 static int      s_fxg_ndraw, s_fxg_cursor;
@@ -1001,12 +1005,32 @@ static float fxg_phase(uint32_t speed_q16, float speed)
     return -((float) q * (1.0f / 65536.0f) + f->heat_sub * (speed * (1.0f / 60.0f)));
 }
 
+/* The distance bands scale with the render height: a blade's size on screen goes as height / distance, so a band
+ * at H lines sits H / 240 times farther than the same band on the 3DS top screen and covers the same pixels (the
+ * same mip levels of the noise, the same dissolve on screen). The 3DS keeps the tier's values (a constant 1: no work
+ * per frame); the PC follows its target height, capped at FXG_RES_CAP (720 lines: farther costs fill for blades
+ * too small to see through the fog). Every band, the range and the chunk LOD scale together, so the drop proof
+ * (a chunk drops a shell only past its band) holds at every scale. */
+#define FXG_RES_CAP 3.0f
+static float fxg_res_scale(void)
+{
+#if defined(PLATFORM_3DS)
+    return 1.0f;
+#else
+    int w = 0, h = 0;
+    float k;
+    tgfx_target_size(&w, &h);
+    k = (float) h * (1.0f / 240.0f);
+    return TURFX_LT(k, 1.0f) ? 1.0f : (TURFX_LT(FXG_RES_CAP, k) ? FXG_RES_CAP : k);
+#endif
+}
+
 void turok_fx_stage_grass(void)
 {
     const FxgTier *tier;
     const TurokFxFrame *f = &g_turok_fx;
     TGfxDrawState st;
-    float phase = 0.0f;
+    float phase = 0.0f, rk, inv_range;
     int ci;
     if (!g_cfg_fx_grass) return;
     if (s_gm_want != s_gm_level && s_gm_want >= 0) fxg_gm_load(s_gm_want);   /* turned on mid-level (once) */
@@ -1014,6 +1038,8 @@ void turok_fx_stage_grass(void)
     if (!s_fxg_ncand) return;
     if (turok_fx_grass_noise_tex() == TGFX_NULL || turok_fx_grass_ramp_tex() == TGFX_NULL) return;
     tier = &s_fxg_tier[g_cfg_fx_grass >= 2 ? 1 : 0];
+    rk = fxg_res_scale();
+    inv_range = 1.0f / (tier->range * rk);   /* once a frame (9c R7) */
     turok_fx_view_now();
     if (tier->wind)
         phase = fxg_phase(FXG_Q16_SWAY, FXG_SWAY_HZ);
@@ -1041,7 +1067,7 @@ void turok_fx_stage_grass(void)
                 w[j] = c->mv[j * 4] * q[0] + c->mv[j * 4 + 1] * q[1] + c->mv[j * 4 + 2] * q[2] + c->mv[j * 4 + 3] - f->eye[j];
             d2 = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
             for (j = 0; j < tier->nshell; j++) {
-                const float b = tier->band[j] + q[3] * in->scale;
+                const float b = tier->band[j] * rk + q[3] * in->scale;
                 if (TURFX_LT(d2, b * b)) s = j + 1;
             }
             if (!s) continue;
@@ -1077,7 +1103,7 @@ void turok_fx_stage_grass(void)
         dr->d.fx[5][3] = phase;
         memset(dr->d.fx[6], 0, sizeof dr->d.fx[6]);
         memcpy(dr->d.fx[7], in->mrow, sizeof dr->d.fx[7]);
-        dr->d.fx[7][3] = 1.0f / tier->range;                /* ramp t per world unit of eye distance */
+        dr->d.fx[7][3] = inv_range;                         /* ramp t per world unit of eye distance */
         dr->d.mask = in->mask;
         for (k = 0; k < TURFX_GRASS_SHELLS_MAX; k++) {
             memcpy(dr->d.shell[k], tier->shell[k], sizeof dr->d.shell[k]);

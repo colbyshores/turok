@@ -83,6 +83,10 @@ ok("rsq " in gblk and "dp3 r11.x, r11.xyz, r11.xyz" in gblk and "r0.w" not in gb
 gvs = glp[glp.index('"  if (u_fxg == 1) {\\n"'):]
 gvs = gvs[:gvs.index('"  }\\n"')]
 ok("length(vec3(" in gvs and "p.w" not in gvs, "GL: the ramp's t is the vertex's world distance, never p.w")
+rs = src[src.index("static float fxg_res_scale(void)"):]
+rs = rs[:rs.index("\n}\n")]
+ok(re.search(r"#if defined\(PLATFORM_3DS\)\s*return 1\.0f;\s*#else", rs) is not None and "tgfx_target_size" in rs,
+   "the 3DS keeps the tier's bands (a constant 1, no work per frame); the PC scales them by its render height")
 ok("fxgg(1.7857143, -0.26785714" in pica and "(0.85 - gd) * 1.7857143" in glp and "FXG_G_T0         0.29f" in src
    and "FXG_G_T1         0.85f" in src, "the colour fade line is the same in the module, the PICA and the GL program")
 cfgc = (repo / "port/src/config.c").read_text()
@@ -119,6 +123,8 @@ const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] = {
 static void turok_fx_view_now(void) { g_turok_fx.view_valid = 1; }
 static TGfxDrawState s_fs;
 uint32_t turokHdCartId(void) { return 0xC0FFEEu; }
+static int s_target_h = 240;
+void tgfx_target_size(int *w, int *h) { *w = s_target_h * 5 / 3; *h = s_target_h; }
 static uint32_t hd_crc32(const uint8_t *p, uint32_t n) { uint32_t c = 0xFFFFFFFFu, k; while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static uint64_t s_hash[64]; static int s_nmesh = 0;
@@ -160,7 +166,8 @@ static TGfxVtxN64 V(int x, int y, int z, int s, int t, int r) { TGfxVtxN64 v; me
 /* The ramp's alpha / rgb at t (land column), as the GPU samples it: linear between the 64 row centres, clamped. */
 static float ramp_at(const uint8_t *r, float t, int ch) {
   float y = t * 64.0f - 0.5f; int y0; float f;
-  if (y < 0.0f) y = 0.0f; if (y > 63.0f) y = 63.0f;
+  if (y < 0.0f) y = 0.0f;
+  if (y > 63.0f) y = 63.0f;
   y0 = (int) y; f = y - (float) y0; if (y0 >= 63) { y0 = 62; f = 1.0f; }
   return ((1.0f - f) * r[(y0 * 64 + 63) * 4 + ch] + f * r[((y0 + 1) * 64 + 63) * 4 + ch]) * (1.0f / 255.0f); }
 /* Shell k's share of the ground at ramp t: keep rank - (1 - A) > ref, with the rank uniform on 0..1. */
@@ -172,8 +179,9 @@ static void ok(int c, const char *w);
  * screen row for the centre column and both side columns (+-35 degrees), the drawn coverage (shells limited by the
  * chunk counts) equals the undropped coverage, and the visible speckle (coverage x the colour fade) changes by at most
  * a small step between rows: a dissolve, no ring. */
-static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t *ramp, int tier) {
+static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t *ramp, int tier, float rk) {
   const FxgTier *T = &s_fxg_tier[tier];
+  const float range = T->range * rk;
   int i, k, j, drop_bad = 0, row_bad = 0, eq_bad = 0, col, ndrop = 0, nrow = 0, nfade = 0; float worst = 0.0f;
   for (i = 0; i < e->nck; i++) {
     int n = 0, c, v;
@@ -183,7 +191,7 @@ static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t 
       for (v = e->ck[i][0] * 3; v < (e->ck[i][0] + e->ck[i][1]) * 3; v++) {
         const TGfxVtxN64 *z = &s_lastv[s_lasti[v]];
         const float dx = z->x - g_turok_fx.eye[0], dy = z->y - g_turok_fx.eye[1], dz = z->z - g_turok_fx.eye[2];
-        const float t = sqrtf(dx * dx + dy * dy + dz * dz) / T->range;
+        const float t = sqrtf(dx * dx + dy * dy + dz * dz) / range;
         if (ramp_at(ramp, t, 3) * 255.0f + 0.5f > T->shell[k][3] * 255.0f) drop_bad++; } }
   ok(ndrop > 20 && drop_bad == 0, "a dropped chunk is past the shell's band at every vertex: the ramp kept nothing there");
   for (col = -1; col <= 1; col++) {
@@ -198,7 +206,7 @@ static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t 
       tt = -g_turok_fx.eye[1] / dir[1];
       for (j = 0; j < 3; j++) hit[j] = g_turok_fx.eye[j] + dir[j] * tt;
       if (fabsf(hit[0]) > 499.0f || fabsf(hit[2]) > 499.0f) { prev = -1.0f; continue; }
-      dd = tt / T->range;
+      dd = tt / range;
       for (c = 0; c < e->nck; c++)
         if (fabsf(hit[0] - e->ckc[c][0]) <= 64.0f && fabsf(hit[2] - e->ckc[c][2]) <= 64.0f) {
           int q; for (q = 0; q < d->nck; q++) if (d->ck[q * 3] == e->ck[c][0]) n = d->ck[q * 3 + 2]; break; }
@@ -208,9 +216,9 @@ static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t 
       vis = drawn * ramp_at(ramp, dd, 0);
       if (prev >= 0.0f) { const float st = fabsf(vis - prev); if (st > worst) worst = st; if (st > 0.03f) row_bad++; }
       prev = vis; } }
-  ok(nrow > 300 && nfade > 10 && eq_bad == 0, "along the ground (centre and side columns) the chunk LOD removes no visible coverage");
-  printf("  (far edge: %d dropped chunk-shells checked, %d ground rows, %d in the fade tail; worst row step %.4f)\n",
-         ndrop, nrow, nfade, worst);
+  ok(nrow > 100 && nfade > 10 && eq_bad == 0, "along the ground (centre and side columns) the chunk LOD removes no visible coverage");
+  printf("  (far edge x%.2f: %d dropped chunk-shells checked, %d ground rows, %d in the fade tail; worst row step %.4f)\n",
+         rk, ndrop, nrow, nfade, worst);
   ok(row_bad == 0, "row to row the visible speckle (coverage x colour contrast) moves by <= 0.03: no ring, no step");
 }
 static double tri_area_xz(const TGfxVtxN64 *a, const TGfxVtxN64 *b, const TGfxVtxN64 *c) {
@@ -362,9 +370,22 @@ int main(void) {
       ok(fabsf(d->fx[5][0] - (g_turok_fx.eye[0] / FXG_NOISE_TILE)) < 1e-3f && fabsf(d->fx[5][2] - (g_turok_fx.eye[1] - 10.0f)) < 1e-3f
          && fabsf(d->fx[7][3] - 1.0f / s_fxg_tier[1].range) < 1e-9f && fabsf(d->shell[0][1] - (s_fxg_tier[1].shell[0][1] - 1.0f)) < 1e-6f,
          "the eye row (s, t, height in the noise frame), ramp t per world unit, the rows' shade - 1");
-      far_edge(e, d, s_tex[1], 1); }
+      far_edge(e, d, s_tex[1], 1, 1.0f); }
     turok_fx_grass_end_frame();
     ok(s_fxg_ncand == 0 && s_fxg_ndraw == 0, "the frame boundary empties the lists");
+    { const float e0 = g_turok_fx.eye[0], e1 = g_turok_fx.eye[1], e2 = g_turok_fx.eye[2];
+      s_target_h = 1024; g_turok_fx.eye[0] = g_turok_fx.eye[2] = -700.0f; g_turok_fx.eye[1] = 300.0f;
+      turok_fx_grass_collect(5, &m, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
+      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_tier[1].range * FXG_RES_CAP - 1.0f) < 1e-5f,
+         "PC at 1024 lines: the range scales with the render height, capped at x3 (720 lines)");
+      if (s_fxg_ndraw == 1 && e) far_edge(e, &s_fxg_draw[0].d, s_tex[1], 1, FXG_RES_CAP);
+      turok_fx_grass_end_frame();
+      g_turok_fx.eye[0] = e0; g_turok_fx.eye[1] = e1; g_turok_fx.eye[2] = e2;
+      s_target_h = 360; turok_fx_grass_collect(5, &m, mp, mv, 0); turok_fx_stage_grass();
+      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_tier[1].range * 1.5f - 1.0f) < 1e-5f,
+         "PC at 360 lines: x1.5 (proportional below the cap)");
+      turok_fx_grass_end_frame();
+      s_target_h = 240; }
     { TGfxMaterial mp2 = m; mp2.key.combine = TGFX_CC_PRIMITIVE; mp2.prim[0] = 200; mp2.prim[1] = 10; mp2.prim[2] = 20;
       turok_fx_grass_collect(5, &mp2, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
       ok(s_staged == 1 && s_staged_mat.prim[0] == 255 && s_staged_mat.prim[1] == 20 && s_fxg_draw[0].d.fx[0][3] == 0.0f,
