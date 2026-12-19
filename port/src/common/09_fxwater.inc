@@ -209,13 +209,14 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
 #define FXW_GROUP_MAX 96
 #define FXW_SEC_MAX   48             /* sections per group */
 #define FXW_CELL      1024.0f        /* the group / probe grid (world units, aligned to 0) */
-#define FXW_TESS_LEN       160.0f    /* the reflection alone: its hit point varies slowly */
+#define FXW_TESS_LEN        80.0f    /* the reflection alone (H is not linear across a triangle: 160 differed visibly from the fine grid) */
 #define FXW_TESS_LEN_WARP   48.0f    /* the surface warp: a quarter of its ~120-unit waves, so a vertex grid carries them */
 #define FXW_TESS_NMAX        8
 typedef struct {
     TGfxMesh mesh;                   /* the source section */
     uint64_t hash;
     float    model[3][4];            /* object -> world rows */
+    int32_t  foot[4];                /* its world xz box, whole units: two layers on one footprint are one surface */
 } FxwSec;
 typedef struct {
     int      pool, cx, cz;           /* the key: the pool and the grid cell */
@@ -301,12 +302,17 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
     G = &s_fxw_group[g];
     s_fxw_entry_group[entry] = g;
     if (G->seen != s_fxw_frame + 1) { G->seen = s_fxw_frame + 1; G->first_entry = entry; }
-    /* a section new to the group: the merged mesh is rebuilt (cold) */
+    /* a section new to the group: the merged mesh is rebuilt (cold). The water at 1105 is two translucent layers on
+     * one footprint (two meshes): one reflection per footprint, or the blend would lay it on twice. */
     h = tgfx_mesh_hash(m);
-    for (k = 0; k < G->nsec; k++)
-        if (G->sec[k].hash == h && turok_fx_fkey(G->sec[k].model[0][3]) == turok_fx_fkey(mv[12])   /* exact, no vcmp */
-            && turok_fx_fkey(G->sec[k].model[1][3]) == turok_fx_fkey(mv[13])
-            && turok_fx_fkey(G->sec[k].model[2][3]) == turok_fx_fkey(mv[14])) break;
+    {   int32_t ft[4];
+        for (i = 0; i < 4; i++) ft[i] = turok_fx_f2i(b[i]);
+        for (k = 0; k < G->nsec; k++) {
+            const int32_t *o = G->sec[k].foot;
+            if (o[0] - ft[0] < 3 && ft[0] - o[0] < 3 && o[1] - ft[1] < 3 && ft[1] - o[1] < 3
+                && o[2] - ft[2] < 3 && ft[2] - o[2] < 3 && o[3] - ft[3] < 3 && ft[3] - o[3] < 3) break;
+        }
+        if (k == G->nsec && G->nsec < FXW_SEC_MAX) memcpy(G->sec[G->nsec].foot, ft, sizeof ft); }
     if (k == G->nsec && G->nsec < FXW_SEC_MAX) {
         FxwSec *S = &G->sec[G->nsec++];
         S->mesh = m; S->hash = h;
@@ -422,7 +428,7 @@ static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_RIPPLE_AMP   0.035f   /* the normal's tilt (radians, about): the reflection's wobble */
 #define FXW_TOP_MIN      240.0f   /* a pool's proxy (no probe): the box top over the water, half its larger side */
 #define FXW_TOP_MAX      1600.0f
-#define FXW_WARP_AMP     2.0f     /* the refraction wobble, A: a shift of A * (render width) / w pixels (world-scale) */
+#define FXW_WARP_AMP     0.6f     /* the refraction wobble, A: a shift of A * (render width) / w pixels (world-scale): 400 px, 30 units away: 8 px */
 #define FXW_WARP_FADE    0.4f     /* the amplitude fades to zero over the last 40 % of the radius */
 #define FXW_GLINT_GAIN   3.0f
 

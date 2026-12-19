@@ -150,7 +150,7 @@ int main(void) {
   ok(s_wrefl_draws == 1 && s_bad_draw == 0, "two sections in one grid cell: ONE WREFL / FX_BLEND draw");
   ok(s_a_draws == 1 && s_copies == 1, "no cube (no pack): A, with the scene copy (never the sky alone)");
   ok(s_tess_bad == 0 && fabs(s_tess_area - 2 * 435.0 * 435.0) < 2.0, "the merged mesh covers both sections exactly (area, indices, flat)");
-  ok(s_tess_tris == 64, "the reflection grid: the 615-unit diagonal -> n = 4 per section (2 x 32 tris)");
+  ok(s_tess_tris == 256, "the reflection grid (80 units): the 615-unit diagonal -> n = 8 per section (2 x 128 tris)");
   turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 2, "a section in a second grid cell: its own group, built and drawn (one build a frame)");
@@ -158,26 +158,30 @@ int main(void) {
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 2, "sections in two grid cells: two draws, every frame");
   turok_fx_end_frame(); reset();
+  {   const float xs[2] = { 2100, 2100 }, zs[2] = { 2100, 2100 };   /* two layers, one footprint, a new cell */
+      frame(2, xs, zs, NULL); turok_fx_stage_overlays();
+      ok(s_tess_tris == 128, "two water layers on one footprint: one reflection (no double blend)");
+      turok_fx_end_frame(); reset(); }
   /* ---- the floor filter: a translucent flat section 300 units over the water is not water ---- */
   frame(1, x1, z1, hfloor); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 0 && s_fx_water_n == 0, "a flat translucent section off the pool's elevation is rejected (corridor floors)");
   turok_fx_end_frame(); reset();
   /* ---- the warp's near field ---- */
-  g_cfg_fx_water_warp = 1;
+  g_cfg_fx_water_warp = 1; g_cfg_fx_warp_r = 200;   /* radius 960 (A 0.6 at 400 px, doubled): the cell 1000 away is near */
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
-  ok(s_wrefl_draws == 2 && s_warp_draws == 2, "near (radius 1600 at 400 px): both cells warp, fine grid");
+  ok(s_wrefl_draws == 2 && s_warp_draws == 2, "near (radius 960): both cells warp, fine grid");
   turok_fx_end_frame(); reset();
-  g_cfg_fx_warp_r = 25;   /* radius 400: the cell at 1100 (1000 from the eye) is out */
+  g_cfg_fx_warp_r = 100;  /* radius 480: the cell at 1100 (1000 from the eye) is out */
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
-  ok(s_wrefl_draws == 2 && s_warp_draws == 1, "radius 400: the cell 1000 units away draws the coarse grid without the warp");
+  ok(s_wrefl_draws == 2 && s_warp_draws == 1, "radius 480: the cell 1000 units away draws the coarse grid without the warp");
   turok_fx_end_frame(); reset();
   {   /* the fade is continuous: amplitude(d) = clamp(R*k - d*k, 0, 1) as the shader computes it */
-      const float R = 1600.0f, k = 1.0f / (FXW_WARP_FADE * R); float d, prev = 1.0f, step = 0.0f;
+      const float R = 480.0f, k = 1.0f / (FXW_WARP_FADE * R); float d, prev = 1.0f, step = 0.0f;
       for (d = 0.0f; d < 2.0f * R; d += 1.0f) { float a = R * k - d * k; a = a < 0 ? 0 : (a > 1 ? 1 : a);
         if (fabsf(a - prev) > step) step = fabsf(a - prev); prev = a; }
-      ok(step < 0.002f && prev == 0.0f, "the warp's fade has no step over one unit (no ring) and reaches zero by the radius"); }
+      ok(step < 0.006f && prev == 0.0f, "the warp's fade: at most 1/192 per world unit (no ring), zero by the radius"); }
   g_cfg_fx_warp_r = 100;
   g_cfg_fx_water_warp = 2; turok_fx_sanitize();
   ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
