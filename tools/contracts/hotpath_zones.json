@@ -1,0 +1,318 @@
+{
+ "version": 1,
+ "note": "zone name (GAMEPROF g_<zone> in run-data/o3ds_game_profile_2026-12-16/instrumentation_incl_harness.diff, or the HWZ_<zone> markers on master, port/include/turok_hwinstr.h) -> [file, the function the zone measures]. A zone that wraps a block inside a function maps to that function. Update when a zone is added.",
+ "zones": {
+  "env": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawEnvironment"
+  },
+  "npart": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DrawNodePart"
+  },
+  "dp_part": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawPart"
+  },
+  "drawp": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawPart"
+  },
+  "dp_sect": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSection"
+  },
+  "draws": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSection"
+  },
+  "dp_fast": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "turokSectReplay"
+  },
+  "r_stage": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "turokSectReplay"
+  },
+  "dp_slow": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSectionSlow"
+  },
+  "coll": {
+   "file": "src/PR/tengine/unicol.c",
+   "symbol": "CAnimInstanceHdr__Collision3"
+  },
+  "c_inst": {
+   "file": "src/PR/tengine/instcol.c",
+   "symbol": "CCollide__InstanceCollision"
+  },
+  "c_wall": {
+   "file": "src/PR/tengine/wradcol.c",
+   "symbol": "CCollide__WallRadiusCollision2"
+  },
+  "c_reg": {
+   "file": "src/PR/tengine/regicol.c",
+   "symbol": "CCollide__RegionCollision"
+  },
+  "c_track": {
+   "file": "src/PR/tengine/unicol.c",
+   "symbol": "CCollide__TrackGround"
+  },
+  "idraw": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__Draw"
+  },
+  "d_vv": {
+   "file": "src/PR/tengine/volume.c",
+   "symbol": "CViewVolume__IsOverlapping"
+  },
+  "d_spd": {
+   "file": "src/PR/tengine/cinecam.c",
+   "symbol": "CGameObjectInstance__AnimSpeedScaler"
+  },
+  "d_geo": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__RequestBlock"
+  },
+  "ai": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoAI"
+  },
+  "ai_adv": {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_Advance"
+  },
+  "ai_boss": {
+   "file": "src/PR/tengine/boss.c",
+   "symbol": "BOSS_Update"
+  },
+  "ai_attack": {
+   "file": "src/PR/tengine/aistand.c",
+   "symbol": "AI_Standard_Attack"
+  },
+  "ai_idle": {
+   "file": "src/PR/tengine/aistand.c",
+   "symbol": "AI_Standard_Idle"
+  },
+  "ai_agit": {
+   "file": "src/PR/tengine/aistand.c",
+   "symbol": "AI_Standard_Agitated"
+  },
+  "ai_see": {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_Can_See_Target"
+  },
+  "ai_dest": {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_Get_Attack_Destination"
+  },
+  "ai_water": {
+   "file": "src/PR/tengine/ai.c",
+   "symbol": "AI_GetWaterStatus"
+  },
+  "orient": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__CalculateOrientationMatrix"
+  },
+  "o_tomtx": {
+   "file": "src/PR/tengine/graphu64.c",
+   "symbol": "CMtxF__ToMtxFast"
+  },
+  "pose": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoDrawWalk"
+  },
+  "dsingle": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoDrawWalk"
+  },
+  "adv": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__Advance"
+  },
+  "a_anim": {
+   "file": "src/PR/tengine/anim.c",
+   "symbol": "CGameAnimateState__Advance"
+  },
+  "a_acc": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__AdvanceAccumulation"
+  },
+  "a_gnd": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CInstanceHdr__GetGroundRotation"
+  },
+  "dreplay": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoDrawReplay"
+  },
+  "colllist": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__BuildInstanceCollisionList"
+  },
+  "tmove": {
+   "file": "src/PR/tengine/tmove.c",
+   "symbol": "CTMove__UpdateTurokInstance"
+  },
+  "simT": {
+   "file": "src/PR/tengine/tmove.c",
+   "symbol": "CTMove__UpdateTurokInstance"
+  },
+  "inst": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawInstances"
+  },
+  "trans": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawTransparentInstances"
+  },
+  "statev": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__SendStaticEvents"
+  },
+  "predself": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__PreDrawSelf"
+  },
+  "dself": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawSelf"
+  },
+  "sky": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawSky"
+  },
+  "part": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DrawParticles"
+  },
+  "padvp": {
+   "file": "src/PR/tengine/particle.c",
+   "symbol": "CParticleSystem__Advance"
+  },
+  "fx": {
+   "file": "src/PR/tengine/fx.c",
+   "symbol": "CFxSystem__Draw"
+  },
+  "pickup": {
+   "file": "src/PR/tengine/pickup.c",
+   "symbol": "CPickupMonitor__Update"
+  },
+  "spool": {
+   "file": "src/PR/tengine/simppool.c",
+   "symbol": "CSimplePool__Advance"
+  },
+  "sfx": {
+   "file": "src/PR/tengine/scene.c",
+   "symbol": "CScene__DoSoundEffect"
+  },
+  "shadow": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DrawShadow"
+  },
+  "predraw": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__PreDraw"
+  },
+  "postdraw": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__PostDraw"
+  },
+  "animev": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__SendAnimEvents"
+  },
+  "headtrk": {
+   "file": "src/PR/tengine/hedtrack.c",
+   "symbol": "AI_PerformHeadTracking"
+  },
+  "dodraw": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__DoDraw"
+  },
+  "req": {
+   "file": "src/PR/tengine/cart.c",
+   "symbol": "CCartCache__RequestBlock"
+  },
+  "gat": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__GetAnimType"
+  },
+  "cam": {
+   "file": "src/PR/tengine/camera.c",
+   "symbol": "CCamera__Update"
+  },
+  "simC": {
+   "file": "src/PR/tengine/camera.c",
+   "symbol": "CCamera__Update"
+  },
+  "hud": {
+   "file": "src/PR/tengine/tengine.c",
+   "symbol": "CEngineApp__DrawGAME"
+  },
+  "texr": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSection"
+  },
+  "texd": {
+   "file": "src/PR/tengine/geometry.c",
+   "symbol": "CGeometry__DrawSection"
+  },
+  "ltex": {
+   "file": "src/PR/tengine/textload.c",
+   "symbol": "CTextureLoader__LoadTexture"
+  },
+  "texdec": {
+   "file": "src/PR/tengine/textload.c",
+   "symbol": "CTextureLoader__LoadTexture"
+  },
+  "blk": {
+   "file": "src/PR/tengine/cart.c",
+   "symbol": "CCartCache__RequestBlock"
+  },
+  "unpack": {
+   "file": "src/PR/tengine/cart.c",
+   "symbol": "CCartCache__RequestBlock"
+  },
+  "pai": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__PreDrawPlayer"
+  },
+  "padv": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__PreDrawPlayer"
+  },
+  "eyeL": {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "replayRange"
+  },
+  "eyeR": {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "replayRange"
+  },
+  "replay": {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "replayRange"
+  },
+  "vbo": {
+   "file": "port/fast3d/gfx_citro3d.cpp",
+   "symbol": "gfx_citro3d_native_queue"
+  },
+  "apply": {
+   "file": "port/src/c3d/09_retained_material.inc",
+   "symbol": "tgfx_c3d_apply_native_draw"
+  },
+  "dcall": {
+   "file": "port/src/c3d/08_draw.inc",
+   "symbol": "tgfx_c3d_native_draw_arrays"
+  },
+  "o_bnd": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__CalculateOrientationMatrix"
+  },
+  "d_req": {
+   "file": "src/PR/tengine/romstruc.c",
+   "symbol": "CGameObjectInstance__Draw"
+  }
+ }
+}
