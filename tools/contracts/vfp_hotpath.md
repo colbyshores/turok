@@ -54,7 +54,8 @@ HOT (CLAUDE.md §9c) = top 15 of a current profile, OR >= 256 runs/frame, OR `/*
   from real captures (sources listed in the file). `scope: body` = every instruction of the function (and of
   what is inlined into it) is hot; `scope: loops` = only its loop bodies (once-per-frame drivers such as
   `CScene__DrawEnvironment`, whose per-frame prologue is not the hot part). `status: pending` = on a branch not
-  merged yet (the effects branches); the gate says when such a function appears.
+  merged yet; the gate says when such a function appears (the 41 effects entries were activated when the
+  effects branches merged, feat/graphics-all 2026-12-18).
 * `/* @hotpath */` inside a function or directly in front of its definition: that function, scope body.
 * An instruction is hot when its source function OR the function it was inlined into is hot.
 * A function newly in the top 15 (or >= 256 calls/frame) of a new capture is in scope from that capture on:

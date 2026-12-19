@@ -13,6 +13,10 @@
 #   pristine_census          comment, getenv and cfg-key debt within tools/pristine_budget.txt
 #   check_unaligned_stores   the ARM11 misaligned-access contract (recompiles from the 3DS build)
 #   check_no_fast3d          no rasteriser linked in the 3DS ELF
+#   check_fx_arm_ops         the graphics code's per-frame and per-texture functions carry no float->int /
+#                            float-compare branch / libm / runtime divide / double in the 3DS objects (CLAUDE.md 9c;
+#                            pinned allowances only). Overlaps gates_vfp on the effects; also judges the per-texture
+#                            set and libm, which gates_vfp does not (tools/contracts/rule_coverage.md)
 #   gates_vfp                CLAUDE.md 9c ARM11/VFP rules from the 3DS objects (R2/R3/R4/R5/R11/T2 ratchet, R10
 #                            flags, @vfp-exempt grammar; tools/contracts/vfp_hotpath.md). Recompiles each TU with
 #                            -g into DIR/vfpgate (cached by command + include closure: ~5 s warm, ~12 s cold)
@@ -21,8 +25,6 @@
 #                            __stacksize__), ratcheted per file
 #   gbi_census               no game TU emits a GBI command (its CLEAN line)
 #   check_hwi_sites          the harness markers stay minimal
-#   check_fx_arm_ops         the effects' per-frame functions carry no float->int / float-compare branch / libm /
-#                            runtime divide / double in the 3DS objects (CLAUDE.md 9c; pinned allowances only)
 #   test_*.py, test_*.sh     the fixtures in tools/ (compiled from the real source blocks)
 # --full adds, each comparing BASE with NEW (both GFX=egl host builds):
 #   golden                   tools/golden_capture.sh, every scene's PNG byte-identical
