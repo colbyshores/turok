@@ -462,6 +462,10 @@ typedef enum { TGFX_TF_RGBA16, TGFX_TF_RGBA32, TGFX_TF_IA8, TGFX_TF_IA16, TGFX_T
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64_t content_hash);
 TGfxTex tgfx_tex_lookup(uint64_t content_hash);    /* survives cart-cache relocation */
 int     tgfx_tex_alive(TGfxTex h);                 /* handle still resolves to a GPU image */
+/* Rewrite an RGBA32 texture's image in place, same size (the frame readout's text, onscrn.c). 1 = done, 0 = the
+ * handle has no image of that kind (create a new one instead). Call while building a frame: on the 3DS the GPU
+ * finished every earlier frame at this frame's begin, so nothing still samples the old texels. */
+int     tgfx_tex_update(TGfxTex h, const void *texels);
 #ifdef PLATFORM_3DS
 int     tgfx_tex_retry_throttled(uint64_t content_hash);   /* a create of this content just failed transiently: skip the decode */
 #endif
