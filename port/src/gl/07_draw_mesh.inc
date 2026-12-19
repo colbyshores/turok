@@ -323,7 +323,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         if (mat && (mat->key.flags & TGFX_MF_CULL_BACK)) {
             glEnable(GL_CULL_FACE);
             glCullFace(GL_BACK);
-            glFrontFace(GL_CCW);
+            glFrontFace(s_fx_gl_mirror_pass ? GL_CW : GL_CCW);   /* the water's mirror pass flips the winding */
         } else {
             glDisable(GL_CULL_FACE);
         }

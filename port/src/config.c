@@ -482,6 +482,7 @@ typedef struct {
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
+int g_cfg_fx_water_var;   /* DEV: the fx_water 2 variant arm (turok_fx.h TURFX_WVAR_*), 0 = the shipped one */
 int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
 
 static const CfgKey s_keys[] = {
@@ -512,7 +513,7 @@ static const CfgKey s_keys[] = {
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off, the default everywhere */
-    { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 1 },
+    { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 2 },   /* 0 off, 1 sky, 2 scene */
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
     { "fx_rays",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_rays,    0, 2 },
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
@@ -556,6 +557,7 @@ static const CfgKey s_keys[] = {
     /* graphics effects: measurement arms */
     { "fx_rays_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_rays_force },
     { "fx_heat_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_heat_force },
+    { "fx_water_var",      CK_CLAMP, CC_DEV, 0, &g_cfg_fx_water_var, 0, 4 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))

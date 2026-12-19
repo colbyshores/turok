@@ -237,6 +237,9 @@ enum {
      * cleared there before the record is stored: no backend ever sees it. */
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* with HEATSRC: a lava emitter (it confirms the lava pool under it) */
+    /* The scene reflection over a water surface (fx_water 2, turok_fx.h seam 2b): a second draw of the water,
+     * staged at the overlay point, its parameters in g_turok_fx_wrefl_cur for the draw call. */
+    TGFX_MF_WREFL      = 1u << 18,
 };
 
 typedef struct {

@@ -22,6 +22,11 @@ static void turok_fx_water_replay(uint32_t idx1);
 #define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
 static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
+static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
+#if !defined(PLATFORM_3DS)
+static void turok_fx_mirror_apply(uint32_t op_idx); /* common/09_fxwater.inc (PC prototype B) */
+static void turok_fx_wbake_apply(void);             /* common/09_fxwater.inc (the cube bake capture) */
+#endif
 static void turok_fx_shadow_stretch(float mp[16]);
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
@@ -401,8 +406,10 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
 /* turok_fx.h seam 6 — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
  * it copies exists only between the world's draws and the weapon's. One per frame; the extent is kept here. */
 static float s_scene_copy_x[2];
+static int s_scene_copy_n;   /* copies staged this frame (the water reflection shares the heat warp's) */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1)
 {
+    s_scene_copy_n++;
     s_scene_copy_x[0] = TURFX_LT(x0, -1.0f) ? -1.0f : x0;
     s_scene_copy_x[1] = TURFX_LT(1.0f, x1) ? 1.0f : x1;
     return turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
@@ -596,6 +603,23 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
         tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
+        return;
+    }
+#if !defined(PLATFORM_3DS)
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_MIRROR) {
+        turok_fx_mirror_apply(idx);
+        return;
+    }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) {
+        turok_fx_wbake_apply();
+        return;
+    }
+#endif
+    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {
+        /* the water's scene reflection: its parameters ride g_turok_fx_wrefl_cur for this call only */
+        turok_fx_wrefl_replay(idx);
+        if (g_turok_fx_wrefl_cur) tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
+        g_turok_fx_wrefl_cur = NULL;
         return;
     }
     if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT) {

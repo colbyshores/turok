@@ -54,6 +54,11 @@ int g_cfg_fx_heat, g_cfg_fx_heat_force;
 /* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
 static void turok_fx_heat_stage(void) {}
 static void turok_fx_heat_end_frame(void) {}
+/* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */
+static void turok_fx_wrefl_stage(void) {}
+static void turok_fx_wrefl_end_frame(void) {}
+static void turok_fx_wbake_stage(void) {}
+static void turok_fx_water_level(int l) { (void) l; }
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
@@ -248,8 +253,8 @@ int main(void) {
     ok(g_cfg_fx_water == 1 && g_cfg_fx_rays == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
        && g_cfg_fx_sunlight == 1, "medium = low + water 1 + rays 1, heat 2, sunlight 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
-    ok(g_cfg_fx_water == 1 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
-       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX, "high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX)");
+    ok(g_cfg_fx_water == 2 && g_cfg_fx_glow == 2 && g_cfg_fx_rays == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
+       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX, "high = every effect at its top level (water 2, sunlight TURFX_SUNLIGHT_MAX)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
