@@ -44,6 +44,13 @@ extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and emb
                                 * standing on the lava shores, 3 high: + the heat sheets over the lava + a warm grade */
 extern int g_cfg_fx_heat_force; /* DEV (turok.dev.cfg): take the scene copy every frame, draw nothing (cost arm H0) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
+/* The EFFECTS preset row: derived from the rows above, never stored (turok.cfg keeps the rows, the single
+ * source of truth). off = everything 0; low = shadows + heat 1; medium = low + water + rays 1 + heat 2;
+ * high = every effect at its top level. Any other combination reads as custom. */
+enum { TURFX_PRESET_OFF, TURFX_PRESET_LOW, TURFX_PRESET_MEDIUM, TURFX_PRESET_HIGH, TURFX_PRESET_CUSTOM };
+int  turok_fx_preset_get(void);          /* the preset the rows match, else TURFX_PRESET_CUSTOM */
+void turok_fx_preset_apply(int preset);  /* set every row to the preset (OFF..HIGH; others ignored) */
+int  turok_fx_preset_next(void);         /* the menu's activate: the next preset (custom -> off), applied */
 
 /* ---- seam 1: the per-frame input block ---- */
 typedef struct {

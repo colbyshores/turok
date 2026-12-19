@@ -1029,6 +1029,14 @@ static char	text_fx_rays_1[]     = {"sun rays on"};
 static char	text_fx_rays_2[]     = {"sun rays high"};
 static char	text_fx_shad_off[]   = {"sun shadows off"};
 static char	text_fx_shad_on[]    = {"sun shadows on"};
+static char	text_fx_pre_off[]    = {"preset off"};
+static char	text_fx_pre_low[]    = {"preset low"};
+static char	text_fx_pre_med[]    = {"preset medium"};
+static char	text_fx_pre_high[]   = {"preset high"};
+static char	text_fx_pre_custom[] = {"preset custom"};
+/* the cost hint beside each effect row: which processor pays most (the device estimates, DEVICE_PLAN) */
+static char	text_fx_cost_gpu[]   = {"gpu"};
+static char	text_fx_cost_cpu[]   = {"cpu"};
 static char	text_fx_heat_off[]   = {"heat warp off"};
 static char	text_fx_heat_1[]     = {"heat warp low"};
 static char	text_fx_heat_2[]     = {"heat warp medium"};
@@ -1036,15 +1044,17 @@ static char	text_fx_heat_3[]     = {"heat warp high"};
 static char	text_fx_back[]       = {"back"};
 static int	s_FxActive = 0;		/* 1 = the effects submenu is showing */
 static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
-#define FX_ROW_WATER	(0)
-#define FX_ROW_GLOW		(1)
-#define FX_ROW_RAYS		(2)
-#define FX_ROW_SHADOWS	(3)
-#define FX_ROW_HEAT		(4)
-#define FX_ROW_BACK		(5)
-#define FX_ROWS			(6)
-#define FX_WIDTH		(232)
-#define FX_HEIGHT		(116)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
+#define FX_ROW_PRESET	(0)			/* derived from the rows below (turok_fx_preset_get), never stored */
+#define FX_ROW_WATER	(1)
+#define FX_ROW_GLOW		(2)
+#define FX_ROW_RAYS		(3)
+#define FX_ROW_SHADOWS	(4)
+#define FX_ROW_HEAT		(5)
+#define FX_ROW_BACK		(6)
+#define FX_ROWS			(7)
+#define FX_WIDTH		(280)		/* the longest label (21 large glyphs at 0.8) + the cost column */
+#define FX_HEIGHT		(132)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
+#define FX_COST_X		(FX_X + FX_WIDTH - 12 - 3*8)	/* three glyphs at the cost column's 0.6 scale (7.2 px) */
 #define FX_X			((320/2) - (FX_WIDTH/2))
 #define FX_Y			((240/2) - (FX_HEIGHT/2))
 #define FX_ROW_SP		(16)
@@ -1065,6 +1075,7 @@ static INT32 options_fx_update(COptions *pThis)
 	{
 		switch (s_FxSel)
 		{
+			case FX_ROW_PRESET:  turok_fx_preset_next() ; break ;
 			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % 2 ; break ;
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
 			case FX_ROW_RAYS:    g_cfg_fx_rays    = (g_cfg_fx_rays + 1) % 3 ; break ;
@@ -1089,8 +1100,9 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
 	static char *rays_lbl[3] = { text_fx_rays_off, text_fx_rays_1, text_fx_rays_2 } ;
 	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
+	static char *pre_lbl[5]  = { text_fx_pre_off, text_fx_pre_low, text_fx_pre_med, text_fx_pre_high, text_fx_pre_custom } ;
 	int   i, y ;
-	char *line ;
+	char *line, *cost ;
 	if (pThis->m_Alpha == 0)
 		return ;
 	COnScreen__InitBoxDraw(ppDLP) ;
@@ -1104,13 +1116,15 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	y = FX_MENU_Y ;
 	for (i = 0; i < FX_ROWS; i++)
 	{
+		cost = NULL ;
 		switch (i)
 		{
-			case FX_ROW_WATER:   line = g_cfg_fx_water ? text_fx_water_on : text_fx_water_off ; break ;
-			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; break ;
-			case FX_ROW_RAYS:    line = rays_lbl[g_cfg_fx_rays % 3] ; break ;
-			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; break ;
-			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; break ;
+			case FX_ROW_PRESET:  line = pre_lbl[turok_fx_preset_get() % 5] ; break ;
+			case FX_ROW_WATER:   line = g_cfg_fx_water ? text_fx_water_on : text_fx_water_off ; cost = text_fx_cost_gpu ; break ;
+			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
+			case FX_ROW_RAYS:    line = rays_lbl[g_cfg_fx_rays % 3] ; cost = text_fx_cost_gpu ; break ;
+			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; cost = text_fx_cost_cpu ; break ;
+			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; cost = text_fx_cost_gpu ; break ;
 			default:             line = text_fx_back ; break ;
 		}
 		if (i == s_FxSel)
@@ -1118,6 +1132,12 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 		COnScreen__DrawText(ppDLP, line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		if (cost)
+		{
+			COnScreen__SetFontScale(0.6, 0.45) ;
+			COnScreen__DrawText(ppDLP, cost, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__SetFontScale(0.8, 0.6) ;
+		}
 		y += FX_ROW_SP ;
 	}
 }

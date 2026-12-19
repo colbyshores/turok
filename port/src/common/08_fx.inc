@@ -18,6 +18,40 @@ void turok_fx_sanitize(void)
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
 }
 
+/* The presets, one row each: water, glow, rays, shadows, heat. */
+static const signed char s_fx_preset_rows[4][5] = {
+    { 0, 0, 0, 0, 0 },   /* off */
+    { 0, 0, 0, 1, 1 },   /* low: sun shadows + heat patches */
+    { 1, 0, 1, 1, 2 },   /* medium: low + water + sun rays + heat curtains */
+    { 1, 2, 2, 1, 3 },   /* high: every effect at its top level */
+};
+int turok_fx_preset_get(void)
+{
+    const int cur[5] = { g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_heat };
+    int p, k;
+    for (p = 0; p < 4; p++) {
+        for (k = 0; k < 5 && cur[k] == s_fx_preset_rows[p][k]; k++) {}
+        if (k == 5) return p;
+    }
+    return TURFX_PRESET_CUSTOM;
+}
+void turok_fx_preset_apply(int p)
+{
+    if (p < TURFX_PRESET_OFF || p > TURFX_PRESET_HIGH) return;
+    g_cfg_fx_water   = s_fx_preset_rows[p][0];
+    g_cfg_fx_glow    = s_fx_preset_rows[p][1];
+    g_cfg_fx_rays    = s_fx_preset_rows[p][2];
+    g_cfg_fx_shadows = s_fx_preset_rows[p][3];
+    g_cfg_fx_heat    = s_fx_preset_rows[p][4];
+}
+int turok_fx_preset_next(void)
+{
+    const int cur = turok_fx_preset_get();
+    const int next = (cur == TURFX_PRESET_CUSTOM || cur == TURFX_PRESET_HIGH) ? TURFX_PRESET_OFF : cur + 1;
+    turok_fx_preset_apply(next);
+    return next;
+}
+
 TurokFxFrame g_turok_fx;
 /* The sky stays valid for one frame boundary: a frame's draws can replay before that frame's DrawSky has
  * published (the game submits several tasks per frame), and they then reflect the previous frame's sky. */
