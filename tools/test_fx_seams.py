@@ -47,7 +47,7 @@ static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force;
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 /* mesh bounds: mesh 1 = 878 x 27 x 878 (the 1105 river tile), 2 = a 40-unit cube, 3 = 878 x 300 x 878 */
@@ -170,7 +170,22 @@ int main(void) {
     ok(s_staged > 0 && s_staged <= TURFX_OVL_MAX * 6 && s_staged % 6 == 0, "glow on: one batched draw of whole quads");
     turok_fx_end_frame(); s_staged = 0; turok_fx_stage_overlays();
     ok(s_staged == 0, "glow on but no source this frame: no draw");
-    g_cfg_fx_glow = 0; }
+    g_cfg_fx_glow = 0;
+    /* ---- sun streaks: gated by the probe, faded off-screen, one draw ---- */
+    turok_fx_end_frame(); g_cfg_fx_rays = 1;
+    g_turok_fx.view_valid = 0; turok_fx_view_now();
+    g_turok_fx.sun_visible = 1; g_turok_fx.sun_opacity = 0.0f;
+    g_turok_fx.sun_dir[0] = 1; g_turok_fx.sun_dir[1] = 0; g_turok_fx.sun_dir[2] = 0;   /* straight ahead (+x) */
+    s_staged = 0; turok_fx_stage_overlays(); ok(s_staged == 0, "rays: probe opacity 0 (covered sun): no draw");
+    g_turok_fx.sun_opacity = 1.0f; s_staged = 0; turok_fx_stage_overlays(); ok(s_staged == 6, "rays 1: one draw, one quad");
+    g_cfg_fx_rays = 2; s_staged = 0; turok_fx_stage_overlays(); ok(s_staged == 12, "rays 2: one draw, two quads");
+    g_turok_fx.sun_dir[0] = -1; s_staged = 0; turok_fx_stage_overlays(); ok(s_staged == 0, "rays: sun behind the camera: no draw");
+    g_turok_fx.sun_dir[0] = 0.05f; g_turok_fx.sun_dir[2] = -0.9987f; s_staged = 0; turok_fx_stage_overlays();
+    ok(s_staged == 0, "rays: sun far off the side of the screen: faded to nothing");
+    g_turok_fx.fwd[0] = 1; g_turok_fx.fwd[1] = 0; g_turok_fx.fwd[2] = 0;   /* the stub camera looks down +x */
+    g_turok_fx.sun_visible = 0; g_cfg_fx_rays_force = 1; s_staged = 0; turok_fx_stage_overlays();
+    ok(s_staged == 12, "rays_force (DEV cost arm): drawn at the view centre regardless of the sun");
+    g_cfg_fx_rays_force = 0; g_cfg_fx_rays = 0; }
   puts(fail ? "test_fx_seams(c): FAIL" : "test_fx_seams(c): PASS");
   return fail; }
 '''
