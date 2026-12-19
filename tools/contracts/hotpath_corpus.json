@@ -9,7 +9,8 @@
   "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
   "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
   "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branches, merged in feat/graphics-all 2026-12-18)",
-  "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt"
+  "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
+  "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list"
  ],
  "entries": [
   {
@@ -1235,19 +1236,172 @@
    "file": "src/PR/tengine/map.c",
    "symbol": "CEngineApp__DrawMapBottom",
    "scope": "body",
-   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
-   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2): the per-frame driver, state replay, touch, keep decision",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
    "status": "active",
-   "branch": "feat/bottom-screen-map"
+   "branch": "feat/bottom-map-v2"
   },
   {
    "file": "src/PR/tengine/map.c",
-   "symbol": "MapBottomDue",
+   "symbol": "MapBtmGeometry",
    "scope": "body",
-   "why": "the second screen (bottom-screen map, pad-rebind buttons), per frame",
-   "source": "feat/bottom-screen-map tools/check_fx_arm_ops.sh PER_FRAME list (merged in feat/graphics-all 2026-12-18, third merge)",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
    "status": "active",
-   "branch": "feat/bottom-screen-map"
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBtmMarkers",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBtmPanel",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBtmStage",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBtmTri",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBtmArrow",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "src/PR/tengine/map.c",
+   "symbol": "MapBtmRing",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_update",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_hit",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_world_mtx",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_to_panel",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_panel_proj",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_sincos",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_units_per_px",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_px_per_unit",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "mapv_clamp_zoom",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "turokMapTouchFeed",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
+  },
+  {
+   "file": "port/src/turok_mapview.c",
+   "symbol": "turokMapTouchGet",
+   "scope": "body",
+   "why": "the bottom-screen touch map (feat/bottom-map-v2), per frame while the map is shown",
+   "source": "feat/bottom-map-v2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "feat/bottom-map-v2"
   },
   {
    "file": "port/src/updater_3ds_host.cpp",
