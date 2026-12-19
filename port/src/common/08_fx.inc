@@ -9,6 +9,16 @@
 /* The toggles themselves are config.c's (the fx_* rows). */
 
 static int turok_fx_clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+/* The glints (fx_water_warp 2) exist on the GL program only: the PICA has no path for them, so the 3DS menu and
+ * settings stop at 1 (a PC turok.cfg with 2 reads as 1 there). */
+int turok_fx_water_warp_max(void)
+{
+#if defined(PLATFORM_3DS)
+    return 1;
+#else
+    return 2;
+#endif
+}
 void turok_fx_sanitize(void)
 {
     g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, 0, 2);
@@ -17,7 +27,7 @@ void turok_fx_sanitize(void)
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
-    g_cfg_fx_water_warp = turok_fx_clampi(g_cfg_fx_water_warp, 0, 2);
+    g_cfg_fx_water_warp = turok_fx_clampi(g_cfg_fx_water_warp, 0, turok_fx_water_warp_max());
 }
 
 /* The presets, one row each: water, glow, rays, shadows, heat, sunlight, water warp. Sunlight is a load-time bake

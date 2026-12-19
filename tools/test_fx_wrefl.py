@@ -42,6 +42,8 @@ ok(".out outtc2 texcoord2" in pica, "PICA: texcoord2 carries the warp's copy (un
 ok("glUniform1i(s_u_fxcube, FX_GL_CUBE_UNIT);" in glfx.split("static void fx_gl_init")[1].split("}\n")[0] + glfx,
    "GL: the cube sampler is put on its own unit at init (a samplerCube on unit 0 fails every draw)")
 ok('"uniform samplerCube u_fxcube;\\n"' in glp, "GL: the program declares the cube sampler")
+opt = (repo / "src/PR/tengine/options.c").read_text()
+ok(opt.count("turok_fx_water_warp_max() + 1") == 2, "the menu's ripple row cycles and labels up to the platform's top level")
 
 prog = r'''
 #define PLATFORM_3DS 1
@@ -177,6 +179,8 @@ int main(void) {
         if (fabsf(a - prev) > step) step = fabsf(a - prev); prev = a; }
       ok(step < 0.002f && prev == 0.0f, "the warp's fade has no step over one unit (no ring) and reaches zero by the radius"); }
   g_cfg_fx_warp_r = 100;
+  g_cfg_fx_water_warp = 2; turok_fx_sanitize();
+  ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
   /* ---- the toggles off: everything released (through the two-frame retire list) ---- */
   g_cfg_fx_water = 0; g_cfg_fx_water_warp = 0; turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
   ok(s_fxw_ngroup == 0 && s_fxw_nretire == 0 && s_mesh_live == 0, "both toggles off: the group meshes are released");
