@@ -70,14 +70,15 @@ void updater_host_thread_init(void)
 	 * entry already sets both on the supported path; OR-ing them in here makes it hold whatever libctru did,
 	 * and reading it back first records what the thread was given. It is the worker's first statement
 	 * (updater_3ds.cpp thread_entry) and is never changed afterwards. */
-#if defined(__arm__)
+#ifndef TUROK_UPDATER_HOSTTEST
 	u32 fpscr;
 	__asm__ volatile("vmrs %0, fpscr" : "=r"(fpscr));
 	s_workerFpscrIn = fpscr;
 	fpscr |= (1u << 24) | (1u << 25);
 	__asm__ volatile("vmsr fpscr, %0" : : "r"(fpscr));
 	s_workerFpscr = fpscr;
-#endif	/* the 3DS is always ARM; the #if only lets tools/test_updater_host.sh build this file on the host */
+#endif	/* the 3DS is always ARM; the gate only lets tools/test_updater_host.sh (-DTUROK_UPDATER_HOSTTEST) build
+		 * this file on the host, where there is no VFP FPSCR */
 }
 
 void updater_host_log(const char *msg)

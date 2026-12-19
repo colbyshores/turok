@@ -53,7 +53,7 @@ mkcert evil || fail "openssl could not make the untrusted CA"
 } > "$W/inc/3ds_updater/updater_ca.h"
 
 # --- build: the shadow CA header and the libctru mock come before the library's include/ ---
-CXXF="-std=gnu++20 -O1 -g -Wall -Wno-unused-function -fno-exceptions -fno-rtti -pthread -DTHREEDS_UPDATER -DPLATFORM_3DS=1 -DTUROK_DEV=0"
+CXXF="-std=gnu++20 -O1 -g -Wall -Wno-unused-function -fno-exceptions -fno-rtti -pthread -DTHREEDS_UPDATER -DTUROK_UPDATER_HOSTTEST -DPLATFORM_3DS=1 -DTUROK_DEV=0"
 INC="-I$W/inc -I$T/mock -I$T -I$ROOT/port/include -I$LIB/include -I$LIB/src -I$CURL_INC"
 VER="-DTUROK_RELEASE_MAJOR=2 -DTUROK_RELEASE_MINOR=1 -DTUROK_RELEASE_MICRO=0 -DTUROK_RELEASE_VERSION=\"2.1.0\""
 g++ $CXXF $INC $VER -o "$W/test_host" "$T/test_host.cpp" "$T/mock_3ds.cpp" "$LIB/src/updater_3ds.cpp" \
