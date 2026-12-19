@@ -580,15 +580,22 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
 #define FXH_PLUME_B     0.8f          /* plume bottom below the flame centre */
 #define FXH_PLUME_T     2.8f          /* plume top above it */
 #define FXH_PLUME_HMAX  0.8f          /* the plume's screen height at most (NDC: 0.8 = 40 % of the screen) */
-#define FXH_PLUME_HMIN  0.04f         /* under ~5 px tall: no plume */
 #define FXH_PLUME_HFULL 0.40f         /* full weight from 20 % of the screen height up */
+#define FXH_PLUME_PX0   4.8f          /* a plume under 4.8 target pixels tall moves nothing (the first ship's
+                                       * 0.04 NDC at 240 lines), the start of its weight ramp */
 #define FXH_SHOT_MAX    4             /* shot trails per frame at most (they share the patch cap) */
 #define FXH_SHOT_HW     10.0f         /* trail half width at least (world units) */
 #define FXH_SHOT_T      0.06f         /* trail length = 0.06 s of flight ... */
 #define FXH_SHOT_LMAX   240.0f        /* ... at most 240 units */
 #define FXH_SHOT_NEAR   120.0f        /* a shot nearer than this (its first frame out of the muzzle) draws none */
-#define FXH_SHOT_WMIN   0.006f        /* trail half width on screen under ~1 px: none */
-#define FXH_SHOT_WFULL  0.03f         /* full weight from ~4 px half width */
+#define FXH_SHOT_WFULL  0.03f         /* full weight from ~4 px half width at 400 wide (NDC 0.03) */
+#define FXH_SHOT_PX0    1.2f          /* a trail under 1.2 target pixels half width moves nothing */
+/* THE CULL RANGE. A plume or trail is built only while its peak displacement, at the render target's own pixel
+ * size, is at least FXH_CULL_PX pixels: under half a pixel nothing visibly moves. The size ramps are anchored at
+ * the cull (weight 0 exactly there, so nothing pops); the fog cut is where even full weight moves half a pixel (a
+ * step under FXH_CULL_PX). The range follows the target: at 1280x1024 a plume is kept ~3.6x as far as at 400x240,
+ * at 3840x2160 ~8x (fxh_cull_ranges, once per resolution change). Lava patches keep their own first-ship cut. */
+#define FXH_CULL_PX     0.5f
 #define FXH_SHOT_WMAX   0.06f         /* trail half width on screen at most (~12 px at 400 wide) */
 enum { FXH_SH_LAVA = 0, FXH_SH_RISE = 1 };
 static uint8_t  s_fxh_tap[2][FXH_A_NL];         /* the displacement taper per shape and lattice point, 0..255 */
@@ -632,7 +639,35 @@ static void fxh_grow_x(const float c[4], float xr[2])
     if (TURFX_LT(xr[1], x)) xr[1] = x;
 }
 
-static unsigned s_fxh_plumes, s_fxh_trails;
+static unsigned s_fxh_plumes, s_fxh_trails, s_fxh_culled;
+
+/* The cull, in the patch's own screen units, for the current render target: the plume height (NDC) and the trail
+ * half width (NDC) at which the weight ramp starts. With px_full the batch's largest displacement in target pixels
+ * (sideways over the width or lift over the height) and c = FXH_CULL_PX / px_full the weight that moves half a
+ * pixel, the ramp from its pixel floor x0 (FXH_PLUME_PX0 / FXH_SHOT_PX0 over half the target) to full at X1 is cut
+ * where it reaches c: x_cull = x0 + (X1 - x0) c, and the ramp then runs from x_cull. Recomputed only when the
+ * target size changes (an integer compare); per patch the test stays one integer-key compare. */
+static float s_fxh_hcull = 1.0f, s_fxh_wcull = 1.0f, s_fxh_fcull = 1.0f;
+static int   s_fxh_res_w, s_fxh_res_h;
+static __attribute__((noinline)) void fxh_cull_ranges(void)
+{
+    int w = 0, h = 0;
+    float fw, fh, px, c, h0, w0;
+    tgfx_target_size(&w, &h);
+    if (w == s_fxh_res_w && h == s_fxh_res_h) return;
+    s_fxh_res_w = w; s_fxh_res_h = h;
+    if (w < 16) w = 16;
+    if (h < 16) h = 16;
+    fw = (float) w; fh = (float) h;
+    px = FXH_A_DISP_R * fw;
+    if (TURFX_LT(px, FXH_A_DISP_U * fh)) px = FXH_A_DISP_U * fh;
+    c = FXH_CULL_PX / px;
+    h0 = FXH_PLUME_PX0 * 2.0f / fh;
+    w0 = FXH_SHOT_PX0 * 2.0f / fw;
+    s_fxh_hcull = h0 + (FXH_PLUME_HFULL - h0) * c;
+    s_fxh_wcull = w0 + (FXH_SHOT_WFULL - w0) * c;
+    s_fxh_fcull = c;          /* the fog fade under which even a full-weight patch moves under half a pixel */
+}
 static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
 {
     const TurokFxFrame *f = &g_turok_fx;
@@ -643,12 +678,13 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
     const float sxs = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
     int i, nv = 0, np = 0, nshot = 0;
     if (!s_fxh_tab_ok) fxh_patch_table();
+    fxh_cull_ranges();
     for (i = 0; i < n && np < FXH_A_MAX; i++) {
         const TurokFxSource *s = &src[i];
         float c[3], cc[4], hw, y0, y1, hh_ndc, dx[3], dy[3], b[3], ax[3], ay[3], lat[FXH_A_NL][3], uoff;
         const uint8_t *tap, *tapa;
         uint8_t w8[FXH_A_NL];
-        int gx, gy, k, j, amp8, sh, corners = 0;
+        int gx, gy, k, j, amp8, sh, rnd, corners = 0;
         if (s->kinds & TURFX_SRC_LAVA) {
             /* LAVA. The billboard quads are 3-5x larger than their flame: the patch is the central 60 % of the
              * cluster, from 15 % up its quad to 35 % above it, pulled one radius toward the eye (the flames
@@ -674,13 +710,13 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             for (k = 0; k < 3; k++) c[k] = s->pos[k] - f->fwd[k] * s->radius;
             fxh_clip(P, c, cc);
             if (TURFX_LE(cc[3], 1.0f)) continue;
-            if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;
+            if (TURFX_LT(cc[3] * fog[0] + fog[1], s_fxh_fcull)) { s_fxh_culled++; continue; }   /* fogged under half a pixel */
             hh_ndc = (FXH_PLUME_B + FXH_PLUME_T) * s->radius * sy / cc[3];
-            if (TURFX_LT(hh_ndc, FXH_PLUME_HMIN)) continue;                 /* a speck: nothing to see */
+            if (TURFX_LT(hh_ndc, s_fxh_hcull)) { s_fxh_culled++; continue; } /* under half a pixel of warp */
             if (TURFX_LT(FXH_PLUME_HMAX, hh_ndc)) { k_s = FXH_PLUME_HMAX / hh_ndc; hh_ndc = FXH_PLUME_HMAX; }
             hw = FXH_PLUME_W * s->radius * k_s;
             y0 = -FXH_PLUME_B * s->radius * k_s; y1 = FXH_PLUME_T * s->radius * k_s;
-            amp8 = turok_fx_f2i((hh_ndc - FXH_PLUME_HMIN) * (256.0f / (FXH_PLUME_HFULL - FXH_PLUME_HMIN)));
+            amp8 = turok_fx_f2i((hh_ndc - s_fxh_hcull) * (256.0f / (FXH_PLUME_HFULL - s_fxh_hcull)));
             if (amp8 > 256) amp8 = 256;
             if (amp8 < 1) continue;
             sh = FXH_SH_RISE;
@@ -706,18 +742,18 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             for (k = 0; k < 3; k++) c[k] = s->pos[k];
             fxh_clip(P, c, cc);
             if (TURFX_LT(cc[3], FXH_SHOT_NEAR)) continue;                   /* at the muzzle, or behind the eye */
-            if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;
+            if (TURFX_LT(cc[3] * fog[0] + fog[1], s_fxh_fcull)) { s_fxh_culled++; continue; }   /* fogged under half a pixel */
             hw = 1.2f * s->radius;
             if (TURFX_LT(hw, FXH_SHOT_HW)) hw = FXH_SHOT_HW;
             wn = hw * sxs / cc[3];
-            if (TURFX_LT(wn, FXH_SHOT_WMIN)) continue;
+            if (TURFX_LT(wn, s_fxh_wcull)) { s_fxh_culled++; continue; }  /* under half a pixel of warp */
             if (TURFX_LT(FXH_SHOT_WMAX, wn)) { hw *= FXH_SHOT_WMAX / wn; wn = FXH_SHOT_WMAX; }
             L = sp2 * isp * FXH_SHOT_T;                                     /* speed x the trail's time ... */
             if (TURFX_LT(FXH_SHOT_LMAX, L)) L = FXH_SHOT_LMAX;
             L *= ls;                                                        /* ... as the eye sees it */
             if (TURFX_LT(L, 2.0f * hw)) L = 2.0f * hw;
             y0 = -0.25f * L; y1 = L;
-            amp8 = turok_fx_f2i((wn - FXH_SHOT_WMIN) * (256.0f / (FXH_SHOT_WFULL - FXH_SHOT_WMIN)));
+            amp8 = turok_fx_f2i((wn - s_fxh_wcull) * (256.0f / (FXH_SHOT_WFULL - s_fxh_wcull)));
             if (amp8 > 256) amp8 = 256;
             if (amp8 < 1) continue;
             sh = FXH_SH_RISE;
@@ -729,6 +765,7 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
         }
         tap = s_fxh_tap[sh];
         tapa = s_fxh_tapa[sh];
+        rnd = sh == FXH_SH_RISE ? 255 : 0;        /* a plume or trail kept by the cull moves: weight >= 1 inside */
         for (k = 0; k < 3; k++) {
             b[k] = c[k] - ax[k] * hw + ay[k] * y0;
             dx[k] = ax[k] * (2.0f * hw / (float) FXH_A_NX);
@@ -737,7 +774,7 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
         for (gx = 0, j = 0; gx <= FXH_A_NX; gx++)
             for (gy = 0; gy <= FXH_A_NY; gy++, j++) {
                 for (k = 0; k < 3; k++) lat[j][k] = b[k] + dx[k] * (float) gx + dy[k] * (float) gy;
-                w8[j] = (uint8_t) (((int) tap[j] * amp8) >> 8);
+                w8[j] = (uint8_t) (((int) tap[j] * amp8 + rnd) >> 8);
             }
         uoff = 0.37f * (float) np;                                      /* each patch its own noise */
         for (j = 0; j < FXH_A_NV; j++) {
@@ -929,10 +966,10 @@ static void fxh_count_frame(void)
 {
     static unsigned frames;
     if (++frames >= 120) {
-        char b[224];
-        snprintf(b, sizeof b, "[fxheat] frames=%u copies=%u patches=%u (plumes=%u trails=%u) chunks=%u draws=%u refused=%u "
-                 "(lava tris=%d pools=%d chunks built=%d volume verts=%u)", frames, s_fxh_copies, s_fxh_patches,
-                 s_fxh_plumes, s_fxh_trails, s_fxh_chunks, s_fxh_draws_staged, s_fxh_refused, s_fxh_ntri, s_fxh_npool,
+        char b[256];
+        snprintf(b, sizeof b, "[fxheat] frames=%u copies=%u patches=%u (plumes=%u trails=%u culled=%u) chunks=%u draws=%u "
+                 "refused=%u (lava tris=%d pools=%d chunks built=%d volume verts=%u)", frames, s_fxh_copies, s_fxh_patches,
+                 s_fxh_plumes, s_fxh_trails, s_fxh_culled, s_fxh_chunks, s_fxh_draws_staged, s_fxh_refused, s_fxh_ntri, s_fxh_npool,
                  s_fxh_nck, s_fxh_vol_verts);
 #if defined(PLATFORM_3DS)
         { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
@@ -941,7 +978,7 @@ static void fxh_count_frame(void)
 #endif
         frames = 0;
         s_fxh_copies = s_fxh_patches = s_fxh_chunks = s_fxh_draws_staged = s_fxh_refused = 0;
-        s_fxh_plumes = s_fxh_trails = 0;
+        s_fxh_plumes = s_fxh_trails = s_fxh_culled = 0;
     }
 }
 #endif

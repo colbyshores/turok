@@ -20,6 +20,9 @@ Classes guarded:
                        a tapered displacement, clamped on screen, gone when tiny; a shot's trail runs back along
                        its flight; shots never merge with flames; at most FXH_SHOT_MAX trails; lava's own
                        displacement is unchanged (its weight scale x the batch's).
+  * the cull range   - a plume is built only while it moves at least FXH_CULL_PX target pixels; its weight is 0
+                       exactly at the cull (no pop); the range scales with the render target (400x240, 640x480,
+                       1280x1024, 3840x2160); past it there is no patch and no copy.
   * the volume       - a damage floor (no lava material) builds nothing until a lava emitter is seen over it; a
                        molten pool builds curtains at medium and the combined mesh at high; chunks are drawn only
                        while lava emitters are staged over the pool (no per-section work); a tier change releases the other mesh set; a level
@@ -107,6 +110,8 @@ static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight;
 static TGfxDrawState s_frame_state;
+static int s_tw = 400, s_th = 240;   /* the render target (tgfx_target_size) */
+void tgfx_target_size(int *w, int *h) { if (w) *w = s_tw; if (h) *h = s_th; }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float b_mn[3], b_mx[3];
 static int s_mesh_flat;   /* tgfx_mesh_bounds: 1 = a flat 900 x 2 x 900 section, else unknown */
@@ -285,6 +290,38 @@ int main(void) {
   turok_fx_end_frame(); frame(); for (k = 0; k < 4; k++) lava_flame(3.0f * k, -180.0f + 5.0f * k, 300.0f); turok_fx_stage_overlays();
   { const float eff = s_fxh_draw[s_fxh_draw_n - 1].disp[1] * (float) dv_wmax() / 255.0f;
     ok(eff > 0.0105f && eff < 0.0125f, "lava's own displacement is unchanged (the first ship's 0.012 at full weight)"); }
+  /* ---- the cull range: continuous, and scaled with the render target ---- */
+  { static const int res[4][2] = { { 400, 240 }, { 640, 480 }, { 1280, 1024 }, { 3840, 2160 } };
+    float zc[4]; int r, cont = 1, beyond = 1;
+    for (r = 0; r < 4; r++) {
+      float lo = 300.0f, hi = 1.0e6f; int it, wlast = 0;
+      s_tw = res[r][0]; s_th = res[r][1];
+      for (it = 0; it < 60; it++) {           /* bisect the farthest distance that still builds a plume */
+        const float z = 0.5f * (lo + hi);
+        turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, z, 60.0f); turok_fx_stage_overlays();
+        if (s_logn) { lo = z; wlast = dv_wmax(); } else hi = z;
+      }
+      zc[r] = lo;
+      {   /* the last built plume moves under 0.05 target px: its weight x the batch's displacement in px */
+        const float pxfull = (FXH_A_DISP_R * (float) s_tw > FXH_A_DISP_U * (float) s_th) ? FXH_A_DISP_R * (float) s_tw : FXH_A_DISP_U * (float) s_th;
+        if (wlast > 1) cont = 0;
+        printf("  cull at %4dx%-4d: plume kept to z = %7.0f (h %.4f NDC), last weight %d/255 = %.3f px\n",
+               s_tw, s_th, zc[r], s_fxh_hcull, wlast, (float) wlast / 255.0f * pxfull); }
+      turok_fx_end_frame(); frame(); torch(0.0f, 100.0f, zc[r] * 1.01f, 60.0f); turok_fx_stage_overlays();
+      if (s_logn != 0) beyond = 0;
+    }
+    ok(cont, "no pop: at the cull the last plume built has weight 1/255 (one 8-bit step), every resolution");
+    ok(beyond, "past the cull: no patch and no copy");
+    ok(zc[0] > 4000.0f && zc[0] < 7000.0f, "400x240: the plume of a 60-unit flame is culled at ~5.3k units (0.0588 NDC tall, 7 px)");
+    ok(zc[2] / zc[0] > 3.0f && zc[2] / zc[0] < 4.5f && zc[3] / zc[0] > 7.5f && zc[3] / zc[0] < 10.0f && zc[1] > zc[0],
+       "the range scales with the target: 1280x1024 ~3.6x, 3840x2160 ~8x the 400x240 range");
+    { float lo = 300.0f, hi = 1.0e6f; int it, w1 = 0;   /* trails: the same rule on their half width */
+      s_tw = 400; s_th = 240;
+      for (it = 0; it < 60; it++) { const float z = 0.5f * (lo + hi);
+        turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, z, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
+        if (s_logn) { lo = z; w1 = dv_wmax(); } else hi = z; }
+      ok(w1 <= 1, "a trail too: weight 1/255 at its cull (no pop)"); }
+    s_tw = 400; s_th = 240; }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");

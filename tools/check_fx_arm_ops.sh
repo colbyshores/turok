@@ -54,7 +54,7 @@ PER_FRAME = {
     # heat warp (common/09_fxheat.inc)
     "turok_fx_heat_stage": 1, "fxh_build_patches": 1, "fxh_confirm_pools": 1, "fxh_frustum": 1,
     "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "fxh_material": 1, "turok_fx_heat_replay": 1,
-    "turok_fx_heat_end_frame": 1, "turok_fx_heat_particle": 1,
+    "turok_fx_heat_end_frame": 1, "turok_fx_heat_particle": 1, "fxh_cull_ranges": 1,
     # the shared seams and the other effects (common/08_fx.inc)
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
     "turok_fx_build_glow": 1, "turok_fx_build_rays": 1, "turok_fx_quad": 1, "turok_fx_fog_at": 1,
