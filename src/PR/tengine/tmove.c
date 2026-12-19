@@ -6994,7 +6994,7 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 
 #define TMOVE_MAPTOGGLEHOLDTIME		0.3f
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#ifdef PLATFORM_PORT
 	// PC/host controls feel fix: the map is a clean, NON-MODAL edge toggle.
 	// The N64 idiom (hold >0.3s to enter a "map scrolling" mode where the
 	// movement/C-buttons pan the map) does not fit KB+M — on a keyboard "press
@@ -7002,6 +7002,8 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 	// "the keys are messed up". So on the host: L/Tab flips MapToggle on the
 	// press EDGE only, we never set MapScrolling, and the player keeps
 	// moving/looking/shooting under the translucent overlay.
+	// The 3DS map is on the bottom screen and pans by touch (map.c
+	// CEngineApp__DrawMapBottom), so there too the map button only opens and closes it.
 	//
 	// Edge detection is done from the held (CTTYPE_DOWN) level plus our own
 	// stored previous-state, which is cadence-independent (this function is

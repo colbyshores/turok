@@ -18,7 +18,7 @@ C1	src/PR/tengine/scene.c	4
 C1	src/PR/tengine/tengine.c	12
 C1	src/PR/tengine/tengine.h	2
 C1	src/PR/tengine/textload.c	4
-C1	src/PR/tengine/tmove.c	17
+C1	src/PR/tengine/tmove.c	16
 C2	port/fast3d/gfx_sdl2.cpp	1
 C2	port/include/platform.h	7
 C2	port/src/c3d_ctx_3ds.c	1

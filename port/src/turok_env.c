@@ -39,6 +39,7 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_SFX_FORCE]          = "TUROK_SFX_FORCE",
     [TENV_FAR_SPLIT]          = "TUROK_FAR_SPLIT",
     [TENV_MAP_BOTTOM]         = "TUROK_MAP_BOTTOM",
+    [TENV_MAP_TOUCH]          = "TUROK_MAP_TOUCH",
     [TENV_STATEHASH]          = "TUROK_STATEHASH",
     [TENV_ANIM_CENSUS]        = "TUROK_ANIM_CENSUS",
     [TENV_INSTSCAN_CENSUS]    = "TUROK_INSTSCAN_CENSUS",

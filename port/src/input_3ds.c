@@ -17,6 +17,7 @@
 #include <PR/ultratypes.h>
 #include "input.h"
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
+#include "turok_mapview.h"     /* turokMapTouchFeed: the bottom-screen map's touch seam */
 
 /* N64 OSContPad button bits (match gfx_sdl2.cpp / ultra64 CONT_*). */
 #define N64_A     0x8000u
@@ -34,7 +35,7 @@
 #define N64_CL    0x0002u
 #define N64_CR    0x0001u
 
-extern int   g_turok_walk_mode;        /* input.c — E-equivalent run/walk toggle (SELECT) */
+extern int   g_turok_walk_mode;        /* input.c — E-equivalent run/walk toggle (D-left by default) */
 extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */
 extern float g_turok_strafe;           /* input.c — analog strafe level (-1..+1, + = right), read by CTMove */
 extern float g_turok_forward;          /* input.c — analog forward level (-1..+1, + = forward), read by CTMove */
@@ -119,6 +120,16 @@ void input3dsScan(void)
         hidCstickRead(&cs);             /* macro -> irrstCstickRead */
     } else { cs.dx = cs.dy = 0; }
 
+    /* The bottom-screen map's touch controls (map.c, turok_mapview.c): one sample a frame, in play and in the
+     * pause menu; the map reads it only while it is shown. The pad-rebind capture below owns the touch screen
+     * while it is armed. The clock is the system tick >> 18 (about 0.98 ms): a shift, not a divide. */
+    {
+        touchPosition tp = { 0, 0 };
+        const int down = (kHeld & KEY_TOUCH) && g_padbind_capture_action < 0;
+        if (down) hidTouchRead(&tp);
+        turokMapTouchFeed(down, tp.px, tp.py, (uint32_t) (svcGetSystemTick() >> 18));
+    }
+
     cpx = cpad_axis(cp.dx);    cpy = cpad_axis(cp.dy);   /* circle pad -80..80 (its ±156 range) */
     csx = cstick_axis(cs.dx);  csy = cstick_axis(cs.dy); /* C-stick nub -80..80 (reaches full for climb) */
 
@@ -198,8 +209,9 @@ void input3dsScan(void)
      * an N64 bit; weapon cycle uses the held A/B bit (the engine tick-gates it at the locked 30 Hz, which is
      * safe on 3DS); WALK toggles on the button-down edge. Default scheme (turokPadSetDefaults): face diamond
      * X/B/Y/A = forward/back/strafe left/strafe right, R = fire, L = jump, D-up/down = weapon next/prev,
-     * SELECT = walk. The N64 D-pad is never asserted, because it is the engine's run/walk toggle; movement is
-     * the C-buttons. START stays wired to pause below, so a bad rebind cannot lock out the menu. */
+     * SELECT = the map, D-left = walk. The N64 D-pad is never asserted, because it is the engine's run/walk
+     * toggle; movement is the C-buttons. START stays wired to pause below, so a bad rebind cannot lock out
+     * the menu. */
     {   int a;
         for (a = 0; a < PADACT_MAX; a++) {
             u32 km = pad_btn_key(g_cfg_padbind[a]);

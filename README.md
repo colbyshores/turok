@@ -44,10 +44,16 @@ used by current builds.
   **effects** submenu (3DS: display menu), with a preset row (off / low /
   medium / high). Sunlight strength is applied when a level loads. All off by
   default; hardware validation is pending.
-- Automap on the bottom screen (3DS): the pause menu's **map classic / map on
-  bottom** row (`map_bottom` in `turok.cfg`, default 0 = the classic overlay).
-  On the bottom screen the map shows while it is toggled on or the game is
-  paused. Hardware validation is pending.
+- Automap on the bottom screen (3DS): the map button (**SELECT** by default;
+  walk moved to D-left) fades the map in on the bottom screen and a second
+  press fades it out and switches the bottom backlight off again. Nothing of
+  it is drawn on the top screen; it stays up in the pause menu if it was open.
+  Touch: drag to pan, **+** / **-** to zoom, the arrow button (or a double tap
+  on the map) to follow the player again, the square button to switch between
+  outlines and outlines over the floors, **x** to close. `turok.cfg` keeps
+  `map_style` (0 outlines, 1 floors) and `map_zoom` (0 whole level .. 5
+  closest); an old `map_bottom` line is ignored. The PC keeps the classic
+  overlay. Hardware validation is pending.
 - Self-updater (3DS): **options > updates** checks archive.org for a newer
   release on the title screen and installs it when you choose to; the title
   screen names a newer version when one is found. The switch is `checked=` in

@@ -3266,8 +3266,8 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
 
 #ifdef PLATFORM_PORT
-	/* turok.cfg map_bottom: the map goes to the second screen and no line task is sent. The reveal is the
-	 * classic path's (the predicate above decides it), see map.c CEngineApp__DrawMapBottom. */
+	/* a build with a second screen (the 3DS) draws the map there and sends no line task. The reveal and the
+	 * cache access are the classic path's (the predicate above decides them), see map.c CEngineApp__DrawMapBottom. */
 	if (turok_map_bottom())
 	{
 		pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pLineList;
