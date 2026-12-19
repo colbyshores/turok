@@ -49,6 +49,10 @@ typedef enum TurokEnvId {
     TENV_DEATHTEST,             /* TUROK_DEATHTEST: seed[,kind[,trials]]: the death-flow oracle */
     TENV_FARVIS_CENSUS,         /* TUROK_FARVIS_CENSUS: 1 = a [farvis] line per present: what in the visual frustum drew */
     TENV_FARVIS_PATH,           /* TUROK_FARVIS_PATH: "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": the render camera's path */
+    TENV_WATER_CUBES,           /* TUROK_WATER_CUBES: directory of the baked water cubes (water_<level>.twc; default water_cubes) */
+    TENV_FXW_BAKE,              /* TUROK_FXW_BAKE: the cube bake's capture dump path (tools/water_cube_bake.py) */
+    TENV_FXW_BAKE_FRAME,        /* TUROK_FXW_BAKE_FRAME: the render frame the bake capture is taken at */
+    TENV_FXW_CENSUS,            /* TUROK_FXW_CENSUS: log every water tessellation (mesh, edge, n) */
     TENV_COUNT
 } TurokEnvId;
 
