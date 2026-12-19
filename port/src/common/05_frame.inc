@@ -325,6 +325,13 @@ void tgfx_native_end_frame(void)
     s_frame_no++;
     s_native_count = 0;
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
+    /* the second screen: staging and the backend's queue both start the next frame on the top screen */
+    g_tgfx_stage_screen = TGFX_SCREEN_TOP;
+    if (s_replay_screen != TGFX_SCREEN_TOP) turok_native_replay_screen(TGFX_SCREEN_TOP);
+#if !defined(PLATFORM_3DS)
+    s_host_bottom_holds = s_host_bottom_drawn ? 1 : (s_host_bottom_keep ? s_host_bottom_holds : 0);
+    s_host_bottom_drawn = s_host_bottom_keep = 0;
+#endif
     s_dynn = 0;                 /* the dynamic vertex pool rewinds with the staging list */
     s_lightn = 1;               /* so does the light pool, down to entry 0 (the zero set it starts with) */
     /* S4: the recorded frame-clear intent covers exactly the frame just replayed (both eyes on

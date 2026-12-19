@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check_fx_arm_ops.sh B3DS [--table] -- the ARM11 cost census of the graphics per-frame code: the effects, the
-# texture packs' main-thread hooks and the texture first-use decode + hash
+# texture packs' main-thread hooks, the texture first-use decode + hash, and the second-screen seam
 # (CLAUDE.md 9c R2/R3/R4/R6/R11), read from the 3DS build's own objects (arm-none-eabi-objdump), per function:
 #   f2i   vcvt/vcvtr to s32/u32 (float -> int)          cmpb  vmrs APSR_nzcv (a float compare driving a branch)
 #   libm  bl floorf/ceilf/roundf/sqrtf/sinf/...          idiv  bl __aeabi_idiv/uidiv/(u)ldivmod (runtime divide)
@@ -42,7 +42,8 @@ OBJS = {
                                  "port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc",
                                  "port/src/common/09_sunlight.inc"],
     tl_audit: ["src/PR/tengine/textload.c"],
-    "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc"],
+    "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc",
+                              "port/src/c3d/11_dynamic_2d.inc"],
     "port/fast3d/gfx_citro3d.cpp.o": ["port/fast3d/gfx_citro3d.cpp"],
     "src/PR/tengine/sun.c.o": ["src/PR/tengine/sun.c"],
 }
@@ -65,6 +66,11 @@ PER_FRAME = {
     "gfx_citro3d_native_sun_probe": 1, "gfx_citro3d_sun_probe_take": 1,
     # game side reads (sun.c)
     "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
+    # the second screen (turok_gfx.h): staging tag, replay switch, the bottom queue and its replay, the retained
+    # picture, the backlight read
+    "tgfx_stage_screen": 1, "tgfx_bottom_keep": 1, "turok_native_replay_screen": 1, "tgfx_c3d_set_screen": 1,
+    "gfx_citro3d_set_bottom_recording": 1, "gfx_citro3d_bottom_keep": 1, "gfx_citro3d_bottom_lit": 1,
+    "replayBottom": 1,
 }
 # A texture's first use on the main thread (lands inside the frame that draws it): the pack selection seam and its
 # lookups (common/08_hdtex.inc), the identity cache and the decode + content hash (textload.c, audit object).
