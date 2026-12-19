@@ -33,7 +33,8 @@
  * rank rather than reusing C3D_S_CENV (the pre-3DS-3d placeholder: a fogged draw then mixed toward the
  * ENVIRONMENT colour, i.e. toward whatever tint that section used). */
 enum { C3D_S_UNSUP = 0, C3D_S_TEX0, C3D_S_TEX1, C3D_S_PRIMARY, C3D_S_PREV,
-       C3D_S_CPRIM, C3D_S_CENV, C3D_S_CLIT, C3D_S_CZERO, C3D_S_FOG };
+       C3D_S_CPRIM, C3D_S_CENV, C3D_S_CLIT, C3D_S_CZERO, C3D_S_FOG,
+       C3D_S_WLIT };   /* the water draw's own shade, moved off the vertex colour (c3d_fx_plan_water) */
 
 /* Raw G_CCMUX_[x] (rgb plane) -> classification. Case ORDER matters: G_CCMUX_1 == G_CCMUX_CENTER == 6
  * and G_CCMUX_0 == 31, exactly as gfx_pc.cpp's `switch (c[i][0][j])` resolves them (that switch is
@@ -152,6 +153,7 @@ typedef struct {
      * `4510566`; `port/fast3d/gfx_citro3d.cpp:2616-2633`). `zero_cov` records that this plan carries
      * the discard so `tgfx_c3d_hw_selftest` can assert it is on EVERY blended plan. */
     int zero_cov;
+    int water;   /* the water reflection stage is in this plan (c3d_fx_plan_water); 0 for every other plan */
 } C3dMatPlan;
 
 /* One TEV stage from one N64 cycle: c[4] = {a,b,c,d} raw selectors, `alpha` picks the classifier.
@@ -323,6 +325,60 @@ static void c3d_plan_fog(C3dMatPlan *p, int mode)
     if (p->nstages > 6) p->over_budget = 1;
 }
 
+/* The water reflection (turok_fx.h seam 2), for a TGFX_MF_WATER material only. The vertex program puts
+ * the reflection weight in the shade colour, so a combiner stage that reads the shade RGB reads a stage
+ * constant instead (C3D_S_WLIT: the draw's shade, which is constant across a flat water section and is
+ * evaluated on the CPU at stage time), and one stage is added in front of the fog:
+ *     rgb = TEXTURE1 * PRIMARY + PREVIOUS    (the sky on unit 1, times the weight; alpha passes through)
+ * Any plan this cannot be done to exactly (the shade read through its alpha, a stage whose constant is
+ * already taken, no room for two more stages) keeps its normal form and `water` stays 0. */
+static int c3d_fx_nsrc(int func)   /* how many of a stage's three sources its function reads */
+{
+    if (func == GPU_REPLACE) return 1;
+    if (func == GPU_INTERPOLATE || func == GPU_MULTIPLY_ADD || func == GPU_ADD_MULTIPLY) return 3;
+    return 2;
+}
+static void c3d_fx_plan_water(C3dMatPlan *p)
+{
+    int i, k, pass;
+    C3dTevStage *w;
+    if (p->nstages > 4) return;                    /* the reflection and the fog stage must both fit */
+    for (pass = 0; pass < 2; pass++) {             /* pass 0 checks, pass 1 rewrites */
+        for (i = 0; i < p->nstages; i++) {
+            C3dTevStage *s = &p->st[i];
+            const int n = c3d_fx_nsrc(s->rgb_func);
+            int uses = 0;
+            for (k = 0; k < n; k++) {
+                if (s->rgb_src[k] != GPU_PRIMARY_COLOR) continue;
+                if (s->rgb_op[k] == GPU_TEVOP_RGB_SRC_ALPHA || s->rgb_op[k] == GPU_TEVOP_RGB_ONE_MINUS_SRC_ALPHA)
+                    continue;                      /* the shade alpha: the vertex program leaves it alone */
+                if (s->rgb_op[k] != GPU_TEVOP_RGB_SRC_COLOR && s->rgb_op[k] != GPU_TEVOP_RGB_ONE_MINUS_SRC_COLOR)
+                    return;                        /* a single shade channel: not expressible */
+                uses = 1;
+                if (pass) s->rgb_src[k] = GPU_CONSTANT;
+            }
+            if (!uses) continue;
+            if (!pass) {   /* the stage's one constant register must be free: no used source reads it */
+                const int na = c3d_fx_nsrc(s->a_func);
+                for (k = 0; k < n; k++) if (s->rgb_src[k] == GPU_CONSTANT) return;
+                for (k = 0; k < na; k++) if (s->a_src[k] == GPU_CONSTANT) return;
+            }
+            if (pass) { s->rgb_const = C3D_S_WLIT; s->a_const = C3D_S_UNSUP; }
+        }
+    }
+    w = &p->st[p->nstages++];
+    memset(w, 0, sizeof *w);
+    w->rgb_func = GPU_MULTIPLY_ADD;
+    w->rgb_src[0] = GPU_TEXTURE1;      w->rgb_op[0] = GPU_TEVOP_RGB_SRC_COLOR;
+    w->rgb_src[1] = GPU_PRIMARY_COLOR; w->rgb_op[1] = GPU_TEVOP_RGB_SRC_COLOR;
+    w->rgb_src[2] = GPU_PREVIOUS;      w->rgb_op[2] = GPU_TEVOP_RGB_SRC_COLOR;
+    w->a_func = GPU_REPLACE;
+    w->a_src[0] = w->a_src[1] = w->a_src[2] = GPU_PREVIOUS;
+    w->a_op[0] = w->a_op[1] = w->a_op[2] = GPU_TEVOP_A_SRC_ALPHA;
+    w->rgb_const = C3D_S_UNSUP; w->a_const = C3D_S_UNSUP;
+    p->water = 1;
+}
+
 /* Full plan for a material. `sel` = the 16 raw selectors (g_turok_cc_selectors[combine]).
  * `fog_mode`: 0 = no fog stage, 1 = per-vertex factor, 2 = per-draw factor (see c3d_plan_fog). */
 static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], int two_cyc,
@@ -448,10 +504,13 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
             p->blend = 0; p->depth_write = 0; p->at_en = 1; at_ref_019 = 1; break;
         case TGFX_RM_NOOP: case TGFX_RM_VISCVG:
             p->blend = 0; p->depth_write = 0; break;
+        case TGFX_RM_FX_ADD: case TGFX_RM_FX_ADD_NODEPTH:   /* effect overlays: additive, blend_dst below */
+            p->blend = 1; p->depth_write = 0; break;
         default:
             p->blend = 0; p->depth_write = 1; break;
     }
     p->blend_src = GPU_SRC_ALPHA; p->blend_dst = GPU_ONE_MINUS_SRC_ALPHA;
+    if (m->key.render == TGFX_RM_FX_ADD || m->key.render == TGFX_RM_FX_ADD_NODEPTH) p->blend_dst = GPU_ONE;
     p->depth_test  = dp_test;
     if (!dp_write) p->depth_write = 0;               /* the interpreter's word wins over the id */
     /* PICA compare is a GL-style LEqual/Gequal; the port's z-mode is GEQUAL everywhere (the depth
@@ -516,6 +575,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * whose RGB omits TEXEL0, on a reading of the Fast3D shader that mistook
      * its output variable for the texture sample; the independent review
      * caught it by reading both PC implementations.) */
+    if (m->key.flags & TGFX_MF_WATER) c3d_fx_plan_water(p);
     c3d_plan_fog(p, fog_mode);
     if (p->nstages > 6) p->over_budget = 1;
     /* ★ 3DS-6 (iter 130) — the wrap pair, resolved here for the same reason as everything else in this

@@ -205,7 +205,16 @@ typedef struct {
     int16_t      fog_alpha;   /* the draw's factor for a fog-mode-2 plan (0..255), else -1 */
     TGfxMaterial mat;         /* canonical */
     C3dLitSet    lit;         /* written for a lit or texgen material */
+    int16_t      fx_i;        /* the water draw's entry in c3d/12_fx.inc, -1 for every other draw */
 } C3dNatMat;
+/* The graphics effects slice (c3d/12_fx.inc, included after this one). */
+static void c3d_fx_frame_reset(void);
+static void c3d_fx_water_admit(TGfxMaterial *m);
+static int  c3d_fx_water_stage(const C3dMatPlan *p, const C3dLitSet *lit, const TGfxMaterial *m, const void *v, int vf);
+static void c3d_fx_water_preapply(int fx_i);
+static void c3d_fx_water_apply(int fx_i);
+static void c3d_fx_list_begin(void);
+static void c3d_fx_u1_foreign(void);
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
 /* The table grows geometrically to MAX_NAT_MATS_HARD; beyond that draws are rejected and counted
  * (s_nat_mat_rejects), never silently dropped. */
@@ -283,6 +292,7 @@ void tgfx_c3d_native_frame_reset(void)
           s_plan_reported_pk = s_plan_peak; s_plan_reported_rf = s_plan_refused_cap + s_plan_refused_heap;
       } }
     s_nat_mat_count = 0;
+    c3d_fx_frame_reset();
     /* No record names a pool slot here, so this is where the pool may be emptied when it has
      * outgrown C3D_PLAN_TRIM (fog fades mint keys every frame). */
     if (s_nplans > C3D_PLAN_TRIM) c3d_plan_pool_reset();
@@ -334,6 +344,7 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     e->mat.tex_scale_t = m->tex_scale_t;
     e->mat.tex_q_s = m->tex_q_s;
     e->mat.tex_q_t = m->tex_q_t;
+    if (e->mat.key.flags & TGFX_MF_WATER) c3d_fx_water_admit(&e->mat);
     m = &e->mat;
     pi = c3d_plan_get(pm, m);
     if (pi < 0) { s_nat_mat_rejects++; return 0; }
@@ -356,6 +367,7 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
         e->lit.lk_valid = s_lookat_valid;
         memcpy(e->lit.lk, s_lookat, sizeof e->lit.lk);
     }
+    e->fx_i = (m->key.flags & TGFX_MF_WATER) ? (int16_t) c3d_fx_water_stage(p, &e->lit, m, v, vf) : (int16_t) -1;
     s_nat_mat_count++;
     /* Hold this draw's textures until the queued cmds have executed (see C3D_FRAME_TEX_OWNER): a
      * texture whose creating owner is evicted between staging and execution would otherwise be freed
@@ -421,6 +433,7 @@ int tgfx_c3d_native_list_begin(void)
     if (!s_nat_ready) return 0;
     tgfx_mat_invalidate();
     s_upl_valid = 0;
+    c3d_fx_list_begin();
     C3D_BindProgram(&s_nat_prog);
     s_prog_native = 1;
     return 1;
@@ -455,6 +468,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     }
     if (!tfm) { c3d_native_tf_mono(&mono); tfm = &mono; }
     /* TEV + blend/depth/cull/alpha from the material's own plan (3DS-2), with the folded constant. */
+    c3d_fx_water_preapply(nm->fx_i);
     c3d_mat_apply(pl, &nm->mat, nm->fog_alpha);
     ti = (int) nm->mat.tex - 1;
     if (nm->mat.tex > TGFX_NULL) tgfx_c3d_tex_gpu(nm->mat.tex, &gtex, &us, &vs);
@@ -527,8 +541,10 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
                 C3D_TexSetFilter((C3D_Tex *) gtex1, f, f);
             }
             C3D_TexBind(1, (C3D_Tex *) gtex1);
+            c3d_fx_u1_foreign();
         }
     }
+    c3d_fx_water_apply(nm->fx_i);
     memset(uvx, 0, sizeof uvx); memset(tgv, 0, sizeof tgv); memset(lights, 0, sizeof lights);
     /* ---- 3DS-3d: the UV path, transcribed from tgfx_gl.c:1362-1395 so the two arms are ONE function ----
      * scale  = the material's u_texScale (multU/multV folded with the tile SHIFT) x the padded-dimension
