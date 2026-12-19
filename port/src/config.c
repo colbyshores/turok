@@ -25,6 +25,7 @@
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
 #include "turok_fx.h"                /* the fx_* effect toggles */
+#include "turok_mapview.h"           /* MAPV_*: the bottom-screen map's zoom steps and styles */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS: the draw-distance ceiling and the per-console
                                       * defaults */
@@ -135,9 +136,9 @@ float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth multiplier: scales both
 int   g_cfg_stereo_swap  = 0;
 int   g_cfg_bottom_backlight = 0;    /* 3DS: 0 = power off the unused bottom-screen backlight to save battery;
                                       * 1 = keep it lit. */
-int   g_cfg_map_bottom   = 0;        /* 3DS: where the automap goes. 0 = classic (the overlay on the top screen),
-                                      * 1 = the bottom screen (shown while the map is toggled on or the game is
-                                      * paused). The pause menu's map row toggles it. */
+int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
+                                      * (the map's style button) */
+int   g_cfg_map_zoom     = MAPV_ZOOM_DEFAULT;   /* 3DS bottom-screen map: zoom step 0 (whole level) .. 5 (closest) */
 int   g_cfg_gamepad      = 1;        /* PC: 1 = use a connected game controller; 0 = ignore it (for a drifting
                                       * pad). Env TUROK_GAMEPAD overrides. */
 int   g_cfg_fullscreen   = 0;        /* PC: 1 = borderless desktop fullscreen; 0 = windowed. */
@@ -438,13 +439,14 @@ int turok_far_split(void)
 #endif
 }
 
-/* The automap on the second screen (g_cfg_map_bottom). Only the 3DS has one. The PC host never shows it there;
- * the TUROK_MAP_BOTTOM=1 test switch runs the 3DS game path anyway (the map's draws are staged for the bottom
- * screen and dropped at replay), so the state A/B and the cost counters can exercise it headlessly. */
+/* The automap on the second screen. The 3DS always draws it there (a touch map on the bottom screen, map.c
+ * CEngineApp__DrawMapBottom); the PC keeps the classic overlay. The TUROK_MAP_BOTTOM=1 test switch runs the 3DS
+ * game path on the PC host (the map's draws are staged for the bottom screen and dropped at replay), so the state
+ * A/B and the cost counters can exercise it headlessly. */
 int turok_map_bottom(void)
 {
 #ifdef PLATFORM_3DS
-    return g_cfg_map_bottom;
+    return 1;
 #else
     static int s = -1;
     if (s < 0) { const char *e = turokEnv(TENV_MAP_BOTTOM); s = (e && atoi(e)) ? 1 : 0; }
@@ -499,7 +501,8 @@ static const CfgKey s_keys[] = {
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
-    { "map_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_map_bottom },
+    { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
+    { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
     /* The slider is g_cfg_drawdist on every platform. Under the split policy it is VISUAL only: gameplay
      * readers go through turok_gameplay_drawdist() (1.0 under split). */
@@ -562,7 +565,7 @@ static const char *const s_retired[] = {
     "mpflip", "nativepoint", "bake", "fogclamp", "bake_textures", "bake_mesh", "bake_swz",
     "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
     "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
-    "native", "drawdistmax", "natfog", "nodecull",
+    "native", "drawdistmax", "natfog", "nodecull", "map_bottom",
 };
 #define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 
