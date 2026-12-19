@@ -131,12 +131,13 @@ Then play:
 | 1 prerequisites | `tools/setup.py --for <target>` | stops and prints the fix |
 | 2 HD source | `tools/hd/fetch_iddqd.sh` finds and SHA-256-checks `iddqd.zip` | "N64 textures only", the build goes on |
 | 3 voice pack | `voicepack/voices.pak` from your ROM (`tools/release_voicepack.sh`, a few minutes: it builds a headless host binary to read the sound banks); the 3DS DSP plays sound from it | the 3DS mixes in software (slower on Old 3DS) |
-| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes), `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`) and `build_packs/water_cubes.pak` (the water reflection cubes, about an hour the first time, kept until the ROM changes) | textures decode at run time / N64 textures only / the water reflects only what is on screen |
+| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes), `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`), `build_packs/grass_masks.pak` (the ground detail masks, about 2 minutes) and `build_packs/water_cubes.pak` (the water reflection cubes for the PC, 128x128 faces, about 45 MB; 25-60 minutes the first time, kept until the ROM changes) with `build_packs/water_cubes_3ds.pak` (the same cubes cut to the 64x64 faces the 3DS loads, about 11 MB) | textures decode at run time / N64 textures only / ground detail without masks / the water reflects only what is on screen |
 | 5 PC | `tools/build_port.sh` into `build_pc/`, with the packs and a link to the ROM beside it | |
 | 6 3DS | `make -f Makefile.3ds`, then `build_3ds/sdcard/3ds/turok/` with the `.3dsx`, ROM, voice pack and packs; or the CIA for `release` | |
 
-Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `WATERPACK=0` (no water cubes), `WATERPACK_TOP=256`
-(larger cube faces for high PC resolutions), `TUROK_HD_SRC=/path/iddqd.zip`, `PC_OUT=dir`,
+Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks), `WATERPACK=0` (no
+water cubes), `WATERPACK_TOP=256` (larger cube faces for high PC resolutions; the 3DS copy stays 64x64),
+`TUROK_HD_SRC=/path/iddqd.zip`, `PC_OUT=dir`,
 `JOBS=n`. Logs go to `build_logs/`.
 
 **Already have the published CIA and only want HD textures?** `tools/build.sh packs` needs only the PC
@@ -224,7 +225,8 @@ carries the ROM and voice pack too.
 | `sdmc:/3ds/turok/voices.pak` | DSP voice pack (without it the CPU mixes the sound) |
 | `sdmc:/3ds/turok/n64_textures.pak` | baked N64 textures (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional; switch on in options > display) |
-| `sdmc:/3ds/turok/water_cubes.pak` | water reflection cubes (optional; used by **water reflects scene**) |
+| `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
+| `sdmc:/3ds/turok/water_cubes.pak` | water reflection cubes (optional; used by **water reflects scene**): the 64x64 pack, `build_packs/water_cubes_3ds.pak` under this name |
 
 The game itself writes, in the same folder:
 
@@ -258,9 +260,14 @@ ROM changes (`FORCE=1` rebuilds it). Without the pack the water reflects only wh
 toward the screen edges. The pack is derived from your ROM: keep it for yourself, never commit or publish it.
 
 Where it goes: beside the PC binary (`build_pc/water_cubes.pak`, done by `tools/build.sh pc`); on the 3DS in
-`sdmc:/3ds/turok/` (done by `tools/build.sh 3ds`) or inside a release built with
-`make -f Makefile.3ds release TUROK_WATERPACK=1`. The 3DS loads 64x64 faces; the PC picks 64, 128 or 256 by its
-render height, up to what the pack holds (`WATERPACK_TOP`, default 128).
+`sdmc:/3ds/turok/water_cubes.pak` (done by `tools/build.sh 3ds`) or inside a release built with
+`make -f Makefile.3ds release TUROK_WATERPACK=1`. The PC picks 64, 128 or 256 faces by its render height, up to what
+the pack holds (`WATERPACK_TOP`, default 128: about 45 MB for the whole game). The 3DS loads only the 64x64 faces, so
+it gets a pack with only those: `build_packs/water_cubes_3ds.pak` (about 11 MB), cut from the PC pack by
+`tools/water_pack_cap.py` (the same bytes the 3DS would read from the large one). `tools/build.sh 3ds` copies it to
+the SD folder under the name `water_cubes.pak`, and the release build puts it (or, without it, the PC pack cut the
+same way, or a 64x64 bake) in the RomFS. A 128 pack copied to the SD card by hand also works, it is just 34 MB the
+console never reads.
 
 ## HD textures (the iDDQD pack)
 
