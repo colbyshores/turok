@@ -24,7 +24,7 @@
  * layout is byte-identical (the #else below). */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
-#define OPTIONSMENU_Y 			(OPTIONS_Y + 12)	/* 12 less header than before the effects row, so the last row stays at y=229 */
+#define OPTIONSMENU_Y 			(OPTIONS_Y + 19)	/* with the effects row the small rows are 11 px apart (below): first row at y=8, last at y=229 */
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
  * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
@@ -44,7 +44,11 @@
 // Position of menu selection
 
 #define OPTIONSBIG_SPACING		24
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#define OPTIONSMENU_SPACING	11		/* PC: nine small rows (the effects row is the ninth) fit the 240-line screen */
+#else
 #define OPTIONSMENU_SPACING	12
+#endif
 
 #define OPTIONSLIGHT_SPACING		24
 

@@ -565,8 +565,37 @@ static void turok_fx_shadow_stretch(float mp[16])
 }
 
 /* ============================ the frame boundary ============================ */
+#if TUROK_DEV
+/* The device plan's activity counters: an effect arm whose cost reads zero must show it was active. One
+ * line per 120 frames under `debug 1` while any effect is on (totals since the previous line). */
+extern int g_cfg_debug;
+static unsigned s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs, s_fxc_rays, s_fxc_shadows, s_fxc_src;
+static void turok_fx_count_frame(void)
+{
+    static unsigned water_seen;
+    s_fxc_frames++;
+    s_fxc_water += s_fx_water_drawn - water_seen; water_seen = s_fx_water_drawn;
+    s_fxc_halos += s_fx_halos; s_fxc_blobs += s_fx_blobs; s_fxc_rays += s_fx_rays_drawn;
+    s_fxc_shadows += s_fx_shadows_drawn; s_fxc_src += (unsigned) s_fx_src_n;
+    if (s_fxc_frames >= 120) {
+        char b[192];
+        snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u blobs=%u rays=%u shadows=%u sources=%u "
+                 "(src seen=%u dropped=%u water refused=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
+                 s_fxc_rays, s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_water_refused);
+#if defined(PLATFORM_3DS)
+        { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
+#else
+        fprintf(stderr, "%s\n", b);
+#endif
+        s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_blobs = s_fxc_rays = s_fxc_shadows = s_fxc_src = 0;
+    }
+}
+#endif
 static void turok_fx_end_frame(void)
 {
+#if TUROK_DEV
+    if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_rays | g_cfg_fx_shadows)) turok_fx_count_frame();
+#endif
     g_turok_fx.sky_valid = s_fx_sky_fresh;
     s_fx_sky_fresh = 0;
     g_turok_fx.view_valid = 0;
