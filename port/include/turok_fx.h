@@ -168,10 +168,11 @@ const void *turok_sunlight_section(const void *vtx, int nv, const int dir[3]);
 int  turok_sunlight_active(void);   /* the latched state: 1 = this level's world and actors are re-baked */
 /* ---- seam 6: the scene copy and the heat warp ---- */
 /* The game's particle draw asks this for every billboard while fx_heat is on: TGFX_MF_HEATSRC when the
- * effect (its flags and texture set) is a heat source, else 0. The table (DESIGN census): the lava flame
- * licks 0x4000/0x1004000 on set 946, the lava splats 0x5008 on 947, the pillar torches 0x408a on 988 and
- * 0x400b on 913. Laser shots are a reserved row (not classified yet). */
-uint32_t turok_fx_heat_particle(uint32_t effect_flags, int texture_set);
+ * effect (its flags and texture set) or the particle's type is a heat source, else 0. The table (census
+ * run-data/heat_torch_laser_2026-12-19): the lava flame licks 0x4000/0x1004000 on set 946 and splats 0x5008
+ * on 947 (+ TGFX_MF_HEATLAVA); the torches and the fire niches / braziers by particle type. Laser shots are a
+ * reserved row. */
+uint32_t turok_fx_heat_particle(uint32_t effect_flags, int texture_set, int particle_type);
 /* The per-draw parameters of a TGFX_MF_HEAT draw, read by the backends between the common replay's set and
  * the draw call (like the water side table). The displacement is in SCREEN units (a full screen is 1), split
  * into the screen-up and screen-right components of each of the two waves; each backend maps them onto its

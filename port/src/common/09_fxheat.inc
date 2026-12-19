@@ -14,14 +14,24 @@
 
 const TurokFxHeatDraw *g_turok_fx_heat_cur;
 
-/* ============================ the source table ============================ */
-uint32_t turok_fx_heat_particle(uint32_t fl, int ts)
+/* ============================ the source table ============================
+ * From the particle census of every warp and the cart's effect table (run-data/heat_torch_laser_2026-12-19/
+ * census): the lava flames by their effect (flags + texture set, as first shipped); torches and fires by their
+ * particle TYPE (GENERICn slots of the game's PARTICLE_TYPE_*: the census names what they draw). */
+uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type)
 {
+    switch (type) {
+    case 131: case 285: case 286:     /* torches (effect 0x408a on set 988): 285 wall/floor (size 82), 286 pillar (122) */
+    case 181: case 182: case 190: case 191: case 193: case 297:   /* fire niches, braziers, burning shrines (set 919) */
+        return TGFX_MF_HEATSRC;
+    default:
+        break;
+    }
     if ((fl == 0x4000u || fl == 0x1004000u) && ts == 946) return TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA;   /* flame licks */
     if (fl == 0x5008u && ts == 947) return TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA;                         /* lava splats */
-    if (fl == 0x408au && ts == 988) return TGFX_MF_HEATSRC;                                            /* pillar torch */
-    if (fl == 0x400bu && ts == 913) return TGFX_MF_HEATSRC;                                            /* torch flame */
-    /* reserved: laser shots (0x25021 / 0x24040 on set 968 are the census candidates, not verified) */
+    /* NOT 0x400b on 913 (the first table's "torch flame"): DUSTCLOUD_FOOTFALL / BODYFALL (types 28, 29, 142), the
+     * walkers' dust; NOT the title sequence's flames on set 919 (types 277, 291) */
+    /* reserved: laser shots */
     return 0;
 }
 
@@ -542,25 +552,49 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
 }
 
 /* A: one patch per heat source, nearest first. Returns the vertices written; grows the screen x extent.
- * The patch is a 3 x 4 grid whose taper (0 on the border, so the warp meets the untouched picture with no seam)
- * and noise position are the same for every patch: they are a table built once; per patch only the 20
- * lattice positions (an affine grid: base + gx * dX + gy * dY) and one weight scale are computed. */
+ * Every patch is the same 3 x 4 lattice (2 x 3 cells): an affine grid base + gx * dX + gy * dY, and only its
+ * 12 positions and one weight scale are computed per patch; the taper (0 on the border, so the warp meets the
+ * untouched picture with no seam) and the noise position are tables built once. Three shapes:
+ *   LAVA   the flame lick's own patch (unchanged since the first ship): the central 60 % of the cluster, from
+ *          15 % up its quad to 35 % above it, damped while small;
+ *   PLUME  a torch, brazier or fire niche: the flame AND the air above it, wider than the flame, so whatever
+ *          is seen behind (the floor behind a low torch, the wall, the sky over a pillar) shimmers; strongest
+ *          just over the flame, fading with height; its weight follows its size on screen (fading with
+ *          distance) and its size on screen is clamped (no full-screen smear up close).
+ * The batch draw carries the largest displacement (the plume's); lava keeps its own by its weight scale. */
 #define FXH_A_NL ((FXH_A_NX + 1) * (FXH_A_NY + 1))
 #define FXH_A_NV (FXH_A_NX * FXH_A_NY * 6)
-static uint8_t  s_fxh_tap[FXH_A_NL];            /* the taper per lattice point, 0..255 */
+#define FXH_A_DISP_R    0.024f        /* the batch's sideways displacement (wave 0), screen widths */
+#define FXH_A_DISP_U    0.022f        /* the batch's lift (wave 1), screen heights */
+#define FXH_LAVA_Q      128           /* lava's weight scale (/256): its own 0.012 / 0.011 of the first ship */
+#define FXH_PLUME_W     0.9f          /* plume half width, cluster radii */
+#define FXH_PLUME_B     0.8f          /* plume bottom below the flame centre */
+#define FXH_PLUME_T     2.8f          /* plume top above it */
+#define FXH_PLUME_HMAX  0.8f          /* the plume's screen height at most (NDC: 0.8 = 40 % of the screen) */
+#define FXH_PLUME_HMIN  0.04f         /* under ~5 px tall: no plume */
+#define FXH_PLUME_HFULL 0.40f         /* full weight from 20 % of the screen height up */
+enum { FXH_SH_LAVA = 0, FXH_SH_RISE = 1 };
+static uint8_t  s_fxh_tap[2][FXH_A_NL];         /* the displacement taper per shape and lattice point, 0..255 */
+static uint8_t  s_fxh_tapa[2][FXH_A_NL];        /* the alpha per shape and lattice point (lava: the taper; rise:
+                                                 * opaque, the noise gate alone: where the displacement has
+                                                 * tapered to 0 the copy IS the picture, so there is no seam) */
 static uint8_t  s_fxh_tri_l[FXH_A_NV];          /* lattice point of each emitted vertex */
 static float    s_fxh_tri_uv[FXH_A_NV][2];      /* its noise position */
 static int      s_fxh_tab_ok;
 static __attribute__((noinline)) void fxh_patch_table(void)
 {
     static const int qx[6] = { 0, 1, 1, 0, 1, 0 }, qy[6] = { 0, 0, 1, 0, 1, 1 };
+    static const float rise[FXH_A_NY + 1] = { 0.0f, 1.0f, 0.6f, 0.0f };   /* rows up the plume */
     int gx, gy, j, n = 0;
     for (gx = 0; gx <= FXH_A_NX; gx++)
         for (gy = 0; gy <= FXH_A_NY; gy++) {
             const float u = (float) gx / (float) FXH_A_NX, v = (float) gy / (float) FXH_A_NY;
             const float tx = 1.0f - fabsf(2.0f * u - 1.0f), ty = 1.0f - fabsf(2.0f * v - 1.0f);
             const float a = (2.0f * tx < 1.0f ? 2.0f * tx : 1.0f) * (2.0f * ty < 1.0f ? 2.0f * ty : 1.0f) * (1.15f - 0.5f * v);
-            s_fxh_tap[gx * (FXH_A_NY + 1) + gy] = fxh_u8(a);
+            s_fxh_tap[FXH_SH_LAVA][gx * (FXH_A_NY + 1) + gy] = fxh_u8(a);
+            s_fxh_tap[FXH_SH_RISE][gx * (FXH_A_NY + 1) + gy] = fxh_u8(tx * rise[gy]);
+            s_fxh_tapa[FXH_SH_LAVA][gx * (FXH_A_NY + 1) + gy] = fxh_u8(a);
+            s_fxh_tapa[FXH_SH_RISE][gx * (FXH_A_NY + 1) + gy] = 255;   /* the displacement tapers: no seam */
         }
     for (gx = 0; gx < FXH_A_NX; gx++)
         for (gy = 0; gy < FXH_A_NY; gy++)
@@ -573,6 +607,7 @@ static __attribute__((noinline)) void fxh_patch_table(void)
     s_fxh_tab_ok = 1;
 }
 
+static unsigned s_fxh_plumes;
 static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
 {
     const TurokFxFrame *f = &g_turok_fx;
@@ -585,33 +620,61 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
     if (!s_fxh_tab_ok) fxh_patch_table();
     for (i = 0; i < n && np < FXH_A_MAX; i++) {
         const TurokFxSource *s = &src[i];
-        float c[3], cc[4], hw, y0, y1, hh_ndc, dx[3], dy[3], b[3], lat[FXH_A_NL][3], uoff;
+        float c[3], cc[4], hw, y0, y1, hh_ndc, dx[3], dy[3], b[3], ax[3], ay[3], lat[FXH_A_NL][3], uoff;
+        const uint8_t *tap, *tapa;
         uint8_t w8[FXH_A_NL];
-        int gx, gy, k, j, amp8;
-        if (!(s->kinds & TURFX_SRC_HEAT)) continue;
-        /* The billboard quads are 3-5x larger than their flame: the patch is the central 60 % of the cluster,
-         * from 15 % up its quad to 35 % above it, pulled one radius toward the eye (the flames write no depth,
-         * the floor under them does). */
-        for (k = 0; k < 3; k++) c[k] = s->pos[k] - f->fwd[k] * s->radius;
-        fxh_clip(P, c, cc);
-        if (TURFX_LE(cc[3], 1.0f)) continue;
-        if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;        /* fogged out */
-        hw = 0.6f * s->radius;                                          /* the patch is 2.4 r tall, 1.2 r wide */
-        y0 = -0.7f * s->radius; y1 = 1.7f * s->radius;
-        hh_ndc = (y1 - y0) * sy / cc[3];
-        /* a small (far) patch moves less: full displacement from 6 % of the screen height up; under ~1 px none */
-        amp8 = turok_fx_f2i(hh_ndc * (256.0f / 0.06f));
-        if (amp8 < 43) continue;                                        /* hh_ndc < 0.01 */
-        if (amp8 > 256) amp8 = 256;
+        int gx, gy, k, j, amp8, sh;
+        if (s->kinds & TURFX_SRC_LAVA) {
+            /* LAVA. The billboard quads are 3-5x larger than their flame: the patch is the central 60 % of the
+             * cluster, from 15 % up its quad to 35 % above it, pulled one radius toward the eye (the flames
+             * write no depth, the floor under them does). */
+            for (k = 0; k < 3; k++) c[k] = s->pos[k] - f->fwd[k] * s->radius;
+            fxh_clip(P, c, cc);
+            if (TURFX_LE(cc[3], 1.0f)) continue;
+            if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;        /* fogged out */
+            hw = 0.6f * s->radius;                                          /* the patch is 2.4 r tall, 1.2 r wide */
+            y0 = -0.7f * s->radius; y1 = 1.7f * s->radius;
+            hh_ndc = (y1 - y0) * sy / cc[3];
+            /* a small (far) patch moves less: full displacement from 6 % of the screen height up; under ~1 px none */
+            amp8 = turok_fx_f2i(hh_ndc * (256.0f / 0.06f));
+            if (amp8 < 43) continue;                                        /* hh_ndc < 0.01 */
+            if (amp8 > 256) amp8 = 256;
+            amp8 = (amp8 * FXH_LAVA_Q) >> 8;
+            sh = FXH_SH_LAVA;
+            for (k = 0; k < 3; k++) { ax[k] = f->right[k]; ay[k] = f->up[k]; }
+        } else if (s->kinds & TURFX_SRC_HEAT) {
+            /* PLUME: screen-parallel at the flame's depth less one radius (like the lava patch), rising in
+             * screen-up from under the flame's centre to FXH_PLUME_T radii above it. */
+            float k_s = 1.0f;
+            for (k = 0; k < 3; k++) c[k] = s->pos[k] - f->fwd[k] * s->radius;
+            fxh_clip(P, c, cc);
+            if (TURFX_LE(cc[3], 1.0f)) continue;
+            if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;
+            hh_ndc = (FXH_PLUME_B + FXH_PLUME_T) * s->radius * sy / cc[3];
+            if (TURFX_LT(hh_ndc, FXH_PLUME_HMIN)) continue;                 /* a speck: nothing to see */
+            if (TURFX_LT(FXH_PLUME_HMAX, hh_ndc)) { k_s = FXH_PLUME_HMAX / hh_ndc; hh_ndc = FXH_PLUME_HMAX; }
+            hw = FXH_PLUME_W * s->radius * k_s;
+            y0 = -FXH_PLUME_B * s->radius * k_s; y1 = FXH_PLUME_T * s->radius * k_s;
+            amp8 = turok_fx_f2i((hh_ndc - FXH_PLUME_HMIN) * (256.0f / (FXH_PLUME_HFULL - FXH_PLUME_HMIN)));
+            if (amp8 > 256) amp8 = 256;
+            if (amp8 < 1) continue;
+            sh = FXH_SH_RISE;
+            for (k = 0; k < 3; k++) { ax[k] = f->right[k]; ay[k] = f->up[k]; }
+            s_fxh_plumes++;
+        } else {
+            continue;
+        }
+        tap = s_fxh_tap[sh];
+        tapa = s_fxh_tapa[sh];
         for (k = 0; k < 3; k++) {
-            b[k] = c[k] - f->right[k] * hw + f->up[k] * y0;
-            dx[k] = f->right[k] * (2.0f * hw / (float) FXH_A_NX);
-            dy[k] = f->up[k] * ((y1 - y0) / (float) FXH_A_NY);
+            b[k] = c[k] - ax[k] * hw + ay[k] * y0;
+            dx[k] = ax[k] * (2.0f * hw / (float) FXH_A_NX);
+            dy[k] = ay[k] * ((y1 - y0) / (float) FXH_A_NY);
         }
         for (gx = 0, j = 0; gx <= FXH_A_NX; gx++)
             for (gy = 0; gy <= FXH_A_NY; gy++, j++) {
                 for (k = 0; k < 3; k++) lat[j][k] = b[k] + dx[k] * (float) gx + dy[k] * (float) gy;
-                w8[j] = (uint8_t) (((int) s_fxh_tap[j] * amp8) >> 8);
+                w8[j] = (uint8_t) (((int) tap[j] * amp8) >> 8);
             }
         uoff = 0.37f * (float) np;                                      /* each patch its own noise */
         for (j = 0; j < FXH_A_NV; j++) {
@@ -619,7 +682,7 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             TGfxVtxDyn *o = &s_fxh_av[nv++];
             o->x = lat[l][0]; o->y = lat[l][1]; o->z = lat[l][2];
             o->u = s_fxh_tri_uv[j][0] + uoff; o->v = s_fxh_tri_uv[j][1];
-            o->rgba[0] = w8[l]; o->rgba[1] = o->rgba[2] = 255; o->rgba[3] = s_fxh_tap[l];
+            o->rgba[0] = w8[l]; o->rgba[1] = o->rgba[2] = 255; o->rgba[3] = tapa[l];
         }
         /* the patch's screen x extent: its centre column +- its half width (cc is the clip of its centre line) */
         { const float iw = 1.0f / cc[3], x = cc[0] * iw, r = hw * sxs * iw;
@@ -776,8 +839,8 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         memset(&h, 0, sizeof h);
         h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fxh_phase(FXH_Q16(1.7f), 1.7f);
         h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = fxh_phase(FXH_Q16(1.3f), 1.3f);
-        h.disp[0] = 0.0f; h.disp[1] = 0.012f;                  /* wave 0: sideways, varying with height */
-        h.disp[2] = 0.011f; h.disp[3] = 0.0f;                  /* wave 1: the lift */
+        h.disp[0] = 0.0f; h.disp[1] = FXH_A_DISP_R;            /* wave 0: sideways, varying with height */
+        h.disp[2] = FXH_A_DISP_U; h.disp[3] = 0.0f;            /* wave 1: the lift */
         h.ramp[0] = 0.0f; h.ramp[1] = 1.0f; h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
         h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = fxh_phase(FXH_Q16(0.9f), 0.9f);
         idx = turok_fx_stage_dyn_mp(s_fxh_av, nav, &m, TGFX_PRIM_TRIS, &st, f->proj);
@@ -791,10 +854,11 @@ static void fxh_count_frame(void)
 {
     static unsigned frames;
     if (++frames >= 120) {
-        char b[192];
-        snprintf(b, sizeof b, "[fxheat] frames=%u copies=%u patches=%u chunks=%u draws=%u refused=%u "
+        char b[224];
+        snprintf(b, sizeof b, "[fxheat] frames=%u copies=%u patches=%u (plumes=%u) chunks=%u draws=%u refused=%u "
                  "(lava tris=%d pools=%d chunks built=%d volume verts=%u)", frames, s_fxh_copies, s_fxh_patches,
-                 s_fxh_chunks, s_fxh_draws_staged, s_fxh_refused, s_fxh_ntri, s_fxh_npool, s_fxh_nck, s_fxh_vol_verts);
+                 s_fxh_plumes, s_fxh_chunks, s_fxh_draws_staged, s_fxh_refused, s_fxh_ntri, s_fxh_npool,
+                 s_fxh_nck, s_fxh_vol_verts);
 #if defined(PLATFORM_3DS)
         { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
 #else
@@ -802,6 +866,7 @@ static void fxh_count_frame(void)
 #endif
         frames = 0;
         s_fxh_copies = s_fxh_patches = s_fxh_chunks = s_fxh_draws_staged = s_fxh_refused = 0;
+        s_fxh_plumes = 0;
     }
 }
 #endif
