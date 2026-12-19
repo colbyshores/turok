@@ -521,7 +521,7 @@ static __attribute__((noinline)) void fxh_material(TGfxMaterial *m, TGfxDrawStat
 {
     memset(m, 0, sizeof *m);
     m->key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
-    m->key.render  = (uint16_t) TGFX_RM_XLU_SURF;            /* SRC_ALPHA / 1-SRC_ALPHA, depth test, no write */
+    m->key.render  = (uint16_t) TGFX_RM_FX_BLEND;            /* SRC_ALPHA / 1-SRC_ALPHA, dst alpha kept, depth test */
     m->key.flags   = TGFX_MF_HEAT;
     m->prim[0] = m->prim[1] = m->prim[2] = m->prim[3] = 255;
     if (g_cfg_fx_heat >= 3) { m->prim[1] = 236; m->prim[2] = 214; }   /* high: the volume's warm grade (one constant) */
