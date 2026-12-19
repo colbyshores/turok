@@ -584,7 +584,10 @@ static __attribute__((noinline)) void fxg_water_update(void)
 }
 
 /* The water surface under an instance's grass: the highest water region whose box meets the instance's world box,
- * else none (a very low plane: the ramp reads land everywhere). Per instance, cached (below). */
+ * else none (a very low plane: the ramp reads land everywhere). Per instance, cached (below). A region more than
+ * FXG_DEPTH above the instance's TOP is ignored: there every blade would be under the speckle depth, and the full-game
+ * bake found every such match to be another storey's water (a pool on a terrace above the jungle floor overlaps it in
+ * x and z: 256 grass instances in 11 levels lost all their shells to it). */
 static float fxg_water_y(const float wmn[3], const float wmx[3])
 {
     float y = -1.0e6f;
@@ -593,7 +596,8 @@ static float fxg_water_y(const float wmn[3], const float wmx[3])
         const float *b = &s_fxg_wbox[i * 4];
         if (TURFX_LT(b[1], wmn[0] - 4.0f) || TURFX_LT(wmx[0] + 4.0f, b[0])
             || TURFX_LT(b[3], wmn[2] - 4.0f) || TURFX_LT(wmx[2] + 4.0f, b[2])) continue;
-        if (TURFX_LT(wmn[1] - FXG_DEPTH - 8.0f, s_fxg_welev[i]) && TURFX_LT(y, s_fxg_welev[i])) y = s_fxg_welev[i];
+        if (TURFX_LT(wmn[1] - FXG_DEPTH - 8.0f, s_fxg_welev[i]) && TURFX_LE(s_fxg_welev[i], wmx[1] + FXG_DEPTH)
+            && TURFX_LT(y, s_fxg_welev[i])) y = s_fxg_welev[i];
     }
     return y;
 }
@@ -701,7 +705,8 @@ static int fxg_world_box(TGfxMesh grass, const float *M, float wmn[3], float wmx
  *   header (32)  "TUROKGM2", u32 version 1, u32 cart id (CRC-32 of the cart's texture-set index, turokHdCartId),
  *                u32 levels, u32 largest level blob, u32 CRC-32 of the level table, u32 file size
  *   table        levels x { u32 level, offset, size, entries, CRC-32 of the blob }, ascending level
- *   level blob   entries x { f32 min x, y, z, water y, x0, z0, size; u32 flags (1 water y valid, 2 mask), u32 mask
+ *   level blob   entries x { f32 min x, y, z, water y, x0, z0, size; u32 flags (1 water y valid, 2 mask, 4 no water
+ *                plane: neither the visible nor the collision's: the water is in the mask texel by texel), u32 mask
  *                offset in the blob }, then the masks: 16 bytes of 2-bit tile codes (8 x 8 tiles of 8 x 8 texels,
  *                row-major, four codes a byte, low bits first: 0 all 255, 1 all 0, 2 stored), then 64 bytes per stored
  *                tile in code order.
@@ -952,6 +957,7 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
     {   /* the pack: the visible water instead of the collision's, and the mask */
         const uint8_t *pe = fxg_gm_find(wmn);
         if (pe && (fxg_rd32(pe + 28) & 1u)) wy = fxg_rdf(pe + 12);
+        if (pe && (fxg_rd32(pe + 28) & 4u)) wy = -1.0e6f;   /* no plane: the mask carries the water texel by texel */
         if (pe && (fxg_rd32(pe + 28) & 2u)) fxg_mask_attach(in, pe);
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
