@@ -366,6 +366,9 @@ t_GameText *COnScreen__AddGameTextForTime(char *String, FLOAT Secs) ;
 t_GameText *COnScreen__AddGameTextWithId(char *String, int id) ;
 BOOL COnScreen__SearchForId(int id) ;
 void COnScreen__UpdateGameText(Gfx **ppDLP) ;
+#ifdef PLATFORM_PORT
+void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused) ;
+#endif
 
 
 /////////////////////////////////////////////////////////////////////////////
