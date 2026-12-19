@@ -19,7 +19,8 @@ fi
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/turok_vp_host.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT
 echo "[voicepack] building the host binary the pack tool runs (GFX=egl, $OUT)..."
-GFX=egl TUROK_OUT="$OUT" tools/build_port.sh >"$OUT/build.log" 2>&1 \
+# no texture packs for this throwaway binary, even when the caller exported TUROK_HD_SRC / TUROK_N64PACK
+env -u TUROK_HD_SRC TUROK_N64PACK=0 GFX=egl TUROK_OUT="$OUT" tools/build_port.sh >"$OUT/build.log" 2>&1 \
   || { tail -20 "$OUT/build.log" >&2; echo "[voicepack] FAIL: host build" >&2; exit 1; }
 tools/build_voicepack.sh --bin "$OUT/turok"
 [ -s "$PACK" ] || { echo "[voicepack] FAIL: $PACK was not produced" >&2; exit 1; }
