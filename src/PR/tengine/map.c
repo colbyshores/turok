@@ -1007,7 +1007,7 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
  * a north-up touch map (port/src/turok_mapview.c owns the view and the touch controls): drag to pan, buttons to
  * zoom in and out, to follow the player again and to switch between outlines on black and outlines over the
  * floors, and to close it; a double tap on the map also follows the player again. It stays live while the game
- * runs and while the game is paused.
+ * runs and stays up in the pause menu if it was open.
  *
  * Game state is the classic overlay's, frame by frame. The map's open/closed state IS the classic one
  * (m_MapMode, driven by the map button through CTMove__UpdateMap), and:
@@ -1693,7 +1693,8 @@ static uint32_t MapBtmMarkSig(void)
 void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 {
 	static uint32_t	s_playerSig;
-	int				frame, redraw = 0;
+	static int		s_shownLog;
+	int				frame, redraw = 0, shown;
 	unsigned		r;
 	MapvTouch		t;
 	uint32_t		u, sig;
@@ -1713,7 +1714,20 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	if (s_mbSaveDirty && (pThis->m_bPause || !s_mv.open))
 		MapBtmSave();
 
-	if (!classicOn)
+	/* The map opens with the classic map (m_MapMode) and stays up while the player wants it (the map button's
+	 * state, MapToggle). The pause menu turns the classic map off (CEngineApp__DoPause clears m_MapMode and the
+	 * next logic step after a resume sets it again), so the bottom-screen map stays up through the pause and the
+	 * resume instead of flashing black: nothing of the game's state changes for that, it is drawn only. */
+	shown = classicOn || (CTurokMovement.MapToggle && s_mv.open && pThis->m_Mode == MODE_GAME && cache_is_valid);
+	if (g_cfg_debug && shown != s_shownLog)		/* edge only: the map's open/close timing in boot.log */
+	{
+		char b[128];
+		snprintf(b, sizeof b, "[mapbtm] %s f=%d classic=%d pause=%d toggle=%d", shown ? "shown" : "hidden",
+				 turokGfxRenderFrame(), (int) classicOn, (int) pThis->m_bPause, (int) CTurokMovement.MapToggle);
+		turokMapLog(b);
+		s_shownLog = shown;
+	}
+	if (!shown)
 	{
 		if (s_mv.open)
 		{
