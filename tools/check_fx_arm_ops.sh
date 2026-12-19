@@ -79,13 +79,13 @@ PER_FRAME = {
 PER_TEXTURE = {
     "turokHdTexture": 1, "hd_find": 1, "hd_find_set": 1, "hd_hash": 1, "hd_image": 1, "hd_pick_fresh": 1,
     "hd_pick_any": 1, "hd_evict_baked_of": 1, "turokHdFrame": 1, "hd_update_active": 1, "turokHdEnabled": 1,
-    "turokHdInstalled": 1, "turokN64PackInstalled": 1,
+    "turokHdInstalled": 1, "turokN64PackInstalled": 1, "hd_slot_ptr": 1, "hd_slot_put": 1,
     "turokNativeDecodeTexture": 1, "turokNativeDecodeTexels": 1, "turokNativeTexelHash": 1, "turokPalTexel": 1,
     "turokRgba5551To8888": 1, "turokIa16To8888": 1, "turokScale5to8": 1, "turokSwap16": 1,
     "turokTxidcBucket": 1, "turokTxidcLookup": 1, "turokTxidcStore": 1, "turokTxidcUnlink": 1,
 }
 # The pack reader thread (common/08_hdtex.inc): off the main thread, listed for review, not judged.
-READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_bits"]
+READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_bits", "hd_slot_take"]
 # Load-time code judged on doubles only (R4 applies everywhere): fx_sunlight's per-level re-bake (seam 5).
 COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_actor", "turok_sunlight_section",
               "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
@@ -94,7 +94,7 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_inv_init",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
-        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init"]
+        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close"]
 # Allowances: function -> {column: max}. Each needs an @vfp-exempt pin in the function's source.
 ALLOW = {
     # the S12 sun probe's pixel addressing (master code): exact truncation the fixture models, <= 9 points/frame
