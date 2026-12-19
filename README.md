@@ -34,9 +34,16 @@ used by current builds.
   switched on in the options (PC) / display menu (3DS). Off by default; every
   texture without an HD entry keeps its N64 original. Old 3DS hardware
   validation is pending.
+- Baked N64 textures: `n64_textures.pak`, every cart texture pre-converted for
+  the 3DS GPU from your own ROM (`tools/hd/make_n64_pack.sh`, or
+  `TUROK_N64PACK=1` at build time). Optional; without it the game decodes the
+  N64 textures at run time. The texture row names what is drawn (hd / n64 /
+  n64 raw).
 - Graphics effects (water reflection, glow halos and lights, sun rays, sun-aligned
-  blob shadows) are in the options' **effects** submenu (3DS: display menu).
-  All off by default; hardware validation is pending.
+  blob shadows, sunlight strength, lava heat warp) are in the options'
+  **effects** submenu (3DS: display menu), with a preset row (off / low /
+  medium / high). Sunlight strength is applied when a level loads. All off by
+  default; hardware validation is pending.
 
 ## Repository map
 
@@ -198,7 +205,8 @@ Planned work, not currently shipped:
    Gaussian mips, 256 tier on Old 3DS, 512 on New 3DS/PC); pending its Old 3DS
    hardware run and the owner's call on defaults and delivery.
 3. **Optional presentation models** — the first set (water reflection, glow,
-   sun rays, sun-aligned shadows) is in behind the effects submenu, off by
+   sun rays, sun-aligned shadows, sunlight strength, lava heat warp) is in
+   behind the effects submenu, off by
    default; pending its Old 3DS hardware run. Vanilla rendering remains the
    default.
 4. **Simulation profiling** — continue reducing dense-scene and enemy-present
