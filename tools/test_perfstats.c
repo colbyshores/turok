@@ -9,12 +9,15 @@
  *   4. no GPU sample prints "gpu --"; wait longer than the interval gives cpu 0, never a wrap;
  *   5. a 10 s frame (a level load) neither overflows nor breaks the averages after it;
  *   6. every readout line fits the corner (<= 20 glyphs at 60 fps on the 3DS) and uses only glyphs the
- *      small HUD font has; the log fields read back as fed.
+ *      small HUD font has; the log fields read back as fed;
+ *   7. the in-place tiler the readout texture uses (tgfx_pica_tile.h c3d_tile_rgba8_exact) writes exactly what
+ *      the general c3d_tile_rgba8 writes.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "turok_perfstats.h"
+#include "tgfx_pica_tile.h"
 
 static int s_fail;
 #define CHECK(c, ...) do { if (!(c)) { s_fail++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -127,6 +130,21 @@ int main(void)
     tperf_init(&s, TPS_3DS);
     tperf_view(&s, TPERF_WINDOWS, &v);
     CHECK(v.frames == 0 && v.fps10 == 0 && v.gpu10 == TPERF_NONE, "empty view");
+
+    /* 7: the readout texture's in-place tiling (c3d_tile_rgba8_exact) matches the general tiler */
+    {
+        static uint32_t src[256 * 32], a[256 * 32], b[256 * 32];
+        static const uint32_t dims[3][2] = { { 256, 32 }, { 8, 8 }, { 64, 16 } };
+        int d;
+        for (i = 0; i < 256 * 32; i++) src[i] = (uint32_t) i * 2654435761u;
+        for (d = 0; d < 3; d++) {
+            const uint32_t w = dims[d][0], h = dims[d][1];
+            memset(a, 0, sizeof a); memset(b, 0, sizeof b);
+            c3d_tile_rgba8(src, a, w, h, w, h);
+            c3d_tile_rgba8_exact(src, b, w, h);
+            CHECK(memcmp(a, b, w * h * 4) == 0, "exact tiler differs at %ux%u", w, h);
+        }
+    }
 
     if (s_fail) { printf("test_perfstats: FAIL (%d)\n", s_fail); return 1; }
     printf("test_perfstats: PASS\n");
