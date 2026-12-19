@@ -18,6 +18,10 @@
  *   4. The overlay point: turok_fx_stage_overlays(), called once per frame after the world, particles and
  *      fx and before the weapon's depth reset. Every overlay draw is staged there as an ordinary dynamic
  *      draw, so it replays in stream order and the right eye resubmits it like any other draw.
+ *   5. The scene-colour copy (tgfx_native_stage_scene_copy, turok_gfx.h): ONE copy of the eye's picture per
+ *      eye, staged at the overlay point, for the distortion effects that sample the frame under them. The
+ *      heat warp is its first consumer (TGFX_MF_HEAT draws + their per-draw side table); a later distortion
+ *      effect (laser shimmer, water refraction) stages its draws after the same copy and takes no second one.
  *
  * Plain C types only (included by the game and by both backends, like turok_gfx.h).
  */
@@ -36,6 +40,9 @@ extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
 extern int g_cfg_fx_rays_force; /* DEV (turok.dev.cfg): streaks at the screen centre, full opacity (cost arm) */
+extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and embers, 2 medium: + the heat curtains
+                                * standing on the lava shores, 3 high: + the heat sheets over the lava + a warm grade */
+extern int g_cfg_fx_heat_force; /* DEV (turok.dev.cfg): take the scene copy every frame, draw nothing (cost arm H0) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
 
 /* ---- seam 1: the per-frame input block ---- */
@@ -55,6 +62,7 @@ typedef struct {
     float    sun_x, sun_y;    /* N64 screen pixels */
     float    sun_opacity;     /* 0..1, the S12 probe result */
     float    sun_dir[3];      /* unit, toward the sun */
+    float    heat_t;          /* seconds of unpaused game time (the heat warp's phase; frozen while paused) */
 } TurokFxFrame;
 extern TurokFxFrame g_turok_fx;
 
@@ -85,7 +93,8 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
 #define TURFX_WATER_TMAX     12.0f   /* clamp of the ray parameter near the horizon */
 
 /* ---- seam 3: the per-frame source list ---- */
-enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4 };   /* HEAT / LIGHT: reserved consumers */
+enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: a reserved consumer */
+       TURFX_SRC_LAVA = 8 };   /* with HEAT: merged from lava emitters (the heat warp's molten-pool evidence) */
 typedef struct {
     float   pos[3];           /* world centre */
     float   radius;           /* world radius of the merged emitter */
@@ -100,6 +109,36 @@ int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, neares
 
 /* ---- seam 4: the overlay point (game hook after CFxSystem__Draw) ---- */
 void turok_fx_stage_overlays(void);
+
+/* ---- seam 5: the scene copy and the heat warp ---- */
+/* The game's particle draw asks this for every billboard while fx_heat is on: TGFX_MF_HEATSRC when the
+ * effect (its flags and texture set) is a heat source, else 0. The table (DESIGN census): the lava flame
+ * licks 0x4000/0x1004000 on set 946, the lava splats 0x5008 on 947, the pillar torches 0x408a on 988 and
+ * 0x400b on 913. Laser shots are a reserved row (not classified yet). */
+uint32_t turok_fx_heat_particle(uint32_t effect_flags, int texture_set);
+/* The per-draw parameters of a TGFX_MF_HEAT draw, read by the backends between the common replay's set and
+ * the draw call (like the water side table). The displacement is in SCREEN units (a full screen is 1), split
+ * into the screen-up and screen-right components of each of the two waves; each backend maps them onto its
+ * copy texture's axes (the PICA's portrait copy turns them). */
+typedef struct {
+    float wave[2][4];         /* phase_i = dot(wave[i].xyz, object position) + wave[i].w (one period = 1) */
+    float disp[4];            /* (up per wave 0, right per wave 0, up per wave 1, right per wave 1), screen units */
+    float ramp[4];            /* k = clamp(w*ramp.x + ramp.y) * clamp(w*ramp.z + ramp.w): near ramp, fog fade */
+    float noise[4];           /* noise uv = texcoord * noise.xy + noise.zw (texcoords carry noise-tile units) */
+} TurokFxHeatDraw;
+extern const TurokFxHeatDraw *g_turok_fx_heat_cur;
+/* The noise texture the heat draws gate their alpha with (64x64, alpha = clamp(2n - 0.5), tileable), made
+ * once by the common code; both backends sample it on their second unit. */
+TGfxTex turok_fx_heat_noise_tex(void);
+/* Game side (sun.c), read-only: the lava regions of the loaded collision, peeked (CCacheEntry__GetDataPtr,
+ * never GetData: draw-only effects must not touch the cart-cache LRU). Returns the triangle count written
+ * to `tri` (world xyz x3 each), `edge` bit c = corner c -> c+1 is a pool border, `pool` = the pool id,
+ * `molten` per pool = its ground material is lava (a damage floor alone is not molten). `sig` is a content
+ * signature of the collision block (unchanged = the same level's data, even after a cart-cache move);
+ * returns -1 when the collision is not loaded. Capped at `max` triangles. */
+int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig);
+/* Game side: the time the heat warp runs on (seconds of game time, stopped while paused). */
+float turok_fx_game_heat_time(void);
 
 #ifdef __cplusplus
 }

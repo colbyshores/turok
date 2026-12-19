@@ -254,7 +254,9 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         ClipVtx *clipv = NULL;
         int nclip = 0;
         if (near_state == TGFX_NEAR_BEHIND) return;
-        if (near_state == TGFX_NEAR_STRADDLE) {
+        /* A heat-warp draw (turok_fx.h seam 5) keeps its object-space vertices and its mp: its waves are
+         * functions of the object position and nothing ties with it in depth, so GL clips it. */
+        if (near_state == TGFX_NEAR_STRADDLE && !(mat && (mat->key.flags & TGFX_MF_HEAT))) {
             nclip = build_clipped(i, mat, mp, &clipv);
             if (nclip < 3) return;                 /* nothing survived the clip */
             if (s_u_mvp >= 0) {                    /* clip-space positions -> identity MVP */
@@ -268,7 +270,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         }
         s_clipv = clipv; s_nclip = nclip;
     }
-    if (s_nclip < 3 && mp && s_meshes[i].ibo) {
+    if (s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & TGFX_MF_HEAT))) {
         /* Pre-projection (build_projected): project on the CPU and submit clip space under an identity
          * MVP, so a depth tie against another draw resolves by the same numbers. */
         ClipVtx *clipv = NULL;

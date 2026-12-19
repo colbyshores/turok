@@ -462,6 +462,8 @@ typedef struct {
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows;
 int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
+int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
+int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
@@ -493,6 +495,7 @@ static const CfgKey s_keys[] = {
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
     { "fx_rays",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_rays,    0, 2 },
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
+    { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
@@ -530,6 +533,7 @@ static const CfgKey s_keys[] = {
     { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },
     /* graphics effects: measurement arms */
     { "fx_rays_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_rays_force },
+    { "fx_heat_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_heat_force },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))

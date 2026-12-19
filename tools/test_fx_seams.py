@@ -48,6 +48,10 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force;
+int g_cfg_fx_heat, g_cfg_fx_heat_force;
+/* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
+static void turok_fx_heat_stage(void) {}
+static void turok_fx_heat_end_frame(void) {}
 static TGfxDrawState s_frame_state;
 static void turok_nmtx_mul(float *out, const float *a, const float *b) { float t[16]; int i, j;
   for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) t[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
@@ -153,6 +157,7 @@ int main(void) {
     s_nmtx_proj[5] = 1.0f; s_nmtx_proj[13] = -200.0f;               /* y = y - 200 */
     s_nmtx_proj[2] = 0.5f; s_nmtx_proj[14] = -500.0f;
     g_turok_fx.view_valid = 0; s_fx_src_n = 0; s_fx_src_final = 0;
+    g_cfg_fx_glow = 1;   /* the gather classifies per toggle: emissive -> GLOW|LIGHT only while fx_glow is on */
     #define QUAD(cx, cy, cz, r) do { int _i; for (_i = 0; _i < 6; _i++) { q[_i].x = (cx) + ((_i == 1 || _i == 2 || _i == 4) ? (r) : -(r)); \
         q[_i].y = (cy) + ((_i >= 2 && _i != 3) ? (r) : -(r)); q[_i].z = (cz); } } while (0)
     for (k = 0; k < 5; k++) { QUAD(2000.0f + 3.0f * k, 300.0f + 5.0f * k, -500.0f, 20.0f); turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
@@ -165,7 +170,7 @@ int main(void) {
     { int sorted = 1, kept_near = 0; for (k = 1; k < n; k++) if (src[k].dist2 < src[k - 1].dist2) sorted = 0;
       for (k = 0; k < n; k++) if (src[k].pos[0] < 2500.0f) kept_near = 1;
       ok(sorted && kept_near, "nearest first, and the nearest emitters are the ones kept"); }
-    ok(src[0].kinds == (TURFX_SRC_GLOW | TURFX_SRC_HEAT | TURFX_SRC_LIGHT), "a fire source feeds glow, heat and light");
+    ok(src[0].kinds == (TURFX_SRC_GLOW | TURFX_SRC_LIGHT), "a fire source feeds glow and light (heat comes from the heat table)");
     { int capped = 1; for (k = 0; k < n; k++) if (src[k].radius > 2.0f * 20.0f * 1.7321f + 0.01f) capped = 0;
       ok(capped, "a merged source is at most twice its largest flame"); }
     /* the overlay point with glow on: exactly one batched draw */

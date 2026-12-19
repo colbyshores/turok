@@ -15,6 +15,7 @@ void turok_fx_sanitize(void)
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
     g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 2);
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
+    g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
 }
 
 TurokFxFrame g_turok_fx;
@@ -161,15 +162,23 @@ static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
     return 1;
 }
 
-/* Called for every staged dynamic draw while fx_glow is on. A particle is one textured quad (6 vertices),
- * drawn through the modelview on top of the native stack. */
+/* Called for every staged dynamic draw while fx_glow or fx_heat is on. A particle is one textured quad (6
+ * vertices), drawn through the modelview on top of the native stack. Its kinds: GLOW|LIGHT for an emissive
+ * colour pair (fx_glow), HEAT for a particle the game tagged from the heat table (fx_heat). Sources merge only
+ * with sources that share a kind, so one effect's toggle never moves the other effect's sources. */
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim)
 {
     const float *M;
     float c[3], w[3], r2 = 0.0f, sc2, d2;
-    uint8_t rgb[3];
+    uint8_t rgb[3], kinds = 0;
     int i, j, far_i;
-    if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat || !turok_fx_emissive(mat, rgb)) return;
+    if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat) return;
+    if (g_cfg_fx_heat && (mat->key.flags & TGFX_MF_HEATSRC)) {
+        kinds = (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_HEAT | TURFX_SRC_LAVA : TURFX_SRC_HEAT;
+        rgb[0] = mat->prim[0]; rgb[1] = mat->prim[1]; rgb[2] = mat->prim[2];
+    }
+    if (g_cfg_fx_glow && turok_fx_emissive(mat, rgb)) kinds |= TURFX_SRC_GLOW | TURFX_SRC_LIGHT;
+    if (!kinds) return;
     s_fx_src_seen++;
     turok_fx_view_now();
     M = s_nmtx_stack[s_nmtx_depth];
@@ -189,13 +198,14 @@ static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat
         const float dx = w[0] - s->pos[0], dy = w[1] - s->pos[1], dz = w[2] - s->pos[2];
         const float big = s_fx_src_r2[j] > r2 ? s_fx_src_r2[j] : r2;
         d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 <= 4.0f * big) {
+        if ((s->kinds & kinds) && d2 <= 4.0f * big) {
             const float a = 1.0f / (float) (s->n + 1);
             for (i = 0; i < 3; i++) s->pos[i] += (w[i] - s->pos[i]) * a;
             for (i = 0; i < 3; i++) s->rgb[i] = (uint8_t) (((int) s->rgb[i] * s->n + (int) rgb[i]) / (s->n + 1));
             if (r2 + 0.25f * d2 > s_fx_src_r2[j]) s_fx_src_r2[j] = r2 + 0.25f * d2;
             if (w[1] < s->lowest) s->lowest = w[1];
             if (r2 > s_fx_src_p2[j]) s_fx_src_p2[j] = r2;
+            s->kinds |= kinds;
             s->n++;
             return;
         }
@@ -215,7 +225,7 @@ static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat
     s_fx_src_r2[j] = r2;
     s_fx_src_p2[j] = r2;
     s_fx_src[j].lowest = w[1];
-    s_fx_src[j].kinds = TURFX_SRC_GLOW | TURFX_SRC_HEAT | TURFX_SRC_LIGHT;
+    s_fx_src[j].kinds = kinds;
     s_fx_src[j].n = 1;
     s_fx_src[j].dist2 = d2;
 }
@@ -484,10 +494,14 @@ static void turok_fx_build_rays(void)
     s_fx_rays_drawn++;
 }
 
+static void turok_fx_heat_stage(void);   /* common/09_fxheat.inc: the scene copy + the heat warp draws */
 void turok_fx_stage_overlays(void)
 {
     TGfxMaterial m;
     TGfxDrawState st;
+    /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
+     * twice and the copy holds the world as the effects found it. */
+    if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
     if (!(g_cfg_fx_glow || g_cfg_fx_rays)) return;          /* every overlay toggle 0: nothing at all */
     turok_fx_view_now();
     s_fx_ovl_n = 0;
@@ -595,11 +609,13 @@ static void turok_fx_count_frame(void)
     }
 }
 #endif
+static void turok_fx_heat_end_frame(void);   /* common/09_fxheat.inc */
 static void turok_fx_end_frame(void)
 {
 #if TUROK_DEV
     if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_rays | g_cfg_fx_shadows)) turok_fx_count_frame();
 #endif
+    turok_fx_heat_end_frame();
     g_turok_fx.sky_valid = s_fx_sky_fresh;
     s_fx_sky_fresh = 0;
     g_turok_fx.view_valid = 0;
