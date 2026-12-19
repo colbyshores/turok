@@ -101,8 +101,9 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
         "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init",
-        # the bottom-screen map's mesh build (map opened, reveal / zoom / level changed; at most once a second)
-        "MapBtmBuild"]
+        # the bottom-screen map's mesh builds (map opened, zoom / style / level changed: MB_CHUNK regions a frame;
+        # the reveal delta: up to MB_DELTA_MAX regions, at most every MB_DELTA_FRAMES frames)
+        "MapBtmBuildStep", "MapBtmBuildDelta", "MapBtmRegion", "MapBtmGrow", "MapBtmCreate"]
 # Allowances: function -> {column: max}. Each needs an @vfp-exempt pin in the function's source.
 ALLOW = {
     # the S12 sun probe's pixel addressing (master code): exact truncation the fixture models, <= 9 points/frame
