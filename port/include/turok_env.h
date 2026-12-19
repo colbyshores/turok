@@ -38,6 +38,7 @@ typedef enum TurokEnvId {
     TENV_SFX_ONLY,              /* TUROK_SFX_ONLY: sound id: only that sound plays (banner/) */
     TENV_SFX_FORCE,             /* TUROK_SFX_FORCE: sound id played in place of any trigger (banner/) */
     TENV_FAR_SPLIT,             /* TUROK_FAR_SPLIT: 1 = the 3DS far-clip split policy on the PC host */
+    TENV_MAP_BOTTOM,            /* TUROK_MAP_BOTTOM: 1 = the 3DS bottom-screen map path on the PC host (drawn nowhere) */
     TENV_STATEHASH,             /* TUROK_STATEHASH: >0 = a [statehash] line per logic tick (dettick_ab) */
     TENV_ANIM_CENSUS,           /* TUROK_ANIM_CENSUS: report the animation sampler counters at exit */
     TENV_INSTSCAN_CENSUS,       /* TUROK_INSTSCAN_CENSUS: report the instance-scan counters at exit */

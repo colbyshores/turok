@@ -80,10 +80,18 @@ static int			s_mapNativeN;
 #define	MAP_LINE(ppDLP, pbase, a, b) \
 	do { MapNativeVert(&(pbase)[(a)]); MapNativeVert(&(pbase)[(b)]); } while (0)
 #define	MAP_LINE_IDX(ppDLP, pbase, a, b) MAP_LINE(ppDLP, pbase, a, b)
+
+/* The bottom-screen map (turok.cfg map_bottom, CEngineApp__DrawMapBottom): 1 while DoDrawMap stages the map for
+ * the second screen. The map is then the only thing on its screen, so it is drawn at full opacity (no fade over
+ * the world) and the top-screen tail it carries in the classic overlay (warp, death and fade tints) is drawn by
+ * the top screen's own pass instead. */
+static int		s_mapBottomPass;
+#define	MAP_ALPHA	(s_mapBottomPass ? 1.0f : GetApp()->m_MapAlpha)
 #else
 #define	MAP_VTX(ppDLP, pbase, n, v0)     gSPVertex((*ppDLP)++, RSP_ADDRESS(pbase), (n), (v0))
 #define	MAP_LINE(ppDLP, pbase, a, b)     gSPLine3D((*ppDLP)++, (a), (b), 0)
 #define	MAP_LINE_IDX(ppDLP, pbase, a, b) gSPLine3D((*ppDLP)++, (a), (b), 0)
+#define	MAP_ALPHA	(GetApp()->m_MapAlpha)
 #endif
 
 
@@ -395,7 +403,7 @@ BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
 			vtxs[cVertex].v.cn[2] = 0;									\
 			break ;															\
 	}																			\
-	vtxs[cVertex].v.cn[3] = opac * GetApp()->m_MapAlpha ;		\
+	vtxs[cVertex].v.cn[3] = opac * MAP_ALPHA ;					\
 }
 
 
@@ -780,7 +788,7 @@ void DoDrawMap(Gfx **ppDLP)
 
 map_finished_adding_vertices:
 
-	opacity = 255 * GetApp()->m_MapAlpha ;
+	opacity = 255 * MAP_ALPHA ;
 
 	// draw all the added regions
 	nRemainingVertices = cVertex;
@@ -890,9 +898,9 @@ map_finished_adding_vertices:
 				if (opacity < 75)
 					opacity = 75 ;
 			}
-			vtxs[(cVertex*3)+0].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
-			vtxs[(cVertex*3)+1].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
-			vtxs[(cVertex*3)+2].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
+			vtxs[(cVertex*3)+0].v.cn[3] = opacity * MAP_ALPHA ;
+			vtxs[(cVertex*3)+1].v.cn[3] = opacity * MAP_ALPHA ;
+			vtxs[(cVertex*3)+2].v.cn[3] = opacity * MAP_ALPHA ;
 
 			MAP_VTX(ppDLP, &vtxs[cVertex*3], 3, 0);
 			MAP_LINE(ppDLP, &vtxs[cVertex*3], 0, 1);
@@ -971,6 +979,10 @@ map_finished_adding_vertices:
 	CIndexedSet__Destruct(&isCollision);
 
 
+#ifdef PLATFORM_PORT
+	if (s_mapBottomPass)
+		return;
+#endif
 	CEngineApp__DrawWarp(GetApp());
 	CEngineApp__DrawDeath(GetApp());
 	CEngineApp__DrawFade(GetApp()) ;
@@ -988,5 +1000,82 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
 {
 	RevealMap();
 }
+
+#ifdef PLATFORM_PORT
+/* The automap on the second screen (turok.cfg map_bottom; turok_gfx.h, the second screen). It replaces the classic
+ * overlay frame by frame (CEngineApp__CreateGraphicsTask): nothing of the map reaches the top screen, and the map is
+ * on the bottom screen while the player has it toggled on or the game is paused.
+ *
+ * Game state is the classic path's, frame by frame, whatever the screen and however often the picture is rebuilt:
+ *  - the region reveal (saved with the game) runs as the classic path runs it: the map's own reveal on a frame the
+ *    classic map would draw, the silent reveal otherwise;
+ *  - the cart cache's LRU order (it decides later evictions and reloads) sees exactly the classic map's accesses:
+ *    the rebuild runs PEEKING (g_cartPeekOnly: no age, no relink), and on a frame the classic map would draw, its
+ *    one access (the collision block DoDrawMap reads) is made here, at the same point in the frame;
+ *  - the warp, death and fade tints the classic overlay draws last are drawn by the top screen's pass instead
+ *    (tengine.c), once a frame either way.
+ * The rest of DoDrawMap reads state and writes only the map's own vertex scratch.
+ *
+ * Cost. The map is rebuilt (DoDrawMap: the region walk, one ray per active instance, the line expansion) only every
+ * MAP_BOTTOM_CADENCE render frames while the game runs, and once when the game pauses; on the frames in between the
+ * bottom screen keeps its last picture at no cost (tgfx_bottom_keep). Integer bookkeeping only (CLAUDE.md 9c). */
+#define	MAP_BOTTOM_CADENCE	3			/* 10 Hz at the 30 fps cap */
+extern int turokGfxRenderFrame(void);
+static int		s_mapBottomShown;		/* the map was on the bottom screen last frame */
+static int		s_mapBottomLast;		/* render frame of the last rebuild */
+static DWORD	s_mapBottomCheats;		/* cheat flags at the last rebuild (the all-map cheat changes the picture) */
+
+static __attribute__((noinline)) BOOL MapBottomDue(CEngineApp *pThis)
+{
+	int		frame = turokGfxRenderFrame();
+	BOOL	due = (frame - s_mapBottomLast) >= MAP_BOTTOM_CADENCE;
+
+	if (s_mapBottomShown)
+	{
+		/* paused: the scene is still, so only a cheat toggled in the pause menu changes the picture */
+		if (pThis->m_bPause)
+			due = due && (pThis->m_dwCheatFlags != s_mapBottomCheats);
+		if (!due)
+			return FALSE;
+	}
+	s_mapBottomShown = 1;
+	s_mapBottomLast = frame;
+	s_mapBottomCheats = pThis->m_dwCheatFlags;
+	return TRUE;
+}
+
+void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
+{
+	extern BOOL g_cartPeekOnly;
+
+	if (classicOn)
+	{
+		if (pThis->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP)
+			RevealMap();
+		if (pThis->m_Scene.m_pceCollision)
+			CCacheEntry__GetData(pThis->m_Scene.m_pceCollision);	/* the classic map's cache access */
+	}
+	else
+		CEngineApp__RevealMap(pThis);
+
+	if (!((pThis->m_MapMode || pThis->m_bPause) && (pThis->m_Mode == MODE_GAME) && cache_is_valid))
+	{
+		s_mapBottomShown = 0;	/* hidden: the bottom screen is cleared again and its backlight restored */
+		return;
+	}
+	if (!MapBottomDue(pThis) && tgfx_bottom_keep())
+		return;
+
+	CEngineApp__SetupSegments(pThis);
+	TUROK_MATRIX(&pThis->m_pDLP, &mtx_map, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+	s_mapBottomPass = 1;
+	g_cartPeekOnly = TRUE;
+	tgfx_stage_screen(TGFX_SCREEN_BOTTOM);
+	DoDrawMap(&pThis->m_pDLP);
+	tgfx_stage_screen(TGFX_SCREEN_TOP);
+	g_cartPeekOnly = FALSE;
+	s_mapBottomPass = 0;
+}
+#endif
 
 

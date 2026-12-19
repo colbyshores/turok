@@ -1660,7 +1660,12 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	}
 
 	// must be last if you wanna fade everything...
+#ifdef PLATFORM_PORT
+	/* the bottom-screen map leaves the top screen as it is with the map off (map.c CEngineApp__DrawMapBottom) */
+	if ((pThis->m_MapMode == 0) || turok_map_bottom())
+#else
 	if (pThis->m_MapMode == 0)
+#endif
 	{
 		CEngineApp__DrawSunGlare(pThis);
 		CEngineApp__DrawWarp(pThis);
@@ -3251,6 +3256,18 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 
 // CARL, make 1 to draw map
 	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
+
+#ifdef PLATFORM_PORT
+	/* turok.cfg map_bottom: the map goes to the second screen and no line task is sent. The reveal is the
+	 * classic path's (the predicate above decides it), see map.c CEngineApp__DrawMapBottom. */
+	if (turok_map_bottom())
+	{
+		pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pLineList;
+		CEngineApp__DrawMapBottom(pThis, pFData->m_DrawMap);
+		pFData->m_DrawMap = FALSE;
+		return pFData;
+	}
+#endif
 
 	// line draw display list
 	if (pFData->m_DrawMap)
