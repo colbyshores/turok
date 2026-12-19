@@ -65,7 +65,7 @@ static void c3d_fx_water_admit(TGfxMaterial *m)
 
 /* Stage time, after the plan: fill the draw's entry. Returns its index, -1 when the plan took no
  * reflection (the water flag is then inert for this draw). */
-static int c3d_fx_water_stage(const C3dMatPlan *p, const C3dLitSet *lit, const TGfxMaterial *m, const void *v, int vf)
+static __attribute__((noinline)) int c3d_fx_water_stage(const C3dMatPlan *p, const C3dLitSet *lit, const TGfxMaterial *m, const void *v, int vf)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const TurokFxWaterDraw *w = g_turok_fx_water_cur;
@@ -110,7 +110,7 @@ extern const void *gfx_citro3d_scene_copy_tex(void);   /* gfx_citro3d.cpp: the c
  * columns (c3d_top_fb_word): memory row r = landscape x, and a texture's memory row r is t = 1 - r/512 (the
  * native program's 1 - v), so viewport y (= 400 - landscape x) maps to t = (y + 112) / 512; viewport x is
  * the memory column, s = x / 256. The portrait viewport is applyViewport's, from the same logical rect. */
-static int c3d_fx_heat_stage(const TGfxMaterial *m)
+static __attribute__((noinline)) int c3d_fx_heat_stage(const TGfxMaterial *m)
 {
     const TurokFxHeatDraw *h = g_turok_fx_heat_cur;
     C3dFxHeat *e;
@@ -122,11 +122,12 @@ static int c3d_fx_heat_stage(const TGfxMaterial *m)
     e = &s_fx_hd[s_fx_hd_n];
     if (noise == TGFX_NULL || !tgfx_c3d_tex_gpu(noise, &e->noise, &us, &vs) || !e->noise) return -1;
     if (s_vp[2] > 0 && s_vp[3] > 0) {
-        int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3];
+        int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3], py;
         if (lx + lw > 400) lw = 400 - lx;
         if (ly + lh > 240) lh = 240 - ly;
-        vx = (float) ly; vy = (float) (400 - (lx + lw)); vw = (float) lh; vh = (float) lw;
-        if (vy < 0.0f) vy = 0.0f;
+        py = 400 - (lx + lw);
+        if (py < 0) py = 0;
+        vx = (float) ly; vy = (float) py; vw = (float) lh; vh = (float) lw;
     }
     memset(e->fx, 0, sizeof e->fx);
     e->fx[0][0] = 0.5f * vw * (1.0f / 256.0f); e->fx[0][3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
@@ -149,7 +150,7 @@ static int c3d_fx_heat_ready(int fxh_i)
 }
 
 /* Replay time, after the plan is applied: unit 0 = the copy, unit 1 = the noise, the fx block. */
-static void c3d_fx_heat_apply(int fxh_i)
+static __attribute__((noinline)) void c3d_fx_heat_apply(int fxh_i)
 {
     const C3dFxHeat *e = &s_fx_hd[fxh_i];
     C3D_Tex *copy = (C3D_Tex *) gfx_citro3d_scene_copy_tex();
@@ -169,7 +170,7 @@ static void c3d_fx_heat_apply(int fxh_i)
 
 /* Replay time, after the plan is applied: unit 1 and the vertex program's fx block. For a draw that is
  * not water this only undoes what the last water draw left (and is two tests otherwise). */
-static void c3d_fx_water_apply(int fx_i)
+static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
 {
     if (fx_i >= 0) {
         const C3dFxWater *e = &s_fx_wd[fx_i];

@@ -613,7 +613,7 @@ static bool copyTexReady(void) {
     return true;
 }
 
-static void copyRows(C3D_RenderTarget *t, int r0, int r1) {
+static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int r1) {
     const u32 rowB = 240u * 8u * 4u, texRowB = 256u * 8u * 4u;
     u8 *src = (u8 *)t->frameBuf.colorBuf + (u32)r0 * rowB;
     u8 *dst = (u8 *)sCopyTex.data + (u32)r0 * texRowB;
@@ -621,7 +621,7 @@ static void copyRows(C3D_RenderTarget *t, int r0, int r1) {
                    (u32)(r1 - r0) * rowB, GX_TRANSFER_RAW_COPY(1));
 }
 
-static void sceneCopyExec(const DrawCmd *cmd) {
+static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
     const int r0 = (int)cmd->vboOffset, r1 = (int)cmd->vertCount;
     sCopyFrameOk = false;
     if (!sReplayTarget || r1 <= r0 || !copyTexReady()) { sCopySkipped++; return; }

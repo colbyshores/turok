@@ -309,7 +309,7 @@ void turok_fx_game_view(TurokFxFrame *f)
 	f->sun_dir[2] = sun.m_vDir.z;
 	fxgame_norm(f->sun_dir);
 	if (g_cfg_fx_heat)
-		f->heat_t = turok_fx_game_heat_time();
+		turok_fx_game_heat_clock(&f->heat_fields, &f->heat_sub);
 }
 
 float turok_fx_game_ground(float x, float z, int *ok)
@@ -448,24 +448,29 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 	return nl;
 }
 
-// Seconds of game time for the heat warp's phase: the frames the logic stepped (frame_increment is in
-// FRAME_FPS units and 0 on a render-only frame), plus the render interpolation inside the current step so
-// a 60 fps present over 30 Hz logic still moves every frame. Frozen while the game is paused. Called once
-// per rendered frame (the FX input block's view fetch).
-float turok_fx_game_heat_time(void)
+// The heat warp's clock: the fields the logic stepped (the integer realstep count, os_shim.c), accumulated
+// while the game is not paused, plus the render interpolation inside the current step (render-only frames at
+// 60 fps over 30 Hz logic still move). Integer accumulation: no float -> int per frame (CLAUDE.md 9c R2).
+// Called once per rendered frame (the FX input block's view fetch).
+void turok_fx_game_heat_clock(uint32_t *fields, float *sub)
 {
 	extern float turok_render_alpha(void);
-	static float s_t, s_step;
+	extern unsigned long g_turok_step_fields;
+	static uint32_t s_clock, s_step;
 	CEngineApp *a = GetApp();
 	if (a->m_bPause)
-		return s_t * (1.0f / (float) FRAME_FPS);
-	if (frame_increment > 0.0f)
 	{
-		s_t += frame_increment;
-		s_step = frame_increment;
-		if (s_t > 15.0f * 3600.0f) s_t -= 15.0f * 3600.0f;   // an hour of phase: the waves repeat far more often
+		*fields = s_clock;
+		*sub = 0.0f;
+		return;
 	}
-	return (s_t + turok_render_alpha() * s_step) * (1.0f / (float) FRAME_FPS);
+	if (g_turok_step_fields)
+	{
+		s_step = (uint32_t) g_turok_step_fields;
+		s_clock += s_step;
+	}
+	*fields = s_clock;
+	*sub = turok_render_alpha() * (float) s_step;
 }
 
 #endif

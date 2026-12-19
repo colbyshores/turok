@@ -70,7 +70,7 @@ TGfxTex turok_fx_heat_noise_tex(void)
 static TurokFxHeatDraw s_fxh_draw[FXH_DRAW_MAX];
 static uint32_t        s_fxh_draw_idx[FXH_DRAW_MAX];
 static int             s_fxh_draw_n, s_fxh_cursor;
-static void turok_fx_heat_replay(uint32_t idx1)
+static __attribute__((noinline)) void turok_fx_heat_replay(uint32_t idx1)
 {
     while (s_fxh_cursor < s_fxh_draw_n && s_fxh_draw_idx[s_fxh_cursor] < idx1) s_fxh_cursor++;
     g_turok_fx_heat_cur = (s_fxh_cursor < s_fxh_draw_n && s_fxh_draw_idx[s_fxh_cursor] == idx1)
@@ -102,6 +102,9 @@ static void turok_fx_heat_replay(uint32_t idx1)
  *   FXH_ALL   high:   the two sheets AND the curtains in one mesh (one draw per chunk, not two). The sheets'
  *             smaller displacement rides their per-vertex weight (FXH_SHEET_W of the curtains' amplitude). */
 enum { FXH_CURT = 0, FXH_ALL = 1 };
+/* The volume's two waves (kx, ky, kz per world unit; wave 0 drives screen-up, wave 1 screen-right) and the
+ * phase speeds (periods per second) of every wave and noise scroll. */
+static const float s_fxh_bwave[2][3] = { { -0.0031f, 0.0143f, 0.0057f }, { 0.0061f, 0.0110f, 0.0023f } };
 #define FXH_AMP       0.024f                 /* the volume's displacement, screen heights (the curtains') */
 #define FXH_SHEET_W   0.667f                 /* the sheets move 2/3 as far (the prototype's 0.016 vs 0.024) */
 typedef struct {
@@ -110,6 +113,7 @@ typedef struct {
     float    org[3];
     float    mn[3], mx[3];                    /* world bounds */
     float    ctr[3], rad;                     /* their bounding sphere: the per-frame cull */
+    float    ph[2];                           /* frac(wave_i . origin): the origin's phase, made once (cold) */
 } FxhChunk;
 static FxhChunk s_fxh_ck[FXH_CK_MAX];
 static int      s_fxh_nck;
@@ -120,6 +124,7 @@ static int      s_fxh_ntri, s_fxh_npool;
 static uint8_t  s_fxh_molten[FXH_POOL_MAX];   /* 1 = lava material, 2 = confirmed by a lava emitter */
 static uint8_t  s_fxh_built[FXH_POOL_MAX];    /* bit kind: that part of the pool is built */
 static float    s_fxh_pbox[FXH_POOL_MAX][6];  /* pool bounds: min xyz, max xyz */
+static int32_t  s_fxh_pkey[FXH_POOL_MAX][6];  /* the same grown by the emitter margins, as order keys */
 static uint32_t s_fxh_frame, s_fxh_last_seen = 0x80000000u;   /* the last frame any pool was seen */
 static uint32_t s_fxh_seen[FXH_POOL_MAX];      /* the frame (+1) lava emitters were last staged over a pool */
 static uint32_t s_fxh_sig;
@@ -132,7 +137,7 @@ static uint8_t  s_fxh_retire_age[FXH_RETIRE_MAX];
 static int      s_fxh_nretire;
 static unsigned s_fxh_vol_verts;              /* resident volume vertices (the activity line) */
 
-static void fxh_release_all(void)
+static __attribute__((noinline)) void fxh_release_all(void)
 {
     int i;
     for (i = 0; i < s_fxh_nck; i++) {
@@ -159,7 +164,7 @@ static void fxh_release_all(void)
 
 /* Poll the collision (cheap: the signature reads three regions) and take the level's lava list when it
  * changed. A cart-cache move of the same block keeps the signature, so nothing is rebuilt. */
-static void fxh_level_update(void)
+static __attribute__((noinline)) void fxh_level_update(void)
 {
     uint32_t sig = 0;
     int n, i, k;
@@ -197,6 +202,10 @@ static void fxh_level_update(void)
             if (v > s_fxh_pbox[p][3 + k % 3]) s_fxh_pbox[p][3 + k % 3] = v;
         }
     }
+    for (i = 0; i < s_fxh_npool; i++) {   /* an emitter counts over its pool: 32 around it, 200 above it */
+        static const float grow[6] = { -32.0f, -32.0f, -32.0f, 32.0f, 200.0f, 32.0f };
+        for (k = 0; k < 6; k++) s_fxh_pkey[i][k] = turok_fx_fkey(s_fxh_pbox[i][k] + grow[k]);
+    }
 }
 
 /* The cull's occlusion stand-in: a pool's volume is drawn only while lava emitters (946/947, the census's
@@ -228,7 +237,7 @@ static uint8_t fxh_u8(float v) { return (uint8_t) (v <= 0.0f ? 0 : (v >= 1.0f ? 
 static int fxh_cell(float v) { return (int) floorf(v * (1.0f / FXH_CHUNK)); }
 
 /* Turn a triangle list (3 FxhV per triangle, all of one pool and kind) into chunk meshes. */
-static void fxh_emit_chunks(FxhV *v, int nv, int pool, int kind)
+static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool, int kind)
 {
     const void *owner = s_cur_owner;
     TGfxVtxN64 *ov;
@@ -284,6 +293,9 @@ static void fxh_emit_chunks(FxhV *v, int nv, int pool, int kind)
         if (c->mesh == TGFX_NULL) continue;
         c->pool = (uint8_t) pool; c->kind = (uint8_t) kind;
         for (j = 0; j < 3; j++) { c->org[j] = org[j]; c->mn[j] = mn[j]; c->mx[j] = mx[j]; c->ctr[j] = 0.5f * (mn[j] + mx[j]); }
+        { int w; for (w = 0; w < 2; w++) {
+            const float q = s_fxh_bwave[w][0] * org[0] + s_fxh_bwave[w][1] * org[1] + s_fxh_bwave[w][2] * org[2];
+            c->ph[w] = q - floorf(q); } }
         c->rad = 0.5f * sqrtf((mx[0] - mn[0]) * (mx[0] - mn[0]) + (mx[1] - mn[1]) * (mx[1] - mn[1]) + (mx[2] - mn[2]) * (mx[2] - mn[2]));
         s_fxh_vol_verts += (unsigned) n;
         s_fxh_nck++;
@@ -293,7 +305,7 @@ static void fxh_emit_chunks(FxhV *v, int nv, int pool, int kind)
 }
 
 /* Build one part of one pool. Cold: once per pool and part per level. */
-static void fxh_build_pool(int pool, int kind)
+static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
 {
     FxhV *v;
     int cap = 0, nv = 0, i, c, nb = 0;
@@ -469,9 +481,20 @@ static void fxh_clip(const float *P, const float p[3], float c[4])
     for (j = 0; j < 4; j++) c[j] = p[0] * P[j] + p[1] * P[4 + j] + p[2] * P[8 + j] + P[12 + j];
 }
 
+/* -frac(speed * t), t = the heat clock (fields of 1/60 s + the render part): the integer fields go through a
+ * Q16 fixed-point product (no float -> int, no floorf), the render part is under one period. speed_q16 is
+ * speed / 60 * 65536, a compile-time integer. Result in (-1.1, 0]: the shader's triangle wave takes any phase. */
+#define FXH_Q16(speed) ((uint32_t) ((speed) * (65536.0f / 60.0f) + 0.5f))
+static float fxh_phase(uint32_t speed_q16, float speed)
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    const uint32_t q = (f->heat_fields * speed_q16) & 0xFFFFu;
+    return -((float) q * (1.0f / 65536.0f) + f->heat_sub * (speed * (1.0f / 60.0f)));
+}
+
 /* The fog fade as a linear function of clip w: fade = clamp(w * a + b). The frame's fog factor along the
  * view axis, (cz/cw) * fmul + foff, is solved for 0 and 255; no fog = (0, 1). */
-static void fxh_fog_fade(float out[2])
+static __attribute__((noinline)) void fxh_fog_fade(float out[2])
 {
     const TurokFxFrame *f = &g_turok_fx;
     const float *P = f->proj;
@@ -486,17 +509,15 @@ static void fxh_fog_fade(float out[2])
     for (i = 0; i < 2; i++) {
         const float R = ((i ? 255.0f : 0.0f) - (float) fs->foff) / (float) fs->fmul;
         const float dz = c1[2] - c0[2], dw = c1[3] - c0[3], den = dz - dw * R;
-        const float d = (den != 0.0f) ? (c0[3] * R - c0[2]) / den : 1.0e9f;
+        const float d = TURFX_LT(0.0f, fabsf(den)) ? (c0[3] * R - c0[2]) / den : 1.0e9f;
         w[i] = c0[3] + d * dw;
     }
-    if (!(w[1] > w[0] + 1.0f)) return;
+    if (!TURFX_LT(w[0] + 1.0f, w[1])) return;
     out[0] = -1.0f / (w[1] - w[0]);
     out[1] = w[1] / (w[1] - w[0]);
 }
 
-static void fxh_frac4(float *w) { w[3] -= floorf(w[3]); }
-
-static void fxh_material(TGfxMaterial *m, TGfxDrawState *st)
+static __attribute__((noinline)) void fxh_material(TGfxMaterial *m, TGfxDrawState *st)
 {
     memset(m, 0, sizeof *m);
     m->key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
@@ -530,7 +551,7 @@ static uint8_t  s_fxh_tap[FXH_A_NL];            /* the taper per lattice point, 
 static uint8_t  s_fxh_tri_l[FXH_A_NV];          /* lattice point of each emitted vertex */
 static float    s_fxh_tri_uv[FXH_A_NV][2];      /* its noise position */
 static int      s_fxh_tab_ok;
-static void fxh_patch_table(void)
+static __attribute__((noinline)) void fxh_patch_table(void)
 {
     static const int qx[6] = { 0, 1, 1, 0, 1, 0 }, qy[6] = { 0, 0, 1, 0, 1, 1 };
     int gx, gy, j, n = 0;
@@ -552,7 +573,7 @@ static void fxh_patch_table(void)
     s_fxh_tab_ok = 1;
 }
 
-static int fxh_build_patches(float xr[2], float fog[2])
+static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
 {
     const TurokFxFrame *f = &g_turok_fx;
     const float *P = f->proj;
@@ -573,15 +594,15 @@ static int fxh_build_patches(float xr[2], float fog[2])
          * the floor under them does). */
         for (k = 0; k < 3; k++) c[k] = s->pos[k] - f->fwd[k] * s->radius;
         fxh_clip(P, c, cc);
-        if (cc[3] <= 1.0f) continue;
-        if (cc[3] * fog[0] + fog[1] < 0.03f) continue;                 /* fogged out */
-        hw = 0.6f * s->radius;
+        if (TURFX_LE(cc[3], 1.0f)) continue;
+        if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;        /* fogged out */
+        hw = 0.6f * s->radius;                                          /* the patch is 2.4 r tall, 1.2 r wide */
         y0 = -0.7f * s->radius; y1 = 1.7f * s->radius;
-        if (y1 - y0 > 6.0f * hw) y1 = y0 + 6.0f * hw;                 /* a smoke column is not a sky-sized patch */
         hh_ndc = (y1 - y0) * sy / cc[3];
-        if (hh_ndc < 0.01f) continue;                                   /* ~1 px: nothing to see */
-        /* a small (far) patch moves less: full displacement from 6 % of the screen height up */
-        amp8 = hh_ndc > 0.06f ? 256 : (int) (hh_ndc * (256.0f / 0.06f));
+        /* a small (far) patch moves less: full displacement from 6 % of the screen height up; under ~1 px none */
+        amp8 = turok_fx_f2i(hh_ndc * (256.0f / 0.06f));
+        if (amp8 < 43) continue;                                        /* hh_ndc < 0.01 */
+        if (amp8 > 256) amp8 = 256;
         for (k = 0; k < 3; k++) {
             b[k] = c[k] - f->right[k] * hw + f->up[k] * y0;
             dx[k] = f->right[k] * (2.0f * hw / (float) FXH_A_NX);
@@ -601,9 +622,9 @@ static int fxh_build_patches(float xr[2], float fog[2])
             o->rgba[0] = w8[l]; o->rgba[1] = o->rgba[2] = 255; o->rgba[3] = s_fxh_tap[l];
         }
         /* the patch's screen x extent: its centre column +- its half width (cc is the clip of its centre line) */
-        { const float x = cc[0] / cc[3], r = hw * sxs / cc[3];
-          if (x - r < xr[0]) xr[0] = x - r;
-          if (x + r > xr[1]) xr[1] = x + r; }
+        { const float iw = 1.0f / cc[3], x = cc[0] * iw, r = hw * sxs * iw;
+          if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
+          if (TURFX_LT(xr[1], x + r)) xr[1] = x + r; }
         np++;
     }
     s_fxh_patches += (unsigned) np;
@@ -612,17 +633,18 @@ static int fxh_build_patches(float xr[2], float fog[2])
 
 /* Lava emitters over a pool: the pool is in view (the occlusion stand-in above), and a flag-only damage floor
  * with lava emitters over it is molten after all. */
-static void fxh_confirm_pools(void)
+static __attribute__((noinline)) void fxh_confirm_pools(void)
 {
     const TurokFxSource *src;
     const int n = turok_fx_sources(&src);
     int i, p;
     for (i = 0; i < n; i++) {
+        int32_t k[3];
         if (!(src[i].kinds & TURFX_SRC_LAVA)) continue;
+        k[0] = turok_fx_fkey(src[i].pos[0]); k[1] = turok_fx_fkey(src[i].pos[1]); k[2] = turok_fx_fkey(src[i].pos[2]);
         for (p = 0; p < s_fxh_npool; p++) {
-            const float *b = s_fxh_pbox[p];
-            if (src[i].pos[0] >= b[0] - 32.0f && src[i].pos[0] <= b[3] + 32.0f && src[i].pos[2] >= b[2] - 32.0f
-                && src[i].pos[2] <= b[5] + 32.0f && src[i].pos[1] >= b[1] - 32.0f && src[i].pos[1] <= b[4] + 200.0f) {
+            const int32_t *b = s_fxh_pkey[p];        /* the pool's box, grown, as order keys (made at load) */
+            if (k[0] >= b[0] && k[0] <= b[3] && k[2] >= b[2] && k[2] <= b[5] && k[1] >= b[1] && k[1] <= b[4]) {
                 if (!s_fxh_molten[p]) s_fxh_molten[p] = 2;
                 s_fxh_seen[p] = s_fxh_frame + 1u;
                 s_fxh_last_seen = s_fxh_frame;
@@ -634,7 +656,7 @@ static void fxh_confirm_pools(void)
 /* The frame's frustum as five planes (left, right, bottom, top, near w >= 1), unit normals, from the world
  * projection (row-vector: clip_j = p . column j + P[12 + j]); and the clip axes' lengths for the extents. */
 static float s_fxh_pl[5][4], s_fxh_sx, s_fxh_sw;
-static void fxh_frustum(void)
+static __attribute__((noinline)) void fxh_frustum(void)
 {
     const float *P = g_turok_fx.proj;
     static const signed char ax[5] = { 0, 0, 1, 1, -1 }, sg[5] = { 1, -1, 1, -1, 0 };
@@ -647,7 +669,7 @@ static void fxh_frustum(void)
         }
         if (ax[i] < 0) n[3] -= 1.0f;
         l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        if (l > 0.0f) { l = 1.0f / l; for (k = 0; k < 4; k++) n[k] *= l; }
+        if (TURFX_LT(0.0f, l)) { l = 1.0f / l; for (k = 0; k < 4; k++) n[k] *= l; }
         for (k = 0; k < 4; k++) s_fxh_pl[i][k] = n[k];
     }
     s_fxh_sx = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
@@ -655,30 +677,30 @@ static void fxh_frustum(void)
 }
 
 /* Is a chunk in view (its bounding sphere against the planes) and not fogged out? Grows the x extent. */
-static int fxh_chunk_visible(const FxhChunk *c, const float fog[2], float xr[2])
+static __attribute__((noinline)) int fxh_chunk_visible(const FxhChunk *c, const float fog[2], float xr[2])
 {
     float q[4], wn;
     int i;
     for (i = 0; i < 5; i++)
-        if (s_fxh_pl[i][0] * c->ctr[0] + s_fxh_pl[i][1] * c->ctr[1] + s_fxh_pl[i][2] * c->ctr[2] + s_fxh_pl[i][3] < -c->rad) return 0;
+        if (TURFX_LT(s_fxh_pl[i][0] * c->ctr[0] + s_fxh_pl[i][1] * c->ctr[1] + s_fxh_pl[i][2] * c->ctr[2] + s_fxh_pl[i][3], -c->rad))
+            return 0;
     fxh_clip(g_turok_fx.proj, c->ctr, q);
     wn = q[3] - c->rad * s_fxh_sw;                                    /* the nearest clip w the sphere reaches */
-    if (wn > 1.0f && wn * fog[0] + fog[1] < 0.03f) return 0;           /* fogged out */
-    if (wn <= 1.0f) { xr[0] = -1.0f; xr[1] = 1.0f; return 1; }
-    { const float x = q[0] / wn, r = c->rad * s_fxh_sx / wn;
-      if (x - r < xr[0]) xr[0] = x - r;
-      if (x + r > xr[1]) xr[1] = x + r; }
+    if (TURFX_LE(wn, 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; return 1; }
+    if (TURFX_LT(wn * fog[0] + fog[1], 0.03f)) return 0;               /* fogged out */
+    { const float iw = 1.0f / wn, x = q[0] * iw, r = c->rad * s_fxh_sx * iw;
+      if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
+      if (TURFX_LT(xr[1], x + r)) xr[1] = x + r; }
     return 1;
 }
 
-static void turok_fx_heat_stage(void)
+static __attribute__((noinline)) void turok_fx_heat_stage(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
-    const float t = f->heat_t;
     TGfxMaterial m;
     TGfxDrawState st;
     TurokFxHeatDraw h;
-    float xr[2] = { 2.0f, -2.0f }, fog[2], mp[16];
+    float xr[2] = { 2.0f, -2.0f }, fog[2], mp[16], ph_b0 = 0.0f, ph_b1 = 0.0f, ph_bn = 0.0f;
     int vis[FXH_VIS_MAX], nvis = 0, nav = 0, i, j, hot = 0;
     const int want = g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT;
     /* Idle: no heat source staged this frame and no lava pool seen lately. One scan of the source list; the
@@ -718,13 +740,14 @@ static void turok_fx_heat_stage(void)
     if (!nav && !nvis && !g_cfg_fx_heat_force) return;    /* no heat on screen: no copy, no draw */
     /* the copy: the sampled columns plus the displacement and the stereo shift */
     xr[0] -= 0.08f; xr[1] += 0.08f;
-    if (g_cfg_fx_heat_force || xr[1] - xr[0] > 1.5f) { xr[0] = -1.0f; xr[1] = 1.0f; }
+    if (g_cfg_fx_heat_force || TURFX_LT(1.5f, xr[1] - xr[0])) { xr[0] = -1.0f; xr[1] = 1.0f; }
     if (!tgfx_native_stage_scene_copy(xr[0], xr[1])) { s_fxh_refused++; return; }
     s_fxh_copies++;
     if (!nav && !nvis) return;                             /* the force arm: the copy alone */
     if (turok_fx_heat_noise_tex() == TGFX_NULL) return;
     fxh_material(&m, &st);
-    /* B: the volume chunks */
+    /* B: the volume chunks (the time's phases once per frame, the origin's per chunk) */
+    if (nvis) { ph_b0 = fxh_phase(FXH_Q16(1.17f), 1.17f); ph_b1 = fxh_phase(FXH_Q16(0.9f), 0.9f); ph_bn = fxh_phase(FXH_Q16(0.2f), 0.2f); }
     for (j = 0; j < nvis; j++) {
         const FxhChunk *c = &s_fxh_ck[vis[j]];
         const float *P = f->proj;
@@ -734,18 +757,15 @@ static void turok_fx_heat_stage(void)
         for (k = 0; k < 4; k++) mp[12 + k] = c->org[0] * P[k] + c->org[1] * P[4 + k] + c->org[2] * P[8 + k] + P[12 + k];
         memset(&h, 0, sizeof h);
         /* wave 0 drives screen-up, wave 1 screen-right (x/y = 0.21: the shimmer is mostly vertical) */
-        h.wave[0][0] = -0.0031f; h.wave[0][1] = 0.0143f; h.wave[0][2] = 0.0057f;
-        h.wave[1][0] = 0.0061f;  h.wave[1][1] = 0.0110f; h.wave[1][2] = 0.0023f;
-        h.wave[0][3] = -1.17f * t + h.wave[0][0] * c->org[0] + h.wave[0][1] * c->org[1] + h.wave[0][2] * c->org[2];
-        h.wave[1][3] = -0.90f * t + h.wave[1][0] * c->org[0] + h.wave[1][1] * c->org[1] + h.wave[1][2] * c->org[2];
-        fxh_frac4(h.wave[0]); fxh_frac4(h.wave[1]);
+        for (k = 0; k < 3; k++) { h.wave[0][k] = s_fxh_bwave[0][k]; h.wave[1][k] = s_fxh_bwave[1][k]; }
+        h.wave[0][3] = ph_b0 + c->ph[0];                                 /* the time's phase + the origin's */
+        h.wave[1][3] = ph_b1 + c->ph[1];
         h.disp[0] = FXH_AMP; h.disp[1] = 0.0f; h.disp[2] = 0.0f; h.disp[3] = 0.21f * FXH_AMP;
         h.ramp[0] = 1.0f / 260.0f; h.ramp[1] = -40.0f / 260.0f;          /* small near the eye, full past 300 */
         h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
         h.noise[0] = h.noise[1] = 1.0f / 256.0f;
         h.noise[2] = 0.0f;
-        h.noise[3] = -0.2f * t;                                         /* the shimmer patches drift up */
-        h.noise[3] -= floorf(h.noise[3]);
+        h.noise[3] = ph_bn;                                             /* the shimmer patches drift up */
         idx = turok_fx_stage_mesh_mp(c->mesh, &m, &st, mp);
         if (fxh_push(&h, idx)) { s_fxh_chunks++; s_fxh_draws_staged++; }
     }
@@ -754,14 +774,12 @@ static void turok_fx_heat_stage(void)
         uint32_t idx;
         m.prim[1] = m.prim[2] = 255;
         memset(&h, 0, sizeof h);
-        h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = -1.7f * t;
-        h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = -1.3f * t;
-        fxh_frac4(h.wave[0]); fxh_frac4(h.wave[1]);
+        h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fxh_phase(FXH_Q16(1.7f), 1.7f);
+        h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = fxh_phase(FXH_Q16(1.3f), 1.3f);
         h.disp[0] = 0.0f; h.disp[1] = 0.012f;                  /* wave 0: sideways, varying with height */
         h.disp[2] = 0.011f; h.disp[3] = 0.0f;                  /* wave 1: the lift */
         h.ramp[0] = 0.0f; h.ramp[1] = 1.0f; h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
-        h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = -0.9f * t;
-        h.noise[3] -= floorf(h.noise[3]);
+        h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = fxh_phase(FXH_Q16(0.9f), 0.9f);
         idx = turok_fx_stage_dyn_mp(s_fxh_av, nav, &m, TGFX_PRIM_TRIS, &st, f->proj);
         if (fxh_push(&h, idx)) s_fxh_draws_staged++;
     }
@@ -787,7 +805,7 @@ static void fxh_count_frame(void)
     }
 }
 #endif
-static void turok_fx_heat_end_frame(void)
+static __attribute__((noinline)) void turok_fx_heat_end_frame(void)
 {
     int i, k;
 #if TUROK_DEV
