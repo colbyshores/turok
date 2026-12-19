@@ -11,7 +11,18 @@
  * jitter 1 sizes every logic step from a seeded 2 to 6 fields (frame_increment 0.5 to 1.5, 30 to 10 fps),
  * as the 3DS realstep does under load, so the exits run with uneven steps; its own random stream keeps
  * the kill schedule seeded the same.
+ * Kind 3 kills him by a fall: he is dropped from a seeded height (1 to 90 units of SCALING_FACTOR) over
+ * a seeded fall-death pit of the level (a region carrying REGFLAG_FALLDEATH) and the game's own fall-death
+ * check starts the fall cinematic. A level with no such pit prints [deathtest] NOFALL and exits 4.
+ * Every trial also counts the death cinematics that START (a camera death mode entered, or its stage
+ * clock restarting) and the resurrect cinematics: more than one of either in one death prints
+ * [deathtest] TWICE and exits 5, a fall kill whose cinematic is not the fall cinematic prints
+ * [deathtest] WRONGCINE and exits 5, a death cinematic that starts with no kill pending prints
+ * [deathtest] REFIRE and exits 5, and a player who rises during the fall cinematic (he is put back above
+ * the camera and falls past it again: the cinematic is seen twice) prints [deathtest] REPLAY and exits 5.
  * Not a header; included once by tengine.c. */
+
+#include "cartdir.h"
 
 extern int fprintf(void *, const char *, ...);
 extern void *stderr;
@@ -25,6 +36,8 @@ extern int g_turok_logic_tick;
 
 static int dt_on = -1, dt_kind, dt_trials, dt_jitter, dt_trial, dt_dead, dt_wait, dt_lives, dt_air, dt_reset;
 static unsigned dt_seed, dt_seed0, dt_jseed, dt_ticks;
+static int dt_cam_mode = -1, dt_cam_stage, dt_deaths, dt_resurrects, dt_first_death = -1;
+static float dt_cam_time, dt_fall_y;
 
 static unsigned dt_rand(void)
 {
@@ -64,6 +77,130 @@ static void dt_report(CEngineApp *pThis, const char *tag)
 		p ? (double) p->ah.ih.m_vPos.y : 0.0);
 }
 
+static int dt_is_death_cinema(int mode)
+{
+	return mode == CAMERA_CINEMA_TUROK_DEATH_MODE || mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE ||
+	       mode == CAMERA_CINEMA_TUROK_WATER_DEATH_MODE || mode == CAMERA_CINEMA_MANTIS_KILL_TUROK_MODE ||
+	       mode == CAMERA_CINEMA_TREX_KILL_TUROK_MODE || mode == CAMERA_CINEMA_CAMPAIGNER_KILL_TUROK_MODE;
+}
+
+static void dt_fail(CEngineApp *pThis, const char *tag)
+{
+	dt_report(pThis, tag);
+	fprintf(stderr, "[deathtest] %s deaths=%d resurrects=%d first=%d\n", tag, dt_deaths, dt_resurrects, dt_first_death);
+	fflush(stderr);
+	_exit(5);
+}
+
+/* Every frame: count the cinematics that start. A start is the camera entering a mode, or the same mode's
+ * stage going back or its stage clock running backwards (a restart without a mode change). */
+static void dt_watch_cinema(CEngineApp *pThis)
+{
+	CCamera *c = &pThis->m_Camera;
+	CGameObjectInstance *pl = CEngineApp__GetPlayer(pThis);
+	int start = 0;
+
+	if (c->m_Mode != dt_cam_mode)
+		start = 1;
+	else if (c->m_Stage < dt_cam_stage || (c->m_Stage == dt_cam_stage && c->m_StageTime < dt_cam_time))
+		start = 1;
+	/* he may land higher while the cinematic is still black (its first collision step finds the ground of
+	 * the spot the camera moved him to); a rise on screen is the fall seen twice */
+	if (pl && c->m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE && !start && pThis->m_FadeAlpha > 0.004f &&
+	    pl->ah.ih.m_vPos.y > dt_fall_y + 1.0f)
+	{
+		fprintf(stderr, "[deathtest] fall cinematic replays: y %.1f -> %.1f at x=%.1f z=%.1f stagetime=%.1f fade=%.3f\n",
+			(double) dt_fall_y, (double) pl->ah.ih.m_vPos.y, (double) pl->ah.ih.m_vPos.x, (double) pl->ah.ih.m_vPos.z,
+			(double) c->m_StageTime, (double) pThis->m_FadeAlpha);
+		dt_fail(pThis, "REPLAY");
+	}
+	if (pl)
+		dt_fall_y = pl->ah.ih.m_vPos.y;
+	dt_cam_mode = c->m_Mode;
+	dt_cam_stage = c->m_Stage;
+	dt_cam_time = c->m_StageTime;
+	if (!start || !c->m_CinemaMode)
+		return;
+	if (dt_is_death_cinema(c->m_Mode))
+	{
+		fprintf(stderr, "[deathtest] cine trial=%d mode=%d death=%d ticks=%u\n", dt_trial, (int) c->m_Mode,
+			dt_deaths + 1, dt_ticks);
+		if (!dt_dead)
+			dt_fail(pThis, "REFIRE");
+		if (dt_first_death < 0)
+			dt_first_death = c->m_Mode;
+		if (++dt_deaths > 1)
+			dt_fail(pThis, "TWICE");
+	}
+	else if (c->m_Mode == CAMERA_CINEMA_TUROK_RESURRECT_MODE && dt_dead)
+	{
+		fprintf(stderr, "[deathtest] cine trial=%d mode=%d resurrect=%d ticks=%u\n", dt_trial, (int) c->m_Mode,
+			dt_resurrects + 1, dt_ticks);
+		if (++dt_resurrects > 1)
+			dt_fail(pThis, "TWICE");
+	}
+}
+
+static int dt_fall_region(CEngineApp *pThis, CGameRegion *r)
+{
+	CROMRegionSet *rs;
+
+	if (!r || PORT_REGION_BAD(r))
+		return 0;
+	if (r->m_wFlags & REGFLAG_FALLDEATH)
+		return 1;
+	rs = CScene__GetRegionAttributes(&pThis->m_Scene, r);
+	return rs && (rs->m_dwFlags & REGFLAG_FALLDEATH);
+}
+
+static void dt_centroid(CGameRegion *r, float *x, float *z)
+{
+	*x = (r->m_pCorners[0]->m_vCorner.x + r->m_pCorners[1]->m_vCorner.x + r->m_pCorners[2]->m_vCorner.x) / 3.0f;
+	*z = (r->m_pCorners[0]->m_vCorner.z + r->m_pCorners[1]->m_vCorner.z + r->m_pCorners[2]->m_vCorner.z) / 3.0f;
+}
+
+/* Kind 3: drop the player over a seeded fall-death pit from a seeded height. Returns 0 when the level
+ * has no pit. */
+static int dt_fall_place(CEngineApp *pThis, CGameObjectInstance *p)
+{
+	static const float heights[4] = { 1.0f, 8.0f, 30.0f, 90.0f };
+	CIndexedSet is;
+	CUnindexedSet us;
+	CGameRegion *regs, *r = 0;
+	int n, i, cnt = 0, pick;
+	float x, z, g;
+
+	if (!p || !pThis->m_Scene.m_pceCollision)
+		return 0;
+	CIndexedSet__ConstructFromRawData(&is, CCacheEntry__GetData(pThis->m_Scene.m_pceCollision), FALSE);
+	CUnindexedSet__ConstructFromRawData(&us, CIndexedSet__GetBlock(&is, CART_COLLISION_usRegions), FALSE);
+	regs = (CGameRegion *) CUnindexedSet__GetBasePtr(&us);
+	n = CUnindexedSet__GetBlockCount(&us);
+	for (i = 0; i < n; i++)
+		cnt += dt_fall_region(pThis, &regs[i]);
+	if (cnt)
+	{
+		pick = (int) (dt_rand() % (unsigned) cnt);
+		for (i = 0; i < n && !r; i++)
+			if (dt_fall_region(pThis, &regs[i]) && pick-- == 0)
+				r = &regs[i];
+	}
+	CUnindexedSet__Destruct(&us);
+	CIndexedSet__Destruct(&is);
+	if (!r)
+		return 0;
+	dt_centroid(r, &x, &z);
+	g = CGameRegion__GetGroundHeight(r, x, z);
+	p->ah.ih.m_vPos.x = x;
+	p->ah.ih.m_vPos.z = z;
+	p->ah.ih.m_vPos.y = g + heights[dt_rand() & 3] * SCALING_FACTOR;
+	p->ah.ih.m_pCurrentRegion = r;
+	p->ah.m_vVelocity.x = p->ah.m_vVelocity.y = p->ah.m_vVelocity.z = 0.0f;
+	fprintf(stderr, "[deathtest] fall trial=%d pits=%d at=(%.1f,%.1f,%.1f) pitfloor=%.1f\n", dt_trial, cnt,
+		(double) x, (double) p->ah.ih.m_vPos.y, (double) z, (double) g);
+	return 1;
+}
+
 /* Every frame of the main loop, in any mode: watch the trial in progress. */
 static void turok_deathtest_frame(CEngineApp *pThis)
 {
@@ -78,6 +215,7 @@ static void turok_deathtest_frame(CEngineApp *pThis)
 		dt_jseed = dt_jseed * 1103515245u + 12345u;
 		n_fields = n_l_fields = n_ll_fields = n_lll_fields = 2u + ((dt_jseed >> 16) % 5u);
 	}
+	dt_watch_cinema(pThis);
 	if (!dt_dead)
 		return;
 	if (g_turok_logic_tick)
@@ -90,6 +228,8 @@ static void turok_deathtest_frame(CEngineApp *pThis)
 	    !pThis->m_bGameOver && pThis->m_FadeStatus == FADE_NULL && !pThis->m_CinemaFlags)
 	{
 		dt_report(pThis, "back");
+		if (dt_air == 3 && dt_first_death != CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
+			dt_fail(pThis, "WRONGCINE");
 		dt_dead = 0;
 		dt_wait = 20 + (int) (dt_rand() % 120);
 		if (++dt_trial >= dt_trials)
@@ -112,9 +252,11 @@ static void turok_deathtest_game(CEngineApp *pThis)
 {
 	CGameObjectInstance *p;
 
-	if (dt_on != 1 || dt_dead || !g_turok_logic_tick)
+	if (dt_on != 1 || !g_turok_logic_tick)
 		return;
 	p = CEngineApp__GetPlayer(pThis);
+	if (dt_dead)
+		return;
 	if (!p || p->m_AI.m_Health <= 0 || pThis->m_Death != DEATH_NOT_DIEING ||
 	    CCamera__InCinemaMode(&pThis->m_Camera) || pThis->m_bGameOver || pThis->m_FadeStatus != FADE_NULL ||
 	    pThis->m_CinemaFlags || pThis->m_Warp != WARP_NOT_WARPING || !CInstanceHdr__IsOnGround(&p->ah.ih))
@@ -124,6 +266,22 @@ static void turok_deathtest_game(CEngineApp *pThis)
 	dt_lives = (int) ((dt_seed0 + (unsigned) dt_trial) % 3u);   /* 3 trials cover 0, 1 and 2 lives */
 	dt_air = (dt_kind == 2) ? (int) (dt_rand() & 1) : dt_kind;
 	CTurokMovement.Lives = dt_lives;
+	dt_deaths = dt_resurrects = 0;
+	dt_first_death = -1;
+	if (dt_air == 3)
+	{
+		if (!dt_fall_place(pThis, p))
+		{
+			dt_report(pThis, "NOFALL");
+			fflush(stderr);
+			_exit(4);
+		}
+		dt_dead = 1;
+		dt_reset = 0;
+		dt_ticks = 0;
+		dt_report(pThis, "kill");
+		return;
+	}
 	if (dt_air)
 	{
 		p->ah.ih.m_vPos.y += 3.0f * SCALING_FACTOR;

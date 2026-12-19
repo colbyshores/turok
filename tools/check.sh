@@ -30,7 +30,8 @@
 #   golden                   tools/golden_capture.sh, every scene's PNG byte-identical
 #   dettick                  tools/dettick_ab.sh (statehash stream and frames, warps 0/2000/6000)
 #   selftest                 TUROK_SELFTEST=cullexit,stagecull on both binaries
-#   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over
+#   deathtest                tools/deathtest_sweep.sh on NEW: every death ends in the next life or game over,
+#                            its cinematics start once, and the fall cinematic is not seen twice
 #   farvis                   tools/farvis_monotonic.py on NEW: nothing in view vanishes mid-distance (split policy)
 #   heatcap                  tools/heat_capture_check.sh on NEW: every heat tier vs heat off at 5 lava poses keeps
 #                            framebuffer alpha, changes <= 8 % of pixels, bounded luma change (no smear/seam)
