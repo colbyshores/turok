@@ -1029,6 +1029,10 @@ static char	text_fx_rays_1[]     = {"sun rays on"};
 static char	text_fx_rays_2[]     = {"sun rays high"};
 static char	text_fx_shad_off[]   = {"sun shadows off"};
 static char	text_fx_shad_on[]    = {"sun shadows on"};
+static char	text_fx_heat_off[]   = {"heat warp off"};
+static char	text_fx_heat_1[]     = {"heat warp low"};
+static char	text_fx_heat_2[]     = {"heat warp medium"};
+static char	text_fx_heat_3[]     = {"heat warp high"};
 static char	text_fx_back[]       = {"back"};
 static int	s_FxActive = 0;		/* 1 = the effects submenu is showing */
 static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
@@ -1036,10 +1040,11 @@ static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
 #define FX_ROW_GLOW		(1)
 #define FX_ROW_RAYS		(2)
 #define FX_ROW_SHADOWS	(3)
-#define FX_ROW_BACK		(4)
-#define FX_ROWS			(5)
+#define FX_ROW_HEAT		(4)
+#define FX_ROW_BACK		(5)
+#define FX_ROWS			(6)
 #define FX_WIDTH		(232)
-#define FX_HEIGHT		(100)
+#define FX_HEIGHT		(116)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
 #define FX_X			((320/2) - (FX_WIDTH/2))
 #define FX_Y			((240/2) - (FX_HEIGHT/2))
 #define FX_ROW_SP		(16)
@@ -1064,6 +1069,7 @@ static INT32 options_fx_update(COptions *pThis)
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
 			case FX_ROW_RAYS:    g_cfg_fx_rays    = (g_cfg_fx_rays + 1) % 3 ; break ;
 			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 2 ; break ;
+			case FX_ROW_HEAT:    g_cfg_fx_heat    = (g_cfg_fx_heat + 1) % 4 ; break ;
 			default:             back = 1 ; break ;
 		}
 		turok_fx_sanitize() ;
@@ -1082,6 +1088,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 {
 	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
 	static char *rays_lbl[3] = { text_fx_rays_off, text_fx_rays_1, text_fx_rays_2 } ;
+	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
 	int   i, y ;
 	char *line ;
 	if (pThis->m_Alpha == 0)
@@ -1103,6 +1110,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; break ;
 			case FX_ROW_RAYS:    line = rays_lbl[g_cfg_fx_rays % 3] ; break ;
 			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; break ;
+			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; break ;
 			default:             line = text_fx_back ; break ;
 		}
 		if (i == s_FxSel)
