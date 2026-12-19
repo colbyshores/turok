@@ -13,7 +13,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 
 | PC renderer, warp 2000 | PC renderer, warp 6000 (boss arena) |
 |---|---|
-| ![level 2](docs/gbi-free/golden/w2000.png) | ![boss arena](docs/gbi-free/golden/w6000.png) |
+| ![warp 2000](docs/gbi-free/golden/w2000.png) | ![boss arena](docs/gbi-free/golden/w6000.png) |
 
 (Headless 640x480 captures from the PC build; these are the parity goldens in `docs/gbi-free/golden/`.)
 
@@ -92,7 +92,9 @@ sudo dpkg --add-architecture i386 && sudo apt update
 sudo apt install git python3 python3-numpy python3-pil imagemagick \
      gcc-multilib g++-multilib libsdl2-dev libsdl2-2.0-0:i386 libgl1:i386 libgl1-mesa-dri:i386 \
      libegl1:i386 libegl-mesa0:i386 libgbm1:i386
-#    devkitPro (https://devkitpro.org/wiki/devkitPro_pacman), then:
+#    devkitPro's pacman (https://devkitpro.org/wiki/devkitPro_pacman), then the 3DS packages:
+wget https://apt.devkitpro.org/install-devkitpro-pacman && chmod +x install-devkitpro-pacman
+sudo ./install-devkitpro-pacman
 sudo dkp-pacman -S --needed 3ds-dev 3ds-curl 3ds-mbedtls
 #    open a new shell (or: source /etc/profile.d/devkit-env.sh) so DEVKITPRO is set
 python3 tools/setup.py --get-cia-tools          # makerom + bannertool, only for the CIA
@@ -105,8 +107,8 @@ cp /path/to/your/turok-usa-v1.2.z64 baserom.us.v12.z64
 #    https://www.moddb.com/mods/iddqd-textures/addons/iddqd  ("Download now"), leave it in ~/Downloads
 #    or put it here as ./iddqd.zip. tools/hd/fetch_iddqd.sh explains the steps.
 
-# 5. build everything you have the prerequisites for
-tools/build.sh                # PC + 3DS .3dsx      (tools/build.sh pc | 3ds | release | packs)
+# 5. build the PC game and the 3DS .3dsx with every pack you have the inputs for
+tools/build.sh                # (or one target: tools/build.sh pc | 3ds | release | packs)
 ```
 
 Then play:
