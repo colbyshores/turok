@@ -460,7 +460,7 @@ typedef struct {
 } CfgKey;
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_rays_force;   /* DEV: the sun streaks drawn at the screen centre at full opacity (cost arm) */
 
 static const CfgKey s_keys[] = {
@@ -493,6 +493,7 @@ static const CfgKey s_keys[] = {
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
     { "fx_rays",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_rays,    0, 2 },
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
+    { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
 #if TUROK_DEV
     /* run control and harness */
     { "debug",             CK_BOOL, CC_DEV, 0, &g_cfg_debug },
