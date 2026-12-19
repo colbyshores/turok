@@ -112,7 +112,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     } else {
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d, st);
-        if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
+        if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     }
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -230,7 +230,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
     turok_native_sc_mark(d, &s_frame_state);
-    if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
+    if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */

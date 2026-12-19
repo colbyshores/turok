@@ -31,8 +31,8 @@ def ok(c, what):
 # --- source scan: every effect entry point in the stage/replay path sits behind its toggle ---
 water_calls = re.findall(r"^.*turok_fx_water_stage\(.*$", stage, re.M)
 water_calls = [l for l in water_calls if "static void" not in l]
-ok(len(water_calls) == 2 and all("if (g_cfg_fx_water && turok_fx_water_cand(" in l for l in water_calls),
-   "both mesh stage paths call the water classifier only under fx_water")
+ok(len(water_calls) == 2 and all("if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(" in l for l in water_calls),
+   "both mesh stage paths call the water classifier only under fx_water / fx_water_warp")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER)" in stage,
    "replay reaches the water side table only for a flagged record")
 for fn in re.findall(r"^.*turok_fx_(?:gather|shadow)\w*\(.*$", stage, re.M):
@@ -50,7 +50,7 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_sunlight;
-int g_cfg_fx_heat, g_cfg_fx_heat_force;
+int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_water_warp;
 /* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
 static void turok_fx_heat_stage(void) {}
 static void turok_fx_heat_end_frame(void) {}

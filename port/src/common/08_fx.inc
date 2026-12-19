@@ -17,21 +17,22 @@ void turok_fx_sanitize(void)
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
+    g_cfg_fx_water_warp = turok_fx_clampi(g_cfg_fx_water_warp, 0, 2);
 }
 
-/* The presets, one row each: water, glow, rays, shadows, heat, sunlight. Sunlight is a load-time bake (seam 5):
- * a preset that changes it shows from the next level load on, like the row itself. */
-#define TURFX_PRESET_COLS 6
+/* The presets, one row each: water, glow, rays, shadows, heat, sunlight, water warp. Sunlight is a load-time bake
+ * (seam 5): a preset that changes it shows from the next level load on, like the row itself. */
+#define TURFX_PRESET_COLS 7
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
-    { 0, 0, 0, 0, 0, 0 },                    /* off */
-    { 0, 0, 0, 1, 1, 0 },                    /* low: sun shadows + heat patches */
-    { 1, 0, 1, 1, 2, 1 },                    /* medium: low + water + sun rays + heat curtains + sunlight low */
-    { 2, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX },   /* high: every effect at its top level (water: the scene) */
+    { 0, 0, 0, 0, 0, 0, 0 },                    /* off */
+    { 0, 0, 0, 1, 1, 0, 0 },                    /* low: sun shadows + heat patches */
+    { 1, 0, 1, 1, 2, 1, 0 },                    /* medium: low + water + sun rays + heat curtains + sunlight low */
+    { 2, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 1 },   /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)
 {
     const int cur[TURFX_PRESET_COLS] = { g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows,
-                                         g_cfg_fx_heat, g_cfg_fx_sunlight };
+                                         g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_water_warp };
     int p, k;
     for (p = 0; p < 4; p++) {
         for (k = 0; k < TURFX_PRESET_COLS && cur[k] == s_fx_preset_rows[p][k]; k++) {}
@@ -48,6 +49,7 @@ void turok_fx_preset_apply(int p)
     g_cfg_fx_shadows  = s_fx_preset_rows[p][3];
     g_cfg_fx_heat     = s_fx_preset_rows[p][4];
     g_cfg_fx_sunlight = s_fx_preset_rows[p][5];
+    g_cfg_fx_water_warp = s_fx_preset_rows[p][6];
 }
 int turok_fx_preset_next(void)
 {
@@ -150,8 +152,8 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
     }
     memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
     s_fx_water_idx[s_fx_water_n] = idx1;
-    if (g_cfg_fx_water >= 2) {
-        /* the scene reflection (seam 2b): the box and height of the surface; the draw itself stays plain, its
+    if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) {
+        /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; the draw itself stays plain, its
          * reflection is a second draw staged at the overlay point (09_fxwater.inc) */
         const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
         const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
@@ -580,7 +582,7 @@ void turok_fx_stage_overlays(void)
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
     /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
-    if (g_cfg_fx_water >= 2) turok_fx_wrefl_stage();
+    if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
     if (!(g_cfg_fx_glow || g_cfg_fx_rays)) return;          /* every overlay toggle 0: nothing at all */
     turok_fx_view_now();
     s_fx_ovl_n = 0;
