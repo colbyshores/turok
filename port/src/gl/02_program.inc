@@ -184,10 +184,11 @@ static GLuint build_program(void) {
         /* the surface (fx_water_warp): the copy at the pixel's own place, shifted by two faster waves (a
          * world-scale shift: the homogeneous offset does not grow with w, so far water wobbles less on screen);
          * the glints' two scrolling noise positions and the sun's specular term along the mirrored ray */
-        "    float q0 = fxh_tri(dot(W.xz, vec2(0.031, 0.017)) + 2.0 * u_fxpl.w);\n"
-        "    float q1 = fxh_tri(dot(W.xz, vec2(-0.019, 0.027)) - 1.7 * u_fxpl.w);\n"
+        "    float q0 = fxh_tri(dot(W.xz, vec2(0.0071, 0.0043)) + u_fxwp.w);\n"
+        "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) - 1.7 * u_fxwp.w);\n"
         "    v_fxr = vec4(dot(u_fxhc[0], p) + u_fxwp.x * q0, dot(u_fxhc[1], p) + u_fxwp.x * q1, 0.0, p.w);\n"
-        "    v_fxg = vec4(W.xz * 0.0041 + vec2(u_fxwp.w, 0.31 * u_fxwp.w), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * u_fxwp.w, u_fxwp.w));\n"
+        "    float gp = 0.35 * u_fxwp.w;\n"
+        "    v_fxg = vec4(W.xz * 0.0041 + vec2(gp, 0.31 * gp), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * gp, gp));\n"
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"
         "    v_fxs = sd * sd * u_fxsun.w;\n"
         "  }\n"

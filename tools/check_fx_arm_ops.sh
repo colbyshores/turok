@@ -40,7 +40,8 @@ od, b3ds, mode, tl_audit = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 OBJS = {
     "port/src/tgfx_common.c.o": ["port/src/common/08_fx.inc", "port/src/common/09_fxheat.inc",
                                  "port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc",
-                                 "port/src/common/09_sunlight.inc", "port/src/common/10_mapview.inc"],
+                                 "port/src/common/09_sunlight.inc", "port/src/common/10_mapview.inc",
+                                 "port/src/common/09_fxwater.inc"],
     tl_audit: ["src/PR/tengine/textload.c"],
     "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc",
                               "port/src/c3d/11_dynamic_2d.inc"],
@@ -61,6 +62,10 @@ PER_FRAME = {
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
     "turok_fx_water_replay": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
+    # the water's scene reflection / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
+    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "fxw_body_find": 1,
+    "fxw_tess_get": 1, "turok_fx_water_variant": 1, "c3d_fx_wrefl_stage": 1, "c3d_fx_wrefl_apply": 1,
+    "c3d_fx_wrefl_ready": 1,
     # PICA side (c3d/12_fx.inc, the copy, the sun probe)
     "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
     "c3d_fx_upload": 1, "tgfx_scene_copy_apply": 1, "tgfx_native_stage_scene_copy": 1, "sceneCopyExec": 1, "copyRows": 1,
@@ -97,6 +102,8 @@ COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_dot_tex", "turok_fx_streak_tex", "turok_fx_game_lava",
         "turok_fx_inv_init",
+        # the water reflection's per-level cube load and its tessellation (first sight of a water mesh)
+        "fxw_cubes_load", "fxw_cubes_release", "fxw_tess_build", "tgfx_fx_cube_create", "tgfx_fx_cube_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
         "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",

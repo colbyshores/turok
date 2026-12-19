@@ -21,7 +21,8 @@ static C3D_Tex    s_fx_white;
 static int        s_fx_white_ok;
 
 static int        s_fx_hd_n;     /* the heat draws of the frame (below) */
-static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_u1 = NULL; }
+static int        s_fx_rd_n;     /* the water reflection overlays of the frame (below) */
+static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_rd_n = 0; s_fx_u1 = NULL; }
 static void c3d_fx_u1_foreign(void) { s_fx_u1 = NULL; s_fx_u1_sky = 0; }   /* the glyph path bound unit 1 */
 
 /* The shade the vertex program would have produced for the first vertex (the section is flat, so every
@@ -206,11 +207,162 @@ static void c3d_fx_list_begin(void)
     s_upl_fx_valid = 0;
     c3d_bool_put(s_nat_u.water_en, 0);
     c3d_bool_put(s_nat_u.heat_en, 0);
+    c3d_bool_put(s_nat_u.wrefl_en, 0);
+    s_upl_fx_wrefl = 0;
     s_upl_fx_on = 0;
     s_upl_fx_heat = 0;
     s_fx_u1 = NULL;
 }
 
-/* ============================ the water's scene reflection (turok_fx.h seam 2b) ============================ */
-int tgfx_fx_cube_create(int n, const uint8_t *rgba6) { (void) n; (void) rgba6; return 0; }   /* filled in by the PICA step */
-void tgfx_fx_cube_release(int cube) { (void) cube; }
+/* ============================ the water's scene reflection (turok_fx.h seam 2b) ============================
+ * The overlay draw (TGFX_MF_WREFL) of the common code: unit 0 = the body's cube map (C3D_TexInitCube: unit 0 is
+ * the only unit with a cube mode; the vertex program's texcoord0 s, t and texcoord0w carry the direction) or the
+ * sky plane; unit 1 = the sky, or the scene copy under the surface warp. The fx block (11 rows) is built here at
+ * stage time from the draw's side-table entry and the viewport it is queued with (the copy rows: the heat warp's
+ * mapping). */
+#define C3D_FX_CUBE_MAX 16
+static C3D_Tex     s_fx_cube[C3D_FX_CUBE_MAX];
+static C3D_TexCube s_fx_cube_faces[C3D_FX_CUBE_MAX];
+static uint8_t     s_fx_cube_used[C3D_FX_CUBE_MAX];
+int tgfx_fx_cube_create(int n, const uint8_t *rgba6)
+{
+    int i, f;
+    for (i = 0; i < C3D_FX_CUBE_MAX && s_fx_cube_used[i]; i++) {}
+    if (i == C3D_FX_CUBE_MAX || n < 8 || (n & (n - 1))) return 0;
+    if (!C3D_TexInitCube(&s_fx_cube[i], &s_fx_cube_faces[i], (u16) n, (u16) n, GPU_RGBA8)) return 0;
+    for (f = 0; f < 6; f++) {
+        u32 sz = 0;
+        uint32_t *dst = (uint32_t *) C3D_TexCubeGetImagePtr(&s_fx_cube[i], (GPU_TEXFACE) f, 0, &sz);
+        uint32_t *flip = (uint32_t *) malloc((size_t) n * n * 4);
+        int y;
+        if (!dst || !flip) { free(flip); C3D_TexDelete(&s_fx_cube[i]); return 0; }
+        /* a texture's memory row r is t = 1 - r/n on the PICA (the native program's 1 - v); the faces arrive
+         * with row 0 at t = 0 (GL's), so the rows are reversed on the way in */
+        for (y = 0; y < n; y++) memcpy(flip + (size_t) y * n, rgba6 + ((size_t) f * n * n + (size_t) (n - 1 - y) * n) * 4, (size_t) n * 4);
+        c3d_tile_rgba8(flip, dst, (uint32_t) n, (uint32_t) n, (uint32_t) n, (uint32_t) n);
+        free(flip);
+    }
+    C3D_TexFlush(&s_fx_cube[i]);
+    C3D_TexSetFilter(&s_fx_cube[i], GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetWrap(&s_fx_cube[i], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    s_fx_cube_used[i] = 1;
+    return i + 1;
+}
+void tgfx_fx_cube_release(int cube)
+{
+    if (cube < 1 || cube > C3D_FX_CUBE_MAX || !s_fx_cube_used[cube - 1]) return;
+    /* cold (level change / toggle): no queued draw names it past the frame that staged it, as the common code
+     * releases its bodies at the overlay point of the NEXT level's first water frame */
+    C3D_TexDelete(&s_fx_cube[cube - 1]);
+    s_fx_cube_used[cube - 1] = 0;
+}
+
+typedef struct {
+    float       fx[C3D_FX_ROWS][4];
+    const void *u0, *u1;         /* unit 0 (the cube or the sky), unit 1 (the sky, the copy, or NULL) */
+    uint8_t     u0_cube, u1_copy;
+} C3dFxWrefl;
+#define C3D_FX_WREFL_MAX 64
+static C3dFxWrefl s_fx_rd[C3D_FX_WREFL_MAX];
+#define C3D_FX_WARP_AMP 1.8f     /* the surface warp in copy-texture units * w (GL: 2.0 over the target's width) */
+
+static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
+{
+    const TurokFxWreflDraw *w = g_turok_fx_wrefl_cur;
+    const TurokFxFrame *f = &g_turok_fx;
+    C3dFxWrefl *e;
+    const void *sky = NULL;
+    float us = 1.0f, vs = 1.0f, vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f;
+    int i;
+    if (!w || !w->w || s_fx_rd_n >= C3D_FX_WREFL_MAX) return -1;
+    e = &s_fx_rd[s_fx_rd_n];
+    memset(e, 0, sizeof *e);
+    if (f->sky_valid) tgfx_c3d_tex_gpu(f->sky_tex, &sky, &us, &vs);
+    if (!sky) {   /* no sky this frame: a small white texture tinted by a zero sky tint */
+        if (!s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
+            memset(s_fx_white.data, 0xFF, s_fx_white.size);
+            GSPGPU_FlushDataCache(s_fx_white.data, s_fx_white.size);
+            s_fx_white_ok = 1;
+        }
+        if (!s_fx_white_ok) return -1;
+        sky = &s_fx_white;
+    }
+    for (i = 0; i < 3; i++) memcpy(e->fx[i], w->w->model[i], sizeof e->fx[i]);
+    e->fx[3][0] = f->eye[0]; e->fx[3][1] = f->eye[1]; e->fx[3][2] = f->eye[2]; e->fx[3][3] = f->sky_h;
+    turok_fx_sky_affine(us, vs, 1, e->fx[4]);
+    memcpy(e->fx[5], w->box, sizeof e->fx[5]);
+    memcpy(e->fx[6], w->plane, sizeof e->fx[6]);
+    e->fx[7][0] = w->cap[0]; e->fx[7][1] = w->cap[1]; e->fx[7][2] = w->cap[2];
+    e->u1 = sky;
+    if ((m->key.flags & TGFX_MF_WR_CUBE) && w->cube >= 1 && w->cube <= C3D_FX_CUBE_MAX && s_fx_cube_used[w->cube - 1]) {
+        e->fx[7][3] = 1.0f;
+        e->u0 = &s_fx_cube[w->cube - 1];
+        e->u0_cube = 1;
+    } else {
+        e->u0 = sky;
+        if (m->key.flags & TGFX_MF_WR_CUBE) return -1;   /* the plan expects a cube: refuse rather than mis-sample */
+    }
+    if (m->key.flags & TGFX_MF_WR_WARP) {
+        if (s_vp[2] > 0 && s_vp[3] > 0) {   /* the heat warp's portrait mapping of the copy */
+            int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3], py;
+            if (lx + lw > 400) lw = 400 - lx;
+            if (ly + lh > 240) lh = 240 - ly;
+            py = 400 - (lx + lw);
+            if (py < 0) py = 0;
+            vx = (float) ly; vy = (float) py; vw = (float) lh; vh = (float) lw;
+        }
+        e->fx[8][0] = 0.5f * vw * (1.0f / 256.0f); e->fx[8][3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
+        e->fx[9][1] = 0.5f * vh * (1.0f / 512.0f); e->fx[9][3] = (vy + 0.5f * vh + 112.0f) * (1.0f / 512.0f);
+        e->fx[10][0] = TURFX_LT(0.0f, w->warp[0]) ? C3D_FX_WARP_AMP * (vw * (1.0f / 256.0f)) : 0.0f;
+        e->fx[10][1] = w->warp[3];
+        e->fx[10][2] = 1.0f;
+        e->u1 = NULL;                     /* the copy: resolved per eye at apply */
+        e->u1_copy = 1;
+    } else if (!e->u0_cube) {
+        e->u1 = NULL;                     /* unit 1 unused by the sky-only plan */
+    }
+    if (f->sky_valid) c3d_tex_hold(f->sky_tex);
+    return s_fx_rd_n++;
+}
+
+static int c3d_fx_wrefl_ready(int fxw_i)
+{
+    return fxw_i < 0 || !s_fx_rd[fxw_i].u1_copy || gfx_citro3d_scene_copy_tex() != NULL;
+}
+
+static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i)
+{
+    static C3D_Tex copy2d;           /* the copy as a 2-D texture: its own header is unit 0's PROJECTION type, a
+                                      * mode only unit 0 has (Mandarine samples unit 1 white with it) */
+    const C3dFxWrefl *e = &s_fx_rd[fxw_i];
+    const void *u1 = e->u1;
+    if (e->u1_copy) {
+        const C3D_Tex *c = (const C3D_Tex *) gfx_citro3d_scene_copy_tex();
+        if (c) {
+            if (copy2d.data != c->data || copy2d.dim != c->dim) {
+                copy2d = *c;
+                copy2d.param = (c->param & ~GPU_TEXTURE_MODE(7)) | GPU_TEXTURE_MODE(GPU_TEX_2D);
+                if (s_fx_u1 == &copy2d) s_fx_u1 = NULL;
+            }
+            u1 = &copy2d;
+        }
+    }
+    if (s_bind0_tex != e->u0) {
+        if (!e->u0_cube) {
+            C3D_TexSetWrap((C3D_Tex *) e->u0, GPU_REPEAT, GPU_REPEAT);
+            C3D_TexSetFilter((C3D_Tex *) e->u0, GPU_LINEAR, GPU_LINEAR);
+        }
+        C3D_TexBind(0, (C3D_Tex *) e->u0);
+        s_bind0_tex = e->u0; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
+    }
+    if (u1 && s_fx_u1 != u1) {
+        if (!e->u1_copy) {
+            C3D_TexSetWrap((C3D_Tex *) u1, GPU_REPEAT, GPU_REPEAT);
+            C3D_TexSetFilter((C3D_Tex *) u1, GPU_LINEAR, GPU_LINEAR);
+        }
+        C3D_TexBind(1, (C3D_Tex *) u1);
+        s_fx_u1 = u1;
+    }
+    s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
+    c3d_fx_upload(3, (const float (*)[4]) e->fx);
+}
