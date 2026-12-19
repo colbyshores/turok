@@ -1246,7 +1246,8 @@ void COptions__DrawUpdateHint(Gfx **ppDLP, float Alpha, int y)
 //------------------------------------------------------------------------
 #include "turok_fx.h"
 static char	text_fx_water_off[]  = {"water reflection off"};
-static char	text_fx_water_on[]   = {"water reflection on"};
+static char	text_fx_water_on[]   = {"water reflects sky"};
+static char	text_fx_water_2[]    = {"water reflects scene"};
 static char	text_fx_glow_off[]   = {"glow off"};
 static char	text_fx_glow_1[]     = {"glow halos"};
 static char	text_fx_glow_2[]     = {"glow halos and lights"};
@@ -1309,7 +1310,7 @@ static INT32 options_fx_update(COptions *pThis)
 		switch (s_FxSel)
 		{
 			case FX_ROW_PRESET:  turok_fx_preset_next() ; break ;
-			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % 2 ; break ;
+			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % 3 ; break ;
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
 			case FX_ROW_RAYS:    g_cfg_fx_rays    = (g_cfg_fx_rays + 1) % 3 ; break ;
 			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 2 ; break ;
@@ -1334,6 +1335,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
 	static char *rays_lbl[3] = { text_fx_rays_off, text_fx_rays_1, text_fx_rays_2 } ;
 	static char *sunl_lbl[TURFX_SUNLIGHT_MAX + 1] = { text_fx_sunl_off, text_fx_sunl_1, text_fx_sunl_2, text_fx_sunl_3 } ;
+	static char *water_lbl[3] = { text_fx_water_off, text_fx_water_on, text_fx_water_2 } ;
 	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
 	static char *pre_lbl[5]  = { text_fx_pre_off, text_fx_pre_low, text_fx_pre_med, text_fx_pre_high, text_fx_pre_custom } ;
 	int   i, y ;
@@ -1355,7 +1357,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 		switch (i)
 		{
 			case FX_ROW_PRESET:  line = pre_lbl[turok_fx_preset_get() % 5] ; break ;
-			case FX_ROW_WATER:   line = g_cfg_fx_water ? text_fx_water_on : text_fx_water_off ; cost = text_fx_cost_gpu ; break ;
+			case FX_ROW_WATER:   line = water_lbl[g_cfg_fx_water % 3] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_RAYS:    line = rays_lbl[g_cfg_fx_rays % 3] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; cost = text_fx_cost_cpu ; break ;

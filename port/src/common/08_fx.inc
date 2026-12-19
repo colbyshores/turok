@@ -11,7 +11,7 @@
 static int turok_fx_clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 void turok_fx_sanitize(void)
 {
-    g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, 0, 1);
+    g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, 0, 2);
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
     g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 2);
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
@@ -26,7 +26,7 @@ static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
     { 0, 0, 0, 0, 0, 0 },                    /* off */
     { 0, 0, 0, 1, 1, 0 },                    /* low: sun shadows + heat patches */
     { 1, 0, 1, 1, 2, 1 },                    /* medium: low + water + sun rays + heat curtains + sunlight low */
-    { 1, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX },   /* high: every effect at its top level */
+    { 2, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX },   /* high: every effect at its top level (water: the scene) */
 };
 int turok_fx_preset_get(void)
 {
@@ -118,6 +118,7 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
 #define TURFX_WATER_MAX 64
 static TurokFxWaterDraw s_fx_water[TURFX_WATER_MAX];
 static uint32_t         s_fx_water_idx[TURFX_WATER_MAX];   /* the record index each entry belongs to */
+static float            s_fx_water_box[TURFX_WATER_MAX][5]; /* world x0, z0, x1, z1 and the water height (seam 2b) */
 static int              s_fx_water_n, s_fx_water_cursor;
 static unsigned         s_fx_water_drawn, s_fx_water_refused;
 
@@ -149,6 +150,18 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
     }
     memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
     s_fx_water_idx[s_fx_water_n] = idx1;
+    if (g_cfg_fx_water >= 2) {
+        /* the scene reflection (seam 2b): the box and height of the surface; the draw itself stays plain, its
+         * reflection is a second draw staged at the overlay point (09_fxwater.inc) */
+        const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
+        const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
+        const float py = cx * mv[1] + cy * mv[5] + cz * mv[9] + mv[13];
+        const float pz = cx * mv[2] + cy * mv[6] + cz * mv[10] + mv[14];
+        float *b = s_fx_water_box[s_fx_water_n];
+        b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
+        s_fx_water_n++;
+        return;
+    }
     s_fx_water_n++;
     mat->key.flags |= TGFX_MF_WATER;
 }
@@ -552,13 +565,22 @@ static __attribute__((noinline)) void turok_fx_build_rays(void)
 }
 
 static void turok_fx_heat_stage(void);   /* common/09_fxheat.inc: the scene copy + the heat warp draws */
+static void turok_fx_wrefl_stage(void);  /* common/09_fxwater.inc: the water's scene reflection */
+#if !defined(PLATFORM_3DS)
+static void turok_fx_wbake_stage(void);  /* common/09_fxwater.inc: the cube bake capture (host) */
+#endif
 void turok_fx_stage_overlays(void)
 {
     TGfxMaterial m;
     TGfxDrawState st;
+#if !defined(PLATFORM_3DS)
+    turok_fx_wbake_stage();   /* the cube bake's capture (host build tool, env-gated): before every overlay */
+#endif
     /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
+    /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
+    if (g_cfg_fx_water >= 2) turok_fx_wrefl_stage();
     if (!(g_cfg_fx_glow || g_cfg_fx_rays)) return;          /* every overlay toggle 0: nothing at all */
     turok_fx_view_now();
     s_fx_ovl_n = 0;
@@ -667,12 +689,15 @@ static void turok_fx_count_frame(void)
 }
 #endif
 static void turok_fx_heat_end_frame(void);   /* common/09_fxheat.inc */
+static void turok_fx_wrefl_end_frame(void);  /* common/09_fxwater.inc */
+static void turok_fx_water_level(int level);  /* common/09_fxwater.inc: 09_sunlight.inc's level hook */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
 #if TUROK_DEV
     if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_rays | g_cfg_fx_shadows)) turok_fx_count_frame();
 #endif
     turok_fx_heat_end_frame();
+    turok_fx_wrefl_end_frame();
     g_turok_fx.sky_valid = s_fx_sky_fresh;
     s_fx_sky_fresh = 0;
     g_turok_fx.view_valid = 0;

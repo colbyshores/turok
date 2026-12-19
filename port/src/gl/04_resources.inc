@@ -404,3 +404,12 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
     return s_meshes[i].nverts;
 }
 
+
+/* turok_fx.h seam 2b: the mesh's own vertices and indices, read by the water reflection's tessellation (cold). */
+int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni) {
+    int i = (int)m - 1;
+    if (i < 0 || i >= s_nmesh || !s_meshes[i].used || !s_meshes[i].verts || !s_meshes[i].indices) return 0;
+    *v = s_meshes[i].verts; *nv = s_meshes[i].nverts;
+    *idx = s_meshes[i].indices; *ni = s_meshes[i].nindices;
+    return 1;
+}

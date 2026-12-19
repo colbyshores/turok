@@ -98,6 +98,7 @@ static void turok_sl_build(const uint8_t amb[3], const uint8_t dcol[3], const si
 void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3])
 {
     int fresh = s_sl_fresh;
+    turok_fx_water_level(level);   /* the water reflection's per-level bodies (09_fxwater.inc) */
     s_sl_fresh = 0;
     if (level == s_sl_level)
         return;                     /* same level again (respawn, reload): keep its curve */

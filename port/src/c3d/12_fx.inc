@@ -210,3 +210,7 @@ static void c3d_fx_list_begin(void)
     s_upl_fx_heat = 0;
     s_fx_u1 = NULL;
 }
+
+/* ============================ the water's scene reflection (turok_fx.h seam 2b) ============================ */
+int tgfx_fx_cube_create(int n, const uint8_t *rgba6) { (void) n; (void) rgba6; return 0; }   /* filled in by the PICA step */
+void tgfx_fx_cube_release(int cube) { (void) cube; }

@@ -62,7 +62,8 @@ static inline int32_t turok_fx_f2i(float f)
 #define TURFX_LE(a, b) (turok_fx_fkey(a) <= turok_fx_fkey(b))
 
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
-extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces */
+extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
+extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant, 0 = the shipped one (turok_fx_water_variant) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
@@ -128,6 +129,36 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
 #define TURFX_WATER_STRENGTH 0.85f   /* the reflection weight at grazing angles */
 #define TURFX_WATER_FRESNEL0 0.12f   /* the weight looking straight down */
 #define TURFX_WATER_TMAX     12.0f   /* clamp of the ray parameter near the horizon */
+
+/* ---- seam 2b: the water reflects the scene (fx_water 2, port/src/common/09_fxwater.inc) ----
+ * A water draw at fx_water 2 is drawn plainly; the reflection is a second draw of the same surface (tessellated
+ * where its triangles are large), staged at the overlay point with TGFX_MF_WREFL and TGFX_RM_FX_BLEND, which
+ * blends the reflection over the water by a Fresnel weight and keeps the framebuffer's alpha. The reflected
+ * ray of every vertex is run to a box standing on the water body (the proxy of its shore) and the hit point H
+ * is what the variants sample:
+ *   A  the scene copy (seam 6) at H's own screen position (screen-space planar reflection, dynamic)
+ *   B  a mirror render of this frame's world (PC prototype only: the recorded stream replayed again)
+ *   C  a cube map of the body baked at build time, looked up toward H from its capture point (static)
+ *   CA C where A has no picture (off screen), A elsewhere
+ * The sky plane (fx_water 1's term) is the fallback where a variant has nothing. */
+enum { TURFX_WVAR_A = 1, TURFX_WVAR_B = 2, TURFX_WVAR_C = 3, TURFX_WVAR_CA = 4 };
+#define TURFX_WVAR_SHIP TURFX_WVAR_C
+int turok_fx_water_variant(void);   /* fx_water_var, or the shipped variant when it is 0 (B is PC only) */
+typedef struct {
+    const TurokFxWaterDraw *w;  /* the water draw's object->world rows and world projection */
+    float box[4];               /* the proxy box of the body: x0, z0, x1, z1 (world) */
+    float plane[4];             /* water y, box top y, ripple amplitude, ripple phase (periods) */
+    float cap[4];               /* the cube's capture point xyz, w = 1 when a cube is bound (else the sky) */
+    int   var;                  /* TURFX_WVAR_* */
+    int   cube;                 /* the backend cube handle (tgfx_fx_cube_create), 0 = none */
+} TurokFxWreflDraw;
+extern const TurokFxWreflDraw *g_turok_fx_wrefl_cur;   /* valid for one TGFX_MF_WREFL draw at replay */
+/* Backend: a cube map from six RGBA8 faces (n x n each, GL order +X -X +Y -Y +Z -Z, rows top-down, the GL
+ * cube-face orientation); returns a handle > 0, 0 on failure. Cold (level load). */
+int  tgfx_fx_cube_create(int n, const uint8_t *rgba6);
+void tgfx_fx_cube_release(int cube);
+/* Backend: a mesh's own vertices and indices (read-only, valid while the handle lives); 0 when unknown. */
+int  tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
 
 /* ---- seam 3: the per-frame source list ---- */
 enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: a reserved consumer */
