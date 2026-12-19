@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# check_fx_arm_ops.sh B3DS [--table] -- the ARM11 cost census of the graphics-effects per-frame code
+# check_fx_arm_ops.sh B3DS [--table] -- the ARM11 cost census of the graphics per-frame code: the effects, the
+# texture packs' main-thread hooks and the texture first-use decode + hash
 # (CLAUDE.md 9c R2/R3/R4/R6/R11), read from the 3DS build's own objects (arm-none-eabi-objdump), per function:
 #   f2i   vcvt/vcvtr to s32/u32 (float -> int)          cmpb  vmrs APSR_nzcv (a float compare driving a branch)
 #   libm  bl floorf/ceilf/roundf/sqrtf/sinf/...          idiv  bl __aeabi_idiv/uidiv/(u)ldivmod (runtime divide)
@@ -9,18 +10,38 @@
 # Verified ...`). COLD functions (level load, first sight, one-time tables) are listed, not judged.
 # The effect functions are noinline so each one is its own symbol here (an inlined static would be counted in
 # whatever caller absorbed it). Exit 0 + "check_fx_arm_ops: PASS" when clean.
+# Classes: per-frame (judged); per-texture = a texture's first use on the main thread (judged like per-frame:
+# it lands inside a frame); reader = the pack reader thread (listed, review only); cold (listed); cold-nof64 =
+# load-time code judged on doubles alone (fx_sunlight's re-bake). textload.c's decode helpers are static and get
+# inlined into the loader, so that file is also compiled a second time from the build's own command with
+# inlining off (an audit object, never linked) and its functions are counted there, one symbol each.
 set -u
 B3DS="${1:-}"
 [ -n "$B3DS" ] && [ -d "$B3DS/obj" ] || { echo "usage: $0 <3DS BUILD dir with obj/>"; echo "check_fx_arm_ops: FAIL (no build)"; exit 2; }
 OD="${OBJDUMP:-arm-none-eabi-objdump}"
 command -v "$OD" >/dev/null 2>&1 || OD=/opt/devkitpro/devkitARM/bin/arm-none-eabi-objdump
+export PATH="${DEVKITARM:-/opt/devkitpro/devkitARM}/bin:${DEVKITPRO:-/opt/devkitpro}/tools/bin:$PATH"
 cd "$(dirname "$0")/.."
-exec python3 -I - "$OD" "$B3DS" "${2:-}" <<'PYEOF'
+# the no-inline audit object of textload.c: the build's exact compile line (make -n), output redirected, no deps
+AUD="$(mktemp -d)"
+trap 'rm -rf "$AUD"' EXIT
+TL=src/PR/tengine/textload.c
+cmd=$(make -f Makefile.3ds BUILD="$B3DS" -n -W "$TL" "$B3DS/obj/$TL.o" 2>/dev/null | grep -- " -c $TL " | head -1)
+if [ -n "$cmd" ]; then
+	cmd=$(printf '%s' "$cmd" | sed -E "s# -o [^ ]+# -o $AUD/textload_noinline.o#; s# -MMD| -MP| -MF [^ ]+##g")
+	eval "$cmd -fno-inline -fno-inline-functions -fno-inline-small-functions -fno-partial-inlining" > "$AUD/cc.log" 2>&1 \
+		|| { cat "$AUD/cc.log"; echo "check_fx_arm_ops: FAIL (the textload.c audit compile)"; exit 1; }
+else
+	echo "check_fx_arm_ops: FAIL (no compile line for $TL from make -n)"; exit 1
+fi
+exec python3 -I - "$OD" "$B3DS" "${2:-}" "$AUD/textload_noinline.o" <<'PYEOF'
 import re, subprocess, sys
-od, b3ds, mode = sys.argv[1], sys.argv[2], sys.argv[3]
+od, b3ds, mode, tl_audit = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 OBJS = {
     "port/src/tgfx_common.c.o": ["port/src/common/08_fx.inc", "port/src/common/09_fxheat.inc",
-                                 "port/src/common/07_stage_replay.inc"],
+                                 "port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc",
+                                 "port/src/common/09_sunlight.inc"],
+    tl_audit: ["src/PR/tengine/textload.c"],
     "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc"],
     "port/fast3d/gfx_citro3d.cpp.o": ["port/fast3d/gfx_citro3d.cpp"],
     "src/PR/tengine/sun.c.o": ["src/PR/tengine/sun.c"],
@@ -45,9 +66,27 @@ PER_FRAME = {
     # game side reads (sun.c)
     "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
 }
+# A texture's first use on the main thread (lands inside the frame that draws it): the pack selection seam and its
+# lookups (common/08_hdtex.inc), the identity cache and the decode + content hash (textload.c, audit object).
+PER_TEXTURE = {
+    "turokHdTexture": 1, "hd_find": 1, "hd_find_set": 1, "hd_hash": 1, "hd_image": 1, "hd_pick_fresh": 1,
+    "hd_pick_any": 1, "hd_evict_baked_of": 1, "turokHdFrame": 1, "hd_update_active": 1, "turokHdEnabled": 1,
+    "turokHdInstalled": 1, "turokN64PackInstalled": 1,
+    "turokNativeDecodeTexture": 1, "turokNativeDecodeTexels": 1, "turokNativeTexelHash": 1, "turokPalTexel": 1,
+    "turokRgba5551To8888": 1, "turokIa16To8888": 1, "turokScale5to8": 1, "turokSwap16": 1,
+    "turokTxidcBucket": 1, "turokTxidcLookup": 1, "turokTxidcStore": 1, "turokTxidcUnlink": 1,
+}
+# The pack reader thread (common/08_hdtex.inc): off the main thread, listed for review, not judged.
+READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_bits"]
+# Load-time code judged on doubles only (R4 applies everywhere): fx_sunlight's per-level re-bake (seam 5).
+COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_actor", "turok_sunlight_section",
+              "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_dot_tex", "turok_fx_streak_tex", "turok_fx_game_lava",
-        "turok_fx_inv_init"]
+        "turok_fx_inv_init",
+        # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
+        "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
+        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init"]
 # Allowances: function -> {column: max}. Each needs an @vfp-exempt pin in the function's source.
 ALLOW = {
     # the S12 sun probe's pixel addressing (master code): exact truncation the fixture models, <= 9 points/frame
@@ -63,7 +102,8 @@ def demangle(n):
     return n.split(".")[0]
 counts, srcs = {}, {}
 for o, files in OBJS.items():
-    txt = subprocess.run([od, "-d", "-r", b3ds + "/obj/" + o], capture_output=True, text=True).stdout
+    path = o if o.startswith("/") else b3ds + "/obj/" + o
+    txt = subprocess.run([od, "-d", "-r", path], capture_output=True, text=True).stdout
     fn = None
     for l in txt.splitlines():
         m = re.match(r"^[0-9a-f]+ <(.+)>:$", l)
@@ -91,12 +131,20 @@ def body(fn):
         return s[m.start():i]
     return ""
 bad = 0
+def klass(fn):
+    if fn in PER_FRAME: return "per-frame"
+    if fn in PER_TEXTURE: return "per-texture"
+    if fn in READER: return "reader"
+    if fn in COLD_NOF64: return "cold-nof64"
+    return "cold"
 print("%-32s %s   %s" % ("function", " ".join("%5s" % c for c in COLS), "class"))
-for fn in sorted(set(PER_FRAME) | set(COLD)):
+for fn in sorted(set(PER_FRAME) | set(PER_TEXTURE) | set(READER) | set(COLD_NOF64) | set(COLD)):
     if fn not in counts:
-        print("%-32s %s   %s" % (fn, " ".join("%5s" % "-" for c in COLS), "inlined or absent")); continue
-    c = counts[fn]; cls = "cold" if fn in COLD else "per-frame"; note = ""
-    if fn in PER_FRAME:
+        print("%-32s %s   %s" % (fn, " ".join("%5s" % "-" for c in COLS), "inlined or absent (" + klass(fn) + ")")); continue
+    c = counts[fn]; cls = klass(fn); note = ""
+    if fn in COLD_NOF64 and c["f64"]:
+        bad += 1; note = "OVER: f64"
+    if fn in PER_FRAME or fn in PER_TEXTURE:
         allow = ALLOW.get(fn, {})
         over = [k for k in COLS if c[k] > allow.get(k, 0)]
         if over: bad += 1; note = "OVER: " + ",".join(over)
