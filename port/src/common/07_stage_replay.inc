@@ -18,7 +18,10 @@
 #include "turok_fx.h"
 static void turok_fx_water_stage(TGfxMaterial *mat, TGfxMesh m, uint32_t idx1, const float *mv);
 static void turok_fx_water_replay(uint32_t idx1);
+/* the classifier's first test, inline at the call: one shift and a mask for every staged mesh while fx_water is on */
+#define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
+static void turok_fx_shadow_stretch(float mp[16]);
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 #if !defined(PLATFORM_3DS)
 static int s_p1_verify = -1;
@@ -82,6 +85,8 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     if (!d) return 0;
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_get_mp(d->mp);
+    /* the blob shadow (its own combiner, used by nothing else), stretched away from the sun before the cull */
+    if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp);
 #if !defined(PLATFORM_3DS)
     /* TUROK_P1VERIFY: run the in-stage test anyway and report any disagreement with the hoisted one.
      * turok_native_mesh_culled is pure, so this is a free oracle for the identity claim. */
@@ -100,7 +105,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     } else {
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d, st);
-        if (g_cfg_fx_water) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
+        if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     }
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -218,7 +223,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
     turok_native_sc_mark(d, &s_frame_state);
-    if (g_cfg_fx_water) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
+    if (g_cfg_fx_water && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
