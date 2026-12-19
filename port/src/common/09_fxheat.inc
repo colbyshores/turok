@@ -576,6 +576,7 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
 #define FXH_A_DISP_R    0.024f        /* the batch's sideways displacement (wave 0), screen widths */
 #define FXH_A_DISP_U    0.022f        /* the batch's lift (wave 1), screen heights */
 #define FXH_LAVA_Q      128           /* lava's weight scale (/256): its own 0.012 / 0.011 of the first ship */
+#define FXH_LAVA_HFULL  0.06f         /* a lava patch moves fully from 6 % of the screen height up */
 #define FXH_PLUME_W     0.9f          /* plume half width, cluster radii */
 #define FXH_PLUME_B     0.8f          /* plume bottom below the flame centre */
 #define FXH_PLUME_T     2.8f          /* plume top above it */
@@ -594,7 +595,8 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
  * size, is at least FXH_CULL_PX pixels: under half a pixel nothing visibly moves. The size ramps are anchored at
  * the cull (weight 0 exactly there, so nothing pops); the fog cut is where even full weight moves half a pixel (a
  * step under FXH_CULL_PX). The range follows the target: at 1280x1024 a plume is kept ~3.6x as far as at 400x240,
- * at 3840x2160 ~8x (fxh_cull_ranges, once per resolution change). Lava patches keep their own first-ship cut. */
+ * at 3840x2160 ~8x (fxh_cull_ranges, once per resolution change). Lava patches follow the same rule on their own
+ * ramp (full from 6 % of the screen height; their displacement is half the batch's). */
 #define FXH_CULL_PX     0.5f
 #define FXH_SHOT_WMAX   0.06f         /* trail half width on screen at most (~12 px at 400 wide) */
 enum { FXH_SH_LAVA = 0, FXH_SH_RISE = 1 };
@@ -647,7 +649,7 @@ static unsigned s_fxh_plumes, s_fxh_trails, s_fxh_culled;
  * pixel, the ramp from its pixel floor x0 (FXH_PLUME_PX0 / FXH_SHOT_PX0 over half the target) to full at X1 is cut
  * where it reaches c: x_cull = x0 + (X1 - x0) c, and the ramp then runs from x_cull. Recomputed only when the
  * target size changes (an integer compare); per patch the test stays one integer-key compare. */
-static float s_fxh_hcull = 1.0f, s_fxh_wcull = 1.0f, s_fxh_fcull = 1.0f;
+static float s_fxh_hcull = 1.0f, s_fxh_wcull = 1.0f, s_fxh_fcull = 1.0f, s_fxh_lcull = 1.0f, s_fxh_lfcull = 1.0f;
 static int   s_fxh_res_w, s_fxh_res_h;
 static __attribute__((noinline)) void fxh_cull_ranges(void)
 {
@@ -667,6 +669,11 @@ static __attribute__((noinline)) void fxh_cull_ranges(void)
     s_fxh_hcull = h0 + (FXH_PLUME_HFULL - h0) * c;
     s_fxh_wcull = w0 + (FXH_SHOT_WFULL - w0) * c;
     s_fxh_fcull = c;          /* the fog fade under which even a full-weight patch moves under half a pixel */
+    /* lava: its own full displacement (the batch's x FXH_LAVA_Q) and its own ramp through 0, so the cull is
+     * where that ramp reaches half a pixel */
+    c = FXH_CULL_PX * 256.0f / ((float) FXH_LAVA_Q * px);
+    s_fxh_lcull = FXH_LAVA_HFULL * c;
+    s_fxh_lfcull = c;
 }
 static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2])
 {
@@ -692,15 +699,17 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             for (k = 0; k < 3; k++) c[k] = s->pos[k] - f->fwd[k] * s->radius;
             fxh_clip(P, c, cc);
             if (TURFX_LE(cc[3], 1.0f)) continue;
-            if (TURFX_LT(cc[3] * fog[0] + fog[1], 0.03f)) continue;        /* fogged out */
+            if (TURFX_LT(cc[3] * fog[0] + fog[1], s_fxh_lfcull)) { s_fxh_culled++; continue; }  /* fogged under half a pixel */
             hw = 0.6f * s->radius;                                          /* the patch is 2.4 r tall, 1.2 r wide */
             y0 = -0.7f * s->radius; y1 = 1.7f * s->radius;
             hh_ndc = (y1 - y0) * sy / cc[3];
-            /* a small (far) patch moves less: full displacement from 6 % of the screen height up; under ~1 px none */
-            amp8 = turok_fx_f2i(hh_ndc * (256.0f / 0.06f));
-            if (amp8 < 43) continue;                                        /* hh_ndc < 0.01 */
-            if (amp8 > 256) amp8 = 256;
-            amp8 = (amp8 * FXH_LAVA_Q) >> 8;
+            /* a small (far) patch moves less: full displacement from 6 % of the screen height up (unchanged since
+             * the first ship); the ramp runs from the half-pixel cull (it was a fixed 1 % cut, a 0.8 px step at
+             * 400x240 and 2.6 px at 1280x1024) */
+            if (TURFX_LT(hh_ndc, s_fxh_lcull)) { s_fxh_culled++; continue; }
+            amp8 = turok_fx_f2i((hh_ndc - s_fxh_lcull) * ((float) FXH_LAVA_Q / (FXH_LAVA_HFULL - s_fxh_lcull)));
+            if (amp8 > FXH_LAVA_Q) amp8 = FXH_LAVA_Q;                       /* the scale folded in: 0..128 */
+            if (amp8 < 1) continue;
             sh = FXH_SH_LAVA;
             for (k = 0; k < 3; k++) { ax[k] = f->right[k]; ay[k] = f->up[k]; }
         } else if (s->kinds & TURFX_SRC_HEAT) {
@@ -765,7 +774,7 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
         }
         tap = s_fxh_tap[sh];
         tapa = s_fxh_tapa[sh];
-        rnd = sh == FXH_SH_RISE ? 255 : 0;        /* a plume or trail kept by the cull moves: weight >= 1 inside */
+        rnd = sh == FXH_SH_RISE ? 255 : 0;        /* plumes, trails round up; lava as first shipped (its close range) */
         for (k = 0; k < 3; k++) {
             b[k] = c[k] - ax[k] * hw + ay[k] * y0;
             dx[k] = ax[k] * (2.0f * hw / (float) FXH_A_NX);
@@ -774,7 +783,8 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
         for (gx = 0, j = 0; gx <= FXH_A_NX; gx++)
             for (gy = 0; gy <= FXH_A_NY; gy++, j++) {
                 for (k = 0; k < 3; k++) lat[j][k] = b[k] + dx[k] * (float) gx + dy[k] * (float) gy;
-                w8[j] = (uint8_t) (((int) tap[j] * amp8 + rnd) >> 8);
+                { const int wq = ((int) tap[j] * amp8 + rnd) >> 8;
+                  w8[j] = (uint8_t) (wq ? wq : (tap[j] != 0));   /* a kept patch moves: weight >= 1 inside */ }
             }
         uoff = 0.37f * (float) np;                                      /* each patch its own noise */
         for (j = 0; j < FXH_A_NV; j++) {

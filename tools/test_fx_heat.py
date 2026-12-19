@@ -22,7 +22,8 @@ Classes guarded:
                        displacement is unchanged (its weight scale x the batch's).
   * the cull range   - a plume is built only while it moves at least FXH_CULL_PX target pixels; its weight is 0
                        exactly at the cull (no pop); the range scales with the render target (400x240, 640x480,
-                       1280x1024, 3840x2160); past it there is no patch and no copy.
+                       1280x1024, 3840x2160); past it there is no patch and no copy. Lava patches: the same
+                       rule on their own ramp, unchanged at close range.
   * the volume       - a damage floor (no lava material) builds nothing until a lava emitter is seen over it; a
                        molten pool builds curtains at medium and the combined mesh at high; chunks are drawn only
                        while lava emitters are staged over the pool (no per-section work); a tier change releases the other mesh set; a level
@@ -321,6 +322,34 @@ int main(void) {
         turok_fx_end_frame(); frame(); shot(0.0f, 100.0f, z, 3840.0f, 0.0f, 0.0f); turok_fx_stage_overlays();
         if (s_logn) { lo = z; w1 = dv_wmax(); } else hi = z; }
       ok(w1 <= 1, "a trail too: weight 1/255 at its cull (no pop)"); }
+    s_tw = 400; s_th = 240; }
+  /* ---- the lava patches: the same half-pixel rule on their own ramp ---- */
+  { static const int res[4][2] = { { 400, 240 }, { 640, 480 }, { 1280, 1024 }, { 3840, 2160 } };
+    float zc[4]; int r, cont = 1, beyond = 1, nearsame = 1;
+    for (r = 0; r < 4; r++) {
+      float lo = 100.0f, hi = 1.0e6f; int it, wlast = 0;
+      s_tw = res[r][0]; s_th = res[r][1];
+      for (it = 0; it < 60; it++) {
+        const float z = 0.5f * (lo + hi);
+        turok_fx_end_frame(); frame(); lava_flame(0.0f, 100.0f, z); turok_fx_stage_overlays();
+        if (s_logn) { lo = z; wlast = dv_wmax(); } else hi = z;
+      }
+      zc[r] = lo;
+      { const float pxl = ((FXH_A_DISP_R * (float) s_tw > FXH_A_DISP_U * (float) s_th) ? FXH_A_DISP_R * (float) s_tw : FXH_A_DISP_U * (float) s_th);
+        if (wlast > 1) cont = 0;
+        printf("  lava cull at %4dx%-4d: patch kept to z = %7.0f (h %.5f NDC), last weight %d/255 = %.3f px\n",
+               s_tw, s_th, zc[r], s_fxh_lcull, wlast, (float) wlast / 255.0f * pxl); }
+      turok_fx_end_frame(); frame(); lava_flame(0.0f, 100.0f, zc[r] * 1.01f); turok_fx_stage_overlays();
+      if (s_logn != 0) beyond = 0;
+      /* close range: a patch at full size (>= 6 % of the screen) has the first ship's weight (128 = half the batch) */
+      turok_fx_end_frame(); frame(); lava_flame(0.0f, 100.0f, 300.0f); turok_fx_stage_overlays();
+      { int tmax = 0, q; for (q = 0; q < FXH_A_NL; q++) if (s_fxh_tap[FXH_SH_LAVA][q] > tmax) tmax = s_fxh_tap[FXH_SH_LAVA][q];
+        if (dv_wmax() != (tmax * FXH_LAVA_Q) >> 8) nearsame = 0; }   /* the first ship's (251 x 256 >> 8) at half the scale */
+    }
+    ok(cont, "lava: no pop, the last patch kept has weight 1/255 at every resolution (was a 0.8 px step at 400x240)");
+    ok(beyond, "lava: past its cull no patch and no copy");
+    ok(nearsame, "lava at close range keeps the first ship's weight at every resolution");
+    ok(zc[2] / zc[0] > 2.8f && zc[3] / zc[0] > 6.5f, "lava: the range scales with the target (~3x at 1280x1024, ~7x at 3840x2160)");
     s_tw = 400; s_th = 240; }
   /* ---- the force arm: the copy alone ---- */
   g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
