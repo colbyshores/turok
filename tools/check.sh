@@ -13,6 +13,12 @@
 #   pristine_census          comment, getenv and cfg-key debt within tools/pristine_budget.txt
 #   check_unaligned_stores   the ARM11 misaligned-access contract (recompiles from the 3DS build)
 #   check_no_fast3d          no rasteriser linked in the 3DS ELF
+#   gates_vfp                CLAUDE.md 9c ARM11/VFP rules from the 3DS objects (R2/R3/R4/R5/R11/T2 ratchet, R10
+#                            flags, @vfp-exempt grammar; tools/contracts/vfp_hotpath.md). Recompiles each TU with
+#                            -g into DIR/vfpgate (cached by command + include closure: ~5 s warm, ~12 s cold)
+#   check_conventions        CLAUDE.md conventions a text scan can hold (tools/check_conventions.py: 3DS forks in the
+#                            game tree, raw platform macros, ad-hoc byte swaps, ROM seam, DoApplicationJump, clock,
+#                            __stacksize__), ratcheted per file
 #   gbi_census               no game TU emits a GBI command (its CLEAN line)
 #   check_hwi_sites          the harness markers stay minimal
 #   check_fx_arm_ops         the effects' per-frame functions carry no float->int / float-compare branch / libm /
@@ -88,6 +94,8 @@ else
 	result FAIL check_no_fast3d "no ELF at $ELF"
 	result FAIL check_fx_arm_ops "no 3DS objects at $B3DS/obj"
 fi
+run gates_vfp 'gates_vfp: PASS' python3 tools/gates_vfp.py "$B3DS"
+run check_conventions 'check_conventions: PASS' python3 tools/check_conventions.py
 run gbi_census '^CLEAN:' tools/gbi_census.sh
 run check_hwi_sites 'PASS' tools/check_hwi_sites.sh
 for t in tools/test_*.py; do
