@@ -4508,7 +4508,10 @@ static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSo
 /* The ground-detail mask bake's tour (port/host/grass_bake.c, TUROK_GRASS_BAKE; host developer builds only): instead of
  * the view, ONE grid section of the level per frame or few, every static instance in it drawn whatever the camera,
  * its active flags or the section cull say (the cull steps aside while touring), so the bake sees the whole level.
- * Simple instances are not drawn (their draw advances them). 1 = the tour drew this frame's environment. */
+ * Simple instances (the pond's water tiles are simple instances) are drawn through their far-band draw, which never
+ * advances them, under an accept-all visual volume (zero plane normals: n.(V - P) >= 0 holds everywhere) and rect,
+ * put back after; the logic is held while touring (os_shim.c), so nothing moves. The bake records them as water or
+ * grass only, never as a thin object or ground. 1 = the tour drew this frame's environment. */
 static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 {
 	CBoundsRect				all;
@@ -4519,6 +4522,8 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 	ROMAddress				*rpAddr;
 	DWORD						size;
 	CGameStaticInstance	*statics;
+	CGameSimpleInstance	*simples;
+	CEngineApp				*pApp = GetApp();
 
 	all.m_MinX = all.m_MinZ = -1.0e9f;
 	all.m_MaxX = all.m_MaxZ = 1.0e9f;
@@ -4552,6 +4557,26 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 			}
 			turok_grassbake_static(0);
 			CUnindexedSet__Destruct(&usStatic);
+			{
+				CViewVolume		volSave = pApp->visual_view_volume;
+				CBoundsRect		rectSave = pApp->visual_view_bounds_rect;
+				int				p, nSimple;
+				for (p = 0; p < 6; p++)
+					pApp->visual_view_volume.m_Planes[p].m_vNormal.x = pApp->visual_view_volume.m_Planes[p].m_vNormal.y
+						= pApp->visual_view_volume.m_Planes[p].m_vNormal.z = 0.0f;
+				pApp->visual_view_bounds_rect = all;
+				CUnindexedSet__ConstructFromRawData(&usStatic, CIndexedSet__GetBlock(&isGridSection, 1), FALSE);
+				simples = CUnindexedSet__GetBasePtr(&usStatic);
+				nSimple = CUnindexedSet__GetBlockCount(&usStatic);
+				turok_grassbake_static(2);
+				for (c = 0; c < nSimple; c++)
+					if (!(simples[c].m_wFlags & SIMPLE_FLAG_GONE))
+						CGameSimpleInstance__DrawFarBand(&simples[c], ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+				turok_grassbake_static(0);
+				CUnindexedSet__Destruct(&usStatic);
+				pApp->visual_view_volume = volSave;
+				pApp->visual_view_bounds_rect = rectSave;
+			}
 		}
 		CIndexedSet__Destruct(&isGridSection);
 	}

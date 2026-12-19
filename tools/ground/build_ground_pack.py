@@ -45,7 +45,7 @@ def read_grb(path):
         wset, wbmp, iset, ibmp, flags = struct.unpack_from("<iiiiI", d, o); o += 20
         mask = d[o:o + MASK_W * MASK_W]; o += MASK_W * MASK_W
         inst.append(dict(mn=f[0:3], mx=f[3:6], cy=f[6], wy=f[7], x0=f[8], z0=f[9], size=f[10],
-                         wset=wset, wbmp=wbmp, set=iset, bmp=ibmp, nontrivial=flags & 1, mask=mask))
+                         wset=wset, wbmp=wbmp, set=iset, bmp=ibmp, nontrivial=flags & 1, noplane=(flags >> 1) & 1, mask=mask))
     wat = []
     for _ in range(nwat):
         f = struct.unpack_from("<6f", d, o); o += 24
@@ -101,7 +101,7 @@ def build(levels, cart):
         ents, masks = [], bytearray()
         for it in lv["inst"]:
             has_w = it["wy"] > NO_WATER * 0.5
-            if not it["nontrivial"] and not has_w:
+            if not it["nontrivial"] and not has_w and not it.get("noplane"):
                 continue
             ents.append(it)
         base = len(ents) * 36
@@ -114,7 +114,8 @@ def build(levels, cart):
             else:
                 moffs.append(0xFFFFFFFF)
         for it, mo in zip(ents, moffs):
-            flags = (1 if it["wy"] > NO_WATER * 0.5 else 0) | (2 if it["nontrivial"] else 0)
+            noplane = it.get("noplane", 0)
+            flags = (1 if it["wy"] > NO_WATER * 0.5 and not noplane else 0) | (2 if it["nontrivial"] else 0) | (4 if noplane else 0)
             out += struct.pack("<7fII", it["mn"][0], it["mn"][1], it["mn"][2],
                                it["wy"] if flags & 1 else 0.0, it["x0"], it["z0"], it["size"], flags, mo)
         out += masks
@@ -190,16 +191,17 @@ def report(d, levels, counts, warps_tsv, pak_bytes, raw, maxblob, cart):
             tot["gother"] += s["gset_other_bitmap"]; tot["gun"] += s["gset_untagged"]; tot["inst"] += len(lv["inst"])
             tot["refused"] += s["refused"]; tot["capped"] += s["grids_capped"]
     with open(os.path.join(d, "water.tsv"), "w") as f:
-        f.write("level\twarp\tbox_min\tbox_max\tcollision_water\tvisible_water\tdelta\twater_draw_set\twater_draw_bitmap\tgrass_set\n")
+        f.write("level\twarp\tbox_min\tbox_max\tcollision_water\tvisible_water\tdelta\twater_draw_set\twater_draw_bitmap\tgrass_set\tpack_uses\n")
         for lv in sorted(levels, key=lambda L: L["level"]):
             for it in lv["inst"]:
                 cw, vw = it["cy"] > NO_WATER * 0.5, it["wy"] > NO_WATER * 0.5
                 if cw == vw and (not cw or abs(it["cy"] - it["wy"]) <= 1.0):
                     continue
-                f.write("%d\t%s\t%.0f,%.0f,%.0f\t%.0f,%.0f,%.0f\t%s\t%s\t%s\t%d\t%d\t%d\n" % (
+                f.write("%d\t%s\t%.0f,%.0f,%.0f\t%.0f,%.0f,%.0f\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n" % (
                     lv["level"], warp.get(lv["level"], ""), *it["mn"], *it["mx"],
                     "%.1f" % it["cy"] if cw else "none", "%.1f" % it["wy"] if vw else "none",
-                    "%.1f" % (it["wy"] - it["cy"]) if cw and vw else "", it["wset"], it["wbmp"], it["set"]))
+                    "%.1f" % (it["wy"] - it["cy"]) if cw and vw else "", it["wset"], it["wbmp"], it["set"],
+                    "per-texel (no plane)" if it.get("noplane") else ("visible plane" if vw else "collision plane")))
     with open(os.path.join(d, "water_draws.tsv"), "w") as f:
         f.write("level\twarp\tbox_min\tbox_max\tset\tbitmap\n")
         for lv in sorted(levels, key=lambda L: L["level"]):

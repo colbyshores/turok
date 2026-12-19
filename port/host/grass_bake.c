@@ -35,11 +35,21 @@
 #define GROW(arr, n, cap) do { if ((n) == (cap)) { (cap) = (cap) ? (cap) * 2 : 64; \
     (arr) = realloc((arr), (size_t) (cap) * sizeof *(arr)); if (!(arr)) { fprintf(stderr, "[grassbake] out of memory\n"); exit(3); } } } while (0)
 
-static int s_on = -1;
-static const char *s_path;
+static int s_on = -1, s_want_level = -1;
+static char s_path[512];
+/* TUROK_GRASS_BAKE=<file>[@level]: with @level the tour waits for that cart level (a warp may pass through another
+ * level first: that one is never written as this one). */
 int turok_grassbake_on(void)
 {
-    if (s_on < 0) { s_path = turokEnv(TENV_GRASS_BAKE); s_on = s_path && *s_path; }
+    if (s_on < 0) {
+        const char *e = turokEnv(TENV_GRASS_BAKE), *at;
+        s_on = e && *e;
+        if (s_on) {
+            snprintf(s_path, sizeof s_path, "%s", e);
+            at = strrchr(s_path, '@');
+            if (at && at[1]) { s_want_level = atoi(at + 1); s_path[at - s_path] = 0; }
+        }
+    }
     return s_on;
 }
 
@@ -137,7 +147,7 @@ static const Sect *sect_of(TGfxMesh ground)
 static int s_tour = 0;          /* 0 settling, 1 touring, 2 done */
 static int s_settle, s_grid, s_gframes, s_quiet, s_ngrids, s_static;
 int turok_grassbake_touring(void) { return s_on > 0 && s_tour == 1; }
-void turok_grassbake_static(int on) { s_static = on; }
+void turok_grassbake_static(int on) { s_static = on; }   /* 1 static instances, 2 simple instances (water/grass only) */
 
 /* ------------------------------------------------------------------ the level's records */
 typedef struct { float mn[3], mx[3]; int set, bmp; } Box;
@@ -169,8 +179,10 @@ static void clear_level(void)
 void turok_grassbake_level(int level)
 {
     if (!turok_grassbake_on() || level == s_level) return;
+    if (s_tour == 1) fprintf(stderr, "[grassbake] level %d -> %d during the tour: the tour starts again\n", s_level, level);
     s_level = level;
     clear_level();
+    s_tour = 0; s_settle = 0;   /* a warp that passes through another level first: tour the one it ends in */
 }
 
 void turok_grassbake_refused(void) { if (turok_grassbake_on()) s_stat[ST_REFUSED]++; }
@@ -247,7 +259,7 @@ void turok_grassbake_draw(TGfxMesh m, const TGfxMaterial *mat, const float *M, i
         }
     }
     if (mat->key.flags & TGFX_MF_WATER) { add_box(&s_wat, &s_nwat, &s_cwat, a, b, set, bmp); return; }
-    if (kind == 1) return;                                          /* a grass ground itself */
+    if (kind == 1 || kind == 3 || s_static == 2) return;   /* grass ground itself, unknown, or a simple instance (moves) */
     {   /* other ground: a section with floor triangles, drawn with a texture that is not a grass identity */
         const Sect *s = sect_of(m);
         if (s && s->nfloor) {
@@ -292,6 +304,7 @@ int turok_grassbake_tour_grid(int ngrids, int level)
 {
     if (!turok_grassbake_on()) return -1;
     if (level != s_level) turok_grassbake_level(level);
+    if (s_want_level >= 0 && level != s_want_level) return -1;   /* not the level asked for (yet) */
     if (s_tour == 0) {
         if (++s_settle < TOUR_SETTLE) return -1;
         s_tour = 1; s_grid = 0; s_gframes = 0; s_quiet = 0; s_ngrids = ngrids;
@@ -394,9 +407,12 @@ static int bk_find(int cx, int cz, int *end)
 }
 static uint32_t mhash(uint32_t x, uint32_t y) { uint32_t h = x * 374761393u + y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return h ^ (h >> 16); }
 
-/* Thin objects' and water draws' texture sets the bake does not count (`tools/ground/README` "Not water"). Empty:
- * every flat translucent world section the classifier calls water is water, unless listed here. */
-static const int s_not_water_sets[] = { -2 };
+/* Flat translucent world sections the water classifier accepts that are NOT water, by texture set (the full-game
+ * census of the water draws and their textures: run-data/ground_detail_2026-12-19/REPORT.md, "Water"): 88 a spider
+ * web (warp 2044's level and its neighbour), 603 a dark rock texture, 15 a white gradient card. The water sets are 32
+ * and 53 (the animated ripple) and 1 (the small raised basins of liquid); 632 (a flowing cyan band, levels 1 and 21)
+ * meets no grass and is left as the classifier says. */
+static const int s_not_water_sets[] = { 88, 603, 15 };
 static int is_not_water(int set)
 {
     int i;
@@ -404,10 +420,23 @@ static int is_not_water(int set)
     return 0;
 }
 
+/* (x, z) inside a water draw at height wy (within `margin` of its box): the water's own extent */
+static int in_water(float x, float z, float wy, float margin)
+{
+    int w;
+    for (w = 0; w < s_nwat; w++) {
+        const Box *b = &s_wat[w];
+        if (is_not_water(b->set) || fabsf(0.5f * (b->mn[1] + b->mx[1]) - wy) > 2.0f) continue;
+        if (x >= b->mn[0] - margin && x <= b->mx[0] + margin && z >= b->mn[2] - margin && z <= b->mx[2] + margin) return 1;
+    }
+    return 0;
+}
+
 /* GRB2, little endian:
  *   "GRB2" u32 version 1, i32 level, u32 ninst, u32 nwater, u32 nthin, u32 stats[16]
  *   ninst x { f32 mn[3], mx[3], collision_y, visible_y, x0, z0, size; i32 water_set, water_bmp, set, bmp;
- *             u32 flags (1 = the mask has a texel under 255 on the instance's own grass); u8 mask[64 * 64] }
+ *             u32 flags (1 = the mask has a texel under 255 on the instance's own grass, 2 = no water plane: the
+ *             visible water does not cover every blade below it, so the mask carries it); u8 mask[64 * 64] }
  *   nwater x { f32 mn[3], mx[3]; i32 set, bmp }
  *   nthin  x { f32 mn[3], mx[3]; i32 set, bmp } */
 static void wr32(FILE *f, uint32_t v) { fwrite(&v, 4, 1, f); }
@@ -440,7 +469,7 @@ static void write_level(void)
         const float size = (in->mx[0] - in->mn[0] > in->mx[2] - in->mn[2] ? in->mx[0] - in->mn[0] : in->mx[2] - in->mn[2]) + 16.0f;
         const float cell = size / MASK_W, x0 = cx - 0.5f * size, z0 = cz - 0.5f * size;
         float wy = NO_WATER;
-        int w, wset = -1, wbmp = -1, nontrivial = 0;
+        int w, wset = -1, wbmp = -1, nontrivial = 0, noplane = 0;
         /* the visible water over the instance: the highest water-surface draw meeting its box, at most 60 above */
         for (w = 0; w < s_nwat; w++) {
             const Box *b = &s_wat[w];
@@ -471,6 +500,20 @@ static void write_level(void)
                 cls[z * MASK_W + x] = (uint8_t) (other ? 0 : own ? 1 : grass ? 3 : 2);
                 hgt[z * MASK_W + x] = h;
             }
+        /* The water plane is safe only if no blade of this instance outside the water's own extent lies under it (a
+         * small raised basin of liquid above lower grass would otherwise thin the whole instance). Unsafe: no plane;
+         * the texels inside the water get the under-water density in the mask instead (the ramp's own curve). */
+        noplane = 0;
+        if (wy > NO_WATER * 0.5f) {
+            int unsafe = 0;
+            for (z = 0; z < MASK_W; z++)
+                for (x = 0; x < MASK_W; x++) {
+                    const float px = x0 + (x + 0.5f) * cell, pz = z0 + (z + 0.5f) * cell;
+                    if (cls[z * MASK_W + x] != 1 || !(hgt[z * MASK_W + x] < wy)) continue;
+                    if (!in_water(px, pz, wy, cell)) unsafe++;
+                }
+            noplane = unsafe > 0;
+        }
         for (z = 0; z < MASK_W; z++)
             for (x = 0; x < MASK_W; x++) {
                 const int ix = z * MASK_W + x;
@@ -498,6 +541,12 @@ static void write_level(void)
                     if (wxp < b->mn[0] - 1.5f || wxp > b->mx[0] + 1.5f || wzp < b->mn[2] - 1.5f || wzp > b->mx[2] + 1.5f) continue;
                     if (b->mx[1] > hgt[ix] + 0.5f && b->mn[1] < hgt[ix] + 9.0f) { m = 0.0f; break; }
                 }
+                if (noplane && hgt[ix] < wy && in_water(wxp, wzp, wy, 0.0f)) {
+                    /* under the water, texel by texel: the ramp's curve, 0.62 (1 - q)^1.5 at q = depth / 28 */
+                    const float q = (wy - hgt[ix]) / 28.0f;
+                    const float u = q >= 1.0f ? 0.0f : 0.62f * (1.0f - q) * sqrtf(1.0f - q);
+                    if (u < m) m = u;
+                }
                 mask[ix] = (uint8_t) (m * 255.0f + 0.5f);
                 if (mask[ix] < 255) nontrivial = 1;
             }
@@ -516,7 +565,7 @@ static void write_level(void)
         wrf(f, in->mn[0]); wrf(f, in->mn[1]); wrf(f, in->mn[2]); wrf(f, in->mx[0]); wrf(f, in->mx[1]); wrf(f, in->mx[2]);
         wrf(f, in->cy); wrf(f, wy); wrf(f, x0); wrf(f, z0); wrf(f, size);
         wr32(f, (uint32_t) wset); wr32(f, (uint32_t) wbmp); wr32(f, (uint32_t) in->set); wr32(f, (uint32_t) in->bmp);
-        wr32(f, (uint32_t) nontrivial);
+        wr32(f, (uint32_t) (nontrivial | (noplane << 1)));
         fwrite(mask, 1, sizeof mask, f);
     }
     for (i = 0; i < s_nwat; i++) {
