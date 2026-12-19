@@ -64,7 +64,7 @@ static inline int32_t turok_fx_f2i(float f)
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
-extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant, 0 = the shipped one (turok_fx_water_variant) */
+extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant arm, 0 = the shipped one (turok_fx_water_variant) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
 extern int g_cfg_fx_rays;      /* 0 off, 1 sun streak overlay, 2 the same with a wider second streak layer */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
@@ -138,13 +138,12 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  * ray of every vertex is run to a box standing on the water body (the proxy of its shore) and the hit point H
  * is what the variants sample:
  *   A  the scene copy (seam 6) at H's own screen position (screen-space planar reflection, dynamic)
- *   B  a mirror render of this frame's world (PC prototype only: the recorded stream replayed again)
  *   C  a cube map of the body baked at build time, looked up toward H from its capture point (static)
  *   CA C where A has no picture (off screen), A elsewhere
  * The sky plane (fx_water 1's term) is the fallback where a variant has nothing. */
-enum { TURFX_WVAR_A = 1, TURFX_WVAR_B = 2, TURFX_WVAR_C = 3, TURFX_WVAR_CA = 4 };
-#define TURFX_WVAR_SHIP TURFX_WVAR_C
-int turok_fx_water_variant(void);   /* fx_water_var, or the shipped variant when it is 0 (B is PC only) */
+enum { TURFX_WVAR_A = 1, TURFX_WVAR_C = 2, TURFX_WVAR_CA = 3 };
+#define TURFX_WVAR_SHIP TURFX_WVAR_CA
+int turok_fx_water_variant(void);   /* fx_water_var (a dev arm), or the shipped variant when it is 0 */
 typedef struct {
     const TurokFxWaterDraw *w;  /* the water draw's object->world rows and world projection */
     float box[4];               /* the proxy box of the body: x0, z0, x1, z1 (world) */

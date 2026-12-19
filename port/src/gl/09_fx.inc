@@ -20,11 +20,10 @@ static GLint s_u_fxhcopy = -1, s_u_fxhnoise = -1;
 static int   s_fx_gl_heat_last;
 static GLuint s_fx_gl_copy;                /* the scene copy: one texture the size of the target */
 static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
-/* The water's scene reflection (seam 2b): the mirror target (B) on unit 6, the baked cubes (C) on unit 7. */
-#define FX_GL_MIR_UNIT  6
+/* The water's scene reflection (seam 2b): the baked cubes (C) on unit 7. */
 #define FX_GL_CUBE_UNIT 7
 static GLint s_u_fxv = -1, s_u_fxbox = -1, s_u_fxpl = -1, s_u_fxcap = -1, s_u_fxproj = -1, s_u_fxskon = -1;
-static GLint s_u_fxmir = -1, s_u_fxcube = -1, s_u_fxclip = -1, s_u_fxwp = -1, s_u_fxsun = -1;
+static GLint s_u_fxcube = -1, s_u_fxwp = -1, s_u_fxsun = -1;
 static void fx_gl_init(GLuint p)
 {
     s_u_fxv    = glGetUniformLocation(p, "u_fxv");
@@ -33,9 +32,7 @@ static void fx_gl_init(GLuint p)
     s_u_fxcap  = glGetUniformLocation(p, "u_fxcap");
     s_u_fxproj = glGetUniformLocation(p, "u_fxproj");
     s_u_fxskon = glGetUniformLocation(p, "u_fxskon");
-    s_u_fxmir  = glGetUniformLocation(p, "u_fxmir");
     s_u_fxcube = glGetUniformLocation(p, "u_fxcube");
-    s_u_fxclip = glGetUniformLocation(p, "u_fxclip");
     s_u_fxwp   = glGetUniformLocation(p, "u_fxwp");
     s_u_fxsun  = glGetUniformLocation(p, "u_fxsun");
     /* the cube sampler gets its own unit now: a samplerCube left on unit 0 beside the sampler2Ds there makes
@@ -44,7 +41,6 @@ static void fx_gl_init(GLuint p)
         glGetIntegerv(GL_CURRENT_PROGRAM, &prev);
         glUseProgram(p);
         if (s_u_fxcube >= 0) glUniform1i(s_u_fxcube, FX_GL_CUBE_UNIT);
-        if (s_u_fxmir >= 0) glUniform1i(s_u_fxmir, FX_GL_MIR_UNIT);
         glUseProgram((GLuint) prev); }
     s_u_fxh      = glGetUniformLocation(p, "u_fxh");
     s_u_fxhc     = glGetUniformLocation(p, "u_fxhc[0]");
@@ -209,63 +205,6 @@ void tgfx_fx_cube_release(int cube)
     s_fx_gl_cube[cube - 1] = 0;
 }
 
-/* B: the mirror target, the size of the render target (the overlay samples it with the copy's mapping). */
-static GLuint s_fx_gl_mir_fbo, s_fx_gl_mir_tex, s_fx_gl_mir_depth;
-static int    s_fx_gl_mir_w, s_fx_gl_mir_h, s_fx_gl_mir_ok;
-static GLint  s_fx_gl_mir_prevfb;
-int s_fx_gl_mirror_pass;                   /* 07_draw_mesh: the winding flips while it is set */
-void tgfx_fx_mirror_begin(const float clip_plane[4])
-{
-    int tw, th;
-    GLint at = 0;
-    if (!s_inited) tgfx_init();
-    tgfx_target_size(&tw, &th);
-    if (tw <= 0 || th <= 0) return;
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
-    if (!s_fx_gl_mir_fbo || s_fx_gl_mir_w != tw || s_fx_gl_mir_h != th) {
-        if (!s_fx_gl_mir_fbo) { glGenFramebuffers(1, &s_fx_gl_mir_fbo); glGenTextures(1, &s_fx_gl_mir_tex); glGenRenderbuffers(1, &s_fx_gl_mir_depth); }
-        glActiveTexture(GL_TEXTURE0 + FX_GL_MIR_UNIT);
-        glBindTexture(GL_TEXTURE_2D, s_fx_gl_mir_tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glBindRenderbuffer(GL_RENDERBUFFER, s_fx_gl_mir_depth);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, tw, th);
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s_fx_gl_mir_prevfb);
-        glBindFramebuffer(GL_FRAMEBUFFER, s_fx_gl_mir_fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_fx_gl_mir_tex, 0);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, s_fx_gl_mir_depth);
-        s_fx_gl_mir_ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_fx_gl_mir_prevfb);
-        s_fx_gl_mir_w = tw; s_fx_gl_mir_h = th;
-    }
-    glActiveTexture((GLenum) at);
-    if (!s_fx_gl_mir_ok) return;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s_fx_gl_mir_prevfb);
-    glBindFramebuffer(GL_FRAMEBUFFER, s_fx_gl_mir_fbo);
-    {   GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
-        glDisable(GL_SCISSOR_TEST);
-        glViewport(0, 0, tw, th);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glDepthMask(GL_TRUE);
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        glClearDepth(1.0);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        if (sc) glEnable(GL_SCISSOR_TEST); }
-    glUseProgram(s_prog);
-    if (s_u_fxclip >= 0) glUniform4fv(s_u_fxclip, 1, clip_plane);
-    glEnable(GL_CLIP_DISTANCE0);
-    s_fx_gl_mirror_pass = 1;
-}
-void tgfx_fx_mirror_end(void)
-{
-    if (!s_fx_gl_mirror_pass) return;
-    glDisable(GL_CLIP_DISTANCE0);
-    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_fx_gl_mir_prevfb);
-    s_fx_gl_mirror_pass = 0;
-}
 
 /* The cube bake's capture (host build tool): the picture, its depth and the world projection. */
 void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4])
@@ -297,7 +236,7 @@ void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4
     free(rgba); free(dep);
 }
 
-/* The copy / mirror texcoord rows (homogeneous): s*w = x * (vpW/2)/W + w * (vpX + vpW/2)/W, t likewise. */
+/* The copy's texcoord rows (homogeneous): s*w = x * (vpW/2)/W + w * (vpX + vpW/2)/W, t likewise. */
 static void fx_gl_copy_rows(float c[8])
 {
     int vp[4], tw, th;
@@ -332,7 +271,6 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
                 if (s_u_fxhnoise >= 0) glUniform1i(s_u_fxhnoise, FX_GL_NOISE_UNIT);
             }
         } }
-    if (var == TURFX_WVAR_B && !s_fx_gl_mir_ok) var = TURFX_WVAR_C;
     if (memcmp(s_fx_gl_projseen, e->w->proj, sizeof s_fx_gl_projseen) != 0) {
         memcpy(s_fx_gl_projseen, e->w->proj, sizeof s_fx_gl_projseen);
         if (!fx_gl_inv4(e->w->proj, s_fx_gl_pinv)) memset(s_fx_gl_pinv, 0, sizeof s_fx_gl_pinv);
@@ -347,7 +285,6 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
     }
     fx_gl_copy_rows(c);
     if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
-    if (var == TURFX_WVAR_B) { glActiveTexture(GL_TEXTURE0 + FX_GL_MIR_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_mir_tex); }
     if (e->cube >= 1 && e->cube <= 16 && s_fx_gl_cube[e->cube - 1]) {
         glActiveTexture(GL_TEXTURE0 + FX_GL_CUBE_UNIT);
         glBindTexture(GL_TEXTURE_CUBE_MAP, s_fx_gl_cube[e->cube - 1]);
@@ -368,7 +305,6 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
     if (s_u_fxhc >= 0) glUniform4fv(s_u_fxhc, 2, c);
     if (s_u_fxtex >= 0) glUniform1i(s_u_fxtex, FX_GL_SKY_UNIT);
     if (s_u_fxhcopy >= 0) glUniform1i(s_u_fxhcopy, FX_GL_COPY_UNIT);
-    if (s_u_fxmir >= 0) glUniform1i(s_u_fxmir, FX_GL_MIR_UNIT);
     if (s_u_fxcube >= 0) glUniform1i(s_u_fxcube, FX_GL_CUBE_UNIT);
     glUniform1i(s_u_fxw, 2);
     s_fx_gl_water_last = 1;

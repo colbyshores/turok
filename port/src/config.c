@@ -559,7 +559,7 @@ static const CfgKey s_keys[] = {
     /* graphics effects: measurement arms */
     { "fx_rays_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_rays_force },
     { "fx_heat_force",     CK_BOOL,  CC_DEV, 0, &g_cfg_fx_heat_force },
-    { "fx_water_var",      CK_CLAMP, CC_DEV, 0, &g_cfg_fx_water_var, 0, 4 },
+    { "fx_water_var",      CK_CLAMP, CC_DEV, 0, &g_cfg_fx_water_var, 0, 3 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
