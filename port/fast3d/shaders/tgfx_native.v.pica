@@ -23,6 +23,16 @@
 ; the id space of the vertex attributes, so `mov r, outpos` fetches an attribute. The clip position
 ; is kept in r0 and copied to outpos once.
 ;
+; THE OUTPUT CONTRACT (real PICA200; the reference port's bug 12/14, and this port's 2026-12
+; heat-hang matrix): every output register must be written EXACTLY ONCE per path, with all four
+; components defined. A second write to an output -- including one inside an `ifu` block -- hangs
+; the GPU on hardware (emulators tolerate it and never show it), and a lane no path writes arrives
+; as garbage. So no block below writes an output: each path leaves its final clip position in r0,
+; its final texcoord0 in r6 and its final texcoord1 in r7, and the common tail after the
+; `ifu water_en` tree writes outpos, outtc0 and outtc1 once each (outclr already has its single
+; write at the end). tools/test_pica_vsh_outputs.py holds the contract on the source and on the
+; assembled program.
+;
 ; What this program does not do: the combiner (the N64 combiner is the six TEV stages), alpha test,
 ; blend and depth (fixed-function state), and morphing (a morph section is re-expanded on the CPU).
 ;
@@ -137,7 +147,6 @@
 		dp4 r5.x, eye[0], r0
 		add r0.y, r0.y, r5.x
 	.end
-	mov outpos, r0
 
 	; ---------- vertex colour / shade (r4.rgb; the alpha block below writes r4.a) ----------
 	; The reference, term for term: r = ambient; for each light: if (n.l > 0) r += (n.l/127) * col;
@@ -217,7 +226,8 @@
 	; negate closes each arm above because a block that ends where its enclosing block ends costs
 	; a padding nop per vertex.
 	add r9.y, onevec.y, r9.y         ; 1-v
-	mov outtc0, r9
+	mov r9.zw, zerovec.zw            ; every lane defined (the output contract): the plain path's
+	                                 ; texcoord0w/texcoord2 read this zero, not a stale lane
 	ifu water_en
 	ifu heat_en
 		; The heat warp: the scene copy's texcoord, homogeneous (unit 0 divides s and t by the
@@ -248,10 +258,11 @@
 		add r10.xy, r10.xy, r13.xy
 		mul r13.xy, fx[4].zw, r11.yy
 		add r10.xy, r10.xy, r13.xy
-		mov outtc0, r10
 		mul r13.xy, fx[6].xy, intex.xy
 		add r13.xy, fx[6].zw, r13.xy
-		mov outtc1, r13
+		mov r13.zw, zerovec.zw
+		mov r6, r10                  ; canonical tc0 (written to outtc0 in the common tail)
+		mov r7, r13                  ; canonical tc1
 	.else
 	ifu grass_en
 		; The shell grass: the floor copy lifted by the shell's height along world up plus the sway (a
@@ -281,11 +292,10 @@
 		dp4 r14.w, mvp[3], r13
 		dp4 r5.x, eye[0], r14                ; the right eye's shear of the offset (0 for the left/mono)
 		add r14.y, r14.y, r5.x
-		add r0, r0, r14
-		mov outpos, r0
+		add r0, r0, r14                      ; the lifted clip position; the common tail writes outpos
 		mov r9.x, r10.x
 		add r9.y, onevec.y, -r10.y           ; 1-v
-		mov outtc0, r9
+		mov r6, r9                           ; canonical tc0: the noise position
 		mul r15.x, fxg.x, r10.z
 		add r15.x, fxg.y, r15.x              ; ramp s: the height above the water
 		; ramp t: the vertex's world distance from the eye (the chunk LOD's radial metric; the clip w is
@@ -300,7 +310,7 @@
 		mul r15.zw, fx[7].xxxx, r10.xxxy      ; the baked mask (unit 2, texcoord2 = outtc1.zw): noise s, t * k
 		add r15.zw, fx[7].xxyz, r15.zw        ; + the instance's bias
 		add r15.w, onevec.w, -r15.w          ; 1-v
-		mov outtc1, r15
+		mov r7, r15                          ; canonical tc1: the ramp xy + the baked mask zw
 		mul r4.xyz, fx[0].www, r4.xyz        ; the vertex shade (mix 1) or white (mix 0)
 		add r4.xyz, fx[1].www, r4.xyz
 		mul r12.x, fxgg.x, r15.y             ; the colour fade g on the flipped ramp t, clamped to 0..1
@@ -332,8 +342,7 @@
 			mul r13.xy, r11.xz, r12.zz
 			add r13.xy, inpos.xz, r13.xy
 			mul r13.xy, fx[1].xy, r13.xy
-			add r9.xy, fx[1].zw, r13.xy          ; r9 = the sky texcoord
-			mov r9.zw, zerovec.zw
+			add r9.xy, fx[1].zw, r13.xy          ; r9 = the sky texcoord (r9.zw is the zero from above)
 			dp3 r14.x, r11, r11
 			rsq r14.x, r14.x                     ; 1 / |D|
 			rcp r14.z, r14.x                     ; |D| (the near field)
@@ -395,7 +404,7 @@
 			add r2, r2, -r9
 			mul r2, fx[4].wwww, r2
 			add r2, r9, r2
-			mov outtc0, r2
+			mov r6, r2                           ; canonical tc0 (r2 is reused for A's clip below)
 			; A: H's clip position (this draw's mvp: H is in its object space; the right eye's shear as for r0)
 			dp4 r2.x, mvp[0], r15
 			dp4 r2.y, mvp[1], r15
@@ -424,12 +433,12 @@
 			mov r5.zw, zerovec.zw
 			add r5, r5, -r9                      ; unit 1: sky + (copy - sky) * fx[8].z
 			mul r5, fx[8].zzzz, r5
-			add r5, r9, r5                       ; (outtc1 is written below, with the warp in its zw)
+			add r5, r9, r5                       ; (the warp's coords join r5.zw below; r5 becomes tc1)
 			; the warp: the near field k = clamp(R*k - |D|*k), two waves of W.xz, the copy at this vertex's screen point
-			mul r6.x, fx[8].y, r14.z
-			add r6.x, fx[8].x, -r6.x
-			max r6.x, zerovec.x, r6.x
-			min r6.x, onevec.x, r6.x
+			mul r8.x, fx[8].y, r14.z             ; the near field k (r8 scratch: r6 holds the canonical tc0)
+			add r8.x, fx[8].x, -r8.x
+			max r8.x, zerovec.x, r8.x
+			min r8.x, onevec.x, r8.x
 			mul r12.xy, fxq.xy, inpos.xz
 			add r12.x, r12.x, r12.y
 			mul r13.xy, fxq.zw, inpos.xz
@@ -445,7 +454,7 @@
 			mul r12.xy, fxh.yy, r12.xy
 			add r12.xy, tgneg.xy, r12.xy
 			mul r12.xy, fx[7].xy, r12.xy         ; * the amplitude per axis
-			mul r12.xy, r12.xy, r6.xx            ; * the near field
+			mul r12.xy, r12.xy, r8.xx            ; * the near field
 			dp4 r13.x, fx[5], r0
 			dp4 r13.y, fx[6], r0
 			add r13.xy, r13.xy, r12.xy
@@ -455,7 +464,7 @@
 			max r13.xy, fxcl.xy, r13.xy          ; kept inside the written area: the texture around it is not the picture
 			min r13.xy, fxcl.zw, r13.xy
 			mov r5.zw, r13.xxxy                  ; unit 2 (texcoord2 = outtc1.zw): the warp's copy texcoord
-			mov outtc1, r5
+			mov r7, r5                           ; canonical tc1: A's coords xy + the warp zw
 		.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a
@@ -475,7 +484,9 @@
 		add r13.xy, r10.xz, r13.xy           ; hit.xz
 		mul r13.xy, fx[4].xy, r13.xy
 		add r13.xy, fx[4].zw, r13.xy         ; the sky texcoord
-		mov outtc1, r13
+		mov r13.zw, zerovec.zw
+		mov r6, r9                           ; canonical tc0: the standard uv (unchanged by this block)
+		mov r7, r13                          ; canonical tc1: the sky texcoord
 		dp3 r14.x, r11, r11
 		rsq r14.x, r14.x
 		max r14.y, zerovec.x, r12.x
@@ -492,8 +503,17 @@
 	.end
 	.end
 	.else
-		mov outtc1, r9
+		mov r6, r9                           ; canonical tc0/tc1: both tiles sample the same uv
+		mov r7, r9
 	.end
+
+	; ---------- outputs: the only writes to outpos/outtc0/outtc1 (the output contract) ----------
+	; Every path above left its final values in r0 (clip, grass-lifted where it drew), r6 (tc0) and
+	; r7 (tc1). The fog block below reads r0.z/r0.w directly (so the grass lift rides the fog, as
+	; before) and reuses r7 AFTER outtc1 has been written.
+	mov outpos, r0
+	mov outtc0, r6
+	mov outtc1, r7
 
 	; ---------- alpha: the fog factor, or the vertex's own alpha ----------
 	; The fog factor rides the shade alpha: the TEV gets one interpolated per-vertex value
