@@ -76,6 +76,16 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     }
     c3d_tile_rgba8(src, (uint32_t *) t->tex.data, (uint32_t) t->w, (uint32_t) t->h,
                    (uint32_t) pw, (uint32_t) ph);
+    /* ARM11 D-cache is NOT coherent with the PICA's reads: the tiling above is CPU stores into
+     * linearAlloc memory, and without cleaning the lines the GPU fetches stale bytes — in practice
+     * zeros, since a fresh C3D_TexInit image has never been read into the cache. Mandarine does not
+     * emulate the cache, so every runtime-created RGBA32 texture (grass ramp, grass mask, heat
+     * noise, the FX dot/streak) rendered in the emulator and sampled as empty on the console:
+     * grass alpha 0 -> every fragment alpha-tested out (the device's 0-pixel TDGRASS diff), heat
+     * noise alpha 0 -> the warp invisible. Same contract as c3d_tex_upload_hd (memcpy + C3D_TexFlush)
+     * and tgfx_tex_update; C3D_TexFlush cleans the whole mip chain of a linear texture and is a
+     * no-op for VRAM images, which the CPU cannot dirty (lib/citro3d/source/texture.c). */
+    C3D_TexFlush(&t->tex);
     /* Sampler policy mirrors the GL arm's default (tgfx_gl.c): bilinear magnification and a
      * repeat wrap. ★ The per-draw G_TF_POINT bit (TGFX_MF_TEX_POINT) is a MATERIAL flag and the
      * sampler is a TEXTURE property, so the value stamped here is only the DEFAULT every draw
