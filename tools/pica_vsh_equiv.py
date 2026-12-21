@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pica_vsh_equiv.py -- run two PICA200 vertex programs on the same inputs and compare their outputs.
 
-  pica_vsh_equiv.py OLD.shbin NEW.shbin [--samples N] [--seed S]
+  pica_vsh_equiv.py OLD.shbin NEW.shbin [--samples N] [--seed S] [--all-bools | --base-bools-only]
   pica_vsh_equiv.py count A.shbin          instructions executed per vertex on the common paths
   pica_vsh_equiv.py selftest
 
@@ -12,9 +12,20 @@ every mapped output component must be bit-identical (NaN compares equal to NaN).
 same floats on the PICA as here whenever it applies the same operations in the same order, so equal
 results here over the whole input domain mean the rewrite only removed or reordered independent work.
 
-Uniforms are matched by name. A bool that only NEW declares is driven by a rule from the inputs:
-  light_more = more than one directional light is present
-and the light registers of absent lights are zero in both programs, as the backend uploads them.
+Uniforms are matched by name.
+
+BOOL COVERAGE. By default every bool uniform the two programs share is enumerated as an exhaustive
+product -- all 12 of tgfx_native.v.pica's (uv_quant, texgen_en, light_en, fog_en, fogwinv,
+shade_white, eye3d, light_more, water_en, heat_en, grass_en, wrefl_en), i.e. the 7 base bools, the
+4 fx bools and light_more -- so the heat / shell-grass / water-reflection paths are actually
+executed, not only the plain path. light_more is enumerated like any other bool and the light
+registers are steered to match it (light_more true => 2..4 directional lights present, false => 0..1),
+because an absent light adds exactly 0 to the shade and its registers are zero, as the backend
+uploads them. With --samples unset, every combination gets 12 samples, so the shipped pair is
+compared over 4096 combinations x 49152 samples = 737280 mapped output component comparisons.
+--base-bools-only restores the narrow pre-2026-12 sweep (the 7 base bools only, light_more driven by
+the sampled light count, 20000 samples) -- kept for reproducing that older claim, NOT for gating a
+rewrite of the fx paths: it never executes them.
 
 Exit codes: 0 EQUIVALENT, 1 DIFFERENT (first mismatch printed), 2 usage / parse error.
 
@@ -181,11 +192,22 @@ class Shader:
         return out
 
 
-BOOLS = ("uv_quant", "texgen_en", "light_en", "fog_en", "fogwinv", "shade_white", "eye3d")
+# The 7 bools the pre-2026-12 sweep enumerated. They are NOT enough to prove a rewrite of the fx
+# paths: water_en / heat_en / grass_en / wrefl_en stay false, so the heat, shell-grass and
+# water-reflection blocks never execute and a rewrite of them is untested.
+BASE_BOOLS = ("uv_quant", "texgen_en", "light_en", "fog_en", "fogwinv", "shade_white", "eye3d")
+FX_BOOLS = ("water_en", "heat_en", "grass_en", "wrefl_en")
+# light_more is enumerated with them (and the light registers steered to match) rather than driven
+# from the sample, so both of its values are crossed with every fx combination.
+BOOLS = BASE_BOOLS + ("light_more",) + FX_BOOLS
+SAMPLES_PER_COMBO = 12      # --samples unset: this many samples per enumerated bool combination
 
 
-def sample(rng, k):
-    """One vertex and one draw's uniforms. k selects the input family."""
+def sample(rng, k, light_more=None):
+    """One vertex and one draw's uniforms. k selects the input family.
+
+    light_more, when given, steers the directional-light count so the enumerated bool and the
+    light registers agree (true => 2..4 lights, false => 0..1); unset keeps the old 0..4 draw."""
     attrs = np.zeros((16, 4), F)
     attrs[:, 3] = 1
     if k % 2 == 0:      # a mesh vertex: s16 position and texcoord
@@ -199,12 +221,25 @@ def sample(rng, k):
     if k % 5 == 0:      # put the vertex on, or just beside, the eye plane
         mvp[3] = 0
         mvp[3, 3] = rng.choice([0.0, -0.0, 1e-30, -1e-30, 1.0, -1.0])
-    ndir = int(rng.integers(0, 5))
+    ndir = int(rng.integers(2, 5)) if light_more is True else \
+        int(rng.integers(0, 2)) if light_more is False else int(rng.integers(0, 5))
     lights = np.zeros((9, 4), F)
     lights[0, :3] = rng.integers(0, 256, 3)
     for i in range(ndir):
         lights[1 + i, :3] = (rng.standard_normal(3) / 127.0).astype(F)
         lights[5 + i, :3] = rng.integers(0, 256, 3)
+    # The fx block (fx[0..8]) is read by every fx path -- water, heat, shell grass, the water scene
+    # reflection -- and it is the ONLY thing those blocks read besides the attributes and r0. Left at
+    # zero the fx blocks multiply their way to 0 and a rewrite of them is invisible even with
+    # water_en / heat_en / grass_en / wrefl_en true, so it is sampled. One family in seven keeps the
+    # all-zero draw (a draw that declares an fx bool but uploads no fx block) in the domain.
+    if k % 7 == 0:
+        fx = np.zeros((9, 4), F)
+    else:
+        fx = (rng.standard_normal((9, 4)) * rng.choice([0.01, 1.0, 100.0, 4000.0])).astype(F)
+        if k % 11 == 0:      # a selector lane at 0 and at 1, as the backend uploads them
+            fx[4, 3] = float(k % 22 == 0)
+            fx[8, 2] = float(k % 22 != 0)
     fv = {
         "mvp": mvp,
         "uvx": (rng.standard_normal((3, 4)) * rng.choice([1e-4, 0.03, 1.0])).astype(F),
@@ -212,13 +247,15 @@ def sample(rng, k):
         "lights": lights,
         "fogv": [np.array([rng.normal() * 2000, rng.normal() * 2000, 0, 0], F)],
         "eye": [np.array([0, 0, rng.normal() * 0.1, rng.normal() * 0.01], F) if k % 3 else np.zeros(4, F)],
+        "fx": fx,
     }
     return attrs, fv, ndir
 
 
-def compare(pa, pb, samples, seed):
+def compare(pa, pb, samples, seed, all_bools=True):
     a, b = Shader(pa), Shader(pb)
-    shared = [n for n in BOOLS if n in a.unif and n in b.unif]
+    names = BOOLS if all_bools else BASE_BOOLS
+    shared = [n for n in names if n in a.unif and n in b.unif]
     for n in a.unif:
         if n not in b.unif:
             print("DIFFERENT: uniform %s is declared in A only" % n)
@@ -228,21 +265,32 @@ def compare(pa, pb, samples, seed):
     if outs != sorted(set((reg, mask) for _, reg, mask in b.outs)):
         print("DIFFERENT: the output maps differ")
         return 1
+    ncomp = sum(bin(mask).count("1") for _, mask in outs)
+    ncombo = 1 << len(shared)
+    if samples is None:
+        samples = SAMPLES_PER_COMBO * ncombo if all_bools else 20000
+    checks = 0
     for k in range(samples):
-        attrs, fv, ndir = sample(rng, k)
-        combo = k % (1 << len(shared))
+        combo = k % ncombo
         bv = {n: bool(combo >> i & 1) for i, n in enumerate(shared)}
-        bv["light_more"] = ndir > 1
+        attrs, fv, ndir = sample(rng, k, bv.get("light_more"))
+        if "light_more" not in bv:      # --base-bools-only: driven from the sampled light count
+            bv["light_more"] = ndir > 1
         oa, ob = a.run(attrs, fv, bv), b.run(attrs, fv, bv)
         for reg, mask in outs:
             for i in range(4):
-                if mask & (1 << i) and oa[reg, i].tobytes() != ob[reg, i].tobytes() \
+                if not (mask & (1 << i)):
+                    continue
+                checks += 1
+                if oa[reg, i].tobytes() != ob[reg, i].tobytes() \
                         and not (np.isnan(oa[reg, i]) and np.isnan(ob[reg, i])):
                     print("DIFFERENT: sample %d bools %s ndir %d: o%d.%s A=%r B=%r"
                           % (k, {n: int(v) for n, v in bv.items()}, ndir, reg, "xyzw"[i], oa[reg, i], ob[reg, i]))
                     return 1
-    print("EQUIVALENT: %d samples over %d bool combinations, every mapped output component bit-identical"
-          % (samples, 1 << len(shared)))
+    print("EQUIVALENT: %d samples over %d bool combinations (%d bool%s enumerated: %s), "
+          "%d mapped output component comparisons, every one bit-identical"
+          % (samples, ncombo, len(shared), "" if len(shared) == 1 else "s",
+             ",".join(shared) if shared else "none", checks))
     return 0
 
 
@@ -291,9 +339,11 @@ def main(argv):
     if len(argv) == 3 and argv[1] == "count":
         return count(argv[2])
     if len(argv) >= 3 and not argv[1].startswith("-"):
-        n = int(argv[argv.index("--samples") + 1]) if "--samples" in argv else 20000
+        n = int(argv[argv.index("--samples") + 1]) if "--samples" in argv else None
         seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 47
-        return compare(argv[1], argv[2], n, seed)
+        if "--base-bools-only" in argv:
+            return compare(argv[1], argv[2], n if n is not None else 20000, seed, all_bools=False)
+        return compare(argv[1], argv[2], n, seed, all_bools=True)
     print(__doc__)
     return 2
 

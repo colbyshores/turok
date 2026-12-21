@@ -103,6 +103,9 @@ run gates_vfp 'gates_vfp: PASS' python3 tools/gates_vfp.py "$B3DS"
 run check_conventions 'check_conventions: PASS' python3 tools/check_conventions.py
 run gbi_census '^CLEAN:' tools/gbi_census.sh
 run check_hwi_sites 'PASS' tools/check_hwi_sites.sh
+# the shader gate byte-compares the freshly assembled program against $(BUILD)/<stem>.shbin when
+# one is reachable; without this it only ever sees the default build_3ds, not a --3ds-build tree.
+export TUROK_SHBIN_DIR="$B3DS"
 for t in tools/test_*.py; do
 	run "$(basename "$t")" 'PASS' python3 "$t"
 done
