@@ -317,7 +317,7 @@
 		max r15.xy, zerovec.xy, r15.xy
 		min r15.xy, onevec.xy, r15.xy
 		mul r15.zw, fx[7].xxxx, r10.xxxy      ; the baked mask (unit 2, texcoord2 = outtc1.zw): noise s, t * k
-		; ★ The src2 swizzle is spelled .xxzw, not .zw: picasso encodes a 2-char .zw on a .zw write
+		; The src2 swizzle is spelled .xxzw, not .zw: picasso encodes a 2-char .zw on a .zw write
 		; whose src2 is the destination itself LEFT-aligned ([z,w,w,w]), so the hardware reads w,w and
 		; the mask's s lane arrived as bias_u + k*t instead of bias_u + k*s (the latent mis-bake the
 		; clamp gate caught on 2026-12-21; invisible until now because the ramp bug kept grass dark).
