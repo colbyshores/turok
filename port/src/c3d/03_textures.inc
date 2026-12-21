@@ -81,8 +81,12 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
      * zeros, since a fresh C3D_TexInit image has never been read into the cache. Mandarine does not
      * emulate the cache, so every runtime-created RGBA32 texture (grass ramp, grass mask, heat
      * noise, the FX dot/streak) rendered in the emulator and sampled as empty on the console:
-     * grass alpha 0 -> every fragment alpha-tested out (the device's 0-pixel TDGRASS diff), heat
-     * noise alpha 0 -> the warp invisible. Same contract as c3d_tex_upload_hd (memcpy + C3D_TexFlush)
+     * heat noise alpha 0 -> the warp invisible. ★ This flush is the coherency requirement, but it
+     * was NOT the grass story: with it in, the device's TDGRASS arm still read 0 px — the no-water
+     * instance's ramp UV (~28,571, the wy = -1e6 sentinel) is out of range, and the PICA sampler
+     * returns 0 for an out-of-range float coordinate where GL/Mandarine clamp to the edge texel;
+     * that fix is the vertex-program clamp in the grass block of tgfx_native.v.pica, held by
+     * tools/test_grass_ramp_clamp.py. Same contract as c3d_tex_upload_hd (memcpy + C3D_TexFlush)
      * and tgfx_tex_update; C3D_TexFlush cleans the whole mip chain of a linear texture and is a
      * no-op for VRAM images, which the CPU cannot dirty (lib/citro3d/source/texture.c). */
     C3D_TexFlush(&t->tex);

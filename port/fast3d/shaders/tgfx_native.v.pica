@@ -307,9 +307,25 @@
 		mul r11.x, r11.x, r12.x              ; the distance (d^2 * 1/sqrt(d^2); the PICA's 0 * inf is 0)
 		mul r15.y, fx[7].w, r11.x
 		add r15.y, onevec.y, -r15.y          ; ramp t: distance / range, 1-v
+		; Clamp the ramp uv into [0,1] before it rides outtc1. The PICA sampler, unlike GL's, returns
+		; 0 for an out-of-range float coordinate instead of clamping to the edge texel: the no-water
+		; instance sentinel (09_fxgrass.inc wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
+		; any distance past the range puts ramp t below 0, so the PICA sampled a zero ramp alpha and
+		; the alpha test dropped every blade while GL's clamp showed the land column. In-range values
+		; pass through untouched (max/min with 0 and 1 are the identity there); the colour fade g below
+		; is unchanged by the t clamp (fxgg.x > 0 and g is itself clamped to 0..1).
+		max r15.xy, zerovec.xy, r15.xy
+		min r15.xy, onevec.xy, r15.xy
 		mul r15.zw, fx[7].xxxx, r10.xxxy      ; the baked mask (unit 2, texcoord2 = outtc1.zw): noise s, t * k
-		add r15.zw, fx[7].xxyz, r15.zw        ; + the instance's bias
+		; ★ The src2 swizzle is spelled .xxzw, not .zw: picasso encodes a 2-char .zw on a .zw write
+		; whose src2 is the destination itself LEFT-aligned ([z,w,w,w]), so the hardware reads w,w and
+		; the mask's s lane arrived as bias_u + k*t instead of bias_u + k*s (the latent mis-bake the
+		; clamp gate caught on 2026-12-21; invisible until now because the ramp bug kept grass dark).
+		; The explicit 4-char right-aligned swizzle encodes [.,.,z,w] and is the form to use here.
+		add r15.zw, fx[7].xxyz, r15.xxzw      ; + the instance's bias
 		add r15.w, onevec.w, -r15.w          ; 1-v
+		max r15.zw, zerovec.xxzw, r15.xxzw    ; the mask uv too: same sampler rule, same clamp (safety)
+		min r15.zw, onevec.xxzw, r15.xxzw
 		mov r7, r15                          ; canonical tc1: the ramp xy + the baked mask zw
 		mul r4.xyz, fx[0].www, r4.xyz        ; the vertex shade (mix 1) or white (mix 0)
 		add r4.xyz, fx[1].www, r4.xyz

@@ -523,13 +523,16 @@ try:
         gd = math.sqrt(((gs - fx[5][0]) * 20) ** 2 + ((gt - fx[5][1]) * 20) ** 2 + (gh - fx[5][2]) ** 2) * fx[7][3]
         gg = min(1.0, max(0.0, (0.85 - gd) * 1.7857143))
         shade = (col[:3] / 255.0 * fx[0][3] + fx[1][3]) * (fx[6][1] * gg + 1)
-        worst[0] = max(worst[0], abs((1 - o[tc1][1]) - gd))
+        # the vertex program clamps the ramp uv to [0,1] before packing outtc1 (the PICA sampler
+        # returns 0 for out-of-range float coords where GL clamps to the edge) -- compare the clamp
+        worst[0] = max(worst[0], abs(float(o[tc1][1]) - min(1.0, max(0.0, 1.0 - gd))))
         worst[1] = max(worst[1], abs(gd - float(np.linalg.norm(M @ p - eye)) / RANGE))
         worst[2] = max(worst[2], float(np.max(np.abs(o[clr][:3] - shade))))
     print("  (PICA grass vertex: %d instructions; |t PICA - t GL| %.1e, |t GL - world distance/range| %.1e, shade %.1e)"
           % (steps, worst[0], worst[1], worst[2]))
     ok(worst[0] < 1e-5 and worst[1] < 1e-5 and worst[2] < 1e-5,
-       "PICA program == GL formula == the world distance (ramp t) and the faded shade, sampled vertices")
+       "PICA program == GL formula (clamped to the sampler's [0,1]) == the world distance (ramp t) "
+       "and the faded shade, sampled vertices")
 except (OSError, subprocess.CalledProcessError, ImportError) as ex:
     ok(False, "the PICA program could not be assembled/interpreted (%s)" % ex)
 print("test_fx_grass: FAIL" if fail else "test_fx_grass: PASS")
