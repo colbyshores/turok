@@ -1321,6 +1321,21 @@ static void cmdDumpWriteData(const u32 *w, u32 n) {
 #endif
 
 static void gfx_citro3d_end_frame(void) {
+    /* ★ ARM11 D-cache is NOT coherent with the PICA's reads: every CPU write to the streaming VBO
+     * this frame — native_queue_impl's vertex memcpys, the sun probe's quads, the depth-reset quad
+     * (the only sVbo writers, all during the game's build phase) — sits in the data cache until it
+     * is cleaned. Mandarine does not emulate the cache, so unflushed dynamic geometry (heat patches,
+     * 2-D overlays, the probe) renders in the emulator and reads stale bytes on the console.
+     * One flush here covers the whole bump-allocated range BEFORE any consumer can read it: the
+     * first GPU issue of VBO data is replayRange below (C3D_DrawArrays / native_draw_arrays issue
+     * only inside this function), FrameSplit submits only within this function and the scene-copy
+     * splits, and C3D_FrameEnd is in finish_render; the build phase records cmds and issues no GPU
+     * draws, and a full GPUCMD buffer is a panic, not an auto-submit (sized in gfx_3ds.c). Both
+     * eyes and the bottom replay read the same flushed bytes. This ADDS a missing flush rather than
+     * deferring an existing one (the vault's refuted per-primitive coalescing moved a flush LATER
+     * than some read; this one precedes every read). libctru aligns the range to 32-byte cache
+     * lines internally; the round-up keeps the tail line inside the request. */
+    if (sVboOff) GSPGPU_FlushDataCache(sVbo, (sVboOff + 31u) & ~31u);
     g_turok_phase = "gpu_replayL";                    /* watchdog: submitting the left/main eye's draws */
     // Replay the recorded command list once per eye. Geometry uploaded once;
     // only the transform uniform changes between eyes → single-pass stereo.
