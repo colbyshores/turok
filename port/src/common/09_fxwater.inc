@@ -16,15 +16,19 @@
  * of its sections was staged, at the overlay point (after the world, the particles and the heat warp, before the
  * weapon), so the scene copy it may sample already holds the world.
  *
- * THE WARP IS NEAR-FIELD. Its amplitude fades to zero with the distance from the eye (FXW_WARP_R: where the shift
- * falls under half a pixel, scaled by the render size), so only cells within reach pay for it: a cell nearer than
- * the radius (with hysteresis) draws the fine 48-unit grid and samples the copy; every other cell draws the coarse
- * grid without the warp. Both meshes are kept once built, so crossing the radius costs nothing after the first time.
- * The output is continuous across the switch: at zero amplitude the warp term is the water pixel itself.
+ * THE NEAR FIELD. A cell nearer than the near radius (with hysteresis) draws the fine 48-unit grid whether or not
+ * the warp is on: per-vertex H on the coarse 80-unit grid pinches visibly on a look-down view. The warp's own
+ * amplitude fades to zero with the distance from the eye (FXW_WARP_R: where the shift falls under half a pixel,
+ * scaled by the render size) and only runs when fx_water_warp is on, so with the warp off a near cell pays for the
+ * finer mesh alone and stages no copy for it. Both meshes are kept once built, so crossing the radius costs nothing
+ * after the first time. The output is continuous across the switch: at zero amplitude the warp term is the water
+ * pixel itself.
  *
- * WHAT IS SAMPLED. Per vertex, the mirrored eye ray (its normal tilted by two ripple waves) runs to the group's proxy
- * box (the probe's box, fitted to the surroundings by the bake; without a probe the pool's box): the hit H.
- *   C   the probe's cube toward H from its capture point (static: baked at build time from the player's ROM);
+ * WHAT IS SAMPLED. Per vertex, the mirrored eye ray (its normal tilted by two ripple waves) runs to the pool's proxy
+ * box: the hit H. Every group of one pool shares that box, its top, and one cube capture point (the union of the
+ * pool's probes and the probe nearest the pool's centre, fitted to the surroundings by the bake; without probes the
+ * pool's own box): per-probe boxes and captures pinched the reflection at the cell boundaries between the groups.
+ *   C   the pool's cube toward H from its shared capture point (static: baked at build time from the player's ROM);
  *   A   the scene copy at H's screen position, faded toward the screen edges (dynamic, on screen only);
  *   C+A the copy where it has a picture, the cube elsewhere: the shipped variant.
  * A group without a cube (no pack, a pool the bake left out) falls back to A. The warp adds the copy at the vertex's
@@ -105,6 +109,16 @@ static __attribute__((noinline)) int fxw_pool_of(float h, const float bx[4])
     }
     return -1;
 }
+
+/* The pool's unified proxy (the fix for the pinch at the cell boundaries): every group of one pool runs its rays to
+ * the same box and top and samples the same cube from the same capture point, so the reflected field is continuous
+ * across the boundaries its groups share (per-probe boxes, tops and captures jumped at the 1024-unit seams). Built
+ * cold by fxw_pool_proxy_build from the pool and its probes; a pool with no probe keeps the old fallback (its own
+ * box, a top fitted to its size). */
+#define FXW_TOP_MIN      240.0f   /* a pool's proxy (no probe): the box top over the water, half its larger side */
+#define FXW_TOP_MAX      1600.0f
+typedef struct { float box[4], top, cap[3]; int cube; } FxwPoolProxy;
+static FxwPoolProxy s_fxw_pproxy[FXW_POOL_MAX];
 
 /* ============================ the probes (the cube pack) ============================
  * water_cubes.pak, built by tools/make_water_pack.sh from the player's own ROM (never shipped, never committed).
@@ -205,6 +219,53 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
 #endif
 }
 
+/* Cold (level load, after the pools and the probes): the unified proxy of every pool. A probe serves the pool whose
+ * elevation it shares and whose box holds its cell's centre (the same tests the group's own probe lookup uses).
+ * The proxy is the union of those probes' boxes, the highest top, and the cube of the probe whose capture point sits
+ * nearest the pool's centre — one panorama, one ray-cast field, continuous across every boundary between the pool's
+ * groups. A pool no probe serves keeps the old fallback: the pool's own box, a top fitted to its size. */
+static __attribute__((noinline)) void fxw_pool_proxy_build(void)
+{
+    int i, k;
+    for (i = 0; i < s_fxw_npool; i++) {
+        const FxwPool *pl = &s_fxw_pool[i];
+        FxwPoolProxy *pp = &s_fxw_pproxy[i];
+        const float ccx = 0.5f * (pl->box[0] + pl->box[2]), ccz = 0.5f * (pl->box[1] + pl->box[3]);
+        float best = 0.0f;
+        pp->box[0] = pp->box[1] = 1.0e9f; pp->box[2] = pp->box[3] = -1.0e9f;
+        pp->top = 0.0f; pp->cube = 0; pp->cap[0] = pp->cap[1] = pp->cap[2] = 0.0f;
+        for (k = 0; k < s_fxw_nprobe; k++) {
+            const FxwProbe *p = &s_fxw_probe[k];
+            float pcx, pcz;
+            if (TURFX_LT(16.0f, fabsf(p->elev - pl->elev))) continue;
+            pcx = 0.5f * (p->cell[0] + p->cell[2]); pcz = 0.5f * (p->cell[1] + p->cell[3]);
+            if (TURFX_LT(pcx, pl->box[0] - 48.0f) || TURFX_LT(pl->box[2] + 48.0f, pcx)) continue;
+            if (TURFX_LT(pcz, pl->box[1] - 48.0f) || TURFX_LT(pl->box[3] + 48.0f, pcz)) continue;
+            if (TURFX_LT(p->box[0], pp->box[0])) pp->box[0] = p->box[0];
+            if (TURFX_LT(p->box[1], pp->box[1])) pp->box[1] = p->box[1];
+            if (TURFX_LT(pp->box[2], p->box[2])) pp->box[2] = p->box[2];
+            if (TURFX_LT(pp->box[3], p->box[3])) pp->box[3] = p->box[3];
+            if (TURFX_LT(pp->top, p->top)) pp->top = p->top;
+            if (p->cube) {
+                const float ex = p->cap[0] - ccx, ez = p->cap[2] - ccz;
+                const float d2 = ex * ex + ez * ez;
+                if (!pp->cube || TURFX_LT(d2, best)) {
+                    best = d2; pp->cube = p->cube;
+                    pp->cap[0] = p->cap[0]; pp->cap[1] = p->cap[1]; pp->cap[2] = p->cap[2];
+                }
+            }
+        }
+        if (TURFX_LT(pp->box[2], pp->box[0])) {          /* no probe serves this pool: the old per-group fallback */
+            float top;
+            memcpy(pp->box, pl->box, sizeof pp->box);
+            top = 0.5f * (TURFX_LT(pl->box[2] - pl->box[0], pl->box[3] - pl->box[1]) ? pl->box[3] - pl->box[1] : pl->box[2] - pl->box[0]);
+            if (TURFX_LT(top, FXW_TOP_MIN)) top = FXW_TOP_MIN;
+            if (TURFX_LT(FXW_TOP_MAX, top)) top = FXW_TOP_MAX;
+            pp->top = pl->elev + top;
+        }
+    }
+}
+
 /* ============================ the groups and their merged mesh ============================ */
 #define FXW_GROUP_MAX 96
 #define FXW_SEC_MAX   48             /* sections per group */
@@ -263,7 +324,7 @@ static __attribute__((noinline)) void fxw_level_update(void)
     fxw_groups_release();
     fxw_probes_release();
     fxw_pools_read();
-    if (s_fxw_pool_level == s_fxw_level) fxw_probes_load(s_fxw_level);
+    if (s_fxw_pool_level == s_fxw_level) { fxw_probes_load(s_fxw_level); fxw_pool_proxy_build(); }
 }
 
 /* Stage time, from 08_fx.inc's classifier for a water candidate (fx_water 2 or the warp): 0 = not water (no pool
@@ -426,8 +487,6 @@ static TurokFxWaterDraw s_fxw_wd[FXW_DRAW_MAX];   /* the group's object -> world
 static uint32_t         s_fxw_draw_idx[FXW_DRAW_MAX];
 static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_RIPPLE_AMP   0.035f   /* the normal's tilt (radians, about): the reflection's wobble */
-#define FXW_TOP_MIN      240.0f   /* a pool's proxy (no probe): the box top over the water, half its larger side */
-#define FXW_TOP_MAX      1600.0f
 #define FXW_WARP_AMP     0.6f     /* the refraction wobble, A: a shift of A * (render width) / w pixels (world-scale): 400 px, 30 units away: 8 px */
 #define FXW_WARP_FADE    0.4f     /* the amplitude fades to zero over the last 40 % of the radius */
 #define FXW_GLINT_GAIN   3.0f
@@ -449,7 +508,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     const TurokFxFrame *f = &g_turok_fx;
     const int want_var = turok_fx_water_variant();
     const int warp = g_cfg_fx_water_warp != 0;
-    const float R = warp ? fxw_warp_radius() : 0.0f;
+    const float R = fxw_warp_radius();   /* the near radius: the fine grid's reach; the warp's too, when it is on */
     float phase;
     int g, copy = 0, built = 0;
     if (!s_fx_water_n) return;
@@ -460,20 +519,20 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
      * group's water: an eye distance over R puts every vertex out of the warp's reach), and the copy */
     for (g = 0; g < s_fxw_ngroup; g++) {
         FxwGroup *G = &s_fxw_group[g];
-        const int cube = G->probe >= 0 && s_fxw_probe[G->probe].cube;
+        const int cube = s_fxw_pproxy[G->pool].cube != 0;
         int var = 0;
         if (G->seen != s_fxw_frame + 1) continue;
-        if (warp) {
-            const float dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
+        /* the near field (hysteresis: in under R + 128, out over R + 384, horizontal distance to the group's water):
+         * the fine grid within the radius whether or not the warp is on (per-vertex H on the coarse grid pinches on
+         * a look-down view); an eye distance over R puts every vertex out of the warp's reach */
+        {   const float dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
             const float dz = TURFX_LT(f->eye[2], G->box[1]) ? G->box[1] - f->eye[2] : (TURFX_LT(G->box[3], f->eye[2]) ? f->eye[2] - G->box[3] : 0.0f);
             const float d2 = dx * dx + dz * dz, rin = R + 128.0f, rout = R + 384.0f;
             if (TURFX_LT(d2, rin * rin)) G->near_ = 1;
             else if (TURFX_LT(rout * rout, d2)) G->near_ = 0;
-        } else {
-            G->near_ = 0;
         }
         if (g_cfg_fx_water >= 2) var = cube ? want_var : TURFX_WVAR_A;   /* no cube: A, never the sky alone */
-        if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA || G->near_) copy = 1;
+        if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA || (warp && G->near_)) copy = 1;
     }
     /* A and the warp sample the scene copy: one per eye, shared with the heat warp (which may have staged it with a
      * narrower extent: the water widens it to the whole width, the heat draws sample the same texture). */
@@ -483,7 +542,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     }
     for (g = 0; g < s_fxw_ngroup && s_fxw_draw_n < FXW_DRAW_MAX; g++) {
         FxwGroup *G = &s_fxw_group[g];
-        const int cube = G->probe >= 0 && s_fxw_probe[G->probe].cube;
+        const int cube = s_fxw_pproxy[G->pool].cube != 0;
         const int fine = G->near_;
         TurokFxWreflDraw *e;
         TurokFxWaterDraw *w;
@@ -519,29 +578,23 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         memset(e, 0, sizeof *e);
         e->w = w;
         e->var = g_cfg_fx_water >= 2 ? (cube ? want_var : TURFX_WVAR_A) : 0;
-        if (cube) {
-            const FxwProbe *p = &s_fxw_probe[G->probe];
-            memcpy(e->box, p->box, sizeof e->box);
-            e->plane[1] = p->top;
-            if (e->var == TURFX_WVAR_C || e->var == TURFX_WVAR_CA) {
-                e->cube = p->cube;
-                e->cap[0] = p->cap[0]; e->cap[1] = p->cap[1]; e->cap[2] = p->cap[2]; e->cap[3] = 1.0f;
+        /* the pool's unified proxy (fxw_pool_proxy_build): every group of the pool runs its rays to the same box and
+         * top and samples the same cube from the same capture point — the reflected field is continuous across the
+         * cell boundaries between the groups (per-probe boxes and captures pinched there) */
+        {   const FxwPoolProxy *pp = &s_fxw_pproxy[G->pool];
+            memcpy(e->box, pp->box, sizeof e->box);
+            e->plane[1] = pp->top;
+            if (cube && (e->var == TURFX_WVAR_C || e->var == TURFX_WVAR_CA)) {
+                e->cube = pp->cube;
+                e->cap[0] = pp->cap[0]; e->cap[1] = pp->cap[1]; e->cap[2] = pp->cap[2]; e->cap[3] = 1.0f;
             }
-        } else {
-            const FxwPool *p = &s_fxw_pool[G->pool];
-            float top;
-            memcpy(e->box, p->box, sizeof e->box);
-            top = 0.5f * (TURFX_LT(p->box[2] - p->box[0], p->box[3] - p->box[1]) ? p->box[3] - p->box[1] : p->box[2] - p->box[0]);
-            if (TURFX_LT(top, FXW_TOP_MIN)) top = FXW_TOP_MIN;
-            if (TURFX_LT(FXW_TOP_MAX, top)) top = FXW_TOP_MAX;
-            e->plane[1] = h + top;
         }
         e->plane[0] = h;
         e->plane[2] = FXW_RIPPLE_AMP;
         e->plane[3] = phase;
         /* the surface (fx_water_warp, near cells only): the wobble, the reflection kind under it, glints */
         {   const float kf = 1.0f / (FXW_WARP_FADE * (TURFX_LT(1.0f, R) ? R : 1.0f));
-            e->warp[0] = nf ? FXW_WARP_AMP : 0.0f;
+            e->warp[0] = (warp && nf) ? FXW_WARP_AMP : 0.0f;   /* the fine grid alone (warp off) must not wobble */
             e->wfade[0] = R * kf; e->wfade[1] = kf; e->wfade[2] = R; e->wfade[3] = 0.0f; }
         e->warp[1] = g_cfg_fx_water >= 2 ? 2.0f : (float) g_cfg_fx_water;
 #if defined(PLATFORM_3DS)
@@ -552,14 +605,14 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         e->warp[3] = phase;
         e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
         e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
-        if (!e->var && !nf) continue;              /* fx_water 0/1 + warp: a far cell has nothing to draw */
+        if (!e->var && !(warp && nf)) continue;    /* fx_water 0/1 + warp: a cell the warp does not reach has nothing */
         memset(&m, 0, sizeof m);
         m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
         m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;   /* the reflection over the water, the framebuffer alpha kept */
         m.key.flags   = TGFX_MF_WREFL;
         if (e->cube) m.key.flags |= TGFX_MF_WR_CUBE;
         if (e->var == TURFX_WVAR_A || e->var == TURFX_WVAR_CA) m.key.flags |= TGFX_MF_WR_A;
-        if (nf) m.key.flags |= TGFX_MF_WR_WARP;
+        if (warp && nf) m.key.flags |= TGFX_MF_WR_WARP;
         m.tex = f->sky_valid ? f->sky_tex : TGFX_NULL;
         /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the group's centre (the GL
          * program fogs per vertex; the PICA's fog factor rides the alpha lane, so one fade per group) */

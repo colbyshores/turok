@@ -104,6 +104,7 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_inv_init",
         # the water reflection's per-level cube load and its tessellation (first sight of a water mesh)
         "fxw_pools_read", "fxw_probes_load", "fxw_probes_release", "fxw_level_update", "fxw_group_build",
+        "fxw_pool_proxy_build",
         "fxw_groups_release", "fxw_face_want", "tgfx_fx_cube_create", "tgfx_fx_cube_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
