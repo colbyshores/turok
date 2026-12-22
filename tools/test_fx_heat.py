@@ -112,7 +112,7 @@ static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_rays_force, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
 int g_cfg_fx_grass;
 static void turok_fx_grass_end_frame(void) {}   /* the grass (09_fxgrass.inc) has its own fixture, test_fx_grass.py */
 /* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */

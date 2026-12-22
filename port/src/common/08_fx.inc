@@ -23,7 +23,6 @@ void turok_fx_sanitize(void)
 {
     g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, 0, 2);
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
-    g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 2);
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
@@ -31,23 +30,23 @@ void turok_fx_sanitize(void)
     g_cfg_fx_water_warp = turok_fx_clampi(g_cfg_fx_water_warp, 0, turok_fx_water_warp_max());
 }
 
-/* The presets, one row each: water, glow, rays, shadows, heat, sunlight, grass, water warp. Sunlight is a load-time
+/* The presets, one row each: water, glow, shadows, heat, sunlight, grass, water warp. Sunlight is a load-time
  * bake (seam 5): a preset that changes it shows from the next level load on, like the row itself; grass builds its
  * shell meshes as the cart decompresses sections, so it is complete from the next level load on too. Grass is off at
  * low (the low preset is the Old-3DS-safe set: grass adds a record per grass section and up to four shells of fill),
  * low at medium (2 shells, near), high at high (4 shells, the wider range, wind). Water is the sky plane (1) at medium
  * and the scene reflection (2, C+A) with the near-field warp (1) at high; the glints (warp 2) are PC-only and in no
  * preset. */
-#define TURFX_PRESET_COLS 8
+#define TURFX_PRESET_COLS 7
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
-    { 0, 0, 0, 0, 0, 0, 0, 0 },                    /* off */
-    { 0, 0, 0, 1, 1, 0, 0, 0 },                    /* low: sun shadows + heat patches */
-    { 1, 0, 1, 1, 2, 1, 1, 0 },                    /* medium: low + water + sun rays + heat curtains + sunlight low + grass low */
-    { 2, 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 2, 1 },   /* high: every effect at its top level (water: the scene + the warp) */
+    { 0, 0, 0, 0, 0, 0, 0 },                       /* off */
+    { 0, 0, 1, 1, 0, 0, 0 },                       /* low: sun shadows + heat patches */
+    { 1, 0, 1, 2, 1, 1, 0 },                       /* medium: low + water + heat curtains + sunlight low + grass low */
+    { 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 2, 1 },      /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)
 {
-    const int cur[TURFX_PRESET_COLS] = { g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows,
+    const int cur[TURFX_PRESET_COLS] = { g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows,
                                          g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_grass, g_cfg_fx_water_warp };
     int p, k;
     for (p = 0; p < 4; p++) {
@@ -61,12 +60,11 @@ void turok_fx_preset_apply(int p)
     if (p < TURFX_PRESET_OFF || p > TURFX_PRESET_HIGH) return;
     g_cfg_fx_water    = s_fx_preset_rows[p][0];
     g_cfg_fx_glow     = s_fx_preset_rows[p][1];
-    g_cfg_fx_rays     = s_fx_preset_rows[p][2];
-    g_cfg_fx_shadows  = s_fx_preset_rows[p][3];
-    g_cfg_fx_heat     = s_fx_preset_rows[p][4];
-    g_cfg_fx_sunlight = s_fx_preset_rows[p][5];
-    g_cfg_fx_grass    = s_fx_preset_rows[p][6];
-    g_cfg_fx_water_warp = s_fx_preset_rows[p][7];
+    g_cfg_fx_shadows  = s_fx_preset_rows[p][2];
+    g_cfg_fx_heat     = s_fx_preset_rows[p][3];
+    g_cfg_fx_sunlight = s_fx_preset_rows[p][4];
+    g_cfg_fx_grass    = s_fx_preset_rows[p][5];
+    g_cfg_fx_water_warp = s_fx_preset_rows[p][6];
 }
 int turok_fx_preset_next(void)
 {
@@ -425,18 +423,18 @@ static __attribute__((noinline)) float turok_fx_fog_at(const float p[3], float *
     return f * (1.0f / 255.0f);
 }
 
-static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st, int depth)
+static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st)
 {
     memset(m, 0, sizeof *m);
     m->key.combine = (uint16_t) TGFX_CC_MODULATERGBA;        /* texel * vertex colour, both pipes */
-    m->key.render  = (uint16_t) (depth ? TGFX_RM_FX_ADD : TGFX_RM_FX_ADD_NODEPTH);
+    m->key.render  = (uint16_t) TGFX_RM_FX_ADD;              /* additive, depth-tested: occlusion holds */
     m->key.flags   = TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T;
     m->prim[0] = m->prim[1] = m->prim[2] = m->prim[3] = 255;
     m->env[0] = m->env[1] = m->env[2] = m->env[3] = 255;
     m->tex_scale_s = m->tex_scale_t = 1.0f;
     *st = *tgfx_drawstate_get_frame();
     st->gf = 0; st->df = 0; st->cy2 = 0;
-    st->dt = (uint8_t) (depth ? 1 : 0); st->du = 0; st->dc = (uint8_t) (depth ? 1 : 0); st->dsp = 0;
+    st->dt = 1; st->du = 0; st->dc = 1; st->dsp = 0;
     st->zm = (uint8_t) TGFX_ZMODE_DEC;                       /* the decal pull: blobs lie on the floor */
 }
 
@@ -505,95 +503,6 @@ static __attribute__((noinline)) void turok_fx_build_glow(void)
     }
 }
 
-/* Sun streaks (fx_rays): a streak texture made once (white; alpha = per-sector streak strength times a
- * radial falloff, plus a soft core), drawn as a world-space billboard far along the sun direction, so it
- * sits where the game draws the sun and, in stereo, near infinity. Depth is not tested: the S12 probe's
- * opacity (one frame late, as on the N64) already fades it when the world covers the sun. The billboard
- * turns with the camera's yaw so the streaks do not swim. fx_rays 2 adds a wider layer turned the other way. */
-static TGfxTex s_fx_streak;
-static uint32_t turok_fx_hash8(uint32_t i) { return ((i * 2654435761u) >> 13) & 255u; }
-static __attribute__((noinline)) TGfxTex turok_fx_streak_tex(void)
-{
-    static uint8_t t[64 * 64 * 4];
-    const void *owner = s_cur_owner;
-    int x, y;
-    if (s_fx_streak != TGFX_NULL) return s_fx_streak;
-    for (y = 0; y < 64; y++)
-        for (x = 0; x < 64; x++) {
-            const float dx = ((float) x + 0.5f) * (1.0f / 32.0f) - 1.0f, dy = ((float) y + 0.5f) * (1.0f / 32.0f) - 1.0f;
-            const float r = sqrtf(dx * dx + dy * dy);
-            const float sec = (atan2f(dy, dx) + 3.14159265f) * (48.0f / 6.2831853f);   /* 48 streak sectors */
-            const int i0 = (int) sec;
-            const float fr = sec - (float) i0;
-            const float s0 = (float) turok_fx_hash8((uint32_t) (i0 % 48)) * (1.0f / 255.0f);
-            const float s1 = (float) turok_fx_hash8((uint32_t) ((i0 + 1) % 48)) * (1.0f / 255.0f);
-            const float sm = s0 + (s1 - s0) * fr * fr * (3.0f - 2.0f * fr);
-            float a = 0.0f;
-            uint8_t *p = &t[(y * 64 + x) * 4];
-            if (r < 1.0f) {
-                const float o = 1.0f - r, o2 = o * o, o3 = o2 * o;
-                const float in = r < 0.2f ? r * 5.0f : 1.0f;    /* streaks fade into a soft core */
-                a = sm * sm * sm * o2 * in + 0.45f * o3 * o3;
-                if (a > 1.0f) a = 1.0f;
-            }
-            p[0] = p[1] = p[2] = 255;
-            p[3] = (uint8_t) (a * 255.0f);
-        }
-    s_cur_owner = NULL;
-    s_fx_streak = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, t, 0x66785f7279733031ULL);
-    s_cur_owner = owner;
-    return s_fx_streak;
-}
-
-#define TURFX_RAYS_GAIN  0.50f
-#define TURFX_RAYS_SIZE  1.10f   /* billboard half-size in NDC heights */
-#define TURFX_RAYS_DIST  800.0f  /* world distance of the billboard along the sun direction */
-static unsigned s_fx_rays_drawn;
-static __attribute__((noinline)) void turok_fx_build_rays(void)
-{
-    const TurokFxFrame *f = &g_turok_fx;
-    const float *P = f->proj;
-    float c[3], w, cx, cy, sy, fade, h, k, yc, ys, m, opacity = f->sun_opacity, dir[3];
-    float a[3], b[3];
-    uint8_t col[4];
-    int q, visible = f->sun_visible;
-    for (q = 0; q < 3; q++) dir[q] = f->sun_dir[q];
-    if (g_cfg_fx_rays_force) {                                 /* the cost arm: centre of the view, opaque */
-        visible = 1; opacity = 1.0f;
-        for (q = 0; q < 3; q++) dir[q] = f->fwd[q];
-    }
-    if (!visible || !TURFX_LT(0.01f, opacity)) return;
-    for (q = 0; q < 3; q++) c[q] = f->eye[q] + dir[q] * TURFX_RAYS_DIST;
-    w = c[0] * P[3] + c[1] * P[7] + c[2] * P[11] + P[15];
-    if (TURFX_LE(w, 1.0f)) return;                             /* the sun is behind the camera */
-    cx = (c[0] * P[0] + c[1] * P[4] + c[2] * P[8] + P[12]) / w;
-    cy = (c[0] * P[1] + c[1] * P[5] + c[2] * P[9] + P[13]) / w;
-    m = fabsf(cx);
-    if (TURFX_LT(m, fabsf(cy))) m = fabsf(cy);
-    fade = (1.4f - m) * (1.0f / 0.6f);                          /* full inside the screen, gone 40% beyond it */
-    if (TURFX_LE(fade, 0.0f)) return;
-    if (TURFX_LT(1.0f, fade)) fade = 1.0f;
-    sy = sqrtf(P[1] * P[1] + P[5] * P[5] + P[9] * P[9]);
-    if (!TURFX_LT(0.0f, sy)) return;
-    /* the camera's yaw, without trig: the forward direction's ground projection */
-    yc = f->fwd[0]; ys = f->fwd[2];
-    m = sqrtf(yc * yc + ys * ys);
-    if (TURFX_LT(1.0e-4f, m)) { yc /= m; ys /= m; } else { yc = 1.0f; ys = 0.0f; }
-    h = TURFX_RAYS_SIZE * w / sy;
-    k = TURFX_RAYS_GAIN * opacity * fade;
-    for (q = 0; q < 3; q++) { a[q] = (f->right[q] * yc + f->up[q] * ys) * h; b[q] = (f->up[q] * yc - f->right[q] * ys) * h; }
-    col[0] = (uint8_t) turok_fx_f2i(255.0f * k); col[1] = (uint8_t) turok_fx_f2i(232.0f * k);   /* k <= 0.5 */
-    col[2] = (uint8_t) turok_fx_f2i(190.0f * k); col[3] = 255;
-    turok_fx_quad(c, a, b, col);
-    if (g_cfg_fx_rays >= 2) {                                  /* the wider layer, turned the other way */
-        const float h2 = 1.6f * h;
-        for (q = 0; q < 3; q++) { a[q] = (f->right[q] * yc - f->up[q] * ys) * h2; b[q] = (f->up[q] * yc + f->right[q] * ys) * h2; }
-        for (q = 0; q < 3; q++) col[q] = (uint8_t) (((unsigned) col[q] * 154u) >> 8);   /* x 0.6, integer */
-        turok_fx_quad(c, a, b, col);
-    }
-    s_fx_rays_drawn++;
-}
-
 static void turok_fx_heat_stage(void);   /* common/09_fxheat.inc: the scene copy + the heat warp draws */
 static void turok_fx_wrefl_stage(void);  /* common/09_fxwater.inc: the water's scene reflection */
 #if !defined(PLATFORM_3DS)
@@ -611,24 +520,15 @@ void turok_fx_stage_overlays(void)
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
     /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
     if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
-    if (!(g_cfg_fx_glow || g_cfg_fx_rays)) return;          /* every overlay toggle 0: nothing at all */
+    if (!g_cfg_fx_glow) return;                             /* the overlay toggle is off: nothing at all */
     turok_fx_view_now();
     s_fx_ovl_n = 0;
-    if (g_cfg_fx_glow && s_fx_src_n) {
+    if (s_fx_src_n) {
         turok_fx_sources_finish();
         turok_fx_build_glow();
         if (s_fx_ovl_n && turok_fx_dot_tex() != TGFX_NULL) {
-            turok_fx_overlay_material(&m, &st, 1);
+            turok_fx_overlay_material(&m, &st);
             m.tex = s_fx_dot;
-            turok_fx_stage_dyn_mp(s_fx_ovl, s_fx_ovl_n, &m, TGFX_PRIM_TRIS, &st, g_turok_fx.proj);
-        }
-    }
-    if (g_cfg_fx_rays) {
-        s_fx_ovl_n = 0;
-        turok_fx_build_rays();
-        if (s_fx_ovl_n && turok_fx_streak_tex() != TGFX_NULL) {
-            turok_fx_overlay_material(&m, &st, 0);
-            m.tex = s_fx_streak;
             turok_fx_stage_dyn_mp(s_fx_ovl, s_fx_ovl_n, &m, TGFX_PRIM_TRIS, &st, g_turok_fx.proj);
         }
     }
@@ -696,25 +596,25 @@ static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
 /* The device plan's activity counters: an effect arm whose cost reads zero must show it was active. One
  * line per 120 frames under `debug 1` while any effect is on (totals since the previous line). */
 extern int g_cfg_debug;
-static unsigned s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs, s_fxc_rays, s_fxc_shadows, s_fxc_src;
+static unsigned s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs, s_fxc_shadows, s_fxc_src;
 static void turok_fx_count_frame(void)
 {
     static unsigned water_seen;
     s_fxc_frames++;
     s_fxc_water += s_fx_water_drawn - water_seen; water_seen = s_fx_water_drawn;
-    s_fxc_halos += s_fx_halos; s_fxc_blobs += s_fx_blobs; s_fxc_rays += s_fx_rays_drawn;
+    s_fxc_halos += s_fx_halos; s_fxc_blobs += s_fx_blobs;
     s_fxc_shadows += s_fx_shadows_drawn; s_fxc_src += (unsigned) s_fx_src_n;
     if (s_fxc_frames >= 120) {
         char b[192];
-        snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u blobs=%u rays=%u shadows=%u sources=%u "
+        snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u blobs=%u shadows=%u sources=%u "
                  "(src seen=%u dropped=%u water refused=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
-                 s_fxc_rays, s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_water_refused);
+                 s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_water_refused);
 #if defined(PLATFORM_3DS)
         { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
 #else
         fprintf(stderr, "%s\n", b);
 #endif
-        s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_blobs = s_fxc_rays = s_fxc_shadows = s_fxc_src = 0;
+        s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_blobs = s_fxc_shadows = s_fxc_src = 0;
     }
 }
 #endif
@@ -725,7 +625,7 @@ static void turok_fx_water_level(int level);  /* common/09_fxwater.inc: 09_sunli
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
 #if TUROK_DEV
-    if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_rays | g_cfg_fx_shadows)) turok_fx_count_frame();
+    if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_shadows)) turok_fx_count_frame();
 #endif
     turok_fx_heat_end_frame();
     turok_fx_grass_end_frame();
@@ -739,7 +639,6 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
     s_fx_src_n = 0;
     s_fx_src_final = 0;
     s_fx_halos = s_fx_blobs = 0;
-    s_fx_rays_drawn = 0;
     s_fx_shadows_drawn = 0;
     s_fx_sh_ok = -1;
 }

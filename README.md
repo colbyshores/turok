@@ -53,7 +53,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
 - **Effects** submenu (options > effects on PC, options > display > effects on 3DS), all off by default:
   water reflection (sky, or the scene: see [Water reflections](#water-reflections)), water ripple, glow (halos /
-  halos and lights), sun rays, sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
+  halos and lights), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
   warp, ground detail (a fine grass layer over the grassy ground that dissolves into the distance), and a **preset**
   row (off / low / medium / high). Each row shows whether the GPU or the CPU pays for it.
 - **Map on the bottom screen** (3DS), see [Map](#map-3ds).
@@ -340,14 +340,13 @@ written there. A missing key takes the default below.
 | `fx_water` | `0` | `0` | 0 off, 1 sky, 2 scene | Water reflection ([details](#water-reflections)). GPU (2: one copy of the picture per eye, and `water_cubes.pak` if present). |
 | `fx_water_warp` | `0` | `0` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
 | `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 halos and lights | Glow around bright emitters. CPU (and some GPU fill). |
-| `fx_rays` | `0` | `0` | 0 off, 1 on, 2 high | Sun rays when the sun is in view. GPU (fill). |
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
 | `fx_sunlight` | `0` | `0` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | `0` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + water,
-rays 1, heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "scene" with the ripple
+heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "scene" with the ripple
 on) and shows "custom" when they match no preset.
 The effects costs are design estimates; the Old 3DS hardware measurements are pending.
 

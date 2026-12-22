@@ -201,7 +201,7 @@ def main():
     with open(cfg, "w") as f:   # the golden capture settings, every effect off, the N64 textures (no pack needed)
         for l in open(os.path.join(ROOT, "docs/gbi-free/golden/capture.cfg")):
             if not l.startswith(("fx_", "hdtex")): f.write(l)
-        f.write("hdtex 0\nfx_water 0\nfx_glow 0\nfx_rays 0\nfx_shadows 0\nfx_heat 0\n")
+        f.write("hdtex 0\nfx_water 0\nfx_glow 0\nfx_shadows 0\nfx_heat 0\n")
     warps = {}
     for l in open(os.path.join(ROOT, "tools/tex_census_warps.txt")):
         v = l.split()

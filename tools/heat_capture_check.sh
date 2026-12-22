@@ -34,7 +34,7 @@ shot() {  # shot <tag> <warp> <frame> <w> <h> <tier> [VAR=value ... | dev:key=va
 	local tag=$1 w=$2 f=$3 ww=$4 hh=$5 t=$6 a; shift 6
 	local envs=()
 	grep -v '^fx_\|^hdtex' docs/gbi-free/golden/capture.cfg > "$OUT/$tag.cfg"
-	printf 'hdtex 0\nfx_water 0\nfx_glow 0\nfx_rays 0\nfx_shadows 0\nfx_heat %s\n' "$t" >> "$OUT/$tag.cfg"
+	printf 'hdtex 0\nfx_water 0\nfx_glow 0\nfx_shadows 0\nfx_heat %s\n' "$t" >> "$OUT/$tag.cfg"
 	: > "$OUT/$tag.dev.cfg"
 	for a in "$@"; do
 		case "$a" in dev:*) a=${a#dev:}; printf '%s %s\n' "${a%%=*}" "${a#*=}" >> "$OUT/$tag.dev.cfg" ;; *) envs+=("$a") ;; esac

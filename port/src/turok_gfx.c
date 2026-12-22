@@ -309,7 +309,7 @@ static void perf_log_append(const char *line)
 /* The settings a perf.log line carries, so two runs can be compared setting by setting. */
 static void perf_settings(char *out, size_t len)
 {
-    extern int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat;
+    extern int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat;
     extern int g_cfg_fx_water_warp, g_cfg_fx_grass;
     extern int g_cfg_hdtex, g_cfg_framecap30, g_cfg_fog, g_cfg_widescreen;
     extern float g_cfg_drawdist;
@@ -321,10 +321,11 @@ static void perf_settings(char *out, size_t len)
     n3ds = s_n3ds;
     stereo = gfx3dsStereoActive();
 #endif
-    /* fx: water, glow, rays, shadows, sunlight, heat, then p = the water ripple (fx_water_warp) and d = ground
-     * detail (fx_ground), appended so a reader of the first six keeps working */
-    snprintf(out, len, "dd=%d.%d stereo=%d n3ds=%d fx=w%dg%dr%ds%dl%dh%dp%dd%d hd=%d cap30=%d fog=%d ws=%d",
-             dd10 / 10, dd10 % 10, stereo, n3ds, g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_rays, g_cfg_fx_shadows,
+    /* fx: water, glow, shadows, sunlight, heat, then p = the water ripple (fx_water_warp) and d = ground
+     * detail (fx_ground). The rays field (r) left with the sun streaks (2026-12-22): a perf.log line reads
+     * w g s l h p d from here on. */
+    snprintf(out, len, "dd=%d.%d stereo=%d n3ds=%d fx=w%dg%ds%dl%dh%dp%dd%d hd=%d cap30=%d fog=%d ws=%d",
+             dd10 / 10, dd10 % 10, stereo, n3ds, g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows,
              g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass, g_cfg_hdtex, g_cfg_framecap30,
              g_cfg_fog, g_cfg_widescreen);
 }

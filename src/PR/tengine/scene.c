@@ -2987,7 +2987,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 		CSun__StageCinemaProbe();	/* a cinema's sun probe, now that the world is drawn */
-		turok_fx_stage_overlays();	/* graphics effects: halos and sun streaks, before the weapon (turok_fx.h) */
+		turok_fx_stage_overlays();	/* graphics effects: glow halos and light pools, before the weapon (turok_fx.h) */
 #endif
 
 		// must draw self after particles because it
