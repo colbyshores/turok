@@ -59,6 +59,7 @@ PER_FRAME = {
     # the shared seams and the other effects (common/08_fx.inc)
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
     "turok_fx_build_glow": 1, "turok_fx_quad": 1, "turok_fx_fog_at": 1,
+    "turok_fx_halo_capture": 1, "turok_fx_build_halos": 1,
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
     "turok_fx_water_replay": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,

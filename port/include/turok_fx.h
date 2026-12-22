@@ -185,6 +185,13 @@ typedef struct {
 } TurokFxSource;
 #define TURFX_SRC_MAX 24
 int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, nearest first */
+/* The glow's particle classification (the particle draw asks this while fx_glow is on and ORs the answer into
+ * the material's key flags, like turok_fx_heat_particle does for heat). Blood never glows: the answer is
+ * TGFX_MF_NOGLOW for a blood effect (PARTICLE_BEHAVIOR_BLOODEFFECT) or a blood particle type (parttype.h —
+ * red AND green, the green option is as bright as a flame to the colour test), 0 for everything else. The
+ * gather skips a tagged draw (no source, no halo, no light pool) and the stage strips the tag, so no backend
+ * ever sees it. Flames, torches and energy are NOT excluded. */
+uint32_t turok_fx_glow_particle(uint32_t effect_flags, int particle_type);
 
 /* ---- seam 4: the overlay point (game hook after CFxSystem__Draw) ---- */
 void turok_fx_stage_overlays(void);
