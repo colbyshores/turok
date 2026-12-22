@@ -257,6 +257,12 @@ enum {
      * the source gather and cleared there before the record is stored: no backend ever sees it (like HEATSRC).
      * Blood must never light up a room, even the bright green option (owner ruling 2026-12-22). */
     TGFX_MF_NOGLOW     = 1u << 25,
+    /* A KNOWN emitter by particle identity (turok_fx.h seam 3: the torch / pillar-torch / fire-niche / brazier /
+     * lava-lick types the heat table already census-proved). Set by the game's particle draw only while fx_glow
+     * is on, read by the source gather (it glows whatever the sprite's colour pair — a white-hot or blue-white
+     * flame fails the colour test but is still a flame), cleared there before the record is stored: no backend
+     * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
+    TGFX_MF_GLOWFORCE  = 1u << 26,
 };
 
 typedef struct {

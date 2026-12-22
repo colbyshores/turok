@@ -60,6 +60,7 @@ PER_FRAME = {
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
     "turok_fx_build_glow": 1, "turok_fx_quad": 1, "turok_fx_fog_at": 1,
     "turok_fx_halo_capture": 1, "turok_fx_build_halos": 1, "turok_fx_halo_mask": 1,
+    "fxgb_bright": 1, "fx_census_note": 1,
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
     "turok_fx_water_replay": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
@@ -95,7 +96,7 @@ PER_TEXTURE = {
     "turokRgba5551To8888": 1, "turokIa16To8888": 1, "turokScale5to8": 1, "turokSwap16": 1,
     "turokTxidcBucket": 1, "turokTxidcLookup": 1, "turokTxidcStore": 1, "turokTxidcUnlink": 1,
     # the halo mask cache (common/08_fx.inc seam 3b): once per texture decode, integer-only
-    "turok_fx_tex_created": 1, "fxgm_needs_mask": 1,
+    "turok_fx_tex_created": 1, "fxgm_needs_mask": 1, "fxgb_note": 1,
 }
 # The pack reader thread (common/08_hdtex.inc): off the main thread, listed for review, not judged.
 READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_bits", "hd_slot_take"]

@@ -3150,8 +3150,8 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			if (g_cfg_fx_heat && pThis->m_pEffect)	/* graphics effects: a heat-source particle (turok_fx.h seam 6) */
 				pmat.key.flags |= turok_fx_heat_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet,
 														 (int) pThis->ah.ih.m_nObjType, &pThis->ah.m_vVelocity.x);
-			if (g_cfg_fx_glow && pThis->m_pEffect)	/* graphics effects: blood never glows (turok_fx.h seam 3) */
-				pmat.key.flags |= turok_fx_glow_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->ah.ih.m_nObjType);
+			if (g_cfg_fx_glow && pThis->m_pEffect)	/* graphics effects: blood never glows, known emitters always do (turok_fx.h seam 3) */
+				pmat.key.flags |= turok_fx_glow_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet, (int) pThis->ah.ih.m_nObjType);
 			pmat.tex         = g_turok_native_tex;
 			pmat.prim[0] = pThis->m_WhiteColor[0];
 			pmat.prim[1] = pThis->m_WhiteColor[1];

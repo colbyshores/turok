@@ -244,9 +244,31 @@ enum { FXG_PT_BLOOD = 9, FXG_PT_GREENBLOOD = 48,
        FXG_PT_KT_FATAL_BLOOD = 78, FXG_PT_KT_FATAL_GBLOOD = 79,
        FXG_PT_PLAYER_IMPACT_BLOOD = 304 };
 #define FXG_BLOOD_EFFECT_FLAG (1u << 25)     /* parttype.h PARTICLE_BEHAVIOR_BLOODEFFECT */
-uint32_t turok_fx_glow_particle(uint32_t fl, int type)
+/* The known emitters by identity: the same census turok_fx_heat_particle proved (09_fxheat.inc) — the player's
+ * torches (131; 285 wall/floor, 286 PILLAR — the owner's stone-pillar torches), the fire niches, braziers and
+ * burning shrines (181/182/190/191/193/297, set 919), and the lava-lick effect pair (flags 0x4000/0x1004000 on
+ * texture set 946). These glow whatever their sprite's colour pair draws: the pillar flames in the owner's photo
+ * are bright WHITE, and a white or blue-white pair fails the saturation test that catches orange fire — but a
+ * torch is a torch. Blood is checked FIRST: a blood effect carrying the flag never reaches this list. */
+enum { FXG_PT_TORCH = 131, FXG_PT_TORCH_WALL = 285, FXG_PT_TORCH_PILLAR = 286,
+       FXG_PT_NICHE1 = 181, FXG_PT_NICHE2 = 182, FXG_PT_BRAZIER1 = 190, FXG_PT_BRAZIER2 = 191,
+       FXG_PT_SHRINE = 193, FXG_PT_BRAZIER3 = 297 };
+#define FXG_LAVA_LICK_FLAG_A 0x4000u
+#define FXG_LAVA_LICK_FLAG_B 0x1004000u
+#define FXG_LAVA_LICK_SET    946
+uint32_t turok_fx_glow_particle(uint32_t fl, int ts, int type)
 {
     if (fl & FXG_BLOOD_EFFECT_FLAG) return TGFX_MF_NOGLOW;
+    switch (type) {
+    case FXG_PT_TORCH: case FXG_PT_TORCH_WALL: case FXG_PT_TORCH_PILLAR:
+    case FXG_PT_NICHE1: case FXG_PT_NICHE2: case FXG_PT_BRAZIER1: case FXG_PT_BRAZIER2:
+    case FXG_PT_SHRINE: case FXG_PT_BRAZIER3:
+        return TGFX_MF_GLOWFORCE;
+    default:
+        break;
+    }
+    if ((fl == FXG_LAVA_LICK_FLAG_A || fl == FXG_LAVA_LICK_FLAG_B) && ts == FXG_LAVA_LICK_SET)
+        return TGFX_MF_GLOWFORCE;
     switch (type) {
     case FXG_PT_BLOOD: case FXG_PT_GREENBLOOD:
     case FXG_PT_SPURT_BLOOD: case FXG_PT_GUSH_BLOOD: case FXG_PT_FOUNTAIN_BLOOD: case FXG_PT_ARTERIAL_BLOOD:
@@ -263,56 +285,145 @@ uint32_t turok_fx_glow_particle(uint32_t fl, int type)
     }
 }
 
-/* 1 = an emissive particle; its source colour in rgb (a quarter PRIM, three quarters ENV). */
+static int fxgm_lum(const uint8_t *p);   /* forward: the mask cache's luminance, defined with seam 3b */
+
+/* ---- seam 3c: the texture brightness census (DECALRGBA sprites have no colour in the material) ----
+ * A CI4_RGBA / CI8_RGBA particle draws through DECALRGBA_PRIMALPHA with ENV white: the sprite's colour is in
+ * the texture, invisible to the material. The census is made once per texture decode (the same cold hook as
+ * the halo mask cache, seam 3b) for every particle-sized texture: the three channel maxima and the count of
+ * bright texels. A sprite with a bright core (>= 1/16 of its texels at luminance >= 192, every channel
+ * reaching >= 160) is a flame/energy sprite; a dark or dim-warm one (debris, wet smoke) is not. The tint is
+ * the channel maxima: a white flame tints white, a blue-white one blue. Integer only (9c R2/R11: the 1/16
+ * test is a shift). Entries are keyed by content hash and swept with the mask cache when the source dies. */
+#define FXGB_MAX     32                              /* signatures at once (particle sprites of one level) */
+#define FXGB_TEXELS  4096                            /* particle sprites only (every retail texture is <= 64x64) */
+#define FXGB_BRIGHT_LUM 192
+#define FXGB_TINT_MIN   160
+typedef struct {
+    uint64_t hash;                                   /* the SOURCE texture's content hash (0 = free entry) */
+    TGfxTex  src;                                    /* the handle it was made for (swept when it dies) */
+    uint8_t  tint[3];                                /* the channel maxima */
+    uint16_t nbright;                                /* texels with luminance >= FXGB_BRIGHT_LUM */
+    uint16_t n;                                      /* texels counted */
+} FxgBright;
+static FxgBright s_fxgb[FXGB_MAX];
+
+static void fxgb_note(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64_t hash)
+{
+    FxgBright *e = NULL;
+    int i, n, slot;
+    if (!tex || !rgba || hash == 0 || w <= 0 || h <= 0) return;
+    n = w * h;
+    if (n > FXGB_TEXELS) return;                     /* particle sprites only */
+    for (i = 0; i < FXGB_MAX; i++) {
+        if (s_fxgb[i].hash == hash) return;          /* the same content again */
+        if (!s_fxgb[i].hash && !e) e = &s_fxgb[i];
+        else if (s_fxgb[i].hash && !(tgfx_tex_alive(s_fxgb[i].src) && tgfx_tex_hash(s_fxgb[i].src) == s_fxgb[i].hash))
+            memset(&s_fxgb[i], 0, sizeof s_fxgb[i]), e = e ? e : &s_fxgb[i];   /* dead: reuse */
+    }
+    if (!e) { for (slot = 0; slot < FXGB_MAX; slot++) if (!s_fxgb[slot].hash) { e = &s_fxgb[slot]; break; } }
+    if (!e) return;                                  /* census full: the sprite simply classifies by material */
+    memset(e, 0, sizeof *e);
+    for (i = 0; i < n; i++) {
+        const uint8_t *p = rgba + (size_t) i * 4;
+        if (p[0] > e->tint[0]) e->tint[0] = p[0];
+        if (p[1] > e->tint[1]) e->tint[1] = p[1];
+        if (p[2] > e->tint[2]) e->tint[2] = p[2];
+        if (fxgm_lum(p) >= FXGB_BRIGHT_LUM) e->nbright++;
+    }
+    e->hash = hash; e->src = tex; e->n = (uint16_t) n;
+}
+
+/* The DECALRGBA classification: 1 when the sprite's own pixels are a bright core; its tint copy is the
+ * channel maxima. Per particle draw (gather), integer only, a <= 32-entry scan keyed by the texture hash. */
+static __attribute__((noinline)) int fxgb_bright(TGfxTex tex, uint8_t rgb[3])
+{
+    const uint64_t hash = tgfx_tex_hash(tex);
+    int i;
+    if (!hash) return 0;
+    for (i = 0; i < FXGB_MAX; i++) {
+        const FxgBright *e = &s_fxgb[i];
+        if (e->hash != hash) continue;
+        if (!(tgfx_tex_alive(e->src) && tgfx_tex_hash(e->src) == hash)) return 0;   /* died: not classified */
+        if (e->tint[0] < FXGB_TINT_MIN || e->tint[1] < FXGB_TINT_MIN || e->tint[2] < FXGB_TINT_MIN) return 0;
+        if ((int) e->nbright * 16 < (int) e->n) return 0;                           /* < 1/16 bright texels */
+        rgb[0] = e->tint[0]; rgb[1] = e->tint[1]; rgb[2] = e->tint[2];
+        return 1;
+    }
+    return 0;
+}
+
+/* The particle draw's own render-mode decisions (particle.c CParticle__Draw): every mode a billboard can reach
+ * — ZB_CLD_SURF (PARTICLE_BEHAVIOR_ZBUFFER), CLD_SURF (without it), ZB_XLU_DECAL (ground intersection),
+ * PCL_SURF_BLEND (PARTICLE_BEHAVIOR_SPARKLE), the TEX_EDGE pair (pen-and-ink cheats), and XLU_SURF (the fx
+ * system's translucent surface). World/opaque modes are NOT in the mask: a glow classification must never
+ * fire on world geometry. */
+#define FXG_RM_GLOWABLE ((1u << TGFX_RM_ZB_CLD_SURF) | (1u << TGFX_RM_CLD_SURF) | (1u << TGFX_RM_ZB_XLU_DECAL) \
+                       | (1u << TGFX_RM_PCL_SURF_BLEND) | (1u << TGFX_RM_TEX_EDGE) | (1u << TGFX_RM_TEX_EDGE_NODEPTH) \
+                       | (1u << TGFX_RM_XLU_SURF))
+
+/* The emissive classes (owner 2026-12-22: the classification was too narrow — pillar flames drew no halo):
+ *  * CI4_IA sprites (PSEUDOCOLOR_PRIMALPHA): the colour runs ENV (texel 0) -> PRIM (texel 1).
+ *      - saturated flame: mx >= 160 and mx - mn >= 96 (the measured torch pair PRIM 255,255,255 over
+ *        ENV 247,203,0). Fire, plasma, energy.
+ *      - white-hot / pale / blue-white: mn >= 192 and mx >= 224 — every channel bright. The owner's pillar
+ *        flames are bright white and fail the saturation test (a white pair has no range), yet they must
+ *        glow. The measured smoke/dust/debris pairs (173,173,156 / 140,139,113 / 215,210,174 / 114,114,86)
+ *        all have their darkest channel at 174 or below: warm grey is not white-hot.
+ *  * CI4_RGBA / CI8_RGBA sprites (DECALRGBA_PRIMALPHA): ENV is white — the colour is IN the texture, so the
+ *    material alone cannot classify it. The texture's brightness census (seam 3b, made once per decode)
+ *    decides: a sprite with a bright core glows, tinted by its own channel maxima.
+ * A faded particle (PRIM a < 24) never glows. The source colour rgb is a quarter PRIM, three quarters ENV
+ * for the IA pair (the flame's body colour); for a decal sprite it is the texture census' tint. */
+enum { FXG_PASS_SATURATED = 1, FXG_PASS_WHITE = 2, FXG_PASS_DECAL = 3, FXG_PASS_FORCE = 4 };
 static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
 {
     int mx, mn, k;
-    if (m->key.render != TGFX_RM_ZB_CLD_SURF || m->key.combine != TGFX_CC_PSEUDOCOLOR_PRIMALPHA) return 0;
+    if (!(((uint32_t) 1 << m->key.render) & FXG_RM_GLOWABLE)) return 0;
     if (m->prim[3] < 24) return 0;                            /* a particle that has faded out */
+    if (m->key.combine == TGFX_CC_DECALRGBA_PRIMALPHA)
+        return fxgb_bright(m->tex, rgb) ? FXG_PASS_DECAL : 0;
+    if (m->key.combine != TGFX_CC_PSEUDOCOLOR_PRIMALPHA) return 0;
     mx = mn = m->env[0];
     for (k = 1; k < 3; k++) { if (m->env[k] > mx) mx = m->env[k]; if (m->env[k] < mn) mn = m->env[k]; }
-    if (mx < 160 || mx - mn < 96) return 0;                   /* dim, or grey: smoke, dust, debris */
+    if (!(mx >= 160 && mx - mn >= 96) && !(mn >= 192 && mx >= 224)) return 0;
     for (k = 0; k < 3; k++) rgb[k] = (uint8_t) (((int) m->prim[k] + 3 * (int) m->env[k]) >> 2);
-    return 1;
+    return (mx - mn >= 96) ? FXG_PASS_SATURATED : FXG_PASS_WHITE;
 }
 
-/* The shaped halo of one glowing sprite (owner ruling 2026-12-22: the halo is the sprite's own silhouette
- * enlarged and feathered, additive through the sprite's alpha mask — never a radial blob). Captured at the
- * gather, the one place the sprite's own vertices, texture and texcoord mapping are in hand: the halo draws
- * the same sprite frame, so an animated flame gets an animated halo. World-space (the modelview applied),
- * capped and nearest-first like the sources; the sprite's own alpha (PRIM a) rides along as `fade`, so a
- * particle that fades out fades its halo with it. The halo is per SPRITE; the source list is per merged
- * emitter — one torch is one source but a halo per flame particle. */
+/* The shaped halo of one glowing EMITTER (owner ruling 2026-12-22, twice: the halo is the sprite's own
+ * silhouette enlarged and feathered, additive through the sprite's alpha mask — never a radial blob; and
+ * after the pillar report: the halo is per EMITTER, not per sprite). A torch is many flame particles; the
+ * old per-sprite capture let one close torch fill all 24 slots and starve every other pillar in view —
+ * halos appeared and vanished with the camera angle (owner: "not showing up at all angles around the
+ * pillar ... a class of bug", halo dropped=11629). The representative is the emitter's largest
+ * alpha-weighted particle of THIS frame (score = r2 * fade), so the halo follows the animation and the
+ * flicker, and it moves with the source through the finish sort and the source cap's eviction: every
+ * gathered emitter gets a halo, fairly, at every angle. The sprite's own wrap/mirror bits ride along:
+ * particle.c binds the sprite G_TX_WRAP|G_TX_MIRROR and folds the mirror into the UVs (multU doubles
+ * under PARTICLE_BEHAVIOR_MIRRORWIDTH, so raw UVs run 0..2) — a halo that clamps where the sprite
+ * mirrors samples the clamped edge instead of the folded sprite: wrong silhouette, missing halo. */
 typedef struct {
     TGfxVtxDyn v[6];              /* the sprite's own quad, world space, raw UVs kept */
     float   c[3];                 /* world centre */
     float   r2;                   /* squared world radius (the gather's, modelview scale applied) */
-    float   dist2;                /* squared distance to the eye (the draw order and the cap's eviction key) */
+    float   dist2;                /* squared distance to the eye (kept for the fog/placement checks) */
     float   fade;                 /* the sprite's own alpha, 0..1 (PRIM a / 255) */
+    float   score;                /* r2 * fade: the representative is the largest alpha-weighted particle */
     TGfxTex tex;                  /* the sprite's own texture (its animated frame) */
     float   ts, tt, tq, tu;       /* the sprite's tex_scale / tex_q: the silhouette matches the sprite */
     uint8_t rgb[3];               /* the emitter colour (the emissive pair, as gathered) */
+    uint32_t wrap;                /* the source's CLAMP/MIRROR bits: the silhouette folds exactly like the sprite */
+    int      valid;               /* this source slot has a glow representative */
 } TurokFxHalo;
-#define TURFX_HALO_MAX 24
-static TurokFxHalo  s_fx_halo[TURFX_HALO_MAX];
-static int          s_fx_halo_n;
-static unsigned     s_fx_halo_dropped;      /* overflow attempts since boot (the [fx] log line) */
-static __attribute__((noinline)) void turok_fx_halo_capture(const TGfxVtxDyn *v, const float *M,
+static TurokFxHalo  s_fx_halo[TURFX_SRC_MAX];   /* one representative per merged emitter, SAME index as s_fx_src */
+static unsigned     s_fx_halo_trimmed;          /* glow emitters whose halo hit the area floor (the [fx] log) */
+static __attribute__((noinline)) void turok_fx_halo_capture(TurokFxHalo *h, const TGfxVtxDyn *v, const float *M,
                                                             const TGfxMaterial *mat, const float w[3],
                                                             float r2, const uint8_t rgb[3])
 {
     const float ex = w[0] - g_turok_fx.eye[0], ey = w[1] - g_turok_fx.eye[1], ez = w[2] - g_turok_fx.eye[2];
-    const float d2 = ex * ex + ey * ey + ez * ez;
-    TurokFxHalo *h;
-    int i, far_i = 0;
-    if (s_fx_halo_n < TURFX_HALO_MAX) {
-        h = &s_fx_halo[s_fx_halo_n++];
-    } else {                                                        /* full: replace the farthest if this is nearer */
-        for (i = 1; i < TURFX_HALO_MAX; i++) if (TURFX_LT(s_fx_halo[far_i].dist2, s_fx_halo[i].dist2)) far_i = i;
-        s_fx_halo_dropped++;
-        if (TURFX_LE(s_fx_halo[far_i].dist2, d2)) return;
-        h = &s_fx_halo[far_i];
-    }
+    int i;
     for (i = 0; i < 6; i++) {
         const TGfxVtxDyn *p = &v[i];
         TGfxVtxDyn *o = &h->v[i];
@@ -322,12 +433,15 @@ static __attribute__((noinline)) void turok_fx_halo_capture(const TGfxVtxDyn *v,
         o->u = p->u; o->v = p->v;                                   /* raw UVs: the same sprite frame is sampled */
     }
     h->c[0] = w[0]; h->c[1] = w[1]; h->c[2] = w[2];
-    h->r2 = r2; h->dist2 = d2;
+    h->r2 = r2; h->dist2 = ex * ex + ey * ey + ez * ez;
     h->fade = (float) mat->prim[3] * (1.0f / 255.0f);
+    h->score = r2 * h->fade;
     h->tex = mat->tex;
     h->ts = mat->tex_scale_s; h->tt = mat->tex_scale_t;
     h->tq = mat->tex_q_s; h->tu = mat->tex_q_t;
     h->rgb[0] = rgb[0]; h->rgb[1] = rgb[1]; h->rgb[2] = rgb[2];
+    h->wrap = mat->key.flags & (TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T);
+    h->valid = 1;
 }
 
 /* ---- seam 3b: the halo mask cache (sprites whose shape is in RGB, not in alpha) ----
@@ -369,6 +483,7 @@ static unsigned s_fxgm_dropped;     /* useful textures refused for want of a slo
 static unsigned s_fxgm_uploads;     /* mask textures uploaded (the [fx] log's masks=) */
 static uint8_t  s_fxgm_rgba[FXGM_TEXELS * 4];   /* the upload scratch: cold path, main thread, not re-entered */
 
+/* (fxgm_lum is defined with the mask cache below; fxgb_note uses it through the forward declaration above) */
 static int fxgm_lum(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
 
 /* The entry of a source content hash, or NULL. */
@@ -408,6 +523,7 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
         FxgMask *x = &s_fxgm[i];
         if (x->hash && !(tgfx_tex_alive(x->src) && tgfx_tex_hash(x->src) == x->hash)) fxgm_drop(x);
     }
+    fxgb_note(tex, w, h, rgba, content_hash);   /* the DECALRGBA brightness census (seam 3c) */
     n = w * h;
     if (n > FXGM_TEXELS) return;              /* particle sprites only */
     if (fxgm_find(content_hash)) return;      /* the same content again: the bits would be identical */
@@ -464,6 +580,54 @@ static __attribute__((noinline)) void turok_fx_inv_init(void)
     }
 }
 
+/* ---- seam 3d: the rejection census (debug builds, `debug 1` only) ----
+ * The pillar report asked for evidence, not guesses: which material signatures the classification rejects in
+ * a real scene. Every staged particle draw that the glow pass sees and does NOT classify (and is not a tagged
+ * blood draw) is folded into a small signature table — render mode, combine mode, quantized PRIM/ENV, the
+ * texture hash — counted, and each distinct signature is logged once in the [fx] debug stream. The accepted
+ * classes are counted too (saturated / white-hot / decal-bright / forced), so a scene's glow census reads:
+ * N flames passed as X, smoke/dust rejected as Y, unknown signatures Z. Integer only (it runs inside the
+ * gather when debug is on); compiled out entirely unless TUROK_DEV. */
+#if TUROK_DEV
+#define FXCEN_MAX 12
+extern int g_cfg_debug;
+typedef struct {
+    uint32_t sig;
+    uint64_t texhash;
+    unsigned n;
+    uint16_t render, combine;
+    uint8_t  env[3], prim[4], logged;
+} FxCen;
+static FxCen    s_fxcen[FXCEN_MAX];
+static unsigned s_fxg_pass[5];                    /* indexed by FXG_PASS_* */
+static __attribute__((noinline)) void fx_census_note(const TGfxMaterial *m)
+{
+    uint32_t sig = (uint32_t) m->key.render * 16777619u + (uint32_t) m->key.combine * 2246822519u;
+    int i, free_i = -1;
+    sig ^= (uint32_t) (m->env[0] >> 2) * 65537u + (uint32_t) (m->env[1] >> 2) * 4099u + (uint32_t) (m->env[2] >> 2) * 257u;
+    sig ^= (uint32_t) (m->prim[0] >> 3) * 330241u + (uint32_t) (m->prim[1] >> 3) * 4111u
+         + (uint32_t) (m->prim[2] >> 3) * 53u + (uint32_t) m->prim[3];
+    for (i = 0; i < FXCEN_MAX; i++) {
+        if (s_fxcen[i].n && s_fxcen[i].sig == sig) { s_fxcen[i].n++; return; }
+        if (!s_fxcen[i].n && free_i < 0) free_i = i;
+    }
+    if (free_i < 0) return;                       /* table full: the signature is simply not shown */
+    {
+        FxCen *c = &s_fxcen[free_i];
+        c->sig = sig; c->n = 1; c->logged = 0;
+        c->render = m->key.render; c->combine = m->key.combine;
+        c->texhash = tgfx_tex_hash(m->tex);
+        for (i = 0; i < 3; i++) { c->env[i] = m->env[i]; c->prim[i] = m->prim[i]; }
+        c->prim[3] = m->prim[3];
+    }
+}
+#define FXG_CENSUS(m)   do { if (g_cfg_debug) fx_census_note(m); } while (0)
+#define FXG_PASS(c)     do { s_fxg_pass[c]++; } while (0)
+#else
+#define FXG_CENSUS(m)   do { } while (0)
+#define FXG_PASS(c)     do { } while (0)
+#endif
+
 /* Called for every staged dynamic draw while fx_glow or fx_heat is on. A particle is one textured quad (6
  * vertices), drawn through the modelview on top of the native stack. Its kinds: GLOW|LIGHT for an emissive
  * colour pair (fx_glow), HEAT for a particle the game tagged from the heat table (fx_heat). Sources merge only
@@ -475,7 +639,8 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     const float *M;
     float c[3], w[3], r2 = 0.0f, sc2, d2;
     uint8_t rgb[3], kinds = 0;
-    int i, j, far_i;
+    TurokFxHalo cand;
+    int i, j, far_i, has_cand;
     if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat) return;
     if (!s_fx_inv32[2]) turok_fx_inv_init();
     if (g_cfg_fx_heat && (mat->key.flags & TGFX_MF_HEATSRC)) {
@@ -484,8 +649,21 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
               : (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_HEAT | TURFX_SRC_LAVA : TURFX_SRC_HEAT;
         rgb[0] = mat->prim[0]; rgb[1] = mat->prim[1]; rgb[2] = mat->prim[2];
     }
-    if (g_cfg_fx_glow && !(mat->key.flags & TGFX_MF_NOGLOW) && turok_fx_emissive(mat, rgb))
-        kinds |= TURFX_SRC_GLOW | TURFX_SRC_LIGHT;
+    if (g_cfg_fx_glow && !(mat->key.flags & TGFX_MF_NOGLOW)) {
+        int cls = 0;
+        if (mat->key.flags & TGFX_MF_GLOWFORCE) {
+            /* a known emitter (torch / pillar torch / niche / brazier / lava lick): it glows whatever the
+             * sprite pair draws — white-hot and decal-sprite flames fail the colour test but are flames */
+            if (mat->prim[3] >= 24) {
+                for (i = 0; i < 3; i++) rgb[i] = (uint8_t) (((int) mat->prim[i] + 3 * (int) mat->env[i]) >> 2);
+                cls = FXG_PASS_FORCE;
+            }
+        } else {
+            cls = turok_fx_emissive(mat, rgb);
+        }
+        if (cls) { kinds |= TURFX_SRC_GLOW | TURFX_SRC_LIGHT; FXG_PASS(cls); }
+        else FXG_CENSUS(mat);                                     /* the evidence the pillar report asked for */
+    }
     if (!kinds) return;
     s_fx_src_seen++;
     turok_fx_view_now();
@@ -500,7 +678,8 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     sc2 = M[0] * M[0] + M[1] * M[1] + M[2] * M[2];            /* the modelview's scale, squared */
     r2 *= sc2;
     for (i = 0; i < 3; i++) w[i] = c[0] * M[0 * 4 + i] + c[1] * M[1 * 4 + i] + c[2] * M[2 * 4 + i] + M[3 * 4 + i];
-    if (kinds & TURFX_SRC_GLOW) turok_fx_halo_capture(v, M, mat, w, r2, rgb);   /* the glow's own silhouette */
+    /* the glow's own silhouette, as the representative CANDIDATE for the emitter this particle belongs to */
+    has_cand = (kinds & TURFX_SRC_GLOW) ? (turok_fx_halo_capture(&cand, v, M, mat, w, r2, rgb), 1) : 0;
     /* merge into a source within twice the larger radius: one torch is many flame particles (a shot merges only
      * with shots: a burst is one trail, and a flame never takes a shot's velocity) */
     for (j = 0; j < s_fx_src_n; j++) {
@@ -520,6 +699,9 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
             if (TURFX_LT(s_fx_src_p2[j], r2)) s_fx_src_p2[j] = r2;
             s->kinds |= kinds;
             s->n++;
+            /* the emitter's halo is its largest alpha-weighted particle (the representative follows the
+             * animation and the flicker; the halo moves with the source, never starves a whole emitter) */
+            if (has_cand && (!s_fx_halo[j].valid || TURFX_LT(s_fx_halo[j].score, cand.score))) s_fx_halo[j] = cand;
             return;
         }
     }
@@ -541,6 +723,8 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     s_fx_src[j].kinds = kinds;
     s_fx_src[j].n = 1;
     s_fx_src[j].dist2 = d2;
+    if (has_cand) s_fx_halo[j] = cand;                            /* a new emitter takes its representative */
+    else s_fx_halo[j].valid = 0;                                  /* an evicted slot never keeps a stale halo */
     if (kinds & TURFX_SRC_SHOT) memcpy(s_fx_src[j].vel, s_fx_shot_vel, sizeof s_fx_src[j].vel);
     else memset(s_fx_src[j].vel, 0, sizeof s_fx_src[j].vel);
 }
@@ -560,8 +744,13 @@ static __attribute__((noinline)) void turok_fx_sources_finish(void)
     }
     for (i = 1; i < s_fx_src_n; i++) {
         TurokFxSource t = s_fx_src[i];
-        for (j = i; j > 0 && TURFX_LT(t.dist2, s_fx_src[j - 1].dist2); j--) s_fx_src[j] = s_fx_src[j - 1];
+        TurokFxHalo th = s_fx_halo[i];                 /* the halo travels with its emitter */
+        for (j = i; j > 0 && TURFX_LT(t.dist2, s_fx_src[j - 1].dist2); j--) {
+            s_fx_src[j] = s_fx_src[j - 1];
+            s_fx_halo[j] = s_fx_halo[j - 1];
+        }
         s_fx_src[j] = t;
+        s_fx_halo[j] = th;
     }
     s_fx_src_final = 1;
 }
@@ -662,19 +851,25 @@ static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st)
 #define TURFX_BLOB_MAX     8
 #define TURFX_BLOB_GAIN    0.35f
 static unsigned s_fx_halos, s_fx_blobs;   /* drawn this frame (the device plan's activity counters) */
-/* The shaped halos (owner ruling 2026-12-22: a halo is the glowing sprite's own silhouette slightly enlarged,
- * additive through the sprite's alpha mask with a feathered edge — never a radial blob). Each captured sprite
- * becomes ONE additive draw of two enlarged copies of itself: a tight bright rim (K_IN) under a wider soft
- * stroke (K_OUT) — two alpha-masked strokes give the feathered falloff the dot's gradient used to fake. The
- * copies are coplanar with the sprite and depth-tested DEC (the sprite drew there: equal passes), so occlusion
- * by walls holds without a camera pull. The area budget (NDC, nearest first) keeps a torch-lined corridor from
- * flooding the screen: a far halo trims its ENLARGEMENT first (the sprite itself always draws full size — only
- * the halo excess is trimmed), then stops. Fog and the sprite's own fade scale the gain; the gain stays under
- * 1 so the tinted vertex colour cannot wrap. */
+/* The shaped halos (owner ruling 2026-12-22, twice: a halo is the glowing sprite's own silhouette slightly
+ * enlarged, additive through the sprite's alpha mask with a feathered edge — never a radial blob; and after
+ * the pillar report: ONE halo per EMITTER — the representative sprite of the merged source, so a close torch
+ * can no longer fill the cap with its own particles and starve every other pillar in view, which was the
+ * angle-dependent class of bug). Each glowing source becomes ONE additive draw of two enlarged copies of its
+ * representative: a tight bright rim (K_IN) under a wider soft stroke (K_OUT) — two alpha-masked strokes give
+ * the feathered falloff the dot's gradient used to fake. The copies are coplanar with the sprite and
+ * depth-tested DEC (the sprite drew there: equal passes), so occlusion by walls holds without a camera pull.
+ * The halo samples with the SOURCE's wrap/mirror bits (particle.c folds G_TX_MIRROR into the raw UVs, which
+ * then run 0..2 under MIRRORWIDTH: clamping where the sprite mirrors reads the edge texels and the silhouette
+ * is wrong or empty). The area budget (NDC, nearest first) keeps a torch-lined corridor from flooding the
+ * screen: a far halo trims its ENLARGEMENT first (the sprite itself always draws full size — only the halo
+ * excess is trimmed) down to a floor — an emitter is never starved whole. Fog and the sprite's own fade
+ * scale the gain; the gain stays under 1 so the tinted vertex colour cannot wrap. */
 #define TURFX_HALO_K_IN     1.15f     /* the tight rim: a quarter of the sprite over its own size */
 #define TURFX_HALO_K_OUT    1.45f     /* the wider soft stroke around it */
 #define TURFX_HALO_GAIN_IN  0.55f
 #define TURFX_HALO_GAIN_OUT 0.22f
+#define TURFX_HALO_TRIM_MIN 0.25f     /* the budget's floor: an emitter is trimmed to a thin rim, never dropped */
 static __attribute__((noinline)) void turok_fx_build_halos(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
@@ -683,32 +878,35 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
     TGfxMaterial m;
     TGfxDrawState st;
     float area = 0.0f;
-    int i, j, L, k;
-    if (!s_fx_halo_n) return;
-    for (i = 1; i < s_fx_halo_n; i++) {              /* nearest first (insertion sort, at most TURFX_HALO_MAX) */
-        TurokFxHalo t = s_fx_halo[i];
-        for (j = i; j > 0 && TURFX_LT(t.dist2, s_fx_halo[j - 1].dist2); j--) s_fx_halo[j] = s_fx_halo[j - 1];
-        s_fx_halo[j] = t;
-    }
+    int i, L, k;
+    if (!s_fx_src_n) return;
+    /* the sources are already nearest-first (turok_fx_sources_finish sorted them and moved the halos with them) */
     turok_fx_overlay_material(&m, &st);
-    for (i = 0; i < s_fx_halo_n; i++) {
+    for (i = 0; i < s_fx_src_n; i++) {
+        const TurokFxSource *src = &s_fx_src[i];
         const TurokFxHalo *h = &s_fx_halo[i];
         TGfxVtxDyn q[12];
         float w, fog, r, a, trim, gain;
+        if (!(src->kinds & TURFX_SRC_GLOW) || !h->valid) continue;
         fog = turok_fx_fog_at(h->c, &w);
         if (TURFX_LE(w, 1.0f) || TURFX_LT(0.97f, fog)) continue;   /* behind the eye, or fogged out */
         r = sqrtf(h->r2) * TURFX_HALO_K_OUT * sx / w;              /* the outer stroke's NDC half-width */
         if (TURFX_LT(r, 0.0075f)) continue;                        /* under ~1.5 px on the 400-wide panel */
         a = 3.14159265f * r * r;
         trim = 1.0f;
-        if (TURFX_LT(TURFX_HALO_AREA, area + a)) {                 /* nearest first: the far ones shrink, then stop */
+        if (TURFX_LT(TURFX_HALO_AREA, area + a)) {                 /* nearest first: the far ones shrink ... */
             const float left = TURFX_HALO_AREA - area;
-            if (TURFX_LE(left, 0.0f)) break;
-            trim = left / a;                                       /* trim the enlargement, not the sprite */
-            a = left;
+            if (TURFX_LE(left, 0.0f)) { trim = TURFX_HALO_TRIM_MIN; s_fx_halo_trimmed++; }
+            else {
+                trim = left / a;                                   /* trim the enlargement, not the sprite */
+                if (TURFX_LT(trim, TURFX_HALO_TRIM_MIN)) { trim = TURFX_HALO_TRIM_MIN; s_fx_halo_trimmed++; }
+                a = left;
+            }
         }
         area += a;
         gain = (1.0f - fog) * h->fade;
+        m.key.flags = h->wrap;                                     /* the source's wrap/mirror: UVs folded to
+                                                                    * 0..2 by MIRRORWIDTH must NOT clamp here */
         m.tex = h->tex;                                            /* the sprite's own frame, its own mapping */
         { TGfxTex mk = turok_fx_halo_mask(h->tex);                 /* the RGB-shape sprites (stars, sparkles) */
           if (mk != TGFX_NULL) m.tex = mk; }                       /* draw through their union mask (seam 3b) */
@@ -875,13 +1073,36 @@ static void turok_fx_count_frame(void)
     s_fxc_shadows += s_fx_shadows_drawn; s_fxc_src += (unsigned) s_fx_src_n;
     if (s_fxc_frames >= 120) {
         char b[256];
+        int ci;
         snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u blobs=%u shadows=%u sources=%u "
-                 "(src seen=%u dropped=%u halo dropped=%u mask dropped=%u masks=%u water refused=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
-                 s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_halo_dropped, s_fxgm_dropped, s_fxgm_uploads, s_fx_water_refused);
+                 "(src seen=%u dropped=%u halo trimmed=%u mask dropped=%u masks=%u water refused=%u "
+                 "glow sat=%u white=%u decal=%u force=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
+                 s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_halo_trimmed, s_fxgm_dropped, s_fxgm_uploads, s_fx_water_refused,
+                 s_fxg_pass[FXG_PASS_SATURATED], s_fxg_pass[FXG_PASS_WHITE], s_fxg_pass[FXG_PASS_DECAL], s_fxg_pass[FXG_PASS_FORCE]);
 #if defined(PLATFORM_3DS)
         { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
+        /* the rejection census (seam 3d): each distinct rejected signature once */
+        for (ci = 0; ci < FXCEN_MAX; ci++) {
+            FxCen *c = &s_fxcen[ci];
+            if (!c->n || c->logged) continue;
+            c->logged = 1;
+            snprintf(b, sizeof b, "[fx] rej rm=%u cc=%u env=%u,%u,%u prim=%u,%u,%u a=%u tex=%08x%08x n=%u",
+                     c->render, c->combine, c->env[0], c->env[1], c->env[2],
+                     c->prim[0], c->prim[1], c->prim[2], c->prim[3],
+                     (unsigned) (c->texhash >> 32), (unsigned) c->texhash, c->n);
+            plat3dsBootLog(b);
+        }
 #else
         fprintf(stderr, "%s\n", b);
+        for (ci = 0; ci < FXCEN_MAX; ci++) {
+            FxCen *c = &s_fxcen[ci];
+            if (!c->n || c->logged) continue;
+            c->logged = 1;
+            fprintf(stderr, "[fx] rej rm=%u cc=%u env=%u,%u,%u prim=%u,%u,%u a=%u tex=%08x%08x n=%u\n",
+                    c->render, c->combine, c->env[0], c->env[1], c->env[2],
+                    c->prim[0], c->prim[1], c->prim[2], c->prim[3],
+                    (unsigned) (c->texhash >> 32), (unsigned) c->texhash, c->n);
+        }
 #endif
         s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_blobs = s_fxc_shadows = s_fxc_src = 0;
     }
@@ -905,9 +1126,9 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
     g_turok_fx_water_cur = NULL;
     s_fx_water_n = 0;
     s_fx_water_cursor = 0;
+    {   int i; for (i = 0; i < s_fx_src_n; i++) s_fx_halo[i].valid = 0; }   /* representatives die with their sources */
     s_fx_src_n = 0;
     s_fx_src_final = 0;
-    s_fx_halo_n = 0;
     s_fx_halos = s_fx_blobs = 0;
     s_fx_shadows_drawn = 0;
     s_fx_sh_ok = -1;

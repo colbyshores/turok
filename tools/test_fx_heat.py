@@ -65,7 +65,7 @@ ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/g
    "each backend realises the copy once (GL, PICA)")
 ok("if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY)" in stage, "the replay dispatches the op by kind")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT)" in stage, "the heat side table is reached only for a flagged record")
-ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA \| TGFX_MF_HEATSHOT \| TGFX_MF_NOGLOW\)", stage) is not None,
+ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA \| TGFX_MF_HEATSHOT \| TGFX_MF_NOGLOW \| TGFX_MF_GLOWFORCE\)", stage) is not None,
    "the particle tags are stripped before the record is stored (no backend sees them)")
 ok("turok_fx_heat" not in stage.replace("turok_fx_heat_replay", "").replace("g_turok_fx_heat_cur", ""), "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
 ok("if (g_cfg_fx_glow || g_cfg_fx_heat) turok_fx_gather(" in stage, "the source gather runs only for glow or heat")

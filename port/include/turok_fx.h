@@ -188,10 +188,13 @@ int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, neares
 /* The glow's particle classification (the particle draw asks this while fx_glow is on and ORs the answer into
  * the material's key flags, like turok_fx_heat_particle does for heat). Blood never glows: the answer is
  * TGFX_MF_NOGLOW for a blood effect (PARTICLE_BEHAVIOR_BLOODEFFECT) or a blood particle type (parttype.h —
- * red AND green, the green option is as bright as a flame to the colour test), 0 for everything else. The
- * gather skips a tagged draw (no source, no halo, no light pool) and the stage strips the tag, so no backend
- * ever sees it. Flames, torches and energy are NOT excluded. */
-uint32_t turok_fx_glow_particle(uint32_t effect_flags, int particle_type);
+ * red AND green, the green option is as bright as a flame to the colour test). Known emitters answer
+ * TGFX_MF_GLOWFORCE: the torch / pillar-torch / fire-niche / brazier types and the lava-lick effect pair, the
+ * same identity census turok_fx_heat_particle proved — their flames glow whatever the sprite's colour pair
+ * (a white-hot or blue-white flame fails the colour test but is still a flame; owner 2026-12-22). Everything
+ * else answers 0 and is classified by the material (turok_fx_emissive). The gather skips a NOGLOW draw (no
+ * source, no halo, no light pool) and the stage strips both tags, so no backend ever sees them. */
+uint32_t turok_fx_glow_particle(uint32_t effect_flags, int texture_set, int particle_type);
 
 /* ---- seam 3b: the halo mask cache (textload.c, once per texture decode -- cold) ----
  * The shaped halo masks by the sprite's own alpha (MODULATERGBA). That is right for the graded-alpha
