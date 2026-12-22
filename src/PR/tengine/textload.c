@@ -687,6 +687,12 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	g_tgfx_tex_evictable = 1;	/* CTextureLoader__LoadTexture re-creates on every use */
 	g_turok_native_tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
 
+	/* fx_glow halo masks (turok_fx.h seam 3b): the decoded RGBA8 is the only place the CPU texels
+	 * exist; the FX layer caches the union halo mask max(alpha, luminance) for the sprites whose
+	 * shape is in RGB, not alpha (empty-alpha stars/sparkles). Cold: once per texture decode, and
+	 * it retains none of the texels it is handed. */
+	turok_fx_tex_created(g_turok_native_tex, w, h, (const uint8_t *) rgba, hash);
+
 	if (rgba != (BYTE*) s_turokDecodeTexels) free(rgba);
 	CIndexedSet__Destruct(&isPalettes);
 	CIndexedSet__Destruct(&isBitmaps);

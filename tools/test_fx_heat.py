@@ -150,6 +150,11 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
   (void)m;(void)st;(void)mp; memcpy(s_mesh_prim, mat->prim, 3); s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
 static int s_tex_made;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; s_tex_made++; return 7; }
+
+/* the seam 3b mask cache is empty in this fixture (no decode happened): hash 0 finds no entry */
+uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
+int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
+void tgfx_tex_release(TGfxTex t) { (void)t; }
 static int s_mesh_live, s_mesh_made, s_mesh_verts; static TGfxMesh s_mesh_next = 100;
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hsh) {
   int i; (void)idx;(void)ni;(void)hsh; s_mesh_live++; s_mesh_made++; s_mesh_verts += nv;

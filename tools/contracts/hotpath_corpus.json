@@ -1420,6 +1420,33 @@
    "source": "feat/updater tengine.c per-frame hook (merged in feat/graphics-all 2026-12-18, third merge)",
    "status": "conditional",
    "branch": "feat/updater"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_halo_mask",
+   "scope": "body",
+   "why": "glow halos: the union-mask lookup per halo, per frame (upload is cold, first use)",
+   "source": "fix/3ds-fx-pass2 tools/check_fx_arm_ops.sh PER_FRAME list",
+   "status": "active",
+   "branch": "fix/3ds-fx-pass2"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "turok_fx_tex_created",
+   "scope": "body",
+   "why": "glow halos: the union-mask derivation once per texture decode (seam 3b)",
+   "source": "fix/3ds-fx-pass2 tools/check_fx_arm_ops.sh PER_TEXTURE list",
+   "status": "active",
+   "branch": "fix/3ds-fx-pass2"
+  },
+  {
+   "file": "port/src/common/08_fx.inc",
+   "symbol": "fxgm_needs_mask",
+   "scope": "body",
+   "why": "glow halos: the shape test inside the per-decode mask derivation",
+   "source": "fix/3ds-fx-pass2 tools/check_fx_arm_ops.sh PER_TEXTURE list",
+   "status": "active",
+   "branch": "fix/3ds-fx-pass2"
   }
  ],
  "cold_always": [

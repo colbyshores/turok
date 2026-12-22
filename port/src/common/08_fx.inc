@@ -330,6 +330,127 @@ static __attribute__((noinline)) void turok_fx_halo_capture(const TGfxVtxDyn *v,
     h->rgb[0] = rgb[0]; h->rgb[1] = rgb[1]; h->rgb[2] = rgb[2];
 }
 
+/* ---- seam 3b: the halo mask cache (sprites whose shape is in RGB, not in alpha) ----
+ * The shaped halo masks by the sprite's own alpha (MODULATERGBA). That is right for the graded-alpha
+ * flames and wrong for the star/sparkle sprites: the boss-death sparkles (the +3 halo draws of the
+ * warp 3490 cinecam capture, CAPF 1400) are 64x64 CI4_IA frames whose IA16 palette carries the
+ * shape in the INTENSITY and leaves alpha a weak core (measured on the decoded bytes: alpha max 204,
+ * mean 13/255, and NOT ONE texel with alpha more than 24 over its luminance -- alpha is a strict
+ * subset of the RGB shape, and the RGB background is black: lmin == 0). Masking those halos by alpha
+ * multiplied the star by ~0: the ON/OFF capture diff was pure black while the [fx] log counted the
+ * draws. The union mask max(alpha, luminance) is the sprite's shape for those (soft, never a
+ * rectangle -- the shape itself has soft edges on black), and it equals alpha for the graded-alpha
+ * flames (their |a - lum| <= 24 everywhere), so a flame's soft alpha silhouette is untouched -- and
+ * it keeps the existing path: no mask texture, no look change, the published flame captures hold.
+ *
+ * The mask is derived at texture creation -- the one place the CPU texels exist (the backends keep
+ * only the GPU image): textload.c hands every decoded texture here (cold: once per unique content).
+ * A texture whose RGB adds shape beyond alpha (frac(lum > a + 24) > 1/20 -- the star frames measure
+ * 0.24, every graded-alpha sprite measured measures 0.000) gets its mask bytes cached, one byte per
+ * texel (<= 4 KB); the GPU texture (white, the mask in alpha: MODULATERGBA then multiplies the tint
+ * by the mask on the alpha pipe and by 1 on RGB) is uploaded lazily at the first halo that needs it
+ * and pinned to this cache (owner NULL, like the dot). Entries are keyed by the source's content
+ * hash and swept when the source dies -- a level reset releases its textures with their cart block,
+ * and the next level's first texture decode sweeps the dead entries. No per-frame work, no
+ * allocation on the halo path (the upload scratch is static). */
+#define FXGM_MAX     24                              /* masked textures at once (each <= 4 KB of bits) */
+#define FXGM_MARGIN  24                              /* |a - lum| within this is the same shape (9 % of 255) */
+#define FXGM_TEXELS  4096                            /* particle sprites only (every retail texture is <= 64x64) */
+#define FXGM_HASH_SALT 0x66785f6d61736b31ULL        /* "fx_mask1": the mask's hash, distinct from its source's */
+typedef struct {
+    uint64_t hash;                  /* the SOURCE texture's content hash (0 = free entry) */
+    TGfxTex  src;                   /* the handle it was made for */
+    TGfxTex  mask;                  /* the uploaded mask texture (TGFX_NULL until first use) */
+    uint8_t *bits;                  /* w*h bytes: max(alpha, luminance) */
+    uint16_t w, h;
+} FxgMask;
+static FxgMask  s_fxgm[FXGM_MAX];
+static unsigned s_fxgm_dropped;     /* useful textures refused for want of a slot (the [fx] log) */
+static unsigned s_fxgm_uploads;     /* mask textures uploaded (the [fx] log's masks=) */
+static uint8_t  s_fxgm_rgba[FXGM_TEXELS * 4];   /* the upload scratch: cold path, main thread, not re-entered */
+
+static int fxgm_lum(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
+
+/* The entry of a source content hash, or NULL. */
+static FxgMask *fxgm_find(uint64_t hash)
+{
+    int i;
+    for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash == hash) return &s_fxgm[i];
+    return NULL;
+}
+
+/* Retire an entry whose source outlived it (the level-reset path: textures die with their cart block). */
+static void fxgm_drop(FxgMask *e)
+{
+    if (e->mask != TGFX_NULL) tgfx_tex_release(e->mask);
+    free(e->bits);
+    memset(e, 0, sizeof *e);
+}
+
+/* 1 when the decoded image carries shape in RGB that its alpha does not cover. Integer only
+ * (9c R2/R3/R11: no float compare, no runtime divide -- the 5 % test is a multiply). */
+static int fxgm_needs_mask(const uint8_t *rgba, int n)
+{
+    int i, over = 0;
+    for (i = 0; i < n; i++) {
+        const uint8_t *p = rgba + (size_t) i * 4;
+        if (fxgm_lum(p) > (int) p[3] + FXGM_MARGIN) over++;
+    }
+    return over * 20 > n;           /* > 5 % of the texels (the star frames: 24 %; flames: 0 %) */
+}
+
+void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64_t content_hash)
+{
+    FxgMask *e;
+    int i, n, slot;
+    if (!tex || !rgba || content_hash == 0 || w <= 0 || h <= 0) return;
+    for (i = 0; i < FXGM_MAX; i++) {          /* sweep: a level reset died its textures */
+        FxgMask *x = &s_fxgm[i];
+        if (x->hash && !(tgfx_tex_alive(x->src) && tgfx_tex_hash(x->src) == x->hash)) fxgm_drop(x);
+    }
+    n = w * h;
+    if (n > FXGM_TEXELS) return;              /* particle sprites only */
+    if (fxgm_find(content_hash)) return;      /* the same content again: the bits would be identical */
+    if (!fxgm_needs_mask(rgba, n)) return;    /* alpha already carries the shape (the flames) */
+    for (slot = 0; slot < FXGM_MAX; slot++) if (!s_fxgm[slot].hash) break;
+    if (slot == FXGM_MAX) { s_fxgm_dropped++; return; }
+    e = &s_fxgm[slot];
+    e->bits = (uint8_t *) malloc((size_t) n);
+    if (!e->bits) return;
+    for (i = 0; i < n; i++) {
+        const uint8_t *p = rgba + (size_t) i * 4;
+        int l = fxgm_lum(p);
+        e->bits[i] = (uint8_t) (l > (int) p[3] ? l : p[3]);   /* the union mask: max(alpha, luminance) */
+    }
+    e->hash = content_hash; e->src = tex; e->mask = TGFX_NULL;
+    e->w = (uint16_t) w; e->h = (uint16_t) h;
+}
+
+/* The halo mask texture of a source texture, or TGFX_NULL when the source's own alpha already shapes
+ * the halo (then the halo keeps drawing the sprite itself). Cold on first use, a handle read after. */
+static __attribute__((noinline)) TGfxTex turok_fx_halo_mask(TGfxTex src)
+{
+    uint64_t hash = tgfx_tex_hash(src);
+    FxgMask *e = hash ? fxgm_find(hash) : NULL;
+    const void *owner;
+    int i, n;
+    if (!e) return TGFX_NULL;
+    if (!(tgfx_tex_alive(e->src) && tgfx_tex_hash(e->src) == e->hash)) { fxgm_drop(e); return TGFX_NULL; }
+    if (e->mask == TGFX_NULL || !tgfx_tex_alive(e->mask)) {
+        n = (int) e->w * (int) e->h;
+        for (i = 0; i < n; i++) {               /* white with the mask in alpha */
+            uint8_t *p = &s_fxgm_rgba[(size_t) i * 4];
+            p[0] = p[1] = p[2] = 255; p[3] = e->bits[i];
+        }
+        owner = s_cur_owner;
+        s_cur_owner = NULL;                     /* pinned to this cache, owned by no block (like the dot) */
+        e->mask = tgfx_tex_create(e->w, e->h, TGFX_TF_RGBA32, s_fxgm_rgba, e->hash ^ FXGM_HASH_SALT);
+        s_cur_owner = owner;
+        if (e->mask != TGFX_NULL) s_fxgm_uploads++;
+    }
+    return e->mask;
+}
+
 /* 1/n (float) and ceil(2^32/n) for n = 2..255, made once: the gather's running means divide by a table.
  * floor(x * ceil(2^32/n) / 2^32) == x / n exactly for x < 2^16 (x * n < 2^32), which the colour sums are. */
 static float    s_fx_inv[256];
@@ -589,6 +710,8 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
         area += a;
         gain = (1.0f - fog) * h->fade;
         m.tex = h->tex;                                            /* the sprite's own frame, its own mapping */
+        { TGfxTex mk = turok_fx_halo_mask(h->tex);                 /* the RGB-shape sprites (stars, sparkles) */
+          if (mk != TGFX_NULL) m.tex = mk; }                       /* draw through their union mask (seam 3b) */
         m.tex_scale_s = h->ts; m.tex_scale_t = h->tt;
         m.tex_q_s = h->tq; m.tex_q_t = h->tu;
         for (L = 0; L < 2; L++) {                                  /* outer stroke first, the rim on top of it */
@@ -751,10 +874,10 @@ static void turok_fx_count_frame(void)
     s_fxc_halos += s_fx_halos; s_fxc_blobs += s_fx_blobs;
     s_fxc_shadows += s_fx_shadows_drawn; s_fxc_src += (unsigned) s_fx_src_n;
     if (s_fxc_frames >= 120) {
-        char b[192];
+        char b[256];
         snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u blobs=%u shadows=%u sources=%u "
-                 "(src seen=%u dropped=%u halo dropped=%u water refused=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
-                 s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_halo_dropped, s_fx_water_refused);
+                 "(src seen=%u dropped=%u halo dropped=%u mask dropped=%u masks=%u water refused=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
+                 s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_halo_dropped, s_fxgm_dropped, s_fxgm_uploads, s_fx_water_refused);
 #if defined(PLATFORM_3DS)
         { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
 #else

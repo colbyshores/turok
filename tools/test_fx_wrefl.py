@@ -70,6 +70,11 @@ void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = s_eye[0]; f->eye[1] = s_e
   f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.25f; f->sun_dir[1] = 1; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; return 7; }
+
+/* the seam 3b mask cache is empty in this fixture (no decode happened): hash 0 finds no entry */
+uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
+int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
+void tgfx_tex_release(TGfxTex t) { (void)t; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }   /* no pack */
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,

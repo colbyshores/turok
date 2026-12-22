@@ -193,6 +193,19 @@ int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, neares
  * ever sees it. Flames, torches and energy are NOT excluded. */
 uint32_t turok_fx_glow_particle(uint32_t effect_flags, int particle_type);
 
+/* ---- seam 3b: the halo mask cache (textload.c, once per texture decode -- cold) ----
+ * The shaped halo masks by the sprite's own alpha (MODULATERGBA). That is right for the graded-alpha
+ * flames and wrong for the star/sparkle sprites: CI4_IA frames whose IA16 palette carries the shape
+ * in the intensity and leaves alpha a weak core would multiply their halo by ~0 (measured on the
+ * boss-death sparkles: alpha mean 13/255, no texel with alpha over its luminance). The union mask
+ * max(alpha, luminance) is the shape for those and equals alpha for the flames, so the FX layer
+ * caches it for the textures whose RGB carries shape the alpha does not cover (frac(lum > a + 24) >
+ * 5 %; the flames measure 0 % and keep the alpha path, no look change). The bits are derived here --
+ * the only place the CPU texels exist (the backends keep only the GPU image) -- keyed by the content
+ * hash, capped, swept when the source texture dies (a level reset releases its textures with their
+ * cart block). The GPU mask texture is uploaded lazily at the first halo that needs it. */
+void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64_t content_hash);
+
 /* ---- seam 4: the overlay point (game hook after CFxSystem__Draw) ---- */
 void turok_fx_stage_overlays(void);
 

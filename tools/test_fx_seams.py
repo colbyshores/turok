@@ -82,6 +82,11 @@ static int s_staged;
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp) { (void)v;(void)mat;(void)prim;(void)st;(void)mp; s_staged += nv; return 1; }
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; return 7; }
+
+/* the seam 3b mask cache is empty in this fixture (no decode happened): hash 0 finds no entry */
+uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
+int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
+void tgfx_tex_release(TGfxTex t) { (void)t; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 1; return 0.0f; }
 #include "%INC%"
 static int fail;
