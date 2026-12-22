@@ -154,7 +154,7 @@ typedef struct {
      * the discard so `tgfx_c3d_hw_selftest` can assert it is on EVERY blended plan. */
     int zero_cov;
     int water;   /* the water reflection stage is in this plan (c3d_fx_plan_water); 0 for every other plan */
-    int blend_keep_a;   /* the alpha pipe blends ZERO, ONE: the framebuffer's alpha is kept (TGFX_RM_FX_BLEND) */
+    int blend_keep_a;   /* the alpha pipe blends ZERO, ONE: the framebuffer's alpha is kept (the FX modes) */
 } C3dMatPlan;
 
 /* One TEV stage from one N64 cycle: c[4] = {a,b,c,d} raw selectors, `alpha` picks the classifier.
@@ -584,8 +584,9 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
             p->blend = 0; p->depth_write = 0; p->at_en = 1; at_ref_019 = 1; break;
         case TGFX_RM_NOOP: case TGFX_RM_VISCVG:
             p->blend = 0; p->depth_write = 0; break;
-        case TGFX_RM_FX_ADD: case TGFX_RM_FX_ADD_NODEPTH:   /* effect overlays: additive, blend_dst below */
-            p->blend = 1; p->depth_write = 0; break;
+        case TGFX_RM_FX_ADD: case TGFX_RM_FX_ADD_NODEPTH:   /* effect overlays: additive, blend_dst below;
+            * the alpha pipe keeps the destination (additive light never writes alpha — see the GL twin) */
+            p->blend = 1; p->depth_write = 0; p->blend_keep_a = 1; break;
         case TGFX_RM_FX_BLEND:                              /* distortion overlay: the alpha pipe keeps dst */
             p->blend = 1; p->depth_write = 0; p->blend_keep_a = 1; break;
         default:
