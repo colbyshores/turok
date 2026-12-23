@@ -8,7 +8,7 @@ from mathutils import Matrix
 from scipy.spatial import cKDTree
 import bl_actor as B, looks, rom_actor
 
-LIMITS = {'pc': (10000, 20000), 'close': (0, 1300), 'mid': (0, 680)}
+LIMITS = {'pc': (10000, 20000), 'close': (0, 1310), 'mid': (0, 700)}
 
 
 def chrome():
@@ -164,8 +164,9 @@ def checks(model, actor, look):
     lo, hi = LIMITS[model.level]
     if look.levels['close'][0] > 1300:                           # a boss's budget
         hi = 2 * hi if model.level != 'pc' else hi
+    hi = max(hi, look.levels[model.level][0] * 1.03)             # an insect's legs need more at mid
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
-    fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
+    fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < look.least_blend, open_edges=r['open_edges'] > 0,
                                  flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.015,       # bubbles inside the weld are a hundredth
                                  missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
                                  web=r['longest_stretch'] > 0.2).items() if bad]

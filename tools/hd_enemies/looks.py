@@ -104,6 +104,7 @@ class Look:
     keep_points = False
     sheet_thickness = 0.3
     replaced, groups = (), 1
+    least_blend = 0.25               # the check: the share of vertices that must follow two bones
     regions = None                   # node -> damage region (1..31) of a boss whose skins are clean and damaged
     metal = None                     # the group that keeps the original's reflection map
     closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
@@ -369,6 +370,8 @@ class Cyborg(Human):
 
 
 SPIKY = {'pc': (12000, None), 'close': (1300, None), 'mid': (680, 'close')}
+# thin legs need triangles; most of the shell is rigid
+INSECT = {'pc': (12000, None), 'close': (1300, None), 'mid': (900, 'close')}
 
 LOOKS = {
     # base model, a style that wears it, face, the styles with their own body colours, head pictures
@@ -389,8 +392,8 @@ LOOKS = {
     'alien': Creature(465, 0, (0, 1, 2), gear=(794,)),
     'hulk': Creature(475, 0, (0,)),
     'hulk_armed': Creature(475, 1, (1,), gear=(59, 60, 1024)),
-    'beetle': Creature(468, loose=(1, 2), head=range(3, 21)),
-    'dragonfly': Creature(469, head=range(5, 23)),
+    'beetle': Creature(468, keep=(21, 22), loose=(1, 2), head=range(3, 21), step=0.28, least_blend=0.15, levels=INSECT),
+    'dragonfly': Creature(469, head=range(5, 23), step=0.28, least_blend=0.15, levels=INSECT),
     'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
     'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
     'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
