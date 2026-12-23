@@ -52,7 +52,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
 - **Baked N64 textures**: every cartridge texture pre-converted from your ROM to the GPU's formats
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
 - **Effects** submenu (options > effects on PC, options > display > effects on 3DS), all off by default:
-  water reflection (sky, or the scene: see [Water reflections](#water-reflections)), water ripple, glow (halos /
+  water reflection (sky, baked surroundings, or a live mirror: see [Water reflections](#water-reflections)), water ripple, glow (halos /
   wider softer halos), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
   warp, ground detail (a fine grass layer over the grassy ground that dissolves into the distance), and a **preset**
   row (off / low / medium / high). Each row shows whether the GPU or the CPU pays for it.
@@ -131,11 +131,12 @@ Then play:
 | 1 prerequisites | `tools/setup.py --for <target>` | stops and prints the fix |
 | 2 HD source | `tools/hd/fetch_iddqd.sh` finds and SHA-256-checks `iddqd.zip` | "N64 textures only", the build goes on |
 | 3 voice pack | `voicepack/voices.pak` from your ROM (`tools/release_voicepack.sh`, a few minutes: it builds a headless host binary to read the sound banks); the 3DS DSP plays sound from it | the 3DS mixes in software (slower on Old 3DS) |
-| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes), `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`), and `build_packs/grass_masks.pak` (the ground detail masks, about 2 minutes) | textures decode at run time / N64 textures only / ground detail without masks |
+| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes), `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`), `build_packs/grass_masks.pak` (the ground detail masks, about 2 minutes) and `build_packs/water_cubes.pak` (the baked water reflections for the PC, 128x128 faces, about an hour the first time) with `build_packs/water_cubes_3ds.pak` (the same cut to the 3DS's 64x64) | textures decode at run time / N64 textures only / ground detail without masks / the medium water setting reflects the sky |
 | 5 PC | `tools/build_port.sh` into `build_pc/`, with the packs and a link to the ROM beside it | |
 | 6 3DS | `make -f Makefile.3ds`, then `build_3ds/sdcard/3ds/turok/` with the `.3dsx`, ROM, voice pack and packs; or the CIA for `release` | |
 
-Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks),
+Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks), `WATERPACK=0` (no
+water cubes), `WATERPACK_TOP=256` (larger cube faces for high PC resolutions; the 3DS copy stays 64x64),
 `TUROK_HD_SRC=/path/iddqd.zip`, `PC_OUT=dir`,
 `JOBS=n`. Logs go to `build_logs/`.
 
@@ -225,6 +226,7 @@ carries the ROM and voice pack too.
 | `sdmc:/3ds/turok/n64_textures.pak` | baked N64 textures (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional; switch on in options > display) |
 | `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
+| `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water baked mirror**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
 
 The game itself writes, in the same folder:
 
@@ -246,13 +248,28 @@ options > effects (PC) / options > display > effects (3DS):
 
 | Row | Values |
 |---|---|
-| water reflection | **off**; **water reflects sky** (the scrolling sky plane); **water reflects scene** (the surroundings) |
+| water reflection | **off**; **water reflects sky** (the scrolling sky plane); **water baked mirror** (the surroundings from baked pictures, over the sky; medium cost); **water live mirror** (the surroundings drawn a second time; the most expensive) |
 | water ripple | **off**; **on** (the water surface wobbles near you); **glints** (PC only: sun sparkles) |
 
-**water reflects scene** is a real mirror: the scenery around the water is drawn a second time, as seen from under the
+**water live mirror** is a real mirror: the scenery around the water is drawn a second time, as seen from under the
 surface, into a small image that the water shows. Cliffs, trees and rocks stand where they should from every angle;
 enemies and effects are not mirrored, and where nothing is drawn the sky shows. One water level is mirrored at a time
 (the nearest); other pools in view reflect the sky.
+
+**water baked mirror** costs little more than the sky: cube maps of the surroundings, baked for every stretch of water, are
+laid over the sky reflection. A picture baked from one point cannot be right from everywhere, so it fades into the plain
+sky reflection where it would bend: near your feet, looking steeply down, close to a wall. It works on every pool in view.
+The cubes come from `water_cubes.pak`, which the build makes from **your ROM** with the PC renderer: `tools/build.sh` does
+it in stage 4 (or `tools/make_water_pack.sh <rom> <out.pak>` alone). It needs the PC prerequisites, the i386 EGL
+libraries, devkitPro's `tex3ds` and Python with numpy and Pillow, and takes about an hour the first time; it is kept until
+the ROM changes (`FORCE=1` rebuilds it). Without the pack this setting looks like **water reflects sky**. The pack is
+derived from your ROM: keep it for yourself, never commit or publish it.
+
+Where it goes: beside the PC binary (`build_pc/water_cubes.pak`, done by `tools/build.sh pc`); on the 3DS in
+`sdmc:/3ds/turok/water_cubes.pak` (done by `tools/build.sh 3ds`) or inside a release built with
+`make -f Makefile.3ds release TUROK_WATERPACK=1` (`tools/build.sh release` passes it). The PC picks 64, 128 or 256 faces by
+its render height, up to what the pack holds (`WATERPACK_TOP`, default 128: about 45 MB for the whole game); the 3DS
+always loads 64, so its pack holds only those (about 11 MB, cut by `tools/water_pack_cap.py`).
 
 ## HD textures (the iDDQD pack)
 
@@ -322,7 +339,7 @@ written there. A missing key takes the default below.
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
 | `hdtex` | `0` | `0` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
-| `fx_water` | `0` | `0` | 0 off, 1 sky, 2 scene | Water reflection ([details](#water-reflections)). CPU and GPU (2: the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
+| `fx_water` | `0` | `0` | 0 off, 1 sky, 2 baked, 3 live mirror | Water reflection ([details](#water-reflections)). GPU; 3 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). A 2 saved by a build that had only the mirror now means the baked one: pick **water live mirror** again. |
 | `fx_water_warp` | `0` | `0` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
 | `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces. CPU (and some GPU fill). |
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
@@ -330,8 +347,8 @@ written there. A missing key takes the default below.
 | `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | `0` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
-The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + water,
-heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "scene" with the ripple
+The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + baked water,
+heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "live mirror" with the ripple
 on) and shows "custom" when they match no preset.
 The effects costs are design estimates; the Old 3DS hardware measurements are pending.
 
