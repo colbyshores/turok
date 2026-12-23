@@ -465,7 +465,14 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
 /* Cold: the group's merged mesh, its sections in world space around the origin, each triangle cut into an n x n
  * grid (n per section, from its longest edge in world units: two triangles of one section share their cut points).
  * Vertex colour r, g = the probe's weight there and the sum of the weights drawn over it (fxw_weights). A triangle the
- * probe has no weight on is left out; G->none = the group has no other. */
+ * probe has no weight on is left out (it would only cost its pixels: four probes over one big section drew the screen four
+ * times); G->none = the group has no other. */
+static int fxw_tri(const TGfxVtxN64 *v, uint16_t *oi, int n, int a, int b, int c)
+{
+    if (!(v[a].cn.rgba[0] | v[b].cn.rgba[0] | v[c].cn.rgba[0])) return n;
+    oi[n] = (uint16_t) a; oi[n + 1] = (uint16_t) b; oi[n + 2] = (uint16_t) c;
+    return n + 3;
+}
 static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
 {
     const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_BAKED : FXW_TESS_LEN);
@@ -515,7 +522,6 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
         for (t = 0; t + 2 < ni; t += 3) {
             float p[3][3];
             const int base = nov;
-            int some = 0;
             for (j = 0; j < 3; j++) {
                 const TGfxVtxN64 *q = &v[ix[t + j]];
                 for (r = 0; r < 3; r++)
@@ -537,16 +543,14 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
                     o->cn.rgba[0] = (uint8_t) turok_fx_f2i(255.0f * w);
                     o->cn.rgba[1] = (uint8_t) turok_fx_f2i(255.0f * later);
                     o->cn.rgba[2] = o->cn.rgba[3] = 255;
-                    some |= o->cn.rgba[0];
                 }
-            if (!some) { nov = base; continue; }
             /* row i of the lattice starts at base + sum_{r<i} (n + 1 - r) */
             for (i = 0; i < n; i++) {
                 const int r0 = base + i * (n + 1) - (i * (i - 1)) / 2;
                 const int r1 = r0 + (n + 1 - i);
                 for (j = 0; j < n - i; j++) {
-                    oi[noi++] = (uint16_t) (r0 + j); oi[noi++] = (uint16_t) (r1 + j); oi[noi++] = (uint16_t) (r0 + j + 1);
-                    if (j + 1 < n - i) { oi[noi++] = (uint16_t) (r0 + j + 1); oi[noi++] = (uint16_t) (r1 + j); oi[noi++] = (uint16_t) (r1 + j + 1); }
+                    noi = fxw_tri(ov, oi, noi, r0 + j, r1 + j, r0 + j + 1);
+                    if (j + 1 < n - i) noi = fxw_tri(ov, oi, noi, r0 + j + 1, r1 + j, r1 + j + 1);
                 }
             }
         }
