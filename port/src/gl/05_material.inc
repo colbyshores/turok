@@ -108,6 +108,11 @@ static void attribs_static(void) {
     glVertexAttribPointer(1, 2, GL_SHORT,         GL_FALSE, 16, (void*)8);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE,  16, (void*)12);
 }
+/* A skinned mesh: the position's w is the vertex's bone code (turok_skin.h). */
+static void attribs_skin(void) {
+    attribs_static();
+    glVertexAttribPointer(0, 4, GL_SHORT,         GL_FALSE, 16, (void*)0);
+}
 static void attribs_dyn(void) {
     glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(2);
     glVertexAttribPointer(0, 3, GL_FLOAT,         GL_FALSE, 24, (void*)0);

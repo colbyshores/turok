@@ -217,6 +217,7 @@ static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st)
     extern int g_cfg_sectcull;
     const float *mn, *mx;
     (void) st;
+    if (d->skin) { d->tested = 1; return; }   /* the mesh's own box means nothing here: the actor's was tested */
     if (!g_cfg_stagecull || !g_cfg_sectcull) return;
     if (tgfx_mesh_bounds(d->mesh, &mn, &mx) <= 0 || tgfx_mesh_is_dynamic(d->mesh)) return;
     d->tested = 1;
@@ -256,12 +257,92 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     extern int g_cfg_sectcull;
     const float *mn, *mx;
 
-    if (!g_cfg_sectcull) return 0;
+    if (!g_cfg_sectcull || s_skin_actor) return 0;   /* a skinned actor was tested whole (tgfx_skin_actor_begin) */
 #if TUROK_DEV && !defined(PLATFORM_3DS)
     if (turok_grassbake_touring()) return 0;   /* the mask bake's tour: every section of the grid it draws is seen */
 #endif
     if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
     return turok_native_box_culled(mn, mx, mp, st, m);
+}
+
+/* turok_skin.h: the box is in the space of the matrix the actor's draws are staged under (its orientation). */
+int tgfx_skin_box_visible(const float mn[3], const float mx[3])
+{
+    extern int g_cfg_sectcull;
+
+    turok_native_mtx_mp_ready();
+#if !defined(PLATFORM_3DS)
+    {   /* the GL backend cuts such a draw on the CPU, as tgfx_mesh_near_state decides for every other mesh */
+        int c, nout = 0;
+        for (c = 0; c < 8; c++) {
+            const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+            const float cz = x * s_nat_mp[2] + y * s_nat_mp[6] + z * s_nat_mp[10] + s_nat_mp[14];
+            const float cw = x * s_nat_mp[3] + y * s_nat_mp[7] + z * s_nat_mp[11] + s_nat_mp[15];
+            if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= 0.0f)) nout++;
+        }
+        if (nout == 8) return 0;
+        s_skin_clip = nout > 0;
+    }
+#endif
+    return !(g_cfg_sectcull && turok_native_box_culled(mn, mx, s_nat_mp, &s_frame_state, TGFX_NULL));
+}
+
+float tgfx_skin_screen_height(const float mn[3], const float mx[3])
+{
+    float lo = 1e30f, hi = -1e30f, near = 1e30f;
+    int c;
+
+    turok_native_mtx_mp_ready();
+    for (c = 0; c < 8; c++) {
+        const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+        const float w = x * s_nat_mp[3] + y * s_nat_mp[7] + z * s_nat_mp[11] + s_nat_mp[15];
+        const float v = x * s_nat_mp[1] + y * s_nat_mp[5] + z * s_nat_mp[9] + s_nat_mp[13];
+        const float iw = 1.0f / ((w < 1.0f) ? 1.0f : w), y1 = v * iw;
+        near = (w < near) ? w : near;
+        lo = (y1 < lo) ? y1 : lo;
+        hi = (y1 > hi) ? y1 : hi;
+    }
+    return (near < 1.0f) ? 9.0f : 0.5f * (hi - lo);
+}
+
+int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
+{
+    if (!tgfx_skin_box_visible(mn, mx)) return 0;
+    s_skin_actor = 1;
+    memcpy(s_skin_box[0], mn, sizeof s_skin_box[0]); memcpy(s_skin_box[1], mx, sizeof s_skin_box[1]);
+    return 1;
+}
+
+void tgfx_skin_actor_end(void) { s_skin_actor = 0; s_skin_next = 0; }
+
+void tgfx_skin_texture(TGfxTex tex) { if (s_skin_next) s_skins[s_skin_next - 1].tex = tex; }
+
+int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n)
+{
+    int k;
+
+    s_skin_next = 0;
+    if (s_nskins == s_capskins) {
+        int nc = s_capskins ? s_capskins * 2 : 64;
+        TGfxSkinDraw *p = (TGfxSkinDraw *) realloc(s_skins, (size_t) nc * sizeof *p);
+        if (!p) return 0;
+        s_skins = p; s_capskins = nc;
+    }
+    if (bones && s_nskinrows + n * 3 > s_capskinrows) {
+        int nc = (s_nskinrows + n * 3) * 2 + 512;
+        float (*p)[4] = (float (*)[4]) realloc(s_skin_rows, (size_t) nc * sizeof *p);
+        if (!p) return 0;
+        s_skin_rows = p; s_capskinrows = nc;
+    }
+    s_skins[s_nskins].mesh = m;
+    s_skins[s_nskins].tex = TGFX_NULL;
+    s_skins[s_nskins].row = bones ? s_nskinrows : s_skins[s_nskins - 1].row;
+    s_skins[s_nskins].nrows = n * 3;
+    s_skins[s_nskins].clip = s_skin_clip;
+    if (bones)
+        for (k = 0; k < n; k++, s_nskinrows += 3) memcpy(s_skin_rows[s_nskinrows], bones[index[k]].r, sizeof bones[0].r);
+    s_skin_next = (uint32_t) ++s_nskins;
+    return 1;
 }
 
 #if defined(PLATFORM_3DS)

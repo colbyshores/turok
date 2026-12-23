@@ -35,7 +35,7 @@ static float bmn[8][3], bmx[8][3];
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
 static TGfxMesh turok_fx_grass_floor(TGfxMesh m) { (void) m; return TGFX_NULL; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
-typedef struct { int dyn_off; } TGfxNativeDraw; static TGfxNativeDraw s_native_draws[64]; static int ops[12]; static uint32_t cnt;
+typedef struct { int dyn_off, tested; uint32_t skin; } TGfxNativeDraw; static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count; static float s_skin_box[2][3]; static int ops[12]; static uint32_t cnt;
 static uint32_t turok_native_stage_op(int k) { ops[k]++; return ++cnt; }
 static float part_mp[64][16]; static int nparts, nshade;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st;

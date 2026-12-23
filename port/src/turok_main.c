@@ -332,6 +332,7 @@ int main(int argc, char **argv)
 #endif
       turokGfxInit(_gw, _gh); }
     BL("main: turokGfxInit done");
+    { extern void turokModelsInit(void); turokModelsInit(); }   /* the enemy model pack, if installed */
     { extern void turokHdInit(void); turokHdInit(); }   /* HD texture pack, if installed (after config + RomFS) */
 
     if (setjmp(g_escape) == 0) {

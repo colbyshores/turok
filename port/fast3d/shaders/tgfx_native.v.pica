@@ -70,7 +70,7 @@
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[8]         ; water reflection (port/include/turok_fx.h), read only under water_en:
+.fvec fx[57]        ; water reflection (port/include/turok_fx.h; 8 rows), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
                     ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
@@ -80,6 +80,7 @@
                     ; [5] (near ramp a, b, fog fade a, b): k = clamp(w*a+b) * clamp(w*c+d)
                     ; [6] the noise position: texcoord * xy + zw
                     ; [7] the shell grass's mask texcoord (k, u bias, v bias, 0); water and heat leave it 0
+.bool skin_en       ; true => inpos.w is a bone code and the fx rows hold the bones (never with water_en)
 .bool water_en      ; true => outtc1 is the sky-plane texcoord and outclr.rgb the reflection weight
 .bool light_baked   ; read only under light_en: cn is a baked colour lit as a normal (TGFX_MF_LITBAKED), clamped at 127
 .bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
@@ -99,6 +100,7 @@
                     ; [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
 
 ; ---------------- constants ----------------
+.constf skc(0.0009765625, 32.0, 3.0, 0.016129032)  ; the bone code: 1/1024, 32, rows a bone, 1/62
 .constf inv255(0.003921569, 0.003921569, 0.003921569, 0.003921569) ; 1/255: u8 attr -> 0..1
 .constf inv127(0.007874016, 0.007874016, 0.007874016, 0.007874016) ; 1/127: n.l divisor
 .constf c127(127.0, 127.0, 127.0, 127.0)
@@ -134,13 +136,46 @@
 .alias incn  v2      ; u8 x4: colour, or the int8 normal when light_en / texgen_en
 
 .proc main
+	; ---------- the vertex in the draw's object space (r6) ----------
+	; A skinned actor (port/include/turok_skin.h): inpos.w is the bone code a + 32*b + 1024*w, and the vertex is posed by
+	; bone a's rows and w/62 of the way to bone b's. The bones ride the fx rows, three each: no effect draw is
+	; skinned. The blended rows stay in r10..r12 for the normals below.
+	mov r6, inpos
+	ifu skin_en
+		mul r1.x, skc.x, inpos.w             ; code / 1024
+		flr r2.x, r1.x                       ; w
+		add r1.x, r1.x, -r2.x
+		mul r1.x, skc.y, r1.x                ; b + a/32
+		flr r2.y, r1.x                       ; b
+		add r1.x, r1.x, -r2.y
+		mul r1.x, skc.y, r1.x                ; a
+		mov r1.y, r2.y
+		mul r1.xy, skc.zz, r1.xy             ; three rows a bone
+		mul r2.x, skc.w, r2.x                ; b's share
+		add r2.y, onevec.y, -r2.x            ; a's
+		mova a0.xy, r1.xy
+		mov r6.w, onevec.w
+		mul r10, fx[a0.x], r2.yyyy
+		mul r11, fx[a0.x+1], r2.yyyy
+		mul r12, fx[a0.x+2], r2.yyyy
+		mul r13, fx[a0.y], r2.xxxx
+		mul r14, fx[a0.y+1], r2.xxxx
+		mul r15, fx[a0.y+2], r2.xxxx
+		add r10, r10, r13
+		add r11, r11, r14
+		add r12, r12, r15
+		dp4 r1.x, r10, r6
+		dp4 r1.y, r11, r6
+		dp4 r1.z, r12, r6
+		mov r6.xyz, r1.xyz
+	.end
 	; ---------- object -> clip (r0; the fog block reads its z and w) ----------
 	; One mvp per draw is the whole transform: world sections are static and each animated part
 	; issues its own modelview.
-	dp4 r0.x, mvp[0], inpos
-	dp4 r0.y, mvp[1], inpos
-	dp4 r0.z, mvp[2], inpos
-	dp4 r0.w, mvp[3], inpos
+	dp4 r0.x, mvp[0], r6
+	dp4 r0.y, mvp[1], r6
+	dp4 r0.z, mvp[2], r6
+	dp4 r0.w, mvp[3], r6
 	; The eyes' transforms differ only in the clip-y row's z and w terms (rows z and w are
 	; pass-through), so y_right = y_left + dz*z + dw*w. With eye = 0 the add is exact.
 	ifu eye3d
@@ -164,6 +199,12 @@
 			add r2, incn, r1                 ; r2 = signed normal, -128..127
 		.end
 		mul r3, inv127, r2               ; r3 = n/127
+		ifu skin_en                      ; ... turned by the blended bones
+			dp3 r5.x, r10, r3
+			dp3 r5.y, r11, r3
+			dp3 r5.z, r12, r3
+			mov r3.xyz, r5.xyz
+		.end
 		mov r4, lights[0]                ; r = ambient (0..255)
 		dp3 r5.x, lights[1], r3
 		max r5.x, zerovec.x, r5.x        ; if (n.l > 0)
@@ -204,6 +245,12 @@
 		mul r1, cneg256, r1
 		add r2, incn, r1
 		mul r3, inv127, r2
+		ifu skin_en
+			dp3 r5.x, r10, r3
+			dp3 r5.y, r11, r3
+			dp3 r5.z, r12, r3
+			mov r3.xyz, r5.xyz
+		.end
 		dp3 r8.x, tgv[0], r3
 		dp3 r8.y, tgv[1], r3
 		max r8, tgneg, r8

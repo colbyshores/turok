@@ -20,7 +20,9 @@ static void attribs_clip(void) {
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(ClipVtx), (void*)24);
 }
 
-static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t)
+/* `lit`: c[0..2] is an int8 normal, not a colour, and is interpolated as one (as bytes, 0xFF to 0x01 would pass through
+ * 0x80, the opposite direction: a bright band across the cut triangle). */
+static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t, int lit)
 {
     o->x = a->x + t * (b->x - a->x);
     o->y = a->y + t * (b->y - a->y);
@@ -28,15 +30,19 @@ static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t)
     o->w = a->w + t * (b->w - a->w);
     o->u = a->u + t * (b->u - a->u);
     o->v = a->v + t * (b->v - a->v);
-    for (int k = 0; k < 4; k++)
-        o->c[k] = (unsigned char)((float) a->c[k] + t * ((float) b->c[k] - (float) a->c[k]) + 0.5f);
+    for (int k = 0; k < 4; k++) {
+        const int sgn = lit && k < 3;
+        const float ca = sgn ? (float) (int8_t) a->c[k] : (float) a->c[k];
+        const float cb = sgn ? (float) (int8_t) b->c[k] : (float) b->c[k];
+        o->c[k] = (unsigned char) (int) floorf(ca + t * (cb - ca) + 0.5f);
+    }
 }
 
 /* Sutherland-Hodgman on one triangle against `d = z + w*(1+GB) >= 0`. Returns 0 (all behind) or 3/4.
  * Deliberately the same predicate AND the same edge walk as tgfx_clip_near_tri (port/src/tgfx_common.c),
  * which the self-test proves; this copy only adds the attribute interpolation that function leaves to
  * the caller. */
-static int clipv_tri(const ClipVtx in[3], ClipVtx out[4])
+static int clipv_tri(const ClipVtx in[3], ClipVtx out[4], int lit)
 {
     float d[3];
     int np = 0, e;
@@ -51,7 +57,7 @@ static int clipv_tri(const ClipVtx in[3], ClipVtx out[4])
         if (ine) out[np++] = in[e];
         if (ine != ine2) {
             const float t = d[e] / (d[e] - d[e2]);
-            clipv_lerp(&out[np], &in[e], &in[e2], t);
+            clipv_lerp(&out[np], &in[e], &in[e2], t, lit);
             np++;
         }
     }
@@ -85,6 +91,23 @@ static void clipv_uv(ClipVtx *o, const TGfxVtxN64 *v, const TGfxMaterial *mat,
     o->v = ((qt != 0.0f) ? floorf((float) v->t * qt) * stept : (float) v->t * tt) + biasT;
 }
 
+/* A skinned vertex posed here as the vertex stage poses it (turok_skin.h). The normal goes back to its int8. */
+static TGfxVtxN64 skin_vertex(const TGfxVtxN64 *v, float p[3])
+{
+    const float (*a)[4] = &g_tgfx_skin_rows[(v->flag & 31) * 3], (*b)[4] = &g_tgfx_skin_rows[((v->flag >> 5) & 31) * 3];
+    const float w = (float) (v->flag >> 10) / 62.0f;
+    TGfxVtxN64 o = *v;
+    int i, k;
+    for (i = 0; i < 3; i++) {
+        float r[4], n;
+        for (k = 0; k < 4; k++) r[k] = a[i][k] + w * (b[i][k] - a[i][k]);
+        p[i] = r[0] * (float) v->x + r[1] * (float) v->y + r[2] * (float) v->z + r[3];
+        n = r[0] * (float) v->cn.nrm[0] + r[1] * (float) v->cn.nrm[1] + r[2] * (float) v->cn.nrm[2];
+        o.cn.nrm[i] = (int8_t) (n > 127.0f ? 127 : n < -128.0f ? -128 : (int) (n < 0.0f ? n - 0.5f : n + 0.5f));
+    }
+    return o;
+}
+
 /* Transform every vertex once, clip triangle by triangle, fan the results. Returns vertex count. */
 static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVtx **out)
 {
@@ -109,8 +132,15 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
     }
     for (int k = 0; k < nv; k++) {
         const TGfxVtxN64 *v = &gm->verts[k];
-        const float px = (float) v->x, py = (float) v->y, pz = (float) v->z;
+        float px = (float) v->x, py = (float) v->y, pz = (float) v->z;
         ClipVtx *o = &s_tv[k];
+        TGfxVtxN64 posed;
+        if (g_tgfx_skin_rows) {
+            float p[3];
+            posed = skin_vertex(v, p);
+            v = &posed;
+            px = p[0]; py = p[1]; pz = p[2];
+        }
         /* Apply the X aspect adjustment before clipping, so clip and depth are computed on the same x
          * the transform stores. */
         o->x = px * mp[0] + py * mp[4] + pz * mp[8]  + mp[12];
@@ -139,7 +169,7 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
             np = 1;
         }
         if (np != 1) continue;
-        np = clipv_tri(in, cl);
+        np = clipv_tri(in, cl, mat && (mat->key.flags & TGFX_MF_LIGHTING));
         /* Fan, do not append the polygon: a 4-vertex (quad) clip result must become two triangles.
          * Appending 4 vertices to a GL_TRIANGLES list drops half the quad and shifts every following
          * triangle's vertex alignment by one (tgfx_clip_fan_indices, turok_gfx.h).
@@ -247,10 +277,16 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
     /* Re-upload even when bind() de-duped: the light/fog state is per FRAME, not per key. */
     upload_material_uniforms(mat);
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used) return;
+    /* A skinned draw is posed by the vertex stage, except one that crosses the eye plane: build_clipped poses and cuts that
+     * one like any other mesh (its fog and colour are worked out at the cut, not at a vertex behind the eye). */
+    const int skin = g_tgfx_skin_rows != NULL && !g_tgfx_skin_clip;
+    if (s_u_skin >= 0) glUniform1i(s_u_skin, skin);
+    if (skin && s_u_bones >= 0) glUniform4fv(s_u_bones, g_tgfx_skin_nrows, &g_tgfx_skin_rows[0][0]);
     /* Classify against the eye plane before touching the GPU. BEHIND is invisible and dropped (35
      * of 126 draws at warp 6000); STRADDLE must be clipped. */
-    {
-        const int near_state = tgfx_mesh_near_state(m, mp);
+    if (skin) { s_clipv = NULL; s_nclip = 0; }
+    else {
+        const int near_state = g_tgfx_skin_rows ? TGFX_NEAR_STRADDLE : tgfx_mesh_near_state(m, mp);
         ClipVtx *clipv = NULL;
         int nclip = 0;
         if (near_state == TGFX_NEAR_BEHIND) return;
@@ -270,7 +306,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         }
         s_clipv = clipv; s_nclip = nclip;
     }
-    if (s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS | TGFX_MF_GLOWLIGHT)))) {
+    if (!skin && s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS | TGFX_MF_GLOWLIGHT)))) {
         /* Pre-projection (build_projected): project on the CPU and submit clip space under an identity
          * MVP, so a depth tie against another draw resolves by the same numbers. */
         ClipVtx *clipv = NULL;
@@ -336,7 +372,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
             glDrawArrays(GL_TRIANGLES, 0, s_nclip);
         } else {
             glBindBuffer(GL_ARRAY_BUFFER, s_meshes[i].vbo);
-            attribs_static();
+            if (skin) attribs_skin(); else attribs_static();
             if (s_meshes[i].ibo && mat && (mat->key.flags & TGFX_MF_GRASS) && g_turok_fx_grass_cur) {
                 /* shell grass: one pass per shell, each over the chunks near enough for it (runs of adjacent
                  * chunks merged), with that shell's row and alpha reference */
@@ -382,5 +418,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
     pixwatch_draw('M', i, mat, mp);
+    if (skin && s_u_skin >= 0) glUniform1i(s_u_skin, 0);   /* the dynamic draws share the program */
 }
 

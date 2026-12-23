@@ -34,6 +34,9 @@
 #include "dlists.h"
 #include "pickup.h"
 #include "hedtrack.h"
+#ifdef PLATFORM_PORT
+#include "actskin.h"
+#endif
 
 /* Matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
@@ -6312,6 +6315,7 @@ static BOOL					s_bDrawOob ;
 static unsigned short		s_rgwDrawNodeSeen[TUROK_DODRAW_NODE_MAX] ;   /* == s_wDrawGen: seen this walk (generation counter: no per-draw clear) */
 static unsigned short		s_wDrawGen ;
 static CGameObjectInstance	*s_pTwoPassInstance ;
+static struct CActorSkin_t	*s_pDrawSkin ;	/* the walk poses for a skinned draw (actskin.h) */
 static BOOL					s_bSameInstReentry ;
 #endif
 
@@ -6988,6 +6992,9 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	}
 	else
 	{
+#ifdef PLATFORM_PORT
+		if (nPass != DDRAW_PASS_POSE || !s_pDrawSkin)	/* a skinned draw takes mfProd1 below */
+#endif
 		CMtxF__ToMtx(mfProd1, *pmFinal);
 
 		if (OnlyChild)
@@ -7002,6 +7009,8 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	}
 
 #ifdef PLATFORM_PORT
+	if (nPass == DDRAW_PASS_POSE && s_pDrawSkin)
+		CActorSkin__SetNode(nNode, mfProd1) ;
 	if (nPass == DDRAW_PASS_POSE)
 	{
 		/* single-visit validation: a compact replay reads pmtDrawMtxs[nNode], so the index must be
@@ -7119,7 +7128,10 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 	 * (boss.c, trex.c, the swoosh edge), so they keep the single-pass path. A draw that re-enters
 	 * DoDraw at any point in the two-pass window would clobber the op list, so nested draws go
 	 * single-pass for the whole window, not just for the replay. */
-	if (	(pThis->m_pBoss == NULL) && (pThis->m_ActiveSwooshes == 0) && !s_bInTwoPass
+	/* A skinned draw stages nothing per node, so for it bosses and swooshing objects may pose first too: the walk still
+	 * leaves their composed matrices in pmtDrawMtxs. */
+	s_pDrawSkin = s_bInTwoPass ? NULL : CActorSkin__Find(pThis, pAnimDraw) ;
+	if (	(s_pDrawSkin || ((pThis->m_pBoss == NULL) && (pThis->m_ActiveSwooshes == 0))) && !s_bInTwoPass
 		 && (CIndexedSet__GetBlockCount(pAnimDraw->pisNodes) * 2 <= TUROK_DODRAW_OP_MAX) )
 	{
 		s_cDrawOps = 0 ;
@@ -7143,7 +7155,10 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 		 * repeated node index, no out-of-range node skipped. Any of those falls through to single-pass. */
 		if (!s_bDrawOpsFull && !s_bDrawRepeat && !s_bDrawOob && !s_bSameInstReentry)
 		{
-			CGameObjectInstance__DoDrawReplay(pThis, pAnimDraw) ;
+			if (s_pDrawSkin)
+				CActorSkin__Draw(s_pDrawSkin, pThis, pAnimDraw) ;
+			else
+				CGameObjectInstance__DoDrawReplay(pThis, pAnimDraw) ;
 			s_bInTwoPass = FALSE ;
 			s_pTwoPassInstance = NULL ;
 			return ;

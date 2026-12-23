@@ -17,6 +17,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "turok_gfx.h"
+#include "turok_skin.h"
 #include "tgfx_hashidx.h"   /* TEXLOOKUP-O1: O(1) content-hash -> slot for tgfx_tex_lookup */
 
 #include <stdint.h>

@@ -147,12 +147,12 @@ void tgfx_c3d_retire_drain(void) {
 }
 /* De-index a mesh into TGFX3DS_VF_MESH vertices: the source vertex with `flag` holding the position's w.
  * The PICA reads x,y,z,flag as four s16 and converts them to float exactly, so the shader's position is
- * (x, y, z, 1). */
+ * (x, y, z, 1). A skinned mesh keeps its bone codes there (turok_skin.h). */
 static void c3d_expand(TGfxVtxN64 *ne, const C3dMesh *me, int ni) {
     int k;
     for (k = 0; k < ni; k++) {
         ne[k] = me->verts[me->idx[k]];
-        ne[k].flag = 1;
+        if (!g_tgfx_skin_rows) ne[k].flag = 1;
     }
 }
 typedef struct {

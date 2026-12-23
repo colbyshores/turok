@@ -19,7 +19,7 @@
 #define FXS_LENGTH   4.0f           /* it reaches this many enemy sizes behind him, fading */
 #define FXS_BIT      0x10           /* one stencil bit for them all: shadows do not add up */
 
-typedef struct { TGfxMesh mesh; float mv[16]; } FxsPart;
+typedef struct { TGfxMesh mesh; float mv[16]; uint32_t skin; } FxsPart;   /* skin: the record's, 0 = not skinned (turok_skin.h) */
 typedef struct {
     FxsPart part[FXS_PARTS];
     int     n;
@@ -84,11 +84,12 @@ int turok_fx_shadow_begin(const float foot[3], int sun)
 }
 void turok_fx_shadow_end(void) { s_fxs_cur = -1; }
 
-static int fxs_world_box(TGfxMesh m, const float *mv, float ctr[3], float ext[3])
+/* The mesh's box in the world; with `skin` the actor's posed box (the mesh is then only one section of what is drawn). */
+static int fxs_world_box(TGfxMesh m, const float *mv, uint32_t skin, float ctr[3], float ext[3])
 {
-    const float *mn, *mx;
+    const float *mn = s_skin_box[0], *mx = s_skin_box[1];
     int i, k;
-    if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
+    if (!skin && tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
     for (i = 0; i < 3; i++) {
         ctr[i] = mv[12 + i]; ext[i] = 0.0f;
         for (k = 0; k < 3; k++) {
@@ -106,8 +107,9 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
     int i, z;
     if (s_fxs_cur >= 0) {
         FxsActor *a = &s_fxs[s_fxs_cur];
-        if (a->n >= FXS_PARTS || !(mat->key.flags & TGFX_MF_LIGHTING) || !fxs_world_box(m, mv, ctr, ext)) return;
-        a->part[a->n].mesh = m;
+        const uint32_t skin = s_native_draws[s_native_count].skin;   /* the record being staged */
+        if (a->n >= FXS_PARTS || !(mat->key.flags & TGFX_MF_LIGHTING) || !fxs_world_box(m, mv, skin, ctr, ext)) return;
+        a->part[a->n].mesh = m; a->part[a->n].skin = skin;
         memcpy(a->part[a->n++].mv, mv, 16 * sizeof(float));
         for (i = 0; i < 3; i++) {
             if (TURFX_LT(ctr[i] - ext[i], a->mn[i])) a->mn[i] = ctr[i] - ext[i];
@@ -115,7 +117,7 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
         }
         return;
     }
-    if (s_fxs_npiece >= FXS_PIECES || !fxl_receives(mat) || !fxs_world_box(m, mv, ctr, ext)) return;
+    if (s_fxs_npiece >= FXS_PIECES || !fxl_receives(mat) || !fxs_world_box(m, mv, 0, ctr, ext)) return;
     for (z = 0; z < s_fxs_nzone; z++) {
         float d2 = 0.0f;
         for (i = 0; i < 3; i++) {
@@ -197,7 +199,9 @@ void turok_fx_stage_shadows(void)
                 mp[4 * k + i] = v / R[a];
             }
             mp[15] = 1.0f;
-            s_fxs_stat_parts += turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp) != 0;
+            {   const uint32_t idx = turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp);
+                if (idx) {   /* tested: the outline is inside its image, no eye culls it */
+                    s_native_draws[idx - 1].skin = A->part[p].skin; s_native_draws[idx - 1].tested = 1; s_fxs_stat_parts++; } }
         }
         turok_native_stage_op(TGFX_STAGE_SIL_OFF);
         /* the pieces to keep in the next frame */

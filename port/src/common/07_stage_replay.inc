@@ -86,6 +86,7 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     d->kind = TGFX_STAGE_DRAW;
     d->tested = 0;
     d->screen = (uint8_t) g_tgfx_stage_screen;
+    d->skin = s_skin_next;
     return d;
 }
 
@@ -290,6 +291,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     s_native_draws[s_native_count].mat  = *mat;
     s_native_draws[s_native_count].mat.key.flags &= ~(uint32_t) (TGFX_MF_HEATSRC | TGFX_MF_HEATLAVA | TGFX_MF_HEATSHOT | TGFX_MF_NOGLOW | TGFX_MF_GLOWFORCE);   /* the gather's tags: no backend sees them */
     s_native_draws[s_native_count].dyn_off = s_dynn;
+    s_native_draws[s_native_count].skin = 0;
     s_native_draws[s_native_count].ndyn = nv;
     s_native_draws[s_native_count].prim = prim;
     s_native_draws[s_native_count].kind = TGFX_STAGE_DRAW;
@@ -679,6 +681,21 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         turok_fx_water_replay(idx);   /* the backend reads g_turok_fx_water_cur for this draw only */
         tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
         g_turok_fx_water_cur = NULL;
+    } else if (s_native_draws[idx - 1].skin) {   /* the bone rows ride g_tgfx_skin_rows for this call only */
+        const TGfxSkinDraw *sk = &s_skins[s_native_draws[idx - 1].skin - 1];
+        g_tgfx_skin_at = sk->row;
+        g_tgfx_skin_rows = tgfx_skin_rows(sk->row);
+        g_tgfx_skin_nrows = sk->nrows;
+        g_tgfx_skin_clip = sk->clip;
+        if (sk->tex != TGFX_NULL) {   /* here, not at the stage: the section path keeps the staged material for its own replays */
+            TGfxMaterial mat = s_native_draws[idx - 1].mat;
+            mat.tex = sk->tex;
+            mat.tex_scale_s = mat.tex_scale_t = 1.0f / 32767.0f;
+            mat.tex_q_s = mat.tex_q_t = 0.0f;
+            tgfx_draw_mesh_mvp(sk->mesh, &mat, mp);
+        } else
+        tgfx_draw_mesh_mvp(sk->mesh, &s_native_draws[idx - 1].mat, mp);
+        g_tgfx_skin_rows = NULL;
     } else
     tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
     HWI_ZONE_END(stage);

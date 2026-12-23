@@ -38,7 +38,7 @@ import numpy as np
 
 F = np.float32
 OP = {0x00: "add", 0x01: "dp3", 0x02: "dp4", 0x08: "mul", 0x09: "sge", 0x0A: "slt", 0x0B: "flr", 0x0C: "max",
-      0x0D: "min", 0x0E: "rcp", 0x0F: "rsq", 0x13: "mov", 0x1A: "sgei", 0x1B: "slti", 0x21: "nop", 0x22: "end",
+      0x0D: "min", 0x0E: "rcp", 0x0F: "rsq", 0x12: "mova", 0x13: "mov", 0x1A: "sgei", 0x1B: "slti", 0x21: "nop", 0x22: "end",
       0x27: "ifu", 0x28: "ifc", 0x2E: "cmp", 0x2F: "cmp"}
 
 
@@ -98,8 +98,11 @@ class Shader:
         tmp = np.zeros((16, 4), F)
         out = np.zeros((16, 4), F)
         cmpf = [False, False]
+        addr = [0, 0]       # a0.x, a0.y
 
-        def src(reg, sw, neg):
+        def src(reg, sw, neg, idx=0):
+            if idx in (1, 2) and reg >= 0x20:       # c[n + a0.x], c[n + a0.y]
+                reg += addr[idx - 1]
             v = attrs[reg] if reg < 0x10 else tmp[reg - 0x10] if reg < 0x20 else cst[reg - 0x20]
             v = np.array([v[(sw >> 6) & 3], v[(sw >> 4) & 3], v[(sw >> 2) & 3], v[sw & 3]], F)
             return -v if neg else v
@@ -150,7 +153,13 @@ class Shader:
                         tgt[i] = r[i]
                 pc += 1
                 continue
-            a = src((w >> 12) & 0x7F, (de >> 5) & 0xFF, (de >> 4) & 1)
+            a = src((w >> 12) & 0x7F, (de >> 5) & 0xFF, (de >> 4) & 1, (w >> 19) & 3)
+            if name == "mova":
+                for i in range(2):
+                    if de & (8 >> i):
+                        addr[i] = int(a[i])
+                pc += 1
+                continue
             if name == "cmp":
                 b = src((w >> 7) & 0x1F, (de >> 14) & 0xFF, (de >> 13) & 1)
                 for i, c in enumerate(((w >> 24) & 7, (w >> 21) & 7)):

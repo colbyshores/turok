@@ -481,6 +481,17 @@ typedef struct {
 } CfgKey;
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
+int g_cfg_actor_skin = 1;    /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
+int g_cfg_enemy_models;      /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
+/* The pack's levels: least height on screen, as a share of the view, to be drawn close / mid; below, the original model. The PC
+ * holds one level and draws it at any size that shows it. */
+#if defined(PLATFORM_3DS)
+float g_cfg_enemy_lod_close = 0.45f, g_cfg_enemy_lod_mid = 0.15f;
+int   g_cfg_enemy_lod_max = 3;
+#else
+float g_cfg_enemy_lod_close = 0.05f, g_cfg_enemy_lod_mid = 0.05f;
+int   g_cfg_enemy_lod_max = 32;
+#endif
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_rays, g_cfg_fx_lights;
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
 int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
@@ -517,6 +528,10 @@ static const CfgKey s_keys[] = {
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
+    { "enemy_models",      CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_enemy_models },
+    { "enemy_lod_close",   CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_enemy_lod_close },
+    { "enemy_lod_mid",     CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_enemy_lod_mid },
+    { "enemy_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_enemy_lod_max, 0, 32 },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
@@ -541,6 +556,7 @@ static const CfgKey s_keys[] = {
     { "tick",              CK_INT,  CC_DEV, 0, &g_cfg_tick },
     { "realstep",          CK_INT,  CC_DEV, 0, &g_cfg_realstep },
     /* instruments */
+    { "actor_skin",        CK_BOOL, CC_DEV, 0, &g_cfg_actor_skin },
     { "renderstub",        CK_BOOL, CC_DEV, 0, &g_cfg_renderstub },
     { "diagperf",          CK_BOOL, CC_DEV, 0, &g_cfg_diagperf },
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
