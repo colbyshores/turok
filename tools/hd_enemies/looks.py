@@ -210,9 +210,12 @@ class Human(Look):
         front = np.clip((fwd - 3.0) / 2.0, 0, 1)
         bump = lambda cx, cu, sx, su: np.exp(-((x - cx) / sx) ** 2 - ((up - cu) / su) ** 2) * front
         d = field[at].reshape(-1).astype(float)
-        skull = self.face == 'skull'
-        d += (1.5 if skull else 0.95) * bump(2.45, 1.1, 1.25, 0.95)                      # eye sockets
-        d -= (0.2 if skull else 0.5) * bump(2.4, 1.15, 0.75, 0.6)                        # the eyes in them
+        skull = self.face in ('skull', 'hollow')
+        if self.face == 'hollow':                                                        # lights burn at the bottom of the sockets
+            d += 2.6 * bump(2.6, 1.1, 1.7, 1.3)
+        else:
+            d += (1.5 if skull else 0.95) * bump(2.45, 1.1, 1.25, 0.95)                  # eye sockets
+            d -= (0.2 if skull else 0.5) * bump(2.4, 1.15, 0.75, 0.6)                    # the eyes in them
         d -= 0.55 * bump(2.2, 2.75, 2.1, 0.55)                                           # brow
         d -= 0.4 * bump(4.1, -1.2, 1.2, 1.1)                                             # cheekbones
         d += 0.35 * bump(3.9, -4.6, 1.3, 1.6)                                            # hollow of the cheeks
@@ -342,7 +345,7 @@ LOOKS = {
     'robosuit': Human(18, 27, 'none', (27,), 1),
     'demon': Human(21, 28, 'skull', (28,), 1),
     'demon_claws': Human(23, 28, 'skull', (28,), 1, claws=(H.LHAND, H.RHAND)),
-    'zombie': Human(24, 29, 'skull', (29,), 1, claws=(H.LHAND,)),
+    'zombie': Human(24, 29, 'hollow', (29,), 1, claws=(H.LHAND,)),
     'cyborg': Cyborg(),
     'leaper': Creature(478, 0, (0, 1, 2, 3)),
     'raptor': Creature(487, 0, (1,)),

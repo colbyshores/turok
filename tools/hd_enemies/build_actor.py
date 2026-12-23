@@ -247,7 +247,7 @@ def main():
         group = np.array([look.group(l) for l in range(len(actor.nodes))])[label[near][f]]
         group = (group.sum(1) >= 2).astype(int) if look.groups > 1 else np.zeros(len(f), int)
         if look.metal is not None:                    # reflective where the original paint nearest to the triangle is
-            t = src.project(v[f].mean(1), weld.unit(fn), k=1)[0][:, 0]
+            t = src.project(v[f].mean(1), weld.unit(fn), k=2)[0][:, 0]
             flags = {key: sections[key // 1000][key % 1000].flags for key in set(src.key.tolist())}
             group[np.array([bool(flags[key] & rom_actor.REFLECT) for key in src.key[t].tolist()])] = look.metal
         uv = np.zeros((len(f), 3, 2))

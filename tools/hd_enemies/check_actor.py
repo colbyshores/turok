@@ -130,9 +130,9 @@ def checks(model, actor, look):
     _, c = np.unique(e, axis=0, return_counts=True)
     r['open_edges'], r['shared_by_more'] = int((c == 1).sum()), int((c > 2).sum())
     fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    r['flipped'] = round(float((np.einsum('tk,tk->t', fn, model.n[f].sum(1)) < 0).mean()), 4)
-    r['unweighted'] = int((~np.isfinite(model.w)).sum())
     area = np.linalg.norm(fn, axis=1)
+    r['flipped'] = round(float(area[np.einsum('tk,tk->t', fn, model.n[f].sum(1)) < 0].sum() / area.sum()), 4)      # of the area
+    r['unweighted'] = int((~np.isfinite(model.w)).sum())
     worst = 1.0
     for i, a in enumerate(actor.anims):
         for k in range(0, a.frames, 4):
@@ -145,7 +145,7 @@ def checks(model, actor, look):
         hi = 2 * hi if model.level != 'pc' else hi
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
-                                 flipped=r['flipped'] > 0.02, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8).items() if bad]
+                                 flipped=r['flipped'] > 0.015, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8).items() if bad]
     r['fail'] = fail
     return r
 
