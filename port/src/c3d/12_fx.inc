@@ -8,7 +8,7 @@
 
 /* One entry per water draw of the frame, named by the draw's record (C3dNatMat.fx_i). */
 typedef struct {
-    float       fx[C3D_FX_ROWS][4];   /* the vertex program's fx block (see tgfx_native.v.pica); rows 6 and 7 unused */
+    float       fx[C3D_FX_ROWS][4];   /* the vertex program's fx block (see tgfx_native.v.pica); rows 6 to 8 unused */
     uint32_t    wlit;            /* the draw's shade as an ABGR constant (C3D_S_WLIT) */
     const void *sky;             /* the sky's C3D_Tex */
 } C3dFxWater;
@@ -230,6 +230,7 @@ static void c3d_fx_list_begin(void)
     c3d_bool_put(s_nat_u.heat_en, 0);
     c3d_bool_put(s_nat_u.grass_en, 0);
     c3d_bool_put(s_nat_u.wrefl_en, 0);
+    c3d_bool_put(s_nat_u.wbaked_en, 0);
     s_upl_fx_wrefl = 0;
     s_fx_sten = C3D_FX_STEN_UNKNOWN;   /* likewise the stencil test */
     s_upl_fx_on = 0;
@@ -384,14 +385,15 @@ static __attribute__((noinline)) void c3d_fx_grass_draws(uint32_t first)
 }
 
 /* ============================ the scene reflection (turok_fx.h seam 2b) ============================
- * The common code's group draw (TGFX_MF_WREFL): unit 0 = the mirror image (projective: the direction rides texcoord0 s, t
- * and texcoord0w), unit 1 = the sky plane, unit 2 = the scene copy for the wobble. The copy's header carries unit 0's
+ * The common code's group draw (TGFX_MF_WREFL): unit 0 = the mirror image or the group's baked map (both
+ * projective: only unit 0 is; the divisor rides texcoord0w), unit 1 = the sky plane, unit 2 = the scene copy for the wobble. The copy's header carries unit 0's
  * projective mode, and a projective header samples white on units 1 and 2, so unit 2 binds a 2-D alias of it. */
 extern const void *gfx_citro3d_mirror_tex(void);     /* gfx_citro3d.cpp: the frame's mirror image, NULL if none */
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *sky;             /* unit 1 */
-    uint8_t     mirror, warp;
+    uint8_t     mirror, warp, baked;
+    C3D_Tex     map;             /* unit 0 with `baked`: the map with a projective header */
 } C3dFxWrefl;
 #define C3D_FX_WREFL_MAX 96
 static C3dFxWrefl s_fx_rd[C3D_FX_WREFL_MAX];
@@ -446,6 +448,20 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     e->fx[5][2] = w->warp[3];
     e->fx[6][0] = w->wfade[0]; e->fx[6][1] = w->wfade[1];
     e->mirror = (m->key.flags & TGFX_MF_WR_MIRROR) != 0;
+    if (w->map != TGFX_NULL) {
+        const void *t = NULL;
+        if (!tgfx_c3d_tex_gpu(w->map, &t, &us, &vs) || !t) return -1;   /* the plan expects it */
+        e->map = *(const C3D_Tex *) t;
+        e->map.param = (e->map.param & ~GPU_TEXTURE_MODE(7)) | GPU_TEXTURE_MODE(GPU_TEX_PROJECTION);
+        C3D_TexSetWrap(&e->map, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        e->baked = 1;
+        c3d_tex_hold(w->map);
+        e->fx[2][0] = 2.0f * w->plane[1]; e->fx[2][1] = (m->key.flags & TGFX_MF_WR_WARP) ? 0.0f : 1.0f; e->fx[2][2] = w->strength;
+        e->fx[6][2] = w->lid[0] - org[1] * w->lid[1]; e->fx[6][3] = w->lid[1];
+        for (i = 0; i < 4; i++) e->fx[7][i] = w->box[i] - org[(i & 1) * 2];
+        for (i = 0; i < 3; i++) e->fx[8][i] = w->cap[i] - org[i];
+        e->fx[5][3] = w->clear[0]; e->fx[8][3] = w->clear[1];
+    }
     e->warp = (m->key.flags & TGFX_MF_WR_WARP) != 0;
     if (f->sky_valid) c3d_tex_hold(f->sky_tex);
     return s_fx_rd_n++;
@@ -461,8 +477,8 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 {
     static C3D_Tex copy2d;           /* the copy as a 2-D texture (see the section note) */
     C3dFxWrefl *e = &s_fx_rd[fxw_i];
-    if (e->mirror) {
-        const void *t = gfx_citro3d_mirror_tex();
+    if (e->mirror || e->baked) {
+        const void *t = e->baked ? (const void *) &e->map : gfx_citro3d_mirror_tex();
         if (s_bind0_tex != t) {
             C3D_TexBind(0, (C3D_Tex *) t);
             s_bind0_tex = t; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
@@ -484,8 +500,8 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
         s_fx_u2 = 1;
     }
     s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
-    e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w;   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
-    c3d_fx_upload(4, (const float (*)[4]) e->fx);
+    if (!e->baked) { e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w; }   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
+    c3d_fx_upload(e->baked ? 5 : 4, (const float (*)[4]) e->fx);
 }
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================

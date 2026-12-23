@@ -73,17 +73,20 @@ static GLuint build_program(void) {
         "uniform vec3 u_fxtint;\n"
         "out vec2 v_fxuv;\n"
         "out vec3 v_fxw;\n"
-        /* The water's scene reflection (turok_fx.h seam 2b; u_fxw = 2 only on a TGFX_MF_WREFL draw): the
-         * mirrored ray (its normal tilted by two ripple waves) run to the body's proxy box; the variant samples
-         * at the hit H: A the scene copy at H's screen position, C the baked cube toward H from its capture
-         * point, C+A the copy where it has a picture and the cube elsewhere. Per vertex, as on the PICA. */
+        /* The water's scene reflection (turok_fx.h seam 2b; u_fxw = 2 only on a TGFX_MF_WREFL draw): the mirror image at
+         * the vertex's own screen point, or the baked map toward where its mirrored ray meets the walls round the water;
+         * the sky plane for the rest. Per vertex, as on the PICA. */
         "uniform vec4 u_fxwp, u_fxsun, u_fxwf;\n"
         "uniform vec3 u_fxpl;\n"
+        /* the baked map (fx_water 3): the walls, the capture point (w = 1: a map is bound), the fade at their height */
+        "uniform vec4 u_fxbox, u_fxcap;\n"
+        "uniform vec2 u_fxlid, u_fxclear;\n"
         "\n"
         "out vec4 v_fxr;\n"
         "out vec4 v_fxg;\n"
         "out float v_fxs;\n"
         "out vec4 v_fxa;\n"
+        "out vec3 v_fxc;\n"
         "\n"
         "out vec2 v_fxk;\n"
         /* Heat warp (turok_fx.h seam 6; u_fxh = 1 only on a TGFX_MF_HEAT draw): the scene copy's texcoord
@@ -190,7 +193,7 @@ static GLuint build_program(void) {
         "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
         "    v_fxw = u_fxtint * ((0.12 + 0.88 * q) * step(0.0, den));\n"
         "  }\n"
-        "  v_fxa = vec4(0.0); v_fxk = vec2(0.0);\n"
+        "  v_fxa = vec4(0.0); v_fxk = vec2(0.0); v_fxc = vec3(0.0);\n"
         "  if (u_fxw == 2) {\n"
         "    vec4 wq = u_fxpinv * p; vec3 W = wq.xyz / wq.w;\n"
         "    vec3 D = W - u_fxeye.xyz;\n"
@@ -207,7 +210,21 @@ static GLuint build_program(void) {
         "    v_fxk.y = (0.12 + 0.88 * q) * 0.85 * step(0.0, den);\n"
         /* the mirror image at the vertex's own screen point, homogeneous, shifted by the ripple (world-scale: it does
          * not grow with w) */
-        "    v_fxa = vec4(dot(u_fxhc[0], p) + u_fxpl.y * r0, dot(u_fxhc[1], p) + u_fxpl.y * r1, 0.0, p.w);\n"
+        "    v_fxa = vec4(dot(u_fxhc[0], p) + u_fxpl.y * r0, dot(u_fxhc[1], p) + u_fxpl.y * r1, a_color.r, p.w);\n"
+        /* the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (H), looked up from the capture
+         * point (homogeneous, TurokFxWreflDraw.map); v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (turok_fx.h seam 2b, "the fade") */
+        "    if (u_fxcap.w > 0.5) {\n"
+        "      R.xz += 2.0 * R.y * u_fxpl.y * vec2(r0, r1);\n"
+        "      float tx = ((R.x > 0.0 ? u_fxbox.z : u_fxbox.x) - W.x) / (abs(R.x) > 1.0e-4 ? R.x : 1.0e-4);\n"
+        "      float tz = ((R.z > 0.0 ? u_fxbox.w : u_fxbox.y) - W.z) / (abs(R.z) > 1.0e-4 ? R.z : 1.0e-4);\n"
+        "      float th = min(abs(tx), abs(tz));\n"
+        "      vec3 H = W + R * th;\n"
+        "      vec3 d = H - u_fxcap.xyz; float q = length(d) + d.y;\n"
+        "      v_fxc = vec3(d.xz * (0.5 / 1.5) + 0.5 * q, q);\n"
+        "      v_fxk.x = clamp(u_fxlid.x - H.y * u_fxlid.y, 0.0, 1.0)"
+        " * clamp(dot(R, d) * inversesqrt(max(dot(R, R) * dot(d, d), 1.0e-6)) * 2.25 - 0.585, 0.0, 1.0)"
+        " * clamp(u_fxclear.x + u_fxclear.y / max(p.w * (1.0 + th), 1.0e-4), 0.0, 1.0);\n"
+        "    }\n"
         /* the surface (fx_water_warp): the copy at the pixel's own place, shifted by two faster waves (a
          * world-scale shift: the homogeneous offset does not grow with w, so far water wobbles less on screen);
          * the glints' two scrolling noise positions and the sun's specular term along the mirrored ray */
@@ -215,7 +232,7 @@ static GLuint build_program(void) {
         "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) - 1.7 * u_fxwp.w);\n"
         /* the near field: the amplitude fades to zero by the radius (eye distance), so far water is not shifted */
         "    float kw = u_fxwp.x * clamp(u_fxwf.x - length(D) * u_fxwf.y, 0.0, 1.0);\n"
-        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, 0.0, p.w);\n"
+        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, a_color.g, p.w);\n"
         "    float gp = 0.35 * u_fxwp.w;\n"
         "    v_fxg = vec4(W.xz * 0.0041 + vec2(gp, 0.31 * gp), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * gp, gp));\n"
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"
@@ -288,6 +305,8 @@ static GLuint build_program(void) {
         "in vec2 v_fxgm;\n"
         "uniform sampler2D u_fxmir;\n"
         "uniform int u_fxmiron;\n"
+        "uniform sampler2D u_fxmap;\n"
+        "uniform vec4 u_fxcap;\n"
         "uniform float u_fxskon;\n"
         "uniform vec3 u_fxtint;\n"
         "uniform vec4 u_fxwp;\n"
@@ -295,6 +314,7 @@ static GLuint build_program(void) {
         "in vec4 v_fxg;\n"
         "in float v_fxs;\n"
         "in vec4 v_fxa;\n"
+        "in vec3 v_fxc;\n"
         "\n"
         "in vec2 v_fxk;\n"
         "out vec4 fragColor;\n"
@@ -367,26 +387,27 @@ static GLuint build_program(void) {
         "    fragColor = vec4(g, 1.0);\n"
         "    return;\n"
         "  }\n"
-        /* the water's scene reflection over the water (seam 2b): the variant's picture where it has one, the
-         * sky plane elsewhere, blended by the Fresnel weight (the framebuffer alpha is kept by the blend) */
+        /* the water's scene reflection over the water (seam 2b), blended by the Fresnel weight (the framebuffer alpha is
+         * kept by the blend): the mirror image where it has one, the sky plane elsewhere; or the baked map, over the sky
+         * the water draw already added. v_fxa.z, v_fxr.z: the cell's weight and that of the cells drawn after it */
         "  if (u_fxw == 2) {\n"
         "    vec3 sky = texture(u_fxtex, v_fxuv).rgb * u_fxtint;\n"
         "    vec4 mr = (u_fxmiron == 1) ? textureProj(u_fxmir, v_fxa.xyw) : vec4(0.0);\n"
         "    vec3 r = sky * (1.0 - mr.a) + mr.rgb;\n"           /* the image is empty where nothing was drawn (alpha 0, colour 0) */
         "    float a = v_fxk.y * mix(u_fxskon, 1.0, mr.a);\n"
-        "    if (u_fxwp.y < 0.5) a = 0.0; else if (u_fxwp.y < 1.5) { r = sky; a = v_fxk.y * u_fxskon; }\n"
+        "    if (u_fxcap.w > 0.5) { vec4 cb = textureProj(u_fxmap, v_fxc);\n"
+        "      r = max(cb.rgb - sky * (1.0 - v_fxk.y), 0.0); a = v_fxk.y * v_fxk.x * cb.a; }\n"
+        "    else if (u_fxwp.y < 0.5) a = 0.0;\n"
         "    if (u_useFog == 1) r = mix(r, u_fogColor.rgb, v_fog);\n"
         "    float gl = 0.0;\n"
         "    if (u_fxwp.z > 0.0) { float n = texture(u_fxhnoise, v_fxg.xy).a * texture(u_fxhnoise, v_fxg.zw).a;\n"
         "      gl = u_fxwp.z * v_fxs * n * n * (u_useFog == 1 ? 1.0 - v_fog : 1.0); }\n"
         "    if (u_fxwp.x > 0.0) {\n"
         "      vec3 base = textureProj(u_fxhcopy, v_fxr.xyw).rgb;\n"
-        /* the sky alone (fx_water 1 under the warp) is ADDED, as fx_water 1 adds it in the water draw; a scene
-         * reflection is laid over by the Fresnel weight */
-        "      vec3 o = (u_fxwp.y < 1.5) ? base + r * a : mix(base, r, a);\n"
-        "      fragColor = vec4(o + gl * vec3(1.0, 0.95, 0.8), 1.0);\n"
+        "      fragColor = vec4(mix(base, r, a) + gl * vec3(1.0, 0.95, 0.8), v_fxa.z / max(1.0 - v_fxr.z, 1.0e-4));\n"
         "    } else {\n"
-        "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), max(a, min(gl, 1.0)));\n"
+        "      a = max(a, min(gl, 1.0));\n"
+        "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), a * v_fxa.z / max(1.0 - a * v_fxr.z, 1.0e-4));\n"
         "    }\n"
         "    return;\n"
         "  }\n"

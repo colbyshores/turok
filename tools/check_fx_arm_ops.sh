@@ -66,7 +66,8 @@ PER_FRAME = {
     "turok_fx_preset_get": 1,
     # the water's reflection overlay / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
     "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
-    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_warp_radius": 1, "c3d_fx_wrefl_stage": 1,
+    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_probe_want": 1, "fxw_warp_radius": 1,
+    "fxw_depth_line": 1, "c3d_fx_wrefl_stage": 1,
     "c3d_fx_wrefl_apply": 1, "c3d_fx_wrefl_ready": 1,
     # its mirror image (gfx_citro3d.cpp): the mirrored projection and clip plane, the pass before the eyes
     "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "turok_fx_mirror_plane": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
@@ -118,9 +119,10 @@ COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
         "turok_fx_inv_init", "fxl_textures", "fxs_texture",
-        # the water's per-level regions and the overlay's tessellation (first sight of a water mesh)
-        "fxw_pools_read", "fxw_level_update", "fxw_group_build",
-        "fxw_groups_release",
+        # the water's per-level regions and baked maps, and the overlay's tessellation (first sight of a water mesh)
+        "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_probe_pools", "fxw_weights",
+        "fxw_face_want", "fxw_probe_map", "fxw_map_table", "fxw_mix", "fxw_tri",
+        "fxw_groups_release", "fxw_probes_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
         "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",

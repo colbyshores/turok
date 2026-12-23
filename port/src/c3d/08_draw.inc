@@ -139,6 +139,7 @@ static int   s_upl_bools = -1, s_upl_valid = 0;
  * (tgfx_c3d_native_draw_arrays) writes them itself instead of citro3d scanning 96 flags per shader
  * stage per draw. s_ublk is the float blocks in ascending register order, as citro3d's scan meets
  * them; bit i of s_unif_dirty is block i, C3D_UB_BOOL the bool register. */
+#define C3D_FX_ROWS 9
 enum { C3D_UB_MVP, C3D_UB_UVX, C3D_UB_TGV, C3D_UB_LIGHTS, C3D_UB_FOGV, C3D_UB_FX, C3D_UB_COUNT, C3D_UB_BOOL = C3D_UB_COUNT };
 static struct { uint8_t reg, n; } s_ublk[C3D_UB_COUNT];
 static uint8_t  s_ubit[C3D_UB_COUNT];   /* block kind -> its bit in s_unif_dirty */
@@ -148,7 +149,7 @@ static unsigned s_unif_dirty;
 static void c3d_unif_blocks_init(void)
 {
     const int reg[C3D_UB_COUNT] = { s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.fx };
-    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, 9 };   /* vec4s c3d_native_upload / c3d_fx_upload write */
+    static const uint8_t n[C3D_UB_COUNT] = { 4, 3, 2, 9, 1, C3D_FX_ROWS };   /* vec4s c3d_native_upload / c3d_fx_upload write */
     int i, j;
     for (i = 0; i < C3D_UB_COUNT; i++) {
         int pos = 0;
@@ -224,10 +225,9 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
 
 /* The effects' vertex uniforms (turok_fx.h seams 2, 2b, 6 and 7): the fx block and the water_en / heat_en /
  * grass_en / wrefl_en bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the
- * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay (heat_en, grass_en and wrefl_en are read
- * only under water_en, in that order). Called for every native draw only while an effect draw has
+ * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay, 5 = the same from a baked map (heat_en,
+ * grass_en and wrefl_en are read only under water_en, in that order; wbaked_en only under wrefl_en). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
-#define C3D_FX_ROWS 8
 static float s_upl_fx[C3D_FX_ROWS][4];
 static int   s_upl_skin_at = -1, s_upl_skin_n;   /* the bones the fx registers hold (c3d_skin_upload): their place in the frame's pool */
 static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass, s_upl_fx_wrefl;
@@ -257,10 +257,11 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         s_unif_dirty |= 1u << C3D_UB_BOOL;
         s_upl_fx_grass = (on == 3);
     }
-    if (on && (on == 4) != s_upl_fx_wrefl) {   /* 4 = the water's scene reflection (seam 2b; grass_en off) */
-        c3d_bool_put(s_nat_u.wrefl_en, on == 4);
+    if (on && (on >= 4 ? on : 0) != s_upl_fx_wrefl) {   /* 4, 5 = the water's scene reflection (seam 2b; grass_en off) */
+        c3d_bool_put(s_nat_u.wrefl_en, on >= 4);
+        c3d_bool_put(s_nat_u.wbaked_en, on == 5);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_wrefl = (on == 4);
+        s_upl_fx_wrefl = on >= 4 ? on : 0;
     }
 }
 

@@ -102,6 +102,7 @@ int main(void) {
   memset(&m, 0, sizeof m);
   /* ---- water classifier ---- */
   mv_scale_translate(mv, 0.35f, 0.35f, 0.35f, 100, -50, 900);
+  g_cfg_fx_water = TURFX_WATER_SKY;
   m.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; turok_fx_water_stage(&m, 1, 10, mv);
   ok((m.key.flags & TGFX_MF_WATER) && s_fx_water_n == 1, "1105 river tile (rm 1, 878x27x878 at 0.35) is water");
   for (i = 0; i < 3; i++) ok(s_fx_water[0].model[i][i] == 0.35f, "model row diagonal");
@@ -240,6 +241,9 @@ int main(void) {
             || sl != g_cfg_fx_sunlight || gr != g_cfg_fx_grass) ok_rng = 0; } }
     ok(ok_rt, "every preset round-trips: apply -> the rows -> the same preset");
     ok(ok_rng, "every preset is inside the rows' ranges (sanitize leaves it alone)");
+    ok(TURFX_WATER_MIRROR == 2, "a saved fx_water 2 is the mirror, as in release 2.2.0");
+    { int w[5], k; g_cfg_fx_water = TURFX_WATER_OFF; for (k = 0; k < 5; k++) { w[k] = g_cfg_fx_water; turok_fx_sanitize(); g_cfg_fx_water = turok_fx_water_next(); }
+      ok(w[1] == TURFX_WATER_SKY && w[2] == TURFX_WATER_BAKED && w[3] == TURFX_WATER_MIRROR && w[4] == TURFX_WATER_OFF, "the menu steps off, sky, baked, mirror, off"); }
     turok_fx_preset_apply(TURFX_PRESET_OFF);
     ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_shadows && !g_cfg_fx_heat && !g_cfg_fx_sunlight && !g_cfg_fx_grass,
        "off = every effect 0");
@@ -247,12 +251,12 @@ int main(void) {
     ok(g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 1 && !g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_sunlight
        && !g_cfg_fx_grass, "low = shadows 1 + heat 1 (stock sunlight, no grass)");
     turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
-    ok(g_cfg_fx_water == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
-       && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + water 1, heat 2, sunlight 1, grass 1");
+    ok(g_cfg_fx_water == TURFX_WATER_BAKED && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
+       && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + baked water, heat 2, sunlight 1, grass 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
-    ok(g_cfg_fx_water == 2 && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 2 && g_cfg_fx_heat == 3
+    ok(g_cfg_fx_water == TURFX_WATER_MIRROR && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 2 && g_cfg_fx_heat == 3
        && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2 && g_cfg_fx_water_warp == 1,
-       "high = every effect at its top level (water 2, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1, shaped shadows)");
+       "high = every effect at its top level (the water mirror, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1, shaped shadows)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);

@@ -70,7 +70,7 @@
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[57]        ; water reflection (port/include/turok_fx.h; 8 rows), read only under water_en:
+.fvec fx[57]        ; water reflection (port/include/turok_fx.h; 9 rows), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
                     ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
@@ -98,6 +98,10 @@
                     ; (image units * w), the image's t offset * w, ripple phase)  [3] [4] the scene copy's s*w and t*w rows on a
                     ; clip position  [5] (wobble amplitude s, t (copy units * w), its phase, 0)  [6] (its near field R*k, k, 0, 0)
                     ; [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
+.bool wbaked_en      ; read only under wrefl_en: the baked map instead of the mirror image. The rows above but
+                    ; [2] (2 x the ripple's tilt, 1 = no wobble / 0 = a wobble, the strength, ripple phase)  [6].zw the fade
+                    ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the map's capture point
+                    ; [5].w, [8].w the fog's part of the fade (clear[0], clear[1])
 
 ; ---------------- constants ----------------
 .constf skc(0.0009765625, 32.0, 3.0, 0.016129032)  ; the bone code: 1/1024, 32, rows a bone, 1/62
@@ -111,7 +115,8 @@
 .constf zerovec(0.0, 0.0, 0.0, 0.0)
 .constf tgneg(-1.0, -1.0, -1.0, -1.0)
 .constf fxc(0.12, 0.88, 12.0, 0.0)    ; Fresnel floor, its range, the ray-parameter clamp
-.constf fxh(0.5, 4.0, 0.0, 0.0)      ; the triangle wave: 4*|frac(x) - 0.5| - 1
+.constf fxh(0.5, 4.0, 2.25, -0.585)  ; the triangle wave: 4*|frac(x) - 0.5| - 1; zw: the water cube's fade by the
+                                     ; box's turn, cos 75 deg -> 0, cos 45 deg -> 1
 .constf fxg(0.028571429, 0.8, 20.0, 20.0)  ; grass: ramp s per unit of height, its bias (FXG_RAMP_LAND / FXG_DEPTH,
                                      ; FXG_RAMP_LAND), world units per noise tile (FXG_NOISE_TILE)
 .constf fxgg(1.7857143, -0.26785714, 0.0, 0.0)  ; grass colour fade g = (T1 - t) / (T1 - T0) written on the flipped
@@ -119,7 +124,8 @@
 .constf fxk(0.00137, 0.00083, -0.00071, 0.00149) ; the reflection's two ripple waves (k.xz per wave): ~600-700-unit
                                                  ; periods, resolved by the coarse 160-unit grid (no pop at the
                                                  ; warp's radius, where a cell changes grids)
-.constf fxr(1.37, 0.0001, 1.7, 0.0)            ; the second wave's phase rate, the w floor, the wobble's second rate
+.constf fxr(1.37, 0.0001, 1.7, 0.33333333)     ; the second wave's phase rate, the w floor, the wobble's second rate,
+                                               ; the baked map's scale 0.5 / TURFX_WMAP_R
 .constf fxq(0.0071, 0.0043, -0.0049, 0.0062)   ; the surface warp's two waves (k.xz per wave): ~120-unit periods
 .constf fxcl(0.002, 0.221, 0.935, 0.998)       ; the copy's written area (240x400 at s 0..240/256, t 112/512..1)
 
@@ -392,12 +398,14 @@
 			; The water's reflection overlay (seam 2b), the GL program's u_fxw == 2 branch. inpos is the vertex in the
 			; group's object space (world - origin; every row above is in it).
 			;   unit 0 (texcoord0 s, t, w): the mirror image at the vertex's own screen point, projective, shifted by two
-			;                       ripple waves (a homogeneous offset: it does not grow with w)
+			;                       ripple waves (a homogeneous offset: it does not grow with w); or (wbaked_en) the
+			;                       point of the baked map, projective too
 			;   unit 1 (texcoord1): the sky plane
 			;   unit 2 (texcoord2): the wobble, the scene copy at the vertex's own screen point shifted by two waves whose
 			;                       amplitude fades to zero by the near-field radius (fx[6].xy on the eye distance)
 			; Unit 2 has no projective mode: its coordinate is divided by w here (exact at the vertices: the near mesh is
-			; finer) and clamped to the copy's written area. r4.x = the Fresnel weight, read through A_SRC_R.
+			; finer) and clamped to the copy's written area. r4.x = the Fresnel weight, read through A_SRC_R; with a
+			; map r4.y = its alpha and r4.z = the cell's share of a wobbling pixel.
 			add r11.xyz, -fx[0].xyz, inpos.xyz   ; D
 			mov r11.y, -r11.y                    ; R = (D.x, -D.y, D.z); R.y = eye.y - W.y
 			max r12.y, onevec.x, r11.y
@@ -435,6 +443,78 @@
 			max r12.xy, r12.xy, -r12.xy
 			mul r12.xy, fxh.yy, r12.xy
 			add r12.xy, tgneg.xy, r12.xy         ; the two waves, -1..1
+			ifu wbaked_en
+			; the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (R > 0: x1/z1, else x0/z0;
+			; t = |wall - W| / |R|), looked up from the capture point. The box has no lid: its picture is gone
+			; before the ray clears the walls (turok_fx.h seam 2b, "the fade").
+			mul r13.x, fx[2].x, r11.y
+			mul r12.xy, r12.xy, r13.xx
+			add r11.x, r11.x, r12.x
+			add r11.z, r11.z, r12.y
+			slt r13.xy, zerovec.xx, r11.xz
+			mov r15.xy, fx[7].xy
+			mov r1.xy, fx[7].zw
+			add r1.xy, r1.xy, -r15.xy
+			mul r1.xy, r1.xy, r13.xy
+			add r1.xy, r1.xy, r15.xy             ; the wall ahead, per axis
+			add r1.xy, r1.xy, -inpos.xz
+			rcp r15.x, r11.x
+			rcp r15.y, r11.z
+			mul r1.xy, r1.xy, r15.xy
+			max r1.xy, r1.xy, -r1.xy
+			min r1.x, r1.x, r1.y
+			mul r15.xyz, r11.xyz, r1.xxx
+			add r15.xyz, inpos.xyz, r15.xyz      ; H
+			add r6.xyz, -fx[8].xyz, r15.xyz
+			mul r13.z, fx[6].w, r15.y
+			add r13.z, fx[6].z, -r13.z
+			max r13.z, zerovec.z, r13.z
+			min r13.z, onevec.z, r13.z           ; the fade
+			add r13.y, onevec.y, r1.x
+			mul r13.y, r0.w, r13.y               ; w of the whole path, the eye to the water to the wall
+			max r13.y, fxr.y, r13.y
+			rcp r13.y, r13.y
+			mul r13.y, fx[8].w, r13.y
+			add r13.y, fx[5].w, r13.y
+			max r13.y, zerovec.y, r13.y
+			min r13.y, onevec.y, r13.y
+			mul r13.z, r13.z, r13.y              ; x what the fog leaves of the wall
+			dp3 r13.y, r11.xyz, r11.xyz
+			dp3 r13.x, r6.xyz, r6.xyz
+			mul r13.y, r13.y, r13.x
+			rsq r13.y, r13.y
+			rsq r15.x, r13.x
+			rcp r15.x, r15.x
+			add r15.x, r15.x, r6.y               ; q = |d| + d.y
+			dp3 r13.x, r11.xyz, r6.xyz
+			mul r13.y, r13.x, r13.y              ; cos of the box's turn
+			mul r13.y, fxh.z, r13.y
+			add r13.y, fxh.w, r13.y
+			max r13.y, zerovec.y, r13.y
+			min r13.y, onevec.y, r13.y
+			mul r13.z, r13.z, r13.y
+			mul r4.x, fx[2].z, r4.x              ; F * strength
+			mul r13.z, r4.x, r13.z               ; a
+			; the map's texcoord (TurokFxWreflDraw.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
+			mul r15.y, fxh.x, r15.x
+			mul r15.zw, fxr.ww, r6.xxxz
+			add r6.x, r15.y, r15.z
+			add r6.y, r15.y, -r15.w
+			mov r6.zw, r15.xx
+			; the cell's share against its neighbours': w = the vertex colour's r, L = its g. S = w / (1 - b*L), b = a, or
+			; 1 for a draw that replaces the pixel; the alpha is a * S, or a itself under the wobble, which lays S on last
+			mul r12.xy, inv255.xy, incn.xy
+			mov r13.x, onevec.x
+			add r13.x, -fx[2].y, r13.x           ; 1 = a wobble
+			max r13.y, r13.x, r13.z
+			mul r13.y, r13.y, r12.y
+			add r13.y, onevec.y, -r13.y
+			max r13.y, fxr.y, r13.y
+			rcp r13.y, r13.y
+			mul r4.z, r12.x, r13.y
+			max r13.y, r13.x, r4.z
+			mul r4.y, r13.z, r13.y
+			.else
 			; the mirror image's texcoord, homogeneous
 			dp4 r6.x, fx[3], r0
 			dp4 r6.y, fx[4], r0
@@ -450,6 +530,7 @@
 			mul r12.xy, fx[2].xy, r12.xy         ; the ripple
 			add r6.xy, r6.xy, r12.xy
 			mov r6.zw, r0.ww                     ; texcoord0w = w
+			.end
 			mov r5.xy, r9.xy                     ; unit 1: the sky
 			; the warp: the near field k = clamp(R*k - |D|*k), two waves of W.xz, the copy at this vertex's screen point
 			mul r8.x, fx[6].y, r14.z             ; the near field k (r8 scratch: r6 holds the canonical tc0)

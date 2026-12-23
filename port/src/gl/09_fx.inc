@@ -26,7 +26,9 @@ static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1, s_u_fxgm = -1, s_u_fxgmask = -1;
 static int   s_fx_gl_grass_last;
 static int   s_fx_gl_stencil;              /* a flame's light left its stencil test on (seam 9) */
-/* The water's scene reflection (seam 2b): the mirror image on unit 8 (unit 7 is the grass mask's). */
+/* The water's scene reflection (seam 2b): the mirror image on unit 8 (unit 7 is the grass mask's), the baked map on unit 9. */
+#define FX_GL_WMAP_UNIT 9
+static GLint s_u_fxmap = -1, s_u_fxbox = -1, s_u_fxcap = -1, s_u_fxlid = -1, s_u_fxclear = -1;
 static GLint s_u_fxpl = -1, s_u_fxskon = -1, s_u_clipp = -1, s_u_fxmir = -1, s_u_fxmiron = -1;
 static GLint s_u_fxwp = -1, s_u_fxsun = -1, s_u_fxwf = -1;
 static void fx_gl_init(GLuint p)
@@ -42,6 +44,11 @@ static void fx_gl_init(GLuint p)
     s_u_fxmir = glGetUniformLocation(p, "u_fxmir");
     s_u_fxmiron = glGetUniformLocation(p, "u_fxmiron");
     s_u_fxskon = glGetUniformLocation(p, "u_fxskon");
+    s_u_fxbox  = glGetUniformLocation(p, "u_fxbox");
+    s_u_fxcap  = glGetUniformLocation(p, "u_fxcap");
+    s_u_fxlid  = glGetUniformLocation(p, "u_fxlid");
+    s_u_fxclear = glGetUniformLocation(p, "u_fxclear");
+    s_u_fxmap  = glGetUniformLocation(p, "u_fxmap");
     s_u_fxwp   = glGetUniformLocation(p, "u_fxwp");
     s_u_fxsun  = glGetUniformLocation(p, "u_fxsun");
     s_u_fxwf   = glGetUniformLocation(p, "u_fxwf");
@@ -363,6 +370,36 @@ static void fx_gl_heat(const TGfxMaterial *m)
 }
 
 /* ============================ the scene reflection (seam 2b) ============================ */
+/* The cube bake's capture (host build tool): the picture, its depth and the world projection. */
+void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4])
+{
+    int vp[4], tw, th;
+    uint8_t *rgba;
+    float *dep;
+    FILE *fp;
+    fx_gl_viewport(vp, &tw, &th);
+    rgba = (uint8_t *) malloc((size_t) vp[2] * vp[3] * 4);
+    dep = (float *) malloc((size_t) vp[2] * vp[3] * 4);
+    if (!rgba || !dep || !path) { free(rgba); free(dep); return; }
+    glFinish();
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(vp[0], vp[1], vp[2], vp[3], GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glReadPixels(vp[0], vp[1], vp[2], vp[3], GL_DEPTH_COMPONENT, GL_FLOAT, dep);
+    fp = fopen(path, "wb");
+    if (fp) {
+        int32_t hd[2] = { vp[2], vp[3] };
+        fwrite("TWB2", 1, 4, fp);
+        fwrite(hd, sizeof hd, 1, fp);
+        fwrite(proj, sizeof(float), 16, fp);
+        fwrite(eye, sizeof(float), 4, fp);   /* the eye and the sky plane's height */
+        fwrite(rgba, 1, (size_t) vp[2] * vp[3] * 4, fp);
+        fwrite(dep, 4, (size_t) vp[2] * vp[3], fp);
+        fclose(fp);
+        fprintf(stderr, "[fxw-bake] %s %dx%d eye %.1f %.1f %.1f\n", path, vp[2], vp[3], eye[0], eye[1], eye[2]);
+    }
+    free(rgba); free(dep);
+}
+
 /* The copy's texcoord rows (homogeneous): s*w = x * (vpW/2)/W + w * (vpX + vpW/2)/W, t likewise. */
 static void fx_gl_copy_rows(float c[8])
 {
@@ -377,7 +414,7 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const TurokFxWreflDraw *e = g_turok_fx_wrefl_cur;
-    int ti = (int) f->sky_tex - 1, sky = 0;
+    int ti = (int) f->sky_tex - 1, sky = 0, baked;
     float c[8], aff[4] = { 0, 0, 0, 0 };
     (void) m;
     if (!e || !e->w || s_u_fxw < 0) return;
@@ -417,6 +454,20 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
     glUniform3f(s_u_fxtint, f->sky_tint[0], f->sky_tint[1], f->sky_tint[2]);
     if (s_u_fxskon >= 0) glUniform1f(s_u_fxskon, sky ? 1.0f : 0.0f);
     if (s_u_fxpl >= 0) glUniform3fv(s_u_fxpl, 1, e->plane);
+    ti = (int) e->map - 1;
+    baked = ti >= 0 && ti < s_ntex && s_textures[ti].used;
+    if (baked) {
+        glActiveTexture(GL_TEXTURE0 + FX_GL_WMAP_UNIT);
+        glBindTexture(GL_TEXTURE_2D, s_textures[ti].tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glActiveTexture(GL_TEXTURE0);
+        if (s_u_fxmap >= 0) glUniform1i(s_u_fxmap, FX_GL_WMAP_UNIT);
+        if (s_u_fxbox >= 0) glUniform4fv(s_u_fxbox, 1, e->box);
+        if (s_u_fxlid >= 0) glUniform2fv(s_u_fxlid, 1, e->lid);
+        if (s_u_fxclear >= 0) glUniform2fv(s_u_fxclear, 1, e->clear);
+    }
+    if (s_u_fxcap >= 0) glUniform4f(s_u_fxcap, e->cap[0], e->cap[1], e->cap[2], baked ? 1.0f : 0.0f);
     if (s_u_fxhc >= 0) glUniform4fv(s_u_fxhc, 2, c);
     if (s_u_fxtex >= 0) glUniform1i(s_u_fxtex, FX_GL_SKY_UNIT);
     if (s_mir_tex) { glActiveTexture(GL_TEXTURE0 + FX_GL_MIRROR_UNIT); glBindTexture(GL_TEXTURE_2D, s_mir_tex); glActiveTexture(GL_TEXTURE0); }

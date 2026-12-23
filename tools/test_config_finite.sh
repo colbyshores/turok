@@ -116,5 +116,35 @@ fcchk 'framecap30 0\n'  ''          "0 -1" "player turok.cfg turns it off"
 fcchk 'framecap30 1\n'  ''          "1 -1" "player turok.cfg turns it on"
 fcchk 'framecap30 0\n' 'framecap30 nan\n' "0 -1" "a non-finite value is rejected (the saved 0 stays)"
 fcchk 'framecap30 1\n'  'fps 60\n'  "1 60" "dev fps is read alongside (os_shim gives it precedence)"
+# fx_water: the stored 2 is the mirror (release 2.2.0's "water reflects scene"), 3 the baked surroundings; the menu steps by
+# cost (08_fx.inc turok_fx_water_next). Load a file, take N menu steps, save, load again: the setting must be kept.
+cat > "$W/drv4.c" <<'C'
+#include <stdio.h>
+#include <stdlib.h>
+#include "turok_fx.h"
+int g_turok_walk_mode;
+extern void turokConfigLoad(void), turokConfigSave(void);
+C
+printf 'static int turok_fx_clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }\n' >> "$W/drv4.c"
+sed -n '/^int turok_fx_water_next(void)/,/^}/p' port/src/common/08_fx.inc >> "$W/drv4.c"
+cat >> "$W/drv4.c" <<'C'
+int main(int argc, char **argv){ static const char *n[] = { "off", "sky", "mirror", "baked" }; int i, v;
+  turokConfigLoad(); for (i = atoi(argv[1]); i > 0; i--) g_cfg_fx_water = turok_fx_water_next();
+  v = g_cfg_fx_water; turokConfigSave(); g_cfg_fx_water = 0; turokConfigLoad();
+  printf("%s%s\n", n[v], g_cfg_fx_water == v ? "" : " (not kept)"); return 0; }
+C
+cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -Iport/include -I"$W/inc" "$W/drv4.c" port/src/config.c -lm -o "$W/fw" || { echo "build fw FAILED"; exit 1; }
+rm -f "$W/sdmc:/3ds/turok/turok.dev.cfg"
+fwchk() { # "player cfg" steps expected label
+  printf "$1" > "$W/sdmc:/3ds/turok/turok.cfg"
+  got=$(cd "$W" && ./fw $2 2>/dev/null)
+  [ "$got" = "$3" ] && echo "ok   [fx_water] $4" || { echo "FAIL [fx_water] $4: want '$3' got '$got'"; fail=1; }
+}
+fwchk 'fx_water 2\n' 0 mirror "a saved 2 is the mirror, and is saved again as it"
+fwchk 'fx_water 3\n' 0 baked  "a saved 3 is the baked surroundings"
+fwchk 'fx_water 0\n' 1 sky    "the menu: off -> sky"
+fwchk 'fx_water 0\n' 2 baked  "the menu: sky -> baked"
+fwchk 'fx_water 0\n' 3 mirror "the menu: baked -> mirror"
+fwchk 'fx_water 0\n' 4 off    "the menu: mirror -> off"
 rm -f "$W/sdmc:/3ds/turok/turok.cfg" "$W/sdmc:/3ds/turok/turok.dev.cfg"
 [ $fail = 0 ] && echo "test_config_finite: PASS" || { echo "test_config_finite: FAIL"; exit 1; }
