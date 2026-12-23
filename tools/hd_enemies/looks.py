@@ -408,7 +408,8 @@ LOOKS = {
     'plant': Creature(481),
     'sludgeboy': Creature(489),
     'subterranean': Creature(490),
-    'triceratops': Creature(492, boss=True, rider=range(8, 28)),
+    'triceratops': Creature(492, boss=True, rider=range(8, 28), head=range(8, 28),
+                            levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1500, 'close')}),
     # his limbs also change shape when hurt (nodes 5, 13, 14, 20, 21): the look asks for the whole ones, so from the first such
     # wound on the original model is drawn
     'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
