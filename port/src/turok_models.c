@@ -1,5 +1,6 @@
 /* turok_models.c -- the enemy model pack: index, worker thread, resident looks (port/include/turok_models.h). */
 #include "turok_models.h"
+#include "turok_dev.h"         /* the boot log, compiled out of a release */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,7 +55,6 @@ static pthread_cond_t   s_wake = PTHREAD_COND_INITIALIZER;
 static void model_log(const char *s)
 {
 #if defined(PLATFORM_3DS)
-    extern void plat3dsBootLog(const char *);
     plat3dsBootLog(s);
 #else
     fprintf(stderr, "%s\n", s);
