@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Shadows in the enemy's shape (turok_fx.h seam 10): the REAL port/src/common/09_fxlight.inc + 09_fxshadow.inc compiled
+against stubs. Checks:
+  * which: the nearest few within range, in the sun or by a flame; no light, or too far: the round shadow alone
+  * the outline: every corner of every part inside the image
+  * the geometry: a world point on the ray from the light through a point of the enemy reads that point's texel, and the
+    strip runs from nothing at the enemy to full behind him to nothing at the shadow's length
+  * the pieces: those the shadow can fall on, last frame's places deciding which are kept
+Exit 0 and "test_fx_shadow: PASS" when clean."""
+import subprocess, sys, tempfile
+from pathlib import Path
+repo = Path(__file__).resolve().parent.parent
+fail = 0
+def ok(c, what):
+    global fail
+    print("%-100s %s" % (what, "ok" if c else "FAIL"))
+    if not c: fail = 1
+rom = (repo / "src/PR/tengine/romstruc.c").read_text(); scene = (repo / "src/PR/tengine/scene.c").read_text()
+c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); plan = (repo / "port/src/c3d/05_combiner_plan.inc").read_text(); glp = (repo / "port/src/gl/02_program.inc").read_text()
+ok(rom.index("turok_fx_shadow_begin(") < rom.index("turok_fx_shadow_end();"), "the enemy's draw is bracketed")
+ok(scene.index("CScene__DrawTransparentInstances(pThis, ppDLP);\n#ifdef PLATFORM_PORT\n		turok_fx_stage_shadows();") > 0, "the shadows come after the last actor")
+ok(c3d.index("    drawOutlines(); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL") and "i = sSilEnd - 1; continue;" in c3d, "PICA: the outlines once, before the eyes, which step over them")
+ok("p->at_en = 1; p->at_ref = 2;" in plan and "if (l.r <= 2.0 / 255.0) discard;" in glp, "GL and PICA: an empty pixel is left to the next shadow")
+PROG = r"""
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include "turok_fx.h"
+#define TGFX_STAGE_SIL_ON 9
+#define TGFX_STAGE_SIL_OFF 10
+TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
+static const void *s_cur_owner; static int s_fxl_nlight; static int s_fxs_cur = -1, s_fxs_nzone;
+static uint8_t strip[32 * 8 * 4]; TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; if (w * h == 256) memcpy(strip, t, sizeof strip); return 1; }
+static float bmn[8][3], bmx[8][3];
+int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
+static TGfxMesh turok_fx_grass_floor(TGfxMesh m) { (void) m; return TGFX_NULL; }
+static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
+typedef struct { int dyn_off; } TGfxNativeDraw; static TGfxNativeDraw s_native_draws[64]; static int ops[12]; static uint32_t cnt;
+static uint32_t turok_native_stage_op(int k) { ops[k]++; return ++cnt; }
+static float part_mp[64][16]; static int nparts, nshade;
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st;
+  if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
+static void turok_fx_view_now(void) {}
+static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
+static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
+#include "%A%"
+#include "%B%"
+static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
+static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
+static const float I[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
+static int frame(const float at[3], int sun) {     /* a man of two parts at `at`, on a big floor, a wall far off */
+  TGfxMaterial w, a; float mv[16], mp[16] = { 0 }; int i, k;
+  memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB; a = w; a.key.flags = TGFX_MF_LIGHTING;
+  nparts = nshade = 0;
+  if (s_fxs_nzone) { turok_fx_shadow_collect(1, &w, mp, I); turok_fx_shadow_collect(2, &w, mp, I); }
+  k = turok_fx_shadow_begin(at, sun);
+  memcpy(mv, I, sizeof mv); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2];
+  if (s_fxs_cur >= 0) for (i = 3; i < 5; i++) turok_fx_shadow_collect(i, &a, mp, mv);
+  turok_fx_shadow_end(); turok_fx_stage_shadows(); return k; }
+static void done(void) { turok_fx_shadow_end_frame(); s_fxl_ndraw = 0; cnt = 0; }
+int main(void) {
+  const float sun[3] = { -.669f, .477f, -.569f }, at[3] = { 100, 0, 200 }, far_[3] = { 5000, 0, 0 }; int i, k, good; float q;
+  static const float box[5][6] = { { 0 }, { -1000, -10, -1000, 1000, 0, 1000 }, { 4000, 0, 4000, 4100, 100, 4100 }, { -20, 0, -15, 20, 60, 15 }, { -12, 60, -12, 12, 100, 40 } };
+  for (i = 1; i < 5; i++) { memcpy(bmn[i], box[i], 12); memcpy(bmx[i], box[i] + 3, 12); }
+  memset(&g_turok_fx, 0, sizeof g_turok_fx); memcpy(g_turok_fx.sun_dir, sun, 12); g_turok_fx.eye[1] = 100; s_fxs_cut = FXS_FAR; for (i = 0; i <= FXS_MAX; i++) s_fxs_near[i] = 1e9f;
+  ok(frame(at, 0) == 0 && nparts == 0, "no sun and no flame: the round shadow alone"); done();
+  ok(frame(far_, 1) == 0, "past the range: the round shadow alone"); done();
+  ok(frame(at, 1) == 256 && nparts == 2 && ops[9] == 1 && ops[10] == 1, "in the sun, near: all shaped, his parts between the image's two marks"); done();
+  for (i = 0, good = 1; i < 2; i++) for (k = 0; k < 8; k++) { const float *mn = bmn[3 + i], *mx = bmx[3 + i], *m = part_mp[i]; const float p[3] = { k & 1 ? mx[0] : mn[0], k & 2 ? mx[1] : mn[1], k & 4 ? mx[2] : mn[2] };
+    float x = p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12], y = p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13]; if (fabsf(x) > .99f || fabsf(y) > .99f) good = 0; }
+  ok(good, "every corner of his parts lies inside the image");
+  frame(at, 1); ok(nshade == 1 && s_fxl_ndraw == 1 && s_fxl_draw[0].mesh == 1, "the floor under him is darkened, the wall out of reach is not");
+  { const TurokFxLightDraw *d = &s_fxl_draw[0].d; good = 1;
+    for (k = 0; k < 8; k++) { /* a head corner: where its ray meets the floor, the floor reads that corner's texel */
+      const float p[3] = { at[0] + (k & 1 ? 12 : -12), k & 2 ? 100 : 60, at[2] + (k & 4 ? 40 : -12) }, t = p[1] / sun[1], g[3] = { p[0] - sun[0] * t, 0, p[2] - sun[2] * t };
+      const float o[3] = { p[0] - at[0], p[1] - at[1], p[2] - at[2] }, *m = part_mp[1];
+      const float x = .5f + .5f * (o[0] * m[0] + o[1] * m[4] + o[2] * m[8] + m[12]), y = .5f - .5f * (o[0] * m[1] + o[1] * m[5] + o[2] * m[9] + m[13]);
+      if (fabsf(row(d->fx[2], g) - x) > 1e-3f || fabsf(row(d->fx[3], g) - y) > 1e-3f) good = 0; }
+    ok(good, "a point the ray through him meets reads the texel he covers there");
+    q = row(d->fx[4], (float[3]) { at[0], 0, at[2] }) * 0.028571429f + 0.8f;
+    ok(q > 0.06f && q < 0.2f && strip[(int) (q * 32) * 4] > 60, "at his feet the shadow has begun");
+    ok(strip[0] == 0 && strip[10 * 4] == 255 && strip[31 * 4] == 0 && strip[24 * 4] < 140, "the strip: nothing before him, full behind, fading out at its length");
+    ok(d->sil == 1 && d->bit == FXS_BIT && d->first == 1, "the outline image, the shadows' stencil bit"); }
+  done();
+  for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, 1); turok_fx_shadow_end(); } done();
+  { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, 1), kz = turok_fx_shadow_begin(z, 1); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
+  printf("test_fx_shadow(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
+"""
+with tempfile.TemporaryDirectory() as d:
+    inc = repo / "port/src/common"
+    c = Path(d) / "t.c"; c.write_text(PROG.replace("%A%", str(inc / "09_fxlight.inc")).replace("%B%", str(inc / "09_fxshadow.inc")))
+    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
+    if r.returncode: print(r.stderr[-2500:]); print("test_fx_shadow: FAIL (build)"); sys.exit(1)
+    r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode
+print("test_fx_shadow: %s" % ("FAIL" if fail else "PASS")); sys.exit(1 if fail else 0)

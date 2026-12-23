@@ -165,7 +165,8 @@ typedef enum {
      * destination ALPHA KEPT (ZERO, ONE), depth test, no depth write. An overlay that blends the picture over
      * itself must not rewrite the framebuffer's alpha: a capture (and any compositor) reads it. */
     TGFX_RM_FX_BLEND,
-    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (turok_fx.h seam 9): dst * (1 + src), depth test, no write */
+    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (turok_fx.h seam 9): dst * (1 + src), depth test, no write;
+                                  * with TGFX_MF_SHADE a shaped shadow (seam 10): dst * (1 - src) */
 
     TGFX_RM_COUNT
 } TGfxRender;
@@ -265,6 +266,7 @@ enum {
      * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
     TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (turok_fx.h seam 9): the grass vertex program with the
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
+    TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
     TGFX_MF_GLOWFORCE  = 1u << 26,
 };
 

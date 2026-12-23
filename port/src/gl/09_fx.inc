@@ -139,6 +139,40 @@ void tgfx_mirror_off(void)
     s_mirror_on = 0;
 }
 
+/* turok_fx.h seam 10 -- the shaped shadows' outline images. */
+#define FX_SIL_SIZE 128
+static GLuint s_sil_fb, s_sil_tex[TURFX_SIL_MAX];
+void tgfx_sil_on(int i)
+{
+    GLint at = 0;
+    if (!s_inited) tgfx_init();
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s_mir_prev_fb);
+    if (!s_sil_fb) {
+        int k;
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &at);
+        glActiveTexture(GL_TEXTURE0 + FX_GL_MIRROR_UNIT);
+        glGenFramebuffers(1, &s_sil_fb); glGenTextures(TURFX_SIL_MAX, s_sil_tex);
+        for (k = 0; k < TURFX_SIL_MAX; k++) {
+            glBindTexture(GL_TEXTURE_2D, s_sil_tex[k]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, FX_SIL_SIZE, FX_SIL_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        if (s_mir_tex) glBindTexture(GL_TEXTURE_2D, s_mir_tex);
+        glActiveTexture((GLenum) at);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, s_sil_fb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_sil_tex[i], 0);
+    glDisable(GL_SCISSOR_TEST); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT);
+    s_sil_on = 1;
+}
+void tgfx_sil_off(void)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_mir_prev_fb);
+    s_sil_on = 0;
+}
+
 /* turok_fx.h seam 8 -- the sun's light shafts. All at the draw op: the depth still holds the world there. The mask (open
  * sky, brightest at the sun, gone one screen height away) goes into a small image, three passes of three samples smear
  * it along the lines to the sun (27 samples), and the result is laid over the picture. */
@@ -457,6 +491,7 @@ static void fx_gl_material(const TGfxMaterial *m)
         glStencilFunc(GL_NOTEQUAL, g_turok_fx_light_cur->bit, g_turok_fx_light_cur->bit);
         glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
         s_fx_gl_stencil = 1;
+        if (g_turok_fx_light_cur->sil) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, s_sil_tex[g_turok_fx_light_cur->sil - 1]); }
         s_bound_valid = 0;       /* the rows are this draw's own: no de-dup against the next one */
     } else if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }

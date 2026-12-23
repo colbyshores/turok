@@ -3750,6 +3750,15 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 
 		shadowTransparency = (BYTE)(((float)shadowTransparency) * pThis->m_ShadowPercentage / 100.0f);
 
+#ifdef PLATFORM_PORT
+		if (!isPlayer)
+		{	/* fx_shadows 2: where the sun shines on him, or a flame does, his shadow takes his shape and this one fades */
+			CROMRegionSet	*pSet = pThis->ah.ih.m_pCurrentRegion ? CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ah.ih.m_pCurrentRegion) : NULL;
+			const int		nShaped = turok_fx_shadow_begin(&vTranslate.x, pSet && (pSet->m_dwFlags & REGFLAG_SUN));	/* 0..256 */
+
+			shadowTransparency = (BYTE) ((shadowTransparency * (256 - nShaped)) >> 8);
+		}
+#endif
 		CGeometry__DrawShadow(ppDLP, pmShadow, !isPlayer, shadowTransparency);
 	}
 }
@@ -5224,6 +5233,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 																	 	TRUE);
 									FARVIS_MARK(pThis);
 #ifdef PLATFORM_PORT
+									turok_fx_shadow_end();
 									if (_ipfDid) { pThis->m_asCurrent.m_cFrame = _ipfC; pThis->m_asBlend.m_cFrame = _ipfB; }
 #endif
 

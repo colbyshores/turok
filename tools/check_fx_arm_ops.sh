@@ -71,6 +71,9 @@ PER_FRAME = {
     # its mirror image (gfx_citro3d.cpp): the mirrored projection and clip plane, the pass before the eyes
     "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "turok_fx_mirror_plane": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
     "drawMirror": 1, "mirrorReady": 1, "gfx_citro3d_mirror_tex": 1,
+    # the shaped shadows (common/09_fxshadow.inc, gfx_citro3d.cpp; seam 10)
+    "turok_fx_shadow_begin": 1, "turok_fx_shadow_end": 1, "turok_fx_shadow_collect": 1, "turok_fx_stage_shadows": 1, "turok_fx_shadow_end_frame": 1,
+    "fxs_world_box": 1, "fxl_receives": 1, "fxl_pull": 1, "drawOutlines": 1, "silReady": 1, "tgfx_sil_on": 1, "tgfx_sil_off": 1, "c3d_fx_light_ready": 1,
     # the flames' light on the world (common/09_fxlight.inc, c3d/12_fx.inc; seam 9)
     "turok_fx_light_collect": 1, "turok_fx_stage_lights": 1, "turok_fx_light_update": 1, "turok_fx_light_replay": 1, "turok_fx_light_end_frame": 1,
     "fxl_self_lit": 1, "turok_fx_grass_floor": 1, "c3d_fx_light_stage": 1, "c3d_fx_light_apply": 1, "c3d_fx_stencil_off": 1,
@@ -114,7 +117,7 @@ COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_
               "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
-        "turok_fx_inv_init", "fxl_textures",
+        "turok_fx_inv_init", "fxl_textures", "fxs_texture",
         # the water's per-level regions and the overlay's tessellation (first sight of a water mesh)
         "fxw_pools_read", "fxw_level_update", "fxw_group_build",
         "fxw_groups_release",

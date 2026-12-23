@@ -92,7 +92,14 @@ int tgfx_sun_probe_result(uint32_t *mask) {
     return 1;
 }
 
+static int s_sil_on;      /* drawing into a shaped shadow's outline image (09_fx.inc, FX_SIL_SIZE square) */
 static int s_mirror_on;   /* drawing into the water's mirror image (09_fx.inc): half size, winding flipped */
+/* The world draws' viewport: the game's, halved in the mirror image, or an outline image whole. */
+static void gl_world_viewport(void)
+{
+    if (s_sil_on) glViewport(0, 0, 128, 128);
+    else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> s_mirror_on, s_vp[1] >> s_mirror_on, s_vp[2] >> s_mirror_on, s_vp[3] >> s_mirror_on);
+}
 void tgfx_set_viewport(int x, int y, int w, int h) {
     /* Store only: the camera feeds this at display-list build time, before the frame is open. The
      * native world draw re-applies the stored rect at draw time (tgfx_draw_mesh_mvp), which is where

@@ -335,7 +335,10 @@ static GLuint build_program(void) {
         "                     texture(u_fxhnoise, v_fxhn).a * v_color.a);\n"
         "    return;\n"
         "  }\n"
-        "  if (u_fxg == 2) { fragColor = vec4(texture(u_tex, v_uv).rgb * texture(u_tex1, vec2(v_fxgr.x, 0.5)).rgb * u_prim.rgb, 1.0); return; }\n"
+        "  if (u_fxg == 2) {\n"
+        "    vec3 l = texture(u_tex, v_uv).rgb * texture(u_tex1, vec2(v_fxgr.x, 0.5)).rgb;\n"
+        "    if (l.r <= 2.0 / 255.0) discard;\n"                /* empty: the pixel stays free for the next one (stencil) */
+        "    fragColor = vec4(l * u_prim.rgb, 1.0); return; }\n"
         "  if (u_fxg == 1) {\n"
         /* shell grass: alpha = noise rank - (1 - ramp), kept above the shell's reference (the PICA's SUBTRACT
          * stage and alpha test); rgb = the noise variation faded to 0.5 (ENV) by the ramp's rgb, x shade x the

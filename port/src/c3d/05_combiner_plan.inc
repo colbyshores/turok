@@ -597,6 +597,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     p->blend_src = GPU_SRC_ALPHA; p->blend_dst = GPU_ONE_MINUS_SRC_ALPHA;
     if (m->key.render == TGFX_RM_FX_ADD || m->key.render == TGFX_RM_FX_ADD_NODEPTH) p->blend_dst = GPU_ONE;
     if (m->key.render == TGFX_RM_FX_LIGHT) { p->blend_src = GPU_DST_COLOR; p->blend_dst = GPU_ONE; }
+    if (m->key.flags & TGFX_MF_SHADE) { p->blend_src = GPU_ZERO; p->blend_dst = GPU_ONE_MINUS_SRC_COLOR; }
     p->depth_test  = dp_test;
     if (!dp_write) p->depth_write = 0;               /* the interpreter's word wins over the id */
     /* PICA compare is a GL-style LEqual/Gequal; the port's z-mode is GEQUAL everywhere (the depth
@@ -724,12 +725,14 @@ static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, 
     s->a_func = af; s->a_src[0] = a0; s->a_op[0] = p0; s->a_src[1] = a1; s->a_op[1] = p1; s->a_src[2] = a2; s->a_op[2] = p2;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_CPRIM;
 }
-/* A flame's light (turok_fx.h seam 9): the disc (unit 0) x the strip (unit 1), x the light's colour (PRIM). */
+/* A flame's light (turok_fx.h seam 9), or a shaped shadow (seam 10, blend factors above): the disc or the outline
+ * (unit 0) x the strip (unit 1), x the colour (PRIM). */
 static void c3d_fx_plan_light(C3dMatPlan *p)
 {
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
     c3d_tev_set(&p->st[0], GPU_MODULATE, GPU_TEXTURE0, C, GPU_TEXTURE1, C, GPU_PREVIOUS, C,
-                GPU_REPLACE, GPU_TEXTURE0, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+                GPU_MODULATE, GPU_TEXTURE0, GPU_TEVOP_A_SRC_R, GPU_TEXTURE1, GPU_TEVOP_A_SRC_R, GPU_PREVIOUS, Al);
+    p->at_en = 1; p->at_ref = 2;     /* empty: the pixel stays free for the next one (stencil) */
     c3d_tev_set(&p->st[1], GPU_MODULATE, GPU_PREVIOUS, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
                 GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
     p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;

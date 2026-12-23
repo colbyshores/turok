@@ -479,19 +479,31 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
  * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
-#define C3D_FX_LIGHT_MAX 48
-static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit; } s_fx_ld[C3D_FX_LIGHT_MAX];
+#define C3D_FX_LIGHT_MAX 96
+extern const void *gfx_citro3d_sil_tex(int i);       /* gfx_citro3d.cpp: a shaped shadow's outline, NULL if none */
+static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil; } s_fx_ld[C3D_FX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)
 {
     const TurokFxLightDraw *d = g_turok_fx_light_cur;
     if (!d || s_fx_ld_n >= C3D_FX_LIGHT_MAX) return -1;
     memcpy(s_fx_ld[s_fx_ld_n].fx, d->fx, sizeof d->fx);
-    s_fx_ld[s_fx_ld_n].bit = d->bit;
+    s_fx_ld[s_fx_ld_n].bit = d->bit; s_fx_ld[s_fx_ld_n].sil = d->sil;
     return s_fx_ld_n++;
+}
+static int c3d_fx_light_ready(int fxl_i)
+{
+    return fxl_i < 0 || !s_fx_ld[fxl_i].sil || gfx_citro3d_sil_tex(s_fx_ld[fxl_i].sil - 1) != NULL;
 }
 static __attribute__((noinline)) void c3d_fx_light_apply(int fxl_i)
 {
     const u32 bit = s_fx_ld[fxl_i].bit;
+    if (s_fx_ld[fxl_i].sil) {        /* unit 0 = the outline */
+        const void *t = gfx_citro3d_sil_tex(s_fx_ld[fxl_i].sil - 1);
+        if (s_bind0_tex != t) {
+            C3D_TexBind(0, (C3D_Tex *) t);
+            s_bind0_tex = t; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
+        }
+    }
     C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);
     C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
     s_fx_sten = 1;

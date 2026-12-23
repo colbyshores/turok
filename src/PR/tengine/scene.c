@@ -2959,7 +2959,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 #ifdef PLATFORM_PORT
 		if (g_cfg_fx_grass)
 			turok_fx_stage_grass();	/* shell grass over the ground just drawn, before actors and water (turok_fx.h) */
-			turok_fx_stage_lights();	/* the flames' light on the world just drawn */
+		turok_fx_stage_lights();		/* the flames' light on the world just drawn */
 #endif
 #ifdef PLATFORM_PORT
 		/* SIMGATE: static-instance events fire on logic ticks only. With frame_increment 0 the
@@ -2971,6 +2971,9 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		CScene__DrawInstances(pThis, ppDLP, &usInstances);
 
 		CScene__DrawTransparentInstances(pThis, ppDLP);
+#ifdef PLATFORM_PORT
+		turok_fx_stage_shadows();	/* the drawn enemies' own shapes, on the ground and walls behind them */
+#endif
 
 #ifdef PLATFORM_PORT
 		if (g_turok_logic_tick)   /* SIMGATE: pickups/debris advance, expire and draw RNG on logic ticks only */

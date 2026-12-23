@@ -26,6 +26,8 @@ static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const fl
 static int  s_fxl_nlight;   /* 09_fxlight.inc: the flames that light the world this frame */
 static void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
 static void turok_fx_light_replay(uint32_t idx1);
+static int  s_fxs_cur = -1, s_fxs_nzone;   /* 09_fxshadow.inc: the enemy being drawn, last frame's shadows */
+static void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
 static void turok_fx_grass_replay(uint32_t idx1);
 static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
 #if !defined(PLATFORM_3DS)
@@ -123,6 +125,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
         if (s_fxl_nlight) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+        if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     }
 staged:
     HWI_ZONE_END(capture);
@@ -244,6 +247,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
     if (s_fxl_nlight) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+    if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
@@ -616,6 +620,8 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_ON) { tgfx_sil_on(s_native_draws[idx - 1].dyn_off); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_OFF) { tgfx_sil_off(); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_MASK) { tgfx_rays_mask(s_fxr_sun); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_DRAW) { tgfx_rays_draw(s_fxr_color); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {

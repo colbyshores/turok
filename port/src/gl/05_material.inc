@@ -264,6 +264,7 @@ void tgfx_bind_material(const TGfxMaterial *m) {
     s_bound_tt = m->tex_scale_t;
     s_bound_valid = 1;
     apply_render_state((TGfxRender)m->key.render);
+    if (m->key.flags & TGFX_MF_SHADE) glBlendFuncSeparate(GL_ZERO, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);   /* a shaped shadow */
     GLuint tex = 0;
     int use_tex = 0;
     int ti = (m->tex != TGFX_NULL) ? (int) m->tex - 1 : -1;

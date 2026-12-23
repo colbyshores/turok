@@ -525,7 +525,7 @@ static const CfgKey s_keys[] = {
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
     { "fx_rays",           CK_BOOL,  CC_PLAYER, CP_ALL, &g_cfg_fx_rays },               /* the sun's light shafts */
     { "fx_lights",         CK_BOOL,  CC_PLAYER, CP_ALL, &g_cfg_fx_lights },             /* flames light the world (needs fx_glow) */
-    { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
+    { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 2 },   /* 0 round, 1 stretched from the sun, 2 the enemy's shape */
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
     { "fx_ground",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_grass,   0, 2 },   /* "ground detail" (was fx_grass) */

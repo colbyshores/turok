@@ -25,7 +25,7 @@ void turok_fx_sanitize(void)
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
     g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 1);
     g_cfg_fx_lights  = turok_fx_clampi(g_cfg_fx_lights, 0, 1);
-    g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
+    g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 2);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
     g_cfg_fx_grass   = turok_fx_clampi(g_cfg_fx_grass, 0, 2);
@@ -44,7 +44,7 @@ static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
     { 0, 0, 0, 0, 0, 0, 0, 0, 0 },                 /* off */
     { 0, 0, 1, 1, 0, 0, 0, 0, 0 },                 /* low: sun shadows + heat patches */
     { 1, 0, 1, 2, 1, 1, 0, 0, 0 },                 /* medium: low + water + heat curtains + sunlight low + grass low */
-    { 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 2, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
+    { 2, 2, 2, 3, TURFX_SUNLIGHT_MAX, 2, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)
 {
@@ -1048,6 +1048,7 @@ static void turok_fx_heat_end_frame(void);   /* common/09_fxheat.inc */
 static void turok_fx_grass_end_frame(void);  /* common/09_fxgrass.inc */
 static void turok_fx_wrefl_end_frame(void);  /* common/09_fxwater.inc */
 static void turok_fx_light_end_frame(void);  /* common/09_fxlight.inc */
+static void turok_fx_shadow_end_frame(void); /* common/09_fxshadow.inc */
 static void turok_fx_water_level(int level);  /* common/09_fxwater.inc: 09_sunlight.inc's level hook */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
@@ -1057,6 +1058,7 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
     turok_fx_heat_end_frame();
     turok_fx_grass_end_frame();
     turok_fx_light_end_frame();
+    turok_fx_shadow_end_frame();
     turok_fx_wrefl_end_frame();
     g_turok_fx.sky_valid = s_fx_sky_fresh;
     s_fx_sky_fresh = 0;

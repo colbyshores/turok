@@ -759,6 +759,62 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
 }
 
 // ---------------------------------------------------------------------------
+// The shaped shadows' outlines (turok_fx.h seam 10)
+// ---------------------------------------------------------------------------
+// Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a 64x64 image, once a
+// frame before the eyes. The ranges lie back to back in the stream (09_fxshadow.inc), so the eyes step over them as one.
+#define SIL_SIZE 64
+static C3D_Tex sSilTex[TURFX_SIL_MAX];
+static C3D_RenderTarget *sSilTarget[TURFX_SIL_MAX];
+static int8_t sSilState[TURFX_SIL_MAX];               // 0 = not made yet, 1 = ready, -1 = the allocation failed
+static int  sSilFrom[TURFX_SIL_MAX], sSilTo[TURFX_SIL_MAX];
+static int  sSilFirst, sSilEnd, sSilCur = -1;         // the whole span of the frame; the image being recorded
+static uint32_t sSilDrawn;                            // bit i: image i is drawn this frame
+
+extern "C" void tgfx_sil_on(int i) {
+    if (sSilEnd == 0) { sSilFirst = sCmdCount; memset(sSilFrom, 0, sizeof sSilFrom); memset(sSilTo, 0, sizeof sSilTo); }
+    sSilCur = i;
+    sSilFrom[i] = sSilTo[i] = sCmdCount;
+    sSilEnd = sCmdCount;
+}
+extern "C" void tgfx_sil_off(void) { if (sSilCur >= 0) sSilTo[sSilCur] = sSilEnd = sCmdCount; sSilCur = -1; }
+extern "C" const void *gfx_citro3d_sil_tex(int i) { return (sSilDrawn >> i) & 1u ? (const void *)&sSilTex[i] : NULL; }
+
+static bool silReady(int i) {
+    if (sSilState[i]) return sSilState[i] > 0;
+    C3D_TexInitParams p = { SIL_SIZE, SIL_SIZE, 0, GPU_RGBA8, GPU_TEX_2D, true };
+    sSilState[i] = -1;
+    if (C3D_TexInitWithParams(&sSilTex[i], NULL, p)) {
+        sSilTarget[i] = C3D_RenderTargetCreateFromTex(&sSilTex[i], GPU_TEXFACE_2D, 0, -1);
+        if (sSilTarget[i]) sSilState[i] = 1; else C3D_TexDelete(&sSilTex[i]);
+    }
+    if (sSilState[i] < 0) { plat3dsBootLog("[fxshadow] outline: VRAM allocation FAILED, no shaped shadow"); return false; }
+    C3D_TexSetFilter(&sSilTex[i], GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetWrap(&sSilTex[i], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    return true;
+}
+
+static __attribute__((noinline)) void drawOutlines(void) {
+    sSilDrawn = 0;
+    if (sSilEnd <= sSilFirst || g_cfg_renderstub) return;
+    C3D_Mtx tf;
+    Mtx_Identity(&tf);
+    for (int k = 0; k < TURFX_SIL_MAX; k++) {
+        if (sSilTo[k] <= sSilFrom[k] || !silReady(k)) continue;
+        C3D_RenderTargetClear(sSilTarget[k], C3D_CLEAR_COLOR, 0, 0);
+        C3D_FrameDrawOn(sSilTarget[k]);
+        bindCompatProgram();
+        tgfx_c3d_texbind_invalidate();
+        C3D_SetViewport(0, 0, SIL_SIZE, SIL_SIZE);
+        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+        for (int i = sSilFrom[k]; i < sSilTo[k]; i++)
+            if (sCmds[i].natIdx && !sCmds[i].bottom) replayNative(&sCmds[i], &tf);
+        sSilDrawn |= 1u << k;
+    }
+    bindCompatProgram();
+}
+
+// ---------------------------------------------------------------------------
 // The sun's light shafts (turok_fx.h seam 8)
 // ---------------------------------------------------------------------------
 // Where the frame still holds the far depth is open sky: two full-panel quads write that into the colour target's
@@ -984,6 +1040,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     for (int i = start; i < end; i++) {
         const DrawCmd *cmd = &sCmds[i];
         if (i == sMirFrom && sMirTo > i) { i = sMirTo - 1; continue; }   // the mirror's draws: drawMirror's
+        if (i == sSilFirst && sSilEnd > i) { i = sSilEnd - 1; continue; }   // the outlines: drawOutlines'
         if (cmd->bottom) continue;                // ★ 3DS bottom-screen content — drawn to sBottom, not the top
         /* Every cmd is either the mid-frame depth clear or a native draw: those are the only two
          * writers of sCmds (gfx_citro3d_clear_framebuffer, native_queue_impl). */
@@ -1395,6 +1452,8 @@ static void gfx_citro3d_start_frame(void) {
     sMirRecording = false;
     sRayRecorded = false;
     sRayVerts = 0;
+    sSilFirst = sSilEnd = 0;
+    sSilCur = -1;
 #if TUROK_DEV
     // ── Per-second memory heartbeat (`memlog 1`, needs `debug 1`): free linear heap, VRAM and FCRAM regions.
     if (sMemLog) {
@@ -1653,6 +1712,7 @@ static void gfx_citro3d_end_frame(void) {
     u32 eyeWords = 0;
     if (sEyeDeltaSet) { tgfx_c3d_native_eye(0.f, 0.f); sEyeDeltaSet = false; }
     HWI_COUNT(stereo, stereo ? 1 : 0);
+    drawOutlines();                        // the shaped shadows' outlines
     drawRays();                            // the light shafts' image, from the last frame's scene copy
     buildTransform(&tf, 0.f, 0.f, g_turok_warp_zoom);
     drawMirror(&tf);                       // the water's mirror image, once, before the eyes

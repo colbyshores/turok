@@ -118,9 +118,20 @@ typedef struct {
     uint8_t bit;              /* the light's stencil bit: a pixel two overlapping pieces cover is lit once by it (bit 0
                                * of the stencil is the PICA sun probe's) */
     uint8_t first;            /* the frame's first lit piece (GL clears its stencil there; the PICA's is cleared with the depth) */
+    uint8_t sil;              /* 0 = a light; else a shadow (seam 10): the disc is the outline image sil - 1 */
 } TurokFxLightDraw;
 extern const TurokFxLightDraw *g_turok_fx_light_cur;
 void turok_fx_stage_lights(void);         /* scene.c, after the world and its grass, before the actors */
+
+/* ---- seam 10: shadows in the enemy's shape (common/09_fxshadow.inc, fx_shadows 2) ----
+ * The game brackets an enemy's draw with _begin and _end; _stage draws the outlines (records between tgfx_sil_on and
+ * tgfx_sil_off go into outline image `i`) and the darkened world pieces, which are seam 9's lit pieces with `sil` set. */
+#define TURFX_SIL_MAX 4
+int   turok_fx_shadow_begin(const float foot[3], int sun);   /* -> how much of his shadow is shaped, 0..256 */
+void  turok_fx_shadow_end(void);
+void  turok_fx_stage_shadows(void);
+void  tgfx_sil_on(int i);
+void  tgfx_sil_off(void);
 
 /* ---- seam 8: the sun's light shafts (common/09_fxrays.inc) ----
  * Two staged ops, valid between the world's draws and the weapon's: _mask records where the frame still shows the far

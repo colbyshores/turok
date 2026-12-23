@@ -1288,6 +1288,7 @@ static char	text_fx_rays_off[]   = {"sun rays off"};
 static char	text_fx_rays_on[]    = {"sun rays on"};
 static char	text_fx_shad_off[]   = {"sun shadows off"};
 static char	text_fx_shad_on[]    = {"sun shadows on"};
+static char	text_fx_shad_2[]     = {"sun shadows shaped"};
 /* fx_sunlight: baked when a level loads (no per frame cost), so a change shows from the next level on */
 static char	text_fx_sunl_off[]   = {"sunlight stock"};
 static char	text_fx_sunl_1[]     = {"sunlight low at load"};
@@ -1357,7 +1358,7 @@ static INT32 options_fx_update(COptions *pThis)
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
 			case FX_ROW_LIGHT:   g_cfg_fx_lights  = !g_cfg_fx_lights ; break ;
 			case FX_ROW_RAYS:    g_cfg_fx_rays    = !g_cfg_fx_rays ; break ;
-			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 2 ; break ;
+			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 3 ; break ;
 			case FX_ROW_SUNLIGHT: g_cfg_fx_sunlight = (g_cfg_fx_sunlight + 1) % (TURFX_SUNLIGHT_MAX + 1) ; break ;
 			case FX_ROW_HEAT:    g_cfg_fx_heat    = (g_cfg_fx_heat + 1) % 4 ; break ;
 			case FX_ROW_GRASS:   g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3 ; break ;
@@ -1381,6 +1382,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	static char *sunl_lbl[TURFX_SUNLIGHT_MAX + 1] = { text_fx_sunl_off, text_fx_sunl_1, text_fx_sunl_2, text_fx_sunl_3 } ;
 	static char *wwarp_lbl[3] = { text_fx_wwarp_off, text_fx_wwarp_1, text_fx_wwarp_2 } ;
 	static char *water_lbl[3] = { text_fx_water_off, text_fx_water_on, text_fx_water_2 } ;
+	static char *shad_lbl[3] = { text_fx_shad_off, text_fx_shad_on, text_fx_shad_2 } ;
 	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
 	static char *grass_lbl[3] = { text_fx_grass_off, text_fx_grass_1, text_fx_grass_2 } ;
 	static char *pre_lbl[5]  = { text_fx_pre_off, text_fx_pre_low, text_fx_pre_med, text_fx_pre_high, text_fx_pre_custom } ;
@@ -1408,7 +1410,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_LIGHT:   line = g_cfg_fx_lights ? text_fx_light_on : text_fx_light_off ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_RAYS:    line = g_cfg_fx_rays ? text_fx_rays_on : text_fx_rays_off ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; cost = text_fx_cost_cpu ; break ;
+			case FX_ROW_SHADOWS: line = shad_lbl[g_cfg_fx_shadows % 3] ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_SUNLIGHT: line = sunl_lbl[g_cfg_fx_sunlight % (TURFX_SUNLIGHT_MAX + 1)] ; break ;
 			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_GRASS:   line = grass_lbl[g_cfg_fx_grass % 3] ; cost = text_fx_cost_cpu ; break ;

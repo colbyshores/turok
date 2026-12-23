@@ -9,7 +9,7 @@
 
 #define FXL_LIGHTS     3
 #define FXL_TRACK      12           /* flames followed from frame to frame */
-#define FXL_DRAWS      48
+#define FXL_DRAWS      96           /* the lights' and the shadows' (09_fxshadow.inc) */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
@@ -70,6 +70,26 @@ static int fxl_self_lit(uint16_t cc)
     }
 }
 
+/* A piece of the world that takes light and shadow: opaque, not an actor's (LIGHTING), not shining by itself. */
+static int fxl_receives(const TGfxMaterial *mat)
+{
+    if (mat->key.render >= 32u || !((FXL_OPA_MASK >> mat->key.render) & 1u)) return 0;
+    if ((mat->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN)) == TGFX_MF_LIGHTING && !(mat->key.flags & TGFX_MF_LITBAKED)) return 0;
+    return !fxl_self_lit(mat->key.combine);
+}
+
+/* What the second draw of a piece adds to its matrix's clip z. Drawn at the share t nearer the eye a point keeps its
+ * place on the screen; in clip space that is a constant on z, t / (1 - t) of the clip z at the eye. A blade h high hides
+ * the ground behind it from an eye H over it, and that ground is H / (H - h) times as far: t = h / H takes the blades as
+ * the ground behind them. `y` = the ground's height. */
+static float fxl_pull(int grass, float y)
+{
+    const float *P = g_turok_fx.proj, *e = g_turok_fx.eye;
+    const float H = e[1] - y;
+    const float t = !grass ? FXL_EQUAL : (TURFX_LT(H, 3.0f * FXL_BLADE) ? 1.0f / 3.0f : FXL_BLADE / H);
+    return (e[0] * P[2] + e[1] * P[6] + e[2] * P[10] + P[14]) * t / (1.0f - t);
+}
+
 /* For every opaque world piece staged while a light is on: is it within a light's reach? `grass` = it grows grass. */
 static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv)
 {
@@ -77,9 +97,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
     float ctr[3], ext[3];
     TGfxMesh floor_;
     int i, k, l;
-    if (mat->key.render >= 32u || !((FXL_OPA_MASK >> mat->key.render) & 1u)) return;
-    if ((mat->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN)) == TGFX_MF_LIGHTING && !(mat->key.flags & TGFX_MF_LITBAKED)) return;   /* an actor */
-    if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return;
+    if (!fxl_receives(mat) || tgfx_mesh_bounds(m, &mn, &mx) <= 0) return;
     for (i = 0; i < 3; i++) {
         ctr[i] = mv[12 + i]; ext[i] = 0.0f;
         for (k = 0; k < 3; k++) {
@@ -87,7 +105,6 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
             ext[i] += 0.5f * (mx[k] - mn[k]) * __builtin_fabsf(mv[4 * k + i]);
         }
     }
-    if (fxl_self_lit(mat->key.combine)) return;
     floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(m) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
     for (l = 0; l < s_fxl_nlight; l++) {
         const FxlLight *L = &s_fxl_light[l];
@@ -117,14 +134,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
         d->d.fx[3][3] = 0.5f + (mv[14] - L->pos[2]) * ir;
         d->d.fx[4][3] = (0.5f - 0.8f + (mv[13] - L->pos[1]) * ir) * 35.0f;
         d->d.fx[1][3] = 1.0f;                    /* the vertex colour plays no part */
-        /* Drawn at the share t nearer the eye a point keeps its place on the screen; in clip space that is a constant on
-         * z, t / (1 - t) of the clip z at the eye. A blade h high hides the ground behind it from an eye H over it, and
-         * that ground is H / (H - h) times as far: t = h / H lights the blades as the ground behind them. */
-        {   const float *P = g_turok_fx.proj, *e = g_turok_fx.eye;
-            const float H = e[1] - ctr[1];
-            const float t = floor_ == TGFX_NULL ? FXL_EQUAL : (TURFX_LT(H, 3.0f * FXL_BLADE) ? 1.0f / 3.0f : FXL_BLADE / H);
-            d->mp[14] += (e[0] * P[2] + e[1] * P[6] + e[2] * P[10] + P[14]) * t / (1.0f - t);
-        }
+        d->mp[14] += fxl_pull(floor_ != TGFX_NULL, ctr[1]);
     }
 }
 

@@ -55,6 +55,7 @@ int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_water_warp, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+static void turok_fx_shadow_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_heat_end_frame(void) {}
 /* the grass (09_fxgrass.inc): tools/test_fx_grass.py */
 static void turok_fx_grass_end_frame(void) {}
@@ -248,9 +249,9 @@ int main(void) {
     ok(g_cfg_fx_water == 1 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
        && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + water 1, heat 2, sunlight 1, grass 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
-    ok(g_cfg_fx_water == 2 && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 3
+    ok(g_cfg_fx_water == 2 && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 2 && g_cfg_fx_heat == 3
        && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2 && g_cfg_fx_water_warp == 1,
-       "high = every effect at its top level (water 2, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1)");
+       "high = every effect at its top level (water 2, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1, shaped shadows)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
