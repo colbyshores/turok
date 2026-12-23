@@ -19,6 +19,39 @@ class Shell:
         self.node, self.tri, self.uv, self.nrm, self.sect, self.flat = node, tri, uv, nrm, sect, flat
 
 
+def caps(tri):
+    """Triangles that close the open edge loops of a shell (t,3,3): the originals leave out what a neighbour or the ground hides,
+    and across such a hole a distance field jumps from inside to outside. Fans round each loop's middle, wound like the shell."""
+    _, i = np.unique(np.round(tri.reshape(-1, 3), 3), axis=0, return_inverse=True)
+    i = i.reshape(-1, 3)
+    at = np.zeros((i.max() + 1, 3))
+    at[i.ravel()] = tri.reshape(-1, 3)
+    have = {}
+    for t in i:
+        for k in range(3):
+            have[t[k], t[(k + 1) % 3]] = have.get((t[k], t[(k + 1) % 3]), 0) + 1
+    after = {}
+    for (a, b), n in have.items():
+        if a != b and n > have.get((b, a), 0):
+            after.setdefault(b, []).append(a)                 # the missing neighbour runs the edge the other way
+    out = []
+    while after:
+        start = next(iter(after))
+        loop, p = [start], start
+        while p in after:
+            q = after[p].pop()
+            if not after[p]:
+                del after[p]
+            if q == start:
+                break
+            loop.append(q)
+            p = q
+        if len(loop) >= 3:
+            c = at[loop].mean(0)
+            out += [(at[a], at[b], c) for a, b in zip(loop, loop[1:] + loop[:1])]
+    return np.array(out).reshape(-1, 3, 3)
+
+
 def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
@@ -101,6 +134,8 @@ def shell_distance(grid, tri, flat, margin, spacing):
     """Signed distance of one shell on the grid cells around it: (slices, values). Negative inside.
     tri is the rounded shell, flat the source triangles it was rounded from. The two differ only near the surface, so only
     there the (sixteen times more expensive) rounded shell decides the side."""
+    hole = caps(flat)
+    tri, flat = np.concatenate([tri, hole]), np.concatenate([flat, hole])
     a, b = grid.box(tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0), margin)
     q = grid.points(a, b)
     d = cKDTree(surface_samples(tri, spacing)[0]).query(q, workers=6)[0]
