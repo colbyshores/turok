@@ -3411,6 +3411,9 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 
 		TUROK_TEXPERSP(*ppDLP, G_TP_PERSP);
 		CGeometry__ResetDrawModes();
+#ifdef PLATFORM_PORT
+		CGeometry__ResetEffect();
+#endif
 	}
 
 	// Only clear z buffer if not in cinema mode

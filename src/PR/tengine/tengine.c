@@ -881,6 +881,9 @@ void CEngineApp__BuildDispList(CEngineApp *pThis)
 
 	// clears current render and combine modes
 	CGeometry__ResetDrawModes() ;
+#ifdef PLATFORM_PORT
+	CGeometry__ResetEffect();
+#endif
 
 
 	CEngineApp__InitDisplayLists(pThis);

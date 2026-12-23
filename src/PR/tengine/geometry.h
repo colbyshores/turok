@@ -229,6 +229,9 @@ extern float			fx_color[5];
 #define	G_RM_PASS__G_RM_CLD_SURF2										26
 
 void CGeometry__ResetDrawModes(void) ;
+#ifdef PLATFORM_PORT
+void CGeometry__ResetEffect(void);
+#endif
 void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode) ;
 BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode) ;
 
