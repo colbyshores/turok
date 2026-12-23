@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, label
 
 
 class Shell:
@@ -140,9 +140,29 @@ def shell_distance(grid, tri, flat, margin, spacing):
     q = grid.points(a, b)
     d = cKDTree(surface_samples(tri, spacing)[0]).query(q, workers=6)[0]
     bulge = cKDTree(surface_samples(flat, spacing)[0]).query(surface_samples(tri, spacing)[0], workers=6)[0].max()
-    inside = np.abs(winding(flat, q)) > 0.5       # some parts are stored mirrored, wound the other way
-    near = d < min(bulge, 1.5) + spacing / 2      # farther off, the two agree wherever the shell is not an open end
-    inside[near] = np.abs(winding(tri, q[near])) > 0.5
+    inside = np.zeros(len(q), bool)
+
+    def ask(k):                                   # some parts are stored mirrored, wound the other way: hence the abs
+        near = d[k] < min(bulge, 1.5) + spacing / 2      # farther off, the two agree wherever the shell is not an open end
+        for m, t in ((k[near], tri), (k[~near], flat)):
+            inside[m] = np.abs(winding(t, q[m])) > 0.5
+
+    # neighbouring points clear of the surface are on the same side of it, so a connected region is asked once, by a sample;
+    # a region that leaks through a hole left open gives a mixed answer, and then each of its points is asked
+    clear = d > (grid.step + spacing) / 2 + 0.05
+    region = label(clear.reshape(tuple(b - a)))[0].ravel()
+    by_region = np.argsort(region, kind='stable')
+    for k in np.split(by_region, np.cumsum(np.bincount(region))[:-1]):
+        some = k[np.linspace(0, len(k) - 1, min(len(k), 400)).astype(int)]
+        if not clear[k[0]]:
+            ask(k)
+            continue
+        ask(some)
+        side = inside[some].mean()
+        if min(side, 1 - side) < 0.004:
+            inside[k] = side > 0.5
+        else:
+            ask(k)
     return tuple(slice(i, j) for i, j in zip(a, b)), np.where(inside, -d, d).reshape(tuple(b - a))
 
 
