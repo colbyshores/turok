@@ -117,6 +117,8 @@ static void read_look(int i)
     UNLOCK();
 }
 
+/* No float arithmetic runs here (one compare of a stored constant in look_ok), so its FPSCR mode does not matter; anything added
+ * that computes with floats must set FZ and DN first (CLAUDE.md 9c R1). */
 #if defined(PLATFORM_3DS)
 static void worker(void *arg)
 #else

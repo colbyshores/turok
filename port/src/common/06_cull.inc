@@ -300,7 +300,7 @@ int tgfx_skin_box_visible(const float mn[3], const float mx[3])
 
 float tgfx_skin_screen_height(const float mn[3], const float mx[3])
 {
-    float lo = 1e30f, hi = -1e30f;
+    float lo = 1e30f, hi = -1e30f, near = 1e30f;
     int c;
 
     turok_native_mtx_mp_ready();
@@ -308,11 +308,12 @@ float tgfx_skin_screen_height(const float mn[3], const float mx[3])
         const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
         const float w = x * s_nat_mp[3] + y * s_nat_mp[7] + z * s_nat_mp[11] + s_nat_mp[15];
         const float v = x * s_nat_mp[1] + y * s_nat_mp[5] + z * s_nat_mp[9] + s_nat_mp[13];
-        if (w < 1.0f) return 9.0f;
-        if (v / w < lo) lo = v / w;
-        if (v / w > hi) hi = v / w;
+        const float iw = 1.0f / ((w < 1.0f) ? 1.0f : w), y1 = v * iw;
+        near = (w < near) ? w : near;
+        lo = (y1 < lo) ? y1 : lo;
+        hi = (y1 > hi) ? y1 : hi;
     }
-    return 0.5f * (hi - lo);
+    return (near < 1.0f) ? 9.0f : 0.5f * (hi - lo);
 }
 
 int tgfx_skin_actor_begin(const float mn[3], const float mx[3])

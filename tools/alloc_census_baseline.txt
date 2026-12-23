@@ -1,6 +1,7 @@
 # tools/test_alloc_census.py baseline: heap allocation call sites per 3DS TU (with its .inc slices).
 # A rise fails the gate. Raise a number only for a reviewed site that is not per texture / per read /
 # per frame on a fixed heap (or that bounds itself), and say why in the commit.
+src/PR/tengine/actskin.c 9       # the merged models (SKIN_MODELS, 64): a group list each, and the scratch of one merge freed in the call; built once per model when it first appears, never per frame
 src/PR/tengine/audio.c 4
 src/PR/tengine/cart.c 4
 src/PR/tengine/geometry.c 11
@@ -13,10 +14,11 @@ port/src/linheap_3ds.c 8
 port/src/net3ds_log.c 3
 port/src/os_shim.c 1
 port/src/tgfx_c3d.c 20
-port/src/tgfx_common.c 88   # +2 halo mask cache (common/08_fx.inc seam 3b): the mask bits of one texture (<= 4 KB), malloced at its decode and freed when the source dies (level reset) -- cold, bounded by FXGM_MAX, never per frame/texture-use; +8 ground detail (common/09_fxgrass.inc), all cold, none per frame/texture/read: the noise (one scratch block, made once), a section build (one block per grass section decompress, freed when the mesh is made), the mesh map and the water table (once), grass_masks.pak (the level table + its fixed read buffer, once; freed only when the pack is refused); +20 the water reflection (seam 2b): the region read, the probes' face chains at level load, a group mesh's build scratch (all freed in the call), the host-only bake census
+port/src/tgfx_common.c 90   # +2 skinned actors (common/06_cull.inc tgfx_skin_next): the frame's skin list and its bone rows, grow-only, doubled at most a few times a session; +2 halo mask cache (common/08_fx.inc seam 3b): the mask bits of one texture (<= 4 KB), malloced at its decode and freed when the source dies (level reset) -- cold, bounded by FXGM_MAX, never per frame/texture-use; +8 ground detail (common/09_fxgrass.inc), all cold, none per frame/texture/read: the noise (one scratch block, made once), a section build (one block per grass section decompress, freed when the mesh is made), the mesh map and the water table (once), grass_masks.pak (the level table + its fixed read buffer, once; freed only when the pack is refused); +20 the water reflection (seam 2b): the region read, the probes' face chains at level load, a group mesh's build scratch (all freed in the call), the host-only bake census
 port/src/tgfx_gl.c 29        # the water reflection (seam 2b): the host-only bake dump (once per bake run), a cube's ETC1A4 decode scratch at level load
 port/src/tgfx_resid.c 4
 port/src/turok_audiobank.c 5
+port/src/turok_models.c 6     # the model pack: its index once at boot; one block per look, read whole by the worker, bounded by MODEL_BUDGET (3 MB, linear heap) and freed when unused
 port/src/turok_voice.c 6
 port/src/turok_wavedump.c 4
 port/fast3d/gfx_citro3d.cpp 2

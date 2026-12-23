@@ -223,7 +223,15 @@ def main():
         else:
             q = lods[parent]
             v, f, uv, group = reduce_mesh(q['v'], q['f'], target, np.clip(density[hi_tree.query(q['v'])[1]] * 0.5, 0, 1), q['uv'], q['group'])
-        near = hi_tree.query(v, workers=6)[1]
+        # each vertex takes the normal and weights of the full surface: of the points near it, one that faces its own way (a claw
+        # or a sole is thinner than the triangles that are left of it, and the nearest point may lie on its other side)
+        fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        mine = np.zeros_like(v)
+        for c in range(3):
+            np.add.at(mine, f[:, c], fn)
+        gap, cand = hi_tree.query(v, k=24, workers=6)
+        fit = np.einsum('vkc,vc->vk', hn[cand], weld.unit(mine)) - gap / (4 * np.maximum(gap[:, -1:], 1e-6))
+        near = cand[np.arange(len(v)), fit.argmax(1)]
         if parent is not None:
             lods[lod] = dict(v=v, f=f, n=hn[near], a=ba[near], b=bb[near], w=share[near], group=group, uv=uv)
             report[lod] = dict(triangles=len(f), vertices=len(v), two_weights=round(float((share[near] > 0.02).mean()), 3), texture=parent)
