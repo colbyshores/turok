@@ -44,7 +44,7 @@
  * THE FIX IS ONE STAGE EARLIER THAN THE OLD COPY HAD IT: remap the INTERPRETER's clip z to PICA range on the
  * INPUT to `tf`, not on the output. `tf` is not only a rotation — its r[1].z carries the stereo shear
  * coefficient, which multiplies `c.z`, and Fast3D's own shader multiplies it by the ALREADY-remapped z
- * (gfx_citro3d.cpp:2497 `m->r[1].z = eyeSign * sEyeSwap * sShearZ * level`). Remapping after the multiply
+ * (gfx_citro3d.cpp:2497 `m->r[1].z = eyeSign * STEREO_EYE_SIGN * sShearZ * level`). Remapping after the multiply
  * would shear by the un-remapped depth and desync the two eyes' parallax; remapping `g[2]` before the
  * compose makes the native arm bit-for-bit the Fast3D arm's arithmetic.
  *

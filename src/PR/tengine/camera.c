@@ -952,7 +952,7 @@ void CCamera__Update(CCamera *pThis)
 						nearClip,					// near clip (port: configurable, default 4)
 						farClipProj,				// far clip (split: scenery-only visual far; PC: m_FarClip unchanged)
 						1);							// precision scaler
-	turokStereoView(nearClip, farClipProj, mfPerspective[0][0]);
+	turokStereoView(nearClip, farClipProj, mfPerspective[0][0], pThis->m_CinemaMode);
 	}
 #else
 	guPerspectiveF(mfPerspective, &pThis->m_PerspNorm,

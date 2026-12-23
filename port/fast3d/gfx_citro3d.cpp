@@ -123,46 +123,49 @@ enum { VF_COMPAT = 0, VF_MESH = 1, VF_DYN = 2, VF_COUNT = 3, VF_NONE = 0xFF };  
 #define STEREO_EYE_SEP   12.0f
 #define STEREO_FOCAL     300.0f
 #define STEREO_FULL      3.0f            // the stereo_strength that means those lengths ("3d depth max", the default)
-// The weapon in hand is far nearer than anything of the world: with the world's eyes it would fall apart into two. It
-// keeps a depth of its own, small and in front of the screen, by these terms at strength 1.
-#define STEREO_GUN_Z     0.10f
-#define STEREO_GUN_W     0.006f
+// The original 3D of the port ("3d style classic"): two fixed terms at strength 1, shallow, with nearly everything past 67
+// units at one depth. The title, the cutscenes and the credits always use it: their cameras are staged for the flat screen,
+// with things far nearer than a player ever gets. So does the weapon in hand, which the deep eyes would pull apart in two.
+#define STEREO_CLASSIC_Z 0.10f
+#define STEREO_CLASSIC_W 0.006f
 static float sStereoStrength = STEREO_FULL, sStereoZ = -1.0f, sStereoW = -1.0f;   // the settings as latched
+static bool  sStereoDeep = true;
 static float sViewNear = 4.0f, sViewFar = 1024.0f, sViewSx = 1.0f;                // the frame's camera
+static bool  sViewCinema = false;
 static float sShearZ, sShearW;           // the world's terms
 static float sGunA = 1.0f, sGunB;        // the weapon's z' under the world's terms: A * z' + B * w has its own shift
-// ★ Per-eye shear sign. HW-CONFIRMED (2026-07-07): the original convention was PSEUDOSCOPIC ("far looks near"),
-// so the CORRECTED sign (-1) is now the DEFAULT (stereo_swap 0). turok.cfg stereo_swap 1 flips back to the old
-// (inverted) sign for anyone who wants it. Applied in buildTransform; mono (eyeSign=0) is inert. The eye→panel
-// mapping (sTopLeft→GFX_LEFT/…) is standard-correct and NOT touched — this is only the parallax sign.
-static float sEyeSwap = -1.0f;
+// The eyes' sign in the shear: with -1 what is near stands in front of what is far (checked on hardware, 2026-07-07). The
+// eye -> panel mapping (sTopLeft -> GFX_LEFT) is the standard one.
+#define STEREO_EYE_SIGN  (-1.0f)
 
 // The terms for this frame's camera and the latched settings. The right eye replays the left eye's list with one added
 // shift for every 3-D draw (tgfx_c3d_native_eye), so the weapon cannot have terms of its own: its depth is squeezed instead,
 // until the world's terms give it the shift it should have. B stays <= 0: a depth past 0 is behind the far plane.
 static void stereo_terms(void) {
     const float n = sViewNear, f = sViewFar, k = 0.5f * STEREO_EYE_SEP * sViewSx * sStereoStrength * (1.0f / STEREO_FULL);
+    const float cz = STEREO_CLASSIC_Z * sStereoStrength, cw = STEREO_CLASSIC_W * sStereoStrength;
+    sGunA = 1.0f; sGunB = 0.0f;
+    if (!sStereoDeep || sViewCinema) { sShearZ = cz; sShearW = cw; return; }
     sShearZ = (sStereoZ >= 0.f) ? sStereoZ * sStereoStrength : k * (f - n) / (f * n);
     sShearW = (sStereoW >= 0.f) ? sStereoW * sStereoStrength : k * (1.0f / STEREO_FOCAL - 1.0f / f);
-    sGunA = 1.0f; sGunB = 0.0f;
-    if (sShearZ > STEREO_GUN_Z * sStereoStrength) {
-        sGunA = STEREO_GUN_Z * sStereoStrength / sShearZ;
-        sGunB = (STEREO_GUN_W * sStereoStrength - sShearW) / sShearZ;
+    if (sShearZ > cz) {
+        sGunA = cz / sShearZ;
+        sGunB = (cw - sShearW) / sShearZ;
         if (sGunB > 0.0f) sGunB = 0.0f;
     }
 }
-// camera.c, with each frame's projection: near and far plane, x scale.
-extern "C" void turokStereoView(float n, float f, float sx) {
+// camera.c, with each frame's projection: near and far plane, x scale, and whether a cinema camera (title, cutscene) made it.
+extern "C" void turokStereoView(float n, float f, float sx, int cinema) {
     if (!(n > 0.0f) || !(f > n)) return;
-    sViewNear = n; sViewFar = f; sViewSx = fabsf(sx);
+    sViewNear = n; sViewFar = f; sViewSx = fabsf(sx); sViewCinema = cinema != 0;
     stereo_terms();
 }
 // The settings (turok.cfg, the display submenu): read at init and when the menu changed one.
 static void stereo_cfg_apply(void) {
-    extern float g_cfg_stereo_z, g_cfg_stereo_w, g_cfg_stereo_strength; extern int g_cfg_stereo_swap;
+    extern float g_cfg_stereo_z, g_cfg_stereo_w, g_cfg_stereo_strength; extern int g_cfg_stereo_deep;
     sStereoZ = g_cfg_stereo_z; sStereoW = g_cfg_stereo_w;
     sStereoStrength = (g_cfg_stereo_strength > 0.f) ? g_cfg_stereo_strength : 1.0f;
-    sEyeSwap = g_cfg_stereo_swap ? 1.0f : -1.0f;   // 0 (default) = corrected depth; 1 = old inverted
+    sStereoDeep = g_cfg_stereo_deep != 0;
     stereo_terms();
 }
 
@@ -177,8 +180,8 @@ extern "C" void turok3dsLatchStereoCfg(void) { if (sStereoCfgDirty) { sStereoCfg
 extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw, int gun) {
     const float level = gfx3dsStereoLevel();
     if (!(gfx3dsStereoActive() && level > 0.0f)) return 0;
-    *dz = sEyeSwap * sShearZ * level;
-    *dw = sEyeSwap * sShearW * level;
+    *dz = STEREO_EYE_SIGN * sShearZ * level;
+    *dw = STEREO_EYE_SIGN * sShearW * level;
     if (gun) { *dw += *dz * sGunB; *dz *= sGunA; }
     return 1;
 }
@@ -379,8 +382,8 @@ static void buildTransform(C3D_Mtx *m, float eyeSign, float level, float zoom) {
     const float syf = 2.0f / (kGY1 - kGY0), oyf =  1.0f - syf * kGY1;
     Mtx_Zeros(m);
     m->r[0].x = 0.f;   m->r[0].y = syf;  m->r[0].z = 0.f;  m->r[0].w = oyf;
-    m->r[1].x = -sxf;  m->r[1].y = 0.f;  m->r[1].z = eyeSign * sEyeSwap * sShearZ * level;
-                                         m->r[1].w = -oxf + eyeSign * sEyeSwap * sShearW * level;
+    m->r[1].x = -sxf;  m->r[1].y = 0.f;  m->r[1].z = eyeSign * STEREO_EYE_SIGN * sShearZ * level;
+                                         m->r[1].w = -oxf + eyeSign * STEREO_EYE_SIGN * sShearW * level;
     m->r[2].x = 0.f;   m->r[2].y = 0.f;  m->r[2].z = 1.f;  m->r[2].w = 0.f;
     m->r[3].x = 0.f;   m->r[3].y = 0.f;  m->r[3].z = 0.f;  m->r[3].w = 1.f;
     // Uniform warp zoom in clip space: scale the output x/y rows so the geometry zooms about the panel
@@ -1384,7 +1387,7 @@ static void gfx_citro3d_init(void) {
         sVboFirst = off / VF_STRIDE_COMPAT; sVboFirstMesh = off / VF_STRIDE_MESH; sVboFirstDyn = off / VF_STRIDE_DYN;
     }
     vtxFormatInit();
-    /* turok.cfg stereo_z/stereo_w overrides + stereo_strength + stereo_swap — on-device 3D tuning without a
+    /* turok.cfg stereo_z/stereo_w overrides + stereo_strength + stereo_deep — on-device 3D tuning without a
      * rebuild (stereo is only visible on real hardware). Also re-callable live from the options submenu. */
     stereo_cfg_apply();
     setupPipeline();

@@ -31,7 +31,8 @@ HD textures
 Gameplay and display
 - Distant enemies see, hunt and shoot out to the draw distance you choose; they no longer stand asleep.
 - The 3D is much deeper: the slider now separates near and far as strongly as in the Forsaken port. The weapon keeps
-  its own depth; "3d depth" in the display options makes it milder.
+  its own depth, and the title and the cutscenes keep the 3D they had. "3d style" in the display options brings the
+  old 3D back everywhere (it replaces "invert 3d"); "3d depth" makes either milder.
 - Enemies that teleport in fade from nothing to solid instead of popping into view. Their other effects work again too:
   the dead melt away, and frozen enemies change colour.
 - 2x antialiasing smooths the edges of everything on the top screen (options > display). Off by default,

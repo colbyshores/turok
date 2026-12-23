@@ -374,7 +374,7 @@ The effects costs are design estimates; the Old 3DS hardware measurements are pe
 | `invert_look` | 3DS | `1` | 1 = push the look stick up to look down |
 | `swap_sticks` | 3DS (New) | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped |
 | `stereo_strength` | 3DS | `3.0000` | 3D depth (the menu's low / med / high / max) |
-| `stereo_swap` | 3DS | `0` | 1 = the inverted 3D depth sign (escape hatch) |
+| `stereo_deep` | 3DS | `1` | The 3D style (options > display). 1 = deep, as in the Forsaken port; 0 = classic, the shallow 3D of the first releases. The title, cutscenes and credits are always classic. |
 | `bottom_backlight` | 3DS | `0` | 0 = bottom screen backlight off to save battery |
 | `map_style` | 3DS | `0` | bottom-screen map: 0 = outlines, 1 = outlines over the floors (the map's square button) |
 | `map_zoom` | 3DS | `3` | bottom-screen map zoom step, 0 = whole level .. 5 = closest (the map's + / - buttons) |

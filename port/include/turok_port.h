@@ -132,11 +132,12 @@ float turok_gameplay_drawdist(void);
 #endif
 
 #endif /* PLATFORM_PORT */
-/* camera.c gives each frame's projection (near and far plane, x scale) to the 3D of the 3DS (gfx_citro3d.cpp). */
+/* camera.c gives each frame's projection (near and far plane, x scale; `cinema`: the title or a cutscene) to the
+ * 3D of the 3DS (gfx_citro3d.cpp). */
 #ifdef PLATFORM_3DS
-void turokStereoView(float n, float f, float sx);
+void turokStereoView(float n, float f, float sx, int cinema);
 #else
-static inline void turokStereoView(float n, float f, float sx) { (void) n; (void) f; (void) sx; }
+static inline void turokStereoView(float n, float f, float sx, int cinema) { (void) n; (void) f; (void) sx; (void) cinema; }
 #endif
 
 #endif /* _TUROK_PORT_H */

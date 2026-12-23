@@ -129,10 +129,8 @@ float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term by han
                                       * screen plane nearer. */
 float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth: the distance between the eyes, 3.0 = as deep as ../forsaken
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
-/* 3DS stereo eye sign: 0 = correct depth; 1 = the inverted sign of the original convention, which reads
- * pseudoscopic (far looks near). Mandarine is mono, so only real hardware shows it.
- * (vault: turok/findings/3ds-stereo-and-bottom-backlight-porting-spec) */
-int   g_cfg_stereo_swap  = 0;
+int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
+                                      * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
 int   g_cfg_bottom_backlight = 0;    /* 3DS: 0 = power off the unused bottom-screen backlight to save battery;
                                       * 1 = keep it lit. */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
@@ -519,7 +517,7 @@ static const CfgKey s_keys[] = {
     { "music",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_music },
     { "audio_voices",      CK_BOOL, CC_PLAYER, CP_PC,  &g_cfg_audio_voices },   /* 3DS: not saved; read from turok.dev.cfg only (below) */
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
-    { "stereo_swap",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_swap },
+    { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
     { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
