@@ -40,17 +40,18 @@ def bind_pose(actor):
 def shells(actor, pose, model_of, want, level=4):
     out = []
     for n in range(len(actor.nodes)):
-        ps, ns, us, ss = [], [], [], []
+        ps, ns, us, ss, fs = [], [], [], [], []
         for i, s in enumerate(actor.part(n, model_of(n))):
             if not len(s.tris) or not want(n, s):
                 continue
             p, nn, uv = weld.pn_tessellate(s.pos[s.tris].astype(float), s.normal[s.tris].astype(float), B.section_uv(s)[s.tris], level)
+            fs.append(s.pos[s.tris] @ pose[n][:3, :3] + pose[n][3, :3])
             ps.append(p @ pose[n][:3, :3] + pose[n][3, :3])
             ns.append(nn @ pose[n][:3, :3])
             us.append(uv)
             ss.append(np.full(len(p), i))
         if ps:
-            out.append(weld.Shell(n, np.concatenate(ps), np.concatenate(us), np.concatenate(ns), np.concatenate(ss)))
+            out.append(weld.Shell(n, np.concatenate(ps), np.concatenate(us), np.concatenate(ns), np.concatenate(ss), np.concatenate(fs)))
     return out
 
 
@@ -74,12 +75,12 @@ if __name__ == '__main__':
     parts = shells(actor, pose, model, lambda n, s: s.texset in BODY_SETS)
     allp = np.concatenate([s.tri.reshape(-1, 3) for s in parts])
     grid = weld.Grid(allp.min(0) - 6, allp.max(0) + 6, 0.6)
-    fields = [weld.shell_distance(grid, s.tri, 5.0, 0.5) for s in parts]
-    print('grid', grid.shape, 'shells', [s.node for s in parts], 'height', np.ptp(allp, 0).round(1), f'{time.time() - t:.1f}s')
+    fields = [weld.shell_distance(grid, s.tri, s.flat, 5.0, 0.5) for s in parts]
+    print('grid', grid.shape, 'shells', [s.node for s in parts], 'height', np.ptp(allp, 0).round(1), f'{time.time() - t:.1f}s', flush=True)
     field = weld.weld(grid, fields, 2.5, 0.8)
     v, f = weld.extract(grid, field)
     v, f, pieces = weld.largest_piece(v, f)
-    print('welded', len(v), 'vertices', len(f), 'triangles', pieces, 'pieces', f'{time.time() - t:.1f}s')
+    print('welded', len(v), 'vertices', len(f), 'triangles', pieces, 'pieces', f'{time.time() - t:.1f}s', flush=True)
     np.savez(f'{out}/body_high.npz', v=v, f=f, pose=np.array(pose))
     B.clear()
     lo, hi = allp.min(0), allp.max(0)

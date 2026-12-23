@@ -20,7 +20,9 @@ static void attribs_clip(void) {
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(ClipVtx), (void*)24);
 }
 
-static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t)
+/* `lit`: c[0..2] is an int8 normal, not a colour, and is interpolated as one (as bytes, 0xFF to 0x01 would pass through
+ * 0x80, the opposite direction: a bright band across the cut triangle). */
+static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t, int lit)
 {
     o->x = a->x + t * (b->x - a->x);
     o->y = a->y + t * (b->y - a->y);
@@ -28,15 +30,19 @@ static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t)
     o->w = a->w + t * (b->w - a->w);
     o->u = a->u + t * (b->u - a->u);
     o->v = a->v + t * (b->v - a->v);
-    for (int k = 0; k < 4; k++)
-        o->c[k] = (unsigned char)((float) a->c[k] + t * ((float) b->c[k] - (float) a->c[k]) + 0.5f);
+    for (int k = 0; k < 4; k++) {
+        const int sgn = lit && k < 3;
+        const float ca = sgn ? (float) (int8_t) a->c[k] : (float) a->c[k];
+        const float cb = sgn ? (float) (int8_t) b->c[k] : (float) b->c[k];
+        o->c[k] = (unsigned char) (int) floorf(ca + t * (cb - ca) + 0.5f);
+    }
 }
 
 /* Sutherland-Hodgman on one triangle against `d = z + w*(1+GB) >= 0`. Returns 0 (all behind) or 3/4.
  * Deliberately the same predicate AND the same edge walk as tgfx_clip_near_tri (port/src/tgfx_common.c),
  * which the self-test proves; this copy only adds the attribute interpolation that function leaves to
  * the caller. */
-static int clipv_tri(const ClipVtx in[3], ClipVtx out[4])
+static int clipv_tri(const ClipVtx in[3], ClipVtx out[4], int lit)
 {
     float d[3];
     int np = 0, e;
@@ -51,7 +57,7 @@ static int clipv_tri(const ClipVtx in[3], ClipVtx out[4])
         if (ine) out[np++] = in[e];
         if (ine != ine2) {
             const float t = d[e] / (d[e] - d[e2]);
-            clipv_lerp(&out[np], &in[e], &in[e2], t);
+            clipv_lerp(&out[np], &in[e], &in[e2], t, lit);
             np++;
         }
     }
@@ -163,7 +169,7 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
             np = 1;
         }
         if (np != 1) continue;
-        np = clipv_tri(in, cl);
+        np = clipv_tri(in, cl, mat && (mat->key.flags & TGFX_MF_LIGHTING));
         /* Fan, do not append the polygon: a 4-vertex (quad) clip result must become two triangles.
          * Appending 4 vertices to a GL_TRIANGLES list drops half the quad and shifts every following
          * triangle's vertex alignment by one (tgfx_clip_fan_indices, turok_gfx.h).

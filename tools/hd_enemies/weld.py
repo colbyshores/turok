@@ -12,8 +12,9 @@ from scipy.ndimage import gaussian_filter
 class Shell:
     """Triangles of one node in bind space, with what the texture bake needs from the original surface."""
 
-    def __init__(self, node, tri, uv, nrm, sect):
-        self.node, self.tri, self.uv, self.nrm, self.sect = node, tri, uv, nrm, sect    # (n,3,3) (n,3,2) (n,3,3) (n,)
+    def __init__(self, node, tri, uv, nrm, sect, flat):
+        # (n,3,3) (n,3,2) (n,3,3) (n,): section number; flat: the source triangles (m,3,3)
+        self.node, self.tri, self.uv, self.nrm, self.sect, self.flat = node, tri, uv, nrm, sect, flat
 
 
 def unit(v):
@@ -90,16 +91,17 @@ class Grid:
         return a, b
 
 
-def shell_distance(grid, tri, margin, spacing):
-    """Signed distance of one shell on the grid cells around it: (slices, values). Negative inside."""
+def shell_distance(grid, tri, flat, margin, spacing):
+    """Signed distance of one shell on the grid cells around it: (slices, values). Negative inside.
+    tri is the rounded shell, flat the source triangles it was rounded from. The two differ only near the surface, so only
+    there the (sixteen times more expensive) rounded shell decides the side."""
     a, b = grid.box(tri.reshape(-1, 3).min(0), tri.reshape(-1, 3).max(0), margin)
     q = grid.points(a, b)
     d = cKDTree(surface_samples(tri, spacing)[0]).query(q, workers=6)[0]
-    near = d < margin
-    inside = np.zeros(len(q), bool)
+    bulge = cKDTree(surface_samples(flat, spacing)[0]).query(surface_samples(tri, spacing)[0], workers=6)[0].max()
+    inside = winding(flat, q) > 0.5
+    near = d < bulge + spacing
     inside[near] = winding(tri, q[near]) > 0.5
-    # deeper than the margin: flood from the shell is not needed, the winding of those points is asked too
-    inside[~near] = winding(tri, q[~near]) > 0.5
     return tuple(slice(i, j) for i, j in zip(a, b)), np.where(inside, -d, d).reshape(tuple(b - a))
 
 
