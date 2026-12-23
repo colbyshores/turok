@@ -480,7 +480,7 @@ typedef struct {
     int lo, hi;
 } CfgKey;
 
-/* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
+/* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the PC default (3DS: cfg_console_defaults). */
 int g_cfg_actor_skin = 1;    /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
 int g_cfg_enemy_models;      /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
 /* The pack's levels: least height on screen, as a share of the view, to be drawn close / mid; below, the original model. The PC
@@ -535,7 +535,7 @@ static const CfgKey s_keys[] = {
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
-    /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off, the default everywhere */
+    /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off; the 3DS defaults are in cfg_console_defaults */
     { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 3 },   /* TURFX_WATER_*: 0 off, 1 sky, 2 mirror, 3 baked */
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
     { "fx_rays",           CK_BOOL,  CC_PLAYER, CP_ALL, &g_cfg_fx_rays },               /* the sun's light shafts */
@@ -675,6 +675,9 @@ static void cfg_apply(const CfgKey *k, double val)
     }
 }
 
+#ifdef PLATFORM_3DS
+static int s_cfg_has_hdtex;   /* the player file has an `hdtex` row, so 2.2.0 or later wrote it */
+#endif
 /* Parse one settings file. `is_dev` is 1 for turok.dev.cfg: a DEV key found in turok.cfg is still honoured,
  * with one log line telling the player to move it. Unknown keys are ignored. */
 static void cfg_parse_file(const char *path, int is_dev)
@@ -747,6 +750,10 @@ static void cfg_parse_file(const char *path, int is_dev)
         if (!is_dev && s_keys[i].ptr == (void *)&g_cfg_audio_voices)
             continue;
 #endif
+#ifdef PLATFORM_3DS
+        if (!is_dev && s_keys[i].ptr == (void *)&g_cfg_hdtex)
+            s_cfg_has_hdtex = 1;
+#endif
         cfg_apply(&s_keys[i], val);
     }
     fclose(f);
@@ -756,15 +763,40 @@ static void cfg_parse_file(const char *path, int is_dev)
  * initialiser. Runs at the top of turokConfigLoad, before either file is parsed, so it only decides what an
  * ABSENT key means: a value saved in turok.cfg (or set in turok.dev.cfg) overwrites it exactly as before, and a
  * rejected (non-finite) value leaves this default in place. The first-boot save in turok_main.c then writes
- * these values to the new turok.cfg. Owner decision 2026-12-18: New 3DS 4x draw distance + 30 fps cap; Old 3DS
- * 2x + 30 fps cap. PC keeps the static initialisers (1x, uncapped). */
+ * these values to the new turok.cfg. Owner decision 2026-12-23: the best look each console can carry, with the
+ * 30 fps cap. New 3DS: everything at its top level, 4x. Old 3DS: the same at 2x, with the baked water reflection
+ * and round shadows. The HD texture size (512 / 256) follows the console by itself. PC keeps the static
+ * initialisers (1x, uncapped, effects off). */
 static void cfg_console_defaults(void)
 {
 #ifdef PLATFORM_3DS
-    g_cfg_drawdist   = cfg_is_new3ds() ? 4.0f : 2.0f;   /* each console's turok_drawdist_max() */
-    g_cfg_framecap30 = 1;
+    const int n3ds = cfg_is_new3ds();
+    g_cfg_drawdist      = n3ds ? 4.0f : 2.0f;           /* each console's turok_drawdist_max() */
+    g_cfg_framecap30    = 1;
+    g_cfg_hdtex         = 1;
+    g_cfg_enemy_models  = 1;
+    g_cfg_fx_water      = n3ds ? TURFX_WATER_MIRROR : TURFX_WATER_BAKED;
+    g_cfg_fx_water_warp = 1;
+    g_cfg_fx_glow       = 2;
+    g_cfg_fx_lights     = 1;
+    g_cfg_fx_rays       = 1;
+    g_cfg_fx_shadows    = n3ds ? 2 : 0;                 /* the enemy's shape / round */
+    g_cfg_fx_sunlight   = TURFX_SUNLIGHT_MAX;
+    g_cfg_fx_heat       = 3;
+    g_cfg_fx_grass      = 2;
 #endif
 }
+
+#ifdef PLATFORM_3DS
+/* Releases before 2.2.0 wrote their own defaults, 1x and no cap, to every card on the first boot. That pair in
+ * such a file is not a choice the player made: it takes this console's defaults. Any other value stays. */
+static void cfg_upgrade_old_file(void)
+{
+    if (s_cfg_has_hdtex || g_cfg_drawdist != 1.0f || g_cfg_framecap30) return;
+    g_cfg_drawdist   = turok_drawdist_max();
+    g_cfg_framecap30 = 1;
+}
+#endif
 
 /* Load settings from disk (silent no-op if a file is absent). Call once at startup, before gfx/input init. */
 void turokConfigLoad(void)
@@ -780,6 +812,9 @@ void turokConfigLoad(void)
 #endif
 
     cfg_parse_file(cfg_path(), 0);
+#ifdef PLATFORM_3DS
+    cfg_upgrade_old_file();
+#endif
 #if TUROK_DEV
     cfg_parse_file(dev_cfg_path(), 1);
 #endif

@@ -24,7 +24,8 @@ cat > "$W/drv.c" <<'C'
 #include <stdio.h>
 #include <string.h>
 int g_turok_walk_mode;
-extern int g_cfg_framecap30;
+extern int g_cfg_framecap30, g_cfg_hdtex, g_cfg_enemy_models, g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow,
+  g_cfg_fx_lights, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass;
 extern float g_cfg_drawdist;
 extern float turok_drawdist_max(void);
 extern void turokConfigLoad(void);
@@ -32,7 +33,10 @@ extern void turokConfigSave(void);
 int main(int argc, char **argv) {
   turokConfigLoad();
   if (argc > 1 && !strcmp(argv[1], "save")) turokConfigSave();
-  printf("drawdist=%g framecap30=%d max=%g\n", g_cfg_drawdist, g_cfg_framecap30, turok_drawdist_max());
+  if (argc > 1 && !strcmp(argv[1], "look")) printf("hd%d models%d water%d ripple%d glow%d lights%d rays%d shadows%d sun%d heat%d ground%d\n",
+    g_cfg_hdtex, g_cfg_enemy_models, g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow, g_cfg_fx_lights, g_cfg_fx_rays,
+    g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass);
+  else printf("drawdist=%g framecap30=%d max=%g\n", g_cfg_drawdist, g_cfg_framecap30, turok_drawdist_max());
   return 0; }
 C
 fail=0
@@ -67,18 +71,38 @@ chk o3ds 'music 1\nfog 1\n' - "drawdist=2 framecap30=1 $O" "keys absent from tur
 chk n3ds 'music 1\nfog 1\n' - "drawdist=4 framecap30=1 $N" "keys absent from turok.cfg: New 3DS defaults"
 chk pc   'music 1\nfog 1\n' - "drawdist=1 framecap30=0 $C" "keys absent from turok.cfg: PC defaults"
 # saved values win, both directions
-chk o3ds 'drawdist 1.0000\nframecap30 0\n' - "drawdist=1 framecap30=0 $O" "Old 3DS: saved 1x + cap off stay"
-chk n3ds 'drawdist 1.0000\nframecap30 0\n' - "drawdist=1 framecap30=0 $N" "New 3DS: saved 1x + cap off stay"
+chk o3ds 'drawdist 1.0000\nhdtex 0\nframecap30 0\n' - "drawdist=1 framecap30=0 $O" "Old 3DS: saved 1x + cap off stay"
+chk n3ds 'drawdist 1.0000\nhdtex 1\nframecap30 0\n' - "drawdist=1 framecap30=0 $N" "New 3DS: saved 1x + cap off stay"
 chk n3ds 'drawdist 4.0000\nframecap30 1\n' - "drawdist=4 framecap30=1 $N" "New 3DS: the owner's card (4x, cap on)"
 chk n3ds 'drawdist 2.5000\n'               - "drawdist=2.5 framecap30=1 $N" "New 3DS: saved 2.5x, absent cap defaults on"
 chk o3ds 'framecap30 0\n'                  - "drawdist=2 framecap30=0 $O" "Old 3DS: saved cap off, absent drawdist defaults 2x"
 chk pc   'drawdist 3.0000\nframecap30 1\n' - "drawdist=3 framecap30=1 $C" "PC: saved 3x + cap on stay"
+# a file a release before 2.2.0 wrote on the first boot (no hdtex row; its defaults were 1x, no cap) gets the new defaults
+chk o3ds 'music 1\ndrawdist 1.0000\nframecap30 0\n' - "drawdist=2 framecap30=1 $O" "Old 3DS: 2.1.0's untouched file gets 2x + cap"
+chk n3ds 'music 1\ndrawdist 1.0000\nframecap30 0\n' - "drawdist=4 framecap30=1 $N" "New 3DS: 2.1.0's untouched file gets 4x + cap"
+chk n3ds 'music 1\ndrawdist 1.0000\nframecap30 1\n' - "drawdist=1 framecap30=1 $N" "New 3DS: a 2.1.0 file the player changed stays"
 # a card written on a New 3DS at 4x still loads at the Old 3DS ceiling
 chk o3ds 'drawdist 4.0000\nframecap30 1\n' - "drawdist=2 framecap30=1 $O" "Old 3DS: a New 3DS card's 4x clamps to 2x"
 # a rejected value keeps the console default
 chk n3ds 'drawdist nan\nframecap30 nan\n'  - "drawdist=4 framecap30=1 $N" "New 3DS: non-finite values keep the defaults"
 # turok.dev.cfg overlays turok.cfg as before
 chk n3ds 'drawdist 4.0000\n' 'drawdist 1\nframecap30 0\n' "drawdist=1 framecap30=0 $N" "dev cfg overlays the player cfg"
+
+# the look: the best each console can carry (owner decision 2026-12-23); PC off
+look() { # mode "player cfg" expected label
+  local pf=$P3 got; [ $1 = pc ] && pf=$PCC
+  rm -f "$P3" "$D3" "$PCC" "$PCD"; [ "$2" = - ] || printf "$2" > "$pf"
+  got=$(cd "$W" && TUROK_CFG="$PCC" ./$1 look 2>/dev/null)
+  [ "$got" = "$3" ] && echo "ok   [$1] $4" || { echo "FAIL [$1] $4"; echo "   want: $3"; echo "   got:  $got"; fail=1; }
+}
+LO="hd1 models1 water3 ripple1 glow2 lights1 rays1 shadows0 sun3 heat3 ground2"
+LN="hd1 models1 water2 ripple1 glow2 lights1 rays1 shadows2 sun3 heat3 ground2"
+look o3ds - "$LO" "first run: Old 3DS baked water, round shadows, the rest at the top"
+look n3ds - "$LN" "first run: New 3DS everything at the top"
+look pc   - "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0" "first run: PC effects off"
+look o3ds 'music 1\ndrawdist 1.0000\nframecap30 0\n' "$LO" "a 2.1.0 file gets the new look"
+look n3ds 'hdtex 0\nenemy_models 0\nfx_water 0\nfx_water_warp 0\nfx_glow 0\nfx_lights 0\nfx_rays 0\nfx_shadows 0\nfx_sunlight 0\nfx_heat 0\nfx_ground 0\n' \
+  "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0" "what the player turned off stays off"
 
 # first-boot save (turok_main.c writes the defaults when turok.cfg is absent): the file carries them and reads back
 for m in o3ds n3ds; do

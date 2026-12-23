@@ -48,10 +48,11 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
   of the last 4 s, CPU and GPU milliseconds per frame and the frames over 33.3 ms in the last 10 s; `log` also writes
   a line every 5 s with the settings in force to `perf.log`.
 - **HD textures**: the third-party iDDQD pack, converted for the 3DS GPU (ETC1, mipmapped); 256 px tier on
-  Old 3DS, 512 px on New 3DS and PC. Off by default; every texture without an HD version keeps the original.
+  Old 3DS, 512 px on New 3DS and PC. On by default on the 3DS, off on PC; every texture without an HD version keeps the original.
 - **Baked N64 textures**: every cartridge texture pre-converted from your ROM to the GPU's formats
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
-- **Effects** submenu (options > effects on PC, options > display > effects on 3DS), all off by default:
+- **Effects** submenu (options > effects on PC, options > display > effects on 3DS), off by default on PC; on the 3DS each console starts with the best
+  look it can carry (New: everything at its top level; Old: the same with baked water and round shadows):
   water reflection (sky, baked surroundings, or a live mirror: see [Water reflections](#water-reflections)), water ripple, glow (halos /
   wider softer halos), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
   warp, ground detail (a fine grass layer over the grassy ground that dissolves into the distance), and a **preset**
@@ -339,14 +340,17 @@ written there. A missing key takes the default below.
 | `fog` | `1` | `1` | 0/1 | The stock distance haze. |
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
-| `hdtex` | `0` | `0` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
-| `fx_water` | `0` | `0` | 0 off, 1 sky, 2 live mirror, 3 baked | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
-| `fx_water_warp` | `0` | `0` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
-| `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces. CPU (and some GPU fill). |
-| `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
-| `fx_sunlight` | `0` | `0` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
-| `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
-| `fx_ground` | `0` | `0` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
+| `hdtex` | `0` | `1` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
+| `fx_water` | `0` | Old `3`, New `2` | 0 off, 1 sky, 2 live mirror, 3 baked | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
+| `fx_water_warp` | `0` | `1` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
+| `fx_glow` | `0` | `2` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces. CPU (and some GPU fill). |
+| `fx_shadows` | `0` | Old `0`, New `2` | 0 round, 1 stretched from the sun, 2 the enemy's shape | Shadows under enemies. CPU. |
+| `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
+| `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
+| `enemy_models` | `0` | `1` | 0/1 | The rounder, skinned enemy models. Needs `enemy_models.pak` (inside every release). |
+| `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
+| `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
+| `fx_ground` | `0` | `2` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + baked water,
 heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "live mirror" with the ripple
