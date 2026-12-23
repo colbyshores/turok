@@ -24,17 +24,19 @@ def repose(actor, pose, turns):
     return out
 
 
-def clearest_pose(actor, sections, reach, loose=()):
+def clearest_pose(actor, sections, reach, loose=(), crowd=()):
     """The pose to weld in, since whatever touches there grows together: every limb is taken from the animation frame that keeps
     parts which are not neighbours farthest apart and bends it little. No single frame has all the limbs clear.
-    loose: parts that must also stand clear of what they hang on, such as a beetle's wing cases."""
+    loose: parts that must also stand clear of what they hang on, such as a beetle's wing cases.
+    crowd: toes and fingers, always close to each other; counted, they would choose a pose that spreads them over one that
+    unfolds the legs."""
     from scipy.spatial import cKDTree
     nodes = range(len(actor.nodes))
     up = lambda n: [n] + (up(actor.parent[n]) if actor.parent[n] >= 0 else [])
     pts, own = [], []
     for n, ss in enumerate(sections):
         p = np.concatenate([s.pos[np.unique(s.tris)] for s in ss] + [s.pos[s.tris].mean(1) for s in ss] or [np.zeros((0, 3))]).astype(float)
-        if len(p):
+        if len(p) and n not in crowd:
             p = p[np.linspace(0, len(p) - 1, min(len(p), 120)).astype(int)]
             pts.append((n, np.c_[p, np.ones(len(p))]))
             own += [n] * len(p)
@@ -294,7 +296,7 @@ class Creature(Look):
     _bind = None
     KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
     closeups = ()
-    loose = ()
+    loose = crowd = ()
     even = False                     # triangles by shape alone: where all is thin legs, favouring the joints costs the rest
     spikes = False                   # long thin points, finer than the grid: the whole skin gets the sheets' thickness
 
@@ -314,7 +316,7 @@ class Creature(Look):
             body = [[s for s in self.part(actor, n) if self.is_body(n, s)] for n in range(len(actor.nodes))]
             idle = actor.pose(actor.anims[0], 0)
             p = np.concatenate([s.pos @ idle[n][:3, :3] + idle[n][3, :3] for n, ss in enumerate(body) for s in ss])
-            self._bind = clearest_pose(actor, body, 5.0 / self.work_scale(p), self.loose)
+            self._bind = clearest_pose(actor, body, 5.0 / self.work_scale(p), self.loose, self.crowd)
         return repose(actor, self._bind, self.lift)
 
     def part(self, actor, node):
@@ -413,7 +415,7 @@ LOOKS = {
     'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
                            regions={12: 1, 16: 1, 13: 2, 17: 2, 1: 3, 5: 3, 11: 4}),
     'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
-    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
+    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, crowd=[*range(9, 16), *range(19, 26), *range(35, 44), *range(48, 57)], regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
                      + [(n, 2) for n in (9, 10, 11, 12, 13, 19, 20, 21, 22, 23)] + [(8, 3), (18, 3)] + [(n, 4) for n in (6, 7, 16, 17)])),
     'mantis': Creature(480, boss=True, levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1350, 'close')}),
 }
