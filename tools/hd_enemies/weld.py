@@ -143,3 +143,109 @@ def largest_piece(v, f):
     keep = lab == np.bincount(lab).argmax()
     m = np.cumsum(keep) - 1
     return v[keep], m[f[keep[f[:, 0]]]], k
+
+
+# ---- weights ----
+
+def diffuse_weights(v, f, labels, n_labels, radius):
+    """Two bones a vertex: part labels spread over the surface by about `radius`, the two largest kept.
+    Returns (bone a, bone b, share of b), a being the larger."""
+    from scipy.sparse import coo_matrix, diags
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    a = coo_matrix((np.ones(len(e)), e.T), (len(v), len(v))).tocsr()
+    a.data[:] = 1
+    a = diags(1 / np.maximum(np.asarray(a.sum(1)).ravel(), 1)) @ a
+    edge = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1).mean()
+    w = np.zeros((len(v), n_labels), np.float32)
+    w[np.arange(len(v)), labels] = 1
+    for _ in range(int(np.ceil(2 * (radius / edge) ** 2))):      # a lazy random walk: variance edge^2 / 2 a step
+        w = 0.5 * w + 0.5 * (a @ w)
+    order = np.argsort(-w, 1)
+    wa, wb = (np.take_along_axis(w, order[:, k:k + 1], 1)[:, 0] for k in (0, 1))
+    share = wb / np.maximum(wa + wb, 1e-9)
+    return order[:, 0], order[:, 1], np.where(share < 0.02, 0, share)
+
+
+# ---- texture bake ----
+
+def raster_uv(uv, size):
+    """Texels of a size x size image covered by uv triangles (t,3,2) in 0..1: (row, column, triangle, barycentric)."""
+    rows, cols, who, bary = [], [], [], []
+    p = uv * size - 0.5
+    for t in range(len(p)):
+        a, b, c = p[t]
+        x0, y0 = np.floor(p[t].min(0)).astype(int)
+        x1, y1 = np.ceil(p[t].max(0)).astype(int)
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, size - 1), min(y1, size - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        x, y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(det) < 1e-9:
+            continue
+        v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det
+        w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det
+        slack = 1.0 / max(np.sqrt(abs(det)), 1)
+        k = (v >= -slack) & (w >= -slack) & (v + w <= 1 + slack)
+        n = int(k.sum())
+        if n:
+            v, w = v[k], w[k]
+            rows.append(y[k]); cols.append(x[k]); who.append(np.full(n, t)); bary.append(np.stack([1 - v - w, v, w], 1))
+    return np.concatenate(rows), np.concatenate(cols), np.concatenate(who), np.concatenate(bary)
+
+
+def closest_on_triangles(p, tri):
+    """Barycentric coordinates of the point of tri (n,3,3) nearest to p (n,3), by clamping (exact inside, near enough outside)."""
+    a, ab, ac = tri[:, 0], tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    d = p - a
+    d00, d01, d11 = (np.einsum('nk,nk->n', x, y) for x, y in ((ab, ab), (ab, ac), (ac, ac)))
+    d20, d21 = np.einsum('nk,nk->n', d, ab), np.einsum('nk,nk->n', d, ac)
+    den = np.maximum(d00 * d11 - d01 * d01, 1e-12)
+    b = np.stack([(d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den], 1)
+    b = np.maximum(np.concatenate([1 - b.sum(1, keepdims=True), b], 1), 0)
+    return b / b.sum(1, keepdims=True)
+
+
+class Source:
+    """The original surface as the bake reads it: every shell's triangles, with a paint key per triangle."""
+
+    def __init__(self, shells, keys, spacing):
+        self.tri = np.concatenate([s.tri for s in shells])
+        self.uv = np.concatenate([s.uv for s in shells])
+        self.nrm = np.concatenate([s.nrm for s in shells])
+        self.key = np.concatenate([np.array(k)[s.sect] for s, k in zip(shells, keys)])
+        q, self.who, b = surface_samples(self.tri, spacing)
+        self.tree = cKDTree(q)
+        self.sample_n = unit(np.einsum('pk,pkc->pc', b, self.nrm[self.who]))
+
+    def project(self, p, n, k=6, soft=0.35):
+        """For points p with normals n: k candidate (triangle, uv, weight). Facing and nearness weigh them, so the paint of two
+        parts cross-fades where they meet."""
+        d, i = self.tree.query(p, k=k, workers=6)
+        t = self.who[i]
+        face = np.einsum('pkc,pc->pk', self.sample_n[i], n)
+        w = np.exp(-(d - d[:, :1]) / soft) * np.clip(face + 0.3, 0.02, 1.3) ** 2
+        uv = np.empty(i.shape + (2,))
+        for c in range(k):
+            b = closest_on_triangles(p, self.tri[t[:, c]])
+            uv[:, c] = np.einsum('pj,pjc->pc', b, self.uv[t[:, c]])
+        return t, uv, w / w.sum(1, keepdims=True)
+
+
+def fill_gutters(img, mask):
+    """Every texel outside the islands takes its nearest painted texel, so filtering and mips never see the background."""
+    from scipy.ndimage import distance_transform_edt
+    i = distance_transform_edt(~mask, return_distances=False, return_indices=True)
+    return img[tuple(i)]
+
+
+def cavity(grid, field, p, n, radii=(1.0, 2.2, 4.5)):
+    """How open the surface is at p, 0..1, from the distance field along the normal (Evans' signed-distance occlusion)."""
+    from scipy.ndimage import map_coordinates
+    out = np.ones(len(p))
+    for r in radii:
+        q = (p + n * r - grid.lo) / grid.step
+        d = map_coordinates(field, q.T, order=1, mode='nearest')
+        out -= np.clip(1 - np.minimum(d, r) / r, 0, 1) / len(radii)
+    return np.clip(out, 0, 1)
