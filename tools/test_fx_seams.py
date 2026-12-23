@@ -247,7 +247,7 @@ int main(void) {
     ok(g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 1 && !g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_sunlight
        && !g_cfg_fx_grass, "low = shadows 1 + heat 1 (stock sunlight, no grass)");
     turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
-    ok(g_cfg_fx_water == TURFX_WATER_CUBE && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
+    ok(g_cfg_fx_water == TURFX_WATER_BAKED && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
        && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + water 2, heat 2, sunlight 1, grass 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
     ok(g_cfg_fx_water == TURFX_WATER_MIRROR && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 2 && g_cfg_fx_heat == 3

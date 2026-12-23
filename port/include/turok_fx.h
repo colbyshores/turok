@@ -62,9 +62,9 @@ static inline int32_t turok_fx_f2i(float f)
 #define TURFX_LE(a, b) (turok_fx_fkey(a) <= turok_fx_fkey(b))
 
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
-/* What the water reflects: nothing, the sky plane (seam 2), the surroundings from baked cube maps laid over the sky, or the
+/* What the water reflects: nothing, the sky plane (seam 2), the surroundings from baked maps laid over the sky, or the
  * scene itself through a mirrored camera (seam 2b, port/src/common/09_fxwater.inc). */
-enum { TURFX_WATER_OFF = 0, TURFX_WATER_SKY = 1, TURFX_WATER_CUBE = 2, TURFX_WATER_MIRROR = 3 };
+enum { TURFX_WATER_OFF = 0, TURFX_WATER_SKY = 1, TURFX_WATER_BAKED = 2, TURFX_WATER_MIRROR = 3 };
 extern int g_cfg_fx_water;     /* TURFX_WATER_* */
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
@@ -179,11 +179,11 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  * (scene.c CScene__DrawMirrored), and the backend draws those records into the image (tgfx_mirror_on / _off mark them).
  * `clip` is the water plane in the mirrored clip space: what has dot(clip, position) < 0 lies under it and is cut.
  *
- * fx_water 2, the baked cubes. The water draw carries the sky exactly as at fx_water 1; the overlay lays the surroundings
- * over it, a cube map baked for the water's own grid cell (09_fxwater.inc, "the probes"), looked up where the vertex's
- * mirrored ray meets a box fitted to the walls around the cell. With F the Fresnel weight and k the cube's alpha (0 = sky)
- * times the fade, colour = cube - (1 - F) * sky and alpha = F * k: over the water's own F * sky that is
- * water * (1 - F k) + F * (k * cube + (1 - k) * sky). At k = 0 what is left is fx_water 1's picture.
+ * fx_water 2, the baked surroundings. The water draw carries the sky exactly as at fx_water 1; the overlay lays the surroundings
+ * over it, a map of all directions baked for the water's own grid cell (09_fxwater.inc, "the probes"), looked up where the
+ * vertex's mirrored ray meets a box fitted to the walls around the cell. With F the Fresnel weight and k the map's alpha (0 =
+ * sky) times the fade, colour = map - (1 - F) * sky and alpha = F * k: over the water's own F * sky that is
+ * water * (1 - F k) + F * (k * map + (1 - k) * sky). At k = 0 what is left is fx_water 1's picture.
  *   The fade: the box has walls but no real lid. A ray that climbs over its walls meets open air there, and a lookup at the
  * lid folds the picture inward (the pinch). So k falls to 0 as the ray's height at the wall nears the box's top. Where the
  * box turns the lookup far from the ray itself (45 degrees and more: a wall close to the water, far from the capture point)
@@ -197,30 +197,26 @@ void turok_fx_mirror_end(void);
 void tgfx_mirror_on(const float clip[4]);
 void tgfx_mirror_off(void);
 int  tgfx_mirror_available(void);         /* 0 = the backend has no memory for the image: every pool shows the sky */
+#define TURFX_WMAP_R 1.5f   /* the baked map's reach: 1 = the horizon, 1.5 = 22 degrees under it (the capture is 40 units up) */
 typedef struct {
     const TurokFxWaterDraw *w;  /* the water draw's object->world rows and world projection */
-    float plane[3];             /* water y, ripple amplitude (mirror: a shift of amplitude * render width / w pixels; cube: the
+    float plane[3];             /* water y, ripple amplitude (mirror: a shift of amplitude * render width / w pixels; baked: the
                                  * normal's tilt), ripple phase (periods) */
     float warp[4];              /* wobble amplitude (0 = none), 1 = the mirror's own picture (its image and the sky), glint
                                  * gain, the second phase */
     float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
     float wfade[4];             /* the wobble's near field: amplitude x clamp((R - |eye - W|) * k), (R * k, k, R, 0) */
     int   mirror;               /* 1 = the mirror image is this pool's; 0 = the sky alone */
-    int   cube;                 /* the backend cube handle (tgfx_fx_cube_create), 0 = none; the fields below are the cube's */
+    TGfxTex map;                /* the baked surroundings, 0 = none; the fields below are theirs. Direction d (y up) is at
+                                 * d.xz / (|d| + d.y) / (2 * TURFX_WMAP_R) + 0.5: homogeneous, so a vertex can compute it */
     float box[4];               /* the walls round the cell: x0, z0, x1, z1 (world) */
-    float cap[3];               /* the cube's capture point */
+    float cap[3];               /* the capture point */
     float lid[2];               /* the fade: clamp(lid[0] - y * lid[1]) at the height y where the ray meets a wall ... */
     float clear[2];             /* ... x clamp(clear[0] + clear[1] / w), 1 - the fog, w the clip w of the whole path there
                                  * (the turn's part is a constant of the vertex programs) */
     float strength;             /* the reflection's strength after the group's fog fade (the PICA's vertex program) */
 } TurokFxWreflDraw;
 extern const TurokFxWreflDraw *g_turok_fx_wrefl_cur;   /* valid for one TGFX_MF_WREFL draw at replay */
-/* Backend: a cube map from six ETC1A4 mip chains (the pack's layout: faces +X -X +Y -Y +Z -Z, each n x n down to
- * `levels` levels, PICA tiled, the face's t = 1 row first); returns a handle > 0, 0 on failure. Cold (level load). A level
- * change holds two levels' cubes for two frames: TURFX_CUBE_MAX. */
-#define TURFX_CUBE_MAX 96
-int  tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]);
-void tgfx_fx_cube_release(int cube);
 /* Backend: a mesh's own vertices and indices (read-only, valid while the handle lives); 0 when unknown. */
 int  tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
 /* Game side (sun.c), read-only like turok_fx_game_lava: the REGFLAG_HASWATER regions of the loaded collision, the

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The water's baked cubes (fx_water 2, port/include/turok_fx.h seam 2b): the REAL 08_fx.inc + 09_fxwater.inc compiled on
+"""The water's baked reflection (fx_water 2, port/include/turok_fx.h seam 2b): the REAL 08_fx.inc + 09_fxwater.inc compiled on
 the host with stubbed neighbours, built as the 3DS build sees them (PLATFORM_3DS). Checks:
   * without a pack fx_water 2 is fx_water 1: the sky in the water draw, no overlay
-  * the pack's cubes are read at fx_water 2 only, and given up (after two frames) when the setting leaves it
-  * every group draws with its own probe's walls, cube and capture point; a probe serves the smallest pool at its
-    elevation that holds its capture point (a pool smaller than the grid cell keeps its cube)
+  * the pack is read at fx_water 2 only, and given up when the setting leaves it
+  * every group draws with its own probe's walls, map and capture point; a probe serves the smallest pool at its
+    elevation that holds its capture point (a pool smaller than the grid cell keeps its map)
   * the cross-fade: over any water point the groups' weights sum to 1, change without a jump, and the draws, blended in
     their order with alpha = a*w / (1 - a*L), leave each reflection a*w and the water 1 - a
   * groups that share a band warp together, and draw in probe order; the warp flag and its scene copy follow the warp
-  * the compiled PICA vertex program against the formulas of seam 2b (direction, fade, alpha, share), over random views
+  * the compiled PICA vertex program against the formulas of seam 2b (map point, fade, alpha, share), over random views
   * the fade: 0 before the ray clears the walls, and no step from one vertex to the next
   * the PICA combiner plan's arithmetic against the same formulas
 Exit 0 and "test_fx_water: PASS" when clean."""
@@ -54,12 +54,16 @@ static float s_eye[3] = { 100, 60, 100 };
 void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = s_eye[0]; f->eye[1] = s_eye[1]; f->eye[2] = s_eye[2]; f->fwd[2] = 1;
   f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.25f; f->sun_dir[1] = 1; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
-TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; return 7; }
+static int s_maps, s_released, s_unowned; static uint32_t s_map[128 * 128];
+TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { if (w != 128 || h != 128 || f != TGFX_TF_RGBA32) return 0;
+  memcpy(s_map, t, sizeof s_map); s_unowned |= s_cur_owner == NULL; return 100 + ++s_maps; }
 
 /* the seam 3b mask cache is empty in this fixture (no decode happened): hash 0 finds no entry */
 uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
+void tgfx_owner_begin(const void *o) { s_cur_owner = o; }
+void tgfx_owner_release(const void *o) { s_released += s_maps - s_released; (void) o; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 static const char *s_pack; static int s_opened;
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n; if (!s_pack) return 0; s_opened++; snprintf(o, k, "%s", s_pack); return 1; }
@@ -88,7 +92,7 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
   (void)m;(void)st;(void)mp;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
   if (mat->key.flags & TGFX_MF_WR_WARP) s_warp_draws++;
-  if (!(mat->key.flags & TGFX_MF_WR_CUBE) || (mat->key.flags & TGFX_MF_WR_MIRROR)) s_bad_draw++;
+  if (!(mat->key.flags & TGFX_MF_WR_BAKED) || (mat->key.flags & TGFX_MF_WR_MIRROR)) s_bad_draw++;
   s_wrefl_draws++; return ++s_native_count; }
 /* mesh 1 = a 435-unit square (diagonal 615: n = 8 coarse AND fine, capped); mesh 2 = a 200-unit square
  * (diagonal 283: n = 4 coarse, n = 6 fine: the two grids differ, so the drawn grid is observable) */
@@ -110,9 +114,6 @@ static int s_tess_tris, s_nzero;
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hsh) {
   int i; (void)idx;(void)hsh; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return 100 + (int) (hsh & 0xFF); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; }
-static int s_cubes, s_released;
-int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]) { (void)n;(void)levels;(void)chain; return ++s_cubes; }
-void tgfx_fx_cube_release(int c) { (void) c; s_released++; }
 #include "%FX%"
 #include "%WR%"
 static int fail;
@@ -134,35 +135,43 @@ static void reset(void) { s_wrefl_draws = s_bad_draw = s_warp_draws = 0; s_copie
 static void synth_probe(int k, float elev, const float cell[4], const float box[4], float top, const float cap[3], int cube)
 {   FxwProbe *p = &s_fxw_probe[k]; memset(p, 0, sizeof *p);
     p->elev = elev; memcpy(p->cell, cell, sizeof p->cell); memcpy(p->box, box, sizeof p->box);
-    p->top = top; memcpy(p->cap, cap, sizeof p->cap); p->cube = cube; }
+    p->top = top; memcpy(p->cap, cap, sizeof p->cap); p->map = (TGfxTex) cube; }
 int main(int argc, char **argv) {
   const float x0[1] = { 0 }, z0[1] = { 0 };
   turok_fx_water_level(7);
   /* ---- no pack: fx_water 2 is fx_water 1 ---- */
-  g_cfg_fx_water = TURFX_WATER_CUBE;
+  g_cfg_fx_water = TURFX_WATER_BAKED;
   frame(1, x0, z0, 1); turok_fx_stage_overlays();
   ok(s_fxw_npool == 1 && s_fxw_nprobe == 0 && s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER),
      "no pack: the sky in the water draw, no overlay (fx_water 1's picture)");
   turok_fx_end_frame(); reset();
   /* ---- a pack written by tools/water_cube_bake.py's layout: read at fx_water 2 only ---- */
   s_pack = argv[1]; g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1); turok_fx_end_frame();
-  ok(s_opened == 0 && s_fxw_nprobe == 0 && s_cubes == 0, "the mirror never opens the pack");
-  g_cfg_fx_water = TURFX_WATER_CUBE; frame(1, x0, z0, 1); turok_fx_stage_overlays();
-  ok(s_opened == 1 && s_fxw_nprobe == 2 && s_cubes == 2 && s_fxw_probe[0].pool == 0 && s_fxw_probe[0].top == 300.0f && s_fxw_probe[1].cap[0] == 1500.0f,
-     "switched to the cubes in the level: the pack's two probes are read");
-  ok(s_wrefl_draws == 1 && !s_bad_draw && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "the cube is laid over the sky of the water draw");
+  ok(s_opened == 0 && s_fxw_nprobe == 0 && s_maps == 0, "the mirror never opens the pack");
+  g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_stage_overlays();
+  ok(s_opened == 1 && s_fxw_nprobe == 2 && s_maps == 2 && !s_unowned && s_fxw_probe[0].pool == 0 && s_fxw_probe[0].top == 300.0f && s_fxw_probe[1].cap[0] == 1500.0f,
+     "switched to the baked setting in the level: the pack's two probes are read, their maps under an owner");
+  ok(s_wrefl_draws == 1 && !s_bad_draw && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "the map is laid over the sky of the water draw");
+  {   /* the last map read: every texel shows the face its direction falls on (each face one colour in the pack) */
+      int i, bad = 0, seen = 0;
+      for (i = 0; i < 128 * 128; i++) {
+        const float a = (((i & 127) + 0.5f) / 64 - 1) * TURFX_WMAP_R, b = (((i >> 7) + 0.5f) / 64 - 1) * TURFX_WMAP_R;
+        const float d[3] = { 2 * a, 1 - a * a - b * b, 2 * b }, x = fabsf(d[0]), y = fabsf(d[1]), z = fabsf(d[2]);
+        const int f = x >= y && x >= z ? (d[0] < 0) : y >= z ? 2 + (d[1] < 0) : 4 + (d[2] < 0);
+        const uint32_t c = s_map[i]; seen |= 1 << f;
+        if (abs((int) (c & 255) - (f + 1) * 34) > 8 || (c >> 24) != 255) bad++; }
+      ok(!bad && (seen & ~8) == 0x37, "the map holds the cube's faces where their directions fall (all but straight down)"); }
   turok_fx_end_frame(); reset();
   g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1);
-  ok(s_fxw_nprobe == 0 && s_released == 0, "switched to the mirror: the probes go, their cubes wait for the queued frames");
-  turok_fx_end_frame(); turok_fx_end_frame();
-  ok(s_released == 2 && s_fxw_nretire == 0, "two frames later the cubes are released");
-  s_pack = NULL; reset(); g_cfg_fx_water = TURFX_WATER_CUBE; frame(1, x0, z0, 1); turok_fx_end_frame();
+  ok(s_fxw_nprobe == 0 && s_released == 2, "switched to the mirror: the probes go and their maps' one owner is released");
+  turok_fx_end_frame();
+  s_pack = NULL; reset(); g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_end_frame();
   /* ---- which pool a probe serves ---- */
   {   const float c0[4] = { 0, 0, 1024, 1024 },       b0[4] = { -100, -100, 1100, 1100 },  cp0[3] = { 500, 40, 500 };
       const float c1[4] = { 1024, 0, 2048, 1024 },    b1[4] = { 900, -50, 2100, 1050 },    cp1[3] = { 1500, 40, 400 };
       const float c2[4] = { 0, 0, 1024, 1024 },       b2[4] = { -9999, -9999, 9999, 9999 }, cp2[3] = { 20, 140, 20 };
       const FxwPool small = { 100.0f, { 10.0f, 10.0f, 60.0f, 60.0f } }, big = { 100.0f, { -900.0f, -900.0f, 900.0f, 900.0f } };
-      fxw_groups_release();
+      fxw_groups_release(); fxw_probes_release();
       synth_probe(0, 0.0f, c0, b0, 300.0f, cp0, 7);
       synth_probe(1, 0.0f, c1, b1, 500.0f, cp1, 9);
       synth_probe(2, 100.0f, c2, b2, 9999.0f, cp2, 11);
@@ -189,7 +198,7 @@ int main(int argc, char **argv) {
       int i;
       for (i = 0; i < 4; i++) { reset(); frame(3, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
       ok(s_fxw_ngroup == 2 && s_fxw_draw_n == 2 && s_bad_draw == 0, "water over two cells and their border: two group draws");
-      ok(s_fxw_draw[0].cube == 7 && s_fxw_draw[1].cube == 9, "drawn in probe order whatever order the sections came in, each with its own cube");
+      ok(s_fxw_draw[0].map == 7 && s_fxw_draw[1].map == 9, "drawn in probe order whatever order the sections came in, each with its own map");
       ok(s_fxw_draw[0].cap[0] == 500.0f && s_fxw_draw[1].cap[0] == 1500.0f
          && fabsf(s_fxw_draw[0].lid[0] - 300.0f * s_fxw_draw[0].lid[1]) < 1e-4f && fabsf(s_fxw_draw[1].lid[0] - 500.0f * s_fxw_draw[1].lid[1]) < 1e-4f
          && memcmp(s_fxw_draw[0].box, s_fxw_probe[0].box, 16) == 0 && memcmp(s_fxw_draw[1].box, s_fxw_probe[1].box, 16) == 0,
@@ -218,7 +227,9 @@ rec = lambda cell, box, top, cap, off: struct.pack("<f4f4ff3fIIII", 0.0, *cell, 
 body = rec((0, 0, 1024, 1024), (-100, -100, 1100, 1100), 300.0, (500, 40, 500), 184) + rec((1024, 0, 2048, 1024), (900, -50, 2100, 1050), 500.0, (1500, 40, 400), 184 + 6 * face)
 blob = b"TRKWCP01" + struct.pack("<IIIIII", 1, 1, 32, 184 + 12 * face, 64, 0) + struct.pack("<iIII", 7, 42, 2, 48) + body
 assert len(blob) == 184
-Path(d, "w.pak").write_bytes(blob + bytes(12 * face))
+# each face one grey, (face + 1) * 34: an ETC1A4 block = 8 bytes of alpha (255), 8 of colour (individual mode, both halves the same)
+solid = lambda f: b"\xff" * 8 + bytes(4) + bytes([0, *[(f + 1) * 34] * 3])
+Path(d, "w.pak").write_bytes(blob + b"".join(solid(f) * (face // 16) for _ in range(2) for f in range(6)))
 src = os.path.join(d, "t.c")
 open(src, "w").write(prog.replace("%FX%", str(fx)).replace("%WR%", str(wr)))
 r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), src, "-o", os.path.join(d, "t"), "-lm"],
@@ -270,7 +281,7 @@ def run(W, eye, g, col):
     mvp = np.zeros((4, 4)); mvp[0, 0] = mvp[1, 1] = mvp[2, 2] = 1; mvp[3, 3] = g["w"]      # clip w = g.w wherever the vertex is
     fv = dict(mvp=mvp.astype(F), uvx=np.zeros((3, 4), F), tgv=np.zeros((2, 4), F), lights=np.zeros((9, 4), F), fogv=[np.zeros(4, F)],
               eye=[np.zeros(4, F)], fx=rows(g, eye))
-    return sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True, wcube_en=True))
+    return sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True, wbaked_en=True))
 for i in range(3000):
     g = dict(tilt=.035, ph=rng.uniform(0, 1), still=float(i & 1), k=rng.uniform(.1, .85), top=rng.uniform(100, 700), w=rng.uniform(50, 1500),
              box=np.array([-rng.uniform(200, 900), -rng.uniform(200, 900), rng.uniform(200, 900), rng.uniform(200, 900)]),
@@ -283,12 +294,13 @@ for i in range(3000):
     o = run(W, eye, g, col); w, L = col[0] / 255, col[1] / 255
     a = g["k"] * f * fade; b = a if g["still"] else 1.0
     S = w / max(1 - b * L, 1e-4)
-    worst = np.maximum(worst, [np.linalg.norm(o[reg[3], :3] - dd) / np.linalg.norm(dd), abs(o[reg[2], 0] - g["k"] * f),
+    q = np.linalg.norm(dd) + dd[1]; tc = np.array([dd[0] / 3 + q / 2, q / 2 - dd[2] / 3, q])     # t = 1 - v: the PICA's rows
+    worst = np.maximum(worst, [np.linalg.norm(o[reg[3], :3] - tc) / np.linalg.norm(tc), abs(o[reg[2], 0] - g["k"] * f),
                                abs(o[reg[2], 1] - (a * S if g["still"] else a)), abs(o[reg[2], 2] - S)])
     kept.append(fade)
-print("   vertex program against the formulas, worst: direction %.1e, F %.1e, alpha %.1e, share %.1e (fade > 0 in %.0f%%)"
+print("   vertex program against the formulas, worst: map point %.1e, F %.1e, alpha %.1e, share %.1e (fade > 0 in %.0f%%)"
       % (*worst, 100 * np.mean(np.array(kept) > 0)))
-ok(worst.max() < 2e-3, "PICA: the compiled program computes the direction, the fade, the alpha and the cell's share")
+ok(worst.max() < 2e-3, "PICA: the compiled program computes the map point, the fade, the alpha and the cell's share")
 bad = jump = 0
 g = dict(tilt=0., ph=0., still=1., k=.85, top=400., w=300., box=np.array([-600., -500., 700., 600.]), cap=np.array([40., 40., -30.]), clear=(1., 0.))
 for z in range(-480, 580, 60):
@@ -332,7 +344,7 @@ int main(void) {
     float t[3][4], prim[4], konst[4], prev[4] = { 0 }, out[4]; C3dMatPlan p;
     for (k = 0; k < 4; k++) { t[0][k] = rand() / (float) RAND_MAX; t[1][k] = rand() / (float) RAND_MAX; t[2][k] = rand() / (float) RAND_MAX; prim[k] = rand() / (float) RAND_MAX; konst[k] = rand() / (float) RAND_MAX; }
     memset(&p, 0, sizeof p);
-    c3d_fx_plan_wrefl(&p, TGFX_MF_WREFL | TGFX_MF_WR_CUBE | (w ? TGFX_MF_WR_WARP : 0));
+    c3d_fx_plan_wrefl(&p, TGFX_MF_WREFL | TGFX_MF_WR_BAKED | (w ? TGFX_MF_WR_WARP : 0));
     for (n = 0; n < p.nstages; n++) { const C3dTevStage *s = &p.st[n];
       for (k = 0; k < 3; k++) out[k] = fn(s->rgb_func, src(&p, s->rgb_src[0], s->rgb_op[0], k, t, prim, konst, prev, 0), src(&p, s->rgb_src[1], s->rgb_op[1], k, t, prim, konst, prev, 0), src(&p, s->rgb_src[2], s->rgb_op[2], k, t, prim, konst, prev, 0));
       out[3] = fn(s->a_func, src(&p, s->a_src[0], s->a_op[0], 3, t, prim, konst, prev, 1), src(&p, s->a_src[1], s->a_op[1], 3, t, prim, konst, prev, 1), src(&p, s->a_src[2], s->a_op[2], 3, t, prim, konst, prev, 1));
@@ -354,7 +366,7 @@ if r.returncode:
     print(r.stderr[-3000:]); print("test_fx_water: FAIL (plan build)"); sys.exit(1)
 r = subprocess.run([d + "/p"], capture_output=True, text=True)
 print(r.stdout, end="")
-ok(r.returncode == 0, "PICA: the stages give cube - (1 - F) sky and the alpha; under the wobble the shifted water below and the share")
+ok(r.returncode == 0, "PICA: the stages give map - (1 - F) sky and the alpha; under the wobble the shifted water below and the share")
 shutil.rmtree(d)
 print("test_fx_water: %s" % ("FAIL" if fail else "PASS"))
 sys.exit(1 if fail else 0)

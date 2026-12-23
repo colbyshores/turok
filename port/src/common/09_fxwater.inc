@@ -12,8 +12,8 @@
  * pool's; another pool reflects the sky.
  *
  * THE CUBES. The cheaper picture: cube maps baked at build time, one probe per FXW_CELL x FXW_CELL square of the world
- * grid with water in it, laid over the sky reflection the water draw carries. The mirrored ray runs to the walls of a box
- * fitted round the cell and the cube is looked up toward that point from where it was captured. The walls fit well (the
+ * grid with water in it (drawn from as 2-D maps, fxw_probe_map), laid over the sky reflection the water draw carries. The mirrored ray runs to the walls of a box
+ * fitted round the cell and the picture is looked up toward that point from where it was captured. The walls fit well (the
  * lookup is 3 degrees off a true mirror in the median, 32 views of 11 levels); a ray that clears the walls has nothing to
  * hit, and there the picture used to fold inward. It fades out before that (turok_fx.h seam 2b, "the fade"), into the sky.
  *
@@ -30,6 +30,7 @@
  * output is continuous across the switch. Both meshes are kept once built.
  * Nothing here runs while fx_water is off or the sky and fx_water_warp == 0, and nothing writes game state.
  * Not a header; the include order in the host file is load-bearing. */
+#include "tgfx_etc1.h"      /* the pack's ETC1A4 faces */
 
 const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
 
@@ -111,11 +112,12 @@ static __attribute__((noinline)) int fxw_pool_of(float h, const float bx[4])
  * A level whose signature differs (another ROM, another collision) loads no probe, and water no probe serves (no pack, a
  * small pool) has no overlay: it reflects the sky, as at fx_water 1. */
 #define FXW_PROBE_MAX 48
-typedef struct { float elev, cell[4], box[4], top, cap[3]; int cube, pool; } FxwProbe;   /* pool: -1 = serves none */
+typedef struct { float elev, cell[4], box[4], top, cap[3]; TGfxTex map; int pool; } FxwProbe;   /* pool: -1 = serves none */
 static FxwProbe s_fxw_probe[FXW_PROBE_MAX];
 static int      s_fxw_nprobe;
 static int      s_fxw_probe_level = -2;   /* the level the probes were read for; -1 = none wanted (fx_water is not the cubes) */
-static int fxw_probe_want(void) { return g_cfg_fx_water == TURFX_WATER_CUBE ? s_fxw_level : -1; }
+static void fxw_probes_release(void) { tgfx_owner_release(s_fxw_probe); s_fxw_nprobe = 0; }   /* freed after this frame's draws */
+static int fxw_probe_want(void) { return g_cfg_fx_water == TURFX_WATER_BAKED ? s_fxw_level : -1; }
 
 static uint32_t fxw_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
 static float fxw_rdf(const uint8_t *p) { union { uint32_t u; float f; } c; c.u = fxw_rd32(p); return c.f; }
@@ -130,6 +132,69 @@ static int fxw_face_want(void)
     tgfx_target_size(&w, &h);
     return h <= 600 ? 64 : (h <= 1000 ? 128 : 256);
 #endif
+}
+/* The probe's cube as one 2n x 2n texture (turok_fx.h, TurokFxWreflDraw.map). The PICA samples a cube map many times
+ * slower than a 2-D texture (measured: a pool filling the screen 20 -> 58 ms of GPU a frame), and a reflected ray never
+ * points far under the horizon, so one paraboloid map holds all of it. The table of source texels is made once a load. */
+typedef struct { uint16_t at[4]; uint8_t face, fx, fy; } FxwMapTexel;   /* the 2 x 2 texels in the face, 1/256 weights */
+static FxwMapTexel *s_fxw_map_tab;
+static int          s_fxw_map_n;
+static int fxw_map_table(int n)
+{
+    static const float ax[6][9] = {   /* per face, the direction's rows: s, t (GL's, -1..1), the major axis */
+        { 0, 0, -1, 0, -1, 0, 1, 0, 0 }, { 0, 0, 1, 0, -1, 0, -1, 0, 0 }, { 1, 0, 0, 0, 0, 1, 0, 1, 0 },
+        { 1, 0, 0, 0, 0, -1, 0, -1, 0 }, { 1, 0, 0, 0, -1, 0, 0, 0, 1 }, { -1, 0, 0, 0, -1, 0, 0, 0, -1 } };
+    const int m = 2 * n;
+    int x, y;
+    if (s_fxw_map_tab && s_fxw_map_n == n) return 1;
+    free(s_fxw_map_tab);
+    s_fxw_map_tab = (FxwMapTexel *) malloc((size_t) m * m * sizeof *s_fxw_map_tab);
+    if (!s_fxw_map_tab) return 0;
+    s_fxw_map_n = n;
+    for (y = 0; y < m; y++)
+        for (x = 0; x < m; x++) {
+            FxwMapTexel *t = &s_fxw_map_tab[y * m + x];
+            const float a = (((float) x + 0.5f) / (float) n - 1.0f) * TURFX_WMAP_R, b = (((float) y + 0.5f) / (float) n - 1.0f) * TURFX_WMAP_R;
+            const float d[3] = { 2.0f * a, 1.0f - a * a - b * b, 2.0f * b };
+            const float mx = fabsf(d[0]), my = fabsf(d[1]), mz = fabsf(d[2]);
+            const int f = (mx >= my && mx >= mz) ? (d[0] < 0.0f) : (my >= mz) ? 2 + (d[1] < 0.0f) : 4 + (d[2] < 0.0f);
+            const float *r = ax[f], q = 1.0f / (d[0] * r[6] + d[1] * r[7] + d[2] * r[8]);
+            const float s = ((d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) * q + 1.0f) * 0.5f * (float) n - 0.5f;
+            const float v = ((d[0] * r[3] + d[1] * r[4] + d[2] * r[5]) * q + 1.0f) * 0.5f * (float) n - 0.5f;
+            const int is = (int) (s + 1.0f) - 1, iv = (int) (v + 1.0f) - 1;   /* floor: s, v >= -0.5 */
+            const int s0 = is < 0 ? 0 : is, s1 = is + 1 > n - 1 ? n - 1 : is + 1, v0 = iv < 0 ? 0 : iv, v1 = iv + 1 > n - 1 ? n - 1 : iv + 1;
+            t->face = (uint8_t) f;
+            t->fx = (uint8_t) ((s - (float) is) * 255.0f); t->fy = (uint8_t) ((v - (float) iv) * 255.0f);
+            t->at[0] = (uint16_t) ((n - 1 - v0) * n + s0); t->at[1] = (uint16_t) ((n - 1 - v0) * n + s1);   /* the pack stores t = 1 first */
+            t->at[2] = (uint16_t) ((n - 1 - v1) * n + s0); t->at[3] = (uint16_t) ((n - 1 - v1) * n + s1);
+        }
+    return 1;
+}
+static uint32_t fxw_mix(uint32_t a, uint32_t b, uint32_t f)   /* RGBA8 a + (b - a) * f / 256 */
+{
+    const uint32_t lo = 0x00FF00FFu;
+    return ((((a & lo) * (256u - f) + (b & lo) * f) >> 8) & lo) | ((((a >> 8) & lo) * (256u - f) + ((b >> 8) & lo) * f) & ~lo);
+}
+static __attribute__((noinline)) TGfxTex fxw_probe_map(int n, const uint8_t *const chain[6], int id)
+{
+    const void *owner = s_cur_owner;
+    const int m = 2 * n;
+    uint32_t *face = (uint32_t *) malloc((size_t) n * n * 6 * 4), *out = (uint32_t *) malloc((size_t) m * m * 4);
+    TGfxTex t = TGFX_NULL;
+    int i;
+    if (face && out && fxw_map_table(n)) {
+        for (i = 0; i < 6; i++) tgfx_etc1_decode(chain[i], face + (size_t) i * n * n, (uint32_t) n, (uint32_t) n, 1);
+        for (i = 0; i < m * m; i++) {
+            const FxwMapTexel *e = &s_fxw_map_tab[i];
+            const uint32_t *p = face + (size_t) e->face * n * n;
+            out[i] = fxw_mix(fxw_mix(p[e->at[0]], p[e->at[1]], e->fx), fxw_mix(p[e->at[2]], p[e->at[3]], e->fx), e->fy);
+        }
+        tgfx_owner_begin(s_fxw_probe);            /* the one owner of all the maps: fxw_probes_release */
+        t = tgfx_tex_create(m, m, TGFX_TF_RGBA32, out, 0x66787762616b6500ULL ^ ((uint64_t) (uint32_t) id << 40) ^ s_fxw_pool_sig ^ ((uint64_t) (uint32_t) n << 24));
+        s_cur_owner = owner;
+    }
+    free(face); free(out);
+    return t;
 }
 static __attribute__((noinline)) void fxw_probes_load(int level)
 {
@@ -171,11 +236,12 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
             chain[f] = (uint8_t *) malloc(sz);
             ok = chain[f] && fseek(fp, (long) (doff + f * fbytes + skip), SEEK_SET) == 0 && fread(chain[f], 1, sz, fp) == sz;
         }
-        if (ok) p->cube = tgfx_fx_cube_create((int) (n >> lv), (int) (levels - lv), (const uint8_t *const *) chain);
+        if (ok) p->map = fxw_probe_map((int) (n >> lv), (const uint8_t *const *) chain, level * 64 + (int) k);
         for (f = 0; f < 6; f++) free(chain[f]);
-        s_fxw_nprobe++;          /* a probe whose cube failed still serves its cell: the sky alone shows there */
+        s_fxw_nprobe++;          /* a probe whose map failed still serves its cell: the sky alone shows there */
     }
     fclose(fp);
+    free(s_fxw_map_tab); s_fxw_map_tab = NULL;
 #if TUROK_DEV
     {   char line[200]; extern int g_cfg_debug;
         snprintf(line, sizeof line, "[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
@@ -248,7 +314,7 @@ static void fxw_weights(int pool, int self, float x, float z, float *w, float *l
 #define FXW_SEC_MAX   48             /* sections per group */
 #define FXW_CELL      1024.0f        /* the group / probe grid (world units, aligned to 0) */
 #define FXW_TESS_LEN       160.0f    /* the Fresnel weight and the ripple's ~600-unit waves */
-#define FXW_TESS_LEN_CUBE   80.0f    /* the cube's lookup is not linear across a triangle: 160 differs visibly from the fine grid */
+#define FXW_TESS_LEN_BAKED  120.0f    /* the cube's lookup is not linear across a triangle; against a 40-unit grid at most 0.3 % of a view's pixels are off by over 4 */
 #define FXW_TESS_LEN_WARP   48.0f    /* the surface warp: a quarter of its ~120-unit waves, so a vertex grid carries them */
 #define FXW_TESS_NMAX        8
 typedef struct {
@@ -272,25 +338,21 @@ typedef struct {
 static FxwGroup s_fxw_group[FXW_GROUP_MAX];
 static int      s_fxw_ngroup;
 static uint8_t  s_fxw_order[FXW_GROUP_MAX];   /* the groups by probe: the draw order the weights are built for */
-/* Meshes and cubes no longer used, kept until no queued frame can name them. */
-#define FXW_RETIRE_MAX (2 * FXW_GROUP_MAX + FXW_PROBE_MAX)
-static struct { TGfxMesh mesh; int cube, age; } s_fxw_retire[FXW_RETIRE_MAX];
+static TGfxMesh s_fxw_retire[2 * FXW_GROUP_MAX];
+static uint8_t  s_fxw_retire_age[2 * FXW_GROUP_MAX];
 static int      s_fxw_nretire;
 
-static void fxw_retire(TGfxMesh m, int cube)
+static void fxw_retire(TGfxMesh m)
 {
-    if (m == TGFX_NULL && !cube) return;
-    if (s_fxw_nretire < FXW_RETIRE_MAX) {
-        s_fxw_retire[s_fxw_nretire].mesh = m; s_fxw_retire[s_fxw_nretire].cube = cube; s_fxw_retire[s_fxw_nretire++].age = 0;
-    } else if (cube) tgfx_fx_cube_release(cube);
+    if (m == TGFX_NULL) return;
+    if (s_fxw_nretire < 2 * FXW_GROUP_MAX) { s_fxw_retire[s_fxw_nretire] = m; s_fxw_retire_age[s_fxw_nretire++] = 0; }
     else tgfx_mesh_release(m);
 }
 static void fxw_groups_release(void)
 {
     int i;
-    for (i = 0; i < s_fxw_ngroup; i++) { fxw_retire(s_fxw_group[i].mesh[0], 0); fxw_retire(s_fxw_group[i].mesh[1], 0); }
-    for (i = 0; i < s_fxw_nprobe; i++) fxw_retire(TGFX_NULL, s_fxw_probe[i].cube);
-    s_fxw_ngroup = s_fxw_nprobe = 0;
+    for (i = 0; i < s_fxw_ngroup; i++) { fxw_retire(s_fxw_group[i].mesh[0]); fxw_retire(s_fxw_group[i].mesh[1]); }
+    s_fxw_ngroup = 0;
 }
 /* floor(v / FXW_CELL) without vcvt or floorf (9c R2/R6): nearest of v/CELL - 0.5 (|v| < 2^22 * CELL) */
 static int fxw_cell(float v) { return turok_fx_f2i(v * (1.0f / FXW_CELL) - 0.5f); }
@@ -300,10 +362,11 @@ static int16_t fxw_s16(float f)
     return (int16_t) (i < -32768 ? -32768 : (i > 32767 ? 32767 : i));
 }
 
-/* Cold, on a new level or when the cubes are switched on or off: the old pools, probes and groups go. */
+/* Cold, on a new level or when the baked maps are switched on or off: the old pools, probes and groups go. */
 static __attribute__((noinline)) void fxw_level_update(void)
 {
     fxw_groups_release();
+    fxw_probes_release();
     fxw_pools_read();
     s_fxw_probe_level = fxw_probe_want();
     if (s_fxw_pool_level == s_fxw_level && s_fxw_probe_level >= 0) { fxw_probes_load(s_fxw_level); fxw_probe_pools(); }
@@ -405,7 +468,7 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
  * probe has no weight on is left out; G->none = the group has no other. */
 static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
 {
-    const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_CUBE : FXW_TESS_LEN);
+    const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_BAKED : FXW_TESS_LEN);
     int s, total_v = 0, total_i = 0, nov = 0, noi = 0;
     int nsec_n[FXW_SEC_MAX];
     TGfxVtxN64 *ov;
@@ -639,7 +702,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const int warp = g_cfg_fx_water_warp != 0;
-    const float R = fxw_warp_radius();   /* the near radius: the fine grid's reach; the warp's too, when it is on */
+    const float R = fxw_warp_radius();   /* the near radius: the warp's and the fine grid's reach */
     float phase;
     uint32_t pool_warp = 0;              /* bit = the pool has a cube's cell in the warp's reach (FXW_POOL_MAX 32) */
     int g, o, copy = 0, built = 0;
@@ -653,8 +716,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         FxwGroup *G = &s_fxw_group[g];
         if (G->seen != s_fxw_frame + 1) continue;
         /* the near field (hysteresis: in under R + 128, out over R + 384, horizontal distance to the group's water):
-         * the fine grid within the radius whether or not the warp is on (per-vertex H on the coarse grid pinches on
-         * a look-down view); an eye distance over R puts every vertex out of the warp's reach */
+         * an eye distance over R puts every vertex out of the warp's reach */
         {   const float dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
             const float dz = TURFX_LT(f->eye[2], G->box[1]) ? G->box[1] - f->eye[2] : (TURFX_LT(G->box[3], f->eye[2]) ? f->eye[2] - G->box[3] : 0.0f);
             const float d2 = dx * dx + dz * dz, rin = R + 128.0f, rout = R + 384.0f;
@@ -676,8 +738,8 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     }
     for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < FXW_DRAW_MAX; o++) {
         FxwGroup *G = &s_fxw_group[s_fxw_order[o]];
-        const FxwProbe *pb = G->probe >= 0 && s_fxw_probe[G->probe].cube ? &s_fxw_probe[G->probe] : NULL;
-        const int fine = G->near_;
+        const FxwProbe *pb = G->probe >= 0 && s_fxw_probe[G->probe].map != TGFX_NULL ? &s_fxw_probe[G->probe] : NULL;
+        const int fine = G->near_ && (warp || g_cfg_fx_water == TURFX_WATER_MIRROR);   /* a cube's picture has faded out where the coarse grid would bend it */
         TurokFxWreflDraw *e;
         TurokFxWaterDraw *w;
         TGfxNativeDraw *rd;
@@ -692,7 +754,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
             TGfxMesh nm = fxw_group_build(G, fine);
             if (nm != TGFX_NULL || G->none[fine]) {     /* else its sections are not there yet: the next frame asks again */
                 built = 1;
-                fxw_retire(G->mesh[fine], 0);
+                fxw_retire(G->mesh[fine]);
                 G->mesh[fine] = nm; G->dirty[fine] = 0;
             }
         }
@@ -721,7 +783,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         e->plane[1] = pb ? FXW_RIPPLE_TILT : FXW_RIPPLE_AMP;
         e->plane[2] = phase;
         if (pb) {
-            e->cube = pb->cube;
+            e->map = pb->map;
             memcpy(e->box, pb->box, sizeof e->box);
             memcpy(e->cap, pb->cap, sizeof e->cap);
             e->lid[1] = 1.0f / (FXW_LID_FADE * (TURFX_LT(h + 1.0f, pb->top) ? pb->top - h : 1.0f));
@@ -752,7 +814,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;   /* the reflection over the water, the framebuffer alpha kept */
         m.key.flags   = TGFX_MF_WREFL;
         if (e->mirror) m.key.flags |= TGFX_MF_WR_MIRROR;
-        if (pb) m.key.flags |= TGFX_MF_WR_CUBE;
+        if (pb) m.key.flags |= TGFX_MF_WR_BAKED;
         if (warps) m.key.flags |= TGFX_MF_WR_WARP;
         m.tex = f->sky_valid ? f->sky_tex : TGFX_NULL;
         /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the group's centre (the GL
@@ -846,16 +908,14 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
     s_scene_copy_n = 0;
     s_fxw_frame++;
     for (i = 0, k = 0; i < s_fxw_nretire; i++) {
-        if (++s_fxw_retire[i].age >= 2) {
-            if (s_fxw_retire[i].cube) tgfx_fx_cube_release(s_fxw_retire[i].cube); else tgfx_mesh_release(s_fxw_retire[i].mesh);
-            continue;
-        }
-        s_fxw_retire[k++] = s_fxw_retire[i];
+        if (++s_fxw_retire_age[i] >= 2) { tgfx_mesh_release(s_fxw_retire[i]); continue; }
+        s_fxw_retire[k] = s_fxw_retire[i]; s_fxw_retire_age[k++] = s_fxw_retire_age[i];
     }
     s_fxw_nretire = k;
-    if (g_cfg_fx_water < TURFX_WATER_CUBE && !g_cfg_fx_water_warp) {
-        if (s_fxw_ngroup) {                          /* the toggles left: everything goes (cold) */
+    if (g_cfg_fx_water < TURFX_WATER_BAKED && !g_cfg_fx_water_warp) {
+        if (s_fxw_ngroup || s_fxw_nprobe) {          /* the toggles left: everything goes (cold) */
             fxw_groups_release();
+            fxw_probes_release();
             s_fxw_pool_level = -2;
         }
     } else if (!(s_fxw_frame & 63u) && s_fxw_pool_level == s_fxw_level) {
@@ -865,7 +925,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
 #if TUROK_DEV
     {   extern int g_cfg_debug;
         static unsigned frames;
-        if (g_cfg_debug && (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) && ++frames >= 120) {
+        if (g_cfg_debug && (g_cfg_fx_water >= TURFX_WATER_BAKED || g_cfg_fx_water_warp) && ++frames >= 120) {
             char b[220];
             snprintf(b, sizeof b, "[fxw] level=%d frames=%u staged=%u refused=%u rejected=%u pools=%d probes=%d groups=%d mirrored=%u built=%u tris=%u",
                      s_fxw_level, frames, s_fxw_staged, s_fxw_refused, s_fxw_rejected, s_fxw_npool, s_fxw_nprobe, s_fxw_ngroup, s_fxw_mirrored, s_fxw_built, s_fxw_tris);

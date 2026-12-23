@@ -73,13 +73,12 @@ static GLuint build_program(void) {
         "uniform vec3 u_fxtint;\n"
         "out vec2 v_fxuv;\n"
         "out vec3 v_fxw;\n"
-        /* The water's scene reflection (turok_fx.h seam 2b; u_fxw = 2 only on a TGFX_MF_WREFL draw): the
-         * mirrored ray (its normal tilted by two ripple waves) run to the body's proxy box; the variant samples
-         * at the hit H: A the scene copy at H's screen position, C the baked cube toward H from its capture
-         * point, C+A the copy where it has a picture and the cube elsewhere. Per vertex, as on the PICA. */
+        /* The water's scene reflection (turok_fx.h seam 2b; u_fxw = 2 only on a TGFX_MF_WREFL draw): the mirror image at
+         * the vertex's own screen point, or the baked map toward where its mirrored ray meets the walls round the water;
+         * the sky plane for the rest. Per vertex, as on the PICA. */
         "uniform vec4 u_fxwp, u_fxsun, u_fxwf;\n"
         "uniform vec3 u_fxpl;\n"
-        /* the baked cube (fx_water 2): the walls, the capture point (w = 1: a cube is bound), the fade at their height */
+        /* the baked map (fx_water 2): the walls, the capture point (w = 1: a map is bound), the fade at their height */
         "uniform vec4 u_fxbox, u_fxcap;\n"
         "uniform vec2 u_fxlid, u_fxclear;\n"
         "\n"
@@ -212,17 +211,18 @@ static GLuint build_program(void) {
         /* the mirror image at the vertex's own screen point, homogeneous, shifted by the ripple (world-scale: it does
          * not grow with w) */
         "    v_fxa = vec4(dot(u_fxhc[0], p) + u_fxpl.y * r0, dot(u_fxhc[1], p) + u_fxpl.y * r1, a_color.r, p.w);\n"
-        /* the cube: the ray tilted by the ripple, run to the nearer wall ahead of it (H), looked up from the capture
-         * point; v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (turok_fx.h seam 2b, "the fade") */
+        /* the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (H), looked up from the capture
+         * point (homogeneous, TurokFxWreflDraw.map); v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (turok_fx.h seam 2b, "the fade") */
         "    if (u_fxcap.w > 0.5) {\n"
         "      R.xz += 2.0 * R.y * u_fxpl.y * vec2(r0, r1);\n"
         "      float tx = ((R.x > 0.0 ? u_fxbox.z : u_fxbox.x) - W.x) / (abs(R.x) > 1.0e-4 ? R.x : 1.0e-4);\n"
         "      float tz = ((R.z > 0.0 ? u_fxbox.w : u_fxbox.y) - W.z) / (abs(R.z) > 1.0e-4 ? R.z : 1.0e-4);\n"
         "      float th = min(abs(tx), abs(tz));\n"
         "      vec3 H = W + R * th;\n"
-        "      v_fxc = H - u_fxcap.xyz;\n"
+        "      vec3 d = H - u_fxcap.xyz; float q = length(d) + d.y;\n"
+        "      v_fxc = vec3(d.xz * (0.5 / 1.5) + 0.5 * q, q);\n"
         "      v_fxk.x = clamp(u_fxlid.x - H.y * u_fxlid.y, 0.0, 1.0)"
-        " * clamp(dot(R, v_fxc) * inversesqrt(max(dot(R, R) * dot(v_fxc, v_fxc), 1.0e-6)) * 2.25 - 0.585, 0.0, 1.0)"
+        " * clamp(dot(R, d) * inversesqrt(max(dot(R, R) * dot(d, d), 1.0e-6)) * 2.25 - 0.585, 0.0, 1.0)"
         " * clamp(u_fxclear.x + u_fxclear.y / max(p.w * (1.0 + th), 1.0e-4), 0.0, 1.0);\n"
         "    }\n"
         /* the surface (fx_water_warp): the copy at the pixel's own place, shifted by two faster waves (a
@@ -305,7 +305,7 @@ static GLuint build_program(void) {
         "in vec2 v_fxgm;\n"
         "uniform sampler2D u_fxmir;\n"
         "uniform int u_fxmiron;\n"
-        "uniform samplerCube u_fxcube;\n"
+        "uniform sampler2D u_fxmap;\n"
         "uniform vec4 u_fxcap;\n"
         "uniform float u_fxskon;\n"
         "uniform vec3 u_fxtint;\n"
@@ -388,14 +388,14 @@ static GLuint build_program(void) {
         "    return;\n"
         "  }\n"
         /* the water's scene reflection over the water (seam 2b), blended by the Fresnel weight (the framebuffer alpha is
-         * kept by the blend): the mirror image where it has one, the sky plane elsewhere; or the baked cube, over the sky
+         * kept by the blend): the mirror image where it has one, the sky plane elsewhere; or the baked map, over the sky
          * the water draw already added. v_fxa.z, v_fxr.z: the cell's weight and that of the cells drawn after it */
         "  if (u_fxw == 2) {\n"
         "    vec3 sky = texture(u_fxtex, v_fxuv).rgb * u_fxtint;\n"
         "    vec4 mr = (u_fxmiron == 1) ? textureProj(u_fxmir, v_fxa.xyw) : vec4(0.0);\n"
         "    vec3 r = sky * (1.0 - mr.a) + mr.rgb;\n"           /* the image is empty where nothing was drawn (alpha 0, colour 0) */
         "    float a = v_fxk.y * mix(u_fxskon, 1.0, mr.a);\n"
-        "    if (u_fxcap.w > 0.5) { vec4 cb = texture(u_fxcube, v_fxc);\n"
+        "    if (u_fxcap.w > 0.5) { vec4 cb = textureProj(u_fxmap, v_fxc);\n"
         "      r = max(cb.rgb - sky * (1.0 - v_fxk.y), 0.0); a = v_fxk.y * v_fxk.x * cb.a; }\n"
         "    else if (u_fxwp.y < 0.5) a = 0.0;\n"
         "    if (u_useFog == 1) r = mix(r, u_fogColor.rgb, v_fog);\n"

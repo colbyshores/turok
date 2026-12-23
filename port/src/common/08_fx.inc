@@ -173,7 +173,7 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
     }
     memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
     s_fx_water_idx[s_fx_water_n] = idx1;
-    if (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) {
+    if (g_cfg_fx_water >= TURFX_WATER_BAKED || g_cfg_fx_water_warp) {
         /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; its group's reflection is
          * one draw staged at the overlay point (09_fxwater.inc) */
         const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
@@ -185,7 +185,7 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
         if (!turok_fx_wrefl_assign(s_fx_water_n, m, b, mv)) return;   /* no water pool under it: not water */
     }
     s_fx_water_n++;
-    if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_CUBE) mat->key.flags |= TGFX_MF_WATER;
+    if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_BAKED) mat->key.flags |= TGFX_MF_WATER;
 }
 
 /* Replay side: the side-table entry of water record `idx1`. Records replay in index order and entries
@@ -931,7 +931,7 @@ void turok_fx_stage_overlays(void)
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
     /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
-    if (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
+    if (g_cfg_fx_water >= TURFX_WATER_BAKED || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
     if (g_cfg_fx_glow && s_fx_src_n) {
         turok_fx_view_now();
         turok_fx_sources_finish();

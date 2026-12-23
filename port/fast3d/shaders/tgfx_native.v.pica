@@ -98,9 +98,9 @@
                     ; (image units * w), the image's t offset * w, ripple phase)  [3] [4] the scene copy's s*w and t*w rows on a
                     ; clip position  [5] (wobble amplitude s, t (copy units * w), its phase, 0)  [6] (its near field R*k, k, 0, 0)
                     ; [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
-.bool wcube_en      ; read only under wrefl_en: the baked cube instead of the mirror image. The rows above but
+.bool wbaked_en      ; read only under wrefl_en: the baked map instead of the mirror image. The rows above but
                     ; [2] (2 x the ripple's tilt, 1 = no wobble / 0 = a wobble, the strength, ripple phase)  [6].zw the fade
-                    ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the cube's capture point
+                    ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the map's capture point
                     ; [5].w, [8].w the fog's part of the fade (clear[0], clear[1])
 
 ; ---------------- constants ----------------
@@ -124,7 +124,8 @@
 .constf fxk(0.00137, 0.00083, -0.00071, 0.00149) ; the reflection's two ripple waves (k.xz per wave): ~600-700-unit
                                                  ; periods, resolved by the coarse 160-unit grid (no pop at the
                                                  ; warp's radius, where a cell changes grids)
-.constf fxr(1.37, 0.0001, 1.7, 0.0)            ; the second wave's phase rate, the w floor, the wobble's second rate
+.constf fxr(1.37, 0.0001, 1.7, 0.33333333)     ; the second wave's phase rate, the w floor, the wobble's second rate,
+                                               ; the baked map's scale 0.5 / TURFX_WMAP_R
 .constf fxq(0.0071, 0.0043, -0.0049, 0.0062)   ; the surface warp's two waves (k.xz per wave): ~120-unit periods
 .constf fxcl(0.002, 0.221, 0.935, 0.998)       ; the copy's written area (240x400 at s 0..240/256, t 112/512..1)
 
@@ -397,14 +398,14 @@
 			; The water's reflection overlay (seam 2b), the GL program's u_fxw == 2 branch. inpos is the vertex in the
 			; group's object space (world - origin; every row above is in it).
 			;   unit 0 (texcoord0 s, t, w): the mirror image at the vertex's own screen point, projective, shifted by two
-			;                       ripple waves (a homogeneous offset: it does not grow with w); or (wcube_en) the
-			;                       direction in the baked cube
+			;                       ripple waves (a homogeneous offset: it does not grow with w); or (wbaked_en) the
+			;                       point of the baked map, projective too
 			;   unit 1 (texcoord1): the sky plane
 			;   unit 2 (texcoord2): the wobble, the scene copy at the vertex's own screen point shifted by two waves whose
 			;                       amplitude fades to zero by the near-field radius (fx[6].xy on the eye distance)
 			; Unit 2 has no projective mode: its coordinate is divided by w here (exact at the vertices: the near mesh is
 			; finer) and clamped to the copy's written area. r4.x = the Fresnel weight, read through A_SRC_R; with a
-			; cube r4.y = its alpha and r4.z = the cell's share of a wobbling pixel.
+			; map r4.y = its alpha and r4.z = the cell's share of a wobbling pixel.
 			add r11.xyz, -fx[0].xyz, inpos.xyz   ; D
 			mov r11.y, -r11.y                    ; R = (D.x, -D.y, D.z); R.y = eye.y - W.y
 			max r12.y, onevec.x, r11.y
@@ -442,8 +443,8 @@
 			max r12.xy, r12.xy, -r12.xy
 			mul r12.xy, fxh.yy, r12.xy
 			add r12.xy, tgneg.xy, r12.xy         ; the two waves, -1..1
-			ifu wcube_en
-			; the cube: the ray tilted by the ripple, run to the nearer wall ahead of it (R > 0: x1/z1, else x0/z0;
+			ifu wbaked_en
+			; the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (R > 0: x1/z1, else x0/z0;
 			; t = |wall - W| / |R|), looked up from the capture point. The box has no lid: its picture is gone
 			; before the ray clears the walls (turok_fx.h seam 2b, "the fade").
 			mul r13.x, fx[2].x, r11.y
@@ -465,7 +466,6 @@
 			mul r15.xyz, r11.xyz, r1.xxx
 			add r15.xyz, inpos.xyz, r15.xyz      ; H
 			add r6.xyz, -fx[8].xyz, r15.xyz
-			mov r6.w, zerovec.w
 			mul r13.z, fx[6].w, r15.y
 			add r13.z, fx[6].z, -r13.z
 			max r13.z, zerovec.z, r13.z
@@ -483,6 +483,9 @@
 			dp3 r13.x, r6.xyz, r6.xyz
 			mul r13.y, r13.y, r13.x
 			rsq r13.y, r13.y
+			rsq r15.x, r13.x
+			rcp r15.x, r15.x
+			add r15.x, r15.x, r6.y               ; q = |d| + d.y
 			dp3 r13.x, r11.xyz, r6.xyz
 			mul r13.y, r13.x, r13.y              ; cos of the box's turn
 			mul r13.y, fxh.z, r13.y
@@ -492,6 +495,12 @@
 			mul r13.z, r13.z, r13.y
 			mul r4.x, fx[2].z, r4.x              ; F * strength
 			mul r13.z, r4.x, r13.z               ; a
+			; the map's texcoord (TurokFxWreflDraw.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
+			mul r15.y, fxh.x, r15.x
+			mul r15.zw, fxr.ww, r6.xxxz
+			add r6.x, r15.y, r15.z
+			add r6.y, r15.y, -r15.w
+			mov r6.zw, r15.xx
 			; the cell's share against its neighbours': w = the vertex colour's r, L = its g. S = w / (1 - b*L), b = a, or
 			; 1 for a draw that replaces the pixel; the alpha is a * S, or a itself under the wobble, which lays S on last
 			mul r12.xy, inv255.xy, incn.xy

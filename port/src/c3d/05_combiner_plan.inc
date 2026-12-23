@@ -715,8 +715,8 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
  *   + mirror    s1 rgb = PREV * TEX0.a + TEX0
  *   + warp      last: rgb = lerp(PREV, TEX2, PREV.a) (the sky alone: TEX2 + PREV * PREV.a, added as fx_water 1
  *               adds it); alpha = PREV.a + (1 - PREV.a) = 1 (the shifted copy replaces the water's pixel)
- * The baked cube (WR_CUBE, unit 0), over the sky the water draw already added; r4.y = F * strength * fade * the cell's share:
- *   cube        s0 rgb = TEX1 * PRIM, alpha = TEX0.a * r4.y    s1 rgb = PREV * (1 - F)    s2 rgb = TEX0 - PREV
+ * The baked map (WR_BAKED, unit 0), over the sky the water draw already added; r4.y = F * strength * fade * the cell's share:
+ *   map         s0 rgb = TEX1 * PRIM, alpha = TEX0.a * r4.y    s1 rgb = PREV * (1 - F)    s2 rgb = TEX0 - PREV
  *   + warp      last: rgb = lerp(TEX2, PREV, PREV.a); alpha = r4.z, the cell's share
  * At most four stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
 static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, int r2, int o2,
@@ -748,7 +748,7 @@ static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
     const int mirror = (flags & TGFX_MF_WR_MIRROR) != 0, warp = (flags & TGFX_MF_WR_WARP) != 0;
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
     int n = 0;
-    if (flags & TGFX_MF_WR_CUBE) {
+    if (flags & TGFX_MF_WR_BAKED) {
         c3d_tev_set(&p->st[0], GPU_MODULATE, GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
                     GPU_MODULATE, GPU_TEXTURE0, Al, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_G, GPU_PREVIOUS, Al);
         c3d_tev_set(&p->st[1], GPU_MODULATE, GPU_PREVIOUS, C, GPU_PRIMARY_COLOR, GPU_TEVOP_RGB_ONE_MINUS_SRC_R, GPU_PREVIOUS, C,

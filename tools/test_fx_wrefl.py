@@ -31,7 +31,7 @@ pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
 glfx = (repo / "port/src/gl/09_fx.inc").read_text()
 # --- static: the gates and the backends ---
-ok("if (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
+ok("if (g_cfg_fx_water >= TURFX_WATER_BAKED || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
    "the overlay point enters the reflection only under fx_water 2, 3 or the warp")
 ok(stage.count("if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(") == 2,
    "both mesh stage paths classify water only under fx_water / fx_water_warp")
@@ -82,10 +82,10 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh)
 uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
+void tgfx_owner_begin(const void *o) { s_cur_owner = o; }
+void tgfx_owner_release(const void *o) { (void)o; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }
-int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]) { (void)n;(void)levels;(void)chain; return 0; }
-void tgfx_fx_cube_release(int c) { (void) c; }
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool, elevation 0, the regions covering x, z in [-2000, 3000] */

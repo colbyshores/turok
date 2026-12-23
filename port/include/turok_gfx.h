@@ -253,7 +253,7 @@ enum {
     TGFX_MF_WREFL      = 1u << 21,
     TGFX_MF_WR_MIRROR    = 1u << 22,   /* with WREFL: the mirror image is this pool's (the PICA plan's unit 0) */
     TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the surface warp (the PICA plan's unit 2 = the scene copy) */
-    TGFX_MF_WR_CUBE    = 1u << 29,   /* with WREFL: the group's baked cube (the PICA plan's unit 0) */
+    TGFX_MF_WR_BAKED    = 1u << 29,   /* with WREFL: the group's baked map (the PICA plan's unit 0) */
     /* A blood particle (turok_fx.h seam 3): set by the game's particle draw only while fx_glow is on, read by
      * the source gather and cleared there before the record is stored: no backend ever sees it (like HEATSRC).
      * Blood must never light up a room, even the bright green option (owner ruling 2026-12-22). */

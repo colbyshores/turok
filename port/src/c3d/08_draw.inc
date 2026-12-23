@@ -225,8 +225,8 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
 
 /* The effects' vertex uniforms (turok_fx.h seams 2, 2b, 6 and 7): the fx block and the water_en / heat_en /
  * grass_en / wrefl_en bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the
- * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay, 5 = the same from a baked cube (heat_en,
- * grass_en and wrefl_en are read only under water_en, in that order; wcube_en only under wrefl_en). Called for every native draw only while an effect draw has
+ * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay, 5 = the same from a baked map (heat_en,
+ * grass_en and wrefl_en are read only under water_en, in that order; wbaked_en only under wrefl_en). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
 static float s_upl_fx[C3D_FX_ROWS][4];
 static int   s_upl_skin_at = -1, s_upl_skin_n;   /* the bones the fx registers hold (c3d_skin_upload): their place in the frame's pool */
@@ -259,7 +259,7 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
     }
     if (on && (on >= 4 ? on : 0) != s_upl_fx_wrefl) {   /* 4, 5 = the water's scene reflection (seam 2b; grass_en off) */
         c3d_bool_put(s_nat_u.wrefl_en, on >= 4);
-        c3d_bool_put(s_nat_u.wcube_en, on == 5);
+        c3d_bool_put(s_nat_u.wbaked_en, on == 5);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
         s_upl_fx_wrefl = on >= 4 ? on : 0;
     }

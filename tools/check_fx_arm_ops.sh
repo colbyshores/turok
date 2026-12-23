@@ -119,10 +119,10 @@ COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
         "turok_fx_inv_init", "fxl_textures", "fxs_texture",
-        # the water's per-level regions and cubes, and the overlay's tessellation (first sight of a water mesh)
+        # the water's per-level regions and baked maps, and the overlay's tessellation (first sight of a water mesh)
         "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_probe_pools", "fxw_weights",
-        "fxw_face_want", "fxw_retire", "tgfx_fx_cube_create", "tgfx_fx_cube_release",
-        "fxw_groups_release",
+        "fxw_face_want", "fxw_probe_map", "fxw_map_table", "fxw_mix",
+        "fxw_groups_release", "fxw_probes_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
         "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",
