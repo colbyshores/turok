@@ -44,6 +44,7 @@ class Look:
     step, fillet, blur, blend = 0.42, 1.6, 0.55, 2.4
     sheet_thickness = 0.3
     replaced, groups = (), 1
+    closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
     levels = {'pc': (12000, None), 'close': (1200, None), 'mid': (600, 'close')}
     texture_size = {'pc': (1024, 1024), 'close': (256, 128), 'mid': (256, 128)}
 
@@ -61,6 +62,25 @@ class Look:
 
     def group(self, label):
         return 0
+
+    def representatives(self, group):
+        """Nodes whose first body section may lend the group its material, best first."""
+        return range(64)
+
+    def any_part(self, part):
+        """The pack matches a look by the part each node draws (0xFF = any); a look may loosen it."""
+        return part
+
+    def frames(self, texset):
+        import csv, os
+        if not Look._frames:
+            d = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
+            for r in csv.DictReader(open(f'{d}/tex/index.tsv'), delimiter='\t'):
+                if r['nbmp']:
+                    Look._frames[int(r['set'])] = range(max(int(r['nbmp']), int(r['npal'])))
+        return Look._frames.get(texset, range(1))
+
+    _frames = {}
 
     def density(self, v, share, label, pose):
         """More triangles where two bones blend, so a bend has edges to bend along."""
@@ -100,6 +120,16 @@ class Human(Look):
 
     def group(self, label):
         return int(label == H.HEAD)
+
+    def representatives(self, group):
+        return (H.HEAD,) if group else (H.TORSO,)
+
+    def any_part(self, part):
+        part = list(part)
+        if not self.claws:
+            part[H.RHAND] = part[H.LHAND] = 0xFF       # the fist serves every weapon grip
+        part[H.LSHOULDER] = part[H.RSHOULDER] = 0xFF   # with or without spikes: those are gear
+        return part
 
     def extra_fields(self, grid, pose):
         return [] if self.claws else [self.fist(grid, pose, H.LHAND, 1), self.fist(grid, pose, H.RHAND, -1)]
@@ -170,6 +200,9 @@ class Human(Look):
         return out
 
     face_depth = 8.6
+    closeups = ((H.HEAD, 13, (0, 0, 1), 0.0, (H.HEAD, H.NECK)), (H.HEAD, 13, (0, 0, 1), 0.7, (H.HEAD, H.NECK)), (H.HEAD, 13, (0, 0, 1), 1.57, (H.HEAD, H.NECK)),
+                (H.LHAND, 12, (0, 0, -4), 0.3, (H.LHAND, H.LLOWARM)), (H.LHAND, 12, (0, 0, -4), 1.9, (H.LHAND, H.LLOWARM)),
+                (H.LLOWLEG, 24, (0, 0, -4), 0.4, (H.LUPLEG, H.LLOWLEG, H.LFOOT)))
 
     def density(self, v, share, label, pose):
         d = np.clip(0.22 + 1.1 * share, 0, 1)

@@ -55,7 +55,7 @@ _Static_assert(sizeof(TGfxNativeDraw) == 168,
 /* ---- skinned actors (turok_skin.h) ----
  * The frame's skinned draws and their bone rows. Records name entries and entries name offsets, never pointers: both pools
  * may move while the frame is staged. They rewind with the staging list. */
-typedef struct { TGfxMesh mesh; int row, nrows, clip; } TGfxSkinDraw;
+typedef struct { TGfxMesh mesh; TGfxTex tex; int row, nrows, clip; } TGfxSkinDraw;
 static TGfxSkinDraw *s_skins;
 static int           s_nskins, s_capskins;
 static float       (*s_skin_rows)[4];

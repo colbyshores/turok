@@ -25,6 +25,9 @@ int  tgfx_skin_actor_begin(const float mn[3], const float mx[3]);   /* 0 = the b
 int  tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n);   /* bone k is bones[index[k]], or with bones NULL
                                                                                         * the previous draw's bones; 0 = no memory */
 int  tgfx_skin_box_visible(const float mn[3], const float mx[3]);       /* the same test for one draw of the actor, before tgfx_skin_next */
+float tgfx_skin_screen_height(const float mn[3], const float mx[3]);    /* of the box, as a share of the view's; 9 = it reaches the eye */
+/* The next draw samples this texture instead of its section's, with vertex texcoords of 1/32767ths (the model pack). */
+void tgfx_skin_texture(TGfxTex tex);
 void tgfx_skin_actor_end(void);
 
 /* Replay to backend: the rows of the draw that follows, n * 3 of them; NULL = not skinned. */

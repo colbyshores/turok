@@ -26,6 +26,7 @@ enum OptionSelections
 	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
 	OPTIONS_FPSCAP,				// PC only: 30 fps cap toggle row (the 3DS has it in the display submenu)
 	OPTIONS_HDTEX,				// PC only: N64 / HD texture toggle row (the 3DS has it in the display submenu)
+	OPTIONS_MODELS,				// PC only: original / new enemy models (the 3DS has it in the display submenu)
 	OPTIONS_PERF,				// PC only: frame stats off / on / log (the 3DS has it in the display submenu)
 	OPTIONS_EFFECTS,			// PC only: enters the EFFECTS submenu (the 3DS reaches it from the display submenu)
 	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row

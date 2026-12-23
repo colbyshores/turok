@@ -663,6 +663,13 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         g_tgfx_skin_rows = tgfx_skin_rows(sk->row);
         g_tgfx_skin_nrows = sk->nrows;
         g_tgfx_skin_clip = sk->clip;
+        if (sk->tex != TGFX_NULL) {   /* here, not at the stage: the section path keeps the staged material for its own replays */
+            TGfxMaterial mat = s_native_draws[idx - 1].mat;
+            mat.tex = sk->tex;
+            mat.tex_scale_s = mat.tex_scale_t = 1.0f / 32767.0f;
+            mat.tex_q_s = mat.tex_q_t = 0.0f;
+            tgfx_draw_mesh_mvp(sk->mesh, &mat, mp);
+        } else
         tgfx_draw_mesh_mvp(sk->mesh, &s_native_draws[idx - 1].mat, mp);
         g_tgfx_skin_rows = NULL;
     } else

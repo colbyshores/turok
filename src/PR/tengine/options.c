@@ -18,16 +18,16 @@
 #define OPTIONS_HEIGHT	(200)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 48)
 #elif defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-/* PC: the draw-distance row plus the PC rows (resolution, fullscreen, fps cap, textures, frame stats, effects,
+/* PC: the draw-distance row plus the PC rows (resolution, fullscreen, fps cap, textures, enemies, frame stats, effects,
  * controls, gamepad) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box,
- * tighten the header gap and the row spacing (OPTIONSBIG_SPACING 22, OPTIONSMENU_SPACING 10) so every row
+ * tighten the header gap and the row spacing (OPTIONSBIG_SPACING 20, OPTIONSMENU_SPACING 10) so every row
  * stays on-screen. PC-only, so 3DS/N64 layout is byte-identical (the #else below). */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 18)
-/* six slider rows at 22 px + ten visible small rows at 10 px (resolution, fullscreen, fps cap, textures,
- * frame stats, effects, controls, gamepad, blood, exit): first row y=7, last (exit) y=7+6*22+9*10=229 */
-#define OPTIONSBIG_SPACING		22
+/* six slider rows at 20 px + eleven visible small rows at 10 px (resolution, fullscreen, fps cap, textures, enemies,
+ * frame stats, effects, controls, gamepad, blood, exit): first row y=7, last (exit) y=7+6*20+10*10=227 */
+#define OPTIONSBIG_SPACING		20
 #define OPTIONSMENU_SPACING	10
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
@@ -158,6 +158,21 @@ static void options_hdtex_toggle(void)
 	if (turokHdInstalled())
 		turokHdSetEnabled(!turokHdEnabled());
 }
+static char	text_models_old[] = {"original enemies"};	// enemy_models 0 (default), or no pack
+static char	text_models_new[] = {"new enemies"};		// enemy_models 1: the model pack's (port/include/turok_models.h)
+/* As the texture row: without enemy_models.pak it names the original set and does nothing. */
+static char *options_models_label(void)
+{
+	extern int turokModelsEnabled(void);
+	return turokModelsEnabled() ? text_models_new : text_models_old;
+}
+static void options_models_toggle(void)
+{
+	extern int turokModelsInstalled(void), turokModelsEnabled(void);
+	extern void turokModelsSetEnabled(int on);
+	if (turokModelsInstalled())
+		turokModelsSetEnabled(!turokModelsEnabled());
+}
 static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics effects), defined below */
 /* The frame readout (turok.cfg perf_readout, port/include/turok_perfstats.h): off, the corner readout, or the
  * readout plus a line every 5 s to perf.log. The row cycles through the three. */
@@ -220,12 +235,13 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_BOTLIGHT	(2)
 #define DISPLAY_ROW_FPSCAP		(3)
 #define DISPLAY_ROW_HDTEX		(4)
-#define DISPLAY_ROW_PERF		(5)		/* frame stats off / on / log */
-#define DISPLAY_ROW_EFFECTS		(6)		/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_BACK		(7)
-#define DISPLAY_ROWS			(8)
+#define DISPLAY_ROW_MODELS		(5)		/* original / new enemies */
+#define DISPLAY_ROW_PERF		(6)		/* frame stats off / on / log */
+#define DISPLAY_ROW_EFFECTS		(7)		/* -> the EFFECTS submenu (graphics effects) */
+#define DISPLAY_ROW_BACK		(8)
+#define DISPLAY_ROWS			(9)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(148)		/* 12 top + 8 rows x 16 + 8 bottom */
+#define DISPLAY_HEIGHT			(164)		/* 12 top + 9 rows x 16 + 8 bottom */
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -418,6 +434,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
 	OPTIONSMENU_SPACING, text_fpscap_off,		// 30 fps cap toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
+	OPTIONSMENU_SPACING, text_models_old,		// original / new enemies; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_perf_off,		// frame stats off / on / log; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_effects,			// -> the EFFECTS submenu (graphics effects)
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
@@ -725,6 +742,7 @@ INT32 COptions__Update(COptions *pThis)
 			case OPTIONS_FULLSCREEN:
 			case OPTIONS_FPSCAP:
 			case OPTIONS_HDTEX:
+			case OPTIONS_MODELS:
 			case OPTIONS_PERF:
 			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
 				if (step && !s_ResLatch) {
@@ -733,6 +751,8 @@ INT32 COptions__Update(COptions *pThis)
 						g_cfg_framecap30 ^= 1;
 					else if (pThis->m_Selection == OPTIONS_HDTEX)
 						options_hdtex_toggle();
+					else if (pThis->m_Selection == OPTIONS_MODELS)
+						options_models_toggle();
 					else if (pThis->m_Selection == OPTIONS_PERF)
 						options_perf_step(step);
 					else
@@ -777,6 +797,11 @@ INT32 COptions__Update(COptions *pThis)
 		else if (ReturnValue == OPTIONS_HDTEX)		/* activate toggles N64 / HD textures (applies at the next draw) */
 		{
 			options_hdtex_toggle() ;
+			ReturnValue = -1 ;
+		}
+		else if (ReturnValue == OPTIONS_MODELS)		/* activate toggles the enemy models (applies at the next draw) */
+		{
+			options_models_toggle() ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_PERF)		/* activate cycles the frame stats: off, on, log */
@@ -1033,6 +1058,8 @@ static INT32 options_display_update(COptions *pThis)
 					g_cfg_framecap30 ^= 1 ; break ;
 				case DISPLAY_ROW_HDTEX:
 					options_hdtex_toggle() ; break ;
+				case DISPLAY_ROW_MODELS:
+					options_models_toggle() ; break ;
 				case DISPLAY_ROW_PERF:
 					options_perf_step(1) ; break ;
 				case DISPLAY_ROW_EFFECTS:
@@ -1088,6 +1115,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_BOTLIGHT: line = g_cfg_bottom_backlight ? text_botlight_on : text_botlight_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
 			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
+			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
 			case DISPLAY_ROW_PERF:     line = options_perf_label() ; break ;
 			case DISPLAY_ROW_EFFECTS:  line = text_effects ; break ;
 			default:                   line = text_back_row ; break ;
@@ -1689,6 +1717,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			options[OPTIONS_FULLSCREEN].String = g_cfg_fullscreen ? text_fullscreen_on : text_fullscreen_off ;
 			options[OPTIONS_FPSCAP].String = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ;
 			options[OPTIONS_HDTEX].String = options_hdtex_label() ;
+			options[OPTIONS_MODELS].String = options_models_label() ;
 			options[OPTIONS_PERF].String = options_perf_label() ;
 #endif
 

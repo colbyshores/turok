@@ -4,6 +4,8 @@ The original actor is a set of low-poly shells, open where one hides inside the 
 normals (PN triangles: the vertices stay, the faces bulge as the shading already says), turned into a signed distance (the
 sign from the winding number, which an open shell still has), and the shells of neighbouring joints are joined with a smooth
 minimum. The zero surface of the result is one closed skin."""
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
@@ -48,17 +50,21 @@ def pn_tessellate(p, n, uv, level):
     return tuple(a[:, tris].reshape(-1, 3, a.shape[-1]) for a in (pos, nn, tt))
 
 
-def winding(tri, q, chunk=4000):
+def winding(tri, q, chunk=6000):
     """Generalized winding number of points q in a triangle soup (van Oosterom and Strackee's solid angle)."""
     out = np.empty(len(q), np.float32)
     t = tri.astype(np.float32)
-    for s in range(0, len(q), chunk):
-        a, b, c = (t[None, :, k] - q[s:s + chunk, None].astype(np.float32) for k in range(3))
-        la, lb, lc = (np.linalg.norm(v, axis=2) for v in (a, b, c))
-        num = np.einsum('ptk,ptk->pt', a, np.cross(b, c))
-        den = la * lb * lc + np.einsum('ptk,ptk->pt', a, b) * lc + np.einsum('ptk,ptk->pt', b, c) * la \
-            + np.einsum('ptk,ptk->pt', c, a) * lb
+
+    def part(s):
+        p = q[s:s + chunk].astype(np.float32)
+        ax, ay, az, bx, by, bz, cx, cy, cz = (t[:, k, c][None] - p[:, c][:, None] for k in range(3) for c in range(3))
+        la, lb, lc = (np.sqrt(x * x + y * y + z * z) for x, y, z in ((ax, ay, az), (bx, by, bz), (cx, cy, cz)))
+        num = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)
+        den = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb
         out[s:s + chunk] = np.arctan2(num, den).sum(1) / (2 * np.pi)
+
+    with ThreadPoolExecutor(6) as ex:                  # numpy works outside the interpreter lock
+        list(ex.map(part, range(0, len(q), chunk)))
     return out
 
 
@@ -100,7 +106,7 @@ def shell_distance(grid, tri, flat, margin, spacing):
     d = cKDTree(surface_samples(tri, spacing)[0]).query(q, workers=6)[0]
     bulge = cKDTree(surface_samples(flat, spacing)[0]).query(surface_samples(tri, spacing)[0], workers=6)[0].max()
     inside = winding(flat, q) > 0.5
-    near = d < bulge + spacing
+    near = d < min(bulge, 1.5) + spacing / 2      # farther off, the two agree wherever the shell is not an open end
     inside[near] = winding(tri, q[near]) > 0.5
     return tuple(slice(i, j) for i, j in zip(a, b)), np.where(inside, -d, d).reshape(tuple(b - a))
 

@@ -1,0 +1,43 @@
+/* turok_models.h -- the optional enemy model pack (enemy_models.pak, tools/hd_enemies/pack_models.py).
+ *
+ * One file of looks. A look is one skinned body for one choice of an object's parts (the human has several), at two levels of
+ * detail, with a texture per colour variant. actskin.c draws it in place of the original sections it names; everything the pack
+ * does not name (weapons, armour plates) stays the original's. No pack, a bad pack, a look without an entry, one still being
+ * read: the original model. The pack is read by a worker thread, a whole look at a time. */
+#ifndef TUROK_MODELS_H
+#define TUROK_MODELS_H
+#include <stdint.h>
+#include "turok_gfx.h"
+
+#define TMODEL_NODES  64
+#define TMODEL_LODS   2          /* 0 = close, 1 = mid; beyond that the original model */
+#define TMODEL_GROUPS 2          /* body, head */
+#define TMODEL_BONES  19         /* turok_skin.h TGFX_SKIN_BONES */
+
+typedef struct { uint32_t nv, vtx, ni, idx; } TModelMesh;                    /* offsets from the look's first byte */
+typedef struct { uint8_t group, levels; uint16_t w, h, pad; uint32_t tex, bytes; uint8_t frame[TMODEL_NODES]; } TModelSkin;
+
+/* A look as the file holds it (little-endian, like both hosts). */
+typedef struct {
+    uint16_t object;
+    uint8_t  nnodes, nbones, nlods, ngroups;
+    uint16_t nskins;
+    float    unit;                              /* vertex steps per model unit */
+    uint8_t  part[TMODEL_NODES];                /* the part each node must draw, 0xFF = any */
+    uint16_t body[TMODEL_NODES];                /* the sections of that part this look replaces, a bit each */
+    uint8_t  rep_node[4], rep_sect[4];          /* per group: the original section whose material it takes */
+    uint8_t  bone[20];                          /* the node of each bone */
+    float    bind[TMODEL_BONES][3][4];          /* model space to the node's own, as rows */
+    float    centre[TMODEL_BONES][3], half[TMODEL_BONES][3];     /* what each bone moves, in model units */
+    TModelMesh mesh[TMODEL_LODS][TMODEL_GROUPS];
+    uint32_t skins;                             /* offset of nskins TModelSkin */
+} TModel;
+
+void          turokModelsInit(void);            /* once, after the config and the ROM seam */
+int           turokModelsInstalled(void);
+int           turokModelsEnabled(void);         /* the player's option, with a pack to serve it */
+void          turokModelsSetEnabled(int on);
+int           turokModelFind(int object, const uint8_t *part, int nnodes);   /* a look, or -1 */
+const TModel *turokModelGet(int look);          /* NULL = being read, or unreadable */
+TGfxTex       turokModelTexture(int look, int skin);     /* created under the caller's owner scope */
+#endif

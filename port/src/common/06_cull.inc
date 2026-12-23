@@ -298,6 +298,23 @@ int tgfx_skin_box_visible(const float mn[3], const float mx[3])
     return !(g_cfg_sectcull && turok_native_box_culled(mn, mx, s_nat_mp, &s_frame_state, TGFX_NULL));
 }
 
+float tgfx_skin_screen_height(const float mn[3], const float mx[3])
+{
+    float lo = 1e30f, hi = -1e30f;
+    int c;
+
+    turok_native_mtx_mp_ready();
+    for (c = 0; c < 8; c++) {
+        const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+        const float w = x * s_nat_mp[3] + y * s_nat_mp[7] + z * s_nat_mp[11] + s_nat_mp[15];
+        const float v = x * s_nat_mp[1] + y * s_nat_mp[5] + z * s_nat_mp[9] + s_nat_mp[13];
+        if (w < 1.0f) return 9.0f;
+        if (v / w < lo) lo = v / w;
+        if (v / w > hi) hi = v / w;
+    }
+    return 0.5f * (hi - lo);
+}
+
 int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
 {
     if (!tgfx_skin_box_visible(mn, mx)) return 0;
@@ -306,6 +323,8 @@ int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
 }
 
 void tgfx_skin_actor_end(void) { s_skin_actor = 0; s_skin_next = 0; }
+
+void tgfx_skin_texture(TGfxTex tex) { if (s_skin_next) s_skins[s_skin_next - 1].tex = tex; }
 
 int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n)
 {
@@ -325,6 +344,7 @@ int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int 
         s_skin_rows = p; s_capskinrows = nc;
     }
     s_skins[s_nskins].mesh = m;
+    s_skins[s_nskins].tex = TGFX_NULL;
     s_skins[s_nskins].row = bones ? s_nskinrows : s_skins[s_nskins - 1].row;
     s_skins[s_nskins].nrows = n * 3;
     s_skins[s_nskins].clip = s_skin_clip;

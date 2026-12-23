@@ -38,10 +38,16 @@ def gradient_normals(grid, field, v):
     return weld.unit(g)
 
 
-def reduce_mesh(v, f, target, density):
-    """Quadric decimation in Blender; density (per vertex, 0..1) asks for more triangles where it is high."""
+def reduce_mesh(v, f, target, density, uv=None, group=None):
+    """Quadric decimation in Blender; density (per vertex, 0..1) asks for more triangles where it is high. With uv and group
+    (per triangle), the result keeps them: a level that shares the finer one's texture. Returns (v, f, uv, group)."""
     me = bpy.data.meshes.new('r')
     me.from_pydata(v.tolist(), [], f.tolist())
+    if uv is not None:
+        me.uv_layers.new(name='uv').data.foreach_set('uv', uv.astype(np.float32).ravel())
+        me.materials.append(bpy.data.materials.new('0'))
+        me.materials.append(bpy.data.materials.new('1'))
+        me.polygons.foreach_set('material_index', group)
     ob = bpy.data.objects.new('r', me)
     bpy.context.scene.collection.objects.link(ob)
     g = ob.vertex_groups.new(name='d')
@@ -67,8 +73,15 @@ def reduce_mesh(v, f, target, density):
     e.vertices.foreach_get('co', vv)
     ff = np.empty(3 * len(e.loop_triangles), np.int32)
     e.loop_triangles.foreach_get('vertices', ff)
+    if uv is not None:
+        n = len(e.loop_triangles)
+        li, mi, uu = np.empty(3 * n, np.int32), np.empty(n, np.int32), np.empty(2 * len(e.loops), np.float32)
+        e.loop_triangles.foreach_get('loops', li)
+        e.loop_triangles.foreach_get('material_index', mi)
+        e.uv_layers.active.data.foreach_get('uv', uu)
+        uv, group = uu.reshape(-1, 2)[li].reshape(-1, 3, 2), mi
     bpy.data.objects.remove(ob)
-    return vv.reshape(-1, 3).astype(float), ff.reshape(-1, 3)
+    return vv.reshape(-1, 3).astype(float), ff.reshape(-1, 3), uv, group
 
 
 def unwrap(v, f, angle, margin):
@@ -196,13 +209,20 @@ def main():
     levels = look.levels
     for lod, (target, parent) in levels.items():
         if parent is None:
-            v, f = reduce_mesh(hv, hf, target, density)
+            v, f, _, _ = reduce_mesh(hv, hf, target, density)
         else:
-            v, f = reduce_mesh(*lods[parent + '_raw'], target, np.ones(len(lods[parent + '_raw'][0])))
-        lods[lod + '_raw'] = (v, f)
+            q = lods[parent]
+            v, f, uv, group = reduce_mesh(q['v'], q['f'], target, np.clip(density[hi_tree.query(q['v'])[1]] * 0.5, 0, 1), q['uv'], q['group'])
         near = hi_tree.query(v, workers=6)[1]
         area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
         f = f[area > 1e-6]
+        if parent is not None:
+            uv, group = uv[area > 1e-6], group[area > 1e-6]
+            lods[lod] = dict(v=v, f=f, n=hn[near], a=ba[near], b=bb[near], w=share[near], group=group, uv=uv)
+            report[lod] = dict(triangles=len(f), vertices=len(v), two_weights=round(float((share[near] > 0.02).mean()), 3), texture=parent)
+            say(lod, report[lod])
+            np.savez(f'{out}/{lod}.npz', texture=parent, **lods[lod])
+            continue
         group = np.array([look.group(l) for l in range(len(actor.nodes))])[label[near][f]]
         group = (group.sum(1) >= 2).astype(int) if look.groups == 2 else np.zeros(len(f), int)
         uv = np.zeros((len(f), 3, 2))
@@ -221,7 +241,7 @@ def main():
         for skin, frame_of in look.skins.items():
             Image.fromarray(canvas[int(skin.startswith('head'))].paint(frame_of, sections)).save(f'{out}/{lod}_{skin}.png')
         say(lod, len(look.skins), 'textures,', ', '.join(f'{c.mask.mean():.0%}' for c in canvas.values()), 'used')
-        np.savez(f'{out}/{lod}.npz', **lods[lod])
+        np.savez(f'{out}/{lod}.npz', texture=lod, **lods[lod])
     np.savez(f'{out}/bind.npz', pose=np.array(pose))
     json.dump(dict(look=name, object=look.object, levels=report, pieces=pieces), open(f'{out}/report.json', 'w'), indent=1)
     say('done')

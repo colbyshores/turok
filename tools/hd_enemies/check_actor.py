@@ -16,7 +16,7 @@ class Built:
         z = np.load(f'{d}/{level}.npz')
         self.v, self.f, self.n, self.a, self.b, self.w, self.group, self.uv = (z[k] for k in ('v', 'f', 'n', 'a', 'b', 'w', 'group', 'uv'))
         self.bind = np.linalg.inv(np.load(f'{d}/bind.npz')['pose'])
-        self.dir, self.level = d, level
+        self.dir, self.level, self.texture = d, level, str(z['texture'])
 
     def posed(self, pose):
         m = np.array([self.bind[n] @ pose[n] for n in range(len(pose))])
@@ -27,7 +27,7 @@ class Built:
         return p, n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
     def material(self, skin):
-        key = f'{self.dir}/{self.level}_{skin}.png'
+        key = f'{self.dir}/{self.texture}_{skin}.png'
         if key in bpy.data.materials:
             return bpy.data.materials[key]
         m = bpy.data.materials.new(key)
@@ -39,15 +39,17 @@ class Built:
         m.node_tree.links.new(t.outputs['Color'], s.inputs['Base Color'])
         return m
 
-    def object(self, name, pose, skins):
+    def object(self, name, pose, skins, centre=None, radius=0):
+        """The posed model; with a centre, only its triangles within the radius (a close-up)."""
         p, n = self.posed(pose)
+        k = np.ones(len(self.f), bool) if centre is None else np.linalg.norm(p[self.f].mean(1) - centre, axis=1) < radius
         me = bpy.data.meshes.new(name)
-        me.from_pydata(p.tolist(), [], self.f.tolist())
+        me.from_pydata(p.tolist(), [], self.f[k].tolist())
         for s in skins:
             me.materials.append(self.material(s))
-        me.polygons.foreach_set('material_index', np.minimum(self.group, len(skins) - 1))
-        me.polygons.foreach_set('use_smooth', [True] * len(self.f))
-        uv = self.uv.copy()
+        me.polygons.foreach_set('material_index', np.minimum(self.group[k], len(skins) - 1))
+        me.polygons.foreach_set('use_smooth', [True] * int(k.sum()))
+        uv = self.uv[k].copy()
         uv[..., 1] = 1 - uv[..., 1]
         me.uv_layers.new(name='uv').data.foreach_set('uv', uv.ravel())
         me.use_auto_smooth = True
@@ -58,20 +60,28 @@ class Built:
 
 
 def rows(name, cells, model, look, actor, px=300, columns=8):
-    """cells: (pose, skins, frame_of, turn). The original above, the new one below, with the original's gear on both."""
+    """cells: (pose, skins, frame_of, turn[, node, radius]). The original above, the new one below, with the original's gear on
+    both. A cell with a node is a close-up of that radius around it."""
     B.clear()
-    lo, hi = B.body_extent(actor, look.bind(actor), look.model_of)
-    scale = 0.86 / float(np.linalg.norm(hi - lo))
     bands = int(np.ceil(len(cells) / columns))
-    for i, (pose, skins, frame_of, turn) in enumerate(cells):
+    for i, (pose, skins, frame_of, turn, *focus) in enumerate(cells):
         x, z = i % columns, -2 * (i // columns)
-        a, b = B.body_extent(actor, pose, lambda n: 4)
-        mid = (a + b) / 2
+        if focus:
+            mid, scale = pose[focus[0]][3, :3] + focus[2] if len(focus) > 2 else pose[focus[0]][3, :3], 0.5 / focus[1]
+        else:
+            p = model.posed(pose)[0]
+            a, b = p.min(0), p.max(0)
+            mid, scale = (a + b) / 2, 0.94 / max(float(b[2] - a[2]), float(np.linalg.norm((b - a)[:2])))
         at = B.cell((x, 0, z), mid, scale, turn)
-        B.place(B.original(actor, look.model_of, frame_of, f'o{i}'), pose, at)
+        old = B.original(actor, look.model_of, frame_of, f'o{i}')
+        B.place(old, pose, at)
         at = B.cell((x, 0, z - 1), mid, scale, turn)
-        model.object(f'n{i}', pose, skins).matrix_world = at
+        model.object(f'n{i}', pose, skins, *((mid, focus[1] * 0.98) if focus else ())).matrix_world = at
         for n in range(len(actor.nodes)):
+            if focus and n not in focus[3]:                       # a close-up shows its own neighbourhood only
+                if old[n].data:
+                    bpy.data.objects.remove(old[n])
+                continue
             gear = [s for s in look.part(actor, n) if len(s.tris) and not look.is_body(n, s)]
             if gear:
                 ob = bpy.data.objects.new(f'g{i}_{n}', B.part_mesh(f'g{i}_{n}', gear, frame_of(n)))
@@ -142,6 +152,9 @@ def main():
         print(name, level, report[level], flush=True)
         rows(f'{out}/turn_{level}.png', [(bind, *pick(i), t) for i, t in enumerate((0, 0.8, 1.6, 3.14, 3.9, 5.5))], model, look, actor, px=420)
         chosen = [a for a in actor.anims if a.frames > 4]
+        if look.closeups and level != 'mid':
+            rows(f'{out}/closeup_{level}.png', [(bind, *pick(3 * i), t, n, r, np.array(o), near) for i, (n, r, o, t, near) in enumerate(look.closeups)],
+                 model, look, actor, px=440, columns=6)
         cells = [(actor.pose(a, a.frames // 2), *pick(i), 0.6) for i, a in enumerate(chosen[::max(1, len(chosen) // 24)][:24])]
         rows(f'{out}/poses_{level}.png', cells, model, look, actor, px=240)
         deep = sorted(((d, n, i, k) for n, (d, i, k) in bends(actor, look, model).items() if d > 20), reverse=True)[:16]
