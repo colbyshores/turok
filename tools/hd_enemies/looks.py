@@ -613,7 +613,7 @@ LOOKS = {
     'demon_claws': Human(23, 28, 'skull', (28,), 1, claws=(H.LHAND, H.RHAND)),
     'zombie': Human(24, 29, 'hollow', (29,), 1, claws=(H.LHAND,)),
     'cyborg': Cyborg(),
-    'leaper': Creature(478, 0, (0, 1, 2, 3)),
+    'leaper': Creature(478, 0, (0, 1, 2, 3), loose=(29,)),              # loose: the jaw, or the mouth is welded shut
     'raptor': Creature(487, 0, (1,)),
     'raptor_mech': Creature(487, 1, (0,)),
     'alien': Creature(465, 0, (0, 1, 2), gear=(794,)),
@@ -621,8 +621,8 @@ LOOKS = {
     'hulk_armed': Creature(475, 1, (1,), gear=(59, 60, 1024)),
     'beetle': Creature(468, keep=(21, 22), loose=(1, 2), even=True, spikes=True, blend=4.0, least_blend=0.15, levels=INSECT),
     'dragonfly': Creature(469, even=True, spikes=True, step=0.28, least_blend=0.15, levels=INSECT),
-    'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
-    'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
+    'dimetrodon': Creature(467, 0, (0,), spikes=True, loose=(12,), levels=SPIKY),
+    'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, loose=(12,), levels=SPIKY),
     'deer': Modelled(471, levels=SMALL, feet=(7, 9, 11, 13), clear=16.0, solids={0: [(None, dict(axis='y', trim=0.0))], 3: [(None, SHARP)], 4: [(None, SHARP)], 5: [(None, SHARP)]}),
     'monkey': Modelled(472, levels=SMALL, clear=14.0, solids={10: [(None, SHARP)]}),
     'boar': Modelled(473, levels=SMALL, relief=0.3, feet=(6, 8, 10, 12), spine=(0, 1), hard=(71,), blend=3.6, spine_tube=dict(axis='y', trim=0.0, round_ends=(0.25, 0.7)),
@@ -640,14 +640,14 @@ LOOKS = {
     'plant': Creature(481),
     'sludgeboy': Creature(489),
     'subterranean': Creature(490),
-    'triceratops': Creature(492, boss=True, rider=range(8, 28), head=range(8, 28),
+    'triceratops': Creature(492, boss=True, loose=(7,), rider=range(8, 28), head=range(8, 28),
                             levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1500, 'close')}),
     # his limbs also change shape when hurt (nodes 5, 13, 14, 20, 21): the look asks for the whole ones, so from the first such
     # wound on the original model is drawn
     'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
                            regions={12: 1, 16: 1, 13: 2, 17: 2, 1: 3, 5: 3, 11: 4}),
     'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
-    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, crowd=[*range(9, 16), *range(19, 26), *range(35, 44), *range(48, 57)], regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
+    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, loose=(5,), crowd=[*range(9, 16), *range(19, 26), *range(35, 44), *range(48, 57)], regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
                      + [(n, 2) for n in (9, 10, 11, 12, 13, 19, 20, 21, 22, 23)] + [(8, 3), (18, 3)] + [(n, 4) for n in (6, 7, 16, 17)])),
     'mantis': Creature(480, boss=True, levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1350, 'close')}),
 }

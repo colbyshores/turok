@@ -186,3 +186,7 @@ the packs and sheets of the enemy set in `run-data/hd-enemies/` are as they were
 - BUG FOUND AND FIXED, older than this branch: a merged model outlives a level load, its textures do not. Drawn at once, it asked
   for them in its own order, and the order of the cart cache is game state. `SkinHeld` lets the engine's own walk ask first. The enemy
   set had this too (warps 5436 and 7301 differ from the node-by-node renderer before, and no longer do).
+- MOUTHS: the T-Rex, the leaper, both dimetrodons and the triceratops of the enemy set could not open theirs: welded with the jaw
+  shut, the lips grew together, and the mouth stretched instead of opening. Found when the T-Rex ate Turok in a capture; the pose sheets
+  are too small to show it and no check does. `loose` names the jaw, so the weld takes a pose with the mouth open. Look at a
+  creature's head at its widest bite, close up, before calling it done.
