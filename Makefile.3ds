@@ -399,10 +399,11 @@ CIA_VOICEPACK_STAGED := $(if $(wildcard $(CIA_VOICEPACK)),$(CIA_ROMFS)/voices.pa
 $(CIA_ROMFS)/voices.pak: $(CIA_VOICEPACK)
 	@mkdir -p $(CIA_ROMFS)
 	cp -f $< $@
-# the HD texture pack (tools/hd/, port/src/turok_hdtex.c) is optional: TUROK_HD_SRC=<iddqd.zip> builds it and the
+# the HD texture pack (tools/hd/, port/src/turok_hdtex.c): TUROK_HD_SRC=<iddqd.zip> builds it and the
 # CIA / release 3dsx carry it in the RomFS beside the ROM. Without it every target still builds, with the N64
 # textures only (the options row names the n64 set it draws); `make_hd_pack.sh` says which. The pack is content-cached,
-# so the step always runs and is cheap when nothing changed.
+# so the step always runs and is cheap when nothing changed. Optional in a plain build; `release` needs it (owner,
+# 2026-12-23: one CIA carries everything), so a release is made with TUROK_HD_SRC set. The art is iDDQD's: README credits it.
 TUROK_HD_SRC ?=
 HD_PACK := $(BUILD)/hd_textures.pak
 HD_PACK_STAGED := $(if $(strip $(TUROK_HD_SRC)),$(CIA_ROMFS)/hd_textures.pak)
@@ -429,7 +430,7 @@ n64-pack-stage: $(if $(filter 1,$(TUROK_N64PACK)),n64-pack)
 # the ground detail's baked masks (tools/ground/make_ground_pack.sh): every level of the ROM this build bundles, toured
 # by a headless host build (needs the i386 EGL/GBM host libraries; about 2 minutes, content-cached). Optional and OFF by
 # default (TUROK_GROUNDPACK=1 builds and stages it), like the baked N64 pack: it is derived from the user's ROM, so
-# whether a release carries it is the owner's call; unlike the HD pack it may be published (nothing third-party in it).
+# whether a release carries it is the owner's call; nothing third-party is in it.
 # Without it the ground detail draws without masks. The stage step also takes out a pack an earlier build left.
 TUROK_GROUNDPACK ?= 0
 GROUND_PACK := $(BUILD)/grass_masks.pak
@@ -573,7 +574,7 @@ endif
 	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 TUROK_GROUNDPACK=1 $(OUTPUT).cia release-3dsx
 	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
-	@for p in grass_masks.pak enemy_models.pak; do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK))" >&2; exit 1; }; done
+	@for p in grass_masks.pak enemy_models.pak hd_textures.pak; do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
 	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
 	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
 	@if [ -s $(CIA_ROMFS)/n64_textures.pak ]; then echo "[release] textures: baked N64 pack in the RomFS ($$(du -h $(CIA_ROMFS)/n64_textures.pak | cut -f1))"; \
@@ -604,8 +605,7 @@ archive-upload:
 	@test -f $(BUILD)/release.sha1 || { echo "[archive] FAIL: no $(BUILD)/release.sha1 - run 'make release' first (archive-upload does not build)"; exit 1; }
 	@sha1sum -c --quiet $(BUILD)/release.sha1 || { echo "[archive] FAIL: artifacts differ from what release produced"; exit 1; }
 	@test $$(stat -c %s $(RELEASE_3DSX)) -gt 8000000 || { echo "[archive] FAIL: $(RELEASE_3DSX) is too small to have the ROM bundled"; exit 1; }
-	@# The iDDQD HD art is third-party: a personal build may carry it (TUROK_HD_SRC), a published one never does.
-	@test ! -e $(CIA_ROMFS)/hd_textures.pak || { echo "[archive] FAIL: this release carries hd_textures.pak (third-party iDDQD art, never redistributed); rebuild without TUROK_HD_SRC"; exit 1; }
+	@test -s $(CIA_ROMFS)/hd_textures.pak || { echo "[archive] FAIL: this release has no hd_textures.pak; run release with TUROK_HD_SRC=<iddqd.zip>"; exit 1; }
 	@# n64_textures.pak and grass_masks.pak come from the ROM the release already bundles (nothing third-party): a
 	@# release may carry them, the owner decides with TUROK_N64PACK / TUROK_GROUNDPACK; no guard needed here.
 	@test -x "$(IA)" || { echo "[archive] ERROR: ia CLI not found at $(IA) (override with IA=<path>)"; exit 1; }

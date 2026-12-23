@@ -2,7 +2,7 @@
 
 Releases are published at https://archive.org/details/turok3ds-port as `turok.cia` (HOME-menu install, FBI) and
 `turok.3dsx` (Homebrew Launcher). Both carry everything in their RomFS: the retail ROM, the
-voice pack, the ground detail masks and the enemy models. Every release is 2.x
+voice pack, the ground detail masks, the enemy models and the HD textures. Every release is 2.x
 (the native renderer replaced the Fast3D interpreter); the CIA title version equals the release version, so FBI
 installs a newer release over an older one.
 
@@ -17,6 +17,10 @@ The Old 3DS pays for them in frame rate, the New 3DS much less.
 - Sun shadows: enemies can cast a shadow in their own shape, from the sun or the nearest flame.
 - Sunlight and shade baked into the levels, heat haze over lava and torches, and ground detail (grass that moves in the
   wind).
+
+HD textures
+- The iDDQD texture pack is now inside the CIA, nothing to copy to the SD card. Off at first; turn it on in options >
+  display. The art is by iDDQD: https://www.moddb.com/mods/iddqd-textures/addons/iddqd
 
 Gameplay and display
 - Distant enemies see, hunt and shoot out to the draw distance you choose; they no longer stand asleep.

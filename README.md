@@ -8,8 +8,8 @@ original code. What is new is the platform layer: a **native renderer** (OpenGL 
 that replaced the N64 display lists, the libultra shims, audio output, input, and the options added for these
 platforms.
 
-**No game data is included.** You need your own dump of the US v1.2 cartridge. The optional HD textures are a
-third-party pack that you download yourself (see [HD textures](#hd-textures-the-iddqd-pack)).
+**No game data is included.** You need your own dump of the US v1.2 cartridge. The HD textures are the
+iDDQD pack, which you download yourself to build from source (see [HD textures](#hd-textures-the-iddqd-pack)).
 
 | PC renderer, warp 2000 | PC renderer, warp 6000 (boss arena) |
 |---|---|
@@ -257,8 +257,9 @@ enemies and effects are not mirrored, and where nothing is drawn the sky shows. 
 ## HD textures (the iDDQD pack)
 
 The HD textures come from the **iDDQD** texture pack for Turok, published on ModDB:
-<https://www.moddb.com/mods/iddqd-textures/addons/iddqd>. It is third-party art. This project never includes it:
-not in the repository, not in any release. You download it yourself, and the build converts it on your machine.
+<https://www.moddb.com/mods/iddqd-textures/addons/iddqd>. All credit for this art goes to iDDQD.
+From 2.2.0 the released CIA and 3dsx carry it, converted for the 3DS; turn it on in the display options. The
+repository does not contain it: to build from source you download it yourself and the build converts it.
 
 **Getting it (once, in a browser).** The download cannot be scripted: ModDB's `robots.txt` disallows automated
 clients on its download paths (`/downloads/start/`, `/downloads/mirror/`) and the site puts a browser check in
@@ -530,9 +531,9 @@ endorsed by Acclaim, Iguana Entertainment, Nintendo, or the current rights holde
 - **Game data**: the ROM is supplied by you, from your own cartridge. This project does not provide one or link to
   one, and the repository contains no game data. The voice pack and the baked texture pack are derived from your
   ROM on your machine; do not share them.
-- **HD textures**: the iDDQD pack is the work of its author(s), published on ModDB
-  (<https://www.moddb.com/mods/iddqd-textures/addons/iddqd>; see the addon page for credits and terms). It is not
-  redistributed by this project in any form; you download it yourself.
+- **HD textures**: the work of **iDDQD**, published on ModDB
+  (<https://www.moddb.com/mods/iddqd-textures/addons/iddqd>). The released CIA and 3dsx include them, converted for
+  the 3DS; the repository does not. They are not covered by this project's license. Thank you, iDDQD.
 - **Third-party code**: libultra headers (`lib/ultralib`), citro3d (`lib/citro3d`, see its `PROVENANCE.md`),
   glad, and the 3ds-updater submodule, each under its own license.
 

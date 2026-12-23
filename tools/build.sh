@@ -25,7 +25,7 @@
 # TUROK_HD_SRC=<iddqd.zip> use this zip; PC_OUT=<dir> PC build dir (default build_pc); JOBS=<n> make -j.
 #
 # The packs and the voice pack are made from your ROM and (HD) from third-party art: they are for your own use.
-# Never commit them, and never publish a build that has hd_textures.pak inside (make archive-upload refuses).
+# Never commit them. Releases carry hd_textures.pak (iDDQD's art, credited in README.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
