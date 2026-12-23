@@ -95,3 +95,20 @@ grow; compare busy time.
 - 2026-12-23, coordinator: Blender runs with no display at all, through `tools/hd_enemies/blender.sh` (not Xvfb, never the
   owner's screen). Many frames per process. EEVEE or Workbench for sheets; Cycles only for texture bakes, denoising off
   (this build has no OpenImageDenoiser). The game itself renders headless on the GPU with the `GFX=egl` build.
+
+## The soldier on the Old 3DS (step 3, 2026-12-23)
+Warp 750 (several soldiers in view), stereo, timedemo, the same 1024 frames, 2x draw distance, no effects:
+
+| arm | busy | whole frame | GPU | draws | frames over 33 ms busy |
+|---|---|---|---|---|---|
+| old renderer, original models | 43.1 ms | 54.4 ms | 13.2 ms | 403 | 1024 |
+| skinned, original models | 37.1 ms | 45.3 ms | 14.0 ms | 344 | 530 |
+| skinned, new models | 37.3 ms | 45.1 ms | 14.8 ms | 338 | 523 |
+
+No hang. The new models cost the CPU 5.9 ms less than the old renderer does with the original ones, so step 4 goes ahead and the
+set can be offered on the 3DS.
+
+TRAP, fixed: the cart cache's order of last use is game state (it decides evictions, and an eviction rebuilds part of a level).
+The merged draw used only one texture set per material and changed that order; `SkinTouch` now repeats each block's last use in
+the engine's order. `tools/dettick_ab.sh` against the base with the new models ON: state hash identical at 8 warps with scripted
+fighting (frames differ, as they should).
