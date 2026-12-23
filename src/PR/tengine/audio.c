@@ -400,6 +400,18 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 	Channel = FindEnvSound(pInstance);
 	if(Channel == -1)
 	{
+#ifdef PLATFORM_PORT
+		/* Out of earshot SetSoundPosition gives it volume 0 and playElement does not start it: asking for a
+		 * channel would only stop an effect, every tick. */
+		float	dx = vPos->x - AW.Ears.vPos.x, dy = vPos->y - AW.Ears.vPos.y, dz = vPos->z - AW.Ears.vPos.z,
+				farClip = GetApp()->m_FarClip;
+
+		if (farClip > 0 && dx*dx + dy*dy + dz*dz >= farClip*farClip)
+		{
+			audioSynthUnlock(); osSetThreadPri(NULL, ospri);
+			return -1;
+		}
+#endif
 		Channel = GetNextVoice(-1, sfxnum, pElement->m_Priority, vPos, 0);
 
 		if ( (Channel == -1) || (Channel == DUMMY_CHANNEL) )
