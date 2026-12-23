@@ -8880,6 +8880,7 @@ unsigned char AI_Cycle_Completed ( CGameObjectInstance *pAI )
 
 /* The sight ray is an enemy's dearest thought. One beyond the N64's sight range casts it on one frame in four (each enemy
  * on its own frame) and in between keeps what it last saw; nearer ones cast it every time, as they always did. */
+/* @vfp-exempt R3 — the N64's own sight radius, one compare per enemy that already passed the view test. measured n/a. Verified 2026-12-23. */
 static BOOL AI_FarSightHeld(CGameObjectInstance *pMe, float dist2)
 {
 	return (dist2 > AI_GetEA(pMe)->m_SightRadius) && ((frame_number + (DWORD) pMe/sizeof(*pMe)) & 3);
