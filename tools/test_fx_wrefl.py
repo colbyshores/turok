@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The water's scene reflection and surface warp (turok_fx.h seam 2b): the REAL port/src/common/08_fx.inc +
+"""The water's mirror and surface warp (turok_fx.h seam 2b; the baked cubes: tools/test_fx_water.py): the REAL port/src/common/08_fx.inc +
 09_fxwater.inc compiled on the host with stubbed neighbours (the stage, the mesh API), built as the 3DS build sees
 them (PLATFORM_3DS). Checks:
   * off == absent: fx_water 0/1 without the warp stages no reflection draw, no scene copy and no mirror image
-  * fx_water 2: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
+  * fx_water 3: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
   * the mirror image: the nearest visible pool under the eye; the mirrored projection draws a point where the real
     one draws its mirror twin; the clip plane is the point's height over the cut, in game units; the projection is put back
   * the overlay lies just over the water with an ordinary depth test (a decal bias showed it through the banks)
@@ -31,8 +31,8 @@ pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
 glfx = (repo / "port/src/gl/09_fx.inc").read_text()
 # --- static: the gates and the backends ---
-ok("if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
-   "the overlay point enters the reflection only under fx_water 2 or the warp")
+ok("if (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
+   "the overlay point enters the reflection only under fx_water 2, 3 or the warp")
 ok(stage.count("if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(") == 2,
    "both mesh stage paths classify water only under fx_water / fx_water_warp")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {" in stage, "replay reaches the overlay's side table only for a WREFL record")
@@ -83,6 +83,9 @@ uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
+int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }
+int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]) { (void)n;(void)levels;(void)chain; return 0; }
+void tgfx_fx_cube_release(int c) { (void) c; }
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool, elevation 0, the regions covering x, z in [-2000, 3000] */
@@ -187,10 +190,10 @@ int main(void) {
   g_cfg_fx_water = 1; frame(2, x2, z2, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 1: the sky in the water draw, no overlay");
   turok_fx_end_frame();
-  /* ---- fx_water 2 ---- */
-  g_cfg_fx_water = 2; reset();
+  /* ---- fx_water 3 ---- */
+  g_cfg_fx_water = 3; reset();
   frame(2, x2, z2, NULL);
-  ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
+  ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 3: the water draw itself stays plain");
   ok(s_fxw_npool == 1, "the level's water regions: one pool");
   camera(-0.5f, 1.0f);
   ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_mirror_stage == 1, "water in view under the eye: a mirror image at its height");
@@ -248,7 +251,7 @@ int main(void) {
   g_cfg_fx_water_warp = 2; turok_fx_sanitize();
   ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
   /* ---- a level reset: the section meshes die and come back under other handles ---- */
-  g_cfg_fx_water = 2; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
+  g_cfg_fx_water = 3; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
   { int g, k, n = 0; for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) { s_fxw_group[g].sec[k].mesh = 55; s_fxw_group[g].dirty[0] = s_fxw_group[g].dirty[1] = 0; }
     s_tess_tris = 0; frame(1, x1, z1, NULL); for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) n += s_fxw_group[g].sec[k].mesh == 1;
     turok_fx_stage_overlays(); ok(n >= 1 && s_tess_tris > 0, "after a level reset a section takes its new mesh and the grid is built again"); turok_fx_end_frame(); reset(); }

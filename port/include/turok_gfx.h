@@ -248,11 +248,12 @@ enum {
     /* With TGFX_MF_GRASS: the record carries a baked grass mask (texture unit 2 / texcoord2): its value thins the
      * blades (poke-through, feathered borders). Absent without the optional pack. */
     TGFX_MF_GRASSMASK  = 1u << 20,
-    /* The scene reflection over a water surface (fx_water 2, turok_fx.h seam 2b): a second draw of the water,
+    /* The scene reflection over a water surface (fx_water 2 and 3, turok_fx.h seam 2b): a second draw of the water,
      * staged at the overlay point, its parameters in g_turok_fx_wrefl_cur for the draw call. */
     TGFX_MF_WREFL      = 1u << 21,
     TGFX_MF_WR_MIRROR    = 1u << 22,   /* with WREFL: the mirror image is this pool's (the PICA plan's unit 0) */
     TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the surface warp (the PICA plan's unit 2 = the scene copy) */
+    TGFX_MF_WR_CUBE    = 1u << 29,   /* with WREFL: the group's baked cube (the PICA plan's unit 0) */
     /* A blood particle (turok_fx.h seam 3): set by the game's particle draw only while fx_glow is on, read by
      * the source gather and cleared there before the record is stored: no backend ever sees it (like HEATSRC).
      * Blood must never light up a room, even the bright green option (owner ruling 2026-12-22). */

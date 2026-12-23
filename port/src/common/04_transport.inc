@@ -345,6 +345,7 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
 #define TGFX_STAGE_SIL_ON     9   /* turok_fx.h seam 10: the draws up to SIL_OFF go into an outline image */
 #define TGFX_STAGE_SIL_OFF    10
 #define TGFX_STAGE_MIRROR_OFF  6
+#define TGFX_STAGE_WATER_BAKE  11  /* turok_fx.h seam 2b, host build tool: the cube bake capture */
 
 #define TGFX_NATIVE_MAX_DRAWS 65534   /* index+1 must fit the 16-bit tag payload (hard sanity ceiling) */
 /* The staging table grows geometrically from 512 records instead of reserving the

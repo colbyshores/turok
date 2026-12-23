@@ -50,6 +50,9 @@ typedef enum TurokEnvId {
     TENV_FARVIS_CENSUS,         /* TUROK_FARVIS_CENSUS: 1 = a [farvis] line per present: what in the visual frustum drew */
     TENV_FARVIS_PATH,           /* TUROK_FARVIS_PATH: "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": the render camera's path */
     TENV_GRASS_BAKE,            /* TUROK_GRASS_BAKE: the ground-detail bake: tour the level, write its GRB2 file here, exit (dev host) */
+    TENV_FXW_BAKE,              /* TUROK_FXW_BAKE: the water cube bake's capture dump path (tools/water_cube_bake.py) */
+    TENV_FXW_BAKE_FRAME,        /* TUROK_FXW_BAKE_FRAME: the render frame the bake capture is taken at */
+    TENV_FXW_REGIONS,           /* TUROK_FXW_REGIONS: write the level's water regions to this path (the cube bake's census) */
     TENV_FXW_CENSUS,            /* TUROK_FXW_CENSUS: log every water group mesh built (sections, triangles, vertices) */
     TENV_COUNT
 } TurokEnvId;

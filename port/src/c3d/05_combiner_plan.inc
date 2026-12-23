@@ -707,7 +707,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     p->cull = (m->key.flags & TGFX_MF_CULL_BACK) ? GPU_CULL_BACK_CCW : GPU_CULL_NONE;
 }
 
-/* The water's reflection overlay (turok_fx.h seam 2b): the reflection over the water by the Fresnel weight (the
+/* The water's reflection overlay (turok_fx.h seam 2b). The mirror: the reflection over the water by the Fresnel weight (the
  * vertex program's r4.x, read through A_SRC_R) times PRIM alpha (the strength and the group's fog fade); PRIM rgb
  * = the sky tint. Units: 0 = the mirror image (WR_MIRROR; alpha = its transparency, 1 = nothing drawn there), 1 = the sky plane, 2 = the
  * scene copy at the vertex's own point, shifted (WR_WARP).
@@ -715,7 +715,10 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
  *   + mirror    s1 rgb = PREV * TEX0.a + TEX0
  *   + warp      last: rgb = lerp(PREV, TEX2, PREV.a) (the sky alone: TEX2 + PREV * PREV.a, added as fx_water 1
  *               adds it); alpha = PREV.a + (1 - PREV.a) = 1 (the shifted copy replaces the water's pixel)
- * At most three stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
+ * The baked cube (WR_CUBE, unit 0), over the sky the water draw already added; r4.y = F * strength * fade * the cell's share:
+ *   cube        s0 rgb = TEX1 * PRIM, alpha = TEX0.a * r4.y    s1 rgb = PREV * (1 - F)    s2 rgb = TEX0 - PREV
+ *   + warp      last: rgb = lerp(TEX2, PREV, PREV.a); alpha = r4.z, the cell's share
+ * At most four stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
 static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, int r2, int o2,
                         int af, int a0, int p0, int a1, int p1, int a2, int p2)
 {
@@ -745,6 +748,21 @@ static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
     const int mirror = (flags & TGFX_MF_WR_MIRROR) != 0, warp = (flags & TGFX_MF_WR_WARP) != 0;
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
     int n = 0;
+    if (flags & TGFX_MF_WR_CUBE) {
+        c3d_tev_set(&p->st[0], GPU_MODULATE, GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
+                    GPU_MODULATE, GPU_TEXTURE0, Al, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_G, GPU_PREVIOUS, Al);
+        c3d_tev_set(&p->st[1], GPU_MODULATE, GPU_PREVIOUS, C, GPU_PRIMARY_COLOR, GPU_TEVOP_RGB_ONE_MINUS_SRC_R, GPU_PREVIOUS, C,
+                    GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+        c3d_tev_set(&p->st[2], GPU_SUBTRACT, GPU_TEXTURE0, C, GPU_PREVIOUS, C, GPU_PREVIOUS, C,
+                    GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+        c3d_tev_set(&p->st[3], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE2, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
+                    GPU_REPLACE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_B, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+        for (n = 1; n < 4; n++) p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
+        p->nstages = warp ? 4 : 3;
+        p->unsupported = 0;
+        p->subst = 0;
+        return;
+    }
     c3d_tev_set(&p->st[n++], GPU_MODULATE, GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
                 GPU_MODULATE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_R, GPU_CONSTANT, Al, GPU_PREVIOUS, Al);
     if (mirror) {

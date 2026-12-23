@@ -21,7 +21,7 @@ int turok_fx_water_warp_max(void)
 }
 void turok_fx_sanitize(void)
 {
-    g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, 0, 2);
+    g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, TURFX_WATER_OFF, TURFX_WATER_MIRROR);
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
     g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 1);
     g_cfg_fx_lights  = turok_fx_clampi(g_cfg_fx_lights, 0, 1);
@@ -36,15 +36,15 @@ void turok_fx_sanitize(void)
  * bake (seam 5): a preset that changes it shows from the next level load on, like the row itself; grass builds its
  * shell meshes as the cart decompresses sections, so it is complete from the next level load on too. Grass is off at
  * low (the low preset is the Old-3DS-safe set: grass adds a record per grass section and up to four shells of fill),
- * low at medium (2 shells, near), high at high (4 shells, the wider range, wind). Water is the sky plane (1) at medium
- * and the scene reflection (2, C+A) with the near-field warp (1) at high; the glints (warp 2) are PC-only and in no
+ * low at medium (2 shells, near), high at high (4 shells, the wider range, wind). Water is the baked cubes (2) at medium
+ * and the mirror (3) with the near-field warp (1) at high; the glints (warp 2) are PC-only and in no
  * preset. */
 #define TURFX_PRESET_COLS 9
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
     { 0, 0, 0, 0, 0, 0, 0, 0, 0 },                 /* off */
     { 0, 0, 1, 1, 0, 0, 0, 0, 0 },                 /* low: sun shadows + heat patches */
-    { 1, 0, 1, 2, 1, 1, 0, 0, 0 },                 /* medium: low + water + heat curtains + sunlight low + grass low */
-    { 2, 2, 2, 3, TURFX_SUNLIGHT_MAX, 2, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
+    { 2, 0, 1, 2, 1, 1, 0, 0, 0 },                 /* medium: low + water + heat curtains + sunlight low + grass low */
+    { 3, 2, 2, 3, TURFX_SUNLIGHT_MAX, 2, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)
 {
@@ -173,9 +173,9 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
     }
     memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
     s_fx_water_idx[s_fx_water_n] = idx1;
-    if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) {
-        /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; the draw itself stays
-         * plain, its group's reflection is one draw staged at the overlay point (09_fxwater.inc) */
+    if (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) {
+        /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; its group's reflection is
+         * one draw staged at the overlay point (09_fxwater.inc) */
         const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
         const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
         const float py = cx * mv[1] + cy * mv[5] + cz * mv[9] + mv[13];
@@ -183,11 +183,9 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TG
         float *b = s_fx_water_box[s_fx_water_n];
         b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
         if (!turok_fx_wrefl_assign(s_fx_water_n, m, b, mv)) return;   /* no water pool under it: not water */
-        s_fx_water_n++;
-        return;
     }
     s_fx_water_n++;
-    mat->key.flags |= TGFX_MF_WATER;
+    if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_CUBE) mat->key.flags |= TGFX_MF_WATER;
 }
 
 /* Replay side: the side-table entry of water record `idx1`. Records replay in index order and entries
@@ -920,14 +918,20 @@ static void turok_fx_rays_mask(void);                      /* 09_fxrays.inc: the
 static void turok_fx_rays_draw(void);
 static void turok_fx_light_update(void);                   /* 09_fxlight.inc: flames light the world */
 static void turok_fx_wrefl_stage(void);  /* common/09_fxwater.inc: the water's scene reflection */
+#if !defined(PLATFORM_3DS)
+static void turok_fx_wbake_stage(void);  /* common/09_fxwater.inc: the cube bake capture (host) */
+#endif
 void turok_fx_stage_overlays(void)
 {
+#if !defined(PLATFORM_3DS)
+    turok_fx_wbake_stage();   /* the cube bake's capture (host build tool, env-gated): before every overlay */
+#endif
     if (g_cfg_fx_rays) turok_fx_rays_mask();                /* the light shafts' open-sky mask, before the scene copy */
     /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
     /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
-    if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
+    if (g_cfg_fx_water >= TURFX_WATER_CUBE || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
     if (g_cfg_fx_glow && s_fx_src_n) {
         turok_fx_view_now();
         turok_fx_sources_finish();

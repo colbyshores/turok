@@ -626,6 +626,9 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
+#if !defined(PLATFORM_3DS)
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) { turok_fx_wbake_apply(); return; }
+#endif
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_ON) { tgfx_sil_on(s_native_draws[idx - 1].dyn_off); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_OFF) { tgfx_sil_off(); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_MASK) { tgfx_rays_mask(s_fxr_sun); return; }

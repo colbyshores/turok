@@ -1302,8 +1302,9 @@ void COptions__DrawUpdateHint(Gfx **ppDLP, float Alpha, int y)
 //------------------------------------------------------------------------
 #include "turok_fx.h"
 static char	text_fx_water_off[]  = {"water reflection off"};
-static char	text_fx_water_on[]   = {"water reflects sky"};
-static char	text_fx_water_2[]    = {"water reflects scene"};
+static char	text_fx_water_1[]    = {"water reflects sky"};
+static char	text_fx_water_2[]    = {"water baked mirror"};
+static char	text_fx_water_3[]    = {"water live mirror"};
 static char	text_fx_wwarp_off[]  = {"water ripple off"};
 static char	text_fx_wwarp_1[]    = {"water ripple on"};
 static char	text_fx_wwarp_2[]    = {"water ripple glints"};
@@ -1381,7 +1382,7 @@ static INT32 options_fx_update(COptions *pThis)
 		switch (s_FxSel)
 		{
 			case FX_ROW_PRESET:  turok_fx_preset_next() ; break ;
-			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % 3 ; break ;
+			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % (TURFX_WATER_MIRROR + 1) ; break ;
 			case FX_ROW_WWARP:   g_cfg_fx_water_warp = (g_cfg_fx_water_warp + 1) % (turok_fx_water_warp_max() + 1) ; break ;
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
 			case FX_ROW_LIGHT:   g_cfg_fx_lights  = !g_cfg_fx_lights ; break ;
@@ -1409,7 +1410,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
 	static char *sunl_lbl[TURFX_SUNLIGHT_MAX + 1] = { text_fx_sunl_off, text_fx_sunl_1, text_fx_sunl_2, text_fx_sunl_3 } ;
 	static char *wwarp_lbl[3] = { text_fx_wwarp_off, text_fx_wwarp_1, text_fx_wwarp_2 } ;
-	static char *water_lbl[3] = { text_fx_water_off, text_fx_water_on, text_fx_water_2 } ;
+	static char *water_lbl[TURFX_WATER_MIRROR + 1] = { text_fx_water_off, text_fx_water_1, text_fx_water_2, text_fx_water_3 } ;
 	static char *shad_lbl[3] = { text_fx_shad_off, text_fx_shad_on, text_fx_shad_2 } ;
 	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
 	static char *grass_lbl[3] = { text_fx_grass_off, text_fx_grass_1, text_fx_grass_2 } ;
@@ -1433,7 +1434,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 		switch (i)
 		{
 			case FX_ROW_PRESET:  line = pre_lbl[turok_fx_preset_get() % 5] ; break ;
-			case FX_ROW_WATER:   line = water_lbl[g_cfg_fx_water % 3] ; cost = text_fx_cost_gpu ; break ;
+			case FX_ROW_WATER:   line = water_lbl[g_cfg_fx_water % (TURFX_WATER_MIRROR + 1)] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_WWARP:   line = wwarp_lbl[g_cfg_fx_water_warp % (turok_fx_water_warp_max() + 1)] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_LIGHT:   line = g_cfg_fx_lights ? text_fx_light_on : text_fx_light_off ; cost = text_fx_cost_cpu ; break ;

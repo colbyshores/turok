@@ -8,7 +8,7 @@
 
 /* One entry per water draw of the frame, named by the draw's record (C3dNatMat.fx_i). */
 typedef struct {
-    float       fx[C3D_FX_ROWS][4];   /* the vertex program's fx block (see tgfx_native.v.pica); rows 6 and 7 unused */
+    float       fx[C3D_FX_ROWS][4];   /* the vertex program's fx block (see tgfx_native.v.pica); rows 6 to 8 unused */
     uint32_t    wlit;            /* the draw's shade as an ABGR constant (C3D_S_WLIT) */
     const void *sky;             /* the sky's C3D_Tex */
 } C3dFxWater;
@@ -224,6 +224,7 @@ static void c3d_fx_list_begin(void)
     c3d_bool_put(s_nat_u.heat_en, 0);
     c3d_bool_put(s_nat_u.grass_en, 0);
     c3d_bool_put(s_nat_u.wrefl_en, 0);
+    c3d_bool_put(s_nat_u.wcube_en, 0);
     s_upl_fx_wrefl = 0;
     s_fx_sten = 1;        /* likewise the stencil test */
     s_upl_fx_on = 0;
@@ -378,14 +379,51 @@ static __attribute__((noinline)) void c3d_fx_grass_draws(uint32_t first)
 }
 
 /* ============================ the scene reflection (turok_fx.h seam 2b) ============================
- * The common code's group draw (TGFX_MF_WREFL): unit 0 = the mirror image (projective: the direction rides texcoord0 s, t
- * and texcoord0w), unit 1 = the sky plane, unit 2 = the scene copy for the wobble. The copy's header carries unit 0's
+ * The common code's group draw (TGFX_MF_WREFL): unit 0 = the mirror image (projective) or the group's baked cube (the only
+ * unit with either mode; the third coordinate rides texcoord0w), unit 1 = the sky plane, unit 2 = the scene copy for the wobble. The copy's header carries unit 0's
  * projective mode, and a projective header samples white on units 1 and 2, so unit 2 binds a 2-D alias of it. */
 extern const void *gfx_citro3d_mirror_tex(void);     /* gfx_citro3d.cpp: the frame's mirror image, NULL if none */
+static C3D_Tex     s_fx_cube[TURFX_CUBE_MAX];
+static C3D_TexCube s_fx_cube_faces[TURFX_CUBE_MAX];
+static uint8_t     s_fx_cube_used[TURFX_CUBE_MAX];
+int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6])
+{
+    int i, f, l;
+    for (i = 0; i < TURFX_CUBE_MAX && s_fx_cube_used[i]; i++) {}
+    if (i == TURFX_CUBE_MAX || n < 8 || (n & (n - 1)) || levels < 1) return 0;
+    while (levels > 1 && (n >> (levels - 1)) < 8) levels--;
+    {   const C3D_TexInitParams prm = { (u16) n, (u16) n, (u8) (levels - 1), GPU_ETC1A4, GPU_TEX_CUBE_MAP, false };
+        if (!C3D_TexInitWithParams(&s_fx_cube[i], &s_fx_cube_faces[i], prm)) return 0; }
+    /* the pack's chains are the PICA's own layout (tex3ds): copied level by level, no conversion */
+    for (f = 0; f < 6; f++) {
+        const uint8_t *src = chain[f];
+        for (l = 0; l < levels; l++) {
+            u32 sz = 0;
+            void *dst = C3D_TexCubeGetImagePtr(&s_fx_cube[i], (GPU_TEXFACE) f, l, &sz);
+            if (!dst || sz != (u32) ((n >> l) * (n >> l))) { C3D_TexDelete(&s_fx_cube[i]); return 0; }
+            memcpy(dst, src, sz);
+            src += sz;
+        }
+    }
+    C3D_TexFlush(&s_fx_cube[i]);
+    C3D_TexSetFilter(&s_fx_cube[i], GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetFilterMipmap(&s_fx_cube[i], GPU_LINEAR);
+    C3D_TexSetWrap(&s_fx_cube[i], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    s_fx_cube_used[i] = 1;
+    return i + 1;
+}
+void tgfx_fx_cube_release(int cube)
+{
+    if (cube < 1 || cube > TURFX_CUBE_MAX || !s_fx_cube_used[cube - 1]) return;
+    /* cold: the common code gives a cube up only when no queued frame can name it (09_fxwater.inc fxw_retire) */
+    C3D_TexDelete(&s_fx_cube[cube - 1]);
+    s_fx_cube_used[cube - 1] = 0;
+}
+
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *sky;             /* unit 1 */
-    uint8_t     mirror, warp;
+    uint8_t     mirror, warp, cube;
 } C3dFxWrefl;
 #define C3D_FX_WREFL_MAX 96
 static C3dFxWrefl s_fx_rd[C3D_FX_WREFL_MAX];
@@ -440,6 +478,14 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     e->fx[5][2] = w->warp[3];
     e->fx[6][0] = w->wfade[0]; e->fx[6][1] = w->wfade[1];
     e->mirror = (m->key.flags & TGFX_MF_WR_MIRROR) != 0;
+    e->cube = (uint8_t) w->cube;
+    if (w->cube) {
+        e->fx[2][0] = 2.0f * w->plane[1]; e->fx[2][1] = (m->key.flags & TGFX_MF_WR_WARP) ? 0.0f : 1.0f; e->fx[2][2] = w->strength;
+        e->fx[6][2] = w->lid[0] - org[1] * w->lid[1]; e->fx[6][3] = w->lid[1];
+        for (i = 0; i < 4; i++) e->fx[7][i] = w->box[i] - org[(i & 1) * 2];
+        for (i = 0; i < 3; i++) e->fx[8][i] = w->cap[i] - org[i];
+        e->fx[5][3] = w->clear[0]; e->fx[8][3] = w->clear[1];
+    }
     e->warp = (m->key.flags & TGFX_MF_WR_WARP) != 0;
     if (f->sky_valid) c3d_tex_hold(f->sky_tex);
     return s_fx_rd_n++;
@@ -455,8 +501,8 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 {
     static C3D_Tex copy2d;           /* the copy as a 2-D texture (see the section note) */
     C3dFxWrefl *e = &s_fx_rd[fxw_i];
-    if (e->mirror) {
-        const void *t = gfx_citro3d_mirror_tex();
+    if (e->mirror || e->cube) {
+        const void *t = e->cube ? (const void *) &s_fx_cube[e->cube - 1] : gfx_citro3d_mirror_tex();
         if (s_bind0_tex != t) {
             C3D_TexBind(0, (C3D_Tex *) t);
             s_bind0_tex = t; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
@@ -478,8 +524,8 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
         s_fx_u2 = 1;
     }
     s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
-    e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w;   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
-    c3d_fx_upload(4, (const float (*)[4]) e->fx);
+    if (!e->cube) { e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w; }   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
+    c3d_fx_upload(e->cube ? 5 : 4, (const float (*)[4]) e->fx);
 }
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
