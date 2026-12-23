@@ -27,3 +27,8 @@ another person can resume from here: each entry says what was decided and what i
 3. Rejected: moving vertices of each original part separately and calling that the new model. It keeps the texture
    variants for free but leaves the pieces articulated, which the requirement above rules out. New bodies are welded
    first; texture and damage variants must then be carried by the welded mesh's own material groups or its baked textures.
+
+## Working notes
+- 2026-12-23, coordinator: Blender runs with no display at all, through `tools/hd_enemies/blender.sh` (not Xvfb, never the
+  owner's screen). Many frames per process. EEVEE or Workbench for sheets; Cycles only for texture bakes, denoising off
+  (this build has no OpenImageDenoiser). The game itself renders headless on the GPU with the `GFX=egl` build.
