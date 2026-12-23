@@ -1,7 +1,8 @@
 # Turok: Dinosaur Hunter (3DS port) - release notes
 
 Releases are published at https://archive.org/details/turok3ds-port as `turok.cia` (HOME-menu install, FBI) and
-`turok.3dsx` (Homebrew Launcher). Both carry the retail ROM and the voice pack in their RomFS. Every release is 2.x
+`turok.3dsx` (Homebrew Launcher). Both carry everything in their RomFS: the retail ROM, the
+voice pack, the ground detail masks and the enemy models. Every release is 2.x
 (the native renderer replaced the Fast3D interpreter); the CIA title version equals the release version, so FBI
 installs a newer release over an older one.
 
@@ -19,6 +20,7 @@ The Old 3DS pays for them in frame rate, the New 3DS much less.
 
 Gameplay and display
 - Distant enemies see, hunt and shoot out to the draw distance you choose; they no longer stand asleep.
+- New enemy models: 31 enemies and bosses with rounder, skinned bodies (options > display > new enemies; off at first).
 - Enemies are drawn in far fewer steps, which makes fights faster on both consoles.
 - The map is on the bottom screen: SELECT opens it, touch moves and zooms it. Walk is on D-pad left.
 - Frame stats (options > display) show the frame, CPU and GPU time.
