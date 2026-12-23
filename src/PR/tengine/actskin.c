@@ -366,17 +366,32 @@ CActorSkin *CActorSkin__Find(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 	return s->nGroups ? s : NULL;
 }
 
+typedef struct { float mn[3], mx[3]; } CSkinBox;
+
+static void SkinGrow(CSkinBox *pBox, const CSkinBox *pAdd)
+{
+	int		k;
+
+	for (k=0; k<3; k++)
+	{
+		pBox->mn[k] = min(pBox->mn[k], pAdd->mn[k]);
+		pBox->mx[k] = max(pBox->mx[k], pAdd->mx[k]);
+	}
+}
+
 void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 {
 	extern volatile const char	*g_turok_phase;
+	static CSkinBox	aBoxes[SKIN_NODES];
+	static const CSkinBox	empty = { { 1e30f, 1e30f, 1e30f }, { -1e30f, -1e30f, -1e30f } };
 	BYTE		*pBase = (BYTE *) CCacheEntry__GetData(CGeometry__GetCacheEntry(&pThis->m_Geometry));
 	CIndexedSet	isSection;
-	float		mn[3], mx[3], c, h;
+	CSkinBox	box = empty, part;
+	float		c, h;
 	const float	(*r)[4], *pc, *ph;
 	int			i, k, n;
-	BOOL		any = FALSE;
 
-	/* parent-relative to actor-relative, and the posed box */
+	/* parent-relative to actor-relative, and the posed boxes */
 	for (i=0; i<(int) pSkin->key.nNodes; i++)
 	{
 		n = pSkin->order[i];
@@ -391,12 +406,12 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 		{
 			c = r[k][0]*pc[0] + r[k][1]*pc[1] + r[k][2]*pc[2] + r[k][3];
 			h = SKIN_ABS(r[k][0])*ph[0] + SKIN_ABS(r[k][1])*ph[1] + SKIN_ABS(r[k][2])*ph[2];
-			mn[k] = any ? min(mn[k], c - h) : c - h;
-			mx[k] = any ? max(mx[k], c + h) : c + h;
+			aBoxes[n].mn[k] = c - h;
+			aBoxes[n].mx[k] = c + h;
 		}
-		any = TRUE;
+		SkinGrow(&box, &aBoxes[n]);
 	}
-	if (!any || !tgfx_skin_actor_begin(mn, mx))
+	if (!tgfx_skin_actor_begin(box.mn, box.mx))
 		return;
 
 	g_turok_phase = "stage";
@@ -404,6 +419,11 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 	{
 		CSkinGroup	*g = &pSkin->pGroups[i];
 
+		part = empty;
+		for (k=0; k<g->nBones; k++)
+			SkinGrow(&part, &aBoxes[g->bone[k]]);
+		if (!tgfx_skin_box_visible(part.mn, part.mx))
+			continue;
 		if (!tgfx_skin_next(g->mesh, s_aBones, g->bone, g->nBones))
 			break;
 		CIndexedSet__ConstructFromRawData(&isSection, pBase + g->dwSection, FALSE);

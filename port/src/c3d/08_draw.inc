@@ -261,6 +261,33 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
     }
 }
 
+/* A skinned draw's bones (turok_skin.h), into the fx registers: no effect draw is skinned, and the next one re-sends its own
+ * rows. Written here and at once, never through citro3d's dirty flags or c3d_unif_emit: one citro3d run of dirty registers is
+ * one packet whose length field ends at 256 words, and the first draw after a program bind has the program's constants dirty
+ * beside these registers, so a full skin would overflow it. Packets of 8 bones stay far inside. */
+#define C3D_SKIN_PACKET_ROWS 24
+static int s_upl_skin;
+static void c3d_skin_upload(const float (*rows)[4], int n)
+{
+    int at, k;
+    if ((n > 0) != s_upl_skin) {
+        s_upl_skin = n > 0;
+        c3d_bool_put(s_nat_u.skin_en, s_upl_skin);
+        s_unif_dirty |= 1u << C3D_UB_BOOL;
+    }
+    if (n > 0) s_upl_fx_valid = 0;
+    for (at = 0; at < n; at += C3D_SKIN_PACKET_ROWS) {
+        const int m = (n - at < C3D_SKIN_PACKET_ROWS) ? n - at : C3D_SKIN_PACKET_ROWS;
+        u32 w[C3D_SKIN_PACKET_ROWS * 4];
+        const u32 *s = (const u32 *) &rows[at][0];
+        for (k = 0; k < m * 4; k += 4) {   /* a register is sent w first */
+            w[k] = s[k + 3]; w[k + 1] = s[k + 2]; w[k + 2] = s[k + 1]; w[k + 3] = s[k];
+        }
+        GPUCMD_AddWrite(GPUREG_VSH_FLOATUNIFORM_CONFIG, 0x80000000 | (u32) (s_nat_u.fx + at));
+        GPUCMD_AddWrites(GPUREG_VSH_FLOATUNIFORM_DATA, w, (u32) m * 4);
+    }
+}
+
 /* ---- Plan item 37 DIRECT-CMD: a native draw writes its own PICA command words -------------------
  * Every packet below is transcribed from the vendored citro3d (lib/citro3d/source, v1.7.1) and from
  * libctru's GPUCMD_Add layout: first parameter, header, the remaining parameters, and one zero pad

@@ -23,9 +23,14 @@ typedef struct { float r[3][4]; } TGfxBone;
 
 int  tgfx_skin_actor_begin(const float mn[3], const float mx[3]);   /* 0 = the box is outside the view: draw nothing, do not end */
 int  tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n);   /* bone k is bones[index[k]]; 0 = no memory */
+int  tgfx_skin_box_visible(const float mn[3], const float mx[3]);       /* the same test for one draw of the actor */
 void tgfx_skin_actor_end(void);
 
 /* Replay to backend: the rows of the draw that follows, n * 3 of them; NULL = not skinned. */
 extern const float (*g_tgfx_skin_rows)[4];
 extern int g_tgfx_skin_nrows;
+/* The same rows for a backend that draws after the replay (the 3DS, once per eye): keep the position, not the pointer, since
+ * the pool moves when a later task of the frame stages more. It is rewound when the frame has been submitted. */
+extern int g_tgfx_skin_at;
+const float (*tgfx_skin_rows(int at))[4];
 #endif

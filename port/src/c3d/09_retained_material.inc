@@ -45,6 +45,13 @@ static __attribute__((noinline)) int c3d_nat_fog_alpha(const void *v, int vf, in
         if (vf == TGFX3DS_VF_MESH) {
             const TGfxVtxN64 *p = &((const TGfxVtxN64 *) v)[i];
             x = (float) p->x; y = (float) p->y; z = (float) p->z;
+            if (g_tgfx_skin_rows) {   /* its heavier bone is enough for an average */
+                const float (*r)[4] = &g_tgfx_skin_rows[(p->flag & 31) * 3];
+                const float px = x, py = y, pz = z;
+                x = r[0][0] * px + r[0][1] * py + r[0][2] * pz + r[0][3];
+                y = r[1][0] * px + r[1][1] * py + r[1][2] * pz + r[1][3];
+                z = r[2][0] * px + r[2][1] * py + r[2][2] * pz + r[2][3];
+            }
         } else {
             const TGfxVtxDyn *p = &((const TGfxVtxDyn *) v)[i];
             x = p->x; y = p->y; z = p->z;
@@ -209,6 +216,8 @@ typedef struct {
     int16_t      fxh_i;       /* the heat-warp draw's entry in c3d/12_fx.inc, -1 for every other draw */
     int16_t      fxg_i;       /* the shell-grass draw's entry in c3d/12_fx.inc, -1 for every other draw */
     int16_t      fxw_i;       /* the water reflection overlay's entry in c3d/12_fx.inc (seam 2b), else -1 */
+    int16_t      skin_n;      /* bone rows of a skinned draw (turok_skin.h), 0 = not skinned */
+    int          skin_at;     /* ... and where they are (tgfx_skin_rows) */
 } C3dNatMat;
 /* The graphics effects slice (c3d/12_fx.inc, included after this one). */
 static void c3d_fx_frame_reset(void);
@@ -364,6 +373,8 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     /* The per-draw fog factor, only for the plan that needs it (fog mode 2). */
     e->fog_alpha = -1;
     if (p->fog == 2) e->fog_alpha = (int16_t) c3d_nat_fog_alpha(v, vf, n, mp);
+    e->skin_at = g_tgfx_skin_at;
+    e->skin_n = (int16_t) (g_tgfx_skin_rows ? g_tgfx_skin_nrows : 0);
     /* The light set and the reflect-map axes published for this draw: they depend on its modelview,
      * so they are frozen here (see C3dLitSet). The apply reads them only under these two flags. */
     if (m->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN)) {
@@ -651,6 +662,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     c3d_native_upload((const float (*)[4]) uvx, (const float (*)[4]) tgv,
                       (const float (*)[4]) lights, pl->fog_mul, pl->fog_off,
                       uv_quant, texgen_en, light_en, fog_en, !s_nd2d);
+    c3d_skin_upload(nm->skin_n ? tgfx_skin_rows(nm->skin_at) : NULL, nm->skin_n);
     s_nd2d = 0;   /* 3DS-7c: the flag is per DRAW — never let the next replayed draw inherit it */
     return 1;
 }

@@ -118,7 +118,8 @@ def dest_mask(operand):
 # 2026-12-20 review of this gate.
 TEXT_READS = {"dp3": (0, 1, 2), "dp4": (0, 1, 2, 3), "rcp": (0,), "rsq": (0,)}
 OP_READS = {0x01: (0, 1, 2), 0x02: (0, 1, 2, 3), 0x0E: (0,), 0x0F: (0,)}
-OP_SINGLE_SOURCE = {0x0B, 0x0E, 0x0F, 0x13}        # flr, rcp, rsq, mov
+OP_SINGLE_SOURCE = {0x0B, 0x0E, 0x0F, 0x12, 0x13}  # flr, rcp, rsq, mova, mov
+OP_MOVA = 0x12                                     # writes the address register; its destination field reads 0, not o0
 OP_WIDE_SRC2 = {0x1A, 0x1B}                        # sgei, slti: source 2 is the wide operand
 
 OPND_RE = re.compile(r"^([A-Za-z_]\w*)(\[[^\]]*\])?(?:\.([xyzw]+))?$")
@@ -504,7 +505,13 @@ def analyze_range(sh, lo, hi, regs, states, viol, where, slot_of):
                 srcs.append(((w >> 7) & 0x1F, (de >> 14) & 0xFF))
         new_states = set()
         for counts, defined in states:
-            if dreg < 0x10:
+            if op == OP_MOVA:
+                for sid, swz in srcs:
+                    for lane in sorted(shbin_read_lanes(swz, dmask, reads)) if 0x10 <= sid < 0x20 else ():
+                        if not defined & lane_bit(sid - 0x10, lane):
+                            viol.add("%s: instruction %d loads the address register from r%d.%s, which no "
+                                     "instruction on this path defines" % (where, pc, sid - 0x10, COMP[lane]))
+            elif dreg < 0x10:
                 if dreg in regs:
                     oi = regs.index(dreg)
                     counts = list(counts)

@@ -277,12 +277,17 @@ int tgfx_native_world_box_culled(const float mn[3], const float mx[3])
 }
 
 /* turok_skin.h: the box is in the space of the matrix the actor's draws are staged under (its orientation). */
-int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
+int tgfx_skin_box_visible(const float mn[3], const float mx[3])
 {
     extern int g_cfg_sectcull;
 
     turok_native_mtx_mp_ready();
-    if (g_cfg_sectcull && turok_native_box_culled(mn, mx, s_nat_mp, &s_frame_state, TGFX_NULL)) return 0;
+    return !(g_cfg_sectcull && turok_native_box_culled(mn, mx, s_nat_mp, &s_frame_state, TGFX_NULL));
+}
+
+int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
+{
+    if (!tgfx_skin_box_visible(mn, mx)) return 0;
     s_skin_actor = 1;
     return 1;
 }

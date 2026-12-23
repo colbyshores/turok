@@ -659,7 +659,8 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         g_turok_fx_water_cur = NULL;
     } else if (s_native_draws[idx - 1].skin) {   /* the bone rows ride g_tgfx_skin_rows for this call only */
         const TGfxSkinDraw *sk = &s_skins[s_native_draws[idx - 1].skin - 1];
-        g_tgfx_skin_rows = (const float (*)[4]) &s_skin_rows[sk->row];
+        g_tgfx_skin_at = sk->row;
+        g_tgfx_skin_rows = tgfx_skin_rows(sk->row);
         g_tgfx_skin_nrows = sk->nrows;
         tgfx_draw_mesh_mvp(sk->mesh, &s_native_draws[idx - 1].mat, mp);
         g_tgfx_skin_rows = NULL;
