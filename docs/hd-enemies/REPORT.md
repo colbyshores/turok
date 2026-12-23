@@ -59,20 +59,23 @@ frame time without its waits.
 | what | frames | busy before | busy after | GPU | draws |
 |---|---|---|---|---|---|
 | hand on the knife, warp 0 | 1024 | 19.57 ms | 19.66 ms | 5.6 to 6.6 ms | 54 to 54 |
-| hand on the automatic shotgun, warp 0 | 1024 | 19.76 ms | 19.86 ms | 5.8 to 6.6 ms | 63 to 63 |
+| hand on the automatic shotgun, warp 0 | 1024 | 19.78 ms | 19.89 ms | 5.9 to 6.7 ms | 63 to 63 |
 | death and resurrection of Turok | 511 | 44.9 ms | 43.2 ms | 7.7 to 8.4 ms | 122 to 90 |
 
-The hands cost 0.1 ms of CPU and 0.8 to 1.0 ms of GPU, which is not the limit. In the first two rows all other models are new in both
-arms; in the third, everything else is original before.
+The hands cost 0.1 ms of CPU and 0.8 to 1.0 ms of GPU, which is not the limit. In the first row all other models are new in both
+arms; in the others everything is original before.
+
+The first captures on the console showed the weapon twisted out of the hand: on the 3DS a merged mesh could share the vertex buffer of
+an unskinned section with the same bytes. PC cannot show it. Fixed, and all seven weapons looked at again in an emulator, the automatic
+shotgun, Turok and the lizard on the console (`captures/old3ds_turok_key_logo_shotgun.png`).
 
 Soak, 8 minutes as shipped (30 fps cap, 30 Hz logic) with every effect, HD textures, new models and scripted fighting, 25 level loads:
-no hang, no failed allocation, lowest free linear heap **14.9 MB** (the floor is 12). Packs: 3DS 5.4 MB, PC 56 MB.
+no hang, no failed allocation, lowest free linear heap **14.9 MB** (the floor is 12). With the final code and pack again for 5 minutes,
+17 level loads: the same, lowest 14.2 MB. Packs: 3DS 5.4 MB, PC 56 MB.
 
 ## Not tested
 - The New 3DS (off limits for me). A whole playthrough. The option in the menu on the 3DS itself (the same code was switched on PC).
 - The bird, the deer, the monkey, the boar and the fish by eye on the 3DS: seen in the game on PC only.
-- The final pack for more than single short runs on the console: the soak ran with the pack from just before the bird, the monkey and
-  the five rebuilt mouths.
 
 # The enemies and bosses: report
 Branch `hd-enemies`, base `61c77cc5`. New, continuous skinned models for the enemies and bosses, off by default, behind a menu

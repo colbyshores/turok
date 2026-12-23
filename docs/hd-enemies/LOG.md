@@ -190,3 +190,7 @@ the packs and sheets of the enemy set in `run-data/hd-enemies/` are as they were
   shut, the lips grew together, and the mouth stretched instead of opening. Found when the T-Rex ate Turok in a capture; the pose sheets
   are too small to show it and no check does. `loose` names the jaw, so the weld takes a pose with the mouth open. Look at a
   creature's head at its widest bite, close up, before calling it done. The T-Rex also names the head, which had grown to its neck.
+- TRAP, fixed: meshes are shared by content hash, and the 3DS fills a mesh's vertex buffer once, with bone codes when it is first drawn
+  skinned and without when not. A merged group of one section on bone 0 has the section's own bytes, so a weapon drawn unskinned while its
+  look was being read then followed the wrong bone. The merged mesh's hash is salted. Look at 3DS pictures, not only at counters:
+  every number of that run was right. The emulator shows it in 15 seconds (`capture_frame`).
