@@ -133,6 +133,10 @@ void turok_fx_stage_lights(void);         /* scene.c, after the world and its gr
  * tgfx_sil_off go into outline image `i`) and the darkened world pieces, which are seam 9's lit pieces with `sil` set. */
 #define TURFX_SIL_MAX 4
 int   turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dead, float shown);   /* -> how much of his shadow is shaped, 0..256 */
+/* After begin, with something shaped: the way his shadow goes over the ground (unit x, z) and how far, 0 = it goes nowhere. The
+ * game answers with the first wall on that way: how far off, and its unit normal pointing on. */
+float turok_fx_shadow_way(float dir[2]);
+void  turok_fx_shadow_wall(float dist, const float n[2]);
 void  turok_fx_shadow_end(void);
 void  turok_fx_stage_shadows(void);
 void  tgfx_sil_on(int i);

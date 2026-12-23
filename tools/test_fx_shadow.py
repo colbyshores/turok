@@ -85,6 +85,17 @@ int main(void) {
     ok(strip[0] == 0 && strip[2 * 4] == 255 && strip[20 * 4] == 255 && strip[63 * 4] == 0 && strip[48 * 4] < 140, "the strip: nothing before him, full behind, fading out at its length");
     ok(d->sil == 1 && d->bit == FXS_BIT, "the outline image, the shadows' stencil bit"); }
   done();
+  /* a wall behind him, off the way the light goes: its near face is darkened at every height, what lies beyond it is not */
+  { const float n[2] = { 1, 0 }; float dir[2], mv[16]; TGfxMaterial w; const TurokFxLightDraw *d; memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB;
+    static const float bx[2][6] = { { 60, 0, -300, 61, 200, 300 }, { 90, 0, -300, 91, 200, 300 } }; for (i = 0; i < 2; i++) { memcpy(bmn[5 + i], bx[i], 12); memcpy(bmx[5 + i], bx[i] + 3, 12); }
+    who = "w"; frame(at, 1); done(); turok_fx_shadow_begin(who, at, 1, 0, 1.0f); q = turok_fx_shadow_way(dir); ok(q > 100 && fabsf(dir[0] * dir[0] + dir[1] * dir[1] - 1) < 1e-3f && dir[0] > 0, "the way his shadow goes");
+    memcpy(mv, I, 64); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2]; turok_fx_shadow_wall(60 / dir[0], n);
+    { TGfxMaterial a2 = w; a2.key.flags = TGFX_MF_LIGHTING; turok_fx_shadow_collect(3, &a2, mv, mv); turok_fx_shadow_end(); turok_fx_shadow_collect(1, &w, I, I); turok_fx_shadow_collect(5, &w, mv, mv); turok_fx_shadow_collect(6, &w, mv, mv); turok_fx_stage_shadows(); }
+    ok(s_fxl_ndraw == 2 && s_fxl_draw[1].mesh == 5, "the floor and the wall take his shadow, the wall of the next room does not"); d = &s_fxl_draw[0].d;
+#define S(X, Y, Z) (strip[4 * (int) fminf(63, fmaxf(0, 64 * (row(d->fx[4], (float[3]) { at[0] + (X), Y, at[2] + (Z) }) * 0.028571429f + 0.8f)))])
+    ok(S(30, 0, 20) == 255 && S(59, 0, 40) > 200, "the floor up to the wall is in it"); ok(S(75, 0, 40) == 0 && S(200, 0, 100) == 0, "the floor beyond it is not");
+    d = &s_fxl_draw[1].d; { const float lo[3] = { 60, 5, 40 }, hi[3] = { 60, 150, 40 }; const float a1 = row(d->fx[4], lo), b1 = row(d->fx[4], hi); ok(fabsf(a1 - b1) < 1e-3f && strip[4 * (int) (64 * (a1 * 0.028571429f + 0.8f))] > 200, "the wall's face, low and high"); } }
+  done(); done(); done(); done(); done(); done();
   for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, p, 1, 0, 1.0f); turok_fx_shadow_end(); } done();
   { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, a, 1, 0, 1.0f), kz = turok_fx_shadow_begin(z, z, 1, 0, 1.0f); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
   done(); done(); done(); done(); done();
