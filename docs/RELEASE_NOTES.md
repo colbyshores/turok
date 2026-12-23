@@ -30,6 +30,11 @@ HD textures
 
 Gameplay and display
 - Distant enemies see, hunt and shoot out to the draw distance you choose; they no longer stand asleep.
+- The 3D is much deeper: the slider now separates near and far as strongly as in the Forsaken port. The weapon keeps
+  its own depth; "3d depth" in the display options makes it milder.
+- Enemies that teleport in fade from nothing to solid instead of popping into view. Their other effects work again too:
+  the dead melt away, and frozen enemies change colour.
+- Waterfalls and other sounds of a place are no longer cut off when many effects play at once.
 - New models: Turok, his hands on the weapons, 31 enemies and bosses, the animals and the lizard of the opening logo have
   rounder, skinned bodies without gaps at the joints (options > display > original models turns them off).
 - Enemies are drawn in far fewer steps, which makes fights faster on both consoles.
@@ -44,6 +49,7 @@ Updates
 
 Fixed since the effects were first tried out
 - After a respawn an object could be drawn in another's place: giant flat health pickups, missing walls.
+- The mirrored water could show blocks of sky that jumped around on a pool.
 - Less memory is used when a level starts on the Old 3DS.
 
 ## 2.1.0 (2026-12-18)

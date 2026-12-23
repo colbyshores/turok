@@ -152,7 +152,7 @@ static void stereo_terms(void) {
     }
 }
 // camera.c, with each frame's projection: near and far plane, x scale.
-extern "C" void turok3dsStereoView(float n, float f, float sx) {
+extern "C" void turokStereoView(float n, float f, float sx) {
     if (!(n > 0.0f) || !(f > n)) return;
     sViewNear = n; sViewFar = f; sViewSx = fabsf(sx);
     stereo_terms();

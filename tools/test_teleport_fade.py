@@ -16,9 +16,11 @@ def body(src, head):
 ok("fx_mode" not in body(geo, "void CGeometry__ResetDrawModes(void)\n{"), "the draw mode reset, which DrawShadow calls before the body, leaves the effect alone")
 for f in ("tengine.c", "scene.c"):
     ok((eng / f).read_text(errors="replace").count("CGeometry__ResetEffect();") == 1, f"{f} clears a leaked effect once")
+ok('#include "turok_fx.h"' in rom, "romstruc.c sees the shadow call's prototype: without it the float goes over as a double")
 defs = "\n".join(re.findall(r"^#define\s+APPEARANCE\w*_LENGTH.*$", (eng / "aistruc.h").read_text(errors="replace"), re.M))
 c = r'''
 #include <stdio.h>
+#include "turok_fx.h"
 #define FRAME_FPS 15.0f
 #define max(a,b) ((a)>(b)?(a):(b))
 ''' + defs + r'''
@@ -42,7 +44,7 @@ int main(void) {
 '''
 with tempfile.TemporaryDirectory() as d:
     p = pathlib.Path(d); (p / "t.c").write_text(c)
-    subprocess.run(["gcc", "-w", "-o", p / "t", p / "t.c"], check=True)
+    subprocess.run(["gcc", "-w", "-I", root / "port/include", "-o", p / "t", p / "t.c"], check=True)
     r = subprocess.run([p / "t"], capture_output=True, text=True); print(r.stdout.strip())
     ok(r.returncode == 0, "he comes in steadily, from nothing to solid, over the whole effect")
 print("test_teleport_fade:", "FAIL" if bad else "PASS"); sys.exit(bool(bad))
