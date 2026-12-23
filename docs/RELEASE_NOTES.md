@@ -5,6 +5,33 @@ Releases are published at https://archive.org/details/turok3ds-port as `turok.ci
 (the native renderer replaced the Fast3D interpreter); the CIA title version equals the release version, so FBI
 installs a newer release over an older one.
 
+## 2.2.0 (2026-12-23)
+
+Graphics effects (options > display > effects). All of them are off until you turn them on; "preset" sets them together.
+The Old 3DS pays for them in frame rate, the New 3DS much less.
+- Water: reflects the sky, or the scene itself through a mirrored camera; the surface can ripple.
+- Glow around flames, explosions and energy shots, in the shape of the flame.
+- Flame light: torches and shots light the ground, grass, walls and pillars around them.
+- Sun rays when you look towards the sun past trees and rocks.
+- Sun shadows: enemies can cast a shadow in their own shape, from the sun or the nearest flame.
+- Sunlight and shade baked into the levels, heat haze over lava and torches, and ground detail (grass that moves in the
+  wind).
+
+Gameplay and display
+- Distant enemies see, hunt and shoot out to the draw distance you choose; they no longer stand asleep.
+- Enemies are drawn in far fewer steps, which makes fights faster on both consoles.
+- The map is on the bottom screen: SELECT opens it, touch moves and zooms it. Walk is on D-pad left.
+- Frame stats (options > display) show the frame, CPU and GPU time.
+- The fall death plays at the original speed and only once.
+- Spirit invincibility no longer shows dark triangles, and decals no longer flicker where walls meet.
+
+Updates
+- The game can update itself: options > updates checks archive.org, downloads and installs a newer version.
+
+Fixed since the effects were first tried out
+- After a respawn an object could be drawn in another's place: giant flat health pickups, missing walls.
+- Less memory is used when a level starts on the Old 3DS.
+
 ## 2.1.0 (2026-12-18)
 
 - CIA title version: FBI shows the installed CIA as 2.0.0, because makerom v0.19.0 ignores the minor field

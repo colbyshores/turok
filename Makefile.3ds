@@ -368,7 +368,7 @@ $(CIA_ROMFS)/baserom.us.v12.z64: $(CIA_ROM)
 # Release version. The native renderer replaced the Fast3D interpreter, so every release is 2.x (owner,
 # 2026-12-17): the CIA carries it as its title version (so FBI installs it as an update, and an older 1.x or 0.x
 # can never be installed over it) and archive.org shows it. Bump deliberately: RELEASE_VERSION=2.2.0.
-RELEASE_VERSION ?= 2.1.0
+RELEASE_VERSION ?= 2.2.0
 RELEASE_MAJOR   := $(word 1,$(subst ., ,$(RELEASE_VERSION)))
 RELEASE_MINOR   := $(or $(word 2,$(subst ., ,$(RELEASE_VERSION))),0)
 RELEASE_MICRO   := $(or $(word 3,$(subst ., ,$(RELEASE_VERSION))),0)
