@@ -37,14 +37,55 @@ static float    s_fxs_near[FXS_MAX + 1], s_fxs_cut = FXS_FAR;   /* the nearest e
 static TGfxTex  s_fxs_strip;
 static unsigned s_fxs_stat_actors, s_fxs_stat_parts, s_fxs_stat_draws;
 
+/* An enemy's light from frame to frame. When it changes (the sun and a torch, one torch and the next), his shadow fades
+ * into the round one and comes back from the new light: it never swings from one to the other. */
+#define FXS_HELD     8
+#define FXS_FADE     0.125f         /* a change of light takes 8 frames out and 8 in */
+#define FXS_SUN      0xFF           /* the light is the sun, else a flame's place in s_fxl_flame; FXS_NONE = no light */
+#define FXS_NONE     0xFE
+typedef struct { const void *who; float dir[3], k; uint32_t frame; uint8_t src; } FxsHeld;
+static FxsHeld  s_fxs_held[FXS_HELD];
+static uint32_t s_fxs_frame = 8;
+
 static int fxs_active(void) { return g_cfg_fx_shadows >= 2; }
 
-/* romstruc.c, before an enemy is drawn: `foot` where he stands, `sun` = the sun shines there. Returns how much of his
+/* The light that shapes the shadow at `foot`: the sun, else the nearest of the frame's flames, `keep` before a slightly
+ * nearer one. Fills the unit direction to it, returns its strength 0..1 and names it in *src. */
+static float fxs_light(const float foot[3], int sun, uint8_t keep, uint8_t *src, float dir[3])
+{
+    float best = 1.0e9f, k = 0.0f, d;
+    int i;
+    *src = FXS_NONE;
+    if (sun && TURFX_LT(0.1f, g_turok_fx.sun_dir[1])) {
+        memcpy(dir, g_turok_fx.sun_dir, 3 * sizeof(float));
+        *src = FXS_SUN;
+        return 1.0f;
+    }
+    for (i = 0; i < s_fxl_nlight; i++) {
+        const FxlLight *L = &s_fxl_light[i];
+        const float x = L->pos[0] - foot[0], y = L->pos[1] - (foot[1] + 60.0f), z = L->pos[2] - foot[2];
+        const float d2 = x * x + y * y + z * z, r = 1.5f * L->reach, rank = L->flame == keep ? 0.6f * d2 : d2;
+        if (!TURFX_LT(rank, best) || !TURFX_LT(d2, r * r) || !TURFX_LT(400.0f, d2)) continue;
+        best = rank;
+        *src = L->flame;
+        d = 1.0f / sqrtf(d2);
+        dir[0] = x * d; dir[1] = TURFX_LT(y * d, 0.25f) ? 0.25f : y * d; dir[2] = z * d;   /* never from below */
+        k = fxr_clamp01((r - 1.0f / d) * (2.0f / r)) * L->col[0];
+    }
+    if (*src == FXS_NONE) return 0.0f;
+    d = 1.0f / sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    for (i = 0; i < 3; i++) dir[i] *= d;
+    return k;
+}
+
+/* romstruc.c, before enemy `who` is drawn: `foot` where he stands, `sun` = the sun shines there. Returns how much of his
  * shadow is shaped, 0..256; the game fades its round one by it. */
-int turok_fx_shadow_begin(const float foot[3], int sun)
+int turok_fx_shadow_begin(const void *who, const float foot[3], int sun)
 {
     const float *e;
-    float dx, dy, dz, d, k;
+    float dx, dy, dz, d, k, lk, dir[3] = { 0.0f, 1.0f, 0.0f };
+    uint8_t src;
+    FxsHeld *h = &s_fxs_held[0];
     FxsActor *a;
     int i;
     s_fxs_cur = -1;
@@ -57,28 +98,26 @@ int turok_fx_shadow_begin(const float foot[3], int sun)
     if (TURFX_LT(d, s_fxs_near[i])) s_fxs_near[i] = d;
     if (s_fxs_n >= FXS_MAX || !TURFX_LT(d, s_fxs_cut)) return 0;
     k = fxr_clamp01((FXS_FAR - d) * (1.0f / (FXS_FAR - FXS_NEAR))) * fxr_clamp01((s_fxs_cut - d) * (1.0f / 60.0f));
-    a = &s_fxs[s_fxs_n];
-    if (sun && TURFX_LT(0.1f, g_turok_fx.sun_dir[1])) memcpy(a->dir, g_turok_fx.sun_dir, sizeof a->dir);
-    else {                                       /* the nearest of the frame's lights */
-        float best = 1.0e9f;
-        for (i = 0; i < s_fxl_nlight; i++) {
-            const FxlLight *L = &s_fxl_light[i];
-            const float x = L->pos[0] - foot[0], y = L->pos[1] - (foot[1] + 60.0f), z = L->pos[2] - foot[2];
-            const float d2 = x * x + y * y + z * z, r = 1.5f * L->reach;
-            if (!TURFX_LT(d2, best) || !TURFX_LT(d2, r * r) || !TURFX_LT(400.0f, d2)) continue;
-            best = d2;
-            d = 1.0f / sqrtf(d2);
-            a->dir[0] = x * d; a->dir[1] = TURFX_LT(y * d, 0.25f) ? 0.25f : y * d; a->dir[2] = z * d;   /* never from below */
-            a->k = fxr_clamp01((r - 1.0f / d) * (2.0f / r)) * L->col[0];
-        }
-        if (!TURFX_LT(best, 1.0e8f)) return 0;
-        d = 1.0f / sqrtf(a->dir[0] * a->dir[0] + a->dir[1] * a->dir[1] + a->dir[2] * a->dir[2]);
-        for (i = 0; i < 3; i++) a->dir[i] *= d;
-        k *= a->k;
+    for (i = 0; i < FXS_HELD; i++) {             /* his entry, else the one unused the longest */
+        if (s_fxs_held[i].who == who) { h = &s_fxs_held[i]; break; }
+        if (s_fxs_held[i].frame < h->frame) h = &s_fxs_held[i];
     }
+    if (h->who != who || h->frame + 4 < s_fxs_frame) { h->who = who; h->src = FXS_NONE; h->k = -1.0f; }   /* not seen lately */
+    h->frame = s_fxs_frame;
+    lk = fxs_light(foot, sun, h->src, &src, dir);
+    if (h->src != src && TURFX_LT(FXS_FADE, h->k)) h->k -= FXS_FADE;      /* another light: first the old shadow goes */
+    else {
+        if (TURFX_LT(h->k, 0.0f)) h->k = lk;     /* just come into view: nothing to fade from */
+        else if (h->src != src) h->k = 0.0f;
+        else h->k = TURFX_LT(h->k + FXS_FADE, lk) ? h->k + FXS_FADE : lk;
+        h->src = src;
+        memcpy(h->dir, dir, sizeof h->dir);
+    }
+    a = &s_fxs[s_fxs_n];
+    k *= h->k;
     if (!TURFX_LT(0.02f, k)) return 0;
     a->k = k; a->n = 0;
-    for (i = 0; i < 3; i++) { a->mn[i] = 1.0e9f; a->mx[i] = -1.0e9f; }
+    for (i = 0; i < 3; i++) { a->dir[i] = h->dir[i]; a->mn[i] = 1.0e9f; a->mx[i] = -1.0e9f; }
     s_fxs_cur = s_fxs_n++;
     return turok_fx_f2i(256.0f * k);
 }
@@ -262,4 +301,20 @@ static void turok_fx_shadow_end_frame(void)
     for (i = 0; i <= FXS_MAX; i++) s_fxs_near[i] = 1.0e9f;
     if (!s_fxs_n) s_fxs_nzone = 0;
     s_fxs_n = 0; s_fxs_cur = -1; s_fxs_npiece = 0;
+    s_fxs_frame++;
+#if TUROK_DEV
+    {   extern int g_cfg_debug;
+        if (g_cfg_debug && (s_fxs_frame % 120u) == 0u && (s_fxs_stat_draws | s_fxl_stat_draws)) {
+            char b[160];
+            snprintf(b, sizeof b, "[fxshadow] frames=120 enemies=%u parts=%u pieces=%u | light pieces=%u full=%u",
+                     s_fxs_stat_actors, s_fxs_stat_parts, s_fxs_stat_draws, s_fxl_stat_draws, s_fxl_stat_full);
+#if defined(PLATFORM_3DS)
+            { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
+#else
+            fprintf(stderr, "%s\n", b);
+#endif
+            s_fxs_stat_actors = s_fxs_stat_parts = s_fxs_stat_draws = s_fxl_stat_draws = s_fxl_stat_full = 0;
+        }
+    }
+#endif
 }

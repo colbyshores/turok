@@ -1050,6 +1050,7 @@ static void turok_fx_wrefl_end_frame(void);  /* common/09_fxwater.inc */
 static void turok_fx_light_end_frame(void);  /* common/09_fxlight.inc */
 static void turok_fx_shadow_end_frame(void); /* common/09_fxshadow.inc */
 static void turok_fx_water_level(int level);  /* common/09_fxwater.inc: 09_sunlight.inc's level hook */
+static void turok_fx_light_level(void);      /* common/09_fxlight.inc: the same hook */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
 #if TUROK_DEV

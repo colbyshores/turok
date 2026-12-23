@@ -100,6 +100,7 @@ void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3]
 {
     int fresh = s_sl_fresh;
     turok_fx_water_level(level);   /* the water reflection's per-level bodies (09_fxwater.inc) */
+    turok_fx_light_level();        /* the flames that light the world (09_fxlight.inc) */
     s_sl_fresh = 0;
     turok_fx_grass_level(level);    /* the ground detail's per-level data (09_fxgrass.inc): it has its own same-level test */
     if (level == s_sl_level)

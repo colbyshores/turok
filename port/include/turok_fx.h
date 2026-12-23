@@ -127,7 +127,7 @@ void turok_fx_stage_lights(void);         /* scene.c, after the world and its gr
  * The game brackets an enemy's draw with _begin and _end; _stage draws the outlines (records between tgfx_sil_on and
  * tgfx_sil_off go into outline image `i`) and the darkened world pieces, which are seam 9's lit pieces with `sil` set. */
 #define TURFX_SIL_MAX 4
-int   turok_fx_shadow_begin(const float foot[3], int sun);   /* -> how much of his shadow is shaped, 0..256 */
+int   turok_fx_shadow_begin(const void *who, const float foot[3], int sun);   /* -> how much of his shadow is shaped, 0..256 */
 void  turok_fx_shadow_end(void);
 void  turok_fx_stage_shadows(void);
 void  tgfx_sil_on(int i);

@@ -49,12 +49,12 @@ int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
 static const float I[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
-static int frame(const float at[3], int sun) {     /* a man of two parts at `at`, on a big floor, a wall far off */
+static const void *who = "a"; static int frame(const float at[3], int sun) {     /* a man of two parts at `at`, on a big floor, a wall far off */
   TGfxMaterial w, a; float mv[16], mp[16] = { 0 }; int i, k;
   memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB; a = w; a.key.flags = TGFX_MF_LIGHTING;
   nparts = nshade = 0;
   if (s_fxs_nzone) { turok_fx_shadow_collect(1, &w, mp, I); turok_fx_shadow_collect(2, &w, mp, I); }
-  k = turok_fx_shadow_begin(at, sun);
+  k = turok_fx_shadow_begin(who, at, sun);
   memcpy(mv, I, sizeof mv); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2];
   if (s_fxs_cur >= 0) for (i = 3; i < 5; i++) turok_fx_shadow_collect(i, &a, mp, mv);
   turok_fx_shadow_end(); turok_fx_stage_shadows(); return k; }
@@ -66,7 +66,7 @@ int main(void) {
   memset(&g_turok_fx, 0, sizeof g_turok_fx); memcpy(g_turok_fx.sun_dir, sun, 12); g_turok_fx.eye[1] = 100; s_fxs_cut = FXS_FAR; for (i = 0; i <= FXS_MAX; i++) s_fxs_near[i] = 1e9f;
   ok(frame(at, 0) == 0 && nparts == 0, "no sun and no flame: the round shadow alone"); done();
   ok(frame(far_, 1) == 0, "past the range: the round shadow alone"); done();
-  ok(frame(at, 1) == 256 && nparts == 2 && ops[9] == 1 && ops[10] == 1, "in the sun, near: all shaped, his parts between the image's two marks"); done();
+  who = "c"; ok(frame(at, 1) == 256 && nparts == 2 && ops[9] == 1 && ops[10] == 1, "in the sun, near: all shaped, his parts between the image's two marks"); done();
   for (i = 0, good = 1; i < 2; i++) for (k = 0; k < 8; k++) { const float *mn = bmn[3 + i], *mx = bmx[3 + i], *m = part_mp[i]; const float p[3] = { k & 1 ? mx[0] : mn[0], k & 2 ? mx[1] : mn[1], k & 4 ? mx[2] : mn[2] };
     float x = p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12], y = p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13]; if (fabsf(x) > .99f || fabsf(y) > .99f) good = 0; }
   ok(good, "every corner of his parts lies inside the image");
@@ -83,8 +83,21 @@ int main(void) {
     ok(strip[0] == 0 && strip[10 * 4] == 255 && strip[31 * 4] == 0 && strip[24 * 4] < 140, "the strip: nothing before him, full behind, fading out at its length");
     ok(d->sil == 1 && d->bit == FXS_BIT, "the outline image, the shadows' stencil bit"); }
   done();
-  for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, 1); turok_fx_shadow_end(); } done();
-  { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, 1), kz = turok_fx_shadow_begin(z, 1); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
+  for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, p, 1); turok_fx_shadow_end(); } done();
+  { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, a, 1), kz = turok_fx_shadow_begin(z, z, 1); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
+  done(); done(); done(); done(); done();
+  /* a change of light: he leaves the sun beside a torch */
+  { FxlLight *L = &s_fxl_light[0]; const float p[3] = { 0, 0, 0 }; float last[3]; int n, swung = 0, dip = 256; s_fxl_nlight = 1; L->pos[0] = 150; L->pos[1] = 120; L->pos[2] = 0; L->reach = 400; L->col[0] = 1; L->flame = 3; who = "b";
+    frame(p, 1); memcpy(last, s_fxs[0].dir, 12); done();
+    for (n = 0; n < 24; n++) { int kk = frame(p, 0); const float *q = s_fxs[0].dir; if (kk > 40 && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] < .99f) swung = 1; if (kk) memcpy(last, q, 12); if (kk < dip) dip = kk; k = kk; done(); }
+    ok(!swung && dip < 40 && k > 100 && last[0] > .5f, "a change of light: his shadow fades out and comes back from the other one, it never swings");
+    L->flame = 4; L->pos[0] = 149; s_fxl_light[1] = *L; s_fxl_light[1].pos[0] = 160; s_fxl_light[1].flame = 3; s_fxl_nlight = 2; frame(p, 0); for (n = 0; s_fxs_held[n].who != who; n++) {} ok(s_fxs_held[n].src == 3, "a torch hardly nearer does not take over"); done(); }
+  /* the torch leaves the screen: it burns on; one that is missing in sight goes out */
+  { FxlFlame *f = &s_fxl_flame[5]; memset(s_fxl_flame, 0, sizeof s_fxl_flame); g_cfg_fx_glow = g_cfg_fx_lights = 1; g_turok_fx.eye[0] = g_turok_fx.eye[1] = g_turok_fx.eye[2] = 0;
+    memset(g_turok_fx.proj, 0, sizeof g_turok_fx.proj); g_turok_fx.proj[0] = g_turok_fx.proj[5] = 1; g_turok_fx.proj[11] = -1; /* looks down -z */
+    f->used = 1; f->gain = 1; f->age = FXL_STEADY; f->reach = 300; f->rgb[0] = 255; f->pos[2] = 300; for (i = 0; i < 60; i++) turok_fx_light_update(); ok(f->used && f->gain == 1 && s_fxl_nlight == 1 && s_fxl_light[0].flame == 5, "a torch behind the player burns on");
+    f->pos[2] = -300; for (i = 0; i < 30; i++) turok_fx_light_update(); ok(!f->used && !s_fxl_nlight, "one missing in plain sight goes out");
+    f->used = 1; f->gain = 1; f->age = 10; f->pos[2] = 300; for (i = 0; i < 30; i++) turok_fx_light_update(); ok(!f->used, "a burst of fire is not a torch: it goes out off the screen too"); }
   printf("test_fx_shadow(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:
