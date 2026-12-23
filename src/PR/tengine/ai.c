@@ -8878,6 +8878,13 @@ unsigned char AI_Cycle_Completed ( CGameObjectInstance *pAI )
 }
 
 
+/* The sight ray is an enemy's dearest thought. One beyond the N64's sight range casts it on one frame in four (each enemy
+ * on its own frame) and in between keeps what it last saw; nearer ones cast it every time, as they always did. */
+static BOOL AI_FarSightHeld(CGameObjectInstance *pMe, float dist2)
+{
+	return (dist2 > AI_GetEA(pMe)->m_SightRadius) && ((frame_number + (DWORD) pMe/sizeof(*pMe)) & 3);
+}
+
 // can ai see target ?
 //
 BOOL AI_Can_See_Target(CGameObjectInstance *pMe, CGameObjectInstance *pTarget)
@@ -8911,7 +8918,9 @@ BOOL AI_Can_See_Target(CGameObjectInstance *pMe, CGameObjectInstance *pTarget)
 
 		// within sight angle ?
 		if (		(fabs(angle) <= AI_GetEA(pMe)->m_SightAngle)
-				&& CAnimInstanceHdr__CastYeThyRay(&pMe->ah, &pTarget->ah.ih) )
+				&& (	AI_FarSightHeld(pMe, dist)
+						? (AI_GetDyn(pMe)->m_dwStatusFlags & AI_EV_SEETARGET) != 0
+						: CAnimInstanceHdr__CastYeThyRay(&pMe->ah, &pTarget->ah.ih) ) )
 		{
 			// make ai enter attack mode - it has spotted target
 			AI_GetDyn(pMe)->m_dwStatusFlags |= AI_EV_SEETARGET;
