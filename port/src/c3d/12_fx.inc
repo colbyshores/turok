@@ -20,6 +20,37 @@ static int        s_fx_u1_sky;   /* unit 1 holds the sky: put the small white te
 static C3D_Tex    s_fx_white;
 static int        s_fx_white_ok;
 
+/* The sky as the water reflects it: the game's texture with a mip chain. On far water the reflected uv runs through many
+ * texels a pixel, and without smaller levels every one of them misses the texture cache (Old 3DS: most of the cost of a
+ * reflecting pixel). The game's own image has one level; a pack's has its chain and is used as it is. */
+static struct { C3D_Tex t; uint64_t of; } s_fx_sky[2];   /* this sky's and the last one's (a queued frame may still name it) */
+static int s_fx_sky_at;
+static int c3d_fx_sky(const void **sky, float *us, float *vs)
+{
+    const uint64_t of = tgfx_tex_hash(g_turok_fx.sky_tex);
+    const C3D_Tex *s;
+    int i, l = 0;
+    if (!tgfx_c3d_tex_gpu(g_turok_fx.sky_tex, sky, us, vs) || !*sky) return 0;
+    s = (const C3D_Tex *) *sky;
+    if (s->maxLevel || s->fmt != GPU_RGBA8 || !of) return 1;
+    for (i = 0; i < 2; i++) if (s_fx_sky[i].of == of) { *sky = &s_fx_sky[i].t; return 1; }
+    while ((s->width >> (l + 1)) >= 8 && (s->height >> (l + 1)) >= 8) l++;
+    if (!l) return 1;
+    {   const C3D_TexInitParams prm = { s->width, s->height, (u8) l, GPU_RGBA8, GPU_TEX_2D, false };
+        i = s_fx_sky_at ^ 1;
+        if (s_fx_sky[i].of) C3D_TexDelete(&s_fx_sky[i].t);
+        s_fx_sky[i].of = 0;
+        if (!C3D_TexInitWithParams(&s_fx_sky[i].t, NULL, prm)) return 1; }
+    memcpy(s_fx_sky[i].t.data, s->data, s->size);
+    C3D_TexGenerateMipmap(&s_fx_sky[i].t, GPU_TEXFACE_2D);
+    C3D_TexFlush(&s_fx_sky[i].t);
+    C3D_TexSetFilterMipmap(&s_fx_sky[i].t, GPU_LINEAR);
+    s_fx_sky[i].of = of;
+    s_fx_sky_at = i;
+    *sky = &s_fx_sky[i].t;
+    return 1;
+}
+
 static int        s_fx_hd_n;     /* the heat draws of the frame (below) */
 static int        s_fx_u2;       /* unit 2 holds a grass mask (seam 7) or the water warp's copy (seam 2b): unbound by the
                                   * next ordinary draw */
@@ -78,7 +109,7 @@ static void c3d_fx_water_admit(TGfxMaterial *m)
     const void *sky = NULL;
     float us = 1.0f, vs = 1.0f;
     if (!g_turok_fx_water_cur || !g_turok_fx.sky_valid || s_fx_wd_n >= C3D_FX_WATER_MAX
-        || !tgfx_c3d_tex_gpu(g_turok_fx.sky_tex, &sky, &us, &vs) || !sky)
+        || !c3d_fx_sky(&sky, &us, &vs))
         m->key.flags &= ~(uint32_t) TGFX_MF_WATER;
 }
 
@@ -93,7 +124,7 @@ static __attribute__((noinline)) int c3d_fx_water_stage(const C3dMatPlan *p, con
     int i;
     if (!p->water || !w || vf != TGFX3DS_VF_MESH || !v) return -1;
     e = &s_fx_wd[s_fx_wd_n];
-    if (!tgfx_c3d_tex_gpu(f->sky_tex, &e->sky, &us, &vs) || !e->sky) return -1;
+    if (!c3d_fx_sky(&e->sky, &us, &vs)) return -1;
     for (i = 0; i < 3; i++) memcpy(e->fx[i], w->model[i], sizeof e->fx[i]);
     e->fx[3][0] = f->eye[0]; e->fx[3][1] = f->eye[1]; e->fx[3][2] = f->eye[2]; e->fx[3][3] = f->sky_h;
     turok_fx_sky_affine(us, vs, 1, e->fx[4]);
@@ -409,7 +440,7 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     if (!w || !w->w || s_fx_rd_n >= C3D_FX_WREFL_MAX) return -1;
     e = &s_fx_rd[s_fx_rd_n];
     memset(e, 0, sizeof *e);
-    if (f->sky_valid) tgfx_c3d_tex_gpu(f->sky_tex, &sky, &us, &vs);
+    if (f->sky_valid) c3d_fx_sky(&sky, &us, &vs);
     if (!sky) {   /* no sky this frame: a small white texture tinted by a zero sky tint */
         if (!s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
             memset(s_fx_white.data, 0xFF, s_fx_white.size);
