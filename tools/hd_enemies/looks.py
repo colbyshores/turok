@@ -627,7 +627,9 @@ LOOKS = {
     'monkey': Modelled(472, levels=SMALL, solids={10: [(None, SHARP)]}),
     'boar': Modelled(473, levels=SMALL, relief=0.3, feet=(6, 8, 10, 12), spine=(0, 1), hard=(71,), blend=3.6, spine_tube=dict(axis='y', trim=0.0, round_ends=(0.25, 0.7)),
                      solids={1: [(69, {}), (71, dict(cone=True))], 2: [(None, dict(blade=1.6))], 3: [(None, dict(blade=1.6))], 4: [(None, dict(blade=1.6))]}),
-    'bird': Modelled(470, levels=SMALL, spine=(0, 1, 2), solids={n: [(None, dict(blade=1.1))] for n in (3, 4, 5, 6)}),
+    'bird': Modelled(470, levels=SMALL, spine=(0, 1),
+                     solids={2: [(None, dict(axis='y', trim=0.0, corners=10, along=0.03, least=0.4, round_ends=(0.6, 0)))], **{n: [(None, dict(blade=1.1))] for n in (3, 4, 5, 6)}},
+                     closeups=[(2, 16, (0, 0, 0), t, (0, 1, 2)) for t in (0.0, 0.9, 1.6, 2.6, 4.7, 5.4)]),
     'fish': Modelled(474, levels=SMALL, cards=(74,), stoppers=True, spine=(1, 0, 2, 3), solids={4: [(None, dict(blade=1.0))]}),
     # the lizard of the opening logo: his eyeballs and lids stay as they are, his mouth must be welded open
     'iggy': Creature(496, spikes=True, keep=range(5, 11), apart=range(12, 18), loose=(11,), crowd=[*range(22, 37), *range(41, 56)], head=(4, 11),
