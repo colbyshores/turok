@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
         float w[2], l[2], bg = 1.0f, c[2] = { 0, 0 }; const float a = 0.85f; int i, q;
         for (i = 0; i < 2; i++) fxw_weights(0, i, (float) x, 500.0f, &w[i], &l[i]);
         if (fabsf(w[0] + w[1] - 1.0f) > 1.0e-5f || l[1] != 0.0f || fabsf(l[0] - w[1]) > 1.0e-6f) bad_sum++;
-        for (i = 0; i < 2; i++) { if (pw[i] >= 0 && fabsf(w[i] - pw[i]) > 0.05f) bad_jump++; pw[i] = w[i]; }
+        for (i = 0; i < 2; i++) { if (pw[i] >= 0 && fabsf(w[i] - pw[i]) > 2.1f / FXW_BLEND) bad_jump++; pw[i] = w[i]; }
         for (i = 0; i < 2; i++) { const float al = a * w[i] / (1.0f - a * l[i]); bg *= 1 - al; for (q = 0; q < 2; q++) c[q] *= 1 - al; c[i] += al; }
         if (fabsf(bg - (1 - a)) > 1.0e-4f || fabsf(c[0] - a * w[0]) > 1.0e-4f || fabsf(c[1] - a * w[1]) > 1.0e-4f) bad_mix++; }
       ok(!bad_sum, "across two cells and past the pool's last one: the weights sum to 1");

@@ -287,7 +287,7 @@ static float fxw_rect_dist(const float c[4], const float b[4])
 /* The weight of the pool's probe `self` at the water point (x, z), and the sum of those of the probes after it (drawn
  * later, over it): 1 - (d - dmin) / FXW_BLEND over the distance d to each probe's cell, normalised to sum 1. Continuous,
  * 1 inside a cell away from its neighbours, and never empty: water no cell covers goes to the nearest. Cold. */
-#define FXW_BLEND 64.0f
+#define FXW_BLEND 32.0f
 static void fxw_weights(int pool, int self, float x, float z, float *w, float *later)
 {
     const float pt[4] = { x, z, x, z };
@@ -456,21 +456,48 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
 /* Cold: the group's merged mesh, its sections in world space around the origin, each triangle cut into an n x n
  * grid (n per section, from its longest edge in world units: two triangles of one section share their cut points).
  * Vertex colour r, g = the probe's weight there and the sum of the weights drawn over it (fxw_weights). A triangle the
- * probe has no weight on is left out (it would only cost its pixels: four probes over one big section drew the screen four
- * times); G->none = the group has no other. */
-static int fxw_tri(const TGfxVtxN64 *v, uint16_t *oi, int n, int a, int b, int c)
+ * probe has no weight on is left out, and one in the band is cut finer first, the same way in both neighbours: near the
+ * eye a band triangle fills the screen, once per probe. G->none = the group has no triangle. */
+#define FXW_BAND_CUTS 1              /* a band triangle is cut this often, into four each time */
+typedef struct { const FxwGroup *G; TGfxVtxN64 *v; uint16_t *ix; int nv, ni, spare; } FxwBuild;   /* spare: room for more corners */
+static int fxw_vtx(FxwBuild *B, int16_t x, int16_t y, int16_t z)
 {
-    if (!(v[a].cn.rgba[0] | v[b].cn.rgba[0] | v[c].cn.rgba[0])) return n;
-    oi[n] = (uint16_t) a; oi[n + 1] = (uint16_t) b; oi[n + 2] = (uint16_t) c;
-    return n + 3;
+    TGfxVtxN64 *o = &B->v[B->nv];
+    float w, later;
+    memset(o, 0, sizeof *o);
+    o->x = x; o->y = y; o->z = z;
+    o->flag = 1;
+    fxw_weights(B->G->pool, B->G->probe, (float) x + B->G->org[0], (float) z + B->G->org[2], &w, &later);
+    o->cn.rgba[0] = (uint8_t) turok_fx_f2i(255.0f * w);
+    o->cn.rgba[1] = (uint8_t) turok_fx_f2i(255.0f * later);
+    o->cn.rgba[2] = o->cn.rgba[3] = 255;
+    return B->nv++;
+}
+static int fxw_mid(FxwBuild *B, int a, int b)
+{
+    const TGfxVtxN64 p = B->v[a], q = B->v[b];
+    return fxw_vtx(B, (int16_t) ((p.x + q.x) >> 1), (int16_t) ((p.y + q.y) >> 1), (int16_t) ((p.z + q.z) >> 1));
+}
+static void fxw_tri(FxwBuild *B, int a, int b, int c, int cuts)
+{
+    const int wa = B->v[a].cn.rgba[0], wb = B->v[b].cn.rgba[0], wc = B->v[c].cn.rgba[0];
+    if (!(wa | wb | wc)) return;
+    if (cuts && (wa & wb & wc) != 255 && B->spare >= 3) {   /* 3 corners and 3 triangles more */
+        const int ab = fxw_mid(B, a, b), bc = fxw_mid(B, b, c), ca = fxw_mid(B, c, a);
+        B->spare -= 3;
+        fxw_tri(B, a, ab, ca, cuts - 1); fxw_tri(B, ab, b, bc, cuts - 1);
+        fxw_tri(B, ca, bc, c, cuts - 1); fxw_tri(B, ab, bc, ca, cuts - 1);
+        return;
+    }
+    B->ix[B->ni++] = (uint16_t) a; B->ix[B->ni++] = (uint16_t) b; B->ix[B->ni++] = (uint16_t) c;
 }
 static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
 {
     const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_BAKED : FXW_TESS_LEN);
-    int s, total_v = 0, total_i = 0, nov = 0, noi = 0;
+    const int cuts = G->probe >= 0 ? FXW_BAND_CUTS : 0;
+    int s, total_v = 0, total_i = 0;
     int nsec_n[FXW_SEC_MAX];
-    TGfxVtxN64 *ov;
-    uint16_t *oi;
+    FxwBuild B = { G, NULL, NULL, 0, 0, 0 };
     uint64_t hh = 0x6678777400000000ULL ^ (uint64_t) (uint32_t) (G->cx * 7919 + G->cz * 131 + G->pool + G->probe * 65537) ^ ((uint64_t) fine << 40);
     /* pass 1: the grid size per section and the totals */
     for (s = 0; s < G->nsec; s++) {
@@ -499,9 +526,10 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
     }
     G->none[fine] = 0;
     if (!total_v) return 0;
-    ov = (TGfxVtxN64 *) malloc((size_t) total_v * sizeof *ov);
-    oi = (uint16_t *) malloc((size_t) total_i * sizeof *oi);
-    if (!ov || !oi) { free(ov); free(oi); return 0; }
+    if (cuts) B.spare = total_v + 1024 < 65535 - total_v ? total_v + 1024 : 65535 - total_v;
+    B.v = (TGfxVtxN64 *) malloc((size_t) (total_v + B.spare) * sizeof *B.v);
+    B.ix = (uint16_t *) malloc((size_t) (total_i + 3 * B.spare) * sizeof *B.ix);
+    if (!B.v || !B.ix) { free(B.v); free(B.ix); return 0; }
     for (s = 0; s < G->nsec; s++) {
         const FxwSec *S = &G->sec[s];
         const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, i, j, r;
@@ -510,7 +538,7 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
         if (!n || !tgfx_mesh_geometry(S->mesh, &v, &nv, &ix, &ni)) continue;
         for (t = 0; t + 2 < ni; t += 3) {
             float p[3][3];
-            const int base = nov;
+            const int base = B.nv;
             for (j = 0; j < 3; j++) {
                 const TGfxVtxN64 *q = &v[ix[t + j]];
                 for (r = 0; r < 3; r++)
@@ -521,41 +549,33 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
             for (i = 0; i <= n; i++)
                 for (j = 0; j <= n - i; j++) {
                     const float a = (float) i * inv, bb = (float) j * inv;
-                    TGfxVtxN64 *o = &ov[nov++];
-                    float w, later;
-                    memset(o, 0, sizeof *o);
-                    o->x = fxw_s16(p[0][0] + (p[1][0] - p[0][0]) * a + (p[2][0] - p[0][0]) * bb);
-                    o->y = fxw_s16(p[0][1] + (p[1][1] - p[0][1]) * a + (p[2][1] - p[0][1]) * bb);
-                    o->z = fxw_s16(p[0][2] + (p[1][2] - p[0][2]) * a + (p[2][2] - p[0][2]) * bb);
-                    o->flag = 1;
-                    fxw_weights(G->pool, G->probe, (float) o->x + G->org[0], (float) o->z + G->org[2], &w, &later);
-                    o->cn.rgba[0] = (uint8_t) turok_fx_f2i(255.0f * w);
-                    o->cn.rgba[1] = (uint8_t) turok_fx_f2i(255.0f * later);
-                    o->cn.rgba[2] = o->cn.rgba[3] = 255;
+                    fxw_vtx(&B, fxw_s16(p[0][0] + (p[1][0] - p[0][0]) * a + (p[2][0] - p[0][0]) * bb),
+                            fxw_s16(p[0][1] + (p[1][1] - p[0][1]) * a + (p[2][1] - p[0][1]) * bb),
+                            fxw_s16(p[0][2] + (p[1][2] - p[0][2]) * a + (p[2][2] - p[0][2]) * bb));
                 }
             /* row i of the lattice starts at base + sum_{r<i} (n + 1 - r) */
             for (i = 0; i < n; i++) {
                 const int r0 = base + i * (n + 1) - (i * (i - 1)) / 2;
                 const int r1 = r0 + (n + 1 - i);
                 for (j = 0; j < n - i; j++) {
-                    noi = fxw_tri(ov, oi, noi, r0 + j, r1 + j, r0 + j + 1);
-                    if (j + 1 < n - i) noi = fxw_tri(ov, oi, noi, r0 + j + 1, r1 + j, r1 + j + 1);
+                    fxw_tri(&B, r0 + j, r1 + j, r0 + j + 1, cuts);
+                    if (j + 1 < n - i) fxw_tri(&B, r0 + j + 1, r1 + j, r1 + j + 1, cuts);
                 }
             }
         }
     }
-    G->none[fine] = !noi;
-    if (noi) slot_mesh_create(&G->mesh[fine], ov, nov, oi, noi, hh);
+    G->none[fine] = !B.ni;
+    if (B.ni) slot_mesh_create(&G->mesh[fine], B.v, B.nv, B.ix, B.ni, hh);
     else slot_mesh_drop(&G->mesh[fine]);
     s_fxw_built++;
-    s_fxw_tris += (unsigned) (noi / 3);
+    s_fxw_tris += (unsigned) (B.ni / 3);
 #if !defined(PLATFORM_3DS)
     if (turokEnv(TENV_FXW_CENSUS))
         fprintf(stderr, "[fxw-group] pool %d cell %d,%d probe %d: %d sections -> %d tris, %d verts (%s grid)\n",
-                G->pool, G->cx, G->cz, G->probe, G->nsec, noi / 3, nov, fine ? "warp" : "reflection");
+                G->pool, G->cx, G->cz, G->probe, G->nsec, B.ni / 3, B.nv, fine ? "warp" : "reflection");
 #endif
-    free(ov); free(oi);
-    return noi == 0 || G->mesh[fine] != TGFX_NULL;
+    free(B.v); free(B.ix);
+    return B.ni == 0 || G->mesh[fine] != TGFX_NULL;
 }
 
 /* ============================ the mirror ============================
