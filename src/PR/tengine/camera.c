@@ -1057,6 +1057,7 @@ void CCamera__Update(CCamera *pThis)
 	anim_bounds_rect.m_MaxX = pEngine->m_vTCorners[0].x + viewLength;
 	anim_bounds_rect.m_MinZ = pEngine->m_vTCorners[0].z - viewLength;
 	anim_bounds_rect.m_MaxZ = pEngine->m_vTCorners[0].z + viewLength;
+	actor_bounds_rect = anim_bounds_rect;
 
 #ifdef PLATFORM_PORT
 	/* Scenery-only frustum + XZ rect built from the VISUAL far clip. Built only when the split policy is
@@ -1085,6 +1086,11 @@ void CCamera__Update(CCamera *pThis)
 				&pEngine->m_vTCornersVisual[3], &pEngine->m_vTCornersVisual[4]);
 
 		CBoundsRect__EncloseVectors(&pEngine->visual_view_bounds_rect, 5, pEngine->m_vTCornersVisual);
+
+		actor_bounds_rect.m_MinX = pEngine->m_vTCorners[0].x - vViewLength;
+		actor_bounds_rect.m_MaxX = pEngine->m_vTCorners[0].x + vViewLength;
+		actor_bounds_rect.m_MinZ = pEngine->m_vTCorners[0].z - vViewLength;
+		actor_bounds_rect.m_MaxZ = pEngine->m_vTCorners[0].z + vViewLength;
 	}
 #endif
 }

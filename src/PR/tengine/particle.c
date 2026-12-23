@@ -1646,7 +1646,7 @@ void CParticleSystem__Advance(CParticleSystem *pThis)
 		if ((pCurrent->m_cFrame < pCurrent->m_nFrames) && (pCurrent->m_nFrames != 1) &&
 			 (!(pCurrent->m_dwFlags & PARTICLE_DELETE)))
 		{
-			if (CBoundsRect__InRect(&anim_bounds_rect, &pCurrent->ah.ih.m_vPos))
+			if (CBoundsRect__InRect(&actor_bounds_rect, &pCurrent->ah.ih.m_vPos))
 			{
 				CParticle__Advance(pCurrent);
 

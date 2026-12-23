@@ -16,6 +16,12 @@
 
 // ultra 64
 #define AI_GetEA(pThis) ((pThis)->ah.ih.m_pEA)
+
+/* A squared radius of the enemy's reach, out to the draw distance: an enemy the player can see and shoot sees him, fires
+ * at him and keeps after him from as far (owner, 2026-12-23). Draw distance 1 is the N64's reach. How far an enemy strays
+ * from its post, and its close attack, are not scaled. */
+extern float	g_cfg_drawdist;
+#define AI_REACH(radius2) ((radius2) * g_cfg_drawdist * g_cfg_drawdist)
 #define AI_GetDyn(pThis) (&((pThis)->m_AI))
 #define AI_GetPos(pThis) ((pThis)->ah.ih.m_vPos)
 #define AI_GetVelocity(pThis) (&(pThis)->ah.m_vVelocity)

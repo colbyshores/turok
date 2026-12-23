@@ -251,7 +251,7 @@ void CSimplePool__Advance(CSimplePool *pThis)
 			}
 		}
 
-		if (!CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pCurrent->s.m_Bounds))
+		if (!CBoundsRect__IsOverlappingBounds(&actor_bounds_rect, &pCurrent->s.m_Bounds))
 		{
 			// out of anim bounds
 			deallocate = TRUE;
@@ -276,7 +276,7 @@ void CSimplePool__AddToCollisionList(CSimplePool *pThis, struct CScene_t *pScene
 				&& (pDyn->s.m_wFlags & SIMPLE_FLAG_VISIBLE)
 				&& (pDyn->s.ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION) )
 		{
-			if (CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pDyn->s.m_Bounds))
+			if (CBoundsRect__IsOverlappingBounds(&actor_bounds_rect, &pDyn->s.m_Bounds))
 				CScene__AddCollisionInstance(pScene, &pDyn->s.ah.ih);
 		}
 

@@ -2841,12 +2841,12 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		 * tick's lists back. Before the first tick of a level (game_frame_number 0) there is no tick
 		 * rect yet and the lists stay as the level load reset them. */
 		{
-			static CBoundsRect	s_tickAnimRect;
+			static CBoundsRect	s_tickAnimRect, s_tickActorRect;
 			static CInstanceHdr	*s_pInstances[COLLISION_MAX_INSTANCES];
 			static CGameStaticInstance *s_pStaticEvents[STATICEVENTS_MAX_INSTANCES];
 			static CGameObjectInstance *s_pActiveAnim[MAX_ACTIVE_ANIM_INSTANCES];
 			int					nInstances, nStaticEvents, nActiveAnim;
-			CBoundsRect			drawAnimRect = anim_bounds_rect;
+			CBoundsRect			drawAnimRect = anim_bounds_rect, drawActorRect = actor_bounds_rect;
 
 			if (game_frame_number == 0)
 				s_collSnapValid = 0;   /* level start: drop the previous level's snapshot */
@@ -2854,6 +2854,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			if (g_turok_logic_tick)
 			{
 				s_tickAnimRect = anim_bounds_rect;
+				s_tickActorRect = actor_bounds_rect;
 				CScene__BuildInstanceCollisionList(pThis, &usInstances);
 				coll_snap_record(pThis, &s_tickAnimRect);
 			}
@@ -2872,8 +2873,10 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 					memcpy(s_pActiveAnim, pThis->m_pActiveAnimInstances, nActiveAnim * sizeof(s_pActiveAnim[0]));
 
 					anim_bounds_rect = s_tickAnimRect;
+					actor_bounds_rect = s_tickActorRect;
 					CScene__BuildInstanceCollisionList(pThis, &usInstances);
 					anim_bounds_rect = drawAnimRect;
+					actor_bounds_rect = drawActorRect;
 
 					pThis->m_nInstances = nInstances;
 					pThis->m_nStaticEventsInstances = nStaticEvents;
@@ -3297,7 +3300,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 			 * hoist cannot reorder a side effect. Worth doing here and not elsewhere: the PMU pass put
 			 * 27-39% of cycles in instruction-fetch stalls (docs/perf/PMU_COUNTERS_2026-12.md), so this
 			 * instance loop is competing for I-cache, and it is one of the hottest loops in the frame. */
-			const int inAnimRect =    (CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &anim_bounds_rect)
+			const int inAnimRect =    (CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &actor_bounds_rect)
 			                            || pInst->m_pBoss)
 			                         && CScene__IsActive(pThis, pInst);
 
@@ -4098,7 +4101,7 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 	CScene__AddActiveAnimInstance(pThis, pInstance);
 	if (pInstance->m_pceObjectInfo && !CGameObjectInstance__IsGone(pInstance))
 		if (pInstance->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION)
-			if (CBoundsRect__IsOverlapping(&pInstance->m_BoundsRect, &anim_bounds_rect))
+			if (CBoundsRect__IsOverlapping(&pInstance->m_BoundsRect, &actor_bounds_rect))
 				CScene__AddCollisionInstance(pThis, &pInstance->ah.ih);
 
 	// COMBINE WITH DRAW INSTANCES?
@@ -4109,7 +4112,7 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 		// pInstance->m_BoundsRect isn't available until (pInstance->m_pceObjectInfo != NULL)
 		if (pInstance->m_pceObjectInfo && !CGameObjectInstance__IsGone(pInstance))
 		{
-			if (CBoundsRect__IsOverlapping(&pInstance->m_BoundsRect, &anim_bounds_rect) && CScene__IsActive(pThis, pInstance))
+			if (CBoundsRect__IsOverlapping(&pInstance->m_BoundsRect, &actor_bounds_rect) && CScene__IsActive(pThis, pInstance))
 			{
 				CScene__AddActiveAnimInstance(pThis, pInstance);
 

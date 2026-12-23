@@ -30,8 +30,6 @@
 #include "cammodes.h"
 
 #ifdef PLATFORM_PORT
-extern float g_cfg_drawdist;
-extern float turok_gameplay_drawdist(void);
 #endif
 
 // if defined uses turn animations in sniping
@@ -2183,7 +2181,7 @@ void AI_Advance(CGameObjectInstance *pMe)
 			Dist      = AI_DistanceSquared(pMe, AI_GetDyn(pMe)->m_vLeashCoor);
 			DistTurok = AI_DistanceSquared(pPlayer, AI_GetDyn(pMe)->m_vLeashCoor);
 			if (Dist     >=AI_GetEA(pMe)->m_LeashRadius ||
-				 DistTurok>=AI_GetEA(pMe)->m_LeashRadius      )
+				 DistTurok>=AI_REACH(AI_GetEA(pMe)->m_LeashRadius)      )
 			{
 				// set agitation back to zero - ai will return to start position (vLeashCoor)
 				alevel=0;
@@ -8886,9 +8884,6 @@ BOOL AI_Can_See_Target(CGameObjectInstance *pMe, CGameObjectInstance *pTarget)
 {
 	// declare variables
 	float dx, dz, dist, angle;
-#ifdef PLATFORM_PORT
-	float _sr;
-#endif
 
 	// can this ai see target ?
 	if (    (pTarget == NULL)
@@ -8906,20 +8901,7 @@ BOOL AI_Can_See_Target(CGameObjectInstance *pMe, CGameObjectInstance *pTarget)
 	dist = dx * dx + dz * dz;
 
 	// did ai hear a get attention
-#ifdef PLATFORM_PORT
-	/* PORT: the draw-distance slider (g_cfg_drawdist, 1..~3) pushes the far clip out so the player can SEE and
-	 * shoot enemies far past the stock range. But the enemy sight test below still used the stock m_SightRadius,
-	 * so distant-but-visible enemies never reacted (you could snipe enemies that never aggro). m_SightRadius is
-	 * stored SQUARED and `dist` is a squared distance, so scale the comparison by drawdist^2 to detect out to the
-	 * same extended distance the player can see. drawdist defaults to 1.0 => *1.0 => byte-identical to N64/stock.
-	 * On the scenery-only split path turok_gameplay_drawdist() is 1.0, so enemy sight stays stock even when the
-	 * VISUAL far clip is extended (gameplay is not coupled to the scenery draw distance). */
-	_sr = AI_GetEA(pMe)->m_SightRadius;
-	{ float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) _sr *= gdd * gdd; }
-	if ( _sr >= dist )
-#else
-	if ( AI_GetEA(pMe)->m_SightRadius >= dist )
-#endif
+	if ( AI_REACH(AI_GetEA(pMe)->m_SightRadius) >= dist )
 	{
 		angle = AI_GetAngle(pMe, AI_GetPos(pTarget)) - AI_GetDyn(pMe)->m_ViewAngleOffset;
 		if (angle > ANGLE_PI)

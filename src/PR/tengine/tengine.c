@@ -346,7 +346,8 @@ BOOL			cache_is_valid = FALSE;
 
 CViewVolume	view_volume;
 CBoundsRect	view_bounds_rect,
-				anim_bounds_rect;
+				anim_bounds_rect,
+				actor_bounds_rect;
 
 BYTE			*scratch_area = (BYTE*) boot_stack;
 int			scratch_area_size = STACKSIZE;
@@ -3103,6 +3104,18 @@ BOOL CEngineApp__FarBand(void)
 	CEngineApp	*pApp = GetApp();
 
 	return turok_far_split() && (pApp->m_VisualFarClip > pApp->m_FarClip);	/* the visual volume is built (camera.c) */
+}
+
+/* The view an actor is tested against: the visual frustum. An enemy the player can see is visible to the game too: it runs
+ * its AI, sees, attacks and is drawn like a near one, out to the draw distance (owner, 2026-12-23). */
+BOOL CEngineApp__ActorInViewRect(CBoundsRect *pRect)
+{
+	return CBoundsRect__IsOverlapping(pRect, CEngineApp__FarBand() ? &GetApp()->visual_view_bounds_rect : &view_bounds_rect);
+}
+
+BOOL CEngineApp__ActorInView(CVector3 *pCorners)
+{
+	return CViewVolume__IsOverlapping(CEngineApp__FarBand() ? &GetApp()->visual_view_volume : &view_volume, 8, pCorners);
 }
 
 /* Inside the visual frustum: the bounds overlap the visual rect and volume. */

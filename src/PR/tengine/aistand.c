@@ -626,7 +626,7 @@ void AI_Standard_Attack(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 
 		{
 			// is ai within projectile firing radius ?
-			if ( dist <= AI_GetEA(pMe)->m_ProjectileRadius )
+			if ( dist <= AI_REACH(AI_GetEA(pMe)->m_ProjectileRadius) )
 			{
 				AI_Standard_Projectile_Attack(pMe, projectileang, TRUE);
 			}
@@ -1477,11 +1477,13 @@ void AI_Standard_Sniper(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 	// ai is not within close attack range - does ai fire projectiles ?
 	if (	  (AI_DoesItFireProjectiles(pMe))
 //		  && (fabs(projectileang) <= ANGLE_DTOR(7))		//5
-		  && (dist <= AI_GetEA(pMe)->m_ProjectileRadius)
+		  && (dist <= AI_REACH(AI_GetEA(pMe)->m_ProjectileRadius))
 		  && (random < AI_GetEA(pMe)->m_Aggression) )
 	{
 		// make sniper less likely to fire at a greater distance
 		dist = sqrt(dist) * 100 / max(1, sqrt(AI_GetEA(pMe)->m_ProjectileRadius));
+		if (g_cfg_drawdist > 1.0f)
+			dist = min(dist, 90);	/* past the N64's range: one shot in ten */
 		if (RANDOM(100) >= dist)
 		{
 			AI_Standard_Projectile_Attack(pMe, projectileang, FALSE);
@@ -1723,7 +1725,7 @@ void AI_Standard_Flying(CGameObjectInstance *pMe, CGameObjectInstance *pDest)
 	else
 	{
 		// is ai within projectile firing radius ?
-		if (dist <= AI_GetEA(pMe)->m_ProjectileRadius)
+		if (dist <= AI_REACH(AI_GetEA(pMe)->m_ProjectileRadius))
 		{
 			if (RANDOM(100)<85)
 				AI_Standard_Projectile_Attack(pMe, projectileang, TRUE);

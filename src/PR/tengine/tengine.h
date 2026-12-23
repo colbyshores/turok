@@ -663,7 +663,8 @@ extern BOOL				cache_is_valid;
 
 extern CViewVolume	view_volume;
 extern CBoundsRect	view_bounds_rect,
-							anim_bounds_rect;
+							anim_bounds_rect,
+							actor_bounds_rect;	/* actors, their shots and particles live inside this one: anim_bounds_rect grown to the visual far clip (camera.c) */
 
 extern BYTE				*scratch_area;
 extern int				scratch_area_size;
@@ -712,6 +713,8 @@ void			scSendCommand(OSSched *sc, OSScTask *pTask);
 										 * touch the cart cache, so it stays as it was: this picks the path, not whether */
 #define FARVIS_FOG_OUT				252.0f	/* fog factor (of 255) from which an object is not drawn: 98.8% fogged */
 BOOL			CEngineApp__FarBand(void);
+BOOL		CEngineApp__ActorInViewRect(CBoundsRect *pRect);
+BOOL		CEngineApp__ActorInView(CVector3 *pCorners);
 BOOL			CEngineApp__FarVisibleBounds(CROMBounds *pBounds);
 BOOL			CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorners);
 BOOL			CEngineApp__FarFoggedOut(CROMBounds *pBounds);
