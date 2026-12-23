@@ -187,6 +187,22 @@ def weld(grid, fields, k, blur, keep_points=False):
     return np.minimum(soft, out) if keep_points else soft
 
 
+def part_strangers(field, fields, joints, gap):
+    """Cut a slot of about `gap` midway between two parts that touch but are far apart in the skeleton (a finger on a thigh): grown
+    together, they would stretch a web when they part. fields: (node, slices, values); joints(a, b): how many joints lie between."""
+    for i, (na, sa, da) in enumerate(fields):
+        for nb, sb, db in fields[i + 1:]:
+            if joints(na, nb) <= 4:
+                continue
+            both = [slice(max(p.start, q.start), min(p.stop, q.stop)) for p, q in zip(sa, sb)]
+            if any(s.start >= s.stop for s in both):
+                continue
+            a, b = (d[tuple(slice(s.start - t.start, s.stop - t.start) for s, t in zip(both, at))] for at, d in ((sa, da), (sb, db)))
+            slot = np.where(np.maximum(a, b) < gap, gap / 2 - np.abs(a - b), -1e3)       # not through a third part
+            field[tuple(both)] = np.maximum(field[tuple(both)], slot)
+    return field
+
+
 def extract(grid, field):
     """The zero surface: vertices, triangles (outward), vertex normals."""
     from skimage.measure import marching_cubes

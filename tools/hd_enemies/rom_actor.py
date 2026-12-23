@@ -87,6 +87,17 @@ class Actor:
         n = self.nodes[node]
         return n.parts[n.part_index[model % len(n.part_index)]] if n.part_index and model >= 0 else []
 
+    def joints_between(self, a, b):
+        """How many joints apart two nodes are in the tree."""
+        up = []
+        while a >= 0:
+            up.append(a)
+            a = self.parent[a]
+        n = 0
+        while b not in up:
+            b, n = self.parent[b], n + 1
+        return n + up.index(b)
+
     def pose(self, anim, frame, root_xz=False):
         """World matrix of every node. The root's x and y are dropped as the engine drops them (its RemoveRootXZ)."""
         out = [None] * len(self.nodes)
