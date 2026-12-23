@@ -105,8 +105,10 @@ class Look:
     step, fillet, blur, blend = 0.42, 1.6, 0.55, 2.4
     keep_points = False
     sheet_thickness = 0.3
+    bulge = 1.0                      # how far a face rounds toward its shading: a limb of eight triangles would swell like a bag
     replaced, groups = (), 1
     least_blend = 0.25               # the check: the share of vertices that must follow two bones
+    rider = ()                       # nodes of a second being on the first's back: never welded to it, he falls off
     regions = None                   # node -> damage region (1..31) of a boss whose skins are clean and damaged
     metal = None                     # the group that keeps the original's reflection map
     closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
@@ -402,14 +404,14 @@ LOOKS = {
     'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
     'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
     'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
-    'deer': Creature(471, even=True),
-    'boar': Creature(473, even=True, fillet=3.0),
-    'monkey': Creature(472, even=True),
+    'deer': Creature(471, even=True, spikes=True, bulge=0.3),
+    'boar': Creature(473, even=True, spikes=True, bulge=0.3),
+    'monkey': Creature(472, even=True, spikes=True, bulge=0.3),
     'bird': Creature(470, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
     'plant': Creature(481),
     'sludgeboy': Creature(489),
     'subterranean': Creature(490),
-    'triceratops': Creature(492, boss=True),
+    'triceratops': Creature(492, boss=True, rider=range(8, 28)),
     # his limbs also change shape when hurt (nodes 5, 13, 14, 20, 21): the look asks for the whole ones, so from the first such
     # wound on the original model is drawn
     'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),

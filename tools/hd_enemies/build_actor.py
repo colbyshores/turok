@@ -15,7 +15,7 @@ def say(*a):
     print(f'[{time.time() - T0:6.1f}s]', *a, flush=True)
 
 
-def shells(actor, pose, part_of, want, level=4):
+def shells(actor, pose, part_of, want, bulge, level=4):
     out = []
     for n in range(len(actor.nodes)):
         acc = [[] for _ in range(5)]
@@ -23,7 +23,12 @@ def shells(actor, pose, part_of, want, level=4):
             if not len(s.tris) or not want(n, s):
                 continue
             r, t = pose[n][:3, :3], pose[n][3, :3]
-            p, nn, uv = weld.pn_tessellate(s.pos[s.tris].astype(float), s.normal[s.tris].astype(float), B.section_uv(s)[s.tris], level)
+            q, vn = s.pos[s.tris].astype(float), s.normal[s.tris].astype(float)
+            if bulge < 1:
+                face = weld.unit(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]))
+                face *= np.where(np.einsum('tk,tk->t', face, vn.sum(1)) < 0, -1, 1)[:, None]        # a mirrored part
+                vn = weld.unit(bulge * weld.unit(vn) + (1 - bulge) * face[:, None])
+            p, nn, uv = weld.pn_tessellate(q, vn, B.section_uv(s)[s.tris], level)
             for a, x in zip(acc, (p @ r + t, uv, nn @ r, np.full(len(p), i), s.pos[s.tris] @ r + t)):
                 a.append(x)
         if acc[0]:
@@ -174,7 +179,7 @@ def main():
     actor = rom_actor.Actor(f'{B.DATA}/rom/obj_{look.object:04d}.bin')
     pose = look.bind(actor)
     sections = [look.part(actor, n) for n in range(len(actor.nodes))]
-    body = shells(actor, pose, lambda n: sections[n], look.is_body)
+    body = shells(actor, pose, lambda n: sections[n], look.is_body, look.bulge)
     keys = [[s.node * 1000 + i for i in range(len(sections[s.node]))] for s in body]
     # every actor is worked on at a human's size, so one set of radii serves a beetle and a T-Rex; undone when it is saved
     size = look.work_scale(np.concatenate([s.tri.reshape(-1, 3) for s in body]))
@@ -199,7 +204,8 @@ def main():
     say(name, 'grid', grid.shape, len(body), 'shells')
     fields += look.extra_fields(grid, pose)
     field = weld.weld(grid, [(a, d) for _, a, d in fields], look.fillet, look.blur, look.keep_points)
-    field = weld.part_strangers(look.sculpt(grid, field, pose), fields, actor.joints_between, 8 * step)
+    apart = lambda a, b: 99 if (a in look.rider) != (b in look.rider) else actor.joints_between(a, b)
+    field = weld.part_strangers(look.sculpt(grid, field, pose), fields, apart, 8 * step)
     hv, hf = weld.extract(grid, field)
     whole = len(hf)
     hv, hf, pieces, left = weld.solid_pieces(hv, hf)
