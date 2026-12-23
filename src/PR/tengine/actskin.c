@@ -229,8 +229,9 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 				continue;		/* an empty section */
 			if (s->pLook)
 			{
-				for (nGroup=0; nGroup<s->pLook->ngroups; nGroup++)
-					if (s->pLook->rep_node[nGroup] == nNode && s->pLook->rep_sect[nGroup] == c)
+				for (nGroup=0; nGroup<s->pLook->ngroups[s->key.nLevel]; nGroup++)
+					if (		s->pLook->rep_node[s->pLook->slot[s->key.nLevel][nGroup]] == nNode
+							&&	s->pLook->rep_sect[s->pLook->slot[s->key.nLevel][nGroup]] == c )
 						s->pGroups[nGroup].dwSection = (DWORD) ((const BYTE *) CIndexedSet__GetBlock(&isPart, c) - pBase);
 				if (s->pLook->body[nNode] & (1 << c))
 					continue;		/* the look draws this one */
@@ -276,15 +277,16 @@ static BOOL SkinLook(CActorSkin *s, int nLook)
 	const TModelSkin	*pSkins = (const TModelSkin *) ((const BYTE *) m + m->skins);
 	const TModelMesh	*e;
 	CSkinGroup			*pGroup;
-	int					g, k, n;
+	int					g, k, n, slot;
 
-	for (g=0; g<m->ngroups; g++)
+	for (g=0; g<m->ngroups[s->key.nLevel]; g++)
 	{
+		slot = m->slot[s->key.nLevel][g];
 		pGroup = &s->pGroups[g];
 		e = &m->mesh[s->key.nLevel][g];
 		for (k=0; k<m->nskins; k++)
 		{
-			if (pSkins[k].group != g)
+			if (pSkins[k].slot != slot)
 				continue;
 			for (n=0; n<(int) s->key.nNodes && (pSkins[k].frame[n] == 0xff || pSkins[k].frame[n] == s_anTexture[n]); n++)
 				;
@@ -293,7 +295,7 @@ static BOOL SkinLook(CActorSkin *s, int nLook)
 		}
 		if (k == m->nskins)
 			return FALSE;
-		pGroup->nNode = m->rep_node[g];
+		pGroup->nNode = m->rep_node[slot];
 		pGroup->tex = turokModelTexture(nLook, k);
 		pGroup->mesh = tgfx_mesh_create((const TGfxVtxN64 *) ((const BYTE *) m + e->vtx), e->nv,
 										(const uint16_t *) ((const BYTE *) m + e->idx), e->ni,
@@ -314,7 +316,7 @@ static BOOL SkinBuild(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase, i
 	int					nParts = 0, nOrder = 0, nGroups, nBody, nPass, c, g, b;
 	float				lo = 1e30f, hi = -1e30f;
 
-	nBody = nGroups = s->pLook ? s->pLook->ngroups : 0;
+	nBody = nGroups = s->pLook ? s->pLook->ngroups[s->key.nLevel] : 0;
 	memset(groups, 0, sizeof groups);
 	s->pGroups = groups;		/* the walk fills in the look's sections */
 	if (!SkinCollect(s, pisNodes, pBase, 0, -1, &nOrder, aParts, 4*SKIN_NODES, &nParts))
@@ -602,8 +604,7 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 {
 	extern volatile const char	*g_turok_phase;
 	static CSkinBox	aBoxes[SKIN_NODES];
-	static TGfxBone	aLook[TMODEL_BONES];		/* vertex steps to actor space times the look's unit */
-	static const uint8_t	order[TMODEL_BONES] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 };
+	static TGfxBone	aLook[TMODEL_NODES];		/* vertex steps to actor space times the look's unit */
 	static const CSkinBox	empty = { { 1e30f, 1e30f, 1e30f }, { -1e30f, -1e30f, -1e30f } };
 	const TModel	*pLook = pSkin->nBody ? pSkin->pLook : NULL;
 	BYTE		*pBase = (BYTE *) CCacheEntry__GetData(CGeometry__GetCacheEntry(&pThis->m_Geometry));
@@ -649,7 +650,7 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 		scale[15] = 1.0f;
 		turok_native_walk_matrix(G_MTX_MODELVIEW | G_MTX_MUL | G_MTX_PUSH, scale);
 		for (i=0; i<pSkin->nBody; i++)
-			if (tgfx_skin_next(pSkin->pGroups[i].mesh, i ? NULL : aLook, order, pLook->nbones))
+			if (tgfx_skin_next(pSkin->pGroups[i].mesh, aLook, pLook->pal[pSkin->key.nLevel][i], pLook->npal[pSkin->key.nLevel][i]))
 			{
 				tgfx_skin_texture(pSkin->pGroups[i].tex);
 				SkinDrawSection(pThis, pAnimDraw, pBase, &pSkin->pGroups[i]);

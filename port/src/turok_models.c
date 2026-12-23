@@ -21,7 +21,7 @@ extern uint32_t turokHdCartId(void);
 extern uint32_t tgfx_native_frame_no(void);
 
 #define MODEL_MAGIC   "TRKMDLP1"
-#define MODEL_VERSION 1u
+#define MODEL_VERSION 2u
 #define MODEL_LOOKS   128
 #define MODEL_KEEP    900                       /* frames a look stays resident unused, while there is room */
 
@@ -80,24 +80,29 @@ static int look_ok(const uint8_t *b, uint32_t size)
     const TModel *m = (const TModel *) b;
     int l, g, k;
     uint32_t i;
-    if (size < sizeof *m || !m->nbones || m->nbones > TMODEL_BONES || m->nnodes > TMODEL_NODES || m->nlods != TMODEL_LODS
-        || !m->ngroups || m->ngroups > TMODEL_GROUPS || !(m->unit > 0.0f) || (m->skins & 3)
+    if (size < sizeof *m || !m->nbones || m->nbones > TMODEL_NODES || m->nnodes > TMODEL_NODES || m->nlods != TMODEL_LODS
+        || !m->nslots || m->nslots > TMODEL_SLOTS || !(m->unit > 0.0f) || (m->skins & 3)
         || m->skins > size || (size - m->skins) / sizeof(TModelSkin) < m->nskins) return 0;
     for (k = 0; k < m->nbones; k++) if (m->bone[k] >= m->nnodes) return 0;
-    for (l = 0; l < m->nlods; l++)
-        for (g = 0; g < m->ngroups; g++) {
+    for (l = 0; l < m->nlods; l++) {
+        if (!m->ngroups[l] || m->ngroups[l] > TMODEL_GROUPS) return 0;
+        for (g = 0; g < m->ngroups[l]; g++) {
             const TModelMesh *e = &m->mesh[l][g];
+            const int np = m->npal[l][g];
+            if (m->slot[l][g] >= m->nslots || !np || np > TMODEL_PALETTE) return 0;
+            for (k = 0; k < np; k++) if (m->pal[l][g][k] >= m->nbones) return 0;
             if (!e->nv || e->nv > 0xFFFF || !e->ni || (e->vtx & 3) || (e->idx & 1) || e->vtx > size || e->idx > size
                 || (size - e->vtx) / sizeof(TGfxVtxN64) < e->nv || (size - e->idx) / 2 < e->ni) return 0;
             for (i = 0; i < e->ni; i++) if (((const uint16_t *) (b + e->idx))[i] >= e->nv) return 0;
             for (i = 0; i < e->nv; i++) {
                 const uint16_t c = ((const TGfxVtxN64 *) (b + e->vtx))[i].flag;
-                if ((c & 31) >= m->nbones || ((c >> 5) & 31) >= m->nbones) return 0;
+                if ((c & 31) >= np || ((c >> 5) & 31) >= np) return 0;
             }
         }
+    }
     for (k = 0; k < m->nskins; k++) {
         const TModelSkin *s = (const TModelSkin *) (b + m->skins) + k;
-        if (s->group >= m->ngroups || s->tex > size || size - s->tex < s->bytes || !s->levels) return 0;
+        if (s->slot >= m->nslots || s->tex > size || size - s->tex < s->bytes || !s->levels) return 0;
     }
     return 1;
 }

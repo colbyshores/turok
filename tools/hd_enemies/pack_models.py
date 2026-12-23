@@ -14,7 +14,25 @@ import pica_etc1, rom_actor
 
 DATA = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
 TEX3DS = os.environ.get('TEX3DS', '/opt/devkitpro/tools/bin/tex3ds')
-NODES, BONES = 64, 19
+NODES, PALETTE, GROUPS, SLOTS = 64, 19, 6, 2
+
+
+def split_by_bones(f, a, b, w, at):
+    """The triangles in runs that each touch at most PALETTE bones, limb by limb: lists of triangle numbers."""
+    sets = [frozenset(at[int(x)] for v in t for x in ((a[v], b[v]) if w[v] else (a[v],))) for t in f]
+    order = sorted(range(len(f)), key=lambda t: (min(sets[t]), max(sets[t])))
+    out, left = [], order
+    while left:
+        have, run, rest = set(), [], []
+        for t in left:
+            if len(have | sets[t]) <= PALETTE:
+                have |= sets[t]
+                run.append(t)
+            else:
+                rest.append(t)
+        out.append(run)
+        left = rest
+    return out
 
 
 def etc1(path):
@@ -48,9 +66,7 @@ def pack_look(name, levels):
     nn = len(actor.nodes)
     lods = [dict(np.load(f'{d}/{l}.npz')) for l in levels]
     bind = np.load(f'{d}/bind.npz')['pose']
-    bones = sorted({int(x) for z in lods for x in np.concatenate([z['a'], z['b'][z['w'] > 0]])})
-    if len(bones) > BONES:
-        raise SystemExit(f'{name}: {len(bones)} bones, a draw can name {BONES}')
+    bones = [n for n in actor.order if any((z['a'] == n).any() or ((z['b'] == n) & (z['w'] > 0)).any() for z in lods)]
     at = {n: k for k, n in enumerate(bones)}
     unit = 2.0 ** np.floor(np.log2(32000 / max(np.abs(z['v']).max() for z in lods)))
 
@@ -69,10 +85,10 @@ def pack_look(name, levels):
 
     def lit(n):
         return next((i for i, s in enumerate(sections[n]) if body[n] >> i & 1 and s.texset != rom_actor.NO_TEXTURE), None)
-    rep = [next((n, lit(n)) for n in look.representatives(g) if lit(n) is not None) for g in range(look.groups)]
+    rep = [next((n, lit(n)) for n in look.representatives(g) if lit(n) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
 
     blob = bytearray()
-    head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + 20 + BONES * 48 + BONES * 24 + 2 * 2 * 16 + 4
+    head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 4
     blob += bytes(head)
     held = {}
 
@@ -85,33 +101,42 @@ def pack_look(name, levels):
 
     if len({str(z['texture']) for z in lods}) != 1:
         raise SystemExit(f'{name}: the levels do not share a texture')
-    meshes, lo, hi = [], np.full((BONES, 3), 1e9), np.full((BONES, 3), -1e9)
+    meshes, lo, hi = [], np.full((NODES, 3), 1e9), np.full((NODES, 3), -1e9)
+    draws = []                                                     # per level: (slot, bones) of each draw
     for l, z in enumerate(lods):
         if l and levels[l] == levels[0]:
-            meshes += meshes[:2]
+            meshes += meshes[:GROUPS]
+            draws.append(draws[0])
             continue
-        for g in range(2):
-            if g >= look.groups:
-                meshes.append((0, 0, 0, 0))
-                continue
-            m = z['group'] == g
-            f, uv = z['f'][m], np.clip(z['uv'][m], 0, 1)
-            rows = np.concatenate([f.reshape(-1, 1), np.round(uv.reshape(-1, 2) * 32767).astype(int)], 1)
-            uniq, inv = np.unique(rows, axis=0, return_inverse=True)
-            i = uniq[:, 0]
-            v = np.zeros(len(uniq), np.dtype([('p', '<i2', 3), ('c', '<u2'), ('t', '<i2', 2), ('n', 'i1', 3), ('a', 'u1')]))
-            v['p'] = np.round(z['v'][i] * unit)
-            a, b, w = z['a'][i], z['b'][i], np.clip(np.round(z['w'][i] * 62), 0, 31).astype(int)
-            pa = np.array([at[x] for x in a])
-            pb = np.array([at[x] if k else at[y] for x, y, k in zip(b, a, w)])
-            v['c'] = pa | pb << 5 | w << 10
-            v['t'] = uniq[:, 1:]
-            v['n'] = np.round(z['n'][i] * 127)
-            v['a'] = 255
-            meshes.append((len(v), add(v.tobytes()), f.size, add(inv.astype('<u2').tobytes())))
-            for q, k in ((pa, w >= 0), (pb, w > 0)):
-                np.minimum.at(lo, q[k], z['v'][i][k])
-                np.maximum.at(hi, q[k], z['v'][i][k])
+        w62 = np.clip(np.round(z['w'] * 62), 0, 31).astype(int)
+        drawn = []
+        for g in range(look.groups):
+            m = np.nonzero(z['group'] == g)[0]
+            for run in split_by_bones(z['f'][m], z['a'], z['b'], w62, at):
+                f, uv = z['f'][m[run]], np.clip(z['uv'][m[run]], 0, 1)
+                rows = np.concatenate([f.reshape(-1, 1), np.round(uv.reshape(-1, 2) * 32767).astype(int)], 1)
+                uniq, inv = np.unique(rows, axis=0, return_inverse=True)
+                i = uniq[:, 0]
+                v = np.zeros(len(uniq), np.dtype([('p', '<i2', 3), ('c', '<u2'), ('t', '<i2', 2), ('n', 'i1', 3), ('a', 'u1')]))
+                v['p'] = np.round(z['v'][i] * unit)
+                w = w62[i]
+                pa = np.array([at[int(x)] for x in z['a'][i]])
+                pb = np.array([at[int(x)] if k else p for x, k, p in zip(z['b'][i], w, pa)])
+                pal = sorted(set(pa) | set(pb))
+                here = {q: k for k, q in enumerate(pal)}
+                v['c'] = [here[x] | here[y] << 5 | k << 10 for x, y, k in zip(pa, pb, w)]
+                v['t'] = uniq[:, 1:]
+                v['n'] = np.round(z['n'][i] * 127)
+                v['a'] = 255
+                drawn.append((g, pal))
+                meshes.append((len(v), add(v.tobytes()), f.size, add(inv.astype('<u2').tobytes())))
+                for q, k in ((pa, w >= 0), (pb, w > 0)):
+                    np.minimum.at(lo, q[k], z['v'][i][k])
+                    np.maximum.at(hi, q[k], z['v'][i][k])
+        if len(drawn) > GROUPS:
+            raise SystemExit(f'{name}: {len(drawn)} draws at {levels[l]}, the format holds {GROUPS}')
+        meshes += [(0, 0, 0, 0)] * (GROUPS - len(drawn))
+        draws.append(drawn)
 
     skins = []
     for s, frame_of in look.skins.items():
@@ -134,15 +159,18 @@ def pack_look(name, levels):
     empty = hi < lo
     lo[empty] = hi[empty] = 0
     out = struct.pack('<H4BHf', look.object, nn, len(bones), len(lods), look.groups, len(skins), unit)
+    pad = lambda x, k: bytes(x) + bytes(k - len(x))
     out += bytes(part) + struct.pack(f'<{NODES}H', *body)
-    out += bytes([r[0] for r in rep] + [0] * (4 - len(rep))) + bytes([r[1] for r in rep] + [0] * (4 - len(rep)))
-    out += bytes(bones + [0] * (20 - len(bones)))
-    for k in range(BONES):
+    out += pad([r[0] for r in rep], 4) + pad([r[1] for r in rep], 4) + pad(bones, NODES) + pad([len(d) for d in draws], 4)
+    out += b''.join(pad([g for g, _ in d], 8) for d in draws) + b''.join(pad([len(p) for _, p in d], 8) for d in draws)
+    out += b''.join(pad(d[k][1] if k < len(d) else [], 20) for d in draws for k in range(GROUPS))
+    for k in range(NODES):
         out += (inv[bones[k]][:, :3].T if k < len(bones) else np.zeros((3, 4))).astype('<f4').tobytes()
     out += ((lo + hi) / 2).astype('<f4').tobytes() + ((hi - lo) / 2).astype('<f4').tobytes()
     out += b''.join(struct.pack('<4I', *m) for m in meshes) + struct.pack('<I', skins_at)
     assert len(out) == head, (len(out), head)
     blob[:head] = out
+    print(f'{name}: {len(bones)} bones, draws', '/'.join(str(len(d)) for d in draws))
     return look.object, bytes(blob), bytes(part)
 
 
@@ -159,7 +187,7 @@ def main():
         data += blob
     size = off + len(data)
     with open(path + '.tmp', 'wb') as f:
-        f.write(struct.pack('<8sIIIIII', b'TRKMDLP1', 1, cart, len(packed), size, zlib.crc32(index), 0) + index + data)
+        f.write(struct.pack('<8sIIIIII', b'TRKMDLP1', 2, cart, len(packed), size, zlib.crc32(index), 0) + index + data)
     os.replace(path + '.tmp', path)
     print(f'{path}: {len(packed)} looks, {size / 1024:.0f} KB;', ', '.join(f'{n} {len(p[1]) / 1024:.0f} KB' for n, p in zip(names, packed)))
 

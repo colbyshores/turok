@@ -11,24 +11,27 @@
 
 #define TMODEL_NODES  64
 #define TMODEL_LODS   2          /* 0 = close, 1 = mid; beyond that the original model */
-#define TMODEL_GROUPS 2          /* body, head */
-#define TMODEL_BONES  19         /* turok_skin.h TGFX_SKIN_BONES */
+#define TMODEL_GROUPS 6          /* draws of one look: a texture each, or a share of the bones when they exceed one draw's */
+#define TMODEL_SLOTS  2          /* textures a look wears at once (body, head) */
+#define TMODEL_PALETTE 19        /* turok_skin.h TGFX_SKIN_BONES */
 
 typedef struct { uint32_t nv, vtx, ni, idx; } TModelMesh;                    /* offsets from the look's first byte */
-typedef struct { uint8_t group, levels; uint16_t w, h, pad; uint32_t tex, bytes; uint8_t frame[TMODEL_NODES]; } TModelSkin;
+typedef struct { uint8_t slot, levels; uint16_t w, h, pad; uint32_t tex, bytes; uint8_t frame[TMODEL_NODES]; } TModelSkin;
 
 /* A look as the file holds it (little-endian, like both hosts). */
 typedef struct {
     uint16_t object;
-    uint8_t  nnodes, nbones, nlods, ngroups;
+    uint8_t  nnodes, nbones, nlods, nslots;
     uint16_t nskins;
     float    unit;                              /* vertex steps per model unit */
     uint8_t  part[TMODEL_NODES];                /* the part each node must draw, 0xFF = any */
     uint16_t body[TMODEL_NODES];                /* the sections of that part this look replaces, a bit each */
-    uint8_t  rep_node[4], rep_sect[4];          /* per group: the original section whose material it takes */
-    uint8_t  bone[20];                          /* the node of each bone */
-    float    bind[TMODEL_BONES][3][4];          /* model space to the node's own, as rows */
-    float    centre[TMODEL_BONES][3], half[TMODEL_BONES][3];     /* what each bone moves, in model units */
+    uint8_t  rep_node[4], rep_sect[4];          /* per slot: the original section whose material it takes */
+    uint8_t  bone[TMODEL_NODES];                /* the node of each bone */
+    uint8_t  ngroups[4];                        /* per level */
+    uint8_t  slot[TMODEL_LODS][8], npal[TMODEL_LODS][8], pal[TMODEL_LODS][TMODEL_GROUPS][20];   /* per draw: its slot and bones */
+    float    bind[TMODEL_NODES][3][4];          /* model space to the node's own, as rows */
+    float    centre[TMODEL_NODES][3], half[TMODEL_NODES][3];     /* what each bone moves, in model units */
     TModelMesh mesh[TMODEL_LODS][TMODEL_GROUPS];
     uint32_t skins;                             /* offset of nskins TModelSkin */
 } TModel;
