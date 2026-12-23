@@ -145,6 +145,7 @@ def checks(model, actor, look):
             grown = max(grown, float((np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) - rest).max()))
     r['least_area_kept'] = round(worst, 3)
     # parts that touched in the bind pose have grown together, and a web between them stretches when they part
+    # (a broad shoulder reaches 0.16 of the body; webs that were seen, 0.22 to 0.43)
     r['longest_stretch'] = round(grown / float(np.linalg.norm(np.ptp(v, 0))), 3)
     built = json.load(open(f'{model.dir}/report.json'))
     r['pieces'], r['dropped'] = built['pieces'], built.get('dropped', 0)
@@ -166,7 +167,7 @@ def checks(model, actor, look):
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
                                  flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.01, missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
-                                 web=r['longest_stretch'] > 0.15).items() if bad]
+                                 web=r['longest_stretch'] > 0.2).items() if bad]
     r['fail'] = fail
     return r
 
