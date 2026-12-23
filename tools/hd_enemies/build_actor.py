@@ -135,7 +135,8 @@ class Canvas:
         self.p = np.einsum('pk,pkc->pc', b, v[faces][t])
         self.n = weld.unit(np.einsum('pk,pkc->pc', b, vn[faces][t]))
         self.tri, self.suv, self.w = src.project(self.p, self.n)
-        self.shade = 0.62 + 0.38 * weld.cavity(grid, field, self.p, self.n) ** 0.8
+        shade = 0.62 + 0.38 * weld.cavity(grid, field, self.p, self.n) ** 0.8
+        self.shade = shade / shade.mean()               # it moves light about; the model stays as bright as the original
         self.mask = np.zeros((size, size), bool)
         self.mask[self.r, self.c] = True
 
