@@ -333,29 +333,31 @@ static BOOL SkinLook(CActorSkin *s, int nLook)
 	const TModelMesh	*e;
 	CSkinGroup			*pGroup;
 	int					g, k, n, slot;
+	BOOL				own;		/* the slot has textures; else it keeps its section's (a reflection map) */
 
 	for (g=0; g<m->ngroups[s->key.nLevel]; g++)
 	{
 		slot = m->slot[s->key.nLevel][g];
 		pGroup = &s->pGroups[g];
 		e = &m->mesh[s->key.nLevel][g];
-		for (k=0; k<m->nskins; k++)
+		for (own=FALSE, k=0; k<m->nskins; k++)
 		{
 			if (pSkins[k].slot != slot)
 				continue;
+			own = TRUE;
 			for (n=0; n<(int) s->key.nNodes && (pSkins[k].frame[n] == 0xff || pSkins[k].frame[n] == s_anTexture[n]); n++)
 				;
 			if (n == (int) s->key.nNodes)
 				break;
 		}
-		if (k == m->nskins)
+		if (own && k == m->nskins)
 			return FALSE;
 		pGroup->nNode = m->rep_node[slot];
-		pGroup->tex = turokModelTexture(nLook, k);
+		pGroup->tex = own ? turokModelTexture(nLook, k) : TGFX_NULL;
 		pGroup->mesh = tgfx_mesh_create((const TGfxVtxN64 *) ((const BYTE *) m + e->vtx), e->nv,
 										(const uint16_t *) ((const BYTE *) m + e->idx), e->ni,
 										0x4c4f4f4b00000000ULL ^ ((uint64_t) (DWORD) nLook << 16) ^ (s->key.nLevel << 8) ^ (DWORD) g);
-		if (pGroup->tex == TGFX_NULL || pGroup->mesh == TGFX_NULL)
+		if ((own && pGroup->tex == TGFX_NULL) || pGroup->mesh == TGFX_NULL)
 			return FALSE;
 	}
 	return TRUE;

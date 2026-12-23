@@ -45,6 +45,7 @@ class Look:
     keep_points = False
     sheet_thickness = 0.3
     replaced, groups = (), 1
+    metal = None                     # the group that keeps the original's reflection map
     closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
     levels = {'pc': (12000, None), 'close': (1200, None), 'mid': (600, 'close')}
     texture_size = {'pc': (1024, 1024), 'close': (256, 128), 'mid': (256, 128)}
@@ -117,10 +118,8 @@ class Human(Look):
         return actor.part(node, self.model_of(node))
 
     def is_body(self, node, s):
-        return s.texset in self.BODY or node == H.HEAD and (s.texset in self.HEADS or s.texset == NO_TEXTURE)
-
-    def sheets(self, actor, node, sections):
-        return [i for i, s in enumerate(sections) if node == H.HEAD and s.texset == NO_TEXTURE]
+        """The untextured pieces of a head (cap brim, ear bones, headdress) are paper thin and really separate: gear."""
+        return s.texset in self.BODY or node == H.HEAD and s.texset in self.HEADS
 
     def group(self, label):
         return int(label == H.HEAD)
@@ -276,6 +275,20 @@ class Creature(Look):
         return 0.10 * (c - 0.45) + 0.04 * noise3(p, 6.0, 4) + 0.02 * noise3(p, 0.5, 5)
 
 
+class Cyborg(Human):
+    """Styles 25 and 26: armour plates on metal bones. The head's visor runs through nine pictures by the game clock."""
+    BODY = {770, 771, 772, 773, 774, 775, 776}
+    HEADS = {777, 778}
+    groups, metal = 3, 2
+
+    def __init__(self):
+        super().__init__(19, 26, 'none', (25, 26), 0)
+        self.skins.update({f'head{k}': (lambda n, k=k: k if n == H.HEAD else 0) for k in range(18)})
+
+    def representatives(self, group):
+        return (H.TORSO, H.ROOT) if group == 0 else (H.HEAD,) if group == 1 else (H.LUPLEG, H.ROOT)
+
+
 LOOKS = {
     # base model, a style that wears it, face, the styles with their own body colours, head pictures
     'soldier': Human(4, 4, 'man', (4, 6), 12),
@@ -288,6 +301,7 @@ LOOKS = {
     'demon': Human(21, 28, 'skull', (28,), 1),
     'demon_claws': Human(23, 28, 'skull', (28,), 1, claws=(H.LHAND, H.RHAND)),
     'zombie': Human(24, 29, 'skull', (29,), 1, claws=(H.LHAND,)),
+    'cyborg': Cyborg(),
     'leaper': Creature(478, 0, (0, 1, 2, 3)),
     'raptor': Creature(487, 0, (1,)),
     'raptor_mech': Creature(487, 1, (0,)),

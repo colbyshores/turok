@@ -239,11 +239,17 @@ def main():
             save(lod, parent)
             continue
         group = np.array([look.group(l) for l in range(len(actor.nodes))])[label[near][f]]
-        group = (group.sum(1) >= 2).astype(int) if look.groups == 2 else np.zeros(len(f), int)
+        group = (group.sum(1) >= 2).astype(int) if look.groups > 1 else np.zeros(len(f), int)
+        if look.metal is not None:                    # reflective where the original paint nearest to the triangle is
+            t = src.project(v[f].mean(1), weld.unit(fn), k=1)[0][:, 0]
+            flags = {key: sections[key // 1000][key % 1000].flags for key in set(src.key.tolist())}
+            group[np.array([bool(flags[key] & rom_actor.REFLECT) for key in src.key[t].tolist()])] = look.metal
         uv = np.zeros((len(f), 3, 2))
         for g in range(look.groups):
             m = group == g
             fg = f[m]
+            if g == look.metal or not len(fg):
+                continue
             idx, inv = np.unique(fg, return_inverse=True)
             uv[m] = unwrap(v[idx], inv.reshape(-1, 3), 62 if target > 3000 else 75, 0.004 if target > 3000 else 0.012)
         lods[lod] = dict(v=v, f=f, n=hn[near], a=ba[near], b=bb[near], w=share[near], group=group, uv=uv)
@@ -252,7 +258,7 @@ def main():
         say(lod, report[lod])
         from PIL import Image
         canvas = {g: Canvas(look, src, f[group == g], uv[group == g], look.texture_size[lod][g], v, hn[near], grid, field)
-                  for g in range(look.groups)}
+                  for g in range(look.groups) if g != look.metal}
         for skin, frame_of in look.skins.items():
             Image.fromarray(canvas[int(skin.startswith('head'))].paint(frame_of, sections)).save(f'{out}/{lod}_{skin}.png')
         say(lod, len(look.skins), 'textures,', ', '.join(f'{c.mask.mean():.0%}' for c in canvas.values()), 'used')

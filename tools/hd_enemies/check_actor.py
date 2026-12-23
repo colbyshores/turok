@@ -10,7 +10,18 @@ import bl_actor as B, looks, rom_actor
 LIMITS = {'pc': (10000, 20000), 'close': (0, 1300), 'mid': (0, 680)}
 
 
+def chrome():
+    m = bpy.data.materials.get('chrome') or bpy.data.materials.new('chrome')
+    m.use_nodes = True
+    s = m.node_tree.nodes['Principled BSDF']
+    s.inputs['Metallic'].default_value, s.inputs['Roughness'].default_value = 0.9, 0.25
+    s.inputs['Base Color'].default_value = (0.6, 0.6, 0.62, 1)
+    return m
+
+
 class Built:
+    metal = None
+
     def __init__(self, name, level):
         d = f'{B.DATA}/build/{name}'
         z = np.load(f'{d}/{level}.npz')
@@ -47,7 +58,10 @@ class Built:
         me.from_pydata(p.tolist(), [], self.f[k].tolist())
         for s in skins:
             me.materials.append(self.material(s))
-        me.polygons.foreach_set('material_index', np.minimum(self.group[k], len(skins) - 1))
+        if self.metal is not None:
+            while len(me.materials) <= self.metal:
+                me.materials.append(chrome())
+        me.polygons.foreach_set('material_index', np.minimum(self.group[k], len(me.materials) - 1))
         me.polygons.foreach_set('use_smooth', [True] * int(k.sum()))
         uv = self.uv[k].copy()
         uv[..., 1] = 1 - uv[..., 1]
@@ -151,6 +165,7 @@ def main():
     report = {}
     for level in levels:
         model = Built(name, level)
+        model.metal = look.metal
         report[level] = checks(model, actor, look)
         print(name, level, report[level], flush=True)
         rows(f'{out}/turn_{level}.png', [(bind, *pick(i), t) for i, t in enumerate((0, 0.8, 1.6, 3.14, 3.9, 5.5))], model, look, actor, px=420)

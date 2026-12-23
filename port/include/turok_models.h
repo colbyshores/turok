@@ -12,7 +12,7 @@
 #define TMODEL_NODES  64
 #define TMODEL_LODS   2          /* 0 = close, 1 = mid; beyond that the original model */
 #define TMODEL_GROUPS 6          /* draws of one look: a texture each, or a share of the bones when they exceed one draw's */
-#define TMODEL_SLOTS  2          /* textures a look wears at once (body, head) */
+#define TMODEL_SLOTS  3          /* materials of a look (body, head, metal); one without skins keeps the original's texture */
 #define TMODEL_PALETTE 19        /* turok_skin.h TGFX_SKIN_BONES */
 
 typedef struct { uint32_t nv, vtx, ni, idx; } TModelMesh;                    /* offsets from the look's first byte */

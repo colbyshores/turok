@@ -14,7 +14,7 @@ import pica_etc1, rom_actor
 
 DATA = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
 TEX3DS = os.environ.get('TEX3DS', '/opt/devkitpro/tools/bin/tex3ds')
-NODES, PALETTE, GROUPS, SLOTS = 64, 19, 6, 2
+NODES, PALETTE, GROUPS = 64, 19, 6
 
 
 def split_by_bones(f, a, b, w, at):
@@ -83,9 +83,10 @@ def pack_look(name, levels):
             part[n] = 0xFF
     part = look.any_part(part)
 
-    def lit(n):
-        return next((i for i, s in enumerate(sections[n]) if body[n] >> i & 1 and s.texset != rom_actor.NO_TEXTURE), None)
-    rep = [next((n, lit(n)) for n in look.representatives(g) if lit(n) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
+    def lit(n, g):
+        return next((i for i, s in enumerate(sections[n]) if body[n] >> i & 1 and s.texset != rom_actor.NO_TEXTURE
+                     and bool(s.flags & rom_actor.REFLECT) == (g == look.metal)), None)
+    rep = [next((n, lit(n, g)) for n in look.representatives(g) if n < nn and lit(n, g) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
 
     blob = bytearray()
     head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 4
