@@ -24,9 +24,10 @@ def repose(actor, pose, turns):
     return out
 
 
-def clearest_pose(actor, sections, reach):
+def clearest_pose(actor, sections, reach, loose=()):
     """The pose to weld in, since whatever touches there grows together: every limb is taken from the animation frame that keeps
-    parts which are not neighbours farthest apart and bends it little. No single frame has all the limbs clear."""
+    parts which are not neighbours farthest apart and bends it little. No single frame has all the limbs clear.
+    loose: parts that must also stand clear of what they hang on, such as a beetle's wing cases."""
     from scipy.spatial import cKDTree
     nodes = range(len(actor.nodes))
     up = lambda n: [n] + (up(actor.parent[n]) if actor.parent[n] >= 0 else [])
@@ -43,7 +44,7 @@ def clearest_pose(actor, sections, reach):
     frames = [(a, k) for a in actor.anims for k in range(0, a.frames, 3)]
     frames = [frames[i] for i in np.unique(np.linspace(0, len(frames) - 1, min(len(frames), 400)).astype(int))]
     poses = [actor.pose(a, k) for a, k in frames]
-    apart = np.array([[actor.joints_between(a, b) > 2 for b in nodes] for a in nodes])
+    apart = np.array([[actor.joints_between(a, b) > 2 or (a != b and (a in loose or b in loose)) for b in nodes] for a in nodes])
     # a joint's turn from its parent, in every frame, and how far that is from rest
     local = [[p[n] if actor.parent[n] < 0 else p[n] @ np.linalg.inv(p[actor.parent[n]]) for n in nodes] for p in poses]
     bend = np.array([[2 * np.degrees(np.arccos(min(1.0, abs(float(a.rot[n][k] @ rest[n]))))) for n in nodes] for a, k in frames])
@@ -288,6 +289,7 @@ class Creature(Look):
     _bind = None
     KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
     closeups = ()
+    loose = ()
 
     def __init__(self, obj, model=0, textures=(0,), keep=(), gear=(), boss=False, lift=None, head=None, **over):
         """keep: nodes left as they are; gear: texture sets that are weapons or machinery, not the animal."""
@@ -305,7 +307,7 @@ class Creature(Look):
             body = [[s for s in self.part(actor, n) if self.is_body(n, s)] for n in range(len(actor.nodes))]
             idle = actor.pose(actor.anims[0], 0)
             p = np.concatenate([s.pos @ idle[n][:3, :3] + idle[n][3, :3] for n, ss in enumerate(body) for s in ss])
-            self._bind = clearest_pose(actor, body, 5.0 / self.work_scale(p))
+            self._bind = clearest_pose(actor, body, 5.0 / self.work_scale(p), self.loose)
         return repose(actor, self._bind, self.lift)
 
     def part(self, actor, node):
@@ -333,7 +335,7 @@ class Creature(Look):
     def density(self, v, share, label, pose):
         d = np.clip(0.25 + 1.1 * share, 0, 1)
         if self.head is not None:
-            d[np.isin(label, self.head)] = 0.8
+            d[np.isin(label, list(self.head))] = 0.8
         return d
 
     def grain(self, p, n, colour):
@@ -380,8 +382,8 @@ LOOKS = {
     'alien': Creature(465, 0, (0, 1, 2), gear=(794,)),
     'hulk': Creature(475, 0, (0,)),
     'hulk_armed': Creature(475, 1, (1,), gear=(59, 60, 1024)),
-    'beetle': Creature(468),
-    'dragonfly': Creature(469),
+    'beetle': Creature(468, loose=(1, 2), head=range(3, 21)),
+    'dragonfly': Creature(469, head=range(5, 23)),
     'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
     'dimetrodon': Creature(467, 0, (0,)),
     'dimetrodon_mech': Creature(467, 1, (1,)),
