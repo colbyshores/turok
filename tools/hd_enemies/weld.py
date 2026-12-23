@@ -105,9 +105,9 @@ def shell_distance(grid, tri, flat, margin, spacing):
     q = grid.points(a, b)
     d = cKDTree(surface_samples(tri, spacing)[0]).query(q, workers=6)[0]
     bulge = cKDTree(surface_samples(flat, spacing)[0]).query(surface_samples(tri, spacing)[0], workers=6)[0].max()
-    inside = winding(flat, q) > 0.5
+    inside = np.abs(winding(flat, q)) > 0.5       # some parts are stored mirrored, wound the other way
     near = d < min(bulge, 1.5) + spacing / 2      # farther off, the two agree wherever the shell is not an open end
-    inside[near] = winding(tri, q[near]) > 0.5
+    inside[near] = np.abs(winding(tri, q[near])) > 0.5
     return tuple(slice(i, j) for i, j in zip(a, b)), np.where(inside, -d, d).reshape(tuple(b - a))
 
 
