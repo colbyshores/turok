@@ -7241,6 +7241,9 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	}
 	else
 	{
+#ifdef PLATFORM_PORT
+		if (nPass != DDRAW_PASS_POSE || !s_pDrawSkin)	/* a skinned draw takes mfProd1 below */
+#endif
 		CMtxF__ToMtx(mfProd1, *pmFinal);
 
 		if (OnlyChild)

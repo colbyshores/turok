@@ -47,7 +47,8 @@ typedef struct
 	TGfxMesh	mesh;
 	DWORD		dwSection;			/* the section's block, from the start of the geometry data */
 	BYTE		nNode;				/* whose texture frame it takes */
-	BYTE		nBones, bone[TGFX_SKIN_BONES];
+	BYTE		nBones, bone[TGFX_SKIN_BONES];		/* the draw's palette: nodes */
+	BYTE		nBoxes, box[TGFX_SKIN_BONES];		/* the nodes it draws */
 } CSkinGroup;
 
 /* What picks a merged model: the geometry, and per node its model index and the first node with the same texture index. */
@@ -63,6 +64,7 @@ typedef struct CActorSkin_t
 	CSkinKey	key;
 	DWORD		nLastFrame;
 	int			nGroups;			/* 0: not mergeable, draw it node by node */
+	BOOL		onePalette;			/* all its bones fit one draw: every group names the same list, which is sent once */
 	CSkinGroup	*pGroups;
 	signed char	parent[SKIN_NODES];
 	BYTE		order[SKIN_NODES];	/* parents first */
@@ -250,7 +252,7 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 static BOOL SkinBuild(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase)
 {
 	static CSkinPart	aParts[4*SKIN_NODES];
-	CSkinGroup			groups[SKIN_GROUPS];
+	CSkinGroup			groups[SKIN_GROUPS], all;
 	int					first[SKIN_GROUPS];
 	int					nParts = 0, nOrder = 0, nGroups = 0, nPass, c, g, b;
 
@@ -289,13 +291,28 @@ static BOOL SkinBuild(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase)
 			aParts[c].nGroup = g;
 		}
 
+	/* all the bones with geometry, when they fit: then the groups share one list */
+	for (b=0, c=0; c<nOrder; c++)
+		if (s->hasBox[s->order[c]] && b++ < TGFX_SKIN_BONES)
+			all.bone[b-1] = s->order[c];
+	if ((s->onePalette = (b <= TGFX_SKIN_BONES)) != FALSE)
+		all.nBones = (BYTE) b;
 	s->pGroups = (CSkinGroup *) malloc(nGroups*sizeof(CSkinGroup));
 	if (!s->pGroups)
 		return TRUE;
 	tgfx_owner_begin(s);
 	for (g=0; g<nGroups; g++)
+	{
+		groups[g].nBoxes = groups[g].nBones;
+		memcpy(groups[g].box, groups[g].bone, sizeof groups[g].box);
+		if (s->onePalette)
+		{
+			groups[g].nBones = all.nBones;
+			memcpy(groups[g].bone, all.bone, sizeof all.bone);
+		}
 		if (!SkinMerge(&groups[g], aParts, nParts, g))
 			break;
+	}
 	tgfx_owner_end();
 	if (g < nGroups)
 	{
@@ -390,6 +407,7 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 	float		c, h;
 	const float	(*r)[4], *pc, *ph;
 	int			i, k, n;
+	BOOL		sent = FALSE;		/* the actor's one palette is staged */
 
 	/* parent-relative to actor-relative, and the posed boxes */
 	for (i=0; i<(int) pSkin->key.nNodes; i++)
@@ -420,12 +438,13 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 		CSkinGroup	*g = &pSkin->pGroups[i];
 
 		part = empty;
-		for (k=0; k<g->nBones; k++)
-			SkinGrow(&part, &aBoxes[g->bone[k]]);
+		for (k=0; k<g->nBoxes; k++)
+			SkinGrow(&part, &aBoxes[g->box[k]]);
 		if (!tgfx_skin_box_visible(part.mn, part.mx))
 			continue;
-		if (!tgfx_skin_next(g->mesh, s_aBones, g->bone, g->nBones))
+		if (!tgfx_skin_next(g->mesh, sent ? NULL : s_aBones, g->bone, g->nBones))
 			break;
+		sent = pSkin->onePalette;
 		CIndexedSet__ConstructFromRawData(&isSection, pBase + g->dwSection, FALSE);
 		CGeometry__DrawSection(&pThis->m_Geometry, pAnimDraw->ppDLP, &isSection, GetCache(), pAnimDraw->Inter, s_anTexture[g->nNode]);
 	}

@@ -470,6 +470,7 @@ int tgfx_c3d_native_list_begin(void)
     if (!s_nat_ready) return 0;
     tgfx_mat_invalidate();
     s_upl_valid = 0;
+    s_upl_skin_at = -1;   /* a new list, and a new frame's pool */
     c3d_fx_list_begin();
     C3D_BindProgram(&s_nat_prog);
     s_prog_native = 1;
@@ -662,7 +663,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     c3d_native_upload((const float (*)[4]) uvx, (const float (*)[4]) tgv,
                       (const float (*)[4]) lights, pl->fog_mul, pl->fog_off,
                       uv_quant, texgen_en, light_en, fog_en, !s_nd2d);
-    c3d_skin_upload(nm->skin_n ? tgfx_skin_rows(nm->skin_at) : NULL, nm->skin_n);
+    c3d_skin_upload(nm->skin_at, nm->skin_n);
     s_nd2d = 0;   /* 3DS-7c: the flag is per DRAW — never let the next replayed draw inherit it */
     return 1;
 }

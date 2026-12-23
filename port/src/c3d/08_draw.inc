@@ -228,6 +228,7 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
 #define C3D_FX_ROWS 9
 static float s_upl_fx[C3D_FX_ROWS][4];
+static int   s_upl_skin_at = -1, s_upl_skin_n;   /* the bones the fx registers hold (c3d_skin_upload): their place in the frame's pool */
 static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass, s_upl_fx_wrefl;
 static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
 {
@@ -238,6 +239,7 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         s_unif_dirty |= s_ubit[C3D_UB_FX];
         memcpy(s_upl_fx, fx, sizeof s_upl_fx);
         s_upl_fx_valid = 1;
+        s_upl_skin_at = -1;
     }
     if ((on != 0) != (s_upl_fx_on != 0)) {
         c3d_bool_put(s_nat_u.water_en, on != 0);
@@ -267,15 +269,20 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
  * beside these registers, so a full skin would overflow it. Packets of 8 bones stay far inside. */
 #define C3D_SKIN_PACKET_ROWS 24
 static int s_upl_skin;
-static void c3d_skin_upload(const float (*rows)[4], int n)
+static void c3d_skin_upload(int pool_at, int n)
 {
+    const float (*rows)[4];
     int at, k;
     if ((n > 0) != s_upl_skin) {
         s_upl_skin = n > 0;
         c3d_bool_put(s_nat_u.skin_en, s_upl_skin);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
     }
-    if (n > 0) s_upl_fx_valid = 0;
+    if (!n || (pool_at == s_upl_skin_at && n == s_upl_skin_n)) return;
+    s_upl_skin_at = pool_at;
+    s_upl_skin_n = n;
+    s_upl_fx_valid = 0;
+    rows = tgfx_skin_rows(pool_at);
     for (at = 0; at < n; at += C3D_SKIN_PACKET_ROWS) {
         const int m = (n - at < C3D_SKIN_PACKET_ROWS) ? n - at : C3D_SKIN_PACKET_ROWS;
         u32 w[C3D_SKIN_PACKET_ROWS * 4];

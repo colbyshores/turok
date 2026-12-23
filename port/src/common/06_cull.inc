@@ -318,17 +318,18 @@ int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int 
         if (!p) return 0;
         s_skins = p; s_capskins = nc;
     }
-    if (s_nskinrows + n * 3 > s_capskinrows) {
+    if (bones && s_nskinrows + n * 3 > s_capskinrows) {
         int nc = (s_nskinrows + n * 3) * 2 + 512;
         float (*p)[4] = (float (*)[4]) realloc(s_skin_rows, (size_t) nc * sizeof *p);
         if (!p) return 0;
         s_skin_rows = p; s_capskinrows = nc;
     }
     s_skins[s_nskins].mesh = m;
-    s_skins[s_nskins].row = s_nskinrows;
+    s_skins[s_nskins].row = bones ? s_nskinrows : s_skins[s_nskins - 1].row;
     s_skins[s_nskins].nrows = n * 3;
     s_skins[s_nskins].clip = s_skin_clip;
-    for (k = 0; k < n; k++, s_nskinrows += 3) memcpy(s_skin_rows[s_nskinrows], bones[index[k]].r, sizeof bones[0].r);
+    if (bones)
+        for (k = 0; k < n; k++, s_nskinrows += 3) memcpy(s_skin_rows[s_nskinrows], bones[index[k]].r, sizeof bones[0].r);
     s_skin_next = (uint32_t) ++s_nskins;
     return 1;
 }

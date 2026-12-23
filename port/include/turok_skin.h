@@ -22,7 +22,8 @@
 typedef struct { float r[3][4]; } TGfxBone;
 
 int  tgfx_skin_actor_begin(const float mn[3], const float mx[3]);   /* 0 = the box is outside the view: draw nothing, do not end */
-int  tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n);   /* bone k is bones[index[k]]; 0 = no memory */
+int  tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n);   /* bone k is bones[index[k]], or with bones NULL
+                                                                                        * the previous draw's bones; 0 = no memory */
 int  tgfx_skin_box_visible(const float mn[3], const float mx[3]);       /* the same test for one draw of the actor, before tgfx_skin_next */
 void tgfx_skin_actor_end(void);
 
