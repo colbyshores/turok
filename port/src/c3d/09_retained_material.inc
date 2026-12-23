@@ -525,7 +525,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     if (!tfm) { c3d_native_tf_mono(&mono); tfm = &mono; }
     /* TEV + blend/depth/cull/alpha from the material's own plan (3DS-2), with the folded constant. */
     c3d_fx_water_preapply(nm->fx_i);
-    c3d_mat_apply(pl, &nm->mat, nm->fog_alpha);
+    const float zoff = c3d_depth_offset(pl, mp);
+    c3d_mat_apply(pl, &nm->mat, nm->fog_alpha, zoff);
     ti = (int) nm->mat.tex - 1;
     if (nm->mat.tex > TGFX_NULL) tgfx_c3d_tex_gpu(nm->mat.tex, &gtex, &us, &vs);
     if (gtex) {

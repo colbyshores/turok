@@ -144,6 +144,7 @@ typedef struct {
      * (near 1, far 0): the compare is GREATER / GEQUAL and `depth_zoff` 0, or +0.0015 for a decal. */
     int depth_func;
     float depth_zoff;
+    int   decal;         /* 1 = ZMODE_DEC, the offset is a decal's pull */
     /* ★ 3DS-5(c) — PICA ZERO-COVERAGE DISCARD: a rule about SILICON, not about the frame.
      * On real PICA200 the SRC_ALPHA / 1-SRC_ALPHA blend intermittently renders alpha==0 fragments as
      * OPAQUE (angle/scene/frame dependent), so an alpha-blended draw with fully transparent texels can
@@ -700,6 +701,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * the distance-proportional pull where its oracle offered one.) */
     p->depth_zoff = (dp_zmode == TGFX_ZMODE_DEC) ? TGFX3DS_DEPTH_OFFSET + TGFX3DS_DEPTH_DECAL_BIAS
                                                  : TGFX3DS_DEPTH_OFFSET;
+    p->decal = dp_zmode == TGFX_ZMODE_DEC;
     /* Back faces, per material as on the PC arm (gl/07_draw_mesh.inc) and the N64's G_CULL_BACK. Drawn, they showed the
      * inside of whatever the camera entered, and where two solid pieces touch, a hidden back face shares its plane with
      * a visible front face and the two fought over the pixels. The panel rotation keeps the winding; the mirror image

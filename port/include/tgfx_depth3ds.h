@@ -29,8 +29,11 @@
  * A constant in stored depth, so its pull grows with distance (0.1 units at 20, 52 at 400, 185 at
  * 800 with near 4). A distance-proportional pull of 1/256 was measured: it loses blob shadows on
  * grazing ground at ~150 units that this constant and the PC arm's slope-scaled polygon offset keep,
- * so the constant stays (vault: 10-projects/turok/findings/3ds-depth-convention-class-audit.md). */
+ * so the constant stays near the eye. Farther off it drew an enemy's round shadow through the wall before him (owner report
+ * 2026-12-23): a decal is never pulled more than DECAL_PULL units, which the constant reaches at ~165 units with near 4
+ * (vault: 10-projects/turok/findings/3ds-depth-convention-class-audit.md). */
 #define TGFX3DS_DEPTH_DECAL_BIAS           0.0015f
+#define TGFX3DS_DEPTH_DECAL_PULL           10.0f
 
 /* The viewmodel band: draws after the mid-frame depth clear (which stores DEPTH_FAR everywhere) map
  * z/w in [-1, 0] to [0.02, 0.01], above the cleared value, ordered among themselves at the f24

@@ -114,7 +114,19 @@ static uint32_t c3d_stage_const(const C3dMatPlan *p, int idx, const TGfxMaterial
 
 /* `fog_alpha` is the draw's own factor for a fog-mode-2 plan (0..255, -1 = none): plans are shared
  * between draws, so the factor travels beside the plan, not in it. */
-static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_alpha)
+/* The offset of a draw's stored depth: the plan's, for a decal at most what pulls it DECAL_PULL units towards the eye where
+ * it lies (stored = near / distance). `mp` = its matrix, whose last element is the view depth of the mesh's origin. */
+static float c3d_depth_offset(const C3dMatPlan *p, const float *mp)
+{
+    extern float g_cfg_nearclip;
+    const float d = mp[15];
+    float most;
+    if (!p->decal || !TURFX_LT(1.0f, d)) return p->depth_zoff;
+    most = TGFX3DS_DEPTH_DECAL_PULL * g_cfg_nearclip / (d * d);
+    return TGFX3DS_DEPTH_OFFSET + (TURFX_LT(most, TGFX3DS_DEPTH_DECAL_BIAS) ? most : TGFX3DS_DEPTH_DECAL_BIAS);
+}
+
+static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_alpha, float zoff)
 {
     int i, any_stage = 0;
     for (i = 0; i < 6; i++) {
@@ -223,9 +235,9 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
      * clear quad leaves `(0, 1)` = window depth 1.0 for every fragment, gfx_citro3d.cpp:3088), so the same
      * plan could compare against two different spaces depending on what preceded it. Same dedup discipline
      * as the rest: re-issuing an identical register write is the documented PICA hazard. */
-    if (!s_st.valid || s_st.dzoff != p->depth_zoff) {
-        C3D_DepthMap(true, TGFX3DS_DEPTH_SCALE, p->depth_zoff);
-        s_st.dzoff = p->depth_zoff;
+    if (!s_st.valid || s_st.dzoff != zoff) {
+        C3D_DepthMap(true, TGFX3DS_DEPTH_SCALE, zoff);
+        s_st.dzoff = zoff;
         s_wr_state++;
     }
     {   const int cull = (s_mirror_pass && p->cull == GPU_CULL_BACK_CCW) ? GPU_CULL_FRONT_CCW : p->cull;
@@ -266,5 +278,5 @@ void tgfx_bind_material(const TGfxMaterial *m)
     c3d_plan_build(m, g_turok_cc_selectors[m->key.combine], s_cycle_2cyc,
                    s_dp_test, s_dp_write, s_dp_cmp,
                    c3d_mat_wants_fog(m) ? 1 : 0, s_dp_srcprim, s_dp_zmode, &p);
-    c3d_mat_apply(&p, m, p.fog_alpha);
+    c3d_mat_apply(&p, m, p.fog_alpha, p.depth_zoff);
 }

@@ -147,9 +147,9 @@ void tgfx_c3d_hw_selftest(void)
         m.key.render  = TGFX_RM_XLU_SURF;
         c3d_plan_build(&m, g_turok_cc_selectors[TGFX_CC_SELFILLUM_PSEUDO_SHADEALPHA_PASS2], 0, 1, 1, 1, 0, 0, TGFX_ZMODE_OPA, &p);
         tgfx_mat_invalidate();
-        c3d_mat_apply(&p, &m, p.fog_alpha);       /* first apply: fills the shadow */
+        c3d_mat_apply(&p, &m, p.fog_alpha, p.depth_zoff);       /* first apply: fills the shadow */
         w0 = s_wr_tev + s_wr_state;
-        c3d_mat_apply(&p, &m, p.fog_alpha);       /* identical plan: must write nothing */
+        c3d_mat_apply(&p, &m, p.fog_alpha, p.depth_zoff);       /* identical plan: must write nothing */
         dedup_wr = (s_wr_tev + s_wr_state) - w0;
         tgfx_mat_invalidate();                    /* leave no shadow for the first real frame */
     }

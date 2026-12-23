@@ -74,7 +74,7 @@ src/PR/tengine/wradcol.c CWallRadiusCollision2__Recurse
 TRIAGED="
 CGeometry__Morph 0 da39a3ee5e
 CGeometry__MorphInc 0 da39a3ee5e
-DoDrawMap.part.0.isra.0 12 813f4fc92e
+DoDrawMap.part.0.isra.0 15 a0060ef076
 DoRevealMap 1 9e329ac751
 MapBtmRegion 10 f06fbbb12f
 CGameObjectInstance__CalculateOrientationMatrix 33 da0dbfe58f

@@ -60,7 +60,7 @@ for path, text in (("05_combiner_plan.inc", plan), ("06_material_apply.inc", app
         sites.append((path, "clear", m.group(1)))
 for path, kind, args in sites:
     a = [x.strip() for x in args.split(",")]
-    if kind == "map" and not (a[2].startswith("TGFX3DS_DEPTH_") or a[2] == "p->depth_zoff"):
+    if kind == "map" and not (a[2].startswith("TGFX3DS_DEPTH_") or a[2] == "zoff"):
         fail.append(f"{path}: C3D_DepthMap({args}) has a literal offset; name it in tgfx_depth3ds.h")
     if kind == "map" and not (a[1].startswith("TGFX3DS_DEPTH_") or a[1] == "0.0f"):
         fail.append(f"{path}: C3D_DepthMap({args}) has a literal scale; name it in tgfx_depth3ds.h")
@@ -71,7 +71,7 @@ for path, kind, args in sites:
 if sum(1 for s in sites if s[1] == "clear" and "C3D_CLEAR_COLOR" not in s[2]) != 4:
     fail.append(f"expected the mirror image, left, right and bottom target clears, found {[s for s in sites if s[1] == 'clear']}")
 need = {
-    "the native map": (apply_, r"C3D_DepthMap\(true, TGFX3DS_DEPTH_SCALE, p->depth_zoff\);"),
+    "the native map": (apply_, r"C3D_DepthMap\(true, TGFX3DS_DEPTH_SCALE, zoff\);"),
     "the compares": (plan, r"\? \(int\) TGFX3DS_DEPTH_TEST_NEARER_OR_EQUAL : \(int\) TGFX3DS_DEPTH_TEST_NEARER;"),
     "the decal offset": (plan, r"p->depth_zoff = \(dp_zmode == TGFX_ZMODE_DEC\) \? TGFX3DS_DEPTH_OFFSET \+ "
                                r"TGFX3DS_DEPTH_DECAL_BIAS\s*: TGFX3DS_DEPTH_OFFSET;"),
@@ -145,6 +145,19 @@ for k in range(2, int(ddmax * 2) + 1):
           f"decal not in front at {decal_ties}")
     if ties or decal_ties:
         fail.append(f"{k / 2:g}x: {ties} separation ties, {decal_ties} decal ties (the depth grid is too coarse)")
+
+# 3a. The decal's pull (c3d_depth_offset): in front of its surface, never by more than DECAL_PULL units.
+PULL, most, lost = num(val("TGFX3DS_DEPTH_DECAL_PULL")), 0.0, 0
+d = near * 2.0
+while d < far * 0.95:
+    o = min(DECAL, PULL * near / (d * d))
+    lost += not nearer(stored(zw_of(d, near, far) * (1.0 - 1.1e-4), SCALE, OFF + o), stored(zw_of(d, near, far), SCALE, OFF))
+    p = d * o / (near / d) if near / d > o else 0.0        # units: stored = near / d
+    most = max(most, p)
+    d *= 1.01
+print(f"  decals: pulled at most {most:.1f} units towards the eye, behind their surface at {lost} distances")
+if lost or most > PULL * 1.05 or not re.search(r"TURFX_LT\(most, TGFX3DS_DEPTH_DECAL_BIAS\) \? most : TGFX3DS_DEPTH_DECAL_BIAS", code(apply_)):
+    fail.append("a decal's pull is not capped, or loses it to its surface")
 
 # 3b. The viewmodel band: above the clear quad's value, ordered, resolving the weapon near the eye.
 quadval = stored(0.0, 0.0, FAR)
