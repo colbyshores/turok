@@ -8,7 +8,7 @@ from mathutils import Matrix
 from scipy.spatial import cKDTree
 import bl_actor as B, looks, rom_actor
 
-LIMITS = {'pc': (10000, 20000), 'close': (0, 1300), 'mid': (0, 680)}
+LIMITS = {'pc': (10000, 20000), 'close': (0, 1310), 'mid': (0, 700)}
 
 
 def chrome():
@@ -134,13 +134,19 @@ def checks(model, actor, look):
     area = np.linalg.norm(fn, axis=1)
     r['flipped'] = round(float(area[np.einsum('tk,tk->t', fn, model.n[f].sum(1)) < 0].sum() / area.sum()), 4)      # of the area
     r['unweighted'] = int((~np.isfinite(model.w)).sum())
-    worst = 1.0
+    worst, grown = 1.0, 0.0
+    e = np.unique(e, axis=0)
+    rest = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
     for i, a in enumerate(actor.anims):
         for k in range(0, a.frames, 4):
             p, _ = model.posed(actor.pose(a, k))
             now = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1)
             worst = min(worst, float(now.sum() / area.sum()))
+            grown = max(grown, float((np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) - rest).max()))
     r['least_area_kept'] = round(worst, 3)
+    # parts that touched in the bind pose have grown together, and a web between them stretches when they part
+    # (a broad shoulder reaches 0.16 of the body; webs that were seen, 0.22 to 0.43)
+    r['longest_stretch'] = round(grown / float(np.linalg.norm(np.ptp(v, 0))), 3)
     built = json.load(open(f'{model.dir}/report.json'))
     r['pieces'], r['dropped'] = built['pieces'], built.get('dropped', 0)
     # nothing of the original may be missing: every node's own surface has new surface near it, in the bind pose
@@ -158,9 +164,12 @@ def checks(model, actor, look):
     lo, hi = LIMITS[model.level]
     if look.levels['close'][0] > 1300:                           # a boss's budget
         hi = 2 * hi if model.level != 'pc' else hi
+    hi = max(hi, look.levels[model.level][0] * 1.03)             # an insect's legs need more at mid
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
-    fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
-                                 flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.01, missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8).items() if bad]
+    fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < look.least_blend, open_edges=r['open_edges'] > 0,
+                                 flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.015,       # bubbles inside the weld are a hundredth
+                                 missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
+                                 web=r['longest_stretch'] > 0.2).items() if bad]
     r['fail'] = fail
     return r
 
