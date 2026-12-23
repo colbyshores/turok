@@ -4,7 +4,8 @@ Branch `hd-enemies`. Authority: `run-data/hd-enemies/BRIEF.md` in the main check
 another person can resume from here: each entry says what was decided and what is still open.
 
 ## State
-- Step 1 (exporter, inventory): in progress. Steps 2 to 6: not started. No new art exists.
+- Step 1 (exporter, inventory): done, looked at (`run-data/hd-enemies/sheets/original/`). Step 2 (skinned path): in progress.
+  Steps 3 to 6: not started. No new art exists.
 
 ## Requirements added after the start
 - 2026-12-23, owner, relayed by the coordinator (brief, section "True skinning"): every new model is ONE watertight
@@ -17,6 +18,23 @@ another person can resume from here: each entry says what was decided and what i
 - Two checks added for every model: the share of vertices with two real weights, and an extreme-pose sheet (the deepest
   bends over all animations), original beside new.
 - The step order is unchanged: exporter, draw path proven with the originals, then the soldier.
+
+## How to regenerate the inputs
+    tools/hd_enemies/build_actor_dump.sh BIN && BIN baserom.us.v12.z64 run-data/hd-enemies/rom       # models, animations, instances
+    tools/hd/build_texset_dump.sh BIN2 && BIN2 baserom.us.v12.z64 run-data/hd-enemies/tex            # textures (slow on the NAS)
+    python3 tools/hd_enemies/inventory.py .../rom .../tex docs/hd-enemies/CHECKLIST.md
+    tools/hd_enemies/blender.sh tools/hd_enemies/sheet_original.py run-data/hd-enemies/sheets/original
+The dumper is a stand-alone cart reader and not the banner's TUROK_BANNER_DUMP hook: the hook only sees what one scene
+draws, and this work needs every part, variant and animation of every actor.
+
+## Findings
+- A human costs 22-31 draws today, not 30-60; 9-17 of those are distinct materials, so merging the ORIGINAL by material
+  saves about half. Getting to one or a few draws needs the new art's own baked texture. Other actors: 25-80 draws, 5-33
+  materials (CHECKLIST.md).
+- The human is one model with up to 18 parts per node: 21 placed looks (soldier, longhunter men, two warriors, cyborgs,
+  robosuit, demon, zombie). It is really about eight characters of new art, not one.
+- Bosses other than the Humvee already have 2,300-2,700 triangles, about the 3DS boss budget. Their gain is skinning and draws.
+- No enemy or boss has a morphing node. Actor models are z up.
 
 ## Design decisions
 1. Skinned path (planned, not built): hook once in `CGameObjectInstance__DoDraw` after the pose pass. Merge an actor's
