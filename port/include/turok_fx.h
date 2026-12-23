@@ -63,8 +63,10 @@ static inline int32_t turok_fx_f2i(float f)
 
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 /* What the water reflects: nothing, the sky plane (seam 2), the surroundings from baked maps laid over the sky, or the
- * scene itself through a mirrored camera (seam 2b, port/src/common/09_fxwater.inc). */
-enum { TURFX_WATER_OFF = 0, TURFX_WATER_SKY = 1, TURFX_WATER_BAKED = 2, TURFX_WATER_MIRROR = 3 };
+ * scene itself through a mirrored camera (seam 2b, port/src/common/09_fxwater.inc). The values are what turok.cfg stores:
+ * 2 has been the mirror since release 2.2.0. The menu and the presets go by cost (turok_fx_water_next). */
+enum { TURFX_WATER_OFF = 0, TURFX_WATER_SKY = 1, TURFX_WATER_MIRROR = 2, TURFX_WATER_BAKED = 3 };
+int turok_fx_water_next(void);
 extern int g_cfg_fx_water;     /* TURFX_WATER_* */
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
@@ -172,14 +174,14 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  * The reflection is a second draw of the water's surface, staged at the overlay point with TGFX_MF_WREFL and
  * TGFX_RM_FX_BLEND, which blends it over the water by a Fresnel weight and keeps the framebuffer's alpha.
  *
- * fx_water 3, the mirror. The water draw itself is plain; the overlay shows the mirror image: the static scenery drawn by a
+ * fx_water 2, the mirror. The water draw itself is plain; the overlay shows the mirror image: the static scenery drawn by a
  * camera mirrored at the water, at half the screen's size, sampled at the vertex's own screen point plus a ripple; where the
  * image is empty (alpha 0), or a pool has none, the sky plane.
  * turok_fx_mirror_begin picks the plane and the part of the view the water can cover, +-1 = the view corner `ur` (0 = no water to mirror for), the game stages the scenery between the two calls
  * (scene.c CScene__DrawMirrored), and the backend draws those records into the image (tgfx_mirror_on / _off mark them).
  * `clip` is the water plane in the mirrored clip space: what has dot(clip, position) < 0 lies under it and is cut.
  *
- * fx_water 2, the baked surroundings. The water draw carries the sky exactly as at fx_water 1; the overlay lays the surroundings
+ * fx_water 3, the baked surroundings. The water draw carries the sky exactly as at fx_water 1; the overlay lays the surroundings
  * over it, a map of all directions baked for the water's own grid cell (09_fxwater.inc, "the probes"), looked up where the
  * vertex's mirrored ray meets a box fitted to the walls around the cell. With F the Fresnel weight and k the map's alpha (0 =
  * sky) times the fade, colour = map - (1 - F) * sky and alpha = F * k: over the water's own F * sky that is

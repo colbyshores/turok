@@ -440,9 +440,9 @@ ground-pack-stage: $(if $(filter 1,$(TUROK_GROUNDPACK)),ground-pack)
 	@mkdir -p $(CIA_ROMFS)
 	@if [ "$(TUROK_GROUNDPACK)" = 1 ] && [ -s $(GROUND_PACK) ]; then cp -f $(GROUND_PACK) $(CIA_ROMFS)/grass_masks.pak; \
 	 else rm -f $(CIA_ROMFS)/grass_masks.pak; fi
-# the water reflection cubes (fx_water 2; tools/make_water_pack.sh): the PC renderer bakes every water cell of the ROM
+# the water reflection cubes (fx_water 3; tools/make_water_pack.sh): the PC renderer bakes every water cell of the ROM
 # this build bundles. Derived from the user's ROM like the N64 pack, so OFF by default (TUROK_WATERPACK=1 builds and
-# stages it; tools/build.sh release passes it on). Without it fx_water 2 reflects the sky, as 1 does.
+# stages it; tools/build.sh release passes it on). Without it fx_water 3 reflects the sky, as 1 does.
 # The 3DS only ever loads 64x64 faces, so the 3DS pack holds only those (about 11 MB for the whole game; the PC's
 # default 128 pack is about 45 MB): build_packs/water_cubes_3ds.pak (tools/build.sh stage 4) when it is current, else
 # build_packs/water_cubes.pak capped to 64 (tools/water_pack_cap.py: the same bytes the 3DS read from it), else a 64

@@ -1,5 +1,5 @@
 /* === 09_fxwater.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_water 2 (baked cubes) and 3 (the mirror): the water reflects the scene, and fx_water_warp: the water surface wobbles (turok_fx.h seam 2b).
+ * fx_water 2 (the mirror) and 3 (baked surroundings): the water reflects the scene, and fx_water_warp: the water surface wobbles (turok_fx.h seam 2b).
  *
  * WHAT IS WATER. A translucent flat world section (08_fx.inc's classifier) counts as water only over one of the
  * level's water POOLS: the collision regions flagged REGFLAG_HASWATER (sun.c turok_fx_game_water), joined across
@@ -893,7 +893,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
     s_fxw_cursor = 0;
     s_scene_copy_n = 0;
     s_fxw_frame++;
-    if (g_cfg_fx_water < TURFX_WATER_BAKED && !g_cfg_fx_water_warp) {
+    if (g_cfg_fx_water < TURFX_WATER_MIRROR && !g_cfg_fx_water_warp) {
         if (s_fxw_ngroup || s_fxw_nprobe) {          /* the toggles left: everything goes (cold) */
             fxw_groups_release();
             fxw_probes_release();
@@ -906,7 +906,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
 #if TUROK_DEV
     {   extern int g_cfg_debug;
         static unsigned frames;
-        if (g_cfg_debug && (g_cfg_fx_water >= TURFX_WATER_BAKED || g_cfg_fx_water_warp) && ++frames >= 120) {
+        if (g_cfg_debug && (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) && ++frames >= 120) {
             char b[220];
             snprintf(b, sizeof b, "[fxw] level=%d frames=%u staged=%u refused=%u rejected=%u pools=%d probes=%d groups=%d mirrored=%u built=%u tris=%u",
                      s_fxw_level, frames, s_fxw_staged, s_fxw_refused, s_fxw_rejected, s_fxw_npool, s_fxw_nprobe, s_fxw_ngroup, s_fxw_mirrored, s_fxw_built, s_fxw_tris);

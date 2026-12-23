@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""The water's baked reflection (fx_water 2, port/include/turok_fx.h seam 2b): the REAL 08_fx.inc + 09_fxwater.inc compiled on
+"""The water's baked reflection (fx_water 3, port/include/turok_fx.h seam 2b): the REAL 08_fx.inc + 09_fxwater.inc compiled on
 the host with stubbed neighbours, built as the 3DS build sees them (PLATFORM_3DS). Checks:
-  * without a pack fx_water 2 is fx_water 1: the sky in the water draw, no overlay
-  * the pack is read at fx_water 2 only, and given up when the setting leaves it
+  * without a pack fx_water 3 is fx_water 1: the sky in the water draw, no overlay
+  * the pack is read at fx_water 3 only, and given up when the setting leaves it
   * every group draws with its own probe's walls, map and capture point; a probe serves the smallest pool at its
     elevation that holds its capture point (a pool smaller than the grid cell keeps its map)
   * the cross-fade: over any water point the groups' weights sum to 1, change without a jump, and the draws, blended in
@@ -138,13 +138,13 @@ static void synth_probe(int k, float elev, const float cell[4], const float box[
 int main(int argc, char **argv) {
   const float x0[1] = { 0 }, z0[1] = { 0 };
   turok_fx_water_level(7);
-  /* ---- no pack: fx_water 2 is fx_water 1 ---- */
+  /* ---- no pack: fx_water 3 is fx_water 1 ---- */
   g_cfg_fx_water = TURFX_WATER_BAKED;
   frame(1, x0, z0, 1); turok_fx_stage_overlays();
   ok(s_fxw_npool == 1 && s_fxw_nprobe == 0 && s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER),
      "no pack: the sky in the water draw, no overlay (fx_water 1's picture)");
   turok_fx_end_frame(); reset();
-  /* ---- a pack written by tools/water_cube_bake.py's layout: read at fx_water 2 only ---- */
+  /* ---- a pack written by tools/water_cube_bake.py's layout: read at fx_water 3 only ---- */
   s_pack = argv[1]; g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1); turok_fx_end_frame();
   ok(s_opened == 0 && s_fxw_nprobe == 0 && s_maps == 0, "the mirror never opens the pack");
   g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_stage_overlays();

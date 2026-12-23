@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dettick_fx.sh BIN [WARP...] -- the graphics effects are render-only: the same program with every effect off and with every
 # effect on must keep one game state (tools/dettick_ab.sh's state hash, which includes the cart cache's order of use).
-# Pictures differ, as they should. WATER=2: with the baked cubes (water_cubes.pak beside BIN) instead of the mirror. Exit 0 and "dettick_fx: PASS" when every warp's hash is the same.
+# Pictures differ, as they should. WATER=3: with the baked surroundings (water_cubes.pak beside BIN) instead of the mirror. Exit 0 and "dettick_fx: PASS" when every warp's hash is the same.
 set -u
 cd "$(dirname "$0")/.."
 [ $# -ge 1 ] && [ -x "$1" ] || { sed -n 2,5p "$0"; exit 2; }
@@ -9,7 +9,7 @@ BIN=$(readlink -f "$1"); shift
 [ $# -gt 0 ] || set -- 0 750 1105 2000 2046 3490
 D=$(mktemp -d /tmp/dettick_fx.XXXXXX); trap 'rm -rf "$D"' EXIT
 printf 'hdtex 0\ndrawdist 2.0\n' > "$D/off.cfg"
-printf 'hdtex 0\ndrawdist 2.0\nfx_water %s\nfx_water_warp 1\nfx_glow 2\nfx_lights 1\nfx_rays 1\nfx_shadows 2\nfx_heat 3\nfx_ground 2\n' "${WATER:-3}" > "$D/on.cfg"
+printf 'hdtex 0\ndrawdist 2.0\nfx_water %s\nfx_water_warp 1\nfx_glow 2\nfx_lights 1\nfx_rays 1\nfx_shadows 2\nfx_heat 3\nfx_ground 2\n' "${WATER:-2}" > "$D/on.cfg"
 for c in off on; do
   printf '#!/bin/bash\nexport TUROK_FXGUARD=0 TUROK_CFG="%s"\nexec "%s" "$@"\n' "$D/$c.cfg" "$BIN" > "$D/$c"; chmod +x "$D/$c"
 done

@@ -3,7 +3,7 @@
 09_fxwater.inc compiled on the host with stubbed neighbours (the stage, the mesh API), built as the 3DS build sees
 them (PLATFORM_3DS). Checks:
   * off == absent: fx_water 0/1 without the warp stages no reflection draw, no scene copy and no mirror image
-  * fx_water 3: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
+  * fx_water 2: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
   * the mirror image: the nearest visible pool under the eye; the mirrored projection draws a point where the real
     one draws its mirror twin; the clip plane is the point's height over the cut, in game units; the projection is put back
   * the overlay lies just over the water with an ordinary depth test (a decal bias showed it through the banks)
@@ -31,7 +31,7 @@ pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
 glfx = (repo / "port/src/gl/09_fx.inc").read_text()
 # --- static: the gates and the backends ---
-ok("if (g_cfg_fx_water >= TURFX_WATER_BAKED || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
+ok("if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
    "the overlay point enters the reflection only under fx_water 2, 3 or the warp")
 ok(stage.count("if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(") == 2,
    "both mesh stage paths classify water only under fx_water / fx_water_warp")
@@ -189,10 +189,10 @@ int main(void) {
   g_cfg_fx_water = 1; frame(2, x2, z2, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 1: the sky in the water draw, no overlay");
   turok_fx_end_frame();
-  /* ---- fx_water 3 ---- */
-  g_cfg_fx_water = 3; reset();
+  /* ---- fx_water 2 ---- */
+  g_cfg_fx_water = TURFX_WATER_MIRROR; reset();
   frame(2, x2, z2, NULL);
-  ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 3: the water draw itself stays plain");
+  ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
   ok(s_fxw_npool == 1, "the level's water regions: one pool");
   camera(-0.5f, 1.0f);
   ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_mirror_stage == 1, "water in view under the eye: a mirror image at its height");
@@ -250,7 +250,7 @@ int main(void) {
   g_cfg_fx_water_warp = 2; turok_fx_sanitize();
   ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
   /* ---- a level reset: the section meshes die and come back under other handles ---- */
-  g_cfg_fx_water = 3; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
+  g_cfg_fx_water = TURFX_WATER_MIRROR; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
   { int g, k, n = 0; for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) { s_fxw_group[g].sec[k].mesh = 55; s_fxw_group[g].dirty[0] = s_fxw_group[g].dirty[1] = 0; }
     s_tess_tris = 0; frame(1, x1, z1, NULL); for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) n += s_fxw_group[g].sec[k].mesh == 1;
     turok_fx_stage_overlays(); ok(n >= 1 && s_tess_tris > 0, "after a level reset a section takes its new mesh and the grid is built again"); turok_fx_end_frame(); reset(); }

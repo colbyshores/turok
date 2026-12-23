@@ -241,6 +241,9 @@ int main(void) {
             || sl != g_cfg_fx_sunlight || gr != g_cfg_fx_grass) ok_rng = 0; } }
     ok(ok_rt, "every preset round-trips: apply -> the rows -> the same preset");
     ok(ok_rng, "every preset is inside the rows' ranges (sanitize leaves it alone)");
+    ok(TURFX_WATER_MIRROR == 2, "a saved fx_water 2 is the mirror, as in release 2.2.0");
+    { int w[5], k; g_cfg_fx_water = TURFX_WATER_OFF; for (k = 0; k < 5; k++) { w[k] = g_cfg_fx_water; turok_fx_sanitize(); g_cfg_fx_water = turok_fx_water_next(); }
+      ok(w[1] == TURFX_WATER_SKY && w[2] == TURFX_WATER_BAKED && w[3] == TURFX_WATER_MIRROR && w[4] == TURFX_WATER_OFF, "the menu steps off, sky, baked, mirror, off"); }
     turok_fx_preset_apply(TURFX_PRESET_OFF);
     ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_shadows && !g_cfg_fx_heat && !g_cfg_fx_sunlight && !g_cfg_fx_grass,
        "off = every effect 0");
@@ -249,11 +252,11 @@ int main(void) {
        && !g_cfg_fx_grass, "low = shadows 1 + heat 1 (stock sunlight, no grass)");
     turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
     ok(g_cfg_fx_water == TURFX_WATER_BAKED && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
-       && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + water 2, heat 2, sunlight 1, grass 1");
+       && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + baked water, heat 2, sunlight 1, grass 1");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
     ok(g_cfg_fx_water == TURFX_WATER_MIRROR && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 2 && g_cfg_fx_heat == 3
        && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2 && g_cfg_fx_water_warp == 1,
-       "high = every effect at its top level (water 3, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1, shaped shadows)");
+       "high = every effect at its top level (the water mirror, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1, shaped shadows)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);

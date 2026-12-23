@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""water_cube_bake.py -- build water_cubes.pak, the fx_water 2 reflection cubes, from the player's own ROM.
+"""water_cube_bake.py -- build water_cubes.pak, the fx_water 3 reflection cubes, from the player's own ROM.
 
 Run by tools/make_water_pack.sh (the build step; see README "Water reflections"). Everything comes out of the PC
 renderer the player built and the ROM the player owns; the pack is a build artifact, never committed or shipped.

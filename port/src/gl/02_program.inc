@@ -78,7 +78,7 @@ static GLuint build_program(void) {
          * the sky plane for the rest. Per vertex, as on the PICA. */
         "uniform vec4 u_fxwp, u_fxsun, u_fxwf;\n"
         "uniform vec3 u_fxpl;\n"
-        /* the baked map (fx_water 2): the walls, the capture point (w = 1: a map is bound), the fade at their height */
+        /* the baked map (fx_water 3): the walls, the capture point (w = 1: a map is bound), the fade at their height */
         "uniform vec4 u_fxbox, u_fxcap;\n"
         "uniform vec2 u_fxlid, u_fxclear;\n"
         "\n"

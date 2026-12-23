@@ -339,7 +339,7 @@ written there. A missing key takes the default below.
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
 | `hdtex` | `0` | `0` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
-| `fx_water` | `0` | `0` | 0 off, 1 sky, 2 baked, 3 live mirror | Water reflection ([details](#water-reflections)). GPU; 3 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). A 2 saved by a build that had only the mirror now means the baked one: pick **water live mirror** again. |
+| `fx_water` | `0` | `0` | 0 off, 1 sky, 2 live mirror, 3 baked | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
 | `fx_water_warp` | `0` | `0` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
 | `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces. CPU (and some GPU fill). |
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |

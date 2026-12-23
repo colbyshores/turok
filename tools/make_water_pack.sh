@@ -1,5 +1,5 @@
 #!/bin/bash
-# make_water_pack.sh — the build step for the water reflection cubes (fx_water 2; tools/build.sh stage 4, Makefile.3ds
+# make_water_pack.sh — the build step for the water reflection cubes (fx_water 3; tools/build.sh stage 4, Makefile.3ds
 # `water-pack`).
 #
 #   tools/make_water_pack.sh <baserom.us.v12.z64> <out/water_cubes.pak> [host-egl-binary]
@@ -7,7 +7,7 @@
 # The PC renderer bakes one cube per water cell of every level from the given ROM (tools/water_cube_bake.py, a few
 # minutes). The pack is derived from the user's ROM: a build artifact, never committed, never shipped. A missing
 # input — ROM, tex3ds, numpy/Pillow, the EGL libraries — is not an error: the step says so, removes any old pack and
-# exits 0, and fx_water 2 reflects the sky, as 1 does. A failure of the bake itself is an error.
+# exits 0, and fx_water 3 reflects the sky, as 1 does. A failure of the bake itself is an error.
 # WATERPACK_TOP=256 bakes larger faces for high PC resolutions (the 3DS always loads 64; the PC picks 64 / 128 / 256 by
 # its render height, capped by the pack). WATERPACK_LEVELS=7,10 bakes only those levels. The pack is kept until the
 # ROM changes or FORCE=1.
