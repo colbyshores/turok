@@ -197,7 +197,8 @@ static GLuint build_program(void) {
         "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
         "    v_fxk.y = (0.12 + 0.88 * q) * 0.85 * step(0.0, den);\n"
         "    vec4 c = u_fxproj * vec4(H, 1.0);\n"
-        "    v_fxa = vec4(dot(u_fxhc[0], c), dot(u_fxhc[1], c), 0.0, c.w);\n"
+        /* v_fxa.z, v_fxr.z: the group's weight and the sum of the weights drawn over it (turok_fx.h seam 2b) */
+        "    v_fxa = vec4(dot(u_fxhc[0], c), dot(u_fxhc[1], c), a_color.r, c.w);\n"
         "    vec2 n = c.xy / max(c.w, 1.0e-3);\n"
         "    v_fxk.x = clamp((1.0 - max(abs(n.x), abs(n.y))) * 5.0, 0.0, 1.0) * step(0.0, c.w);\n"
         "    v_fxc = (u_fxcap.w > 0.5) ? (H - u_fxcap.xyz) : R;\n"
@@ -208,7 +209,7 @@ static GLuint build_program(void) {
         "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) - 1.7 * u_fxwp.w);\n"
         /* the near field: the amplitude fades to zero by the radius (eye distance), so far water is not shifted */
         "    float kw = u_fxwp.x * clamp(u_fxwf.x - length(D) * u_fxwf.y, 0.0, 1.0);\n"
-        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, 0.0, p.w);\n"
+        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, a_color.g, p.w);\n"
         "    float gp = 0.35 * u_fxwp.w;\n"
         "    v_fxg = vec4(W.xz * 0.0041 + vec2(gp, 0.31 * gp), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * gp, gp));\n"
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"
@@ -380,9 +381,10 @@ static GLuint build_program(void) {
         /* the sky alone (fx_water 1 under the warp) is ADDED, as fx_water 1 adds it in the water draw; a scene
          * reflection is laid over by the Fresnel weight */
         "      vec3 o = (u_fxwp.y < 1.5) ? base + r * a : mix(base, r, a);\n"
-        "      fragColor = vec4(o + gl * vec3(1.0, 0.95, 0.8), 1.0);\n"
+        "      fragColor = vec4(o + gl * vec3(1.0, 0.95, 0.8), v_fxa.z / max(1.0 - v_fxr.z, 1.0e-4));\n"
         "    } else {\n"
-        "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), max(a, min(gl, 1.0)));\n"
+        "      a = max(a, min(gl, 1.0));\n"
+        "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), a * v_fxa.z / max(1.0 - a * v_fxr.z, 1.0e-4));\n"
         "    }\n"
         "    return;\n"
         "  }\n"

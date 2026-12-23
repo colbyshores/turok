@@ -182,7 +182,8 @@ int main(void) {
   g_cfg_fx_warp_r = 100;  /* radius 480: the cell at 1100 (1000 from the eye) is out */
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
-  ok(s_wrefl_draws == 2 && s_warp_draws == 1, "radius 480: the cell 1000 units away draws the coarse grid without the warp");
+  ok(s_wrefl_draws == 2 && s_fxw_group[0].near_ + s_fxw_group[1].near_ == 1, "radius 480: the cell 1000 units away draws the coarse grid");
+  ok(s_warp_draws == 2, "and still carries the warp flag (zero amplitude there): cells that share a band blend the same way");
   turok_fx_end_frame(); reset();
   {   /* the fade is continuous: amplitude(d) = clamp(R*k - d*k, 0, 1) as the shader computes it */
       const float R = 480.0f, k = 1.0f / (FXW_WARP_FADE * R); float d, prev = 1.0f, step = 0.0f;

@@ -66,7 +66,7 @@ PER_FRAME = {
     "turok_fx_preset_get": 1,
     # the water's reflection overlay / surface warp (common/09_fxwater.inc, c3d/12_fx.inc; seam 2b)
     "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
-    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_warp_radius": 1, "turok_fx_water_variant": 1, "c3d_fx_wrefl_stage": 1,
+    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_warp_radius": 1, "turok_fx_water_variant": 1, "c3d_fx_wrefl_stage": 1,
     "c3d_fx_wrefl_apply": 1, "c3d_fx_wrefl_ready": 1,
     # PICA side (c3d/12_fx.inc, the copy, the sun probe)
     "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
@@ -108,7 +108,7 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_inv_init",
         # the water reflection's per-level cube load and its tessellation (first sight of a water mesh)
         "fxw_pools_read", "fxw_probes_load", "fxw_probes_release", "fxw_level_update", "fxw_group_build",
-        "fxw_pool_proxy_build",
+        "fxw_probe_pools", "fxw_weights",
         "fxw_groups_release", "fxw_face_want", "tgfx_fx_cube_create", "tgfx_fx_cube_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",

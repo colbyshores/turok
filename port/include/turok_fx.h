@@ -141,7 +141,11 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  *   A  the scene copy (seam 6) at H's own screen position (screen-space planar reflection, dynamic)
  *   C  a cube map of the body baked at build time, looked up toward H from its capture point (static)
  *   CA C where A has no picture (off screen), A elsewhere
- * The sky plane (fx_water 1's term) is the fallback where a variant has nothing. */
+ * The sky plane (fx_water 1's term) is the fallback where a variant has nothing.
+ * Groups overlap in a band where their cubes cross-fade. The mesh's vertex colour carries the group's weight w (r) and
+ * the sum L of the weights drawn after it (g); with a = the reflection's alpha, a draw's alpha is a * w / (1 - a * L):
+ * over the whole sequence each reflection ends up with a * w and the water with 1 - a, whatever the number of groups.
+ * A warping draw replaces the pixel (a = 1): w / (1 - L). */
 enum { TURFX_WVAR_A = 1, TURFX_WVAR_C = 2, TURFX_WVAR_CA = 3 };
 #define TURFX_WVAR_SHIP TURFX_WVAR_CA
 int turok_fx_water_variant(void);   /* fx_water_var (a dev arm), or the shipped variant when it is 0 */
@@ -154,6 +158,7 @@ typedef struct {
                                  * glint gain, the second ripple phase */
     float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
     float wfade[4];             /* the warp's near field: amplitude x clamp((R - |eye - W|) * k), (R * k, k, R, 0) */
+    float strength;             /* the reflection's strength after the group's fog fade (the PICA's PRIM alpha) */
     int   var;                  /* TURFX_WVAR_* */
     int   cube;                 /* the backend cube handle (tgfx_fx_cube_create), 0 = none */
 } TurokFxWreflDraw;

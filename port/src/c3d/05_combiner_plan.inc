@@ -714,7 +714,8 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
  *   A           s0 rgb = TEX0 * PRIM                 s1 rgb = lerp(TEX1, PREV, PRIMARY.g) alpha = F * PRIM.a
  *   sky         s0 rgb = TEX0 * PRIM                                                      alpha = F * PRIM.a
  *   + warp      last: rgb = lerp(PREV, TEX2, PREV.a) (the sky alone: TEX2 + PREV * PREV.a, added as fx_water 1
- *               adds it); alpha = PREV.a + (1 - PREV.a) = 1 (the shifted copy replaces the water's pixel)
+ *               adds it); alpha = PRIMARY.b, the group's share (r4.z; 1 away from a neighbour: the shifted copy replaces the
+ *               water's pixel)
  * At most three stages. The GL twin is the native program's u_fxw == 2 branch. Blend: TGFX_RM_FX_BLEND. */
 static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, int r2, int o2,
                         int af, int a0, int p0, int a1, int p1, int a2, int p2)
@@ -751,10 +752,10 @@ static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
     if (warp) {
         if (!cube && !A)    /* the sky alone (fx_water 0/1 + warp): added over the shifted copy */
             c3d_tev_set(&p->st[n], GPU_MULTIPLY_ADD, GPU_PREVIOUS, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEXTURE2, C,
-                        GPU_ADD, GPU_PREVIOUS, Al, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, Al);
+                        GPU_REPLACE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_B, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
         else                /* a reflection laid over the shifted copy by F */
             c3d_tev_set(&p->st[n], GPU_INTERPOLATE, GPU_PREVIOUS, C, GPU_TEXTURE2, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA,
-                        GPU_ADD, GPU_PREVIOUS, Al, GPU_PREVIOUS, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, GPU_PREVIOUS, Al);
+                        GPU_REPLACE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_B, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
         p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
         n++;
     }

@@ -187,7 +187,8 @@ static void fx_gl_heat(const TGfxMaterial *m)
 }
 
 /* ============================ the scene reflection (seam 2b) ============================ */
-static GLuint s_fx_gl_cube[16];            /* the baked cubes (C), handle = index + 1 */
+#define FX_GL_CUBE_MAX 48                  /* as many as a level has probes (FXW_PROBE_MAX) */
+static GLuint s_fx_gl_cube[FX_GL_CUBE_MAX];   /* the baked cubes (C), handle = index + 1 */
 /* A cube from six ETC1A4 mip chains (the pack's PICA layout, n down to 8): decoded to RGBA8 per level, rows turned
  * back to GL's (the pack stores the face's t = 1 row first, the PICA's memory order). Cold (level load). */
 int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6])
@@ -196,8 +197,8 @@ int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6])
     GLint at = 0;
     uint32_t *rgba, *flip;
     if (!s_inited) tgfx_init();
-    for (i = 0; i < 16 && s_fx_gl_cube[i]; i++) {}
-    if (i == 16 || n < 8) return 0;
+    for (i = 0; i < FX_GL_CUBE_MAX && s_fx_gl_cube[i]; i++) {}
+    if (i == FX_GL_CUBE_MAX || n < 8) return 0;
     rgba = (uint32_t *) malloc((size_t) n * n * 4);
     flip = (uint32_t *) malloc((size_t) n * n * 4);
     if (!rgba || !flip) { free(rgba); free(flip); return 0; }
@@ -228,7 +229,7 @@ int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6])
 }
 void tgfx_fx_cube_release(int cube)
 {
-    if (cube < 1 || cube > 16 || !s_fx_gl_cube[cube - 1]) return;
+    if (cube < 1 || cube > FX_GL_CUBE_MAX || !s_fx_gl_cube[cube - 1]) return;
     glDeleteTextures(1, &s_fx_gl_cube[cube - 1]);
     s_fx_gl_cube[cube - 1] = 0;
 }
@@ -314,7 +315,7 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
     }
     fx_gl_copy_rows(c);
     if (var == TURFX_WVAR_A || var == TURFX_WVAR_CA) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
-    if (e->cube >= 1 && e->cube <= 16 && s_fx_gl_cube[e->cube - 1]) {
+    if (e->cube >= 1 && e->cube <= FX_GL_CUBE_MAX && s_fx_gl_cube[e->cube - 1]) {
         glActiveTexture(GL_TEXTURE0 + FX_GL_CUBE_UNIT);
         glBindTexture(GL_TEXTURE_CUBE_MAP, s_fx_gl_cube[e->cube - 1]);
     }
@@ -329,7 +330,7 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
     if (s_u_fxbox >= 0) glUniform4fv(s_u_fxbox, 1, e->box);
     if (s_u_fxpl >= 0) glUniform4fv(s_u_fxpl, 1, e->plane);
     {   float cap[4]; memcpy(cap, e->cap, sizeof cap);
-        if (!(e->cube >= 1 && e->cube <= 16 && s_fx_gl_cube[e->cube - 1])) cap[3] = 0.0f;
+        if (!(e->cube >= 1 && e->cube <= FX_GL_CUBE_MAX && s_fx_gl_cube[e->cube - 1])) cap[3] = 0.0f;
         if (s_u_fxcap >= 0) glUniform4fv(s_u_fxcap, 1, cap); }
     if (s_u_fxhc >= 0) glUniform4fv(s_u_fxhc, 2, c);
     if (s_u_fxtex >= 0) glUniform1i(s_u_fxtex, FX_GL_SKY_UNIT);

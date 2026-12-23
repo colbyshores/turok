@@ -470,7 +470,8 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     e->fx[7][0] = w->warp[0] * vh * (1.0f / 256.0f);   /* s runs along the panel's 240 lines: A * 400 / w pixels */
     e->fx[7][1] = w->warp[0] * vh * (1.0f / 512.0f);   /* t along its 400 columns: the same pixels */
     e->fx[7][2] = w->warp[3];
-    e->fx[8][0] = w->wfade[0]; e->fx[8][1] = w->wfade[1];
+    e->fx[7][3] = warp ? 0.0f : 1.0f;              /* the cross-fade: r4.x carries it, or (the warp) r4.z */
+    e->fx[8][0] = w->wfade[0]; e->fx[8][1] = w->wfade[1]; e->fx[8][3] = w->strength;
     e->u1 = sky;
     if (cube) {
         if (w->cube < 1 || w->cube > C3D_FX_CUBE_MAX || !s_fx_cube_used[w->cube - 1]) return -1;   /* the plan expects a cube */

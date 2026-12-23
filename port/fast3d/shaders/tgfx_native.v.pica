@@ -95,8 +95,8 @@
                     ; fx[0] (eye.xyz, sky height)  [1] the sky affine (as, at, bs, bt) in object xz  [2] the proxy box
                     ; (x0, z0, x1, z1)  [3] (water y, box top, ripple amplitude, ripple phase)  [4] (the cube's capture
                     ; point xyz, 1 = unit 0 is the cube / 0 = the sky)  [5] [6] the scene copy's s*w and t*w rows on a
-                    ; clip position  [7] (warp amplitude s, t (copy units * w), warp phase, 0)  [8] (the warp's near
-                    ; field R*k, k, 1 = unit 1 is the copy at H (A) / 0 = the sky, 0)
+                    ; clip position  [7] (warp amplitude s, t (copy units * w), warp phase, 1 = no warp)  [8] (the
+                    ; warp's near field R*k, k, 1 = unit 1 is the copy at H (A) / 0 = the sky, the strength k)
 
 ; ---------------- constants ----------------
 .constf inv255(0.003921569, 0.003921569, 0.003921569, 0.003921569) ; 1/255: u8 attr -> 0..1
@@ -481,6 +481,23 @@
 			min r13.xy, fxcl.zw, r13.xy
 			mov r5.zw, r13.xxxy                  ; unit 2 (texcoord2 = outtc1.zw): the warp's copy texcoord
 			mov r7, r5                           ; canonical tc1: A's coords xy + the warp zw
+			; the cross-fade between two probes' groups (turok_fx.h seam 2b): w = the vertex colour's r, L = its g.
+			; r4.z = w / (1 - L), the warp's alpha; r4.x = F * w / (1 - k*F*L) without the warp (fx[7].w = 1), else F
+			mul r12.xy, inv255.xy, incn.xy
+			add r13.x, onevec.x, -r12.y
+			max r13.x, fxr.y, r13.x
+			rcp r13.x, r13.x
+			mul r4.z, r12.x, r13.x
+			mul r13.y, fx[8].w, r4.x
+			mul r13.y, r13.y, r12.y
+			add r13.y, onevec.y, -r13.y
+			max r13.y, fxr.y, r13.y
+			rcp r13.y, r13.y
+			mul r13.y, r13.y, r12.x
+			mul r13.y, r13.y, r4.x
+			add r13.y, r13.y, -r4.x
+			mul r13.y, fx[7].w, r13.y
+			add r4.x, r4.x, r13.y
 		.else
 		; The water reflection: the world point W, the eye ray D = W - eye mirrored at the water and run
 		; to the sky plane (hit = W + D*t, t = (H - W.y) / (eye.y - W.y)), the sky texcoord there, and a

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""The water look-down pinch fix (port/src/common/09_fxwater.inc): the REAL 08_fx.inc + 09_fxwater.inc compiled on
-the host with stubbed neighbours, built as the 3DS build sees them (PLATFORM_3DS). Checks the two fixes:
-  * the unified pool proxy: every group of one pool draws with the same proxy box, the same top, the same cube and
-    the same capture point (per-probe boxes, tops and captures pinched the reflection at the cell boundaries);
-    fxw_pool_proxy_build unions the pool's probes, takes the highest top and the cube of the probe nearest the
-    pool's centre, skips probes of another elevation, and keeps the old fallback for a pool no probe serves
-  * the fine grid near the eye with the warp OFF: the near test runs whatever fx_water_warp says, the warp flag and
-    the warp's scene copy stay gated on the warp, and a pure-C near cell stages no copy
-Plus static checks: the stage reads the proxy (no per-probe box/cap left), the cold build is listed in the ARM census.
-Exit 0 and "test_fx_water: PASS" when clean."""
+"""The water reflection's probes (port/src/common/09_fxwater.inc): the REAL 08_fx.inc + 09_fxwater.inc compiled on the
+host with stubbed neighbours, built as the 3DS build sees them (PLATFORM_3DS). One cube for a whole pool bent the
+reflection inward at an angle (median 69 of 400 px off a true mirror; a cell's own probe: 4). Checks:
+  * every group draws with its own probe's box, top, cube and capture point; a probe serves the smallest pool at its
+    elevation that holds its capture point (a pool smaller than the grid cell keeps its cube); a pool without probes
+    keeps the fitted box
+  * the cross-fade: over any water point the groups' weights sum to 1, change without a jump, and the draws, blended in
+    their order with alpha = a*w / (1 - a*L), leave each reflection a*w and the water 1 - a
+  * groups that share a band warp together, and draw in probe order
+  * the fine grid near the eye with the warp OFF; the warp flag and its scene copy stay gated on the warp
+Plus static checks on the two backends and the ARM census. Exit 0 and "test_fx_water: PASS" when clean."""
 import os, re, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -22,13 +23,22 @@ def ok(c, what):
 fx = repo / "port/src/common/08_fx.inc"
 wr = repo / "port/src/common/09_fxwater.inc"
 wrt = wr.read_text()
-# --- static: the stage draws from the pool proxy, not from the group's own probe ---
-ok(wrt.count("s_fxw_pproxy[G->pool]") == 3, "stage: the cube test (x2) and the draw read the pool's unified proxy")
-ok("s_fxw_probe[G->probe]" not in wrt, "stage: no per-probe box/top/cube/cap left in the draw path")
-ok("fxw_pool_proxy_build" in (repo / "tools/check_fx_arm_ops.sh").read_text(),
-   "the ARM census lists fxw_pool_proxy_build (cold)")
-ok("if (warp && nf) m.key.flags |= TGFX_MF_WR_WARP;" in wrt and "e->warp[0] = (warp && nf)" in wrt,
-   "the warp flag and amplitude stay gated on fx_water_warp even when the fine grid is drawn")
+pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
+gl = (repo / "port/src/gl/02_program.inc").read_text()
+c3d = (repo / "port/src/c3d/12_fx.inc").read_text()
+plan = (repo / "port/src/c3d/05_combiner_plan.inc").read_text()
+# --- static ---
+ok("fxw_probe_pools" in (repo / "tools/check_fx_arm_ops.sh").read_text(), "the ARM census lists fxw_probe_pools (cold)")
+ok("if (warps) m.key.flags |= TGFX_MF_WR_WARP;" in wrt and "e->warp[0] = warps ?" in wrt,
+   "the warp flag and amplitude follow the pool's warp (fx_water_warp and a cell in reach)")
+ok("e->fx[7][3] = warp ? 0.0f : 1.0f;" in c3d and "e->fx[8][3] = w->strength;" in c3d and "mul r12.xy, inv255.xy, incn.xy" in pica,
+   "PICA: the vertex weight, the strength and the no-warp switch reach the shader")
+ok(plan.count("GPU_REPLACE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_B, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);") == 2,
+   "PICA: a warping draw's alpha is the group's share (r4.z), not 1")
+ok("a * v_fxa.z / max(1.0 - a * v_fxr.z, 1.0e-4)" in gl and "v_fxa.z / max(1.0 - v_fxr.z, 1.0e-4)" in gl,
+   "GL: the same two alphas")
+ok(re.search(r"#define FX_GL_CUBE_MAX 48\b", (repo / "port/src/gl/09_fx.inc").read_text()) and "#define FXW_PROBE_MAX 48" in wrt
+   and "#define C3D_FX_CUBE_MAX 48" in c3d, "both backends hold a cube for every probe a level can have")
 
 prog = r'''
 #define PLATFORM_3DS 1
@@ -99,9 +109,9 @@ int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t
   if (m == 2) { *v = src2_v; *nv = 4; *i = src_i; *ni = 6; return 1; }
   return 0; }
 uint64_t tgfx_mesh_hash(TGfxMesh m) { return m == 1 ? 0x1234 : (m == 2 ? 0x2345 : 0); }
-static int s_tess_tris;
+static int s_tess_tris, s_nzero;
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hsh) {
-  (void)v;(void)nv;(void)idx;(void)hsh; s_tess_tris = ni / 3; return 100 + (int) (hsh & 0xFF); }
+  int i; (void)idx;(void)hsh; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return 100 + (int) (hsh & 0xFF); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; }
 int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]) { (void)n;(void)levels;(void)chain; return 1; }
 void tgfx_fx_cube_release(int c) { (void) c; }
@@ -135,41 +145,55 @@ int main(void) {
   g_cfg_fx_water = 2; g_cfg_fx_water_warp = 0; g_cfg_fx_water_var = 0;
   frame(1, x0, z0, 1); turok_fx_stage_overlays();
   ok(s_fxw_npool == 1 && s_fxw_nprobe == 0 && s_fxw_pack_missing, "one pool, no pack: the level update ran");
-  ok(s_fxw_pproxy[0].cube == 0 && s_fxw_pproxy[0].box[0] == -2000.0f && s_fxw_pproxy[0].box[2] == 3000.0f
-     && s_fxw_pproxy[0].top == 1600.0f, "no probe: the proxy is the pool's box with the fitted top (the old fallback)");
+  ok(s_fxw_ngroup == 1 && s_fxw_group[0].probe == -1 && s_fxw_draw[0].cube == 0 && s_fxw_draw[0].box[0] == -2000.0f
+     && s_fxw_draw[0].box[2] == 3000.0f && s_fxw_draw[0].plane[1] == 1600.0f, "no probe: the pool's box with the fitted top, no cube");
   turok_fx_end_frame(); reset();
-  /* ---- fxw_pool_proxy_build: union, highest top, the cube nearest the pool's centre, elevation respected ---- */
-  {   const float c0[4] = { -512, -512, 512, 512 },   b0[4] = { -600, -600, 600, 600 },   cp0[3] = { 10, 40, -10 };
-      const float c1[4] = { 512, -512, 1536, 512 },   b1[4] = { 400, -700, 1700, 700 },   cp1[3] = { 900, 40, 800 };
-      const float c2[4] = { 0, 0, 100, 100 },         b2[4] = { -9999, -9999, 9999, 9999 }, cp2[3] = { 0, 0, 0 };
+  /* ---- which pool a probe serves ---- */
+  {   const float c0[4] = { 0, 0, 1024, 1024 },       b0[4] = { -100, -100, 1100, 1100 },  cp0[3] = { 500, 40, 500 };
+      const float c1[4] = { 1024, 0, 2048, 1024 },    b1[4] = { 900, -50, 2100, 1050 },    cp1[3] = { 1500, 40, 400 };
+      const float c2[4] = { 0, 0, 1024, 1024 },       b2[4] = { -9999, -9999, 9999, 9999 }, cp2[3] = { 20, 140, 20 };
+      const FxwPool small = { 100.0f, { 10.0f, 10.0f, 60.0f, 60.0f } }, big = { 100.0f, { -900.0f, -900.0f, 900.0f, 900.0f } };
       synth_probe(0, 0.0f, c0, b0, 300.0f, cp0, 7);
-      synth_probe(1, 0.0f, c1, b1, 500.0f, cp1, 9);          /* its capture sits nearer the pool centre (500,500) */
-      synth_probe(2, 100.0f, c2, b2, 9999.0f, cp2, 11);      /* another elevation: never serves this pool */
-      s_fxw_nprobe = 3;
-      fxw_pool_proxy_build();
-      ok(s_fxw_pproxy[0].box[0] == -600.0f && s_fxw_pproxy[0].box[1] == -700.0f
-         && s_fxw_pproxy[0].box[2] == 1700.0f && s_fxw_pproxy[0].box[3] == 700.0f,
-         "the proxy box is the union of the pool's probes (the other elevation's box excluded)");
-      ok(s_fxw_pproxy[0].top == 500.0f, "the proxy top is the highest of the pool's probes");
-      ok(s_fxw_pproxy[0].cube == 9 && s_fxw_pproxy[0].cap[0] == 900.0f && s_fxw_pproxy[0].cap[2] == 800.0f,
-         "one shared capture: the cube of the probe nearest the pool's centre");
-  }
-  /* ---- every group of the pool draws with the same proxy (the pinch is gone at the cell boundary) ---- */
+      synth_probe(1, 0.0f, c1, b1, 500.0f, cp1, 9);
+      synth_probe(2, 100.0f, c2, b2, 9999.0f, cp2, 11);
+      s_fxw_pool[1] = big; s_fxw_pool[2] = small; s_fxw_npool = 3; s_fxw_nprobe = 3;
+      fxw_probe_pools();
+      ok(s_fxw_probe[0].pool == 0 && s_fxw_probe[1].pool == 0, "a probe serves the pool at its elevation that holds its capture point");
+      ok(s_fxw_probe[2].pool == 2, "a pool far smaller than the grid cell keeps its probe (the smallest pool that holds the capture)");
+      fxw_groups_release(); }
+  /* ---- the weights: a partition of unity without a jump; the blended result ---- */
+  {   int x, bad_sum = 0, bad_jump = 0, bad_mix = 0; float pw[2] = { -1, -1 };
+      for (x = -300; x <= 2300; x += 2) {
+        float w[2], l[2], bg = 1.0f, c[2] = { 0, 0 }; const float a = 0.85f; int i, q;
+        for (i = 0; i < 2; i++) fxw_weights(0, i, (float) x, 500.0f, &w[i], &l[i]);
+        if (fabsf(w[0] + w[1] - 1.0f) > 1.0e-5f || l[1] != 0.0f || fabsf(l[0] - w[1]) > 1.0e-6f) bad_sum++;
+        for (i = 0; i < 2; i++) { if (pw[i] >= 0 && fabsf(w[i] - pw[i]) > 0.05f) bad_jump++; pw[i] = w[i]; }
+        for (i = 0; i < 2; i++) { const float al = a * w[i] / (1.0f - a * l[i]); bg *= 1 - al; for (q = 0; q < 2; q++) c[q] *= 1 - al; c[i] += al; }
+        if (fabsf(bg - (1 - a)) > 1.0e-4f || fabsf(c[0] - a * w[0]) > 1.0e-4f || fabsf(c[1] - a * w[1]) > 1.0e-4f) bad_mix++; }
+      ok(!bad_sum, "across two cells and past the pool's last one: the weights sum to 1");
+      ok(!bad_jump, "the weights change without a jump (no edge between two captures)");
+      ok(!bad_mix, "drawn in order, each reflection keeps a*w and the water 1 - a (no lighter or darker band)");
+      {   float w, l; fxw_weights(0, 0, 500.0f, 500.0f, &w, &l); ok(w == 1.0f && l == 0.0f, "away from the border a cell has all the weight"); } }
+  /* ---- every group draws with its own probe ---- */
   g_cfg_fx_water_var = TURFX_WVAR_C;
-  frame(2, xcell, zcell, 1); turok_fx_stage_overlays();
-  ok(s_fxw_ngroup == 2 && s_fxw_draw_n == 2 && s_bad_draw == 0, "two cells of one pool: two group draws");
-  ok(s_fxw_draw[0].plane[1] == s_fxw_draw[1].plane[1] && memcmp(s_fxw_draw[0].box, s_fxw_draw[1].box, sizeof s_fxw_draw[0].box) == 0,
-     "both groups ray-cast the SAME proxy box and top (continuous H across the boundary)");
-  ok(s_fxw_draw[0].cube == 9 && s_fxw_draw[0].cube == s_fxw_draw[1].cube
-     && memcmp(s_fxw_draw[0].cap, s_fxw_draw[1].cap, sizeof s_fxw_draw[0].cap) == 0 && s_fxw_draw[1].cap[3] == 1.0f,
-     "both groups sample the SAME cube from the SAME capture point (pure C has no seam)");
+  {   const float xa[3] = { 1500, 850, 100 }, za[3] = { 100, 100, 100 };     /* cell 1, the border, cell 0 */
+      int i;
+      for (i = 0; i < 4; i++) { reset(); frame(3, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
+      ok(s_fxw_ngroup == 2 && s_fxw_draw_n == 2 && s_bad_draw == 0, "water over two cells and their border: two group draws");
+      ok(s_fxw_draw[0].cube == 7 && s_fxw_draw[1].cube == 9, "drawn in probe order whatever order the sections came in, each with its own cube");
+      ok(s_fxw_draw[0].cap[0] == 500.0f && s_fxw_draw[1].cap[0] == 1500.0f && s_fxw_draw[0].plane[1] == 300.0f && s_fxw_draw[1].plane[1] == 500.0f
+         && memcmp(s_fxw_draw[0].box, s_fxw_probe[0].box, 16) == 0 && memcmp(s_fxw_draw[1].box, s_fxw_probe[1].box, 16) == 0,
+         "each group: its own probe's capture point, box and top");
+      ok(s_fxw_group[0].nsec + s_fxw_group[1].nsec == 4, "the border section is in both groups, the others in one");
+      ok(s_nzero == 0, "no vertex carries more than a full weight"); }
   ok(s_copies == 0, "pure C near, warp off: no scene copy staged");
   turok_fx_end_frame(); reset();
   g_cfg_fx_water_var = TURFX_WVAR_CA;
   frame(2, xcell, zcell, 1); turok_fx_stage_overlays();
-  ok(s_copies == 1 && s_a_draws == 2, "C+A still stages the one shared copy");
+  ok(s_copies == 1 && s_a_draws == s_wrefl_draws && s_a_draws == 2, "C+A still stages the one shared copy");
   turok_fx_end_frame(); reset();
   /* ---- the fine grid near the eye with the warp OFF (mesh 2: coarse n = 4, fine n = 6) ---- */
+  s_fxw_nprobe = 0; fxw_groups_release();                    /* a pool without probes: one group per grid cell */
   s_eye[0] = 2100; s_eye[2] = 2100;                          /* a fresh pair of cells around the new eye */
   {   const float xn[1] = { 2100 }, zn[1] = { 2100 }, xf[1] = { -1500 }, zf[1] = { -1500 };
       frame(1, xn, zn, 2); turok_fx_stage_overlays();
