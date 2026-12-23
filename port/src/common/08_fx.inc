@@ -130,7 +130,7 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
     const TurokFxFrame *f = &g_turok_fx;
     /* A black sky (an indoor level's) is one point of the texture: far water turns the sky plane's uv by whole repeats from
      * pixel to pixel, and on the PICA such a lookup costs ten times the rest of the pixel, whatever the texture's size. */
-    const float k = f->sky_tint[0] + f->sky_tint[1] + f->sky_tint[2] > 0.0f ? f->sky_k : 0.0f;
+    const float k = TURFX_LT(0.0f, f->sky_tint[0] + f->sky_tint[1] + f->sky_tint[2]) ? f->sky_k : 0.0f;
     float as = k * f->sky_ts * pad_s, at = k * f->sky_tt * pad_t;
     float bs = (f->sky_scroll[0] - 0.5f * f->eye[0]) * as;
     float bt = (f->sky_scroll[1] - 0.5f * f->eye[2]) * at;
