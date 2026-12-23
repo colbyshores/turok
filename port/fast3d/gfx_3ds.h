@@ -19,6 +19,8 @@ extern struct GfxWindowManagerAPI gfx_3ds;
 // by the renderer's per-eye replay. eye 0 = top-left, 1 = top-right (stereo).
 void *gfx3dsTopTarget(int eye);     // C3D_RenderTarget*
 void *gfx3dsBottomTarget(void);     // C3D_RenderTarget*
+// The top targets' width over the panel's 240 lines: 2 with 2x antialiasing (turok.cfg `antialias`), else 1.
+int gfx3dsTopScale(void);
 
 // 3D-slider amount, clamped to [0,1] (Mandarine returns garbage so clamp).
 float gfx3dsStereoLevel(void);

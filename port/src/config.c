@@ -176,6 +176,8 @@ int   g_cfg_fog          = 1;        /* fog master. 1 = on (stock haze); 0 = off
  * HUD stays 4:3-centred. */
 float g_turok_aspect     = 1.3333f;  /* 4:3 until the first frame publishes it. */
 int   g_cfg_widescreen   = 1;        /* 1 = Hor+ widescreen (project at the output aspect); 0 = stock 4:3. */
+int   g_cfg_antialias    = 0;        /* 3DS: 2x antialiasing (gfx_3ds.c topTargetsMake); GPU time only. The
+                                      * default is per console (cfg_console_defaults). */
 int   g_cfg_perf_readout = 0;        /* frame stats (OPTIONS > DISPLAY): 0 off, 1 the corner readout, 2 the readout
                                       * and a line every 5 s to perf.log (turok_gfx.c, turok_perfstats.h). */
 int   g_cfg_hdtex        = 0;        /* 1 = HD texture pack (hd_textures.pak) when installed; 0 = N64 textures. */
@@ -533,6 +535,7 @@ static const CfgKey s_keys[] = {
     { "model_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_model_lod_max, 0, 32 },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
+    { "antialias",         CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_antialias },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off; the 3DS defaults are in cfg_console_defaults */
     { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 3 },   /* TURFX_WATER_*: 0 off, 1 sky, 2 mirror, 3 baked */
@@ -766,7 +769,7 @@ static void cfg_parse_file(const char *path, int is_dev)
  * rejected (non-finite) value leaves this default in place. The first-boot save in turok_main.c then writes
  * these values to the new turok.cfg. Owner decision 2026-12-23: the best look each console can carry, with the
  * 30 fps cap. New 3DS: everything at its top level, 4x. Old 3DS: the same at 2x, with the baked water reflection,
- * round shadows and no ground detail. The HD texture size (512 / 256) follows the console by itself. PC keeps the static
+ * round shadows, no ground detail and no antialiasing. The HD texture size (512 / 256) follows the console by itself. PC keeps the static
  * initialisers (1x, uncapped, effects off). */
 static void cfg_console_defaults(void)
 {
@@ -774,6 +777,7 @@ static void cfg_console_defaults(void)
     const int n3ds = cfg_is_new3ds();
     g_cfg_drawdist      = n3ds ? 4.0f : 2.0f;           /* each console's turok_drawdist_max() */
     g_cfg_framecap30    = 1;
+    g_cfg_antialias     = n3ds;                         /* +5 to 7 ms of GPU time on an Old 3DS: frames lost */
     g_cfg_hdtex         = 1;
     g_cfg_new_models    = 1;
     g_cfg_fx_water      = n3ds ? TURFX_WATER_MIRROR : TURFX_WATER_BAKED;

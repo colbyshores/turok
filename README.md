@@ -336,6 +336,7 @@ written there. A missing key takes the default below.
 |---|---|---|---|---|
 | `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 3, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). On 3DS only scenery; gameplay distance stays stock. |
 | `framecap30` | `0` | `1` | 0/1 | Present at most every second refresh (30 fps). Steadier frame pacing; game logic is 30 Hz either way. |
+| `antialias` | - | Old `0`, New `1` | 0/1 | 2x antialiasing (options > display). The GPU fills twice the samples (5 to 7 ms a frame on an Old 3DS, with the 3D on); no CPU time. |
 | `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner; 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |
 | `fog` | `1` | `1` | 0/1 | The stock distance haze. |
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |

@@ -223,6 +223,8 @@ static char	text_stswap_off[]   = {"invert 3d off"};	// stereo_swap 0 (default):
 static char	text_stswap_on[]    = {"invert 3d on"};		// stereo_swap 1: the OLD inverted/pseudoscopic sign (escape hatch; 0 is the HW-confirmed fix)
 static char	text_botlight_off[] = {"bottom light off"};	// bottom_backlight 0 (default = off, saves battery)
 static char	text_botlight_on[]  = {"bottom light on"};	// bottom_backlight 1: keep the bottom screen lit
+static char	text_aa_off[]       = {"2x antialiasing off"};
+static char	text_aa_on[]        = {"2x antialiasing on"};
 static char	text_str_low[]      = {"3d depth low"};		// stereo_strength named levels (avoid the font '.' gap)
 static char	text_str_med[]      = {"3d depth med"};
 static char	text_str_high[]     = {"3d depth high"};
@@ -234,14 +236,15 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_STRENGTH	(1)
 #define DISPLAY_ROW_BOTLIGHT	(2)
 #define DISPLAY_ROW_FPSCAP		(3)
-#define DISPLAY_ROW_HDTEX		(4)
-#define DISPLAY_ROW_MODELS		(5)		/* original / new models */
-#define DISPLAY_ROW_PERF		(6)		/* frame stats off / on / log */
-#define DISPLAY_ROW_EFFECTS		(7)		/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_BACK		(8)
-#define DISPLAY_ROWS			(9)
+#define DISPLAY_ROW_AA			(4)		/* 2x antialiasing */
+#define DISPLAY_ROW_HDTEX		(5)
+#define DISPLAY_ROW_MODELS		(6)		/* original / new models */
+#define DISPLAY_ROW_PERF		(7)		/* frame stats off / on / log */
+#define DISPLAY_ROW_EFFECTS		(8)		/* -> the EFFECTS submenu (graphics effects) */
+#define DISPLAY_ROW_BACK		(9)
+#define DISPLAY_ROWS			(10)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(164)		/* 12 top + 9 rows x 16 + 8 bottom */
+#define DISPLAY_HEIGHT			(180)		/* 12 top + 10 rows x 16 + 8 bottom */
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -1041,7 +1044,7 @@ static INT32 options_display_update(COptions *pThis)
 
 		if (!back && CTControl__IsUseMenu(pCTControl))
 		{
-			extern int g_cfg_stereo_swap, g_cfg_bottom_backlight, g_cfg_framecap30 ;
+			extern int g_cfg_stereo_swap, g_cfg_bottom_backlight, g_cfg_framecap30, g_cfg_antialias ;
 			extern float g_cfg_stereo_strength ;
 			extern void turok3dsRefreshStereo(void) ;
 			extern void turok3dsRefreshBottomBacklight(void) ;
@@ -1056,6 +1059,8 @@ static INT32 options_display_update(COptions *pThis)
 					g_cfg_bottom_backlight ^= 1 ; turok3dsRefreshBottomBacklight() ; break ;
 				case DISPLAY_ROW_FPSCAP:
 					g_cfg_framecap30 ^= 1 ; break ;
+				case DISPLAY_ROW_AA:
+					g_cfg_antialias ^= 1 ; break ;	/* the next frame's targets (gfx_3ds.c) */
 				case DISPLAY_ROW_HDTEX:
 					options_hdtex_toggle() ; break ;
 				case DISPLAY_ROW_MODELS:
@@ -1085,7 +1090,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 {
 	int   i, y ;
 	char *line ;
-	extern int g_cfg_stereo_swap, g_cfg_bottom_backlight, g_cfg_framecap30 ;
+	extern int g_cfg_stereo_swap, g_cfg_bottom_backlight, g_cfg_framecap30, g_cfg_antialias ;
 	static char *str_lbl[4] = { text_str_low, text_str_med, text_str_high, text_str_max } ;
 
 	if (pThis->m_Alpha == 0)
@@ -1114,6 +1119,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_STRENGTH: line = str_lbl[display_strength_index()] ; break ;
 			case DISPLAY_ROW_BOTLIGHT: line = g_cfg_bottom_backlight ? text_botlight_on : text_botlight_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
+			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
 			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
 			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
 			case DISPLAY_ROW_PERF:     line = options_perf_label() ; break ;

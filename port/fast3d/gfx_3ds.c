@@ -20,13 +20,14 @@
 #include "gfx_3ds.h"
 #include "turok_dev.h"
 
-#define DISPLAY_TRANSFER_FLAGS \
+#define DISPLAY_TRANSFER_FLAGS(scaling) \
     (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | \
      GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | \
-     GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
+     GX_TRANSFER_SCALING(scaling))
 
 static C3D_RenderTarget *sTopLeft  = NULL;
 static C3D_RenderTarget *sTopRight = NULL;
+static int sTopScale = 1;
 static C3D_RenderTarget *sBottom   = NULL;
 
 static bool  sStereoActive = false;
@@ -76,6 +77,9 @@ static void lcd_apt_hook(APT_HookType hook, void *param) {
 void *gfx3dsTopTarget(int eye) {
     return eye == 0 ? sTopLeft : sTopRight;
 }
+int gfx3dsTopScale(void) {
+    return sTopScale;
+}
 void *gfx3dsBottomTarget(void) {
     return sBottom;
 }
@@ -87,6 +91,41 @@ int gfx3dsStereoActive(void) {
 }
 
 // ---------------------------------------------------------------------------
+
+// The eyes' targets: 240 x 400 (portrait; the vertex program turns the picture). 2x ANTIALIASING, as in ../t2k and
+// ../mdk-sdl: they are twice as wide, and the display transfer that brings a finished eye to the screen averages each
+// pair of samples into one pixel (SCALE_X). That axis is the panel's 240 lines. The CPU does nothing for it; the GPU
+// fills twice the samples. VRAM: 768 KB per eye for colour and as much for depth. Not inside a citro3d frame.
+static bool topTargetsMake(int scale) {
+    const u32 flags = DISPLAY_TRANSFER_FLAGS(scale > 1 ? GX_TRANSFER_SCALE_X : GX_TRANSFER_SCALE_NO);
+    sTopLeft  = C3D_RenderTargetCreate(240 * scale, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    sTopRight = C3D_RenderTargetCreate(240 * scale, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (scale > 1 && (!sTopLeft || !sTopRight)) {
+        if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);
+        if (sTopRight) C3D_RenderTargetDelete(sTopRight);
+        sTopLeft = sTopRight = NULL;
+        return false;
+    }
+    sTopScale = scale;
+    if (sTopLeft)  C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP, GFX_LEFT,  flags);
+    if (sTopRight) C3D_RenderTargetSetOutput(sTopRight, GFX_TOP, GFX_RIGHT, flags);
+    plat3dsLogv("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
+    return true;
+}
+static bool sTopWants2x;             // the setting the targets were last made for
+static void topTargetsFollowSetting(void) {
+    extern int g_cfg_antialias;
+    extern int gfx_citro3d_in_frame(void);
+    extern void gfx_citro3d_top_targets_lost(void);
+    const bool want = g_cfg_antialias != 0;
+    if (want == sTopWants2x || gfx_citro3d_in_frame()) return;
+    sTopWants2x = want;
+    if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);     // waits for the GPU
+    if (sTopRight) C3D_RenderTargetDelete(sTopRight);
+    sTopLeft = sTopRight = NULL;
+    gfx_citro3d_top_targets_lost();
+    if (!topTargetsMake(want ? 2 : 1)) topTargetsMake(1);
+}
 
 static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
     (void)settings;
@@ -136,10 +175,6 @@ static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
       plat3dsBootLog(b); }
     sBottom   = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     plat3dsBootLog("[tgfx3ds] RT create: bottom done");
-    sTopLeft  = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    plat3dsBootLog("[tgfx3ds] RT create: topL done");
-    sTopRight = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    plat3dsBootLog("[tgfx3ds] RT create: topR done");
 
     /* DIAGNOSTIC: the display-transfer setup is bracketed. C3D_RenderTargetSetOutput drives the
      * GPU's display transfer for a screen; on a console whose top screen is BLANKED (the ATM
@@ -147,14 +182,11 @@ static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
      * bottom screen is always powered, so it is set first: if the bottom completes and a top one
      * hangs, the blocker is the blanked top screen's display transfer, not the allocation. */
     plat3dsBootLog("[tgfx3ds] setoutput: bottom enter");
-    C3D_RenderTargetSetOutput(sBottom,   GFX_BOTTOM, GFX_LEFT,  DISPLAY_TRANSFER_FLAGS);
+    C3D_RenderTargetSetOutput(sBottom,   GFX_BOTTOM, GFX_LEFT,  DISPLAY_TRANSFER_FLAGS(GX_TRANSFER_SCALE_NO));
     plat3dsBootLog("[tgfx3ds] setoutput: bottom done");
-    plat3dsBootLog("[tgfx3ds] setoutput: topL enter");
-    C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP,    GFX_LEFT,  DISPLAY_TRANSFER_FLAGS);
-    plat3dsBootLog("[tgfx3ds] setoutput: topL done");
-    plat3dsBootLog("[tgfx3ds] setoutput: topR enter");
-    C3D_RenderTargetSetOutput(sTopRight, GFX_TOP,    GFX_RIGHT, DISPLAY_TRANSFER_FLAGS);
-    plat3dsBootLog("[tgfx3ds] setoutput: topR done");
+    { extern int g_cfg_antialias; sTopWants2x = g_cfg_antialias != 0; }
+    if (!topTargetsMake(sTopWants2x ? 2 : 1)) topTargetsMake(1);
+    plat3dsBootLog("[tgfx3ds] setoutput: top done");
 
     plat3dsBootLog("[tgfx3ds] init: RTs created");
 
@@ -261,6 +293,7 @@ static void gfx_3ds_handle_events(void) {
     sStereoLevel = s;
     sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
     { extern void turok3dsLatchStereoCfg(void); turok3dsLatchStereoCfg(); }
+    topTargetsFollowSetting();
 
     // Toggle the parallax barrier each frame: off when mono so we only draw the
     // left target once (the single-pass fast path), on when the slider is up.

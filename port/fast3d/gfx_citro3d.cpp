@@ -186,6 +186,7 @@ extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw, int gun) {
 // Top screen target is the portrait framebuffer: 240 wide x 400 tall.
 #define TOP_W 240
 #define TOP_H 400
+static int sAa = 1;                 // the eyes' targets are this many times as wide (gfx3dsTopScale, latched per frame)
 // Bottom screen target is the portrait framebuffer: 240 wide x 320 tall (the 320x240 landscape touch screen).
 #define BOTTOM_W 240
 #define BOTTOM_H 320
@@ -457,7 +458,8 @@ static inline int remapLW(int v) { return v; }
 static inline int remapLY(int v) { return v; }
 static inline int remapLH(int v) { return v; }
 
-static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into the half-size mirror image
+static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into the half-size mirror image, 0 = an eye's target
+    const int aa = half ? 1 : sAa;
 #if VOID_DIAG_FULLSCREEN
     (void)cmd; (void)half;
     C3D_SetViewport(0, 0, TOP_W, TOP_H);
@@ -477,7 +479,7 @@ static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into th
     int w = vpH;                      // portrait-W  ← landscape-H
     int h = vpW;                      // portrait-H  ← landscape-W
     if (y < 0) y = 0;
-    C3D_SetViewport((u32)x >> half, (u32)y >> half, (u32)w >> half, (u32)h >> half);
+    C3D_SetViewport((u32)(x * aa) >> half, (u32)y >> half, (u32)(w * aa) >> half, (u32)h >> half);
 
     if (cmd->scissorOn) {
         int rscX = remapLX(cmd->scX), rscW = remapLW(cmd->scW);
@@ -492,7 +494,7 @@ static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into th
         if (top < 0) top = 0;
         if (right < left) right = left;
         if (bottom < top) bottom = top;
-        C3D_SetScissor(GPU_SCISSOR_NORMAL, (u32)left, (u32)top, (u32)right, (u32)bottom);
+        C3D_SetScissor(GPU_SCISSOR_NORMAL, (u32)(left * aa), (u32)top, (u32)(right * aa), (u32)bottom);
     } else {
         C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     }
@@ -623,8 +625,9 @@ static void bindCompatProgram(void)
 // ---------------------------------------------------------------------------
 // Recorded as a cmd where the effects' overlay point staged it (after the world, particles and fx, before the
 // weapon's depth reset). At replay the eye's command stream is split there (the split flushes the framebuffer
-// caches) and a GX texture copy moves the target's tile rows raw into a 256x512 RGBA8 texture: a 240-wide
-// portrait row of tiles is 7680 bytes, the texture's is 8192, one transfer with a line gap. The heat draws
+// caches) and a GX texture copy moves the target's tile rows raw into a 256x512 RGBA8 texture (512x512 with 2x
+// antialiasing: the same coordinates): a 240-wide portrait row of tiles is 7680 bytes, the texture's is 8192, one
+// transfer with a line gap. The heat draws
 // staged after it sample that texture on unit 0 in projective mode (c3d/12_fx.inc).
 // STEREO: the left eye records its resubmittable list in TWO parts, [before the copy] and [after it]; the
 // right eye submits part one, takes ITS OWN copy, then submits part two, so each eye's heat samples its own
@@ -648,7 +651,7 @@ extern "C" int g_cfg_debug;
 
 static bool copyTexReady(void) {
     if (sCopyState) return sCopyState > 0;
-    C3D_TexInitParams p = { 256, 512, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
+    C3D_TexInitParams p = { (u16)(256 * sAa), 512, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
     if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) {
         p.onVram = false;   // VRAM is short: the linear heap samples slower but works
         if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) { sCopyState = -1; plat3dsBootLog("[fxheat] scene copy: texture allocation FAILED, heat warp off"); return false; }
@@ -656,13 +659,13 @@ static bool copyTexReady(void) {
     C3D_TexSetFilter(&sCopyTex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&sCopyTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sCopyState = 1;
-    { char lb[128]; snprintf(lb, sizeof lb, "[fxheat] scene copy texture 256x512 RGBA8 in %s", p.onVram ? "VRAM" : "linear");
+    { char lb[128]; snprintf(lb, sizeof lb, "[fxheat] scene copy texture %dx512 RGBA8 in %s", 256 * sAa, p.onVram ? "VRAM" : "linear");
       plat3dsBootLog(lb); }
     return true;
 }
 
 static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int r1) {
-    const u32 rowB = 240u * 8u * 4u, texRowB = 256u * 8u * 4u;
+    const u32 rowB = 240u * 8u * 4u * (u32)sAa, texRowB = 256u * 8u * 4u * (u32)sAa;
     u8 *src = (u8 *)t->frameBuf.colorBuf + (u32)r0 * rowB;
     u8 *dst = (u8 *)sCopyTex.data + (u32)r0 * texRowB;
     GX_TextureCopy((u32 *)src, GX_BUFFER_DIM(rowB >> 4, 0), (u32 *)dst, GX_BUFFER_DIM(rowB >> 4, (texRowB - rowB) >> 4),
@@ -1026,7 +1029,7 @@ static __attribute__((noinline)) void raysExec(const DrawCmd *cmd) {
     const bool mask = cmd->fxOp == FXOP_RAYS_MASK;
     if (!mask && !sRayImageOk) return;
     raysState(mask ? NULL : &sRayTex[1], false);
-    C3D_SetViewport(0, 0, TOP_W, TOP_H);
+    C3D_SetViewport(0, 0, TOP_W * sAa, TOP_H);
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
     if (mask) {
         raysBlend(false);
@@ -1104,7 +1107,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
              * as for the depth clear. */
             if (curNat) { bindCompatProgram(); curNat = false; }
             C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
-            C3D_SetViewport(0, 0, TOP_W, TOP_H);
+            C3D_SetViewport(0, 0, TOP_W * sAa, TOP_H);
             C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
             vpCmd = NULL;
             C3D_AlphaTest(false, GPU_ALWAYS, 0);
@@ -1136,7 +1139,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             // PD's mid-frame depth reset (before the viewmodel): write window
             // depth = far over the whole target so the gun always draws on top.
             // GPU_WRITE_DEPTH masks colour; GPU_ALWAYS makes every pixel write.
-            C3D_SetViewport(0, 0, TOP_W, TOP_H);
+            C3D_SetViewport(0, 0, TOP_W * sAa, TOP_H);
             C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
             vpCmd = NULL;
             /* Deterministic clear state: the quad must not inherit the previous
@@ -1431,7 +1434,7 @@ extern "C" void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n) {
          * tools/test_sun_probe.py checks that exact pixel against the depth/stencil layout; at most 9 points once
          * a frame, not a hot loop. measured n/a. Verified 2026-12-18. */
         c3d_top_ndc_pixel(ndc[i][0], ndc[i][1], &sx, &sy);
-        sSunProbe.word[i] = c3d_top_fb_word(sx, sy);
+        sSunProbe.word[i] = c3d_top_fb_word(sx, sy, (uint32_t)sAa);
         const float cx = ((float)sx + 0.5f) * hx - 1.0f, cy = 1.0f - ((float)sy + 0.5f) * hy;
         const float q[4][2] = { { cx - hx, cy - hy }, { cx + hx, cy - hy }, { cx + hx, cy + hy }, { cx - hx, cy + hy } };
         for (int k = 0; k < 6; k++) {
@@ -1470,6 +1473,16 @@ static void sunProbeHarvest(void) {
     sSunProbe.fresh = true;
 }
 
+// gfx_3ds remakes the eyes' targets when the antialiasing setting changes, between two frames and with the GPU idle:
+// what was read from them or made to their size goes with them.
+extern "C" int gfx_citro3d_in_frame(void) { return sInFrame ? 1 : 0; }
+extern "C" void gfx_citro3d_top_targets_lost(void) {
+    if (sCopyState > 0) C3D_TexDelete(&sCopyTex);
+    sCopyState = 0; sCopyFrameOk = false;
+    sRayMask.ok = false;
+    sSunProbe.submitted = sSunProbe.recorded = false;
+}
+
 // The game asks once per frame (CSun__ReadZDepth, during the next frame's build). The frame is usually
 // finished by then; if the GPU is still on it, the answer waits for the next frame's C3D_FrameBegin.
 extern "C" int gfx_citro3d_sun_probe_take(uint32_t *mask) {
@@ -1482,6 +1495,7 @@ extern "C" int gfx_citro3d_sun_probe_take(uint32_t *mask) {
 
 
 static void gfx_citro3d_start_frame(void) {
+    sAa = gfx3dsTopScale();   // the targets are remade before this, never during a frame
     sBottomRecording = 0;   // the bottom queue starts empty and closed every frame
     sBottomCount = 0;
     sMirFrom = sMirTo = 0;

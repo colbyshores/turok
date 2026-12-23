@@ -103,7 +103,7 @@ typedef struct { int16_t vpX, vpY, vpW, vpH, scX, scY, scW, scH; bool scissorOn;
 %VDIAG%
 int g_cfg_widescreen = 1; float g_turok_aspect = 400.0f / 240.0f;
 int g_tgfx_stage_screen;   /* the second screen's staging tag (turok_gfx.h): TOP unless a case sets it */
-static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
+static int sAa = 1; static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
 static void C3D_SetViewport(u32 x, u32 y, u32 w, u32 h) { g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h; }
 static void C3D_SetScissor(int m, u32 l, u32 t, u32 r, u32 b) { g_sc_mode = m; g_sc[0] = l; g_sc[1] = t; g_sc[2] = r; g_sc[3] = b; }
 %REMAP%

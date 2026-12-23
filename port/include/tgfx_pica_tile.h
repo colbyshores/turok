@@ -114,11 +114,12 @@ static inline void c3d_untile_rgba8(const uint32_t *src, uint32_t *dst,
  * sees it -- inside a top render target, colour or depth alike (32 bits per pixel). The target is
  * 240x400 because the panel is rotated: screen x walks memory rows, screen y walks memory columns from
  * the far end, and the rows are tiled 8x8 in the same Morton order as a texture. Used to read the sun
- * probe's stencil marks; tools/test_sun_probe.py checks it against an independent model of the layout. */
-static inline uint32_t c3d_top_fb_word(uint32_t sx, uint32_t sy)
+ * probe's stencil marks; tools/test_sun_probe.py checks it against an independent model of the layout.
+ * `aa`: the target is that many times as wide (2x antialiasing); the word is the pixel's first sample. */
+static inline uint32_t c3d_top_fb_word(uint32_t sx, uint32_t sy, uint32_t aa)
 {
-    uint32_t x = 239u - sy, y = sx;
-    return (y & ~7u) * 240u + (x & ~7u) * 8u
+    uint32_t x = (239u - sy) * aa, y = sx;
+    return (y & ~7u) * 240u * aa + (x & ~7u) * 8u
          + (uint32_t) c3d_tile_order[(x & 3u) + ((y & 3u) << 2)] + (((x >> 2) & 1u) << 4) + (((y >> 2) & 1u) << 5);
 }
 

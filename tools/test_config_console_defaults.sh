@@ -25,7 +25,7 @@ cat > "$W/drv.c" <<'C'
 #include <string.h>
 int g_turok_walk_mode;
 extern int g_cfg_framecap30, g_cfg_hdtex, g_cfg_new_models, g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow,
-  g_cfg_fx_lights, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass;
+  g_cfg_fx_lights, g_cfg_fx_rays, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass, g_cfg_antialias;
 extern float g_cfg_drawdist;
 extern float turok_drawdist_max(void);
 extern void turokConfigLoad(void);
@@ -33,9 +33,9 @@ extern void turokConfigSave(void);
 int main(int argc, char **argv) {
   turokConfigLoad();
   if (argc > 1 && !strcmp(argv[1], "save")) turokConfigSave();
-  if (argc > 1 && !strcmp(argv[1], "look")) printf("hd%d models%d water%d ripple%d glow%d lights%d rays%d shadows%d sun%d heat%d ground%d\n",
+  if (argc > 1 && !strcmp(argv[1], "look")) printf("hd%d models%d water%d ripple%d glow%d lights%d rays%d shadows%d sun%d heat%d ground%d aa%d\n",
     g_cfg_hdtex, g_cfg_new_models, g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow, g_cfg_fx_lights, g_cfg_fx_rays,
-    g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass);
+    g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass, g_cfg_antialias);
   else printf("drawdist=%g framecap30=%d max=%g\n", g_cfg_drawdist, g_cfg_framecap30, turok_drawdist_max());
   return 0; }
 C
@@ -95,14 +95,14 @@ look() { # mode "player cfg" expected label
   got=$(cd "$W" && TUROK_CFG="$PCC" ./$1 look 2>/dev/null)
   [ "$got" = "$3" ] && echo "ok   [$1] $4" || { echo "FAIL [$1] $4"; echo "   want: $3"; echo "   got:  $got"; fail=1; }
 }
-LO="hd1 models1 water3 ripple1 glow2 lights1 rays1 shadows0 sun3 heat3 ground0"
-LN="hd1 models1 water2 ripple1 glow2 lights1 rays1 shadows2 sun3 heat3 ground1"
-look o3ds - "$LO" "first run: Old 3DS baked water, round shadows, no ground detail, the rest at the top"
+LO="hd1 models1 water3 ripple1 glow2 lights1 rays1 shadows0 sun3 heat3 ground0 aa0"
+LN="hd1 models1 water2 ripple1 glow2 lights1 rays1 shadows2 sun3 heat3 ground1 aa1"
+look o3ds - "$LO" "first run: Old 3DS baked water, round shadows, no ground detail or antialiasing, the rest at the top"
 look n3ds - "$LN" "first run: New 3DS everything at the top"
-look pc   - "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0" "first run: PC effects off"
+look pc   - "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0 aa0" "first run: PC effects off"
 look o3ds 'music 1\ndrawdist 1.0000\nframecap30 0\n' "$LO" "a 2.1.0 file gets the new look"
-look n3ds 'hdtex 0\nnew_models 0\nfx_water 0\nfx_water_warp 0\nfx_glow 0\nfx_lights 0\nfx_rays 0\nfx_shadows 0\nfx_sunlight 0\nfx_heat 0\nfx_ground 0\n' \
-  "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0" "what the player turned off stays off"
+look n3ds 'hdtex 0\nnew_models 0\nfx_water 0\nfx_water_warp 0\nfx_glow 0\nfx_lights 0\nfx_rays 0\nfx_shadows 0\nfx_sunlight 0\nfx_heat 0\nfx_ground 0\nantialias 0\n' \
+  "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0 aa0" "what the player turned off stays off"
 
 # first-boot save (turok_main.c writes the defaults when turok.cfg is absent): the file carries them and reads back
 for m in o3ds n3ds; do

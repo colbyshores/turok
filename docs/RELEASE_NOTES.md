@@ -34,6 +34,8 @@ Gameplay and display
   its own depth; "3d depth" in the display options makes it milder.
 - Enemies that teleport in fade from nothing to solid instead of popping into view. Their other effects work again too:
   the dead melt away, and frozen enemies change colour.
+- 2x antialiasing smooths the edges of everything on the top screen (options > display). On by default on the New 3DS;
+  the Old 3DS can turn it on, at the price of some frames.
 - Waterfalls and other sounds of a place are no longer cut off when many effects play at once.
 - New models: Turok, his hands on the weapons, 31 enemies and bosses, the animals and the lizard of the opening logo have
   rounder, skinned bodies without gaps at the joints (options > display > original models turns them off).
