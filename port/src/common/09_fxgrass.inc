@@ -280,6 +280,7 @@ typedef struct {
     uint8_t  nck;
     uint16_t ck[TURFX_GRASS_CK_MAX][2];   /* first triangle, triangle count */
     float    ckc[TURFX_GRASS_CK_MAX][4];  /* object-space centre, radius */
+    float    all[4];                      /* one sphere round all of them */
 } FxgMesh;
 #define FXG_MAP_N 512                    /* power of two: open addressing on the ground handle */
 static FxgMesh *s_fxg_map;
@@ -479,6 +480,16 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
             e->ckc[e->nck][3] = __builtin_sqrtf(0.5f * csz * csz + 0.25f * (ymx - ymn) * (ymx - ymn));
             e->nck++;
         }
+        for (k = 0; k < 3; k++) {
+            for (c = 0; c < e->nck; c++) e->all[k] += e->ckc[c][k];
+            e->all[k] /= (float) e->nck;
+        }
+        for (c = 0; c < e->nck; c++) {
+            const float *q = e->ckc[c];
+            const float dx = q[0] - e->all[0], dy = q[1] - e->all[1], dz = q[2] - e->all[2];
+            const float d = __builtin_sqrtf(dx * dx + dy * dy + dz * dz) + q[3] + 1.0f;   /* 1: rounding */
+            if (TURFX_LT(e->all[3], d)) e->all[3] = d;
+        }
         s_fxg_built++;
         s_fxg_tris += (unsigned) ntri;
     }
@@ -626,6 +637,7 @@ typedef struct {
 } FxgInst;
 #define FXG_INST_N 128
 static FxgInst s_fxg_inst[FXG_INST_N];
+static uint8_t s_fxg_inst_at[256];     /* where a key was last found: tried before the search */
 static uint32_t fxg_mv_key(const float *mv)
 {
     uint32_t h = 2166136261u, b;
@@ -953,10 +965,14 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
     float wmn[3], wmx[3], inv[9], det, wy;
     int i, j, old = 0;
     uint8_t tk[12];
+    uint8_t *at = &s_fxg_inst_at[(key ^ (uint32_t) c->e->grass) & 255u];
     fxg_tint_key(tk, c);
-    for (i = 0; i < FXG_INST_N; i++) {
+    i = *at;
+    if (s_fxg_inst[i].grass != c->e->grass || s_fxg_inst[i].key != key) i = 0;
+    for (; i < FXG_INST_N; i++) {
         if (s_fxg_inst[i].grass == c->e->grass && s_fxg_inst[i].key == key) {
             in = &s_fxg_inst[i];
+            *at = (uint8_t) i;
             in->seen = s_fxg_frame;
             if (in->mask == TGFX_NULL && in->gm_ent && in->gm_ent - 1u + FXG_GM_ENT <= s_gm_nent * FXG_GM_ENT)
                 fxg_mask_attach(in, s_gm_blob + in->gm_ent - 1u);   /* released while idle: made again (cold) */
@@ -1024,6 +1040,15 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
 }
 
 /* ============================ stage: the records (after the environment) ============================ */
+/* The squared distance from the eye to an object-space point of the candidate. */
+static inline float fxg_eye_d2(const FxgCand *c, const float *q, const float *eye)
+{
+    float w[3];
+    int j;
+    for (j = 0; j < 3; j++)
+        w[j] = c->mv[j * 4] * q[0] + c->mv[j * 4 + 1] * q[1] + c->mv[j * 4 + 2] * q[2] + c->mv[j * 4 + 3] - eye[j];
+    return w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
+}
 typedef struct { TurokFxGrassDraw d; uint32_t idx1; } FxgDraw;
 #if defined(PLATFORM_3DS)
 #define FXG_DRAW_MAX 48
@@ -1101,17 +1126,20 @@ void turok_fx_stage_grass(void)
         if (s_fxg_nckpool + e->nck * 3 > FXG_CKPOOL) break;
         in = fxg_instance(c);
         if (!in) continue;
-        /* the chunk LOD: shells per chunk from the distance of its sphere to the eye (float keys, integer compares) */
+        {   /* most ground in view is past the widest band (band[0]): one test instead of one per chunk */
+            const float b = tier->band[0] * rk + e->all[3] * in->scale;
+            if (!TURFX_LT(fxg_eye_d2(c, e->all, f->eye), b * b)) continue;
+        }
+        /* the chunk LOD: shells per chunk from the distance of its sphere to the eye (float keys, integer compares);
+         * the bands narrow with the shell, so the first one missed ends the count */
         for (k = 0; k < e->nck; k++) {
             const float *q = e->ckc[k];
-            float w[3], d2;
+            const float d2 = fxg_eye_d2(c, q, f->eye);
             int s = 0;
-            for (j = 0; j < 3; j++)
-                w[j] = c->mv[j * 4] * q[0] + c->mv[j * 4 + 1] * q[1] + c->mv[j * 4 + 2] * q[2] + c->mv[j * 4 + 3] - f->eye[j];
-            d2 = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
             for (j = 0; j < tier->nshell; j++) {
                 const float b = tier->band[j] * rk + q[3] * in->scale;
-                if (TURFX_LT(d2, b * b)) s = j + 1;
+                if (!TURFX_LT(d2, b * b)) break;
+                s = j + 1;
             }
             if (!s) continue;
             s_fxg_ckpool[s_fxg_nckpool + nck * 3] = e->ck[k][0];
