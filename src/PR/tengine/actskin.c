@@ -146,6 +146,24 @@ static void SkinTouch(const CActorSkin *s, CGameObjectInstance *pThis, BYTE *pBa
 	}
 }
 
+/* Is everything it touches in the cache? Right after a level load it is not, and then the engine's own walk must do the asking:
+ * the order of the requests decides where each block goes. */
+static BOOL SkinHeld(const CActorSkin *s, const BYTE *pBase)
+{
+	const CTextureLoader	*pLoader;
+	int						c;
+
+	for (c=0; c<s->nTouch; c++)
+	{
+		if (!s->dwTouch[c])
+			continue;
+		pLoader = &((const CGameSection *) (pBase + s->dwTouch[c]))->m_TextureLoader;
+		if (!pLoader->m_pceTextureSet || !CCacheEntry__Held(pLoader->m_pceTextureSet, pLoader->m_rpTextureSet))
+			return FALSE;
+	}
+	return TRUE;
+}
+
 /* Notes a use while the sections are walked in the engine's order. dwSection 0 = the geometry. FALSE: too many. */
 static BOOL SkinNoteTouch(CActorSkin *s, const BYTE *pBase, DWORD dwSection)
 {
@@ -483,7 +501,7 @@ static CActorSkin *SkinGet(CSkinKey *pKey, CIndexedSet *pisNodes, const BYTE *pB
 			s->nLastFrame = tgfx_native_frame_no();
 			if (s->nBody && !(s->pLook = turokModelGet(nLook)))		/* kept resident by being asked for */
 				return NULL;
-			return s->nGroups ? s : NULL;
+			return (s->nGroups && SkinHeld(s, pBase)) ? s : NULL;
 		}
 		if (!pFree || (pFree->key.rpGeometry && (!s->key.rpGeometry || s->nLastFrame < pFree->nLastFrame)))
 			pFree = s;

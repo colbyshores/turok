@@ -446,19 +446,15 @@ class Turok(Creature):
         return 1 if s.texset in self.CLOTH else 2 if node in self.BRAIDS else 0
 
     def extra_fields(self, grid, pose):
-        """The arm under the armband, which the original leaves out: a little thinner than the band."""
-        band = np.concatenate([s.pos for s in self.part(self.actor, self.UPARM) if s.flags & REFLECT]).astype(float)
-        at = lambda p, m: self.size * p @ m[:3, :3] + m[3, :3]
-        a, b = pose[self.UPARM][3, :3], pose[self.UPARM + 1][3, :3]
-        way = weld.unit(b - a)
-        p = at(band, pose[self.UPARM]) - a
-        t = p @ way
-        r = np.linalg.norm(p - t[:, None] * way, axis=1)
-        mid = (p - t[:, None] * way).mean(0)
-        r = 0.86 * np.linalg.norm(p - t[:, None] * way - mid, axis=1).min()
-        ends = a + mid + way * (t.min() - 1), a + mid + way * (t.max() + 1)
-        lo, hi = grid.box(np.minimum(*ends) - r, np.maximum(*ends) + r, 3.0)
-        return [(self.UPARM, tuple(slice(i, j) for i, j in zip(lo, hi)), capsule(grid.points(lo, hi), *ends, r, r).reshape(tuple(hi - lo)))]
+        """The arm under the armband, which the original leaves out: the band itself, closed, a little tighter and longer."""
+        m = pose[self.UPARM]
+        band = np.concatenate([s.pos[s.tris] for s in self.part(self.actor, self.UPARM) if s.flags & REFLECT]).astype(float)
+        band = self.size * band @ m[:3, :3] + m[3, :3]
+        way = weld.unit(pose[self.UPARM + 1][3, :3] - m[3, :3])
+        mid = band.reshape(-1, 3).mean(0)
+        along = ((band - mid) @ way)[..., None] * way
+        band = mid + 1.25 * along + 0.94 * (band - mid - along)
+        return [(self.UPARM, *weld.shell_distance(grid, band, band, 3.0, 0.4))]
 
     def relief_mask(self, v, label, pose):
         return np.where(np.isin(label, (22, 23)), 0.35, 1.0)
