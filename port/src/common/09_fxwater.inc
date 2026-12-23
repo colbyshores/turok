@@ -14,7 +14,7 @@
  * THE CUBES. The cheaper picture: cube maps baked at build time, one probe per FXW_CELL x FXW_CELL square of the world
  * grid with water in it, laid over the sky reflection the water draw carries. The mirrored ray runs to the walls of a box
  * fitted round the cell and the cube is looked up toward that point from where it was captured. The walls fit well (the
- * lookup is 3 degrees off a true mirror in the median, 84 views of 13 levels); a ray that clears the walls has nothing to
+ * lookup is 3 degrees off a true mirror in the median, 32 views of 11 levels); a ray that clears the walls has nothing to
  * hit, and there the picture used to fold inward. It fades out before that (turok_fx.h seam 2b, "the fade"), into the sky.
  *
  * ONE DRAW PER GROUP. Every water section belongs to a GROUP: its pool's part inside one square of the grid, or with
