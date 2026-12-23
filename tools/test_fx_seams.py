@@ -37,7 +37,7 @@ ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER)" in stage,
    "replay reaches the water side table only for a flagged record")
 for fn in re.findall(r"^.*turok_fx_(?:gather|shadow)\w*\(.*$", stage, re.M):
     if "static" in fn: continue
-    ok(re.search(r"if \(g_cfg_fx_\w+", fn) is not None, "gated: " + fn.strip()[:60])
+    ok(re.search(r"if \(+g_cfg_fx_\w+", fn) is not None, "gated: " + fn.strip()[:60])
 
 prog = r'''
 #include <stdio.h>

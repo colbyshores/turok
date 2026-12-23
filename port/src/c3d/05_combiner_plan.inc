@@ -709,10 +709,10 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
 
 /* The water's reflection overlay (turok_fx.h seam 2b). The mirror: the reflection over the water by the Fresnel weight (the
  * vertex program's r4.x, read through A_SRC_R) times PRIM alpha (the strength and the group's fog fade); PRIM rgb
- * = the sky tint. Units: 0 = the mirror image (WR_MIRROR; alpha = its transparency, 1 = nothing drawn there), 1 = the sky plane, 2 = the
+ * = the sky tint. Units: 0 = the mirror image (WR_MIRROR; the sky is in it), 1 = the sky plane (without the image), 2 = the
  * scene copy at the vertex's own point, shifted (WR_WARP).
  *   sky         s0 rgb = TEX1 * PRIM                                                       alpha = F * PRIM.a
- *   + mirror    s1 rgb = PREV * TEX0.a + TEX0
+ *   mirror      s0 rgb = TEX0                                                              alpha = F * PRIM.a
  *   + warp      last: rgb = lerp(PREV, TEX2, PREV.a) (the sky alone: TEX2 + PREV * PREV.a, added as fx_water 1
  *               adds it); alpha = PREV.a + (1 - PREV.a) = 1 (the shifted copy replaces the water's pixel)
  * The baked map (WR_BAKED, unit 0), over the sky the water draw already added; r4.y = F * strength * fade * the cell's share:
@@ -763,14 +763,8 @@ static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
         p->subst = 0;
         return;
     }
-    c3d_tev_set(&p->st[n++], GPU_MODULATE, GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
+    c3d_tev_set(&p->st[n++], mirror ? GPU_REPLACE : GPU_MODULATE, mirror ? GPU_TEXTURE0 : GPU_TEXTURE1, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
                 GPU_MODULATE, GPU_PRIMARY_COLOR, GPU_TEVOP_A_SRC_R, GPU_CONSTANT, Al, GPU_PREVIOUS, Al);
-    if (mirror) {
-        c3d_tev_set(&p->st[n], GPU_MULTIPLY_ADD, GPU_PREVIOUS, C, GPU_TEXTURE0, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEXTURE0, C,
-                    GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
-        p->st[n].rgb_const = p->st[n].a_const = C3D_S_UNSUP;
-        n++;
-    }
     if (warp) {
         if (!mirror)        /* the sky alone (fx_water 0/1 + warp): added over the shifted copy */
             c3d_tev_set(&p->st[n], GPU_MULTIPLY_ADD, GPU_PREVIOUS, C, GPU_PREVIOUS, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEXTURE2, C,

@@ -94,6 +94,7 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
 static float s_fxr_sun[2], s_fxr_color[3];   /* the light shafts (09_fxrays.inc): this frame's, read by the ops at replay */
 static int   s_fx_mirror_stage;      /* the mirrored walk is staging (09_fxwater.inc) */
 static float s_fx_mirror_clip[4];    /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
+static uint8_t s_fx_mirror_fog[3];   /* what the image starts as: the colour the frame does */
 static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                         int pretest)
 {
@@ -278,7 +279,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
-    if (g_cfg_fx_glow || g_cfg_fx_heat) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
+    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_mirror_stage) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -624,7 +625,7 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n);
         return;
     }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip, s_fx_mirror_fog); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
 #if !defined(PLATFORM_3DS)
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) { turok_fx_wbake_apply(); return; }

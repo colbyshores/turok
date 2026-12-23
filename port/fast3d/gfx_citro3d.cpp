@@ -689,14 +689,15 @@ extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? 
 // The draws staged between tgfx_mirror_on and tgfx_mirror_off are one contiguous cmd range. It is drawn once per
 // frame, before the eyes and outside the left eye's resubmittable list, into a half-size image that both eyes'
 // reflection draws sample on unit 0 (c3d/12_fx.inc); replayRange steps over it. The rasteriser's own clip plane
-// cuts what lies under the water. The image clears to (0, 0, 0, 1) and its alpha is the transparency left over
-// (06_material_apply.inc, s_mirror_pass), so the reflection is image + sky * alpha.
+// cuts what lies under the water. The image starts as the fog, as the frame does, and the game's own sky is its first
+// draw, so it is whole: the overlay needs no sky of its own.
 static C3D_Tex sMirTex;
 static C3D_RenderTarget *sMirTarget;
 static int   sMirState;            // 0 = not made yet, 1 = ready, -1 = the allocation failed (the sky plane alone)
 static int   sMirFrom, sMirTo;     // the frame's mirrored cmds; empty when from == to
 static bool  sMirRecording, sMirRecorded;   // between _on and _off; the frame asked for an image (it may hold no draw)
 static float sMirClip[4];
+static u32   sMirClear;            // the fog, RGBA8
 static bool  sMirFrameOk;          // the frame's image is drawn
 
 static bool mirrorReady(void) {
@@ -713,8 +714,9 @@ static bool mirrorReady(void) {
     return true;
 }
 
-extern "C" void tgfx_mirror_on(const float clip[4]) {
+extern "C" void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]) {
     memcpy(sMirClip, clip, sizeof sMirClip);
+    sMirClear = ((u32)fog[0] << 24) | ((u32)fog[1] << 16) | ((u32)fog[2] << 8) | 0xFF;
     sMirFrom = sMirTo = sCmdCount;
     sMirRecording = sMirRecorded = true;
 }
@@ -733,8 +735,8 @@ static void replayNative(const DrawCmd *cmd, const C3D_Mtx *tf) {
 
 static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
     sMirFrameOk = false;
-    if (!sMirRecorded || g_cfg_renderstub || !mirrorReady()) return;   // no draw in it: an empty image, the sky shows
-    C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
+    if (!sMirRecorded || g_cfg_renderstub || !mirrorReady()) return;
+    C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, sMirClear, TGFX3DS_DEPTH_CLEAR_WORD);
     C3D_FrameDrawOn(sMirTarget);
     bindCompatProgram();
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, tf);

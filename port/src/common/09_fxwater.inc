@@ -8,8 +8,8 @@
  *
  * THE MIRROR. The reflection is the scene itself: the static scenery drawn a second time by a camera mirrored at the
  * water, into a small image, which the water shows at its own screen position. It cannot bend or slide, whatever the
- * shape of the shore. Where the mirror image is empty the live sky plane shows. One plane a frame: the nearest visible
- * pool's; another pool reflects the sky.
+ * shape of the shore. The game's own sky and fog are in the image, so it is whole. One plane a frame, shared by all water
+ * ("the mirrored plane" below).
  *
  * THE CUBES. The cheaper picture: cube maps baked at build time, one probe per FXW_CELL x FXW_CELL square of the world
  * grid with water in it (drawn from as 2-D maps, fxw_probe_map), laid over the sky reflection the water draw carries. The mirrored ray runs to the walls of a box
@@ -581,10 +581,25 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
 /* ============================ the mirror ============================
  * The water shows the scenery through a camera mirrored at its surface: the game walks the static scenery once more
  * (scene.c CScene__DrawMirrored) under the mirrored projection, clipped at the water, into a small image that the
- * overlay samples at the vertex's own screen point. One plane a frame: the nearest visible pool's; another pool shows
- * the sky. */
+ * overlay samples at the vertex's own screen point.
+ *
+ * THE MIRRORED PLANE is a height, not a pool: one sheet of water can be several pools of the game's, side by side and a few
+ * units apart in height (level 6: 67 and 72). All water in view shows the one image; water off the plane sees the scenery
+ * displaced by twice the difference, which beats any other picture of it. No reflection ever changes at once: when other
+ * water is clearly nearer, the reflections fade out, the plane moves, and they fade back in; and each fades with the eye's
+ * height over it, so an eye that bobs at the surface meets none. */
+#define FXW_PLANE_TOL  16.0f        /* water this close in height counts as the plane's own */
+#define FXW_PLANE_KEEP 96.0f        /* other water has to be this much nearer to take the mirror over */
+#define FXW_PLANE_FADE (1.0f / 12.0f)   /* per field: out and in again in 0.4 s */
+#define FXW_EYE_FADE   12.0f        /* the eye's height over the water at which its reflection is whole */
+static int   s_fxw_plane_set;       /* 0 = none yet: the first one is taken at once */
+static float s_fxw_plane_h;         /* the mirrored plane */
+static float s_fxw_plane_k = 1.0f;  /* the share of the reflections that shows: under 1 while the plane changes */
+static int   s_fxw_shown;           /* reflections drawn in the last frame */
+static uint32_t s_fxw_plane_clk; static float s_fxw_plane_clks;
+static int fxw_same_plane(float a, float b) { return !TURFX_LT(FXW_PLANE_TOL, fabsf(a - b)); }
 #define FXW_MIRROR_SINK 8.0f        /* the mirrored scenery is cut this far under the water: a ripple at the shore finds the bank, not a gap */
-static int   s_fxw_mirror_pool = -1;
+static int   s_fxw_mirror_on;       /* this frame has a mirror image (of s_fxw_plane_h) */
 static float s_fxw_mirror_save[16];
 /* z = A * w + B of every clip position this projection makes: the matrix's columns 2 and 3 are parallel but for the eye. */
 static void fxw_depth_line(const float m[16], const float eye[3], float *A, float *B)
@@ -610,11 +625,11 @@ static void turok_fx_mirror_plane(const float m[16], const float eye[3], float h
     out[2] = k;
     out[3] -= k * A;
 }
-/* The part of the screen the pool's drawn cells can cover (x0, y0, x1, y1), a little wide: the scenery outside it cannot
+/* The part of the screen the drawn water can cover (x0, y0, x1, y1), a little wide: the scenery outside it cannot
  * show in the water, so the game's walk skips it. In units of the game's view corners, +-1 = the corner `ur` (up right, a
  * world point), which lies outside the screen. 0 = no part. */
 #define FXW_RECT_PAD 0.03f          /* the ripple's shift */
-static int turok_fx_mirror_rect(const float m[16], float h, const float ur[3], float r[4])
+static int turok_fx_mirror_rect(const float m[16], const float ur[3], float r[4])
 {
     const float uw = ur[0] * m[3] + ur[1] * m[7] + ur[2] * m[11] + m[15];
     int g, i, k;
@@ -622,10 +637,10 @@ static int turok_fx_mirror_rect(const float m[16], float h, const float ur[3], f
     for (g = 0; g < s_fxw_ngroup; g++) {
         const FxwGroup *G = &s_fxw_group[g];
         float v[4][3];                                      /* clip x, y, w of the cell's corners, in ring order */
-        if (G->pool != s_fxw_mirror_pool || G->seen != s_fxw_frame + 1) continue;
+        if (G->seen != s_fxw_frame + 1) continue;
         for (i = 0; i < 4; i++) {
             const float x = G->box[(i == 1 || i == 2) ? 2 : 0], z = G->box[i >= 2 ? 3 : 1];
-            for (k = 0; k < 3; k++) { const int c = k == 2 ? 3 : k; v[i][k] = x * m[c] + h * m[4 + c] + z * m[8 + c] + m[12 + c]; }
+            for (k = 0; k < 3; k++) { const int c = k == 2 ? 3 : k; v[i][k] = x * m[c] + G->org[1] * m[4 + c] + z * m[8 + c] + m[12 + c]; }
         }
         for (i = 0; i < 4; i++) {                           /* its outline cut at w = 1 */
             const float *a = v[i], *b = v[(i + 1) & 3];
@@ -645,25 +660,66 @@ static int turok_fx_mirror_rect(const float m[16], float h, const float ur[3], f
     }
     return TURFX_LT(r[0], r[2]) && TURFX_LT(r[1], r[3]);
 }
-int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
+/* The share of its reflection that water at height h shows (fx_water 2). */
+static float fxw_plane_share(float h)
+{
+    float k = (g_turok_fx.eye[1] - h - 1.0f) * (1.0f / FXW_EYE_FADE);
+    k = TURFX_LT(k, 0.0f) ? 0.0f : (TURFX_LT(1.0f, k) ? 1.0f : k);
+    return k * s_fxw_plane_k;
+}
+/* Once a frame, when the frame's water is known: which plane is mirrored. 1 = some of its water is in view, under the eye. */
+static int fxw_plane_pick(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
-    float best = 0.0f;
-    int g, i;
-    s_fxw_mirror_pool = -1;
-    if (g_cfg_fx_water != TURFX_WATER_MIRROR || !tgfx_mirror_available()) return 0;
-    turok_fx_view_now();
+    float dcur = 0.0f, dnew = 0.0f, hnew = 0.0f, dt;
+    int g, cur = 0, other = 0, under;
+    dt = (float) (int32_t) (f->heat_fields - s_fxw_plane_clk) + (f->heat_sub - s_fxw_plane_clks);
+    s_fxw_plane_clk = f->heat_fields; s_fxw_plane_clks = f->heat_sub;
+    dt = TURFX_LT(dt, 0.0f) ? 0.0f : (TURFX_LT(4.0f, dt) ? 4.0f : dt);
     for (g = 0; g < s_fxw_ngroup; g++) {
         const FxwGroup *G = &s_fxw_group[g];
         float dx, dz, d2;
-        if (G->seen != s_fxw_frame + 1 || !TURFX_LT(G->org[1] + 1.0f, f->eye[1])) continue;
+        if (G->seen != s_fxw_frame + 1) continue;
         dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
         dz = TURFX_LT(f->eye[2], G->box[1]) ? G->box[1] - f->eye[2] : (TURFX_LT(G->box[3], f->eye[2]) ? f->eye[2] - G->box[3] : 0.0f);
         d2 = dx * dx + dz * dz;
-        if (s_fxw_mirror_pool < 0 || TURFX_LT(d2, best)) { best = d2; s_fxw_mirror_pool = G->pool; *h = G->org[1]; }
+        if (s_fxw_plane_set && fxw_same_plane(G->org[1], s_fxw_plane_h)) {
+            if (!cur || TURFX_LT(d2, dcur)) dcur = d2;
+            cur = 1;
+        } else if (TURFX_LT(G->org[1] + 1.0f, f->eye[1]) && (!other || TURFX_LT(d2, dnew))) {
+            dnew = d2; hnew = G->org[1]; other = 1;
+        }
     }
-    if (s_fxw_mirror_pool < 0) return 0;
-    if (!turok_fx_mirror_rect(s_nmtx_proj, *h, ur, rect)) { s_fxw_mirror_pool = -1; return 0; }
+    if (!s_fxw_plane_set || (other && !cur && !s_fxw_shown)) {   /* nothing on the screen that could be seen to change */
+        if (!other) return cur && TURFX_LT(s_fxw_plane_h + 1.0f, f->eye[1]);
+        s_fxw_plane_set = 1; s_fxw_plane_h = hnew; s_fxw_plane_k = 1.0f;
+        return 1;
+    }
+    under = !TURFX_LT(s_fxw_plane_h + 1.0f, f->eye[1]);
+    if (other && (!cur || under || TURFX_LT(__builtin_sqrtf(dnew) + FXW_PLANE_KEEP, __builtin_sqrtf(dcur)))) {
+        s_fxw_plane_k -= dt * FXW_PLANE_FADE;
+        if (!TURFX_LT(0.0f, s_fxw_plane_k)) {
+            s_fxw_plane_k = 0.0f; s_fxw_plane_h = hnew;
+            return 1;
+        }
+    } else {
+        s_fxw_plane_k += dt * FXW_PLANE_FADE;
+        if (TURFX_LT(1.0f, s_fxw_plane_k)) s_fxw_plane_k = 1.0f;
+    }
+    return !under;
+}
+int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    int i;
+    s_fxw_mirror_on = 0;
+    if (g_cfg_fx_water != TURFX_WATER_MIRROR || !tgfx_mirror_available()) { s_fxw_plane_set = 0; return 0; }
+    turok_fx_view_now();
+    if (!fxw_plane_pick()) return 0;
+    *h = s_fxw_plane_h;
+    if (!turok_fx_mirror_rect(s_nmtx_proj, ur, rect)) return 0;
+    s_fxw_mirror_on = 1;
+    for (i = 0; i < 3; i++) { const uint8_t c = tgfx_drawstate_get_frame()->fog[i]; s_fx_mirror_fog[i] = (uint8_t) ((c & 0xF8) | (c >> 5)); }   /* RGB5551, as the frame's clear */
     memcpy(s_fxw_mirror_save, s_nmtx_proj, sizeof s_nmtx_proj);
     turok_fx_mirror_plane(s_nmtx_proj, f->eye, *h, s_fx_mirror_clip);
     /* y' = 2h - y before the projection (row vectors): row 1 negated, row 3 + 2h * row 1 */
@@ -757,7 +813,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         TGfxNativeDraw *rd;
         TGfxMaterial m;
         TGfxDrawState st;
-        float mp[16], h, fog, wv;
+        float mp[16], h, fog, wv, share;
         uint32_t idx;
         int i, k, nf, warps;
         if (G->seen != s_fxw_frame + 1) continue;
@@ -785,7 +841,9 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         for (k = 0; k < 4; k++) mp[12 + k] += G->org[0] * w->proj[k] + (G->org[1] + FXW_LIFT) * w->proj[4 + k] + G->org[2] * w->proj[8 + k];
         memset(e, 0, sizeof *e);
         e->w = w;
-        e->mirror = G->pool == s_fxw_mirror_pool;
+        e->mirror = s_fxw_mirror_on;
+        share = g_cfg_fx_water == TURFX_WATER_MIRROR ? fxw_plane_share(h) : 1.0f;
+        if (s_fxw_plane_set && !e->mirror) share = 0.0f;   /* no image this frame: not the sky instead */
         e->plane[0] = h;
         e->plane[1] = pb ? FXW_RIPPLE_TILT : FXW_RIPPLE_AMP;
         e->plane[2] = phase;
@@ -830,7 +888,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
             c[0] = G->org[0]; c[1] = h; c[2] = G->org[2];
             fog = rd->st_gf ? turok_fx_fog_at(c, &wv) : 0.0f;
             for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * f->sky_tint[k]);   /* tint <= 1 */
-            m.prim[3] = (uint8_t) turok_fx_f2i(TURFX_WATER_STRENGTH * (1.0f - fog) * ((pb || g_cfg_fx_water == TURFX_WATER_MIRROR) ? 255.0f : 0.0f));
+            m.prim[3] = (uint8_t) turok_fx_f2i(TURFX_WATER_STRENGTH * share * (1.0f - fog) * ((pb || g_cfg_fx_water == TURFX_WATER_MIRROR) ? 255.0f : 0.0f));
             e->strength = (float) m.prim[3] * (1.0f / 255.0f); }
         m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
         m.tex_scale_s = m.tex_scale_t = 1.0f;
@@ -909,6 +967,7 @@ static void turok_fx_wbake_apply(void)
 static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
 {
     g_turok_fx_wrefl_cur = NULL;
+    s_fxw_shown = s_fxw_draw_n;
     s_fxw_draw_n = 0;
     s_fxw_cursor = 0;
     s_scene_copy_n = 0;

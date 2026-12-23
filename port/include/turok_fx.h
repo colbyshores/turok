@@ -175,11 +175,11 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  * TGFX_RM_FX_BLEND, which blends it over the water by a Fresnel weight and keeps the framebuffer's alpha.
  *
  * fx_water 2, the mirror. The water draw itself is plain; the overlay shows the mirror image: the static scenery drawn by a
- * camera mirrored at the water, at half the screen's size, sampled at the vertex's own screen point plus a ripple; where the
- * image is empty (alpha 0), or a pool has none, the sky plane.
+ * camera mirrored at the water, at half the screen's size, sampled at the vertex's own screen point plus a ripple. The image
+ * starts as the fog and the game's own sky is its first draw, as in the frame itself, so no part of it is empty.
  * turok_fx_mirror_begin picks the plane and the part of the view the water can cover, +-1 = the view corner `ur` (0 = no water to mirror for), the game stages the scenery between the two calls
  * (scene.c CScene__DrawMirrored), and the backend draws those records into the image (tgfx_mirror_on / _off mark them).
- * `clip` is the water plane in the mirrored clip space: what has dot(clip, position) < 0 lies under it and is cut.
+ * `fog` is the colour the image starts as; `clip` is the water plane in the mirrored clip space: what has dot(clip, position) < 0 lies under it and is cut.
  *
  * fx_water 3, the baked surroundings. The water draw carries the sky exactly as at fx_water 1; the overlay lays the surroundings
  * over it, a map of all directions baked for the water's own grid cell (09_fxwater.inc, "the probes"), looked up where the
@@ -196,7 +196,7 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  * replaces the pixel (a = 1): w / (1 - L). */
 int  turok_fx_mirror_begin(const float ur[3], float *h, float rect[4]);
 void turok_fx_mirror_end(void);
-void tgfx_mirror_on(const float clip[4]);
+void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]);
 void tgfx_mirror_off(void);
 int  tgfx_mirror_available(void);         /* 0 = the backend has no memory for the image: every pool shows the sky */
 #define TURFX_WMAP_R 1.5f   /* the baked map's reach: 1 = the horizon, 1.5 = 22 degrees under it (the capture is 40 units up) */

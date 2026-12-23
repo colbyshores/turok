@@ -4,7 +4,9 @@
 them (PLATFORM_3DS). Checks:
   * off == absent: fx_water 0/1 without the warp stages no reflection draw, no scene copy and no mirror image
   * fx_water 2: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
-  * the mirror image: the nearest visible pool under the eye; the mirrored projection draws a point where the real
+  * the mirrored plane: pools a few units apart in height share it; it moves to other water only behind a fade; a
+    reflection fades with the eye's height over it (owner, 2026-12-23: blocks of sky twitched in a pool of level 6)
+  * the mirror image: the mirrored projection draws a point where the real
     one draws its mirror twin; the clip plane is the point's height over the cut, in game units; the projection is put back
   * the overlay lies just over the water with an ordinary depth test (a decal bias showed it through the banks)
   * the warp asks for the scene copy once a frame, and shares a copy the heat warp already staged (widened, not
@@ -46,6 +48,9 @@ ok("FX_GL_MIRROR_UNIT 8" in glfx and "glUniform1i(s_u_fxmir, FX_GL_MIRROR_UNIT);
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ok("if (i == sMirFrom && sMirTo > i) { i = sMirTo - 1; continue; }" in c3d, "PICA: the eyes' replay steps over the mirrored draws")
 ok(c3d.index("    drawMirror(&tf); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL"), "PICA: the image is drawn before the eyes, outside the resubmitted list")
+ok("C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, sMirClear," in c3d and "glClearColor(fog[0]" in glfx, "both backends start the image as the fog, as the frame starts")
+scene = (repo / "src/PR/tengine/scene.c").read_text()
+ok(scene.index("tgfx_native_stage_dyn_state(s_SkyMirror.v") < scene.index("CViewVolume__BuildFromVectors(&vol, &vC[0], &vC[2]"), "the game's own sky is the image's first draw")
 ok(c3d.count("GPUREG_FRAGOP_CLIP") == 2 and "GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);" in c3d, "PICA: the clip plane is switched off after the image")
 opt = (repo / "src/PR/tengine/options.c").read_text()
 ok(opt.count("turok_fx_water_warp_max() + 1") == 2, "the menu's ripple row cycles and labels up to the platform's top level")
@@ -102,11 +107,11 @@ uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_scene_copy_n++; s_
 #define TGFX_STAGE_MIRROR_ON 5
 int tgfx_mirror_available(void) { return 1; }
 #define TGFX_STAGE_MIRROR_OFF 6
-static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static int s_ops[8];
+static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static uint8_t s_fx_mirror_fog[3]; static int s_ops[8]; static int s_strength;
 static uint32_t turok_native_stage_op(int kind) { s_ops[kind]++; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
-  (void)m; s_last_ty = mp[13];
+  (void)m; s_last_ty = mp[13]; s_strength = mat->prim[3];
   if (st->zm == TGFX_ZMODE_DEC || !st->dt || !st->dc || st->du) s_bad_depth++;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
   if (mat->key.flags & TGFX_MF_WR_WARP) s_warp_draws++;
@@ -225,7 +230,7 @@ int main(void) {
   /* ---- the eye under the water, and no water in view: no image ---- */
   s_eye[1] = -50; frame(2, x2, z2, NULL); camera(-0.5f, 1.0f);
   ok(!turok_fx_mirror_begin(s_ur, &mh, mr) && s_ops[TGFX_STAGE_MIRROR_ON] == 1, "the eye under the water: no mirror image");
-  turok_fx_stage_overlays(); ok(s_mir_draws == 0 && s_wrefl_draws > 0, "and the overlay shows the sky alone");
+  turok_fx_stage_overlays(); ok(s_mir_draws == 0 && s_strength == 0, "and the overlay shows nothing (not a sky that comes and goes)");
   s_eye[1] = 60; turok_fx_end_frame(); reset();
   frame(0, x1, z1, NULL); ok(!turok_fx_mirror_begin(s_ur, &mh, mr), "no water drawn this frame: no mirror image");
   turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
@@ -254,6 +259,31 @@ int main(void) {
   { int g, k, n = 0; for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) { s_fxw_group[g].sec[k].mesh = 55; s_fxw_group[g].dirty[0] = s_fxw_group[g].dirty[1] = 0; }
     s_tess_tris = 0; frame(1, x1, z1, NULL); for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) n += s_fxw_group[g].sec[k].mesh == 1;
     turok_fx_stage_overlays(); ok(n >= 1 && s_tess_tris > 0, "after a level reset a section takes its new mesh and the grid is built again"); turok_fx_end_frame(); reset(); }
+  /* ---- the mirrored plane (hand-made groups: 67 and 72 side by side, 300 farther off) ---- */
+  {   static FxwGroup keep[3]; const int kn = s_fxw_ngroup; int i, bad = 0, moved = 0; float last, k0, worst = 0;
+      memcpy(keep, s_fxw_group, sizeof keep);
+      g_cfg_fx_water = TURFX_WATER_MIRROR; s_fxw_ngroup = 3; s_fxw_plane_set = 0; s_fxw_plane_k = 1.0f;
+      for (i = 0; i < 3; i++) { static const float hs[3] = { 67, 72, 300 }; FxwGroup *G = &s_fxw_group[i];
+        memset(G, 0, sizeof *G); G->org[1] = hs[i]; G->box[0] = 300.0f * i + (i == 2 ? 2000 : 0); G->box[2] = G->box[0] + 300; G->box[1] = 0; G->box[3] = 300; }
+#define SEE(a, b, c) (s_fxw_group[0].seen = (a) ? s_fxw_frame + 1 : 0, s_fxw_group[1].seen = (b) ? s_fxw_frame + 1 : 0, s_fxw_group[2].seen = (c) ? s_fxw_frame + 1 : 0)
+      g_turok_fx.eye[1] = 400; g_turok_fx.eye[2] = 150; s_fxw_shown = 3;
+      for (i = 0; i <= 600; i++) {     /* walk along the sheet, its two pools going out of view in turn */
+        g_turok_fx.eye[0] = (float) i; g_turok_fx.heat_fields += 2; SEE(i % 7 < 5, i % 5 < 3, 0);
+        fxw_plane_pick(); if (s_fxw_plane_h != 67 || fxw_plane_share(67) != 1 || fxw_plane_share(72) != 1) bad++; }
+      ok(!bad, "two pools 5 units apart are one sheet: one plane, whole, whichever is nearer or in view");
+      last = 1; bad = 0;
+      for (i = 0; i < 60; i++) {       /* at the far water: the plane moves */
+        const float h0 = s_fxw_plane_h; g_turok_fx.eye[0] = 2700; g_turok_fx.heat_fields += 2; SEE(1, 1, 1);
+        fxw_plane_pick(); k0 = fxw_plane_share(300); if (fabsf(k0 - last) > worst) worst = fabsf(k0 - last); last = k0;
+        if (s_fxw_plane_h != h0) { moved++; if (k0 != 0.0f) bad++; } }
+      ok(moved == 1 && !bad && s_fxw_plane_h == 300 && last == 1.0f, "clearly nearer water takes the mirror once, while no reflection shows, and is whole after");
+      ok(worst < 0.17f, "no frame changes a reflection by more than a sixth");
+      bad = 0; g_turok_fx.eye[0] = 1600; for (i = 0; i < 20; i++) { g_turok_fx.eye[0] += (i & 1) ? 40 : -40; g_turok_fx.heat_fields += 2; SEE(1, 1, 1); fxw_plane_pick(); if (s_fxw_plane_h != 300 || s_fxw_plane_k != 1.0f) bad++; }
+      ok(!bad, "halfway between two waters nothing swaps back and forth");
+      worst = 0; last = -1; bad = 0;
+      for (i = -40; i <= 160; i++) { g_turok_fx.eye[1] = 300 + i * 0.25f; k0 = fxw_plane_share(300); if (last >= 0 && fabsf(k0 - last) > worst) worst = fabsf(k0 - last); last = k0; if (i <= 0 && k0 != 0) bad++; }
+      ok(worst < 0.03f && last == 1.0f && !bad, "the eye coming up through the surface: the reflection grows from nothing, 2 % a quarter unit");
+      memcpy(s_fxw_group, keep, sizeof keep); s_fxw_ngroup = kn; s_fxw_plane_set = 0; s_fxw_plane_k = 1.0f; }
   /* ---- the toggles off: everything released ---- */
   g_cfg_fx_water = 0; g_cfg_fx_water_warp = 0; turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
   ok(s_fxw_ngroup == 0 && s_mesh_live == 0, "both toggles off: the group meshes are released");

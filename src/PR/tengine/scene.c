@@ -94,6 +94,9 @@ void 		CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInsta
 void 		CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP);
 #ifdef PLATFORM_PORT
 static void	CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect);
+/* This frame's sky as the water's mirrored camera sees it (CScene__DrawSky fills it, CScene__DrawMirrored draws it). */
+#include "turok_gfx.h"
+static struct { TGfxVtxDyn v[2*2*4*3]; int n; TGfxMaterial mat; TGfxDrawState ds; } s_SkyMirror;
 #endif
 void		CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP);
 void		CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP);
@@ -4650,6 +4653,11 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 	DWORD				size;
 	int					*indices, nGrids, cGrid, c, n;
 
+	if (s_SkyMirror.n >= 3)		/* first: the image starts as fog, as the view does, and everything stands before the sky */
+	{
+		TUROK_MATRIX(ppDLP, &mtx_identity, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+		tgfx_native_stage_dyn_state(s_SkyMirror.v, s_SkyMirror.n, &s_SkyMirror.mat, TGFX_PRIM_TRIS, &s_SkyMirror.ds);
+	}
 	g_cartPeekOnly = TRUE;		/* reading a block's address is a use of it, too */
 	/* the view through the water: the mirrored camera's, narrowed to the part of the screen the water covers */
 	vC[0] = pC[0];
@@ -5231,7 +5239,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	 * dynamic draw (tgfx_native_stage_dyn_state) replayed at a NOOP marker — see findings/
 	 * dynamic-staged-draw-transport.md for why the marker (not a direct call) is required. */
 	TGfxVtxDyn				skyDyn[2*SKY_LEVELS*4*3];
-	int						nSkyDyn = 0, vd;
+	int						nSkyDyn = 0, vd, inView;
 	BOOL						skyNative;
 	/* The sky fan is always built from the GAMEPLAY frustum corners and clipped to the gameplay view_volume. Under the
 	 * split policy that is the stock far plane (m_FarClip is not slider-scaled) and the /drawdist corner clamp is
@@ -5242,6 +5250,9 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	int							skyClampDrawdist;
 #endif
 
+#ifdef PLATFORM_PORT
+	s_SkyMirror.n = 0;
+#endif
 	if (!pThis->m_pPlayer)
 		return;
 
@@ -5479,7 +5490,13 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			CVector3__Subtract(&vBC, &vv[2], &vv[1]);
 			CVector3__Cross(&vCross, &vAB, &vBC);
 
+#ifdef PLATFORM_PORT
+			/* the side the view does not see is the one a camera mirrored at the water does */
+			inView = lookingUp ^ (vCross.y <= 0);
+			if (inView || g_cfg_fx_water == TURFX_WATER_MIRROR)
+#else
 			if (lookingUp ^ (vCross.y <= 0))
+#endif
 			{
 				maxX = max(sv[0].x, max(sv[1].x, sv[2].x));
 				minX = min(sv[0].x, min(sv[1].x, sv[2].x));
@@ -5554,14 +5571,14 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 				}
 
 #ifdef PLATFORM_PORT
-				if (skyNative && (nSkyDyn + 3 <= (int) (sizeof(skyDyn)/sizeof(skyDyn[0]))))
+				if (skyNative && ((inView ? nSkyDyn : s_SkyMirror.n) + 3 <= (int) (sizeof(skyDyn)/sizeof(skyDyn[0]))))
 				{
 					/* the same 3 vertices the gSPVertex below hands the RSP cache, as WORLD floats:
 					 * the sky's modelview is the identity (`mtx_identity`), so ob[] == world space. */
 					for (vd=0; vd<3; vd++)
 					{
 						Vtx			*pv = &fv[even_odd][l][side][vd];
-						TGfxVtxDyn	*pd = &skyDyn[nSkyDyn++];
+						TGfxVtxDyn	*pd = inView ? &skyDyn[nSkyDyn++] : &s_SkyMirror.v[s_SkyMirror.n++];
 
 						pd->x = (float) pv->v.ob[0];
 						pd->y = (float) pv->v.ob[1];
@@ -5592,7 +5609,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	/* ONE staged draw replaces every sky triangle of this frame: they all share the state set
 	 * above (texture, combine/render mode, cleared G_FOG, identity modelview) and the marker sits
 	 * exactly where the fan was in the DL, so the replay keeps DL order. */
-	if (skyNative && (nSkyDyn >= 3))
+	if (skyNative && (nSkyDyn >= 3 || s_SkyMirror.n >= 3))
 	{
 		extern TGfxTex	g_turok_native_tex;
 		TGfxMaterial	mat;
@@ -5652,7 +5669,10 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		/* dt = ((zbuf || dsp) && cycle in {0,1}) ? 1 : 0; cycle is 0 (1-cycle) and zbuf is
 		 * rspinit_dl's G_ZBUFFER (the sky never clears it) -> 1 regardless of dsp. */
 		ds.dt = ((tgfx_drawstate_last_zbuf() != 0) || (ds.dsp != 0)) ? 1 : 0;
-		tgfx_native_stage_dyn_state(skyDyn, nSkyDyn, &mat, TGFX_PRIM_TRIS, &ds);
+		if (nSkyDyn >= 3)
+			tgfx_native_stage_dyn_state(skyDyn, nSkyDyn, &mat, TGFX_PRIM_TRIS, &ds);
+		s_SkyMirror.mat = mat;
+		s_SkyMirror.ds = ds;
 		if (g_cfg_fx_water)		/* graphics effects: the sky plane the water reflects (turok_fx.h) */
 			turok_fx_sky_publish(&mat, cScrollX, cScrollZ, pThis->m_SkyHeight, 200*SCALING_FACTOR);
 	}

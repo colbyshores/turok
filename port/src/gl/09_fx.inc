@@ -104,12 +104,12 @@ static void fx_gl_viewport(int vp[4], int *tw, int *th)
     else { vp[0] = 0; vp[1] = 0; vp[2] = *tw; vp[3] = *th; }
 }
 
-/* turok_fx.h seam 2b -- the mirror image: half the target's size, colour + depth, alpha = something was drawn. */
+/* turok_fx.h seam 2b -- the mirror image: half the target's size, colour + depth. It starts as the fog, and alpha stays 1. */
 #define FX_GL_MIRROR_UNIT 8
 static GLuint s_mir_fb, s_mir_tex, s_mir_z;
 static int    s_mir_w, s_mir_h;
 static GLint  s_mir_prev_fb;
-void tgfx_mirror_on(const float clip[4])
+void tgfx_mirror_on(const float clip[4], const uint8_t fog[3])
 {
     int tw, th;
     GLint at = 0;
@@ -133,7 +133,8 @@ void tgfx_mirror_on(const float clip[4])
         glActiveTexture((GLenum) at);
     }
     glDisable(GL_SCISSOR_TEST); glDepthMask(GL_TRUE); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClearColor(0, 0, 0, 0); glClearDepth(1.0); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClearColor(fog[0] / 255.0f, fog[1] / 255.0f, fog[2] / 255.0f, 1); glClearDepth(1.0); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
     glUseProgram(s_prog); s_native_prog_bound = 1;
     if (s_u_clipp >= 0) glUniform4fv(s_u_clipp, 1, clip);
     glEnable(GL_CLIP_DISTANCE0);
@@ -143,6 +144,7 @@ int tgfx_mirror_available(void) { return 1; }
 void tgfx_mirror_off(void)
 {
     glDisable(GL_CLIP_DISTANCE0);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_mir_prev_fb);
     s_mirror_on = 0;
 }
