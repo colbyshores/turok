@@ -95,12 +95,12 @@ class Human(Look):
     replaced = (H.LHAND, H.RHAND)
     groups = 2
     BODY = {862, 863, 864, 865, 866, 868, 741, 61}
-    HEADS = {869, 870, 746, 747, 754, 755, 748, 749, 777, 743, 778, 756, 757, 761, 762}
+    HEADS = {869, 870, 746, 747, 754, 755, 748, 749, 777, 743, 778, 756, 757, 761, 762, 899}
 
-    def __init__(self, model, style, face, styles, heads, extra=0, claws=False):
+    def __init__(self, model, style, face, styles, heads, extra=0, claws=()):
+        """claws: the hands that keep the original's shape (the demon's), rounded."""
         self.model, self.style, self.face, self.extra, self.claws = model, style, face, extra, claws
-        if claws:
-            self.replaced = ()
+        self.replaced = tuple(n for n in (H.LHAND, H.RHAND) if n not in claws)
         self.model_of = H.model(style, model, model, extra)
         self.skins = {f'body{k}': H.texture(s) for k, s in enumerate(styles)}
         self.skins.update({f'head{k}': H.texture(styles[0], k, k) for k in range(heads)})
@@ -126,15 +126,16 @@ class Human(Look):
 
     def any_part(self, part):
         part = list(part)
-        if not self.claws:
-            part[H.RHAND] = part[H.LHAND] = 0xFF       # the fist serves every weapon grip
+        for n in self.replaced:
+            part[n] = 0xFF                             # the fist serves every weapon grip
+        part[H.LFOOT] = part[H.LFOOT] if self.model > 8 else 0xFF     # model 25: the same foot with a mine's beam
         part[H.LSHOULDER] = part[H.RSHOULDER] = 0xFF   # with or without spikes: those are gear
         return part
 
     def extra_fields(self, grid, pose):
-        return [] if self.claws else [self.fist(grid, pose, H.LHAND, 1), self.fist(grid, pose, H.RHAND, -1)]
+        return [self.fist(grid, pose, n, 1 if n == H.LHAND else -1, n == H.RHAND) for n in self.replaced]
 
-    def fist(self, grid, pose, node, side):
+    def fist(self, grid, pose, node, side, grips):
         """A closed hand in the original's place: forearm along +y, fingers curling to side * x, thumb on +z. The hollow of
         the grip is where the original holds its weapons (x about 4, y about 8)."""
         m = np.linalg.inv(pose[node])
@@ -147,18 +148,21 @@ class Human(Look):
             d = weld.smooth_min(d, capsule(q, P(0.6, 2.2, z * 0.75), P(0.3, 8.6, z * 1.12), 1.75, 1.6), 1.6)
         for k, z in enumerate((3.55, 1.2, -1.2, -3.5)):
             l = (1.0, 1.08, 1.02, 0.86)[k]
-            r = (1.28, 1.3, 1.24, 1.08)[k]
-            pts = [P(0.3, 9.0, z), P(1.6 + 2.2 * l, 11.0 * 0.96 + 0.6 * l, z * 1.02), P(5.0 + 2.2 * l, 9.2, z * 0.98), P(5.2 + 0.9 * l, 6.4, z * 0.94)]
+            r = (1.06, 1.1, 1.06, 0.92)[k]      # the bones are 2.4 apart: a gap shows between the fingers
+            pts = [P(0.3, 9.0, z), P(1.4 + 2.0 * l, 10.5 + 0.6 * l, z * 1.02), P(4.2 + 2.0 * l, 8.8, z * 0.98), P(3.9 + 0.9 * l, 6.0, z * 0.94)]
             finger = np.min([capsule(q, pts[j], pts[j + 1], r * (1.08 - 0.08 * j), r * (1.0 - 0.08 * j)) for j in range(3)], 0)
             d = weld.smooth_min(d, finger, 0.35)
         thumb = np.minimum(capsule(q, P(1.0, 2.4, 2.6), P(3.6, 4.6, 5.4), 1.7, 1.45), capsule(q, P(3.6, 4.6, 5.4), P(7.4, 6.8, 4.9), 1.4, 1.1))
         d = weld.smooth_min(d, thumb, 0.6)
+        if not grips:                                                                    # nothing in it: the fist is closed
+            d = weld.smooth_min(d, capsule(q, P(2.9, 7.2, -3.2), P(2.9, 7.2, 3.2), 2.2, 2.2), 0.4)
         return node, tuple(slice(i, j) for i, j in zip(a, b)), d.reshape(tuple(b - a))
 
     def sculpt(self, grid, field, pose):
         """The face, on the features the original paints: eyes at +-2.4, 1.3 up; nose tip 1.9 down; mouth 5.7 down."""
         if self.face == 'none':
             return field
+        mask = self.face == 'mask'
         m = np.linalg.inv(pose[H.HEAD])
         c = pose[H.HEAD][3, :3]
         a, b = grid.box(c - 16, c + 16, 0)
@@ -186,6 +190,7 @@ class Human(Look):
             nose = np.minimum(capsule(r, P(0, 2.0, z0 - 0.55), P(0, -1.5, z0 + 0.95), 0.5, 0.78),
                               np.linalg.norm(r - P(0.72, -1.85, z0 + 0.1), axis=1) - 0.62)
             d = weld.smooth_min(d, nose, 0.9)
+        if not skull and not mask:
             d += 0.3 * bump(0.55, -2.35, 0.28, 0.25)                                     # nostrils
             d -= 0.38 * bump(0.0, -4.95, 1.5, 0.42)                                      # lips and the line between them
             d -= 0.42 * bump(0.0, -6.35, 1.35, 0.45)
@@ -201,7 +206,7 @@ class Human(Look):
 
     face_depth = 8.6
     closeups = ((H.HEAD, 13, (0, 0, 1), 0.0, (H.HEAD, H.NECK)), (H.HEAD, 13, (0, 0, 1), 0.7, (H.HEAD, H.NECK)), (H.HEAD, 13, (0, 0, 1), 1.57, (H.HEAD, H.NECK)),
-                (H.LHAND, 12, (0, 0, -4), 0.3, (H.LHAND, H.LLOWARM)), (H.LHAND, 12, (0, 0, -4), 1.9, (H.LHAND, H.LLOWARM)),
+                (H.LHAND, 14, (0, 0, -4), 0.3, (H.LHAND, H.LLOWARM)), (H.LHAND, 14, (0, 0, -4), 1.9, (H.LHAND, H.LLOWARM)),
                 (H.LLOWLEG, 24, (0, 0, -4), 0.4, (H.LUPLEG, H.LLOWLEG, H.LFOOT)))
 
     def density(self, v, share, label, pose):
@@ -218,5 +223,12 @@ LOOKS = {
     # base model, a style that wears it, face, the styles with their own body colours, head pictures
     'soldier': Human(4, 4, 'man', (4, 6), 12),
     'soldier_shins': Human(5, 5, 'man', (5, 8), 12, extra=2),
-    'hunter': Human(9, 9, 'man', (9,), 6),
+    'soldier_shield': Human(1, 0, 'man', (0,), 12),
+    'hunter': Human(9, 9, 'man', (9,), 7),                       # seven head numbers, six pictures: the last repeats the first
+    'warrior': Human(14, 18, 'skull', (18,), 1),
+    'warrior_mask': Human(17, 22, 'mask', (22,), 1),
+    'robosuit': Human(18, 27, 'none', (27,), 1),
+    'demon': Human(21, 28, 'skull', (28,), 1),
+    'demon_claws': Human(23, 28, 'skull', (28,), 1, claws=(H.LHAND, H.RHAND)),
+    'zombie': Human(24, 29, 'skull', (29,), 1, claws=(H.LHAND,)),
 }

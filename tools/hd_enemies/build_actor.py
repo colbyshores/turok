@@ -214,10 +214,7 @@ def main():
             q = lods[parent]
             v, f, uv, group = reduce_mesh(q['v'], q['f'], target, np.clip(density[hi_tree.query(q['v'])[1]] * 0.5, 0, 1), q['uv'], q['group'])
         near = hi_tree.query(v, workers=6)[1]
-        area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
-        f = f[area > 1e-6]
         if parent is not None:
-            uv, group = uv[area > 1e-6], group[area > 1e-6]
             lods[lod] = dict(v=v, f=f, n=hn[near], a=ba[near], b=bb[near], w=share[near], group=group, uv=uv)
             report[lod] = dict(triangles=len(f), vertices=len(v), two_weights=round(float((share[near] > 0.02).mean()), 3), texture=parent)
             say(lod, report[lod])

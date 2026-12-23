@@ -74,7 +74,14 @@ def pack_look(name, levels):
     blob = bytearray()
     head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + 20 + BONES * 48 + BONES * 24 + 2 * 2 * 16 + 4
     blob += bytes(head)
-    add = lambda b, al=4: (blob.extend(bytes(-len(blob) % al)), len(blob), blob.extend(b))[1]
+    held = {}
+
+    def add(b, al=4):                                              # the same bytes twice (a repeated head) are stored once
+        if b not in held:
+            blob.extend(bytes(-len(blob) % al))
+            held[b] = len(blob)
+            blob.extend(b)
+        return held[b]
 
     if len({str(z['texture']) for z in lods}) != 1:
         raise SystemExit(f'{name}: the levels do not share a texture')
