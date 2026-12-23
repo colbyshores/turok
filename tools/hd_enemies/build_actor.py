@@ -199,7 +199,7 @@ def main():
     say(name, 'grid', grid.shape, len(body), 'shells')
     fields += look.extra_fields(grid, pose)
     field = weld.weld(grid, [(a, d) for _, a, d in fields], look.fillet, look.blur, look.keep_points)
-    field = weld.part_strangers(look.sculpt(grid, field, pose), fields, actor.joints_between, 4 * step)
+    field = weld.part_strangers(look.sculpt(grid, field, pose), fields, actor.joints_between, 8 * step)
     hv, hf = weld.extract(grid, field)
     whole = len(hf)
     hv, hf, pieces, left = weld.solid_pieces(hv, hf)

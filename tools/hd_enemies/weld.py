@@ -192,7 +192,7 @@ def part_strangers(field, fields, joints, gap):
     together, they would stretch a web when they part. fields: (node, slices, values); joints(a, b): how many joints lie between."""
     for i, (na, sa, da) in enumerate(fields):
         for nb, sb, db in fields[i + 1:]:
-            if joints(na, nb) <= 4:
+            if joints(na, nb) < 4:
                 continue
             both = [slice(max(p.start, q.start), min(p.stop, q.stop)) for p, q in zip(sa, sb)]
             if any(s.start >= s.stop for s in both):

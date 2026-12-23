@@ -39,8 +39,12 @@ def clearest_pose(actor, sections, reach, loose=()):
             pts.append((n, np.c_[p, np.ones(len(p))]))
             own += [n] * len(p)
     own = np.array(own)
-    idle = next((a for a in actor.anims if a.type == 0), actor.anims[0])
-    rest = [q[0] for q in idle.rot]
+    # rest is each joint's average turn over all the animations (the idle one may be asleep, limbs folded)
+    rest = []
+    for n in nodes:
+        q = np.concatenate([a.rot[n] for a in actor.anims]).astype(float)
+        q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
+        rest.append(np.linalg.eigh(q.T @ q)[1][:, -1])
     frames = [(a, k) for a in actor.anims for k in range(0, a.frames, 3)]
     frames = [frames[i] for i in np.unique(np.linspace(0, len(frames) - 1, min(len(frames), 400)).astype(int))]
     poses = [actor.pose(a, k) for a, k in frames]
@@ -62,7 +66,7 @@ def clearest_pose(actor, sections, reach, loose=()):
         a, b = cKDTree(q).query_pairs(reach, output_type='ndarray').T
         m = apart[own[a], own[b]]
         depth = (1 - np.linalg.norm(q[a[m]] - q[b[m]], axis=1) / reach).sum()
-        return depth / len(q) + bend[take, nodes].mean() / 400
+        return 3 * depth / len(q) + bend[take, nodes].mean() / 400
 
     take = min((np.full(len(nodes), i) for i in range(len(frames))), key=score)
     best = score(take)
@@ -403,7 +407,7 @@ LOOKS = {
     'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
                            regions={12: 1, 16: 1, 13: 2, 17: 2, 1: 3, 5: 3, 11: 4}),
     'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
-    'trex': Creature(491, 0, (0, 1), boss=True, regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
+    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
                      + [(n, 2) for n in (9, 10, 11, 12, 13, 19, 20, 21, 22, 23)] + [(8, 3), (18, 3)] + [(n, 4) for n in (6, 7, 16, 17)])),
     'mantis': Creature(480, boss=True, levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1350, 'close')}),
 }
