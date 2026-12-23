@@ -1,0 +1,122 @@
+# HD enemies: report
+
+Branch `hd-enemies`, base `61c77cc5`. New, continuous skinned models for the enemies and bosses, off by default, behind a menu
+row ("original enemies / new enemies", key `enemy_models`) on PC and 3DS. Without `enemy_models.pak` nothing changes.
+Everything under "sheets" and "captures" is in `/mnt/nas/Development/turok/run-data/hd-enemies/` (not in git: made from the ROM).
+
+## What works
+- **Skinned draw path** on OpenGL and the 3DS GPU, for the original meshes too (one draw per material instead of one per part).
+  It is on by default and is what the far level uses. The original models look the same through it (see Checks).
+- **New models** for every enemy and boss in the table below. Each is one closed surface over all joints, with two bones a
+  vertex where it bends. Weapons, armour, wings, shields, caps and see-through or glowing parts stay the original's sections.
+- **Levels of detail** on the 3DS: close, mid, then the original mesh. At most 3 at the close level, picked by size on the
+  screen, with hysteresis. Keys `enemy_lod_close`, `enemy_lod_mid`, `enemy_lod_max`. PC has one level.
+- **Damage**: the campaigner's and the T-Rex's wounded regions change on the new skin. Texture variants, random shins, shoulders,
+  heads and weapons work. The toggle works while playing.
+
+## Models
+Triangles and draws include the original sections that stay on the actor. "Two bones": share of vertices that follow two.
+
+<!-- table: tools/hd_enemies/report_table.py -->
+| Model | Object | Original triangles | Original draws | New: PC | 3DS close | 3DS mid | Draws PC/close/mid | Two bones PC/close | Checks | Sheets |
+|---|---|---|---|---|---|---|---|---|---|---|
+| soldier | 476 | 657 | 23 | 12,070 | 1,270 | 670 | 3/3/3 | 39%/35% | pass | `sheets/soldier/` |
+| soldier_shins | 476 | 691 | 27 | 12,112 | 1,312 | 712 | 5/5/5 | 40%/36% | pass | `sheets/soldier_shins/` |
+| soldier_shield | 476 | 672 | 26 | 12,098 | 1,298 | 698 | 6/6/6 | 39%/33% | pass | `sheets/soldier_shield/` |
+| hunter | 476 | 594 | 25 | 12,027 | 1,227 | 627 | 5/5/5 | 39%/34% | pass | `sheets/hunter/` |
+| warrior | 476 | 641 | 24 | 12,076 | 1,276 | 676 | 4/4/4 | 39%/35% | pass | `sheets/warrior/` |
+| warrior_mask | 476 | 750 | 28 | 12,189 | 1,389 | 789 | 8/8/8 | 38%/34% | pass | `sheets/warrior_mask/` |
+| robosuit | 476 | 812 | 29 | 12,237 | 1,437 | 837 | 9/9/9 | 36%/36% | pass | `sheets/robosuit/` |
+| demon | 476 | 655 | 25 | 12,082 | 1,282 | 682 | 5/5/5 | 39%/34% | pass | `sheets/demon/` |
+| demon_claws | 476 | 690 | 23 | 12,008 | 1,208 | 608 | 3/3/3 | 37%/35% | pass | `sheets/demon_claws/` |
+| zombie | 476 | 847 | 31 | 12,178 | 1,378 | 778 | 9/9/9 | 35%/32% | pass | `sheets/zombie/` |
+| cyborg | 476 | 571 | 22 | 12,032 | 1,232 | 632 | 4/4/4 | 28%/27% | pass | `sheets/cyborg/` |
+| leaper | 478 | 574 | 38 | 12,016 | 1,216 | 616 | 3/3/3 | 44%/39% | pass | `sheets/leaper/` |
+| raptor | 487 | 671 | 37 | 12,008 | 1,208 | 608 | 4/4/5 | 49%/44% | pass | `sheets/raptor/` |
+| raptor_mech | 487 | 777 | 40 | 12,008 | 1,208 | 608 | 4/4/4 | 40%/36% | pass | `sheets/raptor_mech/` |
+| alien | 465 | 790 | 54 | 12,146 | 1,346 | 746 | 6/6/7 | 34%/39% | pass | `sheets/alien/` |
+| hulk | 475 | 650 | 55 | 12,000 | 1,200 | 600 | 3/3/3 | 42%/46% | pass | `sheets/hulk/` |
+| hulk_armed | 475 | 706 | 60 | 12,070 | 1,270 | 670 | 8/8/8 | 40%/44% | pass | `sheets/hulk_armed/` |
+| beetle | 468 | 330 | 26 | 12,014 | 1,314 | 914 | 4/4/4 | 22%/24% | pass | `sheets/beetle/` |
+| dragonfly | 469 | 324 | 28 | 12,016 | 1,316 | 916 | 3/3/3 | 22%/26% | pass | `sheets/dragonfly/` |
+| dimetrodon | 467 | 664 | 35 | 12,008 | 1,308 | 688 | 3/3/3 | 49%/45% | pass | `sheets/dimetrodon/` |
+| dimetrodon_mech | 467 | 729 | 38 | 12,011 | 1,311 | 691 | 4/4/4 | 47%/45% | pass | `sheets/dimetrodon_mech/` |
+| deer | 471 | 125 | 16 | 12,000 | 1,200 | 600 | 1/1/1 | 19%/24% | pass | `sheets/deer/` |
+| monkey | 472 | 140 | 15 | 12,000 | 1,200 | 600 | 1/1/1 | 30%/34% | pass | `sheets/monkey/` |
+| plant | 481 | 605 | 56 | 12,048 | 1,246 | 648 | 4/4/4 | 35%/35% | pass | `sheets/plant/` |
+| sludgeboy | 489 | 584 | 25 | 12,000 | 1,200 | 600 | 2/2/2 | 25%/26% | pass | `sheets/sludgeboy/` |
+| subterranean | 490 | 743 | 65 | 12,004 | 1,204 | 604 | 4/4/4 | 62%/64% | pass | `sheets/subterranean/` |
+| triceratops | 492 | 1382 | 64 | 18,000 | 2,400 | 1,500 | 3/3/4 | 39%/33% | pass | `sheets/triceratops/` |
+| campaigner | 466 | 2717 | 47 | 18,493 | 2,893 | 1,693 | 10/10/10 | 30%/30% | pass | `sheets/campaigner/` |
+| longhunter | 479 | 2556 | 40 | 18,314 | 2,714 | 1,514 | 12/12/12 | 26%/25% | pass | `sheets/longhunter/` |
+| trex | 491 | 2329 | 80 | 18,054 | 2,454 | 1,254 | 7/6/7 | 63%/57% | pass | `sheets/trex/` |
+| mantis | 480 | 2555 | 79 | 18,091 | 2,491 | 1,441 | 7/7/7 | 29%/28% | pass | `sheets/mantis/` |
+
+Sheets per model: `turn_*` (all round), `poses_*` (every animation, original above new), `extreme_*` (deepest bend of each
+joint), `check.json` (the numbers).
+
+## Left on the original model, and why
+- **Robot (488), bunker turret (658), humvee boss (477)**: rigid machines. A smooth surface over their joints would be wrong.
+- **Bird (470), fish (474), boar (473)**: harmless. Built and thrown away: the bird is a 20-triangle body with card wings, the
+  fish came out lumpy between its segments, the boar's open shells do not weld. Nothing gained over the original.
+- **The campaigner once armour is shot off him**: his limbs change shape then, and the original model takes over.
+- Far still figures, the player's own model, hand-held devices, and every actor while the big-head cheat is on: not touched.
+The first two groups still use the merged draw, so they get cheaper too.
+
+## Checks
+- **Game state**: `tools/dettick_ab.sh` against the base with the new models on: state hash identical in 15 runs, 8 of them with
+  scripted fighting. The frames differ, as they should.
+- **Original models through the new path** (`tools/hd_enemies/skin_ab.py`): 101 scenes with 300 frames each, again with 600
+  frames of scripted fighting: the same picture but for a few edge pixels. Two accepted differences: the T-Rex's laser is drawn
+  after her body, and a melting corpse flickers differently (warp 7304; it flickers in the original too).
+- **Every new model** (`check_actor.py`, over all its animations): closed surface, no flipped faces beyond 1.5% of the area, share
+  of two-bone vertices, joints keep their area, nothing of the original missing, no web stretching between parts, triangle
+  budget. All 31 pass. The limit for two-bone vertices is 25%, but 15% for the beetle, dragonfly, deer and monkey: rigid shells
+  and thin legs (they have 19% to 34%).
+- **I looked at the sheets of all 31**, and at 102 game scenes with the new models on (`captures/pc_all_scenes_*.png`). Defects found that way and fixed: missing
+  heads (alien, hulk), hands welded to knees (alien), a fused leg (T-Rex), shut wing cases (beetle), a rider welded to his mount
+  (triceratops), lost sail spines (dimetrodon), a lost shotgun (hunter), paint 6 to 12% too dark (all).
+- **Weapons**: the engine's own list of drawn sections, in all scenes, with the PC and the 3DS pack. The 16 right-hand parts the
+  game uses all keep the weapon and lose only the hand. Seen by eye on the Old 3DS: spear, club and shotgun
+  (`captures/old3ds_w*.png`); on PC also the axe with shield, the torch, the cyborg's staff and his blade. The others are proven by the list only.
+- **Toggle** flipped every 7 frames for 3,100 frames on PC in a throwaway build: no crash, no leak.
+- `tools/check.sh`: 58 gates pass, two of them new (`test_pica_skin.py`, `test_model_pack.py`). `--full` was not run.
+- The 3DS release build (`TUROK_DEV=0`) compiles and links.
+
+## Old 3DS
+Settings: 2x draw distance, stereo, effects off, 30 fps cap lifted so that the cost shows. The same frames of the same scripted
+run, one run each (warp 4002 originals: two). "Before" = the old renderer with the original models; "after" = the new path
+with the new models. Busy = the CPU's frame time without its wait for the GPU and the display. Averages over the frames whose
+draws changed, which are the frames with an enemy in view.
+
+| scene | frames | busy before | busy after | saved | draws | whole frame |
+|---|---|---|---|---|---|---|
+| 2766, warriors, **the worst one** | 930 | 38.9 ms | 32.8 ms | 6.0 ms | 350 to 267 | 47.7 to 42.2 ms |
+| 750, soldiers | 249 | 39.9 ms | 35.7 ms | 4.2 ms | 192 to 171 | 48.8 to 43.6 ms |
+| 4002, leaper | 699 | 23.0 ms | 19.2 ms | 3.7 ms | 65 to 41 | 28.2 to 26.3 ms |
+| 8997, T-Rex | 308 | 19.8 ms | 16.0 ms | 3.8 ms | 105 to 69 | 28.3 to 24.0 ms |
+| 6000 | 229 | 17.5 ms | 14.7 ms | 2.7 ms | 124 to 92 | 22.8 to 20.7 ms |
+
+- The worst fight goes from 21.3 to 23.8 fps over the whole run: better, **still short of 30**, as it was with
+  the original models.
+- The GPU works 0.1 to 2.3 ms longer per frame. It is not the limit in any of these scenes.
+- Soak, 8 minutes in play mode (`fps -1`, 30 Hz logic), HD textures and new models together, scripted fighting, 11 levels: no
+  hang, no failed allocation, lowest free linear heap **17.1 MB** (the floor is 12). The models use at most 3 MB of it. (Run with
+  the pack from just before the triceratops's last rebuild.)
+- Packs: 3DS 4.1 MB, PC 44 MB.
+
+## What needs a human eye
+1. **Hands** are softer than the originals: fists and mittens, few separate fingers (hulk, soldiers). Look at `sheets/hulk/`.
+2. **The hulk's open mouth**: rounder lips, less pink inside.
+3. **Faces** are the original pictures on a rounder head. They keep the N64's low resolution.
+4. **The switch between levels** on the 3DS, in motion. I judged still frames only. Keys: `enemy_lod_close`, `enemy_lod_mid`.
+5. **Loose pieces**: the hulks (5 and 6 pieces), warriors (4 and 8), zombie (4) and alien (3) keep some separate closed bits besides
+   the main surface. No gap showed in the sheets. The triceratops's rider is separate on purpose.
+6. **The cyborg's right hand** is one piece with his weapon in the original and stays original.
+
+## Not tested
+- The New 3DS (off limits for me).
+- The new models together with the effects (shadows, glow, water, heat). That is the merge's job; I measured with effects off.
+- A whole playthrough. Each boss that was run on the console (campaigner, T-Rex) got about 40 seconds, and no boss was fought to its death on the console.
+- The damaged skins of the campaigner and the T-Rex on the 3DS. Only the pack gate and PC code cover them.
+- Changing the option in the menu on the 3DS itself. The same code was tested on PC, by switching the setting, not the menu row.

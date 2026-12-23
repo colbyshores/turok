@@ -142,3 +142,14 @@ fighting (frames differ, as they should).
   `g_tgfx_skin_rows` back to NULL. `turok_native_open_mesh` stages it, armed by `tgfx_skin_next` from `CActorSkin__Draw`.
   The rows live until the end of the frame. The record's own `mesh` is only one representative original section, and a
   skinned mesh's bounds are per bone, so use the actor's posed box.
+
+## Webs, bind poses and the last models (2026-12-23)
+- Parts that touch in the bind pose grow together and stretch a web when they part. The bind pose is now put together limb by
+  limb from the animations; parts at least 4 joints apart are cut free of each other in the distance field; `check_actor.py`
+  fails a model with an edge that grows by more than 0.2 of the body. Before: alien 0.43, beetle 0.61. After: all below 0.18.
+- TRAPS: the T-Rex's "idle" animation is lying down, so rest is each joint's average over all animations; crowded toes must not
+  count, or they choose a pose with a folded leg. A thin limb or spine needs the sheets' thickness, or the surface breaks up and
+  the decimator gets stuck. On an actor that is mostly legs, favouring the joints in the decimator eats the body.
+- Contact shading darkened every model by 6 to 12%; it is normalised now. Models built earlier had their textures scaled once
+  to the same brightness instead of a rebuild.
+- Bird, fish and boar stay original (REPORT.md says why).
