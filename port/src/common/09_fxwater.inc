@@ -21,7 +21,7 @@
  * cubes the water one probe serves plus a band of FXW_BLEND units where the neighbours' pictures cross-fade. A group's
  * overlay is one draw of one retained mesh: the group's sections in world space (around the cell's centre, s16),
  * tessellated where their triangles are long (all the overlay computes is per vertex). Built cold, the first frame a new section of the group
- * is seen (one build a frame, an old mesh retired over two frame boundaries), drawn on every frame at least one of its
+ * is seen (one build a frame, an old mesh given back after the frame), drawn on every frame at least one of its
  * sections was staged, at the overlay point (after the world, the particles and the heat warp, before the weapon).
  *
  * THE NEAR FIELD. With the wobble on, a cell nearer than its radius (with hysteresis) draws a finer grid: the wobble
@@ -116,7 +116,12 @@ typedef struct { float elev, cell[4], box[4], top, cap[3]; TGfxTex map; int pool
 static FxwProbe s_fxw_probe[FXW_PROBE_MAX];
 static int      s_fxw_nprobe;
 static int      s_fxw_probe_level = -2;   /* the level the probes were read for; -1 = none wanted (fx_water is not the cubes) */
-static void fxw_probes_release(void) { tgfx_owner_release(s_fxw_probe); s_fxw_nprobe = 0; }   /* freed after this frame's draws */
+static void fxw_probes_release(void)
+{
+    int i;
+    for (i = 0; i < s_fxw_nprobe; i++) slot_tex_drop(&s_fxw_probe[i].map);
+    s_fxw_nprobe = 0;
+}
 static int fxw_probe_want(void) { return g_cfg_fx_water == TURFX_WATER_BAKED ? s_fxw_level : -1; }
 
 static uint32_t fxw_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
@@ -175,12 +180,10 @@ static uint32_t fxw_mix(uint32_t a, uint32_t b, uint32_t f)   /* RGBA8 a + (b - 
     const uint32_t lo = 0x00FF00FFu;
     return ((((a & lo) * (256u - f) + (b & lo) * f) >> 8) & lo) | ((((a >> 8) & lo) * (256u - f) + ((b >> 8) & lo) * f) & ~lo);
 }
-static __attribute__((noinline)) TGfxTex fxw_probe_map(int n, const uint8_t *const chain[6], int id)
+static __attribute__((noinline)) void fxw_probe_map(TGfxTex *slot, int n, const uint8_t *const chain[6], int id)
 {
-    const void *owner = s_cur_owner;
     const int m = 2 * n;
     uint32_t *face = (uint32_t *) malloc((size_t) n * n * 6 * 4), *out = (uint32_t *) malloc((size_t) m * m * 4);
-    TGfxTex t = TGFX_NULL;
     int i;
     if (face && out && fxw_map_table(n)) {
         for (i = 0; i < 6; i++) tgfx_etc1_decode(chain[i], face + (size_t) i * n * n, (uint32_t) n, (uint32_t) n, 1);
@@ -189,12 +192,9 @@ static __attribute__((noinline)) TGfxTex fxw_probe_map(int n, const uint8_t *con
             const uint32_t *p = face + (size_t) e->face * n * n;
             out[i] = fxw_mix(fxw_mix(p[e->at[0]], p[e->at[1]], e->fx), fxw_mix(p[e->at[2]], p[e->at[3]], e->fx), e->fy);
         }
-        tgfx_owner_begin(s_fxw_probe);            /* the one owner of all the maps: fxw_probes_release */
-        t = tgfx_tex_create(m, m, TGFX_TF_RGBA32, out, 0x66787762616b6500ULL ^ ((uint64_t) (uint32_t) id << 40) ^ s_fxw_pool_sig ^ ((uint64_t) (uint32_t) n << 24));
-        s_cur_owner = owner;
+        slot_tex_create(slot, m, m, out, 0x66787762616b6500ULL ^ ((uint64_t) (uint32_t) id << 40) ^ s_fxw_pool_sig ^ ((uint64_t) (uint32_t) n << 24));
     }
     free(face); free(out);
-    return t;
 }
 static __attribute__((noinline)) void fxw_probes_load(int level)
 {
@@ -236,7 +236,7 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
             chain[f] = (uint8_t *) malloc(sz);
             ok = chain[f] && fseek(fp, (long) (doff + f * fbytes + skip), SEEK_SET) == 0 && fread(chain[f], 1, sz, fp) == sz;
         }
-        if (ok) p->map = fxw_probe_map((int) (n >> lv), (const uint8_t *const *) chain, level * 64 + (int) k);
+        if (ok) fxw_probe_map(&p->map, (int) (n >> lv), (const uint8_t *const *) chain, level * 64 + (int) k);
         for (f = 0; f < 6; f++) free(chain[f]);
         s_fxw_nprobe++;          /* a probe whose map failed still serves its cell: the sky alone shows there */
     }
@@ -338,20 +338,11 @@ typedef struct {
 static FxwGroup s_fxw_group[FXW_GROUP_MAX];
 static int      s_fxw_ngroup;
 static uint8_t  s_fxw_order[FXW_GROUP_MAX];   /* the groups by probe: the draw order the weights are built for */
-static TGfxMesh s_fxw_retire[2 * FXW_GROUP_MAX];
-static uint8_t  s_fxw_retire_age[2 * FXW_GROUP_MAX];
-static int      s_fxw_nretire;
 
-static void fxw_retire(TGfxMesh m)
-{
-    if (m == TGFX_NULL) return;
-    if (s_fxw_nretire < 2 * FXW_GROUP_MAX) { s_fxw_retire[s_fxw_nretire] = m; s_fxw_retire_age[s_fxw_nretire++] = 0; }
-    else tgfx_mesh_release(m);
-}
 static void fxw_groups_release(void)
 {
     int i;
-    for (i = 0; i < s_fxw_ngroup; i++) { fxw_retire(s_fxw_group[i].mesh[0]); fxw_retire(s_fxw_group[i].mesh[1]); }
+    for (i = 0; i < s_fxw_ngroup; i++) { slot_mesh_drop(&s_fxw_group[i].mesh[0]); slot_mesh_drop(&s_fxw_group[i].mesh[1]); }
     s_fxw_ngroup = 0;
 }
 /* floor(v / FXW_CELL) without vcvt or floorf (9c R2/R6): nearest of v/CELL - 0.5 (|v| < 2^22 * CELL) */
@@ -473,15 +464,13 @@ static int fxw_tri(const TGfxVtxN64 *v, uint16_t *oi, int n, int a, int b, int c
     oi[n] = (uint16_t) a; oi[n + 1] = (uint16_t) b; oi[n + 2] = (uint16_t) c;
     return n + 3;
 }
-static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
+static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
 {
     const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_BAKED : FXW_TESS_LEN);
     int s, total_v = 0, total_i = 0, nov = 0, noi = 0;
     int nsec_n[FXW_SEC_MAX];
     TGfxVtxN64 *ov;
     uint16_t *oi;
-    TGfxMesh out;
-    const void *owner = s_cur_owner;
     uint64_t hh = 0x6678777400000000ULL ^ (uint64_t) (uint32_t) (G->cx * 7919 + G->cz * 131 + G->pool + G->probe * 65537) ^ ((uint64_t) fine << 40);
     /* pass 1: the grid size per section and the totals */
     for (s = 0; s < G->nsec; s++) {
@@ -509,10 +498,10 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
         hh = hh * 1099511628211ULL ^ S->hash ^ (uint64_t) n;
     }
     G->none[fine] = 0;
-    if (!total_v) return TGFX_NULL;
+    if (!total_v) return 0;
     ov = (TGfxVtxN64 *) malloc((size_t) total_v * sizeof *ov);
     oi = (uint16_t *) malloc((size_t) total_i * sizeof *oi);
-    if (!ov || !oi) { free(ov); free(oi); return TGFX_NULL; }
+    if (!ov || !oi) { free(ov); free(oi); return 0; }
     for (s = 0; s < G->nsec; s++) {
         const FxwSec *S = &G->sec[s];
         const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, i, j, r;
@@ -556,9 +545,8 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
         }
     }
     G->none[fine] = !noi;
-    s_cur_owner = NULL;                           /* the effects' own mesh: released here, never by a cart block */
-    out = noi ? tgfx_mesh_create(ov, nov, oi, noi, hh) : TGFX_NULL;
-    s_cur_owner = owner;
+    if (noi) slot_mesh_create(&G->mesh[fine], ov, nov, oi, noi, hh);
+    else slot_mesh_drop(&G->mesh[fine]);
     s_fxw_built++;
     s_fxw_tris += (unsigned) (noi / 3);
 #if !defined(PLATFORM_3DS)
@@ -567,7 +555,7 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
                 G->pool, G->cx, G->cz, G->probe, G->nsec, noi / 3, nov, fine ? "warp" : "reflection");
 #endif
     free(ov); free(oi);
-    return out;
+    return noi == 0 || G->mesh[fine] != TGFX_NULL;
 }
 
 /* ============================ the mirror ============================
@@ -755,12 +743,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         if (G->seen != s_fxw_frame + 1) continue;
         if (g_cfg_fx_water != TURFX_WATER_MIRROR && !pb && !(warp && fine)) continue;   /* the water draw's own sky is all there is */
         if ((G->dirty[fine] || (G->mesh[fine] == TGFX_NULL && !G->none[fine])) && !built) {   /* one build a frame (cold) */
-            TGfxMesh nm = fxw_group_build(G, fine);
-            if (nm != TGFX_NULL || G->none[fine]) {     /* else its sections are not there yet: the next frame asks again */
-                built = 1;
-                fxw_retire(G->mesh[fine]);
-                G->mesh[fine] = nm; G->dirty[fine] = 0;
-            }
+            if (fxw_group_build(G, fine)) { built = 1; G->dirty[fine] = 0; }   /* else its sections are not there yet: the next frame asks again */
         }
         nf = fine && G->mesh[1] != TGFX_NULL;           /* the fine grid not built yet: coarse, no warp, this frame */
         if (G->mesh[nf] == TGFX_NULL) continue;
@@ -905,17 +888,11 @@ static void turok_fx_wbake_apply(void)
 /* ============================ the frame boundary ============================ */
 static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
 {
-    int i, k;
     g_turok_fx_wrefl_cur = NULL;
     s_fxw_draw_n = 0;
     s_fxw_cursor = 0;
     s_scene_copy_n = 0;
     s_fxw_frame++;
-    for (i = 0, k = 0; i < s_fxw_nretire; i++) {
-        if (++s_fxw_retire_age[i] >= 2) { tgfx_mesh_release(s_fxw_retire[i]); continue; }
-        s_fxw_retire[k] = s_fxw_retire[i]; s_fxw_retire_age[k++] = s_fxw_retire_age[i];
-    }
-    s_fxw_nretire = k;
     if (g_cfg_fx_water < TURFX_WATER_BAKED && !g_cfg_fx_water_warp) {
         if (s_fxw_ngroup || s_fxw_nprobe) {          /* the toggles left: everything goes (cold) */
             fxw_groups_release();

@@ -228,6 +228,7 @@ static void c3d_fx_water_preapply(int fx_i);
 static void c3d_fx_water_apply(int fx_i);
 static void c3d_fx_list_begin(void);
 static void c3d_fx_u1_foreign(void);
+static int  c3d_fx_u1_taken(void);
 static int  c3d_fx_heat_stage(const TGfxMaterial *m);
 static int  c3d_fx_heat_ready(int fxh_i);
 static void c3d_fx_heat_apply(int fxh_i);
@@ -238,7 +239,7 @@ static int  c3d_fx_light_stage(void);
 static int  c3d_fx_light_ready(int fxl_i);
 static void c3d_fx_light_apply(int fxl_i);
 static void c3d_fx_stencil_off(void);
-static int  s_fx_sten;       /* a flame's light left its stencil test on (12_fx.inc) */
+static int  s_fx_sten;       /* the stencil bit a flame's light or a shadow left its test on, 0 = the test is off (12_fx.inc) */
 static int  c3d_fx_wrefl_ready(int fxw_i);
 static void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf);
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
@@ -318,6 +319,8 @@ void tgfx_c3d_native_frame_reset(void)
           s_plan_reported_pk = s_plan_peak; s_plan_reported_rf = s_plan_refused_cap + s_plan_refused_heap;
       } }
     s_nat_mat_count = 0;
+    if (!++s_str_gen) s_str_gen = 1;
+    s_upl_skin_at = -1;      /* the bone pool starts over: the same place holds another pose (mono has no list begin) */
     c3d_fx_frame_reset();
     /* No record names a pool slot here, so this is where the pool may be emptied when it has
      * outgrown C3D_PLAN_TRIM (fog fades mint keys every frame). */
@@ -449,7 +452,9 @@ void tgfx_c3d_native_draw_2d(int on) { s_nd2d = on ? 1 : 0; }
  * unconditional TexSetWrap/TexSetFilter writes this replaces. */
 static const void *s_bind0_tex;
 static int s_bind0_ws, s_bind0_wt, s_bind0_f;
-void tgfx_c3d_texbind_invalidate(void) { s_bind0_tex = NULL; }
+static const void *s_bind1_tex;   /* unit 1, when this file bound it and no effect has since (s_fx_u1 is then NULL) */
+static int s_bind1_sig;           /* ... with this wrap and filter */
+void tgfx_c3d_texbind_invalidate(void) { s_bind0_tex = NULL; s_bind1_tex = NULL; }
 
 /* Explicit vertex-program ownership, shared by this backend and the replay in
  * gfx_citro3d.cpp. Until now every native apply called C3D_BindProgram
@@ -581,7 +586,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
         const void *gtex1 = NULL;
         float us1 = 1.0f, vs1 = 1.0f;
         tgfx_c3d_tex_gpu(nm->mat.tex1, &gtex1, &us1, &vs1);
-        if (gtex1) {
+        const int sig1 = pl->wrap_s | (pl->wrap_t << 4) | ((nm->mat.key.flags & TGFX_MF_TEX_POINT) ? 0x100 : 0);
+        if (gtex1 && (gtex1 != s_bind1_tex || sig1 != s_bind1_sig || c3d_fx_u1_taken())) {
             C3D_TexSetWrap((C3D_Tex *) gtex1, (GPU_TEXTURE_WRAP_PARAM) pl->wrap_s,
                                         (GPU_TEXTURE_WRAP_PARAM) pl->wrap_t);
             /* Same per-draw point/linear assert as unit 0 (the GBI arm asserts filt1 too). */
@@ -593,6 +599,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
             }
             C3D_TexBind(1, (C3D_Tex *) gtex1);
             c3d_fx_u1_foreign();
+            s_bind1_tex = gtex1; s_bind1_sig = sig1;
         }
     }
     if (s_fx_sten && nm->fxl_i < 0) c3d_fx_stencil_off();
@@ -757,6 +764,8 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
         }
     }
     if (exp) tgfx_resid_use(TGFX_RK_SPAN, (int) (me - s_meshes), s_texpool_frame);
+    const int streamed = !exp && me->str_gen == s_str_gen;
+    if (streamed) exp = (const TGfxVtxN64 *) gfx_citro3d_lin_ptr(me->str_first);
     if (!exp) {
         if (ni > s_exp_cap) {
             TGfxVtxN64 *ne = (TGfxVtxN64 *) realloc(s_exp, (size_t) ni * sizeof *ne);
@@ -815,12 +824,13 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
               plat3dsBootLog(lb); s_vplog++;
           } }
         int queued;
-        if (me->exp) {
-            queued = gfx_citro3d_native_queue_retained(me->exp_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+        if (me->exp || streamed) {
+            queued = gfx_citro3d_native_queue_retained(me->exp ? me->exp_first : me->str_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
                                                        vpx, vpy, vpw, vph, sc, mi);
         } else {
             queued = gfx_citro3d_native_queue(exp, TGFX3DS_VF_MESH, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
                                               vpx, vpy, vpw, vph, sc, mi);
+            if (queued) { ((C3dMesh *) me)->str_gen = s_str_gen; ((C3dMesh *) me)->str_first = gfx_citro3d_native_last_first(); }
         }
         if (!queued) {
             if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: QUEUE REJECTED (cmd/vbo budget)");

@@ -12,6 +12,7 @@ typedef struct {
     uint16_t  *idx;    int ni;
     TGfxVtxN64 *exp;      /* resident de-indexed expansion in the linear heap (VBO-RETAIN), or NULL */
     uint32_t   exp_first; /* vertex index of `exp` from the linear heap base (valid when exp) */
+    uint32_t   str_gen, str_first;   /* == s_str_gen: this frame's streaming buffer already holds the expansion, from vertex str_first */
     uint8_t    noretain;  /* morph destination: its expansion is rewritten, so it never lives in the linear heap */
     uint64_t   hash;   int used;
     int        refs;   /* PD-revision 4: owners sharing this content hash (dedup) */
@@ -32,6 +33,7 @@ typedef struct {
     C3dPlanMemo pm;    /* the plan of this mesh's previous draw */
 } C3dMesh;
 static C3dMesh *s_meshes; static int s_nmesh, s_capmesh;
+static uint32_t s_str_gen = 1;   /* the streaming buffer's frame; a mesh's str_gen of 0 names none */
 
 /* ============================ VBO-RETAIN ============================
  * A static mesh's de-indexed expansion is allocated in the linear heap, flushed once, and drawn in place
@@ -39,7 +41,8 @@ static C3dMesh *s_meshes; static int s_nmesh, s_capmesh;
  * Never written after the flush; freed only through the retire list, drained once C3D_FrameBegin(SYNCDRAW)
  * has returned (GPU idle), so a span queued in frame N is never freed or reused while frame N is in flight.
  * The linear heap is the only home of an expansion: a mesh without a resident span (morph destination,
- * budget full, heap reserve reached) is expanded per draw into the shared scratch. No expansion lives in
+ * budget full, heap reserve reached) is expanded into the streaming buffer once a frame, and the frame's other
+ * draws of it (the water's mirror, a flame's light, a shadow) use that copy. No expansion lives in
  * the malloc heap, which on the Old 3DS is 10 MB shared with the audio banks and every registry.
  * The budget follows the drawn set: when a mesh is refused, spans that have gone undrawn for
  * C3D_RET_IDLE_AGE frames are released at the frame boundary (c3d_ret_reclaim). */

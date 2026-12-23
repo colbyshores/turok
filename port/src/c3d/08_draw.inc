@@ -646,6 +646,8 @@ extern int gfx_citro3d_native_queue(const void *v, int vf, int nverts, const flo
                                    int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx);
 /* VBO-RETAIN: same, but the TGFX3DS_VF_MESH span is already resident at vertex index `first` of the
  * linear heap. */
+extern uint32_t gfx_citro3d_native_last_first(void);          /* the first vertex of the span the last queued draw reads */
+extern const void *gfx_citro3d_lin_ptr(uint32_t first);      /* the TGFX3DS_VF_MESH vertex at that index */
 extern int gfx_citro3d_native_queue_retained(uint32_t first, int nverts, const float *mp,
                                    uint32_t color, uint32_t flags, const void *tex, float us, float vs,
                                    int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx);

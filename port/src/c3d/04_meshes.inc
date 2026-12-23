@@ -131,6 +131,7 @@ void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
     if (!v || nv <= 0 || nv != s_meshes[i].nv || !s_meshes[i].verts) return;
     memcpy(s_meshes[i].verts, v, (size_t)nv * sizeof(TGfxVtxN64));
     s_meshes[i].noretain = 1;   /* rewritten in place: never resident in the linear heap */
+    s_meshes[i].str_gen = 0;    /* ... and this frame's streamed copy is the old shape */
     c3d_exp_drop(&s_meshes[i]); /* source verts changed: cached expansion is stale */
     { float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
       for (int j = 0; j < nv; j++) {

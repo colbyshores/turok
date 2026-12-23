@@ -235,6 +235,31 @@ void tgfx_owner_release(const void *owner)
 {
     owner_release_span((uintptr_t) owner, (uintptr_t) owner + 1u);
 }
+/* What an effect makes for itself lives in a slot (a static variable) and is owned by the slot's address, through the same
+ * ledger as everything else. Creating content that is alive already returns the live handle: a holder that is not in the
+ * ledger and frees by hand would free it under itself, and the next object to get the number would be drawn in its place.
+ * So nothing outside this file and the backends calls tgfx_mesh_release or tgfx_tex_release (tools/test_resource_owners.py). */
+static void slot_mesh_drop(TGfxMesh *slot) { if (*slot != TGFX_NULL) { tgfx_owner_release(slot); *slot = TGFX_NULL; } }
+static void slot_tex_drop(TGfxTex *slot)   { if (*slot != TGFX_NULL) { tgfx_owner_release(slot); *slot = TGFX_NULL; } }
+static TGfxMesh slot_mesh_create(TGfxMesh *slot, const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hash)
+{
+    const void *owner = s_cur_owner;
+    slot_mesh_drop(slot);
+    s_cur_owner = slot;
+    *slot = tgfx_mesh_create(v, nv, idx, ni, hash);
+    s_cur_owner = owner;
+    return *slot;
+}
+static TGfxTex slot_tex_create(TGfxTex *slot, int w, int h, const void *rgba, uint64_t hash)
+{
+    const void *owner = s_cur_owner;
+    slot_tex_drop(slot);
+    s_cur_owner = slot;
+    *slot = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
+    s_cur_owner = owner;
+    return *slot;
+}
+
 /* The level reset constructs a new cart cache over the old one's entry table without emptying it (the
  * N64 re-initialises its pool), so the previous scene's entries never reach tgfx_owner_release. The cache
  * releases its whole entry table here instead; without it every level visited stays resident for the
@@ -341,7 +366,24 @@ int tgfx_owner_selftest(void)
         OWN_CHECK(t1 == t0, "span: the owner outside the span left %d tex after its release", t1 - t0);
     }
 
-    fprintf(stderr, "[ownertest] 7 checks, %d failure(s) -> %s\n", own_fail, own_fail ? "FAIL" : "PASS");
+    /* (5) an effect's slot, filled again with what it already holds (its sections were reloaded): alive until it is dropped */
+    {   static TGfxMesh a, b;
+        const TGfxMesh first = slot_mesh_create(&a, vtx, 3, idx, 3, kMeshHash);
+        tgfx_owner_flush();
+        slot_mesh_create(&a, vtx, 3, idx, 3, kMeshHash);
+        tgfx_owner_flush(); tgfx_owner_flush(); tgfx_owner_flush();
+        OWN_CHECK(a == first && tgfx_mesh_hash(a) == kMeshHash, "slot: refilled with the same content, its mesh was freed (handle %d)", (int) a);
+        slot_mesh_create(&b, vtx, 3, idx, 3, kMeshHash);
+        slot_mesh_drop(&a);
+        tgfx_owner_flush();
+        OWN_CHECK(a == TGFX_NULL && tgfx_mesh_hash(b) == kMeshHash, "slot: dropping one of two holders freed the mesh (handle %d)", (int) b);
+        slot_mesh_drop(&b);
+        tgfx_owner_flush();
+        tgfx_resource_stats(&m1, &t1);
+        OWN_CHECK(m1 == m0, "slot: %d mesh(es) left after the last drop", m1 - m0);
+    }
+
+    fprintf(stderr, "[ownertest] 10 checks, %d failure(s) -> %s\n", own_fail, own_fail ? "FAIL" : "PASS");
     return own_fail;
 }
 

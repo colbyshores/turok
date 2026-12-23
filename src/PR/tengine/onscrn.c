@@ -2916,8 +2916,7 @@ static int onfont_tex2_full(void *tile0, void *tile1, int gw, int gh, TGfxTex *o
 	}
 	*o1 = tgfx_tex_create(gw, gh, TGFX_TF_RGBA32, s_onfont2_pix, x ^ 0x22ULL);
 	if (*o1 == TGFX_NULL) {
-		tgfx_tex_release(*o0);
-		*o0 = TGFX_NULL;
+		*o0 = TGFX_NULL;	/* stays alive under its content: the next try is given it again */
 		return 0;
 	}
 

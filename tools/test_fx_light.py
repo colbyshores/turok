@@ -83,6 +83,7 @@ int main(void) {
   ok(s_fxl_light[0].col[0] > 0.99f && s_fxl_light[0].reach == 300, "full strength near the eye, the reach from the flame's size");
   lamp(2, 1000, 300, 5); lamp(3, 1500, 310, 5); run(4);
   ok(s_fxl_nlight == 3 && s_fxl_light[2].col[0] < 0.12f && s_fxl_light[1].col[0] > 0.9f, "four flames: three lights, and the third fades as the fourth is as near (no pop)");
+  memset(g_turok_fx.proj, 0, sizeof g_turok_fx.proj); g_turok_fx.proj[15] = 1; /* all of it in sight */
   nsrc = 0; run(0); ok(s_fxl_nlight == 0, "the flames gone: no light");
   printf("test_fx_light(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """

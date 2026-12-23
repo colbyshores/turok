@@ -91,6 +91,7 @@ uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 1; return 0.0f; }
+#include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%INC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-70s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }

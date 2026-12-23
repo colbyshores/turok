@@ -26,8 +26,14 @@ static int        s_fx_u2;       /* unit 2 holds a grass mask (seam 7) or the wa
 static int        s_fx_rd_n;     /* the water reflection overlays of the frame (below) */
 static int        s_fx_ld_n;     /* the flames' lit pieces of the frame (below) */
 static void c3d_fx_grass_reset(void);
-static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_rd_n = 0; s_fx_ld_n = 0; s_fx_u1 = NULL; c3d_fx_grass_reset(); }
-static void c3d_fx_u1_foreign(void) { s_fx_u1 = NULL; s_fx_u1_sky = 0; }   /* the glyph path bound unit 1 */
+static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_rd_n = 0; s_fx_ld_n = 0; s_fx_u1 = NULL; s_bind1_tex = NULL; c3d_fx_grass_reset(); }
+static void c3d_fx_u1_foreign(void) { s_fx_u1 = NULL; s_fx_u1_sky = 0; }   /* the material's second texture took unit 1 */
+static int  c3d_fx_u1_taken(void) { return s_fx_u1 != NULL; }
+/* Drop the shadow of the stencil state: something else wrote it, or a draw needs it re-sent. */
+#define C3D_FX_STEN_UNKNOWN 0x100
+void tgfx_mat_invalidate_stencil(void) { s_fx_sten = C3D_FX_STEN_UNKNOWN; }
+/* A quad drawn outside the native apply (depth clear, light shafts) must not meet a flame's or a shadow's test. */
+void tgfx_c3d_stencil_off(void) { if (s_fx_sten) c3d_fx_stencil_off(); }
 
 /* The shade the vertex program would have produced for the first vertex (the section is flat, so every
  * vertex has the same normal), from the draw's frozen light set: ambient + sum max(n.dir/127, 0) * col. */
@@ -226,11 +232,11 @@ static void c3d_fx_list_begin(void)
     c3d_bool_put(s_nat_u.wrefl_en, 0);
     c3d_bool_put(s_nat_u.wbaked_en, 0);
     s_upl_fx_wrefl = 0;
-    s_fx_sten = 1;        /* likewise the stencil test */
+    s_fx_sten = C3D_FX_STEN_UNKNOWN;   /* likewise the stencil test */
     s_upl_fx_on = 0;
     s_upl_fx_heat = 0;
     s_upl_fx_grass = 0;
-    s_fx_u1 = NULL;
+    s_fx_u1 = NULL; s_bind1_tex = NULL;
     s_fx_u2 = 1;          /* unknown before the list: the first other draw unbinds unit 2 */
 }
 
@@ -525,9 +531,14 @@ static __attribute__((noinline)) void c3d_fx_light_apply(int fxl_i)
             s_bind0_tex = t; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
         }
     }
-    C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);
-    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
-    s_fx_sten = 1;
+    /* Once per run of pieces, not per piece: every stencil call makes citro3d re-send its whole effect block (alpha
+     * test, blend, depth), and an unchanged one re-sent per draw is what turns transparent texels opaque on the
+     * console (06_material_apply.inc). */
+    if (s_fx_sten != (int) bit) {
+        C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);
+        C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+        s_fx_sten = (int) bit;
+    }
     s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
     c3d_fx_upload(3, (const float (*)[4]) s_fx_ld[fxl_i].fx);
 }

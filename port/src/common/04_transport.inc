@@ -61,7 +61,8 @@ static int           s_nskins, s_capskins;
 static float       (*s_skin_rows)[4];
 static int           s_nskinrows, s_capskinrows;
 static int           s_skin_actor;     /* between tgfx_skin_actor_begin and _end: the actor's box has been tested */
-static float         s_skin_box[2][3];     /* that box, in the space of the matrix the actor is staged under */
+static float         s_skin_box[2][3];     /* that box, in the space of the matrix the actor is staged under ... */
+static float         s_skin_mv[16];        /* ... which is this one (a look's body adds a scale of its own later) */
 static uint32_t      s_skin_next;      /* what the next staged mesh record is drawn as */
 const float        (*g_tgfx_skin_rows)[4];
 int                  g_tgfx_skin_nrows, g_tgfx_skin_at, g_tgfx_skin_clip;

@@ -70,6 +70,8 @@ extern "C" void tgfx_mat_invalidate(void);          // ... every shadow of the m
 extern "C" void tgfx_mat_invalidate_depth(void);    // ... depth block only (compare/mask + map), keeps TEV shadow
 extern "C" void tgfx_mat_invalidate_alpha(void);    // ... alpha test only (depth-clear quad writes AlphaTest(false))
 extern "C" void tgfx_mat_invalidate_cull(void);     // ... cull only (setupPipeline's per-frame CullFace(NONE))
+extern "C" void tgfx_mat_invalidate_stencil(void);  // ... stencil only (the sun probe writes it)
+extern "C" void tgfx_c3d_stencil_off(void);         // no flame's or shadow's stencil test on a draw of this file's own
 extern "C" void tgfx_c3d_texbind_invalidate(void);  // ... unit-0 texture-bind dedup shadow
 extern "C" void tgfx_c3d_program_note_compat(void); // ... native-program ownership: compatibility selected
 extern "C" int  tgfx_c3d_program_is_native(void);   // ... native-program ownership: current selection
@@ -581,6 +583,9 @@ extern "C" int gfx_citro3d_native_queue_retained(uint32_t first, int nverts, con
     return native_queue_impl(NULL, VF_MESH, first, nverts, mp, color, flags, tex, us, vs, vpX, vpY, vpW, vpH, sc, matIdx);
 }
 
+extern "C" uint32_t gfx_citro3d_native_last_first(void) { return sCmdCount ? sCmds[sCmdCount - 1].vboOffset : 0; }
+extern "C" const void *gfx_citro3d_lin_ptr(uint32_t first) { return (const void *)(sLinBase + (uintptr_t)first * VF_STRIDE_MESH); }
+
 /* Select compatibility and tell the native backend's program owner. Every
  * compatibility selection in this file goes through here so the owner's view
  * cannot drift from the actual last bind. */
@@ -762,9 +767,9 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
 // ---------------------------------------------------------------------------
 // The shaped shadows' outlines (turok_fx.h seam 10)
 // ---------------------------------------------------------------------------
-// Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a 64x64 image, once a
+// Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a small image, once a
 // frame before the eyes. The ranges lie back to back in the stream (09_fxshadow.inc), so the eyes step over them as one.
-#define SIL_SIZE 64
+#define SIL_SIZE 128
 static C3D_Tex sSilTex[TURFX_SIL_MAX];
 static C3D_RenderTarget *sSilTarget[TURFX_SIL_MAX];
 static int8_t sSilState[TURFX_SIL_MAX];               // 0 = not made yet, 1 = ready, -1 = the allocation failed
@@ -807,7 +812,7 @@ static __attribute__((noinline)) void drawOutlines(void) {
         bindCompatProgram();
         tgfx_c3d_texbind_invalidate();
         C3D_SetViewport(0, 0, SIL_SIZE, SIL_SIZE);
-        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+        C3D_SetScissor(GPU_SCISSOR_NORMAL, 1, 1, SIL_SIZE - 1, SIL_SIZE - 1);   // the rim stays empty: the image clamps, and a texel there would run on for ever
         for (int i = sSilFrom[k]; i < sSilTo[k]; i++)
             if (sCmds[i].natIdx && !sCmds[i].bottom) replayNative(&sCmds[i], &tf);
         sSilDrawn |= 1u << k;
@@ -932,6 +937,7 @@ extern "C" void tgfx_rays_draw(const float color[3]) {
 // Every state these draws need, set directly: colour = the texture's rgb (or its alpha) times the vertex colour.
 static void raysState(const C3D_Tex *tex, bool alpha) {
     bindCompatProgram();
+    tgfx_c3d_stencil_off();
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
     C3D_CullFace(GPU_CULL_NONE);
@@ -1087,9 +1093,11 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             tgfx_mat_invalidate_depth();
             tgfx_mat_invalidate_alpha();
             tgfx_mat_invalidate_cull();
+            tgfx_mat_invalidate_stencil();
             continue;
         }
         if (cmd->clearDepth) {
+            tgfx_c3d_stencil_off();
             /* The quad is recorded for the compatibility program and the transform in
              * force at this stream position (eye for 3D, mono after 2D). A preceding
              * native draw has overwritten c0-c3 with its MVP, and merely re-binding

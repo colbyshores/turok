@@ -54,16 +54,14 @@ static float s_eye[3] = { 100, 60, 100 };
 void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = s_eye[0]; f->eye[1] = s_eye[1]; f->eye[2] = s_eye[2]; f->fwd[2] = 1;
   f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.25f; f->sun_dir[1] = 1; }
 float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
-static int s_maps, s_released, s_unowned; static uint32_t s_map[128 * 128];
+static int s_maps, s_released; static uint32_t s_map[128 * 128];
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { if (w != 128 || h != 128 || f != TGFX_TF_RGBA32) return 0;
-  memcpy(s_map, t, sizeof s_map); s_unowned |= s_cur_owner == NULL; return 100 + ++s_maps; }
+  memcpy(s_map, t, sizeof s_map); return 100 + ++s_maps; }
 
 /* the seam 3b mask cache is empty in this fixture (no decode happened): hash 0 finds no entry */
 uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
-void tgfx_tex_release(TGfxTex t) { (void)t; }
-void tgfx_owner_begin(const void *o) { s_cur_owner = o; }
-void tgfx_owner_release(const void *o) { s_released += s_maps - s_released; (void) o; }
+void tgfx_tex_release(TGfxTex t) { (void)t; s_released++; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 static const char *s_pack; static int s_opened;
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n; if (!s_pack) return 0; s_opened++; snprintf(o, k, "%s", s_pack); return 1; }
@@ -114,6 +112,7 @@ static int s_tess_tris, s_nzero;
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hsh) {
   int i; (void)idx;(void)hsh; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return 100 + (int) (hsh & 0xFF); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; }
+#include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%FX%"
 #include "%WR%"
 static int fail;
@@ -149,8 +148,8 @@ int main(int argc, char **argv) {
   s_pack = argv[1]; g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1); turok_fx_end_frame();
   ok(s_opened == 0 && s_fxw_nprobe == 0 && s_maps == 0, "the mirror never opens the pack");
   g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_stage_overlays();
-  ok(s_opened == 1 && s_fxw_nprobe == 2 && s_maps == 2 && !s_unowned && s_fxw_probe[0].pool == 0 && s_fxw_probe[0].top == 300.0f && s_fxw_probe[1].cap[0] == 1500.0f,
-     "switched to the baked setting in the level: the pack's two probes are read, their maps under an owner");
+  ok(s_opened == 1 && s_fxw_nprobe == 2 && s_maps == 2 && s_fxw_probe[0].pool == 0 && s_fxw_probe[0].top == 300.0f && s_fxw_probe[1].cap[0] == 1500.0f,
+     "switched to the baked setting in the level: the pack's two probes are read");
   ok(s_wrefl_draws == 1 && !s_bad_draw && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "the map is laid over the sky of the water draw");
   {   /* the last map read: every texel shows the face its direction falls on (each face one colour in the pack) */
       int i, bad = 0, seen = 0;
@@ -163,7 +162,7 @@ int main(int argc, char **argv) {
       ok(!bad && (seen & ~8) == 0x37, "the map holds the cube's faces where their directions fall (all but straight down)"); }
   turok_fx_end_frame(); reset();
   g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1);
-  ok(s_fxw_nprobe == 0 && s_released == 2, "switched to the mirror: the probes go and their maps' one owner is released");
+  ok(s_fxw_nprobe == 0 && s_released == 2, "switched to the mirror: the probes go and their maps are released");
   turok_fx_end_frame();
   s_pack = NULL; reset(); g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_end_frame();
   /* ---- which pool a probe serves ---- */

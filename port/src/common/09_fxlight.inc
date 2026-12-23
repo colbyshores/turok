@@ -16,6 +16,7 @@
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
 #define FXL_REACH_MIN  180.0f
 #define FXL_REACH_MAX  420.0f
+#define FXL_STEADY     45           /* a flame that burned this many frames is a torch: off the screen it is taken to burn on */
 #define FXL_WHITE      0.3f         /* of the light is white: a flame's sprite colour alone turns stone green */
 #define FXL_BLADE      14.0f        /* the blades' height (the tallest shell) */
 #define FXL_OPA_MASK   ((1u << TGFX_RM_FOG_SHADE_A_OPA_INTER_AA) | (1u << TGFX_RM_FOG_SHADE_A_OPA_INTER_RA) \
@@ -27,9 +28,9 @@
 #define FXL_EQUAL      0.002f       /* the PC projects the world's pieces on the CPU: they differ in the last bits */
 #endif
 
-typedef struct { float pos[3], reach, gain, dist; uint8_t rgb[3], used, seen; } FxlFlame;
+typedef struct { float pos[3], reach, gain, dist; uint8_t rgb[3], used, seen, age; } FxlFlame;
 static FxlFlame s_fxl_flame[FXL_TRACK];
-typedef struct { float pos[3], reach, col[3]; } FxlLight;
+typedef struct { float pos[3], reach, col[3]; uint8_t flame; } FxlLight;   /* flame: its place in s_fxl_flame */
 static FxlLight s_fxl_light[FXL_LIGHTS];         /* this frame's lights, from the last frame's flames */
 typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
 static FxlDraw  s_fxl_draw[FXL_DRAWS];
@@ -166,6 +167,18 @@ void turok_fx_stage_lights(void)
     }
 }
 
+/* A level is loaded (09_sunlight.inc's level hook): its flames are not the last one's. */
+static void turok_fx_light_level(void) { s_fxl_nlight = 0; memset(s_fxl_flame, 0, sizeof s_fxl_flame); }
+
+/* The game draws no flame off the screen, so one that is missing there may still burn. */
+static int fxl_on_screen(const float p[3])
+{
+    const float *P = g_turok_fx.proj;
+    const float cx = p[0] * P[0] + p[1] * P[4] + p[2] * P[8] + P[12], cy = p[0] * P[1] + p[1] * P[5] + p[2] * P[9] + P[13];
+    const float cw = 0.9f * (p[0] * P[3] + p[1] * P[7] + p[2] * P[11] + P[15]);
+    return TURFX_LT(0.0f, cw) && TURFX_LT(__builtin_fabsf(cx), cw) && TURFX_LT(__builtin_fabsf(cy), cw);
+}
+
 /* At the overlay point: the flames of this frame, followed from the last one, and the next frame's lights. */
 static __attribute__((noinline)) void turok_fx_light_update(void)
 {
@@ -201,11 +214,21 @@ static __attribute__((noinline)) void turok_fx_light_update(void)
         memcpy(f->rgb, s->rgb, sizeof f->rgb);
         f->gain += (1.0f - f->gain) * 0.2f;
         f->dist = sqrtf(s->dist2);
+        if (f->age < FXL_STEADY && !shot) f->age++;
     }
     for (j = 0; j < FXL_TRACK; j++) {
         FxlFlame *f = &s_fxl_flame[j];
         if (!f->used) continue;
-        if (!f->seen) { f->gain *= 0.8f; if (TURFX_LT(f->gain, 0.02f)) { f->used = 0; continue; } }
+        if (!f->seen) {
+            const float *e = g_turok_fx.eye;
+            const float dx = f->pos[0] - e[0], dy = f->pos[1] - e[1], dz = f->pos[2] - e[2];
+            f->dist = sqrtf(dx * dx + dy * dy + dz * dz);
+            if (f->age < FXL_STEADY || fxl_on_screen(f->pos) || TURFX_LT(FXL_FAR, f->dist)) {
+                f->gain *= 0.8f;
+                if (TURFX_LT(f->gain, 0.02f)) { f->used = 0; continue; }
+            }
+            f->dist += FXL_REACH_MAX;            /* those in sight come first */
+        }
         for (i = no; i > 0 && TURFX_LT(f->dist, s_fxl_flame[order[i - 1]].dist); i--) if (i <= FXL_LIGHTS) order[i] = order[i - 1];
         if (i <= FXL_LIGHTS) { order[i] = j; if (no <= FXL_LIGHTS) no++; }
     }
@@ -219,7 +242,7 @@ static __attribute__((noinline)) void turok_fx_light_update(void)
             g *= fxr_clamp01((s_fxl_flame[order[FXL_LIGHTS]].dist - f->dist) * (1.0f / 120.0f));
         g *= 1.0f - turok_fx_fog_at(f->pos, &w);
         if (!TURFX_LT(0.02f, g) || top < 1) continue;
-        memcpy(L->pos, f->pos, sizeof L->pos); L->reach = f->reach;
+        memcpy(L->pos, f->pos, sizeof L->pos); L->reach = f->reach; L->flame = (uint8_t) order[i];
         for (k = 0; k < 3; k++) L->col[k] = g * (FXL_WHITE + (1.0f - FXL_WHITE) * (float) f->rgb[k] / (float) top);
         s_fxl_nlight++;
     }
@@ -239,5 +262,5 @@ static __attribute__((noinline)) void turok_fx_light_replay(uint32_t idx1)
 static void turok_fx_light_end_frame(void)
 {
     s_fxl_ndraw = 0; s_fxl_cursor = 0; s_fxl_replayed = 0; s_fxl_closed = 0; g_turok_fx_light_cur = NULL;
-    if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_fxl_nlight) { s_fxl_nlight = 0; memset(s_fxl_flame, 0, sizeof s_fxl_flame); }
+    if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_fxl_nlight) turok_fx_light_level();
 }
