@@ -3,7 +3,7 @@ import math
 import numpy as np
 import human as H
 import weld
-from rom_actor import NO_TEXTURE, quat_matrix
+from rom_actor import INTERSECT, MASK, NO_TEXTURE, REFLECT, SELF_ILLUM, SHADE_ALPHA, TRANSPARENT, TWO_SIDED, quat_matrix
 
 
 def turn(axis, deg):
@@ -42,11 +42,15 @@ def capsule(q, a, b, ra, rb):
 
 class Look:
     step, fillet, blur, blend = 0.42, 1.6, 0.55, 2.4
+    keep_points = False
     sheet_thickness = 0.3
     replaced, groups = (), 1
     closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
     levels = {'pc': (12000, None), 'close': (1200, None), 'mid': (600, 'close')}
     texture_size = {'pc': (1024, 1024), 'close': (256, 128), 'mid': (256, 128)}
+
+    def work_scale(self, points):
+        return 1.0
 
     def sheets(self, actor, node, sections):
         return ()
@@ -219,6 +223,59 @@ class Human(Look):
         return d
 
 
+
+class Creature(Look):
+    """An animal, monster or boss: every solid section is body; flat, masked, see-through, mirrored and glowing ones stay
+    as they are."""
+    step, blur, keep_points = 0.36, 0.7, True
+    KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
+    closeups = ()
+
+    def __init__(self, obj, model=0, textures=(0,), keep=(), boss=False, lift=None, head=None, **over):
+        self.object, self.model, self.textures, self.keep, self.lift, self.head = obj, model, textures, set(keep), lift or {}, head
+        self.model_of = lambda n: model
+        self.skins = {f'body{t}': (lambda n, t=t: t) for t in textures}
+        if boss:
+            self.levels = {'pc': (18000, None), 'close': (2400, None), 'mid': (1200, 'close')}
+        for k, v in over.items():
+            setattr(self, k, v)
+
+    def bind(self, actor):
+        anim = next((a for a in actor.anims if a.type == 0), actor.anims[0])
+        return repose(actor, actor.pose(anim, 0), self.lift)
+
+    def part(self, actor, node):
+        return actor.part(node, self.model)
+
+    def is_body(self, node, s):
+        if node in self.keep or s.flags & self.KEEP or not len(s.tris):
+            return False
+        return not (s.flags & TWO_SIDED and self.flat(s))
+
+    @staticmethod
+    def flat(s):
+        p = s.pos - s.pos.mean(0)
+        w = np.sqrt(np.maximum(np.linalg.eigvalsh(p.T @ p / len(p)), 0))
+        return w[0] < 0.12 * w[1]
+
+    def work_scale(self, points):
+        return 170.0 / float(np.linalg.norm(np.ptp(points, 0)))
+
+    def sheets(self, actor, node, sections):
+        return [i for i, s in enumerate(sections) if self.is_body(node, s) and (self.flat(s) or s.texset == NO_TEXTURE)]
+
+    def density(self, v, share, label, pose):
+        d = np.clip(0.25 + 1.1 * share, 0, 1)
+        if self.head is not None:
+            d[np.isin(label, self.head)] = 0.8
+        return d
+
+    def grain(self, p, n, colour):
+        """Hide: a cellular relief of scales a unit or two across, over soft mottling."""
+        c = np.abs(noise3(p, 1.7, 3)) ** 0.5
+        return 0.10 * (c - 0.45) + 0.04 * noise3(p, 6.0, 4) + 0.02 * noise3(p, 0.5, 5)
+
+
 LOOKS = {
     # base model, a style that wears it, face, the styles with their own body colours, head pictures
     'soldier': Human(4, 4, 'man', (4, 6), 12),
@@ -231,4 +288,27 @@ LOOKS = {
     'demon': Human(21, 28, 'skull', (28,), 1),
     'demon_claws': Human(23, 28, 'skull', (28,), 1, claws=(H.LHAND, H.RHAND)),
     'zombie': Human(24, 29, 'skull', (29,), 1, claws=(H.LHAND,)),
+    'leaper': Creature(478, 0, (0, 1, 2, 3)),
+    'raptor': Creature(487, 0, (1,)),
+    'raptor_mech': Creature(487, 1, (0,)),
+    'alien': Creature(465, 0, (0, 1, 2)),
+    'hulk': Creature(475, 0, (0,)),
+    'hulk_armed': Creature(475, 1, (1,)),
+    'beetle': Creature(468),
+    'dragonfly': Creature(469),
+    'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
+    'dimetrodon': Creature(467, 0, (0,)),
+    'dimetrodon_mech': Creature(467, 1, (1,)),
+    'deer': Creature(471),
+    'boar': Creature(473),
+    'monkey': Creature(472),
+    'bird': Creature(470, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
+    'plant': Creature(481),
+    'sludgeboy': Creature(489),
+    'subterranean': Creature(490),
+    'triceratops': Creature(492, boss=True),
+    'campaigner': Creature(466, boss=True),
+    'longhunter': Creature(479, boss=True),
+    'trex': Creature(491, boss=True),
+    'mantis': Creature(480, boss=True),
 }

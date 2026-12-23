@@ -4,8 +4,9 @@ Branch `hd-enemies`. Authority: `run-data/hd-enemies/BRIEF.md` in the main check
 another person can resume from here: each entry says what was decided and what is still open.
 
 ## State
-- Step 1 (exporter, inventory): done, looked at (`run-data/hd-enemies/sheets/original/`). Step 2 (skinned path): works on PC, first Old 3DS run queued.
-  Steps 3 to 6: not started. No new art exists.
+- Step 1 (exporter, inventory): done. Step 2 (skinned path): done, PC and Old 3DS. Step 3 (the soldier): model, levels, pack,
+  loader, toggle and menu rows work on PC and on the Old 3DS; its three-way measurement is running. Step 4: the other humans
+  and the animals are being built with the same tool. Steps 5 and 6: open.
 
 ## Requirements added after the start
 - 2026-12-23, owner, relayed by the coordinator (brief, section "True skinning"): every new model is ONE watertight
@@ -59,6 +60,31 @@ Switch: `actor_skin 1` in turok.dev.cfg (developer key, default 0) until the men
 - Known, not fixed: the PC clipper interpolates int8 normals as unsigned bytes, so a lit triangle cut by the near plane can
   show a false bright band (warp 1102, frame 114). Signed interpolation in a throwaway build removed it. Old behaviour, not ours.
 - Accepted difference: see-through parts are drawn after the opaque ones of the same actor (the T-Rex laser), not in node order.
+
+- 101 warps with actors, 300 frames each, and again 600 frames with scripted fighting: the same picture (a few edge pixels),
+  except two accepted differences: the T-Rex laser above, and a melting corpse the game squashes flat (all layers coplanar,
+  both paths z-fight, warp 7304).
+- The int8 normal bug of the near clipper named above is now fixed in its own commit, because skinned actors use that clipper.
+
+### Old 3DS, original models, stereo, timedemo, same frames (busy = frame time less the wait in C3D_FrameBegin)
+| scene | frames with an enemy | busy before | busy skinned | saved |
+|---|---|---|---|---|
+| warp 4002 (one leaper, 2 rounds) | 799 | 21.62 ms | 18.21 ms | 3.41 ms |
+| warp 202 (2 rounds) | 463 | 17.02 ms | 15.46 ms | 1.56 ms |
+No hang in 8 runs. TRAP: `replay` in the harness ring includes the wait for the display refresh, so a faster game part makes it
+grow; compare busy time.
+
+## New models (steps 3 and 4)
+- `weld.py`: each original part is rounded along its own vertex normals (PN triangles), turned into a signed distance (winding
+  number, so open shells work) and joined with a smooth minimum; the zero surface is one closed skin. `build_actor.py`: sculpt,
+  weights (part labels spread over the surface, two largest kept), decimation with more triangles at joints, unwrap, bake.
+- Texture: the original image is projected from the original surface, 8 times enlarged, with contact shading and fine grain.
+  No human texture set has an entry in the HD map, so all of them bake from the N64 image.
+- `looks.py` says what each model is made of. A look is matched by the part each node draws, so shins, shoulders and weapons
+  the game picks at random keep working; what the look does not cover stays the original section (gear).
+- Levels: 3DS close and mid share one texture (the mid mesh is reduced from the close one with its unwrap). PC has one level.
+- TRAP: smart unwrap needs triangles, not slivers removed: deleting zero-area triangles opened the surface.
+- Rounding must not wear away claws, horns and tail tips: for animals it only fills inner corners (`keep_points`).
 
 ## Design decisions
 3. Rejected: moving vertices of each original part separately and calling that the new model. It keeps the texture

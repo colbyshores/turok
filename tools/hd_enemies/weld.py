@@ -117,15 +117,19 @@ def smooth_min(a, b, k):
     return np.minimum(a, b) - h * h * k / 4
 
 
-def weld(grid, fields, k, blur):
-    """One distance field from (slices, values) of every shell. k: fillet radius; blur: rounding in units."""
+def weld(grid, fields, k, blur, keep_points=False):
+    """One distance field from (slices, values) of every shell. k: fillet radius; blur: rounding in units. keep_points: the
+    rounding only fills inner corners; claws, horns and tail tips, which it would wear away, stay as they were."""
     far = 1e3
     out = np.full(grid.shape, far, np.float32)
     for at, d in fields:
         out[at] = smooth_min(out[at], d.astype(np.float32), k)
     lim = 6 * grid.step
     out = np.clip(out, -lim, lim)
-    return gaussian_filter(out, blur / grid.step) if blur else out
+    if not blur:
+        return out
+    soft = gaussian_filter(out, blur / grid.step)
+    return np.minimum(soft, out) if keep_points else soft
 
 
 def extract(grid, field):

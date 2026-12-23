@@ -127,6 +127,9 @@ def checks(model, actor, look):
             worst = min(worst, float(now.sum() / area.sum()))
     r['least_area_kept'] = round(worst, 3)
     lo, hi = LIMITS[model.level]
+    if look.levels['close'][0] > 1300:                           # a boss's budget
+        hi = 2 * hi if model.level != 'pc' else hi
+    lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
                                  flipped=r['flipped'] > 0.02, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8).items() if bad]
     r['fail'] = fail

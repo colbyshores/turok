@@ -169,6 +169,11 @@ def main():
     sections = [look.part(actor, n) for n in range(len(actor.nodes))]
     body = shells(actor, pose, lambda n: sections[n], look.is_body)
     keys = [[s.node * 1000 + i for i in range(len(sections[s.node]))] for s in body]
+    # every actor is worked on at a human's size, so one set of radii serves a beetle and a T-Rex; undone when it is saved
+    size = look.work_scale(np.concatenate([s.tri.reshape(-1, 3) for s in body]))
+    for s in body:
+        s.tri, s.flat = s.tri * size, s.flat * size
+    true_pose, pose = pose, [np.block([[m[:3, :3], m[:3, 3:]], [m[3:, :3] * size, m[3:, 3:]]]) for m in pose]
     allp = np.concatenate([s.tri.reshape(-1, 3) for s in body])
     step = look.step * (1 if final else 1.8)
     grid = weld.Grid(allp.min(0) - 5, allp.max(0) + 5, step)
@@ -186,12 +191,13 @@ def main():
         fields.append((s.node, at, d))
     say(name, 'grid', grid.shape, len(body), 'shells')
     fields += look.extra_fields(grid, pose)
-    field = weld.weld(grid, [(a, d) for _, a, d in fields], look.fillet, look.blur)
+    field = weld.weld(grid, [(a, d) for _, a, d in fields], look.fillet, look.blur, look.keep_points)
     field = look.sculpt(grid, field, pose)
     hv, hf = weld.extract(grid, field)
+    whole = len(hf)
     hv, hf, pieces = weld.largest_piece(hv, hf)
     hn = gradient_normals(grid, field, hv)
-    say('surface', len(hf), 'triangles,', pieces, 'pieces before cleaning')
+    say('surface', len(hf), 'triangles,', pieces, 'pieces before cleaning,', f'{1 - len(hf) / whole:.1%} of the surface dropped')
 
     # which part a point belongs to: the nearest shell (or modelled piece)
     dist = np.full((len(hv), len(actor.nodes)), 1e9)
@@ -206,6 +212,10 @@ def main():
     src = weld.Source(body, keys, 0.3)
 
     lods, report = {}, {}
+
+    def save(lod, texture):
+        np.savez(f'{out}/{lod}.npz', texture=texture, **dict(lods[lod], v=lods[lod]['v'] / size))
+
     levels = look.levels
     for lod, (target, parent) in levels.items():
         if parent is None:
@@ -218,7 +228,7 @@ def main():
             lods[lod] = dict(v=v, f=f, n=hn[near], a=ba[near], b=bb[near], w=share[near], group=group, uv=uv)
             report[lod] = dict(triangles=len(f), vertices=len(v), two_weights=round(float((share[near] > 0.02).mean()), 3), texture=parent)
             say(lod, report[lod])
-            np.savez(f'{out}/{lod}.npz', texture=parent, **lods[lod])
+            save(lod, parent)
             continue
         group = np.array([look.group(l) for l in range(len(actor.nodes))])[label[near][f]]
         group = (group.sum(1) >= 2).astype(int) if look.groups == 2 else np.zeros(len(f), int)
@@ -238,9 +248,9 @@ def main():
         for skin, frame_of in look.skins.items():
             Image.fromarray(canvas[int(skin.startswith('head'))].paint(frame_of, sections)).save(f'{out}/{lod}_{skin}.png')
         say(lod, len(look.skins), 'textures,', ', '.join(f'{c.mask.mean():.0%}' for c in canvas.values()), 'used')
-        np.savez(f'{out}/{lod}.npz', texture=lod, **lods[lod])
-    np.savez(f'{out}/bind.npz', pose=np.array(pose))
-    json.dump(dict(look=name, object=look.object, levels=report, pieces=pieces), open(f'{out}/report.json', 'w'), indent=1)
+        save(lod, lod)
+    np.savez(f'{out}/bind.npz', pose=np.array(true_pose))
+    json.dump(dict(look=name, object=look.object, levels=report, pieces=pieces, dropped=round(1 - len(hf) / whole, 4)), open(f'{out}/report.json', 'w'), indent=1)
     say('done')
 
 
