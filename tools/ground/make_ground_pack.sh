@@ -50,7 +50,7 @@ fi
 awk '!/^#/ && NF >= 2 && !seen[$2]++ { print $2, $1 }' "$ROOT/tools/tex_census_warps.txt" | sort -n > "$TMP/levels"
 NLEV=$(wc -l < "$TMP/levels")
 mkdir -p "$TMP/grb" "$TMP/log" "$TMP/run"
-printf 'drawdist 1.0000\nhdtex 0\nfx_water 1\nfx_ground 2\n' > "$TMP/run/bake.cfg"
+printf 'drawdist 1.0000\nhdtex 0\nfx_water 1\nfx_ground 1\n' > "$TMP/run/bake.cfg"
 echo "[groundpack] baking $NLEV levels from $(basename "$ROM") (${JOBS:-$(nproc)} at a time)..."
 bake_one() {   # level warp
 	( cd "$TMP/run" && env -u DISPLAY -u TUROK_HD_SRC TUROK_CFG="$TMP/run/bake.cfg" TUROK_ROM="$ROM" TUROK_WARP="$2" \

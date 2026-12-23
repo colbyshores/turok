@@ -1337,8 +1337,7 @@ static char	text_fx_heat_1[]     = {"heat warp low"};
 static char	text_fx_heat_2[]     = {"heat warp medium"};
 static char	text_fx_heat_3[]     = {"heat warp high"};
 static char	text_fx_grass_off[]  = {"ground detail off"};
-static char	text_fx_grass_1[]    = {"ground detail low"};
-static char	text_fx_grass_2[]    = {"ground detail high"};
+static char	text_fx_grass_on[]   = {"ground detail on"};
 /* the ground detail row (the shell grass, turok_fx.h seam 7) costs both processors (a record per grass section,
  * shells of fill): "cpu+gpu". The large font has no '+' (it would draw a K), so the plus is the small font's glyph
  * between two large-font words. */
@@ -1390,7 +1389,7 @@ static INT32 options_fx_update(COptions *pThis)
 			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 3 ; break ;
 			case FX_ROW_SUNLIGHT: g_cfg_fx_sunlight = (g_cfg_fx_sunlight + 1) % (TURFX_SUNLIGHT_MAX + 1) ; break ;
 			case FX_ROW_HEAT:    g_cfg_fx_heat    = (g_cfg_fx_heat + 1) % 4 ; break ;
-			case FX_ROW_GRASS:   g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3 ; break ;
+			case FX_ROW_GRASS:   g_cfg_fx_grass   = !g_cfg_fx_grass ; break ;
 			default:             back = 1 ; break ;
 		}
 		turok_fx_sanitize() ;
@@ -1413,7 +1412,6 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	static char *water_lbl[4] = { text_fx_water_off, text_fx_water_1, text_fx_water_2, text_fx_water_3 } ;	/* by stored value */
 	static char *shad_lbl[3] = { text_fx_shad_off, text_fx_shad_on, text_fx_shad_2 } ;
 	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
-	static char *grass_lbl[3] = { text_fx_grass_off, text_fx_grass_1, text_fx_grass_2 } ;
 	static char *pre_lbl[5]  = { text_fx_pre_off, text_fx_pre_low, text_fx_pre_med, text_fx_pre_high, text_fx_pre_custom } ;
 	int   i, y ;
 	char *line, *cost ;
@@ -1442,7 +1440,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_SHADOWS: line = shad_lbl[g_cfg_fx_shadows % 3] ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_SUNLIGHT: line = sunl_lbl[g_cfg_fx_sunlight % (TURFX_SUNLIGHT_MAX + 1)] ; break ;
 			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_GRASS:   line = grass_lbl[g_cfg_fx_grass % 3] ; cost = text_fx_cost_cpu ; break ;
+			case FX_ROW_GRASS:   line = g_cfg_fx_grass ? text_fx_grass_on : text_fx_grass_off ; cost = text_fx_cost_cpu ; break ;
 			default:             line = text_fx_back ; break ;
 		}
 		if (i == s_FxSel)

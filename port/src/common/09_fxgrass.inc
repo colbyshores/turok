@@ -2,7 +2,7 @@
  * Shell grass (turok_fx.h seam 7; design run-data/grass_2026-12-18/DESIGN.md).
  *
  * What is drawn: the ground of a grass section is drawn as it always is (the N64 texture, the baked light). Over it,
- * a SHELL MESH (a copy of the section's floor triangles, cut into chunks on a grid) is drawn 2 or 4 times, each copy
+ * a SHELL MESH (a copy of the section's floor triangles, cut into chunks on a grid) is drawn 4 times, each copy
  * lifted a little higher along world up. Each copy keeps a fragment only where a tileable blade-noise beats that
  * shell's threshold, so the stacked copies read as blades: dense at the bottom, sparse at the top, darker low down
  * (the baked-looking occlusion). The threshold also takes a RAMP texture, sampled at (height above the water,
@@ -66,7 +66,7 @@ static int fxg_id_of_set(int set)
     return -1;
 }
 
-/* ============================ tiers ============================
+/* ============================ the look ============================
  * World units (SCALING_FACTOR 10.24 per foot: the player is ~60 tall). `band` is the distance below which a chunk
  * draws more than k shells; the ramp's distance end is `range` (clip w). Shell rows: (lift, shade, sway, alpha ref).
  * The refs are fractions of the noise's rank (uniform 0..1), so 1 - ref is the shell's coverage on land. */
@@ -75,18 +75,15 @@ typedef struct {
     float range;
     float band[TURFX_GRASS_SHELLS_MAX];
     float shell[TURFX_GRASS_SHELLS_MAX][4];
-    float sway;                              /* world units of lean/sway at weight 1 */
-    int   wind;                              /* 1: the sway moves (the clock); 0: a static lean */
-} FxgTier;
+    float sway;                              /* world units of sway at weight 1 */
+} FxgLook;
 /* The shades stay <= 1 (the vertex colour clamps on the PICA); the lightening comes from the noise rgb and the x2 tint:
  * roots ~0.6 x the ground's colour, the top shell's tips ~1.4 x. Each shell's reference is set just above the distance
  * ramp's value at that shell's chunk band (see the ramp), so a shell has faded out before its chunks stop drawing it. */
-static const FxgTier s_fxg_tier[2] = {
-    { 2, 300.0f, { 300.0f, 150.0f, 0.0f, 0.0f },
-      { { 3.0f, 0.55f, 0.35f, 0.42f }, { 6.0f, 0.95f, 1.00f, 0.70f }, { 0 }, { 0 } }, 0.8f, 0 },
-    { 4, 480.0f, { 480.0f, 330.0f, 220.0f, 140.0f },
-      { { 2.0f, 0.48f, 0.10f, 0.40f }, { 4.0f, 0.64f, 0.30f, 0.58f }, { 6.0f, 0.80f, 0.60f, 0.72f },
-        { 8.0f, 0.97f, 1.00f, 0.84f } }, 2.0f, 1 },
+static const FxgLook s_fxg_look = {
+    4, 480.0f, { 480.0f, 330.0f, 220.0f, 140.0f },
+    { { 2.0f, 0.48f, 0.10f, 0.40f }, { 4.0f, 0.64f, 0.30f, 0.58f }, { 6.0f, 0.80f, 0.60f, 0.72f },
+      { 8.0f, 0.97f, 1.00f, 0.84f } }, 2.0f,
 };
 #define FXG_CELL        128.0f              /* chunk grid, object units (the jungle ground instances are scaled 0.35: 45 world units) */
 #define FXG_NOISE_TILE   20.0f              /* world units per noise tile (128 texels: 0.16 units each) */
@@ -94,7 +91,7 @@ static const FxgTier s_fxg_tier[2] = {
 #define FXG_RAMP_LAND    0.8f               /* ramp s of the waterline: s = h * (0.8 / DEPTH) + 0.8 */
 #define FXG_UP_COS2      0.5f               /* a floor triangle: its normal within 45 degrees of up (cos^2) */
 /* The colour fade over the ramp's t (eye distance / range): the shells keep their colour up to FXG_G_T0 (the top
- * shell's chunk band on high, 140 of 480 units), then their colour variation and root darkening fade linearly to the
+ * shell's chunk band, 140 of 480 units), then their colour variation and root darkening fade linearly to the
  * plain ground colour at FXG_G_T1, before the alpha fade ends at 1. The vertex program evaluates the same line
  * (tgfx_native.v.pica `fxgg`, the GL program's literal): change all three together. */
 #define FXG_G_T0         0.29f
@@ -1075,7 +1072,7 @@ static float fxg_phase(uint32_t speed_q16, float speed)
 
 /* The distance bands scale with the render height: a blade's size on screen goes as height / distance, so a band
  * at H lines sits H / 240 times farther than the same band on the 3DS top screen and covers the same pixels (the
- * same mip levels of the noise, the same dissolve on screen). The 3DS keeps the tier's values (a constant 1: no work
+ * same mip levels of the noise, the same dissolve on screen). The 3DS keeps the values above (a constant 1: no work
  * per frame); the PC follows its target height, capped at FXG_RES_CAP (720 lines: farther costs fill for blades
  * too small to see through the fog). Every band, the range and the chunk LOD scale together, so the drop proof
  * (a chunk drops a shell only past its band) holds at every scale. */
@@ -1095,22 +1092,19 @@ static float fxg_res_scale(void)
 
 void turok_fx_stage_grass(void)
 {
-    const FxgTier *tier;
     const TurokFxFrame *f = &g_turok_fx;
     TGfxDrawState st;
-    float phase = 0.0f, rk, inv_range;
+    float phase, rk, inv_range;
     int ci;
     if (!g_cfg_fx_grass) return;
     if (s_gm_want != s_gm_level && s_gm_want >= 0) fxg_gm_load(s_gm_want);   /* turned on mid-level (once) */
     if (!(s_fxg_frame & 31u) || s_fxg_nw < 0) fxg_water_update();
     if (!s_fxg_ncand) return;
     if (turok_fx_grass_noise_tex() == TGFX_NULL || turok_fx_grass_ramp_tex() == TGFX_NULL) return;
-    tier = &s_fxg_tier[g_cfg_fx_grass >= 2 ? 1 : 0];
     rk = fxg_res_scale();
-    inv_range = 1.0f / (tier->range * rk);   /* once a frame (9c R7) */
+    inv_range = 1.0f / (s_fxg_look.range * rk);   /* once a frame (9c R7) */
     turok_fx_view_now();
-    if (tier->wind)
-        phase = fxg_phase(FXG_Q16_SWAY, FXG_SWAY_HZ);
+    phase = fxg_phase(FXG_Q16_SWAY, FXG_SWAY_HZ);
     st = *tgfx_drawstate_get_frame();
     st.df = 0; st.cy2 = 0;
     st.dt = 1; st.du = 1; st.dc = 1; st.dsp = 0;
@@ -1127,7 +1121,7 @@ void turok_fx_stage_grass(void)
         in = fxg_instance(c);
         if (!in) continue;
         {   /* most ground in view is past the widest band (band[0]): one test instead of one per chunk */
-            const float b = tier->band[0] * rk + e->all[3] * in->scale;
+            const float b = s_fxg_look.band[0] * rk + e->all[3] * in->scale;
             if (!TURFX_LT(fxg_eye_d2(c, e->all, f->eye), b * b)) continue;
         }
         /* the chunk LOD: shells per chunk from the distance of its sphere to the eye (float keys, integer compares);
@@ -1136,8 +1130,8 @@ void turok_fx_stage_grass(void)
             const float *q = e->ckc[k];
             const float d2 = fxg_eye_d2(c, q, f->eye);
             int s = 0;
-            for (j = 0; j < tier->nshell; j++) {
-                const float b = tier->band[j] * rk + q[3] * in->scale;
+            for (j = 0; j < s_fxg_look.nshell; j++) {
+                const float b = s_fxg_look.band[j] * rk + q[3] * in->scale;
                 if (!TURFX_LT(d2, b * b)) break;
                 s = j + 1;
             }
@@ -1177,9 +1171,9 @@ void turok_fx_stage_grass(void)
         dr->d.fx[7][3] = inv_range;                         /* ramp t per world unit of eye distance */
         dr->d.mask = in->mask;
         for (k = 0; k < TURFX_GRASS_SHELLS_MAX; k++) {
-            memcpy(dr->d.shell[k], tier->shell[k], sizeof dr->d.shell[k]);
+            memcpy(dr->d.shell[k], s_fxg_look.shell[k], sizeof dr->d.shell[k]);
             dr->d.shell[k][1] -= 1.0f;                      /* the row carries shade - 1: the vertex program fades it */
-            dr->d.shell[k][2] *= tier->sway;
+            dr->d.shell[k][2] *= s_fxg_look.sway;
         }
         dr->d.nshell = nsh;
         dr->d.nck = nck;

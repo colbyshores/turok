@@ -28,23 +28,22 @@ void turok_fx_sanitize(void)
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 2);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
-    g_cfg_fx_grass   = turok_fx_clampi(g_cfg_fx_grass, 0, 2);
+    g_cfg_fx_grass   = turok_fx_clampi(g_cfg_fx_grass, 0, 1);
     g_cfg_fx_water_warp = turok_fx_clampi(g_cfg_fx_water_warp, 0, turok_fx_water_warp_max());
 }
 
 /* The presets, one row each: water, glow, shadows, heat, sunlight, grass, water warp, sun rays, flame light. Sunlight is a load-time
  * bake (seam 5): a preset that changes it shows from the next level load on, like the row itself; grass builds its
- * shell meshes as the cart decompresses sections, so it is complete from the next level load on too. Grass is off at
- * low (the low preset is the Old-3DS-safe set: grass adds a record per grass section and up to four shells of fill),
- * low at medium (2 shells, near), high at high (4 shells, the wider range, wind). Water is the baked surroundings (3) at
+ * shell meshes as the cart decompresses sections, so it is complete from the next level load on too; it is in high alone.
+ * Water is the baked surroundings (3) at
  * medium and the mirror (2) with the near-field warp (1) at high; the glints (warp 2) are PC-only and in no
  * preset. */
 #define TURFX_PRESET_COLS 9
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
     { 0, 0, 0, 0, 0, 0, 0, 0, 0 },                 /* off */
     { 0, 0, 1, 1, 0, 0, 0, 0, 0 },                 /* low: sun shadows + heat patches */
-    { TURFX_WATER_BAKED, 0, 1, 2, 1, 1, 0, 0, 0 },              /* medium: low + water + heat curtains + sunlight low + grass low */
-    { TURFX_WATER_MIRROR, 2, 2, 3, TURFX_SUNLIGHT_MAX, 2, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
+    { TURFX_WATER_BAKED, 0, 1, 2, 1, 0, 0, 0, 0 },              /* medium: low + water + heat curtains + sunlight low */
+    { TURFX_WATER_MIRROR, 2, 2, 3, TURFX_SUNLIGHT_MAX, 1, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)
 {

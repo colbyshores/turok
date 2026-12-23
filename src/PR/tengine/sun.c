@@ -361,7 +361,7 @@ void turok_fx_game_view(TurokFxFrame *f)
 	f->sun_dir[1] = sun.m_vDir.y;
 	f->sun_dir[2] = sun.m_vDir.z;
 	fxgame_norm(f->sun_dir);
-	if (g_cfg_fx_heat || g_cfg_fx_grass >= 2)	// the heat warp's waves and the grass's sway run on it
+	if (g_cfg_fx_heat || g_cfg_fx_grass)	// the heat warp's waves and the grass's sway run on it
 		turok_fx_game_heat_clock(&f->heat_fields, &f->heat_sub);
 }
 

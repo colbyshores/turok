@@ -52,7 +52,7 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 - **Baked N64 textures**: every cartridge texture pre-converted from your ROM to the GPU's formats
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
 - **Effects** submenu (options > effects on PC, options > display > effects on 3DS), off by default on PC; on the 3DS each console starts with the best
-  look it can carry (New: everything at its top level; Old: the same with baked water and round shadows):
+  look it can carry (New: everything at its top level; Old: the same with baked water, round shadows and no ground detail):
   water reflection (sky, baked surroundings, or a live mirror: see [Water reflections](#water-reflections)), water ripple, glow (halos /
   wider softer halos), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
   warp, ground detail (a fine grass layer over the grassy ground that dissolves into the distance), and a **preset**
@@ -350,10 +350,10 @@ written there. A missing key takes the default below.
 | `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
-| `fx_ground` | `0` | `2` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
+| `fx_ground` | `0` | Old `0`, New `1` | 0/1 | Ground detail: four alpha-tested layers over the grassy ground, swaying in the wind, thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + baked water,
-heat 2, sunlight 1, ground detail low; high = everything at its top level, water at "live mirror" with the ripple
+heat 2, sunlight 1; high = everything at its top level, water at "live mirror" with the ripple
 on) and shows "custom" when they match no preset.
 The effects costs are design estimates; the Old 3DS hardware measurements are pending.
 

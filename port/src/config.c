@@ -501,7 +501,7 @@ int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing dra
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
 float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
-int g_cfg_fx_grass;        /* 0 off, 1 low, 2 high (shell grass, turok_fx.h seam 7) */
+int g_cfg_fx_grass;        /* shell grass (turok_fx.h seam 7) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */
@@ -543,7 +543,7 @@ static const CfgKey s_keys[] = {
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 2 },   /* 0 round, 1 stretched from the sun, 2 the enemy's shape */
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },
-    { "fx_ground",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_grass,   0, 2 },   /* "ground detail" (was fx_grass) */
+    { "fx_ground",         CK_BOOL,  CC_PLAYER, CP_ALL, &g_cfg_fx_grass },   /* "ground detail" (was fx_grass) */
     { "fx_water_warp",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water_warp, 0, 2 },
 #if TUROK_DEV
     /* run control and harness */
@@ -766,8 +766,8 @@ static void cfg_parse_file(const char *path, int is_dev)
  * ABSENT key means: a value saved in turok.cfg (or set in turok.dev.cfg) overwrites it exactly as before, and a
  * rejected (non-finite) value leaves this default in place. The first-boot save in turok_main.c then writes
  * these values to the new turok.cfg. Owner decision 2026-12-23: the best look each console can carry, with the
- * 30 fps cap. New 3DS: everything at its top level, 4x. Old 3DS: the same at 2x, with the baked water reflection
- * and round shadows. The HD texture size (512 / 256) follows the console by itself. PC keeps the static
+ * 30 fps cap. New 3DS: everything at its top level, 4x. Old 3DS: the same at 2x, with the baked water reflection,
+ * round shadows and no ground detail. The HD texture size (512 / 256) follows the console by itself. PC keeps the static
  * initialisers (1x, uncapped, effects off). */
 static void cfg_console_defaults(void)
 {
@@ -785,7 +785,7 @@ static void cfg_console_defaults(void)
     g_cfg_fx_shadows    = n3ds ? 2 : 0;                 /* the enemy's shape / round */
     g_cfg_fx_sunlight   = TURFX_SUNLIGHT_MAX;
     g_cfg_fx_heat       = 3;
-    g_cfg_fx_grass      = 2;
+    g_cfg_fx_grass      = n3ds;                         /* its CPU time is what the Old 3DS lacks in a fight */
 #endif
 }
 

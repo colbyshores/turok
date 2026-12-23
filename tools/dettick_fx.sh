@@ -9,7 +9,7 @@ BIN=$(readlink -f "$1"); shift
 [ $# -gt 0 ] || set -- 0 750 1105 2000 2046 3490
 D=$(mktemp -d /tmp/dettick_fx.XXXXXX); trap 'rm -rf "$D"' EXIT
 printf 'hdtex 0\ndrawdist 2.0\n' > "$D/off.cfg"
-printf 'hdtex 0\ndrawdist 2.0\nfx_water %s\nfx_water_warp 1\nfx_glow 2\nfx_lights 1\nfx_rays 1\nfx_shadows 2\nfx_heat 3\nfx_ground 2\n' "${WATER:-2}" > "$D/on.cfg"
+printf 'hdtex 0\ndrawdist 2.0\nfx_water %s\nfx_water_warp 1\nfx_glow 2\nfx_lights 1\nfx_rays 1\nfx_shadows 2\nfx_heat 3\nfx_ground 1\n' "${WATER:-2}" > "$D/on.cfg"
 for c in off on; do
   printf '#!/bin/bash\nexport TUROK_FXGUARD=0 TUROK_CFG="%s"\nexec "%s" "$@"\n' "$D/$c.cfg" "$BIN" > "$D/$c"; chmod +x "$D/$c"
 done

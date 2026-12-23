@@ -95,9 +95,9 @@ look() { # mode "player cfg" expected label
   got=$(cd "$W" && TUROK_CFG="$PCC" ./$1 look 2>/dev/null)
   [ "$got" = "$3" ] && echo "ok   [$1] $4" || { echo "FAIL [$1] $4"; echo "   want: $3"; echo "   got:  $got"; fail=1; }
 }
-LO="hd1 models1 water3 ripple1 glow2 lights1 rays1 shadows0 sun3 heat3 ground2"
-LN="hd1 models1 water2 ripple1 glow2 lights1 rays1 shadows2 sun3 heat3 ground2"
-look o3ds - "$LO" "first run: Old 3DS baked water, round shadows, the rest at the top"
+LO="hd1 models1 water3 ripple1 glow2 lights1 rays1 shadows0 sun3 heat3 ground0"
+LN="hd1 models1 water2 ripple1 glow2 lights1 rays1 shadows2 sun3 heat3 ground1"
+look o3ds - "$LO" "first run: Old 3DS baked water, round shadows, no ground detail, the rest at the top"
 look n3ds - "$LN" "first run: New 3DS everything at the top"
 look pc   - "hd0 models0 water0 ripple0 glow0 lights0 rays0 shadows0 sun0 heat0 ground0" "first run: PC effects off"
 look o3ds 'music 1\ndrawdist 1.0000\nframecap30 0\n' "$LO" "a 2.1.0 file gets the new look"

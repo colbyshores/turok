@@ -252,11 +252,11 @@ int main(void) {
        && !g_cfg_fx_grass, "low = shadows 1 + heat 1 (stock sunlight, no grass)");
     turok_fx_preset_apply(TURFX_PRESET_MEDIUM);
     ok(g_cfg_fx_water == TURFX_WATER_BAKED && g_cfg_fx_shadows == 1 && g_cfg_fx_heat == 2 && !g_cfg_fx_glow
-       && g_cfg_fx_sunlight == 1 && g_cfg_fx_grass == 1, "medium = low + baked water, heat 2, sunlight 1, grass 1");
+       && g_cfg_fx_sunlight == 1 && !g_cfg_fx_grass, "medium = low + baked water, heat 2, sunlight 1, no grass");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);
     ok(g_cfg_fx_water == TURFX_WATER_MIRROR && g_cfg_fx_glow == 2 && g_cfg_fx_shadows == 2 && g_cfg_fx_heat == 3
-       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 2 && g_cfg_fx_water_warp == 1,
-       "high = every effect at its top level (the water mirror, sunlight TURFX_SUNLIGHT_MAX, grass 2, ripple 1, shaped shadows)");
+       && g_cfg_fx_sunlight == TURFX_SUNLIGHT_MAX && g_cfg_fx_grass == 1 && g_cfg_fx_water_warp == 1,
+       "high = every effect at its top level (the water mirror, sunlight TURFX_SUNLIGHT_MAX, grass, ripple 1, shaped shadows)");
     g_cfg_fx_sunlight = 2;
     ok(turok_fx_preset_get() == TURFX_PRESET_CUSTOM, "high with the sunlight row lowered reads as custom");
     turok_fx_preset_apply(TURFX_PRESET_HIGH);

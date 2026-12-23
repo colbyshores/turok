@@ -26,7 +26,7 @@ Classes guarded:
                         row by screen row (centre and both sides), the drawn coverage equals the undropped one and
                         changes by no more than a small step per row (no ring, no step).
   * the noise         - the blade rank (alpha) is uniform on 0..255, so a shell's reference IS its bare share.
-  * tiers and LOD     - low 2 shells without sway, high 4 with sway; per tier the lift, the shade and the reference
+  * the look and LOD  - 4 shells with sway; the lift, the shade and the reference
                         rise with the shell; a nearer chunk never draws fewer shells than a farther one; a record
                         carries every visible chunk once with its shell count.
   * the tint          - the ground combiner evaluated with the identity's mean texel: TEXEL0*SHADE gives the mean
@@ -73,8 +73,8 @@ water = water[:water.index("\n}\n")]
 ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataPtr(", ""),
    "sun.c: the water scan peeks the collision (GetDataPtr), never GetData")
 ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
-ok("g_cfg_fx_grass   = (g_cfg_fx_grass + 1) % 3" in opts and "text_fx_cost_plus" in opts,
-   "options.c: the EFFECTS row cycles 0/1/2 with the cpu+gpu hint")
+ok("g_cfg_fx_grass   = !g_cfg_fx_grass" in opts and "text_fx_cost_plus" in opts,
+   "options.c: the EFFECTS row is on/off, with the cpu+gpu hint")
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
 gblk = pica[pica.index("ifu grass_en"):pica.index("ifu wrefl_en")]   # the grass block (the water overlay is its else)
@@ -86,14 +86,14 @@ ok("length(vec3(" in gvs and "p.w" not in gvs, "GL: the ramp's t is the vertex's
 rs = src[src.index("static float fxg_res_scale(void)"):]
 rs = rs[:rs.index("\n}\n")]
 ok(re.search(r"#if defined\(PLATFORM_3DS\)\s*return 1\.0f;\s*#else", rs) is not None and "tgfx_target_size" in rs,
-   "the 3DS keeps the tier's bands (a constant 1, no work per frame); the PC scales them by its render height")
+   "the 3DS keeps the bands (a constant 1, no work per frame); the PC scales them by its render height")
 ok("fxgg(1.7857143, -0.26785714" in pica and "(0.85 - gd) * 1.7857143" in glp and "FXG_G_T0         0.29f" in src
    and "FXG_G_T1         0.85f" in src, "the colour fade line is the same in the module, the PICA and the GL program")
 cfgc = (repo / "port/src/config.c").read_text()
 ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_grass",          CK_' not in cfgc,
    "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
-ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "low", "high")) and '{"grass ' not in opts,
-   "options.c: the EFFECTS row reads ground detail off / low / high")
+ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "on")) and '{"grass ' not in opts,
+   "options.c: the EFFECTS row reads ground detail off / on")
 hostbake = (repo / "port/host/grass_bake.c").read_text()
 code_inc = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
 ok(src.count("fopen(") == 1 and "fwrite(" not in src and "\"wb\"" in hostbake and "TENV_GRASS_BAKE" in hostbake,
@@ -182,8 +182,8 @@ static void ok(int c, const char *w);
  * screen row for the centre column and both side columns (+-35 degrees), the drawn coverage (shells limited by the
  * chunk counts) equals the undropped coverage, and the visible speckle (coverage x the colour fade) changes by at most
  * a small step between rows: a dissolve, no ring. */
-static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t *ramp, int tier, float rk) {
-  const FxgTier *T = &s_fxg_tier[tier];
+static void far_edge(const FxgMesh *e, const TurokFxGrassDraw *d, const uint8_t *ramp, float rk) {
+  const FxgLook *T = &s_fxg_look;
   const float range = T->range * rk;
   int i, k, j, drop_bad = 0, row_bad = 0, eq_bad = 0, col, ndrop = 0, nrow = 0, nfade = 0; float worst = 0.0f;
   for (i = 0; i < e->nck; i++) {
@@ -242,7 +242,7 @@ int main(void) {
     v[4] = V(0,800,-500,0,0,0);
     memcpy(snap, v, sizeof v);
     a_in = tri_area_xz(&v[0], &v[1], &v[2]) + tri_area_xz(&v[1], &v[3], &v[2]);
-    g_cfg_fx_grass = 2;
+    g_cfg_fx_grass = 1;
     turok_fx_grass_section(5, 0x1234, v, 5, idx, 9, 1021, (const void *) 0x8000);
     ok(memcmp(snap, v, sizeof v) == 0, "the handed vertices are never written");
     { const FxgMesh *e = fxg_slot(5, 0);
@@ -292,10 +292,10 @@ int main(void) {
     ok(land, "land (height >= 0, s >= 0.8) is full density near the eye");
     ok(r[50 * 4 + 3] < 255 && r[50 * 4 + 3] > 100, "just under the waterline only part survives (the speckles)");
     ok(r[0 * 4 + 3] == 0, "at FXG_DEPTH below the water nothing survives");
-    { int t, kk, bad = 0;   /* at each shell's chunk band the ramp is under that shell's reference: no cut ring */
-      for (t = 0; t < 2; t++) for (kk = 0; kk < s_fxg_tier[t].nshell; kk++) {
-        int row = (int) (s_fxg_tier[t].band[kk] / s_fxg_tier[t].range * 64.0f); if (row > 63) row = 63;
-        if (r[(row * 64 + 63) * 4 + 3] >= (int) (s_fxg_tier[t].shell[kk][3] * 255.0f)) bad++; }
+    { int kk, bad = 0;   /* at each shell's chunk band the ramp is under that shell's reference: no cut ring */
+      for (kk = 0; kk < s_fxg_look.nshell; kk++) {
+        int row = (int) (s_fxg_look.band[kk] / s_fxg_look.range * 64.0f); if (row > 63) row = 63;
+        if (r[(row * 64 + 63) * 4 + 3] >= (int) (s_fxg_look.shell[kk][3] * 255.0f)) bad++; }
       ok(!bad, "at each shell's chunk band the ramp is under its reference (the LOD ring fades, not cuts)"); }
     { int y, mono = 1, g0 = -1, g1 = -1, a0 = -1;   /* the colour fade in the rgb: 1 near, falling, 0 before the alpha */
       for (y = 0; y < 64; y++) {
@@ -307,7 +307,7 @@ int main(void) {
         if (r[(y * 64 + 63) * 4 + 3] <= 92 && a0 < 0) a0 = y; }    /* ~0.36: the last shell's reference + margin */
       ok(mono && g0 >= (int) (FXG_G_T0 * 64.0f) - 1 && g1 > g0 && g1 <= (int) (FXG_G_T1 * 64.0f) + 1 && (a0 < 0 || g1 <= a0 + 64),
          "the ramp's rgb: the shell colour near, fading to the plain ground colour, done before the range");
-      ok(g1 >= 0 && g1 < 63 && r[(63 * 64 + 63) * 4 + 3] < (int) (s_fxg_tier[1].shell[0][3] * 255.0f),
+      ok(g1 >= 0 && g1 < 63 && r[(63 * 64 + 63) * 4 + 3] < (int) (s_fxg_look.shell[0][3] * 255.0f),
          "the colour fade is complete before the density fade ends (the last speckles carry no contrast)"); } }
   { const uint8_t *n = s_tex[0]; int hist[16] = { 0 }, lo = 1 << 30, hi = 0, rgb_ok = 1, lvl, w, uni = 1; double rs = 0;
     for (i = 0; i < 128 * 128; i++) { hist[n[i * 4 + 3] >> 4]++; rs += n[i * 4 + 1]; if (n[i * 4 + 1] > 250) rgb_ok = 0; }
@@ -320,20 +320,17 @@ int main(void) {
     if (hi - lo > 2) printf("hist lo %d hi %d\n", lo, hi);
     ok(hi == lo, "the blade rank (alpha) is uniform: a shell's reference is its bare share");
     ok(rgb_ok, "the colour variation is stored at half (mean ~0.5-0.7: the tint carries x2)"); }
-  /* ---- tiers ---- */
-  { int t, mono = 1;
-    ok(s_fxg_tier[0].nshell == 2 && !s_fxg_tier[0].wind, "low: 2 shells, a static lean, no wind");
-    ok(s_fxg_tier[1].nshell == 4 && s_fxg_tier[1].wind && s_fxg_tier[1].sway > 0.0f, "high: 4 shells and wind");
-    { int t2, sh_ok = 1; for (t2 = 0; t2 < 2; t2++) for (k = 0; k < s_fxg_tier[t2].nshell; k++)
-        if (s_fxg_tier[t2].shell[k][1] > 1.0f) sh_ok = 0;
-      ok(sh_ok, "every shade <= 1 (the PICA clamps the vertex colour)"); }
-    for (t = 0; t < 2; t++) for (k = 1; k < s_fxg_tier[t].nshell; k++) {
-      if (!(s_fxg_tier[t].shell[k][0] > s_fxg_tier[t].shell[k - 1][0])) mono = 0;
-      if (!(s_fxg_tier[t].shell[k][1] > s_fxg_tier[t].shell[k - 1][1])) mono = 0;
-      if (!(s_fxg_tier[t].shell[k][3] > s_fxg_tier[t].shell[k - 1][3])) mono = 0;
-      if (!(s_fxg_tier[t].band[k] < s_fxg_tier[t].band[k - 1])) mono = 0; }
-    ok(mono, "lift, shade and reference rise with the shell; the bands shrink");
-    ok(s_fxg_tier[1].range > s_fxg_tier[0].range, "high reaches farther than low"); }
+  /* ---- the look ---- */
+  { int mono = 1, sh_ok = 1;
+    ok(s_fxg_look.nshell == 4 && s_fxg_look.sway > 0.0f, "4 shells and wind");
+    for (k = 0; k < s_fxg_look.nshell; k++) if (s_fxg_look.shell[k][1] > 1.0f) sh_ok = 0;
+    ok(sh_ok, "every shade <= 1 (the PICA clamps the vertex colour)");
+    for (k = 1; k < s_fxg_look.nshell; k++) {
+      if (!(s_fxg_look.shell[k][0] > s_fxg_look.shell[k - 1][0])) mono = 0;
+      if (!(s_fxg_look.shell[k][1] > s_fxg_look.shell[k - 1][1])) mono = 0;
+      if (!(s_fxg_look.shell[k][3] > s_fxg_look.shell[k - 1][3])) mono = 0;
+      if (!(s_fxg_look.band[k] < s_fxg_look.band[k - 1])) mono = 0; }
+    ok(mono, "lift, shade and reference rise with the shell; the bands shrink (the stage stops at the first one missed)"); }
   /* ---- the stage: off, then on ---- */
   { TGfxMaterial m; float mp[16], mv[16]; const FxgMesh *e = fxg_slot(5, 0);
     memset(&m, 0, sizeof m); m.tex = 50; m.key.combine = TGFX_CC_MODULATERGB; m.key.flags = TGFX_MF_FOG;
@@ -341,7 +338,7 @@ int main(void) {
     g_cfg_fx_grass = 0; s_staged = 0;
     turok_fx_stage_grass();
     ok(s_staged == 0, "fx_grass 0: the stage does nothing");
-    g_cfg_fx_grass = 2;
+    g_cfg_fx_grass = 1;
     turok_fx_grass_collect(5, &m, mp, mv, 0);
     ok(s_fxg_ncand == 1, "a grass-textured staged section is a candidate");
     { TGfxMaterial m2 = m; m2.tex = 51; turok_fx_grass_collect(5, &m2, mp, mv, 0);
@@ -371,21 +368,21 @@ int main(void) {
       ok(s_staged_mat.env[0] == 128 && s_staged_mat.env[1] == 128 && s_staged_mat.env[2] == 128,
          "the record's ENV is 0.5 grey: the noise colour's fade target (x2 tint = the ground's colour)");
       ok(fabsf(d->fx[5][0] - (g_turok_fx.eye[0] / FXG_NOISE_TILE)) < 1e-3f && fabsf(d->fx[5][2] - (g_turok_fx.eye[1] - 10.0f)) < 1e-3f
-         && fabsf(d->fx[7][3] - 1.0f / s_fxg_tier[1].range) < 1e-9f && fabsf(d->shell[0][1] - (s_fxg_tier[1].shell[0][1] - 1.0f)) < 1e-6f,
+         && fabsf(d->fx[7][3] - 1.0f / s_fxg_look.range) < 1e-9f && fabsf(d->shell[0][1] - (s_fxg_look.shell[0][1] - 1.0f)) < 1e-6f,
          "the eye row (s, t, height in the noise frame), ramp t per world unit, the rows' shade - 1");
-      far_edge(e, d, s_tex[1], 1, 1.0f); }
+      far_edge(e, d, s_tex[1], 1.0f); }
     turok_fx_grass_end_frame();
     ok(s_fxg_ncand == 0 && s_fxg_ndraw == 0, "the frame boundary empties the lists");
     { const float e0 = g_turok_fx.eye[0], e1 = g_turok_fx.eye[1], e2 = g_turok_fx.eye[2];
       s_target_h = 1024; g_turok_fx.eye[0] = g_turok_fx.eye[2] = -700.0f; g_turok_fx.eye[1] = 300.0f;
       turok_fx_grass_collect(5, &m, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
-      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_tier[1].range * FXG_RES_CAP - 1.0f) < 1e-5f,
+      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_look.range * FXG_RES_CAP - 1.0f) < 1e-5f,
          "PC at 1024 lines: the range scales with the render height, capped at x3 (720 lines)");
-      if (s_fxg_ndraw == 1 && e) far_edge(e, &s_fxg_draw[0].d, s_tex[1], 1, FXG_RES_CAP);
+      if (s_fxg_ndraw == 1 && e) far_edge(e, &s_fxg_draw[0].d, s_tex[1], FXG_RES_CAP);
       turok_fx_grass_end_frame();
       g_turok_fx.eye[0] = e0; g_turok_fx.eye[1] = e1; g_turok_fx.eye[2] = e2;
       s_target_h = 360; turok_fx_grass_collect(5, &m, mp, mv, 0); turok_fx_stage_grass();
-      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_tier[1].range * 1.5f - 1.0f) < 1e-5f,
+      ok(s_fxg_ndraw == 1 && fabsf(s_fxg_draw[0].d.fx[7][3] * s_fxg_look.range * 1.5f - 1.0f) < 1e-5f,
          "PC at 360 lines: x1.5 (proportional below the cap)");
       turok_fx_grass_end_frame();
       s_target_h = 240; }

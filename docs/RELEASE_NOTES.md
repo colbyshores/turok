@@ -11,7 +11,7 @@ installs a newer release over an older one.
 The best look is on from the start, with the 30 fps cap. Every part of it can be turned off.
 - New 3DS: every effect at its top level, 4x draw distance, 512x512 HD textures, the new models.
 - Old 3DS: 2x draw distance, 256x256 HD textures, the new models, medium water, round shadows and every other effect
-  at its top level. Busy fights can drop below 30 fps; draw distance and "preset" are the first things to lower.
+  but the ground detail (its CPU time is what the fights need) at its top level. Busy fights can drop below 30 fps; draw distance and "preset" are the first things to lower.
 - Settings you changed yourself are kept.
 
 Graphics effects (options > display > effects); "preset" sets them together.
