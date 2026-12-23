@@ -66,7 +66,7 @@ extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 t
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
 extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant arm, 0 = the shipped one (turok_fx_water_variant) */
-extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 the wider/softer halo tier (the ground light-pool blobs were removed 2026-12-22: owner wanted no yellow blob at the light source base) */
+extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 the wider/softer halo tier */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
 extern int g_cfg_fx_sunlight;  /* 0 stock N64 lighting, 1..TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
 extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and embers, 2 medium: + the heat curtains
@@ -129,8 +129,6 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
                               | (1u << TGFX_RM_PASS_ZB_XLU_SURF) | (1u << TGFX_RM_FOG_SHADE_A_XLU_SURF_ZUPD) \
                               | (1u << TGFX_RM_XLU_INTER) | (1u << TGFX_RM_XLU_SURF))
 #define TURFX_WATER_STRENGTH 0.85f   /* the reflection weight at grazing angles */
-#define TURFX_WATER_FRESNEL0 0.12f   /* the weight looking straight down */
-#define TURFX_WATER_TMAX     12.0f   /* clamp of the ray parameter near the horizon */
 
 /* ---- seam 2b: the water reflects the scene (fx_water 2, port/src/common/09_fxwater.inc) ----
  * A water draw at fx_water 2 is drawn plainly; the reflection is a second draw of the same surface (tessellated

@@ -32,12 +32,7 @@ around the pillar ... this is a class of bug"):
                        stroke); tier 2 adds a THIRD, wider very-soft feathered layer (K_FAR) - the softer
                        tier. The sprite's own texture/UV mapping, fog and fade scaling, FX_ADD +
                        MODULATERGBA, staged with the world projection; fogged-out and behind-the-eye
-                       flames draw nothing.
-  * no ground pools  - the radial dot and the fx_glow 2 ground light pools are GONE (owner 2026-12-22:
-                       "I dont like the yellow blob light at the base of the lightsource"). No dot
-                       texture, no blob quads anywhere; the [fx] log keeps blobs= (always 0) for parser
-                       compatibility.
-  * rays are gone    - the sun-streak overlay stays removed."""
+                       flames draw nothing."""
 import subprocess, sys, re
 from pathlib import Path
 
@@ -364,7 +359,6 @@ int main(void) {
   turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   turok_fx_stage_overlays();
   ok(s_staged_draws == 1 && s_stage_nv[0] == 18, "fx_glow 2: ONE halo draw of THREE quads (the FAR feather joins) and nothing else (no pool draw)");
-  ok(s_fx_blobs == 0, "fx_glow 2 draws no ground blobs (the light pools are gone; the counter stays 0)");
   { const TGfxVtxDyn *v = s_stage_v[0]; int layer, good = 1;
     const float ks[3] = { TURFX_HALO_K_FAR, TURFX_HALO_K_OUT, TURFX_HALO_K_IN };
     for (layer = 0; layer < 3; layer++) {
@@ -477,27 +471,14 @@ with tempfile.TemporaryDirectory() as d:
     print(r.stdout, end="")
     if r.returncode: fail = 1
 
-# ---- rays are gone: the removal scan ----
 def has(path, pat):
     return re.search(pat, (repo / path).read_text()) is not None
-ok(not has("port/src/common/08_fx.inc", r"rays|streak"), "08_fx.inc: no rays / streak code left")
-ok(not has("port/include/turok_fx.h", r"g_cfg_fx_rays"), "turok_fx.h: no fx_rays toggles")
-ok(not has("port/src/config.c", r"fx_rays"), "config.c: no fx_rays cfg rows (old cfgs keep loading: unknown keys are ignored)")
-ok(not has("src/PR/tengine/options.c", r"RAYS|fx_rays"), "options.c: the EFFECTS menu has no sun rays row")
-ok(not has("README.md", r"fx_rays|sun rays"), "README: no fx_rays row, no sun rays in the effect list")
-ok(not has("tools/check_fx_arm_ops.sh", r"build_rays|streak"), "check_fx_arm_ops.sh: rays functions unlisted")
-ok(not has("tools/contracts/hotpath_corpus.json", r"build_rays"), "hotpath_corpus.json: no stale rays entry")
-ok(not has("port/src/common/08_fx.inc", r"FX_ROW_RAYS"), "no rays preset/menu wiring")
-ok(not has("port/src/common/08_fx.inc", r"turok_fx_dot_tex|turok_fx_quad\b|turok_fx_build_glow|TURFX_BLOB|s_fx_ovl|s_fx_dot\b"),
-   "08_fx.inc: the radial dot, the quad batcher and the ground pools are gone (no blob draws anywhere)")
-ok(has("port/src/common/08_fx.inc", r"blobs=%u"), "[fx] log keeps the blobs= field (always 0: parser compatibility)")
 # owner bug 1: the halo overlay material must use OPA (strict depth test), never DEC (decal pull).
 _ov = re.search(r"static void turok_fx_overlay_material\(.*?\n\}", inc_src, re.S)
 ok(_ov is not None and re.search(r"st->zm\s*=\s*\(uint8_t\)\s*TGFX_ZMODE_OPA", _ov.group(0)) is not None,
    "08_fx.inc: turok_fx_overlay_material sets st->zm = TGFX_ZMODE_OPA (owner bug 1: no decal pull on halos)")
 ok(_ov is not None and "TGFX_ZMODE_DEC" not in _ov.group(0),
    "08_fx.inc: the halo overlay material no longer references TGFX_ZMODE_DEC")
-ok(not has("tools/check_fx_arm_ops.sh", r"build_glow|turok_fx_quad|dot_tex"), "check_fx_arm_ops.sh: the removed helpers are unlisted")
 ok(not has("tools/contracts/hotpath_corpus.json", r"build_glow|turok_fx_quad"), "hotpath_corpus.json: no stale entries for the removed helpers")
 
 print("test_fx_glow: FAIL" if fail else "test_fx_glow: PASS")

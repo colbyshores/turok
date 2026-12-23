@@ -765,14 +765,8 @@ int turok_fx_sources(const TurokFxSource **out)
 /* ============================ seam 4: the overlay point ============================
  * The glow's overlays, staged with the world projection (identity model) after the world, particles and fx
  * and before the weapon's depth reset: one additive draw per glowing emitter for its shaped halo (the sprite's
- * own silhouette enlarged, turok_fx_build_halos). The radial dot and the ground light pools are GONE
- * (owner 2026-12-22: "I dont like the yellow blob light at the base of the lightsource ... It should be
- * lighting up the pillars themselves to be blended in better"). A light pool on the floor read as a yellow
- * blob at the foot of the lamp from every angle; fx_glow 2 is now the WIDER, SOFTER halo tier instead — the
- * sprite's own silhouette again, feathered wide and low-gain enough to blend into the pillar surfaces the
- * halo already sees (additive, depth-tested: it lands on the geometry behind the flame, never a screen-space
- * pool). True pillar self-illumination (feeding the emitter into the world's lighting) is NOT implemented —
- * that is a lighting-model change, not an overlay. */
+ * own silhouette enlarged, turok_fx_build_halos). fx_glow 2 is the wider, softer
+ * halo tier. */
 
 /* The frame's fog factor at a world point (0 = clear, 1 = fully fogged), the native program's own
  * expression on the world projection; 0 when this frame does not fog. */
@@ -819,9 +813,6 @@ static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st)
 
 #define TURFX_HALO_AREA    2.0f       /* total halo area per eye, NDC units (the screen is 4) */
 static unsigned s_fx_halos;               /* halos drawn this frame (the device plan's activity counter) */
-static unsigned s_fx_blobs = 0;           /* the ground light pools are gone (owner 2026-12-22: no yellow
-                                           * blob at the lamp's base); the counter stays 0 so the [fx] log
-                                           * keeps its blobs= field for parsers */
 /* The shaped halos (owner ruling 2026-12-22, twice: a halo is the glowing sprite's own silhouette slightly
  * enlarged, additive through the sprite's alpha mask with a feathered edge — never a radial blob; and after
  * the pillar report: ONE halo per EMITTER — the representative sprite of the merged source, so a close torch
@@ -916,11 +907,6 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
     }
 }
 
-/* The ground light pools (the old fx_glow 2) are GONE (owner 2026-12-22): the radial dot read as a yellow
- * blob at the base of the light source from every angle. fx_glow 2 is now the wider/softer halo tier
- * (TURFX_HALO_K_FAR / TURFX_HALO_GAIN_FAR in turok_fx_build_halos). turok_fx_game_ground keeps its seam
- * (sun.c) — nothing draws pools with it now. */
-
 static void turok_fx_heat_stage(void);   /* common/09_fxheat.inc: the scene copy + the heat warp draws */
 static void turok_fx_wrefl_stage(void);  /* common/09_fxwater.inc: the water's scene reflection */
 #if !defined(PLATFORM_3DS)
@@ -1006,20 +992,20 @@ static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
 /* The device plan's activity counters: an effect arm whose cost reads zero must show it was active. One
  * line per 120 frames under `debug 1` while any effect is on (totals since the previous line). */
 extern int g_cfg_debug;
-static unsigned s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs, s_fxc_shadows, s_fxc_src;
+static unsigned s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_shadows, s_fxc_src;
 static void turok_fx_count_frame(void)
 {
     static unsigned water_seen;
     s_fxc_frames++;
     s_fxc_water += s_fx_water_drawn - water_seen; water_seen = s_fx_water_drawn;
-    s_fxc_halos += s_fx_halos; s_fxc_blobs += s_fx_blobs;
+    s_fxc_halos += s_fx_halos;
     s_fxc_shadows += s_fx_shadows_drawn; s_fxc_src += (unsigned) s_fx_src_n;
     if (s_fxc_frames >= 120) {
         char b[256];
         int ci;
-        snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u blobs=%u shadows=%u sources=%u "
+        snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u shadows=%u sources=%u "
                  "(src seen=%u dropped=%u halo trimmed=%u mask dropped=%u masks=%u water refused=%u "
-                 "glow sat=%u white=%u decal=%u force=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_blobs,
+                 "glow sat=%u white=%u decal=%u force=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos,
                  s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_halo_trimmed, s_fxgm_dropped, s_fxgm_uploads, s_fx_water_refused,
                  s_fxg_pass[FXG_PASS_SATURATED], s_fxg_pass[FXG_PASS_WHITE], s_fxg_pass[FXG_PASS_DECAL], s_fxg_pass[FXG_PASS_FORCE]);
 #if defined(PLATFORM_3DS)
@@ -1047,7 +1033,7 @@ static void turok_fx_count_frame(void)
                     (unsigned) (c->texhash >> 32), (unsigned) c->texhash, c->n);
         }
 #endif
-        s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_blobs = s_fxc_shadows = s_fxc_src = 0;
+        s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_shadows = s_fxc_src = 0;
     }
 }
 #endif
@@ -1072,7 +1058,7 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
     {   int i; for (i = 0; i < s_fx_src_n; i++) s_fx_halo[i].valid = 0; }   /* representatives die with their sources */
     s_fx_src_n = 0;
     s_fx_src_final = 0;
-    s_fx_halos = s_fx_blobs = 0;
+    s_fx_halos = 0;
     s_fx_shadows_drawn = 0;
     s_fx_sh_ok = -1;
 }

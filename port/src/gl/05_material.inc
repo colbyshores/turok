@@ -78,9 +78,7 @@ static void apply_render_state(TGfxRender rm) {
 
         /* ---- effect overlays (turok_fx.h): additive, no depth write. The alpha pipe keeps the destination
          * (ZERO, ONE): additive light never rewrites the framebuffer's alpha — the same lesson the heat warp
-         * published (a SRC_ALPHA blend on the alpha pipe read as a grey smear in captures and compositors),
-         * applied to the additive modes too (found by tools/godrays_capture_check.sh over the foggy temple,
-         * where the sky's alpha is under 1 and the shafts were lifting it). ---- */
+         * published (a SRC_ALPHA blend on the alpha pipe read as a grey smear in captures and compositors). ---- */
         case TGFX_RM_FX_ADD:
             glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
             glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); s_alphaRef = 0.0f; break;

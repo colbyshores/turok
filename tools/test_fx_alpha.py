@@ -5,7 +5,7 @@ Classes guarded:
   * GL   - TGFX_RM_FX_ADD / FX_ADD_NODEPTH set the alpha pipe with glBlendFuncSeparate(..., ZERO, ONE);
            a bare glBlendFunc(GL_SRC_ALPHA, GL_ONE) in those cases is the lifted-alpha bug (SRC_ALPHA runs
            on the alpha pipe too and raises framebuffer alpha wherever it was under 1 - fog/compositor
-           corruption; found by the god-rays capture check over the foggy temple sky).
+           corruption).
   * PICA - the same modes set C3dMatPlan.blend_keep_a, and the applier realises it as GPU_ZERO/GPU_ONE
            on the alpha pipe (the FX_BLEND precedent). A plan that blends without keep_a re-derives alpha
            from the blend factors - the same bug class."""

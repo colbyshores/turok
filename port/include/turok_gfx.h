@@ -157,9 +157,8 @@ typedef enum {
      * force alpha to 1, so reusing TEX_EDGE_NODEPTH there would erase every dim map region. */
     TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH,
     /* Effect overlays (turok_fx.h seam 4): ADDITIVE blend (src * src_alpha + dst), no depth write.
-     * FX_ADD tests depth (glow halos). FX_ADD_NODEPTH is its no-depth twin: nothing uses it
-     * today (the sun streaks that needed it were removed 2026-12-22, before geometry-aware god rays get
-     * prototyped on their own branch); the id stays so the render-mode numbering is stable. */
+     * FX_ADD tests depth (glow halos). FX_ADD_NODEPTH is its no-depth
+     * twin, for full-screen overlays. */
     TGFX_RM_FX_ADD,
     TGFX_RM_FX_ADD_NODEPTH,
     /* A distortion overlay (turok_fx.h seam 5, the heat warp): SRC_ALPHA / 1-SRC_ALPHA on colour, the
