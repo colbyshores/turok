@@ -440,6 +440,12 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
 static int s_nd2d;
 void tgfx_c3d_native_draw_2d(int on) { s_nd2d = on ? 1 : 0; }
 
+/* The transform the next draws are applied with has z' -> a z' + b w folded in (gfx_citro3d.cpp, the weapon and its shots
+ * in the deep 3D). It is there for the eyes' shift alone, so the fog's terms and the depth map take it back out. */
+static int   s_sq;
+static float s_sq_a = 1.0f, s_sq_b;
+void tgfx_c3d_native_squeeze(int on, float a, float b) { s_sq = on; s_sq_a = a; s_sq_b = b; }
+
 /* Per-draw texture-bind dedup (the Forsaken draw-dedupe pattern, 0b5f1726 there):
  * consecutive native draws that bind the same unit-0 texture with the same
  * wrap/filter/LOD re-assert nothing - the GPU holds the binding, and the wrap/
@@ -501,12 +507,13 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     const C3dMatPlan *pl;
     const void *gtex = NULL;
     float us = 1.0f, vs = 1.0f, bs = 0.0f, bt = 0.0f;
-    float qs, qt, ss, st;
+    float qs, qt, ss, st, fm, fo;
     int uv_quant = 0, texgen_en = 0, light_en = 0, fog_en = 0, ti;
     if (!s_nat_ready || !mp) return 0;
     if (matIdx <= 0 || matIdx > s_nat_mat_count) return 0;
     nm = &s_nat_mats[matIdx - 1];
     pl = C3D_NM_PLAN(nm);
+    fm = pl->fog_mul; fo = pl->fog_off;
     /* Explicit required-texture policy: a material that names a texture but has
      * no GPU image (permanent rejection, transient OOM, not yet hydrated) must
      * not be drawn against whatever texture happens to remain bound on unit 0.
@@ -527,6 +534,10 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     c3d_fx_water_preapply(nm->fx_i);
     const float zoff = c3d_depth_offset(pl, mp);
     c3d_mat_apply(pl, &nm->mat, nm->fog_alpha, zoff);
+    if (s_sq) {
+        C3D_DepthMap(true, TGFX3DS_DEPTH_SCALE / s_sq_a, zoff - TGFX3DS_DEPTH_SCALE * s_sq_b / s_sq_a);
+        tgfx_mat_invalidate_depth();
+    }
     ti = (int) nm->mat.tex - 1;
     if (nm->mat.tex > TGFX_NULL) tgfx_c3d_tex_gpu(nm->mat.tex, &gtex, &us, &vs);
     if (gtex) {
@@ -680,10 +691,14 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
      *           the vertex's own alpha alone (fog_en = 0) or the TEV would read a per-vertex factor from a
      *           channel that material is using for coverage. */
     if (pl->fog == 1) fog_en = 1;
+    if (s_sq) {   /* 2 fm z' + (fm + fo) w, written on a z' + b w */
+        fm = pl->fog_mul / s_sq_a;
+        fo = pl->fog_mul + pl->fog_off - 2.0f * fm * s_sq_b - fm;
+    }
     c3d_native_mvp(c3d_unif_mvp(), mp, (const C3D_Mtx *) tfm);
     tgfx_c3d_program_bind_native();
     c3d_native_upload((const float (*)[4]) uvx, (const float (*)[4]) tgv,
-                      (const float (*)[4]) lights, pl->fog_mul, pl->fog_off,
+                      (const float (*)[4]) lights, fm, fo,
                       uv_quant, texgen_en, light_en, fog_en, !s_nd2d);
     c3d_skin_upload(nm->skin_at, nm->skin_n);
     s_nd2d = 0;   /* 3DS-7c: the flag is per DRAW — never let the next replayed draw inherit it */

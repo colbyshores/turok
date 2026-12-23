@@ -16,10 +16,11 @@ src = rd("port/fast3d/gfx_citro3d.cpp")
 a = src.index("#define STEREO_EYE_SEP"); b = src.index("// The settings (turok.cfg", a)
 drv = """#include <math.h>
 #include <stdio.h>
-""" + src[a:b] + """
+#include "turok_fx.h"
+""" + src[a:b] + src[src.index("static void shotSqueeze("):src.index("\n}\n", src.index("static void shotSqueeze(")) + 3] + """
 int main() {
   const float cam[3][3] = {{4, 1024, 1.0f}, {4, 4096, 1.3f}, {16, 700, 0.8f}};
-  float worst = 0, gun = 0; int classic = 1;
+  float worst = 0, gun = 0, shot = 0, jump = 0; int classic = 1;
   for (int s = 0; s < 4; s++) for (int c = 0; c < 3; c++) {
     const float n = cam[c][0], f = cam[c][1], sx = cam[c][2];
     sStereoStrength = (const float[]) {1.0f, 1.5f, 2.0f, 3.0f}[s];
@@ -36,15 +37,33 @@ int main() {
       if (sGunB < 0 && fabsf(g - gw) > gun) gun = fabsf(g - gw);
     }
   }
-  printf("%d %g %g\\n", classic, worst, gun); return 0; }
+  for (int c = 0; c < 3; c++) {                 /* a shot flying away */
+    const float n = cam[c][0], f = cam[c][1]; float last = -9;
+    sStereoStrength = 3.0f; turokStereoView(n, f, cam[c][2], 0);
+    const float muzzle = sShearZ * (sGunA * (n / (f - n) - f * n / ((f - n) * STEREO_MUZZLE)) + sGunB) + sShearW;   /* the drawn barrel's end */
+    for (float d = 26.0f; d < 600.0f && d < f; d += 1.0f) {
+      const float z = n / (f - n) - f * n / ((f - n) * d); float A, B;
+      shotSqueeze(d, &A, &B);
+      const float s = sShearZ * (A * z + B) + sShearW, deep = sShearZ * z + sShearW;
+      if (d <= STEREO_MUZZLE && fabsf(s - muzzle) > shot) shot = fabsf(s - muzzle);
+      if (d >= STEREO_FOCAL && fabsf(s - deep) > shot) shot = fabsf(s - deep);
+      if (A * z + B > 0 || (last > -9 && fabsf(s - last) > jump)) jump = A * z + B > 0 ? 9 : fabsf(s - last);
+      last = s;
+    }
+  }
+  printf("%d %g %g %g %g\\n", classic, worst, gun, shot, jump); return 0; }
 """
 with tempfile.TemporaryDirectory() as t:
     open(t + "/s.cpp", "w").write(drv)
-    subprocess.run(["g++", "-std=gnu++17", "-O1", "-w", t + "/s.cpp", "-o", t + "/s"], check=True)
-    c, w, g = subprocess.run([t + "/s"], check=True, capture_output=True, text=True).stdout.split()
+    subprocess.run(["g++", "-std=gnu++17", "-O1", "-w", "-Iport/include", t + "/s.cpp", "-o", t + "/s"], check=True)
+    c, w, g, sh, ju = subprocess.run([t + "/s"], check=True, capture_output=True, text=True).stdout.split()
 check("classic, and every cinema camera: the two fixed terms, bit for bit", c == "1")
 check(f"deep: the shift follows from the eyes' distance at any camera (off by {w})", float(w) < 2e-4)
 check(f"deep: the weapon keeps its classic shift (off by {g})", float(g) < 2e-4)
+check(f"deep: a shot has the barrel's depth in the barrel and the world's past the screen (off by {sh})", float(sh) < 2e-4)
+check(f"deep: it goes from one to the other without a jump, never behind the far plane (largest step {ju} half screens)", float(ju) < 2e-3)
+dyn = rd("port/src/c3d/11_dynamic_2d.inc")
+check("what an orthographic matrix draws on the top screen (the menus' highlight bar) is flat", "!s_c3d_bottom && !mp[3] && !mp[7] && !mp[11], 0);" in dyn)
 check("camera.c hands over the cinema flag", "mfPerspective[0][0], pThis->m_CinemaMode)" in rd("src/PR/tengine/camera.c"))
 opt = rd("src/PR/tengine/options.c")
 check("the menu has the row", "DISPLAY_ROW_3DSTYLE:" in opt and "g_cfg_stereo_deep ^= 1" in opt)

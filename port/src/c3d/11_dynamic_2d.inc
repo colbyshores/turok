@@ -157,8 +157,9 @@ static const int *c3d_dyn_clip(int screen_rect, int vp[4])
 static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                            const float *mp, int is2d, int screen_rect)
 {
-    int mi, vp[4];
+    int mi, i, vp[4];
     const int *sc;
+    uint32_t flags = TGFX3DS_NATF_WORLD | (is2d ? TGFX3DS_NATF_2D : 0u), depth = 0xFFFFFFFFu;
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
     s_frame_draw++;          /* keep the frame's draw ordinal unique across both transports */
@@ -175,9 +176,14 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
           } }
         return;
     }
+    if (mat->key.flags & TGFX_MF_SHOT) {   /* its view depth: a trail's is its head's, the farthest */
+        float d = 0.0f;
+        for (i = 0; i < nv; i++) d = fmaxf(d, v[i].x * mp[3] + v[i].y * mp[7] + v[i].z * mp[11] + mp[15]);
+        flags |= TGFX3DS_NATF_SHOT;
+        depth = (uint32_t) fminf(16.0f * d, 1.0e6f);
+    }
     sc = c3d_dyn_clip(screen_rect, vp);
-    if (!gfx_citro3d_native_queue(v, TGFX3DS_VF_DYN, nv, mp, 0xFFFFFFFFu,
-                                  TGFX3DS_NATF_WORLD | (is2d ? TGFX3DS_NATF_2D : 0u),
+    if (!gfx_citro3d_native_queue(v, TGFX3DS_VF_DYN, nv, mp, depth, flags,
                                   NULL, 1.0f, 1.0f, vp[0], vp[1], vp[2], vp[3], sc, mi)) {
         if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native dyn: QUEUE REJECTED (cmd/vbo budget)");
         return;
@@ -257,7 +263,9 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
           } }
         return;
     }
-    c3d_dyn_submit(v, nv, mat, mp, 0, 0);
+    /* An orthographic matrix (its w row is 0 0 0 1) is the screen's own space, whatever is drawn with it: the menus'
+     * highlight bar. It has no depth, so both eyes see it in one place, like the text on it. */
+    c3d_dyn_submit(v, nv, mat, mp, !s_c3d_bottom && !mp[3] && !mp[7] && !mp[11], 0);
 }
 
 /* ============================ 2D ============================ */

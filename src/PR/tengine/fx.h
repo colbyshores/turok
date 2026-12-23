@@ -92,6 +92,9 @@ typedef struct CSwoosh_t
 
 	CGameObjectInstance	*m_pObject ;			// Ptr to object swoosh is on
 	CParticle				*m_pParticle ;			// Ptr to particle swoosh is on
+#ifdef PLATFORM_PORT
+	BOOL						m_PlayerShot ;			// The particle left the player's weapon (it may be gone before the swoosh)
+#endif
 
 	CList						m_EdgeList ;			// Edge list
 } CSwoosh ;

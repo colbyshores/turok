@@ -269,6 +269,8 @@ enum {
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
     TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
     TGFX_MF_GLOWFORCE  = 1u << 26,
+    TGFX_MF_SHOT       = 1u << 30,   /* it left the weapon in hand (flash, bullet, shell, its trail and halo): in the 3DS's 3D it
+                                      * starts at the weapon's depth and takes the world's as it flies (gfx_citro3d.cpp) */
 };
 
 typedef struct {
@@ -635,6 +637,8 @@ void     tgfx_mat_invalidate_alpha(void);   /* alpha test only: a direct C3D_Alp
  * conventions — no half-texel centre bias (gfx_pc.cpp gfx_dp_texture_rectangle builds a rect's verts with
  * no `+0.5`; tgfx_gl.c:2785 zeroes its uvBias for the same reason). */
 #define TGFX3DS_NATF_2D 0x40u
+/* A TGFX_MF_SHOT draw; the queue entry's `color` is its view depth in 1/16 world units. */
+#define TGFX3DS_NATF_SHOT 0x80u
 /* The vertex format of a queued 3DS native draw (shared constant, like the flag word above). Both feed
  * the native program the values it reads as attributes v0 (position), v1 (raw texcoord) and v2
  * (colour or normal, 0..255); the PICA converts integer components to float exactly.

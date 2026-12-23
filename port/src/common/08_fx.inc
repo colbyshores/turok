@@ -427,7 +427,7 @@ typedef struct {
     TGfxTex tex;                  /* the sprite's own texture (its animated frame) */
     float   ts, tt, tq, tu;       /* the sprite's tex_scale / tex_q: the silhouette matches the sprite */
     uint8_t rgb[3];               /* the emitter colour (the emissive pair, as gathered) */
-    uint32_t wrap;                /* the source's CLAMP/MIRROR bits: the silhouette folds exactly like the sprite */
+    uint32_t wrap;                /* the source's CLAMP/MIRROR bits: the silhouette folds exactly like the sprite; and its SHOT bit */
     int      valid;               /* this source slot has a glow representative */
 } TurokFxHalo;
 static TurokFxHalo  s_fx_halo[TURFX_SRC_MAX];   /* one representative per merged emitter, SAME index as s_fx_src */
@@ -454,7 +454,7 @@ static __attribute__((noinline)) void turok_fx_halo_capture(TurokFxHalo *h, cons
     h->ts = mat->tex_scale_s; h->tt = mat->tex_scale_t;
     h->tq = mat->tex_q_s; h->tu = mat->tex_q_t;
     h->rgb[0] = rgb[0]; h->rgb[1] = rgb[1]; h->rgb[2] = rgb[2];
-    h->wrap = mat->key.flags & (TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T);
+    h->wrap = mat->key.flags & (TGFX_MF_SHOT | TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T);
     h->valid = 1;
 }
 

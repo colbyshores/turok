@@ -33,6 +33,7 @@ Gameplay and display
 - The 3D is much deeper: the slider now separates near and far as strongly as in the Forsaken port. The weapon keeps
   its own depth, and the title and the cutscenes keep the 3D they had. "3d style" in the display options brings the
   old 3D back everywhere (it replaces "invert 3d"); "3d depth" makes either milder.
+- Shots, muzzle flashes and shells come out of the barrel in the deep 3D, and the menus' highlight bar lies flat.
 - Enemies that teleport in fade from nothing to solid instead of popping into view. Their other effects work again too:
   the dead melt away, and frozen enemies change colour.
 - 2x antialiasing smooths the edges of everything on the top screen (options > display). Off by default,
@@ -52,6 +53,8 @@ Updates
 
 Fixed since the effects were first tried out
 - After a respawn an object could be drawn in another's place: giant flat health pickups, missing walls.
+- Walls no longer show stripes where the original levels have two of them in the same place.
+- An enemy's shadow no longer shows through the wall between him and you.
 - The mirrored water could show blocks of sky that jumped around on a pool.
 - Less memory is used when a level starts on the Old 3DS.
 

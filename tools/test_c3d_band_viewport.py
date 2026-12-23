@@ -38,8 +38,8 @@ def block(path, start, end, incl_end=True):
 # ---------- 4. static guard (runs first: it needs no compiler) ----------
 c3d2d = src("port/src/c3d/11_dynamic_2d.inc")
 dyn = block("port/src/c3d/11_dynamic_2d.inc", "void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v", "\n}\n")
-routes = re.findall(r"c3d_dyn_submit\([^;]*?,\s*(\d)\s*,\s*(\d)\s*\);", dyn)
-want_routes = [("1", "1"), ("1", "0"), ("0", "0")]   # QUADS_NDC, LINES, TRIS in source order
+routes = re.findall(r"c3d_dyn_submit\([^;]*?,\s*(\d|!s_c3d_bottom && !mp\[3\] && !mp\[7\] && !mp\[11\])\s*,\s*(\d)\s*\);", dyn)
+want_routes = [("1", "1"), ("1", "0"), ("!s_c3d_bottom && !mp[3] && !mp[7] && !mp[11]", "0")]   # QUADS_NDC, LINES, TRIS (2-D under an ortho matrix) in source order
 if routes != want_routes:
     fail.append(f"c3d tgfx_draw_dyn_mvp routes {routes}, want QUADS_NDC=(2d,screen_rect) {want_routes}")
 gl = src("port/src/gl/08_draw_dyn.inc")

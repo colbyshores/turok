@@ -830,7 +830,7 @@ static BOOL FxSwooshNative(CSwoosh *pSwoosh, Gfx **ppDLP,
 	 * unlit, unfogged, two-sided. */
 	mat.key.combine = (UINT16) current_combine_mode ;
 	mat.key.render  = (UINT16) current_render_mode ;
-	mat.key.flags   = 0 ;
+	mat.key.flags   = pSwoosh->m_PlayerShot ? TGFX_MF_SHOT : 0 ;
 	mat.tex         = TGFX_NULL ;
 	mat.prim[0] = mat.prim[1] = mat.prim[2] = mat.prim[3] = 255 ;
 	mat.env[0]  = mat.env[1]  = mat.env[2]  = mat.env[3]  = 255 ;
@@ -1203,6 +1203,9 @@ void CFxSystem__AddObjectSwoosh(CFxSystem *pThis, CGameObjectInstance *pObject, 
 		pSwoosh->m_LifeTime = pInfo->m_LifeTime ;
 		pSwoosh->m_pObject = pObject ;
 		pSwoosh->m_pParticle = NULL ;
+#ifdef PLATFORM_PORT
+		pSwoosh->m_PlayerShot = FALSE ;
+#endif
 
 		pObject->m_ActiveSwooshes++ ;
 	}
@@ -1223,6 +1226,9 @@ void CFxSystem__AddParticleSwoosh(CFxSystem *pThis, CParticle *pParticle, CSwoos
 		pSwoosh->m_LifeTime = pInfo->m_LifeTime ;
 		pSwoosh->m_pObject = NULL ;
 		pSwoosh->m_pParticle = pParticle ;
+#ifdef PLATFORM_PORT
+		pSwoosh->m_PlayerShot = (pParticle->m_dwFlags & PARTICLE_PLAYERSHOT) != 0 ;
+#endif
 
 		pParticle->m_ActiveSwooshes++ ;
 	}

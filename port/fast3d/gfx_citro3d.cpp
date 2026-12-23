@@ -76,6 +76,7 @@ extern "C" void tgfx_c3d_texbind_invalidate(void);  // ... unit-0 texture-bind d
 extern "C" void tgfx_c3d_program_note_compat(void); // ... native-program ownership: compatibility selected
 extern "C" int  tgfx_c3d_program_is_native(void);   // ... native-program ownership: current selection
 extern "C" int  tgfx_c3d_native_list_begin(void);   // ... drop every native shadow + select native (eye list)
+extern "C" void tgfx_c3d_native_squeeze(int on, float a, float b);   // the next draws' z' is a z' + b w: undo it in fog and depth
 extern "C" void tgfx_c3d_native_eye(float dz, float dw); // ... the shader's per-eye clip-y delta
 extern "C" void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count); // ... a native draw's own C3D_DrawArrays (plan item 37)
 // citro3d internal (lib/citro3d/source/base.c, vendored 1.7.1: see its PROVENANCE.md before changing the
@@ -134,6 +135,7 @@ static float sViewNear = 4.0f, sViewFar = 1024.0f, sViewSx = 1.0f;              
 static bool  sViewCinema = false;
 static float sShearZ, sShearW;           // the world's terms
 static float sGunA = 1.0f, sGunB;        // the weapon's z' under the world's terms: A * z' + B * w has its own shift
+#define STEREO_MUZZLE    49.0f           // the depth the drawn barrel ends at, measured on both eyes' pictures (the shots start at 26 to 30)
 // The eyes' sign in the shear: with -1 what is near stands in front of what is far (checked on hardware, 2026-07-07). The
 // eye -> panel mapping (sTopLeft -> GFX_LEFT) is the standard one.
 #define STEREO_EYE_SIGN  (-1.0f)
@@ -231,9 +233,10 @@ static int sCmdCount = 0;
 // One entry per queued native draw. `mp` is the interpreter's MP_matrix (column-major, the SAME matrix
 // tgfx_gl.c hands its GL program); the object->PICA-clip compose (panel rotation + depth remap) happens
 // at REPLAY time in tgfx_c3d.c c3d_native_mvp, so the transform contract has exactly one definition.
-// `flags` = TGFX3DS_NATF_* (port/include/turok_gfx.h); `color` is unused by the world path.
+// `flags` = TGFX3DS_NATF_* (port/include/turok_gfx.h); `color` is the view depth of a NATF_SHOT draw (1/16 units), else unused.
 enum { NATF_WORLD         = 0x4,    // TGFX3DS_NATF_WORLD: a real draw — its material is `matIdx` (3DS-3c)
-       NATF_2D            = 0x40 }; // TGFX3DS_NATF_2D: screen-space 2-D draw — replay under the MONO transform (3DS-7c)
+       NATF_2D            = 0x40,   // TGFX3DS_NATF_2D: screen-space 2-D draw — replay under the MONO transform (3DS-7c)
+       NATF_SHOT          = 0x80 }; // TGFX3DS_NATF_SHOT: it left the weapon in hand (shotSqueeze)
 // `tex` is the C3D_Tex behind the HAL handle (opaque here: only tgfx_c3d.c dereferences it), `us`/`vs`
 // are the padded-dimension uv scale the vertex stage applies. Non-textured cmds leave tex NULL.
 // ★ `matIdx` (3DS-3c) is opaque too: 1+index into tgfx_c3d.c's per-frame retained-material array, 0 = a
@@ -394,10 +397,22 @@ static void buildTransform(C3D_Mtx *m, float eyeSign, float level, float zoom) {
     }
 }
 
-// The weapon's transform for the eye of `tf`: tf after z' -> A z' + B w (stereo_terms).
-static void gunTransform(C3D_Mtx *g, const C3D_Mtx *tf) {
+// `tf` for a draw whose depth is squeezed to A z' + B w (stereo_terms).
+static void squeezeTransform(C3D_Mtx *g, const C3D_Mtx *tf, float a, float b) {
     *g = *tf;
-    for (int i = 0; i < 4; i++) { g->r[i].z = tf->r[i].z * sGunA; g->r[i].w = tf->r[i].w + tf->r[i].z * sGunB; }
+    for (int i = 0; i < 4; i++) { g->r[i].z = tf->r[i].z * a; g->r[i].w = tf->r[i].w + tf->r[i].z * b; }
+}
+
+// What leaves the weapon in hand (NATF_SHOT): up to the end of the barrel it stands where the barrel ends, so it comes out
+// of it in both eyes; from there it takes on the world's depth (A 1, B 0), all of it by the screen's distance. `d` is its
+// view depth.
+static void shotSqueeze(float d, float *a, float *b) {
+    float t = (d - STEREO_MUZZLE) * (1.0f / (STEREO_FOCAL - STEREO_MUZZLE));
+    t = TURFX_LT(t, 0.0f) ? 0.0f : TURFX_LT(1.0f, t) ? 1.0f : t;
+    *a = sGunA + (1.0f - sGunA) * t;
+    *b = sGunB * (1.0f - t);
+    if (TURFX_LT(d, STEREO_MUZZLE) && TURFX_LT(1.0f, d))
+        *b += sGunA * (1.0f / d - 1.0f / STEREO_MUZZLE) * sViewFar * sViewNear / (sViewFar - sViewNear);
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,8 +1077,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     bindCompatProgram();
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, (C3D_Mtx *)eyeTf);
     bool afterClear = false;   // set by the mid-frame depth clear: the viewmodel pass follows it
-    C3D_Mtx gunTf;
-    gunTransform(&gunTf, eyeTf);
+    const bool squeeze = sGunA != 1.0f && eyeTf->r[1].z != 0.0f;   // the deep 3D, slider up: the weapon and its shots
     /* Lazy program selection: the native program stays bound across consecutive native
      * draws. Restoring the compatibility program after EVERY native draw (the old code)
      * made citro3d re-send the native shader code at the next native draw (measured
@@ -1207,7 +1221,16 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             HWI_ZONE_END(apply);
         } else {
             HWI_ZONE_BEGIN(apply);
-            nativeApplied = tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, afterClear ? &gunTf : eyeTf) != 0;
+            if (squeeze && (afterClear || (nd->flags & NATF_SHOT))) {
+                C3D_Mtx sq;
+                float a = sGunA, b = sGunB;
+                if (!afterClear) shotSqueeze((float)nd->color * (1.0f / 16.0f), &a, &b);
+                squeezeTransform(&sq, eyeTf, a, b);
+                tgfx_c3d_native_squeeze(1, a, b);
+                nativeApplied = tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, &sq) != 0;
+                tgfx_c3d_native_squeeze(0, 1.0f, 0.0f);
+            } else
+                nativeApplied = tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, eyeTf) != 0;
             HWI_ZONE_END(apply);
         }
         if (!nativeApplied) {

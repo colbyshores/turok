@@ -1245,6 +1245,50 @@ void CParticle__CheckForStartingSwoosh(CParticle *pThis)
 }
 
 
+#ifdef PLATFORM_PORT
+/* What comes out of the weapon in the player's hand (tmove.c, aiweap.c): shots, flashes, charges and shells. An enemy
+ * uses some of the types too, so the source must be the player. s_shotTrail: a shot is leaving its own smoke behind. */
+static BOOL	s_shotTrail = FALSE;
+static BOOL CParticle__LeavesPlayersGun(CInstanceHdr *pSource, int nType)
+{
+	CGameObjectInstance	*pPlayer = CEngineApp__GetPlayer(GetApp());
+
+	if (!pPlayer || (pSource != &pPlayer->ah.ih))
+		return FALSE;
+	if (s_shotTrail)
+		return TRUE;
+	if ((nType >= PARTICLE_TYPE_ARROW) && (nType <= PARTICLE_TYPE_SHOTGUN_SHELL))
+		return TRUE;
+	if ((nType >= PARTICLE_TYPE_WEFFECT_ASSAULTRIFLE) && (nType <= PARTICLE_TYPE_WEFFECT_TECHWEAPON2))
+		return TRUE;
+	switch (nType)
+	{
+		case PARTICLE_TYPE_ARROWEXPLOSIVE:
+		case PARTICLE_TYPE_SARROWFLASH:
+		case PARTICLE_TYPE_SARROWFIZZLE:
+		case PARTICLE_TYPE_AUTOSHOTGUN:
+		case PARTICLE_TYPE_SHOTGUNEXPLOSIVE:
+		case PARTICLE_TYPE_SHOTGUN_EXPLOSIVE_SHELL:
+		case PARTICLE_TYPE_MINIGUN_BULLET:
+		case PARTICLE_TYPE_LHGUN_PULSE:
+		case PARTICLE_TYPE_ROCKET:
+		case PARTICLE_TYPE_WEFFECT_ROCKET:
+		case PARTICLE_TYPE_SHOCKWAVE_CHARGE:
+		case PARTICLE_TYPE_SHOCKWAVEPULSE1:
+		case PARTICLE_TYPE_SHOCKWAVEPULSE2:
+		case PARTICLE_TYPE_SHOCKWAVEPULSE3:
+		case PARTICLE_TYPE_SHOCKWAVEPULSE4:
+		case PARTICLE_TYPE_SHOCKWAVEPULSE5:
+		case PARTICLE_TYPE_WEFFECT_SHOCKWAVEPULSE:
+		case PARTICLE_TYPE_CHRONOSCEPTER:
+		case PARTICLE_TYPE_CHRONOSCEPTERCHARGE:
+		case PARTICLE_TYPE_WEFFECT_CHRONOSCEPTER:
+			return TRUE;
+	}
+	return FALSE;
+}
+#endif
+
 void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSource,
 												 int nType,
 												 CVector3 vBaseVelocity, CQuatern qRotateDirection,
@@ -1280,6 +1324,9 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 	CGameObjectInstance	*pPlayer;
 	float						distanceSquared;
 	ROMAddress				*rpTextureSets;
+#ifdef PLATFORM_PORT
+	BOOL						playerShot;
+#endif
 
 
 #define	PARTICLE_THRESHOLD_DISTANCE				(20*SCALING_FACTOR)
@@ -1290,6 +1337,10 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 
 	if (!(pThis->m_pceParticleEffects && pThis->m_pceTextureSetsIndex))
 		return;
+
+#ifdef PLATFORM_PORT
+	playerShot = CParticle__LeavesPlayersGun(pSource, nType);
+#endif
 
 	CIndexedSet__ConstructFromRawData(&isParticleEffects,
 												 CCacheEntry__GetData(pThis->m_pceParticleEffects),
@@ -1453,6 +1504,11 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 							pParticle->m_FPS = pEffect->m_FPS;
 
 							pParticle->m_dwFlags &= ~(PARTICLE_HASHITGROUND | PARTICLE_HASHITWALL);
+#ifdef PLATFORM_PORT
+							pParticle->m_dwFlags &= ~PARTICLE_PLAYERSHOT;
+							if (playerShot)
+								pParticle->m_dwFlags |= PARTICLE_PLAYERSHOT;
+#endif
 
 							pParticle->m_cAnimFrame = 0;
 
@@ -2490,7 +2546,15 @@ void CParticle__EveryFrame(CParticle *pThis)
 	nSoundType    = pEffect->m_pImpact->m_ImpactSoundType   [nImpactType];
 
 	if (nParticleType != (WORD) -1)
+#ifdef PLATFORM_PORT
+	{	// a shot's smoke belongs to it; what it leaves where it hits does not
+		s_shotTrail = (pThis->m_dwFlags & PARTICLE_PLAYERSHOT) != 0;
 		CParticle__Spawn(pThis, nParticleType, TRUE);
+		s_shotTrail = FALSE;
+	}
+#else
+		CParticle__Spawn(pThis, nParticleType, TRUE);
+#endif
 
 	if (nEventType != (WORD) -1)
 		AI_Event_Dispatcher(&pThis->ah.ih, pThis->m_pSource, nEventType, AI_SPECIES_ALL, pThis->ah.ih.m_vPos, EventNumber);
@@ -3152,6 +3216,8 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 														 (int) pThis->ah.ih.m_nObjType, &pThis->ah.m_vVelocity.x);
 			if (g_cfg_fx_glow && pThis->m_pEffect)	/* graphics effects: blood never glows, known emitters always do (turok_fx.h seam 3) */
 				pmat.key.flags |= turok_fx_glow_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet, (int) pThis->ah.ih.m_nObjType);
+			if (pThis->m_dwFlags & PARTICLE_PLAYERSHOT)
+				pmat.key.flags |= TGFX_MF_SHOT;
 			pmat.tex         = g_turok_native_tex;
 			pmat.prim[0] = pThis->m_WhiteColor[0];
 			pmat.prim[1] = pThis->m_WhiteColor[1];
