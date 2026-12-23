@@ -264,7 +264,7 @@ def main():
     for l in layers:
         mine = [s for s in body if s.layer == l]
         field, fields = look.modelled(actor, grid, pose, mine) or welded(mine, look.extra_fields(grid, pose) if l == 0 else [])
-        v, f = weld.extract(grid, field)
+        v, f = weld.extract(grid, field - look.swell.get(l, 0))
         whole += len(f)
         v, f, k, n = weld.solid_pieces(v, f)
         pieces, left = pieces + k, left + n

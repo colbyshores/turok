@@ -110,9 +110,11 @@ class Look:
     replaced, groups = (), 1
     least_blend = 0.25               # the check: the share of vertices that must follow two bones
     deepest = 0.04                   # the check: how far a part of the original may lie from the new surface, of the body's size
+    swell = {}                       # layer -> how much wider than the original it is made
     apart = ()                       # nodes that are a skin of their own (layer): a tongue in a mouth
     rider = ()                       # nodes of a second being on the first's back: never welded to it, he falls off
     regions = None                   # node -> damage region (1..31) of a boss whose skins are clean and damaged
+    metal_colour = (0.6, 0.6, 0.62, 1)      # on the sheets only
     metal = None                     # the group that keeps the original's reflection map
     closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
     levels = {'pc': (12000, None), 'close': (1200, None), 'mid': (600, 'close')}
@@ -322,6 +324,7 @@ class Creature(Look):
     KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
     closeups = ()
     loose = crowd = ()
+    clear = 5.0                      # how near two parts may come in the pose it is welded in
     even = False                     # triangles by shape alone: where all is thin legs, favouring the joints costs the rest
     spikes = False                   # long thin points, finer than the grid: the whole skin gets the sheets' thickness
 
@@ -341,7 +344,7 @@ class Creature(Look):
             body = [[s for s in self.part(actor, n) if self.is_body(n, s)] for n in range(len(actor.nodes))]
             idle = actor.pose(actor.anims[0], 0)
             p = np.concatenate([s.pos @ idle[n][:3, :3] + idle[n][3, :3] for n, ss in enumerate(body) for s in ss])
-            self._bind = clearest_pose(actor, body, 5.0 / self.work_scale(p), self.loose, self.crowd)
+            self._bind = clearest_pose(actor, body, self.clear / self.work_scale(p), self.loose, self.crowd)
         return repose(actor, self._bind, self.lift)
 
     def part(self, actor, node):
@@ -401,12 +404,13 @@ class Cyborg(Human):
 
 class Turok(Creature):
     """The player himself, as the cinematics show him. The loincloth and the braids are skins of their own (they swing over the
-    trousers and the chest); armband, ear plates and feathers stay the original's. A look for each pair of hands he shows."""
+    trousers and the chest), and so is the armband, a little thicker than the arm; ear plates and feathers stay the original's. A look for each pair of hands he shows."""
     LHAND, RHAND, UPARM = 17, 21, 15
     BRAIDS, TUFTS = range(29, 39), (29, 34)           # the hair behind the ear plates is thin and stays theirs
     CLOTH = {384, 385}
     HANDS = {393, 394}
-    relief, sheet_thickness, step = 0.4, 0.5, 0.32
+    groups, metal, metal_colour, swell = 2, 1, (0.24, 0.23, 0.01, 1), {3: 0.6}
+    relief, sheet_thickness, step = 0.4, 0.5, 0.34
     closeups = ((23, 46, (0, 0, 8), 0.6, range(22, 39)), (23, 46, (0, 0, 8), 2.2, range(22, 39)), (23, 46, (0, 0, 8), 4.6, range(22, 39)),
                 (17, 40, (0, 0, 0), 0.5, (16, 17)), (21, 40, (0, 0, 0), 2.0, (20, 21)), (15, 44, (0, 0, 0), 4.0, (14, 15, 16)))
 
@@ -430,6 +434,8 @@ class Turok(Creature):
 
     def is_body(self, node, s):
         """What a hand holds is not the hand."""
+        if node == self.UPARM and s.flags & REFLECT:
+            return True
         return super().is_body(node, s) and node not in self.TUFTS and (node not in self.hands or s.texset in self.HANDS)
 
     def any_part(self, part):
@@ -443,7 +449,7 @@ class Turok(Creature):
         return () if node in self.BRAIDS else super().sheets(actor, node, sections)
 
     def layer(self, node, s):
-        return 1 if s.texset in self.CLOTH else 2 if node in self.BRAIDS else 0
+        return 1 if s.texset in self.CLOTH else 2 if node in self.BRAIDS else 3 if s.flags & REFLECT else 0
 
     def armband(self, pose, width, length):
         """The armband's triangles in bind space, its width and length scaled about its own middle and the arm's line."""
@@ -456,21 +462,8 @@ class Turok(Creature):
 
     def extra_fields(self, grid, pose):
         """The arm under the armband, which the original leaves out."""
-        band = self.armband(pose, 0.84, 1.25)
+        band = self.armband(pose, 0.92, 1.25)
         return [(self.UPARM, *weld.shell_distance(grid, band, band, 3.0, 0.4))]
-
-    def sculpt(self, grid, field, pose):
-        """... and nowhere under the band is it wider than that, so that no skin comes through the metal."""
-        band = self.armband(pose, 0.84, 1.6)
-        at, d = weld.shell_distance(grid, band, band, 5.0, 0.4)
-        way = weld.unit(pose[self.UPARM + 1][3, :3] - pose[self.UPARM][3, :3])
-        t = self.armband(pose, 1, 0.92).reshape(-1, 3) @ way
-        q = grid.points(*[np.array([getattr(x, e) for x in at]) for e in ('start', 'stop')])
-        under = (np.abs(q @ way - (t.min() + t.max()) / 2) < np.ptp(t) / 2) & (np.linalg.norm(q - self.armband(pose, 1, 1).reshape(-1, 3).mean(0), axis=1) < 0.75 * np.ptp(self.armband(pose, 1, 1).reshape(-1, 3), 0).max())
-        d = np.where(under.reshape(d.shape), d, -1e3)
-        field = field.copy()
-        field[at] = np.maximum(field[at], d)
-        return field
 
     def relief_mask(self, v, label, pose):
         away = np.linalg.norm(v - self.armband(pose, 1, 1).reshape(-1, 3).mean(0), axis=1)
@@ -481,7 +474,6 @@ class Turok(Creature):
         d[label == 23] = 0.9
         d[np.isin(label, (self.LHAND, self.RHAND))] = 0.6
         d[np.isin(label, list(self.BRAIDS))] = 0.15
-        d[(label == self.UPARM) & (np.linalg.norm(v - self.armband(pose, 1, 1).reshape(-1, 3).mean(0), axis=1) < 9.5)] = 1
         return d
 
     def grain(self, p, n, colour):
@@ -631,7 +623,7 @@ LOOKS = {
     'dragonfly': Creature(469, even=True, spikes=True, step=0.28, least_blend=0.15, levels=INSECT),
     'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
     'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
-    'deer': Modelled(471, levels=SMALL, feet=(7, 9, 11, 13), solids={0: [(None, dict(axis='y', trim=0.0))], 3: [(None, SHARP)], 4: [(None, SHARP)], 5: [(None, SHARP)]}),
+    'deer': Modelled(471, levels=SMALL, feet=(7, 9, 11, 13), clear=16.0, solids={0: [(None, dict(axis='y', trim=0.0))], 3: [(None, SHARP)], 4: [(None, SHARP)], 5: [(None, SHARP)]}),
     'monkey': Modelled(472, levels=SMALL, solids={10: [(None, SHARP)]}),
     'boar': Modelled(473, levels=SMALL, relief=0.3, feet=(6, 8, 10, 12), spine=(0, 1), hard=(71,), blend=3.6, spine_tube=dict(axis='y', trim=0.0, round_ends=(0.25, 0.7)),
                      solids={1: [(69, {}), (71, dict(cone=True))], 2: [(None, dict(blade=1.6))], 3: [(None, dict(blade=1.6))], 4: [(None, dict(blade=1.6))]}),
