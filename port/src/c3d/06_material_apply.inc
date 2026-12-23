@@ -37,6 +37,8 @@ void tgfx_mat_invalidate(void) { s_st.valid = 0; s_applied_nstages = -1; }
  * the PICA opaque-alpha quirk this dedup exists to prevent, and the clear touched no TEV state. So
  * sentinel only the depth blocker: dtest forces the compare/write-mask branch, dzoff the map. Both
  * sentinels are overwritten with the real plan values on the next c3d_mat_apply. */
+static int s_mirror_pass;   /* 2 while the water's mirror image is drawn (gfx_citro3d.cpp), 0 otherwise */
+void tgfx_c3d_mirror_pass(int on) { s_mirror_pass = on ? 2 : 0; }
 void tgfx_mat_invalidate_depth(void) { s_st.dtest = -1; s_st.dzoff = -1.0f; }
 
 /* Cull-only invalidation. setupPipeline() sets C3D_CullFace(GPU_CULL_NONE) directly every frame; the
@@ -184,13 +186,17 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
     s_applied_nstages = p->nstages;
 
     if (!s_st.valid || s_st.blend != p->blend || s_st.bsrc != p->blend_src || s_st.bdst != p->blend_dst
-        || s_st.bka != p->blend_keep_a) {
-        if (p->blend) C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
+        || s_st.bka != (p->blend_keep_a | s_mirror_pass)) {
+        if (s_mirror_pass)      /* the mirror image: its alpha is what still shows through, 1 = nothing drawn */
+            C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, p->blend ? (GPU_BLENDFACTOR) p->blend_src : GPU_ONE,
+                           p->blend ? (GPU_BLENDFACTOR) p->blend_dst : GPU_ZERO,
+                           GPU_ZERO, p->blend ? GPU_ONE_MINUS_SRC_ALPHA : GPU_ZERO);
+        else if (p->blend) C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
                                      (GPU_BLENDFACTOR) p->blend_src, (GPU_BLENDFACTOR) p->blend_dst,
                                      p->blend_keep_a ? GPU_ZERO : (GPU_BLENDFACTOR) p->blend_src,
                                      p->blend_keep_a ? GPU_ONE : (GPU_BLENDFACTOR) p->blend_dst);
         else          C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
-        s_st.blend = p->blend; s_st.bsrc = p->blend_src; s_st.bdst = p->blend_dst; s_st.bka = p->blend_keep_a;
+        s_st.blend = p->blend; s_st.bsrc = p->blend_src; s_st.bdst = p->blend_dst; s_st.bka = p->blend_keep_a | s_mirror_pass;
         s_wr_state++;
     }
     if (!s_st.valid || s_st.dtest != p->depth_test || s_st.dwrite != p->depth_write || s_st.dfunc != p->depth_func) {

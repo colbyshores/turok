@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """The water's scene reflection and surface warp (turok_fx.h seam 2b): the REAL port/src/common/08_fx.inc +
 09_fxwater.inc compiled on the host with stubbed neighbours (the stage, the mesh API), built as the 3DS build sees
-them (PLATFORM_3DS: the dev arms and the shipped variant, no host-only bake code). Checks:
-  * off == absent: fx_water 0/1 without the warp stages no reflection draw and no scene copy
-  * fx_water 2: one TGFX_MF_WREFL draw per water record, FX_BLEND (dst alpha kept), the water draw itself unflagged
+them (PLATFORM_3DS). Checks:
+  * off == absent: fx_water 0/1 without the warp stages no reflection draw, no scene copy and no mirror image
+  * fx_water 2: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
+  * the mirror image: the nearest visible pool under the eye; the mirrored projection draws a point where the real
+    one draws its mirror twin; the clip plane is the point's height over the cut, in game units; the projection is put back
+  * the overlay lies just over the water with an ordinary depth test (a decal bias showed it through the banks)
   * the warp asks for the scene copy once a frame, and shares a copy the heat warp already staged (widened, not
     a second copy)
-  * the tessellation: n from the longest edge, finer under the warp, the lattice covers the source triangles exactly
+  * the tessellation: n from the longest edge, finer near the eye, the lattice covers the source triangles exactly
     (area, every index in range, every vertex inside its source triangle's box), w = 1 in `flag`
-  * the bodies: same-height sections union into one proxy box
-  * the frame boundary empties the side table; the variant arm is ignored on the 3DS (the shipped one)
-Plus static checks on the backends (the PICA program's new branch is nested under water_en; the GL program samples
-the cube on its own unit). Exit 0 and "test_fx_wrefl: PASS" when clean."""
+  * the frame boundary empties the side table
+Plus static checks on the backends (the PICA program's branch is nested under water_en; the image has its own unit).
+Exit 0 and "test_fx_wrefl: PASS" when clean."""
 import os, re, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -37,12 +39,14 @@ ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {" in stage, "rep
 ok("s_fxw_pending" not in stage and "turok_fx_wrefl_flush" not in stage, "no in-stream hook left in the stage paths")
 m = re.search(r"ifu water_en\n\tifu heat_en\n.*?\.else\n\tifu grass_en\n.*?\t\.else\n\t\tifu wrefl_en\n", pica, re.S)
 ok(m is not None, "PICA: wrefl_en is nested under water_en (the else of heat_en, then of grass_en): other draws run no new instruction")
-ok(pica.count("max r13.xy, fxcl.xy, r13.xy") == 1 and pica.count("max r5.xy, fxcl.xy, r5.xy") == 1, "PICA: both copy texcoords (A's, the warp's) stay in the written area")
+ok(pica.count("max r13.xy, fxcl.xy, r13.xy") == 1, "PICA: the warp's copy texcoord stays in the written area")
 ok(".out -      texcoord2 outtc1.zw" in pica and "outtc2" not in pica and "mov r5.zw, r13.xxxy" in pica,
    "PICA: texcoord2 (outtc1.zw, shared with the grass mask: no fifth output) carries the warp's copy (unit 2)")
-ok("glUniform1i(s_u_fxcube, FX_GL_CUBE_UNIT);" in glfx.split("static void fx_gl_init")[1].split("}\n")[0] + glfx,
-   "GL: the cube sampler is put on its own unit at init (a samplerCube on unit 0 fails every draw)")
-ok('"uniform samplerCube u_fxcube;\\n"' in glp, "GL: the program declares the cube sampler")
+ok("FX_GL_MIRROR_UNIT 8" in glfx and "glUniform1i(s_u_fxmir, FX_GL_MIRROR_UNIT);" in glfx, "GL: the mirror image is on its own unit")
+c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
+ok("if (i == sMirFrom && sMirTo > i) { i = sMirTo - 1; continue; }" in c3d, "PICA: the eyes' replay steps over the mirrored draws")
+ok(c3d.index("    drawMirror(&tf); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL"), "PICA: the image is drawn before the eyes, outside the resubmitted list")
+ok(c3d.count("GPUREG_FRAGOP_CLIP") == 2 and "GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);" in c3d, "PICA: the clip plane is switched off after the image")
 opt = (repo / "src/PR/tengine/options.c").read_text()
 ok(opt.count("turok_fx_water_warp_max() + 1") == 2, "the menu's ripple row cycles and labels up to the platform's top level")
 
@@ -59,7 +63,7 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_heat_force,
-    g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_water_var, g_cfg_fx_warp_r = 100, g_cfg_fx_grass;
+    g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_warp_r = 100, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}   /* the ground detail (09_fxgrass.inc): tools/test_fx_grass.py */
@@ -76,7 +80,6 @@ uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
-int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }   /* no pack */
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool, elevation 0, the regions covering x, z in [-2000, 3000] */
@@ -92,12 +95,17 @@ typedef struct { TGfxMesh mesh; TGfxMaterial mat; int dyn_off; uint8_t kind; uin
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static float s_scene_copy_x[2]; static int s_scene_copy_n, s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_scene_copy_n++; s_copies++; s_scene_copy_x[0] = x0; s_scene_copy_x[1] = x1; return ++s_native_count; }
-static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_a_draws; static TGfxMesh s_last_mesh;
+#define TGFX_STAGE_MIRROR_ON 5
+#define TGFX_STAGE_MIRROR_OFF 6
+static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static int s_ops[8];
+static uint32_t turok_native_stage_op(int kind) { s_ops[kind]++; return ++s_native_count; }
+static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
-  (void)st;(void)mp; s_last_mesh = m;
+  (void)m; s_last_ty = mp[13];
+  if (st->zm == TGFX_ZMODE_DEC || !st->dt || !st->dc || st->du) s_bad_depth++;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
   if (mat->key.flags & TGFX_MF_WR_WARP) s_warp_draws++;
-  if (mat->key.flags & TGFX_MF_WR_A) s_a_draws++;
+  if (mat->key.flags & TGFX_MF_WR_MIRROR) s_mir_draws++;
   s_wrefl_draws++; return ++s_native_count; }
 /* the mesh API: mesh 1 = a 435-unit square (two triangles), flat */
 static TGfxVtxN64 src_v[4] = { {0,0,0,1,0,0,{{0}}}, {435,0,0,1,0,0,{{0}}}, {435,0,435,1,0,0,{{0}}}, {0,0,435,1,0,0,{{0}}} };
@@ -117,8 +125,6 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
     s_tess_area += 0.5 * fabs((double) (b->x - a->x) * (c->z - a->z) - (double) (c->x - a->x) * (b->z - a->z)); }
   return 100 + s_mesh_live; }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; s_mesh_live--; }
-int tgfx_fx_cube_create(int n, int levels, const uint8_t *const chain[6]) { (void)n;(void)levels;(void)chain; return 1; }
-void tgfx_fx_cube_release(int c) { (void) c; }
 #include "%FX%"
 #include "%WR%"
 static int fail;
@@ -136,10 +142,39 @@ static void frame(int n, const float *xs, const float *zs, const float *hs) {
     s_native_count++;
   }
 }
-static void reset(void) { s_wrefl_draws = s_bad_draw = s_warp_draws = s_a_draws = 0; s_copies = 0; }
+static void reset(void) { s_wrefl_draws = s_bad_draw = s_warp_draws = s_mir_draws = s_bad_depth = 0; s_copies = 0; s_tess_tris = 0; }
+#define FINE_TRIS(len) (2 * 2 * tess_n(len) * tess_n(len))
+static int tess_n(float len) { int n = (int) ceilf(len / FXW_TESS_LEN_WARP); return n > 8 ? 8 : n; }
+/* a camera at s_eye like the game's: rotation (pitch, yaw), 60-degree lens, near 4, far 4000 (row vectors) */
+static float s_cam[16], s_ur[3];   /* s_ur: the view's up-right corner, 1.25 times the screen's */
+static void camera(float pitch, float yaw) {
+  const double cp = cos(pitch), sp = sin(pitch), cy = cos(yaw), sy = sin(yaw), n = 4, f = 4000, sx = 1.04, sY = 1.73;
+  const double R[3] = { cy, 0, -sy }, U[3] = { sy * sp * -1, cp, cy * sp * -1 }, F[3] = { sy * cp, sp, cy * cp };
+  const double A = (f + n) / (f - n), B = -2 * f * n / (f - n); int i;
+  for (i = 0; i < 3; i++) { s_cam[4*i] = sx * R[i]; s_cam[4*i+1] = sY * U[i]; s_cam[4*i+2] = A * F[i]; s_cam[4*i+3] = F[i]; }
+  {   const double d[3] = { s_eye[0]*R[0]+s_eye[1]*R[1]+s_eye[2]*R[2], s_eye[0]*U[0]+s_eye[1]*U[1]+s_eye[2]*U[2], s_eye[0]*F[0]+s_eye[1]*F[1]+s_eye[2]*F[2] };
+      s_cam[12] = -sx * d[0]; s_cam[13] = -sY * d[1]; s_cam[14] = B - A * d[2]; s_cam[15] = -d[2]; }
+  for (i = 0; i < 3; i++) s_ur[i] = s_eye[i] + 1000 * (F[i] + 1.25 / sx * R[i] + 1.25 / sY * U[i]);
+  memcpy(s_nmtx_proj, s_cam, sizeof s_cam); }
+static void xf(const float *m, const float *p, double *o) { int k; for (k = 0; k < 4; k++) o[k] = (double) p[0]*m[k] + (double) p[1]*m[4+k] + (double) p[2]*m[8+k] + m[12+k]; }
+static void mirror_checks(void) {
+  int i, k, bad_twin = 0; double worst = 0;
+  srand(3);
+  for (i = 0; i < 2000; i++) {
+    const float p[3] = { rand() % 6000 - 3000, rand() % 1200 - 200, rand() % 6000 - 3000 }, q[3] = { p[0], -p[1], p[2] };
+    double a[4], b[4], d = 0;
+    xf(s_nmtx_proj, p, a); xf(s_cam, q, b);
+    for (k = 0; k < 4; k++) if (fabs(a[k] - b[k]) > 0.01) bad_twin++;
+    for (k = 0; k < 4; k++) d += a[k] * s_fx_mirror_clip[k];
+    d = fabs(d - (p[1] + FXW_MIRROR_SINK)); if (d > worst) worst = d; }
+  ok(!bad_twin, "a point lands where the real camera puts its twin across the water");
+  printf("   the clip plane against the point's height over the cut: worst %.3f units\n", worst);
+  ok(worst < 1.0, "the clip plane measures the height over the cut in game units"); }
 int main(void) {
   const float x2[2] = { 0, 440 }, z2[2] = { 0, 0 }, xfar[2] = { 0, 1100 }, zfar[2] = { 0, 0 }, hfloor[1] = { 300 };
   const float x1[1] = { 0 }, z1[1] = { 0 };
+  float mh = -1, mr[4];
+  memset(s_nmtx_proj, 0, sizeof s_nmtx_proj); s_nmtx_proj[0] = s_nmtx_proj[5] = s_nmtx_proj[10] = s_nmtx_proj[15] = 1;
   turok_fx_water_level(7);
   /* ---- off == absent ---- */
   g_cfg_fx_water = 0; g_cfg_fx_water_warp = 0;
@@ -148,16 +183,24 @@ int main(void) {
   g_cfg_fx_water = 1; frame(2, x2, z2, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 1: the sky in the water draw, no overlay");
   turok_fx_end_frame();
-  /* ---- fx_water 2, the shipped variant (C+A), no pack: A ---- */
+  /* ---- fx_water 2 ---- */
   g_cfg_fx_water = 2; reset();
   frame(2, x2, z2, NULL);
   ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
-  ok(s_fxw_npool == 1 && s_fxw_nprobe == 0 && s_fxw_pack_missing, "the level's water regions: one pool; no pack");
+  ok(s_fxw_npool == 1, "the level's water regions: one pool");
+  camera(-0.5f, 1.0f);
+  ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_mirror_stage == 1, "water in view under the eye: a mirror image at its height");
+  mirror_checks();
+  ok(mr[0] >= -1 && mr[2] <= 1 && mr[0] < mr[2] && mr[3] < 0.8f, "the walk is limited to the part of the view the water covers (under the horizon)");
+  turok_fx_mirror_end();
+  ok(s_ops[TGFX_STAGE_MIRROR_ON] == 1 && s_ops[TGFX_STAGE_MIRROR_OFF] == 1 && !s_fx_mirror_stage && !memcmp(s_nmtx_proj, s_cam, sizeof s_cam),
+     "the image's draws are bracketed and the projection is put back");
   turok_fx_stage_overlays();
   ok(s_wrefl_draws == 1 && s_bad_draw == 0, "two sections in one grid cell: ONE WREFL / FX_BLEND draw");
-  ok(s_a_draws == 1 && s_copies == 1, "no cube (no pack): A, with the scene copy (never the sky alone)");
+  ok(s_mir_draws == 1 && s_copies == 0, "it samples the mirror image, and without the warp no scene copy");
+  ok(s_bad_depth == 0 && s_fxw_draw[0].plane[0] == 0.0f, "an ordinary depth test, no decal bias, no depth write");
   ok(s_tess_bad == 0 && fabs(s_tess_area - 2 * 435.0 * 435.0) < 2.0, "the merged mesh covers both sections exactly (area, indices, flat)");
-  ok(s_tess_tris == 256, "the reflection grid (80 units): the 615-unit diagonal -> n = 8 per section (2 x 128 tris)");
+  ok(s_tess_tris == FINE_TRIS(615.2f), "the fine near grid: n from the longest edge over its step, at most 8");
   turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 2, "a section in a second grid cell: its own group, built and drawn (one build a frame)");
@@ -167,12 +210,19 @@ int main(void) {
   turok_fx_end_frame(); reset();
   {   const float xs[2] = { 2100, 2100 }, zs[2] = { 2100, 2100 };   /* two layers, one footprint, a new cell */
       frame(2, xs, zs, NULL); turok_fx_stage_overlays();
-      ok(s_tess_tris == 128, "two water layers on one footprint: one reflection (no double blend)");
+      ok(s_tess_tris == 2 * 4 * 4, "two water layers on one footprint, far: one reflection (no double blend), the coarse 160-unit grid");
       turok_fx_end_frame(); reset(); }
   /* ---- the floor filter: a translucent flat section 300 units over the water is not water ---- */
   frame(1, x1, z1, hfloor); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 0 && s_fx_water_n == 0, "a flat translucent section off the pool's elevation is rejected (corridor floors)");
   turok_fx_end_frame(); reset();
+  /* ---- the eye under the water, and no water in view: no image ---- */
+  s_eye[1] = -50; frame(2, x2, z2, NULL); camera(-0.5f, 1.0f);
+  ok(!turok_fx_mirror_begin(s_ur, &mh, mr) && s_ops[TGFX_STAGE_MIRROR_ON] == 1, "the eye under the water: no mirror image");
+  turok_fx_stage_overlays(); ok(s_mir_draws == 0 && s_wrefl_draws > 0, "and the overlay shows the sky alone");
+  s_eye[1] = 60; turok_fx_end_frame(); reset();
+  frame(0, x1, z1, NULL); ok(!turok_fx_mirror_begin(s_ur, &mh, mr), "no water drawn this frame: no mirror image");
+  turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   /* ---- the warp's near field ---- */
   g_cfg_fx_water_warp = 1; g_cfg_fx_warp_r = 200;   /* radius 960 (A 0.6 at 400 px, doubled): the cell 1000 away is near */
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
@@ -183,7 +233,7 @@ int main(void) {
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 2 && s_fxw_group[0].near_ + s_fxw_group[1].near_ == 1, "radius 480: the cell 1000 units away draws the coarse grid");
-  ok(s_warp_draws == 2, "and still carries the warp flag (zero amplitude there): cells that share a band blend the same way");
+  ok(s_warp_draws == 1, "and samples no scene copy");
   turok_fx_end_frame(); reset();
   {   /* the fade is continuous: amplitude(d) = clamp(R*k - d*k, 0, 1) as the shader computes it */
       const float R = 480.0f, k = 1.0f / (FXW_WARP_FADE * R); float d, prev = 1.0f, step = 0.0f;

@@ -265,8 +265,8 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
             int tw, th;
             tgfx_target_size(&tw, &th);
             glViewport(0, 0, tw, th);
-        } else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0], s_vp[1], s_vp[2], s_vp[3]);
-        if (s_sc[2] > 0 && s_sc[3] > 0) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
+        } else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> s_mirror_on, s_vp[1] >> s_mirror_on, s_vp[2] >> s_mirror_on, s_vp[3] >> s_mirror_on);
+        if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
         else glDisable(GL_SCISSOR_TEST);
         glBindVertexArray(s_vao);
         glBindBuffer(GL_ARRAY_BUFFER, s_dyn_vbo);

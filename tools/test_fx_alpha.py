@@ -50,7 +50,7 @@ ok(m is not None and "blend_keep_a" not in m.group(0),
 # PICA: the applier realises blend_keep_a as ZERO,ONE on the alpha pipe
 ok(re.search(r"blend_keep_a \? GPU_ZERO :", apply_) and re.search(r"blend_keep_a \? GPU_ONE :", apply_),
    "PICA applier: blend_keep_a maps to alpha src ZERO, alpha dst ONE (dst kept)")
-ok("s_st.bka != p->blend_keep_a" in apply_,
+ok("s_st.bka != (p->blend_keep_a | s_mirror_pass)" in apply_,
    "PICA applier: blend_keep_a is in the blend-state cache (a plan switch re-applies it)")
 
 print("test_fx_alpha: " + ("PASS" if not fail else "FAIL"))

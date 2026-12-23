@@ -14,7 +14,7 @@ Static gates on the 3DS backend sources (no build needed):
       consumption of the frame (replayRange / RenderTargetClear / FrameSplit), because every VBO
       writer runs during the build phase and the replay is the first reader;
   (c) the already-flushing upload paths keep flushing (c3d_tex_upload_hd, tgfx_tex_update, the
-      retained-mesh expansion, s_fx_white, s_fx_cube, sWhiteTex) - regression guards;
+      retained-mesh expansion, s_fx_white, sWhiteTex) - regression guards;
   (d) the set of functions that write the streaming VBO (vboReserve callers) stays exactly the
       audited set - a new writer must be checked against the end_frame flush before it lands.
 
@@ -127,8 +127,7 @@ def main():
     check(m is not None, "retained-mesh expansion (09_retained_material.inc): c3d_expand(ne, ...) is not "
                          "followed by GSPGPU_FlushDataCache(ne, ...)", problems)
     fx = FX.read_text(errors="replace")
-    for pat, label in ((r"s_fx_white\.data.*?GSPGPU_FlushDataCache\s*\(\s*s_fx_white\.data", "s_fx_white"),
-                       (r"C3D_TexFlush\s*\(\s*&s_fx_cube", "s_fx_cube")):
+    for pat, label in ((r"s_fx_white\.data.*?GSPGPU_FlushDataCache\s*\(\s*s_fx_white\.data", "s_fx_white"),):
         check(re.search(pat, fx, re.S) is not None, "%s: no cache flush after its CPU fill (12_fx.inc)" % label, problems)
     m = re.search(r"sWhiteTex\.data[^;]*;\s*(?:[^\n]*\n){0,4}\s*GSPGPU_FlushDataCache\s*\(\s*sWhiteTex\.data", gfx) \
         or re.search(r"GSPGPU_FlushDataCache\s*\(\s*sWhiteTex\.data", gfx)

@@ -225,7 +225,7 @@ static int  c3d_fx_grass_stage(const TGfxMaterial *m);
 static void c3d_fx_grass_apply(int fxg_i);
 static int  c3d_fx_wrefl_stage(const TGfxMaterial *m);
 static int  c3d_fx_wrefl_ready(int fxw_i);
-static void c3d_fx_wrefl_apply(int fxw_i);
+static void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf);
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
 /* The table grows geometrically to MAX_NAT_MATS_HARD; beyond that draws are rejected and counted
  * (s_nat_mat_rejects), never silently dropped. */
@@ -574,7 +574,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     }
     if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
     else if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);
-    else if (nm->fxw_i >= 0) c3d_fx_wrefl_apply(nm->fxw_i);
+    else if (nm->fxw_i >= 0) c3d_fx_wrefl_apply(nm->fxw_i, (const C3D_Mtx *) tfm);
     else c3d_fx_water_apply(nm->fx_i);
     memset(uvx, 0, sizeof uvx); memset(tgv, 0, sizeof tgv); memset(lights, 0, sizeof lights);
     /* ---- 3DS-3d: the UV path, transcribed from tgfx_gl.c:1362-1395 so the two arms are ONE function ----

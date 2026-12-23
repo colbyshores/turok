@@ -83,6 +83,8 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     return d;
 }
 
+static int   s_fx_mirror_stage;      /* the mirrored walk is staging (09_fxwater.inc) */
+static float s_fx_mirror_clip[4];    /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
 static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                         int pretest)
 {
@@ -113,9 +115,11 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     } else {
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d, st);
+        if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
         if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
     }
+staged:
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     tbd_draw(m, mat, st, s_nmtx_stack[s_nmtx_depth], s_nmtx_proj, d->kind == TGFX_STAGE_CULLED,
@@ -604,16 +608,12 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n);
         return;
     }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
         tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
         return;
     }
-#if !defined(PLATFORM_3DS)
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) {
-        turok_fx_wbake_apply();
-        return;
-    }
-#endif
     if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {
         /* a shell-grass draw: its shells, chunks and ramp ride g_turok_fx_grass_cur for this call only */
         turok_fx_grass_replay(idx);

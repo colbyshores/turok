@@ -15,17 +15,13 @@
 #   4 texture packs   build_packs/n64_textures.pak (baked N64 textures, tools/hd/make_n64_pack.sh),
 #                     build_packs/hd_textures.pak (tools/hd/make_hd_pack.sh), build_packs/grass_masks.pak (the
 #                     ground detail's baked masks: every level toured by a headless host build,
-#                     tools/ground/make_ground_pack.sh; about 2 minutes, cached after) and build_packs/water_cubes.pak
-#                     (the water reflection cubes, tools/make_water_pack.sh; the PC's, 128x128 faces by default) with
-#                     build_packs/water_cubes_3ds.pak (the same cubes cut to the 64x64 faces the 3DS loads, about a
-#                     quarter of the size), all from your ROM
+#                     tools/ground/make_ground_pack.sh; about 2 minutes, cached after), all from your ROM
 #   5 PC              tools/build_port.sh into build_pc/, packs and a link to the ROM beside the binary
 #   6 3DS             make -f Makefile.3ds; the dev .3dsx plus ROM, voice pack and packs in an SD-card folder;
 #                     or, for `release`, the CIA and .3dsx with all of them inside
 #
 # Switches (environment): N64PACK=0 no baked N64 pack; GROUND=0 no ground-detail masks; HD=0 no HD pack even when
-# the zip is found; WATERPACK=0 no water cubes (the water then reflects the screen copy alone); WATERPACK_TOP=256
-# larger cube faces for the PC (the 3DS copy stays 64);
+# the zip is found;
 # TUROK_HD_SRC=<iddqd.zip> use this zip; PC_OUT=<dir> PC build dir (default build_pc); JOBS=<n> make -j.
 #
 # The packs and the voice pack are made from your ROM and (HD) from third-party art: they are for your own use.
@@ -121,18 +117,6 @@ if want pc || want 3ds || want packs; then
 	else
 		rm -f "$PACKS/grass_masks.pak"; echo "[build] GROUND=0: no ground-detail masks (the ground detail draws without them)"
 	fi
-	if [ "${WATERPACK:-1}" = 1 ]; then
-		echo "[build] water reflection cubes (the PC renderer bakes every water cell from your ROM; ~1 hour the first time, kept after)..."
-		tools/make_water_pack.sh "$ROM" "$PACKS/water_cubes.pak" 2>&1 \
-			| tee "$LOGS/waterpack.log" | grep -E '^\[waterpack\] (using|BUILT|NOT BUILT|FAILED|wrote)' || true
-		if [ -s "$PACKS/water_cubes.pak" ]; then
-			python3 -I tools/water_pack_cap.py "$PACKS/water_cubes.pak" "$PACKS/water_cubes_3ds.pak" 64
-		else
-			rm -f "$PACKS/water_cubes_3ds.pak"
-		fi
-	else
-		rm -f "$PACKS/water_cubes.pak" "$PACKS/water_cubes_3ds.pak"; echo "[build] WATERPACK=0: no water cubes (the water reflects the screen copy alone)"
-	fi
 	[ -s "$PACKS/n64_textures.pak" ] || [ "${N64PACK:-1}" = 0 ] || echo "[build] WARNING: n64_textures.pak was not made (see $LOGS/n64pack.log)"
 	[ -s "$PACKS/hd_textures.pak" ] || [ -z "$HD_SRC" ] || echo "[build] WARNING: hd_textures.pak was not made (see $LOGS/hdpack.log)"
 else
@@ -146,7 +130,7 @@ if want pc; then
 	# the packs come from stage 4: build_port.sh must not make its own (TUROK_HD_SRC may be exported)
 	env -u TUROK_HD_SRC TUROK_N64PACK=0 GFX="${GFX:-sdl2}" TUROK_OUT="$PC_OUT" tools/build_port.sh release > "$LOGS/pc.log" 2>&1 \
 		|| { tail -20 "$LOGS/pc.log"; echo "[build] FAILED: PC build"; exit 1; }
-	for p in n64_textures.pak hd_textures.pak grass_masks.pak water_cubes.pak; do
+	for p in n64_textures.pak hd_textures.pak grass_masks.pak; do
 		if [ -s "$PACKS/$p" ]; then cp -f "$PACKS/$p" "$PC_OUT/$p"; else rm -f "$PC_OUT/$p"; fi
 	done
 	ln -sf "$ROM" "$PC_OUT/baserom.us.v12.z64"
@@ -158,7 +142,7 @@ cd "$(dirname "$0")" || exit 1
 SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-x11} exec ./turok "$@"
 LAUNCH
 	chmod +x "$PC_OUT/turok.sh"
-	echo "[build] PC: $PC_OUT/turok.sh to play  (packs: $(cd "$PC_OUT" && ls n64_textures.pak hd_textures.pak grass_masks.pak water_cubes.pak 2>/dev/null | tr '\n' ' '))"
+	echo "[build] PC: $PC_OUT/turok.sh to play  (packs: $(cd "$PC_OUT" && ls n64_textures.pak hd_textures.pak grass_masks.pak 2>/dev/null | tr '\n' ' '))"
 else
 	echo "[build] skipped"
 fi
@@ -168,7 +152,7 @@ stage 6/6 "3DS build"
 if want release; then
 	echo "[build] make -f Makefile.3ds release (log: $LOGS/release.log)"
 	N64=${N64PACK:-1}
-	make -f Makefile.3ds -j"$JOBS" release TUROK_N64PACK="$N64" TUROK_GROUNDPACK="${GROUND:-1}" TUROK_HD_SRC="$HD_SRC" TUROK_WATERPACK="${WATERPACK:-1}" > "$LOGS/release.log" 2>&1 \
+	make -f Makefile.3ds -j"$JOBS" release TUROK_N64PACK="$N64" TUROK_GROUNDPACK="${GROUND:-1}" TUROK_HD_SRC="$HD_SRC" > "$LOGS/release.log" 2>&1 \
 		|| { tail -25 "$LOGS/release.log"; echo "[build] FAILED: 3DS release"; exit 1; }
 	grep -E '^\[release\] (textures|version)' "$LOGS/release.log" || true
 	echo "[build] 3DS: build_3ds/turok.cia (install with FBI) and build_3ds/turok.3dsx (Homebrew Launcher)"
@@ -182,8 +166,6 @@ elif want 3ds; then
 	cp -f build_3ds/turok.3dsx "$ROM" "$SD/"
 	[ ! -s voicepack/voices.pak ] || cp -f voicepack/voices.pak "$SD/"
 	for p in n64_textures.pak hd_textures.pak grass_masks.pak; do [ ! -s "$PACKS/$p" ] || cp -f "$PACKS/$p" "$SD/"; done
-	# the 3DS reads only the 64x64 water faces: its copy is the capped pack, under the name the game opens
-	[ ! -s "$PACKS/water_cubes_3ds.pak" ] || cp -f "$PACKS/water_cubes_3ds.pak" "$SD/water_cubes.pak"
 	echo "[build] 3DS: copy the CONTENTS of build_3ds/sdcard/ to the root of the SD card:"
 	(cd "$ROOT/build_3ds/sdcard" && find . -type f | sed 's|^\./|          sdmc:/|' | sort)
 else

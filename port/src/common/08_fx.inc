@@ -909,14 +909,8 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
 
 static void turok_fx_heat_stage(void);   /* common/09_fxheat.inc: the scene copy + the heat warp draws */
 static void turok_fx_wrefl_stage(void);  /* common/09_fxwater.inc: the water's scene reflection */
-#if !defined(PLATFORM_3DS)
-static void turok_fx_wbake_stage(void);  /* common/09_fxwater.inc: the cube bake capture (host) */
-#endif
 void turok_fx_stage_overlays(void)
 {
-#if !defined(PLATFORM_3DS)
-    turok_fx_wbake_stage();   /* the cube bake's capture (host build tool, env-gated): before every overlay */
-#endif
     /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();

@@ -29,6 +29,7 @@ static GLuint build_program(void) {
          * both divide by - a pre-divided NDC vertex would break both). */
         "in vec4 a_pos;\n"
         "in vec2 a_uv;\n"
+        "uniform vec4 u_clipp;\n"
         "in vec4 a_color;\n"
         "uniform mat4 u_mvp;\n"
         "uniform vec2 u_texScale;\n"
@@ -76,14 +77,14 @@ static GLuint build_program(void) {
          * mirrored ray (its normal tilted by two ripple waves) run to the body's proxy box; the variant samples
          * at the hit H: A the scene copy at H's screen position, C the baked cube toward H from its capture
          * point, C+A the copy where it has a picture and the cube elsewhere. Per vertex, as on the PICA. */
-        "uniform int u_fxv;\n"
-        "uniform vec4 u_fxbox, u_fxpl, u_fxcap, u_fxwp, u_fxsun, u_fxwf;\n"
-        "uniform mat4 u_fxproj;\n"
+        "uniform vec4 u_fxwp, u_fxsun, u_fxwf;\n"
+        "uniform vec3 u_fxpl;\n"
+        "\n"
         "out vec4 v_fxr;\n"
         "out vec4 v_fxg;\n"
         "out float v_fxs;\n"
         "out vec4 v_fxa;\n"
-        "out vec3 v_fxc;\n"
+        "\n"
         "out vec2 v_fxk;\n"
         /* Heat warp (turok_fx.h seam 6; u_fxh = 1 only on a TGFX_MF_HEAT draw): the scene copy's texcoord
          * from the clip position (projective, so a world-space sheet samples the exact screen point per
@@ -175,7 +176,7 @@ static GLuint build_program(void) {
         "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
         "    v_fxw = u_fxtint * ((0.12 + 0.88 * q) * step(0.0, den));\n"
         "  }\n"
-        "  v_fxa = vec4(0.0); v_fxc = vec3(0.0); v_fxk = vec2(0.0);\n"
+        "  v_fxa = vec4(0.0); v_fxk = vec2(0.0);\n"
         "  if (u_fxw == 2) {\n"
         "    vec4 wq = u_fxpinv * p; vec3 W = wq.xyz / wq.w;\n"
         "    vec3 D = W - u_fxeye.xyz;\n"
@@ -183,25 +184,16 @@ static GLuint build_program(void) {
         "    vec3 R = vec3(D.x, den, D.z);\n"
         /* the reflection's ripple: long waves (~600-700 units) that the coarse 160-unit grid resolves as well as
          * the warp's fine one, so a cell switching grids at the warp's radius keeps its reflection (no pop) */
-        "    float r0 = fxh_tri(dot(W.xz, vec2(0.00137, 0.00083)) + u_fxpl.w);\n"
-        "    float r1 = fxh_tri(dot(W.xz, vec2(-0.00071, 0.00149)) - 1.37 * u_fxpl.w);\n"
-        "    R.xz += 2.0 * R.y * u_fxpl.z * vec2(r0, r1);\n"
-        "    float tx = ((R.x > 0.0 ? u_fxbox.z : u_fxbox.x) - W.x) / (abs(R.x) > 1.0e-4 ? R.x : 1.0e-4);\n"
-        "    float tz = ((R.z > 0.0 ? u_fxbox.w : u_fxbox.y) - W.z) / (abs(R.z) > 1.0e-4 ? R.z : 1.0e-4);\n"
-        "    float ty = (u_fxpl.y - W.y) / max(R.y, 1.0e-4);\n"
-        "    float t = max(min(min(abs(tx), abs(tz)), ty), 0.0);\n"
-        "    vec3 H = W + R * t;\n"
+        "    float r0 = fxh_tri(dot(W.xz, vec2(0.00137, 0.00083)) + u_fxpl.z);\n"
+        "    float r1 = fxh_tri(dot(W.xz, vec2(-0.00071, 0.00149)) - 1.37 * u_fxpl.z);\n"
         "    float tsk = min((u_fxeye.w - W.y) / max(den, 1.0), 12.0);\n"
         "    v_fxuv = (W.xz + D.xz * tsk) * u_fxsky.xy + u_fxsky.zw;\n"
         "    float cv = max(den, 0.0) * inversesqrt(max(dot(D, D), 1.0e-6));\n"
         "    float q = (1.0 - cv) * (1.0 - cv); q = q * q;\n"
         "    v_fxk.y = (0.12 + 0.88 * q) * 0.85 * step(0.0, den);\n"
-        "    vec4 c = u_fxproj * vec4(H, 1.0);\n"
-        /* v_fxa.z, v_fxr.z: the group's weight and the sum of the weights drawn over it (turok_fx.h seam 2b) */
-        "    v_fxa = vec4(dot(u_fxhc[0], c), dot(u_fxhc[1], c), a_color.r, c.w);\n"
-        "    vec2 n = c.xy / max(c.w, 1.0e-3);\n"
-        "    v_fxk.x = clamp((1.0 - max(abs(n.x), abs(n.y))) * 5.0, 0.0, 1.0) * step(0.0, c.w);\n"
-        "    v_fxc = (u_fxcap.w > 0.5) ? (H - u_fxcap.xyz) : R;\n"
+        /* the mirror image at the vertex's own screen point, homogeneous, shifted by the ripple (world-scale: it does
+         * not grow with w) */
+        "    v_fxa = vec4(dot(u_fxhc[0], p) + u_fxpl.y * r0, dot(u_fxhc[1], p) + u_fxpl.y * r1, 0.0, p.w);\n"
         /* the surface (fx_water_warp): the copy at the pixel's own place, shifted by two faster waves (a
          * world-scale shift: the homogeneous offset does not grow with w, so far water wobbles less on screen);
          * the glints' two scrolling noise positions and the sun's specular term along the mirrored ray */
@@ -209,7 +201,7 @@ static GLuint build_program(void) {
         "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) - 1.7 * u_fxwp.w);\n"
         /* the near field: the amplitude fades to zero by the radius (eye distance), so far water is not shifted */
         "    float kw = u_fxwp.x * clamp(u_fxwf.x - length(D) * u_fxwf.y, 0.0, 1.0);\n"
-        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, a_color.g, p.w);\n"
+        "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, 0.0, p.w);\n"
         "    float gp = 0.35 * u_fxwp.w;\n"
         "    v_fxg = vec4(W.xz * 0.0041 + vec2(gp, 0.31 * gp), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * gp, gp));\n"
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"
@@ -226,6 +218,7 @@ static GLuint build_program(void) {
         "    v_fxhn = a_uv * u_fxhn.xy + u_fxhn.zw;\n"
         "  }\n"
         "  gl_Position = p;\n"
+        "  gl_ClipDistance[0] = dot(u_clipp, p);\n"
         "}\n";
     static const char *FS =
         "#version 130\n"
@@ -279,17 +272,16 @@ static GLuint build_program(void) {
         "uniform sampler2D u_fxgmask;\n"
         "in vec2 v_fxgr;\n"
         "in vec2 v_fxgm;\n"
-        "uniform int u_fxv;\n"
-        "uniform vec4 u_fxcap;\n"
+        "uniform sampler2D u_fxmir;\n"
+        "uniform int u_fxmiron;\n"
         "uniform float u_fxskon;\n"
         "uniform vec3 u_fxtint;\n"
-        "uniform samplerCube u_fxcube;\n"
         "uniform vec4 u_fxwp;\n"
         "in vec4 v_fxr;\n"
         "in vec4 v_fxg;\n"
         "in float v_fxs;\n"
         "in vec4 v_fxa;\n"
-        "in vec3 v_fxc;\n"
+        "\n"
         "in vec2 v_fxk;\n"
         "out vec4 fragColor;\n"
         "#define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)\n"
@@ -361,16 +353,9 @@ static GLuint build_program(void) {
          * sky plane elsewhere, blended by the Fresnel weight (the framebuffer alpha is kept by the blend) */
         "  if (u_fxw == 2) {\n"
         "    vec3 sky = texture(u_fxtex, v_fxuv).rgb * u_fxtint;\n"
-        "    vec3 sc = sky; float conf = 0.0;\n"
-        "    if (u_fxv == 1 || u_fxv == 3) { sc = textureProj(u_fxhcopy, v_fxa.xyw).rgb; conf = v_fxk.x; }\n"
-        "    if (u_fxv >= 2 && u_fxcap.w > 0.5) {\n"
-        "      vec4 cb = texture(u_fxcube, v_fxc);\n"
-        "      vec3 cc = mix(sky, cb.rgb, cb.a); float ca = max(cb.a, u_fxskon);\n"
-        "      if (u_fxv == 3) { sc = mix(cc, sc, conf); conf = max(conf, ca); } else { sc = cc; conf = ca; }\n"
-        "      sky = cc;\n"
-        "    }\n"
-        "    vec3 r = mix(sky, sc, conf);\n"
-        "    float a = v_fxk.y * mix(u_fxskon, 1.0, conf);\n"
+        "    vec4 mr = (u_fxmiron == 1) ? textureProj(u_fxmir, v_fxa.xyw) : vec4(0.0);\n"
+        "    vec3 r = sky * (1.0 - mr.a) + mr.rgb;\n"           /* the image is empty where nothing was drawn (alpha 0, colour 0) */
+        "    float a = v_fxk.y * mix(u_fxskon, 1.0, mr.a);\n"
         "    if (u_fxwp.y < 0.5) a = 0.0; else if (u_fxwp.y < 1.5) { r = sky; a = v_fxk.y * u_fxskon; }\n"
         "    if (u_useFog == 1) r = mix(r, u_fogColor.rgb, v_fog);\n"
         "    float gl = 0.0;\n"
@@ -381,10 +366,9 @@ static GLuint build_program(void) {
         /* the sky alone (fx_water 1 under the warp) is ADDED, as fx_water 1 adds it in the water draw; a scene
          * reflection is laid over by the Fresnel weight */
         "      vec3 o = (u_fxwp.y < 1.5) ? base + r * a : mix(base, r, a);\n"
-        "      fragColor = vec4(o + gl * vec3(1.0, 0.95, 0.8), v_fxa.z / max(1.0 - v_fxr.z, 1.0e-4));\n"
+        "      fragColor = vec4(o + gl * vec3(1.0, 0.95, 0.8), 1.0);\n"
         "    } else {\n"
-        "      a = max(a, min(gl, 1.0));\n"
-        "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), a * v_fxa.z / max(1.0 - a * v_fxr.z, 1.0e-4));\n"
+        "      fragColor = vec4(r + gl * vec3(1.0, 0.95, 0.8) / max(a, 0.05), max(a, min(gl, 1.0)));\n"
         "    }\n"
         "    return;\n"
         "  }\n"

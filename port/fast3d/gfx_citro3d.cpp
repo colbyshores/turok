@@ -64,6 +64,7 @@ extern "C" void tgfx_c3d_native_frame_reset(void);  // port/src/tgfx_c3d.c — d
 extern "C" void tgfx_c3d_native_draw_2d(int on);  // port/src/tgfx_c3d.c — 3DS-7c: mark the NEXT replayed draw as
                                                    // screen-space 2-D (no half-texel centre bias); the apply clears it.
 extern "C" void tgfx_mat_invalidate(void);          // port/src/tgfx_c3d.c — drop the NATIVE material shadow
+extern "C" void tgfx_c3d_mirror_pass(int on);       // ... the draws that follow go into the water's mirror image
 extern "C" void tgfx_mat_invalidate_depth(void);    // ... depth block only (compare/mask + map), keeps TEV shadow
 extern "C" void tgfx_mat_invalidate_alpha(void);    // ... alpha test only (depth-clear quad writes AlphaTest(false))
 extern "C" void tgfx_mat_invalidate_cull(void);     // ... cull only (setupPipeline's per-frame CullFace(NONE))
@@ -424,9 +425,9 @@ static inline int remapLW(int v) { return v; }
 static inline int remapLY(int v) { return v; }
 static inline int remapLH(int v) { return v; }
 
-static void applyViewport(const DrawCmd *cmd) {
+static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into the half-size mirror image
 #if VOID_DIAG_FULLSCREEN
-    (void)cmd;
+    (void)cmd; (void)half;
     C3D_SetViewport(0, 0, TOP_W, TOP_H);
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     return;
@@ -444,7 +445,7 @@ static void applyViewport(const DrawCmd *cmd) {
     int w = vpH;                      // portrait-W  ← landscape-H
     int h = vpW;                      // portrait-H  ← landscape-W
     if (y < 0) y = 0;
-    C3D_SetViewport((u32)x, (u32)y, (u32)w, (u32)h);
+    C3D_SetViewport((u32)x >> half, (u32)y >> half, (u32)w >> half, (u32)h >> half);
 
     if (cmd->scissorOn) {
         int rscX = remapLX(cmd->scX), rscW = remapLW(cmd->scW);
@@ -670,6 +671,86 @@ extern "C" void gfx_citro3d_native_scene_copy(int row0, int row1) {
 
 extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? (const void *)&sCopyTex : NULL; }
 
+// ---------------------------------------------------------------------------
+// The water's mirror image (turok_fx.h seam 2b): the static scenery through a camera mirrored at the water
+// ---------------------------------------------------------------------------
+// The draws staged between tgfx_mirror_on and tgfx_mirror_off are one contiguous cmd range. It is drawn once per
+// frame, before the eyes and outside the left eye's resubmittable list, into a half-size image that both eyes'
+// reflection draws sample on unit 0 (c3d/12_fx.inc); replayRange steps over it. The rasteriser's own clip plane
+// cuts what lies under the water. The image clears to (0, 0, 0, 1) and its alpha is the transparency left over
+// (06_material_apply.inc, s_mirror_pass), so the reflection is image + sky * alpha.
+static C3D_Tex sMirTex;
+static C3D_RenderTarget *sMirTarget;
+static int   sMirState;            // 0 = not made yet, 1 = ready, -1 = the allocation failed (the sky plane alone)
+static int   sMirFrom, sMirTo;     // the frame's mirrored cmds; empty when from == to
+static bool  sMirRecording;
+static float sMirClip[4];
+static bool  sMirFrameOk;          // the frame's image is drawn
+
+static bool mirrorReady(void) {
+    if (sMirState) return sMirState > 0;
+    C3D_TexInitParams p = { 128, 256, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
+    sMirState = -1;
+    if (C3D_TexInitWithParams(&sMirTex, NULL, p)) {
+        sMirTarget = C3D_RenderTargetCreateFromTex(&sMirTex, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH24_STENCIL8);
+        if (sMirTarget) sMirState = 1; else C3D_TexDelete(&sMirTex);
+    }
+    if (sMirState < 0) { plat3dsBootLog("[fxwater] mirror image: VRAM allocation FAILED, the water shows the sky alone"); return false; }
+    C3D_TexSetFilter(&sMirTex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetWrap(&sMirTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    return true;
+}
+
+extern "C" void tgfx_mirror_on(const float clip[4]) {
+    memcpy(sMirClip, clip, sizeof sMirClip);
+    sMirFrom = sMirTo = sCmdCount;
+    sMirRecording = true;
+}
+extern "C" void tgfx_mirror_off(void) { if (sMirRecording) sMirTo = sCmdCount; sMirRecording = false; }
+extern "C" const void *gfx_citro3d_mirror_tex(void) { return sMirFrameOk ? (const void *)&sMirTex : NULL; }
+
+// One native draw with a target, a viewport and a scissor the caller has set.
+static void replayNative(const DrawCmd *cmd, const C3D_Mtx *tf) {
+    const NatDraw *nd = &sNatDraws[cmd->natIdx - 1];
+    if (nd->flags & NATF_2D) tgfx_c3d_native_draw_2d(1);
+    if (!tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, tf)) return;
+    vtxFormat(cmd->vf);
+    tgfx_c3d_native_draw_arrays(cmd->vboOffset, cmd->vertCount);
+}
+
+static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
+    sMirFrameOk = false;
+    if (sMirTo <= sMirFrom || g_cfg_renderstub || !mirrorReady()) return;
+    C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
+    C3D_FrameDrawOn(sMirTarget);
+    bindCompatProgram();
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, tf);
+    tgfx_c3d_texbind_invalidate();
+    tgfx_c3d_mirror_pass(1);
+    // The plane is given over GL clip space (x, y, z, w); the vertex program puts out (y, -x, (z - w) / 2, w),
+    // scaled by the warp zoom in x and y.
+    const float z = 1.0f / g_turok_warp_zoom;
+    const float plane[4] = { sMirClip[1] * z, -sMirClip[0] * z, 2.0f * sMirClip[2], sMirClip[3] + sMirClip[2] };
+    u32 words[5] = { 1 };
+    for (int i = 0; i < 4; i++) words[1 + i] = f32tof24(plane[i]);
+    GPUCMD_AddIncrementalWrites(GPUREG_FRAGOP_CLIP, words, 5);
+    const DrawCmd *vp = NULL;
+    for (int i = sMirFrom; i < sMirTo; i++) {
+        const DrawCmd *cmd = &sCmds[i];
+        if (!cmd->natIdx || cmd->bottom) continue;
+        if (!vp || !viewportSame(vp, cmd)) {
+            applyViewport(cmd, 1);
+            C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+            vp = cmd;
+        }
+        replayNative(cmd, tf);
+    }
+    GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);
+    tgfx_c3d_mirror_pass(0);
+    bindCompatProgram();
+    sMirFrameOk = true;
+}
+
 static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     /* ★ 3DS RENDER STUB: nothing is recorded when it is on, but a command list can still be
      * replayed (e.g. a list captured before the switch was flipped). Skip the GPU draw. */
@@ -699,6 +780,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     tgfx_c3d_texbind_invalidate();   // a new pass rebinds unit 0 from scratch
     for (int i = start; i < end; i++) {
         const DrawCmd *cmd = &sCmds[i];
+        if (i == sMirFrom && sMirTo > i) { i = sMirTo - 1; continue; }   // the mirror's draws: drawMirror's
         if (cmd->bottom) continue;                // ★ 3DS bottom-screen content — drawn to sBottom, not the top
         /* Every cmd is either the mid-frame depth clear or a native draw: those are the only two
          * writers of sCmds (gfx_citro3d_clear_framebuffer, native_queue_impl). */
@@ -798,7 +880,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             /* Same words as C3D_SetViewport + C3D_SetScissor would queue: both blocks, from the record. */
             *g_c3d_ctx.flags |= C3DCTX_F_VIEWPORT | C3DCTX_F_SCISSOR;
         } else {
-            applyViewport(cmd);
+            applyViewport(cmd, 0);
             vpCmd = cmd;
         }
         /* ★ 3DS-3c: a WORLD cmd carries its material (TEV stages, blend/depth/cull/alpha-test and
@@ -887,12 +969,7 @@ static __attribute__((noinline)) void replayBottom(void) {
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     tgfx_c3d_texbind_invalidate();
     for (int k = 0; k < sBottomCount; k++) {
-        const DrawCmd *cmd = &sCmds[sBottomIdx[k]];
-        const NatDraw *nd = &sNatDraws[cmd->natIdx - 1];
-        if (nd->flags & NATF_2D) tgfx_c3d_native_draw_2d(1);
-        if (!tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, &sMonoTf)) continue;
-        vtxFormat(cmd->vf);
-        tgfx_c3d_native_draw_arrays(cmd->vboOffset, cmd->vertCount);
+        replayNative(&sCmds[sBottomIdx[k]], &sMonoTf);
     }
     if (tgfx_c3d_program_is_native()) {
         bindCompatProgram();   // leave the compatibility program and its transform installed, like replayRange
@@ -1105,6 +1182,8 @@ extern "C" int gfx_citro3d_sun_probe_take(uint32_t *mask) {
 static void gfx_citro3d_start_frame(void) {
     sBottomRecording = 0;   // the bottom queue starts empty and closed every frame
     sBottomCount = 0;
+    sMirFrom = sMirTo = 0;
+    sMirRecording = false;
 #if TUROK_DEV
     // ── Per-second memory heartbeat (`memlog 1`, needs `debug 1`): free linear heap, VRAM and FCRAM regions.
     if (sMemLog) {
@@ -1346,8 +1425,6 @@ static void gfx_citro3d_end_frame(void) {
 
     C3D_RenderTarget *left = (C3D_RenderTarget *)gfx3dsTopTarget(0);
 
-    // Left / main eye
-    buildTransform(&tf, stereo ? -1.f : 0.f, level, g_turok_warp_zoom);
 #define BK_CLEAR_COLOR 0x000000FF
     /* ★ P5 STEP 5 — the native frame-colour clear, when the HAL executor stored one this frame (see
      * gfx_citro3d_native_frame_clear_color above). Same op as the default clear, only the colour
@@ -1365,6 +1442,9 @@ static void gfx_citro3d_end_frame(void) {
     u32 eyeWords = 0;
     if (sEyeDeltaSet) { tgfx_c3d_native_eye(0.f, 0.f); sEyeDeltaSet = false; }
     HWI_COUNT(stereo, stereo ? 1 : 0);
+    buildTransform(&tf, 0.f, 0.f, g_turok_warp_zoom);
+    drawMirror(&tf);                       // the water's mirror image, once, before the eyes
+    buildTransform(&tf, stereo ? -1.f : 0.f, level, g_turok_warp_zoom);   // left / main eye
     HWI_ZONE_BEGIN(eyeL);                  // left/main eye: clear + replay
     C3D_RenderTargetClear(left, C3D_CLEAR_ALL, clearRGBA8, TGFX3DS_DEPTH_CLEAR_WORD);
     C3D_FrameDrawOn(left);

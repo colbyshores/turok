@@ -92,6 +92,9 @@ void		CScene__DrawParticles(CScene *pThis, Gfx **ppDLP);
 void 		CScene__DrawSky(CScene *pThis, Gfx **ppDLP);
 void 		CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
 void 		CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP);
+#ifdef PLATFORM_PORT
+static void	CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect);
+#endif
 void		CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP);
 void		CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP);
 void		CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
@@ -2986,6 +2989,14 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 		CSun__StageCinemaProbe();	/* a cinema's sun probe, now that the world is drawn */
+		{
+			float	h, rect[4];
+			if (turok_fx_mirror_begin(&(CEngineApp__FarBand() ? GetApp()->m_vTCornersVisual : GetApp()->m_vTCorners)[2].x, &h, rect))
+			{
+				CScene__DrawMirrored(pThis, ppDLP, h, rect);
+				turok_fx_mirror_end();
+			}
+		}
 		turok_fx_stage_overlays();	/* graphics effects: glow halos and light pools, before the weapon (turok_fx.h) */
 #endif
 
@@ -4610,6 +4621,68 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 	CIndexedSet__Destruct(&isGridSections);
 	turok_grassbake_tour_report(g, nStat < 0 ? 1 : nStat, nStat < 0 ? 0 : nDrawn);
 	return 1;
+}
+#endif
+
+#ifdef PLATFORM_PORT
+/* The water's mirror image (turok_fx.h seam 2b): the opaque static scenery above the water at height h, as the camera
+ * mirrored at the surface sees it. Statics are side-effect free to draw; the grid sections are the ones this frame's view
+ * already asked for (a mirrored view covers the same ground), so the cart cache sees no new request. */
+static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect)
+{
+	CEngineApp			*pApp = GetApp();
+	const CVector3		*pC = CEngineApp__FarBand() ? pApp->m_vTCornersVisual : pApp->m_vTCorners;	/* eye, then the far plane's up left, up right, low left, low right */
+	CVector3			vC[5];
+	CBoundsRect			rect;
+	CViewVolume			vol;
+	CGameGridBounds		**pGrids;
+	CGameStaticInstance	*pStat;
+	CIndexedSet			isGridSections, isGridSection;
+	CUnindexedSet		us;
+	ROMAddress			*rp;
+	DWORD				size;
+	int					*indices, nGrids, cGrid, c, n;
+
+	/* the view through the water: the mirrored camera's, narrowed to the part of the screen the water covers */
+	vC[0] = pC[0];
+	for (c=1; c<5; c++)
+	{
+		const float	u = 0.5f + 0.5f*pRect[(c & 1) ? 0 : 2], v = 0.5f - 0.5f*pRect[(c < 3) ? 3 : 1];
+		const float	ul = (1.0f-u)*(1.0f-v), ur = u*(1.0f-v), ll = (1.0f-u)*v, lr = u*v;
+		vC[c].x = ul*pC[1].x + ur*pC[2].x + ll*pC[3].x + lr*pC[4].x;
+		vC[c].y = ul*pC[1].y + ur*pC[2].y + ll*pC[3].y + lr*pC[4].y;
+		vC[c].z = ul*pC[1].z + ur*pC[2].z + ll*pC[3].z + lr*pC[4].z;
+	}
+	CBoundsRect__EncloseVectors(&rect, 5, vC);
+	for (c=0; c<5; c++)
+		vC[c].y = 2.0f*h - vC[c].y;
+	CViewVolume__BuildFromVectors(&vol, &vC[0], &vC[2], &vC[1], &vC[4], &vC[3]);	/* mirrored: left and right swap */
+	CScene__GetGridSections(pThis, &rect, &pGrids, &indices, &nGrids);
+	CIndexedSet__ConstructFromRawData(&isGridSections, CCacheEntry__GetData(pThis->m_pceGridSectionsIndex), FALSE);
+	for (cGrid=0; cGrid<nGrids; cGrid++)
+	{
+		rp = CIndexedSet__GetROMAddressAndSize(&isGridSections, pThis->m_rpGridSectionsAddress, indices[cGrid], &size);
+		pGrids[cGrid]->m_pceGridSection = NULL;
+		CCartCache__RequestBlock(&pThis->m_Cache, pThis, (pfnCACHENOTIFY) CScene__DecompressGridSection, NULL,
+										 &pGrids[cGrid]->m_pceGridSection, rp, size, "Grid Section (mirror)");
+		if (!pGrids[cGrid]->m_pceGridSection)
+			continue;
+		CIndexedSet__ConstructFromRawData(&isGridSection, CCacheEntry__GetData(pGrids[cGrid]->m_pceGridSection), FALSE);
+		if (CIndexedSet__GetBlockCount(&isGridSection))
+		{
+			CUnindexedSet__ConstructFromRawData(&us, CIndexedSet__GetBlock(&isGridSection, 0), FALSE);
+			pStat = (CGameStaticInstance*) CUnindexedSet__GetBasePtr(&us);
+			n = CUnindexedSet__GetBlockCount(&us);
+			for (c=0; c<n; c++, pStat++)
+				if (		!(pStat->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY) && pStat->m_Bounds.m_vMax.y > h + 4.0f
+						&&	CBoundsRect__IsOverlappingBounds(&rect, &pStat->m_Bounds) && CViewVolume__IsOverlappingBounds(&vol, &pStat->m_Bounds)
+						&&	CScene__IsActive(pThis, pStat) )
+					CGameStaticInstance__Draw(pStat, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+			CUnindexedSet__Destruct(&us);
+		}
+		CIndexedSet__Destruct(&isGridSection);
+	}
+	CIndexedSet__Destruct(&isGridSections);
 }
 #endif
 

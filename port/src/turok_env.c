@@ -50,11 +50,7 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_FARVIS_CENSUS]      = "TUROK_FARVIS_CENSUS",
     [TENV_FARVIS_PATH]        = "TUROK_FARVIS_PATH",
     [TENV_GRASS_BAKE]         = "TUROK_GRASS_BAKE",
-    [TENV_WATER_CUBES]        = "TUROK_WATER_CUBES",
-    [TENV_FXW_BAKE]           = "TUROK_FXW_BAKE",
-    [TENV_FXW_BAKE_FRAME]     = "TUROK_FXW_BAKE_FRAME",
     [TENV_FXW_CENSUS]         = "TUROK_FXW_CENSUS",
-    [TENV_FXW_REGIONS]        = "TUROK_FXW_REGIONS",
 };
 
 static const char *s_value[TENV_COUNT];

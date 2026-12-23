@@ -92,6 +92,7 @@ int tgfx_sun_probe_result(uint32_t *mask) {
     return 1;
 }
 
+static int s_mirror_on;   /* drawing into the water's mirror image (09_fx.inc): half size, winding flipped */
 void tgfx_set_viewport(int x, int y, int w, int h) {
     /* Store only: the camera feeds this at display-list build time, before the frame is open. The
      * native world draw re-applies the stored rect at draw time (tgfx_draw_mesh_mvp), which is where

@@ -226,7 +226,7 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
  * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay (heat_en, grass_en and wrefl_en are read
  * only under water_en, in that order). Called for every native draw only while an effect draw has
  * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
-#define C3D_FX_ROWS 9
+#define C3D_FX_ROWS 8
 static float s_upl_fx[C3D_FX_ROWS][4];
 static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass, s_upl_fx_wrefl;
 static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
@@ -358,7 +358,7 @@ static const u32 s_draw_words[C3D_DRAW_WORDS] = {
  * GPUREG_VSH_FLOATUNIFORM_DATA packet of four words per register, in ascending register order;
  * then the bool register. A run joins adjacent blocks exactly when citro3d's register scan would.
  * Appends at `p` and returns the next free word; the caller has made room for C3D_UNIF_MAX_WORDS. */
-enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + 8,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
+enum { C3D_UNIF_VEC4S = 4 + 3 + 2 + 9 + 1 + C3D_FX_ROWS,   /* the blocks' sizes, as c3d_unif_blocks_init lists them */
        C3D_UNIF_MAX_WORDS = C3D_UB_COUNT * 4 + C3D_UNIF_VEC4S * 4 + 2 };   /* every block its own run, + the bool write */
 _Static_assert(C3D_UNIF_VEC4S * 4 <= 256, "one run fits one GPUCMD_Add packet (256 parameters)");
 static u32 *c3d_unif_emit(u32 *p)

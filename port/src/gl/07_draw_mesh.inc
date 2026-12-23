@@ -308,8 +308,8 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         glGetIntegerv(GL_SCISSOR_BOX, box);
         prev_sc = glIsEnabled(GL_SCISSOR_TEST);
         /* Own the clip rect: apply the stored viewport and scissor for this draw. */
-        if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0], s_vp[1], s_vp[2], s_vp[3]);
-        if (s_sc[2] > 0 && s_sc[3] > 0) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
+        if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> s_mirror_on, s_vp[1] >> s_mirror_on, s_vp[2] >> s_mirror_on, s_vp[3] >> s_mirror_on);
+        if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
         else glDisable(GL_SCISSOR_TEST);
         /* Back-face culling: the mesh builder publishes TGFX_MF_CULL_BACK from the section's
          * MATERIAL_TWO_SIDED bit. The RDP culls per `geometry_mode & G_CULL_BOTH`, testing in NDC
@@ -323,7 +323,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         if (mat && (mat->key.flags & TGFX_MF_CULL_BACK)) {
             glEnable(GL_CULL_FACE);
             glCullFace(GL_BACK);
-            glFrontFace(GL_CCW);
+            glFrontFace(s_mirror_on ? GL_CW : GL_CCW);
         } else {
             glDisable(GL_CULL_FACE);
         }

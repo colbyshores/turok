@@ -66,8 +66,8 @@ for path, kind, args in sites:
         fail.append(f"{path}: C3D_DepthMap({args}) has a literal scale; name it in tgfx_depth3ds.h")
     if kind == "clear" and a[-1] != "TGFX3DS_DEPTH_CLEAR_WORD":
         fail.append(f"{path}: C3D_RenderTargetClear({args}) does not clear to TGFX3DS_DEPTH_CLEAR_WORD")
-if sum(1 for s in sites if s[1] == "clear") != 3:
-    fail.append(f"expected the left, right and bottom target clears, found {[s for s in sites if s[1] == 'clear']}")
+if sum(1 for s in sites if s[1] == "clear") != 4:
+    fail.append(f"expected the mirror image, left, right and bottom target clears, found {[s for s in sites if s[1] == 'clear']}")
 need = {
     "the native map": (apply_, r"C3D_DepthMap\(true, TGFX3DS_DEPTH_SCALE, p->depth_zoff\);"),
     "the compares": (plan, r"\? \(int\) TGFX3DS_DEPTH_TEST_NEARER_OR_EQUAL : \(int\) TGFX3DS_DEPTH_TEST_NEARER;"),

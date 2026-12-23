@@ -99,7 +99,7 @@ ok(re.search(r"case TGFX_RM_FX_BLEND:.*?glBlendFuncSeparate\(GL_SRC_ALPHA, GL_ON
 plan = (repo / "port/src/c3d/05_combiner_plan.inc").read_text()
 app = (repo / "port/src/c3d/06_material_apply.inc").read_text()
 ok(re.search(r"case TGFX_RM_FX_BLEND:\s*(/\*.*?\*/)?\s*p->blend = 1; p->depth_write = 0; p->blend_keep_a = 1;", plan) is not None
-   and "p->blend_keep_a ? GPU_ZERO" in app and "p->blend_keep_a ? GPU_ONE" in app and "s_st.bka != p->blend_keep_a" in app,
+   and "p->blend_keep_a ? GPU_ZERO" in app and "p->blend_keep_a ? GPU_ONE" in app and "s_st.bka != (p->blend_keep_a | s_mirror_pass)" in app,
    "PICA: FX_BLEND keeps destination alpha (ZERO, ONE), part of the deduped blend state")
 
 prog = r'''
