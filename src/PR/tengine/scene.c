@@ -4433,6 +4433,7 @@ static void CScene__DrawFarTransparentOne(CScene *pThis, Gfx **ppDLP, CInstanceH
 {
 	static union { CGameStaticInstance st; CGameSimpleInstance si; } s_saved;
 	DWORD	dwRetain;
+	const BOOL	bPeek = g_cartPeekOnly;	/* the mirrored walk peeks from end to end */
 
 	g_cartPeekOnly = TRUE;
 	if (pInst->m_Type == I_SIMPLE)
@@ -4449,10 +4450,11 @@ static void CScene__DrawFarTransparentOne(CScene *pThis, Gfx **ppDLP, CInstanceH
 		*(CGameStaticInstance*) pInst = s_saved.st;
 		((CGameStaticInstance*) pInst)->m_tgfxRetain = dwRetain;
 	}
-	g_cartPeekOnly = FALSE;
+	g_cartPeekOnly = bPeek;
 }
 
 /* Draw, farthest first, the far list's admitted entries farther than `dist` (all of them for a negative dist). */
+/* @vfp-exempt R3,T2 — the loop is bounded by the count s_nFarT; the distance only stops it early, a few entries a frame. measured n/a. Verified 2026-12-23. */
 static void CScene__DrawFarTransparent(CScene *pThis, Gfx **ppDLP, float dist)
 {
 	while (s_nFarT > 0 && s_farT[s_nFarT-1].dist > dist)
@@ -4630,8 +4632,8 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 /* The water's mirror image (turok_fx.h seam 2b): the opaque static scenery above the water at height h, as the camera
- * mirrored at the surface sees it. Statics are side-effect free to draw; the grid sections are the ones this frame's view
- * already asked for (a mirrored view covers the same ground), so the cart cache sees no new request. */
+ * mirrored at the surface sees it. Render-only, so cache neutral like the far translucent draws: resident blocks are only looked
+ * at, and one the main view did not load comes from the far store, one a frame (its piece joins the image then). */
 static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect)
 {
 	CEngineApp			*pApp = GetApp();
@@ -4642,11 +4644,13 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 	CGameGridBounds		**pGrids;
 	CGameStaticInstance	*pStat;
 	CIndexedSet			isGridSections, isGridSection;
+	CCacheEntry			*pceGridSection;
 	CUnindexedSet		us;
 	ROMAddress			*rp;
 	DWORD				size;
 	int					*indices, nGrids, cGrid, c, n;
 
+	g_cartPeekOnly = TRUE;		/* reading a block's address is a use of it, too */
 	/* the view through the water: the mirrored camera's, narrowed to the part of the screen the water covers */
 	vC[0] = pC[0];
 	for (c=1; c<5; c++)
@@ -4666,12 +4670,12 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 	for (cGrid=0; cGrid<nGrids; cGrid++)
 	{
 		rp = CIndexedSet__GetROMAddressAndSize(&isGridSections, pThis->m_rpGridSectionsAddress, indices[cGrid], &size);
-		pGrids[cGrid]->m_pceGridSection = NULL;
+		pceGridSection = NULL;
 		CCartCache__RequestBlock(&pThis->m_Cache, pThis, (pfnCACHENOTIFY) CScene__DecompressGridSection, NULL,
-										 &pGrids[cGrid]->m_pceGridSection, rp, size, "Grid Section (mirror)");
-		if (!pGrids[cGrid]->m_pceGridSection)
+										 &pceGridSection, rp, size, "Grid Section (mirror)");
+		if (!pceGridSection)
 			continue;
-		CIndexedSet__ConstructFromRawData(&isGridSection, CCacheEntry__GetData(pGrids[cGrid]->m_pceGridSection), FALSE);
+		CIndexedSet__ConstructFromRawData(&isGridSection, CCacheEntry__GetData(pceGridSection), FALSE);
 		if (CIndexedSet__GetBlockCount(&isGridSection))
 		{
 			CUnindexedSet__ConstructFromRawData(&us, CIndexedSet__GetBlock(&isGridSection, 0), FALSE);
@@ -4681,12 +4685,13 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 				if (		!(pStat->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY) && pStat->m_Bounds.m_vMax.y > h + 4.0f
 						&&	CBoundsRect__IsOverlappingBounds(&rect, &pStat->m_Bounds) && CViewVolume__IsOverlappingBounds(&vol, &pStat->m_Bounds)
 						&&	CScene__IsActive(pThis, pStat) )
-					CGameStaticInstance__Draw(pStat, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+					CScene__DrawFarTransparentOne(pThis, ppDLP, (CInstanceHdr*) pStat);	/* cache neutral */
 			CUnindexedSet__Destruct(&us);
 		}
 		CIndexedSet__Destruct(&isGridSection);
 	}
 	CIndexedSet__Destruct(&isGridSections);
+	g_cartPeekOnly = FALSE;
 }
 #endif
 

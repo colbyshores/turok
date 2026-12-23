@@ -241,7 +241,7 @@ void turok_fx_stage_shadows(void)
                 d->d.fx[4][k] = (v[2] * iq - (k == 3 ? 0.8f : 0.0f)) * 35.0f;
             }
             d->d.fx[1][3] = 1.0f;
-            d->d.bit = FXS_BIT; d->d.first = s_fxl_ndraw == 1; d->d.sil = (uint8_t) (a + 1);
+            d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1);
             d->mp[14] += fxl_pull(q->grass, q->ctr[1]);
             m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
             d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);

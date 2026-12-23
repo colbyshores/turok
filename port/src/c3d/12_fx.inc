@@ -36,9 +36,14 @@ static uint32_t c3d_fx_water_shade(const C3dLitSet *lit, uint32_t flags, const T
     float c[3];
     int i, k;
     if ((flags & TGFX_MF_LIGHTING) && lit->n > 1) {
-        const float n0 = (float) v0->cn.nrm[0] * (1.0f / 127.0f);
-        const float n1 = (float) v0->cn.nrm[1] * (1.0f / 127.0f);
-        const float n2 = (float) v0->cn.nrm[2] * (1.0f / 127.0f);
+        int nr[3];
+        for (k = 0; k < 3; k++) {            /* a baked colour lit as a normal is clamped, as in the vertex program */
+            nr[k] = (flags & TGFX_MF_LITBAKED) ? v0->cn.rgba[k] : v0->cn.nrm[k];
+            if (nr[k] > 127) nr[k] = 127;
+        }
+        const float n0 = (float) nr[0] * (1.0f / 127.0f);
+        const float n1 = (float) nr[1] * (1.0f / 127.0f);
+        const float n2 = (float) nr[2] * (1.0f / 127.0f);
         int ndir = lit->n - 1;
         if (ndir > 4) ndir = 4;
         for (k = 0; k < 3; k++) c[k] = lit->amb[k];

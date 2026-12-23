@@ -132,6 +132,7 @@ void tgfx_mirror_on(const float clip[4])
     glEnable(GL_CLIP_DISTANCE0);
     s_mirror_on = 1;
 }
+int tgfx_mirror_available(void) { return 1; }
 void tgfx_mirror_off(void)
 {
     glDisable(GL_CLIP_DISTANCE0);

@@ -183,9 +183,16 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
      * one footprint (two meshes): one reflection per footprint, or the blend would lay it on twice. */
     for (i = 0; i < 4; i++) ft[i] = turok_fx_f2i(b[i]);
     for (k = 0; k < G->nsec; k++) {
-        const int32_t *o = G->sec[k].foot;
+        FxwSec *old = &G->sec[k];
+        const int32_t *o = old->foot;
         if (o[0] - ft[0] < 3 && ft[0] - o[0] < 3 && o[1] - ft[1] < 3 && ft[1] - o[1] < 3
-            && o[2] - ft[2] < 3 && ft[2] - o[2] < 3 && o[3] - ft[3] < 3 && ft[3] - o[3] < 3) return 1;
+            && o[2] - ft[2] < 3 && ft[2] - o[2] < 3 && o[3] - ft[3] < 3 && ft[3] - o[3] < 3) {
+            if (tgfx_mesh_hash(old->mesh) != old->hash) {   /* its mesh died with a level reset: this is the reloaded one */
+                old->mesh = m; old->hash = tgfx_mesh_hash(m);
+                G->dirty[0] = G->dirty[1] = 1;
+            }
+            return 1;
+        }
     }
     if (G->nsec >= FXW_SEC_MAX) return 1;
     S = &G->sec[G->nsec++];
@@ -360,7 +367,7 @@ int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
     float best = 0.0f;
     int g, i;
     s_fxw_mirror_pool = -1;
-    if (g_cfg_fx_water < 2) return 0;
+    if (g_cfg_fx_water < 2 || !tgfx_mirror_available()) return 0;
     turok_fx_view_now();
     for (g = 0; g < s_fxw_ngroup; g++) {
         const FxwGroup *G = &s_fxw_group[g];
@@ -464,9 +471,11 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         if (G->seen != s_fxw_frame + 1) continue;
         if ((G->dirty[fine] || G->mesh[fine] == TGFX_NULL) && !built) {   /* one build a frame (cold) */
             TGfxMesh nm = fxw_group_build(G, fine);
-            built = 1;
-            fxw_retire(G->mesh[fine]);
-            G->mesh[fine] = nm; G->dirty[fine] = 0;
+            if (nm != TGFX_NULL) {                      /* else its sections are not there yet: the next frame asks again */
+                built = 1;
+                fxw_retire(G->mesh[fine]);
+                G->mesh[fine] = nm; G->dirty[fine] = 0;
+            }
         }
         nf = fine && G->mesh[1] != TGFX_NULL;           /* the fine grid not built yet: coarse, no warp, this frame */
         if (G->mesh[nf] == TGFX_NULL) continue;

@@ -28,7 +28,7 @@ PROG = r"""
 #include "turok_fx.h"
 #define TENV 0
 TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 2, g_cfg_fx_lights = 1, g_cfg_fx_grass = 0;
-static const void *s_cur_owner; static int s_fxl_nlight;
+static const void *s_cur_owner; static int s_fxl_nlight, s_fxl_closed;
 static uint8_t tex[2][32 * 32 * 4]; static int ntex;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; memcpy(tex[ntex], t, (size_t) w * h * 4); return ++ntex; }
 static float bmn[3] = { -50, -20, -30 }, bmx[3] = { 70, 40, 90 };
@@ -59,7 +59,7 @@ int main(void) {
     h = row(d->fx[4], o) * 0.028571429f + 0.8f;
     if (fabsf(row(d->fx[2], o) - (i == 0 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f || fabsf(row(d->fx[3], o) - (i == 2 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f || fabsf(h - (i == 1 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f) good = 0; }
   ok(good, "a turned, scaled, moved piece: the light in the textures' middle, its reach on their edges");
-  ok(d->bit == 2 && d->first == 1, "stencil bit 1 for the first light, the frame's first piece marked");
+  { s_fxl_draw[0].idx1 = 7; turok_fx_light_replay(7); int a = g_turok_fx_light_cur && g_turok_fx_light_cur->first == 1; s_fxl_cursor = 0; turok_fx_light_replay(7); ok(d->bit == 2 && a && !g_turok_fx_light_cur->first, "stencil bit 1 for the first light, the first piece replayed clears the stencil"); s_fxl_cursor = 0; }
   s_fxl_ndraw = 0; s_fxl_light[0].pos[0] = 3000; turok_fx_light_collect(5, &m, mp, mv); ok(s_fxl_ndraw == 0, "a piece out of reach is not lit");
   s_fxl_light[0].pos[0] = 1100;
   m.key.flags = TGFX_MF_LIGHTING; turok_fx_light_collect(5, &m, mp, mv); m.key.flags = 0;

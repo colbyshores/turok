@@ -690,7 +690,7 @@ static C3D_Tex sMirTex;
 static C3D_RenderTarget *sMirTarget;
 static int   sMirState;            // 0 = not made yet, 1 = ready, -1 = the allocation failed (the sky plane alone)
 static int   sMirFrom, sMirTo;     // the frame's mirrored cmds; empty when from == to
-static bool  sMirRecording;
+static bool  sMirRecording, sMirRecorded;   // between _on and _off; the frame asked for an image (it may hold no draw)
 static float sMirClip[4];
 static bool  sMirFrameOk;          // the frame's image is drawn
 
@@ -711,9 +711,10 @@ static bool mirrorReady(void) {
 extern "C" void tgfx_mirror_on(const float clip[4]) {
     memcpy(sMirClip, clip, sizeof sMirClip);
     sMirFrom = sMirTo = sCmdCount;
-    sMirRecording = true;
+    sMirRecording = sMirRecorded = true;
 }
 extern "C" void tgfx_mirror_off(void) { if (sMirRecording) sMirTo = sCmdCount; sMirRecording = false; }
+extern "C" int tgfx_mirror_available(void) { return sMirState >= 0; }
 extern "C" const void *gfx_citro3d_mirror_tex(void) { return sMirFrameOk ? (const void *)&sMirTex : NULL; }
 
 // One native draw with a target, a viewport and a scissor the caller has set.
@@ -727,7 +728,7 @@ static void replayNative(const DrawCmd *cmd, const C3D_Mtx *tf) {
 
 static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
     sMirFrameOk = false;
-    if (sMirTo <= sMirFrom || g_cfg_renderstub || !mirrorReady()) return;
+    if (!sMirRecorded || g_cfg_renderstub || !mirrorReady()) return;   // no draw in it: an empty image, the sky shows
     C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, 0x000000FF, TGFX3DS_DEPTH_CLEAR_WORD);
     C3D_FrameDrawOn(sMirTarget);
     bindCompatProgram();
@@ -1449,7 +1450,7 @@ static void gfx_citro3d_start_frame(void) {
     sBottomRecording = 0;   // the bottom queue starts empty and closed every frame
     sBottomCount = 0;
     sMirFrom = sMirTo = 0;
-    sMirRecording = false;
+    sMirRecording = sMirRecorded = false;
     sRayRecorded = false;
     sRayVerts = 0;
     sSilFirst = sSilEnd = 0;

@@ -23,7 +23,8 @@ static void turok_fx_water_replay(uint32_t idx1);
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
 static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
 static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);   /* 09_fxgrass.inc */
-static int  s_fxl_nlight;   /* 09_fxlight.inc: the flames that light the world this frame */
+static int  s_fxl_nlight;   /* 09_fxlight.inc: the flames that light the world this frame ... */
+static int  s_fxl_closed;   /* ... and their pieces are staged: what the world draws now comes too late */
 static void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
 static void turok_fx_light_replay(uint32_t idx1);
 static int  s_fxs_cur = -1, s_fxs_nzone;   /* 09_fxshadow.inc: the enemy being drawn, last frame's shadows */
@@ -124,7 +125,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
         if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
-        if (s_fxl_nlight) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+        if (s_fxl_nlight && !s_fxl_closed) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     }
 staged:
@@ -244,10 +245,12 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
     turok_native_sc_mark(d, &s_frame_state);
+    if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
     if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
-    if (s_fxl_nlight) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+    if (s_fxl_nlight && !s_fxl_closed) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+staged:
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */

@@ -99,6 +99,7 @@ static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static float s_scene_copy_x[2]; static int s_scene_copy_n, s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_scene_copy_n++; s_copies++; s_scene_copy_x[0] = x0; s_scene_copy_x[1] = x1; return ++s_native_count; }
 #define TGFX_STAGE_MIRROR_ON 5
+int tgfx_mirror_available(void) { return 1; }
 #define TGFX_STAGE_MIRROR_OFF 6
 static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static int s_ops[8];
 static uint32_t turok_native_stage_op(int kind) { s_ops[kind]++; return ++s_native_count; }
@@ -246,6 +247,11 @@ int main(void) {
   g_cfg_fx_warp_r = 100;
   g_cfg_fx_water_warp = 2; turok_fx_sanitize();
   ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
+  /* ---- a level reset: the section meshes die and come back under other handles ---- */
+  g_cfg_fx_water = 2; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
+  { int g, k, n = 0; for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) { s_fxw_group[g].sec[k].mesh = 55; s_fxw_group[g].dirty[0] = s_fxw_group[g].dirty[1] = 0; }
+    s_tess_tris = 0; frame(1, x1, z1, NULL); for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) n += s_fxw_group[g].sec[k].mesh == 1;
+    turok_fx_stage_overlays(); ok(n >= 1 && s_tess_tris > 0, "after a level reset a section takes its new mesh and the grid is built again"); turok_fx_end_frame(); reset(); }
   /* ---- the toggles off: everything released (through the two-frame retire list) ---- */
   g_cfg_fx_water = 0; g_cfg_fx_water_warp = 0; turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
   ok(s_fxw_ngroup == 0 && s_fxw_nretire == 0 && s_mesh_live == 0, "both toggles off: the group meshes are released");

@@ -117,7 +117,7 @@ typedef struct {
     float   fx[8][4];
     uint8_t bit;              /* the light's stencil bit: a pixel two overlapping pieces cover is lit once by it (bit 0
                                * of the stencil is the PICA sun probe's) */
-    uint8_t first;            /* the frame's first lit piece (GL clears its stencil there; the PICA's is cleared with the depth) */
+    uint8_t first;            /* the frame's first replayed piece (GL clears its stencil there; the PICA's is cleared with the depth) */
     uint8_t sil;              /* 0 = a light; else a shadow (seam 10): the disc is the outline image sil - 1 */
 } TurokFxLightDraw;
 extern const TurokFxLightDraw *g_turok_fx_light_cur;
@@ -178,6 +178,7 @@ int  turok_fx_mirror_begin(const float ur[3], float *h, float rect[4]);
 void turok_fx_mirror_end(void);
 void tgfx_mirror_on(const float clip[4]);
 void tgfx_mirror_off(void);
+int  tgfx_mirror_available(void);         /* 0 = the backend has no memory for the image: every pool shows the sky */
 typedef struct {
     const TurokFxWaterDraw *w;  /* the water draw's object->world rows and world projection */
     float plane[3];             /* water y, ripple amplitude (a shift of amplitude * render width / w pixels), ripple phase (periods) */

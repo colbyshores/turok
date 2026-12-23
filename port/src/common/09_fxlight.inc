@@ -9,7 +9,8 @@
 
 #define FXL_LIGHTS     3
 #define FXL_TRACK      12           /* flames followed from frame to frame */
-#define FXL_DRAWS      96           /* the lights' and the shadows' (09_fxshadow.inc) */
+#define FXL_DRAWS      96           /* the lights' and the shadows' (09_fxshadow.inc) ... */
+#define FXL_LIT        48           /* ... of which the lights take no more than these */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
@@ -32,7 +33,7 @@ typedef struct { float pos[3], reach, col[3]; } FxlLight;
 static FxlLight s_fxl_light[FXL_LIGHTS];         /* this frame's lights, from the last frame's flames */
 typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
 static FxlDraw  s_fxl_draw[FXL_DRAWS];
-static int      s_fxl_ndraw, s_fxl_cursor;
+static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_replayed;
 static unsigned s_fxl_stat_draws, s_fxl_stat_full;
 static TGfxTex  s_fxl_tex[2];                    /* the falloff over the ground plan, and over the height */
 const TurokFxLightDraw *g_turok_fx_light_cur;
@@ -116,13 +117,13 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
             if (TURFX_LT(0.0f, o)) d2 += o * o;
         }
         if (!TURFX_LT(d2, L->reach * L->reach)) continue;
-        if (s_fxl_ndraw >= FXL_DRAWS) { s_fxl_stat_full++; return; }
+        if (s_fxl_ndraw >= FXL_LIT) { s_fxl_stat_full++; return; }
         d = &s_fxl_draw[s_fxl_ndraw++];
         d->mesh = floor_ != TGFX_NULL ? floor_ : m; d->light = (uint8_t) l;
         d->cull = mat->key.flags & TGFX_MF_CULL_BACK;
         memcpy(d->mp, mp, sizeof d->mp);
         memset(&d->d, 0, sizeof d->d);
-        d->d.bit = (uint8_t) (2 << l); d->d.first = s_fxl_ndraw == 1;
+        d->d.bit = (uint8_t) (2 << l); d->idx1 = 0;
         /* object space -> the light's box, 0..1 across: x and z on the disc, y on the strip. The rows are the grass
          * program's (turok_fx.h): its height ramp is 0.8 + h / 35, undone here. */
         for (k = 0; k < 3; k++) {
@@ -144,6 +145,7 @@ void turok_fx_stage_lights(void)
     TGfxMaterial m;
     TGfxDrawState st;
     int i, k;
+    s_fxl_closed = 1;
     if (!s_fxl_ndraw || !fxl_textures()) { s_fxl_ndraw = 0; return; }
     memset(&m, 0, sizeof m);
     m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
@@ -227,10 +229,15 @@ static __attribute__((noinline)) void turok_fx_light_update(void)
 static __attribute__((noinline)) void turok_fx_light_replay(uint32_t idx1)
 {
     while (s_fxl_cursor < s_fxl_ndraw && s_fxl_draw[s_fxl_cursor].idx1 != idx1) s_fxl_cursor++;
-    g_turok_fx_light_cur = s_fxl_cursor < s_fxl_ndraw ? &s_fxl_draw[s_fxl_cursor].d : NULL;
+    g_turok_fx_light_cur = NULL;
+    if (s_fxl_cursor < s_fxl_ndraw) {
+        s_fxl_draw[s_fxl_cursor].d.first = !s_fxl_replayed;
+        s_fxl_replayed = 1;
+        g_turok_fx_light_cur = &s_fxl_draw[s_fxl_cursor].d;
+    }
 }
 static void turok_fx_light_end_frame(void)
 {
-    s_fxl_ndraw = 0; s_fxl_cursor = 0; g_turok_fx_light_cur = NULL;
+    s_fxl_ndraw = 0; s_fxl_cursor = 0; s_fxl_replayed = 0; s_fxl_closed = 0; g_turok_fx_light_cur = NULL;
     if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_fxl_nlight) { s_fxl_nlight = 0; memset(s_fxl_flame, 0, sizeof s_fxl_flame); }
 }

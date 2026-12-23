@@ -29,7 +29,7 @@ PROG = r"""
 #define TGFX_STAGE_SIL_ON 9
 #define TGFX_STAGE_SIL_OFF 10
 TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
-static const void *s_cur_owner; static int s_fxl_nlight; static int s_fxs_cur = -1, s_fxs_nzone;
+static const void *s_cur_owner; static int s_fxl_nlight, s_fxl_closed; static int s_fxs_cur = -1, s_fxs_nzone;
 static uint8_t strip[32 * 8 * 4]; TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; if (w * h == 256) memcpy(strip, t, sizeof strip); return 1; }
 static float bmn[8][3], bmx[8][3];
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
@@ -81,7 +81,7 @@ int main(void) {
     q = row(d->fx[4], (float[3]) { at[0], 0, at[2] }) * 0.028571429f + 0.8f;
     ok(q > 0.06f && q < 0.2f && strip[(int) (q * 32) * 4] > 60, "at his feet the shadow has begun");
     ok(strip[0] == 0 && strip[10 * 4] == 255 && strip[31 * 4] == 0 && strip[24 * 4] < 140, "the strip: nothing before him, full behind, fading out at its length");
-    ok(d->sil == 1 && d->bit == FXS_BIT && d->first == 1, "the outline image, the shadows' stencil bit"); }
+    ok(d->sil == 1 && d->bit == FXS_BIT, "the outline image, the shadows' stencil bit"); }
   done();
   for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, 1); turok_fx_shadow_end(); } done();
   { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, 1), kz = turok_fx_shadow_begin(z, 1); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
