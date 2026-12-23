@@ -220,4 +220,5 @@ def main():
     print(f'{path}: {len(packed)} looks, {size / 1024:.0f} KB;', ', '.join(f'{n} {len(p[1]) / 1024:.0f} KB' for n, p in zip(names, packed)))
 
 
-main()
+if __name__ == "__main__":
+    main()
