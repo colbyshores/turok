@@ -290,6 +290,7 @@ class Creature(Look):
     KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
     closeups = ()
     loose = ()
+    spikes = False                   # long thin points, finer than the grid: the whole skin gets the sheets' thickness
 
     def __init__(self, obj, model=0, textures=(0,), keep=(), gear=(), boss=False, lift=None, head=None, **over):
         """keep: nodes left as they are; gear: texture sets that are weapons or machinery, not the animal."""
@@ -330,7 +331,7 @@ class Creature(Look):
         return 170.0 / float(np.linalg.norm(np.ptp(points, 0)))
 
     def sheets(self, actor, node, sections):
-        return [i for i, s in enumerate(sections) if self.is_body(node, s) and (self.flat(s) or s.texset == NO_TEXTURE)]
+        return [i for i, s in enumerate(sections) if self.is_body(node, s) and (self.spikes or self.flat(s) or s.texset == NO_TEXTURE)]
 
     def density(self, v, share, label, pose):
         d = np.clip(0.25 + 1.1 * share, 0, 1)
@@ -363,6 +364,8 @@ class Cyborg(Human):
         return (H.TORSO, H.ROOT) if group == 0 else (H.HEAD,) if group == 1 else (H.LUPLEG, H.ROOT)
 
 
+SPIKY = {'pc': (12000, None), 'close': (1300, None), 'mid': (680, 'close')}
+
 LOOKS = {
     # base model, a style that wears it, face, the styles with their own body colours, head pictures
     'soldier': Human(4, 4, 'man', (4, 6), 12),
@@ -385,8 +388,8 @@ LOOKS = {
     'beetle': Creature(468, loose=(1, 2), head=range(3, 21)),
     'dragonfly': Creature(469, head=range(5, 23)),
     'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
-    'dimetrodon': Creature(467, 0, (0,)),
-    'dimetrodon_mech': Creature(467, 1, (1,)),
+    'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
+    'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
     'deer': Creature(471),
     'boar': Creature(473),
     'monkey': Creature(472),
@@ -402,5 +405,5 @@ LOOKS = {
     'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
     'trex': Creature(491, 0, (0, 1), boss=True, regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
                      + [(n, 2) for n in (9, 10, 11, 12, 13, 19, 20, 21, 22, 23)] + [(8, 3), (18, 3)] + [(n, 4) for n in (6, 7, 16, 17)])),
-    'mantis': Creature(480, boss=True),
+    'mantis': Creature(480, boss=True, levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1350, 'close')}),
 }

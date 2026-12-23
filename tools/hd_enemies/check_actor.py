@@ -166,7 +166,8 @@ def checks(model, actor, look):
         hi = 2 * hi if model.level != 'pc' else hi
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
-                                 flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.01, missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
+                                 flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.015,       # bubbles inside the weld are a hundredth
+                                 missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
                                  web=r['longest_stretch'] > 0.2).items() if bad]
     r['fail'] = fail
     return r
