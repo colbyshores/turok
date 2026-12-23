@@ -158,9 +158,9 @@ static void options_hdtex_toggle(void)
 	if (turokHdInstalled())
 		turokHdSetEnabled(!turokHdEnabled());
 }
-static char	text_models_old[] = {"original enemies"};	// enemy_models 0 (default), or no pack
-static char	text_models_new[] = {"new enemies"};		// enemy_models 1: the model pack's (port/include/turok_models.h)
-/* As the texture row: without enemy_models.pak it names the original set and does nothing. */
+static char	text_models_old[] = {"original models"};	// new_models 0 (default), or no pack
+static char	text_models_new[] = {"new models"};		// new_models 1: the model pack's (port/include/turok_models.h)
+/* As the texture row: without new_models.pak it names the original set and does nothing. */
 static char *options_models_label(void)
 {
 	extern int turokModelsEnabled(void);
@@ -235,7 +235,7 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_BOTLIGHT	(2)
 #define DISPLAY_ROW_FPSCAP		(3)
 #define DISPLAY_ROW_HDTEX		(4)
-#define DISPLAY_ROW_MODELS		(5)		/* original / new enemies */
+#define DISPLAY_ROW_MODELS		(5)		/* original / new models */
 #define DISPLAY_ROW_PERF		(6)		/* frame stats off / on / log */
 #define DISPLAY_ROW_EFFECTS		(7)		/* -> the EFFECTS submenu (graphics effects) */
 #define DISPLAY_ROW_BACK		(8)
@@ -434,7 +434,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
 	OPTIONSMENU_SPACING, text_fpscap_off,		// 30 fps cap toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
-	OPTIONSMENU_SPACING, text_models_old,		// original / new enemies; String reassigned each Draw
+	OPTIONSMENU_SPACING, text_models_old,		// original / new models; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_perf_off,		// frame stats off / on / log; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_effects,			// -> the EFFECTS submenu (graphics effects)
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
@@ -799,7 +799,7 @@ INT32 COptions__Update(COptions *pThis)
 			options_hdtex_toggle() ;
 			ReturnValue = -1 ;
 		}
-		else if (ReturnValue == OPTIONS_MODELS)		/* activate toggles the enemy models (applies at the next draw) */
+		else if (ReturnValue == OPTIONS_MODELS)		/* activate toggles the new models (applies at the next draw) */
 		{
 			options_models_toggle() ;
 			ReturnValue = -1 ;

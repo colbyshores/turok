@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Pack built looks into enemy_models.pak (port/include/turok_models.h).
+"""Pack built looks into new_models.pak (port/include/turok_models.h).
 
 usage: pack_models.py <pc|3ds> <out.pak> <look> [look ...]      (build_actor.py and looks.py made them)
-PC: both levels are `pc`. 3DS: `close` and `mid`, which share the close level's textures. Textures are ETC1 with mips (tex3ds), cached."""
+PC: both levels are `pc`. 3DS: `close` and `mid`, which share the close level's textures (only `close` for the player). Textures are ETC1 with mips (tex3ds), cached."""
 import hashlib, json, os, struct, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -69,6 +69,7 @@ def etc1(path, top=1024):
 def pack_look(name, levels):
     import looks
     look = looks.LOOKS[name]
+    levels = [l if l in look.levels else levels[0] for l in levels]        # the player has no mid level
     d = f'{DATA}/build/{name}'
     actor = rom_actor.Actor(f'{DATA}/rom/obj_{look.object:04d}.bin')
     nn = len(actor.nodes)

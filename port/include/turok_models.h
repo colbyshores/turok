@@ -1,4 +1,4 @@
-/* turok_models.h -- the optional enemy model pack (enemy_models.pak, tools/hd_enemies/pack_models.py).
+/* turok_models.h -- the optional pack of new models (new_models.pak, tools/hd_enemies/pack_models.py).
  *
  * One file of looks. A look is one skinned body for one choice of an object's parts (the human has several), at two levels of
  * detail, with a texture per colour variant. actskin.c draws it in place of the original sections it names; everything the pack
@@ -49,6 +49,7 @@ void          turokModelsInit(void);            /* once, after the config and th
 int           turokModelsInstalled(void);
 int           turokModelsEnabled(void);         /* the player's option, with a pack to serve it */
 void          turokModelsSetEnabled(int on);
+int           turokModelNames(int object);      /* is there a look of this object at all */
 int           turokModelFind(int object, const uint8_t *part, int nnodes);   /* a look, or -1 */
 unsigned      turokModelBody(const TModel *m, int node, int part);          /* the sections of that part the look replaces */
 const TModel *turokModelGet(int look);          /* NULL = being read, or unreadable */

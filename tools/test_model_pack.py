@@ -13,7 +13,7 @@ DRIVER = r'''
 #include <string.h>
 #include <unistd.h>
 #include "turok_models.h"
-int g_cfg_enemy_models = 1;
+int g_cfg_new_models = 1;
 static unsigned s_frame = 1;
 static const char *s_path;
 unsigned tgfx_native_frame_no(void) { return s_frame; }

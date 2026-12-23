@@ -1,4 +1,4 @@
-"""Sheets and checks of a built model against the original. blender.sh check_actor.py <look> [levels, default pc,close,mid]
+"""Sheets and checks of a built model against the original. blender.sh check_actor.py <look> [levels, default all it has]
 Writes sheets/<look>/: turn.png (four sides, bind pose), poses_<level>.png (through the animations), extreme_<level>.png (the
 deepest bends found over every frame), closeup.png; and prints and saves the checks (check.json)."""
 import json, os, sys
@@ -168,7 +168,7 @@ def checks(model, actor, look):
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < look.least_blend, open_edges=r['open_edges'] > 0,
                                  flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.015,       # bubbles inside the weld are a hundredth
-                                 missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
+                                 missing_part=far > look.deepest, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
                                  web=r['longest_stretch'] > 0.2).items() if bad]
     r['fail'] = fail
     return r
@@ -176,8 +176,8 @@ def checks(model, actor, look):
 
 def main():
     name = B.args()[0]
-    levels = (B.args() + ['pc,close,mid'])[1].split(',')
     look = looks.LOOKS[name]
+    levels = (B.args() + [','.join(look.levels)])[1].split(',')
     actor = rom_actor.Actor(f'{B.DATA}/rom/obj_{look.object:04d}.bin')
     out = f'{B.DATA}/sheets/{name}'
     os.makedirs(out, exist_ok=True)

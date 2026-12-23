@@ -5,7 +5,7 @@ usage: skin_ab.py <turok binary> <out dir> [--warps 2000,4002,...] [--frames N] 
 Every warp runs twice from the same state (TICK_FPS 0: one logic step a frame), with actor_skin 0 and 1, and every frame is
 captured. A warp whose two arms stage the same number of draws in every frame showed no actor and proves nothing: it is listed
 as empty. FAIL: a frame with more than MAX_BAD pixels off by more than 16 levels. The worst frame of each warp is kept.
-With --models <enemy_models.pak> the arms are the original models and the pack's, both skinned: nothing can fail, and the frame
+With --models <new_models.pak> the arms are the original models and the pack's, both skinned: nothing can fail, and the frame
 kept is the one the new models change most (where to look)."""
 import argparse, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -22,7 +22,7 @@ def run(binary, warp, frames, skin, fake, pack):
     open(f'{d}/turok.cfg', 'w').write('hdtex 0\n' + (f'enemy_models {skin}\n' if pack else ''))
     open(f'{d}/turok.dev.cfg', 'w').write(f'actor_skin {1 if pack else skin}\n')
     if pack:                                # the game looks beside its binary and in the working directory
-        os.symlink(os.path.abspath(pack), f'{d}/enemy_models.pak')
+        os.symlink(os.path.abspath(pack), f'{d}/new_models.pak')
     env = {k: v for k, v in os.environ.items() if k != 'DISPLAY'}
     env.update(TUROK_CFG=f'{d}/turok.cfg', TUROK_ROM=f'{ROOT}/baserom.us.v12.z64', TUROK_CARTDATA=f'{ROOT}/src/PR/cartdata.dat',
                TUROK_WIN_W=SIZE[0], TUROK_WIN_H=SIZE[1], TUROK_FPS='0', TUROK_TICK_FPS='0', TUROK_WARP=str(warp),

@@ -2,6 +2,7 @@
 import math
 import numpy as np
 import human as H
+import tubes
 import weld
 from rom_actor import FLAT, INTERSECT, MASK, NO_TEXTURE, REFLECT, SELF_ILLUM, SHADE_ALPHA, TRANSPARENT, TWO_SIDED, quat_matrix
 
@@ -108,6 +109,8 @@ class Look:
     bulge = 1.0                      # how far a face rounds toward its shading: a limb of eight triangles would swell like a bag
     replaced, groups = (), 1
     least_blend = 0.25               # the check: the share of vertices that must follow two bones
+    deepest = 0.04                   # the check: how far a part of the original may lie from the new surface, of the body's size
+    apart = ()                       # nodes that are a skin of their own (layer): a tongue in a mouth
     rider = ()                       # nodes of a second being on the first's back: never welded to it, he falls off
     regions = None                   # node -> damage region (1..31) of a boss whose skins are clean and damaged
     metal = None                     # the group that keeps the original's reflection map
@@ -120,6 +123,26 @@ class Look:
 
     def sheets(self, actor, node, sections):
         return ()
+
+    fill_black = False
+
+    def paintable(self, shell):
+        """Which triangles of an original part may lend their paint."""
+        return np.ones(len(shell.tri), bool)
+
+    relief = 0                       # how far the painted light and shadow lift and sink the surface
+    relief_steps = (6, 160)
+
+    def relief_mask(self, v, label, pose):
+        return 1.0
+
+    def layer(self, node, s):
+        """Sections of different layers are separate skins, one inside the other: a loincloth over trousers is not grown onto them."""
+        return int(node in self.apart)
+
+    def modelled(self, actor, grid, pose, shells):
+        """A body scripted instead of welded: (distance field, [(node, slices, values)]), or None."""
+        return None
 
     def extra_fields(self, grid, pose):
         return []
@@ -376,9 +399,200 @@ class Cyborg(Human):
         return (H.TORSO, H.ROOT) if group == 0 else (H.HEAD,) if group == 1 else (H.LUPLEG, H.ROOT)
 
 
+class Turok(Creature):
+    """The player himself, as the cinematics show him. The loincloth and the braids are skins of their own (they swing over the
+    trousers and the chest); armband, ear plates and feathers stay the original's. A look for each pair of hands he shows."""
+    LHAND, RHAND, UPARM = 17, 21, 15
+    BRAIDS, TUFTS = range(29, 39), (29, 34)           # the hair behind the ear plates is thin and stays theirs
+    CLOTH = {384, 385}
+    HANDS = {393, 394}
+    relief, sheet_thickness, step = 0.4, 0.5, 0.32
+    closeups = ((23, 46, (0, 0, 8), 0.6, range(22, 39)), (23, 46, (0, 0, 8), 2.2, range(22, 39)), (23, 46, (0, 0, 8), 4.6, range(22, 39)),
+                (17, 40, (0, 0, 0), 0.5, (16, 17)), (21, 40, (0, 0, 0), 2.0, (20, 21)), (15, 44, (0, 0, 0), 4.0, (14, 15, 16)))
+
+    def __init__(self, left=0, right=0):
+        """left, right: the model index of each hand (CGameObjectInstance__GetTurokModelIndex)."""
+        super().__init__(482, boss=True, head=(23,), gear=(404, 405, 406), texture_size={'pc': (1024, 1024), 'close': (512, 128)})
+        self.levels = {'pc': (20000, None), 'close': (2400, None)}
+        self.hands = {self.LHAND: left, self.RHAND: right}
+        self.model_of = lambda n: self.hands.get(n, 0)
+
+    def work_scale(self, points):
+        self.size = super().work_scale(points)
+        return self.size
+
+    def bind(self, actor):
+        self.actor = actor
+        return super().bind(actor)
+
+    def part(self, actor, node):
+        return actor.part(node, self.model_of(node))
+
+    def is_body(self, node, s):
+        """What a hand holds is not the hand."""
+        return super().is_body(node, s) and node not in self.TUFTS and (node not in self.hands or s.texset in self.HANDS)
+
+    def any_part(self, part):
+        """The empty right hand and the one that holds a key are the same hand."""
+        part = list(part)
+        if not self.hands[self.RHAND]:
+            part[self.RHAND] = 0xFF
+        return part
+
+    def sheets(self, actor, node, sections):
+        return () if node in self.BRAIDS else super().sheets(actor, node, sections)
+
+    def layer(self, node, s):
+        return 1 if s.texset in self.CLOTH else 2 if node in self.BRAIDS else 0
+
+    def extra_fields(self, grid, pose):
+        """The arm under the armband, which the original leaves out: a little thinner than the band."""
+        band = np.concatenate([s.pos for s in self.part(self.actor, self.UPARM) if s.flags & REFLECT]).astype(float)
+        at = lambda p, m: self.size * p @ m[:3, :3] + m[3, :3]
+        a, b = pose[self.UPARM][3, :3], pose[self.UPARM + 1][3, :3]
+        way = weld.unit(b - a)
+        p = at(band, pose[self.UPARM]) - a
+        t = p @ way
+        r = np.linalg.norm(p - t[:, None] * way, axis=1)
+        mid = (p - t[:, None] * way).mean(0)
+        r = 0.86 * np.linalg.norm(p - t[:, None] * way - mid, axis=1).min()
+        ends = a + mid + way * (t.min() - 1), a + mid + way * (t.max() + 1)
+        lo, hi = grid.box(np.minimum(*ends) - r, np.maximum(*ends) + r, 3.0)
+        return [(self.UPARM, tuple(slice(i, j) for i, j in zip(lo, hi)), capsule(grid.points(lo, hi), *ends, r, r).reshape(tuple(hi - lo)))]
+
+    def relief_mask(self, v, label, pose):
+        return np.where(np.isin(label, (22, 23)), 0.35, 1.0)
+
+    def density(self, v, share, label, pose):
+        d = np.clip(0.25 + 1.1 * share, 0, 1)
+        d[label == 23] = 0.9
+        d[np.isin(label, (self.LHAND, self.RHAND))] = 0.6
+        d[np.isin(label, list(self.BRAIDS))] = 0.15
+        return d
+
+    def grain(self, p, n, colour):
+        return 0.03 * noise3(p, 0.9) + 0.015 * noise3(p, 0.35, 1)
+
+
+class Hand(Look):
+    """Turok's own hand on a weapon, as he sees it (build_hand.py): one open shell, seen from his eyes only. The weapon stays."""
+    levels = {'pc': (10000, None), 'close': (700, None)}
+    relief_steps = (25, 400)
+
+    def __init__(self, obj, texset, relief=1.0, sleeve=True):
+        self.object, self.texset, self.relief, self.sleeve = obj, texset, relief, sleeve      # sleeve: it has a forearm to draw longer
+        self.model_of = lambda n: 0
+        self.skins = {'body0': lambda n: 0}
+
+    def part(self, actor, node):
+        return actor.part(node, 0)
+
+    def is_body(self, node, s):
+        return s.texset == self.texset
+
+    def bind(self, actor):
+        return actor.pose(actor.anims[0], 0, True)
+
+
+class Modelled(Creature):
+    """An animal scripted from the original's cross-sections (tubes.py). spine: nodes in a row that are one tube (body and head).
+    solids: node -> [(texture set or None = all, Tube settings)]; `split` makes a tube of each loose piece, such as two tusks;
+    `cone` is a tusk round the pyramid on either side; `blade` is a closed sheet of that thickness round the original's flat triangles instead of a tube: a wing, a fin, an ear.
+    Nodes not named are one tube each, with a ball in the joint they hang on."""
+    spine, spine_tube = (), dict(axis='y', trim=0.0)
+    solids = {}
+    feet = ()                        # nodes that end in a hoof: cut off flat, not round
+    cards = ()                       # texture sets that stay the original's masked cards
+    hard = ()                        # texture sets of tusks and horns: a skin of their own, stuck into the body's
+    least_blend, deepest = 0.15, 0.06                                   # half of a thigh lies inside the body
+    even = True
+    fillet, blur, keep_points, step = 2.2, 0.6, True, 0.5
+    texture_size = {'pc': (1024, 1024), 'close': (256, 128)}
+
+    def is_body(self, node, s):
+        return len(s.tris) > 0 and s.texset not in self.cards
+
+    def layer(self, node, s):
+        return int(s.texset in self.hard)
+
+    stoppers = False                 # its segments are closed with faces across y that no eye should see: not paint either
+    fill_black = True                # the black round the painted animal in its N64 image is not paint
+
+    def paintable(self, shell):
+        """The triangles with a picture on them: some hold one texel pulled into stripes."""
+        a, b = shell.uv, shell.tri
+        p, q = a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]
+        area = np.abs(p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]) / np.maximum(np.linalg.norm(np.cross(b[:, 1] - b[:, 0], b[:, 2] - b[:, 0]), axis=1), 1e-9)
+        ok = area > 0.15 * np.median(area)
+        if self.stoppers:
+            ok &= np.abs(np.cross(b[:, 1] - b[:, 0], b[:, 2] - b[:, 0])[:, 1]) < 0.6 * np.linalg.norm(np.cross(b[:, 1] - b[:, 0], b[:, 2] - b[:, 0]), axis=1)
+        return ok if ok.any() else ~ok
+
+    def modelled(self, actor, grid, pose, shells):
+        out, fields = np.full(grid.shape, 1e3, np.float32), []
+        pivot = lambda n: pose[n][3, :3]
+        tri = {s.node: s.tri for s in shells}
+        texset = {s.node: np.array([x.texset for x in self.part(actor, s.node)])[s.sect] for s in shells}
+        tube_of = {}
+
+        def add(piece, distance, labels):
+            lo, hi = grid.box(piece.reshape(-1, 3).min(0), piece.reshape(-1, 3).max(0), 8.0)
+            at = tuple(slice(i, j) for i, j in zip(lo, hi))
+            q = grid.points(lo, hi)
+            d = distance(q)
+            out[at] = weld.smooth_min(out[at], d.reshape(tuple(hi - lo)).astype(np.float32), self.fillet)
+            for node, away in labels(q):
+                fields.append((node, at, np.maximum(d, away).reshape(tuple(hi - lo)).astype(np.float32)))
+
+        spine = self.spine if set(self.spine) <= set(tri) and not shells[0].layer else ()
+        if spine:
+            own = {n: tri[n] if n not in self.solids else tri[n][texset[n] == self.solids[n][0][0]] for n in spine}
+            whole = np.concatenate(list(own.values()))
+            t = tubes.Tube(whole, **self.spine_tube)
+            row = sorted(spine, key=lambda n: own[n].reshape(-1, 3).mean(0) @ t.axis)
+            cut = [pivot(b if actor.parent[b] == a else a) @ t.axis for a, b in zip(row, row[1:])]
+            add(whole, t.distance, lambda q: [(n, np.maximum(lo - q @ t.axis, q @ t.axis - hi))
+                                              for n, lo, hi in zip(row, [-1e9] + cut, cut + [1e9])])
+            tube_of.update({n: t for n in spine})
+        for n in tri:
+            solids = self.solids.get(n, [(None, {})])
+            for want, how in solids[1:] if n in spine else solids:
+                blade = how.get('blade')
+                how = dict(pivot=pivot(n), **(dict(round_ends=(0.7, 0.2)) if n in self.feet else {}), **how)
+                mine = tri[n] if want is None else tri[n][texset[n] == want]
+                if not len(mine):
+                    continue
+                if blade:
+                    add(mine, lambda q: tubes.blade(q, mine, blade), lambda q: [(n, -1e9)])
+                    continue
+                if how.pop('cone', False):
+                    left = mine[..., 0].mean(1) < tri[n][..., 0].mean()
+                    for piece in (mine[left], mine[~left]):
+                        add(piece, lambda q: tubes.cone(q, piece), lambda q: [(n, -1e9)])
+                    continue
+                for piece in tubes.loose_pieces(mine) if how.pop('split', False) else [mine]:
+                    t = tubes.Tube(piece, **how)
+                    add(piece, t.distance, lambda q: [(n, -1e9)])
+                    tube_of.setdefault(n, t)
+        for n in tri:
+            up = actor.parent[n]
+            if n in spine or n in self.solids or up not in tube_of:
+                continue
+            c = pivot(n)
+            r = 0.85 * (tube_of[n].width_at(c) if up in spine else min(tube_of[n].width_at(c), tube_of[up].width_at(c)))
+            add(np.array([c - r, c + r]), lambda q: np.linalg.norm(q - c, axis=1) - r, lambda q: [(n, -1e9)])
+        lim = 6 * grid.step
+        out = np.clip(out, -lim, lim)
+        from scipy.ndimage import gaussian_filter
+        return np.minimum(gaussian_filter(out, self.blur / grid.step), out + 0.15), fields
+
+
 SPIKY = {'pc': (12000, None), 'close': (1300, None), 'mid': (680, 'close')}
 # thin legs need triangles; most of the shell is rigid
 INSECT = {'pc': (12000, None), 'close': (1300, None), 'mid': (900, 'close')}
+
+SHARP = dict(round_ends=(0.3, 0), least=0.5, corners=8, trim=0.0)                # a tusk, an ear, a tail
+SMALL = {'pc': (8000, None), 'close': (700, None), 'mid': (350, 'close')}
 
 LOOKS = {
     # base model, a style that wears it, face, the styles with their own body colours, head pictures
@@ -403,8 +617,18 @@ LOOKS = {
     'dragonfly': Creature(469, even=True, spikes=True, step=0.28, least_blend=0.15, levels=INSECT),
     'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
     'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
-    'deer': Creature(471, even=True, least_blend=0.15, spikes=True, bulge=0.3),
-    'monkey': Creature(472, even=True, least_blend=0.15, spikes=True, bulge=0.3),
+    'deer': Modelled(471, levels=SMALL, feet=(7, 9, 11, 13), solids={0: [(None, dict(axis='y', trim=0.0))], 3: [(None, SHARP)], 4: [(None, SHARP)], 5: [(None, SHARP)]}),
+    'monkey': Modelled(472, levels=SMALL, solids={10: [(None, SHARP)]}),
+    'boar': Modelled(473, levels=SMALL, relief=0.3, feet=(6, 8, 10, 12), spine=(0, 1), hard=(71,), blend=3.6, spine_tube=dict(axis='y', trim=0.0, round_ends=(0.25, 0.7)),
+                     solids={1: [(69, {}), (71, dict(cone=True))], 2: [(None, dict(blade=1.6))], 3: [(None, dict(blade=1.6))], 4: [(None, dict(blade=1.6))]}),
+    'bird': Modelled(470, levels=SMALL, spine=(0, 1, 2), solids={n: [(None, dict(blade=1.1))] for n in (3, 4, 5, 6)}),
+    'fish': Modelled(474, levels=SMALL, cards=(74,), stoppers=True, spine=(1, 0, 2, 3), solids={4: [(None, dict(blade=1.0))]}),
+    # the lizard of the opening logo: his eyeballs and lids stay as they are
+    'iggy': Creature(496, spikes=True, keep=range(5, 11), apart=range(12, 18), crowd=[*range(22, 37), *range(41, 56)], head=(4, 11),
+                     levels={'pc': (18000, None), 'close': (2400, None)}),
+    'turok_bow': Turok(left=1), 'turok_knife': Turok(right=2), 'turok': Turok(),        # the pack finds the first that fits
+    'hand_knife': Hand(664, 98), 'hand_bow': Hand(673, 93, sleeve=False), 'hand_pistol': Hand(669, 109), 'hand_shotgun': Hand(667, 114),
+    'hand_autoshotgun': Hand(661, 114), 'hand_pulse': Hand(665, 100), 'hand_chrono': Hand(662, 330),
     'plant': Creature(481),
     'sludgeboy': Creature(489),
     'subterranean': Creature(490),
