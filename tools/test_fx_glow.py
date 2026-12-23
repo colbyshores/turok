@@ -87,6 +87,7 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_water_warp, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
+int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}
 static void turok_fx_wrefl_stage(void) {}
@@ -183,8 +184,8 @@ int main(void) {
      && turok_fx_glow_particle(0, 0, 190) == TGFX_MF_GLOWFORCE && turok_fx_glow_particle(0, 0, 191) == TGFX_MF_GLOWFORCE
      && turok_fx_glow_particle(0, 0, 193) == TGFX_MF_GLOWFORCE && turok_fx_glow_particle(0, 0, 297) == TGFX_MF_GLOWFORCE,
      "fire niches, braziers and burning shrines (the heat table's set-919 census) answer GLOWFORCE");
-  ok(turok_fx_glow_particle(0x4000u, 946, 999) == TGFX_MF_GLOWFORCE && turok_fx_glow_particle(0x1004000u, 946, 999) == TGFX_MF_GLOWFORCE,
-     "the lava-lick effect pair (flags 0x4000 / 0x1004000 on set 946) answers GLOWFORCE");
+  ok(turok_fx_glow_particle(0x4000u, 946, 999) == (TGFX_MF_GLOWFORCE | TGFX_MF_HEATLAVA) && turok_fx_glow_particle(0x1004000u, 946, 999) == (TGFX_MF_GLOWFORCE | TGFX_MF_HEATLAVA),
+     "the lava-lick effect pair (flags 0x4000 / 0x1004000 on set 946) answers GLOWFORCE, tagged lava (it lights nothing)");
   /* a forced emitter gathers even with a dark pair (a charred flame frame), but not faded out */
   g_cfg_fx_glow = 1; g_cfg_fx_heat = 0;
   s_fx_src_n = 0; s_fx_src_final = 0;

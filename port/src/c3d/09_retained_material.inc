@@ -208,6 +208,7 @@ typedef struct {
     int16_t      fx_i;        /* the water draw's entry in c3d/12_fx.inc, -1 for every other draw */
     int16_t      fxh_i;       /* the heat-warp draw's entry in c3d/12_fx.inc, -1 for every other draw */
     int16_t      fxg_i;       /* the shell-grass draw's entry in c3d/12_fx.inc, -1 for every other draw */
+    int16_t      fxl_i;       /* a flame's lit piece: its entry in c3d/12_fx.inc (seam 9), else -1 */
     int16_t      fxw_i;       /* the water reflection overlay's entry in c3d/12_fx.inc (seam 2b), else -1 */
 } C3dNatMat;
 /* The graphics effects slice (c3d/12_fx.inc, included after this one). */
@@ -224,6 +225,10 @@ static void c3d_fx_heat_apply(int fxh_i);
 static int  c3d_fx_grass_stage(const TGfxMaterial *m);
 static void c3d_fx_grass_apply(int fxg_i);
 static int  c3d_fx_wrefl_stage(const TGfxMaterial *m);
+static int  c3d_fx_light_stage(void);
+static void c3d_fx_light_apply(int fxl_i);
+static void c3d_fx_stencil_off(void);
+static int  s_fx_sten;       /* a flame's light left its stencil test on (12_fx.inc) */
 static int  c3d_fx_wrefl_ready(int fxw_i);
 static void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf);
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
@@ -388,6 +393,11 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     if (m->key.flags & TGFX_MF_GRASS) {   /* a grass draw without its shells is not drawn at all */
         e->fxg_i = (int16_t) c3d_fx_grass_stage(m);
         if (e->fxg_i < 0) { s_nat_mat_rejects++; return 0; }
+    }
+    e->fxl_i = -1;
+    if (m->key.flags & TGFX_MF_GLOWLIGHT) {
+        e->fxl_i = (int16_t) c3d_fx_light_stage();
+        if (e->fxl_i < 0) { s_nat_mat_rejects++; return 0; }
     }
     e->fxw_i = -1;
     if (m->key.flags & TGFX_MF_WREFL) {  /* nor a water reflection overlay without its own */
@@ -572,7 +582,9 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
             c3d_fx_u1_foreign();
         }
     }
-    if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
+    if (s_fx_sten && nm->fxl_i < 0) c3d_fx_stencil_off();
+    if (nm->fxl_i >= 0) c3d_fx_light_apply(nm->fxl_i);
+    else if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
     else if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);
     else if (nm->fxw_i >= 0) c3d_fx_wrefl_apply(nm->fxw_i, (const C3D_Mtx *) tfm);
     else c3d_fx_water_apply(nm->fx_i);

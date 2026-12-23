@@ -1020,7 +1020,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             C3D_CullFace(GPU_CULL_NONE);
             C3D_DepthMap(true, 0.0f, TGFX3DS_DEPTH_SUN_PROBE);                       // every fragment at the far threshold
             C3D_DepthTest(true, TGFX3DS_DEPTH_TEST_NEARER_OR_EQUAL, (GPU_WRITEMASK) 0);   // passes where stored <= it
-            C3D_StencilTest(true, GPU_ALWAYS, 1, 0xFF, 0xFF);
+            C3D_StencilTest(true, GPU_ALWAYS, 1, 0xFF, 0x01);   // bit 0; the others are the flames' lights' (c3d/12_fx.inc)
             C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
             vtxFormat(cmd->vf);
             C3D_DrawArrays(GPU_TRIANGLES, cmd->vboOffset, cmd->vertCount);
@@ -1372,7 +1372,7 @@ static void sunProbeHarvest(void) {
     }
     GSPGPU_InvalidateDataCache((void *)(zs + lo), (hi - lo + 1u) * 4u);
     for (int i = 0; i < sSunProbe.n; i++)
-        if ((zs[sSunProbe.word[i]] >> 24) != 0) mask |= 1u << i;   // D24S8: stencil is the top byte
+        if ((zs[sSunProbe.word[i]] >> 24) & 1u) mask |= 1u << i;   // D24S8: stencil is the top byte
     sSunProbe.mask = mask;
     sSunProbe.fresh = true;
 }

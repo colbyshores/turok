@@ -461,6 +461,7 @@ static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
 /* Full plan for a material. `sel` = the 16 raw selectors (g_turok_cc_selectors[combine]).
  * `fog_mode`: 0 = no fog stage, 1 = per-vertex factor, 2 = per-draw factor (see c3d_plan_fog). */
 static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags);   /* the water reflection overlay, below */
+static void c3d_fx_plan_light(C3dMatPlan *p);                   /* a flame's light on the world, below */
 static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], int two_cyc,
                           int dp_test, int dp_write, int dp_cmp, int fog_mode,
                           int dp_srcprim, TGfxZMode dp_zmode,
@@ -587,6 +588,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
         case TGFX_RM_FX_ADD: case TGFX_RM_FX_ADD_NODEPTH:   /* effect overlays: additive, blend_dst below;
             * the alpha pipe keeps the destination (additive light never writes alpha — see the GL twin) */
             p->blend = 1; p->depth_write = 0; p->blend_keep_a = 1; break;
+        case TGFX_RM_FX_LIGHT:                              /* a flame's light: dst * (1 + src), blend factors below */
         case TGFX_RM_FX_BLEND:                              /* distortion overlay: the alpha pipe keeps dst */
             p->blend = 1; p->depth_write = 0; p->blend_keep_a = 1; break;
         default:
@@ -594,6 +596,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     }
     p->blend_src = GPU_SRC_ALPHA; p->blend_dst = GPU_ONE_MINUS_SRC_ALPHA;
     if (m->key.render == TGFX_RM_FX_ADD || m->key.render == TGFX_RM_FX_ADD_NODEPTH) p->blend_dst = GPU_ONE;
+    if (m->key.render == TGFX_RM_FX_LIGHT) { p->blend_src = GPU_DST_COLOR; p->blend_dst = GPU_ONE; }
     p->depth_test  = dp_test;
     if (!dp_write) p->depth_write = 0;               /* the interpreter's word wins over the id */
     /* PICA compare is a GL-style LEqual/Gequal; the port's z-mode is GEQUAL everywhere (the depth
@@ -661,6 +664,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     if (m->key.flags & TGFX_MF_WATER) c3d_fx_plan_water(p);
     if (m->key.flags & TGFX_MF_HEAT) { c3d_fx_plan_heat(p); fog_mode = 0; }
     if (m->key.flags & TGFX_MF_GRASS) { c3d_fx_plan_grass(p, (m->key.flags & TGFX_MF_GRASSMASK) != 0); if (fog_mode) fog_mode = 1; }
+    if (m->key.flags & TGFX_MF_GLOWLIGHT) { c3d_fx_plan_light(p); fog_mode = 0; }
     if (m->key.flags & TGFX_MF_WREFL) { c3d_fx_plan_wrefl(p, m->key.flags); fog_mode = 0; }
     c3d_plan_fog(p, fog_mode);
     if (p->nstages > 6) p->over_budget = 1;
@@ -719,6 +723,19 @@ static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, 
     s->rgb_src[2] = r2; s->rgb_op[2] = o2;
     s->a_func = af; s->a_src[0] = a0; s->a_op[0] = p0; s->a_src[1] = a1; s->a_op[1] = p1; s->a_src[2] = a2; s->a_op[2] = p2;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_CPRIM;
+}
+/* A flame's light (turok_fx.h seam 9): the disc (unit 0) x the strip (unit 1), x the light's colour (PRIM). */
+static void c3d_fx_plan_light(C3dMatPlan *p)
+{
+    const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
+    c3d_tev_set(&p->st[0], GPU_MODULATE, GPU_TEXTURE0, C, GPU_TEXTURE1, C, GPU_PREVIOUS, C,
+                GPU_REPLACE, GPU_TEXTURE0, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+    c3d_tev_set(&p->st[1], GPU_MODULATE, GPU_PREVIOUS, C, GPU_CONSTANT, C, GPU_PREVIOUS, C,
+                GPU_REPLACE, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al, GPU_PREVIOUS, Al);
+    p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;
+    p->nstages = 2;
+    p->unsupported = 0;
+    p->subst = 0;
 }
 static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
 {

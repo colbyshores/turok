@@ -165,6 +165,7 @@ typedef enum {
      * destination ALPHA KEPT (ZERO, ONE), depth test, no depth write. An overlay that blends the picture over
      * itself must not rewrite the framebuffer's alpha: a capture (and any compositor) reads it. */
     TGFX_RM_FX_BLEND,
+    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (turok_fx.h seam 9): dst * (1 + src), depth test, no write */
 
     TGFX_RM_COUNT
 } TGfxRender;
@@ -237,7 +238,7 @@ enum {
      * game's particle draw only while fx_heat is on, read by the common dynamic stage's source gather and
      * cleared there before the record is stored: no backend ever sees it. */
     TGFX_MF_HEATSRC    = 1u << 16,
-    TGFX_MF_HEATLAVA   = 1u << 17,   /* with HEATSRC: a lava emitter (it confirms the lava pool under it) */
+    TGFX_MF_HEATLAVA   = 1u << 17,   /* a lava emitter; with HEATSRC it confirms the lava pool under it */
     TGFX_MF_HEATSHOT   = 1u << 18,   /* with HEATSRC: an energy shot (a trail along its velocity, not a plume) */
     /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (common/09_fxgrass.inc), only while
      * fx_grass is on. The draw is a grass shell mesh repeated once per shell; its per-draw parameters (shells,
@@ -262,6 +263,8 @@ enum {
      * is on, read by the source gather (it glows whatever the sprite's colour pair — a white-hot or blue-white
      * flame fails the colour test but is still a flame), cleared there before the record is stored: no backend
      * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
+    TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (turok_fx.h seam 9): the grass vertex program with the
+                                      * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
     TGFX_MF_GLOWFORCE  = 1u << 26,
 };
 

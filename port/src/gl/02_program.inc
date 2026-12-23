@@ -145,11 +145,11 @@ static GLuint build_program(void) {
         "  }\n"
         "  vec4 p = u_mvp * a_pos;\n"
         "  v_fxgr = vec2(0.0); v_fxgm = vec2(0.0);\n"
-        "  if (u_fxg == 1) {\n"
+        "  if (u_fxg >= 1) {\n"                     /* 2 = a flame's light on the world (seam 9): the same rows */
         "    vec4 o = vec4(a_pos.xyz, 1.0);\n"
         "    float gs = dot(u_fxgv[2], o), gt = dot(u_fxgv[3], o), gh = dot(u_fxgv[4], o);\n"
         "    vec3 d = u_fxgv[0].xyz * u_fxgv[6].x + u_fxgv[1].xyz * (fxh_tri(gs + u_fxgv[5].w) * u_fxgv[6].z);\n"
-        "    p = u_mvp * vec4(a_pos.xyz + d, 1.0);\n"
+        "    if (u_fxg == 1) p = u_mvp * vec4(a_pos.xyz + d, 1.0);\n"      /* 2 keeps the world's own p: equal depths */
         "    v_uv = vec2(gs, gt);\n"
         /* the ramp: s = the height above the water (0.8 / 28, 0.8: FXG_RAMP_LAND / FXG_DEPTH), t = the vertex's
          * world distance from the eye / the range (the chunk LOD's radial metric, not the clip depth) */
@@ -335,6 +335,7 @@ static GLuint build_program(void) {
         "                     texture(u_fxhnoise, v_fxhn).a * v_color.a);\n"
         "    return;\n"
         "  }\n"
+        "  if (u_fxg == 2) { fragColor = vec4(texture(u_tex, v_uv).rgb * texture(u_tex1, vec2(v_fxgr.x, 0.5)).rgb * u_prim.rgb, 1.0); return; }\n"
         "  if (u_fxg == 1) {\n"
         /* shell grass: alpha = noise rank - (1 - ramp), kept above the shell's reference (the PICA's SUBTRACT
          * stage and alpha test); rgb = the noise variation faded to 0.5 (ENV) by the ramp's rgb, x shade x the

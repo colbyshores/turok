@@ -65,6 +65,7 @@ static inline int32_t turok_fx_f2i(float f)
 extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
+extern int g_cfg_fx_lights;    /* 0 off, 1 flames light the world round them (seam 9); needs fx_glow */
 extern int g_cfg_fx_rays;      /* 0 off, 1 the sun's light shafts (seam 8) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 the wider/softer halo tier */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
@@ -107,6 +108,19 @@ typedef struct {
     float    heat_sub;        /* + the render interpolation inside the current step, in fields (0..step) */
 } TurokFxFrame;
 extern TurokFxFrame g_turok_fx;
+
+/* ---- seam 9: flames light the world (common/09_fxlight.inc) ----
+ * A world piece near a flame drawn once more (TGFX_MF_GLOWLIGHT, TGFX_RM_FX_LIGHT). The rows are the shell grass's
+ * (seam 7), so its vertex program serves: [1] (0, 0, 0, 1), [2] [3] the disc's s and t, [4] the strip's
+ * coordinate through the height ramp, the others 0. Valid during the record's replay. */
+typedef struct {
+    float   fx[8][4];
+    uint8_t bit;              /* the light's stencil bit: a pixel two overlapping pieces cover is lit once by it (bit 0
+                               * of the stencil is the PICA sun probe's) */
+    uint8_t first;            /* the frame's first lit piece (GL clears its stencil there; the PICA's is cleared with the depth) */
+} TurokFxLightDraw;
+extern const TurokFxLightDraw *g_turok_fx_light_cur;
+void turok_fx_stage_lights(void);         /* scene.c, after the world and its grass, before the actors */
 
 /* ---- seam 8: the sun's light shafts (common/09_fxrays.inc) ----
  * Two staged ops, valid between the world's draws and the weapon's: _mask records where the frame still shows the far
@@ -171,7 +185,7 @@ int  tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_
 int  turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig);
 
 /* ---- seam 3: the per-frame source list ---- */
-enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: a reserved consumer */
+enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: it lights the world (seam 9) */
        TURFX_SRC_LAVA = 8,     /* with HEAT: merged from lava emitters (the heat warp's molten-pool evidence) */
        TURFX_SRC_SHOT = 16 };  /* an energy shot in flight (the heat warp's trail); never merged with a flame */
 typedef struct {

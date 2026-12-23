@@ -1282,6 +1282,8 @@ static char	text_fx_wwarp_2[]    = {"water ripple glints"};
 static char	text_fx_glow_off[]   = {"glow off"};
 static char	text_fx_glow_1[]     = {"glow halos"};
 static char	text_fx_glow_2[]     = {"glow halos wide"};
+static char	text_fx_light_off[]  = {"flame light off"};
+static char	text_fx_light_on[]   = {"flame light on"};
 static char	text_fx_rays_off[]   = {"sun rays off"};
 static char	text_fx_rays_on[]    = {"sun rays on"};
 static char	text_fx_shad_off[]   = {"sun shadows off"};
@@ -1318,15 +1320,16 @@ static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
 #define FX_ROW_WATER	(1)
 #define FX_ROW_WWARP	(2)
 #define FX_ROW_GLOW		(3)
-#define FX_ROW_RAYS		(4)
-#define FX_ROW_SHADOWS	(5)
-#define FX_ROW_SUNLIGHT	(6)
-#define FX_ROW_HEAT		(7)
-#define FX_ROW_GRASS	(8)
-#define FX_ROW_BACK		(9)
-#define FX_ROWS			(10)
+#define FX_ROW_LIGHT	(4)			/* with the glow on */
+#define FX_ROW_RAYS		(5)
+#define FX_ROW_SHADOWS	(6)
+#define FX_ROW_SUNLIGHT	(7)
+#define FX_ROW_HEAT		(8)
+#define FX_ROW_GRASS	(9)
+#define FX_ROW_BACK		(10)
+#define FX_ROWS			(11)
 #define FX_WIDTH		(280)		/* the longest label (21 large glyphs at 0.8) + the cost column */
-#define FX_HEIGHT		(180)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
+#define FX_HEIGHT		(196)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
 #define FX_COST_X		(FX_X + FX_WIDTH - 12 - 3*8)	/* three glyphs at the cost column's 0.6 scale (7.2 px) */
 #define FX_X			((320/2) - (FX_WIDTH/2))
 #define FX_Y			((240/2) - (FX_HEIGHT/2))
@@ -1352,6 +1355,7 @@ static INT32 options_fx_update(COptions *pThis)
 			case FX_ROW_WATER:   g_cfg_fx_water   = (g_cfg_fx_water + 1) % 3 ; break ;
 			case FX_ROW_WWARP:   g_cfg_fx_water_warp = (g_cfg_fx_water_warp + 1) % (turok_fx_water_warp_max() + 1) ; break ;
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
+			case FX_ROW_LIGHT:   g_cfg_fx_lights  = !g_cfg_fx_lights ; break ;
 			case FX_ROW_RAYS:    g_cfg_fx_rays    = !g_cfg_fx_rays ; break ;
 			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 2 ; break ;
 			case FX_ROW_SUNLIGHT: g_cfg_fx_sunlight = (g_cfg_fx_sunlight + 1) % (TURFX_SUNLIGHT_MAX + 1) ; break ;
@@ -1402,6 +1406,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_WATER:   line = water_lbl[g_cfg_fx_water % 3] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_WWARP:   line = wwarp_lbl[g_cfg_fx_water_warp % (turok_fx_water_warp_max() + 1)] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
+			case FX_ROW_LIGHT:   line = g_cfg_fx_lights ? text_fx_light_on : text_fx_light_off ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_RAYS:    line = g_cfg_fx_rays ? text_fx_rays_on : text_fx_rays_off ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_SHADOWS: line = g_cfg_fx_shadows ? text_fx_shad_on : text_fx_shad_off ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_SUNLIGHT: line = sunl_lbl[g_cfg_fx_sunlight % (TURFX_SUNLIGHT_MAX + 1)] ; break ;

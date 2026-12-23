@@ -80,7 +80,7 @@ glp = (repo / "port/src/gl/02_program.inc").read_text()
 gblk = pica[pica.index("ifu grass_en"):pica.index("ifu wrefl_en")]   # the grass block (the water overlay is its else)
 ok("rsq " in gblk and "dp3 r11.x, r11.xyz, r11.xyz" in gblk and "r0.w" not in gblk,
    "PICA: the ramp's t is the vertex's world distance (dp3/rsq), never the clip w")
-gvs = glp[glp.index('"  if (u_fxg == 1) {\\n"'):]
+gvs = glp[glp.index('"  if (u_fxg >= 1) {\\n"'):]
 gvs = gvs[:gvs.index('"  }\\n"')]
 ok("length(vec3(" in gvs and "p.w" not in gvs, "GL: the ramp's t is the vertex's world distance, never p.w")
 rs = src[src.index("static float fxg_res_scale(void)"):]

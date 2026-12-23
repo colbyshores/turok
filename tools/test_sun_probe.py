@@ -198,7 +198,7 @@ check("PICA depth is the GL depth reversed (stored = 1 - d), so the two threshol
       re.search(r"TGFX3DS_DEPTH_SCALE\s+\(-1\.0f\)", depth3ds) is not None and re.search(r"TGFX3DS_DEPTH_OFFSET\s+0\.0f", depth3ds) is not None)
 check("PICA: the stamp is stencil 1 on depth pass, read back from the D24S8 top byte, writes masked",
       "C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE)" in pb and "(GPU_WRITEMASK) 0" in pb
-      and ">> 24) != 0" in citro and "C3D_StencilTest(false" in pb)
+      and ">> 24) & 1u" in citro and "GPU_ALWAYS, 1, 0xFF, 0x01)" in pb and "C3D_StencilTest(false" in pb)
 check("PICA: the stamps are read before the next frame's clear",
       re.search(r"C3D_FrameBegin\(C3D_FRAME_SYNCDRAW\);[\s\S]{0,400}if \(sSunProbe\.submitted\) sunProbeHarvest\(\);", citro) is not None)
 

@@ -23,6 +23,9 @@ static void turok_fx_water_replay(uint32_t idx1);
 static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
 static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
 static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);   /* 09_fxgrass.inc */
+static int  s_fxl_nlight;   /* 09_fxlight.inc: the flames that light the world this frame */
+static void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
+static void turok_fx_light_replay(uint32_t idx1);
 static void turok_fx_grass_replay(uint32_t idx1);
 static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
 #if !defined(PLATFORM_3DS)
@@ -119,6 +122,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
         if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
+        if (s_fxl_nlight) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     }
 staged:
     HWI_ZONE_END(capture);
@@ -239,6 +243,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_sc_mark(d, &s_frame_state);
     if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
+    if (s_fxl_nlight) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
     {   /* banner/: this path stages without turok_native_stage_impl, so it reports the draw itself */
@@ -623,6 +628,13 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         if (g_turok_fx_grass_cur)
             tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
         g_turok_fx_grass_cur = NULL;
+        return;
+    }
+    if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GLOWLIGHT) {
+        /* a lit piece of the world: the light's rows ride g_turok_fx_light_cur for this call only */
+        turok_fx_light_replay(idx);
+        if (g_turok_fx_light_cur) tgfx_draw_mesh_mvp(s_native_draws[idx - 1].mesh, &s_native_draws[idx - 1].mat, mp);
+        g_turok_fx_light_cur = NULL;
         return;
     }
     if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {

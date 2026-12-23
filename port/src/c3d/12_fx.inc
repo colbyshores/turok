@@ -24,8 +24,9 @@ static int        s_fx_hd_n;     /* the heat draws of the frame (below) */
 static int        s_fx_u2;       /* unit 2 holds a grass mask (seam 7) or the water warp's copy (seam 2b): unbound by the
                                   * next ordinary draw */
 static int        s_fx_rd_n;     /* the water reflection overlays of the frame (below) */
+static int        s_fx_ld_n;     /* the flames' lit pieces of the frame (below) */
 static void c3d_fx_grass_reset(void);
-static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_rd_n = 0; s_fx_u1 = NULL; c3d_fx_grass_reset(); }
+static void c3d_fx_frame_reset(void) { s_fx_wd_n = 0; s_fx_hd_n = 0; s_fx_rd_n = 0; s_fx_ld_n = 0; s_fx_u1 = NULL; c3d_fx_grass_reset(); }
 static void c3d_fx_u1_foreign(void) { s_fx_u1 = NULL; s_fx_u1_sky = 0; }   /* the glyph path bound unit 1 */
 
 /* The shade the vertex program would have produced for the first vertex (the section is flat, so every
@@ -219,6 +220,7 @@ static void c3d_fx_list_begin(void)
     c3d_bool_put(s_nat_u.grass_en, 0);
     c3d_bool_put(s_nat_u.wrefl_en, 0);
     s_upl_fx_wrefl = 0;
+    s_fx_sten = 1;        /* likewise the stencil test */
     s_upl_fx_on = 0;
     s_upl_fx_heat = 0;
     s_upl_fx_grass = 0;
@@ -473,4 +475,32 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
     s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
     e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w;   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
     c3d_fx_upload(4, (const float (*)[4]) e->fx);
+}
+
+/* ============================ the flames' light (turok_fx.h seam 9) ============================
+ * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
+#define C3D_FX_LIGHT_MAX 48
+static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit; } s_fx_ld[C3D_FX_LIGHT_MAX];
+static __attribute__((noinline)) int c3d_fx_light_stage(void)
+{
+    const TurokFxLightDraw *d = g_turok_fx_light_cur;
+    if (!d || s_fx_ld_n >= C3D_FX_LIGHT_MAX) return -1;
+    memcpy(s_fx_ld[s_fx_ld_n].fx, d->fx, sizeof d->fx);
+    s_fx_ld[s_fx_ld_n].bit = d->bit;
+    return s_fx_ld_n++;
+}
+static __attribute__((noinline)) void c3d_fx_light_apply(int fxl_i)
+{
+    const u32 bit = s_fx_ld[fxl_i].bit;
+    C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);
+    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+    s_fx_sten = 1;
+    s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
+    c3d_fx_upload(3, (const float (*)[4]) s_fx_ld[fxl_i].fx);
+}
+static void c3d_fx_stencil_off(void)
+{
+    C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
+    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
+    s_fx_sten = 0;
 }

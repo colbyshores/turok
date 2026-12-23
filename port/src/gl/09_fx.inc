@@ -25,6 +25,7 @@ static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 #define FX_GL_MASK_UNIT 7
 static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1, s_u_fxgm = -1, s_u_fxgmask = -1;
 static int   s_fx_gl_grass_last;
+static int   s_fx_gl_stencil;              /* a flame's light left its stencil test on (seam 9) */
 /* The water's scene reflection (seam 2b): the mirror image on unit 8 (unit 7 is the grass mask's). */
 static GLint s_u_fxpl = -1, s_u_fxskon = -1, s_u_clipp = -1, s_u_fxmir = -1, s_u_fxmiron = -1;
 static GLint s_u_fxwp = -1, s_u_fxsun = -1, s_u_fxwf = -1;
@@ -440,7 +441,24 @@ static void fx_gl_material(const TGfxMaterial *m)
     const TurokFxFrame *f = &g_turok_fx;
     const TurokFxWaterDraw *w = g_turok_fx_water_cur;
     int ti;
-    if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
+    if (s_fx_gl_stencil && !(m->key.flags & TGFX_MF_GLOWLIGHT)) { glDisable(GL_STENCIL_TEST); glStencilMask(0xFF); s_fx_gl_stencil = 0; }
+    if ((m->key.flags & TGFX_MF_GLOWLIGHT) && g_turok_fx_light_cur && s_u_fxg >= 0) {   /* seam 9 */
+        glUniform4fv(s_u_fxgv, 8, &g_turok_fx_light_cur->fx[0][0]);
+        glUniform1i(s_u_fxg, 2);
+        s_fx_gl_grass_last = 1;
+        if (g_turok_fx_light_cur->first) {
+            const GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+            glDisable(GL_SCISSOR_TEST);
+            glStencilMask(0xFF); glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
+            if (sc) glEnable(GL_SCISSOR_TEST);
+        }
+        glEnable(GL_STENCIL_TEST);
+        glStencilMask(g_turok_fx_light_cur->bit);
+        glStencilFunc(GL_NOTEQUAL, g_turok_fx_light_cur->bit, g_turok_fx_light_cur->bit);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+        s_fx_gl_stencil = 1;
+        s_bound_valid = 0;       /* the rows are this draw's own: no de-dup against the next one */
+    } else if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
     if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat(m);
     else if (s_fx_gl_heat_last) { if (s_u_fxh >= 0) glUniform1i(s_u_fxh, 0); s_fx_gl_heat_last = 0; }

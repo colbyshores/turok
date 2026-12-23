@@ -534,6 +534,12 @@ static unsigned s_fxg_cand_drop;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
 static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);
 #endif
+/* The flames' light (09_fxlight.inc): the floor of a ground piece that grows grass (its object space), else TGFX_NULL. */
+static TGfxMesh turok_fx_grass_floor(TGfxMesh m)
+{
+    const FxgMesh *e = s_fxg_map ? fxg_slot(m, 0) : NULL;
+    return e && e->grass != TGFX_NULL && tgfx_mesh_hash(m) == e->ghash && tgfx_mesh_hash(e->grass) == e->grhash ? e->grass : TGFX_NULL;
+}
 /* Called by the common stage for every visible staged mesh draw while fx_grass is on. */
 static __attribute__((noinline)) void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
                                                             const float *mv, int cy2)
