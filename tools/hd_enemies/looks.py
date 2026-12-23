@@ -134,7 +134,7 @@ class Human(Look):
     object = 476
     replaced = (H.LHAND, H.RHAND)
     groups = 2
-    BODY = {862, 863, 864, 865, 866, 868, 741, 61}
+    BODY = {862, 863, 864, 865, 866, 868, 741, 61, 58}           # 58: the robosuit's right hand
     HEADS = {869, 870, 746, 747, 754, 755, 748, 749, 777, 743, 778, 756, 757, 761, 762, 899}
 
     def __init__(self, model, style, face, styles, heads, extra=0, claws=()):
@@ -328,7 +328,12 @@ class Cyborg(Human):
 
     def __init__(self):
         super().__init__(19, 26, 'none', (25, 26), 0)
+        self.replaced = (H.LHAND,)
         self.skins.update({f'head{k}': (lambda n, k=k: k if n == H.HEAD else 0) for k in range(18)})
+
+    def is_body(self, node, s):
+        """The right hand is one piece with its blade or staff: the original's stays, and the forearm ends inside it."""
+        return node != H.RHAND and super().is_body(node, s)
 
     def representatives(self, group):
         return (H.TORSO, H.ROOT) if group == 0 else (H.HEAD,) if group == 1 else (H.LUPLEG, H.ROOT)
