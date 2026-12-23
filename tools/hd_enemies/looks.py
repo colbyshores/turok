@@ -295,6 +295,7 @@ class Creature(Look):
     KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
     closeups = ()
     loose = ()
+    even = False                     # triangles by shape alone: where all is thin legs, favouring the joints costs the rest
     spikes = False                   # long thin points, finer than the grid: the whole skin gets the sheets' thickness
 
     def __init__(self, obj, model=0, textures=(0,), keep=(), gear=(), boss=False, lift=None, head=None, **over):
@@ -339,6 +340,8 @@ class Creature(Look):
         return [i for i, s in enumerate(sections) if self.is_body(node, s) and (self.spikes or self.flat(s) or s.texset == NO_TEXTURE)]
 
     def density(self, v, share, label, pose):
+        if self.even:
+            return np.zeros(len(v))
         d = np.clip(0.25 + 1.1 * share, 0, 1)
         if self.head is not None:
             d[np.isin(label, list(self.head))] = 0.8
@@ -392,14 +395,14 @@ LOOKS = {
     'alien': Creature(465, 0, (0, 1, 2), gear=(794,)),
     'hulk': Creature(475, 0, (0,)),
     'hulk_armed': Creature(475, 1, (1,), gear=(59, 60, 1024)),
-    'beetle': Creature(468, keep=(21, 22), loose=(1, 2), head=range(3, 21), step=0.28, least_blend=0.15, levels=INSECT),
-    'dragonfly': Creature(469, head=range(5, 23), step=0.28, least_blend=0.15, levels=INSECT),
+    'beetle': Creature(468, keep=(21, 22), loose=(1, 2), even=True, step=0.28, least_blend=0.15, levels=INSECT),
+    'dragonfly': Creature(469, even=True, spikes=True, step=0.28, least_blend=0.15, levels=INSECT),
     'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
     'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
     'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
-    'deer': Creature(471),
-    'boar': Creature(473),
-    'monkey': Creature(472),
+    'deer': Creature(471, even=True),
+    'boar': Creature(473, even=True, fillet=3.0),
+    'monkey': Creature(472, even=True),
     'bird': Creature(470, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
     'plant': Creature(481),
     'sludgeboy': Creature(489),
