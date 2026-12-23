@@ -57,7 +57,7 @@ def reduce_mesh(v, f, target, density, uv=None, group=None):
             g.add(i.tolist(), q / 10, 'REPLACE')
     m = ob.modifiers.new('d', 'DECIMATE')
     m.ratio = target / len(f)
-    m.vertex_group, m.invert_vertex_group, m.vertex_group_factor = 'd', True, 1.0
+    m.vertex_group, m.invert_vertex_group, m.vertex_group_factor = 'd', True, 0.4      # stronger, and it folds the rest to save the joints
     m.use_collapse_triangulate = True
     for _ in range(6):                               # the weighted decimator misses its ratio: ask again
         dep = bpy.context.evaluated_depsgraph_get()

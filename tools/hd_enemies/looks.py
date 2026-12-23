@@ -24,6 +24,40 @@ def repose(actor, pose, turns):
     return out
 
 
+def clearest_pose(actor, sections, reach):
+    """The frame of all the animations in which parts that are not neighbours keep the farthest apart, and joints bend little:
+    the pose to weld in, since whatever touches there grows together."""
+    from scipy.spatial import cKDTree
+    pts, own = [], []
+    for n, ss in enumerate(sections):
+        p = np.concatenate([s.pos[np.unique(s.tris)] for s in ss] or [np.zeros((0, 3))]).astype(float)
+        if len(p):
+            p = p[np.linspace(0, len(p) - 1, min(len(p), 24)).astype(int)]
+            pts.append((n, np.c_[p, np.ones(len(p))]))
+            own += [n] * len(p)
+    own = np.array(own)
+
+    def far(a, b):                                   # more than two joints apart in the tree
+        up = lambda n: [n] + (up(actor.parent[n]) if actor.parent[n] >= 0 else [])
+        x, y = up(a), up(b)
+        return next(i + y.index(n) for i, n in enumerate(x) if n in y) > 2
+    apart = np.array([[far(a, b) for b in range(len(actor.nodes))] for a in range(len(actor.nodes))])
+    idle = next((a for a in actor.anims if a.type == 0), actor.anims[0])
+    rest = [q[0] for q in idle.rot]
+    best = (1e9, None, 0)
+    for a in actor.anims:
+        for k in range(0, a.frames, 3):
+            pose = actor.pose(a, k)
+            q = np.concatenate([p @ pose[n] for n, p in pts])[:, :3]
+            near = cKDTree(q).query_pairs(reach, output_type='ndarray')
+            touch = apart[own[near[:, 0]], own[near[:, 1]]].sum() if len(near) else 0
+            bend = np.mean([2 * np.degrees(np.arccos(min(1.0, abs(float(a.rot[n][k] @ rest[n]))))) for n in range(1, len(rest))])
+            score = touch / len(q) + bend / 400
+            if score < best[0]:
+                best = (score, a, k)
+    return actor.pose(best[1], best[2])
+
+
 def noise3(p, scale, seed=0):
     """Cheap smooth 3-D noise in -1..1 (summed sines on turned axes; the same everywhere on a surface, so no seams)."""
     rng = np.random.default_rng(seed)
@@ -227,10 +261,13 @@ class Creature(Look):
     """An animal, monster or boss: every solid section is body; flat, masked, see-through, mirrored and glowing ones stay
     as they are."""
     step, blur, keep_points = 0.36, 0.7, True
+    _bind = None
     KEEP = SELF_ILLUM | REFLECT | MASK | TRANSPARENT | INTERSECT | SHADE_ALPHA
     closeups = ()
 
-    def __init__(self, obj, model=0, textures=(0,), keep=(), boss=False, lift=None, head=None, **over):
+    def __init__(self, obj, model=0, textures=(0,), keep=(), gear=(), boss=False, lift=None, head=None, **over):
+        """keep: nodes left as they are; gear: texture sets that are weapons or machinery, not the animal."""
+        self.gear = set(gear)
         self.object, self.model, self.textures, self.keep, self.lift, self.head = obj, model, textures, set(keep), lift or {}, head
         self.model_of = lambda n: model
         self.skins = {f'body{t}': (lambda n, t=t: t) for t in textures}
@@ -240,14 +277,18 @@ class Creature(Look):
             setattr(self, k, v)
 
     def bind(self, actor):
-        anim = next((a for a in actor.anims if a.type == 0), actor.anims[0])
-        return repose(actor, actor.pose(anim, 0), self.lift)
+        if self._bind is None:
+            body = [[s for s in self.part(actor, n) if self.is_body(n, s)] for n in range(len(actor.nodes))]
+            idle = actor.pose(actor.anims[0], 0)
+            p = np.concatenate([s.pos @ idle[n][:3, :3] + idle[n][3, :3] for n, ss in enumerate(body) for s in ss])
+            self._bind = clearest_pose(actor, body, 5.0 / self.work_scale(p))
+        return repose(actor, self._bind, self.lift)
 
     def part(self, actor, node):
         return actor.part(node, self.model)
 
     def is_body(self, node, s):
-        if node in self.keep or s.flags & self.KEEP or not len(s.tris):
+        if node in self.keep or s.texset in self.gear or s.flags & self.KEEP or not len(s.tris):
             return False
         return not (s.flags & TWO_SIDED and self.flat(s))
 
@@ -305,9 +346,9 @@ LOOKS = {
     'leaper': Creature(478, 0, (0, 1, 2, 3)),
     'raptor': Creature(487, 0, (1,)),
     'raptor_mech': Creature(487, 1, (0,)),
-    'alien': Creature(465, 0, (0, 1, 2)),
+    'alien': Creature(465, 0, (0, 1, 2), gear=(794, NO_TEXTURE)),
     'hulk': Creature(475, 0, (0,)),
-    'hulk_armed': Creature(475, 1, (1,)),
+    'hulk_armed': Creature(475, 1, (1,), gear=(59, 60, 1024)),
     'beetle': Creature(468),
     'dragonfly': Creature(469),
     'fish': Creature(474, levels={'pc': (6000, None), 'close': (500, None), 'mid': (250, 'close')}),
