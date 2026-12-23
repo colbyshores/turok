@@ -1281,7 +1281,7 @@ static char	text_fx_wwarp_1[]    = {"water ripple on"};
 static char	text_fx_wwarp_2[]    = {"water ripple glints"};
 static char	text_fx_glow_off[]   = {"glow off"};
 static char	text_fx_glow_1[]     = {"glow halos"};
-static char	text_fx_glow_2[]     = {"glow halos and lights"};
+static char	text_fx_glow_2[]     = {"glow halos wide"};
 static char	text_fx_shad_off[]   = {"sun shadows off"};
 static char	text_fx_shad_on[]    = {"sun shadows on"};
 /* fx_sunlight: baked when a level loads (no per frame cost), so a change shows from the next level on */

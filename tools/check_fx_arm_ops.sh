@@ -58,7 +58,7 @@ PER_FRAME = {
     "turok_fx_heat_end_frame": 1, "turok_fx_heat_particle": 1, "fxh_cull_ranges": 1, "fxh_clock_step": 1, "fxh_pool_levels": 1, "fxh_track": 1, "fxh_emit_patch": 1,
     # the shared seams and the other effects (common/08_fx.inc)
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
-    "turok_fx_build_glow": 1, "turok_fx_quad": 1, "turok_fx_fog_at": 1,
+    "turok_fx_fog_at": 1,
     "turok_fx_halo_capture": 1, "turok_fx_build_halos": 1, "turok_fx_halo_mask": 1,
     "fxgb_bright": 1, "fx_census_note": 1,
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
@@ -104,7 +104,7 @@ READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_
 COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_actor", "turok_sunlight_section",
               "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
-        "turok_fx_heat_noise_tex", "turok_fx_dot_tex", "turok_fx_game_lava",
+        "turok_fx_heat_noise_tex", "turok_fx_game_lava",
         "turok_fx_inv_init",
         # the water reflection's per-level cube load and its tessellation (first sight of a water mesh)
         "fxw_pools_read", "fxw_probes_load", "fxw_probes_release", "fxw_level_update", "fxw_group_build",

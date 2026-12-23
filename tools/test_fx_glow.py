@@ -19,7 +19,7 @@ around the pillar ... this is a class of bug"):
                        whatever the pair draws. Blood is checked FIRST (NOGLOW wins over a force type).
   * blood            - unchanged hard exclusion: every *BLOOD* type in parttype.h and any effect carrying
                        PARTICLE_BEHAVIOR_BLOODEFFECT is tagged NOGLOW; a tagged draw makes no source,
-                       no halo, no light pool. The tag is stripped at stage (like GLOWFORCE).
+                       no halo at all. The tag is stripped at stage (like GLOWFORCE).
   * per-emitter halos- ONE halo per merged source (the largest alpha-weighted particle of the frame, so
                        the representative follows the animation), travelling with the source through the
                        finish sort and the cap's eviction. A close torch can no longer fill the cap with
@@ -28,9 +28,15 @@ around the pillar ... this is a class of bug"):
   * wrap fidelity    - the halo samples with the SOURCE's wrap/mirror bits (particle.c binds the sprite
                        G_TX_WRAP|G_TX_MIRROR and folds the mirror into raw UVs 0..2): a halo that clamped
                        where the sprite mirrored read the edge texels and the silhouette was wrong/empty.
-  * shaped halos     - two enlarged additive copies of the sprite itself (tight rim + wider soft stroke),
-                       the sprite's own texture/UV mapping, fog and fade scaling, FX_ADD + MODULATERGBA,
-                       staged with the world projection; fogged-out and behind-the-eye flames draw nothing.
+  * shaped halos     - tier 1: two enlarged additive copies of the sprite itself (tight rim + wider soft
+                       stroke); tier 2 adds a THIRD, wider very-soft feathered layer (K_FAR) - the softer
+                       tier. The sprite's own texture/UV mapping, fog and fade scaling, FX_ADD +
+                       MODULATERGBA, staged with the world projection; fogged-out and behind-the-eye
+                       flames draw nothing.
+  * no ground pools  - the radial dot and the fx_glow 2 ground light pools are GONE (owner 2026-12-22:
+                       "I dont like the yellow blob light at the base of the lightsource"). No dot
+                       texture, no blob quads anywhere; the [fx] log keeps blobs= (always 0) for parser
+                       compatibility.
   * rays are gone    - the sun-streak overlay stays removed."""
 import subprocess, sys, re
 from pathlib import Path
@@ -101,14 +107,14 @@ void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = 1000; f->eye[1] = 200; f-
 /* the staging stub records every overlay draw: its vertices, material and matrix */
 #define STAGE_MAX 40
 static int s_staged_draws, s_staged_verts;
-static TGfxVtxDyn s_stage_v[STAGE_MAX][12];
+static TGfxVtxDyn s_stage_v[STAGE_MAX][18];
 static TGfxMaterial s_stage_m[STAGE_MAX];
 static float s_stage_mp[STAGE_MAX][16];
 static int s_stage_nv[STAGE_MAX];
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp) {
   (void)prim; (void)st;
-  if (s_staged_draws < STAGE_MAX && nv <= 12) {
+  if (s_staged_draws < STAGE_MAX && nv <= 18) {
     memcpy(s_stage_v[s_staged_draws], v, (size_t)nv * sizeof(TGfxVtxDyn));
     s_stage_m[s_staged_draws] = *mat; memcpy(s_stage_mp[s_staged_draws], mp, sizeof s_stage_mp[0]);
     s_stage_nv[s_staged_draws] = nv;
@@ -205,7 +211,7 @@ int main(void) {
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
   { TGfxMaterial g = s_green; g.key.flags = TGFX_MF_NOGLOW;
     turok_fx_gather(q, 6, &g, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 0, "a NOGLOW-tagged bright particle makes no source (no halo, no light pool)"); }
+    ok(s_fx_src_n == 0, "a NOGLOW-tagged bright particle makes no source (no halo at all)"); }
   { TGfxMaterial g = s_green;
     turok_fx_gather(q, 6, &g, TGFX_PRIM_TRIS);
     ok(s_fx_src_n == 1, "the same bright particle without the tag is a source"); }
@@ -332,6 +338,31 @@ int main(void) {
   ok(memcmp(s_stage_mp[0], g_turok_fx.proj, sizeof g_turok_fx.proj) == 0, "staged with the world projection (stereo resubmits it like any draw)");
   ok(s_stage_m[0].key.render == TGFX_RM_FX_ADD, "halos are depth-tested (occlusion by walls holds)");
 
+  /* ---- fx_glow 2: the wider/softer tier - a third FAR feather layer, and NO ground pools anywhere ---- */
+  turok_fx_end_frame();
+  g_cfg_fx_glow = 2; g_turok_fx.view_valid = 0;
+  quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
+  s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0; s_staged_verts = 0;
+  turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
+  turok_fx_stage_overlays();
+  ok(s_staged_draws == 1 && s_stage_nv[0] == 18, "fx_glow 2: ONE halo draw of THREE quads (the FAR feather joins) and nothing else (no pool draw)");
+  ok(s_fx_blobs == 0, "fx_glow 2 draws no ground blobs (the light pools are gone; the counter stays 0)");
+  { const TGfxVtxDyn *v = s_stage_v[0]; int layer, good = 1;
+    const float ks[3] = { TURFX_HALO_K_FAR, TURFX_HALO_K_OUT, TURFX_HALO_K_IN };
+    for (layer = 0; layer < 3; layer++) {
+      for (i = 0; i < 6; i++) {
+        const TGfxVtxDyn *s2 = &v[layer * 6 + i];
+        const float dx = s2->x - 2000.0f, dy = s2->y - 300.0f, dz = s2->z + 500.0f;
+        const float d0 = sqrtf((q[i].x - 2000.0f) * (q[i].x - 2000.0f) + (q[i].y - 300.0f) * (q[i].y - 300.0f));
+        const float d1 = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (fabsf(d1 - ks[layer] * d0) > 0.05f) good = 0; } }
+    ok(good, "tier 2 layers are the FAR, OUT, IN enlargements of the sprite quad about its centre"); }
+  { const TGfxVtxDyn *v = s_stage_v[0];
+    ok(v[12].rgba[0] > v[6].rgba[0] && v[6].rgba[0] > v[0].rgba[0] && v[0].rgba[0] > 0,
+       "tier 2 gains fall off outward: rim > outer > far (the wide feather is the softest)"); }
+  turok_fx_end_frame();
+  g_cfg_fx_glow = 1;
+
   /* ---- wrap fidelity: the source's mirror bits reach the halo material (raw UVs run 0..2) ---- */
   turok_fx_end_frame();
   s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0;
@@ -439,6 +470,11 @@ ok(not has("README.md", r"fx_rays|sun rays"), "README: no fx_rays row, no sun ra
 ok(not has("tools/check_fx_arm_ops.sh", r"build_rays|streak"), "check_fx_arm_ops.sh: rays functions unlisted")
 ok(not has("tools/contracts/hotpath_corpus.json", r"build_rays"), "hotpath_corpus.json: no stale rays entry")
 ok(not has("port/src/common/08_fx.inc", r"FX_ROW_RAYS"), "no rays preset/menu wiring")
+ok(not has("port/src/common/08_fx.inc", r"turok_fx_dot_tex|turok_fx_quad\b|turok_fx_build_glow|TURFX_BLOB|s_fx_ovl|s_fx_dot\b"),
+   "08_fx.inc: the radial dot, the quad batcher and the ground pools are gone (no blob draws anywhere)")
+ok(has("port/src/common/08_fx.inc", r"blobs=%u"), "[fx] log keeps the blobs= field (always 0: parser compatibility)")
+ok(not has("tools/check_fx_arm_ops.sh", r"build_glow|turok_fx_quad|dot_tex"), "check_fx_arm_ops.sh: the removed helpers are unlisted")
+ok(not has("tools/contracts/hotpath_corpus.json", r"build_glow|turok_fx_quad"), "hotpath_corpus.json: no stale entries for the removed helpers")
 
 print("test_fx_glow: FAIL" if fail else "test_fx_glow: PASS")
 sys.exit(1 if fail else 0)

@@ -339,7 +339,7 @@ written there. A missing key takes the default below.
 | `hdtex` | `0` | `0` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
 | `fx_water` | `0` | `0` | 0 off, 1 sky, 2 scene | Water reflection ([details](#water-reflections)). GPU (2: one copy of the picture per eye, and `water_cubes.pak` if present). |
 | `fx_water_warp` | `0` | `0` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
-| `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 halos and lights | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Lights: soft pools on the ground under the nearest emitters. CPU (and some GPU fill). |
+| `fx_glow` | `0` | `0` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces; there are no ground light-pool blobs (removed 2026-12-22: they read as a yellow blob at the light source base). CPU (and some GPU fill). |
 | `fx_shadows` | `0` | `0` | 0/1 | Sun-aligned blob shadows under actors. CPU (small). |
 | `fx_sunlight` | `0` | `0` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `0` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |

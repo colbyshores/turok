@@ -66,7 +66,7 @@ extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 t
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
 extern int g_cfg_fx_water_var; /* DEV (turok.dev.cfg): the fx_water 2 variant arm, 0 = the shipped one (turok_fx_water_variant) */
-extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 halos + light blobs on the ground */
+extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 the wider/softer halo tier (the ground light-pool blobs were removed 2026-12-22: owner wanted no yellow blob at the light source base) */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
 extern int g_cfg_fx_sunlight;  /* 0 stock N64 lighting, 1..TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
 extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and embers, 2 medium: + the heat curtains

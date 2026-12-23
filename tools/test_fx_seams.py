@@ -163,7 +163,7 @@ int main(void) {
       sm = pm; sm.env[0] = 114; sm.env[1] = 114; sm.env[2] = 86; ok(!turok_fx_emissive(&sm, c), "dust ENV 114,114,86 is not");
       sm = pm; sm.env[0] = 120; sm.env[1] = 0; sm.env[2] = 0; ok(!turok_fx_emissive(&sm, c), "dark red (blood) is not");
       sm = pm; sm.prim[3] = 10; ok(!turok_fx_emissive(&sm, c), "a faded flame is not");
-      sm = pm; sm.key.render = TGFX_RM_XLU_SURF; ok(!turok_fx_emissive(&sm, c), "not the particle preset: not a source"); }
+      sm = pm; sm.key.render = TGFX_RM_PASS_XLU_SURF; ok(!turok_fx_emissive(&sm, c), "a world render mode is not a source (XLU_SURF became glowable with the pillar classes: 653d5bfa)"); }
     memset(s_nmtx_stack, 0, sizeof s_nmtx_stack); for (k = 0; k < 4; k++) s_nmtx_stack[0][k * 5] = 1.0f;
     /* a camera at the stub eye (1000,200,-500) looking down +x (row-vector clip = world * P) */
     memset(s_nmtx_proj, 0, sizeof s_nmtx_proj);
@@ -188,9 +188,9 @@ int main(void) {
     ok(src[0].kinds == (TURFX_SRC_GLOW | TURFX_SRC_LIGHT), "a fire source feeds glow and light (heat comes from the heat table)");
     { int capped = 1; for (k = 0; k < n; k++) if (src[k].radius > 2.0f * 20.0f * 1.7321f + 0.01f) capped = 0;
       ok(capped, "a merged source is at most twice its largest flame"); }
-    /* the overlay point with glow on: exactly one batched draw */
+    /* the overlay point with glow on: per-emitter halo draws, whole quads only (no dot batch since 2026-12-22) */
     g_cfg_fx_glow = 1; s_staged = 0; s_fx_src_final = 0; turok_fx_stage_overlays();
-    ok(s_staged > 0 && s_staged <= TURFX_OVL_MAX * 6 && s_staged % 6 == 0, "glow on: one batched draw of whole quads");
+    ok(s_staged > 0 && s_staged <= TURFX_SRC_MAX * 18 && s_staged % 6 == 0, "glow on: per-emitter halo draws of whole quads (bounded by the source cap)");
     turok_fx_end_frame(); s_staged = 0; turok_fx_stage_overlays();
     ok(s_staged == 0, "glow on but no source this frame: no draw");
     g_cfg_fx_glow = 0; }

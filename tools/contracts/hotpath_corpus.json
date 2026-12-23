@@ -861,15 +861,6 @@
   },
   {
    "file": "port/src/common/08_fx.inc",
-   "symbol": "turok_fx_build_glow",
-   "scope": "body",
-   "why": "effects (glow, water, sky, shadows), per frame",
-   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "active",
-   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
-  },
-  {
-   "file": "port/src/common/08_fx.inc",
    "symbol": "turok_fx_halo_capture",
    "scope": "body",
    "why": "glow halos: per emissive sprite, per frame",
@@ -885,15 +876,6 @@
    "source": "fix/glow-halo tools/check_fx_arm_ops.sh PER_FRAME list",
    "status": "active",
    "branch": "fix/glow-halo"
-  },
-  {
-   "file": "port/src/common/08_fx.inc",
-   "symbol": "turok_fx_quad",
-   "scope": "body",
-   "why": "effects (glow, water, sky, shadows), per frame",
-   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "active",
-   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
    "file": "port/src/common/08_fx.inc",
