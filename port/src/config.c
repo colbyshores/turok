@@ -481,7 +481,7 @@ typedef struct {
 } CfgKey;
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_rays;
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
 int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
 int g_cfg_fx_warp_r = 100;   /* DEV: the surface warp's radius, % of the half-pixel distance (09_fxwater.inc) */
@@ -523,6 +523,7 @@ static const CfgKey s_keys[] = {
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off, the default everywhere */
     { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 2 },   /* 0 off, 1 sky, 2 scene */
     { "fx_glow",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_glow,    0, 2 },
+    { "fx_rays",           CK_BOOL,  CC_PLAYER, CP_ALL, &g_cfg_fx_rays },               /* the sun's light shafts */
     { "fx_shadows",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_shadows, 0, 1 },
     { "fx_sunlight",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_sunlight, 0, 3 },   /* applied at the next level load */
     { "fx_heat",           CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_heat,    0, 3 },

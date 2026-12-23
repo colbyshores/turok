@@ -71,6 +71,9 @@ PER_FRAME = {
     # its mirror image (gfx_citro3d.cpp): the mirrored projection and clip plane, the pass before the eyes
     "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "turok_fx_mirror_plane": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
     "drawMirror": 1, "mirrorReady": 1, "gfx_citro3d_mirror_tex": 1,
+    # the sun's light shafts (common/09_fxrays.inc, gfx_citro3d.cpp; seam 8)
+    "turok_fx_rays_mask": 1, "turok_fx_rays_draw": 1, "fxr_strength": 1, "tgfx_rays_mask": 1, "tgfx_rays_draw": 1, "drawRays": 1, "raysExec": 1,
+    "raysState": 1, "raysBlend": 1, "rayQuad": 1, "rayVert": 1,
     # PICA side (c3d/12_fx.inc, the copy, the sun probe)
     "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
     "c3d_fx_upload": 1, "tgfx_scene_copy_apply": 1, "tgfx_native_stage_scene_copy": 1, "sceneCopyExec": 1, "copyRows": 1,

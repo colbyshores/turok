@@ -23,6 +23,7 @@ void turok_fx_sanitize(void)
 {
     g_cfg_fx_water   = turok_fx_clampi(g_cfg_fx_water, 0, 2);
     g_cfg_fx_glow    = turok_fx_clampi(g_cfg_fx_glow, 0, 2);
+    g_cfg_fx_rays    = turok_fx_clampi(g_cfg_fx_rays, 0, 1);
     g_cfg_fx_shadows = turok_fx_clampi(g_cfg_fx_shadows, 0, 1);
     g_cfg_fx_sunlight = turok_fx_clampi(g_cfg_fx_sunlight, 0, TURFX_SUNLIGHT_MAX);
     g_cfg_fx_heat    = turok_fx_clampi(g_cfg_fx_heat, 0, 3);
@@ -30,24 +31,24 @@ void turok_fx_sanitize(void)
     g_cfg_fx_water_warp = turok_fx_clampi(g_cfg_fx_water_warp, 0, turok_fx_water_warp_max());
 }
 
-/* The presets, one row each: water, glow, shadows, heat, sunlight, grass, water warp. Sunlight is a load-time
+/* The presets, one row each: water, glow, shadows, heat, sunlight, grass, water warp, sun rays. Sunlight is a load-time
  * bake (seam 5): a preset that changes it shows from the next level load on, like the row itself; grass builds its
  * shell meshes as the cart decompresses sections, so it is complete from the next level load on too. Grass is off at
  * low (the low preset is the Old-3DS-safe set: grass adds a record per grass section and up to four shells of fill),
  * low at medium (2 shells, near), high at high (4 shells, the wider range, wind). Water is the sky plane (1) at medium
  * and the scene reflection (2, C+A) with the near-field warp (1) at high; the glints (warp 2) are PC-only and in no
  * preset. */
-#define TURFX_PRESET_COLS 7
+#define TURFX_PRESET_COLS 8
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
-    { 0, 0, 0, 0, 0, 0, 0 },                       /* off */
-    { 0, 0, 1, 1, 0, 0, 0 },                       /* low: sun shadows + heat patches */
-    { 1, 0, 1, 2, 1, 1, 0 },                       /* medium: low + water + heat curtains + sunlight low + grass low */
-    { 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 2, 1 },      /* high: every effect at its top level (water: the scene + the warp) */
+    { 0, 0, 0, 0, 0, 0, 0, 0 },                    /* off */
+    { 0, 0, 1, 1, 0, 0, 0, 0 },                    /* low: sun shadows + heat patches */
+    { 1, 0, 1, 2, 1, 1, 0, 0 },                    /* medium: low + water + heat curtains + sunlight low + grass low */
+    { 2, 2, 1, 3, TURFX_SUNLIGHT_MAX, 2, 1, 1 },   /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)
 {
     const int cur[TURFX_PRESET_COLS] = { g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows,
-                                         g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_grass, g_cfg_fx_water_warp };
+                                         g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_grass, g_cfg_fx_water_warp, g_cfg_fx_rays };
     int p, k;
     for (p = 0; p < 4; p++) {
         for (k = 0; k < TURFX_PRESET_COLS && cur[k] == s_fx_preset_rows[p][k]; k++) {}
@@ -65,6 +66,7 @@ void turok_fx_preset_apply(int p)
     g_cfg_fx_sunlight = s_fx_preset_rows[p][4];
     g_cfg_fx_grass    = s_fx_preset_rows[p][5];
     g_cfg_fx_water_warp = s_fx_preset_rows[p][6];
+    g_cfg_fx_rays     = s_fx_preset_rows[p][7];
 }
 int turok_fx_preset_next(void)
 {
@@ -908,20 +910,23 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
 }
 
 static void turok_fx_heat_stage(void);   /* common/09_fxheat.inc: the scene copy + the heat warp draws */
+static void turok_fx_rays_mask(void);                      /* 09_fxrays.inc: the sun's light shafts */
+static void turok_fx_rays_draw(void);
 static void turok_fx_wrefl_stage(void);  /* common/09_fxwater.inc: the water's scene reflection */
 void turok_fx_stage_overlays(void)
 {
+    if (g_cfg_fx_rays) turok_fx_rays_mask();                /* the light shafts' open-sky mask, before the scene copy */
     /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
     /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
     if (g_cfg_fx_water >= 2 || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
-    if (!g_cfg_fx_glow) return;                             /* the overlay toggle is off: nothing at all */
-    turok_fx_view_now();
-    if (s_fx_src_n) {
+    if (g_cfg_fx_glow && s_fx_src_n) {
+        turok_fx_view_now();
         turok_fx_sources_finish();
         turok_fx_build_halos();                             /* the sprites' own shapes, one additive draw each */
     }
+    if (g_cfg_fx_rays) turok_fx_rays_draw();
 }
 
 /* ============================ blob shadows along the sun (fx_shadows) ============================

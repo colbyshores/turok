@@ -136,10 +136,10 @@ def main():
     # (d) the streaming-VBO writer set stays the audited set: every vboReserve call site must live in
     # one of these functions, all of which run during the build phase (before end_frame's flush).
     KNOWN_VBO_WRITERS = {"native_queue_impl", "gfx_citro3d_native_sun_probe",
-                         "gfx_citro3d_clear_framebuffer"}
+                         "gfx_citro3d_clear_framebuffer", "tgfx_rays_mask", "tgfx_rays_draw"}
     spans = []
     for name in ("native_queue_impl", "gfx_citro3d_native_sun_probe", "gfx_citro3d_clear_framebuffer",
-                 "vboReserve", "gfx_citro3d_end_frame", "replayRange"):
+                 "tgfx_rays_mask", "tgfx_rays_draw", "vboReserve", "gfx_citro3d_end_frame", "replayRange"):
         m = re.search(r"\b%s\s*\([^;{]*\)\s*\{" % re.escape(name), gfx)
         if not m:
             continue

@@ -321,7 +321,7 @@ void tgfx_clear_depth_apply(void);                            /* executor (repla
  *                                 nearest edge pixel, as the N64 clamped the sun's pixel onto the screen.
  * A point within TGFX_SUN_PROBE_FAR_EPS of the far plane ([0,1] depth, far = 1) counts as clear, the
  * threshold the depth-truth sweep validated (the sky writes no depth). */
-#define TGFX_SUN_PROBE_MAX     9
+#define TGFX_SUN_PROBE_MAX     25
 #define TGFX_SUN_PROBE_FAR_EPS 1.0e-5f
 uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n);
 void     tgfx_sun_probe_apply(const float ndc[][2], int n);

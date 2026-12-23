@@ -65,6 +65,7 @@ static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_heat_force,
     g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_warp_r = 100, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
+int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}   /* the ground detail (09_fxgrass.inc): tools/test_fx_grass.py */
 static TGfxDrawState s_frame_state;

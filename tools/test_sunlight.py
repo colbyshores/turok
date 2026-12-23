@@ -67,7 +67,8 @@ for f in sorted((repo / "src/PR/tengine").glob("*.c")) + sorted((repo / "port/sr
         mm = re.search(r"\bturok_sunlight_(\w+)\(", ln)
         if mm and not ln.lstrip().startswith(("/*", "*", "//")) and "void turok_sunlight" not in ln:
             calls.append((f.name, mm.group(1)))
-allowed = {("scene.c", "regions"), ("scene.c", "level"), ("scene.c", "actor"), ("geometry.c", "section")}
+allowed = {("scene.c", "regions"), ("scene.c", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
+           ("sun.c", "level_sunlit")}   # the last only reads the census (the light shafts' gate)
 ok(set(calls) == allowed, "the seam is called only from the three load-time hooks: %s" % sorted(set(calls)))
 
 # ---------------------------------------------------------------- the real file on the host

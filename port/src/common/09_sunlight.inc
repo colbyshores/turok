@@ -52,6 +52,7 @@ int turok_sunlight_is_sunlit(int sun_regions, int regions)
 }
 
 int turok_sunlight_active(void) { return s_sl_active; }
+int turok_sunlight_level_sunlit(void) { return turok_sunlight_is_sunlit(s_sl_sun, s_sl_regions); }
 
 void turok_sunlight_regions(int sun_regions, int regions)
 {

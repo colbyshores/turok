@@ -52,6 +52,7 @@
 #include "c3d_ctx.h"         // citro3d's context as the native encoder sees it (plan item 37)
 #include "tgfx_depth3ds.h"    // the depth convention: map, compares, clears, bands
 #include "turok_gfx.h"         // the sun probe contract (TGFX_SUN_PROBE_*)
+#include "turok_fx.h"          // the light shafts (seam 8), the integer-key float compare
 #include "tgfx_pica_tile.h"    // c3d_top_fb_word: a pixel's word in a top render target
 #include "turok_perf.h"   // the frame readout's wait hooks
 
@@ -65,6 +66,7 @@ extern "C" void tgfx_c3d_native_draw_2d(int on);  // port/src/tgfx_c3d.c — 3DS
                                                    // screen-space 2-D (no half-texel centre bias); the apply clears it.
 extern "C" void tgfx_mat_invalidate(void);          // port/src/tgfx_c3d.c — drop the NATIVE material shadow
 extern "C" void tgfx_c3d_mirror_pass(int on);       // ... the draws that follow go into the water's mirror image
+extern "C" void tgfx_mat_invalidate(void);          // ... every shadow of the material state
 extern "C" void tgfx_mat_invalidate_depth(void);    // ... depth block only (compare/mask + map), keeps TEV shadow
 extern "C" void tgfx_mat_invalidate_alpha(void);    // ... alpha test only (depth-clear quad writes AlphaTest(false))
 extern "C" void tgfx_mat_invalidate_cull(void);     // ... cull only (setupPipeline's per-frame CullFace(NONE))
@@ -189,9 +191,14 @@ typedef struct {
     bool     bottom;           // bottom-screen content (turok_gfx.h, the second screen): replayed by
                                // replayBottom into the bottom target, skipped on every top-screen pass.
     bool     sunProbe;         // this cmd marks the sun probe's points that still hold the far depth
-    bool     sceneCopy;        // turok_fx.h seam 6: copy the eye's colour target, tile rows vboOffset..vertCount
+    uint8_t  fxOp;             // FXOP_*: an effect's step in the stream instead of a draw
 } DrawCmd;
 _Static_assert(sizeof(DrawCmd) == 32, "DrawCmd is the 32-byte replay record");
+
+enum { FXOP_NONE = 0,
+       FXOP_COPY,              // turok_fx.h seam 6: copy the eye's colour target, tile rows vboOffset..vertCount
+       FXOP_RAYS_MASK,         // seam 8: open sky into the target's alpha
+       FXOP_RAYS_DRAW };       // seam 8: the light shafts over the picture
 
 static DrawCmd sCmds[MAX_DRAW_CMDS];
 static int sCmdCount = 0;
@@ -664,7 +671,7 @@ extern "C" void gfx_citro3d_native_scene_copy(int row0, int row1) {
     if (sCmdCount >= MAX_DRAW_CMDS) return;
     DrawCmd *c = &sCmds[sCmdCount++];
     memset(c, 0, sizeof(*c));
-    c->sceneCopy = true;
+    c->fxOp = FXOP_COPY;
     c->vboOffset = (uint32_t)row0;
     c->vertCount = (uint32_t)row1;
 }
@@ -751,6 +758,202 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
     sMirFrameOk = true;
 }
 
+// ---------------------------------------------------------------------------
+// The sun's light shafts (turok_fx.h seam 8)
+// ---------------------------------------------------------------------------
+// Where the frame still holds the far depth is open sky: two full-panel quads write that into the colour target's
+// alpha, which nothing else reads, right before the effects' scene copy. The copy therefore carries the mask, and
+// the NEXT frame makes the shafts' image from it before its eyes are drawn: the mask weighted by the distance from
+// the sun into a 64x128 image, then three passes of three samples that smear it along the lines to the sun. The
+// overlay shifts that image by how far the sun moved on the panel since, so it stays with the picture. Nothing
+// here depends on the CPU's clock and the vertices are a few quads and one small disc.
+#define RAYS_W 64
+#define RAYS_H 128
+#define RAYS_SEG 12
+#define RAYS_DISC_VERTS (RAYS_SEG * 15)            // a fan and two rings
+static C3D_Tex sRayTex[2], sCopy2d;                // sCopy2d: the scene copy without unit 0's projective mode
+static C3D_RenderTarget *sRayTarget[2];
+static int   sRayState;                            // 0 = not made yet, 1 = ready, -1 = the allocation failed
+static struct { bool ok; float sun[2]; } sRayMask; // the scene copy holds a mask, made with the sun there
+static float sRaySun[2];
+static bool  sRayRecorded, sRayImageOk;            // this frame stages a mask; the image is drawn
+static uint32_t sRayVerts;                         // the image's vertices this frame, 0 = no image
+
+static bool raysReady(void) {
+    if (sRayState) return sRayState > 0;
+    sRayState = 1;
+    for (int i = 0; i < 2 && sRayState > 0; i++) {
+        C3D_TexInitParams p = { RAYS_W, RAYS_H, 0, GPU_RGBA8, GPU_TEX_2D, true };
+        if (!C3D_TexInitWithParams(&sRayTex[i], NULL, p)) { sRayState = -1; break; }
+        C3D_TexSetFilter(&sRayTex[i], GPU_LINEAR, GPU_LINEAR);
+        C3D_TexSetWrap(&sRayTex[i], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        sRayTarget[i] = C3D_RenderTargetCreateFromTex(&sRayTex[i], GPU_TEXFACE_2D, 0, -1);
+        if (!sRayTarget[i]) sRayState = -1;
+    }
+    if (sRayState < 0) plat3dsBootLog("[fxrays] image: VRAM allocation FAILED, no light shafts");
+    return sRayState > 0;
+}
+
+// A vertex at view NDC (x, y) with a grey level and an alpha.
+static float *rayVert(float *d, float x, float y, float s, float t, float g, float a) {
+    d[0] = x; d[1] = y; d[2] = -0.5f; d[3] = 1.0f; d[4] = s; d[5] = t; d[6] = d[7] = d[8] = g; d[9] = a;
+    return d + VBO_FLOATS_PER_VTX;
+}
+static const float kRayQuad[6][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, -1 }, { 1, 1 }, { -1, 1 } };   // right-hand corners: bits 0x16
+// The whole view; its texcoords are the image's, moved the share k of the way to (ss, st).
+static float *rayQuad(float *d, float ss, float st, float k, float g, float a) {
+    for (int i = 0; i < 6; i++) {
+        const float s = 0.5f + 0.5f * kRayQuad[i][1], t = 0.5f - 0.5f * kRayQuad[i][0];   // the panel is on its side
+        d = rayVert(d, kRayQuad[i][0], kRayQuad[i][1], s + (ss - s) * k, t + (st - t) * k, g, a);
+    }
+    return d;
+}
+
+static DrawCmd *rayCmd(uint8_t op, uint32_t first, uint32_t n) {
+    DrawCmd *c = &sCmds[sCmdCount++];
+    memset(c, 0, sizeof *c);
+    c->fxOp = op; c->vboOffset = first; c->vertCount = n;
+    return c;
+}
+
+extern "C" void tgfx_rays_mask(const float sun[2]) {
+    static const float kDir[RAYS_SEG + 1][2] = { { 1, 0 }, { .866f, .5f }, { .5f, .866f }, { 0, 1 }, { -.5f, .866f }, { -.866f, .5f },
+        { -1, 0 }, { -.866f, -.5f }, { -.5f, -.866f }, { 0, -1 }, { .5f, -.866f }, { .866f, -.5f }, { 1, 0 } };
+    static const float kR[3] = { 0.3f, 0.65f, 1.0f }, kG[4] = { 0.25f, 0.25f * 0.586f, 0.25f * 0.207f, 0.0f };   // (1 - r)^1.5, four taps
+    static const float kStep[3] = { 0.84f / 27.0f, 0.84f * 3.0f / 27.0f, 0.84f * 9.0f / 27.0f };
+    uint32_t first;
+    float *d;
+    sRayVerts = 0; sRayRecorded = false;
+    if (sCmdCount >= MAX_DRAW_CMDS || !raysReady()) return;
+    if (sRayMask.ok) {
+        const float sx = sRayMask.sun[0], sy = sRayMask.sun[1], ss = 0.5f + 0.5f * sy, st = 0.5f - 0.5f * sx;
+        d = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 6 + RAYS_DISC_VERTS + 9 * 6, &first);
+        if (!d) return;
+        sRayVerts = first;
+        d = rayQuad(d, 0, 0, 0, 0, 0);
+        for (int i = 0; i < RAYS_SEG; i++) {
+            for (int ring = 0; ring < 3; ring++) {
+                const float r0 = ring ? kR[ring - 1] : 0.0f, r1 = kR[ring], g0 = kG[ring], g1 = kG[ring + 1];
+                static const uint8_t kTri[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };   // (outer, next)
+                for (int k = 0; k < (ring ? 6 : 3); k++) {
+                    const float r = kTri[k][0] ? r1 : r0, g = kTri[k][0] ? g1 : g0;
+                    const float *v = kDir[i + kTri[k][1]];
+                    const float x = sx + v[0] * r * (2.0f * 240.0f / 400.0f), y = sy + v[1] * r * 2.0f;   // r in panel heights (x: TURFX_RAYS_REACH)
+                    d = rayVert(d, x, y, (0.5f + 0.5f * y) * (240.0f / 256.0f), ((0.5f - 0.5f * x) * 400.0f + 112.0f) * (1.0f / 512.0f), g, 1.0f);
+                }
+            }
+        }
+        for (int i = 0; i < 9; i++) d = rayQuad(d, ss, st, kStep[i / 3] * (float)(i % 3), 1.0f / 3.0f, 1.0f);
+    }
+    d = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 12, &first);
+    if (!d) return;
+    {   // the panel's columns within the mask's reach of the sun: the copy takes no others (09_fxrays.inc)
+        float x0 = sun[0] - TURFX_RAYS_REACH, x1 = sun[0] + TURFX_RAYS_REACH;
+        if (TURFX_LT(x0, -1.0f)) x0 = -1.0f;
+        if (TURFX_LT(1.0f, x1)) x1 = 1.0f;
+        for (int i = 0; i < 12; i++) d = rayVert(d, (0x16 >> (i % 6)) & 1 ? x1 : x0, kRayQuad[i % 6][1], 0, 0, 0, i < 6 ? 0.0f : 1.0f);
+    }
+    rayCmd(FXOP_RAYS_MASK, first, 12);
+    sRaySun[0] = sun[0]; sRaySun[1] = sun[1];
+    sRayRecorded = true;
+}
+
+extern "C" void tgfx_rays_draw(const float color[3]) {
+    uint32_t first;
+    if (!sRayVerts || sCmdCount >= MAX_DRAW_CMDS) return;
+    float *d = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 6, &first);
+    if (!d) return;
+    const float ds = 0.5f * (sRayMask.sun[1] - sRaySun[1]), dt = -0.5f * (sRayMask.sun[0] - sRaySun[0]);
+    rayQuad(d, 0, 0, 0, 0, 1.0f);
+    for (int i = 0; i < 6; i++) {
+        float *v = d + i * VBO_FLOATS_PER_VTX;
+        v[4] += ds; v[5] += dt; v[6] = color[0]; v[7] = color[1]; v[8] = color[2];
+    }
+    rayCmd(FXOP_RAYS_DRAW, first, 6);
+}
+
+// Every state these draws need, set directly: colour = the texture's rgb (or its alpha) times the vertex colour.
+static void raysState(const C3D_Tex *tex, bool alpha) {
+    bindCompatProgram();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_CullFace(GPU_CULL_NONE);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    for (int i = 0; i < 6; i++) {
+        C3D_TexEnv env;
+        C3D_TexEnvInit(&env);
+        if (i) { C3D_TexEnvSrc(&env, C3D_Both, GPU_PREVIOUS, GPU_PREVIOUS, GPU_PREVIOUS); C3D_TexEnvFunc(&env, C3D_Both, GPU_REPLACE); }
+        else if (!tex) { C3D_TexEnvSrc(&env, C3D_Both, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR); C3D_TexEnvFunc(&env, C3D_Both, GPU_REPLACE); }
+        else {
+            C3D_TexEnvSrc(&env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, GPU_PREVIOUS);
+            if (alpha) C3D_TexEnvOpRgb(&env, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR);
+            C3D_TexEnvFunc(&env, C3D_Both, GPU_MODULATE);
+        }
+        C3D_SetTexEnv(i, &env);
+    }
+    if (tex) C3D_TexBind(0, (C3D_Tex *)tex);
+    vtxFormat(VF_COMPAT);
+}
+static void raysDropShadows(void) { tgfx_mat_invalidate(); tgfx_c3d_texbind_invalidate(); }
+static void raysBlend(bool add) {
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, add ? GPU_ONE : GPU_ZERO, GPU_ONE, GPU_ZERO);
+}
+
+// Before the eyes: the image from the last frame's mask.
+static __attribute__((noinline)) void drawRays(void) {
+    sRayImageOk = false;
+    if (!sRayVerts || g_cfg_renderstub) return;
+    sCopy2d = sCopyTex;
+    sCopy2d.param = (sCopyTex.param & ~GPU_TEXTURE_MODE(7)) | GPU_TEXTURE_MODE(GPU_TEX_2D);
+    C3D_FrameDrawOn(sRayTarget[0]);
+    raysState(&sCopy2d, true);
+    C3D_SetViewport(0, 0, RAYS_W, RAYS_H);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
+    raysBlend(false);
+    C3D_DrawArrays(GPU_TRIANGLES, sRayVerts, 6);
+    raysBlend(true);
+    for (int i = 0; i < 4; i++) {                          // four taps a quarter of the image's pixel out
+        C3D_Mtx tf = sMonoTf;
+        tf.r[0].w += (i & 1) ? 0.5f / RAYS_W : -0.5f / RAYS_W;
+        tf.r[1].w += (i & 2) ? 0.5f / RAYS_H : -0.5f / RAYS_H;
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &tf);
+        C3D_DrawArrays(GPU_TRIANGLES, sRayVerts + 6, RAYS_DISC_VERTS);
+    }
+    for (int i = 0; i < 3; i++) {
+        C3D_FrameDrawOn(sRayTarget[(i & 1) ^ 1]);
+        raysState(&sRayTex[i & 1], false);
+        C3D_SetViewport(0, 0, RAYS_W, RAYS_H);
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
+        for (int k = 0; k < 3; k++) {
+            raysBlend(k != 0);
+            C3D_DrawArrays(GPU_TRIANGLES, sRayVerts + 6 + RAYS_DISC_VERTS + (uint32_t)(i * 3 + k) * 6, 6);
+        }
+    }
+    raysDropShadows();
+    sRayImageOk = true;
+}
+
+// In the eye's stream. Screen-space: the mono transform, as the sun star.
+static __attribute__((noinline)) void raysExec(const DrawCmd *cmd) {
+    const bool mask = cmd->fxOp == FXOP_RAYS_MASK;
+    if (!mask && !sRayImageOk) return;
+    raysState(mask ? NULL : &sRayTex[1], false);
+    C3D_SetViewport(0, 0, TOP_W, TOP_H);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
+    if (mask) {
+        raysBlend(false);
+        C3D_DepthTest(true, GPU_ALWAYS, GPU_WRITE_ALPHA);
+        C3D_DrawArrays(GPU_TRIANGLES, cmd->vboOffset, 6);
+        C3D_DepthMap(true, 0.0f, TGFX3DS_DEPTH_SUN_PROBE);      // every fragment at the far threshold, as the sun probe
+        C3D_DepthTest(true, TGFX3DS_DEPTH_TEST_NEARER_OR_EQUAL, GPU_WRITE_ALPHA);
+        C3D_DrawArrays(GPU_TRIANGLES, cmd->vboOffset + 6, 6);
+    } else {
+        C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE_MINUS_DST_COLOR, GPU_ONE, GPU_ZERO, GPU_ONE);   // a screen blend
+        C3D_DrawArrays(GPU_TRIANGLES, cmd->vboOffset, cmd->vertCount);
+    }
+    raysDropShadows();
+}
+
 static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     /* ★ 3DS RENDER STUB: nothing is recorded when it is on, but a command list can still be
      * replayed (e.g. a list captured before the switch was flipped). Skip the GPU draw. */
@@ -791,8 +994,14 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * degenerates into repeated splits - the stereo hang class. With the
          * buffer sized for a full stereo frame the split never triggers; a
          * future scene that outgrows it should grow the allocation, not split. */
-        if (cmd->sceneCopy) {
+        if (cmd->fxOp == FXOP_COPY) {
             sceneCopyExec(cmd);   // a split and a transfer: no GPU state the draws read changes
+            continue;
+        }
+        if (cmd->fxOp) {
+            raysExec(cmd);        // leaves the compatibility program; the native shadows are dropped
+            curNat = false; vpCmd = NULL;
+            C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, (C3D_Mtx *)eyeTf);
             continue;
         }
         if (cmd->sunProbe) {
@@ -1184,6 +1393,8 @@ static void gfx_citro3d_start_frame(void) {
     sBottomCount = 0;
     sMirFrom = sMirTo = 0;
     sMirRecording = false;
+    sRayRecorded = false;
+    sRayVerts = 0;
 #if TUROK_DEV
     // ── Per-second memory heartbeat (`memlog 1`, needs `debug 1`): free linear heap, VRAM and FCRAM regions.
     if (sMemLog) {
@@ -1442,6 +1653,7 @@ static void gfx_citro3d_end_frame(void) {
     u32 eyeWords = 0;
     if (sEyeDeltaSet) { tgfx_c3d_native_eye(0.f, 0.f); sEyeDeltaSet = false; }
     HWI_COUNT(stereo, stereo ? 1 : 0);
+    drawRays();                            // the light shafts' image, from the last frame's scene copy
     buildTransform(&tf, 0.f, 0.f, g_turok_warp_zoom);
     drawMirror(&tf);                       // the water's mirror image, once, before the eyes
     buildTransform(&tf, stereo ? -1.f : 0.f, level, g_turok_warp_zoom);   // left / main eye
@@ -1455,6 +1667,8 @@ static void gfx_citro3d_end_frame(void) {
     sReplayTarget = left; sReplayListRec = eyeList; sCopyInList = false; sCopyFrameOk = false;
     replayRange(&tf, 0, sCmdCount);
     sReplayListRec = false;
+    sRayMask.ok = sRayRecorded && sCopyFrameOk;      // the copy now holds this frame's mask, for the next frame's image
+    sRayMask.sun[0] = sRaySun[0]; sRayMask.sun[1] = sRaySun[1];
 #ifdef TUROK_CMDDUMP
     g_turok_cmddump_live = 0;
 #endif

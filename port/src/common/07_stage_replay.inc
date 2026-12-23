@@ -83,6 +83,7 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     return d;
 }
 
+static float s_fxr_sun[2], s_fxr_color[3];   /* the light shafts (09_fxrays.inc): this frame's, read by the ops at replay */
 static int   s_fx_mirror_stage;      /* the mirrored walk is staging (09_fxwater.inc) */
 static float s_fx_mirror_clip[4];    /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
 static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
@@ -610,6 +611,8 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_MASK) { tgfx_rays_mask(s_fxr_sun); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_DRAW) { tgfx_rays_draw(s_fxr_color); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
         tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
         return;

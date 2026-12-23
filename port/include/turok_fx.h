@@ -65,6 +65,7 @@ static inline int32_t turok_fx_f2i(float f)
 extern int g_cfg_fx_water;     /* 0 off, 1 sky reflection on water surfaces, 2 the scene (port/src/common/09_fxwater.inc) */
 extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 extern int g_cfg_fx_warp_r;    /* DEV (turok.dev.cfg): the warp's radius in % of the half-pixel distance (default 100) */
+extern int g_cfg_fx_rays;      /* 0 off, 1 the sun's light shafts (seam 8) */
 extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 the wider/softer halo tier */
 extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
 extern int g_cfg_fx_sunlight;  /* 0 stock N64 lighting, 1..TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
@@ -99,11 +100,21 @@ typedef struct {
     int      sun_visible;     /* the sun state, read directly from the game (never CSun__GetSunData) */
     float    sun_x, sun_y;    /* N64 screen pixels */
     float    sun_opacity;     /* 0..1, the S12 probe result */
+    int      sun_on;          /* a level the sun shines on (seam 5), and no cinema runs */
+    float    sun_open;        /* 0..1: how much of a ring round the sun showed clear sky (fx_rays' probe points) */
     float    sun_dir[3];      /* unit, toward the sun */
     uint32_t heat_fields;     /* the heat warp's clock: 60 Hz fields of unpaused game time (frozen while paused) */
     float    heat_sub;        /* + the render interpolation inside the current step, in fields (0..step) */
 } TurokFxFrame;
 extern TurokFxFrame g_turok_fx;
+
+/* ---- seam 8: the sun's light shafts (common/09_fxrays.inc) ----
+ * Two staged ops, valid between the world's draws and the weapon's: _mask records where the frame still shows the far
+ * depth (open sky) before any overlay is drawn, `sun` = the sun in NDC of the world view (it may lie off the screen);
+ * _draw lays the shafts made from it over the picture (a screen blend), `color` = the light at its brightest, 0..1. */
+#define TURFX_RAYS_REACH 1.2f   /* the mask's radius (one screen height) in NDC x */
+void tgfx_rays_mask(const float sun[2]);
+void tgfx_rays_draw(const float color[3]);
 
 /* The game hook in CScene__DrawSky: the values that live in DrawSky's own statics. */
 void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_z, float height, float far_clip);
@@ -220,6 +231,7 @@ void turok_sunlight_actor(uint8_t amb[3], uint8_t ambc[3], uint8_t dcol[3], uint
  * the vertices (16-byte N64 Vtx) coloured with the latched curve, or NULL (inactive: draw the game's own).
  * The copy is valid until the next call. `dir` = the game's own bake direction for this block. */
 const void *turok_sunlight_section(const void *vtx, int nv, const int dir[3]);
+int  turok_sunlight_level_sunlit(void);   /* the sun shines on this level (whatever the setting) */
 int  turok_sunlight_active(void);   /* the latched state: 1 = this level's world and actors are re-baked */
 /* ---- seam 6: the scene copy and the heat warp ---- */
 /* The game's particle draw asks this for every billboard while fx_heat is on: TGFX_MF_HEATSRC when the

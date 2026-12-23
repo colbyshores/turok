@@ -319,6 +319,8 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
 #define TGFX_STAGE_SUN_PROBE   3   /* S12: the depth at the sun, read between the world and the weapon */
 #define TGFX_STAGE_SCENE_COPY  4   /* turok_fx.h seam 6: the scene-colour copy the distortion effects sample */
 #define TGFX_STAGE_MIRROR_ON   5   /* turok_fx.h seam 2b: the draws up to MIRROR_OFF go into the water's mirror image */
+#define TGFX_STAGE_RAYS_MASK  7   /* turok_fx.h seam 8: the open-sky mask of the light shafts */
+#define TGFX_STAGE_RAYS_DRAW  8   /* ... and the shafts over the picture */
 #define TGFX_STAGE_MIRROR_OFF  6
 
 #define TGFX_NATIVE_MAX_DRAWS 65534   /* index+1 must fit the 16-bit tag payload (hard sanity ceiling) */

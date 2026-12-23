@@ -13,6 +13,7 @@
 
 #ifdef PLATFORM_PORT
 #include "turok_gfx.h"      /* the sun probe: rendered depth at the sun (S12) */
+#include "turok_fx.h"       /* the effects' game-side reads (below) */
 #endif
 
 /////////////////////////////////////////////////////////////////////////////
@@ -125,8 +126,22 @@ static const signed char	kSunProbeOffset[SUN_PROBE_POINTS][2] =
 	{ {0,0}, {-1,0}, {1,0}, {0,-1}, {0,1}, {-1,-1}, {1,-1}, {-1,1}, {1,1} };
 #define SUN_PROBE_WEIGHT_SUM	11
 
-/* TRUE when the previous frame staged a probe, so the next result measured the sun as it is now. */
-static BOOL s_bSunProbed;
+/* The light shafts (fx_rays) also ask how much of the sky round the sun is clear: two rings of eight points, as wide
+ * as the light they judge. */
+#define SUN_RING_POINTS		16
+static float s_fSunOpen;
+static void Sun__RingPoint(int i, float *pX, float *pY)
+{
+	static const float	kDir[8][2] = { {1,0}, {.7071f,.7071f}, {0,1}, {-.7071f,.7071f}, {-1,0}, {-.7071f,-.7071f}, {0,-1}, {.7071f,-.7071f} };
+	const float			fReach = (i < 8) ? 36.0f : 90.0f;
+
+	*pX += fReach * kDir[i & 7][0];
+	*pY += fReach * kDir[i & 7][1];
+}
+
+/* TRUE when the previous frame staged a probe, so the next result measured the sun as it is now; the second says
+ * it asked for the sun star (the player stands in the sun), not only for the light shafts' rings. */
+static BOOL s_bSunProbed, s_bStarProbed;
 
 /* TRUE when this frame's probe waits for CSun__StageCinemaProbe (see CSun__ReadZDepth). */
 static BOOL s_bSunProbeDeferred;
@@ -153,17 +168,32 @@ static void Sun__TakeProbe(void)
 	uint32_t		mask;
 
 	if (tgfx_sun_probe_result(&mask) && s_bSunProbed)
-		sun.m_Opacity = Sun__ProbeOpacity(mask);
-	else if (!s_bSunProbed)
+	{
+		if (s_bStarProbed)
+			sun.m_Opacity = Sun__ProbeOpacity(mask);
+		s_fSunOpen = (float) __builtin_popcount(mask >> SUN_PROBE_POINTS) * (1.0f / (float) SUN_RING_POINTS);
+	}
+	if (!s_bStarProbed)
 		sun.m_Opacity = 0.0f;
 
-	s_bSunProbed = FALSE;
+	s_bSunProbed = s_bStarProbed = FALSE;
+}
+
+static BOOL CSun__InSun(void)
+{
+	return CTurokMovement.InSun || GetApp()->m_WarpID == CREDITS_WARP_ID;
+}
+
+/* The light shafts are wanted: the setting, and a level the sun shines on. */
+static BOOL Sun__RaysOn(void)
+{
+	return g_cfg_fx_rays && turok_sunlight_level_sunlit() && !CCamera__InCinemaMode(&GetApp()->m_Camera);
 }
 
 static void Sun__StageProbe(float X, float Y)
 {
-	float			ndc[SUN_PROBE_POINTS][2];
-	int			i;
+	float			ndc[SUN_PROBE_POINTS + SUN_RING_POINTS][2];
+	int			i, n = SUN_PROBE_POINTS;
 
 	for (i = 0; i < SUN_PROBE_POINTS; i++)
 	{
@@ -172,7 +202,19 @@ static void Sun__StageProbe(float X, float Y)
 						 &ndc[i][0], &ndc[i][1]);
 	}
 
-	s_bSunProbed = (tgfx_native_stage_sun_probe((const float (*)[2]) ndc, SUN_PROBE_POINTS) != 0);
+	if (Sun__RaysOn())
+	{
+		for (i = 0; i < SUN_RING_POINTS; i++, n++)
+		{
+			float	x = X, y = Y;
+
+			Sun__RingPoint(i, &x, &y);
+			tgfx_hud_ndc(x, y, &ndc[n][0], &ndc[n][1]);
+		}
+	}
+
+	s_bStarProbed = CSun__InSun();
+	s_bSunProbed = (tgfx_native_stage_sun_probe((const float (*)[2]) ndc, n) != 0);
 }
 
 /* Called by CScene__Draw once the world is drawn: stages the probe a cinema frame asked for. */
@@ -202,7 +244,13 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_PORT
 	Sun__TakeProbe();
-#endif
+
+	if (!CSun__InSun() && !Sun__RaysOn())
+	{
+		pSunFrame->m_Visible = FALSE;
+		return;
+	}
+#else
 
 	if (		(!CTurokMovement.InSun)
 			&& (!(GetApp()->m_WarpID == CREDITS_WARP_ID)) )
@@ -210,6 +258,7 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 		pSunFrame->m_Visible = FALSE;
 		return;
 	}
+#endif
 	
 	// calculate visibility
 
@@ -221,6 +270,9 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 	if (!pSunFrame->m_Visible)
 		return;
+#ifdef PLATFORM_PORT
+	pSunFrame->m_Visible = CSun__InSun();	/* the star shows only there; the shafts need the rings alone */
+#endif
 
 	CEngineApp__GetScreenCoordinates(GetApp(), &vPos, &pThis->m_ScreenX, &pThis->m_ScreenY);
 
@@ -264,7 +316,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 // Read-only: the camera eye and axes and the sun's screen position, visibility, probe opacity and
 // direction, copied into the per-frame FX input block. Nothing here writes game state. The sun is read
 // field by field: CSun__GetSunData raises the calling thread's priority, which is not a read.
-#include "turok_fx.h"
 
 static void fxgame_norm(float v[3])
 {
@@ -304,6 +355,8 @@ void turok_fx_game_view(TurokFxFrame *f)
 	f->sun_x = sun.m_ScreenX;
 	f->sun_y = sun.m_ScreenY;
 	f->sun_opacity = sun.m_Opacity;
+	f->sun_on = Sun__RaysOn();
+	f->sun_open = s_fSunOpen;
 	f->sun_dir[0] = sun.m_vDir.x;
 	f->sun_dir[1] = sun.m_vDir.y;
 	f->sun_dir[2] = sun.m_vDir.z;

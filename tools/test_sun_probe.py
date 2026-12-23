@@ -53,9 +53,16 @@ typedef int BOOL;
 #define FALSE 0
 typedef struct { float m_ScreenX, m_ScreenY, m_Opacity; } CSun;
 static CSun sun;
+#define CREDITS_WARP_ID 9999
+typedef struct { int m_WarpID; int m_Camera; } CApp;
+static CApp g_app; static CApp *GetApp(void) { return &g_app; }
+static struct { int InSun; } CTurokMovement = { 1 };
+static int g_cfg_fx_rays, g_sunlit, g_cinema;
+static int turok_sunlight_level_sunlit(void) { return g_sunlit; }
+static int CCamera__InCinemaMode(int *c) { (void) c; return g_cinema; }
 /* tgfx_hud_ndc stand-in: x/160-1, 1-y/120 and a widescreen pillarbox, so a probe that skipped it shows */
 static void tgfx_hud_ndc(float px, float py, float *ox, float *oy) { *ox = (px / 160.0f - 1.0f) * 0.8f; *oy = 1.0f - py / 120.0f; }
-static float g_pts[16][2]; static int g_n, g_staged;
+static float g_pts[32][2]; static int g_n, g_staged;
 static uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n) { memcpy(g_pts, ndc, sizeof(float) * 2 * n); g_n = n; g_staged++; return 1; }
 static int g_have; static uint32_t g_mask;
 static int tgfx_sun_probe_result(uint32_t *mask) { if (!g_have) return 0; g_have = 0; *mask = g_mask; return 1; }
@@ -76,12 +83,20 @@ int main(void)
     printf("op_all %g op_none %g op_centre %g op_one %g op_ring %g\n", (double) Sun__ProbeOpacity(0x1ff),
            (double) Sun__ProbeOpacity(0), (double) Sun__ProbeOpacity(1), (double) Sun__ProbeOpacity(2), (double) Sun__ProbeOpacity(0x1fe));
     /* take: probed frame -> result applies; no result yet -> unchanged; gap -> hidden; stale result after a gap -> dropped */
-    sun.m_Opacity = 0.5f; s_bSunProbed = TRUE; g_have = 1; g_mask = 0x1ff; Sun__TakeProbe();
+    sun.m_Opacity = 0.5f; s_bSunProbed = s_bStarProbed = TRUE; g_have = 1; g_mask = 0x1ff; Sun__TakeProbe();
     printf("take_fresh %g\n", (double) sun.m_Opacity);
     Sun__StageProbe(160.0f, 120.0f); g_have = 0; sun.m_Opacity = 0.25f; Sun__TakeProbe();
     printf("take_pending %g\n", (double) sun.m_Opacity);
     sun.m_Opacity = 0.75f; g_have = 1; g_mask = 0x1ff; Sun__TakeProbe();      /* s_bSunProbed is FALSE now */
     printf("take_after_gap %g\n", (double) sun.m_Opacity);
+    /* the light shafts' rings: 16 more points on a sunlit level, their own share of clear sky, the star untouched */
+    g_cfg_fx_rays = 1; g_sunlit = 0; Sun__StageProbe(160.0f, 120.0f); printf("rays_unlit %d\n", g_n);
+    g_sunlit = 1; Sun__StageProbe(160.0f, 120.0f); printf("rays_lit %d\n", g_n);
+    { float a = (g_pts[9][0] - g_pts[0][0]) * 200.0f, b = (g_pts[17][0] - g_pts[0][0]) * 200.0f; printf("rays_reach %.0f %.0f\n", (double) a, (double) b); }
+    g_have = 1; g_mask = 0x1ff | (0xffu << 9); Sun__TakeProbe(); printf("rays_open %g star %g\n", (double) s_fSunOpen, (double) sun.m_Opacity);
+    CTurokMovement.InSun = 0; Sun__StageProbe(160.0f, 120.0f); g_have = 1; g_mask = 0x1ffffff; Sun__TakeProbe();
+    printf("rays_nostar %g star %g\n", (double) s_fSunOpen, (double) sun.m_Opacity);
+    CTurokMovement.InSun = 1; g_cfg_fx_rays = 0;
     /* cinema: nothing staged until the world is drawn, then once */
     g_staged = 0; CSun__StageCinemaProbe(); printf("cinema_idle %d\n", g_staged);
     s_bSunProbeDeferred = TRUE; sun.m_ScreenX = 200.0f; sun.m_ScreenY = 30.0f; CSun__StageCinemaProbe(); CSun__StageCinemaProbe();
@@ -101,6 +116,10 @@ check("opacity: all clear 1, none 0, centre 3/11, one neighbour 1/11, ring 8/11"
 check("a probed frame's result becomes the opacity", out["take_fresh"] == "1")
 check("no result yet keeps the opacity", out["take_pending"] == "0.25")
 check("a result after a frame without the sun is dropped (hidden until measured)", out["take_after_gap"] == "0")
+check("light shafts: 16 ring points join the probe on a sunlit level only", out["rays_unlit"] == "9" and out["rays_lit"] == "25")
+check("their rings lie 36 and 90 N64 px out", out["rays_reach"] == "36 90")
+check("a ring clear and one covered is an open share of a half; the star's opacity is its own", out["rays_open"] == "0.5 star 1")
+check("out of the sun spots the rings still answer and the star stays hidden", out["rays_nostar"] == "1 star 0")
 check("cinema: nothing staged before the world", out["cinema_idle"] == "0")
 check("cinema: staged once, at the sun", out["cinema_staged"] == "1 at_sun 1")
 

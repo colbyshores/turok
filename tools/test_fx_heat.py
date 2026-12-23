@@ -55,9 +55,10 @@ src_globs = ["port/src/**/*.c", "port/src/**/*.inc", "port/fast3d/*.cpp", "port/
 callers = [x for x in grep(r"tgfx_native_stage_scene_copy\(", src_globs) if not x[1].startswith("uint32_t tgfx_native_stage_scene_copy")]
 # the heat warp stages the copy; the water reflection (09_fxwater.inc) stages it only when no copy was staged this
 # frame (else it widens the heat's): one copy per frame either way
-ok(sorted(c[0] for c in callers) == ["port/src/common/09_fxheat.inc", "port/src/common/09_fxwater.inc"]
-   and "if (!s_scene_copy_n) tgfx_native_stage_scene_copy(" in (repo / "port/src/common/09_fxwater.inc").read_text(),
-   "the scene-copy seam: the heat warp's staging + the water's, which shares an already staged copy: %s" % [c[0] for c in callers])
+ok(sorted(c[0] for c in callers) == ["port/src/common/09_fxheat.inc", "port/src/common/09_fxrays.inc", "port/src/common/09_fxwater.inc"]
+   and "if (!s_scene_copy_n) tgfx_native_stage_scene_copy(" in (repo / "port/src/common/09_fxwater.inc").read_text()
+   and "if (!s_scene_copy_n) tgfx_native_stage_scene_copy(" in (repo / "port/src/common/09_fxrays.inc").read_text(),
+   "the scene-copy seam: the heat warp's staging + the water's and the light shafts', which share an already staged copy: %s" % [c[0] for c in callers])
 execs = [x for x in grep(r"tgfx_scene_copy_apply\(", src_globs) if not x[1].startswith("void tgfx_scene_copy_apply")]
 ok(len(execs) == 1 and execs[0][0] == "port/src/common/07_stage_replay.inc", "ONE executor call (the replay of the op)")
 defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc"])
@@ -82,7 +83,7 @@ for name in ["PLASMA1", "PLASMA2", "EYEFIRE", "ENEMY_PLASMA1", "HULK_BLASTER", "
 ok("turok_fx_heat_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet," in part
    and "(int) pThis->ah.ih.m_nObjType, &pThis->ah.m_vVelocity.x)" in part, "the particle hook passes the type and the velocity")
 # --- the PICA transport: once per eye ---
-ok("if (cmd->sceneCopy) {" in c3d and "sceneCopyExec(cmd);" in c3d, "the PICA replay executes the copy cmd at its position")
+ok("if (cmd->fxOp == FXOP_COPY) {" in c3d and "sceneCopyExec(cmd);" in c3d, "the PICA replay executes the copy cmd at its position")
 m = re.search(r"if \(sCopyInList\) \{(.*?)\}\s*GX_ProcessCommandList\(sEyeList, eyeWords \* 4, 0\);", c3d, re.S)
 ok(m is not None and m.group(1).index("GX_ProcessCommandList(sEyeSegA") < m.group(1).index("copyRows(right"),
    "right eye: list part one, then ITS OWN copy, then part two")
@@ -117,6 +118,7 @@ int g_cfg_fx_grass;
 static void turok_fx_grass_end_frame(void) {}   /* the grass (09_fxgrass.inc) has its own fixture, test_fx_grass.py */
 /* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */
 static void turok_fx_wrefl_stage(void) {}
+int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
