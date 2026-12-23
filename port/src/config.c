@@ -482,15 +482,15 @@ typedef struct {
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the PC default (3DS: cfg_console_defaults). */
 int g_cfg_actor_skin = 1;    /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
-int g_cfg_enemy_models;      /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
+int g_cfg_new_models;        /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
 /* The pack's levels: least height on screen, as a share of the view, to be drawn close / mid; below, the original model. The PC
  * holds one level and draws it at any size that shows it. */
 #if defined(PLATFORM_3DS)
-float g_cfg_enemy_lod_close = 0.45f, g_cfg_enemy_lod_mid = 0.15f;
-int   g_cfg_enemy_lod_max = 3;
+float g_cfg_model_lod_close = 0.45f, g_cfg_model_lod_mid = 0.15f;
+int   g_cfg_model_lod_max = 3;
 #else
-float g_cfg_enemy_lod_close = 0.05f, g_cfg_enemy_lod_mid = 0.05f;
-int   g_cfg_enemy_lod_max = 32;
+float g_cfg_model_lod_close = 0.05f, g_cfg_model_lod_mid = 0.05f;
+int   g_cfg_model_lod_max = 32;
 #endif
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_rays, g_cfg_fx_lights;
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
@@ -528,10 +528,10 @@ static const CfgKey s_keys[] = {
     { "drawdist",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_drawdist },
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
-    { "enemy_models",      CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_enemy_models },
-    { "enemy_lod_close",   CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_enemy_lod_close },
-    { "enemy_lod_mid",     CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_enemy_lod_mid },
-    { "enemy_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_enemy_lod_max, 0, 32 },
+    { "new_models",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_new_models },
+    { "model_lod_close",   CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_close },
+    { "model_lod_mid",     CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_mid },
+    { "model_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_model_lod_max, 0, 32 },
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
@@ -605,6 +605,8 @@ static const char *const s_retired[] = {
 /* Renamed keys: the old name is still read (as the new one) and never written; the next save writes the new name. */
 static const char *const s_renamed[][2] = {
     { "fx_grass", "fx_ground" },     /* the shell grass ships as the "ground detail" row (2026-12-19) */
+    { "enemy_models", "new_models" },   /* the set covers Turok and the animals too (2026-12-23) */
+    { "enemy_lod_close", "model_lod_close" }, { "enemy_lod_mid", "model_lod_mid" }, { "enemy_lod_max", "model_lod_max" },
 };
 #define N_RENAMED ((int)(sizeof s_renamed / sizeof s_renamed[0]))
 
@@ -774,7 +776,7 @@ static void cfg_console_defaults(void)
     g_cfg_drawdist      = n3ds ? 4.0f : 2.0f;           /* each console's turok_drawdist_max() */
     g_cfg_framecap30    = 1;
     g_cfg_hdtex         = 1;
-    g_cfg_enemy_models  = 1;
+    g_cfg_new_models    = 1;
     g_cfg_fx_water      = n3ds ? TURFX_WATER_MIRROR : TURFX_WATER_BAKED;
     g_cfg_fx_water_warp = 1;
     g_cfg_fx_glow       = 2;

@@ -14,9 +14,9 @@ from scipy.ndimage import gaussian_filter, label
 class Shell:
     """Triangles of one node in bind space, with what the texture bake needs from the original surface."""
 
-    def __init__(self, node, tri, uv, nrm, sect, flat):
+    def __init__(self, node, tri, uv, nrm, sect, flat, layer=0):
         # (n,3,3) (n,3,2) (n,3,3) (n,): section number; flat: the source triangles (m,3,3)
-        self.node, self.tri, self.uv, self.nrm, self.sect, self.flat = node, tri, uv, nrm, sect, flat
+        self.node, self.tri, self.uv, self.nrm, self.sect, self.flat, self.layer = node, tri, uv, nrm, sect, flat, layer
 
 
 def caps(tri):
@@ -217,15 +217,26 @@ def extract(grid, field):
 def solid_pieces(v, f, least=0.004):
     """Drop crumbs: pieces with less than `least` of the triangles. A larger loose piece is part of the actor and stays (a check
     names it). Returns the mesh, how many pieces there were and how many are left."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    n = len(v)
-    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
-    k, lab = connected_components(coo_matrix((np.ones(len(e)), e.T), (n, n)), directed=False)
+    k, lab = pieces(f, len(v))
     big = np.bincount(lab[f[:, 0]], minlength=k) >= least * len(f)
     keep = big[lab]
     m = np.cumsum(keep) - 1
     return v[keep], m[f[keep[f[:, 0]]]], k, int(big.sum())
+
+
+LAYER = 1e4                                          # layers lie this far apart in a fourth coordinate: no search finds another's points
+
+
+def layered(p, layer):
+    return np.c_[p, LAYER * np.broadcast_to(layer, len(p))]
+
+
+def pieces(f, n):
+    """The connected piece of each of n vertices: (count, label)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
+    return connected_components(coo_matrix((np.ones(len(e)), e.T), (n, n)), directed=False)
 
 
 # ---- weights ----
@@ -293,19 +304,20 @@ def closest_on_triangles(p, tri):
 class Source:
     """The original surface as the bake reads it: every shell's triangles, with a paint key per triangle."""
 
-    def __init__(self, shells, keys, spacing):
-        self.tri = np.concatenate([s.tri for s in shells])
-        self.uv = np.concatenate([s.uv for s in shells])
-        self.nrm = np.concatenate([s.nrm for s in shells])
-        self.key = np.concatenate([np.array(k)[s.sect] for s, k in zip(shells, keys)])
+    def __init__(self, shells, keys, spacing, use):
+        """use: per shell, which of its triangles lend their paint."""
+        self.tri = np.concatenate([s.tri[m] for s, m in zip(shells, use)])
+        self.uv = np.concatenate([s.uv[m] for s, m in zip(shells, use)])
+        self.nrm = np.concatenate([s.nrm[m] for s, m in zip(shells, use)])
+        self.key = np.concatenate([np.array(k)[s.sect[m]] for s, k, m in zip(shells, keys, use)])
         q, self.who, b = surface_samples(self.tri, spacing)
-        self.tree = cKDTree(q)
+        self.tree = cKDTree(layered(q, np.concatenate([np.full(int(m.sum()), s.layer) for s, m in zip(shells, use)])[self.who]))
         self.sample_n = unit(np.einsum('pk,pkc->pc', b, self.nrm[self.who]))
 
-    def project(self, p, n, k=6, soft=0.35):
+    def project(self, p, n, layer=0, k=6, soft=0.35):
         """For points p with normals n: k candidate (triangle, uv, weight). Facing and nearness weigh them, so the paint of two
         parts cross-fades where they meet."""
-        d, i = self.tree.query(p, k=k, workers=6)
+        d, i = self.tree.query(layered(p, layer), k=k, workers=6)
         t = self.who[i]
         face = np.einsum('pkc,pc->pk', self.sample_n[i], n)
         w = np.exp(-(d - d[:, :1]) / soft) * np.clip(face + 0.3, 0.02, 1.3) ** 2

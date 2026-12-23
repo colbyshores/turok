@@ -8,8 +8,10 @@
 // A material is drawn by drawing ONE of its sections through CGeometry__DrawSection, with the merged mesh armed in place
 // of that section's own. So fades, freezing, glare, lighting, fog and texture frames stay the game's own decisions.
 //
-// With the model pack (port/include/turok_models.h) and "enemy models: new", the sections a look names are left out and its
-// body is drawn instead, at a level picked by the size on screen; far away the original is drawn, merged as above.
+// With the model pack (port/include/turok_models.h) and "new models", the sections a look names are left out and its body
+// is drawn instead, at a level picked by the size on screen; far away the original is drawn, merged as above. The player (his
+// body in a cinematic, his hands on a weapon) and a device that has a look (the opening logo's lizard) are drawn here only as a
+// look, always at the close level: they are alone on screen.
 //
 // Nothing here is game state: the pose is the one the node walk computed, and hit tests, events, swooshes and the boss code
 // read what they always read.
@@ -46,8 +48,8 @@ extern uint32_t	tgfx_native_frame_no(void);
 #define SKIN_ABS(v)		(((v) < 0.0f) ? -(v) : (v))	/* no fabsf: the engine headers do not declare it */
 
 extern int	g_cfg_actor_skin;
-extern float	g_cfg_enemy_lod_close, g_cfg_enemy_lod_mid;	/* least height on screen, as a share of its height */
-extern int	g_cfg_enemy_lod_max;							/* actors at the close level at once */
+extern float	g_cfg_model_lod_close, g_cfg_model_lod_mid;	/* least height on screen, as a share of its height */
+extern int	g_cfg_model_lod_max;							/* actors at the close level at once */
 
 /* One draw: a material, the mesh merged for it, and the section that stands for it. */
 typedef struct
@@ -142,6 +144,24 @@ static void SkinTouch(const CActorSkin *s, CGameObjectInstance *pThis, BYTE *pBa
 		else
 			CTextureLoader__RequestTextureSet(pLoader, GetCache(), "Geometry Texture (skin)");
 	}
+}
+
+/* Is everything it touches in the cache? Right after a level load it is not, and then the engine's own walk must do the asking:
+ * the order of the requests decides where each block goes. */
+static BOOL SkinHeld(const CActorSkin *s, const BYTE *pBase)
+{
+	const CTextureLoader	*pLoader;
+	int						c;
+
+	for (c=0; c<s->nTouch; c++)
+	{
+		if (!s->dwTouch[c])
+			continue;
+		pLoader = &((const CGameSection *) (pBase + s->dwTouch[c]))->m_TextureLoader;
+		if (!pLoader->m_pceTextureSet || !CCacheEntry__Held(pLoader->m_pceTextureSet, pLoader->m_rpTextureSet))
+			return FALSE;
+	}
+	return TRUE;
 }
 
 /* Notes a use while the sections are walked in the engine's order. dwSection 0 = the geometry. FALSE: too many. */
@@ -482,7 +502,7 @@ static CActorSkin *SkinGet(CSkinKey *pKey, CIndexedSet *pisNodes, const BYTE *pB
 			s->nLastFrame = tgfx_native_frame_no();
 			if (s->nBody && !(s->pLook = turokModelGet(nLook)))		/* kept resident by being asked for */
 				return NULL;
-			return s->nGroups ? s : NULL;
+			return (s->nGroups && SkinHeld(s, pBase)) ? s : NULL;
 		}
 		if (!pFree || (pFree->key.rpGeometry && (!s->key.rpGeometry || s->nLastFrame < pFree->nLastFrame)))
 			pFree = s;
@@ -517,6 +537,7 @@ typedef struct CSkinWatch_t
 	float						size;		/* its height on screen as a share of the screen's, last drawn */
 } CSkinWatch;
 static CSkinWatch	s_aWatch[SKIN_WATCHED];
+static CSkinWatch	s_StarWatch;		/* the player's and the devices': they take no place among the actors at the close level */
 
 static CSkinWatch *SkinWatch(const CGameObjectInstance *pInst)
 {
@@ -541,7 +562,7 @@ static CSkinWatch *SkinWatch(const CGameObjectInstance *pInst)
 }
 
 /* A level is entered at its size and left at 0.85 of it, so an actor at the edge of one does not flicker between two. Only the
- * largest g_cfg_enemy_lod_max actors are drawn at the close level; the ones that are there already count as a little larger. */
+ * largest g_cfg_model_lod_max actors are drawn at the close level; the ones that are there already count as a little larger. */
 static int SkinLevel(CSkinWatch *w)
 {
 	const DWORD	now = w->nLastFrame;
@@ -549,15 +570,15 @@ static int SkinLevel(CSkinWatch *w)
 	float		size = (w->nLevel == 0) ? w->size*1.2f : w->size;
 	int			c, nLarger = 0;
 
-	if (w->size < g_cfg_enemy_lod_mid*keepMid)
+	if (w->size < g_cfg_model_lod_mid*keepMid)
 		return SKIN_ORIGINAL;
-	if (w->size < g_cfg_enemy_lod_close*keepClose)
+	if (w->size < g_cfg_model_lod_close*keepClose)
 		return 1;
 	for (c=0; c<SKIN_WATCHED; c++)
 		if (		&s_aWatch[c] != w && s_aWatch[c].pInst && s_aWatch[c].nLastFrame + 1 >= now
 				&&	((s_aWatch[c].nLevel == 0) ? s_aWatch[c].size*1.2f : s_aWatch[c].size) > size )
 			nLarger++;
-	return (nLarger < g_cfg_enemy_lod_max) ? 0 : 1;
+	return (nLarger < g_cfg_model_lod_max) ? 0 : 1;
 }
 
 /* The look for this actor's parts, or -1. */
@@ -586,12 +607,12 @@ CActorSkin *CActorSkin__Find(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 	CActorSkin	*s;
 	const BYTE	*pBase;
 	int			nType = CGameObjectInstance__TypeFlag(pThis), nLook = -1, n, m, nModel;
+	const BOOL	isStar = (nType == AI_OBJECT_CHARACTER_PLAYER || (nType >= AI_OBJECT_WEAPON_START && nType < AI_OBJECT_CHARACTER_MANTIS_BOSS));
 
-	/* enemies and bosses; never a peeking draw (a far still actor keeps its own captured draw), nor the big-heads cheat,
-	 * whose scaled bone would light too bright */
+	/* enemies and bosses, and of the rest what has a look; never a peeking draw (a far still actor keeps its own captured
+	 * draw), nor the big-heads cheat, whose scaled bone would light too bright */
 	if (		!g_cfg_actor_skin || g_cartPeekOnly
-			||	nType == AI_OBJECT_CHARACTER_PLAYER
-			||	(nType >= AI_OBJECT_WEAPON_START && nType < AI_OBJECT_CHARACTER_MANTIS_BOSS)
+			||	(isStar && !(turokModelsEnabled() && turokModelNames(pThis->ah.ih.m_nObjType)))
 			||	(GetApp()->m_dwCheatFlags & CHEATFLAG_BIGHEADS) )
 		return NULL;
 
@@ -606,16 +627,16 @@ CActorSkin *CActorSkin__Find(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 		s_anTexture[n] = CInstanceHdr__GetTextureIndex(&pThis->ah.ih, pThis->m_nTypeFlag, n);
 		for (m=0; s_anTexture[m] != s_anTexture[n]; m++)
 			;
-		if (nModel < -1 || nModel > 254)
+		if (nModel < (isStar ? 0 : -1) || nModel > 254)		/* a look has no hidden parts: the T-Rex swallows him whole */
 			return NULL;
 		key.node[n] = (WORD) (((nModel + 1) << 8) | m);
 	}
 
 	pBase = (const BYTE *) CCacheEntry__GetData(CGeometry__GetCacheEntry(&pThis->m_Geometry));
-	s_pWatch = pWatch = SkinWatch(pThis);
+	s_pWatch = pWatch = isStar ? &s_StarWatch : SkinWatch(pThis);
 	if (turokModelsEnabled())
 		nLook = SkinFindLook(pThis, &key, pAnimDraw->pisNodes);
-	if (nLook >= 0 && (key.nLevel = SkinLevel(pWatch)) != SKIN_ORIGINAL)
+	if (nLook >= 0 && (key.nLevel = isStar ? 0 : SkinLevel(pWatch)) != SKIN_ORIGINAL)
 	{
 		for (n=0; n<(int) key.nNodes; n++)
 			key.node[n] = (WORD) ((key.node[n] & 0xff00) | (s_anTexture[n] & 0xff));	/* the look's textures: by value */
@@ -632,6 +653,8 @@ CActorSkin *CActorSkin__Find(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 		}
 		key.nLevel = SKIN_ORIGINAL;
 	}
+	if (isStar)
+		return NULL;
 	pWatch->nLevel = SKIN_ORIGINAL;
 	return SkinGet(&key, pAnimDraw->pisNodes, pBase, -1);
 }

@@ -441,14 +441,15 @@ ground-pack-stage: $(if $(filter 1,$(TUROK_GROUNDPACK)),ground-pack)
 	@mkdir -p $(CIA_ROMFS)
 	@if [ "$(TUROK_GROUNDPACK)" = 1 ] && [ -s $(GROUND_PACK) ]; then cp -f $(GROUND_PACK) $(CIA_ROMFS)/grass_masks.pak; \
 	 else rm -f $(CIA_ROMFS)/grass_masks.pak; fi
-# the enemy model pack (tools/hd_enemies/: built from the ROM's own models and textures, nothing third-party in it). One CIA
+# the model pack (tools/hd_enemies/: enemies, Turok, his hands and the animals, built from the ROM's own models and
+# textures, nothing third-party in it). One CIA
 # carries everything, since the self-updater installs that one file, so `release` refuses to go on without it. Local and
 # gitignored, like the voice pack.
-MODEL_PACK ?= modelpack/enemy_models.pak
+MODEL_PACK ?= modelpack/new_models.pak
 .PHONY: model-pack-stage
 model-pack-stage:
 	@mkdir -p $(CIA_ROMFS)
-	@if [ -s $(MODEL_PACK) ]; then cp -f $(MODEL_PACK) $(CIA_ROMFS)/enemy_models.pak; fi
+	@if [ -s $(MODEL_PACK) ]; then cp -f $(MODEL_PACK) $(CIA_ROMFS)/new_models.pak; fi
 # the water reflection cubes (fx_water 3; tools/make_water_pack.sh): the PC renderer bakes every water cell of the ROM
 # this build bundles. Derived from the user's ROM like the N64 pack, so OFF by default (TUROK_WATERPACK=1 builds and
 # stages it; tools/build.sh release passes it on). Without it fx_water 3 reflects the sky, as 1 does.
@@ -595,14 +596,14 @@ endif
 	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 TUROK_GROUNDPACK=1 TUROK_WATERPACK=1 $(OUTPUT).cia release-3dsx
 	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
-	@for p in grass_masks.pak enemy_models.pak water_cubes.pak hd_textures.pak; do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
+	@for p in grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak; do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
 	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
 	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
 	@if [ -s $(CIA_ROMFS)/n64_textures.pak ]; then echo "[release] textures: baked N64 pack in the RomFS ($$(du -h $(CIA_ROMFS)/n64_textures.pak | cut -f1))"; \
 	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
 	@if [ -s $(CIA_ROMFS)/grass_masks.pak ]; then echo "[release] ground detail: baked masks in the RomFS ($$(du -h $(CIA_ROMFS)/grass_masks.pak | cut -f1))"; \
 	 else echo "[release] ground detail: no baked masks (no TUROK_GROUNDPACK=1)"; fi
-	@echo "[release] enemy models in the RomFS ($$(du -h $(CIA_ROMFS)/enemy_models.pak | cut -f1))"
+	@echo "[release] new models in the RomFS ($$(du -h $(CIA_ROMFS)/new_models.pak | cut -f1))"
 	@if [ -s $(CIA_ROMFS)/water_cubes.pak ]; then echo "[release] water reflection: 64x64 cubes in the RomFS ($$(du -h $(CIA_ROMFS)/water_cubes.pak | cut -f1))"; \
 	 else echo "[release] water reflection: no cubes, the medium setting shows the sky (no TUROK_WATERPACK=1)"; fi
 	@echo

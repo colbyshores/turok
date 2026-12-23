@@ -15,7 +15,7 @@ def say(*a):
     print(f'[{time.time() - T0:6.1f}s]', *a, flush=True)
 
 
-def shells(actor, pose, part_of, want, bulge, level=4):
+def shells(actor, pose, part_of, want, bulge, layer=0, level=4):
     out = []
     for n in range(len(actor.nodes)):
         acc = [[] for _ in range(5)]
@@ -32,7 +32,7 @@ def shells(actor, pose, part_of, want, bulge, level=4):
             for a, x in zip(acc, (p @ r + t, uv, nn @ r, np.full(len(p), i), s.pos[s.tris] @ r + t)):
                 a.append(x)
         if acc[0]:
-            out.append(weld.Shell(n, *(np.concatenate(a) for a in acc)))
+            out.append(weld.Shell(n, *(np.concatenate(a) for a in acc), layer))
     return out
 
 
@@ -115,11 +115,25 @@ def unwrap(v, f, angle, margin):
 _big = {}
 
 
-def sample_texture(texset, frame, mirror, uv):
+def without_black(px):
+    """The image with the black that reaches in from its border replaced by the nearest paint."""
+    from scipy.ndimage import distance_transform_edt, label
+    lab, _ = label(px[..., :3].max(2) <= 12)
+    edge = set(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]].tolist()) - {0}
+    m = np.isin(lab, list(edge))
+    if not m.any() or m.all():
+        return px
+    m = distance_transform_edt(~m) < 1.5                  # and the half-dark texels beside it
+    return px[tuple(distance_transform_edt(m, return_distances=False, return_indices=True))]
+
+
+def sample_texture(texset, frame, mirror, uv, fill_black=False):
     """The N64 image enlarged 8 times with a cubic filter, wrapped as the game wraps it, read at uv."""
     k = (texset, frame, mirror)
     if k not in _big:
         px = B.texture_pixels(texset, frame).astype(float)
+        if fill_black:
+            px = without_black(px)
         if mirror:
             px = np.concatenate([px, px[::-1]], 0)
             px = np.concatenate([px, px[:, ::-1]], 1)
@@ -131,32 +145,67 @@ def sample_texture(texset, frame, mirror, uv):
     return np.clip(np.stack([map_coordinates(px[..., c], at, order=3, mode='grid-wrap') for c in range(4)], 1), 0, 255)
 
 
+def original_paint(src, frame_of, sections, tri, suv, w, fill_black=False):
+    """The original's colours where weld.Source.project landed: (points, 3) in 0..255."""
+    keys = src.key[tri]
+    col = np.zeros((len(tri), 3))
+    for k in np.unique(keys):
+        node, sect = divmod(int(k), 1000)
+        s = sections[node][sect]
+        m = keys == k
+        if s.texset == NO_TEXTURE:
+            rgb = np.tile(s.color[:3].astype(float), (int(m.sum()), 1))
+        else:
+            rgb = sample_texture(s.texset, frame_of(node), bool(s.flags & rom_actor.MIRROR), suv[m], fill_black)[:, :3]
+        np.add.at(col, np.nonzero(m)[0], rgb * w[m][:, None])
+    return col
+
+
+def smooth_over(f, n, x, steps):
+    """x (per vertex) averaged with its neighbours on the mesh, steps times."""
+    from scipy.sparse import coo_matrix, diags
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    e = np.concatenate([e, e[:, ::-1]])
+    a = coo_matrix((np.ones(len(e)), e.T), (n, n)).tocsr()
+    a = diags(1 / np.maximum(np.asarray(a.sum(1)).ravel(), 1)) @ a
+    for _ in range(steps):
+        x = 0.5 * x + 0.5 * (a @ x)
+    return x
+
+
+def mesh_normals(v, f):
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    n = np.zeros_like(v)
+    for c in range(3):
+        np.add.at(n, f[:, c], fn)
+    return weld.unit(n)
+
+
+def paint_relief(v, f, lum, amount, fine, broad):
+    """The painter drew light on the high places and shadow in the creases: raise the one and sink the other, up to about
+    `amount`. fine, broad: smoothing steps that keep the pixels out, and the general light and dark of a limb."""
+    x = smooth_over(f, len(v), lum / 255, fine)
+    x = x - smooth_over(f, len(v), x, broad)
+    x = np.clip(x / (2.5 * x.std() + 1e-6), -1, 1)
+    return v + mesh_normals(v, f) * (amount * x)[:, None]
+
+
 class Canvas:
     """One texture of one level: where each texel lies and what original paint reaches it. Projected once, painted per skin."""
 
-    def __init__(self, look, src, faces, uv, size, v, vn, grid, field):
+    def __init__(self, look, src, faces, uv, size, v, vn, layer, grid, field):
         self.size, self.look, self.src = size, look, src
         self.r, self.c, t, b = weld.raster_uv(uv, size)
         self.p = np.einsum('pk,pkc->pc', b, v[faces][t])
         self.n = weld.unit(np.einsum('pk,pkc->pc', b, vn[faces][t]))
-        self.tri, self.suv, self.w = src.project(self.p, self.n)
+        self.tri, self.suv, self.w = src.project(self.p, self.n, layer[faces[:, 0]][t])
         shade = 0.62 + 0.38 * weld.cavity(grid, field, self.p, self.n) ** 0.8
         self.shade = shade / shade.mean()               # it moves light about; the model stays as bright as the original
         self.mask = np.zeros((size, size), bool)
         self.mask[self.r, self.c] = True
 
     def paint(self, frame_of, sections):
-        keys = self.src.key[self.tri]
-        col = np.zeros((len(self.p), 3))
-        for k in np.unique(keys):
-            node, sect = divmod(int(k), 1000)
-            s = sections[node][sect]
-            m = keys == k
-            if s.texset == NO_TEXTURE:
-                rgb = np.tile(s.color[:3].astype(float), (int(m.sum()), 1))
-            else:
-                rgb = sample_texture(s.texset, frame_of(node), bool(s.flags & rom_actor.MIRROR), self.suv[m])[:, :3]
-            np.add.at(col, np.nonzero(m)[0], rgb * self.w[m][:, None])
+        col = original_paint(self.src, frame_of, sections, self.tri, self.suv, self.w, self.look.fill_black)
         col *= (self.shade * (1 + self.look.grain(self.p, self.n, col)))[:, None]
         img = np.zeros((self.size, self.size, 3))
         img[self.r, self.c] = np.clip(col, 0, 255)
@@ -179,7 +228,8 @@ def main():
     actor = rom_actor.Actor(f'{B.DATA}/rom/obj_{look.object:04d}.bin')
     pose = look.bind(actor)
     sections = [look.part(actor, n) for n in range(len(actor.nodes))]
-    body = shells(actor, pose, lambda n: sections[n], look.is_body, look.bulge)
+    layers = sorted({look.layer(n, s) for n in range(len(actor.nodes)) for s in sections[n] if len(s.tris) and look.is_body(n, s)})
+    body = [s for l in layers for s in shells(actor, pose, lambda n: sections[n], lambda n, s: look.is_body(n, s) and look.layer(n, s) == l, look.bulge, l)]
     keys = [[s.node * 1000 + i for i in range(len(sections[s.node]))] for s in body]
     # every actor is worked on at a human's size, so one set of radii serves a beetle and a T-Rex; undone when it is saved
     size = look.work_scale(np.concatenate([s.tri.reshape(-1, 3) for s in body]))
@@ -189,40 +239,62 @@ def main():
     allp = np.concatenate([s.tri.reshape(-1, 3) for s in body])
     step = look.step * (1 if final else 1.8)
     grid = weld.Grid(allp.min(0) - 5, allp.max(0) + 5, step)
-    fields = []
-    for s in body:
-        if s.node in look.replaced:
-            continue
-        at, d = weld.shell_distance(grid, s.tri, s.flat, 3.0, 0.4)
-        for i in look.sheets(actor, s.node, sections[s.node]):      # open sheets and spikes get a thickness
-            k = s.sect == i
-            if k.any():
-                q = grid.points(*[np.array([getattr(x, e) for x in at]) for e in ('start', 'stop')])
-                u = cKDTree(weld.surface_samples(s.tri[k], 0.25)[0]).query(q, workers=6)[0].reshape(d.shape)
-                d = np.minimum(d, u - look.sheet_thickness)
-        fields.append((s.node, at, d))
     say(name, 'grid', grid.shape, len(body), 'shells')
-    fields += look.extra_fields(grid, pose)
-    field = weld.weld(grid, [(a, d) for _, a, d in fields], look.fillet, look.blur, look.keep_points)
-    apart = lambda a, b: 99 if (a in look.rider) != (b in look.rider) else actor.joints_between(a, b)
-    field = weld.part_strangers(look.sculpt(grid, field, pose), fields, apart, 8 * step)
-    hv, hf = weld.extract(grid, field)
-    whole = len(hf)
-    hv, hf, pieces, left = weld.solid_pieces(hv, hf)
-    hn = gradient_normals(grid, field, hv)
-    say('surface', len(hf), 'triangles,', pieces, 'pieces,', left, 'kept,', f'{1 - len(hf) / whole:.1%} of the surface dropped')
 
-    # which part a point belongs to: the nearest shell (or modelled piece)
-    dist = np.full((len(hv), len(actor.nodes)), 1e9)
-    for node, at, d in fields:
-        full = np.full(grid.shape, 50.0, np.float32)
-        full[at] = d
-        dist[:, node] = np.minimum(dist[:, node], map_coordinates(full, ((hv - grid.lo) / step).T, order=1, mode='nearest'))
+    def welded(shells_, extra):
+        """Every shell's distance field joined into one, and the fields themselves: (field, [(node, slices, values)])."""
+        fields = []
+        for s in shells_:
+            if s.node in look.replaced:
+                continue
+            at, d = weld.shell_distance(grid, s.tri, s.flat, 3.0, 0.4)
+            for i in look.sheets(actor, s.node, sections[s.node]):      # open sheets and spikes get a thickness
+                k = s.sect == i
+                if k.any():
+                    q = grid.points(*[np.array([getattr(x, e) for x in at]) for e in ('start', 'stop')])
+                    u = cKDTree(weld.surface_samples(s.tri[k], 0.25)[0]).query(q, workers=6)[0].reshape(d.shape)
+                    d = np.minimum(d, u - look.sheet_thickness)
+            fields.append((s.node, at, d))
+        fields += extra
+        field = weld.weld(grid, [(a, d) for _, a, d in fields], look.fillet, look.blur, look.keep_points)
+        apart = lambda a, b: 99 if (a in look.rider) != (b in look.rider) else actor.joints_between(a, b)
+        return weld.part_strangers(look.sculpt(grid, field, pose), fields, apart, 8 * step), fields
+
+    meshes, dists, near_field, whole, pieces, left = [], [], None, 0, 0, 0
+    for l in layers:
+        mine = [s for s in body if s.layer == l]
+        field, fields = look.modelled(actor, grid, pose, mine) or welded(mine, look.extra_fields(grid, pose) if l == 0 else [])
+        v, f = weld.extract(grid, field - look.swell.get(l, 0))
+        whole += len(f)
+        v, f, k, n = weld.solid_pieces(v, f)
+        pieces, left = pieces + k, left + n
+        # which part a point belongs to: the nearest shell (or modelled piece)
+        dist = np.full((len(v), len(actor.nodes)), 1e9)
+        for node, at, d in fields:
+            full = np.full(grid.shape, 50.0, np.float32)
+            full[at] = d
+            dist[:, node] = np.minimum(dist[:, node], map_coordinates(full, ((v - grid.lo) / step).T, order=1, mode='nearest'))
+        meshes.append((v, f, gradient_normals(grid, field, v)))
+        dists.append(dist)
+        near_field = field if near_field is None else np.minimum(near_field, field)
+    field = near_field                                      # for the contact shading: all the layers
+    first = np.cumsum([0] + [len(m[0]) for m in meshes])
+    hv, hn = np.concatenate([m[0] for m in meshes]), np.concatenate([m[2] for m in meshes])
+    hf = np.concatenate([m[1] + a for m, a in zip(meshes, first)])
+    hl = np.repeat(layers, np.diff(first))
+    dist = np.concatenate(dists)
+    say('surface', len(hf), 'triangles,', pieces, 'pieces,', left, 'kept,', f'{1 - len(hf) / whole:.1%} of the surface dropped')
+    src = weld.Source(body, keys, 0.3, [look.paintable(s) for s in body])
+    if look.relief:
+        lum = original_paint(src, next(iter(look.skins.values())), sections, *src.project(hv, hn, hl), look.fill_black) @ [0.3, 0.59, 0.11]
+        k = look.relief_mask(hv, dist.argmin(1), pose)
+        hv = paint_relief(hv, hf, lum, look.relief * k, *look.relief_steps)
+        hn = weld.unit(smooth_over(hf, len(hv), mesh_normals(hv, hf), 2))
+
     label = look.relabel(dist.argmin(1))
     ba, bb, share = weld.diffuse_weights(hv, hf, label, len(actor.nodes), look.blend)
     density = look.density(hv, share, label, pose)
-    hi_tree = cKDTree(hv)
-    src = weld.Source(body, keys, 0.3)
+    hi_tree, flat_tree = cKDTree(weld.layered(hv, hl)), cKDTree(hv)
 
     lods, report = {}, {}
 
@@ -235,15 +307,16 @@ def main():
             v, f, _, _ = reduce_mesh(hv, hf, target, density)
         else:
             q = lods[parent]
-            v, f, uv, group = reduce_mesh(q['v'], q['f'], target, np.clip(density[hi_tree.query(q['v'])[1]] * 0.5, 0, 1), q['uv'], q['group'])
+            v, f, uv, group = reduce_mesh(q['v'], q['f'], target, np.clip(density[flat_tree.query(q['v'])[1]] * 0.5, 0, 1), q['uv'], q['group'])
         # each vertex takes the normal and weights of the full surface: of the points near it, one that faces its own way (a claw
         # or a sole is thinner than the triangles that are left of it, and the nearest point may lie on its other side)
         fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-        mine = np.zeros_like(v)
-        for c in range(3):
-            np.add.at(mine, f[:, c], fn)
-        gap, cand = hi_tree.query(v, k=24, workers=6)
-        fit = np.einsum('vkc,vc->vk', hn[cand], weld.unit(mine)) - gap / (4 * np.maximum(gap[:, -1:], 1e-6))
+        count, piece = weld.pieces(f, len(v))
+        votes = np.zeros((count, max(layers) + 1))
+        np.add.at(votes, (piece, hl[flat_tree.query(v)[1]]), 1)
+        vl = votes.argmax(1)[piece]                         # the layer of each vertex: that of its piece
+        gap, cand = hi_tree.query(weld.layered(v, vl), k=24, workers=6)
+        fit = np.einsum('vkc,vc->vk', hn[cand], mesh_normals(v, f)) - gap / (4 * np.maximum(gap[:, -1:], 1e-6))
         near = cand[np.arange(len(v)), fit.argmax(1)]
         if parent is not None:
             lods[lod] = dict(v=v, f=f, n=hn[near], a=ba[near], b=bb[near], w=share[near], group=group, uv=uv)
@@ -254,7 +327,7 @@ def main():
         group = np.array([look.group(l) for l in range(len(actor.nodes))])[label[near][f]]
         group = (group.sum(1) >= 2).astype(int) if look.groups > 1 else np.zeros(len(f), int)
         if look.metal is not None:                    # reflective where the original paint nearest to the triangle is
-            t = src.project(v[f].mean(1), weld.unit(fn), k=2)[0][:, 0]
+            t = src.project(v[f].mean(1), weld.unit(fn), vl[f[:, 0]], k=2)[0][:, 0]
             flags = {key: sections[key // 1000][key % 1000].flags for key in set(src.key.tolist())}
             group[np.array([bool(flags[key] & rom_actor.REFLECT) for key in src.key[t].tolist()])] = look.metal
         uv = np.zeros((len(f), 3, 2))
@@ -270,7 +343,7 @@ def main():
         report[lod] = dict(triangles=len(f), vertices=len(v), two_weights=round(two, 3))
         say(lod, report[lod])
         from PIL import Image
-        canvas = {g: Canvas(look, src, f[group == g], uv[group == g], look.texture_size[lod][g], v, hn[near], grid, field)
+        canvas = {g: Canvas(look, src, f[group == g], uv[group == g], look.texture_size[lod][g], v, hn[near], vl, grid, field)
                   for g in range(look.groups) if g != look.metal}
         if look.regions:
             Image.fromarray(canvas[0].regions(look.regions)).save(f'{out}/{lod}_regions.png')

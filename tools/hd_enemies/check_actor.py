@@ -1,4 +1,4 @@
-"""Sheets and checks of a built model against the original. blender.sh check_actor.py <look> [levels, default pc,close,mid]
+"""Sheets and checks of a built model against the original. blender.sh check_actor.py <look> [levels, default all it has]
 Writes sheets/<look>/: turn.png (four sides, bind pose), poses_<level>.png (through the animations), extreme_<level>.png (the
 deepest bends found over every frame), closeup.png; and prints and saves the checks (check.json)."""
 import json, os, sys
@@ -11,17 +11,17 @@ import bl_actor as B, looks, rom_actor
 LIMITS = {'pc': (10000, 20000), 'close': (0, 1310), 'mid': (0, 700)}
 
 
-def chrome():
+def chrome(colour):
     m = bpy.data.materials.get('chrome') or bpy.data.materials.new('chrome')
     m.use_nodes = True
     s = m.node_tree.nodes['Principled BSDF']
     s.inputs['Metallic'].default_value, s.inputs['Roughness'].default_value = 0.9, 0.25
-    s.inputs['Base Color'].default_value = (0.6, 0.6, 0.62, 1)
+    s.inputs['Base Color'].default_value = colour
     return m
 
 
 class Built:
-    metal = None
+    metal, metal_colour = None, None
 
     def __init__(self, name, level):
         d = f'{B.DATA}/build/{name}'
@@ -61,7 +61,7 @@ class Built:
             me.materials.append(self.material(s))
         if self.metal is not None:
             while len(me.materials) <= self.metal:
-                me.materials.append(chrome())
+                me.materials.append(chrome(self.metal_colour))
         me.polygons.foreach_set('material_index', np.minimum(self.group[k], len(me.materials) - 1))
         me.polygons.foreach_set('use_smooth', [True] * int(k.sum()))
         uv = self.uv[k].copy()
@@ -168,7 +168,7 @@ def checks(model, actor, look):
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < look.least_blend, open_edges=r['open_edges'] > 0,
                                  flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.015,       # bubbles inside the weld are a hundredth
-                                 missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
+                                 missing_part=far > look.deepest, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8,
                                  web=r['longest_stretch'] > 0.2).items() if bad]
     r['fail'] = fail
     return r
@@ -176,8 +176,8 @@ def checks(model, actor, look):
 
 def main():
     name = B.args()[0]
-    levels = (B.args() + ['pc,close,mid'])[1].split(',')
     look = looks.LOOKS[name]
+    levels = (B.args() + [','.join(look.levels)])[1].split(',')
     actor = rom_actor.Actor(f'{B.DATA}/rom/obj_{look.object:04d}.bin')
     out = f'{B.DATA}/sheets/{name}'
     os.makedirs(out, exist_ok=True)
@@ -189,7 +189,7 @@ def main():
     report = {}
     for level in levels:
         model = Built(name, level)
-        model.metal = look.metal
+        model.metal, model.metal_colour = look.metal, look.metal_colour
         report[level] = checks(model, actor, look)
         print(name, level, report[level], flush=True)
         rows(f'{out}/turn_{level}.png', [(bind, *pick(i), t) for i, t in enumerate((0, 0.8, 1.6, 3.14, 3.9, 5.5))], model, look, actor, px=420)

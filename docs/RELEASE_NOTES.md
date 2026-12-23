@@ -2,15 +2,15 @@
 
 Releases are published at https://archive.org/details/turok3ds-port as `turok.cia` (HOME-menu install, FBI) and
 `turok.3dsx` (Homebrew Launcher). Both carry everything in their RomFS: the retail ROM, the
-voice pack, the ground detail masks, the enemy models, the water pictures and the HD textures. Every release is 2.x
+voice pack, the ground detail masks, the new models, the water pictures and the HD textures. Every release is 2.x
 (the native renderer replaced the Fast3D interpreter); the CIA title version equals the release version, so FBI
 installs a newer release over an older one.
 
 ## 2.2.0 (2026-12-23)
 
 The best look is on from the start, with the 30 fps cap. Every part of it can be turned off.
-- New 3DS: every effect at its top level, 4x draw distance, 512x512 HD textures, the new enemy models.
-- Old 3DS: 2x draw distance, 256x256 HD textures, the new enemy models, medium water, round shadows and every other effect
+- New 3DS: every effect at its top level, 4x draw distance, 512x512 HD textures, the new models.
+- Old 3DS: 2x draw distance, 256x256 HD textures, the new models, medium water, round shadows and every other effect
   at its top level. Busy fights can drop below 30 fps; draw distance and "preset" are the first things to lower.
 - Settings you changed yourself are kept.
 
@@ -30,7 +30,8 @@ HD textures
 
 Gameplay and display
 - Distant enemies see, hunt and shoot out to the draw distance you choose; they no longer stand asleep.
-- New enemy models: 31 enemies and bosses with rounder, skinned bodies (options > display > new enemies turns them off).
+- New models: Turok, his hands on the weapons, 31 enemies and bosses, the animals and the lizard of the opening logo have
+  rounder, skinned bodies without gaps at the joints (options > display > original models turns them off).
 - Enemies are drawn in far fewer steps, which makes fights faster on both consoles.
 - The map is on the bottom screen: SELECT opens it, touch moves and zooms it. Walk is on D-pad left.
 - Frame stats (options > display) show the frame, CPU and GPU time.

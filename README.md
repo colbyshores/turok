@@ -347,7 +347,7 @@ written there. A missing key takes the default below.
 | `fx_shadows` | `0` | Old `0`, New `2` | 0 round, 1 stretched from the sun, 2 the enemy's shape | Shadows under enemies. CPU. |
 | `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
 | `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
-| `enemy_models` | `0` | `1` | 0/1 | The rounder, skinned enemy models. Needs `enemy_models.pak` (inside every release). |
+| `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | `2` | 0 off, 1 low, 2 high | Ground detail: a few alpha-tested layers over the grassy ground (low 2 near the eye, high 4 farther, with wind), thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |

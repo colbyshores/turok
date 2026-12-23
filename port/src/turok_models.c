@@ -1,4 +1,4 @@
-/* turok_models.c -- the enemy model pack: index, worker thread, resident looks (port/include/turok_models.h). */
+/* turok_models.c -- the pack of new models: index, worker thread, resident looks (port/include/turok_models.h). */
 #include "turok_models.h"
 #include "turok_dev.h"         /* the boot log, compiled out of a release */
 #include <stdio.h>
@@ -16,7 +16,7 @@
 #define MODEL_BUDGET   (256u << 20)
 #endif
 
-extern int g_cfg_enemy_models;                  /* config.c: 0 original, 1 new */
+extern int g_cfg_new_models;                    /* config.c: 0 original, 1 new */
 extern int turokFindDataFile(const char *name, char *path, size_t n);
 extern uint32_t turokHdCartId(void);
 extern uint32_t tgfx_native_frame_no(void);
@@ -150,7 +150,7 @@ void turokModelsInit(void)
 {
     char path[512], line[160];
     size_t n;
-    if (!turokFindDataFile("enemy_models.pak", path, sizeof path) || !(s_fp = fopen(path, "rb"))) return;
+    if (!turokFindDataFile("new_models.pak", path, sizeof path) || !(s_fp = fopen(path, "rb"))) return;
     if (fread(&s_hdr, 1, sizeof s_hdr, s_fp) != sizeof s_hdr || memcmp(s_hdr.magic, MODEL_MAGIC, 8) || s_hdr.version != MODEL_VERSION
         || !s_hdr.nlooks || s_hdr.nlooks > MODEL_LOOKS) goto bad;
     n = s_hdr.nlooks * sizeof *s_ent;
@@ -186,8 +186,15 @@ int turokModelsInstalled(void)
 {   /* the looks name this cart's objects: another cart keeps its own models */
     return s_fp != NULL && s_ent != NULL && (turokHdCartId() == 0 || turokHdCartId() == s_hdr.cart);
 }
-int  turokModelsEnabled(void) { return g_cfg_enemy_models && turokModelsInstalled(); }
-void turokModelsSetEnabled(int on) { g_cfg_enemy_models = on ? 1 : 0; }
+int  turokModelsEnabled(void) { return g_cfg_new_models && turokModelsInstalled(); }
+void turokModelsSetEnabled(int on) { g_cfg_new_models = on ? 1 : 0; }
+
+int turokModelNames(int object)
+{
+    int i;
+    for (i = 0; i < (int) s_hdr.nlooks && s_ent[i].object != object; i++) ;
+    return i < (int) s_hdr.nlooks;
+}
 
 int turokModelFind(int object, const uint8_t *part, int nnodes)
 {

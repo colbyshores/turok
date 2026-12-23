@@ -153,3 +153,44 @@ fighting (frames differ, as they should).
 - Contact shading darkened every model by 6 to 12%; it is normalised now. Models built earlier had their textures scaled once
   to the same brightness instead of a rebuild.
 - Bird, fish and boar stay original (REPORT.md says why).
+
+## New models: Turok, his hands, the wildlife (branch feat/new-models, 2026-12-23)
+Owner: "Turok's model and potentially the wild life's models where not skinned at a higher number of tris ... New Enemies becomes
+New Models and encompasses all of the moving creatures in the game including Turok himself". Data is in `run-data/new-models/`;
+the packs and sheets of the enemy set in `run-data/hd-enemies/` are as they were.
+- Names: menu row "original models" / "new models", key `new_models`, levels `model_lod_*`, pack `new_models.pak`. The old
+  `enemy_*` keys are still read (config.c `s_renamed`, the way the port already renames keys) and written back under the new
+  names. The pack got a new name because its content did: with the old file on the card, the row would say "new models" and Turok
+  would still be the old one. The old file is ignored and can be deleted.
+- **Turok** (object 482) is three looks, because the game swaps his hands: empty or with a key, with the knife, with the bow. The
+  loincloth and the braids are skins of their own over the body (`layer` in looks.py): welded, they stretched webs to the legs
+  and the chest. The armband is a skin of its own too, a little thicker than the arm: the original's flat band let the rounder arm
+  through. Ear plates and feathers stay his original parts.
+- `relief`: the N64 painters drew light on the high places and shadow in the creases, so the paint itself says where to raise and
+  sink the surface. Abdomen, jeans, knuckles, fur come from that; normals carry it to the 3DS level.
+- **Hands on weapons** (`build_hand.py`): seven weapons show skin, each as one open shell of 24 to 80 triangles, a section of its
+  own with its own texture and fixed to one node. So they separate cleanly, and there is no joint in them to skin. They are rounded and
+  get relief; the open edges stay exactly where they were, except the end of the forearm, which is drawn out by 15%, because
+  the knife's swing shows it. Rifle, minigun, grenade launcher, alien weapons and rocket launcher show no skin.
+- **Deer, monkey, boar, bird, fish** (`tubes.py`): a new method, because rounding their boxes keeps the edges and the holes. Each
+  part is cut into slices; the slice outlines, smoothed, become a closed tube through the same joints. Deer and monkey were
+  replaced too: they looked poor next to the rest (sharp ridge, a hole in the monkey's tail). Both are built in a pose with the
+  limbs well apart (`clear`): in a grazing deer the neck grew onto the forelegs. Boar: body and head are one tube, the tusks cones. Bird: body and neck one tube, the
+  head its own (or the eyes smear), wings closed sheets 1% of the body thick. Fish: fins stay the masked cards.
+- **The lizard of the opening logo** (object 496, a "device") was found by listing every animated object; he is new too. His mouth has to
+  be open when he is welded (`loose`), and the tongue is a skin of its own, or it shuts for good.
+- Stay original: the half Turok the T-Rex eats (498: his parts vanish one at a time, which a single skin cannot do), the stone
+  beast of level 49 (589: a statue), the rigid machines named above, feathers (512).
+- The engine draws the player and devices skinned only when the pack has a look for them (`isStar` in actskin.c), always close and outside the
+  count of close actors. With the option off their code path is the one it was.
+- BUG FOUND AND FIXED, older than this branch: a merged model outlives a level load, its textures do not. Drawn at once, it asked
+  for them in its own order, and the order of the cart cache is game state. `SkinHeld` lets the engine's own walk ask first. The enemy
+  set had this too (warps 5436 and 7301 differ from the node-by-node renderer before, and no longer do).
+- MOUTHS: the T-Rex, the leaper, both dimetrodons and the triceratops of the enemy set could not open theirs: welded with the jaw
+  shut, the lips grew together, and the mouth stretched instead of opening. Found when the T-Rex ate Turok in a capture; the pose sheets
+  are too small to show it and no check does. `loose` names the jaw, so the weld takes a pose with the mouth open. Look at a
+  creature's head at its widest bite, close up, before calling it done. The T-Rex also names the head, which had grown to its neck.
+- TRAP, fixed: meshes are shared by content hash, and the 3DS fills a mesh's vertex buffer once, with bone codes when it is first drawn
+  skinned and without when not. A merged group of one section on bone 0 has the section's own bytes, so a weapon drawn unskinned while its
+  look was being read then followed the wrong bone. The merged mesh's hash is salted. Look at 3DS pictures, not only at counters:
+  every number of that run was right. The emulator shows it in 15 seconds (`capture_frame`).
