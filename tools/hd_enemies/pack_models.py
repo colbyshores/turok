@@ -102,7 +102,7 @@ def pack_look(name, levels):
     rep = [next((n, lit(n, g)) for n in look.representatives(g) if n < nn and lit(n, g) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
 
     blob = bytearray()
-    head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 12
+    head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 16 + NODES
     blob += bytes(head)
     held = {}
 
@@ -168,6 +168,20 @@ def pack_look(name, levels):
     for (g, s, want), (data, w, h, n) in zip(skins, tex):
         recs += struct.pack('<BBHHHII', g, n, w, h, 0, add(data, 16), len(data)) + bytes(want)
     skins_at, alts_at = add(recs), add(alts) if alts else 0
+    blocks_at, region = 0, [0] * NODES
+    if look.regions:
+        for n, r in look.regions.items():
+            region[n] = r
+        _, w, h, n = tex[0]
+        im = np.asarray(Image.open(f'{d}/{str(lods[0]["texture"])}_regions.png'))
+        out = []
+        for _ in range(n):                                         # a level's blocks: 8 x 8 tiles in rows, four blocks a tile
+            q = np.asarray(Image.fromarray(im).resize((w // 4, h // 4), Image.NEAREST))
+            for ty in range(0, h // 4, 2):
+                for tx in range(0, w // 4, 2):
+                    out += [q[ty, tx], q[ty, tx + 1], q[ty + 1, tx], q[ty + 1, tx + 1]]
+            w, h = w >> 1, h >> 1
+        blocks_at = add(bytes(int(x) for x in out))
 
     inv = np.linalg.inv(bind)
     empty = hi < lo
@@ -181,7 +195,7 @@ def pack_look(name, levels):
     for k in range(NODES):
         out += (inv[bones[k]][:, :3].T if k < len(bones) else np.zeros((3, 4))).astype('<f4').tobytes()
     out += ((lo + hi) / 2).astype('<f4').tobytes() + ((hi - lo) / 2).astype('<f4').tobytes()
-    out += b''.join(struct.pack('<4I', *m) for m in meshes) + struct.pack('<3I', skins_at, len(alts) // 4, alts_at)
+    out += b''.join(struct.pack('<4I', *m) for m in meshes) + struct.pack('<2I', skins_at, blocks_at) + bytes(region) + struct.pack('<2I', len(alts) // 4, alts_at)
     assert len(out) == head, (len(out), head)
     blob[:head] = out
     print(f'{name}: {len(bones)} bones, draws', '/'.join(str(len(d)) for d in draws))
@@ -201,7 +215,7 @@ def main():
         data += blob
     size = off + len(data)
     with open(path + '.tmp', 'wb') as f:
-        f.write(struct.pack('<8sIIIIII', b'TRKMDLP1', 3, cart, len(packed), size, zlib.crc32(index), 0) + index + data)
+        f.write(struct.pack('<8sIIIIII', b'TRKMDLP1', 4, cart, len(packed), size, zlib.crc32(index), 0) + index + data)
     os.replace(path + '.tmp', path)
     print(f'{path}: {len(packed)} looks, {size / 1024:.0f} KB;', ', '.join(f'{n} {len(p[1]) / 1024:.0f} KB' for n, p in zip(names, packed)))
 

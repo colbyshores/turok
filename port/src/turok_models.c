@@ -21,7 +21,7 @@ extern uint32_t turokHdCartId(void);
 extern uint32_t tgfx_native_frame_no(void);
 
 #define MODEL_MAGIC   "TRKMDLP1"
-#define MODEL_VERSION 3u
+#define MODEL_VERSION 4u
 #define MODEL_LOOKS   128
 #define MODEL_KEEP    900                       /* frames a look stays resident unused, while there is room */
 
@@ -100,6 +100,10 @@ static int look_ok(const uint8_t *b, uint32_t size)
                 if ((c & 31) >= np || ((c >> 5) & 31) >= np) return 0;
             }
         }
+    }
+    if (m->blocks) {
+        const TModelSkin *s = (const TModelSkin *) (b + m->skins);
+        if (m->nskins < 2 || s[0].bytes != s[1].bytes || m->blocks > size || size - m->blocks < s[0].bytes / 8) return 0;
     }
     for (k = 0; k < m->nskins; k++) {
         const TModelSkin *s = (const TModelSkin *) (b + m->skins) + k;
@@ -234,15 +238,38 @@ const TModel *turokModelGet(int i)
     return NULL;
 }
 
+static TGfxTex skin_image(int look, const TModelSkin *s, const void *data, uint64_t id)
+{
+    TGfxHdImage im;
+    memset(&im, 0, sizeof im);
+    im.w = s->w; im.h = s->h; im.levels = s->levels;
+    im.data = data;
+    im.bytes = s->bytes;
+    im.bias_w = s->w; im.bias_h = s->h;
+    return tgfx_tex_create_hd(&im, 0x54524B4D444C0000ull ^ ((uint64_t) s_ent[look].crc << 16) ^ id);
+}
+
 TGfxTex turokModelTexture(int look, int skin)
 {
     const TModel *m = (const TModel *) s_blob[look];
     const TModelSkin *s = (const TModelSkin *) (s_blob[look] + m->skins) + skin;
-    TGfxHdImage im;
-    memset(&im, 0, sizeof im);
-    im.w = s->w; im.h = s->h; im.levels = s->levels;
-    im.data = s_blob[look] + s->tex;
-    im.bytes = s->bytes;
-    im.bias_w = s->w; im.bias_h = s->h;
-    return tgfx_tex_create_hd(&im, 0x54524B4D444C0000ull ^ ((uint64_t) s_ent[look].crc << 16) ^ (uint64_t) skin);
+    return skin_image(look, s, s_blob[look] + s->tex, (uint64_t) skin);
+}
+
+/* Cold: once per combination a fight reaches. An ETC1 block is 8 bytes that depend on nothing else, so whole blocks are taken. */
+TGfxTex turokModelDamaged(int look, unsigned regions)
+{
+    const uint8_t *b = s_blob[look];
+    const TModel *m = (const TModel *) b;
+    const TModelSkin *s = (const TModelSkin *) (b + m->skins);
+    uint8_t *mix;
+    TGfxTex t;
+    uint32_t i;
+    if (!regions) return turokModelTexture(look, 0);
+    if (!(mix = (uint8_t *) MODEL_ALLOC(s->bytes))) return TGFX_NULL;
+    for (i = 0; i < s->bytes / 8; i++)
+        memcpy(mix + i * 8, b + s[(regions >> (b[m->blocks + i] & 31)) & 1].tex + i * 8, 8);
+    t = skin_image(look, s, mix, 0x8000u | regions);
+    MODEL_FREE(mix);
+    return t;
 }

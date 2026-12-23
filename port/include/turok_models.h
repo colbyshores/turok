@@ -37,6 +37,11 @@ typedef struct {
     float    centre[TMODEL_NODES][3], half[TMODEL_NODES][3];     /* what each bone moves, in model units */
     TModelMesh mesh[TMODEL_LODS][TMODEL_GROUPS];
     uint32_t skins;                             /* offset of nskins TModelSkin */
+    /* A boss whose limbs show damage one region at a time: skins 0 and 1 are the whole body clean and damaged, in one layout, and
+     * a combination is put together from their blocks. region[] is a node's region (0 = never damaged), blocks one region a byte
+     * for each 8-byte block of a skin, in its order. 0 = no such body. */
+    uint32_t blocks;
+    uint8_t  region[TMODEL_NODES];
     uint32_t nalts, alts;                       /* TModelAlt of the nodes whose part is 0xFF, and their offset */
 } TModel;
 
@@ -48,4 +53,5 @@ int           turokModelFind(int object, const uint8_t *part, int nnodes);   /* 
 unsigned      turokModelBody(const TModel *m, int node, int part);          /* the sections of that part the look replaces */
 const TModel *turokModelGet(int look);          /* NULL = being read, or unreadable */
 TGfxTex       turokModelTexture(int look, int skin);     /* created under the caller's owner scope */
+TGfxTex       turokModelDamaged(int look, unsigned regions);     /* ... the clean body with these regions (bit r) damaged */
 #endif

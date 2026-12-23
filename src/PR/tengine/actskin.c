@@ -338,6 +338,12 @@ static BOOL SkinLook(CActorSkin *s, int nLook)
 	CSkinGroup			*pGroup;
 	int					g, k, n, slot;
 	BOOL				own;		/* the slot has textures; else it keeps its section's (a reflection map) */
+	unsigned			dwDamage = 0;	/* a boss's damaged regions, a bit each */
+
+	if (m->blocks)
+		for (n=0; n<(int) s->key.nNodes; n++)
+			if (m->region[n] && s_anTexture[n])
+				dwDamage |= 1u << m->region[n];
 
 	for (g=0; g<m->ngroups[s->key.nLevel]; g++)
 	{
@@ -346,6 +352,11 @@ static BOOL SkinLook(CActorSkin *s, int nLook)
 		e = &m->mesh[s->key.nLevel][g];
 		for (own=FALSE, k=0; k<m->nskins; k++)
 		{
+			if (m->blocks && !slot)
+			{
+				own = TRUE;		/* put together from the damaged regions */
+				break;
+			}
 			if (pSkins[k].slot != slot)
 				continue;
 			own = TRUE;
@@ -357,7 +368,7 @@ static BOOL SkinLook(CActorSkin *s, int nLook)
 		if (own && k == m->nskins)
 			return FALSE;
 		pGroup->nNode = m->rep_node[slot];
-		pGroup->tex = own ? turokModelTexture(nLook, k) : TGFX_NULL;
+		pGroup->tex = !own ? TGFX_NULL : (m->blocks && !slot) ? turokModelDamaged(nLook, dwDamage) : turokModelTexture(nLook, k);
 		pGroup->mesh = tgfx_mesh_create((const TGfxVtxN64 *) ((const BYTE *) m + e->vtx), e->nv,
 										(const uint16_t *) ((const BYTE *) m + e->idx), e->ni,
 										0x4c4f4f4b00000000ULL ^ ((uint64_t) (DWORD) nLook << 16) ^ (s->key.nLevel << 8) ^ (DWORD) g);

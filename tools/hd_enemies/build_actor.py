@@ -156,6 +156,12 @@ class Canvas:
         img[self.r, self.c] = np.clip(col, 0, 255)
         return weld.fill_gutters(img, self.mask).astype(np.uint8)
 
+    def regions(self, of_node):
+        """The damage region each texel's paint mostly comes from."""
+        img = np.zeros((self.size, self.size, 1))
+        img[self.r, self.c, 0] = [of_node.get(int(k) // 1000, 0) for k in self.src.key[self.tri[np.arange(len(self.tri)), self.w.argmax(1)]]]
+        return weld.fill_gutters(img, self.mask)[..., 0].astype(np.uint8)
+
 
 def main():
     name = B.args()[0]
@@ -259,6 +265,8 @@ def main():
         from PIL import Image
         canvas = {g: Canvas(look, src, f[group == g], uv[group == g], look.texture_size[lod][g], v, hn[near], grid, field)
                   for g in range(look.groups) if g != look.metal}
+        if look.regions:
+            Image.fromarray(canvas[0].regions(look.regions)).save(f'{out}/{lod}_regions.png')
         for skin, frame_of in look.skins.items():
             Image.fromarray(canvas[int(skin.startswith('head'))].paint(frame_of, sections)).save(f'{out}/{lod}_{skin}.png')
         say(lod, len(look.skins), 'textures,', ', '.join(f'{c.mask.mean():.0%}' for c in canvas.values()), 'used')

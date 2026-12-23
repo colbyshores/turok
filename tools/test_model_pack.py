@@ -20,7 +20,8 @@ unsigned tgfx_native_frame_no(void) { return s_frame; }
 unsigned turokHdCartId(void) { return 0x1234ABCDu; }
 int turokFindDataFile(const char *n, char *p, size_t k) { (void) n; if (!s_path) return 0; snprintf(p, k, "%s", s_path); return 1; }
 static int s_tex;
-TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t h) { (void) h; s_tex = im->w * 1000 + im->h + ((const uint8_t *) im->data)[0]; return 7; }
+static unsigned char s_img[32];
+TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t h) { (void) h; s_tex = im->w * 1000 + im->h + ((const uint8_t *) im->data)[0]; memcpy(s_img, im->data, 32); return 7; }
 int main(int argc, char **argv)
 {
     uint8_t part[64];
@@ -40,6 +41,12 @@ int main(int argc, char **argv)
     if (!m) { puts("unreadable"); return 0; }
     turokModelTexture(look, 0);
     if (turokModelBody(m, 1, 7) != 5 || turokModelBody(m, 1, 6) != 0 || turokModelBody(m, 0, 7) != 1) { puts("WRONG SECTIONS"); return 1; }
+    i = s_tex;
+    turokModelDamaged(look, 1u << 2);        /* blocks 1 and 3 are region 2: damaged (9), the others clean (5) */
+    if (s_img[0] != 5 || s_img[8] != 9 || s_img[16] != 5 || s_img[31] != 9) { puts("WRONG BLOCKS"); return 1; }
+    turokModelDamaged(look, 1u << 3);
+    if (s_img[8] != 5) { puts("WRONG BLOCKS"); return 1; }
+    s_tex = i;
     printf("look nodes=%d bones=%d unit=%g tris=%u tex=%d\n", m->nnodes, m->nbones, m->unit, m->mesh[1][0].ni / 3, s_tex);
     return 0;
 }
@@ -47,8 +54,8 @@ int main(int argc, char **argv)
 NODES, GROUPS = 64, 6
 
 
-def blob(bone_code=0, index=2, size_lie=0, palette=1, nskins=1, nalts=1):
-    head = 12 + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 12
+def blob(bone_code=0, index=2, size_lie=0, palette=1, nskins=2, nalts=1, damage=1):
+    head = 12 + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 16 + NODES
     head += -head % 4
     v = b''.join(struct.pack('<3hH2h4B', x, 0, 0, bone_code, 0, 0, 0, 0, 127, 255) for x in (0, 1, 2))
     i = struct.pack('<3H', 0, 1, index) + b'\0\0'
@@ -61,13 +68,16 @@ def blob(bone_code=0, index=2, size_lie=0, palette=1, nskins=1, nalts=1):
     out += bytes(16) + pad([palette], 8) * 2 + bytes(2 * GROUPS * 20)
     out += struct.pack('<12f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0) + bytes(63 * 48) + bytes(NODES * 24)
     mesh = struct.pack('<4I', 3, vtx, 3, idx) + bytes(16 * (GROUPS - 1))
-    alts = skins + 16 + NODES + 4 * 0
-    out += mesh * 2 + struct.pack('<3I', skins, nalts, alts)
-    out += bytes(head - len(out)) + v + i + bytes([5]) + bytes(31)
-    return out + struct.pack('<BBHHHII', 0, 1, 8, 8, 0, tex, 32 + size_lie) + bytes([255] * NODES) + struct.pack('<BBH', 1, 7, 5)
+    alts = skins + 2 * (16 + NODES)
+    blocks = alts + 4 if damage else 0
+    out += mesh * 2 + struct.pack('<2I', skins, blocks) + bytes([0, 2]) + bytes(NODES - 2) + struct.pack('<2I', nalts, alts)
+    out += bytes(head - len(out)) + v + i + bytes([5] * 32)
+    skin = struct.pack('<BBHHHII', 0, 1, 8, 8, 0, tex, 32 + size_lie) + bytes([255] * NODES)
+    other = struct.pack('<BBHHHII', 0, 1, 8, 8, 0, alts + 8, 32 + size_lie) + bytes([255] * NODES)
+    return out + skin + other + struct.pack('<BBH', 1, 7, 5) + bytes([0, 2, 0, 2]) + bytes([9] * 32)
 
 
-def pack(b, version=3, cart=CART, crc=None, size=None, index_crc=None):
+def pack(b, version=4, cart=CART, crc=None, size=None, index_crc=None):
     index = struct.pack('<HHIII', 9, 0, 32 + 80, len(b), zlib.crc32(b) if crc is None else crc) + bytes([255, 3]) + bytes([255] * 62)
     total = 32 + 80 + len(b) if size is None else size
     return struct.pack('<8sIIIIII', b'TRKMDLP1', version, cart, 1, total, zlib.crc32(index) if index_crc is None else index_crc, 0) + index + b

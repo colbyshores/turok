@@ -79,6 +79,7 @@ class Look:
     keep_points = False
     sheet_thickness = 0.3
     replaced, groups = (), 1
+    regions = None                   # node -> damage region (1..31) of a boss whose skins are clean and damaged
     metal = None                     # the group that keeps the original's reflection map
     closeups = ()                    # (node, radius, offset, turn, nodes of the original to show)
     levels = {'pc': (12000, None), 'close': (1200, None), 'mid': (600, 'close')}
@@ -362,8 +363,12 @@ LOOKS = {
     'sludgeboy': Creature(489),
     'subterranean': Creature(490),
     'triceratops': Creature(492, boss=True),
-    'campaigner': Creature(466, boss=True),
-    'longhunter': Creature(479, boss=True),
-    'trex': Creature(491, boss=True),
+    # his limbs also change shape when hurt (nodes 5, 13, 14, 20, 21): the look asks for the whole ones, so from the first such
+    # wound on the original model is drawn
+    'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
+                           regions={12: 1, 16: 1, 13: 2, 17: 2, 1: 3, 5: 3, 11: 4}),
+    'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
+    'trex': Creature(491, 0, (0, 1), boss=True, regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
+                     + [(n, 2) for n in (9, 10, 11, 12, 13, 19, 20, 21, 22, 23)] + [(8, 3), (18, 3)] + [(n, 4) for n in (6, 7, 16, 17)])),
     'mantis': Creature(480, boss=True),
 }
