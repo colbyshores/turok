@@ -112,3 +112,33 @@ TRAP, fixed: the cart cache's order of last use is game state (it decides evicti
 The merged draw used only one texture set per material and changed that order; `SkinTouch` now repeats each block's last use in
 the engine's order. `tools/dettick_ab.sh` against the base with the new models ON: state hash identical at 8 warps with scripted
 fighting (frames differ, as they should).
+
+## The other enemies (step 4)
+- What moves with the body is body; what is a separate thing stays the original section, drawn after the new surface: weapons,
+  cap brims, headdresses, shields, armour plates, tank parts, lasers.
+- Every weapon a human can hold is its own set of sections in the hand's part, so a body names the hand sections per weapon
+  (`turokModelBody`, "alts"). The first pack did not, and the hunter lost his shotgun: 18 right-hand parts were then checked
+  against the engine's own list of drawn sections. The cyborg's right hand is one piece with his weapon and stays original.
+- Cyborg: a second texture slot for the reflective metal. Zombie: its burning eyes lie in deep sockets (face "hollow").
+- Animals are welded in the clearest pose of their own animations, not in the pose of frame 0, where legs touch the belly.
+- A boss's damaged regions swap textures per region. The pack holds a clean and a damaged skin, and the engine puts the
+  current one together from ETC1 blocks. A campaigner that has lost GEOMETRY (armour shot off) falls back to the original
+  model for that moment.
+- Left original on purpose (still one merged skinned draw per material): the robot (488), the bunker turret (658), the humvee
+  (477). They are rigid machines; a smooth surface over their joints would be wrong.
+- Outside the skinned path: the far still figures (someone else's rules), the player's own model, hand-held devices, and
+  every actor while the big-head cheat is on.
+- FAILED FIRST, fixed: the alien and the hulk came out without heads and passed every check. Their necks have no texture and
+  were taken for gear, and the weld kept only the largest piece. Untextured skin is body now, loose pieces are kept, and
+  `check_actor.py` fails a model with a dropped piece or a part of the original too far from the new surface.
+
+## Coordinator's notes (2026-12-23) and answers
+- PICA registers: `skin_en` is b8. Bone rows use the `fx` array, c21..c77, 57 rows (19 bones x 3). c78..c95 are constants, so
+  no float register is free: the array must stay 57 rows even when the effects use only 8 of them, and a new vector means a
+  lower `TGFX_SKIN_BONES` (and `u_bones` in GL).
+- To replay a skinned draw under another view matrix: copy the draw's skin index (or its `s_skins` entry: skinned mesh, first
+  row, row count, clip flag) with its modelview. At replay set `g_tgfx_skin_rows = tgfx_skin_rows(row)`,
+  `g_tgfx_skin_nrows`, `g_tgfx_skin_at = row`, `g_tgfx_skin_clip`, call `tgfx_draw_mesh_mvp` with the SKINNED mesh, then set
+  `g_tgfx_skin_rows` back to NULL. `turok_native_open_mesh` stages it, armed by `tgfx_skin_next` from `CActorSkin__Draw`.
+  The rows live until the end of the frame. The record's own `mesh` is only one representative original section, and a
+  skinned mesh's bounds are per bone, so use the actor's posed box.
