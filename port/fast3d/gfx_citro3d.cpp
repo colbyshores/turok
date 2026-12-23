@@ -113,41 +113,57 @@ enum { VF_COMPAT = 0, VF_MESH = 1, VF_DYN = 2, VF_COUNT = 3, VF_NONE = 0xFF };  
 
 #define MAX_DRAW_CMDS      16384
 
-// Stereo shear (per-eye, scaled by the 3D slider). The per-eye horizontal disparity is
-// SHEAR_Z*(z/w) + SHEAR_W. SHEAR_Z is the depth-proportional term; SHEAR_W is the CONSTANT
-// convergence term that survives the perspective divide and moves the zero-disparity (screen)
-// plane OFF the far plane onto mid-scene — without it (W=0) the whole level converges at the
-// far plane and, because z/w is 1/z-compressed, collapses to ~0 disparity = FLAT geometry,
-// leaving only the near-plane HUD with depth. (sm64_3ds uses the same shear with a non-zero
-// w-term = 1/iodW.) Convergence depth: z/w = -SHEAR_W/SHEAR_Z. Mandarine reads the slider as 0
-// (mono), so these are tunable ONLY on real hardware — exposed via turok.cfg stereo_z/stereo_w.
-// ★ Matched to Forsaken's off-axis stereo SHAPE (disparity strongest at near, falling toward far).
-// SHEAR_Z = depth/pop strength; SHEAR_W = the constant convergence term. Convergence (zero-disparity)
-// depth = where SHEAR_Z*NDCz = -SHEAR_W, i.e. NDCz = -SHEAR_W/SHEAR_Z. For Turok's near=16/far=1024,
-// NDCz = 0.0159 - 16.25/depth, so W/Z=0.06 -> NDCz=-0.06 -> convergence ~190u (out past the look-at
-// band; near pops out, far recedes). NOTE: SHEAR_W=0.012 (the earlier value) wrongly put convergence at
-// ~51u, FLATTENING the play band — that is why it "looked the same". Keep SHEAR_Z POSITIVE (a negative
-// value inverts depth -> near recedes = pseudoscopic). Tune on HW via turok.cfg stereo_z/stereo_w.
-#define STEREO_SHEAR_Z 0.10f
-#define STEREO_SHEAR_W 0.006f
-static float sShearZ = STEREO_SHEAR_Z;   // runtime copies (turok.cfg override; swept on HW, no rebuild)
-static float sShearW = STEREO_SHEAR_W;
+// Stereo: two eyes STEREO_EYE_SEP apart, their pictures level with the screen at STEREO_FOCAL (world units), as
+// ../forsaken has it (oct2.cpp stereo_adjust: 30 and 750 units with the slider up). What the two games share is the
+// player's size, not the unit: Forsaken's ship keeps walls 75 units away, Turok's body 30, so both lengths are 30/75 of
+// Forsaken's and a wall the player stands at, or the horizon, is as deep here as there.
+//   shift of one eye's picture, in half screens = 0.5 * SEP * sx * (1/d - 1/FOCAL)    d the view depth, sx the projection's x scale
+// It rides on clip z and w: the panel's x gets +-(Z * z' + W * w), with z'/w = n/(f - n) - f*n/((f - n) d) the PICA depth, so
+// Z and W follow from the camera's near and far planes each frame and the depth of a thing does not change with the fog.
+#define STEREO_EYE_SEP   12.0f
+#define STEREO_FOCAL     300.0f
+#define STEREO_FULL      3.0f            // the stereo_strength that means those lengths ("3d depth max", the default)
+// The weapon in hand is far nearer than anything of the world: with the world's eyes it would fall apart into two. It
+// keeps a depth of its own, small and in front of the screen, by these terms at strength 1.
+#define STEREO_GUN_Z     0.10f
+#define STEREO_GUN_W     0.006f
+static float sStereoStrength = STEREO_FULL, sStereoZ = -1.0f, sStereoW = -1.0f;   // the settings as latched
+static float sViewNear = 4.0f, sViewFar = 1024.0f, sViewSx = 1.0f;                // the frame's camera
+static float sShearZ, sShearW;           // the world's terms
+static float sGunA = 1.0f, sGunB;        // the weapon's z' under the world's terms: A * z' + B * w has its own shift
 // ★ Per-eye shear sign. HW-CONFIRMED (2026-07-07): the original convention was PSEUDOSCOPIC ("far looks near"),
 // so the CORRECTED sign (-1) is now the DEFAULT (stereo_swap 0). turok.cfg stereo_swap 1 flips back to the old
 // (inverted) sign for anyone who wants it. Applied in buildTransform; mono (eyeSign=0) is inert. The eye→panel
 // mapping (sTopLeft→GFX_LEFT/…) is standard-correct and NOT touched — this is only the parallax sign.
 static float sEyeSwap = -1.0f;
 
-// Re-derive the stereo runtime state from turok.cfg (stereo_z/stereo_w overrides, stereo_strength multiplier,
-// stereo_swap eye-sign). Called once at init AND live from the options-menu display submenu (so a toggle takes
-// effect immediately, no restart). extern "C" so the C options menu can call it. Always recomputes from the
-// compiled base so repeated calls don't compound the strength multiplier.
+// The terms for this frame's camera and the latched settings. The right eye replays the left eye's list with one added
+// shift for every 3-D draw (tgfx_c3d_native_eye), so the weapon cannot have terms of its own: its depth is squeezed instead,
+// until the world's terms give it the shift it should have. B stays <= 0: a depth past 0 is behind the far plane.
+static void stereo_terms(void) {
+    const float n = sViewNear, f = sViewFar, k = 0.5f * STEREO_EYE_SEP * sViewSx * sStereoStrength * (1.0f / STEREO_FULL);
+    sShearZ = (sStereoZ >= 0.f) ? sStereoZ * sStereoStrength : k * (f - n) / (f * n);
+    sShearW = (sStereoW >= 0.f) ? sStereoW * sStereoStrength : k * (1.0f / STEREO_FOCAL - 1.0f / f);
+    sGunA = 1.0f; sGunB = 0.0f;
+    if (sShearZ > STEREO_GUN_Z * sStereoStrength) {
+        sGunA = STEREO_GUN_Z * sStereoStrength / sShearZ;
+        sGunB = (STEREO_GUN_W * sStereoStrength - sShearW) / sShearZ;
+        if (sGunB > 0.0f) sGunB = 0.0f;
+    }
+}
+// camera.c, with each frame's projection: near and far plane, x scale.
+extern "C" void turok3dsStereoView(float n, float f, float sx) {
+    if (!(n > 0.0f) || !(f > n)) return;
+    sViewNear = n; sViewFar = f; sViewSx = fabsf(sx);
+    stereo_terms();
+}
+// The settings (turok.cfg, the display submenu): read at init and when the menu changed one.
 static void stereo_cfg_apply(void) {
     extern float g_cfg_stereo_z, g_cfg_stereo_w, g_cfg_stereo_strength; extern int g_cfg_stereo_swap;
-    sShearZ = (g_cfg_stereo_z >= 0.f) ? g_cfg_stereo_z : STEREO_SHEAR_Z;
-    sShearW = (g_cfg_stereo_w >= 0.f) ? g_cfg_stereo_w : STEREO_SHEAR_W;
-    if (g_cfg_stereo_strength > 0.f) { sShearZ *= g_cfg_stereo_strength; sShearW *= g_cfg_stereo_strength; }
+    sStereoZ = g_cfg_stereo_z; sStereoW = g_cfg_stereo_w;
+    sStereoStrength = (g_cfg_stereo_strength > 0.f) ? g_cfg_stereo_strength : 1.0f;
     sEyeSwap = g_cfg_stereo_swap ? 1.0f : -1.0f;   // 0 (default) = corrected depth; 1 = old inverted
+    stereo_terms();
 }
 
 // The options menu runs late in the display-list build, after the world is staged and culled against the
@@ -157,12 +173,13 @@ extern "C" void turok3dsRefreshStereo(void) { sStereoCfgDirty = 1; }
 extern "C" void turok3dsLatchStereoCfg(void) { if (sStereoCfgDirty) { sStereoCfgDirty = 0; stereo_cfg_apply(); } }
 
 // The right eye's shear terms as buildTransform writes them into row 1 (z and w, before the warp zoom),
-// for the section cull; the left eye's are their negation. Returns 0 when this frame renders mono.
-extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw) {
+// for the section cull; the left eye's are their negation. `gun`: the weapon's draws. Returns 0 when this frame renders mono.
+extern "C" int gfx_citro3d_eye_shear(float *dz, float *dw, int gun) {
     const float level = gfx3dsStereoLevel();
     if (!(gfx3dsStereoActive() && level > 0.0f)) return 0;
     *dz = sEyeSwap * sShearZ * level;
     *dw = sEyeSwap * sShearW * level;
+    if (gun) { *dw += *dz * sGunB; *dz *= sGunA; }
     return 1;
 }
 
@@ -371,6 +388,12 @@ static void buildTransform(C3D_Mtx *m, float eyeSign, float level, float zoom) {
         m->r[0].x *= zoom; m->r[0].y *= zoom; m->r[0].z *= zoom; m->r[0].w *= zoom;
         m->r[1].x *= zoom; m->r[1].y *= zoom; m->r[1].z *= zoom; m->r[1].w *= zoom;
     }
+}
+
+// The weapon's transform for the eye of `tf`: tf after z' -> A z' + B w (stereo_terms).
+static void gunTransform(C3D_Mtx *g, const C3D_Mtx *tf) {
+    *g = *tf;
+    for (int i = 0; i < 4; i++) { g->r[i].z = tf->r[i].z * sGunA; g->r[i].w = tf->r[i].w + tf->r[i].z * sGunB; }
 }
 
 // ---------------------------------------------------------------------------
@@ -1033,6 +1056,8 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
     bindCompatProgram();
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, (C3D_Mtx *)eyeTf);
     bool afterClear = false;   // set by the mid-frame depth clear: the viewmodel pass follows it
+    C3D_Mtx gunTf;
+    gunTransform(&gunTf, eyeTf);
     /* Lazy program selection: the native program stays bound across consecutive native
      * draws. Restoring the compatibility program after EVERY native draw (the old code)
      * made citro3d re-send the native shader code at the next native draw (measured
@@ -1176,7 +1201,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             HWI_ZONE_END(apply);
         } else {
             HWI_ZONE_BEGIN(apply);
-            nativeApplied = tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, eyeTf) != 0;
+            nativeApplied = tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, afterClear ? &gunTf : eyeTf) != 0;
             HWI_ZONE_END(apply);
         }
         if (!nativeApplied) {

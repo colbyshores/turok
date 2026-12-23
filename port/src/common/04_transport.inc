@@ -337,6 +337,8 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
  * entry, not a call from the build phase). */
 #define TGFX_STAGE_DRAW        0
 #define TGFX_STAGE_DEPTH_CLEAR 1
+/* The depth clear has been staged / replayed this frame: what follows is the weapon in hand, whose stereo depth is its own. */
+static int s_stage_gun, s_replay_gun;
 #define TGFX_STAGE_CULLED      2   /* a mesh draw outside the view volume (stage_impl): never drawn */
 #define TGFX_STAGE_SUN_PROBE   3   /* S12: the depth at the sun, read between the world and the weapon */
 #define TGFX_STAGE_SCENE_COPY  4   /* turok_fx.h seam 6: the scene-colour copy the distortion effects sample */

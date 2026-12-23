@@ -205,9 +205,9 @@ static unsigned turok_native_box_outside_both(const float *mn, const float *mx, 
 static int turok_native_sc_shear(TGfxMesh m, const TGfxDrawState *st, float *sa, float *sb)
 {
     extern float g_turok_warp_zoom;
-    extern int gfx_citro3d_eye_shear(float *a, float *b);
+    extern int gfx_citro3d_eye_shear(float *a, float *b, int gun);
     const float rat = (st->arat != 0.0f) ? st->arat : 1.0f;
-    if (!gfx_citro3d_eye_shear(sa, sb) || g_turok_warp_zoom < 1.0f) return 0;
+    if (!gfx_citro3d_eye_shear(sa, sb, s_stage_gun) || g_turok_warp_zoom < 1.0f) return 0;
     if (!st->afb && (st->ao != 0.0f || st->asc != rat)) return 0;
     return !tgfx_mesh_is_dynamic(m);
 }
@@ -360,12 +360,12 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
 {
     extern int g_cfg_sectcull;
     extern float g_turok_warp_zoom;
-    extern int gfx_citro3d_eye_shear(float *a, float *b);
+    extern int gfx_citro3d_eye_shear(float *a, float *b, int gun);
     const float *mn, *mx;
     float sa, sb;
     int nv;
 
-    if (!g_cfg_sectcull || !gfx_citro3d_eye_shear(&sa, &sb) || g_turok_warp_zoom < 1.0f) return 0;
+    if (!g_cfg_sectcull || !gfx_citro3d_eye_shear(&sa, &sb, s_replay_gun) || g_turok_warp_zoom < 1.0f) return 0;
     {
         const float rat = (d->st_arat != 0.0f) ? d->st_arat : 1.0f;
         if (!d->st_afb && (d->st_ao != 0.0f || d->st_asc != rat)) return 0;

@@ -952,6 +952,9 @@ void CCamera__Update(CCamera *pThis)
 						nearClip,					// near clip (port: configurable, default 4)
 						farClipProj,				// far clip (split: scenery-only visual far; PC: m_FarClip unchanged)
 						1);							// precision scaler
+#ifdef PLATFORM_3DS
+	{ extern void turok3dsStereoView(float n, float f, float sx); turok3dsStereoView(nearClip, farClipProj, mfPerspective[0][0]); }
+#endif
 	}
 #else
 	guPerspectiveF(mfPerspective, &pThis->m_PerspNorm,

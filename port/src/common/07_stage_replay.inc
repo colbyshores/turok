@@ -410,6 +410,7 @@ static uint32_t turok_native_stage_op(uint8_t kind)
 
 uint32_t tgfx_native_stage_depth_clear(void)
 {
+    s_stage_gun = 1;
     return turok_native_stage_op(TGFX_STAGE_DEPTH_CLEAR);
 }
 
@@ -618,6 +619,7 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         /* The interpreter already `gfx_flush()`ed the queued Fast3D triangles before calling us,
          * and every earlier staged native draw has been submitted to the GPU, so the depth reset
          * lands exactly where the display list put it. */
+        s_replay_gun = 1;
         tgfx_clear_depth_apply();
         return;
     }

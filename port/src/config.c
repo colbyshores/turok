@@ -123,13 +123,12 @@ int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU c
 int   g_cfg_linstress    = 0;        /* 3DS: N > 0 = run the two-thread linear-heap churn test for N
                                       * seconds at boot (tgfx_linheap_stress) and log a CLEAN/CORRUPT
                                       * verdict; 0 = off. */
-float g_cfg_stereo_z     = -1.0f;    /* 3DS stereo shear depth term (compiled default 0.10); -1 = use compiled
-                                      * default. On-device tuning, real-HW only. */
-float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term (compiled default 0.006); -1 = use
-                                      * compiled default. Raise = screen plane nearer. */
-float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth multiplier: scales both shear terms together, so the
-                                      * convergence plane stays put. 3.0 = the options menu's "3d depth max";
-                                      * 1.0 = the compiled look. */
+float g_cfg_stereo_z     = -1.0f;    /* 3DS stereo shear depth term by hand; -1 = from the camera (gfx_citro3d.cpp
+                                      * stereo_terms). On-device tuning, real-HW only. */
+float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term by hand; -1 = from the camera. Raise =
+                                      * screen plane nearer. */
+float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth: the distance between the eyes, 3.0 = as deep as ../forsaken
+                                      * (the options menu's "3d depth max"); the screen's distance stays put. */
 /* 3DS stereo eye sign: 0 = correct depth; 1 = the inverted sign of the original convention, which reads
  * pseudoscopic (far looks near). Mandarine is mono, so only real hardware shows it.
  * (vault: turok/findings/3ds-stereo-and-bottom-backlight-porting-spec) */
