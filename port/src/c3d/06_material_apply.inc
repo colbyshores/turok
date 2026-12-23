@@ -228,11 +228,12 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
         s_st.dzoff = p->depth_zoff;
         s_wr_state++;
     }
-    if (!s_st.valid || s_st.cull != p->cull) {
-        C3D_CullFace((GPU_CULLMODE) p->cull);
-        s_st.cull = p->cull;
-        s_wr_state++;
-    }
+    {   const int cull = (s_mirror_pass && p->cull == GPU_CULL_BACK_CCW) ? GPU_CULL_FRONT_CCW : p->cull;
+        if (!s_st.valid || s_st.cull != cull) {
+            C3D_CullFace((GPU_CULLMODE) cull);
+            s_st.cull = cull;
+            s_wr_state++;
+        } }
     if (!s_st.valid || s_st.aten != p->at_en || s_st.atref != p->at_ref) {
         if (p->at_en) C3D_AlphaTest(true, GPU_GREATER, p->at_ref);
         else          C3D_AlphaTest(false, GPU_ALWAYS, 0);

@@ -695,13 +695,11 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * the distance-proportional pull where its oracle offered one.) */
     p->depth_zoff = (dp_zmode == TGFX_ZMODE_DEC) ? TGFX3DS_DEPTH_OFFSET + TGFX3DS_DEPTH_DECAL_BIAS
                                                  : TGFX3DS_DEPTH_OFFSET;
-    /* The GPU does not cull native draws. Fast3D culls in clip space on the CPU because the 3DS
-     * transform does not preserve PICA's winding convention, and a GPU cull face with the wrong winding
-     * removes the world's front faces. The material's CULL_BACK bit stays recorded (the PC arm consumes
-     * it). Back-face culling the CULL_BACK draws with GPU_CULL_BACK_CCW was measured pixel-identical, so
-     * the divergence costs rasterisation, not fidelity
-     * (vault: turok/findings/3ds6-the-cull-divergence-is-real-and-not-the-residual). */
-    p->cull = GPU_CULL_NONE;
+    /* Back faces, per material as on the PC arm (gl/07_draw_mesh.inc) and the N64's G_CULL_BACK. Drawn, they showed the
+     * inside of whatever the camera entered, and where two solid pieces touch, a hidden back face shares its plane with
+     * a visible front face and the two fought over the pixels. The panel rotation keeps the winding; the mirror image
+     * turns it round (06_material_apply.inc). */
+    p->cull = (m->key.flags & TGFX_MF_CULL_BACK) ? GPU_CULL_BACK_CCW : GPU_CULL_NONE;
 }
 
 /* The water's reflection overlay (turok_fx.h seam 2b): the reflection over the water by the Fresnel weight (the
