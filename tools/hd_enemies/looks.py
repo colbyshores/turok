@@ -624,7 +624,7 @@ LOOKS = {
     'dimetrodon': Creature(467, 0, (0,), spikes=True, levels=SPIKY),
     'dimetrodon_mech': Creature(467, 1, (1,), spikes=True, levels=SPIKY),
     'deer': Modelled(471, levels=SMALL, feet=(7, 9, 11, 13), clear=16.0, solids={0: [(None, dict(axis='y', trim=0.0))], 3: [(None, SHARP)], 4: [(None, SHARP)], 5: [(None, SHARP)]}),
-    'monkey': Modelled(472, levels=SMALL, solids={10: [(None, SHARP)]}),
+    'monkey': Modelled(472, levels=SMALL, clear=14.0, solids={10: [(None, SHARP)]}),
     'boar': Modelled(473, levels=SMALL, relief=0.3, feet=(6, 8, 10, 12), spine=(0, 1), hard=(71,), blend=3.6, spine_tube=dict(axis='y', trim=0.0, round_ends=(0.25, 0.7)),
                      solids={1: [(69, {}), (71, dict(cone=True))], 2: [(None, dict(blade=1.6))], 3: [(None, dict(blade=1.6))], 4: [(None, dict(blade=1.6))]}),
     'bird': Modelled(470, levels=SMALL, spine=(0, 1),
