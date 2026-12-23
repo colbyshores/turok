@@ -41,6 +41,7 @@ typedef struct {
      * final stack — per-object (glare) lights would shade with the wrong matrix.
      * The block itself lives in the side pool below; this names it. */
     uint32_t lit_i;
+    uint32_t skin;      /* turok_skin.h: 1 + this draw's entry in s_skins, 0 = not skinned */
 } TGfxNativeDraw;
 #if defined(PLATFORM_3DS)
 static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st);
@@ -48,8 +49,21 @@ extern int tgfx_mesh_is_dynamic(TGfxMesh m);   /* tgfx_c3d.c: a morph destinatio
 int g_tgfx_near_tested;                       /* the next draw's near test was answered at stage */
 extern int g_cfg_stagecull;
 #endif
-_Static_assert(sizeof(TGfxNativeDraw) == 164,
-               "staging record: 164 B with the light block in the side pool (perf item 2B)");
+_Static_assert(sizeof(TGfxNativeDraw) == 168,
+               "staging record: 168 B with the light block in the side pool (perf item 2B)");
+
+/* ---- skinned actors (turok_skin.h) ----
+ * The frame's skinned draws and their bone rows. Records name entries and entries name offsets, never pointers: both pools
+ * may move while the frame is staged. They rewind with the staging list. */
+typedef struct { TGfxMesh mesh; int row, nrows; } TGfxSkinDraw;
+static TGfxSkinDraw *s_skins;
+static int           s_nskins, s_capskins;
+static float       (*s_skin_rows)[4];
+static int           s_nskinrows, s_capskinrows;
+static int           s_skin_actor;     /* between tgfx_skin_actor_begin and _end: the actor's box has been tested */
+static uint32_t      s_skin_next;      /* what the next staged mesh record is drawn as */
+const float        (*g_tgfx_skin_rows)[4];
+int                  g_tgfx_skin_nrows;
 
 /* Frame-owned explicit state. tengine calls frame_init() with the frame's initial RSP state
  * (rspinit_dl: G_ZBUFFER, 1-cycle) and mirrors every frame-level feed it drives (fog, cycle,

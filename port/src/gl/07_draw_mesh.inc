@@ -247,9 +247,14 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
     /* Re-upload even when bind() de-duped: the light/fog state is per FRAME, not per key. */
     upload_material_uniforms(mat);
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used) return;
+    /* A skinned draw keeps its own space and its mp, like the heat warp's: GL poses and clips it. */
+    const int skin = g_tgfx_skin_rows != NULL;
+    if (s_u_skin >= 0) glUniform1i(s_u_skin, skin);
+    if (skin && s_u_bones >= 0) glUniform4fv(s_u_bones, g_tgfx_skin_nrows, &g_tgfx_skin_rows[0][0]);
     /* Classify against the eye plane before touching the GPU. BEHIND is invisible and dropped (35
      * of 126 draws at warp 6000); STRADDLE must be clipped. */
-    {
+    if (skin) { s_clipv = NULL; s_nclip = 0; }
+    else {
         const int near_state = tgfx_mesh_near_state(m, mp);
         ClipVtx *clipv = NULL;
         int nclip = 0;
@@ -270,7 +275,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         }
         s_clipv = clipv; s_nclip = nclip;
     }
-    if (s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS)))) {
+    if (!skin && s_nclip < 3 && mp && s_meshes[i].ibo && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS)))) {
         /* Pre-projection (build_projected): project on the CPU and submit clip space under an identity
          * MVP, so a depth tie against another draw resolves by the same numbers. */
         ClipVtx *clipv = NULL;
@@ -336,7 +341,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
             glDrawArrays(GL_TRIANGLES, 0, s_nclip);
         } else {
             glBindBuffer(GL_ARRAY_BUFFER, s_meshes[i].vbo);
-            attribs_static();
+            if (skin) attribs_skin(); else attribs_static();
             if (s_meshes[i].ibo && mat && (mat->key.flags & TGFX_MF_GRASS) && g_turok_fx_grass_cur) {
                 /* shell grass: one pass per shell, each over the chunks near enough for it (runs of adjacent
                  * chunks merged), with that shell's row and alpha reference */
@@ -382,5 +387,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
     pixwatch_draw('M', i, mat, mp);
+    if (skin && s_u_skin >= 0) glUniform1i(s_u_skin, 0);   /* the dynamic draws share the program */
 }
 

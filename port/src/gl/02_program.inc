@@ -103,13 +103,27 @@ static GLuint build_program(void) {
         "uniform vec4 u_fxgv[8];\n"
         "out vec2 v_fxgr;\n"
         "out vec2 v_fxgm;\n"
+        /* Skinned actors (turok_skin.h): a_pos.w is the vertex's bone code; as on the PICA. */
+        "uniform int u_skin;\n"
+        "uniform vec4 u_bones[57];\n"
         "void main(){\n"
+        "  vec4 pos = a_pos;\n"
+        "  mat3 nb = mat3(1.0);\n"
+        "  if (u_skin == 1) {\n"
+        "    int c = int(a_pos.w + 0.5), a = (c & 31) * 3, b = ((c >> 5) & 31) * 3;\n"
+        "    float wb = float(c >> 10) / 62.0;\n"
+        "    vec4 r0 = mix(u_bones[a], u_bones[b], wb), r1 = mix(u_bones[a + 1], u_bones[b + 1], wb), r2 = mix(u_bones[a + 2], u_bones[b + 2], wb);\n"
+        "    pos = vec4(a_pos.xyz, 1.0);\n"
+        "    pos = vec4(dot(r0, pos), dot(r1, pos), dot(r2, pos), 1.0);\n"
+        "    nb = transpose(mat3(r0.xyz, r1.xyz, r2.xyz));\n"
+        "  }\n"
         /* a_color is an UNSIGNED normalized byte, but a LIT vertex stores a SIGNED int8 normal in
          * cn; reinterpret each component as int8 (>=128 -> -256). A naive *255-128 would map byte
          * 0x7F (normal +127) to -1, i.e. every normal rotated 180 degrees.
          * Decoded unconditionally: texgen needs the normal even for a non-LIT material. */
         "  vec3 nrm = a_color.rgb * 255.0;\n"
         "  nrm -= 256.0 * step(128.0, nrm);\n"
+        "  if (u_skin == 1) nrm = nb * nrm;\n"
         "  if (u_lit == 1) {\n"
         /* The RDP accumulates the shade in an int and truncates after every light: `int r = ambient;
          * r += intensity*col`, clamped. Reproduce it in 0..255 units, or the shade runs up to nl+1
@@ -142,7 +156,7 @@ static GLuint build_program(void) {
         "  } else {\n"
         "    v_uv = a_uv * u_texScale + u_uvBias;\n"
         "  }\n"
-        "  vec4 p = u_mvp * a_pos;\n"
+        "  vec4 p = u_mvp * pos;\n"
         "  v_fxgr = vec2(0.0); v_fxgm = vec2(0.0);\n"
         "  if (u_fxg == 1) {\n"
         "    vec4 o = vec4(a_pos.xyz, 1.0);\n"
@@ -440,6 +454,8 @@ void tgfx_init(void) {
     s_prog = build_program();
     if (s_prog) {
         s_u_mvp      = glGetUniformLocation(s_prog, "u_mvp");
+        s_u_skin     = glGetUniformLocation(s_prog, "u_skin");
+        s_u_bones    = glGetUniformLocation(s_prog, "u_bones[0]");
         s_u_texScale = glGetUniformLocation(s_prog, "u_texScale");
         s_u_fogMul   = glGetUniformLocation(s_prog, "u_fogMul");
         s_u_fogOff   = glGetUniformLocation(s_prog, "u_fogOff");

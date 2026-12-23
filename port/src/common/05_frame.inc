@@ -237,6 +237,11 @@ static uint64_t stagehash_range(uint32_t from)
         }
         h = sh_u(h, (uint32_t) d->dyn_off, 4); h = sh_u(h, (uint32_t) d->ndyn, 4);
         h = sh_u(h, (uint32_t) d->prim, 4);    h = sh_u(h, d->kind, 1);
+        if (d->skin) {
+            const TGfxSkinDraw *sk = &s_skins[d->skin - 1];
+            h = sh_u(h, sk->mesh, 4);
+            for (j = 0; j < sk->nrows * 4; j++) { uint32_t w; memcpy(&w, &s_skin_rows[sk->row][j], 4); h = sh_u(h, w, 4); }
+        }
         h = sh_state(h, d);
         if (d->kind == TGFX_STAGE_CULLED) continue;   /* a culled record carries no lights */
         L = turok_native_record_lights(d);
@@ -315,7 +320,7 @@ void tgfx_native_end_frame(void)
                 if (s_native_draws[i].kind == TGFX_STAGE_DRAW && s_native_draws[i].ndyn > 0) ndyn++;
                 if (s_native_draws[i].kind == TGFX_STAGE_CULLED) nculled++;
                 else if (s_native_draws[i].kind == TGFX_STAGE_DRAW && s_native_draws[i].mesh != TGFX_NULL)
-                    nmv += (uint32_t) tgfx_mesh_draw_verts(s_native_draws[i].mesh);
+                    nmv += (uint32_t) tgfx_mesh_draw_verts(s_native_draws[i].skin ? s_skins[s_native_draws[i].skin - 1].mesh : s_native_draws[i].mesh);
             }
             fprintf(stderr, "[drawstats] f=%u draws=%u dyn=%u dynverts=%d culled=%u meshverts=%u\n",
                     s_frame_no, s_native_count - nculled, ndyn, s_dynn, nculled, nmv);
@@ -335,6 +340,7 @@ void tgfx_native_end_frame(void)
     s_host_bottom_drawn = s_host_bottom_keep = 0;
 #endif
     s_dynn = 0;                 /* the dynamic vertex pool rewinds with the staging list */
+    s_nskins = s_nskinrows = 0;
     s_lightn = 1;               /* so does the light pool, down to entry 0 (the zero set it starts with) */
     /* S4: the recorded frame-clear intent covers exactly the frame just replayed (both eyes on
      * 3DS). Dropping it here — not at start-of-frame — is the same rule as the staging rewind

@@ -217,6 +217,7 @@ static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st)
     extern int g_cfg_sectcull;
     const float *mn, *mx;
     (void) st;
+    if (d->skin) { d->tested = 1; return; }   /* the mesh's own box means nothing here: the actor's was tested */
     if (!g_cfg_stagecull || !g_cfg_sectcull) return;
     if (tgfx_mesh_bounds(d->mesh, &mn, &mx) <= 0 || tgfx_mesh_is_dynamic(d->mesh)) return;
     d->tested = 1;
@@ -256,7 +257,7 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     extern int g_cfg_sectcull;
     const float *mn, *mx;
 
-    if (!g_cfg_sectcull) return 0;
+    if (!g_cfg_sectcull || s_skin_actor) return 0;   /* a skinned actor was tested whole (tgfx_skin_actor_begin) */
 #if TUROK_DEV && !defined(PLATFORM_3DS)
     if (turok_grassbake_touring()) return 0;   /* the mask bake's tour: every section of the grid it draws is seen */
 #endif
@@ -273,6 +274,44 @@ int tgfx_native_world_box_culled(const float mn[3], const float mx[3])
 
     if (!g_cfg_sectcull) return 0;
     return turok_native_box_culled(mn, mx, s_nmtx_proj, &s_frame_state, TGFX_NULL);
+}
+
+/* turok_skin.h: the box is in the space of the matrix the actor's draws are staged under (its orientation). */
+int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
+{
+    extern int g_cfg_sectcull;
+
+    turok_native_mtx_mp_ready();
+    if (g_cfg_sectcull && turok_native_box_culled(mn, mx, s_nat_mp, &s_frame_state, TGFX_NULL)) return 0;
+    s_skin_actor = 1;
+    return 1;
+}
+
+void tgfx_skin_actor_end(void) { s_skin_actor = 0; s_skin_next = 0; }
+
+int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int n)
+{
+    int k;
+
+    s_skin_next = 0;
+    if (s_nskins == s_capskins) {
+        int nc = s_capskins ? s_capskins * 2 : 64;
+        TGfxSkinDraw *p = (TGfxSkinDraw *) realloc(s_skins, (size_t) nc * sizeof *p);
+        if (!p) return 0;
+        s_skins = p; s_capskins = nc;
+    }
+    if (s_nskinrows + n * 3 > s_capskinrows) {
+        int nc = (s_nskinrows + n * 3) * 2 + 512;
+        float (*p)[4] = (float (*)[4]) realloc(s_skin_rows, (size_t) nc * sizeof *p);
+        if (!p) return 0;
+        s_skin_rows = p; s_capskinrows = nc;
+    }
+    s_skins[s_nskins].mesh = m;
+    s_skins[s_nskins].row = s_nskinrows;
+    s_skins[s_nskins].nrows = n * 3;
+    for (k = 0; k < n; k++, s_nskinrows += 3) memcpy(s_skin_rows[s_nskinrows], bones[index[k]].r, sizeof bones[0].r);
+    s_skin_next = (uint32_t) ++s_nskins;
+    return 1;
 }
 
 #if defined(PLATFORM_3DS)

@@ -12,6 +12,7 @@
  */
 #include "turok_bannerdump.h"
 #include "turok_gfx.h"
+#include "turok_skin.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

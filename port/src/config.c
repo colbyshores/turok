@@ -481,6 +481,7 @@ typedef struct {
 } CfgKey;
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the default on every platform. */
+int g_cfg_actor_skin;   /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
 int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
@@ -540,6 +541,7 @@ static const CfgKey s_keys[] = {
     { "tick",              CK_INT,  CC_DEV, 0, &g_cfg_tick },
     { "realstep",          CK_INT,  CC_DEV, 0, &g_cfg_realstep },
     /* instruments */
+    { "actor_skin",        CK_BOOL, CC_DEV, 0, &g_cfg_actor_skin },
     { "renderstub",        CK_BOOL, CC_DEV, 0, &g_cfg_renderstub },
     { "diagperf",          CK_BOOL, CC_DEV, 0, &g_cfg_diagperf },
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
