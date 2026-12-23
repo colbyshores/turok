@@ -39,6 +39,7 @@ int main(int argc, char **argv)
     for (i = 0; i < 400 && !(m = turokModelGet(look)); i++) { usleep(1000); s_frame++; }
     if (!m) { puts("unreadable"); return 0; }
     turokModelTexture(look, 0);
+    if (turokModelBody(m, 1, 7) != 5 || turokModelBody(m, 1, 6) != 0 || turokModelBody(m, 0, 7) != 1) { puts("WRONG SECTIONS"); return 1; }
     printf("look nodes=%d bones=%d unit=%g tris=%u tex=%d\n", m->nnodes, m->nbones, m->unit, m->mesh[1][0].ni / 3, s_tex);
     return 0;
 }
@@ -46,8 +47,8 @@ int main(int argc, char **argv)
 NODES, GROUPS = 64, 6
 
 
-def blob(bone_code=0, index=2, size_lie=0, palette=1, nskins=1):
-    head = 12 + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 4
+def blob(bone_code=0, index=2, size_lie=0, palette=1, nskins=1, nalts=1):
+    head = 12 + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 12
     head += -head % 4
     v = b''.join(struct.pack('<3hH2h4B', x, 0, 0, bone_code, 0, 0, 0, 0, 127, 255) for x in (0, 1, 2))
     i = struct.pack('<3H', 0, 1, index) + b'\0\0'
@@ -60,12 +61,13 @@ def blob(bone_code=0, index=2, size_lie=0, palette=1, nskins=1):
     out += bytes(16) + pad([palette], 8) * 2 + bytes(2 * GROUPS * 20)
     out += struct.pack('<12f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0) + bytes(63 * 48) + bytes(NODES * 24)
     mesh = struct.pack('<4I', 3, vtx, 3, idx) + bytes(16 * (GROUPS - 1))
-    out += mesh * 2 + struct.pack('<I', skins)
+    alts = skins + 16 + NODES + 4 * 0
+    out += mesh * 2 + struct.pack('<3I', skins, nalts, alts)
     out += bytes(head - len(out)) + v + i + bytes([5]) + bytes(31)
-    return out + struct.pack('<BBHHHII', 0, 1, 8, 8, 0, tex, 32 + size_lie) + bytes([255] * NODES)
+    return out + struct.pack('<BBHHHII', 0, 1, 8, 8, 0, tex, 32 + size_lie) + bytes([255] * NODES) + struct.pack('<BBH', 1, 7, 5)
 
 
-def pack(b, version=2, cart=CART, crc=None, size=None, index_crc=None):
+def pack(b, version=3, cart=CART, crc=None, size=None, index_crc=None):
     index = struct.pack('<HHIII', 9, 0, 32 + 80, len(b), zlib.crc32(b) if crc is None else crc) + bytes([255, 3]) + bytes([255] * 62)
     total = 32 + 80 + len(b) if size is None else size
     return struct.pack('<8sIIIIII', b'TRKMDLP1', version, cart, 1, total, zlib.crc32(index) if index_crc is None else index_crc, 0) + index + b
@@ -89,6 +91,7 @@ def main():
         ('a texture past the end', pack(blob(size_lie=4096)), 'unreadable'),
         ('more bones than a draw holds', pack(blob(palette=20)), 'unreadable'),
         ('a draw without bones', pack(blob(palette=0)), 'unreadable'),
+        ('more parts than there are', pack(blob(nalts=400)), 'unreadable'),
         ('more skins than there are', pack(blob(nskins=40)), 'unreadable'),
     ]
     bad = 0

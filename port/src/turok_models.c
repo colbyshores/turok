@@ -21,7 +21,7 @@ extern uint32_t turokHdCartId(void);
 extern uint32_t tgfx_native_frame_no(void);
 
 #define MODEL_MAGIC   "TRKMDLP1"
-#define MODEL_VERSION 2u
+#define MODEL_VERSION 3u
 #define MODEL_LOOKS   128
 #define MODEL_KEEP    900                       /* frames a look stays resident unused, while there is room */
 
@@ -82,7 +82,8 @@ static int look_ok(const uint8_t *b, uint32_t size)
     uint32_t i;
     if (size < sizeof *m || !m->nbones || m->nbones > TMODEL_NODES || m->nnodes > TMODEL_NODES || m->nlods != TMODEL_LODS
         || !m->nslots || m->nslots > TMODEL_SLOTS || !(m->unit > 0.0f) || (m->skins & 3)
-        || m->skins > size || (size - m->skins) / sizeof(TModelSkin) < m->nskins) return 0;
+        || m->skins > size || (size - m->skins) / sizeof(TModelSkin) < m->nskins
+        || (m->alts & 3) || m->alts > size || (size - m->alts) / sizeof(TModelAlt) < m->nalts) return 0;
     for (k = 0; k < m->nbones; k++) if (m->bone[k] >= m->nnodes) return 0;
     for (l = 0; l < m->nlods; l++) {
         if (!m->ngroups[l] || m->ngroups[l] > TMODEL_GROUPS) return 0;
@@ -194,6 +195,15 @@ int turokModelFind(int object, const uint8_t *part, int nnodes)
         if (n == nnodes) return i;
     }
     return -1;
+}
+
+unsigned turokModelBody(const TModel *m, int node, int part)
+{
+    const TModelAlt *a = (const TModelAlt *) ((const uint8_t *) m + m->alts);
+    uint32_t k;
+    for (k = 0; k < m->nalts; k++)
+        if (a[k].node == node && a[k].part == part) return a[k].body;
+    return m->body[node];
 }
 
 const TModel *turokModelGet(int i)

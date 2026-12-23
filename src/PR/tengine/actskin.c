@@ -246,7 +246,8 @@ static BOOL SkinMerge(CSkinGroup *pGroup, const CSkinPart *aParts, int nParts, i
 static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase, int nNode, int nParent, int *pnOrder,
 						CSkinPart *aParts, int nMax, int *pnParts)
 {
-	int				nGroup;
+	int				nGroup, nPart;
+	unsigned		dwBody = 0;		/* sections the look draws */
 	CIndexedSet		isNode, isParts, isPart, isSection;
 	CUnindexedSet	us;
 	CGameSection	*g;
@@ -271,7 +272,10 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 	{
 		pIndices = (DWORD *) CUnindexedSet__GetBasePtr(&us);
 		CIndexedSet__ConstructFromRawData(&isParts, CIndexedSet__GetBlock(&isNode, CART_NODE_isParts), FALSE);
-		CIndexedSet__ConstructFromRawData(&isPart, CIndexedSet__GetBlock(&isParts, pIndices[nModel % nPartIndices]), FALSE);
+		nPart = (int) pIndices[nModel % nPartIndices];
+		if (s->pLook)
+			dwBody = turokModelBody(s->pLook, nNode, nPart);
+		CIndexedSet__ConstructFromRawData(&isPart, CIndexedSet__GetBlock(&isParts, nPart), FALSE);
 		nSections = CIndexedSet__GetBlockCount(&isPart);
 		for (c=0; c<nSections; c++)
 		{
@@ -291,7 +295,7 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 					if (		s->pLook->rep_node[s->pLook->slot[s->key.nLevel][nGroup]] == nNode
 							&&	s->pLook->rep_sect[s->pLook->slot[s->key.nLevel][nGroup]] == c )
 						s->pGroups[nGroup].dwSection = (DWORD) ((const BYTE *) CIndexedSet__GetBlock(&isPart, c) - pBase);
-				if (s->pLook->body[nNode] & (1 << c))
+				if (dwBody & (1u << c))
 					continue;		/* the look draws this one */
 			}
 			if (*pnParts == nMax)

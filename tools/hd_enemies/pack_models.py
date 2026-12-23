@@ -35,8 +35,16 @@ def split_by_bones(f, a, b, w, at):
     return out
 
 
-def etc1(path):
-    """The image as a PICA ETC1 chain: (data, w, h, levels). Cached by content."""
+HEAD_MAX = 512                                          # a head is a tenth of a body: 1024 would be twice the texels a body gets
+
+
+def etc1(path, top=1024):
+    """The image, at most `top` texels a side, as a PICA ETC1 chain: (data, w, h, levels). Cached by content."""
+    im = Image.open(path).convert('RGB')
+    if im.width > top:
+        small = f'{path[:-4]}_{top}.png'
+        im.resize((top, top), Image.LANCZOS).save(small)
+        path = small
     raw = open(path, 'rb').read()
     cache = f'{DATA}/etc1/{hashlib.sha1(raw).hexdigest()}.etc1'
     if not os.path.exists(cache):
@@ -82,6 +90,11 @@ def pack_look(name, levels):
         if body[n] == 0:
             part[n] = 0xFF
     part = look.any_part(part)
+    alts = b''                                                     # a node that may draw any part: what is body in each of them
+    for n in range(nn):
+        if part[n] == 0xFF and len(actor.nodes[n].parts) > 1:
+            for p, ss in enumerate(actor.nodes[n].parts):
+                alts += struct.pack('<BBH', n, p, sum(1 << i for i, s in enumerate(ss) if len(s.tris) and look.is_body(n, s)))
 
     def lit(n, g):
         return next((i for i, s in enumerate(sections[n]) if body[n] >> i & 1 and s.texset != rom_actor.NO_TEXTURE
@@ -89,7 +102,7 @@ def pack_look(name, levels):
     rep = [next((n, lit(n, g)) for n in look.representatives(g) if n < nn and lit(n, g) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
 
     blob = bytearray()
-    head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 4
+    head = struct.calcsize('<H4BHf') + NODES + 2 * NODES + 8 + NODES + 4 + 16 + 16 + 2 * GROUPS * 20 + NODES * 72 + 2 * GROUPS * 16 + 12
     blob += bytes(head)
     held = {}
 
@@ -150,11 +163,11 @@ def pack_look(name, levels):
                     want[n] = frame_of(n)
         skins.append((g, s, want))
     with ThreadPoolExecutor(4) as ex:
-        tex = list(ex.map(lambda k: etc1(f'{d}/{levels[0]}_{k[1]}.png'), skins))
+        tex = list(ex.map(lambda k: etc1(f'{d}/{levels[0]}_{k[1]}.png', HEAD_MAX if k[0] == 1 else 1024), skins))
     recs = b''
     for (g, s, want), (data, w, h, n) in zip(skins, tex):
         recs += struct.pack('<BBHHHII', g, n, w, h, 0, add(data, 16), len(data)) + bytes(want)
-    skins_at = add(recs)
+    skins_at, alts_at = add(recs), add(alts) if alts else 0
 
     inv = np.linalg.inv(bind)
     empty = hi < lo
@@ -168,7 +181,7 @@ def pack_look(name, levels):
     for k in range(NODES):
         out += (inv[bones[k]][:, :3].T if k < len(bones) else np.zeros((3, 4))).astype('<f4').tobytes()
     out += ((lo + hi) / 2).astype('<f4').tobytes() + ((hi - lo) / 2).astype('<f4').tobytes()
-    out += b''.join(struct.pack('<4I', *m) for m in meshes) + struct.pack('<I', skins_at)
+    out += b''.join(struct.pack('<4I', *m) for m in meshes) + struct.pack('<3I', skins_at, len(alts) // 4, alts_at)
     assert len(out) == head, (len(out), head)
     blob[:head] = out
     print(f'{name}: {len(bones)} bones, draws', '/'.join(str(len(d)) for d in draws))
@@ -188,7 +201,7 @@ def main():
         data += blob
     size = off + len(data)
     with open(path + '.tmp', 'wb') as f:
-        f.write(struct.pack('<8sIIIIII', b'TRKMDLP1', 2, cart, len(packed), size, zlib.crc32(index), 0) + index + data)
+        f.write(struct.pack('<8sIIIIII', b'TRKMDLP1', 3, cart, len(packed), size, zlib.crc32(index), 0) + index + data)
     os.replace(path + '.tmp', path)
     print(f'{path}: {len(packed)} looks, {size / 1024:.0f} KB;', ', '.join(f'{n} {len(p[1]) / 1024:.0f} KB' for n, p in zip(names, packed)))
 

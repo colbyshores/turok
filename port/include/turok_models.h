@@ -18,6 +18,9 @@
 typedef struct { uint32_t nv, vtx, ni, idx; } TModelMesh;                    /* offsets from the look's first byte */
 typedef struct { uint8_t slot, levels; uint16_t w, h, pad; uint32_t tex, bytes; uint8_t frame[TMODEL_NODES]; } TModelSkin;
 
+/* A node that may draw any of its parts (a hand with any weapon): the sections of one of them that the look replaces. */
+typedef struct { uint8_t node, part; uint16_t body; } TModelAlt;
+
 /* A look as the file holds it (little-endian, like both hosts). */
 typedef struct {
     uint16_t object;
@@ -25,7 +28,7 @@ typedef struct {
     uint16_t nskins;
     float    unit;                              /* vertex steps per model unit */
     uint8_t  part[TMODEL_NODES];                /* the part each node must draw, 0xFF = any */
-    uint16_t body[TMODEL_NODES];                /* the sections of that part this look replaces, a bit each */
+    uint16_t body[TMODEL_NODES];                /* the sections of that part this look replaces, a bit each (see turokModelBody) */
     uint8_t  rep_node[4], rep_sect[4];          /* per slot: the original section whose material it takes */
     uint8_t  bone[TMODEL_NODES];                /* the node of each bone */
     uint8_t  ngroups[4];                        /* per level */
@@ -34,6 +37,7 @@ typedef struct {
     float    centre[TMODEL_NODES][3], half[TMODEL_NODES][3];     /* what each bone moves, in model units */
     TModelMesh mesh[TMODEL_LODS][TMODEL_GROUPS];
     uint32_t skins;                             /* offset of nskins TModelSkin */
+    uint32_t nalts, alts;                       /* TModelAlt of the nodes whose part is 0xFF, and their offset */
 } TModel;
 
 void          turokModelsInit(void);            /* once, after the config and the ROM seam */
@@ -41,6 +45,7 @@ int           turokModelsInstalled(void);
 int           turokModelsEnabled(void);         /* the player's option, with a pack to serve it */
 void          turokModelsSetEnabled(int on);
 int           turokModelFind(int object, const uint8_t *part, int nnodes);   /* a look, or -1 */
+unsigned      turokModelBody(const TModel *m, int node, int part);          /* the sections of that part the look replaces */
 const TModel *turokModelGet(int look);          /* NULL = being read, or unreadable */
 TGfxTex       turokModelTexture(int look, int skin);     /* created under the caller's owner scope */
 #endif
