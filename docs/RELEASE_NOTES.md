@@ -29,6 +29,7 @@ Gameplay and display
 
 Updates
 - The game can update itself: options > updates checks archive.org, downloads and installs a newer version.
+  This starts with 2.2.0: 2.1.0 and older have no updater, so install this release once by hand (FBI, turok.cia).
 
 Fixed since the effects were first tried out
 - After a respawn an object could be drawn in another's place: giant flat health pickups, missing walls.
