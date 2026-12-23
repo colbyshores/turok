@@ -53,7 +53,7 @@ third-party pack that you download yourself (see [HD textures](#hd-textures-the-
   (`n64_textures.pak`), so the game does not decode them while you play. Optional.
 - **Effects** submenu (options > effects on PC, options > display > effects on 3DS), all off by default:
   water reflection (sky, or the scene: see [Water reflections](#water-reflections)), water ripple, glow (halos /
-  halos and lights), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
+  wider softer halos), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
   warp, ground detail (a fine grass layer over the grassy ground that dissolves into the distance), and a **preset**
   row (off / low / medium / high). Each row shows whether the GPU or the CPU pays for it.
 - **Map on the bottom screen** (3DS), see [Map](#map-3ds).

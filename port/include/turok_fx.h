@@ -9,12 +9,12 @@
  * The seams (one each, used by every effect of the class):
  *   1. The per-frame FX input block (TurokFxFrame): eye, camera axes, the sky plane, the sun. Written once
  *      per frame on the build side, read by the backends at replay. Later effects (sun-lighting slider,
- *      heat warp, light pools) read the same block.
+ *      heat warp) read the same block.
  *   2. The water-surface flag (TGFX_MF_WATER in the material key) and its per-draw model side table.
  *      Set at ONE place (the common stage), consumed by both backends' draw.
  *   3. The per-frame source list (TurokFxSource): bright emitters gathered from the staged particle draws,
- *      nearest first and capped. Glow halos and light blobs read it; heat warp and light pools are the
- *      reserved consumers (TURFX_SRC_HEAT / TURFX_SRC_LIGHT).
+ *      nearest first and capped. Glow halos read it; heat warp is a consumer (TURFX_SRC_HEAT);
+ *      TURFX_SRC_LIGHT stays reserved — the ground light pools were removed 2026-12-22 (owner bug 3).
  *   4. The overlay point: turok_fx_stage_overlays(), called once per frame after the world, particles and
  *      fx and before the weapon's depth reset. Every overlay draw is staged there as an ordinary dynamic
  *      draw, so it replays in stream order and the right eye resubmits it like any other draw.
@@ -110,8 +110,8 @@ extern TurokFxFrame g_turok_fx;
 void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_z, float height, float far_clip);
 /* fxgame.c: eye, camera axes and the sun, read from the game once per frame (read-only). */
 void turok_fx_game_view(TurokFxFrame *f);
-/* sun.c: the ground under a world point, from the player's region (the light blobs' floor). *ok = 0 when
- * the player has no region. */
+/* sun.c: the ground under a world point, from the player's region. *ok = 0 when the player has no region.
+ * The ground light pools that used this (old fx_glow 2) are gone (owner bug 3, 2026-12-22); the seam stays. */
 float turok_fx_game_ground(float x, float z, int *ok);
 
 /* ---- seam 2: water ---- */
@@ -193,7 +193,7 @@ int  turok_fx_sources(const TurokFxSource **out);   /* this frame's list, neares
  * same identity census turok_fx_heat_particle proved — their flames glow whatever the sprite's colour pair
  * (a white-hot or blue-white flame fails the colour test but is still a flame; owner 2026-12-22). Everything
  * else answers 0 and is classified by the material (turok_fx_emissive). The gather skips a NOGLOW draw (no
- * source, no halo, no light pool) and the stage strips both tags, so no backend ever sees them. */
+ * source and no halo) and the stage strips both tags, so no backend ever sees them. */
 uint32_t turok_fx_glow_particle(uint32_t effect_flags, int texture_set, int particle_type);
 
 /* ---- seam 3b: the halo mask cache (textload.c, once per texture decode -- cold) ----
