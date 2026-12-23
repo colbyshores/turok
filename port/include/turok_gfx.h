@@ -254,6 +254,8 @@ enum {
     /* A blood particle (turok_fx.h seam 3): set by the game's particle draw only while fx_glow is on, read by
      * the source gather and cleared there before the record is stored: no backend ever sees it (like HEATSRC).
      * Blood must never light up a room, even the bright green option (owner ruling 2026-12-22). */
+    TGFX_MF_LITBAKED   = 1u << 24,   /* with LIGHTING: cn is a baked colour lit as a normal (spirit mode lights the
+                                      * PRELIT world): it is clamped at 127, not wrapped to a negative normal */
     TGFX_MF_NOGLOW     = 1u << 25,
     /* A KNOWN emitter by particle identity (turok_fx.h seam 3: the torch / pillar-torch / fire-niche / brazier /
      * lava-lick types the heat table already census-proved). Set by the game's particle draw only while fx_glow

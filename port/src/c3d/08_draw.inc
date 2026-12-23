@@ -199,18 +199,19 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
       float f1 = fog_mul + fog_off;
       int bools = (uv_quant ? 1 : 0) | (texgen_en ? 2 : 0) | (light_en ? 4 : 0)
                 | (fog_en ? 8 : 0) | (eye3d ? 32 : 0)
-                | (light_en > 1 ? 64 : 0);   /* light_en: 1 = one directional light, 2 = more */
+                | ((light_en & 3) > 1 ? 64 : 0) | (light_en & 4 ? 128 : 0);   /* light_en: 1 = one directional light, 2 = more, + 4 = baked colours */
       if (!s_upl_valid || s_upl_fogv[0] != f0 || s_upl_fogv[1] != f1) {
           C3D_FVUnif[GPU_VERTEX_SHADER][s_nat_u.fogv] = FVec4_New(f0, f1, 0.0f, 0.0f);
           s_unif_dirty |= s_ubit[C3D_UB_FOGV];
           s_upl_fogv[0] = f0; s_upl_fogv[1] = f1;
       }
-      if (!s_upl_valid || (bools & 79) != (s_upl_bools & 79)) {
+      if (!s_upl_valid || (bools & 207) != (s_upl_bools & 207)) {
           c3d_bool_put(s_nat_u.uv_quant,  uv_quant);
           c3d_bool_put(s_nat_u.texgen_en, texgen_en);
-          c3d_bool_put(s_nat_u.light_en,  light_en);
+          c3d_bool_put(s_nat_u.light_en,  light_en != 0);
+          c3d_bool_put(s_nat_u.light_baked, (light_en & 4) != 0);
           c3d_bool_put(s_nat_u.fog_en,    fog_en);
-          c3d_bool_put(s_nat_u.light_more, light_en > 1);
+          c3d_bool_put(s_nat_u.light_more, (light_en & 3) > 1);
           s_unif_dirty |= 1u << C3D_UB_BOOL;
       }
       if (!s_upl_valid || (bools & 32) != (s_upl_bools & 32)) {

@@ -958,7 +958,13 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 				|| (   (GetApp()->m_Mode == MODE_GAME)
 					&& (   (CTurokMovement.SpiritualTime > 0)
 						|| (GetApp()->m_dwCheatFlags & CHEATFLAG_DISCO) ) ) ) ) )
+	{
 		flags |= TGFX_MF_LIGHTING;
+		/* The light bake wrote the section's colours over its normals, so spirit mode lights colours. A component
+		 * past 127 read as int8 turned negative: single bright triangles went dark. */
+		if ((matFlags & MATERIAL_PRELIT) && fx_mode != FXMODE_GLARE)	/* the glare effect keeps its stock look */
+			flags |= TGFX_MF_LITBAKED;
+	}
 
 	/* ★ TEXTURE-LOD ENABLE, mirroring the reference's per-draw `rdp.tex_lod`. DrawSection sets
 	 * G_TL_LOD (mips) ONLY for MM16RGBA sections (geometry.c:1103) and G_TL_TILE (level 0) otherwise

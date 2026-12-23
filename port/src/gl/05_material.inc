@@ -125,7 +125,7 @@ static void upload_material_uniforms(const TGfxMaterial *m) {
      * (seen as the title-logo bevels and the fx6000 arena shaded x0.59 by a stale prim). */
     if (s_u_prim >= 0) glUniform4f(s_u_prim, m->prim[0] / 255.0f, m->prim[1] / 255.0f, m->prim[2] / 255.0f, m->prim[3] / 255.0f);
     if (s_u_env  >= 0) glUniform4f(s_u_env,  m->env[0] / 255.0f,  m->env[1] / 255.0f,  m->env[2] / 255.0f,  m->env[3] / 255.0f);
-    if (s_u_lit >= 0) glUniform1i(s_u_lit, (m->key.flags & TGFX_MF_LIGHTING) ? 1 : 0);
+    if (s_u_lit >= 0) glUniform1i(s_u_lit, (m->key.flags & TGFX_MF_LIGHTING) ? ((m->key.flags & TGFX_MF_LITBAKED) ? 2 : 1) : 0);
     fx_gl_material(m);   /* graphics effects: the water reflection (gl/09_fx.inc) */
     if (s_u_shadeGain >= 0) glUniform1f(s_u_shadeGain, 1.0f);
     /* Texgen is per material; the coefficients are per frame (published at the marker) and

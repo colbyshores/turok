@@ -110,8 +110,8 @@ static GLuint build_program(void) {
          * 0x7F (normal +127) to -1, i.e. every normal rotated 180 degrees.
          * Decoded unconditionally: texgen needs the normal even for a non-LIT material. */
         "  vec3 nrm = a_color.rgb * 255.0;\n"
-        "  nrm -= 256.0 * step(128.0, nrm);\n"
-        "  if (u_lit == 1) {\n"
+        "  if (u_lit == 2) nrm = min(nrm, vec3(127.0)); else nrm -= 256.0 * step(128.0, nrm);\n"   /* 2: TGFX_MF_LITBAKED */
+        "  if (u_lit >= 1) {\n"
         /* The RDP accumulates the shade in an int and truncates after every light: `int r = ambient;
          * r += intensity*col`, clamped. Reproduce it in 0..255 units, or the shade runs up to nl+1
          * levels brighter (float accumulation rounds to nearest). */

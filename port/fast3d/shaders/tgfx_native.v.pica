@@ -81,6 +81,7 @@
                     ; [6] the noise position: texcoord * xy + zw
                     ; [7] the shell grass's mask texcoord (k, u bias, v bias, 0); water and heat leave it 0
 .bool water_en      ; true => outtc1 is the sky-plane texcoord and outclr.rgb the reflection weight
+.bool light_baked   ; read only under light_en: cn is a baked colour lit as a normal (TGFX_MF_LITBAKED), clamped at 127
 .bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
                     ; it there costs the draws that are neither nothing: one more test on water/heat only.
 .bool grass_en      ; read only under water_en with heat_en false: the shell grass (turok_fx.h seam 7) instead of
@@ -155,9 +156,13 @@
 		; cn holds a signed int8 normal, but the attribute arrives as 0..255 (-1 is byte 0xFF =
 		; 255.0): n = cn - 256*(cn >= 128). `slt` is 1.0 when a < b, so the predicate is 127 < cn,
 		; the exact int8 sign boundary.
-		slt r1, c127.xxxx, incn          ; 1.0 where cn >= 128
-		mul r1, cneg256, r1
-		add r2, incn, r1                 ; r2 = signed normal, -128..127
+		ifu light_baked
+			min r2, c127, incn
+		.else
+			slt r1, c127.xxxx, incn          ; 1.0 where cn >= 128
+			mul r1, cneg256, r1
+			add r2, incn, r1                 ; r2 = signed normal, -128..127
+		.end
 		mul r3, inv127, r2               ; r3 = n/127
 		mov r4, lights[0]                ; r = ambient (0..255)
 		dp3 r5.x, lights[1], r3

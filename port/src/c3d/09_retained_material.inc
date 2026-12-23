@@ -630,6 +630,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
         /* 2 = lights 1..3 are present and the program runs them; absent ones stay zero below and
          * would add exactly 0, so with one light the program skips them. */
         light_en = (ndir > 1) ? 2 : 1;
+        if (nm->mat.key.flags & TGFX_MF_LITBAKED) light_en |= 4;
         lights[0][0] = nm->lit.amb[0]; lights[0][1] = nm->lit.amb[1]; lights[0][2] = nm->lit.amb[2];
         for (i = 0; i < ndir; i++) {
             lights[1 + i][0] = nm->lit.dir[i][0];

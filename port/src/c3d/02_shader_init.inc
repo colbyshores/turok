@@ -35,6 +35,7 @@ typedef struct {
     int heat_en;                                  /* under water_en: the heat warp's texcoords (seam 6) */
     int grass_en;                                 /* under water_en, heat_en false: the shell grass (seam 7) */
     int wrefl_en;                                 /* under water_en, heat_en and grass_en false: the water's scene reflection (seam 2b) */
+    int light_baked;                              /* under light_en: cn is a baked colour (TGFX_MF_LITBAKED) */
 } C3dNativeUniforms;
 
 static DVLB_s           *s_nat_dvlb;
@@ -94,6 +95,7 @@ static void c3d_native_shader_init(void) {
     s_nat_u.heat_en   = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "heat_en");
     s_nat_u.grass_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "grass_en");
     s_nat_u.wrefl_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wrefl_en");
+    s_nat_u.light_baked = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_baked");
     {
         char line[224];
         snprintf(line, sizeof line,
@@ -116,7 +118,7 @@ static void c3d_native_shader_init(void) {
         || !C3D_BOOL_LOC_OK(s_nat_u.eye3d) || !C3D_BOOL_LOC_OK(s_nat_u.light_more)
         || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en) || !C3D_BOOL_LOC_OK(s_nat_u.heat_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.grass_en)
-        || !C3D_BOOL_LOC_OK(s_nat_u.wrefl_en)) {
+        || !C3D_BOOL_LOC_OK(s_nat_u.wrefl_en) || !C3D_BOOL_LOC_OK(s_nat_u.light_baked)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
          * location is undefined, so refuse to arm the native path at all — 3DS-3's draw gates on
          * this flag, and until then Fast3D renders the world (spec §7 fail-safe). */
