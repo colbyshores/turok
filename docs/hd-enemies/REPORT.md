@@ -1,7 +1,58 @@
-# HD enemies: report
+# New models: report
 
+The option is "original models / new models" (key `new_models`, off by default, on PC and 3DS) and covers everything alive: the
+enemies and bosses (second part of this file, unchanged), and since 2026-12-23 Turok, his hands on the weapons, the animals and the
+lizard of the opening logo. The pack is `new_models.pak`; `enemy_models.pak` is no longer read. The old `enemy_models` and
+`enemy_lod_*` keys are still read and are saved under the new names (`new_models`, `model_lod_*`).
+Sheets, captures and packs: `/mnt/nas/Development/turok/run-data/new-models/` (not in git: made from the ROM).
+
+## Turok, his hands, the animals
+Triangles and draws include the original sections that stay on the actor.
+
+| Model | Object | Original triangles | Original draws | New: PC | 3DS close | 3DS mid | Draws by level | Two bones PC/close | Checks | Sheets |
+|---|---|---|---|---|---|---|---|---|---|---|
+| turok | 482 | 2642 | 49 | 20,282 | 2,682 | - | 8/8 | 34%/35% | pass | `sheets/turok/` |
+| turok_knife | 482 | 2753 | 52 | 20,329 | 2,729 | - | 11/11 | 34%/35% | pass | `sheets/turok_knife/` |
+| turok_bow | 482 | 2888 | 55 | 20,464 | 2,864 | - | 13/13 | 35%/35% | pass | `sheets/turok_bow/` |
+| iggy | 496 | 1255 | 74 | 18,178 | 2,578 | - | 8/8 | 41%/42% | pass | `sheets/iggy/` |
+| deer | 471 | 125 | 16 | 8,000 | 700 | 350 | 1/1/1 | 31%/36% | pass | `sheets/deer/` |
+| monkey | 472 | 140 | 15 | 8,000 | 700 | 350 | 1/1/1 | 39%/42% | pass | `sheets/monkey/` |
+| boar | 473 | 111 | 15 | 8,000 | 700 | 350 | 1/1/1 | 21%/22% | pass | `sheets/boar/` |
+| bird | 470 | 32 | 7 | 8,000 | 700 | 350 | 1/1/1 | 30%/36% | pass | `sheets/bird/` |
+| fish | 474 | 76 | 8 | 8,012 | 712 | 362 | 3/3/3 | 15%/18% | pass | `sheets/fish/` |
+| hand_knife | 664 | 147 | 4 | 11,755 | 829 | - | 4/4 | rigid/rigid | pass | `sheets/hand_knife/` |
+| hand_bow | 673 | 102 | 7 | 12,087 | 807 | - | 7/7 | rigid/rigid | pass | `sheets/hand_bow/` |
+| hand_pistol | 669 | 123 | 3 | 11,726 | 830 | - | 2/2 | rigid/rigid | pass | `sheets/hand_pistol/` |
+| hand_shotgun | 667 | 136 | 5 | 10,432 | 760 | - | 5/5 | rigid/rigid | pass | `sheets/hand_shotgun/` |
+| hand_autoshotgun | 661 | 143 | 8 | 10,391 | 751 | - | 8/8 | rigid/rigid | pass | `sheets/hand_autoshotgun/` |
+| hand_pulse | 665 | 112 | 5 | 11,404 | 814 | - | 5/5 | rigid/rigid | pass | `sheets/hand_pulse/` |
+| hand_chrono | 662 | 476 | 19 | 11,768 | 1,178 | - | 16/16 | rigid/rigid | pass | `sheets/hand_chrono/` |
+
+- **Turok** has about as many triangles on the 3DS as before (the original is unusually fine: 2,642). What he gains there is one skin
+  over shoulders, elbows, hips and knees instead of parts that open, and 8 draws instead of 49. On PC he has 20,000.
+- **Hands**: rounder, with knuckles and sinews raised from the picture that was painted on. The weapon, its place and its animation are
+  the original's. They are one rigid piece in the original (no joint), so there is nothing to skin. Seven weapons show skin; the
+  other seven do not.
+- **Deer and monkey** were made again: the welded ones were poor next to the rest.
+
+Left original: the half of Turok the T-Rex chews on (its parts vanish one at a time), the stone beast of level 49 (a statue), and the
+machines (robot, bunker turret, humvee: rigid, and a smoother version would gain nothing you see).
+
+## Checks
+- `check_actor.py`: every model passes. The hands have their own check in `build_hand.py` (open edges in place, nothing flipped).
+- Game state (`TUROK_STATEHASH`, which includes the cart cache's order): identical with the models on and off in 59 runs of 500 frames
+  with scripted fighting and walking over 53 warps, in every cinematic (death, fall, water death, resurrection, key, victory with
+  the knife, the escape at the end, the title with the bow, the opening logo) and with all seven weapons. `new models` off:
+  the frames of `tools/dettick_ab.sh` are byte-identical to the base at 10 warps, and those of the automatic shotgun too.
+- The option flipped every 7 frames through three cinematics, 2,200 frames each: no crash, same game state.
+- Found and fixed on the way: after a level load the skinned draw asked for textures in another order than the engine, and that order is
+  game state. The enemy set had it already (warps 5436 and 7301).
+- The shaped shadows still leave the player out: with `fx_shadows 2` his cinematic is pixel-identical to `fx_shadows 0`.
+@@DEVICE@@
+
+# The enemies and bosses: report
 Branch `hd-enemies`, base `61c77cc5`. New, continuous skinned models for the enemies and bosses, off by default, behind a menu
-row ("original enemies / new enemies", key `enemy_models`) on PC and 3DS. Without `enemy_models.pak` nothing changes.
+row (now "original models / new models", key `new_models`) on PC and 3DS. Without `new_models.pak` nothing changes.
 Everything under "sheets" and "captures" is in `/mnt/nas/Development/turok/run-data/hd-enemies/` (not in git: made from the ROM).
 
 ## What works
@@ -10,7 +61,7 @@ Everything under "sheets" and "captures" is in `/mnt/nas/Development/turok/run-d
 - **New models** for every enemy and boss in the table below. Each is one closed surface over all joints, with two bones a
   vertex where it bends. Weapons, armour, wings, shields, caps and see-through or glowing parts stay the original's sections.
 - **Levels of detail** on the 3DS: close, mid, then the original mesh. At most 3 at the close level, picked by size on the
-  screen, with hysteresis. Keys `enemy_lod_close`, `enemy_lod_mid`, `enemy_lod_max`. PC has one level.
+  screen, with hysteresis. Keys `model_lod_close`, `model_lod_mid`, `model_lod_max`. PC has one level.
 - **Damage**: the campaigner's and the T-Rex's wounded regions change on the new skin. Texture variants, random shins, shoulders,
   heads and weapons work. The toggle works while playing.
 
@@ -57,10 +108,10 @@ joint), `check.json` (the numbers).
 
 ## Left on the original model, and why
 - **Robot (488), bunker turret (658), humvee boss (477)**: rigid machines. A smooth surface over their joints would be wrong.
-- **Bird (470), fish (474), boar (473)**: harmless. Built and thrown away: the bird is a 20-triangle body with card wings, the
+- **Bird (470), fish (474), boar (473)** (at that time; they have new models now): harmless. Built and thrown away: the bird is a 20-triangle body with card wings, the
   fish came out lumpy between its segments, the boar's open shells do not weld. Nothing gained over the original.
 - **The campaigner once armour is shot off him**: his limbs change shape then, and the original model takes over.
-- Far still figures, the player's own model, hand-held devices, and every actor while the big-head cheat is on: not touched.
+- Far still figures, devices, and every actor while the big-head cheat is on: not touched.
 The first two groups still use the merged draw, so they get cheaper too.
 
 ## Checks
@@ -109,7 +160,7 @@ draws changed, which are the frames with an enemy in view.
 1. **Hands** are softer than the originals: fists and mittens, few separate fingers (hulk, soldiers). Look at `sheets/hulk/`.
 2. **The hulk's open mouth**: rounder lips, less pink inside.
 3. **Faces** are the original pictures on a rounder head. They keep the N64's low resolution.
-4. **The switch between levels** on the 3DS, in motion. I judged still frames only. Keys: `enemy_lod_close`, `enemy_lod_mid`.
+4. **The switch between levels** on the 3DS, in motion. I judged still frames only. Keys: `model_lod_close`, `model_lod_mid`.
 5. **Loose pieces**: the hulks (5 and 6 pieces), warriors (4 and 8), zombie (4) and alien (3) keep some separate closed bits besides
    the main surface. No gap showed in the sheets. The triceratops's rider is separate on purpose.
 6. **The cyborg's right hand** is one piece with his weapon in the original and stays original.

@@ -164,8 +164,8 @@ the packs and sheets of the enemy set in `run-data/hd-enemies/` are as they were
   would still be the old one. The old file is ignored and can be deleted.
 - **Turok** (object 482) is three looks, because the game swaps his hands: empty or with a key, with the knife, with the bow. The
   loincloth and the braids are skins of their own over the body (`layer` in looks.py): welded, they stretched webs to the legs
-  and the chest. Armband, ear plates, feathers stay his original parts. The arm is cut narrower under the armband, or skin
-  comes through the metal.
+  and the chest. The armband is a skin of its own too, a little thicker than the arm: the original's flat band let the rounder arm
+  through. Ear plates and feathers stay his original parts.
 - `relief`: the N64 painters drew light on the high places and shadow in the creases, so the paint itself says where to raise and
   sink the surface. Abdomen, jeans, knuckles, fur come from that; normals carry it to the 3DS level.
 - **Hands on weapons** (`build_hand.py`): seven weapons show skin, each as one open shell of 24 to 80 triangles, a section of its
@@ -174,8 +174,9 @@ the packs and sheets of the enemy set in `run-data/hd-enemies/` are as they were
   the knife's swing shows it. Rifle, minigun, grenade launcher, alien weapons and rocket launcher show no skin.
 - **Deer, monkey, boar, bird, fish** (`tubes.py`): a new method, because rounding their boxes keeps the edges and the holes. Each
   part is cut into slices; the slice outlines, smoothed, become a closed tube through the same joints. Deer and monkey were
-  replaced too: they looked poor next to the rest (sharp ridge, a hole in the monkey's tail). Boar: body and head are one tube, the tusks cones. Bird: body one tube,
-  wings closed sheets 1% of the body thick. Fish: fins stay the masked cards.
+  replaced too: they looked poor next to the rest (sharp ridge, a hole in the monkey's tail). Both are built in a pose with the
+  limbs well apart (`clear`): in a grazing deer the neck grew onto the forelegs. Boar: body and head are one tube, the tusks cones. Bird: body and neck one tube, the
+  head its own (or the eyes smear), wings closed sheets 1% of the body thick. Fish: fins stay the masked cards.
 - **The lizard of the opening logo** (object 496, a "device") was found by listing every animated object; he is new too. His mouth has to
   be open when he is welded (`loose`), and the tongue is a skin of its own, or it shuts for good.
 - Stay original: the half Turok the T-Rex eats (498: his parts vanish one at a time, which a single skin cannot do), the stone

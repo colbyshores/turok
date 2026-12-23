@@ -16,7 +16,7 @@
 #define MODEL_BUDGET   (256u << 20)
 #endif
 
-extern int g_cfg_new_models;                  /* config.c: 0 original, 1 new */
+extern int g_cfg_new_models;                    /* config.c: 0 original, 1 new */
 extern int turokFindDataFile(const char *name, char *path, size_t n);
 extern uint32_t turokHdCartId(void);
 extern uint32_t tgfx_native_frame_no(void);
