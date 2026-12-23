@@ -803,7 +803,18 @@ static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st)
     *st = *tgfx_drawstate_get_frame();
     st->gf = 0; st->df = 0; st->cy2 = 0;
     st->dt = 1; st->du = 0; st->dc = 1; st->dsp = 0;
-    st->zm = (uint8_t) TGFX_ZMODE_DEC;                       /* coplanar with the sprite it enlarges: equal depth passes */
+    st->zm = (uint8_t) TGFX_ZMODE_OPA;                        /* strict depth test, NO decal pull: the halo is a
+                                                             * billboard in open air, coplanar with its source
+                                                             * sprite (which writes no depth). The world depth
+                                                             * buffer already holds the opaque geometry (torch
+                                                             * pillar / bowl), so OPA (PICA GPU_GREATER strict /
+                                                             * GL LESS, offset 0) makes a halo BEHIND that
+                                                             * geometry fail depth and one IN FRONT pass —
+                                                             * occluded exactly like the flame sprite itself
+                                                             * (owner bug 1). DEC applied the
+                                                             * TGFX3DS_DEPTH_DECAL_BIAS 0.0015 stored-depth pull
+                                                             * (52u@400, 185u@800) so the halo bled over the
+                                                             * pillar in front of the flame. */
 }
 
 #define TURFX_HALO_AREA    2.0f       /* total halo area per eye, NDC units (the screen is 4) */
@@ -822,7 +833,9 @@ static unsigned s_fx_blobs = 0;           /* the ground light pools are gone (ow
  * The wide low-gain outer feather is what blends the light into the pillar surfaces around the flame where
  * depth permits: additive and depth-tested, it lands on the geometry behind the flame instead of pooling on
  * the floor. The copies are coplanar with the sprite and
- * depth-tested DEC (the sprite drew there: equal passes), so occlusion by walls holds without a camera pull.
+ * depth-tested OPA (strict nearer, NO decal pull), so a halo behind a wall or the emitting torch pillar
+ * itself fails depth and one in front passes — occlusion by walls AND by the pillar the light comes from
+ * both hold without a camera pull (owner bug 1: DEC's decal bias let the halo draw over the pillar).
  * The halo samples with the SOURCE's wrap/mirror bits (particle.c folds G_TX_MIRROR into the raw UVs, which
  * then run 0..2 under MIRRORWIDTH: clamping where the sprite mirrors reads the edge texels and the silhouette
  * is wrong or empty). The area budget (NDC, nearest first) keeps a torch-lined corridor from flooding the

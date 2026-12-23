@@ -109,14 +109,16 @@ void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = 1000; f->eye[1] = 200; f-
 static int s_staged_draws, s_staged_verts;
 static TGfxVtxDyn s_stage_v[STAGE_MAX][18];
 static TGfxMaterial s_stage_m[STAGE_MAX];
+static TGfxDrawState s_stage_st[STAGE_MAX];
 static float s_stage_mp[STAGE_MAX][16];
 static int s_stage_nv[STAGE_MAX];
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp) {
-  (void)prim; (void)st;
+  (void)prim;
   if (s_staged_draws < STAGE_MAX && nv <= 18) {
     memcpy(s_stage_v[s_staged_draws], v, (size_t)nv * sizeof(TGfxVtxDyn));
     s_stage_m[s_staged_draws] = *mat; memcpy(s_stage_mp[s_staged_draws], mp, sizeof s_stage_mp[0]);
+    s_stage_st[s_staged_draws] = *st;
     s_stage_nv[s_staged_draws] = nv;
   }
   s_staged_draws++; s_staged_verts += nv; return 1; }
@@ -337,6 +339,22 @@ int main(void) {
     ok(tinted, "the halo carries the emitter's colour (orange flame: red over blue)"); }
   ok(memcmp(s_stage_mp[0], g_turok_fx.proj, sizeof g_turok_fx.proj) == 0, "staged with the world projection (stereo resubmits it like any draw)");
   ok(s_stage_m[0].key.render == TGFX_RM_FX_ADD, "halos are depth-tested (occlusion by walls holds)");
+  /* owner bug 1 (2026-12-23): "glow effect is not being occluded by the geometry it is emitted from ...
+     should not be showing up on top of the torch pillar; should be occluded the same way the actual flame is
+     occluded". The halo is a billboard in open air coplanar with its source sprite (which writes no depth), so
+     it needs a STRICT depth test with NO decal pull: TGFX_ZMODE_OPA (PICA GPU_GREATER / GL LESS, offset 0).
+     DEC applied TGFX3DS_DEPTH_DECAL_BIAS (0.0015 stored-depth: 52u@400, 185u@800) so the halo bled over the
+     pillar in front of the flame. Depth test ON, depth WRITE OFF (an additive overlay must not occlude the
+     world), depth COMPARE ON, additive blend. */
+  ok(s_stage_st[0].zm == TGFX_ZMODE_OPA,
+     "halo overlay draw state uses TGFX_ZMODE_OPA (strict depth test, no decal pull) - owner bug 1");
+  ok(s_stage_st[0].zm != TGFX_ZMODE_DEC,
+     "halo overlay draw state is NOT TGFX_ZMODE_DEC (no decal bias bleeding the halo over the pillar)");
+  ok(s_stage_st[0].dt == 1, "halo overlay: depth TEST on (a halo behind the pillar must fail depth)");
+  ok(s_stage_st[0].du == 0, "halo overlay: depth WRITE off (an additive overlay must not occlude the world)");
+  ok(s_stage_st[0].dc == 1, "halo overlay: depth COMPARE on (not ALWAYS)");
+  ok(s_stage_st[0].dsp == 0, "halo overlay: depth from the interpolated fragment, not the primitive");
+  ok(s_stage_m[0].key.render == TGFX_RM_FX_ADD, "halo overlay: additive blend (FX_ADD)");
 
   /* ---- fx_glow 2: the wider/softer tier - a third FAR feather layer, and NO ground pools anywhere ---- */
   turok_fx_end_frame();
@@ -473,6 +491,12 @@ ok(not has("port/src/common/08_fx.inc", r"FX_ROW_RAYS"), "no rays preset/menu wi
 ok(not has("port/src/common/08_fx.inc", r"turok_fx_dot_tex|turok_fx_quad\b|turok_fx_build_glow|TURFX_BLOB|s_fx_ovl|s_fx_dot\b"),
    "08_fx.inc: the radial dot, the quad batcher and the ground pools are gone (no blob draws anywhere)")
 ok(has("port/src/common/08_fx.inc", r"blobs=%u"), "[fx] log keeps the blobs= field (always 0: parser compatibility)")
+# owner bug 1: the halo overlay material must use OPA (strict depth test), never DEC (decal pull).
+_ov = re.search(r"static void turok_fx_overlay_material\(.*?\n\}", inc_src, re.S)
+ok(_ov is not None and re.search(r"st->zm\s*=\s*\(uint8_t\)\s*TGFX_ZMODE_OPA", _ov.group(0)) is not None,
+   "08_fx.inc: turok_fx_overlay_material sets st->zm = TGFX_ZMODE_OPA (owner bug 1: no decal pull on halos)")
+ok(_ov is not None and "TGFX_ZMODE_DEC" not in _ov.group(0),
+   "08_fx.inc: the halo overlay material no longer references TGFX_ZMODE_DEC")
 ok(not has("tools/check_fx_arm_ops.sh", r"build_glow|turok_fx_quad|dot_tex"), "check_fx_arm_ops.sh: the removed helpers are unlisted")
 ok(not has("tools/contracts/hotpath_corpus.json", r"build_glow|turok_fx_quad"), "hotpath_corpus.json: no stale entries for the removed helpers")
 
