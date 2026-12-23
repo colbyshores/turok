@@ -282,6 +282,19 @@ int tgfx_skin_box_visible(const float mn[3], const float mx[3])
     extern int g_cfg_sectcull;
 
     turok_native_mtx_mp_ready();
+#if !defined(PLATFORM_3DS)
+    {   /* the GL backend cuts such a draw on the CPU, as tgfx_mesh_near_state decides for every other mesh */
+        int c, nout = 0;
+        for (c = 0; c < 8; c++) {
+            const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
+            const float cz = x * s_nat_mp[2] + y * s_nat_mp[6] + z * s_nat_mp[10] + s_nat_mp[14];
+            const float cw = x * s_nat_mp[3] + y * s_nat_mp[7] + z * s_nat_mp[11] + s_nat_mp[15];
+            if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= 0.0f)) nout++;
+        }
+        if (nout == 8) return 0;
+        s_skin_clip = nout > 0;
+    }
+#endif
     return !(g_cfg_sectcull && turok_native_box_culled(mn, mx, s_nat_mp, &s_frame_state, TGFX_NULL));
 }
 
@@ -314,6 +327,7 @@ int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int 
     s_skins[s_nskins].mesh = m;
     s_skins[s_nskins].row = s_nskinrows;
     s_skins[s_nskins].nrows = n * 3;
+    s_skins[s_nskins].clip = s_skin_clip;
     for (k = 0; k < n; k++, s_nskinrows += 3) memcpy(s_skin_rows[s_nskinrows], bones[index[k]].r, sizeof bones[0].r);
     s_skin_next = (uint32_t) ++s_nskins;
     return 1;

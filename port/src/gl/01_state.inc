@@ -24,7 +24,7 @@ static GlTex  *s_textures; static int s_ntex, s_captex;
 
 static GLuint s_vao, s_dyn_vbo;
 static GLuint s_prog;
-static GLint  s_u_skin = -1, s_u_bones = -1, s_u_nearClip = -1;   /* turok_skin.h */
+static GLint  s_u_skin = -1, s_u_bones = -1;   /* turok_skin.h */
 static GLint  s_u_mvp, s_u_texScale, s_u_fogMul, s_u_fogOff, s_u_useFog,
               s_u_useTex, s_u_prim, s_u_env, s_u_fogColor, s_u_tex, s_u_alphaRef, s_u_opaque,
               s_u_tex1, s_u_useTex1,

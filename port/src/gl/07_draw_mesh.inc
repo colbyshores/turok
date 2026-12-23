@@ -85,6 +85,23 @@ static void clipv_uv(ClipVtx *o, const TGfxVtxN64 *v, const TGfxMaterial *mat,
     o->v = ((qt != 0.0f) ? floorf((float) v->t * qt) * stept : (float) v->t * tt) + biasT;
 }
 
+/* A skinned vertex posed here as the vertex stage poses it (turok_skin.h). The normal goes back to its int8. */
+static TGfxVtxN64 skin_vertex(const TGfxVtxN64 *v, float p[3])
+{
+    const float (*a)[4] = &g_tgfx_skin_rows[(v->flag & 31) * 3], (*b)[4] = &g_tgfx_skin_rows[((v->flag >> 5) & 31) * 3];
+    const float w = (float) (v->flag >> 10) / 62.0f;
+    TGfxVtxN64 o = *v;
+    int i, k;
+    for (i = 0; i < 3; i++) {
+        float r[4], n;
+        for (k = 0; k < 4; k++) r[k] = a[i][k] + w * (b[i][k] - a[i][k]);
+        p[i] = r[0] * (float) v->x + r[1] * (float) v->y + r[2] * (float) v->z + r[3];
+        n = r[0] * (float) v->cn.nrm[0] + r[1] * (float) v->cn.nrm[1] + r[2] * (float) v->cn.nrm[2];
+        o.cn.nrm[i] = (int8_t) (n > 127.0f ? 127 : n < -128.0f ? -128 : (int) (n < 0.0f ? n - 0.5f : n + 0.5f));
+    }
+    return o;
+}
+
 /* Transform every vertex once, clip triangle by triangle, fan the results. Returns vertex count. */
 static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVtx **out)
 {
@@ -109,8 +126,15 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
     }
     for (int k = 0; k < nv; k++) {
         const TGfxVtxN64 *v = &gm->verts[k];
-        const float px = (float) v->x, py = (float) v->y, pz = (float) v->z;
+        float px = (float) v->x, py = (float) v->y, pz = (float) v->z;
         ClipVtx *o = &s_tv[k];
+        TGfxVtxN64 posed;
+        if (g_tgfx_skin_rows) {
+            float p[3];
+            posed = skin_vertex(v, p);
+            v = &posed;
+            px = p[0]; py = p[1]; pz = p[2];
+        }
         /* Apply the X aspect adjustment before clipping, so clip and depth are computed on the same x
          * the transform stores. */
         o->x = px * mp[0] + py * mp[4] + pz * mp[8]  + mp[12];
@@ -247,19 +271,16 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
     /* Re-upload even when bind() de-duped: the light/fog state is per FRAME, not per key. */
     upload_material_uniforms(mat);
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used) return;
-    /* A skinned draw keeps its own space and its mp, like the heat warp's: GL poses and clips it. */
-    const int skin = g_tgfx_skin_rows != NULL;
+    /* A skinned draw is posed by the vertex stage, except one that crosses the eye plane: build_clipped poses and cuts that
+     * one like any other mesh (its fog and colour are worked out at the cut, not at a vertex behind the eye). */
+    const int skin = g_tgfx_skin_rows != NULL && !g_tgfx_skin_clip;
     if (s_u_skin >= 0) glUniform1i(s_u_skin, skin);
-    if (skin) {
-        if (s_u_bones >= 0) glUniform4fv(s_u_bones, g_tgfx_skin_nrows, &g_tgfx_skin_rows[0][0]);
-        if (s_u_nearClip >= 0) glUniform1f(s_u_nearClip, 1.0f + TGFX_NEAR_GB);
-        glEnable(GL_CLIP_DISTANCE0);
-    }
+    if (skin && s_u_bones >= 0) glUniform4fv(s_u_bones, g_tgfx_skin_nrows, &g_tgfx_skin_rows[0][0]);
     /* Classify against the eye plane before touching the GPU. BEHIND is invisible and dropped (35
      * of 126 draws at warp 6000); STRADDLE must be clipped. */
     if (skin) { s_clipv = NULL; s_nclip = 0; }
     else {
-        const int near_state = tgfx_mesh_near_state(m, mp);
+        const int near_state = g_tgfx_skin_rows ? TGFX_NEAR_STRADDLE : tgfx_mesh_near_state(m, mp);
         ClipVtx *clipv = NULL;
         int nclip = 0;
         if (near_state == TGFX_NEAR_BEHIND) return;
@@ -391,9 +412,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
     pixwatch_draw('M', i, mat, mp);
-    if (skin) {   /* the dynamic draws share the program */
-        glDisable(GL_CLIP_DISTANCE0);
-        if (s_u_skin >= 0) glUniform1i(s_u_skin, 0);
-    }
+    if (skin && s_u_skin >= 0) glUniform1i(s_u_skin, 0);   /* the dynamic draws share the program */
 }
 

@@ -55,7 +55,7 @@ _Static_assert(sizeof(TGfxNativeDraw) == 168,
 /* ---- skinned actors (turok_skin.h) ----
  * The frame's skinned draws and their bone rows. Records name entries and entries name offsets, never pointers: both pools
  * may move while the frame is staged. They rewind with the staging list. */
-typedef struct { TGfxMesh mesh; int row, nrows; } TGfxSkinDraw;
+typedef struct { TGfxMesh mesh; int row, nrows, clip; } TGfxSkinDraw;
 static TGfxSkinDraw *s_skins;
 static int           s_nskins, s_capskins;
 static float       (*s_skin_rows)[4];
@@ -63,7 +63,8 @@ static int           s_nskinrows, s_capskinrows;
 static int           s_skin_actor;     /* between tgfx_skin_actor_begin and _end: the actor's box has been tested */
 static uint32_t      s_skin_next;      /* what the next staged mesh record is drawn as */
 const float        (*g_tgfx_skin_rows)[4];
-int                  g_tgfx_skin_nrows, g_tgfx_skin_at;
+int                  g_tgfx_skin_nrows, g_tgfx_skin_at, g_tgfx_skin_clip;
+static int           s_skin_clip;      /* tgfx_skin_box_visible's last box crosses the near plane */
 const float (*tgfx_skin_rows(int at))[4] { return (const float (*)[4]) &s_skin_rows[at]; }
 
 /* Frame-owned explicit state. tengine calls frame_init() with the frame's initial RSP state

@@ -105,7 +105,6 @@ static GLuint build_program(void) {
         "out vec2 v_fxgm;\n"
         /* Skinned actors (turok_skin.h): a_pos.w is the vertex's bone code; as on the PICA. */
         "uniform int u_skin;\n"
-        "uniform float u_nearClip;\n"
         "uniform vec4 u_bones[57];\n"
         "void main(){\n"
         "  vec4 pos = a_pos;\n"
@@ -158,8 +157,6 @@ static GLuint build_program(void) {
         "    v_uv = a_uv * u_texScale + u_uvBias;\n"
         "  }\n"
         "  vec4 p = u_mvp * pos;\n"
-        /* the near plane the CPU clipper cuts every other mesh at; GL clamps depth, so it would keep what is nearer */
-        "  gl_ClipDistance[0] = p.z + p.w * u_nearClip;\n"
         "  v_fxgr = vec2(0.0); v_fxgm = vec2(0.0);\n"
         "  if (u_fxg == 1) {\n"
         "    vec4 o = vec4(a_pos.xyz, 1.0);\n"
@@ -459,7 +456,6 @@ void tgfx_init(void) {
         s_u_mvp      = glGetUniformLocation(s_prog, "u_mvp");
         s_u_skin     = glGetUniformLocation(s_prog, "u_skin");
         s_u_bones    = glGetUniformLocation(s_prog, "u_bones[0]");
-        s_u_nearClip = glGetUniformLocation(s_prog, "u_nearClip");
         s_u_texScale = glGetUniformLocation(s_prog, "u_texScale");
         s_u_fogMul   = glGetUniformLocation(s_prog, "u_fogMul");
         s_u_fogOff   = glGetUniformLocation(s_prog, "u_fogOff");
