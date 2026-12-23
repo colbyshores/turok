@@ -611,9 +611,6 @@ CQuatern CGameObjectInstance__GetAutoAimRotation(CGameObjectInstance *pThis, CVe
 CVector3 CGameObjectInstance__GetRotatedDirection(CGameObjectInstance *pThis, CVector3 vDirection);
 void		CGameObjectInstance__WentOutOfAnimBounds(CGameObjectInstance *pThis);
 #ifdef PLATFORM_PORT
-BOOL		CGameObjectInstance__FarStillBegin(void);
-void		CGameObjectInstance__FarStillConsider(CGameObjectInstance *pInst);
-void		CGameObjectInstance__FarStillDraw(Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex);
 #endif
 BOOL		CGameObjectInstance__IsFacingCliff(CGameObjectInstance *pThis);
 

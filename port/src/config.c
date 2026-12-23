@@ -427,9 +427,9 @@ float turok_drawdist_sanitize(float v)
 
 /* Far-clip split policy. When ON, the draw-distance slider drives ONLY a scenery-only VISUAL far clip
  * (m_VisualFarClip: projection far plane, fog/sky, and a second scenery frustum/rect); the GAMEPLAY far clip
- * (m_FarClip: animation rect, AI sight/wake, resurrection, movement, hearing, pickups) stays at the stock
- * region target. ON on 3DS. On the PC host it is OFF (the coupled policy) unless the TUROK_FAR_SPLIT=1 test
- * switch turns it on, so the far band, the far still actors and the split clip are exercisable headlessly. */
+ * (m_FarClip: resurrection, pickups, statics' events and collision) stays at the stock region target. Actors follow the
+ * slider in both policies: they run, see, shoot and draw out to the visual far clip (AI_REACH, actor_bounds_rect). ON on 3DS. On the PC host it is OFF (the coupled policy) unless the TUROK_FAR_SPLIT=1 test
+ * switch turns it on, so the far band and the split clip are exercisable headlessly. */
 int turok_far_split(void)
 {
 #ifdef PLATFORM_3DS
@@ -456,8 +456,8 @@ int turok_map_bottom(void)
 #endif
 }
 
-/* Gameplay draw-distance multiplier. 1.0 (stock) whenever the split policy is ON, so AI sight/wake/resurrection
- * keep their stock limits; the coupled g_cfg_drawdist otherwise (PC default policy unchanged). */
+/* Gameplay draw-distance multiplier. 1.0 (stock) whenever the split policy is ON; the coupled g_cfg_drawdist
+ * otherwise. It scales the gameplay far clip (tengine.c), nothing about actors. */
 float turok_gameplay_drawdist(void)
 {
     return turok_far_split() ? 1.0f : g_cfg_drawdist;

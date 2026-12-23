@@ -693,8 +693,6 @@ void			scSendCommand(OSSched *sc, OSScTask *pTask);
  * budgets, read by every render-only far draw. Each budget keeps its candidates nearest first
  * (CEngineApp__FarListSlot), so what a full one leaves out is always its farthest, most fogged candidate. Every far
  * draw added after the stock band runs cache neutral (g_cartPeekOnly + the far store), so game state does not see it. */
-#define FARVIS_STILL_MAX			8		/* opaque far still actors and devices drawn a frame (skeletal draws) */
-#define FARVIS_STILL_CANDIDATES		24		/* their candidates; the spares stand in for ones whose data is not at hand */
 /* The far translucent scenery budget (scene.c CScene__FarTranspAdmit: statics first, then simples, each nearest first).
  * Measured 2026-12-18 (Old 3DS Q1 runs, 2x, 30 fps cap, against host per-class CPU on the same walks): device game time
  * ~= host far-path CPU x 37..49. A far river tile (morph simple) costs ~4 us host (~0.16 ms device), a far static ~2-3 us
@@ -723,7 +721,6 @@ int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, i
 #endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSUS record: 1 drew, 2 waiting for its data (scene.c) */
-extern float	g_fvFarStillCut;	/* census: the d2 past which the far still budget left actors out this frame, -1 none */
 #define		FARVIS_MARK(pInst)	CScene__FarVisMark(pInst, 1)
 #define		FARVIS_PENDING(pInst)	CScene__FarVisMark(pInst, 2)	/* a far draw whose blocks are not at hand yet (far store) */
 #define		FARVIS_DIAG(stmt)	do { stmt; } while (0)

@@ -262,7 +262,7 @@ typedef struct CCacheEntry_t
 // frame_number on the relink path, so list state and ages are bit-identical either way.
 extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
 #ifdef PLATFORM_PORT
-// PEEK (far still actors): while g_cartPeekOnly is set, a use of a block is not an access. Every age
+// PEEK (the render-only far draws): while g_cartPeekOnly is set, a use of a block is not an access. Every age
 // stamp and LRU relink outside RequestBlock goes through this macro (CCacheEntry__GetData, the section
 // replay, the texture loader), so skipping it here leaves the cache list exactly as it was.
 extern BOOL			g_cartPeekOnly;
@@ -358,7 +358,7 @@ void		CCartCache__KeepAroundAnotherFrame(CCartCache *pThis);
 #ifdef PLATFORM_PORT
 void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)
 BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
-// HELD: the one test a replay cache (geometry.c WORLD-RETAIN, SECTION-FAST, STILL-RETAIN) makes that a cart entry it kept
+// HELD: the one test a replay cache (geometry.c WORLD-RETAIN, SECTION-FAST) makes that a cart entry it kept
 // still holds the block it kept. A cache block: still allocated, decompressed and in the hash table at the same ROM
 // address. While peeking (a render-only far draw) also a far store block still at that address (cart.c
 // CCartCache__FarStoreHeld; the replay counts as its use this frame). Outside a peek a far store block is never accepted,

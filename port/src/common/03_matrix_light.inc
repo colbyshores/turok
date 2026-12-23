@@ -203,8 +203,6 @@ void turok_native_walk_pop(void)
 
 /* The native modelview stack's current depth (the RSP's level index). */
 int turok_native_mtx_depth(void) { return s_nmtx_depth; }
-/* Its top: the modelview a draw staged now takes (STILL-RETAIN, geometry.c, keeps each section's). */
-void tgfx_native_mtx_top(float out[16]) { memcpy(out, s_nmtx_stack[s_nmtx_depth], sizeof s_nmtx_stack[0]); }
 
 /* The MP that applies to the draw being staged: modelview * projection, in the interpreter's flat
  * layout (so the bytes are identical to the interpreter's `rsp.MP_matrix`). */

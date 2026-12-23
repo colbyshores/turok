@@ -264,17 +264,6 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
     return turok_native_box_culled(mn, mx, mp, st, m);
 }
 
-/* STILL-RETAIN (geometry.c): 1 when a world-space box (a still actor's sections, each under its own modelview) is wholly
- * outside the view under this frame's projection and draw state. With the camera in the projection a world box's MP is
- * the projection, so this is the stage cull of every section in the box at once: all of them would be culled. */
-int tgfx_native_world_box_culled(const float mn[3], const float mx[3])
-{
-    extern int g_cfg_sectcull;
-
-    if (!g_cfg_sectcull) return 0;
-    return turok_native_box_culled(mn, mx, s_nmtx_proj, &s_frame_state, TGFX_NULL);
-}
-
 #if defined(PLATFORM_3DS)
 /* The x planes under the stereo shear, for a mesh record the stage-time test kept. Each eye's panel x
  * is out.y = -x + s*(A*z' + B*w) (buildTransform row 1, s = -1 left / +1 right, z' = (z - w)/2 the

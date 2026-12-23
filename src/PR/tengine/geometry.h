@@ -5,7 +5,6 @@
 
 #include "cart.h"
 
-
 /////////////////////////////////////////////////////////////////////////////
 
 // globals
@@ -14,7 +13,6 @@ extern	DWORD			current_render_mode ;
 
 extern	BOOL			draw_transparent_geometry ;
 extern	BOOL			draw_intersect_geometry ;
-
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -38,31 +36,6 @@ void		CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha);
 #define	CGeometry__IsModelLoaded(pThis) ((pThis)->m_pceGeometry != NULL)
 void		CGeometry__Morph(CGeometry *pThis, int nNode, float Frame);
 void		CGeometry__MorphInc(CGeometry *pThis, int nNode, float Increment);
-
-#ifdef PLATFORM_PORT
-/* STILL-RETAIN (geometry.c): a far still actor's draw, captured once per pose and replayed while its key holds. The key
- * is everything its draw reads that can change while it stands (romstruc.c CGameObjectInstance__StillKey); it is
- * compared word by word, so its builder zeroes it first. */
-#define STILL_KEY_NODES		32		/* nodes keyed (a human has 20); an actor with more is drawn without retaining */
-typedef struct
-{
-	Mtx			mOrient;							/* where it stands: the orientation matrix its draw loads */
-	ROMAddress	*rpAnim;							/* its pose: the animation block, the anim, the start frame */
-	DWORD		nAnim, cFrame;						/* (cFrame: the float's bits) */
-	DWORD		head[3];							/* head turn, tilt and tracking blend (bits) */
-	DWORD		nNodes;
-	WORD		part[STILL_KEY_NODES][2];			/* each node's model index and texture index */
-} CStillKey;
-/* compared word by word up to the end of part (an 8-byte aligned Mtx may give the struct tail padding, never interior) */
-#define STILL_KEY_WORDS		((__builtin_offsetof(CStillKey, part) + sizeof(((CStillKey *) 0)->part)) / 4)
-_Static_assert(STILL_KEY_WORDS == 55, "CStillKey: no interior padding");
-#define STILL_MISS			0		/* CGeometry__StillReplay: not replayed (draw it) */
-#define STILL_DRAWN			1		/* replayed */
-#define STILL_CULLED		2		/* the same pose, wholly outside the view: nothing to draw */
-int			CGeometry__StillReplay(const void *pOwner, const CStillKey *pKey, Gfx **ppDLP);
-BOOL		CGeometry__StillBegin(const void *pOwner, const CStillKey *pKey);
-void		CGeometry__StillEnd(CCacheEntry *pceObjectIndex, CGeometry *pGeometry);
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -114,8 +87,6 @@ extern float			fx_color[5];
 	Z_CMP | IM_RD | CVG_DST_SAVE | FORCE_BL | ZMODE_XLU |	 G_AC_DITHER | \
 	GBL_c##clk(G_BL_CLR_IN, G_BL_A_IN, G_BL_CLR_MEM, G_BL_1MA)
 
-
-
 // new combine modes
 
 #define G_CC_16RGBA_4A						\
@@ -130,8 +101,6 @@ extern float			fx_color[5];
 #define	G_CC_ROB_PSEUDOCOLOR_SHADEALPHA				\
 		ENVIRONMENT, SHADE, TEXEL0, SHADE,	\
 		SHADE, 0, TEXEL0, 0
-
-
 
 #define G_CC_ROB_SELFILLUM_PSEUDO						\
 		PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT,	\
@@ -172,7 +141,6 @@ extern float			fx_color[5];
 #define G_CC_ROB_QUACK_ENV			\
 			0, 0, 0, ENVIRONMENT,	\
 			0, 0, 0, 1
-
 
 // Valid combine modes
 #define	G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_PASS2						0
@@ -221,8 +189,6 @@ extern float			fx_color[5];
 // texel alpha. G_CC_MODULATERGB (33) is NOT usable for that: its alpha row is `0,0,0,SHADE`,
 // so a white-shaded quad came out fully OPAQUE (G_CC_MODULATEI, PR/gbi.h:480-485).
 #define	G_CC_MODULATERGBA__G_CC_MODULATERGBA										35
-
-
 
 // valid render modes
 #define	G_RM_PASS__G_RM_AA_ZB_XLU_SURF2								0

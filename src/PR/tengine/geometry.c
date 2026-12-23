@@ -1039,7 +1039,6 @@ typedef struct {
 	ROMAddress	*ce_addr;
 	uint32_t	rm;
 	uint8_t		gf;
-	uint8_t		mv;								/* STILL-RETAIN: the index of its modelview in RetSlot.mv */
 } RetSect;
 typedef struct {
 	const void	*owner;							/* the instance; NULL = dead slot */
@@ -1047,22 +1046,19 @@ typedef struct {
 	uint32_t	last_frame, geom_mode, cur_rm, cur_cc, staged_rm;
 	CCacheEntry	*ce[2];							/* object index, geometry (each textured section keeps its set's) */
 	ROMAddress	*ce_addr[2];
-	uint8_t		nsect, cap, nmv, entered, vol;
+	uint8_t		nsect, cap, entered, vol;
 	BYTE		prim[4], env[4];
 	RetSect		*sect;							/* room for cap sections */
-	float		(*mv)[16];						/* STILL-RETAIN: the modelviews its sections take, in order; NULL for a
-												 * static (one matrix, its orientation) */
 } RetSlot;
 
 static RetSlot	*s_ret_pool;
 static RetSect	*s_ret_sects;					/* RET_SECTS per slot of s_ret_pool */
 static uint32_t	s_ret_nocand_frame;				/* #23: frame at which a full scan found no free/idle slot (0 = unknown) */
 static uint32_t	s_ret_next;
-static RetSlot	*s_ret;							/* the slot being captured (a static's or a still actor's), else NULL */
+static RetSlot	*s_ret;							/* the slot being captured, else NULL */
 static uint32_t	s_ret_n0;						/* staged count at capture begin */
 
-/* The key fields that are not the instance's: what a section's material reads from the frame. A still actor's key is
- * these alone (its own part is its CStillKey). */
+/* The key fields that are not the instance's: what a section's material reads from the frame. */
 static void turokRetKeyFrame(RetKey *k)
 {
 	k->flags = 0;
@@ -1127,11 +1123,11 @@ static BOOL turokRetHeld(const RetSlot *s, Gfx **ppDLP)
 }
 
 /* A hit: the slow path's side effects, in its order (the entries' ages: none while peeking, cart.h), the sections staged
- * again (a still actor's each under its own modelview; the stage call re-derives the MP, the lights and the frame draw
+ * again (the stage call re-derives the MP, the lights and the frame draw
  * state), and the trackers the slow path leaves behind. */
 static void turokRetStage(RetSlot *s)
 {
-	int		i, mv = -1;
+	int		i;
 
 	for (i = 0; i < 2; i++)
 		CCacheEntry__ResetAge(s->ce[i]);
@@ -1142,11 +1138,6 @@ static void turokRetStage(RetSlot *s)
 	{
 		const RetSect	*r = &s->sect[i];
 
-		if (s->mv && r->mv != mv)
-		{
-			mv = r->mv;
-			turok_native_walk_matrix(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, s->mv[mv]);
-		}
 		tgfx_native_stage_or_cull(r->mesh, &r->mat, r->rm, r->gf);
 	}
 	current_render_mode = s->cur_rm;
@@ -1276,20 +1267,11 @@ static void turokRetainSect(CGameSection *g, int textured, int animMulti, uint32
 	r->gf = (uint8_t) gf;
 	if (!r->mesh_hash || (textured && !r->tex_hash))
 		s->vol = 2;
-	if (((r->mat.key.flags & TGFX_MF_TEXGEN) && !s->mv) || animMulti)
-		s->vol = 1;		/* a still actor's reflection section replays (see STILL-RETAIN) */
+	if ((r->mat.key.flags & TGFX_MF_TEXGEN) || animMulti)
+		s->vol = 1;
 	r->ce = textured ? g->m_TextureLoader.m_pceTextureSet : NULL;
 	if (textured && !r->ce)
 		s->vol = 2;
-	if (s->mv)
-	{	/* the modelview this section was staged under: a new one when it differs from the last kept */
-		float	m[16];
-
-		tgfx_native_mtx_top(m);
-		if (!s->nmv || memcmp(m, s->mv[s->nmv - 1], sizeof m))
-			memcpy(s->mv[s->nmv++], m, sizeof m);
-		r->mv = (uint8_t) (s->nmv - 1);
-	}
 }
 
 /* End a capture: TRUE when it is complete (every section entered staged exactly one record, no fx, no alpha compare left
@@ -1346,171 +1328,6 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 	pThis->m_tgfxRetain = (DWORD) (s - s_ret_pool) + 1;
 }
 
-/* ============================================================================
- * STILL-RETAIN: the far still actors (romstruc.c CGameObjectInstance__DrawStill).
- *
- * A far still actor is drawn in a pose that does not change while it stays one (its start pose, unblended, frame
- * increment 0), so its draw stages the same records every frame except for what the stage call re-derives (the MP,
- * the lights, the frame draw state). Yet the draw re-posed every node (animation samples, quaternion blends, matrix
- * builds and conversions), re-checked every part's textures and ran every section through the section path; and its
- * far store blocks failed the section replay's entry test, so on the Old 3DS one far human cost about 1.2 ms a frame.
- * Measured on the host (x86 user instructions, the device walks, translucent far humans at warp 2000): sections 51%
- * (their far store texture sets sent them down the slow path), pose walk 27%, stage 11%, texture checks 8%.
- *
- * So the first draw of a pose captures what its sections staged, as WORLD-RETAIN does for a static, plus the modelview
- * each section was staged under (an actor's sections hang off different nodes; with the camera in the projection, a
- * modelview is the world transform, constant while the actor stands still). A later draw whose key (CStillKey: the
- * orientation matrix, the animation block, anim and start frame, the head angles, each node's model and texture
- * index, and the frame fields of RetKey) and kept entries, meshes and textures are unchanged loads each modelview and
- * stages the records again: no pose walk, no part walk, no section path. The retained bytes are the normal draw's own
- * output, and nothing here touches game state: the draw runs peeking (no cart cache change; far store blocks are
- * accepted and kept, cart.h CCacheEntry__Held) and asks no animation matrices.
- *
- * Never retained (parked, the slot remembers it): more than STILL_SECTS sections, or an animated texture, as WORLD-RETAIN.
- * A look-at (reflection) section is retained here, unlike WORLD-RETAIN: its texture coordinates come from the look-at
- * axes, which the stage call re-derives from the current camera and modelview, as SECTION-FAST already relies on when it
- * replays one (many far humans carry one). Not retained this time: anything turokRetCaptureEnd refuses.
- * ==========================================================================*/
-#define STILL_SLOTS		16		/* actors kept: the far still budgets draw 12 a frame (tengine.h FARVIS_STILL_MAX + FARVIS_TSTILL_MAX) */
-#define STILL_SECTS		48		/* sections an actor may have (a far human: 13-27 staged) */
-
-typedef struct {
-	RetSlot		r;
-	CStillKey	key;
-	RetSect		sect[STILL_SECTS];
-	float		mv[STILL_SECTS][16];
-	float		boxMin[3], boxMax[3];			/* world box of its sections (each mesh's box under its modelview) */
-	BOOL		hasBox;							/* FALSE: a section has no box (never culled), so neither has the actor */
-} StillSlot;
-
-static StillSlot	*s_still_pool;
-static const void	*s_still_owner;		/* the actor being captured */
-
-/* The slot an actor holds, else NULL. */
-static StillSlot *turokStillFind(const void *pOwner)
-{
-	int		i;
-
-	if (s_still_pool)
-		for (i = 0; i < STILL_SLOTS; i++)
-			if (s_still_pool[i].r.owner == pOwner)
-				return &s_still_pool[i];
-	return NULL;
-}
-
-/* The world box of a capture's sections (each mesh's box under its modelview). Cold: once per captured pose. A section
- * without a box (never culled) gives the actor none. */
-static void turokStillBox(StillSlot *s)
-{
-	const float	*mn, *mx, *m;
-	float		v;
-	int			i, c, k;
-
-	s->hasBox = (s->r.nsect > 0);
-	for (k = 0; k < 3; k++)
-	{
-		s->boxMin[k] = 1e30f;
-		s->boxMax[k] = -1e30f;
-	}
-	for (i = 0; i < s->r.nsect && s->hasBox; i++)
-	{
-		m = s->mv[s->sect[i].mv];
-		if (		tgfx_mesh_bounds(s->sect[i].mesh, &mn, &mx) <= 0
-				||	m[3] != 0.0f || m[7] != 0.0f || m[11] != 0.0f || m[15] != 1.0f )	/* not affine: never seen */
-		{
-			s->hasBox = FALSE;
-			break;
-		}
-		for (c = 0; c < 8; c++)
-		{
-			const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
-			for (k = 0; k < 3; k++)
-			{
-				v = x*m[k] + y*m[4 + k] + z*m[8 + k] + m[12 + k];
-				if (v < s->boxMin[k])
-					s->boxMin[k] = v;
-				if (v > s->boxMax[k])
-					s->boxMax[k] = v;
-			}
-		}
-	}
-}
-
-int CGeometry__StillReplay(const void *pOwner, const CStillKey *pKey, Gfx **ppDLP)
-{
-	StillSlot	*s;
-	RetKey		k;
-
-	if (fx_mode != FXMODE_NONE || !(s = turokStillFind(pOwner)) || s->r.vol)
-		return STILL_MISS;
-	turokRetKeyFrame(&k);
-	if (!turokRetKeySame(&k, &s->r.key) || !turokRetWordsSame(pKey, &s->key, (int) STILL_KEY_WORDS))
-		return STILL_MISS;
-	if (s->hasBox && tgfx_native_world_box_culled(s->boxMin, s->boxMax))
-	{	/* wholly outside the view: every section would be culled, and nothing it kept is used. The box follows from the
-		 * key (the pose, where it stands, which parts) and the meshes' boxes (fixed for a model: the one morphing actor,
-		 * the portal, is never keyed). Measured (host, the device walk at warp 2000): 70% of the far humans the coarse
-		 * view-volume test admits are wholly outside, and their sections were 80% of the stage work. */
-		s->r.last_frame = tgfx_native_frame_no();
-		return STILL_CULLED;
-	}
-	if (!turokRetHeld(&s->r, ppDLP))
-		return STILL_MISS;
-	turokRetStage(&s->r);
-	return STILL_DRAWN;
-}
-
-BOOL CGeometry__StillBegin(const void *pOwner, const CStillKey *pKey)
-{
-	StillSlot	*s;
-	uint32_t	now = tgfx_native_frame_no();
-	int			i;
-
-	if (fx_mode != FXMODE_NONE || s_ret)
-		return FALSE;
-	if (!s_still_pool && !(s_still_pool = (StillSlot *) calloc(STILL_SLOTS, sizeof *s_still_pool)))
-		return FALSE;
-	if ((s = turokStillFind(pOwner)) != NULL)
-	{
-		if (s->r.vol == 1)
-			return FALSE;		/* parked: drawn without retaining */
-	}
-	else
-	{	/* a free slot, else the one used longest ago, never one used this frame */
-		for (i = 0; i < STILL_SLOTS; i++)
-			if (!s_still_pool[i].r.owner)
-				break;
-			else if (s_still_pool[i].r.last_frame != now && (!s || s_still_pool[i].r.last_frame < s->r.last_frame))
-				s = &s_still_pool[i];
-		if (i < STILL_SLOTS)
-			s = &s_still_pool[i];
-		if (!s)
-			return FALSE;
-	}
-	memset(&s->r, 0, sizeof s->r);
-	s->r.sect = s->sect;
-	s->r.mv = s->mv;
-	s->r.cap = STILL_SECTS;
-	s->key = *pKey;
-	s_still_owner = pOwner;
-	turokRetCaptureBegin(&s->r);
-	return TRUE;
-}
-
-void CGeometry__StillEnd(CCacheEntry *pceObjectIndex, CGeometry *pGeometry)
-{
-	RetSlot		*s = s_ret;
-
-	s_ret = NULL;
-	tgfx_native_keep_culled(0);
-	s->ce[0] = pceObjectIndex;
-	s->ce[1] = CGeometry__GetCacheEntry(pGeometry);
-	if (s->vol != 1 && !turokRetCaptureEnd(s))
-		return;			/* owner stays NULL: a free slot */
-	turokRetKeyFrame(&s->key);
-	s->owner = s_still_owner;	/* retained, or parked (vol 1) */
-	turokStillBox((StillSlot *) s);	/* s is the first member of its StillSlot */
-}
 #endif /* PLATFORM_PORT: WORLD-RETAIN */
 
 #ifdef PLATFORM_PORT

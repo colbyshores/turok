@@ -2605,9 +2605,7 @@ static int coll_snap_replay(CScene *pThis)
 #ifdef SCENE_HOST_DIAG
 /* FAR VISIBILITY CENSUS (TUROK_FARVIS_CENSUS=1, host only; tools/farvis_monotonic.py). After the frame is built,
  * every static, simple and actor the far visibility policy says is in view (inside the visual frustum, short of full fog,
- * active, and in a state that draws: CEngineApp__FarVisibleBounds / FarVisibleCorners / FarFoggedOut and the far still
- * actors' state filter) is listed
- * with its distance and whether anything drew it this frame (FARVIS_MARK at the draw sites: 1), or a far draw is waiting
+ * active, and in a state that draws: CEngineApp__FarVisibleBounds / FarVisibleCorners / FarFoggedOut) is listed with its distance and whether anything drew it this frame (FARVIS_MARK at the draw sites: 1), or a far draw is waiting
  * for its blocks (FARVIS_PENDING: 2, the far store builds one a frame). The test drives the
  * camera along a line (TUROK_FARVIS_PATH) and fails on an object that drew, stopped drawing while still in view and
  * nearer, and drew again: the mid-distance vanish, whatever the object's class. */
@@ -2668,7 +2666,7 @@ static int CScene__FarVisMarked(const void *pInst)
 }
 
 /* distance: from the eye to the bounds center (statics, simples: the far translucent list's key), or across XZ to the
- * position (actors: the far still list's key) */
+ * position */
 static void CScene__FarVisEntry(char kind, int ot, CVector3 *pC, int drawn)
 {
 	extern int fprintf(void *, const char *, ...); extern void *stderr; extern float sqrtf(float);
@@ -2701,10 +2699,9 @@ static void CScene__FarVisCensus(CScene *pThis, CUnindexedSet *pusInstances)
 	{
 		float	*cut = s_fvFarTranspCut;
 
-		fprintf(stderr, "[farvis] f%u far=%d vfar=%d eye=%d,%d,%d tstaticcut=%d tsimplecut=%d stillcut=%d :", (unsigned) game_frame_number,
+		fprintf(stderr, "[farvis] f%u far=%d vfar=%d eye=%d,%d,%d tstaticcut=%d tsimplecut=%d :", (unsigned) game_frame_number,
 				(int) pApp->m_FarClip, (int) pApp->m_VisualFarClip, (int) pApp->m_vTCorners[0].x, (int) pApp->m_vTCorners[0].y, (int) pApp->m_vTCorners[0].z,
-				(cut[0] < 0.0f) ? -1 : (int) (0.5f*sqrtf(cut[0])), (cut[1] < 0.0f) ? -1 : (int) (0.5f*sqrtf(cut[1])),
-				(g_fvFarStillCut < 0.0f) ? -1 : (int) sqrtf(g_fvFarStillCut));
+				(cut[0] < 0.0f) ? -1 : (int) (0.5f*sqrtf(cut[0])), (cut[1] < 0.0f) ? -1 : (int) (0.5f*sqrtf(cut[1])));
 	}
 
 	CScene__GetGridSections(pThis, &pApp->visual_view_bounds_rect, &pGrids, &indices, &nGrids);
@@ -2745,8 +2742,7 @@ static void CScene__FarVisCensus(CScene *pThis, CUnindexedSet *pusInstances)
 	}
 	CIndexedSet__Destruct(&isGridSections);
 
-	/* actors and devices: the far still filter (a state that draws at any distance) and its coarse box (romstruc.c
-	 * CGameObjectInstance__FarStillConsider), in view and short of full fog */
+	/* actors and devices in a state that draws, in view (a coarse box) and short of full fog */
 	pInst = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
 	n = CUnindexedSet__GetBlockCount(pusInstances);
 	for (c=1, pInst++; c<n; c++, pInst++)
@@ -3262,7 +3258,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 {
 	int 						cInstance, nInstances;
 #ifdef PLATFORM_PORT
-	BOOL						farStill;
 #endif
 	CGameObjectInstance	*instances, *pInst;
 
@@ -3281,10 +3276,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_5);
 	// repeated in CGameObjectInstance__DrawShadow()
 
-#ifdef PLATFORM_PORT
-	/* split policy: actors beyond the anim rect are drawn as still models out to the visual far clip */
-	farStill = CGameObjectInstance__FarStillBegin();
-#endif
 
  	// skip self
    for (cInstance=1; cInstance<nInstances; cInstance++)
@@ -3349,18 +3340,10 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 					CGameObjectInstance__Draw(pInst, ppDLP,
 													  pThis->m_pceTextureSetsIndex);
 				}
-#ifdef PLATFORM_PORT
-				else if (farStill && CScene__IsActive(pThis, pInst))
-					CGameObjectInstance__FarStillConsider(pInst);	/* beyond the anim rect: a far still actor? */
-#endif
 			}
 		}
 	}
 
-#ifdef PLATFORM_PORT
-	if (farStill)
-		CGameObjectInstance__FarStillDraw(ppDLP, pThis->m_pceTextureSetsIndex);
-#endif
 
 }
 
@@ -4426,7 +4409,7 @@ static void CScene__FarTranspAdmit(CScene *pThis)
 		s_farT[s_nFarT++] = (j >= n[1] || (i < n[0] && s_farTCand[0][i].dist < s_farTCand[1][j].dist)) ? s_farTCand[0][i++] : s_farTCand[1][j++];
 }
 
-/* One far translucent draw, cache neutral, as the far still actors draw (romstruc.c CGameObjectInstance__DrawStill): the cart
+/* One far translucent draw, cache neutral: the cart
  * cache is only peeked (a block that is not resident comes from the far store), the blocks were found at hand by
  * CScene__FarTranspAdmit this frame (never half drawn, unless the gameplay draws in between evicted one), and the instance
  * is copied back after the draw (the draw writes its cache pointers, geometry and orientation matrices; the native renderer
