@@ -40,6 +40,7 @@ extern uint32_t	tgfx_native_frame_no(void);
 #define SKIN_NODES		64			/* the T-Rex has 57 */
 #define SKIN_GROUPS		48			/* draws of one actor */
 #define SKIN_ORIGINAL	TMODEL_LODS	/* the level that draws the original model */
+#define SKIN_TOUCHES	32			/* cart blocks one actor's sections use: the geometry and its texture sets */
 #define SKIN_MODELS		64			/* merged models kept: an actor type times its part and texture choices */
 
 #define SKIN_ABS(v)		(((v) < 0.0f) ? -(v) : (v))	/* no fabsf: the engine headers do not declare it */
@@ -80,6 +81,8 @@ typedef struct CActorSkin_t
 	signed char	parent[SKIN_NODES];
 	BYTE		order[SKIN_NODES];	/* parents first */
 	BYTE		hasBox[SKIN_NODES];
+	int			nTouch;				/* the cart blocks its sections use, by their last use (SkinTouch) */
+	DWORD		dwTouch[SKIN_TOUCHES];	/* the section that used it, from the start of the geometry data; 0 = the geometry itself */
 	float		centre[SKIN_NODES][3], half[SKIN_NODES][3];
 } CActorSkin;
 
@@ -115,6 +118,53 @@ static void SkinCompose(const TGfxBone *pParent, TGfxBone *pBone)
 	for (i=0; i<3; i++)
 		for (j=0; j<4; j++)
 			pBone->r[i][j] = p[i][0]*l.r[0][j] + p[i][1]*l.r[1][j] + p[i][2]*l.r[2][j] + ((j == 3) ? p[i][3] : 0.0f);
+}
+
+/* The cart cache evicts by last use, and an eviction decides when a part of the level is built anew from the ROM: the order of
+ * its list is game state. The engine used the geometry block at every node it drew and a section's texture set at every section,
+ * culled or not; only each block's LAST use shows in the order. So those last uses are repeated here, in their order, whatever
+ * the actor was drawn as (tools/dettick_ab.sh). */
+static void SkinTouch(const CActorSkin *s, CGameObjectInstance *pThis, BYTE *pBase)
+{
+	CTextureLoader	*pLoader;
+	int				c;
+
+	for (c=0; c<s->nTouch; c++)
+	{
+		if (!s->dwTouch[c])
+		{
+			CCacheEntry__ResetAge(CGeometry__GetCacheEntry(&pThis->m_Geometry));
+			continue;
+		}
+		pLoader = &((CGameSection *) (pBase + s->dwTouch[c]))->m_TextureLoader;
+		if (pLoader->m_pceTextureSet && CCacheEntry__Held(pLoader->m_pceTextureSet, pLoader->m_rpTextureSet))
+			CCacheEntry__ResetAge(pLoader->m_pceTextureSet);
+		else
+			CTextureLoader__RequestTextureSet(pLoader, GetCache(), "Geometry Texture (skin)");
+	}
+}
+
+/* Notes a use while the sections are walked in the engine's order. dwSection 0 = the geometry. FALSE: too many. */
+static BOOL SkinNoteTouch(CActorSkin *s, const BYTE *pBase, DWORD dwSection)
+{
+	ROMAddress	*rp = dwSection ? ((const CGameSection *) (pBase + dwSection))->m_TextureLoader.m_rpTextureSet : NULL;
+	ROMAddress	*rpOther;
+	int			c, k;
+
+	for (c=0; c<s->nTouch; c++)
+	{
+		rpOther = s->dwTouch[c] ? ((const CGameSection *) (pBase + s->dwTouch[c]))->m_TextureLoader.m_rpTextureSet : NULL;
+		if (rpOther == rp)
+			break;
+	}
+	if (c == SKIN_TOUCHES)
+		return FALSE;
+	if (c == s->nTouch)
+		s->nTouch++;
+	for (k=c; k<s->nTouch-1; k++)		/* used again: it moves to the end */
+		s->dwTouch[k] = s->dwTouch[k+1];
+	s->dwTouch[s->nTouch-1] = dwSection;
+	return TRUE;
 }
 
 /* A section being merged: where its mesh goes. */
@@ -213,6 +263,8 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 
 	/* the part CGeometry__DrawPart picks */
 	nModel = (int) (s->key.node[nNode] >> 8) - 1;
+	if (nModel >= 0 && !SkinNoteTouch(s, pBase, 0))
+		return FALSE;
 	CUnindexedSet__ConstructFromRawData(&us, CIndexedSet__GetBlock(&isNode, CART_NODE_usPartIndices), FALSE);
 	nPartIndices = CUnindexedSet__GetBlockCount(&us);
 	if (nModel >= 0 && nPartIndices)
@@ -225,6 +277,12 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 		{
 			CIndexedSet__ConstructFromRawData(&isSection, CIndexedSet__GetBlock(&isPart, c), FALSE);
 			g = (CGameSection *) CIndexedSet__GetBlock(&isSection, 0);
+			if (g->m_TextureLoader.m_rpTextureSet)
+			{
+				if (		!SkinNoteTouch(s, pBase, (DWORD) ((const BYTE *) g - pBase))
+						||	!CTextureLoader__RequestTextureSet(&g->m_TextureLoader, GetCache(), "Geometry Texture (skin)") )
+					return FALSE;
+			}
 			if (tgfx_mesh_bounds((TGfxMesh) g->m_tgfxMesh, &mn, &mx) <= 0)
 				continue;		/* an empty section */
 			if (s->pLook)
@@ -237,9 +295,6 @@ static BOOL SkinCollect(CActorSkin *s, CIndexedSet *pisNodes, const BYTE *pBase,
 					continue;		/* the look draws this one */
 			}
 			if (*pnParts == nMax)
-				return FALSE;
-			if (		g->m_TextureLoader.m_rpTextureSet
-					&&	!CTextureLoader__RequestTextureSet(&g->m_TextureLoader, GetCache(), "Geometry Texture (skin)") )
 				return FALSE;
 			aParts[*pnParts].pSection = g;
 			aParts[*pnParts].dwOffset = (DWORD) ((const BYTE *) CIndexedSet__GetBlock(&isPart, c) - pBase);
@@ -640,7 +695,10 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 	}
 	s_pWatch->size = tgfx_skin_screen_height(pLook ? body.mn : box.mn, pLook ? body.mx : box.mx);
 	if (!tgfx_skin_actor_begin(box.mn, box.mx))
+	{
+		SkinTouch(pSkin, pThis, pBase);
 		return;
+	}
 
 	g_turok_phase = "stage";
 	if (pLook && tgfx_skin_box_visible(body.mn, body.mx))
@@ -672,6 +730,7 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 		SkinDrawSection(pThis, pAnimDraw, pBase, g);
 	}
 	tgfx_skin_actor_end();
+	SkinTouch(pSkin, pThis, pBase);
 	g_turok_phase = "game";
 }
 
