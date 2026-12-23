@@ -25,37 +25,61 @@ def repose(actor, pose, turns):
 
 
 def clearest_pose(actor, sections, reach):
-    """The frame of all the animations in which parts that are not neighbours keep the farthest apart, and joints bend little:
-    the pose to weld in, since whatever touches there grows together."""
+    """The pose to weld in, since whatever touches there grows together: every limb is taken from the animation frame that keeps
+    parts which are not neighbours farthest apart and bends it little. No single frame has all the limbs clear."""
     from scipy.spatial import cKDTree
+    nodes = range(len(actor.nodes))
     pts, own = [], []
     for n, ss in enumerate(sections):
-        p = np.concatenate([s.pos[np.unique(s.tris)] for s in ss] or [np.zeros((0, 3))]).astype(float)
+        p = np.concatenate([s.pos[np.unique(s.tris)] for s in ss] + [s.pos[s.tris].mean(1) for s in ss] or [np.zeros((0, 3))]).astype(float)
         if len(p):
-            p = p[np.linspace(0, len(p) - 1, min(len(p), 24)).astype(int)]
+            p = p[np.linspace(0, len(p) - 1, min(len(p), 120)).astype(int)]
             pts.append((n, np.c_[p, np.ones(len(p))]))
             own += [n] * len(p)
     own = np.array(own)
-
-    def far(a, b):                                   # more than two joints apart in the tree
-        up = lambda n: [n] + (up(actor.parent[n]) if actor.parent[n] >= 0 else [])
-        x, y = up(a), up(b)
-        return next(i + y.index(n) for i, n in enumerate(x) if n in y) > 2
-    apart = np.array([[far(a, b) for b in range(len(actor.nodes))] for a in range(len(actor.nodes))])
     idle = next((a for a in actor.anims if a.type == 0), actor.anims[0])
     rest = [q[0] for q in idle.rot]
-    best = (1e9, None, 0)
-    for a in actor.anims:
-        for k in range(0, a.frames, 3):
-            pose = actor.pose(a, k)
-            q = np.concatenate([p @ pose[n] for n, p in pts])[:, :3]
-            near = cKDTree(q).query_pairs(reach, output_type='ndarray')
-            touch = apart[own[near[:, 0]], own[near[:, 1]]].sum() if len(near) else 0
-            bend = np.mean([2 * np.degrees(np.arccos(min(1.0, abs(float(a.rot[n][k] @ rest[n]))))) for n in range(1, len(rest))])
-            score = touch / len(q) + bend / 400
-            if score < best[0]:
-                best = (score, a, k)
-    return actor.pose(best[1], best[2])
+    frames = [(a, k) for a in actor.anims for k in range(0, a.frames, 3)]
+    frames = [frames[i] for i in np.unique(np.linspace(0, len(frames) - 1, min(len(frames), 400)).astype(int))]
+    poses = [actor.pose(a, k) for a, k in frames]
+    up = lambda n: [n] + (up(actor.parent[n]) if actor.parent[n] >= 0 else [])
+    line = [up(n) for n in nodes]
+
+    def far(a, b):                                   # more than two joints apart in the tree
+        return next(i + line[b].index(n) for i, n in enumerate(line[a]) if n in line[b]) > 2
+    apart = np.array([[far(a, b) for b in nodes] for a in nodes])
+    # a joint's turn from its parent, in every frame, and how far that is from rest
+    local = [[p[n] if actor.parent[n] < 0 else p[n] @ np.linalg.inv(p[actor.parent[n]]) for n in nodes] for p in poses]
+    bend = np.array([[2 * np.degrees(np.arccos(min(1.0, abs(float(a.rot[n][k] @ rest[n]))))) for n in nodes] for a, k in frames])
+    bend[:, actor.order[0]] = 0
+
+    def place(take):
+        out = [None] * len(nodes)
+        for n in actor.order:
+            out[n] = local[take[n]][n] if actor.parent[n] < 0 else local[take[n]][n] @ out[actor.parent[n]]
+        return out
+
+    def score(take):
+        pose = place(take)
+        q = np.concatenate([p @ pose[n] for n, p in pts])[:, :3]
+        a, b = cKDTree(q).query_pairs(reach, output_type='ndarray').T
+        m = apart[own[a], own[b]]
+        depth = (1 - np.linalg.norm(q[a[m]] - q[b[m]], axis=1) / reach).sum()
+        return depth / len(q) + bend[take, nodes].mean() / 400
+
+    take = min((np.full(len(nodes), i) for i in range(len(frames))), key=score)
+    best = score(take)
+    limbs = [n for n in actor.order if actor.parent[n] >= 0 and any(n in line[o] for o, _ in pts)]
+    for _ in range(2):
+        for n in limbs:
+            below = [m for m in nodes if n in line[m]]
+            for i in range(0, len(frames), 4):
+                t = take.copy()
+                t[below] = i
+                s = score(t)
+                if s < best - 1e-6:
+                    take, best = t, s
+    return place(take)
 
 
 def noise3(p, scale, seed=0):
