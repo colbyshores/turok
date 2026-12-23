@@ -199,7 +199,8 @@ static BOOL SkinMerge(CSkinGroup *pGroup, const CSkinPart *aParts, int nParts, i
 	const uint16_t		*idx;
 	TGfxVtxN64			*pv;
 	uint16_t			*pi;
-	uint64_t			hash = 1469598103934665603ULL;
+	uint64_t			hash = 0x736b696e6d657267ULL;	/* its own seed: a merged mesh can be byte for byte a section's own, whose
+													 * vertices are not bone codes (geometry.c turokNativeHash) */
 	const BYTE			*p;
 	int					c, k, b, nv, ni, nVerts = 0, nIndices = 0;
 

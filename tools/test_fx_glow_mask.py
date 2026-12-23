@@ -100,6 +100,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh)
 uint64_t tgfx_tex_hash(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_reg_n) ? s_reg_hash[i] : 0; }
 int tgfx_tex_alive(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_reg_n) ? s_reg_alive[i] : 0; }
 void tgfx_tex_release(TGfxTex t) { int i = (int)t - 1; if (i >= 0 && i < s_reg_n && s_reg_alive[i]) { s_reg_alive[i] = 0; s_reg_releases++; } }
+#include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%INC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }

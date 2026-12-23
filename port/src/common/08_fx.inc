@@ -505,7 +505,7 @@ static FxgMask *fxgm_find(uint64_t hash)
 /* Retire an entry whose source outlived it (the level-reset path: textures die with their cart block). */
 static void fxgm_drop(FxgMask *e)
 {
-    if (e->mask != TGFX_NULL) tgfx_tex_release(e->mask);
+    slot_tex_drop(&e->mask);
     free(e->bits);
     memset(e, 0, sizeof *e);
 }
@@ -556,7 +556,6 @@ static __attribute__((noinline)) TGfxTex turok_fx_halo_mask(TGfxTex src)
 {
     uint64_t hash = tgfx_tex_hash(src);
     FxgMask *e = hash ? fxgm_find(hash) : NULL;
-    const void *owner;
     int i, n;
     if (!e) return TGFX_NULL;
     if (!(tgfx_tex_alive(e->src) && tgfx_tex_hash(e->src) == e->hash)) { fxgm_drop(e); return TGFX_NULL; }
@@ -566,10 +565,7 @@ static __attribute__((noinline)) TGfxTex turok_fx_halo_mask(TGfxTex src)
             uint8_t *p = &s_fxgm_rgba[(size_t) i * 4];
             p[0] = p[1] = p[2] = 255; p[3] = e->bits[i];
         }
-        owner = s_cur_owner;
-        s_cur_owner = NULL;                     /* pinned to this cache, owned by no block (like the dot) */
-        e->mask = tgfx_tex_create(e->w, e->h, TGFX_TF_RGBA32, s_fxgm_rgba, e->hash ^ FXGM_HASH_SALT);
-        s_cur_owner = owner;
+        slot_tex_create(&e->mask, e->w, e->h, s_fxgm_rgba, e->hash ^ FXGM_HASH_SALT);
         if (e->mask != TGFX_NULL) s_fxgm_uploads++;
     }
     return e->mask;

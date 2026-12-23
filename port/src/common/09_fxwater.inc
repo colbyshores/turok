@@ -121,20 +121,11 @@ typedef struct {
 } FxwGroup;
 static FxwGroup s_fxw_group[FXW_GROUP_MAX];
 static int      s_fxw_ngroup;
-static TGfxMesh s_fxw_retire[2 * FXW_GROUP_MAX];
-static uint8_t  s_fxw_retire_age[2 * FXW_GROUP_MAX];
-static int      s_fxw_nretire;
 
-static void fxw_retire(TGfxMesh m)
-{
-    if (m == TGFX_NULL) return;
-    if (s_fxw_nretire < 2 * FXW_GROUP_MAX) { s_fxw_retire[s_fxw_nretire] = m; s_fxw_retire_age[s_fxw_nretire++] = 0; }
-    else tgfx_mesh_release(m);
-}
 static void fxw_groups_release(void)
 {
     int i;
-    for (i = 0; i < s_fxw_ngroup; i++) { fxw_retire(s_fxw_group[i].mesh[0]); fxw_retire(s_fxw_group[i].mesh[1]); }
+    for (i = 0; i < s_fxw_ngroup; i++) { slot_mesh_drop(&s_fxw_group[i].mesh[0]); slot_mesh_drop(&s_fxw_group[i].mesh[1]); }
     s_fxw_ngroup = 0;
 }
 /* floor(v / FXW_CELL) without vcvt or floorf (9c R2/R6): nearest of v/CELL - 0.5 (|v| < 2^22 * CELL) */
@@ -209,15 +200,13 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
 
 /* Cold: the group's merged mesh, its sections in world space around the origin, each triangle cut into an n x n
  * grid (n per section, from its longest edge in world units: two triangles of one section share their cut points). */
-static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
+static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
 {
     const float len = fine ? FXW_TESS_LEN_WARP : FXW_TESS_LEN;
     int s, total_v = 0, total_i = 0, nov = 0, noi = 0;
     int nsec_n[FXW_SEC_MAX];
     TGfxVtxN64 *ov;
     uint16_t *oi;
-    TGfxMesh out;
-    const void *owner = s_cur_owner;
     uint64_t hh = 0x6678777400000000ULL ^ (uint64_t) (uint32_t) (G->cx * 7919 + G->cz * 131 + G->pool) ^ ((uint64_t) fine << 40);
     /* pass 1: the grid size per section and the totals */
     for (s = 0; s < G->nsec; s++) {
@@ -244,10 +233,10 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
         total_i += (ni / 3) * n * n * 3;
         hh = hh * 1099511628211ULL ^ S->hash ^ (uint64_t) n;
     }
-    if (!total_v) return TGFX_NULL;
+    if (!total_v) return 0;
     ov = (TGfxVtxN64 *) malloc((size_t) total_v * sizeof *ov);
     oi = (uint16_t *) malloc((size_t) total_i * sizeof *oi);
-    if (!ov || !oi) { free(ov); free(oi); return TGFX_NULL; }
+    if (!ov || !oi) { free(ov); free(oi); return 0; }
     for (s = 0; s < G->nsec; s++) {
         const FxwSec *S = &G->sec[s];
         const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, i, j, r;
@@ -286,9 +275,7 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
             }
         }
     }
-    s_cur_owner = NULL;                           /* the effects' own mesh: released here, never by a cart block */
-    out = tgfx_mesh_create(ov, nov, oi, noi, hh);
-    s_cur_owner = owner;
+    slot_mesh_create(&G->mesh[fine], ov, nov, oi, noi, hh);
     s_fxw_built++;
     s_fxw_tris += (unsigned) (noi / 3);
 #if !defined(PLATFORM_3DS)
@@ -297,7 +284,7 @@ static __attribute__((noinline)) TGfxMesh fxw_group_build(FxwGroup *G, int fine)
                 G->pool, G->cx, G->cz, G->nsec, noi / 3, nov, fine ? "warp" : "reflection");
 #endif
     free(ov); free(oi);
-    return out;
+    return G->mesh[fine] != TGFX_NULL;
 }
 
 /* ============================ the mirror ============================
@@ -470,12 +457,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         int i, k, nf;
         if (G->seen != s_fxw_frame + 1) continue;
         if ((G->dirty[fine] || G->mesh[fine] == TGFX_NULL) && !built) {   /* one build a frame (cold) */
-            TGfxMesh nm = fxw_group_build(G, fine);
-            if (nm != TGFX_NULL) {                      /* else its sections are not there yet: the next frame asks again */
-                built = 1;
-                fxw_retire(G->mesh[fine]);
-                G->mesh[fine] = nm; G->dirty[fine] = 0;
-            }
+            if (fxw_group_build(G, fine)) { built = 1; G->dirty[fine] = 0; }   /* else its sections are not there yet: the next frame asks again */
         }
         nf = fine && G->mesh[1] != TGFX_NULL;           /* the fine grid not built yet: coarse, no warp, this frame */
         if (G->mesh[nf] == TGFX_NULL) continue;
@@ -559,11 +541,6 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
     s_fxw_cursor = 0;
     s_scene_copy_n = 0;
     s_fxw_frame++;
-    for (i = 0, k = 0; i < s_fxw_nretire; i++) {
-        if (++s_fxw_retire_age[i] >= 2) { tgfx_mesh_release(s_fxw_retire[i]); continue; }
-        s_fxw_retire[k] = s_fxw_retire[i]; s_fxw_retire_age[k++] = s_fxw_retire_age[i];
-    }
-    s_fxw_nretire = k;
     if (g_cfg_fx_water < 2 && !g_cfg_fx_water_warp) {
         if (s_fxw_ngroup) {                          /* the toggles left: everything goes (cold) */
             fxw_groups_release();

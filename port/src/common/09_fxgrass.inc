@@ -742,10 +742,6 @@ static int      s_gm_state = -1;          /* -1 not opened yet, 0 off, 1 open */
 static int      s_gm_level = -1, s_gm_want = -1;
 static uint32_t s_gm_nent;
 static uint8_t *s_gm_blob;
-#define FXG_RETIRE_MAX 64
-static TGfxTex  s_fxg_retire[FXG_RETIRE_MAX];
-static uint8_t  s_fxg_retire_age[FXG_RETIRE_MAX];
-static int      s_fxg_nretire;
 extern int turokFindDataFile(const char *name, char *out, size_t n);
 static uint32_t fxg_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
 static float fxg_rdf(const uint8_t *p) { const uint32_t u = fxg_rd32(p); float f; memcpy(&f, &u, 4); return f; }
@@ -859,18 +855,11 @@ static void fxg_gm_note(const float wmn[3], const uint8_t *pe, int masked)
     }
 }
 #endif
-static void fxg_retire(TGfxTex t)
-{
-    if (t == TGFX_NULL) return;
-    if (s_fxg_nretire < FXG_RETIRE_MAX) { s_fxg_retire[s_fxg_nretire] = t; s_fxg_retire_age[s_fxg_nretire++] = 0; }
-    else tgfx_tex_release(t);   /* full (never at 64 instances a level): release now, a queued draw samples nothing */
-}
 /* An entry's mask, decoded into a static buffer and made into the instance's texture (its first sight, or its first
  * sight after an idle release: cold). */
 static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
 {
     static uint8_t rgba[FXG_MASK_MAX * FXG_MASK_MAX * 4];
-    const void *owner = s_cur_owner;
     const uint32_t off = fxg_rd32(e + 32);
     const float x0 = fxg_rdf(e + 16), z0 = fxg_rdf(e + 20), size = fxg_rdf(e + 24), k = FXG_NOISE_TILE / size;
     const uint32_t w = (fxg_rd32(e + 28) & 8u) ? FXG_MASK_MAX : FXG_MASK_W, tw = w / 8u, ncode = tw * tw / 4u;
@@ -893,19 +882,7 @@ static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
         }
         used += c == 2u;
     }
-    s_cur_owner = NULL;
-    in->mask = tgfx_tex_create((int) w, (int) w, TGFX_TF_RGBA32, rgba,
-                               0x67726d3200000000ULL ^ ((uint64_t) (uint32_t) s_gm_level << 24) ^ (uint64_t) off);
-    s_cur_owner = owner;
-    {   /* the same entry's texture may still wait in the retire queue (released at an eviction or while idle, seen
-         * again within two frame boundaries): the create named the live one by its hash, so it must not be released */
-        int r;
-        for (r = 0; r < s_fxg_nretire; r++)
-            if (in->mask != TGFX_NULL && s_fxg_retire[r] == in->mask) {
-                s_fxg_retire[r] = s_fxg_retire[--s_fxg_nretire]; s_fxg_retire_age[r] = s_fxg_retire_age[s_fxg_nretire];
-                break;
-            }
-    }
+    slot_tex_create(&in->mask, (int) w, (int) w, rgba, 0x67726d3200000000ULL ^ ((uint64_t) (uint32_t) s_gm_level << 24) ^ (uint64_t) off);
     in->gm_ent = (uint32_t) (e - s_gm_blob) + 1u;
     /* mask u = (world x - x0) / size = s * k + ((world x - x0 - s * TILE) / size), the integer tile the noise row
      * dropped put back: world x = (s + n) * TILE with n = the instance's ntile */
@@ -928,7 +905,7 @@ void turok_fx_grass_level(int level)
     if (level == s_fxg_level) return;
     s_fxg_level = level;
     for (i = 0; i < FXG_INST_N; i++) {
-        fxg_retire(s_fxg_inst[i].mask);
+        slot_tex_drop(&s_fxg_inst[i].mask);
         memset(&s_fxg_inst[i], 0, sizeof s_fxg_inst[i]);
     }
     s_gm_want = level;
@@ -989,7 +966,7 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
         if (s_fxg_inst[i].seen < s_fxg_inst[old].seen) old = i;
     }
     in = &s_fxg_inst[old];
-    fxg_retire(in->mask);
+    slot_tex_drop(&in->mask);
     memset(in, 0, sizeof *in);        /* keyed only once complete: a failed build below leaves a free slot */
     in->seen = s_fxg_frame;
     /* the world box of the shell mesh (the mask pack's key), and the water under it */
@@ -1213,7 +1190,7 @@ static __attribute__((noinline)) void turok_fx_grass_replay(uint32_t idx1)
 
 static void turok_fx_grass_end_frame(void)
 {
-    if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw | s_fxg_nretire)) return;   /* off and nothing left over: no work */
+    if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw)) return;   /* off and nothing left over: no work */
 #if TUROK_DEV
     { extern int g_cfg_debug;
       if (g_cfg_debug && g_cfg_fx_grass && ++s_fxg_stat_frames >= 120) {
@@ -1238,15 +1215,7 @@ static void turok_fx_grass_end_frame(void)
          * sight), so the mask textures alive are those of the ground recently in view */
         static unsigned sweep;
         FxgInst *in = &s_fxg_inst[sweep++ & (FXG_INST_N - 1)];
-        if (in->mask != TGFX_NULL && s_fxg_frame - in->seen > FXG_MASK_IDLE) { fxg_retire(in->mask); in->mask = TGFX_NULL; }
-    }
-    {   /* retired masks: released two frame boundaries later (no queued draw names them) */
-        int i, k;
-        for (i = 0, k = 0; i < s_fxg_nretire; i++) {
-            if (++s_fxg_retire_age[i] >= 2) { tgfx_tex_release(s_fxg_retire[i]); continue; }
-            s_fxg_retire[k] = s_fxg_retire[i]; s_fxg_retire_age[k++] = s_fxg_retire_age[i];
-        }
-        s_fxg_nretire = k;
+        if (in->mask != TGFX_NULL && s_fxg_frame - in->seen > FXG_MASK_IDLE) slot_tex_drop(&in->mask);
     }
     g_turok_fx_grass_cur = NULL;
     s_fxg_ncand = 0;

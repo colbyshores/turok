@@ -152,25 +152,12 @@ static int      s_fxh_vol_live;                /* pools with strength > 0 (the s
 static uint32_t s_fxh_sig;
 static int      s_fxh_kind = -1;              /* the mesh set held (FXH_CURT / FXH_ALL) */
 static int      s_fxh_state;                  /* 0 = nothing loaded, 1 = a level's lava list is held */
-/* Meshes released two frames late: a frame's queued draws may still name them on the GPU. */
-#define FXH_RETIRE_MAX FXH_CK_MAX
-static TGfxMesh s_fxh_retire[FXH_RETIRE_MAX];
-static uint8_t  s_fxh_retire_age[FXH_RETIRE_MAX];
-static int      s_fxh_nretire;
 static unsigned s_fxh_vol_verts;              /* resident volume vertices (the activity line) */
 
 static __attribute__((noinline)) void fxh_release_all(void)
 {
     int i;
-    for (i = 0; i < s_fxh_nck; i++) {
-        if (s_fxh_ck[i].mesh == TGFX_NULL) continue;
-        if (s_fxh_nretire < FXH_RETIRE_MAX) {
-            s_fxh_retire[s_fxh_nretire] = s_fxh_ck[i].mesh;
-            s_fxh_retire_age[s_fxh_nretire++] = 0;
-        } else {
-            tgfx_mesh_release(s_fxh_ck[i].mesh);
-        }
-    }
+    for (i = 0; i < s_fxh_nck; i++) slot_mesh_drop(&s_fxh_ck[i].mesh);
     s_fxh_nck = 0;
     free(s_fxh_tri);  s_fxh_tri = NULL;
     free(s_fxh_edge); s_fxh_edge = NULL;
@@ -269,7 +256,6 @@ static int fxh_cell(float v) { return (int) floorf(v * (1.0f / FXH_CHUNK)); }
 /* Turn a triangle list (3 FxhV per triangle, all of one pool and kind) into chunk meshes. */
 static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool, int kind)
 {
-    const void *owner = s_cur_owner;
     TGfxVtxN64 *ov;
     uint16_t *oi;
     int i, done = 0;
@@ -284,7 +270,6 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
         const int key = (fxh_cell(cx) & 0xFF) | ((fxh_cell(cz) & 0xFF) << 8);
         v[i].ck = v[i + 1].ck = v[i + 2].ck = key;
     }
-    s_cur_owner = NULL;
     while (done < nv) {
         int key = -1, n = 0, j;
         float mn[3] = { 1.0e30f, 1.0e30f, 1.0e30f }, mx[3] = { -1.0e30f, -1.0e30f, -1.0e30f }, org[3];
@@ -318,7 +303,7 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
             done += 3;
         }
         c = &s_fxh_ck[s_fxh_nck];
-        c->mesh = tgfx_mesh_create(ov, n, oi, n, 0x6678687400000000ULL ^ ((uint64_t) s_fxh_sig << 24)
+        slot_mesh_create(&c->mesh, ov, n, oi, n, 0x6678687400000000ULL ^ ((uint64_t) s_fxh_sig << 24)
                                    ^ ((uint64_t) pool << 16) ^ ((uint64_t) kind << 15) ^ (uint64_t) s_fxh_nck);
         if (c->mesh == TGFX_NULL) continue;
         c->pool = (uint8_t) pool; c->kind = (uint8_t) kind;
@@ -330,7 +315,6 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
         s_fxh_vol_verts += (unsigned) n;
         s_fxh_nck++;
     }
-    s_cur_owner = owner;
     free(ov); free(oi);
 }
 
@@ -1197,12 +1181,6 @@ static __attribute__((noinline)) void turok_fx_heat_end_frame(void)
     s_fxh_frame++;
     s_fxh_draw_n = 0;
     s_fxh_cursor = 0;
-    /* the retired meshes: released once two frame boundaries have passed (no queued draw names them) */
-    for (i = 0, k = 0; i < s_fxh_nretire; i++) {
-        if (++s_fxh_retire_age[i] >= 2) { tgfx_mesh_release(s_fxh_retire[i]); continue; }
-        s_fxh_retire[k] = s_fxh_retire[i]; s_fxh_retire_age[k++] = s_fxh_retire_age[i];
-    }
-    s_fxh_nretire = k;
     /* the toggle went to 0 (or 1): the volume is not wanted any more */
     if (g_cfg_fx_heat < 2 && s_fxh_state) fxh_release_all();
 }

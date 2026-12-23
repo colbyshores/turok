@@ -183,6 +183,7 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
   memset(molten, 0, 255); molten[0] = 1;
   return 4; }
 #define FXH_A_MAX 8   /* the 3DS patch cap: the cap tests below run at the tight one */
+#include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%FX%"
 #include "%HEAT%"
 static int fail;
@@ -277,7 +278,7 @@ int main(void) {
     turok_fx_end_frame(); frame(); lava_flame(4000.0f, -180.0f, 1500.0f); turok_fx_stage_overlays();
     { int i, p1 = 0; for (i = 0; i < s_fxh_nck; i++) p1 |= s_fxh_ck[i].pool == 1; ok(p1, "and the next seen pool the frame after"); }
     turok_fx_end_frame(); turok_fx_end_frame();
-    ok(s_mesh_live < live2 + s_fxh_nck + 1 && s_fxh_nretire == 0, "the medium set is released (two frames late)"); }
+    ok(s_mesh_live < live2 + s_fxh_nck + 1, "the medium set is released"); }
   /* ---- level change: a new collision signature releases everything ---- */
   s_sig = 78; for (k = 0; k < 32; k++) { turok_fx_end_frame(); frame(); turok_fx_stage_overlays(); }
   ok(s_lava_calls >= 3, "a new signature re-reads the lava list (polled every 32nd frame)");

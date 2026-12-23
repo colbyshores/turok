@@ -129,6 +129,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
     s_tess_area += 0.5 * fabs((double) (b->x - a->x) * (c->z - a->z) - (double) (c->x - a->x) * (b->z - a->z)); }
   return 100 + s_mesh_live; }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; s_mesh_live--; }
+#include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%FX%"
 #include "%WR%"
 static int fail;
@@ -252,9 +253,9 @@ int main(void) {
   { int g, k, n = 0; for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) { s_fxw_group[g].sec[k].mesh = 55; s_fxw_group[g].dirty[0] = s_fxw_group[g].dirty[1] = 0; }
     s_tess_tris = 0; frame(1, x1, z1, NULL); for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) n += s_fxw_group[g].sec[k].mesh == 1;
     turok_fx_stage_overlays(); ok(n >= 1 && s_tess_tris > 0, "after a level reset a section takes its new mesh and the grid is built again"); turok_fx_end_frame(); reset(); }
-  /* ---- the toggles off: everything released (through the two-frame retire list) ---- */
+  /* ---- the toggles off: everything released ---- */
   g_cfg_fx_water = 0; g_cfg_fx_water_warp = 0; turok_fx_end_frame(); turok_fx_end_frame(); turok_fx_end_frame();
-  ok(s_fxw_ngroup == 0 && s_fxw_nretire == 0 && s_mesh_live == 0, "both toggles off: the group meshes are released");
+  ok(s_fxw_ngroup == 0 && s_mesh_live == 0, "both toggles off: the group meshes are released");
   printf("test_fx_wrefl(c): %s\n", fail ? "FAIL" : "PASS");
   return fail;
 }

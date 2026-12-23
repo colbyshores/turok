@@ -65,7 +65,7 @@ ok(len(calls) == 2 and all(l.strip().startswith("if (g_cfg_fx_grass) turok_fx_gr
    "both visible-mesh stage paths collect only under fx_grass")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {" in stage,
    "the replay reaches the grass side table only for a flagged record")
-ok("if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw | s_fxg_nretire)) return;" in src, "the frame boundary does nothing while off")
+ok("if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw)) return;" in src, "the frame boundary does nothing while off")
 ok(re.search(r"void turok_fx_stage_grass\(void\)\s*\{.*?if \(!g_cfg_fx_grass\) return;", src, re.S) is not None,
    "the stage returns first thing while off")
 water = sun[sun.index("int turok_fx_game_water_boxes("):]
@@ -159,6 +159,7 @@ int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (
 static int s_staged; static TGfxMaterial s_staged_mat;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
+#include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%INC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-74s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
@@ -426,14 +427,6 @@ int main(void) {
       { int f; const int r0 = s_released; for (f = 0; f < FXG_INST_N + 4; f++) turok_fx_grass_end_frame();
         ok(s_fxg_inst[5].mask == TGFX_NULL && s_fxg_inst[5].gm_ent == i2.gm_ent && s_released > r0,
            "an idle mask is released (two frame boundaries later) and its entry kept for the next sight"); }
-      { /* seen again while its texture still waits in the retire queue: the remade mask names the live texture (the
-         * create finds it by hash), so the queued release must be cancelled */
-        const TGfxTex live = (TGfxTex) 555; int f, r0;
-        FxgInst i3; memset(&i3, 0, sizeof i3);
-        fxg_retire(live);
-        s_tex_force = live; fxg_mask_attach(&i3, e2); s_tex_force = TGFX_NULL;
-        r0 = s_released; for (f = 0; f < 4; f++) turok_fx_grass_end_frame();
-        ok(i3.mask == live && s_released == r0, "a mask remade before its queued release keeps its texture (release cancelled)"); }
       g_cfg_fx_grass = 0; }
     fxg_gm_load(8);
     ok(s_gm_nent == 0, "a level the pack does not hold has no entries");
