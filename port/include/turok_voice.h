@@ -32,6 +32,9 @@
  *    previous frame's values to the new ones over the frame.
  *  - rateHz is the voice's sample rate (pitch ratio x the synthesizer's output rate), so a sample
  *    stored at the output rate plays at its natural speed when rateHz equals the output rate.
+ *  - priority is the synthesizer's own (ALVoice.priority). A backend with fewer channels than voices never
+ *    takes a channel from a voice of higher priority than the one starting: the synthesizer does not know
+ *    its voice was silenced, so a loop that loses its channel stays silent until the game stops it.
  *  - A voice whose sample has played out stays allocated and silent until turokVoiceStop().
  *  - The software backend renders into the buses returned by turokVoiceBus(); the pointers are fixed
  *    for the life of the backend and a frame's contents are valid until the next turokVoiceFrame().
@@ -97,7 +100,7 @@ void turokVoiceReport(void);
 /* ---- the backend ---- */
 
 int  turokVoiceInit(const TurokVoicePack *pack, int outputRate);    /* 0 = ok */
-void turokVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, const TurokVoiceMix *mix);
+void turokVoiceStart(int voice, const TurokVoiceSample *sample, int priority, float rateHz, const TurokVoiceMix *mix);
 void turokVoiceSetRate(int voice, float rateHz);
 void turokVoiceSetMix(int voice, const TurokVoiceMix *mix);
 void turokVoiceStop(int voice);

@@ -292,8 +292,9 @@ int turokVoiceInit(const TurokVoicePack *pack, int outputRate)
     return softVoiceInit(pack, outputRate, SOFT_FULL);
 }
 
-void turokVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, const TurokVoiceMix *mix)
+void turokVoiceStart(int voice, const TurokVoiceSample *sample, int priority, float rateHz, const TurokVoiceMix *mix)
 {
+    (void)priority;                             /* every voice has a slot: nothing is ever stolen here */
     softVoiceStart(voice, sample, rateHz, mix);
 }
 void turokVoiceSetRate(int voice, float rateHz) { softVoiceSetRate(voice, rateHz); }

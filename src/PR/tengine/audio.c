@@ -451,6 +451,14 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 		sndptr->StartTime = AW.sfx_timer;
 		sndptr->RadioVolume = pElement->m_RadioVolume;
 		pChannel->ChannelFlags = pElement->m_wFlags;
+#ifdef PLATFORM_PORT
+		/* The original never set the channel's priority here, so a loop (waterfall, wind, torch) sat at the 0
+		 * a free channel has and was the first thing GetNextVoice stopped for any effect once all the
+		 * channels were busy. The synth, and the voice backend behind it, choose their own victims: they
+		 * get the same priority, above the default 5 that one-shots and music notes have. */
+		sndptr->Priority = ENVIRONMENTAL_PRIORITY;
+		alSndpSetPriority(PlayerPtr, idPtr[Channel], ENVIRONMENTAL_PRIORITY);
+#endif
 
 		SetReverbMix(Channel, 0);
 		SetCFXPitch(pElement, Channel, 0);
@@ -509,6 +517,10 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 			sndptr->Vol = 10;
 		}
 
+#ifdef PLATFORM_PORT
+		/* out of earshot it only holds a channel: let an effect have it */
+		sndptr->Priority = sndptr->Vol > 0 ? ENVIRONMENTAL_PRIORITY : 0;
+#endif
 		modifySFX(AW.VoiceChannels[Channel].VirtualHandle);
 		sndptr->StartTime = AW.sfx_timer;
 	}

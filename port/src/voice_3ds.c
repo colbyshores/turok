@@ -15,7 +15,8 @@
  * keeps the reverb where it was, on the audio thread's core, and its cost is measured in the [audio] report.
  *
  * Channels 1..23 play voices (channel 0 is the stream). When all 23 are busy a new voice steals one:
- * the quietest, then the oldest, non-music voice (see steal()). Music voices are never stolen.
+ * the lowest priority, then the quietest, then the oldest non-music voice (see steal()). Music voices and
+ * voices of higher priority than the new one (the ambient loops) are never stolen.
  *
  * Threads: every call here (and the ndsp calls they make) comes from the audio thread - the control pass inside
  * BUILD and turokVoiceFrame in MIX - and the state is private to it. The game thread only reaches the synth
@@ -67,6 +68,7 @@ typedef struct {                /* one synth voice (0 .. TUROK_VOICE_MAX - 1) */
     const TurokVoiceSample *queued;     /* sample to begin at the next frame */
     int       stop;                     /* stop at the next frame */
     int       chan;                     /* index into s_chan, -1 = not on a channel (finished, stolen or dropped) */
+    int       priority;                 /* the synth's: a voice never loses its channel to one of lower priority */
     float     rate;                     /* latest requested */
     TurokVoiceMix mix;
     float     sentRate;                 /* last values given to ndsp */
@@ -170,21 +172,23 @@ static int freeChan(void)
 }
 
 /*
- * All channels are busy: take one from the voice that will be missed least - the lowest current front gain
- * (a voice in its release, or far away, or just starting its attack), the oldest among equals. Music voices
- * are never candidates. Returns the freed channel, or -1 when every channel plays music.
+ * All channels are busy: take one for a voice of `priority` from the voice that will be missed least - the
+ * lowest priority, then the lowest current front gain (a voice in its release, or far away, or just starting
+ * its attack), then the oldest. Music voices and voices of higher priority (the ambient loops) are never
+ * candidates. Returns the freed channel, or -1 when there is no candidate.
  */
-static int steal(void)
+static int steal(int priority)
 {
     int c, best = -1;
 
     for (c = 0; c < NUM_CHAN; c++) {
         const Voice *v = &s_voice[s_chan[c].voice];
-        if (isMusic(v)) continue;
+        if (isMusic(v) || v->priority > priority) continue;
         if (best < 0) { best = c; continue; }
         {   const Voice *b = &s_voice[s_chan[best].voice];
             const int gv = frontGain(&v->mix), gb = frontGain(&b->mix);
-            if (gv < gb || (gv == gb && v->born < b->born)) best = c;
+            if (v->priority != b->priority) { if (v->priority < b->priority) best = c; }
+            else if (gv < gb || (gv == gb && v->born < b->born)) best = c;
         }
     }
     if (best < 0) return -1;
@@ -203,7 +207,7 @@ static void begin(int vi)
     v->sample = v->queued;
     v->queued = NULL;
     v->born = s_frame;
-    if (c < 0) c = steal();                     /* a music voice may take an effect's channel, never another music voice's */
+    if (c < 0) c = steal(v->priority);          /* a music voice may take an effect's channel, never another music voice's */
     if (c < 0) {                                /* nothing to take: this voice is not heard */
         softVoiceStop(vi);
         v->sample = NULL;
@@ -228,10 +232,11 @@ int turokVoiceInit(const TurokVoicePack *pack, int outputRate)
     return softVoiceInit(pack, outputRate, SOFT_AUX_ONLY);
 }
 
-void turokVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, const TurokVoiceMix *mix)
+void turokVoiceStart(int voice, const TurokVoiceSample *sample, int priority, float rateHz, const TurokVoiceMix *mix)
 {
     Voice *v = &s_voice[voice];
 
+    v->priority = priority;
     v->queued = sample;
     v->stop = 0;
     v->rate = rateHz;
