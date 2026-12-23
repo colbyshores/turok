@@ -672,6 +672,7 @@ enum { TGFX_BOTTOM_MAP = 0, TGFX_BOTTOM_PADBIND = 1 };   /* the bottom screen's 
 void     tgfx_stage_screen(int screen, int user);   /* build phase: the screen the following draws are staged
                                                      * for; `user` (TGFX_BOTTOM_*) names a BOTTOM stager */
 extern int g_tgfx_stage_screen;             /* its current value (read per 2-D vertex, so not a call) */
+extern int g_tgfx_stage_covered;            /* the world being staged is under a fully black fade (TGFX_COVERED_DRAWS) */
 int      tgfx_has_bottom_screen(void);      /* 1 = this build presents a second screen (3DS) */
 int      tgfx_bottom_taken(int user);       /* build phase: another user staged bottom content this frame */
 int      tgfx_bottom_keep(int user);        /* build phase: keep `user`'s last picture; 0 = gone, redraw */

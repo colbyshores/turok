@@ -75,6 +75,7 @@ int tgfx_native_pretest_culled(TGfxMesh m)
 static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMaterial *mat)
 {
     TGfxNativeDraw *d;
+    if (g_tgfx_stage_covered && s_native_count >= TGFX_COVERED_DRAWS) return NULL;
     if (!native_draws_ensure((int) s_native_count + 1)) return NULL;
     if (!turok_native_light_room()) return NULL;
     d = &s_native_draws[s_native_count];

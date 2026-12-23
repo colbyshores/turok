@@ -1457,7 +1457,14 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 
 	CEngineApp__SetupDraw(pThis) ;
 
+#ifdef PLATFORM_PORT
+	/* a level's first frames are drawn from the last level's camera under a black screen (DrawFade: 255 at this alpha) */
+	g_tgfx_stage_covered = (pThis->m_FadeStatus == FADE_UP) && (pThis->m_FadeAlpha < 0.0025f) && (pThis->m_MapMode == 0);
+#endif
 	CScene__Draw(&pThis->m_Scene, &pThis->m_pDLP);
+#ifdef PLATFORM_PORT
+	g_tgfx_stage_covered = 0;
+#endif
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 	{

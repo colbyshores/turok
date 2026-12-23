@@ -243,6 +243,10 @@ static int           s_lightn, s_lightcap;
  * grow them in play. About 525 KB, which the heavy levels reached anyway by doubling. They still grow if
  * a frame needs more. */
 #define TGFX_NATIVE_INIT_DRAWS 2048
+/* The world under a fully black fade stops at this many records. A level's first frames are drawn from the last level's
+ * camera, which can see most of the level (2,417 draws measured, where play stays under 800): the per-frame lists
+ * here and in the 3DS backend doubled for a picture nobody sees, and kept 1.4 MB of the 3DS's main heap. */
+#define TGFX_COVERED_DRAWS     960   /* with the overlays still under 1,024, where the 3DS lists double */
 #define TGFX_LIGHT_POOL_INIT   1024
 #define TGFX_DYNPOOL_INIT      2048
 /* Stages refused because a pool could not grow (or hit its ceiling): the draw is missing from the frame.
@@ -376,6 +380,7 @@ static uint32_t       s_replay_watermark;   /* DL=0 finale: draws already replay
 /* The second screen (turok_gfx.h). s_stage_screen is what the next staged draw is tagged with;
  * s_replay_screen is what the backend is currently queueing for. Both return to the top at frame end. */
 int g_tgfx_stage_screen;
+int g_tgfx_stage_covered;
 static int s_replay_screen;
 static unsigned s_bottom_users;   /* bit per TGFX_BOTTOM_* user that staged for the bottom screen this frame */
 static unsigned s_bottom_owner;   /* the users whose picture the bottom panel was last drawn with */
