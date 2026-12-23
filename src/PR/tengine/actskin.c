@@ -219,7 +219,9 @@ static BOOL SkinMerge(CSkinGroup *pGroup, const CSkinPart *aParts, int nParts, i
 	const uint16_t		*idx;
 	TGfxVtxN64			*pv;
 	uint16_t			*pi;
-	uint64_t			hash = 1469598103934665603ULL;
+	/* salted: with bone 0 for every vertex the mesh of a single section has that section's own bytes, and sharing its handle would
+	 * share its vertex buffer, which the 3DS fills once, with bone codes or without */
+	uint64_t			hash = 1469598103934665603ULL ^ 0x534b494e00000000ULL;
 	const BYTE			*p;
 	int					c, k, b, nv, ni, nVerts = 0, nIndices = 0;
 
