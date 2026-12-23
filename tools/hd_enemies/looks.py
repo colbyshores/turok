@@ -445,25 +445,43 @@ class Turok(Creature):
     def layer(self, node, s):
         return 1 if s.texset in self.CLOTH else 2 if node in self.BRAIDS else 0
 
-    def extra_fields(self, grid, pose):
-        """The arm under the armband, which the original leaves out: the band itself, closed, a little tighter and longer."""
+    def armband(self, pose, width, length):
+        """The armband's triangles in bind space, its width and length scaled about its own middle and the arm's line."""
         m = pose[self.UPARM]
         band = np.concatenate([s.pos[s.tris] for s in self.part(self.actor, self.UPARM) if s.flags & REFLECT]).astype(float)
         band = self.size * band @ m[:3, :3] + m[3, :3]
-        way = weld.unit(pose[self.UPARM + 1][3, :3] - m[3, :3])
-        mid = band.reshape(-1, 3).mean(0)
+        mid, way = band.reshape(-1, 3).mean(0), weld.unit(pose[self.UPARM + 1][3, :3] - m[3, :3])
         along = ((band - mid) @ way)[..., None] * way
-        band = mid + 1.25 * along + 0.94 * (band - mid - along)
+        return mid + length * along + width * (band - mid - along)
+
+    def extra_fields(self, grid, pose):
+        """The arm under the armband, which the original leaves out."""
+        band = self.armband(pose, 0.84, 1.25)
         return [(self.UPARM, *weld.shell_distance(grid, band, band, 3.0, 0.4))]
 
+    def sculpt(self, grid, field, pose):
+        """... and nowhere under the band is it wider than that, so that no skin comes through the metal."""
+        band = self.armband(pose, 0.84, 1.6)
+        at, d = weld.shell_distance(grid, band, band, 5.0, 0.4)
+        way = weld.unit(pose[self.UPARM + 1][3, :3] - pose[self.UPARM][3, :3])
+        t = self.armband(pose, 1, 0.92).reshape(-1, 3) @ way
+        q = grid.points(*[np.array([getattr(x, e) for x in at]) for e in ('start', 'stop')])
+        under = (np.abs(q @ way - (t.min() + t.max()) / 2) < np.ptp(t) / 2) & (np.linalg.norm(q - self.armband(pose, 1, 1).reshape(-1, 3).mean(0), axis=1) < 0.75 * np.ptp(self.armband(pose, 1, 1).reshape(-1, 3), 0).max())
+        d = np.where(under.reshape(d.shape), d, -1e3)
+        field = field.copy()
+        field[at] = np.maximum(field[at], d)
+        return field
+
     def relief_mask(self, v, label, pose):
-        return np.where(np.isin(label, (22, 23)), 0.35, 1.0)
+        away = np.linalg.norm(v - self.armband(pose, 1, 1).reshape(-1, 3).mean(0), axis=1)
+        return np.where(np.isin(label, (22, 23)), 0.35, 1.0) * np.clip((away - 7) / 3, 0, 1)
 
     def density(self, v, share, label, pose):
         d = np.clip(0.25 + 1.1 * share, 0, 1)
         d[label == 23] = 0.9
         d[np.isin(label, (self.LHAND, self.RHAND))] = 0.6
         d[np.isin(label, list(self.BRAIDS))] = 0.15
+        d[(label == self.UPARM) & (np.linalg.norm(v - self.armband(pose, 1, 1).reshape(-1, 3).mean(0), axis=1) < 9.5)] = 1
         return d
 
     def grain(self, p, n, colour):
@@ -619,8 +637,8 @@ LOOKS = {
                      solids={1: [(69, {}), (71, dict(cone=True))], 2: [(None, dict(blade=1.6))], 3: [(None, dict(blade=1.6))], 4: [(None, dict(blade=1.6))]}),
     'bird': Modelled(470, levels=SMALL, spine=(0, 1, 2), solids={n: [(None, dict(blade=1.1))] for n in (3, 4, 5, 6)}),
     'fish': Modelled(474, levels=SMALL, cards=(74,), stoppers=True, spine=(1, 0, 2, 3), solids={4: [(None, dict(blade=1.0))]}),
-    # the lizard of the opening logo: his eyeballs and lids stay as they are
-    'iggy': Creature(496, spikes=True, keep=range(5, 11), apart=range(12, 18), crowd=[*range(22, 37), *range(41, 56)], head=(4, 11),
+    # the lizard of the opening logo: his eyeballs and lids stay as they are, his mouth must be welded open
+    'iggy': Creature(496, spikes=True, keep=range(5, 11), apart=range(12, 18), loose=(11,), crowd=[*range(22, 37), *range(41, 56)], head=(4, 11),
                      levels={'pc': (18000, None), 'close': (2400, None)}),
     'turok_bow': Turok(left=1), 'turok_knife': Turok(right=2), 'turok': Turok(),        # the pack finds the first that fits
     'hand_knife': Hand(664, 98), 'hand_bow': Hand(673, 93, sleeve=False), 'hand_pistol': Hand(669, 109), 'hand_shotgun': Hand(667, 114),
