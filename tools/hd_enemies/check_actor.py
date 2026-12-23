@@ -5,6 +5,7 @@ import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np
 from mathutils import Matrix
+from scipy.spatial import cKDTree
 import bl_actor as B, looks, rom_actor
 
 LIMITS = {'pc': (10000, 20000), 'close': (0, 1300), 'mid': (0, 680)}
@@ -140,12 +141,26 @@ def checks(model, actor, look):
             now = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1)
             worst = min(worst, float(now.sum() / area.sum()))
     r['least_area_kept'] = round(worst, 3)
+    built = json.load(open(f'{model.dir}/report.json'))
+    r['pieces'], r['dropped'] = built['pieces'], built.get('dropped', 0)
+    # nothing of the original may be missing: every node's own surface has new surface near it, in the bind pose
+    pose, far = look.bind(actor), 0.0
+    p = model.posed(pose)[0]
+    p = np.concatenate([p, p[f].mean(1)])
+    size = float(np.linalg.norm(np.ptp(p, 0)))
+    for n in range(len(actor.nodes)):
+        q = [s.pos[s.tris].mean(1) for s in look.part(actor, n) if look.is_body(n, s)]
+        if q:
+            q = np.concatenate(q) @ pose[n][:3, :3] + pose[n][3, :3]
+            d = np.sqrt(((q[:, None] - p[None]) ** 2).sum(2).min(1)) if len(p) < 4000 else cKDTree(p).query(q)[0]
+            far = max(far, float(np.median(d)) / size)
+    r['farthest_part'] = round(far, 3)
     lo, hi = LIMITS[model.level]
     if look.levels['close'][0] > 1300:                           # a boss's budget
         hi = 2 * hi if model.level != 'pc' else hi
     lo = min(lo, look.levels[model.level][0] * 0.9)              # a small animal needs fewer
     fail = [k for k, bad in dict(triangles=not lo <= r['triangles'] <= hi, two_weights=r['two_weights'] < 0.25, open_edges=r['open_edges'] > 0,
-                                 flipped=r['flipped'] > 0.015, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8).items() if bad]
+                                 flipped=r['flipped'] > 0.015, dropped=r['dropped'] > 0.01, missing_part=far > 0.04, unweighted=r['unweighted'] > 0, least_area_kept=worst < 0.8).items() if bad]
     r['fail'] = fail
     return r
 

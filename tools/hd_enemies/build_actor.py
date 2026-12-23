@@ -201,9 +201,9 @@ def main():
     field = look.sculpt(grid, field, pose)
     hv, hf = weld.extract(grid, field)
     whole = len(hf)
-    hv, hf, pieces = weld.largest_piece(hv, hf)
+    hv, hf, pieces, left = weld.solid_pieces(hv, hf)
     hn = gradient_normals(grid, field, hv)
-    say('surface', len(hf), 'triangles,', pieces, 'pieces before cleaning,', f'{1 - len(hf) / whole:.1%} of the surface dropped')
+    say('surface', len(hf), 'triangles,', pieces, 'pieces,', left, 'kept,', f'{1 - len(hf) / whole:.1%} of the surface dropped')
 
     # which part a point belongs to: the nearest shell (or modelled piece)
     dist = np.full((len(hv), len(actor.nodes)), 1e9)
@@ -272,7 +272,7 @@ def main():
         say(lod, len(look.skins), 'textures,', ', '.join(f'{c.mask.mean():.0%}' for c in canvas.values()), 'used')
         save(lod, lod)
     np.savez(f'{out}/bind.npz', pose=np.array(true_pose))
-    json.dump(dict(look=name, object=look.object, levels=report, pieces=pieces, dropped=round(1 - len(hf) / whole, 4)), open(f'{out}/report.json', 'w'), indent=1)
+    json.dump(dict(look=name, object=look.object, levels=report, pieces=left, dropped=round(1 - len(hf) / whole, 4)), open(f'{out}/report.json', 'w'), indent=1)
     say('done')
 
 

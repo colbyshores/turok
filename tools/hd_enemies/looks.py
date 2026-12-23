@@ -3,7 +3,7 @@ import math
 import numpy as np
 import human as H
 import weld
-from rom_actor import INTERSECT, MASK, NO_TEXTURE, REFLECT, SELF_ILLUM, SHADE_ALPHA, TRANSPARENT, TWO_SIDED, quat_matrix
+from rom_actor import FLAT, INTERSECT, MASK, NO_TEXTURE, REFLECT, SELF_ILLUM, SHADE_ALPHA, TRANSPARENT, TWO_SIDED, quat_matrix
 
 
 def turn(axis, deg):
@@ -292,6 +292,8 @@ class Creature(Look):
         return actor.part(node, self.model)
 
     def is_body(self, node, s):
+        if s.texset == NO_TEXTURE and s.flags & FLAT:                                    # bare machined faces: a weapon's
+            return False
         if node in self.keep or s.texset in self.gear or s.flags & self.KEEP or not len(s.tris):
             return False
         return not (s.flags & TWO_SIDED and self.flat(s))
@@ -355,7 +357,7 @@ LOOKS = {
     'leaper': Creature(478, 0, (0, 1, 2, 3)),
     'raptor': Creature(487, 0, (1,)),
     'raptor_mech': Creature(487, 1, (0,)),
-    'alien': Creature(465, 0, (0, 1, 2), gear=(794, NO_TEXTURE)),
+    'alien': Creature(465, 0, (0, 1, 2), gear=(794,)),
     'hulk': Creature(475, 0, (0,)),
     'hulk_armed': Creature(475, 1, (1,), gear=(59, 60, 1024)),
     'beetle': Creature(468),

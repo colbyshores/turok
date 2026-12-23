@@ -178,16 +178,18 @@ def extract(grid, field):
     return v, f
 
 
-def largest_piece(v, f):
-    """Drop everything not connected to the biggest piece; returns the mesh and how many pieces there were."""
+def solid_pieces(v, f, least=0.004):
+    """Drop crumbs: pieces with less than `least` of the triangles. A larger loose piece is part of the actor and stays (a check
+    names it). Returns the mesh, how many pieces there were and how many are left."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     n = len(v)
     e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
     k, lab = connected_components(coo_matrix((np.ones(len(e)), e.T), (n, n)), directed=False)
-    keep = lab == np.bincount(lab).argmax()
+    big = np.bincount(lab[f[:, 0]], minlength=k) >= least * len(f)
+    keep = big[lab]
     m = np.cumsum(keep) - 1
-    return v[keep], m[f[keep[f[:, 0]]]], k
+    return v[keep], m[f[keep[f[:, 0]]]], k, int(big.sum())
 
 
 # ---- weights ----
