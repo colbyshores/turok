@@ -189,4 +189,4 @@ the packs and sheets of the enemy set in `run-data/hd-enemies/` are as they were
 - MOUTHS: the T-Rex, the leaper, both dimetrodons and the triceratops of the enemy set could not open theirs: welded with the jaw
   shut, the lips grew together, and the mouth stretched instead of opening. Found when the T-Rex ate Turok in a capture; the pose sheets
   are too small to show it and no check does. `loose` names the jaw, so the weld takes a pose with the mouth open. Look at a
-  creature's head at its widest bite, close up, before calling it done.
+  creature's head at its widest bite, close up, before calling it done. The T-Rex also names the head, which had grown to its neck.

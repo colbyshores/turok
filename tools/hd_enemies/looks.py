@@ -647,7 +647,7 @@ LOOKS = {
     'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
                            regions={12: 1, 16: 1, 13: 2, 17: 2, 1: 3, 5: 3, 11: 4}),
     'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
-    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, loose=(5,), crowd=[*range(9, 16), *range(19, 26), *range(35, 44), *range(48, 57)], regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
+    'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, loose=(4, 5), crowd=[*range(9, 16), *range(19, 26), *range(35, 44), *range(48, 57)], regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
                      + [(n, 2) for n in (9, 10, 11, 12, 13, 19, 20, 21, 22, 23)] + [(8, 3), (18, 3)] + [(n, 4) for n in (6, 7, 16, 17)])),
     'mantis': Creature(480, boss=True, levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1350, 'close')}),
 }

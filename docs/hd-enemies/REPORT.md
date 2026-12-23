@@ -35,6 +35,9 @@ Triangles and draws include the original sections that stay on the actor.
   other seven do not.
 - **Deer and monkey** were made again: the welded ones were poor next to the rest.
 
+- **Mouths**: five models of the enemy set (T-Rex, leaper, both dimetrodons, triceratops) had their lips welded together, so an open mouth was
+  a stretched skin. They were rebuilt with the mouth open and bite now (`captures/heads_original_above_new.png`).
+
 Left original: the half of Turok the T-Rex chews on (its parts vanish one at a time), the stone beast of level 49 (a statue), and the
 machines (robot, bunker turret, humvee: rigid, and a smoother version would gain nothing you see).
 
@@ -42,7 +45,7 @@ machines (robot, bunker turret, humvee: rigid, and a smoother version would gain
 - `check_actor.py`: every model passes. The hands have their own check in `build_hand.py` (open edges in place, nothing flipped).
 - Game state (`TUROK_STATEHASH`, which includes the cart cache's order): identical with the models on and off in 59 runs of 500 frames
   with scripted fighting and walking over 53 warps, in every cinematic (death, fall, water death, resurrection, key, victory with
-  the knife, the escape at the end, the title with the bow, the opening logo) and with all seven weapons. `new models` off:
+  the knife, the escape at the end, the T-Rex eating him, the title with the bow, the opening logo) and with all seven weapons. `new models` off:
   the frames of `tools/dettick_ab.sh` are byte-identical to the base at 10 warps, and those of the automatic shotgun too.
 - The option flipped every 7 frames through three cinematics, 2,200 frames each: no crash, same game state.
 - Found and fixed on the way: after a level load the skinned draw asked for textures in another order than the engine, and that order is
@@ -68,7 +71,8 @@ no hang, no failed allocation, lowest free linear heap **14.9 MB** (the floor is
 ## Not tested
 - The New 3DS (off limits for me). A whole playthrough. The option in the menu on the 3DS itself (the same code was switched on PC).
 - The bird, the deer, the monkey, the boar and the fish by eye on the 3DS: seen in the game on PC only.
-- Turok being eaten by the T-Rex: by design the original takes over the moment his parts vanish; I did not run that scene.
+- The final pack for more than single short runs on the console: the soak ran with the pack from just before the bird, the monkey and
+  the five rebuilt mouths.
 
 # The enemies and bosses: report
 Branch `hd-enemies`, base `61c77cc5`. New, continuous skinned models for the enemies and bosses, off by default, behind a menu
