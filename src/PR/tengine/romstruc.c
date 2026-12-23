@@ -3757,7 +3757,7 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		if (!isPlayer)
 		{	/* fx_shadows 2: where the sun shines on him, or a flame does, his shadow takes his shape and this one fades */
 			CROMRegionSet	*pSet = pThis->ah.ih.m_pCurrentRegion ? CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ah.ih.m_pCurrentRegion) : NULL;
-			const int		nShaped = turok_fx_shadow_begin(pThis, &vTranslate.x, pSet && (pSet->m_dwFlags & REGFLAG_SUN));	/* 0..256 */
+			const int		nShaped = turok_fx_shadow_begin(pThis, &vTranslate.x, pSet && (pSet->m_dwFlags & REGFLAG_SUN), pThis->m_AI.m_Health <= 0);	/* 0..256 */
 
 			shadowTransparency = (BYTE) ((shadowTransparency * (256 - nShaped)) >> 8);
 		}

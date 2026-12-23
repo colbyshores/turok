@@ -310,6 +310,7 @@ int tgfx_skin_actor_begin(const float mn[3], const float mx[3])
     if (!tgfx_skin_box_visible(mn, mx)) return 0;
     s_skin_actor = 1;
     memcpy(s_skin_box[0], mn, sizeof s_skin_box[0]); memcpy(s_skin_box[1], mx, sizeof s_skin_box[1]);
+    memcpy(s_skin_mv, s_nmtx_stack[s_nmtx_depth], sizeof s_skin_mv);
     return 1;
 }
 

@@ -767,9 +767,9 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
 // ---------------------------------------------------------------------------
 // The shaped shadows' outlines (turok_fx.h seam 10)
 // ---------------------------------------------------------------------------
-// Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a 64x64 image, once a
+// Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a small image, once a
 // frame before the eyes. The ranges lie back to back in the stream (09_fxshadow.inc), so the eyes step over them as one.
-#define SIL_SIZE 64
+#define SIL_SIZE 128
 static C3D_Tex sSilTex[TURFX_SIL_MAX];
 static C3D_RenderTarget *sSilTarget[TURFX_SIL_MAX];
 static int8_t sSilState[TURFX_SIL_MAX];               // 0 = not made yet, 1 = ready, -1 = the allocation failed
@@ -812,7 +812,7 @@ static __attribute__((noinline)) void drawOutlines(void) {
         bindCompatProgram();
         tgfx_c3d_texbind_invalidate();
         C3D_SetViewport(0, 0, SIL_SIZE, SIL_SIZE);
-        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+        C3D_SetScissor(GPU_SCISSOR_NORMAL, 1, 1, SIL_SIZE - 1, SIL_SIZE - 1);   // the rim stays empty: the image clamps, and a texel there would run on for ever
         for (int i = sSilFrom[k]; i < sSilTo[k]; i++)
             if (sCmds[i].natIdx && !sCmds[i].bottom) replayNative(&sCmds[i], &tf);
         sSilDrawn |= 1u << k;

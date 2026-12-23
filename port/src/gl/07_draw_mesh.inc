@@ -346,6 +346,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         /* Own the clip rect: apply the stored viewport and scissor for this draw. */
         gl_world_viewport();
         if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on && !s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
+        else if (s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(1, 1, 126, 126); }   /* the outline's rim stays empty (it clamps) */
         else glDisable(GL_SCISSOR_TEST);
         /* Back-face culling: the mesh builder publishes TGFX_MF_CULL_BACK from the section's
          * MATERIAL_TWO_SIDED bit. The RDP culls per `geometry_mode & G_CULL_BOTH`, testing in NDC
