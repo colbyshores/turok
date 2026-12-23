@@ -85,8 +85,8 @@ static float fxs_light(const float foot[3], int sun, uint8_t keep, uint8_t *src,
 
 /* romstruc.c, before enemy `who` is drawn: `foot` where he stands, `sun` = the sun shines there. Returns how much of his
  * shadow is shaped, 0..256; the game fades its round one by it. `dead`: the shaped shadow goes, and the round one that it
- * had replaced does not come back. */
-int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dead)
+ * had replaced does not come back. `shown`: how much of him is there, 0..1; his shadow is as faint as he is. */
+int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dead, float shown)
 {
     const float *e;
     float dx, dy, dz, d, k, lk, dir[3] = { 0.0f, 1.0f, 0.0f };
@@ -129,7 +129,8 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
     if (!dead) h->was = h->k;
     d = k * h->k;
     k *= dead ? h->was : h->k;                   /* what the round one gives up */
-    if (!TURFX_LT(0.02f, d)) return dead ? turok_fx_f2i(256.0f * k) : 0;
+    d *= shown;
+    if (!TURFX_LT(0.02f, d)) return dead || TURFX_LT(shown, 1.0f) ? turok_fx_f2i(256.0f * k) : 0;
     a->k = d; a->n = 0; a->held = (int) (h - s_fxs_held);
     {   const float *L = h->dir;
         const float q = 1.0f / sqrtf(L[0] * L[0] + L[2] * L[2] + 1.0e-6f);

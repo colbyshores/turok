@@ -56,7 +56,7 @@ static int frame(const float at[3], int sun) {     /* a man of two parts at `at`
   memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB; a = w; a.key.flags = TGFX_MF_LIGHTING;
   nparts = nshade = 0;
   if (s_fxs_nzone) { turok_fx_shadow_collect(1, &w, mp, I); turok_fx_shadow_collect(2, &w, mp, I); }
-  k = turok_fx_shadow_begin(who, at, sun, 0);
+  k = turok_fx_shadow_begin(who, at, sun, 0, 1.0f);
   memcpy(mv, I, sizeof mv); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2];
   if (s_fxs_cur >= 0) for (i = 3; i < 5; i++) turok_fx_shadow_collect(i, &a, mp, mv);
   turok_fx_shadow_end(); turok_fx_stage_shadows(); return k; }
@@ -85,26 +85,26 @@ int main(void) {
     ok(strip[0] == 0 && strip[2 * 4] == 255 && strip[20 * 4] == 255 && strip[63 * 4] == 0 && strip[48 * 4] < 140, "the strip: nothing before him, full behind, fading out at its length");
     ok(d->sil == 1 && d->bit == FXS_BIT, "the outline image, the shadows' stencil bit"); }
   done();
-  for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, p, 1, 0); turok_fx_shadow_end(); } done();
-  { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, a, 1, 0), kz = turok_fx_shadow_begin(z, z, 1, 0); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
+  for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, p, 1, 0, 1.0f); turok_fx_shadow_end(); } done();
+  { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, a, 1, 0, 1.0f), kz = turok_fx_shadow_begin(z, z, 1, 0, 1.0f); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }
   done(); done(); done(); done(); done();
   /* a dinosaur stretched out on the ground, turned a little every frame: the outline stays off the image's rim (it clamps: a
    * texel there is a slab across the ground), its scale changes in steps, and the shadow begins under him */
   { static const float lng[2][3] = { { -150, 0, -12 }, { 150, 25, 12 } }; TGfxMaterial b; float mv[16]; int n, changes = 0, rim = 0; float was = 0; const float p[3] = { 100, 0, 0 };
     memset(&b, 0, sizeof b); b.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; b.key.combine = TGFX_CC_TRILERP_MODULATERGB; b.key.flags = TGFX_MF_LIGHTING; memcpy(bmn[5], lng[0], 12); memcpy(bmx[5], lng[1], 12); s_fxl_nlight = 0; who = "dino";
     for (n = 0; n < 60; n++) { const float t = n * .1f; int k2; nparts = 0; memcpy(mv, I, 64); mv[0] = mv[10] = cosf(t); mv[2] = -sinf(t); mv[8] = sinf(t); mv[12] = p[0];
-      turok_fx_shadow_begin(who, p, 1, 0); turok_fx_shadow_collect(5, &b, mv, mv); turok_fx_shadow_end(); turok_fx_stage_shadows();
+      turok_fx_shadow_begin(who, p, 1, 0, 1.0f); turok_fx_shadow_collect(5, &b, mv, mv); turok_fx_shadow_end(); turok_fx_stage_shadows();
       for (k2 = 0; k2 < 8; k2++) { const float *m = part_mp[0], q[3] = { k2 & 1 ? 150 : -150, k2 & 2 ? 25 : 0, k2 & 4 ? 12 : -12 }; const float x = q[0] * m[0] + q[1] * m[4] + q[2] * m[8] + m[12], y = q[0] * m[1] + q[1] * m[5] + q[2] * m[9] + m[13]; if (fabsf(x) > 1 - 2 / 128.f || fabsf(y) > 1 - 2 / 128.f) rim++; }
       done(); }
     ok(!rim, "a long body at every angle keeps off the image's rim");
-    for (n = 0; n < 60; n++) { float e; bmx[5][1] = 25 + 2 * sinf(n * .4f); nparts = 0; turok_fx_shadow_begin(who, p, 1, 0); memcpy(mv, I, 64); mv[12] = p[0]; turok_fx_shadow_collect(5, &b, mv, mv); turok_fx_shadow_end(); turok_fx_stage_shadows(); e = part_mp[0][0]; if (n && e != was) changes++; was = e; done(); }
+    for (n = 0; n < 60; n++) { float e; bmx[5][1] = 25 + 2 * sinf(n * .4f); nparts = 0; turok_fx_shadow_begin(who, p, 1, 0, 1.0f); memcpy(mv, I, 64); mv[12] = p[0]; turok_fx_shadow_collect(5, &b, mv, mv); turok_fx_shadow_end(); turok_fx_stage_shadows(); e = part_mp[0][0]; if (n && e != was) changes++; was = e; done(); }
     ok(changes <= 4, "a breathing body does not rescale its shadow every frame"); }
   done(); done(); done(); done(); done();
   /* he dies: his shaped shadow goes while he falls and the round one does not take its place; one who had the round one keeps it */
-  { const float p[3] = { 100, 0, 0 }; int n, kk, last = 256, jump = 0; who = "e"; for (n = 0; n < 3; n++) { turok_fx_shadow_begin(who, p, 1, 0); turok_fx_shadow_end(); done(); }
-    for (n = 0; n < 40; n++) { int now; kk = turok_fx_shadow_begin(who, p, 1, 1); now = s_fxs_cur >= 0 ? (int) (256 * s_fxs[0].k) : 0; turok_fx_shadow_end(); if (last - now > 20 || now > last || kk < 250) jump = 1; last = now; done(); }
+  { const float p[3] = { 100, 0, 0 }; int n, kk, last = 256, jump = 0; who = "e"; for (n = 0; n < 3; n++) { turok_fx_shadow_begin(who, p, 1, 0, 1.0f); turok_fx_shadow_end(); done(); }
+    for (n = 0; n < 40; n++) { int now; kk = turok_fx_shadow_begin(who, p, 1, 1, 1.0f); now = s_fxs_cur >= 0 ? (int) (256 * s_fxs[0].k) : 0; turok_fx_shadow_end(); if (last - now > 20 || now > last || kk < 250) jump = 1; last = now; done(); }
     ok(!jump && last == 0, "a dying enemy: the shaped shadow fades out, and no round one comes back");
-    who = "f"; for (n = 0; n < 3; n++) { turok_fx_shadow_begin(who, p, 0, 0); done(); } ok(turok_fx_shadow_begin(who, p, 1, 1) == 0 && s_fxs_cur < 0, "one who died with the round shadow keeps it"); turok_fx_shadow_end(); }
+    who = "f"; for (n = 0; n < 3; n++) { turok_fx_shadow_begin(who, p, 0, 0, 1.0f); done(); } ok(turok_fx_shadow_begin(who, p, 1, 1, 1.0f) == 0 && s_fxs_cur < 0, "one who died with the round shadow keeps it"); turok_fx_shadow_end(); }
   done(); done(); done(); done(); done();
   /* a change of light: he leaves the sun beside a torch */
   { FxlLight *L = &s_fxl_light[0]; const float p[3] = { 0, 0, 0 }; float last[3]; int n, swung = 0, dip = 256; s_fxl_nlight = 1; L->pos[0] = 150; L->pos[1] = 120; L->pos[2] = 0; L->reach = 400; L->col[0] = 1; L->flame = 3; who = "b";

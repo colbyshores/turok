@@ -3666,6 +3666,18 @@ void CGameObjectInstance__SendAllDoorEvents(CGameObjectInstance *pThis, CIndexed
 	}
 }
 
+#ifdef PLATFORM_PORT
+/* How much of a teleporting enemy is there, 0..1: nothing while the first beams play, then steadily up until the
+ * game's appearance and the white glow after it are over. Presentation only; the game's timers are as they were. */
+static float CGameObjectInstance__TeleportShown(CGameObjectInstance *pThis)
+{
+	float	left = pThis->m_AI.m_cRegenerateAppearance;
+
+	left += (left > 0.0f) ? APPEARANCEWHITE_LENGTH : pThis->m_AI.m_cRegenerateAppearanceWhite;
+	return max(0.0f, 1.0f - left*(1.0f/(APPEARANCE_LENGTH*7/8 + APPEARANCEWHITE_LENGTH)));
+}
+#endif
+
 void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CVector3 *pvOffset)
 {
 	CMtxF			mfRotate ;
@@ -3732,6 +3744,11 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		CMtxF__ToMtx(mfRotate, *pmShadow);
 
 		// calc shadow transparency value
+#ifdef PLATFORM_PORT
+		if (pThis->m_AI.m_cRegenerateAppearance || pThis->m_AI.m_cRegenerateAppearanceWhite)
+			shadowTransparency = (BYTE) max(0, min(255, CGameObjectInstance__TeleportShown(pThis)*(200 - height*(12.5f/SCALING_FACTOR))));
+		else
+#endif
 		if (pThis->m_AI.m_cRegenerateAppearance)
 			shadowTransparency = (BYTE) max(0, min(255, (1 - pThis->m_AI.m_cRegenerateAppearance/APPEARANCE_LENGTH)*(200 - height*(isPlayer ? (9/SCALING_FACTOR) : (12.5f/SCALING_FACTOR)))));
 		else
@@ -3757,7 +3774,7 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		if (!isPlayer)
 		{	/* fx_shadows 2: where the sun shines on him, or a flame does, his shadow takes his shape and this one fades */
 			CROMRegionSet	*pSet = pThis->ah.ih.m_pCurrentRegion ? CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ah.ih.m_pCurrentRegion) : NULL;
-			const int		nShaped = turok_fx_shadow_begin(pThis, &vTranslate.x, pSet && (pSet->m_dwFlags & REGFLAG_SUN), pThis->m_AI.m_Health <= 0);	/* 0..256 */
+			const int		nShaped = turok_fx_shadow_begin(pThis, &vTranslate.x, pSet && (pSet->m_dwFlags & REGFLAG_SUN), pThis->m_AI.m_Health <= 0, CGameObjectInstance__TeleportShown(pThis));	/* 0..256 */
 
 			shadowTransparency = (BYTE) ((shadowTransparency * (256 - nShaped)) >> 8);
 		}
@@ -5367,6 +5384,20 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 		// freeze the enemy
 		frame_increment = 0.0f;
 	}
+#ifdef PLATFORM_PORT
+	// teleporting in: his opacity climbs through the whole effect, under the game's white glow
+	else if (pThis->m_AI.m_cRegenerateAppearance || pThis->m_AI.m_cRegenerateAppearanceWhite)
+	{
+		const float	shown = CGameObjectInstance__TeleportShown(pThis);
+
+		fx_mode = (shown > 0.0f) ? FXMODE_TOCOLORANDTRANSPARENT : FXMODE_TOTRANSPARENT;
+		fx_color[0] = fx_color[1] = fx_color[2] = 240;
+		fx_color[3] = pThis->m_AI.m_cRegenerateAppearance ? 255.0f : pThis->m_AI.m_cRegenerateAppearanceWhite*(255.0f/APPEARANCEWHITE_LENGTH);
+		if (shown <= 0.0f)
+			fx_color[3] = 0;		// not here yet: not drawn
+		fx_color[4] = 255.0f*shown;
+	}
+#endif
 	// regeneration appearance ?
 	else if (pThis->m_AI.m_cRegenerateAppearance)
 	{
