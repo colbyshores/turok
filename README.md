@@ -17,11 +17,22 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 
 (Headless 640x480 captures from the PC build with the original textures and no effects; these are the parity goldens in `docs/gbi-free/golden/`.)
 
-| HD textures, mirror water | HD textures, sun shafts |
-|---|---|
-| ![HD textures and mirror water](docs/screenshots/hd-water.jpg) | ![HD textures and sun shafts](docs/screenshots/hd-sun.jpg) |
+The original look above, 2.3.0 with everything on below, from the same spots:
 
-(PC build at 1280x720 with the HD textures (the iDDQD pack), the new models and the effects on. All of it is optional.)
+| Mirror water | New models, ground detail, draw distance |
+|---|---|
+| ![Water, before and after](docs/screenshots/compare-water.jpg) | ![A soldier, before and after](docs/screenshots/compare-soldier.jpg) |
+
+| Lava and HD textures | Torches |
+|---|---|
+| ![Lava, before and after](docs/screenshots/compare-lava.jpg) | ![Torches, before and after](docs/screenshots/compare-torches.jpg) |
+
+| Sun shafts | A raptor and a dimetrodon |
+|---|---|
+| ![Sun shafts, before and after](docs/screenshots/compare-sun.jpg) | ![A raptor and a dimetrodon](docs/screenshots/raptor.jpg) |
+
+(PC build, with the HD textures (the iDDQD pack), the new models and the effects on. The 3DS has the same effects with smaller
+textures and simpler models. All of it is optional.)
 
 ## Contents
 
