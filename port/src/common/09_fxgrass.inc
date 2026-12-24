@@ -542,9 +542,18 @@ static unsigned s_fxg_cand_drop;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
 static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);
 #endif
-/* The flames' light (09_fxlight.inc): the floor of a ground piece that grows grass (its object space), else TGFX_NULL. */
-static TGfxMesh turok_fx_grass_floor(TGfxMesh m)
+/* The floor triangles are found in the piece's own space, and the levels also stand such pieces on their side: the jungle's
+ * earth panels between two logs are ground slabs. Lifted along world up, a standing slab's shells stay in its own plane and
+ * fight with it in upright stripes (owner report 2026-12-23). So a piece has a floor only as it is placed: its up axis within
+ * 45 degrees of the world's. mv: object -> world, columns first. */
+static int fxg_lies(const float *mv)
 {
+    return TURFX_LT(0.0f, mv[5]) && TURFX_LE(FXG_UP_COS2 * (mv[4] * mv[4] + mv[5] * mv[5] + mv[6] * mv[6]), mv[5] * mv[5]);
+}
+/* The flames' light (09_fxlight.inc): the floor of a ground piece that grows grass (its object space), else TGFX_NULL. */
+static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv)
+{
+    if (!fxg_lies(mv)) return TGFX_NULL;
     const FxgMesh *e = s_fxg_map ? fxg_slot(m, 0) : NULL;
     return e && e->grass != TGFX_NULL && tgfx_mesh_hash(m) == e->ghash && tgfx_mesh_hash(e->grass) == e->grhash ? e->grass : TGFX_NULL;
 }
@@ -561,7 +570,7 @@ static __attribute__((noinline)) void turok_fx_grass_collect(TGfxMesh m, const T
     if (!s_fxg_map || !mat || mat->tex == TGFX_NULL) return;
     if (mat->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN | TGFX_MF_WATER)) return;
     e = fxg_slot(m, 0);
-    if (!e || e->grass == TGFX_NULL) return;
+    if (!e || e->grass == TGFX_NULL || !fxg_lies(mv)) return;
     for (t = 0; t < s_fxg_ntex && s_fxg_tex[t] != mat->tex; t++) {}
     if (t == s_fxg_ntex || s_fxg_tex_id[t] != e->id) return;
     if (tgfx_mesh_hash(m) != e->ghash || tgfx_mesh_hash(e->grass) != e->grhash) return;

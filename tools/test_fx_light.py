@@ -33,7 +33,7 @@ static uint8_t tex[2][32 * 32 * 4]; static int ntex;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; memcpy(tex[ntex], t, (size_t) w * h * 4); return ++ntex; }
 static float bmn[3] = { -50, -20, -30 }, bmx[3] = { 70, 40, 90 };
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { (void) m; *a = bmn; *b = bmx; return 8; }
-static TGfxMesh s_floor; static TGfxMesh turok_fx_grass_floor(TGfxMesh m) { (void) m; return s_floor; }
+static TGfxMesh s_floor; static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return s_floor; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static TGfxMaterial lastm; static int staged;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st; (void) mp; lastm = *mat; return (uint32_t) ++staged; }

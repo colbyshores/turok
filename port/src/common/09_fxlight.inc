@@ -107,7 +107,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
             ext[i] += 0.5f * (mx[k] - mn[k]) * __builtin_fabsf(mv[4 * k + i]);
         }
     }
-    floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(m) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
+    floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
     for (l = 0; l < s_fxl_nlight; l++) {
         const FxlLight *L = &s_fxl_light[l];
         const float ir = 0.5f / L->reach;

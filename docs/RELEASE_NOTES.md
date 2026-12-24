@@ -53,7 +53,7 @@ Updates
 
 Fixed since the effects were first tried out
 - After a respawn an object could be drawn in another's place: giant flat health pickups, missing walls.
-- Walls no longer show stripes where the original levels have two of them in the same place.
+- With ground detail on, walls made of tipped ground pieces no longer show upright stripes.
 - An enemy's shadow no longer shows through the wall between him and you.
 - The mirrored water could show blocks of sky that jumped around on a pool.
 - Less memory is used when a level starts on the Old 3DS.

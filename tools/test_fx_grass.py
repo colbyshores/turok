@@ -343,6 +343,15 @@ int main(void) {
     ok(s_fxg_ncand == 1, "a grass-textured staged section is a candidate");
     { TGfxMaterial m2 = m; m2.tex = 51; turok_fx_grass_collect(5, &m2, mp, mv, 0);
       ok(s_fxg_ncand == 1, "the same mesh drawn with a non-grass texture is not"); }
+    /* the piece as it is placed: a slab on its side or its back has no floor, for the grass, the flames' light and the shadows */
+    { static const float up[6][3] = { {1,0,0}, {0,0,-1}, {0,-1,0}, {.8f,.6f,0}, {0,.8f,.6f}, {0,.35f,0} }; int bad = 0, u;
+      for (u = 0; u < 6; u++) {
+        float t[16]; const int lies = u > 3, was = s_fxg_ncand;
+        memcpy(t, mv, sizeof t); memcpy(t + 4, up[u], sizeof up[u]);
+        turok_fx_grass_collect(5, &m, mp, t, 0);
+        bad += (s_fxg_ncand - was != lies) + ((turok_fx_grass_floor(5, t) != TGFX_NULL) != lies);
+        s_fxg_ncand = was; }
+      ok(!bad, "only a piece that lies within 45 degrees of flat has a floor"); }
     g_turok_fx.eye[0] = -480.0f; g_turok_fx.eye[1] = 60.0f; g_turok_fx.eye[2] = -480.0f;
     turok_fx_stage_grass();
     ok(s_staged == 1 && s_fxg_ndraw == 1, "one record for the section, whatever its shells");

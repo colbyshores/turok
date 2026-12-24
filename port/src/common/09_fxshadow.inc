@@ -221,7 +221,7 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
         }
         if (TURFX_LT(d2, s_fxs_zone[z].r * s_fxs_zone[z].r)) {
             FxsPiece *p = &s_fxs_piece[s_fxs_npiece++];
-            const TGfxMesh fl = g_cfg_fx_grass ? turok_fx_grass_floor(m) : TGFX_NULL;
+            const TGfxMesh fl = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;
             p->mesh = fl != TGFX_NULL ? fl : m; p->grass = fl != TGFX_NULL;
             p->cull = mat->key.flags & TGFX_MF_CULL_BACK;
             memcpy(p->mv, mv, sizeof p->mv); memcpy(p->mp, mp, sizeof p->mp);
