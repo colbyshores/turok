@@ -3,7 +3,8 @@
 #
 # Runs BIN (a GFX=egl host build) once per warp x kind x timing x seed with TUROK_DEATHTEST
 # (src/PR/tengine/deathtest_diag.inc): each run kills the player 3 times at seeded moments with 0, 1 and 2
-# lives left and requires him back alive after the resurrect or the game-over restart. Kind 0 kills him
+# lives left and requires him back alive after the resurrect, or, on the last life, GAME OVER and then the
+# opening screen (NOTITLE). Kind 0 kills him
 # on the ground, kind 1 in the air (a jump or a knock-back). The warps are two levels and the mantis and
 # T-rex arenas (their boss-kills-Turok cinematics). Timing 2 and 3 are tick divisors, so every run has
 # render-only frames (FPS > TICK, the frames that hid earlier respawn bugs); 2j adds seeded uneven steps
@@ -13,7 +14,7 @@
 # and he must not rise during it (REPLAY: put back above the camera, he falls past it a second time). Every
 # run also fails on a death or resurrect cinematic that starts twice in one death (TWICE) or a death
 # cinematic that starts with no kill (REFIRE).
-# Exit 0 = every run PASS; 1 = a run printed STUCK, TWICE, REFIRE, REPLAY or did not finish.
+# Exit 0 = every run PASS; 1 = a run printed STUCK, NOTITLE, TWICE, REFIRE, REPLAY or did not finish.
 #
 #   tools/deathtest_sweep.sh /tmp/new/turok
 #   WARPS="2000" TIMINGS="2j" SEEDS="1 2 3 4" JOBS=4 OUT=/tmp/dts tools/deathtest_sweep.sh BIN
@@ -25,7 +26,7 @@
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-[ $# -eq 1 ] || { sed -n 2,24p "$0"; exit 2; }
+[ $# -eq 1 ] || { sed -n 2,25p "$0"; exit 2; }
 BIN="$1"
 [ -x "$BIN" ] || { echo "deathtest: $BIN is not executable" >&2; exit 2; }
 WARPS="${WARPS-1000 2000 4999 8997}"; KINDS="${KINDS:-0 1}"; FALLWARPS="${FALLWARPS-1000 4000 7000 8000}"; TIMINGS="${TIMINGS:-2 3 2j}"; SEEDS="${SEEDS:-1 2}"
@@ -42,8 +43,8 @@ one() {   # warp kind timing seed
 		TUROK_PAK="$OUT/$tag.pak" TUROK_MAX_FRAMES=40000 TUROK_DEATHTEST="$4,$2,3,$jit" \
 		timeout 300 "$BIN" 2>&1 >/dev/null | grep '^\[deathtest\]' > "$OUT/$tag.log"
 	if grep -q '^\[deathtest\] PASS' "$OUT/$tag.log"; then res=PASS
-	elif grep -qE '^\[deathtest\] (STUCK|TWICE|REFIRE|REPLAY|WRONGCINE|NOFALL) ' "$OUT/$tag.log"; then
-		res="$(grep -m1 -E '^\[deathtest\] (STUCK|TWICE|REFIRE|REPLAY|WRONGCINE|NOFALL) ' "$OUT/$tag.log" | cut -c13-)"
+	elif grep -qE '^\[deathtest\] (STUCK|NOTITLE|TWICE|REFIRE|REPLAY|WRONGCINE|NOFALL) ' "$OUT/$tag.log"; then
+		res="$(grep -m1 -E '^\[deathtest\] (STUCK|NOTITLE|TWICE|REFIRE|REPLAY|WRONGCINE|NOFALL) ' "$OUT/$tag.log" | cut -c13-)"
 	else res="NO RESULT (see $OUT/$tag.log)"; fi
 	echo "deathtest: $tag $res"
 }

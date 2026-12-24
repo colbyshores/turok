@@ -5,7 +5,9 @@
  * life count (0, 1 and 2 in turn from a seeded start) and zeroes his health: on the ground (kind 0),
  * lifted 3*SCALING_FACTOR with an upward velocity as in a jump or a knock-back (kind 1), or either,
  * seeded (kind 2). A trial passes when the player is alive again in MODE_GAME after a level reset: the
- * next life after the resurrect cinematic, or the checkpoint restart after game over. A trial that is
+ * next life after the resurrect cinematic. With no life left it must be GAME OVER, fully faded in, then the
+ * opening (legal) screen on its own level; the test then goes back to its warp for the next trial. Anything
+ * else prints [deathtest] NOTITLE and exits 5. A trial that is
  * not back within DT_STUCK_TICKS logic ticks prints a [deathtest] STUCK line with the death state and
  * exits 3; all trials back prints [deathtest] PASS and exits 0.
  * jitter 1 sizes every logic step from a seeded 2 to 6 fields (frame_increment 0.5 to 1.5, 30 to 10 fps),
@@ -32,10 +34,12 @@ extern char *strchr(const char *, int);
 extern void _exit(int);
 extern int g_turok_logic_tick;
 
+#define DT_LEGAL_LEVEL 44     /* the cart level of LEGALSCREEN_WARP_ID */
 #define DT_STUCK_TICKS 2400   /* 80 s at the 30 Hz step; the slowest death measured takes 608 ticks */
 
 static int dt_on = -1, dt_kind, dt_trials, dt_jitter, dt_trial, dt_dead, dt_wait, dt_lives, dt_air, dt_reset;
 static unsigned dt_seed, dt_seed0, dt_jseed, dt_ticks;
+static int dt_over, dt_title, dt_home;   /* the last life: GAME OVER seen; 1 = to the opening screen, 2 = seen */
 static int dt_cam_mode = -1, dt_cam_stage, dt_deaths, dt_resurrects, dt_first_death = -1;
 static float dt_cam_time, dt_fall_y;
 
@@ -222,12 +226,36 @@ static void turok_deathtest_frame(CEngineApp *pThis)
 		dt_ticks++;
 	if (pThis->m_Mode == MODE_RESETLEVEL)
 		dt_reset = 1;
+	if (dt_lives == 0)
+	{
+		if (pThis->m_bGameOver && pThis->m_GameOverAlpha >= 255)
+			dt_over = 1;
+		if (pThis->m_Mode == MODE_RESETGAME)
+			dt_title = 1;
+		else if (dt_title == 1 && pThis->m_Mode == MODE_RESETLEVEL && !dt_home)
+		{
+			dt_home = pThis->m_WarpID + 1;           /* TUROK_WARP skips the opening screen: not here */
+			pThis->m_WarpID = LEGALSCREEN_WARP_ID;
+		}
+		else if (dt_title == 1 && pThis->m_Mode == MODE_LEGALSCREEN)
+		{
+			fprintf(stderr, "[deathtest] title trial=%d over=%d level=%d ticks=%u\n", dt_trial, dt_over,
+				pThis->m_Scene.m_nLevel, dt_ticks);
+			if (!dt_over || pThis->m_Scene.m_nLevel != DT_LEGAL_LEVEL)
+				dt_fail(pThis, "NOTITLE");
+			dt_title = 2;
+			pThis->m_WarpID = dt_home - 1;
+			CEngineApp__SetupFadeTo(pThis, MODE_RESETLEVEL);
+		}
+	}
 	p = CEngineApp__GetPlayer(pThis);
 	if (dt_reset && pThis->m_Mode == MODE_GAME && p && p->m_AI.m_Health > 0 &&
 	    pThis->m_Death == DEATH_NOT_DIEING && !CCamera__InCinemaMode(&pThis->m_Camera) &&
 	    !pThis->m_bGameOver && pThis->m_FadeStatus == FADE_NULL && !pThis->m_CinemaFlags)
 	{
 		dt_report(pThis, "back");
+		if (dt_lives == 0 && dt_title != 2)
+			dt_fail(pThis, "NOTITLE");
 		if (dt_air == 3 && dt_first_death != CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
 			dt_fail(pThis, "WRONGCINE");
 		dt_dead = 0;
@@ -267,6 +295,7 @@ static void turok_deathtest_game(CEngineApp *pThis)
 	dt_air = (dt_kind == 2) ? (int) (dt_rand() & 1) : dt_kind;
 	CTurokMovement.Lives = dt_lives;
 	dt_deaths = dt_resurrects = 0;
+	dt_over = dt_title = dt_home = 0;
 	dt_first_death = -1;
 	if (dt_air == 3)
 	{

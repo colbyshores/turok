@@ -1573,33 +1573,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 
 		pThis->m_GameOverTime -= 1*frame_increment ;
 		if (pThis->m_GameOverTime < 0)
-#ifdef PLATFORM_PORT
-		{
-			/* PORT: the stock path SetupFadeTo(MODE_RESETGAME) re-enters the boot sequence, which loads
-			 * LEGALSCREEN_WARP_ID -> MODE_LEGALSCREEN. The port FREEZES the legal screen (frontend.c
-			 * CLegalScreen__Update early-returns) and never drives the attract/title flow, so game-over
-			 * lands on a BLACK VOID instead of the title screen. A working attract/title is a separate
-			 * frontend task (un-freeze + intro frame-pacing); until then, recover gracefully: clear
-			 * game-over, restore lives, and restart at the last CHECKPOINT via the lighter MODE_RESETLEVEL
-			 * (the same path the fall-death respawn uses, which renders correctly) -> a clean "continue". */
-			extern int g_turok_death_was_fall ;
-			pThis->m_bGameOver = FALSE ;
-			pThis->m_GameOverAlpha = 0 ;
-			pThis->m_GameOverMode = 0 ;
-			pThis->m_GameOverTime = 0 ;
-			g_turok_death_was_fall = 0 ;
-			CTurokMovement.Lives = 2 ;			/* TMOVE_START_LIVES (tmove.c:149) */
-			CTMove__NewLifeSetup(&CTurokMovement) ;
-			pThis->m_WarpID = CTurokMovement.CurrentCheckpoint ;
-#if !defined(PLATFORM_3DS)
-			{ extern char *getenv(const char*); if(getenv("TUROK_MODELOG")){ extern int fprintf(void*,const char*,...); extern void *stderr;
-			    fprintf(stderr,"[GAMEOVER] all lives lost -> restart at checkpoint %d via MODE_RESETLEVEL\n", (int)CTurokMovement.CurrentCheckpoint); } }
-#endif
-			CEngineApp__SetupFadeTo(pThis, MODE_RESETLEVEL) ;
-		}
-#else
 			CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME);
-#endif
 
 		// prepare to draw
 		COnScreen__Init16BitDraw(&pThis->m_pDLP, pThis->m_GameOverAlpha) ;
@@ -3677,7 +3651,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 #endif
 
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-				/* TUROK_MODELOG: log every m_Mode transition (diagnose game-over -> black void). */
+				/* TUROK_MODELOG: log every m_Mode transition. */
 				{ extern char *getenv(const char*); extern int atoi(const char*); static int ml=-2; static int last=-99;
 				  if(ml==-2){const char*e=getenv("TUROK_MODELOG");ml=(e&&atoi(e))?1:0;}
 				  if(ml && (int)pThis->m_Mode!=last){ extern int fprintf(void*,const char*,...); extern void *stderr;
@@ -3786,6 +3760,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 						pThis->m_GameOverAlpha = 0 ;
 						pThis->m_GameOverMode = 0 ;
 						pThis->m_GameOverTime = 0 ;
+#ifdef PLATFORM_PORT
+						g_turok_death_was_fall = 0 ;	/* a last life lost to a fall: the title is no respawn */
+#endif
 
 						pThis->m_TitleAlpha = 0 ;
 
