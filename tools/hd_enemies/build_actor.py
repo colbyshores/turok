@@ -308,6 +308,8 @@ def main():
         else:
             q = lods[parent]
             v, f, uv, group = reduce_mesh(q['v'], q['f'], target, np.clip(density[flat_tree.query(q['v'])[1]] * 0.5, 0, 1), q['uv'], q['group'])
+        if len(f) > 1.05 * target:
+            raise SystemExit(f'{name} {lod}: {len(f)} triangles, asked for {target}: the surface has holes the reducer cannot close')
         # each vertex takes the normal and weights of the full surface: of the points near it, one that faces its own way (a claw
         # or a sole is thinner than the triangles that are left of it, and the nearest point may lie on its other side)
         fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])

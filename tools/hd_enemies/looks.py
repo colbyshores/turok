@@ -507,6 +507,7 @@ class Modelled(Creature):
     Nodes not named are one tube each, with a ball in the joint they hang on."""
     spine, spine_tube = (), dict(axis='y', trim=0.0)
     solids = {}
+    THINNEST = 2.8                   # grid steps: a thinner sheet comes out full of holes, and the reducer spends the whole body on them
     feet = ()                        # nodes that end in a hoof: cut off flat, not round
     cards = ()                       # texture sets that stay the original's masked cards
     hard = ()                        # texture sets of tusks and horns: a skin of their own, stuck into the body's
@@ -569,6 +570,7 @@ class Modelled(Creature):
                 if not len(mine):
                     continue
                 if blade:
+                    blade = max(blade, self.THINNEST * grid.step)
                     add(mine, lambda q: tubes.blade(q, mine, blade), lambda q: [(n, -1e9)])
                     continue
                 if how.pop('cone', False):

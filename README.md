@@ -153,7 +153,7 @@ input is missing is named and left out, and the game runs without it.
 
 | Pack | Made by | First build | Without it |
 |---|---|---|---|
-| `new_models.pak`, `new_models_3ds.pak` | `tools/hd_enemies/make_model_pack.sh`: Blender sculpts 45 bodies and hands from the ROM's own models | an hour or two; kept in `~/.cache/turok_models` | the original models |
+| `new_models.pak`, `new_models_3ds.pak` | `tools/hd_enemies/make_model_pack.sh`: Blender sculpts 45 bodies and hands from the ROM's own models | about half an hour; kept in `~/.cache/turok_models` | the original models |
 | `n64_textures.pak` | `tools/hd/make_n64_pack.sh`: every cartridge texture in the GPU's formats | 1 to 4 minutes | they decode at run time (as in the published release) |
 | `hd_textures.pak` | `tools/hd/make_hd_pack.sh`, from `iddqd.zip` | about 25 minutes; kept in `~/.cache/turok_hd` | N64 textures |
 | `grass_masks.pak` | `tools/ground/make_ground_pack.sh`: a headless PC build tours every level | about 2 minutes | grass pokes through what lies on it |

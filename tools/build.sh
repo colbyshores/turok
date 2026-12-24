@@ -106,7 +106,7 @@ fi
 stage 4/6 "asset packs"
 mkdir -p "$PACKS"
 if [ "${MODELS:-1}" = 1 ]; then
-	echo "[build] new models (Blender builds 45 of them from your ROM; an hour or two the first time, kept after)..."
+	echo "[build] new models (Blender builds 45 of them from your ROM; about half an hour the first time, kept after)..."
 	tools/hd_enemies/make_model_pack.sh "$ROM" "$PACKS/new_models.pak" "$PACKS/new_models_3ds.pak" 2>&1 \
 		| tee "$LOGS/modelpack.log" | grep -E '^\[modelpack\] ([0-9]+ models|BUILT|NOT BUILT|up to date|FAILED|.*FAILED)' || true
 	! grep -q '^\[modelpack\] FAILED' "$LOGS/modelpack.log" || { echo "[build] FAILED: the new models (log: $LOGS/modelpack.log; MODELS=0 goes on without them)"; exit 1; }
