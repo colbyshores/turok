@@ -23,6 +23,8 @@ Scope: the source the port compiles (src/PR/tengine, port/, turoksnd/abi), C/C++
   C5 app-jump   DoApplicationJump anywhere (9b: never; it wedges APT on the Old 3DS). Baseline 0: any site fails.
   C6 3ds-clock  osGetTime / gettimeofday in the 3DS-compiled tree (2, 9b: svcGetSystemTick for timing and
                 deadlines; the wall clock only where a calendar time is meant). New sites fail.
+  C8 overlay    an overlay picture's header field (m_Width, m_Height, m_Block*: big-endian in the static blobs) read
+                without ONSCRN_SW16/32 (such a read put GAME OVER 15,000 pixels off the screen). Baseline 0.
   C7 stack      port/src/sys_3ds.c defines `__stacksize__` >= 2 MB (2: the 32 KB default corrupts the heap).
                 Not a ratchet: absent or smaller FAILS.
 
@@ -90,6 +92,9 @@ def scan() -> dict[tuple[str, str], list[str]]:
             add("C5", m.start(), m.group(0))
         for m in CLOCK.finditer(code):
             add("C6", m.start(), m.group(1))
+        for ln in re.finditer(r"[^\n]*->\s*m_(?:Width|Height|BlocksAcross|BlocksDown|BlockWidth|BlockHeight)\b[^\n]*", code):
+            if "ONSCRN_SW" not in ln.group(0):
+                add("C8", ln.start(), ln.group(0).strip()[:60])
         for m in ROMSEAM.finditer(code):
             if f != "port/src/romdata.c":
                 add("C4", m.start(), m.group(0))
@@ -135,7 +140,7 @@ def main() -> int:
         if k not in cur:
             tight.append("%s %s: 0 < baseline %d (row can go)" % (k[0], k[1], b))
     for c, name in (("C1", "3ds-fork"), ("C2", "raw-gate"), ("C3", "bswap"), ("C4", "rom-seam"), ("C5", "app-jump"),
-                    ("C6", "3ds-clock")):
+                    ("C6", "3ds-clock"), ("C8", "overlay")):
         print("  %s %-9s %3d sites in %2d files (baseline %d)" % (
             c, name, sum(n for (cc, _), n in cur.items() if cc == c), sum(1 for (cc, _) in cur if cc == c),
             sum(n for (cc, _), n in base.items() if cc == c)))

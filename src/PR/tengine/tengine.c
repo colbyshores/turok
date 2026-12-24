@@ -1577,10 +1577,10 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 
 		// prepare to draw
 		COnScreen__Init16BitDraw(&pThis->m_pDLP, pThis->m_GameOverAlpha) ;
-		x = (SCREEN_WD/2) - (Grid->m_Width /2) ;
+		x = (SCREEN_WD/2) - (ONSCRN_SW16(Grid->m_Width) /2) ;
    	COnScreen__Draw16BitGraphic(&pThis->m_pDLP,
 											Grid,
-											x, (SCREEN_HT/2) - (Grid->m_Height/2)) ;
+											x, (SCREEN_HT/2) - (ONSCRN_SW16(Grid->m_Height)/2)) ;
 	}
 
 #ifdef PLATFORM_PORT
@@ -3273,7 +3273,7 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	if (turok_map_bottom())
 	{
 		pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pLineList;
-		CEngineApp__DrawMapBottom(pThis, pFData->m_DrawMap);
+		CEngineApp__DrawBottomScreen(pThis, pFData->m_DrawMap);
 		pFData->m_DrawMap = FALSE;
 		return pFData;
 	}
