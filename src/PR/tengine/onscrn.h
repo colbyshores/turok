@@ -261,6 +261,11 @@ void		COnScreen__Construct(COnScreen *pThis);
 void		COnScreen__Reset(COnScreen *pThis);
 void		COnScreen__Update(COnScreen *pThis) ;
 void		COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP);
+#ifdef PLATFORM_PORT
+BOOL		COnScreen__HudBelow(void);		/* health, lives and ammo go to the bottom screen */
+BOOL		COnScreen__BelowChanged(COnScreen *pThis);	/* once a frame: their picture there is out of date */
+void		COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP);
+#endif
 void		COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP) ;
 void		COnScreen__SetHealth(COnScreen *pThis, int nHealth);
 void		COnScreen__SetLives(COnScreen *pThis, int nLives);

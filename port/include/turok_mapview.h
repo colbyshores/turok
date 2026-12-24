@@ -3,7 +3,7 @@
  * The automap on a second screen (map.c CEngineApp__DrawMapBottom) is a north-up map the player pans by
  * dragging, zooms with two buttons, re-centres with a third (follow: the view tracks the player every frame),
  * switches between two styles with a fourth (outlines on black / the same over the floors) and closes with a
- * fifth. This file owns that state and its arithmetic: the button layout and hit test, the touch state machine
+ * fifth. While it is closed a tap anywhere on the dark panel opens it. This file owns that state and its arithmetic: the button layout and hit test, the touch state machine
  * (tap, drag, double tap), the zoom steps, the fade, the matrices that place the world on the panel, and a
  * sine/cosine for the markers. It calls nothing in the engine or a backend, so tools/test_mapview.sh compiles
  * it on the host and drives it directly.
@@ -96,6 +96,7 @@ void     mapv_sincos(float a, float *s, float *c);
  * TUROK_MAP_TOUCH script, turokMapTouchScript), the map reads it while it is shown. */
 void     turokMapTouchFeed(int down, int x, int y, uint32_t ms);
 void     turokMapTouchGet(MapvTouch *t);
+int      turokMapTapOpens(int closed);           /* once a frame in play: 1 = a tap that began and ended on the closed map */
 void     turokMapTouchScript(int frame);         /* PC host: TUROK_MAP_TOUCH; the 3DS: nothing */
 void     turokMapLog(const char *line);          /* one debug line: boot.log on the 3DS, stderr on the PC */
 

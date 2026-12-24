@@ -18,7 +18,8 @@
  *   6. the style button flips the style and reports STYLE | SAVE; the clamps map stray values (a hand-edited
  *      turok.cfg) into range;
  *   7. mapv_sincos agrees with sinf/cosf within 2e-4 over [-50, 50] radians;
- *   8. the touch seam stores and returns one sample. */
+ *   8. the touch seam stores and returns one sample;
+ *   9. a tap on the closed map opens it. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -220,6 +221,24 @@ int main(void)
         turokMapTouchFeed(1, 12, 34, 56);
         turokMapTouchGet(&t);
         CHECK(t.down == 1 && t.x == 12 && t.y == 34 && t.ms == 56, "touch seam");
+        turokMapTouchFeed(0, 0, 0, 60);
+    }
+
+    /* 9. a tap opens the closed map: when the finger lifts, once, and never the touch that closed it */
+    {
+        CHECK(!turokMapTapOpens(1), "no touch opens nothing");
+        turokMapTouchFeed(1, 300, 10, 70);
+        CHECK(!turokMapTapOpens(1) && !turokMapTapOpens(1), "a finger that is down has not tapped yet");
+        turokMapTouchFeed(0, 0, 0, 80);
+        CHECK(turokMapTapOpens(1), "the lift opens the map");
+        CHECK(!turokMapTapOpens(1), "one tap opens it once");
+        turokMapTouchFeed(1, 300, 10, 90);
+        CHECK(!turokMapTapOpens(0), "a touch on the open map");
+        CHECK(!turokMapTapOpens(1), "the close button turned the map off under the finger");
+        turokMapTouchFeed(0, 0, 0, 100);
+        CHECK(!turokMapTapOpens(1), "lifting off the close button does not open it again");
+        turokMapTouchFeed(1, 10, 10, 110); turokMapTapOpens(1); turokMapTouchFeed(0, 0, 0, 120);
+        CHECK(!turokMapTapOpens(0), "opened by the button meanwhile: nothing to open");
     }
 
     if (fails) { printf("test_mapview: FAIL (%d)\n", fails); return 1; }

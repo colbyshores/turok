@@ -375,7 +375,7 @@ The effects costs are design estimates; the Old 3DS hardware measurements are pe
 | `swap_sticks` | 3DS (New) | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped |
 | `stereo_strength` | 3DS | `3.0000` | 3D depth (the menu's low / med / high / max) |
 | `stereo_deep` | 3DS | `1` | The 3D style (options > display). 1 = deep, as in the Forsaken port; 0 = classic, the shallow 3D of the first releases. The title, cutscenes and credits are always classic. |
-| `bottom_backlight` | 3DS | `0` | 0 = bottom screen backlight off to save battery |
+| `hud_bottom` | 3DS | `0` | 1 = health, lives and ammo along the top of the bottom screen, with or without the map (options > display) |
 | `map_style` | 3DS | `0` | bottom-screen map: 0 = outlines, 1 = outlines over the floors (the map's square button) |
 | `map_zoom` | 3DS | `3` | bottom-screen map zoom step, 0 = whole level .. 5 = closest (the map's + / - buttons) |
 | `bind_<action>`, `bind_<action>2` | PC | see [Controls](#controls) | keyboard/mouse bindings: `key:<name>`, `mouse1`-`mouse5`, `wheelup`, `wheeldown`, `none` |
@@ -421,7 +421,7 @@ X walk toggle, Back map, Start pause. Remap in options > gamepad.
 | Jump | L | L |
 | Next / previous weapon | D-pad up / down | D-pad up / down |
 | Walk/run toggle | D-pad left | D-pad left |
-| Map | SELECT, see [Map](#map-3ds) | SELECT |
+| Map | SELECT or a tap on the bottom screen, see [Map](#map-3ds) | SELECT or a tap |
 | Pause / menu | START (fixed) | START |
 
 In menus: D-pad to move and change sliders, A to choose, B to go back. While rebinding a button, touch the left
@@ -431,7 +431,8 @@ half of the bottom screen to cancel or the right half to clear the binding.
      above in step with port/src/common/10_mapview.inc and turokPadSetDefaults (config.c). -->
 ### Map (3DS)
 
-The map button (**SELECT** by default) fades the map in on the bottom screen; a second press fades it out and
+**Tap** the dark bottom screen, or press the map button (**SELECT** by default), to fade the map in. A second press of
+the button, or the map's **x**, fades it out and
 switches the bottom backlight off again. Nothing of the map is drawn on the top screen, and it stays up in the
 pause menu if it was open. The PC keeps the classic top-screen overlay.
 

@@ -93,11 +93,11 @@ PER_FRAME = {
     # geometry/marker/panel/stage steps and the view, touch and fade arithmetic
     "tgfx_stage_screen": 1, "tgfx_bottom_keep": 1, "tgfx_bottom_taken": 1, "turok_native_replay_screen": 1, "tgfx_c3d_set_screen": 1,
     "gfx_citro3d_set_bottom_recording": 1, "gfx_citro3d_bottom_keep": 1, "gfx_citro3d_bottom_lit": 1,
-    "replayBottom": 1, "turok_map_bottom": 1, "CEngineApp__DrawMapBottom": 1,
+    "replayBottom": 1, "turok_map_bottom": 1, "CEngineApp__DrawMapBottom": 1, "CEngineApp__DrawBottomScreen": 1,
     "MapBtmGeometry": 1, "MapBtmMarkers": 1, "MapBtmPanel": 1, "MapBtmStage": 1, "MapBtmTri": 1, "MapBtmArrow": 1,
     "MapBtmRing": 1, "mapv_update": 1, "mapv_hit": 1, "mapv_world_mtx": 1, "mapv_to_panel": 1, "mapv_panel_proj": 1,
     "mapv_sincos": 1, "mapv_units_per_px": 1, "mapv_px_per_unit": 1, "mapv_clamp_zoom": 1, "turokMapTouchFeed": 1,
-    "turokMapTouchGet": 1,
+    "turokMapTouchGet": 1, "turokMapTapOpens": 1, "COnScreen__BelowChanged": 1, "COnScreen__DrawBelow": 1,
 }
 # A texture's first use on the main thread (lands inside the frame that draws it): the pack selection seam and its
 # lookups (common/08_hdtex.inc), the identity cache and the decode + content hash (textload.c, audit object).

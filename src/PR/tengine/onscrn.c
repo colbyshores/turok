@@ -845,6 +845,135 @@ void COnScreen__Update(COnScreen *pThis)
 
 
 //--------------------------------------------------------------------------------------
+// The counters: ammo, health or armour, lives. X, Y as the overlays carry them.
+//--------------------------------------------------------------------------------------
+static void COnScreen__DrawAmmo(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
+{
+	C16BitGraphic	*Grid ;
+	INT32				Offset ;
+	int				xoff, yoff ;
+
+	// Calculate 1/2 of pixel width
+	if (pThis->m_ExplosiveAmmo)
+	{
+		Grid = (C16BitGraphic *)(pExplosiveAmmoIcons[pThis->m_SelectPosition].Icon) ;
+		xoff = pExplosiveAmmoIcons[pThis->m_SelectPosition].XOff ;
+		yoff = pExplosiveAmmoIcons[pThis->m_SelectPosition].YOff ;
+	}
+	else
+	{
+		Grid = (C16BitGraphic *)(pAmmoIcons[pThis->m_SelectPosition].Icon) ;
+		xoff = pAmmoIcons[pThis->m_SelectPosition].XOff ;
+
+		yoff = pAmmoIcons[pThis->m_SelectPosition].YOff ;
+	}
+
+	if (Grid)
+	{
+		Offset = 32 ;
+
+		// Draw ammo overlay
+		COnScreen__Draw16BitGraphic(ppDLP,
+											Grid,
+											X-Offset+xoff,
+											Y-8+yoff) ;
+
+		// display rock piece for numbers
+		COnScreen__Draw16BitGraphic(ppDLP,
+											(C16BitGraphic *)RokOverlay,
+											X-Offset+18,
+											Y-8) ;
+
+
+			// Display ammo numbers
+		COnScreen__DrawDigits(ppDLP,
+									 pThis->m_Ammo,
+									 (int)X-12,
+									 (int)Y-4);
+	}
+}
+
+static void COnScreen__DrawHealth(COnScreen *pThis, Gfx **ppDLP, float X, float Y, BOOL Digits)
+{
+	const BOOL		bHealth = (pThis->m_HealthArmourIcon == ONSCRN_HEALTH_ICON) ;
+	const INT32		Offset = 30 ;
+
+	// Draw health overlay
+	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)(bHealth ? HealthOverlay : ArmourOverlay), X-Offset, Y-8) ;
+	// draw rock
+	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)RokOverlay, X-Offset+21, Y-8) ;
+	if (Digits)
+		COnScreen__DrawDigits(ppDLP, bHealth ? pThis->m_Health : pThis->m_Armor, (int)X-6, (int)Y-4) ;
+}
+
+static void COnScreen__DrawLives(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
+{
+	const int	xoff = X, yoff = Y ;
+
+	// draw icon overlay
+	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)TurokHeadOverlay, xoff, yoff) ;
+	// display numbers
+	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, xoff+30, yoff+32) ;
+}
+
+static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this frame */
+
+#ifdef PLATFORM_PORT
+/* The counters on the bottom screen (options > display), always up there: one row of 24 pixels along the top, left of the
+ * map's buttons, health, lives and ammo each as an icon and a number on the rock, so the map below stays free. Drawn by
+ * map.c CEngineApp__DrawBottomScreen when COnScreen__BelowChanged says so. */
+#define	BELOW_HEALTH_X	(8+30)
+#define	BELOW_LIVES_X	(101)
+#define	BELOW_AMMO_X	(190+32)
+#define	BELOW_Y			(2+8)
+#define	BELOW_HEAD		(0.53f)		/* Turok's head is 28 x 43: as tall as the other icons */
+static BOOL	s_BelowDigits ;
+
+BOOL COnScreen__HudBelow(void)
+{
+	extern int g_cfg_hud_bottom ;
+	return g_cfg_hud_bottom && turok_map_bottom() ;
+}
+
+BOOL COnScreen__BelowChanged(COnScreen *pThis)
+{
+	static int	was[6] = { -1 } ;
+	int			now[6], i ;
+	BOOL			changed = FALSE ;
+
+	/* the flash stands still while the top screen draws no HUD (a cutscene): the number shows then */
+	s_BelowDigits = !s_FlashRuns || pThis->m_FlashDraw ;
+	s_FlashRuns = FALSE ;
+	now[0] = pThis->m_HealthArmourIcon ;
+	now[1] = (pThis->m_HealthArmourIcon == ONSCRN_HEALTH_ICON) ? pThis->m_Health : pThis->m_Armor ;
+	now[2] = s_BelowDigits ;
+	now[3] = pThis->m_Lives ;
+	now[4] = pThis->m_Ammo ;
+	now[5] = (pThis->m_SelectPosition << 1) | (pThis->m_ExplosiveAmmo ? 1 : 0) ;
+	for (i = 0; i < 6; i++)
+	{
+		changed |= (now[i] != was[i]) ;
+		was[i] = now[i] ;
+	}
+	return changed ;
+}
+
+void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
+{
+	COnScreen__Init16BitDraw(ppDLP, 255) ;
+	COnScreen__DrawHealth(pThis, ppDLP, BELOW_HEALTH_X, BELOW_Y, s_BelowDigits) ;
+	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)RokOverlay, BELOW_LIVES_X+16, BELOW_Y-8) ;
+	COnScreen__Draw16BitScaledGraphic(ppDLP, (C16BitGraphic *)TurokHeadOverlay, BELOW_LIVES_X, BELOW_Y-9, BELOW_HEAD, BELOW_HEAD) ;
+	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, BELOW_LIVES_X+22, BELOW_Y-4) ;
+	if (pThis->m_SelectPosition != (u8) -1)
+		COnScreen__DrawAmmo(pThis, ppDLP, BELOW_AMMO_X, BELOW_Y) ;
+}
+#else
+#define	COnScreen__HudBelow()	FALSE
+#endif
+
+
+//--------------------------------------------------------------------------------------
 // Draw ONSCREEN grafix
 //--------------------------------------------------------------------------------------
 char	textbuffer[8] ;
@@ -853,11 +982,11 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 {
 	INT16				nRunWalkMode;
 	INT32				Offset ;
-	C16BitGraphic	*Grid ;
 	int				xoff, yoff ;
 	u32				time ;
 	static float 	oxygen,
 						health = 0.0;
+	const BOOL		bBelow = COnScreen__HudBelow() ;	/* the counters are on the bottom screen */
 
 
 	//--------------------------------------------------------------------------------------
@@ -873,67 +1002,11 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 		//--------------------------------------------------------------------------------------
 		// Display ammo info
-		if ((pThis->m_SelectPosition != (u8) -1) && COverlay__OnScreen(&pThis->m_AmmoOverlay))
-		{
-			// Calculate 1/2 of pixel width
-			if (pThis->m_ExplosiveAmmo)
-			{
-				Grid = (C16BitGraphic *)(pExplosiveAmmoIcons[pThis->m_SelectPosition].Icon) ;
-				xoff = pExplosiveAmmoIcons[pThis->m_SelectPosition].XOff ;
-				yoff = pExplosiveAmmoIcons[pThis->m_SelectPosition].YOff ;
-			}
-			else
-			{
-				Grid = (C16BitGraphic *)(pAmmoIcons[pThis->m_SelectPosition].Icon) ;
-				xoff = pAmmoIcons[pThis->m_SelectPosition].XOff ;
-
-				yoff = pAmmoIcons[pThis->m_SelectPosition].YOff ;
-			}
-
-			if (Grid)
-			{
-				Offset = 32 ;
-
-				// Draw ammo overlay
-				COnScreen__Draw16BitGraphic(ppDLP,
-													Grid,
-													pThis->m_AmmoOverlay.m_X-Offset+xoff,
-													pThis->m_AmmoOverlay.m_Y-8+yoff) ;
-
-				// display rock piece for numbers
-				COnScreen__Draw16BitGraphic(ppDLP,
-													(C16BitGraphic *)RokOverlay,
-													pThis->m_AmmoOverlay.m_X-Offset+18,
-													pThis->m_AmmoOverlay.m_Y-8) ;
-
-
-					// Display ammo numbers
-				COnScreen__DrawDigits(ppDLP,
-											 pThis->m_Ammo,
-											 (int)pThis->m_AmmoOverlay.m_X-12,
-											 (int)pThis->m_AmmoOverlay.m_Y-4);
-			}
-		}
+		if (!bBelow && (pThis->m_SelectPosition != (u8) -1) && COverlay__OnScreen(&pThis->m_AmmoOverlay))
+			COnScreen__DrawAmmo(pThis, ppDLP, pThis->m_AmmoOverlay.m_X, pThis->m_AmmoOverlay.m_Y) ;
 
 		//--------------------------------------------------------------------------------------
 		// Display health info
-		if (pThis->m_HealthArmourIcon == ONSCRN_HEALTH_ICON)
-			Grid = (C16BitGraphic *)HealthOverlay ;
-		else
-			Grid = (C16BitGraphic *)ArmourOverlay ;
-		Offset = 30 ;
-
-		// Draw health overlay
-		COnScreen__Draw16BitGraphic(ppDLP,
-											Grid,
-											pThis->m_HealthOverlay.m_X-Offset,
-											pThis->m_HealthOverlay.m_Y-8) ;
-		// draw rock
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)RokOverlay,
-											pThis->m_HealthOverlay.m_X-Offset+21,
-											pThis->m_HealthOverlay.m_Y-8) ;
-
 		// Display numbers - do we need to flash them ?
 		#define	ONSCRN_FLASH_TIMER_HEALTH		0.3
 		#define	ONSCRN_FLASH_TIMER_ARMOUR		0.3
@@ -961,12 +1034,6 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 					pThis->m_FlashDraw = ~pThis->m_FlashDraw;
 				}
 			}
-			if (pThis->m_FlashDraw)
-				COnScreen__DrawDigits(ppDLP,
-											 pThis->m_Health,
-											 (int)pThis->m_HealthOverlay.m_X-6,
-											 (int)pThis->m_HealthOverlay.m_Y-4) ;
-
 		}
 		else
 		{
@@ -991,13 +1058,11 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 					pThis->m_FlashDraw = ~pThis->m_FlashDraw;
 				}
 			}
-			if (pThis->m_FlashDraw)
-				COnScreen__DrawDigits(ppDLP,
-											 pThis->m_Armor,
-											 (int)pThis->m_HealthOverlay.m_X-6,
-											 (int)pThis->m_HealthOverlay.m_Y-4) ;
-
 		}
+
+		s_FlashRuns = TRUE ;
+		if (!bBelow)
+			COnScreen__DrawHealth(pThis, ppDLP, pThis->m_HealthOverlay.m_X, pThis->m_HealthOverlay.m_Y, pThis->m_FlashDraw) ;
 
 		//--------------------------------------------------------------------------------------
 		// display tokens info
@@ -1022,23 +1087,8 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 		//--------------------------------------------------------------------------------------
 		// display lives info
-		if (COverlay__OnScreen(&pThis->m_LivesOverlay))
-		{
-			xoff = pThis->m_LivesOverlay.m_X ;
-			yoff = pThis->m_LivesOverlay.m_Y ;
-
-			// draw icon overlay
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)TurokHeadOverlay,
-												xoff,
-												yoff) ;
-
-			// display numbers
-			COnScreen__DrawDigits(ppDLP,
-										 pThis->m_Lives,
-										 xoff+30,
-										 yoff+32) ;
-		}
+		if (!bBelow && COverlay__OnScreen(&pThis->m_LivesOverlay))
+			COnScreen__DrawLives(pThis, ppDLP, pThis->m_LivesOverlay.m_X, pThis->m_LivesOverlay.m_Y) ;
 
 
 		//--------------------------------------------------------------------------------------

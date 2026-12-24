@@ -241,6 +241,21 @@ void turokMapTouchFeed(int down, int x, int y, uint32_t ms)
 
 void turokMapTouchGet(MapvTouch *t) { *t = s_touch; }
 
+/* The map opens when the finger lifts, so the tap that opens it never lands on a button of the open map; a touch that
+ * began on the open map (its close button) does not open it again. */
+int turokMapTapOpens(int closed)
+{
+    static int s_began;      /* the touch in progress: 0 = none, 1 = it began on the closed map, 2 = on the open one */
+    int opens;
+    if (s_touch.down) {
+        if (!s_began) s_began = closed ? 1 : 2;
+        return 0;
+    }
+    opens = s_began == 1 && closed;
+    s_began = 0;
+    return opens;
+}
+
 #if !defined(PLATFORM_3DS) && !defined(MAPV_TEST)
 #include <stdio.h>
 #include <stdlib.h>

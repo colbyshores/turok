@@ -9,6 +9,9 @@
 #include "audio.h"
 #include "sfx.h"
 #include "tengine.h"
+#ifdef PLATFORM_PORT
+#include "turok_mapview.h"	/* the bottom-screen map: a tap opens it */
+#endif
 #include "regtype.h"
 #include "pickup.h"
 #include "map.h"
@@ -7032,7 +7035,8 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 	// press EDGE only, we never set MapScrolling, and the player keeps
 	// moving/looking/shooting under the translucent overlay.
 	// The 3DS map is on the bottom screen and pans by touch (map.c
-	// CEngineApp__DrawMapBottom), so there too the map button only opens and closes it.
+	// CEngineApp__DrawMapBottom), so there too the map button only opens and closes it,
+	// and a tap on the dark bottom screen opens it.
 	//
 	// Edge detection is done from the held (CTTYPE_DOWN) level plus our own
 	// stored previous-state, which is cadence-independent (this function is
@@ -7049,6 +7053,8 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 		// rising edge -> flip the map overlay on/off
 		if (isDown && !wasDown)
 			pThis->MapToggle = pThis->MapToggle ? FALSE : TRUE;
+		else if (turok_map_bottom() && turokMapTapOpens(!pThis->MapToggle) && (pThis->InMenuTimer == 0.0f))
+			pThis->MapToggle = TRUE;
 
 		pThis->MapButtonTimer = isDown ? 1.0f : 0.0f;
 

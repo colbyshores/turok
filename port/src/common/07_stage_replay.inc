@@ -323,14 +323,14 @@ void tgfx_stage_screen(int screen, int user)
 {
     if (screen == TGFX_SCREEN_BOTTOM) {
         g_tgfx_stage_screen = TGFX_SCREEN_BOTTOM;
-        s_bottom_users |= 1u << (user & 31);
+        s_bottom_users |= (unsigned) user;
     } else
         g_tgfx_stage_screen = TGFX_SCREEN_TOP;
 }
 
-int tgfx_bottom_taken(int user)
+int tgfx_bottom_taken(unsigned users)
 {
-    return (s_bottom_users & ~(1u << (user & 31))) != 0;
+    return (s_bottom_users & ~users) != 0;
 }
 
 int tgfx_has_bottom_screen(void)
@@ -342,9 +342,9 @@ int tgfx_has_bottom_screen(void)
 #endif
 }
 
-int tgfx_bottom_keep(int user)
+int tgfx_bottom_keep(unsigned users)
 {
-    if (s_bottom_owner != (1u << (user & 31))) return 0;   /* the panel holds no picture of this user's */
+    if (s_bottom_owner != users) return 0;   /* the panel holds no picture of this set's */
 #if defined(PLATFORM_3DS)
     extern int gfx_citro3d_bottom_keep(void);
     return gfx_citro3d_bottom_keep();

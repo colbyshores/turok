@@ -661,26 +661,27 @@ void     tgfx_native_end_frame(void);       /* rewind the staging list + drain d
  * screen costs what it cost before this seam (the bottom target is cleared, as it always was). The PC
  * host has no second screen: bottom draws are dropped at replay.
  *
- * Users. Every user of the bottom screen has a TGFX_BOTTOM_* id and names it when it stages for the bottom
- * screen. The panel shows one user's picture at a time: a user that finds it already taken this frame by
- * another (tgfx_bottom_taken; the pad-rebind buttons stage during the menu draw, before the map) leaves it
- * to that user. Add new users (stats, touch buttons) to the enum.
+ * Users. Every user of the bottom screen has a TGFX_BOTTOM_* bit and names it when it stages for the bottom
+ * screen. A picture is one user's or a set's: the map and the HUD share one (map.c CEngineApp__DrawBottomScreen
+ * stages both, in that order, whenever either changed). A set that finds the panel already taken this frame by
+ * another user (tgfx_bottom_taken; the pad-rebind buttons stage during the menu draw, before the map) leaves it
+ * to that user.
  *
- * Retained picture: a user that redraws the bottom screen less often than every frame calls
- * tgfx_bottom_keep(user) on the frames it stages nothing for it. When the panel still holds THAT user's
+ * Retained picture: a set that redraws the bottom screen less often than every frame calls
+ * tgfx_bottom_keep(users) on the frames it stages nothing for it. When the panel still holds exactly THAT set's
  * last picture it returns 1 and the backend leaves the bottom target alone that frame (no clear, no draw,
- * no transfer: the panel keeps showing it); it returns 0 when the picture is gone or another user's (first
+ * no transfer: the panel keeps showing it); it returns 0 when the picture is gone or another's (first
  * use, a cleared frame, another user drew last, a return from the HOME menu or sleep), and the caller must
  * stage a fresh picture this frame. */
 enum { TGFX_SCREEN_TOP = 0, TGFX_SCREEN_BOTTOM = 1 };
-enum { TGFX_BOTTOM_MAP = 0, TGFX_BOTTOM_PADBIND = 1 };   /* the bottom screen's users */
+enum { TGFX_BOTTOM_MAP = 1, TGFX_BOTTOM_PADBIND = 2, TGFX_BOTTOM_HUD = 4 };   /* the bottom screen's users (bits) */
 void     tgfx_stage_screen(int screen, int user);   /* build phase: the screen the following draws are staged
                                                      * for; `user` (TGFX_BOTTOM_*) names a BOTTOM stager */
 extern int g_tgfx_stage_screen;             /* its current value (read per 2-D vertex, so not a call) */
 extern int g_tgfx_stage_covered;            /* the world being staged is under a fully black fade (TGFX_COVERED_DRAWS) */
 int      tgfx_has_bottom_screen(void);      /* 1 = this build presents a second screen (3DS) */
-int      tgfx_bottom_taken(int user);       /* build phase: another user staged bottom content this frame */
-int      tgfx_bottom_keep(int user);        /* build phase: keep `user`'s last picture; 0 = gone, redraw */
+int      tgfx_bottom_taken(unsigned users); /* build phase: one not in `users` staged bottom content this frame */
+int      tgfx_bottom_keep(unsigned users);  /* build phase: keep the last picture, `users`' together; 0 = gone, redraw */
 #define  TGFX_BOTTOM_W 320                  /* the bottom panel, landscape, in its own pixels */
 #define  TGFX_BOTTOM_H 240
 /* ★ Explicit per-draw state (T1): the fog/combiner/depth/aspect values a staged draw owns.

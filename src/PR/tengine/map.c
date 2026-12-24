@@ -1002,8 +1002,8 @@ void CEngineApp__RevealMap(CEngineApp *pThis)
 /* =====================================================================================================
  * The automap on the second screen (the 3DS bottom screen; turok_gfx.h "the second screen").
  *
- * The map button (pad_map) opens it and closes it: it fades in on the bottom screen, whose backlight comes on for
- * it, and fades out to black before the backlight goes off again. Nothing of it is drawn on the top screen. It is
+ * The map button (pad_map) opens it and closes it, and a tap on the dark panel opens it: it fades in on the bottom
+ * screen, whose backlight comes on for it, and fades out to black before the backlight goes off again. Nothing of it is drawn on the top screen. It is
  * a north-up touch map (port/src/common/10_mapview.inc owns the view and the touch controls): drag to pan, buttons to
  * zoom in and out, to follow the player again and to switch between outlines on black and outlines over the
  * floors, and to close it; a double tap on the map also follows the player again. It stays live while the game
@@ -1042,6 +1042,7 @@ extern void		*malloc(__SIZE_TYPE__);
 extern void		free(void *);
 extern float	sqrtf(float);
 
+enum { MB_NONE, MB_SAME, MB_NEW };	/* what the map has for the panel this frame */
 #define	MB_CHUNK			512		/* regions a mesh build visits per render frame (about 1 ms on the Old 3DS, est.) */
 #define	MB_DELTA_MAX		256		/* regions revealed since the last full build, drawn as a delta mesh ... */
 #define	MB_DELTA_FRAMES		10		/* ... rebuilt at most every this many render frames; a full delta folds */
@@ -1693,8 +1694,8 @@ static uint32_t MapBtmMarkSig(void)
 }
 
 /* Replaces the classic overlay frame by frame (CEngineApp__CreateGraphicsTask): `classicOn` is the classic map's
- * own predicate for this frame. */
-void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
+ * own predicate for this frame. Returns what the map has for the panel: MB_NONE, MB_SAME (its last picture) or MB_NEW. */
+static int CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 {
 	static uint32_t	s_playerSig;
 	static int		s_shownLog;
@@ -1702,6 +1703,8 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	unsigned		r;
 	MapvTouch		t;
 	uint32_t		u, sig;
+
+	turokMapTouchScript(turokGfxRenderFrame());		/* the PC host's scripted touches; nothing on the 3DS */
 
 	/* the classic path's state, exactly (see the header above) */
 	if (classicOn)
@@ -1739,7 +1742,7 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 			if (s_mbSaveDirty)
 				MapBtmSave();
 		}
-		return;
+		return MB_NONE;
 	}
 
 	frame = turokGfxRenderFrame();
@@ -1748,7 +1751,6 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 		mapv_open(&s_mv, g_cfg_map_zoom, g_cfg_map_style, pThis->m_XPos, pThis->m_ZPos);
 		s_mbMarkFrame = frame - MB_MARK_CADENCE;
 	}
-	turokMapTouchScript(frame);		/* the PC host's scripted touches; nothing on the 3DS */
 	turokMapTouchGet(&t);
 	r = mapv_update(&s_mv, &t, CTurokMovement.MapToggle, pThis->m_XPos, pThis->m_ZPos);
 	if (r & MAPV_R_CLOSE)
@@ -1761,8 +1763,8 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	}
 
 	/* the panel belongs to another user this frame (the pad-rebind buttons), or the close has faded to black */
-	if (tgfx_bottom_taken(TGFX_BOTTOM_MAP) || (s_mv.closing && s_mv.fade == 0))
-		return;
+	if (tgfx_bottom_taken(TGFX_BOTTOM_MAP | TGFX_BOTTOM_HUD) || (s_mv.closing && s_mv.fade == 0))
+		return MB_NONE;
 
 	if (MapBtmGeometry(pThis))
 		redraw = 1;
@@ -1783,8 +1785,29 @@ void CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 		redraw = 1;
 	s_playerSig = sig;
 
-	if (!redraw && !(r & MAPV_R_REDRAW) && tgfx_bottom_keep(TGFX_BOTTOM_MAP))
+	return (redraw || (r & MAPV_R_REDRAW)) ? MB_NEW : MB_SAME;
+}
+
+/* The bottom screen of a frame (CEngineApp__CreateGraphicsTask): the map while it is open and, with the option on,
+ * the HUD along the top, over the map. One picture: it is drawn again when either changed, else the panel keeps it. */
+void CEngineApp__DrawBottomScreen(CEngineApp *pThis, BOOL classicOn)
+{
+	const int	map = CEngineApp__DrawMapBottom(pThis, classicOn);
+	const BOOL	hud = COnScreen__HudBelow() && (pThis->m_Mode == MODE_GAME) && cache_is_valid;
+	const BOOL	hudNew = hud && COnScreen__BelowChanged(&pThis->m_OnScreen);
+	const unsigned	users = (map != MB_NONE ? TGFX_BOTTOM_MAP : 0) | (hud ? TGFX_BOTTOM_HUD : 0);
+
+	if (!users || tgfx_bottom_taken(users))
 		return;
-	MapBtmStage(pThis);
+	if (map != MB_NEW && !hudNew && tgfx_bottom_keep(users))
+		return;
+	if (map != MB_NONE)
+		MapBtmStage(pThis);
+	if (hud)
+	{
+		tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_HUD);
+		COnScreen__DrawBelow(&pThis->m_OnScreen, &pThis->m_pDLP);
+		tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_HUD);
+	}
 }
 #endif

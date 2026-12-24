@@ -131,8 +131,7 @@ float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth: the distance between t
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
-int   g_cfg_bottom_backlight = 0;    /* 3DS: 0 = power off the unused bottom-screen backlight to save battery;
-                                      * 1 = keep it lit. */
+int   g_cfg_hud_bottom = 0;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
                                       * (the map's style button) */
 int   g_cfg_map_zoom     = MAPV_ZOOM_DEFAULT;   /* 3DS bottom-screen map: zoom step 0 (whole level) .. 5 (closest) */
@@ -518,7 +517,7 @@ static const CfgKey s_keys[] = {
     { "audio_voices",      CK_BOOL, CC_PLAYER, CP_PC,  &g_cfg_audio_voices },   /* 3DS: not saved; read from turok.dev.cfg only (below) */
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
-    { "bottom_backlight",  CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_bottom_backlight },
+    { "hud_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_hud_bottom },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
@@ -600,6 +599,7 @@ static const char *const s_retired[] = {
     "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
     "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
     "native", "drawdistmax", "natfog", "nodecull", "map_bottom",
+    "bottom_backlight",
 };
 #define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 /* Renamed keys: the old name is still read (as the new one) and never written; the next save writes the new name. */
