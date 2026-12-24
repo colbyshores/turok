@@ -15,7 +15,7 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 |---|---|
 | ![warp 2000](docs/gbi-free/golden/w2000.png) | ![boss arena](docs/gbi-free/golden/w6000.png) |
 
-(Headless 640x480 captures from the PC build with everything off; these are the parity goldens in `docs/gbi-free/golden/`.)
+(Headless 640x480 captures from the PC build with the original textures and no effects; these are the parity goldens in `docs/gbi-free/golden/`.)
 
 | HD textures, mirror water | HD textures, sun shafts |
 |---|---|
