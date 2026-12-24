@@ -47,7 +47,7 @@ CIA_ROM    ?= baserom.us.v12.z64
 CIA_ROMFS  := $(CIA_DIR)/romfs
 APP_TITLE        ?= Turok
 APP_DESC         ?= Turok: Dinosaur Hunter
-APP_AUTHOR       ?= Acclaim / Iguana
+APP_AUTHOR       ?= killprocess
 APP_PRODUCT_CODE ?= CTR-P-TURK
 APP_UNIQUE_ID    ?= 0xf7053
 
