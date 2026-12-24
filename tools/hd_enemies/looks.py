@@ -326,6 +326,7 @@ class Creature(Look):
     loose = crowd = ()
     clear = 5.0                      # how near two parts may come in the pose it is welded in
     even = False                     # triangles by shape alone: where all is thin legs, favouring the joints costs the rest
+    uncover = ()                     # (node, section) of kept pieces that lie on the skin, like eyes: the new skin is cut away before them
     spikes = False                   # long thin points, finer than the grid: the whole skin gets the sheets' thickness
 
     def __init__(self, obj, model=0, textures=(0,), keep=(), gear=(), boss=False, lift=None, head=None, **over):
@@ -340,12 +341,35 @@ class Creature(Look):
             setattr(self, k, v)
 
     def bind(self, actor):
+        self.actor = actor
         if self._bind is None:
             body = [[s for s in self.part(actor, n) if self.is_body(n, s)] for n in range(len(actor.nodes))]
             idle = actor.pose(actor.anims[0], 0)
             p = np.concatenate([s.pos @ idle[n][:3, :3] + idle[n][3, :3] for n, ss in enumerate(body) for s in ss])
             self._bind = clearest_pose(actor, body, self.clear / self.work_scale(p), self.loose, self.crowd)
         return repose(actor, self._bind, self.lift)
+
+    def sculpt(self, grid, field, pose):
+        """Welding rounds the skin outward, over whatever lies flat on it: cut it down to each `uncover` piece, a prism before the
+        piece's own triangles."""
+        from scipy.ndimage import map_coordinates
+        from scipy.spatial import cKDTree
+        for node, i in self.uncover:
+            piece = self.part(self.actor, node)[i]
+            tri = (piece.pos @ pose[node][:3, :3] * self.size + pose[node][3, :3])[np.asarray(piece.tris).reshape(-1, 3)]
+            p, k = weld.surface_samples(tri, 0.15)[:2]
+            n = weld.unit(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]))[k]
+            at = lambda x: map_coordinates(field, ((x - grid.lo) / grid.step).T, order=1, mode='nearest')
+            n = n * np.where(at(p + 2 * n) > at(p - 2 * n), 1, -1)[:, None]          # outward, however it is wound
+            lo, hi = grid.box(p.min(0), p.max(0), 4.0)
+            box = tuple(slice(a, b) for a, b in zip(lo, hi))
+            q = grid.points(lo, hi)
+            j = cKDTree(p).query(q, workers=6)[1]
+            front = np.einsum('qc,qc->q', q - p[j], n[j])
+            side = np.linalg.norm(q - p[j] - front[:, None] * n[j], axis=1)
+            cut = np.maximum(np.maximum(side - 0.35, front - 3.0), -0.2 - front).reshape(tuple(hi - lo)).astype(np.float32)
+            field[box] = np.maximum(field[box], -cut)
+        return field
 
     def part(self, actor, node):
         return actor.part(node, self.model)
@@ -364,7 +388,8 @@ class Creature(Look):
         return w[0] < 0.12 * w[1]
 
     def work_scale(self, points):
-        return 170.0 / float(np.linalg.norm(np.ptp(points, 0)))
+        self.size = 170.0 / float(np.linalg.norm(np.ptp(points, 0)))
+        return self.size
 
     def sheets(self, actor, node, sections):
         return [i for i, s in enumerate(sections) if self.is_body(node, s) and (self.spikes or self.flat(s) or s.texset == NO_TEXTURE)]
@@ -646,7 +671,7 @@ LOOKS = {
                             levels={'pc': (18000, None), 'close': (2400, None), 'mid': (1500, 'close')}),
     # his limbs also change shape when hurt (nodes 5, 13, 14, 20, 21): the look asks for the whole ones, so from the first such
     # wound on the original model is drawn
-    'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,),
+    'campaigner': Creature(466, 0, (0, 1), boss=True, gear=(309, 428, NO_TEXTURE), head=(21,), uncover=((21, 2),),
                            regions={12: 1, 16: 1, 13: 2, 17: 2, 1: 3, 5: 3, 11: 4}),
     'longhunter': Creature(479, boss=True, gear=(331, 332, 333, NO_TEXTURE), head=(20,)),
     'trex': Creature(491, 0, (0, 1), boss=True, spikes=True, loose=(4, 5), crowd=[*range(9, 16), *range(19, 26), *range(35, 44), *range(48, 57)], regions=dict([(n, 1) for n in range(26, 31)] + [(1, 5), (31, 6), (44, 6)]
