@@ -5,14 +5,17 @@
 #   tools/build.sh pc              the PC build only          -> build_pc/turok
 #   tools/build.sh 3ds             the 3DS .3dsx only         -> build_3ds/sdcard/3ds/turok/  (copy to the SD card)
 #   tools/build.sh release         the self-contained CIA + .3dsx (make -f Makefile.3ds release)
-#   tools/build.sh packs           the texture packs only     -> build_packs/
+#   tools/build.sh packs           the asset packs only       -> build_packs/
+#   tools/build.sh all             pc + release: everything there is, from the ROM (and iddqd.zip) to the CIA
 #
 # Stages (each prints what it did or why it skipped):
 #   1 prerequisites   tools/setup.py --for <target>; stops here with the fix if something required is missing
 #   2 HD source       tools/hd/fetch_iddqd.sh finds and verifies the iDDQD zip (TUROK_HD_SRC, ~/.cache/turok_hd,
 #                     ./iddqd.zip, ~/Downloads). Not found = "N64 textures only", the build goes on
 #   3 voice pack      voicepack/voices.pak from your ROM (tools/release_voicepack.sh): the 3DS DSP plays from it
-#   4 texture packs   build_packs/n64_textures.pak (baked N64 textures, tools/hd/make_n64_pack.sh),
+#   4 asset packs     build_packs/new_models.pak and new_models_3ds.pak (the new models, sculpted from the ROM's own by
+#                     Blender without a display, tools/hd_enemies/make_model_pack.sh; kept in ~/.cache/turok_models),
+#                     build_packs/n64_textures.pak (baked N64 textures, tools/hd/make_n64_pack.sh),
 #                     build_packs/hd_textures.pak (tools/hd/make_hd_pack.sh), build_packs/grass_masks.pak (the
 #                     ground detail's baked masks: every level toured by a headless host build,
 #                     tools/ground/make_ground_pack.sh; about 2 minutes, cached after) and build_packs/water_cubes.pak
@@ -21,25 +24,28 @@
 #                     quarter of the size), all from your ROM
 #   5 PC              tools/build_port.sh into build_pc/, packs and a link to the ROM beside the binary
 #   6 3DS             make -f Makefile.3ds; the dev .3dsx plus ROM, voice pack and packs in an SD-card folder;
-#                     or, for `release`, the CIA and .3dsx with all of them inside
+#                     or, for `release`, the CIA and .3dsx with all of them inside (what could not be made is named and
+#                     left out: the game runs without any of the packs)
 #
-# Switches (environment): N64PACK=0 no baked N64 pack; GROUND=0 no ground-detail masks; HD=0 no HD pack even when
+# Switches (environment): MODELS=0 no new models; N64PACK=0 no baked N64 pack (N64PACK=1 puts it into a release too: the
+# published one decodes those textures at run time); GROUND=0 no ground-detail masks; HD=0 no HD pack even when
 # the zip is found; WATERPACK=0 no water cubes (the medium water setting then reflects the sky); WATERPACK_TOP=256
 # larger cube faces for the PC (the 3DS copy stays 64);
 # TUROK_HD_SRC=<iddqd.zip> use this zip; PC_OUT=<dir> PC build dir (default build_pc); JOBS=<n> make -j.
 #
 # The packs and the voice pack are made from your ROM and (HD) from third-party art: they are for your own use.
-# Never commit them. Releases carry hd_textures.pak (iDDQD's art, credited in README.md).
+# Never commit them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 
 TARGETS=("$@")
 [ ${#TARGETS[@]} -gt 0 ] || TARGETS=(pc 3ds)
+[ "${TARGETS[*]}" != all ] || TARGETS=(pc release)
 want() { local t; for t in "${TARGETS[@]}"; do [ "$t" = "$1" ] && return 0; done; return 1; }
 for t in "${TARGETS[@]}"; do
 	case "$t" in pc|3ds|release|packs) ;; -h|--help) sed -n '2,/^set -euo/p' "$0" | sed -e '/^set -euo/d' -e 's/^# \{0,1\}//'; exit 0 ;;
-	*) echo "build.sh: unknown target '$t' (pc, 3ds, release, packs; --help)" >&2; exit 2 ;; esac
+	*) echo "build.sh: unknown target '$t' (pc, 3ds, release, packs, or all by itself; --help)" >&2; exit 2 ;; esac
 done
 
 export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
@@ -97,8 +103,16 @@ else
 fi
 
 # 4 ------------------------------------------------------------------------------------------------------------
-stage 4/6 "texture packs"
+stage 4/6 "asset packs"
 mkdir -p "$PACKS"
+if [ "${MODELS:-1}" = 1 ]; then
+	echo "[build] new models (Blender builds 45 of them from your ROM; an hour or two the first time, kept after)..."
+	tools/hd_enemies/make_model_pack.sh "$ROM" "$PACKS/new_models.pak" "$PACKS/new_models_3ds.pak" 2>&1 \
+		| tee "$LOGS/modelpack.log" | grep -E '^\[modelpack\] ([0-9]+ models|BUILT|NOT BUILT|up to date|FAILED|.*FAILED)' || true
+	! grep -q '^\[modelpack\] FAILED' "$LOGS/modelpack.log" || { echo "[build] FAILED: the new models (log: $LOGS/modelpack.log; MODELS=0 goes on without them)"; exit 1; }
+else
+	rm -f "$PACKS/new_models.pak" "$PACKS/new_models_3ds.pak" "$PACKS/new_models.pak.stamp"; echo "[build] MODELS=0: the original models"
+fi
 if want pc || want 3ds || want packs; then
 	if [ "${N64PACK:-1}" = 1 ]; then
 		echo "[build] baked N64 textures (every cart texture pre-converted; a few minutes the first time)..."
@@ -146,7 +160,7 @@ if want pc; then
 	# the packs come from stage 4: build_port.sh must not make its own (TUROK_HD_SRC may be exported)
 	env -u TUROK_HD_SRC TUROK_N64PACK=0 GFX="${GFX:-sdl2}" TUROK_OUT="$PC_OUT" tools/build_port.sh release > "$LOGS/pc.log" 2>&1 \
 		|| { tail -20 "$LOGS/pc.log"; echo "[build] FAILED: PC build"; exit 1; }
-	for p in n64_textures.pak hd_textures.pak grass_masks.pak water_cubes.pak; do
+	for p in new_models.pak n64_textures.pak hd_textures.pak grass_masks.pak water_cubes.pak; do
 		if [ -s "$PACKS/$p" ]; then cp -f "$PACKS/$p" "$PC_OUT/$p"; else rm -f "$PC_OUT/$p"; fi
 	done
 	ln -sf "$ROM" "$PC_OUT/baserom.us.v12.z64"
@@ -158,7 +172,7 @@ cd "$(dirname "$0")" || exit 1
 SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-x11} exec ./turok "$@"
 LAUNCH
 	chmod +x "$PC_OUT/turok.sh"
-	echo "[build] PC: $PC_OUT/turok.sh to play  (packs: $(cd "$PC_OUT" && ls n64_textures.pak hd_textures.pak grass_masks.pak water_cubes.pak 2>/dev/null | tr '\n' ' '))"
+	echo "[build] PC: $PC_OUT/turok.sh to play  (packs: $(cd "$PC_OUT" && ls new_models.pak n64_textures.pak hd_textures.pak grass_masks.pak water_cubes.pak 2>/dev/null | tr '\n' ' '))"
 else
 	echo "[build] skipped"
 fi
@@ -167,12 +181,18 @@ fi
 stage 6/6 "3DS build"
 if want release; then
 	echo "[build] make -f Makefile.3ds release (log: $LOGS/release.log)"
-	N64=${N64PACK:-1}
-	make -f Makefile.3ds -j"$JOBS" release TUROK_N64PACK="$N64" TUROK_GROUNDPACK="${GROUND:-1}" TUROK_HD_SRC="$HD_SRC" TUROK_WATERPACK="${WATERPACK:-1}" > "$LOGS/release.log" 2>&1 \
+	# the packs this release must hold: a switched-off or missing input takes its pack off the list, a failed one stops it
+	MUST=""
+	[ "${GROUND:-1}" = 0 ] || MUST="$MUST grass_masks.pak"
+	[ "${WATERPACK:-1}" = 0 ] || MUST="$MUST water_cubes.pak"
+	if [ -s "$PACKS/new_models_3ds.pak" ]; then MUST="$MUST new_models.pak"; else echo "[build] without the new models"; fi
+	if [ -n "$HD_SRC" ]; then MUST="$MUST hd_textures.pak"; else echo "[build] without the HD textures"; fi
+	make -f Makefile.3ds -j"$JOBS" release TUROK_N64PACK="${N64PACK:-0}" TUROK_GROUNDPACK="${GROUND:-1}" TUROK_HD_SRC="$HD_SRC" \
+		TUROK_WATERPACK="${WATERPACK:-1}" MODEL_PACK="$PACKS/new_models_3ds.pak" RELEASE_PACKS="$MUST" > "$LOGS/release.log" 2>&1 \
 		|| { tail -25 "$LOGS/release.log"; echo "[build] FAILED: 3DS release"; exit 1; }
 	grep -E '^\[release\] (textures|version)' "$LOGS/release.log" || true
 	echo "[build] 3DS: build_3ds/turok.cia (install with FBI) and build_3ds/turok.3dsx (Homebrew Launcher)"
-	[ -z "$HD_SRC" ] || echo "[build] this build carries the third-party HD pack: for your own console only, do not publish it"
+	echo "[build] it carries your ROM and what was made from it: for your own console"
 elif want 3ds; then
 	echo "[build] make -f Makefile.3ds (log: $LOGS/3ds.log)"
 	make -f Makefile.3ds -j"$JOBS" > "$LOGS/3ds.log" 2>&1 \
@@ -184,6 +204,7 @@ elif want 3ds; then
 	for p in n64_textures.pak hd_textures.pak grass_masks.pak; do [ ! -s "$PACKS/$p" ] || cp -f "$PACKS/$p" "$SD/"; done
 	# the 3DS reads only the 64x64 water faces: its copy is the capped pack, under the name the game opens
 	[ ! -s "$PACKS/water_cubes_3ds.pak" ] || cp -f "$PACKS/water_cubes_3ds.pak" "$SD/water_cubes.pak"
+	[ ! -s "$PACKS/new_models_3ds.pak" ] || cp -f "$PACKS/new_models_3ds.pak" "$SD/new_models.pak"
 	echo "[build] 3DS: copy the CONTENTS of build_3ds/sdcard/ to the root of the SD card:"
 	(cd "$ROOT/build_3ds/sdcard" && find . -type f | sed 's|^\./|          sdmc:/|' | sort)
 else

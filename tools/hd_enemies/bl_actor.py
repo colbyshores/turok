@@ -7,7 +7,7 @@ import bpy, numpy as np
 import rom_actor
 from rom_actor import NO_TEXTURE
 
-DATA = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
+DATA = os.environ.get('HD_ENEMIES_DATA', os.path.expanduser('~/.cache/turok_models'))
 _sets, _mats = {}, {}
 
 

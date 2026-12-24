@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'hd')]
 import pica_etc1, rom_actor
 
-DATA = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
+DATA = os.environ.get('HD_ENEMIES_DATA', os.path.expanduser('~/.cache/turok_models'))
 TEX3DS = os.environ.get('TEX3DS', '/opt/devkitpro/tools/bin/tex3ds')
 NODES, PALETTE, GROUPS = 64, 19, 6
 

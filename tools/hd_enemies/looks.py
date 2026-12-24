@@ -169,7 +169,7 @@ class Look:
     def frames(self, texset):
         import csv, os
         if not Look._frames:
-            d = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
+            d = os.environ.get('HD_ENEMIES_DATA', os.path.expanduser('~/.cache/turok_models'))
             for r in csv.DictReader(open(f'{d}/tex/index.tsv'), delimiter='\t'):
                 if r['nbmp']:
                     Look._frames[int(r['set'])] = range(max(int(r['nbmp']), int(r['npal'])))

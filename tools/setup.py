@@ -106,6 +106,8 @@ PKG = {
     "egl-32":    ("libegl1:i386 libegl-mesa0:i386", "mesa-libEGL.i686", "lib32-mesa", None),
     "gbm-32":    ("libgbm1:i386", "mesa-libgbm.i686", "lib32-mesa", None),
     "osmesa-32": ("libosmesa6:i386", "mesa-libOSMesa.i686", "lib32-mesa", None),
+    "blender":   ("blender", "blender", "blender", "brew install --cask blender"),
+    "pip":       ("python3-pip", "python3-pip", "python-pip", None),
     "imagemagick": ("imagemagick", "ImageMagick", "imagemagick", "brew install imagemagick"),
 }
 
@@ -238,11 +240,18 @@ def check_3ds(r):
 
 
 def check_packs(r):
-    print("asset packs (voice pack, baked N64 textures, HD textures, ground-detail masks: tools/build.sh)")
+    print("asset packs (voice pack, new models, baked N64 textures, HD textures, ground-detail masks, water: tools/build.sh)")
     for mod, key in (("numpy", "numpy"), ("PIL", "pillow")):
         rc, out = run([sys.executable, "-I", "-c", f"import {mod}; print({mod}.__version__)"])
-        r.add("packs", f"python3 module {mod}", rc == 0, out.strip() if rc == 0 else "texture packs are skipped",
+        r.add("packs", f"python3 module {mod}", rc == 0, out.strip() if rc == 0 else "the packs are skipped",
               pkg_hint(key))
+    # the new models only: Blender runs without a display; pip fetches numpy, scipy, scikit-image and Pillow for its own Python
+    b = shutil.which(os.environ.get("BLENDER", "blender"))
+    rc, out = run([b, "--version"]) if b else (127, "")
+    r.add("optional", "Blender (the new models)", rc == 0,
+          out.strip().splitlines()[0] if rc == 0 and out.strip() else "without it the game has the original models", pkg_hint("blender"))
+    rc, out = run([sys.executable, "-m", "pip", "--version"])
+    r.add("optional", "python3 pip (the new models)", rc == 0, "" if rc == 0 else "Blender's packages cannot be fetched", pkg_hint("pip"))
 
 
 def check_cia(r):

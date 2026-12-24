@@ -1,5 +1,5 @@
 """One new model: weld, sculpt, weigh, reduce, unwrap, bake. blender.sh build_actor.py <look> [quality]
-The looks are in looks.py. Writes run-data/hd-enemies/build/<look>/: lods.npz and the textures. quality: draft | final"""
+The looks are in looks.py. Writes $HD_ENEMIES_DATA/build/<look>/: lods.npz and the textures. quality: draft | final"""
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np

@@ -445,7 +445,8 @@ ground-pack-stage: $(if $(filter 1,$(TUROK_GROUNDPACK)),ground-pack)
 # textures, nothing third-party in it). One CIA
 # carries everything, since the self-updater installs that one file, so `release` refuses to go on without it. Local and
 # gitignored, like the voice pack.
-MODEL_PACK ?= modelpack/new_models.pak
+# tools/build.sh makes it (stage 4: tools/hd_enemies/make_model_pack.sh) as build_packs/new_models_3ds.pak.
+MODEL_PACK ?= $(firstword $(wildcard modelpack/new_models.pak build_packs/new_models_3ds.pak) build_packs/new_models_3ds.pak)
 .PHONY: model-pack-stage
 model-pack-stage:
 	@mkdir -p $(CIA_ROMFS)
@@ -563,6 +564,10 @@ release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/ba
 
 # Force a clean build so no stale diagnostic .o files (e.g. a TUROK_DIAG_APPINIT build)
 # survive into a shipped artifact — same guard rationale as forsaken's `release`.
+# The packs a release must hold: all of them, as published. Someone building for his own console without the HD zip or
+# Blender leaves one out (tools/build.sh release does); archive-upload always wants all four.
+PUBLISHED_PACKS := grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak
+RELEASE_PACKS ?= $(PUBLISHED_PACKS)
 release:
 ifeq ($(TUROK_HW_HARNESS),1)
 	$(error TUROK_HW_HARNESS must never ship: a release build must not self-quit or chain-load)
@@ -596,14 +601,15 @@ endif
 	@$(MAKE) -f Makefile.3ds TUROK_DEV=0 TUROK_GROUNDPACK=1 TUROK_WATERPACK=1 $(OUTPUT).cia release-3dsx
 	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
-	@for p in grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak; do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
+	@for p in $(RELEASE_PACKS); do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
 	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
 	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
 	@if [ -s $(CIA_ROMFS)/n64_textures.pak ]; then echo "[release] textures: baked N64 pack in the RomFS ($$(du -h $(CIA_ROMFS)/n64_textures.pak | cut -f1))"; \
 	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
 	@if [ -s $(CIA_ROMFS)/grass_masks.pak ]; then echo "[release] ground detail: baked masks in the RomFS ($$(du -h $(CIA_ROMFS)/grass_masks.pak | cut -f1))"; \
 	 else echo "[release] ground detail: no baked masks (no TUROK_GROUNDPACK=1)"; fi
-	@echo "[release] new models in the RomFS ($$(du -h $(CIA_ROMFS)/new_models.pak | cut -f1))"
+	@if [ -s $(CIA_ROMFS)/new_models.pak ]; then echo "[release] new models in the RomFS ($$(du -h $(CIA_ROMFS)/new_models.pak | cut -f1))"; \
+	 else echo "[release] the original models only (no $(MODEL_PACK))"; fi
 	@if [ -s $(CIA_ROMFS)/water_cubes.pak ]; then echo "[release] water reflection: 64x64 cubes in the RomFS ($$(du -h $(CIA_ROMFS)/water_cubes.pak | cut -f1))"; \
 	 else echo "[release] water reflection: no cubes, the medium setting shows the sky (no TUROK_WATERPACK=1)"; fi
 	@echo
@@ -629,7 +635,7 @@ archive-upload:
 	@test -f $(BUILD)/release.sha1 || { echo "[archive] FAIL: no $(BUILD)/release.sha1 - run 'make release' first (archive-upload does not build)"; exit 1; }
 	@sha1sum -c --quiet $(BUILD)/release.sha1 || { echo "[archive] FAIL: artifacts differ from what release produced"; exit 1; }
 	@test $$(stat -c %s $(RELEASE_3DSX)) -gt 8000000 || { echo "[archive] FAIL: $(RELEASE_3DSX) is too small to have the ROM bundled"; exit 1; }
-	@test -s $(CIA_ROMFS)/hd_textures.pak || { echo "[archive] FAIL: this release has no hd_textures.pak; run release with TUROK_HD_SRC=<iddqd.zip>"; exit 1; }
+	@for p in $(PUBLISHED_PACKS); do test -s $(CIA_ROMFS)/$$p || { echo "[archive] FAIL: this release has no $$p (a partial build: RELEASE_PACKS)"; exit 1; }; done
 	@# n64_textures.pak and grass_masks.pak come from the ROM the release already bundles (nothing third-party): a
 	@# release may carry them, the owner decides with TUROK_N64PACK / TUROK_GROUNDPACK; no guard needed here.
 	@# water_cubes.pak is ROM-derived too (rendered from it); every release carries it (the Old 3DS default water needs it).

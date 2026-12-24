@@ -37,33 +37,43 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 
 ## Features
 
-- The full game, from the legal screen through the campaign, on PC and 3DS. Original 30 Hz game logic.
-- **Stereoscopic 3D** on 3DS (the 3D slider plus a 3D-depth option); the New 3DS CPU speedup is used.
-- **Per-console defaults** on 3DS: Old 3DS draws at **2x** distance with the **30 fps cap**; New 3DS at **4x** with
-  the 30 fps cap. PC defaults to 1x (up to 3x) and an uncapped frame rate. A value you save in `turok.cfg` wins.
-- **Draw distance** slider (1x up to the console's maximum, in 0.5 steps). On 3DS it moves only the scenery;
-  gameplay (AI sight, wake-up range, pickups) stays at the stock distance.
-- **30 fps cap** option (presents at most every second display refresh).
-- **Frame stats** (options > display on 3DS, options on PC; off / on / log): a corner readout of fps, the worst frame
-  of the last 4 s, CPU and GPU milliseconds per frame and the frames over 33.3 ms in the last 10 s; `log` also writes
-  a line every 5 s with the settings in force to `perf.log`.
-- **HD textures**: the third-party iDDQD pack, converted for the 3DS GPU (ETC1, mipmapped); 256 px tier on
-  Old 3DS, 512 px on New 3DS and PC. On by default on the 3DS, off on PC; every texture without an HD version keeps the original.
-- **Baked N64 textures**: every cartridge texture pre-converted from your ROM to the GPU's formats
-  (`n64_textures.pak`), so the game does not decode them while you play. Optional.
-- **Effects** submenu (options > effects on PC, options > display > effects on 3DS), off by default on PC; on the 3DS each console starts with the best
-  look it can carry (New: everything at its top level; Old: the same with baked water, round shadows and no ground detail):
-  water reflection (sky, baked surroundings, or a live mirror: see [Water reflections](#water-reflections)), water ripple, glow (halos /
-  wider softer halos), sun-aligned shadows, sunlight strength (applied at the next level load), lava heat
-  warp, ground detail (a fine grass layer over the grassy ground that dissolves into the distance), and a **preset**
-  row (off / low / medium / high). Each row shows whether the GPU or the CPU pays for it.
-- **Map on the bottom screen** (3DS), see [Map](#map-3ds).
-- **Self-updater** (3DS): options > updates checks archive.org for a newer release on the title screen and
-  installs it when you choose to. Off switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
-- Remappable controls (keyboard, mouse, gamepad on PC; all 3DS buttons), widescreen (Hor+), fog toggle, near-clip
-  setting, quick save/load on PC.
+**The game**
+- The full game, from the legal screen through the campaign, on PC and 3DS, on the original engine code and its 30 Hz logic.
+- Distant enemies are awake: they see, hunt and shoot out to the draw distance you choose (the N64 put them to sleep).
+- Map, HUD, saves, cheats and the attract demos of the original. PC adds quick save and quick load.
 
-Hardware validation of the effects, the HD textures and the bottom-screen map on Old 3DS is still pending.
+**Graphics** (every row can be turned off; options > effects on PC, options > display > effects on 3DS)
+- **Draw distance** up to 3x on PC, 2x on Old 3DS, 4x on New 3DS.
+- **HD textures**: the third-party [iDDQD pack](#hd-textures-the-iddqd-pack), about 500 textures, 512 px on New 3DS and PC, 256 px on
+  Old 3DS. A texture without an HD version keeps the original.
+- **New models**: Turok, his hands on the weapons, 31 enemies and bosses, the animals and the lizard of the opening logo as one closed
+  skin over the joints, animated by the GPU. Built from the cartridge's own models; the original animations drive them.
+- **Water** that reflects the sky, baked pictures of its surroundings, or the scene itself through a mirrored camera, with a
+  surface that ripples near you. See [Water reflections](#water-reflections).
+- **Light**: glow in the shape of each flame, torches and shots that light the ground, walls and pillars around them, shafts of
+  sunlight past trees and rocks, stronger sun and shade baked in when a level loads.
+- **Shadows** in the shape of the enemy, cast from the sun or the nearest flame.
+- **Heat haze** over lava and torches, and **ground detail**: a layer of grass that sways, thins under water and dissolves with distance.
+- **2x antialiasing** (3DS), widescreen (Hor+), a near clip plane that no longer shows the inside of walls, fog on or off.
+- A **preset** row (off / low / medium / high) sets the effects together; each row says whether the GPU or the CPU pays for it.
+
+**On the 3DS**
+- **Stereoscopic 3D** in two styles: deep, as strong as in the Forsaken port, and classic; four strengths. Cutscenes and the title
+  keep the shallow style they were framed for.
+- **The bottom screen**: health, lives and ammo in one row along the top (or on the top screen, as on the N64), and a
+  [touch map](#map-3ds) that a tap opens. Its light is on only while something is shown there.
+- **Self-updater**: options > updates checks archive.org on the title screen and installs a newer release when you choose to. Off
+  switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
+- An animated HOME menu banner, saves on the SD card, clean HOME menu and sleep handling.
+
+**On both**
+- Remappable controls (keyboard, mouse, gamepad on PC; every 3DS button), a 30 fps cap, and **frame stats**: fps, the worst frame of
+  the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`.
+
+**What is on from the start.** Each 3DS starts with the best look it can carry, with the 30 fps cap: New 3DS everything at its top
+level at 4x distance; Old 3DS 2x distance, 256 px textures, baked water, round shadows, no ground detail, the rest at the top.
+Busy fights can still drop an Old 3DS below 30 fps: draw distance and the preset are the first things to lower. PC starts plain
+(1x, no effects, uncapped). A value you save in `turok.cfg` wins.
 
 ## Requirements
 
@@ -76,7 +86,8 @@ Hardware validation of the effects, the HD textures and the bottom-screen map on
 | devkitPro `3ds-curl` + `3ds-mbedtls`, and the `third_party/3ds-updater` submodule | 3DS self-updater | Without them the `.3dsx` builds with no updater; `make release` refuses. |
 | `makerom` + `bannertool` in `tools/3ds-cia/` | CIA | Not part of devkitPro: `python3 tools/setup.py --get-cia-tools` fetches them. |
 | ImageMagick (`convert`, `identify`) | CIA | resizes the HOME-menu icon |
-| Python 3.8+ with numpy and Pillow | texture packs, some gates | `python3-numpy python3-pil` |
+| Python 3.8+ with numpy and Pillow | the asset packs, some gates | `python3-numpy python3-pil` |
+| Blender 4.0 and `pip` | the new models (optional) | `blender python3-pip`. It runs without a display; the build fetches numpy, scipy, scikit-image and Pillow for Blender's own Python into `~/.cache/turok_models`. |
 | `baserom.us.v12.z64` | everything | **Your own** dump of *Turok: Dinosaur Hunter* (USA) v1.2, 8 MB. Not provided. |
 | `iddqd.zip` | HD textures (optional) | Downloaded by you from ModDB; see [HD textures](#hd-textures-the-iddqd-pack). |
 
@@ -98,7 +109,8 @@ tools/setup.sh
 sudo dpkg --add-architecture i386 && sudo apt update
 sudo apt install git python3 python3-numpy python3-pil imagemagick \
      gcc-multilib g++-multilib libsdl2-dev libsdl2-2.0-0:i386 libgl1:i386 libgl1-mesa-dri:i386 \
-     libegl1:i386 libegl-mesa0:i386 libgbm1:i386
+     libegl1:i386 libegl-mesa0:i386 libgbm1:i386 \
+     blender python3-pip                           # these two only for the new models
 #    devkitPro's pacman (https://devkitpro.org/wiki/devkitPro_pacman), then the 3DS packages:
 wget https://apt.devkitpro.org/install-devkitpro-pacman && chmod +x install-devkitpro-pacman
 sudo ./install-devkitpro-pacman
@@ -114,36 +126,47 @@ cp /path/to/your/turok-usa-v1.2.z64 baserom.us.v12.z64
 #    https://www.moddb.com/mods/iddqd-textures/addons/iddqd  ("Download now"), leave it in ~/Downloads
 #    or put it here as ./iddqd.zip. tools/hd/fetch_iddqd.sh explains the steps.
 
-# 5. build the PC game and the 3DS .3dsx with every pack you have the inputs for
-tools/build.sh                # (or one target: tools/build.sh pc | 3ds | release | packs)
+# 5. everything, from the ROM to the installable CIA, in one command
+tools/build.sh all            # = pc + release; or one target: pc | 3ds | release | packs (plain: pc + 3ds)
 ```
 
 Then play:
 
 - **PC**: `build_pc/turok.sh` (a window opens on the legal screen; Esc pauses).
-- **3DS**: copy the contents of `build_3ds/sdcard/` to the root of your SD card and start **Turok** from the
-  Homebrew Launcher, or build the CIA with `tools/build.sh release` and install it with FBI
-  ([Installing on a 3DS](#installing-on-a-3ds)).
+- **3DS**: install `build_3ds/turok.cia` with FBI ([Installing on a 3DS](#installing-on-a-3ds)). It holds everything. For the
+  Homebrew Launcher use `build_3ds/turok.3dsx`, or `tools/build.sh 3ds` and copy the contents of `build_3ds/sdcard/` to the
+  root of the SD card.
+
+The first full build takes hours, nearly all of it in the packs below; they are kept, so the next one takes minutes. A pack whose
+input is missing is named and left out, and the game runs without it.
 
 `tools/build.sh` runs in stages and says what it did at each one:
 
 | Stage | What | Without it |
 |---|---|---|
 | 1 prerequisites | `tools/setup.py --for <target>` | stops and prints the fix |
-| 2 HD source | `tools/hd/fetch_iddqd.sh` finds and SHA-256-checks `iddqd.zip` | "N64 textures only", the build goes on |
+| 2 HD source | `tools/hd/fetch_iddqd.sh` finds and SHA-256-checks `iddqd.zip` | N64 textures only |
 | 3 voice pack | `voicepack/voices.pak` from your ROM (`tools/release_voicepack.sh`, a few minutes: it builds a headless host binary to read the sound banks); the 3DS DSP plays sound from it | the 3DS mixes in software (slower on Old 3DS) |
-| 4 texture packs | `build_packs/n64_textures.pak` (1-4 minutes), `build_packs/hd_textures.pak` (about 25 minutes the first time, then cached in `~/.cache/turok_hd`), `build_packs/grass_masks.pak` (the ground detail masks, about 2 minutes) and `build_packs/water_cubes.pak` (the baked water reflections for the PC, 128x128 faces, about an hour the first time) with `build_packs/water_cubes_3ds.pak` (the same cut to the 3DS's 64x64) | textures decode at run time / N64 textures only / ground detail without masks / the medium water setting reflects the sky |
+| 4 asset packs, into `build_packs/` | see the next table | see the next table |
 | 5 PC | `tools/build_port.sh` into `build_pc/`, with the packs and a link to the ROM beside it | |
-| 6 3DS | `make -f Makefile.3ds`, then `build_3ds/sdcard/3ds/turok/` with the `.3dsx`, ROM, voice pack and packs; or the CIA for `release` | |
+| 6 3DS | `3ds`: `make -f Makefile.3ds`, then `build_3ds/sdcard/3ds/turok/` with the `.3dsx`, ROM, voice pack and packs. `release`: `build_3ds/turok.cia` and `build_3ds/turok.3dsx` with all of it inside | |
 
-Switches: `N64PACK=0` (no baked pack), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks), `WATERPACK=0` (no
+| Pack | Made by | First build | Without it |
+|---|---|---|---|
+| `new_models.pak`, `new_models_3ds.pak` | `tools/hd_enemies/make_model_pack.sh`: Blender sculpts 45 bodies and hands from the ROM's own models | an hour or two; kept in `~/.cache/turok_models` | the original models |
+| `n64_textures.pak` | `tools/hd/make_n64_pack.sh`: every cartridge texture in the GPU's formats | 1 to 4 minutes | they decode at run time (as in the published release) |
+| `hd_textures.pak` | `tools/hd/make_hd_pack.sh`, from `iddqd.zip` | about 25 minutes; kept in `~/.cache/turok_hd` | N64 textures |
+| `grass_masks.pak` | `tools/ground/make_ground_pack.sh`: a headless PC build tours every level | about 2 minutes | grass pokes through what lies on it |
+| `water_cubes.pak`, `water_cubes_3ds.pak` | `tools/make_water_pack.sh`: the PC renderer bakes every stretch of water | about an hour | the medium water setting reflects only the sky |
+
+Switches: `MODELS=0` (no new models), `N64PACK=0` (no baked N64 textures; `N64PACK=1` puts them into a release too), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks), `WATERPACK=0` (no
 water cubes), `WATERPACK_TOP=256` (larger cube faces for high PC resolutions; the 3DS copy stays 64x64),
 `TUROK_HD_SRC=/path/iddqd.zip`, `PC_OUT=dir`,
 `JOBS=n`. Logs go to `build_logs/`.
 
-**Already have the published CIA and only want HD textures?** `tools/build.sh packs` needs only the PC
+**Have an older CIA and only want HD textures?** `tools/build.sh packs` needs only the PC
 prerequisites, tex3ds and numpy/Pillow; copy `build_packs/hd_textures.pak` (and, if you like,
-`n64_textures.pak`) to `sdmc:/3ds/turok/` and switch on **hd textures** in options > display.
+`n64_textures.pak`) to `sdmc:/3ds/turok/`. Releases from 2.2.0 on carry the HD textures themselves.
 
 ## PC: build and run
 
@@ -189,22 +212,23 @@ Or directly with make (devkitARM on PATH, or `DEVKITPRO` set):
 ```sh
 make -f Makefile.3ds -j"$(nproc)"         # -> build_3ds/turok.3dsx (development build)
 make -f Makefile.3ds native-only           # clean build + the check that no N64 display-list code is linked
-make -f Makefile.3ds release               # -> build_3ds/turok.cia + build_3ds/turok.3dsx
-make -f Makefile.3ds release TUROK_N64PACK=1 TUROK_HD_SRC=/path/iddqd.zip   # with both texture packs inside
+make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok.cia + build_3ds/turok.3dsx
 ```
 
 - The **development `.3dsx`** (`make -f Makefile.3ds`) has no RomFS: it reads the ROM, `voices.pak` and the packs
   from `sdmc:/3ds/turok/`.
-- **`release`** force-cleans, builds with `TUROK_DEV=0` (no developer settings), checks the ARM11 alignment gate,
-  and bundles the ROM, `voices.pak` (built from the ROM if missing) and any packs you asked for in the RomFS of
-  both the CIA and the `.3dsx`. It refuses to finish without the self-updater or without `voices.pak`.
+- **`release`** force-cleans, builds with `TUROK_DEV=0` (no developer settings), checks the ARM11 alignment gate, and puts the ROM,
+  `voices.pak` and the packs into the RomFS of both the CIA and the `.3dsx`. Called directly it makes what the published release
+  is and stops if any of the four packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
+  your inputs allow (`RELEASE_PACKS="..."`). The models come from `build_packs/new_models_3ds.pak` (`tools/build.sh packs`).
 - **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.2.0 make -f Makefile.3ds release`; the
   default is in `Makefile.3ds`). The CIA **title version is `2.0.<n>`**, because makerom cannot write the minor
   field; the minor goes in the micro slot (0-15).
 - The HOME-menu icon is `turok.ico` from the checkout root if you have one (git-ignored), else a plain generated
   placeholder. The animated HOME banner is committed (`banner/turok_banner.bnr`).
-- A build that carries the HD pack contains third-party art: keep it for your own console.
-  `make archive-upload` (the maintainer's publishing step) refuses a release that has `hd_textures.pak` inside.
+- What you build holds your ROM, data made from it and, with the HD pack, third-party art: keep it for your own console.
+- `make archive-upload` and `archive-verify` are the maintainer's publishing steps. They refuse a release that lacks a pack or
+  differs from what `release` made.
 
 ## Installing on a 3DS
 
@@ -212,10 +236,10 @@ You need a 3DS with custom firmware and the Homebrew Launcher (see <https://3ds.
 SD card reader or over Wi-Fi with an FTP app such as ftpd.
 
 **CIA (HOME menu).** Copy `build_3ds/turok.cia` to the SD card, open it in **FBI** (SD > the file > Install CIA),
-then start **Turok** from the HOME Menu. The CIA carries the ROM and the voice pack; nothing else is needed.
+then start **Turok** from the HOME Menu. The CIA carries the ROM, the voices and every pack; nothing else is needed.
 
 **Release `.3dsx` (Homebrew Launcher).** Copy `build_3ds/turok.3dsx` to `sdmc:/3ds/turok/turok.3dsx`. It
-carries the ROM and voice pack too.
+carries the same.
 
 **Development `.3dsx`.** Copy the contents of `build_3ds/sdcard/` to the SD root. It holds:
 
@@ -225,7 +249,8 @@ carries the ROM and voice pack too.
 | `sdmc:/3ds/turok/baserom.us.v12.z64` | your ROM (only the development `.3dsx` reads it from here) |
 | `sdmc:/3ds/turok/voices.pak` | DSP voice pack (without it the CPU mixes the sound) |
 | `sdmc:/3ds/turok/n64_textures.pak` | baked N64 textures (optional) |
-| `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional; switch on in options > display) |
+| `sdmc:/3ds/turok/new_models.pak` | the new models (optional): `build_packs/new_models_3ds.pak` under this name |
+| `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional) |
 | `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
 | `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water baked mirror**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
 
@@ -267,8 +292,7 @@ the ROM changes (`FORCE=1` rebuilds it). Without the pack this setting looks lik
 derived from your ROM: keep it for yourself, never commit or publish it.
 
 Where it goes: beside the PC binary (`build_pc/water_cubes.pak`, done by `tools/build.sh pc`); on the 3DS in
-`sdmc:/3ds/turok/water_cubes.pak` (done by `tools/build.sh 3ds`) or inside a release built with
-`make -f Makefile.3ds release TUROK_WATERPACK=1` (`tools/build.sh release` passes it). The PC picks 64, 128 or 256 faces by
+`sdmc:/3ds/turok/water_cubes.pak` (done by `tools/build.sh 3ds`) or inside a release. The PC picks 64, 128 or 256 faces by
 its render height, up to what the pack holds (`WATERPACK_TOP`, default 128: about 45 MB for the whole game); the 3DS
 always loads 64, so its pack holds only those (about 11 MB, cut by `tools/water_pack_cap.py`).
 
@@ -276,7 +300,7 @@ always loads 64, so its pack holds only those (about 11 MB, cut by `tools/water_
 
 The HD textures come from the **iDDQD** texture pack for Turok, published on ModDB:
 <https://www.moddb.com/mods/iddqd-textures/addons/iddqd>. All credit for this art goes to iDDQD.
-From 2.2.0 the released CIA and 3dsx carry it, converted for the 3DS; turn it on in the display options. The
+From 2.2.0 the released CIA and 3dsx carry it, converted for the 3DS and on from the start (options > display). The
 repository does not contain it: to build from source you download it yourself and the build converts it.
 
 **Getting it (once, in a browser).** The download cannot be scripted: ModDB's `robots.txt` disallows automated
@@ -319,9 +343,7 @@ runs use; about two minutes, and cached until the ROM or the bake changes. The r
 pack baked from another ROM (the pack records the cartridge it came from and the game refuses a mismatch), the
 ground detail simply draws without masks.
 
-On 3DS, `make -f Makefile.3ds release TUROK_GROUNDPACK=1` puts the pack in the CIA and the release 3dsx; it is off by
-default, like the baked N64 textures. The pack holds only data derived from the ROM the release already bundles,
-so a release may carry it (the HD pack may not). For a dev build, copy `build_packs/grass_masks.pak` to
+Every release carries it. For a dev build, copy `build_packs/grass_masks.pak` to
 `sdmc:/3ds/turok/`. The coverage and water tables of the last bake are in `build_packs/grass_masks.report/`.
 
 ## Configuration reference
@@ -334,7 +356,7 @@ written there. A missing key takes the default below.
 
 | Key | PC default | 3DS default | Values | What it does / what it costs |
 |---|---|---|---|---|
-| `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 3, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). On 3DS only scenery; gameplay distance stays stock. |
+| `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 3, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). Enemies in that range are awake. |
 | `framecap30` | `0` | `1` | 0/1 | Present at most every second refresh (30 fps). Steadier frame pacing; game logic is 30 Hz either way. |
 | `antialias` | - | `0` | 0/1 | 2x antialiasing (options > display). The GPU fills twice the samples (5 to 7 ms a frame with the 3D on); no CPU time. |
 | `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner, or along the very bottom of the bottom screen when the HUD is there (`hud_bottom`); 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |
@@ -356,7 +378,6 @@ written there. A missing key takes the default below.
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + baked water,
 heat 2, sunlight 1; high = everything at its top level, water at "live mirror" with the ripple
 on) and shows "custom" when they match no preset.
-The effects costs are design estimates; the Old 3DS hardware measurements are pending.
 
 ### Input, sound, 3DS screens
 
@@ -432,8 +453,7 @@ half of the bottom screen to cancel or the right half to clear the binding.
 ### Map (3DS)
 
 **Tap** the dark bottom screen, or press the map button (**SELECT** by default), to fade the map in. A second press of
-the button, or the map's **x**, fades it out and
-switches the bottom backlight off again. Nothing of the map is drawn on the top screen, and it stays up in the
+the button, or the map's **x**, fades it out. Nothing of the map is drawn on the top screen, and it stays up in the
 pause menu if it was open. The PC keeps the classic top-screen overlay.
 
 - **Drag** on the map to pan.
@@ -459,25 +479,61 @@ tgfx HAL (port/include/turok_gfx.h; shared logic port/src/tgfx_common.c + port/s
    +--> 3DS: Citro3D backend  port/src/tgfx_c3d.c (+ port/src/c3d/*.inc), vendored citro3d in lib/citro3d
 ```
 
-- **Where a draw reaches the screen.** The game used to emit N64 display lists; it now stages native draws
-  (`tgfx_native_stage`, `tgfx_native_stage_dyn`) with a material computed from the game's own combiner and
-  render-mode choices. `turokGfxRun` replays the staged list. Meshes are built once per level section and cached
-  by content; a vertex shader transforms every vertex on the GPU. There are no display lists in the build
-  (`tools/gbi_census.sh` and `tools/check_no_fast3d.sh` enforce it). Full description:
-  [`docs/GBI_FREE_SPEC.md`](docs/GBI_FREE_SPEC.md).
-- **Effects seams** ([`port/include/turok_fx.h`](port/include/turok_fx.h)): one per-frame input block (eye,
-  camera, sky plane, sun), the water flag in the material key, one per-frame list of bright sources (glow,
-  heat), one overlay point after the world and particles, one scene copy per eye for distortion (heat warp),
-  and one **load-time render-side copy** seam (sunlight): a level's lighting is re-baked once at load into
-  render copies of the vertices, never into the cached level data.
-- **Texture packs** (`port/src/common/08_hdtex.inc`): per texture, **HD pack > baked N64 pack > the N64 decode
-  at run time**. Keys are the cartridge's own texture identity; a reader thread streams entries and the main
-  thread makes the GPU images. The run-time decode is always the fallback, so a texture is never blank.
-- **The state-identity rule.** Renderer features never change the game: no effect, pack or option writes game
-  state, draws a random number or touches the cart cache. The gates prove it: the deterministic state hash and
-  captured frames are compared with the feature off and on (see [Testing](#testing)).
-- **Audio**: the original sequence and sound-bank data through the game's own synthesizer; on 3DS the DSP plays
-  the voices from `voices.pak` and the audio thread runs on the second core.
+The original source is compiled for both machines; everything new sits behind it, in `port/` ([map of the folder](port/README.md)).
+
+### The renderer
+
+- **No display lists.** The game used to write N64 display lists; now it stages native draws, each with a material worked out from the
+  game's own combiner and render-mode choices, and `turokGfxRun` replays the list. No interpreter is linked
+  (`tools/gbi_census.sh` and `tools/check_no_fast3d.sh` enforce it). Full description: [`docs/GBI_FREE_SPEC.md`](docs/GBI_FREE_SPEC.md).
+- **Retained meshes and materials.** A level section's mesh is built once, when the game unpacks it, and lives as long as the game
+  keeps the section. On the 3DS a material's GPU settings are compiled once from the N64 combiner into the PICA200's six texture
+  stages; a changed state is the only thing sent again.
+- **All transforms on the GPU**: one PICA200 vertex program does transforms, lights, fog, texture coordinates, skinning, grass, heat and
+  water; the PC has the same formulas in GLSL, and tests compare the two.
+- **Stereo without drawing twice.** The frame is recorded once. The right eye submits the left eye's finished GPU command list again
+  with one changed vertex uniform, so the 3D costs the CPU next to nothing.
+- **Reversed depth** on the 3DS: far is 0, near is 1, which keeps the PICA's 24-bit depth exact to the horizon at 4x distance.
+- **Culling before the work**: a section outside the view is dropped before its texture is decoded or its material built. Far scenery
+  runs on a budget, nearest first.
+- **Memory**: textures and meshes have owners and leave with them at a frame boundary, never under the GPU; one lock guards the
+  3DS's linear heap, which libctru leaves unguarded.
+
+### The effects
+
+Seams in [`port/include/turok_fx.h`](port/include/turok_fx.h); one file each in `port/src/common/09_*.inc`.
+
+| Effect | How it is done |
+|---|---|
+| Live mirror water | The static scenery is drawn once more by a camera mirrored at the water, into a small image that both eyes share |
+| Baked mirror water | Cube maps made at build time, one per stretch of water, looked up toward a box fitted to the real shore |
+| Ground detail | Four alpha-tested shells over the grass, cut into blades by a noise texture, thinned by baked masks and by the water |
+| Shaped shadows | Each near enemy is drawn as seen from its light into a small image, which then darkens the pieces of the world behind him, as far as the first wall |
+| Flame light | The pieces of the world within reach of the three nearest flames are drawn again with the light's falloff |
+| Glow | The flame's own picture, enlarged through its alpha mask, hidden by what stands in front of it |
+| Sun shafts | What the frame still shows of the open sky round the sun is smeared away from it over a small image |
+| Heat haze, ripples | One copy of the picture per eye, sampled with an offset worked out per vertex: the PICA200 has no pixel shaders |
+| Sunlight | A level's lighting is baked again, once, into render-only copies of its vertices |
+
+### Models, textures, sound
+
+- **Models.** Blender welds a creature's separate parts into one closed surface, sculpts and unwraps it and bakes the original
+  textures onto it. The GPU blends two bones per vertex, up to 19 bones a draw, so an enemy is one draw per material instead of one
+  per part. On the 3DS a body has 700 to 2,400 triangles near, about half at mid range and the original beyond; the PC's have 8,000
+  to 20,000. A worker thread reads them.
+- **Textures** (`port/src/common/08_hdtex.inc`): per texture, HD pack, else baked N64 pack, else the N64 decode at run time. The packs
+  are ETC1 with mipmaps. A reader thread streams them and the original shows until one arrives, so nothing is ever blank.
+- **Sound.** The original sequences and sound banks run through the game's own synthesizer. On the 3DS its voices play on 23 channels of
+  the sound DSP, converted to the DSP's format in `voices.pak`; the audio thread runs on another processor core and the CPU mixes only the
+  reverb. The PC mixes in software.
+
+### Rules the code keeps
+
+- **Effects never change the game.** No effect, pack or option writes game state, draws a random number or touches the cartridge cache.
+  A per-tick hash of the game's state, with the feature off and on, proves it (see [Testing](#testing)).
+- **Written for the Old 3DS's ARM11**: no `double` in the 3DS build, no float-to-int conversion, float branch or integer division in hot
+  loops, no misaligned access; gates read the compiled code for all of it.
+- **Game time follows the clock.** Under load the game drops frames instead of slowing down.
 
 Repositories: `colbyshores/turok` (public: `master`; `legacy-port`, the former Fast3D-based port) and the
 private development mirror `colbyshores/turok-3ds` (`hw-soak`, the hardware test harness, is never merged into

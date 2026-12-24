@@ -4,7 +4,7 @@ import os, sys
 import numpy as np
 import rom_actor
 
-DATA = os.environ.get('HD_ENEMIES_DATA', '/mnt/nas/Development/turok/run-data/hd-enemies')
+DATA = os.environ.get('HD_ENEMIES_DATA', os.path.expanduser('~/.cache/turok_models'))
 a = rom_actor.Actor(f'{DATA}/rom/obj_{int(sys.argv[1]):04d}.bin')
 m = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 pose = a.pose(a.anims[0], 0)
