@@ -43,9 +43,22 @@ enum {
 };
 
 /* Once per logic frame, from the engine's frame loop (tengine.c), before the mode switch. frontEnd is 1 while
- * the title screen is up and not fading out to another mode. Starts the boot check, gives the memory back, and
+ * the title screen is up and not fading out to another mode, place where the line may invite. Starts the boot check, gives the memory back, and
  * logs state changes. Cheap when nothing is up. */
-void turokUpdaterFrame(int frontEnd);
+void turokUpdaterFrame(int frontEnd, int place);
+
+/* THE UPDATE LINE, as on ../forsaken, ../mdk-sdl and ../t2k: one line of tiny text at the very bottom of the top screen.
+ * While a newer build is known it scrolls along the title menu and the attract demo, and Y takes the update there and
+ * then. The library cannot be up under a demo's level (MEMORY above), so the offer is remembered, Y ends the demo, and
+ * the title screen finds the build again and installs it. From Y to the restart the line counts the percentage. */
+enum { TUROK_UPD_AT_NONE = 0, TUROK_UPD_AT_TITLE, TUROK_UPD_AT_DEMO };          /* place: the title menu, an attract demo */
+enum { TUROK_UPD_LINE_NONE = 0, TUROK_UPD_LINE_SCROLLS, TUROK_UPD_LINE_STILL };
+int  turokUpdaterLine(char *out, int size);   /* its text now; returns TUROK_UPD_LINE_* */
+int  turokUpdaterLineX(int width);            /* the scrolling line's left edge now, HUD x (-40..360 is the screen) */
+/* The pad's fresh presses, before the engine sees them (input_3ds.c). Returns the keys the engine must not see: Y while
+ * the line invites; everything on the title screen once the update is taken (B cancels, A restarts). */
+unsigned turokUpdaterKeys(unsigned down);
+int  turokUpdaterWanted(void);                /* Y was pressed: a demo ends, the title does not start one */
 
 /* The state the UI shows. After a release this is the last settled state (so the menu can still say "up to
  * date" or "no connection"); TUROK_UPD_OFF before anything ran. */
@@ -66,12 +79,7 @@ int  turokUpdaterRelaunch(void);   /* READY: point APT's chainloader at this tit
 /* 1 from the moment an update is taken until the restart: the UPDATES screen will not let the player leave. */
 int  turokUpdaterBusy(void);
 
-/* 1 when the title screen should tell the player an update is waiting (found by the boot check, not yet taken
- * or dismissed by opening the UPDATES screen). */
-int  turokUpdaterOfferPending(void);
-void turokUpdaterOfferSeen(void);  /* the player opened OPTIONS > UPDATES: the hint has done its job */
-
-/* Download progress, 0-100 (99 until the last byte is in); -1 while the size is unknown. */
+/* Download, then install progress, 0-100 (99 until the last byte is in); -1 while the size is unknown. */
 int  turokUpdaterPercent(void);
 
 /* Version strings for the menu: this build's RELEASE_VERSION, and the offered one ("" if none). */

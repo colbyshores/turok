@@ -17,6 +17,9 @@
 #include <PR/ultratypes.h>
 #include "input.h"
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
+#ifdef THREEDS_UPDATER
+#include "turok_updater.h"
+#endif
 #include "turok_mapview.h"     /* turokMapTouchFeed: the bottom-screen map's touch seam */
 
 /* N64 OSContPad button bits (match gfx_sdl2.cpp / ultra64 CONT_*). */
@@ -107,6 +110,13 @@ void input3dsScan(void)
     kHeld = hidKeysHeld();
     kDown = hidKeysDown();
     hidCircleRead(&cp);
+#ifdef THREEDS_UPDATER
+    if (g_padbind_capture_action < 0) {      /* the update line's keys (not while a button is being bound) */
+        const u32 took = turokUpdaterKeys(kDown);
+        kDown &= ~took;
+        kHeld &= ~took;
+    }
+#endif
 
     /* The New 3DS has the C-stick nub; the Old 3DS does not. Probed once. The nub move stick and the swap
      * need two sticks, so an Old 3DS keeps the Circle Pad on its classic move+turn scheme. */

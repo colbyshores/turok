@@ -8,6 +8,7 @@
  * Each scenario is a failure the updater must survive without stalling or bricking the game, or a success it
  * must complete; each one also checks that the updater gave its memory back (socInit/socExit and the worker's
  * create/join balance) when it was done. */
+#include <3ds.h>
 #include "turok_updater.h"
 #include "mock_3ds.h"
 
@@ -57,6 +58,9 @@ static int requests_for(const char *needle)
 	fclose(f);
 	return n;
 }
+static char g_line[64];
+static int line_has(const char *what) { g_line[0] = 0; turokUpdaterLine(g_line, sizeof g_line); return strstr(g_line, what) != nullptr; }
+
 static void clear_requests(void)
 {
 	char p[512];
@@ -93,7 +97,7 @@ static int wait_state(int want, double secs, int frontEnd = 1)
 {
 	double t0 = now();
 	while (now() - t0 < secs) {
-		turokUpdaterFrame(frontEnd);
+		turokUpdaterFrame(frontEnd, frontEnd);
 		if (turokUpdaterState() == want) return 1;
 		sleep_ms(10);
 	}
@@ -103,7 +107,7 @@ static int wait_until(int (*pred)(void), double secs)
 {
 	double t0 = now();
 	while (now() - t0 < secs) {
-		turokUpdaterFrame(1);
+		turokUpdaterFrame(1, 1);
 		if (pred()) return 1;
 		sleep_ms(10);
 	}
@@ -143,14 +147,14 @@ int main(int argc, char **argv)
 	printf("S1 boot check, archive.org says 2.1.0 (this build): up to date, silent, memory back\n");
 	set_mode("{\"version\":\"2.1.0\"}");
 	write_cfg(1, g_port);
-	for (int i = 0; i < 29; i++) turokUpdaterFrame(1);
+	for (int i = 0; i < 29; i++) turokUpdaterFrame(1, 1);
 	CHECK(g_mock.soc_init == 0, "nothing before the title has been up a second");
-	turokUpdaterFrame(1);
+	turokUpdaterFrame(1, 1);
 	CHECK(turokUpdaterState() == TUROK_UPD_CHECKING, "the boot check starts on the title screen");
 	CHECK(g_mock.soc_buffer_size == 4u * 1024u * 1024u && g_mock.soc_buffer_aligned,
 	      "socInit got the 4 MiB, 0x1000-aligned buffer (%u)", g_mock.soc_buffer_size);
 	CHECK(wait_state(TUROK_UPD_UPTODATE, 15), "settles up to date");
-	CHECK(!turokUpdaterOfferPending(), "no title hint");
+	CHECK(turokUpdaterLine(g_line, sizeof g_line) == TUROK_UPD_LINE_NONE, "no update line");
 	CHECK(requests_for("turok.cia") == 0, "nothing downloaded");
 	released("S1");
 
@@ -176,7 +180,7 @@ int main(int argc, char **argv)
 	sleep_ms(300);
 	{
 		double t0 = now();
-		turokUpdaterFrame(0);   /* the title fades out toward a level */
+		turokUpdaterFrame(0, 0);   /* the title fades out toward a level */
 		double dt = now() - t0;
 		CHECK(dt < 3.0, "released in %.2f s (cancel lands through curl's progress callback)", dt);
 	}
@@ -187,7 +191,8 @@ int main(int argc, char **argv)
 	set_mode("{\"version\":\"2.2.0\"}");
 	clear_requests();
 	CHECK(offer(), "2.2.0 offered");
-	CHECK(turokUpdaterOfferPending(), "the title hint is up");
+	CHECK(turokUpdaterLine(g_line, sizeof g_line) == TUROK_UPD_LINE_SCROLLS && strstr(g_line, "2.2.0") && strstr(g_line, "press Y"),
+	      "the update line scrolls: \"%s\"", g_line);
 	CHECK(strcmp(turokUpdaterRemoteVersion(), "2.2.0") == 0, "remote version 2.2.0");
 	g_mock.sd_free_bytes = 10ll * 1024 * 1024;
 	turokUpdaterInstall();
@@ -277,18 +282,65 @@ int main(int argc, char **argv)
 	{
 		int before = g_mock.soc_init;
 		turokUpdaterCheckNow();
-		for (int i = 0; i < 20; i++) turokUpdaterFrame(1);
+		for (int i = 0; i < 20; i++) turokUpdaterFrame(1, 1);
 		CHECK(g_mock.soc_init == before, "no socInit");
 	}
 	turokUpdaterSetEnabled(1);
 	CHECK(cfg_value("checked") == 1 && turokUpdaterEnabled(), "back on");
 	CHECK(cfg_value("installed_size") == (unsigned long long)g_payload, "the switch kept the other keys");
 
-	printf("S13 newer build published (new bytes): download, install, restart\n");
+	printf("S13 the offer outlives the title: Y in a demo ends it, the title finds the build again and installs it\n");
+	set_mode("{\"version\":\"2.3.0\",\"mtime\":1797900000,\"dl\":\"slow\"}");
+	CHECK(offer(), "offered");
+	turokUpdaterFrame(0, TUROK_UPD_AT_NONE);                     /* the title fades into the demo */
+	released("S13 demo");
+	CHECK(!line_has("update"), "no line while the level loads");
+	CHECK(turokUpdaterKeys(KEY_Y) == 0 && !turokUpdaterWanted(), "Y is the game's own there");
+	turokUpdaterFrame(0, TUROK_UPD_AT_DEMO);
+	CHECK(line_has("update 2.3.0 available - press Y"), "the demo shows \"%s\"", g_line);
+	CHECK(turokUpdaterKeys(KEY_A | KEY_START) == KEY_Y && !turokUpdaterWanted(), "only Y is taken from the pad");
+	CHECK(turokUpdaterKeys(KEY_Y) == KEY_Y && turokUpdaterWanted(), "Y takes it: the demo ends");
+	turokUpdaterFrame(0, TUROK_UPD_AT_NONE);
+	CHECK(line_has("starts on the title screen"), "\"%s\"", g_line);
+	CHECK(wait_until(downloading_some, 20), "the title downloads it by itself");
+	CHECK(line_has("downloading update") && strchr(g_line, '%'), "\"%s\"", g_line);
+	CHECK(turokUpdaterKeys(KEY_START) == ~0u, "the title menu gets no keys meanwhile");
+	turokUpdaterKeys(KEY_B);
+	CHECK(wait_state(TUROK_UPD_CANCELLED, 5) && !turokUpdaterWanted(), "B cancels");
+	CHECK(line_has("press Y to update"), "and the invitation is back: \"%s\"", g_line);
+	released("S13");
+
+	printf("S14 Y on the title, no network this time: says so, and Y tries again\n");
+	write_cfg(1, 1);
+	turokUpdaterKeys(KEY_Y);
+	CHECK(line_has("connecting"), "\"%s\"", g_line);
+	CHECK(wait_state(TUROK_UPD_CHECKING, 5) && wait_state(TUROK_UPD_FAILED, 20), "fails");
+	CHECK(line_has("update failed - press Y"), "\"%s\"", g_line);
+	released("S14 failed");
+	write_cfg(1, g_port);
+
+	printf("S15 newer build published (new bytes): Y downloads and installs it with a running percentage, A restarts\n");
 	set_mode("{\"version\":\"2.2.0\",\"mtime\":1797800000}");
 	CHECK(offer(), "offered");
-	turokUpdaterInstall();
-	CHECK(wait_state(TUROK_UPD_READY, 30), "installed, ready to restart");
+	g_mock.am_write_delay_ms = 60;
+	turokUpdaterKeys(KEY_Y);
+	{
+		int last = -1, top = 0, back = 0;
+		double t0 = now();
+		while (now() - t0 < 40 && turokUpdaterState() != TUROK_UPD_READY) {
+			turokUpdaterFrame(1, 1);
+			if (turokUpdaterState() == TUROK_UPD_INSTALLING) {
+				const int p = turokUpdaterPercent();
+				if (last < 0) CHECK(p <= 50, "the install count starts over (%d)", p);
+				if (p < last) back = 1;
+				last = p; if (p > top) top = p;
+			}
+			sleep_ms(5);
+		}
+		CHECK(turokUpdaterState() == TUROK_UPD_READY, "installed");
+		CHECK(top > 50 && !back, "the install counted up to %d%%", top);
+	}
+	g_mock.am_write_delay_ms = 0;
 	CHECK(g_mock.finish_install >= 1, "AM_FinishCiaInstall committed it");
 	CHECK(file_size(MOCK_INSTALLED) == g_payload, "the installed title is the served CIA (%ld bytes)", g_payload);
 	{
@@ -298,10 +350,12 @@ int main(int argc, char **argv)
 	}
 	CHECK(cfg_value("installed_mtime") == 1797800000ull, "the install is recorded as the new baseline");
 	CHECK(turokUpdaterBusy(), "busy until the restart");
-	CHECK(turokUpdaterRelaunch() == 1 && g_mock.chainloader == 1 && g_turok_quit_requested == 1,
+	CHECK(line_has("press A to restart"), "\"%s\"", g_line);
+	turokUpdaterKeys(KEY_A);
+	CHECK(g_mock.chainloader == 1 && g_turok_quit_requested == 1,
 	      "restart: chainloader set to this title and the game asked to quit");
 	turokUpdaterShutdown();
-	released("S13");
+	released("S15");
 
 	printf(failures ? "test_updater_host: FAIL (%d)\n" : "test_updater_host: PASS\n", failures);
 	return failures ? 1 : 0;

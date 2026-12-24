@@ -865,8 +865,6 @@ INT32 COptions__Update(COptions *pThis)
 #ifdef THREEDS_UPDATER
 		else if (ReturnValue == OPTIONS_UPDATES)	/* activate enters the UPDATES (self-updater) submenu */
 		{
-			extern void turokUpdaterOfferSeen(void) ;
-			turokUpdaterOfferSeen() ;			/* the title screen's hint has been followed */
 			s_UpdActive = 1 ;
 			s_UpdSel = 0 ;
 			ReturnValue = -1 ;
@@ -1275,21 +1273,6 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 	COnScreen__DrawText(ppDLP, s_info0, UPD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 	if (s_info1[0])
 		COnScreen__DrawText(ppDLP, s_info1, UPD_X+12, y+2+UPD_ROW_SP, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-}
-
-/* The title screen's one line when the boot check found a newer build (pause.c, above the title menu box):
- * where to go to take it. Nothing is drawn otherwise. */
-void COptions__DrawUpdateHint(Gfx **ppDLP, float Alpha, int y)
-{
-	static char	s_hint[48] ;
-
-	if (!turokUpdaterOfferPending() || Alpha == 0)
-		return ;
-	sprintf(s_hint, "update %s in options", turokUpdaterRemoteVersion()) ;
-	COnScreen__InitFontDraw(ppDLP) ;
-	COnScreen__SetFontScale(0.8, 0.6) ;
-	COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-	COnScreen__DrawText(ppDLP, s_hint, 320/2, y, (int)(255 * Alpha), TRUE, TRUE) ;
 }
 #endif	/* THREEDS_UPDATER */
 #endif	/* PLATFORM_3DS */

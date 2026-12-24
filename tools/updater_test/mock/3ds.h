@@ -17,6 +17,11 @@ typedef int32_t s32;
 typedef int64_t s64;
 typedef s32 Result;
 typedef u32 Handle;
+#define KEY_A 1u
+#define KEY_B 2u
+#define KEY_START 8u
+#define KEY_Y 2048u
+static inline u64 svcGetSystemTick(void) { return 0; }
 
 #define R_SUCCEEDED(res) ((res) >= 0)
 #define R_FAILED(res)    ((res) < 0)

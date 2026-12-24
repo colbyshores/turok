@@ -15,6 +15,9 @@
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
 #endif
 #include "turok_hwinstr.h"
+#ifdef THREEDS_UPDATER
+#include "turok_updater.h"
+#endif
 
 /* Todo 9: HUD texture filter/persp words have no native reader (the HAL material
  * carries filter/perspective per draw); gate at DL=0. */
@@ -3886,53 +3889,74 @@ static int perf_glyph(int c)
 	return 0 ;
 }
 
-/* Rasterise the three lines: a black shadow one pixel down-right, then the glyphs, white fading to light grey
- * down each 8-pixel row like the HUD's own ramp. */
+/* The font has no percent sign: one bit a texel, 7 rows, in the weight of its other glyphs. */
+static const UINT8	s_percent_glyph[8] = { 0x62, 0x66, 0x0c, 0x18, 0x30, 0x66, 0x46, 0x00 } ;
+
+/* One line of the small font into an RGBA32 image `tw` texels wide: a black shadow one pixel down-right (pass 0), then the
+ * glyphs (pass 1), white fading to light grey down each 8-pixel row like the HUD's own ramp. */
+static void small_raster(uint8_t *pix, int tw, int x0, int y0, const char *line, int len, int pass)
+{
+	const int off = pass ? 0 : 1 ;
+	int k, gx, gy ;
+	for (k = 0; k < len; k++)
+	{
+		const int pct = line[k] == '%' ;
+		const int g = perf_glyph(line[k]) ;
+		const UINT8 *src = &SmallFont[g * 64] ;
+		if (!g && !pct) continue ;
+		for (gy = 0; gy < 8; gy++)
+		{
+			const UINT8 *row = src + gy * 8 ;
+			uint8_t *d = &pix[((y0 + gy + off) * tw + x0 + off + 8 * k) * 4] ;
+			const int w = 255 - gy * 6 ;
+			if (!pct && !(row[0] | row[1] | row[2] | row[3]))
+				continue ;					/* an empty row (most of them) */
+			for (gx = 0; gx < 8; gx++, d += 4)	/* the 16x8 cell's ink is in columns 0..7 */
+			{
+				const int nib = pct ? ((s_percent_glyph[gy] >> (7 - gx)) & 1) * 15
+									: (gx & 1) ? (row[gx >> 1] & 0x0f) : (row[gx >> 1] >> 4) ;
+				const int a = nib * 17 ;
+				if (!nib) continue ;
+				if (!pass)
+				{	/* shadow: black */
+					if (a > d[3]) { d[0] = d[1] = d[2] = 0 ; d[3] = (uint8_t) a ; }
+				}
+				else
+				{	/* glyph over the shadow */
+					d[0] = d[1] = d[2] = (uint8_t) ((w * a + d[0] * (255 - a)) / 255) ;
+					if (a > d[3]) d[3] = (uint8_t) a ;
+				}
+			}
+		}
+	}
+}
+
 static void perf_raster(void)
 {
-	int pass, li, k, gx, gy ;
+	int pass, li ;
 	memset(s_perf_pix, 0, sizeof s_perf_pix) ;
 	for (pass = 0; pass < 2; pass++)
 		for (li = 0; li < 3; li++)
 		{
 			const char *line = turok_perf_line(li) ;
-			const int off = pass ? 0 : 1 ;		/* the shadow sits one pixel down and right */
-			int len, x0 ;
+			int len ;
 			if (!line) continue ;
 			len = (int) strlen(line) ;
 			if (len > (PERF_TEX_W - 10) / 8) len = (PERF_TEX_W - 10) / 8 ;
-			x0 = PERF_TEX_W - 1 - 8 * len - 8 + off ;		/* >= 1, and a glyph's 8 ink columns end inside */
-			for (k = 0; k < len; k++)
-			{
-				const int g = perf_glyph(line[k]) ;
-				const UINT8 *src ;
-				if (!g) continue ;
-				src = &SmallFont[g * 64] ;
-				for (gy = 0; gy < 8; gy++)
-				{
-					const UINT8 *row = src + gy * 8 ;
-					uint8_t *d = &s_perf_pix[((li * PERF_READOUT_STEP + gy + off) * PERF_TEX_W + x0 + 8 * k) * 4] ;
-					const int w = 255 - gy * 6 ;
-					if (!(row[0] | row[1] | row[2] | row[3]))
-						continue ;					/* an empty row (most of them) */
-					for (gx = 0; gx < 8; gx++, d += 4)	/* the 16x8 cell's ink is in columns 0..7 */
-					{
-						const int nib = (gx & 1) ? (row[gx >> 1] & 0x0f) : (row[gx >> 1] >> 4) ;
-						const int a = nib * 17 ;
-						if (!nib) continue ;
-						if (!pass)
-						{	/* shadow: black */
-							if (a > d[3]) { d[0] = d[1] = d[2] = 0 ; d[3] = (uint8_t) a ; }
-						}
-						else
-						{	/* glyph over the shadow */
-							d[0] = d[1] = d[2] = (uint8_t) ((w * a + d[0] * (255 - a)) / 255) ;
-							if (a > d[3]) d[3] = (uint8_t) a ;
-						}
-					}
-				}
-			}
+			/* the first column is >= 1, and a glyph's 8 ink columns end inside */
+			small_raster(s_perf_pix, PERF_TEX_W, PERF_TEX_W - 1 - 8 * len - 8, li * PERF_READOUT_STEP, line, len, pass) ;
 		}
+}
+
+/* The text image in *pTex: rewritten in place, created again only if it lost its image. */
+static void small_tex_put(TGfxTex *pTex, int w, int h, const uint8_t *pix, uint64_t key)
+{
+	if (*pTex != TGFX_NULL && tgfx_tex_update(*pTex, pix))
+		return ;
+	tgfx_owner_release(pTex) ;	/* a dead handle: freed at the end of the frame */
+	tgfx_owner_begin(pTex) ;
+	*pTex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, pix, key) ;
+	tgfx_owner_end() ;
 }
 
 void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
@@ -3946,15 +3970,7 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 	{
 		turok_perf_self(0) ;
 		perf_raster() ;
-		/* One texture for the session, rewritten in place; created again only if it lost its image. */
-		if (s_perf_tex == TGFX_NULL || !tgfx_tex_update(s_perf_tex, s_perf_pix))
-		{
-			tgfx_owner_release(&s_perf_tex) ;	/* a dead handle: freed at the end of the frame */
-			tgfx_owner_begin(&s_perf_tex) ;
-			s_perf_tex = tgfx_tex_create(PERF_TEX_W, PERF_TEX_H, TGFX_TF_RGBA32, s_perf_pix,
-										 0x7065726672656164ULL) ;	/* "perfread": its own key */
-			tgfx_owner_end() ;
-		}
+		small_tex_put(&s_perf_tex, PERF_TEX_W, PERF_TEX_H, s_perf_pix, 0x7065726672656164ULL) ;	/* "perfread": its own key */
 		turok_perf_self(1) ;
 		s_perf_serial = serial ;
 	}
@@ -3976,4 +3992,39 @@ static void COnScreen__DrawPerfBelow(Gfx **ppDLP)
 	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_BELOW_RIGHT - PERF_TEX_W), (float) PERF_BELOW_Y,
 					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
+
+#ifdef THREEDS_UPDATER
+/* The update line (turok_updater.h), under the title menu box: like the readout one image and one draw however long the
+ * text is, because it also runs along the attract demos. The image changes only with the text. */
+#define UPDLINE_TEX_W		512
+#define UPDLINE_TEX_H		16
+#define UPDLINE_Y			230		/* HUD y: its 8 px and the shadow end at the screen's last row */
+
+void COnScreen__DrawUpdateLine(Gfx **ppDLP)
+{
+	static uint8_t	s_pix[UPDLINE_TEX_W * UPDLINE_TEX_H * 4] ;
+	static TGfxTex	s_tex = TGFX_NULL ;
+	static char		s_shown[64] ;
+	char			line[64] ;
+	const int		how = turokUpdaterLine(line, sizeof line) ;
+	const int		len = how == TUROK_UPD_LINE_NONE ? 0 : (int) strlen(line) ;
+	const int		width = 8 * len ;
+
+	if (!len)
+		return ;
+	if (s_tex == TGFX_NULL || strcmp(line, s_shown))
+	{
+		memset(s_pix, 0, sizeof s_pix) ;
+		small_raster(s_pix, UPDLINE_TEX_W, 0, 0, line, len, 0) ;
+		small_raster(s_pix, UPDLINE_TEX_W, 0, 0, line, len, 1) ;
+		small_tex_put(&s_tex, UPDLINE_TEX_W, UPDLINE_TEX_H, s_pix, 0x7570646c696e6520ULL) ;	/* "updline " */
+		strcpy(s_shown, line) ;
+	}
+	if (s_tex == TGFX_NULL)
+		return ;
+	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
+	on16_stage_texrect(ppDLP, s_tex, (float) (how == TUROK_UPD_LINE_SCROLLS ? turokUpdaterLineX(width) : (320 - width) / 2),
+					   (float) UPDLINE_Y, (float) UPDLINE_TEX_W, (float) UPDLINE_TEX_H) ;
+}
+#endif
 #endif

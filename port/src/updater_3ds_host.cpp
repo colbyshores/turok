@@ -119,7 +119,11 @@ static int  s_bootCheckDone;   /* the automatic check of this boot has been star
 static int  s_titleFrames;     /* consecutive front-end frames */
 static int  s_state = TUROK_UPD_OFF;   /* what the UI shows: live while up, the last settled state after */
 static int  s_installAsked;    /* taken, not yet picked up by the worker (its 25 ms poll) */
-static int  s_offerSeen;       /* the player opened the UPDATES screen since the offer appeared */
+static int  s_offer;           /* a newer build was found; stays while the library is down (a demo is playing) */
+static int  s_want;            /* the player pressed Y: check again if needed, then install, asking nothing more */
+static int  s_wantFailed;      /* ... and that did not work out */
+static int  s_place;           /* where the update line may invite: TUROK_UPD_AT_* */
+static int  s_front;           /* turokUpdaterFrame's frontEnd */
 static int  s_enabled = -1;    /* updater.cfg checked; -1 = not read yet */
 static int  s_percent = -1;
 static char s_remote[24];
@@ -223,6 +227,7 @@ static void release(const char *why)
 	updater_shutdown();
 	s_up = 0;
 	s_installAsked = 0;
+	if (was == TUROK_UPD_CHECKING) s_bootCheckDone = 0;   /* the player was faster: look again on the next title screen */
 	if (was == TUROK_UPD_AVAILABLE) s_state = TUROK_UPD_OFF;   /* an offer needs the library: check again */
 	else if (terminal(was) || was == TUROK_UPD_READY) s_state = was;
 	else s_state = TUROK_UPD_OFF;
@@ -256,8 +261,8 @@ static int start_check(const char *why)
 		if (!updater_init(&kHost)) { s_state = TUROK_UPD_FAILED; return 0; }
 		s_up = 1;
 	}
+	s_bootCheckDone = 1;
 	s_installAsked = 0;
-	s_remote[0] = '\0';
 	s_percent = -1;
 	updater_start_check();
 	if (lib_state() != TUROK_UPD_CHECKING) {
@@ -267,7 +272,6 @@ static int start_check(const char *why)
 		return 0;
 	}
 	s_state = TUROK_UPD_CHECKING;
-	s_offerSeen = 0;
 #if TUROK_DEV
 	plat3dsLogv("updater: check started (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
 	plat3dsHeapProbe("updater-up");
@@ -277,32 +281,43 @@ static int start_check(const char *why)
 	return 1;
 }
 
-extern "C" void turokUpdaterFrame(int frontEnd)
+extern "C" void turokUpdaterFrame(int frontEnd, int place)
 {
+	s_front = frontEnd;
+	s_place = place;
 	if (!frontEnd) {
 		s_titleFrames = 0;
 		if (s_up) release("the title is closing");
 		return;
 	}
 	if (s_titleFrames < TUROK_UPD_TITLE_SETTLE) s_titleFrames++;
-	if (!s_bootCheckDone && s_titleFrames >= TUROK_UPD_TITLE_SETTLE) {
-		s_bootCheckDone = 1;
-		start_check("boot");
+	if (!s_up && s_titleFrames >= TUROK_UPD_TITLE_SETTLE) {
+		if (s_want) {   /* taken while the library was down: find the build again, then install it */
+			if (!start_check("Y")) { s_want = 0; s_wantFailed = 1; }
+		} else if (!s_bootCheckDone) {
+			s_bootCheckDone = 1;
+			start_check("boot");
+		}
 	}
 	if (!s_up) return;
 
 	const int st = lib_state();
-	if (st == TUROK_UPD_AVAILABLE && s_remote[0] == '\0') {
-		UpdaterResult r;
-		memset(&r, 0, sizeof r);
-		updater_get_result(&r);
-		snprintf(s_remote, sizeof s_remote, "%s", r.version);
+	if (st == TUROK_UPD_AVAILABLE) {
+		if (st != s_state) {
+			UpdaterResult r;
+			memset(&r, 0, sizeof r);
+			updater_get_result(&r);
+			snprintf(s_remote, sizeof s_remote, "%s", r.version);
+			s_offer = 1;
+		}
+		if (s_want) turokUpdaterInstall();
 	}
-	if (st == TUROK_UPD_DOWNLOADING) {
+	if (st == TUROK_UPD_INSTALLING && st != s_state) s_percent = 0;   /* its count starts over, and lags the state */
+	if (st == TUROK_UPD_DOWNLOADING || (st == TUROK_UPD_INSTALLING && st == s_state)) {
 		u64 done = 0, total = 0;
 		updater_get_progress(&done, &total);
 		if (total == 0) s_percent = -1;
-		else if (done >= total) s_percent = 99;   /* 100 only means "installed" */
+		else if (done >= total) { if (st == TUROK_UPD_DOWNLOADING || s_percent > 0) s_percent = 99; }   /* 100 only means "installed" */
 		else {
 			/* No done * 100 / total: a 64-bit divide is a runtime helper on the ARM11 (R11). A CIA is far under
 			 * 4 GiB, so both fit 32 bits and the ratio is one hardware float divide. */
@@ -323,7 +338,12 @@ extern "C" void turokUpdaterFrame(int frontEnd)
 		s_state = st;
 	}
 	/* Settled with nothing to install: the memory goes back now, not at the next level load. */
-	if (terminal(st)) release("the check settled");
+	if (terminal(st)) {
+		if (st == TUROK_UPD_UPTODATE) s_offer = 0;
+		if (s_want && st == TUROK_UPD_FAILED) s_wantFailed = 1;
+		s_want = 0;
+		release("the check settled");
+	}
 }
 
 extern "C" int turokUpdaterState(void) { return s_state; }
@@ -345,6 +365,7 @@ extern "C" void turokUpdaterSetEnabled(int on)
 		write_checked(on);
 	}
 	s_enabled = on;
+	if (!on) s_offer = 0;
 	if (!on && !s_up) s_state = TUROK_UPD_OFF;
 }
 
@@ -394,12 +415,58 @@ extern "C" int turokUpdaterBusy(void)
 	return s_installAsked && st == TUROK_UPD_AVAILABLE;   /* taken, not yet picked up */
 }
 
-extern "C" int turokUpdaterOfferPending(void)
+extern "C" int turokUpdaterWanted(void) { return s_want; }
+
+extern "C" unsigned turokUpdaterKeys(unsigned down)
 {
-	return s_up && s_state == TUROK_UPD_AVAILABLE && !s_offerSeen;
+	if (s_want) {
+		const int st = s_up ? lib_state() : TUROK_UPD_OFF;
+		if (down & KEY_B) {
+			if (st == TUROK_UPD_DOWNLOADING) turokUpdaterCancel();
+			else if (st == TUROK_UPD_OFF || st == TUROK_UPD_CHECKING) s_want = 0;   /* back to the invitation */
+		}
+		if ((down & KEY_A) && s_state == TUROK_UPD_READY) turokUpdaterRelaunch();
+		return s_front ? ~0u : (unsigned)KEY_Y;   /* on the title the menus get nothing: no level starts under it */
+	}
+	if (!s_offer || !s_place || turokUpdaterBusy()) return 0;
+	if (down & KEY_Y) { s_want = 1; s_wantFailed = 0; }
+	return KEY_Y;
 }
 
-extern "C" void turokUpdaterOfferSeen(void) { s_offerSeen = 1; }
+extern "C" int turokUpdaterLine(char *out, int size)
+{
+	if (s_want) {
+		if (!s_front)
+			snprintf(out, size, "the update starts on the title screen");
+		else if (s_state == TUROK_UPD_READY)
+			snprintf(out, size, "update installed - press A to restart");
+		else if (s_state == TUROK_UPD_INSTALLING)
+			snprintf(out, size, "installing %d%% - do not turn off the power", s_percent < 0 ? 0 : s_percent);
+		else if (s_state == TUROK_UPD_DOWNLOADING)
+			snprintf(out, size, "downloading update %d%% - B cancels", s_percent < 0 ? 0 : s_percent);
+		else
+			snprintf(out, size, "connecting - B cancels");
+		return TUROK_UPD_LINE_STILL;
+	}
+	if (!s_offer || !s_place || turokUpdaterBusy()) return TUROK_UPD_LINE_NONE;
+	if (s_wantFailed) snprintf(out, size, "update failed - press Y to try again");
+	else snprintf(out, size, "update %s available - press Y to update", s_remote);
+	return TUROK_UPD_LINE_SCROLLS;
+}
+
+/* 1/64 pixel per ~0.98 ms tick (a shift of the system tick, no divide): 62 px/s. */
+extern "C" int turokUpdaterLineX(int width)
+{
+	static u32 s_last;
+	static int s_pos;
+	const u32 t = (u32)(svcGetSystemTick() >> 18);
+	const u32 dt = t - s_last;
+	s_last = t;
+	if (dt > 1000) s_pos = 0;      /* it was not on screen: a new pass from the right edge */
+	else s_pos += (int)dt * 4;
+	if ((s_pos >> 6) >= 400 + width) s_pos = 0;
+	return 360 - (s_pos >> 6);
+}
 
 extern "C" int turokUpdaterPercent(void) { return s_percent; }
 extern "C" const char *turokUpdaterLocalVersion(void) { return s_local; }

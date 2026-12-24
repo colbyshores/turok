@@ -62,8 +62,9 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
   keep the shallow style they were framed for.
 - **The bottom screen**: health, lives and ammo in one row along the top (or on the top screen, as on the N64), and a
   [touch map](#map-3ds) that a tap opens. Its light is on only while something is shown there.
-- **Self-updater**: options > updates checks archive.org on the title screen and installs a newer release when you choose to. Off
-  switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
+- **Self-updater**: the title screen looks for a newer release on archive.org. When there is one, a line scrolls along the
+  bottom of the title screen and the demos: Y downloads and installs it with a running percentage, B cancels. The same is in
+  options > updates. Off switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
 - An animated HOME menu banner, saves on the SD card, clean HOME menu and sleep handling.
 
 **On both**

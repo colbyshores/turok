@@ -8,6 +8,9 @@
 #include "attract.h"
 #include "boss.h"
 #include "options.h"
+#ifdef THREEDS_UPDATER
+#include "turok_updater.h"
+#endif
 
 
 
@@ -540,7 +543,11 @@ void CAttractDemo__UpdatePlay()
 	{
 		// End yet or start pressed?
 		pThis->m_TotalTime += frame_increment ;
-		if ((--pThis->m_TotalFrames <= 0) || (PlayerControllerData.button & START_BUTTON))
+		if ((--pThis->m_TotalFrames <= 0) || (PlayerControllerData.button & START_BUTTON)
+#ifdef THREEDS_UPDATER
+			|| turokUpdaterWanted()		/* Y on the update line: the title screen installs it */
+#endif
+			)
 		{
 			// Put original options back
 			COptions__Restore(&GetApp()->m_Options) ;

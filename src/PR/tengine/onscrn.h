@@ -373,6 +373,9 @@ BOOL COnScreen__SearchForId(int id) ;
 void COnScreen__UpdateGameText(Gfx **ppDLP) ;
 #ifdef PLATFORM_PORT
 void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused) ;
+#ifdef THREEDS_UPDATER
+void COnScreen__DrawUpdateLine(Gfx **ppDLP) ;
+#endif
 #endif
 
 

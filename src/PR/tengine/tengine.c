@@ -26,6 +26,9 @@
 #include "bossflgs.h"
 #include "persist.h"
 #include "turok_hwinstr.h"
+#ifdef THREEDS_UPDATER
+#include "turok_updater.h"
+#endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 #include "turok_env.h"
 #include "deathtest_diag.inc"
@@ -1274,6 +1277,10 @@ void CEngineApp__DrawLEGALSCREEN(CEngineApp *pThis)
 
 	CLegalScreen__Draw(&pThis->m_pDLP);
 
+#ifdef THREEDS_UPDATER
+	COnScreen__DrawUpdateLine(&pThis->m_pDLP) ;
+#endif
+
 	CEngineApp__DrawFade(pThis) ;
 }
 
@@ -1416,7 +1423,9 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
 
-
+#ifdef THREEDS_UPDATER
+	COnScreen__DrawUpdateLine(&pThis->m_pDLP) ;
+#endif
 
 	CEngineApp__DrawFade(pThis) ;
 }
@@ -1594,6 +1603,9 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
 
+#ifdef THREEDS_UPDATER
+	COnScreen__DrawUpdateLine(&pThis->m_pDLP) ;
+#endif
 
 	// draw the training text
 	if ((pThis->m_Training.m_Mode != TRAINING_NULL) && (pThis->m_bTrainingMode))
@@ -3677,9 +3689,13 @@ void CEngineApp__Main(CEngineApp *pThis)
 				/* The 3DS self-updater (port/include/turok_updater.h) lives on the title screen only: it starts its
 				 * check there and gives its memory back before the title fades into anything that loads a level
 				 * (a game, a load, the attract demo), here, before the switch below runs that load. */
-				{	extern void turokUpdaterFrame(int frontEnd) ;
-					turokUpdaterFrame((pThis->m_Mode == MODE_TITLE)
-					                  && !((pThis->m_FadeStatus == FADE_DOWN) && (pThis->m_NextMode != MODE_TITLE))) ; }
+				{	const int leaving = (pThis->m_FadeStatus == FADE_DOWN) && (pThis->m_NextMode != MODE_TITLE) ;
+					const int title = (pThis->m_Mode == MODE_TITLE) && !leaving ;
+					const int menu = !(pThis->m_bLoad || pThis->m_bSave || pThis->m_bOptions || pThis->m_bKeys || pThis->m_bCheat
+									   || pThis->m_bCheatCode || pThis->m_bGiveCheatCode || pThis->m_bGInst
+									   || pThis->m_bRequestor || pThis->m_bMessageBox) ;
+					turokUpdaterFrame(title, title && menu ? TUROK_UPD_AT_TITLE
+											 : !leaving && CAttractDemo__PlayingDemo() ? TUROK_UPD_AT_DEMO : TUROK_UPD_AT_NONE) ; }
 #endif
 				switch (pThis->m_Mode)
 				{
@@ -4525,6 +4541,11 @@ void CEngineApp__UpdateTITLE(CEngineApp *pThis)
 		else
 			StartPressed = FALSE ;
 	}
+
+#ifdef THREEDS_UPDATER
+	if (turokUpdaterWanted())
+		pThis->m_ModeTime = 0 ;		/* an update is being installed: no demo, and no return to the legal screen */
+#endif
 
 	// Play/Record a demo?
 	if ((Sync) &&
