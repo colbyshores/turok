@@ -448,7 +448,14 @@ extern "C" int turokUpdaterLine(char *out, int size)
 			snprintf(out, size, "connecting - B cancels");
 		return TUROK_UPD_LINE_STILL;
 	}
-	if (!s_offer || !s_place || turokUpdaterBusy()) return TUROK_UPD_LINE_NONE;
+	if (!s_place || turokUpdaterBusy()) return TUROK_UPD_LINE_NONE;
+	if (!s_offer) {   /* the check is never silent, or a dead network looks like a missing feature */
+		if (s_place != TUROK_UPD_AT_TITLE) return TUROK_UPD_LINE_NONE;
+		if (s_state == TUROK_UPD_CHECKING) snprintf(out, size, "checking for updates...");
+		else if (s_state == TUROK_UPD_FAILED) snprintf(out, size, "could not check for updates");
+		else return TUROK_UPD_LINE_NONE;
+		return TUROK_UPD_LINE_STILL;
+	}
 	if (s_wantFailed) snprintf(out, size, "update failed - press Y to try again");
 	else snprintf(out, size, "update %s available - press Y to update", s_remote);
 	return TUROK_UPD_LINE_SCROLLS;

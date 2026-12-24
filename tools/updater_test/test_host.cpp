@@ -151,6 +151,7 @@ int main(int argc, char **argv)
 	CHECK(g_mock.soc_init == 0, "nothing before the title has been up a second");
 	turokUpdaterFrame(1, 1);
 	CHECK(turokUpdaterState() == TUROK_UPD_CHECKING, "the boot check starts on the title screen");
+	CHECK(line_has("checking for updates"), "\"%s\"", g_line);
 	CHECK(g_mock.soc_buffer_size == 4u * 1024u * 1024u && g_mock.soc_buffer_aligned,
 	      "socInit got the 4 MiB, 0x1000-aligned buffer (%u)", g_mock.soc_buffer_size);
 	CHECK(wait_state(TUROK_UPD_UPTODATE, 15), "settles up to date");
@@ -162,6 +163,7 @@ int main(int argc, char **argv)
 	write_cfg(1, 1);
 	turokUpdaterCheckNow();
 	CHECK(wait_state(TUROK_UPD_FAILED, 15), "settles failed");
+	CHECK(line_has("could not check"), "\"%s\"", g_line);
 	released("S2");
 
 	printf("S3 a certificate the bundle does not trust (TLS failure): fails quietly, verification stays on\n");
