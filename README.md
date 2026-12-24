@@ -337,7 +337,7 @@ written there. A missing key takes the default below.
 | `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 3, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). On 3DS only scenery; gameplay distance stays stock. |
 | `framecap30` | `0` | `1` | 0/1 | Present at most every second refresh (30 fps). Steadier frame pacing; game logic is 30 Hz either way. |
 | `antialias` | - | `0` | 0/1 | 2x antialiasing (options > display). The GPU fills twice the samples (5 to 7 ms a frame with the 3D on); no CPU time. |
-| `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner; 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |
+| `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner, or along the very bottom of the bottom screen when the HUD is there (`hud_bottom`); 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |
 | `fog` | `1` | `1` | 0/1 | The stock distance haze. |
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
@@ -373,9 +373,9 @@ The effects costs are design estimates; the Old 3DS hardware measurements are pe
 | `audio_voices` | PC | `0` | 1 = the voice-pack playback path on PC (`TUROK_VOICEPACK`); the 3DS always uses the DSP voice pack when present |
 | `invert_look` | 3DS | `1` | 1 = push the look stick up to look down |
 | `swap_sticks` | 3DS (New) | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped |
-| `stereo_strength` | 3DS | `3.0000` | 3D depth (the menu's low / med / high / max) |
+| `stereo_strength` | 3DS | `2.0000` | 3D depth (the menu's low / med / high / max) |
 | `stereo_deep` | 3DS | `1` | The 3D style (options > display). 1 = deep, as in the Forsaken port; 0 = classic, the shallow 3D of the first releases. The title, cutscenes and credits are always classic. |
-| `hud_bottom` | 3DS | `0` | 1 = health, lives and ammo along the top of the bottom screen, with or without the map (options > display) |
+| `hud_bottom` | 3DS | `1` | 1 = health, lives and ammo along the top of the bottom screen, with or without the map; 0 = on the top screen, as on the N64 (options > display) |
 | `map_style` | 3DS | `0` | bottom-screen map: 0 = outlines, 1 = outlines over the floors (the map's square button) |
 | `map_zoom` | 3DS | `3` | bottom-screen map zoom step, 0 = whole level .. 5 = closest (the map's + / - buttons) |
 | `bind_<action>`, `bind_<action>2` | PC | see [Controls](#controls) | keyboard/mouse bindings: `key:<name>`, `mouse1`-`mouse5`, `wheelup`, `wheeldown`, `none` |

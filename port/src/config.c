@@ -127,11 +127,11 @@ float g_cfg_stereo_z     = -1.0f;    /* 3DS stereo shear depth term by hand; -1 
                                       * stereo_terms). On-device tuning, real-HW only. */
 float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term by hand; -1 = from the camera. Raise =
                                       * screen plane nearer. */
-float g_cfg_stereo_strength = 3.0f;  /* 3DS stereo depth: the distance between the eyes, 3.0 = as deep as ../forsaken
+float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between the eyes, 3.0 = as deep as ../forsaken
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
-int   g_cfg_hud_bottom = 0;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
+int   g_cfg_hud_bottom = 1;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
                                       * (the map's style button) */
 int   g_cfg_map_zoom     = MAPV_ZOOM_DEFAULT;   /* 3DS bottom-screen map: zoom step 0 (whole level) .. 5 (closest) */

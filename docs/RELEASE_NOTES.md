@@ -44,9 +44,9 @@ Gameplay and display
 - Enemies are drawn in far fewer steps, which makes fights faster on both consoles.
 - The map is on the bottom screen: tap the screen or press SELECT to open it, touch moves and zooms it. Walk is on D-pad
   left. The bottom screen's light is on only while something is shown there ("bottom light" is gone from the options).
-- "hud on bottom screen" (options > display) moves health, lives and ammo to one row along the top of the bottom screen,
-  with or without the map, so nothing covers the view.
-- Frame stats (options > display) show the frame, CPU and GPU time.
+- Health, lives and ammo are in one row along the top of the bottom screen, with or without the map, so nothing covers
+  the view. "hud on top screen" (options > display) puts them back where the N64 had them.
+- Frame stats (options > display) show the frame, CPU and GPU time, at the bottom of the bottom screen when the HUD is there.
 - The fall death plays at the original speed and only once.
 - Spirit invincibility no longer shows dark triangles, and decals no longer flicker where walls meet.
 

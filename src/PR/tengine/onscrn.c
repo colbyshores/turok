@@ -928,6 +928,8 @@ static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this fram
 #define	BELOW_Y			(2+8)
 #define	BELOW_HEAD		(0.53f)		/* Turok's head is 28 x 43: as tall as the other icons */
 static BOOL	s_BelowDigits ;
+static int	s_PerfBelow, s_PerfShown ;	/* the frame stats go there too: this frame's text (0 = none), the picture's */
+static void COnScreen__DrawPerfBelow(Gfx **ppDLP) ;
 
 BOOL COnScreen__HudBelow(void)
 {
@@ -937,8 +939,8 @@ BOOL COnScreen__HudBelow(void)
 
 BOOL COnScreen__BelowChanged(COnScreen *pThis)
 {
-	static int	was[6] = { -1 } ;
-	int			now[6], i ;
+	static int	was[7] = { -1 } ;
+	int			now[7], i ;
 	BOOL			changed = FALSE ;
 
 	/* the flash stands still while the top screen draws no HUD (a cutscene): the number shows then */
@@ -950,7 +952,9 @@ BOOL COnScreen__BelowChanged(COnScreen *pThis)
 	now[3] = pThis->m_Lives ;
 	now[4] = pThis->m_Ammo ;
 	now[5] = (pThis->m_SelectPosition << 1) | (pThis->m_ExplosiveAmmo ? 1 : 0) ;
-	for (i = 0; i < 6; i++)
+	now[6] = s_PerfShown = s_PerfBelow ;
+	s_PerfBelow = 0 ;
+	for (i = 0; i < 7; i++)
 	{
 		changed |= (now[i] != was[i]) ;
 		was[i] = now[i] ;
@@ -967,6 +971,8 @@ void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
 	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, BELOW_LIVES_X+22, BELOW_Y-4) ;
 	if (pThis->m_SelectPosition != (u8) -1)
 		COnScreen__DrawAmmo(pThis, ppDLP, BELOW_AMMO_X, BELOW_Y) ;
+	if (s_PerfShown)
+		COnScreen__DrawPerfBelow(ppDLP) ;
 }
 #else
 #define	COnScreen__HudBelow()	FALSE
@@ -3846,7 +3852,7 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 /* The frame readout (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout; numbers from
  * port/include/turok_perfstats.h): three lines of the small HUD font, right-aligned in the bottom-right corner,
  * clear of the health and ammo (bottom left, the ammo ends near x 150), lives (top left), tokens and run/walk
- * (top right) and the air and boss bars (top centre). Not drawn while the game is paused (the menus sit there).
+ * (top right) and the air and boss bars (top centre); with the HUD on the bottom screen, at the very bottom there. Not drawn while the game is paused (the menus sit there).
  *
  * ONE draw: the text is rasterised on the CPU into one RGBA32 texture, rewritten in place when the text changes
  * (twice a second, tgfx_tex_update), and staged as a single unscaled, point-sampled quad, so each glyph texel lands on one pixel of the 3DS top
@@ -3859,6 +3865,8 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 #define PERF_READOUT_RIGHT	314		/* the texture's right edge, HUD x */
 #define PERF_READOUT_Y		202		/* its top, HUD y: three 10 px rows end at 232 */
 #define PERF_READOUT_STEP	10
+#define PERF_BELOW_RIGHT	256		/* on the bottom screen: left of the map's buttons ... */
+#define PERF_BELOW_Y		211		/* ... its three rows at the very bottom */
 
 static uint8_t	s_perf_pix[PERF_TEX_W * PERF_TEX_H * 4] ;
 static TGfxTex	s_perf_tex = TGFX_NULL ;
@@ -3952,8 +3960,20 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 	}
 	if (s_perf_tex == TGFX_NULL)
 		return ;
+	if (COnScreen__HudBelow())		/* with the HUD: COnScreen__DrawBelow */
+	{
+		s_PerfBelow = serial + 1 ;
+		return ;
+	}
 	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
 	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_READOUT_RIGHT - PERF_TEX_W), (float) PERF_READOUT_Y,
+					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
+}
+
+static void COnScreen__DrawPerfBelow(Gfx **ppDLP)
+{
+	COnScreen__Init16BitDraw(ppDLP, 255) ;
+	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_BELOW_RIGHT - PERF_TEX_W), (float) PERF_BELOW_Y,
 					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
 #endif

@@ -219,8 +219,8 @@ static char	text_invert_off[]   = {"normal look"};		// invert_look 0: push up = 
 static char	text_display[]      = {"display"};			// main-menu row -> the display submenu
 static char	text_3d_classic[]   = {"3d style classic"};	// stereo_deep 0: the shallow 3D of the first releases
 static char	text_3d_deep[]      = {"3d style deep"};	// stereo_deep 1 (default): as deep as Forsaken; cutscenes stay classic
-static char	text_hud_top[]      = {"hud on top screen"};	// hud_bottom 0 (default): health, lives and ammo as on the N64
-static char	text_hud_bottom[]   = {"hud on bottom screen"};	// hud_bottom 1: along the top of the bottom screen, over the map if it is up
+static char	text_hud_top[]      = {"hud on top screen"};	// hud_bottom 0: health, lives and ammo as on the N64
+static char	text_hud_bottom[]   = {"hud on bottom screen"};	// hud_bottom 1 (default): along the top of the bottom screen, over the map if it is up
 static char	text_aa_off[]       = {"2x antialiasing off"};
 static char	text_aa_on[]        = {"2x antialiasing on"};
 static char	text_str_low[]      = {"3d depth low"};		// stereo_strength named levels (avoid the font '.' gap)
