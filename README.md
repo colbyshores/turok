@@ -17,7 +17,7 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 
 (Headless 640x480 captures from the PC build with the original textures and no effects; these are the parity goldens in `docs/gbi-free/golden/`.)
 
-The original look above, 2.3.0 with everything on below, from the same spots:
+The original look above, 2.4.0 with everything on below, from the same spots:
 
 | Mirror water | New models, ground detail, draw distance |
 |---|---|
