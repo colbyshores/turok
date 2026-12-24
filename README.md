@@ -43,7 +43,7 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 - Map, HUD, saves, cheats and the attract demos of the original. PC adds quick save and quick load.
 
 **Graphics** (every row can be turned off; options > effects on PC, options > display > effects on 3DS)
-- **Draw distance** up to 3x on PC, 2x on Old 3DS, 4x on New 3DS.
+- **Draw distance** up to 4x on PC and New 3DS, 2x on Old 3DS.
 - **HD textures**: the third-party [iDDQD pack](#hd-textures-the-iddqd-pack), about 500 textures, 512 px on New 3DS and PC, 256 px on
   Old 3DS. A texture without an HD version keeps the original.
 - **New models**: Turok, his hands on the weapons, 31 enemies and bosses, the animals and the lizard of the opening logo as one closed
@@ -222,7 +222,7 @@ make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok
   `voices.pak` and the packs into the RomFS of both the CIA and the `.3dsx`. Called directly it makes what the published release
   is and stops if any of the four packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
   your inputs allow (`RELEASE_PACKS="..."`). The models come from `build_packs/new_models_3ds.pak` (`tools/build.sh packs`).
-- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.2.0 make -f Makefile.3ds release`; the
+- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.3.0 make -f Makefile.3ds release`; the
   default is in `Makefile.3ds`). The CIA **title version is `2.0.<n>`**, because makerom cannot write the minor
   field; the minor goes in the micro slot (0-15).
 - The HOME-menu icon is `turok.ico` from the checkout root if you have one (git-ignored), else a plain generated
@@ -357,7 +357,7 @@ written there. A missing key takes the default below.
 
 | Key | PC default | 3DS default | Values | What it does / what it costs |
 |---|---|---|---|---|
-| `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 3, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). Enemies in that range are awake. |
+| `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 4, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). Enemies in that range are awake. |
 | `framecap30` | `0` | `1` | 0/1 | Present at most every second refresh (30 fps). Steadier frame pacing; game logic is 30 Hz either way. |
 | `antialias` | - | `0` | 0/1 | 2x antialiasing (options > display). The GPU fills twice the samples (5 to 7 ms a frame with the 3D on); no CPU time. |
 | `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner, or along the very bottom of the bottom screen when the HUD is there (`hud_bottom`); 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |

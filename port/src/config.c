@@ -408,7 +408,7 @@ float turok_drawdist_max(void)
 #ifdef PLATFORM_3DS
     return cfg_is_new3ds() ? 4.0f : 2.0f;
 #else
-    return 3.0f;
+    return 4.0f;
 #endif
 }
 

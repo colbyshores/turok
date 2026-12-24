@@ -61,7 +61,7 @@ chk() { # mode "player cfg" ("-" = no file) "dev cfg" ("-" = no file) expected l
   got=$(cd "$W" && TUROK_CFG="$PCC" ./$m 2>/dev/null) || { echo "FAIL [$m] $label: aborted (sanitizer?)"; fail=1; return; }
   [ "$got" = "$want" ] && echo "ok   [$m] $label" || { echo "FAIL [$m] $label"; echo "   want: $want"; echo "   got:  $got"; fail=1; }
 }
-O="max=2"; N="max=4"; C="max=3"
+O="max=2"; N="max=4"; C="max=4"
 # first run: no turok.cfg at all
 chk o3ds - - "drawdist=2 framecap30=1 $O" "first run: Old 3DS 2x + 30 fps cap"
 chk n3ds - - "drawdist=4 framecap30=1 $N" "first run: New 3DS 4x + 30 fps cap"
