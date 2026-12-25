@@ -671,7 +671,11 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
         } else {
             cls = turok_fx_emissive(mat, rgb);
         }
-        if (cls) { kinds |= (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_GLOW : TURFX_SRC_GLOW | TURFX_SRC_LIGHT; FXG_PASS(cls); }
+        if (cls) {
+            kinds |= (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_GLOW : TURFX_SRC_GLOW | TURFX_SRC_LIGHT;
+            if (cls == FXG_PASS_FORCE && !(mat->key.flags & TGFX_MF_HEATLAVA)) kinds |= TURFX_SRC_TORCH;
+            FXG_PASS(cls);
+        }
         else FXG_CENSUS(mat);                                     /* the evidence the pillar report asked for */
     }
     if (!kinds) return;

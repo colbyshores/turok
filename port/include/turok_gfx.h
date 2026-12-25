@@ -629,6 +629,9 @@ void     tgfx_mat_invalidate_alpha(void);   /* alpha test only: a direct C3D_Alp
  * (`tgfx_c3d_apply_native_draw`), so TEV/blend/depth/cull/alpha and the folded PRIM/ENV constant come
  * from the material's own plan. Every queued native draw carries this flag. */
 #define TGFX3DS_NATF_WORLD 0x4u
+/* First size of the two per-draw tables of a frame (the queue and its material records). They double when a frame needs more,
+ * and where the heap has no room for that they grow by a little: what would be dropped is the end of the frame, its enemies. */
+#define TGFX3DS_FRAME_DRAWS 1024
 /* ★ GBI-free 3DS-7c — a SCREEN-SPACE 2-D draw (S10 HUD/text/menus, S13 tint). The vertices are already
  * in clip/NDC space (the game's own `tgfx_hud_ndc`, or -1..1 for a tint), so the replay must NOT apply the
  * frame's EYE transform: a 2-D draw has no parallax, and shearing it for the second eye is exactly the

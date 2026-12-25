@@ -12,7 +12,7 @@
 #define FXS_MAX      TURFX_SIL_MAX
 #endif
 #define FXS_PARTS    40             /* an enemy's drawn sections */
-#define FXS_PIECES   64             /* world pieces near the shadows */
+#define FXS_PIECES   96             /* world pieces near the shadows */
 #define FXS_FAR      900.0f         /* past this the round shadow; between NEAR and this one fades into the other */
 #define FXS_NEAR     700.0f
 #define FXS_DARK     0.5f           /* the shadow's depth */
@@ -69,6 +69,7 @@ static float fxs_light(const float foot[3], int sun, uint8_t keep, uint8_t *src,
     }
     for (i = 0; i < s_fxl_nlight; i++) {
         const FxlLight *L = &s_fxl_light[i];
+        if (L->burst) continue;                  /* gunfire does not swing a shadow about */
         const float x = L->pos[0] - foot[0], y = L->pos[1] - (foot[1] + 60.0f), z = L->pos[2] - foot[2];
         const float d2 = x * x + y * y + z * z, r = 1.5f * L->reach, rank = L->flame == keep ? 0.6f * d2 : d2;
         if (!TURFX_LT(rank, best) || !TURFX_LT(d2, r * r) || !TURFX_LT(400.0f, d2)) continue;

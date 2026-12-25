@@ -72,7 +72,7 @@ static __attribute__((noinline)) int c3d_nat_fog_alpha(const void *v, int vf, in
     return out;
 }
 
-#define MAX_NAT_MATS 256         /* initial record capacity; grows on demand */
+#define MAX_NAT_MATS TGFX3DS_FRAME_DRAWS   /* initial record capacity; grows on demand */
 #define MAX_NAT_MATS_HARD 16384  /* growth ceiling: the command queue's own (MAX_DRAW_CMDS) */
 /* ★★★ 3DS-6 (iter 156) — THE LIGHT SET IS MODELVIEW-DEPENDENT, SO IT MUST BE FROZEN WITH THE DRAW.
  * `tgfx_native_set_lights` publishes `rsp.current_lights_coeffs`, and those coeffs are NOT the light's
@@ -338,6 +338,8 @@ static int c3d_nat_mats_grow(void)
     if (nc > MAX_NAT_MATS_HARD) nc = MAX_NAT_MATS_HARD;
     if (s_nat_mat_count >= nc) { s_nat_mat_rejects++; return 0; }
     nm = (C3dNatMat *) realloc(s_nat_mats, (size_t) nc * sizeof(C3dNatMat));
+    if (!nm && nc > s_nat_mat_count + 128)      /* no room for twice as many: the frame's last draws are its enemies */
+        nm = (C3dNatMat *) realloc(s_nat_mats, (size_t) (nc = s_nat_mat_count + 128) * sizeof(C3dNatMat));
     if (!nm) { s_nat_mat_rejects++; return 0; }
     s_nat_mats = nm; s_nat_mat_cap = nc;
     { static int s_growlog; if (s_growlog++ < 8) { char lb[128];
@@ -758,7 +760,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
      * half-implemented; the count makes "this scene has straddlers" a logged fact for the next reader.
      * No behaviour changes on the shipped configuration unless a mesh really is wholly behind. */
     extern int g_tgfx_near_tested;
-    switch (g_tgfx_near_tested ? TGFX_NEAR_IN : tgfx_mesh_near_state(m, mp)) {
+    switch ((g_tgfx_near_tested || g_tgfx_skin_rows) ? TGFX_NEAR_IN : tgfx_mesh_near_state(m, mp)) {
         case TGFX_NEAR_BEHIND:   s_near_skip++; return;
         case TGFX_NEAR_STRADDLE: s_near_strad++; break;
         default: break;

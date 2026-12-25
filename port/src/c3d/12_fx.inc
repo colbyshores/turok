@@ -537,7 +537,7 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
  * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
-#define C3D_FX_LIGHT_MAX 96
+#define C3D_FX_LIGHT_MAX 192        /* FXL_DRAWS (common/09_fxlight.inc) */
 extern const void *gfx_citro3d_sil_tex(int i);       /* gfx_citro3d.cpp: a shaped shadow's outline, NULL if none */
 static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil; } s_fx_ld[C3D_FX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)

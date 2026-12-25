@@ -256,11 +256,12 @@ static int sNatDrawCount = 0;
 static int sNatDrawCap = 0;
 static int natdraw_reserve(int need) {
     if (need <= sNatDrawCap) return 1;
-    int nc = sNatDrawCap ? sNatDrawCap : 256;
+    int nc = sNatDrawCap ? sNatDrawCap : TGFX3DS_FRAME_DRAWS;
     while (nc < need) nc *= 2;
     if (nc > MAX_NAT_DRAWS) nc = MAX_NAT_DRAWS;
     if (need > nc) return 0;
     NatDraw *nd = (NatDraw *)realloc(sNatDraws, (size_t)nc * sizeof(NatDraw));
+    if (!nd && nc > need + 128) nd = (NatDraw *)realloc(sNatDraws, (size_t)(nc = need + 128) * sizeof(NatDraw));
     if (!nd) return 0;
     sNatDraws = nd; sNatDrawCap = nc;
     return 1;

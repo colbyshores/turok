@@ -572,8 +572,9 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     g_tgfx_near_tested = 0;   /* per record: the returns below must not leak it into the next one */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_DRAW && s_native_draws[idx - 1].mesh != TGFX_NULL) {
         TGfxNativeDraw *d = &s_native_draws[idx - 1];
-        /* tested at stage, and not rewritten since: neither replay test can reject it */
-        if (d->tested == 1 && !tgfx_mesh_is_dynamic(d->mesh))
+        /* tested at stage, and not rewritten since: neither replay test can reject it. A skinned draw never comes back to
+         * them: d->mesh is only the section it stands in for, unposed, and its box would hide the whole actor. */
+        if (d->tested == 1 && (d->skin || !tgfx_mesh_is_dynamic(d->mesh)))
             g_tgfx_near_tested = 1;
         else {
             if (turok_native_stereo_x_culled(d)) d->kind = TGFX_STAGE_CULLED;

@@ -51,7 +51,7 @@ int main(void) {
   const float mv[16] = { 0,0,-2,0,  0,2,0,0,  2,0,0,0,  1000,50,-400,1 }; float mp[16] = { 0 }; TGfxMaterial m; int i, k, good; const TurokFxLightDraw *d;
   memset(&m, 0, sizeof m); m.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; m.key.combine = TGFX_CC_TRILERP_MODULATERGB;
   ok(fxl_textures() && tex[0][(16 * 32 + 16) * 4] > 250 && tex[0][0] == 0 && tex[0][16 * 4] == 0 && tex[1][16 * 4] > 250 && tex[1][0] == 0, "the disc and the strip: full in the middle, nothing on the edge");
-  s_fxl_nlight = 1; s_fxl_light[0] = (FxlLight) { { 1100, 80, -380 }, 200, { 1, 1, 1 } };
+  s_fxl_nlight = 1; s_fxl_light[0] = (FxlLight) { { 1100, 80, -380 }, 200, { 1, 1, 1 }, 0, 0, 2 };
   turok_fx_light_collect(5, &m, mp, mv); d = &s_fxl_draw[0].d;
   for (i = 0, good = s_fxl_ndraw == 1; i < 3; i++) for (k = -1; k <= 1; k++) {
     float w[3] = { 1100, 80, -380 }, o[3], h; w[i] += 200.0f * k;
@@ -78,12 +78,27 @@ int main(void) {
     ok(good, "only the depth moved, not the place on the screen"); g_cfg_fx_grass = 0; }
   s_fxl_ndraw = 0;
   /* the lights */
-  lamp(0, 0, 100, TURFX_SRC_GLOW | TURFX_SRC_LIGHT); lamp(1, 500, 200, TURFX_SRC_GLOW | TURFX_SRC_LIGHT); lamp(2, 1000, 300, TURFX_SRC_GLOW); lamp(3, 1500, 1400, TURFX_SRC_GLOW | TURFX_SRC_LIGHT); nsrc = 4; run(4);
+  #define TORCH (TURFX_SRC_GLOW | TURFX_SRC_LIGHT | TURFX_SRC_TORCH)
+  g_turok_fx.eye[0] = g_turok_fx.eye[1] = g_turok_fx.eye[2] = 0; g_turok_fx.fwd[0] = 1; memset(g_turok_fx.proj, 0, sizeof g_turok_fx.proj); g_turok_fx.proj[15] = 1; /* all of it in sight */
+  lamp(0, 0, 0, TORCH); lamp(1, 500, 500, TORCH); lamp(2, 600, 600, TURFX_SRC_GLOW); lamp(3, 1500, 1500, TORCH); nsrc = 4; run(4);
   ok(s_fxl_nlight == 2 && s_fxl_light[0].pos[0] == 0 && s_fxl_light[1].pos[0] == 500, "the near flames light; lava and one past the range do not");
   ok(s_fxl_light[0].col[0] > 0.99f && s_fxl_light[0].reach == 300, "full strength near the eye, the reach from the flame's size");
-  lamp(2, 1000, 300, 5); lamp(3, 1500, 310, 5); run(4);
-  ok(s_fxl_nlight == 3 && s_fxl_light[2].col[0] < 0.12f && s_fxl_light[1].col[0] > 0.9f, "four flames: three lights, and the third fades as the fourth is as near (no pop)");
-  memset(g_turok_fx.proj, 0, sizeof g_turok_fx.proj); g_turok_fx.proj[15] = 1; /* all of it in sight */
+  { float at[4] = { 0, 200, 400, 650 }, was[4] = { 0 }, now[4], jump = 0, eye; int n, most = 0, bits = 1;
+    for (i = 0; i < 4; i++) lamp(i, at[i], at[i], TORCH); run(4);
+    for (n = 0; n < 160; n++) {                              /* past four torches: the first gives its place to the last */
+      eye = 5.0f * n; g_turok_fx.eye[0] = eye; for (i = 0; i < 4; i++) src[i].dist2 = (at[i] - eye) * (at[i] - eye);
+      turok_fx_light_update(); memset(now, 0, sizeof now); if (s_fxl_nlight > most) most = s_fxl_nlight;
+      for (i = 0; i < s_fxl_nlight; i++) { for (k = 0; k < i; k++) if (s_fxl_light[i].bit == s_fxl_light[k].bit) bits = 0; for (k = 0; k < 4; k++) if (fabsf(s_fxl_light[i].pos[0] - at[k]) < 5) now[k] = s_fxl_light[i].col[0]; }
+      for (k = 0; k < 4 && n; k++) if (fabsf(now[k] - was[k]) > jump) jump = fabsf(now[k] - was[k]); memcpy(was, now, sizeof was); }
+    ok(most == 3 && jump < 0.14f && now[3] > 0.9f && bits, "four torches on the way: three lights, each with its own stencil bit, and no light ever jumps");
+    /* a torch's spark is a source of its own for a while */
+    memset(s_fxl_flame, 0, sizeof s_fxl_flame); g_turok_fx.eye[0] = 0; lamp(0, 200, 200, TORCH); nsrc = 1; run(1); lamp(1, 260, 260, TORCH); nsrc = 2; run(1);
+    ok(s_fxl_nlight == 1 && fabsf(s_fxl_light[0].col[0] - 1) < 0.01f, "a torch and its spark: one light");
+    nsrc = 0; for (i = 0, good = 1; i < 10; i++) { turok_fx_light_update(); good &= s_fxl_nlight == 1 && s_fxl_light[0].col[0] > 0.99f; }
+    ok(good, "a torch between two puffs of flame: its light stays");
+    lamp(0, 200, 200, TORCH); lamp(1, 500, 500, TURFX_SRC_GLOW | TURFX_SRC_LIGHT | TURFX_SRC_SHOT); nsrc = 2; turok_fx_light_update();
+    ok(s_fxl_nlight == 2 && s_fxl_light[s_fxl_light[1].burst].burst && s_fxl_light[1 - 0].col[0] > 0.99f, "gunfire lights at once, at full strength, beside the torches");
+    nsrc = 1; for (i = 0; i < 7; i++) turok_fx_light_update(); ok(s_fxl_nlight == 1, "... and is gone as fast"); }
   nsrc = 0; run(0); ok(s_fxl_nlight == 0, "the flames gone: no light");
   printf("test_fx_light(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """

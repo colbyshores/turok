@@ -122,13 +122,13 @@ int main(void) {
     frame(p, 1); memcpy(last, FXDIR, 12); done();
     for (n = 0; n < 24; n++) { int kk = frame(p, 0); const float *q = FXDIR; if (kk > 40 && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] < .99f) swung = 1; if (kk) memcpy(last, q, 12); if (kk < dip) dip = kk; k = kk; done(); }
     ok(!swung && dip < 40 && k > 100 && last[0] > .5f, "a change of light: his shadow fades out and comes back from the other one, it never swings");
-    L->flame = 4; L->pos[0] = 149; s_fxl_light[1] = *L; s_fxl_light[1].pos[0] = 160; s_fxl_light[1].flame = 3; s_fxl_nlight = 2; frame(p, 0); for (n = 0; s_fxs_held[n].who != who; n++) {} ok(s_fxs_held[n].src == 3, "a torch hardly nearer does not take over"); done(); }
+    s_fxl_light[2] = *L; s_fxl_light[2].flame = 7; s_fxl_light[2].burst = 1; s_fxl_light[2].pos[0] = 60; L->flame = 4; L->pos[0] = 149; s_fxl_light[1] = *L; s_fxl_light[1].pos[0] = 160; s_fxl_light[1].flame = 3; s_fxl_nlight = 3; frame(p, 0); for (n = 0; s_fxs_held[n].who != who; n++) {} ok(s_fxs_held[n].src == 3, "a torch hardly nearer does not take over, nor does gunfire"); done(); }
   /* the torch leaves the screen: it burns on; one that is missing in sight goes out */
   { FxlFlame *f = &s_fxl_flame[5]; memset(s_fxl_flame, 0, sizeof s_fxl_flame); g_cfg_fx_glow = g_cfg_fx_lights = 1; g_turok_fx.eye[0] = g_turok_fx.eye[1] = g_turok_fx.eye[2] = 0;
     memset(g_turok_fx.proj, 0, sizeof g_turok_fx.proj); g_turok_fx.proj[0] = g_turok_fx.proj[5] = 1; g_turok_fx.proj[11] = -1; /* looks down -z */
-    f->used = 1; f->gain = 1; f->age = FXL_STEADY; f->reach = 300; f->rgb[0] = 255; f->pos[2] = 300; for (i = 0; i < 60; i++) turok_fx_light_update(); ok(f->used && f->gain == 1 && s_fxl_nlight == 1 && s_fxl_light[0].flame == 5, "a torch behind the player burns on");
-    f->pos[2] = -300; for (i = 0; i < 30; i++) turok_fx_light_update(); ok(!f->used && !s_fxl_nlight, "one missing in plain sight goes out");
-    f->used = 1; f->gain = 1; f->age = 10; f->pos[2] = 300; for (i = 0; i < 30; i++) turok_fx_light_update(); ok(!f->used, "a burst of fire is not a torch: it goes out off the screen too"); }
+    g_turok_fx.fwd[2] = -1; f->used = 1; f->steady = 1; f->on = 1; f->gain = 1; f->reach = 300; f->rgb[0] = 255; f->pos[2] = 300; for (i = 0; i < 60; i++) turok_fx_light_update(); ok(f->used && f->gain == 1 && s_fxl_nlight == 1 && s_fxl_light[0].flame == 5, "a torch behind the player burns on");
+    f->pos[2] = -300; for (i = 0; i < 40; i++) turok_fx_light_update(); ok(!f->used && !s_fxl_nlight, "one missing in plain sight goes out");
+    f->used = 1; f->steady = 0; f->gain = 1; f->age = 10; f->pos[2] = 300; for (i = 0; i < 30; i++) turok_fx_light_update(); ok(!f->used, "a burst of fire is not a torch: it goes out off the screen too"); }
   printf("test_fx_shadow(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:

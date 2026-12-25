@@ -233,7 +233,8 @@ int  turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint3
 /* ---- seam 3: the per-frame source list ---- */
 enum { TURFX_SRC_GLOW = 1, TURFX_SRC_HEAT = 2, TURFX_SRC_LIGHT = 4,   /* LIGHT: it lights the world (seam 9) */
        TURFX_SRC_LAVA = 8,     /* with HEAT: merged from lava emitters (the heat warp's molten-pool evidence) */
-       TURFX_SRC_SHOT = 16 };  /* an energy shot in flight (the heat warp's trail); never merged with a flame */
+       TURFX_SRC_SHOT = 16,    /* an energy shot in flight (the heat warp's trail); never merged with a flame */
+       TURFX_SRC_TORCH = 32 }; /* with LIGHT: a known torch, niche or brazier: it burns on, where a burst is gone at once */
 typedef struct {
     float   pos[3];           /* world centre */
     float   radius;           /* world radius of the merged emitter */
