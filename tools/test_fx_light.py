@@ -40,7 +40,7 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
 static void turok_fx_view_now(void) {}
 static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
 static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-static TurokFxSource src[8]; static int nsrc; int turok_fx_sources(const TurokFxSource **o) { *o = src; return nsrc; }
+static TurokFxSource src[24]; static int nsrc; int turok_fx_sources(const TurokFxSource **o) { *o = src; return nsrc; }
 #include "%INC%"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
@@ -99,6 +99,34 @@ int main(void) {
     lamp(0, 200, 200, TORCH); lamp(1, 500, 500, TURFX_SRC_GLOW | TURFX_SRC_LIGHT | TURFX_SRC_SHOT); nsrc = 2; turok_fx_light_update();
     ok(s_fxl_nlight == 2 && s_fxl_light[s_fxl_light[1].burst].burst && s_fxl_light[1 - 0].col[0] > 0.99f, "gunfire lights at once, at full strength, beside the torches");
     nsrc = 1; for (i = 0; i < 7; i++) turok_fx_light_update(); ok(s_fxl_nlight == 1, "... and is gone as fast"); }
+  /* energy weapons: a muzzle flash, a shot that outruns FXL_SAME in every frame, then the wall it hits far behind both */
+  { const int SHOT = TURFX_SRC_GLOW | TURFX_SRC_LIGHT | TURFX_SRC_SHOT, HIT = TURFX_SRC_GLOW | TURFX_SRC_LIGHT; int t, f, full;
+    for (t = 0; t < 4; t += 3) {                             /* no torch about, then three */
+      memset(s_fxl_flame, 0, sizeof s_fxl_flame); for (i = 0; i < t; i++) lamp(i, 100 + 200 * i, 100 + 200 * i, TORCH); nsrc = t; run(12);
+      lamp(t, 40, 40, HIT); nsrc = t + 1; turok_fx_light_update();
+      for (f = 0; f < 3; f++) { lamp(t, 150 + 150 * f, 150 + 150 * f, SHOT); turok_fx_light_update(); }
+      lamp(t, 640, 640, HIT); turok_fx_light_update();
+      for (i = 0, good = 0; i < s_fxl_nlight; i++) good |= s_fxl_light[i].burst && s_fxl_light[i].pos[0] == 640 && s_fxl_light[i].col[0] > 0.99f;
+      ok(good && s_fxl_nlight <= FXL_LIGHTS, t ? "a shot hits a wall among three torches: the wall is lit in that frame" : "a shot hits a wall: the wall is lit in that frame"); }
+    for (t = 0; t < 4; t += 3) {                             /* as logged: sparks of radius 12 stay behind the shot, the flash is 577 */
+      memset(s_fxl_flame, 0, sizeof s_fxl_flame); for (i = 0; i < t; i++) lamp(i, 100 + 200 * i, 100 + 200 * i, TORCH); nsrc = t; run(12);
+      for (i = 0; i < 4; i++) { lamp(t + i, 700 + 140 * i, 700 + 140 * i, HIT); src[t + i].radius = 12; } nsrc = t + 4; turok_fx_light_update();
+      lamp(t + 4, 1150, 1150, HIT); src[t + 4].radius = 577; nsrc = t + 5; turok_fx_light_update();
+      for (i = 0, good = 0; i < s_fxl_nlight; i++) good |= s_fxl_light[i].burst && s_fxl_light[i].pos[0] == 1150;
+      ok(good, t ? "an energy shot's flash on the wall outshines the sparks of its trail, among torches" : "an energy shot's flash on the wall outshines the sparks of its trail"); }
+    { float at0 = 0; int same = 1;                           /* the trail alone: one light, and it stays put */
+      memset(s_fxl_flame, 0, sizeof s_fxl_flame); for (i = 0; i < 9; i++) { lamp(i, 128 + 51 * i, 128 + 51 * i, HIT); src[i].radius = 12; } nsrc = 9;
+      for (f = 0; f < 30; f++) { turok_fx_light_update(); if (f == 1) at0 = s_fxl_light[0].pos[0]; if (f > 1) same &= s_fxl_nlight == 1 && s_fxl_light[0].pos[0] == at0; }
+      for (f = 0; f < 60; f++) turok_fx_light_update();
+      ok(same && s_fxl_nlight == 1 && s_fxl_light[0].burst, "a trail of sparks in the air: one light, it does not hop, and it never turns into a torch");
+      for (i = 0; i < 19; i++) { lamp(i, 130 * (i % 9) + 40, 130 * (i % 9) + 40, HIT); src[i].pos[1] = 200 * (i / 9); src[i].radius = 12; } nsrc = 19; turok_fx_light_update();
+      lamp(19, 900, 900, HIT); src[19].pos[1] = 700; src[19].radius = 577; nsrc = 20; turok_fx_light_update();
+      ok(s_fxl_nlight == 1 && s_fxl_light[0].pos[1] == 700, "more sparks than can be followed: the flash still lights"); }
+    for (i = 0; i < 9; i++) src[i].radius = 60;
+    memset(s_fxl_flame, 0, sizeof s_fxl_flame); lamp(0, 640, 640, HIT); lamp(1, 40, 40, HIT); nsrc = 2; turok_fx_light_update();
+    ok(s_fxl_nlight == 2, "the next muzzle flash does not put the impact's light out");
+    memset(s_fxl_flame, 0, sizeof s_fxl_flame); for (f = 0, nsrc = 1, full = 1; f < 36; f++) { lamp(0, 30 * f + 150 * (f & 1), 30 * f + 150 * (f & 1), f % 4 == 3 ? HIT : SHOT); turok_fx_light_update(); full &= s_fxl_light[0].pos[0] == src[0].pos[0]; }
+    ok(full, "a hail of shots: the newest always lights"); }
   nsrc = 0; run(0); ok(s_fxl_nlight == 0, "the flames gone: no light");
   printf("test_fx_light(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
