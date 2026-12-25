@@ -34,6 +34,11 @@ typedef struct MockThread *Thread;
 typedef void (*ThreadFunc)(void *);
 Thread threadCreate(ThreadFunc entry, void *arg, size_t stack_size, int prio, int core_id, bool detached);
 Result threadJoin(Thread thread, u64 timeout_ns);
+Result APT_CheckNew3DS(bool *out);
+#ifndef CUR_THREAD_HANDLE
+#define CUR_THREAD_HANDLE 0xFFFF8000u
+#endif
+static inline Result svcGetThreadPriority(s32 *out, u32) { *out = 0x30; return 0; }
 void   threadFree(Thread thread);
 typedef s32 LightLock;
 void LightLock_Init(LightLock *lock);

@@ -184,10 +184,29 @@ int main(int argc, char **argv)
 		double t0 = now();
 		turokUpdaterFrame(0, 0);   /* the title fades out toward a level */
 		double dt = now() - t0;
+		CHECK(dt < 0.02, "the title's frame does not wait for the network (%.3f s)", dt);
+		CHECK(turokUpdaterState() == TUROK_UPD_OFF, "state off at once");
+		t0 = now();
+		turokUpdaterBeforeLoad();  /* the mock is an Old 3DS: the memory is back before the level loads */
+		dt = now() - t0;
 		CHECK(dt < 3.0, "released in %.2f s (cancel lands through curl's progress callback)", dt);
 	}
-	CHECK(turokUpdaterState() == TUROK_UPD_OFF, "state off after the release");
 	released("S4");
+	turokUpdaterCheckNow();
+	sleep_ms(300);
+	{	/* a New 3DS keeps the memory a moment longer and loads right away; back on the title, the next check waits its turn */
+		g_mock.new3ds = true;
+		double t0 = now();
+		turokUpdaterFrame(0, 0);
+		turokUpdaterBeforeLoad();
+		double dt = now() - t0;
+		CHECK(dt < 0.02, "New 3DS: neither the fade nor the load waits (%.3f s)", dt);
+		set_mode("{\"version\":\"2.1.0\"}");
+		for (int i = 0; i < 40; i++) turokUpdaterFrame(1, 1);
+		CHECK(wait_state(TUROK_UPD_UPTODATE, 15), "back on the title it checks again");
+		g_mock.new3ds = false;
+	}
+	released("S4 New 3DS");
 
 	printf("S5 newer build, but the card is full: refused before any download\n");
 	set_mode("{\"version\":\"2.2.0\"}");

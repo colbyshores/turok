@@ -10,6 +10,7 @@ struct MockState {
 	int       am_finish_fail;      /* AM_FinishCiaInstall fails */
 	int       am_write_delay_ms;   /* each install write sleeps this long (to interrupt an install) */
 	long long sd_free_bytes;       /* statvfs("sdmc:/") reports this much free; <0: statvfs fails (unknown) */
+	bool new3ds;
 	int       soc_init_fail;       /* socInit fails (no WiFi) */
 	/* counters (atomic enough: written by one thread at a time, read after a join or a settled state) */
 	int soc_init, soc_exit, am_init, am_exit;

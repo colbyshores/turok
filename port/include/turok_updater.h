@@ -15,8 +15,10 @@
  *   - it is brought up only on the title screen (MODE_TITLE), after the title has run for a second, and only
  *     if the player opted in (updater.cfg checked=1), or when the player picks "check for updates";
  *   - it is torn down (worker joined, AM/SOC/curl closed, both blocks freed) the moment a check settles with
- *     nothing to install (up to date / failed / cancelled) and unconditionally before the title fades out to
- *     anything else (a game start, a load, the attract demo) -- turokUpdaterFrame sees that first;
+ *     nothing to install (up to date / failed / cancelled), and when the title fades out to anything else (a game
+ *     start, a load, the attract demo) -- turokUpdaterFrame sees that first. A check still on the network then is
+ *     cancelled and joined on a thread of its own, so the game never waits for the network; only an Old 3DS waits
+ *     for what is left of it when the level loads (turokUpdaterBeforeLoad);
  *   - while an accepted update downloads, installs or waits for the restart, the player is held in the
  *     OPTIONS > UPDATES screen (B cancels a download), so no level can start under it.
  * Idle it costs nothing but the linked code.
@@ -46,6 +48,7 @@ enum {
  * the title screen is up and not fading out to another mode, place where the line may invite. Starts the boot check, gives the memory back, and
  * logs state changes. Cheap when nothing is up. */
 void turokUpdaterFrame(int frontEnd, int place);
+void turokUpdaterBeforeLoad(void);   /* right before a level loads: an Old 3DS gets the updater's memory back */
 
 /* THE UPDATE LINE, as on ../forsaken, ../mdk-sdl and ../t2k: one line of tiny text at the very bottom of the top screen.
  * While a newer build is known it scrolls along the title menu and the attract demo, and Y takes the update there and

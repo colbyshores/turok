@@ -239,6 +239,59 @@ static void release(const char *why)
 #endif
 }
 
+/* The player leaves the title during a check. The library's shutdown joins its worker, and that takes as long as the
+ * worker's network call does (a name lookup, a TLS handshake: up to seconds), so it runs on a thread of its own and the
+ * game goes on. The library counts as down from here on; nothing calls it until closed() has said yes. No float runs on
+ * this thread (R1). */
+static Thread        s_closer;
+static volatile bool s_closerDone;
+
+static void closer(void *)
+{
+	updater_shutdown();
+	__sync_synchronize();
+	s_closerDone = true;
+}
+
+static int closed(int wait)
+{
+	if (!s_closer) return 1;
+	if (!wait && !s_closerDone) return 0;
+	threadJoin(s_closer, U64_MAX);
+	threadFree(s_closer);
+	s_closer = nullptr;
+	return 1;
+}
+
+static void leave(void)
+{
+	if (lib_state() == TUROK_UPD_CHECKING) {
+		s32 prio = 0x30;
+		svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+		updater_cancel();
+		s_closerDone = false;
+		s_closer = threadCreate(closer, nullptr, 16 * 1024, prio + 1 < 0x3F ? prio + 1 : 0x3F, -2, false);
+		if (s_closer) {
+			s_up = 0;
+			s_installAsked = 0;
+			s_bootCheckDone = 0;   /* the player was faster: look again on the next title screen */
+			s_state = TUROK_UPD_OFF;
+			return;
+		}
+	}
+	release("the title is closing");
+}
+
+/* A level is about to load. The Old 3DS needs the library's 4 MiB back first and waits for what is left of a check (the
+ * title's fade has gone by since it was cancelled); the New 3DS has room for both. */
+extern "C" void turokUpdaterBeforeLoad(void)
+{
+	bool n3ds = false;
+	if (!s_closer) return;
+	APT_CheckNew3DS(&n3ds);
+	closed(!n3ds);
+}
+
 /* Bring the library up (if needed) and start one check. False when it could not run here: no seed, refused
  * init, or an inert library (no WiFi, no main heap for the 4 MiB socket buffer, amInit or threadCreate failed:
  * updater_init still answers true, but no worker takes the check and the status stays Idle). */
@@ -247,6 +300,7 @@ static int start_check(const char *why)
 	if (s_up && (lib_state() == TUROK_UPD_CHECKING || lib_state() == TUROK_UPD_DOWNLOADING ||
 	             lib_state() == TUROK_UPD_INSTALLING || lib_state() == TUROK_UPD_READY))
 		return 1;
+	closed(1);
 	if (!seed_config()) {
 		updater_host_log("updater: could not seed " TUROK_UPD_CFG "\n");
 		s_state = TUROK_UPD_FAILED;
@@ -285,13 +339,14 @@ extern "C" void turokUpdaterFrame(int frontEnd, int place)
 {
 	s_front = frontEnd;
 	s_place = place;
+	const int down = closed(0);
 	if (!frontEnd) {
 		s_titleFrames = 0;
-		if (s_up) release("the title is closing");
+		if (s_up) leave();
 		return;
 	}
 	if (s_titleFrames < TUROK_UPD_TITLE_SETTLE) s_titleFrames++;
-	if (!s_up && s_titleFrames >= TUROK_UPD_TITLE_SETTLE) {
+	if (!s_up && down && s_titleFrames >= TUROK_UPD_TITLE_SETTLE) {
 		if (s_want) {   /* taken while the library was down: find the build again, then install it */
 			if (!start_check("Y")) { s_want = 0; s_wantFailed = 1; }
 		} else if (!s_bootCheckDone) {
@@ -357,6 +412,7 @@ extern "C" int turokUpdaterEnabled(void)
 extern "C" void turokUpdaterSetEnabled(int on)
 {
 	on = on ? 1 : 0;
+	closed(1);
 	if (!seed_config()) return;
 	if (s_up) {
 		updater_set_enabled(on);   /* the library holds the cfg in memory and rewrites it: let it */
@@ -481,6 +537,7 @@ extern "C" const char *turokUpdaterRemoteVersion(void) { return s_remote; }
 
 extern "C" void turokUpdaterShutdown(void)
 {
+	closed(1);
 	if (!s_up) return;
 	const int was = lib_state();
 	if (was != TUROK_UPD_READY) updater_cancel();

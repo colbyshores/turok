@@ -3695,7 +3695,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 									   || pThis->m_bCheatCode || pThis->m_bGiveCheatCode || pThis->m_bGInst
 									   || pThis->m_bRequestor || pThis->m_bMessageBox) ;
 					turokUpdaterFrame(title, title && menu ? TUROK_UPD_AT_TITLE
-											 : !leaving && CAttractDemo__PlayingDemo() ? TUROK_UPD_AT_DEMO : TUROK_UPD_AT_NONE) ; }
+											 : !leaving && CAttractDemo__PlayingDemo() ? TUROK_UPD_AT_DEMO : TUROK_UPD_AT_NONE) ;
+					if (pThis->m_Mode == MODE_RESETGAME || pThis->m_Mode == MODE_RESETLEVEL)
+						turokUpdaterBeforeLoad() ; }
 #endif
 				switch (pThis->m_Mode)
 				{

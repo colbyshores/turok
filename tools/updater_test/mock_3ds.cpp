@@ -56,6 +56,7 @@ Result threadJoin(Thread t, u64)
 	return 0;
 }
 void threadFree(Thread t) { delete t; }
+Result APT_CheckNew3DS(bool *out) { *out = g_mock.new3ds; return 0; }
 
 static pthread_mutex_t s_locks[64];
 static int s_nlocks;
