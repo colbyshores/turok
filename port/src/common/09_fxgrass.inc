@@ -635,7 +635,6 @@ typedef struct {
     uint8_t  tkey[12];           /* combine, cy2, bmp, prim, env: what the tint was evaluated for */
     uint8_t  tint[3];            /* the ground combiner's colour for the identity's mean texel, white shade */
     uint8_t  shade;              /* the combiner reads the shade colour: the blades take the vertex colour */
-    float    scale;              /* object -> world length (the chunk radius in world units) */
     TGfxTex  mask;               /* the baked mask (grass_masks.pak), TGFX_NULL without (or released while idle) */
     uint32_t gm_ent;             /* its pack entry (offset in the level blob + 1), 0 = none: a released mask is remade */
     float    ntile[2], wy;       /* the integer noise tiles the s, t rows dropped, and the water height: the eye's row */
@@ -963,6 +962,22 @@ static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *m
 }
 #endif
 
+/* The largest stretch of an instance's 3x3 (its biggest row or column length: exact for a rotation times a scale, either
+ * order), so a chunk's object radius times it bounds every vertex's world offset from the chunk centre (the drop rules
+ * lean on it). */
+static float fxg_stretch(const float *M)
+{
+    float s2 = 0.0f;
+    int i;
+    for (i = 0; i < 3; i++) {
+        const float c2 = M[i] * M[i] + M[4 + i] * M[4 + i] + M[8 + i] * M[8 + i];
+        const float r2 = M[i * 4] * M[i * 4] + M[i * 4 + 1] * M[i * 4 + 1] + M[i * 4 + 2] * M[i * 4 + 2];
+        if (TURFX_LT(s2, c2)) s2 = c2;
+        if (TURFX_LT(s2, r2)) s2 = r2;
+    }
+    return __builtin_sqrtf(s2);
+}
+
 static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
 {
     const uint32_t key = fxg_mv_key(c->mv);
@@ -1027,18 +1042,6 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
     in->wy = wy;
-    {   /* the largest stretch of the instance's 3x3 (its biggest row or column length: exact for a rotation times a
-         * scale, either order), so a chunk's object radius times it bounds every vertex's world offset from the
-         * chunk centre (the chunk LOD's drop rule leans on it). Cold: once per instance. */
-        float s2 = 0.0f;
-        for (i = 0; i < 3; i++) {
-            const float c2 = M[i] * M[i] + M[4 + i] * M[4 + i] + M[8 + i] * M[8 + i];
-            const float r2 = M[i * 4] * M[i * 4] + M[i * 4 + 1] * M[i * 4 + 1] + M[i * 4 + 2] * M[i * 4 + 2];
-            if (TURFX_LT(s2, c2)) s2 = c2;
-            if (TURFX_LT(s2, r2)) s2 = r2;
-        }
-        in->scale = __builtin_sqrtf(s2);
-    }
     memcpy(in->tkey, tk, sizeof tk);
     fxg_tint(in, c);
     in->grass = c->e->grass; in->key = key;
@@ -1126,13 +1129,15 @@ void turok_fx_stage_grass(void)
         TGfxMaterial m;
         uint32_t idx;
         int k, j, nsh = 0, nck = 0;
+        const float scale = fxg_stretch(c->mv);
         if (s_fxg_nckpool + e->nck * 3 > FXG_CKPOOL) break;
-        in = fxg_instance(c);
-        if (!in) continue;
-        {   /* most ground in view is past the widest band (band[0]): one test instead of one per chunk */
-            const float b = s_fxg_look.band[0] * rk + e->all[3] * in->scale;
+        {   /* most ground in view is past the widest band (band[0]): one test instead of one per chunk, and before the
+             * instance is made (its mask is a texture: a level's first frame made one for all the ground in sight) */
+            const float b = s_fxg_look.band[0] * rk + e->all[3] * scale;
             if (!TURFX_LT(fxg_eye_d2(c, e->all, f->eye), b * b)) continue;
         }
+        in = fxg_instance(c);
+        if (!in) continue;
         /* the chunk LOD: shells per chunk from the distance of its sphere to the eye (float keys, integer compares);
          * the bands narrow with the shell, so the first one missed ends the count */
         for (k = 0; k < e->nck; k++) {
@@ -1140,7 +1145,7 @@ void turok_fx_stage_grass(void)
             const float d2 = fxg_eye_d2(c, q, f->eye);
             int s = 0;
             for (j = 0; j < s_fxg_look.nshell; j++) {
-                const float b = s_fxg_look.band[j] * rk + q[3] * in->scale;
+                const float b = s_fxg_look.band[j] * rk + q[3] * scale;
                 if (!TURFX_LT(d2, b * b)) break;
                 s = j + 1;
             }
