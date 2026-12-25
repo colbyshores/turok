@@ -57,6 +57,16 @@ ok(opt.count("turok_fx_water_warp_max() + 1") == 2, "the menu's ripple row cycle
 
 prog = r'''
 #define PLATFORM_3DS 1
+#include <stdint.h>
+#include <stdbool.h>
+typedef int LightSemaphore; typedef int32_t s32;
+#define CUR_THREAD_HANDLE 0
+#define LightSemaphore_Init(s, a, b) ((void) 0)
+#define LightSemaphore_Acquire(s, n) ((void) 0)
+#define LightSemaphore_Release(s, n) ((void) 0)
+#define svcGetThreadPriority(p, h) ((void) 0)
+#define threadCreate(f, a, z, p, c, d) ((void *) 0)
+void plat3dsFloatMode(void) {}
 #define TUROK_DEV 0
 #include <stdio.h>
 #include <string.h>

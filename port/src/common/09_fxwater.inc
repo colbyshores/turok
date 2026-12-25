@@ -112,13 +112,16 @@ static __attribute__((noinline)) int fxw_pool_of(float h, const float bx[4])
  * A level whose signature differs (another ROM, another collision) loads no probe, and water no probe serves (no pack, a
  * small pool) has no overlay: it reflects the sky, as at fx_water 1. */
 #define FXW_PROBE_MAX 48
-typedef struct { float elev, cell[4], box[4], top, cap[3]; TGfxTex map; int pool; } FxwProbe;   /* pool: -1 = serves none */
+/* pool: -1 = serves none; asked: its map is made or on its way; in: how far it has come in over the sky */
+typedef struct { float elev, cell[4], box[4], top, cap[3]; TGfxTex map; int pool, n; uint32_t off, fbytes, skip; float in; uint8_t asked; } FxwProbe;
 static FxwProbe s_fxw_probe[FXW_PROBE_MAX];
 static int      s_fxw_nprobe;
 static int      s_fxw_probe_level = -2;   /* the level the probes were read for; -1 = none wanted (fx_water is not the cubes) */
+static uint32_t s_fxw_gen;                /* counts the probe lists: a map made for an older one is dropped */
 static void fxw_probes_release(void)
 {
     int i;
+    s_fxw_gen++;
     for (i = 0; i < s_fxw_nprobe; i++) slot_tex_drop(&s_fxw_probe[i].map);
     s_fxw_nprobe = 0;
 }
@@ -140,7 +143,8 @@ static int fxw_face_want(void)
 }
 /* The probe's cube as one 2n x 2n texture (turok_fx.h, TurokFxWreflDraw.map). The PICA samples a cube map many times
  * slower than a 2-D texture (measured: a pool filling the screen 20 -> 58 ms of GPU a frame), and a reflected ray never
- * points far under the horizon, so one paraboloid map holds all of it. The table of source texels is made once a load. */
+ * points far under the horizon, so one paraboloid map holds all of it. The table of source texels is made once a load.
+ * All of this up to fxw_bake runs on the 3DS's map thread. */
 typedef struct { uint16_t at[4]; uint8_t face, fx, fy; } FxwMapTexel;   /* the 2 x 2 texels in the face, 1/256 weights */
 static FxwMapTexel *s_fxw_map_tab;
 static int          s_fxw_map_n;
@@ -180,27 +184,79 @@ static uint32_t fxw_mix(uint32_t a, uint32_t b, uint32_t f)   /* RGBA8 a + (b - 
     const uint32_t lo = 0x00FF00FFu;
     return ((((a & lo) * (256u - f) + (b & lo) * f) >> 8) & lo) | ((((a >> 8) & lo) * (256u - f) + ((b >> 8) & lo) * f) & ~lo);
 }
-static __attribute__((noinline)) void fxw_probe_map(TGfxTex *slot, int n, const uint8_t *const chain[6], int id)
+typedef struct { uint32_t off, fbytes, skip, gen; int n, probe; uint32_t *out; uint8_t ok; } FxwJob;   /* out: 2n x 2n RGBA8 */
+static __attribute__((noinline)) void fxw_bake(FILE *fp, FxwJob *j)
 {
-    const int m = 2 * n;
-    uint32_t *face = (uint32_t *) malloc((size_t) n * n * 6 * 4), *out = (uint32_t *) malloc((size_t) m * m * 4);
+    const int n = j->n, m = 2 * n;
+    uint8_t *raw = (uint8_t *) malloc(6u * j->fbytes);
+    uint32_t *face = (uint32_t *) malloc((size_t) n * n * 6 * 4);
     int i;
-    if (face && out && fxw_map_table(n)) {
-        for (i = 0; i < 6; i++) tgfx_etc1_decode(chain[i], face + (size_t) i * n * n, (uint32_t) n, (uint32_t) n, 1);
+    j->ok = raw && face && j->out && fxw_map_table(n) && fseek(fp, (long) j->off, SEEK_SET) == 0
+            && fread(raw, 1, 6u * j->fbytes, fp) == 6u * j->fbytes;
+    if (j->ok) {
+        for (i = 0; i < 6; i++) tgfx_etc1_decode(raw + (uint32_t) i * j->fbytes + j->skip, face + (size_t) i * n * n, (uint32_t) n, (uint32_t) n, 1);
         for (i = 0; i < m * m; i++) {
             const FxwMapTexel *e = &s_fxw_map_tab[i];
             const uint32_t *p = face + (size_t) e->face * n * n;
-            out[i] = fxw_mix(fxw_mix(p[e->at[0]], p[e->at[1]], e->fx), fxw_mix(p[e->at[2]], p[e->at[3]], e->fx), e->fy);
+            j->out[i] = fxw_mix(fxw_mix(p[e->at[0]], p[e->at[1]], e->fx), fxw_mix(p[e->at[2]], p[e->at[3]], e->fx), e->fy);
         }
-        slot_tex_create(slot, m, m, out, 0x66787762616b6500ULL ^ ((uint64_t) (uint32_t) id << 40) ^ s_fxw_pool_sig ^ ((uint64_t) (uint32_t) n << 24));
     }
-    free(face); free(out);
+    free(raw); free(face);
 }
+static void fxw_job_of(FxwJob *j, int k)
+{
+    const FxwProbe *p = &s_fxw_probe[k];
+    j->off = p->off; j->fbytes = p->fbytes; j->skip = p->skip; j->n = p->n; j->probe = k; j->gen = s_fxw_gen;
+}
+static void fxw_job_take(const FxwJob *j)
+{
+    FxwProbe *p = &s_fxw_probe[j->probe];
+    const int m = 2 * j->n;
+    if (j->gen != s_fxw_gen || !j->ok) return;       /* no map: the probe still serves its cell, the sky alone shows there */
+    slot_tex_create(&p->map, m, m, j->out, 0x66787762616b6500ULL ^ ((uint64_t) (uint32_t) (s_fxw_level * 64 + j->probe) << 40)
+                                            ^ s_fxw_pool_sig ^ ((uint64_t) (uint32_t) j->n << 24));
+}
+
+#if defined(PLATFORM_3DS)
+/* The maps come in while the level runs: a level holds up to 34, and reading, decoding and resampling them stood in its first
+ * frame (a second and more). One job at a time on a thread below the main one, the nearest water first; the main thread
+ * makes the texture, one a frame, and the water reflects the sky until its map fades in. The job is the main thread's
+ * while s_fxw_job_state is 0 or 2, the map thread's while it is 1. */
+static FxwJob         s_fxw_job;
+static int            s_fxw_job_state;           /* 0 idle, 1 asked, 2 made */
+static FILE          *s_fxw_job_fp;              /* the map thread's */
+static LightSemaphore s_fxw_job_wake;
+static void fxw_worker(void *arg)
+{
+    extern void plat3dsFloatMode(void);
+    (void) arg;
+    plat3dsFloatMode();                          /* R1: the texel table is float arithmetic */
+    for (;;) {
+        LightSemaphore_Acquire(&s_fxw_job_wake, 1);
+        fxw_bake(s_fxw_job_fp, &s_fxw_job);
+        __atomic_store_n(&s_fxw_job_state, 2, __ATOMIC_RELEASE);
+    }
+}
+static int fxw_worker_start(const char *path)
+{
+    static int s_state;                          /* 0 not tried, 1 runs, -1 cannot */
+    s32 prio = 0x30;
+    if (s_state) return s_state > 0;
+    s_state = -1;
+    if (!(s_fxw_job_fp = fopen(path, "rb"))) return 0;
+    LightSemaphore_Init(&s_fxw_job_wake, 0, 1);
+    svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+    if (threadCreate(fxw_worker, NULL, 16 * 1024, prio + 1 < 0x3F ? prio + 1 : 0x3F, -2, true)) s_state = 1;
+    else { fclose(s_fxw_job_fp); s_fxw_job_fp = NULL; }
+    return s_state > 0;
+}
+#endif
+
 static __attribute__((noinline)) void fxw_probes_load(int level)
 {
     char path[512];
     FILE *fp = NULL;
-    uint8_t hd[32], ix[16], pr[68];
+    uint8_t hd[32], ix[16], *tab = NULL;
     uint32_t nlev, k, nprobe = 0, poff = 0;
     int found = 0;
     if (turokFindDataFile("water_cubes.pak", path, sizeof path)) fp = fopen(path, "rb");
@@ -218,30 +274,44 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
         }
         nprobe = fxw_rd32(ix + 8); poff = fxw_rd32(ix + 12);
     }
-    for (k = 0; k < nprobe && s_fxw_nprobe < FXW_PROBE_MAX; k++) {
+    if (nprobe > FXW_PROBE_MAX) nprobe = FXW_PROBE_MAX;
+    tab = nprobe ? (uint8_t *) malloc(nprobe * 68u) : NULL;
+    if (!tab || fseek(fp, (long) poff, SEEK_SET) != 0 || fread(tab, 68, nprobe, fp) != nprobe) nprobe = 0;
+    for (k = 0; k < nprobe; k++) {
+        const uint8_t *pr = tab + k * 68u;
         FxwProbe *p = &s_fxw_probe[s_fxw_nprobe];
-        uint32_t n, levels, doff, fbytes, skip = 0, want = (uint32_t) fxw_face_want(), lv = 0, sz, f, ok = 1;
-        uint8_t *chain[6] = { 0 };
-        if (fseek(fp, (long) (poff + k * 68u), SEEK_SET) != 0 || fread(pr, 1, 68, fp) != 68) break;
+        uint32_t f, lv = 0, skip = 0;
+        const uint32_t n = fxw_rd32(pr + 52), levels = fxw_rd32(pr + 56), want = (uint32_t) fxw_face_want();
+        if (n < 8 || n > 1024 || (n & (n - 1)) || levels < 1) break;
         memset(p, 0, sizeof *p);
         p->elev = fxw_rdf(pr);
         for (f = 0; f < 4; f++) { p->cell[f] = fxw_rdf(pr + 4 + 4 * f); p->box[f] = fxw_rdf(pr + 20 + 4 * f); }
         p->top = fxw_rdf(pr + 36);
         p->cap[0] = fxw_rdf(pr + 40); p->cap[1] = fxw_rdf(pr + 44); p->cap[2] = fxw_rdf(pr + 48);
-        n = fxw_rd32(pr + 52); levels = fxw_rd32(pr + 56); doff = fxw_rd32(pr + 60); fbytes = fxw_rd32(pr + 64);
-        if (n < 8 || n > 1024 || (n & (n - 1)) || levels < 1) break;
+        p->off = fxw_rd32(pr + 60); p->fbytes = fxw_rd32(pr + 64);
         while ((n >> lv) > want && lv + 1 < levels) { skip += (n >> lv) * (n >> lv); lv++; }   /* ETC1A4: 1 byte a texel */
-        sz = fbytes - skip;
-        for (f = 0; f < 6 && ok; f++) {
-            chain[f] = (uint8_t *) malloc(sz);
-            ok = chain[f] && fseek(fp, (long) (doff + f * fbytes + skip), SEEK_SET) == 0 && fread(chain[f], 1, sz, fp) == sz;
-        }
-        if (ok) fxw_probe_map(&p->map, (int) (n >> lv), (const uint8_t *const *) chain, level * 64 + (int) k);
-        for (f = 0; f < 6; f++) free(chain[f]);
-        s_fxw_nprobe++;          /* a probe whose map failed still serves its cell: the sky alone shows there */
+        p->n = (int) (n >> lv); p->skip = skip;
+        if (p->fbytes > (2u << 20) || p->skip + (uint32_t) p->n * (uint32_t) p->n > p->fbytes) break;
+        s_fxw_nprobe++;
+    }
+    free(tab);
+#if defined(PLATFORM_3DS)
+    if (!fxw_worker_start(path))
+#endif
+    for (k = 0; k < (uint32_t) s_fxw_nprobe; k++) {  /* the PC: at once, a capture is of the finished level */
+        FxwJob j;
+        fxw_job_of(&j, (int) k);
+        j.out = (uint32_t *) malloc((size_t) j.n * j.n * 16);
+        fxw_bake(fp, &j);
+        fxw_job_take(&j);
+        free(j.out);
+        s_fxw_probe[k].asked = 1; s_fxw_probe[k].in = 1.0f;
     }
     fclose(fp);
-    free(s_fxw_map_tab); s_fxw_map_tab = NULL;
+#if defined(PLATFORM_3DS)
+    if (!s_fxw_job_fp)
+#endif
+    { free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
 #if TUROK_DEV
     {   char line[200]; extern int g_cfg_debug;
         snprintf(line, sizeof line, "[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
@@ -283,6 +353,35 @@ static float fxw_rect_dist(const float c[4], const float b[4])
     const float dz = TURFX_LT(b[3], c[1]) ? c[1] - b[3] : (TURFX_LT(c[3], b[1]) ? b[1] - c[3] : 0.0f);
     return TURFX_LT(dx, dz) ? dz : dx;
 }
+
+#if defined(PLATFORM_3DS)
+/* Once a frame: the map that is ready becomes a texture, the nearest probe without one is asked for, and the new ones come in. */
+#define FXW_IN (1.0f / 12.0f)
+static __attribute__((noinline)) void fxw_maps_pump(void)
+{
+    const float eye[4] = { g_turok_fx.eye[0], g_turok_fx.eye[2], g_turok_fx.eye[0], g_turok_fx.eye[2] };
+    const int state = __atomic_load_n(&s_fxw_job_state, __ATOMIC_ACQUIRE);
+    float best = 0.0f;
+    int k, next = -1;
+    for (k = 0; k < s_fxw_nprobe; k++) {
+        FxwProbe *p = &s_fxw_probe[k];
+        if (p->map != TGFX_NULL && TURFX_LT(p->in, 1.0f)) p->in = TURFX_LT(p->in + FXW_IN, 1.0f) ? p->in + FXW_IN : 1.0f;
+        if (!p->asked) { const float d = fxw_rect_dist(p->cell, eye); if (next < 0 || TURFX_LT(d, best)) { next = k; best = d; } }
+    }
+    if (state == 1) return;
+    if (state == 2) { fxw_job_take(&s_fxw_job); s_fxw_job_state = 0; }
+    if (next < 0) {                              /* all there: the buffers go */
+        if (s_fxw_job.out) { free(s_fxw_job.out); s_fxw_job.out = NULL; free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
+        return;
+    }
+    if (s_fxw_job.out && s_fxw_job.n != s_fxw_probe[next].n) { free(s_fxw_job.out); s_fxw_job.out = NULL; }
+    fxw_job_of(&s_fxw_job, next);
+    if (!s_fxw_job.out && !(s_fxw_job.out = (uint32_t *) malloc((size_t) s_fxw_job.n * s_fxw_job.n * 16))) return;
+    s_fxw_probe[next].asked = 1;
+    __atomic_store_n(&s_fxw_job_state, 1, __ATOMIC_RELEASE);
+    LightSemaphore_Release(&s_fxw_job_wake, 1);
+}
+#endif
 
 /* The weight of the pool's probe `self` at the water point (x, z), and the sum of those of the probes after it (drawn
  * later, over it): 1 - (d - dmin) / FXW_BLEND over the distance d to each probe's cell, normalised to sum 1. Continuous,
@@ -774,6 +873,9 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     float phase;
     uint32_t pool_warp = 0;              /* bit = the pool has a cube's cell in the warp's reach (FXW_POOL_MAX 32) */
     int g, o, copy = 0, built = 0;
+#if defined(PLATFORM_3DS)
+    if (s_fxw_nprobe || s_fxw_job_state) { turok_fx_view_now(); fxw_maps_pump(); }
+#endif
     if (!s_fx_water_n) return;
     turok_fx_view_now();
     {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
@@ -860,6 +962,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
                 e->clear[0] = 1.0f - (A * (float) rd->st_fmul + (float) rd->st_foff) * (1.0f / 255.0f);
                 e->clear[1] = -B * (float) rd->st_fmul * (1.0f / 255.0f);
             }
+            if (TURFX_LT(pb->in, 1.0f)) { e->clear[0] *= pb->in; e->clear[1] *= pb->in; }   /* just made: it comes in over the sky */
         }
         /* the surface (fx_water_warp, near cells only): the wobble, the reflection kind under it, glints */
         {   const float kf = 1.0f / (FXW_WARP_FADE * (TURFX_LT(1.0f, R) ? R : 1.0f));

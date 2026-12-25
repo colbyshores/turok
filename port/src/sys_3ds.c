@@ -246,6 +246,16 @@ void plat3dsHeapProbe(const char *tag)
 }
 #endif /* TUROK_DEV */
 
+/* R1 (CLAUDE.md 9c): FPSCR is per thread. The first statement of a thread that computes with floats: flush-to-zero (bit 24)
+ * and default-NaN (bit 25), this port's numerical mode, whatever the thread was given (a subnormal traps otherwise). */
+void plat3dsFloatMode(void)
+{
+    u32 fpscr;
+    __asm__ volatile("vmrs %0, fpscr" : "=r"(fpscr));
+    fpscr |= (1u << 24) | (1u << 25);
+    __asm__ volatile("vmsr fpscr, %0" : : "r"(fpscr));
+}
+
 /* Ensure the SD data directory exists so the save (turok.pak), settings (turok.cfg) and boot.log can be
  * written. On the .3dsx the player creates sdmc:/3ds/turok themselves to drop the ROM in, but the CIA bundles
  * the ROM in RomFS, so a fresh install may never have this folder — and fopen(...,"w"/"wb") does NOT create
