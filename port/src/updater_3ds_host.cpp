@@ -77,6 +77,9 @@ void updater_host_thread_init(void)
 	fpscr |= (1u << 24) | (1u << 25);
 	__asm__ volatile("vmsr fpscr, %0" : : "r"(fpscr));
 	s_workerFpscr = fpscr;
+	/* The library starts its worker above the main thread (0x28), on the same core, and a TLS handshake is all arithmetic:
+	 * the game stood still for it. Below the game and its readers it gets the time they leave. */
+	svcSetThreadPriority(CUR_THREAD_HANDLE, 0x38);
 #endif	/* the 3DS is always ARM; the gate only lets tools/test_updater_host.sh (-DTUROK_UPDATER_HOSTTEST) build
 		 * this file on the host, where there is no VFP FPSCR */
 }
