@@ -82,6 +82,7 @@ Result socInit(u32 *buf, u32 size)
 {
 	g_mock.soc_buffer_size = size;
 	g_mock.soc_buffer_aligned = ((uintptr_t)buf & 0xFFF) == 0;
+	if (g_mock.soc_init_delay_ms) usleep(g_mock.soc_init_delay_ms * 1000);
 	if (g_mock.soc_init_fail) return (Result)0xC8A10000;
 	g_mock.soc_init++;
 	return 0;

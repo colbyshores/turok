@@ -152,12 +152,36 @@ int main(int argc, char **argv)
 	turokUpdaterFrame(1, 1);
 	CHECK(turokUpdaterState() == TUROK_UPD_CHECKING, "the boot check starts on the title screen");
 	CHECK(line_has("checking for updates"), "\"%s\"", g_line);
+	for (int i = 0; i < 300 && !g_mock.soc_init; i++) { turokUpdaterFrame(1, 1); sleep_ms(10); }   /* it starts on a thread of its own */
 	CHECK(g_mock.soc_buffer_size == 4u * 1024u * 1024u && g_mock.soc_buffer_aligned,
 	      "socInit got the 4 MiB, 0x1000-aligned buffer (%u)", g_mock.soc_buffer_size);
 	CHECK(wait_state(TUROK_UPD_UPTODATE, 15), "settles up to date");
 	CHECK(turokUpdaterLine(g_line, sizeof g_line) == TUROK_UPD_LINE_NONE, "no update line");
 	CHECK(requests_for("turok.cia") == 0, "nothing downloaded");
 	released("S1");
+
+	printf("S1b the sockets take a second to start: no frame waits, not even when the player leaves meanwhile\n");
+	g_mock.soc_init_delay_ms = 1000;
+	for (int leaves = 0; leaves < 2; leaves++) {
+		double worst = 0;
+		turokUpdaterCheckNow();
+		for (int i = 0; i < 150; i++) {
+			double t0 = now();
+			turokUpdaterFrame(!(leaves && i >= 20), 0);
+			double dt = now() - t0;
+			if (dt > worst) worst = dt;
+			sleep_ms(10);
+		}
+		CHECK(worst < 0.05, "%s: the longest frame is %.3f s", leaves ? "left during the start" : "stayed", worst);
+		if (!leaves) CHECK(wait_state(TUROK_UPD_UPTODATE, 15), "the check went through");
+		else for (int i = 0; i < 300 && g_mock.soc_init != g_mock.soc_exit; i++) { turokUpdaterFrame(0, 0); sleep_ms(10); }
+		released(leaves ? "S1b left" : "S1b stayed");
+	}
+	turokUpdaterCheckNow();
+	turokUpdaterFrame(0, 0);
+	turokUpdaterBeforeLoad();
+	released("S1b an Old 3DS loads a level during the start");
+	g_mock.soc_init_delay_ms = 0;
 
 	printf("S2 no network (connection refused on both sources): fails quietly\n");
 	write_cfg(1, 1);

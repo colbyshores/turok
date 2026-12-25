@@ -239,39 +239,71 @@ static void release(const char *why)
 #endif
 }
 
-/* The player leaves the title during a check. The library's shutdown joins its worker, and that takes as long as the
- * worker's network call does (a name lookup, a TLS handshake: up to seconds), so it runs on a thread of its own and the
- * game goes on. The library counts as down from here on; nothing calls it until closed() has said yes. No float runs on
- * this thread (R1). */
-static Thread        s_closer;
-static volatile bool s_closerDone;
+/* The library's own start and stop take as long as the system and the network do: the start sets up curl, the sockets and
+ * AM (1.2 s on an Old 3DS), the stop joins a worker that may sit in a name lookup or a TLS handshake. Both run here, on a
+ * thread of their own, and the game goes on. While one runs the library counts as down (s_up 0) and nothing else calls
+ * it; settled() takes the result in. */
+static Thread        s_job;
+static int           s_jobOpens;     /* 1 = the start, 0 = the stop */
+static bool          s_jobUp, s_jobTook;   /* the start: the library is up; its worker took the check */
+static volatile bool s_jobDone;
 
-static void closer(void *)
+static void job(void *)
 {
-	updater_shutdown();
+	updater_host_thread_init();          /* R1 */
+	if (!s_jobOpens) updater_shutdown();
+	else if ((s_jobUp = updater_init(&kHost))) {
+		updater_start_check();
+		s_jobTook = lib_state() == TUROK_UPD_CHECKING;
+	}
 	__sync_synchronize();
-	s_closerDone = true;
+	s_jobDone = true;
 }
 
-static int closed(int wait)
+static int start_job(int opens)
 {
-	if (!s_closer) return 1;
-	if (!wait && !s_closerDone) return 0;
-	threadJoin(s_closer, U64_MAX);
-	threadFree(s_closer);
-	s_closer = nullptr;
+	s32 prio = 0x30;
+	svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+	s_jobOpens = opens;
+	s_jobUp = s_jobTook = false;
+	s_jobDone = false;
+	s_job = threadCreate(job, nullptr, 64 * 1024, prio + 1 < 0x3F ? prio + 1 : 0x3F, -2, false);
+	return s_job != nullptr;
+}
+
+/* No worker takes the check: no WiFi, no main heap for the 4 MiB socket buffer, amInit or threadCreate failed (the
+ * library's init still answers true then). */
+static void inert(void)
+{
+	updater_host_log("updater: no worker took the check; updates unavailable this time\n");
+	release("inert");
+	s_state = TUROK_UPD_FAILED;
+	if (s_want) { s_want = 0; s_wantFailed = 1; }
+}
+
+static int settled(int wait)
+{
+	if (!s_job) return 1;
+	if (!wait && !s_jobDone) return 0;
+	threadJoin(s_job, U64_MAX);
+	threadFree(s_job);
+	s_job = nullptr;
+	if (s_jobOpens) {
+		s_up = s_jobUp;
+		if (!s_jobTook) inert();
+#if TUROK_DEV
+		else plat3dsHeapProbe("updater-up");
+#endif
+	}
 	return 1;
 }
 
+/* The player leaves the title. */
 static void leave(void)
 {
 	if (lib_state() == TUROK_UPD_CHECKING) {
-		s32 prio = 0x30;
-		svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
 		updater_cancel();
-		s_closerDone = false;
-		s_closer = threadCreate(closer, nullptr, 16 * 1024, prio + 1 < 0x3F ? prio + 1 : 0x3F, -2, false);
-		if (s_closer) {
+		if (start_job(0)) {
 			s_up = 0;
 			s_installAsked = 0;
 			s_bootCheckDone = 0;   /* the player was faster: look again on the next title screen */
@@ -287,20 +319,23 @@ static void leave(void)
 extern "C" void turokUpdaterBeforeLoad(void)
 {
 	bool n3ds = false;
-	if (!s_closer) return;
+	if (!s_job) return;
 	APT_CheckNew3DS(&n3ds);
-	closed(!n3ds);
+	if (n3ds) return;
+	settled(1);
+	if (s_up) leave();                   /* it was still starting */
+	settled(1);
 }
 
-/* Bring the library up (if needed) and start one check. False when it could not run here: no seed, refused
- * init, or an inert library (no WiFi, no main heap for the 4 MiB socket buffer, amInit or threadCreate failed:
- * updater_init still answers true, but no worker takes the check and the status stays Idle). */
+/* Start one check, on the library that is up or on one that start_job brings up. False when it could not: no seed, the
+ * player opted out, or no worker. */
 static int start_check(const char *why)
 {
+	if (s_job && s_jobOpens) return 1;
 	if (s_up && (lib_state() == TUROK_UPD_CHECKING || lib_state() == TUROK_UPD_DOWNLOADING ||
 	             lib_state() == TUROK_UPD_INSTALLING || lib_state() == TUROK_UPD_READY))
 		return 1;
-	closed(1);
+	settled(1);
 	if (!seed_config()) {
 		updater_host_log("updater: could not seed " TUROK_UPD_CFG "\n");
 		s_state = TUROK_UPD_FAILED;
@@ -310,36 +345,27 @@ static int start_check(const char *why)
 	if (!s_enabled) return 0;
 #if TUROK_DEV
 	plat3dsHeapProbe("updater-before");
-#endif
-	if (!s_up) {
-		if (!updater_init(&kHost)) { s_state = TUROK_UPD_FAILED; return 0; }
-		s_up = 1;
-	}
-	s_bootCheckDone = 1;
-	s_installAsked = 0;
-	s_percent = -1;
-	updater_start_check();
-	if (lib_state() != TUROK_UPD_CHECKING) {
-		updater_host_log("updater: no worker took the check; updates unavailable this time\n");
-		release("inert");
-		s_state = TUROK_UPD_FAILED;
-		return 0;
-	}
-	s_state = TUROK_UPD_CHECKING;
-#if TUROK_DEV
-	plat3dsLogv("updater: check started (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
-	plat3dsHeapProbe("updater-up");
+	plat3dsLogv("updater: check starts (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
 #else
 	(void)why;
 #endif
-	return 1;
+	s_bootCheckDone = 1;
+	s_installAsked = 0;
+	s_percent = -1;
+	s_state = TUROK_UPD_CHECKING;
+	if (s_up) {
+		updater_start_check();
+		if (lib_state() == TUROK_UPD_CHECKING) return 1;
+	} else if (start_job(1)) return 1;
+	inert();
+	return 0;
 }
 
 extern "C" void turokUpdaterFrame(int frontEnd, int place)
 {
 	s_front = frontEnd;
 	s_place = place;
-	const int down = closed(0);
+	const int down = settled(0);
 	if (!frontEnd) {
 		s_titleFrames = 0;
 		if (s_up) leave();
@@ -412,7 +438,7 @@ extern "C" int turokUpdaterEnabled(void)
 extern "C" void turokUpdaterSetEnabled(int on)
 {
 	on = on ? 1 : 0;
-	closed(1);
+	settled(1);
 	if (!seed_config()) return;
 	if (s_up) {
 		updater_set_enabled(on);   /* the library holds the cfg in memory and rewrites it: let it */
@@ -537,7 +563,7 @@ extern "C" const char *turokUpdaterRemoteVersion(void) { return s_remote; }
 
 extern "C" void turokUpdaterShutdown(void)
 {
-	closed(1);
+	settled(1);
 	if (!s_up) return;
 	const int was = lib_state();
 	if (was != TUROK_UPD_READY) updater_cancel();
