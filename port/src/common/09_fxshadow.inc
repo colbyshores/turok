@@ -30,7 +30,8 @@ typedef struct {
     float   at[3];                  /* where he stands */
     int     held;                   /* his entry in s_fxs_held */
     float   k;                      /* 0..1 */
-    float   wall[3];                /* the wall behind him: its unit normal's x and z, pointing on, and its distance; 0 0 = none */
+    int     walled;                 /* there is a wall behind him: */
+    float   wall[3];                /* its unit normal's x and z, pointing on, and its distance */
 } FxsActor;
 static FxsActor s_fxs[FXS_MAX];
 static int      s_fxs_n;
@@ -133,7 +134,7 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
     k *= dead ? h->was : h->k;                   /* what the round one gives up */
     d *= shown;
     if (!TURFX_LT(0.02f, d)) return dead || TURFX_LT(shown, 1.0f) ? turok_fx_f2i(256.0f * k) : 0;
-    a->k = d; a->n = 0; a->wall[0] = a->wall[1] = 0.0f; a->held = (int) (h - s_fxs_held);
+    a->k = d; a->n = 0; a->walled = 0; a->held = (int) (h - s_fxs_held);
     {   const float *L = h->dir;
         const float q = 1.0f / sqrtf(L[0] * L[0] + L[2] * L[2] + 1.0e-6f);
         a->ax[0][0] = L[2] * q; a->ax[0][1] = 0.0f; a->ax[0][2] = -L[0] * q;
@@ -159,7 +160,7 @@ void turok_fx_shadow_wall(float dist, const float n[2])
     FxsActor *a = s_fxs_cur >= 0 ? &s_fxs[s_fxs_cur] : NULL;
     const float x = a ? a->ax[2][0] : 0.0f, z = a ? a->ax[2][2] : 0.0f, h = sqrtf(x * x + z * z);
     if (!TURFX_LT(0.0f, h)) return;
-    a->wall[0] = n[0]; a->wall[1] = n[1];
+    a->walled = 1; a->wall[0] = n[0]; a->wall[1] = n[1];
     a->wall[2] = dist * (x * n[0] + z * n[1]) / h;   /* along the normal */
 }
 
@@ -258,7 +259,7 @@ static TGfxTex fxs_way(const FxsActor *A, float mid, const float R[3], float row
 {
     const float back = TURFX_LT(R[0], R[1]) ? R[1] : R[0];
     const float x = A->ax[2][0], z = A->ax[2][2];
-    if (A->wall[0] != 0.0f || A->wall[1] != 0.0f) {
+    if (A->walled) {
         const float to = A->wall[2] + back;
         float full = back + R[2] * (x * A->wall[0] + z * A->wall[1]) / (x * x + z * z);   /* its length there, on the floor */
         int k;
@@ -358,7 +359,7 @@ void turok_fx_stage_shadows(void)
                 if (TURFX_LT(R[a][i] + e, o) || TURFX_LT(o, (i < 2 ? -R[a][i] : 0.0f) - e)) break;
             }
             if (i < 3) continue;
-            if (A->wall[0] != 0.0f || A->wall[1] != 0.0f) {      /* all of it beyond the wall */
+            if (A->walled) {      /* all of it beyond the wall */
                 const float o = (q->ctr[0] - A->at[0]) * A->wall[0] + (q->ctr[2] - A->at[2]) * A->wall[1];
                 const float e = q->ext[0] * __builtin_fabsf(A->wall[0]) + q->ext[2] * __builtin_fabsf(A->wall[1]);
                 if (TURFX_LT(A->wall[2] + 2.0f, o - e)) continue;
