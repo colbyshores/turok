@@ -37,7 +37,6 @@
  * any compiler picks the same turn animations as the N64; without this the host reads its own stack. */
 #define RETAIL_TAIL(a, b, c)	, a, b, c
 
-#define AI_IsValid(pThis) ((pThis)->ah.ih.m_Type == I_ANIMATED)
 void AI_AssistSniperTurn(CGameObjectInstance *pAI);
 
 
@@ -51,12 +50,7 @@ void AI_SEvent_GenerateBouncy(CInstanceHdr *pThis, CVector3 vPos, int nType) ;
 /////////////////////////////////////////////////////////////////////////////
 
 // Zig zag defines
-#define CGameObjectInstance__MagicNumber(pThis)		(((INT32)pThis) * 2823445331)
 
-#define ZIG_ZAG_SPEED				ANGLE_DTOR(15)			// Speed of sine
-#define ZIG_ZAG_SCALE_FACTOR		2							// Makes it's bigger or smaller
-#define MAX_ZIG_ZAG_RADIUS			(80*SCALING_FACTOR)	// Max dist to side of player
-#define ZIG_ZAG_CUT_OFF_DIST		(15*SCALING_FACTOR)	// Dist from target when zig zag stops
 
 
 
@@ -3457,7 +3451,6 @@ void AI_MEvent_Damage (CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVector3
 
 
 
-#define EXPLOSION_SCALE_FACTOR 0.01f
 
 //	"Explosion -",
 void AI_MEvent_Explosion(CGameObjectInstance	*pAI,

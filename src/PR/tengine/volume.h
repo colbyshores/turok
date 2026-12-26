@@ -26,11 +26,6 @@ float		CPlane__Intersect(CPlane *pThis, CVector3 *pvA, CVector3 *pvB);
 typedef struct CViewVolume_t
 {
 #define VOLUME_FAR_PLANE		0
-#define VOLUME_NEAR_PLANE		1
-#define VOLUME_LEFT_PLANE		2
-#define VOLUME_RIGHT_PLANE		3
-#define VOLUME_TOP_PLANE		4
-#define VOLUME_BOTTOM_PLANE	5
 	CPlane	m_Planes[6];
 } CViewVolume;
 

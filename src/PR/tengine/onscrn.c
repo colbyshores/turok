@@ -65,8 +65,6 @@
 
 
 // world position defines
-#define	POSITION_XPOS							226
-#define	POSITION_YPOS							16
 
 //  on screen weapon defines
 #define	ONSCRN_WEAPONSELECTION_TIMER		40		// weapon selection timer before dropping off
@@ -85,7 +83,6 @@
 
 // numeral size & spacing
 #define	ONSCRN_NUMERAL_WIDTH		12
-#define	ONSCRN_NUMERAL_HEIGHT	12
 #define	ONSCRN_NUMERAL_SPACER	-3
 
 

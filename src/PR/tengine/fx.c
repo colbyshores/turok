@@ -962,7 +962,6 @@ void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Gfx **ppDLP)
 // List macros
 #define CFxSystem__SwooshListHead(pThis)				(CSwoosh *)pThis->m_SwooshList.m_ActiveList.m_pHead
 #define CFxSystem__AllocateSwoosh(pThis)				(CSwoosh *)CDynamicList__AllocateNode(&pThis->m_SwooshList)
-#define CFxSystem__DeallocateSwoosh(pThis, pNode)	CDynamicList__DeallocateNode(&pThis->m_SwooshList, (CNode *)pNode)
 
 
 /*****************************************************************************

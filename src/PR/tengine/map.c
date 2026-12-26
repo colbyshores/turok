@@ -35,7 +35,6 @@ void SetupMapVertices();
 void DoDrawMap(Gfx **ppDLP);
 
 #define	NOMAP_CLIPX		64
-#define	NOMAP_CLIPY		(NOMAP_CLIPX*SCREEN_HT/SCREEN_WD)
 
 
 #define MAX_MAP_VTXS 512
@@ -372,7 +371,6 @@ BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
 }
 
 
-#define		VIEW_DEPTH		(SQR(20*SCALING_FACTOR))
 
 #define CLIP_LEFT		(1 << 0)
 #define CLIP_TOP		(1 << 1)

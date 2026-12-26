@@ -89,7 +89,6 @@ typedef struct
 
 /**** audio manager globals ****/
 extern OSSched         sc;
-extern int	 audio_debug_flag ;
 
 
 AMAudioMgr      __am;

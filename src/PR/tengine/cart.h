@@ -27,9 +27,6 @@
 #define	CARTCACHE_NOTIFYENTRY_COUNT	16
 
 // compression types
-#define	CMPTYPE_FASTER						0
-#define	CMPTYPE_MIXED						1
-#define	CMPTYPE_BETTER						2
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -68,7 +65,6 @@ typedef ROMAddress;    	// for type checking cartrridge ptrs vs. memory ptrs
 #define SS_SIZE         0
 
 #define SS_HEADER_SIZE (SS_NHEADERS*sizeof(DWORD))
-#define SS_TOTAL_SIZE(Size) (US_HEADER_SIZE + Size)
 
 typedef struct CStreamSet_t
 {
@@ -83,14 +79,12 @@ typedef struct CStreamSet_t
 void		CStreamSet__Construct(CStreamSet *pThis);
 void		CStreamSet__ConstructFromRawData(CStreamSet *pThis,
 														void *pData, BOOL AutoDeleteData /*=FALSE*/);
-#define 	CStreamSet__Destruct(pThis)
 
 void 		CStreamSet__AddBlock(CStreamSet *pThis, const void *pBlock, const DWORD Size);
 void		CStreamSet__AddBlockBYTE(CStreamSet *pThis, BYTE bData);
 void		CStreamSet__AddBlockWORD(CStreamSet *pThis, WORD wData);
 void		CStreamSet__AddBlockDWORD(CStreamSet *pThis, DWORD dwData);
 
-#define	CStreamSet__GetBasePtr(pThis) ( (void*) ( ((BYTE*)((pThis)->m_pData)) + SS_HEADER_SIZE ) )
 void* 	CStreamSet__GetBasePtrAndSize(CStreamSet *pThis, DWORD *pSize);
 
 // storage
@@ -267,7 +261,6 @@ void* 		CCacheEntry__GetData(CCacheEntry *pThis);
 #define		CCacheEntry__GetRequestedAddress(pThis) ((pThis)->m_rpAddress)
 // use to decompress data during decompress message
 #define		CCacheEntry__AllocDataForReplacement(pThis, NewSize) CCacheEntry__DoAllocDataForReplacement(pThis, NewSize, FALSE)
-#define		CCacheEntry__AllocTempDataForReplacement(pThis, NewSize) CCacheEntry__DoAllocDataForReplacement(pThis, NewSize, TRUE)
 void*			CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, BOOL AllocTop);
 void 			CCacheEntry__DeallocAndReplaceData(CCacheEntry *pThis, void *pNewData, DWORD NewLength);
 void 			CCacheEntry__DeallocData(CCacheEntry *pThis);
@@ -327,7 +320,6 @@ void 		CCartCache__RequestBlock(CCartCache *pThis,
                   					 ROMAddress *rpRequestAddress, DWORD rLength, // where on cartridge
                   					 const char *szDescription /*=""*/);// debugging description
 
-#define	CCartCache__SetDiscardAge(pThis, DiscardAge) (pThis)->m_DiscardAge = DiscardAge
 BOOL 		CCartCache__Compress(CCartCache *pThis);
 void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)

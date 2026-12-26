@@ -21,16 +21,12 @@
 #define	F3CA	1.796875
 #define	F3CB	-0.8125
 
-#define	MAX_SIGNALS	4					// Maximum number of Signals to process simultaneously
 #define	BLOCK		4 					// Block Size for ADPCM Data
 #define	BITS		3					// Number of Bits / Sample to use in Encoding
 
 #define	BITM		((1<<BITS)-1)		// BitMask from BITS
 #define	BIT_SIGN	(1<<(BITS-1))		// Position of Sign Bit
-#define	VMIN		(-(1<<(BITS-1)))	// Maximum Negative Value
-#define	VMAX		((1<<(BITS-1))-1)	// Maximum Positive Value
 
-#define	MAX_SHIFTS	(16-BITS)			// Maximum number of Shifts to apply to Data
 
 //*****************************************************************************
 //	Prototypes

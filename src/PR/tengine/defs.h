@@ -22,15 +22,11 @@
 #define	FRAME_FPS			15					// 3D anim playback fps
 
 #define	REFRESHES_TO_FRAME_INC(nRefreshes, RefreshRate) (((nRefreshes)*FRAME_FPS)/RefreshRate)
-#define	FRAME_INC_TO_REFRESHES(frameInc) ((frameInc)*refresh_rate*(1.0/FRAME_FPS))
 #define	FRAME_INC_TO_SECONDS(frameInc) ((frameInc)*(1.0/FRAME_FPS))
 
 #define	SECONDS_TO_FRAMES(secs)		((secs)*FRAME_FPS)
 #define	DISPLAY_LIST_RESERVE_FRONTEND		3000
 
-#define	MAX_FRAME_SKIP		4			// maximum number of animation frames to skip before slowing down
-#define	HASH_ALLOC_BLOCK	512		// should be > maximum entries in hash table to reduce fragmentation
-#define	HASH_TABLE_SIZE	473		// should be prime number
 
 #define	COLLISION_MAX_INSTANCES	1024
 /* ★ PORT: the active anim-instance list is the per-frame set of enemies/objects that RUN AI, receive
@@ -68,8 +64,6 @@
 #define	TUROK_EYE_HEIGHT	(0.9*TUROK_HEIGHT)
 
 #define	COLLISION_GREASE_FACTOR	0.25
-#define	PLAYER_TILT_FACTOR		0.8
-#define	PLAYER_ZROT_FACTOR		0.25
 #define	NEWGROUNDROT_FACTOR		0.125
 #define	NEWSHADOWROT_FACTOR		0.4
 
@@ -79,9 +73,6 @@
 // custom render modes
 
 // gouraud shading in primitive color
-#define	G_CC_ROB_SHADEPRIMRGBA							\
-		PRIMITIVE, 0, SHADE, 0,								\
-		0, 0, 0, PRIMITIVE
 
 // like G_CC_DECALRGBA but multiplies alpha by primitive alpha
 #define	G_CC_ROB_DECALRGBA_PRIMALPHA					\
@@ -122,7 +113,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // macros
 
-#define PASCAL
 #define CYCLES_TO_NSEC	OS_CYCLES_TO_NSEC
 
 extern DWORD		frame_number;
@@ -151,7 +141,6 @@ void SetBitStreamFlag(BYTE Bits[], int nBit, BOOL Set);
 
 #define INVERSE_SQR_TWEEN(t) 	(1.0f - ((1.0f-(t))*(1.0f-(t))))
 #define COSINE_TWEEN(Tween)	(0.5f - (cos((Tween) * ANGLE_PI) / 2.0f))
-#define SQR_TWEEN(Tween)		((Tween)*(Tween))
 
 
 #define CQuatern__Blend(pqThis, u, pqA, pqB) CQuatern__BlendThreshold(pqThis, u, pqA, pqB)

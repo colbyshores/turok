@@ -128,7 +128,6 @@
 
 #include "overlay/pause/pause.h"
 #include "overlay/pause/game.h"
-#include "overlay/pause/options.h"
 #include "overlay/pause/bar.h"
 #include "overlay/pause/slider.h"
 

@@ -32,7 +32,6 @@
 
 
 // output control
-#define		CT_CENTER_THRESHOLD			8				// centering threshold
 #define		CT_MAX_OUTPUT					-1				// digital operation
 #define		CT_MAX_STICK					80				// max stick value in any direction
 

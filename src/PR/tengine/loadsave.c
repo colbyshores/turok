@@ -19,7 +19,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 // LOAD OPTIONS
 #define LOAD_WIDTH	(240)
 #define LOAD_HEIGHT	(190)
-#define LOAD_X			((320/2) - (LOAD_WIDTH/2))
 #define LOAD_Y			((240/2) - (LOAD_HEIGHT/2))
 
 
@@ -37,8 +36,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 
 
 // Position of menu selection
-#define LOADMENU_Y	 		(LOAD_Y + 48-6)
-#define LOADMENU_SPACING	20
 
 
 // heading box
@@ -53,7 +50,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 // SAVE OPTIONS
 #define SAVE_WIDTH	(220)
 #define SAVE_HEIGHT	(140)
-#define SAVE_X			((320/2) - (SAVE_WIDTH/2))
 #define SAVE_Y			((240/2) - (SAVE_HEIGHT/2))
 
 // left hand side box
@@ -81,8 +77,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 
 
 // Position of menu selection
-#define SAVEMENU_Y	 		(SAVE_Y + 48)
-#define SAVEMENU_SPACING	20
 
 
 int	gamepak_status ;
@@ -136,9 +130,7 @@ static char	text_allweapons[] = {"all weapons"};
 static char	text_unlimitedammo[] = {"unlimited ammo"};
 static char	text_bigheads[] = {"big heads"};
 static char	text_allmap[] = {"all map"};
-static char	text_showallenemies[] = {"show all enemies"};
 static char	text_tinyenemymode[] = {"tiny enemy mode"};
-static char	text_bigenemymode[] = {"big enemy mode"};
 static char	text_penandink[] = {"pen and ink"};
 static char	text_purdycolors[] = {"purdy colors"};
 static char	text_levelwarp1[] = {"level warp 1"};
@@ -1855,7 +1847,6 @@ char	cheatcode_string[32] = {0};		// used to store converted password as a strin
 int	cheatcode_nibbles = 0; 				// how many entries in password
 int	cheatcode_nibble = 0; 				// current nibble using
 int	cheatcode_bit = 0;	  				// next bit to add
-int	cheatcode_active = 0;  				// set once a password has been setup
 
 
 char cheatcode_entries[16] =
@@ -1908,7 +1899,6 @@ typedef struct s_cheatcode
 #define _m	9
 #define _n	10
 #define _p	11
-#define _q	12
 #define _r	13
 #define _s	14
 #define _t	15
@@ -1977,8 +1967,6 @@ char text_garymode[] = {"garys cheat"} ;
 char cht_bigcheat[] = 	{_m,_s,_t,_r,_b,_g,_s,_h,_t,_p,_r,_g,_r,_m,_m,_r};
 char text_bigcheat[] = {"the big cheat"} ;
 
-//	{text_showallenemies,	sizeof(cht_allenemies),	cht_allenemies,	CHEATFLAG_SHOWALLENEMIES},	// 6
-//	{text_bigenemymode,		sizeof(cht_bigenemy),	cht_bigenemy,		CHEATFLAG_BIGENEMYMODE},	// 8
 
 // if you need to change the order of this table, see Carl first....
 t_cheatcode	cheatcodes[] =

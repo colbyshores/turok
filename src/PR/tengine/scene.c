@@ -570,14 +570,12 @@ CPersistantData* CScene__GetPersistantDataStruct(CScene *pThis)
 }
 
 
-#define PERSIST_ROOT_nItems					3
 
 #define PERSIST_ROOT_persistStruct			0
 #define PERSIST_ROOT_isLevels					1
 #define PERSIST_ROOT_regionStream			2
 
 
-#define PERSIST_LEVEL_nItems					2
 
 #define PERSIST_LEVEL_pickupStream			0
 #define PERSIST_LEVEL_animStream				1

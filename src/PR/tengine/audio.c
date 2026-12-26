@@ -27,21 +27,16 @@ _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit
 extern void audioSynthLock(void);
 extern void audioSynthUnlock(void);
 
-#define AUDIO_DEBUG	   		1
-#define MAX_CHANNEL_SAVER		5
 #define ms *(((s32) ((f32) OUTPUT_RATE/1000))&~0x7)
 #define SECTION_COUNT			4
 #define SECTION_SIZE				8
-#define CHORUS_K					33554432
 
 extern OSSched         sc;
 
-extern char _sfxctlSegmentRomStart[], _sfxctlSegmentRomEnd[];
 extern char _sfxtblSegmentRomStart[], _sfxtblSegmentRomEnd[];
 extern char _seqtblSegmentRomStart[], _seqtblSegmentRomEnd[];
 extern char _seqSegmentRomStart[],		_seqSegmentRomEnd[];
 extern char _seq2SegmentRomStart[],		_seq2SegmentRomEnd[];
-extern char _seqctlSegmentRomStart[], _seqctlSegmentRomEnd[];
 extern INT16    CFXVolumeTable[];
 
 
@@ -49,7 +44,6 @@ t_WaitQue WaitQueue;
 t_WaitQue AvailQueue;
 
 
-int	 audio_debug_flag = 0;
 
 /*
 input: specifies the address of the input for this section of the effect
@@ -86,7 +80,6 @@ ALBankFile				*seqbankPtr;
 float						__GlobalSFXscalar = 1.0;
 INT16						__GlobalSEQvolume = MAX_SEQ_VOL;
 int						start_stop;
-int						stop_channel = -1;
 ALHeap					hp;
 
 INT8						SeqBuffer[SEQUENCE_BUFFER_SIZE];
@@ -96,7 +89,6 @@ int						global_seqnum = -1;
 int						SeqStateFlags = SEQSTATE_IDLE;
 int						SeqStateAction = 0;
 int						SeqFadeLevel;
-int						testhandle = -1;
 
 
 void SortSounds();
@@ -1561,7 +1553,6 @@ void SetupSeq()
 void DoSeqFades()
 
 {
-	#define		MAX_SEQ_DELAY		30
 
 
 	if(SeqStateAction & SEQ_FADE_DOWN)

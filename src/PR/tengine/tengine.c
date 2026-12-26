@@ -44,7 +44,6 @@ extern char	text_pakdamaged[] ;
 // Text
 //--------------------------------------------------------------------------------------------------
 // ---------------------- English text ---------------------------
-static char	text_killerfish[] = {"killer fish"};
 static char	text_beetle[] = {"giant beetle"};
 static char	text_dragonfly[] = {"giant dragonfly"};
 static char	text_campaignerssoldier[] = {"campaigners soldier"};
@@ -56,13 +55,11 @@ static char	text_cyborgraptor[] = {"raptor mech"};
 static char	text_leaper[] = {"leaper"};
 static char	text_hulk[] = {"purlin"};
 static char	text_alieninfantry[] = {"alien infantry"};
-static char	text_moschops[] = {"moschops"};
 static char	text_ancientwarrior[] = {"ancient warrior"};
 static char	text_highpriest[] = {"high priest"};
 static char	text_cyborg[] = {"cyborg"};
 static char	text_demon[] = {"demon"};
 static char	text_demonlord[] = {"demon lord"};
-static char	text_pteranodon[] = {"pteranodon"};
 static char	text_sludgebeast[] = {"sludge beast"};
 static char	text_killerplant[] = {"killer plant"};
 static char	text_robot[] = {"attack robot"};
@@ -234,7 +231,6 @@ DWORD			n_waiting;
 DWORD			c_finished;
 DWORD			n_pending;
 CFrameData	*p_waiting_frames[3];
-BOOL			allow_task_sends = TRUE;
 void			*p_current_fb;
 void			*p_pending_fb;
 
@@ -630,8 +626,6 @@ void CEngineApp__GetFogColor(CEngineApp *pThis, BYTE *pR, BYTE *pG, BYTE *pB)
 #define TUROK_GEOM_SET(p, m)      turok_native_walk_geometry_mode(0u, (uint32_t)(m))
 #define TUROK_DEPTH_SRC(p, v)     ((void)0)
 #define TUROK_TEXFILTER(p, v)     ((void)0)
-#define TUROK_CDITHER(p, v)       ((void)0)
-#define TUROK_ADITHER(p, v)       ((void)0)
 #define TUROK_BLEND_COLOR(p, r,g,b,a) ((void)0)
 #define TUROK_PRIM_DEPTH(p, z, dz)  ((void)0)
 
@@ -2292,7 +2286,6 @@ void CEngineApp__DrawSunGlare(CEngineApp *pThis)
 	}
 }
 
-#define WARP_LENGTH			(0.25*FRAME_FPS)
 void CEngineApp__DrawWarp(CEngineApp *pThis)
 {
 	CGameObjectInstance		*pTurok;
@@ -2792,7 +2785,6 @@ void CEngineApp__UpdateSpiritMode(CEngineApp *pThis)
 }
 
 
-#define REGIONSET_BLEND_LENGTH	(1*FRAME_FPS)
 void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 {
 	CGameObjectInstance	*pPlayer;

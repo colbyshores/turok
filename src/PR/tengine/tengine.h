@@ -34,10 +34,6 @@
 #define PRIORITY_SCHEDULER		14
 #define PRIORITY_SCHEDLOCK		15
 
-#define LOG_SCHEDULE_GFX_TASK	101
-#define LOG_RDP_DONE				102
-#define LOG_RETRACE				103
-#define LOG_INTR					104
 
 // water states
 #define	PLAYER_NOT_NEAR_WATER		0
@@ -622,7 +618,6 @@ extern DWORD			n_waiting;
 extern DWORD			c_finished;
 extern DWORD			n_pending;
 extern CFrameData		*p_waiting_frames[3];
-extern BOOL				allow_task_sends;
 extern void				*p_current_fb;
 extern void				*p_pending_fb;
 
@@ -644,16 +639,6 @@ extern float			cpu_time;
 
 extern float			refresh_rate;
 
-#define RENDERMODE_CLEAR			0
-#define RENDERMODE_INTER			1
-#define RENDERMODE_CUTOUT			2
-#define RENDERMODE_CLOUD			3
-#define RENDERMODE_CLOUD_NO_Z		4
-#define RENDERMODE_CLOUD_SPARKLE	5
-#define RENDERMODE_XLU				6
-#define RENDERMODE_XLU_ZUPD		7
-#define RENDERMODE_SURF				8
-#define RENDERMODE_DECAL			9
 
 extern BOOL				player_is_moving;
 extern BOOL				cache_is_valid;
@@ -718,11 +703,9 @@ int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, i
 void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSUS record: 1 drew, 2 waiting for its data (scene.c) */
 #define		FARVIS_MARK(pInst)	CScene__FarVisMark(pInst, 1)
 #define		FARVIS_PENDING(pInst)	CScene__FarVisMark(pInst, 2)	/* a far draw whose blocks are not at hand yet (far store) */
-#define		FARVIS_DIAG(stmt)	do { stmt; } while (0)
 #else
 #define		FARVIS_MARK(pInst)	((void) 0)
 #define		FARVIS_PENDING(pInst)	((void) 0)
-#define		FARVIS_DIAG(stmt)	do { } while (0)
 #endif
 
 /////////////////////////////////////////////////////////////////////////////

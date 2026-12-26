@@ -6317,7 +6317,7 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	static BOOL						blending;
 	static void 					*pbNode,
 										*pbChildIndices;
-	static CMtxF					mfTranslate, mfRotate,
+	static CMtxF					mfRotate,
 										mfProd1;
 	static Mtx						*pmFinal;
 	static CVector3				vBlendPos, vNextBlendPos, vFinalBlendPos;
@@ -6326,7 +6326,7 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	static float					fraction;
 	static CQuatern				qC, qNextC,
 										qB, qNextB,
-										qTemp, qXRot, qYRot, qZRot;
+										qTemp, qXRot, qZRot;
 	static CVector3				vC, vNextC,
 										vB, vNextB;
 

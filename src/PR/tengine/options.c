@@ -50,12 +50,8 @@
 #define OPTIONSMENU_SPACING	12
 #endif
 
-#define OPTIONSLIGHT_SPACING		24
 
 
-#define	OPTIONS_SLIDER_HEIGHT		16
-#define	OPTIONS_SLIDER_WIDTH			8
-#define	OPTIONS_BAR_HEIGHT			8
 #define	OPTIONS_BAR_WIDTH				128
 
 
@@ -1276,7 +1272,6 @@ static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
 #define FX_ROW_SUNLIGHT	(7)
 #define FX_ROW_HEAT		(8)
 #define FX_ROW_GRASS	(9)
-#define FX_ROW_BACK		(10)
 #define FX_ROWS			(11)
 #define FX_WIDTH		(280)		/* the longest label (21 large glyphs at 0.8) + the cost column */
 #define FX_HEIGHT		(196)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */

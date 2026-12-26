@@ -53,8 +53,6 @@ static char text_extralife[] = {"extra life"} ;
 
 
 
-#define GetSlowFastSlowBlender(u) GetCosineBlender(u)
-#define GetSlowFastBlender(u) GetCosineBlender(((u)*0.5f)*2.0f)
 
 
 float GetFastSlowBlender(float u)
@@ -72,8 +70,6 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
 CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos);
 
 // swimming
-#define	TMOVE_WATER_FLOAT_FORCE			(1.7f *SCALING_FACTOR)
-#define	TMOVE_WATER_SWIMMING_FORCE		(0.3f *SCALING_FACTOR)
 #define	TMOVE_SWIM_STOP_SMOOTH			3.0f
 #define	TMOVE_OXYGEN_AIRGULP_TIMER		70								// in seconds
 #define	TMOVE_OXYGEN_DISPLAY_TIMER		15								// in seconds
@@ -4341,8 +4337,6 @@ void CTMove__SpecialEffect(CTMove *pThis, int wfired)
 
 // update barrel rotation on weapon
 //
-#define TMOVE_PITCH_AMT		0.3f
-#define TMOVE_VOLUME_AMT	0.7f
 
 void CTMove__WeaponBarrelUpdate(CTMove *pThis, int nWeapon)
 {
