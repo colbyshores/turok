@@ -10,8 +10,8 @@
  *     as a device address handed to osPiStartDma, so romdata translates back to this
  *     buffer; we never depend on the symbol's actual link address.
  *   - everything else : boot-loader code segments (boot.c, which the host driver skips),
- *     audio banks (M4), and microcode (never executed — Fast3D interprets the gfx task
- *     in turok_rcp.c before it would reach the RSP). Dummy storage is sufficient for M1.
+ *     audio banks (read from the ROM file instead, turok_audiobank.c), and microcode (never
+ *     executed). Dummy storage is sufficient.
  */
 #include <ultra64.h>
 
@@ -30,12 +30,9 @@ u8 _codeSegmentTextStart[1], _codeSegmentTextEnd[1];
 u8 _codeSegmentBssStart[1], _codeSegmentBssEnd[1];
 u8 _mempoolSegmentStart[1];
 
-/* Audio banks (sequence + sfx control/table) — DEFERRED to M4 (audio).
- * initAudio() computes `bankLen = _xxxSegmentRomEnd - _xxxSegmentRomStart` and DMAs that
- * many bytes. With detached dummy arrays that span is garbage (multi-GB) → crash. We alias
- * each Start/End pair to the SAME storage so the span is 0 — initAudio then loads nothing
- * and runs harmlessly (the al* synth is stubbed anyway). The *tbl* symbols are bank-table
- * bases (alBnkfNew, stubbed); a small zeroed buffer is enough. */
+/* Audio banks (sequence + sfx control/table). initAudio() reads `_xxxSegmentRomEnd - _xxxSegmentRomStart`
+ * bytes; the port loads the banks from the ROM file itself (turok_audiobank.c), so each Start/End pair is an
+ * alias of the same storage and the span is 0. */
 /* initialized (not `={...}`-less) so they are real .data symbols, not -fcommon commons —
  * aliases cannot target common symbols. */
 u8 g_seqctl_seg[8] = {0}, g_sfxctl_seg[8] = {0};
@@ -46,10 +43,8 @@ extern u8 _sfxctlSegmentRomEnd[8]   __attribute__((alias("g_sfxctl_seg")));
 u8 _seqtblSegmentRomStart[64];
 u8 _sfxtblSegmentRomStart[64];
 
-/* Microcode text/data blobs. The host never runs the RSP/RDP — the gfx display list is
- * intercepted and interpreted by Fast3D (turok_rcp.c), and audio by the software mixer —
- * so these only need to exist as valid pointers for the task-setup code. libultra declares
- * them as `long long int []` (ucode words), so match that to avoid type conflicts. */
+/* Microcode text/data blobs. The host never runs the RSP or the RDP: these only have to be valid pointers for the
+ * task set-up code. libultra declares them as `long long int []` (ucode words). */
 long long int gspF3DEX_NoN_fifoTextStart[1], gspF3DEX_NoN_fifoDataStart[1];
 long long int gspF3DLX_NoN_fifoTextStart[1], gspF3DLX_NoN_fifoDataStart[1];
 long long int gspL3DEX_fifoTextStart[1], gspL3DEX_fifoDataStart[1];

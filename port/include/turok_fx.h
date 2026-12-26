@@ -13,8 +13,8 @@
  *   2. The water-surface flag (TGFX_MF_WATER in the material key) and its per-draw model side table.
  *      Set at ONE place (the common stage), consumed by both backends' draw.
  *   3. The per-frame source list (TurokFxSource): bright emitters gathered from the staged particle draws,
- *      nearest first and capped. Glow halos read it; heat warp is a consumer (TURFX_SRC_HEAT);
- *      TURFX_SRC_LIGHT stays reserved — the ground light pools were removed 2026-12-22 (owner bug 3).
+ *      nearest first and capped. The glow halos (TURFX_SRC_GLOW), the heat warp (_HEAT) and the flames'
+ *      light on the world (_LIGHT, seam 9) read it.
  *   4. The overlay point: turok_fx_stage_overlays(), called once per frame after the world, particles and
  *      fx and before the weapon's depth reset. Every overlay draw is staged there as an ordinary dynamic
  *      draw, so it replays in stream order and the right eye resubmits it like any other draw.

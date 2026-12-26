@@ -542,21 +542,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
          * mutation is a couple of ALU ops on a word, so a shadow here buys nothing and can go stale. */
         C3D_TexSetWrap((C3D_Tex *) gtex, (GPU_TEXTURE_WRAP_PARAM) pl->wrap_s,
                                         (GPU_TEXTURE_WRAP_PARAM) pl->wrap_t);
-        /* ★ 3DS-6 (iter 181) — THE PER-DRAW SAMPLER FILTER (`nativepoint 1`). Same site and same reason
-         * as the wrap pair directly above: the filter is a property of the
-         * shared `C3D_Tex`, so the material's `TGFX_MF_TEX_POINT` cannot live at create time — whichever
-         * draw wrote it last would own it. The reference resolves the bit per draw from `other_mode_h`
-         * and re-applies it before its own bind (gfx_citro3d.cpp:1809-1814).
-         * ★ ARMED ⇒ ASSERTED FOR BOTH STATES: skipping the LINEAR case would leave a point draw's
-         * GPU_NEAREST on the texture for the next linear draw — the same shared-object trap the wrap
-         * comment names.
-         * ★ The flag-driven assert is now UNCONDITIONAL (it was gated on the `nativepoint` cfg
-         * lever): both reference arms resolve this bit per draw with no off switch — GL from the
-         * material flag at bind (tgfx_gl.c, `TGFX_MF_TEX_POINT` => NEAREST), the GBI Citro3D arm
-         * from `other_mode_h` before its bind (gfx_citro3d.cpp:2700) — so a native build that
-         * sampled a point material LINEARLY by default could never match either on the HUD/font
-         * draws that carry the flag. The lever global is left in config for the boot-log record;
-         * it no longer gates the assert. */
+        /* The filter too belongs to the shared C3D_Tex, so the draw's TGFX_MF_TEX_POINT is written here, for both
+         * states: a linear draw that wrote nothing would inherit GPU_NEAREST from the point draw before it. */
         {
             GPU_TEXTURE_FILTER_PARAM f = (nm->mat.key.flags & TGFX_MF_TEX_POINT)
                                          ? (GPU_TEXTURE_FILTER_PARAM) GPU_NEAREST

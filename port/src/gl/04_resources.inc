@@ -24,8 +24,7 @@ static void gl_tex_fill(int id, int w, int h, TGfxTexFmt fmt, const void *texels
     /* RDP LOD parity: the RDP picks a mip level from screen-space derivatives, so the texture gets a
      * mip chain and GL_LINEAR_MIPMAP_LINEAR minification. With level 0 and GL_LINEAR only, every
      * minified surface aliases (ground at range reads as texture noise).
-     * Not modelled: the per-draw TEXTFILT bit (G_TF_POINT) selects GL_NEAREST on the N64;
-     * TGfxMaterialKey has no filter field, so a point-sampled draw still gets bilinear here.
+     * A point-sampled draw (TGFX_MF_TEX_POINT) sets GL_NEAREST when it binds the texture (05_material.inc).
      * (vault: turok/findings/native-texture-lod-parity) */
     glGenerateMipmap(GL_TEXTURE_2D);
     /* Guard the sampler to POT textures: a non-POT/odd size would leave the mip chain

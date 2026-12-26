@@ -100,8 +100,7 @@ static void c3d_native_shader_init(void) {
         || !C3D_BOOL_LOC_OK(s_nat_u.skin_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.wrefl_en) || !C3D_BOOL_LOC_OK(s_nat_u.wbaked_en) || !C3D_BOOL_LOC_OK(s_nat_u.light_baked)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
-         * location is undefined, so refuse to arm the native path at all — 3DS-3's draw gates on
-         * this flag, and until then Fast3D renders the world (spec §7 fail-safe). */
+         * location is undefined, so the native path stays off and nothing is drawn. */
         plat3dsBootLog("[tgfx3ds] native vshader: uniform resolve FAILED - native draw disabled");
         return;
     }

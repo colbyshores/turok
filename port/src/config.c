@@ -313,7 +313,7 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
         }
 }
 
-/* Draw-distance ceiling: the top of the options-menu slider. PC 3x; Old 3DS 2x; New 3DS 4x. The player picks
+/* Draw-distance ceiling: the top of the options-menu slider. PC 4x; Old 3DS 2x; New 3DS 4x. The player picks
  * the value; the default is per console (cfg_console_defaults: PC 1x, Old 3DS 2x, New 3DS 4x). On the 3DS the
  * slider moves only the scenery-only VISUAL far clip while gameplay stays stock (turok_far_split()/
  * turok_gameplay_drawdist()). The ceiling is per console, not per save: a card written on a New 3DS at 4x loads

@@ -51,7 +51,7 @@ static int    s_inited;
 static int    s_tex_edge;
 
 /* per-draw light state handed in by the engine (N64 light coefficients) */
-static int   s_lit_n;                    /* number of DIRECTIONAL lights (ambient excluded) */
+static int   s_lit_n;                    /* number of lights, the ambient one (the last) included */
 static float s_lit_coeff[8][3];
 static float s_lit_col[8][3];
 static float s_lit_amb[3];
