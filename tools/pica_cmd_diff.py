@@ -26,7 +26,7 @@ just the final state.
 
 The list names vertices and textures by address, so the same build also writes cmddata_<N>.log: six u32
 per draw (ordinal, first vertex, vertex count, hash of the vertex values, hash of each enabled texture
-unit's level-0 image). `data` exits 0 (IDENTICAL) when every record is equal, 1 with the first differing
+unit's image, all its levels). `data` exits 0 (IDENTICAL) when every record is equal, 1 with the first differing
 draw otherwise. A pass needs both `diff` and `data`.
 
 The vertex hash is taken over the ten floats per vertex the shader receives (decoded from the buffer by

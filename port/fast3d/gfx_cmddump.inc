@@ -17,7 +17,7 @@ static void cmdDumpWrite(const u32 *words, u32 n) {
 }
 // The list names its vertices and textures by address, so equal words do not prove equal draws. This walks
 // the dumped list and writes, per GPUREG_DRAWARRAYS, six words to sdmc:/3ds/turok/cmddata_<N>.log:
-// draw ordinal, first vertex, vertex count, and FNV-1a hashes of the vertex values and of the level-0 image
+// draw ordinal, first vertex, vertex count, and FNV-1a hashes of the vertex values and of the image (all its levels)
 // of each enabled texture unit (0 = unit off). tools/pica_cmd_diff.py `data` compares two such files.
 extern "C" u32 osConvertVirtToPhys(const void *vaddr);   // libctru
 static u32 cmdDumpHashMore(u32 h, const u8 *p, u32 n) {
@@ -67,17 +67,19 @@ static u32 cmdDumpVtxHash(const u32 *reg, u32 first, u32 cnt) {
     }
     return h;
 }
-static u32 cmdDumpTexHash(u32 addr, u32 dim, u32 type) {
+static u32 cmdDumpTexHash(u32 addr, u32 dim, u32 type, u32 lod) {
     static const u8 bits[14] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
-    static u32 sAddr[2], sDim[2], sType[2], sHash[2], sNext;
+    static u32 sAddr[2], sDim[2], sType[2], sLod[2], sHash[2], sNext;
     u32 w = dim >> 16, h = dim & 0xFFFF;
     if (!addr || !w || !h || type > 13) return 0;
     for (int i = 0; i < 2; i++)
-        if (sAddr[i] == addr && sDim[i] == dim && sType[i] == type) return sHash[i];
+        if (sAddr[i] == addr && sDim[i] == dim && sType[i] == type && sLod[i] == lod) return sHash[i];
     const u32 off = (addr << 3) - osConvertVirtToPhys((const void *)sLinBase);   // linear-heap images only
     if (off >= 0x08000000u) return 0;
-    u32 hv = cmdDumpHash((const u8 *)(sLinBase + off), (w * h * bits[type]) >> 3);
-    sAddr[sNext] = addr; sDim[sNext] = dim; sType[sNext] = type; sHash[sNext] = hv;
+    u32 bytes = 0;
+    for (u32 l = 0; l <= ((lod >> 16) & 0xF); l++) bytes += ((w >> l) * (h >> l) * bits[type]) >> 3;
+    u32 hv = cmdDumpHash((const u8 *)(sLinBase + off), bytes);
+    sAddr[sNext] = addr; sDim[sNext] = dim; sType[sNext] = type; sLod[sNext] = lod; sHash[sNext] = hv;
     sNext ^= 1;
     return hv;
 }
@@ -100,15 +102,19 @@ static void cmdDumpWriteData(const u32 *w, u32 n) {
         for (u32 k = 0; k <= extra && i + 1 + k < n; k++) {
             const u32 r = (inc ? id + k : id), v = (k == 0) ? w[i] : w[i + 1 + k];
             if (r >= 0x300) continue;
-            reg[r] = v;
+            u32 bytesMask = 0;      // only the bytes the command names are written
+            for (u32 m = 0; m < 4; m++) if (hdr & (1u << (16 + m))) bytesMask |= 0xFFu << (8 * m);
+            reg[r] = (reg[r] & ~bytesMask) | (v & bytesMask);
             if (r == GPUREG_DRAWARRAYS && v) {
                 const u32 first = reg[GPUREG_VERTEX_OFFSET], cnt = reg[GPUREG_NUMVERTICES];
                 u32 rec[6] = { draw++, first, cnt, 0, 0, 0 };
                 rec[3] = cmdDumpVtxHash(reg, first, cnt);
                 if (reg[GPUREG_TEXUNIT_CONFIG] & 1)
-                    rec[4] = cmdDumpTexHash(reg[GPUREG_TEXUNIT0_ADDR1], reg[GPUREG_TEXUNIT0_DIM], reg[GPUREG_TEXUNIT0_TYPE]);
+                    rec[4] = cmdDumpTexHash(reg[GPUREG_TEXUNIT0_ADDR1], reg[GPUREG_TEXUNIT0_DIM], reg[GPUREG_TEXUNIT0_TYPE],
+                                            reg[GPUREG_TEXUNIT0_LOD]);
                 if (reg[GPUREG_TEXUNIT_CONFIG] & 2)
-                    rec[5] = cmdDumpTexHash(reg[GPUREG_TEXUNIT1_ADDR], reg[GPUREG_TEXUNIT1_DIM], reg[GPUREG_TEXUNIT1_TYPE]);
+                    rec[5] = cmdDumpTexHash(reg[GPUREG_TEXUNIT1_ADDR], reg[GPUREG_TEXUNIT1_DIM], reg[GPUREG_TEXUNIT1_TYPE],
+                                            reg[GPUREG_TEXUNIT1_LOD]);
                 fwrite(rec, 4, 6, f);
             }
         }
