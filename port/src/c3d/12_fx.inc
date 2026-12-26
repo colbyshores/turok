@@ -159,8 +159,7 @@ extern const void *gfx_citro3d_scene_copy_tex(void);   /* gfx_citro3d.cpp: the c
 /* The scene copy is the 240x400 portrait target copied raw into a 256x512 texture. Its rows are the panel's
  * columns (c3d_top_fb_word): memory row r = landscape x, and a texture's memory row r is t = 1 - r/512 (the
  * native program's 1 - v), so viewport y (= 400 - landscape x) maps to t = (y + 112) / 512; viewport x is
- * the memory column, s = x / 256. The portrait viewport is applyViewport's, from the same logical rect. With 2x
- * antialiasing or 800 columns target and texture both double along that axis, so s and t stay. */
+ * the memory column, s = x / 256. The portrait viewport is applyViewport's, from the same logical rect. */
 static __attribute__((noinline)) int c3d_fx_heat_stage(const TGfxMaterial *m)
 {
     const TurokFxHeatDraw *h = g_turok_fx_heat_cur;
