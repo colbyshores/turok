@@ -4,7 +4,6 @@
 #include <unistd.h>
 #include <time.h>
 
-#include "platform.h"
 #include "system.h"
 #include "input.h"   /* the opaque-pad-handle contract is libultra-free, so it includes cleanly in C++ */
 
@@ -139,7 +138,7 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
     if (!set->allow_hidpi) {
         // HiDPI control, if available
         SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, "1");
-#if defined(PLATFORM_WIN32) && defined(SDL_HINT_WINDOWS_DPI_AWARENESS)
+#if defined(_WIN32) && defined(SDL_HINT_WINDOWS_DPI_AWARENESS)
         // if HiDPI is disabled, declare ourselves DPI aware to get 1:1 window size on Windows
         SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitor");
 #endif
