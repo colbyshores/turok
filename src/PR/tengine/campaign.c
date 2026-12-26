@@ -15,7 +15,6 @@
 #include "boss.h"
 #include "bossflgs.h"
 #include "onscrn.h"
-#include "dlists.h"
 #include "parttype.h"
 #include "sfx.h"
 

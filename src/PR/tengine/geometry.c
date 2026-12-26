@@ -10,7 +10,6 @@
 #include "matdefs.h"
 #include "textload.h"
 #include "shadowt.h"
-#include "dlists.h"
 #include "tmove.h"
 
 #include "turok_gfx.h"

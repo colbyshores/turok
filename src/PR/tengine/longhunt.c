@@ -14,7 +14,6 @@
 #include "longhunt.h"
 #include "boss.h"
 #include "onscrn.h"
-#include "dlists.h"
 #include "regtype.h"
 #include "wallcoll.h"
 #include "bossflgs.h"

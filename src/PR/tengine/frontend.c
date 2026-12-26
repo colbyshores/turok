@@ -5,7 +5,6 @@
 #include "tengine.h"
 #include "audio.h"
 #include "sfx.h"
-#include "dlists.h"
 #include "turok_language.h"
 
 

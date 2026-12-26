@@ -4,7 +4,6 @@
 
 #include "tengine.h"
 #include "turok_env.h"
-#include "dlists.h"
 #include "scaling.h"
 #include "particle.h"
 #include "mattable.h"

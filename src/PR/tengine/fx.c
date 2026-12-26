@@ -32,7 +32,6 @@
 #include "geometry.h"
 #include "boss.h"
 #include "textload.h"
-#include "dlists.h"
 #include "pickup.h"
 #include "region.h"
 #include "parttype.h"

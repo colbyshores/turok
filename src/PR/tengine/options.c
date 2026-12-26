@@ -8,7 +8,6 @@
 #include "turok_perf.h"
 #include "turok_hdtex.h"
 #include "turok_models.h"
-#include "dlists.h"
 #include "gfx16bit.h"
 #include "turok_german.h"
 #include "turok_language.h"

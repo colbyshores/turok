@@ -6,7 +6,6 @@
 #include "textload.h"
 #include "romstruc.h"
 #include "cartdir.h"
-#include "dlists.h"
 
 #include "debug.h"
 #include "turok_hwinstr.h"
