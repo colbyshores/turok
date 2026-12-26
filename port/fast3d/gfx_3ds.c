@@ -85,7 +85,7 @@ int gfx3dsStereoActive(void) {
 }
 static bool sWideModel;   // every console but the Old 2DS has the 800-column mode
 int gfx3dsWideOffered(void) {
-    return sWideModel && sStereoLevel <= 0.0f;
+    return sWideModel;
 }
 
 // ---------------------------------------------------------------------------
@@ -124,7 +124,7 @@ static void topTargetsFollowSetting(void) {
     extern int g_cfg_antialias, g_cfg_wide800;
     extern int gfx_citro3d_in_frame(void);
     extern void gfx_citro3d_top_targets_lost(void);
-    const bool want2x = g_cfg_antialias != 0, wantWide = g_cfg_wide800 && gfx3dsWideOffered();
+    const bool want2x = g_cfg_antialias != 0, wantWide = g_cfg_wide800 && sWideModel && sStereoLevel <= 0.0f;
     if ((want2x == sTopWants2x && wantWide == sTopWantsWide) || gfx_citro3d_in_frame()) return;
     sTopWants2x = want2x;
     sTopWantsWide = wantWide;

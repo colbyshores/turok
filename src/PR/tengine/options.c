@@ -211,7 +211,7 @@ static int	s_DisplaySel    = 0;	/* selected row, a DISPLAY_ROW_* */
 #define DISPLAY_ROW_CROSSHAIR	(3)
 #define DISPLAY_ROW_FPSCAP		(4)
 #define DISPLAY_ROW_AA			(5)			/* 3DS: 2x antialiasing */
-#define DISPLAY_ROW_WIDE		(6)			/* 3DS: 800 columns, only while the 3D slider is down */
+#define DISPLAY_ROW_WIDE		(6)			/* 3DS: 800 columns while the 3D slider is down */
 #define DISPLAY_ROW_HDTEX		(7)
 #define DISPLAY_ROW_MODELS		(8)			/* original / new models */
 #define DISPLAY_ROW_PERF		(9)			/* frame stats off / on / log */
@@ -1013,9 +1013,6 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 static INT32 options_display_update(COptions *pThis)
 {
 	(void)pThis ;
-
-	if (!display_row_shown(s_DisplaySel))		/* the 3D slider moved: the 800 pixels row is gone */
-		s_DisplaySel = display_row_next(s_DisplaySel, -1) ;
 
 	if (CEngineApp__MenuDown(GetApp()))
 	{
