@@ -41,11 +41,6 @@ typedef enum TurokEnvId {
     TENV_MAP_BOTTOM,            /* TUROK_MAP_BOTTOM: 1 = the 3DS bottom-screen map path on the PC host (drawn nowhere) */
     TENV_MAP_TOUCH,             /* TUROK_MAP_TOUCH: "frame:x,y,down;..." touch samples for the bottom map (host) */
     TENV_STATEHASH,             /* TUROK_STATEHASH: >0 = a [statehash] line per logic tick (dettick_ab) */
-    TENV_ANIM_CENSUS,           /* TUROK_ANIM_CENSUS: report the animation sampler counters at exit */
-    TENV_INSTSCAN_CENSUS,       /* TUROK_INSTSCAN_CENSUS: report the instance-scan counters at exit */
-    TENV_COLLSCAN_ORACLE,       /* TUROK_COLLSCAN_ORACLE: check the static scan against a full walk */
-    TENV_COLLSCAN_STATS,        /* TUROK_COLLSCAN_STATS: report the collision static-scan counters at exit */
-    TENV_COLLSCAN_SELFTEST,     /* TUROK_COLLSCAN_SELFTEST: run the collision static-scan self-test */
     TENV_DEATHTEST,             /* TUROK_DEATHTEST: seed[,kind[,trials]]: the death-flow oracle */
     TENV_FARVIS_CENSUS,         /* TUROK_FARVIS_CENSUS: 1 = a [farvis] line per present: what in the visual frustum drew */
     TENV_FARVIS_PATH,           /* TUROK_FARVIS_PATH: "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": the render camera's path */

@@ -2,11 +2,7 @@
 
 #include "cppu64.h"
 extern void *malloc(size_t); extern void *realloc(void *, size_t);
-/* Host-only diagnostics: the env-driven oracles, censuses and stats (TUROK_INSTSCAN_CENSUS,
- * TUROK_COLLSCAN_*). The 3DS has no environment, so none of it can run there, and compiling it
- * in cost ~12 KB of text, ~20 KB of BSS, 28 double-precision instructions and a load-and-branch per instance in
- * CScene__DrawInstances, a loop the PMU pass found instruction-fetch bound (docs/audit/AUDIT_O3DS_SONNET_2026-12-15.md,
- * F2). SCENE_DIAG(stmt) is the one-line form at a use site and compiles to nothing off the host. */
+/* Host-only diagnostics (the far visibility census). SCENE_DIAG(stmt) compiles to nothing on the 3DS. */
 #if !defined(PLATFORM_3DS)
 #define SCENE_HOST_DIAG 1
 #define SCENE_DIAG(stmt) do { stmt; } while (0)
@@ -2530,7 +2526,12 @@ static int coll_snap_replay(CScene *pThis)
 static struct { const void *p; DWORD frame; int how; } s_fvMark[FARVIS_MARKS];
 static int s_fvOn = -1;
 static float s_fvFarTranspCut[2] = { -1.0f, -1.0f };	/* the keys from which the far budget left far translucent statics / simples out this frame, -1 none */
-static int scene_env_on(TurokEnvId id);
+/* 1 when the switch is set to a value that does not start with '0'. */
+static int scene_env_on(TurokEnvId id)
+{
+	const char *v = turokEnv(id);
+	return (v && *v && *v != '0');
+}
 
 static int CScene__FarVisOn(void)
 {
@@ -3083,69 +3084,6 @@ void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 	CParticleSystem__DrawFarEmitters(&pThis->m_ParticleSystem, ppDLP);	/* split policy: the flames of far emitters */
 }
 
-#ifdef SCENE_HOST_DIAG
-/* #12 census (host-only, TUROK_INSTSCAN_CENSUS=1): quantify how much of the animated-instance stride
- * the FIRST cheap test of CScene__DrawInstances (pInst->m_pceObjectInfo == NULL) actually skips, so a
- * compact level-owned side list can be judged against the full indexed walk. Observational only: it
- * never changes which instances are drawn or the order they are visited. A "present" is one call to
- * CScene__DrawInstances (one per CScene__Draw, including render-only presents). */
-static unsigned long s_isPresents   = 0;
-static unsigned long s_isTotalSum   = 0;   /* nInstances (includes slot 0 = self/player) */
-static unsigned long s_isWalkSum    = 0;   /* walked slots = max(nInstances-1,0) */
-static unsigned long s_isInitSum    = 0;   /* pass test1: m_pceObjectInfo != NULL */
-static unsigned long s_isAnimSum    = 0;   /* pass test1 && m_asCurrent.m_pceAnim != NULL */
-static unsigned long s_isNoAnimSum  = 0;   /* pass test1 && m_asCurrent.m_pceAnim == NULL */
-static unsigned long s_isRectSum    = 0;   /* pass test1 && (bounds||boss) && active (both branches) */
-static unsigned long s_isDrawSum    = 0;   /* CGameObjectInstance__Draw called */
-static unsigned long s_isQueueSum   = 0;   /* queued via CScene__TryAddTransparentInstance -> TRUE */
-static unsigned long s_isKillSum    = 0;   /* CGameObjectInstance__WentOutOfAnimBounds actually called */
-static int s_isCensusEnabled = -1;
-
-/* 1 when the switch is set to a value that does not start with '0'. */
-static int scene_env_on(TurokEnvId id)
-{
-	const char *v = turokEnv(id);
-	return (v && *v && *v != '0');
-}
-
-static void instscan_census_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	double p = s_isPresents ? (double)s_isPresents : 1.0;
-	fprintf(stderr, "instscan census: presents=%lu\n", s_isPresents);
-	fprintf(stderr, "instscan census: metric                 sum      per-present\n");
-	fprintf(stderr, "instscan census: total_slots      %10lu  %11.2f\n", s_isTotalSum,  (double)s_isTotalSum/p);
-	fprintf(stderr, "instscan census: walked_slots     %10lu  %11.2f\n", s_isWalkSum,   (double)s_isWalkSum/p);
-	fprintf(stderr, "instscan census: init(objinfo)    %10lu  %11.2f\n", s_isInitSum,   (double)s_isInitSum/p);
-	fprintf(stderr, "instscan census: skip_first_test  %10lu  %11.2f\n", s_isWalkSum - s_isInitSum, (double)(s_isWalkSum - s_isInitSum)/p);
-	fprintf(stderr, "instscan census: has_anim         %10lu  %11.2f\n", s_isAnimSum,   (double)s_isAnimSum/p);
-	fprintf(stderr, "instscan census: no_anim          %10lu  %11.2f\n", s_isNoAnimSum, (double)s_isNoAnimSum/p);
-	fprintf(stderr, "instscan census: rect_active_pass %10lu  %11.2f\n", s_isRectSum,   (double)s_isRectSum/p);
-	fprintf(stderr, "instscan census: draw_called      %10lu  %11.2f\n", s_isDrawSum,   (double)s_isDrawSum/p);
-	fprintf(stderr, "instscan census: queued_transp    %10lu  %11.2f\n", s_isQueueSum,  (double)s_isQueueSum/p);
-	fprintf(stderr, "instscan census: kill_oob         %10lu  %11.2f\n", s_isKillSum,   (double)s_isKillSum/p);
-	if (s_isWalkSum)
-		fprintf(stderr, "instscan census: skip_first_test_pct=%.1f%% init_pct=%.1f%%\n",
-			100.0*(double)(s_isWalkSum - s_isInitSum)/(double)s_isWalkSum,
-			100.0*(double)s_isInitSum/(double)s_isWalkSum);
-}
-
-static void instscan_instr_init(void)
-{
-	extern int atexit(void (*)(void));
-	if (s_isCensusEnabled < 0)
-	{
-		s_isCensusEnabled = scene_env_on(TENV_INSTSCAN_CENSUS);
-		if (s_isCensusEnabled) atexit(instscan_census_atexit);
-	}
-}
-
-#define IS_CENSUS(stmt) do { if (s_isCensusEnabled) { stmt; } } while (0)
-#else
-#define IS_CENSUS(stmt) do { } while (0)
-#endif /* SCENE_HOST_DIAG */
-
 void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 {
 	int 						cInstance, nInstances;
@@ -3155,12 +3093,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
-
-#ifdef SCENE_HOST_DIAG
-	instscan_instr_init();
-	IS_CENSUS({ s_isPresents++; s_isTotalSum += (unsigned long)nInstances;
-	            s_isWalkSum += (unsigned long)(nInstances > 0 ? nInstances - 1 : 0); });
-#endif
 
 	// performance tuned
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_5);
@@ -3174,33 +3106,22 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 
 		if (pInst->m_pceObjectInfo)
 		{
-			/* Both arms of the anim test below opened with this exact expression, so it is evaluated
-			 * once per instance either way; hoisting it above the arms keeps that count and leaves one
-			 * copy of the inlined body instead of two. Both halves are pure field reads —
-			 * CBoundsRect__IsOverlapping and CScene__IsActive — so the
-			 * hoist cannot reorder a side effect. Worth doing here and not elsewhere: the PMU pass put
-			 * 27-39% of cycles in instruction-fetch stalls (docs/perf/PMU_COUNTERS_2026-12.md), so this
-			 * instance loop is competing for I-cache, and it is one of the hottest loops in the frame. */
+			/* one copy of the test for both arms: this loop is bound by instruction fetch */
 			const int inAnimRect =    (CBoundsRect__IsOverlapping(&pInst->m_BoundsRect, &actor_bounds_rect)
 			                            || pInst->m_pBoss)
 			                         && CScene__IsActive(pThis, pInst);
 
-			IS_CENSUS(s_isInitSum++);
 			if (pInst->m_asCurrent.m_pceAnim)
 			{
-				IS_CENSUS(s_isAnimSum++);
 				if (inAnimRect)
 				{
-					IS_CENSUS(s_isRectSum++);
 					if (CGameObjectInstance__IsVisible(pInst) && CGameObjectInstance__HasTransparency(pInst)
 						 && CScene__TryAddTransparentInstance(pThis, &pInst->ah.ih))
 					{
-						IS_CENSUS(s_isQueueSum++);
 						/* queued: drawn (and advanced, once) by the sorted transparent pass */
 					}
 					else
 					{
-						IS_CENSUS(s_isDrawSum++);
 						CGameObjectInstance__Draw(pInst, ppDLP,
 														  pThis->m_pceTextureSetsIndex);
 					}
@@ -3212,17 +3133,14 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 					 * anim rect follows the interpolated eye. */
 					if (g_turok_logic_tick)
 					{
-						IS_CENSUS(s_isKillSum++);
 						CGameObjectInstance__WentOutOfAnimBounds(pInst);
 					}
 				}
 			}
 			else
 			{
-				IS_CENSUS(s_isNoAnimSum++);
 				if (inAnimRect)
 				{
-					IS_CENSUS(s_isRectSum++);
 					CGameObjectInstance__Draw(pInst, ppDLP,
 													  pThis->m_pceTextureSetsIndex);
 				}
@@ -3677,7 +3595,7 @@ typedef struct CollScanCell_t
 	int					levelGen;	/* level generation when built */
 	int					*cand;		/* ascending slot indices that can pass the attribute predicate (NULL if nCand==0) */
 	int					nCand;
-	int					nTotal;		/* statics in the section (census) */
+	int					nTotal;		/* statics in the section */
 } CollScanCell;
 
 static CollScanCell	s_csTable[COLLSCAN_TABLE_SLOTS];
@@ -3686,14 +3604,6 @@ static CScene		*s_csScene = NULL;
 static int			s_csSceneResetSeen = 0;
 static int			s_csLevelGen = 0;
 static int			s_csLastFrame = -1;
-
-#ifdef SCENE_HOST_DIAG
-/* census / oracle counters */
-static unsigned long s_csCandSum = 0, s_csTotalSum = 0;
-static unsigned long s_csBuilds = 0, s_csCellHits = 0, s_csCellBuilds = 0, s_csFullScans = 0, s_csSkips = 0;
-static unsigned long s_csOracleCompares = 0, s_csOracleMismatches = 0;
-static int s_csOracleEnabled = -1, s_csStatsEnabled = -1, s_csSelfTest = -1;
-#endif
 
 static void collscan_free_cell(CollScanCell *c)
 {
@@ -3710,38 +3620,6 @@ static void collscan_reset(void)
 	s_csLevelGen++;
 }
 
-#ifdef SCENE_HOST_DIAG
-static void collscan_census_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "collscan census: builds=%lu cellHits=%lu cellBuilds=%lu fullScans=%lu skips=%lu candidates/total statics=%lu/%lu table_bytes=%d/%d\n",
-			s_csBuilds, s_csCellHits, s_csCellBuilds, s_csFullScans, s_csSkips,
-			s_csCandSum, s_csTotalSum, s_csBytes, COLLSCAN_TABLE_CAP);
-}
-
-static void collscan_oracle_atexit(void)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	fprintf(stderr, "collscan oracle: %lu compares, %lu mismatches, candidates/total statics=%lu/%lu\n",
-			s_csOracleCompares, s_csOracleMismatches, s_csCandSum, s_csTotalSum);
-}
-
-static void collscan_instr_init(void)
-{
-	extern int atexit(void (*)(void));
-	if (s_csOracleEnabled < 0)
-	{
-		s_csOracleEnabled  = scene_env_on(TENV_COLLSCAN_ORACLE);
-		s_csStatsEnabled   = scene_env_on(TENV_COLLSCAN_STATS);
-		s_csSelfTest       = scene_env_on(TENV_COLLSCAN_SELFTEST);
-		if (s_csOracleEnabled) atexit(collscan_oracle_atexit);
-		if (s_csStatsEnabled)  atexit(collscan_census_atexit);
-	}
-}
-#endif /* SCENE_HOST_DIAG */
-
 /* Evaluate the static predicate for one grid section and append matches (ascending slot order) to the
  * caller's collision / static-events output arrays. useFull!=0 scans every slot 0..nStatInsts-1 (the
  * original full scan); otherwise it scans only cand[0..nCand-1]. Predicate and appends are identical to
@@ -3751,7 +3629,7 @@ static void collscan_statics(CScene *pThis, CGameStaticInstance *staticInstances
 							CInstanceHdr **collOut, int *pNColl, int collCap,
 							CGameStaticInstance **evOut, int *pNEv, int evCap)
 {
-	int i, n, slot;
+	int i, n;
 	n = useFull ? nStatInsts : nCand;
 	for (i = 0; i < n; i++)
 	{
@@ -3808,7 +3686,6 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 		if (cell->data == data && cell->gridIndex == gridIndex && cell->levelGen == s_csLevelGen
 			&& cell->nTotal == nStatInsts)   /* review: a cell built for another static count can never be reused */
 		{
-			SCENE_DIAG(s_csCellHits++);
 			if (cell->nCand < 0) { *pUseFull = 1; *ppCand = NULL; *pnCand = 0; return; }   /* memoized full-scan decision */
 			*pUseFull = 0; *ppCand = cell->cand; *pnCand = cell->nCand;
 			return;
@@ -3833,7 +3710,7 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 		if (cell->cand || cell->data) collscan_free_cell(cell);
 		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
 		cell->cand = NULL; cell->nCand = -1; cell->nTotal = nStatInsts;
-		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; SCENE_DIAG(s_csFullScans++);
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0;
 		return;
 	}
 	/* nothing can ever qualify -> empty cell, scan nothing */
@@ -3842,7 +3719,6 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 		if (cell->cand || cell->data) collscan_free_cell(cell);
 		cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
 		cell->cand = NULL; cell->nCand = 0; cell->nTotal = nStatInsts;
-		SCENE_DIAG(s_csSkips++);
 		*pUseFull = 0; *ppCand = NULL; *pnCand = 0;
 		return;
 	}
@@ -3850,14 +3726,14 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 	if (s_csBytes + (int)(n * sizeof(int)) > COLLSCAN_TABLE_CAP)
 	{
 		if (cell->cand || cell->data) collscan_free_cell(cell);
-		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; SCENE_DIAG(s_csFullScans++);
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0;
 		return;
 	}
 	arr = (int*) malloc((size_t) n * sizeof(int));
 	if (!arr)
 	{
 		if (cell->cand || cell->data) collscan_free_cell(cell);
-		*pUseFull = 1; *ppCand = NULL; *pnCand = 0; SCENE_DIAG(s_csFullScans++);
+		*pUseFull = 1; *ppCand = NULL; *pnCand = 0;
 		return;
 	}
 	{
@@ -3867,64 +3743,13 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 				((staticInstances[i].ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION) ||
 				 (staticInstances[i].m_dwFlags & STATIC_INSTANCE_HASEVENTS)))
 				arr[k++] = i;
-		/* scratch: drop a candidate to prove the oracle can fail */
-		SCENE_DIAG(if (s_csSelfTest && s_csOracleEnabled && k > 0) k--);
-		n = k;
 	}
 	if (cell->cand || cell->data) collscan_free_cell(cell);
 	cell->data = data; cell->gridIndex = gridIndex; cell->levelGen = s_csLevelGen;
 	cell->cand = arr; cell->nCand = n; cell->nTotal = nStatInsts;
 	s_csBytes += (int)(n * sizeof(int));
-	SCENE_DIAG(s_csCellBuilds++);
 	*pUseFull = 0; *ppCand = arr; *pnCand = n;
 }
-
-#ifdef SCENE_HOST_DIAG
-/* Oracle (host, TUROK_COLLSCAN_ORACLE): compare the candidate-scan output (saved in candColl/candEv,
- * appended to pThis from base n0/e0) against the full scan now resident in pThis from the same base,
- * element by element. Any difference is a hard failure. */
-static void collscan_oracle_compare(CScene *pThis, int n0, int gotC, int e0, int gotE,
-									CInstanceHdr **candColl, CGameStaticInstance **candEv)
-{
-	extern int fprintf(void*, const char*, ...);
-	extern void *stderr;
-	extern void exit(int);
-	int c;
-	int fullC = pThis->m_nInstances - n0;
-	int fullE = pThis->m_nStaticEventsInstances - e0;
-
-	s_csOracleCompares += 2;   /* the two length comparisons */
-	if (gotC != fullC || gotE != fullE)
-	{
-		s_csOracleMismatches++;
-		fprintf(stderr, "COLLSCAN MISMATCH frame %u: length collision %d/%d events %d/%d\n",
-				(unsigned) game_frame_number, gotC, fullC, gotE, fullE);
-		exit(1);
-	}
-	for (c = 0; c < gotC; c++)
-	{
-		s_csOracleCompares++;
-		if (candColl[c] != pThis->m_pInstances[n0 + c])
-		{
-			s_csOracleMismatches++;
-			fprintf(stderr, "COLLSCAN MISMATCH frame %u: collision[%d] %p != %p\n",
-					(unsigned) game_frame_number, c, (void*) candColl[c], (void*) pThis->m_pInstances[n0 + c]);
-			exit(1);
-		}
-	}
-	for (c = 0; c < gotE; c++)
-	{
-		s_csOracleCompares++;
-		if (candEv[c] != pThis->m_pStaticEventsInstances[e0 + c])
-		{
-			s_csOracleMismatches++;
-			fprintf(stderr, "COLLSCAN MISMATCH frame %u: events[%d] %p != %p\n",
-					(unsigned) game_frame_number, c, (void*) candEv[c], (void*) pThis->m_pStaticEventsInstances[e0 + c]);
-			exit(1);
-		}
-	}
-}
-#endif /* SCENE_HOST_DIAG */
 
 void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimInstances)
 {
@@ -4026,41 +3851,11 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 					{
 						const int	*cand = NULL;
 						int			nCand = 0, useFull = 1;
-						SCENE_DIAG(collscan_instr_init());
-						SCENE_DIAG(s_csBuilds++);
 						collscan_get(pThis, CCacheEntry__GetData(pBounds->m_pceGridSection), indices[cGrid],
 									 staticInstances, nStatInsts, &cand, &nCand, &useFull);
-						SCENE_DIAG(s_csTotalSum += (unsigned long) nStatInsts);
-						SCENE_DIAG(s_csCandSum  += (unsigned long) (useFull ? nStatInsts : nCand));
-
-#ifdef SCENE_HOST_DIAG
-						if (s_csOracleEnabled)
-						{
-							static CInstanceHdr			*s_candColl[COLLISION_MAX_INSTANCES];
-							static CGameStaticInstance	*s_candEv[STATICEVENTS_MAX_INSTANCES];
-							int n0 = pThis->m_nInstances, e0 = pThis->m_nStaticEventsInstances;
-							int gotC, gotE;
-							/* candidate scan appends to pThis from base n0/e0 */
-							collscan_statics(pThis, staticInstances, nStatInsts, cand, nCand, useFull,
-											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
-											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
-							gotC = pThis->m_nInstances - n0; gotE = pThis->m_nStaticEventsInstances - e0;
-							memcpy(s_candColl, &pThis->m_pInstances[n0], (size_t) gotC * sizeof(s_candColl[0]));
-							memcpy(s_candEv,   &pThis->m_pStaticEventsInstances[e0], (size_t) gotE * sizeof(s_candEv[0]));
-							/* full scan appends to pThis from the SAME base, so both scans see the same cap */
-							pThis->m_nInstances = n0; pThis->m_nStaticEventsInstances = e0;
-							collscan_statics(pThis, staticInstances, nStatInsts, NULL, 0, 1,
-											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
-											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
-							collscan_oracle_compare(pThis, n0, gotC, e0, gotE, s_candColl, s_candEv);
-						}
-						else
-#endif
-						{
-							collscan_statics(pThis, staticInstances, nStatInsts, cand, nCand, useFull,
-											 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
-											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
-						}
+						collscan_statics(pThis, staticInstances, nStatInsts, cand, nCand, useFull,
+										 pThis->m_pInstances, &pThis->m_nInstances, COLLISION_MAX_INSTANCES,
+										 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
 					}
 
 					pbSimpleInstances = CIndexedSet__GetBlock(&isGridSection, 1);

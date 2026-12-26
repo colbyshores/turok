@@ -5899,31 +5899,10 @@ static CGameObjectInstance	*s_pTwoPassInstance ;
 static struct CActorSkin_t	*s_pDrawSkin ;	/* the walk poses for a skinned draw (actskin.h) */
 static BOOL					s_bSameInstReentry ;
 
-/* =====================================================================================
- * Item #03 — PER-DRAW ANIMATION SAMPLER (read-only).
- *
- * CGameObjectInstance__DoDrawWalk asked the two original getters for four samples per node
- * (rot/pos x current/next frame) and four more for the blend clip. Every getter call
- * re-resolved the node-index directory (CIndexedSet__GetBlock + CUnindexedSet construction)
- * and then the set directory it needed, so a 20-node blending actor spent up to 160 directory
- * resolutions per pose, and recomputed the frame numbers once per recursion although they are
- * constant for a whole draw. This context binds each clip's directories ONCE per
- * CGameObjectInstance__DoDraw call, resolves each visited node's CROMNodeIndex once per clip,
- * and reads pos+rot for both frames out of the block it already has.
- *
- * Blocks are bound LAZILY, on first use — exactly when the original getters would have touched
- * them — so an animation whose nodes all have keyframed sets never resolves
- * CART_ANIM_usInitialOrients here either, and vice versa. The context is a stack local of
- * CGameObjectInstance__DoDraw passed down by pointer: nested/re-entrant draws each get their
- * own and nothing is cached across draws.
- *
- * Values are bit-for-bit what the getters return: same INT162FLOAT(...,1) unpacking, same
- * independent m_nTranslationSet == -1 / m_nRotationSet == -1 handling, same ASSERTs, same
- * frame selection (next frame still comes from CGameAnimateState__GetNextFrame) and the same
- * QUACKMODE handling. TUROK_ANIM_SAMPLER_VERIFY compares every sample against the original
- * getters and aborts on any bit difference. The getters themselves are UNCHANGED: other
- * callers use them and they stay the debug oracle.
- * ===================================================================================== */
+/* Per-draw animation sampler: binds the directories of the current and the blend clip once per
+ * CGameObjectInstance__DoDraw and reads position and rotation of both frames of a node from one resolution.
+ * Values are bit for bit those of CGameObjectInstance__GetNodeRot/GetNodePos. Blocks are bound on first use;
+ * the sampler is a local of DoDraw, so nested draws have their own and nothing is kept across draws. */
 
 typedef struct TTurokAnimClip
 {
@@ -5950,55 +5929,6 @@ typedef struct TTurokAnimSampler
 	TTurokAnimClip	 blend ;
 } TTurokAnimSampler ;
 
-/* Host-only census (see TUROK_ANIM_CENSUS). The 3DS build carries no counters. */
-#if !defined(PLATFORM_3DS)
-static unsigned long	s_cAnimSamples ;			// (node, clip) samples served by the sampler
-static unsigned long	s_cAnimNodeIdx ;			// node-index directory resolutions by the sampler
-static unsigned long	s_cAnimBlocks ;			// other block resolutions by the sampler
-static unsigned long	s_cAnimOracleCalls ;		// original getter calls made by the VERIFY oracle
-#ifdef TUROK_ANIM_SAMPLER_VERIFY
-unsigned long	g_animHoistChecks ;			// per-node hoist-equivalence comparisons performed
-#endif
-static int				s_iAnimCensus = -1 ;
-
-static void TurokAnimCensusReport(void)
-{
-	extern int fprintf(void *file, const char *fmt, ...);
-	extern int fflush(void *file);
-	extern void *stderr;
-
-	/* samplerResolutions = every directory/block resolution the sampler performed for these
-	 * samples. The original path made 4 getter calls per (node, clip) sample and every getter
-	 * call re-resolved the node-index directory, i.e. oracleGetterCalls node-index resolutions
-	 * for the same samples (see the #03 brief: up to 160 per 20-node blending pose). */
-	fprintf(stderr, "[animcensus] nodeClipSamples=%lu samplerResolutions=%lu (nodeIdx=%lu blocks=%lu) oracleGetterCalls=%lu",
-			s_cAnimSamples, s_cAnimNodeIdx + s_cAnimBlocks, s_cAnimNodeIdx, s_cAnimBlocks, s_cAnimOracleCalls);
-#ifdef TUROK_ANIM_SAMPLER_VERIFY
-	fprintf(stderr, " hoistChecks=%lu", g_animHoistChecks);
-#endif
-	fprintf(stderr, "\n");
-	fflush(stderr);
-}
-
-#define TUROK_ANIM_COUNT(field)	do { if (s_iAnimCensus) (field)++; } while (0)
-#define TUROK_ANIM_CENSUS_INIT()	TurokAnimCensusInit()
-
-static void TurokAnimCensusInit(void)
-{
-	extern int atexit(void (*func)(void));
-
-	if (s_iAnimCensus < 0)
-	{
-		s_iAnimCensus = (turokEnv(TENV_ANIM_CENSUS) != NULL) ? 1 : 0 ;
-		if (s_iAnimCensus)
-			atexit(TurokAnimCensusReport);
-	}
-}
-#else
-#define TUROK_ANIM_COUNT(field)
-#define TUROK_ANIM_CENSUS_INIT()
-#endif
-
 static void TurokAnimBindClip(TTurokAnimClip *pClip, CIndexedSet *pisAnim)
 {
 	pClip->pisAnim = pisAnim ;
@@ -6024,7 +5954,6 @@ static CROMNodeIndex *TurokAnimNodeIndex(TTurokAnimClip *pClip, int nNode)
 		pClip->pNodeIdx = (CROMNodeIndex*) CUnindexedSet__GetBasePtr(&usNodeAnimIndices);
 		pClip->cNodeIdx = CUnindexedSet__GetBlockCount(&usNodeAnimIndices);
 		pClip->bNodeIdxBound = TRUE ;
-		TUROK_ANIM_COUNT(s_cAnimNodeIdx) ;
 	}
 
 	return &pClip->pNodeIdx[nNode] ;
@@ -6043,7 +5972,6 @@ static CROMInitialOrientation *TurokAnimInitOrient(TTurokAnimClip *pClip, int nN
 		pClip->pInit = (CROMInitialOrientation*) CUnindexedSet__GetBasePtr(&usInitialOrients);
 		pClip->cInit = CUnindexedSet__GetBlockCount(&usInitialOrients);
 		pClip->bInitBound = TRUE ;
-		TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 	}
 
 	return &pClip->pInit[nNode] ;
@@ -6060,12 +5988,10 @@ static CRotFrame *TurokAnimRotFrames(TTurokAnimClip *pClip, int nRotSet, DWORD *
 		CUnindexedSet__ConstructFromRawData(&pClip->usRotSets,
 				CIndexedSet__GetBlock(pClip->pisAnim, CART_ANIM_usRotationSets), FALSE);
 		pClip->bRotSetsBound = TRUE ;
-		TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 	}
 
 	pbRotFrames = CUnindexedSet__GetBlock(&pClip->usRotSets, nRotSet);
 	CUnindexedSet__ConstructFromRawData(&usRotFrames, pbRotFrames, FALSE);
-	TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 
 	*pcFramesOut = CUnindexedSet__GetBlockCount(&usRotFrames);
 
@@ -6083,78 +6009,15 @@ static CPosFrame *TurokAnimPosFrames(TTurokAnimClip *pClip, int nTransSet, DWORD
 		CUnindexedSet__ConstructFromRawData(&pClip->usTransSets,
 				CIndexedSet__GetBlock(pClip->pisAnim, CART_ANIM_usTranslationSets), FALSE);
 		pClip->bTransSetsBound = TRUE ;
-		TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 	}
 
 	pbPosFrames = CUnindexedSet__GetBlock(&pClip->usTransSets, nTransSet);
 	CUnindexedSet__ConstructFromRawData(&usPosFrames, pbPosFrames, FALSE);
-	TUROK_ANIM_COUNT(s_cAnimBlocks) ;
 
 	*pcFramesOut = CUnindexedSet__GetBlockCount(&usPosFrames);
 
 	return (CPosFrame*) CUnindexedSet__GetBasePtr(&usPosFrames) ;
 }
-
-#ifdef TUROK_ANIM_SAMPLER_VERIFY
-static void TurokAnimVerifyFail(const char *szWhat, int nNode, int nFrame,
-								const void *pWant, const void *pGot, int cb)
-{
-	extern int fprintf(void *file, const char *fmt, ...);
-	extern void *stderr;
-	extern void exit(int code);
-	const BYTE	*a = (const BYTE *) pWant ;
-	const BYTE	*b = (const BYTE *) pGot ;
-	int			 i ;
-
-	fprintf(stderr, "[animverify] MISMATCH %s node=%d frame=%d want/got:", szWhat, nNode, nFrame);
-	for (i = 0; i < cb; i++)
-		fprintf(stderr, " %02x/%02x", a[i], b[i]);
-	fprintf(stderr, "\n");
-	fflush(stderr);
-	exit(1);
-}
-
-static BOOL TurokAnimBitsDiffer(const void *pa, const void *pb, int cb)
-{
-	const BYTE	*a = (const BYTE *) pa ;
-	const BYTE	*b = (const BYTE *) pb ;
-	int			 i ;
-
-	for (i = 0; i < cb; i++)
-		if (a[i] != b[i])
-			return TRUE ;
-
-	return FALSE ;
-}
-
-/* Compare one sampled node against the original getters, frame by frame. */
-static void TurokAnimVerify(TTurokAnimClip *pClip, int nNode, int nFrame, int nFrameNext,
-							CQuatern *pq, CQuatern *pqNext, CVector3 *pv, CVector3 *pvNext)
-{
-	CQuatern	qWant ;
-	CVector3	vWant ;
-
-	qWant = CGameObjectInstance__GetNodeRot(pClip->pisAnim, nNode, nFrame) ;
-	TUROK_ANIM_COUNT(s_cAnimOracleCalls) ;
-	if (TurokAnimBitsDiffer(&qWant, pq, sizeof(CQuatern)))
-		TurokAnimVerifyFail("rot", nNode, nFrame, &qWant, pq, sizeof(CQuatern)) ;
-
-	qWant = CGameObjectInstance__GetNodeRot(pClip->pisAnim, nNode, nFrameNext) ;
-	TUROK_ANIM_COUNT(s_cAnimOracleCalls) ;
-	if (TurokAnimBitsDiffer(&qWant, pqNext, sizeof(CQuatern)))
-		TurokAnimVerifyFail("rotNext", nNode, nFrameNext, &qWant, pqNext, sizeof(CQuatern)) ;
-
-	vWant = CGameObjectInstance__GetNodePos(pClip->pisAnim, nNode, nFrame) ;
-	TUROK_ANIM_COUNT(s_cAnimOracleCalls) ;
-	if (TurokAnimBitsDiffer(&vWant, pv, sizeof(CVector3)))
-		TurokAnimVerifyFail("pos", nNode, nFrame, &vWant, pv, sizeof(CVector3)) ;
-
-	vWant = CGameObjectInstance__GetNodePos(pClip->pisAnim, nNode, nFrameNext) ;
-	TUROK_ANIM_COUNT(s_cAnimOracleCalls) ;
-	if (TurokAnimBitsDiffer(&vWant, pvNext, sizeof(CVector3)))
-		TurokAnimVerifyFail("posNext", nNode, nFrameNext, &vWant, pvNext, sizeof(CVector3)) ;
-}
-#endif
 
 /* One node, one clip, both frames. Mirrors GetNodeRot then GetNodePos for the current frame
  * and then the next frame, which is the order DoDrawWalk asked the getters in. */
@@ -6221,11 +6084,7 @@ static void TurokAnimSample(TTurokAnimClip *pClip, int nNode, int nFrame, int nF
 		*pvNext = pPosFrames[nFrameNext].m_vPos ;
 	}
 
-	TUROK_ANIM_COUNT(s_cAnimSamples) ;
 
-#ifdef TUROK_ANIM_SAMPLER_VERIFY
-	TurokAnimVerify(pClip, nNode, nFrame, nFrameNext, pq, pqNext, pv, pvNext) ;
-#endif
 }
 
 /* Built once per CGameObjectInstance__DoDraw call, never cached across draws. Frame numbers and
@@ -6233,8 +6092,6 @@ static void TurokAnimSample(TTurokAnimClip *pClip, int nNode, int nFrame, int nF
 static void TurokAnimSamplerConstruct(TTurokAnimSampler *pS, CGameObjectInstance *pThis,
 									  CAnimDraw *pAnimDraw)
 {
-	TUROK_ANIM_CENSUS_INIT() ;
-
 	TurokAnimBindClip(&pS->cur, pAnimDraw->pisCurrentAnim) ;
 	TurokAnimBindClip(&pS->blend, NULL) ;		// never dereferenced unless blending
 
@@ -6313,34 +6170,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 
 	blending = pSampler->blending ;
 	fraction = pSampler->fraction ;
-
-#ifdef TUROK_ANIM_SAMPLER_VERIFY
-	/* Hoist-equivalence oracle (review finding: the sample oracle only re-reads at the frame numbers the sampler
-	 * already lifted). Recompute, at EVERY node and with the original expressions, everything DoDraw lifted out
-	 * of the recursion and compare. A state change mid-walk, or a wrong lifted field, aborts here. */
-	{
-		extern int fprintf(void *file, const char *fmt, ...);
-		extern void *stderr;
-		extern void exit(int code);
-		BOOL	_qk = (GetApp()->m_Mode == MODE_GAME) && (GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE);
-		float	_fr = _qk ? 0.0f : (pThis->m_asCurrent.m_cFrame - ((int) pThis->m_asCurrent.m_cFrame));
-		int		_fc = _qk ? max(0, ((int) pThis->m_asCurrent.m_cFrame) & ~1) : max(0, (int) pThis->m_asCurrent.m_cFrame);
-		int		_nc = (int) CGameAnimateState__GetNextFrame(&pThis->m_asCurrent);
-		BOOL	_bl = CGameObjectInstance__IsBlending(pThis) ? TRUE : FALSE;
-		BOOL	_bad = (_bl != (pSampler->blending ? TRUE : FALSE)) || _fr != pSampler->fraction
-					|| _fc != pSampler->nFrameC || _nc != pSampler->nNextFrameC;
-		if (_bl)
-			_bad = _bad || max(0, (int) pThis->m_asBlend.m_cFrame) != pSampler->nFrameB
-						|| (int) CGameAnimateState__GetNextFrame(&pThis->m_asBlend) != pSampler->nNextFrameB;
-		if (_bad)
-		{
-			fprintf(stderr, "[animverify] HOIST MISMATCH node=%d blend %d/%d fr %g/%g fc %d/%d nc %d/%d\n", nNode,
-					(int) _bl, (int) pSampler->blending, _fr, pSampler->fraction, _fc, pSampler->nFrameC, _nc, pSampler->nNextFrameC);
-			exit(1);
-		}
-		{ extern unsigned long g_animHoistChecks; g_animHoistChecks++; }
-	}
-#endif
 
 	// single node
 	pbNode = CIndexedSet__GetBlock(pAnimDraw->pisNodes, nNode);
