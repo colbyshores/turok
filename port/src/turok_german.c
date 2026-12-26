@@ -69,15 +69,6 @@ static ALWaveTable      s_wave[PACK_WAVES];
 static ALEnvelope       s_env[PACK_WAVES];
 static int              s_soundsIn;                     /* the bank's array holds s_sound */
 
-static void german_log(const char *s)
-{
-#if defined(PLATFORM_3DS)
-    plat3dsBootLog(s);
-#else
-    fprintf(stderr, "%s\n", s);
-#endif
-}
-
 static uint32_t be32(const uint8_t *p) { return (uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3]; }
 
 /* A block of an indexed set (cart.h); the top two bits of an offset are a block version. */
@@ -142,7 +133,7 @@ static void begin_read(void)
     if (!s_pack)
         s_pack = pack_alloc(s_size);
     if (s_pack && start_reader()) s_reading = 1;
-    else { s_path[0] = 0; german_log("[german] no memory for german.pak"); }
+    else { s_path[0] = 0; turokLogf("[german] no memory for german.pak"); }
 }
 
 /* Main thread: the pack is in memory. Waits for the reader, which the menu or the boot started long before a level loads. */
@@ -150,14 +141,13 @@ static int pack_ready(void)
 {
     const uint8_t *objects = cart_block(_staticSegmentRomStart, 0);     /* CART_ROOT_isGraphicObjects */
     uint32_t i;
-    char line[160];
     if (s_ready) return 1;
     begin_read();
     if (!s_reading) return 0;
     join_reader();
     s_reading = 0;
     if (!s_readOk) {
-        german_log("[german] german.pak is damaged - the US version");
+        turokLogf("[german] german.pak is damaged - the US version");
         s_path[0] = 0;
         return 0;
     }
@@ -165,9 +155,8 @@ static int pack_ready(void)
     for (i = 0; i < s_hdr->nobjects; i++)
         s_usGeometry[i] = (uintptr_t) cart_block(cart_block(objects, s_obj[i].object), 1);      /* CART_GRAPHOBJ_isGeometry */
     s_ready = 1;
-    snprintf(line, sizeof line, "[german] %s: %u objects, %u texture sets, %u waves, %u KB", s_path, (unsigned) s_hdr->nobjects,
-             (unsigned) s_hdr->nsets, (unsigned) s_voices.count, (unsigned) (s_size >> 10));
-    german_log(line);
+    turokLogf("[german] %s: %u objects, %u texture sets, %u waves, %u KB", s_path, (unsigned) s_hdr->nobjects,
+              (unsigned) s_hdr->nsets, (unsigned) s_voices.count, (unsigned) (s_size >> 10));
     return 1;
 }
 
@@ -180,7 +169,7 @@ void turokGermanInit(void)
     if (fread(&h, 1, sizeof h, f) != sizeof h || memcmp(h.magic, "TRKGERM1", 8) || h.version != PACK_VERSION
         || h.file_size <= sizeof h || h.file_size > PACK_MAX || fseek(f, 0, SEEK_END) || (uint32_t) ftell(f) != h.file_size
         || be32(sets) > 4096 || turokCrc32(sets, 8 + 4 * be32(sets)) != h.cart) {
-        german_log("[german] german.pak is not for this game or cart - the US version");
+        turokLogf("[german] german.pak is not for this game or cart - the US version");
         s_path[0] = 0;
     }
     fclose(f);

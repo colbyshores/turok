@@ -23,6 +23,7 @@
 #include "glad/glad.h"
 
 #include "system.h"
+#include "turok_dev.h"
 #include "gfx_rendering_api.h"
 
 static bool gl_es = false;
@@ -74,7 +75,7 @@ static void *gl_load_proc(const char *name) {
         }
     }
 
-    sysLog("GL: could not find function: %s", name);
+    turokLogf("GL: could not find function: %s", name);
 
     return NULL;
 }
@@ -141,7 +142,7 @@ static void gfx_opengl_init(void) {
     }
 
     if (!gfx_opengl_supports_shaders()) {
-        sysLog("GL: GLSL 1.30 may be unsupported");
+        turokLogf("GL: GLSL 1.30 may be unsupported");
         // maybe replace this with sysFatalError, though the GLSL compiler will cause that later anyway
     }
 
@@ -158,7 +159,7 @@ static void gfx_opengl_init(void) {
 #endif
         ) {
         // warn user that funny things can happen
-        sysLog("GL: using core profile or ES, watch out for errors");
+        turokLogf("GL: using core profile or ES, watch out for errors");
         // core/es will explode if we don't use a VAO for our VBO
         glGenVertexArrays(1, &opengl_vao);
         glBindVertexArray(opengl_vao);

@@ -1,4 +1,4 @@
-/* turok_dev.h -- the developer-build switch and the 3DS diagnostic log.
+/* turok_dev.h -- the developer-build switch and the diagnostic log.
  *
  * TUROK_DEV is 1 in a developer build (`make -f Makefile.3ds`, tools/build_port.sh) and 0 in a shipped
  * one (`make -f Makefile.3ds release`). A developer build reads turok.dev.cfg and the DEV keys of the
@@ -26,20 +26,25 @@
 #define TUROK_DEVLOG 0
 #endif
 
-#ifdef PLATFORM_3DS
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/* One diagnostic line, printf form: stderr on the PC, boot.log on the 3DS (`debug 1`). */
+#if defined(PLATFORM_3DS) && !TUROK_DEVLOG
+static inline void turokLogf(const char *fmt, ...) { (void) fmt; }
+#else
+void turokLogf(const char *fmt, ...);
+#endif
+
+#ifdef PLATFORM_3DS
 #if TUROK_DEVLOG
 void plat3dsBootLog(const char *msg);           /* one line to boot.log (`debug 1`) */
-void plat3dsLogv(const char *fmt, ...);         /* printf form; a line is cut at 159 characters */
 void plat3dsBootLogFrame(void);                 /* frame boundary (osViSwapBuffer) */
 void plat3dsBootLogCommit(void);                /* close the handle: every line so far is on the card */
 int  plat3dsCaptureTopFB(const char *path);     /* top-screen PPM of the frame just presented */
 #else
 static inline void plat3dsBootLog(const char *msg) { (void) msg; }
-static inline void plat3dsLogv(const char *fmt, ...) { (void) fmt; }
 static inline void plat3dsBootLogFrame(void) { }
 static inline void plat3dsBootLogCommit(void) { }
 #endif
@@ -50,10 +55,10 @@ unsigned int plat3dsHeapLargestFree(void);      /* largest main-heap block, 4 Ki
 #else
 static inline void plat3dsHeapProbe(const char *tag) { (void) tag; }
 #endif
+#endif /* PLATFORM_3DS */
 
 #ifdef __cplusplus
 }
 #endif
-#endif /* PLATFORM_3DS */
 
 #endif /* TUROK_DEV_H */

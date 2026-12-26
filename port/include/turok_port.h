@@ -41,8 +41,8 @@
 /* 3DS hang/crash trace: TUROK_TRACE("...") writes one line to sdmc:/3ds/turok/boot.log (developer
  * builds with `debug 1`, see turok_dev.h). The game source uses it UNGATED (e.g. the teleporter/warp
  * chain), so it must be DEFINED on every target — the real call on 3DS, a no-op on PC and N64. */
-#ifdef PLATFORM_3DS
 #include "turok_dev.h"
+#ifdef PLATFORM_3DS
 #define TUROK_TRACE(s) plat3dsBootLog(s)
 /* Bug B: the camera warp zoom, published to the Citro3D backend (gfx_citro3d buildTransform
  * applies it in clip space instead of the N64 oversized viewport the PICA can't render). */

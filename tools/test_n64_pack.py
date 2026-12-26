@@ -176,7 +176,7 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
 int g_cfg_hdtex, g_cfg_debug, g_tgfx_tex_evictable;
 static const char *g_dir;
 int turokFindDataFile(const char *name, char *out, size_t n) { snprintf(out, n, "%s/%s", g_dir, name); return access(out, R_OK) == 0; }
-void plat3dsBootLog(const char *m) { (void) m; }
+void turokLogf(const char *fmt, ...) { (void) fmt; }
 void CTextureLoader__InvalidateTextureCache(void) {}
 void CTextureLoader__EvictDecoded(int (*pick)(const void *, int, int)) { (void) pick; }
 /* stub registry: handle = slot + 1, keyed by hash */

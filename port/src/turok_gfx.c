@@ -356,11 +356,7 @@ static __attribute__((noinline)) void perf_window_closed(void)
         s_perf_dbgwin = 0;
         if (g_cfg_debug) {
             tperf_logfields(&s_perf, TPERF_WINDOWS, num, sizeof num);
-#if defined(PLATFORM_3DS)
-            plat3dsLogv("[perf] %s", num);
-#else
-            fprintf(stderr, "[perf] %s\n", num);
-#endif
+            turokLogf("[perf] %s", num);
         }
     }
 }

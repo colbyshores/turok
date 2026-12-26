@@ -115,17 +115,10 @@ void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3]
 #if TUROK_DEV
     {
         extern int g_cfg_debug;
-        if (g_cfg_debug) {
-            char b[160];
-            snprintf(b, sizeof b, "[sunlight] level=%d step=%d sun_regions=%d/%d active=%d (previous level: %u sections, "
-                     "%u verts re-baked)", level, s_sl_step, fresh ? s_sl_sun : -1, fresh ? s_sl_regions : -1, s_sl_active,
-                     s_sl_sections, s_sl_verts);
-#if defined(PLATFORM_3DS)
-            plat3dsBootLog(b);
-#else
-            fprintf(stderr, "%s\n", b);
-#endif
-        }
+        if (g_cfg_debug)
+            turokLogf("[sunlight] level=%d step=%d sun_regions=%d/%d active=%d (previous level: %u sections, "
+                      "%u verts re-baked)", level, s_sl_step, fresh ? s_sl_sun : -1, fresh ? s_sl_regions : -1, s_sl_active,
+                      s_sl_sections, s_sl_verts);
     }
 #endif
     s_sl_sections = s_sl_verts = 0;

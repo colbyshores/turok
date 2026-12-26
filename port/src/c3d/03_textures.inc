@@ -43,10 +43,8 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
          * for them is deliberately not written on speculation — an unexercised decoder is a bug
          * farm. Log ONCE with the format so a future caller is not silently texture-less. */
         if (s_bad_fmt_logged++ == 0) {
-            char line[128];
-            snprintf(line, sizeof line, "[tgfx3ds] tex: fmt %d has no PICA decode - no GPU image",
-                     (int) t->fmt);
-            plat3dsBootLog(line);
+            turokLogf("[tgfx3ds] tex: fmt %d has no PICA decode - no GPU image",
+                      (int) t->fmt);
         }
         return -1;
     }
@@ -57,9 +55,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     if (pw > 1024 || ph > 1024) {
         static int s_big_logged;
         if (s_big_logged++ == 0) {
-            char line[128];
-            snprintf(line, sizeof line, "[tgfx3ds] tex: %dx%d exceeds PICA's 1024 max - no GPU image", t->w, t->h);
-            plat3dsBootLog(line);
+            turokLogf("[tgfx3ds] tex: %dx%d exceeds PICA's 1024 max - no GPU image", t->w, t->h);
         }
         return -1;
     }
@@ -219,9 +215,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
                     s_tex_oom++;
                     c3d_tex_retry_note(content_hash);
                     if (s_oomlog++ < 4) {
-                        char lb[128];
-                        snprintf(lb, sizeof lb, "[tgfx3ds] tex create rolled back (no GPU image, oom #%u)", s_tex_oom);
-                        plat3dsBootLog(lb);
+                        turokLogf("[tgfx3ds] tex create rolled back (no GPU image, oom #%u)", s_tex_oom);
                     }
                     tgfx_resid_untrack(TGFX_RK_TEX, id);
                     memset(t, 0, sizeof *t);

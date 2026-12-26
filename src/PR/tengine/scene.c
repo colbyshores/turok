@@ -4905,19 +4905,10 @@ static void CScene__ListCapReport(void)
 	unsigned key = g_lcsColl.att * 3u + g_lcsColl.high * 7u + g_lcsEvents.high * 11u + g_lcsAnim.high * 13u + g_lcsColl.firstDrop + g_lcsEvents.firstDrop + g_lcsAnim.firstDrop + (g_lcsColl.att - g_lcsColl.acc) + (g_lcsEvents.att - g_lcsEvents.acc) + (g_lcsAnim.att - g_lcsAnim.acc);
 	if (key == s_lastKey) return;
 	s_lastKey = key;
-#ifdef PLATFORM_3DS
-	{ extern void plat3dsLogv(const char *, ...);
-	  plat3dsLogv("[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u",
-	              g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
-	              g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
-	              g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop); }
-#else
-	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
-	  fprintf(stderr, "[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u\n",
-	              g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
-	              g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
-	              g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop); }
-#endif
+	turokLogf("[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u",
+	          g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
+	          g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
+	          g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop);
 }
 
 /* The once-per-600-presents report body is out of line: it was being inlined into CScene__DrawTransparentInstances,
@@ -4929,13 +4920,7 @@ static __attribute__((noinline)) void CScene__TransparentDropReportBody(void)
 	if ((unsigned) s_nTransparentHigh == s_lastHigh && (unsigned) s_nTransparentOverflow == s_lastOv && g_nFarTranspDrops == s_lastDrop)
 		return;
 	s_lastHigh = (unsigned) s_nTransparentHigh; s_lastOv = (unsigned) s_nTransparentOverflow; s_lastDrop = g_nFarTranspDrops;
-#ifdef PLATFORM_3DS
-	{ extern void plat3dsLogv(const char *, ...);
-	  plat3dsLogv("[transp] high=%u/%d overflow=%u farDrops=%u", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
-#else
-	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
-	  fprintf(stderr, "[transp] high=%u/%d overflow=%u farDrops=%u\n", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
-#endif
+	turokLogf("[transp] high=%u/%d overflow=%u farDrops=%u", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop);
 }
 
 static void CScene__TransparentDropReport(void)

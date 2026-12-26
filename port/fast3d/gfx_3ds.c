@@ -97,7 +97,7 @@ static bool topTargetsMake(int scale) {
     sTopScale = scale;
     if (sTopLeft)  C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP, GFX_LEFT,  flags);
     if (sTopRight) C3D_RenderTargetSetOutput(sTopRight, GFX_TOP, GFX_RIGHT, flags);
-    plat3dsLogv("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
+    turokLogf("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
     return true;
 }
 static bool sTopWants2x;             // the setting the targets were last made for
@@ -212,7 +212,7 @@ static void gfx_3ds_handle_events(void) {
       if (active != s_bl_content) {
           lcd_set_bottom(active);
           s_bl_content = active;
-          plat3dsLogv("[bottom] backlight %s", active ? "on" : "off");
+          turokLogf("[bottom] backlight %s", active ? "on" : "off");
       }
     }
 

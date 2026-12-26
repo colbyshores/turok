@@ -225,14 +225,8 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
 /* Port: an exhausted pool makes callers silently drop updates (ALFailIf), so warn once and count. */
 static void allocParamWarn(void)
 {
-    char b[96];
     if (__sync_fetch_and_add(&g_allocParamExhausted, 1) != 0) return;
-    snprintf(b, sizeof b, "audio: ALParam pool exhausted (MAX_UPDATES=%d) - updates are being dropped", g_allocParamCap);
-#ifdef PLATFORM_3DS
-    plat3dsBootLog(b);
-#else
-    fprintf(stderr, "%s\n", b);
-#endif
+    turokLogf("audio: ALParam pool exhausted (MAX_UPDATES=%d) - updates are being dropped", g_allocParamCap);
 }
 
 ALParam *__allocParam() 

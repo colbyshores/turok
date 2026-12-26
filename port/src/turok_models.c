@@ -53,15 +53,6 @@ static pthread_cond_t   s_wake = PTHREAD_COND_INITIALIZER;
 #define WAKE()   pthread_cond_signal(&s_wake)
 #endif
 
-static void model_log(const char *s)
-{
-#if defined(PLATFORM_3DS)
-    plat3dsBootLog(s);
-#else
-    fprintf(stderr, "%s\n", s);
-#endif
-}
-
 /* Everything a draw will follow is inside the blob: checked once, here. */
 static int look_ok(const uint8_t *b, uint32_t size)
 {
@@ -136,7 +127,7 @@ static void *worker(void *arg)
 
 void turokModelsInit(void)
 {
-    char path[512], line[160];
+    char path[512];
     size_t n;
     if (!turokFindDataFile("new_models.pak", path, sizeof path) || !(s_fp = fopen(path, "rb"))) return;
     if (fread(&s_hdr, 1, sizeof s_hdr, s_fp) != sizeof s_hdr || memcmp(s_hdr.magic, MODEL_MAGIC, 8) || s_hdr.version != MODEL_VERSION
@@ -158,12 +149,10 @@ void turokModelsInit(void)
 #else
     {   pthread_t t; if (pthread_create(&t, NULL, worker, NULL)) goto bad; pthread_detach(t); }
 #endif
-    snprintf(line, sizeof line, "[models] %s: %u looks, %u KB", path, (unsigned) s_hdr.nlooks, (unsigned) (s_hdr.file_size >> 10));
-    model_log(line);
+    turokLogf("[models] %s: %u looks, %u KB", path, (unsigned) s_hdr.nlooks, (unsigned) (s_hdr.file_size >> 10));
     return;
 bad:
-    snprintf(line, sizeof line, "[models] %s is not usable - original models", path);
-    model_log(line);
+    turokLogf("[models] %s is not usable - original models", path);
     fclose(s_fp);
     s_fp = NULL;
     free(s_ent);

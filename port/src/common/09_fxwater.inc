@@ -312,15 +312,8 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
 #endif
     { free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
 #if TUROK_DEV
-    {   char line[200]; extern int g_cfg_debug;
-        snprintf(line, sizeof line, "[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
-        if (g_cfg_debug) {
-#if defined(PLATFORM_3DS)
-            { extern void plat3dsBootLog(const char *); plat3dsBootLog(line); }
-#else
-            fprintf(stderr, "%s\n", line);
-#endif
-        } }
+    {   extern int g_cfg_debug;
+        if (g_cfg_debug) turokLogf("[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path); }
 #endif
 }
 

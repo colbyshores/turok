@@ -156,6 +156,7 @@ void tgfx_tex_release(TGfxTex t) { (void) t; s_released++; }
 static int s_pack_present;   /* the optional mask pack: absent = today's behaviour */
 static const char *s_pack_path = "/nonexistent";
 int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", s_pack_path); return 1; }
+void turokLogf(const char *fmt, ...) { (void) fmt; }
 static int s_staged; static TGfxMaterial s_staged_mat;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }

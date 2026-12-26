@@ -296,18 +296,14 @@ void tgfx_c3d_native_frame_reset(void)
      * boot log itself is debug-gated, so play builds stay silent). */
     { static unsigned s_rej_reported, s_plan_reported_pk, s_plan_reported_rf;
       if (s_nat_mat_rejects != s_rej_reported) {
-          char lb[160];
-          snprintf(lb, sizeof lb, "[tgfx3ds] natmat rejects=%u cap=%d live=%d",
-                   s_nat_mat_rejects, s_nat_mat_cap, s_nat_mat_count);
-          plat3dsBootLog(lb);
+          turokLogf("[tgfx3ds] natmat rejects=%u cap=%d live=%d",
+                    s_nat_mat_rejects, s_nat_mat_cap, s_nat_mat_count);
           s_rej_reported = s_nat_mat_rejects;
       }
       /* #25: report a new pool peak (in steps of 64) or any plan refusal; silent otherwise */
       if ((s_plan_peak >= s_plan_reported_pk + 64u) || (s_plan_refused_cap + s_plan_refused_heap) != s_plan_reported_rf) {
-          char lb[160];
-          snprintf(lb, sizeof lb, "[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
-                   s_plan_peak, s_plan_refused_cap, s_plan_refused_heap, C3D_PLAN_MAX);
-          plat3dsBootLog(lb);
+          turokLogf("[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
+                    s_plan_peak, s_plan_refused_cap, s_plan_refused_heap, C3D_PLAN_MAX);
           s_plan_reported_pk = s_plan_peak; s_plan_reported_rf = s_plan_refused_cap + s_plan_refused_heap;
       } }
     s_nat_mat_count = 0;
@@ -333,9 +329,7 @@ static int c3d_nat_mats_grow(void)
         nm = (C3dNatMat *) realloc(s_nat_mats, (size_t) (nc = s_nat_mat_count + 128) * sizeof(C3dNatMat));
     if (!nm) { s_nat_mat_rejects++; return 0; }
     s_nat_mats = nm; s_nat_mat_cap = nc;
-    { static int s_growlog; if (s_growlog++ < 8) { char lb[128];
-        snprintf(lb, sizeof lb, "[tgfx3ds] natmat records grew to %d entries", nc);
-        plat3dsBootLog(lb); } }
+    turokLogf("[tgfx3ds] natmat records grew to %d entries", nc);
     return 1;
 }
 

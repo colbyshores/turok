@@ -1323,10 +1323,8 @@ static __attribute__((noinline)) void MapBtmBuildStep(CEngineApp *pApp, const Mb
 	MapBtmCreate(MB_MAIN, MB_FILL, B);
 	if (g_cfg_debug)
 	{
-		char b[160];
-		snprintf(b, sizeof b, "[mapbtm] build f=%d regions=%d lines=%d floors=%d zoom=%d",
+		turokLogf("[mapbtm] build f=%d regions=%d lines=%d floors=%d zoom=%d",
 				 turokGfxRenderFrame(), B->nReg, B->ni[MB_LINE] / 6, B->ni[MB_FILL] / 3, s_mv.zoom);
-		turokMapLog(b);
 	}
 	MapBtmScratchFree(B);
 	s_mbBuilt = 1;
@@ -1347,10 +1345,8 @@ static __attribute__((noinline)) void MapBtmBuildDelta(const MbLevel *L)
 	MapBtmCreate(MB_DELTA, MB_FILL, D);
 	if (g_cfg_debug)
 	{
-		char b[128];
-		snprintf(b, sizeof b, "[mapbtm] delta f=%d revealed=%d lines=%d floors=%d", turokGfxRenderFrame(), s_mbNewN,
+		turokLogf("[mapbtm] delta f=%d revealed=%d lines=%d floors=%d", turokGfxRenderFrame(), s_mbNewN,
 				 D->ni[MB_LINE] / 6, D->ni[MB_FILL] / 3);
-		turokMapLog(b);
 	}
 	s_mbDeltaN = s_mbNewN;
 	s_mbDeltaFrame = turokGfxRenderFrame();
@@ -1678,10 +1674,8 @@ static int CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	shown = classicOn || (CTurokMovement.MapToggle && s_mv.open && pThis->m_Mode == MODE_GAME && cache_is_valid);
 	if (g_cfg_debug && shown != s_shownLog)		/* edge only: the map's open/close timing in boot.log */
 	{
-		char b[128];
-		snprintf(b, sizeof b, "[mapbtm] %s f=%d classic=%d pause=%d toggle=%d", shown ? "shown" : "hidden",
+		turokLogf("[mapbtm] %s f=%d classic=%d pause=%d toggle=%d", shown ? "shown" : "hidden",
 				 turokGfxRenderFrame(), (int) classicOn, (int) pThis->m_bPause, (int) CTurokMovement.MapToggle);
-		turokMapLog(b);
 		s_shownLog = shown;
 	}
 	if (!shown)

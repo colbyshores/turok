@@ -82,19 +82,14 @@ static void c3d_native_shader_init(void) {
     s_nat_u.wrefl_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wrefl_en");
     s_nat_u.wbaked_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wbaked_en");
     s_nat_u.light_baked = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_baked");
-    {
-        char line[224];
-        snprintf(line, sizeof line,
-                 "[tgfx3ds] native vshader: shbin=%uB loc mvp=%d uvx=%d tgv=%d lights=%d fogv=%d eye=%d "
-                 "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x "
-                 "eye3d=0x%02x more=0x%02x",
-                 (unsigned) tgfx_native_shbin_size,
-                 s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.eye,
-                 (unsigned) (s_nat_u.uv_quant & 0xff), (unsigned) (s_nat_u.texgen_en & 0xff),
-                 (unsigned) (s_nat_u.light_en & 0xff), (unsigned) (s_nat_u.fog_en & 0xff),
-                 (unsigned) (s_nat_u.eye3d & 0xff), (unsigned) (s_nat_u.light_more & 0xff));
-        plat3dsBootLog(line);
-    }
+    turokLogf("[tgfx3ds] native vshader: shbin=%uB loc mvp=%d uvx=%d tgv=%d lights=%d fogv=%d eye=%d "
+              "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x "
+              "eye3d=0x%02x more=0x%02x",
+              (unsigned) tgfx_native_shbin_size,
+              s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.eye,
+              (unsigned) (s_nat_u.uv_quant & 0xff), (unsigned) (s_nat_u.texgen_en & 0xff),
+              (unsigned) (s_nat_u.light_en & 0xff), (unsigned) (s_nat_u.fog_en & 0xff),
+              (unsigned) (s_nat_u.eye3d & 0xff), (unsigned) (s_nat_u.light_more & 0xff));
     if (s_nat_u.mvp < 0 || s_nat_u.uvx < 0 || s_nat_u.tgv < 0 || s_nat_u.lights < 0 || s_nat_u.fogv < 0
         || s_nat_u.eye < 0
         || !C3D_BOOL_LOC_OK(s_nat_u.uv_quant) || !C3D_BOOL_LOC_OK(s_nat_u.texgen_en)

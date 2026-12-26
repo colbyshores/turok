@@ -13,6 +13,7 @@ DRIVER = r'''
 #include <string.h>
 #include <unistd.h>
 #include "turok_models.h"
+void turokLogf(const char *fmt, ...) { (void) fmt; }
 int g_cfg_new_models = 1;
 static unsigned s_frame = 1;
 static const char *s_path;

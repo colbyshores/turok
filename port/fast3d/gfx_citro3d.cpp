@@ -602,8 +602,7 @@ static bool copyTexReady(void) {
     C3D_TexSetFilter(&sCopyTex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&sCopyTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sCopyState = 1;
-    { char lb[128]; snprintf(lb, sizeof lb, "[fxheat] scene copy texture %dx512 RGBA8 in %s", 256 * sAa, p.onVram ? "VRAM" : "linear");
-      plat3dsBootLog(lb); }
+    turokLogf("[fxheat] scene copy texture %dx512 RGBA8 in %s", 256 * sAa, p.onVram ? "VRAM" : "linear");
     return true;
 }
 
@@ -1192,10 +1191,8 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
 #if TUROK_DEVLOG
     if ((sFrameCounter % 120) == 0 && sDbgRepLastF != sFrameCounter) {
         sDbgRepLastF = sFrameCounter;
-        char rb[128];
-        snprintf(rb, sizeof rb, "[c3d] replay f=%d submit=%u verts=%u of cmds=%d", sFrameCounter, sDbgRepSubmit,
-                 sDbgRepVerts, sCmdCount);
-        plat3dsBootLog(rb);
+        turokLogf("[c3d] replay f=%d submit=%u verts=%u of cmds=%d", sFrameCounter, sDbgRepSubmit,
+                  sDbgRepVerts, sCmdCount);
         sDbgRepSubmit = 0; sDbgRepVerts = 0;
     }
 #endif
@@ -1281,12 +1278,11 @@ static void gfx_citro3d_init(void) {
      * linear heap had never been mapped and linearAlloc was handing back addresses inside .text. */
     { extern u32 g_heapAvail, g_heapUsable,
         g_heapLinWant, g_heapLin, g_heapLinTries, g_heapLinBase, g_heapMain, g_heapMainSize,
-        g_heapAppBase; char b[192];
-      snprintf(b, sizeof b, "[heap] avail=%u usable=%u linWant=%u lin=%u tries=%u linBase=0x%08X main=0x%08X+%u appBase=0x%08X",
-               (unsigned)g_heapAvail, (unsigned)g_heapUsable, (unsigned)g_heapLinWant, (unsigned)g_heapLin,
-               (unsigned)g_heapLinTries, (unsigned)g_heapLinBase, (unsigned)g_heapMain,
-               (unsigned)g_heapMainSize, (unsigned)g_heapAppBase);
-      plat3dsBootLog(b); }
+        g_heapAppBase;
+      turokLogf("[heap] avail=%u usable=%u linWant=%u lin=%u tries=%u linBase=0x%08X main=0x%08X+%u appBase=0x%08X",
+                (unsigned)g_heapAvail, (unsigned)g_heapUsable, (unsigned)g_heapLinWant, (unsigned)g_heapLin,
+                (unsigned)g_heapLinTries, (unsigned)g_heapLinBase, (unsigned)g_heapMain,
+                (unsigned)g_heapMainSize, (unsigned)g_heapAppBase); }
     plat3dsBootLog("[tgfx3ds] c3d_init: VBO alloc");
     sLinBase = (uintptr_t)__ctru_linear_heap;
     sVboRaw = linearAlloc(VBO_BYTES + VF_STRIDE_LCM);
@@ -1428,7 +1424,6 @@ static void gfx_citro3d_start_frame(void) {
         uint32_t fkb = (uint32_t)(linearSpaceFree() >> 10);
         if (fkb < sMemFreeMinKB) sMemFreeMinKB = fkb;
         if ((sFrameCounter % 60) == 0) {
-            char mb[224];
             // Free FCRAM in the application and system regions; linFree is the GPU (linear) heap.
             uint32_t appFreeKB = (uint32_t)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10);
             uint32_t appUsedKB = (uint32_t)(osGetMemRegionUsed(MEMREGION_APPLICATION) >> 10);
@@ -1440,9 +1435,8 @@ static void gfx_citro3d_start_frame(void) {
              * when exhausted. If vramFreeKB declines toward 0 over the session, that's the freeze. */
             uint32_t vramFreeKB = (uint32_t)(vramSpaceFree() >> 10);
             if (vramFreeKB < sVramFreeMinKB) sVramFreeMinKB = vramFreeKB;
-            snprintf(mb, sizeof(mb), "MEM frame=%d mips=%d linFreeKB=%u linMinKB=%u vramFreeKB=%u vramMinKB=%u appFreeKB=%u appUsedKB=%u sysFreeKB=%u texOOM=%u",
-                     sFrameCounter, 1, fkb, sMemFreeMinKB, vramFreeKB, sVramFreeMinKB, appFreeKB, appUsedKB, sysFreeKB, 0u);
-            plat3dsBootLog(mb);
+            turokLogf("MEM frame=%d mips=%d linFreeKB=%u linMinKB=%u vramFreeKB=%u vramMinKB=%u appFreeKB=%u appUsedKB=%u sysFreeKB=%u texOOM=%u",
+                      sFrameCounter, 1, fkb, sMemFreeMinKB, vramFreeKB, sVramFreeMinKB, appFreeKB, appUsedKB, sysFreeKB, 0u);
         }
     }
     if (sMemLog && (sFrameCounter % 60) == 0) {   // heap walk only on memlog (not plain debug): keeps harness data clean
@@ -1643,10 +1637,8 @@ static void gfx_citro3d_end_frame(void) {
     if (g_cfg_debug && (sCopyTaken | sCopySkipped)) {
         static int sCopyFrames;
         if (++sCopyFrames >= 120) {
-            char lb[128];
-            snprintf(lb, sizeof lb, "[fxheat] gpu: frames=%d copies taken=%u skipped=%u gxroom=%d",
-                     sCopyFrames, sCopyTaken, sCopySkipped, c3d_ctx_gx_room());
-            plat3dsBootLog(lb);
+            turokLogf("[fxheat] gpu: frames=%d copies taken=%u skipped=%u gxroom=%d",
+                      sCopyFrames, sCopyTaken, sCopySkipped, c3d_ctx_gx_room());
             sCopyFrames = 0; sCopyTaken = sCopySkipped = 0;
         }
     }

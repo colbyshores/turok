@@ -5,6 +5,7 @@
 #include <time.h>
 
 #include "system.h"
+#include "turok_dev.h"
 #include "input.h"   /* the opaque-pad-handle contract is libultra-free, so it includes cleanly in C++ */
 
 #include "gfx_sdl.h"
@@ -141,13 +142,13 @@ static void gfx_sdl_init(uint32_t width, uint32_t height) {
 
         wnd = SDL_CreateWindow("turok", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, window_width, window_height, flags);
         if (!wnd) {
-            sysLog("SDL: could not open SDL window for GL%d.%d%s:\n%s", vmaj, vmin, vprofstr, SDL_GetError());
+            turokLogf("SDL: could not open SDL window for GL%d.%d%s:\n%s", vmaj, vmin, vprofstr, SDL_GetError());
             continue;
         }
 
         ctx = SDL_GL_CreateContext(wnd);
         if (!ctx) {
-            sysLog("SDL: could not create GL%d.%d%s context: %s", vmaj, vmin, vprofstr, SDL_GetError());
+            turokLogf("SDL: could not create GL%d.%d%s context: %s", vmaj, vmin, vprofstr, SDL_GetError());
             SDL_DestroyWindow(wnd);
             wnd = nullptr;
         }
@@ -156,7 +157,7 @@ static void gfx_sdl_init(uint32_t width, uint32_t height) {
     if (!wnd || !ctx) {
         sysFatalError("Could not open SDL window with an OpenGL context of any supported version:\n%s", SDL_GetError());
     } else {
-        sysLog("SDL: created GL%d.%d%s context", vmaj, vmin, vprofstr);
+        turokLogf("SDL: created GL%d.%d%s context", vmaj, vmin, vprofstr);
     }
 
     SDL_GL_MakeCurrent(wnd, ctx);

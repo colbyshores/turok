@@ -105,7 +105,6 @@ int      turokMapTapOpens(int closed);           /* once a frame in play: 1 = a 
 int      turokAimTouch(int down, int x, int y, int map_up, int playing, int *dx, int *dy);
 int      turokAimButtonHeld(void);               /* the button is under the stylus (drawn lit) */
 void     turokMapTouchScript(int frame);         /* PC host: TUROK_MAP_TOUCH; the 3DS: nothing */
-void     turokMapLog(const char *line);          /* one debug line: boot.log on the 3DS, stderr on the PC */
 
 #ifdef __cplusplus
 }

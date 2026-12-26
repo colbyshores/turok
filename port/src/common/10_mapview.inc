@@ -323,14 +323,3 @@ void turokMapTouchScript(int frame)
 #elif !defined(MAPV_TEST)
 void turokMapTouchScript(int frame) { (void) frame; }   /* the 3DS reads its touch screen (input_3ds.c) */
 #endif
-
-#if !defined(MAPV_TEST)
-/* One line of the map's debug log (`debug 1`): boot.log on the 3DS, stderr on the PC host. */
-#if defined(PLATFORM_3DS)
-#include "turok_dev.h"
-void turokMapLog(const char *line) { plat3dsBootLog(line); }
-#else
-#include <stdio.h>
-void turokMapLog(const char *line) { fprintf(stderr, "%s\n", line); }
-#endif
-#endif

@@ -55,12 +55,10 @@ static int s_ret_want;   /* a mesh was refused a span since the last frame bound
 static uint32_t c3d_ret_bytes(void) { return tgfx_resid_total(TGFX_RK_SPAN, TGFX_HEAP_GPU) + s_ret_retire_b; }
 
 static void c3d_ret_log(const char *why) {
-    char b[200];
-    snprintf(b, sizeof b, "[tgfx3ds] vboretain %s: live=%u meshes %uKB peak=%uKB refused=%u failed=%u linFreeKB=%u",
-             why, (unsigned)s_nretire + (unsigned)tgfx_resid_live(TGFX_RK_SPAN), (unsigned)(c3d_ret_bytes() >> 10),
-             (unsigned)(s_ret_peak_b >> 10),
-             (unsigned)s_ret_refused, (unsigned)s_ret_fail, (unsigned)(linearSpaceFree() >> 10));
-    plat3dsBootLog(b);
+    turokLogf("[tgfx3ds] vboretain %s: live=%u meshes %uKB peak=%uKB refused=%u failed=%u linFreeKB=%u",
+              why, (unsigned)s_nretire + (unsigned)tgfx_resid_live(TGFX_RK_SPAN), (unsigned)(c3d_ret_bytes() >> 10),
+              (unsigned)(s_ret_peak_b >> 10),
+              (unsigned)s_ret_refused, (unsigned)s_ret_fail, (unsigned)(linearSpaceFree() >> 10));
 }
 static int c3d_retire_reserve(int extra);
 static TGfxVtxN64 *c3d_exp_alloc_lin(C3dMesh *m, int ni) {
@@ -304,25 +302,23 @@ static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, int
 static void c3d_texpool_memw(void) {
     int i, live = 0, gpu = 0, own_live = 0, own_cap = 0;
     TGfxResStats rs;
-    char b[400];
     for (i = 0; i < s_ntex; i++) if (s_textures[i].used) { live++; if (s_textures[i].ok) gpu++; }
     tgfx_resid_stats(&rs);
     tgfx_owner_stats(&own_live, &own_cap);
-    snprintf(b, sizeof b, "[memw] f=%d linFreeKB=%u liveTex=%d gpuTex=%d texKB=%u retKB=%u texOOM=%u "
-             "evicted=%u evOOM=%u untex=%u liveMesh=%d regFail=%u mainUsedKB=%u mainBigKB=%u "
-             "texBudKB=%u meshKB=%u lvl=%u ledger=%d texPkKB=%u meshPkKB=%u texRet=%u",
-             turokGfxRenderFrame(), (unsigned) (linearSpaceFree() >> 10),
-             live, gpu, (unsigned) (tgfx_resid_total(TGFX_RK_TEX, TGFX_HEAP_GPU) >> 10),
-             (unsigned) (c3d_ret_bytes() >> 10),
-             s_texpool_oom, rs.evicted[TGFX_RK_TEX], s_texpool_ev_oom, s_texpool_untex,
-             rs.live[TGFX_RK_MESH], s_reg_fail,
-             (unsigned) mallinfo().uordblks >> 10, plat3dsHeapLargestFree() >> 10,
-             (unsigned) (s_texpool_budget >> 10),
-             (unsigned) (tgfx_resid_total(TGFX_RK_MESH, TGFX_HEAP_GPU) >> 10),
-             rs.levels, own_live,
-             (unsigned) (rs.peak[TGFX_RK_TEX][TGFX_HEAP_GPU] >> 10),
-             (unsigned) (rs.peak[TGFX_RK_MESH][TGFX_HEAP_GPU] >> 10), s_tex_retire_n);
-    plat3dsBootLog(b);
+    turokLogf("[memw] f=%d linFreeKB=%u liveTex=%d gpuTex=%d texKB=%u retKB=%u texOOM=%u "
+              "evicted=%u evOOM=%u untex=%u liveMesh=%d regFail=%u mainUsedKB=%u mainBigKB=%u "
+              "texBudKB=%u meshKB=%u lvl=%u ledger=%d texPkKB=%u meshPkKB=%u texRet=%u",
+              turokGfxRenderFrame(), (unsigned) (linearSpaceFree() >> 10),
+              live, gpu, (unsigned) (tgfx_resid_total(TGFX_RK_TEX, TGFX_HEAP_GPU) >> 10),
+              (unsigned) (c3d_ret_bytes() >> 10),
+              s_texpool_oom, rs.evicted[TGFX_RK_TEX], s_texpool_ev_oom, s_texpool_untex,
+              rs.live[TGFX_RK_MESH], s_reg_fail,
+              (unsigned) mallinfo().uordblks >> 10, plat3dsHeapLargestFree() >> 10,
+              (unsigned) (s_texpool_budget >> 10),
+              (unsigned) (tgfx_resid_total(TGFX_RK_MESH, TGFX_HEAP_GPU) >> 10),
+              rs.levels, own_live,
+              (unsigned) (rs.peak[TGFX_RK_TEX][TGFX_HEAP_GPU] >> 10),
+              (unsigned) (rs.peak[TGFX_RK_MESH][TGFX_HEAP_GPU] >> 10), s_tex_retire_n);
 }
 #endif
 /* Frame boundary (after C3D_FrameBegin(SYNCDRAW): the GPU is idle). Images past the texture budget and,

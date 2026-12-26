@@ -14,6 +14,7 @@
  * Usage: test_hdtex_pool <dir> [wrongcart]. Prints PASS/FAIL lines; exit 1 on failure. */
 #define _GNU_SOURCE
 #include <stdint.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,9 +66,9 @@ static void threadJoin(Thread t, u64 ns) { (void) ns; pthread_join(*t, NULL); }
 static void threadFree(Thread t) { (void) t; }
 static void *linearAlloc(size_t n) { atomic_fetch_add(&g_nlinalloc, 1); return __libc_malloc(n); }
 static void  linearFree(void *p) { atomic_fetch_add(&g_nlinfree, 1); __libc_free(p); }
-void plat3dsBootLog(const char *msg) { fprintf(stderr, "%s\n", msg); }
+void turokLogf(const char *fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); fputc('\n', stderr); }
 #else
-void plat3dsBootLog(const char *msg) { (void) msg; }
+void turokLogf(const char *fmt, ...) { (void) fmt; }
 #endif
 
 /* ---- the engine and backend seams the .inc calls ----------------------------------------------------------- */

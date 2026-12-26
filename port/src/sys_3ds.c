@@ -197,7 +197,6 @@ void plat3dsHeapProbe(const char *tag)
     extern int g_cfg_debug, g_cfg_memlog;
     struct mallinfo mi;
     unsigned int used, big;
-    char b[224];
 
     if (!g_cfg_debug && !g_cfg_memlog) return;
     if (!tag) tag = "?";
@@ -205,10 +204,9 @@ void plat3dsHeapProbe(const char *tag)
     used = (unsigned int) mi.uordblks;
     if (used > s_heapPeak) s_heapPeak = used;
     big = plat3dsHeapLargestFree();
-    snprintf(b, sizeof b, "mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
-             tag, (unsigned int) envGetHeapSize(), (unsigned int) mi.arena, used,
-             (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
-    plat3dsBootLog(b);
+    turokLogf("mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
+              tag, (unsigned int) envGetHeapSize(), (unsigned int) mi.arena, used,
+              (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
 }
 #endif /* TUROK_DEV */
 
@@ -298,11 +296,10 @@ void plat3dsBootLogFrame(void)
 #endif /* TUROK_DEVLOG */
 
 #if TUROK_DEVLOG
-/* printf-style boot.log trace (debugging). Same `debug 1` gate (via plat3dsBootLog). */
 #include <stdarg.h>
-void plat3dsLogv(const char *fmt, ...)
+void turokLogf(const char *fmt, ...)
 {
-    char buf[160];
+    char buf[400];
     va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
     plat3dsBootLog(buf);
 }
@@ -327,7 +324,6 @@ int plat3dsCaptureTopFB(const char *path)
     u16 w = 0, h = 0;
     u8 *fb;
     long nonblack = 0, i, n;
-    char b[160];
     char tmp[224];
     FILE *f;
 
@@ -344,8 +340,7 @@ int plat3dsCaptureTopFB(const char *path)
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     f = fopen(tmp, "wb");
     if (!f) {
-        snprintf(b, sizeof(b), "[capture] FAILED: fopen('%s')", tmp);
-        plat3dsBootLog(b);
+        turokLogf("[capture] FAILED: fopen('%s')", tmp);
         return -2;
     }
     fprintf(f, "P6\n%u %u\n255\n", (unsigned)w, (unsigned)h);
@@ -358,13 +353,11 @@ int plat3dsCaptureTopFB(const char *path)
     fclose(f);
     remove(path);                       /* rename() on FAT is not guaranteed to replace */
     if (rename(tmp, path) != 0) {
-        snprintf(b, sizeof(b), "[capture] FAILED: rename('%s' -> '%s')", tmp, path);
-        plat3dsBootLog(b);
+        turokLogf("[capture] FAILED: rename('%s' -> '%s')", tmp, path);
         return -3;
     }
-    snprintf(b, sizeof(b), "[capture] frame-locked top-fb %ux%u nonblack=%ld -> %s",
-             (unsigned)w, (unsigned)h, nonblack, path);
-    plat3dsBootLog(b);
+    turokLogf("[capture] frame-locked top-fb %ux%u nonblack=%ld -> %s",
+              (unsigned)w, (unsigned)h, nonblack, path);
     return 0;
 }
 #endif /* TUROK_DEVLOG */

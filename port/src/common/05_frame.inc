@@ -194,18 +194,9 @@ void tgfx_native_end_frame(void)
     {   /* at most one line per 64 frames while stages are being refused; silent otherwise */
         static uint32_t said, said_frame;
         if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {
-#if defined(PLATFORM_3DS)
-            extern void plat3dsBootLog(const char *);
-#endif
-            char b[128];
             said = s_stage_refused; said_frame = s_frame_no;
-            snprintf(b, sizeof b, "[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
-                     s_frame_no, (unsigned) said, s_native_cap, s_lightcap);
-#if defined(PLATFORM_3DS)
-            plat3dsBootLog(b);
-#else
-            fprintf(stderr, "%s\n", b);
-#endif
+            turokLogf("[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
+                      s_frame_no, (unsigned) said, s_native_cap, s_lightcap);
         }
     }
 #if !defined(PLATFORM_3DS)

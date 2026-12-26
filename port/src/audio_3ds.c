@@ -73,7 +73,7 @@ s32 audioInit(void)
      * dspfirm present (real 3DS, or Mandarine + LLE DSP) `audio_3ds 1` gives working audio. */
     { extern int g_cfg_audio_3ds; if (!g_cfg_audio_3ds) return 0; }
     if (ndspInit() != 0) {                      /* no dspfirm.cdc -> run silent, still boot */
-        plat3dsLogv("[AUD] ndspInit FAILED -> silent");
+        turokLogf("[AUD] ndspInit FAILED -> silent");
         return 0;
     }
 
@@ -92,7 +92,7 @@ s32 audioInit(void)
         sWaveBufs[i].status     = NDSP_WBUF_DONE;
     }
     sReady = 1;
-    plat3dsLogv("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
+    turokLogf("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
     return 0;
 }
 
@@ -182,7 +182,7 @@ void audioFlushReport(void)
 {
     int k;
     for (k = 0; k < 4; k++)
-        if (sRepReady[k]) { __sync_synchronize(); plat3dsLogv("%s", sRep[k]); sRepReady[k] = 0; }
+        if (sRepReady[k]) { __sync_synchronize(); turokLogf("%s", sRep[k]); sRepReady[k] = 0; }
     turokVoiceReport();                         /* voice-pack misses the audio thread recorded */
 }
 
@@ -251,7 +251,7 @@ static void audioWatchdogTick(void)
     if (lastChangeTick == 0) { lastChangeTick = now; return; }
     /* SYSCLOCK_ARM11 ticks ~268MHz; ~3s threshold. Only arm once frames have started (hb advanced). */
     if (!fired && lastHb != 0xFFFFFFFFu && (now - lastChangeTick) > (u64)SYSCLOCK_ARM11 * 3ULL) {
-        plat3dsLogv("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
+        turokLogf("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
                     g_turok_phase ? g_turok_phase : "?", hb);
         plat3dsBootLogCommit();
         fired = 1;
@@ -314,7 +314,6 @@ static void audioThreadMain(void *arg)
                             (unsigned)(sAst.gapMax / us), (unsigned)(prevLog / (us * 1000ULL)), sAst.waitN,
                             (unsigned)(sAst.wait / (us * 1000ULL)), (unsigned)(sAst.waitMax / us));
                 __sync_synchronize(); sRepReady[0] = 1;
-                /* its own line: plat3dsLogv cuts a line at 159 characters, and the line above runs past that */
                 if (!sRepReady[3]) {
                     snprintf(sRep[3], sizeof sRep[3], "[audio] evtq peak=%u merged=%lu dropped=%lu",
                              sAst.evtqPeak, g_alSndpCoalesced, g_alEvtqDropped);
@@ -381,11 +380,11 @@ void audioThreadStart(void)
          * 50 % removed the underruns, 80 % starves the OS side (docs/perf/AUDIO_30_2026-12.md). */
         const u32 pct = 50;
         Result r = APT_SetAppCpuTimeLimit(pct);
-        plat3dsLogv("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
+        turokLogf("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
         /* MiniMax pass 3: when the OS refuses the limit the audio thread would run on the shared system core with NO cap, starving the OS
          * side: fall back to the app core (the same fallback a failed threadCreate uses) instead of scheduling uncapped on core 1. */
         if (R_FAILED(r)) {
-            plat3dsLogv("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
+            turokLogf("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
             core = -2;
         }
     }
