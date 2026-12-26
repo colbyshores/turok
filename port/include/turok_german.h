@@ -1,14 +1,15 @@
-/* turok_german.h -- the German version of the game (turok.cfg `german`, the options menu, german.pak).
+/* turok_german.h -- the German version of the game (turok.cfg `language` 4, options > display, german.pak).
  *
  * The German cart is the same game with every human but Turok a robot, no blood, six other death and injury sounds and German
  * text. Its models, texture sets and waves come from german.pak (tools/german/make_german_pack.sh) in the cart's own formats:
- * while the option is on they stand in for the US cart's blocks at the loader's seams, so nothing is resident twice and the
+ * while German is chosen they stand in for the US cart's blocks at the loader's seams, so nothing is resident twice and the
  * engine draws them as it draws everything else. Animations, levels and enemy attributes stay the US cart's.
  *
  * Two questions, because a level that is running keeps the blocks it was loaded with:
- *   turokGerman()       the player's option, with a pack to serve it: text, blood
+ *   turokGerman()       German is chosen, with a pack to serve it: blood
  *   turokGermanLevel()  the level was started with the German blocks: models, their parts and palettes, melting, sounds
- * No pack: both are 0 and the menu has no row. The pack is read once, by a thread, when the option is first on, and kept. */
+ * No pack: both are 0, and German is its text only, as the other languages are (turok_language.h). The pack is read once, by a
+ * thread, when German is first chosen, and kept. */
 #ifndef TUROK_GERMAN_H
 #define TUROK_GERMAN_H
 #include <stdint.h>
@@ -17,9 +18,8 @@
 #define TUROK_GERMAN_LOOK  0x4000       /* turok_models.h: a new-model look of object N's German version is packed as object N + this */
 
 void turokGermanInit(void);             /* once, after the config and the ROM seam */
-int  turokGermanInstalled(void);
 int  turokGerman(void);
-void turokGermanSetEnabled(int on);
+void turokGermanPrepare(void);          /* the language has changed: start to read the pack if it is German now */
 int  turokGermanLevel(void);
 
 /* A scene is about to be built (scene.c CScene__Construct, the cart cache is empty): take the option over for it. */
@@ -38,10 +38,5 @@ int   turokGermanHumanTexture(int nStyle, int nHead, int nTexture);
 struct TurokVoiceSample;
 struct ALWaveTable_s;
 const struct TurokVoiceSample *turokGermanVoice(const struct ALWaveTable_s *wave);     /* turok_voice.c; NULL = not one of ours */
-
-/* Text (turok_german_text.c): the German for an English string of the game, or the string itself. onscrn.c COnScreen__DrawText. */
-char  *turokGermanText(char *szText, int bUmlauts);
-/* train.c: the German lines of training message nID (0-terminated), or NULL when the game speaks English. */
-char **turokGermanTraining(int nID);
 
 #endif

@@ -6,7 +6,7 @@
 #include "gfx16bit.h"
 #include "tmove.h"
 #include "bossflgs.h"
-#include "turok_german.h"
+#include "turok_language.h"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -868,7 +868,7 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	// draw instrcutions
-	COnScreen__SetFontScale(turokGerman() ? 0.6f : 1.0f, 1.0f) ;
+	COnScreen__SetFontScale(g_cfg_language ? 0.6f : 1.0f, 1.0f) ;
 	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 	y = GINST_INSTY + 16 ;
 	COnScreen__DrawText(ppDLP, text_ginst1, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;

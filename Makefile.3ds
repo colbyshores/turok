@@ -452,7 +452,7 @@ model-pack-stage:
 	@mkdir -p $(CIA_ROMFS)
 	@if [ -s $(MODEL_PACK) ]; then cp -f $(MODEL_PACK) $(CIA_ROMFS)/new_models.pak; fi
 # the German version's robots, sounds and textures (tools/german/make_german_pack.sh, from the user's robotsde.kpf and ROM;
-# tools/build.sh stage 4 with TUROK_GERMAN_SRC). Local and gitignored. Without it the game has no "german version" row.
+# tools/build.sh stage 4 with TUROK_GERMAN_SRC). Local and gitignored. Without it German is text only.
 GERMAN_PACK ?= $(firstword $(wildcard germanpack/german.pak build_packs/german.pak) build_packs/german.pak)
 .PHONY: german-pack-stage
 german-pack-stage:

@@ -25,6 +25,7 @@
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
 #include "turok_fx.h"                /* the fx_* effect toggles */
+#include "turok_language.h"          /* TUROK_LANGUAGES */
 #include "turok_mapview.h"           /* MAPV_*: the bottom-screen map's zoom steps and styles */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS: the draw-distance ceiling and the per-console
@@ -250,7 +251,7 @@ const char *turokBindActionLabel(int action)
 {
     switch (action) {
         case BIND_FORWARD:   return "forward";
-        case BIND_BACK:      return "back";
+        case BIND_BACK:      return "back ";    /* the space tells it from the menus' "back" (turok_language.c) */
         case BIND_STRAFE_L:  return "strafe l";
         case BIND_STRAFE_R:  return "strafe r";
         case BIND_FIRE:      return "fire";
@@ -339,7 +340,7 @@ static const char *s_padbtn_name[PADBTN_MAX] = {
 
 /* PADACT_* -> cfg key stem (`pad_<key>`) + short menu label. Indexed by the PADACT enum. */
 static const struct { const char *key; const char *label; } s_padact[PADACT_MAX] = {
-    {"forward",     "forward"},   {"back",        "back"},
+    {"forward",     "forward"},   {"back",        "back "},
     {"strafe_left", "strafe l"},  {"strafe_right","strafe r"},
     {"fire",        "fire"},      {"jump",        "jump"},
     {"map",         "map"},       {"walk",        "walk"},
@@ -496,7 +497,7 @@ typedef struct {
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the PC default (3DS: cfg_console_defaults). */
 int g_cfg_actor_skin = 1;    /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
-int g_cfg_german;            /* 0 US, 1 the German version (turok_german.h); needs german.pak */
+int g_cfg_language;          /* TUROK_ENGLISH .. TUROK_GERMAN (turok_language.h) */
 int g_cfg_new_models;        /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
 /* The pack's levels: least height on screen, as a share of the view, to be drawn close / mid; below, the original model. The PC
  * holds one level and draws it at any size that shows it. */
@@ -549,7 +550,7 @@ static const CfgKey s_keys[] = {
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
     { "new_models",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_new_models },
-    { "german",            CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_german },
+    { "language",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_language, 0, TUROK_LANGUAGES - 1 },
     { "model_lod_close",   CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_close },
     { "model_lod_mid",     CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_mid },
     { "model_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_model_lod_max, 0, 32 },

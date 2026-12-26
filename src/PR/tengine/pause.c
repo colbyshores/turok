@@ -8,7 +8,7 @@
 #include "onscrn.h"      /* ONSCRN_SW16 — the PAUSE heading reads a big-endian C16BitGraphic header field */
 #include "tmove.h"
 #include "version.h"
-#include "turok_german.h"
+#include "turok_language.h"
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
@@ -40,7 +40,7 @@
 // Position to draw puase screen at
 
 // Position and dimentions of pause screen
-#define PAUSE_WIDTH	(turokGerman() ? 210 : 180)
+#define PAUSE_WIDTH	(g_cfg_language ? 210 : 180)
 #define PAUSE_X		((320/2) - (PAUSE_WIDTH/2))
 
 

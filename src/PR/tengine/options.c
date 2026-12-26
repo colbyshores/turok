@@ -8,13 +8,14 @@
 #include "dlists.h"
 #include "gfx16bit.h"
 #include "turok_german.h"
+#include "turok_language.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
 // Position and dimentions of options screen
-#define OPTIONS_WIDTH	(turokGerman() ? 266 : 208)		/* the German labels are longer */
+#define OPTIONS_WIDTH	(g_cfg_language ? 266 : 208)		/* the labels of the other languages are longer */
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* PC: six sliders (21 px) and seven rows (12 px): resolution, fullscreen, display, controls, gamepad, blood, exit.
  * 8 above + 210 + 6 below; a German game has no blood row. The handedness row is hidden (COptions__SetDefaults). */
@@ -150,12 +151,7 @@ static void options_models_toggle(void)
 	if (turokModelsInstalled())
 		turokModelsSetEnabled(!turokModelsEnabled());
 }
-static char	text_german_off[] = {"us version"};		// german 0 (default)
-static char	text_german_on[]  = {"german version"};	// german 1: text and blood at once, robots and sounds from the next level load
-static char *options_german_label(void)
-{
-	return turokGerman() ? text_german_on : text_german_off;
-}
+static char	text_language[] = {"language english"};	// each language says its own (port/include/turok_language.h); german is the German version
 static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics effects), defined below */
 /* The frame readout (turok.cfg perf_readout, port/include/turok_perfstats.h): off, the corner readout, or the
  * readout plus a line every 5 s to perf.log. The row cycles through the three. */
@@ -177,6 +173,12 @@ static char	text_crosshair_off[] = {"crosshair off"};	// crosshair 0 (default)
 static char	text_crosshair_on[]  = {"crosshair on"};	// crosshair 1: onscrn.c COnScreen__StageCrosshair
 static char	text_crosshair_dot[] = {"crosshair dot"};	// crosshair 2: a small white dot
 extern int	g_cfg_crosshair;
+/* A row of the controls and gamepad menus: an action and what it is bound to, in the player's language. */
+static void options_bind_line(char *line, const char *label, const char *value)
+{
+	sprintf(line, "%-10s ", turokText(label, 1)) ;
+	strcat(line, turokText(value, 1)) ;
+}
 static INT32 options_fx_update(COptions *pThis) ;
 static void  options_fx_draw(COptions *pThis, Gfx **ppDLP) ;
 static void  options_fx_open(void) ;
@@ -193,7 +195,7 @@ static int options_step(float delta)
 	return step ;
 }
 
-/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, 800 pixels, textures, models, frame stats, effects, version) ──
+/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, 800 pixels, textures, models, frame stats, effects, language) ──
  * Shared by the PC and the 3DS: a sub-mode of the options screen. The main-menu row "display" opens a small box, one row
  * per DISPLAY_ROW_* that display_row_shown() has on this machine. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp
  * fields — the struct-growth layout-corruption gotcha). The rows drive turok.cfg values applied LIVE
@@ -214,7 +216,7 @@ static int	s_DisplaySel    = 0;	/* selected row, a DISPLAY_ROW_* */
 #define DISPLAY_ROW_MODELS		(8)			/* original / new models */
 #define DISPLAY_ROW_PERF		(9)			/* frame stats off / on / log */
 #define DISPLAY_ROW_EFFECTS		(10)		/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_GERMAN		(11)		/* US / German version; needs german.pak */
+#define DISPLAY_ROW_LANGUAGE	(11)
 #define DISPLAY_ROW_BACK		(12)
 #define DISPLAY_ROWS			(13)
 #define DISPLAY_WIDTH			(216)
@@ -242,8 +244,6 @@ static int display_row_shown(int row)
 		case DISPLAY_ROW_WIDE:
 			return gfx3dsWideOffered();
 #endif
-		case DISPLAY_ROW_GERMAN:
-			return turokGermanInstalled();
 		default:
 			return 1;
 	}
@@ -986,7 +986,7 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 				strcpy(bindname, "press a key") ;
 			else
 				turokBindDisplayName(g_cfg_bind[i][0], bindname, sizeof bindname) ;
-			sprintf(line, "%-11s%s", turokBindActionLabel(i), bindname) ;
+			options_bind_line(line, turokBindActionLabel(i), bindname) ;
 		}
 		else if (i == CONTROLS_ROW_DEFAULTS)
 			strcpy(line, "defaults") ;
@@ -1070,8 +1070,9 @@ static INT32 options_display_update(COptions *pThis)
 					options_perf_step(step) ; break ;
 				case DISPLAY_ROW_EFFECTS:
 					options_fx_open() ; return -1 ;
-				case DISPLAY_ROW_GERMAN:
-					turokGermanSetEnabled(!turokGerman()) ; break ;
+				case DISPLAY_ROW_LANGUAGE:
+					g_cfg_language = (g_cfg_language + step + TUROK_LANGUAGES) % TUROK_LANGUAGES ;
+					turokGermanPrepare() ; break ;
 				default: /* DISPLAY_ROW_BACK */
 					back = 1 ; break ;
 			}
@@ -1131,7 +1132,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
 			case DISPLAY_ROW_PERF:     line = options_perf_label() ; break ;
 			case DISPLAY_ROW_EFFECTS:  line = text_effects ; break ;
-			case DISPLAY_ROW_GERMAN:   line = options_german_label() ; break ;
+			case DISPLAY_ROW_LANGUAGE: line = text_language ; break ;
 			default:                   line = text_back_row ; break ;
 		}
 
@@ -1248,7 +1249,7 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 				{
 					if (turokUpdaterPercent() >= 0)
 					{
-						sprintf(s_row, "%s %d", text_upd_download, turokUpdaterPercent()) ;
+						sprintf(s_row, "%s %d", turokText(text_upd_download, 1), turokUpdaterPercent()) ;
 						line = s_row ;
 					}
 					else
@@ -1273,12 +1274,12 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 	}
 
 	/* two dim information lines: this build, and what the last check said */
-	sprintf(s_info0, "this version %s", turokUpdaterLocalVersion()) ;
+	sprintf(s_info0, "%s %s", turokText("this version", 1), turokUpdaterLocalVersion()) ;
 	s_info1[0] = 0 ;
 	if ((st == TUROK_UPD_AVAILABLE || st == TUROK_UPD_DOWNLOADING || st == TUROK_UPD_INSTALLING) && remote[0])
-		sprintf(s_info1, "new version %s", remote) ;
+		sprintf(s_info1, "%s %s", turokText("new version", 1), remote) ;
 	else if (st == TUROK_UPD_READY)
-		sprintf(s_info1, "%s %s", text_upd_ready, remote) ;
+		sprintf(s_info1, "%s %s", turokText(text_upd_ready, 1), remote) ;
 	else if (st == TUROK_UPD_UPTODATE)
 		strcpy(s_info1, text_upd_uptodate) ;
 	else if (st == TUROK_UPD_FAILED)
@@ -1584,16 +1585,18 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 				bn = "press button" ;
 			else
 				bn = turokPadButtonName(g_cfg_padbind[i]) ;
-			sprintf(line, "%-11s%s", turokPadActionLabel(i), bn) ;
+			options_bind_line(line, turokPadActionLabel(i), bn) ;
 		}
 		else if (PAD_AIM_ROWS && i == PAD_ROW_TOUCHAIM)
-			sprintf(line, "%-11s%s", "touch aim", g_cfg_touch_aim ? "on" : "off") ;
-		else if (PAD_AIM_ROWS && i == PAD_ROW_AIMSPEED)
-			sprintf(line, "%-11s%d", "aim speed", g_cfg_touch_sensitivity) ;
+			options_bind_line(line, "touch aim", g_cfg_touch_aim ? "on" : "off") ;
 		else if (PAD_AIM_ROWS && i == PAD_ROW_GYROAIM)
-			sprintf(line, "%-11s%s", "gyro aim", g_cfg_gyro_aim ? "on" : "off") ;
-		else if (PAD_AIM_ROWS && i == PAD_ROW_GYROSPEED)
-			sprintf(line, "%-11s%d", "gyro speed", g_cfg_gyro_sensitivity) ;
+			options_bind_line(line, "gyro aim", g_cfg_gyro_aim ? "on" : "off") ;
+		else if (PAD_AIM_ROWS && (i == PAD_ROW_AIMSPEED || i == PAD_ROW_GYROSPEED))
+		{
+			char	speed[4] ;
+			sprintf(speed, "%d", i == PAD_ROW_AIMSPEED ? g_cfg_touch_sensitivity : g_cfg_gyro_sensitivity) ;
+			options_bind_line(line, i == PAD_ROW_AIMSPEED ? "aim speed" : "gyro speed", speed) ;
+		}
 		else if (i == PAD_ROW_DEFAULTS)
 			strcpy(line, "defaults") ;
 		else
