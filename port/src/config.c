@@ -163,55 +163,43 @@ int  g_bind_capture_done   = 0;
 int  g_bind_capture_cancel = 0;
 char g_bind_capture_result[TUROK_BIND_TOKLEN];
 
-/* cfg key stem <-> action id (the file keys are `bind_<name>` primary, `bind_<name>2` alt). */
-static const struct { const char *name; int action; } s_bind_keys[] = {
-    {"forward",     BIND_FORWARD},  {"back",        BIND_BACK},
-    {"strafe_left", BIND_STRAFE_L}, {"strafe_right",BIND_STRAFE_R},
-    {"fire",        BIND_FIRE},     {"jump",        BIND_JUMP},
-    {"map",         BIND_MAP},      {"pause",       BIND_PAUSE},
-    {"weapon_next", BIND_WEAP_NEXT},{"weapon_prev", BIND_WEAP_PREV},
-    {"walk",        BIND_WALK},     {"quicksave",   BIND_QUICKSAVE},
-    {"quickload",   BIND_QUICKLOAD}, {"ammo_type",   BIND_AMMO},
+/* One row per action: the stem of its key in turok.cfg (`bind_<key>` the first binding, `bind_<key>2` the second), its
+ * label in the menu, and the two bindings it starts with. */
+static const struct { const char *key, *label, *def[TUROK_BIND_SLOTS]; } s_bind[BIND_MAX] = {
+    [BIND_FORWARD]   = { "forward",      "forward",   { "key:w",      "none" } },
+    [BIND_BACK]      = { "back",         "back ",     { "key:s",      "none" } },  /* the space tells it from the menus' "back" (turok_language.c) */
+    [BIND_STRAFE_L]  = { "strafe_left",  "strafe l",  { "key:a",      "none" } },
+    [BIND_STRAFE_R]  = { "strafe_right", "strafe r",  { "key:d",      "none" } },
+    [BIND_FIRE]      = { "fire",         "fire",      { "mouse1",     "key:left_ctrl" } },
+    [BIND_JUMP]      = { "jump",         "jump",      { "mouse3",     "key:space" } },
+    [BIND_MAP]       = { "map",          "map",       { "key:tab",    "key:m" } },
+    [BIND_PAUSE]     = { "pause",        "pause",     { "key:return", "none" } },
+    [BIND_WEAP_NEXT] = { "weapon_next",  "weap next", { "wheelup",    "none" } },
+    [BIND_WEAP_PREV] = { "weapon_prev",  "weap prev", { "wheeldown",  "none" } },
+    [BIND_WALK]      = { "walk",         "walk",      { "key:e",      "none" } },
+    [BIND_QUICKSAVE] = { "quicksave",    "quicksave", { "key:f5",     "none" } },
+    [BIND_QUICKLOAD] = { "quickload",    "quickload", { "key:f9",     "none" } },
+    [BIND_AMMO]      = { "ammo_type",    "ammo type", { "key:q",      "none" } },
 };
-#define N_BIND_KEYS ((int)(sizeof s_bind_keys / sizeof s_bind_keys[0]))
+
+static void bind_set(int action, int slot, const char *token)
+{
+    strncpy(g_cfg_bind[action][slot], token, TUROK_BIND_TOKLEN - 1);
+    g_cfg_bind[action][slot][TUROK_BIND_TOKLEN - 1] = 0;
+}
 
 /* Reset the whole table to the stock PC scheme. */
 void turokBindsSetDefaults(void)
 {
-    static const char *def[BIND_MAX][2] = {
-        {"key:w","none"},   {"key:s","none"},   {"key:a","none"},   {"key:d","none"},
-        {"mouse1","key:left_ctrl"}, {"mouse3","key:space"}, {"key:tab","key:m"}, {"key:return","none"},
-        {"wheelup","none"}, {"wheeldown","none"},
-        {"key:e","none"},   {"key:f5","none"},  {"key:f9","none"},
-        {"key:q","none"},
-    };
     int a, s;
     for (a = 0; a < BIND_MAX; a++)
-        for (s = 0; s < TUROK_BIND_SLOTS; s++) {
-            strncpy(g_cfg_bind[a][s], def[a][s], TUROK_BIND_TOKLEN - 1);
-            g_cfg_bind[a][s][TUROK_BIND_TOKLEN - 1] = 0;
-        }
+        for (s = 0; s < TUROK_BIND_SLOTS; s++)
+            bind_set(a, s, s_bind[a].def[s]);
 }
 
 const char *turokBindActionLabel(int action)
 {
-    switch (action) {
-        case BIND_FORWARD:   return "forward";
-        case BIND_BACK:      return "back ";    /* the space tells it from the menus' "back" (turok_language.c) */
-        case BIND_STRAFE_L:  return "strafe l";
-        case BIND_STRAFE_R:  return "strafe r";
-        case BIND_FIRE:      return "fire";
-        case BIND_JUMP:      return "jump";
-        case BIND_MAP:       return "map";
-        case BIND_PAUSE:     return "pause";
-        case BIND_WEAP_NEXT: return "weap next";
-        case BIND_WEAP_PREV: return "weap prev";
-        case BIND_WALK:      return "walk";
-        case BIND_QUICKSAVE: return "quicksave";
-        case BIND_QUICKLOAD: return "quickload";
-        case BIND_AMMO:      return "ammo type";
-    }
-    return "?";
+    return (action >= 0 && action < BIND_MAX) ? s_bind[action].label : "?";
 }
 
 /* Token -> menu display name (LARGE_FONT-safe: lowercase letters + digits + space; anything else -> space,
@@ -233,28 +221,16 @@ void turokBindDisplayName(const char *token, char *out, int outsz)
     if (o == 0) { strncpy(out, "none", outsz - 1); out[outsz - 1] = 0; }
 }
 
-/* Parse a `bind_<name>[2] <token>` line into g_cfg_bind. */
+/* Take a `bind_<key>[2] <token>` line into g_cfg_bind. */
 static void turokConfigParseBind(const char *bkey, const char *bval)
 {
-    char name[48];
-    int  i, L;
-    strncpy(name, bkey + 5, sizeof name - 1);   /* skip "bind_" */
-    name[sizeof name - 1] = 0;
-    for (i = 0; i < N_BIND_KEYS; i++)
-        if (!strcmp(name, s_bind_keys[i].name)) {
-            strncpy(g_cfg_bind[s_bind_keys[i].action][0], bval, TUROK_BIND_TOKLEN - 1);
-            g_cfg_bind[s_bind_keys[i].action][0][TUROK_BIND_TOKLEN - 1] = 0;
-            return;
-        }
-    L = (int)strlen(name);
-    if (L > 1 && name[L - 1] == '2') {          /* alt slot: `bind_<name>2` */
-        name[L - 1] = 0;
-        for (i = 0; i < N_BIND_KEYS; i++)
-            if (!strcmp(name, s_bind_keys[i].name)) {
-                strncpy(g_cfg_bind[s_bind_keys[i].action][1], bval, TUROK_BIND_TOKLEN - 1);
-                g_cfg_bind[s_bind_keys[i].action][1][TUROK_BIND_TOKLEN - 1] = 0;
-                return;
-            }
+    const char *key = bkey + 5;                     /* skip "bind_" */
+    int a;
+    for (a = 0; a < BIND_MAX; a++) {
+        const size_t n = strlen(s_bind[a].key);
+        if (strncmp(key, s_bind[a].key, n)) continue;
+        if (!key[n])                  { bind_set(a, 0, bval); return; }
+        if (!strcmp(key + n, "2"))    { bind_set(a, 1, bval); return; }
     }
 }
 #endif  /* !PLATFORM_3DS */
@@ -271,59 +247,47 @@ int g_padbind_capture_done   = 0;
 int g_padbind_capture_cancel = 0;
 int g_padbind_capture_result = 0;
 
-/* PADBTN_* <-> cfg/display strings (indexed by the PADBTN enum). Tokens are the whitespace-free words
- * written to turok.cfg; names are the friendlier menu labels (LARGE_FONT-safe: lowercase
- * letters/digits/space only). */
-static const char *s_padbtn_token[PADBTN_MAX] = {
-    "none", "a", "b", "x", "y", "l", "r", "zl", "zr", "start", "select",
-    "dup", "ddown", "dleft", "dright"
-};
-static const char *s_padbtn_name[PADBTN_MAX] = {
-    "none", "a", "b", "x", "y", "l", "r", "zl", "zr", "start", "select",
-    "dpad up", "dpad down", "dpad left", "dpad right"
-};
-
-/* PADACT_* -> cfg key stem (`pad_<key>`) + short menu label. Indexed by the PADACT enum. */
-static const struct { const char *key; const char *label; } s_padact[PADACT_MAX] = {
-    {"forward",     "forward"},   {"back",        "back "},
-    {"strafe_left", "strafe l"},  {"strafe_right","strafe r"},
-    {"fire",        "fire"},      {"jump",        "jump"},
-    {"map",         "map"},       {"walk",        "walk"},
-    {"weapon_next", "weap next"}, {"weapon_prev", "weap prev"},
-    {"ammo_type",   "ammo type"},
+/* One row per button: its word in turok.cfg and its name in the menu (the large font has lowercase letters, digits and
+ * the space). */
+static const struct { const char *token, *name; } s_padbtn[PADBTN_MAX] = {
+    [PADBTN_NONE]  = { "none",  "none" },
+    [PADBTN_A]     = { "a",     "a" },         [PADBTN_B]      = { "b",      "b" },
+    [PADBTN_X]     = { "x",     "x" },         [PADBTN_Y]      = { "y",      "y" },
+    [PADBTN_L]     = { "l",     "l" },         [PADBTN_R]      = { "r",      "r" },
+    [PADBTN_ZL]    = { "zl",    "zl" },        [PADBTN_ZR]     = { "zr",     "zr" },
+    [PADBTN_START] = { "start", "start" },     [PADBTN_SELECT] = { "select", "select" },
+    [PADBTN_DUP]   = { "dup",   "dpad up" },   [PADBTN_DDOWN]  = { "ddown",  "dpad down" },
+    [PADBTN_DLEFT] = { "dleft", "dpad left" }, [PADBTN_DRIGHT] = { "dright", "dpad right" },
 };
 
-/* Reset the pad table to the per-platform stock scheme. 3DS puts digital movement on the face buttons
- * (Circle Pad = look); the PC controller puts it on the D-pad (left stick = analog move). */
+/* One row per action: the stem of its key in turok.cfg (`pad_<key>`), its label in the menu, and the button it starts on.
+ * The 3DS moves with the face buttons (the Circle Pad looks) and walks and changes ammo with the free ones of the D-pad;
+ * the PC controller moves with the D-pad (the left stick does so too), fires with the right trigger and changes weapons
+ * with the shoulders. */
+#ifdef PLATFORM_3DS
+#define PAD_DEF(n3ds, pc) PADBTN_##n3ds
+#else
+#define PAD_DEF(n3ds, pc) PADBTN_##pc
+#endif
+static const struct { const char *key, *label; int def; } s_padact[PADACT_MAX] = {
+    [PADACT_FORWARD]   = { "forward",      "forward",   PAD_DEF(X,      DUP) },
+    [PADACT_BACK]      = { "back",         "back ",     PAD_DEF(B,      DDOWN) },
+    [PADACT_STRAFE_L]  = { "strafe_left",  "strafe l",  PAD_DEF(Y,      DLEFT) },
+    [PADACT_STRAFE_R]  = { "strafe_right", "strafe r",  PAD_DEF(A,      DRIGHT) },
+    [PADACT_FIRE]      = { "fire",         "fire",      PAD_DEF(R,      ZR) },
+    [PADACT_JUMP]      = { "jump",         "jump",      PAD_DEF(L,      A) },
+    [PADACT_MAP]       = { "map",          "map",       PAD_DEF(SELECT, SELECT) },
+    [PADACT_WALK]      = { "walk",         "walk",      PAD_DEF(DLEFT,  X) },
+    [PADACT_WEAP_NEXT] = { "weapon_next",  "weap next", PAD_DEF(DUP,    R) },
+    [PADACT_WEAP_PREV] = { "weapon_prev",  "weap prev", PAD_DEF(DDOWN,  L) },
+    [PADACT_AMMO]      = { "ammo_type",    "ammo type", PAD_DEF(DRIGHT, Y) },
+};
+
+/* Reset the pad table to the platform's stock scheme. */
 void turokPadSetDefaults(void)
 {
-#ifdef PLATFORM_3DS
-    g_cfg_padbind[PADACT_FORWARD]   = PADBTN_X;      /* face-button diamond: X=fwd B=back Y=strafeL
-                                                      * A=strafeR */
-    g_cfg_padbind[PADACT_BACK]      = PADBTN_B;
-    g_cfg_padbind[PADACT_STRAFE_L]  = PADBTN_Y;
-    g_cfg_padbind[PADACT_STRAFE_R]  = PADBTN_A;
-    g_cfg_padbind[PADACT_FIRE]      = PADBTN_R;
-    g_cfg_padbind[PADACT_JUMP]      = PADBTN_L;
-    g_cfg_padbind[PADACT_MAP]       = PADBTN_SELECT; /* opens and closes the bottom-screen map */
-    g_cfg_padbind[PADACT_WALK]      = PADBTN_DLEFT;  /* a free button on the Old 3DS (the D-pad's up/down
-                                                      * cycle the weapons) */
-    g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_DUP;
-    g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_DDOWN;
-    g_cfg_padbind[PADACT_AMMO]      = PADBTN_DRIGHT;
-#else /* PC controller */
-    g_cfg_padbind[PADACT_FORWARD]   = PADBTN_DUP;    /* D-pad movement; left stick is the analog move stick */
-    g_cfg_padbind[PADACT_BACK]      = PADBTN_DDOWN;
-    g_cfg_padbind[PADACT_STRAFE_L]  = PADBTN_DLEFT;
-    g_cfg_padbind[PADACT_STRAFE_R]  = PADBTN_DRIGHT;
-    g_cfg_padbind[PADACT_FIRE]      = PADBTN_ZR;     /* right trigger */
-    g_cfg_padbind[PADACT_JUMP]      = PADBTN_A;
-    g_cfg_padbind[PADACT_MAP]       = PADBTN_SELECT; /* Back/Select */
-    g_cfg_padbind[PADACT_WALK]      = PADBTN_X;
-    g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_R;      /* shoulders cycle weapons */
-    g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_L;
-    g_cfg_padbind[PADACT_AMMO]      = PADBTN_Y;
-#endif
+    int a;
+    for (a = 0; a < PADACT_MAX; a++) g_cfg_padbind[a] = s_padact[a].def;
 }
 
 const char *turokPadActionLabel(int action)
@@ -332,7 +296,7 @@ const char *turokPadActionLabel(int action)
 }
 const char *turokPadButtonName(int padbtn)
 {
-    return (padbtn >= 0 && padbtn < PADBTN_MAX) ? s_padbtn_name[padbtn] : "none";
+    return (padbtn >= 0 && padbtn < PADBTN_MAX) ? s_padbtn[padbtn].name : "none";
 }
 
 /* Parse a `pad_<action> <buttontoken>` line into g_cfg_padbind. Unknown token -> unbound. */
@@ -343,7 +307,7 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
     for (a = 0; a < PADACT_MAX; a++)
         if (!strcmp(name, s_padact[a].key)) {
             for (b = 0; b < PADBTN_MAX; b++)
-                if (!strcmp(pval, s_padbtn_token[b])) { g_cfg_padbind[a] = b; return; }
+                if (!strcmp(pval, s_padbtn[b].token)) { g_cfg_padbind[a] = b; return; }
             g_cfg_padbind[a] = PADBTN_NONE;
             return;
         }
@@ -782,9 +746,9 @@ void turokConfigSave(void)
 #if !defined(PLATFORM_3DS)
     {   int i;
         fprintf(f, "# input bindings — key:<sdl name>, mouse1..5, wheelup/wheeldown, none\n");
-        for (i = 0; i < N_BIND_KEYS; i++) {
-            fprintf(f, "bind_%s %s\n",  s_bind_keys[i].name, g_cfg_bind[s_bind_keys[i].action][0]);
-            fprintf(f, "bind_%s2 %s\n", s_bind_keys[i].name, g_cfg_bind[s_bind_keys[i].action][1]);
+        for (i = 0; i < BIND_MAX; i++) {
+            fprintf(f, "bind_%s %s\n",  s_bind[i].key, g_cfg_bind[i][0]);
+            fprintf(f, "bind_%s2 %s\n", s_bind[i].key, g_cfg_bind[i][1]);
         }
     }
 #endif
@@ -793,7 +757,7 @@ void turokConfigSave(void)
         for (i = 0; i < PADACT_MAX; i++) {
             int b = g_cfg_padbind[i];
             if (b < 0 || b >= PADBTN_MAX) b = PADBTN_NONE;
-            fprintf(f, "pad_%s %s\n", s_padact[i].key, s_padbtn_token[b]);
+            fprintf(f, "pad_%s %s\n", s_padact[i].key, s_padbtn[b].token);
         }
     }
     fclose(f);
