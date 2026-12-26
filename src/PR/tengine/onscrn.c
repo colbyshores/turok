@@ -12,6 +12,7 @@
 
 #include "gfx16bit.h"
 #ifdef PLATFORM_PORT
+#include "turok_fx.h"	/* turok_crosshair_stage */
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
 #endif
 #include "turok_hwinstr.h"
@@ -976,6 +977,27 @@ void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
 		COnScreen__DrawAmmo(pThis, ppDLP, BELOW_AMMO_X, BELOW_Y) ;
 	if (s_PerfShown)
 		COnScreen__DrawPerfBelow(ppDLP) ;
+}
+
+/* The crosshair (options > display, on the PC options): while the player walks about with a weapon that shoots. The knife
+ * and the tomahawk have nothing to aim. No cutscene (the caller's test), demo, menu or fade, and not under the classic map. */
+void COnScreen__StageCrosshair(void)
+{
+	extern int g_cfg_crosshair ;
+	CEngineApp				*pApp = GetApp() ;
+	CGameObjectInstance	*pPlayer = CEngineApp__GetPlayer(pApp) ;
+
+	if (!g_cfg_crosshair || (pApp->m_Mode != MODE_GAME) || CAttractDemo__Active() || !pPlayer || !pPlayer->m_AI.m_Health)
+		return ;
+	if (		pApp->m_bPause || (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bGameOver
+			|| (pApp->m_Warp != WARP_NOT_WARPING) || (pApp->m_Death != DEATH_NOT_DIEING)
+			|| CCamera__InLetterBoxMode(&pApp->m_Camera) || (pApp->m_MapMode && !turok_map_bottom()) )
+		return ;
+	if ((CTurokMovement.WeaponCurrent < AI_OBJECT_WEAPON_TEKBOW) || (CTurokMovement.WeaponCurrent > AI_OBJECT_WEAPON_CHRONOSCEPTER))
+		return ;
+	if (CTurokMovement.WeaponMode >= TWEAPONMODE_GOINGTOSTAYOFF)		/* put away, not between two weapons */
+		return ;
+	turok_crosshair_stage() ;
 }
 #else
 #define	COnScreen__HudBelow()	FALSE

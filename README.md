@@ -85,6 +85,7 @@ textures and simpler models. All of it is optional.)
 - An animated HOME menu banner, saves on the SD card, clean HOME menu and sleep handling.
 
 **On both**
+- An optional crosshair (off by default).
 - Remappable controls (keyboard, mouse, gamepad on PC; every 3DS button), a 30 fps cap, and **frame stats**: fps, the worst frame of
   the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`.
 
@@ -404,6 +405,7 @@ on) and shows "custom" when they match no preset.
 | `walk_default` | both | `0` | 1 = start in walk mode instead of run |
 | `recenter_look` | both | `1` | 1 = the view eases back to the horizon when you let go of look |
 | `music` | both | `1` | music on/off |
+| `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly (options on PC, options > display on 3DS). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
 | `mouse_sensitivity` | PC | `6.00` | mouse-look speed |
 | `mouse_invert` | PC | `0` | 1 = invert mouse pitch |
 | `window_width`, `window_height` | PC | `1600`, `900` | window size (the options menu offers presets and "desktop") |

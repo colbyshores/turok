@@ -3011,6 +3011,9 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		// clears the Z buffer
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 		{
+#ifdef PLATFORM_PORT
+			COnScreen__StageCrosshair();
+#endif
 			CScene__DrawSelf(pThis, ppDLP, &usInstances);
 		}
 

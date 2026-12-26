@@ -40,5 +40,6 @@
 #include "common/09_fxrays.inc"        /* the sun's light shafts: strength, the staged mask and overlay */
 #include "common/09_fxlight.inc"       /* flames light the world: the lights, the lit pieces */
 #include "common/09_fxshadow.inc"      /* shadows in the shape of the enemy: outlines, darkened pieces */
+#include "common/10_crosshair.inc"     /* the crosshair: a mark on the view's axis (onscrn.c decides when) */
 #include "common/10_mapview.inc"       /* the bottom-screen map's view and touch controls (map.c drives it) */
 

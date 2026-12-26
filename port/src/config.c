@@ -131,6 +131,7 @@ float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between t
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
+int   g_cfg_crosshair = 0;           /* 1 = a crosshair where the shots go (onscrn.c COnScreen__StageCrosshair) */
 int   g_cfg_hud_bottom = 1;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
                                       * (the map's style button) */
@@ -518,6 +519,7 @@ static const CfgKey s_keys[] = {
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
     { "hud_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_hud_bottom },
+    { "crosshair",         CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_crosshair },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
