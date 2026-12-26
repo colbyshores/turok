@@ -13,6 +13,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '..', 'german')]
 import human as H, rom_actor, robot_mesh as M, robot_paint, robots
+import robots_b                                                              # noqa: F401 (adds its looks)
 from rom_actor import NO_TEXTURE
 
 DATA = os.environ.get('HD_ENEMIES_DATA', os.path.expanduser('~/.cache/turok_models'))
@@ -60,25 +61,26 @@ def section(archive, s):
 def cart(path):
     import kpf
     archive = kpf.Kpf(path)
-    us = rom_actor.Actor(f'{DATA}/rom/obj_0476.bin')
-    nodes = []
-    for (kids, index, parts), n in zip(archive.model('dyn_human_grunt01'), us.nodes):
-        if kids != n.children:
-            raise SystemExit('the robots have another skeleton than the US cart')
-        rows = [tuple(section(archive, s) for s in p) for p in parts]
-        once = list(dict.fromkeys(rows))                                     # numbered as make_german_pack.py numbers them
-        nodes.append(([once.index(rows[i]) for i in index], once))
-    write_actor(f'{DATA}/rom/obj_{robots.Robot.object:04d}.bin', nodes, us)
+    for number, name in ((476, 'dyn_human_grunt01'), (479, 'dyn_human_longhunter')):
+        us = rom_actor.Actor(f'{DATA}/rom/obj_{number:04d}.bin')
+        nodes = []
+        for (kids, index, parts), n in zip(archive.model(name), us.nodes):
+            if kids != n.children:
+                raise SystemExit(f'{name}: another skeleton than the US cart\'s')
+            rows = [tuple(section(archive, s) for s in p) for p in parts]
+            once = list(dict.fromkeys(rows))                                 # numbered as make_german_pack.py numbers them
+            nodes.append(([once.index(rows[i]) for i in index], once))
+        write_actor(f'{DATA}/rom/obj_{number + 0x4000:04d}.bin', nodes, us)
+        say(name, len(nodes), 'nodes,', [len(p) for _, p in nodes], 'parts each')
     os.makedirs(f'{DATA}/robots', exist_ok=True)
     for name in archive.names('textures/tex_n64_'):
         Image.fromarray(archive.image(name)).save(f'{DATA}/robots/{os.path.basename(name)}')
-    say('robots:', len(nodes), 'nodes,', [len(p) for _, p in nodes], 'parts each')
 
 
 # ---- the model ----
 
-def original(actor):
-    def tris(node, sections=None, model=0):
+def original(actor, model=0):
+    def tris(node, sections=None):
         ss = [s for i, s in enumerate(actor.part(node, model)) if sections is None or i in sections]
         return np.concatenate([s.pos[s.tris].astype(float) for s in ss])
     return tris
@@ -151,25 +153,30 @@ def finish(kit, places, sizes):
 
 
 def weapon(look, actor, bind):
-    """What the right hand's section holds besides the hand: its triangles in bind space, with their normals."""
-    s = next(s for s in look.part(actor, H.RHAND) if look.is_body(H.RHAND, s))
-    parent = list(range(len(s.pos)))
+    """What the right hand's sections hold besides the hand: [(triangles in bind space with their normals, slot)]."""
+    slots = {t: g for g, t in look.mirrors.values()}
+    out = []
+    for s in look.part(actor, H.RHAND):
+        if not look.is_body(H.RHAND, s):
+            continue
+        parent = list(range(len(s.pos)))
 
-    def root(i):
-        while parent[i] != i:
-            i = parent[i]
-        return i
-    seen = {}
-    for i, p in enumerate(map(tuple, s.pos.tolist())):
-        parent[root(i)] = root(seen.setdefault(p, i))
-    for t in s.tris.tolist():
-        parent[root(t[1])] = parent[root(t[2])] = root(t[0])
-    own = np.array([root(t[0]) for t in s.tris.tolist()])
-    far = {k: np.abs(s.pos[s.tris[own == k]]).max() for k in set(own.tolist())}
-    keep = s.tris[np.array([far[k] > 14 for k in own])]                      # the hand ends 12 units from the wrist
-    m = bind[H.RHAND]
-    i, inv = np.unique(keep, return_inverse=True)
-    return dict(v=s.pos[i] @ m[:3, :3] + m[3, :3], f=inv.reshape(-1, 3), n=M.unit(s.normal[i] @ m[:3, :3]))
+        def root(i):
+            while parent[i] != i:
+                i = parent[i]
+            return i
+        seen = {}
+        for i, p in enumerate(map(tuple, s.pos.tolist())):
+            parent[root(i)] = root(seen.setdefault(p, i))
+        for t in s.tris.tolist():
+            parent[root(t[1])] = parent[root(t[2])] = root(t[0])
+        own = np.array([root(t[0]) for t in s.tris.tolist()])
+        far = {k: np.abs(s.pos[s.tris[own == k]]).max() for k in set(own.tolist())}
+        keep = s.tris[np.array([far[k] > 14 for k in own])]                  # the hand ends 12 units from the wrist
+        m = bind[H.RHAND]
+        i, inv = np.unique(keep, return_inverse=True)
+        out.append((dict(v=s.pos[i] @ m[:3, :3] + m[3, :3], f=inv.reshape(-1, 3), n=M.unit(s.normal[i] @ m[:3, :3])), slots[s.texset]))
+    return out
 
 
 def with_weapon(z, w, group):
@@ -199,7 +206,8 @@ def build(names):
                     shutil.copy(f'{pictures}/{f}', out)
         for level, mesh in z.items():
             if look.weapon:
-                mesh = with_weapon(mesh, weapon(look, actor, bind), look.slot('chrome', H.RHAND))
+                for w, slot in weapon(look, actor, bind):
+                    mesh = with_weapon(mesh, w, slot)
             np.savez(f'{out}/{level}.npz', texture='close' if level == 'mid' else level, **mesh)
             say(name, level, len(mesh['f']), 'triangles,', len(mesh['v']), 'vertices')
         np.savez(f'{out}/bind.npz', pose=np.array(bind))
@@ -207,8 +215,9 @@ def build(names):
 
 def levels(look, actor, bind, out):
     painted = range(len(look.painted))
-    kits = [M.Kit(l, bind, original(actor), look.slot, robots.RIGHT) for l in range(3)]
+    kits = [M.Kit(l, bind, original(actor, look.model), look.slot, look.right, look.flip) for l in range(3)]
     for k in kits:
+        k.seam = look.seam
         robots.RECIPES[look.recipe](k)
         k.shared_size = {}
         for p in k.parts:

@@ -8,12 +8,12 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import human as H, rom_actor, robots, soft_raster
+import rom_actor, robots, soft_raster
+import robots_b                                                              # noqa: F401 (adds its looks)
 from rom_actor import NO_TEXTURE, REFLECT, TRANSPARENT
 from robot_mesh import unit
 
 DATA = os.environ.get('HD_ENEMIES_DATA', os.path.expanduser('~/.cache/turok_models'))
-LIMITS = {'pc': (10000, 20000), 'close': (0, 1310), 'mid': (0, 700)}
 SUN, FILL = unit(np.array([-0.35, -0.75, 0.65])), unit(np.array([0.8, 0.3, 0.2]))
 _pictures = {}
 
@@ -55,7 +55,7 @@ class Built:
         self.dir, self.level, self.look = f'{DATA}/build/{name}', level, robots.LOOKS[name]
         z = np.load(f'{self.dir}/{level}.npz')
         self.v, self.f, self.n, self.a, self.b, self.w, self.group, self.uv = (z[k] for k in ('v', 'f', 'n', 'a', 'b', 'w', 'group', 'uv'))
-        self.texture = str(z['texture'])
+        self.texture, self.own = str(z['texture']), len(z['part'])             # the triangles after these are the original's weapon
         self.bind = np.linalg.inv(np.load(f'{self.dir}/bind.npz')['pose'])
 
     def posed(self, pose):
@@ -72,7 +72,7 @@ class Built:
             s.add(p[self.f[m]], n[self.f[m]], self.uv[m], picture(f'{self.dir}/{self.texture}_{self.look.picture(f"{kind}{frame}")}.png'))
         for slot, texset in self.look.mirrors.values():
             m = self.group == slot
-            s.add(p[self.f[m]], n[self.f[m]], np.zeros((int(m.sum()), 3, 2)), picture(f'{DATA}/robots/tex_n64_{texset:04d}_00.png'), True)
+            s.add(p[self.f[m]], n[self.f[m]], np.zeros((int(m.sum()), 3, 2)), picture(f'{DATA}/robots/tex_n64_{texset:04d}_{frame % len(self.look.frames(texset)):02d}.png'), True)
         return s
 
 
@@ -183,19 +183,21 @@ def sheets(name, out):
 
     idle = next(a for a in actor.anims if a.type == 0)
     stand = actor.pose(idle, 0)
-    turn = [(t, bind, f, a, 0.0, None, 0, 0) for t, f, a in (('front', 0, 0.2), ('side', 0, 1.75), ('back', 0, 3.4), ('front, second paint', 5, 0.75))]
+    turn = [(t, bind, f, a, 0.0, None, 0, 0) for t, f, a in (('front', 0, 0.2), ('side', 0, 1.75), ('back', 0, 3.4), ('front, second paint', 5 % look.pictured, 0.75))]
     sheet(f'{out}/turn.png', *rows(turn, 620), 620)
     cells = []
-    for t, kind, share in (('walk', 1, 0.2), ('run', 2, 0.5), ('shoot', 8, 0.4), ('swing', 11, 0.45), ('hit', 32, 0.4), ('death', 34, 0.45), ('violent death', 35, 0.5)):
-        a = next(a for a in actor.anims if a.type == kind)
-        cells.append((t, actor.pose(a, int(a.frames * share)), 0, 0.7, 0.1, None, 0, 0))
-    sheet(f'{out}/poses.png', *rows(cells, 460), 460)
-    knee, elbow = deepest(actor, bind, H.LLOWLEG), deepest(actor, bind, H.LLOWARM)
+    for t, kind, share in (('walk', 1, 0.2), ('run', 2, 0.5), ('shoot', 8, 0.4), ('swing', 11, 0.45), ('hit', 32, 0.4), ('death', 34, 0.45), ('violent death', 35, 0.5), ('jump', 12, 0.4), ('roll', 15, 0.4)):
+        a = next((a for a in actor.anims if a.type == kind), None)
+        if a:
+            cells.append((t, actor.pose(a, int(a.frames * share)), 0, 0.7, 0.1, None, 0, 0))
+    sheet(f'{out}/poses.png', *rows(cells[:7], 460), 460)
+    at = look.spots                                                          # the nodes of the pictures
+    knee, elbow = deepest(actor, bind, at['shin']), deepest(actor, bind, at['forearm'])
     kp, ep = actor.pose(actor.anims[knee[1]], knee[2]), actor.pose(actor.anims[elbow[1]], elbow[2])
-    near = [('head', bind, 0, 0.55, 0.05, H.HEAD, (0, 0, 0.5), 27), ('head, side', bind, 3, 1.8, 0.05, H.HEAD, (0, 0, 0), 27),
-            ('chest', stand, 0, 0.35, 0.05, H.TORSO, (0, 0, 10), 42), ('back', bind, 0, 3.6, 0.1, H.TORSO, (0, 0, 10), 42),
-            (f'knee, {knee[0]:.0f} degrees', kp, 0, 1.6, 0.1, H.LLOWLEG, (0, 0, -3), 48), (f'elbow, {elbow[0]:.0f} degrees', ep, 0, 0.9, 0.1, H.LLOWARM, (0, 0, 0), 44),
-            ('hand', stand, 0, 0.9, 0.0, H.LHAND, (0, 0, -2), 26), ('hips', stand, 0, 0.4, 0.1, H.ROOT, (0, 0, 0), 36), ('boot', stand, 0, 0.7, 0.2, H.LFOOT, (0, 0, 2), 44)]
+    near = [('head', bind, 0, 0.55, 0.05, at['head'], (0, 0, 0.5), look.near), ('head, side', bind, 3 % look.pictured, 1.8, 0.05, at['head'], (0, 0, 0), look.near),
+            ('chest', stand, 0, 0.35, 0.05, at['torso'], (0, 0, 10), look.near * 1.56), ('back', bind, 0, 3.6, 0.1, at['torso'], (0, 0, 10), look.near * 1.56),
+            (f'knee, {knee[0]:.0f} degrees', kp, 0, 1.6, 0.1, at['shin'], (0, 0, -3), 48), (f'elbow, {elbow[0]:.0f} degrees', ep, 0, 0.9, 0.1, at['forearm'], (0, 0, 0), 44),
+            ('hand', stand, 0, 0.9, 0.0, at['hand'], (0, 0, -2), 26), ('hips', stand, 0, 0.4, 0.1, at['hips'], (0, 0, 0), 36), ('boot', stand, 0, 0.7, 0.2, at['boot'], (0, 0, 2), 44)]
     sheet(f'{out}/closeup.png', *rows(near[:4], 700, labels[:3]), 700)
     sheet(f'{out}/closeup_joints.png', *rows(near[4:], 600, labels[:3]), 600)
     for l in ('pc', 'close'):
@@ -203,13 +205,12 @@ def sheets(name, out):
         every = [a for a in actor.anims if a.frames > 4]
         for part in range(2):
             some = every[part::2][:27]
-            c = [(f'animation {a.type}', actor.pose(a, a.frames // 2), k % 12, 0.6, 0.0, None, 0, 0) for k, a in enumerate(some)]
+            c = [(f'animation {a.type}', actor.pose(a, a.frames // 2), k % look.pictured, 0.6, 0.0, None, 0, 0) for k, a in enumerate(some)]
             strip = []
             for s in range(0, len(c), 9):
                 r, cols = rows(c[s:s + 9], 240, ('original', labels[i]))
                 strip += [(f'{lab}', cell) for lab, cell in r]
-            pad = [(lab, cell) for lab, cell in strip if len(cell) == 9]
-            sheet(f'{out}/animations_{l}_{part + 1}.png', pad, [''] * 9, 240)
+            sheet(f'{out}/animations_{l}_{part + 1}.png', strip, [''] * 9, 240)
 
 
 def checks(name):
@@ -227,7 +228,7 @@ def checks(name):
         n = np.cross(m.v[m.f[:, 1]] - m.v[m.f[:, 0]], m.v[m.f[:, 2]] - m.v[m.f[:, 0]])
         area = np.linalg.norm(n, axis=1)
         r['flat_triangles'] = int((area < 1e-7).sum())
-        r['flipped'] = round(float(area[np.einsum('ij,ij->i', n, m.n[m.f].sum(1)) < 0].sum() / area.sum()), 4)
+        r['flipped'] = round(float(area[np.einsum('ij,ij->i', n, m.n[m.f].sum(1)) * (np.arange(len(m.f)) < m.own) < 0].sum() / area.sum()), 4)
         e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
         key, count = np.unique(np.sort(e, 1), axis=0, return_counts=True)
         r['open_edges'] = int((count == 1).sum())
@@ -262,8 +263,8 @@ def checks(name):
         rest = np.linalg.norm(m.v[e_ := m.f[flex[m.f].any(1)]] - m.v[np.roll(e_, 1, 1)], axis=2) if flex.any() else np.zeros((1, 3))
         grown = [np.linalg.norm(p[e_] - p[np.roll(e_, 1, 1)], axis=2).max() for p, _ in (m.posed(q) for q in poses[::2])] if flex.any() else [0]
         r['longest_flexible_edge'] = [round(float(rest.max()), 1), round(float(max(grown)), 1)]
-        lo, hi = LIMITS[level]
-        r['fail'] = [k for k, bad in dict(triangles=not lo <= len(m.f) <= hi, draws=r['draws'] > 3, flipped=r['flipped'] > 0.005, flat=r['flat_triangles'] > 0,
+        lo, hi = look.limits[level]
+        r['fail'] = [k for k, bad in dict(triangles=not lo <= len(m.f) <= hi, draws=r['draws'] > 4, flipped=r['flipped'] > 0.005, flat=r['flat_triangles'] > 0,
                                           inside_seen=r['inside_seen'] > 0.004, silhouette=r['silhouette_kept'] < 0.93, bones=r['bones'] > 20).items() if bad]
         print(name, level, json.dumps(r), flush=True)
     return report

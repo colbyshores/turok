@@ -186,8 +186,11 @@ class Kit:
     """Makes a robot at one level: 0 PC, 1 3DS close, 2 3DS mid. Recipes say pick(pc, close, mid) for a count, and give a part that
     is not worth its triangles further away `upto`: the last level that has it (its look stays, in the texture)."""
 
-    def __init__(self, level, bind, original, groups, right):
-        """bind: node matrices; original(node, sections): triangles; groups(material, node): texture group; right: left node -> right node"""
+    def __init__(self, level, bind, original, groups, right, flip={}):
+        """bind: node matrices; original(node, sections): triangles; groups(material, node): texture group; right: left node -> right
+        node; flip: left node -> the axis its right one is mirrored on, where that is not x"""
+        self.flip = flip
+        self.seam = False                                                    # hulls of all levels are cut open in front (hull)
         self.level, self.bind, self.original, self.groups, self.right = level, bind, original, groups, right
         self.parts, self.s, self.carriers, self.marks = [], 1, {}, []
 
@@ -203,15 +206,20 @@ class Kit:
     def node(self, n):
         return n if self.s > 0 else self.right.get(n, n)
 
+    def mirror(self, n):
+        m = np.ones(3)
+        m[self.flip.get(n, 0)] = self.s
+        return m
+
     def world(self, n, p):
         """Points of (left) node n in bind space."""
         m = self.bind[self.node(n)]
-        return (arr(p) * [self.s, 1, 1]) @ m[:3, :3] + m[3, :3]
+        return (arr(p) * self.mirror(n)) @ m[:3, :3] + m[3, :3]
 
     def pivot(self, child, parent):
         """Where the joint of a child sits, in its parent's (left) coordinates."""
         m = self.bind[self.node(child)] @ np.linalg.inv(self.bind[self.node(parent)])
-        return m[3, :3] * [self.s, 1, 1]
+        return m[3, :3] * self.mirror(parent)
 
     def carrier(self, name, node, axis, lo, hi, sections=None, **k):
         if name not in self.carriers:
@@ -247,9 +255,10 @@ class Kit:
 
     # ---- parts ----
 
-    def rings(self, name, node, material, rings, ends=(True, True), sheet=False, **k):
+    def rings(self, name, node, material, rings, ends=(True, True), sheet=False, around=None, **k):
         """A skin over a stack of rings (r, n, 3); ends: which of the two are closed. sheet: the rings are open strips, whose
-        long edges lie inside another part. The rectangle is its length by its girth."""
+        long edges lie inside another part. The rectangle is its length by its girth; around: where in the girth each point of a ring
+        lies, 0..1, if not where it lies in its own."""
         r = arr(rings)
         core = np.repeat(r.mean(1, keepdims=True), r.shape[1], 1)
         if sheet:                                                            # the strip's middle lies below it
@@ -263,6 +272,8 @@ class Kit:
         length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(r, axis=0), axis=2).mean(1))]
         wide = girth.sum(1).max()
         across = np.cumsum(np.c_[np.zeros(rows), girth / np.maximum(girth.sum(1, keepdims=True), 1e-9)], 1) * wide
+        if around is not None:
+            across = np.repeat(np.r_[around, 1.0][None] * wide, rows, 0)
         across[girth.sum(1) < 1e-6] = np.linspace(0, wide, closed.shape[1])
         t = np.array(grid_faces(rows, n, not sheet))
         f = t[..., 0] * n + t[..., 1] % n
@@ -289,6 +300,15 @@ class Kit:
             p = np.stack([np.cos(a), np.sin(a)], 1) * r[:, None]
             q = outline(p, seg)
             th = np.arctan2(q[:, 1], q[:, 0])
+        if self.seam:                                                        # so that levels which share a picture agree on it
+            th = np.mod(th + np.pi / 2 + 1e-9, 2 * np.pi)
+            th = np.r_[0, np.sort(np.delete(th, np.argmin(np.minimum(th, 2 * np.pi - th))))]
+            inside = (carrier.y >= min(s[0] for s in st)) & (carrier.y <= max(s[0] for s in st))
+            r = np.roll(carrier.r[inside].mean(0), carrier.N // 4)
+            p = np.stack([np.cos(carrier.th), np.sin(carrier.th)], 1) * r[:, None]
+            go = np.r_[0, np.cumsum(np.linalg.norm(np.roll(p, -1, 0) - p, axis=1))]
+            k['around'] = np.interp(th, np.r_[carrier.th, 2 * np.pi], go / go[-1])
+            th = th - np.pi / 2
         rings = []
         for y, d in st:
             p, n = carrier.at(th, np.full(seg, float(y)))
@@ -394,7 +414,7 @@ class Kit:
         """From (node, point) to (node, point), bulging by sag (in the first node's directions). It bends over both bones."""
         pa, pb = self.world(a[0], a[1]), self.world(b[0], b[1])
         m = self.bind[self.node(a[0])][:3, :3]
-        bow = (arr(sag) * [self.s, 1, 1]) @ m
+        bow = (arr(sag) * self.mirror(a[0])) @ m
         t = np.linspace(0, 1, n)
         path = pa + (pb - pa) * t[:, None] + bow * (4 * t * (1 - t))[:, None]
         w = np.clip((t - lead) / (1 - 2 * lead), 0, 1)
@@ -406,10 +426,10 @@ class Kit:
     # ---- drawn on, not modelled ----
 
     def mark(self, kind, node, carrier, view, points, r, lift=0.5):
-        """A 'seam' along a drawn line or a 'bolt' at every point, r units wide, for the paint of whatever part of the node is there."""
+        """A 'seam' (or a bright 'line') along a drawn line or a 'bolt' at every point, r units wide, for the paint of whatever part of the node is there."""
         if self.level == 0:
             q = arr(points)
-            if kind == 'seam':
+            if kind != 'bolt':
                 q = np.concatenate([a + (b - a) * np.linspace(0, 1, 5)[:, None] for a, b in zip(q[:-1], q[1:])])
             p, n = carrier.view(view, q)
             self.marks.append((self.node(node), kind, self.world(node, p + n * lift), n, r))

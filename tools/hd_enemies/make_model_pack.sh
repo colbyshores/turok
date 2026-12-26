@@ -29,7 +29,7 @@ key() { cat "$@" | sha256sum | cut -c1-16; }
 RK=$(key "$ROM"); SK=$(cd "$HERE" && key $SCRIPTS); PK=$RK$SK$(key "$HERE/pack_models.py" "$HERE/../hd/pica_etc1.py")
 ROBOTS_KPF=${ROBOTS_KPF:-} BK=
 if [ -f "$ROBOTS_KPF" ]; then
-	BK=$(cd "$HERE" && key build_robot.py robots.py robot_mesh.py robot_paint.py soft_raster.c soft_raster.py weld.py looks.py human.py ../german/kpf.py "$ROBOTS_KPF")
+	BK=$(cd "$HERE" && key build_robot.py robots.py robots_b.py robot_mesh.py robot_paint.py soft_raster.c soft_raster.py weld.py looks.py human.py ../german/kpf.py "$ROBOTS_KPF")
 	PK=$PK$BK
 fi
 if [ "${FORCE:-0}" != 1 ] && [ -s "$PC" ] && [ -s "$N3" ] && [ "$(cat "$PC.stamp" 2>/dev/null)" = "$PK" ]; then
@@ -83,6 +83,7 @@ echo "[modelpack] ${#LOOKS[@]} models, $J at a time (kept in $HD_ENEMIES_DATA)..
 printf '%s\n' "${LOOKS[@]}" | xargs -P "$J" -I{} bash -c 'one {}' || die "some models did not build"
 if [ -n "$BK" ]; then
 	ROBOTS=(robot_blade robot_mace robot)                 # the pack finds the first that fits (robots.py)
+	ROBOTS+=(robot_demon)                                 # robots_b.py
 	if [ "$(cat "$HD_ENEMIES_DATA/build/robot/.stamp" 2>/dev/null)" != "$BK" ]; then
 		{ python3 "$HERE/build_robot.py" cart "$ROBOTS_KPF" && python3 "$HERE/build_robot.py" build "${ROBOTS[@]}"; } \
 			> "$HD_ENEMIES_DATA/log/robots.log" 2>&1 || die "the robots (log: $HD_ENEMIES_DATA/log/robots.log)"
