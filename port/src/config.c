@@ -213,7 +213,7 @@ static const struct { const char *name; int action; } s_bind_keys[] = {
     {"map",         BIND_MAP},      {"pause",       BIND_PAUSE},
     {"weapon_next", BIND_WEAP_NEXT},{"weapon_prev", BIND_WEAP_PREV},
     {"walk",        BIND_WALK},     {"quicksave",   BIND_QUICKSAVE},
-    {"quickload",   BIND_QUICKLOAD},
+    {"quickload",   BIND_QUICKLOAD}, {"ammo_type",   BIND_AMMO},
 };
 #define N_BIND_KEYS ((int)(sizeof s_bind_keys / sizeof s_bind_keys[0]))
 
@@ -225,6 +225,7 @@ void turokBindsSetDefaults(void)
         {"mouse1","key:left_ctrl"}, {"mouse3","key:space"}, {"key:tab","key:m"}, {"key:return","none"},
         {"wheelup","none"}, {"wheeldown","none"},
         {"key:e","none"},   {"key:f5","none"},  {"key:f9","none"},
+        {"key:q","none"},
     };
     int a, s;
     for (a = 0; a < BIND_MAX; a++)
@@ -250,6 +251,7 @@ const char *turokBindActionLabel(int action)
         case BIND_WALK:      return "walk";
         case BIND_QUICKSAVE: return "quicksave";
         case BIND_QUICKLOAD: return "quickload";
+        case BIND_AMMO:      return "ammo type";
     }
     return "?";
 }
@@ -331,6 +333,7 @@ static const struct { const char *key; const char *label; } s_padact[PADACT_MAX]
     {"fire",        "fire"},      {"jump",        "jump"},
     {"map",         "map"},       {"walk",        "walk"},
     {"weapon_next", "weap next"}, {"weapon_prev", "weap prev"},
+    {"ammo_type",   "ammo type"},
 };
 
 /* Reset the pad table to the per-platform stock scheme. 3DS puts digital movement on the face buttons
@@ -350,6 +353,7 @@ void turokPadSetDefaults(void)
                                                       * cycle the weapons) */
     g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_DUP;
     g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_DDOWN;
+    g_cfg_padbind[PADACT_AMMO]      = PADBTN_DRIGHT;
 #else /* PC controller */
     g_cfg_padbind[PADACT_FORWARD]   = PADBTN_DUP;    /* D-pad movement; left stick is the analog move stick */
     g_cfg_padbind[PADACT_BACK]      = PADBTN_DDOWN;
@@ -361,6 +365,7 @@ void turokPadSetDefaults(void)
     g_cfg_padbind[PADACT_WALK]      = PADBTN_X;
     g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_R;      /* shoulders cycle weapons */
     g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_L;
+    g_cfg_padbind[PADACT_AMMO]      = PADBTN_Y;
 #endif
 }
 

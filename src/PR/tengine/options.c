@@ -316,7 +316,7 @@ static char	text_pad_hint[] = {"esc cancel  del clear"};
 #endif
 static int	s_PadActive = 0;	/* 1 = the gamepad submenu is showing. */
 static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
-#define PAD_ROWS			(PADACT_MAX + 2)	/* 10 actions + "defaults" + "back" */
+#define PAD_ROWS			(PADACT_MAX + 2)	/* 11 actions + "defaults" + "back" */
 #define PAD_ROW_DEFAULTS	(PADACT_MAX)
 #define PAD_ROW_BACK		(PADACT_MAX + 1)
 #define PAD_WIDTH			(232)
@@ -357,14 +357,14 @@ static void  options_pad_draw(COptions *pThis, Gfx **ppDLP) ;
 static char	text_controls[] = {"controls"};
 static int	s_ControlsActive = 0;	/* 1 = the CONTROLS submenu is showing. */
 static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
-#define CONTROLS_ROWS			(BIND_MAX + 2)	/* 13 actions + "defaults" + "back" */
+#define CONTROLS_ROWS			(BIND_MAX + 2)	/* 14 actions + "defaults" + "back" */
 #define CONTROLS_ROW_DEFAULTS	(BIND_MAX)
 #define CONTROLS_ROW_BACK		(BIND_MAX + 1)
 #define CONTROLS_WIDTH			(252)
 #define CONTROLS_HEIGHT			(232)
 #define CONTROLS_X				((320/2) - (CONTROLS_WIDTH/2))
 #define CONTROLS_Y				((240/2) - (CONTROLS_HEIGHT/2))
-#define CONTROLS_ROW_SP			(14)
+#define CONTROLS_ROW_SP			(13)
 #define CONTROLS_MENU_Y			(CONTROLS_Y + 12)
 extern void turokConfigSave(void);
 static INT32 options_controls_update(COptions *pThis) ;

@@ -30,6 +30,7 @@ enum {
     PADACT_FORWARD = 0, PADACT_BACK, PADACT_STRAFE_L, PADACT_STRAFE_R,  /* digital move -> C-buttons */
     PADACT_FIRE, PADACT_JUMP, PADACT_MAP, PADACT_WALK,                  /* fire / jump / map / walk toggle */
     PADACT_WEAP_NEXT, PADACT_WEAP_PREV,                                 /* weapon cycle */
+    PADACT_AMMO,                                                        /* ammo type toggle */
     PADACT_MAX
 };
 

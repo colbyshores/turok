@@ -148,6 +148,11 @@ extern int g_turok_walk_mode;
  * render rate. TUROK_IS_TICK is false on render-only frames (frame_increment==0 at FPS>TICK) — used to
  * gate the held-button weapon-switch so it can't over-cycle between ticks. */
 extern int g_weapon_cycle;
+extern int g_ammo_toggle;		/* the ammo-type button was pressed (input backends) */
+/* The player's choice of ammo type for the weapons that have two pools (tek bow, shotguns). 0 = as the game
+ * picks: explosive while there is any. 1 = keep the explosive ammo, fire the normal. Not saved. */
+static BOOL s_keepExpArrows = FALSE, s_keepExpShells = FALSE;
+static void CTMove__ToggleAmmoType (CTMove *pThis);
 #define	TUROK_IS_TICK		(frame_increment != 0.0f)
 #else
 #define	TUROK_WALKCAP(x)	(x)
@@ -209,6 +214,9 @@ CTMove *CTMove__CTMove(void)
 	CTurokMovement.EnergyPool						= 0;
 	CTurokMovement.ExpTekBowAmmo					= 0;
 	CTurokMovement.ExpShotgunPool 				= 0;
+#ifdef PLATFORM_PORT
+	s_keepExpArrows = s_keepExpShells = FALSE;
+#endif
 	CTurokMovement.KnifeAmmo						= -1;	// infinite use of weapon
 	CTurokMovement.TomahawkAmmo					= -1;	// infinite use of weapon
 	CTurokMovement.TekBowAmmo						= MAX_ARROWS;
@@ -1727,6 +1735,15 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		pThis->MapButtonTimer = 0.0f;
 	}
 
+
+#ifdef PLATFORM_PORT
+	if (TUROK_IS_TICK && g_ammo_toggle)
+	{
+		g_ammo_toggle = 0;
+		if (pIns->m_AI.m_Health && !CCamera__InCinemaMode(pCamera))
+			CTMove__ToggleAmmoType(pThis);
+	}
+#endif
 
 	// blend the aim direction
 	CTMove__UpdateWeaponPosition(pThis);
@@ -3525,29 +3542,67 @@ int CTMove__WeaponAmmoPercentage(CTMove *pThis, int weapon, BOOL explosive)
 
 
 
-// does this weapon have some explosive ammo
-BOOL CTMove__IsExplosiveAmmo (CTMove *pThis)
+/* Which pool `weapon` fires from: the one place that decides it (the shot, its ammo, its shell, the HUD).
+ * Explosive while there is any, unless the player chose the normal ammo and has enough of it for a shot. */
+BOOL CTMove__UsesExplosive (CTMove *pThis, int weapon)
 {
-	switch (pThis->WeaponSelect)
+	switch (weapon)
 	{
 		case AI_OBJECT_WEAPON_TEKBOW:
-			if (pThis->ExpTekBowAmmo)
-				return TRUE ;
-			else
+#ifdef PLATFORM_PORT
+			if (s_keepExpArrows && (pThis->TekBowAmmo >= TEKBOW_AMMO_USE) && !CAttractDemo__Active())
 				return FALSE ;
+#endif
+			return pThis->ExpTekBowAmmo != 0 ;
 
 		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
 		case AI_OBJECT_WEAPON_AUTOMATICSHOTGUN:
-			if (pThis->ExpShotgunPool)
-				return TRUE ;
-			else
+#ifdef PLATFORM_PORT
+			if (s_keepExpShells && !CAttractDemo__Active() && (pThis->ShotgunPool >=
+					((weapon == AI_OBJECT_WEAPON_RIOTSHOTGUN) ? RIOTSHOTGUN_AMMO_USE : AUTOSHOTGUN_AMMO_USE)))
 				return FALSE ;
+#endif
+			return pThis->ExpShotgunPool != 0 ;
 
 		default:
 			return FALSE ;
-
 	}
 }
+
+// does this weapon have some explosive ammo
+BOOL CTMove__IsExplosiveAmmo (CTMove *pThis)
+{
+	return CTMove__UsesExplosive(pThis, pThis->WeaponSelect) ;
+}
+
+#ifdef PLATFORM_PORT
+/* The ammo-type button: swap between the two pools of the weapon in hand, when both hold ammo. */
+static void CTMove__ToggleAmmoType (CTMove *pThis)
+{
+	const int	weapon = pThis->WeaponSelect ;
+	BOOL			*pKeep, explosive ;
+	int			exp, normal ;
+
+	if (weapon == AI_OBJECT_WEAPON_TEKBOW)
+	{
+		pKeep = &s_keepExpArrows ; exp = pThis->ExpTekBowAmmo ; normal = pThis->TekBowAmmo ;
+	}
+	else if ((weapon == AI_OBJECT_WEAPON_RIOTSHOTGUN) || (weapon == AI_OBJECT_WEAPON_AUTOMATICSHOTGUN))
+	{
+		pKeep = &s_keepExpShells ; exp = pThis->ExpShotgunPool ; normal = pThis->ShotgunPool ;
+	}
+	else
+		return ;
+	if (!exp || !normal)
+		return ;
+
+	explosive = !CTMove__UsesExplosive(pThis, weapon) ;
+	*pKeep = !explosive ;
+	CPickup__AmmoTypeText(weapon, explosive) ;
+	CTMove__DisplayWeaponsIcons(pThis, TRUE) ;
+	GetApp()->m_OnScreen.m_Ammo = -1 ;		/* bring the counter up even when both pools hold as many */
+}
+#endif
 
 
 
@@ -3682,7 +3737,7 @@ int CTMove__GetAmmoOfSelectedWeapon(CTMove *pThis)
 			return pThis->TomahawkAmmo;
 
 		case AI_OBJECT_WEAPON_TEKBOW:
-			if (pThis->ExpTekBowAmmo)
+			if (CTMove__UsesExplosive(pThis, pThis->WeaponSelect))
 					return pThis->ExpTekBowAmmo ;
 			else
 				return pThis->TekBowAmmo ;
@@ -3698,7 +3753,7 @@ int CTMove__GetAmmoOfSelectedWeapon(CTMove *pThis)
 
 		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
 		case AI_OBJECT_WEAPON_AUTOMATICSHOTGUN:
-			if (pThis->ExpShotgunPool)
+			if (CTMove__UsesExplosive(pThis, pThis->WeaponSelect))
 				return pThis->ExpShotgunPool ;
 			else
 				return pThis->ShotgunPool ;
@@ -4647,7 +4702,7 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 			CMtxF__VectorMult(mfRot, &vForward, &vRotatedForward);
 			CVector3__MultScaler(&vBaseVelocity, &vRotatedForward, velocity*15.0f);
 
-			if (pThis->ExpTekBowAmmo)
+			if (CTMove__UsesExplosive(pThis, AI_OBJECT_WEAPON_TEKBOW))
 				nType = PARTICLE_TYPE_ARROWEXPLOSIVE;
 			else
 				nType = PARTICLE_TYPE_ARROW;
@@ -4686,7 +4741,7 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 			vOffset.x = 1.2f*SCALING_FACTOR;
 			vOffset.y = -0.7f*SCALING_FACTOR;
 			vOffset.z = 2.5f*SCALING_FACTOR;
-			if (pThis->ExpShotgunPool)
+			if (CTMove__UsesExplosive(pThis, AI_OBJECT_WEAPON_RIOTSHOTGUN))
 				nType = PARTICLE_TYPE_SHOTGUNEXPLOSIVE;
 			else
 				nType = PARTICLE_TYPE_SHOTGUN;
@@ -4698,7 +4753,7 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 			vOffset.x = 1.2f*SCALING_FACTOR;
 			vOffset.y = -0.7f*SCALING_FACTOR;
 			vOffset.z = 2.5f*SCALING_FACTOR;
-			if (pThis->ExpShotgunPool)
+			if (CTMove__UsesExplosive(pThis, AI_OBJECT_WEAPON_AUTOMATICSHOTGUN))
 				nType = PARTICLE_TYPE_SHOTGUNEXPLOSIVE;
 			else
 				nType = PARTICLE_TYPE_SHOTGUN;
@@ -5071,7 +5126,7 @@ void CTMove__FireBulletShell ( CTMove *pThis, int WFired )
 										 pIns, &vPos, 0);
 	      //here
 
-			if (pThis->ExpShotgunPool)
+			if (CTMove__UsesExplosive(pThis, AI_OBJECT_WEAPON_RIOTSHOTGUN))
 				nType = PARTICLE_TYPE_SHOTGUN_EXPLOSIVE_SHELL;
 			else
 				nType = PARTICLE_TYPE_SHOTGUN_SHELL;
@@ -5091,7 +5146,7 @@ void CTMove__FireBulletShell ( CTMove *pThis, int WFired )
 										 SOUND_RELOAD_AUTO_SHOTGUN, 1,
 										 pIns, &vPos, 0);
 
-			if (pThis->ExpShotgunPool)
+			if (CTMove__UsesExplosive(pThis, AI_OBJECT_WEAPON_AUTOMATICSHOTGUN))
 				nType = PARTICLE_TYPE_SHOTGUN_EXPLOSIVE_SHELL;
 			else
 				nType = PARTICLE_TYPE_SHOTGUN_SHELL;
