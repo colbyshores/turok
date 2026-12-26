@@ -177,8 +177,6 @@ void tgfx_init(void) {
 }
 
 
-/* gfx_3ds owns the C3D frame — those hooks are intentionally inert on 3DS. */
-void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1) { (void)x0; (void)y0; (void)x1; (void)y1; }
 /* S4 executor — the mid-frame z reset that puts the first-person weapon on top of the world.
  *
  * ★ P5 STEP 4 (iter 306): this is no longer a stub. PICA has no "clear depth only" primitive, so the

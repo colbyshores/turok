@@ -729,7 +729,7 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 }
 
 /* ★ P5 classification: the same shape as ClearBuffers — the mid-frame z reset recorded into the
- * HAL (`tgfx_clear_depth_rect`, S4) now HAS an executor, so its fill is gated.
+ * HAL now HAS an executor, so its fill is gated.
  *
  * ★ P5 STEP 2 (iter 302) — the reset rides the marker/replay transport as a staged OP:
  * `tgfx_native_stage_depth_clear()` pushes it into the staging list at THIS point of the DL build and
@@ -743,10 +743,8 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
  * `rdp.color_image_address`, i.e. stream state the frame ends in, not the clear itself. */
 void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 {
-	/* The mid-frame z reset the first-person weapon depends on: stored here and replayed at its
-	 * marker, so the weapon pass re-executes it in stream order. */
-	tgfx_clear_depth_rect(sx, sy, ex, ey);
-
+	/* The mid-frame z reset the first-person weapon depends on: staged here, replayed in stream order.
+	 * It clears the whole depth buffer, whatever the rect. */
 	{
 		uint32_t idx = tgfx_native_stage_depth_clear();
 

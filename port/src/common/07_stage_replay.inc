@@ -360,8 +360,7 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
     return ++s_native_count;
 }
 
-/* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` records the rect
- * (`tgfx_clear_depth_rect`) and calls this at the point in the DL where the fill rect used to be;
+/* S4 — the mid-frame depth reset, as a staged OP. `CEngineApp__ClearZBuffer` calls this at the point in the DL where the fill rect used to be;
  * the replay at that marker runs `tgfx_clear_depth_apply()`, i.e. AFTER the world's native draws
  * (already submitted) and BEFORE the weapon's (staged after this index) — exactly the position the
  * interpreter gives the fill. Returns idx+1 for the caller's TGFX_NATIVE_TAG, 0 on failure. */
@@ -386,7 +385,7 @@ uint32_t tgfx_native_stage_depth_clear(void)
 
 /* S12 — the sun probe, as a staged OP for the same reason as the depth reset: the depth it reads exists
  * only between the world's draws and the weapon's reset, so it must sit at its own stream position. The
- * points are kept here (one probe per frame), as tgfx_clear_depth_rect keeps its rect. */
+ * points are kept here (one probe per frame). */
 static float s_sun_probe_ndc[TGFX_SUN_PROBE_MAX][2];
 static int   s_sun_probe_n;
 

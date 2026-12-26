@@ -1929,8 +1929,7 @@ static void gfx_citro3d_clear_framebuffer(bool color, bool depth) {
 }
 /* ★ P5 STEP 4 (iter 306) — the S4 mid-frame z reset reaches the C3D transport through THIS hook.
  *
- * `port/src/tgfx_c3d.c` owns the HAL's S4 side: `tgfx_clear_depth_rect` STORES the game's rect at DL-build
- * time and `tgfx_clear_depth_apply` is its executor, replayed at the staged clear's own NOOP marker (i.e.
+ * `port/src/tgfx_c3d.c` owns the HAL's S4 side: `tgfx_clear_depth_apply` is its executor, replayed at the staged clear's own NOOP marker (i.e.
  * from inside `gfx_run`, in stream order). On GL the executor is a real `glClear(GL_DEPTH_BUFFER_BIT)`.
  * On PICA there is no depth-only clear primitive at all: the reference arm realizes the very same fill as
  * a full-screen depth-far QUAD recorded into the command stream (`gfx_dp_fill_rectangle`'s z-buffer branch

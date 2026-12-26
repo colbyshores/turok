@@ -302,7 +302,6 @@ void tgfx_set_scissor(int x, int y, int w, int h);
  * top of the world by resetting the z-buffer between the world and the weapon, so this clear has to
  * execute at ITS POSITION IN THE STREAM — i.e. at the DL-build phase it can only by RECORDED, and
  * the executor runs when the interpreter reaches the marker the record emitted.
- *   tgfx_clear_depth_rect   — build phase: STORE the rect (the game's 320x240 space).
  *   tgfx_native_stage_depth_clear — build phase: push the staged clear op, returns its marker index
  *                              (0 = failed); the caller emits the usual TGFX_NATIVE_TAG marker.
  *   tgfx_clear_depth_apply  — executor: a REAL depth clear to far (glClear / the C3D depth-far
@@ -312,7 +311,6 @@ void tgfx_set_scissor(int x, int y, int w, int h);
  * Faithfulness note: the interpreter's own handling of this fill is `clear_framebuffer(false,true)`
  * (gfx_pc.cpp gfx_dp_fill_rectangle), i.e. a FULL-target depth clear, not the rect — so the
  * executor does the same and the two arms agree by construction. */
-void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1);   /* CEngineApp__ClearZBuffer: STORE */
 uint32_t tgfx_native_stage_depth_clear(void);                 /* -> marker index+1, 0 = failed */
 void tgfx_clear_depth_apply(void);                            /* executor (replayed at the marker) */
 

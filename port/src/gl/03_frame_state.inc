@@ -2,16 +2,6 @@
  * Frame clears, viewport and scissor, lights, look-at, aspect, HUD mapping and fog
  * state.
  * Not a header; the include order in the host file is load-bearing. */
-/* Mid-frame depth reset: CEngineApp__ClearZBuffer stores the rect here at build time. Store
- * only: this runs while the display list is being built, before the frame it belongs to is open,
- * so a glClear here would hit the previous frame's target. The executor is
- * tgfx_clear_depth_apply, replayed at the staged clear's own marker, the same record-then-execute
- * rule as the frame clear above. */
-static int s_dcr[4];
-void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1) {
-    s_dcr[0] = x0; s_dcr[1] = y0; s_dcr[2] = x1; s_dcr[3] = y1;
-}
-
 /* Executor of the mid-frame z reset that puts the first-person weapon on top of the world. It
  * is a real clear, not a full-screen quad: a quad would inherit the world pass's alpha test,
  * combiner and cull and can rasterise nothing
