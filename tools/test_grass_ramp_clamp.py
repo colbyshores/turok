@@ -152,12 +152,22 @@ def main(argv):
     nbad = 0
     for k in range(4000):
         attrs, fv, _ = P.sample(rng, k)
+        fv["fx"][7] = np.array(fv["fx"][7], F); fv["fx"][7][3] = abs(fv["fx"][7][3]) + F(1e-4)   # grass: a range
         o = sh.run(attrs, fv, dict(bvals, heat_en=0, wrefl_en=0))
         for i in range(4):
             v = float(o[tc1reg][i])
             if np.isfinite(v) and not (0.0 <= v <= 1.0):
                 nbad += 1
     ok(nbad == 0, "grass path: no finite out-of-range outtc1 lane in 4000 samples (%d bad)" % nbad)
+
+    # ---- a flame's light and a shaped shadow (seams 9, 10; range 0): their place along the strip is not cut off, or the
+    # line between two corners of a big wall would be bent (issue 6) ----
+    for h, want in ((100.0, 0.8 + 100.0 / 35.0), (-300.0, 0.8 - 300.0 / 35.0)):
+        fxl = np.zeros((9, 4), F)
+        fxl[4] = [0, 0, 0, h]
+        fxl[1][3] = 1.0
+        o = sh.run(at, dict(fvals, fx=list(fxl)), bvals)
+        ok(abs(float(o[tc1reg][0]) - want) < 1e-3, "a light's or a shadow's strip runs on past its ends: %.3f, want %.3f" % (float(o[tc1reg][0]), want))
 
     # ---- the classification against the pre-fix program ----
     if old is not None:
