@@ -342,7 +342,7 @@ int      tgfx_sun_probe_result(uint32_t *mask);
  * under them (the heat warp). Staged as an OP like the depth reset and the sun probe, so it lands at its own
  * stream position; each backend executes it per eye (the PICA: a split and a GX texture copy of the eye
  * target, GL: glCopyTexSubImage2D). `x0..x1` is the screen-horizontal extent that will be sampled (GL NDC x,
- * -1..1): a backend may copy only those columns. */
+ * -1..1): a backend may copy only those columns. A second effect of the frame widens the copy already staged. */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1);
 void     tgfx_scene_copy_apply(float x0, float x1);
 

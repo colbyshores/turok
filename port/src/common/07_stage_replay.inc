@@ -398,15 +398,20 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
 }
 
 /* turok_fx.h seam 6 — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
- * it copies exists only between the world's draws and the weapon's. One per frame; the extent is kept here. */
+ * it copies exists only between the world's draws and the weapon's. One per frame: the first effect that
+ * samples it stages it, a later one only widens its columns. 0 = there is none. */
 static float s_scene_copy_x[2];
-static int s_scene_copy_n;   /* copies staged this frame (the water reflection shares the heat warp's) */
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1)
 {
-    s_scene_copy_n++;
-    s_scene_copy_x[0] = TURFX_LT(x0, -1.0f) ? -1.0f : x0;
-    s_scene_copy_x[1] = TURFX_LT(1.0f, x1) ? 1.0f : x1;
-    return turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
+    if (TURFX_LT(x0, -1.0f)) x0 = -1.0f;
+    if (TURFX_LT(1.0f, x1)) x1 = 1.0f;
+    if (s_scene_copy_op) {
+        if (TURFX_LT(x0, s_scene_copy_x[0])) s_scene_copy_x[0] = x0;
+        if (TURFX_LT(s_scene_copy_x[1], x1)) s_scene_copy_x[1] = x1;
+        return s_scene_copy_op;
+    }
+    s_scene_copy_x[0] = x0; s_scene_copy_x[1] = x1;
+    return s_scene_copy_op = turok_native_stage_op(TGFX_STAGE_SCENE_COPY);
 }
 
 /* An N64 fill rect (the gDPScisFillRectangle corners, N64 px) -> NDC: tgfx_hud_ndc's aspect adjustment and

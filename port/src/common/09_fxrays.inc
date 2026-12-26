@@ -55,12 +55,7 @@ static __attribute__((noinline)) void turok_fx_rays_draw(void)
 {
     if (!s_fxr_staged) return;
 #if defined(PLATFORM_3DS)
-    {   const float x0 = s_fxr_sun[0] - TURFX_RAYS_REACH, x1 = s_fxr_sun[0] + TURFX_RAYS_REACH;
-        if (!s_scene_copy_n) tgfx_native_stage_scene_copy(x0, x1);
-        else {
-            if (TURFX_LT(x0, s_scene_copy_x[0])) s_scene_copy_x[0] = TURFX_LT(x0, -1.0f) ? -1.0f : x0;
-            if (TURFX_LT(s_scene_copy_x[1], x1)) s_scene_copy_x[1] = TURFX_LT(1.0f, x1) ? 1.0f : x1;
-        } }
+    tgfx_native_stage_scene_copy(s_fxr_sun[0] - TURFX_RAYS_REACH, s_fxr_sun[0] + TURFX_RAYS_REACH);
 #endif
     turok_native_stage_op(TGFX_STAGE_RAYS_DRAW);
 }

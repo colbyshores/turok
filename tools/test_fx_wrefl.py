@@ -112,8 +112,8 @@ typedef struct { TGfxMesh mesh; TGfxMaterial mat; int dyn_off; uint8_t kind; uin
   uint8_t st_fog[4]; int16_t st_fmul, st_foff; uint8_t st_gf, st_df; float st_ao, st_asc, st_arat; int st_afb; } TGfxNativeDraw;
 #define TGFX_STAGE_DRAW 0
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
-static float s_scene_copy_x[2]; static int s_scene_copy_n, s_copies;
-uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_scene_copy_n++; s_copies++; s_scene_copy_x[0] = x0; s_scene_copy_x[1] = x1; return ++s_native_count; }
+static int s_copies;
+uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
 #define TGFX_STAGE_MIRROR_ON 5
 int tgfx_mirror_available(void) { return 1; }
 #define TGFX_STAGE_MIRROR_OFF 6

@@ -4,7 +4,7 @@
 plus source scans of the stage/replay path and both backends.
 
 Classes guarded:
-  * one seam         - tgfx_native_stage_scene_copy has ONE caller (the heat warp's staging); the replay executes
+  * one seam         - tgfx_native_stage_scene_copy stages one copy a frame, whoever asks; the replay executes
                        TGFX_STAGE_SCENE_COPY in one place; each backend defines tgfx_scene_copy_apply once; the
                        PICA replay takes the copy per eye (left/mono at the cmd, the right eye between the two
                        parts of the resubmitted list).
@@ -53,12 +53,11 @@ def grep(pat, globs):
     return out
 src_globs = ["port/src/**/*.c", "port/src/**/*.inc", "port/fast3d/*.cpp", "port/fast3d/*.c", "src/PR/tengine/*.c"]
 callers = [x for x in grep(r"tgfx_native_stage_scene_copy\(", src_globs) if not x[1].startswith("uint32_t tgfx_native_stage_scene_copy")]
-# the heat warp stages the copy; the water reflection (09_fxwater.inc) stages it only when no copy was staged this
-# frame (else it widens the heat's): one copy per frame either way
+# the heat warp, the water reflection and the light shafts ask for it; the first one stages it, the others widen it
+seam = (repo / "port/src/common/07_stage_replay.inc").read_text()
 ok(sorted(c[0] for c in callers) == ["port/src/common/09_fxheat.inc", "port/src/common/09_fxrays.inc", "port/src/common/09_fxwater.inc"]
-   and "if (!s_scene_copy_n) tgfx_native_stage_scene_copy(" in (repo / "port/src/common/09_fxwater.inc").read_text()
-   and "if (!s_scene_copy_n) tgfx_native_stage_scene_copy(" in (repo / "port/src/common/09_fxrays.inc").read_text(),
-   "the scene-copy seam: the heat warp's staging + the water's and the light shafts', which share an already staged copy: %s" % [c[0] for c in callers])
+   and "return s_scene_copy_op = turok_native_stage_op(TGFX_STAGE_SCENE_COPY);" in seam and seam.count("turok_native_stage_op(TGFX_STAGE_SCENE_COPY)") == 1,
+   "the scene-copy seam: three effects ask, one copy is staged: %s" % [c[0] for c in callers])
 execs = [x for x in grep(r"tgfx_scene_copy_apply\(", src_globs) if not x[1].startswith("void tgfx_scene_copy_apply")]
 ok(len(execs) == 1 and execs[0][0] == "port/src/common/07_stage_replay.inc", "ONE executor call (the replay of the op)")
 defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc"])

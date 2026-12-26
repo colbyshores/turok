@@ -896,12 +896,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
             if (G->probe >= 0) pool_warp |= 1u << G->pool;
         }
     }
-    /* the wobble samples the scene copy: one per eye, shared with the heat warp (which may have staged it with a
-     * narrower extent: the water widens it to the whole width, the heat draws sample the same texture). */
-    if (copy) {
-        if (!s_scene_copy_n) tgfx_native_stage_scene_copy(-1.0f, 1.0f);
-        else { s_scene_copy_x[0] = -1.0f; s_scene_copy_x[1] = 1.0f; }
-    }
+    if (copy) tgfx_native_stage_scene_copy(-1.0f, 1.0f);   /* the wobble samples it, over the whole width */
     for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < FXW_DRAW_MAX; o++) {
         FxwGroup *G = &s_fxw_group[s_fxw_order[o]];
         const FxwProbe *pb = G->probe >= 0 && s_fxw_probe[G->probe].map != TGFX_NULL ? &s_fxw_probe[G->probe] : NULL;
@@ -1068,7 +1063,6 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
     s_fxw_shown = s_fxw_draw_n;
     s_fxw_draw_n = 0;
     s_fxw_cursor = 0;
-    s_scene_copy_n = 0;
     s_fxw_frame++;
     if (g_cfg_fx_water < TURFX_WATER_MIRROR && !g_cfg_fx_water_warp) {
         if (s_fxw_ngroup || s_fxw_nprobe) {          /* the toggles left: everything goes (cold) */

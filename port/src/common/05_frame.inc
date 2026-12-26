@@ -238,6 +238,7 @@ void tgfx_native_end_frame(void)
     s_frame_no++;
     s_native_count = 0;
     s_stage_gun = s_replay_gun = 0;
+    s_scene_copy_op = 0;
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
     /* the second screen: staging and the backend's queue both start the next frame on the top screen */
     g_tgfx_stage_screen = TGFX_SCREEN_TOP;
