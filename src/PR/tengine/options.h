@@ -112,7 +112,7 @@ void COptions__SetAttractDefaults(COptions *pThis) ;
 void COptions__SetDefaults(COptions *pThis) ;
 void COptions__Construct(COptions *pThis) ;
 INT32 COptions__Update(COptions *pThis) ;
-void COptions__Draw(COptions *pThis, Gfx **ppDLP);
+void COptions__Draw(COptions *pThis);
 
 
 
@@ -154,7 +154,7 @@ typedef struct CKeys_t
 
 void CKeys__Construct(CKeys *pThis) ;
 s32 CKeys__Update(CKeys *pThis) ;
-void CKeys__Draw(CKeys *pThis, Gfx **ppDLP);
+void CKeys__Draw(CKeys *pThis);
 
 
 /////////////////////////////////////////////////////////////////////////////

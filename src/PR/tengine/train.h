@@ -40,7 +40,7 @@ typedef struct CTraining_t
 /////////////////////////////////////////////////////////////////////////////
 void CTraining__Construct(CTraining *pThis, s32 id) ;
 void CTraining__Update(CTraining *pThis) ;
-void CTraining__Draw(CTraining *pThis, Gfx **ppDLP) ;
+void CTraining__Draw(CTraining *pThis) ;
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TRAIN

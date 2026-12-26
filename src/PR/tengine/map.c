@@ -22,7 +22,7 @@
 /////////////////////////////////////////////////////////////////////////////
 
 void SetupMapVertices();
-void DoDrawMap(Gfx **ppDLP);
+void DoDrawMap(void);
 
 #define	NOMAP_CLIPX		64
 
@@ -45,11 +45,8 @@ u16	Connections[MAX_MAP_VTXS+MAX_MAP_VTXS] ;
 static TGfxVtxDyn	s_mapNativeV[MAP_NATIVE_MAX_VTX];
 static int			s_mapNativeN;
 
-/* On the port the gspL3DEX emits are gone and the native accumulation is the only consumer. */
-#define	MAP_VTX(ppDLP, pbase, n, v0) ((void)0)
-#define	MAP_LINE(ppDLP, pbase, a, b) \
+#define	MAP_LINE(pbase, a, b) \
 	do { MapNativeVert(&(pbase)[(a)]); MapNativeVert(&(pbase)[(b)]); } while (0)
-#define	MAP_LINE_IDX(ppDLP, pbase, a, b) MAP_LINE(ppDLP, pbase, a, b)
 
 
 #define		REVEAL_DIST			(40*SCALING_FACTOR)
@@ -235,7 +232,7 @@ void CEngineApp__DrawMap(CEngineApp *pThis)
 	if (pThis->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP)
 		RevealMap();
 	
-	DoDrawMap(&pThis->m_pDLP);
+	DoDrawMap();
 }
 
 BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
@@ -373,7 +370,7 @@ static void MapNativeVert(Vtx *v)
 }
 
 /* Stages the lines collected so far under the current matrix. */
-static void MapNativeFlush(Gfx **ppDLP)
+static void MapNativeFlush(void)
 {
 	TGfxMaterial	mat;
 	TGfxDrawState	ds;
@@ -413,7 +410,7 @@ static void MapNativeFlush(Gfx **ppDLP)
 	s_mapNativeN = 0;
 }
 
-void DoDrawMap(Gfx **ppDLP)
+void DoDrawMap(void)
 {
 	CGameRegion			*regions, *pRegion;
 	int					cRegion,
@@ -690,13 +687,12 @@ map_finished_adding_vertices:
 	while (nRemainingVertices > 1)
 	{
 		nLoad = min(VERTEX_CACHE_SIZE, nRemainingVertices);
-		MAP_VTX(ppDLP, &vtxs[cVertex], nLoad, 0);
 
 		// go through the lines until trying to draw out of loaded vertices range
 		while ((Connections[i+1]-cVertex < nLoad) && (i < (cConnection-1)))
 		{
 
-			MAP_LINE_IDX(ppDLP, &vtxs[cVertex], Connections[i]-cVertex, Connections[i+1]-cVertex);
+			MAP_LINE(&vtxs[cVertex], Connections[i]-cVertex, Connections[i+1]-cVertex);
 
  			i += 2 ;
 		}
@@ -730,9 +726,8 @@ map_finished_adding_vertices:
 	vtxs[1].v.cn[3] = opacity ;
 	vtxs[2].v.cn[3] = opacity ;
 
-	MAP_VTX(ppDLP, vtxs, 3, 0);
-	MAP_LINE(ppDLP, vtxs, 0, 1);
-	MAP_LINE(ppDLP, vtxs, 0, 2);
+	MAP_LINE(vtxs, 0, 1);
+	MAP_LINE(vtxs, 0, 2);
 
 
 	// draw animated instances
@@ -795,9 +790,8 @@ map_finished_adding_vertices:
 			vtxs[(cVertex*3)+1].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
 			vtxs[(cVertex*3)+2].v.cn[3] = opacity * GetApp()->m_MapAlpha ;
 
-			MAP_VTX(ppDLP, &vtxs[cVertex*3], 3, 0);
-			MAP_LINE(ppDLP, &vtxs[cVertex*3], 0, 1);
-			MAP_LINE(ppDLP, &vtxs[cVertex*3], 0, 2);
+			MAP_LINE(&vtxs[cVertex*3], 0, 1);
+			MAP_LINE(&vtxs[cVertex*3], 0, 2);
 
 			cVertex++ ;
 			if (cVertex == MAX_VISIBLE_ENEMIES)
@@ -814,7 +808,7 @@ map_finished_adding_vertices:
 	CMtxF__PostMultTranslate(mfNorth, SCREEN_WD/2, 32, 0);
 
 	/* before the matrix changes */
-	MapNativeFlush(ppDLP);
+	MapNativeFlush();
 	CMtxF__ToMtx(mfNorth, mIdent[even_odd]);
 	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mIdent[even_odd]);
 
@@ -847,17 +841,16 @@ map_finished_adding_vertices:
 	vtxs[6].v.cn[3] = opacity ;
 	vtxs[7].v.cn[3] = opacity ;
 
-	MAP_VTX(ppDLP, vtxs, 8, 0);
-	MAP_LINE(ppDLP, vtxs, 0, 1);
-	MAP_LINE(ppDLP, vtxs, 1, 2);
-	MAP_LINE(ppDLP, vtxs, 1, 3);
+	MAP_LINE(vtxs, 0, 1);
+	MAP_LINE(vtxs, 1, 2);
+	MAP_LINE(vtxs, 1, 3);
 
-	MAP_LINE(ppDLP, vtxs, 4, 5);
-	MAP_LINE(ppDLP, vtxs, 5, 6);
-	MAP_LINE(ppDLP, vtxs, 6, 7);
+	MAP_LINE(vtxs, 4, 5);
+	MAP_LINE(vtxs, 5, 6);
+	MAP_LINE(vtxs, 6, 7);
 
 	/* end of the mIdent (compass) scope */
-	MapNativeFlush(ppDLP);
+	MapNativeFlush();
 
 
 	CUnindexedSet__Destruct(&usRegions);

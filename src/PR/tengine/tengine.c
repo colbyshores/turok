@@ -976,7 +976,7 @@ void CEngineApp__DrawLEGALSCREEN(CEngineApp *pThis)
 
 	CScene__Draw(&pThis->m_Scene, &pThis->m_pDLP);
 
-	CLegalScreen__Draw(&pThis->m_pDLP);
+	CLegalScreen__Draw();
 
 #ifdef THREEDS_UPDATER
 	COnScreen__DrawUpdateLine() ;
@@ -1002,7 +1002,7 @@ void CEngineApp__DrawGAMEPAK(CEngineApp *pThis)
 
 	CEngineApp__SetupDraw(pThis) ;
 
-	CGamePak__Draw(&pThis->m_GamePak, &pThis->m_pDLP);
+	CGamePak__Draw(&pThis->m_GamePak);
 
 	CEngineApp__DrawFade(pThis) ;
 }
@@ -1110,7 +1110,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 
 	// draw all menu screens last, over everything else
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
-		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
+		CPause__Draw(&pThis->m_Pause) ;
 
 #ifdef THREEDS_UPDATER
 	COnScreen__DrawUpdateLine() ;
@@ -1210,7 +1210,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		COnScreen__DrawPerfReadout(pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
 	// draw all menu screens last, over everything else
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
-		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
+		CPause__Draw(&pThis->m_Pause) ;
 
 #ifdef THREEDS_UPDATER
 	COnScreen__DrawUpdateLine() ;
@@ -1221,7 +1221,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	{
 		if (!((pThis->m_Training.m_Mode == TRAINING_FADEDOWN) && (pThis->m_Training.m_Alpha == 0.0)))
 		{
-			CTraining__Draw(&pThis->m_Training, &pThis->m_pDLP) ;
+			CTraining__Draw(&pThis->m_Training) ;
 		}
 	}
 
@@ -1300,7 +1300,7 @@ void CEngineApp__DrawCREDITS(CEngineApp *pThis)
 	// prepare to font textures
 	// using billinear interpolation for scaled bitmaps
 
-	CCredits__Draw(&pThis->m_pDLP);
+	CCredits__Draw();
 
 	// draw lens flare for sun
 	COnScreen__Init16BitDraw(100) ;		// not neccessarily alpha
@@ -1308,7 +1308,7 @@ void CEngineApp__DrawCREDITS(CEngineApp *pThis)
 
 
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
-		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
+		CPause__Draw(&pThis->m_Pause) ;
 
 
 	CEngineApp__DrawFade(pThis) ;

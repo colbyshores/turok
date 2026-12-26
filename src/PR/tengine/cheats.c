@@ -530,7 +530,7 @@ INT32 CCheat__Update(CCheat *pThis)
 //------------------------------------------------------------------------
 // Draw cheat screen information
 //------------------------------------------------------------------------
-void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
+void CCheat__Draw(CCheat *pThis)
 {
 	int		i,
 				yStart;
@@ -617,8 +617,8 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 							 0,0,0, 200 * pThis->m_Alpha) ;
 
 	// draw polygon selection bar
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, CHEAT_X+8, CHEAT_Y+CHEATMENU_Y+(pThis->m_RealSelection*CHEATMENU_SPACING),
+	CPause__InitPolygon() ;
+	CPause__DrawBar(CHEAT_X+8, CHEAT_Y+CHEATMENU_Y+(pThis->m_RealSelection*CHEATMENU_SPACING),
 						CHEAT_WIDTH-16, CHEATMENU_SPACING, pThis->m_Alpha) ;
 
 
@@ -743,7 +743,7 @@ INT32 CGInst__Update(CGInst *pThis)
 //------------------------------------------------------------------------
 // Draw gallery instructions screen information
 //------------------------------------------------------------------------
-void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
+void CGInst__Draw(CGInst *pThis)
 {
 	int		i, y ;
 
@@ -779,8 +779,8 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 							 0,0,0, 200 * pThis->m_Alpha) ;
 
 	// draw polygon selection bar
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, GINST_X+8, /*GINST_Y+*/GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING),
+	CPause__InitPolygon() ;
+	CPause__DrawBar(GINST_X+8, /*GINST_Y+*/GINSTMENU_Y+(pThis->m_Selection*GINSTMENU_SPACING),
 						GINST_WIDTH-16, GINSTMENU_SPACING, pThis->m_Alpha) ;
 
 

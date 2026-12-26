@@ -786,7 +786,7 @@ INT32 CPause__Update(CPause *pThis)
 //------------------------------------------------------------------------
 int		polyvertex ;
 
-void CPause__InitPolygon(Gfx **ppDLP)
+void CPause__InitPolygon(void)
 {
 	static Mtx	mPause ;
 	CMtxF	 		mfPause ;
@@ -808,7 +808,7 @@ void CPause__InitPolygon(Gfx **ppDLP)
 }
 
 
-void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
+void CPause__DrawBar(float x, float y, float w, float h, float a)
 {
 	Vtx 			*vtxs ;
 	float			fade ;
@@ -1061,7 +1061,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 }
 
 
-void CPause__Draw(CPause *pThis, Gfx **ppDLP)
+void CPause__Draw(CPause *pThis)
 {
 	int			i,
 					yStart,
@@ -1118,8 +1118,8 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 
 
 			// draw polygon selection bar
-			CPause__InitPolygon(ppDLP) ;
-			CPause__DrawBar(ppDLP, TITLE_X+8, TITLE_Y+TITLEMENU_Y+(pThis->m_RealSelection*TITLEMENU_SPACING),
+			CPause__InitPolygon() ;
+			CPause__DrawBar(TITLE_X+8, TITLE_Y+TITLEMENU_Y+(pThis->m_RealSelection*TITLEMENU_SPACING),
 								TITLE_WIDTH-16, TITLEMENU_SPACING, pThis->m_Alpha) ;
 
 
@@ -1180,8 +1180,8 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 									 0,0,0, 150 * pThis->m_Alpha) ;
 
 			// draw polygon selection bar
-			CPause__InitPolygon(ppDLP) ;
-			CPause__DrawBar(ppDLP, PAUSE_X+8, PAUSE_Y+PAUSEMENU_Y+(pThis->m_RealSelection*PAUSEMENU_SPACING),
+			CPause__InitPolygon() ;
+			CPause__DrawBar(PAUSE_X+8, PAUSE_Y+PAUSEMENU_Y+(pThis->m_RealSelection*PAUSEMENU_SPACING),
 						PAUSE_WIDTH-16, PAUSEMENU_SPACING, pThis->m_Alpha) ;
 
 
@@ -1218,34 +1218,34 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 	}
 	// only draw other screens when this has faded away...
 		if (GetApp()->m_bLoad)
-			CLoad__Draw(&GetApp()->m_Load, ppDLP) ;
+			CLoad__Draw(&GetApp()->m_Load) ;
 
 		if (GetApp()->m_bSave)
-			CSave__Draw(&GetApp()->m_Save, ppDLP) ;
+			CSave__Draw(&GetApp()->m_Save) ;
 
 		if (GetApp()->m_bOptions)
-			COptions__Draw(&GetApp()->m_Options, ppDLP) ;
+			COptions__Draw(&GetApp()->m_Options) ;
 
 		if (GetApp()->m_bKeys)
-			CKeys__Draw(&GetApp()->m_Keys, ppDLP) ;
+			CKeys__Draw(&GetApp()->m_Keys) ;
 
 		if (GetApp()->m_bCheat)
-			CCheat__Draw(&GetApp()->m_Cheat, ppDLP) ;
+			CCheat__Draw(&GetApp()->m_Cheat) ;
 
 		if (GetApp()->m_bCheatCode)
-			CCheatCode__Draw(&GetApp()->m_CheatCode, ppDLP) ;
+			CCheatCode__Draw(&GetApp()->m_CheatCode) ;
 
 		if (GetApp()->m_bGiveCheatCode)
-			CGiveCheatCode__Draw(&GetApp()->m_GiveCheatCode, ppDLP) ;
+			CGiveCheatCode__Draw(&GetApp()->m_GiveCheatCode) ;
 
 		if (GetApp()->m_bGInst)
-			CGInst__Draw(&GetApp()->m_GInst, ppDLP) ;
+			CGInst__Draw(&GetApp()->m_GInst) ;
 
 	if (GetApp()->m_bRequestor)
-		CRequestor__Draw(&GetApp()->m_Requestor, ppDLP) ;
+		CRequestor__Draw(&GetApp()->m_Requestor) ;
 
 	if (GetApp()->m_bMessageBox)
-		CMessageBox__Draw(&GetApp()->m_MessageBox, ppDLP) ;
+		CMessageBox__Draw(&GetApp()->m_MessageBox) ;
 
 
 }

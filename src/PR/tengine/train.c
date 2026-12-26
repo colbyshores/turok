@@ -398,7 +398,7 @@ void CTraining__Update(CTraining *pThis)
 // Draw training screen information
 //------------------------------------------------------------------------
 
-void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
+void CTraining__Draw(CTraining *pThis)
 {
 	char	**ppText ;
 	int		i, y ;

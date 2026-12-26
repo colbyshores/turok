@@ -17,7 +17,7 @@ typedef struct CLegalScreen_t
 
 void CLegalScreen__Contruct(void) ;
 void CLegalScreen__Update(void) ;
-void CLegalScreen__Draw(Gfx **ppDLP) ;
+void CLegalScreen__Draw(void) ;
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -41,7 +41,7 @@ typedef struct CCredits_t
 
 void CCredits__Contruct(void) ;
 void CCredits__Update(void) ;
-void CCredits__Draw(Gfx **ppDLP) ;
+void CCredits__Draw(void) ;
 
 
 

@@ -193,14 +193,14 @@ char *savememory_text[]=
 //------------------------------------------------------------------------
 INT32 CLoad__UpdateMemory(CLoad *pThis) ;
 
-void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP) ;
+void CLoad__DrawMemory(CLoad *pThis) ;
 
 void CLoad__ExtractData(void) ;
 void CSave__PrepareData(void) ;
 
 INT32 CSave__UpdateMemory(CSave *pThis) ;
 
-void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP) ;
+void CSave__DrawMemory(CSave *pThis) ;
 
 
 
@@ -440,7 +440,7 @@ INT32 CLoad__UpdateMemory(CLoad *pThis)
 //------------------------------------------------------------------------
 // Draw load screen information
 //------------------------------------------------------------------------
-void CLoad__Draw(CLoad *pThis, Gfx **ppDLP)
+void CLoad__Draw(CLoad *pThis)
 {
 	// update fade status
 	switch (pThis->m_Mode)
@@ -472,16 +472,16 @@ void CLoad__Draw(CLoad *pThis, Gfx **ppDLP)
 
 	if (pThis->m_LoadType == LOAD_MEMORYCARD)
 	{
-		CLoad__DrawMemory(pThis, ppDLP) ;
+		CLoad__DrawMemory(pThis) ;
 	}
 
 	// draw a message box if needed
 	if (GetApp()->m_bMessageBox)
-		CMessageBox__Draw(&GetApp()->m_MessageBox, ppDLP) ;
+		CMessageBox__Draw(&GetApp()->m_MessageBox) ;
 }
 
 
-void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
+void CLoad__DrawMemory(CLoad *pThis)
 {
 	int	i, y, max ;
 
@@ -509,9 +509,9 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 							 30,30,50, 150 * pThis->m_Alpha) ;
 
 		// highlight left option
-		CPause__InitPolygon(ppDLP) ;
+		CPause__InitPolygon() ;
 		y = (pThis->m_ASelection - pThis->m_FirstVisible) *8 ;
-		CPause__DrawBar(ppDLP, LOAD_NAMEX+2, LOAD_NAMEY+8+y,
+		CPause__DrawBar(LOAD_NAMEX+2, LOAD_NAMEY+8+y,
 							LOAD_NAMEW-4, 8, pThis->m_Alpha) ;
 	}
 	else
@@ -523,9 +523,9 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 							 50,30,30, 150 * pThis->m_Alpha) ;
 
 		// highlight right option
-		CPause__InitPolygon(ppDLP) ;
+		CPause__InitPolygon() ;
 		y = pThis->m_BSelection *18 ;
-		CPause__DrawBar(ppDLP, LOAD_OPTIONSX+2, LOAD_OPTIONSY+8+y,
+		CPause__DrawBar(LOAD_OPTIONSX+2, LOAD_OPTIONSY+8+y,
 							LOAD_OPTIONSW-4, 18, pThis->m_Alpha) ;
 	}
 
@@ -939,7 +939,7 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 //------------------------------------------------------------------------
 // Draw save screen information
 //------------------------------------------------------------------------
-void CSave__Draw(CSave *pThis, Gfx **ppDLP)
+void CSave__Draw(CSave *pThis)
 {
 
 	// update fade status
@@ -969,22 +969,22 @@ void CSave__Draw(CSave *pThis, Gfx **ppDLP)
 	COnScreen__InitBoxDraw() ;
 
 
-		CSave__DrawMemory(pThis, ppDLP) ;
+		CSave__DrawMemory(pThis) ;
 
 	// draw the requestor if needed
 	if (GetApp()->m_bRequestor)
-		CRequestor__Draw(&GetApp()->m_Requestor, ppDLP) ;
+		CRequestor__Draw(&GetApp()->m_Requestor) ;
 
 	// draw a message box if needed
 	if (GetApp()->m_bMessageBox)
-		CMessageBox__Draw(&GetApp()->m_MessageBox, ppDLP) ;
+		CMessageBox__Draw(&GetApp()->m_MessageBox) ;
 }
 
  
 //------------------------------------------------------------------------
 // Draw memory card screen
 //------------------------------------------------------------------------
-void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
+void CSave__DrawMemory(CSave *pThis)
 {	
 	int		i, y ;
 
@@ -1013,9 +1013,9 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 							 30,30,50, 150 * pThis->m_Alpha) ;
 
 		// highlight left option
-		CPause__InitPolygon(ppDLP) ;
+		CPause__InitPolygon() ;
 		y = (pThis->m_ASelection - pThis->m_FirstVisible) *8 ;
-		CPause__DrawBar(ppDLP, SAVE_NAMEX+2, SAVE_NAMEY+8+y,
+		CPause__DrawBar(SAVE_NAMEX+2, SAVE_NAMEY+8+y,
 							SAVE_NAMEW-4, 8, pThis->m_Alpha) ;
 	}
 	else
@@ -1027,9 +1027,9 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 							 50,30,30, 150 * pThis->m_Alpha) ;
 
 		// highlight right option
-		CPause__InitPolygon(ppDLP) ;
+		CPause__InitPolygon() ;
 		y = pThis->m_BSelection *18 ;
-		CPause__DrawBar(ppDLP, SAVE_OPTIONSX+2, SAVE_OPTIONSY+8+y,
+		CPause__DrawBar(SAVE_OPTIONSX+2, SAVE_OPTIONSY+8+y,
 							SAVE_OPTIONSW-4, 18, pThis->m_Alpha) ;
 	}
 
@@ -1178,7 +1178,7 @@ INT32 CRequestor__Update(CRequestor *pThis)
 //------------------------------------------------------------------------
 // Draw requestor information
 //------------------------------------------------------------------------
-void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
+void CRequestor__Draw(CRequestor *pThis)
 {
 	int		i ;
 
@@ -1223,8 +1223,8 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 
 
 	// draw current selection box
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, REQUESTOR_X+32, REQUESTORMENU_Y+6+(pThis->m_Selection*REQUESTORMENU_SPACING),
+	CPause__InitPolygon() ;
+	CPause__DrawBar(REQUESTOR_X+32, REQUESTORMENU_Y+6+(pThis->m_Selection*REQUESTORMENU_SPACING),
 						REQUESTOR_WIDTH-64, 18, pThis->m_Alpha) ;
 
 	// prepare to draw textures
@@ -1309,7 +1309,7 @@ INT32 CMessageBox__Update(CMessageBox *pThis)
 //------------------------------------------------------------------------
 // Draw messagebox information
 //------------------------------------------------------------------------
-void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP)
+void CMessageBox__Draw(CMessageBox *pThis)
 {
 	// update fade status
 	switch (pThis->m_Mode)
@@ -1352,8 +1352,8 @@ void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP)
 
 
 	// draw current selection box
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, MESSAGEBOX_X+32, MESSAGEBOXMENU_Y,
+	CPause__InitPolygon() ;
+	CPause__DrawBar(MESSAGEBOX_X+32, MESSAGEBOXMENU_Y,
 						MESSAGEBOX_WIDTH-64, 18, pThis->m_Alpha) ;
 
 
@@ -1892,7 +1892,7 @@ t_cheatcode	cheatcodes[] =
 
 
 void CCheatCode__ClearData(void) ;
-void CCheatCode__DrawString(Gfx **ppDLP, int y, int opacity) ;
+void CCheatCode__DrawString(int y, int opacity) ;
 void CCheatCode__ConvertStringToData(void) ;
 
 /*****************************************************************************
@@ -2152,7 +2152,7 @@ INT32 CCheatCode__Update(CCheatCode *pThis)
 //------------------------------------------------------------------------
 // Draw screen information
 //------------------------------------------------------------------------
-void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
+void CCheatCode__Draw(CCheatCode *pThis)
 {
 	int		i, y ;
 	int		x, w ;
@@ -2210,8 +2210,8 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 		w = CHEATCODE_WIDTH-32 ;
 	}
 
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, x, y,
+	CPause__InitPolygon() ;
+	CPause__DrawBar(x, y,
 						w, 18, pThis->m_Alpha) ;
 
 
@@ -2228,7 +2228,7 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 
 
 	// write the current password
-	CCheatCode__DrawString(ppDLP, 30+20, (int)(255 * pThis->m_Alpha)) ;
+	CCheatCode__DrawString(30+20, (int)(255 * pThis->m_Alpha)) ;
 
 	// draw each option
 	COnScreen__InitFontDraw() ;
@@ -2245,7 +2245,7 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 
 	// draw a message box if needed
 	if (GetApp()->m_bMessageBox)
-		CMessageBox__Draw(&GetApp()->m_MessageBox, ppDLP) ;
+		CMessageBox__Draw(&GetApp()->m_MessageBox) ;
 }
 
 
@@ -2313,7 +2313,7 @@ INT32 CGiveCheatCode__Update(CGiveCheatCode *pThis)
 //------------------------------------------------------------------------
 // Draw screen information
 //------------------------------------------------------------------------
-void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
+void CGiveCheatCode__Draw(CGiveCheatCode *pThis)
 {
 	int		*code ;
 	int		count ;
@@ -2353,8 +2353,8 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 							 0,0,0, 180 * pThis->m_Alpha) ;
 
 
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, (320/2)-64, GIVECHEATCODE_MENUY,
+	CPause__InitPolygon() ;
+	CPause__DrawBar((320/2)-64, GIVECHEATCODE_MENUY,
 						128, 18, pThis->m_Alpha) ;
 
 
@@ -2437,7 +2437,7 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 //-----------------------------------------------------------------------------------------------------
 // draw a line of the password
 //-----------------------------------------------------------------------------------------------------
-void CCheatCode__DrawLine(Gfx **ppDLP, int y, int opacity, int chars, int offset)
+void CCheatCode__DrawLine(int y, int opacity, int chars, int offset)
 {
 	int	x, i ;
 	char	string[2] ;
@@ -2472,7 +2472,7 @@ void CCheatCode__DrawLine(Gfx **ppDLP, int y, int opacity, int chars, int offset
 //-----------------------------------------------------------------------------------------------------
 // draw current cheatcode, character at a time
 //-----------------------------------------------------------------------------------------------------
-void CCheatCode__DrawString(Gfx **ppDLP, int y, int opacity)
+void CCheatCode__DrawString(int y, int opacity)
 {
 	int	count ;
 	int	offset = 0;
@@ -2484,7 +2484,7 @@ void CCheatCode__DrawString(Gfx **ppDLP, int y, int opacity)
 	COnScreen__PrepareLargeFont();
 	// single line
 	if (cheatcode_nibbles < MAX_CHEATCODE_LINE)
-		CCheatCode__DrawLine(ppDLP, y, opacity, cheatcode_nibbles, 0) ;
+		CCheatCode__DrawLine(y, opacity, cheatcode_nibbles, 0) ;
 
 	// multi line
 	else
@@ -2492,12 +2492,12 @@ void CCheatCode__DrawString(Gfx **ppDLP, int y, int opacity)
 		count = cheatcode_nibbles ;
 		while (count >MAX_CHEATCODE_LINE)
 		{
-			CCheatCode__DrawLine(ppDLP, y, opacity, MAX_CHEATCODE_LINE, offset) ;
+			CCheatCode__DrawLine(y, opacity, MAX_CHEATCODE_LINE, offset) ;
 			y += 16 ;
 			offset += MAX_CHEATCODE_LINE ;
 			count -= MAX_CHEATCODE_LINE ;
 		}
-		CCheatCode__DrawLine(ppDLP, y, opacity, count, offset) ;
+		CCheatCode__DrawLine(y, opacity, count, offset) ;
 	}
 }
 
@@ -2683,7 +2683,7 @@ INT32 CGamePak__Update(CGamePak *pThis)
 // Draw gamepak screen information
 //------------------------------------------------------------------------
 
-void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
+void CGamePak__Draw(CGamePak *pThis)
 {
 	int		/*e,*/ i, y ;
 	float		intensity ;

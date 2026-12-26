@@ -95,12 +95,12 @@ void CLegalScreen__Update(void)
 *
 *	Description:	Draw the legal screen
 *
-*	Inputs:			GFX	**ppDLP
+*	Inputs:			none
 *	Outputs:			none
 *
 *****************************************************************************/
 #define	YOFF		9
-void CLegalScreen__Draw(Gfx **ppDLP)
+void CLegalScreen__Draw(void)
 {
 	int	y ;
 
@@ -802,11 +802,11 @@ void CCredits__Update(void)
 *
 *	Description:	Draw the credits
 *
-*	Inputs:			GFX	**ppDLP
+*	Inputs:			none
 *	Outputs:			none
 *
 *****************************************************************************/
-void CCredits__Draw(Gfx **ppDLP)
+void CCredits__Draw(void)
 {
 	int	y ;
 	float	opacity ;

@@ -143,7 +143,7 @@ static void options_bind_line(char *line, const char *label, const char *value)
 	strcat(line, turokText(value, 1)) ;
 }
 static INT32 options_fx_update(COptions *pThis) ;
-static void  options_fx_draw(COptions *pThis, Gfx **ppDLP) ;
+static void  options_fx_draw(COptions *pThis) ;
 static void  options_fx_open(void) ;
 static int   options_fx_active(void) ;
 static int	s_StepLatch = 0;	// LEFT/RIGHT step latch: one step per press. FILE-SCOPE on purpose —
@@ -215,7 +215,7 @@ static int display_row_next(int row, int dir)	/* the next row shown, dir +1 down
 	return row;
 }
 static INT32 options_display_update(COptions *pThis) ;
-static void  options_display_draw(COptions *pThis, Gfx **ppDLP) ;
+static void  options_display_draw(COptions *pThis) ;
 
 #ifdef PLATFORM_3DS
 /* 3DS swap-sticks row: the String is reassigned each Draw to show which stick is the analog MOVE stick
@@ -286,7 +286,7 @@ static int	s_UpdSel    = 0;
 #define UPD_ROW_SP				(16)
 #define UPD_MENU_Y				(UPD_Y + 12)
 static INT32 options_updates_update(COptions *pThis) ;
-static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
+static void  options_updates_draw(COptions *pThis) ;
 #endif	/* THREEDS_UPDATER */
 #endif	/* PLATFORM_3DS */
 
@@ -336,10 +336,10 @@ static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
 #define PADBTM_RX1			(306)
 static char	text_btm_cancel[] = {"cancel"};
 static char	text_btm_clear[]  = {"clear"};
-static void  options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP) ;
+static void  options_pad_draw_bottom(COptions *pThis) ;
 #endif
 static INT32 options_pad_update(COptions *pThis) ;
-static void  options_pad_draw(COptions *pThis, Gfx **ppDLP) ;
+static void  options_pad_draw(COptions *pThis) ;
 
 #if !defined(PLATFORM_3DS)
 #include "turok_binds.h"
@@ -359,7 +359,7 @@ static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
 #define CONTROLS_ROW_SP			(13)
 #define CONTROLS_MENU_Y			(CONTROLS_Y + 12)
 static INT32 options_controls_update(COptions *pThis) ;
-static void  options_controls_draw(COptions *pThis, Gfx **ppDLP) ;
+static void  options_controls_draw(COptions *pThis) ;
 
 /* ---- resolution and full screen (PC) ----
  * The settings themselves are g_cfg_win_w, g_cfg_win_h and g_cfg_fullscreen; here is only the row's position
@@ -852,7 +852,7 @@ static INT32 options_controls_update(COptions *pThis)
 	return -1 ;
 }
 
-static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
+static void options_controls_draw(COptions *pThis)
 {
 	int		i, y ;
 	char	line[48], bindname[24] ;
@@ -867,8 +867,8 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 
 	// selection bar
 	y = CONTROLS_MENU_Y + s_ControlsSel * CONTROLS_ROW_SP ;
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, CONTROLS_X+8, y-1, CONTROLS_WIDTH-16, CONTROLS_ROW_SP, pThis->m_Alpha) ;
+	CPause__InitPolygon() ;
+	CPause__DrawBar(CONTROLS_X+8, y-1, CONTROLS_WIDTH-16, CONTROLS_ROW_SP, pThis->m_Alpha) ;
 
 	// rows (LARGE_FONT is lowercase letters + digits + space; no ':' / '-')
 	COnScreen__InitFontDraw() ;
@@ -971,7 +971,7 @@ static INT32 options_display_update(COptions *pThis)
 	return -1 ;
 }
 
-static void options_display_draw(COptions *pThis, Gfx **ppDLP)
+static void options_display_draw(COptions *pThis)
 {
 	int   i, y ;
 	char *line ;
@@ -986,8 +986,8 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 
 	// selection bar
 	y = DISPLAY_MENU_Y + display_rows_above(s_DisplaySel) * DISPLAY_ROW_SP ;
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, DISPLAY_X+8, y-1, DISPLAY_WIDTH-16, DISPLAY_ROW_SP, pThis->m_Alpha) ;
+	CPause__InitPolygon() ;
+	CPause__DrawBar(DISPLAY_X+8, y-1, DISPLAY_WIDTH-16, DISPLAY_ROW_SP, pThis->m_Alpha) ;
 
 	// rows (LARGE_FONT: plain words + digits, no ':' / '-' / '.')
 	COnScreen__InitFontDraw() ;
@@ -1085,7 +1085,7 @@ static INT32 options_updates_update(COptions *pThis)
 	return -1 ;
 }
 
-static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
+static void options_updates_draw(COptions *pThis)
 {
 	static char	s_row[40], s_info0[40], s_info1[48] ;
 	int			i, y ;
@@ -1103,8 +1103,8 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
 	y = UPD_MENU_Y + s_UpdSel * UPD_ROW_SP ;
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, UPD_X+8, y-1, UPD_WIDTH-16, UPD_ROW_SP, pThis->m_Alpha) ;
+	CPause__InitPolygon() ;
+	CPause__DrawBar(UPD_X+8, y-1, UPD_WIDTH-16, UPD_ROW_SP, pThis->m_Alpha) ;
 
 	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
@@ -1271,7 +1271,7 @@ static INT32 options_fx_update(COptions *pThis)
 	return -1 ;
 }
 
-static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
+static void options_fx_draw(COptions *pThis)
 {
 	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
 	static char *sunl_lbl[TURFX_SUNLIGHT_MAX + 1] = { text_fx_sunl_off, text_fx_sunl_1, text_fx_sunl_2, text_fx_sunl_3 } ;
@@ -1288,8 +1288,8 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	COnScreen__DrawHilightBox(FX_X, FX_Y, FX_X+FX_WIDTH, FX_Y+FX_HEIGHT,
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 	y = FX_MENU_Y + s_FxSel * FX_ROW_SP ;
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, FX_X+8, y-1, FX_WIDTH-16, FX_ROW_SP, pThis->m_Alpha) ;
+	CPause__InitPolygon() ;
+	CPause__DrawBar(FX_X+8, y-1, FX_WIDTH-16, FX_ROW_SP, pThis->m_Alpha) ;
 	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
 	y = FX_MENU_Y ;
@@ -1411,7 +1411,7 @@ static INT32 options_pad_update(COptions *pThis)
 	return -1 ;
 }
 
-static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
+static void options_pad_draw(COptions *pThis)
 {
 	int		i, y ;
 	char	line[48] ;
@@ -1426,8 +1426,8 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 
 	// selection bar
 	y = PAD_MENU_Y + s_PadSel * PAD_ROW_SP ;
-	CPause__InitPolygon(ppDLP) ;
-	CPause__DrawBar(ppDLP, PAD_X+8, y-1, PAD_WIDTH-16, PAD_ROW_SP, pThis->m_Alpha) ;
+	CPause__InitPolygon() ;
+	CPause__DrawBar(PAD_X+8, y-1, PAD_WIDTH-16, PAD_ROW_SP, pThis->m_Alpha) ;
 
 	// rows (LARGE_FONT is lowercase letters + digits + space; no ':' / '-')
 	COnScreen__InitFontDraw() ;
@@ -1476,7 +1476,7 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 	/* 3DS: while a capture is armed, draw the two touch buttons (cancel / clear) on the BOTTOM screen. The
 	 * bottom backlight is lit for the capture window by gfx_3ds.c; here we just emit the marked draws. */
 	if (g_padbind_capture_action >= 0)
-		options_pad_draw_bottom(pThis, ppDLP) ;
+		options_pad_draw_bottom(pThis) ;
 #endif
 }
 
@@ -1485,7 +1485,7 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
  * the backend replays them into the bottom target, not the top screen. Content is in N64 320x240 coords, which the
  * bottom panel shows 1:1. LEFT half = cancel, RIGHT half = clear — matched to the touch hit-test in input_3ds.c
  * (touch.px < 160 = cancel). Reuses Turok's box + font drawing. */
-static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
+static void options_pad_draw_bottom(COptions *pThis)
 {
 	int a = (int)(255 * pThis->m_Alpha) ;
 
@@ -1510,7 +1510,7 @@ static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 //------------------------------------------------------------------------
 // Draw options screen information
 //------------------------------------------------------------------------
-void COptions__Draw(COptions *pThis, Gfx **ppDLP)
+void COptions__Draw(COptions *pThis)
 {
 	int		i, y ;
 	int		slidex, slidey ;
@@ -1540,15 +1540,15 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			break ;
 	}
 
-	if (options_fx_active()) { options_fx_draw(pThis, ppDLP) ; return ; }
+	if (options_fx_active()) { options_fx_draw(pThis) ; return ; }
 #if !defined(PLATFORM_3DS)
-	if (s_ControlsActive) { options_controls_draw(pThis, ppDLP) ; return ; }
+	if (s_ControlsActive) { options_controls_draw(pThis) ; return ; }
 #endif
 #ifdef THREEDS_UPDATER
-	if (s_UpdActive) { options_updates_draw(pThis, ppDLP) ; return ; }
+	if (s_UpdActive) { options_updates_draw(pThis) ; return ; }
 #endif
-	if (s_DisplayActive) { options_display_draw(pThis, ppDLP) ; return ; }
-	if (s_PadActive) { options_pad_draw(pThis, ppDLP) ; return ; }
+	if (s_DisplayActive) { options_display_draw(pThis) ; return ; }
+	if (s_PadActive) { options_pad_draw(pThis) ; return ; }
 
 	{
 		if (pThis->m_Alpha)
@@ -1567,8 +1567,8 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			i = 0;
 			while (i!=pThis->m_Selection)
 				y += options[i++].Spacing ;
-			CPause__InitPolygon(ppDLP) ;
-			CPause__DrawBar(ppDLP, OPTIONS_X+8, y-1,
+			CPause__InitPolygon() ;
+			CPause__DrawBar(OPTIONS_X+8, y-1,
 						OPTIONS_WIDTH-16, OPTIONSMENU_SPACING, pThis->m_Alpha) ;
 
 
@@ -1853,7 +1853,7 @@ t_LevelKey	Level8Keys[] =
 } ;
 
 
-void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
+void DrawLevelKeys(CKeys *pThis, t_LevelKey *Array, int y)
 {
 	float		x ;
 	int		i ;
@@ -1883,7 +1883,7 @@ void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
 }
 
 
-void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
+void CKeys__Draw(CKeys *pThis)
 {
 	int		i, y ;
 	char		buffer[8] ;
@@ -1925,20 +1925,20 @@ void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
 
 		// draw polygon selection bar
 		y = KEYSMENU_Y ;
-		CPause__InitPolygon(ppDLP) ;
-		CPause__DrawBar(ppDLP, KEYS_X+8, y-1,
+		CPause__InitPolygon() ;
+		CPause__DrawBar(KEYS_X+8, y-1,
 					KEYS_WIDTH-16, 18, pThis->m_Alpha) ;
 
 
 		// draw icons
-		DrawLevelKeys(pThis, ppDLP, Level1Keys, KEYS_Y+24+(20*0)) ;
-		DrawLevelKeys(pThis, ppDLP, Level2Keys, KEYS_Y+24+(20*1)) ;
-		DrawLevelKeys(pThis, ppDLP, Level3Keys, KEYS_Y+24+(20*2)) ;
-		DrawLevelKeys(pThis, ppDLP, Level4Keys, KEYS_Y+24+(20*3)) ;
-		DrawLevelKeys(pThis, ppDLP, Level5Keys, KEYS_Y+24+(20*4)) ;
-		DrawLevelKeys(pThis, ppDLP, Level6Keys, KEYS_Y+24+(20*5)) ;
-		DrawLevelKeys(pThis, ppDLP, Level7Keys, KEYS_Y+24+(20*6)) ;
-		DrawLevelKeys(pThis, ppDLP, Level8Keys, KEYS_Y+24+(20*7)) ;
+		DrawLevelKeys(pThis, Level1Keys, KEYS_Y+24+(20*0)) ;
+		DrawLevelKeys(pThis, Level2Keys, KEYS_Y+24+(20*1)) ;
+		DrawLevelKeys(pThis, Level3Keys, KEYS_Y+24+(20*2)) ;
+		DrawLevelKeys(pThis, Level4Keys, KEYS_Y+24+(20*3)) ;
+		DrawLevelKeys(pThis, Level5Keys, KEYS_Y+24+(20*4)) ;
+		DrawLevelKeys(pThis, Level6Keys, KEYS_Y+24+(20*5)) ;
+		DrawLevelKeys(pThis, Level7Keys, KEYS_Y+24+(20*6)) ;
+		DrawLevelKeys(pThis, Level8Keys, KEYS_Y+24+(20*7)) ;
 		
 		//-----------------------------------------------
 		// draw text

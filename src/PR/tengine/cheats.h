@@ -150,11 +150,11 @@ typedef struct CGInst_t
 
 void CCheat__Construct(CCheat *pThis) ;
 INT32 CCheat__Update(CCheat *pThis) ;
-void CCheat__Draw(CCheat *pThis, Gfx **ppDLP) ;
+void CCheat__Draw(CCheat *pThis) ;
 
 void CGInst__Construct(CGInst *pThis) ;
 INT32 CGInst__Update(CGInst *pThis) ;
-void CGInst__Draw(CGInst *pThis, Gfx **ppDLP) ;
+void CGInst__Draw(CGInst *pThis) ;
 
 
 
