@@ -780,10 +780,10 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
         if (vpw <= 0 || vph <= 0) { vpx = vpy = vpw = vph = 0; }   /* un-fed mask ⇒ the old default */
         int queued;
         if (me->exp || streamed) {
-            queued = gfx_citro3d_native_queue_retained(me->exp ? me->exp_first : me->str_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+            queued = gfx_citro3d_native_queue_retained(me->exp ? me->exp_first : me->str_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD,
                                                        vpx, vpy, vpw, vph, sc, mi);
         } else {
-            queued = gfx_citro3d_native_queue(exp, TGFX3DS_VF_MESH, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+            queued = gfx_citro3d_native_queue(exp, TGFX3DS_VF_MESH, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD,
                                               vpx, vpy, vpw, vph, sc, mi);
             if (queued) { ((C3dMesh *) me)->str_gen = s_str_gen; ((C3dMesh *) me)->str_first = gfx_citro3d_native_last_first(); }
         }

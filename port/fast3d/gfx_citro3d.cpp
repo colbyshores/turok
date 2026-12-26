@@ -234,13 +234,10 @@ static int sCmdCount = 0;
 enum { NATF_WORLD         = 0x4,    // TGFX3DS_NATF_WORLD: a real draw — its material is `matIdx` (3DS-3c)
        NATF_2D            = 0x40,   // TGFX3DS_NATF_2D: screen-space 2-D draw — replay under the MONO transform (3DS-7c)
        NATF_SHOT          = 0x80 }; // TGFX3DS_NATF_SHOT: it left the weapon in hand (shotSqueeze)
-// `tex` is the C3D_Tex behind the HAL handle (opaque here: only tgfx_c3d.c dereferences it), `us`/`vs`
-// are the padded-dimension uv scale the vertex stage applies. Non-textured cmds leave tex NULL.
-// ★ `matIdx` (3DS-3c) is opaque too: 1+index into tgfx_c3d.c's per-frame retained-material array, 0 = a
+// `matIdx` is opaque here: 1+index into tgfx_c3d.c's per-frame retained-material array, 0 = a
 // probe. The backend never interprets it — it hands it straight back at replay time — so the plan type
 // (C3dMatPlan) stays private to the file that owns it, and the queued cmd stays a POD a memset describes.
-typedef struct { float mp[16]; uint32_t color; uint32_t flags; const void *tex; float us, vs;
-                 int matIdx; } NatDraw;
+typedef struct { float mp[16]; uint32_t color; uint32_t flags; int matIdx; } NatDraw;
 /* The queue grows to fit the frame's staged draws (doubling from 256): a fixed 256 cap
  * silently dropped every native draw past it in dense frames (the key-intro cinematic
  * stages ~380 — its tail draws, including the temple overlays, never executed and the
@@ -503,7 +500,7 @@ extern "C" uint32_t gfx_citro3d_lin_first(const void *p) {   // 0xFFFFFFFF if no
 // v == NULL: the VF_MESH span is already resident in the linear heap at vertex index `retFirst`
 // (see gfx_citro3d_lin_first); nothing is copied.
 static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int nverts, const float *mp,
-                             uint32_t color, uint32_t flags, const void *tex, float us, float vs,
+                             uint32_t color, uint32_t flags,
                              int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx) {
     DrawCmd *c; NatDraw *nd;
     if (!mp || nverts <= 0) return 0;
@@ -526,7 +523,7 @@ static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int 
     }
     nd = &sNatDraws[sNatDrawCount];
     memcpy(nd->mp, mp, 16 * sizeof(float));
-    nd->color = color; nd->flags = flags; nd->tex = tex; nd->us = us; nd->vs = vs;
+    nd->color = color; nd->flags = flags;
     nd->matIdx = matIdx;
     c = &sCmds[sCmdCount++];
     memset(c, 0, sizeof(*c));               // clearDepth/bottom start false
@@ -550,15 +547,15 @@ static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int 
     return 1;
 }
 extern "C" int gfx_citro3d_native_queue(const void *v, int vf, int nverts, const float *mp,
-                                      uint32_t color, uint32_t flags, const void *tex, float us, float vs,
+                                      uint32_t color, uint32_t flags,
                                       int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx) {
     if (!v || (vf != VF_MESH && vf != VF_DYN)) return 0;
-    return native_queue_impl(v, (unsigned)vf, 0, nverts, mp, color, flags, tex, us, vs, vpX, vpY, vpW, vpH, sc, matIdx);
+    return native_queue_impl(v, (unsigned)vf, 0, nverts, mp, color, flags, vpX, vpY, vpW, vpH, sc, matIdx);
 }
 extern "C" int gfx_citro3d_native_queue_retained(uint32_t first, int nverts, const float *mp,
-                                      uint32_t color, uint32_t flags, const void *tex, float us, float vs,
+                                      uint32_t color, uint32_t flags,
                                       int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx) {
-    return native_queue_impl(NULL, VF_MESH, first, nverts, mp, color, flags, tex, us, vs, vpX, vpY, vpW, vpH, sc, matIdx);
+    return native_queue_impl(NULL, VF_MESH, first, nverts, mp, color, flags, vpX, vpY, vpW, vpH, sc, matIdx);
 }
 
 extern "C" uint32_t gfx_citro3d_native_last_first(void) { return sCmdCount ? sCmds[sCmdCount - 1].vboOffset : 0; }
