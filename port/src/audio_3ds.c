@@ -346,9 +346,9 @@ static void audioThreadMain(void *arg)
                     turokVoiceTakeWindow(&w);
                     f = w.frames ? w.frames : 1;
                     if (!sRepReady[2]) {
-                        snprintf(sRep[2], sizeof sRep[2], "[audio] voices frames=%u voices=%u/%u ch=%u/%u steals=%u dropped=%u full=%u aux=%u/%u commit=%u/%uus auxrender=%uus",
+                        snprintf(sRep[2], sizeof sRep[2], "[audio] voices frames=%u voices=%u/%u ch=%u/%u soft=%u full=%u aux=%u/%u commit=%u/%uus auxrender=%uus",
                                  w.frames, w.voicesSum / f, w.voicesPeak, w.channelsSum / f, w.channelsPeak,
-                                 w.steals, w.dropped, w.full, w.auxSum / f, w.auxPeak,
+                                 w.soft, w.full, w.auxSum / f, w.auxPeak,
                                  w.commitUs / f, w.commitMaxUs, w.auxRenderUs / f);
                         __sync_synchronize(); sRepReady[2] = 1;
                     }
