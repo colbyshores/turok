@@ -13,9 +13,9 @@ iDDQD pack, which you download yourself to build from source (see [HD textures](
 
 | PC renderer, warp 2000 | PC renderer, warp 6000 (boss arena) |
 |---|---|
-| ![warp 2000](docs/gbi-free/golden/w2000.png) | ![boss arena](docs/gbi-free/golden/w6000.png) |
+| ![warp 2000](docs/screenshots/original-2000.png) | ![boss arena](docs/screenshots/original-6000.png) |
 
-(Headless 640x480 captures from the PC build with the original textures and no effects; these are the parity goldens in `docs/gbi-free/golden/`.)
+(Headless 640x480 captures from the PC build with the original textures and no effects.)
 
 The original look above, 2.4.0 with everything on below, from the same spots:
 
@@ -395,6 +395,8 @@ written there. A missing key takes the default below.
 | `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
 | `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
 | `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
+| `model_lod_close`, `model_lod_mid` | `0.0500` | `0.4500`, `0.1500` | share of the view's height | How tall a model must stand on the screen to be drawn with the full or the middle version of its new model; smaller ones use the original. Not in the menu. |
+| `model_lod_max` | `32` | `3` | 0 to 32 | How many new models may be drawn at their full version at once. Not in the menu. |
 | `language` | `0` | `0` | 0 english, 1 french, 2 spanish, 3 italian, 4 german | The language of the text (options > display). German is also the game as sold in Germany: every human but Turok is a robot, no blood, other cries. Text and blood change at once, robots and sounds from the next level load. The robots are always the original ones, also with `new_models 1`. They need `german.pak`; without it German is text only. |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
@@ -587,9 +589,8 @@ Seams in [`port/include/turok_fx.h`](port/include/turok_fx.h); one file each in 
   loops, no misaligned access; gates read the compiled code for all of it.
 - **Game time follows the clock.** Under load the game drops frames instead of slowing down.
 
-Repositories: `colbyshores/turok` (public: `master`; `legacy-port`, the former Fast3D-based port) and the
-private development mirror `colbyshores/turok-3ds` (`hw-soak`, the hardware test harness, is never merged into
-`master`). Engineering findings: [`docs/gbi-free/FINDINGS_INDEX.md`](docs/gbi-free/FINDINGS_INDEX.md).
+The former port, which drew the N64 display lists through Fast3D, is the tag `archive/legacy-port`. The branch
+`hw-soak` is the hardware test harness and is never merged into `master`.
 
 ## Testing
 
@@ -608,7 +609,7 @@ markers, and the `tools/test_*` fixtures.
 
 | Gate | Protects |
 |---|---|
-| `golden` | every reference scene's PNG is byte-identical (`tools/golden_capture.sh`; goldens in `docs/gbi-free/golden/`) |
+| `golden` | every reference scene's PNG is byte-identical (`tools/golden_capture.sh`) |
 | `dettick` | the game is deterministic and unchanged: the per-tick state hash stream and frames at levels 0/2000/6000 (`tools/dettick_ab.sh A B`) |
 | `selftest` | the renderer's cull/stage self-tests |
 | `deathtest` | every death ends in the next life or game over; death cinematics play once |
@@ -616,8 +617,7 @@ markers, and the `tools/test_*` fixtures.
 | `heatcap` | the heat warp keeps alpha, changes few pixels, no smear or seam |
 | `fcast` | no float-to-int conversion overflows |
 
-`--full` needs a GPU render node or Mesa's software EGL, and `src/PR/cartdata.dat` (the leaked tree's
-development asset blob; the golden script checks for it even though the ROM is what is loaded). It takes a while.
+`--full` needs a GPU render node or Mesa's software EGL. It takes a while.
 
 `tools/dettick_ab.sh A B` alone answers "did my change alter the game?": exit 0 means the state hash stream and
 the captured frames are identical. Run it with `A == B` first to show the mode is deterministic on your machine.

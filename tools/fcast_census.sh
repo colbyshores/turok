@@ -50,7 +50,7 @@ map|400|TUROK_WARP=0 TUROK_FAKEINPUT=8
 printf '%s' "$SCENES" | while IFS='|' read -r name frames envs; do
 	[ -n "$name" ] || continue
 	# shellcheck disable=SC2086
-	env -u DISPLAY UBSAN_OPTIONS=print_stacktrace=0 TUROK_CFG="$ROOT/docs/gbi-free/golden/capture.cfg" \
+	env -u DISPLAY UBSAN_OPTIONS=print_stacktrace=0 TUROK_CFG="$ROOT/tools/golden.cfg" \
 		TUROK_CARTDATA="$ROOT/src/PR/cartdata.dat" TUROK_ROM="$ROOT/baserom.us.v12.z64" \
 		TUROK_PAK="$OUT/$name.pak" TUROK_WIN_W=640 TUROK_WIN_H=480 TUROK_FPS=0 TUROK_TICK_FPS=0 \
 		TUROK_TICK_DIV=4,0.125 TUROK_MAX_FRAMES="$frames" $envs timeout 300 "$BIN" > "$OUT/$name.log" 2>&1

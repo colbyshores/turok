@@ -1,10 +1,9 @@
 # Turok animated HOME Menu banner
 
 The 3D banner the HOME Menu plays when Turok is selected: the intro's zoom to the logo (0:35–0:38 of
-the reference video), built from the engine's own geometry. The plan and its research are in
-`HANDOFF.md`; this file describes what was built.
+the reference video), built from the engine's own geometry. It ships in the CIA since 2.2.0.
 
-**Status (2026-12-15): Pass 1 built, waiting for one hardware check.** Two test titles:
+Two test titles, for trying a change without touching the installed game:
 
 | Title (HOME name) | UniqueId | What it is |
 |---|---|---|
