@@ -1,13 +1,12 @@
-// Options.Cpp
+// options.c: the options screen; its menus are in menu_*.c.
 
 #include "cppu64.h"
 #include "tengine.h"
 #include "options.h"
+#include "menu.h"
 #include "tmove.h"
 #include "audio.h"
-#include "turok_perf.h"
-#include "turok_hdtex.h"
-#include "turok_models.h"
+#include "turok_config.h"
 #include "gfx16bit.h"
 #include "turok_german.h"
 #include "turok_language.h"
@@ -51,7 +50,6 @@
 #endif
 
 
-
 #define	OPTIONS_BAR_WIDTH				128
 
 
@@ -81,140 +79,17 @@ static char	text_opacity[] = {"opacity"};
 static char	text_looksens[] = {"look sensitivity"};
 static char	text_movesens[] = {"move sensitivity"};
 static char	text_exit[] = {"exit"};
-
-
-
-static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
-static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
-static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (PC default; the 3DS default is on)
-static char	text_hdtex_on[]   = {"hd textures"};		// hdtex 1: the HD pack over the n64 set (port/src/common/08_hdtex.inc)
-static char	text_hdtex_off[]  = {"n64 textures"};		// hdtex 0 (default): the cart's own textures, baked (n64_textures.pak)
-static char	text_hdtex_raw[]  = {"n64 textures raw"};	// the n64 set without the baked pack: the runtime decode
-/* The texture row's label (what is actually drawn) and its action. Without hd_textures.pak the row
- * names the n64 set it shows and does nothing. */
-static char *options_hdtex_label(void)
-{
-	return (turokHdInstalled() && turokHdEnabled()) ? text_hdtex_on
-	     : turokN64PackInstalled() ? text_hdtex_off : text_hdtex_raw;
-}
-static void options_hdtex_toggle(void)
-{
-	if (turokHdInstalled())
-		turokHdSetEnabled(!turokHdEnabled());
-}
-static char	text_models_old[] = {"original models"};	// new_models 0 (default), or no pack
-static char	text_models_new[] = {"new models"};		// new_models 1: the model pack's (port/include/turok_models.h)
-/* As the texture row: without new_models.pak it names the original set and does nothing. */
-static char *options_models_label(void)
-{
-	return turokModelsEnabled() ? text_models_new : text_models_old;
-}
-static void options_models_toggle(void)
-{
-	if (turokModelsInstalled())
-		turokModelsSetEnabled(!turokModelsEnabled());
-}
-static char	text_language[] = {"language english"};	// each language says its own (port/include/turok_language.h); german is the German version
-static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics effects), defined below */
-/* The frame readout (turok.cfg perf_readout, port/include/turok_perfstats.h): off, the corner readout, or the
- * readout plus a line every 5 s to perf.log. The row cycles through the three. */
-static char	text_perf_off[] = {"frame stats off"};
-static char	text_perf_on[]  = {"frame stats on"};
-static char	text_perf_log[] = {"frame stats log"};
-static char *options_perf_label(void)
-{
-	return g_cfg_perf_readout == 2 ? text_perf_log : g_cfg_perf_readout == 1 ? text_perf_on : text_perf_off;
-}
-static void options_perf_step(int step)
-{
-	g_cfg_perf_readout += step;
-	if (g_cfg_perf_readout > 2) g_cfg_perf_readout = 0;
-	if (g_cfg_perf_readout < 0) g_cfg_perf_readout = 2;
-}
-static char	text_crosshair_off[] = {"crosshair off"};	// crosshair 0 (default)
-static char	text_crosshair_on[]  = {"crosshair on"};	// crosshair 1: onscrn.c COnScreen__StageCrosshair
-static char	text_crosshair_dot[] = {"crosshair dot"};	// crosshair 2: a small white dot
-/* A row of the controls and gamepad menus: an action and what it is bound to, in the player's language. */
-static void options_bind_line(char *line, const char *label, const char *value)
-{
-	sprintf(line, "%-10s ", turokText(label, 1)) ;
-	strcat(line, turokText(value, 1)) ;
-}
-static INT32 options_fx_update(COptions *pThis) ;
-static void  options_fx_draw(COptions *pThis) ;
-static void  options_fx_open(void) ;
-static int   options_fx_active(void) ;
-static int	s_StepLatch = 0;	// LEFT/RIGHT step latch: one step per press. FILE-SCOPE on purpose —
-									// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
-/* LEFT/RIGHT as one step per press: -1, 0 or +1 (delta = options_delta; it has to re-center before the next step). */
-static int options_step(float delta)
-{
-	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0 ;
-	if (step && s_StepLatch)
-		return 0 ;
-	s_StepLatch = (step != 0) ;
-	return step ;
-}
-
-/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, textures, models, frame stats, effects, language) ──
- * Shared by the PC and the 3DS: a sub-mode of the options screen. The main-menu row "display" opens a small box, one row
- * per DISPLAY_ROW_* that display_row_shown() has on this machine. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp
- * fields — the struct-growth layout-corruption gotcha). The rows drive turok.cfg values applied LIVE
- * (turok3dsRefreshStereo; the fps cap is read at every present; turokHdSetEnabled re-selects every texture at its next
- * draw), so a toggle takes effect immediately. LARGE_FONT = plain words + digits only (no ':' / '-' / '.'). */
 static char	text_display[]      = {"display"};			// main-menu row -> the display submenu
-static char	text_back_row[]     = {"back"};
-static int	s_DisplayActive = 0;	/* 1 = the display submenu is showing */
-static int	s_DisplaySel    = 0;	/* selected row, a DISPLAY_ROW_* */
-#define DISPLAY_ROW_3DSTYLE		(0)			/* 3DS */
-#define DISPLAY_ROW_STRENGTH	(1)			/* 3DS */
-#define DISPLAY_ROW_HUD			(2)			/* 3DS: health, lives and ammo on the top / bottom screen */
-#define DISPLAY_ROW_CROSSHAIR	(3)
-#define DISPLAY_ROW_FPSCAP		(4)
-#define DISPLAY_ROW_AA			(5)			/* 3DS: 2x antialiasing */
-#define DISPLAY_ROW_HDTEX		(6)
-#define DISPLAY_ROW_MODELS		(7)			/* original / new models */
-#define DISPLAY_ROW_PERF		(8)			/* frame stats off / on / log */
-#define DISPLAY_ROW_EFFECTS		(9)			/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_LANGUAGE	(10)
-#define DISPLAY_ROW_BACK		(11)
-#define DISPLAY_ROWS			(12)
-#define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(20 + display_rows_above(DISPLAY_ROWS) * DISPLAY_ROW_SP)	/* 12 top + the rows + 8 bottom */
-#define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
-#define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
-#define DISPLAY_ROW_SP			(16)
-#define DISPLAY_MENU_Y			(DISPLAY_Y + 12)
-/* Is this row in the menu? The selection, the box height, the selection bar and the drawing all ask here. */
-static int display_row_shown(int row)
-{
-	switch (row)
-	{
-#ifndef PLATFORM_3DS
-		case DISPLAY_ROW_3DSTYLE:
-		case DISPLAY_ROW_STRENGTH:
-		case DISPLAY_ROW_HUD:
-		case DISPLAY_ROW_AA:
-			return 0;
-#endif
-		default:
-			return 1;
-	}
-}
-static int display_rows_above(int row)	/* the rows shown above this one */
-{
-	int i, n = 0;
-	for (i = 0; i < row; i++) n += display_row_shown(i);
-	return n;
-}
-static int display_row_next(int row, int dir)	/* the next row shown, dir +1 down / -1 up, around the ends */
-{
-	do row = (row + dir + DISPLAY_ROWS) % DISPLAY_ROWS; while (!display_row_shown(row));
-	return row;
-}
-static INT32 options_display_update(COptions *pThis) ;
-static void  options_display_draw(COptions *pThis) ;
 
+
+#ifdef THREEDS_UPDATER
+static char	text_updates[]       = {"updates"};
+#endif
+static char	text_padcontrols[] = {"gamepad"};
+#if !defined(PLATFORM_3DS)
+static char	text_controls[] = {"controls"};
+#endif
+static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
 #ifdef PLATFORM_3DS
 /* 3DS swap-sticks row: the String is reassigned each Draw to show which stick is the analog MOVE stick
  * (fwd/back + strafe). NB the LARGE_FONT the options menu draws with has NO ':' or '-' glyph (they alias other
@@ -226,139 +101,9 @@ static char	text_recenter_on[]  = {"recenter view"};	// recenter_look 1 (default
 static char	text_recenter_off[] = {"hold view"};		// recenter_look 0: pitch stays where you leave it
 static char	text_invert_on[]    = {"invert look"};		// invert_look 1 (default): push the look stick up = look down
 static char	text_invert_off[]   = {"normal look"};		// invert_look 0: push up = look up
-/* The display submenu's 3DS rows. */
-static char	text_3d_classic[]   = {"3d style classic"};	// stereo_deep 0: the shallow 3D of the first releases
-static char	text_3d_deep[]      = {"3d style deep"};	// stereo_deep 1 (default): as deep as Forsaken; cutscenes stay classic
-static char	text_hud_top[]      = {"hud on top screen"};	// hud_bottom 0: health, lives and ammo as on the N64
-static char	text_hud_bottom[]   = {"hud on bottom screen"};	// hud_bottom 1 (default): along the top of the bottom screen, over the map if it is up
-static char	text_aa_off[]       = {"2x antialiasing off"};
-static char	text_aa_on[]        = {"2x antialiasing on"};
-static char	text_str_low[]      = {"3d depth low"};		// stereo_strength named levels (avoid the font '.' gap)
-static char	text_str_med[]      = {"3d depth med"};
-static char	text_str_high[]     = {"3d depth high"};
-static char	text_str_max[]      = {"3d depth max"};
-static char	*s_str_labels[4]    = { text_str_low, text_str_med, text_str_high, text_str_max };
-static const float s_str_levels[4] = { 1.0f, 1.5f, 2.0f, 3.0f };	/* stereo_strength cycler values */
-static int display_strength_index(void)
-{
-	int i, best = 0; float bd = 1e9f;
-	for (i = 0; i < 4; i++) { float d = g_cfg_stereo_strength - s_str_levels[i]; if (d < 0) d = -d; if (d < bd) { bd = d; best = i; } }
-	return best;
-}
-
-#ifdef THREEDS_UPDATER	/* (inside the PLATFORM_3DS block above: THREEDS_UPDATER exists only in a 3DS build) */
-/* ── UPDATES submenu (the 3DS self-updater, port/include/turok_updater.h) ─────────────────────────────────
- * Three rows: the action (check / install / the download's progress / restart), the network switch (updater.cfg
- * `checked`), and back. Checking and installing only work on the title screen: the updater must never hold its
- * memory into a level. While an accepted update downloads, installs or waits for the restart the screen does
- * not let the player leave (B cancels a download), so nothing can start a level under it; the title cannot time
- * out into the attract demo either, because the options screen holds m_ModeTime at 0. State = file-scope
- * statics only (the struct-growth gotcha above). Text is LARGE_FONT: words, digits and '.'. */
-static char	text_updates[]       = {"updates"};
-static char	text_upd_check[]     = {"check for updates"};
-static char	text_upd_checking[]  = {"checking"};
-static char	text_upd_install[]   = {"install update"};
-static char	text_upd_download[]  = {"downloading"};
-static char	text_upd_installing[]= {"installing"};
-static char	text_upd_restart[]   = {"restart now"};
-static char	text_upd_off[]       = {"updates are off"};
-static char	text_upd_title[]     = {"check on the title screen"};
-static char	text_upd_on_row[]    = {"update check on"};
-static char	text_upd_off_row[]   = {"update check off"};
-static char	text_upd_cancel[]    = {"cancel download"};
-static char	text_upd_wait[]      = {"please wait"};
-static char	text_upd_uptodate[]  = {"up to date"};
-static char	text_upd_failed[]    = {"could not check"};
-static char	text_upd_cancelled[] = {"cancelled"};
-static char	text_upd_ready[]     = {"installed"};
-static int	s_UpdActive = 0;
-static int	s_UpdSel    = 0;
-#define UPD_ROW_ACTION			(0)
-#define UPD_ROW_TOGGLE			(1)
-#define UPD_ROW_BACK			(2)
-#define UPD_ROWS				(3)
-#define UPD_WIDTH				(232)
-#define UPD_HEIGHT				(108)		/* 12 top + 3 rows x 16 + 2 info lines x 16 + 16 bottom */
-#define UPD_X					((320/2) - (UPD_WIDTH/2))
-#define UPD_Y					((240/2) - (UPD_HEIGHT/2))
-#define UPD_ROW_SP				(16)
-#define UPD_MENU_Y				(UPD_Y + 12)
-static INT32 options_updates_update(COptions *pThis) ;
-static void  options_updates_draw(COptions *pThis) ;
-#endif	/* THREEDS_UPDATER */
 #endif	/* PLATFORM_3DS */
 
-#include "turok_padbinds.h"
-/* ---- the gamepad menu ----
- * One row per action with the button bound to it. Activating a row takes the next button pressed as its
- * binding; two more rows are "defaults" and "back". While it waits, the two touch buttons of the bottom
- * screen (3DS) or ESC and DEL (PC) cancel and clear. The bindings live in config.c (turok_padbinds.h). The
- * font has lower case letters, digits and the space only. */
-static char	text_padcontrols[] = {"gamepad"};
 #if !defined(PLATFORM_3DS)
-/* PC rebind meta-key hint (footer under the rows; fits the box). On the 3DS this moves to the BOTTOM screen as
- * two touch buttons (see options_pad_draw_bottom) so the top box stays uncluttered. LARGE_FONT-safe. */
-static char	text_pad_hint[] = {"esc cancel  del clear"};
-#endif
-static int	s_PadActive = 0;	/* 1 = the gamepad submenu is showing. */
-static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
-#define PAD_WIDTH			(232)
-#ifdef PLATFORM_3DS
-#define PAD_AIM_ROWS		(4)				/* touch aim off / on, aim speed 1 .. 10, the same for the gyro */
-#define PAD_ROW_SP			(12)
-#define PAD_FOOTER			(0)				/* cancel/clear are bottom-screen touch buttons */
-#else
-#define PAD_AIM_ROWS		(0)
-#define PAD_ROW_SP			(14)
-#define PAD_FOOTER			(24)			/* a footer hint line (esc cancel / del clear) */
-#endif
-#define PAD_ROW_TOUCHAIM	(PADACT_MAX)
-#define PAD_ROW_AIMSPEED	(PADACT_MAX + 1)
-#define PAD_ROW_GYROAIM		(PADACT_MAX + 2)
-#define PAD_ROW_GYROSPEED	(PADACT_MAX + 3)
-#define PAD_ROW_DEFAULTS	(PADACT_MAX + PAD_AIM_ROWS)
-#define PAD_ROW_BACK		(PAD_ROW_DEFAULTS + 1)
-#define PAD_ROWS			(PAD_ROW_DEFAULTS + 2)	/* the actions, the aiming rows, "defaults" and "back" */
-#define PAD_HEIGHT			(24 + PAD_ROWS * PAD_ROW_SP + PAD_FOOTER)
-#define PAD_X				((320/2) - (PAD_WIDTH/2))
-#define PAD_Y				((240/2) - (PAD_HEIGHT/2))
-#define PAD_MENU_Y			(PAD_Y + 12)
-/* The two touch buttons while a button is awaited: left half cancel, right half clear, as input_3ds.c reads
- * them. */
-#ifdef PLATFORM_3DS
-#define PADBTM_Y0			(78)
-#define PADBTM_Y1			(162)
-#define PADBTM_LX0			(14)
-#define PADBTM_LX1			(150)
-#define PADBTM_RX0			(170)
-#define PADBTM_RX1			(306)
-static char	text_btm_cancel[] = {"cancel"};
-static char	text_btm_clear[]  = {"clear"};
-static void  options_pad_draw_bottom(COptions *pThis) ;
-#endif
-static INT32 options_pad_update(COptions *pThis) ;
-static void  options_pad_draw(COptions *pThis) ;
-
-#if !defined(PLATFORM_3DS)
-#include "turok_binds.h"
-/* ---- the keyboard and mouse menu (PC) ----
- * As the gamepad menu: activating a row takes the next key or mouse button, ESC cancels. The bindings live in
- * config.c (turok_binds.h). */
-static char	text_controls[] = {"controls"};
-static int	s_ControlsActive = 0;	/* 1 = the CONTROLS submenu is showing. */
-static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
-#define CONTROLS_ROWS			(BIND_MAX + 2)	/* 14 actions + "defaults" + "back" */
-#define CONTROLS_ROW_DEFAULTS	(BIND_MAX)
-#define CONTROLS_ROW_BACK		(BIND_MAX + 1)
-#define CONTROLS_WIDTH			(252)
-#define CONTROLS_HEIGHT			(232)
-#define CONTROLS_X				((320/2) - (CONTROLS_WIDTH/2))
-#define CONTROLS_Y				((240/2) - (CONTROLS_HEIGHT/2))
-#define CONTROLS_ROW_SP			(13)
-#define CONTROLS_MENU_Y			(CONTROLS_Y + 12)
-static INT32 options_controls_update(COptions *pThis) ;
-static void  options_controls_draw(COptions *pThis) ;
-
 /* ---- resolution and full screen (PC) ----
  * The settings themselves are g_cfg_win_w, g_cfg_win_h and g_cfg_fullscreen; here is only the row's position
  * and label. The font has no ':' and no '-'. */
@@ -493,7 +238,6 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_Opacity = 255 ;
 	pThis->m_LookSens = 100 ;
 	pThis->m_MoveSens = 100 ;
-	s_StepLatch = 0;
 #if !defined(PLATFORM_3DS)
 	/* Seed the resolution selector from the saved window size: exact preset match, else the nearest preset by
 	 * width (a hand-edited custom size shows the nearest preset label until the user cycles). */
@@ -535,16 +279,6 @@ void COptions__Construct(COptions *pThis)
 }
 
 
-// LEFT/RIGHT on the selected row: the stick (scaled) and the map buttons
-static float options_delta(void)
-{
-	float delta = (CTControl__IsAnalogRight(pCTControl) - CTControl__IsAnalogLeft(pCTControl)) /4 ;
-	delta -= CTControl__IsMapRight(pCTControl) ;
-	delta += CTControl__IsMapLeft(pCTControl) ;
-	return delta ;
-}
-
-
 //------------------------------------------------------------------------
 // Update selection on options (+ load and save) screen
 //------------------------------------------------------------------------
@@ -556,16 +290,16 @@ INT32 COptions__Update(COptions *pThis)
 	if (options_fx_active())
 		return options_fx_update(pThis) ;
 #if !defined(PLATFORM_3DS)
-	if (s_ControlsActive)
+	if (options_controls_active())
 		return options_controls_update(pThis) ;
 #endif
 #ifdef THREEDS_UPDATER
-	if (s_UpdActive)
+	if (options_updates_active())
 		return options_updates_update(pThis) ;
 #endif
-	if (s_DisplayActive)
+	if (options_display_active())
 		return options_display_update(pThis) ;
-	if (s_PadActive)
+	if (options_pad_active())
 		return options_pad_update(pThis) ;
 
 	{
@@ -712,8 +446,7 @@ INT32 COptions__Update(COptions *pThis)
 		}
 		else if (ReturnValue == OPTIONS_CONTROLS)	/* activate enters the key/mouse rebind submenu */
 		{
-			s_ControlsActive = 1 ;
-			s_ControlsSel = 0 ;
+			options_controls_open() ;
 			ReturnValue = -1 ;
 		}
 		else
@@ -726,14 +459,12 @@ INT32 COptions__Update(COptions *pThis)
 		}
 		else if (ReturnValue == OPTIONS_DISPLAY)	/* activate enters the display submenu */
 		{
-			s_DisplayActive = 1 ;
-			s_DisplaySel = display_row_next(DISPLAY_ROW_BACK, 1) ;	/* the first row */
+			options_display_open() ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_PADCONTROLS)	/* activate enters the gamepad button-remap submenu */
 		{
-			s_PadActive = 1 ;
-			s_PadSel = 0 ;
+			options_pad_open() ;
 			ReturnValue = -1 ;
 		}
 #ifdef PLATFORM_3DS
@@ -755,8 +486,7 @@ INT32 COptions__Update(COptions *pThis)
 #ifdef THREEDS_UPDATER
 		else if (ReturnValue == OPTIONS_UPDATES)	/* activate enters the UPDATES (self-updater) submenu */
 		{
-			s_UpdActive = 1 ;
-			s_UpdSel = 0 ;
+			options_updates_open() ;
 			ReturnValue = -1 ;
 		}
 #endif
@@ -785,725 +515,6 @@ INT32 COptions__Update(COptions *pThis)
 
 	return ReturnValue ;
 }
-
-#if !defined(PLATFORM_3DS)
-//------------------------------------------------------------------------
-// CONTROLS submenu (key/mouse rebinding) — a sub-mode of the options screen.
-//------------------------------------------------------------------------
-static INT32 options_controls_update(COptions *pThis)
-{
-	// A capture just finished (gfx_sdl2 set done, action back to -1): store the token into the selected
-	// action's PRIMARY slot (the alt slot is preserved), flag gfx_sdl2 to re-resolve, and persist.
-	if (g_bind_capture_done)
-	{
-		if (!g_bind_capture_cancel && s_ControlsSel >= 0 && s_ControlsSel < BIND_MAX)
-		{
-			strncpy(g_cfg_bind[s_ControlsSel][0], g_bind_capture_result, TUROK_BIND_TOKLEN-1) ;
-			g_cfg_bind[s_ControlsSel][0][TUROK_BIND_TOKLEN-1] = 0 ;
-			g_cfg_bind_dirty = 1 ;
-			turokConfigSave() ;
-		}
-		g_bind_capture_done = 0 ;
-		g_bind_capture_cancel = 0 ;
-		return -1 ;
-	}
-	// Capture still armed: waiting for a raw press; suppress navigation (the pad is held neutral meanwhile).
-	if (g_bind_capture_action >= 0)
-		return -1 ;
-
-	if (CEngineApp__MenuDown(GetApp()))
-	{
-		BarTimer = 0 ;
-		s_ControlsSel++ ;
-		if (s_ControlsSel >= CONTROLS_ROWS) s_ControlsSel = 0 ;
-	}
-	if (CEngineApp__MenuUp(GetApp()))
-	{
-		BarTimer = 0 ;
-		s_ControlsSel-- ;
-		if (s_ControlsSel < 0) s_ControlsSel = CONTROLS_ROWS-1 ;
-	}
-
-	if (CTControl__IsUseMenu(pCTControl))
-	{
-		if (s_ControlsSel < BIND_MAX)
-		{
-			// arm capture for this action's PRIMARY slot; gfx_sdl2 fills it on the next raw press.
-			g_bind_capture_done = 0 ;
-			g_bind_capture_cancel = 0 ;
-			g_bind_capture_action = s_ControlsSel ;
-		}
-		else if (s_ControlsSel == CONTROLS_ROW_DEFAULTS)
-		{
-			turokBindsSetDefaults() ;
-			g_cfg_bind_dirty = 1 ;
-			turokConfigSave() ;
-		}
-		else	// CONTROLS_ROW_BACK
-		{
-			turokConfigSave() ;
-			s_ControlsActive = 0 ;
-			s_ControlsSel = 0 ;
-		}
-	}
-
-	return -1 ;
-}
-
-static void options_controls_draw(COptions *pThis)
-{
-	int		i, y ;
-	char	line[48], bindname[24] ;
-
-	if (pThis->m_Alpha == 0)
-		return ;
-
-	COnScreen__InitBoxDraw() ;
-	COnScreen__DrawHilightBox(CONTROLS_X, CONTROLS_Y,
-							  CONTROLS_X+CONTROLS_WIDTH, CONTROLS_Y+CONTROLS_HEIGHT,
-							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
-
-	// selection bar
-	y = CONTROLS_MENU_Y + s_ControlsSel * CONTROLS_ROW_SP ;
-	CPause__InitPolygon() ;
-	CPause__DrawBar(CONTROLS_X+8, y-1, CONTROLS_WIDTH-16, CONTROLS_ROW_SP, pThis->m_Alpha) ;
-
-	// rows (LARGE_FONT is lowercase letters + digits + space; no ':' / '-')
-	COnScreen__InitFontDraw() ;
-	COnScreen__SetFontScale(0.8, 0.6) ;
-	y = CONTROLS_MENU_Y ;
-	for (i = 0; i < CONTROLS_ROWS; i++)
-	{
-		if (i < BIND_MAX)
-		{
-			if (g_bind_capture_action == i)
-				strcpy(bindname, "press a key") ;
-			else
-				turokBindDisplayName(g_cfg_bind[i][0], bindname, sizeof bindname) ;
-			options_bind_line(line, turokBindActionLabel(i), bindname) ;
-		}
-		else if (i == CONTROLS_ROW_DEFAULTS)
-			strcpy(line, "defaults") ;
-		else
-			strcpy(line, "back") ;
-
-		COnScreen__SetRowColor(i == s_ControlsSel) ;
-
-		COnScreen__DrawText(line, CONTROLS_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-		y += CONTROLS_ROW_SP ;
-	}
-}
-#endif	/* !PLATFORM_3DS */
-
-//------------------------------------------------------------------------
-// DISPLAY submenu — a sub-mode of the options screen. Every row activates (A / Enter): it toggles, cycles or opens a
-// submenu; on PC left / right change a setting as well. Back saves + returns. All applied LIVE. On the 3DS B (cancel)
-// also backs out. Stereo is only visible on real HW.
-//------------------------------------------------------------------------
-static INT32 options_display_update(COptions *pThis)
-{
-	(void)pThis ;
-
-	if (CEngineApp__MenuDown(GetApp()))
-	{
-		BarTimer = 0 ;
-		s_DisplaySel = display_row_next(s_DisplaySel, 1) ;
-	}
-	if (CEngineApp__MenuUp(GetApp()))
-	{
-		BarTimer = 0 ;
-		s_DisplaySel = display_row_next(s_DisplaySel, -1) ;
-	}
-
-	{	int back = 0, step = 0 ;
-		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ; back = 1 ; }	/* B = back out of the submenu */
-
-		if (!back && CTControl__IsUseMenu(pCTControl))
-			step = 1 ;
-#ifndef PLATFORM_3DS
-		else if (s_DisplaySel != DISPLAY_ROW_EFFECTS && s_DisplaySel != DISPLAY_ROW_BACK)
-			step = options_step(options_delta()) ;
-#endif
-		if (step)
-		{
-			switch (s_DisplaySel)
-			{
-#ifdef PLATFORM_3DS
-				case DISPLAY_ROW_3DSTYLE:
-					g_cfg_stereo_deep ^= 1 ; turok3dsRefreshStereo() ; break ;
-				case DISPLAY_ROW_STRENGTH:
-					g_cfg_stereo_strength = s_str_levels[(display_strength_index() + 1) & 3] ;
-					turok3dsRefreshStereo() ; break ;
-				case DISPLAY_ROW_HUD:
-					g_cfg_hud_bottom ^= 1 ; break ;
-				case DISPLAY_ROW_AA:
-					g_cfg_antialias ^= 1 ; break ;	/* the next frame's targets (gfx_3ds.c) */
-#endif
-				case DISPLAY_ROW_CROSSHAIR:
-					g_cfg_crosshair = (g_cfg_crosshair + step + 3) % 3 ; break ;
-				case DISPLAY_ROW_FPSCAP:
-					g_cfg_framecap30 ^= 1 ; break ;
-				case DISPLAY_ROW_HDTEX:
-					options_hdtex_toggle() ; break ;
-				case DISPLAY_ROW_MODELS:
-					options_models_toggle() ; break ;
-				case DISPLAY_ROW_PERF:
-					options_perf_step(step) ; break ;
-				case DISPLAY_ROW_EFFECTS:
-					options_fx_open() ; return -1 ;
-				case DISPLAY_ROW_LANGUAGE:
-					g_cfg_language = (g_cfg_language + step + TUROK_LANGUAGES) % TUROK_LANGUAGES ;
-					turokGermanPrepare() ; break ;
-				default: /* DISPLAY_ROW_BACK */
-					back = 1 ; break ;
-			}
-		}
-
-		if (back)
-		{
-			turokConfigSave() ;			/* persist the choices */
-			s_DisplayActive = 0 ;
-		}
-	}
-
-	return -1 ;
-}
-
-static void options_display_draw(COptions *pThis)
-{
-	int   i, y ;
-	char *line ;
-
-	if (pThis->m_Alpha == 0)
-		return ;
-
-	COnScreen__InitBoxDraw() ;
-	COnScreen__DrawHilightBox(DISPLAY_X, DISPLAY_Y,
-							  DISPLAY_X+DISPLAY_WIDTH, DISPLAY_Y+DISPLAY_HEIGHT,
-							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
-
-	// selection bar
-	y = DISPLAY_MENU_Y + display_rows_above(s_DisplaySel) * DISPLAY_ROW_SP ;
-	CPause__InitPolygon() ;
-	CPause__DrawBar(DISPLAY_X+8, y-1, DISPLAY_WIDTH-16, DISPLAY_ROW_SP, pThis->m_Alpha) ;
-
-	// rows (LARGE_FONT: plain words + digits, no ':' / '-' / '.')
-	COnScreen__InitFontDraw() ;
-	COnScreen__SetFontScale(0.8, 0.6) ;
-	y = DISPLAY_MENU_Y ;
-	for (i = 0; i < DISPLAY_ROWS; i++)
-	{
-		if (!display_row_shown(i))
-			continue ;
-		switch (i)
-		{
-#ifdef PLATFORM_3DS
-			case DISPLAY_ROW_3DSTYLE:  line = g_cfg_stereo_deep ? text_3d_deep : text_3d_classic ; break ;
-			case DISPLAY_ROW_STRENGTH: line = s_str_labels[display_strength_index()] ; break ;
-			case DISPLAY_ROW_HUD:      line = g_cfg_hud_bottom ? text_hud_bottom : text_hud_top ; break ;
-			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
-#endif
-			case DISPLAY_ROW_CROSSHAIR: line = g_cfg_crosshair == 2 ? text_crosshair_dot : g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ; break ;
-			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
-			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
-			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
-			case DISPLAY_ROW_PERF:     line = options_perf_label() ; break ;
-			case DISPLAY_ROW_EFFECTS:  line = text_effects ; break ;
-			case DISPLAY_ROW_LANGUAGE: line = text_language ; break ;
-			default:                   line = text_back_row ; break ;
-		}
-
-		COnScreen__SetRowColor(i == s_DisplaySel) ;
-
-		COnScreen__DrawText(line, DISPLAY_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-		y += DISPLAY_ROW_SP ;
-	}
-}
-
-
-#ifdef THREEDS_UPDATER	/* only in a 3DS build */
-#include "turok_updater.h"
-//------------------------------------------------------------------------
-// UPDATES submenu (the 3DS self-updater) — a sub-mode of the options screen, like DISPLAY. A on the first row
-// checks, installs an offered update, or restarts into an installed one; the second row is the network switch;
-// back saves nothing (the switch is written to updater.cfg when it flips). B backs out, or cancels a download.
-//------------------------------------------------------------------------
-static INT32 options_updates_update(COptions *pThis)
-{
-	int	back = 0 ;
-	int	st = turokUpdaterState() ;
-	int	busy = turokUpdaterBusy() ;
-	int	title = (GetApp()->m_Mode == MODE_TITLE) ;
-	(void)pThis ;
-
-	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_UpdSel >= UPD_ROWS) s_UpdSel = 0 ; }
-	if (CEngineApp__MenuUp(GetApp()))   { BarTimer = 0 ; if (--s_UpdSel < 0) s_UpdSel = UPD_ROWS-1 ; }
-
-	if (g_turok_menu_cancel)
-	{
-		g_turok_menu_cancel = 0 ;
-		if (st == TUROK_UPD_DOWNLOADING)
-			turokUpdaterCancel() ;			/* B stops a download; the screen stays until it has */
-		else if (!busy)
-			back = 1 ;						/* an install, or the restart prompt, holds the player here */
-	}
-
-	if (!back && CTControl__IsUseMenu(pCTControl))
-	{
-		switch (s_UpdSel)
-		{
-			case UPD_ROW_ACTION:
-				if (st == TUROK_UPD_READY)
-					turokUpdaterRelaunch() ;		/* sets the chainloader; the game quits and the new build starts */
-				else if (!turokUpdaterEnabled() || !title)
-					;								/* off, or in a level: nothing to do here */
-				else if (st == TUROK_UPD_AVAILABLE)
-					turokUpdaterInstall() ;
-				else if (!busy && st != TUROK_UPD_CHECKING)
-					turokUpdaterCheckNow() ;
-				break ;
-			case UPD_ROW_TOGGLE:
-				if (!busy)
-					turokUpdaterSetEnabled(!turokUpdaterEnabled()) ;
-				break ;
-			default: /* UPD_ROW_BACK */
-				if (st == TUROK_UPD_DOWNLOADING)
-					turokUpdaterCancel() ;
-				else if (!busy)
-					back = 1 ;
-				break ;
-		}
-	}
-
-	if (back)
-	{
-		s_UpdActive = 0 ;
-		s_UpdSel = 0 ;
-	}
-	return -1 ;
-}
-
-static void options_updates_draw(COptions *pThis)
-{
-	static char	s_row[40], s_info0[40], s_info1[48] ;
-	int			i, y ;
-	char		*line ;
-	int			st = turokUpdaterState() ;
-	int			busy = turokUpdaterBusy() ;
-	int			title = (GetApp()->m_Mode == MODE_TITLE) ;
-	const char	*remote = turokUpdaterRemoteVersion() ;
-
-	if (pThis->m_Alpha == 0)
-		return ;
-
-	COnScreen__InitBoxDraw() ;
-	COnScreen__DrawHilightBox(UPD_X, UPD_Y, UPD_X+UPD_WIDTH, UPD_Y+UPD_HEIGHT,
-							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
-
-	y = UPD_MENU_Y + s_UpdSel * UPD_ROW_SP ;
-	CPause__InitPolygon() ;
-	CPause__DrawBar(UPD_X+8, y-1, UPD_WIDTH-16, UPD_ROW_SP, pThis->m_Alpha) ;
-
-	COnScreen__InitFontDraw() ;
-	COnScreen__SetFontScale(0.8, 0.6) ;
-	y = UPD_MENU_Y ;
-	for (i = 0; i < UPD_ROWS; i++)
-	{
-		switch (i)
-		{
-			case UPD_ROW_ACTION:
-				if (st == TUROK_UPD_READY)				line = text_upd_restart ;
-				else if (!turokUpdaterEnabled())		line = text_upd_off ;
-				else if (st == TUROK_UPD_CHECKING)		line = text_upd_checking ;
-				else if (st == TUROK_UPD_AVAILABLE)		line = text_upd_install ;
-				else if (st == TUROK_UPD_INSTALLING)	line = text_upd_installing ;
-				else if (st == TUROK_UPD_DOWNLOADING)
-				{
-					if (turokUpdaterPercent() >= 0)
-					{
-						sprintf(s_row, "%s %d", turokText(text_upd_download, 1), turokUpdaterPercent()) ;
-						line = s_row ;
-					}
-					else
-						line = text_upd_download ;
-				}
-				else									line = title ? text_upd_check : text_upd_title ;
-				break ;
-			case UPD_ROW_TOGGLE:
-				line = turokUpdaterEnabled() ? text_upd_on_row : text_upd_off_row ;
-				break ;
-			default:
-				line = (st == TUROK_UPD_DOWNLOADING) ? text_upd_cancel : busy ? text_upd_wait : text_back_row ;
-				break ;
-		}
-
-		COnScreen__SetRowColor(i == s_UpdSel) ;
-		COnScreen__DrawText(line, UPD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-		y += UPD_ROW_SP ;
-	}
-
-	/* two dim information lines: this build, and what the last check said */
-	sprintf(s_info0, "%s %s", turokText("this version", 1), turokUpdaterLocalVersion()) ;
-	s_info1[0] = 0 ;
-	if ((st == TUROK_UPD_AVAILABLE || st == TUROK_UPD_DOWNLOADING || st == TUROK_UPD_INSTALLING) && remote[0])
-		sprintf(s_info1, "%s %s", turokText("new version", 1), remote) ;
-	else if (st == TUROK_UPD_READY)
-		sprintf(s_info1, "%s %s", turokText(text_upd_ready, 1), remote) ;
-	else if (st == TUROK_UPD_UPTODATE)
-		strcpy(s_info1, text_upd_uptodate) ;
-	else if (st == TUROK_UPD_FAILED)
-		strcpy(s_info1, text_upd_failed) ;
-	else if (st == TUROK_UPD_CANCELLED)
-		strcpy(s_info1, text_upd_cancelled) ;
-
-	COnScreen__SetFontColor(160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
-	COnScreen__DrawText(s_info0, UPD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-	if (s_info1[0])
-		COnScreen__DrawText(s_info1, UPD_X+12, y+2+UPD_ROW_SP, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-}
-#endif	/* THREEDS_UPDATER */
-
-//------------------------------------------------------------------------
-// EFFECTS submenu (graphics effects, port/include/turok_fx.h) — a sub-mode of the options screen, entered
-// from the DISPLAY submenu. One row per effect; activate (A / Enter) cycles its setting, back (or B) saves
-// turok.cfg and returns. Every setting applies at the next frame.
-// State = FILE-SCOPE STATICS ONLY (the struct-growth layout gotcha). LARGE_FONT: lowercase, digits, spaces.
-//------------------------------------------------------------------------
-#include "turok_fx.h"
-static char	text_fx_water_off[]  = {"water reflection off"};
-static char	text_fx_water_1[]    = {"water reflects sky"};
-static char	text_fx_water_2[]    = {"water live mirror"};
-static char	text_fx_water_3[]    = {"water baked mirror"};
-static char	text_fx_wwarp_off[]  = {"water ripple off"};
-static char	text_fx_wwarp_1[]    = {"water ripple on"};
-static char	text_fx_wwarp_2[]    = {"water ripple glints"};
-static char	text_fx_glow_off[]   = {"glow off"};
-static char	text_fx_glow_1[]     = {"glow halos"};
-static char	text_fx_glow_2[]     = {"glow halos wide"};
-static char	text_fx_light_off[]  = {"flame light off"};
-static char	text_fx_light_on[]   = {"flame light on"};
-static char	text_fx_rays_off[]   = {"sun rays off"};
-static char	text_fx_rays_on[]    = {"sun rays on"};
-static char	text_fx_shad_off[]   = {"sun shadows off"};
-static char	text_fx_shad_on[]    = {"sun shadows on"};
-static char	text_fx_shad_2[]     = {"sun shadows shaped"};
-/* fx_sunlight: baked when a level loads (no per frame cost), so a change shows from the next level on */
-static char	text_fx_sunl_off[]   = {"sunlight stock"};
-static char	text_fx_sunl_1[]     = {"sunlight low at load"};
-static char	text_fx_sunl_2[]     = {"sunlight mid at load"};
-static char	text_fx_sunl_3[]     = {"sunlight high at load"};
-static char	text_fx_pre_off[]    = {"preset off"};
-static char	text_fx_pre_low[]    = {"preset low"};
-static char	text_fx_pre_med[]    = {"preset medium"};
-static char	text_fx_pre_high[]   = {"preset high"};
-static char	text_fx_pre_custom[] = {"preset custom"};
-/* the cost hint beside each effect row: which processor pays most (the device estimates, DEVICE_PLAN). The
- * sunlight row has none: it costs nothing per frame (a load-time re-bake, its labels say "at load"). */
-static char	text_fx_cost_gpu[]   = {"gpu"};
-static char	text_fx_cost_cpu[]   = {"cpu"};
-static char	text_fx_heat_off[]   = {"heat warp off"};
-static char	text_fx_heat_1[]     = {"heat warp low"};
-static char	text_fx_heat_2[]     = {"heat warp medium"};
-static char	text_fx_heat_3[]     = {"heat warp high"};
-static char	text_fx_grass_off[]  = {"ground detail off"};
-static char	text_fx_grass_on[]   = {"ground detail on"};
-/* the ground detail row (the shell grass, turok_fx.h seam 7) costs both processors (a record per grass section,
- * shells of fill): "cpu+gpu". The large font has no '+' (it would draw a K), so the plus is the small font's glyph
- * between two large-font words. */
-static char	text_fx_cost_plus[]  = {"+"};
-static char	text_fx_back[]       = {"back"};
-static int	s_FxActive = 0;		/* 1 = the effects submenu is showing */
-static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
-#define FX_ROW_PRESET	(0)			/* derived from the rows below (turok_fx_preset_get), never stored */
-#define FX_ROW_WATER	(1)
-#define FX_ROW_WWARP	(2)
-#define FX_ROW_GLOW		(3)
-#define FX_ROW_LIGHT	(4)			/* with the glow on */
-#define FX_ROW_RAYS		(5)
-#define FX_ROW_SHADOWS	(6)
-#define FX_ROW_SUNLIGHT	(7)
-#define FX_ROW_HEAT		(8)
-#define FX_ROW_GRASS	(9)
-#define FX_ROWS			(11)
-#define FX_WIDTH		(280)		/* the longest label (21 large glyphs at 0.8) + the cost column */
-#define FX_HEIGHT		(196)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
-#define FX_COST_X		(FX_X + FX_WIDTH - 12 - 3*8)	/* three glyphs at the cost column's 0.6 scale (7.2 px) */
-#define FX_X			((320/2) - (FX_WIDTH/2))
-#define FX_Y			((240/2) - (FX_HEIGHT/2))
-#define FX_ROW_SP		(16)
-#define FX_MENU_Y		(FX_Y + 12)
-
-static void options_fx_open(void) { s_FxActive = 1 ; s_FxSel = 0 ; }
-static int  options_fx_active(void) { return s_FxActive ; }
-
-static INT32 options_fx_update(COptions *pThis)
-{
-	int back = 0 ;
-	(void)pThis ;
-	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_FxSel >= FX_ROWS) s_FxSel = 0 ; }
-	if (CEngineApp__MenuUp(GetApp()))   { BarTimer = 0 ; if (--s_FxSel < 0) s_FxSel = FX_ROWS-1 ; }
-	if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ; back = 1 ; }
-	if (!back && CTControl__IsUseMenu(pCTControl))
-	{
-		switch (s_FxSel)
-		{
-			case FX_ROW_PRESET:  turok_fx_preset_next() ; break ;
-			case FX_ROW_WATER:   g_cfg_fx_water   = turok_fx_water_next() ; break ;
-			case FX_ROW_WWARP:   g_cfg_fx_water_warp = (g_cfg_fx_water_warp + 1) % (TURFX_WARP_MAX + 1) ; break ;
-			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
-			case FX_ROW_LIGHT:   g_cfg_fx_lights  = !g_cfg_fx_lights ; break ;
-			case FX_ROW_RAYS:    g_cfg_fx_rays    = !g_cfg_fx_rays ; break ;
-			case FX_ROW_SHADOWS: g_cfg_fx_shadows = (g_cfg_fx_shadows + 1) % 3 ; break ;
-			case FX_ROW_SUNLIGHT: g_cfg_fx_sunlight = (g_cfg_fx_sunlight + 1) % (TURFX_SUNLIGHT_MAX + 1) ; break ;
-			case FX_ROW_HEAT:    g_cfg_fx_heat    = (g_cfg_fx_heat + 1) % 4 ; break ;
-			case FX_ROW_GRASS:   g_cfg_fx_grass   = !g_cfg_fx_grass ; break ;
-			default:             back = 1 ; break ;
-		}
-	}
-	if (back)
-	{
-		turokConfigSave() ;
-		s_FxActive = 0 ;
-		s_FxSel = 0 ;
-	}
-	return -1 ;
-}
-
-static void options_fx_draw(COptions *pThis)
-{
-	static char *glow_lbl[3] = { text_fx_glow_off, text_fx_glow_1, text_fx_glow_2 } ;
-	static char *sunl_lbl[TURFX_SUNLIGHT_MAX + 1] = { text_fx_sunl_off, text_fx_sunl_1, text_fx_sunl_2, text_fx_sunl_3 } ;
-	static char *wwarp_lbl[3] = { text_fx_wwarp_off, text_fx_wwarp_1, text_fx_wwarp_2 } ;
-	static char *water_lbl[4] = { text_fx_water_off, text_fx_water_1, text_fx_water_2, text_fx_water_3 } ;	/* by stored value */
-	static char *shad_lbl[3] = { text_fx_shad_off, text_fx_shad_on, text_fx_shad_2 } ;
-	static char *heat_lbl[4] = { text_fx_heat_off, text_fx_heat_1, text_fx_heat_2, text_fx_heat_3 } ;
-	static char *pre_lbl[5]  = { text_fx_pre_off, text_fx_pre_low, text_fx_pre_med, text_fx_pre_high, text_fx_pre_custom } ;
-	int   i, y ;
-	char *line, *cost ;
-	if (pThis->m_Alpha == 0)
-		return ;
-	COnScreen__InitBoxDraw() ;
-	COnScreen__DrawHilightBox(FX_X, FX_Y, FX_X+FX_WIDTH, FX_Y+FX_HEIGHT,
-							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
-	y = FX_MENU_Y + s_FxSel * FX_ROW_SP ;
-	CPause__InitPolygon() ;
-	CPause__DrawBar(FX_X+8, y-1, FX_WIDTH-16, FX_ROW_SP, pThis->m_Alpha) ;
-	COnScreen__InitFontDraw() ;
-	COnScreen__SetFontScale(0.8, 0.6) ;
-	y = FX_MENU_Y ;
-	for (i = 0; i < FX_ROWS; i++)
-	{
-		cost = NULL ;
-		switch (i)
-		{
-			case FX_ROW_PRESET:  line = pre_lbl[turok_fx_preset_get() % 5] ; break ;
-			case FX_ROW_WATER:   line = water_lbl[g_cfg_fx_water & 3] ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_WWARP:   line = wwarp_lbl[g_cfg_fx_water_warp % (TURFX_WARP_MAX + 1)] ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
-			case FX_ROW_LIGHT:   line = g_cfg_fx_lights ? text_fx_light_on : text_fx_light_off ; cost = text_fx_cost_cpu ; break ;
-			case FX_ROW_RAYS:    line = g_cfg_fx_rays ? text_fx_rays_on : text_fx_rays_off ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_SHADOWS: line = shad_lbl[g_cfg_fx_shadows % 3] ; cost = text_fx_cost_cpu ; break ;
-			case FX_ROW_SUNLIGHT: line = sunl_lbl[g_cfg_fx_sunlight % (TURFX_SUNLIGHT_MAX + 1)] ; break ;
-			case FX_ROW_HEAT:    line = heat_lbl[g_cfg_fx_heat % 4] ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_GRASS:   line = g_cfg_fx_grass ? text_fx_grass_on : text_fx_grass_off ; cost = text_fx_cost_cpu ; break ;
-			default:             line = text_fx_back ; break ;
-		}
-		COnScreen__SetRowColor(i == s_FxSel) ;
-		COnScreen__DrawText(line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-		if (cost && i == FX_ROW_GRASS)
-		{	/* "cpu+gpu": cpu, the small font's plus, gpu, ending where the other rows' hint ends */
-			COnScreen__SetFontScale(0.6, 0.45) ;
-			COnScreen__DrawText(text_fx_cost_cpu, FX_COST_X - 27, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
-			COnScreen__PrepareSmallFont() ;
-			COnScreen__SetFontScale(0.75, 0.75) ;
-			COnScreen__DrawText(text_fx_cost_plus, FX_COST_X - 6, y + 3, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
-			COnScreen__PrepareLargeFont() ;
-			COnScreen__SetFontScale(0.6, 0.45) ;
-			COnScreen__DrawText(text_fx_cost_gpu, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
-			COnScreen__SetFontScale(0.8, 0.6) ;
-		}
-		else if (cost)
-		{
-			COnScreen__SetFontScale(0.6, 0.45) ;
-			COnScreen__DrawText(cost, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
-			COnScreen__SetFontScale(0.8, 0.6) ;
-		}
-		y += FX_ROW_SP ;
-	}
-}
-
-//------------------------------------------------------------------------
-// GAMEPAD button-remap submenu (PC controller + 3DS) — a sub-mode of the options screen. Mirrors the PC
-// CONTROLS (key/mouse) submenu, but rebinds abstract PAD buttons and works on both ports. The backend
-// (input_3ds.c / gfx_sdl2.cpp) fills the capture seam on the next pad-button press.
-//------------------------------------------------------------------------
-static INT32 options_pad_update(COptions *pThis)
-{
-
-	// A capture just finished (backend set done, action back to -1): store the captured button into the
-	// selected action's binding, flag the backend to re-read, and persist. (cancel -> leave it unchanged.)
-	if (g_padbind_capture_done)
-	{
-		if (!g_padbind_capture_cancel && s_PadSel >= 0 && s_PadSel < PADACT_MAX)
-		{
-			g_cfg_padbind[s_PadSel] = g_padbind_capture_result ;
-			g_cfg_padbind_dirty = 1 ;
-			turokConfigSave() ;
-		}
-		g_padbind_capture_done = 0 ;
-		g_padbind_capture_cancel = 0 ;
-		return -1 ;
-	}
-	// Capture still armed: waiting for a pad press; suppress navigation.
-	if (g_padbind_capture_action >= 0)
-		return -1 ;
-
-	if (CEngineApp__MenuDown(GetApp()))
-	{
-		BarTimer = 0 ;
-		s_PadSel++ ;
-		if (s_PadSel >= PAD_ROWS) s_PadSel = 0 ;
-	}
-	if (CEngineApp__MenuUp(GetApp()))
-	{
-		BarTimer = 0 ;
-		s_PadSel-- ;
-		if (s_PadSel < 0) s_PadSel = PAD_ROWS-1 ;
-	}
-
-	if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ;	/* B = back out of the submenu (3DS) */
-		turokConfigSave() ; s_PadActive = 0 ; s_PadSel = 0 ; return -1 ; }
-
-	if (CTControl__IsUseMenu(pCTControl))
-	{
-		if (s_PadSel < PADACT_MAX)
-		{
-			// arm capture for this action; the backend fills it on the next pad-button press.
-			g_padbind_capture_done = 0 ;
-			g_padbind_capture_cancel = 0 ;
-			g_padbind_capture_result = PADBTN_NONE ;
-			g_padbind_capture_action = s_PadSel ;
-		}
-		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_TOUCHAIM)
-			g_cfg_touch_aim ^= 1 ;
-		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_AIMSPEED)
-			g_cfg_touch_sensitivity = g_cfg_touch_sensitivity % 10 + 1 ;
-		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_GYROAIM)
-			g_cfg_gyro_aim ^= 1 ;
-		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_GYROSPEED)
-			g_cfg_gyro_sensitivity = g_cfg_gyro_sensitivity % 10 + 1 ;
-		else if (s_PadSel == PAD_ROW_DEFAULTS)
-		{
-			turokPadSetDefaults() ;
-			g_cfg_padbind_dirty = 1 ;
-			turokConfigSave() ;
-		}
-		else	// PAD_ROW_BACK
-		{
-			turokConfigSave() ;
-			s_PadActive = 0 ;
-			s_PadSel = 0 ;
-		}
-	}
-
-	return -1 ;
-}
-
-static void options_pad_draw(COptions *pThis)
-{
-	int		i, y ;
-	char	line[48] ;
-
-	if (pThis->m_Alpha == 0)
-		return ;
-
-	COnScreen__InitBoxDraw() ;
-	COnScreen__DrawHilightBox(PAD_X, PAD_Y,
-							  PAD_X+PAD_WIDTH, PAD_Y+PAD_HEIGHT,
-							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
-
-	// selection bar
-	y = PAD_MENU_Y + s_PadSel * PAD_ROW_SP ;
-	CPause__InitPolygon() ;
-	CPause__DrawBar(PAD_X+8, y-1, PAD_WIDTH-16, PAD_ROW_SP, pThis->m_Alpha) ;
-
-	// rows (LARGE_FONT is lowercase letters + digits + space; no ':' / '-')
-	COnScreen__InitFontDraw() ;
-	COnScreen__SetFontScale(0.8, 0.6) ;
-	y = PAD_MENU_Y ;
-	for (i = 0; i < PAD_ROWS; i++)
-	{
-		if (i < PADACT_MAX)
-		{
-			const char *bn ;
-			if (g_padbind_capture_action == i)
-				bn = "press button" ;
-			else
-				bn = turokPadButtonName(g_cfg_padbind[i]) ;
-			options_bind_line(line, turokPadActionLabel(i), bn) ;
-		}
-		else if (PAD_AIM_ROWS && i == PAD_ROW_TOUCHAIM)
-			options_bind_line(line, "touch aim", g_cfg_touch_aim ? "on" : "off") ;
-		else if (PAD_AIM_ROWS && i == PAD_ROW_GYROAIM)
-			options_bind_line(line, "gyro aim", g_cfg_gyro_aim ? "on" : "off") ;
-		else if (PAD_AIM_ROWS && (i == PAD_ROW_AIMSPEED || i == PAD_ROW_GYROSPEED))
-		{
-			char	speed[4] ;
-			sprintf(speed, "%d", i == PAD_ROW_AIMSPEED ? g_cfg_touch_sensitivity : g_cfg_gyro_sensitivity) ;
-			options_bind_line(line, i == PAD_ROW_AIMSPEED ? "aim speed" : "gyro speed", speed) ;
-		}
-		else if (i == PAD_ROW_DEFAULTS)
-			strcpy(line, "defaults") ;
-		else
-			strcpy(line, "back") ;
-
-		COnScreen__SetRowColor(i == s_PadSel) ;
-
-		COnScreen__DrawText(line, PAD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-		y += PAD_ROW_SP ;
-	}
-
-#if !defined(PLATFORM_3DS)
-	/* PC footer hint: how to cancel / clear a binding while capturing (fits the box). On 3DS this is on the
-	 * bottom screen as two touch buttons instead (options_pad_draw_bottom). */
-	COnScreen__SetFontColor(160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
-	COnScreen__DrawText(text_pad_hint, PAD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
-#endif
-
-#ifdef PLATFORM_3DS
-	/* 3DS: while a capture is armed, draw the two touch buttons (cancel / clear) on the BOTTOM screen. The
-	 * bottom backlight is lit for the capture window by gfx_3ds.c; here we just emit the marked draws. */
-	if (g_padbind_capture_action >= 0)
-		options_pad_draw_bottom(pThis) ;
-#endif
-}
-
-#ifdef PLATFORM_3DS
-/* Draw the two bottom-screen rebind touch buttons, staged for the second screen (turok_gfx.h tgfx_stage_screen):
- * the backend replays them into the bottom target, not the top screen. Content is in N64 320x240 coords, which the
- * bottom panel shows 1:1. LEFT half = cancel, RIGHT half = clear — matched to the touch hit-test in input_3ds.c
- * (touch.px < 160 = cancel). Reuses Turok's box + font drawing. */
-static void options_pad_draw_bottom(COptions *pThis)
-{
-	int a = (int)(255 * pThis->m_Alpha) ;
-
-	tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_PADBIND);	/* begin bottom-screen content */
-
-	COnScreen__InitBoxDraw() ;
-	COnScreen__DrawHilightBox(PADBTM_LX0, PADBTM_Y0, PADBTM_LX1, PADBTM_Y1, 1, FALSE, 24, 40, 72, 220 * pThis->m_Alpha) ;
-	COnScreen__DrawHilightBox(PADBTM_RX0, PADBTM_Y0, PADBTM_RX1, PADBTM_Y1, 1, FALSE, 72, 32, 24, 220 * pThis->m_Alpha) ;
-
-	COnScreen__InitFontDraw() ;
-	COnScreen__SetFontScale(1.0, 0.8) ;
-	COnScreen__SetFontColor(230, 230, 200, 120, 110, 80) ;
-	/* labels roughly centred in each half (6 chars "cancel" ~ 72px, 5 chars "clear" ~ 60px at this scale). */
-	COnScreen__DrawText(text_btm_cancel, PADBTM_LX0 + 30, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
-	COnScreen__DrawText(text_btm_clear,  PADBTM_RX0 + 34, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
-
-	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_PADBIND);		/* end bottom-screen content */
-}
-#endif
-
 
 //------------------------------------------------------------------------
 // Draw options screen information
@@ -1540,13 +551,13 @@ void COptions__Draw(COptions *pThis)
 
 	if (options_fx_active()) { options_fx_draw(pThis) ; return ; }
 #if !defined(PLATFORM_3DS)
-	if (s_ControlsActive) { options_controls_draw(pThis) ; return ; }
+	if (options_controls_active()) { options_controls_draw(pThis) ; return ; }
 #endif
 #ifdef THREEDS_UPDATER
-	if (s_UpdActive) { options_updates_draw(pThis) ; return ; }
+	if (options_updates_active()) { options_updates_draw(pThis) ; return ; }
 #endif
-	if (s_DisplayActive) { options_display_draw(pThis) ; return ; }
-	if (s_PadActive) { options_pad_draw(pThis) ; return ; }
+	if (options_display_active()) { options_display_draw(pThis) ; return ; }
+	if (options_pad_active()) { options_pad_draw(pThis) ; return ; }
 
 	{
 		if (pThis->m_Alpha)
@@ -1707,7 +718,6 @@ void COptions__Draw(COptions *pThis)
 				COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay, x1, slidey+5) ;
 				COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay, x1+slidex+2, slidey-3) ;
 			}
-
 
 
 		}

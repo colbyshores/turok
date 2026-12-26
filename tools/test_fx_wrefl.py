@@ -52,7 +52,7 @@ ok("C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, sMirClear," in c3d and "glC
 scene = (repo / "src/PR/tengine/scene.c").read_text()
 ok(scene.index("tgfx_native_stage_dyn_state(s_SkyMirror.v") < scene.index("CViewVolume__BuildFromVectors(&vol, &vC[0], &vC[2]"), "the game's own sky is the image's first draw")
 ok(c3d.count("GPUREG_FRAGOP_CLIP") == 2 and "GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);" in c3d, "PICA: the clip plane is switched off after the image")
-opt = (repo / "src/PR/tengine/options.c").read_text()
+opt = (repo / "src/PR/tengine/menu_effects.c").read_text()
 ok(opt.count("TURFX_WARP_MAX + 1") == 2, "the menu's ripple row cycles and labels up to the platform's top level")
 
 prog = r'''

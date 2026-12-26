@@ -42,7 +42,7 @@ geo = (repo / "src/PR/tengine/geometry.c").read_text()
 tex = (repo / "src/PR/tengine/textload.c").read_text()
 scene = (repo / "src/PR/tengine/scene.c").read_text()
 sun = (repo / "src/PR/tengine/sun.c").read_text()
-opts = (repo / "src/PR/tengine/options.c").read_text()
+opts = (repo / "src/PR/tengine/menu_effects.c").read_text()
 
 fail = 0
 def ok(c, what):
@@ -74,7 +74,7 @@ ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataP
    "sun.c: the water scan peeks the collision (GetDataPtr), never GetData")
 ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
 ok("g_cfg_fx_grass   = !g_cfg_fx_grass" in opts and "text_fx_cost_plus" in opts,
-   "options.c: the EFFECTS row is on/off, with the cpu+gpu hint")
+   "menu_effects.c: the EFFECTS row is on/off, with the cpu+gpu hint")
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
 gblk = pica[pica.index("ifu grass_en"):pica.index("ifu wrefl_en")]   # the grass block (the water overlay is its else)
@@ -93,7 +93,7 @@ cfgc = (repo / "port/src/config.c").read_text()
 ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_grass",          CK_' not in cfgc,
    "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
 ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "on")) and '{"grass ' not in opts,
-   "options.c: the EFFECTS row reads ground detail off / on")
+   "menu_effects.c: the EFFECTS row reads ground detail off / on")
 hostbake = (repo / "port/host/grass_bake.c").read_text()
 code_inc = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
 ok(src.count("fopen(") == 1 and "fwrite(" not in src and "\"wb\"" in hostbake and "TENV_GRASS_BAKE" in hostbake,
