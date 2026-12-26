@@ -36,7 +36,6 @@ const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
 
 static int      s_fxw_level = -1;
 static uint32_t s_fxw_frame;
-static unsigned s_fxw_staged, s_fxw_refused, s_fxw_rejected, s_fxw_built, s_fxw_tris, s_fxw_mirrored;
 /* 09_sunlight.inc's level hook forwards the level number (every level load, before the level's sections). */
 static void turok_fx_water_level(int level) { s_fxw_level = level; }
 
@@ -471,7 +470,7 @@ static int fxw_group_of(int pool, int probe, int cx, int cz)
         G = &s_fxw_group[g];
         if (G->pool == pool && G->probe == probe && G->cx == cx && G->cz == cz) return g;
     }
-    if (s_fxw_ngroup >= FXW_GROUP_MAX) { s_fxw_refused++; return -1; }
+    if (s_fxw_ngroup >= FXW_GROUP_MAX) return -1;
     g = s_fxw_ngroup++;
     G = &s_fxw_group[g];
     memset(G, 0, sizeof *G);
@@ -528,7 +527,7 @@ static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m
     int pool, i, k, any = 0;
     if (s_fxw_pool_level != s_fxw_level || s_fxw_probe_level != fxw_probe_want()) fxw_level_update();
     pool = fxw_pool_of(b[4], b);
-    if (pool < 0) { s_fxw_rejected++; return 0; }
+    if (pool < 0) return 0;
     for (i = 0; i < 4; i++) ft[i] = turok_fx_f2i(b[i]);
     /* no point of the section is farther than `reach` from its nearest probe: the farthest point's distance (the
      * footprint grown by the cell) to the probe that is nearest by that measure */
@@ -666,8 +665,6 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
     G->none[fine] = !B.ni;
     if (B.ni) slot_mesh_create(&G->mesh[fine], B.v, B.nv, B.ix, B.ni, hh);
     else slot_mesh_drop(&G->mesh[fine]);
-    s_fxw_built++;
-    s_fxw_tris += (unsigned) (B.ni / 3);
 #if !defined(PLATFORM_3DS)
     if (turokEnv(TENV_FXW_CENSUS))
         fprintf(stderr, "[fxw-group] pool %d cell %d,%d probe %d: %d sections -> %d tris, %d verts (%s grid)\n",
@@ -832,7 +829,6 @@ void turok_fx_mirror_end(void)
 {
     turok_native_stage_op(TGFX_STAGE_MIRROR_OFF);
     s_fx_mirror_stage = 0;
-    s_fxw_mirrored++;
     memcpy(s_nmtx_proj, s_fxw_mirror_save, sizeof s_nmtx_proj);
     s_nat_mp_valid = 0;
 }
@@ -1003,9 +999,8 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         st.zm = (uint8_t) TGFX_ZMODE_OPA;               /* no decal pull: FXW_LIFT puts it over the water */
         st.ao = rd->st_ao; st.asc = rd->st_asc; st.arat = rd->st_arat; st.afb = rd->st_afb;
         idx = turok_fx_stage_mesh_mp(G->mesh[nf], &m, &st, mp);
-        if (!idx) { s_fxw_refused++; continue; }
+        if (!idx) continue;
         s_fxw_draw_idx[s_fxw_draw_n++] = idx;
-        s_fxw_staged++;
     }
 }
 
@@ -1085,20 +1080,4 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
         uint32_t sig = 0;                            /* the collision moved or changed under the same level number */
         if (turok_fx_game_water(NULL, NULL, NULL, 0, &sig) >= 0 && sig != s_fxw_pool_sig) s_fxw_pool_level = -2;
     }
-#if TUROK_DEV
-    {   extern int g_cfg_debug;
-        static unsigned frames;
-        if (g_cfg_debug && (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) && ++frames >= 120) {
-            char b[220];
-            snprintf(b, sizeof b, "[fxw] level=%d frames=%u staged=%u refused=%u rejected=%u pools=%d probes=%d groups=%d mirrored=%u built=%u tris=%u",
-                     s_fxw_level, frames, s_fxw_staged, s_fxw_refused, s_fxw_rejected, s_fxw_npool, s_fxw_nprobe, s_fxw_ngroup, s_fxw_mirrored, s_fxw_built, s_fxw_tris);
-#if defined(PLATFORM_3DS)
-            { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
-#else
-            fprintf(stderr, "%s\n", b);
-#endif
-            frames = 0; s_fxw_staged = s_fxw_refused = s_fxw_rejected = s_fxw_mirrored = 0;
-        }
-    }
-#endif
 }

@@ -150,7 +150,7 @@ static TurokFxWaterDraw s_fx_water[TURFX_WATER_MAX];
 static uint32_t         s_fx_water_idx[TURFX_WATER_MAX];   /* the record index each entry belongs to */
 static float            s_fx_water_box[TURFX_WATER_MAX][5]; /* world x0, z0, x1, z1 and the water height (seam 2b) */
 static int              s_fx_water_n, s_fx_water_cursor;
-static unsigned         s_fx_water_drawn, s_fx_water_refused;
+static unsigned         s_fx_water_refused;
 
 _Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
 static int turok_fx_wrefl_assign(int entry, TGfxMesh m, const float b[5], const float *mv);   /* common/09_fxwater.inc */
@@ -203,7 +203,6 @@ static __attribute__((noinline)) void turok_fx_water_replay(uint32_t idx1)
     while (s_fx_water_cursor < s_fx_water_n && s_fx_water_idx[s_fx_water_cursor] < idx1) s_fx_water_cursor++;
     if (s_fx_water_cursor < s_fx_water_n && s_fx_water_idx[s_fx_water_cursor] == idx1) {
         g_turok_fx_water_cur = &s_fx_water[s_fx_water_cursor];
-        s_fx_water_drawn++;
     } else {
         g_turok_fx_water_cur = NULL;
     }
@@ -221,7 +220,7 @@ static TurokFxSource s_fx_src[TURFX_SRC_MAX];
 static float         s_fx_src_r2[TURFX_SRC_MAX];   /* squared radius while merging */
 static float         s_fx_src_p2[TURFX_SRC_MAX];   /* the largest single particle's squared radius */
 static int           s_fx_src_n;
-static unsigned      s_fx_src_seen, s_fx_src_dropped;
+static unsigned      s_fx_src_dropped;
 /* The velocity of the shot particle being staged: the heat table (turok_fx_heat_particle, 09_fxheat.inc) writes
  * it when it tags a shot, and the gather of that same particle's draw, the next thing particle.c does, reads it
  * (only for a TGFX_MF_HEATSHOT material, which only that table call sets). */
@@ -431,7 +430,7 @@ typedef struct {
     int      valid;               /* this source slot has a glow representative */
 } TurokFxHalo;
 static TurokFxHalo  s_fx_halo[TURFX_SRC_MAX];   /* one representative per merged emitter, SAME index as s_fx_src */
-static unsigned     s_fx_halo_trimmed;          /* glow emitters whose halo hit the area floor (the [fx] log) */
+static unsigned     s_fx_halo_trimmed;          /* glow emitters whose halo hit the area floor (read by the tests) */
 static __attribute__((noinline)) void turok_fx_halo_capture(TurokFxHalo *h, const TGfxVtxDyn *v, const float *M,
                                                             const TGfxMaterial *mat, const float w[3],
                                                             float r2, const uint8_t rgb[3])
@@ -493,8 +492,8 @@ typedef struct {
     uint16_t w, h;
 } FxgMask;
 static FxgMask  s_fxgm[FXGM_MAX];
-static unsigned s_fxgm_dropped;     /* useful textures refused for want of a slot (the [fx] log) */
-static unsigned s_fxgm_uploads;     /* mask textures uploaded (the [fx] log's masks=) */
+static unsigned s_fxgm_dropped;     /* useful textures refused for want of a slot (read by the tests) */
+static unsigned s_fxgm_uploads;     /* mask textures uploaded (read by the tests) */
 static uint8_t  s_fxgm_rgba[FXGM_TEXELS * 4];   /* the upload scratch: cold path, main thread, not re-entered */
 
 /* (fxgm_lum is defined with the mask cache below; fxgb_note uses it through the forward declaration above) */
@@ -590,54 +589,6 @@ static __attribute__((noinline)) void turok_fx_inv_init(void)
     }
 }
 
-/* ---- seam 3d: the rejection census (debug builds, `debug 1` only) ----
- * The pillar report asked for evidence, not guesses: which material signatures the classification rejects in
- * a real scene. Every staged particle draw that the glow pass sees and does NOT classify (and is not a tagged
- * blood draw) is folded into a small signature table — render mode, combine mode, quantized PRIM/ENV, the
- * texture hash — counted, and each distinct signature is logged once in the [fx] debug stream. The accepted
- * classes are counted too (saturated / white-hot / decal-bright / forced), so a scene's glow census reads:
- * N flames passed as X, smoke/dust rejected as Y, unknown signatures Z. Integer only (it runs inside the
- * gather when debug is on); compiled out entirely unless TUROK_DEV. */
-#if TUROK_DEV
-#define FXCEN_MAX 12
-extern int g_cfg_debug;
-typedef struct {
-    uint32_t sig;
-    uint64_t texhash;
-    unsigned n;
-    uint16_t render, combine;
-    uint8_t  env[3], prim[4], logged;
-} FxCen;
-static FxCen    s_fxcen[FXCEN_MAX];
-static unsigned s_fxg_pass[5];                    /* indexed by FXG_PASS_* */
-static __attribute__((noinline)) void fx_census_note(const TGfxMaterial *m)
-{
-    uint32_t sig = (uint32_t) m->key.render * 16777619u + (uint32_t) m->key.combine * 2246822519u;
-    int i, free_i = -1;
-    sig ^= (uint32_t) (m->env[0] >> 2) * 65537u + (uint32_t) (m->env[1] >> 2) * 4099u + (uint32_t) (m->env[2] >> 2) * 257u;
-    sig ^= (uint32_t) (m->prim[0] >> 3) * 330241u + (uint32_t) (m->prim[1] >> 3) * 4111u
-         + (uint32_t) (m->prim[2] >> 3) * 53u + (uint32_t) m->prim[3];
-    for (i = 0; i < FXCEN_MAX; i++) {
-        if (s_fxcen[i].n && s_fxcen[i].sig == sig) { s_fxcen[i].n++; return; }
-        if (!s_fxcen[i].n && free_i < 0) free_i = i;
-    }
-    if (free_i < 0) return;                       /* table full: the signature is simply not shown */
-    {
-        FxCen *c = &s_fxcen[free_i];
-        c->sig = sig; c->n = 1; c->logged = 0;
-        c->render = m->key.render; c->combine = m->key.combine;
-        c->texhash = tgfx_tex_hash(m->tex);
-        for (i = 0; i < 3; i++) { c->env[i] = m->env[i]; c->prim[i] = m->prim[i]; }
-        c->prim[3] = m->prim[3];
-    }
-}
-#define FXG_CENSUS(m)   do { if (g_cfg_debug) fx_census_note(m); } while (0)
-#define FXG_PASS(c)     do { s_fxg_pass[c]++; } while (0)
-#else
-#define FXG_CENSUS(m)   do { } while (0)
-#define FXG_PASS(c)     do { } while (0)
-#endif
-
 /* Called for every staged dynamic draw while fx_glow or fx_heat is on. A particle is one textured quad (6
  * vertices), drawn through the modelview on top of the native stack. Its kinds: GLOW|LIGHT for an emissive
  * colour pair (fx_glow), HEAT for a particle the game tagged from the heat table (fx_heat). Sources merge only
@@ -674,12 +625,9 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
         if (cls) {
             kinds |= (mat->key.flags & TGFX_MF_HEATLAVA) ? TURFX_SRC_GLOW : TURFX_SRC_GLOW | TURFX_SRC_LIGHT;
             if (cls == FXG_PASS_FORCE && !(mat->key.flags & TGFX_MF_HEATLAVA)) kinds |= TURFX_SRC_TORCH;
-            FXG_PASS(cls);
         }
-        else FXG_CENSUS(mat);                                     /* the evidence the pillar report asked for */
     }
     if (!kinds) return;
-    s_fx_src_seen++;
     turok_fx_view_now();
     M = s_nmtx_stack[s_nmtx_depth];
     c[0] = c[1] = c[2] = 0.0f;
@@ -826,7 +774,6 @@ static void turok_fx_overlay_material(TGfxMaterial *m, TGfxDrawState *st)
 }
 
 #define TURFX_HALO_AREA    2.0f       /* total halo area per eye, NDC units (the screen is 4) */
-static unsigned s_fx_halos;               /* halos drawn this frame (the device plan's activity counter) */
 /* The shaped halos (owner ruling 2026-12-22, twice: a halo is the glowing sprite's own silhouette slightly
  * enlarged, additive through the sprite's alpha mask with a feathered edge — never a radial blob; and after
  * the pillar report: ONE halo per EMITTER — the representative sprite of the merged source, so a close torch
@@ -917,7 +864,6 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
             }
         }
         turok_fx_stage_dyn_mp(q, (3 - L0) * 6, &m, TGFX_PRIM_TRIS, &st, f->proj);
-        s_fx_halos++;
     }
 }
 
@@ -1007,55 +953,6 @@ static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
 }
 
 /* ============================ the frame boundary ============================ */
-#if TUROK_DEV
-/* The device plan's activity counters: an effect arm whose cost reads zero must show it was active. One
- * line per 120 frames under `debug 1` while any effect is on (totals since the previous line). */
-extern int g_cfg_debug;
-static unsigned s_fxc_frames, s_fxc_water, s_fxc_halos, s_fxc_shadows, s_fxc_src;
-static void turok_fx_count_frame(void)
-{
-    static unsigned water_seen;
-    s_fxc_frames++;
-    s_fxc_water += s_fx_water_drawn - water_seen; water_seen = s_fx_water_drawn;
-    s_fxc_halos += s_fx_halos;
-    s_fxc_shadows += s_fx_shadows_drawn; s_fxc_src += (unsigned) s_fx_src_n;
-    if (s_fxc_frames >= 120) {
-        char b[256];
-        int ci;
-        snprintf(b, sizeof b, "[fx] frames=%u water_draws=%u halos=%u shadows=%u sources=%u "
-                 "(src seen=%u dropped=%u halo trimmed=%u mask dropped=%u masks=%u water refused=%u "
-                 "glow sat=%u white=%u decal=%u force=%u)", s_fxc_frames, s_fxc_water, s_fxc_halos,
-                 s_fxc_shadows, s_fxc_src, s_fx_src_seen, s_fx_src_dropped, s_fx_halo_trimmed, s_fxgm_dropped, s_fxgm_uploads, s_fx_water_refused,
-                 s_fxg_pass[FXG_PASS_SATURATED], s_fxg_pass[FXG_PASS_WHITE], s_fxg_pass[FXG_PASS_DECAL], s_fxg_pass[FXG_PASS_FORCE]);
-#if defined(PLATFORM_3DS)
-        { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
-        /* the rejection census (seam 3d): each distinct rejected signature once */
-        for (ci = 0; ci < FXCEN_MAX; ci++) {
-            FxCen *c = &s_fxcen[ci];
-            if (!c->n || c->logged) continue;
-            c->logged = 1;
-            snprintf(b, sizeof b, "[fx] rej rm=%u cc=%u env=%u,%u,%u prim=%u,%u,%u a=%u tex=%08x%08x n=%u",
-                     c->render, c->combine, c->env[0], c->env[1], c->env[2],
-                     c->prim[0], c->prim[1], c->prim[2], c->prim[3],
-                     (unsigned) (c->texhash >> 32), (unsigned) c->texhash, c->n);
-            plat3dsBootLog(b);
-        }
-#else
-        fprintf(stderr, "%s\n", b);
-        for (ci = 0; ci < FXCEN_MAX; ci++) {
-            FxCen *c = &s_fxcen[ci];
-            if (!c->n || c->logged) continue;
-            c->logged = 1;
-            fprintf(stderr, "[fx] rej rm=%u cc=%u env=%u,%u,%u prim=%u,%u,%u a=%u tex=%08x%08x n=%u\n",
-                    c->render, c->combine, c->env[0], c->env[1], c->env[2],
-                    c->prim[0], c->prim[1], c->prim[2], c->prim[3],
-                    (unsigned) (c->texhash >> 32), (unsigned) c->texhash, c->n);
-        }
-#endif
-        s_fxc_frames = s_fxc_water = s_fxc_halos = s_fxc_shadows = s_fxc_src = 0;
-    }
-}
-#endif
 static void turok_fx_heat_end_frame(void);   /* common/09_fxheat.inc */
 static void turok_fx_grass_end_frame(void);  /* common/09_fxgrass.inc */
 static void turok_fx_wrefl_end_frame(void);  /* common/09_fxwater.inc */
@@ -1065,9 +962,6 @@ static void turok_fx_water_level(int level);  /* common/09_fxwater.inc: 09_sunli
 static void turok_fx_light_level(void);      /* common/09_fxlight.inc: the same hook */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {
-#if TUROK_DEV
-    if (g_cfg_debug && (g_cfg_fx_water | g_cfg_fx_glow | g_cfg_fx_shadows)) turok_fx_count_frame();
-#endif
     turok_fx_heat_end_frame();
     turok_fx_grass_end_frame();
     turok_fx_light_end_frame();
@@ -1082,7 +976,6 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
     {   int i; for (i = 0; i < s_fx_src_n; i++) s_fx_halo[i].valid = 0; }   /* representatives die with their sources */
     s_fx_src_n = 0;
     s_fx_src_final = 0;
-    s_fx_halos = 0;
     s_fx_shadows_drawn = 0;
     s_fx_sh_ok = -1;
 }

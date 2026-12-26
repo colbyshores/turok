@@ -40,7 +40,6 @@ static int      s_fxs_npiece;
 static struct { float c[3], r; } s_fxs_zone[FXS_MAX];    /* last frame's shadows: which world pieces to keep this frame */
 static float    s_fxs_near[FXS_MAX + 1], s_fxs_cut = FXS_FAR;   /* the nearest enemies' distances; past the cut: round */
 static TGfxTex  s_fxs_strip;            /* the shadow along its way */
-static unsigned s_fxs_stat_actors, s_fxs_stat_parts, s_fxs_stat_draws;
 
 /* An enemy's light from frame to frame. When it changes (the sun and a torch, one torch and the next), his shadow fades
  * into the round one and comes back from the new light: it never swings from one to the other. */
@@ -298,7 +297,6 @@ void turok_fx_stage_shadows(void)
     for (p = 0; p < s_fxs_npiece; p++) s_fxs_piece[p].hit = 0;
     for (a = 0; a < s_fxs_n; a++) {
         FxsActor *A = &s_fxs[a];
-        s_fxs_stat_actors++;
         if (!A->n || TURFX_LT(1200.0f, A->mx[0] - A->mn[0]) || TURFX_LT(1200.0f, A->mx[1] - A->mn[1])) { A->n = 0; continue; }
         for (i = 0; i < 2; i++) {                /* whole steps, and the centre on whole texels: the outline's edge does not swim */
             const float e = 0.5f * (A->mx[i] - A->mn[i]);
@@ -319,7 +317,7 @@ void turok_fx_stage_shadows(void)
             fxs_image_mp(A, c[a], R[a], A->part[p].mv, mp);
             {   const uint32_t idx = turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp);
                 if (idx) {   /* tested: the outline is inside its image, no eye culls it */
-                    s_native_draws[idx - 1].skin = A->part[p].skin; s_native_draws[idx - 1].tested = 1; s_fxs_stat_parts++; } }
+                    s_native_draws[idx - 1].skin = A->part[p].skin; s_native_draws[idx - 1].tested = 1; } }
         }
         for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < FXL_DRAWS; p++) {
             FxsPiece *q = &s_fxs_piece[p];
@@ -366,7 +364,6 @@ void turok_fx_stage_shadows(void)
                 d->mp[14] += fxl_pull(over, q->ctr[1]);
                 m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
                 d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
-                s_fxs_stat_draws += d->idx1 != 0;
             }
         }
     }
@@ -381,19 +378,4 @@ static void turok_fx_shadow_end_frame(void)
     if (!s_fxs_n) s_fxs_nzone = 0;
     s_fxs_n = 0; s_fxs_cur = -1; s_fxs_npiece = 0;
     s_fxs_frame++;
-#if TUROK_DEV
-    {   extern int g_cfg_debug;
-        if (g_cfg_debug && (s_fxs_frame % 120u) == 0u && (s_fxs_stat_draws | s_fxl_stat_draws)) {
-            char b[160];
-            snprintf(b, sizeof b, "[fxshadow] frames=120 enemies=%u parts=%u pieces=%u | light pieces=%u full=%u",
-                     s_fxs_stat_actors, s_fxs_stat_parts, s_fxs_stat_draws, s_fxl_stat_draws, s_fxl_stat_full);
-#if defined(PLATFORM_3DS)
-            { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
-#else
-            fprintf(stderr, "%s\n", b);
-#endif
-            s_fxs_stat_actors = s_fxs_stat_parts = s_fxs_stat_draws = s_fxl_stat_draws = s_fxl_stat_full = 0;
-        }
-    }
-#endif
 }

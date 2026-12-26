@@ -42,7 +42,6 @@ static FxlLight s_fxl_light[FXL_LIGHTS];         /* this frame's lights, from th
 typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
 static FxlDraw  s_fxl_draw[FXL_DRAWS];
 static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_stencil;
-static unsigned s_fxl_stat_draws, s_fxl_stat_full;
 static TGfxTex  s_fxl_tex[2];                    /* the falloff over the ground plan, and over the height */
 const TurokFxLightDraw *g_turok_fx_light_cur;
 
@@ -125,7 +124,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
             if (TURFX_LT(0.0f, o)) d2 += o * o;
         }
         if (!TURFX_LT(d2, L->reach * L->reach)) continue;
-        if (s_fxl_ndraw >= FXL_LIT) { s_fxl_stat_full++; return; }
+        if (s_fxl_ndraw >= FXL_LIT) return;
         d = &s_fxl_draw[s_fxl_ndraw++];
         d->mesh = m; d->light = (uint8_t) l;
         d->cull = mat->key.flags & TGFX_MF_CULL_BACK;
@@ -177,7 +176,6 @@ void turok_fx_stage_lights(void)
         m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * s_fxl_light[d->light].col[k]);
         d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
-        s_fxl_stat_draws += d->idx1 != 0;
     }
 }
 

@@ -281,7 +281,6 @@ typedef struct {
 } FxgMesh;
 #define FXG_MAP_N 512                    /* power of two: open addressing on the ground handle */
 static FxgMesh *s_fxg_map;
-static unsigned s_fxg_built, s_fxg_tris, s_fxg_refused;
 static const void *s_fxg_rp[16];         /* the cart addresses of the grass sets seen (the texture note's key) */
 static int16_t     s_fxg_rp_id[16];
 static int         s_fxg_nrp;
@@ -327,7 +326,6 @@ static int fxg_clip(const FxgV *in, int n, FxgV *out, int axis, float k, float s
 }
 static void fxg_refused(void)
 {
-    s_fxg_refused++;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
     turok_grassbake_refused();
 #endif
@@ -487,8 +485,6 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
             const float d = __builtin_sqrtf(dx * dx + dy * dy + dz * dz) + q[3] + 1.0f;   /* 1: rounding */
             if (TURFX_LT(e->all[3], d)) e->all[3] = d;
         }
-        s_fxg_built++;
-        s_fxg_tris += (unsigned) ntri;
     }
 out:
     free(ov);
@@ -537,7 +533,6 @@ typedef struct {
 #define FXG_CAND_MAX 128                 /* a dense view (warp 1007) notes ~95 grass sections */
 static FxgCand s_fxg_cand[FXG_CAND_MAX];
 static int     s_fxg_ncand;
-static unsigned s_fxg_cand_drop;
 
 #if TUROK_DEV && !defined(PLATFORM_3DS)
 static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);
@@ -574,7 +569,7 @@ static __attribute__((noinline)) void turok_fx_grass_collect(TGfxMesh m, const T
     for (t = 0; t < s_fxg_ntex && s_fxg_tex[t] != mat->tex; t++) {}
     if (t == s_fxg_ntex || s_fxg_tex_id[t] != e->id) return;
     if (tgfx_mesh_hash(m) != e->ghash || tgfx_mesh_hash(e->grass) != e->grhash) return;
-    if (s_fxg_ncand >= FXG_CAND_MAX) { s_fxg_cand_drop++; return; }
+    if (s_fxg_ncand >= FXG_CAND_MAX) return;
     c = &s_fxg_cand[s_fxg_ncand++];
     c->e = e;
     memcpy(c->mp, mp, sizeof c->mp);
@@ -839,39 +834,6 @@ static const uint8_t *fxg_gm_find(const float wmn[3])
     }
     return NULL;
 }
-#if TUROK_DEV
-/* The pack's per-instance census (developer builds, the [fxgrass] line): every instance built (a first sight) looks
- * its key up; how many hit an entry, got a mask, a visible water plane, or the texel-by-texel water. With debug on,
- * one [gm] line per instance (cold: a first sight) with its key and, on a miss, the nearest entry's key distance, so
- * a key that drifted (PC bake vs 3DS VFP) reads as a near miss, not as an all-grass instance. */
-static unsigned s_gm_st_look, s_gm_st_hit, s_gm_st_mask, s_gm_st_plane, s_gm_st_noplane;
-static void fxg_gm_note(const float wmn[3], const uint8_t *pe, int masked)
-{
-    extern int g_cfg_debug;
-    const uint32_t fl = pe ? fxg_rd32(pe + 28) : 0u;
-    s_gm_st_look++;
-    s_gm_st_hit += pe != NULL;
-    s_gm_st_mask += (unsigned) masked;
-    s_gm_st_plane += (fl & 5u) == 1u;
-    s_gm_st_noplane += (fl & 4u) != 0u;
-    if (g_cfg_debug) {
-        char b[200];
-        float best = 1.0e9f;
-        uint32_t i;
-        if (!pe)
-            for (i = 0; i < s_gm_nent; i++) {
-                const uint8_t *e = s_gm_blob + i * FXG_GM_ENT;
-                const float d = fmaxf(fabsf(fxg_rdf(e) - wmn[0]), fmaxf(fabsf(fxg_rdf(e + 4) - wmn[1]), fabsf(fxg_rdf(e + 8) - wmn[2])));
-                if (TURFX_LT(d, best)) best = d;
-            }
-        /* thousandths as integers: no double on the 3DS (9c R4), even in a developer line */
-        snprintf(b, sizeof b, "[gm] level=%d key_milli=%ld,%ld,%ld hit=%d flags=%u mask=%d nearest_milli=%ld entries=%u",
-                 s_gm_level, (long) (wmn[0] * 1000.0f), (long) (wmn[1] * 1000.0f), (long) (wmn[2] * 1000.0f), pe != NULL,
-                 (unsigned) fl, masked, pe ? 0L : (long) (fminf(best, 1.0e6f) * 1000.0f), (unsigned) s_gm_nent);
-        fxg_gm_log(b);
-    }
-}
-#endif
 /* An entry's mask, decoded into a static buffer and made into the instance's texture (its first sight, or its first
  * sight after an idle release: cold). */
 static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
@@ -1036,9 +998,6 @@ static __attribute__((noinline)) const FxgInst *fxg_instance(const FxgCand *c)
         if (pe && (fxg_rd32(pe + 28) & 1u)) wy = fxg_rdf(pe + 12);
         if (pe && (fxg_rd32(pe + 28) & 4u)) wy = -1.0e6f;   /* no plane: the mask carries the water texel by texel */
         if (pe && (fxg_rd32(pe + 28) & 2u)) fxg_mask_attach(in, pe);
-#if TUROK_DEV
-        fxg_gm_note(wmn, pe, in->mask != TGFX_NULL);
-#endif
     }
     in->fx[4][3] -= wy;                                                         /* height above the water */
     in->wy = wy;
@@ -1069,8 +1028,6 @@ static FxgDraw  s_fxg_draw[FXG_DRAW_MAX];
 static int      s_fxg_ndraw, s_fxg_cursor;
 static uint16_t s_fxg_ckpool[FXG_CKPOOL];
 static int      s_fxg_nckpool;
-static unsigned s_fxg_stat_draws, s_fxg_stat_shells, s_fxg_stat_chunks, s_fxg_stat_frames;
-static unsigned s_fxg_stat_packets, s_fxg_stat_verts;
 
 #define FXG_SWAY_HZ  0.23f
 #define FXG_Q16_SWAY ((uint32_t) (FXG_SWAY_HZ * (65536.0f / 60.0f) + 0.5f))
@@ -1195,24 +1152,6 @@ void turok_fx_stage_grass(void)
         dr->idx1 = idx;
         s_fxg_nckpool += nck * 3;
         s_fxg_ndraw++;
-        s_fxg_stat_draws++;
-        s_fxg_stat_shells += (unsigned) nsh;
-        s_fxg_stat_chunks += (unsigned) nck;
-#if TUROK_DEV
-        {   /* the backends' packets: per shell, the runs of adjacent chunks near enough for it (the cost model) */
-            extern int g_cfg_debug;
-            const uint16_t *q = dr->d.ck;
-            int kk, cc;
-            if (g_cfg_debug)
-                for (kk = 0; kk < nsh; kk++)
-                    for (cc = 0; cc < nck; cc++) {
-                        const int f0 = q[cc * 3];
-                        int nn = 0;
-                        while (cc < nck && q[cc * 3 + 2] > kk && q[cc * 3] == f0 + nn) { nn += q[cc * 3 + 1]; cc++; }
-                        if (nn) { s_fxg_stat_packets++; s_fxg_stat_verts += (unsigned) nn * 3u; cc--; }
-                    }
-        }
-#endif
     }
 }
 
@@ -1227,26 +1166,6 @@ static __attribute__((noinline)) void turok_fx_grass_replay(uint32_t idx1)
 static void turok_fx_grass_end_frame(void)
 {
     if (!(g_cfg_fx_grass | s_fxg_ncand | s_fxg_ndraw)) return;   /* off and nothing left over: no work */
-#if TUROK_DEV
-    { extern int g_cfg_debug;
-      if (g_cfg_debug && g_cfg_fx_grass && ++s_fxg_stat_frames >= 120) {
-          char b[384];
-          snprintf(b, sizeof b, "[fxgrass] frames=%u draws=%u shells=%u chunks=%u packets=%u verts=%u dropped=%u "
-                   "(meshes built=%u tris=%u refused=%u water regions=%d) pack: level=%d entries=%u instances=%u hit=%u "
-                   "mask=%u plane=%u texelwater=%u eye=%ld,%ld,%ld", s_fxg_stat_frames, s_fxg_stat_draws,
-                   s_fxg_stat_shells, s_fxg_stat_chunks, s_fxg_stat_packets, s_fxg_stat_verts, s_fxg_cand_drop,
-                   s_fxg_built, s_fxg_tris, s_fxg_refused, s_fxg_nw, s_gm_level, (unsigned) s_gm_nent, s_gm_st_look,
-                   s_gm_st_hit, s_gm_st_mask, s_gm_st_plane, s_gm_st_noplane,
-                   (long) g_turok_fx.eye[0], (long) g_turok_fx.eye[1], (long) g_turok_fx.eye[2]);
-#if defined(PLATFORM_3DS)
-          { extern void plat3dsBootLog(const char *); plat3dsBootLog(b); }
-#else
-          fprintf(stderr, "%s\n", b);
-#endif
-          s_fxg_stat_frames = s_fxg_stat_draws = s_fxg_stat_shells = s_fxg_stat_chunks = s_fxg_cand_drop = 0;
-          s_fxg_stat_packets = s_fxg_stat_verts = 0;
-      } }
-#endif
     {   /* one instance a frame: a mask unseen for FXG_MASK_IDLE frames is released (its entry remakes it at its next
          * sight), so the mask textures alive are those of the ground recently in view */
         static unsigned sweep;
