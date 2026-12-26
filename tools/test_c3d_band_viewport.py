@@ -3,7 +3,7 @@
 
 Compiles on the host, with the GPU calls stubbed, the REAL band decomposition (port/src/common/05_frame.inc
 tgfx_frame_clear_bands), the REAL band staging + 2-D quad (port/src/c3d/11_dynamic_2d.inc
-c3d_stage_frame_clear_bands / c3d_2d_quad), the REAL HUD pixel->NDC (port/src/c3d/10_stereo_selftest.inc tgfx_hud_ndc),
+c3d_stage_frame_clear_bands / c3d_2d_fill), the REAL HUD pixel->NDC (port/src/c3d/10_stereo_selftest.inc tgfx_hud_ndc),
 the REAL dynamic clip-rect choice (c3d_dyn_clip) and the REAL applyViewport (port/fast3d/gfx_citro3d.cpp). The routing
 of each primitive to c3d_dyn_clip is checked against tgfx_draw_dyn_mvp's source.
 
@@ -78,7 +78,7 @@ print(f"guard: 2-D transport routing + no restated rects  {'FAIL' if fail else '
 # ---------- 1-3. the real code on the host ----------
 bands = block("port/src/common/05_frame.inc", "int tgfx_frame_clear_bands(const TGfxFrameClear *c", "\n}\n")
 rgba8 = block("port/src/c3d/02_shader_init.inc", "static uint32_t c3d_fill5551_to_rgba8(uint32_t f)", "\n}\n")
-quad = block("port/src/c3d/11_dynamic_2d.inc", "static int s_2d_w = 320, s_2d_h = 240;", "void tgfx_2d_end(void)", False)
+quad = block("port/src/c3d/11_dynamic_2d.inc", "static void c3d_2d_fill(float x, float y", "/* ============================ render targets", False)
 fillr = block("port/src/common/07_stage_replay.inc", "void tgfx_fill_rect_ndc(float x1", "\n}\n")
 clip = block("port/src/c3d/11_dynamic_2d.inc", "static const int *c3d_dyn_clip(int screen_rect, int vp[4])", "\n}\n")
 _h = src("port/src/c3d/10_stereo_selftest.inc")

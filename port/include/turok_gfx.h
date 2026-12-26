@@ -882,9 +882,6 @@ void tgfx_target_size(int *w, int *h);
 void tgfx_hud_ndc(float px, float py, float *ox, float *oy);
 /* An N64 fill rect -> NDC (tgfx_common.c): tgfx_hud_ndc, but a full-WIDTH fill spans the whole target. */
 void tgfx_fill_rect_ndc(float x1, float y1, float x2, float y2, float *ox0, float *oy0, float *ox1, float *oy1);
-void tgfx_2d_begin(int w, int h);                  /* ortho, depth off */
-void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGfxRender rm);
-void tgfx_2d_end(void);
 
 #ifdef __cplusplus
 }

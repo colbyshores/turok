@@ -1,6 +1,5 @@
 /* === 08_draw_dyn.inc -- part of tgfx_gl.c (SINGLE TRANSLATION UNIT). ===
- * Line expansion, tgfx_draw_dyn_mvp, dynamic geometry, 2-D quads and render-target
- * stubs.
+ * Line expansion and tgfx_draw_dyn_mvp: dynamic geometry, 2-D quads.
  * Not a header; the include order in the host file is load-bearing. */
 /* Automap lines: the map is drawn with the gspL3DEX line microcode (`gSPLine3D`), which the RDP
  * rasterises as a screen-space segment of width (1.5 + wd/2) N64 pixels. Each segment becomes
@@ -108,7 +107,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     if (prim == TGFX_PRIM_QUADS_NDC) {
         /* The caller's 4 verts are the quad, in screen space. Same device as the line expansion:
          * identity MVP, unit UV scale, no culling (a 2D quad has no facing). Depth and blend come from
-         * the material's render id (TGFX_RM_*_2D turns depth off), as in the immediate tgfx_2d_* path. */
+         * the material's render id (TGFX_RM_*_2D turns depth off). */
         glDisable(GL_CULL_FACE);
         if (s_u_mvp >= 0) { float id[16]; mat_identity(id); glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, id); }
         if (s_u_texScale >= 0) glUniform2f(s_u_texScale, 1.0f, 1.0f);
@@ -216,44 +215,3 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
 }
-
-/* ============================ 2D ============================ */
-static int s_2d_w, s_2d_h;
-void tgfx_2d_begin(int w, int h) {
-    s_2d_w = w; s_2d_h = h;
-    float o[16]; mat_identity(o);
-    o[0] = 2.0f / (float)w; o[5] = -2.0f / (float)h; o[10] = 0.0f;
-    o[12] = -1.0f; o[13] = 1.0f;
-    tgfx_set_projection(o);       /* ortho projection */
-    mat_identity(s_mvstack[s_mvdepth]);   /* pixel-space modelview = identity */
-}
-static void emit_quad(TGfxTex t, float x, float y, float w, float h,
-                      float u0, float v0, float u1, float v1, const uint8_t rgba[4], TGfxRender rm) {
-    TGfxVtxN64 vtx[4];
-    float x1 = x + w, y1 = y + h;
-    const float pos[4][3] = {{x,y,0},{x1,y,0},{x,y1,0},{x1,y1,0}};
-    const float uv[4][2]  = {{u0,v0},{u1,v0},{u0,v1},{u1,v1}};
-    for (int i = 0; i < 4; i++) {
-        vtx[i].x = (int16_t)pos[i][0]; vtx[i].y = (int16_t)pos[i][1]; vtx[i].z = 0;
-        vtx[i].flag = 0;
-        vtx[i].s = (int16_t)(uv[i][0] * 32.0f);
-        vtx[i].t = (int16_t)(uv[i][1] * 32.0f);
-        memcpy(vtx[i].cn.rgba, rgba, 4);
-    }
-    TGfxMaterial m; memset(&m, 0, sizeof m);
-    m.key.render = (uint16_t)rm; m.tex = t; m.tex_scale_s = 1.0f / 32.0f; m.tex_scale_t = 1.0f / 32.0f;
-    memcpy(m.prim, rgba, 4);
-    tgfx_bind_material(&m);
-    /* draw 2 triangles directly through the static VAO with a tiny VBO */
-    glBindVertexArray(s_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, s_dyn_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof vtx, vtx, GL_STREAM_DRAW);
-    attribs_static();
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindVertexArray(0);
-}
-void tgfx_2d_fill(float x, float y, float w, float h, const uint8_t rgba[4], TGfxRender rm) {
-    emit_quad(TGFX_NULL, x, y, w, h, 0, 0, 0, 0, rgba, rm);
-}
-void tgfx_2d_end(void) { /* batched immediately in the skeleton */ }
-
