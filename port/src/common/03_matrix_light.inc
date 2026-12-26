@@ -80,8 +80,7 @@ static void turok_nmtx_mul(float *out, const float *a, const float *b)
     memcpy(out, t, sizeof t);
 }
 
-/* The RSP's G_MTX_* flags (F3DEX, not F3DEX2) — asserted against the build's own gbi.h by
- * tools/check_gbi_flags.sh, so a GBI variant change cannot silently desync the mirror. */
+/* The RSP's G_MTX_* flags (F3DEX, not F3DEX2). geometry.c asserts that gbi.h has the same values. */
 #define TUROK_G_MTX_PROJECTION 0x01
 #define TUROK_G_MTX_LOAD       0x02
 #define TUROK_G_MTX_PUSH       0x04

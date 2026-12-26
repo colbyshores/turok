@@ -29,6 +29,8 @@ _Static_assert((int) TGFX_CC_MODULATERGBA == G_CC_MODULATERGBA__G_CC_MODULATERGB
                "TGFX_CC S10 ids vs geometry.h combine modes");
 _Static_assert((int) TGFX_RM_PASS_CLD_SURF_2D == G_RM_PASS__G_RM_CLD_SURF2,
                "TGFX_RM enum drift vs geometry.h render modes");
+_Static_assert(G_MTX_PROJECTION == 0x01 && G_MTX_LOAD == 0x02 && G_MTX_PUSH == 0x04,
+               "the matrix flags of port/src/common/03_matrix_light.inc");
 
 #include "debug.h"
 #include "turok_hwinstr.h"

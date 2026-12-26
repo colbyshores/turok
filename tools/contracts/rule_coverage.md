@@ -70,7 +70,7 @@ gate or a rule is added.
 | "no behaviour change" proof for cleanups | `tools/verify_identical.sh` (manual) | | |
 | 3DS warnings 232 / `.f64` 828 | `gates_vfp` census rows W (15 compile warnings per TU; the link's 217 per-object enum notes make 232) and F64 (828, the linked ELF) | `tools/gates_vfp.py build_3ds` | |
 | `pkill -x turok`, never `-f`; `|| true` under `set -e` | **review-only** (shell procedure) | | |
-| vault: findings written to `10-projects/turok/findings/` | **review-only** | `tools/check-vault.sh` checks the MCP is reachable | |
+| vault: findings written to `10-projects/turok/findings/` | **review-only** | | |
 
 ## Gaps (cheap checks not added, for the owner)
 
