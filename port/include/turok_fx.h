@@ -61,6 +61,18 @@ static inline int32_t turok_fx_f2i(float f)
 #define TURFX_LT(a, b) (turok_fx_fkey(a) < turok_fx_fkey(b))
 #define TURFX_LE(a, b) (turok_fx_fkey(a) <= turok_fx_fkey(b))
 
+/* The draws of each effect in one frame: the size of its table in the stager (common/) and of the 3DS backend's own. */
+#define TURFX_WATER_MAX 64
+#define TURFX_WREFL_MAX 96
+#define TURFX_HEAT_MAX  48
+#define TURFX_LIGHT_MAX 288      /* the flames' lights and the shadows */
+#define TURFX_GRASS_CAND 128     /* grass sections noted in one view: a dense one (warp 1007) has about 95 */
+#if defined(PLATFORM_3DS)
+#define TURFX_GRASS_MAX 48
+#else
+#define TURFX_GRASS_MAX TURFX_GRASS_CAND    /* the PC's range grows with the resolution (fxg_res_scale): every one */
+#endif
+
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 /* What the water reflects: nothing, the sky plane (seam 2), the surroundings from baked maps laid over the sky, or the
  * scene itself through a mirrored camera (seam 2b, port/src/common/09_fxwater.inc). The values are what turok.cfg stores:

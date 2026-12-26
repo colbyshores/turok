@@ -80,9 +80,8 @@ TGfxTex turok_fx_heat_noise_tex(void)
 }
 
 /* ============================ the per-draw side table ============================ */
-#define FXH_DRAW_MAX 48
-static TurokFxHeatDraw s_fxh_draw[FXH_DRAW_MAX];
-static uint32_t        s_fxh_draw_idx[FXH_DRAW_MAX];
+static TurokFxHeatDraw s_fxh_draw[TURFX_HEAT_MAX];
+static uint32_t        s_fxh_draw_idx[TURFX_HEAT_MAX];
 static int             s_fxh_draw_n, s_fxh_cursor;
 static __attribute__((noinline)) void turok_fx_heat_replay(uint32_t idx1)
 {
@@ -544,7 +543,7 @@ static __attribute__((noinline)) void fxh_material(TGfxMaterial *m, TGfxDrawStat
 
 static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
 {
-    if (!idx1 || s_fxh_draw_n >= FXH_DRAW_MAX) return 0;
+    if (!idx1 || s_fxh_draw_n >= TURFX_HEAT_MAX) return 0;
     s_fxh_draw[s_fxh_draw_n] = *h;
     s_fxh_draw_idx[s_fxh_draw_n++] = idx1;
     return 1;

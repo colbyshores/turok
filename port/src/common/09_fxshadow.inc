@@ -316,7 +316,7 @@ void turok_fx_stage_shadows(void)
                 if (idx) {   /* tested: the outline is inside its image, no eye culls it */
                     s_native_draws[idx - 1].skin = A->part[p].skin; s_native_draws[idx - 1].tested = 1; } }
         }
-        for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < FXL_DRAWS; p++) {
+        for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < TURFX_LIGHT_MAX; p++) {
             FxsPiece *q = &s_fxs_piece[p];
             FxlDraw *d;
             float mp[16];
@@ -350,11 +350,11 @@ void turok_fx_stage_shadows(void)
         if (!A->n) continue;
         g = FXS_DARK * A->k * (1.0f - turok_fx_fog_at(A->at, &dist));
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * g);
-        for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < FXL_DRAWS; p++) {
+        for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < TURFX_LIGHT_MAX; p++) {
             const FxsPiece *q = &s_fxs_piece[p];
             int over;
             if (!((q->hit >> a) & 1)) continue;
-            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_fxl_ndraw < FXL_DRAWS; over++) {      /* the ground, and over its blades (09_fxlight.inc) */
+            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_fxl_ndraw < TURFX_LIGHT_MAX; over++) {      /* the ground, and over its blades (09_fxlight.inc) */
                 FxlDraw *d = fxs_draw(A, q, c[a], R[a], q->mp);
                 if (over) d->mesh = q->grass;
                 d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1); d->d.over = (uint8_t) over;

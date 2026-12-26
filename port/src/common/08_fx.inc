@@ -121,7 +121,6 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
  * where the draw is staged (the one place both backends' draws pass through), only while fx_water is on,
  * and marks the record's material with TGFX_MF_WATER. The section's object->world rows and the world
  * projection go to a small per-frame side table, read back in stream order at replay. */
-#define TURFX_WATER_MAX 64
 static TurokFxWaterDraw s_fx_water[TURFX_WATER_MAX];
 static uint32_t         s_fx_water_idx[TURFX_WATER_MAX];   /* the record index each entry belongs to */
 static float            s_fx_water_box[TURFX_WATER_MAX][5]; /* world x0, z0, x1, z1 and the water height (seam 2b) */

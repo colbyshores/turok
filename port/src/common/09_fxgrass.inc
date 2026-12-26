@@ -525,8 +525,7 @@ typedef struct {
     TGfxMaterial   mat;
     uint8_t        bmp, cy2;     /* the ground texture's bitmap, the draw's 2-cycle flag */
 } FxgCand;
-#define FXG_CAND_MAX 128                 /* a dense view (warp 1007) notes ~95 grass sections */
-static FxgCand s_fxg_cand[FXG_CAND_MAX];
+static FxgCand s_fxg_cand[TURFX_GRASS_CAND];
 static int     s_fxg_ncand;
 
 #if TUROK_DEV && !defined(PLATFORM_3DS)
@@ -564,7 +563,7 @@ static __attribute__((noinline)) void turok_fx_grass_collect(TGfxMesh m, const T
     for (t = 0; t < s_fxg_ntex && s_fxg_tex[t] != mat->tex; t++) {}
     if (t == s_fxg_ntex || s_fxg_tex_id[t] != e->id) return;
     if (tgfx_mesh_hash(m) != e->ghash || tgfx_mesh_hash(e->grass) != e->grhash) return;
-    if (s_fxg_ncand >= FXG_CAND_MAX) return;
+    if (s_fxg_ncand >= TURFX_GRASS_CAND) return;
     c = &s_fxg_cand[s_fxg_ncand++];
     c->e = e;
     memcpy(c->mp, mp, sizeof c->mp);
@@ -1003,13 +1002,8 @@ static inline float fxg_eye_d2(const FxgCand *c, const float *q, const float *ey
     return w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
 }
 typedef struct { TurokFxGrassDraw d; uint32_t idx1; } FxgDraw;
-#if defined(PLATFORM_3DS)
-#define FXG_DRAW_MAX 48
-#else
-#define FXG_DRAW_MAX FXG_CAND_MAX           /* the PC's range grows with the resolution (fxg_res_scale): every candidate */
-#endif
-#define FXG_CKPOOL   (FXG_DRAW_MAX * TURFX_GRASS_CK_MAX * 3)
-static FxgDraw  s_fxg_draw[FXG_DRAW_MAX];
+#define FXG_CKPOOL   (TURFX_GRASS_MAX * TURFX_GRASS_CK_MAX * 3)
+static FxgDraw  s_fxg_draw[TURFX_GRASS_MAX];
 static int      s_fxg_ndraw, s_fxg_cursor;
 static uint16_t s_fxg_ckpool[FXG_CKPOOL];
 static int      s_fxg_nckpool;
@@ -1063,7 +1057,7 @@ void turok_fx_stage_grass(void)
     st.df = 0; st.cy2 = 0;
     st.dt = 1; st.du = 1; st.dc = 1; st.dsp = 0;
     st.zm = (uint8_t) TGFX_ZMODE_OPA;
-    for (ci = 0; ci < s_fxg_ncand && s_fxg_ndraw < FXG_DRAW_MAX; ci++) {
+    for (ci = 0; ci < s_fxg_ncand && s_fxg_ndraw < TURFX_GRASS_MAX; ci++) {
         const FxgCand *c = &s_fxg_cand[ci];
         const FxgMesh *e = c->e;
         const FxgInst *in;

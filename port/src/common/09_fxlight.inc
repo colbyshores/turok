@@ -11,8 +11,7 @@
 #define FXL_STEADY_MAX 3            /* torches at once ... */
 #define FXL_LIGHTS     4            /* ... and one burst at least: a shot never takes a torch's place */
 #define FXL_TRACK      16           /* flames followed from frame to frame */
-#define FXL_DRAWS      288          /* the lights' and the shadows' (09_fxshadow.inc) ... */
-#define FXL_LIT        128          /* ... of which the lights take no more than these */
+#define FXL_LIT        128          /* of TURFX_LIGHT_MAX draws the lights take no more than these: the rest is the shadows' (09_fxshadow.inc) */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
@@ -40,7 +39,7 @@ static FxlFlame s_fxl_flame[FXL_TRACK];
 typedef struct { float pos[3], reach, col[3]; uint8_t flame, burst, bit; } FxlLight;   /* flame: its place in s_fxl_flame */
 static FxlLight s_fxl_light[FXL_LIGHTS];         /* this frame's lights, from the last frame's flames */
 typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
-static FxlDraw  s_fxl_draw[FXL_DRAWS];
+static FxlDraw  s_fxl_draw[TURFX_LIGHT_MAX];
 static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_stencil;
 static TGfxTex  s_fxl_tex[2];                    /* the falloff over the ground plan, and over the height */
 const TurokFxLightDraw *g_turok_fx_light_cur;

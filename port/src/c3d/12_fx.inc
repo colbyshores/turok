@@ -12,8 +12,7 @@ typedef struct {
     uint32_t    wlit;            /* the draw's shade as an ABGR constant (C3D_S_WLIT) */
     const void *sky;             /* the sky's C3D_Tex */
 } C3dFxWater;
-#define C3D_FX_WATER_MAX 64
-static C3dFxWater s_fx_wd[C3D_FX_WATER_MAX];
+static C3dFxWater s_fx_wd[TURFX_WATER_MAX];
 static int        s_fx_wd_n;
 static const void *s_fx_u1;      /* what this file last bound to unit 1 (NULL = unknown / not ours) */
 static int        s_fx_u1_sky;   /* unit 1 holds the sky: put the small white texture back after the run */
@@ -106,7 +105,7 @@ static void c3d_fx_water_admit(TGfxMaterial *m)
 {
     const void *sky = NULL;
     float us = 1.0f, vs = 1.0f;
-    if (!g_turok_fx_water_cur || !g_turok_fx.sky_valid || s_fx_wd_n >= C3D_FX_WATER_MAX
+    if (!g_turok_fx_water_cur || !g_turok_fx.sky_valid || s_fx_wd_n >= TURFX_WATER_MAX
         || !c3d_fx_sky(&sky, &us, &vs))
         m->key.flags &= ~(uint32_t) TGFX_MF_WATER;
 }
@@ -150,8 +149,7 @@ typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *noise;           /* the noise texture's C3D_Tex */
 } C3dFxHeat;
-#define C3D_FX_HEAT_MAX 48
-static C3dFxHeat s_fx_hd[C3D_FX_HEAT_MAX];
+static C3dFxHeat s_fx_hd[TURFX_HEAT_MAX];
 extern const void *gfx_citro3d_scene_copy_tex(void);   /* gfx_citro3d.cpp: the copy this eye took, NULL if none */
 
 /* The scene copy is the 240x400 portrait target copied raw into a 256x512 texture. Its rows are the panel's
@@ -164,7 +162,7 @@ static __attribute__((noinline)) int c3d_fx_heat_stage(void)
     C3dFxHeat *e;
     float us = 1.0f, vs = 1.0f, vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f;
     TGfxTex noise;
-    if (!h || s_fx_hd_n >= C3D_FX_HEAT_MAX) return -1;
+    if (!h || s_fx_hd_n >= TURFX_HEAT_MAX) return -1;
     noise = turok_fx_heat_noise_tex();
     e = &s_fx_hd[s_fx_hd_n];
     if (noise == TGFX_NULL || !tgfx_c3d_tex_gpu(noise, &e->noise, &us, &vs) || !e->noise) return -1;
@@ -281,8 +279,7 @@ typedef struct {
     const void *ramp;                               /* the ramp's C3D_Tex */
     const void *mask;                               /* the baked mask's C3D_Tex (unit 2), NULL without */
 } C3dFxGrass;
-#define C3D_FX_GRASS_MAX 48
-static C3dFxGrass s_fx_gd[C3D_FX_GRASS_MAX];
+static C3dFxGrass s_fx_gd[TURFX_GRASS_MAX];
 static int        s_fx_gd_n;
 static const C3dFxGrass *s_fxg_pend;               /* applied, not drawn yet */
 static void c3d_fx_grass_reset(void) { s_fx_gd_n = 0; s_fxg_pend = NULL; }
@@ -295,7 +292,7 @@ static __attribute__((noinline)) int c3d_fx_grass_stage(const TGfxMaterial *m)
     float us = 1.0f, vs = 1.0f;
     TGfxTex ramp;
     int k;
-    if (!g || s_fx_gd_n >= C3D_FX_GRASS_MAX || g->nck > TURFX_GRASS_CK_MAX || g->nshell < 1
+    if (!g || s_fx_gd_n >= TURFX_GRASS_MAX || g->nck > TURFX_GRASS_CK_MAX || g->nshell < 1
         || g->nshell > TURFX_GRASS_SHELLS_MAX) return -1;
     ramp = turok_fx_grass_ramp_tex();
     e = &s_fx_gd[s_fx_gd_n];
@@ -439,8 +436,7 @@ typedef struct {
     uint8_t     mirror, warp, baked;
     C3D_Tex     map;             /* unit 0 with `baked`: the map with a projective header */
 } C3dFxWrefl;
-#define C3D_FX_WREFL_MAX 96
-static C3dFxWrefl s_fx_rd[C3D_FX_WREFL_MAX];
+static C3dFxWrefl s_fx_rd[TURFX_WREFL_MAX];
 
 static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
 {
@@ -450,7 +446,7 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     const void *sky = NULL;
     float us = 1.0f, vs = 1.0f, vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f, org[3], aff[4];
     int i;
-    if (!w || !w->w || s_fx_rd_n >= C3D_FX_WREFL_MAX) return -1;
+    if (!w || !w->w || s_fx_rd_n >= TURFX_WREFL_MAX) return -1;
     e = &s_fx_rd[s_fx_rd_n];
     memset(e, 0, sizeof *e);
     if (f->sky_valid) c3d_fx_sky(&sky, &us, &vs);
@@ -545,13 +541,12 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
  * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
-#define C3D_FX_LIGHT_MAX 288        /* FXL_DRAWS (common/09_fxlight.inc) */
 extern const void *gfx_citro3d_sil_tex(int i);       /* gfx_citro3d.cpp: a shaped shadow's outline, NULL if none */
-static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil, reach, over; } s_fx_ld[C3D_FX_LIGHT_MAX];
+static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil, reach, over; } s_fx_ld[TURFX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)
 {
     const TurokFxLightDraw *d = g_turok_fx_light_cur;
-    if (!d || s_fx_ld_n >= C3D_FX_LIGHT_MAX) return -1;
+    if (!d || s_fx_ld_n >= TURFX_LIGHT_MAX) return -1;
     memcpy(s_fx_ld[s_fx_ld_n].fx, d->fx, sizeof d->fx);
     s_fx_ld[s_fx_ld_n].bit = d->bit; s_fx_ld[s_fx_ld_n].sil = d->sil; s_fx_ld[s_fx_ld_n].reach = d->reach; s_fx_ld[s_fx_ld_n].over = d->over;
     return s_fx_ld_n++;

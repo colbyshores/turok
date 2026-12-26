@@ -401,7 +401,6 @@ static void fxw_weights(int pool, int self, float x, float z, float *w, float *l
 }
 
 /* ============================ the groups and their merged mesh ============================ */
-#define FXW_GROUP_MAX 96
 #define FXW_SEC_MAX   48             /* sections per group */
 #define FXW_CELL      1024.0f        /* the group / probe grid (world units, aligned to 0) */
 #define FXW_TESS_LEN       160.0f    /* the Fresnel weight and the ripple's ~600-unit waves */
@@ -426,9 +425,9 @@ typedef struct {
     uint32_t seen;                   /* s_fxw_frame + 1 of the last frame a section was staged */
     int      first_entry;            /* this frame's first water record of the group: its 08_fx.inc side-table entry */
 } FxwGroup;
-static FxwGroup s_fxw_group[FXW_GROUP_MAX];
+static FxwGroup s_fxw_group[TURFX_WREFL_MAX];
 static int      s_fxw_ngroup;
-static uint8_t  s_fxw_order[FXW_GROUP_MAX];   /* the groups by probe: the draw order the weights are built for */
+static uint8_t  s_fxw_order[TURFX_WREFL_MAX];   /* the groups by probe: the draw order the weights are built for */
 
 static void fxw_groups_release(void)
 {
@@ -463,7 +462,7 @@ static int fxw_group_of(int pool, int probe, int cx, int cz)
         G = &s_fxw_group[g];
         if (G->pool == pool && G->probe == probe && G->cx == cx && G->cz == cz) return g;
     }
-    if (s_fxw_ngroup >= FXW_GROUP_MAX) return -1;
+    if (s_fxw_ngroup >= TURFX_WREFL_MAX) return -1;
     g = s_fxw_ngroup++;
     G = &s_fxw_group[g];
     memset(G, 0, sizeof *G);
@@ -830,10 +829,9 @@ void turok_fx_mirror_end(void)
  * The overlay lies this far over the water. The decal depth bias is a constant in stored depth, which on the 3DS is 30
  * units at 300 and hundreds at 1000: the reflection showed through the banks. */
 #define FXW_LIFT 1.0f
-#define FXW_DRAW_MAX FXW_GROUP_MAX
-static TurokFxWreflDraw s_fxw_draw[FXW_DRAW_MAX];
-static TurokFxWaterDraw s_fxw_wd[FXW_DRAW_MAX];   /* the group's object -> world rows (a translation) and projection */
-static uint32_t         s_fxw_draw_idx[FXW_DRAW_MAX];
+static TurokFxWreflDraw s_fxw_draw[TURFX_WREFL_MAX];
+static TurokFxWaterDraw s_fxw_wd[TURFX_WREFL_MAX];   /* the group's object -> world rows (a translation) and projection */
+static uint32_t         s_fxw_draw_idx[TURFX_WREFL_MAX];
 static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_LID_FADE     0.30f    /* a cube's picture fades out over this last part of the walls' height (turok_fx.h seam 2b) */
 #define FXW_RIPPLE_TILT  0.035f   /* the cube reflection's ripple: the normal's tilt (radians, about) */
@@ -890,7 +888,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         }
     }
     if (copy) tgfx_native_stage_scene_copy(-1.0f, 1.0f);   /* the wobble samples it, over the whole width */
-    for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < FXW_DRAW_MAX; o++) {
+    for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < TURFX_WREFL_MAX; o++) {
         FxwGroup *G = &s_fxw_group[s_fxw_order[o]];
         const FxwProbe *pb = G->probe >= 0 && s_fxw_probe[G->probe].map != TGFX_NULL ? &s_fxw_probe[G->probe] : NULL;
         const int fine = G->near_ && (warp || g_cfg_fx_water == TURFX_WATER_MIRROR);   /* a cube's picture has faded out where the coarse grid would bend it */
