@@ -213,11 +213,9 @@ int turok_tick_step_fields(void)
  * ~0.30). g_tick_last/g_tick_span_ns only change in osViSwapBuffer, so the first caller after a present
  * samples the clock and every later caller in that scene gets the same value; the sample is taken at the first
  * consumer (after the blocking present returned), never inside osViSwapBuffer, so it cannot be stale by the
- * present's wait. s_alpha_scene is bumped once per present. Clock reads attributable to the visual alpha are
- * counted in g_turok_alpha_reads (target: <= 1 per presenting scene). */
+ * present's wait. s_alpha_scene is bumped once per present. */
 static unsigned s_alpha_scene = 1, s_alpha_cached_scene = 0;
 static float    s_alpha_cached;
-unsigned        g_turok_alpha_reads;
 float turok_render_alpha(void)
 {
 #if !defined(PLATFORM_3DS)
@@ -231,7 +229,6 @@ float turok_render_alpha(void)
         float a = (float)el / (float)g_tick_span_ns;
         s_alpha_cached = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
         s_alpha_cached_scene = s_alpha_scene;
-        g_turok_alpha_reads++;
     }
     return s_alpha_cached;
 }
