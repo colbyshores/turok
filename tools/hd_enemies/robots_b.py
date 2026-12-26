@@ -1,4 +1,5 @@
-"""More robots of the German version as recipes (robots.py has the kit's small helpers and the first one): the horned demon.
+"""More robots of the German version as recipes (robots.py has the kit's small helpers and the first one): the horned demon
+and the hooded orange walker.
 
 Importing this file adds its recipes, looks and paints to those of robots.py and robot_paint.py."""
 import numpy as np
@@ -13,6 +14,8 @@ from robots import BOTH, OPEN, Robot, band, direction, hand, hoop, on, pipe, rib
 robot_paint.MATERIAL.update({
     'crimson': ('crimson', 55, 0.24, 26, 20, 0.03, 0.70, 0.42),               # the demon's muscled plates
     'shell': ('shell', 42, 0.42, 62, 50, 0.022, 0.45, 0.30),                  # and the lacquer of his armour, its edges worn bright
+    'plate': ('metal', 66, 0.34, 62, 42, 0.022, 0.30, 0.30),                  # his steel
+    'hood': ('hood', 44, 0.26, 40, 26, 0.025, 0.66, 0.40),                    # the walker's orange (or green) shell
     'vambrace': ('shell', 30, 0.32, 24, 42, 0.022, 0.45, 0.30),               # the same on his forearms, which lie face up in the paint's pose
     'night': ('shell', 17, 0.34, 30, 34, 0.025, 0.0, 0.0),                    # what lies between the plates
 })
@@ -360,5 +363,333 @@ class Demon(Robot):
         return ((H.TORSO,), (H.LUPLEG,), (H.RHAND,))[group]
 
 
+# ---- the hooded walker ----
+
+def oval(w, f, b, n, flat=2.6):
+    """An outline (x, z) w wide to either side and from f in front to b behind: between an ellipse and a box. Starts in front."""
+    a = np.arange(n) * 2 * np.pi / n
+    c, s = np.sin(a), -np.cos(a)
+    p = 2.0 / flat
+    return np.stack([np.sign(c) * abs(c) ** p * w, (f + b) / 2 + np.sign(s) * abs(s) ** p * (b - f) / 2], 1)
+
+
+def clipped(c, k, at, sign=-1):
+    """A carrier cut off flat: nothing of it lies past `at` on its axis k ('x', 'y' or 'z') toward sign (-z is the front)."""
+    j = c.o.index('xyz'.index(k))
+    d = np.maximum((np.cos, np.sin)[j](c.th) * sign, 1e-3)
+    c.r = np.where(d > 1e-3, np.minimum(c.r, (at - c.c[:, j:j + 1]) * sign / d), c.r)
+    return c
+
+
+def slope(a, b):
+    """The direction from a to b in the plane of the body, given as (y, z)."""
+    d = np.array([0, b[0] - a[0], b[1] - a[1]], float)
+    return d / np.linalg.norm(d)
+
+
+def walker(k):
+    """The hooded walker: one shell for head and shoulders over an open cage of ribs, ribbed plates down the front and rollers on the
+    back, bare chrome limbs between heavy orange gauntlets and greaves."""
+    pc = k.level == 0
+    t = H.TORSO
+    # ---- the cage: a dark core with chrome bars in both flanks
+    c = k.carrier('cage', t, 'y', -24.0, 5.6, soft=5, along=0.5)
+    k.hull('cage', t, 'dark', c, k.pick([(-23.5, -1.5), (-19, -1.2), (-12, -0.8), (-5, -0.8), (0, -0.8), (4.6, -1.0)], [-18, -4, 4.6], [-18, 4.6]), k.pick(18, 8, 6), out=k.pick(0, -1.6, -1.6), scale=k.pick(0.6, 1))
+    # ---- the hood
+    n = k.pick(24, 12, 8)
+    e = k.pick(0, 0.2, 0.7)                                                  # a coarse outline cuts the corners
+    ring = lambda y, w, f, b, flat=2.6: np.insert(oval(w + e, f - e, b + e, n, flat), 1, y, 1)
+    tall = [(-41.9, 4.4, 1.0, 5.8, 2.4), (-41.4, 5.6, -0.4, 7.0, 2.5), (-39.4, 7.2, -2.4, 8.6, 2.6), (-36.6, 8.3, -4.2, 10.0, 2.7), (-34.7, 8.9, -5.2, 11.0, 2.8), (-30.4, 10.4, -7.6, 13.0, 2.8),
+            (-27.5, 11.8, -9.2, 14.6, 2.9), (-24.0, 12.0, -10.8, 16.4, 3.0), (-19.0, 11.0, -11.4, 16.6, 3.2), (-14.6, 8.4, -11.8, 16.2, 3.4)]
+    loft(k, 'hood', t, 'hood', [ring(*q) for q in (tall if pc else [tall[i] for i in k.pick([], [0, 2, 5, 7, 9], [0, 3, 7, 9])])], ends=(True, False), crease=k.pick(36, 55))
+    # the light: a slit across the brow, in a deep dark slot
+    if pc:
+        x = np.linspace(-7.9, 7.9, 11)
+        z = lambda y, d: np.interp(y, [q[0] for q in tall], [q[2] for q in tall]) + 0.055 * abs(x) ** 1.6 * 0.6 - d
+        row = lambda y, d, e=0.0: np.stack([x, np.full(11, y) + e * abs(x) / 8, z(y, d)], 1)
+        k.rings('visor', t, 'visor', np.stack([row(-34.0, -1.0), row(-33.8, 0.55), row(-32.4, 0.85), row(-31.1, 0.55), row(-30.9, -1.0)], 1), sheet=True, crease=60)
+        path = np.concatenate([row(-34.6, 0.1), row(-30.4, 0.1)[::-1]])
+        k.sweep('slot', t, 'dark', path, [(0.7, -0.9), (0.7, 0.9), (0.35, 1.25), (-0.35, 1.25), (-0.7, 0.8), (-0.7, -0.9)], normals=np.repeat([[0, -0.45, -0.9]], 22, 0), closed=True, sheet=True, crease=30)
+        x = np.linspace(-9.0, 9.0, 13)
+        z = lambda y, d: np.interp(y, [q[0] for q in tall], [q[2] for q in tall]) + 0.012 * abs(x) ** 2.35 - d
+        for i, (y, w) in enumerate(((-35.9, 1.9), (-28.2, 3.3), (-24.0, 3.5), (-19.8, 3.4), (-16.0, 2.6))):    # the brow's edge, then the lames of the jaw
+            path = np.stack([x * (1, 1.05, 1.1, 1.0, 0.86)[i], y - 0.9 * (abs(x) / 9) ** 2 * (1 if i else -1.6), z(y, 0.0)], 1)
+            nn = np.stack([x * 0.075, np.full(13, -0.45 if i < 3 else -0.05), np.full(13, -1.0)], 1)
+            k.sweep(f'jaw{i}', t, 'hood', path, slat(w, 1.15 if i else 0.8), normals=nn, sheet=True, crease=44, taper=1.6)
+        # panel lines over the crown and a spine of three vents behind it
+        for i in range(3):
+            y = -36.0 + 3.4 * i
+            b = np.interp(y, [q[0] for q in tall], [q[3] for q in tall])
+            k.block(f'vent{i}', t, 'dark', (0, y, b - 0.1), (7.4 + 1.2 * i, 1.5, 1.4), 0.3, y=slope((-39.4, 8.6), (-24.0, 16.4)))
+    else:
+        k.rings('visor', t, 'visor', np.stack([np.array([(-7.6, y, z + 1.7), (0, y, z), (7.6, y, z + 1.7)]) for y, z in k.pick([], [(-34.0, -4.6), (-34.0, -6.4), (-30.7, -8.2), (-30.7, -6.0)], [(-34.0, -4.6), (-34.0, -6.4), (-30.7, -8.2), (-30.7, -6.0)])], 1), sheet=True, crease=60)
+
+    # ---- the breastplate's keel: a frame that narrows downward with three plates in it
+    a, b = np.array((-14.6, -12.7)), np.array((6.6, -5.0))                       # (y, z) of its face, top and bottom
+    down = slope(a, b)
+    out = np.array([0, down[2], -down[1]])
+    face = lambda f: np.array([0, *(a + (b - a) * f)])
+    wide = lambda f: 7.4 - 2.7 * f
+    rows = []
+    for f in k.pick([-0.03, 0.02, 0.5, 0.97, 1.0], [0, 1], [0, 1]):
+        w, m = wide(f), face(f)
+        e = 0.5 if pc and f in (-0.03, 1.0) else 0
+        o = [(-w + e, -5.6), (-w + e, -0.8), (-w + 0.8 + e, -e), (w - 0.8 - e, -e), (w - e, -0.8), (w - e, -5.6)] if pc else [(-w, -5.6), (-w, 0), (w, 0), (w, -5.6)]
+        rows.append([m + np.array([x, 0, 0]) + out * h for x, h in o])
+    loft(k, 'keel', t, 'hood', rows, crease=28)
+    if pc:
+        k.block('keelbed', t, 'dark', face(0.48), (10.4, 20.6, 1.0), 0.2, y=down, taper=(0.68, 1))
+        for i, (f, h, g) in enumerate(((0.16, 6.0, 0.0), (0.465, 4.4, 0.0), (0.72, 4.0, 0.0))):
+            w = wide(f) * 2 - 5.4
+            k.block(f'keelplate{i}', t, 'plate', face(f) + out * 0.35, (w, h, 1.7), 0.5, y=down, taper=(0.92, 1))
+        for s in BOTH:
+            with k.side(s):
+                k.block('keelrail', t, 'hood', face(0.47) + [5.35, 0, 0] + out * 0.3, (1.5, 21.6, 1.6), 0.4, y=down + [-0.115, 0, 0], x=(1, 0.1, 0))
+                k.lathe('keelbolt', t, 'plate', face(0.01) + [6.1, 0, 0] + out * 0.9, out, [(0, 0.75), (0.4, 0.7), (0.55, 0.4)], 8, ends=(False, True), crease=40)
+
+    # ---- the back: a slab from wing to wing with four rollers let into it
+    slab = [(-23.0, 20.5, 14.8, 19.0), (-20.4, 20.8, 14.6, 20.2), (-10.5, 15.2, 13.8, 18.4), (-1.0, 9.4, 12.8, 16.4), (0.2, 8.8, 12.6, 15.6)]
+    rows = []
+    for y, w, z0, z1 in (slab if pc else [slab[i] for i in (0, 2, 4)]):
+        q = min(9.4, w - 0.6)
+        rows.append([(-w, y, z0), (-w, y, z0 - 2.0), (w, y, z0 - 2.0), (w, y, z0), (q, y, z1), (-q, y, z1)])
+    loft(k, 'slab', t, 'hood', rows, crease=30)
+    if pc:
+        m = lambda y: np.array([0, y, np.interp(y, [q[0] for q in slab], [q[3] for q in slab])])
+        k.block('rollerbed', t, 'dark', (m(-19.6) + m(-1.8)) / 2 + [0, 0, 0.1], (16.6, 19.2, 1.0), 0.2, y=slope((-20.4, 20.2), (-1.0, 16.4)))
+        for i, y in enumerate((-18.0, -12.9, -7.9, -3.2)):
+            r = (2.35, 2.25, 2.1, 1.8)[i]
+            q = m(y) + [0, 0, -0.3]
+            k.lathe('roller', t, 'plate', q - [7.6, 0, 0], (1, 0, 0), [(0, r * 0.6), (0.4, r), (4.8, r), (5.05, r * 0.86), (5.3, r), (9.9, r), (10.15, r * 0.86), (10.4, r), (14.8, r), (15.2, r * 0.6)], 10, ends=OPEN, crease=40)
+        path = np.array([(-9.0, -21.2), (9.0, -21.2), (9.0, -11.0), (8.7, -0.7), (-8.7, -0.7), (-9.0, -11.0)])
+        k.sweep('rollerframe', t, 'hood', np.array([m(y) + [x, 0, 0] for x, y in path]), [(1.0, -0.8), (0.95, 0.8), (0.45, 1.3), (-0.45, 1.3), (-0.95, 0.8), (-1.0, -0.8)], normals=np.repeat([[0, -0.2, 1.0]], 6, 0), closed=True, sheet=True, crease=30)
+    for s in BOTH:
+        with k.side(s):
+            walker_side(k, c, pc)
+
+    # ---- the waist: a ringed column that bends, chrome rods round it
+    r = H.ROOT
+    k.cable('column', (r, (0, -2.0, 1.0)), (t, (0, -1.0, 1.6)), 'chrome', k.pick(5.2, 5.6, 5.8), k.pick(13, 2, 2), k.pick(14, 6, 4), rings=k.pick(0.13, 0), lead=k.pick(0.12, 0.05), crease=k.pick(40, 100))
+    c = k.carrier('bowl', r, 'y', -3.0, 6.8, sections=(1, 2), soft=7, along=0.5)
+    k.hull('bowl', r, 'dark' if pc else 'hood', c, k.pick([(-2.8, -1.2), (0, -0.7), (4, -0.6), (6.6, -0.9)], [-3.6, 1.0, 6.8], [-3.6, 6.8]), k.pick(20, 8, 6), out=k.pick(0, 0.2, 0.4), scale=k.pick(0.6, 1))
+    if pc:
+        k.hull('bowlrim', r, 'hood', c, [(-4.6, -0.9), (-4.6, 0.7), (-4.0, 1.0), (-2.4, 0.9), (-2.0, 0.3), (-2.0, -0.9)], 24, ends=OPEN, crease=30)
+        k.lathe('seat', r, 'steel', (0, -5.4, 1.0), (0, 1, 0), [(0, 5.9), (0.4, 6.5), (1.4, 6.5), (3.0, 7.4)], 20, ends=OPEN, crease=35)
+        for v in ('-z', '+z'):                                                # the shield in front and behind: louvres in an orange frame
+            k.plate('shield' + v, r, 'hood', c, v, [(-4.8, -3.4), (4.8, -3.4), (5.0, 0.6), (3.4, 6.4), (-3.4, 6.4), (-5.0, 0.6)], 14, high=1.3, bevel=0.45, soft=0.8, rows=1, dish=0.0)
+            for i, (y, w) in enumerate(((-0.8, 3.3), (2.0, 2.9), (4.7, 2.3))):
+                p, nn = c.view(v, [(0, y)])
+                k.block(f'louvre{i}', r, 'plate', p[0] + nn[0] * 1.3, (2 * w, 1.5, 1.6), 0.45, y=np.cross(nn[0], (1, 0, 0)) * (1 if v == '+z' else 1), crease=30)
+                k.block(f'louvrebed{i}', r, 'dark', p[0] + nn[0] * 1.1, (2 * w + 1.0, 2.3, 0.9), 0.2, y=np.cross(nn[0], (1, 0, 0)))
+    for s in BOTH:
+        with k.side(s):
+            # the hip guards: thick plates that lean outward
+            st = [(-8.6, 0.6), (-7.8, 0.0), (8.6, 0.0), (9.4, 0.6)] if pc else [(-8.4, 0.2), (9.2, 0.2)]
+            rows = []
+            for z, e in st:
+                f = 1.0 if z < 0 else 0.92
+                q = [(4.6, -1.2), (9.9, -7.6), (11.6, -7.8), (14.2 * f, -4.4), (13.7 * f, -3.2), (6.0, 5.2), (4.4, 4.6)] if pc else [(4.6, -1.2), (10.6, -7.8), (14.2 * f, -4.0), (5.2, 5.4)]
+                m = np.mean(q, 0)
+                rows.append([(*(np.array(p) + (m - p) * 0.12 * (e > 0)), z) for p in q])
+            loft(k, 'hipguard', r, 'hood', rows, crease=28)
+            if pc:
+                k.lathe('hipsocket', r, 'dark', k.pivot(H.LUPLEG, r) + [-0.4, -0.4, 0], (0.25, 1, 0), [(-2.0, 4.4), (1.6, 4.6), (2.2, 4.2), (2.2, 3.0)], 16, ends=OPEN, crease=40)
+            walker_arm(k)
+            walker_leg(k)
+
+
+def walker_side(k, c, pc):
+    """One wing of the hood and the flank under it."""
+    t = H.TORSO
+    ridge_ = lambda x: np.interp(x, [9.0, 12.4, 16.6, 22.4], [-27.6, -27.6, -32.4, -28.0])
+    foot = lambda x: np.interp(x, [9.0, 14.0, 22.4], [-15.4, -18.4, -24.4])
+    rows = []
+    for x, e in ([(8.6, 0), (12.4, 0), (14.6, 0), (16.6, 0), (19.6, 0), (22.0, 0), (22.6, 0.7)] if pc else k.pick([], [(9.0, 0), (12.4, 0), (16.6, 0), (22.5, 0)], [(9.0, 0), (16.6, 0), (22.5, 0)])):
+        y, f = ridge_(x) + e, foot(x) - e
+        if pc:
+            q = [(-7.0 + e, f), (-6.9 + e, y + 2.6), (-5.0, y + 0.7), (-1.0, y), (5.0, y - 0.1), (11.0, y + 0.6), (14.0, y + 1.8), (15.4 - e, y + 4.0), (15.2 - e, min(f + 3.0, -20.0)),
+                 (12.6, min(f + 3.0, -20.0) - 0.2), (11.8, y + 5.0), (8.0, y + 3.7), (-1.0, y + 3.5), (-4.0, y + 5.0), (-4.6, f)]
+        else:
+            q = [(-7.0, f), (-6.4, y + 1.2), (14.0, y + 1.0), (15.4, -20.6), (12.0, y + 5.0), (-4.0, y + 5.0)]
+        rows.append([(x, v, z) for z, v in q])
+    loft(k, 'wing', t, 'hood', rows, ends=(False, True), crease=k.pick(34, 40))
+    if not pc:
+        return
+    # the arch' rim, a joint for the arm, a rib over the wing
+    k.lathe('armseat', t, 'dark', (12.6, -17.6, 6.7), (1, 0.05, 0), [(-3.0, 5.2), (0.0, 5.2), (0.6, 4.7), (0.6, 3.6), (-0.6, 3.2)], 18, ends=OPEN, crease=35)
+    k.lathe('armseatring', t, 'chrome', (12.8, -17.6, 6.7), (1, 0.05, 0), [(-0.4, 3.6), (0.9, 3.6), (1.2, 3.2), (1.0, 2.6)], 16, ends=OPEN, crease=40)
+    for i, x in enumerate((15.2, 18.4)):
+        y = ridge_(x)
+        path = np.array([(x, y + 3.0, -7.0), (x, y + 0.8, -5.2), (x, y - 0.1, -1.0), (x, y - 0.2, 5.0), (x, y + 0.5, 11.0), (x, y + 1.8, 14.2), (x, y + 4.0, 15.5)])
+        k.sweep(f'wingrib{i}', t, 'hood', path, band(1.7, 0.65), normals=np.array([(0, -0.3, -1), (0, -0.8, -0.6), (0, -1, -0.15), (0, -1, 0.05), (0, -1, 0.2), (0, -0.6, 0.7), (0, -0.1, 1.0)]), sheet=True, crease=44)
+    # the flank: bars, a cross rail, framed panes below it, the edge of the shell
+    for i in range(8):
+        z = 0.0 + 1.35 * i
+        pipe(k, 'bar', t, 'chrome', c, '+x', [(z, -21.0), (z, -13.0), (z, -6.6)], 4, r=0.5, lift=0.0)
+    rib(k, 'rail', t, 'plate', c, '+x', [(-3.4, -5.0), (4.0, -4.9), (11.6, -4.8)], 5, w=1.7, h=0.8, section=slat)
+    for z, name in ((-2.7, 'fore'), (11.4, 'aft')):
+        for j, (y0, y1) in enumerate(((-20.0, -15.6), (-14.8, -11.0), (-10.2, -6.6))):
+            rib(k, f'post{j}{name}', t, 'plate', c, '+x', [(z, y0), (z, y1)], 3, w=1.9, h=0.7, section=slat)
+    for j, q in enumerate(([(-3.0, -3.4), (0.4, -3.4), (0.4, 2.6), (-2.6, 4.0)], [(1.2, -3.4), (4.8, -3.4), (4.8, 0.9), (1.2, 2.3)], [(5.6, -3.4), (9.8, -3.4), (9.8, -1.2), (5.6, 0.6)])):
+        k.plate(f'pane{j}', t, 'plate', c, '+x', q, 8, high=0.6, bevel=0.35, bulge=0.15, rows=1)
+    pipe(k, 'sill', t, 'hood', c, '+x', [(-4.0, 5.0), (3.6, 3.2), (12.0, -0.4)], 6, r=0.95, lift=0.2)
+
+
+def walker_arm(k):
+    pc = k.level == 0
+    # the shoulder has no part of its own in the original: the ball sits in the wing's joint and moves with the arm
+    u = H.LUPARM
+    e = k.pivot(H.LLOWARM, u)
+    a = np.array((1.4, 0.0, -0.6))
+    d = e + (0.6, 0, 0.4) - a
+    long = np.linalg.norm(d)
+    if pc:
+        k.ball('armball', u, 'chrome', (1.2, 0.0, -0.4), 3.3, 10, 6)
+        k.lathe('armtube', u, 'chrome', a, d, [(1.6, 2.2), (2.4, 2.8), (4.1, 2.8), (4.5, 2.3), (4.9, 2.7), (11.4, 2.55), (11.8, 2.1), (12.2, 2.5), (16.0, 2.35), (17.0, 1.7)], 10, ends=OPEN, crease=30)
+        k.lathe('armshaft', u, 'chrome', a, d, [(16.0, 1.5), (long - 0.8, 1.5)], 10, ends=OPEN)
+        for y in (4.5, 11.8):
+            k.lathe('armseal', u, 'rubber', a, d, [(y - 0.35, 2.2), (y - 0.3, 2.55), (y + 0.3, 2.55), (y + 0.35, 2.2)], 10, ends=OPEN, crease=40)
+        k.block('fork', u, 'steel', e + (0.6, -1.9, 0.4), (4.6, 3.2, 4.4), 0.6, y=d)
+        k.cable('armhose', (u, (3.4, 5.0, 1.4)), (H.LLOWARM, (3.0, 3.6, 5.2)), 'rubber', 0.62, 10, 6, sag=(0.6, 0, 1.6), lead=0.15, crease=70)
+    else:
+        k.lathe('armtube', u, 'chrome', a, d, [(-1.6, 2.8), (long, 2.4)], k.pick(0, 6, 4), ends=OPEN, crease=100)
+
+    # the gauntlet: bands of orange and grey, a chrome fin on the outside, triangles of grey under it
+    n = H.LLOWARM
+    c = k.carrier('gauntlet', n, 'y', 0.3, 20.8, sections=(1,), soft=7, along=0.35)
+    k.hull('gauntlet', n, 'dark' if pc else 'hood', c, k.pick([(0.4, -1.6), 7, 14, (20.8, -1.2)], [0.3, 7.0, 14, 20.8], [0.3, 7.0, 20.8]), k.pick(14, 8, 6), out=k.pick(-1.0, 0.3, 0.9), scale=k.pick(0.5, 1))
+    if pc:
+        d = clipped(k.carrier('bands', n, 'y', 0.3, 20.8, sections=(1,), soft=7, along=0.35), 'x', 6.2, 1)
+        bands = ((0.4, 6.4, 'hood', 0.35), (7.2, 9.6, 'plate', 0.0), (10.0, 12.7, 'hood', 0.35), (13.1, 15.4, 'plate', 0.0), (15.8, 18.2, 'hood', 0.35), (18.6, 20.8, 'hood', 0.1))
+        for i, (y0, y1, m, up) in enumerate(bands):
+            st = [(y0, -1.0), (y0 + 0.35, up), (y1 - 0.35, up), (y1, -1.0)]
+            if not i:
+                st.insert(2, (3.4, up + 0.3))
+            k.hull(f'band{i}', n, m, d, st, 18, ends=OPEN, crease=24)
+        k.plate('cap', n, 'hood', c, 'wrap', [(140, 1.4), (220, 1.4), (228, 5.4), (180, 6.2), (132, 5.4)], 14, high=1.1, bevel=0.45, bulge=0.3, rows=1, soft=0.8, mid=(180, 3.6))
+        for i, (y0, y1) in enumerate(((8.6, 11.4), (12.0, 14.6), (15.2, 17.6))):      # the grey shield under the fin: chevrons
+            rows = []
+            for y, d in ((y0, -0.5), (y0 + 0.35, 0.0), (y1 - 0.35, 0.0), (y1, -0.5)):
+                w, keel, side, m = np.interp(y, [7, 21], [7.8, 2.0]) + d, np.interp(y, [7, 21], [16.6, 9.4]) + d, np.interp(y, [7, 21], [7.0, 6.0]), np.interp(y, [7, 21], [0.8, 0.0])
+                u = np.array([-1, -0.5, 0, 0.5, 1])
+                q = np.stack([keel + (side - keel) * abs(u) ** 1.15, y - 1.7 * (1 - abs(u)), m + w * u], 1)
+                rows.append(np.concatenate([q, [[side - 2.2, y, m + w * 0.8], [side - 2.2, y, m - w * 0.8]]]))
+            loft(k, f'wedge{i}', n, 'plate', rows, crease=26)
+        k.lathe('elbow', n, 'dark', (-1.4, 0.2, -4.0), (0, 0, 1), [(0, 1.8), (0.3, 2.7), (7.7, 2.7), (8.0, 1.8)], 12, ends=OPEN)
+        for z, w in ((-4.0, -1), (4.0, 1)):
+            k.lathe('elbowpin', n, 'chrome', (-1.4, 0.2, z), (0, 0, w), [(-0.1, 1.9), (0.6, 1.8), (1.0, 1.0)], 10, ends=(False, True), crease=35)
+        k.lathe('cuff', n, 'dark', k.pivot(H.LHAND, n) + [0, -2.8, 0], (0, 1, 0), [(0, 3.2), (0.4, 3.9), (1.6, 3.9), (2.0, 3.3), (2.0, 2.0)], 14, ends=OPEN, crease=35)
+    fin = []
+    for y, z0, z1, x0, x1 in k.pick([(7.2, -6.2, 7.8, 6.6, 15.4), (5.6, -5.6, 7.0, 6.0, 15.8), (0.6, -3.8, 4.8, 5.6, 15.9), (-4.4, -1.9, 2.4, 10.6, 16.0), (-8.7, -0.08, 0.08, 15.85, 16.0)],
+                                    [(7.0, -6.6, 8.2, 6.4, 15.8), (0.6, -3.8, 4.8, 5.6, 15.9), (-8.8, -0.1, 0.1, 15.7, 16.0)], [(7.0, -6.6, 8.2, 6.4, 15.8), (-8.8, -0.1, 0.1, 15.7, 16.0)]):
+        m = (z0 + z1) / 2
+        q = [(x1, m), (x0 + (x1 - x0) * 0.42, z1 * 0.72 + m * 0.28), (x0 + 0.5, z1), (x0, z1 - 0.9), (x0, z0 + 0.9), (x0 + 0.5, z0), (x0 + (x1 - x0) * 0.42, z0 * 0.72 + m * 0.28)] if pc else [(x1, m), (x0, z1), (x0, z0)]
+        fin.append([(x, y, z) for x, z in q])
+    loft(k, 'fin', n, 'chrome', fin, crease=k.pick(26, 60))
+    if pc:
+        k.lathe('finbolt', n, 'dark', (9.4, 3.6, 5.2), (0.45, -0.1, 0.9), [(-1.0, 1.5), (0.4, 1.5), (0.7, 1.1)], 10, ends=(False, True), crease=35)
+        k.lathe('finbolt', n, 'dark', (9.4, 3.6, -4.0), (0.45, -0.1, -0.9), [(-1.0, 1.5), (0.4, 1.5), (0.7, 1.1)], 10, ends=(False, True), crease=35)
+    hand(k, H.LHAND)
+
+
+def walker_leg(k):
+    pc, close = k.level == 0, k.level <= 1
+    # the thigh: one fat ram, two thin ones beside it
+    n = H.LUPLEG
+    knee = k.pivot(H.LLOWLEG, n)
+    a = np.array((3.6, 0.4, -0.4))
+    d = knee + (0.8, 0.2, 0.4) - a
+    long = np.linalg.norm(d)
+    if pc:
+        k.ball('hipball', n, 'chrome', (3.0, 0.4, -0.2), 4.7, 12, 7)
+        k.lathe('ram', n, 'chrome', a, d, [(2.4, 3.4), (3.2, 4.8), (6.1, 4.8), (6.65, 4.0), (7.2, 4.8), (21.7, 4.1), (22.35, 3.3), (23.0, 4.0), (28.6, 3.7), (29.4, 2.7)], 14, ends=OPEN, crease=30)
+        k.lathe('ramshaft', n, 'chrome', a, d, [(28.0, 2.35), (long - 1.0, 2.35)], 12, ends=OPEN)
+        for y, r in ((6.65, 4.65), (22.35, 3.85)):
+            k.lathe(f'seal{int(y)}', n, 'rubber', a, d, [(y - 0.4, r - 0.5), (y - 0.3, r), (y + 0.3, r), (y + 0.4, r - 0.5)], 14, ends=OPEN, crease=40)
+        for s in BOTH:
+            o = np.array((0.4, 0, 4.1 * s))
+            k.lathe('sideram', n, 'steel', a + o, d, [(5.0, 0.9), (5.4, 1.15), (18.0, 1.1), (18.4, 0.8)], 8, ends=(True, False), crease=40)
+            k.lathe('sideshaft', n, 'chrome', a + o * 0.96, d - o * 0.35, [(17.0, 0.6), (long - 2.6, 0.6)], 7, ends=OPEN)
+        for i, y in enumerate((9.4, 26.0)):
+            q = (5.6, 4.7)[i]
+            k.lathe('clamp', n, 'dark', a + d / long * y, d, [(-1.1, q - 1.2), (-1.0, q - 0.3), (-0.6, q), (0.6, q), (1.0, q - 0.3), (1.1, q - 1.2)], 16, ends=OPEN, crease=35)
+        k.block('kneefork', n, 'steel', knee + (0.6, -2.4, 0.4), (6.4, 4.6, 6.4), 0.8, y=d)
+    else:
+        k.lathe('thigh', n, 'chrome', a, d, [(-3.4, 2.6), (3.0, 4.7), (long, 3.6)] if close else [(-2.0, 4.6), (long, 3.8)], k.pick(0, 7, 5), ends=OPEN, crease=100)
+
+    # the greave: an orange shell with raised panels behind, a chrome knee blade before, louvres under it
+    n = H.LLOWLEG
+    c = clipped(k.carrier('greave', n, 'y', -0.8, 29.6, sections=(1,), soft=6, along=0.5), 'z', -3.0)
+    st = [(-0.9, -0.9), (-0.4, 0.45), (2.0, 0.6), (2.7, 0.0), (3.4, 0.6), (5.5, 0.5), (6.1, -0.35), (12.0, -0.35), (26.4, -0.35), (26.9, 0.35), (29.4, 0.2)]
+    k.hull('greave', n, 'hood', c, st if pc else k.pick([], [-0.8, 5.0, 11.0, 29.6], [-0.8, 11.0, 29.6]), k.pick(18, 8, 6), out=k.pick(0, 0.4, 1.1), crease=k.pick(28, 34))
+    if pc:
+        for v, x in (('+x', 1), ('-x', -1)):
+            k.plate('sidepanel', n, 'hood', c, v, [(0.0, 8.2), (7.4, 8.2), (9.0, 11.0), (8.2, 19.0), (6.0, 24.2), (1.0, 24.2), (-0.8, 19.0), (-1.2, 11.0)], 14, high=0.75, bevel=0.5, bulge=0.5, rows=2, soft=1.4, mid=(3.8, 15.0))
+            p, nn = c.view(v, [(3.6, 2.8)])
+            k.lathe('kneeboss', n, 'plate', p[0] - nn[0] * 0.2, nn[0], [(0, 2.7), (0.9, 2.7), (1.3, 2.2), (0.9, 1.4)], 12, ends=(False, True), crease=35)
+        k.plate('calf', n, 'hood', c, '+z', [(-5.0, 7.0), (1.2, 10.4), (7.4, 7.0), (9.4, 12.0), (6.4, 21.0), (3.6, 25.0), (-1.2, 25.0), (-4.0, 21.0), (-7.0, 12.0)], 14, high=0.75, bevel=0.45, bulge=0.5, rows=2, soft=1.0, mid=(1.2, 16.4))
+        k.lathe('knee', n, 'dark', (-3.6, 0.2, 1.0), (1, 0, 0), [(0, 2.4), (0.3, 3.3), (9.0, 3.3), (9.3, 2.4)], 14, ends=OPEN)
+        k.cable('legpipe', (H.LUPLEG, (2.4, 28.0, 4.4)), (n, (1.2, 2.0, 9.0)), 'rubber', 0.9, 10, 7, sag=(0, 0, 1.6), lead=0.18, crease=70)
+    # the blade: (y, half width, z of its keel, z where it meets the shell, x of its middle)
+    blade = []
+    for y, w, z0, z1, x in k.pick([(-7.7, 0.15, -14.7, -14.4, 1.0), (-4.2, 3.0, -14.5, -9.6, 1.0), (0.0, 5.7, -14.0, -4.0, 1.1), (5.4, 8.0, -13.6, -3.2, 1.3), (10.4, 10.1, -13.0, -2.6, 1.5), (11.2, 10.1, -12.6, -2.4, 1.5)],
+                                  [(-7.8, 0.12, -14.8, -14.5, 1.0), (0.0, 5.8, -14.2, -3.6, 1.1), (11.2, 10.3, -13.2, -2.4, 1.5)], [(-7.8, 0.12, -14.8, -14.5, 1.0), (11.2, 10.3, -13.2, -2.4, 1.5)]):
+        m = z0 * 0.45 + z1 * 0.55
+        q = [(0.0, z0), (w * 0.62, m - 0.4), (w, z1 - 0.7), (w * 0.94, z1), (-w * 0.94, z1), (-w, z1 - 0.7), (-w * 0.62, m - 0.4)] if pc else [(0, z0), (w, z1), (-w, z1)]
+        blade.append([(x + u, y, z) for u, z in q])
+    loft(k, 'blade', n, 'chrome', blade, crease=k.pick(26, 60))
+    if pc:
+        for i in range(4):                                                    # the louvres: each a wedge, the keel leaning back
+            y = 13.1 + 3.7 * i
+            f = i / 3.0
+            w, z0, z1 = 9.3 - 6.6 * f, -12.0 + 6.8 * f, -2.8 + 0.4 * f
+            rows = []
+            for dy, g in ((-1.5, 0.93), (-1.1, 1.0), (1.1, 0.88), (1.5, 0.8)):
+                rows.append([(1.4 + u * g, y + dy, z1 + (z - z1) * g) for u, z in ((0, z0), (w * 0.62, z0 * 0.45 + z1 * 0.55 - 0.3), (w, z1 - 0.5), (w, z1 + 1.4), (-w, z1 + 1.4), (-w, z1 - 0.5), (-w * 0.62, z0 * 0.45 + z1 * 0.55 - 0.3))])
+            loft(k, f'louver{i}', n, 'plate', rows, crease=26)
+        core = [[(1.4 + u, y, z) for u, z in ((0, z0), (w, -2.6), (w, 0), (-w, 0), (-w, -2.6))] for y, w, z0 in ((11.0, 8.0, -10.4), (26.0, 2.0, -4.0), (28.4, 1.2, -3.0))]
+        loft(k, 'louverbed', n, 'dark', core, crease=30)
+    else:
+        loft(k, 'louvers', n, 'plate', [[(1.4, y, z0), (1.4 + w, y, -2.6), (1.4 - w, y, -2.6)] for y, w, z0 in ((11.0, 9.4, -12.2), (28.0, 1.0, -3.4))], ends=(False, True), crease=60)
+
+    # the boot: polished lames over a dark sole
+    f = H.LFOOT
+    c = k.carrier('boot', f, 'z', -12.9, 4.6, soft=8, along=0.4)
+    if pc:
+        k.cable('ankle', (n, (0.6, 26.0, 6.2)), (f, (0.9, -1.4, -1.6)), 'rubber', 3.8, 8, 12, rings=0.11, lead=0.2, crease=60, scale=0.4)
+        k.hull('boot', f, 'chrome', c, [(4.4, -0.8), (3.4, 0.0), (0.2, 0.35), (-0.2, -0.1), (-3.8, 0.5), (-4.2, -0.1), (-7.8, 0.5), (-8.2, -0.1), (-10.4, 0.3)], 18, crease=30, ends=(True, False))
+        k.hull('sole', f, 'dark', c, [(-10.2, -0.5), (-10.4, 0.5), (-12.4, 0.6), (-12.9, 0.1)], 18, crease=30, ends=(False, True), scale=0.5)
+        k.plate('toecap', f, 'steel', c, '-y', [(-3.6, -11.6), (5.6, -11.6), (5.4, -9.0), (3.8, -7.8), (-1.8, -7.8), (-3.4, -9.0)], 12, high=0.6, bevel=0.35, rows=1, soft=0.6)
+        for v in ('+x', '-x'):
+            p, nn = c.view(v, [(-1.4, -3.0)])
+            k.lathe('anklebolt', f, 'dark', p[0] - nn[0] * 0.3, nn[0], [(0, 2.0), (1.0, 2.0), (1.4, 1.6), (0.9, 0.9)], 10, ends=(False, True), crease=35)
+    else:
+        k.hull('boot', f, 'chrome', c, k.pick([], [4.4, -2.0, -7.6, -12.9], [4.4, -7.0, -12.9]), k.pick(0, 7, 5), out=k.pick(0, 0.5, 1.2), crease=60)
+
+
+class Walker(Robot):
+    """Models 18 to 20. The head is part of the trunk; the light in the slit is painted, so one picture does for all of him."""
+    painted, groups, metal, seam = ('body',), 2, 1, True
+    mirrors = {'chrome': (1, 735)}
+    lamp, near = (255, 16, 8), 60
+    spots = dict(Robot.spots, head=H.TORSO)                                  # he has no other
+    PALETTE = {'hood': ((1001, 1002, 1003, 1004, 1005, 1006), True), 'metal': ((1002, 1003, 1004, 1007), False)}
+
+    def __init__(self, model, weapon=False):
+        super().__init__('walker', model, 2, weapon=weapon, paints=2, lights=None)
+
+    def frames(self, texset):
+        return range(2 if 1001 <= texset <= 1007 else 1)
+
+    def group(self, node):
+        return 0
+
+    def representatives(self, group):
+        return ((H.TORSO,), (H.LUPLEG,))[group]
+
+
 robots.RECIPES['demon'] = demon
 robots.LOOKS['robot_demon'] = Demon()
+robots.RECIPES['walker'] = walker
+# the weapons that are in the hand's own section first, as in robots.LOOKS; the third serves the gun
+robots.LOOKS.update({'robot_walker_blade': Walker(19, weapon=True), 'robot_walker_mace': Walker(20, weapon=True), 'robot_walker': Walker(18)})

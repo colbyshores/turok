@@ -83,7 +83,7 @@ echo "[modelpack] ${#LOOKS[@]} models, $J at a time (kept in $HD_ENEMIES_DATA)..
 printf '%s\n' "${LOOKS[@]}" | xargs -P "$J" -I{} bash -c 'one {}' || die "some models did not build"
 if [ -n "$BK" ]; then
 	ROBOTS=(robot_blade robot_mace robot)                 # the pack finds the first that fits (robots.py)
-	ROBOTS+=(robot_demon)                                 # robots_b.py
+	ROBOTS+=(robot_demon robot_walker_blade robot_walker_mace robot_walker)      # robots_b.py
 	if [ "$(cat "$HD_ENEMIES_DATA/build/robot/.stamp" 2>/dev/null)" != "$BK" ]; then
 		{ python3 "$HERE/build_robot.py" cart "$ROBOTS_KPF" && python3 "$HERE/build_robot.py" build "${ROBOTS[@]}"; } \
 			> "$HD_ENEMIES_DATA/log/robots.log" 2>&1 || die "the robots (log: $HD_ENEMIES_DATA/log/robots.log)"
