@@ -1,6 +1,6 @@
 # tools/contracts/vfp_baseline.tsv -- the legacy ratchet for tools/gates_vfp.py (written by --bless; review the diff).
 # rule	class	function (TU::name)	count   class = hot|cold when blessed. A count may only go DOWN.
-F64	census	turok.elf	743
+F64	census	turok.elf	735
 F64	census	updater-portlibs	10
 R11	hot	src/PR/tengine/geometry.c::CGeometry__DrawPart	1
 R11	hot	src/PR/tengine/geometry.c::CGeometry__DrawSectionSlow	3
@@ -73,7 +73,7 @@ R4	cold	src/PR/tengine/aidoor.c::Elevator_UpdateSpin	5
 R4	cold	src/PR/tengine/aidoor.c::PortalAI_Advance	4
 R4	cold	src/PR/tengine/audio.c::SetSoundPosition	12
 R4	cold	src/PR/tengine/audiocfx.c::DoSoundRandomization	4
-R4	cold	src/PR/tengine/camera.c::CCamera__Update	32
+R4	cold	src/PR/tengine/camera.c::CCamera__Update	24
 R4	cold	src/PR/tengine/cheats.c::CCheat__Draw	8
 R4	cold	src/PR/tengine/cheats.c::CGInst__Draw	8
 R4	cold	src/PR/tengine/control.c::ProcessPlayerController	3
