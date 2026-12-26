@@ -122,15 +122,6 @@ void turok_native_walk_matrix_n64(int flags, const void *mtx)
     turok_n64mtx_to_float(mtx, f);
     turok_native_walk_matrix(flags, f);
 }
-/* turok_gfx.h: one decode feeds the walk, then the backend's CPU transform (projection or modelview), in that order. */
-void tgfx_feed_n64mtx(int flags, const void *mtx)
-{
-    float f[16];
-    turok_n64mtx_to_float(mtx, f);
-    turok_native_walk_matrix(flags, f);
-    if (flags & TUROK_G_MTX_PROJECTION) tgfx_set_projection(f);
-    else                                tgfx_load_matrix(f);
-}
 void turok_native_walk_lookat_pair(const void *la)
 {
     /* gSPLookAt: X record at la+0 -> index 0, Y record at la+16 -> index 1

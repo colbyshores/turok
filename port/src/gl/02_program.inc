@@ -511,9 +511,6 @@ void tgfx_init(void) {
     glGenVertexArrays(1, &s_vao);
     glGenBuffers(1, &s_dyn_vbo);
 
-    mat_identity(s_proj);
-    s_mvdepth = 0;
-    mat_identity(s_mvstack[0]);
     s_bound_valid = 0;
     s_native_prog_bound = 0;
     for (int i = 0; i < 4; i++) s_fog_rgba[i] = 0;

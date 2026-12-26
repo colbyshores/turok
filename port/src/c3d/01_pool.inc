@@ -409,14 +409,4 @@ static void c3d_ret_reclaim(void) {
     tgfx_resid_trim(TGFX_RK_SPAN, TGFX_HEAP_GPU, 0u, C3D_RET_IDLE_AGE, INT_MAX, c3d_span_evict);
 }
 
-/* CPU-side transform state (unused until the native C3D draw lands; kept so the HAL
- * transform contract is honoured from day one). */
-static float s_proj[16];
-static float s_mvstack[32][16];
-static int   s_mvdepth;
-static int   s_inited;
-
-static void mat_identity(float *m) {
-    memset(m, 0, 16 * sizeof(float));
-    m[0] = m[5] = m[10] = m[15] = 1.0f;
-}
+static int s_inited;

@@ -210,10 +210,8 @@ static void upload_uv_bias(const TGfxMaterial *m) {
     if (s_u_uvBias >= 0) glUniform2f(s_u_uvBias, bs, bt);
 }
 
-/* Upload current MVP + common uniforms. */
+/* Upload the common uniforms. */
 static void set_frame_uniforms(const TGfxMaterial *m, float texscale_s, float texscale_t, int use_tex) {
-    float mvp[16];
-    mat_mul(mvp, s_proj, s_mvstack[s_mvdepth]);
     glUseProgram(s_prog);
     s_native_prog_bound = 1;
     if (s_u_texScale >= 0) glUniform2f(s_u_texScale, texscale_s, texscale_t);

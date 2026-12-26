@@ -394,17 +394,6 @@ int  tgfx_frame_clear_bands(const TGfxFrameClear *c, TGfxClearBand *out, int max
  * tgfx_frame_owned(). */
 void tgfx_frame_clear_apply(int target_w, int target_h);
 
-/* ---------- transforms (CPU stack, top uploaded per draw) ---------- */
-void tgfx_set_projection(const float m[16]);
-void tgfx_load_matrix(const float m[16]);
-/* The game's N64 fixed-point Mtx (the split integer/fraction layout CMtxF__ToMtx produces), fed to BOTH matrix
- * consumers from one decode (turok_n64mtx_to_float): first the native stack's walk feed
- * (turok_native_walk_matrix(flags, ...), what TUROK_MATRIX does), then the backend's CPU transform:
- * tgfx_set_projection for a G_MTX_PROJECTION load, tgfx_load_matrix for a modelview load. The sites that mirror a
- * matrix into the HAL (the camera projection, every static instance's orientation) pass the same bytes to both, so
- * one decode gives the same floats in the same order. Shared by every backend (tgfx_common.c). */
-void tgfx_feed_n64mtx(int flags, const void *mtx);
-
 /* ---------- the native path's own display-list state (fed BY THE WALK) ----------
  * ★ These are fed by the DISPLAY-LIST WALK, not by a call-site mirror in the game's code, for two
  * MEASURED reasons:

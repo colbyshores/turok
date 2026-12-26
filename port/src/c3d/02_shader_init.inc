@@ -1,6 +1,6 @@
 /* === 02_shader_init.inc -- part of tgfx_c3d.c (SINGLE TRANSLATION UNIT). ===
  * The native PICA vertex shader and its uniforms, tgfx_init (and the developer self-tests it runs),
- * the CPU transform stack, and the recorded fog, cycle and depth state the material plan reads.
+ * and the recorded fog, cycle and depth state the material plan reads.
  * Not a header; the include order in the host file is load-bearing. */
 /* ==================== 3DS-1: the native PICA vertex shader ====================
  *
@@ -187,9 +187,6 @@ void tgfx_c3d_hw_selftest(void);
 void tgfx_init(void) {
     if (s_inited) return;
     s_inited = 1;
-    mat_identity(s_proj);
-    mat_identity(s_mvstack[0]);
-    s_mvdepth = 0;
     /* 3DS-1: parse the native PICA vertex program + resolve every uniform. This is the ONLY
      * 3DS-side consumer of the shader today (the draw lands with 3DS-3); it makes the seam
      * measurable — a shader that failed to assemble, or a renamed uniform, shows up as a boot
@@ -344,10 +341,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
         c3d_stage_frame_clear_bands();
     }
 }
-
-/* ============================ transforms ============================ */
-void tgfx_set_projection(const float m[16]) { memcpy(s_proj, m, sizeof s_proj); }
-void tgfx_load_matrix(const float m[16]) { memcpy(s_mvstack[s_mvdepth], m, sizeof s_mvstack[0]); }
 
 /* ============================ lighting / fog ============================ */
 /* ==================== FOG (cross-cutting box): recorded + planned as a TEV stage ============

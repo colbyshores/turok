@@ -57,9 +57,6 @@ static float s_lit_col[8][3];
 static float s_lit_amb[3];
 
 /* shader state */
-static float  s_proj[16];
-static float  s_mvstack[32][16];
-static int    s_mvdepth;
 static float  s_alphaRef;
 static int    s_opaque;   /* 1 = opaque render mode: force fragment alpha 1 (N64 opaque CFB) */
 static float  s_fog_rgba[4];
@@ -89,15 +86,4 @@ static void mat_identity(float *m) {
     m[0] = m[5] = m[10] = m[15] = 1.0f;
 }
 
-/* out = a * b (column-major, matches GLSL mat4 * vec4) */
-static void mat_mul(float *out, const float *a, const float *b) {
-    float t[16];
-    for (int c = 0; c < 4; c++)
-        for (int r = 0; r < 4; r++) {
-            float s = 0.0f;
-            for (int k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-            t[c * 4 + r] = s;
-        }
-    memcpy(out, t, sizeof t);
-}
 

@@ -1,5 +1,5 @@
 /* === 03_frame_state.inc -- part of tgfx_gl.c (SINGLE TRANSLATION UNIT). ===
- * Frame clears, viewport and scissor, the matrix stack, lights, look-at, aspect, HUD mapping and fog
+ * Frame clears, viewport and scissor, lights, look-at, aspect, HUD mapping and fog
  * state.
  * Not a header; the include order in the host file is load-bearing. */
 /* Mid-frame depth reset: CEngineApp__ClearZBuffer stores the rect here at build time. Store
@@ -188,10 +188,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
 void tgfx_set_scissor(int x, int y, int w, int h) {
     s_sc[0] = x; s_sc[1] = y; s_sc[2] = w; s_sc[3] = h;
 }
-
-/* ============================ transforms ============================ */
-void tgfx_set_projection(const float m[16]) { memcpy(s_proj, m, sizeof s_proj); }
-void tgfx_load_matrix(const float m[16]) { memcpy(s_mvstack[s_mvdepth], m, sizeof s_mvstack[0]); }
 
 /* ============================ lighting / fog ============================ */
 /* The engine's live G_FOG bit (see turok_gfx.h): 1 while the display list has fog enabled, 0
