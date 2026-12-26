@@ -65,14 +65,9 @@ static  s16 _getRate(f64 vol, f64 tgt, s32 count, u16* ratel);
 
 static  f32 _getVol(f32 ivol, s32 samples, s16 ratem, u16 ratel);
 
-#ifdef TUROK_VOICES
 static void _voiceStart(ALEnvMixer *e, ALWaveTable *wave);
 static void _voiceStop(ALEnvMixer *e);
 static void _voiceAdvance(ALEnvMixer *e, s32 samples);
-#else
-#define _voiceStart(e, w)   ((void)0)
-#define _voiceStop(e)       ((void)0)
-#endif
 
 /***********************************************************************
  * Enveloper filter public interfaces
@@ -373,13 +368,11 @@ Acmd* _pullSubFrame(void *filter, s16 *inp, s16 *outp, s32 outCount,
     if (!outCount)
         return ptr;
 
-#ifdef TUROK_VOICES
     if (AL_VOICE_MODE()) {
         /* control only: track the envelope, build no audio commands (the voice interface plays it) */
         _voiceAdvance(e, outCount);
         return ptr;
     }
-#endif
 
     /*
      * ask all filters upstream from us to build their command
@@ -595,7 +588,6 @@ f32 _getVol(f32 ivol, s32 samples, s16 ratem, u16 ratel)
 
 
 
-#ifdef TUROK_VOICES
 /***********************************************************************
  * Voice mode: the envelope mixer as control engine
  *
@@ -708,4 +700,3 @@ void __voiceFrameEnd(ALSynth *drvr)
         turokVoiceSetRate(e->vidx, _voiceRate(e));
     }
 }
-#endif /* TUROK_VOICES */

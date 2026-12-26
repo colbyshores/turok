@@ -26,7 +26,7 @@
 #include "turok_voice.h"
 #include "voice_3ds.h"          /* TurokVoiceWindow: this backend's statistics */
 
-#if defined(PLATFORM_3DS) && defined(TUROK_VOICES)
+#if defined(PLATFORM_3DS)
 
 #include <3ds.h>
 #include <math.h>
@@ -295,4 +295,4 @@ void turokVoiceTakeWindow(TurokVoiceWindow *w)
     s_winCommit = s_winSoft = s_commitMax = 0;
 }
 
-#endif /* PLATFORM_3DS && TUROK_VOICES */
+#endif /* PLATFORM_3DS */

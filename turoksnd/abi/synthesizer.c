@@ -33,9 +33,7 @@ int g_allocParamExhausted;      /* count of failed allocations */
 
 static s32 __nextSampleTime(ALSynth *drvr, ALPlayer **client);
 
-#ifdef TUROK_VOICES
 s32 __alVoiceFrameBase;
-#endif
 
 /***********************************************************************
  * Synthesis driver public interfaces
@@ -53,13 +51,11 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
     ALParam     *params;
     ALParam     *paramPtr;
     
-#ifdef TUROK_VOICES
     /* voice mode: physical voice i is voice-interface slot i (envmixer.vidx below), and the backends hold
      * TUROK_VOICE_MAX of them (voice_soft.c, voice_3ds.c); the game asks for MAX_VOICES*2, which
      * src/PR/tengine/audio.c asserts fits */
     if (c->maxPVoices > TUROK_VOICE_MAX)
         c->maxPVoices = TUROK_VOICE_MAX;
-#endif
     drvr->head            = NULL;
     drvr->numPVoices      = c->maxPVoices;
     drvr->curSamples      = 0;
@@ -125,9 +121,7 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
         alEnvmixerParam(&pv->envmixer, AL_FILTER_SET_SOURCE, &pv->resampler);
 
         alAuxBusParam(drvr->auxBus, AL_FILTER_ADD_SOURCE, &pv->envmixer);
-#ifdef TUROK_VOICES
         pv->envmixer.vidx = i;
-#endif
         
         pv->channelKnob   = (ALFilter *)&pv->envmixer;
     }
@@ -189,9 +183,7 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
     }
 
 
-#ifdef TUROK_VOICES
     __alVoiceFrameBase = drvr->curSamples;
-#endif
 
     /*
      * Now build the command list in small chunks
@@ -217,10 +209,8 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
     }
     *cmdLen = (s32) (cmdlEnd - cmdList);
 
-#ifdef TUROK_VOICES
     if (AL_VOICE_MODE())
         __voiceFrameEnd(drvr);
-#endif
 
     _collectPVoices(drvr); /* collect free physical voices */
     

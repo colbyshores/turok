@@ -16,7 +16,6 @@
 #include "turok_voicepack.h"
 #include "voice_soft.h"
 
-#ifdef TUROK_VOICES
 
 #include <stdlib.h>
 #include <string.h>
@@ -306,4 +305,3 @@ void turokVoiceFrame(int nSamples) { softVoiceFrame(nSamples); }
 const TurokVoiceBus *turokVoiceBus(void) { return softVoiceBus(); }
 #endif /* !PLATFORM_3DS */
 
-#endif /* TUROK_VOICES */

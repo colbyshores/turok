@@ -8,7 +8,6 @@
 #include "turok_voice.h"
 #include "turok_voicepack.h"
 
-#ifdef TUROK_VOICES
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -180,4 +179,3 @@ void turokVoiceReport(void)
     }
 }
 
-#endif /* TUROK_VOICES */

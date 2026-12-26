@@ -52,9 +52,6 @@ typedef struct TurokVoiceSample TurokVoiceSample;
 typedef struct TurokVoicePack   TurokVoicePack;
 struct ALWaveTable_s;
 
-/* A voice backend exists in this build (the software one on the PC, ndsp on the 3DS). */
-#define TUROK_VOICES 1
-
 #define TUROK_VOICE_MAX         32      /* the synthesizer's physical voices (maxPVoices) */
 #define TUROK_VOICE_BUS_SAMPLES 1024    /* the largest frame the software buses hold */
 
