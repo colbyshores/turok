@@ -389,7 +389,7 @@ void		CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
 void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 										  	  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
+BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 void		CGeometry__RetainBegin(CGameStaticInstance *pThis);
 void		CGeometry__RetainEnd(CGameStaticInstance *pThis);
 BOOL		CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache, int *pnVerts);

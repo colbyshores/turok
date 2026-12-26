@@ -37,7 +37,7 @@ void		CTextureLoader__ConstructFromIndex(CTextureLoader *pThis,
 														  int nIndex);
 BOOL		CTextureLoader__RequestTextureSet(CTextureLoader *pThis, CCartCache *pCache, char *szDescription);
 void		CTextureLoader__GetTextureInfo(CTextureLoader *pThis, CTextureInfo *pInfo);
-void		CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
+void		CTextureLoader__LoadTexture(CTextureLoader *pThis,
 												 int nBitmap, int nPalette,
 												 int MultU, int MultV,
 												 unsigned int TileFlagsU, unsigned int TileFlagsV,

@@ -29,11 +29,11 @@ typedef struct CGeometry_t
 void 		CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
 	  						 		  		ROMAddress *rpGeometryAddress, DWORD GeometrySize,
 									  		CCacheEntry *pceTextureSetsIndex);
-void 		CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache,
+void 		CGeometry__DrawPart(CGeometry *pThis, CCartCache *pCache,
 									  int nNode, int nPart,
 									  BOOL Inter, int nFrame);
-void		CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
-void		CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha);
+void		CGeometry__DrawSection(CGeometry *pThis, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
+void		CGeometry__DrawShadow(Mtx *pmShadow, BOOL Decal, BYTE Alpha);
 #define	CGeometry__IsModelLoaded(pThis) ((pThis)->m_pceGeometry != NULL)
 void		CGeometry__Morph(CGeometry *pThis, int nNode, float Frame);
 void		CGeometry__MorphInc(CGeometry *pThis, int nNode, float Increment);
@@ -225,8 +225,8 @@ extern float			fx_color[5];
 
 void CGeometry__ResetDrawModes(void) ;
 void CGeometry__ResetEffect(void);
-void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode) ;
-void CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode) ;
+void CGeometry__SetCombineMode(DWORD mode) ;
+void CGeometry__SetRenderMode(DWORD mode) ;
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_GEOMETRY

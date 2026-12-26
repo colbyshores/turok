@@ -791,7 +791,7 @@ void CPause__InitPolygon(Gfx **ppDLP)
 	static Mtx	mPause ;
 	CMtxF	 		mfPause ;
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_SHADE__G_CC_SHADE) ;
+	CGeometry__SetCombineMode(G_CC_SHADE__G_CC_SHADE) ;
 	turok_native_walk_render_mode((uint32_t) (G_RM_XLU_SURF | G_RM_XLU_SURF2));
 	turok_native_walk_geometry_mode((uint32_t) (G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN | G_FOG), 0u);
 	turok_native_walk_geometry_mode(0u, (uint32_t) (G_SHADE | G_SHADING_SMOOTH));

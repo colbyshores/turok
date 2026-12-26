@@ -661,7 +661,7 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 }
 
 unsigned long g_ltSkipped;   /* LoadTexture calls answered by the unchanged-texture early-out (host/diag counter) */
-void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
+void CTextureLoader__LoadTexture(CTextureLoader *pThis,
 											int nBitmap, int nPalette,
 											int MultU, int MultV,
 											unsigned int TileFlagsU, unsigned int TileFlagsV,
@@ -675,7 +675,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	void						*pbBitmaps, *pBitmap,
 								*pbPalettes, *pPalette;
 	int						nPalettes, detail;
-	Gfx						*pDL;
 	BOOL						loadBitmap, loadPalette;
 	static int				currentBitmap;
 	static int				currentPalette;

@@ -1133,13 +1133,13 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, (g_turok_logic_tick && !GetApp()->m_bPause && !s_bSimpleFarBand) ? pThis->m_MorphInc : 0.0f);   /* MiniMax: Advance returns before refreshing m_MorphInc while paused, so a paused tick would re-apply the last one */
 
 							g_turok_phase = "stage";
-							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, even_odd, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
+							CGeometry__DrawPart(&pThis->m_Geometry, pCache, 0, even_odd, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
 							g_turok_phase = "game";
 						}
 						else
 						{
 							g_turok_phase = "stage";
-							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, pThis->ah.ih.m_pEA->m_nTexture);
+							CGeometry__DrawPart(&pThis->m_Geometry, pCache, 0, 0, TRUE, pThis->ah.ih.m_pEA->m_nTexture);
 							g_turok_phase = "game";
 						}
 						FARVIS_MARK(pThis);
@@ -1190,7 +1190,7 @@ void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 	CMtxF__PostMultTranslate(mfRotate, vTranslate.x, vTranslate.y, vTranslate.z);
 	CMtxF__ToMtx(mfRotate, CGameSimpleInstance__GetShadowMatrix(pThis));
 
-	CGeometry__DrawShadow(ppDLP, &CGameSimpleInstance__GetShadowMatrix(pThis), TRUE, 150);
+	CGeometry__DrawShadow(&CGameSimpleInstance__GetShadowMatrix(pThis), TRUE, 150);
 }
 
 // CROMEfficientStaticInstance
@@ -1385,7 +1385,7 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 		  && (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) )
 		return ;
 
-	if (CGeometry__RetainReplay(pThis, ppDLP, pCache, pceTextureSetsIndex))
+	if (CGeometry__RetainReplay(pThis, pCache, pceTextureSetsIndex))
 	{
 		FARVIS_MARK(pThis);
 		return ;
@@ -1438,7 +1438,7 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);
 
 			g_turok_phase = "stage";
-			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0,
+			CGeometry__DrawPart(&pThis->m_Geometry, pCache, 0,
 									  pThis->ih.m_pEA->m_nModel,
 									  !((GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE)),
 									  pThis->ih.m_pEA->m_nTexture);
@@ -3392,7 +3392,7 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 
 			shadowTransparency = (BYTE) (((shadowTransparency * (256 - nShaped)) >> 8) * shown);
 		}
-		CGeometry__DrawShadow(ppDLP, pmShadow, !isPlayer, shadowTransparency);
+		CGeometry__DrawShadow(pmShadow, !isPlayer, shadowTransparency);
 	}
 }
 
@@ -5783,7 +5783,7 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw, int nNode)
 {
 	g_turok_phase = "stage";
-	CGeometry__DrawPart(&pThis->m_Geometry, pAnimDraw->ppDLP, GetCache(),
+	CGeometry__DrawPart(&pThis->m_Geometry, GetCache(),
 							  nNode,
 							  CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), nNode),
 							  pAnimDraw->Inter,

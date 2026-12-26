@@ -77,8 +77,8 @@ static void turokRecordEnvColor(BYTE r, BYTE g, BYTE b, BYTE a)
 // CGeometry implementation
 /////////////////////////////////////////////////////////////////////////////
 
-void	CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
-static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
+void	CGeometry__DrawSection(CGeometry *pThis, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
+static void CGeometry__DrawSectionSlow(CGeometry *pThis, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
 
 // callbacks
 void	CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget);
@@ -105,13 +105,13 @@ void CGeometry__ResetEffect(void)
 static uint32_t s_native_staged_rm;
 
 /////////////////////////////////////////////////////////////////////////////
-void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode)
+void CGeometry__SetCombineMode(DWORD mode)
 {
 	current_combine_mode = mode;
 }
 
 /////////////////////////////////////////////////////////////////////////////
-void CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
+void CGeometry__SetRenderMode(DWORD mode)
 {
 	BOOL		quack = (GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE) != 0;	/* no translucent surfaces */
 	uint32_t	word;
@@ -435,7 +435,7 @@ static int turokRetWordsSame(const void *a, const void *b, int nWords)
 
 /* TRUE while everything a capture kept is still what it was: every cart entry (cart.h
  * CCacheEntry__Held: a far store block only while peeking), every mesh and texture by content hash. */
-static BOOL turokRetHeld(const RetSlot *s, Gfx **ppDLP)
+static BOOL turokRetHeld(const RetSlot *s)
 {
 	int		i;
 
@@ -486,7 +486,7 @@ static void turokRetStage(RetSlot *s)
 }
 
 /* The instance's slot when a replay would hit, else NULL. No side effect. */
-static RetSlot *turokRetainReady(CGameStaticInstance *pThis, Gfx **ppDLP)
+static RetSlot *turokRetainReady(CGameStaticInstance *pThis)
 {
 	RetSlot		*s;
 	RetKey		k;
@@ -497,14 +497,14 @@ static RetSlot *turokRetainReady(CGameStaticInstance *pThis, Gfx **ppDLP)
 	if (s->owner != pThis || s->vol)
 		return NULL;
 	turokRetKey(pThis, &k);
-	if (!turokRetKeySame(&k, &s->key) || !turokRetHeld(s, ppDLP))
+	if (!turokRetKeySame(&k, &s->key) || !turokRetHeld(s))
 		return NULL;
 	return s;
 }
 
-BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
+BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
-	RetSlot		*s = turokRetainReady(pThis, ppDLP);
+	RetSlot		*s = turokRetainReady(pThis);
 
 	(void) pCache;
 	if (!s)
@@ -797,7 +797,7 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 	return idx;
 }
 
-void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int nNode, int nPart, BOOL Inter, int nFrame)
+void CGeometry__DrawPart(CGeometry *pThis, CCartCache *pCache, int nNode, int nPart, BOOL Inter, int nFrame)
 {
 	CIndexedSet		isGeometry,
 						isNodes, isNode,
@@ -864,7 +864,7 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 				CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
 
 				HWI_ZONE_BEGIN(draws);
-				CGeometry__DrawSection(pThis, ppDLP, &isSection, pCache, Inter, nFrame);
+				CGeometry__DrawSection(pThis, &isSection, pCache, Inter, nFrame);
 				HWI_ZONE_END(draws);
 
 				CIndexedSet__Destruct(&isSection);
@@ -883,7 +883,7 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 	HWI_ZONE_END(drawp);
 }
 
-static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
+static void CGeometry__DrawSectionSlow(CGeometry *pThis, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
 	CGameSection		*pGameSect;
 	DWORD					geomMode;
@@ -975,7 +975,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 		if (!defer)
 		{
 		HWI_ZONE_BEGIN(texd);
-		CTextureLoader__LoadTexture(&pGameSect->m_TextureLoader, ppDLP,
+		CTextureLoader__LoadTexture(&pGameSect->m_TextureLoader,
 											 nBitmap, nPalette,
 											 multU, multV,
 											 tileU, tileV,
@@ -994,17 +994,17 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 				{
 					if (fx_mode == FXMODE_NONE)
 					{
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_PASS2);
+						CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_PASS2);
 					}
 					else
 					{
 						// assume FXMODE_TOTRANSPARENT to keep things simple
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_FXMODE_TOTRANSPARENT);
+						CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_FXMODE_TOTRANSPARENT);
 					}
 				}
 				else
 				{
-					CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_PSEUDO__G_CC_PASS2);
+					CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_PSEUDO__G_CC_PASS2);
 				}
 			}
 			else
@@ -1012,11 +1012,11 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 				if (pGameSect->m_dwMatFlags & MATERIAL_SHADE_ALPHA)
 				{
 					// can't use FXMODE's at the same time as lighted pseudocolor
-					CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_ROB_LIGHTED2);
+					CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_PSEUDO_SHADEALPHA__G_CC_ROB_LIGHTED2);
 				}
 				else
 				{
-					CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_PSEUDO__G_CC_ROB_LIGHTED2);
+					CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_PSEUDO__G_CC_ROB_LIGHTED2);
 				}
 			}
 		}
@@ -1026,11 +1026,11 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 			{
 				if (textureInfo.m_pFormat->m_Format == TEXTURE_FORMAT_MM16RGBA)
 				{
-					CGeometry__SetCombineMode(ppDLP, G_CC_TRILERP__G_CC_DECALRGB2);
+					CGeometry__SetCombineMode(G_CC_TRILERP__G_CC_DECALRGB2);
 				}
 				else if (fx_mode == FXMODE_NONE)
 				{
-					CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_PASS2);
+					CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_PASS2);
 				}
 				else
 				{
@@ -1040,25 +1040,25 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 					{
 						case FXMODE_TOTRANSPARENT:
 						case FXMODE_TOTRANSPARENT_NOISE:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_TOTRANSPARENT);
+							CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_TOTRANSPARENT);
 							break;
 
 						case FXMODE_TOCOLOR:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_TOCOLOR);
+							CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_TOCOLOR);
 							break;
 
 						case FXMODE_GLARE:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_GLARE);
+							CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_GLARE);
 							break;
 
 						case FXMODE_FROMCOLOR_TOTRANSPARENT:
 						case FXMODE_FROMCOLOR_TOTRANSPARENT_NOISE:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_FROMCOLOR_TOTRANSPARENT);
+							CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_FROMCOLOR_TOTRANSPARENT);
 							break;
 
 						case FXMODE_TOCOLORANDTRANSPARENT:
 							turokRecordPrimColor(pGameSect->m_Color[0], pGameSect->m_Color[1], pGameSect->m_Color[2], fx_color[4]);
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_TOCOLORANDTRANSPARENT);
+							CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_TOCOLORANDTRANSPARENT);
 							break;
 
 						default:
@@ -1070,11 +1070,11 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 			{
 				if (textureInfo.m_pFormat->m_Format == TEXTURE_FORMAT_MM16RGBA)
 				{
-					CGeometry__SetCombineMode(ppDLP, G_CC_TRILERP__G_CC_MODULATERGB2);
+					CGeometry__SetCombineMode(G_CC_TRILERP__G_CC_MODULATERGB2);
 				}
 				else if (fx_mode == FXMODE_NONE)
 				{
-					CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_NONE);
+					CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_NONE);
 				}
 				else
 				{
@@ -1084,25 +1084,25 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 					{
 						case FXMODE_TOTRANSPARENT:
 						case FXMODE_TOTRANSPARENT_NOISE:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOTRANSPARENT);
+							CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOTRANSPARENT);
 							break;
 
 						case FXMODE_TOCOLOR:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOCOLOR);
+							CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOCOLOR);
 							break;
 
 						case FXMODE_GLARE:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_GLARE);
+							CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_TEXTURE__G_CC_FXMODE_GLARE);
 							break;
 
 						case FXMODE_FROMCOLOR_TOTRANSPARENT:
 						case FXMODE_FROMCOLOR_TOTRANSPARENT_NOISE:
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_FROMCOLOR_TOTRANSPARENT);
+							CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_FROMCOLOR_TOTRANSPARENT);
 							break;
 
 						case FXMODE_TOCOLORANDTRANSPARENT:
 							turokRecordPrimColor(pGameSect->m_Color[0], pGameSect->m_Color[1], pGameSect->m_Color[2], fx_color[4]);
-							CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOCOLORANDTRANSPARENT);
+							CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOCOLORANDTRANSPARENT);
 							break;
 
 						default:
@@ -1118,14 +1118,14 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 
 		if (pGameSect->m_dwMatFlags & MATERIAL_SELF_ILLUMINATED)
 		{
-			CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_SOLID__G_CC_PASS2);
+			CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_SOLID__G_CC_PASS2);
 		}
 		else
 		{
 
 			if (fx_mode == FXMODE_NONE)
 			{
-				CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_NONE);
+				CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_NONE);
 			}
 			else
 			{
@@ -1135,25 +1135,25 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 				{
 					case FXMODE_TOTRANSPARENT:
 					case FXMODE_TOTRANSPARENT_NOISE:
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_TOTRANSPARENT);
+						CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_TOTRANSPARENT);
 						break;
 
 					case FXMODE_TOCOLOR:
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_TOCOLOR);
+						CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_TOCOLOR);
 						break;
 
 					case FXMODE_GLARE:
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_SELFILLUM_SOLID__G_CC_FXMODE_GLARE);
+						CGeometry__SetCombineMode(G_CC_ROB_SELFILLUM_SOLID__G_CC_FXMODE_GLARE);
 						break;
 
 					case FXMODE_FROMCOLOR_TOTRANSPARENT:
 					case FXMODE_FROMCOLOR_TOTRANSPARENT_NOISE:
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_FROMCOLOR_TOTRANSPARENT);
+						CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_SOLID__G_CC_FXMODE_FROMCOLOR_TOTRANSPARENT);
 						break;
 
 					case FXMODE_TOCOLORANDTRANSPARENT:
 						turokRecordPrimColor(pGameSect->m_Color[0], pGameSect->m_Color[1], pGameSect->m_Color[2], fx_color[4]);
-						CGeometry__SetCombineMode(ppDLP, G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOCOLORANDTRANSPARENT);
+						CGeometry__SetCombineMode(G_CC_ROB_LIGHTED_TEXTURE__G_CC_FXMODE_TOCOLORANDTRANSPARENT);
 						break;
 
 					default:
@@ -1213,7 +1213,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 	{
 		if (pGameSect->m_dwMatFlags & MATERIAL_MASK)
 		{
-			CGeometry__SetRenderMode(ppDLP, G_RM_FOG_SHADE_A__G_RM_AA_ZB_TEX_EDGE2);
+			CGeometry__SetRenderMode(G_RM_FOG_SHADE_A__G_RM_AA_ZB_TEX_EDGE2);
 			s_dl_ac_thresh = 1;   /* published to the native material (see its definition) */
 		}
 		else
@@ -1245,7 +1245,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 	}
 
 	if (newRenderMode != (DWORD) -1)
-		CGeometry__SetRenderMode(ppDLP, newRenderMode);
+		CGeometry__SetRenderMode(newRenderMode);
 
 	geomMode = G_SHADE | G_SHADING_SMOOTH | G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN;
 	if (pGameSect->m_dwMatFlags & MATERIAL_SHADE_ALPHA)
@@ -1334,7 +1334,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 	}
 }
 
-void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
+void CGeometry__DrawSection(CGeometry *pThis, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
 	CGameSection	*g;
 	SecSlot			*s;
@@ -1344,7 +1344,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 
 	if (fx_mode != FXMODE_NONE)
 	{
-		CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
+		CGeometry__DrawSectionSlow(pThis, pisSection, pCache, Inter, nFrame);
 		return;
 	}
 	if (!s_sec_pool)
@@ -1352,7 +1352,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		s_sec_pool = (SecSlot *) calloc(SEC_SLOTS, sizeof *s_sec_pool);
 		if (!s_sec_pool)
 		{
-			CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
+			CGeometry__DrawSectionSlow(pThis, pisSection, pCache, Inter, nFrame);
 			return;
 		}
 	}
@@ -1388,7 +1388,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		}
 	}
 	s_sec_note.kind = 0;
-	CGeometry__DrawSectionSlow(pThis, ppDLP, pisSection, pCache, Inter, nFrame);
+	CGeometry__DrawSectionSlow(pThis, pisSection, pCache, Inter, nFrame);
 	if (!s_sec_note.kind || fx_mode != FXMODE_NONE || (s_sec_note.textured && !g->m_TextureLoader.m_pceTextureSet))
 		return;
 
@@ -1501,7 +1501,7 @@ static uint32_t turokNativeStageShadow(BOOL Decal, BYTE Alpha, const TGfxDrawSta
 }
 
 
-void CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha)
+void CGeometry__DrawShadow(Mtx *pmShadow, BOOL Decal, BYTE Alpha)
 {
 	TGfxDrawState	ds;
 

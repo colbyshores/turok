@@ -580,7 +580,7 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 	BYTE		r, g, b;
 	CCamera	*pCamera = &pThis->m_Camera ;
 
-	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
+	CGeometry__SetRenderMode(G_RM_NOOP__G_RM_NOOP2);
 
 	CEngineApp__GetFogColor(pThis, &r, &g, &b);
 
@@ -613,7 +613,7 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 {
 	tgfx_native_stage_depth_clear();
 
-	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
+	CGeometry__SetRenderMode(G_RM_NOOP__G_RM_NOOP2);
 	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
 
@@ -662,8 +662,8 @@ void CEngineApp__BuildDispList(CEngineApp *pThis)
 
 	if (CCamera__InLetterBoxMode(pCamera))
 	{
-		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
-		CGeometry__SetCombineMode(&pThis->m_pDLP, G_CC_PRIMITIVE__G_CC_PRIMITIVE);
+		CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
+		CGeometry__SetCombineMode(G_CC_PRIMITIVE__G_CC_PRIMITIVE);
 	}
 }
 
@@ -1100,7 +1100,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 		/* The original's white full screen fill is not drawn: only its draw state is set. */
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		tgfx_drawstate_frame_depth_source(1);
-		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_VISCVG__G_RM_VISCVG2);
+		CGeometry__SetRenderMode(G_RM_VISCVG__G_RM_VISCVG2);
 	}
 
 	// prepare to font textures
@@ -1155,7 +1155,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		/* as in CEngineApp__DrawTITLE */
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		tgfx_drawstate_frame_depth_source(1);
-		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_VISCVG__G_RM_VISCVG2);
+		CGeometry__SetRenderMode(G_RM_VISCVG__G_RM_VISCVG2);
 	}
 
 	CEngineApp__DrawWater(pThis);

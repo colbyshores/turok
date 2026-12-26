@@ -2853,7 +2853,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	multU = (1 << ( ((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_MIRRORWIDTH)  ? 9 : 8) + textureInfo.m_pFormat->m_WidthShift) );
 	multV = (1 << ( ((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_MIRRORHEIGHT) ? 9 : 8) + textureInfo.m_pFormat->m_HeightShift) );
 
-	CTextureLoader__LoadTexture(&pThis->m_TextureLoader, ppDLP,
+	CTextureLoader__LoadTexture(&pThis->m_TextureLoader,
 										 cUseFrame[0], 0,
 										 multU, multV,
 										 G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR,
@@ -2861,19 +2861,19 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 
 	if (GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE)
 	{
-		CGeometry__SetCombineMode(ppDLP, G_CC_ROB_QUACK_PRIM__G_CC_ROB_QUACK_PRIM);
+		CGeometry__SetCombineMode(G_CC_ROB_QUACK_PRIM__G_CC_ROB_QUACK_PRIM);
 	}
 	else
 	{
 		switch (textureInfo.m_pFormat->m_Format)
 		{
 			case TEXTURE_FORMAT_CI4_IA:
-				CGeometry__SetCombineMode(ppDLP, G_CC_ROB_PSEUDOCOLOR_PRIMALPHA__G_CC_ROB_PSEUDOCOLOR_PRIMALPHA);
+				CGeometry__SetCombineMode(G_CC_ROB_PSEUDOCOLOR_PRIMALPHA__G_CC_ROB_PSEUDOCOLOR_PRIMALPHA);
 				break;
 
 			case TEXTURE_FORMAT_CI4_RGBA:
 			case TEXTURE_FORMAT_CI8_RGBA:
-				CGeometry__SetCombineMode(ppDLP, G_CC_ROB_DECALRGBA_PRIMALPHA__G_CC_ROB_DECALRGBA_PRIMALPHA);
+				CGeometry__SetCombineMode(G_CC_ROB_DECALRGBA_PRIMALPHA__G_CC_ROB_DECALRGBA_PRIMALPHA);
 				break;
 
 			default:
@@ -2883,19 +2883,19 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 
  	if (intersectWithGround)
 	{
-		CGeometry__SetRenderMode(ppDLP, G_RM_ZB_XLU_DECAL__G_RM_ZB_XLU_DECAL2);
+		CGeometry__SetRenderMode(G_RM_ZB_XLU_DECAL__G_RM_ZB_XLU_DECAL2);
 
 	}
 	else if ((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_INTERSECTION) && (pThis->m_pEffect->m_Alignment != PARTICLE_ALIGN_AUTO))
 	{
-		CGeometry__SetRenderMode(ppDLP, G_RM_ZB_XLU_DECAL__G_RM_ZB_XLU_DECAL2);
+		CGeometry__SetRenderMode(G_RM_ZB_XLU_DECAL__G_RM_ZB_XLU_DECAL2);
 	}
 	else
 	{
 		if (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_SPARKLE)
 		{
 			// cloud sparkle
-			CGeometry__SetRenderMode(ppDLP, RM_ROB_ZB_PCL_SURF_BLEND1__RM_ROB_ZB_PCL_SURF_BLEND2);
+			CGeometry__SetRenderMode(RM_ROB_ZB_PCL_SURF_BLEND1__RM_ROB_ZB_PCL_SURF_BLEND2);
 		}
 		else
 		{
@@ -2903,19 +2903,19 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			{
 
 				if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
-					CGeometry__SetRenderMode(ppDLP, G_RM_AA_ZB_TEX_EDGE__G_RM_AA_ZB_TEX_EDGE2);
+					CGeometry__SetRenderMode(G_RM_AA_ZB_TEX_EDGE__G_RM_AA_ZB_TEX_EDGE2);
 
 				else
-					CGeometry__SetRenderMode(ppDLP, G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
+					CGeometry__SetRenderMode(G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
 			}
 			else
 			{
 
 				if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
-					CGeometry__SetRenderMode(ppDLP, G_RM_AA_TEX_EDGE__G_RM_AA_TEX_EDGE2);
+					CGeometry__SetRenderMode(G_RM_AA_TEX_EDGE__G_RM_AA_TEX_EDGE2);
 
 				else
-					CGeometry__SetRenderMode(ppDLP, G_RM_CLD_SURF__G_RM_CLD_SURF2);
+					CGeometry__SetRenderMode(G_RM_CLD_SURF__G_RM_CLD_SURF2);
 			}
 		}
 	}
@@ -2975,7 +2975,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	{
 		if (i)
 		{
-			CTextureLoader__LoadTexture(&pThis->m_TextureLoader, ppDLP,
+			CTextureLoader__LoadTexture(&pThis->m_TextureLoader,
 												 cUseFrame[i], 0,
 												 multU, multV,
 												 G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR,

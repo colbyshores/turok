@@ -4687,7 +4687,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	if (cScrollZ > divisor)
 		cScrollZ -= divisor;
 
-	CTextureLoader__LoadTexture(&pThis->m_SkyTextureLoader, ppDLP,
+	CTextureLoader__LoadTexture(&pThis->m_SkyTextureLoader,
 										 cAnimFrame % textureInfo.m_nBitmaps, 0,
 										 (1 << textureInfo.m_pFormat->m_WidthShift) * 384,
 										 (1 << textureInfo.m_pFormat->m_HeightShift) * 384,
@@ -4702,13 +4702,13 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 	turok_native_walk_geometry_mode(G_FOG, 0);
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
+	CGeometry__SetRenderMode(G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
 
 
 	switch (textureInfo.m_pFormat->m_Format)
 	{
 		case TEXTURE_FORMAT_CI4_IA:
-			CGeometry__SetCombineMode(ppDLP, G_CC_ROB_PSEUDOCOLOR_SHADEALPHA__G_CC_ROB_PSEUDOCOLOR_SHADEALPHA);
+			CGeometry__SetCombineMode(G_CC_ROB_PSEUDOCOLOR_SHADEALPHA__G_CC_ROB_PSEUDOCOLOR_SHADEALPHA);
 
 			nearColor[0] = pThis->m_LevelInfo.m_BlackColor[0];
 			nearColor[1] = pThis->m_LevelInfo.m_BlackColor[1];
@@ -4721,7 +4721,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 		case TEXTURE_FORMAT_CI4_RGBA:
 		case TEXTURE_FORMAT_CI8_RGBA:
-			CGeometry__SetCombineMode(ppDLP, G_CC_MODULATERGB__G_CC_MODULATERGB);
+			CGeometry__SetCombineMode(G_CC_MODULATERGB__G_CC_MODULATERGB);
 
 			nearColor[0] = 255;
 			nearColor[1] = 255;

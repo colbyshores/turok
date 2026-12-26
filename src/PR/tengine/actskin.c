@@ -690,7 +690,7 @@ static void SkinDrawSection(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw, BY
 	CIndexedSet	isSection;
 
 	CIndexedSet__ConstructFromRawData(&isSection, pBase + g->dwSection, FALSE);
-	CGeometry__DrawSection(&pThis->m_Geometry, pAnimDraw->ppDLP, &isSection, GetCache(), pAnimDraw->Inter, s_anTexture[g->nNode]);
+	CGeometry__DrawSection(&pThis->m_Geometry, &isSection, GetCache(), pAnimDraw->Inter, s_anTexture[g->nNode]);
 }
 
 void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)

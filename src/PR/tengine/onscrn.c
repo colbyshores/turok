@@ -886,7 +886,7 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 	// go through all particles looking for particle that has a lens flare
 	COnScreen__Init16BitDraw(ppDLP, 100) ;		// not neccessarily alpha
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_CLD_SURF2);
+	CGeometry__SetRenderMode(G_RM_PASS__G_RM_CLD_SURF2);
 
 	pParticle = GetApp()->m_Scene.m_ParticleSystem.m_pDrawHead;
 	while (pParticle)
@@ -929,7 +929,7 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 
 	COnScreen__Init16BitDraw(ppDLP, 255*(1 - opacity));
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_CLD_SURF2);
+	CGeometry__SetRenderMode(G_RM_PASS__G_RM_CLD_SURF2);
 
 	scaler = 2;
 
@@ -1086,7 +1086,7 @@ int	WeaponBuffer[TWEAPON_TOTAL] ;
 void InitWeaponSelectDraw(Gfx **ppDLP)
 {
 	COnScreen__Init16BitDraw(ppDLP, 0) ;
-	CGeometry__SetRenderMode(ppDLP, G_RM_CLD_SURF__G_RM_CLD_SURF2);
+	CGeometry__SetRenderMode(G_RM_CLD_SURF__G_RM_CLD_SURF2);
 }
 void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale, float yscale, int alpha)
 {
@@ -1548,9 +1548,9 @@ void COverlay__Update(COverlay *pThis)
 void COnScreen__InitBoxDraw(Gfx **ppDLP)
 {
 
-	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
+	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_PRIMITIVE__G_CC_PRIMITIVE);
+	CGeometry__SetCombineMode(G_CC_PRIMITIVE__G_CC_PRIMITIVE);
 }
 
 
@@ -1738,8 +1738,8 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 void COnScreen__InitFontDraw(Gfx **ppDLP)
 {
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
-	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
+	CGeometry__SetCombineMode(G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
+	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
 	s_on16_tex_point = 0;          /* the font path samples bilinear (the line above) */
 
@@ -2488,8 +2488,8 @@ void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
 	on16_env(255, 255, 255, opacity);
 	s_on16_tex_point = 1;
 
-	CGeometry__SetCombineMode(ppDLP, G_CC_16RGBA_4A__G_CC_PASS2);
-	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_XLU_SURF2);
+	CGeometry__SetCombineMode(G_CC_16RGBA_4A__G_CC_PASS2);
+	CGeometry__SetRenderMode(G_RM_PASS__G_RM_XLU_SURF2);
 
 }
 
@@ -2681,7 +2681,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 
 	// using billinear interpolation for scaled bitmaps
 	COnScreen__InitFontDraw(ppDLP) ;
-	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
+	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
 	for (i=0; i<MAX_GAMETEXT; i++)
 	{
