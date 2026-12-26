@@ -2370,6 +2370,26 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
 
 
 
+#ifdef PLATFORM_PORT
+/* The move stick (3DS: C-stick or Circle Pad, PC: a gamepad's left stick), -1..1: g_turok_forward + = forward, g_turok_strafe
+ * + = right (input.c). The N64's own stick looks about, so this one has no place in the controller data; it is 0 where the game
+ * takes the control away, in a demo and a cutscene. "move sensitivity" says how soon the speed comes as the stick is pushed:
+ * all the way is full speed at every setting. */
+extern float	g_turok_forward, g_turok_strafe;
+static float CTMove__MoveStick(CEngineApp *pApp, float level)
+{
+	const float	sens = (float)pApp->m_Options.m_VAnalog / 128.0f;
+	float			a = level < 0 ? -level : level;
+
+	if (a == 0 || CAttractDemo__Active() || CCamera__InCinemaMode(&pApp->m_Camera))
+		return 0;
+	a *= sens < 1.0f ? sens + (1.0f - sens)*a : sens;
+	if (a > 1.0f)
+		a = 1.0f;
+	return level < 0 ? -a : a;
+}
+#endif
+
 // let turok move forwards & backwards
 //
 CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos)
@@ -2377,6 +2397,7 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 	// declare variables
 	float						resb, resf, dm,
 								sinRotY,  cosRotY;
+	float						stick = 0, push = 1;		/* the port's move stick; how far what moves him is pushed */
 	CGameObjectInstance	*pIns;
 	int						duckFlag;
 
@@ -2407,31 +2428,7 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 	cosRotY = cos(pIns->m_RotY + ANGLE_PI);
 
 #ifdef PLATFORM_PORT
-	/* Port dual-analog FORWARD/BACK seam (the 3DS move-stick / nub Y; + = forward, - = backward). Turok's N64
-	 * analog stick is the LOOK stick (its forward = LookUp, CTTYPE_STICK_SFORWARD), so an analog move stick must
-	 * translate the player HERE, not via stick_y. Injected as a proportional velocity along the facing dir,
-	 * exactly like the analogue-forward paths below; frame_increment-gated (a LEVEL, no FPS coupling). Additive
-	 * with the C-button/keyboard digital forward. g_turok_forward lives in input.c (always-linked). */
-	{	extern float g_turok_forward;
-		/* Gate on the SAME lockouts the engine uses to neutralize player control — the seam bypasses
-		 * PlayerControllerData (which control.c zeroes with no controller / at demo start, and attract.c
-		 * OVERWRITES with the recorded demo during playback), so without this a nub nudge would desync a
-		 * playing/recording attract demo or drive a cutscene. Normal play: both false -> seam applies. */
-		if (g_turok_forward != 0.0f && !CAttractDemo__Active()
-		    && !CCamera__InCinemaMode(&pApp->m_Camera))
-		{
-			/* PORT: "move sensitivity" (m_VAnalog, options menu) scales the analog move level; clamp to the
-			 * full-run range so >1x just reaches top speed sooner. Default 128 => 1.0x (unchanged). */
-			float fwd = g_turok_forward;
-			{	float ms = ((float)pApp->m_Options.m_VAnalog)/128.0f; fwd *= ms;
-				if (fwd > 1.0f) fwd = 1.0f; if (fwd < -1.0f) fwd = -1.0f; }
-			float sp = fwd * TUROK_WALKCAP(TMOVE_MAX_RUNSPEED);
-			vDesiredPos.x += sp*frame_increment*sinRotY;
-			vDesiredPos.z += sp*frame_increment*cosRotY;
-			player_is_moving = TRUE;
-			CTMove__QuietNoise(pThis);
-		}
-	}
+	stick = CTMove__MoveStick(pApp, g_turok_forward);
 #endif
 
 	// player cannot run while ducking
@@ -2440,6 +2437,10 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 		resf = CTControl__IsRunForward(pCTControl);
 		if (pThis->RunWalkToggle && resf==0)
 			resf = CTControl__IsForward(pCTControl);
+		if (resf == 0 && stick > 0)
+		{	/* the move stick runs as the button does, as fast as it is pushed */
+			resf = -1; push = stick;
+		}
 	}
 	else
 	{
@@ -2453,18 +2454,21 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 		// digital forward
 		if (pThis->InLava)
 		{
-			dm = TMOVE_MAX_RUNSPEEDLAVA - pThis->MoveSpeed;
+			dm = push*TMOVE_MAX_RUNSPEEDLAVA - pThis->MoveSpeed;
 			dm = dm / TMOVE_RUNFORWARD_SMOOTH;
 		}
 		else
 		{
-			dm = TUROK_WALKCAP(TMOVE_MAX_RUNSPEED) - pThis->MoveSpeed;
+			dm = push*TUROK_WALKCAP(TMOVE_MAX_RUNSPEED) - pThis->MoveSpeed;
 			dm = dm / TMOVE_RUNFORWARD_SMOOTH;
 		}
 		pThis->MoveSpeed += dm;
 		vDesiredPos.x += pThis->MoveSpeed*frame_increment*sinRotY;
 		vDesiredPos.z += pThis->MoveSpeed*frame_increment*cosRotY;
-		CTMove__LoudNoise(pThis);
+		if (push*TMOVE_MAX_RUNSPEED > TMOVE_MAX_WALKSPEED)
+			CTMove__LoudNoise(pThis);
+		else
+			CTMove__QuietNoise(pThis);
 	}
 	else if (resf > 0)
 	{
@@ -2479,6 +2483,10 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 	if (resf == 0)
 	{
 		resf = CTControl__IsForward(pCTControl);
+		if (resf == 0 && stick > 0)
+		{
+			resf = -1; push = stick;
+		}
 		if (resf < 0)
 		{
 			// digital forward
@@ -2499,12 +2507,12 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 			{
 				if (pThis->InLava)
 				{
-					dm = TMOVE_MAX_DUCKMOVESPEEDLAVA - pThis->MoveSpeed;
+					dm = push*TMOVE_MAX_DUCKMOVESPEEDLAVA - pThis->MoveSpeed;
 					dm = dm / TMOVE_DUCKMOVE_SMOOTH;
 				}
 				else
 				{
-					dm = TMOVE_MAX_DUCKMOVESPEED - pThis->MoveSpeed;
+					dm = push*TMOVE_MAX_DUCKMOVESPEED - pThis->MoveSpeed;
 					dm = dm / TMOVE_DUCKMOVE_SMOOTH;
 				}
 			}
@@ -2523,12 +2531,17 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 	}
 
 
+	push = 1;
 	// player cannot run while ducking
 	if (duckFlag == PLAYER_NOT_DUCKING)
 	{
 		resb = CTControl__IsRunBackward(pCTControl);
 		if (pThis->RunWalkToggle && resb==0)
 			resb = CTControl__IsBackward(pCTControl);
+		if (resb == 0 && stick < 0)
+		{
+			resb = -1; push = -stick;
+		}
 	}
 	else
 	{
@@ -2542,18 +2555,21 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 		// digital forward
 		if (pThis->InLava)
 		{
-			dm = -TMOVE_MAX_BACKRUNSPEEDLAVA - pThis->MoveSpeed;
+			dm = -push*TMOVE_MAX_BACKRUNSPEEDLAVA - pThis->MoveSpeed;
 			dm = dm / TMOVE_RUNFORWARD_SMOOTH;
 		}
 		else
 		{
-			dm = TUROK_WALKCAP(-TMOVE_MAX_BACKRUNSPEED) - pThis->MoveSpeed;
+			dm = push*TUROK_WALKCAP(-TMOVE_MAX_BACKRUNSPEED) - pThis->MoveSpeed;
 			dm = dm / TMOVE_RUNFORWARD_SMOOTH;
 		}
 		pThis->MoveSpeed += dm;
 		vDesiredPos.x += pThis->MoveSpeed*frame_increment*sinRotY;
 		vDesiredPos.z += pThis->MoveSpeed*frame_increment*cosRotY;
-		CTMove__LoudNoise(pThis);
+		if (push*TMOVE_MAX_RUNSPEED > TMOVE_MAX_WALKSPEED)
+			CTMove__LoudNoise(pThis);
+		else
+			CTMove__QuietNoise(pThis);
 	}
 	else if (resb > 0)
 	{
@@ -2568,6 +2584,10 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 	if (resb == 0)
 	{
 		resb = CTControl__IsBackward(pCTControl);
+		if (resb == 0 && stick < 0)
+		{
+			resb = -1; push = -stick;
+		}
 		if (resb < 0)
 		{
 			// digital backward
@@ -2588,12 +2608,12 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 			{
 				if (pThis->InLava)
 				{
-					dm = -TMOVE_MAX_BACKDUCKMOVESPEEDLAVA - pThis->MoveSpeed;
+					dm = -push*TMOVE_MAX_BACKDUCKMOVESPEEDLAVA - pThis->MoveSpeed;
 					dm = dm / TMOVE_BACKDUCKMOVE_SMOOTH;
 				}
 				else
 				{
-					dm = -TMOVE_MAX_BACKDUCKMOVESPEED - pThis->MoveSpeed;
+					dm = -push*TMOVE_MAX_BACKDUCKMOVESPEED - pThis->MoveSpeed;
 					dm = dm / TMOVE_BACKDUCKMOVE_SMOOTH;
 				}
 			}
@@ -2641,6 +2661,7 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	float						dm,
 								ressl, ressr,
 								sinSideY, cosSideY;
+	float						stick = 0, push = 1;		/* as in CTMove__ControlFBward */
 	CGameObjectInstance	*pIns;
 	int						duckFlag;
 
@@ -2663,30 +2684,15 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	cosSideY = cos(pIns->m_RotY - ANGLE_PI/2);
 
 #ifdef PLATFORM_PORT
-	/* Port dual-analog STRAFE seam (the 3DS move-stick X; + = right). Injected as an analog sidestep velocity
-	 * exactly like the ressr>0 / ressl>0 analog paths below — a LEVEL scaled by frame_increment (tick-gated),
-	 * additive with the C-button/keyboard digital strafe. g_turok_strafe lives in input.c (always-linked). */
-	{	extern float g_turok_strafe;
-		/* Gate on the same lockouts as the forward seam (see CTMove__ControlFBward) — ignore the analog
-		 * strafe during attract demo record/playback and cinematics; normal play applies it. */
-		if (g_turok_strafe != 0.0f && !CAttractDemo__Active()
-		    && !CCamera__InCinemaMode(&pApp->m_Camera))
-		{
-			/* PORT: "move sensitivity" (m_VAnalog) scales the analog strafe level too. Default 128 => 1.0x. */
-			float str = g_turok_strafe;
-			{	float ms = ((float)pApp->m_Options.m_VAnalog)/128.0f; str *= ms;
-				if (str > 1.0f) str = 1.0f; if (str < -1.0f) str = -1.0f; }
-			float sp = str * TUROK_WALKCAP(TMOVE_MAX_SIDESTEPSPEED);
-			vDesiredPos.x += sp*frame_increment*sinSideY;
-			vDesiredPos.z += sp*frame_increment*cosSideY;
-			player_is_moving = TRUE;
-			CTMove__QuietNoise(pThis);
-		}
-	}
+	stick = CTMove__MoveStick(pApp, g_turok_strafe);
 #endif
 
 	// *** turok side stepping right
 	ressr = CTControl__IsSideStepRight ( pCTControl );
+	if (ressr == 0 && stick > 0)
+	{
+		ressr = -1; push = stick;
+	}
 	if ( ressr < 0 )
 	{
 		// digital side step right
@@ -2694,12 +2700,12 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		{
 			if (pThis->InLava)
 			{
-				dm = TMOVE_MAX_SIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
+				dm = push*TMOVE_MAX_SIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
 				dm = dm / TMOVE_SIDESTEP_SMOOTH;
 			}
 			else
 			{
-				dm = TUROK_WALKCAP(TMOVE_MAX_SIDESTEPSPEED) - pThis->SideStepSpeed;
+				dm = push*TUROK_WALKCAP(TMOVE_MAX_SIDESTEPSPEED) - pThis->SideStepSpeed;
 				dm = dm / TMOVE_SIDESTEP_SMOOTH;
 			}
 		}
@@ -2707,12 +2713,12 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		{
 			if (pThis->InLava)
 			{
-				dm = TMOVE_MAX_DUCKSIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
+				dm = push*TMOVE_MAX_DUCKSIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
 				dm = dm / TMOVE_DUCKSIDESTEP_SMOOTH;
 			}
 			else
 			{
-				dm = TMOVE_MAX_DUCKSIDESTEPSPEED - pThis->SideStepSpeed;
+				dm = push*TMOVE_MAX_DUCKSIDESTEPSPEED - pThis->SideStepSpeed;
 				dm = dm / TMOVE_DUCKSIDESTEP_SMOOTH;
 			}
 		}
@@ -2731,7 +2737,12 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 
 	// *** turok side stepping left
+	push = 1;
 	ressl = CTControl__IsSideStepLeft ( pCTControl );
+	if (ressl == 0 && stick < 0)
+	{
+		ressl = -1; push = -stick;
+	}
 	if ( ressl < 0 )
 	{
 		// digital side step left
@@ -2739,12 +2750,12 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		{
 			if (pThis->InLava)
 			{
-				dm = -TMOVE_MAX_SIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
+				dm = -push*TMOVE_MAX_SIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
 				dm = dm / TMOVE_SIDESTEP_SMOOTH;
 			}
 			else
 			{
-				dm = TUROK_WALKCAP(-TMOVE_MAX_SIDESTEPSPEED) - pThis->SideStepSpeed;
+				dm = push*TUROK_WALKCAP(-TMOVE_MAX_SIDESTEPSPEED) - pThis->SideStepSpeed;
 				dm = dm / TMOVE_SIDESTEP_SMOOTH;
 			}
 		}
@@ -2752,12 +2763,12 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		{
 			if (pThis->InLava)
 			{
-				dm = -TMOVE_MAX_DUCKSIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
+				dm = -push*TMOVE_MAX_DUCKSIDESTEPSPEEDLAVA - pThis->SideStepSpeed;
 				dm = dm / TMOVE_DUCKSIDESTEP_SMOOTH;
 			}
 			else
 			{
-				dm = -TMOVE_MAX_DUCKSIDESTEPSPEED - pThis->SideStepSpeed;
+				dm = -push*TMOVE_MAX_DUCKSIDESTEPSPEED - pThis->SideStepSpeed;
 				dm = dm / TMOVE_DUCKSIDESTEP_SMOOTH;
 			}
 		}
