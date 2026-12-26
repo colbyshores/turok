@@ -207,10 +207,10 @@ check("PICA: the stamps are read before the next frame's clear",
 # ---- 5: stream position ----
 ds = scene[scene.index("void CScene__DrawSelf(CScene *pThis"):]
 check("play: the probe (CSun__ReadZDepth) is staged before the weapon's depth reset",
-      0 <= ds.find("CSun__ReadZDepth(&sun, ppDLP);") < ds.find("CEngineApp__ClearZBuffer("))
-dr = scene[scene.index("CScene__DrawEnvironment(pThis, ppDLP);"):]
+      0 <= ds.find("CSun__ReadZDepth(&sun);") < ds.find("CEngineApp__ClearZBuffer("))
+dr = scene[scene.index("CScene__DrawEnvironment(pThis);"):]
 check("cinema: the deferred probe is staged after the world and before the play-mode DrawSelf",
-      0 < dr.find("CSun__StageCinemaProbe();") < dr.find("CScene__DrawSelf(pThis, ppDLP, &usInstances);"))
+      0 < dr.find("CSun__StageCinemaProbe();") < dr.find("CScene__DrawSelf(pThis, &usInstances);"))
 check("the star's 2-D quads are placed with tgfx_hud_ndc too", "tgfx_hud_ndc(" in onscrn)
 
 print("test_sun_probe: " + ("FAIL (%d)" % len(fails) if fails else "PASS"))

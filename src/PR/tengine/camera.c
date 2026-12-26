@@ -985,7 +985,7 @@ void CCamera__Update(CCamera *pThis)
 }
 
 
-void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
+void CCamera__DisplayListSetup(CCamera *pThis)
 {
 	CFrameData				*pFData;
 

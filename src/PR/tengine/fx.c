@@ -659,7 +659,7 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 static TGfxVtxDyn	s_fxSwooshStage[FX_SWOOSH_STAGE_MAX] ;
 static INT32		s_fxSwooshN ;
 
-static void FxSwooshFlush(Gfx **ppDLP, TGfxMaterial *pmat)
+static void FxSwooshFlush(TGfxMaterial *pmat)
 {
 	if (s_fxSwooshN >= 3)
 	{
@@ -716,7 +716,7 @@ static void FxSwooshTri(const TGfxVtxDyn *rung, INT32 a, INT32 b, INT32 c)
 }
 
 /* Stages the whole ribbon as triangles under an identity modelview. */
-static void FxSwooshStage(CSwoosh *pSwoosh, Gfx **ppDLP,
+static void FxSwooshStage(CSwoosh *pSwoosh,
 							CSwooshEdge *pEdge1, CSwooshEdge *pEdge2,
 							INT32 NoOfVertices, INT32 NoOfSides)
 {
@@ -758,7 +758,7 @@ static void FxSwooshStage(CSwoosh *pSwoosh, Gfx **ppDLP,
 		CSwoosh__SetupEdgeVertices(pSwoosh, pEdge2, v2) ;
 
 		if (s_fxSwooshN + perPair > FX_SWOOSH_STAGE_MAX)
-			FxSwooshFlush(ppDLP, &mat) ;
+			FxSwooshFlush(&mat) ;
 
 		FxSwooshRung(&rung[0], v1, NoOfVertices, pEdge1) ;
 		FxSwooshRung(&rung[NoOfVertices], v2, NoOfVertices, pEdge2) ;
@@ -780,7 +780,7 @@ static void FxSwooshStage(CSwoosh *pSwoosh, Gfx **ppDLP,
 		pEdge2 = (CSwooshEdge *) pEdge2->m_Node.m_pPrev ;
 	}
 
-	FxSwooshFlush(ppDLP, &mat) ;
+	FxSwooshFlush(&mat) ;
 }
 
 /*****************************************************************************
@@ -793,12 +793,11 @@ static void FxSwooshStage(CSwoosh *pSwoosh, Gfx **ppDLP,
 *						 - adding them to the graphics display list
 *
 *	Inputs:			*pThis		- Ptr to swoosh
-*						**ppDLP		- Graphics list ptr (to a ptr)
 *
 *	Outputs:			None
 *
 *****************************************************************************/
-void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Gfx **ppDLP)
+void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 {
 	CSwooshEdge	*pEdge1 ;
 	CSwooshEdge	*pEdge2 ;
@@ -817,7 +816,7 @@ void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Gfx **ppDLP)
 		NoOfVertices = pSwoosh->m_pInfo->m_NoOfEdgeVertices ;
 		NoOfSides = NoOfVertices - 1 ;
 
-		FxSwooshStage(pSwoosh, ppDLP, pEdge1, pEdge2, NoOfVertices, NoOfSides) ;
+		FxSwooshStage(pSwoosh, pEdge1, pEdge2, NoOfVertices, NoOfSides) ;
 	}
 }
 
@@ -1128,12 +1127,11 @@ void CFxSystem__UpdateSwooshes(CFxSystem *pThis)
 *	Description:	Draws all active swooshes
 *
 *	Inputs:			*pThis			- Ptr to fx system
-*						**ppDLP		- Graphics list ptr (to a ptr)
 *
 *	Outputs:			None
 *
 *****************************************************************************/
-void CFxSystem__DrawSwooshes(CFxSystem *pThis, Gfx **ppDLP)
+void CFxSystem__DrawSwooshes(CFxSystem *pThis)
 {
 	CSwoosh	*pSwoosh ;
 
@@ -1142,7 +1140,7 @@ void CFxSystem__DrawSwooshes(CFxSystem *pThis, Gfx **ppDLP)
 	while(pSwoosh)
 	{
 		// Draw and goto next
-		CFxSystem__DrawSwoosh(pThis, pSwoosh, ppDLP) ;
+		CFxSystem__DrawSwoosh(pThis, pSwoosh) ;
 		pSwoosh = (CSwoosh *)pSwoosh->m_Node.m_pNext ;
 	}
 }
@@ -1157,12 +1155,11 @@ void CFxSystem__DrawSwooshes(CFxSystem *pThis, Gfx **ppDLP)
 *	Description:	Draws the complete fx system
 *
 *	Inputs:			*pThis			- Ptr to fx system
-*						**ppDLP		- Graphics list ptr (to a ptr)
 *
 *	Outputs:			None
 *
 *****************************************************************************/
-void CFxSystem__Draw(CFxSystem *pThis, Gfx **ppDLP)
+void CFxSystem__Draw(CFxSystem *pThis)
 {
 	// Set up draw stuff ready for transparent and colored polygons
 	/* the ribbon's material and draw state: blended, no fog, no light, both sides */
@@ -1174,7 +1171,7 @@ void CFxSystem__Draw(CFxSystem *pThis, Gfx **ppDLP)
 	turok_native_walk_geometry_mode(0u, (uint32_t) (G_SHADE | G_SHADING_SMOOTH));
 
 	// Update and draw those nice swooshes
-	CFxSystem__DrawSwooshes(pThis, ppDLP) ;
+	CFxSystem__DrawSwooshes(pThis) ;
 
 	// Wait just in case
 

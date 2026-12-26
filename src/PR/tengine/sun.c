@@ -218,7 +218,7 @@ void CSun__StageCinemaProbe(void)
 
 
 // must call every frame for CSunFrame__RDPComplete() to work properly
-void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
+void CSun__ReadZDepth(CSun *pThis)
 {
 	int					alignedX;
 	unsigned short		*pSource, *pDest;

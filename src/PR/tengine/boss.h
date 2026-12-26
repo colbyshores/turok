@@ -206,8 +206,8 @@ typedef struct CBoss_t
 	void (*m_pHitByParticleFunction)(void *pThis, void *pBoss, void *pParticle) ;
 
 	struct CBossModeInfo_t *m_pModeTable ;						// Pointer to bosses mode table
-	void (*m_pPreDrawFunction)(void *pThis, void *pBoss, Gfx **ppDLP) ;
-	void (*m_pPostDrawFunction)(void *pThis, void *pBoss, Gfx **ppDLP) ;
+	void (*m_pPreDrawFunction)(void *pThis, void *pBoss) ;
+	void (*m_pPostDrawFunction)(void *pThis, void *pBoss) ;
 	void (*m_pPauseFunction)(void *pThis, void *pBoss) ;
 	void (*m_pRestoreFunction)(void *pThis, void *pBoss) ;
 

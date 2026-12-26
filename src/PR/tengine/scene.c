@@ -49,17 +49,17 @@ CGameRegion *p_regions;
 /////////////////////////////////////////////////////////////////////////////
 
 void		CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimInstances);
-void		CScene__DrawParticles(CScene *pThis, Gfx **ppDLP);
-void 		CScene__DrawSky(CScene *pThis, Gfx **ppDLP);
-void 		CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
-void 		CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP);
-static void	CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect);
+void		CScene__DrawParticles(CScene *pThis);
+void 		CScene__DrawSky(CScene *pThis);
+void 		CScene__DrawInstances(CScene *pThis, CUnindexedSet *pusInstances);
+void 		CScene__DrawEnvironment(CScene *pThis);
+static void	CScene__DrawMirrored(CScene *pThis, float h, const float *pRect);
 /* This frame's sky as the water's mirrored camera sees it (CScene__DrawSky fills it, CScene__DrawMirrored draws it). */
 #include "turok_gfx.h"
 static struct { TGfxVtxDyn v[2*2*4*3]; int n; TGfxMaterial mat; TGfxDrawState ds; } s_SkyMirror;
-void		CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP);
-void		CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP);
-void		CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
+void		CScene__DrawTransparentInstances(CScene *pThis);
+void		CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances);
+void		CScene__DrawSelf(CScene *pThis, CUnindexedSet *pusInstances);
 void 		CScene__RequestLevel(CScene *pThis, int nLevel);
 void		CScene__SendStaticEvents(CScene *pThis);
 int		CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection);
@@ -2642,7 +2642,7 @@ static void CScene__FarVisCensus(CScene *pThis, CUnindexedSet *pusInstances)
 }
 #endif
 
-void CScene__Draw(CScene *pThis, Gfx **ppDLP)
+void CScene__Draw(CScene *pThis)
 {
    CUnindexedSet usInstances;
 	BOOL				DrawSelf ;
@@ -2766,7 +2766,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 				case CREDITS_WARP_ID:
 					DrawSelf = FALSE ;
-					CSun__ReadZDepth(&sun, ppDLP);
+					CSun__ReadZDepth(&sun);
 					break ;
 			}
 
@@ -2793,14 +2793,14 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			// Do draw if needed
 			if (DrawSelf)
 			{
-				CScene__PreDrawSelf(pThis, &usInstances, ppDLP);
-				CScene__DrawSelf(pThis, ppDLP, &usInstances);
+				CScene__PreDrawSelf(pThis, &usInstances);
+				CScene__DrawSelf(pThis, &usInstances);
 			}
 		}
 
 
 		HWI_ZONE_BEGIN(env);
-		CScene__DrawEnvironment(pThis, ppDLP);
+		CScene__DrawEnvironment(pThis);
 		HWI_ZONE_END(env);
 		if (g_cfg_fx_grass)
 			turok_fx_stage_grass();	/* shell grass over the ground just drawn, before actors and water (turok_fx.h) */
@@ -2809,31 +2809,31 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		if (g_turok_logic_tick)
 		CScene__SendStaticEvents(pThis);
 
-		CScene__DrawInstances(pThis, ppDLP, &usInstances);
+		CScene__DrawInstances(pThis, &usInstances);
 
-		CScene__DrawTransparentInstances(pThis, ppDLP);
+		CScene__DrawTransparentInstances(pThis);
 		turok_fx_stage_shadows();	/* the drawn enemies' own shapes, on the ground and walls behind them */
 
 		if (g_turok_logic_tick)   /* pickups and debris move and expire on logic ticks only */
 		CSimplePool__Advance(&pThis->m_SimplePool);
-		CSimplePool__Draw(&pThis->m_SimplePool, ppDLP, pThis->m_pceTextureSetsIndex);
+		CSimplePool__Draw(&pThis->m_SimplePool, pThis->m_pceTextureSetsIndex);
 
 		// must do some player stuff before particles to position them correctly
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
-			CScene__PreDrawSelf(pThis, &usInstances, ppDLP);
+			CScene__PreDrawSelf(pThis, &usInstances);
 
-		CScene__DrawSky(pThis, ppDLP);
+		CScene__DrawSky(pThis);
 
-		CScene__DrawParticles(pThis, ppDLP);
+		CScene__DrawParticles(pThis);
 
-		CFxSystem__Draw(&GetApp()->m_FxSystem, ppDLP) ;
+		CFxSystem__Draw(&GetApp()->m_FxSystem) ;
 
 		CSun__StageCinemaProbe();	/* a cinema's sun probe, now that the world is drawn */
 		{
 			float	h, rect[4];
 			if (turok_fx_mirror_begin(&(CEngineApp__FarBand() ? GetApp()->m_vTCornersVisual : GetApp()->m_vTCorners)[2].x, &h, rect))
 			{
-				CScene__DrawMirrored(pThis, ppDLP, h, rect);
+				CScene__DrawMirrored(pThis, h, rect);
 				turok_fx_mirror_end();
 			}
 		}
@@ -2844,7 +2844,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 		{
 			COnScreen__StageCrosshair();
-			CScene__DrawSelf(pThis, ppDLP, &usInstances);
+			CScene__DrawSelf(pThis, &usInstances);
 		}
 
 		if (g_turok_logic_tick)   /* and particles */
@@ -3003,13 +3003,13 @@ int CScene__DoSoundEffect(CScene *pThis,
 }
 
 
-void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
+void CScene__DrawParticles(CScene *pThis)
 {
-	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
-	CParticleSystem__DrawFarEmitters(&pThis->m_ParticleSystem, ppDLP);	/* split policy: the flames of far emitters */
+	CParticleSystem__Draw(&pThis->m_ParticleSystem);
+	CParticleSystem__DrawFarEmitters(&pThis->m_ParticleSystem);	/* split policy: the flames of far emitters */
 }
 
-void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
+void CScene__DrawInstances(CScene *pThis, CUnindexedSet *pusInstances)
 {
 	int 						cInstance, nInstances;
 	CGameObjectInstance	*instances, *pInst;
@@ -3042,7 +3042,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 					}
 					else
 					{
-						CGameObjectInstance__Draw(pInst, ppDLP,
+						CGameObjectInstance__Draw(pInst,
 														  pThis->m_pceTextureSetsIndex);
 					}
 				}
@@ -3061,7 +3061,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 			{
 				if (inAnimRect)
 				{
-					CGameObjectInstance__Draw(pInst, ppDLP,
+					CGameObjectInstance__Draw(pInst,
 													  pThis->m_pceTextureSetsIndex);
 				}
 			}
@@ -3071,7 +3071,7 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 
 }
 
-void CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP)
+void CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances)
 {
 	int 						nInstances;
 	CGameObjectInstance	*instances;
@@ -3080,17 +3080,17 @@ void CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
 
 	if (nInstances)
-		CGameObjectInstance__PreDrawPlayer(&instances[0], ppDLP);
+		CGameObjectInstance__PreDrawPlayer(&instances[0]);
 }
 
-void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
+void CScene__DrawSelf(CScene *pThis, CUnindexedSet *pusInstances)
 {
 	int 						nInstances;
 	CGameObjectInstance	*instances, *pSelf;
 	int						sx, sy, ex, ey;
 
 
-	CSun__ReadZDepth(&sun, ppDLP);
+	CSun__ReadZDepth(&sun);
 
 	if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 	{
@@ -3238,7 +3238,7 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 
 		if (pSelf->m_pceObjectInfo)
 		{
-			CGameObjectInstance__Draw(pSelf, ppDLP,
+			CGameObjectInstance__Draw(pSelf,
 											  pThis->m_pceTextureSetsIndex);
 		}
 	}
@@ -3918,7 +3918,7 @@ static void CScene__FarTranspAdmit(CScene *pThis)
  * CScene__FarTranspAdmit this frame (never half drawn, unless the gameplay draws in between evicted one), and the instance
  * is copied back after the draw (the draw writes its cache pointers, geometry and orientation matrices; the native renderer
  * has already converted the matrices), all but a static's world-retain slot, which is render state. */
-static void CScene__DrawFarTransparentOne(CScene *pThis, Gfx **ppDLP, CInstanceHdr *pInst)
+static void CScene__DrawFarTransparentOne(CScene *pThis, CInstanceHdr *pInst)
 {
 	static union { CGameStaticInstance st; CGameSimpleInstance si; } s_saved;
 	DWORD	dwRetain;
@@ -3928,13 +3928,13 @@ static void CScene__DrawFarTransparentOne(CScene *pThis, Gfx **ppDLP, CInstanceH
 	if (pInst->m_Type == I_SIMPLE)
 	{
 		s_saved.si = *(CGameSimpleInstance*) pInst;
-		CGameSimpleInstance__DrawFarBand((CGameSimpleInstance*) pInst, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+		CGameSimpleInstance__DrawFarBand((CGameSimpleInstance*) pInst, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 		*(CGameSimpleInstance*) pInst = s_saved.si;
 	}
 	else
 	{
 		s_saved.st = *(CGameStaticInstance*) pInst;
-		CGameStaticInstance__Draw((CGameStaticInstance*) pInst, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+		CGameStaticInstance__Draw((CGameStaticInstance*) pInst, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 		dwRetain = ((CGameStaticInstance*) pInst)->m_tgfxRetain;
 		*(CGameStaticInstance*) pInst = s_saved.st;
 		((CGameStaticInstance*) pInst)->m_tgfxRetain = dwRetain;
@@ -3944,10 +3944,10 @@ static void CScene__DrawFarTransparentOne(CScene *pThis, Gfx **ppDLP, CInstanceH
 
 /* Draw, farthest first, the far list's admitted entries farther than `dist` (all of them for a negative dist). */
 /* @vfp-exempt R3,T2 — the loop is bounded by the count s_nFarT; the distance only stops it early, a few entries a frame. measured n/a. Verified 2026-12-23. */
-static void CScene__DrawFarTransparent(CScene *pThis, Gfx **ppDLP, float dist)
+static void CScene__DrawFarTransparent(CScene *pThis, float dist)
 {
 	while (s_nFarT > 0 && s_farT[s_nFarT-1].dist > dist)
-		CScene__DrawFarTransparentOne(pThis, ppDLP, (CInstanceHdr*) s_farT[--s_nFarT].p);
+		CScene__DrawFarTransparentOne(pThis, (CInstanceHdr*) s_farT[--s_nFarT].p);
 }
 /* Scratch for CScene__DrawEnvironment. Growing it reallocates, which would invalidate the pointers the
  * caller holds, so the gridIndices permutation is preserved by being stored in its own array and
@@ -4001,7 +4001,7 @@ static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSo
  * advances them, under an accept-all visual volume (zero plane normals: n.(V - P) >= 0 holds everywhere) and rect,
  * put back after; the logic is held while touring (os_shim.c), so nothing moves. The bake records them as water or
  * grass only, never as a thin object or ground. 1 = the tour drew this frame's environment. */
-static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
+static int CScene__GrassBakeTour(CScene *pThis)
 {
 	CBoundsRect				all;
 	CGameGridBounds		**pGrids, *pBounds;
@@ -4022,7 +4022,7 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 	{
 		/* the level's objects (index 0 is the player), each drawn still where the level puts it, under the same
 		 * accept-all visual volume as the simple instances below */
-		extern BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex);
+		extern BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, CCacheEntry *pceTextureSetsIndex);
 		CViewVolume				volSave = pApp->visual_view_volume;
 		CBoundsRect				rectSave = pApp->visual_view_bounds_rect;
 		CGameObjectInstance	*inst;
@@ -4045,7 +4045,7 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 					 || !turok_grassbake_object(c, CGameObjectInstance__TypeFlag(&inst[c]), CGameObjectInstance__IsDevice(&inst[c]) ? 1 : 0, pos))
 					continue;
 				turok_grassbake_active(inst[c].ah.ih.m_bActiveFlags);
-				turok_grassbake_object_drawn(c, CGameObjectInstance__DrawStillBake(&inst[c], ppDLP, pThis->m_pceTextureSetsIndex));
+				turok_grassbake_object_drawn(c, CGameObjectInstance__DrawStillBake(&inst[c], pThis->m_pceTextureSetsIndex));
 			}
 			CUnindexedSet__Destruct(&usStatic);
 			pApp->visual_view_volume = volSave;
@@ -4077,7 +4077,7 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 			for (c = 0; c < nStat; c++)
 			{
 				turok_grassbake_active(((CInstanceHdr *) &statics[c])->m_bActiveFlags);
-				CGameStaticInstance__Draw(&statics[c], ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+				CGameStaticInstance__Draw(&statics[c], &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 				if (CGeometry__GetCacheEntry(&statics[c].m_Geometry))
 					nDrawn++;
 			}
@@ -4100,7 +4100,7 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 					{
 						turok_grassbake_simple(CInstanceHdr__TypeFlag(&simples[c].ah.ih));
 						turok_grassbake_active(simples[c].ah.ih.m_bActiveFlags);
-						CGameSimpleInstance__DrawFarBand(&simples[c], ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+						CGameSimpleInstance__DrawFarBand(&simples[c], &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 					}
 				turok_grassbake_static(0);
 				CUnindexedSet__Destruct(&usStatic);
@@ -4119,7 +4119,7 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 /* The water's mirror image (turok_fx.h seam 2b): the opaque static scenery above the water at height h, as the camera
  * mirrored at the surface sees it. Render-only, so cache neutral like the far translucent draws: resident blocks are only looked
  * at, and one the main view did not load comes from the far store, one a frame (its piece joins the image then). */
-static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect)
+static void CScene__DrawMirrored(CScene *pThis, float h, const float *pRect)
 {
 	CEngineApp			*pApp = GetApp();
 	const CVector3		*pC = CEngineApp__FarBand() ? pApp->m_vTCornersVisual : pApp->m_vTCorners;	/* eye, then the far plane's up left, up right, low left, low right */
@@ -4175,7 +4175,7 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 				if (		!(pStat->m_dwFlags & STATIC_INSTANCE_TRANSPARENCY) && pStat->m_Bounds.m_vMax.y > h + 4.0f
 						&&	CBoundsRect__IsOverlappingBounds(&rect, &pStat->m_Bounds) && CViewVolume__IsOverlappingBounds(&vol, &pStat->m_Bounds)
 						&&	CScene__IsActive(pThis, pStat) )
-					CScene__DrawFarTransparentOne(pThis, ppDLP, (CInstanceHdr*) pStat);	/* cache neutral */
+					CScene__DrawFarTransparentOne(pThis, (CInstanceHdr*) pStat);	/* cache neutral */
 			CUnindexedSet__Destruct(&us);
 		}
 		CIndexedSet__Destruct(&isGridSection);
@@ -4184,7 +4184,7 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 	g_cartPeekOnly = FALSE;
 }
 
-void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
+void CScene__DrawEnvironment(CScene *pThis)
 {
 	CUnindexedSet			usStaticInstances,
 								usSimpleInstances;
@@ -4210,7 +4210,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CEngineApp				*pApp;
 
 #ifdef TUROK_GRASSBAKE_HOST
-	if (turok_grassbake_on() && CScene__GrassBakeTour(pThis, ppDLP))
+	if (turok_grassbake_on() && CScene__GrassBakeTour(pThis))
 		return;
 #endif
 	pThis->m_nTransparentInstances = 0;
@@ -4307,7 +4307,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 							{
 								/* full list: draw now (out of depth order) rather than lose the object */
 								if (!CScene__TryAddTransparentInstance(pThis, &pInstance->ih))
-									CGameStaticInstance__Draw(pInstance, ppDLP,
+									CGameStaticInstance__Draw(pInstance,
 																	  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 							}
 							else if (nVisInsts < nSortCap)
@@ -4326,7 +4326,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 								/* scratch could not grow (allocation failure): draw now, unsorted, rather
 								 * than lose a visible object */
 								g_nEnvSortOverflow++;
-								CGameStaticInstance__Draw(pInstance, ppDLP,
+								CGameStaticInstance__Draw(pInstance,
 																  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 							}
 						}
@@ -4340,7 +4340,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 				// draw
 				for (cVisInst=0; cVisInst<nVisInsts; cVisInst++)
 				{
-					CGameStaticInstance__Draw((CGameStaticInstance*) sorts[cVisInst].p, ppDLP,
+					CGameStaticInstance__Draw((CGameStaticInstance*) sorts[cVisInst].p,
 										  			  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 				}
 
@@ -4362,12 +4362,12 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						{
 							/* full list: a simple's Draw also advances it (pickup/warp/morph); run it now */
 							if (!CScene__TryAddTransparentInstance(pThis, &pSimple->ah.ih))
-								CGameSimpleInstance__Draw(pSimple, ppDLP,
+								CGameSimpleInstance__Draw(pSimple,
 																  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 						}
 						else
 						{
-							CGameSimpleInstance__Draw(pSimple, ppDLP,
+							CGameSimpleInstance__Draw(pSimple,
 															  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 						}
 					}
@@ -4487,7 +4487,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 							}
 						}
 						else
-							CGameStaticInstance__Draw(pInstV, ppDLP,
+							CGameStaticInstance__Draw(pInstV,
 									&pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 					}
 				}
@@ -4511,7 +4511,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 						 && CViewVolume__IsOverlappingBounds(&view_volume, &pSimpV->m_Bounds))
 						continue;
 					if (!(pSimpV->m_wFlags & SIMPLE_FLAG_TRANSPARENCY))
-						CGameSimpleInstance__DrawFarBand(pSimpV, ppDLP, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
+						CGameSimpleInstance__DrawFarBand(pSimpV, &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 					else if (    (pSimpV->m_wFlags & SIMPLE_FLAG_VISIBLE) && CEngineApp__FarVisibleBounds(&pSimpV->m_Bounds)
 							  && !CEngineApp__FarFoggedOut(&pSimpV->m_Bounds))
 					{
@@ -4532,7 +4532,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CIndexedSet__Destruct(&isGridSections);
 }
 
-void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
+void CScene__DrawTransparentInstances(CScene *pThis)
 {
 	CScene__FarTranspAdmit(pThis);
 	CInstanceHdr			*pInstance;
@@ -4583,27 +4583,27 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 	for (cInst=0; cInst<nInsts; cInst++)
 	{
 		pInstance = (CInstanceHdr*) sorts[cInst].p;
-		CScene__DrawFarTransparent(pThis, ppDLP, sorts[cInst].dist);	/* the far entries behind this one */
+		CScene__DrawFarTransparent(pThis, sorts[cInst].dist);	/* the far entries behind this one */
 
 		switch (pInstance->m_Type)
 		{
 			case I_STATIC:
-				CGameStaticInstance__Draw((CGameStaticInstance*) pInstance, ppDLP,
+				CGameStaticInstance__Draw((CGameStaticInstance*) pInstance,
 												  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 				break;
 
 			case I_SIMPLE:
-				CGameSimpleInstance__Draw((CGameSimpleInstance*) pInstance, ppDLP,
+				CGameSimpleInstance__Draw((CGameSimpleInstance*) pInstance,
 												  &pThis->m_Cache, pThis->m_pceTextureSetsIndex);
 				break;
 
 			case I_ANIMATED:
-				CGameObjectInstance__Draw((CGameObjectInstance*) pInstance, ppDLP,
+				CGameObjectInstance__Draw((CGameObjectInstance*) pInstance,
 												  pThis->m_pceTextureSetsIndex);
 				break;
 		}
 	}
-	CScene__DrawFarTransparent(pThis, ppDLP, -1.0f);	/* the rest, and the list is empty for the next frame */
+	CScene__DrawFarTransparent(pThis, -1.0f);	/* the rest, and the list is empty for the next frame */
 }
 
 
@@ -4612,7 +4612,7 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 #define TRACK_HEIGHT_MULT	0.5f
 #define SKY_XSPEED	(0.075f*SCALING_FACTOR)
 #define SKY_ZSPEED	(0.15f*SCALING_FACTOR)
-void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
+void CScene__DrawSky(CScene *pThis)
 {
 	static Vtx				fv[2][SKY_LEVELS][5][3];
 	int						v, l,

@@ -284,7 +284,7 @@ void CSimplePool__AddToCollisionList(CSimplePool *pThis, struct CScene_t *pScene
 	}
 }
 
-void CSimplePool__Draw(CSimplePool *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
+void CSimplePool__Draw(CSimplePool *pThis, CCacheEntry *pceTextureSetsIndex)
 {
 	CDynamicSimple	*pDyn;
 
@@ -304,7 +304,7 @@ void CSimplePool__Draw(CSimplePool *pThis, Gfx **ppDLP, CCacheEntry *pceTextureS
 		}
 
 		// Draw the pickup
-		CGameSimpleInstance__Draw(&pDyn->s, ppDLP, pThis->m_pCache, pceTextureSetsIndex);
+		CGameSimpleInstance__Draw(&pDyn->s, pThis->m_pCache, pceTextureSetsIndex);
 
 		// Set draw mode back to normal
 		fx_mode = FXMODE_NONE ;

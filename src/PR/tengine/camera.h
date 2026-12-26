@@ -172,7 +172,7 @@ void CCamera__ConstructGallery(CCamera *pThis) ;
 // General functions
 /////////////////////////////////////////////////////////////////////////////
 void CCamera__Update(CCamera *pThis) ;
-void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP);
+void CCamera__DisplayListSetup(CCamera *pThis);
 void CCamera__SetupMode(CCamera *pThis, INT32 NewMode) ;
 
 void CCamera__TurokGoneBelowWater(CCamera *pThis) ;

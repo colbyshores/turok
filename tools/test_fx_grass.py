@@ -57,8 +57,8 @@ ok(len(re.findall(r"turok_fx_grass_section\(", geo)) == 1, "geometry.c: one sect
 ok(re.search(r"if \(g_cfg_fx_grass\)[^\n]*\n\s*turok_fx_grass_tex_note\(", tex) is not None,
    "textload.c: the texture note only under fx_grass")
 ok(re.search(r"if \(g_cfg_fx_grass\)\s*\n\s*turok_fx_stage_grass\(\);", scene) is not None
-   and scene.index("turok_fx_stage_grass();") > scene.index("CScene__DrawEnvironment(pThis, ppDLP);")
-   and scene.index("turok_fx_stage_grass();") < scene.index("CScene__DrawTransparentInstances(pThis, ppDLP);"),
+   and scene.index("turok_fx_stage_grass();") > scene.index("CScene__DrawEnvironment(pThis);")
+   and scene.index("turok_fx_stage_grass();") < scene.index("CScene__DrawTransparentInstances(pThis);"),
    "scene.c: the stage point is after the environment, before the transparent ones")
 calls = [l for l in re.findall(r"^.*turok_fx_grass_collect\(.*$", stage, re.M) if "static void" not in l]
 ok(len(calls) == 2 and all(l.strip().startswith("if (g_cfg_fx_grass) turok_fx_grass_collect(") for l in calls),

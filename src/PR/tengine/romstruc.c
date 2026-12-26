@@ -762,7 +762,7 @@ void		CGameSimpleInstance__AdvancePickup(CGameSimpleInstance *pThis);
 void		CGameSimpleInstance__AdvanceWarp(CGameSimpleInstance *pThis);
 void		CGameSimpleInstance__AdvanceMorph(CGameSimpleInstance *pThis);
 void		CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis);
-void		CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP);
+void		CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis);
 
 // CGameSimpleInstance
 /////////////////////////////////////////////////////////////////////////////
@@ -1050,7 +1050,7 @@ static BOOL s_bSimpleFarBand = FALSE;
 #define SIMPLE_VIEW_RECT	(s_bSimpleFarBand ? &GetApp()->visual_view_bounds_rect : &view_bounds_rect)
 #define SIMPLE_VIEW_VOLUME	(s_bSimpleFarBand ? &GetApp()->visual_view_volume : &view_volume)
 
-void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
+void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis,
 										 CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
 	CIndexedSet		isObjectIndex,
@@ -1120,7 +1120,7 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 						// draw shadow ?
 						/* far band: no blob shadow, a small decal under the fog (it was 11% of a far river tile's draw) */
 						if ((pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SHADOW) && !s_bSimpleFarBand)
-							CGameSimpleInstance__DrawShadow(pThis, ppDLP);
+							CGameSimpleInstance__DrawShadow(pThis);
 
 						// instance orientation
   						turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CGameSimpleInstance__GetOrientationMatrix(pThis));
@@ -1155,18 +1155,18 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 	}
 }
 
-void CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
+void CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis,
 												  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
 	CVector3	vPos = pThis->ah.ih.m_vPos;   /* CalculateOrientationMatrix clamps m_vPos to WORLD_LIMIT: put it back */
 
 	s_bSimpleFarBand = TRUE;
-	CGameSimpleInstance__Draw(pThis, ppDLP, pCache, pceTextureSetsIndex);
+	CGameSimpleInstance__Draw(pThis, pCache, pceTextureSetsIndex);
 	s_bSimpleFarBand = FALSE;
 	pThis->ah.ih.m_vPos = vPos;
 }
 
-void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
+void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis)
 {
 	CMtxF			mfRotate ;
 	CVector3		vTranslate;
@@ -1208,7 +1208,7 @@ void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 void 				CGameObjectInstance__Advance(CGameObjectInstance *pThis);
 void 				CGameObjectInstance__AdvanceAccumulation(CGameObjectInstance *pThis);
 CCollisionInfo2* CGameObjectInstance__GetCollisionInfo(CGameObjectInstance *pThis);
-void				CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CVector3 *pvOffset);
+void				CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, CVector3 *pvOffset);
 void 				CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw, int nNode, CMtxF mfParent, BOOL OnlyChild);
 int				CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, int nNode);
 int				CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nNode);
@@ -1235,8 +1235,8 @@ void 				CGameObjectInstance__AnimsHeaderReceived(CGameObjectInstance *pThis, CC
 void 				CGameObjectInstance__AnimsIndexReceived(CGameObjectInstance *pThis, CCacheEntry **ppceTarget);
 void				CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry **ppceTarget);
 void 				CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry **ppceTarget);
-void				CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP);
-void				CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP);
+void				CGameObjectInstance__PreDraw(CGameObjectInstance *pThis);
+void				CGameObjectInstance__PostDraw(CGameObjectInstance *pThis);
 
 
 // CGameStaticInstance
@@ -1368,7 +1368,7 @@ void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, 
 	pThis->m_tgfxRetain = 0;
 }
 
-void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
+void CGameStaticInstance__Draw(CGameStaticInstance *pThis,
 										 CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
 	CIndexedSet		isObjectIndex,
@@ -3300,7 +3300,7 @@ static float CGameObjectInstance__TeleportShown(CGameObjectInstance *pThis)
 	return TURFX_LT(left, 0.0f) ? 0.0f : left;
 }
 
-void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CVector3 *pvOffset)
+void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, CVector3 *pvOffset)
 {
 	CMtxF			mfRotate ;
 	CVector3		vTranslate;
@@ -3409,7 +3409,7 @@ static void CGameObjectInstance__RestoreDrawViewAlign(void)
 	}
 }
 
-void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
+void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis)
 {
 	CIndexedSet		isCurrentAnim;
 	CVector3			vShadowOffset;
@@ -3467,7 +3467,7 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 
 			// draw shadow before z-buffer is cleared
 			vShadowOffset.x = vShadowOffset.y = vShadowOffset.z = 0;
-			CGameObjectInstance__DrawShadow(pThis, ppDLP, &vShadowOffset);
+			CGameObjectInstance__DrawShadow(pThis, &vShadowOffset);
 			  if (g_turok_player_disp_on)
 			  { pThis->ah.ih.m_vPos = _sgPos; pThis->m_RotY = _sgRotY; pThis->m_qGround = _sgQG; } }
 
@@ -4310,7 +4310,7 @@ static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThi
 	return TRUE;
 }
 
-BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
+BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, CCacheEntry *pceTextureSetsIndex)
 {
 	extern CAnimationMtxs	AnimationMtxs;
 	static CGameObjectInstance	s_saved;		/* the whole instance, copied back after the draw */
@@ -4379,7 +4379,6 @@ BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP,
 			{
 				g_turok_dodraw_bound = nNodes;
 				turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CGameObjectInstance__GetOrientationMatrix(pThis));
-				AnimDraw.ppDLP = ppDLP;
 				AnimDraw.pisNodes = &isNodes;
 				AnimDraw.pisCurrentAnim = &isAnim;
 				AnimDraw.pisBlendAnim = &isAnim;		/* not read: the actor is drawn unblended */
@@ -4407,7 +4406,7 @@ BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP,
 #endif
 
 
-void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
+void CGameObjectInstance__Draw(CGameObjectInstance *pThis,
 										 CCacheEntry *pceTextureSetsIndex)
 {
 	TUROK_STATEHASH_INST(pThis);
@@ -4536,7 +4535,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 			// allow AI to speed up/slow down animations
 			prevFrameIncrement = frame_increment;
 
-			CGameObjectInstance__PreDraw(pThis, ppDLP);
+			CGameObjectInstance__PreDraw(pThis);
 
 			CVector3__Subtract(&vDelta, &pThis->ah.ih.m_vPos, &pPlayer->ah.ih.m_vPos);
 			distFromPlayerSquared = CVector3__MagnitudeSquared(&vDelta);
@@ -4709,14 +4708,13 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 								// never draw shadow for devices?
 								if (!isDevice && !isPlayer)
 								{
-									CGameObjectInstance__DrawShadow(pThis, ppDLP, &vShadowOffset);
+									CGameObjectInstance__DrawShadow(pThis, &vShadowOffset);
 								}
 
 								// instance orientation
   								turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CGameObjectInstance__GetOrientationMatrix(pThis));
 
 								// draw instance
-								AnimDraw.ppDLP = ppDLP;
 								AnimDraw.pisNodes = &isNodes;
 								AnimDraw.pisCurrentAnim = &isCurrentAnim;
 								AnimDraw.pisBlendAnim = &isBlendAnim;
@@ -4804,7 +4802,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 			if (!g_turok_logic_tick)
 				pThis->m_dwFlags = (pThis->m_dwFlags & ~ANIM_INSTANCE_VISIBLE) | _sgVisible;
-			CGameObjectInstance__PostDraw(pThis, ppDLP);
+			CGameObjectInstance__PostDraw(pThis);
 			frame_increment = prevFrameIncrement;
 
 			CIndexedSet__Destruct(&isCurrentAnim);
@@ -4815,7 +4813,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 }
 
 
-void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
+void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis)
 {
 	CVector3					vPos;
 	static Lights1			glareLight;
@@ -4839,7 +4837,7 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	// Boss function?
 	if ((pThis->m_pBoss) && (pThis->m_pBoss->m_pPreDrawFunction))
 	{
-		pThis->m_pBoss->m_pPreDrawFunction(pThis, pThis->m_pBoss, ppDLP);
+		pThis->m_pBoss->m_pPreDrawFunction(pThis, pThis->m_pBoss);
 	}
 	// melting ?
 	else if (pThis->m_cMelt > 0)
@@ -4983,7 +4981,7 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	}
 }
 
-void CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
+void CGameObjectInstance__PostDraw(CGameObjectInstance *pThis)
 {
 	// was particle doing glare ?
 	if (		(p_particle_glare)
@@ -4994,7 +4992,7 @@ void CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 
 	// Boss function?
 	if ((pThis->m_pBoss) && (pThis->m_pBoss->m_pPostDrawFunction))
-		pThis->m_pBoss->m_pPostDrawFunction(pThis, pThis->m_pBoss, ppDLP) ;
+		pThis->m_pBoss->m_pPostDrawFunction(pThis, pThis->m_pBoss) ;
 
 	fx_mode = FXMODE_NONE;
 }

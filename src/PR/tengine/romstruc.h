@@ -297,9 +297,9 @@ typedef struct CGameSimpleInstance_t
 void		CGameSimpleInstance__TakeFromROMSimpleInstance(CGameSimpleInstance *pThis, CROMSimpleInstance *pSource,
 																		  ROMAddress *rpObjectAddress,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
-void		CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
+void		CGameSimpleInstance__Draw(CGameSimpleInstance *pThis,
 											  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
+void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis,
 													  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 CQuatern CGameSimpleInstance__GetAimRotation(CGameSimpleInstance *pThis);
 
@@ -387,7 +387,7 @@ void		CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstanc
 void		CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, CROMStaticInstance *pSource,
 																		  ROMAddress *rpObjectAddress,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
-void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
+void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis,
 										  	  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 void		CGeometry__RetainBegin(CGameStaticInstance *pThis);
@@ -520,7 +520,6 @@ enum CGameObjectInstanceModes
 /////////////////////////////////////////////////////////////////////////////
 typedef struct CAnimDraw_t
 {
-   Gfx                  **ppDLP;
    CIndexedSet          *pisNodes,
                         *pisCurrentAnim,
                         *pisBlendAnim;
@@ -572,8 +571,8 @@ void		CGameObjectInstance__Jerk(CGameObjectInstance *pThis);
 void 		CGameObjectInstance__Reset(CGameObjectInstance *pThis,
 										  		CIndexedSet *pisObjectsIndex, ROMAddress *rpObjectsAddress,
 												int StartupAnimType);	// = -1
-void		CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP);
-void 		CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex);
+void		CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis);
+void 		CGameObjectInstance__Draw(CGameObjectInstance *pThis, CCacheEntry *pceTextureSetsIndex);
 
 void		CGameObjectInstance__GetOffsetPositionAndRegion(CGameObjectInstance *pThis,
 																		   CVector3 vDesiredOffset,

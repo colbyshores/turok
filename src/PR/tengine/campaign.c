@@ -307,8 +307,8 @@ void Campaigner_SetupStageInfo(CGameObjectInstance *pThis, CCampaigner *pCampaig
 
 
 // General code
-void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP) ;
-void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP) ;
+void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
+void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
 
 void Campaigner_Update(CGameObjectInstance *pThis, CCampaigner *pCampaigner) ;
 INT32 Campaigner_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode) ;
@@ -1287,7 +1287,7 @@ INT32 Campaigner_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP)
+void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	// Read special fx scripts
 	CSpecialFx__Update(&pCampaigner->m_SpecialFx) ;
@@ -1315,7 +1315,7 @@ void Campaigner_PreDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gf
 *	Outputs:			None
 *
 *****************************************************************************/
-void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner, Gfx **ppDLP)
+void Campaigner_PostDraw(CGameObjectInstance *pThis, CCampaigner *pCampaigner)
 {
 	// Turn off draw fx
 	fx_mode = FXMODE_NONE ;

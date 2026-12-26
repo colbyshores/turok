@@ -224,7 +224,7 @@ void CFxSystem__CheckForAddingParticleSwooshEdge(CFxSystem *pThis, CParticle *pP
 void CFxSystem__StopSwooshesOnObject(CFxSystem *pThis, CGameObjectInstance *pObject) ;
 void CFxSystem__StopSwooshesOnParticle(CFxSystem *pThis, CParticle *pParticle) ;
 
-void CFxSystem__Draw(CFxSystem *pThis, Gfx **ppDLP) ;
+void CFxSystem__Draw(CFxSystem *pThis) ;
 
 
 

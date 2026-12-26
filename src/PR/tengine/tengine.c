@@ -936,7 +936,7 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	BYTE	r, g, b;
 
 	// must be after CCamera__Update()
-	CCamera__DisplayListSetup(&pThis->m_Camera, &pThis->m_pDLP);
+	CCamera__DisplayListSetup(&pThis->m_Camera);
 
 	{
 
@@ -974,7 +974,7 @@ void CEngineApp__DrawLEGALSCREEN(CEngineApp *pThis)
 
 	CEngineApp__SetupDraw(pThis) ;
 
-	CScene__Draw(&pThis->m_Scene, &pThis->m_pDLP);
+	CScene__Draw(&pThis->m_Scene);
 
 	CLegalScreen__Draw();
 
@@ -1093,7 +1093,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 
 	CEngineApp__SetupDraw(pThis) ;
 
-	CScene__Draw(&pThis->m_Scene, &pThis->m_pDLP);
+	CScene__Draw(&pThis->m_Scene);
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 	{
@@ -1147,7 +1147,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 
 	/* a level's first frames are drawn from the last level's camera under a black screen (DrawFade: 255 at this alpha) */
 	g_tgfx_stage_covered = (pThis->m_FadeStatus == FADE_UP) && (pThis->m_FadeAlpha < 0.0025f) && (pThis->m_MapMode == 0);
-	CScene__Draw(&pThis->m_Scene, &pThis->m_pDLP);
+	CScene__Draw(&pThis->m_Scene);
 	g_tgfx_stage_covered = 0;
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
@@ -1295,7 +1295,7 @@ void CEngineApp__DrawCREDITS(CEngineApp *pThis)
 
 	CEngineApp__SetupDraw(pThis) ;
 
-	CScene__Draw(&pThis->m_Scene, &pThis->m_pDLP);
+	CScene__Draw(&pThis->m_Scene);
 
 	// prepare to font textures
 	// using billinear interpolation for scaled bitmaps

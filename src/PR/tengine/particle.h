@@ -58,7 +58,7 @@ extern	CParticle			*p_particle_glare;
 
 void		CParticle__Construct				(CParticle *pThis);
 
-void		CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache);
+void		CParticle__Draw(CParticle *pThis, CCartCache *pCache);
 
 void		CParticle__Delete							(CParticle *pThis);
 void		CParticle__Spawn							(CParticle *pThis, int nType, BOOL Blood);
@@ -115,9 +115,9 @@ void			CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSo
 														  CVector3 vBaseVelocity, CQuatern qRotateDirection,
 														  CVector3 vPos, CGameRegion *pRegion, int nEdge /*=PARTICLE_NOEDGE*/, BOOL Blood);
 void			CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pParticle);
-void			CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP);
+void			CParticleSystem__Draw(CParticleSystem *pThis);
 void			CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat);
-void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP);
+void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_PARTICLE

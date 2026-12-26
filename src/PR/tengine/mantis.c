@@ -90,8 +90,8 @@ void Mantis_Update(CGameObjectInstance *pThis, CMantis *pMantis) ;
 INT32 Mantis_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode) ;
 void Mantis_UpdateAnimSpeed(CGameObjectInstance *pThis, CMantis *pMantis) ;
 void Mantis_CheckForDeath(CGameObjectInstance *pThis, CMantis *pMantis) ;
-void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP) ;
-void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP) ;
+void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis) ;
+void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis) ;
 void Mantis_GetTarget(CGameObjectInstance *pThis, CMantis *pMantis) ;
 BOOL Mantis_FacingTurok(CGameObjectInstance *pThis, CMantis *pMantis) ;
 BOOL Mantis_WallAtSide(CGameObjectInstance *pThis, CMantis *pMantis, FLOAT Dir) ;
@@ -989,7 +989,7 @@ void Mantis_UpdateAnimSpeed(CGameObjectInstance *pThis, CMantis *pMantis)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP)
+void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis)
 {
 	// Do flinch flash?
 	if ((BOSS_Health(pThis) > 0) && (!pMantis->m_FlinchGlow) &&
@@ -1032,7 +1032,7 @@ void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP)
+void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis)
 {
 	turok_native_walk_lights1(&thelight);
 }

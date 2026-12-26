@@ -207,8 +207,8 @@ INT32 Mantis_SetupMode(CGameObjectInstance *pThis, INT32 nNewMode) ;
 
 void Mantis_UpdateGlow(CGameObjectInstance *pThis, CMantis *pMantis) ;
 void Mantis_StartGlow(CGameObjectInstance *pThis, CMantis *pMantis, INT16 Count) ;
-void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP) ;
-void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis, Gfx **ppDLP) ;
+void Mantis_PreDraw(CGameObjectInstance *pThis, CMantis *pMantis) ;
+void Mantis_PostDraw(CGameObjectInstance *pThis, CMantis *pMantis) ;
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_MANTIS

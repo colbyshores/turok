@@ -1801,7 +1801,7 @@ unsigned long g_partMemoHits, g_partMemoMisses;   /* diag counters: requests ski
  * but inside the VISUAL frustum is drawn too. CParticle__Draw writes m_cFrame (a run-once effect is ended early,
  * which ends the particle), m_nRandomFrame and m_cAnimFrame, so those are put back: the draw changes no state.
  * The stock test and its swoosh branch below run unchanged. Particles only exist inside the anim rect. */
-static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache *pCache, CROMBounds *pBounds)
+static void CParticle__DrawFarBand(CParticle *pParticle, CCartCache *pCache, CROMBounds *pBounds)
 {
 	float		cFrame;
 	int			cAnimFrame, nRandomFrame;
@@ -1817,7 +1817,7 @@ static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache
 	cFrame = pParticle->m_cFrame;
 	cAnimFrame = pParticle->m_cAnimFrame;
 	nRandomFrame = pParticle->m_nRandomFrame;
-	CParticle__Draw(pParticle, ppDLP, pCache);
+	CParticle__Draw(pParticle, pCache);
 	pParticle->m_cFrame = cFrame;
 	pParticle->m_cAnimFrame = cAnimFrame;
 	pParticle->m_nRandomFrame = nRandomFrame;
@@ -2003,7 +2003,7 @@ static BOOL CParticle__AgeFar(CParticle *pThis, int nBitmaps, float clock)
 /* After CParticleSystem__Draw (CScene__DrawParticles): the billboards of this frame's far emitters (see FAR EMITTERS
  * above), in the particle draw state that function sets up, set up again here (the same values) because there may
  * have been no live particle to draw. */
-void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
+void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis)
 {
 	static CParticle	s_far;		/* scratch: CParticle__Draw takes a particle */
 	CFarEmitter			*pFar;
@@ -2073,7 +2073,7 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 				if (!CParticle__AgeFar(&s_far, textureInfo.m_nBitmaps,
 											  s_farEmit.clock + (float) (((int) vWorld.x*7 + (int) vWorld.z*13) & 63)))
 					continue;
-				CParticle__Draw(&s_far, ppDLP, pThis->m_pCache);
+				CParticle__Draw(&s_far, pThis->m_pCache);
 				nSprites++;
 			}
 		}
@@ -2089,7 +2089,7 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 	CIndexedSet__Destruct(&isParticleEffects);
 }
 
-void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
+void CParticleSystem__Draw(CParticleSystem *pThis)
 {
 	CParticle		*pParticle;
 	CROMBounds		bounds;
@@ -2123,12 +2123,12 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 			bounds.m_vMin.z = pParticle->ah.ih.m_vPos.z - diagD2;
 			bounds.m_vMax.z = pParticle->ah.ih.m_vPos.z + diagD2;
 
-			CParticle__DrawFarBand(pParticle, ppDLP, pThis->m_pCache, &bounds);
+			CParticle__DrawFarBand(pParticle, pThis->m_pCache, &bounds);
 			// draw particle if visible, if not visible, still add swooshes
 			if (		CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &bounds)
 					&& CViewVolume__IsOverlappingBounds(&view_volume, &bounds) )
 			{
-				CParticle__Draw(pParticle, ppDLP, pThis->m_pCache);
+				CParticle__Draw(pParticle, pThis->m_pCache);
 			}
 			else if (pParticle->m_ActiveSwooshes)
 			{
@@ -2715,7 +2715,7 @@ static int CParticle__DrawRandom(CParticle *pThis, int range)
 	return (int) (h % (DWORD) range);
 }
 
-void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
+void CParticle__Draw(CParticle *pThis, CCartCache *pCache)
 {
 	CTextureInfo			textureInfo;
 	BOOL						intersectWithGround;

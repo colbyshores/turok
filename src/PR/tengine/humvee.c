@@ -139,8 +139,8 @@ void Humvee_Setup_DEATH(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 void Humvee_UpdateSound(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 void Humvee_StopSound(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 
-void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP) ;
-void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP) ;
+void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
+void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee) ;
 
 
 
@@ -465,7 +465,7 @@ void Humvee_SetupStageInfo(CGameObjectInstance *pThis, CHumvee *pHumvee, CHumvee
 *	Outputs:			None
 *
 *****************************************************************************/
-void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP)
+void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	if (!(pHumvee->m_Boss.m_ModeFlags & BF_LASER_ON))
 	{
@@ -488,7 +488,7 @@ void Humvee_PreDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP)
 *	Outputs:			None
 *
 *****************************************************************************/
-void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee, Gfx **ppDLP)
+void Humvee_PostDraw(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	draw_transparent_geometry = TRUE ;
 	draw_intersect_geometry = TRUE ;

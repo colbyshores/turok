@@ -106,7 +106,7 @@ typedef struct CScene_t
 
 void 				CScene__Construct(CScene *pThis, int nLevel);
 					
-void 				CScene__Draw(CScene *pThis, Gfx **ppDLP);
+void 				CScene__Draw(CScene *pThis);
 int				CScene__LookupObjectType(CScene *pThis, int nType);
 int				CScene__GetObjectTypeFlag(CScene *pThis, int nObjType);
 void				CScene__LoadObjectModelType(CScene *pThis, CGameObjectInstance *pInstance,
