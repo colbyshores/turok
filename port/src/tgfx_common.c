@@ -19,6 +19,7 @@
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_config.h"
 #include "turok_host.h"
 #include "turok_env.h"

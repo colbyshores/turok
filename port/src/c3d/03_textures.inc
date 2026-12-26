@@ -43,8 +43,8 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
          * for them is deliberately not written on speculation — an unexercised decoder is a bug
          * farm. Log ONCE with the format so a future caller is not silently texture-less. */
         if (s_bad_fmt_logged++ == 0) {
-            turokLogf("[tgfx3ds] tex: fmt %d has no PICA decode - no GPU image",
-                      (int) t->fmt);
+            turokLog("[tgfx3ds] tex: fmt %d has no PICA decode - no GPU image",
+                     (int) t->fmt);
         }
         return -1;
     }
@@ -55,7 +55,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     if (pw > 1024 || ph > 1024) {
         static int s_big_logged;
         if (s_big_logged++ == 0) {
-            turokLogf("[tgfx3ds] tex: %dx%d exceeds PICA's 1024 max - no GPU image", t->w, t->h);
+            turokLog("[tgfx3ds] tex: %dx%d exceeds PICA's 1024 max - no GPU image", t->w, t->h);
         }
         return -1;
     }
@@ -65,7 +65,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
          * note (C3D_TexInit failing under FCRAM pressure is a real, observed 3DS state): leave the
          * handle GPU-less so the draw skips it (an N64 missing texture is a no-show, not garbage). */
         static int s_oom_logged;
-        if (s_oom_logged++ == 0) plat3dsBootLog("[tgfx3ds] tex: C3D_TexInit FAILED (linear heap) - draw will skip");
+        if (s_oom_logged++ == 0) turokLog("[tgfx3ds] tex: C3D_TexInit FAILED (linear heap) - draw will skip");
         s_texpool_oom++;
         c3d_ret_shed();
         return 0;
@@ -215,7 +215,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
                     s_tex_oom++;
                     c3d_tex_retry_note(content_hash);
                     if (s_oomlog++ < 4) {
-                        turokLogf("[tgfx3ds] tex create rolled back (no GPU image, oom #%u)", s_tex_oom);
+                        turokLog("[tgfx3ds] tex create rolled back (no GPU image, oom #%u)", s_tex_oom);
                     }
                     tgfx_resid_untrack(TGFX_RK_TEX, id);
                     memset(t, 0, sizeof *t);

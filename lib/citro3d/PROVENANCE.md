@@ -2,7 +2,7 @@
 
 Vendored copy of citro3d. `Makefile.3ds` compiles it into `$(BUILD)/libcitro3d.a` and links that
 archive instead of devkitPro's prebuilt `libcitro3d.a`, so that the per-draw submission path can be
-changed inside the library (plan item 37, `docs/PERF_O3DS_60FPS_PLAN.md`). The sibling project
+changed inside the library (what depends on that is listed below). The sibling project
 gdx-3ds vendors the same version the same way (`port/3ds/vendor/citro3d` there).
 
 ## Upstream

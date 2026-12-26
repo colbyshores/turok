@@ -173,7 +173,7 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     sc = c3d_dyn_clip(screen_rect, vp);
     if (!gfx_citro3d_native_queue(v, TGFX3DS_VF_DYN, nv, mp, depth, flags,
                                   vp[0], vp[1], vp[2], vp[3], sc, mi)) {
-        if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native dyn: QUEUE REJECTED (cmd/vbo budget)");
+        if (!s_exp_bad++) turokLog("[tgfx3ds] native dyn: QUEUE REJECTED (cmd/vbo budget)");
         return;
     }
     HWI_COUNT(dyn, 1);

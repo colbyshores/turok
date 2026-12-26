@@ -1,11 +1,8 @@
 #!/bin/bash
 # gbi_census.sh — count the GBI commands each game TU still emits.
 #
-# WHY: the P5 delete's finish line is a COUNT, not a judgement (vault pattern
-# 30-architecture/patterns/deleting-an-interpreter-is-a-compile-time-gate-per-file.md):
-# a file is done when the count of emitted GBI commands in the flag-OFF preprocessed
-# text is ZERO. Preprocessor output, not source text, because a source-level `gSP*`
-# inside a live `#if TUROK_GBI_DL` block contributes nothing to the native build.
+# The engine draws through the native renderer (port/include/turok_gfx.h); no file of it may write a display list
+# again. Counted in the preprocessed text, because a macro in a disabled block writes nothing.
 #
 # The metric counts the two shapes a GBI command takes after preprocessing
 # (lib/ultralib/include/PR/gbi.h):
@@ -14,17 +11,13 @@
 # The `((-65 - N))` form is the SHIFTED opcode table (G_MOVEWORD = -65-3 = -68, etc.),
 # so it is unique to a static GBI command.
 #
-# Usage:
-#   tools/gbi_census.sh              # census at TUROK_GBI_DL=0 (the native build)
-#   tools/gbi_census.sh 0 --verbose  # also print the per-opcode breakdown
-# The flag is pinned 0 tree-wide; any other value preprocesses identically.
+# Usage: tools/gbi_census.sh [--verbose]      --verbose: also the count of each command
 set -u
 cd "$(dirname "$0")/.."
 
-GBI_DL="${1:-0}"
-VERBOSE="${2:-}"
+VERBOSE="${1:-}"
 
-DEFS="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=$GBI_DL"
+DEFS="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG"
 INC="-Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include -include port/include/turok_port.h"
 
 total=0
@@ -51,6 +44,6 @@ for f in src/PR/tengine/*.c; do
 done
 
 echo "---"
-echo "TUROK_GBI_DL=$GBI_DL: $dirty file(s) still emit GBI commands; $total command(s) total"
-[ "$GBI_DL" = "0" ] && [ "$dirty" -eq 0 ] && echo "CLEAN: no game TU emits a GBI command in the native build"
+echo "$dirty file(s) still emit GBI commands; $total command(s) total"
+[ "$dirty" -eq 0 ] && echo "CLEAN: no game TU emits a GBI command in the native build"
 exit 0

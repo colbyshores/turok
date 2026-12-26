@@ -1,5 +1,5 @@
 #!/bin/bash
-# stagehash_ab.sh -- STAGEHASH-GATE (docs/PERF_O3DS_60FPS_PLAN.md P2.4): run a base and a candidate
+# stagehash_ab.sh -- run a base and a candidate
 # host binary under the same scripted input with TUROK_STAGEHASH=1 and compare the per-frame
 # [stagehash] streams. Identical stream = identical staged input to the renderer. Both binaries must
 # contain the STAGEHASH line (build the base from the commit that introduced it or later).

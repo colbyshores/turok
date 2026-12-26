@@ -22,7 +22,7 @@
 static int g_allocParamCap;     /* pool size, for the exhaustion warning */
 int g_allocParamExhausted;      /* count of failed allocations */
 #ifdef PLATFORM_3DS
-#include "turok_dev.h"
+#include "turok_log.h"
 #endif
 #include <assert.h>
 
@@ -226,7 +226,7 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
 static void allocParamWarn(void)
 {
     if (__sync_fetch_and_add(&g_allocParamExhausted, 1) != 0) return;
-    turokLogf("audio: ALParam pool exhausted (MAX_UPDATES=%d) - updates are being dropped", g_allocParamCap);
+    turokLog("audio: ALParam pool exhausted (MAX_UPDATES=%d) - updates are being dropped", g_allocParamCap);
 }
 
 ALParam *__allocParam() 

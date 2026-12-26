@@ -22,6 +22,7 @@
 #include "input.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_language.h"   /* the update line, in the player's language */
 
 #ifndef TUROK_RELEASE_MAJOR
@@ -238,7 +239,7 @@ static void release(const char *why)
 	else if (terminal(was) || was == TUROK_UPD_READY) s_state = was;
 	else s_state = TUROK_UPD_OFF;
 #if TUROK_DEV
-	turokLogf("updater: released (%s; was state %d)", why ? why : "-", was);
+	turokLog("updater: released (%s; was state %d)", why ? why : "-", was);
 	plat3dsHeapProbe("updater-released");
 #else
 	(void)why;
@@ -348,7 +349,7 @@ static int start_check(const char *why)
 	if (!s_enabled) return 0;
 #if TUROK_DEV
 	plat3dsHeapProbe("updater-before");
-	turokLogf("updater: check starts (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
+	turokLog("updater: check starts (%s; archive.org item turok3ds-port, this build %s)", why, s_local);
 #else
 	(void)why;
 #endif
@@ -415,7 +416,7 @@ extern "C" void turokUpdaterFrame(int frontEnd, int place)
 		UpdaterResult r;
 		memset(&r, 0, sizeof r);
 		updater_get_result(&r);
-		turokLogf("updater: state %d -> %d (remote %s, error %d %s; worker fpscr %08lx->%08lx)", s_state, st,
+		turokLog("updater: state %d -> %d (remote %s, error %d %s; worker fpscr %08lx->%08lx)", s_state, st,
 		            r.version[0] ? r.version : "-", (int)r.error, r.error_text[0] ? r.error_text : "-",
 		            (unsigned long)s_workerFpscrIn, (unsigned long)s_workerFpscr);
 #endif
@@ -468,7 +469,7 @@ extern "C" void turokUpdaterInstall(void)
 		s_percent = -1;
 		updater_start_install();
 #if TUROK_DEV
-		turokLogf("updater: install taken (%s over %s)", s_remote, s_local);
+		turokLog("updater: install taken (%s over %s)", s_remote, s_local);
 #endif
 	}
 }

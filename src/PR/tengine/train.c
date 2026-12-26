@@ -438,7 +438,7 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 	// draw text option
 	COnScreen__InitFontDraw(ppDLP) ;
 	COnScreen__SetFontScale(g_cfg_language ? 0.8f : 1.0f, 1.0f) ;
-	COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25,47*1.25) ;
+	COnScreen__SetRowColor(ppDLP, TRUE) ;
 
 	switch (pThis->m_ID)
 	{

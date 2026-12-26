@@ -54,7 +54,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
                 if (m->verts) linearFree(m->verts);
                 if (m->idx) linearFree(m->idx);
                 memset(m, 0, sizeof *m);
-                if (s_moomlog++ < 4) plat3dsBootLog("[tgfx3ds] mesh create rolled back (linear alloc failed)");
+                if (s_moomlog++ < 4) turokLog("[tgfx3ds] mesh create rolled back (linear alloc failed)");
                 return TGFX_NULL;
             }
             m->hash = content_hash;
@@ -138,8 +138,8 @@ int tgfx_mesh_is_dynamic(TGfxMesh m) {
 }
 
 /* Hands back the mesh's object-space AABB by reference: two pointer stores instead of two 12-byte
- * copies, which is what the frustum cull pays per staged draw (246 calls a frame —
- * docs/perf/PMU_COUNTERS_2026-12.md). Returns the vertex count; 0 = no such mesh / no vertices. */
+ * copies, which is what the frustum cull pays per staged draw (246 calls a frame).
+ * Returns the vertex count; 0 = no such mesh / no vertices. */
 int tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx) {
     int i = (int)m - 1;
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used || s_meshes[i].nv <= 0) return 0;

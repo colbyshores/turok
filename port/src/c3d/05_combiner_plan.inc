@@ -611,8 +611,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * ★ HONEST SCOPE (iter 160, measured): this was ALSO tried as the explanation of 3DS-6's foliage
      * stripe and it is NOT — the device A/B moved 72 of 96 000 px for `mae` unchanged, and the census
      * shows why (`natatc cut=3 of 32`): the cutoff's population is 3 draws. The change is kept for the
-     * hardware rule, not for a parity win. See
-     * docs/gbi-free/findings/3ds6-the-texedge-cutoff-is-not-the-stripe-and-its-population-is-three-draws.md.
+     * hardware rule, not for a parity win.
      * The two inputs the reference branches on map 1:1 onto the two facts this planner already has, so
      * the cutoff is resolved here for the same reason every other plan field is (replay must be pure
      * playback):

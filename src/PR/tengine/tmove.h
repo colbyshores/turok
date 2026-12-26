@@ -42,15 +42,8 @@ struct CCollisionInfo2_t;
 #define	TMOVE_SIDESTEP_SMOOTH	4.0f									// side step smooth
 
 // jump forces
-#define	TJUMP_UPFORCE_INC					(1.5f*SCALING_FACTOR)			// jump force increment on holding jump button
 #define	TJUMP_UPFORCE_MAX					(7*SCALING_FACTOR)			// max upwards jump force
 #define	TJUMP_ROLL_FORCE					(2*15.0f*SCALING_FACTOR)			// rolling upwards force
-#define	TJUMP_MULTIPLIER					5.0f									// jump multiplier (bigger means jumps go further along ground)
-#define	TJUMP_LOOKANG_SMOOTH				5.0f									// look angle change smoother
-#define	TJUMP_LOOKANG_INC					0.06f								// look down angle (bigger number means camera looks down further for a bigger jump)
-#define	TJUMP_UPFORCESPD_STRAIGHTEN	5.0f									// makes look down on jumping less the faster you go (bigger number means less looking down at speed)
-#define	TJUMP_DOUBLEJUMP_FORCE			(3*SCALING_FACTOR)			// double jump force
-#define	TJUMP_DOUBLEJUMP_THRESHOLD		2.1f								// when double jump can be performed (bigger number means double jump can be performed sooner)
 //																						//												 (1 means the double jump can only be performed at the max height of the normal jump)
 
 // turn speeds
@@ -71,16 +64,12 @@ struct CCollisionInfo2_t;
 #define	TTHEAD_YROT_AMPLITUDE	54									// amplitude of y rotation head bob (bigger number means smaller head bob)
 #define	TTHEAD_ZROT_AMPLITUDE	300								// amplitude of z rotation head bob (bigger number means smaller head bob)
 #define	TTHEAD_YPOS_AMPLITUDE	0.7f								// amplitude of y position head bob (bigger number means larger head bob)
-#define	TTHEAD_HEADSPD_DIP		5									// amount of head dip depending on speed (higher means less dip)
 #define	TTHEAD_SPDXROT_TIGHTEN	1.9f								// head shakes on x axis less with greater speed (higher means less y rot at higher speed)
 #define	TTHEAD_SPDYROT_TIGHTEN	2.8f								// head shakes on y axis less with greater speed (higher means less y rot at higher speed)
 #define	TTHEAD_SPDZROT_TIGHTEN	3									// head shakes on z axis less with greater speed (higher means less y rot at higher speed)
 #define	TTHEAD_SPDYPOS_TIGHTEN	1									// head moves  up & down less with greater speed (higher means less y pos at higher speed)
-#define	TTHEAD_HEADBACK_DIP		(-ANGLE_PI/23)					// head back dip angle (used when walking backwards)
-#define	TTHEAD_RUN_DIPUP			0.008f								// makes head come back up after dipping down from a run (larger number means head comes up faster)
 #define	TTHEAD_ZROLL_SMOOTH		5									// head z roll smooth (bigger number means smoother change of angle - slower roll)
 #define	TTHEAD_ROLL_COUNT			40									// roll count (larger number causes more rolling)
-#define	TTHEAD_YPOS_KNEEBEND		(0.1f*SCALING_FACTOR)			// drop in camera pos caused by knee bend (larger number means bigger drop in camera)
 #define	TKNEE_STRAIGHTEN_SMOOTH	0.6f									// smoothing for a knee bend from landing
 #define	TTHEAD_GUNKICKXROT_SMOOTH	2								// gun kick x rotation smoother (larger number means slower/smoother motion)
 
@@ -125,45 +114,11 @@ struct CCollisionInfo2_t;
 #define	TWEAPON_TOTAL						15
 
 // weapon hit points for turok
-#define	TWEAPON_BULLET1_HITS					5				// bullet type 1 damage
-#define	TWEAPON_PLASMA1_HITS					25				// plasma 1 hit damage
-#define	TWEAPON_PLASMA2_HITS					35				// plasma 2 hit damage
 #define	TWEAPON_ARROW_HITS					20				// arrow damage
-#define	TWEAPON_SHOTGUN_HITS					6				// shotgun blast damage
 
 // weapon hit points for enemies
-#define	TWEAPON_ENEMY_BULLET_HITS			1				// enemy bullet damage
-#define	TWEAPON_EPLASMA1_HITS				3				// plasma hit damage (enemy)
-#define	TWEAPON_EPLASMA2_HITS				3				// plasma hit damage (enemy)
-#define  TWEAPON_ACIDSPIT_HITS				6				// acid spitting damage (Sub)
-#define	TWEAPON_FIREBALL_HITS				10				// fireball hits
-#define	TWEAPON_HULK_BLASTER_HITS			5				// hulk blaster hits
-#define	TWEAPON_RAPTOR_PROJECTILE_HITS	3				// raptor projectile hits
-#define	TWEAPON_SPELLCAST_HITS				7				// spell caster projectile hits
-#define	TWEAPON_ROBOT_BULLET_HITS			4				// robot bullet projectile hits
-#define	TWEAPON_ROBOT_ROCKET_HITS			25				// robot rocket projectile hits
 
 // weapon types
-#define	TWEAPON_BULLET_TUROK_TYPE			1
-#define	TWEAPON_BULLET_ENEMY_TYPE			2
-#define	TWEAPON_GRENADE_TYPE					3
-#define	TWEAPON_PLASMA1_TUROK_TYPE			4
-#define	TWEAPON_PLASMA1_ENEMY_TYPE			5
-#define	TWEAPON_ARROW_TYPE					6
-#define	TWEAPON_ACIDSPIT_TYPE				7
-#define	TWEAPON_BREATH_TYPE					8
-#define	TWEAPON_DEATHRAIN_TYPE				9
-#define	TWEAPON_ENERGYBLAST_TYPE			10
-#define	TWEAPON_EYEFIRE_TYPE					11
-#define	TWEAPON_FIREBALL_TYPE				12
-#define	TWEAPON_SHOCKWAVE_TYPE				13
-#define	TWEAPON_SPELLCAST_TYPE				14
-#define	TWEAPON_HULK_BLASTER_TYPE			15
-#define	TWEAPON_RAPTOR_PROJECTILE_TYPE	16
-#define	TWEAPON_PLASMA2_TUROK_TYPE			17
-#define	TWEAPON_ROBOT_BULLET_TYPE			18
-#define	TWEAPON_ROBOT_ROCKET_TYPE			19
-#define	TWEAPON_PLASMA2_ENEMY_TYPE			20
 
 
 
@@ -171,16 +126,11 @@ struct CCollisionInfo2_t;
 // turok health modes
 #define	TMOVE_HEALTH_ALIVE				1				// turok is alive
 #define	TMOVE_HEALTH_DEADSTART			2				// turok has just died
-#define	TMOVE_HEALTH_DEADGOING			3				// turok is in death mode
 #define	TMOVE_DEATH_TIMER					2.0f			// (secs)
 
 
 // how often bullets are used up in the fast weapons (not one shot weapons)
 #define	TWEAPON_MACHINEGUN_USECNT			0.16f
-#define	TWEAPON_MINIGUN_USECNT				2
-#define	TWEAPON_ASSAULTRIFLE_USECNT		200
-#define	TWEAPON_RIOTSHOTGUNSHELL_USECNT	200
-#define	TWEAPON_TECHWEAPON2_USECNT			200
 
 
 // z rotation on barrel (degrees)
@@ -278,11 +228,6 @@ typedef struct
 			TremorShake,
 			TremorZRot,
 			AmmoUseCounter,
-			MapButtonTimer,
-			RealMapOffsetX,
-			RealMapOffsetZ,
-			MapOffsetX,
-			MapOffsetZ,
 			WeaponTimer,
 			LookAtShover,
 			InvincibleTimer;
@@ -398,7 +343,7 @@ typedef struct
 			FiredBullet3,
 			FiredShotgunShell,
 			MapToggle,
-			MapScrolling,
+			MapButtonWasDown,
 			InLava,
 			FireFirstMachineGunBullet,
 			AllWeaponsAmmoGiven,

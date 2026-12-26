@@ -18,6 +18,7 @@ extern float g_cfg_model_lod_close, g_cfg_model_lod_mid;
 extern int   g_cfg_model_lod_max;
 extern float g_cfg_stereo_strength;
 extern int   g_cfg_stereo_deep;
+void  turok3dsRefreshStereo(void);       /* 3DS: after a change of the two */
 extern int   g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow, g_cfg_fx_lights, g_cfg_fx_rays;
 extern int   g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass;
 
@@ -44,7 +45,6 @@ extern float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
 /* The PC window: what the options menu asks for (gfx_sdl2.cpp applies it), and the size a fullscreen picture is drawn at. */
 extern int   g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty;
 extern int   g_turok_internal_w, g_turok_internal_h;
-extern float g_turok_aspect;             /* the output's width over its height, published every frame (tgfx_frame.c) */
 
 void  turokConfigLoad(void);
 void  turokConfigSave(void);

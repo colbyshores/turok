@@ -73,7 +73,7 @@ def places():
     title = ('text_load', 'text_startgame', 'text_training', 'text_options', 'text_entercheat', 'text_cheatmenu')
     display = ('text_fpscap', 'text_hdtex', 'text_models', 'text_language', 'text_effects', 'text_perf', 'text_crosshair', 'text_back',
                'text_3d', 'text_hud', 'text_aa', 'text_str')
-    big = ('text_control_', 'text_blood', 'text_music', 'text_sfx', 'text_opacity', 'text_hanalog', 'text_vanalog', 'text_exit',
+    big = ('text_control_', 'text_blood', 'text_music', 'text_sfx', 'text_opacity', 'text_looksens', 'text_movesens', 'text_exit',
            'text_drawdist', 'text_move', 'text_recenter', 'text_invert', 'text_display', 'text_updates', 'text_padcontrols',
            'text_controls', 'text_fullscreen', 's_res_label')
     pick = lambda d, prefixes: [v for k, v in d.items() if k.startswith(tuple(prefixes))]

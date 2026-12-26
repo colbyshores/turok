@@ -30,6 +30,7 @@
 #include "stdafx.h"
 #include "tengine.h"
 #include "audio.h"
+#include "turok_voice.h"
 #include "turok_audiojob.h"   /* exp/synth-core1: BUILD/MIX split */
 
 #define AUDIO_DONE_MSG (OS_SC_LAST_MSG + 3)
@@ -89,7 +90,6 @@ typedef struct
 
 /**** audio manager globals ****/
 extern OSSched         sc;
-extern int	 audio_debug_flag ;
 
 
 AMAudioMgr      __am;
@@ -376,8 +376,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
  * (port/src/turok_amixer.c) interprets that list to PCM straight into info->data; the sink
  * (audioSetNextBuffer) hands it to the device. Called from audio.c's audio thread, which holds
  * the synth lock so the voice-list walk is race-free vs the game thread's SFX triggers. */
-extern void audioSetNextBuffer(const s16 *buf, u32 len);
-extern void turokAudioMixer(Acmd *list, s32 len);
 
 /* exp/synth-core1: the frame in its two N64 halves.
  *   BUILD = the CPU half (alAudioFrame: sequencer/player event queues, voice allocation and
@@ -411,16 +409,12 @@ void turokAudioManagerBuild(TurokAudioJob *job)
 	UpdateWorldSound();
 }
 
-/* AUDIO-HW voice backend (port/include/turok_voice.h; not included here: it pulls in <string.h>) */
-extern int turokVoiceActive(void);
-extern void turokVoiceFrame(int nSamples);
-
 void turokAudioManagerMix(const TurokAudioJob *job)
 {
 	if (turokVoiceActive())
 		turokVoiceFrame(job->nSamples);		/* the voices' dry and effects buses, which the list loads */
 	if (job->nCmds > 0)
-		turokAudioMixer((Acmd *) job->list, job->nCmds);
+		turokAudioMixer(job->list, job->nCmds);
 	audioSetNextBuffer(job->out, job->nSamples << 2);   /* stereo s16: bytes = samples * 4 */
 }
 

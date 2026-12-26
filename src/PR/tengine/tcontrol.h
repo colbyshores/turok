@@ -32,7 +32,6 @@
 
 
 // output control
-#define		CT_CENTER_THRESHOLD			8				// centering threshold
 #define		CT_MAX_OUTPUT					-1				// digital operation
 #define		CT_MAX_STICK					80				// max stick value in any direction
 
@@ -91,8 +90,6 @@ typedef struct
 							SwimBurstForward,
 							MapLeft,
 							MapRight,
-							MapDown,
-							MapUp,
 							StartJump,
 							AnalogLeft,
 							AnalogRight,
@@ -169,8 +166,6 @@ typedef struct
 							PreSwimBurstForward,
 							PreMapLeft,
 							PreMapRight,
-							PreMapDown,
-							PreMapUp,
 							PreStartJump,
 							PreAnalogLeft,
 							PreAnalogRight,
@@ -247,8 +242,6 @@ typedef struct
 							NotSwimBurstForward,
 							NotMapLeft,
 							NotMapRight,
-							NotMapDown,
-							NotMapUp,
 							NotStartJump,
 							NotAnalogLeft,
 							NotAnalogRight,
@@ -325,8 +318,6 @@ typedef struct
 							TypeSwimBurstForward,
 							TypeMapLeft,
 							TypeMapRight,
-							TypeMapDown,
-							TypeMapUp,
 							TypeStartJump,
 							TypeAnalogLeft,
 							TypeAnalogRight,
@@ -409,8 +400,6 @@ float						CTControl__IsSwimUp						(CTControl *pThis);
 float						CTControl__IsSwimBurstForward			(CTControl *pThis);
 float						CTControl__IsMapLeft						(CTControl *pThis);
 float						CTControl__IsMapRight					(CTControl *pThis);
-float						CTControl__IsMapDown						(CTControl *pThis);
-float						CTControl__IsMapUp						(CTControl *pThis);
 float						CTControl__IsStartJump					(CTControl *pThis);
 float						CTControl__IsAnalogLeft					(CTControl *pThis);
 float						CTControl__IsAnalogRight				(CTControl *pThis);

@@ -18,16 +18,6 @@
 #include "turok_fx.h"       /* the heat warp's particle classification (seam 6) */
 #include "turok_german.h"
 
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Angle defines for a pentagon
 /////////////////////////////////////////////////////////////////////////////
@@ -1795,9 +1785,8 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 }
 
 // LEAVES IN 1 CYCLE MODE
-/* PART-LEAN (#43/#28): a run of particles on one texture set repeats CTextureLoader__RequestTextureSet and GetTextureInfo. A request that
- * HITS only stores the resident entry (and ages it) and the info is a pure function of that entry, so the result is kept while no other cart
- * request has run in between: the memo is dropped at the start of every particle-system draw and on any failed request. */
+/* A run of particles shares a texture set, so the answer of the last request is kept. It is dropped at the
+ * start of every particle system draw and after a failed request: no other cart request may come between. */
 static struct
 {
 	CCartCache		*pCache;
@@ -1834,22 +1823,19 @@ static void CParticle__DrawFarBand(CParticle *pParticle, Gfx **ppDLP, CCartCache
 	pParticle->m_nRandomFrame = nRandomFrame;
 }
 
-/* FAR EMITTERS (split policy, draw distance above 1x). A static instance with events (a torch, a brazier, steam,
- * foam) spawns its particles only while it overlaps the anim rect (it is on the static-events list), and a particle
- * dies when it leaves the rect. Beyond the rect the flame does not exist, so the scenery band drew the torch without
- * it and the flame popped in at the anim rect, well in front of the pushed-back fog. Each such emitter in the visual
- * frustum gets one billboard per particle effect its events spawn, built from the effect definition the way
- * CParticleSystem__CreateParticle builds a particle but with the mean in place of every random draw, at the point
- * the event fires, cycling through the particle's life so an animated flame still flickers.
+/* Far emitters (split policy, draw distance above 1x).
  *
- * Game state is unchanged by construction: no particle is allocated, the RNG is not drawn, and only render state
- * is written (the scratch particle, the particle texture memo). The static's event table is read in place from the
- * cart image (CART_ROM_BYTES: the object index and the static events are raw blocks), so the cache is not asked for
- * them, and the texture set is only PEEKED (g_cartPeekOnly, see CGameObjectInstance__DrawStill): the resident one, or else
- * the far store's (cart.c CCartCache__FarStoreBlock), so a flame that has not been near yet still draws.
- * Nearest emitters first, at most FARVIS_EMITTERS_MAX of them and FARVIS_EMITTER_SPRITES_MAX billboards a frame.
- * The emitters are copied when the scenery band finds them (CParticleSystem__FarEmitterConsider) because a static
- * lives in its grid section's cache block, and they are drawn after the live particles, in the same state. */
+ * A static instance with events (a torch, a brazier, steam, foam) spawns particles only inside the anim rect,
+ * so beyond it the torch stood there without a flame. Every such emitter in the visual frustum gets one
+ * billboard per particle effect, built as CParticleSystem__CreateParticle builds a particle but with the mean
+ * in place of every random number, at the point of the event, running through the particle's life so that a
+ * flame flickers.
+ *
+ * The game's state does not change: no particle is made, no random number drawn. The event table is read in
+ * the cart image (CART_ROM_BYTES) and the texture set is only peeked at (g_cartPeekOnly), or comes from the
+ * far store. Nearest first, at most FARVIS_EMITTERS_MAX emitters and FARVIS_EMITTER_SPRITES_MAX billboards a
+ * frame. The emitters are copied when the scenery band finds them, because a static lives in a cache block;
+ * they are drawn after the live particles. */
 
 typedef struct
 {
@@ -1988,7 +1974,6 @@ static BOOL CParticle__BuildFar(CParticle *pThis, CROMParticleEffect *pEffect, i
  * per cycle, as the near flame does. nBitmaps is the texture set's bitmap count. FALSE when the size has shrunk away. */
 static BOOL CParticle__AgeFar(CParticle *pThis, int nBitmaps, float clock)
 {
-	extern float		g_turok_anim_step;	/* the last logic step's frame_increment (tengine.c) */
 	CROMParticleEffect	*pEffect = pThis->m_pEffect;
 	float				step = (g_turok_anim_step > 0.0f) ? g_turok_anim_step : 1.0f,
 						bitmapsPerFrame = pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler,
@@ -2116,23 +2101,13 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 	if (pThis->m_pActiveHead)
 	{
 
-		/* ★ P5 (TUROK_GBI_DL) — the emits in this prologue are GBI-only: every particle stages its
-		 * own native material (CParticle__Draw sets the key from current_combine_mode/
-		 * current_render_mode and key.flags = MIRROR_S|MIRROR_T itself), so nothing native reads the
-		 * dither/cycle-type/geometry-mode state. The two MATRIX builds below are NOT emits —
-		 * CParticle__CalculateOrientationMatrix uses mf_particle_facescreen(_yaxis) — so they stay
-		 * outside the gate. */
 
 		s_partMemo.pCache = NULL;
 		CQuatern__ToMatrix(&GetApp()->m_qViewAlignNoZ, mf_particle_facescreen);
 		CMtxF__RotateY(mf_particle_facescreen_yaxis, GetApp()->m_RotY) ;
 
 
-		/* ★ STATE HALF: e718ccc removed CParticleSystem__Draw's ClearGeometryMode(
-		 * LIGHTING|CULL_BACK|TEXTURE_GEN) with the =1 branches. Each particle's explicit
-		 * state is built from these ops; this walk call keeps the inherited geometry
-		 * funnel mirror exact. FOG is intentionally NOT cleared here — the reference
-		 * inherited it (S7 pattern, 36b1d65). */
+		/* the fog bit stays what the world left */
 		turok_native_walk_geometry_mode((uint32_t) (G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN), 0u);
 
 		pParticle = pThis->m_pDrawHead;
@@ -2727,10 +2702,8 @@ void CParticle__CalculateOrientationMatrix(CParticle *pThis,
 	}
 }
 
-/* SIMGATE: a particle drawn with a random bitmap used to draw from the game RNG, so the logic's random
- * stream depended on which particles the view drew (and on render-only frames, on the fps). Use a
- * per-particle, per-frame hash instead: drawing no longer touches the game RNG, and each particle still
- * picks its own bitmap. */
+/* A drawn particle takes its random bitmap from a hash of itself and the frame: a draw must not use up the
+ * game's random numbers. */
 static int CParticle__DrawRandom(CParticle *pThis, int range)
 {
 	DWORD	h;
@@ -2758,15 +2731,9 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	int	*pUseFrame ;
 	BYTE	alphaValues[2];
 	DWORD	dlistRemain;
-	/* GBI-free S8: the quad is a constant 4-vertex fan (particle_vtxs) under a per-particle
-	 * orientation matrix, so it rides the S2 marker protocol's DYNAMIC arm exactly like the sky
-	 * fan does (see findings/dynamic-staged-draw-transport.md). Every particle is ONE staged draw
-	 * replayed at its NOOP marker with the interpreter's live MP = the orientation matrix that the
-	 * gSPMatrix below loads. */
-	BOOL			particleNative;
+	/* the quad of particle_vtxs under the particle's own matrix */
 	TGfxMaterial	pmat = { 0 };   /* every field semantic; tex1/padding start null, never stack residue */
 	TGfxVtxDyn		pv[6];
-	uint32_t		pidx;
 
 
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
@@ -2810,17 +2777,15 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		cAnimFrame = pThis->m_cFramePos;
 		cUseFrame[0] = (int) cAnimFrame;
 
-		/* #28: crossfade eligibility compares the animation advance with the logic step. frame_increment is 0 on every
-		 * render-only present, so `advance + 0.01 < 0` was FALSE there even for an effect that crossfaded on the adjacent
-		 * tick: a slow crossfade effect flipped between two layers (tick) and one layer (render-only) every other present.
-		 * The step used is the LAST TICK's (g_turok_anim_step, the same value the actor interpolation uses; stored before
-		 * actor processing and non-zero from the first tick), so eligibility is a property of the effect, not of which
-		 * present of the tick this is. The blend fraction itself still comes from m_cFramePos (unchanged). */
-		{ extern float g_turok_anim_step;
-		  float step = (frame_increment > 0.0f) ? frame_increment : g_turok_anim_step;
-		  advanceAmount = step*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
-		  crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
-						&& ((advanceAmount + 0.01f) < step); }
+		/* Whether an effect crossfades depends on how far it advances in a step. A render-only frame has no
+		 * step of its own, so it takes the last tick's; else the flame would flip between one layer and two.
+		 */
+		{
+			float step = (frame_increment > 0.0f) ? frame_increment : g_turok_anim_step;
+			advanceAmount = step*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
+			crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
+							&& ((advanceAmount + 0.01f) < step);
+		}
 		if (crossfade)
 		{
 			nUseFrames = 2;
@@ -3010,20 +2975,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		nUseFrames = 1;
 	}
 
-  	/* ★ NOT gated by TUROK_GBI_DL (P5): this is the MVP AUTHORITY for the native draw as well as
-	 * the GBI quad. The S2 marker replays with the interpreter's LIVE MP (gfx_pc.cpp G_NOOP
-	 * handler), which this LOAD writes, so deleting it would leave every particle at the previous
-	 * object's matrix on both arms. The vertex/colour/tile emits around it are the GBI-only half. */
-  	TUROK_MATRIX(ppDLP, &CParticle__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-
-	{
-		/* A native draw must never be staged WITHOUT its texture: TGFX_NULL makes the shader
-		 * sample t0 = (1,1,1,1) and a PRIMALPHA combiner collapses to a flat PRIM quad. If the
-		 * handle is absent the GBI quad below keeps the particle correct (same rule as S6 sky). */
-		extern TGfxTex g_turok_native_tex;
-		particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
-	}
-
+  	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CParticle__GetOrientationMatrix(pThis));
 
 	for (i=0; i<nUseFrames; i++)
 	{
@@ -3034,30 +2986,13 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 												 multU, multV,
 												 G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR,
 												 G_TX_NOLOD);
-
-			if (intersectWithGround)
-			{
-			}
-			{
-				/* #28: particleNative was decided from the FIRST bitmap's handle before this loop. A second layer's
-				 * load that did not publish a handle would otherwise be staged with the PREVIOUS layer's texture
-				 * (pmat.tex = g_turok_native_tex below) instead of falling back to the GBI quad like the first
-				 * layer's rule requires. Re-decide per layer, after its own load. */
-				extern TGfxTex g_turok_native_tex;
-				particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
-			}
 		}
 
-
-		pidx = 0;
-		if (particleNative)
+		/* no texture, no draw: a layer without one would sample white and paint a flat quad */
+		if (g_turok_native_tex != TGFX_NULL)
 		{
-			/* The quad: gSP2Triangles(0,1,2,  2,3,0) — 6 verts so the winding and the
-			 * triangulation match the GBI emit exactly (a 4-vertex strip would flip the
-			 * second triangle's winding). */
 			static const int triOrder[6] = { 0, 1, 2, 2, 3, 0 };
 			int k;
-			extern TGfxTex g_turok_native_tex;
 			float texW = (float) (1 << textureInfo.m_pFormat->m_WidthShift);
 			float texH = (float) (1 << textureInfo.m_pFormat->m_HeightShift);
 
@@ -3077,8 +3012,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 
 			pmat.key.combine = (uint16_t) current_combine_mode;
 			pmat.key.render  = (uint16_t) current_render_mode;
-			/* CParticleSystem__Draw clears LIGHTING|CULL_BACK|TEXTURE_GEN; the texture is bound
-			 * with G_TX_WRAP|G_TX_MIRROR on both axes (multU/multV already fold the mirror). */
+			/* the texture repeats mirrored on both axes */
 			pmat.key.flags   = TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T;
 			if (g_cfg_fx_heat && pThis->m_pEffect)	/* graphics effects: a heat-source particle (turok_fx.h seam 6) */
 				pmat.key.flags |= turok_fx_heat_particle((uint32_t) pThis->m_pEffect->m_dwFlags, (int) pThis->m_pEffect->m_nTextureSet,
@@ -3109,47 +3043,17 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			pmat.tex_q_s     = (float) multU / 65536.0f;
 			pmat.tex_q_t     = (float) multV / 65536.0f;
 
-			/* T4: the billboard owns its draw state. The state that reaches this stage is the
-			 * prologue in CParticleSystem__Draw (particle.c:1966: the geometry clear; its
-			 * cycle-type walk feed was removed in T6 — the REFERENCE op there was G_CYC_1CYCLE,
-			 * which cy2 below encodes) plus this particle's own CGeometry__SetRenderMode decision
-			 * above; nothing between them feeds render/geometry state (CTextureLoader__LoadTexture
-			 * feeds none), so each field is derived from those ops. */
 			{
 				TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-				/* fog rgb + fmul/foff, aspect (ao/asc/arat/afb) and dsp: frame-owned — tengine's
-				 * fog block (tengine.c:1521-1527) and its two G_ZS_PRIM feeds are the only
-				 * writers of those on the walk side and every one has a frame mirror. */
-				/* df/du/dc/zm: INHERITED, decoded from the funnel mirror. The decision above
-				 * routes through CGeometry__SetRenderMode (particle.c:2787-2835), which
-				 * TRANSLATES the requested pair before emitting, so the request word is not the
-				 * walk word; the mirror holds the exact resolved word of the last emit, which is
-				 * still this particle's. */
+				/* the render mode chosen above, the fog bit as inherited, one cycle */
 				tgfx_drawstate_apply_rendermode(&ds, tgfx_drawstate_last_rendermode());
-				/* gf: INHERITED on purpose — the prologue's geometry clear drops only
-				 * LIGHTING|CULL_BACK|TEXTURE_GEN and deliberately leaves G_FOG as the reference
-				 * inherited (particle.c:1961-1967), so the funnel mirror IS this site's answer. */
 				ds.gf = tgfx_drawstate_last_geomfog();
-				/* cy2: the prologue feeds G_CYC_1CYCLE (particle.c:1966) → 1-cycle, cy2 = 0. The
-				 * frame base cannot supply it: tengine leaves it at 2CYCLE
-				 * (tengine.c:1081/1151), and the sky's own 1CYCLE feed is unmirrored. */
 				ds.cy2 = 0;
-				/* dt: the walk's depth-test expression at this site's own cycle —
-				 * (zbuf || zs_prim) && cycle∈{0,1}; the trailing && 1 IS that cycle guard, true
-				 * because the prologue feeds 1CYCLE. G_ZBUFFER is INHERITED (the prologue's
-				 * clear does not touch it) so it comes from the geometry funnel mirror; dsp is
-				 * the frame mirror's. */
-				ds.dt = ((tgfx_drawstate_last_zbuf() || ds.dsp) && 1) ? 1 : 0;
+				ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
 
-				pidx = tgfx_native_stage_dyn_state(pv, 6, &pmat, TGFX_PRIM_TRIS, &ds);
+				tgfx_native_stage_dyn_state(pv, 6, &pmat, TGFX_PRIM_TRIS, &ds);
 			}
-		}
-		if (pidx != 0)
-		{
-		}
-		else
-		{
 		}
 	}
 

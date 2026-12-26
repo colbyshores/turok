@@ -16,13 +16,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <PR/ultratypes.h>
-#include "audio.h"
+#include "turok_audio.h"
 #include "turok_audiojob.h"   /* exp/synth-core1: BUILD/MIX split */
 #include "turok_voice.h"
 #include "voice_3ds.h"          /* the hardware backend's statistics window */      /* AUDIO-HW: hardware voices; the report reads their window */
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_config.h"
 #include "turok_audiodiag.h"
 #include "turok_host.h"
@@ -77,7 +78,7 @@ s32 audioInit(void)
      * dspfirm present (real 3DS, or Mandarine + LLE DSP) `audio_3ds 1` gives working audio. */
     if (!g_cfg_audio_3ds) return 0;
     if (ndspInit() != 0) {                      /* no dspfirm.cdc -> run silent, still boot */
-        turokLogf("[AUD] ndspInit FAILED -> silent");
+        turokLog("[AUD] ndspInit FAILED -> silent");
         return 0;
     }
 
@@ -96,7 +97,7 @@ s32 audioInit(void)
         sWaveBufs[i].status     = NDSP_WBUF_DONE;
     }
     sReady = 1;
-    turokLogf("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
+    turokLog("[AUD] ndspInit OK, sReady=1, rate=%d", (int)OUTPUT_RATE_HZ);
     return 0;
 }
 
@@ -183,7 +184,7 @@ void audioFlushReport(void)
 {
     int k;
     for (k = 0; k < 4; k++)
-        if (sRepReady[k]) { __sync_synchronize(); turokLogf("%s", sRep[k]); sRepReady[k] = 0; }
+        if (sRepReady[k]) { __sync_synchronize(); turokLog("%s", sRep[k]); sRepReady[k] = 0; }
     turokVoiceReport();                         /* voice-pack misses the audio thread recorded */
 }
 
@@ -217,7 +218,7 @@ static int ringHasFree(void)
  * The main loop bumps g_turok_hb once per present (os_shim.c) and sets g_turok_phase at each per-frame
  * stage. If the heartbeat stops advancing for ~3s the main thread is hung; log the last phase (gfx_run /
  * present / game) + frame so the next freeze's boot.log NAMES the stuck subsystem. Gated on `debug 1` (via
- * plat3dsBootLog) so a clean play build is silent; logs ONCE per stall.
+ * turokLog) so a clean play build is silent; logs ONCE per stall.
  * The HOME menu and sleep block the main thread inside aptMainLoop (gfx_3ds handle_events, phase
  * "gpu_done") while this thread keeps polling, so the heartbeat stops for as long as the player is away.
  * The APT hooks run on the main thread; the watchdog stays quiet while away and restarts its window
@@ -250,7 +251,7 @@ static void audioWatchdogTick(void)
     if (lastChangeTick == 0) { lastChangeTick = now; return; }
     /* SYSCLOCK_ARM11 ticks ~268MHz; ~3s threshold. Only arm once frames have started (hb advanced). */
     if (!fired && lastHb != 0xFFFFFFFFu && (now - lastChangeTick) > (u64)SYSCLOCK_ARM11 * 3ULL) {
-        turokLogf("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
+        turokLog("WATCHDOG STALL: main thread hung in phase=%s after frame hb=%u (~3s no progress)",
                     g_turok_phase ? g_turok_phase : "?", hb);
         plat3dsBootLogCommit();
         fired = 1;
@@ -375,14 +376,14 @@ void audioThreadStart(void)
     core = plat3dsIsNew() ? 2 : 1;
     if (core == 1) {
         /* The syscore share. At 30 % the software mixer got 46-72 % of its frames out on time in the heaviest scenes,
-         * 50 % removed the underruns, 80 % starves the OS side (docs/perf/AUDIO_30_2026-12.md). */
+         * 50 % removed the underruns, 80 % starves the OS side. */
         const u32 pct = 50;
         Result r = APT_SetAppCpuTimeLimit(pct);
-        turokLogf("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
+        turokLog("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
         /* MiniMax pass 3: when the OS refuses the limit the audio thread would run on the shared system core with NO cap, starving the OS
          * side: fall back to the app core (the same fallback a failed threadCreate uses) instead of scheduling uncapped on core 1. */
         if (R_FAILED(r)) {
-            turokLogf("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
+            turokLog("[audio] APT_SetAppCpuTimeLimit refused: audio thread goes to the app core");
             core = -2;
         }
     }

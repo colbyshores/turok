@@ -34,7 +34,7 @@
 #include "turok_audiodiag.h"
 #include "turok_audiojob.h"
 #include "turok_env.h"
-#include "audio.h"   /* pulls <PR/ultratypes.h> — included AFTER the libc headers: the vendored
+#include "turok_audio.h"   /* pulls <PR/ultratypes.h> — included AFTER the libc headers: the vendored
                       * libultra include dir shadows some glibc headers, so size_t etc. must be
                       * seen first (the documented port include-order rule). */
 

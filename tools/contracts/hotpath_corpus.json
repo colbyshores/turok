@@ -5,8 +5,8 @@
  "rules": "HOT = top 15 of a current profile (per-frame), OR >= 256 runs/frame, OR /* @hotpath */ (CLAUDE.md 9c). scope body = the whole function is hot; scope loops = only its loop spans (once-per-frame drivers). status pending = not on master yet (gate notes when it appears). status conditional = compiled only with an optional component (the self-updater: TUROK_UPDATER); absent from a build without it, not an error.",
  "sources": [
   "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3)",
-  "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
-  "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+  "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+  "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
   "run-data/o3ds_game_profile_2026-12-16 scene signature: replay 10.6 ms, c3dcpu 4.7 ms, end 3.5 ms per frame (Old 3DS, nd 124 draws/frame, nv 6390) -- the render seam is the largest non-game bucket",
   "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branches, merged in feat/graphics-all 2026-12-18)",
   "run-data/graphics_all_2026-12-18/hot_profile/TF20_h_w4008.zones.txt",
@@ -106,7 +106,7 @@
    "symbol": "CViewVolume__IsOverlapping",
    "scope": "body",
    "why": "zone d_vv (gp2a) 15.8 calls/frame; callgrind 279 tests + 2558 plane tests per frame",
-   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -170,7 +170,7 @@
    "symbol": "CInstanceHdr__GetGroundRotation",
    "scope": "body",
    "why": "zone a_gnd (gp2a) 12.5 calls/frame; callgrind: 23-40 double acos calls/frame",
-   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -194,7 +194,7 @@
    "symbol": "CScene__BuildInstanceCollisionList",
    "scope": "loops",
    "why": "zone colllist #10: 0.45 ms, 1 call (one walk over every instance; 2.75 k D1 misses/frame in callgrind)",
-   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -266,7 +266,7 @@
    "symbol": "tgfx_native_stage_state",
    "scope": "body",
    "why": "callgrind: 276 calls/frame, 188 k excl / 490 k incl Ir (28 % of DrawGAME)",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -274,7 +274,7 @@
    "symbol": "turok_native_stage_impl",
    "scope": "body",
    "why": "callgrind: the body of tgfx_native_stage_state (a tail call on ARM), 276 calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -282,7 +282,7 @@
    "symbol": "turok_nmtx_mul",
    "scope": "body",
    "why": "callgrind: 322 calls/frame, 12.1 % of Ir",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -290,7 +290,7 @@
    "symbol": "turok_native_mtx_get_mp",
    "scope": "body",
    "why": "callgrind: 276 calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -298,7 +298,7 @@
    "symbol": "turok_native_publish_lights",
    "scope": "body",
    "why": "callgrind: 287 calls/frame each",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -306,7 +306,7 @@
    "symbol": "turok_native_calculate_normal_dir",
    "scope": "body",
    "why": "callgrind: 287 calls/frame each",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -314,7 +314,7 @@
    "symbol": "turok_native_capture_lights",
    "scope": "body",
    "why": "callgrind: 75 k incl Ir, per staged draw",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -322,7 +322,7 @@
    "symbol": "turok_n64mtx_to_float",
    "scope": "body",
    "why": "callgrind: 229 calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -330,7 +330,7 @@
    "symbol": "CViewVolume__IsOverlappingBounds",
    "scope": "body",
    "why": "callgrind: 279 calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -338,7 +338,7 @@
    "symbol": "CPlane__Inside",
    "scope": "body",
    "why": "callgrind: 2558 calls/frame (inlined on ARM into IsOverlapping*)",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -346,7 +346,7 @@
    "symbol": "CVector3__Subtract",
    "scope": "body",
    "why": "callgrind: 2946 calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -354,7 +354,7 @@
    "symbol": "CCartCache__ResetAge",
    "scope": "body",
    "why": "callgrind: 1432 calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -362,7 +362,7 @@
    "symbol": "CMtxF__ToMtxFast",
    "scope": "body",
    "why": "callgrind: 138 packs/frame, 16 vcvt.s32.f32 each (R8 round trip)",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -370,7 +370,7 @@
    "symbol": "NormalizeRotation",
    "scope": "body",
    "why": "callgrind: 101-153 calls/frame (double add + fmodf)",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -378,7 +378,7 @@
    "symbol": "CQuatern__BlendThreshold",
    "scope": "body",
    "why": "callgrind: in the hot set (double acos)",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -386,7 +386,7 @@
    "symbol": "AI_GetAngle",
    "scope": "body",
    "why": "callgrind: 33 double acos calls/frame",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -394,7 +394,7 @@
    "symbol": "CGameStaticInstance__Draw",
    "scope": "body",
    "why": "callgrind: 446 k incl Ir (25 % of DrawGAME), per static instance",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -402,7 +402,7 @@
    "symbol": "CGeometry__RetainReplay",
    "scope": "body",
    "why": "callgrind: 331 k / 124 k incl Ir, per section",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -410,7 +410,7 @@
    "symbol": "CGeometry__DrawSectionSlow",
    "scope": "body",
    "why": "callgrind: 331 k / 124 k incl Ir, per section",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -418,7 +418,7 @@
    "symbol": "turokRetKey",
    "scope": "body",
    "why": "callgrind: 98 calls/frame (memset + memcmp of a 48 B key)",
-   "source": "docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -562,7 +562,7 @@
    "symbol": "turokAudioManagerBuild",
    "scope": "loops",
    "why": "audio thread, once per audio frame (build_us 730-840)",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -570,7 +570,7 @@
    "symbol": "turokAudioManagerMix",
    "scope": "loops",
    "why": "audio thread, once per audio frame (build_us 730-840)",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -578,7 +578,7 @@
    "symbol": "alAudioFrame",
    "scope": "loops",
    "why": "audio thread: the synth frame, every voice's pull chain",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -586,7 +586,7 @@
    "symbol": "alEnvmixerPull",
    "scope": "body",
    "why": "audio thread: per voice per audio frame (up to 32 voices)",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -594,7 +594,7 @@
    "symbol": "alResamplePull",
    "scope": "body",
    "why": "audio thread: per voice per audio frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -602,7 +602,7 @@
    "symbol": "alAdpcmPull",
    "scope": "body",
    "why": "audio thread: per voice per audio frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -610,7 +610,7 @@
    "symbol": "alAuxBusPull",
    "scope": "body",
    "why": "audio thread: per bus per audio frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -618,7 +618,7 @@
    "symbol": "alMainBusPull",
    "scope": "body",
    "why": "audio thread: per audio frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -626,7 +626,7 @@
    "symbol": "alFxPull",
    "scope": "body",
    "why": "audio thread: the reverb per audio frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -634,7 +634,7 @@
    "symbol": "turokVoiceFrame",
    "scope": "body",
    "why": "audio thread, DSP voice backend (3DS default): per audio frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -642,7 +642,7 @@
    "symbol": "turokAudioMixer",
    "scope": "body",
    "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -650,7 +650,7 @@
    "symbol": "k_adpcm",
    "scope": "body",
    "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -658,7 +658,7 @@
    "symbol": "k_resample",
    "scope": "body",
    "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -666,7 +666,7 @@
    "symbol": "k_envmixer",
    "scope": "body",
    "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -674,7 +674,7 @@
    "symbol": "k_mix",
    "scope": "body",
    "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -682,7 +682,7 @@
    "symbol": "k_interleave",
    "scope": "body",
    "why": "audio thread, software Acmd mixer (fallback when voices.pak is missing): mix 9.2 ms/frame",
-   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + docs/perf/AUDIO_30_2026-12.md",
+   "source": "run-data/hw_validation_2026-12-17/phase2_matrix.tsv (Old 3DS audio thread, core 1: build_us 730-840, mix_us 4.4-4.7 ms per frame DSP backend, 9.2 ms software mixer) + vault:turok-perf--AUDIO_30_2026-12",
    "status": "active"
   },
   {
@@ -690,7 +690,7 @@
    "symbol": "CParticle__Advance",
    "scope": "body",
    "why": "per particle; part+padvp zones 0.10 ms at 4002 (below the top 15) but CParticle__Advance is in the callgrind hot set (section 5)",
-   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {
@@ -698,7 +698,7 @@
    "symbol": "CParticle__Draw",
    "scope": "body",
    "why": "per particle; part+padvp zones 0.10 ms at 4002 (below the top 15) but CParticle__Advance is in the callgrind hot set (section 5)",
-   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); docs/perf/HOTPATH_AUDIT_2026-12.md section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
+   "source": "run-data/o3ds_game_profile_2026-12-16 (Old 3DS, warp 4002, GAMEPROF exclusive zones; hw1 gp1 ALL 2657 frames, hw2 gp2a/gp2b, hw3 gp3); vault:turok-perf--HOTPATH_AUDIT_2026-12 section 2 (host callgrind with the ARM11 16 KB I1/D1 geometry, warp 8491 drawdist 2; modelled 29.8 ms vs device 31.5 ms)",
    "status": "active"
   },
   {

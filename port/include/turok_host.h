@@ -4,6 +4,7 @@
 #define TUROK_HOST_H
 
 #include <stddef.h>
+#include "turok_frame.h"          /* the frame's clock, which the game shares */
 
 #ifdef __cplusplus
 extern "C" {
@@ -13,7 +14,6 @@ extern "C" {
 void turokVideoSwap(void);                       /* once per presented frame: the count, the end of a bounded run */
 
 /* os_shim.c */
-extern volatile const char *g_turok_phase;       /* where the frame is, for the watchdog and the crash report */
 extern volatile unsigned    g_turok_hb;          /* frames presented, for the watchdog */
 extern int g_turok_cap_on_refresh;               /* the window's own swap holds the 30 fps cap */
 int  turok_framecap30(void);                     /* 1 while the player's 30 fps cap is in force */
@@ -29,7 +29,6 @@ void turokGfxInit(int w, int h);
 void turokGfxStartFrame(void);
 void turokGfxRun(void);                          /* replay the frame's staged draws */
 void turokGfxEndFrame(void);                     /* finish and present */
-int  turokGfxRenderFrame(void);                  /* the frames presented so far */
 
 /* tgfx_frame.c */
 extern int g_turok_proj_is_2d;                   /* the projection just fed is a 2-D one */

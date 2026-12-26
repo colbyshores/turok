@@ -27,11 +27,6 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_MAP_BOTTOM]         = "TUROK_MAP_BOTTOM",
     [TENV_MAP_TOUCH]          = "TUROK_MAP_TOUCH",
     [TENV_STATEHASH]          = "TUROK_STATEHASH",
-    [TENV_ANIM_CENSUS]        = "TUROK_ANIM_CENSUS",
-    [TENV_INSTSCAN_CENSUS]    = "TUROK_INSTSCAN_CENSUS",
-    [TENV_COLLSCAN_ORACLE]    = "TUROK_COLLSCAN_ORACLE",
-    [TENV_COLLSCAN_STATS]     = "TUROK_COLLSCAN_STATS",
-    [TENV_COLLSCAN_SELFTEST]  = "TUROK_COLLSCAN_SELFTEST",
     [TENV_DEATHTEST]          = "TUROK_DEATHTEST",
     [TENV_FARVIS_CENSUS]      = "TUROK_FARVIS_CENSUS",
     [TENV_FARVIS_PATH]        = "TUROK_FARVIS_PATH",
@@ -40,6 +35,15 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_FXW_BAKE_FRAME]     = "TUROK_FXW_BAKE_FRAME",
     [TENV_FXW_REGIONS]        = "TUROK_FXW_REGIONS",
     [TENV_FXW_CENSUS]         = "TUROK_FXW_CENSUS",
+    [TENV_WARP]               = "TUROK_WARP",
+    [TENV_HUD]                = "TUROK_HUD",
+    [TENV_MUSIC]              = "TUROK_MUSIC",
+    [TENV_SAVE]               = "TUROK_SAVE",
+    [TENV_QA_YAW]             = "TUROK_QA_YAW",
+    [TENV_QA_PITCH]           = "TUROK_QA_PITCH",
+    [TENV_QA_SUN]             = "TUROK_QA_SUN",
+    [TENV_QA_TINT]            = "TUROK_QA_TINT",
+    [TENV_FXFORCE]            = "TUROK_FXFORCE",
 };
 
 static const char *s_value[TENV_COUNT];

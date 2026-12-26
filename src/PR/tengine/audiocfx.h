@@ -21,11 +21,9 @@
 #define MAX_NUM_AMBIENT_SOUNDS	24
 
 
-#define RANDOMIZE_VOL				(1  << 0)
 #define RANDOMIZE_PITCH				(1  << 1)
 #define RANDOMIZE_POS				(1  << 2)
 #define AMB_RANDOMIZE_FAR			(1  << 3)
-#define AMB_RANDOMIZE_NEAR			(1  << 4)
 #define AMB_SCENE_POSITION			(1  << 5)
 #define SMALLENEMY_PITCH			(1  << 6)
 #define BIGENEMY_PITCH				(1  << 7)

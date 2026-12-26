@@ -4,7 +4,7 @@
 #include "turok_config.h"
 #include "turok_hdtex.h"
 #include "turok_host.h"
-#include "turok_dev.h"         /* the boot log, compiled out of a release */
+#include "turok_log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,10 +148,10 @@ void turokModelsInit(void)
 #else
     {   pthread_t t; if (pthread_create(&t, NULL, worker, NULL)) goto bad; pthread_detach(t); }
 #endif
-    turokLogf("[models] %s: %u looks, %u KB", path, (unsigned) s_hdr.nlooks, (unsigned) (s_hdr.file_size >> 10));
+    turokLog("[models] %s: %u looks, %u KB", path, (unsigned) s_hdr.nlooks, (unsigned) (s_hdr.file_size >> 10));
     return;
 bad:
-    turokLogf("[models] %s is not usable - original models", path);
+    turokLog("[models] %s is not usable - original models", path);
     fclose(s_fp);
     s_fp = NULL;
     free(s_ent);

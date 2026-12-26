@@ -195,12 +195,12 @@ void tgfx_native_end_frame(void)
         static uint32_t said, said_frame;
         if (s_stage_refused != said && (said == 0 || s_frame_no - said_frame >= 64)) {
             said = s_stage_refused; said_frame = s_frame_no;
-            turokLogf("[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
-                      s_frame_no, (unsigned) said, s_native_cap, s_lightcap);
+            turokLog("[tgfx] frame %u: %u stages refused so far (draws cap %d, light cap %d)",
+                     s_frame_no, (unsigned) said, s_native_cap, s_lightcap);
         }
     }
 #if !defined(PLATFORM_3DS)
-    {   /* TUROK_STAGEHASH: one line per replayed frame (docs/PERF_O3DS_60FPS_PLAN.md item 36). */
+    {   /* TUROK_STAGEHASH: one line per replayed frame (tools/stagehash_ab.sh). */
         static int s_sh = -1;
         if (s_sh < 0) s_sh = turokEnv(TENV_STAGEHASH) ? 1 : 0;
         if (s_sh)

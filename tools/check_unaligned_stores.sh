@@ -21,8 +21,8 @@
 # Loads the compiler merges into another line's code (CSE) are attributed to that line, not the site, so
 # a second pass scans the WHOLE body of every section that holds a call site: each multi-word / dual /
 # VFP / NEON access outside the call-site lines whose base is not provably sp-, pc- or global-derived
-# (straight-line tracking, reset at every branch target) is listed. Those accesses were triaged by hand
-# (docs/merge-evidence/perf-o3ds-60fps.md, "check_unaligned_stores full-body triage"); TRIAGED records,
+# (straight-line tracking, reset at every branch target) is listed. Those accesses were triaged by hand;
+# TRIAGED records,
 # per section, how many there are and a fingerprint of their (load/store, file, source text). Any change
 # fails the gate until the new list is triaged and TRIAGED updated (LIST=1 prints every access).
 # Triage of the current list (devkitARM GCC 15.2.0 -O2), none derived from a byte-parsed source:
@@ -73,7 +73,7 @@ src/PR/tengine/wradcol.c CWallRadiusCollision2__Recurse
 TRIAGED="
 CGeometry__Morph 0 da39a3ee5e
 CGeometry__MorphInc 0 da39a3ee5e
-DoDrawMap.part.0.isra.0 15 a0060ef076
+DoDrawMap.part.0.isra.0 14 6ff232ecc7
 DoRevealMap 1 9e329ac751
 MapBtmRegion 10 f06fbbb12f
 CGameObjectInstance__CalculateOrientationMatrix 33 da0dbfe58f

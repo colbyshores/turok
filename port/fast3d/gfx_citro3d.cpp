@@ -39,6 +39,7 @@
 #include "turok_host.h"
 #include "tgfx_c3d.h"          // the native backend, which decides each queued draw's state
 #include "turok_dev.h"         // boot.log channel (developer builds) and the TUROK_DEV switch
+#include "turok_log.h"
 #include "c3d_gdx.h"         // the vendored citro3d's submission diet: mode word and counters (lib/citro3d/gdx)
 #include "c3d_ctx.h"         // citro3d's context as the native encoder sees it (plan item 37)
 #include "tgfx_depth3ds.h"    // the depth convention: map, compares, clears, bands
@@ -557,12 +558,12 @@ static bool copyTexReady(void) {
     C3D_TexInitParams p = { (u16)(256 * sAa), 512, 0, GPU_RGBA8, GPU_TEX_PROJECTION, true };
     if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) {
         p.onVram = false;   // VRAM is short: the linear heap samples slower but works
-        if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) { sCopyState = -1; plat3dsBootLog("[fxheat] scene copy: texture allocation FAILED, heat warp off"); return false; }
+        if (!C3D_TexInitWithParams(&sCopyTex, NULL, p)) { sCopyState = -1; turokLog("[fxheat] scene copy: texture allocation FAILED, heat warp off"); return false; }
     }
     C3D_TexSetFilter(&sCopyTex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&sCopyTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sCopyState = 1;
-    turokLogf("[fxheat] scene copy texture %dx512 RGBA8 in %s", 256 * sAa, p.onVram ? "VRAM" : "linear");
+    turokLog("[fxheat] scene copy texture %dx512 RGBA8 in %s", 256 * sAa, p.onVram ? "VRAM" : "linear");
     return true;
 }
 
@@ -634,7 +635,7 @@ static bool mirrorReady(void) {
         sMirTarget = C3D_RenderTargetCreateFromTex(&sMirTex, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH24_STENCIL8);
         if (sMirTarget) sMirState = 1; else C3D_TexDelete(&sMirTex);
     }
-    if (sMirState < 0) { plat3dsBootLog("[fxwater] mirror image: VRAM allocation FAILED, the water shows the sky alone"); return false; }
+    if (sMirState < 0) { turokLog("[fxwater] mirror image: VRAM allocation FAILED, the water shows the sky alone"); return false; }
     C3D_TexSetFilter(&sMirTex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&sMirTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     return true;
@@ -722,7 +723,7 @@ static bool silReady(int i) {
         sSilTarget[i] = C3D_RenderTargetCreateFromTex(&sSilTex[i], GPU_TEXFACE_2D, 0, -1);
         if (sSilTarget[i]) sSilState[i] = 1; else C3D_TexDelete(&sSilTex[i]);
     }
-    if (sSilState[i] < 0) { plat3dsBootLog("[fxshadow] outline: VRAM allocation FAILED, no shaped shadow"); return false; }
+    if (sSilState[i] < 0) { turokLog("[fxshadow] outline: VRAM allocation FAILED, no shaped shadow"); return false; }
     C3D_TexSetFilter(&sSilTex[i], GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&sSilTex[i], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     return true;
@@ -780,7 +781,7 @@ static bool raysReady(void) {
         sRayTarget[i] = C3D_RenderTargetCreateFromTex(&sRayTex[i], GPU_TEXFACE_2D, 0, -1);
         if (!sRayTarget[i]) sRayState = -1;
     }
-    if (sRayState < 0) plat3dsBootLog("[fxrays] image: VRAM allocation FAILED, no light shafts");
+    if (sRayState < 0) turokLog("[fxrays] image: VRAM allocation FAILED, no light shafts");
     return sRayState > 0;
 }
 
@@ -1151,8 +1152,8 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
 #if TUROK_DEVLOG
     if ((sFrameCounter % 120) == 0 && sDbgRepLastF != sFrameCounter) {
         sDbgRepLastF = sFrameCounter;
-        turokLogf("[c3d] replay f=%d submit=%u verts=%u of cmds=%d", sFrameCounter, sDbgRepSubmit,
-                  sDbgRepVerts, sCmdCount);
+        turokLog("[c3d] replay f=%d submit=%u verts=%u of cmds=%d", sFrameCounter, sDbgRepSubmit,
+                 sDbgRepVerts, sCmdCount);
         sDbgRepSubmit = 0; sDbgRepVerts = 0;
     }
 #endif
@@ -1217,13 +1218,13 @@ static void setupPipeline(void) {
 }
 
 static void gfx_citro3d_init(void) {
-    plat3dsBootLog("[tgfx3ds] c3d_init: enter");
+    turokLog("[tgfx3ds] c3d_init: enter");
     sShaderDVLB = DVLB_ParseFile((u32 *)gfx_citro3d_shbin, gfx_citro3d_shbin_size);
-    plat3dsBootLog("[tgfx3ds] c3d_init: DVLB ok");
+    turokLog("[tgfx3ds] c3d_init: DVLB ok");
     shaderProgramInit(&sShaderProg);
-    plat3dsBootLog("[tgfx3ds] c3d_init: programInit ok");
+    turokLog("[tgfx3ds] c3d_init: programInit ok");
     shaderProgramSetVsh(&sShaderProg, &sShaderDVLB->DVLE[0]);
-    plat3dsBootLog("[tgfx3ds] c3d_init: SetVsh ok");
+    turokLog("[tgfx3ds] c3d_init: SetVsh ok");
     sUniTransform = shaderInstanceGetUniformLocation(sShaderProg.vertexShader, "transform");
 
     // Memory log (turok.cfg `memlog 1`, needs `debug 1`) — lightweight production diagnostic for the
@@ -1236,11 +1237,11 @@ static void gfx_citro3d_init(void) {
     /* The boot-time heap split, printed once the log channel exists (__system_allocateHeaps runs
      * before it does). This is what localised the 3DS boot hang: `linBase=0x00000000` meant the
      * linear heap had never been mapped and linearAlloc was handing back addresses inside .text. */
-    turokLogf("[heap] avail=%u usable=%u linWant=%u lin=%u tries=%u linBase=0x%08X main=0x%08X+%u appBase=0x%08X",
-              (unsigned)g_heapAvail, (unsigned)g_heapUsable, (unsigned)g_heapLinWant, (unsigned)g_heapLin,
-              (unsigned)g_heapLinTries, (unsigned)g_heapLinBase, (unsigned)g_heapMain,
-              (unsigned)g_heapMainSize, (unsigned)g_heapAppBase);
-    plat3dsBootLog("[tgfx3ds] c3d_init: VBO alloc");
+    turokLog("[heap] avail=%u usable=%u linWant=%u lin=%u tries=%u linBase=0x%08X main=0x%08X+%u appBase=0x%08X",
+             (unsigned)g_heapAvail, (unsigned)g_heapUsable, (unsigned)g_heapLinWant, (unsigned)g_heapLin,
+             (unsigned)g_heapLinTries, (unsigned)g_heapLinBase, (unsigned)g_heapMain,
+             (unsigned)g_heapMainSize, (unsigned)g_heapAppBase);
+    turokLog("[tgfx3ds] c3d_init: VBO alloc");
     sLinBase = (uintptr_t)__ctru_linear_heap;
     sVboRaw = linearAlloc(VBO_BYTES + VF_STRIDE_LCM);
     sVbo = NULL; sVboFirst = sVboFirstMesh = sVboFirstDyn = 0;
@@ -1392,8 +1393,8 @@ static void gfx_citro3d_start_frame(void) {
              * when exhausted. If vramFreeKB declines toward 0 over the session, that's the freeze. */
             uint32_t vramFreeKB = (uint32_t)(vramSpaceFree() >> 10);
             if (vramFreeKB < sVramFreeMinKB) sVramFreeMinKB = vramFreeKB;
-            turokLogf("MEM frame=%d mips=%d linFreeKB=%u linMinKB=%u vramFreeKB=%u vramMinKB=%u appFreeKB=%u appUsedKB=%u sysFreeKB=%u texOOM=%u",
-                      sFrameCounter, 1, fkb, sMemFreeMinKB, vramFreeKB, sVramFreeMinKB, appFreeKB, appUsedKB, sysFreeKB, 0u);
+            turokLog("MEM frame=%d mips=%d linFreeKB=%u linMinKB=%u vramFreeKB=%u vramMinKB=%u appFreeKB=%u appUsedKB=%u sysFreeKB=%u texOOM=%u",
+                     sFrameCounter, 1, fkb, sMemFreeMinKB, vramFreeKB, sVramFreeMinKB, appFreeKB, appUsedKB, sysFreeKB, 0u);
         }
     }
     if (sMemLog && (sFrameCounter % 60) == 0) {   // heap walk only on memlog (not plain debug): keeps harness data clean
@@ -1594,8 +1595,8 @@ static void gfx_citro3d_end_frame(void) {
     if (g_cfg_debug && (sCopyTaken | sCopySkipped)) {
         static int sCopyFrames;
         if (++sCopyFrames >= 120) {
-            turokLogf("[fxheat] gpu: frames=%d copies taken=%u skipped=%u gxroom=%d",
-                      sCopyFrames, sCopyTaken, sCopySkipped, c3d_ctx_gx_room());
+            turokLog("[fxheat] gpu: frames=%d copies taken=%u skipped=%u gxroom=%d",
+                     sCopyFrames, sCopyTaken, sCopySkipped, c3d_ctx_gx_room());
             sCopyFrames = 0; sCopyTaken = sCopySkipped = 0;
         }
     }
@@ -1686,9 +1687,8 @@ extern "C" void gfx_citro3d_native_depth_clear(void) { gfx_citro3d_clear_framebu
 
 /* ★ P5 STEP 5 (iter 308) — the S4 frame-COLOUR half reaches the C3D transport through THIS hook.
  *
- * What it is NOT: a banded clear. The finding that named this gap
- * (`docs/gbi-free/findings/p5-the-c3d-depth-reset-has-its-executor-and-the-band-clear-cannot-be-a-
- * scissored-clear.md`) MEASURED that `C3D_FrameBufClear` compiles to a `GX_MemoryFill` over the
+ * What it is NOT: a banded clear. It was
+ * MEASURED that `C3D_FrameBufClear` compiles to a `GX_MemoryFill` over the
  * framebuffer's backing memory (`framebuffer.o`, `C3D_FrameBufClear`), so it ignores
  * `C3D_SetScissor` entirely — a per-band colour clear is a memory fill with hand-computed
  * 8×8-Morton tile-row extents, which is a transport that does not exist yet.

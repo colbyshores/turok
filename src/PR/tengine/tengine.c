@@ -26,6 +26,8 @@
 #include "bossflgs.h"
 #include "persist.h"
 #include "turok_hwinstr.h"
+#include "qa_dev.h"
+#include "turok_perf.h"
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
 #endif
@@ -44,7 +46,6 @@ extern char	text_pakdamaged[] ;
 // Text
 //--------------------------------------------------------------------------------------------------
 // ---------------------- English text ---------------------------
-static char	text_killerfish[] = {"killer fish"};
 static char	text_beetle[] = {"giant beetle"};
 static char	text_dragonfly[] = {"giant dragonfly"};
 static char	text_campaignerssoldier[] = {"campaigners soldier"};
@@ -56,13 +57,11 @@ static char	text_cyborgraptor[] = {"raptor mech"};
 static char	text_leaper[] = {"leaper"};
 static char	text_hulk[] = {"purlin"};
 static char	text_alieninfantry[] = {"alien infantry"};
-static char	text_moschops[] = {"moschops"};
 static char	text_ancientwarrior[] = {"ancient warrior"};
 static char	text_highpriest[] = {"high priest"};
 static char	text_cyborg[] = {"cyborg"};
 static char	text_demon[] = {"demon"};
 static char	text_demonlord[] = {"demon lord"};
-static char	text_pteranodon[] = {"pteranodon"};
 static char	text_sludgebeast[] = {"sludge beast"};
 static char	text_killerplant[] = {"killer plant"};
 static char	text_robot[] = {"attack robot"};
@@ -75,28 +74,13 @@ static char	text_areyousure[] = {"are you sure"} ;
 
 
 
-// thread overview
-/////////////////////////////////////////////////////////////////////////////
-//		rmon thread. Used for debugging.
-//			Its main purpose is to send printf's back to host machine.
-//		scheduler thread. The highest priority thread of the game. Its
-//			function is to see that audio and graphics tasks get built
-//			and executed in a timely fashion.
-//		audio thread. The second highest thread. Creates the audio task
-//			lists to be executed by the audio microcode to synthesize
-//			the audio. Audio should run at a higher priority than
-//			graphics, since if a frame of audio gets dropped, it will
-//			cause a serious click, but a frame of graphics can always
-//			redraw the last frame.
-//		game thread. Loops waiting for messages from the scheduler.
-//			Upon receiving retrace messages, will branch to the graphics
-//			routine and the controller read routine.
-//		idle thread. Starts out as the init thread, but becomes the idle
-//			thread.
-//		fault thread.  prints debug information on the screen after
-//			a CPU exception.  If the rmon thread is started after the
-//			fault thread, it will steal the exception interrupt thereby
-//			preventing the fault thread from doing anything.
+// the threads of the N64 game
+//		scheduler: sees that audio and graphics tasks are built and run in time.
+//		audio: builds the audio lists. Above graphics, since a dropped audio frame clicks and a dropped
+//			picture only repeats the last one.
+//		game: waits for the scheduler's messages; on a retrace it draws and reads the controllers.
+//		idle, fault, rmon: start-up, crash screen, printf to the host.
+// The port runs the game's loop on its main thread and the sound on one of its own (port/src/os_shim.c).
 /////////////////////////////////////////////////////////////////////////////
 
 
@@ -234,7 +218,6 @@ DWORD			n_waiting;
 DWORD			c_finished;
 DWORD			n_pending;
 CFrameData	*p_waiting_frames[3];
-BOOL			allow_task_sends = TRUE;
 void			*p_current_fb;
 void			*p_pending_fb;
 
@@ -250,11 +233,8 @@ float			frame_increment = 1.0;
 /* the frame_increment used on the LAST logic tick (the amount every animation's m_cFrame advanced),
  * captured at the tick gate. Render interpolation of skeletal anims derives prev = m_cFrame - this. */
 float			g_turok_anim_step = 1.0f;
-/* PORT: a 30Hz-paced clock for WORLD TEXTURE animations (torch flames, water, etc.). m_PlaybackSpeed
- * in the asset is calibrated against the N64's fixed 30fps; game_frame_number advances every PRESENTED
- * frame, so at the port's uncapped/60fps render rate the texture frame jumped in large irregular steps
- * and aliased into a frozen-looking shimmer. This counter advances only on logic ticks (see the tick
- * gate in UpdateGAME), so geometry.c drives texture animation at the authored 30Hz regardless of FPS. */
+/* The clock of the animated textures (flames, water): logic ticks, because their speeds are made for 30 per
+ * second. */
 int			g_turok_tex_anim_frame = 0;
 /* PORT: set in CCamera__FadeToCinema for a FALL/WATER death; spans the death+resurrect respawns so both
  * route to CurrentCheckpoint (the resurrect's CinemaFlags is RESURRECT, not FALL_DEATH). Cleared at the
@@ -584,7 +564,7 @@ void CEngineApp__Idle(CEngineApp *pThis, void *pArg)
 
 void CEngineApp__SetupSegments(CEngineApp *pThis)
 {
-	(void) pThis;	/* the entry point stays: it is where the frame's DL pointer is anchored */
+	(void) pThis;
 }
 
 void CEngineApp__GetFogColor(CEngineApp *pThis, BYTE *pR, BYTE *pG, BYTE *pB)
@@ -595,83 +575,16 @@ void CEngineApp__GetFogColor(CEngineApp *pThis, BYTE *pR, BYTE *pG, BYTE *pB)
 	*pB = pThis->m_FogColor[2] & 0xf8;
 }
 
-/* ★ P5 classification of this function's emits: they ARE the frame clear, not a mirror of one.
- * `CEngineApp__ClearBuffers` records the clear INTENT into the native HAL a few lines down
- * (`tgfx_set_frame_clear`, gated on S4) and the RDP fill rects below are the Fast3D execution of it.
- *
- * ★ P5 STEP 1 (iter 301) — the executor now HAS a call site, so those fills are GATED:
- * `tgfx_frame_clear_apply()` is called from the Fast3D frame-open block
- * (port/fast3d/gfx_pc.cpp, right after that backend's own colour+depth clear and before the frame's
- * first draw), and `tgfx_frame_owned()` defaults to `TUROK_GBI_DL == 0`
- * (port/src/tgfx_common.c:555) — compiling these rects out and taking ownership of the clear are ONE
- * act, so the two cannot drift apart.
- *
- * ★ P5 STEP 9 (iter 319) — the clear's STREAM STATE is gated too. Iter 301 left the
- * `gDPSetColorImage` redirects and the `gDPSetFillColor` loads OUTSIDE the gate on the theory that
- * the interpreter reads them; the iter-318 emitter census (finding
- * p5-the-dead-state-words-have-two-emitter-classes.md) proved no reader survives the rasteriser gate —
- * `gfx_dp_set_color_image` / `gfx_dp_set_fill_color` are the only consumers and their bodies are
- * compiled out under `TUROK_GBI_RASTER == 0`, so the walker's `gfx_dead_state_word()` alarm names
- * exactly these eight sites. With the rects gone and `tgfx_frame_clear_apply()` owning the clear
- * (colour AND depth, from the S4 intent recorded below) there is nothing left to redirect FOR.
- * `gDPPipeSync`/`gDPSetCycleType` stay: neither is RDP raster state and both are walker no-ops.
- * `CEngineApp__ClearZBuffer`'s fill is a DIFFERENT seam — the mid-frame z reset the first-person
- * weapon depends on. It is gated too, but by its own transport (a staged clear op replayed at its
- * marker; see the comment over that function) rather than by the frame owner. */
-/* Todo 9: frame-setup state emits. The native path now updates the frame-owned explicit state
- * directly (tgfx_drawstate_frame_*), so cycle/fog-position/fog-colour/depth-source emits are
- * gated out here; geometry still feeds the native funnel mirrors (G_FOG/G_ZBUFFER), and
- * PipeSync/FullSync and the dither/filter/blend/prim-depth words have no native reader. Fill
- * rectangles stay (their transports are gated separately, per-function). */
-#define TUROK_PIPE_SYNC(p)        ((void)0)
-#define TUROK_CYCLE(p, c)         ((void)0)
-#define TUROK_FOG_POS(p, a, b)    ((void)0)
-#define TUROK_FOG_COLOR(p, r,g,b,a) ((void)0)
-#define TUROK_GEOM_SET(p, m)      turok_native_walk_geometry_mode(0u, (uint32_t)(m))
-#define TUROK_DEPTH_SRC(p, v)     ((void)0)
-#define TUROK_TEXFILTER(p, v)     ((void)0)
-#define TUROK_CDITHER(p, v)       ((void)0)
-#define TUROK_ADITHER(p, v)       ((void)0)
-#define TUROK_BLEND_COLOR(p, r,g,b,a) ((void)0)
-#define TUROK_PRIM_DEPTH(p, z, dz)  ((void)0)
-
-#define turokFrameClearFill(p, x0, y0, x1, y1)	((void) 0)
-#define turokClearColorImage(p, fmt, siz, w, addr)	((void) 0)
-#define turokClearFillColor(p, c)					((void) 0)
-
 void CEngineApp__ClearBuffers(CEngineApp *pThis)
 {
 	BYTE		r, g, b;
 	CCamera	*pCamera = &pThis->m_Camera ;
 
-	// must clear buffers in G_RM_OPA_SURF render mode
 	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
-
-	// Reset Z buffer
-	//////////////////////////////////////////////////////////////////////////
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b,
-			SCREEN_WD, RDP_ADDRESS(zbuffer));
-
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-	TUROK_CYCLE(pThis->m_pDLP, G_CYC_FILL);
-
-	turokClearFillColor(pThis->m_pDLP,
-			GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-
-	turokFrameClearFill(pThis->m_pDLP, 0, 0, SCREEN_WD-1, SCREEN_HT-1);
-
-	// Reset color frame buffer
-	//////////////////////////////////////////////////////////////////////////
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WD,
-		   			  RDP_ADDRESS(CEngineApp__GetFrameData(pThis)->m_pFrameBuffer));
 
 	CEngineApp__GetFogColor(pThis, &r, &g, &b);
 
-	/* Mirror the frame-clear intent into the native HAL (colour + depth + the visible band).
-	 * Recorded, not executed: this runs in the build phase, and tgfx_frame_clear_apply() is the
-	 * executor. */
+	/* Colour, depth and the visible band. Recorded here, done by the renderer when it opens the frame. */
 	{
 		TGfxFrameClear	fc;
 		int				lbTop = 0, lbBot = TGFX_SCREEN_HT;
@@ -688,103 +601,20 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 		tgfx_set_frame_clear(&fc);
 	}
 
-	if (CCamera__InLetterBoxMode(pCamera))
-	{
-		// Fill borders with black
-		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(0,0,0,0) << 16 | GPACK_RGBA5551(0,0,0,0)) ;
-
-		turokFrameClearFill(pThis->m_pDLP, 0, 0,
-													 SCREEN_WD - 1, pCamera->m_LetterBoxTop - 1) ;
-
-		turokFrameClearFill(pThis->m_pDLP, 0, pCamera->m_LetterBoxBottom,
-													 SCREEN_WD - 1, SCREEN_HT - 1) ;
-
-		// Fill rest of screen with fog color
-		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(r,g,b,1) << 16 |
-				GPACK_RGBA5551(r,g,b,1));
-
-		turokFrameClearFill(pThis->m_pDLP, 0, pCamera->m_LetterBoxTop,
-													 SCREEN_WD-1, pCamera->m_LetterBoxBottom-1) ;
-
-	}
-	else
-	{
-		// Fill screen with fog color
-		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(r,g,b,1) << 16 |
-				GPACK_RGBA5551(r,g,b,1));
-
-		turokFrameClearFill(pThis->m_pDLP, 0, 0, SCREEN_WD-1, SCREEN_HT-1);
-	}
-
 	if ((CTurokMovement.InSun) && (!CCamera__InCinemaMode(&GetApp()->m_Camera)))
 		COnScreen__DrawSun(&pThis->m_pDLP);
 
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-
-	// Return to 1 cycle mode
-	//////////////////////////////////////////////////////////////////////////
-
-   TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
-   tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
+	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
 
-/* ★ P5 classification: the same shape as ClearBuffers — the mid-frame z reset recorded into the
- * HAL now HAS an executor, so its fill is gated.
- *
- * ★ P5 STEP 2 (iter 302) — the reset rides the marker/replay transport as a staged OP:
- * `tgfx_native_stage_depth_clear()` pushes it into the staging list at THIS point of the DL build and
- * the caller emits the `TGFX_NATIVE_TAG` marker right there, so the interpreter replays it after the
- * world's native draws (already submitted) and before the weapon's (staged below, by
- * `CScene__DrawSelf` -> `CGameObjectInstance__Draw`). That is the position the fill rect occupied, and
- * it is why the executor must NOT be a plain call from here: this whole function runs in the BUILD
- * phase, before `gfx_run` has opened the frame (vault
- * 30-architecture/patterns/the-command-stream-is-the-ordering-authority.md).
- * The two `gDPSetColorImage` calls stay: they are the colour-image redirect Fast3D honours through
- * `rdp.color_image_address`, i.e. stream state the frame ends in, not the clear itself. */
+/* Clears the depth in the middle of the frame, between the world's draws and the weapon's, so that the weapon in
+ * his hand is never behind the world. */
 void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 {
-	/* The mid-frame z reset the first-person weapon depends on: staged here, replayed in stream order.
-	 * It clears the whole depth buffer, whatever the rect. */
-	{
-		uint32_t idx = tgfx_native_stage_depth_clear();
-
-		if (idx != 0)
-		{
-			(void) idx;
-		}
-
-	}
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
+	tgfx_native_stage_depth_clear();
 
 	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
-
-	// Reset Z buffer
-	//////////////////////////////////////////////////////////////////////////
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b,
-			SCREEN_WD, RDP_ADDRESS(zbuffer));
-
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-	TUROK_CYCLE(pThis->m_pDLP, G_CYC_FILL);
-
-	turokClearFillColor(pThis->m_pDLP,
-			GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-
-	/* P5: the reset's EXECUTION is the staged op + marker above when the native path owns the frame;
-	 * this fill is Fast3D's execution of the same reset. The `gDPSetFillColor` load is gated with it
-	 * (both are read only by `gfx_dp_*`, compiled out at `TUROK_GBI_RASTER == 0`). */
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WD,
-		   			  RDP_ADDRESS(CEngineApp__GetFrameData(pThis)->m_pFrameBuffer));
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-
-	// Return to 1 cycle mode
-	//////////////////////////////////////////////////////////////////////////
-
-   TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
-   tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
-
-//*/
+	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
 
 void CEngineApp__BuildDispList(CEngineApp *pThis)
@@ -824,24 +654,16 @@ void CEngineApp__BuildDispList(CEngineApp *pThis)
 			break ;
 	}
 
-	/* SIMGATE: the pause, options and training menus read the controller, which is processed on logic
-	 * ticks only; on a render-only frame its single-press edges are the tick's and would fire again. */
+	/* The menus read the controller, whose presses last a whole tick: on a render-only frame they would fire
+	 * again. */
 	if (g_turok_logic_tick)
 	if ((pThis->m_Mode == MODE_GAME) && (!CCamera__InCinemaMode(&pThis->m_Camera)))
 		CEngineApp__UpdatePause(pThis);
 
-	// Erase top and bottom line of letterbox to fix nasty aliasing pixel bits
 	if (CCamera__InLetterBoxMode(pCamera))
 	{
-		/* ★ P5 classification: 5 emits, not deletable — a 2px 2D correction fill that no native
-		 * seam stages (it is not the S13 tint: XLU_SURF + G_CC_PRIMITIVE black, two 1px rows, drawn
-		 * AFTER the HUD so it sits on top of it). The interpreter is its transport today. */
-		TUROK_PIPE_SYNC(pThis->m_pDLP);
-		TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
 		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
 		CGeometry__SetCombineMode(&pThis->m_pDLP, G_CC_PRIMITIVE__G_CC_PRIMITIVE);
-
-
 	}
 }
 
@@ -1116,43 +938,21 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	// must be after CCamera__Update()
 	CCamera__DisplayListSetup(&pThis->m_Camera, &pThis->m_pDLP);
 
-	/* ★ P5 classification of the rest of this function: NOT deletable, and not because the native
-	 * path mirrors them — because the INTERPRETER still reads them. There are two readers:
-	 *   - `gDPSetTextureFilter(G_TF_BILERP)` writes `rdp.other_mode_h` TEXTFILT, which the
-	 *     interpreter resolves per draw (`gfx_pc.cpp:2174`, `:2283`, `:2306`) for every section it
-	 *     still draws in this same frame, and the marker block snapshots it into the native
-	 *     material (`cmd->filt0/filt1`). It also inverts the HUD's own G_TF_POINT convention
-	 *     (gfx_pc.cpp:3041).
-	 *   - the three fog emits below (G_FOG geometry mode, fog position, fog colour) are the SOURCE
-	 *     of the native fog: the S2 marker publishes them from the interpreter's live state
-	 *     (`gfx_pc.cpp:3469` `tgfx_set_fog(fog, rsp.fog_mul, rsp.fog_offset)`, `:3488`
-	 *     `tgfx_set_geom_fog((rsp.geometry_mode & G_FOG) ? 1 : 0)`) — there is no other path from
-	 *     `m_FogStart`/`m_FogColor` into the C3D fog LUT / the TEV fog stage. Compiling them out
-	 *     would not delete an emit, it would delete the native fog's input. */
-	TUROK_TEXFILTER(pThis->m_pDLP, G_TF_BILERP);
-
-	// G_AD_PATTERN produces darker pixels on the cloud border
-	// G_AD_NOTPATTERN produces lighter pixels on the cloud border
-
-	{ extern int g_cfg_fog; if (g_cfg_fog)		/* PC+3DS: fog master toggle (turok.cfg `fog`) */
 	{
-	TUROK_GEOM_SET(pThis->m_pDLP, G_FOG);
 
-	TUROK_FOG_POS(pThis->m_pDLP, (unsigned short) pThis->m_FogStart, 1000);
-	tgfx_drawstate_frame_fog_position((int)(unsigned short) pThis->m_FogStart, 1000);
+		if (g_cfg_fog)
+		{
+			turok_native_walk_geometry_mode(0, G_FOG);
+			tgfx_drawstate_frame_fog_position((int)(unsigned short) pThis->m_FogStart, 1000);
 
-	CEngineApp__GetFogColor(pThis, &r, &g, &b);
-   TUROK_FOG_COLOR(pThis->m_pDLP, r, g, b, 255);
-	tgfx_drawstate_frame_fog((uint8_t) r, (uint8_t) g, (uint8_t) b, 1);
-	}
+			CEngineApp__GetFogColor(pThis, &r, &g, &b);
+			tgfx_drawstate_frame_fog((uint8_t) r, (uint8_t) g, (uint8_t) b, 1);
+		}
 	}
 
 	CTextureLoader__InvalidateTextureCache();
 	CAnimationMtxs__Update() ;
 	CFxSystem__Update(&pThis->m_FxSystem) ;
-
-	if (GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE)
-	  	TUROK_TEXFILTER(pThis->m_pDLP, G_TF_POINT);
 }
 
 
@@ -1297,19 +1097,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 	{
-		/* ★ P5 classification — the one OPEN P5 item in this file. A 7-emit full-screen 2D fill
-		 * (blend colour white, prim depth max, G_ZS_PRIM, G_RM_VISCVG) under
-		 * CHEATFLAG_PENANDINKMODE; same family as S13's tint (CEngineApp__RenderTint) but with NO
-		 * native transport — `tgfx_native_stage_tint_state` stages a CLD_SURF alpha blend, this pass is a
-		 * VISCVG fill with its own prim depth and depth source, so it cannot ride that stage without
-		 * a new TGfxRender preset. Today the INTERPRETER is its transport at every TUROK_NATIVE
-		 * mask. Do not gate it until that preset exists (gating would silently delete the cheat
-		 * under TUROK_GBI_DL=0). */
-		TUROK_PIPE_SYNC(pThis->m_pDLP);
-		TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
-		TUROK_BLEND_COLOR(pThis->m_pDLP, 255, 255, 255, 255);
-		TUROK_PRIM_DEPTH(pThis->m_pDLP, 0xffff, 0xffff);
-		TUROK_DEPTH_SRC(pThis->m_pDLP, G_ZS_PRIM);
+		/* The original's white full screen fill is not drawn: only its draw state is set. */
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		tgfx_drawstate_frame_depth_source(1);
 		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_VISCVG__G_RM_VISCVG2);
@@ -1354,20 +1142,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	int		time, i ;
 	C16BitGraphic	*Grid ;
 
-#if !defined(PLATFORM_3DS)
-	/* PORT (golden-capture QA hook — env-gated, zero effect unless set): TUROK_QA_SUN=1 makes the
-	 * player read as "standing in the sun" every frame, so the sun disc / lens-flare / glare path
-	 * (CSun__ReadZDepth -> COnScreen__DrawSun / DrawSunLensFlare / CEngineApp__DrawSunGlare) is
-	 * exercised deterministically for a parity capture (seams S12/S13). Purely a test switch; the
-	 * engine's own InSun bookkeeping (tmove.c, REGFLAG_SUN regions) is untouched when unset. */
-	{
-		extern char *getenv(const char*);
-		static int qs = -2;
-		if (qs == -2) { const char *e = getenv("TUROK_QA_SUN"); qs = (e && *e == '1') ? 1 : 0; }
-		if (qs == 1) CTurokMovement.InSun = TRUE;
-	}
-#endif
-
+	turokQaSun();
 	CEngineApp__SetupDraw(pThis) ;
 
 	/* a level's first frames are drawn from the last level's camera under a black screen (DrawFade: 255 at this alpha) */
@@ -1377,13 +1152,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 	{
-		/* not gateable — see the P5 classification in CEngineApp__DrawTITLE (no native VISCVG
-		 * transport; the interpreter is this pass's only transport) */
-		TUROK_PIPE_SYNC(pThis->m_pDLP);
-		TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
-		TUROK_BLEND_COLOR(pThis->m_pDLP, 255, 255, 255, 255);
-		TUROK_PRIM_DEPTH(pThis->m_pDLP, 0xffff, 0xffff);
-		TUROK_DEPTH_SRC(pThis->m_pDLP, G_ZS_PRIM);
+		/* as in CEngineApp__DrawTITLE */
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		tgfx_drawstate_frame_depth_source(1);
 		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_VISCVG__G_RM_VISCVG2);
@@ -1393,57 +1162,16 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	CEngineApp__DrawColorFlash(pThis);
 	CEngineApp__DrawFlash(pThis);
 
-#if !defined(PLATFORM_3DS)
-	/* PORT (golden-capture QA hook — env-gated, zero effect unless TUROK_QA_TINT is set):
-	 * overlays a fixed full-screen tint through the SAME CEngineApp__RenderTint path the
-	 * underwater / sun-glare / warp fades use, so the fullscreen-tint raster path (seam S13)
-	 * has a deterministic golden capture. Format "r,g,b,a" (0..255, alpha defaults to 255). */
-	{
-		extern char *getenv(const char*);
-		extern int atoi(const char*);
-		static int qt = -2;
-		static BYTE qtc[4] = { 0, 0, 0, 0 };
-		if (qt == -2) {
-			const char *e = getenv("TUROK_QA_TINT");
-			qt = 0;
-			if (e && *e) {
-				int i, v[4] = { 0, 0, 0, 255 };
-				const char *q = e;
-				for (i = 0; i < 4 && *q; i++) {
-					v[i] = atoi(q);
-					while (*q && *q != ',') q++;
-					if (*q == ',') q++;
-				}
-				qtc[0] = (BYTE)v[0]; qtc[1] = (BYTE)v[1]; qtc[2] = (BYTE)v[2]; qtc[3] = (BYTE)v[3];
-				qt = 1;
-			}
-		}
-		if (qt == 1) CEngineApp__RenderTint(pThis, qtc);
-	}
-#endif
+	turokQaTint(pThis);
 
 	// Only draw on screen info if not in letter box or cinematic mode
 	if (		!CCamera__InLetterBoxMode(&GetApp()->m_Camera)
-			&&	!CCamera__InCinemaMode(&GetApp()->m_Camera) )
+			&&	!CCamera__InCinemaMode(&GetApp()->m_Camera)
+			&&	turokQaHud() )
 	{
-#if !defined(PLATFORM_3DS)
-		/* PORT: the HUD overlay graphics (C16BitGraphic m_BlocksAcross/Down + per-block
-		 * C16BitPart m_BlockWidth/Height) are big-endian static blobs; the header fields are now
-		 * byte-swapped at read time (ONSCRN_SW16/32 in onscrn.c), so the HUD draws correctly.
-		 * Default ON now; TUROK_HUD=0 disables it (e.g. for clean geometry captures). */
-		{
-			extern char *getenv(const char *);
-			const char *h = getenv("TUROK_HUD");
-			if (h && *h == '0')
-				goto skip_hud;
-		}
-#endif
 		HWI_ZONE_BEGIN(hud);
 		COnScreen__Draw(&pThis->m_OnScreen, &pThis->m_pDLP);
 		HWI_ZONE_END(hud);
-#if !defined(PLATFORM_3DS)
-	skip_hud: ;
-#endif
 	}
 
 
@@ -1479,10 +1207,8 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	}
 
 	/* the frame readout (turok.cfg perf_readout), under the menus */
-	{	extern int g_turok_perf_on ;
-		if (g_turok_perf_on)
-			COnScreen__DrawPerfReadout(&pThis->m_pDLP, pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
-	}
+	if (g_turok_perf_on)
+		COnScreen__DrawPerfReadout(&pThis->m_pDLP, pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
 	// draw all menu screens last, over everything else
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
@@ -1647,50 +1373,20 @@ void CEngineApp__RenderTint(CEngineApp *pThis, BYTE Color[4])
 	if (!Color[3])
 		return;
 
-	/* ★ S13, native: the reference draw below is ONE whole-viewport PRIMITIVE fill under
-	 * G_RM_CLD_SURF (alpha blend, depth off). Stage it as a screen-space quad and leave a marker
-	 * so it replays HERE, in DL order — after the world it fades and, like the GBI fill, still
-	 * under the HUD that DrawGAME emits next. Fall through to the GBI draw when the stage pool
-	 * is full. */
+	/* A quad over the whole view: alpha blend, no depth, no fog; before the HUD. */
 	{
-		/* ★ S13 STATE HALF: e718ccc removed RenderTint's CGeometry__SetRenderMode(
-		 * G_RM_CLD_SURF) with the =1 branches (the combine/prim live on in the staged
-		 * material). The full-screen fade gets its cycle from the frame mirror below and
-		 * its render-mode fields from the CLD_SURF word this site owns; the walk call keeps
-		 * the inherited render-mode funnel mirror exact. Geometry is left alone: the
-		 * reference tint changed none, so it keeps the inherited G_FOG. */
+		TGfxDrawState	ds;
+
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		turok_native_walk_render_mode((uint32_t) (G_RM_CLD_SURF | G_RM_CLD_SURF2));
 
-		/* T5: the tint OWNS its draw state. The frame base supplies only what tengine mirrors
-		 * — fog colour/mul/offset (:1522-1527), the aspect triple and the depth source; the
-		 * cycle is the site's own 1-cycle feed above and the render-mode fields come from the
-		 * CLD_SURF word below. */
-		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
-		uint32_t		idx;
-
-		/* df/du/dc/zm: the render mode THIS site emitted 2 lines above, decoded verbatim
-		 * (CLD_SURF: no fog blend, no Z compare, no Z update, ZMODE_OPA). */
+		ds = *tgfx_drawstate_get_frame();
 		tgfx_drawstate_apply_rendermode(&ds, (uint32_t) (G_RM_CLD_SURF | G_RM_CLD_SURF2));
-		/* cy2: the site's own cycle emit above is G_CYC_1CYCLE (raw index 0) -> cy2 = 0. */
 		ds.cy2 = 0;
-		/* dt: gfx_compute_depth_state at the site's own cycle (0 -> the cycle gate passes)
-		 * with the live G_ZBUFFER bit and the frame's depth source — the tint emits neither. */
 		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-		/* gf: VERIFIED inherited — the S13 state half above emits no geometry-mode op (only
-		 * the frame cycle mirror + render mode, and the reference tint changed none either),
-		 * so the draw keeps the G_FOG the world left behind; read the live bit through the
-		 * funnel mirror instead of the frame base (whose gf is the frame fog-gate, not the
-		 * live mode). */
-		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();
-
-		idx = tgfx_native_stage_tint_state(Color, &ds);
-		if (idx != 0)
-		{
-			return;
-		}
+		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();	/* the fog bit the world left behind */
+		tgfx_native_stage_tint_state(Color, &ds);
 	}
-
 }
 
 // Checks camera mode before rendering tint
@@ -1765,7 +1461,7 @@ void CEngineApp__DrawFade(CEngineApp *pThis)
 				// Fudge to be black for 2 extra frames
 				if (pThis->m_FadeAlpha < (0.001*3))
 				{
-					if (g_turok_logic_tick)   /* SIMGATE: the black hold counts logic frames, not presents */
+					if (g_turok_logic_tick)   /* the black hold counts logic frames */
 					pThis->m_FadeAlpha += 0.001 ;
 				}
 				else
@@ -1803,7 +1499,7 @@ void CEngineApp__DrawFade(CEngineApp *pThis)
 void CEngineApp__UpdateFade(CEngineApp *pThis)
 {
 	// wait until faded down to switch modes
-	if (g_turok_logic_tick)   /* SIMGATE: mode switches on logic ticks only (see the retrace handler) */
+	if (g_turok_logic_tick)   /* the mode changes on logic ticks only (see the retrace handler) */
 	if (pThis->m_FadeAlpha == 0.0)
   	{
 		CEngineApp__Reset(pThis, pThis->m_NextMode);
@@ -2208,20 +1904,15 @@ void CEngineApp__DoWarp(CEngineApp *pThis,
 {
 	CGameObjectInstance *pPlayer;
 
-	TUROK_TRACE("A: DoWarp enter");
+	turokLog("A: DoWarp enter");
 	if (pThis->m_Warp == WARP_NOT_WARPING)
 	{
 		if (StoreWarpReturn)
 		{
 			pThis->m_ReturnWarpSaved = TRUE;
 			pPlayer = CEngineApp__GetPlayer(pThis);
-			/* PORT: the RETURN spawn (scene.c CScene__RequestWarpPoints RETURN branch -> the player
-			 * injection at ~scene.c:1701/1710) consumes m_WarpPoint with the CART warp-point endianness
-			 * convention: m_vPos + m_nLevel are read HOST, but m_RotY + m_nRegion are read BIG-ENDIAN (the
-			 * spawn / instance decoder ORDERBYTES them back to host). The store saved everything in HOST
-			 * order, so on return m_RotY + m_nRegion byte-swapped to GARBAGE: a wrong region (no ground at
-			 * the entry spot -> the player dropped OUT OF BOUNDS) + a wrong facing. Encode those two fields
-			 * BIG-ENDIAN here to match the spawn. (m_vPos + m_nLevel are consumed host-side, so stay host.) */
+			/* The spawn (CScene__RequestWarpPoints) reads this record as if it came from the cart: position
+			 * and level in host order, facing and region big-endian. */
 			pThis->m_ReturnWarp.m_vPos = pPlayer->ah.ih.m_vPos;                               /* HOST */
 			pThis->m_ReturnWarp.m_nLevel = pThis->m_Scene.m_nLevel;                           /* HOST */
 			{ union { float f; unsigned int u; } _r; _r.f = pPlayer->m_RotY; _r.u = __builtin_bswap32(_r.u);
@@ -2281,7 +1972,6 @@ void CEngineApp__DrawSunGlare(CEngineApp *pThis)
 	}
 }
 
-#define WARP_LENGTH			(0.25*FRAME_FPS)
 void CEngineApp__DrawWarp(CEngineApp *pThis)
 {
 	CGameObjectInstance		*pTurok;
@@ -2684,16 +2374,15 @@ void CEngineApp__InitGraphics(CEngineApp *pThis)
 	CEngineApp__AdvanceFrameData(pThis);
 }
 
-/* SIMGATE: frame_number and even_odd as they would be with one present per logic step (equal to them
- * at fps == tick). The title starts the attract demo on a frame_number/even_odd phase. */
+/* frame_number and even_odd as they would be with one present per logic step: the title starts the attract
+ * demo on a phase of the two. */
 static DWORD s_turok_logic_frame_number = 0, s_turok_logic_even_odd = 0;
 
 void CEngineApp__AdvanceFrameData(CEngineApp *pThis)
 {
 	frame_number++;
-	/* SIMGATE: game_frame_number counts logic steps, not presents. The simulation keys AI cadences
-	 * (`& 3`, `& 7`), RNG reseeds, one-shots (`== 3`) and timers off it; frame_number stays per present
-	 * for the frame-data ring, even_odd and the cache age. */
+	/* game_frame_number counts logic steps: AI cadences, one-shots and timers hang on it. frame_number counts
+	 * presents, for the ring of frame data and the age of the cart cache. */
 	if (g_turok_logic_tick)
 	game_frame_number++;
 	if (g_turok_logic_tick) { s_turok_logic_frame_number++; s_turok_logic_even_odd ^= 1; }
@@ -2704,32 +2393,22 @@ void CEngineApp__AdvanceFrameData(CEngineApp *pThis)
 	pThis->m_pCurrentFrameData->m_pLineList = (even_odd) ? line_list_a : line_list_b;
 }
 
-/* ★ P5 classification: 3 emits, none deletable. `rspinit_dl`/`rdpinit_dl` are the frame's INITIAL
- * RSP/RDP state, and the interpreter's state survives across frames (`rsp`/`rdp` are file-scope
- * statics in gfx_pc.cpp), so dropping them changes what the frame starts with — including the
- * `geometry_mode` bits the native marker reads (G_FOG/G_LIGHTING/…) and which the per-frame
- * SetupDraw does NOT re-assert wholesale. They leave with the interpreter. */
 void CEngineApp__InitDisplayLists(CEngineApp *pThis)
 {
-	// pointers to build the display list
 	pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pDisplayList;
 
 	CEngineApp__SetupSegments(pThis);
 
 	// Initialize RSP state
-	/* rspinit_dl's state, fed natively: ClearGeometryMode(-1)+Set(G_ZBUFFER),
-	 * SetLights1(thelight); its viewport is mirrored by the camera's S4 path. */
+	/* the frame's starting state: depth test on, no lights but the default one */
 	turok_native_walk_geometry_mode(0xffffffffu, 0u);
 	turok_native_walk_geometry_mode(0u, (uint32_t) G_ZBUFFER);
 	turok_native_walk_lights1(&thelight);
 	tgfx_drawstate_frame_init();
 	if (microcode_version == MICROCODE_LOW_PRECISION)
-		TUROK_GEOM_SET(pThis->m_pDLP, G_CLIPPING);
+		turok_native_walk_geometry_mode(0, G_CLIPPING);
 
 	// Initialize RDP state
-	/* rdpinit_dl's only native-consumed state: the 1-cycle type. Its scissor is
-	 * mirrored by the camera's S4 path; the texture/combinekey words have no
-	 * native reader. */
 	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 }
 
@@ -2781,7 +2460,6 @@ void CEngineApp__UpdateSpiritMode(CEngineApp *pThis)
 }
 
 
-#define REGIONSET_BLEND_LENGTH	(1*FRAME_FPS)
 void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 {
 	CGameObjectInstance	*pPlayer;
@@ -2887,7 +2565,7 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 	 * stay consistent, so there is no region-transition overshoot (the "breathing" the post-blend multiply
 	 * caused). The engine's normalized fog then recedes/thins with the extended plane. 1x = stock. */
 	/* split policy (3DS): the GAMEPLAY far stays the stock region target; the slider drives m_VisualFarClip only */
-	{ extern float turok_gameplay_drawdist(void); float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) farClip *= gdd; }
+	float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) farClip *= gdd;
 
 	pThis->m_FarClip			= BlendFLOAT(u, pThis->m_LastFarClip, farClip);
 	pThis->m_FieldOfView		= BlendFLOAT(u, pThis->m_LastFieldOfView, fieldOfView);
@@ -2912,7 +2590,6 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
  * split is off, so m_VisualFarClip == m_FarClip and nothing downstream changes. */
 void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 {
-	extern float g_cfg_drawdist;   /* the slider: visual only under the split policy */
 	if (turok_far_split())
 	{
 		float f = (g_cfg_drawdist > 1.0f) ? g_cfg_drawdist : 1.0f;
@@ -2922,21 +2599,16 @@ void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 		pThis->m_VisualFarClip = pThis->m_FarClip;
 }
 
-/* FAR VISIBILITY POLICY (split policy, draw distance above 1x): the one definition every render-only far draw reads.
- * The gameplay tests (view_volume, view_bounds_rect, anim_bounds_rect) stay stock and own anything they admit; the
- * far draws (scenery band statics and simples, the far translucent scenery, particles, far emitters) admit what the gameplay tests left out, out to the visual far clip, the projection's far
- * plane, and no further than the depth where the fog is all but full (CEngineApp__FarFoggedOut, FARVIS_FOG_OUT). A far
- * draw with a budget (tengine.h FARVIS_*, sized from Old 3DS measurements) spends it nearest first
- * (CEngineApp__FarListSlot), so what a full budget leaves out is always the farthest, most fogged one, and a closer
- * object is never dropped for a farther one of its class. The far draws added after the stock band (translucent scenery
- * the gameplay list did not take) run cache neutral (g_cartPeekOnly, the far store), so the cart cache, and with it
- * game state, never sees them.
- * Actors are not a far draw: they run and draw to the visual
- * far clip as they do near (CEngineApp__ActorInView, actor_bounds_rect). NOT covered: what a full budget leaves out (the farthest river tiles first), lens
- * flares (screen space, no fog), the sky (1x by design). Each far path used to restate its own band test
- * and budget, and far translucent scenery that did not fit in what the gameplay transparent list left over was dropped
- * in walk order: a waterfall vanished in the middle of the band and came back near. tools/farvis_monotonic.py
- * (check.sh --full) fails on any object that does that. */
+/* What is drawn past the gameplay distance (split policy, draw distance above 1x).
+ *
+ * The gameplay tests (view_volume, view_bounds_rect, anim_bounds_rect) keep the original distance and own
+ * everything they admit. The far draws (scenery, translucent scenery, particles, emitters) take what those
+ * left out, up to the visual far clip and to where the fog is all but full (CEngineApp__FarFoggedOut). A far
+ * draw with a budget (tengine.h FARVIS_*) spends it nearest first (CEngineApp__FarListSlot), so what is left
+ * out is always the farthest. A far draw never touches the cart cache (g_cartPeekOnly, the far store),
+ * because that is game state. Actors are no far draw: they run and draw out to the visual far clip
+ * (CEngineApp__ActorInView). Lens flares and the sky have no far part. tools/farvis_monotonic.py fails when
+ * something vanishes on the way towards the player. */
 BOOL CEngineApp__FarBand(void)
 {
 	CEngineApp	*pApp = GetApp();
@@ -2982,7 +2654,6 @@ BOOL CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorn
  * that deep would be drawn in the fog colour only. Also returns the view direction (the visual frustum's axis). */
 static float CEngineApp__FarFogOutDepth(CVector3 *pvFwd)
 {
-	extern float	g_cfg_nearclip;
 	extern float	sqrtf(float);
 	static DWORD	s_frame = (DWORD) -1;
 	static float	s_depth;
@@ -3080,7 +2751,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 		COnScreen__Update(&pThis->m_OnScreen);
 	}
 
-	// build display list for next frame
 	startTime = osGetTime();
 
 	switch (pThis->m_Mode)
@@ -3102,19 +2772,8 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 
 	cpu_time = ((float)CYCLES_TO_NSEC(osGetTime() - startTime))/1000000;
 
-	// end the display list
-	/* ★ P5 classification: STRUCTURAL, not an emit. The S2 marker that carries every native draw
-	 * lives IN this list, so the list still has to terminate for `gfx_run` to walk it —
-	 * `gSPEndDisplayList` is what stops the walk (`gfx_pc.cpp` G_ENDDL -> cmd = NULL). They leave
-	 * only when the DL build itself leaves (the P5 acceptance step). */
 
 	pFData->m_DisplayListSize = (((DWORD)pThis->m_pDLP) - ((DWORD)pFData->m_pDisplayList));
-
-	{ extern int fprintf(void*,const char*,...); extern void *stderr;
-	  static long _mx=0;
-	  long _n = pThis->m_pDLP - pFData->m_pDisplayList;
-	  if (_n > _mx) { _mx = _n; if(_n>=GLIST_LEN) fprintf(stderr,"[dlcount] new max %ld / GLIST_LEN=%d  *** OVERFLOW — corrupting adjacent memory ***\n",
-	    _n, GLIST_LEN); } }
 
 
 // CARL, make 1 to draw map
@@ -3130,7 +2789,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 		return pFData;
 	}
 
-	// line draw display list
 	if (pFData->m_DrawMap)
 	{
 		pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pLineList;
@@ -3472,8 +3130,8 @@ void CEngineApp__Main(CEngineApp *pThis)
 		// force trap for test
 
 		osRecvMesg(&gfxFrameMsgQ, (OSMesg*) &pMsg, OS_MESG_BLOCK);
-		/* SIMGATE: take over the logic-tick flag the last present decided for this frame. */
-		{ extern void turok_logic_tick_begin_frame(void); turok_logic_tick_begin_frame(); }
+		/* take over the logic tick the last present decided on */
+		turok_logic_tick_begin_frame();
 
 		switch (pMsg->gen.type)
 		{
@@ -3499,25 +3157,12 @@ void CEngineApp__Main(CEngineApp *pThis)
 				turok_deathtest_frame(pThis) ;
 #endif
 
-#if !defined(PLATFORM_3DS)
-				/* TUROK_MODELOG: log every m_Mode transition. */
-				{ extern char *getenv(const char*); extern int atoi(const char*); static int ml=-2; static int last=-99;
-				  if(ml==-2){const char*e=getenv("TUROK_MODELOG");ml=(e&&atoi(e))?1:0;}
-				  if(ml && (int)pThis->m_Mode!=last){ extern int fprintf(void*,const char*,...); extern void *stderr;
-				    fprintf(stderr,"[MODELOG] m_Mode=%d (was %d) warpID=%d gameOver=%d\n",
-				      (int)pThis->m_Mode, last, (int)pThis->m_WarpID, (int)pThis->m_bGameOver); last=(int)pThis->m_Mode; } }
-#endif
-
-				/* SIMGATE: a reset (game reset, level load, and the wait for free display lists that precedes
-				 * them) presents nothing, so the frame pump can never advance the tick flag while it runs. Treat
-				 * it as a logic frame, and the first frame of the new mode with it: a level then starts on a logic
-				 * step at any fps, as at fps == tick. Skipping the reset on a render-only frame instead left a
-				 * reset entered from a draw (CEngineApp__DrawWarp, warp portals) waiting forever. */
+				/* A reset presents nothing, so the tick flag cannot move while it runs: it counts as a logic
+				 * frame, and so does the first frame of the mode after it. */
 				if (		(pThis->m_Mode == MODE_RESETGAME)
 						||	(pThis->m_Mode == MODE_RESETLEVEL)
 						||	(pThis->m_Mode == MODE_WAITFORDISPLAY) )
 				{
-					extern void turok_force_logic_tick(void);
 					turok_force_logic_tick();
 				}
 #ifdef THREEDS_UPDATER
@@ -3638,28 +3283,10 @@ void CEngineApp__Main(CEngineApp *pThis)
 						CLegalScreen__Construct() ;
 						pThis->m_Mode = MODE_RESETLEVEL ;
 
-						// IAN - I added this to fix a bug hopefully i didn't screw anything up
 						CTMove__NewLifeSetup(&CTurokMovement);
 						pThis->m_WarpID = LEGALSCREEN_WARP_ID ;
-						/* PORT: optional warp-to-level for bring-up. TUROK_WARP=<id> (0,1000,...,8000 =
-						 * the 9 level entry points — see the debug warp switch ~tengine.c:3351) skips the
-						 * intro/legal screen and loads a real level → exercises 3D geometry + the M5
-						 * level-data endianness layer. Unset = normal legal-screen boot. */
 						{
-							int id = -1;
-#if !defined(PLATFORM_3DS)
-							extern char *getenv(const char *);
-							const char *w = getenv("TUROK_WARP");
-							if (w && *w)
-							{
-								int v = 0; const char *p = w;
-								while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
-								id = v;
-							}
-#else
-							/* The 3DS has no environment; the warp comes from the cfg key `warp <id>`. */
-							{ extern int g_cfg_warp; if (g_cfg_warp >= 0) id = g_cfg_warp; }
-#endif
+							int id = turokStartWarp();
 							if (id >= 0)
 							{
 								pThis->m_WarpBase = id;
@@ -3850,9 +3477,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 								CScene__Construct(&pThis->m_Scene, CTurokMovement.CurrentCheckpoint) ;
 							}
 							else
-							{ TUROK_TRACE("A: RESETLEVEL -> Construct(m_WarpID) [teleporter reload]");
+							{ turokLog("A: RESETLEVEL -> Construct(m_WarpID) [teleporter reload]");
 							CScene__Construct(&pThis->m_Scene, pThis->m_WarpID) ;
-							TUROK_TRACE("A: RESETLEVEL Construct(m_WarpID) returned"); }
+							turokLog("A: RESETLEVEL Construct(m_WarpID) returned"); }
 
 							// so doesn't ask if you wanna save again
 							CTurokMovement.JustEnteredSaveRegion = FALSE ;
@@ -3863,7 +3490,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 						// Call after CScene__Construct!!
 						CCamera__Construct(&pThis->m_Camera) ;
-						TUROK_TRACE("A: reset block done (camera constructed, weapon reloaded)");
+						turokLog("A: reset block done (camera constructed, weapon reloaded)");
 
 						// Construct fx system - swooshes etc
 						CFxSystem__Construct(&pThis->m_FxSystem) ;
@@ -4106,8 +3733,8 @@ void CEngineApp__Main(CEngineApp *pThis)
 				 * alCSPSetVol posts a CSP VOL_EVT every call, so at uncapped FPS this ran 2-5x more often than
 				 * the N64/3DS 30Hz. The per-frame volume LERP above (m_MusicVolume/m_SFXVolume) still settles;
 				 * only the event-posting call is gated so the audio-management cadence matches the 3DS/N64. */
-				{ extern int g_turok_logic_tick;
-				  if (g_turok_logic_tick) SetAudioVolume(musicvolume, pThis->m_SFXVolume); }
+				if (g_turok_logic_tick)
+					SetAudioVolume(musicvolume, pThis->m_SFXVolume);
 
 				switch (pThis->m_Mode)
 				{
@@ -4137,7 +3764,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 						HWI_ZONE_END(simB);
 						CEngineApp__UpdateFade(pThis) ;
 
-						if (g_turok_logic_tick)   /* SIMGATE: gallery input and motion on logic ticks only */
+						if (g_turok_logic_tick)
 						if (pThis->m_Mode == MODE_GALLERY)
 							CEngineApp__UpdateGallery(pThis);
 
@@ -4205,7 +3832,7 @@ void CEngineApp__UpdateGAMEPAK(CEngineApp *pThis)
 	s32		ret ;
 
 	// request latest controller information
-	if (g_turok_logic_tick)   /* SIMGATE: front-end input and logic on logic ticks only */
+	if (g_turok_logic_tick)
 	if (validcontrollers && !cntrlReadInProg)
 	{
 		cntrlReadInProg = TRUE;
@@ -4246,7 +3873,7 @@ void CEngineApp__UpdateGAMEPAK(CEngineApp *pThis)
 void CEngineApp__UpdateLEGALSCREEN(CEngineApp *pThis)
 {
 	// request latest controller information
-	if (g_turok_logic_tick)   /* SIMGATE: front-end input and logic on logic ticks only */
+	if (g_turok_logic_tick)
 	if (validcontrollers && !cntrlReadInProg)
 	{
 		cntrlReadInProg = TRUE;
@@ -4321,14 +3948,12 @@ void CEngineApp__UpdateTITLE(CEngineApp *pThis)
 	CEngineApp__UpdateCameraAttributes(pThis);
 	CEngineApp__UpdateVisualFarClip(pThis);
 
-	/* SIMGATE: the title menu, its input and the idle timer that starts the attract demo run on
-	 * logic ticks only; a render-only frame just re-presents the title. */
+	/* menu, input and the timer of the attract demo: logic ticks only */
 	if (!g_turok_logic_tick)
 		return ;
 
 	// Setup sync var
-	/* SIMGATE: take the phase in logic steps, so the demo starts on the same tick at any fps. Counting
-	 * presents, a tick could never land on the phase at fps 60 / tick 30 and the demo never started. */
+	/* the phase in logic steps, so that the demo starts at any frame rate */
 	Sync = (pThis->m_FadeStatus == FADE_NULL) && ((s_turok_logic_frame_number % 3) == 0) && (s_turok_logic_even_odd == 0) ;
 
 	// Request latest controller information
@@ -4434,6 +4059,20 @@ void CEngineApp__NewLife(CEngineApp *pThis)
 }
 
 
+/* The game steps on logic ticks only: a render-only frame freezes the step, a logic frame reports the fields
+ * it took (os_shim.c takes them off the time still owed). TRUE on a logic frame. */
+static BOOL CEngineApp__TakeStep(void)
+{
+
+	if (!g_turok_logic_tick)
+	{
+		frame_increment = 0.0;
+		return FALSE;
+	}
+	g_turok_step_fields += nNextFields;
+	return TRUE;
+}
+
 /*****************************************************************************
 *
 *	Function:		CEngineApp__UpdateGAME()
@@ -4448,10 +4087,10 @@ void CEngineApp__NewLife(CEngineApp *pThis)
 *
 *****************************************************************************/
 
-/* SIMGATE: the player's display (interpolated) pose on a logic tick drawn with the logic pose; read by
- * CGameObjectInstance__PreDrawPlayer for the model matrix. */
+/* The pose the player is drawn with on a logic tick, when the game itself needs the tick's own pose.
+ * CGameObjectInstance__PreDrawPlayer uses it for the model matrix. */
 int			g_turok_player_disp_on = 0;
-int			g_turok_logic_view_align_on = 0;   /* SIMGATE: the logic pose's view alignment, for the player's AI */
+int			g_turok_logic_view_align_on = 0;   /* the view alignment of the tick's pose, for the player's AI */
 CQuatern		g_turok_logic_view_align;
 CVector3		g_turok_player_disp_pos;
 float			g_turok_player_disp_roty;
@@ -4469,52 +4108,34 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	static float _ipPrevRotZO, _ipCurRotZO;   /* m_RotZOffset (head roll offset) — engine field */
 	static CQuatern _ipPrevQG, _ipCurQG;      /* player m_qGround (ground-slope quat, fed into the view) */
 	static int _ipHave = 0, _ipActive = 0;
-	static CVector3 _ipLivePos; static CQuatern _ipLiveQG;   /* SIMGATE: the logic pos/ground the lerp replaced */
-	static float _ipLiveRotY;                                /* SIMGATE: and the logic yaw */
-	static CVector3 _ipDispPos; static float _ipDispRotY; static CQuatern _ipDispQG;   /* SIMGATE: the lerped (display) pose */
-	static int _ipLiveDraw = 0;                              /* SIMGATE: tick frame drawn with the logic pose on the player */
-	static CQuatern _sgViewAlign; static int _sgViewSaved = 0;   /* SIMGATE: the tick's m_qViewAlign */
-	/* PORT (M5 collision streaming): the N64 streams collision through a small cart cache, so the
-	 * collision buffer is periodically re-decompressed at a NEW address (e.g. when a key cinematic's
-	 * model-swap loads the body model). The engine never updates the player's m_pCurrentRegion after a
-	 * relocation, so it goes stale (corner pointers point into the freed/old buffer). N64 (no MMU)
-	 * tolerates the stale reads; a protected host faults, and the previous workarounds (NULL the region)
-	 * lost fog + dropped the player through the floor. CORRECT FIX: re-acquire the player's region at its
-	 * current position in the LIVE buffer via CScene__NearestRegion, so collision, ground, fog and the
-	 * camera all keep working with a valid region. Detected once per frame here, before the draw runs the
-	 * player's collision. (The Collision3 entry guard still covers the same-frame window before this.) */
+	static CVector3 _ipLivePos; static CQuatern _ipLiveQG;   /* position and ground before the blend */
+	static float _ipLiveRotY;                                /* and the yaw */
+	static CVector3 _ipDispPos; static float _ipDispRotY; static CQuatern _ipDispQG;   /* the blended pose */
+	static int _ipLiveDraw = 0;                              /* a tick frame, drawn while the player holds the tick's pose */
+	static CQuatern _sgViewAlign; static int _sgViewSaved = 0;   /* the tick's m_qViewAlign */
+	/* The collision block may move in the cart cache, and the player's region points into it: find the region
+	 * again at his position. */
 	{ CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 	  if (_pl && PORT_REGION_BAD(_pl->ah.ih.m_pCurrentRegion)) {
 	    HWI_ZONE_BEGIN(simR);
-	    TUROK_TRACE("A: per-frame re-acquire (region bad) -> NearestRegion");
+	    turokLog("A: per-frame re-acquire (region bad) -> NearestRegion");
 	    _pl->ah.ih.m_pCurrentRegion = CScene__NearestRegion(&pThis->m_Scene, &_pl->ah.ih.m_vPos);
-	    TUROK_TRACE("A: per-frame re-acquire done");
+	    turokLog("A: per-frame re-acquire done");
 	    HWI_ZONE_END(simR);
 	  } }
 
-	/* PORT (render-interp DISCONTINUITY guard — fixes the fall-death respawn loop at FPS>TICK): a respawn
-	 * (fall-death/game-over -> checkpoint, cinema teleport, level load) repositions the player during
-	 * MODE_RESETLEVEL/RESETGAME, where UpdateGAME (hence the interp SNAPSHOT) never runs, so _ipCurPos keeps
-	 * the STALE pre-respawn position. On the first MODE_GAME frame back — when it is a RENDER-ONLY frame
-	 * (these only exist at FPS>TICK) — the tick-gated snapshot below is skipped and the end-of-frame restore
-	 * (m_vPos=_ipCurPos) writes the stale pos OVER the respawn -> the player is dragged back to the death
-	 * spot -> dies again -> death loop. (Reproduced: FPS=120/TICK=30 sticks at the off-cliff pos;
-	 * FPS=30/TICK=30 lands at the checkpoint — that matched-rate test MASKED the bug.) Neither existing guard
-	 * catches it: a death respawn keeps m_Warp==WARP_NOT_WARPING (warp-skip off) and the off-cliff->checkpoint
-	 * jump (~773u) is under the 1000u inter-tick snap. Here at the TOP of the frame, BEFORE any logic moves
-	 * the player, m_vPos must still equal _ipCurPos (the prior restore); a reset zeroes game_frame_number. So
-	 * if game_frame_number==0 (first frame after ANY reset) OR m_vPos diverged from _ipCurPos, invalidate the
-	 * snapshot — the interp then re-takes prev=cur from the live respawn pos (snap, no stale clobber, no
-	 * slide). A re-snapshot is always safe (it just skips one frame's interpolation), so this can't glitch. */
+	/* A respawn or a level load moves the player where this function does not run, so the snapshots below are
+	 * of the place he left. Blending from them, or putting them back at the end of the frame, would drag him
+	 * there again. So start over on the first frame after a reset, and whenever he is not where the last
+	 * frame left him. Starting over only costs one frame of smoothness. */
 	{ CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 	  if (_pl && _ipHave) {
 	    float ex=_pl->ah.ih.m_vPos.x-_ipCurPos.x, ey=_pl->ah.ih.m_vPos.y-_ipCurPos.y, ez=_pl->ah.ih.m_vPos.z-_ipCurPos.z;
 	    if (game_frame_number == 0 || ex*ex+ey*ey+ez*ez > 100.0f*100.0f) _ipHave = 0; } }
 
 	// Request latest controller information
-	/* SIMGATE: the controller is polled, processed and played back on logic ticks only. A render-only
-	 * frame must not consume a demo frame or a button edge (BSingle/BUp, the double-tap timers), so
-	 * input reaches the game once per logic step, as on the N64. */
+	/* Input is read, processed and played back on logic ticks only: a render-only frame must not use up a
+	 * demo frame or the edge of a press. */
 	if (g_turok_logic_tick)
 	if (validcontrollers && !cntrlReadInProg)
 	{
@@ -4580,13 +4201,11 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	else
 		frame_increment = REFRESHES_TO_FRAME_INC(nNextFields, refresh_rate) ;
 
-	/* PORT: Turok's frame_increment is sized for a 30fps step (CALC_FRAMERATE floors nNextFields at 2),
-	 * but the host renders at 60fps — applying a 30fps step every 60fps frame ran the game ~2x too fast.
-	 * Render at TUROK_FPS but advance the LOGIC only at TUROK_TICK_FPS (default 30): on render-only
-	 * frames the frame-pump clears g_turok_logic_tick and we freeze the step so the frame just
-	 * re-presents the same state. (port/src/os_shim.c owns the timing.) */
-	{ extern int g_turok_logic_tick; extern int g_turok_tex_anim_frame; extern unsigned long g_turok_step_fields;
-	  if (!g_turok_logic_tick) frame_increment = 0.0; else { g_turok_anim_step = frame_increment; g_turok_tex_anim_frame++; g_turok_step_fields += nNextFields; } }
+	if (CEngineApp__TakeStep())
+	{
+		g_turok_anim_step = frame_increment;
+		g_turok_tex_anim_frame++;
+	}
 
 	// Process player controller values
 	if (g_turok_logic_tick)
@@ -4601,8 +4220,7 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	turok_deathtest_game(pThis) ;
 #endif
 	// Update turok
-	/* SIMGATE: the player moves, collides, fires and draws RNG on logic ticks only; the render
-	 * interpolation below carries the view between ticks. */
+	/* the player moves, collides and fires on logic ticks; the blend below carries the view between them */
 	if (g_turok_logic_tick)
 	if ((pThis->m_bPause==FALSE) && (pThis->m_Warp == WARP_NOT_WARPING) && (pThis->m_Death == DEATH_NOT_DIEING) &&(pThis->m_bTraining ==FALSE))
 	{
@@ -4618,17 +4236,17 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * accumulate a HELD pitch ADDED on top of the stock spring m_RotXOffset (so the keyboard/gamepad spring-
 	 * look still works as a fallback). MUST run before the interp snapshot below so turn/pitch interpolate.
 	 * Live-player only (not paused/warping/dying). g_look_* live in input.c (always-linked). */
-	/* Publish the "look sensitivity" slider (m_HAnalog/128, default 1.0) so the SDL2 backend can scale its
+	/* Publish the "look sensitivity" slider (m_LookSens/128, default 1.0) so the SDL2 backend can scale its
 	 * analog CONTROLLER look — a controller player then sets look sensitivity from the same options slider. */
-	{ extern float g_turok_look_sens; g_turok_look_sens = (float)pThis->m_Options.m_HAnalog / 128.0f;
+	{ g_turok_look_sens = (float)pThis->m_Options.m_LookSens / 128.0f;
 	  if (g_turok_look_sens < 20.0f/128.0f) g_turok_look_sens = 20.0f/128.0f; }
 
 	{ extern float g_look_yaw, g_look_pitch, g_look_yaw_rate, g_look_pitch_rate; static float held_pitch = 0.0f;
-	  extern int g_cfg_touch_aim, g_cfg_gyro_aim, g_cfg_recenter_look; static int _aimed = 0;
+	  static int _aimed = 0;
 	  const int _aims = g_cfg_touch_aim || g_cfg_gyro_aim;	/* 3DS: the bottom screen or the gyro */
 	  CGameObjectInstance *_lp = CEngineApp__GetPlayer(pThis);
-	  /* SIMGATE: look is applied on logic ticks only, the same way on both axes: the mouse deltas gathered
-	   * over the tick's presents (g_look_yaw/pitch, distances) plus the stick rate once (g_look_*_rate). */
+	  /* Look is applied on logic ticks: the mouse distance gathered since the last one, and the stick's rate
+	   * once. */
 	  if (_lp && g_turok_logic_tick && pThis->m_bPause==FALSE && pThis->m_Warp==WARP_NOT_WARPING && pThis->m_Death==DEATH_NOT_DIEING) {
 	    float _yaw = g_look_yaw + g_look_yaw_rate;
 	    if (_yaw != 0.0f) _lp->m_RotY = turok_wrap_pi(_lp->m_RotY + _yaw);
@@ -4669,7 +4287,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * the interpolated pos; it's restored to the exact logic pos right after, so the next tick is exact.
 	 * A large jump between ticks (warp/respawn/teleport) snaps instead of sliding across the level. */
 	{
-		extern int g_turok_logic_tick; extern float turok_render_alpha(void);
 		CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 		/* PORT: do NOT interpolate (or restore) while a warp/teleport is in progress. The warp
 		 * repositions the player to the destination, but on render-only frames (when FPS>TICK) the lerp
@@ -4682,27 +4299,11 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 		 * exactly why TICK=0 headless captures rendered fine and masked it.) */
 		if (_pl && pThis->m_Warp == WARP_NOT_WARPING)
 		{
-			/* PORT (fall-death / game-over / cinema respawn discontinuity): m_Warp stays WARP_NOT_WARPING for
-			 * these (only DoWarp sets it), so the warp-skip above does NOT cover them, and a same-level
-			 * checkpoint respawn jump (~773u) is UNDER the >1000 inter-tick snap below, so neither existing
-			 * guard catches it. The reposition happens in the MODE_RESETLEVEL/RESETGAME case where UpdateGAME
-			 * (and this snapshot) never runs, so the _ipCur snapshot and _ipHave keep the stale pre-death
-			 * values; on the first (render-only) MODE_GAME frame the snapshot block is skipped (_ipHave still
-			 * 1, g_turok_logic_tick 0), the lerp slides toward the stale pos, and the restore writes _ipCurPos
-			 * (stale, off-cliff) back as the canonical logic pos -> the next tick re-reads it -> a death loop
-			 * / OOB-black. TWO complementary re-syncs, BOTH OUTSIDE the tick-gated snapshot block so they fire
-			 * on render-only frames too:
-			 *  (1) game_frame_number==0 is the universal "just (re)positioned this frame" signal — it is zeroed
-			 *      by every reposition case (MODE_RESETLEVEL/RESETGAME) and only ticks to 1 at the END of this
-			 *      first MODE_GAME frame (SendGraphicsTask->AdvanceFrameData). Zero false positives.
-			 *  (2) a general divergence guard: if the live m_vPos has moved from the last snapshot _ipCurPos by
-			 *      more than one tick's plausible motion, treat it as a discontinuity. Catches ANY reposition
-			 *      the frame-counter signal might miss (a non-reset teleport that leaves m_Warp clear). The
-			 *      bound is generous (300u/tick, ~30x a fast run step) so legit dashes never trip it but the
-			 *      773u respawn does. The !(d<bound) form is NaN-safe (garbage delta -> re-snap, not lerp).
-			 * Either condition forces _ipHave=0, so the snapshot block below re-inits prev=cur from the live
-			 * (respawn) position for ALL fields (pos/yaw/pitch/head-offsets/qGround) -> a-lerp is a no-op ->
-			 * renders exactly at the new spot, no slide, no stale clobber. */
+			/* A death, the end of a game or a cinematic also moves him, with m_Warp clear. Two signs of it,
+			 * both checked on render-only frames too: game_frame_number is 0 on the first frame after a
+			 * reset, and a player who is farther from the last snapshot than a tick can take him (300 units;
+			 * a run is 10) was put there. Written so that a NaN distance counts as far. Then the snapshots
+			 * start over at the live pose. */
 			if (_ipHave)
 			{
 				float _ddx = _pl->ah.ih.m_vPos.x - _ipCurPos.x, _ddy = _pl->ah.ih.m_vPos.y - _ipCurPos.y,
@@ -4719,10 +4320,7 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 				_ipCurPos = _pl->ah.ih.m_vPos; _ipCurRotY = _pl->m_RotY; _ipCurPitch = pThis->m_RotXOffset;
 				_ipCurRotYO = pThis->m_RotYOffset; _ipCurRotZO = pThis->m_RotZOffset; _ipCurQG = _pl->m_qGround; _ipHave = 1;
 				{ float dx=_ipCurPos.x-_ipPrevPos.x, dy=_ipCurPos.y-_ipPrevPos.y, dz=_ipCurPos.z-_ipPrevPos.z;
-				  /* SNAP (don't lerp) across a big inter-tick jump — a warp/teleport — since interpolating across
-				   * it would slide the model and drag the camera through the world. Normal per-tick motion is far
-				   * under this threshold. (Death respawns no longer teleport the player: the region re-acquire
-				   * below grounds them in place, so this just guards genuine level warps.) */
+				  /* no blend across a warp: it would drag the camera through the world */
 				  if (dx*dx+dy*dy+dz*dz > 1000.0f*1000.0f) {
 				    _ipPrevPos = _ipCurPos; _ipPrevRotY = _ipCurRotY; _ipPrevPitch = _ipCurPitch;
 				    _ipPrevRotYO = _ipCurRotYO; _ipPrevRotZO = _ipCurRotZO; _ipPrevQG = _ipCurQG; } }
@@ -4770,25 +4368,19 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 		else { _ipHave = 0; }   /* warping (or no player): skip interp; re-init the snapshot from the real destination once the warp completes */
 	}
 
-	/* SIMGATE: the camera update derives m_qViewAlign from the view, which on a render-only frame is the
-	 * interpolated one. The player's aim reads it (CGameObjectInstance__GetAimRotation, called by the
-	 * auto-aim in CTMove__UpdateWeaponPosition) in the next tick's player update, before that tick's
-	 * camera update, so put the tick's value back after a render-only frame is drawn. */
+	/* The player's aim reads m_qViewAlign in the next tick, before that tick's camera update. A render-only
+	 * frame derives it from the blended view, so the tick's own value is put back afterwards. */
 	if (!g_turok_logic_tick) { _sgViewAlign = pThis->m_qViewAlign; _sgViewSaved = 1; }
 	HWI_ZONE_BEGIN(simC);
 	CEngineApp__SetCameraToTurok(pThis);
 	CCamera__Update(&pThis->m_Camera) ;
 	HWI_ZONE_END(simC);
-	/* SIMGATE: on a logic tick drawn with an interpolation alpha (real pacing: the present lags the tick),
-	 * the view above came from the display pose, but the draw below also runs simulation: the player's AI
-	 * and advance, enemy AI that reads the player, events, pickups. Give it the logic pose; only the player's
-	 * model matrix uses the display pose (CGameObjectInstance__PreDrawPlayer). A change the camera update made
-	 * to the player (cinematic scripts turn and move Turok) is carried onto the logic pose. At alpha 0 (every
-	 * logic frame at fps == tick in tick mode) no lerp ran and nothing here applies. */
+	/* A tick frame may be drawn between two ticks, too. The view above came from the blended pose, but the
+	 * draw below also runs the AI, events and pickups: they get the tick's pose, and only the player's model
+	 * takes the blended one. What the camera update changed on him (cinematics turn and move him) is carried
+	 * over. */
 	if (_ipActive && g_turok_logic_tick)
 	{
-		extern int g_turok_player_disp_on; extern CVector3 g_turok_player_disp_pos;
-		extern float g_turok_player_disp_roty; extern CQuatern g_turok_player_disp_qg;
 		CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 		if (_pl)
 		{
@@ -4819,7 +4411,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 			if (!CCamera__InCinemaMode(&pThis->m_Camera))
 			{
 				extern void CCamera__ViewAlignForPose(CCamera *, CQuatern *, FLOAT, FLOAT, FLOAT, FLOAT, CQuatern *);
-				extern int g_turok_logic_view_align_on; extern CQuatern g_turok_logic_view_align;
 				CCamera__ViewAlignForPose(&pThis->m_Camera, &g_turok_logic_view_align,
 												  _ipLiveRotY, _ipCurRotYO, _ipCurPitch, _ipCurRotZO, &_ipLiveQG);
 				g_turok_logic_view_align_on = 1;
@@ -4827,40 +4418,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 			}
 		}
 	}
-	/* PORT (death fall-through fix, corrected): the death/resurrect cinematic respawns the player but leaves
-	 * m_pCurrentRegion pointing at a VALID-but-WRONG region — one whose pointer passes PORT_REGION_BAD yet
-	 * does NOT contain the player's new X/Z — so the ground query finds nothing and the player free-falls
-	 * through the floor. (Confirmed empirically: the region pointer is valid (rbad=0) while Y free-falls, and
-	 * forcing a NearestRegion re-acquire holds the player rock-solid on the ground.) PORT_REGION_BAD only
-	 * catches a NULL/stale/wild pointer, never a wrong-but-valid one, so re-acquire the CORRECT region
-	 * (NearestRegion at the live position) for the whole cinematic + a window after it — the respawn lands as
-	 * the cinematic ends. Scoped to cinematics, so normal play keeps the game's own region tracking. */
-	/* SIMGATE: logic ticks only. On a render-only frame m_vPos holds the interpolated position here, so the
-	 * re-acquire would store a region the logic never stood in, and the _rw window counted presents.
-	 * (A bad region pointer is still caught every frame by the guard at the top of UpdateGAME.) */
-	if (g_turok_logic_tick)
-	{ static int _rw = 0; static CVector3 _rwLast = { 1e30f, 1e30f, 1e30f }; static void *_rwColl = 0;
-	  extern int CCamera__InCinemaMode(CCamera*);
-	  CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
-	  if (CCamera__InCinemaMode(&pThis->m_Camera)) _rw = 30; else if (_rw > 0) _rw--;
-	  if (_pl && (_rw > 0 || PORT_REGION_BAD(_pl->ah.ih.m_pCurrentRegion))) {
-	    /* ★ KEY-CINEMATIC SLOW-MOTION FIX (3DS): CScene__NearestRegion is an O(nRegions) LINEAR SCAN over
-	     * the whole level (thousands of regions on big levels). The death-fix ran it EVERY frame for the
-	     * entire cinematic + the 30-frame countdown — on the slow ARM11 that scan dominates the frame, so
-	     * a HELD cinematic (key pickup) crawls in slow motion and stays choppy for the ~1s countdown after.
-	     * The re-acquire only needs to run when the region could actually have CHANGED: the player MOVED
-	     * (a respawn/teleport lands in a valid-but-wrong region) OR the collision buffer RELOCATED (the
-	     * cinematic model-swap re-decompresses it at a new address, staling every region pointer). A held,
-	     * non-relocating pose can't change region, so skip the scan. Re-acquire on: region pointer bad, OR
-	     * the collision-cache data ptr changed (relocation), OR a real position move since the last scan.
-	     * Correctness-neutral (region only changes when one of those does); kills the per-frame scan. */
-	    void *_coll = pThis->m_Scene.m_pceCollision ? CCacheEntry__GetData(pThis->m_Scene.m_pceCollision) : (void *)0;
-	    float _dx = _pl->ah.ih.m_vPos.x - _rwLast.x, _dz = _pl->ah.ih.m_vPos.z - _rwLast.z;
-	    if (PORT_REGION_BAD(_pl->ah.ih.m_pCurrentRegion) || _coll != _rwColl || (_dx*_dx + _dz*_dz) > 0.25f) {
-	      _pl->ah.ih.m_pCurrentRegion = CScene__NearestRegion(&pThis->m_Scene, &_pl->ah.ih.m_vPos);
-	      _rwLast = _pl->ah.ih.m_vPos; _rwColl = _coll;
-	    }
-	  } }
 	CEngineApp__UpdateCameraAttributes(pThis);
 	CEngineApp__UpdateVisualFarClip(pThis);
 
@@ -4872,28 +4429,19 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	CEngineApp__SendGraphicsTask(pThis, pFrameData);
 	HWI_ZONE_END(simG);
 
-	/* restore the player's exact logic pos/yaw/pitch + head offsets + ground quat after the interpolated render.
-	 * SIMGATE: pos and ground go back to the values the lerp replaced, not the _ipCur snapshot: the snapshot is
-	 * taken before the tick's draw, and the player's Advance in that draw (PreDrawPlayer) still moves it (ground
-	 * height, slope). Restoring the snapshot on a render-only frame undid that and the next tick started from a
-	 * position a tick-only run never had. On a tick frame the two are equal. */
-	if (_ipActive) { CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis); extern int g_turok_player_disp_on;
+	/* Put the tick's pose back. Position and ground are the values the blend replaced, not the snapshot: the
+	 * player's own Advance, inside the draw, still moves him (ground height, slope). */
+	if (_ipActive) { CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 	  if (_pl && !_ipLiveDraw) { _pl->ah.ih.m_vPos = _ipLivePos; _pl->m_RotY = _ipLiveRotY; _pl->m_qGround = _ipLiveQG; }
 	  pThis->m_RotXOffset = _ipCurPitch; pThis->m_RotYOffset = _ipCurRotYO; pThis->m_RotZOffset = _ipCurRotZO; _ipActive = 0;
 	  _ipLiveDraw = 0; g_turok_player_disp_on = 0; }   /* a tick drawn with the logic pose keeps what its sim did */
-	{ extern int g_turok_logic_view_align_on; g_turok_logic_view_align_on = 0; }
+	g_turok_logic_view_align_on = 0;
 	if (_sgViewSaved) { pThis->m_qViewAlign = _sgViewAlign; _sgViewSaved = 0; }
 
 	// Update Region Music
-	/* ★ Run the music-management update at the 30Hz LOGIC TICK, not per render frame. DoSeqFades decrements
-	 * the fade by a FIXED SEQ_FADE_SPEED (500) per CALL and then alCSPStop()s the sequence — so running it
-	 * per render frame made music fade-outs (and the resulting stop) 2-5x too FAST at high FPS (a ~2.2s N64
-	 * fade collapses to ~0.5s at 120fps), cutting music short during transitions ("beats truncated / roar cut
-	 * off mid-roar", PC-only). UpdateSeq's load/play state machine + the alCSPSetVol VOL_EVT post are likewise
-	 * FPS-coupled. Gating on g_turok_logic_tick makes the whole cadence FPS-INDEPENDENT = identical to the
-	 * N64/3DS 30Hz (the 3DS locks fps=tick=30, which is exactly why it's clean). Hold the synthLock across the
-	 * alCSP* / event-queue mutations vs the audio thread. On render-only frames (FPS>TICK) skip entirely. */
-	{ extern void audioSynthLock(void); extern void audioSynthUnlock(void); extern void DoSeqFades(void); extern int g_turok_logic_tick;
+	/* The music's fade is a fixed step per call, so it runs on logic ticks. The audio thread reads the same
+	 * queues. */
+	{
 	  if (g_turok_logic_tick) {
 	    HWI_ZONE_BEGIN(simM);
 	    audioSynthLock(); UpdateSeq(); DoSeqFades(); audioSynthUnlock();
@@ -4901,7 +4449,7 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	  } }
 
 	// Play sounds in audio list
-	if (g_turok_logic_tick)   /* SIMGATE: game_frame_number holds at 3 across render-only frames */
+	if (g_turok_logic_tick)   /* the number stays 3 on render-only frames */
 	if (game_frame_number == 3)
 		CAudioList__Flush() ;
 }
@@ -4922,7 +4470,7 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 void CEngineApp__UpdateCREDITS(CEngineApp *pThis)
 {
 	// request latest controller information
-	if (g_turok_logic_tick)   /* SIMGATE: front-end input and logic on logic ticks only */
+	if (g_turok_logic_tick)
 	if (validcontrollers && !cntrlReadInProg)
 	{
 		cntrlReadInProg = TRUE;
@@ -4961,16 +4509,12 @@ void CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields)
 	nNextFields = CALC_FRAMERATE(nMinimumFields);
 	/* PORT: without realstep a logic step is one tick interval (os_shim.c), longer than the title's
 	 * one-field floor at TICK 30; floor the step at it so front-end fades keep their N64 duration. */
-	{ extern int turok_tick_step_fields(void); int tf = turok_tick_step_fields();
+	{ int tf = turok_tick_step_fields();
 	  if (tf > nNextFields) nNextFields = tf; }
 
 	frame_increment = REFRESHES_TO_FRAME_INC(nNextFields, refresh_rate);
-	/* SIMGATE: the front-end modes (legal screen, game pak, title, credits) step their timers on
-	 * logic ticks only, as UpdateGAME does; a render-only frame just re-presents. */
-	if (!g_turok_logic_tick)
-		frame_increment = 0.0;
-	else
-	{ extern unsigned long g_turok_step_fields; g_turok_step_fields += nNextFields; }   /* realstep: the step taken (os_shim.c) */
+	CEngineApp__TakeStep();
+
 	pFrameData = CEngineApp__CreateGraphicsTask(pThis);
 	pFrameData->m_nPredictFields = nNextFields;
 

@@ -135,7 +135,6 @@ extern	UINT8	CronosceptorWeapon[] ;
 extern	UINT8	SlabOverlay[] ;
 extern	UINT8	PauseOverlay[] ;
 extern	UINT8	GameOverOverlay[] ;
-extern	UINT8	OptionsOverlay[] ;
 extern	UINT8	SliderOverlay[] ;
 extern	UINT8	BarOverlay[] ;
 

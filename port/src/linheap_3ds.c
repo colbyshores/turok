@@ -54,7 +54,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-#include "turok_dev.h"
 
 /* -------------------------------------------------------------------------------------------- */
 /* the lock                                                                                      */

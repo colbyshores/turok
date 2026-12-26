@@ -25,8 +25,6 @@
 
 
 
-#define	SHOW_BOSS_HEALTH			1		// Show boss bar or whatever!
-#define	GIVE_PLAYER_ALL_WEAPONS	0	// Give player all weapons
 
 
 

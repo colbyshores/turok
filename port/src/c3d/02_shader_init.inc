@@ -48,20 +48,20 @@ static int               s_nat_ready;
 
 static void c3d_native_shader_init(void) {
     if (s_nat_ready) return;
-    plat3dsBootLog("[tgfx3ds] sh: enter");
+    turokLog("[tgfx3ds] sh: enter");
     s_nat_dvlb = DVLB_ParseFile((u32 *) tgfx_native_shbin, tgfx_native_shbin_size);
-    plat3dsBootLog("[tgfx3ds] sh: DVLB_ParseFile returned");
+    turokLog("[tgfx3ds] sh: DVLB_ParseFile returned");
     if (!s_nat_dvlb) {
-        plat3dsBootLog("[tgfx3ds] native vshader: DVLB_ParseFile FAILED");
+        turokLog("[tgfx3ds] native vshader: DVLB_ParseFile FAILED");
         return;
     }
     if (R_FAILED(shaderProgramInit(&s_nat_prog))) {
-        plat3dsBootLog("[tgfx3ds] native vshader: shaderProgramInit FAILED");
+        turokLog("[tgfx3ds] native vshader: shaderProgramInit FAILED");
         return;
     }
-    plat3dsBootLog("[tgfx3ds] sh: shaderProgramInit ok");
+    turokLog("[tgfx3ds] sh: shaderProgramInit ok");
     shaderProgramSetVsh(&s_nat_prog, &s_nat_dvlb->DVLE[0]);
-    plat3dsBootLog("[tgfx3ds] sh: shaderProgramSetVsh ok");
+    turokLog("[tgfx3ds] sh: shaderProgramSetVsh ok");
     s_nat_u.mvp       = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "mvp");
     s_nat_u.uvx       = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "uvx");
     s_nat_u.tgv       = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "tgv");
@@ -82,14 +82,14 @@ static void c3d_native_shader_init(void) {
     s_nat_u.wrefl_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wrefl_en");
     s_nat_u.wbaked_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wbaked_en");
     s_nat_u.light_baked = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_baked");
-    turokLogf("[tgfx3ds] native vshader: shbin=%uB loc mvp=%d uvx=%d tgv=%d lights=%d fogv=%d eye=%d "
-              "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x "
-              "eye3d=0x%02x more=0x%02x",
-              (unsigned) tgfx_native_shbin_size,
-              s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.eye,
-              (unsigned) (s_nat_u.uv_quant & 0xff), (unsigned) (s_nat_u.texgen_en & 0xff),
-              (unsigned) (s_nat_u.light_en & 0xff), (unsigned) (s_nat_u.fog_en & 0xff),
-              (unsigned) (s_nat_u.eye3d & 0xff), (unsigned) (s_nat_u.light_more & 0xff));
+    turokLog("[tgfx3ds] native vshader: shbin=%uB loc mvp=%d uvx=%d tgv=%d lights=%d fogv=%d eye=%d "
+             "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x "
+             "eye3d=0x%02x more=0x%02x",
+             (unsigned) tgfx_native_shbin_size,
+             s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.eye,
+             (unsigned) (s_nat_u.uv_quant & 0xff), (unsigned) (s_nat_u.texgen_en & 0xff),
+             (unsigned) (s_nat_u.light_en & 0xff), (unsigned) (s_nat_u.fog_en & 0xff),
+             (unsigned) (s_nat_u.eye3d & 0xff), (unsigned) (s_nat_u.light_more & 0xff));
     if (s_nat_u.mvp < 0 || s_nat_u.uvx < 0 || s_nat_u.tgv < 0 || s_nat_u.lights < 0 || s_nat_u.fogv < 0
         || s_nat_u.eye < 0
         || !C3D_BOOL_LOC_OK(s_nat_u.uv_quant) || !C3D_BOOL_LOC_OK(s_nat_u.texgen_en)
@@ -101,7 +101,7 @@ static void c3d_native_shader_init(void) {
         || !C3D_BOOL_LOC_OK(s_nat_u.wrefl_en) || !C3D_BOOL_LOC_OK(s_nat_u.wbaked_en) || !C3D_BOOL_LOC_OK(s_nat_u.light_baked)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
          * location is undefined, so the native path stays off and nothing is drawn. */
-        plat3dsBootLog("[tgfx3ds] native vshader: uniform resolve FAILED - native draw disabled");
+        turokLog("[tgfx3ds] native vshader: uniform resolve FAILED - native draw disabled");
         return;
     }
     /* The effects' branches start off. */
@@ -115,7 +115,7 @@ static void c3d_native_shader_init(void) {
     s_nat_ready = 1;
     /* No constant upload ever writes the eye register, so it starts from a defined zero. */
     C3D_FVUnifSet(GPU_VERTEX_SHADER, s_nat_u.eye, 0.0f, 0.0f, 0.0f, 0.0f);
-    plat3dsBootLog("[tgfx3ds] native vshader ready");
+    turokLog("[tgfx3ds] native vshader ready");
 }
 
 
@@ -203,9 +203,8 @@ void tgfx_scene_copy_apply(float x0, float x1) {
  * band decomposition is still recorded for the FRAMELOG trace and for the letterbox case, which is
  * the one shape that has NO transport: `C3D_FrameBufClear` was MEASURED to be a `GX_MemoryFill` over
  * the framebuffer's backing memory (`framebuffer.o`, `C3D_FrameBufClear`), so it ignores the scissor
- * and cannot clear a band
- * (docs/gbi-free/findings/p5-the-c3d-depth-reset-has-its-executor-and-the-band-clear-cannot-be-a-
- * scissored-clear.md): the 2-3 bands of a letterboxed frame are drawn as opaque
+ * and cannot clear a band:
+ * the 2-3 bands of a letterboxed frame are drawn as opaque
  * screen-space quads through the dynamic transport (c3d_stage_frame_clear_bands, below), staged at
  * frame-open so they land before the world. The full-screen case keeps the C3D_RenderTargetClear path. */
 static TGfxClearBand s_fcbands[4];

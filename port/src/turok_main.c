@@ -23,10 +23,11 @@
 #include <fcntl.h>
 #include "../tools/memcpy_guard.h"
 #endif
+#include "plat_3ds.h"
 
-#include "audio.h"
+#include "turok_audio.h"
 #include "turok_config.h"
-#include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_german.h"
 #include "turok_hdtex.h"
 #include "turok_host.h"
@@ -52,7 +53,7 @@ void turokVideoSwap(void)
 }
 
 #ifdef PLATFORM_3DS
-static void turok_watchdog_start(void) {}   /* 3DS: on-device triage is plat3dsBootLog */
+static void turok_watchdog_start(void) {}   /* 3DS: on-device triage is boot.log */
 static void turok_crash_capture_install(void) {}  /* 3DS: Luma crash dumps handle fatal faults */
 #else
 /* Crash capture: a fatal-signal handler for the release build, so a player's crash leaves a report.
@@ -230,14 +231,6 @@ static void turok_watchdog_start(void) {
 }
 #endif  /* !PLATFORM_3DS (watchdog) */
 
-/* 3DS boot-milestone trace to sdmc:/3ds/turok/boot.log (the on-device debugging channel; a no-op on PC). */
-#ifdef PLATFORM_3DS
-#include "plat_3ds.h"
-#define BL(s) plat3dsBootLog(s)
-#else
-#define BL(s) ((void)0)
-#endif
-
 int main(int argc, char **argv)
 {
 #ifndef PLATFORM_3DS
@@ -255,7 +248,7 @@ int main(int argc, char **argv)
     plat3dsEnsureDataDir();
 #endif
     setvbuf(stderr, NULL, _IONBF, 0);
-    BL("main: start");
+    turokLog("[turok] start");
     turokConfigLoad();               /* load turok.cfg before gfx/input init */
 #ifdef PLATFORM_3DS
     /* First boot on a fresh SD card: no turok.cfg exists yet. Write the defaults so the file is there to
@@ -274,12 +267,12 @@ int main(int argc, char **argv)
 
     fprintf(stderr, "[turok] host boot, max_frames=%ld\n", g_max_frames);
 
-    BL("main: -> romdataInit");
+    turokLog("[turok] -> romdataInit");
     if (romdataInit() != 0) {
-        BL("main: romdataInit FAILED (no ROM on sdmc:/3ds/turok/?)");
+        turokLog("[turok] romdataInit FAILED (no ROM on sdmc:/3ds/turok/?)");
         return 1;
     }
-    BL("main: romdataInit ok -> turokGfxInit");
+    turokLog("[turok] romdataInit ok -> turokGfxInit");
     { int _gw = 320, _gh = 240;
 #if !defined(PLATFORM_3DS)
       /* Headless (EGL) render resolution: TUROK_WIN_W/H allow a widescreen capture (the SDL2
@@ -289,7 +282,7 @@ int main(int argc, char **argv)
         if (_gw < 64) _gw = 320; if (_gh < 64) _gh = 240; }
 #endif
       turokGfxInit(_gw, _gh); }
-    BL("main: turokGfxInit done");
+    turokLog("[turok] turokGfxInit done");
     turokGermanInit();               /* the German version's pack, if installed (after the cart image) */
     turokModelsInit();               /* the pack of new models, if installed */
     turokHdInit();                   /* HD texture pack, if installed (after config + RomFS) */
@@ -299,15 +292,13 @@ int main(int argc, char **argv)
          * does a little setup, then spins forever as the lowest-priority thread while the scheduler
          * runs mainThread, and its setup (osViBlack, osCreatePiManager, fault thread) is a no-op
          * here. mainproc runs directly; the frame pump in osRecvMesg drives CEngineApp__Main. */
-        fprintf(stderr, "[turok] -> boot()\n");
-        BL("main: -> boot()");
+        turokLog("[turok] -> boot()");
         boot();
-        BL("main: boot() done -> audioInit");
+        turokLog("[turok] boot() done -> audioInit");
         audioInit();          /* open the host audio device on the main thread, then ... */
-        BL("main: audioInit done -> audioThreadStart");
+        turokLog("[turok] audioInit done -> audioThreadStart");
         audioThreadStart();   /* ... start the dedicated audio thread (post OS/app init) */
-        BL("main: audioThreadStart done -> mainproc");
-        fprintf(stderr, "[turok] -> mainproc() (idle bypassed)\n");
+        turokLog("[turok] audioThreadStart done -> mainproc");
         mainproc(NULL);  /* CEngineApp__Main — game loop (escapes via turokVideoSwap longjmp) */
         fprintf(stderr, "[turok] mainproc returned (unexpected)\n");
     }

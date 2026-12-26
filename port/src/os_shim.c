@@ -19,7 +19,7 @@
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
-#include "audio.h"
+#include "turok_audio.h"
 #include "input.h"
 #include "turok_config.h"
 #include "turok_host.h"
@@ -176,8 +176,6 @@ static int dettick_div(void)
     }
     return g_dettick_div;
 }
-void turok_statehash_print(unsigned p, unsigned gf, unsigned rng, unsigned n, unsigned crc)
-{ fprintf(stderr, "[statehash] p=%u gf=%u rng=%08x n=%u crc=%08x\n", p, gf, rng, n, crc); }
 #define DETTICK_ON() (dettick_div() > 0)
 #else
 #define DETTICK_ON() 0

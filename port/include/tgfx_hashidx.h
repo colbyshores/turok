@@ -1,6 +1,6 @@
 /* tgfx_hashidx.h — content-hash -> slot index for the backend texture registries.
  *
- * WHY (roadmap M2b-1, docs/TEXTURE_CACHE_WARMING_ROADMAP.md): tgfx_tex_lookup was a linear scan
+ * WHY: tgfx_tex_lookup was a linear scan
  * over every registry slot, and it runs on every texture switch (each tgfx_tex_create, ~200 per
  * rendered frame on 3DS). Its cost is O(live textures) per switch. Measured on host (warp 0,
  * 3000-frame patrol): ~810 slot visits/frame with texwarm 0 but ~8,500 with the M2 warm, because

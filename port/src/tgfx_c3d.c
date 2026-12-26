@@ -43,6 +43,7 @@
 
 /* The boot.log trace channel (developer builds, `debug 1`) and the TUROK_DEV switch. */
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "plat_3ds.h"
 #include "turok_config.h"
 #include "turok_host.h"

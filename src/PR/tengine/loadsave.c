@@ -19,7 +19,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 // LOAD OPTIONS
 #define LOAD_WIDTH	(240)
 #define LOAD_HEIGHT	(190)
-#define LOAD_X			((320/2) - (LOAD_WIDTH/2))
 #define LOAD_Y			((240/2) - (LOAD_HEIGHT/2))
 
 
@@ -37,8 +36,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 
 
 // Position of menu selection
-#define LOADMENU_Y	 		(LOAD_Y + 48-6)
-#define LOADMENU_SPACING	20
 
 
 // heading box
@@ -53,7 +50,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 // SAVE OPTIONS
 #define SAVE_WIDTH	(220)
 #define SAVE_HEIGHT	(140)
-#define SAVE_X			((320/2) - (SAVE_WIDTH/2))
 #define SAVE_Y			((240/2) - (SAVE_HEIGHT/2))
 
 // left hand side box
@@ -81,8 +77,6 @@ extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
 
 
 // Position of menu selection
-#define SAVEMENU_Y	 		(SAVE_Y + 48)
-#define SAVEMENU_SPACING	20
 
 
 int	gamepak_status ;
@@ -136,9 +130,7 @@ static char	text_allweapons[] = {"all weapons"};
 static char	text_unlimitedammo[] = {"unlimited ammo"};
 static char	text_bigheads[] = {"big heads"};
 static char	text_allmap[] = {"all map"};
-static char	text_showallenemies[] = {"show all enemies"};
 static char	text_tinyenemymode[] = {"tiny enemy mode"};
-static char	text_bigenemymode[] = {"big enemy mode"};
 static char	text_penandink[] = {"pen and ink"};
 static char	text_purdycolors[] = {"purdy colors"};
 static char	text_levelwarp1[] = {"level warp 1"};
@@ -177,43 +169,6 @@ char	text_pakdamaged[] = {"pak damaged."} ;
 //------------------------------------------------------------------------------
 // Data and Structures
 //------------------------------------------------------------------------------
-/*
-u16	password_data[128] = {0} ;			// used to store hex data
-char	password_string[128] = {0};		// used to store converted password as a string of hex
-int	password_nibbles = 0; 				// how many entries in password
-int	password_nibble = 0; 				// current nibble using
-int	password_bit = 0;						// next bit to add
-int	password_active = 0;					// set once a password has been setup
-
-
-char password_entries[16] =
-{
-	'b', 'c', 'd', 'f',
-	'g', 'h', 'j', 'k',
-	'l', 'm', 'n', 'p',
-	'q', 'r', 's', 't',
-} ;
-
-
-typedef struct s_PasswordEntry
-{
-	int	items ;
-	int	Spacing ;
-	char	*String ;
-} t_PasswordEntry ;
-
-
-t_PasswordEntry loadpassword_text[]=
-{
-	{4, LOADPASSWORD_SPACING-2, "b c d f"},
-	{4, LOADPASSWORD_SPACING-2, "g h j k"},
-	{4, LOADPASSWORD_SPACING-2, "l m n p"},
-	{4, LOADPASSWORD_SPACING-2, "q r s t"},
-	{0, LOADPASSWORD_SPACING, "delete"},
-	{0, LOADPASSWORD_SPACING, "enter"},
-	{0, LOADPASSWORD_SPACING, "exit"},
-} ;
-*/
 char *loadmemory_text[]=
 {
 	text_load,
@@ -232,60 +187,6 @@ char *savememory_text[]=
 //------------------------------------------------------------------------------
 // Load / Save Data
 //------------------------------------------------------------------------------
-/*
-typedef	struct s_PasswordInfo
-{
-	void *Data ;
-	int	Bits ;
-} t_PasswordInfo ;
-
-t_PasswordInfo	PasswordVariables[] =
-{
-	{&CTurokMovement.SemiAutomaticPistolFlag,	1},
-	{&CTurokMovement.AssaultRifleFlag,			1},
-	{&CTurokMovement.MachineGunFlag,				1},
-	{&CTurokMovement.RiotShotgunFlag,			1},
-	{&CTurokMovement.AutomaticShotgunFlag,		1},
-	{&CTurokMovement.MiniGunFlag,					1},
-	{&CTurokMovement.GrenadeLauncherFlag,		1},
-	{&CTurokMovement.TechWeapon1Flag,			1},
-	{&CTurokMovement.RocketFlag,					1},
-	{&CTurokMovement.ShockwaveFlag,				1},
-	{&CTurokMovement.TechWeapon2Flag,			1},
-	{&CTurokMovement.BackPackFlag,				1},
-
-	{&CTurokMovement.BulletPool,					8},
-	{&CTurokMovement.ShotgunPool,					7},
-	{&CTurokMovement.EnergyPool,					7},
-	{&CTurokMovement.ExpTekBowAmmo,				4},
-	{&CTurokMovement.ExpShotgunPool,				5},
-	{&CTurokMovement.TekBowAmmo,					5},
-	{&CTurokMovement.MiniGunAmmo,					10},
-	{&CTurokMovement.GrenadeLauncherAmmo,		5},
-	{&CTurokMovement.RocketAmmo,					4},
-	{&CTurokMovement.TechWeapon2Ammo,			2},
-	{&CTurokMovement.ArmorAmount,					5},
-
-	{&CTurokMovement.Tokens,						7},
-	{&CTurokMovement.Lives,							4},
-
-	{&CTurokMovement.Level2Keys,					2},
-	{&CTurokMovement.Level3Keys,					2},
-	{&CTurokMovement.Level4Keys,					2},
-	{&CTurokMovement.Level5Keys,					2},
-	{&CTurokMovement.Level6Keys,					2},
-	{&CTurokMovement.Level7Keys,					2},
-	{&CTurokMovement.Level8Keys,					3},
-	{&CTurokMovement.ChronoSceptorPieces,		4},
-	//{&CTurokMovement.Level2Access,			 	2},		// presumes access is given
-	//{&CTurokMovement.Level3Access,			 	2},		// although may need to touch
-	//{&CTurokMovement.Level4Access,			 	2},		// lock to open portal
-	//{&CTurokMovement.Level5Access,			 	2},
-	//{&CTurokMovement.Level6Access,			 	2},
-	//{&CTurokMovement.Level7Access,			 	2},
-	//{&CTurokMovement.Level8Access,			 	3},
-} ;
-*/
 
 
 //------------------------------------------------------------------------
@@ -679,10 +580,7 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	COnScreen__InitFontDraw(ppDLP) ;
 	for (i=0; i<LOADMEMORY_END_SELECTION; i++)
 	{
-		if (i==pThis->m_BSelection)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i==pThis->m_BSelection) ;
 
 		COnScreen__DrawText(ppDLP,
 								  loadmemory_text[i],
@@ -1209,10 +1107,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 		COnScreen__SetFontScale(0.7f, 1.0f) ;
 	for (i=0; i<SAVEMEMORY_END_SELECTION; i++)
 	{
-		if (i==pThis->m_BSelection)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i==pThis->m_BSelection) ;
 
 		COnScreen__DrawText(ppDLP,
 								  savememory_text[i],
@@ -1591,8 +1486,8 @@ void CSave__PrepareData(void)
 	persist->MusicVolume						= GetApp()->m_Options.m_MusicVolume ;
 	persist->SFXVolume						= GetApp()->m_Options.m_SFXVolume ;
 	persist->Opacity							= GetApp()->m_Options.m_Opacity ;
-	persist->HAnalog							= GetApp()->m_Options.m_HAnalog ;
-	persist->VAnalog							= GetApp()->m_Options.m_VAnalog ;
+	persist->LookSens							= GetApp()->m_Options.m_LookSens ;
+	persist->MoveSens							= GetApp()->m_Options.m_MoveSens ;
 
 	persist->Difficulty						= GetApp()->m_Difficulty ;
 
@@ -1677,8 +1572,8 @@ void CLoad__ExtractData(void)
   	GetApp()->m_Options.m_MusicVolume			= persist->MusicVolume ;
   	GetApp()->m_Options.m_SFXVolume				= persist->SFXVolume ;
   	GetApp()->m_Options.m_Opacity					= persist->Opacity ;	
-  	GetApp()->m_Options.m_HAnalog					= persist->HAnalog	;
-  	GetApp()->m_Options.m_VAnalog					= persist->VAnalog	;
+  	GetApp()->m_Options.m_LookSens					= persist->LookSens	;
+  	GetApp()->m_Options.m_MoveSens					= persist->MoveSens	;
 
 	CTControl__CTControl(GetApp()->m_Options.m_RHControl) ;
 
@@ -1707,28 +1602,19 @@ void CLoad__ExtractData(void)
 
 #if !defined(PLATFORM_3DS)
 /*--------------------------------------------------------------------------------------------------------
- * PC-ONLY file-based quick-save / quick-load (F5 / F9). A dev convenience SEPARATE from the in-game N64 save
- * system — on 3DS, saving goes through the save points + the file-backed Controller Pak (os_shim.c), so this
- * whole path is gated off 3DS. The N64 persists CPersistantData to the Controller Pak (PFS); here we write
- * that SAME blob (inventory, keys, ammo, health, checkpoint, options) to a plain file.
- * It's host-order on both targets (x86 and 3DS ARM are little-endian), guarded by a magic+size header. The
- * captured state is exactly what the native pak-save stores (CSave__PrepareData), and quick-load applies it
- * then restarts the level at the saved checkpoint — mirroring the pause-menu load (CLoad__Update, ~:695).
+ * Quick save and quick load (PC, F5 and F9): the same block the controller pak gets (CSave__PrepareData), in a file
+ * of its own behind a magic number and its size. Loading applies it and starts the level at the saved checkpoint, as
+ * the pause menu's load does (CLoad__Update).
  *------------------------------------------------------------------------------------------------------*/
 #include <stdio.h>
-extern char *getenv(const char *);		/* NOT <stdlib.h>: the engine #defines abs(n), which collides with
-										 * stdlib's abs() prototype (defs.h:218). Declare what we use directly. */
+#include "turok_env.h"
 
 #define TUROK_SAVE_MAGIC	0x54534131u		/* "TSA1" */
 
 static const char *turok_save_path(void)
 {
-#ifdef PLATFORM_3DS
-	return "sdmc:/3ds/turok/turok_save.bin";
-#else
-	const char *e = getenv("TUROK_SAVE");
+	const char *e = turokEnv(TENV_SAVE);
 	return (e && *e) ? e : "turok_save.bin";
-#endif
 }
 
 /* Pack the live game state into the persist block and write it to the host save file. Returns 0 on success.
@@ -1746,7 +1632,7 @@ int CSave__QuickSaveToFile(void)
 
 	f = fopen(turok_save_path(), "wb");
 	if (!f) {
-		fprintf(stderr, "[save] could not open '%s' for writing\n", turok_save_path());
+		turokLog("[save] could not open '%s' for writing", turok_save_path());
 		return -1;
 	}
 	hdr[0] = TUROK_SAVE_MAGIC;
@@ -1754,7 +1640,7 @@ int CSave__QuickSaveToFile(void)
 	fwrite(hdr,     sizeof(hdr),             1, f);
 	fwrite(persist, sizeof(CPersistantData), 1, f);
 	fclose(f);
-	fprintf(stderr, "[save] quick-saved to '%s' (checkpoint %d, %u bytes)\n",
+	turokLog("[save] quick-saved to '%s' (checkpoint %d, %u bytes)",
 			turok_save_path(), (int)CTurokMovement.CurrentCheckpoint, (unsigned)sizeof(CPersistantData));
 	return 0;
 }
@@ -1774,7 +1660,7 @@ int CLoad__QuickLoadFromFile(void)
 	if (fread(hdr, sizeof(hdr), 1, f) != 1 ||
 		hdr[0] != TUROK_SAVE_MAGIC || hdr[1] != (u32)sizeof(CPersistantData)) {
 		fclose(f);
-		fprintf(stderr, "[save] '%s' missing/incompatible header — not loaded\n", turok_save_path());
+		turokLog("[save] '%s' missing/incompatible header — not loaded", turok_save_path());
 		return -1;
 	}
 	persist = (CPersistantData *)CScene__GetPersistantDataStruct(&GetApp()->m_Scene);
@@ -1785,7 +1671,7 @@ int CLoad__QuickLoadFromFile(void)
 	}
 	fclose(f);
 
-	/* apply + restart the level at the checkpoint (same sequence as CLoad__Update, loadsave.c:695-710) */
+	/* as CLoad__Update */
 	CTMove__CTMove();
 	CLoad__ExtractData();
 	CEngineApp__ResetBossVars(GetApp());
@@ -1793,7 +1679,7 @@ int CLoad__QuickLoadFromFile(void)
 	GetApp()->m_UseCinemaWarp	= 0;
 	GetApp()->m_JustLoadedGame	= TRUE;
 	CEngineApp__SetupFadeTo(GetApp(), MODE_RESETLEVEL);
-	fprintf(stderr, "[save] quick-loaded from '%s' (checkpoint %d)\n",
+	turokLog("[save] quick-loaded from '%s' (checkpoint %d)",
 			turok_save_path(), (int)CTurokMovement.CurrentCheckpoint);
 	return 0;
 }
@@ -1855,7 +1741,6 @@ char	cheatcode_string[32] = {0};		// used to store converted password as a strin
 int	cheatcode_nibbles = 0; 				// how many entries in password
 int	cheatcode_nibble = 0; 				// current nibble using
 int	cheatcode_bit = 0;	  				// next bit to add
-int	cheatcode_active = 0;  				// set once a password has been setup
 
 
 char cheatcode_entries[16] =
@@ -1908,7 +1793,6 @@ typedef struct s_cheatcode
 #define _m	9
 #define _n	10
 #define _p	11
-#define _q	12
 #define _r	13
 #define _s	14
 #define _t	15
@@ -1977,8 +1861,6 @@ char text_garymode[] = {"garys cheat"} ;
 char cht_bigcheat[] = 	{_m,_s,_t,_r,_b,_g,_s,_h,_t,_p,_r,_g,_r,_m,_m,_r};
 char text_bigcheat[] = {"the big cheat"} ;
 
-//	{text_showallenemies,	sizeof(cht_allenemies),	cht_allenemies,	CHEATFLAG_SHOWALLENEMIES},	// 6
-//	{text_bigenemymode,		sizeof(cht_bigenemy),	cht_bigenemy,		CHEATFLAG_BIGENEMYMODE},	// 8
 
 // if you need to change the order of this table, see Carl first....
 t_cheatcode	cheatcodes[] =

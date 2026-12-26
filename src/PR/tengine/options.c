@@ -5,6 +5,9 @@
 #include "options.h"
 #include "tmove.h"
 #include "audio.h"
+#include "turok_perf.h"
+#include "turok_hdtex.h"
+#include "turok_models.h"
 #include "dlists.h"
 #include "gfx16bit.h"
 #include "turok_german.h"
@@ -24,9 +27,7 @@
 #define OPTIONSBIG_SPACING		21
 #define OPTIONSMENU_SPACING	12
 #elif defined(PLATFORM_3DS)
-/* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
- * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
- * 240). 3DS-only; the N64 build keeps the stock 210 box. */
+/* the 3DS has five more rows, and the last one must stay on the screen */
 #define OPTIONS_HEIGHT	(278)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 22)
 #ifdef THREEDS_UPDATER
@@ -50,12 +51,8 @@
 #define OPTIONSMENU_SPACING	12
 #endif
 
-#define OPTIONSLIGHT_SPACING		24
 
 
-#define	OPTIONS_SLIDER_HEIGHT		16
-#define	OPTIONS_SLIDER_WIDTH			8
-#define	OPTIONS_BAR_HEIGHT			8
 #define	OPTIONS_BAR_WIDTH				128
 
 
@@ -81,11 +78,9 @@ static char	text_blood_green[] = {"green blood"};
 static char	text_musicvolume[] = {"music volume"};
 static char	text_sfxvolume[] = {"sfx volume"};
 static char	text_opacity[] = {"opacity"};
-/* PORT: the two analog-sensitivity sliders are repurposed as PER-STICK: m_HAnalog scales the whole LOOK/aim
- * stick (turn + look-pitch, control.c), m_VAnalog scales the MOVE stick (g_turok_forward/strafe, tmove.c).
- * (3DS Circle Pad + C-stick / a PC gamepad's two sticks.) N64 keeps the stock per-axis rows (the #else). */
-static char	text_hanalog[] = {"look sensitivity"};
-static char	text_vanalog[] = {"move sensitivity"};
+/* one slider per stick: look (control.c) and move (CTMove) */
+static char	text_looksens[] = {"look sensitivity"};
+static char	text_movesens[] = {"move sensitivity"};
 static char	text_exit[] = {"exit"};
 static char	text_levelicons[] = {"level icons"};
 
@@ -101,14 +96,11 @@ static char	text_hdtex_raw[]  = {"n64 textures raw"};	// the n64 set without the
  * names the n64 set it shows and does nothing. */
 static char *options_hdtex_label(void)
 {
-	extern int turokHdInstalled(void), turokHdEnabled(void), turokN64PackInstalled(void);
 	return (turokHdInstalled() && turokHdEnabled()) ? text_hdtex_on
 	     : turokN64PackInstalled() ? text_hdtex_off : text_hdtex_raw;
 }
 static void options_hdtex_toggle(void)
 {
-	extern int turokHdInstalled(void), turokHdEnabled(void);
-	extern void turokHdSetEnabled(int on);
 	if (turokHdInstalled())
 		turokHdSetEnabled(!turokHdEnabled());
 }
@@ -117,13 +109,10 @@ static char	text_models_new[] = {"new models"};		// new_models 1: the model pack
 /* As the texture row: without new_models.pak it names the original set and does nothing. */
 static char *options_models_label(void)
 {
-	extern int turokModelsEnabled(void);
 	return turokModelsEnabled() ? text_models_new : text_models_old;
 }
 static void options_models_toggle(void)
 {
-	extern int turokModelsInstalled(void), turokModelsEnabled(void);
-	extern void turokModelsSetEnabled(int on);
 	if (turokModelsInstalled())
 		turokModelsSetEnabled(!turokModelsEnabled());
 }
@@ -134,7 +123,6 @@ static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics ef
 static char	text_perf_off[] = {"frame stats off"};
 static char	text_perf_on[]  = {"frame stats on"};
 static char	text_perf_log[] = {"frame stats log"};
-extern int	g_cfg_perf_readout;
 static char *options_perf_label(void)
 {
 	return g_cfg_perf_readout == 2 ? text_perf_log : g_cfg_perf_readout == 1 ? text_perf_on : text_perf_off;
@@ -148,7 +136,6 @@ static void options_perf_step(int step)
 static char	text_crosshair_off[] = {"crosshair off"};	// crosshair 0 (default)
 static char	text_crosshair_on[]  = {"crosshair on"};	// crosshair 1: onscrn.c COnScreen__StageCrosshair
 static char	text_crosshair_dot[] = {"crosshair dot"};	// crosshair 2: a small white dot
-extern int	g_cfg_crosshair;
 /* A row of the controls and gamepad menus: an action and what it is bound to, in the player's language. */
 static void options_bind_line(char *line, const char *label, const char *value)
 {
@@ -256,7 +243,7 @@ static char	*s_str_labels[4]    = { text_str_low, text_str_med, text_str_high, t
 static const float s_str_levels[4] = { 1.0f, 1.5f, 2.0f, 3.0f };	/* stereo_strength cycler values */
 static int display_strength_index(void)
 {
-	extern float g_cfg_stereo_strength; int i, best = 0; float bd = 1e9f;
+	int i, best = 0; float bd = 1e9f;
 	for (i = 0; i < 4; i++) { float d = g_cfg_stereo_strength - s_str_levels[i]; if (d < 0) d = -d; if (d < bd) { bd = d; best = i; } }
 	return best;
 }
@@ -304,15 +291,12 @@ static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
 #endif	/* PLATFORM_3DS */
 
 #include "turok_padbinds.h"
-/* ── GAMEPAD button-remap submenu (PC controller + 3DS) ─────────────────────────────────────────────────────
- * Shared across both ports: a "gamepad" main-menu row opens a box listing each remappable ACTION + its bound
- * BUTTON; UP/DOWN select, activate (A / Enter) arms capture (the NEXT controller/HID button becomes the
- * binding), plus "defaults" and "back" rows. To CANCEL or CLEAR a capture: 3DS = the two BOTTOM-screen touch
- * buttons (left cancel / right clear), PC = keyboard ESC / DEL. State = FILE-SCOPE STATICS ONLY (never COptions
- * fields — the struct-growth layout-corruption gotcha). The binding table + capture seam live in config.c
- * (turok_padbinds.h); this menu never touches SDL/HID. LARGE_FONT = lowercase + digits + space only. */
+/* ---- the gamepad menu ----
+ * One row per action with the button bound to it. Activating a row takes the next button pressed as its
+ * binding; two more rows are "defaults" and "back". While it waits, the two touch buttons of the bottom
+ * screen (3DS) or ESC and DEL (PC) cancel and clear. The bindings live in config.c (turok_padbinds.h). The
+ * font has lower case letters, digits and the space only. */
 static char	text_padcontrols[] = {"gamepad"};
-extern int	g_cfg_touch_aim, g_cfg_touch_sensitivity, g_cfg_gyro_aim, g_cfg_gyro_sensitivity;	/* 3DS: the aiming rows (input_3ds.c) */
 #if !defined(PLATFORM_3DS)
 /* PC rebind meta-key hint (footer under the rows; fits the box). On the 3DS this moves to the BOTTOM screen as
  * two touch buttons (see options_pad_draw_bottom) so the top box stays uncluttered. LARGE_FONT-safe. */
@@ -341,8 +325,8 @@ static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
 #define PAD_X				((320/2) - (PAD_WIDTH/2))
 #define PAD_Y				((240/2) - (PAD_HEIGHT/2))
 #define PAD_MENU_Y			(PAD_Y + 12)
-/* ★ 3DS bottom-screen rebind touch buttons (N64 320x240 coords; the marker routes them to sBottom). Two halves
- * split at x=160: LEFT = cancel, RIGHT = clear. Matches the touch hit-test in input_3ds.c (touch.px < 160). */
+/* The two touch buttons while a button is awaited: left half cancel, right half clear, as input_3ds.c reads
+ * them. */
 #ifdef PLATFORM_3DS
 #define PADBTM_Y0			(78)
 #define PADBTM_Y1			(162)
@@ -359,12 +343,9 @@ static void  options_pad_draw(COptions *pThis, Gfx **ppDLP) ;
 
 #if !defined(PLATFORM_3DS)
 #include "turok_binds.h"
-/* ── PC CONTROLS (key/mouse rebind) submenu ─────────────────────────────────────────────────────────────────
- * A sub-mode of the options screen (like EDIT_FOG), branched at the top of COptions__Update/Draw. State =
- * FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth layout-corruption gotcha,
- * options.h:114-118). The rows list each rebindable action + its current PRIMARY binding; UP/DOWN select,
- * activate (Enter) arms capture (the NEXT key/mouse press becomes the binding; ESC in gfx_sdl2 cancels).
- * The binding tokens + capture seam live in config.c (turok_binds.h); this menu never touches SDL. */
+/* ---- the keyboard and mouse menu (PC) ----
+ * As the gamepad menu: activating a row takes the next key or mouse button, ESC cancels. The bindings live in
+ * config.c (turok_binds.h). */
 static char	text_controls[] = {"controls"};
 static int	s_ControlsActive = 0;	/* 1 = the CONTROLS submenu is showing. */
 static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
@@ -377,16 +358,12 @@ static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
 #define CONTROLS_Y				((240/2) - (CONTROLS_HEIGHT/2))
 #define CONTROLS_ROW_SP			(13)
 #define CONTROLS_MENU_Y			(CONTROLS_Y + 12)
-extern void turokConfigSave(void);
 static INT32 options_controls_update(COptions *pThis) ;
 static void  options_controls_draw(COptions *pThis, Gfx **ppDLP) ;
 
-/* ── PC screen-resolution + fullscreen rows ─────────────────────────────────────────────────────────────────
- * State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — struct growth shifts every member after
- * m_Options and a stale build links mismatched layouts → corrupted cache/texture pointers, the documented
- * options.h:114-118 gotcha). The SOURCE OF TRUTH is g_cfg_win_w/h + g_cfg_fullscreen (persisted in turok.cfg);
- * these statics only hold the selector position + the display label. LARGE_FONT has digits + 'x' + space, so
- * "1920 x 1080" renders — but NEVER ':' or '-' (they alias to the Z/M glyphs). */
+/* ---- resolution and full screen (PC) ----
+ * The settings themselves are g_cfg_win_w, g_cfg_win_h and g_cfg_fullscreen; here is only the row's position
+ * and label. The font has no ':' and no '-'. */
 static char	s_res_label[24]        = {"resolution"};	// rewritten each Draw: "1920 x 1080" preset, or "desktop"
 static char	text_fullscreen_on[]   = {"fullscreen"};
 static char	text_fullscreen_off[]  = {"windowed"};
@@ -404,8 +381,6 @@ static int	s_ResIndex = -1;	// 0..COUNT-1 = a preset; COUNT = DESKTOP (native). 
 
 /* Live-apply seam: options sets the cfg + hands the request to gfx_sdl2, which applies it next frame at the
  * top of gfx_sdl_handle_events (the same game-thread/frame boundary Alt-Enter already uses — strictly safe). */
-extern int g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen;
-extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty;
 
 static void options_apply_resolution(void)
 {
@@ -435,8 +410,8 @@ t_Option options[]=
 	OPTIONSBIG_SPACING, text_musicvolume,
 	OPTIONSBIG_SPACING, text_sfxvolume,
 	OPTIONSBIG_SPACING, text_opacity,
-	OPTIONSBIG_SPACING, text_hanalog,
-	OPTIONSBIG_SPACING, text_vanalog,
+	OPTIONSBIG_SPACING, text_looksens,
+	OPTIONSBIG_SPACING, text_movesens,
 	OPTIONSBIG_SPACING, text_drawdist,
 #ifdef PLATFORM_3DS
 	OPTIONSMENU_SPACING, text_move_cstick,		// swap-sticks toggle; String reassigned each Draw
@@ -474,8 +449,8 @@ void COptions__Store(COptions *pThis)
 		pThis->m_Storage_RHControl = pThis->m_RHControl ;
 		pThis->m_Storage_Blood		= pThis->m_Blood ;
 		pThis->m_Storage_Opacity	= pThis->m_Opacity ;
-		pThis->m_Storage_HAnalog  	= pThis->m_HAnalog ;
-		pThis->m_Storage_VAnalog  	= pThis->m_VAnalog ;
+		pThis->m_Storage_LookSens  	= pThis->m_LookSens ;
+		pThis->m_Storage_MoveSens  	= pThis->m_MoveSens ;
 		pThis->m_Storage_Difficulty = GetApp()->m_Difficulty ;
 	}
 }
@@ -491,8 +466,8 @@ void COptions__Restore(COptions *pThis)
 		pThis->m_RHControl	= pThis->m_Storage_RHControl ;
 		pThis->m_Blood			= pThis->m_Storage_Blood ;
 		pThis->m_Opacity		= pThis->m_Storage_Opacity ;
-		pThis->m_HAnalog		= pThis->m_Storage_HAnalog ;
-		pThis->m_VAnalog		= pThis->m_Storage_VAnalog ;
+		pThis->m_LookSens		= pThis->m_Storage_LookSens ;
+		pThis->m_MoveSens		= pThis->m_Storage_MoveSens ;
 		GetApp()->m_Difficulty = pThis->m_Storage_Difficulty ;
 		CTControl__CTControl(pThis->m_RHControl) ;
 	}
@@ -503,8 +478,8 @@ void COptions__SetAttractDefaults(COptions *pThis)
 {
 	GetApp()->m_dwCheatFlags = 0 ;
 	pThis->m_Opacity = 255 ;
-	pThis->m_HAnalog = 128 ;
-	pThis->m_VAnalog = 128 ;
+	pThis->m_LookSens = 128 ;
+	pThis->m_MoveSens = 128 ;
 	pThis->m_RHControl = TRUE;
 	pThis->m_Blood = BLOOD_RED ;
 
@@ -518,8 +493,8 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_MusicVolume = 180 ;
 	pThis->m_SFXVolume = 255;
 	pThis->m_Opacity = 255 ;
-	pThis->m_HAnalog = 100 ;
-	pThis->m_VAnalog = 100 ;
+	pThis->m_LookSens = 100 ;
+	pThis->m_MoveSens = 100 ;
 	s_StepLatch = 0;
 #if !defined(PLATFORM_3DS)
 	/* Seed the resolution selector from the saved window size: exact preset match, else the nearest preset by
@@ -533,10 +508,8 @@ void COptions__SetDefaults(COptions *pThis)
 		}
 		if (s_ResIndex < 0) s_ResIndex = best;
 	}
-	/* HIDE the right/left-handed toggle on PC (Spacing=0 collapses it out of the bar/text/nav). The whole PC
-	 * scheme (WASD on the C-buttons) is only correct with m_RHControl=TRUE; left-handed moves movement to the
-	 * D-pad and makes the C-buttons fire the run/walk toggle, so every WASD press would toggle run/walk. With
-	 * SDL-side remapping hand-ness is meaningless, so lock it. */
+	/* No right/left-handed row on the PC (Spacing 0 hides it): the keys work with the right-handed layout
+	 * only, and they can be bound freely anyway. */
 	options[OPTIONS_CONTROL].Spacing = 0;
 #endif
 	pThis->m_RHControl = TRUE;
@@ -674,24 +647,24 @@ INT32 COptions__Update(COptions *pThis)
 				break ;
 
 			case OPTIONS_HANALOG:
-				pThis->m_HAnalog += delta ;
+				pThis->m_LookSens += delta ;
 
-				if (pThis->m_HAnalog < 0)
-					pThis->m_HAnalog = 0;
-				if (pThis->m_HAnalog >255)
-					pThis->m_HAnalog = 255;
+				if (pThis->m_LookSens < 0)
+					pThis->m_LookSens = 0;
+				if (pThis->m_LookSens >255)
+					pThis->m_LookSens = 255;
 				break ;
 			case OPTIONS_VANALOG:
-				pThis->m_VAnalog += delta ;
+				pThis->m_MoveSens += delta ;
 
-				if (pThis->m_VAnalog < 0)
-					pThis->m_VAnalog = 0;
-				if (pThis->m_VAnalog >255)
-					pThis->m_VAnalog = 255;
+				if (pThis->m_MoveSens < 0)
+					pThis->m_MoveSens = 0;
+				if (pThis->m_MoveSens >255)
+					pThis->m_MoveSens = 255;
 				break ;
 			case OPTIONS_DRAWDIST:
-			{	extern float g_cfg_drawdist; extern float turok_drawdist_sanitize(float v);
-				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
+			{
+				/* ONE slider: far-clip multiplier 1x..max (4x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
 				 * per press. The engine's fog is normalized to the far plane, so pushing the plane out makes the
 				 * fog RECEDE and THIN on its own (the gradient just stretches over more distance). */
 				int step = options_step(delta);
@@ -723,9 +696,7 @@ INT32 COptions__Update(COptions *pThis)
 
 #ifdef PLATFORM_3DS
 		/* 3DS: B (cancel) backs out of the options screen = the EXIT action (saves cfg + returns to pause). */
-		{	extern int g_turok_menu_cancel;
-			if (g_turok_menu_cancel) { g_turok_menu_cancel = 0; ReturnValue = OPTIONS_EXIT; }
-		}
+		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0; ReturnValue = OPTIONS_EXIT; }
 #endif
 
 #if !defined(PLATFORM_3DS)
@@ -770,19 +741,16 @@ INT32 COptions__Update(COptions *pThis)
 #ifdef PLATFORM_3DS
 		else if (ReturnValue == OPTIONS_SWAPSTICKS)	/* activate toggles which stick moves vs looks */
 		{
-			extern int g_cfg_swap_sticks;
 			g_cfg_swap_sticks ^= 1 ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_RECENTER)	/* activate toggles vertical-look auto-recenter vs hold */
 		{
-			extern int g_cfg_recenter_look;
 			g_cfg_recenter_look ^= 1 ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_INVERTLOOK)	/* activate toggles vertical-look invert vs normal */
 		{
-			extern int g_cfg_invert_look;
 			g_cfg_invert_look ^= 1 ;
 			ReturnValue = -1 ;
 		}
@@ -807,7 +775,7 @@ INT32 COptions__Update(COptions *pThis)
 		{
 			/* persist the g_cfg-backed settings (turok.cfg) once on menu close. On PC a pending DESKTOP request has
 			 * been applied by now, so g_cfg_win_w/h holds the resolved dims. */
-			{ extern void turokConfigSave(void); turokConfigSave(); }
+			turokConfigSave();
 			pThis->m_Mode = OPTIONS_FADEDOWN ;
 		}
 		else
@@ -922,10 +890,7 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			strcpy(line, "back") ;
 
-		if (i == s_ControlsSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_ControlsSel) ;
 
 		COnScreen__DrawText(ppDLP, line, CONTROLS_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += CONTROLS_ROW_SP ;
@@ -954,7 +919,6 @@ static INT32 options_display_update(COptions *pThis)
 	}
 
 	{	int back = 0, step = 0 ;
-		extern int g_turok_menu_cancel ;
 		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ; back = 1 ; }	/* B = back out of the submenu */
 
 		if (!back && CTControl__IsUseMenu(pCTControl))
@@ -965,9 +929,6 @@ static INT32 options_display_update(COptions *pThis)
 #endif
 		if (step)
 		{
-			extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
-			extern float g_cfg_stereo_strength ;
-			extern void turok3dsRefreshStereo(void) ;
 			switch (s_DisplaySel)
 			{
 #ifdef PLATFORM_3DS
@@ -1003,7 +964,6 @@ static INT32 options_display_update(COptions *pThis)
 
 		if (back)
 		{
-			extern void turokConfigSave(void) ;
 			turokConfigSave() ;			/* persist the choices */
 			s_DisplayActive = 0 ;
 		}
@@ -1016,7 +976,6 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 {
 	int   i, y ;
 	char *line ;
-	extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
 
 	if (pThis->m_Alpha == 0)
 		return ;
@@ -1058,10 +1017,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			default:                   line = text_back_row ; break ;
 		}
 
-		if (i == s_DisplaySel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_DisplaySel) ;
 
 		COnScreen__DrawText(ppDLP, line, DISPLAY_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += DISPLAY_ROW_SP ;
@@ -1082,7 +1038,6 @@ static INT32 options_updates_update(COptions *pThis)
 	int	st = turokUpdaterState() ;
 	int	busy = turokUpdaterBusy() ;
 	int	title = (GetApp()->m_Mode == MODE_TITLE) ;
-	extern int g_turok_menu_cancel ;
 	(void)pThis ;
 
 	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_UpdSel >= UPD_ROWS) s_UpdSel = 0 ; }
@@ -1186,10 +1141,7 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 				break ;
 		}
 
-		if (i == s_UpdSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_UpdSel) ;
 		COnScreen__DrawText(ppDLP, line, UPD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += UPD_ROW_SP ;
 	}
@@ -1276,7 +1228,6 @@ static int	s_FxSel    = 0;		/* selected row 0..FX_ROWS-1 */
 #define FX_ROW_SUNLIGHT	(7)
 #define FX_ROW_HEAT		(8)
 #define FX_ROW_GRASS	(9)
-#define FX_ROW_BACK		(10)
 #define FX_ROWS			(11)
 #define FX_WIDTH		(280)		/* the longest label (21 large glyphs at 0.8) + the cost column */
 #define FX_HEIGHT		(196)		/* 12 top + FX_ROWS x FX_ROW_SP + 8 */
@@ -1292,7 +1243,6 @@ static int  options_fx_active(void) { return s_FxActive ; }
 static INT32 options_fx_update(COptions *pThis)
 {
 	int back = 0 ;
-	extern int g_turok_menu_cancel ;
 	(void)pThis ;
 	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_FxSel >= FX_ROWS) s_FxSel = 0 ; }
 	if (CEngineApp__MenuUp(GetApp()))   { BarTimer = 0 ; if (--s_FxSel < 0) s_FxSel = FX_ROWS-1 ; }
@@ -1316,7 +1266,6 @@ static INT32 options_fx_update(COptions *pThis)
 	}
 	if (back)
 	{
-		extern void turokConfigSave(void) ;
 		turokConfigSave() ;
 		s_FxActive = 0 ;
 		s_FxSel = 0 ;
@@ -1363,10 +1312,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_GRASS:   line = g_cfg_fx_grass ? text_fx_grass_on : text_fx_grass_off ; cost = text_fx_cost_cpu ; break ;
 			default:             line = text_fx_back ; break ;
 		}
-		if (i == s_FxSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_FxSel) ;
 		COnScreen__DrawText(ppDLP, line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		if (cost && i == FX_ROW_GRASS)
 		{	/* "cpu+gpu": cpu, the small font's plus, gpu, ending where the other rows' hint ends */
@@ -1397,7 +1343,6 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 //------------------------------------------------------------------------
 static INT32 options_pad_update(COptions *pThis)
 {
-	extern void turokConfigSave(void) ;
 
 	// A capture just finished (backend set done, action back to -1): store the captured button into the
 	// selected action's binding, flag the backend to re-read, and persist. (cancel -> leave it unchanged.)
@@ -1430,10 +1375,8 @@ static INT32 options_pad_update(COptions *pThis)
 		if (s_PadSel < 0) s_PadSel = PAD_ROWS-1 ;
 	}
 
-	{	extern int g_turok_menu_cancel ;
-		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ;	/* B = back out of the submenu (3DS) */
-			turokConfigSave() ; s_PadActive = 0 ; s_PadSel = 0 ; return -1 ; }
-	}
+	if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ;	/* B = back out of the submenu (3DS) */
+		turokConfigSave() ; s_PadActive = 0 ; s_PadSel = 0 ; return -1 ; }
 
 	if (CTControl__IsUseMenu(pCTControl))
 	{
@@ -1519,10 +1462,7 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			strcpy(line, "back") ;
 
-		if (i == s_PadSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_PadSel) ;
 
 		COnScreen__DrawText(ppDLP, line, PAD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += PAD_ROW_SP ;
@@ -1658,11 +1598,11 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 #endif
 
 #ifdef PLATFORM_3DS
-			{	extern int g_cfg_swap_sticks;	/* row shows which stick is the analog MOVE stick: swap 0 = C-stick (default), swap 1 = Circle Pad */
+			{	/* row shows which stick is the analog MOVE stick: swap 0 = C-stick (default), swap 1 = Circle Pad */
 				options[OPTIONS_SWAPSTICKS].String = g_cfg_swap_sticks ? text_move_cpad : text_move_cstick ; }
-			{	extern int g_cfg_recenter_look;	/* row shows the vertical-look mode: 1 = auto-recenter (default), 0 = hold */
+			{	/* row shows the vertical-look mode: 1 = auto-recenter (default), 0 = hold */
 				options[OPTIONS_RECENTER].String = g_cfg_recenter_look ? text_recenter_on : text_recenter_off ; }
-			{	extern int g_cfg_invert_look;	/* row shows the vertical-look invert: 1 = inverted (default), 0 = normal */
+			{	/* row shows the vertical-look invert: 1 = inverted (default), 0 = normal */
 				options[OPTIONS_INVERTLOOK].String = g_cfg_invert_look ? text_invert_on : text_invert_off ; }
 #endif
 
@@ -1689,10 +1629,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				}
 				else
 				{
-					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-					else
-						COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+					COnScreen__SetRowColor(ppDLP, i == pThis->m_Selection) ;
 				}
 
 				COnScreen__DrawText(ppDLP,
@@ -1754,7 +1691,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			
 			// H ANALOG
 			// bar
-			slidex = pThis->m_HAnalog *118 / 255;
+			slidex = pThis->m_LookSens *118 / 255;
 			slidey += options[3].Spacing ;
 
 			COnScreen__Draw16BitGraphic(ppDLP,
@@ -1768,7 +1705,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 			// V ANALOG
 			// bar
-			slidex = pThis->m_VAnalog *118 / 255;
+			slidex = pThis->m_MoveSens *118 / 255;
 			slidey += options[4].Spacing ;
 
 			COnScreen__Draw16BitGraphic(ppDLP,
@@ -1781,7 +1718,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 
 			// DRAW DISTANCE (PC+3DS port slider): the knob sits on the 0.5x step, 1x at the left end
-			{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
+			{
 				slidex = (int)((g_cfg_drawdist - 1.0f) / (turok_drawdist_max() - 1.0f) * 118.0f + 0.5f);
 				slidey += options[OPTIONS_DRAWDIST].Spacing ;
 				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)BarOverlay, x1, slidey+5) ;
@@ -1946,11 +1883,7 @@ void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
 		else
 			x = KEYS_X + 68 + (i*20) ;
 
-		/* ★ P5 (options.c, S10): the tint is DL STATE, not a draw argument. This is the one
-		 * `gDPSetEnvColor` in the game that lives outside onscrn.c, so it had no paired
-		 * `on16_env()` and the native arm drew every level-key icon untinted (white) — the
-		 * locked ones included. Publish the state UNGATED (that is what the native draw reads
-		 * back at its marker) and gate only the emit. */
+		/* locked or unlocked: the icon's tint */
 		if (*Array->Variable & (1<<Array->Bit))
 			COnScreen__Set16BitEnv(255, 255, 255, (int) (255*pThis->m_Alpha)) ;
 		else
@@ -2049,7 +1982,7 @@ void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
 
 
 		// draw each option
-		COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
+		COnScreen__SetRowColor(ppDLP, TRUE) ;
 		y = KEYSMENU_Y ;
 		for (i=0; i<KEYS_END_SELECTION; i++)
 		{

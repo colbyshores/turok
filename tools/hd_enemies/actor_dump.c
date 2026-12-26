@@ -17,8 +17,7 @@
 typedef unsigned char BYTE;
 typedef unsigned short WORD;
 extern WORD UnpackRNC(void *FilePtr, BYTE *OutputBuffer);
-extern int adpcmDecode(short **RawBuffers, BYTE *ADPCMBuffer, int NumSignals);
-extern int turok_adpcm_cap;
+extern int adpcmDecode(short **RawBuffers, BYTE *ADPCMBuffer, int NumSignals, int MaxSamples);
 
 enum { ROOT_OBJECTS = 0, ROOT_ATTRIBUTES = 1, ROOT_TYPES = 2, ROOT_LEVELS = 6 };
 enum { OBJ_INFO = 0, OBJ_GEOMETRY = 1, OBJ_ANIMS = 2 };
@@ -133,7 +132,6 @@ static void dump_anim(FILE *f, const BYTE *an, uint32_t type, int nNodes)
 	short		*raw[4];
 
 	for (i = 0; i < 4; i++) raw[i] = calloc(nFrames + 64, 2);
-	turok_adpcm_cap = nFrames;
 	w32(f, type);
 	w32(f, nFrames);
 	for (n = 0; n < nNodes; n++)
@@ -147,13 +145,13 @@ static void dump_anim(FILE *f, const BYTE *an, uint32_t type, int nNodes)
 		w32(f, t != -1);				/* this node's position is animated */
 		b = us_data(trans) + t * (int) us_size(trans);
 		if (t != -1 && be32(b))
-			adpcmDecode(raw, (BYTE *) b + 20, 3);
+			adpcmDecode(raw, (BYTE *) b + 20, 3, nFrames);
 		for (c = 0; c < nFrames; c++)
 			for (i = 0; i < 3; i++)
 				wf(f, t == -1 ? bef(o + 4 * i) : be32(b) ? (float) raw[i][c] * bef(b + 16) / 32767.0f + bef(b + 4 + 4 * i)
 						: bef(b + 20 + 12 * c + 4 * i));
 		if (r != -1)
-			adpcmDecode(raw, (BYTE *) us_data(rots) + r * us_size(rots), 4);
+			adpcmDecode(raw, (BYTE *) us_data(rots) + r * us_size(rots), 4, nFrames);
 		for (c = 0; c < nFrames; c++)
 			for (i = 0; i < 4; i++)		/* x y z t, s16 = value * 32767 */
 				w16(f, r == -1 ? be16(o + 12 + 2 * i) : raw[i][c]);

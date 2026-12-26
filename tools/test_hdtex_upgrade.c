@@ -60,7 +60,7 @@ static void threadFree(Thread t) { (void) t; }
 static void *linearAlloc(size_t n) { return malloc(n); }
 static void  linearFree(void *p) { free(p); }
 #endif
-void turokLogf(const char *fmt, ...) { (void) fmt; }
+void turokLog(const char *fmt, ...) { (void) fmt; }
 
 #include "turok_hdtex.h"
 int g_cfg_hdtex = 1, g_cfg_debug = 0, g_tgfx_tex_evictable;

@@ -26,11 +26,6 @@ typedef enum TurokEnvId {
     TENV_MAP_BOTTOM,            /* TUROK_MAP_BOTTOM: 1 = the 3DS bottom-screen map path on the PC host (drawn nowhere) */
     TENV_MAP_TOUCH,             /* TUROK_MAP_TOUCH: "frame:x,y,down;..." touch samples for the bottom map (host) */
     TENV_STATEHASH,             /* TUROK_STATEHASH: >0 = a [statehash] line per logic tick (dettick_ab) */
-    TENV_ANIM_CENSUS,           /* TUROK_ANIM_CENSUS: report the animation sampler counters at exit */
-    TENV_INSTSCAN_CENSUS,       /* TUROK_INSTSCAN_CENSUS: report the instance-scan counters at exit */
-    TENV_COLLSCAN_ORACLE,       /* TUROK_COLLSCAN_ORACLE: check the static scan against a full walk */
-    TENV_COLLSCAN_STATS,        /* TUROK_COLLSCAN_STATS: report the collision static-scan counters at exit */
-    TENV_COLLSCAN_SELFTEST,     /* TUROK_COLLSCAN_SELFTEST: run the collision static-scan self-test */
     TENV_DEATHTEST,             /* TUROK_DEATHTEST: seed[,kind[,trials]]: the death-flow oracle */
     TENV_FARVIS_CENSUS,         /* TUROK_FARVIS_CENSUS: 1 = a [farvis] line per present: what in the visual frustum drew */
     TENV_FARVIS_PATH,           /* TUROK_FARVIS_PATH: "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": the render camera's path */
@@ -39,6 +34,15 @@ typedef enum TurokEnvId {
     TENV_FXW_BAKE_FRAME,        /* TUROK_FXW_BAKE_FRAME: the render frame the bake capture is taken at */
     TENV_FXW_REGIONS,           /* TUROK_FXW_REGIONS: write the level's water regions to this path (the cube bake's census) */
     TENV_FXW_CENSUS,            /* TUROK_FXW_CENSUS: log every water group mesh built (sections, triangles, vertices) */
+    TENV_WARP,                  /* TUROK_WARP: start in this level (0, 1000, ... 8000) instead of the legal screen */
+    TENV_HUD,                   /* TUROK_HUD: 0 = draw no HUD */
+    TENV_MUSIC,                 /* TUROK_MUSIC: 0 = no music (PC) */
+    TENV_SAVE,                  /* TUROK_SAVE: path of the quick save file (PC, default turok_save.bin) */
+    TENV_QA_YAW,                /* TUROK_QA_YAW, TUROK_QA_PITCH: radians, turn the drawn camera (qa_dev.c) */
+    TENV_QA_PITCH,
+    TENV_QA_SUN,                /* TUROK_QA_SUN: 1 = the player always stands in the sun */
+    TENV_QA_TINT,               /* TUROK_QA_TINT: "r,g,b,a": a full screen tint */
+    TENV_FXFORCE,               /* TUROK_FXFORCE: 1..7: one object effect (FXMODE_*) on every section */
     TENV_COUNT
 } TurokEnvId;
 

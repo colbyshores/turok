@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "turok_audiodiag.h"
-#include "turok_dev.h"
+#include "turok_log.h"
 #include "plat_3ds.h"
 #include "turok_config.h"
 #include "turok_host.h"
@@ -115,21 +115,21 @@ void turokVoiceSetup(int outputRate)
 
     if (!g_cfg_audio_voices || g_turokVoiceActive) return;
     if (!(image = loadPack(path, sizeof path, &size))) {
-        turokLogf("[voice] voices wanted (audio_voices) but no voice pack (voices.pak); using the software mixer");
+        turokLog("[voice] voices wanted (audio_voices) but no voice pack (voices.pak); using the software mixer");
         return;
     }
     if ((rc = turokVoicePackOpen(&s_pack, image, size)) != 0) {
-        turokLogf("[voice] %s: malformed voice pack (%d); using the software mixer", path, rc);
+        turokLog("[voice] %s: malformed voice pack (%d); using the software mixer", path, rc);
         packFree(image);
         return;
     }
     if (turokVoiceInit(&s_pack, outputRate) != 0) {
-        turokLogf("[voice] backend init failed; using the software mixer");
+        turokLog("[voice] backend init failed; using the software mixer");
         packFree(image);
         return;
     }
     g_turokVoiceActive = 1;
-    turokLogf("[voice] %u samples (%u KB) from %s; the synthesizer drives voices through the %s backend",
+    turokLog("[voice] %u samples (%u KB) from %s; the synthesizer drives voices through the %s backend",
          s_pack.count, (unsigned)(size / 1024), path,
 #ifdef PLATFORM_3DS
          "ndsp"
@@ -170,7 +170,7 @@ void turokVoiceReport(void)
     __sync_synchronize();
     while (s_missReported < n && s_missReported < VMISS_LOG) {
         const long i = s_missReported++;
-        turokLogf("[voice] wave not in the voice pack (bank %d offset 0x%x, %u samples): silent%s",
+        turokLog("[voice] wave not in the voice pack (bank %d offset 0x%x, %u samples): silent%s",
              s_miss[i].bank, s_miss[i].tblOffset, s_miss[i].nsamples,
              i == VMISS_LOG - 1 ? " (later misses are not logged)" : "");
     }

@@ -176,7 +176,7 @@ int main(int argc, char **argv) { int fmt = atoi(argv[1]); uint32_t w = 32, h = 
 int g_cfg_hdtex, g_cfg_debug, g_tgfx_tex_evictable;
 static const char *g_dir;
 int turokFindDataFile(const char *name, char *out, size_t n) { snprintf(out, n, "%s/%s", g_dir, name); return access(out, R_OK) == 0; }
-void turokLogf(const char *fmt, ...) { (void) fmt; }
+void turokLog(const char *fmt, ...) { (void) fmt; }
 void CTextureLoader__InvalidateTextureCache(void) {}
 void CTextureLoader__EvictDecoded(int (*pick)(const void *, int, int)) { (void) pick; }
 /* stub registry: handle = slot + 1, keyed by hash */
@@ -235,8 +235,7 @@ int main(int argc, char **argv) {
         r = run('both_on', HDP, N64, 1)
         check(r.get('set0') == '-1' and r.get('set1') == '0' and r.get('set2') == '0' and r.get('set3') == '1',
               'option on: HD entry > baked entry > raw (sets 1,2 HD; 3 baked: its HD read fails its CRC; 0 raw) %s' % r)
-        check(r.get('first3') == '-1',
-              'first use of a baked-only texture: raw now, baked after the read')
+        check(r.get('first3') == '-1', 'first use of a baked-only texture: raw now, baked after the read')
         check(r.get('off_set1') == '1' and r.get('on_set1') == '0', 'toggle: off -> the baked image, on -> the HD image again')
         r = run('both_off', HDP, N64, 0)
         check(r.get('set1') == '1' and r.get('set2') == '-1' and r.get('set3') == '1' and r.get('set0') == '-1',

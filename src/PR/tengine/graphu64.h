@@ -123,11 +123,6 @@ void			NormalizeBigRotation(float *pTheta);
 						(pqThis)->t = cos((Theta)/2);
 #define		CQuatern__Identity(pqThis) { (pqThis)->x = (pqThis)->y = (pqThis)->z = 0; (pqThis)->t = 1; }
 
-#define		CQuatern__Add(pqThis, pqLeft, pqRight)				\
-						(pqThis)->x = (pqLeft)->x + (pqRight)->x;	\
-						(pqThis)->y = (pqLeft)->y + (pqRight)->y; \
-						(pqThis)->z = (pqLeft)->z + (pqRight)->z; \
-						(pqThis)->t = (pqLeft)->t + (pqRight)->t;
 #define		CQuatern__MultScaler(pqThis, pqIn, Scaler)	\
 						(pqThis)->x = (pqIn)->x * Scaler;		\
 						(pqThis)->y = (pqIn)->y * Scaler;		\
@@ -140,12 +135,6 @@ void			CQuatern__Mult(CQuatern *pqThis, const CQuatern *pqLeft, const CQuatern *
 						((pqThis)->x*(pqThis)->x + (pqThis)->y*(pqThis)->y + (pqThis)->z*(pqThis)->z + (pqThis)->t*(pqThis)->t)
 #define 		CQuatern__Magnitude(pqThis) sqrt(CQuatern__MagnitudeSquared(pqThis))
 void			CQuatern__Normalize(CQuatern *pqThis);
-#define		CQuatern__Inverse(pqThis, pqIn) 												\
-						inv_mag_squared = (-1.0)/CQuatern__MagnitudeSquared(pqIn);  \
-						(pqThis)->x = (pqIn)->x * inv_mag_squared;                  \
-						(pqThis)->y = (pqIn)->y * inv_mag_squared;                  \
-						(pqThis)->z = (pqIn)->z * inv_mag_squared;                  \
-						(pqThis)->t = (pqIn)->t * -inv_mag_squared;
 #define		CQuatern__Negate(pqThis)				\
 						(pqThis)->x = -((pqThis)->x); \
 						(pqThis)->y = -((pqThis)->y); \

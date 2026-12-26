@@ -311,7 +311,7 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
 #endif
     { free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
 #if TUROK_DEV
-    if (g_cfg_debug) turokLogf("[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
+    if (g_cfg_debug) turokLog("[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
 #endif
 }
 

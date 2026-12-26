@@ -23,6 +23,7 @@
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
 #include "turok_config.h"
 #include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
+#include "turok_frame.h"
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
 #include "turok_fx.h"                /* the fx_* effect toggles */
@@ -416,7 +417,7 @@ int g_cfg_fx_sunlight;     /* 0 the N64's lighting, 1 .. TURFX_SUNLIGHT_MAX a st
 int g_cfg_fx_heat;         /* 0 off, 1 warp patches over flames and embers, 2 + the heat curtains on the lava shores,
                             * 3 + the heat sheets over the lava and a warm grade */
 int g_cfg_fx_grass;        /* 0 off, 1 four shells of grass over the grassy ground, swaying (seam 7) */
-/* DEV capture poses (tmove.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
+/* DEV capture poses (qa_dev.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
 float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;

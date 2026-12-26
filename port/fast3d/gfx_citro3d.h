@@ -43,8 +43,7 @@ void gfx_citro3d_bottom_lost(void);
 int  gfx_citro3d_in_frame(void);
 void gfx_citro3d_top_targets_lost(void);                 /* the top targets were made again */
 int  gfx_citro3d_eye_shear(float *dz, float *dw, int gun);   /* the right eye's shear; 0 = mono */
-void turok3dsRefreshStereo(void);                        /* the stereo settings changed ... */
-void turok3dsLatchStereoCfg(void);                       /* ... and are taken over, once per frame */
+void turok3dsLatchStereoCfg(void);                       /* takes over changed stereo settings, once per frame */
 unsigned char *gfx_citro3d_frame_output(unsigned short *w, unsigned short *h);
 
 #ifdef __cplusplus

@@ -296,14 +296,14 @@ void tgfx_c3d_native_frame_reset(void)
      * boot log itself is debug-gated, so play builds stay silent). */
     { static unsigned s_rej_reported, s_plan_reported_pk, s_plan_reported_rf;
       if (s_nat_mat_rejects != s_rej_reported) {
-          turokLogf("[tgfx3ds] natmat rejects=%u cap=%d live=%d",
-                    s_nat_mat_rejects, s_nat_mat_cap, s_nat_mat_count);
+          turokLog("[tgfx3ds] natmat rejects=%u cap=%d live=%d",
+                   s_nat_mat_rejects, s_nat_mat_cap, s_nat_mat_count);
           s_rej_reported = s_nat_mat_rejects;
       }
       /* #25: report a new pool peak (in steps of 64) or any plan refusal; silent otherwise */
       if ((s_plan_peak >= s_plan_reported_pk + 64u) || (s_plan_refused_cap + s_plan_refused_heap) != s_plan_reported_rf) {
-          turokLogf("[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
-                    s_plan_peak, s_plan_refused_cap, s_plan_refused_heap, C3D_PLAN_MAX);
+          turokLog("[tgfx3ds] plans peak=%u refusedCap=%u refusedHeap=%u (ceiling %d)",
+                   s_plan_peak, s_plan_refused_cap, s_plan_refused_heap, C3D_PLAN_MAX);
           s_plan_reported_pk = s_plan_peak; s_plan_reported_rf = s_plan_refused_cap + s_plan_refused_heap;
       } }
     s_nat_mat_count = 0;
@@ -329,7 +329,7 @@ static int c3d_nat_mats_grow(void)
         nm = (C3dNatMat *) realloc(s_nat_mats, (size_t) (nc = s_nat_mat_count + 128) * sizeof(C3dNatMat));
     if (!nm) { s_nat_mat_rejects++; return 0; }
     s_nat_mats = nm; s_nat_mat_cap = nc;
-    turokLogf("[tgfx3ds] natmat records grew to %d entries", nc);
+    turokLog("[tgfx3ds] natmat records grew to %d entries", nc);
     return 1;
 }
 
@@ -730,7 +730,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
     if (!exp) {
         if (ni > s_exp_cap) {
             TGfxVtxN64 *ne = (TGfxVtxN64 *) realloc(s_exp, (size_t) ni * sizeof *ne);
-            if (!ne) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: expansion alloc FAILED"); return; }
+            if (!ne) { if (!s_exp_bad++) turokLog("[tgfx3ds] native mesh: expansion alloc FAILED"); return; }
             s_exp = ne; s_exp_cap = ni;
         }
         c3d_expand(s_exp, me, ni);
@@ -765,6 +765,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
                                               vpx, vpy, vpw, vph, sc, mi);
             if (queued) { ((C3dMesh *) me)->str_gen = s_str_gen; ((C3dMesh *) me)->str_first = gfx_citro3d_native_last_first(); }
         }
-        if (!queued && !s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: QUEUE REJECTED (cmd/vbo budget)");
+        if (!queued && !s_exp_bad++) turokLog("[tgfx3ds] native mesh: QUEUE REJECTED (cmd/vbo budget)");
     }
 }

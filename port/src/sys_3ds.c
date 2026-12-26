@@ -6,7 +6,7 @@
  * default 32 KB stack -> heap free-list corruption / data-abort. Override __stacksize__ to 2 MB (both
  * sibling 3DS ports do this).
  *
- * plat3dsBootLog is the on-hardware trace channel of developer builds (turok_dev.h; a .3dsx has no
+ * boot.log is the on-hardware trace channel of developer builds (turok_dev.h; a .3dsx has no
  * visible stdout): each line is flushed to sdmc:/3ds/turok/boot.log and sent to svcOutputDebugString
  * (Luma / Mandarine log). It is the equivalent of the PC build's stderr trace.
  */
@@ -21,6 +21,7 @@
 #include "plat_3ds.h"
 #include "turok_config.h"
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "gfx_citro3d.h"
 
 /* 2 MB; overrides libctru's WEAK 32 KB default. */
@@ -170,7 +171,7 @@ void __system_allocateHeaps(void)   /* strong -> overrides libctru's weak defaul
  * 4 KiB-resolution largest-block bisection, and linearSpaceFree for the GPU heap. Trial blocks
  * are freed immediately under newlib's recursive allocator lock, so other threads cannot race a
  * trial allocation. The probe is gated by the existing diagnostic switches (debug/memlog) and
- * plat3dsBootLog applies its own debug gate as a second guard. */
+ * turokLog applies its own debug gate as a second guard. */
 static unsigned int s_heapPeak;
 
 unsigned int plat3dsHeapLargestFree(void)
@@ -206,9 +207,9 @@ void plat3dsHeapProbe(const char *tag)
     used = (unsigned int) mi.uordblks;
     if (used > s_heapPeak) s_heapPeak = used;
     big = plat3dsHeapLargestFree();
-    turokLogf("mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
-              tag, (unsigned int) envGetHeapSize(), (unsigned int) mi.arena, used,
-              (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
+    turokLog("mem[%s]: cap=%u arena=%u used=%u free=%u big=%u peak=%u lin=%u",
+             tag, (unsigned int) envGetHeapSize(), (unsigned int) mi.arena, used,
+             (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
 }
 #endif /* TUROK_DEV */
 
@@ -252,7 +253,7 @@ static LightLock s_loglock;
 static int s_loginit = 0;
 static int s_logstarted = 0;
 
-void plat3dsBootLog(const char *msg)
+static void boot_log(const char *msg)
 {
     /* Off unless turok.dev.cfg sets `debug 1`; the BL() lines before turokConfigLoad are skipped. */
     if (!g_cfg_debug) return;
@@ -306,11 +307,11 @@ void plat3dsBootLogFrame(void)
 
 #if TUROK_DEVLOG
 #include <stdarg.h>
-void turokLogf(const char *fmt, ...)
+void turokLog(const char *fmt, ...)
 {
     char buf[400];
     va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
-    plat3dsBootLog(buf);
+    boot_log(buf);
 }
 
 /* Frame-locked top-screen capture (GBI-free 3DS-6). Writes a plain P6 PPM to `path` and logs the
@@ -337,7 +338,7 @@ int plat3dsCaptureTopFB(const char *path)
 
     fb = gfx_citro3d_frame_output(&w, &h);
     if (!fb) {
-        plat3dsBootLog("[capture] FAILED: no frame output yet");
+        turokLog("[capture] FAILED: no frame output yet");
         return -1;
     }
     n = (long)w * h * 3;
@@ -348,7 +349,7 @@ int plat3dsCaptureTopFB(const char *path)
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     f = fopen(tmp, "wb");
     if (!f) {
-        turokLogf("[capture] FAILED: fopen('%s')", tmp);
+        turokLog("[capture] FAILED: fopen('%s')", tmp);
         return -2;
     }
     fprintf(f, "P6\n%u %u\n255\n", (unsigned)w, (unsigned)h);
@@ -361,11 +362,11 @@ int plat3dsCaptureTopFB(const char *path)
     fclose(f);
     remove(path);                       /* rename() on FAT is not guaranteed to replace */
     if (rename(tmp, path) != 0) {
-        turokLogf("[capture] FAILED: rename('%s' -> '%s')", tmp, path);
+        turokLog("[capture] FAILED: rename('%s' -> '%s')", tmp, path);
         return -3;
     }
-    turokLogf("[capture] frame-locked top-fb %ux%u nonblack=%ld -> %s",
-              (unsigned)w, (unsigned)h, nonblack, path);
+    turokLog("[capture] frame-locked top-fb %ux%u nonblack=%ld -> %s",
+             (unsigned)w, (unsigned)h, nonblack, path);
     return 0;
 }
 #endif /* TUROK_DEVLOG */

@@ -11,13 +11,13 @@
 #include "turok_voice.h"
 #include "turok_voicepack.h"
 #include "turok_audiodiag.h"
-#include "turok_dev.h"          /* the boot log, compiled out of a release */
+#include "turok_log.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <PR/ultratypes.h>
 #include <PR/libaudio.h>
-#include "audio.h"
+#include "turok_audio.h"
 #include "plat_3ds.h"
 #include "turok_host.h"
 #if defined(PLATFORM_3DS)
@@ -133,7 +133,7 @@ static void begin_read(void)
     if (!s_pack)
         s_pack = pack_alloc(s_size);
     if (s_pack && start_reader()) s_reading = 1;
-    else { s_path[0] = 0; turokLogf("[german] no memory for german.pak"); }
+    else { s_path[0] = 0; turokLog("[german] no memory for german.pak"); }
 }
 
 /* Main thread: the pack is in memory. Waits for the reader, which the menu or the boot started long before a level loads. */
@@ -147,7 +147,7 @@ static int pack_ready(void)
     join_reader();
     s_reading = 0;
     if (!s_readOk) {
-        turokLogf("[german] german.pak is damaged - the US version");
+        turokLog("[german] german.pak is damaged - the US version");
         s_path[0] = 0;
         return 0;
     }
@@ -155,8 +155,8 @@ static int pack_ready(void)
     for (i = 0; i < s_hdr->nobjects; i++)
         s_usGeometry[i] = (uintptr_t) cart_block(cart_block(objects, s_obj[i].object), 1);      /* CART_GRAPHOBJ_isGeometry */
     s_ready = 1;
-    turokLogf("[german] %s: %u objects, %u texture sets, %u waves, %u KB", s_path, (unsigned) s_hdr->nobjects,
-              (unsigned) s_hdr->nsets, (unsigned) s_voices.count, (unsigned) (s_size >> 10));
+    turokLog("[german] %s: %u objects, %u texture sets, %u waves, %u KB", s_path, (unsigned) s_hdr->nobjects,
+             (unsigned) s_hdr->nsets, (unsigned) s_voices.count, (unsigned) (s_size >> 10));
     return 1;
 }
 
@@ -169,7 +169,7 @@ void turokGermanInit(void)
     if (fread(&h, 1, sizeof h, f) != sizeof h || memcmp(h.magic, "TRKGERM1", 8) || h.version != PACK_VERSION
         || h.file_size <= sizeof h || h.file_size > PACK_MAX || fseek(f, 0, SEEK_END) || (uint32_t) ftell(f) != h.file_size
         || be32(sets) > 4096 || turokCrc32(sets, 8 + 4 * be32(sets)) != h.cart) {
-        turokLogf("[german] german.pak is not for this game or cart - the US version");
+        turokLog("[german] german.pak is not for this game or cart - the US version");
         s_path[0] = 0;
     }
     fclose(f);

@@ -18,12 +18,12 @@
 
 #include "gfx_window_manager_api.h"
 #include "gfx_3ds.h"
-#include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_config.h"
 #include "turok_hdtex.h"
 #include "turok_padbinds.h"
 #include "turok_updater.h"
-#include "audio.h"
+#include "turok_audio.h"
 #include "input.h"
 #include "gfx_citro3d.h"
 
@@ -103,7 +103,7 @@ static bool topTargetsMake(int scale) {
     sTopScale = scale;
     if (sTopLeft)  C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP, GFX_LEFT,  flags);
     if (sTopRight) C3D_RenderTargetSetOutput(sTopRight, GFX_TOP, GFX_RIGHT, flags);
-    turokLogf("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
+    turokLog("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
     return true;
 }
 static bool sTopWants2x;             // the setting the targets were last made for
@@ -131,7 +131,7 @@ static void gfx_3ds_init(uint32_t width, uint32_t height) {
     // addresses and the GPU's display transfer overwrites them with the screen
     // image — a hardware-only corruption (emulators don't model the overlap).
     // (Rosetta: the Forsaken 3DS port hit and fixed exactly this.)
-    plat3dsBootLog("[tgfx3ds] screens and GPU: start");
+    turokLog("[tgfx3ds] screens and GPU: start");
     gfxInit(GSP_BGR8_OES, GSP_BGR8_OES, true);
     gfxSet3D(true); // enable the stereo display; per-frame we toggle via gfxSet3D
     /* Command-buffer sizing is the stereo crash bound. Citro3d accumulates a whole eye
@@ -147,7 +147,7 @@ static void gfx_3ds_init(uint32_t width, uint32_t height) {
      * heap (linFree after tex init 4087KB -> 1015KB), the budget the texture arena shares —
      * watched via the MEM log line; no texture upload failures at this size. */
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 16)) {
-        plat3dsBootLog("[tgfx3ds] C3D_Init FAILED at the x16 command-buffer size");
+        turokLog("[tgfx3ds] C3D_Init FAILED at the x16 command-buffer size");
     }
 
     // Top screen GPU framebuffers are 240 wide x 400 tall (portrait). We render
@@ -160,7 +160,7 @@ static void gfx_3ds_init(uint32_t width, uint32_t height) {
     // Nothing on the bottom screen yet: its backlight is off (battery).
     lcd_set_bottom(0);
     aptHook(&s_lcd_hook, lcd_apt_hook, NULL);
-    plat3dsBootLog("[tgfx3ds] screens and GPU: done");
+    turokLog("[tgfx3ds] screens and GPU: done");
 }
 
 static void gfx_3ds_close(void) {
@@ -201,7 +201,7 @@ static void gfx_3ds_handle_events(void) {
       if (active != s_bl_content) {
           lcd_set_bottom(active);
           s_bl_content = active;
-          turokLogf("[bottom] backlight %s", active ? "on" : "off");
+          turokLog("[bottom] backlight %s", active ? "on" : "off");
       }
     }
 

@@ -26,6 +26,7 @@
 #include <math.h>
 
 #include "glad/glad.h"
+#include "turok_frame.h"
 
 #include "gl/01_state.inc"   /* object tables, draw state, matrix helpers */
 #include "gl/02_program.inc"   /* GLSL program, tgfx_init / tgfx_shutdown */

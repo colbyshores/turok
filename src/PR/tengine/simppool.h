@@ -11,7 +11,6 @@ struct CScene_t;
 /////////////////////////////////////////////////////////////////////////////
 
 #define	DYNSIMPLE_ALLOCATED		(1 << 0)
-#define	DYNSIMPLE_HASHITGROUND	(1 << 1)
 
 typedef struct CDynamicSimple_t
 {

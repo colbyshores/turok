@@ -764,7 +764,7 @@ static void fxg_gm_open(void)
     if (!s_gm_fp) return;
     if (fread(h, 1, sizeof h, s_gm_fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0
         || fxg_rd32(h + 8) != 2u) goto bad;
-    if (fxg_rd32(h + 12) != cart) { turokLogf("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
+    if (fxg_rd32(h + 12) != cart) { turokLog("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
     n = fxg_rd32(h + 16); maxblob = fxg_rd32(h + 20);
     if (n == 0 || n > 256 || maxblob == 0 || maxblob > (4u << 20)) goto bad;
     if (fseek(s_gm_fp, 0, SEEK_END) != 0 || (end = ftell(s_gm_fp)) < 0 || (uint32_t) end != fxg_rd32(h + 28)) goto bad;
@@ -775,11 +775,11 @@ static void fxg_gm_open(void)
     s_gm_nlev = n; s_gm_maxblob = maxblob;
     s_gm_blob = s_gm_block + n * FXG_GM_LEV;
     s_gm_state = 1;
-    turokLogf("[ground] grass_masks.pak: %u levels, read buffer %u KB (once)", (unsigned) n,
-              (unsigned) ((n * FXG_GM_LEV + maxblob + 1023u) >> 10));
+    turokLog("[ground] grass_masks.pak: %u levels, read buffer %u KB (once)", (unsigned) n,
+             (unsigned) ((n * FXG_GM_LEV + maxblob + 1023u) >> 10));
     return;
 bad:
-    turokLogf("[ground] grass_masks.pak is not a valid pack - masks off");
+    turokLog("[ground] grass_masks.pak is not a valid pack - masks off");
 off:
     if (s_gm_fp) fclose(s_gm_fp);
     s_gm_fp = NULL;
@@ -799,7 +799,7 @@ static void fxg_gm_load(int level)
         if ((int) fxg_rd32(t) != level) continue;
         if (size > s_gm_maxblob || cnt * FXG_GM_ENT > size || fseek(s_gm_fp, (long) off, SEEK_SET) != 0
             || fread(s_gm_blob, 1, size, s_gm_fp) != size || turokCrc32(s_gm_blob, size) != fxg_rd32(t + 16)) {
-            turokLogf("[ground] grass_masks.pak: a short or corrupt read - no masks in this level");
+            turokLog("[ground] grass_masks.pak: a short or corrupt read - no masks in this level");
             return;
         }
         s_gm_nent = cnt;

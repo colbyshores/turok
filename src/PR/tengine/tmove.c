@@ -17,6 +17,7 @@
 #include "collinfo.h"
 #include "attract.h"
 #include "cammodes.h"
+#include "qa_dev.h"
 
 
 //-------------------------------------------------------------------------
@@ -53,8 +54,6 @@ static char text_extralife[] = {"extra life"} ;
 
 
 
-#define GetSlowFastSlowBlender(u) GetCosineBlender(u)
-#define GetSlowFastBlender(u) GetCosineBlender(((u)*0.5f)*2.0f)
 
 
 float GetFastSlowBlender(float u)
@@ -72,8 +71,6 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
 CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos);
 
 // swimming
-#define	TMOVE_WATER_FLOAT_FORCE			(1.7f *SCALING_FACTOR)
-#define	TMOVE_WATER_SWIMMING_FORCE		(0.3f *SCALING_FACTOR)
 #define	TMOVE_SWIM_STOP_SMOOTH			3.0f
 #define	TMOVE_OXYGEN_AIRGULP_TIMER		70								// in seconds
 #define	TMOVE_OXYGEN_DISPLAY_TIMER		15								// in seconds
@@ -87,16 +84,13 @@ CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pC
 #define	TMOVE_MAX_UPSWIMSPEED			(2.2f *SCALING_FACTOR)	// 1.8f
 #define	TMOVE_SWIM_SMOOTH					(5.0f *SCALING_FACTOR)
 
-/* PORT (PC walk/run toggle — bound to E in the SDL2 backend): the keyboard moves on the digital
- * C-buttons which always hit RUN speed; when walk-mode is on, scale the run-speed CAP so the player
- * accelerates to a slower top speed (forward/back/strafe alike). g_turok_walk_mode lives in the
- * SDL2 input backend. */
-extern int g_turok_walk_mode, g_turok_walk_toggled;
+#define	TMOVE_DEADDROPSPEED				(-15*SCALING_FACTOR)		// a dead player drops to the ground
+#define	TMOVE_STICKDIGITAL				0.2f							// the move stick counts as pressed from here (swim, climb)
+
+/* The walk button (E, SELECT) halves the top speed: the keyboard and the analog stick always run. */
 #define	TUROK_WALKCAP(x)	((g_turok_walk_mode) ? (x)*0.5f : (x))
-/* PORT (scroll-wheel weapon cycle): discrete signed notch accumulator fed by the SDL2 backend, consumed
- * ONE step per LOGIC TICK (see the weapon-select block) so each notch = exactly one weapon regardless of
- * render rate. TUROK_IS_TICK is false on render-only frames (frame_increment==0 at FPS>TICK) — used to
- * gate the held-button weapon-switch so it can't over-cycle between ticks. */
+/* The mouse wheel's notches, counted by the PC's input and used up one per logic tick: one notch, one weapon,
+ * at any frame rate. TUROK_IS_TICK is false on a render-only frame. */
 extern int g_weapon_cycle;
 extern int g_ammo_toggle;		/* the ammo-type button was pressed (input backends) */
 /* The player's choice of ammo type for the weapons that have two pools (tek bow, shotguns). 0 = as the game
@@ -423,13 +417,8 @@ void CTMove__NewLifeSetup(CTMove *pThis)
 	pThis->FiredBullet2					= FALSE;
 	pThis->FiredBullet3					= FALSE;
 	pThis->FiredShotgunShell			= FALSE;
-	pThis->MapButtonTimer				= 0.0f;
+	pThis->MapButtonWasDown				= FALSE;
 	pThis->MapToggle						= FALSE;
-	pThis->MapScrolling					= FALSE;
-	pThis->RealMapOffsetX				= 0.0f;
-	pThis->RealMapOffsetZ				= 0.0f;
-	pThis->MapOffsetX						= 0.0f;
-	pThis->MapOffsetZ						= 0.0f;
 	pThis->InLava							= FALSE;
 	pThis->hSFXPrevShockwaveCharge	= -1;
 	pThis->hSFXNextShockwaveCharge	= -1;
@@ -648,32 +637,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		}
 	}
 
-	/* Capture poses (developer keys in turok.dev.cfg, config.c; 0 / unset in a shipped build): `qa_weapon`
-	 * <AI_OBJECT_WEAPON_*> arms the player with that weapon (the all-weapons and unlimited-ammo cheats) so a
-	 * scripted capture can fire it (`fakeinput 6`); `qa_pos 1` + `qa_pos_x`, `qa_pos_z`, `qa_pos_yaw` stand the
-	 * player there once (the nearest region's ground, as the fly-mode cheat's exit does). Used by the heat
-	 * warp's torch and shot captures (tools/heat_capture_check.sh). */
-	{
-		extern int g_cfg_qa_weapon, g_cfg_qa_pos;
-		extern float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
-		if (g_cfg_qa_weapon > 0)
-		{
-			GetApp()->m_dwCheatFlags |= CHEATFLAG_ALLWEAPONS | CHEATFLAG_UNLIMITEDAMMO;
-			if (pThis->WeaponSelect != g_cfg_qa_weapon)
-				CTMove__SelectWeaponByAIType(pThis, g_cfg_qa_weapon, FALSE);
-		}
-		if (g_cfg_qa_pos == 1)
-		{
-			CVector3 v;
-			v.x = g_cfg_qa_pos_x; v.y = pIns->ah.ih.m_vPos.y; v.z = g_cfg_qa_pos_z;
-			pIns->ah.ih.m_pCurrentRegion = CScene__NearestRegion(&GetApp()->m_Scene, &v);
-			if (pIns->ah.ih.m_pCurrentRegion)
-				v.y = CGameRegion__GetGroundHeight(pIns->ah.ih.m_pCurrentRegion, v.x, v.z);
-			pIns->ah.ih.m_vPos = v;
-			pIns->m_RotY = g_cfg_qa_pos_yaw;
-			g_cfg_qa_pos = 2;
-		}
-	}
+	turokQaFrame(pThis, pIns);
 
 	if ((GetApp()->m_dwCheatFlags & CHEATFLAG_UNLIMITEDAMMO) || (CAttractDemo__Active()))
 	{
@@ -736,35 +700,19 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 		if (waterFlag == PLAYER_NOT_NEAR_WATER)
 		{
-			/* PORT: the dead/cinema "drop to ground" physics crashed on KEY-PICKUP cinematics — the M5
-			 * collision parse is incomplete so some region corner pointers are host-range GARBAGE (they
-			 * pass the TUROK_BADPTR/N64-range guard in CGameRegion__GetGroundNormal but deref unmapped
-			 * memory). BUT the FALL-DEATH cinematic sets GroundBehavior=INTERSECT_BEHAVIOR_IGNORE on all
-			 * ci_player* (CCamera__Code_CINEMATIC_TUROK_FALL_DEATH) which gates the ground-corner deref off
-			 * (CCollide__TrackGround), and waterFlag==PLAYER_NOT_NEAR_WATER here so there is no water-region
-			 * deref either — so its Collision3 is crash-safe. Run it ONLY for the fall-death cinematic so Turok
-			 * actually DESCENDS (else he hangs suspended in the AI_ANIM_DEATH_HIGH_FALL pose); keep the skip
-			 * for the crash-prone key-pickup cinematics. (Whole guard becomes dead code once M5 relocates
-			 * corners.)
-			 * The descent velocity is the stock one above. The -6*SCALING_FACTOR*15 the cinematic camera
-			 * writes is set after this step and overwritten here before the next collision, so on the N64
-			 * it never moved him; using it made him fall about 2.2 times as far (some 5,700 units instead of
-			 * 2,600 in the four-second cinematic), out of view before the fade-in ends. */
+			/* The fall cinematic drops him; the others (a key pickup) leave him where he is. The speed is the
+			 * original's: the one the cinematic's camera sets is overwritten here before it counts. */
 			if (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
 			{
-				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
+				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
-			/* PORT: a player killed off the ground (mid-jump, knocked up, on a ledge or a climbing wall)
-			 * and not in a cinematic drops here, as on the N64. The death cinematic and the keel-over that
-			 * end in CEngineApp__DoDeath -> CEngineApp__PlayerLostLife (next life or game over) start only
-			 * once he is on the ground (CCamera__CheckForTurokDeathCinematic and the dead branch below), so
-			 * without the drop he hangs dead in mid-air for good. Outside a cinematic the level and its
-			 * collision are the live ones the alive frames use, so the key-pickup cinematic crash the
-			 * skip above avoids does not apply. (vault: turok/findings/death-in-mid-air-never-lands) */
+			/* A player killed off the ground drops here. The death cinematic starts only once he lies on the
+			 * ground, so without the drop he would hang in the air for good. (vault:
+			 * turok/findings/death-in-mid-air-never-lands) */
 			else if (!CCamera__InCinemaMode(pCamera))
 			{
-				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
+				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
 			pThis->pLastCI = &ci_playerdead;
@@ -842,7 +790,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 
 			// calc scaler value to adjust vertical analog motion for control
-			scalerv = ((float)GetApp()->m_Options.m_VAnalog);
+			scalerv = ((float)GetApp()->m_Options.m_MoveSens);
 			if (scalerv < 20.0f)
 				scalerv = 20.0f;
 			scalerv = scalerv / 128.0f;
@@ -854,7 +802,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 					if (!pThis->InAntiGrav)
 					{
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
 							else {
 #endif
@@ -870,7 +818,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 					else
 					{
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
 							else {
 #endif
@@ -894,7 +842,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 					else
 					{
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
 							else {
 #endif
@@ -921,7 +869,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 						pThis->RotYPlayer = (CTControl__IsLookRight(pCTControl) - CTControl__IsLookLeft(pCTControl))*ANGLE_DTOR( 90)/80;
 
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look)
 							{
 								CTMove__HoldLookPitch(pThis, pCTControl);   /* HOLD (no recenter) */
@@ -1668,8 +1616,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			||	(!(pIns->m_AI.m_Health)) )
 	{
 		pThis->MapToggle = FALSE;
-		pThis->MapScrolling = FALSE;
-		pThis->MapButtonTimer = 0.0f;
+		pThis->MapButtonWasDown = FALSE;
 	}
 
 
@@ -2326,10 +2273,9 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
  * + = right (input.c). The N64's own stick looks about, so this one has no place in the controller data; it is 0 where the game
  * takes the control away, in a demo and a cutscene. "move sensitivity" says how soon the speed comes as the stick is pushed:
  * all the way is full speed at every setting. */
-extern float	g_turok_forward, g_turok_strafe;
 static float CTMove__MoveStick(CEngineApp *pApp, float level)
 {
-	const float	sens = (float)pApp->m_Options.m_VAnalog / 128.0f;
+	const float	sens = (float)pApp->m_Options.m_MoveSens / 128.0f;
 	float			a = level < 0 ? -level : level;
 
 	if (a == 0 || CAttractDemo__Active() || CCamera__InCinemaMode(&pApp->m_Camera))
@@ -4341,8 +4287,6 @@ void CTMove__SpecialEffect(CTMove *pThis, int wfired)
 
 // update barrel rotation on weapon
 //
-#define TMOVE_PITCH_AMT		0.3f
-#define TMOVE_VOLUME_AMT	0.7f
 
 void CTMove__WeaponBarrelUpdate(CTMove *pThis, int nWeapon)
 {
@@ -5222,15 +5166,11 @@ void CTMove__UpdateRunWalkToggle(CTMove *pThis, CTControl *pCTControl)
 		COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, g_turok_walk_mode ? ONSCRN_WALK_ICON : ONSCRN_RUN_ICON);
 	}
 	// is player changing run/walk mode ?
-	// only allow walk/run mode if player is not in map scroll mode
-	if (!pThis->MapScrolling)
+	if (CTControl__IsRunWalkToggle(pCTControl))
 	{
-		if (  (CTControl__IsRunWalkToggle(pCTControl)) )
-		{
-			pThis->RunWalkToggle = ~pThis->RunWalkToggle;
-			COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, pThis->RunWalkToggle ? ONSCRN_RUN_ICON : ONSCRN_WALK_ICON);
-			if (pThis->RunWalkToggle) pThis->RunTime = 0.1f;
-		}
+		pThis->RunWalkToggle = ~pThis->RunWalkToggle;
+		COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, pThis->RunWalkToggle ? ONSCRN_RUN_ICON : ONSCRN_WALK_ICON);
+		if (pThis->RunWalkToggle) pThis->RunTime = 0.1f;
 	}
 }
 
@@ -5343,10 +5283,8 @@ void CTMove__SwimSurfaceMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	swimFwd = (CTControl__IsSwimForward(pCTControl) != 0);
 #ifdef PLATFORM_3DS
 	/* 3DS analog MOVE stick (nub) forward also counts as "swim forward" so look-down + nub submerges. */
-	{	extern float g_turok_forward;
-		if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
-			swimFwd = 1;
-	}
+	if (g_turok_forward > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+		swimFwd = 1;
 #endif
 	if (    (ANGLE_RTOD(pThis->RotXPlayer) < -40.0f)			// previous value = -3.0f
 		  && (swimFwd)
@@ -5514,7 +5452,6 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	 * movement), so drive the swim's digital forward/back/side inputs directly at each read below. In shallow
 	 * water the code path uses ControlFBward/ControlSideStep instead, where the ground seam already applies —
 	 * so this only covers the deep/underwater swim. Gated off attract-demo/cinematics like the ground seam. */
-	extern float g_turok_forward, g_turok_strafe;
 	int nub_move = (!CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera));
 #endif
 
@@ -5655,7 +5592,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	{
 		resf = CTControl__IsSwimForward(pCTControl);
 #ifdef PLATFORM_3DS
-		if (nub_move && g_turok_forward >  0.2f) resf = -1.0f;   /* nub up = swim forward */
+		if (nub_move && g_turok_forward > TMOVE_STICKDIGITAL) resf = -1.0f;   /* nub up = swim forward */
 #endif
 
 		// update burst speed - only if forward control is held in
@@ -5697,7 +5634,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	// *** player swimming backwards ?
 	resb = CTControl__IsSwimBackward(pCTControl);
 #ifdef PLATFORM_3DS
-	if (nub_move && g_turok_forward < -0.2f) resb = -1.0f;   /* nub down = swim backward */
+	if (nub_move && g_turok_forward < -TMOVE_STICKDIGITAL) resb = -1.0f;   /* nub down = swim backward */
 #endif
 	if (resb < 0)
 	{
@@ -5742,7 +5679,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	velocity = 0;
 	resr = CTControl__IsSwimSideStepR(pCTControl);
 #ifdef PLATFORM_3DS
-	if (nub_move && g_turok_strafe >  0.2f) resr = -1.0f;   /* nub right = swim strafe right */
+	if (nub_move && g_turok_strafe > TMOVE_STICKDIGITAL) resr = -1.0f;   /* nub right = swim strafe right */
 #endif
 	if (resr < 0)
 	{
@@ -5762,7 +5699,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	// *** player swimming left ?
 	resl = CTControl__IsSwimSideStepL(pCTControl);
 #ifdef PLATFORM_3DS
-	if (nub_move && g_turok_strafe < -0.2f) resl = -1.0f;   /* nub left = swim strafe left */
+	if (nub_move && g_turok_strafe < -TMOVE_STICKDIGITAL) resl = -1.0f;   /* nub left = swim strafe left */
 #endif
 	if (resl < 0)
 	{
@@ -6394,10 +6331,8 @@ CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *
 	 * seam only feeds ground movement), so drive the climb's digital IsClimbUp result directly here. Gated
 	 * off attract-demo/cinematics like the ground seam. Climb is a digital hand-over-hand cycle, so a
 	 * digital assert (not analog) is correct/faithful. */
-	{	extern float g_turok_forward;
-		if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
-			resf = -1.0f;
-	}
+	if (g_turok_forward > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+		resf = -1.0f;
 #endif
 	if (    (resf < 0)
 		  && (!pThis->ClimbOneHand)
@@ -6772,124 +6707,18 @@ void CTMove__IncreaseLives(CTMove *pThis, int nLives)
 //
 void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 {
+	// The map button opens the map and closes it again; he keeps moving, looking and shooting under it.
+	// (On the N64 a held button turned the move buttons into map scrolling; on a keyboard every press is
+	// long enough for that.) On the 3DS a tap on the dark bottom screen opens the map, too.
+	// The edge comes from the held state, because this runs on render-only frames as well.
+	BOOL	isDown = (CTControl__IsMapToggle(pCTControl) != 0.0f) && (pThis->InMenuTimer == 0.0f);
 
-#define TMOVE_MAPTOGGLEHOLDTIME		0.3f
+	if (isDown && !pThis->MapButtonWasDown)
+		pThis->MapToggle = pThis->MapToggle ? FALSE : TRUE;
+	else if (turok_map_bottom() && turokMapTapOpens(!pThis->MapToggle) && (pThis->InMenuTimer == 0.0f))
+		pThis->MapToggle = TRUE;
 
-	// PC/host controls feel fix: the map is a clean, NON-MODAL edge toggle.
-	// The N64 idiom (hold >0.3s to enter a "map scrolling" mode where the
-	// movement/C-buttons pan the map) does not fit KB+M — on a keyboard "press
-	// Tab" is trivially held >0.3s, latching MapScrolling and hijacking WASD =
-	// "the keys are messed up". So on the host: L/Tab flips MapToggle on the
-	// press EDGE only, we never set MapScrolling, and the player keeps
-	// moving/looking/shooting under the translucent overlay.
-	// The 3DS map is on the bottom screen and pans by touch (map.c
-	// CEngineApp__DrawMapBottom), so there too the map button only opens and closes it,
-	// and a tap on the dark bottom screen opens it.
-	//
-	// Edge detection is done from the held (CTTYPE_DOWN) level plus our own
-	// stored previous-state, which is cadence-independent (this function is
-	// called every render frame, not only on 30Hz logic ticks). We reuse the
-	// now-unused MapButtonTimer field as that prev-state (0.0 = up, 1.0 = down);
-	// it is already reset by the cinema/dead force-off and by init.
-	{
-		BOOL	isDown, wasDown;
-
-		isDown  = ((CTControl__IsMapToggle(pCTControl) != 0.0f)
-				&& (pThis->InMenuTimer == 0.0f)) ? TRUE : FALSE;
-		wasDown = (pThis->MapButtonTimer != 0.0f) ? TRUE : FALSE;
-
-		// rising edge -> flip the map overlay on/off
-		if (isDown && !wasDown)
-			pThis->MapToggle = pThis->MapToggle ? FALSE : TRUE;
-		else if (turok_map_bottom() && turokMapTapOpens(!pThis->MapToggle) && (pThis->InMenuTimer == 0.0f))
-			pThis->MapToggle = TRUE;
-
-		pThis->MapButtonTimer = isDown ? 1.0f : 0.0f;
-
-		// never hijack player movement on the host
-		pThis->MapScrolling   = FALSE;
-		pThis->RealMapOffsetX = 0.0f;
-		pThis->RealMapOffsetZ = 0.0f;
-		return;
-	}
-
-	// is map button being pressed ?
-	if ((CTControl__IsMapToggle(pCTControl)) && (pThis->InMenuTimer == 0.0f))
-	{
-		pThis->MapButtonTimer += frame_increment*(1.0f/FRAME_FPS);
-		if (pThis->MapButtonTimer >= TMOVE_MAPTOGGLEHOLDTIME)
-		{
-			// if map is not on bring it on
-			if (pThis->MapToggle)
-			{
-				// player is holding map toggle button down - move map around using map control functions
-				pThis->MapScrolling = TRUE;
-			}
-			else
-			{
-				// map is not on - bring it on & player is holding map button
-				pThis->MapToggle = TRUE;
-				pThis->MapScrolling = TRUE;
-			}
-		}
-	}
-	else
-	{
-		// map button is no longer pressed,
-		// was this a map toggle or did player let go of holding the button ?
-		if	(		(pThis->MapButtonTimer < TMOVE_MAPTOGGLEHOLDTIME)
-				&&	(pThis->MapButtonTimer > 0.0f) )
-		{
-			// map was toggled
-			if (pThis->MapToggle)
-			{
-				pThis->MapToggle = FALSE;
-				pThis->MapScrolling = FALSE;
-			}
-			else
-				pThis->MapToggle = TRUE;
-
-		}
-		else
-		{
-			// player let got of holding map button
-			pThis->MapScrolling = FALSE;
-
-		}
-
-		// reset timer
-		pThis->MapButtonTimer = 0.0f;
-	}
-
-
-	// in map scrolling mode ?
-	if (pThis->MapScrolling)
-	{
-		// update real map offsets
-		if (CTControl__IsMapLeft(pCTControl))
-		{
-			pThis->RealMapOffsetX += 15*SCALING_FACTOR * frame_increment;
-		}
-		else if (CTControl__IsMapRight(pCTControl))
-		{
-			pThis->RealMapOffsetX -= 15*SCALING_FACTOR * frame_increment;
-		}
-
-		if (CTControl__IsMapUp(pCTControl))
-		{
-			pThis->RealMapOffsetZ += 15*SCALING_FACTOR * frame_increment;
-		}
-		else if (CTControl__IsMapDown(pCTControl))
-		{
-			pThis->RealMapOffsetZ -= 15*SCALING_FACTOR * frame_increment;
-		}
-	}
-	else
-	{
-		pThis->RealMapOffsetX = 0.0f;
-		pThis->RealMapOffsetZ = 0.0f;
-	}
-
+	pThis->MapButtonWasDown = isDown;
 }
 
 
@@ -6897,8 +6726,6 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 //
 void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 {
-	float		dm;
-
 	if (pApp->m_MapMode)
 	{
 		switch (pApp->m_MapStatus)
@@ -6931,24 +6758,12 @@ void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 			pApp->m_MapStatus = MAP_FADEUP ;
 
 		pApp->m_MapMode = TRUE;
-
-		// calculate used map offsets
-		dm = (pThis->RealMapOffsetX - pThis->MapOffsetX) / 3;
-		pThis->MapOffsetX += dm * frame_increment;
-
-		dm = (pThis->RealMapOffsetZ - pThis->MapOffsetZ) / 4;
-		pThis->MapOffsetZ += dm * frame_increment;
 	}
 	else
 	{
 		// map is off
 		if (pApp->m_MapStatus != MAP_NULL)
 			pApp->m_MapStatus = MAP_FADEDOWN ;
-
-		pThis->RealMapOffsetX = 0.0f;
-		pThis->RealMapOffsetZ = 0.0f;
-		pThis->MapOffsetX = 0.0f;
-		pThis->MapOffsetZ = 0.0f;
 	}
 }
 

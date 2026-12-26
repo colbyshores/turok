@@ -34,10 +34,6 @@
 #define PRIORITY_SCHEDULER		14
 #define PRIORITY_SCHEDLOCK		15
 
-#define LOG_SCHEDULE_GFX_TASK	101
-#define LOG_RDP_DONE				102
-#define LOG_RETRACE				103
-#define LOG_INTR					104
 
 // water states
 #define	PLAYER_NOT_NEAR_WATER		0
@@ -216,8 +212,8 @@ typedef struct CPersistantData_t
 	u32	MusicVolume ;
 	u32	SFXVolume ;
 	u32	Opacity ;
-	u32	HAnalog ;
-	u32	VAnalog ;
+	u32	LookSens ;
+	u32	MoveSens ;
 	u32	CheatFlags ;
 	u32	EnabledCheatFlags ;
 
@@ -251,7 +247,7 @@ typedef struct CEngineApp_t
 
 	CBossesStatus			m_BossesStatus ;	// Used to save bosses status for cinema's etc
 	INT32						m_BossFlags ;		// Keeps track of all boss status's
-	CGameObjectInstance	*m_pBossActive ;	// (used to be a BOOL), now knows which boss is active
+	CGameObjectInstance	*m_pBossActive ;	// which boss is active
 	CBossVars				m_BossVars ;
 
 	CCamera				m_Camera;
@@ -575,14 +571,8 @@ extern u64					audio_stack[];
 // Memory pool for dynamic allocations
 /////////////////////////////////////////////////////////////////////////////
 
-// 1448k on the N64 (0x16A000). ★ PORT: this cart-cache streaming pool is the SAME size the N64 shipped,
-// but the port's true per-frame working set already EXCEEDS it on some levels even at spawn (measured:
-// level 3 needs ~1.77MB at spawn vs the 1.45MB pool), and dense combat pushes it far higher. When the pool
-// can't fit a frame's pinned working set, CCartCache__RequestBlock SILENTLY DROPS the block load
-// (CCartCache__Alloc returns NULL) -> the enemy's GEOMETRY never loads, so its AI runs (it fires at you)
-// but its model is invisible ("soldiers invisible but firing", worst on the biggest levels like level 2/3).
-// We have RAM to spare on the host, so enlarge the pool well past any single level's working set. The pool
-// is a real free-list allocator (i3D_mallocPool, coalescing) over this static array, so enlarging is safe.
+// The cart cache. 1448k on the N64 (0x16A000), but that does not hold what one frame of a big level needs with
+// more enemies awake, and a block that does not fit is silently not loaded: enemies that fire but are not seen.
 #if defined(PLATFORM_3DS)
 #define MEMORY_POOL_SIZE 	0x400000    /* 4MB — fits OG 3DS 64MB budget; ~2x the measured 1.77MB working set */
 #else
@@ -622,7 +612,6 @@ extern DWORD			n_waiting;
 extern DWORD			c_finished;
 extern DWORD			n_pending;
 extern CFrameData		*p_waiting_frames[3];
-extern BOOL				allow_task_sends;
 extern void				*p_current_fb;
 extern void				*p_pending_fb;
 
@@ -644,16 +633,6 @@ extern float			cpu_time;
 
 extern float			refresh_rate;
 
-#define RENDERMODE_CLEAR			0
-#define RENDERMODE_INTER			1
-#define RENDERMODE_CUTOUT			2
-#define RENDERMODE_CLOUD			3
-#define RENDERMODE_CLOUD_NO_Z		4
-#define RENDERMODE_CLOUD_SPARKLE	5
-#define RENDERMODE_XLU				6
-#define RENDERMODE_XLU_ZUPD		7
-#define RENDERMODE_SURF				8
-#define RENDERMODE_DECAL			9
 
 extern BOOL				player_is_moving;
 extern BOOL				cache_is_valid;
@@ -715,15 +694,24 @@ BOOL			CEngineApp__FarFoggedOut(CROMBounds *pBounds);
 BOOL			CEngineApp__FarFoggedOutCorners(int nPts, CVector3 *pCorners);
 int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, int cap, float d2);
 #if !defined(PLATFORM_3DS)
+void			CEngineApp__RenderTint(CEngineApp *pThis, BYTE *pcRGBA);
 void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSUS record: 1 drew, 2 waiting for its data (scene.c) */
 #define		FARVIS_MARK(pInst)	CScene__FarVisMark(pInst, 1)
 #define		FARVIS_PENDING(pInst)	CScene__FarVisMark(pInst, 2)	/* a far draw whose blocks are not at hand yet (far store) */
-#define		FARVIS_DIAG(stmt)	do { stmt; } while (0)
 #else
 #define		FARVIS_MARK(pInst)	((void) 0)
 #define		FARVIS_PENDING(pInst)	((void) 0)
-#define		FARVIS_DIAG(stmt)	do { } while (0)
 #endif
+
+/* the pose the player is drawn with between two logic ticks, and the view alignment of the tick itself
+ * (tengine.c) */
+extern int		g_turok_player_disp_on;
+extern CVector3	g_turok_player_disp_pos;
+extern float	g_turok_player_disp_roty;
+extern CQuatern	g_turok_player_disp_qg;
+extern int		g_turok_logic_view_align_on;
+extern CQuatern	g_turok_logic_view_align;
+extern int		g_turok_death_was_fall;		/* he fell to his death: he comes back at the checkpoint */
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TENGINE

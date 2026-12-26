@@ -7,7 +7,6 @@
 
 #include "debug.h"
 
-#define BEFORE_START_HASHPOS ((void*)-1L)
 
 typedef struct CHashPlex_t
 {

@@ -66,9 +66,9 @@ static void threadJoin(Thread t, u64 ns) { (void) ns; pthread_join(*t, NULL); }
 static void threadFree(Thread t) { (void) t; }
 static void *linearAlloc(size_t n) { atomic_fetch_add(&g_nlinalloc, 1); return __libc_malloc(n); }
 static void  linearFree(void *p) { atomic_fetch_add(&g_nlinfree, 1); __libc_free(p); }
-void turokLogf(const char *fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); fputc('\n', stderr); }
+void turokLog(const char *fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); fputc('\n', stderr); }
 #else
-void turokLogf(const char *fmt, ...) { (void) fmt; }
+void turokLog(const char *fmt, ...) { (void) fmt; }
 #endif
 
 /* ---- the engine and backend seams the .inc calls ----------------------------------------------------------- */

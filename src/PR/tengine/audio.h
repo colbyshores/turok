@@ -3,18 +3,10 @@
 
 
 
-#define SWAP_U32(a) ( ((a) << 24) | 	\
-		(((a) << 8) & 0x00ff0000) | 		\
-		(((a) >> 8) & 0x0000ff00) | 		\
-		((unsigned long)(a) >>24) )
 
 
-#define SWAP_U16(a) ( ((a & 0xff) << 8) | ((unsigned short)(a) >> 8) )
 
-#define AUDIOTRACE(x)
 
-#define SOUND_PLAY_MUSIC
-#define SOUND_PLAY_EFFECTS
 #define SEQUENCE_BUFFER_SIZE 16384
 
 #define INITIAL_POS				0
@@ -26,12 +18,7 @@
 #define MAX_QUE					32
 #define MAX_VOICES				16
 #define MAX_VOICES_ALL			MAX_VOICES+1
-#define MIN_WORLD_VOL			0
 #define MAX_WORLD_VOL			32000
-#define MAX_PAN_LEFT				0
-#define MAX_PAN_RIGHT			127
-#define PAN_CENTER				64
-#define TICKS_PER_MEASURE		1920
 
 #define DUMMY_CHANNEL			MAX_VOICES
 #define DUMMY_VOICE_ID			99
@@ -80,30 +67,22 @@
 
 #define	ENVIRONMENTAL_PRIORITY	100
 #define	LOOP_PRIORITY				100
-#define	DEFAULT_PRIORITY			50
 #define	DEFAULT_PITCH				0
-#define	DEFAULT_FXMIX				0
 #define	DEFAULT_PAN					64
 #define	DEFAULT_VOLUME				32000
 #define	DEFAULT_RADIUS				10
-#define	MAX_SEQ_LENGTH				20000
 #define	MAX_PITCH					1
 #define	MAX_SEQ_VOL					32000//0x7fff
 #define	AMBIENT_FXMIX				70
 #define	CATACOMBS_FXMIX			30
 #define	CAVE_FXMIX					60
 #define	CATACOMBS_LARGE_FXMIX	60
-#define	SEQ_FX_MIX					0
 
 
-#define	ELEMENT_HANDLE				0
-#define	CFX_HANDLE					1
 
 
 // Sequence defines
-#define	MAX_SEQ						2
 #define	SEQ_FADE_SPEED				500
-#define	SEQ_FADE_UP					(1 << 0)
 #define	SEQ_FADE_DOWN				(1 << 1)
 #define	SEQ_FADE_DONE				(1 << 2)
 #define	SEQ_LOAD_DONE				(1 << 3)
@@ -114,8 +93,6 @@
 #define	SEQSTATE_LOADING			(1 << 8)
 
 
-#define	CUT_OFF						0
-#define	FADE_OUT						1
 
 
 typedef struct {
@@ -283,6 +260,8 @@ void	SeqReceived(void *pThis, CCacheEntry **ppceTarget);
 void	UpdateSoundVector(int CFXhandle, CVector3 *NewPos);
 void	UpdateSoundPitch(int CFXhandle, FLOAT NewPitch) ;
 INT16 GetSoundVolume(int CFXhandle) ;
+
+#include "turok_audio.h"		/* the synth lock, turok_audio_ready */
 void	SetAudioVolume(float Music, float Sfx);
 void	killSoundType(int nType);
 

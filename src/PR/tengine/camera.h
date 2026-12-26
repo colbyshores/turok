@@ -26,7 +26,6 @@
 #define LETTERBOX_SCALE				0.4f	// Y Scale of screen height
 
 #define CAMERA_VIEW_A_BLEND		0.0f
-#define CAMERA_VIEW_B_BLEND		1.0f
 
 #define MAX_CAMERA_SOUND_HANDLES	8		// No of user
 
@@ -227,10 +226,6 @@ void CShake__Set(CShake *pThis, FLOAT Shake) ;
 #define CCamera__SetShakeY(pThis,Shake)	CShake__Set(&((pThis)->m_ShakeY), Shake) ;
 #define CCamera__SetShakeZ(pThis,Shake)	CShake__Set(&((pThis)->m_ShakeZ), Shake) ;
 
-#define CCamera__SetShake(pThis,x,y,z)	\
-	CCamera__SetShakeX(pThis,x) ;			\
-	CCamera__SetShakeY(pThis,y) ;			\
-	CCamera__SetShakeZ(pThis,z) ;
 
 
 /////////////////////////////////////////////////////////////////////////////

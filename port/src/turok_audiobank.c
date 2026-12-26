@@ -21,6 +21,7 @@
 #include <string.h>
 #include <PR/ultratypes.h>
 #include <PR/libaudio.h>
+#include "turok_audio.h"
 #include "turok_audiodiag.h"
 
 #define BSW16(x) ((s16)__builtin_bswap16((u16)(x)))
@@ -61,8 +62,9 @@ static void turok_swap_loop(ALADPCMloop *l)
     for (i = 0; i < n; i++) st[i] = BSW16(st[i]);
 }
 
-void turokBnkfNew(ALBankFile *file, u8 *table)
+void turokBnkfNew(void *bankFile, u8 *table)
 {
+    ALBankFile *file = (ALBankFile *) bankFile;
     s32 offset = (s32)file, woffset = (s32)table, i;
 
     file->revision  = BSW16(file->revision);

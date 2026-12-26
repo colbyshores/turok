@@ -21,6 +21,7 @@
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_log.h"
 #include "turok_config.h"
 #include "turok_hdtex.h"
 #include "turok_host.h"
@@ -68,11 +69,11 @@ void turokGfxInit(int w, int h)
 #endif
 
 #ifdef PLATFORM_3DS
-    plat3dsBootLog("[tgfx] gfx_init: enter");
+    turokLog("[tgfx] gfx_init: enter");
 #endif
     gfx_init(&TUROK_WM, &TUROK_RAPI, (uint32_t) s_w, (uint32_t) s_h);
 #ifdef PLATFORM_3DS
-    plat3dsBootLog("[tgfx] gfx_init: done");
+    turokLog("[tgfx] gfx_init: done");
 #endif
     s_inited = 1;
     /* HAL init is eager, right after gfx_init() has created the backend context, so a backend
@@ -349,7 +350,7 @@ static __attribute__((noinline)) void perf_window_closed(void)
         s_perf_dbgwin = 0;
         if (g_cfg_debug) {
             tperf_logfields(&s_perf, TPERF_WINDOWS, num, sizeof num);
-            turokLogf("[perf] %s", num);
+            turokLog("[perf] %s", num);
         }
     }
 }

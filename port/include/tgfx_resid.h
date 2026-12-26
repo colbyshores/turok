@@ -1,5 +1,4 @@
-/* tgfx_resid.h -- the residency owner for native renderer resources (docs/RENDER_FEATURES_ROADMAP.md
- * section 4.2, step T1).
+/* tgfx_resid.h -- the residency owner for native renderer resources.
  *
  * One record per backend slot and kind: whether the resource may be dropped (class), what it costs in each
  * heap, and the frame it was last used. The backends own the objects (GL names, C3D_Tex images, linear

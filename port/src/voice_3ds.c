@@ -34,7 +34,7 @@
 
 #include "turok_voicepack.h"
 #include "voice_soft.h"
-#include "audio.h"
+#include "turok_audio.h"
 
 #define FIRST_CHAN   1          /* ndsp channel 0 carries the synth's own stream */
 #define NUM_CHAN     23

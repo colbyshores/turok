@@ -82,7 +82,7 @@ static unsigned turok_native_box_outside(const float *mn, const float *mx, unsig
     }
     /* @vfp-exempt R3 — clip-space plane tests are float compares by nature; <= 8 corners x 5 per staged
      * mesh draw, early exit once no plane is left. measured cpu -0.12..-2.43 ms/frame net (Old 3DS
-     * timedemo A/B, docs/merge-evidence/p3-sectioncull.md). Verified 2026-12-09. */
+     * timedemo A/B). Verified 2026-12-09. */
     for (c = 0; c < 8; c++) {
         const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
         const float cx = x * mp[0] + y * mp[4] + z * mp[8]  + mp[12];
@@ -120,8 +120,7 @@ static int turok_native_stereo_x_box(const float *mn, const float *mx, const flo
         ex = (bx + bw + SCULL_ABS(sa) * (bz + bw) + 2.0f * SCULL_ABS(sb) * bw) * (1.0f / 8192.0f);
     }
     /* @vfp-exempt R3 — clip-space plane tests are float compares by nature; <= 8 corners x 4 per drawn
-     * mesh record while stereo is on, early exit once an eye has no plane left. measured n/a (the Old
-     * 3DS A/B is listed in docs/merge-evidence/p3-cull2.md). Verified 2026-12-10. */
+     * mesh record while stereo is on, early exit once an eye has no plane left. measured n/a. Verified 2026-12-10. */
     for (c = 0; c < 8; c++) {
         const float x = (c & 1) ? mx[0] : mn[0], y = (c & 2) ? mx[1] : mn[1], z = (c & 4) ? mx[2] : mn[2];
         const float cx = x * mp[0] + y * mp[4] + z * mp[8]  + mp[12];

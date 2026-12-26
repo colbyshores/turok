@@ -1,98 +1,25 @@
-/* turok_port.h — port-wide compatibility shim.
- *
- * Force-included into every tengine translation unit via `-include`. It restores the few
- * N64/IDO-era assumptions the original source was written against so the game C compiles on a
- * modern toolchain WITHOUT editing the game files. Keep it tiny and codegen-neutral; anything
- * bigger belongs in a proper port/ source file.
- *
- * ── THREE-TARGET RULE ──────────────────────────────────────────────────────────────────────
- * This header is force-included on ALL THREE builds: PC (PLATFORM_PORT), 3DS (PLATFORM_PORT +
- * PLATFORM_3DS), and the original N64 build (NEITHER define; force-included from
- * src/PR/tengine/makefile). So it is split in two:
- *   - UNCONDITIONAL block: the symbols the game source references WITHOUT a PLATFORM gate
- *     (the turok_align.h accessors, TUROK_TRACE). These MUST resolve on every target, or the
- *     N64 build breaks. turok_align.h emits native reads off-port; TUROK_TRACE is a no-op.
- *   - `#ifdef PLATFORM_PORT` block: host-only shims used ONLY inside #ifdef PLATFORM_PORT in
- *     the game source (the qsort rename, the fmodf prototype, turok_wrap_pi), so the N64 build
- *     never references them and they stay out of its way.
- * Net: with neither define set this header introduces ZERO behavioural change vs the stock
- * N64 source (accessors == direct reads, TUROK_TRACE == nothing).
- *
- * See ../../CLAUDE.md for the porting strategy and milestone roadmap.
- */
+/* turok_port.h -- what every file of the original engine gets from the port. Both build scripts put it in front of
+ * src/PR/tengine/ with `-include`; port/ files include what they need themselves. */
 #ifndef _TUROK_PORT_H
 #define _TUROK_PORT_H
 
-/* ── UNCONDITIONAL (PC + 3DS + N64) ─────────────────────────────────────────────────────────
- * Unaligned-access accessors (turok_rd_u16/s16/u32/s32/f32, turok_memcpy_unaligned). On
- * PLATFORM_PORT they route every float/struct read of a byte-parsed asset buffer through an
- * integer load into an aligned local (ARM-safe, codegen-neutral on x86). On the N64 build they
- * compile to plain native reads (aligned, big-endian native). The game source uses these
- * UNGATED, so they must be defined on every target. See turok_align.h. */
-#include "turok_align.h"
+#include "turok_align.h"	/* turok_rd_*: reads from a byte buffer that may be unaligned (ARM11) */
+#include "turok_cvt.h"		/* TUROK_F2S16: float to 16 bits, wrapping as on the N64 */
+#include "turok_gfx.h"		/* the renderer */
+#include "turok_config.h"	/* the settings */
+#include "turok_frame.h"		/* the logic tick, the frame clock, the watchdog label */
+#include "input.h"			/* the input levels */
+#include "turok_log.h"		/* turokLog */
 
-/* TUROK_F2S16: float to 16-bit integer that wraps like the N64 on the x87 PC build too. Used ungated
- * by the game source, so it is defined on every target. See turok_cvt.h. */
-#include "turok_cvt.h"
-
-/* The game stages its draws straight into the native ordered command stream; there are no display lists.
- * tools/gbi_census.sh asserts that no game file emits a GBI command. */
-
-/* 3DS hang/crash trace: TUROK_TRACE("...") writes one line to sdmc:/3ds/turok/boot.log (developer
- * builds with `debug 1`, see turok_dev.h). The game source uses it UNGATED (e.g. the teleporter/warp
- * chain), so it must be DEFINED on every target — the real call on 3DS, a no-op on PC and N64. */
-#include "turok_dev.h"
-#ifdef PLATFORM_3DS
-#define TUROK_TRACE(s) plat3dsBootLog(s)
-#else
-#define TUROK_TRACE(s) ((void)0)
-#endif
-
-/* ── PORT-ONLY (PC + 3DS) host shims ─────────────────────────────────────────────────────────
- * Referenced ONLY inside #ifdef PLATFORM_PORT in the game source, so the N64 build never needs
- * them. */
-
-/* The native renderer HAL. The game source feeds its transform/texture/draw entry points from
- * inside #ifdef PLATFORM_PORT blocks; the HAL header is C-clean and introduces no game-visible
- * types. */
-#include "turok_gfx.h"
-
-/* The settings (port/src/config.c), so that a wrong type in the game's own externs does not compile. */
-#include "turok_config.h"
-
-/* Symbol collision with libc: the game defines its own 5-arg qsort(base,num,wid,comp,SWAP),
- * which interposes (as an executable global) on libc's 4-arg qsort that Mesa calls
- * internally — Mesa then invokes the missing `swap` arg as a function pointer (garbage/NULL)
- * and crashes. Rename the game's version so libc keeps its own qsort. (On N64 there is no libc
- * qsort collision, so the rename is intentionally NOT applied there.) */
+/* The game's own qsort has five arguments and would take the place of the C library's for every library
+ * linked in. */
 #define qsort turok_qsort
 
-/* NULL-as-integer note:
- * The IDO N64 toolchain expanded NULL to integer 0, which tengine relied on in a few flag-field
- * initialisers (`NULL | SOME_FLAG`) and switch labels (`case NULL:`). Modern <stddef.h> makes
- * NULL `((void*)0)`, illegal there. A force-include can't fix it (libultra's <stddef.h>
- * re-#defines NULL *after* this header), so those ~10 sites were edited in place to literal `0`
- * (trex.c, campaign.c, loadsave.c, pause.c) — see CLAUDE.md. Those edits are N64-faithful
- * (NULL == 0 on N64), so they don't need a gate. */
-
-/* Single-precision math prototype: the game's math headers declare the DOUBLE variants
- * (sin/cos/sqrt…) but not the float ones, so a bare `fmodf()` is implicitly declared as
- * `int fmodf()` — wrong ABI, garbage result. The port uses fmodf for O(1) angle wrapping in
- * graphu64.c / boss.c / tmove.c (all #ifdef PLATFORM_PORT); declare it with the correct
- * signature. (Matches <math.h>, so a TU that also includes <math.h> sees a compatible decl.) */
+/* The engine's math header declares only the double functions; an undeclared fmodf would return int. */
 extern float fmodf(float, float);
 
-/* SIMGATE: 1 on frames that advance the game LOGIC, 0 on render-only frames (fps above the logic tick
- * rate). Owned by port/src/os_shim.c; one value for the whole frame, set when the main loop starts it. The game simulation (input, attract playback,
- * player update, AI, animation advance, events, pools, particles, RNG) runs only when it is set, so
- * the game plays the same at any fps/tick ratio, as the N64 did with one logic step per present.
- * Rendering and render interpolation still run on every present. */
-extern int g_turok_logic_tick;
-
-/* O(1) angle wrap to [-PI, PI) — replaces the spin-prone `while (a > PI) a -= 2PI;` loops in the
- * port's render-interpolation paths (tengine.c/romstruc.c). A garbage/uninitialised prev- or
- * cur-angle makes the delta huge and a raw while-loop spins ~1e17 times = a freeze with no crash
- * dump. fmodf is O(1) for any magnitude; NaN -> 0. */
+/* An angle in [-PI, PI) in one step: a loop would run for ever on the garbage angle of an unspawned object.
+ */
 static __inline__ float turok_wrap_pi(float a) {
     a = fmodf(a, 6.28318531f);
     if (a >  3.14159265f) a -= 6.28318531f;
@@ -101,9 +28,9 @@ static __inline__ float turok_wrap_pi(float a) {
     return a;
 }
 
-/* camera.c gives each frame's projection (near and far plane, x scale; `cinema`: the title or a cutscene) to the
- * 3D of the 3DS (gfx_citro3d.cpp). */
 #ifdef PLATFORM_3DS
+/* The frame's projection for the 3D of the 3DS: near and far plane, x scale, and whether this is the title or
+ * a cinematic. */
 void turokStereoView(float n, float f, float sx, int cinema);
 #else
 static inline void turokStereoView(float n, float f, float sx, int cinema) { (void) n; (void) f; (void) sx; (void) cinema; }

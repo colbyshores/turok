@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <PR/ultratypes.h>
 #include "plat_3ds.h"
+#include "turok_audio.h"
 #include "turok_audiodiag.h"
 #include <PR/abi.h>          /* Acmd, A_* opcodes + A_INIT/A_LOOP/A_VOL/A_LEFT/A_AUX flags, *_STATE */
 
@@ -379,7 +380,8 @@ void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16])
     for (k = 0; k < 16; k++) { t[k] = s_prof_t[k]; n[k] = s_prof_n[k]; s_prof_t[k] = 0; s_prof_n[k] = 0; }
 }
 
-void turokAudioMixer(Acmd *list, s32 len) {
+void turokAudioMixer(void *cmds, s32 len) {
+    Acmd *list = (Acmd *) cmds;
     s32 i;
     for (i = 0; i < len; i++) {
         uint32_t w0 = list[i].words.w0;

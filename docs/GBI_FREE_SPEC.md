@@ -3,7 +3,7 @@
 Status: complete. The interpreter (Fast3D `gfx_pc.cpp` + `gfx_cc.cpp`) is deleted;
 this document records what was built, not what is planned. The migration process
 docs (playbook, ledger, per-iteration reviews) were retired with it; per-decision
-rationale lives in the vault (`10-projects/turok/findings/`, index in `docs/gbi-free/FINDINGS_INDEX.md`; cited by code comments).
+rationale lives in the vault (`10-projects/turok/findings/`).
 
 Scope: Turok: Dinosaur Hunter, PC (OpenGL) + 3DS (Citro3D/PICA200).
 
@@ -77,10 +77,10 @@ logic in `port/src/tgfx_common.c`.
 
 ## 3. Verification (the gates that stay)
 
-- `tools/gbi_census.sh 0` → `0 file(s), 0 command(s)` (C5: mechanical, runs in CI-less
+- `tools/gbi_census.sh` → `0 file(s), 0 command(s)` (C5: mechanical, runs in CI-less
   tree by hand).
 - `tools/check_no_fast3d.sh <elf>` → no rasteriser symbols; residue matches contract.
-- `tools/golden_capture.sh` → captures vs `docs/gbi-free/golden/` (the parity oracle).
+- `tools/golden_capture.sh` → the reference scenes, captured from two builds and compared (the parity oracle).
 - `tools/ralph_emu_check.sh` → Mandarine BOOT_OK + frame-locked capture.
 - `tools/hw_cycle.sh` (branch `hw-soak`) → unattended Old 3DS soak.
 

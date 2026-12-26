@@ -43,7 +43,7 @@ int tgfx_native_pretest_culled(TGfxMesh m)
     return turok_native_mesh_culled(m, s_nat_mp, &s_frame_state) ? 1 : 0;
 }
 
-/* item 1 (docs/merge-evidence/p1-hoisted-cull.md): the cull test hoisted ABOVE the section's texture
+/* The cull test, hoisted ABOVE the section's texture
  * decode and material build, so a section that is outside the view never pays for either. `pretest`
  * is that hoisted verdict: 0/1 = the caller already tested with tgfx_native_pretest_culled() and the
  * record's kind follows it; -1 = test here, which is what every other caller does.

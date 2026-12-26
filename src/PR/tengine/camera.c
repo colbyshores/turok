@@ -21,20 +21,7 @@
 #include "cinecam.h"
 #include "galrecam.h"
 #include "crdcam.h"
-
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-/* The viewport/scissor are already mirrored into the HAL below (S4); the lookat
- * feeds the native records directly. */
-#define TUROK_VIEWPORT(pp, vp)      ((void)0)
-#define TUROK_SCISSOR(pp, ...)      ((void)0)
-#define TUROK_LOOKAT(pp, la)        turok_native_walk_lookat_pair(la)
-
+#include "qa_dev.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -448,10 +435,8 @@ void CCamera__InitializeWarp(CCamera *pThis)
 #define CAMERA_WARP_IN_TIME	SECONDS_TO_FRAMES(0.5f)
 
 #define CAMERA_WARP_FINAL_X_SCALE	4.0f
-#define CAMERA_WARP_X_SPEED			2000
 
 #define CAMERA_WARP_FINAL_Y_SCALE	4.0f
-#define CAMERA_WARP_Y_SPEED			1600
 
 #define CAMERA_WARP_X_SCALE_RADIUS	(8.0f/2)
 #define CAMERA_WARP_Y_SCALE_RADIUS	(8.0f/2)
@@ -608,10 +593,9 @@ void CCamera__WarpOut(CCamera *pThis)
 *
 *****************************************************************************/
 
-/* SIMGATE: m_qViewAlign as CCamera__Update computes it in the follow (Turok's eyes) mode, for a given
- * pose: the same operations, in the same order, on the same inputs (the engine's RotY, head offsets and
- * ground quaternion) plus the current tremor. Used to give a logic tick drawn with an interpolation alpha
- * the alignment of its logic pose (tengine.c). */
+/* m_qViewAlign as CCamera__Update computes it from the player's eyes, for a given pose: the same operations
+ * in the same order, plus the current tremor. A logic tick drawn with a blended pose takes it for the
+ * player's AI. */
 void CCamera__ViewAlignForPose(CCamera *pThis, CQuatern *pqAlign,
 										 FLOAT RotY, FLOAT RotYOffset, FLOAT RotXOffset, FLOAT RotZOffset, CQuatern *pqGround)
 {
@@ -632,16 +616,9 @@ void CCamera__ViewAlignForPose(CCamera *pThis, CQuatern *pqAlign,
 
 void CCamera__Update(CCamera *pThis)
 {
-	/* PORT: on the LEGAL/TITLE screens no level is loaded and m_pPlayer is NULL; the gameplay
-	 * camera path (CCamera__Code_TUROK_EYE / the follow camera) derefs it, which the N64 tolerates
-	 * (no MMU) but a protected host faults. Skip the camera update in that case.
-	 * ★ BUT the CINEMATIC/INTRO path (legal logo, Acclaim/Iggy/bow intros, zoom-to-logo, the
-	 * title-screen logo camera, attract playback, death/key cinematics) does NOT need the player:
-	 * it reads pThis->m_View set up by its own setup/code functions, and the intro sequences DRIVE
-	 * their own stage timing from that code (introcam.c CCamera__Code_INTRO_ZOOM_TO_LOGO ends by
-	 * setting MODE_TITLE). Skipping it froze the front-end at the final zoom, so MODE_TITLE was
-	 * never reached. Only the player-dependent bits inside the cinematics are guarded
-	 * (CCamera__KeepBelowCeiling). */
+	/* The legal and the title screen have no player, and the camera that follows him would read through NULL.
+	 * A cinematic does not need him, and the intro's own code moves the game on to MODE_TITLE, so it always
+	 * runs. */
 	if ((!CEngineApp__GetPlayer(GetApp())) && (!pThis->m_CinemaMode)) return;
 	CMtxF						mfLookAt,
 								mfHead, mfEye, mfGround, mfPos,
@@ -739,71 +716,19 @@ void CCamera__Update(CCamera *pThis)
 		ZPos = pEngine->m_ZPos ;
 		qGround =  pEngine->m_qGround ;
 	}
-#if !defined(PLATFORM_3DS)
-	/* far visibility test (tools/test_farvis_monotonic.sh): TUROK_FARVIS_PATH moves the render and cull camera from
-	 * p0 to p1 over logic frames f0..f1, at a fixed yaw and pitch. Host only. */
+	if (!pThis->m_CinemaMode)
 	{
-		extern int	sscanf(const char *, const char *, ...);
-		static int	s_n = -1;
-		static float	s_p[10];
-		float		u;
-		if (s_n < 0)
-		{
-			const char *e = turokEnv(TENV_FARVIS_PATH);
-			s_n = e ? sscanf(e, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &s_p[0], &s_p[1], &s_p[2], &s_p[3], &s_p[4], &s_p[5], &s_p[6], &s_p[7], &s_p[8], &s_p[9]) : 0;
-		}
-		if (s_n == 10 && !pThis->m_CinemaMode)
-		{
-			u = (game_frame_number <= s_p[8]) ? 0.0f : (game_frame_number >= s_p[9]) ? 1.0f : (game_frame_number - s_p[8])/(s_p[9] - s_p[8]);
-			XPos = s_p[0] + u*(s_p[3] - s_p[0]);
-			YPos = s_p[1] + u*(s_p[4] - s_p[1]);
-			ZPos = s_p[2] + u*(s_p[5] - s_p[2]);
-			RotY = s_p[6]; RotXOffset = s_p[7];
-			RotYOffset = RotZOffset = YPosOffset = 0;
-			CQuatern__Identity(&qGround);
-		}
+		CVector3 vPath = { XPos, YPos, ZPos };
+		turokQaCameraPath(&vPath, &RotY, &RotXOffset, &RotYOffset, &RotZOffset, &YPosOffset, &qGround);
+		XPos = vPath.x; YPos = vPath.y; ZPos = vPath.z;
 	}
-#endif
 
 	// Add tremor
 	RotXOffset += pThis->m_vTremor.x ;
 	YPos += pThis->m_vTremor.y ;
 	RotZOffset += pThis->m_vTremor.z ;
 
-	/* PORT (golden-capture QA hook — env-gated, no effect unless set): TUROK_QA_YAW=<radians> adds a
-	 * yaw offset to the RENDER camera only, so a deterministic capture can be aimed at a feature
-	 * (e.g. the sun / lens flare) with no interactive input. NOTE it is applied AFTER the frame's cull
-	 * frustum was built from the real RotY, so off-axis world geometry may still be culled — fine for
-	 * aiming at the 2D sun/lens-flare pass, not a substitute for turning the player. TUROK_QA_PITCH=<radians>
-	 * does the same for the RENDER pitch (needed for the sun: it sits high in the sky, outside the default
-	 * vertical half-FOV, so an un-pitched capture can never see it). */
-#if !defined(PLATFORM_3DS)
-	{
-		extern char *getenv(const char*);
-		extern double atof(const char*);
-		static int qy = -2;
-		static float qyv = 0.0f;
-		static int qp = -2;
-		static float qpv = 0.0f;
-		if (qy == -2) { const char *e = getenv("TUROK_QA_YAW"); qy = 0; if (e && *e) { qyv = (float)atof(e); qy = 1; } }
-		if (qp == -2) { const char *e = getenv("TUROK_QA_PITCH"); qp = 0; if (e && *e) { qpv = (float)atof(e); qp = 1; } }
-		if (qy == 1) RotYOffset += qyv;
-		if (qp == 1) RotXOffset += qpv;
-	}
-#endif
-
-	/* Camera-LOGIC anomaly detector (always-on, capped): a huge/NaN view angle or a non-unit ground
-	 * quaternion makes the camera point wildly ("camera completely fucked up") while the resulting
-	 * matrix elements stay bounded (sin/cos), so the gfx_pc matrix detectors miss it. Catch it at the
-	 * source — names whether the corruption is a bad pitch/yaw/roll or a bad ground-slope (qGround,
-	 * from collision under the moving player). */
-	{ float qn = qGround.x*qGround.x + qGround.y*qGround.y + qGround.z*qGround.z + qGround.t*qGround.t;
-	  int bad = (RotY!=RotY)||(RotXOffset!=RotXOffset)||(RotZOffset!=RotZOffset)||(RotYOffset!=RotYOffset)
-	          ||(RotXOffset>100.0f)||(RotXOffset<-100.0f)||(RotZOffset>100.0f)||(RotZOffset<-100.0f)
-	          ||(RotY>1000.0f)||(RotY<-1000.0f)||(qn!=qn)||(qn>4.0f)||(qn<0.25f);
-	  if(bad){ extern int fprintf(void*,const char*,...); extern void*stderr; static int _c=0;
-	    if(_c++<12) fprintf(stderr,"[CAMTRACK] camera anomaly: RotY=%.2f RotX=%.2f RotZ=%.2f RotYoff=%.2f |qGround|^2=%.3f pos=(%.0f,%.0f,%.0f)\n",
-	      RotY,RotXOffset,RotZOffset,RotYOffset,qn,XPos,YPos,ZPos); } }
+	turokQaCameraTurn(&RotXOffset, &RotYOffset);
 
 	// Add warp spin - THIS CRASHES LEVEL 4!!!!!
 
@@ -902,13 +827,10 @@ void CCamera__Update(CCamera *pThis)
 	// Keep pixels square
 	aspect = (SCREEN_WD*pThis->m_XScale)/(SCREEN_HT*pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ;
 
-	/* WIDESCREEN (Hor+): project the 3D world at the real OUTPUT aspect (g_turok_aspect, published each frame by
-	 * gfx_pc = PC window / 3DS 400x240) instead of the fixed N64 4:3, so the horizontal FOV widens with no stretch.
-	 * Keep the XScale/YScale (water wobble) + LetterBoxScale factors. The cull frustum below reuses `aspect`, so it
-	 * widens to match. g_cfg_widescreen 0 = stock 4:3. */
-	{ extern int g_cfg_widescreen; extern float g_turok_aspect;
-	  if (g_cfg_widescreen && g_turok_aspect > 0.1f)
-	      aspect = g_turok_aspect * pThis->m_XScale / (pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ; }
+	/* Widescreen: the picture's own aspect in place of 4:3, so more of the world shows at the sides and
+	 * nothing is stretched. The cull frustum below uses the same number. */
+	if (g_cfg_widescreen && g_turok_aspect > 0.1f)
+		aspect = g_turok_aspect * pThis->m_XScale / (pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ;
 
 	// Keep x scale at 1
 
@@ -920,7 +842,7 @@ void CCamera__Update(CCamera *pThis)
 	/* Port: pull the near plane in from the stock 16 (an N64 16-bit-z-buffer relic) so the camera stops
 	 * clipping into / seeing through walls it hugs. The 24-bit depth buffer has the headroom; tunable via
 	 * turok.cfg `nearclip` (default 4). See port/src/config.c g_cfg_nearclip. */
-	{ extern float g_cfg_nearclip; float nearClip = g_cfg_nearclip;
+	{ float nearClip = g_cfg_nearclip;
 	float farClipProj = turok_far_split() ? pEngine->m_VisualFarClip : pEngine->m_FarClip;
 	guPerspectiveF(mfPerspective, &pThis->m_PerspNorm,
 						fov,							// field of view
@@ -1092,11 +1014,8 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 	else
 	{
 #ifdef PLATFORM_3DS
-		/* PORT (Bug B): the warp zoom is UNIFORM (m_WarpXScale==m_WarpYScale; FINAL 4.0/4.0, radii 4.0) and
-		 * the N64 realizes it via an OVERSIZED viewport. The PICA can't render through a viewport larger than
-		 * the panel — applyViewport clamps it asymmetrically and the 270° rotation turns that into a HORIZONTAL
-		 * stretch. So keep the 3DS viewport/scissor NORMAL (PixelScale=1) and publish the zoom to the Citro3D
-		 * backend, which applies it in CLIP SPACE (buildTransform) = a uniform, upright zoom. 1.0 when idle. */
+		/* The N64 zooms into a warp with a viewport larger than the screen, which the 3DS's GPU cannot have. So
+		 * the viewport stays as it is and the renderer zooms in clip space; 1 = no zoom. */
 		pThis->m_PixelXScale = 1.0f ;
 		pThis->m_PixelYScale = 1.0f ;
 		g_turok_warp_zoom = pThis->m_WarpXScale ;
@@ -1129,23 +1048,11 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 
   	pFData = CEngineApp__GetFrameData(GetApp());
 
-	/* ★ NOT gated by TUROK_GBI_DL (P5), and this is the one file where the reflex to gate a
-	 * "pure emit" is WRONG: the projection / viewport / scissor are FRAME-LEVEL state that
-	 * every still-unconverted Fast3D draw in the frame consumes (tengine.c's 74 sites are the
-	 * last file in the series). Measured, not assumed — gating these three at
-	 * `TUROK_NATIVE=all` moved the whole frame (mae 44.5, bad_pct 88.6%, i.e. a wholesale
-	 * viewport/projection shift), so they leave WITH the interpreter, not before it. Only the
-	 * fourth emit below (gSPPerspNormalize) is truly unconsumed. */
-	/* The projection (view*persp*flipX), fed to the native matrix stack so a world draw has the game's MP. */
+	/* one projection for the N64 matrix and the renderer */
 	turok_native_walk_matrix_n64(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, &pFData->m_mProjection);
 
-	/* NOT gated: `CameraVp[even_odd]`.vp.vscale is the viewport SOURCE for the native mirror
-	 * below (`turok_gfx_viewport_rect`), so the assignment stays on both arms. */
 	CameraVp[even_odd].vp.vscale[0] = ScaleX ;
 	CameraVp[even_odd].vp.vscale[1] = ScaleY ;
-  	TUROK_VIEWPORT(ppDLP, &CameraVp[even_odd]);
-
-	TUROK_SCISSOR(ppDLP, G_SC_NON_INTERLACE, ScissorLeft, ScissorTop, ScissorRight, ScissorBottom);
 
 	/* Mirror the game-computed viewport + scissor into the native HAL as the backend clip rect
 	 * (turok_gfx_viewport_rect / turok_gfx_scissor_rect), so a native world draw owns its clip
@@ -1158,14 +1065,8 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 		tgfx_set_scissor(scr[0], scr[1], scr[2], scr[3]);
 	}
 
-  	/* ★ NOT gated by TUROK_GBI_DL (P5): this emit is state AUTHORITY, not a redundant copy.
-	 * The native-draw marker in gfx_pc.cpp reads the interpreter's LIVE lookat
-	 * (`rsp.current_lookat_coeffs`, forced through `calculate_normal_dir` at the marker) and
-	 * hands it to the native vertex stage for MATERIAL_REFLECT_MAP TEXGEN. Gate it and every
-	 * TEXGEN-mapped section after the camera setup keeps a stale (or absent) axis on the native
-	 * arm. Same class as `mantis.c`'s single gSPSetLights1. */
   	// should be off for specular highlights
-	TUROK_LOOKAT(ppDLP, &pFData->m_LookAt);
+	turok_native_walk_lookat_pair(&pFData->m_LookAt);
 }
 
 
@@ -1715,8 +1616,8 @@ void CCamera__FadeToCinema(CCamera *pThis, INT32 CinemaFlag)
 	 * the checkpoint. The resurrect's m_CinemaFlags is RESURRECT (not FALL_DEATH), so a direct flag check at
 	 * the respawn misses it and the resurrect re-captures the off-the-cliff death pos -> death loop. Set here;
 	 * cleared at the respawn only after the resurrect (tengine.c). */
-	{ extern int g_turok_death_was_fall;
-	  if (CinemaFlag & (CINEMA_FLAG_PLAY_FALL_DEATH | CINEMA_FLAG_PLAY_WATER_DEATH)) g_turok_death_was_fall = 1; }
+	if (CinemaFlag & (CINEMA_FLAG_PLAY_FALL_DEATH | CINEMA_FLAG_PLAY_WATER_DEATH))
+		g_turok_death_was_fall = 1;
 
 	// Reset the level so object can be allocated!
 	CEngineApp__SetupFadeTo(pEngine, MODE_RESETLEVEL) ;

@@ -54,6 +54,7 @@ extern void CTextureLoader__EvictDecoded(int (*pick)(const void *setId, int nBit
 #define PK_HD                 0
 #define PK_BAKED              1
 #define PK_N                  2
+
 /* Per-entry state. Plain defines, and a semaphore rather than a LightEvent below: an enum-typed argument
  * would add this TU to the 3DS link's enum-size warnings. */
 #define HD_IDLE     0
@@ -172,7 +173,7 @@ static int hd_skip(const HdEnt *e, uint32_t *skip_bytes)
  *  - slot: the pack's largest read at the active tier (PC: the RGBA8 decode of it), rounded up to 128 bytes;
  *  - nslot: the pack's maxpend, fewer if that passes HD_POOL_BUDGET (at least 1). It IS the pending cap, so a read
  *    taken off the queue always finds a free slot;
- *  - the PC's raw reads go through one scratch;
+ *  - the PC's raw reads have one scratch;
  *  - 3DS: from the linear heap, not the malloc heap. The malloc heap is the scarce one (Old 3DS: 10 MiB, ~2.9 MB used,
  *    largest free 4.0 MB with the updater needing 4 MiB of it); the linear heap has >= 20 MB free at the 256 tier and
  *    the texture pool peaks at 4.9 MB of its 16.2 MB budget (9.7 MB at 512). Taken before the first frame, the pools
@@ -263,8 +264,8 @@ static void hd_read_one(HdPack *pk, int i, int k)
     hd_slot_put(pk, k);                            /* a failed or cancelled read gives its slot back */
     HD_UNLOCK();
     if (!ok && pk->n_fail == 1) {
-        turokLogf("[hdtex] %s read failed: set %u bmp %u pal %u (%u bytes) - next source stays",
-                  pk->name, (unsigned) e->set, (unsigned) e->bmp, (unsigned) e->pal, (unsigned) n);
+        turokLog("[hdtex] %s read failed: set %u bmp %u pal %u (%u bytes) - next source stays",
+                 pk->name, (unsigned) e->set, (unsigned) e->bmp, (unsigned) e->pal, (unsigned) n);
     }
 }
 
@@ -355,16 +356,15 @@ static int hd_pool_open(HdPack *pk)
     bytes = (uint32_t) nslot * slot + scratch;
     p = (uint8_t *) HD_POOL_ALLOC(bytes);
     if (!p) {
-        turokLogf("[hdtex] %s: no memory for the read buffers (%u KB) - %s textures off",
-                  pk->file, (unsigned) (bytes >> 10), pk->name);
+        turokLog("[hdtex] %s: no memory for the read buffers (%u KB) - %s textures off",
+                 pk->file, (unsigned) (bytes >> 10), pk->name);
         return 0;
     }
     pk->pool = p; pk->pool_bytes = bytes; pk->slot = slot; pk->rawmax = rawmax; pk->nslot = nslot;
     pk->slotfree = nslot >= 32 ? 0xFFFFFFFFu : (1u << nslot) - 1u;
-    p += (uint32_t) nslot * slot;
-    if (scratch) pk->scratch = p;
-    turokLogf("[hdtex] %s read buffers: %d x %u bytes = %u KB (%s), largest read %u bytes",
-              pk->name, nslot, (unsigned) slot, (unsigned) (bytes >> 10),
+    if (scratch) pk->scratch = p + (uint32_t) nslot * slot;
+    turokLog("[hdtex] %s read buffers: %d x %u bytes = %u KB (%s), largest read %u bytes",
+             pk->name, nslot, (unsigned) slot, (unsigned) (bytes >> 10),
 #ifdef PLATFORM_3DS
               "linear heap",
 #else
@@ -430,7 +430,7 @@ bad:
     free(idx);
     hd_free_index(pk);
     fclose(pk->fp); pk->fp = NULL;
-    turokLogf("[hdtex] %s is not a valid pack - %s textures off", pk->file, pk->name);
+    turokLog("[hdtex] %s is not a valid pack - %s textures off", pk->file, pk->name);
     return 0;
 }
 
@@ -469,11 +469,11 @@ void turokHdInit(void)
 #endif
     s_hd_thread_on = 1;
     hd_update_active();
-    turokLogf("[hdtex] hd pack: %d textures, top level %d, option %s; baked n64 pack: %d textures",
-              s_pk[PK_HD].nent, s_hd_top_cap, g_turok_hd_active ? "on" : "off", s_pk[PK_BAKED].nent);
+    turokLog("[hdtex] hd pack: %d textures, top level %d, option %s; baked n64 pack: %d textures",
+             s_pk[PK_HD].nent, s_hd_top_cap, g_turok_hd_active ? "on" : "off", s_pk[PK_BAKED].nent);
     return;
 nothread:
-    turokLogf("[hdtex] reader thread not started - texture packs off");
+    turokLog("[hdtex] reader thread not started - texture packs off");
     for (p = 0; p < PK_N; p++)
         if (s_pk[p].fp) {
             fclose(s_pk[p].fp); s_pk[p].fp = NULL; hd_free_index(&s_pk[p]); hd_pool_close(&s_pk[p]);
@@ -596,7 +596,7 @@ static void hd_register_pack(HdPack *pk, uint32_t n, uint32_t cart)
     /* The keys are set numbers of the cart the pack was built from (the retail v1.2 ROM). Another cart (the dev
      * cartdata.dat fallback, another revision) numbers its sets differently: refuse rather than mis-texture. */
     if (cart != pk->cart_crc) {
-        turokLogf("[hdtex] %s was built for another cart - %s textures off", pk->file, pk->name);
+        turokLog("[hdtex] %s was built for another cart - %s textures off", pk->file, pk->name);
         return;
     }
     if ((int) n > pk->nsets_alloc) {
@@ -783,9 +783,9 @@ void turokHdFrame(void)
         for (p = 0; p < PK_N; p++) {
             const HdPack *pk = &s_pk[p];
             if (!pk->fp) continue;
-            turokLogf("[hdtex] %s f=%u made=%u madeKB=%u read=%u fail=%u stale=%u pending=%d top=%d on=%d",
-                      pk->name, (unsigned) s_hd_frame, pk->n_made, (unsigned) (pk->made_bytes >> 10), pk->n_read, pk->n_fail,
-                      pk->n_stale, pk->pending, s_hd_top_cap, p == PK_HD ? g_turok_hd_active : pk->cart_ok);
+            turokLog("[hdtex] %s f=%u made=%u madeKB=%u read=%u fail=%u stale=%u pending=%d top=%d on=%d",
+                     pk->name, (unsigned) s_hd_frame, pk->n_made, (unsigned) (pk->made_bytes >> 10), pk->n_read, pk->n_fail,
+                     pk->n_stale, pk->pending, s_hd_top_cap, p == PK_HD ? g_turok_hd_active : pk->cart_ok);
         }
     }
     if (!hd_any_open() || (!s_pk[PK_HD].pending && !s_pk[PK_BAKED].pending && !s_hd_ready_new

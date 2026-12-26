@@ -14,35 +14,22 @@
 
 //												// and branch to geometry list for each node
 #define	LINELIST_LEN		2048
-/* The N64's per-frame display-list budget. The native renderer emits no GBI command into these lists
- * (tools/gbi_census.sh asserts it), so the high-water mark is 0 Gfx on every platform; the lists stay
- * N64-sized so a future GBI emission cannot hide behind a large buffer. */
+/* The N64's display list budget. Nothing is written into these lists. */
 #define	GLIST_LEN			(16384 - LINELIST_LEN)
 
 #define	FRAME_FPS			15					// 3D anim playback fps
 
 #define	REFRESHES_TO_FRAME_INC(nRefreshes, RefreshRate) (((nRefreshes)*FRAME_FPS)/RefreshRate)
-#define	FRAME_INC_TO_REFRESHES(frameInc) ((frameInc)*refresh_rate*(1.0/FRAME_FPS))
 #define	FRAME_INC_TO_SECONDS(frameInc) ((frameInc)*(1.0/FRAME_FPS))
 
 #define	SECONDS_TO_FRAMES(secs)		((secs)*FRAME_FPS)
 #define	DISPLAY_LIST_RESERVE_FRONTEND		3000
 
-#define	MAX_FRAME_SKIP		4			// maximum number of animation frames to skip before slowing down
-#define	HASH_ALLOC_BLOCK	512		// should be > maximum entries in hash table to reduce fragmentation
-#define	HASH_TABLE_SIZE	473		// should be prime number
 
 #define	COLLISION_MAX_INSTANCES	1024
-/* ★ PORT: the active anim-instance list is the per-frame set of enemies/objects that RUN AI, receive
- * MULTI events, and get drawn. CScene__AddActiveAnimInstance (scene.c:52) SILENTLY DROPS instances past
- * this cap. At the N64's 64 a dense area (level 3 / Lost City) has MORE than 64 on-screen instances — made
- * likelier by the port's enlarged cart pool keeping more enemies resident and the draw-distance slider —
- * so enemies past the 64th vanish from the list: AI_Event_Dispatcher (which iterates GetAnimInstance) never
- * dispatches the knife/tomahawk/area DAMAGE event to them, so "my knife doesn't always hit enemies on
- * level 3" (order-dependent = intermittent; affects all MULTI-event weapons, not just the knife). Raise the
- * cap on the host (256 PC / 128 3DS) so on-screen enemies aren't dropped. m_pActiveAnimInstances[] (scene.h:73)
- * sizes off this macro so it scales automatically; the cost is a larger per-frame AI/collision set (fine on
- * PC; moderate on 3DS — re-check 3DS perf in dense scenes). N64 unchanged at 64 (real-hardware budget). */
+/* The actors that run AI, receive events and are drawn. CScene__AddActiveAnimInstance leaves out what does
+ * not fit, and an actor left out cannot be hit. The N64 had 64; with more of the level awake a crowded place
+ * needs more. */
 #if defined(PLATFORM_3DS)
 #define	MAX_ACTIVE_ANIM_INSTANCES	128
 #else
@@ -50,10 +37,7 @@
 #endif
 #define	STATICEVENTS_MAX_INSTANCES 64
 
-/* PORT: the leaked dev source left this at a debug value of 2. With only 2 particle slots, every
- * weapon shot's muzzle-flash/smoke instantly fills the pool and AllocateParticle evicts the BULLET
- * before it can advance/collide -> projectiles never damage; and steam/smoke/flame effects can't
- * sustain enough particles to animate. Restored to the original (commented-out) 128. */
+/* the leaked source has a debug value of 2 here: with it a shot's muzzle flash evicts the bullet */
 #define	PARTICLES_MAX_COUNT		128
 
 /* The as-leaked value (32) is far too small: the now-active player + enemy skeletons need ~15
@@ -68,8 +52,6 @@
 #define	TUROK_EYE_HEIGHT	(0.9*TUROK_HEIGHT)
 
 #define	COLLISION_GREASE_FACTOR	0.25
-#define	PLAYER_TILT_FACTOR		0.8
-#define	PLAYER_ZROT_FACTOR		0.25
 #define	NEWGROUNDROT_FACTOR		0.125
 #define	NEWSHADOWROT_FACTOR		0.4
 
@@ -79,9 +61,6 @@
 // custom render modes
 
 // gouraud shading in primitive color
-#define	G_CC_ROB_SHADEPRIMRGBA							\
-		PRIMITIVE, 0, SHADE, 0,								\
-		0, 0, 0, PRIMITIVE
 
 // like G_CC_DECALRGBA but multiplies alpha by primitive alpha
 #define	G_CC_ROB_DECALRGBA_PRIMALPHA					\
@@ -122,7 +101,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // macros
 
-#define PASCAL
 #define CYCLES_TO_NSEC	OS_CYCLES_TO_NSEC
 
 extern DWORD		frame_number;
@@ -151,7 +129,6 @@ void SetBitStreamFlag(BYTE Bits[], int nBit, BOOL Set);
 
 #define INVERSE_SQR_TWEEN(t) 	(1.0f - ((1.0f-(t))*(1.0f-(t))))
 #define COSINE_TWEEN(Tween)	(0.5f - (cos((Tween) * ANGLE_PI) / 2.0f))
-#define SQR_TWEEN(Tween)		((Tween)*(Tween))
 
 
 #define CQuatern__Blend(pqThis, u, pqA, pqB) CQuatern__BlendThreshold(pqThis, u, pqA, pqB)
