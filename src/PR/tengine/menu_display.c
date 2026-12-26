@@ -195,7 +195,7 @@ INT32 options_display_update(COptions *pThis)
 				case DISPLAY_ROW_PERF:
 					options_perf_step(step) ; break ;
 				case DISPLAY_ROW_EFFECTS:
-					options_fx_open() ; return -1 ;
+					MenuEffects_Open() ; return -1 ;
 				case DISPLAY_ROW_LANGUAGE:
 					g_cfg_language = (g_cfg_language + step + TUROK_LANGUAGES) % TUROK_LANGUAGES ;
 					turokGermanPrepare() ; break ;

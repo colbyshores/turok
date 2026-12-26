@@ -1,26 +1,163 @@
-// menu.c: what the options screen and its menus share (menu.h).
+// menu.c: the list menu of the options screen (menu.h).
 
 #include "cppu64.h"
 #include "tengine.h"
 #include "menu.h"
 
-static int	s_StepLatch = 0;	// LEFT/RIGHT step latch: one step per press. FILE-SCOPE on purpose —
-									// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
-/* LEFT/RIGHT as one step per press: -1, 0 or +1 (delta = options_delta; it has to re-center before the next step). */
+/* The menus that are open, the last one on top. Not in COptions, which keeps its layout. */
+static struct
+{
+	const Menu	*menu ;
+	int			sel ;
+} s_Open[2] ;
+static int	s_Count = 0 ;
+
+static BOOL	s_StepLatch = FALSE ;		/* left/right has not been let go since the last step */
+
+/* Left/right on the selected row as it is held: the stick (scaled) and the map buttons. */
+float options_delta(void)
+{
+	float	delta = (CTControl__IsAnalogRight(pCTControl) - CTControl__IsAnalogLeft(pCTControl)) /4 ;
+
+	delta -= CTControl__IsMapRight(pCTControl) ;
+	delta += CTControl__IsMapLeft(pCTControl) ;
+	return delta ;
+}
+
+/* Left/right as one step a press: -1, 0 or +1. It has to come back to the middle before the next step. */
 int options_step(float delta)
 {
-	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0 ;
+	int	step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0 ;
+
 	if (step && s_StepLatch)
 		return 0 ;
 	s_StepLatch = (step != 0) ;
 	return step ;
 }
 
-// LEFT/RIGHT on the selected row: the stick (scaled) and the map buttons
-float options_delta(void)
+/* The selected row goes up or down, round the ends. */
+static void MenuMove(int count, int *pSel)
 {
-	float delta = (CTControl__IsAnalogRight(pCTControl) - CTControl__IsAnalogLeft(pCTControl)) /4 ;
-	delta -= CTControl__IsMapRight(pCTControl) ;
-	delta += CTControl__IsMapLeft(pCTControl) ;
-	return delta ;
+	if (CEngineApp__MenuDown(GetApp()))
+	{
+		BarTimer = 0 ;
+		*pSel = (*pSel + 1) % count ;
+	}
+	if (CEngineApp__MenuUp(GetApp()))
+	{
+		BarTimer = 0 ;
+		*pSel = (*pSel + count-1) % count ;
+	}
+}
+
+/* The row is stepped forwards (dir 1, also what selecting it does) or back (-1). */
+static void MenuStepRow(const MenuRow *pRow, int row, int dir)
+{
+	if (pRow->step)
+		pRow->step(row, dir) ;
+	else if (pRow->values)
+		*pRow->value = (*pRow->value + dir + pRow->values) % pRow->values ;
+
+	if (pRow->changed)
+		pRow->changed() ;
+}
+
+static const char *MenuLabel(const MenuRow *pRow, int row)
+{
+	return pRow->label ? pRow->label(row)
+		 : pRow->texts ? pRow->texts[*pRow->value]
+		 : pRow->text ;
+}
+
+void MenuOpen(const Menu *pMenu)
+{
+	s_Open[s_Count].menu = pMenu ;
+	s_Open[s_Count].sel = 0 ;
+	s_Count++ ;
+}
+
+void MenuBack(void)
+{
+	s_Open[s_Count-1].menu->leave() ;
+	s_Count-- ;
+}
+
+BOOL MenuIsOpen(void)
+{
+	return s_Count > 0 ;
+}
+
+void MenuUpdate(void)
+{
+	const Menu		*pMenu = s_Open[s_Count-1].menu ;
+	int				*pSel = &s_Open[s_Count-1].sel ;
+	const MenuRow	*pRow ;
+
+	MenuMove(pMenu->count, pSel) ;
+	pRow = &pMenu->rows[*pSel] ;
+
+	/* B on the 3DS; no input of the PC sets it */
+	if (g_turok_menu_cancel)
+	{
+		g_turok_menu_cancel = 0 ;
+		MenuBack() ;
+	}
+	else if (CTControl__IsUseMenu(pCTControl))
+	{
+		if (pRow->open)
+			pRow->open() ;
+		else
+			MenuStepRow(pRow, *pSel, 1) ;
+	}
+}
+
+/* The cost at the right end of a row, drawn small: "cpu", "gpu" or "cpu+gpu". */
+static void MenuDrawCost(int cost, int x, int y, int alpha)
+{
+	COnScreen__SetFontScale(0.6f, 0.45f) ;
+	if (cost == MENU_COST_BOTH)
+	{
+		/* the large font has no '+' (it would draw a K), so it is the small font's */
+		COnScreen__DrawText("cpu", x - 27, y + 2, alpha, FALSE, TRUE) ;
+		COnScreen__PrepareSmallFont() ;
+		COnScreen__SetFontScale(0.75f, 0.75f) ;
+		COnScreen__DrawText("+", x - 6, y + 3, alpha, FALSE, TRUE) ;
+		COnScreen__PrepareLargeFont() ;
+		COnScreen__SetFontScale(0.6f, 0.45f) ;
+	}
+	COnScreen__DrawText(cost == MENU_COST_CPU ? "cpu" : "gpu", x, y + 2, alpha, FALSE, TRUE) ;
+	COnScreen__SetFontScale(0.8f, 0.6f) ;
+}
+
+void MenuDraw(float alpha)
+{
+	const Menu	*pMenu = s_Open[s_Count-1].menu ;
+	int			sel = s_Open[s_Count-1].sel ;
+	int			height = pMenu->margin + pMenu->count * pMenu->row_height ;
+	int			x = 320/2 - pMenu->width/2 ;
+	int			y = 240/2 - height/2 ;
+	int			i ;
+
+	if (alpha == 0)
+		return ;
+
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(x, y, x + pMenu->width, y + height, 1, FALSE, 0,0,0, 180 * alpha) ;
+
+	y += 12 ;
+	CPause__InitPolygon() ;
+	CPause__DrawBar(x+8, y + sel * pMenu->row_height - 1, pMenu->width-16, pMenu->row_height, alpha) ;
+
+	COnScreen__InitFontDraw() ;
+	COnScreen__SetFontScale(0.8f, 0.6f) ;
+	for (i=0; i<pMenu->count; i++)
+	{
+		const MenuRow	*pRow = &pMenu->rows[i] ;
+
+		COnScreen__SetRowColor(i == sel) ;
+		COnScreen__DrawText((char *) MenuLabel(pRow, i), x+12, y, (int)(255 * alpha), FALSE, TRUE) ;
+		if (pRow->cost)
+			MenuDrawCost(pRow->cost, x + pMenu->width - 12 - 3*8, y, (int)(200 * alpha)) ;
+		y += pMenu->row_height ;
+	}
 }

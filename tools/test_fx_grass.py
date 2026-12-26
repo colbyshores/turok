@@ -73,7 +73,7 @@ water = water[:water.index("\n}\n")]
 ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataPtr(", ""),
    "sun.c: the water scan peeks the collision (GetDataPtr), never GetData")
 ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
-ok("g_cfg_fx_grass   = !g_cfg_fx_grass" in opts and "text_fx_cost_plus" in opts,
+ok("{MENU_SETTING(g_cfg_fx_grass, text_fx_grass), .cost = MENU_COST_BOTH}" in opts,
    "menu_effects.c: the EFFECTS row is on/off, with the cpu+gpu hint")
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
@@ -92,7 +92,7 @@ ok("fxgg(1.7857143, -0.26785714" in pica and "(0.85 - gd) * 1.7857143" in glp an
 cfgc = (repo / "port/src/config.c").read_text()
 ok('{ "fx_ground",' in cfgc and '{ "fx_grass", "fx_ground" }' in cfgc and '"fx_grass",          CK_' not in cfgc,
    "config.c: the key is fx_ground (\"ground detail\"); the old fx_grass is read as it, never written")
-ok(all(('{"ground detail %s"}' % w) in opts for w in ("off", "on")) and '{"grass ' not in opts,
+ok('{"ground detail off", "ground detail on"}' in opts and '"grass ' not in opts,
    "menu_effects.c: the EFFECTS row reads ground detail off / on")
 hostbake = (repo / "port/host/grass_bake.c").read_text()
 code_inc = re.sub(r"/\*.*?\*/", "", src, flags=re.S)

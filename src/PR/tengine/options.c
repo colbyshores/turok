@@ -287,8 +287,11 @@ INT32 COptions__Update(COptions *pThis)
 	float				delta ;
 	INT32				ReturnValue = -1 ;
 
-	if (options_fx_active())
-		return options_fx_update(pThis) ;
+	if (MenuIsOpen())
+	{
+		MenuUpdate() ;
+		return -1 ;
+	}
 #if !defined(PLATFORM_3DS)
 	if (options_controls_active())
 		return options_controls_update(pThis) ;
@@ -549,7 +552,7 @@ void COptions__Draw(COptions *pThis)
 			break ;
 	}
 
-	if (options_fx_active()) { options_fx_draw(pThis) ; return ; }
+	if (MenuIsOpen()) { MenuDraw(pThis->m_Alpha) ; return ; }
 #if !defined(PLATFORM_3DS)
 	if (options_controls_active()) { options_controls_draw(pThis) ; return ; }
 #endif

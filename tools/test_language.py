@@ -56,9 +56,12 @@ def read(path):
 
 
 def names(path):
-    """The English strings a source file names: {variable: string}."""
+    """The English strings a source file names: {variable: string}, {variable_i: string} for an array."""
     src = re.sub(r'/\*.*?\*/|//[^\n]*', '', read(path), flags=re.S)
-    return dict(re.findall(r'char\s+(\w+)\[\w*\]\s*=\s*\{?\s*"([^"]*)"', src))
+    found = dict(re.findall(r'char\s+(\w+)\[\w*\]\s*=\s*\{?\s*"([^"]*)"', src))
+    for name, body in re.findall(r'char \*const\s+(\w+)\[\w*\]\s*=\s*\{(.*?)\}', src, re.S):      # a setting's texts, one a value
+        found.update({f'{name}_{i}': s for i, s in enumerate(re.findall(r'"([^"]*)"', body))})
+    return found
 
 
 def width(path, name):

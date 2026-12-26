@@ -311,6 +311,7 @@ void COnScreen__DrawDigits(int nNumber,
 									int nX,
 									int nY) ;
 
+void COnScreen__InitFontDraw(void) ;
 void COnScreen__DrawText(char *String,
 								 int nX, int nY,
 								 int Opacity, BOOL centre, BOOL shadow) ;

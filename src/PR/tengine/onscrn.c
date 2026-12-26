@@ -368,7 +368,6 @@ void COnScreen__DrawBarGraphic(s16 X, s16 Y, float pos, float opacity) ;
 
 
 
-void COnScreen__InitFontDraw(void) ;
 void COnScreen__DrawFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale) ;
