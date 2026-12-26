@@ -166,6 +166,10 @@ class Look:
         """The pack matches a look by the part each node draws (0xFF = any); a look may loosen it."""
         return part
 
+    def picture(self, skin):
+        """The file a skin's texture is in."""
+        return skin
+
     def frames(self, texset):
         import csv, os
         if not Look._frames:

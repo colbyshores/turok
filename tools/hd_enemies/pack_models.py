@@ -67,8 +67,8 @@ def etc1(path, top=1024):
 
 
 def pack_look(name, levels):
-    import looks
-    look = looks.LOOKS[name]
+    import looks, robots
+    look = (looks.LOOKS | robots.LOOKS)[name]
     levels = [l if l in look.levels else levels[0] for l in levels]        # the player has no mid level
     d = f'{DATA}/build/{name}'
     actor = rom_actor.Actor(f'{DATA}/rom/obj_{look.object:04d}.bin')
@@ -164,7 +164,7 @@ def pack_look(name, levels):
                     want[n] = frame_of(n)
         skins.append((g, s, want))
     with ThreadPoolExecutor(4) as ex:
-        tex = list(ex.map(lambda k: etc1(f'{d}/{levels[0]}_{k[1]}.png', HEAD_MAX if k[0] == 1 else 1024), skins))
+        tex = list(ex.map(lambda k: etc1(f'{d}/{levels[0]}_{look.picture(k[1])}.png', HEAD_MAX if k[0] == 1 else 1024), skins))
     recs = b''
     for (g, s, want), (data, w, h, n) in zip(skins, tex):
         recs += struct.pack('<BBHHHII', g, n, w, h, 0, add(data, 16), len(data)) + bytes(want)
