@@ -33,7 +33,6 @@ extern int romdataInit(void);
 
 /* video seam (turok_gfx.c) */
 extern void turokGfxInit(int w, int h);
-extern int  turokGfxSavePng(const char *path);
 
 /* host audio layer (audio.c): the sink and the dedicated audio thread */
 extern int  audioInit(void);
@@ -44,8 +43,6 @@ extern void audioClose(void);        /* flush/close the sink (finalize the WAV h
 static jmp_buf  g_escape;
 static long     g_frame      = 0;
 static long     g_max_frames = 0;          /* 0 = run unbounded */
-static long     g_capture_frame = -1;      /* -1 = no capture */
-static const char *g_capture_path = "turok_frame.png";
 
 /* Called from os_shim's osViSwapBuffer once per presented frame. */
 void turokVideoSwap(void *frameBuf)
@@ -257,8 +254,6 @@ int main(int argc, char **argv)
 {
 #ifndef PLATFORM_3DS
     const char *mf = getenv("TUROK_MAX_FRAMES");
-    const char *cf = getenv("TUROK_CAPTURE_FRAME");
-    const char *cp = getenv("TUROK_CAPTURE_PATH");
 #endif
     (void)argc; (void)argv;
 #ifndef PLATFORM_3DS
@@ -309,12 +304,9 @@ int main(int argc, char **argv)
     turok_watchdog_start();          /* opt-in (TUROK_WATCHDOG=1): catch a freeze/spin */
 #ifndef PLATFORM_3DS
     if (mf) g_max_frames = strtol(mf, NULL, 10);
-    if (cf) g_capture_frame = strtol(cf, NULL, 10);
-    if (cp) g_capture_path = cp;
 #endif
 
-    fprintf(stderr, "[turok] M2 host boot — max_frames=%ld capture_frame=%ld\n",
-            g_max_frames, g_capture_frame);
+    fprintf(stderr, "[turok] host boot, max_frames=%ld\n", g_max_frames);
 
     BL("main: -> romdataInit");
     if (romdataInit() != 0) {
