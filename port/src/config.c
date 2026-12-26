@@ -26,11 +26,7 @@
 #include "turok_fx.h"                /* the fx_* effect toggles */
 #include "turok_language.h"          /* TUROK_LANGUAGES */
 #include "turok_mapview.h"           /* MAPV_*: the bottom-screen map's zoom steps and styles */
-#ifdef PLATFORM_3DS
-#include <3ds.h>                     /* APT_CheckNew3DS: the draw-distance ceiling and the per-console
-                                      * defaults */
-#include <stdbool.h>
-#endif
+#include "plat_3ds.h"
 
 extern char *getenv(const char *);
 extern int   atoi(const char *);
@@ -353,16 +349,6 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
         }
 }
 
-#ifdef PLATFORM_3DS
-/* 1 on a New 3DS, 0 on an Old 3DS. Asked once and cached: the console does not change under a running game. */
-static int cfg_is_new3ds(void)
-{
-    static int s_new3ds = -1;
-    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
-    return s_new3ds;
-}
-#endif
-
 /* Draw-distance ceiling: the top of the options-menu slider. PC 3x; Old 3DS 2x; New 3DS 4x. The player picks
  * the value; the default is per console (cfg_console_defaults: PC 1x, Old 3DS 2x, New 3DS 4x). On the 3DS the
  * slider moves only the scenery-only VISUAL far clip while gameplay stays stock (turok_far_split()/
@@ -371,7 +357,7 @@ static int cfg_is_new3ds(void)
 float turok_drawdist_max(void)
 {
 #ifdef PLATFORM_3DS
-    return cfg_is_new3ds() ? 4.0f : 2.0f;
+    return plat3dsIsNew() ? 4.0f : 2.0f;
 #else
     return 4.0f;
 #endif
@@ -691,7 +677,7 @@ static void cfg_parse_file(const char *path, int is_dev)
 static void cfg_console_defaults(void)
 {
 #ifdef PLATFORM_3DS
-    const int n3ds = cfg_is_new3ds();
+    const int n3ds = plat3dsIsNew();
     g_cfg_drawdist      = n3ds ? 4.0f : 2.0f;           /* each console's turok_drawdist_max() */
     g_cfg_framecap30    = 1;
     g_cfg_hdtex         = 1;

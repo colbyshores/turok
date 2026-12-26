@@ -17,6 +17,7 @@
 #include <time.h>
 #include <ultra64.h>
 #include "turok_hwinstr.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
 #include "turok_realstep.h"
 #include "turok_perf.h"   /* the frame readout's wait hooks */
@@ -110,13 +111,11 @@ static long g_tick_span_ns = 0;                /* wall time from one logic tick 
  * clock_gettime(CLOCK_MONOTONIC) is too coarse: the 33 ms tick gate misfires and frames judder. The ARM11
  * system tick (also gfx_3ds.c's FPS clock) has sub-µs resolution and is always monotonic. */
 #ifdef PLATFORM_3DS
-extern unsigned long long svcGetSystemTick(void);
-#define PORT_ARM11_HZ 268111856ULL              /* SYSCLOCK_ARM11 */
 static void port_mono(struct timespec *ts)
 {
     unsigned long long t = svcGetSystemTick();
-    ts->tv_sec  = (time_t)(t / PORT_ARM11_HZ);
-    ts->tv_nsec = (long)(((t % PORT_ARM11_HZ) * 1000000000ULL) / PORT_ARM11_HZ);
+    ts->tv_sec  = (time_t)(t / ARM11_HZ);
+    ts->tv_nsec = (long)(((t % ARM11_HZ) * 1000000000ULL) / ARM11_HZ);
 }
 #else
 static void port_mono(struct timespec *ts) { clock_gettime(CLOCK_MONOTONIC, ts); }

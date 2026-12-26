@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 
 #include "3ds_updater/updater.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
 #include "turok_language.h"   /* the update line, in the player's language */
 
@@ -322,10 +323,7 @@ static void leave(void)
  * title's fade has gone by since it was cancelled); the New 3DS has room for both. */
 extern "C" void turokUpdaterBeforeLoad(void)
 {
-	bool n3ds = false;
-	if (!s_job) return;
-	APT_CheckNew3DS(&n3ds);
-	if (n3ds) return;
+	if (!s_job || plat3dsIsNew()) return;
 	settled(1);
 	if (s_up) leave();                   /* it was still starting */
 	settled(1);

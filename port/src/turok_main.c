@@ -245,6 +245,7 @@ static void turok_watchdog_start(void) {
 
 /* 3DS boot-milestone trace to sdmc:/3ds/turok/boot.log (the on-device debugging channel; a no-op on PC). */
 #ifdef PLATFORM_3DS
+#include "plat_3ds.h"
 #include "turok_dev.h"
 #define BL(s) plat3dsBootLog(s)
 #else
@@ -262,11 +263,10 @@ int main(int argc, char **argv)
 #ifdef PLATFORM_3DS
     /* Point the game's global `stderr` symbol (stderr_3ds.c) at the real newlib stream before boot():
      * the port's traces fprintf(stderr, ...) through it. */
-    { extern void turok3dsSetStderr(void *); extern void *plat3dsRealStderr(void);
-      turok3dsSetStderr(plat3dsRealStderr()); }
+    turok3dsSetStderr(plat3dsRealStderr());
     /* Create sdmc:/3ds/turok before anything writes there (saves, settings). The CIA bundles the ROM in
      * RomFS, so the folder may not exist on a fresh install, and fopen("w") does not create it. */
-    { extern void plat3dsEnsureDataDir(void); plat3dsEnsureDataDir(); }
+    plat3dsEnsureDataDir();
 #endif
     setvbuf(stderr, NULL, _IONBF, 0);
     BL("main: start");

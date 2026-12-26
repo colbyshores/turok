@@ -18,6 +18,7 @@
 #include "turok_env.h"
 #include "turok_gfx.h"       /* native HAL: tgfx_init */
 #include "turok_hwinstr.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
 #include "turok_perf.h"      /* the frame readout (turok_perf_*, end of this file) */
 #include "turok_perfstats.h" /* ... and its statistics */
@@ -190,15 +191,13 @@ int turokGfxSavePng(const char *path)
  * exits; a write's own time is taken out of the frame it lands in, and the next line reports it (wr=,
  * microseconds). */
 #if defined(PLATFORM_3DS)
-extern unsigned long long svcGetSystemTick(void);
 extern void c3d_ctx_gpu_watch(int on);
 extern int c3d_ctx_gpu_span(uint32_t *seq, uint32_t *span);
-extern int32_t APT_CheckNew3DS(_Bool *out);
-#define PERF_TPS       16756991u              /* SYSCLOCK_ARM11 / 16: the tick below */
+#define PERF_TPS       ((uint32_t) (ARM11_HZ / 16))   /* the tick below */
 #define PERF_LOG_PATH  "sdmc:/3ds/turok/perf.log"
 #define PERF_LOG_OLD   "sdmc:/3ds/turok/perf.log.1"
 static uint32_t perf_now(void) { return (uint32_t) (svcGetSystemTick() >> 4); }   /* wraps after 256 s */
-static uint32_t perf_uptime_s(void) { return (uint32_t) (svcGetSystemTick() / 268111856ULL); }
+static uint32_t perf_uptime_s(void) { return (uint32_t) (svcGetSystemTick() / ARM11_HZ); }
 #else
 #include <time.h>
 #define PERF_TPS       1000000u               /* microseconds */
@@ -297,9 +296,7 @@ static void perf_settings(char *out, size_t len)
     int stereo = 0, n3ds = -1;
     const int dd10 = (int) (g_cfg_drawdist * 10.0f + 0.5f);   /* once per log line, never per frame */
 #if defined(PLATFORM_3DS)
-    static int s_n3ds = -1;
-    if (s_n3ds < 0) { _Bool b = 0; APT_CheckNew3DS(&b); s_n3ds = b ? 1 : 0; }
-    n3ds = s_n3ds;
+    n3ds = plat3dsIsNew();
     stereo = gfx3dsStereoActive();
 #endif
     /* fx: water, glow, shadows, sunlight, heat, then p = the water ripple (fx_water_warp) and d = ground

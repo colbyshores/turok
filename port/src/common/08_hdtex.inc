@@ -446,11 +446,7 @@ void turokHdInit(void)
         return;
     }
 #ifdef PLATFORM_3DS
-    {   /* Old 3DS: 256 tier (the 512 level is skipped without being read); New 3DS: the whole chain. */
-        bool n3ds = false;
-        APT_CheckNew3DS(&n3ds);
-        s_hd_top_cap = n3ds ? 512 : 256;
-    }
+    s_hd_top_cap = plat3dsIsNew() ? 512 : 256;      /* an Old 3DS skips the 512 level without reading it */
 #endif
     for (p = 0; p < PK_N; p++)                      /* the tier is final: size each pack's read buffers */
         if (s_pk[p].fp && !hd_pool_open(&s_pk[p])) {

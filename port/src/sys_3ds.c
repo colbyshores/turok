@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "plat_3ds.h"
 #include "turok_dev.h"
 
 /* 2 MB; overrides libctru's WEAK 32 KB default. */
@@ -209,6 +210,15 @@ void plat3dsHeapProbe(const char *tag)
               (unsigned int) mi.fordblks, big, s_heapPeak, (unsigned int) linearSpaceFree());
 }
 #endif /* TUROK_DEV */
+
+/* Asked once: the console does not change under a running game. */
+int plat3dsIsNew(void)
+{
+    static int s_new = -1;
+    if (s_new < 0) { bool n = false; APT_CheckNew3DS(&n); s_new = n ? 1 : 0; }
+    return s_new;
+}
+_Static_assert(ARM11_HZ == SYSCLOCK_ARM11, "plat_3ds.h: the system tick's rate");
 
 /* R1 (CLAUDE.md 9c): FPSCR is per thread. The first statement of a thread that computes with floats: flush-to-zero (bit 24)
  * and default-NaN (bit 25), this port's numerical mode, whatever the thread was given (a subnormal traps otherwise). */

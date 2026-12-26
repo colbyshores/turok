@@ -227,7 +227,6 @@ static FILE          *s_fxw_job_fp;              /* the map thread's */
 static LightSemaphore s_fxw_job_wake;
 static void fxw_worker(void *arg)
 {
-    extern void plat3dsFloatMode(void);
     (void) arg;
     plat3dsFloatMode();                          /* R1: the texel table is float arithmetic */
     for (;;) {

@@ -20,6 +20,7 @@
 #include "turok_voice.h"
 #include "voice_3ds.h"          /* the hardware backend's statistics window */      /* AUDIO-HW: hardware voices; the report reads their window */
 #include "turok_hwinstr.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
 
 #define OUTPUT_RATE_HZ     22050.0f
@@ -361,7 +362,6 @@ static void audioThreadMain(void *arg)
 void audioThreadStart(void)
 {
     s32 prio = 0x30;
-    bool isN3ds = false;
     int  core;
 
     if (sActive) return;
@@ -369,12 +369,11 @@ void audioThreadStart(void)
     { extern int g_cfg_audio_prof; sProf = g_cfg_audio_prof ? 1 : 0; turokAudioMixerProfile(sProf); }
     sQuit = 0;
 
-    APT_CheckNew3DS(&isN3ds);
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     prio -= 1;                       /* slightly above the main thread */
     /* Get the synth OFF the game's core. New-3DS -> spare app core 2; OG-3DS -> system core 1
      * (needs APT_SetAppCpuTimeLimit). Fall back to the app core if the requested core refuses. */
-    core = isN3ds ? 2 : 1;
+    core = plat3dsIsNew() ? 2 : 1;
     if (core == 1) {
         /* The syscore share. At 30 % the software mixer got 46-72 % of its frames out on time in the heaviest scenes,
          * 50 % removed the underruns, 80 % starves the OS side (docs/perf/AUDIO_30_2026-12.md). */

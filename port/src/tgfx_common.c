@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "turok_hwinstr.h"
+#include "plat_3ds.h"
 #include "turok_dev.h"
 #include "turok_env.h"
 #if TUROK_DEV && !defined(PLATFORM_3DS)

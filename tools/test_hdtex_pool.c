@@ -3,7 +3,7 @@
  * Compiles the REAL reader / selection code (the .inc is #included below) twice by tools/test_hdtex_pool.sh:
  *   - PC mode: pthread reader, RGBA8 decode on the reader, top level 512;
  *   - fake-3DS mode (-DPLATFORM_3DS, the libctru calls below emulated with pthreads): chain as stored, top level 256
- *     (APT_CheckNew3DS answers Old 3DS), the pools from linearAlloc.
+ *     (plat3dsIsNew answers Old 3DS), the pools from linearAlloc.
  * It writes two synthetic packs (hd_textures.pak: ETC1/ETC1A4 chains up to 512; n64_textures.pak: the five native
  * formats), opens them, registers a fake cart index, then, with a COUNTING ALLOCATOR interposed on the whole process
  * (malloc/calloc/realloc/free of every thread, libc's own included), drives N frames of draws that never keep an
@@ -52,7 +52,7 @@ static void LightSemaphore_Init(LightSemaphore *s, int16_t c, int16_t m) { (void
 static void LightSemaphore_Acquire(LightSemaphore *s, int n) { while (n--) while (sem_wait(s) != 0) {} }
 static void LightSemaphore_Release(LightSemaphore *s, int n) { while (n--) sem_post(s); }
 static int  svcGetThreadPriority(s32 *p, int h) { (void) h; *p = 0x30; return 0; }
-static int  APT_CheckNew3DS(bool *n3ds) { *n3ds = false; return 0; }
+int plat3dsIsNew(void) { return 0; }
 typedef struct { void (*fn)(void *); void *arg; } FakeEntry;
 static pthread_t s_fake_thread; static FakeEntry s_fake_entry;
 static void *fake_tramp(void *a) { FakeEntry *e = (FakeEntry *) a; e->fn(e->arg); return NULL; }

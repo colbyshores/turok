@@ -10,15 +10,13 @@
 set -u
 cd "$(dirname "$0")/.."
 W=$(mktemp -d /tmp/cfgfinite.XXXXXX); trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/sdmc:/3ds/turok" "$W/inc"
-# host stand-in for libctru's <3ds.h> (config.c asks APT whether this is a New 3DS; the fixtures are an Old 3DS
-# unless built with -DFAKE_NEW3DS)
-cat > "$W/inc/3ds.h" <<'H'
-#include <stdbool.h>
+mkdir -p "$W/sdmc:/3ds/turok"
+# the console the fixtures run on (port/src/sys_3ds.c on the 3DS): an Old 3DS, a New one with -DFAKE_NEW3DS
+cat > "$W/console.c" <<'H'
 #ifdef FAKE_NEW3DS
-static inline int APT_CheckNew3DS(bool *o) { *o = true; return 0; }
+int plat3dsIsNew(void) { return 1; }
 #else
-static inline int APT_CheckNew3DS(bool *o) { *o = false; return 0; }
+int plat3dsIsNew(void) { return 0; }
 #endif
 H
 cat > "$W/drv.c" <<'C'
@@ -35,7 +33,7 @@ fail=0
 for mode in play new3ds; do
   X=""; [ $mode = new3ds ] && X="-DFAKE_NEW3DS"
   cc -std=gnu11 -O1 -Wall -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all \
-     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include -I"$W/inc" "$W/drv.c" port/src/config.c -lm -o "$W/$mode" || { echo "build $mode FAILED"; exit 1; }
+     -DPLATFORM_PORT -DPLATFORM_3DS $X -Iport/include "$W/drv.c" "$W/console.c" port/src/config.c -lm -o "$W/$mode" || { echo "build $mode FAILED"; exit 1; }
 done
 chk() { # mode "cfg text" expected
   local m=$1 cfg=$2 want=$3 got
@@ -81,7 +79,7 @@ extern void turokConfigLoad(void);
 int main(void){ turokConfigLoad(); printf("%d\n", g_cfg_audio_voices); return 0; }
 C
 for vd in 1 0; do
-  cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -DTUROK_VOICE_DEFAULT=$vd -Iport/include -I"$W/inc" "$W/drv2.c" port/src/config.c -lm -o "$W/av$vd" || { echo "build av$vd FAILED"; exit 1; }
+  cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -DTUROK_VOICE_DEFAULT=$vd -Iport/include "$W/drv2.c" "$W/console.c" port/src/config.c -lm -o "$W/av$vd" || { echo "build av$vd FAILED"; exit 1; }
 done
 avchk() { # binary "player cfg" "dev cfg" expected label
   printf "$2" > "$W/sdmc:/3ds/turok/turok.cfg"; printf "$3" > "$W/sdmc:/3ds/turok/turok.dev.cfg"
@@ -101,7 +99,7 @@ extern int g_cfg_framecap30, g_cfg_fps;
 extern void turokConfigLoad(void);
 int main(void){ turokConfigLoad(); printf("%d %d\n", g_cfg_framecap30, g_cfg_fps); return 0; }
 C
-cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -Iport/include -I"$W/inc" "$W/drv3.c" port/src/config.c -lm -o "$W/fc" || { echo "build fc FAILED"; exit 1; }
+cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -Iport/include "$W/drv3.c" "$W/console.c" port/src/config.c -lm -o "$W/fc" || { echo "build fc FAILED"; exit 1; }
 fcchk() { # "player cfg" "dev cfg" expected label
   printf "$1" > "$W/sdmc:/3ds/turok/turok.cfg"; printf "$2" > "$W/sdmc:/3ds/turok/turok.dev.cfg"
   got=$(cd "$W" && ./fc 2>/dev/null)
@@ -128,7 +126,7 @@ int main(int argc, char **argv){ static const char *n[] = { "off", "sky", "mirro
   v = g_cfg_fx_water; turokConfigSave(); g_cfg_fx_water = 0; turokConfigLoad();
   printf("%s%s\n", n[v], g_cfg_fx_water == v ? "" : " (not kept)"); return 0; }
 C
-cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -Iport/include -I"$W/inc" "$W/drv4.c" port/src/config.c -lm -o "$W/fw" || { echo "build fw FAILED"; exit 1; }
+cc -std=gnu11 -O1 -DPLATFORM_PORT -DPLATFORM_3DS -Iport/include "$W/drv4.c" "$W/console.c" port/src/config.c -lm -o "$W/fw" || { echo "build fw FAILED"; exit 1; }
 rm -f "$W/sdmc:/3ds/turok/turok.dev.cfg"
 fwchk() { # "player cfg" steps expected label
   printf "$1" > "$W/sdmc:/3ds/turok/turok.cfg"

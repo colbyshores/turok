@@ -16,6 +16,7 @@
 #include <3ds.h>
 #include <PR/ultratypes.h>
 #include "input.h"
+#include "plat_3ds.h"
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
@@ -126,7 +127,6 @@ void input3dsScan(void)
                                            fails to populate it, the seams see 0, not stack garbage. */
     u16 btn = 0;
     s8  sx = 0, sy = 0;
-    static int s_new3ds = -1;           /* -1 = not yet probed; 0 = OG 3DS (no nub); 1 = New 3DS */
 
     hidScanInput();
     kHeld = hidKeysHeld();
@@ -140,13 +140,12 @@ void input3dsScan(void)
     }
 #endif
 
-    /* The New 3DS has the C-stick nub; the Old 3DS does not. Probed once. The nub move stick and the swap
+    /* The New 3DS has the C-stick nub; the Old 3DS does not. The nub move stick and the swap
      * need two sticks, so an Old 3DS keeps the Circle Pad on its classic move+turn scheme. */
-    if (s_new3ds < 0) { bool n = false; APT_CheckNew3DS(&n); s_new3ds = n ? 1 : 0; }
 
     /* C-stick (the nub). irrst is a libctru service separate from hid and needs its own init, done once.
      * (vault: 30-architecture/patterns/3ds-cstick-requires-irrstinit) */
-    if (s_new3ds) {
+    if (plat3dsIsNew()) {
         static int s_irrst = 0; if (!s_irrst) { irrstInit(); s_irrst = 1; }
         irrstScanInput();
         hidCstickRead(&cs);             /* macro -> irrstCstickRead */
@@ -181,7 +180,7 @@ void input3dsScan(void)
      * stylus can do the looking, so there swap_sticks 1 makes the Circle Pad move. */
     {
         s8 lkx, lky, mvx, mvy;
-        if (g_cfg_swap_sticks && (s_new3ds || g_cfg_touch_aim)) {      /* nub (none on an Old 3DS: 0) = LOOK, pad = MOVE */
+        if (g_cfg_swap_sticks && (plat3dsIsNew() || g_cfg_touch_aim)) {      /* nub (none on an Old 3DS: 0) = LOOK, pad = MOVE */
             lkx = stick_axis(cs.dx, CSTICK_FULL); lky = stick_axis(cs.dy, CSTICK_FULL);
             mvx = stick_axis(cp.dx, CPAD_MOVE);   mvy = stick_axis(cp.dy, CPAD_MOVE);
         } else {                                                       /* pad = LOOK, nub = MOVE */
