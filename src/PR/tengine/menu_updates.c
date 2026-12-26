@@ -23,7 +23,7 @@ static char			text_upd_failed[] = {"could not check"} ;
 static char			text_upd_cancelled[] = {"cancelled"} ;
 static char			text_upd_ready[] = {"installed"} ;
 
-/* A check or an install starts on the title screen only: the updater must never hold its memory into a level. */
+/* A check or an install starts on the title screen only: the updater must not hold its memory into a level. */
 static BOOL on_title(void)
 {
 	return GetApp()->m_Mode == MODE_TITLE ;
@@ -86,8 +86,8 @@ static const char *back_label(int row)
 		 : turokUpdaterBusy() ? text_upd_wait : "back" ;
 }
 
-/* From the download to the restart the player stays here, so no level can start under the updater. Going back stops a
- * download; the menu closes when it has stopped and the player goes back again. */
+/* From the download to the restart the player stays here, so no level can start under the updater. Going back
+ * stops a download; once it has stopped, going back closes the menu. */
 static BOOL updates_held(void)
 {
 	if (turokUpdaterState() == TUROK_UPD_DOWNLOADING)
@@ -137,7 +137,8 @@ static const MenuRow	s_Rows[] =
 
 static const Menu	s_Menu =
 {
-	MENU_ROWS(s_Rows), .width = UPD_WIDTH, .row_height = 16, .margin = 60, .footer = updates_footer, .held = updates_held
+	MENU_ROWS(s_Rows), .width = UPD_WIDTH, .row_height = 16, .margin = 60,
+	.footer = updates_footer, .held = updates_held
 } ;
 
 void MenuUpdates_Open(void)

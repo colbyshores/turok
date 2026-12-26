@@ -13,7 +13,8 @@ static const char *const	text_crosshair[] = {"crosshair off", "crosshair on", "c
 static const char *const	text_fpscap[] = {"30 fps cap off", "30 fps cap on"} ;
 static const char *const	text_hdtex[] = {"n64 textures raw", "n64 textures", "hd textures"} ;
 static const char *const	text_models[] = {"original models", "new models"} ;
-static const char *const	text_perf[] = {"frame stats off", "frame stats on", "frame stats log"} ;	/* log: and a line to perf.log every 5 s */
+/* the frame readout (turok_perfstats.h); log: and a line to perf.log every 5 s */
+static const char *const	text_perf[] = {"frame stats off", "frame stats on", "frame stats log"} ;
 
 /* The row names the textures that are drawn: without hd_textures.pak it stays on the n64 set and does nothing.
  * "raw" is that set decoded as the game runs, without the baked n64_textures.pak. */
@@ -43,9 +44,11 @@ static void models_step(int row, int dir)
 #ifdef PLATFORM_3DS
 #define SIDEWAYS		FALSE			/* left/right do nothing here */
 
-static const char *const	text_3dstyle[] = {"3d style classic", "3d style deep"} ;		/* turok_config.h g_cfg_stereo_deep */
+/* classic: the shallow 3D of the first releases, which the title and the cutscenes always have */
+static const char *const	text_3dstyle[] = {"3d style classic", "3d style deep"} ;
 static const char *const	text_strength[] = {"3d depth low", "3d depth med", "3d depth high", "3d depth max"} ;
-static const char *const	text_hud[] = {"hud on top screen", "hud on bottom screen"} ;	/* health, lives and ammo */
+/* health, lives and ammo */
+static const char *const	text_hud[] = {"hud on top screen", "hud on bottom screen"} ;
 static const char *const	text_aa[] = {"2x antialiasing off", "2x antialiasing on"} ;
 
 /* The 3D depth is any number in turok.cfg; the row goes through four of them, from the nearest. */
@@ -90,7 +93,8 @@ static const MenuRow	s_Rows[] =
 	{.label = models_label, .step = models_step},
 	{MENU_SETTING(g_cfg_perf_readout, text_perf)},
 	{.text = "effects", .open = MenuEffects_Open},
-	{.text = "language english", .value = &g_cfg_language, .values = TUROK_LANGUAGES, .changed = turokGermanPrepare},	/* translated, each language says its own name */
+	/* one text: its translations are the languages' own names */
+	{.text = "language english", .value = &g_cfg_language, .values = TUROK_LANGUAGES, .changed = turokGermanPrepare},
 	MENU_BACK
 } ;
 
@@ -98,7 +102,8 @@ static const MenuRow	s_Rows[] =
 
 static const Menu	s_Menu =
 {
-	MENU_ROWS(s_Rows), .width = DISPLAY_WIDTH, .row_height = 16, .margin = 20, .sideways = SIDEWAYS, .leave = turokConfigSave
+	MENU_ROWS(s_Rows), .width = DISPLAY_WIDTH, .row_height = 16, .margin = 20,
+	.sideways = SIDEWAYS, .leave = turokConfigSave
 } ;
 
 void MenuDisplay_Open(void)

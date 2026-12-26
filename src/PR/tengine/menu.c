@@ -81,9 +81,11 @@ void MenuStepRow(const MenuRow *pRow, int row, int dir)
 
 const char *MenuLabel(const MenuRow *pRow, int row)
 {
-	return pRow->label ? pRow->label(row)
-		 : pRow->texts ? pRow->texts[(unsigned)*pRow->value % pRow->values]		/* a damaged save can hold any number */
-		 : pRow->text ;
+	if (pRow->label)
+		return pRow->label(row) ;
+	if (pRow->texts)
+		return pRow->texts[(unsigned)*pRow->value % pRow->values] ;		/* a damaged save can hold any number */
+	return pRow->text ;
 }
 
 void MenuOpen(const Menu *pMenu)
@@ -197,7 +199,8 @@ void MenuDraw(float alpha)
 
 	y += 12 ;
 	CPause__InitPolygon() ;
-	CPause__DrawBar(x+8, y + MenuRowsShown(pMenu, sel) * pMenu->row_height - 1, pMenu->width-16, pMenu->row_height, alpha) ;
+	CPause__DrawBar(x+8, y + MenuRowsShown(pMenu, sel) * pMenu->row_height - 1,
+					pMenu->width-16, pMenu->row_height, alpha) ;
 
 	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8f, 0.6f) ;

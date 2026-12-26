@@ -1,5 +1,5 @@
-// menu_controls.c: OPTIONS > CONTROLS (the PC's keyboard and mouse) and OPTIONS > GAMEPAD. A row an action, with what it is
-// bound to; the bindings live in config.c (turok_binds.h, turok_padbinds.h).
+// menu_controls.c: OPTIONS > CONTROLS (the PC's keyboard and mouse) and OPTIONS > GAMEPAD. A row for each action,
+// with what it is bound to; the bindings live in config.c (turok_binds.h, turok_padbinds.h).
 
 #include "cppu64.h"
 #include "tengine.h"
@@ -30,7 +30,7 @@ static void capture_start(const t_Capture *pCapture, int action)
 	*pCapture->action = s_Action = action ;
 }
 
-/* TRUE while the menu waits for the press. Then the new binding is stored, in the menu's place for one frame. */
+/* TRUE while the menu waits for the press, and in the frame that stores the new binding. */
 static BOOL capture_waiting(const t_Capture *pCapture, void (*store)(int action))
 {
 	if (!*pCapture->done)
@@ -60,11 +60,15 @@ static const char *bind_line(const char *label, const char *value)
 // Gamepad
 /////////////////////////////////////////////////////////////////////////////
 
-static const t_Capture	PadCapture = {&g_padbind_capture_action, &g_padbind_capture_done, &g_padbind_capture_cancel} ;
+static const t_Capture	PadCapture =
+{
+	&g_padbind_capture_action, &g_padbind_capture_done, &g_padbind_capture_cancel
+} ;
 
 static const char *pad_label(int row)
 {
-	return bind_line(turokPadActionLabel(row), g_padbind_capture_action == row ? "press button" : turokPadButtonName(g_cfg_padbind[row])) ;
+	return bind_line(turokPadActionLabel(row),
+					 g_padbind_capture_action == row ? "press button" : turokPadButtonName(g_cfg_padbind[row])) ;
 }
 
 static void pad_step(int row, int dir)
@@ -95,7 +99,7 @@ static void pad_defaults(int row, int dir)
 #define PAD_ROW_HEIGHT	(12)
 #define PAD_MARGIN		(24)
 
-/* The 3DS aims with strokes on the touch screen and by turning the console too, each with a speed of 1 .. 10. */
+/* The 3DS aims with strokes on the touch screen and by turning the console too, each at a speed of 1 .. 10. */
 static const char *touch_label(int row)
 {
 	return bind_line("touch aim", g_cfg_touch_aim ? "on" : "off") ;
@@ -134,8 +138,8 @@ static void gyro_speed_step(int row, int dir)
 	g_cfg_gyro_sensitivity = g_cfg_gyro_sensitivity % 10 + 1 ;
 }
 
-/* While a button is awaited, two touch buttons on the bottom screen: the left half of it cancels, the right half clears
- * the binding (input_3ds.c). The bottom screen shows the menu's 320 x 240 as they are. */
+/* While a button is awaited, two touch buttons on the bottom screen: the left half of it cancels, the right half
+ * clears the binding (input_3ds.c). The bottom screen shows the menu's 320 x 240 as they are. */
 static void pad_footer(int x, int y, float alpha)
 {
 	int	a = (int)(255 * alpha) ;
@@ -249,7 +253,8 @@ static const MenuRow	s_KeyRows[] =
 
 static const Menu	s_KeyMenu =
 {
-	MENU_ROWS(s_KeyRows), .width = CONTROLS_WIDTH, .row_height = 13, .margin = 24, .waiting = key_waiting, .leave = turokConfigSave
+	MENU_ROWS(s_KeyRows), .width = CONTROLS_WIDTH, .row_height = 13, .margin = 24,
+	.waiting = key_waiting, .leave = turokConfigSave
 } ;
 
 void MenuControls_Open(void)
