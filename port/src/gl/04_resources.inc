@@ -105,8 +105,6 @@ void tgfx_tex_evict(TGfxTex t) {
     tgfx_resid_set_bytes(TGFX_RK_TEX, i, TGFX_HEAP_GPU, 0);
     tgfx_resid_note_evict(TGFX_RK_TEX);
 }
-/* HD pack image (common/08_hdtex.inc): the same PICA-tiled ETC1/ETC1A4 chain the 3DS uploads, decoded per level
- * to RGBA8 (tgfx_etc1.h), so both platforms show the same texels and the same Gaussian mips. */
 /* Upload an HD chain into slot `id`, decoding each level to RGBA8. 0 = no scratch memory. */
 static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
     uint32_t *rgba = im->rgba ? NULL : (uint32_t *) malloc((size_t) im->w * im->h * 4);

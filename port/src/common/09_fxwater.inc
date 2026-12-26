@@ -870,8 +870,6 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     for (g = 0; g < s_fxw_ngroup; g++) {
         FxwGroup *G = &s_fxw_group[g];
         if (G->seen != s_fxw_frame + 1) continue;
-        /* the near field (hysteresis: in under R + 128, out over R + 384, horizontal distance to the group's water):
-         * an eye distance over R puts every vertex out of the warp's reach */
         {   const float dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
             const float dz = TURFX_LT(f->eye[2], G->box[1]) ? G->box[1] - f->eye[2] : (TURFX_LT(G->box[3], f->eye[2]) ? f->eye[2] - G->box[3] : 0.0f);
             const float d2 = dx * dx + dz * dz, rin = R + 128.0f, rout = R + 384.0f;
