@@ -12,11 +12,6 @@
 
 #define 	FIFO_SIZE			0x10000	// must be at least 0x100 (256 bytes)
 
-//												// and branch to geometry list for each node
-#define	LINELIST_LEN		2048
-/* The N64's display list budget. Nothing is written into these lists. */
-#define	GLIST_LEN			(16384 - LINELIST_LEN)
-
 #define	FRAME_FPS			15					// 3D anim playback fps
 
 #define	REFRESHES_TO_FRAME_INC(nRefreshes, RefreshRate) (((nRefreshes)*FRAME_FPS)/RefreshRate)

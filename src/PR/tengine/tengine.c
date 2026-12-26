@@ -102,7 +102,7 @@ void 			CEngineApp__InitGame(CEngineApp *pThis);
 void			CEngineApp__InitGraphics(CEngineApp *pThis);
 CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis);
 void			CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData);
-void 			CEngineApp__InitDisplayLists(CEngineApp *pThis);
+void 			CEngineApp__InitFrameState(CEngineApp *pThis);
 void 			CEngineApp__ClearBuffers(CEngineApp *pThis);
 void 			CEngineApp__SetupSegments(CEngineApp *pThis);
 #define		CEngineApp__SetDebugMode(pThis, Debug) (pThis)->m_DebugMode = Debug
@@ -363,7 +363,6 @@ void CEngineApp__Construct(CEngineApp *pThis)
 
 	CEngineApp__SetDebugMode(pThis, FALSE);
 
-	pThis->m_pDLP 			= NULL;
 	pThis->m_SloMo			= FALSE;
 	pThis->m_bPause		= FALSE;
 	pThis->m_hMusic		= -1;
@@ -626,7 +625,7 @@ void CEngineApp__BuildDispList(CEngineApp *pThis)
 	CGeometry__ResetEffect();
 
 
-	CEngineApp__InitDisplayLists(pThis);
+	CEngineApp__InitFrameState(pThis);
 	CEngineApp__ClearBuffers(pThis);
 
 	switch (pThis->m_Mode)
@@ -2388,14 +2387,10 @@ void CEngineApp__AdvanceFrameData(CEngineApp *pThis)
 	ToggleEvenOdd();
 
 	pThis->m_pCurrentFrameData = &pThis->m_FrameData[frame_number % 3];
-	pThis->m_pCurrentFrameData->m_pDisplayList = (even_odd) ? display_list_a : display_list_b;
-	pThis->m_pCurrentFrameData->m_pLineList = (even_odd) ? line_list_a : line_list_b;
 }
 
-void CEngineApp__InitDisplayLists(CEngineApp *pThis)
+void CEngineApp__InitFrameState(CEngineApp *pThis)
 {
-	pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pDisplayList;
-
 	CEngineApp__SetupSegments(pThis);
 
 	// Initialize RSP state
@@ -2772,9 +2767,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	cpu_time = ((float)CYCLES_TO_NSEC(osGetTime() - startTime))/1000000;
 
 
-	pFData->m_DisplayListSize = (((DWORD)pThis->m_pDLP) - ((DWORD)pFData->m_pDisplayList));
-
-
 // CARL, make 1 to draw map
 	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
 
@@ -2782,21 +2774,13 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 	 * cache access are the classic path's (the predicate above decides them), see map.c CEngineApp__DrawMapBottom. */
 	if (turok_map_bottom())
 	{
-		pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pLineList;
 		CEngineApp__DrawBottomScreen(pThis, pFData->m_DrawMap);
 		pFData->m_DrawMap = FALSE;
 		return pFData;
 	}
 
 	if (pFData->m_DrawMap)
-	{
-		pThis->m_pDLP = CEngineApp__GetFrameData(pThis)->m_pLineList;
-
 		CEngineApp__DrawMap(pThis);
-
-
-		pFData->m_LineListSize = (((DWORD)pThis->m_pDLP) - ((DWORD)pFData->m_pLineList));
-	}
 	// map is not being drawn, but still needs to know what is revealed by player, so update silently...
 	else
 		CEngineApp__RevealMap(pThis) ;
@@ -2812,8 +2796,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 	// build graphics task
 	t = &pFData->m_Task;
 
-	t->list.t.data_ptr			= (u64*) pFData->m_pDisplayList;		// task data pointer (fill in later)
-	t->list.t.data_size			= pFData->m_DisplayListSize;			// task data size
 	t->list.t.type					= M_GFXTASK;								// task type
 	t->list.t.flags				= 0;											// task flags
 	t->list.t.ucode_boot			= (u64*) rspbootTextStart;				// boot ucode pointer
@@ -2860,8 +2842,6 @@ void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 		// set up line draw task
 		t = &pFData->m_LineTask;
 
-		t->list.t.data_ptr			= (u64*) pFData->m_pLineList;		// task data pointer (fill in later)
-		t->list.t.data_size			= pFData->m_LineListSize;			// task data size
 		t->list.t.type					= M_GFXTASK;								// task type
 		t->list.t.flags				= 0;											// task flags
 		t->list.t.ucode_boot			= (u64*) rspbootTextStart;				// boot ucode pointer

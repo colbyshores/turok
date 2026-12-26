@@ -80,11 +80,7 @@ typedef struct CFrameData_t
 							m_LineTask;
 	GFXMsg				m_Msg;
 	void					*m_pFrameBuffer;
-	Gfx					*m_pDisplayList,
-							*m_pLineList;
-	DWORD					m_DisplayListSize,
-							m_LineListSize,
-							m_nPredictFields;
+	DWORD					m_nPredictFields;
 	BOOL					m_DrawMap;
 } CFrameData;
 
@@ -293,7 +289,6 @@ typedef struct CEngineApp_t
 	CViewVolume				visual_view_volume;
 	CBoundsRect				visual_view_bounds_rect;
 
-	Gfx					*m_pDLP;						// display list position
 	void					*m_pStaticSegment;
 	BOOL					m_DebugMode,
 							m_DoIdle,
@@ -551,10 +546,6 @@ extern unsigned short 	cfb_16_a[];
 extern unsigned short 	cfb_16_b[];
 extern unsigned short 	cfb_16_c[];
 extern unsigned short 	zbuffer[];
-extern Gfx					display_list_a[];
-extern Gfx					display_list_b[];
-extern Gfx					line_list_a[];
-extern Gfx					line_list_b[];
 
 extern u64					fifo_buffer[];
 extern u64					gfx_yield_buf[];
