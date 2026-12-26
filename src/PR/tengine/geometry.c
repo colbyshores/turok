@@ -65,15 +65,13 @@ static BYTE s_turokSecEnv[4]  = {   0,   0,   0, 255 };
 		s_turokSecEnv[2]  = (BYTE) (ps)->m_BlackColor[2],							\
 		s_turokSecEnv[3]  = (BYTE) (ps)->m_Color[3] )
 
-static void turokRecordPrimColor(float r, float g, float b, float a)
+static void turokRecordPrimColor(BYTE r, BYTE g, BYTE b, BYTE a)
 {
-	s_turokSecPrim[0] = (BYTE) r; s_turokSecPrim[1] = (BYTE) g;
-	s_turokSecPrim[2] = (BYTE) b; s_turokSecPrim[3] = (BYTE) a;
+	s_turokSecPrim[0] = r; s_turokSecPrim[1] = g; s_turokSecPrim[2] = b; s_turokSecPrim[3] = a;
 }
-static void turokRecordEnvColor(float r, float g, float b, float a)
+static void turokRecordEnvColor(BYTE r, BYTE g, BYTE b, BYTE a)
 {
-	s_turokSecEnv[0] = (BYTE) r; s_turokSecEnv[1] = (BYTE) g;
-	s_turokSecEnv[2] = (BYTE) b; s_turokSecEnv[3] = (BYTE) a;
+	s_turokSecEnv[0] = r; s_turokSecEnv[1] = g; s_turokSecEnv[2] = b; s_turokSecEnv[3] = a;
 }
 
 // CGeometry implementation
@@ -997,7 +995,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 
 		if (pGameSect->m_dwMatFlags & MATERIAL_PSEUDOCOLOR)
 		{
-			turokRecordEnvColor(pGameSect->m_BlackColor[0], pGameSect->m_BlackColor[1], pGameSect->m_BlackColor[2], (fx_mode == FXMODE_NONE) ? pGameSect->m_Color[3] : fx_color[3]);
+			turokRecordEnvColor(pGameSect->m_BlackColor[0], pGameSect->m_BlackColor[1], pGameSect->m_BlackColor[2], (fx_mode == FXMODE_NONE) ? pGameSect->m_Color[3] : (BYTE) fx_color[3]);
 
 			if (pGameSect->m_dwMatFlags & MATERIAL_SELF_ILLUMINATED)
 			{
