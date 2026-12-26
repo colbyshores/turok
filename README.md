@@ -438,6 +438,7 @@ and `make -f Makefile.3ds`); a `release` build ignores them. `debug 1` on 3DS wr
 | Fire | left mouse button, Left Ctrl |
 | Jump | right mouse button, Space |
 | Next / previous weapon | mouse wheel up / down |
+| Ammo type (tek bow, shotguns) | Q |
 | Walk/run toggle | E |
 | Map | Tab, M |
 | Pause / menu | Esc (fixed), Enter |
@@ -447,7 +448,7 @@ and `make -f Makefile.3ds`); a `release` build ignores them. `debug 1` on 3DS wr
 ### PC: gamepad (SDL game controller)
 
 Left stick move, right stick look, D-pad move, right trigger fire, A jump, RB / LB next / previous weapon,
-X walk toggle, Back map, Start pause. Remap in options > gamepad.
+X walk toggle, Y ammo type, Back map, Start pause. Remap in options > gamepad.
 
 ### 3DS (defaults; options > gamepad remaps every action except START)
 
@@ -460,6 +461,7 @@ X walk toggle, Back map, Start pause. Remap in options > gamepad.
 | Jump | L | L |
 | Next / previous weapon | D-pad up / down | D-pad up / down |
 | Walk/run toggle | D-pad left | D-pad left |
+| Ammo type (tek bow, shotguns) | D-pad right | D-pad right |
 | Map | SELECT or a tap on the bottom screen, see [Map](#map-3ds) | SELECT or a tap |
 | Pause / menu | START (fixed) | START |
 
