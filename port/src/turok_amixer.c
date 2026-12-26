@@ -378,9 +378,8 @@ void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16])
     for (k = 0; k < 16; k++) { t[k] = s_prof_t[k]; n[k] = s_prof_n[k]; s_prof_t[k] = 0; s_prof_n[k] = 0; }
 }
 
-void turokAudioMixer(Acmd *list, s32 len, s16 *out, s32 nSamples) {
+void turokAudioMixer(Acmd *list, s32 len) {
     s32 i;
-    (void)out; (void)nSamples;
     for (i = 0; i < len; i++) {
         uint32_t w0 = list[i].words.w0;
         uint32_t w1 = list[i].words.w1;

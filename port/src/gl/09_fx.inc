@@ -332,14 +332,13 @@ void tgfx_scene_copy_apply(float x0, float x1)
 }
 
 /* The heat warp's per-draw uniforms (a TGFX_MF_HEAT draw), from the record's side-table entry. */
-static void fx_gl_heat(const TGfxMaterial *m)
+static void fx_gl_heat(void)
 {
     const TurokFxHeatDraw *h = g_turok_fx_heat_cur;
     const TGfxTex noise = turok_fx_heat_noise_tex();
     const int ni = (int) noise - 1;
     float c[8], d[4];
     int vp[4], tw, th;
-    (void) m;
     if (!h || !s_fx_gl_copy_ok || ni < 0 || ni >= s_ntex || !s_textures[ni].used || s_u_fxh < 0) {
         if (s_fx_gl_heat_last && s_u_fxh >= 0) glUniform1i(s_u_fxh, 0);
         s_fx_gl_heat_last = 0;
@@ -411,13 +410,12 @@ static void fx_gl_copy_rows(float c[8])
 }
 
 static int s_fx_gl_wrefl_last;
-static void fx_gl_wrefl(const TGfxMaterial *m)
+static void fx_gl_wrefl(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const TurokFxWreflDraw *e = g_turok_fx_wrefl_cur;
     int ti = (int) f->sky_tex - 1, sky = 0, baked;
     float c[8], aff[4] = { 0, 0, 0, 0 };
-    (void) m;
     if (!e || !e->w || s_u_fxw < 0) return;
     {   float wp[4]; memcpy(wp, e->warp, sizeof wp);
         if (!s_fx_gl_copy_ok) wp[0] = 0.0f;                   /* no copy this eye: no refraction */
@@ -559,9 +557,9 @@ static void fx_gl_material(const TGfxMaterial *m)
         if (g_turok_fx_light_cur->sil) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, s_sil_tex[g_turok_fx_light_cur->sil - 1]); }
     } else if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
-    if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat(m);
+    if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat();
     else if (s_fx_gl_heat_last) { if (s_u_fxh >= 0) glUniform1i(s_u_fxh, 0); s_fx_gl_heat_last = 0; }
-    if ((m->key.flags & TGFX_MF_WREFL) && g_turok_fx_wrefl_cur) { fx_gl_wrefl(m); return; }
+    if ((m->key.flags & TGFX_MF_WREFL) && g_turok_fx_wrefl_cur) { fx_gl_wrefl(); return; }
     if (!(m->key.flags & TGFX_MF_WATER) || !w || !f->sky_valid) {
         if (s_fx_gl_water_last) {
             if (s_u_fxw >= 0) glUniform1i(s_u_fxw, 0);

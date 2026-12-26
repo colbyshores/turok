@@ -160,13 +160,12 @@ extern const void *gfx_citro3d_scene_copy_tex(void);   /* gfx_citro3d.cpp: the c
  * columns (c3d_top_fb_word): memory row r = landscape x, and a texture's memory row r is t = 1 - r/512 (the
  * native program's 1 - v), so viewport y (= 400 - landscape x) maps to t = (y + 112) / 512; viewport x is
  * the memory column, s = x / 256. The portrait viewport is applyViewport's, from the same logical rect. */
-static __attribute__((noinline)) int c3d_fx_heat_stage(const TGfxMaterial *m)
+static __attribute__((noinline)) int c3d_fx_heat_stage(void)
 {
     const TurokFxHeatDraw *h = g_turok_fx_heat_cur;
     C3dFxHeat *e;
     float us = 1.0f, vs = 1.0f, vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f;
     TGfxTex noise;
-    (void) m;
     if (!h || s_fx_hd_n >= C3D_FX_HEAT_MAX) return -1;
     noise = turok_fx_heat_noise_tex();
     e = &s_fx_hd[s_fx_hd_n];

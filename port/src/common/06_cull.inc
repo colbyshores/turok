@@ -212,18 +212,17 @@ static int turok_native_sc_shear(TGfxMesh m, const TGfxDrawState *st, float *sa,
     return !tgfx_mesh_is_dynamic(m);
 }
 
-static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st)
+static void turok_native_sc_mark(TGfxNativeDraw *d)
 {
     extern int g_cfg_sectcull;
     const float *mn, *mx;
-    (void) st;
     if (d->skin) { d->tested = 1; return; }   /* the mesh's own box means nothing here: the actor's was tested */
     if (!g_cfg_stagecull || !g_cfg_sectcull) return;
     if (tgfx_mesh_bounds(d->mesh, &mn, &mx) <= 0 || tgfx_mesh_is_dynamic(d->mesh)) return;
     d->tested = 1;
 }
 #else
-#define turok_native_sc_mark(d, st) ((void) 0)
+#define turok_native_sc_mark(d) ((void) 0)
 #endif
 
 /* The stage cull's verdict on a box under mp: 1 = wholly outside the view, so every triangle in it is. m is the mesh the

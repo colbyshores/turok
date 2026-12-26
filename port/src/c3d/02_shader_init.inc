@@ -323,8 +323,6 @@ void tgfx_set_fog(const uint8_t rgba[4], int16_t fm, int16_t fo)
 }
 /* The draw's live G_FOG bit (see turok_gfx.h): the fog gate of c3d_mat_wants_fog. */
 void tgfx_set_geom_fog(int on) { s_fog_geom = on ? 1 : 0; }
-/* The blend-derived fog bit (see turok_gfx.h). The 3DS gate does not use it (c3d_mat_wants_fog). */
-void tgfx_set_draw_fog(int on) { (void) on; }
 
 /* ★ 3DS-3d — THE OTHER THREE PER-DRAW UNIFORM SOURCES. The PICA vertex shader (tgfx_native.v.pica)
  * computes lighting, the reflect-map axes and the fog factor itself; until this seam the C3D backend had

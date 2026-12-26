@@ -40,7 +40,7 @@ typedef struct {
     uint32_t skin;      /* turok_skin.h: 1 + this draw's entry in s_skins, 0 = not skinned */
 } TGfxNativeDraw;
 #if defined(PLATFORM_3DS)
-static void turok_native_sc_mark(TGfxNativeDraw *d, const TGfxDrawState *st);
+static void turok_native_sc_mark(TGfxNativeDraw *d);
 extern int tgfx_mesh_is_dynamic(TGfxMesh m);   /* tgfx_c3d.c: a morph destination, rewritten in place */
 int g_tgfx_near_tested;                       /* the next draw's near test was answered at stage */
 extern int g_cfg_stagecull;

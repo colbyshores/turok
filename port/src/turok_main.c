@@ -45,9 +45,8 @@ static long     g_frame      = 0;
 static long     g_max_frames = 0;          /* 0 = run unbounded */
 
 /* Called from os_shim's osViSwapBuffer once per presented frame. */
-void turokVideoSwap(void *frameBuf)
+void turokVideoSwap(void)
 {
-    (void)frameBuf;
     g_frame++;
 #if !defined(PLATFORM_3DS)
     { extern void audioLockstepFrame(void); audioLockstepFrame(); }   /* TUROK_AUDIO_LOCKSTEP (default off) */

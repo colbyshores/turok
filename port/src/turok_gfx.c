@@ -101,11 +101,10 @@ void turokGfxInit(int w, int h)
  * native command stream during the build phase. The native frame glue
  * (tgfx_frame.c) opens the frame (target bind, clear, native wash) and the
  * staged list replays in stage order. */
-void turokGfxRun(void *dl)
+void turokGfxRun(void)
 {
-    if (!s_inited || !dl) return;
+    if (!s_inited) return;
     if (!s_frame_open) { gfx_start_frame(); s_frame_open = 1; }
-    (void) dl;
     tgfx_native_frame_open();
     tgfx_native_replay_all();
 }

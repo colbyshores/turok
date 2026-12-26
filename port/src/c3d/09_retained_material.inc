@@ -229,7 +229,7 @@ static void c3d_fx_water_apply(int fx_i);
 static void c3d_fx_list_begin(void);
 static void c3d_fx_u1_foreign(void);
 static int  c3d_fx_u1_taken(void);
-static int  c3d_fx_heat_stage(const TGfxMaterial *m);
+static int  c3d_fx_heat_stage(void);
 static int  c3d_fx_heat_ready(int fxh_i);
 static void c3d_fx_heat_apply(int fxh_i);
 static int  c3d_fx_grass_stage(const TGfxMaterial *m);
@@ -394,7 +394,7 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     e->fx_i = (m->key.flags & TGFX_MF_WATER) ? (int16_t) c3d_fx_water_stage(p, &e->lit, m, v, vf) : (int16_t) -1;
     e->fxh_i = -1;
     if (m->key.flags & TGFX_MF_HEAT) {   /* a heat draw without its parameters is not drawn at all */
-        e->fxh_i = (int16_t) c3d_fx_heat_stage(m);
+        e->fxh_i = (int16_t) c3d_fx_heat_stage();
         if (e->fxh_i < 0) { s_nat_mat_rejects++; return 0; }
     }
     e->fxg_i = -1;

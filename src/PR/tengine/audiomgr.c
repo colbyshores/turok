@@ -377,7 +377,7 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
  * (audioSetNextBuffer) hands it to the device. Called from audio.c's audio thread, which holds
  * the synth lock so the voice-list walk is race-free vs the game thread's SFX triggers. */
 extern void audioSetNextBuffer(const s16 *buf, u32 len);
-extern void turokAudioMixer(Acmd *list, s32 len, s16 *out, s32 nSamples);
+extern void turokAudioMixer(Acmd *list, s32 len);
 
 /* exp/synth-core1: the frame in its two N64 halves.
  *   BUILD = the CPU half (alAudioFrame: sequencer/player event queues, voice allocation and
@@ -420,7 +420,7 @@ void turokAudioManagerMix(const TurokAudioJob *job)
 	if (turokVoiceActive())
 		turokVoiceFrame(job->nSamples);		/* the voices' dry and effects buses, which the list loads */
 	if (job->nCmds > 0)
-		turokAudioMixer((Acmd *) job->list, job->nCmds, job->out, job->nSamples);
+		turokAudioMixer((Acmd *) job->list, job->nCmds);
 	audioSetNextBuffer(job->out, job->nSamples << 2);   /* stereo s16: bytes = samples * 4 */
 }
 

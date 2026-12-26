@@ -95,7 +95,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
         turok_native_publish_lights();
     } else {
         turok_native_capture_state(d, st);
-        turok_native_sc_mark(d, st);
+        turok_native_sc_mark(d);
         if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
         if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
@@ -217,7 +217,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     memcpy(d->mp, s_nat_mp, sizeof d->mp);
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
-    turok_native_sc_mark(d, &s_frame_state);
+    turok_native_sc_mark(d);
     if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
     if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
@@ -492,7 +492,9 @@ static void turok_native_apply_state(const TGfxNativeDraw *rd)
 {
     tgfx_set_fog(rd->st_fog, rd->st_fmul, rd->st_foff);
     tgfx_set_geom_fog(rd->st_gf);
-    tgfx_set_draw_fog(rd->st_df);
+#if !defined(PLATFORM_3DS)
+    tgfx_set_draw_fog(rd->st_df);   /* the 3DS material plan decides its fog without it */
+#endif
     tgfx_set_cycle_2cyc(rd->st_cy2);
     tgfx_set_depth_state(rd->st_dt, rd->st_du, rd->st_dc, rd->st_dsp, (TGfxZMode) rd->st_zm);
     tgfx_native_set_aspect(rd->st_ao, rd->st_asc, rd->st_arat, rd->st_afb);
