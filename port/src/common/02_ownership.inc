@@ -241,6 +241,25 @@ static TGfxTex slot_tex_create(TGfxTex *slot, int w, int h, const void *rgba, ui
     s_cur_owner = owner;
     return *slot;
 }
+/* A texture without an owner: made once and kept for good in the caller's static (the effects' ramps, noise, strips). */
+static TGfxTex pinned_tex_create(int w, int h, const void *rgba, uint64_t hash)
+{
+    const void *owner = s_cur_owner;
+    TGfxTex t;
+    s_cur_owner = NULL;
+    t = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
+    s_cur_owner = owner;
+    return t;
+}
+static TGfxTex pinned_tex_create_hd(const TGfxHdImage *im, uint64_t hash)
+{
+    const void *owner = s_cur_owner;
+    TGfxTex t;
+    s_cur_owner = NULL;
+    t = tgfx_tex_create_hd(im, hash);
+    s_cur_owner = owner;
+    return t;
+}
 
 /* The level reset constructs a new cart cache over the old one's entry table without emptying it (the
  * N64 re-initialises its pool), so the previous scene's entries never reach tgfx_owner_release. The cache

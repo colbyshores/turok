@@ -50,7 +50,6 @@ static uint32_t fxh_hash(uint32_t x, uint32_t y) { uint32_t h = x * 374761393u +
 TGfxTex turok_fx_heat_noise_tex(void)
 {
     static uint8_t t[64 * 64 * 4];
-    const void *owner = s_cur_owner;
     int x, y, o;
     if (s_fxh_noise != TGFX_NULL) return s_fxh_noise;
     for (y = 0; y < 64; y++)
@@ -76,9 +75,7 @@ TGfxTex turok_fx_heat_noise_tex(void)
             p[0] = p[1] = p[2] = 255;
             p[3] = (uint8_t) (g * 255.0f + 0.5f);
         }
-    s_cur_owner = NULL;                           /* a pinned texture of the effects, owned by no block */
-    s_fxh_noise = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, t, 0x66785f6e7a733031ULL);
-    s_cur_owner = owner;
+    s_fxh_noise = pinned_tex_create(64, 64, t, 0x66785f6e7a733031ULL);
     return s_fxh_noise;
 }
 

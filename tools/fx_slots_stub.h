@@ -6,3 +6,5 @@ static inline TGfxMesh slot_mesh_create(TGfxMesh *s, const TGfxVtxN64 *v, int nv
 { slot_mesh_drop(s); return *s = tgfx_mesh_create(v, nv, i, ni, h); }
 static inline TGfxTex slot_tex_create(TGfxTex *s, int w, int h, const void *px, uint64_t hash)
 { slot_tex_drop(s); return *s = tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash); }
+#define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
+#define pinned_tex_create_hd(im, hash)    tgfx_tex_create_hd(im, hash)

@@ -114,7 +114,6 @@ prog = r'''
 #include "turok_fx.h"
 #define TUROK_DEV 0
 int g_cfg_fx_grass, g_cfg_fx_heat, g_cfg_debug;
-static const void *s_cur_owner;
 TurokFxFrame g_turok_fx;
 const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] = {
     [TGFX_CC_MODULATERGB] = { 1, 31, 4, 31,  7, 7, 7, 1,  0, 0, 0, 0,  0, 0, 0, 0 },   /* TEXEL0 * SHADE */

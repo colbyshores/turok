@@ -36,7 +36,7 @@ PROG = r"""
 #define TGFX_STAGE_SIL_ON 9
 #define TGFX_STAGE_SIL_OFF 10
 TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
-static const void *s_cur_owner; static int s_fxl_nlight, s_fxl_closed; static int s_fxs_cur = -1, s_fxs_nzone;
+static int s_fxl_nlight, s_fxl_closed; static int s_fxs_cur = -1, s_fxs_nzone;
 static uint8_t strip[64 * 8 * 4]; TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; if (w * h == 512) memcpy(strip, t, sizeof strip); return 1; }
 static float bmn[8][3], bmx[8][3];
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
@@ -51,6 +51,7 @@ static void turok_fx_view_now(void) {}
 static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
 static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
+#define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
 #include "%A%"
 #include "%B%"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }

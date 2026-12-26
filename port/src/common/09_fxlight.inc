@@ -48,11 +48,9 @@ const TurokFxLightDraw *g_turok_fx_light_cur;
 /* (1 - r^2)^2 as a 32-texel disc and as a strip; their product is the light at a point. */
 static int fxl_textures(void)
 {
-    const void *owner = s_cur_owner;
     uint8_t px[32 * 32 * 4];
     int k, x, y, c;
     if (s_fxl_tex[0] != TGFX_NULL && s_fxl_tex[1] != TGFX_NULL) return 1;
-    s_cur_owner = NULL;                          /* not a level's texture */
     for (k = 0; k < 2; k++) {
         const int h = k ? 8 : 32;
         for (y = 0; y < h; y++) for (x = 0; x < 32; x++) {
@@ -61,9 +59,8 @@ static int fxl_textures(void)
             for (c = 0; c < 3; c++) px[(y * 32 + x) * 4 + c] = (uint8_t) t;
             px[(y * 32 + x) * 4 + 3] = 255;
         }
-        if (s_fxl_tex[k] == TGFX_NULL) s_fxl_tex[k] = tgfx_tex_create(32, h, TGFX_TF_RGBA32, px, 0x66785f6c69676874ULL + (uint64_t) k);
+        if (s_fxl_tex[k] == TGFX_NULL) s_fxl_tex[k] = pinned_tex_create(32, h, px, 0x66785f6c69676874ULL + (uint64_t) k);
     }
-    s_cur_owner = owner;
     return s_fxl_tex[0] != TGFX_NULL && s_fxl_tex[1] != TGFX_NULL;
 }
 

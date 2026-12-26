@@ -144,7 +144,6 @@ static void fxg_rank(const float *v, int n, uint8_t *rgba, uint32_t *cnt, uint16
 #define FXG_NLV 5
 TGfxTex turok_fx_grass_noise_tex(void)
 {
-    const void *owner = s_cur_owner;
     float *v;
     uint8_t *lv[FXG_NLV], *blk;
     uint32_t *chain, *cnt;
@@ -223,9 +222,7 @@ TGfxTex turok_fx_grass_noise_tex(void)
 #else
         im.rgba = 1;
 #endif
-        s_cur_owner = NULL;                   /* a pinned texture of the effects, owned by no block */
-        s_fxg_noise = tgfx_tex_create_hd(&im, 0x66785f6772617333ULL);
-        s_cur_owner = owner;
+        s_fxg_noise = pinned_tex_create_hd(&im, 0x66785f6772617333ULL);
     }
     free(blk);
     return s_fxg_noise;
@@ -233,7 +230,6 @@ TGfxTex turok_fx_grass_noise_tex(void)
 TGfxTex turok_fx_grass_ramp_tex(void)
 {
     static uint8_t t[64 * 64 * 4];
-    const void *owner = s_cur_owner;
     int x, y;
     if (s_fxg_ramp != TGFX_NULL) return s_fxg_ramp;
     for (y = 0; y < 64; y++)
@@ -264,9 +260,7 @@ TGfxTex turok_fx_grass_ramp_tex(void)
             }
             t[(y * 64 + x) * 4 + 3] = (uint8_t) (h * d * 255.0f + 0.5f);
         }
-    s_cur_owner = NULL;
-    s_fxg_ramp = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, t, 0x66785f6772617332ULL);
-    s_cur_owner = owner;
+    s_fxg_ramp = pinned_tex_create(64, 64, t, 0x66785f6772617332ULL);
     return s_fxg_ramp;
 }
 

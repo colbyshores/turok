@@ -22,7 +22,7 @@ for f in files:
     if rel not in FREE_OK and not rel.startswith(FREE_DIRS):
         for m in re.finditer(r"\btgfx_(mesh|tex)_release\s*\(", t):
             bad.append("%s:%d frees a %s by hand" % (rel, t.count("\n", 0, m.start()) + 1, m.group(1)))
-    n = len(re.findall(r"\bs_cur_owner\s*=\s*NULL", t))
+    n = len(re.findall(r"\bpinned_tex_create(?:_hd)?\s*\(|\bs_cur_owner\s*=\s*NULL", t))
     if rel not in FREE_OK and n != UNOWNED_OK.get(rel, 0):
         bad.append("%s: %d creates without an owner, %d known" % (rel, n, UNOWNED_OK.get(rel, 0)))
 print("\n".join(bad)); print("test_resource_owners: %s (%d files)" % ("FAIL" if bad else "PASS", len(files))); sys.exit(bool(bad))

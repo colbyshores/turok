@@ -215,18 +215,15 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
  * how far the light gets is noted and compared in it. What lies before him does not stop it: the first texel is "for ever". */
 static TGfxTex fxs_strip(void)
 {
-    const void *owner = s_cur_owner;
     uint8_t px[64 * 8 * 4];
     int x, y, c;
     if (s_fxs_strip != TGFX_NULL) return s_fxs_strip;
-    s_cur_owner = NULL;                          /* not a level's texture */
     for (y = 0; y < 8; y++) for (x = 0; x < 64; x++) {
         const int t = x < 1 ? 0 : (x < 32 ? 255 : 255 * (63 - x) / 32);
         for (c = 0; c < 3; c++) px[(y * 64 + x) * 4 + c] = (uint8_t) t;
         px[(y * 64 + x) * 4 + 3] = (uint8_t) (x < 1 ? 255 : (255 * (2 * x + 1) + 64) / 128);
     }
-    s_fxs_strip = tgfx_tex_create(64, 8, TGFX_TF_RGBA32, px, 0x66785f7368616478ULL);
-    s_cur_owner = owner;
+    s_fxs_strip = pinned_tex_create(64, 8, px, 0x66785f7368616478ULL);
     return s_fxs_strip;
 }
 

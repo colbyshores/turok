@@ -48,7 +48,6 @@ prog = r'''
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
-static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass;
 /* the heat warp (common/09_fxheat.inc) has its own fixture, tools/test_fx_heat.py */
