@@ -66,12 +66,6 @@ PORT_DEFINES := -DPLATFORM_PORT=1 -DPLATFORM_3DS=1 -D__3DS__
 # the PC and N64 builds keep the software Acmd mixer). Falls back to the software mixer when voices.pak is missing
 # or the backend does not start, so a build without the pack still has sound. Measured: docs/perf/AUDIO_30_2026-12.md.
 PORT_DEFINES += -DTUROK_VOICE_DEFAULT=1
-# TUROK_N64PACK_SYNC=1: a measurement arm of the baked N64 texture pack (port/src/common/08_hdtex.inc): an entry is
-# read on the main thread at its first use instead of drawing the runtime decode until the reader brings it.
-# Blocking I/O in the frame (P5): not shippable until the device plan (run-data/texture_prebake_2026-12-18) says so.
-ifeq ($(TUROK_N64PACK_SYNC),1)
-PORT_DEFINES += -DTUROK_N64PACK_SYNC=1
-endif
 
 # Mirror tools/build_port.sh GAME_D exactly (minus host-only bits).
 GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG
@@ -579,9 +573,6 @@ ifeq ($(TUROK_HW_HARNESS),1)
 endif
 ifdef TUROK_AUTOQUIT
 	$(error TUROK_AUTOQUIT must never ship)
-endif
-ifeq ($(TUROK_N64PACK_SYNC),1)
-	$(error TUROK_N64PACK_SYNC is a measurement arm: no release until the device plan has a verdict on it)
 endif
 ifneq ($(strip $(VERIFY_CFLAGS)),)
 	$(error VERIFY_CFLAGS must never ship: it is for tools/verify_identical.sh only)
