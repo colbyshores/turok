@@ -244,7 +244,7 @@ make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok
   `voices.pak` and the packs into the RomFS of both the CIA and the `.3dsx`. Called directly it makes what the published release
   is and stops if any of the five packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
   your inputs allow (`RELEASE_PACKS="..."`). The models come from `build_packs/new_models_3ds.pak` (`tools/build.sh packs`).
-- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.6.0 make -f Makefile.3ds release`; the
+- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.7.0 make -f Makefile.3ds release`; the
   default is in `Makefile.3ds`). The CIA **title version is `2.0.<n>`**, because makerom cannot write the minor
   field; the minor goes in the micro slot (0-15).
 - The HOME-menu icon is `turok.ico` from the checkout root if you have one (git-ignored), else a plain generated
@@ -665,6 +665,9 @@ endorsed by Acclaim, Iguana Entertainment, Nintendo, or the current rights holde
 - **HD textures**: the work of **iDDQD**, published on ModDB
   (<https://www.moddb.com/mods/iddqd-textures/addons/iddqd>). The released CIA and 3dsx include them, converted for
   the 3DS; the repository does not. They are not covered by this project's license. Thank you, iDDQD.
+- **German version's robots**: the figures and sounds come from the mod **German Version Robots** for the 2015 remaster,
+  published on Turok Sanctum (<https://turoksanctum.com/download/german-version-robots/>; no author is named there). The
+  remodelled ones are built from it. The released CIA and 3dsx include them, converted; the repository does not. Thank you.
 - **Third-party code**: libultra headers (`lib/ultralib`), citro3d (`lib/citro3d`, see its `PROVENANCE.md`),
   glad, and the 3ds-updater submodule, each under its own license.
 
