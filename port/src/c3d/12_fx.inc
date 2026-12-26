@@ -480,7 +480,9 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
         e->warp = 1;
         e->fx[5][0] = w->warp[0] * vh * (1.0f / 256.0f);
         e->fx[5][1] = w->warp[0] * vh * (1.0f / 512.0f);
-        e->fx[5][2] = w->warp[3];
+        /* the waves run in world space: the program's fxq * the group's origin, so they pass from cell to cell */
+        e->fx[5][2] = w->warp[3] + org[0] * 0.0071f + org[2] * 0.0043f;
+        e->fx[5][3] = -1.7f * w->warp[3] - org[0] * 0.0049f + org[2] * 0.0062f;
         e->fx[6][0] = w->wfade[0]; e->fx[6][1] = w->wfade[1];
         return s_fx_rd_n++;
     }

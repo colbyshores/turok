@@ -319,7 +319,7 @@ for i in range(2000):
     attrs = np.zeros((16, 4), F); attrs[:, 3] = 1; attrs[0, :3] = W; attrs[2] = round(255 * w), round(255 * L), 255, 255
     mvp = np.zeros((4, 4)); mvp[:, 3] = clip
     fxr = np.zeros((57, 4)); fxr[0, :3] = eye; fxr[3] = .46875, 0, 0, .46875; fxr[4] = 0, .390625, 0, .609375
-    amp = np.array([240 / 256, 240 / 512]) * (i & 1); R = 480; k = 1 / (.4 * R); fxr[5] = *amp, ph, 0; fxr[6, :2] = R * k, k
+    amp = np.array([240 / 256, 240 / 512]) * (i & 1); R = 480; k = 1 / (.4 * R); fxr[5] = *amp, ph, -1.7 * ph; fxr[6, :2] = R * k, k
     fv = dict(mvp=mvp.astype(F), uvx=np.zeros((3, 4), F), tgv=np.zeros((2, 4), F), lights=np.zeros((9, 4), F), fogv=[np.zeros(4, F)], eye=[np.zeros(4, F)], fx=fxr.astype(F))
     o = sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True, wcopy_en=True))
     near = np.clip((R - np.linalg.norm(W - eye)) * k, 0, 1)

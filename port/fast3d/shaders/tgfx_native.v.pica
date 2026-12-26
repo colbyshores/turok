@@ -98,7 +98,7 @@
                     ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the map's capture point
                     ; [5].w, [8].w the fog's part of the fade (clear[0], clear[1])
 .bool wcopy_en      ; read only under wrefl_en: the wobble (the shifted scene copy) under the reflection, a draw of its own:
-                    ; fx[0].xyz the eye  [3] [4] as above  [5] (amplitude s, t (copy units * w), phase, 0)
+                    ; fx[0].xyz the eye  [3] [4] as above  [5] (amplitude s, t (copy units * w), the waves' phases)
                     ; [6] (its near field R*k, k, 0, 0)
 
 ; ---------------- constants ----------------
@@ -121,7 +121,7 @@
 .constf fxk(0.00137, 0.00083, -0.00071, 0.00149) ; the reflection's two ripple waves (k.xz per wave): ~600-700-unit
                                                  ; periods, resolved by the coarse 160-unit grid (no pop at the
                                                  ; warp's radius, where a cell changes grids)
-.constf fxr(1.37, 0.0001, 1.7, 0.33333333)     ; the second wave's phase rate, the w floor, the wobble's second rate,
+.constf fxr(1.37, 0.0001, 0.0, 0.33333333)     ; the second wave's phase rate, the w floor, -,
                                                ; the baked map's scale 0.5 / TURFX_WMAP_R
 .constf fxq(0.0071, 0.0043, -0.0049, 0.0062)   ; the surface warp's two waves (k.xz per wave): ~120-unit periods
 
@@ -415,10 +415,7 @@
 			add r12.x, r12.x, r12.y
 			mul r13.xy, fxq.zw, inpos.xz
 			add r12.y, r13.x, r13.y
-			mov r13.x, fx[5].z                   ; the phase
-			mul r13.y, fxr.z, r13.x
-			add r12.x, r12.x, r13.x
-			add r12.y, r12.y, -r13.y
+			add r12.xy, fx[5].zw, r12.xy         ; the phases (the group's origin is in them)
 			flr r13.xy, r12.xy
 			add r12.xy, r12.xy, -r13.xy
 			add r12.xy, -fxh.xx, r12.xy
