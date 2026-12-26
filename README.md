@@ -59,7 +59,7 @@ textures and simpler models. All of it is optional.)
 - Distant enemies are awake: they see, hunt and shoot out to the draw distance you choose (the N64 put them to sleep).
 - Map, HUD, saves, cheats and the attract demos of the original. PC adds quick save and quick load.
 
-**Graphics** (every row can be turned off; options > effects on PC, options > display > effects on 3DS)
+**Graphics** (every row can be turned off; options > display > effects)
 - **Draw distance** up to 4x on PC and New 3DS, 2x on Old 3DS.
 - **HD textures**: the third-party [iDDQD pack](#hd-textures-the-iddqd-pack), about 500 textures, 512 px on New 3DS and PC, 256 px on
   Old 3DS. A texture without an HD version keeps the original.
@@ -292,7 +292,7 @@ survives self-updates.
 
 ## Water reflections
 
-options > effects (PC) / options > display > effects (3DS):
+options > display > effects:
 
 | Row | Values |
 |---|---|
@@ -348,7 +348,7 @@ The first conversion encodes about 525 HD textures with `tex3ds -q high` on ever
 
 ## Ground detail mask pack
 
-The ground detail effect (`fx_ground`, options > effects) works without any pack. The optional `grass_masks.pak`
+The ground detail effect (`fx_ground`, options > display > effects) works without any pack. The optional `grass_masks.pak`
 refines it: no blades poke through anything lying on the grass (slabs, key floors and other devices, rocks, steps,
 basin floors), the grass feathers out toward dirt and stone instead of stopping at a straight triangle edge, and
 under water the grass thins at the water you SEE, texel by texel at the rippled surface's own height (the
@@ -393,7 +393,7 @@ written there. A missing key takes the default below.
 | `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
 | `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
 | `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
-| `german` | `0` | `0` | 0/1 | The game as sold in Germany: every human but Turok is a robot, no blood, other cries, German text. In the menu, `us version` / `german version` (3DS: under display). Text and blood change at once, robots and sounds from the next level load. The robots are always the original ones, also with `new_models 1`. Needs `german.pak`; without it there is no such row. |
+| `german` | `0` | `0` | 0/1 | The game as sold in Germany: every human but Turok is a robot, no blood, other cries, German text. In options > display, `us version` / `german version`. Text and blood change at once, robots and sounds from the next level load. The robots are always the original ones, also with `new_models 1`. Needs `german.pak`; without it there is no such row. |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | Old `0`, New `1` | 0/1 | Ground detail: four alpha-tested layers over the grassy ground, swaying in the wind, thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
@@ -409,7 +409,7 @@ on) and shows "custom" when they match no preset.
 | `walk_default` | both | `0` | 1 = start in walk mode instead of run |
 | `recenter_look` | both | `1` | 1 = the view eases back to the horizon when you let go of look |
 | `music` | both | `1` | music on/off |
-| `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly (options on PC, options > display on 3DS). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
+| `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly (options > display). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
 | `mouse_sensitivity` | PC | `6.00` | mouse-look speed |
 | `mouse_invert` | PC | `0` | 1 = invert mouse pitch |
 | `window_width`, `window_height` | PC | `1600`, `900` | window size (the options menu offers presets and "desktop") |

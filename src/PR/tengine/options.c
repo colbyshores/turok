@@ -16,16 +16,12 @@
 // Position and dimentions of options screen
 #define OPTIONS_WIDTH	(turokGerman() ? 266 : 208)		/* the German labels are longer */
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-/* PC: the draw-distance row plus the PC rows (resolution, fullscreen, fps cap, textures, enemies, frame stats, effects,
- * controls, gamepad) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box,
- * tighten the header gap and the row spacing (OPTIONSBIG_SPACING 20, OPTIONSMENU_SPACING 10) so every row
- * stays on-screen. PC-only, so 3DS/N64 layout is byte-identical (the #else below). */
-#define OPTIONS_HEIGHT	(262)
-#define OPTIONSMENU_Y 			(OPTIONS_Y + 13)
-/* six slider rows at 20 px + twelve visible small rows at 10 px (resolution, fullscreen, fps cap, textures, enemies,
- * frame stats, crosshair, effects, controls, gamepad, blood, exit): first row y=2, last (exit) y=2+6*20+11*10=232 */
-#define OPTIONSBIG_SPACING		20
-#define OPTIONSMENU_SPACING	10
+/* PC: six sliders (21 px) and seven rows (12 px): resolution, fullscreen, display, controls, gamepad, blood, exit.
+ * 8 above + 210 + 6 below; a German game has no blood row. The handedness row is hidden (COptions__SetDefaults). */
+#define OPTIONS_HEIGHT	(turokGerman() ? 212 : 224)
+#define OPTIONSMENU_Y 			(OPTIONS_Y + 8)
+#define OPTIONSBIG_SPACING		21
+#define OPTIONSMENU_SPACING	12
 #elif defined(PLATFORM_3DS)
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
  * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
@@ -33,8 +29,8 @@
 #define OPTIONS_HEIGHT	(278)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 22)
 #ifdef THREEDS_UPDATER
-/* 3DS with the self-updater: one more small row ("updates") than the box holds at 24 px. The sliders take the PC's
- * proven 22 px instead, so the rows keep their extent: last row (exit) at 3+6*22+8*12 = 231, as without it. */
+/* 3DS with the self-updater: one more small row ("updates") than the box holds at 24 px. The sliders take
+ * 22 px instead, so the rows keep their extent: last row (exit) at 3+6*22+8*12 = 231, as without it. */
 #define OPTIONSBIG_SPACING		22
 #define OPTIONSMENU_SPACING	12
 #endif
@@ -124,7 +120,7 @@ static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (PC default;
 static char	text_hdtex_on[]   = {"hd textures"};		// hdtex 1: the HD pack over the n64 set (port/src/common/08_hdtex.inc)
 static char	text_hdtex_off[]  = {"n64 textures"};		// hdtex 0 (default): the cart's own textures, baked (n64_textures.pak)
 static char	text_hdtex_raw[]  = {"n64 textures raw"};	// the n64 set without the baked pack: the runtime decode
-/* The texture row's label (what is actually drawn) and its action (both menus). Without hd_textures.pak the row
+/* The texture row's label (what is actually drawn) and its action. Without hd_textures.pak the row
  * names the n64 set it shows and does nothing. */
 static char *options_hdtex_label(void)
 {
@@ -184,8 +180,78 @@ static INT32 options_fx_update(COptions *pThis) ;
 static void  options_fx_draw(COptions *pThis, Gfx **ppDLP) ;
 static void  options_fx_open(void) ;
 static int   options_fx_active(void) ;
-static int	s_DrawDistLatch = 0;	// LEFT/RIGHT step latch: one 0.5x step per press. FILE-SCOPE on purpose —
-										// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
+static int	s_StepLatch = 0;	// LEFT/RIGHT step latch: one step per press. FILE-SCOPE on purpose —
+									// NOT a COptions field (growing CEngineApp = stale-build layout corruption).
+/* LEFT/RIGHT as one step per press: -1, 0 or +1 (delta = options_delta; it has to re-center before the next step). */
+static int options_step(float delta)
+{
+	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0 ;
+	if (step && s_StepLatch)
+		return 0 ;
+	s_StepLatch = (step != 0) ;
+	return step ;
+}
+
+/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, textures, models, frame stats, effects, version) ──
+ * Shared by the PC and the 3DS: a sub-mode of the options screen. The main-menu row "display" opens a small box, one row
+ * per DISPLAY_ROW_* that display_row_shown() has on this machine. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp
+ * fields — the struct-growth layout-corruption gotcha). The rows drive turok.cfg values applied LIVE
+ * (turok3dsRefreshStereo; the fps cap is read at every present; turokHdSetEnabled re-selects every texture at its next
+ * draw), so a toggle takes effect immediately. LARGE_FONT = plain words + digits only (no ':' / '-' / '.'). */
+static char	text_display[]      = {"display"};			// main-menu row -> the display submenu
+static char	text_back_row[]     = {"back"};
+static int	s_DisplayActive = 0;	/* 1 = the display submenu is showing */
+static int	s_DisplaySel    = 0;	/* selected row, a DISPLAY_ROW_* */
+#define DISPLAY_ROW_3DSTYLE		(0)			/* 3DS */
+#define DISPLAY_ROW_STRENGTH	(1)			/* 3DS */
+#define DISPLAY_ROW_HUD			(2)			/* 3DS: health, lives and ammo on the top / bottom screen */
+#define DISPLAY_ROW_CROSSHAIR	(3)
+#define DISPLAY_ROW_FPSCAP		(4)
+#define DISPLAY_ROW_AA			(5)			/* 3DS: 2x antialiasing */
+#define DISPLAY_ROW_HDTEX		(6)
+#define DISPLAY_ROW_MODELS		(7)			/* original / new models */
+#define DISPLAY_ROW_PERF		(8)			/* frame stats off / on / log */
+#define DISPLAY_ROW_EFFECTS		(9)			/* -> the EFFECTS submenu (graphics effects) */
+#define DISPLAY_ROW_GERMAN		(10)		/* US / German version; needs german.pak */
+#define DISPLAY_ROW_BACK		(11)
+#define DISPLAY_ROWS			(12)
+#define DISPLAY_WIDTH			(216)
+#define DISPLAY_HEIGHT			(20 + display_rows_above(DISPLAY_ROWS) * DISPLAY_ROW_SP)	/* 12 top + the rows + 8 bottom */
+#define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
+#define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
+#define DISPLAY_ROW_SP			(16)
+#define DISPLAY_MENU_Y			(DISPLAY_Y + 12)
+/* Is this row in the menu? The selection, the box height, the selection bar and the drawing all ask here. */
+static int display_row_shown(int row)
+{
+	switch (row)
+	{
+#ifndef PLATFORM_3DS
+		case DISPLAY_ROW_3DSTYLE:
+		case DISPLAY_ROW_STRENGTH:
+		case DISPLAY_ROW_HUD:
+		case DISPLAY_ROW_AA:
+			return 0;
+#endif
+		case DISPLAY_ROW_GERMAN:
+			return turokGermanInstalled();
+		default:
+			return 1;
+	}
+}
+static int display_rows_above(int row)	/* the rows shown above this one */
+{
+	int i, n = 0;
+	for (i = 0; i < row; i++) n += display_row_shown(i);
+	return n;
+}
+static int display_row_next(int row, int dir)	/* the next row shown, dir +1 down / -1 up, around the ends */
+{
+	do row = (row + dir + DISPLAY_ROWS) % DISPLAY_ROWS; while (!display_row_shown(row));
+	return row;
+}
+static INT32 options_display_update(COptions *pThis) ;
+static void  options_display_draw(COptions *pThis, Gfx **ppDLP) ;
 #endif
 
 #ifdef PLATFORM_3DS
@@ -199,14 +265,7 @@ static char	text_recenter_on[]  = {"recenter view"};	// recenter_look 1 (default
 static char	text_recenter_off[] = {"hold view"};		// recenter_look 0: pitch stays where you leave it
 static char	text_invert_on[]    = {"invert look"};		// invert_look 1 (default): push the look stick up = look down
 static char	text_invert_off[]   = {"normal look"};		// invert_look 0: push up = look up
-
-/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, textures, models, frame stats, effects) ─────────────────────────
- * A sub-mode of the options screen (like the PC CONTROLS submenu): a single main-menu row "display" opens a
- * small box, one row per DISPLAY_ROW_*. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth
- * layout-corruption gotcha). They drive turok.cfg values applied LIVE (turok3dsRefreshStereo; the fps cap is read at every present; turokHdSetEnabled re-selects every
- * texture at its next draw), so a toggle takes effect immediately. LARGE_FONT = plain words +
- * digits only (no ':' / '-' / '.'). */
-static char	text_display[]      = {"display"};			// main-menu row -> the display submenu
+/* The display submenu's 3DS rows. */
 static char	text_3d_classic[]   = {"3d style classic"};	// stereo_deep 0: the shallow 3D of the first releases
 static char	text_3d_deep[]      = {"3d style deep"};	// stereo_deep 1 (default): as deep as Forsaken; cutscenes stay classic
 static char	text_hud_top[]      = {"hud on top screen"};	// hud_bottom 0: health, lives and ammo as on the N64
@@ -217,30 +276,7 @@ static char	text_str_low[]      = {"3d depth low"};		// stereo_strength named le
 static char	text_str_med[]      = {"3d depth med"};
 static char	text_str_high[]     = {"3d depth high"};
 static char	text_str_max[]      = {"3d depth max"};
-static char	text_back_row[]     = {"back"};
-static int	s_DisplayActive = 0;	/* 1 = the display submenu is showing */
-static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
-#define DISPLAY_ROW_3DSTYLE		(0)
-#define DISPLAY_ROW_STRENGTH	(1)
-#define DISPLAY_ROW_HUD			(2)		/* health, lives and ammo: top / bottom screen */
-#define DISPLAY_ROW_CROSSHAIR	(3)
-#define DISPLAY_ROW_FPSCAP		(4)
-#define DISPLAY_ROW_AA			(5)		/* 2x antialiasing */
-#define DISPLAY_ROW_HDTEX		(6)
-#define DISPLAY_ROW_MODELS		(7)		/* original / new models */
-#define DISPLAY_ROW_PERF		(8)		/* frame stats off / on / log */
-#define DISPLAY_ROW_EFFECTS		(9)		/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_GERMAN		(10)		/* US / German version; skipped without german.pak */
-#define DISPLAY_ROW_BACK		(11)
-#define DISPLAY_ROWS			(12)
-#define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(196 + (turokGermanInstalled() ? DISPLAY_ROW_SP : 0))		/* 12 top + 11 or 12 rows x 16 + 8 bottom */
-#define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
-#define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
-#define DISPLAY_ROW_SP			(16)
-#define DISPLAY_MENU_Y			(DISPLAY_Y + 12)
-static INT32 options_display_update(COptions *pThis) ;
-static void  options_display_draw(COptions *pThis, Gfx **ppDLP) ;
+static char	*s_str_labels[4]    = { text_str_low, text_str_med, text_str_high, text_str_max };
 static const float s_str_levels[4] = { 1.0f, 1.5f, 2.0f, 3.0f };	/* stereo_strength cycler values */
 static int display_strength_index(void)
 {
@@ -388,11 +424,10 @@ static const int s_res_presets[][2] =
 };
 #define OPTIONS_RES_COUNT	((int)(sizeof(s_res_presets)/sizeof(s_res_presets[0])))
 static int	s_ResIndex = -1;	// 0..COUNT-1 = a preset; COUNT = DESKTOP (native). -1 = unseeded (seeded in SetDefaults).
-static int	s_ResLatch = 0;		// LEFT/RIGHT step latch — one step per press (delta must re-center before it steps again).
 
 /* Live-apply seam: options sets the cfg + hands the request to gfx_sdl2, which applies it next frame at the
  * top of gfx_sdl_handle_events (the same game-thread/frame boundary Alt-Enter already uses — strictly safe). */
-extern int g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen, g_cfg_framecap30;
+extern int g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen;
 extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty;
 
 static void options_apply_resolution(void)
@@ -428,28 +463,22 @@ t_Option options[]=
 #ifdef PLATFORM_PORT
 	OPTIONSBIG_SPACING, text_drawdist,
 #endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-	OPTIONSMENU_SPACING, s_res_label,			// String reassigned each Draw (multi-state text row)
-	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
-	OPTIONSMENU_SPACING, text_fpscap_off,		// 30 fps cap toggle; String reassigned each Draw
-	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
-	OPTIONSMENU_SPACING, text_models_old,		// original / new models; String reassigned each Draw
-	OPTIONSMENU_SPACING, text_perf_off,		// frame stats off / on / log; String reassigned each Draw
-	OPTIONSMENU_SPACING, text_crosshair_off,	// crosshair toggle; String reassigned each Draw
-	0, text_german_off,							// US / German version; String and Spacing reassigned each Draw
-	OPTIONSMENU_SPACING, text_effects,			// -> the EFFECTS submenu (graphics effects)
-	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
-#endif
 #ifdef PLATFORM_3DS
 	OPTIONSMENU_SPACING, text_move_cstick,		// swap-sticks toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_recenter_on,		// recenter-look toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_invert_on,		// invert-look toggle; String reassigned each Draw
+#elif defined(PLATFORM_PORT)
+	OPTIONSMENU_SPACING, s_res_label,			// String reassigned each Draw (multi-state text row)
+	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
+#endif
+#ifdef PLATFORM_PORT
 	OPTIONSMENU_SPACING, text_display,			// -> display submenu
 #ifdef THREEDS_UPDATER
 	OPTIONSMENU_SPACING, text_updates,			// -> UPDATES submenu (the self-updater)
 #endif
+#ifndef PLATFORM_3DS
+	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
-#ifdef PLATFORM_PORT
 	OPTIONSMENU_SPACING, text_padcontrols,		// -> gamepad button-remap submenu (PC controller + 3DS)
 #endif
 	OPTIONSMENU_SPACING, text_control_left,
@@ -524,7 +553,7 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_HAnalog = 100 ;
 	pThis->m_VAnalog = 100 ;
 #ifdef PLATFORM_PORT
-	s_DrawDistLatch = 0;
+	s_StepLatch = 0;
 #endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	/* Seed the resolution selector from the saved window size: exact preset match, else the nearest preset by
@@ -537,7 +566,6 @@ void COptions__SetDefaults(COptions *pThis)
 			  if (d < bestd) { bestd = d; best = i; } }
 		}
 		if (s_ResIndex < 0) s_ResIndex = best;
-		s_ResLatch = 0;
 	}
 	/* HIDE the right/left-handed toggle on PC (Spacing=0 collapses it out of the bar/text/nav). The whole PC
 	 * scheme (WASD on the C-buttons) is only correct with m_RHControl=TRUE; left-handed moves movement to the
@@ -575,6 +603,16 @@ void COptions__Construct(COptions *pThis)
 }
 
 
+// LEFT/RIGHT on the selected row: the stick (scaled) and the map buttons
+static float options_delta(void)
+{
+	float delta = (CTControl__IsAnalogRight(pCTControl) - CTControl__IsAnalogLeft(pCTControl)) /4 ;
+	delta -= CTControl__IsMapRight(pCTControl) ;
+	delta += CTControl__IsMapLeft(pCTControl) ;
+	return delta ;
+}
+
+
 //------------------------------------------------------------------------
 // Update selection on options (+ load and save) screen
 //------------------------------------------------------------------------
@@ -591,15 +629,13 @@ INT32 COptions__Update(COptions *pThis)
 	if (s_ControlsActive)
 		return options_controls_update(pThis) ;
 #endif
-#ifdef PLATFORM_3DS
-	if (s_DisplayActive)
-		return options_display_update(pThis) ;
 #ifdef THREEDS_UPDATER
 	if (s_UpdActive)
 		return options_updates_update(pThis) ;
 #endif
-#endif
 #ifdef PLATFORM_PORT
+	if (s_DisplayActive)
+		return options_display_update(pThis) ;
 	if (s_PadActive)
 		return options_pad_update(pThis) ;
 #endif
@@ -642,9 +678,7 @@ INT32 COptions__Update(COptions *pThis)
 
 
 		// check movement on sliders
-		delta = (CTControl__IsAnalogRight(pCTControl) - CTControl__IsAnalogLeft(pCTControl)) /4 ;
-		delta -= CTControl__IsMapRight(pCTControl) ;
-		delta += CTControl__IsMapLeft(pCTControl) ;
+		delta = options_delta() ;
 
 		switch (pThis->m_Selection)
 		{
@@ -708,59 +742,27 @@ INT32 COptions__Update(COptions *pThis)
 				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
 				 * per press. The engine's fog is normalized to the far plane, so pushing the plane out makes the
 				 * fog RECEDE and THIN on its own (the gradient just stretches over more distance). */
-				int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
-				if (step && !s_DrawDistLatch) {
-					s_DrawDistLatch = 1;
+				int step = options_step(delta);
+				if (step)
 					g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist + 0.5f * (float)step) ;
-				} else if (!step) {
-					s_DrawDistLatch = 0;
-				}
 				break ;
 			}
 #endif
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 			case OPTIONS_RESOLUTION:
-			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;	/* prev/next preset, one per press */
-				if (step && !s_ResLatch) {
-					s_ResLatch = 1;
+			{	int step = options_step(delta);		/* prev/next preset */
+				if (step) {
 					s_ResIndex += step;
 					if (s_ResIndex < 0)                 s_ResIndex = OPTIONS_RES_COUNT;	/* wrap to DESKTOP */
 					if (s_ResIndex > OPTIONS_RES_COUNT) s_ResIndex = 0;
 					options_apply_resolution();
-				} else if (!step) {
-					s_ResLatch = 0;
 				}
 				break ;
 			}
 			case OPTIONS_FULLSCREEN:
-			case OPTIONS_FPSCAP:
-			case OPTIONS_HDTEX:
-			case OPTIONS_MODELS:
-			case OPTIONS_PERF:
-			case OPTIONS_CROSSHAIR:
-			case OPTIONS_GERMAN:
-			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
-				if (step && !s_ResLatch) {
-					s_ResLatch = 1;
-					if (pThis->m_Selection == OPTIONS_FPSCAP)
-						g_cfg_framecap30 ^= 1;
-					else if (pThis->m_Selection == OPTIONS_HDTEX)
-						options_hdtex_toggle();
-					else if (pThis->m_Selection == OPTIONS_MODELS)
-						options_models_toggle();
-					else if (pThis->m_Selection == OPTIONS_PERF)
-						options_perf_step(step);
-					else if (pThis->m_Selection == OPTIONS_CROSSHAIR)
-						g_cfg_crosshair ^= 1;
-					else if (pThis->m_Selection == OPTIONS_GERMAN)
-						turokGermanSetEnabled(!turokGerman());
-					else
-						options_toggle_fullscreen();
-				} else if (!step) {
-					s_ResLatch = 0;
-				}
+				if (options_step(delta))
+					options_toggle_fullscreen();
 				break ;
-			}
 #endif
 		}
 
@@ -788,41 +790,6 @@ INT32 COptions__Update(COptions *pThis)
 			options_toggle_fullscreen() ;
 			ReturnValue = -1 ;
 		}
-		else if (ReturnValue == OPTIONS_FPSCAP)		/* activate toggles the 30 fps cap (applies at the next present) */
-		{
-			g_cfg_framecap30 ^= 1 ;
-			ReturnValue = -1 ;
-		}
-		else if (ReturnValue == OPTIONS_HDTEX)		/* activate toggles N64 / HD textures (applies at the next draw) */
-		{
-			options_hdtex_toggle() ;
-			ReturnValue = -1 ;
-		}
-		else if (ReturnValue == OPTIONS_MODELS)		/* activate toggles the new models (applies at the next draw) */
-		{
-			options_models_toggle() ;
-			ReturnValue = -1 ;
-		}
-		else if (ReturnValue == OPTIONS_PERF)		/* activate cycles the frame stats: off, on, log */
-		{
-			options_perf_step(1) ;
-			ReturnValue = -1 ;
-		}
-		else if (ReturnValue == OPTIONS_CROSSHAIR)	/* activate toggles the crosshair */
-		{
-			g_cfg_crosshair ^= 1 ;
-			ReturnValue = -1 ;
-		}
-		else if (ReturnValue == OPTIONS_GERMAN)		/* activate toggles the US / German version */
-		{
-			turokGermanSetEnabled(!turokGerman()) ;
-			ReturnValue = -1 ;
-		}
-		else if (ReturnValue == OPTIONS_EFFECTS)	/* activate enters the EFFECTS submenu */
-		{
-			options_fx_open() ;
-			ReturnValue = -1 ;
-		}
 		else if (ReturnValue == OPTIONS_CONTROLS)	/* activate enters the key/mouse rebind submenu */
 		{
 			s_ControlsActive = 1 ;
@@ -838,6 +805,12 @@ INT32 COptions__Update(COptions *pThis)
 			ReturnValue = -1 ;
 		}
 #ifdef PLATFORM_PORT
+		else if (ReturnValue == OPTIONS_DISPLAY)	/* activate enters the display submenu */
+		{
+			s_DisplayActive = 1 ;
+			s_DisplaySel = display_row_next(DISPLAY_ROW_BACK, 1) ;	/* the first row */
+			ReturnValue = -1 ;
+		}
 		else if (ReturnValue == OPTIONS_PADCONTROLS)	/* activate enters the gamepad button-remap submenu */
 		{
 			s_PadActive = 1 ;
@@ -864,12 +837,6 @@ INT32 COptions__Update(COptions *pThis)
 			g_cfg_invert_look ^= 1 ;
 			ReturnValue = -1 ;
 		}
-		else if (ReturnValue == OPTIONS_DISPLAY)	/* activate enters the display submenu */
-		{
-			s_DisplayActive = 1 ;
-			s_DisplaySel = 0 ;
-			ReturnValue = -1 ;
-		}
 #ifdef THREEDS_UPDATER
 		else if (ReturnValue == OPTIONS_UPDATES)	/* activate enters the UPDATES (self-updater) submenu */
 		{
@@ -893,12 +860,9 @@ INT32 COptions__Update(COptions *pThis)
 		}
 		else if (ReturnValue == OPTIONS_EXIT)
 		{
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-			/* persist the g_cfg-backed settings (resolution, fullscreen, draw distance, …) once on menu close.
-			 * A pending DESKTOP request has been applied by now, so g_cfg_win_w/h holds the resolved dims. */
-			{ extern void turokConfigSave(void); turokConfigSave(); }
-#elif defined(PLATFORM_3DS)
-			/* 3DS: persist the swap-sticks toggle (and the rest of turok.cfg) to sdmc so it survives a reboot. */
+#ifdef PLATFORM_PORT
+			/* persist the g_cfg-backed settings (turok.cfg) once on menu close. On PC a pending DESKTOP request has
+			 * been applied by now, so g_cfg_win_w/h holds the resolved dims. */
 			{ extern void turokConfigSave(void); turokConfigSave(); }
 #endif
 			pThis->m_Mode = OPTIONS_FADEDOWN ;
@@ -1026,10 +990,11 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 }
 #endif	/* PLATFORM_PORT && !PLATFORM_3DS */
 
-#ifdef PLATFORM_3DS
+#ifdef PLATFORM_PORT
 //------------------------------------------------------------------------
-// DISPLAY submenu — a sub-mode of the options screen. Every row activates (A): it toggles, cycles or opens a submenu;
-// back saves + returns. All applied LIVE. B (cancel) also backs out. Stereo is only visible on real HW.
+// DISPLAY submenu — a sub-mode of the options screen. Every row activates (A / Enter): it toggles, cycles or opens a
+// submenu; on PC left / right change a setting as well. Back saves + returns. All applied LIVE. On the 3DS B (cancel)
+// also backs out. Stereo is only visible on real HW.
 //------------------------------------------------------------------------
 static INT32 options_display_update(COptions *pThis)
 {
@@ -1038,27 +1003,32 @@ static INT32 options_display_update(COptions *pThis)
 	if (CEngineApp__MenuDown(GetApp()))
 	{
 		BarTimer = 0 ;
-		if (++s_DisplaySel == DISPLAY_ROW_GERMAN && !turokGermanInstalled()) s_DisplaySel++ ;
-		if (s_DisplaySel >= DISPLAY_ROWS) s_DisplaySel = 0 ;
+		s_DisplaySel = display_row_next(s_DisplaySel, 1) ;
 	}
 	if (CEngineApp__MenuUp(GetApp()))
 	{
 		BarTimer = 0 ;
-		if (--s_DisplaySel < 0) s_DisplaySel = DISPLAY_ROWS-1 ;
-		if (s_DisplaySel == DISPLAY_ROW_GERMAN && !turokGermanInstalled()) s_DisplaySel-- ;
+		s_DisplaySel = display_row_next(s_DisplaySel, -1) ;
 	}
 
-	{	int back = 0 ;
+	{	int back = 0, step = 0 ;
 		extern int g_turok_menu_cancel ;
 		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ; back = 1 ; }	/* B = back out of the submenu */
 
 		if (!back && CTControl__IsUseMenu(pCTControl))
+			step = 1 ;
+#ifndef PLATFORM_3DS
+		else if (s_DisplaySel != DISPLAY_ROW_EFFECTS && s_DisplaySel != DISPLAY_ROW_BACK)
+			step = options_step(options_delta()) ;
+#endif
+		if (step)
 		{
 			extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
 			extern float g_cfg_stereo_strength ;
 			extern void turok3dsRefreshStereo(void) ;
 			switch (s_DisplaySel)
 			{
+#ifdef PLATFORM_3DS
 				case DISPLAY_ROW_3DSTYLE:
 					g_cfg_stereo_deep ^= 1 ; turok3dsRefreshStereo() ; break ;
 				case DISPLAY_ROW_STRENGTH:
@@ -1066,18 +1036,19 @@ static INT32 options_display_update(COptions *pThis)
 					turok3dsRefreshStereo() ; break ;
 				case DISPLAY_ROW_HUD:
 					g_cfg_hud_bottom ^= 1 ; break ;
+				case DISPLAY_ROW_AA:
+					g_cfg_antialias ^= 1 ; break ;	/* the next frame's targets (gfx_3ds.c) */
+#endif
 				case DISPLAY_ROW_CROSSHAIR:
 					g_cfg_crosshair ^= 1 ; break ;
 				case DISPLAY_ROW_FPSCAP:
 					g_cfg_framecap30 ^= 1 ; break ;
-				case DISPLAY_ROW_AA:
-					g_cfg_antialias ^= 1 ; break ;	/* the next frame's targets (gfx_3ds.c) */
 				case DISPLAY_ROW_HDTEX:
 					options_hdtex_toggle() ; break ;
 				case DISPLAY_ROW_MODELS:
 					options_models_toggle() ; break ;
 				case DISPLAY_ROW_PERF:
-					options_perf_step(1) ; break ;
+					options_perf_step(step) ; break ;
 				case DISPLAY_ROW_EFFECTS:
 					options_fx_open() ; return -1 ;
 				case DISPLAY_ROW_GERMAN:
@@ -1092,7 +1063,6 @@ static INT32 options_display_update(COptions *pThis)
 			extern void turokConfigSave(void) ;
 			turokConfigSave() ;			/* persist the choices */
 			s_DisplayActive = 0 ;
-			s_DisplaySel = 0 ;
 		}
 	}
 
@@ -1104,7 +1074,6 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	int   i, y ;
 	char *line ;
 	extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
-	static char *str_lbl[4] = { text_str_low, text_str_med, text_str_high, text_str_max } ;
 
 	if (pThis->m_Alpha == 0)
 		return ;
@@ -1116,9 +1085,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
 	// selection bar
-	y = DISPLAY_MENU_Y + s_DisplaySel * DISPLAY_ROW_SP ;
-	if (s_DisplaySel > DISPLAY_ROW_GERMAN && !turokGermanInstalled())
-		y -= DISPLAY_ROW_SP ;
+	y = DISPLAY_MENU_Y + display_rows_above(s_DisplaySel) * DISPLAY_ROW_SP ;
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, DISPLAY_X+8, y-1, DISPLAY_WIDTH-16, DISPLAY_ROW_SP, pThis->m_Alpha) ;
 
@@ -1128,16 +1095,18 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	y = DISPLAY_MENU_Y ;
 	for (i = 0; i < DISPLAY_ROWS; i++)
 	{
-		if (i == DISPLAY_ROW_GERMAN && !turokGermanInstalled())
+		if (!display_row_shown(i))
 			continue ;
 		switch (i)
 		{
+#ifdef PLATFORM_3DS
 			case DISPLAY_ROW_3DSTYLE:  line = g_cfg_stereo_deep ? text_3d_deep : text_3d_classic ; break ;
-			case DISPLAY_ROW_STRENGTH: line = str_lbl[display_strength_index()] ; break ;
+			case DISPLAY_ROW_STRENGTH: line = s_str_labels[display_strength_index()] ; break ;
 			case DISPLAY_ROW_HUD:      line = g_cfg_hud_bottom ? text_hud_bottom : text_hud_top ; break ;
+			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
+#endif
 			case DISPLAY_ROW_CROSSHAIR: line = g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
-			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
 			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
 			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
 			case DISPLAY_ROW_PERF:     line = options_perf_label() ; break ;
@@ -1156,7 +1125,9 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	}
 }
 
-#ifdef THREEDS_UPDATER	/* (inside the PLATFORM_3DS block: THREEDS_UPDATER exists only in a 3DS build) */
+#endif	/* PLATFORM_PORT: DISPLAY submenu */
+
+#ifdef THREEDS_UPDATER	/* only in a 3DS build */
 #include "turok_updater.h"
 //------------------------------------------------------------------------
 // UPDATES submenu (the 3DS self-updater) — a sub-mode of the options screen, like DISPLAY. A on the first row
@@ -1301,13 +1272,12 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 		COnScreen__DrawText(ppDLP, s_info1, UPD_X+12, y+2+UPD_ROW_SP, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 }
 #endif	/* THREEDS_UPDATER */
-#endif	/* PLATFORM_3DS */
 
 #ifdef PLATFORM_PORT
 //------------------------------------------------------------------------
 // EFFECTS submenu (graphics effects, port/include/turok_fx.h) — a sub-mode of the options screen, entered
-// from the main list on PC and from the DISPLAY submenu on the 3DS. One row per effect; activate (A / Enter)
-// cycles its setting, back (or B) saves turok.cfg and returns. Every setting applies at the next frame.
+// from the DISPLAY submenu. One row per effect; activate (A / Enter) cycles its setting, back (or B) saves
+// turok.cfg and returns. Every setting applies at the next frame.
 // State = FILE-SCOPE STATICS ONLY (the struct-growth layout gotcha). LARGE_FONT: lowercase, digits, spaces.
 //------------------------------------------------------------------------
 #include "turok_fx.h"
@@ -1692,13 +1662,11 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 	if (s_ControlsActive) { options_controls_draw(pThis, ppDLP) ; return ; }
 #endif
-#ifdef PLATFORM_3DS
-	if (s_DisplayActive) { options_display_draw(pThis, ppDLP) ; return ; }
 #ifdef THREEDS_UPDATER
 	if (s_UpdActive) { options_updates_draw(pThis, ppDLP) ; return ; }
 #endif
-#endif
 #ifdef PLATFORM_PORT
+	if (s_DisplayActive) { options_display_draw(pThis, ppDLP) ; return ; }
 	if (s_PadActive) { options_pad_draw(pThis, ppDLP) ; return ; }
 #endif
 
@@ -1744,17 +1712,6 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				strcpy(s_res_label, "desktop") ;
 			options[OPTIONS_RESOLUTION].String = s_res_label ;
 			options[OPTIONS_FULLSCREEN].String = g_cfg_fullscreen ? text_fullscreen_on : text_fullscreen_off ;
-			options[OPTIONS_FPSCAP].String = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ;
-			options[OPTIONS_HDTEX].String = options_hdtex_label() ;
-			options[OPTIONS_MODELS].String = options_models_label() ;
-			options[OPTIONS_PERF].String = options_perf_label() ;
-			options[OPTIONS_CROSSHAIR].String = g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ;
-			/* Without german.pak there is no version row. With it the list is a row longer, so the sliders move closer
-			 * together to keep the last row on the screen. */
-			options[OPTIONS_GERMAN].String = options_german_label() ;
-			options[OPTIONS_GERMAN].Spacing = turokGermanInstalled() ? OPTIONSMENU_SPACING : 0 ;
-			for (i=0; i<=OPTIONS_DRAWDIST; i++)
-				options[i].Spacing = turokGermanInstalled() ? OPTIONSBIG_SPACING-2 : OPTIONSBIG_SPACING ;
 #endif
 
 #ifdef PLATFORM_3DS
