@@ -21,6 +21,7 @@
 #include "cinecam.h"
 #include "galrecam.h"
 #include "crdcam.h"
+#include "qa_dev.h"
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
@@ -737,58 +738,19 @@ void CCamera__Update(CCamera *pThis)
 		ZPos = pEngine->m_ZPos ;
 		qGround =  pEngine->m_qGround ;
 	}
-#if !defined(PLATFORM_3DS)
-	/* far visibility test (tools/test_farvis_monotonic.sh): TUROK_FARVIS_PATH moves the render and cull camera from
-	 * p0 to p1 over logic frames f0..f1, at a fixed yaw and pitch. Host only. */
+	if (!pThis->m_CinemaMode)
 	{
-		extern int	sscanf(const char *, const char *, ...);
-		static int	s_n = -1;
-		static float	s_p[10];
-		float		u;
-		if (s_n < 0)
-		{
-			const char *e = turokEnv(TENV_FARVIS_PATH);
-			s_n = e ? sscanf(e, "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &s_p[0], &s_p[1], &s_p[2], &s_p[3], &s_p[4], &s_p[5], &s_p[6], &s_p[7], &s_p[8], &s_p[9]) : 0;
-		}
-		if (s_n == 10 && !pThis->m_CinemaMode)
-		{
-			u = (game_frame_number <= s_p[8]) ? 0.0f : (game_frame_number >= s_p[9]) ? 1.0f : (game_frame_number - s_p[8])/(s_p[9] - s_p[8]);
-			XPos = s_p[0] + u*(s_p[3] - s_p[0]);
-			YPos = s_p[1] + u*(s_p[4] - s_p[1]);
-			ZPos = s_p[2] + u*(s_p[5] - s_p[2]);
-			RotY = s_p[6]; RotXOffset = s_p[7];
-			RotYOffset = RotZOffset = YPosOffset = 0;
-			CQuatern__Identity(&qGround);
-		}
+		CVector3 vPath = { XPos, YPos, ZPos };
+		turokQaCameraPath(&vPath, &RotY, &RotXOffset, &RotYOffset, &RotZOffset, &YPosOffset, &qGround);
+		XPos = vPath.x; YPos = vPath.y; ZPos = vPath.z;
 	}
-#endif
 
 	// Add tremor
 	RotXOffset += pThis->m_vTremor.x ;
 	YPos += pThis->m_vTremor.y ;
 	RotZOffset += pThis->m_vTremor.z ;
 
-	/* PORT (golden-capture QA hook — env-gated, no effect unless set): TUROK_QA_YAW=<radians> adds a
-	 * yaw offset to the RENDER camera only, so a deterministic capture can be aimed at a feature
-	 * (e.g. the sun / lens flare) with no interactive input. NOTE it is applied AFTER the frame's cull
-	 * frustum was built from the real RotY, so off-axis world geometry may still be culled — fine for
-	 * aiming at the 2D sun/lens-flare pass, not a substitute for turning the player. TUROK_QA_PITCH=<radians>
-	 * does the same for the RENDER pitch (needed for the sun: it sits high in the sky, outside the default
-	 * vertical half-FOV, so an un-pitched capture can never see it). */
-#if !defined(PLATFORM_3DS)
-	{
-		extern char *getenv(const char*);
-		extern double atof(const char*);
-		static int qy = -2;
-		static float qyv = 0.0f;
-		static int qp = -2;
-		static float qpv = 0.0f;
-		if (qy == -2) { const char *e = getenv("TUROK_QA_YAW"); qy = 0; if (e && *e) { qyv = (float)atof(e); qy = 1; } }
-		if (qp == -2) { const char *e = getenv("TUROK_QA_PITCH"); qp = 0; if (e && *e) { qpv = (float)atof(e); qp = 1; } }
-		if (qy == 1) RotYOffset += qyv;
-		if (qp == 1) RotXOffset += qpv;
-	}
-#endif
+	turokQaCameraTurn(&RotXOffset, &RotYOffset);
 
 	// Add warp spin - THIS CRASHES LEVEL 4!!!!!
 

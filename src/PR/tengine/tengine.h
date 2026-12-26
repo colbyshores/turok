@@ -700,6 +700,7 @@ BOOL			CEngineApp__FarFoggedOut(CROMBounds *pBounds);
 BOOL			CEngineApp__FarFoggedOutCorners(int nPts, CVector3 *pCorners);
 int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, int cap, float d2);
 #if !defined(PLATFORM_3DS)
+void			CEngineApp__RenderTint(CEngineApp *pThis, BYTE *pcRGBA);
 void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSUS record: 1 drew, 2 waiting for its data (scene.c) */
 #define		FARVIS_MARK(pInst)	CScene__FarVisMark(pInst, 1)
 #define		FARVIS_PENDING(pInst)	CScene__FarVisMark(pInst, 2)	/* a far draw whose blocks are not at hand yet (far store) */

@@ -20,7 +20,6 @@ extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern int   atoi(const char *);
 extern void  free(void *);
-extern char *getenv(const char *);
 extern int   fprintf(void *, const char *, ...);
 extern void *stderr;
 /* S2: TGfxCombine/TGfxRender are declared 1:1 (same order) with geometry.h's numeric
@@ -35,6 +34,7 @@ _Static_assert((int) TGFX_RM_PASS_CLD_SURF_2D == G_RM_PASS__G_RM_CLD_SURF2,
 
 #include "debug.h"
 #include "turok_hwinstr.h"
+#include "qa_dev.h"
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
@@ -1509,30 +1509,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 	if (s_ret)
 		s_ret->entered++;
 
-#if !defined(PLATFORM_3DS)
-	{	/* GBI-free S2 — QA capture lever `TUROK_FXFORCE=<FXMODE_*>` (1..7): force one special-effect
-		 * mode on EVERY section. The fx path only fires on live game state (an enemy melting,
-		 * freezing, regenerating or glaring — romstruc.c:8969..9245, or a portal device), which
-		 * cannot be scripted headlessly, so this makes the fx prim/env publication A/B-able: it
-		 * changes the SCENE for both arms of a comparison, never one renderer. Capture-only. */
-		extern char *getenv(const char *);
-		static int s_fx = -1;
-		if (s_fx < 0)
-		{
-			const char *e = getenv("TUROK_FXFORCE");
-			int	n = 0;
-			while (e && *e >= '0' && *e <= '9') n = n * 10 + (*e++ - '0');
-			s_fx = e ? n : 0;
-		}
-		if (s_fx > 0 && s_fx < 8)
-		{
-			fx_mode = s_fx;
-			/* the two fx colours the game sets per object; pick values a diff can see */
-			fx_color[0] = 240; fx_color[1] = 40; fx_color[2] = 40; fx_color[3] = 200;
-			fx_color[4] = 128;
-		}
-	}
-#endif
+	turokQaForceFx();
 
 	if (pGameSect->m_TextureLoader.m_rpTextureSet)
 	{

@@ -1708,19 +1708,14 @@ void CLoad__ExtractData(void)
  * then restarts the level at the saved checkpoint — mirroring the pause-menu load (CLoad__Update, ~:695).
  *------------------------------------------------------------------------------------------------------*/
 #include <stdio.h>
-extern char *getenv(const char *);		/* NOT <stdlib.h>: the engine #defines abs(n), which collides with
-										 * stdlib's abs() prototype (defs.h:218). Declare what we use directly. */
+#include "turok_env.h"
 
 #define TUROK_SAVE_MAGIC	0x54534131u		/* "TSA1" */
 
 static const char *turok_save_path(void)
 {
-#ifdef PLATFORM_3DS
-	return "sdmc:/3ds/turok/turok_save.bin";
-#else
-	const char *e = getenv("TUROK_SAVE");
+	const char *e = turokEnv(TENV_SAVE);
 	return (e && *e) ? e : "turok_save.bin";
-#endif
 }
 
 /* Pack the live game state into the persist block and write it to the host save file. Returns 0 on success.

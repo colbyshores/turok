@@ -26,6 +26,7 @@
 #include "bossflgs.h"
 #include "persist.h"
 #include "turok_hwinstr.h"
+#include "qa_dev.h"
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
 #endif
@@ -1350,20 +1351,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	int		time, i ;
 	C16BitGraphic	*Grid ;
 
-#if !defined(PLATFORM_3DS)
-	/* PORT (golden-capture QA hook — env-gated, zero effect unless set): TUROK_QA_SUN=1 makes the
-	 * player read as "standing in the sun" every frame, so the sun disc / lens-flare / glare path
-	 * (CSun__ReadZDepth -> COnScreen__DrawSun / DrawSunLensFlare / CEngineApp__DrawSunGlare) is
-	 * exercised deterministically for a parity capture (seams S12/S13). Purely a test switch; the
-	 * engine's own InSun bookkeeping (tmove.c, REGFLAG_SUN regions) is untouched when unset. */
-	{
-		extern char *getenv(const char*);
-		static int qs = -2;
-		if (qs == -2) { const char *e = getenv("TUROK_QA_SUN"); qs = (e && *e == '1') ? 1 : 0; }
-		if (qs == 1) CTurokMovement.InSun = TRUE;
-	}
-#endif
-
+	turokQaSun();
 	CEngineApp__SetupDraw(pThis) ;
 
 	/* a level's first frames are drawn from the last level's camera under a black screen (DrawFade: 255 at this alpha) */
@@ -1389,66 +1377,16 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	CEngineApp__DrawColorFlash(pThis);
 	CEngineApp__DrawFlash(pThis);
 
-#if !defined(PLATFORM_3DS)
-	/* PORT (golden-capture QA hook — env-gated, zero effect unless TUROK_QA_TINT is set):
-	 * overlays a fixed full-screen tint through the SAME CEngineApp__RenderTint path the
-	 * underwater / sun-glare / warp fades use, so the fullscreen-tint raster path (seam S13)
-	 * has a deterministic golden capture. Format "r,g,b,a" (0..255, alpha defaults to 255). */
-	{
-		extern char *getenv(const char*);
-		extern int atoi(const char*);
-		static int qt = -2;
-		static BYTE qtc[4] = { 0, 0, 0, 0 };
-		if (qt == -2) {
-			const char *e = getenv("TUROK_QA_TINT");
-			qt = 0;
-			if (e && *e) {
-				int i, v[4] = { 0, 0, 0, 255 };
-				const char *q = e;
-				for (i = 0; i < 4 && *q; i++) {
-					v[i] = atoi(q);
-					while (*q && *q != ',') q++;
-					if (*q == ',') q++;
-				}
-				qtc[0] = (BYTE)v[0]; qtc[1] = (BYTE)v[1]; qtc[2] = (BYTE)v[2]; qtc[3] = (BYTE)v[3];
-				qt = 1;
-			}
-		}
-		if (qt == 1) CEngineApp__RenderTint(pThis, qtc);
-	}
-#endif
-	/* ★ 3DS-7e (S13) A/B lever — the cfg twin of the env hook above. `getenv` is NULL on 3DS (no env
-	 * vars), so the device arm could not produce a `tint` scene at all; `turok.cfg forcetint r,g,b,a`
-	 * feeds the SAME CEngineApp__RenderTint call, i.e. the same DL position (after DrawWater/ColorFlash/
-	 * Flash, before the HUD) the real damage-flash tint takes. Default is inert (alpha 0). */
-	{
-		extern int g_cfg_forcetint;
-		extern unsigned char g_cfg_forcetint_rgba[4];
-		if (g_cfg_forcetint) CEngineApp__RenderTint(pThis, g_cfg_forcetint_rgba);
-	}
+	turokQaTint(pThis);
 
 	// Only draw on screen info if not in letter box or cinematic mode
 	if (		!CCamera__InLetterBoxMode(&GetApp()->m_Camera)
-			&&	!CCamera__InCinemaMode(&GetApp()->m_Camera) )
+			&&	!CCamera__InCinemaMode(&GetApp()->m_Camera)
+			&&	turokQaHud() )
 	{
-#if !defined(PLATFORM_3DS)
-		/* PORT: the HUD overlay graphics (C16BitGraphic m_BlocksAcross/Down + per-block
-		 * C16BitPart m_BlockWidth/Height) are big-endian static blobs; the header fields are now
-		 * byte-swapped at read time (ONSCRN_SW16/32 in onscrn.c), so the HUD draws correctly.
-		 * Default ON now; TUROK_HUD=0 disables it (e.g. for clean geometry captures). */
-		{
-			extern char *getenv(const char *);
-			const char *h = getenv("TUROK_HUD");
-			if (h && *h == '0')
-				goto skip_hud;
-		}
-#endif
 		HWI_ZONE_BEGIN(hud);
 		COnScreen__Draw(&pThis->m_OnScreen, &pThis->m_pDLP);
 		HWI_ZONE_END(hud);
-#if !defined(PLATFORM_3DS)
-	skip_hud: ;
-#endif
 	}
 
 
@@ -3496,15 +3434,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 				turok_deathtest_frame(pThis) ;
 #endif
 
-#if !defined(PLATFORM_3DS)
-				/* TUROK_MODELOG: log every m_Mode transition. */
-				{ extern char *getenv(const char*); extern int atoi(const char*); static int ml=-2; static int last=-99;
-				  if(ml==-2){const char*e=getenv("TUROK_MODELOG");ml=(e&&atoi(e))?1:0;}
-				  if(ml && (int)pThis->m_Mode!=last){ extern int fprintf(void*,const char*,...); extern void *stderr;
-				    fprintf(stderr,"[MODELOG] m_Mode=%d (was %d) warpID=%d gameOver=%d\n",
-				      (int)pThis->m_Mode, last, (int)pThis->m_WarpID, (int)pThis->m_bGameOver); last=(int)pThis->m_Mode; } }
-#endif
-
 				/* SIMGATE: a reset (game reset, level load, and the wait for free display lists that precedes
 				 * them) presents nothing, so the frame pump can never advance the tick flag while it runs. Treat
 				 * it as a logic frame, and the first frame of the new mode with it: a level then starts on a logic
@@ -3638,25 +3567,8 @@ void CEngineApp__Main(CEngineApp *pThis)
 						// IAN - I added this to fix a bug hopefully i didn't screw anything up
 						CTMove__NewLifeSetup(&CTurokMovement);
 						pThis->m_WarpID = LEGALSCREEN_WARP_ID ;
-						/* PORT: optional warp-to-level for bring-up. TUROK_WARP=<id> (0,1000,...,8000 =
-						 * the 9 level entry points — see the debug warp switch ~tengine.c:3351) skips the
-						 * intro/legal screen and loads a real level → exercises 3D geometry + the M5
-						 * level-data endianness layer. Unset = normal legal-screen boot. */
 						{
-							int id = -1;
-#if !defined(PLATFORM_3DS)
-							extern char *getenv(const char *);
-							const char *w = getenv("TUROK_WARP");
-							if (w && *w)
-							{
-								int v = 0; const char *p = w;
-								while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
-								id = v;
-							}
-#else
-							/* The 3DS has no environment; the warp comes from the cfg key `warp <id>`. */
-							{ extern int g_cfg_warp; if (g_cfg_warp >= 0) id = g_cfg_warp; }
-#endif
+							int id = turokStartWarp();
 							if (id >= 0)
 							{
 								pThis->m_WarpBase = id;

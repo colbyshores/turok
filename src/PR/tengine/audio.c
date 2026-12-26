@@ -16,6 +16,7 @@ _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit
 #include "snddefs.h"
 #include "tmove.h"
 #include "turok_audiodiag.h"
+#include "turok_env.h"
 
 /* PORT: the N64 serialised these audio-event-queue critical sections by raising to PRIORITY_AUDIOLOCK
  * (osSetThreadPri), a NO-OP in the cooperative port. Each PRIORITY_AUDIOLOCK acquire / ospri restore now
@@ -1639,7 +1640,7 @@ BOOL LoadSeq(int nTune)
 	 * `music 0` (or `audio_3ds 0` for all audio) if a specific unit ever regresses. */
 	{ extern int g_cfg_audio_3ds, g_cfg_music; if (!g_cfg_audio_3ds || !g_cfg_music) return FALSE; }
 #else
-	{ static int m=-1; if(m<0){const char*e=getenv("TUROK_MUSIC"); m=(e&&!atoi(e))?0:1;} if(!m) return FALSE; }
+	{ const char *e = turokEnv(TENV_MUSIC); if (e && !atoi(e)) return FALSE; }
 #endif
 
 	/* SEQ-PRELOAD hit: the tune was decompressed at level start; same bytes into SeqBuffer, same

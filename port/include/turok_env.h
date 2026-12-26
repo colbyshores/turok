@@ -49,6 +49,15 @@ typedef enum TurokEnvId {
     TENV_FXW_BAKE_FRAME,        /* TUROK_FXW_BAKE_FRAME: the render frame the bake capture is taken at */
     TENV_FXW_REGIONS,           /* TUROK_FXW_REGIONS: write the level's water regions to this path (the cube bake's census) */
     TENV_FXW_CENSUS,            /* TUROK_FXW_CENSUS: log every water group mesh built (sections, triangles, vertices) */
+    TENV_WARP,                  /* TUROK_WARP: start in this level (0, 1000, ... 8000) instead of the legal screen */
+    TENV_HUD,                   /* TUROK_HUD: 0 = draw no HUD */
+    TENV_MUSIC,                 /* TUROK_MUSIC: 0 = no music (PC) */
+    TENV_SAVE,                  /* TUROK_SAVE: path of the quick save file (PC, default turok_save.bin) */
+    TENV_QA_YAW,                /* TUROK_QA_YAW, TUROK_QA_PITCH: radians, turn the drawn camera (qa_dev.c) */
+    TENV_QA_PITCH,
+    TENV_QA_SUN,                /* TUROK_QA_SUN: 1 = the player always stands in the sun */
+    TENV_QA_TINT,               /* TUROK_QA_TINT: "r,g,b,a": a full screen tint */
+    TENV_FXFORCE,               /* TUROK_FXFORCE: 1..7: one object effect (FXMODE_*) on every section */
     TENV_COUNT
 } TurokEnvId;
 

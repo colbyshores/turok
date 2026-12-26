@@ -49,6 +49,15 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_FXW_BAKE_FRAME]     = "TUROK_FXW_BAKE_FRAME",
     [TENV_FXW_REGIONS]        = "TUROK_FXW_REGIONS",
     [TENV_FXW_CENSUS]         = "TUROK_FXW_CENSUS",
+    [TENV_WARP]               = "TUROK_WARP",
+    [TENV_HUD]                = "TUROK_HUD",
+    [TENV_MUSIC]              = "TUROK_MUSIC",
+    [TENV_SAVE]               = "TUROK_SAVE",
+    [TENV_QA_YAW]             = "TUROK_QA_YAW",
+    [TENV_QA_PITCH]           = "TUROK_QA_PITCH",
+    [TENV_QA_SUN]             = "TUROK_QA_SUN",
+    [TENV_QA_TINT]            = "TUROK_QA_TINT",
+    [TENV_FXFORCE]            = "TUROK_FXFORCE",
 };
 
 static const char *s_value[TENV_COUNT];

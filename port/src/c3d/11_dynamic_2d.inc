@@ -237,7 +237,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         { extern int g_cfg_debug; static int s_ll;
           /* ★ 3DS-7d acceptance — BOTH MATRIX SCOPES. The map stages one LINES batch per scope
            * (map.c:1007 the mMap region/player/enemy batch, :1054 the mIdent compass batch), so a
-           * boot with `forcemap 1` must show a PER-FRAME pair of these lines with very different
+           * boot with the map open must show a PER-FRAME pair of these lines with very different
            * segment counts (hundreds vs six). One number would be a half-transport (the iter-132
            * clip-rect class), so this is the observation the box asks for, not a guess. */
           if (g_cfg_debug && s_ll < 16) {
