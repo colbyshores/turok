@@ -108,7 +108,7 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     TGfxFrameClear c;
     TGfxClearBand b[4];
     int n, i;
-    GLboolean sc_on, blend_on, at_on, cull_on, depth_mask_on;
+    GLboolean sc_on, blend_on, cull_on, depth_mask_on;
     GLint box[4];
     GLfloat prev_clear[4];
     float sx, sy;
@@ -121,11 +121,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
 
     sc_on = glIsEnabled(GL_SCISSOR_TEST);
     blend_on = glIsEnabled(GL_BLEND);
-#ifdef GL_ALPHA_TEST
-    at_on = glIsEnabled(GL_ALPHA_TEST);
-#else
-    at_on = GL_FALSE;   /* core profile: no fixed-function alpha test to leak */
-#endif
     cull_on = glIsEnabled(GL_CULL_FACE);
     glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask_on);
     glGetIntegerv(GL_SCISSOR_BOX, box);
@@ -143,9 +138,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     n = tgfx_frame_clear_bands(&c, b, 4);
     if (n > 0) {
         glDisable(GL_BLEND);        /* a fill rect is opaque; a leftover SRC_ALPHA would tint it */
-#ifdef GL_ALPHA_TEST
-        glDisable(GL_ALPHA_TEST);   /* ...and a leftover alpha test can discard it entirely */
-#endif
         glDisable(GL_CULL_FACE);    /* an unrotated screen quad's winding is not guaranteed */
         glDepthMask(GL_FALSE);      /* colour fills must not disturb the depth just cleared */
         glEnable(GL_SCISSOR_TEST);
@@ -166,9 +158,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     glScissor(box[0], box[1], box[2], box[3]);
     if (sc_on) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
     if (blend_on) glEnable(GL_BLEND); else glDisable(GL_BLEND);
-#ifdef GL_ALPHA_TEST
-    if (at_on) glEnable(GL_ALPHA_TEST); else glDisable(GL_ALPHA_TEST);
-#endif
     if (cull_on) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
     glDepthMask(depth_mask_on ? GL_TRUE : GL_FALSE);
 }

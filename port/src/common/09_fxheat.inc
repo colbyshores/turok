@@ -1145,7 +1145,6 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
 /* ============================ the frame boundary ============================ */
 static __attribute__((noinline)) void turok_fx_heat_end_frame(void)
 {
-    int i, k;
     g_turok_fx_heat_cur = NULL;
     s_fxh_frame++;
     s_fxh_draw_n = 0;

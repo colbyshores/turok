@@ -65,8 +65,7 @@ static void c3d_native_mvp(C3D_Mtx *out, const float *mp, const C3D_Mtx *tf)
      * untouched and rows 0/1 are untouched, which is what keeps the shear term exact. */
     for (j = 0; j < 4; j++) g[2][j] = 0.5f * (g[2][j] - g[3][j]);
     /* out = tf * g: out row i, COMPONENT j (the one multiplying v[j]) = sum_m tf.r[i].m * g[m][j].
-     * Checked by tgfx_c3d_stereo_selftest — which caught this composition being written the other way
-     * round (sum_m tf.r[i].m * g[0][m]): symmetric for the identity `mp` the probes use, wrong for every
+     * The other way round (sum_m tf.r[i].m * g[0][m]) is symmetric for the identity `mp` the probes use, wrong for every
      * real matrix, i.e. undetectable by any probe that draws from an identity MVP. */
     {
         for (i = 0; i < 4; i++) {
@@ -85,9 +84,7 @@ static void c3d_native_mvp(C3D_Mtx *out, const float *mp, const C3D_Mtx *tf)
  * `r[2]` stays a pass-through because the PICA depth remap now happens to the interpreter's clip z on the
  * INPUT side of the compose (see the note above c3d_native_mvp) — so this constant matches the frame's own
  * `tf` row for row, and the two cannot drift.
- * ★ 3DS-3c: the ONLY callers now are `tgfx_c3d_apply_native_draw`'s `tfm == NULL` fallback and the
- * selftest below. The replay path is HANDED the frame's own `tf`, so a drift between this matrix and
- * buildTransform can never reach the GPU on the path that actually renders. */
+ * Its one caller is the per-draw fog factor (c3d_nat_fog_alpha); a draw is handed the frame's own `tf`. */
 static void c3d_native_tf_mono(C3D_Mtx *m)
 {
     Mtx_Zeros(m);
@@ -112,11 +109,8 @@ static void c3d_native_tf_mono(C3D_Mtx *m)
  * ★★ 3DS-6 — THE FOG UNIFORMS ARE IN THE SHADER'S OWN DEPTH UNITS, NOT THE PLAN'S. `fog_mul`/`fog_off`
  * arrive RAW (the N64's `fm`/`fo`, and the reference expression `clamp(zw*fm + fo, 0, 255)/255` is indexed
  * by the GL/N64-range `zw` in [-1,+1]). Since 3DS-6 the shader's `r0.z/r0.w` is PICA-range [-1,0] — the
- * range the hardware needs. WHICH side carries the compensation depends on the arm: the SHIPPED arm keeps
- * that range in the shader and folds the remap into this pair ((2*fm, fm+fo)), while the `fogwinv` lever
- * un-remaps in the shader to the raw clip z and therefore takes the raw pair (see the branch below). The
- * plan itself always carries the reference's units, so the selftest's CPU model of the reference expression
- * is unchanged. */
+ * range the hardware needs. The shader keeps that range and the remap is folded
+ * into this pair ((2*fm, fm+fo)). The plan itself carries the reference's units. */
 /* Uniform-block dedup: this ran 19 float vectors + 5 bool uniforms into the command
  * stream for EVERY native draw, including the 9 light vectors for draws whose plan
  * has lighting off. Consecutive draws overwhelmingly share uvx/tgv (same texture

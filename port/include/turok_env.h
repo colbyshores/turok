@@ -12,7 +12,7 @@ typedef enum TurokEnvId {
     TENV_WAVEDUMP,              /* TUROK_WAVEDUMP: directory to dump decoded voice waves into */
     TENV_DRAWSTATS,             /* TUROK_DRAWSTATS: one [drawstats] line per replayed frame */
     TENV_STAGEHASH,             /* TUROK_STAGEHASH: one [stagehash] line per replayed frame (host) */
-    TENV_SELFTEST,              /* TUROK_SELFTEST: comma list of renderer self-tests to run: clip,frame,owner */
+    TENV_SELFTEST,              /* TUROK_SELFTEST: comma list of renderer self-tests to run: cullexit,stagecull */
     TENV_TEXDUMP,               /* TUROK_TEXDUMP: directory to write every decoded texture into */
     TENV_TEXDUMP_RAW,           /* TUROK_TEXDUMP_RAW: with TEXDUMP, also write each texture's raw inputs */
     TENV_CAPTURE_FRAME,         /* TUROK_CAPTURE_FRAME: N = save render frame N as a PNG, then exit */

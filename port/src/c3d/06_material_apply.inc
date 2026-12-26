@@ -21,11 +21,6 @@ static inline u32 c3d_words_differ(const void *a, const void *b, unsigned nwords
  * unchanged one is not re-sent — identical state, fewer writes. `c3d_mat_invalidate()` drops the
  * shadow when anything else touches C3D state (the Fast3D path, a frame boundary). */
 static struct { int valid, blend, bsrc, bdst, bka, dtest, dwrite, cull, aten, atref, dfunc; float dzoff; } s_st;
-/* Register-write counters. They exist for ONE reason: "the dedup covers the whole apply path" is a
- * claim about a hardware-only hazard (re-issuing identical state provokes the PICA opaque-alpha
- * quirk), so `tgfx_c3d_hw_selftest` measures it — apply the same plan twice, expect zero writes —
- * instead of a reader having to re-derive it from the branches below. */
-static int s_wr_tev, s_wr_state;
 static int s_applied_nstages = -1;
 static uint32_t s_applied_env[6][5];        /* last TEV stage state, for the stage dedup (sig[4] = the constant) */
 
@@ -128,7 +123,7 @@ static float c3d_depth_offset(const C3dMatPlan *p, const float *mp)
 
 static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_alpha, float zoff)
 {
-    int i, any_stage = 0;
+    int i;
     for (i = 0; i < 6; i++) {
         if (i >= p->nstages) break;
         {   const C3dTevStage *s = &p->st[i];
@@ -163,9 +158,7 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
                                         (GPU_TEVOP_A) s->a_op[1], (GPU_TEVOP_A) s->a_op[2]);
                 if (s->a_x4) C3D_TexEnvScale(&env, C3D_Alpha, GPU_TEVSCALE_4);
                 C3D_SetTexEnv(i, &env);
-                s_wr_tev++;
                 memcpy(s_applied_env[i], sig, sizeof sig);
-                any_stage = 1;
             }
         }
     }
@@ -187,7 +180,6 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
             C3D_TexEnvSrc (&env, C3D_Both, GPU_PREVIOUS, GPU_PREVIOUS, GPU_PREVIOUS);
             C3D_TexEnvFunc(&env, C3D_Both, GPU_REPLACE);
             C3D_SetTexEnv(i, &env);
-            s_wr_tev++;
         }
     }
     s_applied_nstages = p->nstages;
@@ -205,7 +197,6 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
                                      p->blend_keep_a ? GPU_ONE : (GPU_BLENDFACTOR) p->blend_dst);
         else          C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
         s_st.blend = p->blend; s_st.bsrc = p->blend_src; s_st.bdst = p->blend_dst; s_st.bka = p->blend_keep_a | s_mirror_pass;
-        s_wr_state++;
     }
     if (!s_st.valid || s_st.dtest != p->depth_test || s_st.dwrite != p->depth_write || s_st.dfunc != p->depth_func) {
         /* ★★★ 3DS-6 ROOT CAUSE (iter 128) — THE WRITE MASK. `GPU_WRITEMASK` is a BITFIELD over the
@@ -224,7 +215,6 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
                       (GPU_TESTFUNC) p->depth_func,
                       p->depth_write ? GPU_WRITE_ALL : GPU_WRITE_COLOR);
         s_st.dtest = p->depth_test; s_st.dwrite = p->depth_write; s_st.dfunc = p->depth_func;
-        s_wr_state++;
     }
     /* ★ 3DS-6 — program the depth MAP the compare reads. Until this existed the native arm inherited
      * whatever the last Fast3D draw left (normally `(1, 1)` = `z_ndc + 1`, but the mid-frame viewmodel
@@ -234,19 +224,16 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
     if (!s_st.valid || s_st.dzoff != zoff) {
         C3D_DepthMap(true, TGFX3DS_DEPTH_SCALE, zoff);
         s_st.dzoff = zoff;
-        s_wr_state++;
     }
     {   const int cull = (s_mirror_pass && p->cull == GPU_CULL_BACK_CCW) ? GPU_CULL_FRONT_CCW : p->cull;
         if (!s_st.valid || s_st.cull != cull) {
             C3D_CullFace((GPU_CULLMODE) cull);
             s_st.cull = cull;
-            s_wr_state++;
         } }
     if (!s_st.valid || s_st.aten != p->at_en || s_st.atref != p->at_ref) {
         if (p->at_en) C3D_AlphaTest(true, GPU_GREATER, p->at_ref);
         else          C3D_AlphaTest(false, GPU_ALWAYS, 0);
         s_st.aten = p->at_en; s_st.atref = p->at_ref;
-        s_wr_state++;
     }
     s_st.valid = 1;
 }

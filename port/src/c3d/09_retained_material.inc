@@ -494,7 +494,6 @@ int tgfx_c3d_native_list_begin(void)
 
 int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
 {
-    C3D_Mtx mono;
     float uvx[3][4], tgv[2][4], lights[9][4];
     const C3dNatMat *nm;
     const C3dMatPlan *pl;
@@ -522,7 +521,6 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     }
     if (!c3d_fx_heat_ready(nm->fxh_i)) { s_nd2d = 0; return 0; }   /* this eye took no scene copy */
     if (!c3d_fx_wrefl_ready(nm->fxw_i) || !c3d_fx_light_ready(nm->fxl_i)) { s_nd2d = 0; return 0; }
-    if (!tfm) { c3d_native_tf_mono(&mono); tfm = &mono; }
     /* TEV + blend/depth/cull/alpha from the material's own plan (3DS-2), with the folded constant. */
     c3d_fx_water_preapply(nm->fx_i);
     const float zoff = c3d_depth_offset(pl, mp);

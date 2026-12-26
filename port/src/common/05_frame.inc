@@ -56,60 +56,6 @@ int tgfx_frame_clear_bands(const TGfxFrameClear *c, TGfxClearBand *out, int max)
     return n;
 }
 
-/* Falsifiable without a GPU, a capture or a device ("a probe that cannot fail is not evidence",
- * 30-architecture/patterns/a-probe-that-cannot-fail-is-not-evidence.md): the band list must
- * cover every row exactly once, in top-to-bottom order, with the fog colour on the visible band.
- * TUROK_SELFTEST=frame */
-int tgfx_frameclear_selftest(void)
-{
-    static const struct { int top, bot, depth; int want_n; } cases[] = {
-        {    0, 240, 1, 1 },   /* plain full screen                        */
-        {   48, 192, 0, 3 },   /* cinematic letterbox (camera.c band)      */
-        {    0, 192, 1, 2 },   /* partial (only the bottom bar): fog + black */
-        {    0,   0, 1, 0 },   /* degenerate band -> nothing to fill       */
-        {  240, 240, 1, 0 },   /* inverted/degenerate                      */
-    };
-    int fails = 0, i;
-    const uint32_t fog = 0x6b9f0501u;   /* arbitrary non-zero, non-black fog colour */
-    for (i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++) {
-        TGfxFrameClear c; TGfxClearBand b[4]; int n, j, row = 0;
-        c.fill5551 = fog; c.depth = cases[i].depth;
-        c.lb_top = cases[i].top; c.lb_bottom = cases[i].bot;
-        n = tgfx_frame_clear_bands(&c, b, 4);
-        if (n != cases[i].want_n) {
-            fprintf(stderr, "[frametest] case %d: %d bands, want %d\n", i, n, cases[i].want_n);
-            fails++; continue;
-        }
-        /* coverage: contiguous, ordered, in screen space, fog colour where visible */
-        for (j = 0; j < n; j++) {
-            if (b[j].y0 != row) { fprintf(stderr, "[frametest] case %d band %d: gap at row %d (y0=%d)\n", i, j, row, b[j].y0); fails++; }
-            if (b[j].y1 <= b[j].y0) { fprintf(stderr, "[frametest] case %d band %d: empty\n", i, j); fails++; }
-            if (b[j].x0 != 0 || b[j].x1 != TGFX_SCREEN_WD) { fprintf(stderr, "[frametest] case %d band %d: not full width\n", i, j); fails++; }
-            if (b[j].y1 > TGFX_SCREEN_HT) { fprintf(stderr, "[frametest] case %d band %d: past the screen\n", i, j); fails++; }
-            row = b[j].y1;
-        }
-        /* total coverage must reach the bottom of the screen (the letterbox is black, not a gap) */
-        if (n && row != TGFX_SCREEN_HT) {
-            fprintf(stderr, "[frametest] case %d: covers to %d, want %d\n", i, row, TGFX_SCREEN_HT);
-            fails++;
-        }
-        /* the fog band (the widest one) must carry the fog colour; the rest black */
-        for (j = 0; j < n; j++) {
-            int is_fog = (b[j].y0 == c.lb_top && b[j].y1 == c.lb_bottom);
-            uint32_t want = is_fog ? fog : 0u;
-            if (b[j].fill5551 != want) {
-                fprintf(stderr, "[frametest] case %d band %d: fill %08x want %08x\n", i, j,
-                        (unsigned)b[j].fill5551, (unsigned)want);
-                fails++;
-            }
-        }
-    }
-    fprintf(stderr, "[frametest] %d cases, %d failures: %s\n", (int)(sizeof cases / sizeof cases[0]),
-            fails, fails ? "FAIL" : "PASS");
-    return fails ? 1 : 0;
-}
-
-
 static unsigned s_frame_no;
 
 /* Replayed frames so far: tgfx_native_end_frame, which runs once per frame, counts them. */

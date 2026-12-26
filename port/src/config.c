@@ -78,8 +78,6 @@ int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives vo
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
                                       * (TUROK_VOICEPACK / voices.pak). */
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */
-int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at boot (also run whenever
-                                      * `debug 1`); implies `debug 1` so the results reach boot.log. */
 #ifdef TUROK_CMDDUMP
 int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU command list of render frame
                                      * `capture_frame` to sdmc:/3ds/turok/cmdlist_<n>.log. Exists only in a
@@ -529,7 +527,6 @@ static const CfgKey s_keys[] = {
     { "actor_skin",        CK_BOOL, CC_DEV, 0, &g_cfg_actor_skin },
     { "diagperf",          CK_BOOL, CC_DEV, 0, &g_cfg_diagperf },
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
-    { "selftest",          CK_BOOL, CC_DEV, 0, &g_cfg_selftest },
 #ifdef TUROK_CMDDUMP
     { "gpuprobe",          CK_BOOL, CC_DEV, 0, &g_cfg_gpuprobe },
 #endif
@@ -631,7 +628,9 @@ static int s_cfg_has_hdtex;   /* the player file has an `hdtex` row, so 2.2.0 or
  * with one log line telling the player to move it. Unknown keys are ignored. */
 static void cfg_parse_file(const char *path, int is_dev)
 {
+#if TUROK_DEV
     static unsigned char warned[N_KEYS];
+#endif
     FILE *f = fopen(path, "r");
     char  line[160], key[64], sval[64];
     double val;
@@ -750,11 +749,6 @@ void turokConfigLoad(void)
         }
         if (!any) { turokPadSetDefaults(); g_cfg_padbind_dirty = 1; }
     }
-
-#if TUROK_DEV
-    if (g_cfg_selftest)
-        g_cfg_debug = 1;                  /* the self-test results are boot.log lines */
-#endif
 
     /* Snap the draw distance to its 0.5 steps and clamp it to this console's ceiling (turok_drawdist_sanitize). */
     g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist);

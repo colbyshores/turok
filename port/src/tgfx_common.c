@@ -1,6 +1,6 @@
 /*
  * tgfx_common.c -- the platform-agnostic half of the native draw HAL (port/include/turok_gfx.h): the
- * code both backends (tgfx_gl.c, tgfx_c3d.c) share, plus the boot-time HAL self-tests.
+ * code both backends (tgfx_gl.c, tgfx_c3d.c) share.
  *
  * The engine stages its draws here during the build phase (the native modelview stack, the light set
  * and the per-draw state are captured at stage time); the backend replays the staged list at the end
@@ -24,13 +24,13 @@
 #endif
 #include "tgfx_resid.h"
 
-#include "common/01_nearclip.inc"       /* self-test dispatch, near clip */
+#include "common/01_nearclip.inc"       /* near clip */
 #include "common/02_ownership.inc"      /* resource ownership ledger */
 #include "common/03_matrix_light.inc"   /* modelview stack, light set, per-draw state feeds */
 #include "common/04_transport.inc"      /* the staged draw record and its storage */
 #include "common/05_frame.inc"          /* frame clear, stage hash, end of frame */
 #include "common/06_cull.inc"           /* section frustum cull, stage-time stereo cull */
-#include "common/07_stage_replay.inc"   /* hoisted cull, stage, replay, culled-section exit test */
+#include "common/07_stage_replay.inc"   /* hoisted cull, stage, replay */
 #include "common/08_hdtex.inc"          /* HD texture pack: lookup, reader thread, GPU images */
 #include "common/08_fx.inc"            /* graphics effects: toggles, FX inputs, water, sources, overlays */
 #include "common/09_sunlight.inc"       /* sun lighting strength: the per-level render-side re-bake */
@@ -42,4 +42,4 @@
 #include "common/09_fxshadow.inc"      /* shadows in the shape of the enemy: outlines, darkened pieces */
 #include "common/10_crosshair.inc"     /* the crosshair: a mark on the view's axis (onscrn.c decides when) */
 #include "common/10_mapview.inc"       /* the bottom-screen map's view and touch controls (map.c drives it) */
-
+#include "common/11_selftest.inc"       /* the self-tests tools/check.sh runs */

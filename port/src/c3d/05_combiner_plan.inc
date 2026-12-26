@@ -13,9 +13,7 @@
  * arms are comparable and a divergence is a bug in one of them, not a design difference.
  *
  * ★ Two things are PLANNED rather than applied directly, because both are measurable without a GPU:
- * (a) the stage chain, so `c3d_mat_selftest()` can walk every TGfxCombine and report how many fit
- *     the 6 PICA stages and how many need the white-texture literal or collide on the single
- *     per-stage constant register; (b) blend/depth/cull/alpha-test, mirrored 1:1 from the GL
+ * (a) the stage chain; (b) blend/depth/cull/alpha-test, mirrored 1:1 from the GL
  *     backend's ground-truth `apply_render_state` (tgfx_gl.c:1228). The draw (3DS-3) then only
  *     has to call `c3d_mat_apply` and submit vertices.
  *
@@ -23,8 +21,7 @@
  * per-draw constants in one cycle — `(PRIM-ENV)*TEXEL0+ENV` is G_CC_ROB_SELFILLUM_PSEUDO, used by
  * half the world. That is inexpressible in one stage on PICA. The plan records the collision
  * (`const_collide`) instead of silently dropping one, and first-wins (the Fast3D route's own rule,
- * gfx_citro3d.cpp:621 `recConst`). `c3d_mat_selftest` counts them so the size of the problem is a
- * number, not a guess — the same discipline as the S1 texture-LOD finding. */
+ * gfx_citro3d.cpp:621 `recConst`). */
 
 /* PICA source operand classification for a raw N64 combiner selector.
  * ★ 3DS-3d adds C3D_S_FOG: the constant of the APPENDED fog stage is neither PRIM nor ENV — it is the
@@ -152,8 +149,8 @@ typedef struct {
      * flicker its transparent regions to a solid coloured quad. Mandarine's HLE blend always honours
      * alpha 0, so the rule can NEVER be falsified where it is written — it is the same hardware-only
      * class the Fast3D arm's torch-flame "yellow square" turned out to be (CLAUDE.md, commit
-     * `4510566`; `port/fast3d/gfx_citro3d.cpp:2616-2633`). `zero_cov` records that this plan carries
-     * the discard so `tgfx_c3d_hw_selftest` can assert it is on EVERY blended plan. */
+     * `4510566`; `port/fast3d/gfx_citro3d.cpp:2616-2633`). `zero_cov` says that this plan carries
+     * the discard. */
     int zero_cov;
     int water;   /* the water reflection stage is in this plan (c3d_fx_plan_water); 0 for every other plan */
     int blend_keep_a;   /* 1: the alpha pipe blends ZERO, ONE: the framebuffer's alpha is kept (the FX modes); 2: so is its
@@ -615,7 +612,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * gets SRC_ALPHA/1-SRC_ALPHA above, so the native arm has no destination-multiply blend for the
      * discard to break. `G_MODULATE_EXT` is not in the material key at all (`gfx_pc.cpp:1981` reads it
      * from the geometry mode), so when the native arm learns modulate it must clear `zero_cov` for
-     * those draws and teach the selftest assertion the case. */
+     * those draws. */
     p->zero_cov = (p->blend && !p->at_en) ? 1 : 0;
     /* ★★★ 3DS-6 (iter 160) — THE ALPHA CUTOFF IS A NUMBER, and that number is the reference's.
      * `at_ref` used to be a 0/1 FLAG whose only meaning was "enable the test at DEFAULT ref 0", so a
@@ -650,9 +647,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     /* ★ 3DS-6 (iter 129) — the fog factor's channel, decided with every fact in hand (see
      * c3d_plan_alpha_consumed). Mode 1 (per-vertex, riding PRIMARY.a) is the faithful one: it is the same
      * distance gradient the interpreter interpolates. Mode 2 (per-draw constant alpha) only exists for the
-     * draws that genuinely cannot spare the shade alpha. `c3d_plan_alpha_bad_channel` in the selftest
-     * counts the plans that would take mode 2 without needing it, so the sweep fails at boot if a future
-     * render mode or combiner re-opens this hole. */
+     * draws that genuinely cannot spare the shade alpha. */
     if (fog_mode && (c3d_sel_rgb_uses_shade_alpha(sel, ncyc)
                      || (c3d_plan_alpha_consumed(p) && c3d_sel_alpha_uses_shade(sel, ncyc))))
         fog_mode = 2;

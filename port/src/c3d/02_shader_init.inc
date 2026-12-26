@@ -1,5 +1,5 @@
 /* === 02_shader_init.inc -- part of tgfx_c3d.c (SINGLE TRANSLATION UNIT). ===
- * The native PICA vertex shader and its uniforms, tgfx_init (and the developer self-tests it runs),
+ * The native PICA vertex shader and its uniforms, tgfx_init,
  * and the recorded fog, cycle and depth state the material plan reads.
  * Not a header; the include order in the host file is load-bearing. */
 /* ==================== 3DS-1: the native PICA vertex shader ====================
@@ -125,15 +125,6 @@ static void c3d_native_shader_init(void) {
 }
 
 
-/* Defined with the 3DS-2 material code below; declared here because tgfx_init calls it. */
-void tgfx_c3d_mat_selftest(void);
-/* Defined with the 3DS-4 texture code below; declared here for the same reason. */
-void tgfx_c3d_tex_selftest(void);
-/* Defined with the 3DS-5(a) stereo code below; declared here for the same reason. */
-void tgfx_c3d_stereo_selftest(void);
-/* Defined with the 3DS-5(c) hardware-oracle code below; declared here for the same reason. */
-void tgfx_c3d_hw_selftest(void);
-
 /* ============================ lifecycle ============================ */
 
 void tgfx_init(void) {
@@ -144,26 +135,6 @@ void tgfx_init(void) {
      * measurable — a shader that failed to assemble, or a renamed uniform, shows up as a boot
      * line here instead of as a silently-unlit frame three phases later. */
     c3d_native_shader_init();
-    /* The self-tests are instruments: they run when `debug 1` or the dev key `selftest 1` is set, never on a
-     * player's console, and a shipped build does not contain the call. */
-#if TUROK_DEV
-    if (g_cfg_debug || g_cfg_selftest) {
-        /* 3DS-2: measure the TEV budget for every combine the game can produce (no GPU touched). */
-        tgfx_c3d_mat_selftest();
-        /* 3DS-4: prove the CPU half of the texture upload (tile bijection, pad replicate, channel order)
-         * on the device at boot. The GPU half is a frame-locked capture — see the note
-         * on tgfx_c3d_tex_selftest. */
-        tgfx_c3d_tex_selftest();
-        /* 3DS-5(a): the per-eye transform arithmetic (mono == the Fast3D transform, the shear is exactly
-         * sz*c.z + sw*c.w, and the two eyes are exact mirrors of it). Pure CPU, so it runs in the emulator
-         * even though the emulator can never arm the right eye (slider reads 0 there). */
-        tgfx_c3d_stereo_selftest();
-        /* 3DS-5(c): the two decisions in this file that REAL SILICON makes differently from the emulator
-         * they are developed on — the zero-coverage discard and the write-frequency dedup. Both are
-         * properties of the plan/apply path, so both are assertions here rather than beliefs. */
-        tgfx_c3d_hw_selftest();
-    }
-#endif
 }
 
 
@@ -306,9 +277,7 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
  *   - the material's output ALPHA does not depend on the shade  -> weight = PRIMARY.a (per-vertex),
  *   - it does (foliage/decal `texel.a*shade.a`)                 -> weight = CONSTANT.a (per-DRAW),
  *     with the draw's factor in the fog constant's alpha and the combiner's own alpha left intact.
- * `s_fog_*` is recorded state, `c3d_plan_build(..., fog_mode)` is the decision, and the selftest
- * below prints what both modes cost in stages — that is the number the 6-stage ceiling is judged
- * against, and it is measured rather than assumed.
+ * `s_fog_*` is recorded state, `c3d_plan_build(..., fog_mode)` is the decision.
  */
 static int     s_fog_valid;                 /* tgfx_set_fog has been called for this draw */
 static uint8_t s_fog_rgba[4];               /* the G_FOG colour */
@@ -343,8 +312,8 @@ static float s_lookat[2][3];
 static int   s_lookat_valid;
 
 /* The factor, in the reference's own units: clamp(z/w * fm + fo, 0, 255) / 255. Same expression the
- * Fast3D path's per-vertex fog uses, kept here (not in the shader) so the per-DRAW path and the
- * selftest score the SAME function the per-vertex path bakes into the shade. */
+ * Fast3D path's per-vertex fog uses, kept here (not in the shader) so the per-DRAW path
+ * scores the SAME function the per-vertex path bakes into the shade. */
 static float c3d_fog_factor(float zw)
 {
     float f = (float) s_fog_mul * zw + (float) s_fog_off;

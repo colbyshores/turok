@@ -374,35 +374,3 @@ static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
     return turok_native_stereo_x_box(mn, mx, d->mp, sa, sb);
 }
 #endif
-
-#if !defined(PLATFORM_3DS)
-/* TUROK_SELFTEST=stagecull: the one-pass stage test against the two separate tests on random boxes and
- * matrices. Both cull directions must occur, or the comparison proves nothing. */
-static int tgfx_stagecull_selftest(void)
-{
-    uint32_t r = 2463534242u;
-    int t, i, fails = 0, nmono = 0, nx = 0;
-#define SC_RND() (r ^= r << 13, r ^= r >> 17, r ^= r << 5, (float) (int) (r % 2001u - 1000u) * 0.001f)
-    for (t = 0; t < 400000; t++) {
-        float mn[3], mx[3], mp[16], sa, sb;
-        unsigned planes, a, b;
-        int xa, xb;
-        for (i = 0; i < 3; i++) { float p = SC_RND() * 300.0f, q = p + (SC_RND() + 1.0f) * 40.0f; mn[i] = p; mx[i] = q; }
-        for (i = 0; i < 16; i++) mp[i] = SC_RND() * (((i & 3) == 3) ? 0.02f : 0.01f);
-        mp[12] = SC_RND() * 6.0f; mp[13] = SC_RND() * 6.0f; mp[14] = SC_RND() * 6.0f; mp[15] = SC_RND() * 6.0f;
-        sa = SC_RND() * 0.3f; sb = SC_RND() * 0.03f;
-        planes = (t & 1) ? (SCULL_YN | SCULL_YP | SCULL_NEAR) : (unsigned) (r & 0x1f);
-        a = turok_native_box_outside(mn, mx, planes, mp);
-        xa = turok_native_stereo_x_box(mn, mx, mp, sa, sb);
-        b = turok_native_box_outside_both(mn, mx, planes, mp, sa, sb, &xb);
-        if ((a != 0) != (b != 0) || (a == SCULL_NEAR) != (b == SCULL_NEAR) || xa != xb) fails++;
-        nmono += a != 0; nx += xa;
-    }
-#undef SC_RND
-    if (!nmono || !nx) fails++;
-    fprintf(stderr, "[stageculltest] 400000 cases, %d plane-culled, %d stereo-culled, %d failures: %s\n",
-            nmono, nx, fails, fails ? "FAIL" : "PASS");
-    return fails ? 1 : 0;
-}
-#endif
-

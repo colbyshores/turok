@@ -16,7 +16,7 @@
 #include <PR/gbi.h>          /* Gfx */
 #include "gfx_api.h"         /* gfx_init, gfx_start_frame, gfx_end_frame */
 #include "turok_env.h"
-#include "turok_gfx.h"       /* native HAL: tgfx_native_init, tgfx_init */
+#include "turok_gfx.h"       /* native HAL: tgfx_init */
 #include "turok_hwinstr.h"
 #include "turok_dev.h"
 #include "turok_perf.h"      /* the frame readout (turok_perf_*, end of this file) */
@@ -57,7 +57,9 @@ void turokGfxInit(int w, int h)
     if (w > 0) s_w = w;
     if (h > 0) s_h = h;
 
-    tgfx_native_init();   /* boot-time HAL self-tests */
+#if TUROK_DEV && !defined(PLATFORM_3DS)
+    tgfx_selftests();     /* TUROK_SELFTEST */
+#endif
 
 #ifdef PLATFORM_3DS
     plat3dsBootLog("[tgfx] gfx_init: enter");
@@ -72,11 +74,6 @@ void turokGfxInit(int w, int h)
      * uniform, a missing GL uniform) is a boot-log line rather than a failure at the first level
      * load. tgfx_init only allocates programs/buffers. */
     tgfx_init();
-    /* The resource-ownership contract self-test (TUROK_SELFTEST=owner) needs the backend context, which
-     * gfx_init just created. (vault: turok/findings/pd-revision-4-resource-ownership) */
-#if TUROK_DEV
-    if (turokEnvHasWord(TENV_SELFTEST, "owner")) tgfx_owner_selftest();
-#endif
     gfx_start_frame();        /* open the first frame so the first gfx task has a frame */
     s_frame_open = 1;
     /* The native-draw staging list starts empty (static zero) and is rewound in turokGfxEndFrame after

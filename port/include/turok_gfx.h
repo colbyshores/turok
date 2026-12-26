@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-void     tgfx_native_init(void);             /* boot-time HAL self-tests (idempotent) */
+void     tgfx_selftests(void);               /* PC developer builds: TUROK_SELFTEST (common/11_selftest.inc) */
 
 /* ---------- handles ---------- */
 typedef uint32_t TGfxMesh;     /* static VBO+IBO, built once per section */
@@ -350,7 +350,7 @@ void     tgfx_scene_copy_apply(float x0, float x1);
  * The game clears while it builds a frame (`CEngineApp__ClearBuffers`): the z-buffer to far, the fog colour over the
  * visible band, black outside it when letterboxed. The frame it belongs to is not open yet, so the intent is recorded
  * here and tgfx_frame_clear_apply() runs it when the frame opens. Coordinates are the game's 320x240 display space;
- * the executor takes the real target size and scales. TUROK_SELFTEST=frame checks the band decomposition. */
+ * the executor takes the real target size and scales. */
 #define TGFX_SCREEN_WD 320            /* SCREEN_WD: the space the game's fill rects use */
 #define TGFX_SCREEN_HT 240            /* SCREEN_HT */
 typedef struct {
@@ -542,7 +542,6 @@ void tgfx_owner_release_span(const void *lo, const void *hi);  /* every owner in
 void tgfx_owner_stats(int *live, int *cap);   /* ledger records in use / allocated */
 int  tgfx_owner_adopt(int kind, uint32_t handle);  /* 1 = first time this owner holds it */
 int  tgfx_owner_adopt_as(const void *owner, int kind, uint32_t handle);  /* adopt under an explicit owner, restoring the current one */
-int  tgfx_owner_selftest(void);   /* TUROK_SELFTEST=owner: falsifiable ownership contract */
 void tgfx_resource_stats(int *mesh_live, int *tex_live);  /* live handles (leak probe) */
 
 /* ---------- Fast3D ⇄ native shared-GPU-state invalidation (PD-revision 1) ----------

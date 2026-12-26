@@ -3,7 +3,7 @@
 
 Compiles on the host, with the GPU calls stubbed, the REAL band decomposition (port/src/common/05_frame.inc
 tgfx_frame_clear_bands), the REAL band staging + 2-D quad (port/src/c3d/11_dynamic_2d.inc
-c3d_stage_frame_clear_bands / c3d_2d_fill), the REAL HUD pixel->NDC (port/src/c3d/10_stereo_selftest.inc tgfx_hud_ndc),
+c3d_stage_frame_clear_bands / c3d_2d_fill), the REAL HUD pixel->NDC (port/src/c3d/10_lights_hud.inc tgfx_hud_ndc),
 the REAL dynamic clip-rect choice (c3d_dyn_clip) and the REAL applyViewport (port/fast3d/gfx_citro3d.cpp). The routing
 of each primitive to c3d_dyn_clip is checked against tgfx_draw_dyn_mvp's source.
 
@@ -81,7 +81,7 @@ rgba8 = block("port/src/c3d/02_shader_init.inc", "static uint32_t c3d_fill5551_t
 quad = block("port/src/c3d/11_dynamic_2d.inc", "static void c3d_2d_fill(float x, float y", "/* ============================ render targets", False)
 fillr = block("port/src/common/07_stage_replay.inc", "void tgfx_fill_rect_ndc(float x1", "\n}\n")
 clip = block("port/src/c3d/11_dynamic_2d.inc", "static const int *c3d_dyn_clip(int screen_rect, int vp[4])", "\n}\n")
-_h = src("port/src/c3d/10_stereo_selftest.inc")
+_h = src("port/src/c3d/10_lights_hud.inc")
 _a = _h.index("static float s_ar_ofs, s_ar_scale = 1.0f, s_ar_ratio = 1.0f;")
 hud = _h[_a:_h.index("\n}\n", _h.index("void tgfx_hud_ndc(float px", _a)) + 3]
 cpp = src("port/fast3d/gfx_citro3d.cpp")

@@ -40,7 +40,6 @@ static uint32_t s_str_gen = 1;   /* the streaming buffer's frame; a mesh's str_g
                                    * needs ~0.5 MB. Past the cap a mesh takes the streaming path. */
 #define C3D_RET_IDLE_AGE   120u   /* frames undrawn before a span yields to a refused mesh */
 extern int g_cfg_debug;
-extern int g_cfg_selftest;
 extern uint32_t gfx_citro3d_lin_first(const void *p);
 /* The two layouts the GPU reads native vertices in (TGFX3DS_VF_MESH, TGFX3DS_VF_DYN) are these structs. */
 _Static_assert(sizeof(TGfxVtxN64) == 16 && offsetof(TGfxVtxN64, flag) == 6 && offsetof(TGfxVtxN64, s) == 8 &&
