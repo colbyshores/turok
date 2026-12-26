@@ -34,10 +34,9 @@
 #define TUROK_SAVEPNG(p) gfx_egl_save_png(p)
 #else
 #include "gfx_sdl.h"         /* SDL2 window, hardware GL (the default PC build) */
-extern int gfx_glreadpixels_png(const char *path, int w, int h);
 #define TUROK_WM         gfx_sdl
 #define TUROK_RAPI       gfx_opengl_api
-#define TUROK_SAVEPNG(p) gfx_glreadpixels_png(p, s_w, s_h)
+#define TUROK_SAVEPNG(p) gfx_sdl_save_png(p, s_w, s_h)
 #endif
 
 extern struct GfxWindowManagerAPI TUROK_WM;        /* gfx_3ds / gfx_sdl2 / gfx_egl */

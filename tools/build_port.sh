@@ -32,7 +32,7 @@ GFX="${GFX:-sdl2}"         # sdl2 = hidden-window HARDWARE GL via X display (fas
 case "$GFX" in
   egl)    GFX_DEF="-DGFX_USE_EGL";    GFX_SRC="gfx_egl";    GFX_LIB="-l:libEGL.so.1 -l:libGL.so.1 -l:libgbm.so.1" ;;
   sdl2)   GFX_DEF="-DGFX_USE_SDL2 -I/usr/include/SDL2 -I/usr/include/x86_64-linux-gnu -D_REENTRANT";
-          GFX_SRC="gfx_sdl2 gfx_glcapture";
+          GFX_SRC="gfx_sdl2";
           GFX_LIB="-L/usr/lib/i386-linux-gnu -l:libSDL2-2.0.so.0 -l:libGL.so.1" ;;
   *) echo "unknown GFX=$GFX (use sdl2|egl)"; exit 1 ;;
 esac

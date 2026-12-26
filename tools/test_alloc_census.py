@@ -27,7 +27,7 @@ def tus():
     out = sorted(glob.glob(os.path.join(ROOT, "src/PR/tengine/*.c")))
     out += sorted(glob.glob(os.path.join(ROOT, "turoksnd/abi/*.c")))
     out += [os.path.join(ROOT, "port/src/gu", f) for f in ("mtxutil.c", "ortho.c", "perspective.c", "lookat.c", "lookatref.c")]
-    out += sorted(p for p in glob.glob(os.path.join(ROOT, "port/src/*.c")) if rel(p) != "port/src/audio.c")
+    out += sorted(p for p in glob.glob(os.path.join(ROOT, "port/src/*.c")) if rel(p) not in ("port/src/audio.c", "port/src/png_write.c"))
     out += [os.path.join(ROOT, p) for p in ("port/fast3d/gfx_3ds.c", "port/fast3d/gfx_citro3d.cpp", "port/src/updater_3ds_host.cpp")]
     return [p for p in out if os.path.exists(p)]
 

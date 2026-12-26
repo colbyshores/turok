@@ -7,7 +7,9 @@
 #include "system.h"
 #include "input.h"   /* the opaque-pad-handle contract is libultra-free, so it includes cleanly in C++ */
 
-#include "gfx_window_manager_api.h"
+#include "gfx_sdl.h"
+#include "glad/glad.h"
+#include "png_write.h"
 #include "gfx_screen_config.h"
 #include "turok_binds.h"      /* PC-only rebindable key/mouse tokens + capture seam (defined in config.c) */
 #include "turok_perf.h"   /* the frame readout's wait hooks */
@@ -905,6 +907,18 @@ int gfx_sdl_get_current_display_mode(int *out_w, int *out_h) {
 int gfx_sdl_get_num_display_modes(void) {
     const int display_in_use = SDL_GetWindowDisplayIndex(wnd);
     return SDL_GetNumDisplayModes(display_in_use);
+}
+
+int gfx_sdl_save_png(const char *path, int w, int h) {
+    uint8_t *buf = (uint8_t *)malloc((size_t)w * h * 4);
+    if (!buf) return -1;
+    glReadBuffer(GL_FRONT);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+    const int rc = png_write(path, buf, w, h);
+    free(buf);
+    fprintf(stderr, "gfx_sdl: wrote %s (%dx%d, rc=%d)\n", path, w, h, rc);
+    return rc;
 }
 
 struct GfxWindowManagerAPI gfx_sdl = {
