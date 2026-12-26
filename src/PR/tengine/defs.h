@@ -32,11 +32,11 @@
 /* the leaked source has a debug value of 2 here: with it a shot's muzzle flash evicts the bullet */
 #define	PARTICLES_MAX_COUNT		128
 
-/* The as-leaked value (32) is far too small: the now-active player + enemy skeletons need ~15
- * matrices each, so a couple of animated objects exhaust the per-frame pool. On the host we have
- * RAM to spare — give a generous budget so every animated object gets a valid matrix table
- * (objects past the pool got a NULL table and were silently skipped / drew stale). */
-#define	MATTABLE_MATRICES			4096
+/* The matrices of the actors drawn in one frame, one for each node (an actor has about 15) and one for each shadow.
+ * An actor that finds none left is not drawn (mattable.c says so in a developer build); the still actors far away stop
+ * at half of them.
+ * MEASURED 2026-12-26, PC with the 3DS's limits, draw distance 4, new models, every effect on: at most 1017. */
+#define	MATTABLE_MATRICES			2048
 
 #define	MAX_TRANSPARENT_INSTANCES	64
 
