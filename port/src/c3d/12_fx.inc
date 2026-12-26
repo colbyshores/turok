@@ -17,8 +17,6 @@ static C3dFxWater s_fx_wd[C3D_FX_WATER_MAX];
 static int        s_fx_wd_n;
 static const void *s_fx_u1;      /* what this file last bound to unit 1 (NULL = unknown / not ours) */
 static int        s_fx_u1_sky;   /* unit 1 holds the sky: put the small white texture back after the run */
-static C3D_Tex    s_fx_white;
-static int        s_fx_white_ok;
 
 /* The sky as the water reflects it: the game's texture with a mip chain. On far water the reflected uv runs through many
  * texels a pixel, and without smaller levels every one of them misses the texture cache (Old 3DS: most of the cost of a
@@ -238,17 +236,13 @@ static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
      * and 2: the vendored citro3d's C3D_TexBind reads the texture's type there (lib/citro3d/source/texture.c,
      * `unitId > 0 && C3D_TexGetType(tex)`), so a NULL is a read of address 12: a data abort on the console (Mandarine
      * reads 0 and carries on; it logged one "unmapped Read32 @ 0x0000000C" per frame from this line, effects on or
-     * off, because the list begin marks unit 2 unknown). Unit 2 held a white texture before the effects used it
-     * (gfx_citro3d.cpp setupPipeline, sWhiteTex), so white is also the state the rest of the frame had. */
-    if ((s_fx_u2 || s_fx_u1_sky) && !s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
-        memset(s_fx_white.data, 0xFF, s_fx_white.size);
-        GSPGPU_FlushDataCache(s_fx_white.data, s_fx_white.size);
-        s_fx_white_ok = 1;
-    }
-    if (s_fx_u2) { if (s_fx_white_ok) C3D_TexBind(2, &s_fx_white); s_fx_u2 = 0; }
-    if (s_fx_u1_sky) {
-        if (s_fx_white_ok) { C3D_TexBind(1, &s_fx_white); s_fx_u1 = &s_fx_white; }
-        s_fx_u1_sky = 0;
+     * off, because the list begin marks unit 2 unknown). White is also what the rest of the frame has on unit 2
+     * (gfx_citro3d.cpp setupPipeline). */
+    if (s_fx_u2 || s_fx_u1_sky) {
+        C3D_Tex *white = tgfx_c3d_white_tex();
+        if (white && s_fx_u2) C3D_TexBind(2, white);
+        if (white && s_fx_u1_sky) { C3D_TexBind(1, white); s_fx_u1 = white; }
+        s_fx_u2 = s_fx_u1_sky = 0;
     }
 }
 
@@ -461,13 +455,8 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     memset(e, 0, sizeof *e);
     if (f->sky_valid) c3d_fx_sky(&sky, &us, &vs);
     if (!sky) {   /* no sky this frame: a small white texture tinted by a zero sky tint */
-        if (!s_fx_white_ok && C3D_TexInit(&s_fx_white, 8, 8, GPU_RGBA8)) {
-            memset(s_fx_white.data, 0xFF, s_fx_white.size);
-            GSPGPU_FlushDataCache(s_fx_white.data, s_fx_white.size);
-            s_fx_white_ok = 1;
-        }
-        if (!s_fx_white_ok) return -1;
-        sky = &s_fx_white;
+        sky = tgfx_c3d_white_tex();
+        if (!sky) return -1;
     }
     e->sky = sky;
     /* the group's object space: world minus its origin (the rows are a translation) */

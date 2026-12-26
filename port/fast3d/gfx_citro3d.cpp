@@ -336,16 +336,9 @@ static uint32_t sNativeFrameClearRGBA8 = 0;
 static bool     sNativeFrameClearSet = false;
 static int  sFrameCounter = 0;   // monotonic frame counter (heartbeat)
 
-// ★ 8x8 all-white texture, permanently bound to the always-free PICA unit 2.
-// Literal SHADER_1 maps to GPU_TEXTURE2 (src operand) and SHADER_0 to
-// GPU_TEXTURE2 with a one-minus operand — so literals NEVER occupy the per-stage
-// constant register, which stays exclusively for folded per-draw inputs. (The
-// intro logo's cyc0 lerp(IN1->white) needed white AND the IN1 fold in ONE stage:
-// unsolvable with the single constant, exact with the white texture.) Unit 2's
-// texcoords are unrouted by our vshader, but every texel is white, so whatever
-// coordinate the raster feeds it samples white.
-static C3D_Tex sWhiteTex;
-static bool    sWhiteTexOk = false;
+// White, on texture unit 2 from the start of a frame (tgfx_c3d.c): the combiner plan reads the literals 1 and 0
+// from it, so a stage's one constant register stays free for the draw's own colour.
+extern "C" C3D_Tex *tgfx_c3d_white_tex(void);
 
 // ---------------------------------------------------------------------------
 // Per-eye transform matrix (rotation * depth-remap * stereo shear)
@@ -1263,9 +1256,7 @@ static void setupPipeline(void) {
     sVfCur = VF_COMPAT;   // both records are queued for a full re-send in this format
     C3D_CullFace(GPU_CULL_NONE); // Fast3D handles winding
     tgfx_mat_invalidate_cull();  // we just wrote cull directly; the native shadow must re-assert it next draw
-    // Literal-source white texture on the always-free unit 2 (see sWhiteTex).
-    if (sWhiteTexOk)
-        C3D_TexBind(2, &sWhiteTex);
+    if (C3D_Tex *white = tgfx_c3d_white_tex()) C3D_TexBind(2, white);
 }
 
 static void gfx_citro3d_init(void) {
@@ -1285,11 +1276,6 @@ static void gfx_citro3d_init(void) {
     { extern int g_cfg_memlog; if (g_cfg_memlog) sMemLog = true; }
 #endif
     C3Dgdx_mode = C3DGDX_DIET_ALL;   // the citro3d submission diet: the stock command words for less CPU; no verify, no profile
-    // 8x8 all-white RGBA8 (PICA minimum size) for the unit-2 literal source.
-    // Linear-heap data → plain CPU memset is safe (NOT VRAM), then flush.
-    { char b[128];
-      snprintf(b, sizeof b, "[tgfx3ds] c3d_init: TexInit enter linFree=%u", (unsigned) linearSpaceFree());
-      plat3dsBootLog(b); }
     /* The boot-time heap split, printed once the log channel exists (__system_allocateHeaps runs
      * before it does). This is what localised the 3DS boot hang: `linBase=0x00000000` meant the
      * linear heap had never been mapped and linearAlloc was handing back addresses inside .text. */
@@ -1301,16 +1287,6 @@ static void gfx_citro3d_init(void) {
                (unsigned)g_heapLinTries, (unsigned)g_heapLinBase, (unsigned)g_heapMain,
                (unsigned)g_heapMainSize, (unsigned)g_heapAppBase);
       plat3dsBootLog(b); }
-    if (C3D_TexInit(&sWhiteTex, 8, 8, GPU_RGBA8) && sWhiteTex.data) {
-        memset(sWhiteTex.data, 0xFF, 8 * 8 * 4);
-        plat3dsBootLog("[tgfx3ds] c3d_init: FlushDataCache enter");
-        GSPGPU_FlushDataCache(sWhiteTex.data, 8 * 8 * 4);
-        plat3dsBootLog("[tgfx3ds] c3d_init: FlushDataCache done");
-        C3D_TexSetFilter(&sWhiteTex, GPU_NEAREST, GPU_NEAREST);
-        C3D_TexSetWrap(&sWhiteTex, GPU_REPEAT, GPU_REPEAT);
-        sWhiteTexOk = true;
-    }
-
     plat3dsBootLog("[tgfx3ds] c3d_init: VBO alloc");
     sLinBase = (uintptr_t)__ctru_linear_heap;
     sVboRaw = linearAlloc(VBO_BYTES + VF_STRIDE_LCM);

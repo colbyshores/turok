@@ -111,6 +111,22 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     return 1;
 }
 
+/* A small white texture for a texture unit that must not stay unbound: the vendored citro3d reads the bound
+ * texture's type on units 1 and 2, so NULL there is a data abort on the console. NULL while memory is short. */
+C3D_Tex *tgfx_c3d_white_tex(void)
+{
+    static C3D_Tex s_white;
+    static int s_ok;
+    if (!s_ok && C3D_TexInit(&s_white, 8, 8, GPU_RGBA8)) {
+        memset(s_white.data, 0xFF, s_white.size);
+        GSPGPU_FlushDataCache(s_white.data, s_white.size);
+        C3D_TexSetFilter(&s_white, GPU_NEAREST, GPU_NEAREST);
+        C3D_TexSetWrap(&s_white, GPU_REPEAT, GPU_REPEAT);
+        s_ok = 1;
+    }
+    return s_ok ? &s_white : NULL;
+}
+
 /* 3DS-4 self-test: prove the CPU half of the upload on the device, at boot, in one boot.log line.
  * What it can and cannot say is the point:
  *   - it CAN say the tile permutation is a bijection (round-trip back to linear == source),
