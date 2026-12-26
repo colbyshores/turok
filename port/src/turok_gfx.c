@@ -311,7 +311,7 @@ static void perf_settings(char *out, size_t len)
 {
     extern int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat;
     extern int g_cfg_fx_water_warp, g_cfg_fx_grass;
-    extern int g_cfg_hdtex, g_cfg_framecap30, g_cfg_fog, g_cfg_widescreen, g_cfg_antialias;
+    extern int g_cfg_hdtex, g_cfg_framecap30, g_cfg_fog, g_cfg_widescreen, g_cfg_antialias, g_cfg_wide800;
     extern float g_cfg_drawdist;
     int stereo = 0, n3ds = -1;
     const int dd10 = (int) (g_cfg_drawdist * 10.0f + 0.5f);   /* once per log line, never per frame */
@@ -323,10 +323,10 @@ static void perf_settings(char *out, size_t len)
 #endif
     /* fx: water, glow, shadows, sunlight, heat, then p = the water ripple (fx_water_warp) and d = ground
      * detail (fx_ground). */
-    snprintf(out, len, "dd=%d.%d stereo=%d n3ds=%d fx=w%dg%ds%dl%dh%dp%dd%d hd=%d cap30=%d fog=%d ws=%d aa=%d",
+    snprintf(out, len, "dd=%d.%d stereo=%d n3ds=%d fx=w%dg%ds%dl%dh%dp%dd%d hd=%d cap30=%d fog=%d ws=%d aa=%d wide=%d",
              dd10 / 10, dd10 % 10, stereo, n3ds, g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows,
              g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass, g_cfg_hdtex, g_cfg_framecap30,
-             g_cfg_fog, g_cfg_widescreen, g_cfg_antialias);
+             g_cfg_fog, g_cfg_widescreen, g_cfg_antialias, g_cfg_wide800);
 }
 
 static void perf_log_line(void)

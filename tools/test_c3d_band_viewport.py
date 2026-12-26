@@ -103,7 +103,7 @@ typedef struct { int16_t vpX, vpY, vpW, vpH, scX, scY, scW, scH; bool scissorOn;
 %VDIAG%
 int g_cfg_widescreen = 1; float g_turok_aspect = 400.0f / 240.0f;
 int g_tgfx_stage_screen;   /* the second screen's staging tag (turok_gfx.h): TOP unless a case sets it */
-static int sAa = 1; static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
+static int sAa = 1, sCol = 1; static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
 static void C3D_SetViewport(u32 x, u32 y, u32 w, u32 h) { g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h; }
 static void C3D_SetScissor(int m, u32 l, u32 t, u32 r, u32 b) { g_sc_mode = m; g_sc[0] = l; g_sc[1] = t; g_sc[2] = r; g_sc[3] = b; }
 %REMAP%
@@ -228,6 +228,18 @@ int main(void)
                  r[k][0], r[k][1], r[k][2], r[k][3], x0, x1, want[k][0], want[k][1], t, b, ok ? "ok" : "FAIL");
           if (!ok) fail = 1;
       } }
+    { /* 5. the 800-column target: the same rects with the panel's columns doubled; the mirror image is not touched */
+      static const u32 want_vp[4] = { 48, 2 * 260, 144, 2 * 100 }, want_sc[4] = { 50, 2 * 270, 180, 2 * 350 };
+      DrawCmd cmd; u32 half[4]; int ok;
+      memset(&cmd, 0, sizeof cmd);
+      cmd.vpX = 40; cmd.vpY = 48; cmd.vpW = 100; cmd.vpH = 144; cmd.scissorOn = true; cmd.scX = 50; cmd.scY = 50; cmd.scW = 80; cmd.scH = 130;
+      applyViewport(&cmd, 1); memcpy(half, g_vp, sizeof half);
+      sCol = 2;
+      applyViewport(&cmd, 0); ok = !memcmp(g_vp, want_vp, sizeof g_vp) && !memcmp(g_sc, want_sc, sizeof g_sc);
+      applyViewport(&cmd, 1); ok = ok && !memcmp(g_vp, half, sizeof half);
+      sCol = 1;
+      printf("800 columns: viewport and scissor doubled along the panel's columns only  %s\n", ok ? "ok" : "FAIL");
+      if (!ok) fail = 1; }
     return fail;
 }
 '''

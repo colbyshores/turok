@@ -21,6 +21,10 @@ void *gfx3dsTopTarget(int eye);     // C3D_RenderTarget*
 void *gfx3dsBottomTarget(void);     // C3D_RenderTarget*
 // The top targets' width over the panel's 240 lines: 2 with 2x antialiasing (turok.cfg `antialias`), else 1.
 int gfx3dsTopScale(void);
+// The top target's rows over the panel's 400 columns: 2 in the 800-column mode (turok.cfg `wide800`), else 1.
+int gfx3dsTopColScale(void);
+// 1 while the 800-column mode can be had: the 3D slider is all the way down, and not an Old 2DS (options.c shows the row).
+int gfx3dsWideOffered(void);
 
 // 3D-slider amount, clamped to [0,1] (Mandarine returns garbage so clamp).
 float gfx3dsStereoLevel(void);

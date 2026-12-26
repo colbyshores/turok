@@ -193,7 +193,7 @@ static int options_step(float delta)
 	return step ;
 }
 
-/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, textures, models, frame stats, effects, version) ──
+/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, 800 pixels, textures, models, frame stats, effects, version) ──
  * Shared by the PC and the 3DS: a sub-mode of the options screen. The main-menu row "display" opens a small box, one row
  * per DISPLAY_ROW_* that display_row_shown() has on this machine. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp
  * fields — the struct-growth layout-corruption gotcha). The rows drive turok.cfg values applied LIVE
@@ -209,19 +209,23 @@ static int	s_DisplaySel    = 0;	/* selected row, a DISPLAY_ROW_* */
 #define DISPLAY_ROW_CROSSHAIR	(3)
 #define DISPLAY_ROW_FPSCAP		(4)
 #define DISPLAY_ROW_AA			(5)			/* 3DS: 2x antialiasing */
-#define DISPLAY_ROW_HDTEX		(6)
-#define DISPLAY_ROW_MODELS		(7)			/* original / new models */
-#define DISPLAY_ROW_PERF		(8)			/* frame stats off / on / log */
-#define DISPLAY_ROW_EFFECTS		(9)			/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_GERMAN		(10)		/* US / German version; needs german.pak */
-#define DISPLAY_ROW_BACK		(11)
-#define DISPLAY_ROWS			(12)
+#define DISPLAY_ROW_WIDE		(6)			/* 3DS: 800 columns, only while the 3D slider is down */
+#define DISPLAY_ROW_HDTEX		(7)
+#define DISPLAY_ROW_MODELS		(8)			/* original / new models */
+#define DISPLAY_ROW_PERF		(9)			/* frame stats off / on / log */
+#define DISPLAY_ROW_EFFECTS		(10)		/* -> the EFFECTS submenu (graphics effects) */
+#define DISPLAY_ROW_GERMAN		(11)		/* US / German version; needs german.pak */
+#define DISPLAY_ROW_BACK		(12)
+#define DISPLAY_ROWS			(13)
 #define DISPLAY_WIDTH			(216)
 #define DISPLAY_HEIGHT			(20 + display_rows_above(DISPLAY_ROWS) * DISPLAY_ROW_SP)	/* 12 top + the rows + 8 bottom */
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
 #define DISPLAY_MENU_Y			(DISPLAY_Y + 12)
+#ifdef PLATFORM_3DS
+extern int gfx3dsWideOffered(void) ;
+#endif
 /* Is this row in the menu? The selection, the box height, the selection bar and the drawing all ask here. */
 static int display_row_shown(int row)
 {
@@ -232,7 +236,11 @@ static int display_row_shown(int row)
 		case DISPLAY_ROW_STRENGTH:
 		case DISPLAY_ROW_HUD:
 		case DISPLAY_ROW_AA:
+		case DISPLAY_ROW_WIDE:
 			return 0;
+#else
+		case DISPLAY_ROW_WIDE:
+			return gfx3dsWideOffered();
 #endif
 		case DISPLAY_ROW_GERMAN:
 			return turokGermanInstalled();
@@ -273,6 +281,8 @@ static char	text_hud_top[]      = {"hud on top screen"};	// hud_bottom 0: health
 static char	text_hud_bottom[]   = {"hud on bottom screen"};	// hud_bottom 1 (default): along the top of the bottom screen, over the map if it is up
 static char	text_aa_off[]       = {"2x antialiasing off"};
 static char	text_aa_on[]        = {"2x antialiasing on"};
+static char	text_wide_off[]     = {"800 pixels off"};
+static char	text_wide_on[]      = {"800 pixels on"};
 static char	text_str_low[]      = {"3d depth low"};		// stereo_strength named levels (avoid the font '.' gap)
 static char	text_str_med[]      = {"3d depth med"};
 static char	text_str_high[]     = {"3d depth high"};
@@ -1004,6 +1014,9 @@ static INT32 options_display_update(COptions *pThis)
 {
 	(void)pThis ;
 
+	if (!display_row_shown(s_DisplaySel))		/* the 3D slider moved: the 800 pixels row is gone */
+		s_DisplaySel = display_row_next(s_DisplaySel, -1) ;
+
 	if (CEngineApp__MenuDown(GetApp()))
 	{
 		BarTimer = 0 ;
@@ -1027,7 +1040,7 @@ static INT32 options_display_update(COptions *pThis)
 #endif
 		if (step)
 		{
-			extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
+			extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias, g_cfg_wide800 ;
 			extern float g_cfg_stereo_strength ;
 			extern void turok3dsRefreshStereo(void) ;
 			switch (s_DisplaySel)
@@ -1042,6 +1055,8 @@ static INT32 options_display_update(COptions *pThis)
 					g_cfg_hud_bottom ^= 1 ; break ;
 				case DISPLAY_ROW_AA:
 					g_cfg_antialias ^= 1 ; break ;	/* the next frame's targets (gfx_3ds.c) */
+				case DISPLAY_ROW_WIDE:
+					g_cfg_wide800 ^= 1 ; break ;	/* likewise */
 #endif
 				case DISPLAY_ROW_CROSSHAIR:
 					g_cfg_crosshair = (g_cfg_crosshair + step + 3) % 3 ; break ;
@@ -1077,7 +1092,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 {
 	int   i, y ;
 	char *line ;
-	extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
+	extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias, g_cfg_wide800 ;
 
 	if (pThis->m_Alpha == 0)
 		return ;
@@ -1108,6 +1123,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_STRENGTH: line = s_str_labels[display_strength_index()] ; break ;
 			case DISPLAY_ROW_HUD:      line = g_cfg_hud_bottom ? text_hud_bottom : text_hud_top ; break ;
 			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
+			case DISPLAY_ROW_WIDE:     line = g_cfg_wide800 ? text_wide_on : text_wide_off ; break ;
 #endif
 			case DISPLAY_ROW_CROSSHAIR: line = g_cfg_crosshair == 2 ? text_crosshair_dot : g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;

@@ -35,6 +35,8 @@ static const Entry s_text[] = {
     { "3d style deep", "3d stil tief" },
     { "4 rockets", "4 rakaten" },
     { "5 tek arrows", "5 tek pfeile" },
+    { "800 pixels off", "800 pixel aus" },
+    { "800 pixels on", "800 pixel ein" },
     { "a turok game", "muss /berschrieben werden" },
     { "access to level 2", "zugang zu level 2" },
     { "access to level 3", "zugang zu level 3" },
