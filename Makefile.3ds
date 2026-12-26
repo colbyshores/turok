@@ -568,8 +568,8 @@ release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/ba
 	$(TDSXTOOL) $(OUTPUT).elf $(RELEASE_3DSX) --smdh=$(CIA_DIR)/icon.smdh --romfs=$(CIA_ROMFS)
 	@echo "[release] self-contained 3dsx (ROM bundled): $(RELEASE_3DSX)"
 
-# Force a clean build so no stale diagnostic .o files (e.g. a TUROK_DIAG_APPINIT build)
-# survive into a shipped artifact — same guard rationale as forsaken's `release`.
+# Force a clean build so no stale diagnostic .o files survive
+# into a shipped artifact — same guard rationale as forsaken's `release`.
 # The packs a release must hold: all of them, as published. Someone building for his own console without the HD zip or
 # Blender leaves one out (tools/build.sh release does); archive-upload always wants all of them.
 PUBLISHED_PACKS := grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak german.pak

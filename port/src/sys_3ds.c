@@ -156,37 +156,6 @@ void __system_allocateHeaps(void)   /* strong -> overrides libctru's weak defaul
     mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
 }
 
-/* DIAGNOSTIC __appInit (strong override of libctru's weak one) — pin the pre-main boot hang.
- * Mirrors libctru's exact order (srvInit/aptInit/hidInit/fsInit/archiveMountSdmc) but with clean
- * function boundaries to gdb-breakpoint (no JIT-block imprecision inside libctru), PLUS a throwaway
- * test thread right after srvInit to answer: does svcCreateThread work AT ALL in Turok's process,
- * independent of APT? (svcOutputDebugString is NOT surfaced by Mandarine pre-sdmc, so these traces are
- * for on-HW/Luma + gdb-breakpoint anchors only.) Gated TUROK_DIAG_APPINIT so it's easy to drop. */
-#ifdef TUROK_DIAG_APPINIT
-extern Result archiveMountSdmc(void);
-static void diag_trace(const char *s) { svcOutputDebugString(s, (int)strlen(s)); }
-static void diag_testthread(void *arg) { (void)arg; }   /* returns immediately */
-volatile Thread g_diag_testthread;   /* volatile so the result isn't optimised away (gdb reads it) */
-
-void __appInit(void)
-{
-    diag_trace("TUROK_APPINIT:start");
-    srvInit();                                   diag_trace("TUROK_APPINIT:srv");
-    /* THE KEY TEST: a plain thread, before APT. If this hangs/returns NULL, svcCreateThread is broken
-     * for Turok's process (memory/layout), independent of the APT event thread. */
-    g_diag_testthread = threadCreate(diag_testthread, 0, 4096, 0x30, -2, true);  /* <-- bp after: read g_diag_testthread.
-        FINDING (2026-06-21): this hangs in Mandarine for Turok's process — i.e. svcCreateThread hangs for ANY
-        thread, before APT, independent of heap size / BSS size / JIT / core_id. PD does the identical call and
-        boots ([New Thread 2]). On real HW/Luma this trace will show whether it's a Mandarine HLE limit or real. */
-    diag_trace("TUROK_APPINIT:testthread");
-    aptInit();                                   diag_trace("TUROK_APPINIT:apt");
-    hidInit();                                   diag_trace("TUROK_APPINIT:hid");
-    fsInit();                                    diag_trace("TUROK_APPINIT:fs");
-    archiveMountSdmc();                          diag_trace("TUROK_APPINIT:sdmc");
-    diag_trace("TUROK_APPINIT:done");
-}
-#endif /* TUROK_DIAG_APPINIT */
-
 #define TUROK_BOOTLOG_DIR  "sdmc:/3ds/turok"
 
 #if TUROK_DEV
@@ -328,9 +297,6 @@ void plat3dsBootLogFrame(void)
 
 #endif /* TUROK_DEVLOG */
 
-#if TUROK_DEV
-#endif /* TUROK_DEV */
-
 #if TUROK_DEVLOG
 /* printf-style boot.log trace (debugging). Same `debug 1` gate (via plat3dsBootLog). */
 #include <stdarg.h>
@@ -407,10 +373,4 @@ int plat3dsCaptureTopFB(const char *path)
  * port traces reference a global `stderr` symbol that newlib (macro) doesn't provide. */
 void *plat3dsRealStderr(void) { return (void *)stderr; }
 
-/* DIAGNOSTIC __appInit (libctru's EXACT order) + an SD trace AFTER sdmc mounts. This decides where the
- * pre-main hang is, since the SD log is the only readable channel and it needs sdmc:
- *   - "appInit: 5/5 OK" appears + "main: start" appears  -> it BOOTS.
- *   - "appInit: 5/5 OK" appears, "main: start" does NOT  -> hang is in init_array (a C++ global ctor:
- *     gfx_citro3d's std::unordered_map sShaderPool / the libstdc++ EH init) = the RENDERER.
- *   - NEITHER appears                                     -> hang is inside libctru __appInit. */
 #endif /* PLATFORM_3DS */
