@@ -83,6 +83,7 @@ R4	cold	src/PR/tengine/graphu64.c::CVector3__GetDirectionRotation	1
 R4	cold	src/PR/tengine/graphu64.c::CVector3__XYAngle	1
 R4	cold	src/PR/tengine/graphu64.c::CVector3__XZAngle	1
 R4	cold	src/PR/tengine/hedtrack.c::AI_HeadTrack	4
+R4	cold	src/PR/tengine/levelkeys.c::CKeys__Draw	8
 R4	cold	src/PR/tengine/loadsave.c::CCheatCode__Draw	8
 R4	cold	src/PR/tengine/loadsave.c::CGamePak__Draw	8
 R4	cold	src/PR/tengine/loadsave.c::CGiveCheatCode__Draw	8
@@ -99,7 +100,6 @@ R4	cold	src/PR/tengine/onscrn.c::COnScreen__DrawDigits	9
 R4	cold	src/PR/tengine/onscrn.c::COnScreen__DrawLensFlare	6
 R4	cold	src/PR/tengine/onscrn.c::COnScreen__DrawParticleLensFlares	3
 R4	cold	src/PR/tengine/onscrn.c::COnScreen__UpdateGameText	9
-R4	cold	src/PR/tengine/options.c::CKeys__Draw	8
 R4	cold	src/PR/tengine/options.c::COptions__Draw	8
 R4	cold	src/PR/tengine/pause.c::CPause__Draw	8
 R4	cold	src/PR/tengine/pause.c::CPause__DrawBar	4

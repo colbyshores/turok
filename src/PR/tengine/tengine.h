@@ -16,6 +16,7 @@
 #include "boss.h"
 #include "fx.h"
 #include "options.h"
+#include "levelkeys.h"
 #include <sched.h>
 #include "camera.h"
 #include "sun.h"

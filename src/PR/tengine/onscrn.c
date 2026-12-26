@@ -180,7 +180,7 @@ static void on16_env(int r, int g, int b, int a)
 	s_on16_env[3] = a & 0xff;
 }
 
-/* for the level key icons (options.c) */
+/* for the level key icons (levelkeys.c) */
 void COnScreen__Set16BitEnv(int r, int g, int b, int a)
 {
 	on16_env(r, g, b, a);

@@ -112,7 +112,7 @@ def places():
         ('save menu', ['save', 'delete', 'show all', 'exit'], (width(save, 'SAVE_OPTIONSW') - 8) / 8.4),
         ('new save, small font', ['new note'], (160 - 6) / 8),
         ('best time, small font', ['best time'], 14),
-        ('keys', ['level icons', 'exit'], (width(options, 'KEYS_WIDTH') - 4) / 12),
+        ('keys', ['level icons', 'exit'], (width(f'{ENGINE}/levelkeys.c', 'KEYS_WIDTH') - 4) / 12),
         ('in the game', [v for f in ('pickup', 'tmove', 'introcam', 'cinecam', 'onscrn') for k, v in names(f'{ENGINE}/{f}.c').items()
                          if k.startswith('text_')], 320 / 9.6),
     ]
