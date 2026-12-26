@@ -45,10 +45,10 @@ float g_look_yaw = 0.0f, g_look_pitch = 0.0f;
  * deltas above are distances instead: they accumulate over the presents of a logic step. */
 float g_look_yaw_rate = 0.0f, g_look_pitch_rate = 0.0f;
 
-/* Look sensitivity multiplier: the options-menu "look sensitivity" slider, m_HAnalog / 128 (default 1.0).
+/* Look sensitivity multiplier: the options-menu "look sensitivity" slider, m_LookSens / 128 (default 1.0).
  * tengine.c publishes it each frame from m_Options so a backend can read it without the game struct. The
  * SDL2 backend scales its controller right-stick look by it; the mouse keeps its own mouse_sensitivity, and
- * the N64-stick look (3DS, arrow keys) is already scaled by m_HAnalog in control.c. */
+ * the N64-stick look (3DS, arrow keys) is already scaled by m_LookSens in control.c. */
 float g_turok_look_sens = 1.0f;
 
 /* Analog movement levels for the 3DS dual-analog move stick (the nub), -1..+1. In Turok's control config

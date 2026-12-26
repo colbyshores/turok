@@ -77,11 +77,9 @@ static char	text_blood_green[] = {"green blood"};
 static char	text_musicvolume[] = {"music volume"};
 static char	text_sfxvolume[] = {"sfx volume"};
 static char	text_opacity[] = {"opacity"};
-/* PORT: the two analog-sensitivity sliders are repurposed as PER-STICK: m_HAnalog scales the whole LOOK/aim
- * stick (turn + look-pitch, control.c), m_VAnalog scales the MOVE stick (g_turok_forward/strafe, tmove.c).
- * (3DS Circle Pad + C-stick / a PC gamepad's two sticks.) N64 keeps the stock per-axis rows (the #else). */
-static char	text_hanalog[] = {"look sensitivity"};
-static char	text_vanalog[] = {"move sensitivity"};
+/* one slider per stick: look (control.c) and move (CTMove) */
+static char	text_looksens[] = {"look sensitivity"};
+static char	text_movesens[] = {"move sensitivity"};
 static char	text_exit[] = {"exit"};
 static char	text_levelicons[] = {"level icons"};
 
@@ -431,8 +429,8 @@ t_Option options[]=
 	OPTIONSBIG_SPACING, text_musicvolume,
 	OPTIONSBIG_SPACING, text_sfxvolume,
 	OPTIONSBIG_SPACING, text_opacity,
-	OPTIONSBIG_SPACING, text_hanalog,
-	OPTIONSBIG_SPACING, text_vanalog,
+	OPTIONSBIG_SPACING, text_looksens,
+	OPTIONSBIG_SPACING, text_movesens,
 	OPTIONSBIG_SPACING, text_drawdist,
 #ifdef PLATFORM_3DS
 	OPTIONSMENU_SPACING, text_move_cstick,		// swap-sticks toggle; String reassigned each Draw
@@ -470,8 +468,8 @@ void COptions__Store(COptions *pThis)
 		pThis->m_Storage_RHControl = pThis->m_RHControl ;
 		pThis->m_Storage_Blood		= pThis->m_Blood ;
 		pThis->m_Storage_Opacity	= pThis->m_Opacity ;
-		pThis->m_Storage_HAnalog  	= pThis->m_HAnalog ;
-		pThis->m_Storage_VAnalog  	= pThis->m_VAnalog ;
+		pThis->m_Storage_LookSens  	= pThis->m_LookSens ;
+		pThis->m_Storage_MoveSens  	= pThis->m_MoveSens ;
 		pThis->m_Storage_Difficulty = GetApp()->m_Difficulty ;
 	}
 }
@@ -487,8 +485,8 @@ void COptions__Restore(COptions *pThis)
 		pThis->m_RHControl	= pThis->m_Storage_RHControl ;
 		pThis->m_Blood			= pThis->m_Storage_Blood ;
 		pThis->m_Opacity		= pThis->m_Storage_Opacity ;
-		pThis->m_HAnalog		= pThis->m_Storage_HAnalog ;
-		pThis->m_VAnalog		= pThis->m_Storage_VAnalog ;
+		pThis->m_LookSens		= pThis->m_Storage_LookSens ;
+		pThis->m_MoveSens		= pThis->m_Storage_MoveSens ;
 		GetApp()->m_Difficulty = pThis->m_Storage_Difficulty ;
 		CTControl__CTControl(pThis->m_RHControl) ;
 	}
@@ -499,8 +497,8 @@ void COptions__SetAttractDefaults(COptions *pThis)
 {
 	GetApp()->m_dwCheatFlags = 0 ;
 	pThis->m_Opacity = 255 ;
-	pThis->m_HAnalog = 128 ;
-	pThis->m_VAnalog = 128 ;
+	pThis->m_LookSens = 128 ;
+	pThis->m_MoveSens = 128 ;
 	pThis->m_RHControl = TRUE;
 	pThis->m_Blood = BLOOD_RED ;
 
@@ -514,8 +512,8 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_MusicVolume = 180 ;
 	pThis->m_SFXVolume = 255;
 	pThis->m_Opacity = 255 ;
-	pThis->m_HAnalog = 100 ;
-	pThis->m_VAnalog = 100 ;
+	pThis->m_LookSens = 100 ;
+	pThis->m_MoveSens = 100 ;
 	s_StepLatch = 0;
 #if !defined(PLATFORM_3DS)
 	/* Seed the resolution selector from the saved window size: exact preset match, else the nearest preset by
@@ -670,20 +668,20 @@ INT32 COptions__Update(COptions *pThis)
 				break ;
 
 			case OPTIONS_HANALOG:
-				pThis->m_HAnalog += delta ;
+				pThis->m_LookSens += delta ;
 
-				if (pThis->m_HAnalog < 0)
-					pThis->m_HAnalog = 0;
-				if (pThis->m_HAnalog >255)
-					pThis->m_HAnalog = 255;
+				if (pThis->m_LookSens < 0)
+					pThis->m_LookSens = 0;
+				if (pThis->m_LookSens >255)
+					pThis->m_LookSens = 255;
 				break ;
 			case OPTIONS_VANALOG:
-				pThis->m_VAnalog += delta ;
+				pThis->m_MoveSens += delta ;
 
-				if (pThis->m_VAnalog < 0)
-					pThis->m_VAnalog = 0;
-				if (pThis->m_VAnalog >255)
-					pThis->m_VAnalog = 255;
+				if (pThis->m_MoveSens < 0)
+					pThis->m_MoveSens = 0;
+				if (pThis->m_MoveSens >255)
+					pThis->m_MoveSens = 255;
 				break ;
 			case OPTIONS_DRAWDIST:
 			{	extern float g_cfg_drawdist; extern float turok_drawdist_sanitize(float v);
@@ -1750,7 +1748,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			
 			// H ANALOG
 			// bar
-			slidex = pThis->m_HAnalog *118 / 255;
+			slidex = pThis->m_LookSens *118 / 255;
 			slidey += options[3].Spacing ;
 
 			COnScreen__Draw16BitGraphic(ppDLP,
@@ -1764,7 +1762,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 			// V ANALOG
 			// bar
-			slidex = pThis->m_VAnalog *118 / 255;
+			slidex = pThis->m_MoveSens *118 / 255;
 			slidey += options[4].Spacing ;
 
 			COnScreen__Draw16BitGraphic(ppDLP,

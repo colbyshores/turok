@@ -809,7 +809,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 
 			// calc scaler value to adjust vertical analog motion for control
-			scalerv = ((float)GetApp()->m_Options.m_VAnalog);
+			scalerv = ((float)GetApp()->m_Options.m_MoveSens);
 			if (scalerv < 20.0f)
 				scalerv = 20.0f;
 			scalerv = scalerv / 128.0f;
@@ -2295,7 +2295,7 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
 extern float	g_turok_forward, g_turok_strafe;
 static float CTMove__MoveStick(CEngineApp *pApp, float level)
 {
-	const float	sens = (float)pApp->m_Options.m_VAnalog / 128.0f;
+	const float	sens = (float)pApp->m_Options.m_MoveSens / 128.0f;
 	float			a = level < 0 ? -level : level;
 
 	if (a == 0 || CAttractDemo__Active() || CCamera__InCinemaMode(&pApp->m_Camera))

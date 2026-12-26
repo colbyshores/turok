@@ -212,8 +212,8 @@ typedef struct CPersistantData_t
 	u32	MusicVolume ;
 	u32	SFXVolume ;
 	u32	Opacity ;
-	u32	HAnalog ;
-	u32	VAnalog ;
+	u32	LookSens ;
+	u32	MoveSens ;
 	u32	CheatFlags ;
 	u32	EnabledCheatFlags ;
 

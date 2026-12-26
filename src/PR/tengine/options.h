@@ -85,8 +85,8 @@ typedef struct COption_t
 	INT32				m_MusicVolume ;
 	INT32				m_SFXVolume ;
 	INT32				m_Opacity ;
-	INT32				m_HAnalog ;
-	INT32				m_VAnalog ;
+	INT32				m_LookSens ;
+	INT32				m_MoveSens ;
 	/* ★ PORT: the draw-distance slider's state lives in a FILE-SCOPE static in options.c (s_DrawDistLatch),
 	 * NOT a struct field — growing COptions shifts every CEngineApp field after m_Options, and a stale
 	 * incremental build then links mismatched layouts → corrupted cache/texture pointers (the 3DS Luma crash
@@ -99,8 +99,8 @@ typedef struct COption_t
 	BOOL				m_Storage_RHControl ;
 	BOOL				m_Storage_Blood ;
 	INT32				m_Storage_Opacity ;
-	INT32				m_Storage_HAnalog ;
-	INT32				m_Storage_VAnalog ;
+	INT32				m_Storage_LookSens ;
+	INT32				m_Storage_MoveSens ;
 	INT32				m_Storage_Difficulty ;
 } COptions ;
 

@@ -1583,8 +1583,8 @@ void CSave__PrepareData(void)
 	persist->MusicVolume						= GetApp()->m_Options.m_MusicVolume ;
 	persist->SFXVolume						= GetApp()->m_Options.m_SFXVolume ;
 	persist->Opacity							= GetApp()->m_Options.m_Opacity ;
-	persist->HAnalog							= GetApp()->m_Options.m_HAnalog ;
-	persist->VAnalog							= GetApp()->m_Options.m_VAnalog ;
+	persist->LookSens							= GetApp()->m_Options.m_LookSens ;
+	persist->MoveSens							= GetApp()->m_Options.m_MoveSens ;
 
 	persist->Difficulty						= GetApp()->m_Difficulty ;
 
@@ -1669,8 +1669,8 @@ void CLoad__ExtractData(void)
   	GetApp()->m_Options.m_MusicVolume			= persist->MusicVolume ;
   	GetApp()->m_Options.m_SFXVolume				= persist->SFXVolume ;
   	GetApp()->m_Options.m_Opacity					= persist->Opacity ;	
-  	GetApp()->m_Options.m_HAnalog					= persist->HAnalog	;
-  	GetApp()->m_Options.m_VAnalog					= persist->VAnalog	;
+  	GetApp()->m_Options.m_LookSens					= persist->LookSens	;
+  	GetApp()->m_Options.m_MoveSens					= persist->MoveSens	;
 
 	CTControl__CTControl(GetApp()->m_Options.m_RHControl) ;
 
