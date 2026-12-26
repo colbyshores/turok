@@ -78,7 +78,7 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_heat_force,
-    g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_warp_r = 100, g_cfg_fx_grass;
+    g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
@@ -245,12 +245,7 @@ int main(void) {
   frame(0, x1, z1, NULL); ok(!turok_fx_mirror_begin(s_ur, &mh, mr), "no water drawn this frame: no mirror image");
   turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   /* ---- the warp's near field ---- */
-  g_cfg_fx_water_warp = 1; g_cfg_fx_warp_r = 200;   /* radius 960 (A 0.6 at 400 px, doubled): the cell 1000 away is near */
-  frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
-  frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
-  ok(s_wrefl_draws == 2 && s_warp_draws == 2, "near (radius 960): both cells warp, fine grid");
-  turok_fx_end_frame(); reset();
-  g_cfg_fx_warp_r = 100;  /* radius 480: the cell at 1100 (1000 from the eye) is out */
+  g_cfg_fx_water_warp = 1;   /* radius 480 (A 0.6 at 400 px): the cell at 1100 (1000 from the eye) is out */
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays(); turok_fx_end_frame(); reset();
   frame(2, xfar, zfar, NULL); turok_fx_stage_overlays();
   ok(s_wrefl_draws == 2 && s_fxw_group[0].near_ + s_fxw_group[1].near_ == 1, "radius 480: the cell 1000 units away draws the coarse grid");
@@ -261,7 +256,6 @@ int main(void) {
       for (d = 0.0f; d < 2.0f * R; d += 1.0f) { float a = R * k - d * k; a = a < 0 ? 0 : (a > 1 ? 1 : a);
         if (fabsf(a - prev) > step) step = fabsf(a - prev); prev = a; }
       ok(step < 0.006f && prev == 0.0f, "the warp's fade: at most 1/192 per world unit (no ring), zero by the radius"); }
-  g_cfg_fx_warp_r = 100;
   g_cfg_fx_water_warp = 2; turok_fx_sanitize();
   ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
   /* ---- a level reset: the section meshes die and come back under other handles ---- */

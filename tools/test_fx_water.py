@@ -51,7 +51,7 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_heat_force,
-    g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_warp_r = 100, g_cfg_fx_grass;
+    g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}
@@ -217,7 +217,7 @@ int main(int argc, char **argv) {
   ok(s_copies == 0 && s_warp_draws == 0, "warp off: no scene copy staged, no warp flag");
   turok_fx_end_frame(); reset();
   /* ---- the warp: one cell in its reach, the pool warps as one (they share a band) ---- */
-  g_cfg_fx_water_warp = 1; g_cfg_fx_warp_r = 20;   /* radius 96: cell 1's water at 1500 is far out of it */
+  g_cfg_fx_water_warp = 1;   /* radius 480: cell 1's water at 1500 is far out of it */
   {   const float xa[2] = { 100, 1500 }, za[2] = { 100, 100 };
       int i;
       for (i = 0; i < 4; i++) { reset(); frame(2, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }

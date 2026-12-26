@@ -854,7 +854,7 @@ static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_GLINT_GAIN   3.0f
 
 /* The warp's radius: where its shift A * W / w falls under half a pixel (W the render width: the 3DS panel's 400),
- * w >= 2 * A * W; |eye - W| >= w, so the fade on the eye distance is conservative. fx_warp_r (dev) scales it. */
+ * w >= 2 * A * W; |eye - W| >= w, so the fade on the eye distance is conservative. */
 static float fxw_warp_radius(void)
 {
     int w = 400, h = 240;
@@ -862,7 +862,7 @@ static float fxw_warp_radius(void)
     tgfx_target_size(&w, &h);
 #endif
     (void) h;
-    return 2.0f * FXW_WARP_AMP * (float) w * (float) g_cfg_fx_warp_r * 0.01f;
+    return 2.0f * FXW_WARP_AMP * (float) w;
 }
 
 static __attribute__((noinline)) void turok_fx_wrefl_stage(void)

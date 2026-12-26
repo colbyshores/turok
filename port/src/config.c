@@ -480,7 +480,6 @@ int   g_cfg_model_lod_max = 32;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_rays, g_cfg_fx_lights;
 int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
 int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
-int g_cfg_fx_warp_r = 100;   /* DEV: the surface warp's radius, % of the half-pixel distance (09_fxwater.inc) */
 int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
 /* DEV capture poses (tmove.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
@@ -571,7 +570,6 @@ static const CfgKey s_keys[] = {
     { "qa_pos_x",          CK_F2,    CC_DEV, 0, &g_cfg_qa_pos_x },
     { "qa_pos_z",          CK_F2,    CC_DEV, 0, &g_cfg_qa_pos_z },
     { "qa_pos_yaw",        CK_F4,    CC_DEV, 0, &g_cfg_qa_pos_yaw },
-    { "fx_warp_r",         CK_CLAMP, CC_DEV, 0, &g_cfg_fx_warp_r, 10, 200 },
 #endif
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
