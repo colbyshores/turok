@@ -22,7 +22,6 @@
 #include "synthInternals.h"
 #include <em.h>
 #include <os.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <math.h>
 #include <assert.h>
@@ -648,7 +647,6 @@ static float _voiceRate(const ALEnvMixer *e)
 
 static void _voiceStart(ALEnvMixer *e, ALWaveTable *wave)
 {
-    const PVoice *pv = (const PVoice *)((const char *)e - offsetof(PVoice, envmixer));
     const TurokVoiceSample *sample = turokVoiceResolve((const struct ALWaveTable_s *)wave);
     TurokVoiceMix m;
 
@@ -658,7 +656,7 @@ static void _voiceStart(ALEnvMixer *e, ALWaveTable *wave)
         return;
     }
     _voiceGains(e->dryamt, e->wetamt, e->cvolL, e->cvolR, &m);
-    turokVoiceStart(e->vidx, sample, pv->vvoice->priority, _voiceRate(e), &m);
+    turokVoiceStart(e->vidx, sample, _voiceRate(e), &m);
     e->vlive = 1;
 }
 
