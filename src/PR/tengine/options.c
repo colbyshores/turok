@@ -7,22 +7,19 @@
 #include "audio.h"
 #include "dlists.h"
 #include "gfx16bit.h"
+#include "turok_german.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
 // Position and dimentions of options screen
-#ifdef GERMAN
-#define OPTIONS_WIDTH	(266)
-#define OPTIONS_HEIGHT	(200)
-#define OPTIONSMENU_Y 			(OPTIONS_Y + 48)
-#elif defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#define OPTIONS_WIDTH	(turokGerman() ? 266 : 208)		/* the German labels are longer */
+#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
 /* PC: the draw-distance row plus the PC rows (resolution, fullscreen, fps cap, textures, enemies, frame stats, effects,
  * controls, gamepad) overflow the stock 210-tall box beyond the bottom of the 240px screen — grow the box,
  * tighten the header gap and the row spacing (OPTIONSBIG_SPACING 20, OPTIONSMENU_SPACING 10) so every row
  * stays on-screen. PC-only, so 3DS/N64 layout is byte-identical (the #else below). */
-#define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 18)
 /* six slider rows at 20 px + eleven visible small rows at 10 px (resolution, fullscreen, fps cap, textures, enemies,
@@ -33,7 +30,6 @@
 /* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
  * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
  * 240). 3DS-only; the N64 build keeps the stock 210 box. */
-#define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(278)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 22)
 #ifdef THREEDS_UPDATER
@@ -43,7 +39,6 @@
 #define OPTIONSMENU_SPACING	12
 #endif
 #else
-#define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(210)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 40)
 #endif
@@ -104,20 +99,6 @@ static char	text_exit[] = {"exit"};
 static char	text_levelicons[] = {"level icons"};
 #endif
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_control_left[] = {"linksh<nder"};		//a.
-static char	text_control_right[] = {"rechtsh<nder"};	//a.
-
-static char	text_musicvolume[] = {"musik lautst<rke"};	//a.
-static char	text_sfxvolume[] = {"soundeffekt lautst<rke"};	//a.
-static char	text_opacity[] = {"undurchsichtigkeit"};
-static char	text_hanalog[] = {"stick horizontal"};
-static char	text_vanalog[] = {"stick vertikal"};
-static char	text_exit[] = {"beenden"};
-static char	text_levelicons[] = {"level schl/ssel"};
-#endif
-
 
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------
@@ -172,6 +153,12 @@ static void options_models_toggle(void)
 	extern void turokModelsSetEnabled(int on);
 	if (turokModelsInstalled())
 		turokModelsSetEnabled(!turokModelsEnabled());
+}
+static char	text_german_off[] = {"us version"};		// german 0 (default)
+static char	text_german_on[]  = {"german version"};	// german 1: text and blood at once, robots and sounds from the next level load
+static char *options_german_label(void)
+{
+	return turokGerman() ? text_german_on : text_german_off;
 }
 static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics effects), defined below */
 /* The frame readout (turok.cfg perf_readout, port/include/turok_perfstats.h): off, the corner readout, or the
@@ -239,10 +226,11 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_MODELS		(6)		/* original / new models */
 #define DISPLAY_ROW_PERF		(7)		/* frame stats off / on / log */
 #define DISPLAY_ROW_EFFECTS		(8)		/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_BACK		(9)
-#define DISPLAY_ROWS			(10)
+#define DISPLAY_ROW_GERMAN		(9)		/* US / German version; skipped without german.pak */
+#define DISPLAY_ROW_BACK		(10)
+#define DISPLAY_ROWS			(11)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(180)		/* 12 top + 10 rows x 16 + 8 bottom */
+#define DISPLAY_HEIGHT			(180 + (turokGermanInstalled() ? DISPLAY_ROW_SP : 0))		/* 12 top + 10 or 11 rows x 16 + 8 bottom */
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -437,6 +425,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_models_old,		// original / new models; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_perf_off,		// frame stats off / on / log; String reassigned each Draw
+	0, text_german_off,							// US / German version; String and Spacing reassigned each Draw
 	OPTIONSMENU_SPACING, text_effects,			// -> the EFFECTS submenu (graphics effects)
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
@@ -453,9 +442,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_padcontrols,		// -> gamepad button-remap submenu (PC controller + 3DS)
 #endif
 	OPTIONSMENU_SPACING, text_control_left,
-#ifndef GERMAN
 	OPTIONSMENU_SPACING, text_blood_off,
-#endif
 	OPTIONSMENU_SPACING, text_exit,
 } ;
 
@@ -512,9 +499,6 @@ void COptions__SetAttractDefaults(COptions *pThis)
 #ifdef ENGLISH
 	pThis->m_Blood = BLOOD_RED ;
 #endif
-#ifdef GERMAN
-	pThis->m_Blood = BLOOD_OFF ;
-#endif
 
 	GetApp()->m_Difficulty = MEDIUM ;
 
@@ -556,9 +540,6 @@ void COptions__SetDefaults(COptions *pThis)
 #endif
 #ifdef ENGLISH
 	pThis->m_Blood = BLOOD_RED ;
-#endif
-#ifdef GERMAN
-	pThis->m_Blood = BLOOD_OFF ;
 #endif
 
 	GetApp()->m_ActualMusicVolume = ((float)pThis->m_MusicVolume / 255.0);
@@ -745,6 +726,7 @@ INT32 COptions__Update(COptions *pThis)
 			case OPTIONS_HDTEX:
 			case OPTIONS_MODELS:
 			case OPTIONS_PERF:
+			case OPTIONS_GERMAN:
 			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
 				if (step && !s_ResLatch) {
 					s_ResLatch = 1;
@@ -756,6 +738,8 @@ INT32 COptions__Update(COptions *pThis)
 						options_models_toggle();
 					else if (pThis->m_Selection == OPTIONS_PERF)
 						options_perf_step(step);
+					else if (pThis->m_Selection == OPTIONS_GERMAN)
+						turokGermanSetEnabled(!turokGerman());
 					else
 						options_toggle_fullscreen();
 				} else if (!step) {
@@ -808,6 +792,11 @@ INT32 COptions__Update(COptions *pThis)
 		else if (ReturnValue == OPTIONS_PERF)		/* activate cycles the frame stats: off, on, log */
 		{
 			options_perf_step(1) ;
+			ReturnValue = -1 ;
+		}
+		else if (ReturnValue == OPTIONS_GERMAN)		/* activate toggles the US / German version */
+		{
+			turokGermanSetEnabled(!turokGerman()) ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_EFFECTS)	/* activate enters the EFFECTS submenu */
@@ -871,7 +860,6 @@ INT32 COptions__Update(COptions *pThis)
 		}
 #endif
 #endif
-#ifndef GERMAN
 		else if (ReturnValue == OPTIONS_BLOOD)
 		{
 			pThis->m_Blood++ ;
@@ -884,7 +872,6 @@ INT32 COptions__Update(COptions *pThis)
 #endif
 			ReturnValue = -1 ;
 		}
-#endif
 		else if (ReturnValue == OPTIONS_EXIT)
 		{
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
@@ -1029,8 +1016,18 @@ static INT32 options_display_update(COptions *pThis)
 {
 	(void)pThis ;
 
-	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_DisplaySel >= DISPLAY_ROWS) s_DisplaySel = 0 ; }
-	if (CEngineApp__MenuUp(GetApp()))   { BarTimer = 0 ; if (--s_DisplaySel < 0) s_DisplaySel = DISPLAY_ROWS-1 ; }
+	if (CEngineApp__MenuDown(GetApp()))
+	{
+		BarTimer = 0 ;
+		if (++s_DisplaySel == DISPLAY_ROW_GERMAN && !turokGermanInstalled()) s_DisplaySel++ ;
+		if (s_DisplaySel >= DISPLAY_ROWS) s_DisplaySel = 0 ;
+	}
+	if (CEngineApp__MenuUp(GetApp()))
+	{
+		BarTimer = 0 ;
+		if (--s_DisplaySel < 0) s_DisplaySel = DISPLAY_ROWS-1 ;
+		if (s_DisplaySel == DISPLAY_ROW_GERMAN && !turokGermanInstalled()) s_DisplaySel-- ;
+	}
 
 	{	int back = 0 ;
 		extern int g_turok_menu_cancel ;
@@ -1062,6 +1059,8 @@ static INT32 options_display_update(COptions *pThis)
 					options_perf_step(1) ; break ;
 				case DISPLAY_ROW_EFFECTS:
 					options_fx_open() ; return -1 ;
+				case DISPLAY_ROW_GERMAN:
+					turokGermanSetEnabled(!turokGerman()) ; break ;
 				default: /* DISPLAY_ROW_BACK */
 					back = 1 ; break ;
 			}
@@ -1097,6 +1096,8 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 
 	// selection bar
 	y = DISPLAY_MENU_Y + s_DisplaySel * DISPLAY_ROW_SP ;
+	if (s_DisplaySel > DISPLAY_ROW_GERMAN && !turokGermanInstalled())
+		y -= DISPLAY_ROW_SP ;
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, DISPLAY_X+8, y-1, DISPLAY_WIDTH-16, DISPLAY_ROW_SP, pThis->m_Alpha) ;
 
@@ -1106,6 +1107,8 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	y = DISPLAY_MENU_Y ;
 	for (i = 0; i < DISPLAY_ROWS; i++)
 	{
+		if (i == DISPLAY_ROW_GERMAN && !turokGermanInstalled())
+			continue ;
 		switch (i)
 		{
 			case DISPLAY_ROW_3DSTYLE:  line = g_cfg_stereo_deep ? text_3d_deep : text_3d_classic ; break ;
@@ -1117,6 +1120,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
 			case DISPLAY_ROW_PERF:     line = options_perf_label() ; break ;
 			case DISPLAY_ROW_EFFECTS:  line = text_effects ; break ;
+			case DISPLAY_ROW_GERMAN:   line = options_german_label() ; break ;
 			default:                   line = text_back_row ; break ;
 		}
 
@@ -1714,6 +1718,12 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			options[OPTIONS_HDTEX].String = options_hdtex_label() ;
 			options[OPTIONS_MODELS].String = options_models_label() ;
 			options[OPTIONS_PERF].String = options_perf_label() ;
+			/* Without german.pak there is no version row. With it the list is a row longer, so the sliders move closer
+			 * together to keep the last row on the screen. */
+			options[OPTIONS_GERMAN].String = options_german_label() ;
+			options[OPTIONS_GERMAN].Spacing = turokGermanInstalled() ? OPTIONSMENU_SPACING : 0 ;
+			for (i=0; i<=OPTIONS_DRAWDIST; i++)
+				options[i].Spacing = turokGermanInstalled() ? OPTIONSBIG_SPACING-2 : OPTIONSBIG_SPACING ;
 #endif
 
 #ifdef PLATFORM_3DS
@@ -1725,7 +1735,6 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				options[OPTIONS_INVERTLOOK].String = g_cfg_invert_look ? text_invert_on : text_invert_off ; }
 #endif
 
-#ifndef GERMAN
 			if (pThis->m_Blood == BLOOD_OFF)
 				options[OPTIONS_BLOOD].String = text_blood_off ;
 #ifndef KANJI
@@ -1734,7 +1743,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 #endif
 			else
 				options[OPTIONS_BLOOD].String = text_blood_green ;
-#endif
+			options[OPTIONS_BLOOD].Spacing = turokGerman() ? 0 : OPTIONSMENU_SPACING ;	/* a German game has no blood row */
 
 			// draw each option
 			COnScreen__SetFontScale(1.0, 0.6) ;
@@ -1744,7 +1753,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 #ifdef PLATFORM_PORT
 				if (options[i].Spacing == 0) continue;  /* hidden row: PC control toggle */
 #endif
-				if (options[i].Spacing == OPTIONSBIG_SPACING)
+				if (options[i].Spacing > OPTIONSMENU_SPACING)	/* a slider */
 				{
 					if (i == pThis->m_Selection)
 						COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 200*1.25, 100*1.25, 100*1.25, 100*1.25) ;
