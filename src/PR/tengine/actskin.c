@@ -47,9 +47,6 @@ extern uint32_t	tgfx_native_frame_no(void);
 
 #define SKIN_ABS(v)		(((v) < 0.0f) ? -(v) : (v))	/* no fabsf: the engine headers do not declare it */
 
-extern int	g_cfg_actor_skin;
-extern float	g_cfg_model_lod_close, g_cfg_model_lod_mid;	/* least height on screen, as a share of its height */
-extern int	g_cfg_model_lod_max;							/* actors at the close level at once */
 
 /* One draw: a material, the mesh merged for it, and the section that stands for it. */
 typedef struct
@@ -698,7 +695,6 @@ static void SkinDrawSection(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw, BY
 
 void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 {
-	extern volatile const char	*g_turok_phase;
 	static CSkinBox	aBoxes[SKIN_NODES];
 	static TGfxBone	aLook[TMODEL_NODES];		/* vertex steps to actor space times the look's unit */
 	static const CSkinBox	empty = { { 1e30f, 1e30f, 1e30f }, { -1e30f, -1e30f, -1e30f } };

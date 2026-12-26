@@ -618,7 +618,7 @@ static void turok_sdl_update_input(void) {
         { extern float g_turok_forward, g_turok_strafe;
           g_turok_forward = -(float)axis_to_n64(ly) / 80.0f;   /* up = forward   */
           g_turok_strafe  =  (float)axis_to_n64(lx) / 80.0f; } /* right = strafe  */
-        /* right-stick LOOK scales by the "look sensitivity" slider (g_turok_look_sens = m_HAnalog), NOT the
+        /* right-stick LOOK scales by the "look sensitivity" slider (g_turok_look_sens = m_LookSens), NOT the
          * mouse's mouse_sensitivity — so a controller player tunes look feel from the same options slider. The
          * base gain reproduces the prior default at slider=1.0 (== the old mouse_sens 6.0 * 0.00004). */
         float gs = g_turok_look_sens * (6.0f * 0.00004f);

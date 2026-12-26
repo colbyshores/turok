@@ -316,6 +316,7 @@ void COnScreen__DrawText(Gfx **ppDLP,
 								 char *String,
 								 int nX, int nY,
 								 int Opacity, BOOL centre, BOOL shadow) ;
+void COnScreen__SetRowColor(Gfx **ppDLP, BOOL selected) ;		/* the row of a menu */
 void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg, int bb) ;
 void COnScreen__SetFontScale(float XScale, float YScale) ;
 void COnScreen__PrepareLargeFont(Gfx **ppDLP) ;
@@ -323,22 +324,8 @@ void COnScreen__PrepareSmallFont(Gfx **ppDLP) ;
 void COnScreen__PrepareNintendoFont(Gfx **ppDLP) ;
 
 void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity) ;
-/* P5: publish the live ENV for a `gDPSetEnvColor` that is emitted OUTSIDE this file, so the native
- * S10 arm's precombine texels carry the same tint the GBI does (see the note above on16_env()). */
+/* the tint of the next 16-bit block, for callers outside onscrn.c */
 void COnScreen__Set16BitEnv(int r, int g, int b, int a) ;
-void COnScreen__Draw16BitTexture(Gfx **ppDLP,
-										void *pTexture,
-										void *pOpacity,
-										int XPos, int YPos,
-										int TextureWidth, int TextureHeight) ;
-void COnScreen__Draw16BitScaledTexture(Gfx **ppDLP,
-											void *pTexture,
-											void *pOpacity,
-											float XPos, float YPos,
-											int TextureWidth, int TextureHeight,
-											float XScale, float YScale) ;
-
-
 void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, INT16 Y) ;
 void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale) ;
 

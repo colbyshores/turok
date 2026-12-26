@@ -169,12 +169,9 @@ void ProcessPlayerController(void)
 	if ( sx == -128 ) sx = -127;
 	if ( sy == -128 ) sy = -127;
 
-	scalerh = ((float)GetApp()->m_Options.m_HAnalog) / 128.0;
-	/* PORT: the two analog-sensitivity sliders are repurposed as PER-STICK (options menu shows "look
-	 * sensitivity" + "move sensitivity"): m_HAnalog = the whole LOOK stick (turn AND look-pitch), and
-	 * m_VAnalog is the MOVE stick (applied to g_turok_forward/strafe in tmove.c). So look-pitch uses
-	 * m_HAnalog here, not m_VAnalog. Default 128 => 1.0x on both. N64 keeps the per-axis behavior (#else). */
-	scalerv = ((float)GetApp()->m_Options.m_HAnalog) / 128.0;
+	/* one slider for the whole look stick, turn and pitch; 128 = 1.0 */
+	scalerh = ((float)GetApp()->m_Options.m_LookSens) / 128.0;
+	scalerv = ((float)GetApp()->m_Options.m_LookSens) / 128.0;
 
 	if (scalerh < (20.0/128.0))
 		scalerh = 20.0/128.0;

@@ -44,5 +44,7 @@ void		CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 												 unsigned int Shift);
 void		CTextureLoader__InvalidateTextureCache();
 
+extern TGfxTex	g_turok_native_tex;		/* what the last CTextureLoader__LoadTexture loaded; TGFX_NULL = nothing */
+
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TEXTLOAD

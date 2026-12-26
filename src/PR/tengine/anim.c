@@ -155,7 +155,7 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 
 	// increment frame counter
 	pThis->m_cFrame += frame_increment;
-	pThis->m_fStep = frame_increment;		/* #07: the increment THIS state really advanced by (AI slow mode, freeze, 0 on a skipped tick) */
+	pThis->m_fStep = frame_increment;		/* what this state really advanced by: AI in slow motion, frozen, or 0 on a skipped tick */
 
 	if (pThis->m_cFrame >= pThis->m_nFrames)
 	{
@@ -178,7 +178,7 @@ void CGameAnimateState__Advance(CGameAnimateState *pThis)
 			pThis->m_cFrame = ORDERBYTES(pTransition->m_nExitToFrame);
 
 		pThis->m_CycleCompleted = TRUE;
-		pThis->m_fStep = 0.0f;				/* #07: wrapped to the exit-to frame: the previous pose is the clip END, never cur - step, so do not blend backwards across the loop */
+		pThis->m_fStep = 0.0f;				/* wrapped: the pose before this one is the end of the clip, so there is nothing to blend from */
 
 		CIndexedSet__Destruct(&isAnim);
 		CIndexedSet__Destruct(&isTransitionTable);
@@ -277,13 +277,10 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	nRotationSets = CUnindexedSet__GetBlockCount(&usRotationSets);
 	allocSize += FixAlignment(US_TOTAL_SIZE(US_TOTAL_SIZE(sizeof(CRotFrame), nFrames), nRotationSets), IS_ALIGNMENT);
 
-	{ extern int fprintf(void*,const char*,...); extern void *stderr;
-	  if (nFrames < 0 || nFrames > 4096 || nTranslationSets < 0 || nTranslationSets > 4096
-	      || nRotationSets < 0 || nRotationSets > 4096) {
-	    fprintf(stderr, "[BT] DecompAnim ABORT — implausible block counts (would OOB)\n");
-	    return;
-	  } }
-
+	/* damaged counts would overflow the allocation size below and write past the block */
+	if (nFrames < 0 || nFrames > 4096 || nTranslationSets < 0 || nTranslationSets > 4096
+		 || nRotationSets < 0 || nRotationSets > 4096)
+		return;
 
 	// transition table
 	pbTransitionTable = CIndexedSet__GetBlockAndSize(&isAnim, CART_ANIM_isTransitionTable, &transitionTableSize);
@@ -385,8 +382,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 				rawBuffers[1] = (short*) (pScratchArea + 1*sizeof(short)*nFrames);
 				rawBuffers[2] = (short*) (pScratchArea + 2*sizeof(short)*nFrames);
 
-				{ extern int turok_adpcm_cap; turok_adpcm_cap = nFrames; }  /* bound decoder writes to the scratch */
-				adpcmDecode(rawBuffers, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), 3);
+				adpcmDecode(rawBuffers, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), 3, nFrames);
 
 				for (cFrame=0; cFrame<nFrames; cFrame++)
 				{
@@ -438,8 +434,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 			rawBuffers[2] = (short*) (pScratchArea + 2*sizeof(short)*nFrames);
 			rawBuffers[3] = (short*) (pScratchArea + 3*sizeof(short)*nFrames);
 
-			{ extern int turok_adpcm_cap; turok_adpcm_cap = nFrames; }  /* bound decoder writes to the scratch */
-			adpcmDecode(rawBuffers, (BYTE*) pbRotationSet, 4);
+			adpcmDecode(rawBuffers, (BYTE*) pbRotationSet, 4, nFrames);
 
 			CUnindexedSet__ConstructWithAllocatedBlock(&usRotationSet, pbNewRotationSet,
 																	 sizeof(CRotFrame), nFrames,

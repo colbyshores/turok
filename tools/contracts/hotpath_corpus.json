@@ -1077,15 +1077,6 @@
   },
   {
    "file": "src/PR/tengine/sun.c",
-   "symbol": "turok_fx_game_ground",
-   "scope": "body",
-   "why": "effects game-side reads, per frame",
-   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "active",
-   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
-  },
-  {
-   "file": "src/PR/tengine/sun.c",
    "symbol": "fxgame_norm",
    "scope": "body",
    "why": "effects game-side reads, per frame",

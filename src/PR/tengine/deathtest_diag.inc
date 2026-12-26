@@ -26,13 +26,9 @@
 
 #include "cartdir.h"
 
-extern int fprintf(void *, const char *, ...);
-extern void *stderr;
-extern int fflush(void *);
 extern int atoi(const char *);
 extern char *strchr(const char *, int);
 extern void _exit(int);
-extern int g_turok_logic_tick;
 
 #define DT_LEGAL_LEVEL 44     /* the cart level of LEGALSCREEN_WARP_ID */
 #define DT_STUCK_TICKS 2400   /* 80 s at the 30 Hz step; the slowest death measured takes 608 ticks */
@@ -72,8 +68,8 @@ static void dt_report(CEngineApp *pThis, const char *tag)
 {
 	CGameObjectInstance *p = CEngineApp__GetPlayer(pThis);
 
-	fprintf(stderr, "[deathtest] %s trial=%d lives_at_kill=%d air=%d ticks=%u mode=%d death=%d gameover=%d "
-		"cinema=%d cam=%d cflags=0x%x lives=%d deathstage=%d hp=%d onground=%d y=%.1f\n",
+	turokLog("[deathtest] %s trial=%d lives_at_kill=%d air=%d ticks=%u mode=%d death=%d gameover=%d "
+		"cinema=%d cam=%d cflags=0x%x lives=%d deathstage=%d hp=%d onground=%d y=%.1f",
 		tag, dt_trial, dt_lives, dt_air, dt_ticks, (int) pThis->m_Mode, pThis->m_Death,
 		(int) pThis->m_bGameOver, (int) pThis->m_Camera.m_CinemaMode, (int) pThis->m_Camera.m_Mode,
 		(unsigned) pThis->m_CinemaFlags, (int) CTurokMovement.Lives, (int) CTurokMovement.DeathStage,
@@ -91,8 +87,7 @@ static int dt_is_death_cinema(int mode)
 static void dt_fail(CEngineApp *pThis, const char *tag)
 {
 	dt_report(pThis, tag);
-	fprintf(stderr, "[deathtest] %s deaths=%d resurrects=%d first=%d\n", tag, dt_deaths, dt_resurrects, dt_first_death);
-	fflush(stderr);
+	turokLog("[deathtest] %s deaths=%d resurrects=%d first=%d", tag, dt_deaths, dt_resurrects, dt_first_death);
 	_exit(5);
 }
 
@@ -113,7 +108,7 @@ static void dt_watch_cinema(CEngineApp *pThis)
 	if (pl && c->m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE && !start && pThis->m_FadeAlpha > 0.004f &&
 	    pl->ah.ih.m_vPos.y > dt_fall_y + 1.0f)
 	{
-		fprintf(stderr, "[deathtest] fall cinematic replays: y %.1f -> %.1f at x=%.1f z=%.1f stagetime=%.1f fade=%.3f\n",
+		turokLog("[deathtest] fall cinematic replays: y %.1f -> %.1f at x=%.1f z=%.1f stagetime=%.1f fade=%.3f",
 			(double) dt_fall_y, (double) pl->ah.ih.m_vPos.y, (double) pl->ah.ih.m_vPos.x, (double) pl->ah.ih.m_vPos.z,
 			(double) c->m_StageTime, (double) pThis->m_FadeAlpha);
 		dt_fail(pThis, "REPLAY");
@@ -127,7 +122,7 @@ static void dt_watch_cinema(CEngineApp *pThis)
 		return;
 	if (dt_is_death_cinema(c->m_Mode))
 	{
-		fprintf(stderr, "[deathtest] cine trial=%d mode=%d death=%d ticks=%u\n", dt_trial, (int) c->m_Mode,
+		turokLog("[deathtest] cine trial=%d mode=%d death=%d ticks=%u", dt_trial, (int) c->m_Mode,
 			dt_deaths + 1, dt_ticks);
 		if (!dt_dead)
 			dt_fail(pThis, "REFIRE");
@@ -138,7 +133,7 @@ static void dt_watch_cinema(CEngineApp *pThis)
 	}
 	else if (c->m_Mode == CAMERA_CINEMA_TUROK_RESURRECT_MODE && dt_dead)
 	{
-		fprintf(stderr, "[deathtest] cine trial=%d mode=%d resurrect=%d ticks=%u\n", dt_trial, (int) c->m_Mode,
+		turokLog("[deathtest] cine trial=%d mode=%d resurrect=%d ticks=%u", dt_trial, (int) c->m_Mode,
 			dt_resurrects + 1, dt_ticks);
 		if (++dt_resurrects > 1)
 			dt_fail(pThis, "TWICE");
@@ -200,7 +195,7 @@ static int dt_fall_place(CEngineApp *pThis, CGameObjectInstance *p)
 	p->ah.ih.m_vPos.y = g + heights[dt_rand() & 3] * SCALING_FACTOR;
 	p->ah.ih.m_pCurrentRegion = r;
 	p->ah.m_vVelocity.x = p->ah.m_vVelocity.y = p->ah.m_vVelocity.z = 0.0f;
-	fprintf(stderr, "[deathtest] fall trial=%d pits=%d at=(%.1f,%.1f,%.1f) pitfloor=%.1f\n", dt_trial, cnt,
+	turokLog("[deathtest] fall trial=%d pits=%d at=(%.1f,%.1f,%.1f) pitfloor=%.1f", dt_trial, cnt,
 		(double) x, (double) p->ah.ih.m_vPos.y, (double) z, (double) g);
 	return 1;
 }
@@ -239,7 +234,7 @@ static void turok_deathtest_frame(CEngineApp *pThis)
 		}
 		else if (dt_title == 1 && pThis->m_Mode == MODE_LEGALSCREEN)
 		{
-			fprintf(stderr, "[deathtest] title trial=%d over=%d level=%d ticks=%u\n", dt_trial, dt_over,
+			turokLog("[deathtest] title trial=%d over=%d level=%d ticks=%u", dt_trial, dt_over,
 				pThis->m_Scene.m_nLevel, dt_ticks);
 			if (!dt_over || pThis->m_Scene.m_nLevel != DT_LEGAL_LEVEL)
 				dt_fail(pThis, "NOTITLE");
@@ -262,15 +257,13 @@ static void turok_deathtest_frame(CEngineApp *pThis)
 		dt_wait = 20 + (int) (dt_rand() % 120);
 		if (++dt_trial >= dt_trials)
 		{
-			fprintf(stderr, "[deathtest] PASS trials=%d\n", dt_trials);
-			fflush(stderr);
+			turokLog("[deathtest] PASS trials=%d", dt_trials);
 			_exit(0);
 		}
 	}
 	else if (dt_ticks > DT_STUCK_TICKS)
 	{
 		dt_report(pThis, "STUCK");
-		fflush(stderr);
 		_exit(3);
 	}
 }
@@ -302,7 +295,6 @@ static void turok_deathtest_game(CEngineApp *pThis)
 		if (!dt_fall_place(pThis, p))
 		{
 			dt_report(pThis, "NOFALL");
-			fflush(stderr);
 			_exit(4);
 		}
 		dt_dead = 1;

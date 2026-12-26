@@ -115,16 +115,6 @@ CTControl* CTControl__CTControl(BOOL Right)
 	pCTControl->MapRight			= Right ? R_JPAD : R_CBUTTONS;
 	pCTControl->TypeMapRight	= CTTYPE_DOWN;
 
-	pCTControl->PreMapUp			= 0;
-	pCTControl->NotMapUp			= 0;
-	pCTControl->MapUp				= Right ? U_JPAD : U_CBUTTONS;
-	pCTControl->TypeMapUp		= CTTYPE_DOWN;
-
-	pCTControl->PreMapDown		= 0;
-	pCTControl->NotMapDown		= 0;
-	pCTControl->MapDown			= Right ? D_JPAD : D_CBUTTONS;
-	pCTControl->TypeMapDown		= CTTYPE_DOWN;
-
 	// analog controls
 	pCTControl->PreAnalogLeft	 	= 0;
 	pCTControl->NotAnalogLeft	 	= 0;
@@ -488,8 +478,6 @@ float CTControl__IsSwimUp						( CTControl *pThis )	{return CTControl__Action ( 
 float CTControl__IsSwimBurstForward			( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->SwimBurstForward,			pThis->PreSwimBurstForward,			pThis->TypeSwimBurstForward,			pThis->NotSwimBurstForward			);}
 float CTControl__IsMapLeft						( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->MapLeft,						pThis->PreMapLeft,						pThis->TypeMapLeft,						pThis->NotMapLeft						);}
 float CTControl__IsMapRight					( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->MapRight,					pThis->PreMapRight,						pThis->TypeMapRight,						pThis->NotMapRight					);}
-float CTControl__IsMapUp						( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->MapUp,						pThis->PreMapUp,							pThis->TypeMapUp,							pThis->NotMapUp						);}
-float CTControl__IsMapDown						( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->MapDown,						pThis->PreMapDown,						pThis->TypeMapDown,						pThis->NotMapDown						);}
 float CTControl__IsStartJump					( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->StartJump,					pThis->PreStartJump,						pThis->TypeStartJump,					pThis->NotStartJump					);}
 float CTControl__IsAnalogLeft				  	( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->AnalogLeft,					pThis->PreAnalogLeft,					pThis->TypeAnalogLeft,					pThis->NotAnalogLeft					);}
 float CTControl__IsAnalogRight			  	( CTControl *pThis )	{return CTControl__Action ( pThis, pThis->AnalogRight,				pThis->PreAnalogRight,					pThis->TypeAnalogRight,					pThis->NotAnalogRight				);}

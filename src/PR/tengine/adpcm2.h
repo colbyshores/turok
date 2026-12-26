@@ -35,6 +35,6 @@
 extern s32		adpcmGetBufferSize(s32 NumSignals, s32 SampleLen) ;
 
 extern s32		adpcmEncode (u8 *ADPCMBuffer, s16 **RawBuffers, s32 NumSignals, s32 SampleLen) ;
-extern s32		adpcmDecode (s16 **RawBuffers, u8 *ADPCMBuffer, s32 NumSignals) ;
+extern s32		adpcmDecode (s16 **RawBuffers, u8 *ADPCMBuffer, s32 NumSignals, s32 MaxSamples) ;
 
 #endif /*__ADPCM2_H__*/

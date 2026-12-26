@@ -58,16 +58,6 @@ int   g_cfg_capture_frame = -1;      /* 3DS: render frame index at which turokGf
 int   g_cfg_fakeinput    = 0;        /* QA: synthetic controller input on 3DS, the cfg twin of PC
                                       * TUROK_FAKEINPUT. The modes are those of inputReadController (input.c).
                                       * 0 = real HID. */
-int   g_cfg_forcemap     = 0;        /* QA: 1 = hold the automap open so a capture has the map on screen.
-                                      * The 3DS harness injects no HID, so this is the only way the device
-                                      * arm stages the map. It forces the overlay only, never a rendering
-                                      * detail. */
-int   g_cfg_forcetint    = 0;        /* QA: force a full-screen tint every frame through
-                                      * CEngineApp__RenderTint, the same display position a damage flash,
-                                      * underwater or warp fade uses. The cfg twin of PC TUROK_QA_TINT, which
-                                      * the 3DS cannot read. Value "r,g,b,a" (0..255; a == 0 = inert), parsed
-                                      * into g_cfg_forcetint_rgba. */
-unsigned char g_cfg_forcetint_rgba[4] = { 0, 0, 0, 0 };
 int   g_cfg_fps          = -1;       /* present-rate cap (3DS, dev); -1 = not set: uncapped, or the player's
                                       * framecap30. 0 = uncapped/vsync, 30/60 = sleep-paced caps (A/B). A set
                                       * value overrides framecap30. */
@@ -474,8 +464,8 @@ float turok_gameplay_drawdist(void)
 /* ---- the key table ----
  * One row per `key value` setting. PLAYER rows are what turokConfigSave writes to turok.cfg. DEV rows are
  * instruments and A/B levers: they are read from turok.dev.cfg (a DEV row in turok.cfg is still honoured,
- * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`) and the
- * string key `forcetint` are parsed separately. */
+ * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`)
+ * are parsed separately. */
 enum { CK_BOOL, CK_INT, CK_CLAMP, CK_F2, CK_F4 };   /* CK_CLAMP: int clamped to [lo, hi]; CK_F2/F4: float,
                                                      * saved with 2/4 decimals */
 enum { CC_PLAYER, CC_DEV };
@@ -506,7 +496,7 @@ int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) 
 int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
 int g_cfg_fx_warp_r = 100;   /* DEV: the surface warp's radius, % of the half-pixel distance (09_fxwater.inc) */
 int g_cfg_fx_heat_force;   /* DEV: the scene copy taken every frame, nothing drawn (cost arm H0) */
-/* DEV capture poses (tmove.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
+/* DEV capture poses (qa_dev.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
 float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
@@ -567,7 +557,6 @@ static const CfgKey s_keys[] = {
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },
     { "fakeinput",         CK_INT,  CC_DEV, 0, &g_cfg_fakeinput },
     { "capture_frame",     CK_INT,  CC_DEV, 0, &g_cfg_capture_frame },
-    { "forcemap",          CK_BOOL, CC_DEV, 0, &g_cfg_forcemap },
     { "fps",               CK_INT,  CC_DEV, 0, &g_cfg_fps },
     { "tick",              CK_INT,  CC_DEV, 0, &g_cfg_tick },
     { "realstep",          CK_INT,  CC_DEV, 0, &g_cfg_realstep },
@@ -721,21 +710,6 @@ static void cfg_parse_file(const char *path, int is_dev)
         if (!strncmp(key, "bind_", 5)) { turokConfigParseBind(key, sval); continue; }
 #endif
         if (!strncmp(key, "pad_", 4))  { turokConfigParsePad(key, sval); continue; }
-#if TUROK_DEV
-        if (!strcmp(key, "forcetint")) {              /* "r,g,b,a" */
-            int v[4] = { 0, 0, 0, 0 };
-            const char *q = sval;
-            for (i = 0; i < 4 && *q; i++) {
-                v[i] = atoi(q);
-                while (*q && *q != ',') q++;
-                if (*q == ',') q++;
-            }
-            for (i = 0; i < 4; i++)
-                g_cfg_forcetint_rgba[i] = (unsigned char) v[i];
-            g_cfg_forcetint = g_cfg_forcetint_rgba[3] ? 1 : 0;
-            continue;
-        }
-#endif
         for (i = 0; i < N_RETIRED; i++) {
             if (!strcmp(key, s_retired[i])) {
                 if (!warned_retired[i])

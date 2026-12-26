@@ -194,7 +194,7 @@ if not rom.is_file():
     print("sun rule census: no ROM at %s (set TUROK_ROM); skipped" % rom)
 else:
     sys.path.insert(0, str(repo / "tools"))
-    import section_census as sc
+    import cartblob as sc
     blob = rom.read_bytes()[sc.ROM_CART_OFFSET:sc.ROM_CART_OFFSET + sc.ROM_CART_SIZE]
     _, ro = sc.iset_header(blob)
     lb = ro[6]                                   # CART_ROOT_isLevels

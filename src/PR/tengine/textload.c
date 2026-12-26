@@ -29,7 +29,7 @@ void	CTextureLoader__Decompress(CTextureLoader *pThis, CCacheEntry **ppceTarget)
 void CTextureLoader__InvalidateTextureCache()
 {
 	rp_current_textureset = NULL;
-	{ extern TGfxTex g_turok_native_tex; g_turok_native_tex = TGFX_NULL; }
+	g_turok_native_tex = TGFX_NULL;
 }
 
 void CTextureLoader__ConstructFromAddressSize(CTextureLoader *pThis, ROMAddress *rpTextureSet, DWORD TextureSetSize)
@@ -173,24 +173,13 @@ void CTextureLoader__GetTextureInfo(CTextureLoader *pThis, CTextureInfo *pInfo)
 }
 
 /* ============================================================================
- * GBI-free S2 texture seam (see docs/gbi-free/findings/native-texture-seam.md).
+ * The texture set of a section, decoded to RGBA8 for the renderer.
  *
- * Fast3D uploads textures itself (import_texture_* in gfx_pc.cpp). The native HAL needs
- * its own upload, so the resolved texture set is decoded here to RGBA8 and handed to
- * tgfx_tex_create, which content-hash-dedups. The decode mirrors gfx_pc.cpp EXACTLY so the
- * native texels equal the interpreter's:
- *   palette : rdp.palette[i] = PD_BE16(src)  (gfx_dp_load_tlut)  -> turokSwap16 here
- *   CI8     : idx = bitmap[y*w+x]
- *   CI4     : linear i = y*w+x; byte = bitmap[i>>1]; nibble = (i&1)?low:high
- *   IA16    : low byte = intensity, high byte = alpha (palette_to_rgba32 G_TT_IA16)
- *   32RGBA  : 4 bytes copied verbatim (N64 RGBA32 is [R,G,B,A])
- *   MM16RGBA: base level RGBA16 (gDPSetTextureImage siz=2), big-endian 16-bit per texel
- *   5->8 scale = (v*255)/31  (SCALE_5_8)
+ * Palettes and 16-bit texels are big-endian; CI4 has the left texel in the high nibble; IA16 is intensity, then
+ * alpha; MM16RGBA takes its first level. Five bits become eight as v*255/31.
  *
- * Called from CTextureLoader__LoadTexture only when the engine's own texture cache says the
- * bitmap/palette changed (the loadBitmap/loadPalette gate), so it runs once per texture change,
- * not per section per frame. The result is published through g_turok_native_tex and read by
- * CGeometry__DrawSection immediately after its own load.
+ * Runs only when CTextureLoader__LoadTexture finds that bitmap or palette changed. The result is
+ * g_turok_native_tex, which the caller reads right after its own load. tgfx_tex_create shares equal textures.
  * ============================================================================ */
 TGfxTex g_turok_native_tex = TGFX_NULL;
 
@@ -198,24 +187,15 @@ static uint16_t turokSwap16(uint16_t v) { return (uint16_t)((v << 8) | (v >> 8))
 static BYTE     turokScale5to8(int v)   { return (BYTE)((v * 255) / 31); }
 
 #if !defined(PLATFORM_3DS)
-/* ----------------------------------------------------------------------------------------
- * Texture identity instrument (the HD-pack manifest key, docs/RENDER_FEATURES_ROADMAP.md §2/§4.1;
- * the retired Phase 5b offline bake used the same key).
- *
- * TUROK_TEXDUMP=<dir> writes the decoded RGBA8 of every texture this run decodes, named by
- * the input-identity FNV (turokNativeTexKey — FNV-1a 64
- * over the 6-byte format word, then the exact raw bitmap bytes the decoder reads, then the
- * palette block). tools/tex_census.py consumes the dump. Inert unless the variable is set.
- * -------------------------------------------------------------------------------------- */
-/* The engine headers `#define abs(n)` collide with <stdio.h>, so the port idiom (see fx.c:991)
- * is explicit externs rather than an include. */
+/* TUROK_TEXDUMP=<dir> writes every texture this run decodes, named by the hash of its input
+ * (turokNativeTexKey: the format, the bitmap's bytes, the palette). The HD texture pack is keyed by the same
+ * hash; tools/tex_census.py reads the files. */
+/* not <stdio.h>: the engine's abs() macro collides with the C library's headers */
 extern int sprintf(char*, const char*, ...) ;
 extern int snprintf(char*, unsigned, const char*, ...) ;
 extern void *fopen(const char*, const char*) ;
 extern int fclose(void*) ;
 extern unsigned int fwrite(const void*, unsigned int, unsigned int, void*) ;
-extern int fprintf(void*, const char*, ...) ;
-extern void *stderr ;
 static unsigned long long turokFnv1a64(unsigned long long h, const void *pv, int n)
 {
 	const unsigned char *p = (const unsigned char*) pv;
@@ -229,10 +209,7 @@ static unsigned long long turokFnv1a64(unsigned long long h, const void *pv, int
 	return h;
 }
 
-/* Bytes of bitmap data the decoder reads for `n` texels of `nFormat`, mirroring
- * the slice the key hashes. Identical to n/2, n, 2n, 4n for every n >= 2 (the four formats in this cart are
- * all power-of-two sized); the ceil form only differs for a 1-texel CI4 texture, where the C
- * decoder's own n/2 read would be zero bytes. */
+/* how many bytes of a bitmap the decoder reads: what the key hashes */
 static int turokNativeBitmapBytes(int nFormat, int n)
 {
 	switch (nFormat)
@@ -325,26 +302,20 @@ static void turokNativeTexDump(const char *pDir,
 	}
 
 	sDumped++;
-	fprintf(stderr, "[texdump] %d key=0x%016llx fmt=%d %dx%d bmp=%d/%dB pal=%d/%dB nb=%d np=%d\n",
+	turokLog("[texdump] %d key=0x%016llx fmt=%d %dx%d bmp=%d/%dB pal=%d/%dB nb=%d np=%d",
 	        sDumped, h, nFormat, 1 << nWidthShift, 1 << nHeightShift,
 	        nBitmapIndex, nBitmapBytes, nPaletteIndex, nPaletteBytes,
 	        nNumBitmaps, nNumPalettes);
 }
 #endif
 
-/* Identity cache: the ROM content behind (textureSet, bitmap, palette) is static (animation cycles
- * bitmap INDICES and never mutates bytes in place; the palette R/B version-swap runs once inside
- * Decompress, before the first decode), so the decode and its content hash are a pure function of
- * that identity. The cache maps the identity to the content hash. A known identity whose image the
- * backend still holds needs no decode: the hash alone names the texture. Anything else decodes.
- * The entries hold no texels: the backend's image is the only copy. Cached texel blocks of mixed
- * size, replaced in ring order, split the allocator's free space into holes smaller than a 64x64
- * decode, after which every decode buffer and every registry growth fails.
- * MEASURED 2026-12-08, emulator with the Old 3DS heap split (10 MB malloc heap): 4.9 MB free, largest block 15 KB.
- * A ring: a full cache forgets its oldest identity, which costs one decode on its next use.
- * 1024 entries, not 256: at 4x draw distance warp 8491 cycles more than 256 identities, the ring forgot
- * identities whose images were still resident, and each forgotten one re-decoded and re-hashed only to find its
- * own image (394 of 510 in-level decodes in 1,800 frames; run-data/texture_prebake_2026-12-18). 40 KB static. */
+/* The cart's textures never change, so a texture set, a bitmap and a palette name one picture. This table
+ * keeps the hash of each: when the renderer still holds that image, the hash is enough and nothing is
+ * decoded.
+ *
+ * It keeps no texels: cached blocks of mixed sizes broke the allocator's free space into holes too small for
+ * the next decode. A ring: when it is full it forgets the oldest, which costs one decode. 1024 entries,
+ * because at a high draw distance a level goes round more than 256 textures. */
 #define TUROK_TXIDC_N 1024
 typedef struct { const void *set; int bmp, pal, w, h, fmt; uint64_t hash; int used; } TurokTxidcEntry;
 static TurokTxidcEntry s_txidc[TUROK_TXIDC_N];
@@ -512,9 +483,8 @@ static uint64_t turokNativeTexelHash(const BYTE key[8], const uint32_t *texels, 
 	return h;
 }
 
-/* The decode's texels: a fixed buffer, not a malloc per texture miss (the per-use-allocation class of the texture packs'
- * read pool, port/src/common/08_hdtex.inc). Every texture of the retail cart is <= 4096 texels (64x64; the baked pack's
- * 2371 identities); a larger one, if a cart had it, takes the old malloc. Main thread only, not re-entered. */
+/* The decode's texels: a fixed buffer instead of a malloc per texture. No texture of the cart is larger than
+ * 64x64; a larger one would take a malloc. Main thread only. */
 #define TUROK_DECODE_TEXELS 4096
 static uint32_t s_turokDecodeTexels[TUROK_DECODE_TEXELS];
 
@@ -578,20 +548,17 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	{ TurokTxidcEntry *e = NULL;
 	  s_txidc_calls++;
 #ifdef PLATFORM_3DS
-	  /* PERF (item 6): the census line is a DIAGNOSTIC — plat3dsBootLog already drops every line
-	   * unless turok.cfg says `debug 1`, but the render-frame read, the %100 test and the
-	   * snprintf ran per LoadTexture call even when the line was going nowhere. Gate the whole
-	   * block on the same flag the log uses: `debug 1` in turok.cfg still gets the census. */
-	  { extern int g_cfg_debug;
-	    if (g_cfg_debug) {
-	      extern int turokGfxRenderFrame(void); extern void plat3dsBootLog(const char *msg);
-	      static int lastRf = -1; int rf = turokGfxRenderFrame();
-	      if (rf >= 0 && (rf % 100) == 0 && rf != lastRf) {
-	          char lb[128]; lastRf = rf;
-	          /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	          snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
-	          plat3dsBootLog(lb);
-	      } } }
+	  if (g_cfg_debug)
+	  {
+		  static int	s_lastFrame = -1;
+		  int			frame = turokGfxRenderFrame();
+
+		  if (frame >= 0 && (frame % 100) == 0 && frame != s_lastFrame)
+		  {
+			  s_lastFrame = frame;
+			  turokLog("[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", frame, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
+		  }
+	  }
 #endif
 #ifndef TUROK_HW_TXIDC_OFF
 	  e = turokTxidcLookup(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format);
@@ -709,17 +676,13 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 								*pbPalettes, *pPalette;
 	int						nPalettes, detail;
 	Gfx						*pDL;
-	unsigned int			tileU, tileV;
 	BOOL						loadBitmap, loadPalette;
 	static int				currentBitmap;
 	static int				currentPalette;
 	static unsigned int	currentTileFlagsU;
 	static unsigned int	currentTileFlagsV;
 
-	/* PART-LEAN (#43/#28/N1): with the bitmap, palette, tile flags and texture set all unchanged and the published handle alive, the
-	 * decision below is a no-op (the three index sets are walked only to decide). Answer it before walking. Same inputs as
-	 * loadBitmap/loadPalette plus the handle-alive validation (tgfx_tex_alive), so the two paths cannot disagree. The cache-age
-	 * touch the full path does on the texture-set entry is preserved (it does not change list order: see CCacheEntry__GetData). */
+	/* the same set, bitmap, palette and flags, and the image is still there: only age the entry */
 	if (rp_current_textureset == pThis->m_rpTextureSet
 		&& currentBitmap == nBitmap && currentPalette == nPalette
 		&& currentTileFlagsU == TileFlagsU && currentTileFlagsV == TileFlagsV
@@ -760,14 +723,8 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	loadPalette = (	(rp_current_textureset != pThis->m_rpTextureSet)
 						|| (currentPalette != nPalette) );
 
-	/* The statics above are the engine's "current texture" cache: when neither the
-	 * bitmap nor the palette changed, the decode below is skipped and the previously
-	 * published HAL handle is reused. That handle can outlive its registry slot —
-	 * the texture's creating owner can be evicted and the slot freed while sections
-	 * sharing this set keep publishing the dead handle, and their draws then sample
-	 * nothing (the key-intro black rectangle, ownmat dim=0x0 on a live handle).
-	 * Validate the published handle and force the decode when it no longer
-	 * resolves; the decode re-creates it under this set's ownership. */
+	/* The image may be gone although nothing changed here: whoever made it may have been evicted. Then decode
+	 * again, or every section that shares it would draw nothing. */
 	if (!tgfx_tex_alive(g_turok_native_tex))
 		loadBitmap = TRUE;
 
@@ -790,30 +747,8 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		tgfx_owner_end();
 		if (g_cfg_fx_grass)		/* fx_grass: is the published texture a grass ground (turok_fx.h seam 7) */
 			turok_fx_grass_tex_note(g_turok_native_tex, (const void *)pThis->m_rpTextureSet, nBitmap);
-
-		/* ★ P5 (TUROK_GBI_DL) — everything below is the RDP TEXTURE-UPLOAD half of this call and it is
-		 * the FALLBACK arm's only job here: the native arm decoded+published the texture above
-		 * (`turokNativeDecodeTexture`, gated by the engine's own `loadBitmap/loadPalette` decision,
-		 * which is NOT in this block) and carries its own tile scale in the material (`tex_scale_s/t`, geometry.c:842-853, computed from the SAME
-		 * MultU/MultV this function receives). Nothing in the block below is a DECISION: `tileU/tileV`
-		 * feed only these emits, `detail`/`pDL` only the MM16RGBA mip-map DL, and the trailing
-		 * `gSPTexture` only the RSP's tile scale. The two cache statics above (`rp_current_textureset`,
-		 * `currentBitmap`, …) were already updated for BOTH arms, so the Fast3D texture cache keeps its
-		 * hit/miss behaviour and no engine state changes. Hence the emits can be compiled out wholesale
-		 * (findings/p5-the-gbi-delete-is-a-compile-time-gate-and-one-file-proves-the-method.md §2). */
-		tileU = (TileFlagsU & G_TX_CLAMP) ? G_TX_NOMASK : pFormat->m_WidthShift;
-		tileV = (TileFlagsV & G_TX_CLAMP) ? G_TX_NOMASK : pFormat->m_HeightShift;
-		
-
-	}
-	else
-	{
 	}
 
-
-	/* Kept UNGATED: these destruct the CIndexedSet views of a cache block that is still the
-	 * authority for both arms (the native texture handle is owned by the texture-set cache entry,
-	 * PD-revision 4). */
 	CIndexedSet__Destruct(&isBitmaps);
 	CIndexedSet__Destruct(&isPalettes);
 	CIndexedSet__Destruct(&isTextureSet);

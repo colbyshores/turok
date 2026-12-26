@@ -73,15 +73,8 @@ typedef struct CGameRegion_t
 	struct CGameRegion_t	*m_pNeighbors[3];
 } CGameRegion;
 
-/* M5 collision parse incomplete: a region's corner pointer can be NULL or stale/wild at runtime — the
- * corner indices are valid at parse time, but the key-pickup/death cinematic's asset loads evict/move
- * the collision buffer the player's m_pCurrentRegion points into, leaving its m_pCorners dangling.
- * Every collision query that derefs (rgn)->m_pCorners[i]->m_vCorner must skip (taking the geometry's
- * no-corner fallback) when this is TRUE, or it SEGVs. Real corners share the (few-MB) collision buffer
- * with the region, so a corner NULL/N64-range or implausibly far (>256MB) from the region is bad.
- * Remove once collision-buffer lifetime/relocation is fixed (M5). The 16MB window comfortably covers
- * a level's whole collision blob (a few MB even for the largest levels) yet rejects NULL/wild/poison
- * (e.g. 0x14141414 uninitialised) corner pointers that sit further from their region than that. */
+/* TRUE when a region's corner pointer cannot be right: NULL, or farther from the region than a collision
+ * block is large. A query then answers as if there were no region. */
 #define PORT_CORNER_BAD(rgn, i) ( \
 		(unsigned long)((rgn)->m_pCorners[i]) < 0x10000UL || \
 		(unsigned long)((rgn)->m_pCorners[i]) >= 0x80000000UL || \
@@ -712,9 +705,7 @@ typedef struct CGameSection_t
 	BYTE				m_Color[4],							// RGBA
 						m_BlackColor[4];
 	WORD				m_MultU, m_MultV;
-	/* GBI-free S1: native HAL mesh handle for this section, built once in
-	 * CGeometry__Decompress from the polystream (0 = not built / Fast3D path).
-	 * Host-only: the N64 build keeps the struct byte-identical. */
+	/* the renderer's mesh of this section, made when it is unpacked; 0 = none */
 	DWORD				m_tgfxMesh;
 	DWORD				m_tgfxFast;						/* SECTION-FAST slot index + 1 (geometry.c), 0 = none */
 } CGameSection;

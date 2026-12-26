@@ -7,8 +7,8 @@ R11	hot	src/PR/tengine/particle.c::CParticle__Draw	5
 R11	hot	src/PR/tengine/particle.c::CParticle__DrawRandom	2
 R2	hot	port/fast3d/gfx_citro3d.cpp::c3d_top_ndc_pixel	2
 R2	hot	port/src/tgfx_c3d.c::c3d_nat_fog_alpha	1
-R2	hot	src/PR/tengine/geometry.c::turokRecordEnvColor	13
-R2	hot	src/PR/tengine/geometry.c::turokRecordPrimColor	3
+R2	hot	src/PR/tengine/geometry.c::CGeometry__DrawSectionSlow	13
+R2	hot	src/PR/tengine/geometry.c::turokRecordEnvColor	3
 R2	hot	src/PR/tengine/graphu64.c::CMtxF__ToMtxFast	16
 R2	hot	src/PR/tengine/particle.c::CParticle__Draw	6
 R2	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__Advance	3
@@ -53,6 +53,7 @@ R3	hot	src/PR/tengine/scene.c::CScene__BuildInstanceCollisionList	8
 R3	hot	src/PR/tengine/scene.c::CScene__DrawEnvironment	28
 R3	hot	src/PR/tengine/scene.c::CScene__DrawInstances	4
 R3	hot	src/PR/tengine/scene.c::CScene__FarTranspAdmit	1
+R3	hot	src/PR/tengine/scene.c::collscan_statics	4
 R3	hot	src/PR/tengine/unicol.c::CAnimInstanceHdr__Collision3	14
 R3	hot	src/PR/tengine/unicol.c::CCollide__TrackGround	3
 R3	hot	src/PR/tengine/volume.c::CPlane__Inside	1
@@ -149,7 +150,7 @@ R4	cold	turoksnd/abi/sndplayer.c::_handleEvent	2
 R4	cold	turoksnd/abi/synthesizer.c::_samplesToTime	5
 T2	cold	src/PR/tengine/frontend.c::CCredits__Draw	1
 T2	cold	src/PR/tengine/fx.c::CFxSystem__UpdateAllTimerFx	1
-T2	cold	src/PR/tengine/fx.c::FxSwooshNative	1
+T2	cold	src/PR/tengine/fx.c::FxSwooshStage	1
 T2	cold	src/PR/tengine/geometry.c::CGeometry__Morph	2
 T2	cold	src/PR/tengine/onscrn.c::CBarrel__Update	2
 T2	cold	src/PR/tengine/onscrn.c::COnScreen__Draw16BitScaledGraphic	2
