@@ -12,9 +12,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
-#ifndef PLATFORM_3DS
-#include <execinfo.h>            /* glibc backtrace() — host-only DMA-OOB diagnostic */
-#endif
 #include <ultra64.h>
 /* no <string.h> (bcopy/bzero clash with os_libc.h); use the builtin */
 #define memcpy __builtin_memcpy
@@ -25,7 +22,6 @@ extern u8 _staticSegmentRomStart[];
 static const char *DEFAULT_CARTDATA[] = {
     "cartdata.dat",                   /* next to the binary / in the CWD (a normal install) */
     "src/PR/cartdata.dat",            /* running from the repo root: full blob (11 root items, 50 levels) */
-    "src/PR/tengine/oldcartdata.dat", /* fallback */
     NULL,
 };
 
@@ -198,7 +194,6 @@ int romdataInit(void)
  * (32-bit pointers); copy nbytes to dst. */
 extern u8 _staticSegmentRomEnd[];
 extern int turokGermanOwns(const void *p, u32 nbytes);     /* a block of german.pak (turok_german.h) */
-static int s_dma_calls = 0;
 void romPiRead(void *dst, u32 devAddr, u32 nbytes)
 {
     uintptr_t base = (uintptr_t)_staticSegmentRomStart;
@@ -206,18 +201,7 @@ void romPiRead(void *dst, u32 devAddr, u32 nbytes)
     uintptr_t a    = (uintptr_t)devAddr;
     int oob = (a < base || a + nbytes > end) && !turokGermanOwns((const void *) a, nbytes);
     if (oob && nbytes > 0)                       /* a real out-of-range read is always logged */
-        fprintf(stderr, "[dma %d] dst=%p devAddr=0x%08x nbytes=%u  off=%ld%s\n",
-                s_dma_calls, dst, devAddr, nbytes, (long)(a - base),
-                "  <<< OUT OF CARTDATA RANGE");
-    if (nbytes > 0x1000000u) {                 /* absurd size — show who asked */
-        fprintf(stderr, "[dma] ABSURD nbytes=%u\n", nbytes);
-#ifndef PLATFORM_3DS
-        { void *bt[16]; int n = backtrace(bt, 16);
-          fprintf(stderr, "[dma]  caller backtrace:\n"); backtrace_symbols_fd(bt, n, 2); }
-#endif
-        fflush(stderr);
-        return;                                /* do not crash; keep the trace readable */
-    }
-    s_dma_calls++;
+        fprintf(stderr, "[dma] dst=%p devAddr=0x%08x nbytes=%u  off=%ld  <<< OUT OF CARTDATA RANGE\n",
+                dst, devAddr, nbytes, (long)(a - base));
     memcpy(dst, (const void *)a, nbytes);
 }
