@@ -1,30 +1,15 @@
-/* turok_runtime.c — symbols the N64 linker (spec/makerom) would have provided.
+/* turok_runtime.c — what the N64 linker and its assembly gave the engine: the place of the cart's data, and the RNC
+ * unpackers.
  *
- * On the N64 these come from the `spec` ROM layout: segment-boundary symbols
- * (_xxxSegmentRomStart/End), the microcode blobs (gspF3DEX_NoN_*), and the RSP/audio
- * ucode. The host has no makerom, so we define them here. See ../../CLAUDE.md §4 (seams).
- *
- *   - _staticSegmentRomStart : the cart data blob (cartdata.dat). This is the REAL one
- *     that matters — every asset DMA resolves against it (CLAUDE.md §1, drift note).
- *     romdata.c fills it at startup. The game only ever uses (u32)_staticSegmentRomStart
- *     as a device address handed to osPiStartDma, so romdata translates back to this
- *     buffer; we never depend on the symbol's actual link address.
- *   - the boot loader's code segments and the microcode blobs: never read or executed, only named.
+ * _staticSegmentRomStart holds the cart's data; romdata.c fills it at startup. The game uses its address as a cart
+ * address, which osPiStartDma gets and romdata.c turns back into a place in this buffer.
  */
 #include <ultra64.h>
 
-/* Path A: the cart data blob is src/PR/cartdata.dat (6,489,336 bytes, 11 root items).
- * Reserve the exact size; romdataInit() loads the file into it. */
+/* the size of the cart's data (11 root items) */
 #define TUROK_CARTDATA_SIZE  6489336
 
 u8 _staticSegmentRomStart[TUROK_CARTDATA_SIZE];
-u8 _staticSegmentRomEnd[1];               /* cosmetic: only an init-time TRACE size print */
-
-/* Code segments of the N64 boot loader (boot.c), which the host driver skips. */
-u8 _codeSegmentStart[1], _codeSegmentEnd[1];
-u8 _codeSegmentRomStart[1], _codeSegmentRomEnd[1];
-u8 _codeSegmentBssStart[1], _codeSegmentBssEnd[1];
-u8 _mempoolSegmentStart[1];
 
 /* ---- RNC (Rob Northen ProPack) decompressor entry points ------------------
  * On the N64 these are hand-written MIPS assembly. The portable C decoder

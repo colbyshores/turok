@@ -149,7 +149,7 @@ void			CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields);
 // in ROM.
 /////////////////////////////////////////////////////////////////////////////
 
-extern char _staticSegmentRomStart[], _staticSegmentRomEnd[];
+extern char _staticSegmentRomStart[];
 
 // the entry point of the game
 void mainproc(void *pArg);

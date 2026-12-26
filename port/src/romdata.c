@@ -194,7 +194,6 @@ int romdataInit(void)
 
 /* The single PI/DMA read seam. devAddr is base+offset into the loaded blob, already a host pointer
  * (32-bit pointers); copy nbytes to dst. */
-extern u8 _staticSegmentRomEnd[];
 void romPiRead(void *dst, u32 devAddr, u32 nbytes)
 {
     uintptr_t base = (uintptr_t)_staticSegmentRomStart;
