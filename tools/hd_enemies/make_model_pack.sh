@@ -10,6 +10,9 @@
 # A missing input (ROM, Blender, tex3ds, pip) is not an error: the step says so, removes old packs and exits 0, and the game
 # draws the original models. A failure of the build itself is an error.
 #
+# ROBOTS_KPF=<robotsde.kpf> adds the robots of the German version (robots.py; numpy only, no Blender), ROBOT_ENLARGED=<dir> their
+# original pictures enlarged 4 times, if you have them.
+#
 # Every look is kept in the cache until the ROM or a pipeline script changes, so an interrupted run goes on where it stopped.
 # Environment: MODEL_JOBS=<n> looks at a time (default: a third of the CPUs' worth of 6-thread Blenders, at least 1);
 # TUROK_MODELS_CACHE=<dir> (default ~/.cache/turok_models); BLENDER=<path>; FORCE=1 rebuilds everything.
@@ -24,6 +27,11 @@ export TEX3DS=${TEX3DS:-$(command -v tex3ds || echo "${DEVKITPRO:-/opt/devkitpro
 SCRIPTS="actor_dump.c build_actor.py build_hand.py bl_actor.py human.py looks.py rom_actor.py tubes.py weld.py"
 key() { cat "$@" | sha256sum | cut -c1-16; }
 RK=$(key "$ROM"); SK=$(cd "$HERE" && key $SCRIPTS); PK=$RK$SK$(key "$HERE/pack_models.py" "$HERE/../hd/pica_etc1.py")
+ROBOTS_KPF=${ROBOTS_KPF:-} BK=
+if [ -f "$ROBOTS_KPF" ]; then
+	BK=$(cd "$HERE" && key build_robot.py robot*.py soft_raster.c soft_raster.py weld.py looks.py human.py ../german/kpf.py "$ROBOTS_KPF")
+	PK=$PK$BK
+fi
 if [ "${FORCE:-0}" != 1 ] && [ -s "$PC" ] && [ -s "$N3" ] && [ "$(cat "$PC.stamp" 2>/dev/null)" = "$PK" ]; then
 	echo "[modelpack] up to date: $PC, $N3"; exit 0
 fi
@@ -73,6 +81,16 @@ export -f one; export HERE SK
 J=${MODEL_JOBS:-$(( ($(nproc) + 3) / 6 ))}; [ "$J" -ge 1 ] || J=1
 echo "[modelpack] ${#LOOKS[@]} models, $J at a time (kept in $HD_ENEMIES_DATA)..."
 printf '%s\n' "${LOOKS[@]}" | xargs -P "$J" -I{} bash -c 'one {}' || die "some models did not build"
+if [ -n "$BK" ]; then
+	mapfile -t ROBOTS < <(cd "$HERE" && python3 -c 'import robots, robots_b; print(*robots.LOOKS, sep="\n")')   # in this order: the pack finds the first that fits
+	[ ${#ROBOTS[@]} -ge 3 ] || die "robots.py lists no looks"
+	if [ "$(cat "$HD_ENEMIES_DATA/build/robot/.stamp" 2>/dev/null)" != "$BK" ]; then
+		{ python3 "$HERE/build_robot.py" cart "$ROBOTS_KPF" && python3 "$HERE/build_robot.py" build "${ROBOTS[@]}"; } \
+			> "$HD_ENEMIES_DATA/log/robots.log" 2>&1 || die "the robots (log: $HD_ENEMIES_DATA/log/robots.log)"
+		echo "$BK" > "$HD_ENEMIES_DATA/build/robot/.stamp"
+	fi
+	LOOKS+=("${ROBOTS[@]}")
+fi
 python3 "$HERE/pack_models.py" pc "$PC" "${LOOKS[@]}" > "$TMP/pc.log" 2>&1 || { tail -5 "$TMP/pc.log" >&2; die "packing the PC levels"; }
 python3 "$HERE/pack_models.py" 3ds "$N3" "${LOOKS[@]}" > "$TMP/3ds.log" 2>&1 || { tail -5 "$TMP/3ds.log" >&2; die "packing the 3DS levels"; }
 echo "$PK" > "$PC.stamp"

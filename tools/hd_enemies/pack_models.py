@@ -3,7 +3,7 @@
 
 usage: pack_models.py <pc|3ds> <out.pak> <look> [look ...]      (build_actor.py and looks.py made them)
 PC: both levels are `pc`. 3DS: `close` and `mid`, which share the close level's textures (only `close` for the player). Textures are ETC1 with mips (tex3ds), cached."""
-import hashlib, json, os, struct, subprocess, sys, tempfile, zlib
+import hashlib, json, os, struct, subprocess, sys, tempfile, threading, zlib
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
@@ -55,8 +55,9 @@ def etc1(path, top=1024):
             data = open(f'{d}/o', 'rb').read()
         if data[0] != 0 or int.from_bytes(data[1:4], 'little') != len(data) - 4:
             raise SystemExit(f'{path}: unexpected tex3ds output')
-        open(cache + '.tmp', 'wb').write(data[4:])
-        os.replace(cache + '.tmp', cache)
+        tmp = f'{cache}.{threading.get_ident()}.tmp'                 # two skins may share a picture
+        open(tmp, 'wb').write(data[4:])
+        os.replace(tmp, cache)
     data = open(cache, 'rb').read()
     w, h = Image.open(path).size
     n, size, a, b = 0, 0, w, h
@@ -67,8 +68,9 @@ def etc1(path, top=1024):
 
 
 def pack_look(name, levels):
-    import looks
-    look = looks.LOOKS[name]
+    import looks, robots, robots_b                                           # noqa: F401 (robots_b adds its looks)
+    look = (looks.LOOKS | robots.LOOKS)[name]
+    picture = getattr(look, 'picture', lambda skin: skin)           # the file of a skin: a robot's frames share theirs
     levels = [l if l in look.levels else levels[0] for l in levels]        # the player has no mid level
     d = f'{DATA}/build/{name}'
     actor = rom_actor.Actor(f'{DATA}/rom/obj_{look.object:04d}.bin')
@@ -97,9 +99,11 @@ def pack_look(name, levels):
             for p, ss in enumerate(actor.nodes[n].parts):
                 alts += struct.pack('<BBH', n, p, sum(1 << i for i, s in enumerate(ss) if len(s.tris) and look.is_body(n, s)))
 
+    lends = getattr(look, 'lends', lambda g, s: bool(s.flags & rom_actor.REFLECT) == (g == look.metal))
+
     def lit(n, g):
         return next((i for i, s in enumerate(sections[n]) if body[n] >> i & 1 and s.texset != rom_actor.NO_TEXTURE
-                     and bool(s.flags & rom_actor.REFLECT) == (g == look.metal)), None)
+                     and lends(g, s)), None)
     rep = [next((n, lit(n, g)) for n in look.representatives(g) if n < nn and lit(n, g) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
 
     blob = bytearray()
@@ -164,7 +168,7 @@ def pack_look(name, levels):
                     want[n] = frame_of(n)
         skins.append((g, s, want))
     with ThreadPoolExecutor(4) as ex:
-        tex = list(ex.map(lambda k: etc1(f'{d}/{levels[0]}_{k[1]}.png', HEAD_MAX if k[0] == 1 else 1024), skins))
+        tex = list(ex.map(lambda k: etc1(f'{d}/{levels[0]}_{picture(k[1])}.png', HEAD_MAX if k[0] == 1 else 1024), skins))
     recs = b''
     for (g, s, want), (data, w, h, n) in zip(skins, tex):
         recs += struct.pack('<BBHHHII', g, n, w, h, 0, add(data, 16), len(data)) + bytes(want)
