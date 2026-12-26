@@ -17,6 +17,7 @@
 #include "debug.h"
 #ifdef PLATFORM_PORT
 #include "turok_fx.h"       /* the heat warp's particle classification (seam 6) */
+#include "turok_german.h"
 #endif
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
@@ -1289,6 +1290,12 @@ static BOOL CParticle__LeavesPlayersGun(CInstanceHdr *pSource, int nType)
 }
 #endif
 
+/* The player's blood option; the German version has none. */
+static BOOL CParticleSystem__BloodOn(void)
+{
+	return GetApp()->m_Options.m_Blood && !turokGerman();
+}
+
 void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSource,
 												 int nType,
 												 CVector3 vBaseVelocity, CQuatern qRotateDirection,
@@ -1439,14 +1446,14 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 
 			// is blood in options menu enabled ?
 			if (		(pEffect->m_dwFlags & PARTICLE_BEHAVIOR_BLOODEFFECT)
-					&& (!GetApp()->m_Options.m_Blood || !Blood) )
+					&& (!CParticleSystem__BloodOn() || !Blood) )
 			{
 				create = FALSE;
 			}
 
 			// is impact effect enabled ?
 			if (		(pEffect->m_dwFlags & PARTICLE_BEHAVIOR_IMPACTEFFECT)
-					&&	GetApp()->m_Options.m_Blood )
+					&&	CParticleSystem__BloodOn() )
 			{
 				create = FALSE;
 			}

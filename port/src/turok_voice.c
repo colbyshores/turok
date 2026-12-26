@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "turok_audiodiag.h"
+#include "turok_german.h"
 
 #ifdef PLATFORM_3DS
 #include "turok_dev.h"
@@ -142,13 +143,18 @@ void turokVoiceSetup(int outputRate)
          );
 }
 
+void turokVoiceAdopt(TurokVoiceSample *s, const void *image)
+{
+    s->dataOffset += (uint32_t) ((uintptr_t) image - (uintptr_t) s_pack.image);
+}
+
 const TurokVoiceSample *turokVoiceResolve(const struct ALWaveTable_s *wave)
 {
     TurokWaveInfo w;
-    const TurokVoiceSample *s = NULL;
+    const TurokVoiceSample *s = turokGermanVoice(wave);
 
     memset(&w, 0, sizeof w);
-    if (turokAudioWaveInfo(wave, &w))
+    if (!s && turokAudioWaveInfo(wave, &w))
         s = turokVoicePackFind(&s_pack, (uint32_t)w.bank, w.tblOffset, w.nsamples, w.loopStart, w.loopEnd, w.loopCount);
     if (!s) {
         const long n = s_missN;

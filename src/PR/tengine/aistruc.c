@@ -9,6 +9,7 @@
 #include "romstruc.h"
 #include "scaling.h"
 #include "aistruc.h"
+#include "turok_german.h"
 
 // CEnemyAttributes
 /////////////////////////////////////////////////////////////////////////////
@@ -222,15 +223,12 @@ void CAIDynamic__SetMeltTiming(CAIDynamic *pThis, CEnemyAttributes *pEA, int nOb
 	float		time;
 
 
-#ifdef GERMAN
-
-	// no melting should occur
-	time = 0.0;
-
-#else
+	// no melting should occur in the German version
+	if (turokGermanLevel())
+		time = 0.0;
 
 	// setup melting character timing ?
-	if (pEA->m_dwTypeFlags & AI_TYPE_MELTINGDEATH)
+	else if (pEA->m_dwTypeFlags & AI_TYPE_MELTINGDEATH)
 	{
 		switch(nObjtype)
 		{
@@ -250,7 +248,6 @@ void CAIDynamic__SetMeltTiming(CAIDynamic *pThis, CEnemyAttributes *pEA, int nOb
 	}
 	else
 		time = 0.0;
-#endif
 
 	// set melt timer
 	pThis->m_MeltTimer = time;
