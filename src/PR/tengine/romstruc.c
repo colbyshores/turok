@@ -3238,39 +3238,6 @@ void CGameObjectInstance__WentOutOfAnimBounds(CGameObjectInstance *pThis)
 	pThis->m_asCurrent.m_pceAnim = NULL;
 }
 
-/* SIMGATE: TRUE when CGameObjectInstance__SendAnimEvents would fire an event this frame (same test). */
-BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *pisAnim)
-{
-	void				*pbEvents;
-	CUnindexedSet	usEvents;
-	CROMEventEntry	*events;
-	int				cEvent, nEvents;
-	BOOL				due = FALSE;
-
-	/* #17: the window is [frame, frame + frame_increment); with an increment <= 0 (every render-only
-	 * present) or NaN no event can be due, so do not open the event table. Same predicate as below. */
-	if (!(frame_increment > 0.0f))
-		return FALSE;
-	/* PAUSE / TRAINING: while paused (or in the training overlay) Advance returns before moving m_cFrame, but
-	 * frame_increment stays positive on every logic tick, so the window [frame, frame + frame_increment) kept matching
-	 * the SAME event each frozen tick and re-fired it (projectiles, damage, sounds). Nothing can be due while the
-	 * animation is frozen. The predicate is Advance's own early-out (see CGameObjectInstance__Advance). */
-	if (GetApp()->m_bPause || GetApp()->m_bTraining)
-		return FALSE;
-
-	pbEvents = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usEvents);
-	CUnindexedSet__ConstructFromRawData(&usEvents, pbEvents, FALSE);
-
-	events = (CROMEventEntry*) CUnindexedSet__GetBasePtr(&usEvents);
-	nEvents = CUnindexedSet__GetBlockCount(&usEvents);
-
-	for (cEvent=0; (cEvent<nEvents) && !due; cEvent++)
-		due = (     (pThis->m_asCurrent.m_cFrame >= events[cEvent].m_nFrame)
-				  &&	(pThis->m_asCurrent.m_cFrame < (events[cEvent].m_nFrame + frame_increment)) );
-
-	return due;
-}
-
 void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 													  CIndexedSet *pisAnim,
 													  CMtxF mfOrient)
@@ -3281,11 +3248,9 @@ void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 	int				cEvent, nEvents;
 	CVector3			vWorld;
 
-	/* #17: an empty window ([f, f + frame_increment) with an increment <= 0, or NaN) matches no event,
-	 * so the scan below could only read the table and do nothing. Skip opening it. */
-	if (!(frame_increment > 0.0f))
-		return;
-	if (GetApp()->m_bPause || GetApp()->m_bTraining)    /* PAUSE/TRAINING: the animation is frozen, so no event can newly fire (see AnimEventDue) */
+	/* An event is due inside [frame, frame + frame_increment). A render-only present has no window. While the game
+	 * is paused the frame stands still but the increment does not, and the same event would fire on every tick. */
+	if (!(frame_increment > 0.0f) || GetApp()->m_bPause || GetApp()->m_bTraining)
 		return;
 
 	pbEvents = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usEvents);
@@ -4308,10 +4273,6 @@ float CInstanceHdr__GetCliffDistance(CInstanceHdr *pThis, BOOL ToTop, float Test
 
 
 static int g_turok_dodraw_bound = 0;   /* the node count of the object in DoDraw: bounds pmtDrawMtxs[nNode] */
-#ifdef TUROK_NAN_CANARY   /* canary context only — see the block in CGameObjectInstance__DoDraw */
-int g_turok_cur_obj_type = -1;  /* PORT: type of the object whose node DL was most recently emitted (canary context) */
-int g_turok_cur_node = -1;
-#endif
 #if !defined(PLATFORM_3DS)
 /* DETTICK state hash (host only, TUROK_STATEHASH=1; default off = one cached-int test per instance).
  * Every instance CGameObjectInstance__Draw visits on a LOGIC-tick frame is folded (position, yaw,
@@ -4375,7 +4336,6 @@ void turok_statehash_emit(unsigned present)
 #else
 #define TUROK_STATEHASH_INST(p) ((void)0)
 #endif
-BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *pisAnim);
 #include "turok_grassbake.h"
 #ifdef TUROK_GRASSBAKE_HOST
 /* The ground-detail mask bake's object phase (scene.c CScene__GrassBakeTour, host developer builds only) draws a level
@@ -6563,28 +6523,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	CMtxF__PostMultTranslate(mfProd1, vFinalBlendPos.x, vFinalBlendPos.y, vFinalBlendPos.z) ;
 
 	pmFinal = &(pThis->pmtDrawMtxs[nNode]) ;
-
-#if defined(TUROK_NAN_CANARY)
-	/* Source-side corruption canary: if the just-computed node matrix is NaN or wildly huge, the
-	 * subsequent G_MTX_MUL would multiply garbage into the shared modelview, corrupting the camera/
-	 * HUD for the rest of this frame's DL. Log it (with object+node) and sanitize to identity so it
-	 * cannot poison the modelview. mfProd1 feeds both the swoosh (mfFinal=mfProd1*mfParent) and the
-	 * normal path, so checking it per node covers the whole chain.
-	 *
-	 * ★ NOW OPT-IN (-DTUROK_NAN_CANARY=1, `make NAN_CANARY=1`; default OFF). It is a debug net, not a
-	 * behaviour: it costs 48 float compares and two global stores per drawn node per frame, and it has
-	 * never fired — 0 lines in the Old 3DS harness boot logs and 0 in every host golden scene, which is
-	 * the check to re-run before trusting a matrix-path change (docs/merge-evidence/scene-walk-2026-12.md). With
-	 * it off, a NaN that this used to sanitize to identity now reaches G_MTX_MUL instead; that is the
-	 * trade, and it is the same trade the shipping N64 build makes. */
-	g_turok_cur_obj_type = (int)CGameObjectInstance__TypeFlag(pThis); g_turok_cur_node = nNode;
-	{ int _i,_j,_bad=0; for(_i=0;_i<4;_i++)for(_j=0;_j<4;_j++){ float _v=mfProd1[_i][_j];
-	    if(_v!=_v || _v>1e8f || _v<-1e8f) _bad=1; }
-	  if(_bad){ extern int fprintf(void*,const char*,...); extern void *stderr; static int _c=0;
-	    if(_c++<20) fprintf(stderr,"[CANARY] DoDraw bad node matrix obj=0x%x node=%d m00=%.2f m33=%.2f blend=(%.1f,%.1f,%.1f)\n",
-	      g_turok_cur_obj_type, nNode, mfProd1[0][0], mfProd1[3][3], vFinalBlendPos.x, vFinalBlendPos.y, vFinalBlendPos.z);
-	    for(_i=0;_i<4;_i++)for(_j=0;_j<4;_j++) mfProd1[_i][_j] = (_i==_j)?1.0f:0.0f; } }
-#endif
 
 	// Only keep track of matrices if swooshes are active on object
 	if ((pThis->m_ActiveSwooshes) || (pThis->m_pBoss))

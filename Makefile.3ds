@@ -166,14 +166,6 @@ ifeq ($(TEXPOOL_STRESS),1)
 CBASE   += -DTUROK_TEXPOOL_STRESS
 endif
 
-# NAN_CANARY=1: re-enable the DoDraw node-matrix NaN/huge canary (src/PR/tengine/romstruc.c), which is
-# off by default because it costs 48 float compares + two global stores per drawn node per frame and has
-# never fired on host or device. Turn it on to prove a matrix-path change did not start producing NaN.
-ifeq ($(NAN_CANARY),1)
-CBASE   += -DTUROK_NAN_CANARY
-CXXBASE += -DTUROK_NAN_CANARY
-endif
-
 # CMDDUMP=1: the CMDLIST-GATE instrument (gfx_citro3d.cpp cmdDump*, `gpuprobe` cfg key). CMDDUMP_PERTURB=n
 # additionally flips one TEV constant bit in the nth env write of the dump frame (gate self-test).
 # Neither ever ships: `release` refuses CMDDUMP.
