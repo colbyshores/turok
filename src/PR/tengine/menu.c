@@ -94,6 +94,9 @@ void MenuUpdate(void)
 	const MenuRow	*pRow ;
 	int				dir = 0 ;
 
+	if (pMenu->waiting && pMenu->waiting())
+		return ;
+
 	MenuMove(pMenu->count, pSel) ;
 	pRow = &pMenu->rows[*pSel] ;
 
@@ -134,6 +137,11 @@ static void MenuDrawCost(int cost, int x, int y, int alpha)
 	COnScreen__SetFontScale(0.8f, 0.6f) ;
 }
 
+void MenuSetNoteColor(void)
+{
+	COnScreen__SetFontColor(160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
+}
+
 void MenuDraw(float alpha)
 {
 	const Menu	*pMenu = s_Open[s_Count-1].menu ;
@@ -165,4 +173,7 @@ void MenuDraw(float alpha)
 			MenuDrawCost(pRow->cost, x + pMenu->width - 12 - 3*8, y, (int)(200 * alpha)) ;
 		y += pMenu->row_height ;
 	}
+
+	if (pMenu->footer)
+		pMenu->footer(x+12, y, alpha) ;
 }

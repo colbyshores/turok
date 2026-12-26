@@ -292,16 +292,10 @@ INT32 COptions__Update(COptions *pThis)
 		MenuUpdate() ;
 		return -1 ;
 	}
-#if !defined(PLATFORM_3DS)
-	if (options_controls_active())
-		return options_controls_update(pThis) ;
-#endif
 #ifdef THREEDS_UPDATER
 	if (options_updates_active())
 		return options_updates_update(pThis) ;
 #endif
-	if (options_pad_active())
-		return options_pad_update(pThis) ;
 
 	{
 		// Goto next selection?
@@ -447,7 +441,7 @@ INT32 COptions__Update(COptions *pThis)
 		}
 		else if (ReturnValue == OPTIONS_CONTROLS)	/* activate enters the key/mouse rebind submenu */
 		{
-			options_controls_open() ;
+			MenuControls_Open() ;
 			ReturnValue = -1 ;
 		}
 		else
@@ -465,7 +459,7 @@ INT32 COptions__Update(COptions *pThis)
 		}
 		else if (ReturnValue == OPTIONS_PADCONTROLS)	/* activate enters the gamepad button-remap submenu */
 		{
-			options_pad_open() ;
+			MenuPad_Open() ;
 			ReturnValue = -1 ;
 		}
 #ifdef PLATFORM_3DS
@@ -551,13 +545,9 @@ void COptions__Draw(COptions *pThis)
 	}
 
 	if (MenuIsOpen()) { MenuDraw(pThis->m_Alpha) ; return ; }
-#if !defined(PLATFORM_3DS)
-	if (options_controls_active()) { options_controls_draw(pThis) ; return ; }
-#endif
 #ifdef THREEDS_UPDATER
 	if (options_updates_active()) { options_updates_draw(pThis) ; return ; }
 #endif
-	if (options_pad_active()) { options_pad_draw(pThis) ; return ; }
 
 	{
 		if (pThis->m_Alpha)

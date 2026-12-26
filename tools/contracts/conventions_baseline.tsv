@@ -6,9 +6,9 @@ C1	src/PR/tengine/cart.h	1
 C1	src/PR/tengine/defs.h	1
 C1	src/PR/tengine/loadsave.c	1
 C1	src/PR/tengine/memory.c	2
-C1	src/PR/tengine/menu_controls.c	7
+C1	src/PR/tengine/menu_controls.c	3
 C1	src/PR/tengine/menu_display.c	3
-C1	src/PR/tengine/options.c	16
+C1	src/PR/tengine/options.c	14
 C1	src/PR/tengine/options.h	2
 C1	src/PR/tengine/pause.c	2
 C1	src/PR/tengine/qa_dev.c	2

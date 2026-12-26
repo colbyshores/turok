@@ -40,6 +40,8 @@ typedef struct Menu
 	int				width, row_height ;
 	int				margin ;				/* the box is this much higher than its rows, 12 of it above them */
 	BOOL				sideways ;			/* left/right step a setting too */
+	BOOL				(*waiting)(void) ;	/* asked first: TRUE leaves the player's input alone for now */
+	void				(*footer)(int x, int y, float alpha) ;	/* draws below the rows */
 	void				(*leave)(void) ;	/* the menu closes */
 } Menu ;
 
@@ -48,22 +50,15 @@ void	MenuBack(void) ;					/* to the one below */
 BOOL	MenuIsOpen(void) ;
 void	MenuUpdate(void) ;
 void	MenuDraw(float alpha) ;
+void	MenuSetNoteColor(void) ;		/* for a footer: dimmer than a row */
 
 float	options_delta(void) ;			/* left/right as it is held */
 int	options_step(float delta) ;	/* left/right as one step a press: -1, 0, +1 */
 
 void	MenuDisplay_Open(void) ;
 void	MenuEffects_Open(void) ;
-
-void	options_controls_open(void) ;
-int	options_controls_active(void) ;
-INT32	options_controls_update(COptions *pThis) ;
-void	options_controls_draw(COptions *pThis) ;
-
-void	options_pad_open(void) ;
-int	options_pad_active(void) ;
-INT32	options_pad_update(COptions *pThis) ;
-void	options_pad_draw(COptions *pThis) ;
+void	MenuControls_Open(void) ;
+void	MenuPad_Open(void) ;
 
 void	options_updates_open(void) ;
 int	options_updates_active(void) ;
