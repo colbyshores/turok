@@ -22,8 +22,21 @@ extern "C" {
 
 #define INPUT_MAX_CONTROLLERS 4
 
-/* Initialise the input backend. No-op on the host — the window manager pumps the events
- * and pushes the mapped state via inputSetState(). Returns 0 on success. */
+/* The N64 controller's button bits (PR/os_cont.h, which a C++ or libctru file cannot include). */
+#define N64_A     0x8000u
+#define N64_B     0x4000u
+#define N64_Z     0x2000u
+#define N64_START 0x1000u
+#define N64_DU    0x0800u
+#define N64_DD    0x0400u
+#define N64_DL    0x0200u
+#define N64_DR    0x0100u
+#define N64_L     0x0020u
+#define N64_R     0x0010u
+#define N64_CU    0x0008u
+#define N64_CD    0x0004u
+#define N64_CL    0x0002u
+#define N64_CR    0x0001u
 
 /* Read player `idx`'s inputs into the N64 controller pad (passed opaquely — see above).
  * Returns 0 on success. (PD analog: inputReadController(idx, OSContPad*).) */

@@ -23,22 +23,6 @@
 #include "turok_mapview.h"     /* turokMapTouchFeed: the bottom-screen map's touch seam */
 #include "turok_gyro.h"
 
-/* N64 OSContPad button bits (match gfx_sdl2.cpp / ultra64 CONT_*). */
-#define N64_A     0x8000u
-#define N64_B     0x4000u
-#define N64_Z     0x2000u
-#define N64_START 0x1000u
-#define N64_DU    0x0800u
-#define N64_DD    0x0400u
-#define N64_DL    0x0200u
-#define N64_DR    0x0100u
-#define N64_L     0x0020u
-#define N64_R     0x0010u
-#define N64_CU    0x0008u
-#define N64_CD    0x0004u
-#define N64_CL    0x0002u
-#define N64_CR    0x0001u
-
 extern void  turokWalkToggle(void);    /* input.c — E-equivalent run/walk toggle (D-left by default) */
 extern int   g_ammo_toggle;            /* input.c — ammo type (D-right by default) */
 extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */

@@ -197,24 +197,6 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
 }
 
 /* ---- PORT: controller input (keyboard + gamepad -> N64 pad bits) ---------- */
-/* inputSetState() is declared in "input.h" (included above). */
-
-/* N64 controller bits (PR/os_cont.h) */
-#define N64_A 0x8000u
-#define N64_B 0x4000u
-#define N64_Z 0x2000u
-#define N64_START 0x1000u
-#define N64_DU 0x0800u
-#define N64_DD 0x0400u
-#define N64_DL 0x0200u
-#define N64_DR 0x0100u
-#define N64_L  0x0020u
-#define N64_R  0x0010u
-#define N64_CU 0x0008u
-#define N64_CD 0x0004u
-#define N64_CL 0x0002u
-#define N64_CR 0x0001u
-
 static signed char axis_to_n64(int v) {            /* SDL axis -> N64 stick (-80..80) w/ deadzone */
     const int dz = 7000;
     if (v > -dz && v < dz) return 0;

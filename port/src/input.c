@@ -116,7 +116,7 @@ static void fake11(OSContPad *pad)
         (demo_seen || n >= QA_IDLE_CAP))
         phase = 1;
     if (phase == 1) {                              /* START: 3 polls down, 37 up, until the title is left */
-        if (mode == QA_MODE_TITLE) { if ((pressed++ % 40) < 3) pad->button = 0x1000; }
+        if (mode == QA_MODE_TITLE) { if ((pressed++ % 40) < 3) pad->button = N64_START; }
         else if (mode == QA_MODE_GAME) { phase = 2; game = 0; }
         return;
     }
@@ -124,7 +124,7 @@ static void fake11(OSContPad *pad)
         if (mode != QA_MODE_GAME) { phase = 1; return; }     /* back to the title: attract again */
         if (++game > QA_GAME_SETTLE) {
             walk++;
-            pad->button  = 0x0008;
+            pad->button  = N64_CU;
             pad->stick_x = (signed char)((walk % 240) < 120 ? 40 : -40);
         }
     }
@@ -156,30 +156,30 @@ s32 inputReadController(s32 idx, void *npad)
         }
 #endif
         if (fake == 11) { fake11(pad); return 0; }                     /* ATTRACT-THEN-NEW-GAME, then the patrol walk */
-        if (fake == 3) { pad->button = 0x0008; return 0; }            /* forward (C-up) */
-        if (fake == 5) { pad->button = 0x0008 | 0x2000; return 0; }   /* forward + fire (Z trigger) */
-        if (fake == 6) { pad->button = 0x2000; return 0; }            /* fire only */
+        if (fake == 3) { pad->button = N64_CU; return 0; }            /* forward (C-up) */
+        if (fake == 5) { pad->button = N64_CU | N64_Z; return 0; }   /* forward + fire (Z trigger) */
+        if (fake == 6) { pad->button = N64_Z; return 0; }            /* fire only */
         if (fake == 8) {                                              /* MAP render test: walk (reveal regions), then hold L + turn */
             static unsigned t8 = 0; t8++;
-            if (t8 < 180) { pad->button = 0x0008; }                   /* phase 1: forward — reveal a few regions */
-            else { pad->button = 0x0020;                              /* phase 2: hold MAP (L) */
+            if (t8 < 180) { pad->button = N64_CU; }                   /* phase 1: forward — reveal a few regions */
+            else { pad->button = N64_L;                              /* phase 2: hold MAP (L) */
                    pad->stick_x = (signed char)(((t8 / 60) & 1) ? 40 : -40); }  /* + sweep so the map ROTATES (smear test) */
             return 0;
         }
         if (fake == 9) {                                              /* PAUSE render test: settle, then hold START (golden capture) */
             static unsigned t9 = 0; t9++;
-            if (t9 >= 60) { pad->button = 0x1000; }                   /* START -> pause overlay */
+            if (t9 >= 60) { pad->button = N64_START; }                   /* START -> pause overlay */
             return 0;
         }
         if (fake == 10) {                                             /* MAP render test, STABLE (no sweep): walk, then hold L */
             static unsigned t10 = 0; t10++;
-            if (t10 < 180) { pad->button = 0x0008; }                  /* phase 1: forward — reveal regions */
-            else { pad->button = 0x0020; }                            /* phase 2: hold MAP (L), no turn = deterministic frame */
+            if (t10 < 180) { pad->button = N64_CU; }                  /* phase 1: forward — reveal regions */
+            else { pad->button = N64_L; }                            /* phase 2: hold MAP (L), no turn = deterministic frame */
             return 0;
         }
         if (fake == 7) {                                              /* PATROL: forward + sweep turn */
             static unsigned t = 0; t++;
-            pad->button  = 0x0008;
+            pad->button  = N64_CU;
             pad->stick_x = (signed char)((t % 240) < 120 ? 40 : -40);
             return 0;
         }
