@@ -1,5 +1,5 @@
-"""More robots of the German version as recipes (robots.py has the kit's small helpers and the first one): the horned demon
-and the hooded orange walker.
+"""More robots of the German version as recipes (robots.py has the kit's small helpers and the first one): the horned demon,
+the hooded orange walker and the cyborg Longhunter.
 
 Importing this file adds its recipes, looks and paints to those of robots.py and robot_paint.py."""
 import numpy as np
@@ -8,7 +8,7 @@ import human as H
 import robot_paint
 import robots
 from rom_actor import REFLECT
-from robots import BOTH, OPEN, Robot, band, direction, hand, hoop, on, pipe, rib, slat
+from robots import BOTH, OPEN, Robot, band, direction, hand, hoop, on, pipe, rib, ridge, slat, tube
 
 # as in robot_paint.MATERIAL: ramp, brightness, mirrored sky, gloss, wear, grain, share of the original's paint, darker rim
 robot_paint.MATERIAL.update({
@@ -16,7 +16,11 @@ robot_paint.MATERIAL.update({
     'shell': ('shell', 42, 0.42, 62, 50, 0.022, 0.45, 0.30),                  # and the lacquer of his armour, its edges worn bright
     'plate': ('metal', 66, 0.34, 62, 42, 0.022, 0.30, 0.30),                  # his steel
     'hood': ('hood', 44, 0.26, 40, 26, 0.025, 0.66, 0.40),                    # the walker's orange (or green) shell
+    'patina': ('patina', 56, 0.32, 40, 30, 0.03, 0.60, 0.34),                 # the Longhunter's green bronze
+    'gunmetal': ('metal', 47, 0.36, 60, 40, 0.022, 0.55, 0.34),               # his grey plates and the bone of his face
+    'jet': ('metal', 13, 0.60, 110, 24, 0.0, 0.0, 0.0),                       # his black joints
     'vambrace': ('shell', 30, 0.32, 24, 42, 0.022, 0.45, 0.30),               # the same on his forearms, which lie face up in the paint's pose
+    'enamel': ('metal', 128, 0.16, 50, 14, 0.02, 0.0, 0.0),
     'night': ('shell', 17, 0.34, 30, 34, 0.025, 0.0, 0.0),                    # what lies between the plates
 })
 
@@ -688,8 +692,399 @@ class Walker(Robot):
         return ((H.TORSO,), (H.LUPLEG,))[group]
 
 
+# ---- the cyborg Longhunter ----
+# his nodes: the left limb's; limbs run along +y as the others' do, but the head looks along -y with its crown at +z, a foot stands on
+# -y with its toes at -z, a shoulder plate points up along -z, and his right limbs are mirrored on other axes (Longhunter.flip)
+PELVIS, THIGH, SHIN, FOOT, TOES, TRUNK, YOKE, UPARM, FOREARM, HAND, NECK, SKULL = 0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 19, 20
+
+
+def light_strip(k, name, node, c, view, a, b, w, count, red):
+    """A dark channel along a drawn line on a carrier, with a row of lights and bright contacts in it."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    flat = lambda w, h: [(-w / 2, -0.8), (-w / 2, h), (w / 2, h), (w / 2, -0.8)]
+    path, nn = on(c, view, [a, b], k.pick(6, 4, 2))
+    k.sweep(name + 'bed', node, 'rubber', path, flat(w, k.pick(0.35, 0.9)), normals=nn, sheet=True, crease=40)
+    if k.level:
+        return
+    d = direction(path[0], path[-1])
+    step = np.linalg.norm(path[-1] - path[0]) / count
+    for i in range(count):
+        p, nn_ = c.view(view, [a + (b - a) * (i + 0.5) / count])
+        x = np.cross(d, nn_[0])
+        if i in red:
+            k.block(name + 'light', node, 'gem', p[0] + nn_[0] * 0.45, (w * 0.44, step * 0.6, 0.9), 0.22, x=x, y=d, edges='long')
+        else:
+            k.block(name + 'contact', node, 'plate', p[0] + nn_[0] * 0.4, (w * 0.48, step * 0.36, 0.7), x=x, y=d, edges='none')
+    for s in BOTH:
+        q = np.array([w * 0.4 * s, 0])
+        path, nn = on(c, view, [a + q, b + q], 6)
+        k.sweep(name + 'rail', node, 'gunmetal', path, flat(w * 0.1, 0.7), normals=nn, sheet=True, crease=40)
+
+
+def longhunter(k):
+    pc, close = k.level == 0, k.level <= 1
+    # ---- the trunk: two breastplates and two bronze lobes round an open channel, chrome lapels on its edges
+    t = TRUNK
+    c = k.carrier('trunk', t, 'y', -30.0, 7.4, sections=(0, 1), soft=9, along=0.8)
+    k.hull('trunk', t, 'dark', c, k.pick([-29.6, -24, -13, -2, 7.3], [-29.6, -25.0, -15.5, -4, 7.3], [-29.6, -24, -14, -4, 7.3]), k.pick(16, 14, 11), out=k.pick(-0.9, -0.5, 1.0), scale=k.pick(0.6, 1))
+    for s in BOTH:
+        with k.side(s):
+            if close:
+                k.plate('breast', t, 'gunmetal', c, '-z', [(8.4, -26.0), (13.0, -27.2), (20.0, -26.4), (22.0, -21.6), (20.8, -16.6), (14.4, -14.0), (8.9, -15.2)], k.pick(16, 7), high=1.0, bevel=k.pick(0.5, 0.9), bulge=k.pick(1.3, 1.0), rows=k.pick(2, 1), soft=k.pick(1.6, 0), mid=(14.6, -20.6))
+                k.plate('lobe', t, 'patina', c, '+z', [(8.8, -28.6), (13.0, -29.8), (20.0, -27.4), (22.2, -20.4), (20.6, -10.4), (16.6, -1.4), (10.0, 6.6), (4.6, 6.6), (5.6, -0.6), (9.2, -7.0)], k.pick(18, 9), high=0.9, bevel=k.pick(0.5, 0.9), bulge=k.pick(1.2, 0.9), rows=k.pick(2, 1), soft=k.pick(2.0, 0), mid=(14.6, -14.0))
+                for v in ('-z', '+z'):
+                    k.plate('lapel' + v, t, 'chrome', c, v, [(4.9, -27.4), (7.9, -29.0), (8.0, -22.0), (8.5, -14.0), (7.4, -6.0), (5.0, -5.4), (5.4, -14.0)], k.pick(11, 6), high=k.pick(1.7, 1.4), bevel=k.pick(0.5, 0.7), rows=1, soft=k.pick(0.5, 0), mid=(6.7, -17.0))
+            if pc:
+                # under the breast: three swept ribs and a tangle of works
+                for i in range(3):
+                    y = -12.4 + 2.7 * i
+                    rib(k, f'swept{i}', t, 'gunmetal', c, '-z', [(8.6, y + 0.4), (13.0, y - 0.6), (17.4, y - 2.2 + 0.8 * i), (20.6 - i, y - 5.0 + 1.4 * i)], 5, w=2.4, h=1.0, section=slat, taper=1.4)
+                for i, (x, y, w, h) in enumerate(((7.4, -2.6, 2.4, 2.8), (10.6, -3.8, 2.2, 2.2), (7.2, 1.2, 2.0, 2.6), (10.0, 0.4, 2.4, 3.4), (12.8, -1.2, 1.6, 3.4))):
+                    p, nn = c.view('-z', [(x, y)])
+                    k.block(f'works{i}', t, ('plate', 'dark')[i % 2], p[0] + nn[0] * 0.1, (w, h, 1.6), 0.3, x=np.cross((0, 1, 0), nn[0]), y=(0, 1, 0), edges='long')
+                pipe(k, 'workpipe', t, 'chrome', c, '-z', [(8.6, -5.2), (8.8, -1.0), (8.4, 5.6)], 4, r=0.5, lift=0.3)
+                pipe(k, 'workhose', t, 'rubber', c, '-z', [(14.8, -4.8), (13.2, 0.8), (11.0, 6.0)], 4, r=0.7, lift=0.3)
+                # the flank: slats from the breast to the lobe
+                for i in range(5):
+                    y = -21.0 + 4.0 * i
+                    rib(k, f'flank{i}', t, 'gunmetal', c, '+x', [(-7.0 + 0.4 * i, y + 1.0), (-1.0, y), (5.6 + 0.4 * i, y - 1.4)], 4, w=2.8, h=0.8, section=band)
+                k.plate('clavicle', t, 'gunmetal', c, '-z', [(8.6, -29.2), (13.0, -29.9), (19.0, -28.4), (17.8, -27.6), (9.0, -27.0)], 10, high=1.3, bevel=0.4, rows=1, soft=0.4)
+                k.mark('bolt', t, c, '-z', [(10.4, -24.6), (19.4, -24.4), (19.2, -17.6), (10.6, -16.4)], 0.36, lift=1.6)
+                k.mark('seam', t, c, '+z', [(12.6, -26.0), (11.6, -14.0), (12.0, -4.0), (8.6, 3.4)], 0.18, lift=1.8)
+                k.mark('bolt', t, c, '+z', [(19.0, -24.0), (18.6, -10.0), (12.6, 0.4)], 0.36, lift=1.6)
+    # the channel, front and back, and the vertebrae that come out of its foot
+    if close:
+        light_strip(k, 'spinefront', t, c, '-z', (0, -28.0), (0, -6.4), 9.8, 8, (0, 1, 4, 7))
+        light_strip(k, 'spineback', t, c, '+z', (0, -28.0), (0, -8.6), 9.8, 8, (0, 4, 7))
+    if pc:
+        for v, n, y0, w in (('-z', 5, -4.0, 8.8), ('+z', 4, -5.6, 5.4)):
+            for i in range(n):
+                p, nn = c.view(v, [(0, y0 + 2.5 * i)])
+                k.block(f'link{v}', t, 'plate', p[0] + nn[0] * 0.3, (1.7, w - 0.35 * i, 2.0), 0.5, y=(1, 0, 0), x=np.cross((1, 0, 0), nn[0]), edges='long')
+        k.lathe('trunkrim', t, 'jet', (0, 6.2, c.c[-8, 1]), (0, 1, 0), [(-0.8, 0.97), (0.0, 1.03), (0.9, 1.03), (1.5, 0.92)], 18, squash=(9.6, 9.0), ends=OPEN, crease=40)
+
+    # ---- the waist: a bellows into the pelvis, a ladder of plates down its front and back
+    r = PELVIS
+    p = k.pivot(TRUNK, r)
+    n, seg = k.pick(7, 2, 2), k.pick(14, 8, 6)
+    f = np.linspace(0, 1, n)
+    a = np.arange(seg) * 2 * np.pi / seg
+    rad = 1 + (0.09 * (np.arange(n) % 2) if pc else 0)
+    rings = np.stack([np.stack([np.sin(a) * (9.4 + 1.2 * g) * q, np.full(seg, -4.0 - 12.0 * g), 5.4 + 1.0 * g - np.cos(a) * (8.4 + 0.6 * g) * q], 1) for g, q in zip(f, rad * np.ones(n))])
+    w = np.clip((f - 0.15) / 0.7, 0, 1)
+    k.rings('bellows', r, 'rubber', rings, ends=OPEN, flex=(t, np.repeat(w * w * (3 - 2 * w), seg)), crease=k.pick(40, 100), scale=k.pick(0.5, 0.8))
+    c = k.carrier('pelvis', r, 'y', -7.0, 13.4, soft=9, along=0.7)
+    k.hull('pelvis', r, 'dark', c, k.pick([(-6.6, -1.4), (-5.6, -0.4), 2, 9, 13.2], [-6.6, 2, 9.5, 13.2], [-6.6, 8, 13.2]), k.pick(16, 9, 7), out=k.pick(-0.3, 0.3, 0.6), scale=k.pick(0.6, 1))
+    if pc:
+        for v in ('-z', '+z'):
+            for i in range(4):
+                p, nn = c.view(v, [(0, -4.4 + 4.0 * i)])
+                k.block('rung', r, 'patina', p[0] + nn[0] * 0.35, (2.8, 7.8 - 0.5 * i, 2.0), 0.7, y=(1, 0, 0), x=np.cross((1, 0, 0), nn[0]), edges='long')
+            for s in BOTH:
+                with k.side(s):
+                    pipe(k, 'ladder' + v, r, 'chrome', c, v, [(5.0, -6.0), (4.8, 2.0), (3.6, 10.0)], 4, r=0.55, lift=0.3)
+                    k.plate('groin' + v, r, 'gunmetal', c, v, [(5.8, -4.6), (8.8, -4.8), (8.6, 1.0), (6.6, 6.0), (4.6, 9.4), (4.8, 2.0)], 11, high=0.9, bevel=0.4, rows=1, soft=0.6)
+        for s in BOTH:
+            with k.side(s):
+                for i in range(3):
+                    rib(k, f'pelvisrib{i}', r, 'plate', c, '+x', [(-1.0, -3.4 + 3.6 * i), (4.0, -3.0 + 3.6 * i), (9.0, -3.4 + 3.6 * i)], 3, w=1.6, h=0.7, section=band)
+                k.lathe('hipaxle', r, 'jet', k.pivot(THIGH, r) * [0.55, 1, 1], (1, 0.05, 0), [(-1.0, 4.4), (3.2, 4.4), (3.8, 3.8)], 12, ends=(False, True), crease=35)
+        k.hull('crotch', r, 'patina', c, [(9.6, -0.4), (9.8, 0.8), (12.2, 0.7), (13.3, 0.2)], 16, ends=(False, True), crease=35)
+
+    # ---- the neck: a dark core, a bright band, braces and four cables up to the skull
+    n = NECK
+    c = k.carrier('neck', n, 'y', -6.8, 11.8, soft=12, along=0.7)
+    k.hull('neck', n, 'dark', c, k.pick([-6.6, 0, 6.5, 11.6], [-6.6, 6.6, 11.6], [-6.6, 11.6]), k.pick(12, 7, 5), out=k.pick(-0.7, 0.1, 0.3), scale=k.pick(0.7, 1), ends=(True, False))
+    if pc:
+        for i, y in enumerate((-3.4, 1.4)):
+            hoop(k, 'neckring', n, 'jet', c, y, 12, w=1.5, h=0.6, section=band)
+        hoop(k, 'collar', n, 'gunmetal', c, 6.4, 14, w=1.7, h=0.8, section=band)
+        hoop(k, 'collarlow', n, 'gunmetal', c, 10.4, 14, w=1.7, h=0.8, section=band)
+        for i in range(6):
+            a = 30 + 60 * i
+            rib(k, 'collarlight', n, 'gem', c, 'wrap', [(a - 17, 8.5), (a, 8.5), (a + 17, 8.5)], 3, w=1.6, h=0.6, section=band)
+        for s in BOTH:
+            with k.side(s):
+                pipe(k, 'brace', n, 'gunmetal', c, 'wrap', [(-60, -5.5), (-52, 0.0), (-66, 6.0)], 5, r=0.75, lift=0.4)
+                k.cable('sinew', (n, (4.6, 5.0, -3.4)), (SKULL, (5.2, -3.0, -2.0)), 'chrome', 0.7, 6, 5, sag=(0.8, 0, 0), lead=0.1, crease=70)
+                k.cable('nape', (n, (3.0, 5.0, 4.6)), (SKULL, (3.6, 4.4, -1.6)), 'rubber', 0.75, 6, 5, sag=(0, 0, 0.8), lead=0.1, crease=70)
+
+    longhunter_skull(k)
+    for s in BOTH:
+        with k.side(s):
+            longhunter_arm(k)
+            longhunter_leg(k)
+
+
+def longhunter_skull(k):
+    """A polished cranium over a metal skull: two brow lobes with a lit seam, slanted red eyes, cheekbones, teeth."""
+    pc = k.level == 0
+    n = SKULL
+    c = k.carrier('skull', n, 'z', -8.6, 17.6, soft=9, along=0.6)
+    P = lambda a, z: c.at(np.radians(a), z)                                  # -90 degrees is the face
+    if not pc:
+        k.hull('cranium', n, 'chrome', c, k.pick([], [-4.6, 5.0, 12.5, 17.0], [-4.6, 5.0, 12.5, 17.0]), k.pick(0, 12, 8), out=k.pick(0, -0.3, 0.9), crease=100)
+        # the face: a mask over the front half
+        rows = []
+        for z in k.pick([], [13.8, 11.0, 7.8, 5.4, 1.4, -3.0, -6.6, -8.8], [13.4, 6.4, -2.0, -8.8]):
+            q = [c.at(np.radians(a), max(z, -8.4)) for a in k.pick([], [-170, -138, -118, -102, -90, -78, -62, -42, -10], [-160, -112, -90, -68, -20])]
+            lift = k.pick(0, 1.0, 2.2) + (0.7 if 5.6 < z < 9 else 0) - (0.9 if 2 < z < 5.6 else 0)
+            row = [p + nn * lift for p, nn in q]
+            rows.append([q[0][0] - q[0][1], *row, q[-1][0] - q[-1][1]])      # its edge goes down into the cranium
+        k.rings('face', n, 'gunmetal', np.array(rows), sheet=True, ends=(True, True), crease=60)
+        for s in BOTH:
+            with k.side(s):
+                p, nn = c.view('-y', [(1.5, 5.0), (1.9, 3.7), (4.2, 6.1), (4.4, 4.2), (7.0, 6.9), (6.9, 4.9)])
+                q = p + nn * k.pick(0, 1.2, 3.4)
+                k.rings('eye', n, 'visor', [[p[i] - nn[i], q[i], q[i + 1], p[i + 1] - nn[i + 1]] for i in (0, 2, 4)], sheet=True, crease=80)
+        return
+    k.hull('skull', n, 'gunmetal', c, [-8.2, -4, 2, 8, 14], 13, out=-0.9, scale=0.7)
+    # the cranium: a shell round the back, a crest strip and two rear seams
+    rows = []
+    for z, d in ((-5.0, -1.6), (-4.6, -0.4), (0.0, 0.1), (7.0, 0.2), (13.6, 0.2)):
+        g = np.interp(z, [-5.0, 0, 6, 13.6], [22, -8, -24, -52])
+        a = np.linspace(g, 180 - g, 17)
+        p, nn = P(a, np.full(17, z))
+        q = p + nn * d
+        rows.append(np.concatenate([[p[0] - nn[0] * 1.4], q, [p[-1] - nn[-1] * 1.4]]))
+    k.rings('cranium', n, 'chrome', np.array(rows), sheet=True, ends=(True, True), crease=40)
+    k.hull('crown', n, 'chrome', c, [(13.2, -1.2), (13.5, 0.45), (15.4, 0.4), (17.2, -0.1)], 18, ends=(False, True), crease=36)
+    for a in (55, 90, 125):
+        p, nn = P(np.full(5, a), np.linspace(0.5, 13.0, 5))
+        k.sweep('cranialseam', n, 'jet', p, ridge(0.8, 0.55), normals=nn, sheet=True, crease=44)
+    # the brow lobes and the lit seam between them
+    for i, (z, m) in enumerate(((8.6, 'gem'), (10.4, 'gem'), (12.2, 'gem'))):
+        p, nn = c.view('-y', [(0, z)])
+        k.block('browlight', n, m, p[0] + nn[0] * 0.2, (0.95, 1.4, 1.0), x=(1, 0, 0), y=np.cross(nn[0], (1, 0, 0)), edges='none')
+    for s in BOTH:
+        with k.side(s):
+            k.plate('browlobe', n, 'gunmetal', c, '-y', [(0.75, 7.9), (2.8, 8.3), (6.6, 8.9), (7.6, 11.0), (5.4, 13.4), (2.6, 13.6), (0.75, 12.8)], 14, high=0.9, bevel=0.45, bulge=0.7, rows=2, soft=1.0, mid=(3.8, 10.8))
+            # the ridge over the eye, down to the bridge of the nose and out to the temple
+            p, nn = c.view('-y', [(0.5, 5.2), (1.6, 6.0), (4.0, 7.3), (6.8, 8.1), (8.2, 7.0), (8.7, 4.6)])
+            k.sweep('browridge', n, 'gunmetal', p + nn * 0.2, [(-1.1, -0.9), (-0.9, 0.9), (0, 1.5), (0.9, 0.9), (1.1, -0.9)], normals=nn, widths=[0.7, 0.95, 1.1, 1.0, 0.85, 0.6], crease=40)
+            # the eye: a slanted light in a black socket
+            k.plate('socket', n, 'jet', c, '-y', [(1.4, 5.4), (4.2, 6.8), (7.4, 7.0), (7.6, 4.4), (5.2, 2.2), (2.8, 2.4)], 12, high=-0.35, bevel=0.1, rows=1, soft=0.6, deep=1.0)
+            k.plate('eye', n, 'visor', c, '-y', [(1.7, 4.9), (4.0, 6.1), (7.0, 6.7), (7.0, 5.0), (4.6, 4.4), (2.4, 3.9)], 12, high=0.55, bevel=0.3, bulge=0.25, rows=2, soft=0.4, deep=1.0, crease=80)
+            # the cheekbone, from the ear to the nose, and the strut under it
+            p, nn = c.view('-y', [(9.2, 3.2), (8.4, 1.6), (6.4, 0.9), (4.2, 1.4), (2.6, 2.6)])
+            k.sweep('cheekbone', n, 'gunmetal', p + nn * 0.1, [(-1.3, -0.9), (-1.0, 0.8), (0, 1.35), (1.0, 0.8), (1.3, -0.9)], normals=nn, widths=[0.9, 1.05, 1.0, 0.8, 0.5], crease=40)
+            k.plate('cheek', n, 'gunmetal', c, '-y', [(3.8, -0.4), (6.6, -0.8), (7.6, -2.6), (6.4, -5.6), (4.6, -5.4), (3.6, -3.0)], 12, high=0.35, bevel=0.3, bulge=0.2, rows=1, soft=0.8)
+            # the jaw: a bar from the ear to the chin
+            p, nn = c.view('-y', [(9.4, 1.0), (8.6, -2.2), (7.2, -5.2), (4.8, -7.4), (2.0, -8.3)])
+            k.sweep('jawbar', n, 'gunmetal', p + nn * 0.2, [(-1.3, -0.9), (-1.0, 0.7), (0, 1.1), (1.0, 0.7), (1.3, -0.9)], normals=nn, widths=[0.9, 1.0, 1.05, 1.0, 0.9], crease=40)
+            e, en = c.view('+x', [(-2.0, 2.4)])
+            k.lathe('ear', n, 'gunmetal', e[0] - en[0] * 0.6, en[0], [(0, 2.5), (1.0, 2.5), (1.4, 2.0), (0.7, 1.2)], 10, ends=(False, True), crease=35)
+            k.ball('earstud', n, 'chrome', e[0] + en[0] * 0.2, 1.0, 6, 4)
+            p, nn = c.view('-y', [(3.2, 1.2), (3.3, -1.4), (3.0, -3.0)])
+            k.sweep('nosefold', n, 'chrome', p + nn * 0.3, tube(0.55), normals=nn, sheet=True, crease=75)
+    # the nose: a bridge and the hollow under it
+    p, nn = c.view('-y', [(0, 5.6), (0, 3.4), (0, 1.2)])
+    k.sweep('bridge', n, 'gunmetal', p + nn * 0.1, [(-1.2, -1.0), (-0.7, 0.9), (0, 1.5), (0.7, 0.9), (1.2, -1.0)], normals=nn, widths=[0.7, 0.85, 1.25], crease=40)
+    k.plate('nostril', n, 'jet', c, '-y', [(-1.5, 0.6), (1.5, 0.6), (1.9, -1.2), (0, -0.4), (-1.9, -1.2)], 8, high=0.25, bevel=0.1, rows=1)
+    # the teeth: two rows in their gums, and the chin
+    for name, z, h in (('upper', -2.7, 1.9), ('lower', -4.9, 1.7)):
+        x = np.linspace(-3.2, 3.2, 7)
+        p, nn = c.view('-y', np.stack([x, np.full(7, z)], 1))
+        for i in range(7):
+            k.block('tooth' + name, n, 'enamel', p[i] + nn[i] * 0.65, (0.88, h, 1.5), edges='none', x=np.cross((0, 0, 1), nn[i]), y=(0, 0, 1 if name == 'lower' else -1), taper=(0.82, 0.8))
+        q, qn = c.view('-y', np.stack([np.linspace(-4.0, 4.0, 7), np.full(7, z + (1.2 if name == 'upper' else -1.1))], 1))
+        k.sweep('gum' + name, n, 'gunmetal', q, slat(1.3, 0.85), normals=qn, sheet=True, crease=44)
+    k.plate('mouth', n, 'jet', c, '-y', [(-4.0, -1.6), (4.0, -1.6), (4.2, -5.8), (-4.2, -5.8)], 10, high=0.05, bevel=0.04, rows=1, deep=1.0)
+    k.plate('chin', n, 'gunmetal', c, '-y', [(-3.2, -6.4), (3.2, -6.4), (2.6, -8.3), (-2.6, -8.3)], 10, high=1.0, bevel=0.4, bulge=0.3, rows=1, soft=0.5)
+
+
+def longhunter_arm(k):
+    pc = k.level == 0
+    # the yoke: a keeled plate that points up beside the neck
+    n = YOKE
+    c = k.carrier('yoke', n, 'z', -16.6, 9.4, soft=6, along=0.5)
+    k.hull('yoke', n, 'gunmetal', c, k.pick([(-16.4, -0.3), (-10.3, 0.1), (-9.7, -0.6), (-9.0, 0.35), (-2.0, 0.2), (6.0, 0.1), (9.2, -0.4)], [-16.4, -9.6, 0, 9.2], [-16.4, -8.0, 9.2]), k.pick(12, 8, 6), out=k.pick(0, 0.2, 0.8), crease=k.pick(34, 45))
+    tip = np.array((0, 5.4, -19.0))
+    if pc:
+        q = c.point(np.arange(12) * np.pi / 6, np.full(12, -16.2))
+        k.rings('yoketip', n, 'gunmetal', np.stack([q, tip + (q - tip) * 0.04]), ends=(False, True), crease=34)
+        for i, (z0, z1) in enumerate(((-7.6, -2.2), (-4.6, 1.6))):            # the trim that sweeps over it
+            path, nn = on(c, 'wrap', [(-172, z1 + 1.6), (-140, z1), (-90, z0), (-40, z1), (-8, z1 + 1.6)], 9, 0.1)
+            k.sweep(f'yoketrim{i}', n, 'chrome', path, tube(0.55), normals=nn, sheet=True, crease=75)
+        for v in ('+x', '-x'):
+            p, nn = c.view(v, [(2.4, 0.4)])
+            k.lathe('yokeport', n, 'jet', p[0] - nn[0] * 0.4, nn[0], [(0, 2.4), (0.9, 2.3), (0.4, 1.3)], 10, squash=(1.5, 0.8), ends=(False, True), crease=35)
+        k.mark('bolt', n, c, 'wrap', [(-60, -12.6), (-120, -12.6), (-90, 5.6)], 0.34, lift=0.3)
+    else:
+        th = c.th[::int(c.N / 8)] if k.level == 1 else c.th[::int(c.N / 6)]
+        q = c.point(th, np.full(len(th), -16.0))
+        k.rings('yoketip', n, 'gunmetal', np.stack([q, tip + (q - tip) * 0.05]), ends=(False, True), crease=45)
+
+    # the upper arm: a jet black ball, a ribbed neck, a bronze muscle
+    n = UPARM
+    c = k.carrier('bicep', n, 'y', -4.6, 21.6, soft=11, along=0.6)
+    if pc:
+        k.hull('armball', n, 'jet', c, [(-4.6, -0.2), -2.6, 1.6, (4.8, 0), (6.0, -1.4)], 14, crease=60, ends=(True, False))
+        k.hull('armneck', n, 'jet', c, [(5.6, -1.0), (6.4, -0.6), (7.4, -1.2), (8.4, -0.6)], 11, ends=OPEN, crease=30)
+        k.hull('bicep', n, 'patina', c, [(8.4, -1.4), (8.6, 0.2), (12.0, 0.35), (16.0, 0.35), (19.0, 0.2), (19.6, -1.2)], 14, ends=OPEN, crease=36)
+        k.plate('armpanel', n, 'gunmetal', c, '-z', [(-2.6, 12.2), (2.6, 12.2), (3.6, 15.2), (2.4, 18.2), (-2.4, 18.2), (-3.6, 15.2)], 12, high=1.0, bevel=0.4, bulge=0.2, rows=1, soft=0.6)
+        k.hull('elbow', n, 'jet', c, [(19.0, -1.0), (20.2, -0.5), (21.4, -0.6)], 12, ends=(False, True), crease=50)
+        k.mark('bolt', n, c, '-z', [(-1.8, 13.2), (1.8, 13.2), (-1.8, 17.2), (1.8, 17.2)], 0.3, lift=1.1)
+    else:
+        k.hull('bicep', n, 'patina', c, k.pick([], [-4.4, 1.5, 7.2, 15.0, 21.4], [-4.4, 2.0, 15.0, 21.4]), k.pick(0, 8, 6), out=k.pick(0, 0.2, 0.3), crease=60)
+
+    # the forearm: a bronze shell with the channel of lights let into its upper side
+    n = FOREARM
+    c = k.carrier('vambrace', n, 'y', -3.6, 28.8, sections=(0, 1), soft=9, along=0.7)
+    k.hull('vambrace', n, 'patina', c, k.pick([(-3.4, -0.5), 0, 8, 17, 24.4, (25.0, 0.5), (26.8, 0.4), (28.4, -0.6)], [-3.4, 3, 12, 21, 28.6], [-3.4, 6, 18, 28.6]), k.pick(13, 9, 7), out=k.pick(0, 0.2, 1.0), crease=k.pick(36, 45))
+    if pc:
+        light_strip(k, 'armstrip', n, c, '-z', (0.0, 0.4), (-2.2, 25.0), 5.6, 8, (0, 1, 4, 7))
+    if pc:
+        for v, x in (('+x', 1), ('-x', -1)):                                  # two openings with their pistons on either side
+            for i, (z, y, a) in enumerate(((-5.6, 14.6, 2.3),)):
+                p, nn = c.view(v, [(z, y)])
+                k.lathe(f'armport{i}', n, 'gunmetal', p[0] - nn[0] * 0.4, nn[0], [(0, a), (1.0, a * 0.9), (0.3, a * 0.5)], 9, squash=(0.8, 1.35), up=(0, 0, 1), ends=(False, True), crease=35)
+        for s in BOTH:
+            path, nn = on(c, '-z', [(3.2 * s - 0.2, -0.6), (3.4 * s - 0.8, 10.0), (3.2 * s - 2.0, 25.0)], 6, 0.0)
+            k.sweep(f'armrail{s}', n, 'gunmetal', path, band(1.5, 1.6), normals=nn, sheet=True, crease=44)
+        k.plate('armback', n, 'patina', c, '+z', [(-3.4, 1.6), (2.8, 1.6), (4.0, 8.0), (2.0, 19.0), (-0.4, 23.0), (-5.0, 23.0), (-4.6, 10.0)], 13, high=0.7, bevel=0.4, bulge=0.3, rows=1, soft=1.0)
+        k.lathe('wristring', n, 'jet', k.pivot(HAND, n) + [0, -2.4, 0], (0, 1, 0), [(0, 3.4), (0.4, 4.1), (1.8, 4.1), (2.2, 3.2)], 12, ends=OPEN, crease=35)
+        k.mark('bolt', n, c, '+z', [(-2.0, 4.0), (1.4, 4.0), (-3.4, 20.6)], 0.32, lift=0.9)
+    hand(k, HAND)
+
+
+def longhunter_leg(k):
+    pc, close = k.level == 0, k.level <= 1
+    # the thigh: a polished hip cap, a bowed bone of chrome, a ringed ram beside it
+    n = THIGH
+    c = k.carrier('femur', n, 'y', -10.6, 50.4, sections=(1,), soft=10, along=0.8)
+    if pc:
+        k.hull('femur', n, 'chrome', c, [(-10.4, 0), (-7.0, 0.3), (5.4, 0.4), (6.8, 0.4), (7.6, -0.7), (13, 0), (21, 0), (29, 0), (35.6, -0.3), (36.8, 0.6), (48.0, 0.3), (50.2, -0.4)], 13, crease=36)
+        p, nn = c.view('-z', [(-0.6, -1.4)])                                  # the hip's cap, outside
+        k.lathe('hipport', n, 'jet', p[0] - nn[0] * 0.6, nn[0], [(0, 5.0), (1.2, 4.9), (1.6, 4.2), (0.8, 3.3)], 14, ends=(False, True), crease=35)
+        k.lathe('hipstud', n, 'plate', p[0], nn[0], [(0, 2.2), (1.2, 2.0), (1.5, 1.4)], 10, ends=(False, True), crease=40)
+        for v in ('-z', '+z'):
+            p, nn = c.view(v, [(2.4, 42.6)])
+            k.lathe('kneecap', n, 'jet', p[0] - nn[0] * 0.6, nn[0], [(0, 3.4), (1.6, 3.2), (0.8, 1.8)], 12, ends=(False, True), crease=35)
+        for a in (-130, -50):                                            # flutes along the bone
+            path, nn = on(c, 'wrap', [(a, 10.5), (a, 18), (a, 26), (a, 34.6)], 6)
+            k.sweep('flute', n, 'gunmetal', path, band(1.7, 0.7), normals=nn, sheet=True, crease=44, taper=1.4)
+        a, d = np.array((7.0, 6.4, 1.8)), np.array((0.2, 31.0, 0.6))
+        k.lathe('ram', n, 'plate', a, d, [(0, 2.9), (5.6, 2.2), (6.0, 1.5), (6.4, 2.1), (8.2, 2.1), (8.6, 1.5), (21.0, 1.5), (21.4, 2.1), (23.0, 2.1), (23.6, 1.7), (31.0, 2.7)], 8, ends=(True, True), crease=32)
+        for i in range(3):
+            k.lathe('ramring', n, 'jet', a, d, [(9.8 + 3.8 * i, 1.4), (10.0 + 3.8 * i, 2.0), (11.8 + 3.8 * i, 2.0), (12.0 + 3.8 * i, 1.4)], 8, ends=OPEN, crease=40)
+    else:
+        k.hull('femur', n, 'chrome', c, k.pick([], [-10.4, -3.0, 7.0, 21, 35.0, 43, 50.2], [-10.4, 3.0, 20, 36.0, 50.2]), k.pick(0, 8, 6), out=k.pick(0, 0.3, 1.3), crease=100)
+        k.lathe('ram', n, 'plate', (7.0, 6.4, 1.8), (0.2, 31.0, 0.6), [(0, 2.6), (31, 2.4)], k.pick(0, 5, 4), ends=OPEN, crease=100)
+
+    # the boot leg: a flared guard with sweeping trims, windows onto the works front and back, a carved panel outside
+    n = SHIN
+    c = k.carrier('leg', n, 'y', -10.4, 45.0, soft=7, along=0.6)
+    k.hull('leg', n, 'gunmetal', c, k.pick([(-10.0, -0.2), (-4.0, 0.6), (4, 0.7), (13.4, 0.8), (13.9, -0.6), (15.6, -0.6), (15.9, 0.1), (28, 0.0), (42.4, 0.0), (44.8, -0.4)], [-10.0, 0, 13.2, 16, 30, 44.8], [-10.0, 1, 12.6, 28, 44.8]), k.pick(16, 9, 8), out=k.pick(0, 0.6, 1.8), crease=k.pick(34, 45))
+    if pc:
+        for i, pts in enumerate(([(-5.8, 9.6), (-3.0, 5.6), (3.0, 1.6), (8.0, -3.4)], [(-5.6, 4.4), (-3.0, 1.4), (2.6, -2.2), (7.6, -6.6)])):
+            for v in ('-z', '+z'):
+                rib(k, f'guardtrim{i}{v}', n, 'patina', c, v, pts, 6, w=1.7, h=1.35, section=band, taper=1.4)
+        for v in ('-z', '+z'):
+            box = [(-4.6, 21.4), (1.8, 21.4), (1.6, 37.6), (-4.4, 37.6)]
+            k.plate('window' + v, n, 'gunmetal', c, v, box, 8, high=1.1, bevel=0.3, soft=0.7, rows=1, dish=1.0)
+            for i, (x, y, w, h, m) in enumerate(((-3.0, 24.4, 1.6, 2.6, 'plate'), (-0.3, 25.0, 1.8, 3.8, 'plate'), (-2.6, 29.4, 2.4, 3.2, 'plate'), (0.0, 30.4, 1.2, 2.2, 'gem'), (-1.6, 34.0, 3.4, 2.0, 'plate'))):
+                p, nn = c.view(v, [(x, y)])
+                k.block(f'circuit{i}', n, m, p[0] + nn[0] * 0.3, (w, h, 0.9), x=np.cross((0, 1, 0), nn[0]), y=(0, 1, 0), edges='none')
+        path, nn = on(c, '+x', [(-2.6, 15.8), (-1.2, 22.0), (2.6, 29.0), (8.4, 35.6), (13.8, 40.6)], 10, 0.0)
+        k.sweep('swoosh', n, 'chrome', path, band(1.6, 1.5), normals=nn, sheet=True, crease=44)
+        k.plate('outpanel', n, 'gunmetal', c, '+x', [(4.4, 16.8), (12.6, 16.8), (13.6, 26.0), (13.4, 36.0), (8.8, 32.6), (4.6, 27.0), (2.4, 21.0)], 13, high=0.9, bevel=0.4, bulge=0.4, rows=1, soft=1.0, mid=(8.8, 24.6))
+        for i, (z, y, w, h, m) in enumerate(((8.0, 20.0, 1.7, 4.4, 'gem'), (10.4, 19.6, 1.8, 2.4, 'plate'), (10.4, 23.0, 1.8, 2.4, 'dark'), (8.2, 24.6, 1.8, 2.6, 'plate'))):
+            p, nn = c.view('+x', [(z, y)])
+            k.block(f'chip{i}', n, m, p[0] + nn[0] * 1.4, (w, h, 1.0), x=np.cross((0, 1, 0), nn[0]), y=(0, 1, 0), edges='none')
+        k.plate('finpanel', n, 'patina', c, '+x', [(-3.0, -7.4), (3.4, -7.4), (8.0, 0.6), (11.6, 8.0), (10.4, 11.0), (-3.6, 11.0), (-4.6, 4.0)], 14, high=1.4, bevel=0.45, bulge=0.5, rows=1, soft=1.0, mid=(2.6, 4.0))
+    k.mark('bolt', n, c, '+x', [(5.4, 18.0), (12.0, 18.0), (12.6, 34.0)], 0.32, lift=1.2)
+    k.mark('bolt', n, c, '-x', [(1.0, 20.0), (11.0, 20.0), (1.0, 40.0), (11.0, 40.0)], 0.36, lift=0.3)
+    k.mark('seam', n, c, '-x', [(1.0, 18.0), (6.0, 24.0), (11.0, 18.0)], 0.2, lift=0.3)
+    k.mark('seam', n, c, '-x', [(1.0, 41.6), (6.0, 35.0), (11.0, 41.6)], 0.2, lift=0.3)
+
+    # the foot: a bronze shoe over a studded welt, two lenses in each side, a tread up its heel
+    f = FOOT
+    c = k.carrier('shoe', f, 'y', -13.9, 4.6, soft=7, along=0.45)
+    k.hull('shoe', f, 'patina', c, k.pick([(-10.8, -0.5), (-10.4, 0.2), (-6.5, 0.1), (-2, 0.1), (2.4, 0), (4.4, -0.3)], [-13.8, -8.0, -1.0, 4.4], [-13.8, -7.0, 4.4]), k.pick(18, 10, 8), out=k.pick(0, 0.2, 1.0), crease=k.pick(34, 40))
+    if pc:
+        k.hull('welt', f, 'gunmetal', c, [(-13.9, 0.5), (-13.4, 0.9), (-11.2, 0.8), (-10.8, -0.6)], 18, ends=(True, False), crease=30)
+        for i in range(10):
+            p, nn = c.at(np.radians(36 * i + 18), -12.4)
+            k.block('weltstud', f, 'plate', p + nn * 0.95, (1.7, 1.2, 0.8), x=np.cross((0, 1, 0), nn), y=(0, 1, 0), edges='none')
+        for v in ('+x', '-x'):
+            for i, (z, y, q) in enumerate(((0.0, -4.0, 2.7), (-8.0, -6.0, 1.9))):
+                p, nn = c.view(v, [(z, y)])
+                k.lathe(f'lens{i}', f, 'gunmetal', p[0] - nn[0] * 0.5, nn[0], [(0, q + 0.5), (1.2, q + 0.4), (1.3, q - 0.2), (0.4, q - 0.7)], 10, ends=OPEN, crease=35)
+                k.lathe(f'lensbed{i}', f, 'jet', p[0], nn[0], [(0.0, q), (0.05, 0.1)], 8, ends=OPEN)
+                k.lathe(f'lenseye{i}', f, 'chrome', p[0], nn[0], [(0, q * 0.55), (q * 0.3, q * 0.42)], 9, ends=(False, True), crease=70)
+        for i in range(3):
+            p, nn = c.view('+z', [(0, 0.6 - 4.4 * i)])
+            k.block('tread', f, 'rubber', p[0] + nn[0] * 0.3, (3.4, 6.4, 1.6), 0.5, y=(1, 0, 0), x=np.cross((1, 0, 0), nn[0]), edges='long')
+        for i, z in enumerate((-11.6, -13.8)):                                # two straps over the toes
+            q = np.array([(-7.8, -10.8, z), (-6.7, -6.9 - 0.5 * i, z), (-3.8, -4.1 - 0.8 * i, z), (0, -2.9 - 1.8 * i, z), (3.8, -4.1 - 0.8 * i, z), (6.7, -6.9 - 0.5 * i, z), (7.8, -10.8, z)])
+            k.sweep('strap', f, 'chrome', q, band(1.4, 0.8), normals=[(-1, 0.1, -0.1), (-0.9, 0.5, -0.2), (-0.4, 0.9, -0.5), (0, 1, -0.6), (0.4, 0.9, -0.5), (0.9, 0.5, -0.2), (1, 0.1, -0.1)], sheet=True, crease=60)
+        k.cable('ankle', (n, (0.2, 38.0, 6.6)), (f, (0.0, -1.0, 0.0)), 'rubber', 5.2, 6, 10, rings=0.1, lead=0.2, crease=60, scale=0.4)
+    # the toe cap
+    m = TOES
+    st = [(3.4, 7.4, -2.8, 3.0), (2.6, 8.0, -3.0, 3.0), (-1.0, 8.1, -3.0, 2.7), (-4.0, 7.2, -3.0, 1.8), (-5.6, 5.8, -2.8, 0.8), (-6.2, 4.4, -2.6, -0.4)]
+    rows = []
+    for x, w, z0, z1 in (st if pc else [st[0], st[3], st[5]] if close else [st[0], st[5]]):
+        q = [(-w, z0), (-w, z0 + (z1 - z0) * 0.55), (-w * 0.75, z1), (w * 0.75, z1), (w, z0 + (z1 - z0) * 0.55), (w, z0)] if pc else [(-w, z0), (-w * 0.8, z1), (w * 0.8, z1), (w, z0)]
+        rows.append([(x, y, z) for y, z in q])
+    loft(k, 'toecap', m, 'gunmetal', rows, crease=k.pick(30, 45))
+    if pc:
+        for y in (-4.6, 0.0, 4.6):
+            q = np.array([(2.8, y, 3.0), (-1.0, y, 2.7), (-4.0, y * 0.95, 1.8), (-5.7, y * 0.86, 0.7)])
+            k.sweep('toe', m, 'chrome', q, [(-1.7, -0.5), (-1.4, 0.5), (0, 0.95), (1.4, 0.5), (1.7, -0.5)], normals=[(0, 0, 1), (-0.15, 0, 1), (-0.45, 0, 1), (-0.7, 0, 0.8)], widths=[1.0, 1.0, 0.95, 0.75], sheet=True, crease=40)
+
+
+class Longhunter(Robot):
+    """The German cart's boss (object 479): one body; the gun in his right hand is sections of its own and stays the original's."""
+    object = 479 + 0x4000
+    painted, groups, metal, seam = ('body', 'head'), 3, 2, True
+    mirrors = {'chrome': (2, 1018)}
+    CHROME = 1018
+    lamp = (255, 20, 8)
+    right = {THIGH: 6, SHIN: 7, FOOT: 8, TOES: 9, YOKE: 15, UPARM: 16, FOREARM: 17, HAND: 18}
+    flip = {THIGH: 2, TOES: 1, YOKE: 2, UPARM: 2, FOREARM: 2}
+    levels = {'pc': (18000, None), 'close': (2400, None), 'mid': (1200, 'close')}
+    limits = {'pc': (12000, 18600), 'close': (0, 2500), 'mid': (0, 1300)}
+    texture_size = {'pc': (1024, 512), 'close': (512, 256)}
+    PALETTE = {'metal': ((1015, 1016, 1024, 1025), None), 'patina': ((315, 1019, 1020, 1023), None), 'head': ((1014, 1026), False)}
+    spots = dict(head=SKULL, torso=TRUNK, shin=SHIN, forearm=FOREARM, hand=HAND, hips=PELVIS, boot=FOOT)
+    near = 34
+
+    def __init__(self):
+        super().__init__('longhunter', 1, 1, paints=1, lights=None)
+
+    def bind(self, actor):
+        """The arms of the one animation that spreads them, the legs as he stands: nothing hides anything from the paint."""
+        poses = [actor.pose(next(a for a in actor.anims if a.type == kind), frame) for kind, frame in ((0, 0), (12, 10))]
+        out = [None] * len(actor.nodes)
+        for n in actor.order:
+            p = poses[int(n >= TRUNK)]
+            up = actor.parent[n]
+            out[n] = p[n] if up < 0 else p[n] @ np.linalg.inv(p[up]) @ out[up]
+        return out
+
+    def frames(self, texset):
+        return range(1)
+
+    def group(self, node):
+        return int(node == SKULL)
+
+    def is_body(self, node, s):
+        return node != 18 or s.texset == self.CHROME and bool(s.flags & REFLECT)
+
+    def any_part(self, part):
+        part = list(part)
+        part[18] = 0xFF
+        return part
+
+    def representatives(self, group):
+        return ((TRUNK, PELVIS), (SKULL,), (THIGH, TRUNK))[group]
+
+
 robots.RECIPES['demon'] = demon
 robots.LOOKS['robot_demon'] = Demon()
 robots.RECIPES['walker'] = walker
 # the weapons that are in the hand's own section first, as in robots.LOOKS; the third serves the gun
 robots.LOOKS.update({'robot_walker_blade': Walker(19, weapon=True), 'robot_walker_mace': Walker(20, weapon=True), 'robot_walker': Walker(18)})
+robots.RECIPES['longhunter'] = longhunter
+robots.LOOKS['robot_longhunter'] = Longhunter()

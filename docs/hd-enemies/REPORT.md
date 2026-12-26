@@ -222,3 +222,30 @@ The foot soldier's robot, made anew: hard-surface parts instead of a weld. Sheet
 
 Texture: PC 1024 + 512 (body, head), 3DS 256 + 128; two paints and nine lights. Not tested: a 3DS, the emulator, Old 3DS frame time,
 the step of `make_model_pack.sh`.
+
+## The horned demon, the hooded walker and the Longhunter (`robots_b.py`)
+Sheets and game pictures have the prefix `demon_`, `walker_` and `longhunter_` in the same folder; the packs are `robots_b_*.pak`.
+
+| look | PC | 3DS close | 3DS mid | draws | bones | outline kept PC/close/mid |
+|---|---|---|---|---|---|---|
+| robot_demon (with the staff) | 19,954 | 1,295 | 695 | 3 | 18 | 97%/95%/93% |
+| robot_walker (gun; also _blade, _mace) | 19,652 (19,678) | 1,066 (1,092) | 642 (668) | 2 | 14 | 97%/95%/95% |
+| robot_longhunter | 18,480 | 2,073 | 1,125 | 3 (PC 4) | 20 | 96%/94%/95% |
+
+Textures: demon and walker PC 1024, 3DS 256, two paints; Longhunter PC 1024 + 512, 3DS 512 + 256. The counts of the demon, the
+blade and the mace include what the cart holds of the weapon in the hand's own sections (112, 26 and 12 triangles).
+
+- The demon mirrors two pictures, 994 (thighs, hands, horns, staff; it changes with the paint) and 735 (the staff's claws). The
+  yellow knot of the staff stays the original's: one more draw.
+- The walker's head is part of its trunk and its light never changes, so one picture does for all of it.
+- The Longhunter needed nothing in the loader (`turok_models.c`, `actskin.c`). His gun is sections of its own and stays the
+  original's, like the other gear. His right limbs are mirrored on other axes than x (`Longhunter.flip`), and he is painted with the
+  arms of the animation that spreads them.
+- `Kit.seam`: a hull of few sides starts its picture where its outline happens to begin, so close and mid disagreed on it. With `seam`
+  all start in front and share one measure round. Off for the foot soldier, whose build is unchanged to the byte.
+- A hull must have the same `ends` at close and mid: they share a picture, and a cap is part of its length.
+- The check for turned-over faces counts the robot's own triangles: the staff's claws have original normals that point inward.
+
+Seen in the PC game with the German version on: the demon and its leader (both paints), the walker with blade, mace and gun, the
+Longhunter with his gun, all with the PC pack and the 3DS pack. Not tested: a 3DS, the emulator, Old 3DS frame time, the walker's and
+demon's deaths in the game, the Longhunter's fight, the step of `make_model_pack.sh`.
