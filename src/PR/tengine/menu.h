@@ -39,6 +39,7 @@ typedef struct Menu
 	int				count ;
 	int				width, row_height ;
 	int				margin ;				/* the box is this much higher than its rows, 12 of it above them */
+	BOOL				sideways ;			/* left/right step a setting too */
 	void				(*leave)(void) ;	/* the menu closes */
 } Menu ;
 
@@ -51,11 +52,7 @@ void	MenuDraw(float alpha) ;
 float	options_delta(void) ;			/* left/right as it is held */
 int	options_step(float delta) ;	/* left/right as one step a press: -1, 0, +1 */
 
-void	options_display_open(void) ;
-int	options_display_active(void) ;
-INT32	options_display_update(COptions *pThis) ;
-void	options_display_draw(COptions *pThis) ;
-
+void	MenuDisplay_Open(void) ;
 void	MenuEffects_Open(void) ;
 
 void	options_controls_open(void) ;

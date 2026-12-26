@@ -90,7 +90,7 @@ def places():
     row = lambda path, name, scale: (width(path, name) - 12 - 4) / (12 * scale)       # text starts 12 px into the box
     return [
         ('options', pick(opt, big), width(options, 'OPTIONS_WIDTH') / 12),
-        ('display', pick(names(display), ['text_']), row(display, 'DISPLAY_WIDTH', .8)),
+        ('display', pick(names(display), ['text_']) + ['effects', 'language english', 'back'], row(display, 'DISPLAY_WIDTH', .8)),
         ('effects', pick(names(effects), ['text_fx_']), (width(effects, 'FX_WIDTH') - 12 - 24 - 12) / 9.6),
         ('ground detail', pick(names(effects), ['text_fx_grass']), (width(effects, 'FX_WIDTH') - 12 - 24 - 27 - 12) / 9.6),
         ('updates', pick(names(updates), ['text_upd_']), row(updates, 'UPD_WIDTH', .8) + .5),

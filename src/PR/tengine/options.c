@@ -300,8 +300,6 @@ INT32 COptions__Update(COptions *pThis)
 	if (options_updates_active())
 		return options_updates_update(pThis) ;
 #endif
-	if (options_display_active())
-		return options_display_update(pThis) ;
 	if (options_pad_active())
 		return options_pad_update(pThis) ;
 
@@ -462,7 +460,7 @@ INT32 COptions__Update(COptions *pThis)
 		}
 		else if (ReturnValue == OPTIONS_DISPLAY)	/* activate enters the display submenu */
 		{
-			options_display_open() ;
+			MenuDisplay_Open() ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_PADCONTROLS)	/* activate enters the gamepad button-remap submenu */
@@ -559,7 +557,6 @@ void COptions__Draw(COptions *pThis)
 #ifdef THREEDS_UPDATER
 	if (options_updates_active()) { options_updates_draw(pThis) ; return ; }
 #endif
-	if (options_display_active()) { options_display_draw(pThis) ; return ; }
 	if (options_pad_active()) { options_pad_draw(pThis) ; return ; }
 
 	{

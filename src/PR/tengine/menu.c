@@ -92,6 +92,7 @@ void MenuUpdate(void)
 	const Menu		*pMenu = s_Open[s_Count-1].menu ;
 	int				*pSel = &s_Open[s_Count-1].sel ;
 	const MenuRow	*pRow ;
+	int				dir = 0 ;
 
 	MenuMove(pMenu->count, pSel) ;
 	pRow = &pMenu->rows[*pSel] ;
@@ -101,14 +102,18 @@ void MenuUpdate(void)
 	{
 		g_turok_menu_cancel = 0 ;
 		MenuBack() ;
+		return ;
 	}
-	else if (CTControl__IsUseMenu(pCTControl))
-	{
-		if (pRow->open)
-			pRow->open() ;
-		else
-			MenuStepRow(pRow, *pSel, 1) ;
-	}
+
+	if (CTControl__IsUseMenu(pCTControl))
+		dir = 1 ;
+	else if (pMenu->sideways && !pRow->open)
+		dir = options_step(options_delta()) ;
+
+	if (dir && pRow->open)
+		pRow->open() ;
+	else if (dir)
+		MenuStepRow(pRow, *pSel, dir) ;
 }
 
 /* The cost at the right end of a row, drawn small: "cpu", "gpu" or "cpu+gpu". */
