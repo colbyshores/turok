@@ -937,7 +937,7 @@ void turok_fx_stage_overlays(void)
     if (g_cfg_fx_rays) turok_fx_rays_mask();                /* the light shafts' open-sky mask, before the scene copy */
     /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
      * twice and the copy holds the world as the effects found it. */
-    if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();
+    if (g_cfg_fx_heat) turok_fx_heat_stage();
     /* the water's scene reflection (09_fxwater.inc): after the heat warp's copy, so both sample one copy */
     if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
     if (g_cfg_fx_glow && s_fx_src_n) {

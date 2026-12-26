@@ -1061,7 +1061,7 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         fxh_level_update();
         s_fxh_kind = want;
     }
-    if (!hot && !g_cfg_fx_heat_force && !(g_cfg_fx_heat >= 2 && s_fxh_vol_live)) return;
+    if (!hot && !(g_cfg_fx_heat >= 2 && s_fxh_vol_live)) return;
     turok_fx_view_now();
     dt = fxh_clock_step();
     turok_fx_sources_finish();
@@ -1089,13 +1089,12 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
             }
         }
     }
-    if (!nav && !nvis && !g_cfg_fx_heat_force) return;    /* no heat on screen: no copy, no draw */
+    if (!nav && !nvis) return;    /* no heat on screen: no copy, no draw */
     /* the copy: the sampled columns plus the displacement and the stereo shift */
     xr[0] -= 0.08f; xr[1] += 0.08f;
-    if (g_cfg_fx_heat_force || TURFX_LT(1.5f, xr[1] - xr[0])) { xr[0] = -1.0f; xr[1] = 1.0f; }
+    if (TURFX_LT(1.5f, xr[1] - xr[0])) { xr[0] = -1.0f; xr[1] = 1.0f; }
     if (!tgfx_native_stage_scene_copy(xr[0], xr[1])) { s_fxh_refused++; return; }
     s_fxh_copies++;
-    if (!nav && !nvis) return;                             /* the force arm: the copy alone */
     if (turok_fx_heat_noise_tex() == TGFX_NULL) return;
     fxh_material(&m, &st);
     /* B: the volume chunks (the time's phases once per frame, the origin's per chunk) */
@@ -1175,7 +1174,7 @@ static __attribute__((noinline)) void turok_fx_heat_end_frame(void)
 {
     int i, k;
 #if TUROK_DEV
-    { extern int g_cfg_debug; if (g_cfg_debug && (g_cfg_fx_heat || g_cfg_fx_heat_force)) fxh_count_frame(); }
+    { extern int g_cfg_debug; if (g_cfg_debug && g_cfg_fx_heat) fxh_count_frame(); }
 #endif
     g_turok_fx_heat_cur = NULL;
     s_fxh_frame++;

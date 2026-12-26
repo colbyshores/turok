@@ -71,7 +71,7 @@ ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEA
 ok("turok_fx_heat" not in stage.replace("turok_fx_heat_replay", "").replace("g_turok_fx_heat_cur", ""), "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
 ok("if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_mirror_stage) turok_fx_gather(" in stage, "the source gather runs only for glow or heat, and not for the mirror's copy of a draw")
 fxs = fx.read_text()
-ok("if (g_cfg_fx_heat || g_cfg_fx_heat_force) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
+ok("if (g_cfg_fx_heat) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
 part = (repo / "src/PR/tengine/particle.c").read_text()
 ok("if (g_cfg_fx_heat && pThis->m_pEffect)" in part, "the particle tag is asked only under fx_heat")
 pt = (repo / "src/PR/tengine/parttype.h").read_text()
@@ -113,7 +113,7 @@ static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 static const void *s_cur_owner;
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_heat_force, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
+int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
 int g_cfg_fx_grass;
 static void turok_fx_grass_end_frame(void) {}   /* the grass (09_fxgrass.inc) has its own fixture, test_fx_grass.py */
 /* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */
@@ -482,10 +482,6 @@ int main(void) {
     ok(maxdrawn <= FXH_A_MAX, "the cap holds: never more than FXH_A_MAX patches");
     ok(okj, "crossing the cap and newcomers in a full cap: every weight changes by at most one fade step a frame");
     ok(s_fxh_capfades > 20, "(the cap was crossed: patches faded out past it instead of dropping)"); }
-  /* ---- the force arm: the copy alone ---- */
-  g_cfg_fx_heat = 0; g_cfg_fx_heat_force = 1; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
-  ok(!strcmp(s_log, "C") && s_copy_x[0] == -1.0f && s_copy_x[1] == 1.0f, "fx_heat_force (DEV H0): one full copy, no draw");
-  g_cfg_fx_heat_force = 0;
   /* ---- the noise gate texture ---- */
   { TGfxTex t = turok_fx_heat_noise_tex(); ok(t == 7 && s_tex_made == 1, "the noise texture is made once"); turok_fx_heat_noise_tex(); ok(s_tex_made == 1, "and reused"); }
   puts(fail ? "test_fx_heat(c): FAIL" : "test_fx_heat(c): PASS");

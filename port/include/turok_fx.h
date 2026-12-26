@@ -76,7 +76,6 @@ extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the 
 extern int g_cfg_fx_sunlight;  /* 0 stock N64 lighting, 1..TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
 extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and embers, 2 medium: + the heat curtains
                                 * standing on the lava shores, 3 high: + the heat sheets over the lava + a warm grade */
-extern int g_cfg_fx_heat_force; /* DEV (turok.dev.cfg): take the scene copy every frame, draw nothing (cost arm H0) */
 extern int g_cfg_fx_grass;     /* 0 off, 1 on: 4 shells of grass over the grassy ground, swaying (seam 7) */
 void turok_fx_sanitize(void);  /* clamp the toggles to their ranges (config load) */
 int  turok_fx_water_warp_max(void);   /* the top fx_water_warp level this platform draws: 2 (glints) on PC, 1 on the 3DS */
