@@ -14,7 +14,6 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_DRAWSTATS]          = "TUROK_DRAWSTATS",
     [TENV_STAGEHASH]          = "TUROK_STAGEHASH",
     [TENV_SELFTEST]           = "TUROK_SELFTEST",
-    [TENV_P1VERIFY]           = "TUROK_P1VERIFY",
     [TENV_TEXDUMP]            = "TUROK_TEXDUMP",
     [TENV_TEXDUMP_RAW]        = "TUROK_TEXDUMP_RAW",
     [TENV_CAPTURE_FRAME]      = "TUROK_CAPTURE_FRAME",

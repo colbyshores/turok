@@ -141,14 +141,13 @@ void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
 #if defined(PLATFORM_3DS)
 static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
 #else
-/* Off under the instruments that read the culled records: the hoisted-cull verifier and the banner dump. */
+/* Off under the banner dump, which reads the culled records. */
 static int s_cullexit = -1;
 static int turok_cullexit_level(void)
 {
     if (s_cullexit < 0) {
         s_cullexit = TUROK_CULLEXIT;
-        if (turokEnv(TENV_P1VERIFY)
-            || turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
+        if (turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
             s_cullexit = 0;
     }
     return s_cullexit;

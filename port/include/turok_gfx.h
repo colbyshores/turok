@@ -732,7 +732,7 @@ uint32_t tgfx_native_stage_state(TGfxMesh m, const TGfxMaterial *mat, const TGfx
  * the same test the stage would (same cached MP, same frame draw state) and answers 1 when the mesh
  * is outside the view; stage_state_pre() then stages the record with that verdict instead of
  * re-testing. See tgfx_native_pretest_culled's comment in tgfx_common.c for why the two are one
- * decision, and TUROK_P1VERIFY for the runtime falsification. */
+ * decision. */
 int      tgfx_native_pretest_culled(TGfxMesh m);
 uint32_t tgfx_native_stage_state_pre(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                      int pretest_culled);

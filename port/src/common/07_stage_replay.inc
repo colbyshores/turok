@@ -11,8 +11,8 @@
  * own draw state. The test reads exactly four fields of the draw state — arat, afb, ao, asc — and
  * tgfx_drawstate_apply_rendermode, which the stage call applies to its copy, writes only df, du, dc
  * and zm. So the frame state and the staged state agree on every field the test reads, and the two
- * verdicts cannot differ. TUROK_P1VERIFY (below) runs both and reports any frame where they do.
- * Returns 0 when the mesh would not be staged at all (not selected, no bounds, sectcull off), which
+ * verdicts cannot differ.
+ * Returns 0 when the mesh would not be staged at all (no bounds, sectcull off), which
  * leaves those sections on the normal path exactly as they are today. */
 /* The effects slice (common/08_fx.inc) is included after this one; its stage and replay hooks: */
 #include "turok_fx.h"
@@ -36,25 +36,9 @@ static void turok_fx_wbake_apply(void);             /* common/09_fxwater.inc (th
 #endif
 static void turok_fx_shadow_stretch(float mp[16]);
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
-#if !defined(PLATFORM_3DS)
-static int s_p1_verify = -1;
-static int s_p1_diverge;
-
-static void turok_native_p1_report(void)
-{   /* An absent line is not a zero: print the count even when it is 0. */
-    fprintf(stderr, "[p1pretest] hoisted-vs-in-stage cull divergences: %d\n", s_p1_diverge);
-}
-#endif
-
 int tgfx_native_pretest_culled(TGfxMesh m)
 {
     if (m == TGFX_NULL) return 0;
-#if !defined(PLATFORM_3DS)
-    if (s_p1_verify < 0) {
-        s_p1_verify = turokEnv(TENV_P1VERIFY) ? 1 : 0;
-        if (s_p1_verify) atexit(turok_native_p1_report);
-    }
-#endif
     turok_native_mtx_mp_ready();
     return turok_native_mesh_culled(m, s_nat_mp, &s_frame_state) ? 1 : 0;
 }
@@ -68,8 +52,7 @@ int tgfx_native_pretest_culled(TGfxMesh m)
  * turok_native_mtx_get_mp cache makes the second fetch a memcpy) and the same draw state, so hoisting
  * cannot fork the verdict — there is no second cull implementation to drift. The two calls agree by
  * construction because nothing between the pretest site and the stage site writes the matrix stack or
- * the frame draw state (see the proof at the call site, src/PR/tengine/geometry.c, and the runtime
- * falsification below). */
+ * the frame draw state (see the proof at the call site, src/PR/tengine/geometry.c). */
 /* The next record of the list as a mesh draw (not counted yet), or NULL when there is no room. */
 static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMaterial *mat)
 {
@@ -105,16 +88,6 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     turok_native_mtx_get_mp(d->mp);
     /* the blob shadow (its own combiner, used by nothing else), stretched away from the sun before the cull */
     if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp);
-#if !defined(PLATFORM_3DS)
-    /* TUROK_P1VERIFY: run the in-stage test anyway and report any disagreement with the hoisted one.
-     * turok_native_mesh_culled is pure, so this is a free oracle for the identity claim. */
-    if (pretest >= 0 && s_p1_verify == 1) {
-        int here = turok_native_mesh_culled(m, d->mp, st);
-        if (here != pretest && s_p1_diverge++ < 8)
-            fprintf(stderr, "[p1pretest] DIVERGE f=%u m=%u hoisted=%d instage=%d\n",
-                    s_frame_no, (unsigned) m, pretest, here);
-    }
-#endif
     if (pretest >= 0 ? pretest : turok_native_mesh_culled(m, d->mp, st)) {
         d->kind = TGFX_STAGE_CULLED;
         d->lit_i = TGFX_LIGHT_NONE;

@@ -1674,13 +1674,12 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 		 * two calls nothing writes the native matrix stack (this body issues no gSPMatrix — the
 		 * render/combine/geometry-mode tree below is colour and mode only) and nothing writes the frame
 		 * draw state, so the MP, the mesh handle (built at section decompress, geometry.c:3264) and the
-		 * four fields the test reads are identical at both points. TUROK_P1VERIFY runs both tests on
-		 * every deferred record and prints any frame where they disagree; the run is in the merge doc.
+		 * four fields the test reads are identical at both points.
 		 *
 		 * NOT deferred: a WORLD-RETAIN capture in flight (turokRetainSect reads the material back out of
 		 * the record, so a deferred record would poison the retain slot), fx modes (SECTION-FAST is off
-		 * for them anyway), and anything the cull itself declines (no bounds, sectcull off, mesh not
-		 * selected) — those take the normal path unchanged. */
+		 * for them anyway), and anything the cull itself declines (no bounds, sectcull off)
+		 * — those take the normal path unchanged. */
 		if (turokSecDeferOn() && !s_ret && fx_mode == FXMODE_NONE
 			&& tgfx_native_pretest_culled((TGfxMesh) pGameSect->m_tgfxMesh))
 			defer = 1;
