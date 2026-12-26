@@ -12,16 +12,6 @@
 #include "cartdir.h"
 #include "turok_gfx.h"       /* GBI-free HAL (S11: native automap lines) */
 
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
@@ -250,8 +240,7 @@ void CEngineApp__DrawMap(CEngineApp *pThis)
 {
 	CEngineApp__SetupSegments(pThis);
 
-
-	TUROK_MATRIX(&pThis->m_pDLP, &mtx_map, G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH);
+	turok_native_walk_matrix_n64(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_map);
 
 	if (pThis->m_Scene.m_LevelInfo.m_bFlags & LEVEL_STORE_MAP)
 		RevealMap();
@@ -558,8 +547,7 @@ void DoDrawMap(Gfx **ppDLP)
 	}
 
 	CMtxF__ToMtx(mfMap, mMap[even_odd]);
-	TUROK_MATRIX(ppDLP, &mMap[even_odd], G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-
+	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mMap[even_odd]);
 
 	// use CCacheEntry__GetDataPtr() if accessing cache in higher priority thread
 	CIndexedSet__ConstructFromRawData(&isCollision,
@@ -866,8 +854,7 @@ map_finished_adding_vertices:
 	 * markers) while mMap is still the live modelview */
 	MapNativeFlush(ppDLP);
 	CMtxF__ToMtx(mfNorth, mIdent[even_odd]);
-	TUROK_MATRIX(ppDLP, &mIdent[even_odd], G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-
+	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mIdent[even_odd]);
 
 	// arrow head
 	vtxs[0].v.ob[0] = CW*sin(pApp->m_RotY) ;

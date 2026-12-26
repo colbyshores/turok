@@ -23,20 +23,6 @@
 #include "crdcam.h"
 #include "qa_dev.h"
 
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-/* The viewport/scissor are already mirrored into the HAL below (S4); the lookat
- * feeds the native records directly. */
-#define TUROK_VIEWPORT(pp, vp)      ((void)0)
-#define TUROK_SCISSOR(pp, ...)      ((void)0)
-#define TUROK_LOOKAT(pp, la)        turok_native_walk_lookat_pair(la)
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Constants
 /////////////////////////////////////////////////////////////////////////////
@@ -1091,9 +1077,6 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 	 * below (`turok_gfx_viewport_rect`), so the assignment stays on both arms. */
 	CameraVp[even_odd].vp.vscale[0] = ScaleX ;
 	CameraVp[even_odd].vp.vscale[1] = ScaleY ;
-  	TUROK_VIEWPORT(ppDLP, &CameraVp[even_odd]);
-
-	TUROK_SCISSOR(ppDLP, G_SC_NON_INTERLACE, ScissorLeft, ScissorTop, ScissorRight, ScissorBottom);
 
 	/* Mirror the game-computed viewport + scissor into the native HAL as the backend clip rect
 	 * (turok_gfx_viewport_rect / turok_gfx_scissor_rect), so a native world draw owns its clip
@@ -1113,7 +1096,7 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 	 * TEXGEN-mapped section after the camera setup keeps a stale (or absent) axis on the native
 	 * arm. Same class as `mantis.c`'s single gSPSetLights1. */
   	// should be off for specular highlights
-	TUROK_LOOKAT(ppDLP, &pFData->m_LookAt);
+	turok_native_walk_lookat_pair(&pFData->m_LookAt);
 }
 
 

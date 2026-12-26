@@ -36,15 +36,6 @@
 #include "turok_fx.h"
 #include "turok_german.h"
 
-/* Matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#define TUROK_LIGHTS1(pp, name)     turok_native_walk_lights1(&(name))
-
 #include "fx.h"
 #include "particle.h"
 #include "introcam.h"
@@ -1150,7 +1141,7 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							CGameSimpleInstance__DrawShadow(pThis, ppDLP);
 
 						// instance orientation
-  						TUROK_MATRIX(ppDLP, &CGameSimpleInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+  						turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CGameSimpleInstance__GetOrientationMatrix(pThis));
 
 						nObjType = CInstanceHdr__TypeFlag(&pThis->ah.ih);
 						if (AI_IsWarp(nObjType) || AI_IsMorph(nObjType))
@@ -4424,7 +4415,7 @@ BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP,
 						&&	(pThis->pmtDrawMtxs = CAnimationMtxs__RequestMtxTable(nNodes)) )
 			{
 				g_turok_dodraw_bound = nNodes;
-				TUROK_MATRIX(ppDLP, &CGameObjectInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+				turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CGameObjectInstance__GetOrientationMatrix(pThis));
 				AnimDraw.ppDLP = ppDLP;
 				AnimDraw.pisNodes = &isNodes;
 				AnimDraw.pisCurrentAnim = &isAnim;
@@ -4776,7 +4767,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 								}
 
 								// instance orientation
-  								TUROK_MATRIX(ppDLP, &CGameObjectInstance__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+  								turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CGameObjectInstance__GetOrientationMatrix(pThis));
 
 								// draw instance
 								AnimDraw.ppDLP = ppDLP;
@@ -5027,7 +5018,7 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 		glareLight.l[0].l.dir [1] = (signed char) vPos.y;
 		glareLight.l[0].l.dir [2] = (signed char) vPos.z;
 
-		TUROK_LIGHTS1(ppDLP, glareLight);
+		turok_native_walk_lights1(&glareLight);
 
 		fx_mode = FXMODE_GLARE;
 
@@ -5053,7 +5044,7 @@ void CGameObjectInstance__PostDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	if (		(p_particle_glare)
 			&&	(CEngineApp__GetPlayer(GetApp()) == pThis) )
 	{
-		TUROK_LIGHTS1(ppDLP, thelight);
+		turok_native_walk_lights1(&thelight);
 	}
 
 	// Boss function?
@@ -6411,7 +6402,7 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 			s_bDrawOpsFull = TRUE ;
 	}
 	else
-	TUROK_MATRIX(pAnimDraw->ppDLP, pmFinal, nMtxFlags);
+	turok_native_walk_matrix_n64(nMtxFlags, pmFinal);
 
 	if (nPass == DDRAW_PASS_SINGLE)
 		CGameObjectInstance__DrawNodePart(pThis, pAnimDraw, nNode);
@@ -6448,7 +6439,7 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 				s_bDrawOpsFull = TRUE ;
 		}
 		else
-		TUROK_POP_MATRIX(pAnimDraw->ppDLP);
+		turok_native_walk_pop();
 	}
 
 	CIndexedSet__Destruct(&isNode);
@@ -6466,13 +6457,13 @@ static void CGameObjectInstance__DoDrawReplay(CGameObjectInstance *pThis, CAnimD
 
 		if (nNode < 0)
 		{
-			TUROK_POP_MATRIX(pAnimDraw->ppDLP);
+			turok_native_walk_pop();
 			continue ;
 		}
 
 		/* compact: emit the byte-identical staged matrix straight from the actor's slot — no matrix was
 		 * copied into the op. Single-visit validation guarantees this slot still holds pass A's value. */
-		TUROK_MATRIX(pAnimDraw->ppDLP, &pThis->pmtDrawMtxs[nNode], s_rgDrawOps[cOp].nFlags);
+		turok_native_walk_matrix_n64(s_rgDrawOps[cOp].nFlags, &pThis->pmtDrawMtxs[nNode]);
 
 		CGameObjectInstance__DrawNodePart(pThis, pAnimDraw, nNode);
 	}

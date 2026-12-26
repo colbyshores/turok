@@ -21,12 +21,6 @@
 
 /* Todo 9: HUD texture filter/persp words have no native reader (the HAL material
  * carries filter/perspective per draw); gate at DL=0. */
-#define TUROK_TEXFILTER(pp, v)  ((void)0)
-#define TUROK_TEXPERSP(pp, v)   ((void)0)
-#define TUROK_PIPE_SYNC(pp)     ((void)0)
-#define TUROK_CYCLE(pp, c)      ((void)0)
-
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -938,7 +932,6 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 	COnScreen__Init16BitDraw(ppDLP, 100) ;		// not neccessarily alpha
 
 	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_CLD_SURF2);
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
 
 	pParticle = GetApp()->m_Scene.m_ParticleSystem.m_pDrawHead;
 	while (pParticle)
@@ -982,7 +975,6 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 	COnScreen__Init16BitDraw(ppDLP, 255*(1 - opacity));
 
 	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_CLD_SURF2);
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
 
 	scaler = 2;
 
@@ -1002,7 +994,6 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 
 	}
 
-	TUROK_TEXPERSP(ppDLP, G_TP_PERSP);
 }
 
 // draw a single lens flare
@@ -1033,8 +1024,6 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 
 	if (Opacity == 0)
 		return;
-
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
 
 	dx = SCREEN_WD/2 - sx;
 	dy = SCREEN_HT/2 - sy;
@@ -1147,7 +1136,6 @@ int	WeaponBuffer[TWEAPON_TOTAL] ;
 void InitWeaponSelectDraw(Gfx **ppDLP)
 {
 	COnScreen__Init16BitDraw(ppDLP, 0) ;
-	TUROK_TEXFILTER(ppDLP, G_TF_BILERP);
 	CGeometry__SetRenderMode(ppDLP, G_RM_CLD_SURF__G_RM_CLD_SURF2);
 }
 void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale, float yscale, int alpha)
@@ -1613,8 +1601,6 @@ void COverlay__Update(COverlay *pThis)
 //
 void COnScreen__InitBoxDraw(Gfx **ppDLP)
 {
-	TUROK_PIPE_SYNC(ppDLP);
-	TUROK_CYCLE(ppDLP, G_CYC_1CYCLE);
 
 	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
 

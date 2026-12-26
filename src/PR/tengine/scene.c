@@ -34,27 +34,6 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #include "bossflgs.h"
 #include "persist.h"
 
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-
-/* Todo 9: scene state emits. ClipRatio words have no interpreter handler at all
- * (no G_MW_CLIP case) and no native reader; PipeSync/TextureFilter/TexturePersp
- * likewise. Geometry feeds the native funnel mirrors at DL=0, so migrated sites
- * can inherit G_FOG/G_ZBUFFER. */
-#define TUROK_PIPE_SYNC(p)     ((void)0)
-#define TUROK_CYCLE(p, c)      ((void)0)
-#define TUROK_CLIP(p, r)       ((void)0)
-#define TUROK_TEXFILTER(p, v)  ((void)0)
-#define TUROK_TEXPERSP(p, v)   ((void)0)
-#define TUROK_GEOM_SET(p, m)   turok_native_walk_geometry_mode(0u, (uint32_t)(m))
-#define TUROK_GEOM_CLR(p, m)   turok_native_walk_geometry_mode((uint32_t)(m), 0u)
-
-
 // globals
 
 BOOL persistant_data_loaded = FALSE;
@@ -82,7 +61,6 @@ void		CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDL
 void		CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
 void 		CScene__RequestLevel(CScene *pThis, int nLevel);
 void		CScene__SendStaticEvents(CScene *pThis);
-BOOL		CScene__BetterSelfClipping(CScene *pThis, CGameObjectInstance *pSelf);
 int		CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection);
 /* #10: capacity-aware append. The old macro silently discarded an entry when the list was full, and a
  * visible translucent ACTOR takes this path INSTEAD of calling its actor routine in the opaque walk (the
@@ -2824,8 +2802,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 				case CREDITS_WARP_ID:
 					DrawSelf = FALSE ;
 					CSun__ReadZDepth(&sun, ppDLP);
-					TUROK_PIPE_SYNC(*ppDLP);
-					TUROK_CYCLE(*ppDLP, G_CYC_2CYCLE);
 					break ;
 			}
 
@@ -3071,9 +3047,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 
 void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 {
-	// 1 makes ground aligned particles look better
-	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
-
 	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
 	CParticleSystem__DrawFarEmitters(&pThis->m_ParticleSystem, ppDLP);	/* split policy: the flames of far emitters */
 }
@@ -3087,11 +3060,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
-
-	// performance tuned
-	TUROK_CLIP(*ppDLP, FRUSTRATIO_5);
-	// repeated in CGameObjectInstance__DrawShadow()
-
 
  	// skip self
    for (cInstance=1; cInstance<nInstances; cInstance++)
@@ -3145,21 +3113,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 
 }
 
-BOOL CScene__BetterSelfClipping(CScene *pThis, CGameObjectInstance *pSelf)
-{
-	switch (CGameObjectInstance__TypeFlag(pSelf))
-	{
-		case AI_OBJECT_WEAPON_TEKBOW:
-		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
-		case AI_OBJECT_WEAPON_ROCKET:
-		case AI_OBJECT_WEAPON_CHRONOSCEPTER:
-			return TRUE;
-
-		default:
-			return FALSE;
-	}
-}
-
 void CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP)
 {
 	int 						nInstances;
@@ -3186,22 +3139,12 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 		COnScreen__Init16BitDraw(ppDLP, 100);
 		COnScreen__DrawSunLensFlare(&GetApp()->m_OnScreen, ppDLP);
 
-		if (!(GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE))
-			TUROK_TEXFILTER(*ppDLP, G_TF_BILERP);
-
-		TUROK_TEXPERSP(*ppDLP, G_TP_PERSP);
 		CGeometry__ResetDrawModes();
 		CGeometry__ResetEffect();
 	}
 
 	// Only clear z buffer if not in cinema mode
-	if (CCamera__InCinemaMode(&GetApp()->m_Camera))
-	{
-		TUROK_PIPE_SYNC(*ppDLP);
-
-		TUROK_CYCLE(*ppDLP, G_CYC_2CYCLE);
-	}
-	else
+	if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 	{
 		if (CTMove__ClearWeaponZBuffer(&CTurokMovement))
 		{
@@ -3326,7 +3269,7 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 		}
 	}
 
-	TUROK_GEOM_SET(*ppDLP, G_FOG);
+	turok_native_walk_geometry_mode(0, G_FOG);
 
    nInstances = CUnindexedSet__GetBlockCount(pusInstances);
    instances = (CGameObjectInstance*) CUnindexedSet__GetBasePtr(pusInstances);
@@ -3334,16 +3277,6 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 	if (nInstances)
 	{
 		pSelf = &instances[0];
-
-		if (CScene__BetterSelfClipping(pThis, pSelf))
-		{
-			TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
-		}
-		else
-		{
-			// performance tuned
-			TUROK_CLIP(*ppDLP, FRUSTRATIO_2);
-		}
 
 		if (pSelf->m_pceObjectInfo)
 		{
@@ -4271,7 +4204,7 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 
 	if (s_SkyMirror.n >= 3)		/* first: the image starts as fog, as the view does, and everything stands before the sky */
 	{
-		TUROK_MATRIX(ppDLP, &mtx_identity, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+		turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_identity);
 		tgfx_native_stage_dyn_state(s_SkyMirror.v, s_SkyMirror.n, &s_SkyMirror.mat, TGFX_PRIM_TRIS, &s_SkyMirror.ds);
 	}
 	g_cartPeekOnly = TRUE;		/* reading a block's address is a use of it, too */
@@ -4387,16 +4320,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 	for (cGrid=0; cGrid<nGrids; cGrid++)
 		gridIndices[cGrid] = (int) sorts[cGrid].p;
-
-	if (CTMove__IsClimbing(&CTurokMovement))
-	{
-		TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
-	}
-	else
-	{
-		// performance tuned
-		TUROK_CLIP(*ppDLP, FRUSTRATIO_2);
-	}
 
 	// draw
 	for (cVisible=0; cVisible<nGrids; cVisible++)
@@ -4689,8 +4612,6 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 	SortStruct				sorts[MAX_SORT], *pSort;
 	CEngineApp				*pApp;
 
-	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
-
 	pApp = GetApp();
 
 	xPos2 = -2*CEngineApp__GetEyePos(pApp).x;
@@ -4845,18 +4766,14 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 										 G_TX_WRAP | G_TX_NOMIRROR, G_TX_WRAP | G_TX_NOMIRROR,
 										 skyTileShift);
 
-  	TUROK_MATRIX(ppDLP, &mtx_identity, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+  	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_identity);
 	{
 		/* No texture, no sky: a draw without one samples white and paints a flat colour over the sky. */
 		extern TGfxTex g_turok_native_tex;
 		haveTexture = (g_turok_native_tex != TGFX_NULL);
 	}
 
-	// makes sky look better (due to alpha values interpolation)
-	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
-
-	TUROK_GEOM_CLR(*ppDLP, G_FOG);
-   TUROK_CYCLE(*ppDLP, G_CYC_1CYCLE);
+	turok_native_walk_geometry_mode(G_FOG, 0);
 
 	CGeometry__SetRenderMode(ppDLP, G_RM_ZB_CLD_SURF__G_RM_ZB_CLD_SURF2);
 
@@ -4893,9 +4810,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			break;
 	}
 
-
-  	TUROK_GEOM_CLR(*ppDLP, G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN);
-  	TUROK_GEOM_SET(*ppDLP, G_SHADE | G_SHADING_SMOOTH);
+  	turok_native_walk_geometry_mode(G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN, 0);
+  	turok_native_walk_geometry_mode(0, G_SHADE | G_SHADING_SMOOTH);
 
 	underWater = FALSE;
 	if (pRegionSet)

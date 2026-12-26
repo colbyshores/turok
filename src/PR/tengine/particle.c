@@ -18,16 +18,6 @@
 #include "turok_fx.h"       /* the heat warp's particle classification (seam 6) */
 #include "turok_german.h"
 
-/* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
- * native stack); DL=0 feeds the native stack directly at build time and each staged
- * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
- * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
- * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
-#define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Angle defines for a pentagon
 /////////////////////////////////////////////////////////////////////////////
@@ -3013,7 +3003,7 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	 * the GBI quad. The S2 marker replays with the interpreter's LIVE MP (gfx_pc.cpp G_NOOP
 	 * handler), which this LOAD writes, so deleting it would leave every particle at the previous
 	 * object's matrix on both arms. The vertex/colour/tile emits around it are the GBI-only half. */
-  	TUROK_MATRIX(ppDLP, &CParticle__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
+  	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &CParticle__GetOrientationMatrix(pThis));
 
 	for (i=0; i<nUseFrames; i++)
 	{

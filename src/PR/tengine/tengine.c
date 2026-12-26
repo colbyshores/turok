@@ -592,81 +592,16 @@ void CEngineApp__GetFogColor(CEngineApp *pThis, BYTE *pR, BYTE *pG, BYTE *pB)
 	*pB = pThis->m_FogColor[2] & 0xf8;
 }
 
-/* ★ P5 classification of this function's emits: they ARE the frame clear, not a mirror of one.
- * `CEngineApp__ClearBuffers` records the clear INTENT into the native HAL a few lines down
- * (`tgfx_set_frame_clear`, gated on S4) and the RDP fill rects below are the Fast3D execution of it.
- *
- * ★ P5 STEP 1 (iter 301) — the executor now HAS a call site, so those fills are GATED:
- * `tgfx_frame_clear_apply()` is called from the Fast3D frame-open block
- * (port/fast3d/gfx_pc.cpp, right after that backend's own colour+depth clear and before the frame's
- * first draw), and `tgfx_frame_owned()` defaults to `TUROK_GBI_DL == 0`
- * (port/src/tgfx_common.c:555) — compiling these rects out and taking ownership of the clear are ONE
- * act, so the two cannot drift apart.
- *
- * ★ P5 STEP 9 (iter 319) — the clear's STREAM STATE is gated too. Iter 301 left the
- * `gDPSetColorImage` redirects and the `gDPSetFillColor` loads OUTSIDE the gate on the theory that
- * the interpreter reads them; the iter-318 emitter census (finding
- * p5-the-dead-state-words-have-two-emitter-classes.md) proved no reader survives the rasteriser gate —
- * `gfx_dp_set_color_image` / `gfx_dp_set_fill_color` are the only consumers and their bodies are
- * compiled out under `TUROK_GBI_RASTER == 0`, so the walker's `gfx_dead_state_word()` alarm names
- * exactly these eight sites. With the rects gone and `tgfx_frame_clear_apply()` owning the clear
- * (colour AND depth, from the S4 intent recorded below) there is nothing left to redirect FOR.
- * `gDPPipeSync`/`gDPSetCycleType` stay: neither is RDP raster state and both are walker no-ops.
- * `CEngineApp__ClearZBuffer`'s fill is a DIFFERENT seam — the mid-frame z reset the first-person
- * weapon depends on. It is gated too, but by its own transport (a staged clear op replayed at its
- * marker; see the comment over that function) rather than by the frame owner. */
-/* Todo 9: frame-setup state emits. The native path now updates the frame-owned explicit state
- * directly (tgfx_drawstate_frame_*), so cycle/fog-position/fog-colour/depth-source emits are
- * gated out here; geometry still feeds the native funnel mirrors (G_FOG/G_ZBUFFER), and
- * PipeSync/FullSync and the dither/filter/blend/prim-depth words have no native reader. Fill
- * rectangles stay (their transports are gated separately, per-function). */
-#define TUROK_PIPE_SYNC(p)        ((void)0)
-#define TUROK_CYCLE(p, c)         ((void)0)
-#define TUROK_FOG_POS(p, a, b)    ((void)0)
-#define TUROK_FOG_COLOR(p, r,g,b,a) ((void)0)
-#define TUROK_GEOM_SET(p, m)      turok_native_walk_geometry_mode(0u, (uint32_t)(m))
-#define TUROK_DEPTH_SRC(p, v)     ((void)0)
-#define TUROK_TEXFILTER(p, v)     ((void)0)
-#define TUROK_BLEND_COLOR(p, r,g,b,a) ((void)0)
-#define TUROK_PRIM_DEPTH(p, z, dz)  ((void)0)
-
-#define turokFrameClearFill(p, x0, y0, x1, y1)	((void) 0)
-#define turokClearColorImage(p, fmt, siz, w, addr)	((void) 0)
-#define turokClearFillColor(p, c)					((void) 0)
-
 void CEngineApp__ClearBuffers(CEngineApp *pThis)
 {
 	BYTE		r, g, b;
 	CCamera	*pCamera = &pThis->m_Camera ;
 
-	// must clear buffers in G_RM_OPA_SURF render mode
 	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
-
-	// Reset Z buffer
-	//////////////////////////////////////////////////////////////////////////
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b,
-			SCREEN_WD, RDP_ADDRESS(zbuffer));
-
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-	TUROK_CYCLE(pThis->m_pDLP, G_CYC_FILL);
-
-	turokClearFillColor(pThis->m_pDLP,
-			GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-
-	turokFrameClearFill(pThis->m_pDLP, 0, 0, SCREEN_WD-1, SCREEN_HT-1);
-
-	// Reset color frame buffer
-	//////////////////////////////////////////////////////////////////////////
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WD,
-		   			  RDP_ADDRESS(CEngineApp__GetFrameData(pThis)->m_pFrameBuffer));
 
 	CEngineApp__GetFogColor(pThis, &r, &g, &b);
 
-	/* Mirror the frame-clear intent into the native HAL (colour + depth + the visible band).
-	 * Recorded, not executed: this runs in the build phase, and tgfx_frame_clear_apply() is the
-	 * executor. */
+	/* Colour, depth and the visible band. Recorded here, done by the renderer when it opens the frame. */
 	{
 		TGfxFrameClear	fc;
 		int				lbTop = 0, lbBot = TGFX_SCREEN_HT;
@@ -683,97 +618,21 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 		tgfx_set_frame_clear(&fc);
 	}
 
-	if (CCamera__InLetterBoxMode(pCamera))
-	{
-		// Fill borders with black
-		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(0,0,0,0) << 16 | GPACK_RGBA5551(0,0,0,0)) ;
-
-		turokFrameClearFill(pThis->m_pDLP, 0, 0,
-													 SCREEN_WD - 1, pCamera->m_LetterBoxTop - 1) ;
-
-		turokFrameClearFill(pThis->m_pDLP, 0, pCamera->m_LetterBoxBottom,
-													 SCREEN_WD - 1, SCREEN_HT - 1) ;
-
-		// Fill rest of screen with fog color
-		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(r,g,b,1) << 16 |
-				GPACK_RGBA5551(r,g,b,1));
-
-		turokFrameClearFill(pThis->m_pDLP, 0, pCamera->m_LetterBoxTop,
-													 SCREEN_WD-1, pCamera->m_LetterBoxBottom-1) ;
-
-	}
-	else
-	{
-		// Fill screen with fog color
-		turokClearFillColor(pThis->m_pDLP, GPACK_RGBA5551(r,g,b,1) << 16 |
-				GPACK_RGBA5551(r,g,b,1));
-
-		turokFrameClearFill(pThis->m_pDLP, 0, 0, SCREEN_WD-1, SCREEN_HT-1);
-	}
-
 	if ((CTurokMovement.InSun) && (!CCamera__InCinemaMode(&GetApp()->m_Camera)))
 		COnScreen__DrawSun(&pThis->m_pDLP);
 
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-
-	// Return to 1 cycle mode
-	//////////////////////////////////////////////////////////////////////////
-
-   TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
-   tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
+	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
 
-/* ★ P5 classification: the same shape as ClearBuffers — the mid-frame z reset recorded into the
- * HAL (`tgfx_clear_depth_rect`, S4) now HAS an executor, so its fill is gated.
- *
- * ★ P5 STEP 2 (iter 302) — the reset rides the marker/replay transport as a staged OP:
- * `tgfx_native_stage_depth_clear()` pushes it into the staging list at THIS point of the DL build and
- * the caller emits the `TGFX_NATIVE_TAG` marker right there, so the interpreter replays it after the
- * world's native draws (already submitted) and before the weapon's (staged below, by
- * `CScene__DrawSelf` -> `CGameObjectInstance__Draw`). That is the position the fill rect occupied, and
- * it is why the executor must NOT be a plain call from here: this whole function runs in the BUILD
- * phase, before `gfx_run` has opened the frame (vault
- * 30-architecture/patterns/the-command-stream-is-the-ordering-authority.md).
- * The two `gDPSetColorImage` calls stay: they are the colour-image redirect Fast3D honours through
- * `rdp.color_image_address`, i.e. stream state the frame ends in, not the clear itself. */
+/* Clears the depth of a part of the screen in the middle of the frame, so that the weapon in his hand is never
+ * behind the world. Staged between the world's draws and the weapon's. */
 void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 {
-	/* The mid-frame z reset the first-person weapon depends on: stored here and replayed at its
-	 * marker, so the weapon pass re-executes it in stream order. */
 	tgfx_clear_depth_rect(sx, sy, ex, ey);
-
 	tgfx_native_stage_depth_clear();
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
 
 	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
-
-	// Reset Z buffer
-	//////////////////////////////////////////////////////////////////////////
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b,
-			SCREEN_WD, RDP_ADDRESS(zbuffer));
-
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-	TUROK_CYCLE(pThis->m_pDLP, G_CYC_FILL);
-
-	turokClearFillColor(pThis->m_pDLP,
-			GPACK_ZDZ(G_MAXFBZ, 0) << 16 | GPACK_ZDZ(G_MAXFBZ, 0));
-
-	/* P5: the reset's EXECUTION is the staged op + marker above when the native path owns the frame;
-	 * this fill is Fast3D's execution of the same reset. The `gDPSetFillColor` load is gated with it
-	 * (both are read only by `gfx_dp_*`, compiled out at `TUROK_GBI_RASTER == 0`). */
-
-	turokClearColorImage(pThis->m_pDLP, G_IM_FMT_RGBA, G_IM_SIZ_16b, SCREEN_WD,
-		   			  RDP_ADDRESS(CEngineApp__GetFrameData(pThis)->m_pFrameBuffer));
-	TUROK_PIPE_SYNC(pThis->m_pDLP);
-
-	// Return to 1 cycle mode
-	//////////////////////////////////////////////////////////////////////////
-
-   TUROK_CYCLE(pThis->m_pDLP, G_CYC_2CYCLE);
-   tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
-
-//*/
+	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
 
 void CEngineApp__BuildDispList(CEngineApp *pThis)
@@ -819,18 +678,10 @@ void CEngineApp__BuildDispList(CEngineApp *pThis)
 	if ((pThis->m_Mode == MODE_GAME) && (!CCamera__InCinemaMode(&pThis->m_Camera)))
 		CEngineApp__UpdatePause(pThis);
 
-	// Erase top and bottom line of letterbox to fix nasty aliasing pixel bits
 	if (CCamera__InLetterBoxMode(pCamera))
 	{
-		/* ★ P5 classification: 5 emits, not deletable — a 2px 2D correction fill that no native
-		 * seam stages (it is not the S13 tint: XLU_SURF + G_CC_PRIMITIVE black, two 1px rows, drawn
-		 * AFTER the HUD so it sits on top of it). The interpreter is its transport today. */
-		TUROK_PIPE_SYNC(pThis->m_pDLP);
-		TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
 		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
 		CGeometry__SetCombineMode(&pThis->m_pDLP, G_CC_PRIMITIVE__G_CC_PRIMITIVE);
-
-
 	}
 }
 
@@ -1105,43 +956,22 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	// must be after CCamera__Update()
 	CCamera__DisplayListSetup(&pThis->m_Camera, &pThis->m_pDLP);
 
-	/* ★ P5 classification of the rest of this function: NOT deletable, and not because the native
-	 * path mirrors them — because the INTERPRETER still reads them. There are two readers:
-	 *   - `gDPSetTextureFilter(G_TF_BILERP)` writes `rdp.other_mode_h` TEXTFILT, which the
-	 *     interpreter resolves per draw (`gfx_pc.cpp:2174`, `:2283`, `:2306`) for every section it
-	 *     still draws in this same frame, and the marker block snapshots it into the native
-	 *     material (`cmd->filt0/filt1`). It also inverts the HUD's own G_TF_POINT convention
-	 *     (gfx_pc.cpp:3041).
-	 *   - the three fog emits below (G_FOG geometry mode, fog position, fog colour) are the SOURCE
-	 *     of the native fog: the S2 marker publishes them from the interpreter's live state
-	 *     (`gfx_pc.cpp:3469` `tgfx_set_fog(fog, rsp.fog_mul, rsp.fog_offset)`, `:3488`
-	 *     `tgfx_set_geom_fog((rsp.geometry_mode & G_FOG) ? 1 : 0)`) — there is no other path from
-	 *     `m_FogStart`/`m_FogColor` into the C3D fog LUT / the TEV fog stage. Compiling them out
-	 *     would not delete an emit, it would delete the native fog's input. */
-	TUROK_TEXFILTER(pThis->m_pDLP, G_TF_BILERP);
-
-	// G_AD_PATTERN produces darker pixels on the cloud border
-	// G_AD_NOTPATTERN produces lighter pixels on the cloud border
-
-	{ extern int g_cfg_fog; if (g_cfg_fog)		/* PC+3DS: fog master toggle (turok.cfg `fog`) */
 	{
-	TUROK_GEOM_SET(pThis->m_pDLP, G_FOG);
+		extern int g_cfg_fog;
 
-	TUROK_FOG_POS(pThis->m_pDLP, (unsigned short) pThis->m_FogStart, 1000);
-	tgfx_drawstate_frame_fog_position((int)(unsigned short) pThis->m_FogStart, 1000);
+		if (g_cfg_fog)
+		{
+			turok_native_walk_geometry_mode(0, G_FOG);
+			tgfx_drawstate_frame_fog_position((int)(unsigned short) pThis->m_FogStart, 1000);
 
-	CEngineApp__GetFogColor(pThis, &r, &g, &b);
-   TUROK_FOG_COLOR(pThis->m_pDLP, r, g, b, 255);
-	tgfx_drawstate_frame_fog((uint8_t) r, (uint8_t) g, (uint8_t) b, 1);
-	}
+			CEngineApp__GetFogColor(pThis, &r, &g, &b);
+			tgfx_drawstate_frame_fog((uint8_t) r, (uint8_t) g, (uint8_t) b, 1);
+		}
 	}
 
 	CTextureLoader__InvalidateTextureCache();
 	CAnimationMtxs__Update() ;
 	CFxSystem__Update(&pThis->m_FxSystem) ;
-
-	if (GetApp()->m_dwCheatFlags & CHEATFLAG_QUACKMODE)
-	  	TUROK_TEXFILTER(pThis->m_pDLP, G_TF_POINT);
 }
 
 
@@ -1286,19 +1116,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 	{
-		/* ★ P5 classification — the one OPEN P5 item in this file. A 7-emit full-screen 2D fill
-		 * (blend colour white, prim depth max, G_ZS_PRIM, G_RM_VISCVG) under
-		 * CHEATFLAG_PENANDINKMODE; same family as S13's tint (CEngineApp__RenderTint) but with NO
-		 * native transport — `tgfx_native_stage_tint_state` stages a CLD_SURF alpha blend, this pass is a
-		 * VISCVG fill with its own prim depth and depth source, so it cannot ride that stage without
-		 * a new TGfxRender preset. Today the INTERPRETER is its transport at every TUROK_NATIVE
-		 * mask. Do not gate it until that preset exists (gating would silently delete the cheat
-		 * under TUROK_GBI_DL=0). */
-		TUROK_PIPE_SYNC(pThis->m_pDLP);
-		TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
-		TUROK_BLEND_COLOR(pThis->m_pDLP, 255, 255, 255, 255);
-		TUROK_PRIM_DEPTH(pThis->m_pDLP, 0xffff, 0xffff);
-		TUROK_DEPTH_SRC(pThis->m_pDLP, G_ZS_PRIM);
+		/* The original's white full screen fill is not drawn: only its draw state is set. */
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		tgfx_drawstate_frame_depth_source(1);
 		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_VISCVG__G_RM_VISCVG2);
@@ -1353,13 +1171,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
 	{
-		/* not gateable — see the P5 classification in CEngineApp__DrawTITLE (no native VISCVG
-		 * transport; the interpreter is this pass's only transport) */
-		TUROK_PIPE_SYNC(pThis->m_pDLP);
-		TUROK_CYCLE(pThis->m_pDLP, G_CYC_1CYCLE);
-		TUROK_BLEND_COLOR(pThis->m_pDLP, 255, 255, 255, 255);
-		TUROK_PRIM_DEPTH(pThis->m_pDLP, 0xffff, 0xffff);
-		TUROK_DEPTH_SRC(pThis->m_pDLP, G_ZS_PRIM);
+		/* as in CEngineApp__DrawTITLE */
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		tgfx_drawstate_frame_depth_source(1);
 		CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_VISCVG__G_RM_VISCVG2);
@@ -1582,50 +1394,20 @@ void CEngineApp__RenderTint(CEngineApp *pThis, BYTE Color[4])
 	if (!Color[3])
 		return;
 
-	/* ★ S13, native: the reference draw below is ONE whole-viewport PRIMITIVE fill under
-	 * G_RM_CLD_SURF (alpha blend, depth off). Stage it as a screen-space quad and leave a marker
-	 * so it replays HERE, in DL order — after the world it fades and, like the GBI fill, still
-	 * under the HUD that DrawGAME emits next. Fall through to the GBI draw when the stage pool
-	 * is full. */
+	/* A quad over the whole view: alpha blend, no depth, no fog; before the HUD. */
 	{
-		/* ★ S13 STATE HALF: e718ccc removed RenderTint's CGeometry__SetRenderMode(
-		 * G_RM_CLD_SURF) with the =1 branches (the combine/prim live on in the staged
-		 * material). The full-screen fade gets its cycle from the frame mirror below and
-		 * its render-mode fields from the CLD_SURF word this site owns; the walk call keeps
-		 * the inherited render-mode funnel mirror exact. Geometry is left alone: the
-		 * reference tint changed none, so it keeps the inherited G_FOG. */
+		TGfxDrawState	ds;
+
 		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
 		turok_native_walk_render_mode((uint32_t) (G_RM_CLD_SURF | G_RM_CLD_SURF2));
 
-		/* T5: the tint OWNS its draw state. The frame base supplies only what tengine mirrors
-		 * — fog colour/mul/offset (:1522-1527), the aspect triple and the depth source; the
-		 * cycle is the site's own 1-cycle feed above and the render-mode fields come from the
-		 * CLD_SURF word below. */
-		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
-		uint32_t		idx;
-
-		/* df/du/dc/zm: the render mode THIS site emitted 2 lines above, decoded verbatim
-		 * (CLD_SURF: no fog blend, no Z compare, no Z update, ZMODE_OPA). */
+		ds = *tgfx_drawstate_get_frame();
 		tgfx_drawstate_apply_rendermode(&ds, (uint32_t) (G_RM_CLD_SURF | G_RM_CLD_SURF2));
-		/* cy2: the site's own cycle emit above is G_CYC_1CYCLE (raw index 0) -> cy2 = 0. */
 		ds.cy2 = 0;
-		/* dt: gfx_compute_depth_state at the site's own cycle (0 -> the cycle gate passes)
-		 * with the live G_ZBUFFER bit and the frame's depth source — the tint emits neither. */
 		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-		/* gf: VERIFIED inherited — the S13 state half above emits no geometry-mode op (only
-		 * the frame cycle mirror + render mode, and the reference tint changed none either),
-		 * so the draw keeps the G_FOG the world left behind; read the live bit through the
-		 * funnel mirror instead of the frame base (whose gf is the frame fog-gate, not the
-		 * live mode). */
-		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();
-
-		idx = tgfx_native_stage_tint_state(Color, &ds);
-		if (idx != 0)
-		{
-			return;
-		}
+		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();	/* the fog bit the world left behind */
+		tgfx_native_stage_tint_state(Color, &ds);
 	}
-
 }
 
 // Checks camera mode before rendering tint
@@ -2638,11 +2420,6 @@ void CEngineApp__AdvanceFrameData(CEngineApp *pThis)
 	pThis->m_pCurrentFrameData->m_pLineList = (even_odd) ? line_list_a : line_list_b;
 }
 
-/* ★ P5 classification: 3 emits, none deletable. `rspinit_dl`/`rdpinit_dl` are the frame's INITIAL
- * RSP/RDP state, and the interpreter's state survives across frames (`rsp`/`rdp` are file-scope
- * statics in gfx_pc.cpp), so dropping them changes what the frame starts with — including the
- * `geometry_mode` bits the native marker reads (G_FOG/G_LIGHTING/…) and which the per-frame
- * SetupDraw does NOT re-assert wholesale. They leave with the interpreter. */
 void CEngineApp__InitDisplayLists(CEngineApp *pThis)
 {
 	// pointers to build the display list
@@ -2658,7 +2435,7 @@ void CEngineApp__InitDisplayLists(CEngineApp *pThis)
 	turok_native_walk_lights1(&thelight);
 	tgfx_drawstate_frame_init();
 	if (microcode_version == MICROCODE_LOW_PRECISION)
-		TUROK_GEOM_SET(pThis->m_pDLP, G_CLIPPING);
+		turok_native_walk_geometry_mode(0, G_CLIPPING);
 
 	// Initialize RDP state
 	/* rdpinit_dl's only native-consumed state: the 1-cycle type. Its scissor is
