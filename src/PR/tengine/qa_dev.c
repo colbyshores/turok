@@ -57,7 +57,8 @@ void turokQaFrame(CTMove *pMove, CGameObjectInstance *pPlayer)
 extern int		sscanf(const char *, const char *, ...);
 extern double	atof(const char *);
 
-/* TUROK_FARVIS_PATH = "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": from the first point to the second between two frames. */
+/* TUROK_FARVIS_PATH = "x0,y0,z0,x1,y1,z1,yaw,pitch,f0,f1": from the first point to the second between two
+ * frames. */
 void turokQaCameraPath(CVector3 *pPos, float *pRotY, float *pPitch, float *pYawOffset, float *pRoll,
 					   float *pHeightOffset, CQuatern *pGround)
 {

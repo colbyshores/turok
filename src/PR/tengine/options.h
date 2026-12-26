@@ -87,11 +87,7 @@ typedef struct COption_t
 	INT32				m_Opacity ;
 	INT32				m_LookSens ;
 	INT32				m_MoveSens ;
-	/* ★ PORT: the draw-distance slider's state lives in a FILE-SCOPE static in options.c (s_DrawDistLatch),
-	 * NOT a struct field — growing COptions shifts every CEngineApp field after m_Options, and a stale
-	 * incremental build then links mismatched layouts → corrupted cache/texture pointers (the 3DS Luma crash
-	 * + the PC "wrong textures" both came from exactly this). The slider's source of truth is g_cfg_drawdist
-	 * (persisted in turok.cfg); the static only holds the step latch. */
+	/* the port's own rows: their state is in file statics in options.c, their settings in turok_cfg.h */
 
 	// Options storage (used during attract mode)
 	BOOL				m_OptionsStored ;

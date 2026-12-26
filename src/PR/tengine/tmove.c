@@ -87,15 +87,10 @@ CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pC
 #define	TMOVE_DEADDROPSPEED				(-15*SCALING_FACTOR)		// a dead player drops to the ground
 #define	TMOVE_STICKDIGITAL				0.2f							// the move stick counts as pressed from here (swim, climb)
 
-/* PORT (PC walk/run toggle — bound to E in the SDL2 backend): the keyboard moves on the digital
- * C-buttons which always hit RUN speed; when walk-mode is on, scale the run-speed CAP so the player
- * accelerates to a slower top speed (forward/back/strafe alike). g_turok_walk_mode lives in the
- * SDL2 input backend. */
+/* The walk button (E, SELECT) halves the top speed: the keyboard and the analog stick always run. */
 #define	TUROK_WALKCAP(x)	((g_turok_walk_mode) ? (x)*0.5f : (x))
-/* PORT (scroll-wheel weapon cycle): discrete signed notch accumulator fed by the SDL2 backend, consumed
- * ONE step per LOGIC TICK (see the weapon-select block) so each notch = exactly one weapon regardless of
- * render rate. TUROK_IS_TICK is false on render-only frames (frame_increment==0 at FPS>TICK) — used to
- * gate the held-button weapon-switch so it can't over-cycle between ticks. */
+/* The mouse wheel's notches, counted by the PC's input and used up one per logic tick: one notch, one weapon,
+ * at any frame rate. TUROK_IS_TICK is false on a render-only frame. */
 extern int g_weapon_cycle;
 extern int g_ammo_toggle;		/* the ammo-type button was pressed (input backends) */
 /* The player's choice of ammo type for the weapons that have two pools (tek bow, shotguns). 0 = as the game
@@ -705,32 +700,16 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 		if (waterFlag == PLAYER_NOT_NEAR_WATER)
 		{
-			/* PORT: the dead/cinema "drop to ground" physics crashed on KEY-PICKUP cinematics — the M5
-			 * collision parse is incomplete so some region corner pointers are host-range GARBAGE (they
-			 * pass the TUROK_BADPTR/N64-range guard in CGameRegion__GetGroundNormal but deref unmapped
-			 * memory). BUT the FALL-DEATH cinematic sets GroundBehavior=INTERSECT_BEHAVIOR_IGNORE on all
-			 * ci_player* (CCamera__Code_CINEMATIC_TUROK_FALL_DEATH) which gates the ground-corner deref off
-			 * (CCollide__TrackGround), and waterFlag==PLAYER_NOT_NEAR_WATER here so there is no water-region
-			 * deref either — so its Collision3 is crash-safe. Run it ONLY for the fall-death cinematic so Turok
-			 * actually DESCENDS (else he hangs suspended in the AI_ANIM_DEATH_HIGH_FALL pose); keep the skip
-			 * for the crash-prone key-pickup cinematics. (Whole guard becomes dead code once M5 relocates
-			 * corners.)
-			 * The descent velocity is the stock one above. The -6*SCALING_FACTOR*15 the cinematic camera
-			 * writes is set after this step and overwritten here before the next collision, so on the N64
-			 * it never moved him; using it made him fall about 2.2 times as far (some 5,700 units instead of
-			 * 2,600 in the four-second cinematic), out of view before the fade-in ends. */
+			/* The fall cinematic drops him; the others (a key pickup) leave him where he is. The speed is the
+			 * original's: the one the cinematic's camera sets is overwritten here before it counts. */
 			if (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
 			{
 				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
-			/* PORT: a player killed off the ground (mid-jump, knocked up, on a ledge or a climbing wall)
-			 * and not in a cinematic drops here, as on the N64. The death cinematic and the keel-over that
-			 * end in CEngineApp__DoDeath -> CEngineApp__PlayerLostLife (next life or game over) start only
-			 * once he is on the ground (CCamera__CheckForTurokDeathCinematic and the dead branch below), so
-			 * without the drop he hangs dead in mid-air for good. Outside a cinematic the level and its
-			 * collision are the live ones the alive frames use, so the key-pickup cinematic crash the
-			 * skip above avoids does not apply. (vault: turok/findings/death-in-mid-air-never-lands) */
+			/* A player killed off the ground drops here. The death cinematic starts only once he lies on the
+			 * ground, so without the drop he would hang in the air for good. (vault:
+			 * turok/findings/death-in-mid-air-never-lands) */
 			else if (!CCamera__InCinemaMode(pCamera))
 			{
 				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;

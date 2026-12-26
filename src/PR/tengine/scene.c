@@ -63,12 +63,8 @@ void		CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
 void 		CScene__RequestLevel(CScene *pThis, int nLevel);
 void		CScene__SendStaticEvents(CScene *pThis);
 int		CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection);
-/* #10: capacity-aware append. The old macro silently discarded an entry when the list was full, and a
- * visible translucent ACTOR takes this path INSTEAD of calling its actor routine in the opaque walk (the
- * Draw call is also its AI, Advance and anim-event dispatch), so a full list skipped a live enemy's whole
- * tick. Returns 1 when queued for the sorted back-to-front pass; 0 means the list is full and the CALLER
- * must dispatch the instance immediately (out of depth order, only on overflow) so it still runs exactly
- * once. Never both. */
+/* Queues an instance for the sorted back-to-front pass; 0 = the list is full and the caller has to draw it
+ * now, out of order. Drawing a translucent actor is also what runs its AI, so it must happen exactly once. */
 static int CScene__TryAddTransparentInstance(CScene *pThis, CInstanceHdr *pInst)
 {
 	if (pThis->m_nTransparentInstances >= MAX_TRANSPARENT_INSTANCES)
@@ -124,8 +120,8 @@ void		CScene__SetInstanceFlagByIndex(CScene *pThis, int nInstance, BOOL Set) ;
 // CScene
 /////////////////////////////////////////////////////////////////////////////
 
-static void collscan_reset(void);   /* #13: drop the collision-candidate table whenever a scene is (re)built */
-static void gridview_reset(void);   /* #21: drop the parsed grid-directory view whenever a scene is (re)built */
+static void collscan_reset(void);   /* the table of what can collide belongs to one scene */
+static void gridview_reset(void);   /* so does the parsed grid directory */
 void CScene__Construct(CScene *pThis, int nWarpID)
 {
 	collscan_reset();
@@ -405,8 +401,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__ConstructFromRawData(&usIDs, pbIDs, FALSE);
 	ids = (DWORD*) CUnindexedSet__GetBasePtr(&usIDs);
 	nWarpPoints = CUnindexedSet__GetBlockCount(&usIDs);
-	/* PORT: warp-dest ID DWORDs are big-endian, but BinaryRange (defs.c) now byte-swaps each key on
-	 * read — so the in-place swap that used to be here is gone (it would double-swap and miss the warp). */
 
 	pbWarpDests = CIndexedSet__GetBlock(&isWarpPoints, CART_WARPDESTS_usWarpDests);
 	CUnindexedSet__ConstructFromRawData(&usWarpDests, pbWarpDests, FALSE);
@@ -440,13 +434,9 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 		if (pThis->m_WarpFound)
 		{
 			choice = first + RANDOM((last + 1) - first);
-			/* ★ BLUE-PORTAL KEY GATE: a hub/bonus warp can list the key-gated Campaigner-boss approach as one
-			 * of its destinations (e.g. id 9600 -> lvl 26 bonus OR lvl 27, where lvl 27 RE-LISTS the dedicated
-			 * 9004 boss approach). The original gates the boss on all keys (aidoor.c PortalAI: LevelN_Access >=
-			 * MAX_KEYN). Mirror that: until the player has ALL access keys, skip any matched destination that
-			 * duplicates a dedicated LOWER-id warp's destination (= a boss approach re-listed under a bonus id)
-			 * and use the warp's own primary (first non-gated) point. With all keys, the original RANDOM stands.
-			 * Only multi-point warps (all 9100-9800) are affected; single-point/in-level warps are untouched. */
+			/* A bonus warp may list the Campaigner's level, whose own portal wants all the keys, among its
+			 * destinations and pick it at random. So until he has all keys, a destination that a warp with a
+			 * lower number already has is left out, and the first one left is taken. */
 			{ extern int CTMove__HasAllKeys(void);
 			  if (last > first && !CTMove__HasAllKeys()) {
 			    int _c, _k, _best = -1;
@@ -847,14 +837,9 @@ void CScene__ObjectTypesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__ObjectAttributesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-	/* PORT (deferred M5 "#6 Variations"): the CEnemyAttributes (Variations) block is consumed RAW
-	 * (scene.c casts GetBasePtr -> CEnemyAttributes*), so its big-endian multi-byte fields must be
-	 * byte-swapped ONCE here, on the decompressed block. Layout (aistruc.h) = 13 floats + 3 DWORDs
-	 * (16 contiguous 4-byte fields), then WORD m_wTypeFlags3, then 4 shorts (StartHealth/Id/DeathId/
-	 * Regenerate); the trailing 6 bytes (Aggression/InteractiveAnim/nModel/nTexture/AttackStyle/unused)
-	 * are endian-safe. Spec = CEnemyAttributes__TakeFromVariation (aistruc.c). Without this the AI
-	 * type-flag tests read garbage so AI_VISIBLE is never set -> every enemy/pickup is culled at the
-	 * romstruc.c draw gate, and triggers/AI misbehave. */
+	/* The enemy variations are read in place, so their fields are swapped here once: 16 words (13 floats,
+	 * species and two sets of type flags), then the third set and four shorts. The six bytes at the end need
+	 * nothing. */
 	{
 		CUnindexedSet usEA; CEnemyAttributes *ea; int n, i;
 		CUnindexedSet__ConstructFromRawData(&usEA, CCacheEntry__GetData(*ppceTarget), FALSE);
@@ -1932,11 +1917,7 @@ int CScene__LookupObjectType(CScene *pThis, int nType)
 
 	for (cObj=0; cObj<nObjs; cObj++)
 	{
-		/* PORT: the Object Types block is a big-endian WORD array, consumed RAW here; on a little-
-		 * endian host objectTypes[cObj] is byte-swapped, so the lookup (e.g. the player's weapon
-		 * model type 100=knife) never matches -> CScene__LoadObjectModelType bails -> the player keeps
-		 * the full BODY model (anim 0) instead of the first-person WEAPON model. ORDERBYTES is identity
-		 * off-PLATFORM_PORT. */
+		/* read in place, so big-endian */
 		if (ORDERBYTES(objectTypes[cObj]) == wType)
 		{
 			foundObject = cObj;
@@ -1962,10 +1943,7 @@ int CScene__GetObjectTypeFlag(CScene *pThis, int nObjType)
 
 	CUnindexedSet__Destruct(&usObjectTypes);
 
-	/* PORT: the Object Types block is a big-endian WORD array consumed RAW; on a little-endian host
-	 * the reverse lookup (object index -> logical type) for simple/static instances returns a byte-
-	 * swapped type, so AI_IsPickup() fails -> SIMPLE_FLAG_VISIBLE is never set ->
-	 * item PICKUPS never draw. (Sibling of the LookupObjectType fix.) ORDERBYTES = identity off-port. */
+	/* read in place, so big-endian */
 	return ORDERBYTES(objectTypes[nObjType]);
 }
 
@@ -2373,19 +2351,11 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__Destruct(&usSimpleInstances);
 }
 
-/* ==== #02 collision-list residency snapshot =============================================
- * On a render-only present (g_turok_logic_tick == 0 && game_frame_number != 0) the old code
- * rebuilt the collision / active-anim / static-event lists with the previous tick's anim rect
- * and then threw the rebuilt lists away, restoring the tick's lists. The only real effect of
- * that discarded rebuild was the CCartCache__RequestBlock it issued for every grid section
- * overlapping the tick's anim rect (aging / refreshing those cache entries so the sections the
- * tick's lists point into stay resident). Here we record, on the tick that built the lists, the
- * ordered set of grid sections the build requested (bounds, index, cache entry, data pointer).
- * On an intervening render-only present we replay exactly those requests (same order, same
- * arguments, same notify, same NULL-before-request) so the cache aging is identical, then verify
- * every section is still resident at the SAME entry and SAME data pointer. If so the tick's
- * lists are still valid and we keep them (zero list builds, zero array save/restores). If any
- * section moved we fall back to the original rebuild+restore path. */
+/* ==== the lists on a render-only frame =====
+ * A render-only frame keeps the collision, animation and event lists of the last tick. But building them also
+ * requested every grid section under the anim rect, which keeps those sections, and what the lists point to,
+ * in the cart cache. So the tick records what it requested, and a render-only frame requests the same again,
+ * in the same order. If a section moved meanwhile, it builds the lists again and puts the tick's back. */
 
 typedef struct CollGridSnap_t
 {
@@ -2395,7 +2365,7 @@ typedef struct CollGridSnap_t
 	void				*data;      /* CCacheEntry__GetData(entry) at build time */
 } CollGridSnap;
 
-#define COLLGRID_SNAP_MAX 192   /* GetGridSections is uncapped since #09 (17x8 = 136 cells exists); bigger results still invalidate the snapshot and take the rebuild path */
+#define COLLGRID_SNAP_MAX 192   /* more sections than this: no snapshot, build and put back */
 
 static CScene			*s_collSnapScene = NULL;
 static CollGridSnap		s_collSnap[COLLGRID_SNAP_MAX];
@@ -2403,9 +2373,8 @@ static int				s_collSnapCount = 0;
 static int				s_collSnapValid = 0;
 static CBoundsRect		s_collSnapRect;
 
-/* Record the grid sections the tick's build just requested. pRect is the anim rect the build
- * used. Invalidates the snapshot (so the old path runs) if the grid directory is unavailable,
- * the count would exceed capacity, or any requested section came back non-resident. */
+/* Records what the tick's build requested. No snapshot when there is no grid directory, when there are too
+ * many sections or when one did not come. */
 static void coll_snap_record(CScene *pThis, CBoundsRect *pRect)
 {
 	CGameGridBounds	**pGridBounds;
@@ -2439,8 +2408,7 @@ static void coll_snap_record(CScene *pThis, CBoundsRect *pRect)
 	s_collSnapValid = 1;
 }
 
-/* Replay the tick's grid-section requests (identical aging) and verify residency. Returns 1 if
- * the tick's lists are still valid (keep them), 0 if anything moved (caller runs the old path). */
+/* Requests the tick's sections again; 1 = none has moved and the tick's lists hold. */
 static int coll_snap_replay(CScene *pThis)
 {
 	CGameGridBounds	**pGridBounds;
@@ -2718,14 +2686,10 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 		CScene__SetUpActiveFlags(pThis, &usInstances);
 		
-		/* SIMGATE: the collision, active-anim and static-event lists built here are read by the next
-		 * logic tick (its player update and event broadcasts run before that tick's rebuild), so they
-		 * must be the ones the last tick built: built from the anim rect of that tick, and from the
-		 * instance bounds as they were before that tick's draws. A render-only frame still runs the
-		 * build, with the tick's anim rect, because it refreshes the cache age of the grid sections the
-		 * lists point into (a section idle for more than one frame can be discarded), and then puts the
-		 * tick's lists back. Before the first tick of a level (game_frame_number 0) there is no tick
-		 * rect yet and the lists stay as the level load reset them. */
+		/* The lists built here are read by the next tick, before it builds its own, so they must be the ones
+		 * of the last tick: its anim rect, and the bounds from before its draws. A render-only frame
+		 * therefore works with the tick's rect and leaves the lists alone. Before the first tick of a level
+		 * there is no rect yet. */
 		{
 			static CBoundsRect	s_tickAnimRect, s_tickActorRect;
 			static CInstanceHdr	*s_pInstances[COLLISION_MAX_INSTANCES];
@@ -2841,8 +2805,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		if (g_cfg_fx_grass)
 			turok_fx_stage_grass();	/* shell grass over the ground just drawn, before actors and water (turok_fx.h) */
 		turok_fx_stage_lights();		/* the flames' light on the world just drawn */
-		/* SIMGATE: static-instance events fire on logic ticks only. With frame_increment 0 the
-		 * constant-rate flag is false, but the every-frame events still fired on render-only frames. */
+		/* events fire on logic ticks only */
 		if (g_turok_logic_tick)
 		CScene__SendStaticEvents(pThis);
 
@@ -2851,7 +2814,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		CScene__DrawTransparentInstances(pThis, ppDLP);
 		turok_fx_stage_shadows();	/* the drawn enemies' own shapes, on the ground and walls behind them */
 
-		if (g_turok_logic_tick)   /* SIMGATE: pickups/debris advance, expire and draw RNG on logic ticks only */
+		if (g_turok_logic_tick)   /* pickups and debris move and expire on logic ticks only */
 		CSimplePool__Advance(&pThis->m_SimplePool);
 		CSimplePool__Draw(&pThis->m_SimplePool, ppDLP, pThis->m_pceTextureSetsIndex);
 
@@ -2884,10 +2847,10 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			CScene__DrawSelf(pThis, ppDLP, &usInstances);
 		}
 
-		if (g_turok_logic_tick)   /* SIMGATE: particles move, spawn, expire and draw RNG on logic ticks only */
+		if (g_turok_logic_tick)   /* and particles */
 		CParticleSystem__Advance(&pThis->m_ParticleSystem);
 
-		if (g_turok_logic_tick)   /* SIMGATE: pickup generators choose and spawn (RNG) on logic ticks only */
+		if (g_turok_logic_tick)   /* and the pickup generators */
 		CPickupMonitor__Update(&pThis->m_PickupMonitor) ;
 
 		SCENE_DIAG(CScene__FarVisCensus(pThis, &usInstances));
@@ -2896,9 +2859,7 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 }
 
 
-/* M4-S5: CROMSoundElement is a big-endian asset — 15 consecutive WORDs (5 element fields, then
- * 2 CROMEnvelopes x 5 WORDs each; SF==WORD), then 2 endian-safe trailing BYTEs. Swap a per-trigger
- * COPY (the SFX path is read-only on pElement). */
+/* A sound element is big-endian on the cart: 15 words, then two bytes. */
 static void turokSwapSoundElement(CROMSoundElement *e)
 {
 	unsigned short *w = (unsigned short *)e;
@@ -2925,12 +2886,8 @@ int CScene__DoSoundEffect(CScene *pThis,
 	CROMSoundElement	*elements, *pElement;
 	OSPri					ospri;
 
-	/* PORT (M4-S5): the audio manager + players + banks now exist (initAudio runs fully), so the SFX
-	 * dispatch is UN-GATED. Guard only on the ready flag so a call before initAudio doesn't reach the
-	 * synth. The big-endian CROMSoundElement is byte-swapped into a local COPY per element below — the
-	 * SFX path only READS pElement (SetCFXPitch/Volume copy the envelope to a channel buffer before
-	 * mutating; initCFX/PlayEnvironmentSound copy field values), and never stores the pointer, so a
-	 * stack copy is safe + avoids corrupting the shared (and possibly re-streamed) cart block. */
+	/* no sound before the banks are loaded. The elements below are swapped in a copy: the block stays as it
+	 * is. */
 	if (!turok_audio_ready) return -1;
 #ifdef SCENE_HOST_DIAG
 	/* Banner audio hook (banner/README.md): TUROK_SFXLOG=1 logs every sound trigger, TUROK_SFX_ONLY=<id>
@@ -3091,9 +3048,9 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 				}
 				else
 				{
-					/* SIMGATE: leaving the anim rect drops the animation and can kill the instance
-					 * (AI_KILLOUTSIDEOFVIEW). Decide it on logic ticks only: on render-only frames the
-					 * anim rect follows the interpolated eye. */
+					/* Leaving the anim rect drops the animation and can kill the instance
+					 * (AI_KILLOUTSIDEOFVIEW). On a render-only frame the rect follows the blended eye, so
+					 * only a tick decides. */
 					if (g_turok_logic_tick)
 					{
 						CGameObjectInstance__WentOutOfAnimBounds(pInst);
@@ -3287,15 +3244,10 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 	}
 }
 
-/* #09: the query result used to be two static arrays of 128 entries and the loop below silently stopped
- * accepting cells after 128 in row-major order, so a near cell visited late could be dropped from BOTH
- * the draw and the collision list (a 17x8 map has 136 cells). The result buffers are now grown to the
- * checked cell count nXs*nZs, the largest the query can ever return. They remain single-instance
- * scratch: a caller must consume (or copy) a result before it issues the next query, exactly as with the
- * old statics (the two callers, BuildInstanceCollisionList and DrawEnvironment, run sequentially).
- * Allocation failure degrades to the legacy 128-entry prefix and says so once, never to an overrun. */
+/* The result of a grid query: arrays as large as the level's grid, used again by every query, so a caller has
+ * to be done with one result before it asks for the next. Without memory it is the first 128 cells. */
 #define MAX_GRID	128
-/* #21: parsed view of the grid directory, see CScene__GetGridSections. */
+/* the parsed grid directory, see CScene__GetGridSections */
 static struct { void *pData; CCacheEntry *pEntry; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; } s_gv;
 static void gridview_reset(void) { s_gv.pData = NULL; s_gv.pEntry = NULL; s_gv.pScene = NULL; s_gv.nXs = 0; s_gv.nZs = 0; s_gv.minXs = s_gv.maxXs = s_gv.minZs = s_gv.maxZs = NULL; s_gv.gridBounds = NULL; }
 
@@ -3356,10 +3308,8 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	nGridSections = 0;
 	int					gvBuilt = 1;
 
-	/* #21 (skip-work): the grid directory (cell counts, the four axis arrays and the cell table) is level-owned and immutable, so its parsed VIEW is kept
-	 * while the cache entry's data pointer and the scene are the same, instead of re-constructing five CUnindexedSet views per query (a collision-list query and an
-	 * environment query run every present, plus one for the #01 band). The view is dropped by gridview_reset() from CScene__Construct (a new level) and rebuilt
-	 * whenever the data pointer differs. CCacheEntry__GetData is still called here (it ages the entry exactly as before). */
+	/* The directory belongs to the level and never changes, so its parsed form is kept as long as the block
+	 * stands at the same address. CCacheEntry__GetData ages the entry on every query. */
 	{
 		void *pData = CCacheEntry__GetData(pThis->m_pceGridBounds);
 		if (s_gv.pData == pData && s_gv.pEntry == pThis->m_pceGridBounds && s_gv.pScene == pThis && s_gv.nXs > 0)
@@ -3461,7 +3411,7 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	*pnGrids = nGridSections;
 
 
-	if (gvBuilt)     /* #21 review: the six views exist only when this call re-parsed (a cache hit constructs none) */
+	if (gvBuilt)     /* the sets exist only when this call parsed them */
 	{
 	CIndexedSet__Destruct(&isGridBounds);
 	CUnindexedSet__Destruct(&usMinXs);
@@ -3490,22 +3440,12 @@ void CScene__SetUpActiveFlags(CScene *pThis, CUnindexedSet *pusAnimInstances)
 
 }
 
-/* ===== #13 grid-local collision candidate table =========================================
- * CScene__BuildInstanceCollisionList walks EVERY static instance in every grid section that
- * overlaps the animation rect each tick and keeps only those whose object can take part in
- * collision or static events: (ih.m_pEA != NULL) && (AI_TYPE_COLLISION || STATIC_INSTANCE_HASEVENTS).
- * The attribute/flag half of that predicate is fixed at grid-section decompression time and is never
- * mutated afterwards: m_pEA and the STATIC_INSTANCE_HASEVENTS bit of m_dwFlags are written only by
- * CGameStaticInstance__TakeFromROM* during decompression and no
- * runtime code clears them (grep STATIC_INSTANCE_HASEVENTS / m_pEA= / m_dwFlags= for statics), so the
- * set of slots that can EVER pass is exactly the set that passes at decompression. We precompute that
- * ordered slot list once per grid section and, on later builds, touch only those slots -- still
- * re-running the per-frame bounds/active test and the collision-vs-events split -- so the emitted
- * m_pInstances / m_pStaticEventsInstances lists are byte-identical to the full scan. The table is a
- * heap side table keyed by (decompressed data pointer, grid index, level generation): it is dropped
- * wholesale on a level reload / new CScene, and a single cell is rebuilt when its section's data
- * pointer changes (cache eviction + reload). If a candidate array cannot be allocated, or the resident
- * table is over its byte budget, that section falls back to the original full scan. */
+/* ===== what can collide in a grid section =====
+ * The collision list takes the static instances that collide or have events and overlap the anim rect.
+ * Whether an instance can do either is decided when its section is unpacked and never changes, so those slots
+ * are listed once per section and each build looks only at them, in the same order as a full walk. The table
+ * is keyed by section data, grid index and level, and dropped with the level. No memory, or everything
+ * qualifies: the full walk. */
 
 extern void free(void *);
 
@@ -3630,8 +3570,8 @@ static void collscan_get(CScene *pThis, void *data, int gridIndex,
 			 (staticInstances[i].m_dwFlags & STATIC_INSTANCE_HASEVENTS)))
 			n++;
 
-	/* little to gain (near-full or full) -> full scan, spend no memory. The DECISION is memoized as a cell with
-	 * nCand < 0 (no array) so the O(n) counting pass above is not repeated every tick (review finding 2). */
+	/* nothing to gain: a full walk, and the decision is kept (nCand < 0) so the slots are not counted again
+	 */
 	if (n >= nStatInsts || (nStatInsts > 0 && (unsigned long) n * 100 >= (unsigned long) nStatInsts * COLLSCAN_DROP_PCT))
 	{
 		if (cell->cand || cell->data) collscan_free_cell(cell);
@@ -3859,18 +3799,13 @@ int SortCompare(const void *pA, const void *pB)
 }
 
 #define MAX_SORT 2048
-/* FAR TRANSLUCENT SCENERY (split policy, draw distance above 1x). The scenery band's translucent statics (waterfalls, water)
- * used to go into the 64-entry gameplay transparent list only while it held fewer than FARVIS_STOCK_TRANSP_ROOM, and were
- * dropped otherwise, in walk order. That list is filled first by the gameplay walk, which queues a level's translucent
- * simples whether or not they are in view (warp 1000's river: 71 tiles), so a waterfall in the band vanished whenever the
- * near frustum held enough of them, and came back once it entered the gameplay frustum. Translucent simples (the rivers'
- * flowing-water tiles) were not drawn in the band at all.
- * The gameplay list still takes what it took (it orders the translucent actors' AI, and its draws touch the cart cache,
- * so what it holds is game state). What it does not take, and the band's translucent simples, go to the far list below,
- * kept nearest first and skipping what the fog hides. CScene__FarTranspAdmit then spends the far budget on it nearest
- * first (tengine.h FARVIS_FAR_DRAWS_MAX draws and FARVIS_FAR_VERTS_MAX vertices a frame), and CScene__DrawFarTransparent
- * merges what it admitted into the back-to-front order. Those draws are cache neutral (CScene__DrawFarTransparentOne)
- * and advance nothing. */
+/* Far translucent scenery (split policy, draw distance above 1x): waterfalls, water, the rivers' tiles.
+ *
+ * The gameplay transparent list takes what it always took: it orders the translucent actors' AI and its draws
+ * touch the cart cache, so it is game state. What it does not take goes to the list below, nearest first,
+ * without what the fog hides. CScene__FarTranspAdmit spends the far budget on it (tengine.h
+ * FARVIS_FAR_DRAWS_MAX, FARVIS_FAR_VERTS_MAX), and CScene__DrawFarTransparent merges the result into the
+ * back-to-front order. Those draws only peek at the cache and advance nothing. */
 static SortStruct	s_farTCand[2][FARVIS_FAR_CANDIDATES];	/* statics, simples: ascending dist, the transparent pass's key (|2*center - 2*eye|^2) */
 static int			s_nFarTCand[2];
 static SortStruct	s_farT[2*FARVIS_FAR_CANDIDATES];		/* the admitted ones, ascending dist */
@@ -4031,15 +3966,13 @@ static int CScene__EnvScratchReserve(int nGrids, int nStatics, SortStruct **ppSo
 	int nSortCapNew = s_nEnvSortCap, nIdxCapNew = s_nEnvGridIdxCap;
 	if (nNeed < 16) nNeed = 16;
 
-	/* Both buffers are grown into temporaries and committed together: a realloc that moved (and freed) the
-	 * old sorts array while the second one then failed used to leave the CALLER's `sorts` dangling. On any
-	 * failure the existing buffers stay exactly as they were and still describe a valid capacity. */
+	/* Both buffers change together or not at all: after a failure the old ones are still whole. */
 	if (nNeed > s_nEnvSortCap)
 	{
 		pSortNew = (SortStruct*) realloc(s_pEnvSorts, (size_t) nNeed * sizeof(*pSortNew));
 		if (!pSortNew)
 			return 0;
-		s_pEnvSorts = pSortNew;				/* the old block is gone: record the move immediately */
+		s_pEnvSorts = pSortNew;				/* the old block is gone */
 		s_nEnvSortCap = nSortCapNew = nNeed;
 		*ppSorts = pSortNew;				/* and tell the caller before anything else can fail */
 		*pnCap = nNeed;
@@ -4287,9 +4220,7 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
 
-	/* #09: the grid sort and the per-grid static sort used to live in a 16 KiB stack array of MAX_SORT (2048)
-	 * entries and the per-grid list was filled with an unchecked `sorts[nVisInsts++]`. Both now use one
-	 * reusable scratch array sized to the larger of the grid count and the grid's own static count. */
+	/* one scratch for both sorts, as large as the larger of the two */
 	if (!CScene__EnvScratchReserve(nGrids, 0, &sorts, &gridIndices, &nSortCap))
 		return;
 
@@ -4705,10 +4636,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 								skyDistance,
 								opacValue;
 	BYTE						nearColor[4], farColor[4];
-	/* GBI-free S6: the fan below is rebuilt every frame from the frustum corners, so it cannot
-	 * ride S1's content-hashed static mesh. Accumulate the same 3 vertices per side and stage ONE
-	 * dynamic draw (tgfx_native_stage_dyn_state) replayed at a NOOP marker — see findings/
-	 * dynamic-staged-draw-transport.md for why the marker (not a direct call) is required. */
+	/* the sky's triangles, new in every frame: they follow the corners of the view */
 	TGfxVtxDyn				skyDyn[2*SKY_LEVELS*4*3];
 	int						nSkyDyn = 0, vd, inView;
 	BOOL						haveTexture;
@@ -4838,10 +4766,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	lookingUp = (GetApp()->m_vTCorners[1].y + GetApp()->m_vTCorners[2].y + GetApp()->m_vTCorners[3].y + GetApp()->m_vTCorners[4].y)*0.25f > GetApp()->m_vTCorners[0].y;
 
 	skyCorners = GetApp()->m_vTCorners; skyVol = &view_volume; skyClampDrawdist = 1;
-	/* Split: m_FarClip is already the stock value, so the gameplay corners + view_volume reproduce the 1x sky
-	 * exactly (the sky's texcoord span is the fixed 200*SCALING_FACTOR, so a visual-far fan would shear). The
-	 * world still extends to the visual far; the sky is depth-tested behind it. The drawdist clamp is off because
-	 * m_FarClip is not slider-scaled here. */
+	/* With the split policy m_FarClip is the original distance, and so is the sky: its texture spans a fixed
+	 * distance, so a larger fan would be sheared. The world reaches farther and stands before it. */
 	if (turok_far_split()) skyClampDrawdist = 0;
 
 	for (l=0; l<SKY_LEVELS; l++)
@@ -4850,15 +4776,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		for (v=0; v<5; v++)
 			vC[v] = skyCorners[v];
 
-		/* DRAW-DISTANCE SLIDER must NOT distort the sky. The sky fan is built from the frustum far-corners
-		 * (m_vTCorners), then each corner is clipped to the view-volume FAR plane below. The slider multiplies
-		 * the region far clip (m_FarClip) by g_cfg_drawdist (tengine.c), which pushes that far plane out — so
-		 * at 3x the sky corners are clipped 3x farther, and the flat sky plane's texcoords (fixed farClip
-		 * below) no longer match the 3x-larger span, shearing the sky into a warped "ceiling". Clamp each sky
-		 * corner to the STOCK far distance from the eye (m_FarClip / drawdist) so the sky is built as if the
-		 * slider were at 1x; the WORLD geometry still extends to the full far clip. vC[0] is the eye/center.
-		 * On the split policy this clamp is skipped (skyClampDrawdist==0): m_FarClip is already the stock
-		 * gameplay value there, and the sky is built from the VISUAL corners + clipped to the VISUAL far plane. */
+		/* The sky keeps the original distance whatever the draw distance is: its corners are pulled back to
+		 * it. vC[0] is the eye. */
 		{
 		  if (skyClampDrawdist && g_cfg_drawdist > 1.0f) { float maxd = GetApp()->m_FarClip / g_cfg_drawdist; int q;
 		    for (q = 1; q < 5; q++) {
@@ -5035,9 +4954,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		}
 	}
 
-	/* ONE staged draw replaces every sky triangle of this frame: they all share the state set
-	 * above (texture, combine/render mode, cleared G_FOG, identity modelview) and the marker sits
-	 * exactly where the fan was in the DL, so the replay keeps DL order. */
+	/* the whole sky is one draw */
 	if (haveTexture && (nSkyDyn >= 3 || s_SkyMirror.n >= 3))
 	{
 		TGfxMaterial	mat;
@@ -5061,15 +4978,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			             ? pThis->m_LevelInfo.m_WhiteColor[i] : 255;
 		mat.env[3]      = 255;
 		mat.prim_lod    = (BYTE) textureInfo.m_pFormat->m_Effect;
-		/* ★ S6 TILE SHIFT. Fast3D applies the RDP tile's 4-bit `shift` to the texel coordinate
-		 * (port/fast3d/gfx_pc.cpp:2046-2062): shifts>10 behaves as a LEFT shift by (16-shifts)
-		 * (= a negative shift in two's complement), else a right shift. The sky is the ONLY
-		 * Turok caller that passes a non-zero shift (15 here; geometry.c:1094 / particle.c:2769
-		 * pass G_TX_NOLOD=0), so before this the native fan sampled the sky bitmap at HALF the
-		 * reference's texel rate — same screen position, different texels, which is exactly the
-		 * pitch-1.0 residual (findings/s6-sky-residual-is-the-tile-shift.md). Applied to the
-		 * texel-space quantities (tex_scale + tex_q), so both the plain and the quantized UV
-		 * path and BOTH backends (tgfx_gl / tgfx_c3d) pick it up from the same field. */
+		/* The texture's tile shift, as on the N64: above 10 it is a shift to the left by 16 - n. Only the sky
+		 * has one (15): twice the texels. */
 		shiftScale = (skyTileShift > 10) ? (float) (1 << (16 - skyTileShift))
 		                                : 1.0f / (float) (1 << skyTileShift);
 		mat.tex_scale_s = ((float) multU / 65536.0f) / 32.0f / texW * shiftScale;
@@ -5077,22 +4987,10 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		mat.tex_q_s     = (float) multU / 65536.0f * shiftScale;
 		mat.tex_q_t     = (float) multV / 65536.0f * shiftScale;
 
-		/* T3: this draw owns its state. The frame base supplies fog colour/mul/off, the aspect
-		 * triple and dsp (the depth-source bit the frame feeds track); the sky's own state block
-		 * above supplies the rest. */
 		ds = *tgfx_drawstate_get_frame();
-		/* cy2: the sky's reference cycle op at the G_FOG clear above was G_CYC_1CYCLE (its
-		 * TUROK_CYCLE walk feed was removed in T6) -> index 0 -> off. */
 		ds.cy2 = 0;
-		/* df/du/dc/zm: the sky's own CGeometry__SetRenderMode immediately after the clear. The
-		 * mirror holds the RESOLVED emit word (geometry.c translates the ZB_CLD_SURF request to
-		 * G_RM_PASS|G_RM_ZB_CLD_SURF2, and QUACKMODE swaps the tail to ZB_OPA_SURF2), which is
-		 * exactly the word the walk holds. No render-mode emit runs between that call and this
-		 * stage (the fan loop only fills vertices; the only later mode emits are geometry), so
-		 * the global mirror still holds the sky's word. */
+		/* the sky's own render mode and fog bit, one cycle */
 		tgfx_drawstate_apply_rendermode(&ds, tgfx_drawstate_last_rendermode());
-		/* gf: the sky's own TUROK_GEOM_CLR(G_FOG) above cleared it -> 0. The GEOM_CLR/SET pair that
-		 * follows at the texture-format switch does not touch G_FOG, so the funnel mirror stays 0. */
 		ds.gf = tgfx_drawstate_last_geomfog() ? 1 : 0;
 		/* dt = ((zbuf || dsp) && cycle in {0,1}) ? 1 : 0; cycle is 0 (1-cycle) and zbuf is
 		 * rspinit_dl's G_ZBUFFER (the sky never clears it) -> 1 regardless of dsp. */
@@ -5106,12 +5004,10 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	}
 }
 
-/* SEQ-PRELOAD (perf item 12): request every music tune this level can play (distinct m_MusicID of the
- * level's region sets, plus MUSIC_UNDERWATER) through the normal cart-cache path so its DMA + RNC unpack
- * happens now (level start) rather than on the region-crossing frame. pfnStore(pNotifyPtr = tune id,
- * &pce) copies the decompressed bytes into a private per-tune slot (audio.c), because the cart cache is
- * LRU and streaming evicts old entries long before the first crossing. Only WHEN the decompress happens
- * moves, never which data plays or when. Skipped when the pool is tight so level data is never evicted. */
+/* Unpacks every tune the level can play (the regions' music and MUSIC_UNDERWATER) at its start instead of on
+ * the frame that crosses into the region. pfnStore copies each into its own slot (audio.c), because the cart
+ * cache would drop it long before. Skipped when memory is short, so that level data is never evicted for it.
+ */
 #define SEQPRELOAD_MIN_FREE		(128*1024)
 void CScene__PreloadMusic(CScene *pThis, pfnCACHENOTIFY pfnStore)
 {

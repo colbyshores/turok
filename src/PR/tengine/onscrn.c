@@ -19,8 +19,6 @@
 #include "turok_updater.h"
 #endif
 
-/* Todo 9: HUD texture filter/persp words have no native reader (the HAL material
- * carries filter/perspective per draw); gate at DL=0. */
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -166,42 +164,12 @@ static t_WeaponInfo pWeaponIcons[] =
 
 
 // Pointers to digit data
-/* The 2-D path's TEXTURE FILTER is DL state exactly like COnScreen__Init16BitDraw's opacity:
- * that function emits gDPSetTextureFilter(G_TF_POINT) (the HUD overlays/readouts) and
- * COnScreen__InitFontDraw emits G_TF_BILERP (the glyphs), so a 16-bit block's filter is whatever
- * the last Init*Draw left behind. The reference then samples PER DRAW --
- * `linear_filter = (rdp.other_mode_h & (3<<G_MDSFT_TEXTFILT)) != G_TF_POINT`
- * (port/fast3d/gfx_pc.cpp:2033-2039, applied in gfx_opengl.cpp:774-789) -- which on the HUD's 2x
- * magnification is a per-pixel difference against a bilinear+mip sample. Latched here and
- * published as TGFX_MF_TEX_POINT on the staged quad.
- *
- * ★ DEFAULT 1 (nearest) = the reference's own filter, on the merits (iter 84).
- * `COnScreen__Init16BitDraw` emits gDPSetTextureFilter(G_TF_POINT) (:3292), so the GBI arm samples
- * NEAREST here.
- * ★★ WHY THE DEFAULT WAS *STUCK* AT 0 AND WHY IT MOVED. Iter 83 measured nearest as a wash
- * frame-wide (2.47 vs 2.50 mae) and WORSE on the block band, and correctly refused to flip on that.
- * But that whole comparison was polluted: the precombine decoded BLUE as `(lo >> 2) & 0x1f` instead
- * of `(lo >> 1) & 0x1f` (the low byte's bits 7..6 are G's low bits, so blue starts at bit 5), which
- * pushed every texel's blue to the wrong 5-bit step — a per-texel error that point sampling shows
- * faithfully (the whole point of a point filter over a 2x-magnified block) and bilinear partly
- * blurs away. So the filter A/B was really measuring "which filter hides a broken channel".
- * With the decode fixed (iter 84), the same `pause` scene: nearest mae 0.88 / bad_pct 0.0127 %
- * (PASS) vs bilinear mae 1.48 / bad_pct 0.5615 % (FAIL). Point sampling is not merely defensible,
- * it is ~44x better on the visible-coverage gate, so it is now the default. */
+/* 1 = a staged 2-D block samples the nearest texel (the HUD's graphics), 0 = bilinear (text, sun, flares).
+ * Whatever the last Init*Draw left behind, as on the N64. */
 static int			s_on16_tex_point = 1;
 
-/* ★★ iter 89 — the 2-D path's ENV COLOUR is DL state too, and it is not a constant.
- * `G_CC_16RGBA_4A` multiplies BOTH rows by ENVIRONMENT (`RGB = TEXEL0*ENV`,
- * `A = TEXEL1.a*ENV.a`, geometry.h:97-99, `(a-b)*c+d`). The precombine folds the I4 opacity into
- * the texel alpha, so the native quad can carry that with TGFX_CC_MODULATERGBA — but only if it
- * also carries ENV, and ENV is re-set per draw by its callers: the lens-flare ghosts tint
- * themselves `color[cnt]` at `alpha[cnt]*Opacity` (:1431/:1454), the weapon-select icons set a
- * pulsing `192+mod` grey (:1503/:1512), the fonts set the text colour and Opacity (:2997/:3022).
- * Latching only ENV.a (the old `s_on16_opacity`) meant the `sun` scene's flare chain — 7 tinted
- * ghosts at ENV.a=24 staged against a latched 255 — came out ~10x too opaque AND untinted, while
- * the fonts ignored their colour entirely. Latched here. The 16-bit blocks carry it as the quad's
- * vertex colour (on16_stage_block); the single-texture font precombine still bakes it into
- * the texel and keys its cache on it. */
+/* The environment colour of the 2-D draws, set by whoever draws next: the tint and the opacity of a 16-bit
+ * block (its quad's vertex colour, on16_stage_block), or the top colour of the text. */
 static int			s_on16_env[4] = { 255, 255, 255, 255 };
 
 static void on16_env(int r, int g, int b, int a)
@@ -212,24 +180,14 @@ static void on16_env(int r, int g, int b, int a)
 	s_on16_env[3] = a & 0xff;
 }
 
-/* ★ P5 — the ENV latch is FILE-LOCAL but the emit that sets it is not. Every `gDPSetEnvColor`
- * inside this file publishes its state through `on16_env()` on the line below it, so the native
- * S10 arm (which folds `s_on16_env` into the precombined texels, `on16_tex`) sees the same tint the
- * GBI does. A `gDPSetEnvColor` living in ANOTHER file cannot reach the static, so its tint silently
- * vanished from the native arm — `options.c`'s level-key icons (locked = blue, unlocked = white)
- * were the one such site. This is the exported state half for those; the emit stays in the caller
- * under `TUROK_GBI_DL`. */
+/* for the level key icons (options.c) */
 void COnScreen__Set16BitEnv(int r, int g, int b, int a)
 {
 	on16_env(r, g, b, a);
 }
 
-/* ★★ iter 95 — the font path's PRIM is DL state too, and unlike ENV it is NOT a tint of the
- * same value. `G_CC_MULTIBIT_ALPHA` (geometry.h:102-104) is `(a-b)*c+d` on BOTH rows:
- *   RGB = (ENV - PRIM) * TEXEL1 + PRIM   -> a ramp-indexed gradient from PRIM (bottom) to ENV (top)
- *   A   = TEXEL0.a * ENV.a              -> glyph coverage x the font `opacity`
- * so the precombine needs BOTH colours, and `COnScreen__DrawText` re-sets the pair per draw
- * (the drop shadow is the same pair at /4, onscrn.c:3036-3046 / :3062-3072). */
+/* The bottom colour of the text and of the bars: the ramp texture blends from it to the environment colour.
+ */
 static int			s_on16_prim[3] = { 255, 255, 255 };
 
 static void on16_prim(int r, int g, int b)
@@ -245,8 +203,7 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
 static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1);
 static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
-/* ★ The two-unit glyph stager sets this immediately before on16_stage_uv and that function
- * consumes + clears it, so the pending tile1 can never leak onto a later 2-D quad. */
+/* The second texture (the ramp) of the next on16_stage_uv, which takes it and clears it. */
 static TGfxTex s_on16_tex1 = TGFX_NULL;
 static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TGfxTex *o1);
 /* 16-bit blocks are tinted at draw time: `on16_stage_block` sets this vertex colour
@@ -1082,12 +1039,8 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 			// draw lens artifact centered around the point
 			if (Sun && !cnt)
 			{
-				/* ★ P5 (TUROK_GBI_DL=0): publish-first latch — the emit below is the S10 reference
-				 * arm's copy; `on16_env` on the next line is the NATIVE arm's input (`on16_tex`
-				 * folds `s_on16_env` into the precombined texels, and `Draw16BitScaledGraphic`
-				 * below stages through that), so with the display-list build off nothing reads it. */
 				on16_env(255, 255, 255, (int) (BYTE) (255*Opacity));
-				s_on16_tex_point = 0;	/* the G_TF_BILERP DrawSun emits (:1335) */
+				s_on16_tex_point = 0;
 
 				COnScreen__Draw16BitScaledGraphic(ppDLP,
 															(C16BitGraphic *)SunFlareOverlay,
@@ -1102,10 +1055,9 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 					break;
 				}
 
-				/* ★ P5 (TUROK_GBI_DL=0): same publish-first latch as the sun flare above. */
 				on16_env(color[cnt*3+0], color[cnt*3+1], color[cnt*3+2],
 						 (int) (BYTE) (alpha[cnt]*Opacity));
-				s_on16_tex_point = 0;	/* DrawLensFlare emits G_TF_BILERP (:1387) */
+				s_on16_tex_point = 0;
 
 				COnScreen__Draw16BitScaledGraphic(ppDLP,
 															(C16BitGraphic *)LensFlareOverlay,
@@ -1145,10 +1097,6 @@ void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale
 	mod = 64.0*cos((FLOAT)frame_number/2.0) ;
 	if (WeaponSelectBarrel.m_Selected == index)
 	{
-		/* ★ P5 (TUROK_GBI_DL=0): publish-first latch — the same class as the text/box colours
-		 * (iter 321). Each env emit here has its `on16_env` twin on the next line, which is what
-		 * the S10-staged icon (`Draw16BitScaledGraphic`) folds into its precombine, so with the
-		 * display-list build off the env word has no consumer. */
 		on16_env((int) (192+mod), (int) (192+mod), (int) (192+mod), alpha);
 	}
 	else
@@ -1676,28 +1624,8 @@ void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opaci
 	if ((width == 0) && (pos !=0.0))
 		width = 1 ;
 
-	/* ★★ S10 (iter 304) — THE BAR IS STAGED (it was the LAST 2-D GBI draw).
-	 *
-	 * The bar is the same two-tile `G_CC_MULTIBIT_ALPHA` pair the font uses (geometry.h:102-104), so
-	 * it rides the TWO-UNIT stager that already exists for glyphs (`onfont_tex2` + `s_on16_tex1`,
-	 * onscrn.c:3530 / :3594): tile0 = `GradientOverlay` (the coverage, i.e. the alpha row
-	 * `TEXEL0*ENV`) and tile1 = `BarGradient` (the `(ENV-PRIM)*TEXEL1+PRIM` rgb ramp). Which block
-	 * is which tile is not guessed: `_gDPLoadTextureBlock_4b` takes the TMEM address as its 4th
-	 * argument (lib/ultralib/include/PR/gbi.h:3762), the first call parks BarGradient at 256, the
-	 * manual `gDPSetTile(tile 1, tmem 256)` (:2569) re-declares that same tile 1, and the second
-	 * load (the plain `gDPLoadTextureBlock_4b`, TMEM 0) becomes tile 0 — and Fast3D indexes loaded
-	 * images by TMEM address (`rdp.loaded_texture[tmem]`, port/fast3d/gfx_pc.cpp:1384), so the
-	 * reference's TEXEL1 really is BarGradient.
-	 *
-	 * ★ THE MISSING STATE HALF: this function re-sets PRIM (139,78,59) and ENV (193,172,106,opacity)
-	 * but had never published them to the native latches, so a staged bar inherited whatever
-	 * `COnScreen__Init16BitDraw` left (`on16_env(255,255,255,opacity)`, onscrn.c:1057) — a white ramp.
-	 * The reference's own DL state after these two emits IS the bar's pair, so latching them here is
-	 * the correct mirror, not an override (every later 2-D consumer latches its own first).
-	 *
-	 * `u1 = width/BAR_WIDTH` because the texrect spans `X .. X+width` (108*pos px) across a 112-wide
-	 * block at 1 texel/pixel, i.e. it draws a CLIPPED LEFT part of the gradient (the `u1` contract
-	 * documented at onscrn.c:3571). */
+	/* The bar is drawn as a big glyph: GradientOverlay is its shape, BarGradient its colour ramp. Only the
+	 * left width / BAR_WIDTH of the picture shows. */
 	on16_prim(139, 78, 59);
 	on16_env(193, 172, 106, (int) opacity);
 	if (onfont_tex2(RDP_ADDRESS(GradientOverlay), RDP_ADDRESS(BarGradient),
@@ -1809,13 +1737,6 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 // -------------------------------------------------------------------------------------------------------------
 void COnScreen__InitFontDraw(Gfx **ppDLP)
 {
-/* ★ P5 (TUROK_GBI_DL=0): the font prologue is PURE emit — the three state words below
- * (`gSPTexture` / texture-LUT / perspective / filter) have no native reader (the staged glyph
- * quad carries its sampler in `TGfxMaterial.key.flags`, onscrn.c:3745), and the FontRamp TMEM
- * load is only ever read by the GBI glyph texrect, which is gated out below. What STAYS is the
- * decision half: the two `Set*Mode` calls (they set `current_combine_mode`/`current_render_mode`,
- * which the staged 2-D quads copy), the `s_on16_tex_point` latch (the native twin of
- * `G_TF_BILERP`), `FontType` and the default colour/scale. */
 
 	CGeometry__SetCombineMode(ppDLP, G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
 	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
@@ -1860,9 +1781,6 @@ void COnScreen__SetFontScale(float XScale, float YScale)
 	GetApp()->m_OnScreen.m_FontYScale = YScale ;
 }
 
-/* ★ P5 (TUROK_GBI_DL=0): the three `Prepare*Font` calls are a ramp reload + a `FontType`
- * decision. Only the RELOAD is emit (the GBI glyph texrect's TILE1); `FontType` is read by every
- * text path (native included, onscrn.c:3070) so it stays unconditional. */
 void COnScreen__PrepareLargeFont(Gfx **ppDLP)
 {
 	FontType = LARGE_FONT ;
@@ -2124,28 +2042,9 @@ void COnScreen__DrawText(Gfx **ppDLP,
 // Prepare for 16bit texture 4bit opacity draw
 //
 // --------------------------------------------------------------------------------------------------------------
-/* ★ S10 (HUD/2D) native path — the on-screen half of the GBI-free HAL.
- *
- * The 16-bit HUD graphics are `gSPTextureRectangle` quads over TWO tiles: an RGBA16 image and a
- * 4bpp `I` opacity block, combined by `G_CC_16RGBA_4A__G_CC_PASS2` (COnScreen__Init16BitDraw below,
- * geometry.h:97-99) whose ALPHA row is `(TEXEL1-0)*ENV+0` — RGB = the image, A = the opacity nibble
- * x ENV.a, where ENV.a is the `opacity` argument of COnScreen__Init16BitDraw. That is a pure
- * RGB/alpha SPLIT, so it collapses to a single CPU precombine into one RGBA32 texture: no second
- * texture unit, no new combiner preset (findings/s10-hud-2d-seam-design.md).
- *
- * Two facts decide the shape of the emit:
- *  - ORDERING. This runs in the DL BUILD phase, when Fast3D has drawn nothing yet (it batches up to
- *    255 triangles first), so a quad is STAGED and replayed at its own `gDPNoOpTag` marker — the
- *    same transport S6/S8/S11 use, one marker per block so the strict 1..N replay assertion in
- *    tgfx_common.c holds.
- *  - NO MATRIX. A texrect has no MVP in the DL at all: `gfx_dp_texture_rectangle` builds its four
- *    verts straight from the U10.2 coordinates (port/fast3d/gfx_pc.cpp:2801-2816), which is why the
- *    prim kind is TGFX_PRIM_QUADS_NDC (screen-space, identity MVP) and why the X goes through
- *    tgfx_hud_ndc() to pick up the very same aspect + pillarbox factors.
- *
- * `opacity` (and the tint) is DL state, never a draw argument, so the live ENVIRONMENT colour is
- * latched in s_on16_env (above) at every gDPSetEnvColor that can precede a staged block. Getting
- * it wrong scales the whole HUD's alpha uniformly — and drops a flare's tint entirely. */
+/* The HUD's 16-bit graphics are an RGBA16 image and a 4-bit opacity block that the N64 combined while
+ * drawing. Here the two become one RGBA32 texture, made once per block and kept. The quad is in screen space:
+ * tgfx_hud_ndc places it, for any aspect and with the pillars. */
 #define	ONSCRN_NATIVE_TEXES		96
 #define	ONSCRN_NATIVE_MAXPIX	(320*128)          /* texels; the widest HUD block is a bar row */
 
@@ -2174,16 +2073,9 @@ static uint64_t on16_hash(const void *img, const void *op, int w, int h, const i
 /* Image RGBA16 (big-endian, 5/5/5/1) + 4bpp `I` opacity -> one RGBA32 texel per pixel: RGB is the
  * image expanded to 8 bits then scaled by ENV.rgb, A is `nibble*17 * ENV.a / 255` — what the RDP's
  * `(TEXEL0-0)*ENV+0` / `(TEXEL1-0)*ENV+0` rows produce once the live ENV is folded in. */
-/* ★ HUDCACHE front cache (perf item 8). `on16_hash` is a byte-wise FNV-64 over `w*h*2.5` bytes of
- * BOTH source blocks, run on every call (every HUD block, every frame) just to find the texture the
- * registry already holds. Every `image`/`opacity` pair that reaches `on16_tex` points into a
- * compiled-in `UINT8 X[]` overlay array (src/PR/tengine/overlay/**, pulled in by gfx16bit.c; reached
- * only through the C16BitGraphic/C16BitPart walk of those arrays), nothing in the tree writes them
- * (`ONSCRN_SW*` swaps at READ time, onscrn.h:8) and the registries below are never reset, so the key
- * (image, opacity, w, h, env[0..3]) determines the hash for the life of the process. A direct-mapped
- * table remembers the registry's answer; a collision or a first sight just falls through to the full
- * path. Only results the registry OWNS are remembered (a full registry re-creates per call, which a
- * cache must not freeze). `on16_hash` and the texel content are untouched. */
+/* Remembers what on16_tex_full answered, so that a block drawn every frame is not hashed every frame. The
+ * pictures are compiled in and never change, so their address, size and colour name them. Only textures the
+ * registry below owns are remembered. */
 #define	ON16_FC_SIZE	128		/* power of two; 128 * 40 B = 5 KB (32-bit) */
 typedef struct {
 	const void	*image, *opacity;
@@ -2219,19 +2111,10 @@ static TGfxTex on16_tex_full(void *image, void *opacity, int w, int h, const int
 			uint32_t hi = img[k * 2 + 0], lo = img[k * 2 + 1];
 			uint32_t r5 = hi >> 3;
 			uint32_t g5 = ((hi & 0x07u) << 2) | (lo >> 6);
-			/* ★ 5/5/5/1 packing: the low byte's bits 7..6 are G's low two bits, so BLUE is
-			 * bits 5..1 — `lo >> 1`, not `lo >> 2`. The `>>2` form (iter 83's residual) let
-			 * G bit 0 bleed in as b5 bit 4 AND halved every blue step: for the reference
-			 * pixel (41,41,49) = 0x294C it produced b5=19 -> 156 (exactly the measured
-			 * native arm), and for 0x318E/0x39D0 -> 24/165 (also exact). Matches Fast3D's
-			 * own importer, `b = (col16 >> 1) & 0x1f` (port/fast3d/gfx_pc.cpp:988). */
+			/* 5/5/5/1: the top two bits of the low byte belong to green */
 			uint32_t b5 = (lo >> 1) & 0x1fu;
 			uint32_t n4 = (uint32_t) ((k & 1) ? (op[k >> 1] & 0x0fu) : (op[k >> 1] >> 4));
-			/* ★ `(a-b)*c+d` with c = ENVIRONMENT on BOTH rows (geometry.h:97-99): the texel's
-			 * expanded RGB times ENV.rgb, and the 4bpp nibble times ENV.a. For the plain HUD
-			 * blocks ENV is 255,255,255,opacity, so this is the identity there (every R/G/B
-			 * byte is unchanged and A stays `nibble*17*opacity/255`); for the flare /
-			 * weapon-icon / font draws it now carries their tint and their own alpha. */
+			/* image times colour, opacity times alpha */
 			uint32_t r8 = (r5 << 3) | (r5 >> 2);
 			uint32_t g8 = (g5 << 3) | (g5 >> 2);
 			uint32_t b8 = (b5 << 3) | (b5 >> 2);
@@ -2242,11 +2125,8 @@ static TGfxTex on16_tex_full(void *image, void *opacity, int w, int h, const int
 			d[3] = (uint8_t) ((n4 * 17u * ea) / 255u);
 		}
 	}
-	/* Each slot owns its texture under its own address as the ownership token, so a full registry
-	 * can recycle the oldest slot: tgfx_owner_release queues the free until END of frame (draws
-	 * already staged this frame still name the handle). The old code created ownerless textures
-	 * once the 96 slots filled: every new ENV colour/alpha (HUD fades) leaked one texture for the
-	 * rest of the session (~0.2 textures/frame, linear heap 22 -> 7 MB over 10 min on the 3DS). */
+	/* Each slot owns its texture under the slot's address, so that a full registry can reuse the oldest one.
+	 * The old texture is freed at the end of the frame: draws already staged still name it. */
 	{
 		static unsigned s_on16_next;
 		int slot = s_on16_ntex < ONSCRN_NATIVE_TEXES ? s_on16_ntex : (int) (s_on16_next++ % ONSCRN_NATIVE_TEXES);
@@ -2307,36 +2187,13 @@ static TGfxTex on16_tex(void *image, void *opacity, int w, int h, const int *env
 	return t;
 }
 
-/* ================================ S10 — font / small font ================================
- * `COnScreen__DrawFontTexture` (:2790) and `COnScreen__DrawSmallFontTexture` (:2830) are the last
- * two GBI-only 2-D consumers: a 16x16 (or 16x8) `G_IM_FMT_I` 4bpp glyph texrect under
- * `G_CC_MULTIBIT_ALPHA__G_CC_PASS2` (:2650) — the menu text, the HUD numerals, the boss/air labels.
- *
- * The combine has TWO tiles, both authored I4: TILE0 is the glyph (coverage), TILE1 is `FontRamp`
- * (the 16x16 gradient loaded once by `COnScreen__InitFontDraw`, :2644). Decoding `(a-b)*c+d` per
- * row (geometry.h:102-104):
- *     RGB = (ENV.rgb - PRIM.rgb) * ramp + PRIM.rgb      <- the bottom->top colour ramp
- *     A   = glyph * ENV.a                              <- coverage x the font `opacity`
- * Both tiles are sampled at the same texel coordinate (one `gSPTextureRectangle`, s/t from 0, so
- * TEXEL1's nibble is the ramp at the SAME index as the glyph's), which is what makes this a pure
- * CPU precombine into one RGBA32 texel — no second texture unit, no new combiner preset. It is
- * the font-shaped sibling of `on16_tex` above (RGBA16 x I4) with I4 on both tiles.
- *
- * ★ ORDER MATTERS: `MULTIBIT_ALPHA`'s alpha row is the only carrier of the glyph coverage, so the
- * precombine must put the ramp colour in RGB and the glyph nibble in A (exactly as `on16_tex` puts
- * the block in RGB and the opacity nibble in A), and the quad must then use TGFX_CC_MODULATERGBA
- * (TGFX_CC_MODULATERGB's alpha row is `0,0,0,SHADE` = opaque — the iter-83 regression).
- *
- * ★ THIS IS WHAT MAKES `pause` / `w0` PARITY NON-VACUOUS FOR TEXT: until now those pixels were
- * drawn by Fast3D in BOTH arms (findings/s10-solid-2d-fills-staged-and-the-text-parity-was-vacuous.md). */
+/* ---- text and bars ----
+ * Two 4-bit pictures, sampled at the same place: the glyph is the opacity, FontRamp (16x16) blends the colour
+ * from the bottom one (on16_prim) to the top one (on16_env). */
 #define	ONSCRN_NATIVE_FONT_TEXES	2048
 #define	ONSCRN_NATIVE_FONT_MAXPIX	(112*16)
 
-/* ★ TWO-UNIT GLYPH CACHE (iter 103): the same glyph/ramp pair uploaded as TWO tiles, so the
- * combiner evaluates the reference's own two bilinear samples instead of one product. Keyed on the
- * BLOCK BYTES ONLY (unlike the precombine, whose key must carry the tint) because the tint rides the
- * PRIM/ENV uniforms here — the pixel data no longer depends on it. Kept in SEPARATE arrays from the
- * precombine cache so one can never answer for the other. */
+/* Glyph and ramp as two textures, kept by their content: the colours are not in them. */
 static TGfxTex	s_onfont2_tex0[ONSCRN_NATIVE_FONT_TEXES];
 static TGfxTex	s_onfont2_tex1[ONSCRN_NATIVE_FONT_TEXES];
 static uint64_t	s_onfont2_hash[ONSCRN_NATIVE_FONT_TEXES];
@@ -2354,26 +2211,9 @@ static uint32_t onfont_nib(const uint8_t *blk, int i)
  * nibble `k` — the same indexing the RDP's two-tile texrect uses, since both tiles are sampled at
  * the same s/t. (For the 16x8 small font, tile1 is the 16x16 FontRamp and the rect only covers rows
  * 0..7, which is still nibble `k` for `gw = 16`.) */
-/* ============================ S10 — the EXACT two-tile glyph ============================
- * The precombine above cannot be pixel-exact, and that is a property of the maths, not of the
- * implementation: the RDP samples TILE0 and TILE1 SEPARATELY with bilinear and the combiner
- * multiplies the two results, i.e. `bilinear(ramp) * bilinear(cov)`, while a single-texture
- * precombine necessarily evaluates `bilinear(ramp * cov)`. Those agree only when the sample lands on
- * a texel centre for both tiles; the font's pen advances by a fractional amount, so the kernel
- * straddles two texels and the two expressions differ by a few LSB over a glyph body and by a large
- * delta where a coverage step meets the fractional position (measured: `pause` mae 0.93 /
- * bad_pct 0.2428 % for the precombine vs 0.73 / 0.0000 % for the GBI draw it replaces —
- * findings/s10-glyph-residual-is-the-precombine-not-the-placement.md).
- *
- * This returns the SAME glyph/ramp pair as two textures so the GPU performs both interpolations.
- * Each tile is expanded to RGBA32 with only the channels the combiner reads carrying information:
- *   TILE0 (glyph): alpha = coverage; rgb = the same value (a stray TEXEL0 read then looks like the
- *                  glyph rather than black). MULTIBIT_ALPHA reads TEXEL0 only for `A = TEXEL0 * ENV`.
- *   TILE1 (ramp):  rgb = the ramp; alpha = 255 (opaque, so a stray TEXEL1.a read is harmless).
- * Both nibbles are `n * 17` — the same expansion the RDP's I4 import performs (a 4-bit channel maps
- * 0..15 onto 0..255 linearly), so the two arms decode the tile identically.
- * The tint is NOT baked in: it rides `mat.prim`/`mat.env` (the combiner's PRIM/ENV selectors), which
- * is why this cache can key on the block bytes alone. Returns 1 on success. */
+/* Makes the two textures of a glyph, 1 = done. Two, because the N64 filters each before it multiplies: one
+ * texture of the products looks different wherever the letter does not sit on whole pixels. The channels the
+ * combiner does not read are filled with something harmless. */
 static int onfont_tex2_full(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TGfxTex *o1, int *owned)
 {
 	uint64_t	x = 1469598103934665603ULL;
@@ -2433,13 +2273,7 @@ static int onfont_tex2_full(void *tile0, void *tile1, int gw, int gh, TGfxTex *o
 	return 1;
 }
 
-/* ★ FONTCACHE front cache (perf item 14), same shape and same proof as HUDCACHE (on16_tex above).
- * `onfont_tex2_full` walks `gw*gh` nibbles of BOTH tiles through FNV-64 for every glyph drawn, every
- * frame, to find a pair the registry already owns. Its key (tile0, tile1, gw, gh) is the whole
- * hash input (the tint rides the PRIM/ENV uniforms, not the pixels). tile0 is a glyph from the
- * compiled-in overlay/font/*.h arrays (pNumbers4Bit, Font*, pCheatCodeFont) or `GradientOverlay`;
- * tile1 is `FontRamp`/`BarGradient` -- all static, never written, and the registry is never reset.
- * Direct-mapped, 256 * 24 B = 6 KB (32-bit). Only registry-owned results are remembered. */
+/* Remembers what onfont_tex2_full answered, as s_on16_fc does. */
 #define	ONFONT_FC_SIZE	256
 typedef struct {
 	const void	*t0, *t1;
@@ -2474,13 +2308,8 @@ static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TG
 	return r;
 }
 
-/* Stage ONE block as a screen-space quad and emit its marker. `x`/`y`/`w`/`h` are N64 on-screen
- * PIXELS (already de-scaled out of the U10.2 texrect units). Returns 1 when staged.
- * `u1` is the U coordinate at the quad's RIGHT edge. It exists for the health/boss/air BAR, whose
- * `gSPTextureRectangle` spans `X .. X+width` with `width = ACTUALBAR_WIDTH * pos` (:2487) while the
- * texture it samples is the full `BAR_WIDTH`-wide gradient block — i.e. it draws a CLIPPED left part
- * of the block, so the quad must carry `u 0 .. width/BAR_WIDTH`, not `0 .. 1`. Every other consumer
- * (glyphs, HUD blocks, flares, icons) draws the whole block and passes 1.0. */
+/* Stages one quad in the HUD's pixels; 1 = staged. u1 is the texture coordinate at the right edge: 1, except
+ * for a bar, which shows the left part of its picture. */
 static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1)
 {	TGfxVtxDyn		v[4];
 	TGfxMaterial	mat;
@@ -2498,9 +2327,7 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	tgfx_hud_ndc(x,     y,     &x0, &y0);
 	tgfx_hud_ndc(x + w, y + h, &x1, &y1);
 
-	/* ul, ll, ur, lr — a TRIANGLE_STRIP of (ul,ll,ur) + (ll,ur,lr), the same two triangles the
-	 * interpreter submits as (ul,ll,ur) + (ll,lr,ur) (gfx_pc.cpp:2847-2848); culling is off, so the
-	 * reversed winding of the second triangle is not observable. */
+	/* a triangle strip: upper left, lower left, upper right, lower right */
 	v[0].x = x0; v[0].y = y0; v[0].z = -1.0f; v[0].u = 0.0f; v[0].v = 0.0f;
 	v[1].x = x0; v[1].y = y1; v[1].z = -1.0f; v[1].u = 0.0f; v[1].v = 1.0f;
 	v[2].x = x1; v[2].y = y0; v[2].z = -1.0f; v[2].u = u1; v[2].v = 0.0f;
@@ -2516,62 +2343,17 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 			v[i].rgba[0] = v[i].rgba[1] = v[i].rgba[2] = v[i].rgba[3] = 255;
 	}
 
-	/* ★ A = TEXEL0.a * SHADE.a, NOT MODULATERGB. The precombine folded the block's 4bpp I opacity
-	 * into the RGBA32 texel alpha, so the combiner's alpha row is the ONLY thing that can deliver
-	 * it — and G_CC_MODULATERGB's alpha row is `0,0,0,SHADE` (G_CC_MODULATEI), i.e. A = shade alpha
-	 * = 1.0 for these white-shaded verts. That rendered every staged block fully OPAQUE (measured:
-	 * the pause frame's staged quads read (106,107,104) over a (28,34,46) background where the
-	 * reference blended the same texel at ~zero alpha). MODULATERGBA keeps the alpha row.
-	 * Reference combiner: G_CC_16RGBA_4A = TEXEL0*ENV rgb + TEXEL1.a*ENV.a alpha (geometry.h:97-99). */
+	/* texel times vertex colour, alpha too: the alpha carries the block's opacity */
 	mat.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;   /* TEXEL0 * SHADE, rgb AND alpha */
 	mat.key.render  = (uint16_t) TGFX_RM_PASS_XLU_SURF_2D;
-	/* ★ INITIALISE `flags` — it is OR-ed into below, so it must not start as stack garbage.
-	 * Iter 106 deleted the `mat.key.flags = (TGFX_MF_CLAMP_S|TGFX_MF_CLAMP_T)` assignment while
-	 * replacing its body with the NO_MIP refutation comment, so `flags` became UNINITIALISED and the
-	 * `flags |= TGFX_MF_TEX_POINT` below then OR-ed into whatever the stack held. That is invisible
-	 * in a diff and deterministic on a given build (the same call site always inherits the same
-	 * leftovers), and it is the WHOLE `pause`/`map` residual: with garbage bits set, individual
-	 * blocks take the TEXGEN uv path (uv from the vertex NORMAL, so the quad collapses onto one
-	 * texel — alpha 0, i.e. the block renders as the background behind it), or the TEX1 path (a
-	 * second texture unit is sampled with no tile bound), or lose CLAMP. MEASURED on the `pause`
-	 * frame: quads 43/46/47 draw the background instead of the block while 44/45/48/49/50 are
-	 * pixel-exact against the reference, and the precombined texture bytes themselves match the
-	 * reference block. Restoring the assignment takes both scenes to 0.0000 % coverage. findings/p4-the-residual-was-an-uninitialised-material-key-flags.md */
+	/* clamped, or the first and the last pixel would blend in the opposite edge */
 	mat.key.flags = (uint32_t) (TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T);
-	/* ★ NO UV CENTRE BIAS — already handled downstream, not here: the TGFX_PRIM_QUADS_NDC branch
-	 * of tgfx_draw_dyn_mvp forces `u_uvBias = 0` (port/src/tgfx_gl.c:2417), which is the right
-	 * answer for a gSPTextureRectangle twin (the interpreter's `u += 0.5f` sits inside `if
-	 * (!is_rect)`, gfx_pc.cpp:2131-2145). Measured in iter 82: forcing it here as well changes
-	 * nothing (byte-identical PNGs), so there is no bias to remove. */
 	{
-		int pt = s_on16_tex_point;   /* the DL-state latch (Init16BitDraw = point, InitFontDraw = bilerp) */
-		/* ★ CLAMP is set above (in the flags initialiser) because the DL says so and the default is
-		 * REPEAT. Every onscreen block is loaded
-		 * with `G_TX_CLAMP, G_TX_CLAMP` — the font glyph tile (onscrn.c:2936-2944, and the large-font
-		 * `font_texture_load_16x16_dl` at onscrn.c:2803) and the 16-bit graphic blocks alike — while
-		 * `apply_wrap` (port/src/tgfx_gl.c:1457-1465) maps "no flag" to GL_REPEAT. The staged quad's uv
-		 * spans exactly 0..1, so a REPEAT binding wraps in the two half-texel edge bands and blends the
-		 * OPPOSITE edge column into the quad's first/last pixel — the interpreter's own texrect copy of
-		 * the same draw is CLAMPed and does not. That asymmetry is identical for both staged glyph arms
-		 * (precombine and two-unit), which is exactly the "common to every staged 2-D quad" shape the
-		 * iter-103 residual had. */
-		/* ★ REFUTED (iter 106): adding `TGFX_MF_NO_MIP` here, on the theory that the large font's
-		 * 16x16 -> 16x12 rect (YScale 0.75, `[texrect] … rect=196,193..212,205 wh=16x16`) makes the
-		 * staged POT texture pick a mip level the reference does not, was MEASURED and made parity
-		 * WORSE: the font lever (`TUROK_NATIVE_FONT=0` vs `=2`, same binary, `title` frame 1500) went
-		 * from AE 13932 / max 6 to AE 17999 / max 10 per channel, with the two staged arms still
-		 * agreeing to +-1. So the staged sampler's default (mip-capable, tgfx_gl.c:1500-1505) is the
-		 * arm that matches the interpreter here and the min filter is NOT this residual. Left unset.
-		 * findings/p4-acceptance-text-parity-is-measured.md. */
+		int pt = s_on16_tex_point;
 		if (pt) mat.key.flags |= (uint32_t) TGFX_MF_TEX_POINT;
 	}
 	mat.tex         = tex;
-	/* ★ TWO-UNIT GLYPH (iter 103): when the two-unit font stager set the pending tile1, this quad
-	 * uses the REAL two-tile combiner instead of the precombine's MODULATERGBA. `G_CC_MULTIBIT_ALPHA`
-	 * (geometry.h:102-104) is `(ENV-PRIM)*TEXEL1 + PRIM` on rgb and `TEXEL0 * ENV` on alpha — exactly
-	 * what the reference evaluates, with the same two independent bilinear samples. The
-	 * `_PASS2` id is the game's own mode id (cycle 2 = PASS2 = identity), so this is correct whether
-	 * the interpreter reports the draw as 1- or 2-cycle. */
+	/* with a second texture this is text or a bar: opacity from the first, colours from the ramp */
 	if (tex1 != TGFX_NULL) {
 		mat.tex1 = tex1;
 		mat.key.flags |= (uint32_t) TGFX_MF_TEX1;
@@ -2581,11 +2363,6 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	}
 	mat.prim[0] = mat.prim[1] = mat.prim[2] = mat.prim[3] = 255;
 	mat.env[0]  = mat.env[1]  = mat.env[2]  = mat.env[3]  = 255;
-	/* ★ THE TWO-UNIT PATH NEEDS THE LIVE PRIM/ENV — the precombine BAKED them into the texels and
-	 * then set both uniforms to white (MODULATERGBA reads neither). MULTIBIT_ALPHA reads both, so
-	 * leaving them white draws the font in white at full opacity instead of the latched ramp/opacity
-	 * (measured: `pause` mae 14.55 / bad_pct 11.95 % — every glyph quad). ENV.a is the font opacity
-	 * (`COnScreen__DrawText`'s `gDPSetEnvColor(..., opacity)`), so it must be the latched value too. */
 	if (tex1 != TGFX_NULL) {
 		mat.prim[0] = (uint8_t) s_on16_prim[0];
 		mat.prim[1] = (uint8_t) s_on16_prim[1];
@@ -2597,42 +2374,21 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 	}
 	mat.prim_lod    = 0;
 	mat.tex_scale_s = 1.0f; mat.tex_scale_t = 1.0f;
-	/* ★ MUST stay initialised even though the QUADS_NDC path never quantises: `mat` is an
-	 * uninitialised stack struct and `upload_uv_uniforms` (tgfx_gl.c:1349) reads `tex_q_s/t`
-	 * unconditionally for the bound material, so leaving them unset feeds garbage into a
-	 * uniform. The 2-D quad has no integer-UV quantizer (measured inert, iter 82), so zero is
-	 * both correct and required. */
+	/* not used by a quad, but the renderer loads them with every material */
 	mat.tex_q_s     = 0.0f; mat.tex_q_t     = 0.0f;
 
-	/* T5: this quad OWNS its draw state. The frame base supplies only the fields tengine
-	 * mirrors (fog colour/mul/offset, aspect triple, depth source); the rest is derived from
-	 * the 2-D prologue's own ops. */
 	{
 		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-		/* df/du/dc/zm: INHERITED render mode, decoded from the LIVE funnel mirror at stage time.
-		 * This stager serves several prologues whose resolved words differ — InitFontDraw :2668
-		 * (G_RM_XLU_SURF|G_RM_XLU_SURF2, geometry.c:701-704) and Init16BitDraw :3714
-		 * (G_RM_PASS|G_RM_XLU_SURF2, geometry.c:723-726), plus draws that reach this site through
-		 * their own intervening CGeometry__SetRenderMode emit (COnScreen__DrawSun's disc and
-		 * CParticleSystem's lens flares :1372/:1417 via G_RM_PASS__G_RM_CLD_SURF2, and
-		 * InitWeaponSelectDraw :1584 via G_RM_CLD_SURF__G_RM_CLD_SURF2). The site does NOT rely on
-		 * "no intervening emit": it decodes whatever word is live at the stage, which is by
-		 * construction the word the walk holds. Every word reachable here decodes to
-		 * df=du=dc=zm=0 (no fog blend, no Z compare/update, ZMODE_OPA). */
+		/* The render mode of the last Init*Draw or SetRenderMode, whichever that was. All of them blend,
+		 * without depth and without fog. */
 		tgfx_drawstate_apply_rendermode(&ds, tgfx_drawstate_last_rendermode());
-		/* cy2: the reference op on every path that stages here was G_CYC_2CYCLE (InitFontDraw
-		 * :2666 / Init16BitDraw :3712; those walk feeds were removed in T6 and the
-		 * intervening-emitting draws feed no cycle of their own) -> cy2=1. */
 		ds.cy2 = 1;
 		/* dt: gfx_compute_depth_state at the site's own cycle (raw index 1 -> the cycle gate
 		 * passes) with the live G_ZBUFFER bit and the frame's depth source — no 2-D op emits
 		 * either. */
 		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-		/* gf: no path that stages here emits a geometry-mode op of its own, so G_FOG is
-		 * inherited from whatever the last emitter left — read the walk's live bit through
-		 * the funnel mirror rather than the frame base (whose gf is the frame fog-gate, not
-		 * the live mode). */
+		/* the fog bit the world left behind */
 		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();
 
 		idx = tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, &ds);
@@ -2648,20 +2404,8 @@ static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float
 	return on16_stage_uv(ppDLP, tex, x, y, w, h, 1.0f);
 }
 
-/* A 16-bit HUD block, tinted at draw time. The reference combiner is
- * G_CC_16RGBA_4A: RGB = TEXEL0*ENV, A = TEXEL1(I4 opacity)*ENV.a. The block used
- * to be precombined WITH the latched ENV (`on16_tex(..., s_on16_env)`), so every distinct tint was a
- * distinct texture. The weapon-select barrel re-tints every icon every frame (the selected icon's
- * `192+64*cos(frame_number/2)` pulse, the others' spin/fade alpha), so each block of each icon missed
- * the cache on every present: ~15 texture creates + registry recycles per frame for as long as the
- * barrel is up, 40-90 ms per present on the Old 3DS. The lens flares (7 tints x Opacity) and the sun
- * flare (Opacity) churned the same way.
- * Now the texture is precombined with WHITE (the block's own RGB, A = I4*17: one texture per block,
- * shared by every tint) and ENV rides the quad's vertex colour, which TGFX_CC_MODULATERGBA (TEXEL0 *
- * SHADE on both rows) multiplies in - the same transport the HAL's 2-D quad path uses for its tinted
- * textured quads, on GL and on the citro3d TEV (texture x primary colour). This is also the
- * reference's order of operations (filter the texel, THEN multiply by ENV); only the rounding of the
- * product moves (CPU floor of r*e/255 vs the GPU's multiply). */
+/* A 16-bit HUD block. The texture is made once, in white; the tint and the opacity (on16_env) are the vertex
+ * colour, so the weapon wheel and the sun, whose colour changes every frame, make no new textures. */
 static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int h,
 							float x, float y, float sw, float sh)
 {
@@ -2679,13 +2423,7 @@ static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int 
 	return r;
 }
 
-/* The staged twin of a texrect whose destination the GBI path builds from `(int)(pos * 4)` —
- * i.e. every `gSPTextureRectangle` emitter in this file (the font at :2845, the small font at
- * :2903). The DL is in 10.2 pixels, so the reference SNAPS its rect to a quarter pixel before the
- * RDP ever sees it; staging the raw float would put the quad up to a quarter pixel away from where
- * the interpreter put the rect — which is exactly the distance at which a bilinear sample of a
- * glyph edge straddles two texels instead of landing on one texel centre. Quantise the same way
- * the texrect does and stage THAT rect, so both arms place the quad identically. */
+/* A quad snapped to a quarter pixel, as the N64 did it: text sits between pixels, and the filter shows it. */
 static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h)
 {
 	int x0 = (int) (x * (1 << 2));
@@ -2697,26 +2435,8 @@ static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float 
 	                     (x1 - x0) * 0.25f, (y1 - y0) * 0.25f, 1.0f);
 }
 
-/* ================================ S10 — solid 2-D fills ================================
- * `COnScreen__DrawBox` is the other half of the 2-D layer: not a textured block but a
- * `gDPScisFillRectangle` under COnScreen__InitBoxDraw's pair — `G_CC_PRIMITIVE__G_CC_PRIMITIVE`
- * and `G_RM_XLU_SURF__G_RM_XLU_SURF2` (:2148-2156). It draws the pause menu's selection bar and
- * its highlight border, the options box, and the HUD's borders.
- *
- * ★ WHY THIS WAS INVISIBLE TO THE A/B UNTIL NOW. Nothing in this function emitted a GBI *draw* the
- * native path could disagree with — the fill is a `G_FILLRECT`, and the interpreter renders it
- * through its own shared `gfx_draw_rectangle` (gfx_pc.cpp:3175-3186). Both arms therefore called
- * the SAME code and the `pause` scene's 0.73 mae was, for the box specifically, VACUOUS: parity
- * was guaranteed by the pixels being drawn by Fast3D in both arms. Staging the fill is what makes
- * that scene's verdict mean something for the menu body (the text/graphics/blocks were already
- * staged — 13 blocks/frame — the box was the last GBI-only 2-D consumer).
- *
- * The material KEY is copied straight from the engine's mode globals rather than re-derived, the
- * same rule S2/S12 use (geometry.c:608-612, fx.c:823) — one decision tree, no drift. The vertex
- * colour is deliberately NOT used: `G_CC_PRIMITIVE` reads PRIM alone (`gfx_pc.cpp` hands the rect
- * verts `rdp.fill_color`, which a PRIMITIVE combine never reaches), so the quad carries the
- * box's own RGBA in `mat.prim` and flags stay 0 (no texture, and TGFX_MF_FOG off — the reference
- * combine has no FOG selector, so the interpreter mixes no fog either). */
+/* ---- plain boxes ----
+ * The menus' bars and frames: the box's own colour and alpha, no texture. */
 static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 					   int r, int g, int b, int a)
 {
@@ -2746,27 +2466,14 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 	mat.tex_scale_s = 1.0f; mat.tex_scale_t = 1.0f;
 	mat.tex_q_s     = 0.0f; mat.tex_q_t     = 0.0f;
 
-	/* T5: this fill OWNS its draw state (same frame-base rule as on16_stage_uv: the frame
-	 * supplies fog colour/mul/offset, aspect and depth source only; the rest is decoded from
-	 * the prologue's own ops). */
 	{
 		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-		/* df/du/dc/zm: COnScreen__InitBoxDraw's OWN render-mode feed (:2210, resolved to
-		 * G_RM_XLU_SURF|G_RM_XLU_SURF2 by CGeometry__SetRenderMode, geometry.c:701-704) is the
-		 * last emit before every DrawBox/DrawBoxOutLine fill; read it through the funnel
-		 * mirror so the decode follows whichever prologue actually ran (XLU_SURF: no fog
-		 * blend, no Z compare, no Z update, ZMODE_OPA). */
 		tgfx_drawstate_apply_rendermode(&ds, tgfx_drawstate_last_rendermode());
-		/* cy2: InitBoxDraw's reference cycle op (:2208, TUROK_CYCLE — the walk feed itself was
-		 * removed in T6) is G_CYC_1CYCLE (raw index 0) -> cy2=0, not the frame base's (the
-		 * 2-cycle font/16-bit feeds are unmirrored). */
 		ds.cy2 = 0;
 		/* dt: gfx_compute_depth_state at the site's own cycle (0 -> gate passes) with the live
 		 * G_ZBUFFER bit and the frame's depth source — the box emits neither. */
 		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-		/* gf: InitBoxDraw emits no geometry-mode op, so G_FOG is inherited — read the walk's
-		 * live bit through the funnel mirror. */
 		ds.gf = (uint8_t) tgfx_drawstate_last_geomfog();
 
 		idx = tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, &ds);
@@ -2779,17 +2486,7 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
 {
 	on16_env(255, 255, 255, opacity);
-	/* Mirror the gDPSetTextureFilter(G_TF_POINT) this function emits (:3292) into the native
-	 * latch, exactly as the font path mirrors its G_TF_BILERP (:2613). With the blue decode fixed
-	 * (iter 84) point sampling IS the reference: `pause` nearest mae 0.88 / bad_pct 0.0127 %
-	 * vs bilinear 1.48 / 0.5615 %. */
 	s_on16_tex_point = 1;
-/* ★ P5 (iter 305) — the rest of this prologue is a PURE texrect emitter: with the HUD/text layer
- * fully staged (iter 304) no GBI texrect is emitted under `TUROK_GBI_DL=0`, so the point-sampling
- * / no-perspective / 2-cycle RDP state only ever fed the interpreter. The two `Set*Mode` calls
- * STAY — they are the DECISION half (they set `current_combine_mode`/`current_render_mode`, which
- * every staged 2-D quad copies into its `TGfxMaterial`), and so do the two latches above
- * (`on16_env`, `s_on16_tex_point`) which mirror the opacity + `G_TF_POINT` into the native arm. */
 
 	CGeometry__SetCombineMode(ppDLP, G_CC_16RGBA_4A__G_CC_PASS2);
 	CGeometry__SetRenderMode(ppDLP, G_RM_PASS__G_RM_XLU_SURF2);

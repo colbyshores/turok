@@ -27,9 +27,7 @@
 #define OPTIONSBIG_SPACING		21
 #define OPTIONSMENU_SPACING	12
 #elif defined(PLATFORM_3DS)
-/* 3DS: five extra rows vs stock (swap-sticks + recenter + invert + display + gamepad toggles, ~12px each) —
- * grow the box + tighten the header gap so every row stays on-screen (the last row lands ~y=232, within
- * 240). 3DS-only; the N64 build keeps the stock 210 box. */
+/* the 3DS has five more rows, and the last one must stay on the screen */
 #define OPTIONS_HEIGHT	(278)
 #define OPTIONSMENU_Y 			(OPTIONS_Y + 22)
 #ifdef THREEDS_UPDATER
@@ -293,13 +291,11 @@ static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
 #endif	/* PLATFORM_3DS */
 
 #include "turok_padbinds.h"
-/* ── GAMEPAD button-remap submenu (PC controller + 3DS) ─────────────────────────────────────────────────────
- * Shared across both ports: a "gamepad" main-menu row opens a box listing each remappable ACTION + its bound
- * BUTTON; UP/DOWN select, activate (A / Enter) arms capture (the NEXT controller/HID button becomes the
- * binding), plus "defaults" and "back" rows. To CANCEL or CLEAR a capture: 3DS = the two BOTTOM-screen touch
- * buttons (left cancel / right clear), PC = keyboard ESC / DEL. State = FILE-SCOPE STATICS ONLY (never COptions
- * fields — the struct-growth layout-corruption gotcha). The binding table + capture seam live in config.c
- * (turok_padbinds.h); this menu never touches SDL/HID. LARGE_FONT = lowercase + digits + space only. */
+/* ---- the gamepad menu ----
+ * One row per action with the button bound to it. Activating a row takes the next button pressed as its
+ * binding; two more rows are "defaults" and "back". While it waits, the two touch buttons of the bottom
+ * screen (3DS) or ESC and DEL (PC) cancel and clear. The bindings live in config.c (turok_padbinds.h). The
+ * font has lower case letters, digits and the space only. */
 static char	text_padcontrols[] = {"gamepad"};
 #if !defined(PLATFORM_3DS)
 /* PC rebind meta-key hint (footer under the rows; fits the box). On the 3DS this moves to the BOTTOM screen as
@@ -329,8 +325,8 @@ static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
 #define PAD_X				((320/2) - (PAD_WIDTH/2))
 #define PAD_Y				((240/2) - (PAD_HEIGHT/2))
 #define PAD_MENU_Y			(PAD_Y + 12)
-/* ★ 3DS bottom-screen rebind touch buttons (N64 320x240 coords; the marker routes them to sBottom). Two halves
- * split at x=160: LEFT = cancel, RIGHT = clear. Matches the touch hit-test in input_3ds.c (touch.px < 160). */
+/* The two touch buttons while a button is awaited: left half cancel, right half clear, as input_3ds.c reads
+ * them. */
 #ifdef PLATFORM_3DS
 #define PADBTM_Y0			(78)
 #define PADBTM_Y1			(162)
@@ -347,12 +343,9 @@ static void  options_pad_draw(COptions *pThis, Gfx **ppDLP) ;
 
 #if !defined(PLATFORM_3DS)
 #include "turok_binds.h"
-/* ── PC CONTROLS (key/mouse rebind) submenu ─────────────────────────────────────────────────────────────────
- * A sub-mode of the options screen (like EDIT_FOG), branched at the top of COptions__Update/Draw. State =
- * FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth layout-corruption gotcha,
- * options.h:114-118). The rows list each rebindable action + its current PRIMARY binding; UP/DOWN select,
- * activate (Enter) arms capture (the NEXT key/mouse press becomes the binding; ESC in gfx_sdl2 cancels).
- * The binding tokens + capture seam live in config.c (turok_binds.h); this menu never touches SDL. */
+/* ---- the keyboard and mouse menu (PC) ----
+ * As the gamepad menu: activating a row takes the next key or mouse button, ESC cancels. The bindings live in
+ * config.c (turok_binds.h). */
 static char	text_controls[] = {"controls"};
 static int	s_ControlsActive = 0;	/* 1 = the CONTROLS submenu is showing. */
 static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
@@ -368,12 +361,9 @@ static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
 static INT32 options_controls_update(COptions *pThis) ;
 static void  options_controls_draw(COptions *pThis, Gfx **ppDLP) ;
 
-/* ── PC screen-resolution + fullscreen rows ─────────────────────────────────────────────────────────────────
- * State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — struct growth shifts every member after
- * m_Options and a stale build links mismatched layouts → corrupted cache/texture pointers, the documented
- * options.h:114-118 gotcha). The SOURCE OF TRUTH is g_cfg_win_w/h + g_cfg_fullscreen (persisted in turok.cfg);
- * these statics only hold the selector position + the display label. LARGE_FONT has digits + 'x' + space, so
- * "1920 x 1080" renders — but NEVER ':' or '-' (they alias to the Z/M glyphs). */
+/* ---- resolution and full screen (PC) ----
+ * The settings themselves are g_cfg_win_w, g_cfg_win_h and g_cfg_fullscreen; here is only the row's position
+ * and label. The font has no ':' and no '-'. */
 static char	s_res_label[24]        = {"resolution"};	// rewritten each Draw: "1920 x 1080" preset, or "desktop"
 static char	text_fullscreen_on[]   = {"fullscreen"};
 static char	text_fullscreen_off[]  = {"windowed"};
@@ -520,10 +510,8 @@ void COptions__SetDefaults(COptions *pThis)
 		}
 		if (s_ResIndex < 0) s_ResIndex = best;
 	}
-	/* HIDE the right/left-handed toggle on PC (Spacing=0 collapses it out of the bar/text/nav). The whole PC
-	 * scheme (WASD on the C-buttons) is only correct with m_RHControl=TRUE; left-handed moves movement to the
-	 * D-pad and makes the C-buttons fire the run/walk toggle, so every WASD press would toggle run/walk. With
-	 * SDL-side remapping hand-ness is meaningless, so lock it. */
+	/* No right/left-handed row on the PC (Spacing 0 hides it): the keys work with the right-handed layout
+	 * only, and they can be bound freely anyway. */
 	options[OPTIONS_CONTROL].Spacing = 0;
 #endif
 	pThis->m_RHControl = TRUE;
@@ -678,7 +666,7 @@ INT32 COptions__Update(COptions *pThis)
 				break ;
 			case OPTIONS_DRAWDIST:
 			{
-				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
+				/* ONE slider: far-clip multiplier 1x..max (4x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
 				 * per press. The engine's fog is normalized to the far plane, so pushing the plane out makes the
 				 * fog RECEDE and THIN on its own (the gradient just stretches over more distance). */
 				int step = options_step(delta);
@@ -1898,11 +1886,7 @@ void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
 		else
 			x = KEYS_X + 68 + (i*20) ;
 
-		/* ★ P5 (options.c, S10): the tint is DL STATE, not a draw argument. This is the one
-		 * `gDPSetEnvColor` in the game that lives outside onscrn.c, so it had no paired
-		 * `on16_env()` and the native arm drew every level-key icon untinted (white) — the
-		 * locked ones included. Publish the state UNGATED (that is what the native draw reads
-		 * back at its marker) and gate only the emit. */
+		/* locked or unlocked: the icon's tint */
 		if (*Array->Variable & (1<<Array->Bit))
 			COnScreen__Set16BitEnv(255, 255, 255, (int) (255*pThis->m_Alpha)) ;
 		else

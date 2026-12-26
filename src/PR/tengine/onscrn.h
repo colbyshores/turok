@@ -324,8 +324,7 @@ void COnScreen__PrepareSmallFont(Gfx **ppDLP) ;
 void COnScreen__PrepareNintendoFont(Gfx **ppDLP) ;
 
 void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity) ;
-/* P5: publish the live ENV for a `gDPSetEnvColor` that is emitted OUTSIDE this file, so the native
- * S10 arm's precombine texels carry the same tint the GBI does (see the note above on16_env()). */
+/* the tint of the next 16-bit block, for callers outside onscrn.c */
 void COnScreen__Set16BitEnv(int r, int g, int b, int a) ;
 void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, INT16 Y) ;
 void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale) ;

@@ -593,10 +593,9 @@ void CCamera__WarpOut(CCamera *pThis)
 *
 *****************************************************************************/
 
-/* SIMGATE: m_qViewAlign as CCamera__Update computes it in the follow (Turok's eyes) mode, for a given
- * pose: the same operations, in the same order, on the same inputs (the engine's RotY, head offsets and
- * ground quaternion) plus the current tremor. Used to give a logic tick drawn with an interpolation alpha
- * the alignment of its logic pose (tengine.c). */
+/* m_qViewAlign as CCamera__Update computes it from the player's eyes, for a given pose: the same operations
+ * in the same order, plus the current tremor. A logic tick drawn with a blended pose takes it for the
+ * player's AI. */
 void CCamera__ViewAlignForPose(CCamera *pThis, CQuatern *pqAlign,
 										 FLOAT RotY, FLOAT RotYOffset, FLOAT RotXOffset, FLOAT RotZOffset, CQuatern *pqGround)
 {
@@ -617,16 +616,9 @@ void CCamera__ViewAlignForPose(CCamera *pThis, CQuatern *pqAlign,
 
 void CCamera__Update(CCamera *pThis)
 {
-	/* PORT: on the LEGAL/TITLE screens no level is loaded and m_pPlayer is NULL; the gameplay
-	 * camera path (CCamera__Code_TUROK_EYE / the follow camera) derefs it, which the N64 tolerates
-	 * (no MMU) but a protected host faults. Skip the camera update in that case.
-	 * ★ BUT the CINEMATIC/INTRO path (legal logo, Acclaim/Iggy/bow intros, zoom-to-logo, the
-	 * title-screen logo camera, attract playback, death/key cinematics) does NOT need the player:
-	 * it reads pThis->m_View set up by its own setup/code functions, and the intro sequences DRIVE
-	 * their own stage timing from that code (introcam.c CCamera__Code_INTRO_ZOOM_TO_LOGO ends by
-	 * setting MODE_TITLE). Skipping it froze the front-end at the final zoom, so MODE_TITLE was
-	 * never reached. Only the player-dependent bits inside the cinematics are guarded
-	 * (CCamera__KeepBelowCeiling). */
+	/* The legal and the title screen have no player, and the camera that follows him would read through NULL.
+	 * A cinematic does not need him, and the intro's own code moves the game on to MODE_TITLE, so it always
+	 * runs. */
 	if ((!CEngineApp__GetPlayer(GetApp())) && (!pThis->m_CinemaMode)) return;
 	CMtxF						mfLookAt,
 								mfHead, mfEye, mfGround, mfPos,
@@ -835,10 +827,8 @@ void CCamera__Update(CCamera *pThis)
 	// Keep pixels square
 	aspect = (SCREEN_WD*pThis->m_XScale)/(SCREEN_HT*pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ;
 
-	/* WIDESCREEN (Hor+): project the 3D world at the real OUTPUT aspect (g_turok_aspect, published each frame by
-	 * gfx_pc = PC window / 3DS 400x240) instead of the fixed N64 4:3, so the horizontal FOV widens with no stretch.
-	 * Keep the XScale/YScale (water wobble) + LetterBoxScale factors. The cull frustum below reuses `aspect`, so it
-	 * widens to match. g_cfg_widescreen 0 = stock 4:3. */
+	/* Widescreen: the picture's own aspect in place of 4:3, so more of the world shows at the sides and
+	 * nothing is stretched. The cull frustum below uses the same number. */
 	if (g_cfg_widescreen && g_turok_aspect > 0.1f)
 		aspect = g_turok_aspect * pThis->m_XScale / (pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ;
 
@@ -1024,11 +1014,8 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 	else
 	{
 #ifdef PLATFORM_3DS
-		/* PORT (Bug B): the warp zoom is UNIFORM (m_WarpXScale==m_WarpYScale; FINAL 4.0/4.0, radii 4.0) and
-		 * the N64 realizes it via an OVERSIZED viewport. The PICA can't render through a viewport larger than
-		 * the panel — applyViewport clamps it asymmetrically and the 270° rotation turns that into a HORIZONTAL
-		 * stretch. So keep the 3DS viewport/scissor NORMAL (PixelScale=1) and publish the zoom to the Citro3D
-		 * backend, which applies it in CLIP SPACE (buildTransform) = a uniform, upright zoom. 1.0 when idle. */
+		/* The N64 zooms into a warp with a viewport larger than the screen, which the 3DS's GPU cannot have. So
+		 * the viewport stays as it is and the renderer zooms in clip space; 1 = no zoom. */
 		pThis->m_PixelXScale = 1.0f ;
 		pThis->m_PixelYScale = 1.0f ;
 		g_turok_warp_zoom = pThis->m_WarpXScale ;
@@ -1061,19 +1048,9 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 
   	pFData = CEngineApp__GetFrameData(GetApp());
 
-	/* ★ NOT gated by TUROK_GBI_DL (P5), and this is the one file where the reflex to gate a
-	 * "pure emit" is WRONG: the projection / viewport / scissor are FRAME-LEVEL state that
-	 * every still-unconverted Fast3D draw in the frame consumes (tengine.c's 74 sites are the
-	 * last file in the series). Measured, not assumed — gating these three at
-	 * `TUROK_NATIVE=all` moved the whole frame (mae 44.5, bad_pct 88.6%, i.e. a wholesale
-	 * viewport/projection shift), so they leave WITH the interpreter, not before it. Only the
-	 * fourth emit below (gSPPerspNormalize) is truly unconsumed. */
-	/* The projection, and the same game-computed projection (view*persp*flipX) mirrored into the native HAL so a
-	 * native world draw has the game's MP (findings/game-fed-transform-seam): one decode feeds both. */
+	/* one projection for the N64 matrix and the renderer */
 	tgfx_feed_n64mtx(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, &pFData->m_mProjection);
 
-	/* NOT gated: `CameraVp[even_odd]`.vp.vscale is the viewport SOURCE for the native mirror
-	 * below (`turok_gfx_viewport_rect`), so the assignment stays on both arms. */
 	CameraVp[even_odd].vp.vscale[0] = ScaleX ;
 	CameraVp[even_odd].vp.vscale[1] = ScaleY ;
 
@@ -1088,12 +1065,6 @@ void CCamera__DisplayListSetup(CCamera *pThis, Gfx **ppDLP)
 		tgfx_set_scissor(scr[0], scr[1], scr[2], scr[3]);
 	}
 
-  	/* ★ NOT gated by TUROK_GBI_DL (P5): this emit is state AUTHORITY, not a redundant copy.
-	 * The native-draw marker in gfx_pc.cpp reads the interpreter's LIVE lookat
-	 * (`rsp.current_lookat_coeffs`, forced through `calculate_normal_dir` at the marker) and
-	 * hands it to the native vertex stage for MATERIAL_REFLECT_MAP TEXGEN. Gate it and every
-	 * TEXGEN-mapped section after the camera setup keeps a stale (or absent) axis on the native
-	 * arm. Same class as `mantis.c`'s single gSPSetLights1. */
   	// should be off for specular highlights
 	turok_native_walk_lookat_pair(&pFData->m_LookAt);
 }

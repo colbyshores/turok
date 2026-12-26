@@ -768,7 +768,7 @@ INT32 CPause__Update(CPause *pThis)
 					 * thread — the documented quit-crash). Caught next frame in gfx_3ds_handle_events. */
 					g_turok_quit_requested = 1;
 #else
-					/* PC: quit to desktop (matches the SDL window-close path). */
+					/* PC: quit to the desktop, as closing the window does */
 					{ extern void exit(int); exit(0); }
 #endif
 					break ;
@@ -791,16 +791,7 @@ void CPause__InitPolygon(Gfx **ppDLP)
 	static Mtx	mPause ;
 	CMtxF	 		mfPause ;
 
-	/* ★ DECISIONS, kept in both arms: CPause__DrawBar's native material copies this combine id, and
-	 * the direct gDPSetRenderMode above sets the XLU_SURF render mode the material names literally
-	 * (it never goes through CGeometry__SetRenderMode, so `current_render_mode` is NOT the bar's
-	 * mode — a native bar material must name XLU_SURF literally). */
 	CGeometry__SetCombineMode(ppDLP, G_CC_SHADE__G_CC_SHADE) ;
-	/* ★ STATE HALF: e718ccc removed the bar's direct gDPSetRenderMode(XLU_SURF) and its
-	 * ClearGeometryMode(LIGHTING|CULL_BACK|TEXTURE_GEN|FOG)+Set(SHADE|SMOOTH) with the =1
-	 * branches. The material still names XLU_SURF literally; the bar's explicit draw state
-	 * is built from these same ops, and the walk calls keep the inherited funnel mirrors
-	 * exact (S7 pattern, 36b1d65). */
 	turok_native_walk_render_mode((uint32_t) (G_RM_XLU_SURF | G_RM_XLU_SURF2));
 	turok_native_walk_geometry_mode((uint32_t) (G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN | G_FOG), 0u);
 	turok_native_walk_geometry_mode(0u, (uint32_t) (G_SHADE | G_SHADING_SMOOTH));
@@ -810,40 +801,12 @@ void CPause__InitPolygon(Gfx **ppDLP)
 	CMtxF__PostMultTranslate(mfPause, 0, SCREEN_HT, 0);
 
 	CMtxF__ToMtx(mfPause, mPause);
-	/* ★ NOT GATED (both arms, `TUROK_GBI_DL=0` too): the two matrix loads are the bar's MVP
-	 * AUTHORITY, not an emit — any future native bar replays under the interpreter's LIVE MP, so
-	 * gating these would put every bar under whatever projection the world left behind. Same
-	 * hazard as map.c's PROJECTION load and particle.c's orientation matrix
-	 * (findings/p5-the-gbi-delete-is-a-compile-time-gate-and-one-file-proves-the-method.md §7/§6). */
 	turok_native_walk_matrix_n64(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_pause);
 	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mPause);
 
 	polyvertex = 0 ;
 }
 
-/* ★★ P5 (iter 312, superseding the iter-292 note that stood here) — THE BLOCKER WAS THE GOLDEN
- * SCENE, NOT THE TRANSPORT. `CPause__DrawBar` emits 3 columns x 6 `gSP2Triangles` of `G_CC_SHADE`
- * under the pause ortho and stays on the GBI path in BOTH arms, so gating its emit under
- * `TUROK_GBI_DL` would delete visible pixels if the bar owns any — the one mistake the P5 series
- * exists to prevent (findings/p5-the-gbi-delete-is-a-compile-time-gate-and-one-file-proves-the-
- * method.md §8).
- *
- * MEASURED THIS TURN, and it retracts the iter-292 INFERENCE (not its observation): the `pause`
- * golden scene captured frame 90 with `TUROK_FAKEINPUT=9`, and that frame is BYTE-IDENTICAL
- * (mae 0.0000, 0 differing pixels) to the same frame with NO fake input at all — i.e. the pause
- * overlay was not up yet, so the scene has been a plain world frame wearing a pause label. Both
- * arms therefore agreed about a frame with no bar in it, which is why a staged-then-deleted bar
- * "changed nothing": nothing could have changed. Capture frame 200 instead and the menu IS there
- * (mae 15.83 / 42.2 % of pixels differ from the no-input frame), and on THAT frame the bar owns
- * real pixels: forcing its vertex alpha from 0 to 255 (`TUROK_BARALPHA`) moves mae 0.81 /
- * bad_pct 2.33 %.
- *
- * ⇒ the iter-292 stage (TGFX_PRIM_TRIS, pixel-space verts, replay under the interpreter's live MP)
- * was never falsified; the question "does the marker replay" is still OPEN and now measurable on a
- * scene that contains the draw. Do that before gating: `TUROK_BARALPHA=255` is the "does this draw own
- * pixels" lever, and the scene table's `pause` row is now frame 200 / max 300 (tools/golden_capture.sh).
- * (vault: 30-architecture/patterns/a-byte-identical-pair-falsifies-nothing-unless-the-arms-render-
- * differently.md + docs/gbi-free/findings/the-golden-map-scene-does-not-contain-the-map.md) */
 
 void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 {
@@ -1040,15 +1003,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	vtxs[polyvertex].v.cn[3] = 0 ;
 	polyvertex++ ; 
 
-	/* ★ P5 (iter 313) — the bar's native transport: stage the SAME 18 triangles through
-	 * TGFX_PRIM_TRIS (the S8/S9 particle transport) and replay them at a NOOP marker emitted in
-	 * the gSPVertex slot. Positions ride the pause MODEL matrix (mPause, loaded ungated by
-	 * CPause__InitPolygon) and are replayed under the interpreter's LIVE MP — which at this point
-	 * in the DL IS the pause ortho — so no new HAL primitive is needed. The material NAMES its
-	 * state literally (`TGFX_CC_SHADE`: rgb+a from the per-vertex cn; `TGFX_RM_XLU_SURF`: the exact
-	 * mode CPause__InitPolygon sets with a DIRECT gDPSetRenderMode, which never goes through
-	 * CGeometry__SetRenderMode, so `current_render_mode` is stale here and must not be copied).
-	 * The gate is S10 (2-D / menus). */
+	/* 18 triangles, coloured by their vertices, blended; pixel positions under the menu's own projection */
 	{
 		static const unsigned char barTris[18][3] =
 		{
@@ -1092,24 +1047,13 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 			pmat.tex_q_s     = 0.0f ;
 			pmat.tex_q_t     = 0.0f ;
 
-			/* T5: the bar OWNS its draw state. The frame base supplies only the mirrored
-			 * fields (fog colour/mul/offset, aspect triple, depth source); everything else
-			 * comes from CPause__InitPolygon's own state ops (:1641-1644), decoded here. */
 			TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-			/* df/du/dc/zm: the render mode InitPolygon emitted at :1642 — a RAW walk feed of
-			 * G_RM_XLU_SURF|G_RM_XLU_SURF2. Nothing between it and this stage emits a render
-			 * mode (DrawBar's body is vertex math + env probes) and both call sites pair
-			 * InitPolygon/DrawBar adjacently (:2101-2102, :2168-2169), so that word is live
-			 * here. XLU_SURF: no fog blend, no Z compare, no Z update, ZMODE_OPA. */
 			tgfx_drawstate_apply_rendermode(&ds, (uint32_t) (G_RM_XLU_SURF | G_RM_XLU_SURF2));
-			/* cy2: InitPolygon's own cycle feed (:1641) is G_CYC_1CYCLE (raw index 0) -> 0. */
 			ds.cy2 = 0;
 			/* dt: gfx_compute_depth_state at cycle 0 (gate passes) with the live G_ZBUFFER bit
 			 * and the frame's depth source — the bar emits neither. */
 			ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
-			/* gf: InitPolygon CLEARS G_FOG (:1643) and re-sets only SHADE|SHADING_SMOOTH
-			 * (:1644), so the bar never fogs — gf=0, NOT the frame base's fog-gate value. */
 			ds.gf = 0;
 			tgfx_native_stage_dyn_state(dv, 54, &pmat, TGFX_PRIM_TRIS, &ds) ;
 		}
@@ -1245,8 +1189,7 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 
 			// draw heading
 			COnScreen__Init16BitDraw(ppDLP, (int)(255 * pThis->m_Alpha)) ;
-			// ★ m_Width is a BIG-ENDIAN C16BitGraphic header field — read RAW here it byte-swaps to garbage on
-			// the LE host, so the heading centred way off the box (PC + 3DS). Swap it like onscrn.c's own reads.
+			// the header fields of an overlay picture are big-endian
 			COnScreen__Draw16BitGraphic(ppDLP,
 												(C16BitGraphic *)PauseOverlay,
 												320/2 - (ONSCRN_SW16(((C16BitGraphic *)PauseOverlay)->m_Width)/2), PAUSE_Y+8) ;

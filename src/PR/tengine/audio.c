@@ -18,13 +18,9 @@ _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit
 #include "turok_audiodiag.h"
 #include "turok_env.h"
 
-/* PORT: the N64 serialised these audio-event-queue critical sections by raising to PRIORITY_AUDIOLOCK
- * (osSetThreadPri), a NO-OP in the cooperative port. Each PRIORITY_AUDIOLOCK acquire / ospri restore now
- * also takes/releases the recursive synthLock (port/src/audio.c) — the real serialiser vs the dedicated
- * audio thread. Without it the per-frame SFX updates race the synth and splice the libaudio event list into
- * a CYCLE -> the audio thread spins in the list walk holding the lock -> the game thread blocks forever on
- * audioSynthLock (the watchdog "main thread STUCK ... audioSynthLock"). c6e12dc fixed 3 of ~12 sections; this
- * covers the rest. Balanced because every AUDIOLOCK acquire is matched by an ospri restore on every path. */
+/* The N64 guarded the sound queues by raising the thread's priority; here the synth runs on a thread of its
+ * own, so each such section holds the synth lock (audioSynthLock). Without it the event list can be linked
+ * into a circle, and the audio thread walks it for ever with the lock held. */
 
 #define ms *(((s32) ((f32) OUTPUT_RATE/1000))&~0x7)
 #define SECTION_COUNT			4
@@ -105,10 +101,7 @@ t_WaitQue *RemoveQueueEntry(t_WaitQue *Entry);
 //****************///////////////****************///////////////****************/////////////
 //****************///////////////****************///////////////****************/////////////
 //****************///////////////****************///////////////****************/////////////
-/* S3 ready-gate: the audio thread (port/src/audio.c) is started right after boot(), but
- * initAudio (which builds the synth + players + banks) runs later, in the first game frame.
- * The thread pushes silence until this flag flips at the end of initAudio, so it never drives
- * turokAudioManagerFrame against a half-initialised audio manager. */
+/* Set at the end of initAudio. The audio thread starts earlier and plays silence until then. */
 int turok_audio_ready = 0;
 void initAudio(void)
 {
@@ -128,10 +121,8 @@ void initAudio(void)
    alHeapInit(&hp, (u8*)audioHeap, AUDIO_HEAP_SIZE);
 
 	// Load the SEQ sound ctl file from ROM
-   /* PORT (M4-S2 + retail audio): load + endian-swap+relocate the SEQ (music) bank via turokBnkfNew.
-    * dev tree = the placeholder testbank.ctl/.tbl; with a retail ROM (TUROK_ROM / Path B) load the REAL
-    * music bank from the ROM: seqctl @ 0x626dd0 (24 instruments, 44100Hz), seqtbl @ 0x628350 (~256KB),
-    * US v1.2. Falls back to the dev testbank if the ROM/offset doesn't validate (header != "B1"). */
+   /* The music bank of the retail cart (US v1.2): 24 instruments. Without a ROM, the source tree's
+    * placeholder. */
    {
       extern u8 *turokAudioLoadBank(const char *path, u32 *outLen);
       extern u8 *turokAudioLoadBankFromROM(const char *rompath, long offset, u32 size, int expectBank);
@@ -198,11 +189,6 @@ void initAudio(void)
 		InsertQueueEntryBefore(AvailQueue.Next,&AW.SFXWaitQue[i]);
 	}
 
-	/* PORT (M4-S2): the early-return that deferred the audio manager + players is REMOVED — the real
-	 * libaudio (turoksnd/abi) is linked and the SEQ + SFX banks are loaded from disk (above / below)
-	 * and endian-swapped via turokBnkfNew, so initAudio now runs fully: amCreateAudioMgr + alCSPNew +
-	 * the SFX player + SortSounds all build real state. The synth is driven on the dedicated audio
-	 * thread (port/src/audio.c). */
 
 	amCreateAudioMgr(&c, PRIORITY_AUDIO, &amc);
 
@@ -224,12 +210,8 @@ void initAudio(void)
 
 
  	//load SFX sound info
-	/* PORT (M4-S2 + retail audio): load + endian-swap+relocate the SFX bank via turokBnkfNew. The dev
-	 * tree's sfx.ctl/.tbl are PLACEHOLDER (sports-announcer scratch samples — none of those phrases are
-	 * in the shipped game). When a retail ROM is supplied (TUROK_ROM / Path B) load the REAL Turok SFX
-	 * bank straight from the ROM: sfxctl @ 0x667230 (228 sounds, 44100Hz), sfxtbl @ 0x672500 (~1.1MB),
-	 * US v1.2. The cart sound-elements come from the same ROM (Path B), so their m_nSampleNum indices
-	 * match this bank. Falls back to the dev bank if the ROM/offset doesn't validate (header != "B1"). */
+	/* The sound effects of the retail cart (US v1.2): 228 sounds, numbered as the cart's sound elements want
+	 * them. Without a ROM, the source tree's placeholder. */
 	{
 		extern u8 *turokAudioLoadBank(const char *path, u32 *outLen);
 		extern u8 *turokAudioLoadBankFromROM(const char *rompath, long offset, u32 size, int expectBank);
@@ -1572,8 +1554,7 @@ void DoSeqFades()
 
 
 
-/* SEQ-PRELOAD (perf item 12). Private per-level copies of the decompressed tune blocks (<= SEQUENCE_BUFFER_SIZE
- * each). See CScene__PreloadMusic (scene.c). */
+/* The level's tunes, unpacked at its start: see CScene__PreloadMusic (scene.c). */
 extern void *malloc(size_t); extern void free(void *);
 static struct { u8 *data; int size; } SeqPre[256];
 static int SeqPreLevel = -1;
@@ -1624,18 +1605,7 @@ BOOL LoadSeq(int nTune)
 {
 	static CCacheEntry *pceSequence;
 
-	/* S6 (music) — WORKING, default ON. The leaked source stubs music loading OFF (the unconditional
-	 * return FALSE below makes RequestBinaryBlock dead code). We re-enable it: the sequence loads as a
-	 * cart binary block (RNC-decompressed, keyed by MusicID), and SeqReceived swaps its big-endian
-	 * ALCMidiHdr (turokCSeqHeaderSwap) before alCSeqNew parses it — without that swap the track offsets
-	 * are wild pointers and alCSeqNew SIGSEGVs. Validated rc=0 + continuous music on warps
-	 * 0/3000/6000/8000 (MusicID 0/14/5/8). TUROK_MUSIC=0 disables. */
 #ifdef PLATFORM_3DS
-	/* 3DS: music plays when audio is on (audio_3ds) AND music is enabled (g_cfg_music) — both default ON.
-	 * USER-CONFIRMED working on real 3DS hardware (2026-07-06). An older note here claimed the CSP player
-	 * (__CSPHandleMIDIMsg, csplayer.c) read a wild track pointer that data-aborts on real ARM11 — that was
-	 * stale (fixed by the ARM-alignment sweep / the ALCMidiHdr header swap). Disable with turok.cfg
-	 * `music 0` (or `audio_3ds 0` for all audio) if a specific unit ever regresses. */
 	if (!g_cfg_audio_3ds || !g_cfg_music) return FALSE;
 #else
 	{ const char *e = turokEnv(TENV_MUSIC); if (e && !atoi(e)) return FALSE; }
@@ -1670,10 +1640,7 @@ void SeqReceived(void *pThis, CCacheEntry **ppceTarget)
 
 	memcpy(SeqBuffer, pbTune, size);
 
-	/* M4-S6: the sequence (ALCMidiHdr) is big-endian — swap its 68-byte header (17 DWORDs) here, once
-	 * per load, BEFORE alCSeqNew parses it (else the track offsets become wild pointers -> SIGSEGV). The
-	 * MIDI event stream after the header is byte-oriented, stays raw. Done in SeqReceived (not SetupSeq)
-	 * so it's tied to exactly one event — the memcpy — and alCSeqNew/alCSeqNewMarker stay stock. */
+	/* the header is big-endian; the events after it are bytes */
 	{ extern void turokCSeqHeaderSwap(u8 *ptr); turokCSeqHeaderSwap((u8 *)SeqBuffer); }
 
 	SeqStateAction |= SEQ_LOAD_DONE;
@@ -1807,11 +1774,6 @@ void InsertQueueEntryBefore(t_WaitQue *Queue, t_WaitQue *Entry)
 //
 void SetAudioVolume(float Music, float Sfx)
 {
-	/* ★ AUDIO-THREAD RACE FIX: the synth runs on its own thread (port/audio.c) holding synthLock during
-	 * alAudioFrame; this (game thread) mutates the SAME libaudio event queue via alCSPSetVol -> alEvtqPostEvent
-	 * EVERY FRAME. Unsynchronised, the two corrupt the event linked-list into a cycle -> alEvtqPostEvent spins
-	 * forever = the "music keeps playing but the game freezes, no crash dump" hang. Take the (recursive)
-	 * synthLock around every game-thread libaudio call. */
 	audioSynthLock();
 	__GlobalSEQvolume = (INT16)(Music * MAX_SEQ_VOL);
 	alCSPSetVol(seqp, __GlobalSEQvolume);

@@ -13,16 +13,15 @@
 #include "dlists.h"
 #include "tmove.h"
 
-#include "turok_gfx.h"      /* GBI-free HAL (S1: native section meshes) */
+#include "turok_gfx.h"
 #include "turok_german.h"
 #include "turok_fx.h"       /* fx_sunlight: the render copy of a PRELIT section */
 extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern int   atoi(const char *);
 extern void  free(void *);
-/* S2: TGfxCombine/TGfxRender are declared 1:1 (same order) with geometry.h's numeric
- * combine/render mode ids so turok_material_from_section() can copy the game's chosen
- * current_combine_mode/current_render_mode straight in. Fail the build if they drift. */
+/* TGfxCombine and TGfxRender have the values of geometry.h's mode numbers, so a material takes
+ * current_combine_mode and current_render_mode as they are. */
 _Static_assert((int) TGFX_CC_BLACK_PRIMALPHA_PASS2 == G_CC_ROB_BLACK_PRIMALPHA__G_CC_PASS2,
                "TGFX_CC enum drift vs geometry.h combine modes");
 _Static_assert((int) TGFX_CC_MODULATERGBA == G_CC_MODULATERGBA__G_CC_MODULATERGBA,
@@ -45,41 +44,15 @@ BOOL			draw_intersect_geometry = TRUE ;
 
 DWORD			fx_mode = FXMODE_NONE;
 
-/* GBI-free S2 — the ALPHA-COMPARE half of the coverage state, tracked as the DL state it IS.
- * `MATERIAL_MASK` is a SECTION FLAG; the discard Fast3D performs comes from
- * `gDPSetAlphaCompare(G_AC_THRESHOLD)`, an OTHERMODE word the DL emits at exactly ONE site
- * (DrawSection, the `fx_mode == FXMODE_NONE` masked branch) and RESETS to G_AC_NONE at the end
- * of such a section. Under an `fx_mode` (a dissolve / glare / to-color object effect) that branch
- * is never taken, so no threshold is emitted and the reference does NOT discard — a fragment
- * whose combined alpha is under 8/256 still rasterises (and, under Z_UPD, still writes depth and
- * still occludes the layers behind it). Deriving `TGFX_MF_ALPHA_MASK` from the section flag
- * instead of from the emitted word made the native arm discard those fragments, which is the
- * `fxtotrans` residual (findings/p2-to-transparent-fails-on-the-alpha-compare-not-the-blend.md).
- * This mirrors the two emission sites below; it is write-once-per-emit and read by
- * turokMaterialFromSection, so the N64 path is untouched (the whole tracker is port-gated). */
+/* Discard nearly transparent texels (alpha under 8/256): on for a MATERIAL_MASK section, but never under an
+ * object effect. Not the section flag itself: an effect's fading surface would lose those texels. Part of
+ * what a retained section was built from. */
 static int		s_dl_ac_thresh = 0;
 float			fx_color[5] = { 255, 255, 255, 255, 255 };
 
-/* ============================================================================
- * GBI-free S2 — the section's ACTUAL prim/env colour, captured AT THE EMIT SITES.
- *
- * DrawSection OVERRIDES the section's cart colours on the fx_mode path (melting / freeze /
- * regenerate-appearance / glare / portal — set per object by CGameObjectInstance__PreDraw,
- * romstruc.c:8969..9245):
- *   - every fx branch emits `gDPSetEnvColor(fx_color[0..3])` — ENV *is* the "to colour" the
- *     G_CC_FXMODE_* combiners mix toward (geometry.h:48-80);
- *   - FXMODE_TOCOLORANDTRANSPARENT additionally replaces the PRIM alpha with fx_color[4];
- *   - the pseudocolor branch takes its ENV alpha from fx_color[3] when fx_mode != NONE.
- * turokMaterialFromSection() used to read the cart's m_Color/m_BlackColor unconditionally, so a
- * natively staged fx draw (an enemy melting / freezing / regenerating / glaring) was mixed toward
- * the section's DEFAULT env colour instead of the effect's — i.e. the effect was lost on the
- * native path while Fast3D drew it correctly.
- *
- * Capturing at the emit sites (one writer, no re-derivation of the branch tree) is what keeps the
- * native material from drifting from the GBI path: whatever the display list is told, the material
- * gets. TUROK_SEC_RESET() re-seeds the defaults per section, so a branch that emits nothing
- * inherits exactly what the old code assumed (N64-faithful for the plain section colours).
- * ==========================================================================*/
+/* The two colours of the section in flight: the cart's, replaced by the object effect where there is one
+ * (melt, freeze, glare, regeneration, portal: CGameObjectInstance__PreDraw sets fx_mode and fx_color).
+ * Recorded where the decision is made, so the material cannot say anything else. */
 static BYTE s_turokSecPrim[4] = { 255, 255, 255, 255 };
 static BYTE s_turokSecEnv[4]  = {   0,   0,   0, 255 };
 #define TUROK_SEC_RESET(ps)	(														\
@@ -129,7 +102,8 @@ void CGeometry__ResetEffect(void)
 	fx_color[0] = fx_color[1] = fx_color[2] = fx_color[3] = fx_color[4] = 255;
 }
 
-/* The render mode word of the last CGeometry__SetRenderMode: a staged draw takes its depth and blend state from it. */
+/* The render mode word of the last CGeometry__SetRenderMode: a staged draw takes its depth and blend state
+ * from it. */
 static uint32_t s_native_staged_rm;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -211,22 +185,8 @@ void CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 
 
 /////////////////////////////////////////////////////////////////////////////
-//
-// Build a backend-agnostic TGfxMaterial from a section.
-//
-// This does NOT re-derive the combine/render choice. CGeometry__SetCombineMode /
-// SetRenderMode have ALREADY run inside DrawSection's decision tree and left the chosen
-// numeric mode in the file-scope current_combine_mode / current_render_mode; because
-// TGfxCombine/TGfxRender are declared 1:1 with geometry.h's mode ids (asserted at the top
-// of this file), the material key is a direct copy — ONE decision tree, no drift risk.
-//
-// pTexInfo is only valid when hasTexture (the section requested a texture set); its
-// m_pFormat supplies the mip/TRILERP LOD (MM16RGBA). The AA vs RA blender
-// word collapses: neither PICA200 nor our GL path does N64 coverage AA (spec §3).
-//
-// Combine-mode selector table. Built from the game's OWN G_CC_* macros using
-// the same token-paste trick gDPSetCombineMode uses (G_CCMUX_##tok / G_ACMUX_##tok), so the
-// 16 selectors per row can never drift from geometry.h/gbi.h. Indexed 1:1 with TGfxCombine.
+// The combiner selectors of every combine mode, built from the game's own G_CC_* macros by pasting their tokens
+// as gDPSetCombineLERP does. Indexed by TGfxCombine.
 #define TUROK_CC_ROW(p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15)	\
 	{	G_CCMUX_##p0, G_CCMUX_##p1, G_CCMUX_##p2,  G_CCMUX_##p3,	\
 		G_ACMUX_##p4, G_ACMUX_##p5, G_ACMUX_##p6,  G_ACMUX_##p7,	\
@@ -265,14 +225,13 @@ const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] =
 	[G_CC_16RGBA_4A__G_CC_PASS2]									= TUROK_CC(G_CC_16RGBA_4A, G_CC_PASS2),
 	[G_CC_SHADE__G_CC_SHADE]										= TUROK_CC(G_CC_SHADE, G_CC_SHADE),
 	[G_CC_ROB_PSEUDOCOLOR_PRIMALPHA__G_CC_ROB_PSEUDOCOLOR_PRIMALPHA]	= TUROK_CC(G_CC_ROB_PSEUDOCOLOR_PRIMALPHA, G_CC_ROB_PSEUDOCOLOR_PRIMALPHA),
-	/* id 30's switch case falls through to id 31, so the LAST emitted combine is QUACK_ENV — match Fast3D. */
+	/* the original sets this mode and falls through to the next one: QUACK_ENV is the second half */
 	[G_CC_ROB_QUACK_PRIM__G_CC_ROB_QUACK_PRIM]						= TUROK_CC(G_CC_ROB_QUACK_PRIM, G_CC_ROB_QUACK_ENV),
 	[G_CC_ROB_QUACK_ENV__G_CC_ROB_QUACK_ENV]						= TUROK_CC(G_CC_ROB_QUACK_ENV, G_CC_ROB_QUACK_ENV),
 	[G_CC_ROB_PSEUDOCOLOR_SHADEALPHA__G_CC_ROB_PSEUDOCOLOR_SHADEALPHA] = TUROK_CC(G_CC_ROB_PSEUDOCOLOR_SHADEALPHA, G_CC_ROB_PSEUDOCOLOR_SHADEALPHA),
 	[G_CC_MODULATERGB__G_CC_MODULATERGB]								= TUROK_CC(G_CC_MODULATERGB, G_CC_MODULATERGB),
 	[G_CC_ROB_BLACK_PRIMALPHA__G_CC_PASS2]							= TUROK_CC(G_CC_ROB_BLACK_PRIMALPHA, G_CC_PASS2),
-	/* S10: TEXEL0*SHADE for BOTH rows (G_CC_MODULATEIA, PR/gbi.h:483) — the single-texture
-	 * form of G_CC_16RGBA_4A after the HUD precombine folded the 4bpp I opacity into alpha. */
+	/* the HUD's one-texture form: texel times vertex colour, alpha too */
 	[G_CC_MODULATERGBA__G_CC_MODULATERGBA]							= TUROK_CC(G_CC_MODULATERGBA, G_CC_MODULATERGBA),
 };
 #undef TUROK_CC
@@ -301,18 +260,8 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	pOut->prim_lod = hasTexture ? (BYTE) pTexInfo->m_pFormat->m_Effect : 0;
 
 
-	/* GBI-free S2 — TEXCOORD NORMALIZATION (this was rendering every world surface as a
-	 * single flat texel colour). Fast3D does NOT feed the RSP's raw 10.5 texcoords to the
-	 * sampler; it normalizes them (gfx_pc.cpp:1493 + :1997-2033):
-	 *
-	 *     U = (s * rsp.texture_scaling_factor.s) >> 16      (integer texel-ish units)
-	 *     u = U / 32.0f / tex_width                          (normalized [0,1] per repeat)
-	 *
-	 * `m_MultU/m_MultV` ARE that `texture_scaling_factor` — they are exactly what
-	 * DrawSection passes to gSPTexture (textload.c:556/563), i.e. a 16.16 RSP scale. The HAL
-	 * backends multiply the RAW int16 s,t by `tex_scale`, so the multiplier must carry all
-	 * three factors: /65536 (16.16 -> float), /32 (the 10.5 fixed texcoord), /texture width.
-	 * Without this the sample UV is ~4e6 and the texture collapses to one texel. */
+	/* The cart's scale is the RSP's 16.16 factor for 10.5 texture coordinates; the renderer multiplies the
+	 * raw coordinate once, so the 1/65536, the 1/32 and the texture size go into one number. */
 	if (hasTexture && pTexInfo && pTexInfo->m_pFormat)
 	{
 		DWORD	multU = pGameSect->m_MultU,
@@ -320,7 +269,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 		float	texW = (float) (1 << pTexInfo->m_pFormat->m_WidthShift),
 				texH = (float) (1 << pTexInfo->m_pFormat->m_HeightShift);
 
-		/* DrawSection overrides the scale for reflection mapping (geometry.c:825-833); mirror it. */
+		/* a reflection map covers its texture once */
 		if (pGameSect->m_dwMatFlags & MATERIAL_REFLECT_MAP)
 		{
 			multU = (1 << (6 + pTexInfo->m_pFormat->m_WidthShift));
@@ -328,9 +277,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 		}
 		pOut->tex_scale_s = ((float) multU / 65536.0f) / 32.0f / texW;
 		pOut->tex_scale_t = ((float) multV / 65536.0f) / 32.0f / texH;
-		/* Fast3D truncates `s*factor` to an integer BEFORE the /32/width normalisation
-		 * (gfx_pc.cpp:1524); tex_scale alone is the float-only approximation. Keep the
-		 * quantizer so a backend can reproduce the reference exactly. */
+		/* the factor alone: the N64 truncates coordinate * factor to an integer before anything else */
 		pOut->tex_q_s = (float) multU / 65536.0f;
 		pOut->tex_q_t = (float) multV / 65536.0f;
 	}
@@ -360,12 +307,6 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	if (matFlags & MATERIAL_MIRROR_TEXTURE)
 		flags |= TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T;
 
-	/* alpha coverage: `TGFX_MF_ALPHA_MASK` is the `< 8/256 discard` Fast3D performs for
-	 * `gDPSetAlphaCompare(G_AC_THRESHOLD)` — the OTHERMODE word, NOT the section flag that
-	 * happens to emit it. `s_dl_ac_thresh` holds the word the DL has actually emitted (set at
-	 * the two emission sites in DrawSection), which is the same state the interpreter is in when
-	 * it replays this section. Under an `fx_mode` the masked branch never emits the threshold, so
-	 * the flag must not be set — see the note at its definition. */
 	if (s_dl_ac_thresh)
 		flags |= TGFX_MF_ALPHA_MASK;
 
@@ -388,11 +329,7 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 			flags |= TGFX_MF_LITBAKED;
 	}
 
-	/* ★ TEXTURE-LOD ENABLE, mirroring the reference's per-draw `rdp.tex_lod`. DrawSection sets
-	 * G_TL_LOD (mips) ONLY for MM16RGBA sections (geometry.c:1103) and G_TL_TILE (level 0) otherwise
-	 * (startup default dlists.c:47, restored at geometry.c:1522). The native GL backend otherwise
-	 * always samples the mip chain — that was the whole `map` residual (findings/
-	 * s1s2-map-residual-is-the-mip-path.md: matched no-mip both arms drops bad_pct 0.6781% -> 0.0000%). */
+	/* only a mip-mapped texture (MM16RGBA) samples its mip levels */
 	if (!(hasTexture && pTexInfo && pTexInfo->m_pFormat
 	      && pTexInfo->m_pFormat->m_Format == TEXTURE_FORMAT_MM16RGBA))
 		flags |= TGFX_MF_NO_MIP;
@@ -404,42 +341,23 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 
 /////////////////////////////////////////////////////////////////////////////
 /* ============================================================================
- * WORLD-RETAIN (docs/PERF_O3DS_60FPS_PLAN.md item 38).
+ * The retained world.
  *
- * A static instance's staged records equal last frame's except for the MP, the lights and the frame
- * draw state, which the stage call re-derives. So the first draw of an instance captures what its
- * sections staged (mesh handle + material) and the cart-cache entries it touched; a later draw whose
- * inputs are unchanged re-stages those records through the same tgfx_native_stage_state and skips
- * CGeometry__DrawPart, the cart requests, the texture loader and the material build. The retained
- * bytes are the slow path's own output, so there is no second implementation of the material logic.
+ * What a static instance stages is the same from frame to frame, except for matrix, lights and fog, which the stage
+ * call takes from the frame. So the first draw of an instance keeps what its sections staged (mesh and material) and
+ * which cart cache entries it touched; the next draws stage that again and skip CGeometry__DrawPart, the cart
+ * requests, the texture loader and the material. What is kept is the slow path's own output.
  *
- * INVALIDATION (every replay re-checks all of it; any failure falls through to the slow path, which
- * re-captures):
- *   - RetKey: instance geometry version/flags, object-index address, EA model/texture, app mode and
- *     pause (Inter and the lighting override), spirit time, cheat flags (quack render mode,
- *     disco lighting), draw_transparent/intersect_geometry. Anything a section's material reads.
- *   - fx_mode != NONE: never captured, never replayed.
- *   - display list headroom: DrawPart returns early below DISPLAY_LIST_RESERVE_FRONTEND; so does replay.
- *   - cart cache: each entry the slow path touched (object index, geometry, each texture set) must
- *     still be allocated, uncompressed, in the hash table and at the same ROM address (a discard,
- *     relocation or level change fails this). They are then aged in the slow path's order, which
- *     keeps the cache's LRU order identical.
- *   - resources: the mesh and texture handles must still carry the content hash they had
- *     (tgfx_mesh_hash/tgfx_tex_hash: a released or reused slot reads 0 or another hash), and
- *     tgfx_tex_alive must hold: it is false for an evicted image (item 35: the slow path would
- *     re-upload it, a replay cannot) and, on the 3DS, it is also the last-use stamp the slow path's
- *     own texture-cache hit makes.
- *   - never retained (vol == 1, remembered so the instance is not captured again): more than RET_SECTS
- *     sections; an animated texture (frame follows g_turok_tex_anim_frame, i.e. nFrame < 0, with
- *     nBitmaps/nPalettes > 1); a look-at (reflection) section. Not captured this time (vol == 2,
- *     retried): a section that staged nothing or was skipped, an unhashed mesh or texture, a missing
- *     cache entry. A static instance has exactly one node, so a morph (CGeometry__Morph rewrites a
- *     mesh in place) cannot reach it.
- *   - level change / reset: TakeFrom* zero m_tgfxRetain; the cart-cache and resource checks above
- *     fail for anything that was unloaded.
- * Engine trackers the slow path leaves behind are restored from the capture: render mode, combine
- * mode, geometry-mode bits DrawSection writes, section prim/env, and the texture loader's "current
- * texture" (dropped, so the next slow draw reloads and re-stamps).
+ * A replay checks, and falls back to the slow path (which captures again) when one of these fails:
+ *   - RetKey: everything a section's material reads: geometry version and flags, object index address, model and
+ *     texture, mode and pause, spirit time, cheats, draw_transparent_geometry, draw_intersect_geometry;
+ *   - no object effect (fx_mode);
+ *   - every cart cache entry is still allocated, unpacked, in the hash table and at the same ROM address. They are
+ *     then aged in the slow path's order, so the order of eviction, which is game state, does not change;
+ *   - mesh and texture still have their content hash, and the image is on the GPU (tgfx_tex_alive).
+ * Never kept (vol 1): more than RET_SECTS sections, an animated texture, a reflection map. Not kept this time
+ * (vol 2): a section that staged nothing, or a missing entry. A level change zeroes m_tgfxRetain.
+ * The state the slow path leaves behind (modes, colours, current texture) is put back from the capture.
  * ==========================================================================*/
 #define RET_SECTS	10
 #define RET_SLOTS	256
@@ -449,11 +367,7 @@ typedef struct {
 	DWORD		flags, cheat, addr, mode, pause, spirit, transparent, intersect;
 	int			model, texture;
 } RetKey;
-/* PERF (spec item 5): the retain key is ten 4-byte fields and turokRetKey writes EVERY one of
- * them, so the old memset was dead and the memcmp compared no padding bytes. The asserts are that
- * proof: with every member 4 bytes and the struct size equal to ten members, no padding byte can
- * exist, so a word compare is byte-identical to the memcmp it replaces (and -fno-strict-aliasing
- * is set on both builds, so reading the key as words is well-defined here). */
+/* The key is compared word by word: every member has four bytes, so there is no padding. */
 _Static_assert(sizeof(DWORD) == 4 && sizeof(int) == 4, "RetKey word compare assumes 4-byte fields");
 _Static_assert(sizeof(RetKey) == 10 * sizeof(DWORD), "RetKey must stay padding-free for the word compare");
 typedef struct {
@@ -479,7 +393,7 @@ typedef struct {
 
 static RetSlot	*s_ret_pool;
 static RetSect	*s_ret_sects;					/* RET_SECTS per slot of s_ret_pool */
-static uint32_t	s_ret_nocand_frame;				/* #23: frame at which a full scan found no free/idle slot (0 = unknown) */
+static uint32_t	s_ret_nocand_frame;				/* the frame, + 1, in which a scan found no free or idle slot; 0 = unknown */
 static uint32_t	s_ret_next;
 static RetSlot	*s_ret;							/* the slot being captured, else NULL */
 static uint32_t	s_ret_n0;						/* staged count at capture begin */
@@ -604,7 +518,7 @@ BOOL CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache
 	pThis->m_pceObjectIndex = s->ce[0];
 	pThis->m_Geometry.m_pceTextureSetsIndex = pceTextureSetsIndex;
 	pThis->m_Geometry.m_pceGeometry = s->ce[1];
-	tgfx_feed_n64mtx(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);	/* walk + HAL transform, one decode */
+	tgfx_feed_n64mtx(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);
 	turokRetStage(s);
 	return TRUE;
 }
@@ -646,10 +560,8 @@ void CGeometry__RetainBegin(CGameStaticInstance *pThis)
 	else
 	{	/* a free slot, else one idle for 2+ frames, else the next in turn */
 		uint32_t n;
-		/* #23 (skip-work): within ONE frame, once a scan has found every slot owned and not idle, no later capture of that frame can find a
-		 * candidate: a slot's idleness (last_frame + 2 < now) cannot change inside a frame, a chosen slot is stamped last_frame = now (never a
-		 * candidate again), and a slot only becomes free through the `vol:` release below, which clears the flag. So the 256-slot scan is skipped
-		 * and the same fallback slot (the next in turn) is taken, exactly as the scan would have. */
+		/* A scan that found nothing need not run again in this frame: no slot becomes idle within a frame,
+		 * and the one place that frees a slot clears the flag. */
 		if (s_ret_nocand_frame == now + 1u)
 		{
 			n = RET_SLOTS;
@@ -746,7 +658,7 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 	if (!pThis->ih.m_pEA || !turokRetCaptureEnd(s))
 	{
 		s->owner = NULL;
-		s_ret_nocand_frame = 0;			/* a slot just became free: the next capture must scan again (#23) */
+		s_ret_nocand_frame = 0;			/* a slot is free again */
 		return;
 	}
 	turokRetKey(pThis, &s->key);
@@ -756,27 +668,14 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 
 
 /* ============================================================================
- * SECTION-FAST (docs/PERF_O3DS_60FPS_PLAN.md item 41).
+ * The retained sections: the same for everything the retained world does not cover (actors, simple instances, the
+ * instances marked vol).
  *
- * WORLD-RETAIN covers static instances. Everything else that draws sections (actors, simple
- * instances, an instance WORLD-RETAIN marks volatile) re-ran CTextureLoader__RequestTextureSet /
- * GetTextureInfo / LoadTexture, the render/combine decision tree and turokMaterialFromSection for
- * every section every frame. This keeps, per section, what that produced: the staged (mesh, material)
- * pair, the resolved render-mode word, G_FOG, the cart entry of the texture set, and the trackers the
- * slow path leaves behind. A call whose inputs are unchanged re-applies them and stages through the same
- * tgfx_native_stage_state; the retained bytes are the slow path's own output (no second implementation).
- *
- * Inputs (the key): the cheat bits the render-mode / lighting code reads (QUACKMODE, DISCO), "mode is
- * MODE_GAME" and spirit time (the PRELIT lighting condition), Inter, draw_transparent /
- * draw_intersect_geometry, s_dl_ac_thresh on entry (the material publishes it), and, for a section whose
- * texture set has more than one bitmap or palette, the texture frame (the caller's nFrame, or the
- * animation clock when nFrame < 0). The section's own fields are fixed at decompress; the mesh handle
- * and the texture handle are re-validated by content hash (a released or reused slot reads another
- * hash) and tgfx_tex_alive (an evicted image: the slow path would re-upload it); the texture-set cart
- * entry must still be allocated, uncompressed, in the hash table and at the same ROM address, and is then
- * aged as the slow path's request/load would. fx_mode != NONE: never captured, never replayed.
- * A section the slow path skips after loading its texture (transparent pass, intersect) is retained too
- * (kind 2): it replays only the age reset and the colour / combine trackers.
+ * Kept per section: the staged mesh and material, the render mode, the fog bit, the texture set's cart entry and the
+ * state the slow path leaves behind. The key: the cheats and the modes the material reads, Inter, the two draw_*
+ * switches, s_dl_ac_thresh, and the texture frame of an animated set. Mesh, texture and cart entry are checked as in
+ * the retained world, and no section is kept or replayed under an object effect. A section skipped after its texture
+ * was loaded (transparent pass, intersect) is kept too (kind 2): it replays the age reset and the state.
  * ==========================================================================*/
 #define SEC_SLOTS	512
 #define SEC_CHEATS	(CHEATFLAG_QUACKMODE | CHEATFLAG_DISCO)
@@ -824,11 +723,8 @@ static void turokSectNote(CGameSection *g, int kind, uint32_t idx, int gf, const
 	}
 	else if (kind == 3)
 	{
-		/* item 1: a DEFERRED capture — the mesh and the mode mirrors, but no material and no texture,
-		 * because nothing was decoded. The texture-frame key is dropped (multi = 0): nothing
-		 * texture-dependent is retained, so an animated set does not force a re-capture per animation
-		 * frame. The slot replays the placeholder while the section stays out of view and misses to
-		 * the slow path on the frame it is back in view, where it is re-captured as kind 1. */
+		/* A section outside the view: mesh and state, but no material and no texture, because nothing was
+		 * decoded. It answers while the section stays out of view, whatever the texture frame (multi = 0). */
 		if (!tgfx_native_staged_get(idx, &n->mesh, &n->mat))
 			return;
 		n->tex = TGFX_NULL;
@@ -871,10 +767,7 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 			return -1;
 		if (s->kind == 3)
 		{
-			/* Deferred (item 1): re-test the cull with the hoisted test, before any mirror is touched,
-			 * like every other check here. Still out of view: replay the placeholder, which costs no
-			 * decode and no material build. Back in view: miss, so the slow path decodes, builds the
-			 * material and re-captures this slot as kind 1. */
+			/* still out of view? If not, the slow path decodes it and keeps it as kind 1 */
 			if (!tgfx_native_pretest_culled(s->mesh))
 				return -1;
 		}
@@ -885,25 +778,9 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 	{
 		CCacheEntry__ResetAge(s->ce);
 		g->m_TextureLoader.m_pceTextureSet = s->ce;
-		/* ★ A DEFERRED (kind 3) replay decodes nothing, so it must not drop the engine texture cache.
-		 * The drop (rp_current_textureset = NULL, g_turok_native_tex = TGFX_NULL) exists to stop a later
-		 * LoadTexture reusing a published handle that a replay may have made stale. A kind 3 replay
-		 * touches no texture and publishes nothing, so it cannot make the cache stale — and a culled
-		 * section replays every frame it stays off view (113–744 sections/frame at 8491), so the drop
-		 * fired hundreds of times per frame and forced the next VISIBLE section that shared a texture
-		 * set to re-decode what it had just decoded. That erased the deferral's own saving: LoadTexture
-		 * calls fell 46 % on host while the paired device frame time did not move.
-		 *
-		 * Skipping it is safe because the cache's own hit condition, not this drop, decides reuse:
-		 * textload.c compares rp_current_textureset against THIS loader's set plus the bitmap index,
-		 * both tile flags and the palette count, and then forces the decode unless tgfx_tex_alive()
-		 * still resolves the published handle. A stale-but-different set pointer misses; a freed handle
-		 * misses. Leaving the cache alone after a replay that decoded nothing therefore only preserves
-		 * what the last real decode published — which is closer to the pre-deferral baseline, where a
-		 * culled section ran LoadTexture and LEFT the cache set to its own texture rather than cleared.
-		 * ResetAge stays: a culled section referenced its texture set in the baseline too (through
-		 * RequestTextureSet), so pinning it is unchanged behaviour, and it keeps the slot's own
-		 * residency check above passing instead of falling back to the slow path every frame. */
+		/* The replay may have changed what the texture loader believes is current, so it forgets it. Not for
+		 * a section out of view (kind 3): that touches no texture, and forgetting would make the next visible
+		 * section decode a texture it already has, hundreds of times a frame. */
 		if (s->kind != 3)
 			CTextureLoader__InvalidateTextureCache();
 	}
@@ -1019,7 +896,6 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 
 static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
-	void					*pbDispList;
 	CGameSection		*pGameSect;
 	DWORD					geomMode;
 	unsigned int		tileU, tileV;
@@ -1028,7 +904,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 							multU, multV;
 	DWORD					newRenderMode;
 	int					retAnim;
-	int					defer;		/* item 1: culled here, so no decode and no material build */
+	int					defer;		/* out of view: no texture, no material */
 
 	newRenderMode = (DWORD) -1;
 	retAnim = (nFrame < 0);	/* the texture frame follows the animation clock (WORLD-RETAIN: volatile) */
@@ -1101,28 +977,9 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 		}
 
 
-		/* Identity-decode + RNC-inflate split (exp/game-split): which half of the
-		 * texture path owns the DrawSection bucket.
-		 *
-		 * ★ item 1 (docs/merge-evidence/p1-hoisted-cull.md): the section cull, hoisted to HERE, above
-		 * the decode. A section outside the view does not need its texture decoded or its material
-		 * built — it needs a record that says "culled" plus the side effects the stream contract
-		 * requires, all of which this body still performs around the skipped work.
-		 *
-		 * WHY THE VERDICT HERE IS THE VERDICT THE STAGE CALL WOULD HAVE REACHED.
-		 * tgfx_native_pretest_culled runs turok_native_mesh_culled with the cached MP and the frame draw
-		 * state; the stage call below runs the same function with the same MP and a copy of the same
-		 * frame state with only df/du/dc/zm/gf overwritten, none of which the test reads. Between the
-		 * two calls nothing writes the native matrix stack (this body issues no gSPMatrix — the
-		 * render/combine/geometry-mode tree below is colour and mode only) and nothing writes the frame
-		 * draw state, so the MP, the mesh handle (built at section decompress, geometry.c:3264) and the
-		 * four fields the test reads are identical at both points. TUROK_P1VERIFY runs both tests on
-		 * every deferred record and prints any frame where they disagree; the run is in the merge doc.
-		 *
-		 * NOT deferred: a WORLD-RETAIN capture in flight (turokRetainSect reads the material back out of
-		 * the record, so a deferred record would poison the retain slot), fx modes (SECTION-FAST is off
-		 * for them anyway), and anything the cull itself declines (no bounds, sectcull off, mesh not
-		 * selected) — those take the normal path unchanged. */
+		/* A section outside the view needs no texture and no material, only its record. The test is the one
+		 * the stage call makes below, with the same matrix, mesh and frame state, so the answers agree. Not
+		 * while a retained capture is in flight: that reads the material back out of the record. */
 		if (!s_ret && fx_mode == FXMODE_NONE
 			&& tgfx_native_pretest_culled((TGfxMesh) pGameSect->m_tgfxMesh))
 			defer = 1;
@@ -1440,13 +1297,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 
 	turok_native_walk_geometry_mode(0, geomMode);
 
-	// in decompressed section, block 1 is the display list
-	pbDispList = CIndexedSet__GetBlock(pisSection, 1);
-
-	/* Compute the HAL material for this section (current_combine_mode/current_render_mode were
-	 * set by the decision tree above) and stage the (mesh, material, state) record; the backend
-	 * replays it in display-list order. There is no section display list to fall back on: a
-	 * section the native path declines (a morph node, or no mesh) draws nothing. */
+	/* Stage the section: mesh, material, draw state. A section without a mesh draws nothing. */
 	{
 		TGfxMaterial	mat;
 
@@ -1462,12 +1313,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 		}
 		else
 		{
-			/* item 1: the culled record carries NO material. It is never drawn, and the only two
-			 * readers of a staged record's material are turokRetainSect (excluded: defer implies
-			 * !s_ret) and turokSectNote, which for kind 3 stores it as the placeholder the deferred
-			 * slot re-stages while the section stays out of view. The replay skips culled records;
-			 * its last-of-batch exception applies only the fog/depth/aspect state, which the stage
-			 * still fills from `ds`. */
+			/* never drawn; kept only as the placeholder a section out of view stages again */
 			memset(&mat, 0, sizeof mat);
 		}
 
@@ -1495,7 +1341,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 
 	if (pGameSect->m_dwMatFlags & MATERIAL_MASK)
 	{
-		s_dl_ac_thresh = 0;   /* the section's own DL resets the word; so does the native state */
+		s_dl_ac_thresh = 0;
 	}
 }
 
@@ -1533,11 +1379,8 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	if (i)
 	{
 		s = &s_sec_pool[i - 1];
-		/* A deferred slot (kind 3, item 1) may not answer a call made inside a WORLD-RETAIN capture:
-		 * turokRetainSect reads the material back out of the record it stages, and a deferred record
-		 * has none — it would either poison the retain slot (vol = 2, the instance loses retain for
-		 * good) or drop the section from it. Missing sends the call to the slow path, which does not
-		 * defer while a capture is in flight, so both slots get a real material. */
+		/* A slot kept out of view (kind 3) has no material, so it cannot serve a retained capture, which
+		 * reads the material back: the slow path makes a real one. */
 		if (s->owner == g && s->k0 == k0 && s->k1 == k1 && (!s->multi || s->frame == fe)
 			&& !(s->kind == 3 && s_ret))
 		{
@@ -1591,23 +1434,8 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 }
 
 /* ============================================================================
- * GBI-free S7 — the native blob shadow (docs/gbi-free/findings/s7-shadow-decal-seam.md).
- *
- * CGeometry__DrawShadow is the CHEAPEST seam in the table: everything it draws is a constant.
- *   - geometry: `shadow_vtxs`, a 2x2 quad written ONCE by CEngineApp__SetupShadowVtxs
- *     (tengine.c:752) — a stock 16-byte Vtx, i.e. exactly TGfxVtxN64's layout, host-order
- *     integers the game itself wrote (no ORDERBYTES involved);
- *   - texture: `shadow_texture`, a 16x16 I8 falloff (shadowt.h), imported by Fast3D as
- *     `dest[0..3] = intensity` (gfx_pc.cpp import_texture_i8:1090) so it decodes to RGBA32
- *     here the same way the S2 seam decodes cart textures;
- *   - material: combine `G_CC_ROB_BLACK_PRIMALPHA` + `G_RM_FOG_SHADE_A` with
- *     ZB_CLD_SURF2 (opaque blob) or ZB_XLU_DECAL2 (decal), i.e. fixed mode ids 34 / 23 / 24;
- *   - and one matrix, which the marker protocol already carries (the interpreter's LIVE MP at
- *     the marker, after the gSPMatrix LOAD right above it).
- * So S7 needs NO dynamic transport: it stages one STATIC mesh (built once, content-hashed) and
- * emits the same TGFX_NATIVE_TAG marker S2 uses. The state half of the display list is still
- * EMITTED (shadow_state_dl, dlists.c) so the interpreter/Fast3D state this draw leaves behind is
- * identical to the GBI path's; only the vertex+triangle leaf is replaced.
+ * The blob shadow: one quad (shadow_vtxs), one 16x16 intensity texture (shadowt.h) and two render modes, all
+ * constant; only the matrix and the alpha change.
  * ==========================================================================*/
 #define TUROK_SHADOW_MESH_HASH	0x736861646f773031ULL	/* "shadow01" */
 #define TUROK_SHADOW_TEX_HASH	0x736861646f773032ULL	/* "shadow02" */
@@ -1656,7 +1484,7 @@ static TGfxMesh turokNativeShadowMesh(void)
 	return s_mesh;
 }
 
-/* Stage one native shadow draw. Returns the 1-based replay index (0 = keep the GBI display list). */
+/* Stages one shadow; 0 = it could not. */
 static uint32_t turokNativeStageShadow(BOOL Decal, BYTE Alpha, const TGfxDrawState *st)
 {
 	TGfxMesh	mesh = turokNativeShadowMesh();
@@ -1670,23 +1498,12 @@ static uint32_t turokNativeStageShadow(BOOL Decal, BYTE Alpha, const TGfxDrawSta
 	mat.key.combine = (uint16_t) TGFX_CC_BLACK_PRIMALPHA_PASS2;
 	mat.key.render  = (uint16_t) (Decal ? TGFX_RM_FOG_SHADE_A_ZB_XLU_DECAL
 	                                    : TGFX_RM_FOG_SHADE_A_ZB_CLD_SURF);
-	/* The blob is a world-space decal: it takes the frame's fog (the DL sets G_FOG and its render
-	 * mode folds fog into the colour, gfx_pc.cpp:1858) and it CLAMPs on both axes
-	 * (gDPLoadTextureBlock's G_TX_CLAMP), which also keeps the half-texel sampling bias from
-	 * bleeding the opposite edge. ★ Fog is KEPT because it is what the interpreter does — and it is
-	 * why the blob is nearly invisible on BOTH paths where the fog factor is high: the shadow's rgb
-	 * is black, so mix(black, fogColour, f) lands on the fogged backdrop and the 0.59-alpha blend
-	 * then differs from the ground by <=8 LSB (measured, see findings/s7-shadow-decal-seam.md).
-	 * Dropping TGFX_MF_FOG makes the blob visually POP (max_delta 25 vs the no-shadow reference)
-	 * but then it no longer matches the interpreter at all (11.5k px differ): that is an ART
-	 * question about the fogged look, not a seam-parity one. */
+	/* Fogged like the ground it lies on. Clamped, or filtering would bring in the opposite edge. */
 	mat.key.flags   = TGFX_MF_FOG | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T;
 	mat.tex         = tex;
 	mat.prim[0] = mat.prim[1] = mat.prim[2] = 255;
 	mat.prim[3] = Alpha;
-	/* gsSPTexture(0x8000, 0x8000) == Fast3D's texture_scaling_factor 0.5; the quad's texcoords are
-	 * 10.5 fixed (0..32*32) over a 16x16 texture, so the same normalisation
-	 * turokMaterialFromSection() uses applies: factor/65536 / 32 / width. */
+	/* The original's texture scale is one half; the coordinates are 10.5 fixed point over 16 texels. */
 	mat.tex_scale_s = (0x8000 / 65536.0f) / 32.0f / 16.0f;
 	mat.tex_scale_t = mat.tex_scale_s;
 	mat.tex_q_s = mat.tex_q_t = (float) (0x8000 / 65536.0f);
@@ -1824,21 +1641,14 @@ BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD d
 #define BOUNDS_CHECK_THRESHOLD	24
 
 /* --------------------------------------------------------------------------
- * GBI-free S1: build a native HAL mesh (TGfxMesh) from the decoded polystream.
+ * Builds a section's mesh from the decoded polygon stream.
  *
- * The section's triangles are synthesized as gSPVertex + gSP1/2Triangle: each
- * facet's three 5-bit vertex fields index the RSP's 32-entry VERTEX CACHE, and
- * the cache is loaded in half-reloads (gSPVertex places each new chunk at slot
- * 0 or 16, RETAINING the other half). So a facet field is a *cache slot* whose
- * absolute vertex depends on the load history -- NOT `base + field` (the naive
- * absolute reading mis-indexes every multi-load section). We reproduce the exact
- * load loop and keep slot->absolute. Verified on all 3670 retail sections: 0
- * uninitialised slots, 0 out-of-range vertices (tools/ probes, see
- * docs/gbi-free/findings/polystream-vertex-cache-slot-map.md).
+ * A facet names three slots of the RSP's 32-entry vertex cache, not three vertices, and the cache is loaded in
+ * halves: a chunk goes to slot 0 or 16 and the other half stays. So the load loop is repeated here to know which
+ * vertex a slot holds. (vault: turok/findings/polystream-vertex-cache-slot-map)
  *
- * Content-hash dedup makes a cart-cache re-decompress reuse the already-created
- * mesh, except for multi-part nodes, whose hash is salted per section (see the
- * build site): those are private/dynamic and are rebuilt on a cache relocation.
+ * Meshes are shared by content hash, except those of a multi-part node, whose hash is salted: CGeometry__Morph
+ * rewrites such a mesh in place.
  * -------------------------------------------------------------------------- */
 static uint64_t turokNativeHash(const void *a, size_t na, const void *b, size_t nb)
 {
@@ -1947,8 +1757,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						cPart, nParts,
 						cSection, nSections,
 						cVertex, nVertices,
-						cVertexLoad, nVertexLoads,
-						vertexCount,
+						nVertexLoads,
 						cFacet, nFacets, nFacetLoads, nThisFacetLoad,
 						gameSectionSize,
 						newSectionSize,
@@ -1971,8 +1780,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						*pbNewNodes, *pbNewNode,
 						*pbNewChildNodeIndices,
 						*pbNewPartIndices,
-						*pbNewParts, *pbNewPart,
-						*pbDispList;
+						*pbNewParts, *pbNewPart;
 	CGameSection	*pbNewGameSection;
 	CIndexedSet		isGeometry, isNewGeometry,
 						isNodes, isNode,
@@ -1986,7 +1794,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						partIndicesSize,
 						*pVertexCount;
 	BYTE				*pBytes;
-	Gfx 				*pDLP;
 	Vtx				*vertices, *newVertices, *pVert, *boundsVertices;
 	BYTE				*inBytes, *pOutPlace;
 	const void		*pSunVerts;
@@ -2321,6 +2128,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						}
 					}
 
+   				/* Nothing is written here any more, but the size of a block decides what the cart cache
+   				 * evicts, and that is game state: the room stays. */
    				dispListSize = (nVertexLoads + nFacetLoads + 1)*sizeof(Gfx);
    				verticesSize = nVertices*sizeof(Vtx);
 
@@ -2339,11 +2148,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					pVertexCount = (DWORD*) (pBytes + offset + nodesOffset + nodeOffset + partsOffset + partOffset + sectionOffset);
 					*pVertexCount = nVertices;
 
-					// display list
-               pbDispList = ((BYTE*)pVertexCount) + 8;
-
    				// new vertices
-   				newVertices = (Vtx*) (((BYTE*)pbDispList) + dispListSize);
+   				newVertices = (Vtx*) (((BYTE*)pVertexCount) + 8 + dispListSize);
 					// bounds check
 					if (boundsCheck)
 					{
@@ -2436,20 +2242,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 							pVert->v.cn[2] = light_table_blue[dot];
 						}
 					}
-
-				/* ★ P5 (TUROK_GBI_DL=0) — the Decompress DL BUILD is gone: no Gfx command list is
-				 * constructed for a section. The native S1 mesh (below) is the only consumer of
-				 * the decoded stream and the S2 marker is the only draw, so the vertex/facet walk
-				 * above (and the bounds-cull prologue inside it) has nothing left to emit.
-				 * The blob LAYOUT is untouched — the size pass still reserves dispListSize, so
-				 * every block offset (and block 1's {nVertices, vertexPtr} header that
-				 * CGeometry__Morph rewrites in place) is byte-for-byte the same as a =1 build.
-				 * Reclaiming the reserved space is a separate deletion. */
-				(void) pDLP;
-				(void) pbDispList;
-				(void) cVertexLoad;
-				(void) cFacet;
-				(void) vertexCount;
 
 				/* Build the native mesh from the same decoded stream. The mesh is owned by this cache
 				 * entry: when the cart cache drops the block (it re-decompresses at a new address by

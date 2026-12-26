@@ -230,13 +230,8 @@ typedef struct CCacheEntry_t
 // CCacheEntry operations
 /////////////////////////////////////////////////////////////////////////////
 
-// PERF (item 5): the head-hit case (~35% of calls: census 37.4%/35.3%/34.8% head-hits in
-// warps 0/4002/6000, dettick, 150 frames; up to 3,130 calls/frame in warp 4002) is an age
-// store + an identity list op, so the store and the head test are inlined here and the
-// out-of-line call only happens for a real relink. Exact by construction: the age store must
-// stay on the head path too (the discard policy reads m_LastAccessed, and a head entry can be
-// re-accessed on later frames without relinking), and CCartCache__ResetAge re-stores the same
-// frame_number on the relink path, so list state and ages are bit-identical either way.
+// Most accesses hit the entry that is already the head of the list, so that case is inline: it only stamps the age,
+// which the eviction reads. The call relinks the entry.
 extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
 // PEEK (the render-only far draws): while g_cartPeekOnly is set, a use of a block is not an access. Every age
 // stamp and LRU relink outside RequestBlock goes through this macro (CCacheEntry__GetData, the section

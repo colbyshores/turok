@@ -18,13 +18,15 @@
 #define TUROK_TRACE(s) ((void)0)
 #endif
 
-/* The game's own qsort has five arguments and would take the place of the C library's for every library linked in. */
+/* The game's own qsort has five arguments and would take the place of the C library's for every library
+ * linked in. */
 #define qsort turok_qsort
 
 /* The engine's math header declares only the double functions; an undeclared fmodf would return int. */
 extern float fmodf(float, float);
 
-/* An angle in [-PI, PI) in one step: a loop would run for ever on the garbage angle of an unspawned object. */
+/* An angle in [-PI, PI) in one step: a loop would run for ever on the garbage angle of an unspawned object.
+ */
 static __inline__ float turok_wrap_pi(float a) {
     a = fmodf(a, 6.28318531f);
     if (a >  3.14159265f) a -= 6.28318531f;
@@ -43,10 +45,11 @@ int   turok_map_bottom(void);			/* 1 = the automap is drawn on the second screen
 float turok_gameplay_drawdist(void);
 
 #ifdef PLATFORM_3DS
-/* The zoom of a warp, applied in clip space (gfx_citro3d.cpp): the N64's oversized viewport cannot be set there. */
+/* The zoom of a warp, applied in clip space (gfx_citro3d.cpp): the N64's oversized viewport cannot be set
+ * there. */
 extern float g_turok_warp_zoom;
-/* The frame's projection for the 3D of the 3DS: near and far plane, x scale, and whether this is the title or a
- * cinematic. */
+/* The frame's projection for the 3D of the 3DS: near and far plane, x scale, and whether this is the title or
+ * a cinematic. */
 void turokStereoView(float n, float f, float sx, int cinema);
 #else
 static inline void turokStereoView(float n, float f, float sx, int cinema) { (void) n; (void) f; (void) sx; (void) cinema; }

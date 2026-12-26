@@ -169,43 +169,6 @@ char	text_pakdamaged[] = {"pak damaged."} ;
 //------------------------------------------------------------------------------
 // Data and Structures
 //------------------------------------------------------------------------------
-/*
-u16	password_data[128] = {0} ;			// used to store hex data
-char	password_string[128] = {0};		// used to store converted password as a string of hex
-int	password_nibbles = 0; 				// how many entries in password
-int	password_nibble = 0; 				// current nibble using
-int	password_bit = 0;						// next bit to add
-int	password_active = 0;					// set once a password has been setup
-
-
-char password_entries[16] =
-{
-	'b', 'c', 'd', 'f',
-	'g', 'h', 'j', 'k',
-	'l', 'm', 'n', 'p',
-	'q', 'r', 's', 't',
-} ;
-
-
-typedef struct s_PasswordEntry
-{
-	int	items ;
-	int	Spacing ;
-	char	*String ;
-} t_PasswordEntry ;
-
-
-t_PasswordEntry loadpassword_text[]=
-{
-	{4, LOADPASSWORD_SPACING-2, "b c d f"},
-	{4, LOADPASSWORD_SPACING-2, "g h j k"},
-	{4, LOADPASSWORD_SPACING-2, "l m n p"},
-	{4, LOADPASSWORD_SPACING-2, "q r s t"},
-	{0, LOADPASSWORD_SPACING, "delete"},
-	{0, LOADPASSWORD_SPACING, "enter"},
-	{0, LOADPASSWORD_SPACING, "exit"},
-} ;
-*/
 char *loadmemory_text[]=
 {
 	text_load,
@@ -224,60 +187,6 @@ char *savememory_text[]=
 //------------------------------------------------------------------------------
 // Load / Save Data
 //------------------------------------------------------------------------------
-/*
-typedef	struct s_PasswordInfo
-{
-	void *Data ;
-	int	Bits ;
-} t_PasswordInfo ;
-
-t_PasswordInfo	PasswordVariables[] =
-{
-	{&CTurokMovement.SemiAutomaticPistolFlag,	1},
-	{&CTurokMovement.AssaultRifleFlag,			1},
-	{&CTurokMovement.MachineGunFlag,				1},
-	{&CTurokMovement.RiotShotgunFlag,			1},
-	{&CTurokMovement.AutomaticShotgunFlag,		1},
-	{&CTurokMovement.MiniGunFlag,					1},
-	{&CTurokMovement.GrenadeLauncherFlag,		1},
-	{&CTurokMovement.TechWeapon1Flag,			1},
-	{&CTurokMovement.RocketFlag,					1},
-	{&CTurokMovement.ShockwaveFlag,				1},
-	{&CTurokMovement.TechWeapon2Flag,			1},
-	{&CTurokMovement.BackPackFlag,				1},
-
-	{&CTurokMovement.BulletPool,					8},
-	{&CTurokMovement.ShotgunPool,					7},
-	{&CTurokMovement.EnergyPool,					7},
-	{&CTurokMovement.ExpTekBowAmmo,				4},
-	{&CTurokMovement.ExpShotgunPool,				5},
-	{&CTurokMovement.TekBowAmmo,					5},
-	{&CTurokMovement.MiniGunAmmo,					10},
-	{&CTurokMovement.GrenadeLauncherAmmo,		5},
-	{&CTurokMovement.RocketAmmo,					4},
-	{&CTurokMovement.TechWeapon2Ammo,			2},
-	{&CTurokMovement.ArmorAmount,					5},
-
-	{&CTurokMovement.Tokens,						7},
-	{&CTurokMovement.Lives,							4},
-
-	{&CTurokMovement.Level2Keys,					2},
-	{&CTurokMovement.Level3Keys,					2},
-	{&CTurokMovement.Level4Keys,					2},
-	{&CTurokMovement.Level5Keys,					2},
-	{&CTurokMovement.Level6Keys,					2},
-	{&CTurokMovement.Level7Keys,					2},
-	{&CTurokMovement.Level8Keys,					3},
-	{&CTurokMovement.ChronoSceptorPieces,		4},
-	//{&CTurokMovement.Level2Access,			 	2},		// presumes access is given
-	//{&CTurokMovement.Level3Access,			 	2},		// although may need to touch
-	//{&CTurokMovement.Level4Access,			 	2},		// lock to open portal
-	//{&CTurokMovement.Level5Access,			 	2},
-	//{&CTurokMovement.Level6Access,			 	2},
-	//{&CTurokMovement.Level7Access,			 	2},
-	//{&CTurokMovement.Level8Access,			 	3},
-} ;
-*/
 
 
 //------------------------------------------------------------------------
@@ -1693,13 +1602,9 @@ void CLoad__ExtractData(void)
 
 #if !defined(PLATFORM_3DS)
 /*--------------------------------------------------------------------------------------------------------
- * PC-ONLY file-based quick-save / quick-load (F5 / F9). A dev convenience SEPARATE from the in-game N64 save
- * system — on 3DS, saving goes through the save points + the file-backed Controller Pak (os_shim.c), so this
- * whole path is gated off 3DS. The N64 persists CPersistantData to the Controller Pak (PFS); here we write
- * that SAME blob (inventory, keys, ammo, health, checkpoint, options) to a plain file.
- * It's host-order on both targets (x86 and 3DS ARM are little-endian), guarded by a magic+size header. The
- * captured state is exactly what the native pak-save stores (CSave__PrepareData), and quick-load applies it
- * then restarts the level at the saved checkpoint — mirroring the pause-menu load (CLoad__Update, ~:695).
+ * Quick save and quick load (PC, F5 and F9): the same block the controller pak gets (CSave__PrepareData), in a file
+ * of its own behind a magic number and its size. Loading applies it and starts the level at the saved checkpoint, as
+ * the pause menu's load does (CLoad__Update).
  *------------------------------------------------------------------------------------------------------*/
 #include <stdio.h>
 #include "turok_env.h"
@@ -1766,7 +1671,7 @@ int CLoad__QuickLoadFromFile(void)
 	}
 	fclose(f);
 
-	/* apply + restart the level at the checkpoint (same sequence as CLoad__Update, loadsave.c:695-710) */
+	/* as CLoad__Update */
 	CTMove__CTMove();
 	CLoad__ExtractData();
 	CEngineApp__ResetBossVars(GetApp());

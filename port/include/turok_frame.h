@@ -7,9 +7,9 @@
 extern "C" {
 #endif
 
-/* 1 on a frame that advances the game, 0 on one that only draws (more presents than logic ticks). Everything that
- * changes game state asks it: input, AI, animation, events, particles, random numbers. One value for the whole
- * frame (os_shim.c), so the game plays the same at any frame rate. */
+/* 1 on a frame that advances the game, 0 on one that only draws (more presents than logic ticks). Everything
+ * that changes game state asks it: input, AI, animation, events, particles, random numbers. One value for the
+ * whole frame (os_shim.c), so the game plays the same at any frame rate. */
 extern int           g_turok_logic_tick;
 void  turok_logic_tick_begin_frame(void);
 void  turok_force_logic_tick(void);			/* the next frame is a logic frame */

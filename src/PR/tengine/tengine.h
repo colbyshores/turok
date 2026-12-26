@@ -247,7 +247,7 @@ typedef struct CEngineApp_t
 
 	CBossesStatus			m_BossesStatus ;	// Used to save bosses status for cinema's etc
 	INT32						m_BossFlags ;		// Keeps track of all boss status's
-	CGameObjectInstance	*m_pBossActive ;	// (used to be a BOOL), now knows which boss is active
+	CGameObjectInstance	*m_pBossActive ;	// which boss is active
 	CBossVars				m_BossVars ;
 
 	CCamera				m_Camera;
@@ -571,14 +571,8 @@ extern u64					audio_stack[];
 // Memory pool for dynamic allocations
 /////////////////////////////////////////////////////////////////////////////
 
-// 1448k on the N64 (0x16A000). ★ PORT: this cart-cache streaming pool is the SAME size the N64 shipped,
-// but the port's true per-frame working set already EXCEEDS it on some levels even at spawn (measured:
-// level 3 needs ~1.77MB at spawn vs the 1.45MB pool), and dense combat pushes it far higher. When the pool
-// can't fit a frame's pinned working set, CCartCache__RequestBlock SILENTLY DROPS the block load
-// (CCartCache__Alloc returns NULL) -> the enemy's GEOMETRY never loads, so its AI runs (it fires at you)
-// but its model is invisible ("soldiers invisible but firing", worst on the biggest levels like level 2/3).
-// We have RAM to spare on the host, so enlarge the pool well past any single level's working set. The pool
-// is a real free-list allocator (i3D_mallocPool, coalescing) over this static array, so enlarging is safe.
+// The cart cache. 1448k on the N64 (0x16A000), but that does not hold what one frame of a big level needs with
+// more enemies awake, and a block that does not fit is silently not loaded: enemies that fire but are not seen.
 #if defined(PLATFORM_3DS)
 #define MEMORY_POOL_SIZE 	0x400000    /* 4MB — fits OG 3DS 64MB budget; ~2x the measured 1.77MB working set */
 #else
@@ -709,7 +703,8 @@ void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSU
 #define		FARVIS_PENDING(pInst)	((void) 0)
 #endif
 
-/* the pose the player is drawn with between two logic ticks, and the view alignment of the tick itself (tengine.c) */
+/* the pose the player is drawn with between two logic ticks, and the view alignment of the tick itself
+ * (tengine.c) */
 extern int		g_turok_player_disp_on;
 extern CVector3	g_turok_player_disp_pos;
 extern float	g_turok_player_disp_roty;

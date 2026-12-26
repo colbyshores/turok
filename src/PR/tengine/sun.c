@@ -11,7 +11,7 @@
 
 #include "debug.h"
 
-#include "turok_gfx.h"      /* the sun probe: rendered depth at the sun (S12) */
+#include "turok_gfx.h"      /* the sun probe: the depth where the sun stands */
 #include "turok_fx.h"       /* the effects' game-side reads (below) */
 
 /////////////////////////////////////////////////////////////////////////////

@@ -261,7 +261,8 @@ void	UpdateSoundVector(int CFXhandle, CVector3 *NewPos);
 void	UpdateSoundPitch(int CFXhandle, FLOAT NewPitch) ;
 INT16 GetSoundVolume(int CFXhandle) ;
 
-/* The synth runs on its own thread: whatever changes its sounds or sequences holds this lock (port/src/audio*.c). */
+/* The synth runs on its own thread: whatever changes its sounds or sequences holds this lock
+ * (port/src/audio*.c). */
 void	audioSynthLock(void);
 void	audioSynthUnlock(void);
 extern int	turok_audio_ready;		/* the sound banks are loaded */

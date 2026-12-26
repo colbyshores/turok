@@ -9,11 +9,13 @@
 #include "turok_dev.h"
 #include "turok_env.h"
 
-/* The level the game starts in instead of the legal screen: TUROK_WARP, on the 3DS the key `warp`; -1 = none. */
+/* The level the game starts in instead of the legal screen: TUROK_WARP, on the 3DS the key `warp`; -1 = none.
+ */
 int		turokStartWarp(void);
 
 #if TUROK_DEV
-/* Once per tick, for a player who is in the level: arms him (`qa_weapon`) and stands him somewhere (`qa_pos*`). */
+/* Once per tick, for a player who is in the level: arms him (`qa_weapon`) and stands him somewhere
+ * (`qa_pos*`). */
 void	turokQaFrame(CTMove *pMove, CGameObjectInstance *pPlayer);
 #else
 #define turokQaFrame(pMove, pPlayer)	((void) 0)

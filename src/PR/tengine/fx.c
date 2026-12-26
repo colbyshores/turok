@@ -453,13 +453,10 @@ void CFxSystem__AddEdgeToSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Mtx *pmtDraw
 	if (!pmtDrawMtxs)
 		return ;
 
-	/* #18: the trail history grows by LOGIC time, not by present count. The callers run from the draw traversal, i.e.
-	 * on EVERY present, while edge lifetimes only decrease by frame_increment (0 on a render-only present): at 60 fps /
-	 * 30 Hz each logic tick used to append TWO edges (the second one a duplicate pose with an undecayed life), doubling
-	 * trail density and draining the shared 150-edge pool twice as fast as at the stock rate. A render-only present
-	 * now appends nothing and draws the edges the last tick produced. DIV=1 / every-present-is-a-tick (dettick, 30 fps) is
-	 * unchanged, as is every intentional multiple sample WITHIN a tick (the particle paths run on ticks). */
-	/* a paused / training tick poses nothing new (Advance returns early), so it must not append an unchanged-pose edge either */
+	/* The trail grows with the logic, not with the presents: an edge's life only falls by frame_increment, so
+	 * an edge per present would make the trail twice as dense at 60 fps and drain the shared pool. */
+	/* a paused / training tick poses nothing new (Advance returns early), so it must not append an
+	 * unchanged-pose edge either */
 	if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)
 		return ;
 
@@ -649,26 +646,12 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 
 /*****************************************************************************
 *
-*	GBI-free S9 — NATIVE SWOOSH RIBBON
+*	SWOOSH RIBBON
 *
-*	A swoosh is a ribbon: every edge is a constant 2-vertex rung (all 30 CSwooshInfo
-*	tables set m_NoOfEdgeVertices == 2), placed in WORLD space by that edge's OWN matrix,
-*	and consecutive rungs are joined with triangles. The GBI form loads each rung under its
-*	edge's `gSPMatrix(G_MTX_LOAD)` and gfx_sp_vertex bakes that per-edge transform into the
-*	vertex cache AT LOAD TIME — so one draw carries two (and in general N) matrices.
-*
-*	A native draw has a single MVP, so the per-edge matrix is applied HERE (CPU, in world
-*	space: `CMtxF__VectorMult` on the same Mtx the DL would have loaded) and the ribbon is
-*	submitted under an IDENTITY modelview. That makes the marker's live MP equal to the
-*	projection P alone (`gfx_pc.cpp`: MP = MV * P), i.e. world-space in = clip-space out.
-*	This is the same device the S6 sky fan uses (its modelview is `mtx_identity`,
-*	scene.c `gSPMatrix(&mtx_identity, G_MTX_MODELVIEW|LOAD)`), so the marker transport and
-*	the S3/S5 ordering free ride are unchanged. See findings/s9-fx-swoosh-native-seam.md.
-*
-*	Material: `CFxSystem__Draw` sets the state immediately before the swooshes
-*	(G_CC_SHADE / G_RM_AA_ZB_XLU_SURF via CGeometry__Set*Mode, texture OFF, fog+lighting
-*	cleared, two-sided) — so like S2's sections, the material copies the engine's own
-*	`current_combine_mode`/`current_render_mode` and never re-decides them.
+*	A swoosh is a ribbon: every edge is a rung of two vertices with its own matrix, and
+*	triangles join one rung to the next. A draw has one matrix, so the rungs are moved into
+*	world space here and the ribbon is drawn without one: coloured by its vertices,
+*	blended, no fog, both sides.
 *****************************************************************************/
 #define FX_SWOOSH_STAGE_MAX	2048		/* staged triangle verts (a whole ribbon, usually ~dozens) */
 #define FX_SWOOSH_MAX_RUNG	64			/* guard: every real swoosh rung is 2 verts */
@@ -680,33 +663,12 @@ static void FxSwooshFlush(Gfx **ppDLP, TGfxMaterial *pmat)
 {
 	if (s_fxSwooshN >= 3)
 	{
-		/* T4: the swoosh owns its draw state. Every state op that reaches this stage is the
-		 * prologue in CFxSystem__Draw (fx.c:1453-1456) — cycle, render mode and geometry mode
-		 * are all fed there and NOTHING between it and this stage emits another one, so each
-		 * field below is derived from those own ops, not from the frame base's cycle/fog gate. */
 		TGfxDrawState	ds = *tgfx_drawstate_get_frame();
 
-		/* fog rgb + fmul/foff, aspect (ao/asc/arat/afb) and dsp: frame-owned. tengine's fog
-		 * block (tengine.c:1521-1527) and its two G_ZS_PRIM feeds are the only writers of
-		 * those on the walk side and every one of them has a frame mirror. */
-		/* df/du/dc/zm: decoded from the render-mode word THIS SITE feeds
-		 * (turok_native_walk_render_mode(G_RM_AA_ZB_XLU_SURF|G_RM_AA_ZB_XLU_SURF2), fx.c:1454)
-		 * — the swoosh emits its own render mode, so the literal is the exact word the walk
-		 * holds here (the funnel mirror agrees by construction). */
 		tgfx_drawstate_apply_rendermode(&ds, (uint32_t)(G_RM_AA_ZB_XLU_SURF | G_RM_AA_ZB_XLU_SURF2));
-		/* gf: the prologue's ClearGeometryMode clears G_FOG (fx.c:1455) and its SetGeometryMode
-		 * re-asserts only SHADE|SHADING_SMOOTH (fx.c:1456), so the ribbon draws UNFOGGED. */
 		ds.gf = 0;
-		/* cy2: the reference prologue op was G_CYC_1CYCLE (its native walk feed was removed in
-		 * T6; fx.c:1453 is the geometry clear that followed it) → 1-cycle, cy2 = 0. The frame
-		 * base cannot supply this: tengine leaves it at 2CYCLE
-		 * (tengine.c:1081/1151). */
 		ds.cy2 = 0;
-		/* dt: the walk's depth-test expression with this site's own cycle —
-		 * (zbuf || zs_prim) && cycle∈{0,1}; the trailing && 1 IS that cycle guard, true because
-		 * the prologue feeds 1CYCLE. G_ZBUFFER is INHERITED (the prologue's clear does not
-		 * touch it) so it comes from the geometry funnel mirror; dsp is the frame mirror's. */
-		ds.dt = ((tgfx_drawstate_last_zbuf() || ds.dsp) && 1) ? 1 : 0;
+		ds.dt = (tgfx_drawstate_last_zbuf() || ds.dsp) ? 1 : 0;
 
 		tgfx_native_stage_dyn_state(s_fxSwooshStage, s_fxSwooshN, pmat, TGFX_PRIM_TRIS, &ds) ;
 	}
@@ -774,8 +736,7 @@ static void FxSwooshStage(CSwoosh *pSwoosh, Gfx **ppDLP,
 
 	s_fxSwooshN = 0 ;
 
-	/* One matrix scope for the whole ribbon. Identity modelview => the marker's live
-	 * MP == the projection P (gfx_pc.cpp: MP = MV * P), so world-space verts land correctly. */
+	/* the vertices are in world space */
 	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_identity) ;
 
 	/* The engine's own modes (set by CFxSystem__Draw right before the swooshes) — copied, never
@@ -793,8 +754,6 @@ static void FxSwooshStage(CSwoosh *pSwoosh, Gfx **ppDLP,
 
 	while ((pEdge1) && (pEdge2) && (pEdge1->m_LifeTime > 0) && (pEdge2->m_LifeTime > 0))
 	{
-		/* Both rungs of this pair go into local scratch (the pool CSwoosh__SetupEdgeVertices
-		 * normally writes into exists only to feed the GBI DL — the native path does not use it). */
 		CSwoosh__SetupEdgeVertices(pSwoosh, pEdge1, v1) ;
 		CSwoosh__SetupEdgeVertices(pSwoosh, pEdge2, v2) ;
 
@@ -944,9 +903,8 @@ void CFxSystem__Update(CFxSystem *pThis)
 		CFxSystem__UpdateSwooshes(pThis) ;
 
 		// Update timer fx's
-		/* SIMGATE: timer fx count down frame_increment, so a spacing-0 timer fires on every call. Their
-		 * callbacks (cinematic explosions and tremors, cinecam.c) spawn particles, draw RNG and play
-		 * sounds: run them on logic ticks only. */
+		/* A timer with spacing 0 fires on every call, and its callbacks (explosions and tremors of the
+		 * cinematics) spawn particles, draw random numbers and play sounds: logic ticks only. */
 		if (g_turok_logic_tick)
 		CFxSystem__UpdateAllTimerFx(pThis) ;
 	}
@@ -1207,18 +1165,10 @@ void CFxSystem__DrawSwooshes(CFxSystem *pThis, Gfx **ppDLP)
 void CFxSystem__Draw(CFxSystem *pThis, Gfx **ppDLP)
 {
 	// Set up draw stuff ready for transparent and colored polygons
-	/* ★ P5 (TUROK_GBI_DL=0) — the GBI prologue is gone, but NOT the two decisions in it:
-	 * FxSwooshStage COPIES the engine's current_combine_mode/current_render_mode into the
-	 * native material (it never re-decides the mode), so the decision half has to survive the
-	 * emit half. Assigning the same globals CGeometry__SetCombineMode/SetRenderMode would have
-	 * set keeps the S9 material identical to the GBI arm's state with no display list involved. */
+	/* the ribbon's material and draw state: blended, no fog, no light, both sides */
 	current_render_mode  = G_RM_AA_ZB_XLU_SURF__G_RM_AA_ZB_XLU_SURF2 ;
 	current_combine_mode = G_CC_SHADE__G_CC_SHADE ;
 	CTextureLoader__InvalidateTextureCache();
-	/* ★ S9 STATE HALF: e718ccc removed the swoosh prologue's RenderMode + geometry
-	 * emit with the =1 branches; the two assignments above keep the MATERIAL right. The
-	 * staged ribbon's explicit state is built from these same ops at the stage site, and
-	 * the walk calls below keep the inherited funnel mirrors exact (S7 pattern, 36b1d65). */
 	turok_native_walk_render_mode((uint32_t) (G_RM_AA_ZB_XLU_SURF | G_RM_AA_ZB_XLU_SURF2));
 	turok_native_walk_geometry_mode((uint32_t) (G_LIGHTING | G_CULL_BACK | G_TEXTURE_GEN | G_FOG), 0u);
 	turok_native_walk_geometry_mode(0u, (uint32_t) (G_SHADE | G_SHADING_SMOOTH));

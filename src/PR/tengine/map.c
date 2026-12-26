@@ -10,7 +10,7 @@
 #include "scaling.h"
 #include "regtype.h"
 #include "cartdir.h"
-#include "turok_gfx.h"       /* GBI-free HAL (S11: native automap lines) */
+#include "turok_gfx.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -38,19 +38,13 @@ Mtx	mtx_map;
 
 u16	Connections[MAX_MAP_VTXS+MAX_MAP_VTXS] ;
 
-/* ★ S11 automap (native): the map draws with the gspL3DEX line microcode. The native path accumulates
- * the SAME endpoints (one Vtx pair per segment) and stages them as ONE dynamic draw per MATRIX SCOPE
- * — the map uses two, `mMap` for the region/player/enemy lines and `mIdent` for the compass — which
- * is replayed at a NOOP marker so it lands at its DL position with the interpreter's live MVP (the
- * same transport the sky fan and the particles use; see turok_gfx.h). Segment expansion to a
- * screen-space quad happens in the backend, mirroring the interpreter's own gfx_sp_line3d. */
+/* The map's lines: a pair of vertices each, collected and staged as one draw per matrix (the regions, the
+ * player and the enemies share one, the compass has its own). The renderer makes them as wide as the N64's
+ * line microcode did. */
 #define	MAP_NATIVE_MAX_VTX		(2*MAX_MAP_VTXS + 4*MAX_VISIBLE_ENEMIES + 32)
 static TGfxVtxDyn	s_mapNativeV[MAP_NATIVE_MAX_VTX];
 static int			s_mapNativeN;
 
-/* The four emit sites below each become ONE macro call, so the GBI emit and its native
- * accumulation can never drift apart: the native arm appends the same endpoints, the GBI arm
- * is the untouched gSPVertex/gSPLine3D. On an N64 build both macros are the plain emits. */
 /* On the port the gspL3DEX emits are gone and the native accumulation is the only consumer. */
 #define	MAP_VTX(ppDLP, pbase, n, v0) ((void)0)
 #define	MAP_LINE(ppDLP, pbase, a, b) \
@@ -68,10 +62,7 @@ void DoRevealMap(CGameRegion *pRegion)
 	if ( (DWORD)&pRegion < ((DWORD)main_thread_stack + MAIN_STACKSIZE/10) )
 		return;
 
-	/* M5 collision parse: skip a region whose corner pointers are NULL/stale — the m_pCorners[]->m_vCorner
-	 * reads below SEGV on host (harmless low-RDRAM read on N64). Same unparsed-region class the collision
-	 * guard handles; the minimap reveal recurses from the player's region, which during a cinematic can
-	 * be such a region. */
+	/* a region without corners cannot be drawn */
 	if (PORT_REGION_BAD(pRegion))
 		return;
 
@@ -150,8 +141,7 @@ void RevealMap()
 	if (!pPlayer->ah.ih.m_pCurrentRegion)
 		return;
 
-	/* M5 collision parse: if the player's region has NULL/stale corner pointers, skip the minimap reveal
-	 * entirely — both DoRevealMap (corners) and ClearRecurseFlags (neighbor pointers) would SEGV. */
+	/* no region, nothing to reveal */
 	if (PORT_REGION_BAD(pPlayer->ah.ih.m_pCurrentRegion))
 		return;
 
@@ -365,8 +355,7 @@ BOOL ClipLine2D(CVector3 vCorners[], CVector3 *pvA, CVector3 *pvB)
 #define CLIP_TOP		(1 << 1)
 #define CLIP_RIGHT	(1 << 2)
 #define CLIP_BOTTOM	(1 << 3)
-/* S11: append one N64 Vtx's endpoint (object-space x/z, per-vertex shade incl. the opacity in
- * cn[3]) to the pending native batch. */
+/* appends the end of a line: its place on the map and its colour, whose alpha is the map's opacity */
 static void MapNativeVert(Vtx *v)
 {
 	if (s_mapNativeN >= MAP_NATIVE_MAX_VTX)
@@ -383,9 +372,7 @@ static void MapNativeVert(Vtx *v)
 	s_mapNativeN++;
 }
 
-/* Stage this matrix scope's segments and emit the marker that replays them (in place of the
- * gSPVertex/gSPLine3D emits, which the caller suppresses under the same flag). Un-textured,
- * alpha-blended, no depth test — the state the map's own DL head sets up. */
+/* Stages the lines collected so far under the current matrix. */
 static void MapNativeFlush(Gfx **ppDLP)
 {
 	TGfxMaterial	mat;
@@ -393,23 +380,10 @@ static void MapNativeFlush(Gfx **ppDLP)
 
 	if (s_mapNativeN >= 2)
 	{
-		/* G_CC_SHADE (the map's gDPSetCombineMode, CEngineApp__DrawMap): the numeric mode id from
-		 * geometry.h is used directly because the map emits its DL state directly and so the
-		 * geometry.c cache (current_combine_mode) says nothing about it. */
+		/* the colour of the vertices */
 		mat.key.combine = (uint16_t) G_CC_SHADE__G_CC_SHADE;
-		/* G_RM_AA_XLU_LINE = AA_EN|IM_RD|CVG_DST_CLAMP|**CVG_X_ALPHA**|ALPHA_CVG_SEL|FORCE_BL|
-		 * ZMODE_OPA + (CLR_IN, A_IN, CLR_MEM, 1MA) — gbi.h:795. CVG_X_ALPHA is the TEX_EDGE bit,
-		 * and the interpreter's fragment rule for it is `if (texel.a > 0.19) texel.a = 1.0; else
-		 * discard;` (gfx_opengl.cpp:537). That rule is what draws the map: the lines are OPAQUE
-		 * wherever the per-vertex cn[3] opacity clears 0.19 and absent below it (the fade-in
-		 * snaps on rather than ramping). Using XLU_SURF_NODEPTH here blended every line by its
-		 * cn[3] instead, so the map came out ~40-95% of the reference's brightness with a half-
-		 * covered edge — measured as the whole of the S11 A/B residual
-		 * (findings/s11-map-residual-is-missing-segments.md). The preset that says that net effect in
-		 * one name is TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH: the reference's 0.19 cutout, then the fragment
-		 * written OPAQUE (blend off), depth off as the map's cleared G_ZBUFFER wants. Both backends
-		 * realize it in the same change (tgfx_gl.c,tgfx_c3d.c) — TEX_EDGE_NODEPTH would have been the
-		 * C3D arm's 0xC0 HW-foliage cutout, which DISCARDS a dim region instead of drawing it. */
+		/* The N64's line mode covers a pixel fully or not at all: a line is opaque where its opacity is above
+		 * 0.19 and missing below, so the map snaps on instead of fading in. No depth. */
 		mat.key.render  = (uint16_t) TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH;
 		mat.key.flags   = 0;
 		mat.tex         = TGFX_NULL;
@@ -419,18 +393,10 @@ static void MapNativeFlush(Gfx **ppDLP)
 		mat.tex_scale_s = 1.0f; mat.tex_scale_t = 1.0f;
 		mat.tex_q_s     = 1.0f; mat.tex_q_t     = 1.0f;
 
-		/* ★ S11 STATE HALF: e718ccc removed the map's GBI state head (clear(-1)+
-		 * set(SHADE|SMOOTH), RenderMode(AA_XLU_LINE)) with the =1 branches. The map's
-		 * explicit state is built from these same ops below; the walk calls keep the
-		 * inherited funnel mirrors exact for the G_FOG/G_ZBUFFER-cleared draw
-		 * (S7 pattern, 36b1d65). */
 		turok_native_walk_render_mode((uint32_t) (G_RM_AA_XLU_LINE | G_RM_AA_XLU_LINE2));
 		turok_native_walk_geometry_mode(0xffffffffu, 0u);
 		turok_native_walk_geometry_mode(0u, (uint32_t) (G_SHADE | G_SHADING_SMOOTH));
 
-		/* T3: this draw owns its state. The frame base supplies fog colour/mul/off, the aspect
-		 * triple and dsp (the depth-source bit the frame feeds track); every field the map's own
-		 * ops set is derived from those ops, not read back from inherited state. */
 		ds = *tgfx_drawstate_get_frame();
 		/* cy2: the map's reference state is G_CYC_1CYCLE -> raw cycle index 0 -> 2-cycle off. */
 		ds.cy2 = 0;
@@ -847,8 +813,7 @@ map_finished_adding_vertices:
 	CMtxF__Scale(mfNorth, .5, .5, 1);
 	CMtxF__PostMultTranslate(mfNorth, SCREEN_WD/2, 32, 0);
 
-	/* the matrix scope changes here: replay the mMap batch (region edges + player + enemy
-	 * markers) while mMap is still the live modelview */
+	/* before the matrix changes */
 	MapNativeFlush(ppDLP);
 	CMtxF__ToMtx(mfNorth, mIdent[even_odd]);
 	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mIdent[even_odd]);
