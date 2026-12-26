@@ -1186,13 +1186,6 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * the vertex fetch reads the one buffer record in the cmd's vertex format (vtxFormat); the
          * program and its vertex uniforms come from tgfx_c3d.c. */
         const NatDraw *nd = &sNatDraws[cmd->natIdx - 1];
-        { extern int g_cfg_debug; static int s_nlog;
-          if (g_cfg_debug && s_nlog < 8) {
-              char lb[176];
-              snprintf(lb, sizeof(lb), "[c3d] replay native idx=%u cmd=%d verts=%u flags=%08x fogwas=0",
-                       (unsigned) cmd->natIdx, i, (unsigned) cmd->vertCount, (unsigned) nd->flags);
-              plat3dsBootLog(lb); s_nlog++;
-          } }
         if (vpCmd && viewportSame(vpCmd, cmd)) {
             /* Same words as C3D_SetViewport + C3D_SetScissor would queue: both blocks, from the record. */
             *g_c3d_ctx.flags |= C3DCTX_F_VIEWPORT | C3DCTX_F_SCISSOR;

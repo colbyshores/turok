@@ -162,20 +162,10 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     uint32_t flags = TGFX3DS_NATF_WORLD | (is2d ? TGFX3DS_NATF_2D : 0u), depth = 0xFFFFFFFFu;
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
-    s_frame_draw++;          /* keep the frame's draw ordinal unique across both transports */
     HWI_ZONE_BEGIN(mat);
     mi = c3d_native_stage_mat(&s_dyn_pm, mat, v, TGFX3DS_VF_DYN, nv, mp);
     HWI_ZONE_END(mat);
-    if (!mi) {
-        { extern int g_cfg_debug; static int s_nm;
-          if (g_cfg_debug && s_nm < 4) {
-              char lb[128];
-              snprintf(lb, sizeof lb, "[tgfx3ds] native dyn: NO PLAN cc=%u verts=%d",
-                       (unsigned) mat->key.combine, nv);
-              plat3dsBootLog(lb); s_nm++;
-          } }
-        return;
-    }
+    if (!mi) return;
     if (mat->key.flags & TGFX_MF_SHOT) {   /* its view depth: a trail's is its head's, the farthest */
         float d = 0.0f;
         for (i = 0; i < nv; i++) d = fmaxf(d, v[i].x * mp[3] + v[i].y * mp[7] + v[i].z * mp[11] + mp[15]);
@@ -189,13 +179,6 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         return;
     }
     HWI_COUNT(dyn, 1);
-    { extern int g_cfg_debug; static int s_ok;
-      if (g_cfg_debug && s_ok < 8) {
-          char lb[160];
-          snprintf(lb, sizeof lb, "[tgfx3ds] native dyn QUEUED nv=%d mat=%d cc=%u%s",
-                   nv, mi, (unsigned) mat->key.combine, is2d ? " 2d" : "");
-          plat3dsBootLog(lb); s_ok++;
-      } }
 }
 
 void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
@@ -234,35 +217,13 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
          * Fast3D arm flattens the same draws (the map's projection is ortho, gfx_citro3d.cpp:2586). */
         float id[16];
         const int n = c3d_expand_lines(v, nv, mp, 0.0f);   /* wd == 0 at every Turok call site */
-        { extern int g_cfg_debug; static int s_ll;
-          /* ★ 3DS-7d acceptance — BOTH MATRIX SCOPES. The map stages one LINES batch per scope
-           * (map.c:1007 the mMap region/player/enemy batch, :1054 the mIdent compass batch), so a
-           * boot with `forcemap 1` must show a PER-FRAME pair of these lines with very different
-           * segment counts (hundreds vs six). One number would be a half-transport (the iter-132
-           * clip-rect class), so this is the observation the box asks for, not a guess. */
-          if (g_cfg_debug && s_ll < 16) {
-              char lb[160];
-              snprintf(lb, sizeof lb, "[tgfx3ds] native lines QUEUED segs=%d nv=%d quads=%d 2d",
-                       nv / 2, nv, n / 6);
-              plat3dsBootLog(lb); s_ll++;
-          } }
         if (n < 3 || !mat) return;
         memset(id, 0, sizeof id);
         id[0] = id[5] = id[10] = id[15] = 1.0f;
         c3d_dyn_submit(s_lnv, n, mat, id, 1, 0);
         return;
     }
-    if (prim != TGFX_PRIM_TRIS) {
-        /* Refuse rather than draw a strip/quad/line list as independent triangles (garbage). */
-        { extern int g_cfg_debug;
-          static int s_pl;
-          if (g_cfg_debug && s_pl < 3) {
-              char lb[128];
-              snprintf(lb, sizeof lb, "[tgfx3ds] native dyn: prim=%d not implemented (draw skipped)", prim);
-              plat3dsBootLog(lb); s_pl++;
-          } }
-        return;
-    }
+    if (prim != TGFX_PRIM_TRIS) return;   /* never draw a strip or a quad as independent triangles */
     /* An orthographic matrix (its w row is 0 0 0 1) is the screen's own space, whatever is drawn with it: the menus'
      * highlight bar. It has no depth, so both eyes see it in one place, like the text on it. */
     c3d_dyn_submit(v, nv, mat, mp, !s_c3d_bottom && !mp[3] && !mp[7] && !mp[11], 0);

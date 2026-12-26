@@ -108,19 +108,6 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     t->ok = 1;
     tgfx_resid_set_bytes(TGFX_RK_TEX, c3d_tex_slot(t), TGFX_HEAP_GPU,
                          c3d_texpool_price(pw, ph, 4));
-    /* FCRAM census: the LINEAR heap is where every one of these lives, and the whole reason the
-     * upload is gated on a consuming seam is that a level decodes hundreds of them. One line every
-     * 128 uploads is enough to answer "what does arming a native texture seam cost" without
-     * turning the boot log into a per-texture diary (which is itself the SD-per-line trap). */
-    {
-        static int s_nup, s_nlog;
-        if ((++s_nup % 128) == 0 || s_nlog++ == 0) {
-            char line[160];
-            snprintf(line, sizeof line, "[tgfx3ds] tex: %d uploaded, last %dx%d -> %dx%d, linFreeKB=%u",
-                     s_nup, t->w, t->h, pw, ph, (unsigned) (linearSpaceFree() / 1024));
-            plat3dsBootLog(line);
-        }
-    }
     return 1;
 }
 
@@ -419,7 +406,6 @@ static TGfxTex tex_lookup_scan_fallback(uint64_t content_hash) {
     return TGFX_NULL;
 }
 TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
-    static unsigned s_steps;
     TGfxTex r = TGFX_NULL;
     int i;
     if (content_hash == 0) return TGFX_NULL;
