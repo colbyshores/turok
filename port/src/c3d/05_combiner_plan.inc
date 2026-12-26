@@ -82,6 +82,7 @@ typedef struct {
     int rgb_src[3], a_src[3];        /* GPU_TEVSRC */
     int rgb_op[3],  a_op[3];         /* GPU_TEVOP_RGB_* / GPU_TEVOP_A_* */
     int rgb_const, a_const;          /* C3D_S_CPRIM/CENV/CLIT/CZERO folded here, C3D_S_UNSUP = none */
+    int a_x4;                        /* the alpha pipe's result times four */
     int const_collide;               /* two different constants wanted by one pipe in this stage */
     int const_collide_alpha;         /* same, for the alpha pipe (the mix split below splits RGB only) */
     /* ★ 3DS-6 (iter 178) — an OPERAND the classifier could not name was SUBSTITUTED with the shade
@@ -155,7 +156,8 @@ typedef struct {
      * the discard so `tgfx_c3d_hw_selftest` can assert it is on EVERY blended plan. */
     int zero_cov;
     int water;   /* the water reflection stage is in this plan (c3d_fx_plan_water); 0 for every other plan */
-    int blend_keep_a;   /* the alpha pipe blends ZERO, ONE: the framebuffer's alpha is kept (the FX modes) */
+    int blend_keep_a;   /* 1: the alpha pipe blends ZERO, ONE: the framebuffer's alpha is kept (the FX modes); 2: so is its
+                         * colour, and of the two alphas the smaller stays */
 } C3dMatPlan;
 
 /* One TEV stage from one N64 cycle: c[4] = {a,b,c,d} raw selectors, `alpha` picks the classifier.
@@ -463,6 +465,7 @@ static void c3d_fx_plan_grass(C3dMatPlan *p, int mask)
  * `fog_mode`: 0 = no fog stage, 1 = per-vertex factor, 2 = per-draw factor (see c3d_plan_fog). */
 static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags);   /* the water reflection overlay, below */
 static void c3d_fx_plan_light(C3dMatPlan *p);                   /* a flame's light on the world, below */
+static void c3d_fx_plan_shade(C3dMatPlan *p, int reach);        /* a shaped shadow, below */
 static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], int two_cyc,
                           int dp_test, int dp_write, int dp_cmp, int fog_mode,
                           int dp_srcprim, TGfxZMode dp_zmode,
@@ -666,7 +669,10 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     if (m->key.flags & TGFX_MF_WATER) c3d_fx_plan_water(p);
     if (m->key.flags & TGFX_MF_HEAT) { c3d_fx_plan_heat(p); fog_mode = 0; }
     if (m->key.flags & TGFX_MF_GRASS) { c3d_fx_plan_grass(p, (m->key.flags & TGFX_MF_GRASSMASK) != 0); if (fog_mode) fog_mode = 1; }
-    if (m->key.flags & TGFX_MF_GLOWLIGHT) { c3d_fx_plan_light(p); fog_mode = 0; }
+    if (m->key.flags & TGFX_MF_GLOWLIGHT) {
+        if (m->key.flags & TGFX_MF_SHADE) c3d_fx_plan_shade(p, (m->key.flags & TGFX_MF_REACH) != 0); else c3d_fx_plan_light(p);
+        fog_mode = 0;
+    }
     if (m->key.flags & TGFX_MF_WREFL) { c3d_fx_plan_wrefl(p, m->key.flags); fog_mode = 0; }
     c3d_plan_fog(p, fog_mode);
     if (p->nstages > 6) p->over_budget = 1;
@@ -730,8 +736,7 @@ static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, 
     s->a_func = af; s->a_src[0] = a0; s->a_op[0] = p0; s->a_src[1] = a1; s->a_op[1] = p1; s->a_src[2] = a2; s->a_op[2] = p2;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_CPRIM;
 }
-/* A flame's light (turok_fx.h seam 9), or a shaped shadow (seam 10, blend factors above): the disc or the outline
- * (unit 0) x the strip (unit 1), x the colour (PRIM). */
+/* A flame's light (turok_fx.h seam 9): the disc (unit 0) x the strip (unit 1), x the colour (PRIM). */
 static void c3d_fx_plan_light(C3dMatPlan *p)
 {
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
@@ -744,6 +749,34 @@ static void c3d_fx_plan_light(C3dMatPlan *p)
     p->nstages = 2;
     p->unsupported = 0;
     p->subst = 0;
+}
+/* A shaped shadow (turok_fx.h seam 10, blend factors above): the outline (unit 0) x the strip (unit 1), gone where the
+ * pixel lies farther along the way (the strip's alpha) than the light gets (the image's alpha), x its depth (PRIM). The
+ * material's ENV alpha is the bias times four. `reach`: the draw that makes the image's alpha. */
+static void c3d_fx_plan_shade(C3dMatPlan *p, int reach)
+{
+    const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA, P = GPU_PREVIOUS;
+    int i;
+    p->unsupported = 0;
+    p->subst = 0;
+    if (reach) {
+        c3d_tev_set(&p->st[0], GPU_REPLACE, GPU_TEXTURE1, C, P, C, P, C, GPU_REPLACE, GPU_TEXTURE1, Al, P, Al, P, Al);
+        p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;
+        p->blend_keep_a = 2;
+        p->nstages = 1;
+        return;
+    }
+    c3d_tev_set(&p->st[0], GPU_MODULATE, GPU_TEXTURE0, C, GPU_TEXTURE1, C, P, C,
+                GPU_SUBTRACT, GPU_TEXTURE1, Al, GPU_TEXTURE0, Al, P, Al);
+    c3d_tev_set(&p->st[1], GPU_REPLACE, P, C, P, C, P, C, GPU_SUBTRACT, P, Al, GPU_CONSTANT, Al, P, Al);
+    c3d_tev_set(&p->st[2], GPU_MODULATE, P, C, P, GPU_TEVOP_RGB_ONE_MINUS_SRC_ALPHA, P, C,
+                GPU_MODULATE, P, GPU_TEVOP_A_SRC_R, P, GPU_TEVOP_A_ONE_MINUS_SRC_ALPHA, P, Al);
+    c3d_tev_set(&p->st[3], GPU_MODULATE, P, C, GPU_CONSTANT, C, P, C, GPU_REPLACE, P, Al, P, Al, P, Al);
+    for (i = 0; i < 3; i++) p->st[i].rgb_const = p->st[i].a_const = C3D_S_UNSUP;
+    p->st[0].a_x4 = p->st[1].a_x4 = 1;
+    p->st[1].a_const = C3D_S_CENV;
+    p->at_en = 1; p->at_ref = 2;     /* empty: the pixel stays free for the next one (stencil) */
+    p->nstages = 4;
 }
 static void c3d_fx_plan_wrefl(C3dMatPlan *p, uint32_t flags)
 {

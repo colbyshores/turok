@@ -953,88 +953,6 @@ float CGameRegion__GetGroundYAngle(CGameRegion *pThis)
 	}
 }
 
-#ifdef PLATFORM_PORT
-/* The first wall on the way from (x, z) in pRegion along the unit direction dir, no farther than reach: an edge with nothing
- * behind it, a closed door, a step up of a man's height, or the foot of a slope too steep to walk that climbs that high
- * (most walls of the floor map are such slopes, level with the floor where they meet it). Drawing only (a shadow ends
- * there). Fills its distance along the way and its unit normal pointing on. */
-#define WALLONWAY_REGIONS	128		/* more than any shadow's length crosses */
-#define WALLONWAY_STEP		(6*SCALING_FACTOR)
-static BOOL CGameRegion__WallOnWay(CGameRegion *pRegion, float x, float z, const float dir[2], float reach, float *pDist, float n[2])
-{
-	CGameRegion	*pFrom = NULL;
-	float			foot = 0, footX = 0, footZ = 0, floorY = 0;	/* the slope the way is on: where it began, and the floor there */
-	BOOL			onSlope = FALSE;
-	int			i, e;
-
-	for (i = 0; i < WALLONWAY_REGIONS && pRegion && !PORT_REGION_BAD(pRegion); i++)
-	{
-		float			best = 1.0e9f, onX = 0, onZ = 0;
-		int			nOut = -1;
-		CGameRegion	*pNext;
-
-		for (e = 0; e < 3; e++)
-		{	/* the edge by which the way leaves: of those that face it, the nearest */
-			const CVector3	*pA = &pRegion->m_pCorners[e]->m_vCorner, *pB = &pRegion->m_pCorners[(e + 1) % 3]->m_vCorner;
-			const float		outX = pA->z - pB->z, outZ = pB->x - pA->x;
-			const float		toward = outX*dir[0] + outZ*dir[1];
-			float				t;
-
-			if (!TURFX_LT(1.0e-3f, toward) || (pFrom && pRegion->m_pNeighbors[e] == pFrom))
-				continue;
-			t = (outX*(pA->x - x) + outZ*(pA->z - z)) / toward;
-			if (TURFX_LT(t, best))
-			{
-				best = t; nOut = e; onX = outX; onZ = outZ;
-			}
-		}
-		if (nOut < 0)
-			return FALSE;
-		if (CGameRegion__IsCliff(pRegion))
-		{
-			const float	t = TURFX_LT(reach, best) ? reach : best;
-			if (!onSlope)
-			{	/* he stands on it */
-				onSlope = TRUE; floorY = CGameRegion__GetGroundHeight(pRegion, x, z);
-				foot = 0; footX = dir[0]; footZ = dir[1];
-			}
-			if (TURFX_LT(floorY + WALLONWAY_STEP, CGameRegion__GetGroundHeight(pRegion, x + t*dir[0], z + t*dir[1])))
-			{
-				best = 1.0f / sqrtf(footX*footX + footZ*footZ);
-				*pDist = foot; n[0] = footX*best; n[1] = footZ*best;
-				return TRUE;
-			}
-		}
-		else
-			onSlope = FALSE;
-		if (TURFX_LT(reach, best))
-			return FALSE;
-		pNext = pRegion->m_pNeighbors[nOut];
-		if (pNext && !PORT_REGION_BAD(pNext) && !((pNext->m_wFlags & REGFLAG_DOOR) && !(pNext->m_wFlags & REGFLAG_OPENDOOR)))
-		{
-			const float	hx = x + best*dir[0], hz = z + best*dir[1];
-			if (!TURFX_LT(CGameRegion__GetGroundHeight(pRegion, hx, hz) + WALLONWAY_STEP, CGameRegion__GetGroundHeight(pNext, hx, hz)))
-			{
-				if (!onSlope && CGameRegion__IsCliff(pNext))
-				{
-					onSlope = TRUE; floorY = CGameRegion__GetGroundHeight(pRegion, hx, hz);
-					foot = TURFX_LT(best, 0.0f) ? 0.0f : best; footX = onX; footZ = onZ;
-				}
-				pFrom = pRegion;
-				pRegion = pNext;
-				continue;
-			}
-		}
-		best = TURFX_LT(best, 0.0f) ? 0.0f : best;
-		*pDist = best;
-		best = 1.0f / sqrtf(onX*onX + onZ*onZ);
-		n[0] = onX*best; n[1] = onZ*best;
-		return TRUE;
-	}
-	return FALSE;
-}
-#endif
-
 BOOL CGameRegion__IsCliff(CGameRegion *pThis)
 {
 	CVector3		vUp, vNormal;
@@ -3860,12 +3778,6 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 			const int		nShaped = turok_fx_shadow_begin(pThis, &vTranslate.x, pSet && (pSet->m_dwFlags & REGFLAG_SUN), pThis->m_AI.m_Health <= 0, shown);	/* 0..256 */
 
 			shadowTransparency = (BYTE) (((shadowTransparency * (256 - nShaped)) >> 8) * shown);
-			if (nShaped)
-			{	/* it ends at the first wall behind him */
-				float	dir[2], n[2], reach = turok_fx_shadow_way(dir), dist;
-				if (TURFX_LT(0.0f, reach) && CGameRegion__WallOnWay(pThis->ah.ih.m_pCurrentRegion, vTranslate.x, vTranslate.z, dir, reach, &dist, n))
-					turok_fx_shadow_wall(dist, n);
-			}
 		}
 #endif
 		CGeometry__DrawShadow(ppDLP, pmShadow, !isPlayer, shadowTransparency);

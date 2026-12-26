@@ -174,11 +174,12 @@ void tgfx_sil_on(int i)
     glBindFramebuffer(GL_FRAMEBUFFER, s_sil_fb);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_sil_tex[i], 0);
     glDisable(GL_SCISSOR_TEST); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);      /* no outline; the light goes on for ever */
     s_sil_on = 1;
 }
 void tgfx_sil_off(void)
 {
+    glBlendEquation(GL_FUNC_ADD);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_mir_prev_fb);
     s_sil_on = 0;
 }
@@ -532,8 +533,10 @@ static void fx_gl_material(const TGfxMaterial *m)
     if (s_fx_gl_stencil && !(m->key.flags & TGFX_MF_GLOWLIGHT)) { glDisable(GL_STENCIL_TEST); glStencilMask(0xFF); s_fx_gl_stencil = 0; }
     if ((m->key.flags & TGFX_MF_GLOWLIGHT) && g_turok_fx_light_cur && s_u_fxg >= 0) {   /* seam 9 */
         glUniform4fv(s_u_fxgv, 8, &g_turok_fx_light_cur->fx[0][0]);
-        glUniform1i(s_u_fxg, 2);
+        glUniform1i(s_u_fxg, g_turok_fx_light_cur->reach ? 4 : (g_turok_fx_light_cur->sil ? 3 : 2));
         s_fx_gl_grass_last = 1;
+        s_bound_valid = 0;       /* the rows are this draw's own: no de-dup against the next one */
+        if (g_turok_fx_light_cur->reach) return;                /* into the outline image: no stencil there */
         if (g_turok_fx_light_cur->first) {
             const GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
             glDisable(GL_SCISSOR_TEST);
@@ -546,7 +549,6 @@ static void fx_gl_material(const TGfxMaterial *m)
         glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
         s_fx_gl_stencil = 1;
         if (g_turok_fx_light_cur->sil) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, s_sil_tex[g_turok_fx_light_cur->sil - 1]); }
-        s_bound_valid = 0;       /* the rows are this draw's own: no de-dup against the next one */
     } else if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
     if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat(m);

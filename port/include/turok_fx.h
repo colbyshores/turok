@@ -124,19 +124,21 @@ typedef struct {
                                * of the stencil is the PICA sun probe's) */
     uint8_t first;            /* the frame's first replayed piece (GL clears its stencil there; the PICA's is cleared with the depth) */
     uint8_t sil;              /* 0 = a light; else a shadow (seam 10): the disc is the outline image sil - 1 */
+    uint8_t reach;            /* 1 = drawn into the outline image itself, seen from the light: how far the light gets (seam 10) */
 } TurokFxLightDraw;
 extern const TurokFxLightDraw *g_turok_fx_light_cur;
 void turok_fx_stage_lights(void);         /* scene.c, after the world and its grass, before the actors */
 
 /* ---- seam 10: shadows in the enemy's shape (common/09_fxshadow.inc, fx_shadows 2) ----
  * The game brackets an enemy's draw with _begin and _end; _stage draws the outlines (records between tgfx_sil_on and
- * tgfx_sil_off go into outline image `i`) and the darkened world pieces, which are seam 9's lit pieces with `sil` set. */
+ * tgfx_sil_off go into outline image `i`) and the darkened world pieces, which are seam 9's lit pieces with `sil` set.
+ * An image's rgb is the enemy's outline; its alpha is how far the light would get behind him: the nearest world piece's
+ * place on the shadow's way (the strip's alpha, 0..255; the smallest wins, TGFX_MF_REACH). A piece is darkened
+ * where its own place is no farther than that: TURFX_SHADE_BIAS steps of play, then gone within 255 / TURFX_SHADE_GAIN. */
+#define TURFX_SHADE_BIAS 6
+#define TURFX_SHADE_GAIN 16                /* the PICA's two stages of x 4 */
 #define TURFX_SIL_MAX 4
 int   turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dead, float shown);   /* -> how much of his shadow is shaped, 0..256 */
-/* After begin, with something shaped: the way his shadow goes over the ground (unit x, z) and how far, 0 = it goes nowhere. The
- * game answers with the first wall on that way: how far off, and its unit normal pointing on. */
-float turok_fx_shadow_way(float dir[2]);
-void  turok_fx_shadow_wall(float dist, const float n[2]);
 void  turok_fx_shadow_end(void);
 void  turok_fx_stage_shadows(void);
 void  tgfx_sil_on(int i);

@@ -267,6 +267,7 @@ enum {
      * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
     TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (turok_fx.h seam 9): the grass vertex program with the
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
+    TGFX_MF_REACH      = 1u << 29,   /* with SHADE (WREFL has the bit too): into the shadow's image, the smaller alpha stays, the colour is kept */
     TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
     TGFX_MF_GLOWFORCE  = 1u << 26,
     TGFX_MF_SHOT       = 1u << 30,   /* it left the weapon in hand (flash, bullet, shell, its trail and halo): in the 3DS's 3D it

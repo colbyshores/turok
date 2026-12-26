@@ -10,7 +10,7 @@
 #define FXL_STEADY_MAX 3            /* torches at once ... */
 #define FXL_LIGHTS     4            /* ... and one burst at least: a shot never takes a torch's place */
 #define FXL_TRACK      16           /* flames followed from frame to frame */
-#define FXL_DRAWS      192          /* the lights' and the shadows' (09_fxshadow.inc) ... */
+#define FXL_DRAWS      256          /* the lights' and the shadows' (09_fxshadow.inc) ... */
 #define FXL_LIT        112          /* ... of which the lights take no more than these */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
@@ -324,8 +324,7 @@ static __attribute__((noinline)) void turok_fx_light_replay(uint32_t idx1)
     while (s_fxl_cursor < s_fxl_ndraw && s_fxl_draw[s_fxl_cursor].idx1 != idx1) s_fxl_cursor++;
     g_turok_fx_light_cur = NULL;
     if (s_fxl_cursor < s_fxl_ndraw) {
-        s_fxl_draw[s_fxl_cursor].d.first = !s_fxl_replayed;
-        s_fxl_replayed = 1;
+        if (!s_fxl_draw[s_fxl_cursor].d.reach) { s_fxl_draw[s_fxl_cursor].d.first = !s_fxl_replayed; s_fxl_replayed = 1; }
         g_turok_fx_light_cur = &s_fxl_draw[s_fxl_cursor].d;
     }
 }

@@ -537,21 +537,22 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
  * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
-#define C3D_FX_LIGHT_MAX 192        /* FXL_DRAWS (common/09_fxlight.inc) */
+#define C3D_FX_LIGHT_MAX 256        /* FXL_DRAWS (common/09_fxlight.inc) */
 extern const void *gfx_citro3d_sil_tex(int i);       /* gfx_citro3d.cpp: a shaped shadow's outline, NULL if none */
-static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil; } s_fx_ld[C3D_FX_LIGHT_MAX];
+static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil, reach; } s_fx_ld[C3D_FX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)
 {
     const TurokFxLightDraw *d = g_turok_fx_light_cur;
     if (!d || s_fx_ld_n >= C3D_FX_LIGHT_MAX) return -1;
     memcpy(s_fx_ld[s_fx_ld_n].fx, d->fx, sizeof d->fx);
-    s_fx_ld[s_fx_ld_n].bit = d->bit; s_fx_ld[s_fx_ld_n].sil = d->sil;
+    s_fx_ld[s_fx_ld_n].bit = d->bit; s_fx_ld[s_fx_ld_n].sil = d->sil; s_fx_ld[s_fx_ld_n].reach = d->reach;
     return s_fx_ld_n++;
 }
 static int c3d_fx_light_ready(int fxl_i)
 {
     return fxl_i < 0 || !s_fx_ld[fxl_i].sil || gfx_citro3d_sil_tex(s_fx_ld[fxl_i].sil - 1) != NULL;
 }
+static void c3d_fx_stencil_off(void);
 static __attribute__((noinline)) void c3d_fx_light_apply(int fxl_i)
 {
     const u32 bit = s_fx_ld[fxl_i].bit;
@@ -565,7 +566,8 @@ static __attribute__((noinline)) void c3d_fx_light_apply(int fxl_i)
     /* Once per run of pieces, not per piece: every stencil call makes citro3d re-send its whole effect block (alpha
      * test, blend, depth), and an unchanged one re-sent per draw is what turns transparent texels opaque on the
      * console (06_material_apply.inc). */
-    if (s_fx_sten != (int) bit) {
+    if (s_fx_ld[fxl_i].reach) { if (s_fx_sten) c3d_fx_stencil_off(); }      /* the outline image has no stencil */
+    else if (s_fx_sten != (int) bit) {
         C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);
         C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
         s_fx_sten = (int) bit;
