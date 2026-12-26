@@ -257,7 +257,7 @@ except (OSError, subprocess.CalledProcessError) as e:
     print("test_fx_water: FAIL (picasso: %s)" % e); sys.exit(1)
 sh = Shader(d + "/n.shbin")
 reg = {typ: r for typ, r, _ in sh.outs}
-OFF = dict.fromkeys(("uv_quant", "texgen_en", "light_en", "fog_en", "fogwinv", "shade_white", "eye3d", "light_more", "skin_en",
+OFF = dict.fromkeys(("uv_quant", "texgen_en", "light_en", "fog_en", "eye3d", "light_more", "skin_en",
                      "light_baked", "heat_en", "grass_en"), False)
 def tri(x): return 4 * abs(x - np.floor(x) - .5) - 1
 def model(D, W, g):

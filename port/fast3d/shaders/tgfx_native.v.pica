@@ -60,10 +60,6 @@
 .bool texgen_en     ; true => spherical reflect-map uv from the vertex normal
 .bool light_en      ; true => cn is an int8 normal and outclr.rgb is the computed shade
 .bool fog_en        ; true => outclr.a carries the fog factor instead of the vertex alpha
-.bool fogwinv       ; turok.cfg `nativefogwinv`: the reference's behind-camera reciprocal rule in the
-                    ; fog factor (`winv = 1/w; if (winv < 0) winv = INT16_MAX`). Default false.
-.bool shade_white   ; turok.cfg `nativeshade`: force outclr.rgb to 1.0 and keep the alpha, so a
-                    ; TEXEL0*SHADE combiner samples the texel alone. Default false.
 .fvec eye[1]        ; (0, 0, dz, dw): the right eye's stereo shear as a delta on the clip y the mvp
                     ; produced; set once per eye pass, never per draw, so one recorded command list
                     ; serves both eyes. All zero except while the right eye replays the left eye's list.
@@ -111,7 +107,6 @@
 .constf cneg256(-256.0, -256.0, -256.0, -256.0)
 .constf c255(255.0, 255.0, 255.0, 255.0)
 .constf onevec(1.0, 1.0, 1.0, 1.0)
-.constf c32767(32767.0, 32767.0, 32767.0, 32767.0) ; INT16_MAX: the reference's behind-camera winv
 .constf zerovec(0.0, 0.0, 0.0, 0.0)
 .constf tgneg(-1.0, -1.0, -1.0, -1.0)
 .constf fxc(0.12, 0.88, 12.0, 0.0)    ; Fresnel floor, its range, the ray-parameter clamp
@@ -234,11 +229,6 @@
 		mul r4.xyz, inv255, r4
 	.else
 		mul r4, inv255, incn             ; the plain vertex colour (0..255 -> 0..1)
-	.end
-	; `nativeshade 1` only: zero the shade, then add the literal 1, leaving r4.a alone.
-	ifu shade_white
-		mul r4.xyz, zerovec, r4
-		add r4.xyz, onevec, r4
 	.end
 
 	; ---------- texcoord0 / texcoord1 (r9.xy; the outputs map only u and v) ----------
@@ -625,44 +615,22 @@
 	; draws whose output alpha does not depend on the shade; the others take a per-draw factor in
 	; a TEV stage constant (fog_en false here).
 	; The mvp folds the PICA depth remap (z' = (z-w)/2), so r0.z/r0.w is (z/w - 1)/2, not the
-	; reference's clip z/w. The shipped arm keeps the remap and the upload folds it into the
-	; uniform pair ((2*fm, fm+fo)); the `fogwinv` arm needs the raw clip z and un-remaps here.
+	; reference's clip z/w; the upload folds the remap into the uniform pair ((2*fm, fm+fo)).
 	ifu fog_en
-		ifu fogwinv
-			; `winv = 1/w; if (winv < 0) winv = INT16_MAX; fog = z*winv*fm + fo` on the raw clip z
-			; (z_clip = 2*z' + w). At |w| < 0.001 the reference floors w to +0.001; the strict
-			; `0 < w` test here rails that band too.
-			rcp r7.y, r0.w                   ; 1/w
-			slt r7.z, zerovec.x, r0.w        ; p = (0 < w): the vertex is in front of the eye
-			mul r7.w, tgneg.x, r7.z          ; -p
-			add r7.w, onevec.x, r7.w         ; 1-p: behind (or on) the camera plane
-			mul r7.z, tgneg.x, r7.y          ; -1/w
-			add r7.z, c32767.x, r7.z         ; INT16_MAX - 1/w
-			mul r7.z, r7.w, r7.z             ; ... only where w <= 0
-			add r7.y, r7.y, r7.z             ; winv = (w > 0) ? 1/w : INT16_MAX
-			add r7.z, r0.z, r0.z             ; 2*z'
-			add r7.z, r7.z, r0.w             ; + w = the raw clip z
-			mul r7.z, r7.z, r7.y             ; z * winv
-			mul r7.z, fogv[0].x, r7.z        ; * fog_mul
-			add r7.z, fogv[0].y, r7.z        ; + fog_off
-			max r7.x, zerovec.x, r7.z
-			min r7.x, c255.x, r7.z
-		.else
-			rcp r7.x, r0.w                   ; 1/w
-			mul r7.x, r0.z, r7.x             ; z/w (PICA range; fogv is pre-scaled)
-			; A vertex behind the eye (w < 0) carries the near-plane ratio (-1), not its mirrored
-			; z/w: the hardware clipper generates the near-plane fragment and its fog factor
-			; interpolates from this vertex, so a mirrored ratio poisons a band along every
-			; near-plane straddle. A front vertex keeps its ratio.
-			cmp zerovec.x, gt, gt, r0.w      ; 0 > w
-			ifc cmp.x
-				mov r7.x, tgneg.x
-			.end
-			mul r7.x, fogv[0].x, r7.x        ; * fog_mul
-			add r7.x, fogv[0].y, r7.x        ; + fog_off
-			max r7.x, zerovec.x, r7.x
-			min r7.x, c255.x, r7.x
+		rcp r7.x, r0.w                   ; 1/w
+		mul r7.x, r0.z, r7.x             ; z/w (PICA range; fogv is pre-scaled)
+		; A vertex behind the eye (w < 0) carries the near-plane ratio (-1), not its mirrored
+		; z/w: the hardware clipper generates the near-plane fragment and its fog factor
+		; interpolates from this vertex, so a mirrored ratio poisons a band along every
+		; near-plane straddle. A front vertex keeps its ratio.
+		cmp zerovec.x, gt, gt, r0.w      ; 0 > w
+		ifc cmp.x
+			mov r7.x, tgneg.x
 		.end
+		mul r7.x, fogv[0].x, r7.x        ; * fog_mul
+		add r7.x, fogv[0].y, r7.x        ; + fog_off
+		max r7.x, zerovec.x, r7.x
+		min r7.x, c255.x, r7.x
 		mul r4.w, inv255.x, r7.x             ; the reference stores the factor in a uint8
 	.else
 		mul r4.w, inv255.w, incn.w

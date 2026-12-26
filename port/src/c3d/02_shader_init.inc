@@ -26,8 +26,6 @@
 typedef struct {
     int mvp, uvx, tgv, lights, fogv;              /* float vector register bases */
     int uv_quant, texgen_en, light_en, fog_en;    /* boolean register ids (raw, 0x68..0x77) */
-    int shade_white;                              /* always false: force shade.rgb = 1 after lighting */
-    int fogwinv;                                  /* always false: the reference's behind-camera reciprocal */
     int eye;                                      /* right-eye replay clip-y delta, else zero */
     int eye3d;                                    /* bool: the draw takes the eye delta (false for 2-D) */
     int light_more;                               /* bool: lights 1..3 are present, so the program runs them */
@@ -73,8 +71,6 @@ static void c3d_native_shader_init(void) {
     s_nat_u.texgen_en = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "texgen_en");
     s_nat_u.light_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_en");
     s_nat_u.fog_en    = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "fog_en");
-    s_nat_u.shade_white = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "shade_white");
-    s_nat_u.fogwinv   = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "fogwinv");
     s_nat_u.eye       = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "eye");
     s_nat_u.eye3d     = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "eye3d");
     s_nat_u.light_more = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_more");
@@ -90,13 +86,12 @@ static void c3d_native_shader_init(void) {
         char line[224];
         snprintf(line, sizeof line,
                  "[tgfx3ds] native vshader: shbin=%uB loc mvp=%d uvx=%d tgv=%d lights=%d fogv=%d eye=%d "
-                 "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x shadew=0x%02x fogwinv=0x%02x "
+                 "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x "
                  "eye3d=0x%02x more=0x%02x",
                  (unsigned) tgfx_native_shbin_size,
                  s_nat_u.mvp, s_nat_u.uvx, s_nat_u.tgv, s_nat_u.lights, s_nat_u.fogv, s_nat_u.eye,
                  (unsigned) (s_nat_u.uv_quant & 0xff), (unsigned) (s_nat_u.texgen_en & 0xff),
                  (unsigned) (s_nat_u.light_en & 0xff), (unsigned) (s_nat_u.fog_en & 0xff),
-                 (unsigned) (s_nat_u.shade_white & 0xff), (unsigned) (s_nat_u.fogwinv & 0xff),
                  (unsigned) (s_nat_u.eye3d & 0xff), (unsigned) (s_nat_u.light_more & 0xff));
         plat3dsBootLog(line);
     }
@@ -104,7 +99,6 @@ static void c3d_native_shader_init(void) {
         || s_nat_u.eye < 0
         || !C3D_BOOL_LOC_OK(s_nat_u.uv_quant) || !C3D_BOOL_LOC_OK(s_nat_u.texgen_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.light_en) || !C3D_BOOL_LOC_OK(s_nat_u.fog_en)
-        || !C3D_BOOL_LOC_OK(s_nat_u.shade_white) || !C3D_BOOL_LOC_OK(s_nat_u.fogwinv)
         || !C3D_BOOL_LOC_OK(s_nat_u.eye3d) || !C3D_BOOL_LOC_OK(s_nat_u.light_more)
         || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en) || !C3D_BOOL_LOC_OK(s_nat_u.heat_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.grass_en)
@@ -116,12 +110,8 @@ static void c3d_native_shader_init(void) {
         plat3dsBootLog("[tgfx3ds] native vshader: uniform resolve FAILED - native draw disabled");
         return;
     }
-    /* The shader's `fogwinv` and `shade_white` branches are measurement arms that never ship: both bools
-     * are false for the program's lifetime (vault: turok/findings/gbi-free-3ds6-behind-camera-fog-rule-refuted
-     * and 3ds6-the-shade-lane-is-not-the-ac-owner-and-the-default-arm-stays-byte-identical). */
-    C3D_BoolUnifs[GPU_VERTEX_SHADER] &= (u16) ~(BIT(s_nat_u.fogwinv - 0x68)
-                                                | BIT(s_nat_u.shade_white - 0x68)
-                                                | BIT(s_nat_u.water_en - 0x68)
+    /* The effects' branches start off. */
+    C3D_BoolUnifs[GPU_VERTEX_SHADER] &= (u16) ~(BIT(s_nat_u.water_en - 0x68)
                                                 | BIT(s_nat_u.heat_en - 0x68)
                                                 | BIT(s_nat_u.grass_en - 0x68)
                                                 | BIT(s_nat_u.skin_en - 0x68)
