@@ -24,9 +24,9 @@
  * is seen (one build a frame, an old mesh given back after the frame), drawn on every frame at least one of its
  * sections was staged, at the overlay point (after the world, the particles and the heat warp, before the weapon).
  *
- * THE NEAR FIELD. With the wobble on, a cell nearer than its radius (with hysteresis) draws a finer grid: the wobble
- * samples the scene copy at the vertex's own screen point, exact only at the vertices. Its amplitude fades to zero with
- * the distance from the eye (FXW_WARP_R: where the shift falls under half a pixel, scaled by the render size), so the
+ * THE NEAR FIELD. With the wobble on, a cell nearer than its radius (with hysteresis) draws a finer grid, which carries
+ * the wobble's short waves; the scene copy is sampled at the pixel's own screen point plus their shift. The amplitude
+ * fades to zero with the distance from the eye (FXW_WARP_R: where the shift falls under half a pixel, scaled by the render size), so the
  * output is continuous across the switch. Both meshes are kept once built.
  * Nothing here runs while fx_water is off or the sky and fx_water_warp == 0, and nothing writes game state.
  * Not a header; the include order in the host file is load-bearing. */
@@ -835,6 +835,8 @@ static int              s_fxw_draw_n, s_fxw_cursor;
 #define FXW_RIPPLE_TILT  0.035f   /* the cube reflection's ripple: the normal's tilt (radians, about) */
 #define FXW_RIPPLE_AMP   1.5f     /* the mirror's: a shift of AMP * (render width) / w pixels, as the wobble's */
 #define FXW_WARP_AMP     0.6f     /* the refraction wobble, A: a shift of A * (render width) / w pixels (world-scale): 400 px, 30 units away: 8 px */
+#define FXW_WARP_LOW     24.0f    /* an eye lower over the water than this has a smaller shift: at most 16 pixels, what the PICA's scene copy
+                                   * holds past the picture's edge (gfx_citro3d.cpp COPY_EDGE) */
 #define FXW_WARP_FADE    0.4f     /* the amplitude fades to zero over the last 40 % of the radius */
 #define FXW_GLINT_GAIN   3.0f
 
@@ -857,7 +859,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
     const float R = fxw_warp_radius();   /* the near radius: the warp's and the fine grid's reach */
     float phase;
     uint32_t pool_warp = 0;              /* bit = the pool has a cube's cell in the warp's reach (FXW_POOL_MAX 32) */
-    int g, o, copy = 0, built = 0;
+    int g, o, pass, copy = 0, built = 0;
 #if defined(PLATFORM_3DS)
     if (s_fxw_nprobe || s_fxw_job_state) { turok_fx_view_now(); fxw_maps_pump(); }
 #endif
@@ -878,16 +880,18 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         }
         if (warp && G->near_) {
             copy = 1;
-            /* the warp's draws replace the water's pixel, the others blend over it: groups that share a band must do the
-             * same, so with cubes a pool warps as one (the amplitude is zero past the radius, on the coarse grid too) */
-            if (G->probe >= 0) pool_warp |= 1u << G->pool;
+            /* without a draw of its own the warp makes a group replace the water's pixel, where the others blend over it:
+             * groups that share a band must do the same, so with cubes a pool warps as one (zero amplitude past the radius) */
+            if (!TURFX_WARP_PASS && G->probe >= 0) pool_warp |= 1u << G->pool;
         }
     }
     if (copy) tgfx_native_stage_scene_copy(-1.0f, 1.0f);   /* the wobble samples it, over the whole width */
-    for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < TURFX_WREFL_MAX; o++) {
+    /* pass 0: the near cells' wobble (TURFX_WARP_PASS); pass 1: the reflections, over all of it */
+    for (pass = TURFX_WARP_PASS ? 0 : 1; pass < 2; pass++) for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < TURFX_WREFL_MAX; o++) {
         FxwGroup *G = &s_fxw_group[s_fxw_order[o]];
-        const FxwProbe *pb = G->probe >= 0 && s_fxw_probe[G->probe].map != TGFX_NULL ? &s_fxw_probe[G->probe] : NULL;
-        const int fine = G->near_ && (warp || g_cfg_fx_water == TURFX_WATER_MIRROR);   /* a cube's picture has faded out where the coarse grid would bend it */
+        const FxwProbe *pb = pass && G->probe >= 0 && s_fxw_probe[G->probe].map != TGFX_NULL ? &s_fxw_probe[G->probe] : NULL;
+        const int wob = warp && pass == !TURFX_WARP_PASS;   /* this pass draws the wobble */
+        const int fine = G->near_ && (wob || g_cfg_fx_water == TURFX_WATER_MIRROR);   /* a cube's picture has faded out where the coarse grid would bend it */
         TurokFxWreflDraw *e;
         TurokFxWaterDraw *w;
         TGfxNativeDraw *rd;
@@ -896,14 +900,15 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         float mp[16], h, fog, wv, share;
         uint32_t idx;
         int i, k, nf, warps;
-        if (G->seen != s_fxw_frame + 1) continue;
-        if (g_cfg_fx_water != TURFX_WATER_MIRROR && !pb && !(warp && fine)) continue;   /* the water draw's own sky is all there is */
+        if (G->seen != s_fxw_frame + 1 || (!pass && !(warp && G->near_))) continue;
+        if (g_cfg_fx_water != TURFX_WATER_MIRROR && !pb && !(wob && fine)) continue;   /* the water draw's own sky is all there is */
         if ((G->dirty[fine] || (G->mesh[fine] == TGFX_NULL && !G->none[fine])) && !built) {   /* one build a frame (cold) */
             if (fxw_group_build(G, fine)) { built = 1; G->dirty[fine] = 0; }   /* else its sections are not there yet: the next frame asks again */
         }
         nf = fine && G->mesh[1] != TGFX_NULL;           /* the fine grid not built yet: coarse, no warp, this frame */
         if (G->mesh[nf] == TGFX_NULL) continue;
-        warps = warp && (nf || (G->probe >= 0 && ((pool_warp >> G->pool) & 1u)));
+        if (!pass && !nf) continue;
+        warps = wob && (nf || (G->probe >= 0 && ((pool_warp >> G->pool) & 1u)));
         if (g_cfg_fx_water != TURFX_WATER_MIRROR && !pb && !warps) continue;
         if (G->first_entry < 0 || G->first_entry >= s_fx_water_n) continue;
         {   const uint32_t ri = s_fx_water_idx[G->first_entry];
@@ -921,7 +926,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         for (k = 0; k < 4; k++) mp[12 + k] += G->org[0] * w->proj[k] + (G->org[1] + FXW_LIFT) * w->proj[4 + k] + G->org[2] * w->proj[8 + k];
         memset(e, 0, sizeof *e);
         e->w = w;
-        e->mirror = s_fxw_mirror_on;
+        e->mirror = pass && s_fxw_mirror_on;
         share = g_cfg_fx_water == TURFX_WATER_MIRROR ? fxw_plane_share(h) : 1.0f;
         if (s_fxw_plane_set && !e->mirror) share = 0.0f;   /* no image this frame: not the sky instead */
         e->plane[0] = h;
@@ -944,7 +949,9 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         }
         /* the surface (fx_water_warp, near cells only): the wobble, the reflection kind under it, glints */
         {   const float kf = 1.0f / (FXW_WARP_FADE * (TURFX_LT(1.0f, R) ? R : 1.0f));
+            const float up = fabsf(f->eye[1] - h - FXW_LIFT) * (1.0f / FXW_WARP_LOW);
             e->warp[0] = warps ? FXW_WARP_AMP : 0.0f;
+            if (TURFX_WARP_PASS && TURFX_LT(up, 1.0f)) e->warp[0] *= up;
             e->wfade[0] = R * kf; e->wfade[1] = kf; e->wfade[2] = R; e->wfade[3] = 0.0f; }
         e->warp[1] = g_cfg_fx_water == TURFX_WATER_MIRROR ? 1.0f : 0.0f;
 #if defined(PLATFORM_3DS)
@@ -962,7 +969,7 @@ static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
         if (e->mirror) m.key.flags |= TGFX_MF_WR_MIRROR;
         if (pb) m.key.flags |= TGFX_MF_WR_BAKED;
         if (warps) m.key.flags |= TGFX_MF_WR_WARP;
-        m.tex = f->sky_valid ? f->sky_tex : TGFX_NULL;
+        m.tex = pass && f->sky_valid ? f->sky_tex : TGFX_NULL;
         /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the group's centre (the GL
          * program fogs per vertex; the PICA's fog factor rides the alpha lane, so one fade per group) */
         {   float c[3];

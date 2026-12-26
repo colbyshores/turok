@@ -35,6 +35,7 @@ typedef struct {
     int skin_en;                                  /* the position's w is a bone code (turok_skin.h) */
     int wrefl_en;                                 /* under water_en, heat_en and grass_en false: the water's scene reflection (seam 2b) */
     int wbaked_en;                                 /* under wrefl_en: from a baked map, not the mirror image */
+    int wcopy_en;                                 /* under wrefl_en: the wobble's shifted scene copy instead */
     int light_baked;                              /* under light_en: cn is a baked colour (TGFX_MF_LITBAKED) */
 } C3dNativeUniforms;
 
@@ -81,6 +82,7 @@ static void c3d_native_shader_init(void) {
     s_nat_u.skin_en   = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "skin_en");
     s_nat_u.wrefl_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wrefl_en");
     s_nat_u.wbaked_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wbaked_en");
+    s_nat_u.wcopy_en  = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "wcopy_en");
     s_nat_u.light_baked = shaderInstanceGetUniformLocation(s_nat_prog.vertexShader, "light_baked");
     turokLog("[tgfx3ds] native vshader: shbin=%uB loc mvp=%d uvx=%d tgv=%d lights=%d fogv=%d eye=%d "
              "bools uv_quant=0x%02x texgen=0x%02x light=0x%02x fog=0x%02x "
@@ -98,7 +100,8 @@ static void c3d_native_shader_init(void) {
         || s_nat_u.fx < 0 || !C3D_BOOL_LOC_OK(s_nat_u.water_en) || !C3D_BOOL_LOC_OK(s_nat_u.heat_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.grass_en)
         || !C3D_BOOL_LOC_OK(s_nat_u.skin_en)
-        || !C3D_BOOL_LOC_OK(s_nat_u.wrefl_en) || !C3D_BOOL_LOC_OK(s_nat_u.wbaked_en) || !C3D_BOOL_LOC_OK(s_nat_u.light_baked)) {
+        || !C3D_BOOL_LOC_OK(s_nat_u.wrefl_en) || !C3D_BOOL_LOC_OK(s_nat_u.wbaked_en)
+        || !C3D_BOOL_LOC_OK(s_nat_u.wcopy_en) || !C3D_BOOL_LOC_OK(s_nat_u.light_baked)) {
         /* A stale/mismatched .pica, or picasso renamed a uniform. Uploading a uniform to a -1
          * location is undefined, so the native path stays off and nothing is drawn. */
         turokLog("[tgfx3ds] native vshader: uniform resolve FAILED - native draw disabled");
@@ -110,7 +113,8 @@ static void c3d_native_shader_init(void) {
                                                 | BIT(s_nat_u.grass_en - 0x68)
                                                 | BIT(s_nat_u.skin_en - 0x68)
                                                 | BIT(s_nat_u.wrefl_en - 0x68)
-                                                | BIT(s_nat_u.wbaked_en - 0x68));
+                                                | BIT(s_nat_u.wbaked_en - 0x68)
+                                                | BIT(s_nat_u.wcopy_en - 0x68));
     c3d_unif_blocks_init();
     s_nat_ready = 1;
     /* No constant upload ever writes the eye register, so it starts from a defined zero. */
