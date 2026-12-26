@@ -13,6 +13,12 @@
  * a_pos is a vec4 and why u_texScale is forced to 1 on this path (the uv is pre-multiplied).
  * (vault: turok/findings/pd-revision-3-native-near-clip) */
 
+typedef struct { float x, y, z, w, u, v; unsigned char c[4]; } ClipVtx;
+
+/* the clipped fan for the draw in progress (set by tgfx_draw_mesh_mvp, consumed by its GL block) */
+static ClipVtx *s_clipv;
+static int      s_nclip;
+
 static void attribs_clip(void) {
     glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(2);
     glVertexAttribPointer(0, 4, GL_FLOAT,         GL_FALSE, sizeof(ClipVtx), (void*)0);
@@ -250,29 +256,14 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
     int i = (int)m - 1;
     if (!s_inited) tgfx_init();
     if (!s_prog) return;
-    if (mesh_skipped(i)) return;
-    watch_proj = 0;
     if (mat) tgfx_bind_material(mat);   /* render state + texture + prim/env (dedups on key) */
     /* The per-draw depth decision is applied per draw, not per bind (see tgfx_set_depth_state in
      * turok_gfx.h); it overrides the bind path's depth guess from the render-mode id, since
      * ZMODE and Z_BUFFER are not expressible there. */
     apply_depth_state();
-    meshlog_draw(i, mat, mp);           /* filtered per-mesh/per-draw trace, with the depth state */
     /* Bind the program if nothing has yet; bind_material already bound it via set_frame_uniforms
      * unless it de-duped. */
     if (!s_native_prog_bound) { glUseProgram(s_prog); s_native_prog_bound = 1; }
-    if (idbuf_on()) {
-        /* the ID pass must be a painter's algorithm: no blending (it would mix the codes) and
-         * depth WRITES on, so the frontmost surface is what the capture reads. */
-        glDisable(GL_BLEND);
-        glEnable(GL_DEPTH_TEST);
-        glDepthMask(GL_TRUE);
-        if (s_u_idc >= 0)
-            glUniform4f(s_u_idc, (float)(i & 0xff) / 255.0f, (float)((i >> 8) & 0xff) / 255.0f,
-                        160.0f / 255.0f, 1.0f);
-    } else if (s_u_idc >= 0) {
-        glUniform4f(s_u_idc, 0.0f, 0.0f, 0.0f, 0.0f);
-    }
     if (s_u_mvp >= 0 && mp) glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, mp);
     /* Re-upload even when bind() de-duped: the light/fog state is per FRAME, not per key. */
     upload_material_uniforms(mat);
@@ -312,7 +303,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         ClipVtx *clipv = NULL;
         const int np = build_projected(i, mat, mp, &clipv);
         if (np >= 3) {
-            s_clipv = clipv; s_nclip = np; watch_proj = 1;
+            s_clipv = clipv; s_nclip = np;
             if (s_u_mvp >= 0) { float id[16]; mat_identity(id); glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, id); }
             if (s_u_texScale >= 0) glUniform2f(s_u_texScale, 1.0f, 1.0f);
             upload_uv_uniforms(NULL, 1.0f, 1.0f);
@@ -394,21 +385,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
                 glDrawElements(GL_TRIANGLES, s_meshes[i].index_count, GL_UNSIGNED_SHORT, (void*)0);
             }
         }
-        s_wclipv = s_clipv; s_wnclip = s_nclip;   /* pixwatch_cover reads what was submitted */
         s_clipv = NULL; s_nclip = 0;
-        /* List the covering triangles of every mesh drawn on the watch frame (see pixwatch_covall). The
-         * union over the frame is the candidate set the pixel's depth stack is built from, in draw
-         * order. fl/amask/edge are printed too: a mesh whose covering fragment leaves no trace (no
-         * colour, no depth) was discarded, and the only discard rules are the alpha threshold and the
-         * edge rule. */
-        if (pixwatch_covall()) {
-            fprintf(stderr, "[coverall] M%d cc=%u rm=%u fl=%08x amask=%d edge=%d ref=%.3f dst=%d,%d,%d,%d,%d\n",
-                    i + 1, mat ? mat->key.combine : 0u, mat ? mat->key.render : 0u,
-                    mat ? mat->key.flags : 0u,
-                    (mat && (mat->key.flags & TGFX_MF_ALPHA_MASK)) ? 1 : 0, s_tex_edge, s_alphaRef,
-                    s_depth_test, s_depth_update, s_depth_compare, s_depth_src_prim, (int) s_zmode);
-            pixwatch_cover(&s_meshes[i], i, mat, mp);
-        }
         /* hand the context back (VAO restore also restores the element-buffer binding) */
         glScissor(box[0], box[1], box[2], box[3]);
         if (prev_sc) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
@@ -418,7 +395,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         glBindVertexArray((GLuint) prev_vao);
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) prev_abuf);
     }
-    pixwatch_draw('M', i, mat, mp);
     if (skin && s_u_skin >= 0) glUniform1i(s_u_skin, 0);   /* the dynamic draws share the program */
 }
 

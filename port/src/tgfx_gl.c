@@ -32,7 +32,6 @@
 #include "gl/04_resources.inc"   /* textures, meshes, near-plane classifier */
 #include "gl/09_fx.inc"   /* graphics effects: water uniforms (before 05, which calls it) */
 #include "gl/05_material.inc"   /* render state, uniforms, tgfx_bind_material */
-#include "gl/06_diag.inc"   /* host instruments */
 #include "gl/07_draw_mesh.inc"   /* CPU near clip, tgfx_draw_mesh_mvp */
 #include "gl/08_draw_dyn.inc"   /* dynamic draws, 2-D quads, render-target stubs */
 

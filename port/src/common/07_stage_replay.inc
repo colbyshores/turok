@@ -49,7 +49,6 @@ static void turok_native_p1_report(void)
 int tgfx_native_pretest_culled(TGfxMesh m)
 {
     if (m == TGFX_NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
 #if !defined(PLATFORM_3DS)
     if (s_p1_verify < 0) {
         s_p1_verify = turokEnv(TENV_P1VERIFY) ? 1 : 0;
@@ -100,7 +99,6 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
 {
     TGfxNativeDraw *d;
     if (m == TGFX_NULL || mat == NULL || st == NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
     d = turok_native_open_mesh(m, mat);
     if (!d) return 0;
     HWI_ZONE_BEGIN(capture);
@@ -234,7 +232,7 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
 {
     TGfxNativeDraw *d;
     int idx;
-    if (m == TGFX_NULL || !tgfx_native_mesh_selected(m)) return 0;
+    if (m == TGFX_NULL) return 0;
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_mp_ready();
     if (turok_native_mesh_culled(m, s_nat_mp, &s_frame_state)) {
@@ -491,31 +489,6 @@ uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState
     return tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, st);
 }
 
-#if !defined(PLATFORM_3DS)
-/* Diagnostic: TUROK_NATIVE_RANGE=a,b draws ONLY staged records [a,b) so a bad draw can be
- * bisected out of a frame with plain captures (no rebuild per probe). */
-static int s_rng0 = -1, s_rng1 = 1 << 30;
-static void rng_parse(void)
-{
-    static int done = 0;
-    const char *v;
-    if (done) return; done = 1;
-    v = turokEnv(TENV_NATIVE_RANGE);
-    if (v && *v) { int a = 0, b = 0; if (sscanf(v, "%d,%d", &a, &b) == 2) { s_rng0 = a; s_rng1 = b; } }
-}
-
-/* Isolation probes and the culled exit do not mix. TUROK_NATIVE_RANGE bisects a frame by RECORD
- * INDEX, and a culled section that stages no record moves every index after it, so the probe would
- * bisect a different stream than the one it names. turok_cullexit_level asks this and stages culled
- * records while a probe is armed. (TUROK_NATIVE_ONLYMESH is covered the same way.) */
-int tgfx_native_debug_isolation_active(void)
-{
-    extern int tgfx_native_onlymesh_active(void);
-    rng_parse();
-    return (s_rng0 > 0 || s_rng1 < (1 << 30) || tgfx_native_onlymesh_active()) ? 1 : 0;
-}
-#endif
-
 /* Finale (DL=0): replay every staged draw in stage order — the staged list IS the
  * native ordered command stream, so no display list and no marker walk are needed.
  * Each record carries the lights captured at its own stage time.
@@ -587,10 +560,6 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     if (s_native_draws[idx - 1].screen != s_replay_screen) turok_native_replay_screen(s_native_draws[idx - 1].screen);
 #if !defined(PLATFORM_3DS)
     if (s_replay_screen != TGFX_SCREEN_TOP) { s_host_bottom_drawn = 1; return; }   /* no second screen here */
-#endif
-#if !defined(PLATFORM_3DS)
-    rng_parse();
-    if ((int)(idx - 1) < s_rng0 || (int)(idx - 1) >= s_rng1) return;
 #endif
     /* ★ P0.2 RENDER STUB, NATIVE PATH. The three Fast3D-backend stub sites do not
      * cover this path (cycle F: stub on/off gave identical gfx — a null experiment).

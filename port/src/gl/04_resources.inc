@@ -42,15 +42,6 @@ static void gl_tex_fill(int id, int w, int h, TGfxTexFmt fmt, const void *texels
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     s_textures[id].tex = tex; s_textures[id].w = w; s_textures[id].h = h;
     s_textures[id].hd = 0; s_textures[id].gone = 0; s_textures[id].bw = w; s_textures[id].bh = h;
-    {   /* alpha range of the decoded texels (RGBA32: one alpha byte per texel) */
-        const unsigned char *b = (const unsigned char *) texels;
-        int mn = 255, mx = 0;
-        if (b && (fmt == TGFX_TF_RGBA32)) {
-            for (int i = 0; i < w * h; i++) { int a = b[i * 4 + 3];
-                if (a < mn) mn = a; if (a > mx) mx = a; }
-        } else { mn = mx = 255; }
-        s_textures[id].amin = mn; s_textures[id].amax = mx;
-    }
     tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(w, h, ifmt == GL_R8 ? 1 : 4));
 }
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64_t content_hash) {
@@ -71,12 +62,6 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
     }
     if (!texels) return TGFX_NULL;   /* NULL texels = "name an existing hash only"; a miss creates nothing (matches the C3D backend) */
     tbd_tex(content_hash, w, h, (int) fmt, texels);   /* TUROK_BANNER_DUMP (banner/) */
-    if (turokEnv(TENV_TEX_CENSUS)) {
-        unsigned sum = 0;
-        const unsigned char *bp = (const unsigned char *) texels;
-        for (int i = 0; bp && i < w * h * 4; i++) sum = sum * 31u + bp[i];
-        fprintf(stderr, "[texcensus] create w=%d h=%d fmt=%d hash=%llx sum=%08x\n", w, h, (int)fmt, (unsigned long long)content_hash, sum);
-    }
     /* Uploads RGBA8 / 16-bit luminance from the resolved bytes; the RGBA16/IA8/I8 decode belongs to
      * the texture loader. */
     {
@@ -153,7 +138,6 @@ static int gl_tex_fill_hd(int id, const TGfxHdImage *im) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     s_textures[id].tex = tex; s_textures[id].w = im->w; s_textures[id].h = im->h;
     s_textures[id].hd = 1; s_textures[id].gone = 0; s_textures[id].bw = im->bias_w; s_textures[id].bh = im->bias_h;
-    s_textures[id].amin = im->alpha ? 0 : 255; s_textures[id].amax = 255;
     tgfx_resid_set_bytes(TGFX_RK_TEX, id, TGFX_HEAP_GPU, gl_tex_price(im->w, im->h, 4));
     return 1;
 }

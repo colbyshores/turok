@@ -281,10 +281,6 @@ static GLuint build_program(void) {
          * every mode whose cycle 2 is not PASS2 (e.g. mode 12 TRILERP__MODULATERGB2 = TEXEL0*SHADE).
          * Published per draw. */
         "uniform int u_2cyc;\n"
-        /* Draw-ID attribution (TUROK_NATIVE_IDBUF): when .a > 0.5 every fragment of the draw is painted
-         * with its mesh-id colour instead of shading, so a captured frame shows which draw owns each
-         * pixel. A diagnostic mode, never the default. */
-        "uniform vec4 u_idc;\n"
         /* u_fogvis: nonzero paints the fog factor as greyscale; the host always uploads 0. */
         "uniform int u_fogvis;\n"
         "uniform int u_fxw;\n"
@@ -360,7 +356,6 @@ static GLuint build_program(void) {
         "  return vec4(r, a);\n"
         "}\n"
         "void main(){\n"
-        "  if (u_idc.a > 0.5) { fragColor = vec4(u_idc.rgb, 1.0); return; }\n"
         "  if (u_fogvis == 1) { fragColor = vec4(vec3(v_fog), 1.0); return; }\n"
         /* the heat warp: the displaced copy x the material's tint, alpha = noise gate x vertex alpha (one
          * TEV stage on the PICA: MODULATE(TEXTURE0, CONSTANT), MODULATE(TEXTURE1.a, PRIMARY.a)) */
@@ -505,7 +500,6 @@ void tgfx_init(void) {
         s_u_uvBias   = glGetUniformLocation(s_prog, "u_uvBias");
         s_u_qlit     = glGetUniformLocation(s_prog, "u_qlit");
         s_u_qfog     = glGetUniformLocation(s_prog, "u_qfog");
-        s_u_idc      = glGetUniformLocation(s_prog, "u_idc");
         s_u_fogvis   = glGetUniformLocation(s_prog, "u_fogvis");
         fx_gl_init(s_prog);
     }

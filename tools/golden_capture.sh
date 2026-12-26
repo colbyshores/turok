@@ -91,7 +91,7 @@ fi
 # frames chosen so a) the level is fully loaded, b) the feature is on screen, c) the state is settled.
 #
 # ★ `pflame` is the SEAM-OWNERSHIP scene for S8 (particle billboards), and it exists because the
-# `particles` scene is VACUOUS for S8. Measured with the frame-gated `[dyn]` census (TUROK_NATIVE_DYNFRAME):
+# `particles` scene is VACUOUS for S8. Measured with a per-draw census (since removed):
 # every particle draw at warp 0/3000/5000 sits 450-3000 units from the camera (zw 0.983..0.9999) and lands
 # BEHIND the world geometry at its own pixels, so the billboard paints nothing in EITHER arm — and the
 # ablation `TUROK_NATIVE=all` vs `all-minus-s8` on that scene is 0 differing pixels. At warp 6000 frame 64 a
@@ -100,8 +100,8 @@ fi
 #
 # `fx6000` is the SEAM-OWNERSHIP scene for S9 (FX swooshes, src/PR/tengine/fx.c CFxSystem__DrawSwoosh):
 # at warp 6000 the Campaigner's hand ribbon rasterises from ~frame 170 and owns ~0.22% of the frame at
-# 190 (verified with TUROK_NATIVE_FXTINT=1, which flattens the ribbon to magenta — the dynamic-draw
-# analogue of TUROK_NATIVE_IDBUF). Without a scene where a seam's geometry actually lands on pixels,
+# 190 (verified with TUROK_NATIVE_FXTINT=1, which flattens the ribbon to
+# magenta). Without a scene where a seam's geometry actually lands on pixels,
 # its A/B is VACUOUS: an arm that draws nothing is also byte-identical to the reference (vault
 # 30-architecture/patterns/a-byte-identical-pair-falsifies-nothing-unless-the-arms-render-differently.md).
 #

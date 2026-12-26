@@ -753,14 +753,6 @@ uint64_t tgfx_tex_hash(TGfxTex t);
 uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                                      int prim, const TGfxDrawState *st);
 uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState *st);
-/* TUROK_NATIVE_ONLYMESH="a,b" filter: returns 0 (-> fall back to the GBI path for this section)
- * for meshes not listed, so a single mesh's native draw can be A/B-ed against the interpreter's
- * rendering of the SAME mesh with the rest of the frame held identical. 1 = selected/unset. */
-int tgfx_native_mesh_selected(TGfxMesh m);
-/* 1 while a per-record isolation probe (TUROK_NATIVE_RANGE / TUROK_NATIVE_ONLYMESH) is armed;
- * levers that remove records must not run under one, or the probe bisects a different stream. */
-int      tgfx_native_debug_isolation_active(void);
-int      tgfx_native_onlymesh_active(void);
 void     tgfx_native_replay(uint32_t idx, const float *mp);       /* called by the interpreter */
 void     tgfx_native_replay_all(void);   /* DL=0 finale: replay the staged list in order, no walk */
 void     tgfx_native_frame_open(void);   /* DL=0 PC frame-open (tgfx_frame.c; gfx_pc replacement) */

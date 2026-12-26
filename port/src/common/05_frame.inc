@@ -1,6 +1,6 @@
 /* === 05_frame.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
  * The frame-clear intent and its bands, the culled-section exit level, the stage hash, the staged-list
- * rewind and tgfx_native_end_frame, the per-mesh isolation probes.
+ * rewind and tgfx_native_end_frame.
  * Not a header; the include order in the host file is load-bearing. */
 /* ================= S4: frame clear intent + executor contract =================
  * Storage + policy only; the GPU half is per-backend (`tgfx_frame_clear_apply`). Everything is
@@ -124,11 +124,7 @@ int tgfx_frameclear_selftest(void)
 
 static unsigned s_frame_no;
 
-/* Frame ordinal for the PIXEL-WATCH probe (port/src/tgfx_gl.c pixwatch_draw). This is the
- * only place in the HAL that is guaranteed to run exactly once per replayed frame, so it is
- * where the frame number comes from: s_frame_no counts replays-completed frames and
- * is monotonic from 0. A probe that wants "the draw that painted pixel p of frame N" has to be
- * able to name the frame; without it every readback in the run would have to be logged. */
+/* Replayed frames so far: tgfx_native_end_frame, which runs once per frame, counts them. */
 unsigned tgfx_native_frame_no(void) { return s_frame_no; }
 
 /* Residency class request for the next tgfx_tex_create (turok_gfx.h). */
@@ -145,14 +141,13 @@ void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
 #if defined(PLATFORM_3DS)
 static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
 #else
-/* Off under the instruments that address the staged stream by record (the isolation probes) or read
- * the culled records: the hoisted-cull verifier and the banner dump. */
+/* Off under the instruments that read the culled records: the hoisted-cull verifier and the banner dump. */
 static int s_cullexit = -1;
 static int turok_cullexit_level(void)
 {
     if (s_cullexit < 0) {
         s_cullexit = TUROK_CULLEXIT;
-        if (tgfx_native_debug_isolation_active() || turokEnv(TENV_P1VERIFY)
+        if (turokEnv(TENV_P1VERIFY)
             || turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
             s_cullexit = 0;
     }
@@ -353,38 +348,3 @@ void tgfx_native_end_frame(void)
     tgfx_owner_flush();
 }
 
-/* Per-draw parity isolation (TUROK_NATIVE_ONLYMESH="185,195"): stage native draws ONLY for the
- * listed mesh handles and let every other section fall through to its `gSPDisplayList`, so the
- * interpreter renders the whole frame except the probed meshes. Diffing that frame against the
- * pure-interpreter frame isolates ONE mesh's native-vs-GBI rendering with everything else held
- * identical (PD `44_kill_the_gbi_log.md` per-subject instrumenting; gdx-3ds `gdx3ds_verify.h`).
- * Empty/unset = every section is native-capable (the normal S2 behaviour). */
-#if defined(PLATFORM_3DS)
-int tgfx_native_mesh_selected(TGfxMesh m) { (void) m; return 1; }   /* no environment: no filter */
-#else
-int tgfx_native_onlymesh_active(void);
-int tgfx_native_mesh_selected(TGfxMesh m)
-{
-    static char s_list[1024]; static int s_on = -1;
-    char buf[1024], *p;
-    if (s_on < 0) {
-        const char *v = turokEnv(TENV_NATIVE_ONLYMESH);
-        s_on = 0;
-        if (v && *v) { snprintf(s_list, sizeof s_list, "%s", v); s_on = 1; }
-    }
-    if (!s_on) return 1;
-    snprintf(buf, sizeof buf, "%s", s_list);
-    for (p = strtok(buf, ","); p; p = strtok(NULL, ","))
-        if (atoi(p) == (int) m) return 1;
-    return 0;
-}
-
-/* Is the ONLYMESH filter armed? Its `s_on` is a function-local static; the culled-exit gate needs to
- * know without re-reading the environment (see tgfx_native_debug_isolation_active). */
-int tgfx_native_onlymesh_active(void)
-{
-    static int cached = -1;
-    if (cached < 0) { const char *v = turokEnv(TENV_NATIVE_ONLYMESH); cached = (v && *v) ? 1 : 0; }
-    return cached;
-}
-#endif

@@ -12,8 +12,6 @@ typedef struct { GLuint vbo, ibo; GLsizei index_count; uint64_t hash; int used;
                  TGfxVtxN64 *verts; int nverts;
                  uint16_t   *indices; int nindices; } GlMesh;
 typedef struct { GLuint tex; int w, h; uint64_t hash; int used; int refs;
-                 /* decoded texel-alpha range (read by the dynamic-draw log) */
-                 int amin, amax;
                  /* HD pack image: its own mip chain, always sampled with it; the half-texel bias stays on the
                   * grid of the N64 texture it replaces (bw x bh; w x h for every other texture). */
                  int hd, bw, bh;
@@ -30,7 +28,7 @@ static GLint  s_u_mvp, s_u_texScale, s_u_fogMul, s_u_fogOff, s_u_useFog,
               s_u_tex1, s_u_useTex1,
               s_u_lit, s_u_nlights, s_u_ambient, s_u_lcoeff, s_u_lcol, s_u_cc, s_u_edge, s_u_amask,
               s_u_2cyc,
-              s_u_lod, s_u_primlod, s_u_idc, s_u_fogvis, s_u_texgen, s_u_lookat, s_u_shadeGain,
+              s_u_lod, s_u_primlod, s_u_fogvis, s_u_texgen, s_u_lookat, s_u_shadeGain,
               s_u_texQ, s_u_uvStep, s_u_qlit, s_u_qfog, s_u_uvBias, s_u_edgeref;
 
 /* Fragment-shader constants (the shader keeps the matching uniforms): shade gain 1, alpha-edge

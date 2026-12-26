@@ -686,7 +686,7 @@ static TGfxVtxDyn	s_fxSwooshStage[FX_SWOOSH_STAGE_MAX] ;
 static INT32		s_fxSwooshN ;
 static INT32		s_fxSwooshStatVerts ;
 
-/* Seam-ownership probe — the dynamic-draw counterpart of TUROK_NATIVE_IDBUF (tgfx_gl.c:1288).
+/* Seam-ownership probe.
  * Painting a staged ribbon a flat colour is how a capture proves the native draw OWNS pixels;
  * without it an all-black/empty arm and a correct arm are indistinguishable in an A/B. */
 static int FxSwooshTint(void)
