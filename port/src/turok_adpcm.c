@@ -10,6 +10,9 @@
  * It reads the ADPCM bitstream BYTE-BY-BYTE, so it is endian-agnostic (the N64 streams are
  * big-endian but the byte-wise reads reconstruct the values correctly on a little-endian host).
  */
+#include <stdio.h>
+#include <PR/ultratypes.h>
+
 /* Coefficients + sizes, inlined from src/PR/tengine/adpcm2.h (not on the port include path). */
 #define MAX_FILTERS  4
 #define F0CA   0
@@ -25,13 +28,6 @@
 #define BITM     ((1<<BITS)-1)
 #define BIT_SIGN (1<<(BITS-1))
 
-typedef unsigned char  u8;
-typedef unsigned short u16;
-typedef unsigned int   u32;
-typedef signed char    s8;
-typedef signed short   s16;
-typedef signed int     s32;
-
 #ifndef min
 #define min(a,b) ((a) < (b) ? (a) : (b))
 #endif
@@ -39,19 +35,10 @@ typedef signed int     s32;
 #define max(a,b) ((a) > (b) ? (a) : (b))
 #endif
 
-/* 1 = fixed point coefficients (matches the N64/dosvers build) */
-#define COEF_FIXED   1
-
-#if COEF_FIXED
+/* fixed-point coefficients, as the N64 has them */
 #define FIXED_SCALE  16
-#define COEF         s32
 static s32 FCA[MAX_FILTERS] = { F0CA*(1<<FIXED_SCALE), F1CA*(1<<FIXED_SCALE), F2CA*(1<<FIXED_SCALE), F3CA*(1<<FIXED_SCALE) };
 static s32 FCB[MAX_FILTERS] = { F0CB*(1<<FIXED_SCALE), F1CB*(1<<FIXED_SCALE), F2CB*(1<<FIXED_SCALE), F3CB*(1<<FIXED_SCALE) };
-#else
-#define COEF         float
-static float FCA[MAX_FILTERS] = { F0CA, F1CA, F2CA, F3CA };
-static float FCB[MAX_FILTERS] = { F0CB, F1CB, F2CB, F3CB };
-#endif
 
 /* --- Header bitstream --- */
 static u32 rdh_BitBuffer;
@@ -117,7 +104,7 @@ static void adpcmDecodeSignal(s16 *RawBuffer, s32 SampleLen)
 	s16 Shift = 0, Type = 0;
 	s32 BlockPos = 0;
 	u8  BlockHeader;
-	COEF fca = 0, fcb = 0;
+	s32 fca = 0, fcb = 0;
 
 	/* initial prediction */
 	ps = (s16)(adpcmReadBitsD(8) << 8);
@@ -136,11 +123,7 @@ static void adpcmDecodeSignal(s16 *RawBuffer, s32 SampleLen)
 			t = ((s | ~BITM) << Shift);
 		else
 			t = (s << Shift);
-#if COEF_FIXED
 		t += (x1 * fca + x2 * fcb) >> FIXED_SCALE;
-#else
-		t += (x1 * fca + x2 * fcb);
-#endif
 		x2 = x1;
 		x1 = t;
 		v = ps + t;
@@ -167,7 +150,6 @@ s32 adpcmDecode(s16 **RawBuffers, u8 *ADPCMBuffer, s32 NumSignals)
 	SampleLen |= *adpcm_Hdr++;
 
 	if (turok_adpcm_cap > 0 && (SampleLen > turok_adpcm_cap || SampleLen < 0)) {
-		extern int fprintf(void*, const char*, ...); extern void *stderr;
 		fprintf(stderr, "[adpcm] CLAMP SampleLen=%d -> cap=%d (malformed/mis-located stream)\n",
 		        SampleLen, turok_adpcm_cap);
 		SampleLen = turok_adpcm_cap;
