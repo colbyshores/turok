@@ -9,9 +9,8 @@
  *   - The dedicated AUDIO THREAD mirrors PD's audio_3ds.c thread: a recursive synthLock + a
  *     poll-paced refill loop, gated by TUROK_AUDIO_THREAD. PD spins it only on 3DS (desktop
  *     inline); turok runs it on desktop too (pthread, so it works in every backend incl.
- *     headless), per this port's "audio on its own thread" goal. The N64 already ran audio
- *     on a dedicated thread (audiomgr.c osCreateThread(THREAD_AUDIO)); this restores it while
- *     game/gfx stay cooperative.
+ *     headless), per this port's "audio on its own thread" goal. The N64 ran
+ *     audio on a thread of its own too; the game and the drawing stay on the main one.
  *
  * STAGED (M4): audio_synth_frame() is the SINGLE seam later stages swap from the S1 test
  * tone / silence to the real synth — at S3 its body becomes amgrFrame() (the naudio synth,

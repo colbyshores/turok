@@ -27,7 +27,6 @@ _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit
 #define SECTION_COUNT			4
 #define SECTION_SIZE				8
 
-extern OSSched         sc;
 
 extern char _sfxtblSegmentRomStart[], _sfxtblSegmentRomEnd[];
 extern char _seqtblSegmentRomStart[], _seqtblSegmentRomEnd[];
@@ -188,7 +187,7 @@ void initAudio(void)
 	}
 
 
-	amCreateAudioMgr(&c, PRIORITY_AUDIO, &amc);
+	amCreateAudioMgr(&c, &amc);
 
     /*
      * Create the sequence and the sequence player

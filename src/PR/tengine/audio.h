@@ -34,7 +34,7 @@
  * queue plus a PLAY burst and fits the audio heap (~28KB more; ~17KB spare). */
 #define MAX_UPDATES           1024
 #define MAX_EVENTS            512  /* port: large margin so CSP evtq never overflows → no spin */
-#define AUDIO_HEAP_SIZE       299008
+#define AUDIO_HEAP_SIZE       167936
 #define EXTRA_SAMPLES         80
 #define NUM_OUTPUT_BUFFERS    3			/* Need three of these */
 /* PORT audio-rate note (kept at the shipped 22050): the classic libaudio synth plays samples at
@@ -45,25 +45,9 @@
  * samples from another Iguana title — were 44100-stored; with the real retail banks, 44100 plays them
  * 2x too fast, so 22050 is correct.) */
 #define OUTPUT_RATE           22050
-#define QUIT_MSG              10
-
-#define DMA_BUFFER_LENGTH     0x800		/* Larger buffers result in fewer DMA' but more  */
-                                       /* memory being used.  */
-
 #define NUM_ACMD_LISTS        2			/* two lists used by this example                */
 #define MAX_RSP_CMDS          4096		/* max number of commands in any command list.   */
                                        /* Mainly dependent on sequences used            */
-
-#define NUM_DMA_BUFFERS       64			/* max number of dma buffers needed.             */
-                                       /* Mainly dependent on sequences and sfx's       */
-
-#define NUM_DMA_MESSAGES      64			/* The maximum number of DMAs any one frame can  */
-                                       /* have.                                         */
-
-#define FRAME_LAG             1      /* The number of frames to keep a dma buffer.    */
-                                       /* Increasing this number causes buffers to not  */
-                                       /* be deleted as quickly. This results in fewer  */
-                                       /* DMA's but you need more buffers.              */
 
 #define	ENVIRONMENTAL_PRIORITY	100
 #define	LOOP_PRIORITY				100
@@ -232,7 +216,7 @@ INT16 playElement(INT32 VirtualHandle, CVector3 *vPos, int flags);
 INT16 GetNextVoice(INT16	cfxnum, INT16	sfxnum, INT16 Priority, CVector3 *vPos, WORD Flags);
 void	killCFX(INT32 VirtualHandle);
 void	UpdateWorldSound(void);
-void  amCreateAudioMgr(ALSynConfig *c, OSPri priority, amConfig *amc);
+void  amCreateAudioMgr(ALSynConfig *c, amConfig *amc);
 int	SoundHandleToChannel(INT32 VirtualHandle, INT32 HandleType);
 void	SetSoundPosition(INT32 channel, float X, float Y, float Z, int flags);
 INT16 modifySFX(INT32 VirtualHandle);
@@ -274,7 +258,6 @@ void CAudioList__Flush(void) ;
 
 
 ///// Externals
-extern u64						audYieldBuf[];
 extern u64						audioHeap[];
 extern t_AudioWorld			AW;
 extern float					__GlobalSFXscalar;
