@@ -161,10 +161,8 @@ static void __attribute__((noinline)) turok_native_tail_materialise(void)
  *
  * A REAL record is still staged while somebody reads the list by position: a WORLD-RETAIN capture
  * (s_keep_culled, set by geometry.c together with its capture slot: turokRetainSect reads the record
- * back and RetainEnd counts them) and the host instruments in turok_cullexit_level(). Both callers
- * run only with fx_mode NONE. The flag is read on the culled path only.
- *
- * -DTUROK_CULLEXIT=0 (3DS) / TUROK_CULLEXIT=0 in the environment (host) restores the record. */
+ * back and RetainEnd counts them) and, on the host, the banner dump, which lists culled sections too.
+ * Both callers run only with fx_mode NONE. The flag is read on the culled path only. */
 static int __attribute__((noinline)) turok_native_stage_culled_record(TGfxMesh m, const TGfxMaterial *mat,
                                                                       uint32_t rm, int gf)
 {
@@ -178,15 +176,16 @@ static int __attribute__((noinline)) turok_native_stage_culled_record(TGfxMesh m
  * record (0 = no room). */
 int __attribute__((noinline)) tgfx_native_stage_culled(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, int gf)
 {
-    if (turok_cullexit_level() == 0 || s_keep_culled)
-        return turok_native_stage_culled_record(m, mat, rm, gf);
+    int keep = s_keep_culled;
+#if !defined(PLATFORM_3DS)
+    if (turokEnv(TENV_BANNER_DUMP)) keep = 1;
+#endif
+    if (keep) return turok_native_stage_culled_record(m, mat, rm, gf);
     /* The record this replaces was refused when a pool could not grow; then there is no publish and no
      * tail either, and the batch keeps the previous record's state. */
     if (!native_draws_ensure((int) s_native_count + 1) || !turok_native_light_room())
         return 0;
-    if (turok_cullexit_level() == 1)
-        turok_native_publish_lights();
-    else if (s_nat_mtx_dirty == NAT_DIRTY) {
+    if (s_nat_mtx_dirty == NAT_DIRTY) {
         s_nat_mtx_dirty = NAT_OWED + s_nmtx_depth;
         CX_COUNT(owed);
     }
@@ -676,7 +675,7 @@ static int tgfx_cullexit_selftest(void)
         CXT(s_nmtx_stack), CXT(s_nmtx_depth), CXT(s_nmtx_proj), CXT(s_nat_mtx_dirty), CXT(s_nat_pub_valid),
         CXT(s_nat_mp_valid), CXT(s_nat_num_lights), CXT(s_nat_lit_coeff), CXT(s_nat_lookat_coeff),
         CXT(s_nat_light), CXT(s_nat_lookat), CXT(s_nat_lookat_enabled), CXT(s_frame_state),
-        CXT(s_frame_cycle), CXT(s_tail), CXT(s_cullexit), CXT(g_turok_proj_is_2d), CXT(s_cx),
+        CXT(s_frame_cycle), CXT(s_tail), CXT(g_turok_proj_is_2d), CXT(s_cx),
 #undef CXT
     };
     enum { NST = (int) (sizeof st / sizeof st[0]) };
@@ -693,7 +692,6 @@ static int tgfx_cullexit_selftest(void)
         cxt_seed = 12345u; nvis = 0;
         for (o = 0, i = 0; i < NST; i++) { memcpy(st[i].p, save + o, st[i].n); o += st[i].n; }
         memset(&s_cx, 0, sizeof s_cx);
-        s_cullexit = 2;
         for (i = 0; i < EVENTS; i++) {
             const uint32_t ev = cxt_rnd(16), batch_end = !cxt_rnd(8);   /* drawn in both passes: one stream */
             uint8_t rec[TUROK_N64_LIGHT_SZ];

@@ -1,5 +1,5 @@
 /* === 05_frame.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The frame-clear intent and its bands, the culled-section exit level, the stage hash, the staged-list
+ * The frame-clear intent and its bands, the stage hash, the staged-list
  * rewind and tgfx_native_end_frame.
  * Not a header; the include order in the host file is load-bearing. */
 /* ================= S4: frame clear intent + executor contract =================
@@ -130,29 +130,9 @@ unsigned tgfx_native_frame_no(void) { return s_frame_no; }
 /* Residency class request for the next tgfx_tex_create (turok_gfx.h). */
 int g_tgfx_tex_evictable;
 
-/* The culled-section exit (tgfx_native_stage_culled): 0 = off, a culled section stages a record;
- * 1 = it stages none; 2 = nor does it compute the light coefficients (see NAT_OWED). */
-#ifndef TUROK_CULLEXIT
-#define TUROK_CULLEXIT 2
-#endif
+/* 1 while somebody reads the culled sections back as records: a WORLD-RETAIN capture (geometry.c). */
 static int s_keep_culled;
 void tgfx_native_keep_culled(int on) { s_keep_culled = on; }
-
-#if defined(PLATFORM_3DS)
-static inline int turok_cullexit_level(void) { return TUROK_CULLEXIT; }
-#else
-/* Off under the banner dump, which reads the culled records. */
-static int s_cullexit = -1;
-static int turok_cullexit_level(void)
-{
-    if (s_cullexit < 0) {
-        s_cullexit = TUROK_CULLEXIT;
-        if (turokEnv(TENV_BANNER_DUMP))   /* banner/: the dump lists culled sections too */
-            s_cullexit = 0;
-    }
-    return s_cullexit;
-}
-#endif
 
 #if !defined(PLATFORM_3DS)
 /* TUROK_STAGEHASH: 64-bit FNV-1a over everything the backends consume from the game for one frame.
