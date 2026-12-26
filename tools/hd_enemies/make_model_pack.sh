@@ -82,7 +82,7 @@ J=${MODEL_JOBS:-$(( ($(nproc) + 3) / 6 ))}; [ "$J" -ge 1 ] || J=1
 echo "[modelpack] ${#LOOKS[@]} models, $J at a time (kept in $HD_ENEMIES_DATA)..."
 printf '%s\n' "${LOOKS[@]}" | xargs -P "$J" -I{} bash -c 'one {}' || die "some models did not build"
 if [ -n "$BK" ]; then
-	mapfile -t ROBOTS < <(cd "$HERE" && python3 -c 'import robots; print(*robots.LOOKS, sep="\n")')   # in this order: the pack finds the first that fits
+	mapfile -t ROBOTS < <(cd "$HERE" && python3 -c 'import robots, robots_b; print(*robots.LOOKS, sep="\n")')   # in this order: the pack finds the first that fits
 	[ ${#ROBOTS[@]} -ge 3 ] || die "robots.py lists no looks"
 	if [ "$(cat "$HD_ENEMIES_DATA/build/robot/.stamp" 2>/dev/null)" != "$BK" ]; then
 		{ python3 "$HERE/build_robot.py" cart "$ROBOTS_KPF" && python3 "$HERE/build_robot.py" build "${ROBOTS[@]}"; } \

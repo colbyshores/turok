@@ -361,8 +361,11 @@ class Robot(looks.Look):
     painted = ('body', 'head')       # the slots with a picture of their own, first; a head needs one only if its light changes
     mirrors = {'chrome': (2, 735)}   # material -> (slot, reflection map of the cart); a look has three slots in all
     CHROME = 735
+    right, flip, seam = RIGHT, {}, False     # left node -> right node; robot_mesh.Kit
     lamp = (255, 0, 0)               # the visor's colour where no texture animates it (lights = None)
     levels = {'pc': (17000, None), 'close': (1200, None), 'mid': (600, 'close')}
+    limits = {'pc': (10000, 20000), 'close': (0, 1310), 'mid': (0, 700)}      # check_robot.py: triangles; nodes and size of the close-ups
+    spots, near = dict(head=H.HEAD, torso=H.TORSO, shin=H.LLOWLEG, forearm=H.LLOWARM, hand=H.LHAND, hips=H.ROOT, boot=H.LFOOT), 27
     texture_size = {'pc': (1024, 512), 'close': (256, 128)}
     # what each material's colours are taken from: texture sets, and whether the texels that differ between the two paints or the rest
     PALETTE = {'copper': ((734, 736, 737, 738, 739, 740), True), 'metal': ((734, 736, 737, 738, 739, 740), False), 'head': ((741, 742), False)}
@@ -372,7 +375,7 @@ class Robot(looks.Look):
         weapon: the part of `model` has its weapon in the hand's section, so the
         weapon's triangles are the look's too."""
         self.recipe, self.model, self.weapon, self.paints, self.lights = recipe, model, weapon, paints, lights
-        self.model_of = lambda n: model
+        self.model_of, self.pictured = lambda n: model, frames
         self.skins = {f'{g}{f}': (lambda n, f=f: f) for g in self.painted for f in range(frames)}
 
     def picture(self, skin):

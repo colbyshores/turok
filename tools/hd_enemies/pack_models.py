@@ -68,7 +68,7 @@ def etc1(path, top=1024):
 
 
 def pack_look(name, levels):
-    import looks, robots
+    import looks, robots, robots_b                                           # noqa: F401 (robots_b adds its looks)
     look = (looks.LOOKS | robots.LOOKS)[name]
     picture = getattr(look, 'picture', lambda skin: skin)           # the file of a skin: a robot's frames share theirs
     levels = [l if l in look.levels else levels[0] for l in levels]        # the player has no mid level
