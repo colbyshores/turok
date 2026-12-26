@@ -41,6 +41,13 @@
 extern void  turokWalkToggle(void);    /* input.c — E-equivalent run/walk toggle (D-left by default) */
 extern int   g_ammo_toggle;            /* input.c — ammo type (D-right by default) */
 extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */
+extern int   g_cfg_invert_look;        /* config.c — 1: up on the look stick looks down */
+extern int   g_cfg_touch_aim;          /* config.c — 1: the bottom screen aims */
+extern int   g_cfg_touch_sensitivity;  /* config.c — 1..10 */
+#define TOUCH_RAD_PER_PX 0.0015f       /* times the sensitivity: at 5 a stroke across the whole panel turns 137 degrees */
+extern float g_look_yaw, g_look_pitch; /* input.c — look distances since the last logic step (radians) */
+extern int   turokTakesAim(void);      /* tengine.c */
+extern int   turokMapBelowUp(void);    /* map.c */
 extern float g_turok_strafe;           /* input.c — analog strafe level (-1..+1, + = right), read by CTMove */
 extern float g_turok_forward;          /* input.c — analog forward level (-1..+1, + = forward), read by CTMove */
 
@@ -138,8 +145,16 @@ void input3dsScan(void)
     {
         touchPosition tp = { 0, 0 };
         const int down = (kHeld & KEY_TOUCH) && g_padbind_capture_action < 0;
+        int forMap = down;
         if (down) hidTouchRead(&tp);
-        turokMapTouchFeed(down, tp.px, tp.py, (uint32_t) (svcGetSystemTick() >> 18));
+        if (g_cfg_touch_aim) {          /* the mouse's seam (input.c): distances, gathered until the next logic step */
+            int dx, dy;
+            const float s = (float) g_cfg_touch_sensitivity * TOUCH_RAD_PER_PX;
+            forMap = turokAimTouch(down, tp.px, tp.py, turokMapBelowUp(), turokTakesAim(), &dx, &dy);
+            g_look_yaw   += (float) dx * s;
+            g_look_pitch -= (float) dy * s;   /* the view follows the stylus; "invert look" is the stick's */
+        }
+        turokMapTouchFeed(forMap, tp.px, tp.py, (uint32_t) (svcGetSystemTick() >> 18));
     }
 
     cpx = cpad_axis(cp.dx);    cpy = cpad_axis(cp.dy);   /* circle pad -80..80 (its ±156 range) */
@@ -150,17 +165,16 @@ void input3dsScan(void)
      *   move stick (analog): X -> g_turok_strafe, Y -> g_turok_forward, injected into CTMove. Never the
      *                        analog stick, or "move up" would look up.
      * Default (swap_sticks 0): Circle Pad = look, C-stick nub = move; swap_sticks 1 swaps them.
-     * Old 3DS (no nub): the Circle Pad is the look stick; movement is the face-button C-buttons. */
+     * Old 3DS (no nub): the Circle Pad is the look stick; movement is the face-button C-buttons.
+     * Touch aiming looks, with the hand that would hold the face buttons or the nub: the Circle Pad moves on both. */
     {
         s8 lkx, lky, mvx, mvy;
-        if (s_new3ds && g_cfg_swap_sticks) { lkx = csx; lky = csy; mvx = cpx; mvy = cpy; }  /* flip: nub=LOOK, pad=MOVE */
+        if (g_cfg_touch_aim || (s_new3ds && g_cfg_swap_sticks)) { lkx = csx; lky = csy; mvx = cpx; mvy = cpy; }  /* flip: nub=LOOK, pad=MOVE */
         else if (s_new3ds)                 { lkx = cpx; lky = cpy; mvx = csx; mvy = csy; }  /* default: pad=LOOK, nub=MOVE */
         else                               { lkx = cpx; lky = cpy; mvx = 0;   mvy = 0;   }  /* OG: pad=LOOK only */
 
         sx = lkx;                                     /* LOOK X -> stick_x = TURN  (untouched) */
-        {   extern int g_cfg_invert_look;             /* LOOK Y -> stick_y = LOOK up/down */
-            sy = g_cfg_invert_look ? (s8)(-lky) : lky;/* invert ON (default) = push up looks DOWN */
-        }
+        sy = g_cfg_invert_look ? (s8)(-lky) : lky;    /* LOOK Y -> stick_y; invert ON (default) = push up looks DOWN */
         g_turok_strafe  = (float)mvx / 80.0f;         /* MOVE X -> analog STRAFE (-1..+1, + = right) */
         g_turok_forward = (float)mvy / 80.0f;         /* MOVE Y -> analog FWD/BACK (-1..+1, + = forward) */
     }

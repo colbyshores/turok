@@ -79,12 +79,14 @@ textures and simpler models. All of it is optional.)
   keep the shallow style they were framed for.
 - **The bottom screen**: health, lives and ammo in one row along the top (or on the top screen, as on the N64), and a
   [touch map](#map-3ds) that a tap opens. Its light is on only while something is shown there.
+- **[Touch aiming](#touch-aiming-3ds)** (off by default): drag on the bottom screen to look around, move with the Circle Pad.
 - **Self-updater**: the title screen looks for a newer release on archive.org. When there is one, a line scrolls along the
   bottom of the title screen and the demos: Y downloads and installs it with a running percentage, B cancels. The same is in
   options > updates. Off switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
 - An animated HOME menu banner, saves on the SD card, clean HOME menu and sleep handling.
 
 **On both**
+- An optional crosshair (off by default).
 - Remappable controls (keyboard, mouse, gamepad on PC; every 3DS button), a 30 fps cap, and **frame stats**: fps, the worst frame of
   the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`.
 
@@ -404,6 +406,7 @@ on) and shows "custom" when they match no preset.
 | `walk_default` | both | `0` | 1 = start in walk mode instead of run |
 | `recenter_look` | both | `1` | 1 = the view eases back to the horizon when you let go of look |
 | `music` | both | `1` | music on/off |
+| `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly (options on PC, options > display on 3DS). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
 | `mouse_sensitivity` | PC | `6.00` | mouse-look speed |
 | `mouse_invert` | PC | `0` | 1 = invert mouse pitch |
 | `window_width`, `window_height` | PC | `1600`, `900` | window size (the options menu offers presets and "desktop") |
@@ -411,7 +414,9 @@ on) and shows "custom" when they match no preset.
 | `gamepad` | PC | `1` | 0 = ignore a connected controller (for a drifting stick) |
 | `audio_voices` | PC | `0` | 1 = the voice-pack playback path on PC (`TUROK_VOICEPACK`); the 3DS always uses the DSP voice pack when present |
 | `invert_look` | 3DS | `1` | 1 = push the look stick up to look down |
-| `swap_sticks` | 3DS (New) | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped |
+| `swap_sticks` | 3DS (New) | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped (always so with touch aiming) |
+| `touch_aim` | 3DS | `0` | 1 = [touch aiming](#touch-aiming-3ds) (options > gamepad) |
+| `touch_sensitivity` | 3DS | `5` | touch aiming's speed, 1 to 10 ("aim speed" in options > gamepad); at 5 a drag across the whole screen turns about 137 degrees |
 | `stereo_strength` | 3DS | `2.0000` | 3D depth (the menu's low / med / high / max) |
 | `stereo_deep` | 3DS | `1` | The 3D style (options > display). 1 = deep, as in the Forsaken port; 0 = classic, the shallow 3D of the first releases. The title, cutscenes and credits are always classic. |
 | `hud_bottom` | 3DS | `1` | 1 = health, lives and ammo along the top of the bottom screen, with or without the map; 0 = on the top screen, as on the N64 (options > display) |
@@ -463,16 +468,27 @@ X walk toggle, Y ammo type, Back map, Start pause. Remap in options > gamepad.
 | Walk/run toggle | D-pad left | D-pad left |
 | Ammo type (tek bow, shotguns) | D-pad right | D-pad right |
 | Map | SELECT or a tap on the bottom screen, see [Map](#map-3ds) | SELECT or a tap |
+| Look and move with [touch aiming](#touch-aiming-3ds) on | drag on the bottom screen, Circle Pad | the same; the C-stick looks too |
 | Pause / menu | START (fixed) | START |
 
 In menus: D-pad to move and change sliders, A to choose, B to go back. While rebinding a button, touch the left
 half of the bottom screen to cancel or the right half to clear the binding.
 
+### Touch aiming (3DS)
+
+Options > gamepad > "touch aim". **Drag** anywhere on the bottom screen to turn and look up or down. The view follows the
+stylus or thumb exactly: it does not jump where you touch down, and it stays where it is when you lift. "invert look" is
+for the stick alone. The Circle Pad moves, because the other hand is on the screen.
+
+The bottom screen is either the aiming pad or the map. The **map button** in its top right corner opens the map; the map's
+**x**, in the same corner, goes back to aiming (SELECT does both). The map keeps its own touches while it is open: drag to
+pan, buttons to zoom. Only a tap on the button opens it: a drag never does, wherever it starts or ends.
+
 <!-- MAP-CONTROLS: the bottom-screen touch map (feat/bottom-map-v2). Keep this section and the Map / Walk rows
      above in step with port/src/common/10_mapview.inc and turokPadSetDefaults (config.c). -->
 ### Map (3DS)
 
-**Tap** the dark bottom screen, or press the map button (**SELECT** by default), to fade the map in. A second press of
+**Tap** the dark bottom screen (with [touch aiming](#touch-aiming-3ds) on, its map button), or press the map button (**SELECT** by default), to fade the map in. A second press of
 the button, or the map's **x**, fades it out. Nothing of the map is drawn on the top screen, and it stays up in the
 pause menu if it was open. The PC keeps the classic top-screen overlay.
 

@@ -243,10 +243,16 @@ void turokMapTouchGet(MapvTouch *t) { *t = s_touch; }
 
 /* The map opens when the finger lifts, so the tap that opens it never lands on a button of the open map; a touch that
  * began on the open map (its close button) does not open it again. */
+static int s_aim_opens;      /* touch aiming's own tap, below */
+
 int turokMapTapOpens(int closed)
 {
     static int s_began;      /* the touch in progress: 0 = none, 1 = it began on the closed map, 2 = on the open one */
     int opens;
+    if (s_aim_opens) {
+        s_aim_opens = 0;
+        return closed;
+    }
     if (s_touch.down) {
         if (!s_began) s_began = closed ? 1 : 2;
         return 0;
@@ -255,6 +261,42 @@ int turokMapTapOpens(int closed)
     s_began = 0;
     return opens;
 }
+
+/* ---- touch aiming ----
+ * While the map is closed the panel is a pad: a stroke turns and tilts the view by as much as the stylus moved since the
+ * last sample, so nothing jumps where it lands and nothing springs back where it lifts. The map's own corner (its close
+ * button) holds the button that opens it. A touch belongs, until it lifts, to what it landed on: a stroke that crosses the
+ * button aims on, and one that began on the button and leaves the spot aims from there and opens nothing. */
+enum { TA_NONE, TA_DEAD, TA_MAP, TA_BUTTON, TA_AIM };
+static int s_ta_owner, s_ta_x, s_ta_y, s_ta_x0, s_ta_y0;
+
+int turokAimTouch(int down, int x, int y, int map_up, int playing, int *dx, int *dy)
+{
+    *dx = *dy = 0;
+    if (!playing)
+        s_aim_opens = 0;
+    if (!down) {
+        if (s_ta_owner == TA_BUTTON && playing)
+            s_aim_opens = 1;
+        s_ta_owner = TA_NONE;
+        return 0;
+    }
+    if (s_ta_owner == TA_NONE) {
+        s_ta_owner = map_up ? TA_MAP : !playing ? TA_DEAD : mapv_hit(x, y) == MAPV_BTN_CLOSE ? TA_BUTTON : TA_AIM;
+        s_ta_x0 = x;
+        s_ta_y0 = y;
+    } else if (s_ta_owner == TA_BUTTON && (iabs(x - s_ta_x0) >= MAPV_TAP_SLOP || iabs(y - s_ta_y0) >= MAPV_TAP_SLOP))
+        s_ta_owner = TA_AIM;
+    else if (s_ta_owner == TA_AIM && playing) {
+        *dx = x - s_ta_x;
+        *dy = y - s_ta_y;
+    }
+    s_ta_x = x;
+    s_ta_y = y;
+    return s_ta_owner == TA_MAP;
+}
+
+int turokAimButtonHeld(void) { return s_ta_owner == TA_BUTTON; }
 
 #if !defined(PLATFORM_3DS) && !defined(MAPV_TEST)
 #include <stdio.h>

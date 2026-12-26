@@ -131,6 +131,7 @@ float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between t
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
+int   g_cfg_crosshair = 0;           /* 1 = a crosshair where the shots go (onscrn.c COnScreen__StageCrosshair) */
 int   g_cfg_hud_bottom = 1;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
                                       * (the map's style button) */
@@ -143,6 +144,9 @@ int   g_cfg_swap_sticks  = 0;        /* New 3DS: 0 = the C-stick nub is the anal
                                       * ignores it. */
 int   g_cfg_recenter_look = 1;       /* 3DS vertical look: 1 = releasing the look stick eases the view back to
                                       * the horizon; 0 = the pitch holds. */
+int   g_cfg_touch_aim    = 0;        /* 3DS: 1 = strokes on the bottom screen turn and tilt the view, a button there opens the
+                                      * map, and the Circle Pad moves (input_3ds.c) */
+int   g_cfg_touch_sensitivity = 5;   /* 3DS: 1 .. 10 */
 int   g_cfg_invert_look  = 1;        /* 3DS vertical look: 1 = inverted (push up = look down); 0 = normal. */
 
 /* PC live-window requests. The options menu (options.c) sets them when the player changes the resolution or
@@ -518,11 +522,14 @@ static const CfgKey s_keys[] = {
     { "swap_sticks",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_swap_sticks },
     { "recenter_look",     CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_recenter_look },
     { "invert_look",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_invert_look },
+    { "touch_aim",         CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_touch_aim },
+    { "touch_sensitivity", CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_touch_sensitivity, 1, 10 },
     { "music",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_music },
     { "audio_voices",      CK_BOOL, CC_PLAYER, CP_PC,  &g_cfg_audio_voices },   /* 3DS: not saved; read from turok.dev.cfg only (below) */
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
     { "hud_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_hud_bottom },
+    { "crosshair",         CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_crosshair },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },

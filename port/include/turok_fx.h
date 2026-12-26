@@ -274,6 +274,9 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
 /* ---- seam 4: the overlay point (game hook after CFxSystem__Draw) ---- */
 void turok_fx_stage_overlays(void);
 
+/* The crosshair (common/10_crosshair.inc): right after the overlays, before the weapon; onscrn.c decides when. */
+void turok_crosshair_stage(void);
+
 /* ---- seam 5: per-level render-side lighting (common/09_sunlight.inc) ---- */
 #define TURFX_SUNLIGHT_MAX 3
 /* A level counts as sunlit when at least 1 in TURFX_SUNLIGHT_SUN_SHARE of its collision regions carries the flag

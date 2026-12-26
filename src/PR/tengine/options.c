@@ -24,9 +24,9 @@
  * stays on-screen. PC-only, so 3DS/N64 layout is byte-identical (the #else below). */
 #define OPTIONS_WIDTH	(208)
 #define OPTIONS_HEIGHT	(262)
-#define OPTIONSMENU_Y 			(OPTIONS_Y + 18)
-/* six slider rows at 20 px + eleven visible small rows at 10 px (resolution, fullscreen, fps cap, textures, enemies,
- * frame stats, effects, controls, gamepad, blood, exit): first row y=7, last (exit) y=7+6*20+10*10=227 */
+#define OPTIONSMENU_Y 			(OPTIONS_Y + 13)
+/* six slider rows at 20 px + twelve visible small rows at 10 px (resolution, fullscreen, fps cap, textures, enemies,
+ * frame stats, crosshair, effects, controls, gamepad, blood, exit): first row y=2, last (exit) y=2+6*20+11*10=232 */
 #define OPTIONSBIG_SPACING		20
 #define OPTIONSMENU_SPACING	10
 #elif defined(PLATFORM_3DS)
@@ -190,6 +190,9 @@ static void options_perf_step(int step)
 	if (g_cfg_perf_readout > 2) g_cfg_perf_readout = 0;
 	if (g_cfg_perf_readout < 0) g_cfg_perf_readout = 2;
 }
+static char	text_crosshair_off[] = {"crosshair off"};	// crosshair 0 (default)
+static char	text_crosshair_on[]  = {"crosshair on"};	// crosshair 1: onscrn.c COnScreen__StageCrosshair
+extern int	g_cfg_crosshair;
 static INT32 options_fx_update(COptions *pThis) ;
 static void  options_fx_draw(COptions *pThis, Gfx **ppDLP) ;
 static void  options_fx_open(void) ;
@@ -210,7 +213,7 @@ static char	text_recenter_off[] = {"hold view"};		// recenter_look 0: pitch stay
 static char	text_invert_on[]    = {"invert look"};		// invert_look 1 (default): push the look stick up = look down
 static char	text_invert_off[]   = {"normal look"};		// invert_look 0: push up = look up
 
-/* ── DISPLAY submenu (3D, 30 fps cap, antialiasing, textures, models, frame stats, effects) ─────────────────────────
+/* ── DISPLAY submenu (3D, HUD, crosshair, 30 fps cap, antialiasing, textures, models, frame stats, effects) ─────────────────────────
  * A sub-mode of the options screen (like the PC CONTROLS submenu): a single main-menu row "display" opens a
  * small box, one row per DISPLAY_ROW_*. State = FILE-SCOPE STATICS ONLY (never COptions/CEngineApp fields — the struct-growth
  * layout-corruption gotcha). They drive turok.cfg values applied LIVE (turok3dsRefreshStereo; the fps cap is read at every present; turokHdSetEnabled re-selects every
@@ -233,16 +236,17 @@ static int	s_DisplaySel    = 0;	/* selected row 0..DISPLAY_ROWS-1 */
 #define DISPLAY_ROW_3DSTYLE		(0)
 #define DISPLAY_ROW_STRENGTH	(1)
 #define DISPLAY_ROW_HUD			(2)		/* health, lives and ammo: top / bottom screen */
-#define DISPLAY_ROW_FPSCAP		(3)
-#define DISPLAY_ROW_AA			(4)		/* 2x antialiasing */
-#define DISPLAY_ROW_HDTEX		(5)
-#define DISPLAY_ROW_MODELS		(6)		/* original / new models */
-#define DISPLAY_ROW_PERF		(7)		/* frame stats off / on / log */
-#define DISPLAY_ROW_EFFECTS		(8)		/* -> the EFFECTS submenu (graphics effects) */
-#define DISPLAY_ROW_BACK		(9)
-#define DISPLAY_ROWS			(10)
+#define DISPLAY_ROW_CROSSHAIR	(3)
+#define DISPLAY_ROW_FPSCAP		(4)
+#define DISPLAY_ROW_AA			(5)		/* 2x antialiasing */
+#define DISPLAY_ROW_HDTEX		(6)
+#define DISPLAY_ROW_MODELS		(7)		/* original / new models */
+#define DISPLAY_ROW_PERF		(8)		/* frame stats off / on / log */
+#define DISPLAY_ROW_EFFECTS		(9)		/* -> the EFFECTS submenu (graphics effects) */
+#define DISPLAY_ROW_BACK		(10)
+#define DISPLAY_ROWS			(11)
 #define DISPLAY_WIDTH			(216)
-#define DISPLAY_HEIGHT			(180)		/* 12 top + 10 rows x 16 + 8 bottom */
+#define DISPLAY_HEIGHT			(196)		/* 12 top + 11 rows x 16 + 8 bottom */
 #define DISPLAY_X				((320/2) - (DISPLAY_WIDTH/2))
 #define DISPLAY_Y				((240/2) - (DISPLAY_HEIGHT/2))
 #define DISPLAY_ROW_SP			(16)
@@ -309,6 +313,7 @@ static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
  * fields — the struct-growth layout-corruption gotcha). The binding table + capture seam live in config.c
  * (turok_padbinds.h); this menu never touches SDL/HID. LARGE_FONT = lowercase + digits + space only. */
 static char	text_padcontrols[] = {"gamepad"};
+extern int	g_cfg_touch_aim, g_cfg_touch_sensitivity;	/* 3DS: the touch rows (input_3ds.c) */
 #if !defined(PLATFORM_3DS)
 /* PC rebind meta-key hint (footer under the rows; fits the box). On the 3DS this moves to the BOTTOM screen as
  * two touch buttons (see options_pad_draw_bottom) so the top box stays uncluttered. LARGE_FONT-safe. */
@@ -316,15 +321,20 @@ static char	text_pad_hint[] = {"esc cancel  del clear"};
 #endif
 static int	s_PadActive = 0;	/* 1 = the gamepad submenu is showing. */
 static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
-#define PAD_ROWS			(PADACT_MAX + 2)	/* 11 actions + "defaults" + "back" */
-#define PAD_ROW_DEFAULTS	(PADACT_MAX)
-#define PAD_ROW_BACK		(PADACT_MAX + 1)
 #define PAD_WIDTH			(232)
 #ifdef PLATFORM_3DS
-#define PAD_HEIGHT			(200)			/* no footer (cancel/clear are bottom-screen touch buttons) */
+#define PAD_TOUCH_ROWS		(2)				/* touch aim off / on, aim speed 1 .. 10 */
+#define PAD_FOOTER			(0)				/* cancel/clear are bottom-screen touch buttons */
 #else
-#define PAD_HEIGHT			(216)			/* rows + a footer hint line (esc cancel / del clear) */
+#define PAD_TOUCH_ROWS		(0)
+#define PAD_FOOTER			(24)			/* a footer hint line (esc cancel / del clear) */
 #endif
+#define PAD_ROW_TOUCHAIM	(PADACT_MAX)
+#define PAD_ROW_AIMSPEED	(PADACT_MAX + 1)
+#define PAD_ROW_DEFAULTS	(PADACT_MAX + PAD_TOUCH_ROWS)
+#define PAD_ROW_BACK		(PAD_ROW_DEFAULTS + 1)
+#define PAD_ROWS			(PAD_ROW_DEFAULTS + 2)	/* the actions, the touch rows, "defaults" and "back" */
+#define PAD_HEIGHT			(24 + PAD_ROWS * PAD_ROW_SP + PAD_FOOTER)
 #define PAD_X				((320/2) - (PAD_WIDTH/2))
 #define PAD_Y				((240/2) - (PAD_HEIGHT/2))
 #define PAD_ROW_SP			(14)
@@ -437,6 +447,7 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_hdtex_off,		// N64 / HD texture toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_models_old,		// original / new models; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_perf_off,		// frame stats off / on / log; String reassigned each Draw
+	OPTIONSMENU_SPACING, text_crosshair_off,	// crosshair toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_effects,			// -> the EFFECTS submenu (graphics effects)
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
@@ -745,6 +756,7 @@ INT32 COptions__Update(COptions *pThis)
 			case OPTIONS_HDTEX:
 			case OPTIONS_MODELS:
 			case OPTIONS_PERF:
+			case OPTIONS_CROSSHAIR:
 			{	int step = (delta > 0.5f) ? 1 : (delta < -0.5f) ? -1 : 0;
 				if (step && !s_ResLatch) {
 					s_ResLatch = 1;
@@ -756,6 +768,8 @@ INT32 COptions__Update(COptions *pThis)
 						options_models_toggle();
 					else if (pThis->m_Selection == OPTIONS_PERF)
 						options_perf_step(step);
+					else if (pThis->m_Selection == OPTIONS_CROSSHAIR)
+						g_cfg_crosshair ^= 1;
 					else
 						options_toggle_fullscreen();
 				} else if (!step) {
@@ -808,6 +822,11 @@ INT32 COptions__Update(COptions *pThis)
 		else if (ReturnValue == OPTIONS_PERF)		/* activate cycles the frame stats: off, on, log */
 		{
 			options_perf_step(1) ;
+			ReturnValue = -1 ;
+		}
+		else if (ReturnValue == OPTIONS_CROSSHAIR)	/* activate toggles the crosshair */
+		{
+			g_cfg_crosshair ^= 1 ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_EFFECTS)	/* activate enters the EFFECTS submenu */
@@ -1050,6 +1069,8 @@ static INT32 options_display_update(COptions *pThis)
 					turok3dsRefreshStereo() ; break ;
 				case DISPLAY_ROW_HUD:
 					g_cfg_hud_bottom ^= 1 ; break ;
+				case DISPLAY_ROW_CROSSHAIR:
+					g_cfg_crosshair ^= 1 ; break ;
 				case DISPLAY_ROW_FPSCAP:
 					g_cfg_framecap30 ^= 1 ; break ;
 				case DISPLAY_ROW_AA:
@@ -1111,6 +1132,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_3DSTYLE:  line = g_cfg_stereo_deep ? text_3d_deep : text_3d_classic ; break ;
 			case DISPLAY_ROW_STRENGTH: line = str_lbl[display_strength_index()] ; break ;
 			case DISPLAY_ROW_HUD:      line = g_cfg_hud_bottom ? text_hud_bottom : text_hud_top ; break ;
+			case DISPLAY_ROW_CROSSHAIR: line = g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
 			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
 			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
@@ -1511,6 +1533,10 @@ static INT32 options_pad_update(COptions *pThis)
 			g_padbind_capture_result = PADBTN_NONE ;
 			g_padbind_capture_action = s_PadSel ;
 		}
+		else if (PAD_TOUCH_ROWS && s_PadSel == PAD_ROW_TOUCHAIM)
+			g_cfg_touch_aim ^= 1 ;
+		else if (PAD_TOUCH_ROWS && s_PadSel == PAD_ROW_AIMSPEED)
+			g_cfg_touch_sensitivity = g_cfg_touch_sensitivity % 10 + 1 ;
 		else if (s_PadSel == PAD_ROW_DEFAULTS)
 		{
 			turokPadSetDefaults() ;
@@ -1562,6 +1588,10 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 				bn = turokPadButtonName(g_cfg_padbind[i]) ;
 			sprintf(line, "%-11s%s", turokPadActionLabel(i), bn) ;
 		}
+		else if (PAD_TOUCH_ROWS && i == PAD_ROW_TOUCHAIM)
+			sprintf(line, "%-11s%s", "touch aim", g_cfg_touch_aim ? "on" : "off") ;
+		else if (PAD_TOUCH_ROWS && i == PAD_ROW_AIMSPEED)
+			sprintf(line, "%-11s%d", "aim speed", g_cfg_touch_sensitivity) ;
 		else if (i == PAD_ROW_DEFAULTS)
 			strcpy(line, "defaults") ;
 		else
@@ -1714,11 +1744,12 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			options[OPTIONS_HDTEX].String = options_hdtex_label() ;
 			options[OPTIONS_MODELS].String = options_models_label() ;
 			options[OPTIONS_PERF].String = options_perf_label() ;
+			options[OPTIONS_CROSSHAIR].String = g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ;
 #endif
 
 #ifdef PLATFORM_3DS
 			{	extern int g_cfg_swap_sticks;	/* row shows which stick is the analog MOVE stick: swap 0 = C-stick (default), swap 1 = Circle Pad */
-				options[OPTIONS_SWAPSTICKS].String = g_cfg_swap_sticks ? text_move_cpad : text_move_cstick ; }
+				options[OPTIONS_SWAPSTICKS].String = (g_cfg_swap_sticks || g_cfg_touch_aim) ? text_move_cpad : text_move_cstick ; }
 			{	extern int g_cfg_recenter_look;	/* row shows the vertical-look mode: 1 = auto-recenter (default), 0 = hold */
 				options[OPTIONS_RECENTER].String = g_cfg_recenter_look ? text_recenter_on : text_recenter_off ; }
 			{	extern int g_cfg_invert_look;	/* row shows the vertical-look invert: 1 = inverted (default), 0 = normal */

@@ -677,7 +677,7 @@ void     tgfx_native_end_frame(void);       /* rewind the staging list + drain d
  * use, a cleared frame, another user drew last, a return from the HOME menu or sleep), and the caller must
  * stage a fresh picture this frame. */
 enum { TGFX_SCREEN_TOP = 0, TGFX_SCREEN_BOTTOM = 1 };
-enum { TGFX_BOTTOM_MAP = 1, TGFX_BOTTOM_PADBIND = 2, TGFX_BOTTOM_HUD = 4 };   /* the bottom screen's users (bits) */
+enum { TGFX_BOTTOM_MAP = 1, TGFX_BOTTOM_PADBIND = 2, TGFX_BOTTOM_HUD = 4, TGFX_BOTTOM_AIM = 8 };   /* the bottom screen's users (bits) */
 void     tgfx_stage_screen(int screen, int user);   /* build phase: the screen the following draws are staged
                                                      * for; `user` (TGFX_BOTTOM_*) names a BOTTOM stager */
 extern int g_tgfx_stage_screen;             /* its current value (read per 2-D vertex, so not a call) */
