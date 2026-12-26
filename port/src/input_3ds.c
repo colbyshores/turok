@@ -39,6 +39,7 @@
 #define N64_CR    0x0001u
 
 extern void  turokWalkToggle(void);    /* input.c — E-equivalent run/walk toggle (D-left by default) */
+extern int   g_ammo_toggle;            /* input.c — ammo type (D-right by default) */
 extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */
 extern float g_turok_strafe;           /* input.c — analog strafe level (-1..+1, + = right), read by CTMove */
 extern float g_turok_forward;          /* input.c — analog forward level (-1..+1, + = forward), read by CTMove */
@@ -66,11 +67,12 @@ static u32 pad_btn_key(int pb)
 }
 /* PADACT_* -> the N64 held bit on 3DS. Weapon cycle is the held A/B bit (the engine's SelectWeaponTimer is
  * tick-gated at the locked-30Hz 3DS rate, so a held bit is safe — unlike PC's uncapped render, which cycles
- * via the g_weapon_cycle edge seam). 0 = WALK, an edge (button-DOWN) toggle. */
+ * via the g_weapon_cycle edge seam). 0 = WALK and the ammo type, edge (button-DOWN) toggles. */
 static const u16 s_padact_bit3ds[PADACT_MAX] = {
     N64_CU, N64_CD, N64_CL, N64_CR,   /* forward, back, strafe_l, strafe_r */
     N64_Z,  N64_R,  N64_L,  0,        /* fire, jump, map, walk(edge) */
-    N64_A,  N64_B                     /* weap_next, weap_prev (held bits) */
+    N64_A,  N64_B,                    /* weap_next, weap_prev (held bits) */
+    0                                 /* ammo type (edge) */
 };
 
 static s8 cpad_axis(int v)             /* circle pad ~±156 -> N64 stick ±80, deadzone */
@@ -219,7 +221,7 @@ void input3dsScan(void)
      * an N64 bit; weapon cycle uses the held A/B bit (the engine tick-gates it at the locked 30 Hz, which is
      * safe on 3DS); WALK toggles on the button-down edge. Default scheme (turokPadSetDefaults): face diamond
      * X/B/Y/A = forward/back/strafe left/strafe right, R = fire, L = jump, D-up/down = weapon next/prev,
-     * SELECT = the map, D-left = walk. The N64 D-pad is never asserted, because it is the engine's run/walk
+     * SELECT = the map, D-left = walk, D-right = ammo type. The N64 D-pad is never asserted, because it is the engine's run/walk
      * toggle; movement is the C-buttons. START stays wired to pause below, so a bad rebind cannot lock out
      * the menu. */
     {   int a;
@@ -228,6 +230,7 @@ void input3dsScan(void)
             if (!km) continue;
             if (s_padact_bit3ds[a]) { if (kHeld & km) btn |= s_padact_bit3ds[a]; }              /* held N64 bit */
             else if ((kDown & km) && a == PADACT_WALK) turokWalkToggle();   /* edge toggle  */
+            else if ((kDown & km) && a == PADACT_AMMO) g_ammo_toggle = 1;
         }
     }
     if (kHeld & KEY_START) btn |= N64_START;   /* pause — fixed, never remappable */

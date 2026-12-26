@@ -56,6 +56,8 @@ static char	text_shockwaveweapon[] = {"shockwave weapon"} ;
 static char	text_fusioncannon[] = {"fusion cannon"} ;
 
 static char	text_30arrows[] = {"30 arrows"} ;
+static char	text_arrows[] = {"arrows"} ;
+static char	text_tekarrows[] = {"tek arrows"} ;
 static char	text_5tekarrows[] = {"5 tek arrows"} ;
 static char	text_15tekarrows[] = {"15 tek arrows"} ;
 static char	text_clip[] = {"clip"} ;
@@ -108,6 +110,8 @@ static char	text_shockwaveweapon[] = {"druckwellenwaffe"} ;
 static char	text_fusioncannon[] = {"fusionskanone"} ;
 
 static char	text_30arrows[] = {"30 pfeile"} ;
+static char	text_arrows[] = {"pfeile"} ;
+static char	text_tekarrows[] = {"tek pfeile"} ;
 static char	text_5tekarrows[] = {"5 tek pfeile"} ;
 static char	text_15tekarrows[] = {"15 tek pfeile"} ;
 static char	text_clip[] = {"magazin"} ;
@@ -162,6 +166,8 @@ static char	text_fusioncannon[] = {0x19, 0x3C, 0x13, 0x27, 0x06, 0x3D, 0x17, 0x2
 static char	text_30arrows[] = {0x00, 0x25, 0x41, 0xEB, 0x4B, 0x44, 0x4A, -1};
 static char	text_5tekarrows[] = {0x34, 0x26, 0x41, 0x00, 0x25, 0x41, 0xEB, 0x4B, 0x46, -1};
 static char	text_15tekarrows[] = {0x34, 0x26, 0x41, 0x00, 0x25, 0x41, 0xEB, 0x4B, 0x42, 0x46, -1};
+#define text_arrows		text_30arrows
+#define text_tekarrows	text_5tekarrows
 static char	text_clip[] = {0x85, 0xAE, -1};
 static char	text_boxofbullets[] = {0x85, 0xAF, 0xB0, -1};
 static char	text_shotgunshells[] = {0x05, 0x41, 0x13, 0x22, 0x40, 0x2C, -1};
@@ -463,6 +469,17 @@ BOOL CPickup__CanInstancePickItUp(CGameSimpleInstance *pPickup, CAnimInstanceHdr
 }
 
 
+
+#ifdef PLATFORM_PORT
+/* Names the ammo type the player switched to (tmove.c). */
+void CPickup__AmmoTypeText(int weapon, BOOL explosive)
+{
+	if (weapon == AI_OBJECT_WEAPON_TEKBOW)
+		COnScreen__AddGameText(explosive ? text_tekarrows : text_arrows) ;
+	else
+		COnScreen__AddGameText(explosive ? text_explosiveshells : text_shotgunshells) ;
+}
+#endif
 
 int CPickup__RemapWeapon(int weapon)
 {

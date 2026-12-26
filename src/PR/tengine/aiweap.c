@@ -643,7 +643,7 @@ BOOL AI_Update_Weapon_TekBow ( CGameObjectInstance *pMe, CTControl *pCTControl, 
 		CTMove__FireBullet   ( pCTMove, TWEAPON_TEKBOW );
 
 		// if any explosive arrows, use em first
-		if (pCTMove->ExpTekBowAmmo)
+		if (CTMove__UsesExplosive(pCTMove, AI_OBJECT_WEAPON_TEKBOW))
 		{	
 			CTMove__DecreaseAmmo(pCTMove, &pCTMove->ExpTekBowAmmo, TEKBOW_AMMO_USE);
 			CScene__DoSoundEffect(&GetApp()->m_Scene, SOUND_ARROW_FLY_TEK, 0, NULL, &vPos, 0);
@@ -907,7 +907,7 @@ BOOL AI_Update_Weapon_RiotShotgun ( CGameObjectInstance *pMe, CTControl *pCTCont
 		CTMove__FireBullet(pCTMove, TWEAPON_RIOTSHOTGUN);
 
 		// if any explosive shells, use em first
-		if (pCTMove->ExpShotgunPool)
+		if (CTMove__UsesExplosive(pCTMove, AI_OBJECT_WEAPON_RIOTSHOTGUN))
 			CTMove__DecreaseAmmo(pCTMove, &pCTMove->ExpShotgunPool, RIOTSHOTGUN_AMMO_USE);
 		else
 			CTMove__DecreaseAmmo(pCTMove, &pCTMove->ShotgunPool, RIOTSHOTGUN_AMMO_USE);
@@ -975,7 +975,7 @@ BOOL AI_Update_Weapon_AutomaticShotgun ( CGameObjectInstance *pMe, CTControl *pC
 		CTMove__FireBullet   ( pCTMove, TWEAPON_AUTOMATICSHOTGUN );
 
 		// if any explosive shells, use em first
-		if (pCTMove->ExpShotgunPool)
+		if (CTMove__UsesExplosive(pCTMove, AI_OBJECT_WEAPON_AUTOMATICSHOTGUN))
 			CTMove__DecreaseAmmo(pCTMove, &pCTMove->ExpShotgunPool, AUTOSHOTGUN_AMMO_USE);
 		else
 			CTMove__DecreaseAmmo(pCTMove, &pCTMove->ShotgunPool, AUTOSHOTGUN_AMMO_USE);

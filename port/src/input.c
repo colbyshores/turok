@@ -67,6 +67,9 @@ float g_turok_forward = 0.0f;
  * SelectWeaponTimer is frame_increment-gated, so a held button over-cycles at fps > tick. */
 int g_weapon_cycle = 0;
 
+/* The ammo-type button (tek bow, shotguns): set by a press, consumed by CTMove__UpdateTurokInstance. */
+int g_ammo_toggle = 0;
+
 /* 3DS menu cancel/back request: the input backend sets it when B is pressed while a menu is up; the
  * pause/options code consumes it to back out one level. Defined for every build; only 3DS uses it. */
 int g_turok_menu_cancel = 0;

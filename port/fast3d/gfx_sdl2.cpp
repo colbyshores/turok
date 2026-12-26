@@ -403,7 +403,7 @@ static signed char axis_to_n64(int v) {            /* SDL axis -> N64 stick (-80
  * C-buttons only: any D-pad bit fires the run/walk toggle on every keypress. The N64 action
  * map in this config: Z_TRIG=fire, R_TRIG=jump, L_TRIG=map, A=next-weapon, B=prev-weapon,
  * Start=pause. */
-extern "C" { extern void turokWalkToggle(void); extern float g_look_yaw, g_look_pitch; extern int g_weapon_cycle;
+extern "C" { extern void turokWalkToggle(void); extern float g_look_yaw, g_look_pitch; extern int g_weapon_cycle; extern int g_ammo_toggle;
              extern float g_look_yaw_rate, g_look_pitch_rate;
              extern int g_quicksave_req, g_quickload_req; }  /* g_cfg_* declared near the top of the file */
 static int mouse_invert(void) {                          /* 0 = forward looks up (standard FPS); 1 = inverted */
@@ -470,6 +470,7 @@ static void fire_edge_bind(int action, int amount) {
         case BIND_WALK:      turokWalkToggle(); break;
         case BIND_QUICKSAVE: g_quicksave_req = 1; break;
         case BIND_QUICKLOAD: g_quickload_req = 1; break;
+        case BIND_AMMO:      g_ammo_toggle = 1; break;
     }
 }
 static void edge_from_key(SDL_Scancode sc) {
@@ -519,7 +520,8 @@ static unsigned pad_held_mask(SDL_GameController *c) {
 static const unsigned s_padact_bit[PADACT_MAX] = {
     N64_CU, N64_CD, N64_CL, N64_CR,   /* forward, back, strafe_l, strafe_r */
     N64_Z,  N64_R,  N64_L,  0,        /* fire, jump, map, walk(edge) */
-    0, 0                              /* weap_next(edge), weap_prev(edge) */
+    0, 0,                             /* weap_next(edge), weap_prev(edge) */
+    0                                 /* ammo type (edge) */
 };
 
 static void turok_sdl_update_input(void) {
@@ -641,6 +643,7 @@ static void turok_sdl_update_input(void) {
                 if      (a == PADACT_WEAP_NEXT) { g_weapon_cycle += 1; if (g_weapon_cycle >  12) g_weapon_cycle =  12; }
                 else if (a == PADACT_WEAP_PREV) { g_weapon_cycle -= 1; if (g_weapon_cycle < -12) g_weapon_cycle = -12; }
                 else if (a == PADACT_WALK)      { turokWalkToggle(); }
+                else if (a == PADACT_AMMO)      { g_ammo_toggle = 1; }
             }
         }
         /* START is always pause (never remappable) — the player can't lose access to the menu. */

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-/* Rebindable actions. The first 8 assert a HELD N64 pad bit (polled each frame); the last 5 are EDGE
+/* Rebindable actions. The first 8 assert a HELD N64 pad bit (polled each frame); the last 6 are EDGE
  * seams (fire once on the key/button/wheel DOWN event). An action's CONSUMPTION mechanism is fixed;
  * only its TRIGGER input is remappable. Order is load-bearing (config.c/gfx_sdl2/options.c index it). */
 enum {
@@ -27,6 +27,7 @@ enum {
     BIND_FIRE, BIND_JUMP, BIND_MAP, BIND_PAUSE,                 /* HELD: N64 Z / R_TRIG / L_TRIG / START */
     BIND_WEAP_NEXT, BIND_WEAP_PREV,                             /* EDGE: g_weapon_cycle +1 / -1          */
     BIND_WALK, BIND_QUICKSAVE, BIND_QUICKLOAD,                  /* EDGE: walk toggle / F5 save / F9 load  */
+    BIND_AMMO,                                                  /* EDGE: ammo type toggle                 */
     BIND_MAX
 };
 #define TUROK_BIND_SLOTS   2      /* primary + alt (so W and an alt, or LMB and Ctrl, can coexist). */
