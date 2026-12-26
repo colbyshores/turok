@@ -7,8 +7,9 @@ and libultra used to.
 ```
 port/
 ├── include/   the interfaces: turok_gfx.h (native draw HAL), turok_port.h (force-included into every
-│              engine TU), turok_align.h (ARM-safe accessors), turok_env.h (PC environment switches),
-│              turok_dev.h (what TUROK_DEV=0 compiles out), audio.h, input.h, turok_voice.h, ...
+│              engine TU), turok_config.h (every setting), turok_host.h (main loop, libultra shim, cart
+│              image), plat_3ds.h, turok_align.h (ARM-safe accessors), turok_env.h (PC environment
+│              switches), turok_dev.h (the log line, and what TUROK_DEV=0 compiles out), audio.h, input.h, ...
 ├── src/       the implementations (below)
 ├── fast3d/    window managers and GL loading: gfx_sdl2.cpp, gfx_egl.cpp,
 │              gfx_opengl.cpp (PC); gfx_3ds.c, gfx_citro3d.cpp (3DS); shaders/ (PICA200 vertex

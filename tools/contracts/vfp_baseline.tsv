@@ -1,6 +1,7 @@
 # tools/contracts/vfp_baseline.tsv -- the legacy ratchet for tools/gates_vfp.py (written by --bless; review the diff).
 # rule	class	function (TU::name)	count   class = hot|cold when blessed. A count may only go DOWN.
-F64	census	turok.elf	828
+F64	census	turok.elf	743
+F64	census	updater-portlibs	10
 R11	hot	src/PR/tengine/geometry.c::CGeometry__DrawPart	1
 R11	hot	src/PR/tengine/geometry.c::CGeometry__DrawSectionSlow	3
 R11	hot	src/PR/tengine/particle.c::CParticle__Draw	5
@@ -26,7 +27,7 @@ R3	hot	port/src/tgfx_c3d.c::tgfx_c3d_apply_native_draw	2
 R3	hot	port/src/voice_3ds.c::turokVoiceFrame	1
 R3	hot	src/PR/tengine/ai.c::AI_Advance	22
 R3	hot	src/PR/tengine/ai.c::AI_CanWeKillIt	1
-R3	hot	src/PR/tengine/ai.c::AI_Can_See_Target	6
+R3	hot	src/PR/tengine/ai.c::AI_Can_See_Target	5
 R3	hot	src/PR/tengine/ai.c::AI_GetAngle	5
 R3	hot	src/PR/tengine/aistand.c::AI_Standard_Attack	11
 R3	hot	src/PR/tengine/anim.c::CGameAnimateState__Advance	2
@@ -44,8 +45,8 @@ R3	hot	src/PR/tengine/romstruc.c::CBoundsRect__AddEncloseVectors	4
 R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__Advance	9
 R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__AdvanceAccumulation	3
 R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__CalculateOrientationMatrix	1
-R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__Draw	17
-R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__DrawShadow	10
+R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__Draw	12
+R3	hot	src/PR/tengine/romstruc.c::CGameObjectInstance__DrawShadow	7
 R3	hot	src/PR/tengine/romstruc.c::CInstanceHdr__GetGroundRotation	2
 R3	hot	src/PR/tengine/romstruc.c::CInstanceHdr__IsOnGround	1
 R3	hot	src/PR/tengine/romstruc.c::turok_wrap_pi	3
@@ -60,16 +61,11 @@ R3	hot	src/PR/tengine/volume.c::CViewVolume__IsOverlapping	2
 R3	hot	src/PR/tengine/volume.c::CViewVolume__IsOverlappingBoxCorner	10
 R3	hot	src/PR/tengine/wradcol.c::CCollide__WallRadiusCollision2	3
 R3	hot	turoksnd/abi/resample.c::alResamplePull	1
-R4	cold	port/fast3d/gfx_3ds.c::gfx_3ds_get_time	2
 R4	cold	port/src/config.c::cfg_apply	4
 R4	cold	port/src/config.c::cfg_value_ok	6
 R4	cold	port/src/config.c::turokConfigLoad	1
 R4	cold	port/src/config.c::turokConfigSave	3
-R4	cold	port/src/gu/lookatref.c::guLookAtReflectF	24
 R4	cold	port/src/gu/perspective.c::guPerspectiveF	6
-R4	cold	port/src/tgfx_c3d.c::tgfx_c3d_stereo_selftest	4
-R4	cold	port/src/tgfx_c3d.c::tgfx_draw_mesh_mvp	16
-R4	cold	port/src/tgfx_common.c::tgfx_nearclip_selftest	64
 R4	cold	src/PR/tengine/ai.c::AI_AimParticleAtPlayer	2
 R4	hot	src/PR/tengine/ai.c::AI_GetAngle	1
 R4	cold	src/PR/tengine/aidoor.c::Elevator_UpdateSpin	5
@@ -80,7 +76,6 @@ R4	cold	src/PR/tengine/camera.c::CCamera__Update	32
 R4	cold	src/PR/tengine/cheats.c::CCheat__Draw	8
 R4	cold	src/PR/tengine/cheats.c::CGInst__Draw	8
 R4	cold	src/PR/tengine/control.c::ProcessPlayerController	3
-R4	cold	src/PR/tengine/graphu64.c::CQuatern__BlendSpherical	1
 R4	hot	src/PR/tengine/graphu64.c::CQuatern__BlendThreshold	1
 R4	cold	src/PR/tengine/graphu64.c::CQuatern__GetCloser	1
 R4	cold	src/PR/tengine/graphu64.c::CVector3__GetDirectionRotation	1
@@ -124,15 +119,13 @@ R4	cold	src/PR/tengine/tengine.c::CEngineApp__DrawFade	4
 R4	cold	src/PR/tengine/tengine.c::CEngineApp__DrawSunGlare	6
 R4	cold	src/PR/tengine/tengine.c::CEngineApp__DrawTITLE	4
 R4	cold	src/PR/tengine/tengine.c::CEngineApp__Main	27
-R4	cold	src/PR/tengine/tengine.c::CEngineApp__UpdateGAME	3
+R4	hot	src/PR/tengine/tengine.c::CEngineApp__UpdateGAME	3
 R4	cold	src/PR/tengine/tengine.c::CEngineApp__UpdateGallery	46
 R4	cold	src/PR/tengine/train.c::CTraining__Draw	8
 R4	cold	src/PR/tengine/turret.c::Turret_TrackPlayer	4
 R4	hot	src/PR/tengine/unicol.c::CAnimInstanceHdr__Collision3	11
 R4	cold	src/PR/tengine/unicol.c::CCollide__CanEnter	7
 R4	cold	src/PR/tengine/unicol.c::CCollide__IntersectPlane	6
-R4	cold	turoksnd/abi/cseq.c::alCSeqSecToTicks	7
-R4	cold	turoksnd/abi/cseq.c::alCSeqTicksToSec	5
 R4	cold	turoksnd/abi/drvrNew.c::alFxNew	5
 R4	cold	turoksnd/abi/drvrNew.c::init_lpfilter	6
 R4	cold	turoksnd/abi/env.c::_frexpf	31
@@ -142,11 +135,8 @@ R4	cold	turoksnd/abi/env.c::_pullSubFrame	4
 R4	cold	turoksnd/abi/env.c::_voiceAdvance	4
 R4	cold	turoksnd/abi/env.c::_voiceRate	4
 R4	hot	turoksnd/abi/resample.c::alResamplePull	2
-R4	cold	turoksnd/abi/seq.c::alSeqSecToTicks	7
-R4	cold	turoksnd/abi/seq.c::alSeqTicksToSec	5
 R4	cold	turoksnd/abi/sndplayer.c::_DivS32ByF32	6
 R4	cold	turoksnd/abi/sndplayer.c::_handleEvent	2
-R4	cold	turoksnd/abi/synthesizer.c::_samplesToTime	5
 T2	cold	src/PR/tengine/frontend.c::CCredits__Draw	1
 T2	cold	src/PR/tengine/fx.c::CFxSystem__UpdateAllTimerFx	1
 T2	cold	src/PR/tengine/fx.c::FxSwooshNative	1
@@ -162,4 +152,3 @@ T2	hot	src/PR/tengine/volume.c::CViewVolume__IsOverlapping	1
 T2	cold	turoksnd/abi/env.c::_frexpf	4
 W	census	port/fast3d/gfx_citro3d.cpp	6
 W	census	port/src/c3d_ctx_3ds.c	9
-F64	census	updater-portlibs	10
