@@ -4,9 +4,6 @@
 // list (the words between its two C3D_FrameSplit calls) of render frame N is written raw to
 // sdmc:/3ds/turok/cmdlist_<N>.log (.log: the appliance HTTP server refuses other extensions). Mono is
 // dumped too: the eye list is forced open for that one frame. tools/pica_cmd_diff.py reads the file.
-extern "C" int g_cfg_gpuprobe;
-extern "C" int g_cfg_capture_frame;
-extern "C" int turokGfxRenderFrame(void);
 static bool cmdDumpWanted(void) {
     return g_cfg_gpuprobe && g_cfg_capture_frame >= 0 && turokGfxRenderFrame() == g_cfg_capture_frame;
 }

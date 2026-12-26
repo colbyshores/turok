@@ -30,9 +30,6 @@
 #include "turok_audiodiag.h"
 #include "turok_env.h"
 
-extern int turokAmixerDecodeVadpcm(int order, int npredictors, const int16_t *book,
-                                   const uint8_t *frames, int nframes, int16_t *pcm);
-
 typedef struct {
     TurokWaveInfo   info;
     const ALWaveTable *wt;

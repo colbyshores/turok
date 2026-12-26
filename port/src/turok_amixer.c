@@ -25,6 +25,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <PR/ultratypes.h>
+#include "plat_3ds.h"
+#include "turok_audiodiag.h"
 #include <PR/abi.h>          /* Acmd, A_* opcodes + A_INIT/A_LOOP/A_VOL/A_LEFT/A_AUX flags, *_STATE */
 
 #define ROUND_UP_16(v) (((v) + 15) & ~15)
@@ -366,7 +368,6 @@ static void k_setvol(uint16_t flags, int16_t v, int16_t t, int16_t r) {
 /* exp/synth-core1 instrument: per-opcode wall time of the mix (3DS system tick), enabled by
  * turokAudioMixerProfile(1) (cfg `audio_prof`). Off = one predictable branch per command. */
 #ifdef PLATFORM_3DS
-extern unsigned long long svcGetSystemTick(void);
 #endif
 static int s_prof;
 static unsigned long long s_prof_t[16];

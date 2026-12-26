@@ -19,6 +19,13 @@
 #include "gfx_window_manager_api.h"
 #include "gfx_3ds.h"
 #include "turok_dev.h"
+#include "turok_config.h"
+#include "turok_hdtex.h"
+#include "turok_padbinds.h"
+#include "turok_updater.h"
+#include "audio.h"
+#include "input.h"
+#include "gfx_citro3d.h"
 
 #define DISPLAY_TRANSFER_FLAGS(scaling) \
     (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | \
@@ -48,7 +55,6 @@ static void lcd_set_bottom(int on) {
 }
 // What the panel was last lit for: 1 = content, 0 = none (off), -1 = decide again at the next frame.
 static int s_bl_content = -1;
-extern void gfx_citro3d_bottom_lost(void);
 static void lcd_apt_hook(APT_HookType hook, void *param) {
     (void)param;
     if (hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)    // HOME menu / sleep → give the bottom screen back
@@ -102,9 +108,6 @@ static bool topTargetsMake(int scale) {
 }
 static bool sTopWants2x;             // the setting the targets were last made for
 static void topTargetsFollowSetting(void) {
-    extern int g_cfg_antialias;
-    extern int gfx_citro3d_in_frame(void);
-    extern void gfx_citro3d_top_targets_lost(void);
     const bool want = g_cfg_antialias != 0;
     if (want == sTopWants2x || gfx_citro3d_in_frame()) return;
     sTopWants2x = want;
@@ -151,7 +154,7 @@ static void gfx_3ds_init(uint32_t width, uint32_t height) {
     // rotated (see the vertex-shader transform). Depth+stencil per target.
     sBottom   = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     C3D_RenderTargetSetOutput(sBottom,   GFX_BOTTOM, GFX_LEFT,  DISPLAY_TRANSFER_FLAGS(GX_TRANSFER_SCALE_NO));
-    { extern int g_cfg_antialias; sTopWants2x = g_cfg_antialias != 0; }
+    sTopWants2x = g_cfg_antialias != 0;
     if (!topTargetsMake(sTopWants2x ? 2 : 1)) topTargetsMake(1);
 
     // Nothing on the bottom screen yet: its backlight is off (battery).
@@ -173,41 +176,27 @@ static void gfx_3ds_close(void) {
 static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h) { *w = 400; *h = 240; }
 
 static void gfx_3ds_handle_events(void) {
-    extern int g_turok_quit_requested;   // pause-menu "quit game" → clean exit to HOME (same path as HOME-close)
+    // The HOME menu's close, the power button, the pause menu's "quit game": back to the HOME menu.
     if (!aptMainLoop() || g_turok_quit_requested) {
-        // HOME-menu close / power / pause-menu quit → return to the homebrew menu. videoShutdown() does NOT call
-        // wmAPI->close, so C3D/gfx were never torn down on exit: the GSP event thread kept running and
-        // faulted (gspWaitForAnyEvent → syncArbitrateAddress) when svcExitProcess unmapped its stack —
-        // the quit crash (Luma data-abort, far≈sp). The standard teardown (C3D_Fini + gfxExit) stops the
-        // GSP thread cleanly before exit. (Do NOT C3D_FrameSync here — after HOME-close no new frame is
-        // submitted, so it blocks forever → the "closing software" hang.)
-        extern void audioThreadStop(void);  // join OUR audio worker (no-op if PD_AUDIO_THREAD=0); it is
-        audioThreadStop();                  // JOINABLE, so left running it would also crash on svcExitProcess
-        extern void turokHdShutdown(void);  // join the HD pack reader for the same reason
-        turokHdShutdown();
+        // Every thread has to be gone before svcExitProcess takes the memory away: one still running then faults on
+        // its own stack (a Luma dump at "quit"). No C3D_FrameSync here: after a HOME close no frame is submitted, so
+        // it would wait for ever.
+        audioThreadStop();
+        turokHdShutdown();       // the texture packs' reader
 #ifdef THREEDS_UPDATER
-        extern void turokUpdaterShutdown(void);  // and the self-updater's worker (a check, a download, or the
-        turokUpdaterShutdown();                  // idle worker of an installed update waiting for this restart)
+        turokUpdaterShutdown();  // the self-updater's worker (a check, a download, or an installed update's idle one)
 #endif
-        // ★ THEN stop libctru's OWN internal ndsp thread via ndspExit() (audioClose): ndspInit() spawns it,
-        // and if it's still running its update loop when svcExitProcess unmaps memory it data-aborts on its
-        // own stack (Luma quit dump: DFSR=0x805 write/translation, PC in ndspiReadChnState←ndspUpdateCapture,
-        // far≈sp — the exact crash the user hit). audioThreadStop() only joins OUR producer, not this
-        // library-internal thread; audioClose() is idempotent (sReady) and must run AFTER it so we're not
-        // feeding ndsp during teardown. Mirrors ../perfect_dark's §36.5 fix.
-        extern void audioClose(void);
-        audioClose();
+        audioClose();            // libctru's own ndsp thread (ndspExit), after the thread that feeds it
         gfx_3ds_close();   // C3D_Fini() + gfxExit() — joins/stops the GSP event thread before we exit
         exit(0);
     }
 
-    { extern void input3dsScan(void); input3dsScan(); }   // poll HID -> the inputSetState seam each frame
+    input3dsScan();   // poll HID -> the inputSetState seam each frame
 
     // The bottom backlight is lit ONLY while the bottom screen shows something: the gamepad-rebind touch buttons
     // while a capture is armed (the "press a button" window), or any content the last frame presented or kept on
     // the second screen (the bottom-screen map). Edge-only so we don't hit gspLcdInit/Exit every frame.
-    { extern int g_padbind_capture_action;
-      extern int gfx_citro3d_bottom_lit(void);
+    {
       int active = (g_padbind_capture_action >= 0 || gfx_citro3d_bottom_lit()) ? 1 : 0;
       if (active != s_bl_content) {
           lcd_set_bottom(active);
@@ -221,7 +210,7 @@ static void gfx_3ds_handle_events(void) {
     if (s < 0.0f || s > 1.0f || s != s /* NaN */) s = 0.0f;
     sStereoLevel = s;
     sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
-    { extern void turok3dsLatchStereoCfg(void); turok3dsLatchStereoCfg(); }
+    turok3dsLatchStereoCfg();
     topTargetsFollowSetting();
 
     // Toggle the parallax barrier each frame: off when mono so we only draw the

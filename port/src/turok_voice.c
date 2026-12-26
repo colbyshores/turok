@@ -14,19 +14,18 @@
 #include <string.h>
 #include "turok_audiodiag.h"
 #include "turok_dev.h"
+#include "plat_3ds.h"
+#include "turok_config.h"
+#include "turok_host.h"
 #include "turok_german.h"
 
 #ifdef PLATFORM_3DS
-extern const char *turokRomPath(void);          /* mounts romfs: as a side effect */
-extern void *linearAlloc(size_t size);          /* the pack must be DSP-visible (linear) memory */
-extern void  linearFree(void *p);
 #else
 #include <unistd.h>
 #include <limits.h>
 #include "turok_env.h"
 #endif
 
-extern int g_cfg_audio_voices;          /* the user's setting (initial value: TUROK_VOICE_DEFAULT) */
 
 /* Written once by turokVoiceSetup, before the synth runs; everyone else reads it through turokVoiceActive(). */
 int g_turokVoiceActive = 0;

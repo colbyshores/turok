@@ -24,22 +24,13 @@
 #include "../tools/memcpy_guard.h"
 #endif
 
-/* game boot-chain entry wrappers (tengine.c) */
-extern void boot(void);
-extern void idle(void *);
-extern void mainproc(void *);
-
-/* romdata seam */
-extern int romdataInit(void);
-
-/* video seam (turok_gfx.c) */
-extern void turokGfxInit(int w, int h);
-
-/* host audio layer (audio.c): the sink and the dedicated audio thread */
-extern int  audioInit(void);
-extern void audioThreadStart(void);
-extern void audioThreadStop(void);
-extern void audioClose(void);        /* flush/close the sink (finalize the WAV header) */
+#include "audio.h"
+#include "turok_config.h"
+#include "turok_dev.h"
+#include "turok_german.h"
+#include "turok_hdtex.h"
+#include "turok_host.h"
+#include "turok_models.h"
 
 static jmp_buf  g_escape;
 static long     g_frame      = 0;
@@ -50,7 +41,7 @@ void turokVideoSwap(void)
 {
     g_frame++;
 #if !defined(PLATFORM_3DS)
-    { extern void audioLockstepFrame(void); audioLockstepFrame(); }   /* TUROK_AUDIO_LOCKSTEP (default off) */
+    audioLockstepFrame();                  /* TUROK_AUDIO_LOCKSTEP (default off) */
 #endif
     if (g_frame <= 8 || (g_frame % 60) == 0)
         fprintf(stderr, "[turok] frame %ld\n", g_frame);
@@ -77,9 +68,6 @@ static void turok_crash_capture_install(void) {}  /* 3DS: Luma crash dumps handl
  * a re-entrancy flag survives a crash during the report. glibc backtrace() is not strictly
  * async-signal-safe but is the practical standard. */
 static pthread_t s_wd_main;                     /* the MAIN thread (recorded at install) */
-extern volatile const char *g_turok_phase;      /* os_shim.c freeze/crash phase breadcrumb */
-extern int  audioThreadActive(void);            /* audio.c */
-extern void audioThreadSignal(int sig);         /* audio.c: pthread_kill the audio thread */
 
 static volatile int          g_crash_fd = -1;   /* the crash-log fd during a fault (shared with SIGUSR2) */
 static volatile sig_atomic_t g_in_crash = 0;    /* re-entrancy guard (crash during crash) */
@@ -222,7 +210,6 @@ static void *wd_thread(void *a) {
         if (cur == last) {
             if (++stuck >= 6) {
                 /* backtrace the AUDIO thread first (it usually holds the synth lock), then MAIN + exit. */
-                extern void audioThreadSignal(int sig);
                 struct timespec p; p.tv_sec = 0; p.tv_nsec = 300000000L;  /* 300ms for the audio report */
                 audioThreadSignal(SIGUSR2);
                 nanosleep(&p, NULL);
@@ -246,7 +233,6 @@ static void turok_watchdog_start(void) {
 /* 3DS boot-milestone trace to sdmc:/3ds/turok/boot.log (the on-device debugging channel; a no-op on PC). */
 #ifdef PLATFORM_3DS
 #include "plat_3ds.h"
-#include "turok_dev.h"
 #define BL(s) plat3dsBootLog(s)
 #else
 #define BL(s) ((void)0)
@@ -270,12 +256,11 @@ int main(int argc, char **argv)
 #endif
     setvbuf(stderr, NULL, _IONBF, 0);
     BL("main: start");
-    { extern void turokConfigLoad(void); turokConfigLoad(); }   /* load turok.cfg before gfx/input init */
+    turokConfigLoad();               /* load turok.cfg before gfx/input init */
 #ifdef PLATFORM_3DS
     /* First boot on a fresh SD card: no turok.cfg exists yet. Write the defaults so the file is there to
      * edit by hand; an existing file is never touched. PC keeps "no file means defaults". */
-    { extern void turokConfigSave(void);
-      FILE *cf = fopen("sdmc:/3ds/turok/turok.cfg", "r");
+    { FILE *cf = fopen("sdmc:/3ds/turok/turok.cfg", "r");
       if (cf) { fclose(cf); }
       else {
         turokConfigSave();
@@ -305,9 +290,9 @@ int main(int argc, char **argv)
 #endif
       turokGfxInit(_gw, _gh); }
     BL("main: turokGfxInit done");
-    { extern void turokGermanInit(void); turokGermanInit(); }   /* the German version's pack, if installed (after the cart image) */
-    { extern void turokModelsInit(void); turokModelsInit(); }   /* the pack of new models, if installed */
-    { extern void turokHdInit(void); turokHdInit(); }   /* HD texture pack, if installed (after config + RomFS) */
+    turokGermanInit();               /* the German version's pack, if installed (after the cart image) */
+    turokModelsInit();               /* the pack of new models, if installed */
+    turokHdInit();                   /* HD texture pack, if installed (after config + RomFS) */
 
     if (setjmp(g_escape) == 0) {
         /* boot() = CEngineApp__Boot (OS/app init). idle() is skipped: on the N64 the idle thread

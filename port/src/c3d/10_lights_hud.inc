@@ -60,8 +60,6 @@ static inline float c3d_aspect_adjust_x(float x, float w) {
  * (ortho) projection (`gfx_pc.cpp:1728`), i.e. the HUD texrects, the menu ortho tris and the automap's
  * line endpoints alike — so both of this backend's 2-D consumers share ONE spelling of it here. */
 static inline float c3d_ws_pillarbox(float x) {
-    extern int g_cfg_widescreen;
-    extern float g_turok_aspect;
     if (g_cfg_widescreen && g_turok_aspect > 1.3334f) return x * (4.0f / 3.0f) / g_turok_aspect;
     return x;
 }

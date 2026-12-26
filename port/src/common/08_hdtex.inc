@@ -41,10 +41,8 @@
 #include "tgfx_pica_tile.h"
 #endif
 
-extern int  g_cfg_hdtex, g_cfg_debug;
 extern void CTextureLoader__InvalidateTextureCache(void);
 extern void CTextureLoader__EvictDecoded(int (*pick)(const void *setId, int nBitmap, int nPalette));
-extern int  turokFindDataFile(const char *name, char *out, size_t n);
 
 #define HD_VERSION            1u
 #define HD_HDR_BYTES          36u

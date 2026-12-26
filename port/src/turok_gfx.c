@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include <PR/mbi.h>          /* _SHIFTL (gbi.h's macros need it) */
 #include <PR/gbi.h>          /* Gfx */
@@ -20,11 +21,15 @@
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_config.h"
+#include "turok_hdtex.h"
+#include "turok_host.h"
 #include "turok_perf.h"      /* the frame readout (turok_perf_*, end of this file) */
 #include "turok_perfstats.h" /* ... and its statistics */
 #if defined(PLATFORM_3DS)
 #include "gfx_3ds.h"         /* libctru window manager (top/bottom screens, aptMainLoop) */
 #include "gfx_citro3d.h"     /* PICA200 Citro3D renderer */
+#include "c3d_ctx.h"         /* the GPU time of the last frame */
 #define TUROK_WM         gfx_3ds
 #define TUROK_RAPI       gfx_citro3d_api
 #define TUROK_SAVEPNG(p) (-1)            /* no headless PNG capture on hardware */
@@ -105,7 +110,7 @@ void turokGfxEndFrame(void)
      * stereo replay reads every slot twice (once per eye) inside gfx_end_frame, so a rewind at start of
      * frame is unsafe. (vault: turok/findings/pd-revision-2-end-of-frame-rewind) */
     tgfx_native_end_frame();
-    { extern void turokHdFrame(void); turokHdFrame(); }   /* HD pack: finished reads reach the next frame */
+    turokHdFrame();                                       /* HD pack: finished reads reach the next frame */
 
 #if defined(PLATFORM_3DS)
 #if TUROK_DEVLOG
@@ -115,7 +120,6 @@ void turokGfxEndFrame(void)
      * plat3dsCaptureTopFB waits one VBlank, then writes a P6 PPM; the host harness copies it out.
      * (vault: turok/findings/3ds6-frame-locked-device-capture) */
     {
-        extern int g_cfg_capture_frame;
         static int s_cap_3ds = -2;
         static int s_cap_3ds_done = 0;
         if (s_cap_3ds == -2) s_cap_3ds = g_cfg_capture_frame;
@@ -191,15 +195,12 @@ int turokGfxSavePng(const char *path)
  * exits; a write's own time is taken out of the frame it lands in, and the next line reports it (wr=,
  * microseconds). */
 #if defined(PLATFORM_3DS)
-extern void c3d_ctx_gpu_watch(int on);
-extern int c3d_ctx_gpu_span(uint32_t *seq, uint32_t *span);
 #define PERF_TPS       ((uint32_t) (ARM11_HZ / 16))   /* the tick below */
 #define PERF_LOG_PATH  "sdmc:/3ds/turok/perf.log"
 #define PERF_LOG_OLD   "sdmc:/3ds/turok/perf.log.1"
 static uint32_t perf_now(void) { return (uint32_t) (svcGetSystemTick() >> 4); }   /* wraps after 256 s */
 static uint32_t perf_uptime_s(void) { return (uint32_t) (svcGetSystemTick() / ARM11_HZ); }
 #else
-#include <time.h>
 #define PERF_TPS       1000000u               /* microseconds */
 #define PERF_LOG_PATH  "perf.log"             /* the working directory, beside the default turok.cfg */
 #define PERF_LOG_OLD   "perf.log.1"
@@ -289,10 +290,6 @@ static void perf_log_append(const char *line)
 /* The settings a perf.log line carries, so two runs can be compared setting by setting. */
 static void perf_settings(char *out, size_t len)
 {
-    extern int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat;
-    extern int g_cfg_fx_water_warp, g_cfg_fx_grass;
-    extern int g_cfg_hdtex, g_cfg_framecap30, g_cfg_fog, g_cfg_widescreen, g_cfg_antialias;
-    extern float g_cfg_drawdist;
     int stereo = 0, n3ds = -1;
     const int dd10 = (int) (g_cfg_drawdist * 10.0f + 0.5f);   /* once per log line, never per frame */
 #if defined(PLATFORM_3DS)
@@ -348,7 +345,6 @@ static __attribute__((noinline)) void perf_window_closed(void)
         if (s_perf_paused) s_perf_flush_req = 1;   /* nothing to disturb while paused: write it now */
     }
     if (++s_perf_dbgwin >= TPERF_WINDOWS) {
-        extern int g_cfg_debug;
         char num[112];
         s_perf_dbgwin = 0;
         if (g_cfg_debug) {

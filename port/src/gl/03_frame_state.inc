@@ -287,8 +287,6 @@ static inline float aspect_adjust_x(float x, float w) {
  * the backend keeps the staged quad and the immediate tgfx_2d_* path from each re-deriving it,
  * and keeps the game side free of widescreen knowledge. */
 void tgfx_hud_ndc(float px, float py, float *ox, float *oy) {
-    extern int g_cfg_widescreen;
-    extern float g_turok_aspect;
     /* The divisor is half the screen: the texrect build is `x / (4 * HALF_SCREEN_WIDTH) - 1` with
      * SCREEN_WIDTH = 320, i.e. `pixel_x / 160 - 1`. Dividing by 320/240 would halve every 2-D
      * rect's offset from the centre and shrink the HUD toward the middle of the screen.

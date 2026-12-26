@@ -114,7 +114,6 @@ void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3]
         turok_sl_build(amb, dcol, dir);
 #if TUROK_DEV
     {
-        extern int g_cfg_debug;
         if (g_cfg_debug)
             turokLogf("[sunlight] level=%d step=%d sun_regions=%d/%d active=%d (previous level: %u sections, "
                       "%u verts re-baked)", level, s_sl_step, fresh ? s_sl_sun : -1, fresh ? s_sl_regions : -1, s_sl_active,

@@ -12,9 +12,8 @@
 
 #include "gfx_api.h"
 #include "turok_gfx.h"
+#include "turok_host.h"
 
-extern int   g_turok_internal_w, g_turok_internal_h;   /* config.c */
-extern float g_turok_aspect;                           /* published for camera.c */
 
 struct GfxDimensions gfx_current_window_dimensions;
 struct GfxDimensions gfx_current_dimensions;

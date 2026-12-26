@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 
 #include "3ds_updater/updater.h"
+#include "input.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
 #include "turok_language.h"   /* the update line, in the player's language */
@@ -486,7 +487,6 @@ extern "C" int turokUpdaterRelaunch(void)
 	/* Sets APT's chainloader to this title; the game then quits NORMALLY and the new build starts (3dsDL/FBI's
 	 * exit, hardware-verified on ../t2k and ../mdk-sdl). The quit path joins the worker first. */
 	updater_relaunch();
-	extern int g_turok_quit_requested;
 	g_turok_quit_requested = 1;
 	return 1;
 }

@@ -311,8 +311,7 @@ static __attribute__((noinline)) void fxw_probes_load(int level)
 #endif
     { free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
 #if TUROK_DEV
-    {   extern int g_cfg_debug;
-        if (g_cfg_debug) turokLogf("[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path); }
+    if (g_cfg_debug) turokLogf("[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
 #endif
 }
 
@@ -1009,7 +1008,6 @@ static const char *s_fxw_bake_path;
 static int s_fxw_bake_frame = -2, s_fxw_regions_done;
 static void turok_fx_wbake_stage(void)
 {
-    extern int turokGfxRenderFrame(void);
     if (s_fxw_bake_frame == -2) {
         const char *f = turokEnv(TENV_FXW_BAKE_FRAME);
         s_fxw_bake_path = turokEnv(TENV_FXW_BAKE);

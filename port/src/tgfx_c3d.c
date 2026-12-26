@@ -43,6 +43,11 @@
 
 /* The boot.log trace channel (developer builds, `debug 1`) and the TUROK_DEV switch. */
 #include "turok_dev.h"
+#include "plat_3ds.h"
+#include "turok_config.h"
+#include "turok_host.h"
+#include "gfx_citro3d.h"    /* the queue its draws go into */
+#include "tgfx_c3d.h"
 
 /* The native (retained-mesh) PICA vertex shader, embedded by picasso+bin2s from
  * port/fast3d/shaders/tgfx_native.v.pica (Makefile.3ds). GENERATED — do not edit. */

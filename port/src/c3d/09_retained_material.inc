@@ -720,7 +720,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
      * arm takes — one implementation, two consumers.
      *
      * A mesh that straddles the plane is drawn as it is: the PICA's own clipper cuts it. */
-    extern int g_tgfx_near_tested;
     if (!g_tgfx_near_tested && !g_tgfx_skin_rows && tgfx_mesh_near_state(m, mp) == TGFX_NEAR_BEHIND) { s_near_skip++; return; }
     /* The expansion is a pure function of the mesh (object-space raw values; the vertex shader does
      * transform/lighting/fog per draw), so a static mesh keeps it resident in the linear heap and is

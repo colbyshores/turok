@@ -59,7 +59,7 @@ int tgfx_frame_clear_bands(const TGfxFrameClear *c, TGfxClearBand *out, int max)
 static unsigned s_frame_no;
 
 /* Replayed frames so far: tgfx_native_end_frame, which runs once per frame, counts them. */
-unsigned tgfx_native_frame_no(void) { return s_frame_no; }
+uint32_t tgfx_native_frame_no(void) { return s_frame_no; }
 
 /* Residency class request for the next tgfx_tex_create (turok_gfx.h). */
 int g_tgfx_tex_evictable;
@@ -210,7 +210,6 @@ void tgfx_native_end_frame(void)
     {   /* TUROK_DRAWSTATS: the load of the frame just replayed: staged draws, dynamic draws and their
          * vertices, and the vertices the mesh draws submit (meshverts: the 3DS harness ring's nverts less the
          * dynamic ones). */
-        extern int tgfx_mesh_draw_verts(TGfxMesh m);
         static int s_ds = -1;
         if (s_ds < 0) s_ds = turokEnv(TENV_DRAWSTATS) ? 1 : 0;
         if (s_ds && s_native_count) {

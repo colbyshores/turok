@@ -16,6 +16,8 @@
 #include <3ds.h>
 #include <PR/ultratypes.h>
 #include "input.h"
+#include "turok_config.h"
+#include "turok_host.h"
 #include "plat_3ds.h"
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
 #ifdef THREEDS_UPDATER
@@ -24,20 +26,8 @@
 #include "turok_mapview.h"     /* turokMapTouchFeed: the bottom-screen map's touch seam */
 #include "turok_gyro.h"
 
-extern void  turokWalkToggle(void);    /* input.c — E-equivalent run/walk toggle (D-left by default) */
-extern int   g_ammo_toggle;            /* input.c — ammo type (D-right by default) */
-extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog move; 1: swapped (New 3DS) */
-extern int   g_cfg_invert_look;        /* config.c — 1: up on the look stick looks down */
-extern int   g_cfg_touch_aim;          /* config.c — 1: the bottom screen aims */
-extern int   g_cfg_touch_sensitivity;  /* config.c — 1..10 */
-extern int   g_cfg_gyro_aim, g_cfg_gyro_sensitivity;   /* config.c — 1: turning the console aims; 1..10 */
 #define GYRO_RAD_PER_DEG 0.0034907f    /* times the sensitivity: at 5 the view turns as far as the console */
 #define TOUCH_RAD_PER_PX 0.0015f       /* times the sensitivity: at 5 a stroke across the whole panel turns 137 degrees */
-extern float g_look_yaw, g_look_pitch; /* input.c — look distances since the last logic step (radians) */
-extern int   turokTakesAim(void);      /* tengine.c */
-extern int   turokMapBelowUp(void);    /* map.c */
-extern float g_turok_strafe;           /* input.c — analog strafe level (-1..+1, + = right), read by CTMove */
-extern float g_turok_forward;          /* input.c — analog forward level (-1..+1, + = forward), read by CTMove */
 
 /* Map an abstract PADBTN_* to its 3DS HID key mask (ZL/ZR are New-3DS only; never fire on an OG 3DS). */
 static u32 pad_btn_key(int pb)
@@ -198,8 +188,7 @@ void input3dsScan(void)
      * for sliders), A accepts (N64 A_BUTTON, the menu's UseMenu), B cancels one level, START passes
      * through. The in-game movement, weapon and look buttons are suppressed while a menu is up so they
      * cannot leak into it, and the analog seams are zeroed so the player does not drift while paused. */
-    {   extern int turokMenuActive(void);
-        extern int g_turok_menu_cancel;
+    {
         if (turokMenuActive()) {
             /* Pad rebind capture (armed by the options gamepad submenu). The two meta-actions live on the
              * bottom touchscreen (drawn by options_pad_draw_bottom, lit by gfx_3ds.c only while capturing),

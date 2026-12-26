@@ -79,16 +79,7 @@ static inline int32_t turok_fx_f2i(float f)
  * 2 has been the mirror since release 2.2.0. The menu and the presets go by cost (turok_fx_water_next). */
 enum { TURFX_WATER_OFF = 0, TURFX_WATER_SKY = 1, TURFX_WATER_MIRROR = 2, TURFX_WATER_BAKED = 3 };
 int turok_fx_water_next(void);
-extern int g_cfg_fx_water;     /* TURFX_WATER_* */
-extern int g_cfg_fx_water_warp; /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
-extern int g_cfg_fx_lights;    /* 0 off, 1 flames light the world round them (seam 9); needs fx_glow */
-extern int g_cfg_fx_rays;      /* 0 off, 1 the sun's light shafts (seam 8) */
-extern int g_cfg_fx_glow;      /* 0 off, 1 halos around bright emitters, 2 the wider/softer halo tier */
-extern int g_cfg_fx_shadows;   /* 0 off, 1 blob shadows stretched away from the sun */
-extern int g_cfg_fx_sunlight;  /* 0 stock N64 lighting, 1..TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
-extern int g_cfg_fx_heat;      /* 0 off, 1 low: warp patches over flames and embers, 2 medium: + the heat curtains
-                                * standing on the lava shores, 3 high: + the heat sheets over the lava + a warm grade */
-extern int g_cfg_fx_grass;     /* 0 off, 1 on: 4 shells of grass over the grassy ground, swaying (seam 7) */
+#include "turok_config.h"      /* the toggles themselves, g_cfg_fx_*, each explained in config.c */
 #if defined(PLATFORM_3DS)
 #define TURFX_WARP_MAX 1       /* the top fx_water_warp level this platform draws: the 3DS has no glints */
 #else

@@ -13,6 +13,8 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <ultra64.h>
+#include "turok_german.h"
+#include "turok_host.h"
 /* no <string.h> (bcopy/bzero clash with os_libc.h); use the builtin */
 #define memcpy __builtin_memcpy
 
@@ -193,7 +195,6 @@ int romdataInit(void)
 /* The single PI/DMA read seam. devAddr is base+offset into the loaded blob, already a host pointer
  * (32-bit pointers); copy nbytes to dst. */
 extern u8 _staticSegmentRomEnd[];
-extern int turokGermanOwns(const void *p, u32 nbytes);     /* a block of german.pak (turok_german.h) */
 void romPiRead(void *dst, u32 devAddr, u32 nbytes)
 {
     uintptr_t base = (uintptr_t)_staticSegmentRomStart;

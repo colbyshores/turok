@@ -113,7 +113,6 @@ static uint32_t c3d_stage_const(const C3dMatPlan *p, int idx, const TGfxMaterial
  * it lies (stored = near / distance). `mp` = its matrix, whose last element is the view depth of the mesh's origin. */
 static float c3d_depth_offset(const C3dMatPlan *p, const float *mp)
 {
-    extern float g_cfg_nearclip;
     const float d = mp[15];
     float most;
     if (!p->decal || !TURFX_LT(1.0f, d)) return p->depth_zoff;

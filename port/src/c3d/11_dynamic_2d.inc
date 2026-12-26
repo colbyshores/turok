@@ -36,7 +36,6 @@ static TGfxVtxDyn *s_lnv; static int s_lncap;
  * 320x240 2-D space 1:1: its lines take the bottom panel's size and neither the X aspect adjustment nor the
  * widescreen pillarbox, which exist only to fit the 4:3 picture into the 5:3 top panel. */
 static int s_c3d_bottom;
-extern void gfx_citro3d_set_bottom_recording(int on);
 void tgfx_c3d_set_screen(int screen)
 {
     s_c3d_bottom = (screen == TGFX_SCREEN_BOTTOM) ? 1 : 0;
@@ -59,7 +58,6 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
     const float hw = vw * 0.5f, hh = vh * 0.5f;
     const float n64_px = (width_px > 0.0f) ? width_px : 1.5f;   /* gfx_sp_line3d's (1.5 + wd/2), wd == 0 */
     const float half_px = n64_px * 0.5f * (vh / 240.0f);
-    extern int g_turok_proj_is_2d;
     const int is2d = (g_turok_proj_is_2d != 0);
     const int top = !s_c3d_bottom;
     int i, n = 0;

@@ -31,8 +31,9 @@ C3	src/PR/tengine/cart.c	1
 C3	src/PR/tengine/onscrn.h	2
 C3	src/PR/tengine/scene.c	7
 C3	src/PR/tengine/tengine.c	2
-C4	port/src/os_shim.c	2
-C4	port/src/turok_voice.c	2
+C4	port/include/turok_host.h	2
+C4	port/src/os_shim.c	1
+C4	port/src/turok_voice.c	1
 C4	src/PR/tengine/audio.c	4
 C6	port/src/linheap_3ds.c	2
 C6	port/src/net3ds_log.c	3

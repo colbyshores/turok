@@ -55,8 +55,6 @@ static unsigned turok_native_cull_planes(const TGfxDrawState *st)
     if (!st->afb && (st->ao != 0.0f || st->asc != rat)) planes &= ~(SCULL_XN | SCULL_XP);
 #if defined(PLATFORM_3DS)
     {
-        extern int gfx3dsStereoActive(void);
-        extern float g_turok_warp_zoom;
         if (gfx3dsStereoActive()) planes &= ~(SCULL_XN | SCULL_XP);
         if (g_turok_warp_zoom < 1.0f) planes &= ~(SCULL_XN | SCULL_XP | SCULL_YN | SCULL_YP);
     }
@@ -204,8 +202,6 @@ static unsigned turok_native_box_outside_both(const float *mn, const float *mx, 
 /* Whether the replay's stereo test would run for this mesh and state, and with which shear. */
 static int turok_native_sc_shear(TGfxMesh m, const TGfxDrawState *st, float *sa, float *sb)
 {
-    extern float g_turok_warp_zoom;
-    extern int gfx_citro3d_eye_shear(float *a, float *b, int gun);
     const float rat = (st->arat != 0.0f) ? st->arat : 1.0f;
     if (!gfx_citro3d_eye_shear(sa, sb, s_stage_gun) || g_turok_warp_zoom < 1.0f) return 0;
     if (!st->afb && (st->ao != 0.0f || st->asc != rat)) return 0;
@@ -214,7 +210,6 @@ static int turok_native_sc_shear(TGfxMesh m, const TGfxDrawState *st, float *sa,
 
 static void turok_native_sc_mark(TGfxNativeDraw *d)
 {
-    extern int g_cfg_sectcull;
     const float *mn, *mx;
     if (d->skin) { d->tested = 1; return; }   /* the mesh's own box means nothing here: the actor's was tested */
     if (!g_cfg_stagecull || !g_cfg_sectcull) return;
@@ -253,7 +248,6 @@ static int turok_native_box_culled(const float *mn, const float *mx, const float
 
 static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawState *st)
 {
-    extern int g_cfg_sectcull;
     const float *mn, *mx;
 
     if (!g_cfg_sectcull || s_skin_actor) return 0;   /* a skinned actor was tested whole (tgfx_skin_actor_begin) */
@@ -267,7 +261,6 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
 /* turok_skin.h: the box is in the space of the matrix the actor's draws are staged under (its orientation). */
 int tgfx_skin_box_visible(const float mn[3], const float mx[3])
 {
-    extern int g_cfg_sectcull;
 
     turok_native_mtx_mp_ready();
 #if !defined(PLATFORM_3DS)
@@ -357,9 +350,6 @@ int tgfx_skin_next(TGfxMesh m, const TGfxBone *bones, const uint8_t *index, int 
  * delta (2*A*z' + 2*B*w) as the stage-time test does. */
 static int turok_native_stereo_x_culled(const TGfxNativeDraw *d)
 {
-    extern int g_cfg_sectcull;
-    extern float g_turok_warp_zoom;
-    extern int gfx_citro3d_eye_shear(float *a, float *b, int gun);
     const float *mn, *mx;
     float sa, sb;
     int nv;

@@ -19,11 +19,18 @@
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_config.h"
+#include "turok_host.h"
 #include "turok_env.h"
 #if TUROK_DEV && !defined(PLATFORM_3DS)
 #include "turok_grassbake.h"   /* the ground-detail mask bake's tour and hooks (port/host/grass_bake.c) */
 #endif
 #include "tgfx_resid.h"
+#if defined(PLATFORM_3DS)
+#include "gfx_3ds.h"
+#include "gfx_citro3d.h"
+#include "tgfx_c3d.h"
+#endif
 
 #include "common/01_nearclip.inc"       /* near clip */
 #include "common/02_ownership.inc"      /* resource ownership ledger */

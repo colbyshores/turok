@@ -34,6 +34,7 @@
 
 #include "turok_voicepack.h"
 #include "voice_soft.h"
+#include "audio.h"
 
 #define FIRST_CHAN   1          /* ndsp channel 0 carries the synth's own stream */
 #define NUM_CHAN     23
@@ -82,7 +83,6 @@ static Voice    s_voice[TUROK_VOICE_MAX];
 static TurokVoiceWindow s_win;
 static u64 s_winCommit, s_winSoft, s_commitMax;
 
-extern int audio3dsNdspReady(void);        /* audio_3ds.c: ndsp is open */
 
 static int  chanId(int c) { return FIRST_CHAN + c; }
 

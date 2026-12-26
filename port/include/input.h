@@ -5,22 +5,8 @@
 extern "C" {
 #endif
 
-#include <PR/ultratypes.h>
-
-/*
- * Input backend contract — the minimal turok seam, structured like perfect_dark /
- * banjo-kazooie `port/include/input.h` (a subset: PD's input.h is a full subsystem with
- * rebinding / mouse / rumble; turok only needs read + push).
- *
- * THE PAD-HANDLE SHAPE: PD declares `inputReadController(idx, OSContPad *npad)`, but
- * `OSContPad` (a libultra type) in the header forces every includer to pull in libultra —
- * which the C++ Fast3D layer (gfx_sdl2.cpp) can't cleanly do. So turok passes the pad
- * OPAQUELY (`void *npad`): this header has ZERO libultra type dependency, so BOTH the C
- * `os_shim.c` and the C++ `gfx_sdl2.cpp` include it. The C consumer passes `&osContPad`;
- * `input.c` (which does include <ultra64.h>) casts it back to `OSContPad *`.
- */
-
-#define INPUT_MAX_CONTROLLERS 4
+/* The pad: the window backend (gfx_sdl2.cpp, input_3ds.c) pushes its mapped state here and the libultra shim
+ * (os_shim.c) reads it. No libultra type in this header, so C++ and libctru files can take it. */
 
 /* The N64 controller's button bits (PR/os_cont.h, which a C++ or libctru file cannot include). */
 #define N64_A     0x8000u
@@ -38,14 +24,25 @@ extern "C" {
 #define N64_CL    0x0002u
 #define N64_CR    0x0001u
 
-/* Read player `idx`'s inputs into the N64 controller pad (passed opaquely — see above).
- * Returns 0 on success. (PD analog: inputReadController(idx, OSContPad*).) */
-s32 inputReadController(s32 idx, void *npad);
+/* Fill controller `idx`'s pad: an OSContPad. Returns 0. */
+int  inputReadController(int idx, void *npad);
 
-/* The window/input backend (gfx_sdl2 on PC, hid on 3DS) -> here: push the current mapped
- * N64 pad state. turok's split-architecture extension over PD (whose input.c reads SDL
- * directly inside inputReadController). */
-void inputSetState(u16 button, s8 stick_x, s8 stick_y);
+/* The backend's side: the current state of controller 0. */
+void inputSetState(unsigned short button, signed char stick_x, signed char stick_y);
+
+/* What the backends hand to the game beside the pad; each is explained at its definition in port/src/input.c. */
+extern int   g_turok_walk_mode, g_turok_walk_toggled;
+void         turokWalkToggle(void);
+extern float g_look_yaw, g_look_pitch, g_look_yaw_rate, g_look_pitch_rate, g_turok_look_sens;
+extern float g_turok_forward, g_turok_strafe;
+extern int   g_weapon_cycle, g_ammo_toggle;
+extern int   g_turok_menu_cancel, g_turok_quit_requested;
+#if !defined(PLATFORM_3DS)
+extern int   g_quicksave_req, g_quickload_req;
+#endif
+#ifdef PLATFORM_3DS
+void         input3dsScan(void);                 /* input_3ds.c: once per frame */
+#endif
 
 #ifdef __cplusplus
 }

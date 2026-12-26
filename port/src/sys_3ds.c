@@ -19,7 +19,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "plat_3ds.h"
+#include "turok_config.h"
 #include "turok_dev.h"
+#include "gfx_citro3d.h"
 
 /* 2 MB; overrides libctru's WEAK 32 KB default. */
 unsigned int __stacksize__ = 2 * 1024 * 1024;
@@ -195,7 +197,6 @@ unsigned int plat3dsHeapLargestFree(void)
 
 void plat3dsHeapProbe(const char *tag)
 {
-    extern int g_cfg_debug, g_cfg_memlog;
     struct mallinfo mi;
     unsigned int used, big;
 
@@ -254,7 +255,6 @@ static int s_logstarted = 0;
 void plat3dsBootLog(const char *msg)
 {
     /* Off unless turok.dev.cfg sets `debug 1`; the BL() lines before turokConfigLoad are skipped. */
-    extern int g_cfg_debug;
     if (!g_cfg_debug) return;
     if (!msg) return;
 
@@ -293,7 +293,6 @@ void plat3dsBootLogCommit(void)
  * the card when the process dies without exiting; a fault is recorded by the Luma crash dump. */
 void plat3dsBootLogFrame(void)
 {
-    extern int g_cfg_debug;
     static int atexit_done = 0;
     if (!g_cfg_debug) return;
     if (!s_loginit) return;
@@ -330,7 +329,6 @@ void turokLogf(const char *fmt, ...)
  * `path` is fixed by turok_gfx.c (`sdmc:/3ds/turok/frame_capture.ppm`); the caller removes it before a run. */
 int plat3dsCaptureTopFB(const char *path)
 {
-    extern u8 *gfx_citro3d_frame_output(u16 *w, u16 *h);   /* gfx_citro3d.cpp */
     u16 w = 0, h = 0;
     u8 *fb;
     long nonblack = 0, i, n;

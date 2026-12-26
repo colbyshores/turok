@@ -748,7 +748,6 @@ static int      s_gm_state = -1;          /* -1 not opened yet, 0 off, 1 open */
 static int      s_gm_level = -1, s_gm_want = -1;
 static uint32_t s_gm_nent;
 static uint8_t *s_gm_blob;
-extern int turokFindDataFile(const char *name, char *out, size_t n);
 static uint32_t fxg_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
 static float fxg_rdf(const uint8_t *p) { const uint32_t u = fxg_rd32(p); float f; memcpy(&f, &u, 4); return f; }
 static void fxg_gm_open(void)

@@ -17,7 +17,7 @@ void turokLogf(const char *fmt, ...) { (void) fmt; }
 int g_cfg_new_models = 1;
 static unsigned s_frame = 1;
 static const char *s_path;
-unsigned tgfx_native_frame_no(void) { return s_frame; }
+uint32_t tgfx_native_frame_no(void) { return s_frame; }
 unsigned turokHdCartId(void) { return 0x1234ABCDu; }
 int turokFindDataFile(const char *n, char *p, size_t k) { (void) n; if (!s_path) return 0; snprintf(p, k, "%s", s_path); return 1; }
 static int s_tex;

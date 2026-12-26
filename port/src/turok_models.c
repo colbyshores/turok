@@ -1,6 +1,9 @@
 /* turok_models.c -- the pack of new models: index, worker thread, resident looks (port/include/turok_models.h). */
 #include "turok_models.h"
 #include "turok_crc32.h"
+#include "turok_config.h"
+#include "turok_hdtex.h"
+#include "turok_host.h"
 #include "turok_dev.h"         /* the boot log, compiled out of a release */
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,10 +20,6 @@
 #define MODEL_BUDGET   (256u << 20)
 #endif
 
-extern int g_cfg_new_models;                    /* config.c: 0 original, 1 new */
-extern int turokFindDataFile(const char *name, char *path, size_t n);
-extern uint32_t turokHdCartId(void);
-extern uint32_t tgfx_native_frame_no(void);
 
 #define MODEL_MAGIC   "TRKMDLP1"
 #define MODEL_VERSION 4u

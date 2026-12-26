@@ -5,7 +5,9 @@
 #include <time.h>
 
 #include "system.h"
+#include "turok_config.h"
 #include "turok_dev.h"
+#include "turok_host.h"
 #include "input.h"   /* the opaque-pad-handle contract is libultra-free, so it includes cleanly in C++ */
 
 #include "gfx_sdl.h"
@@ -17,15 +19,6 @@
 
 static SDL_Window* wnd;
 static SDL_GLContext ctx;
-/* saved PC settings (config.c) — used by gfx_sdl_init below + the mouse helpers further down. */
-extern "C" { extern float g_cfg_mouse_sens; extern int g_cfg_mouse_invert, g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen; }
-/* PORT: live-window request seam — the options menu (options.c) sets these, we apply them once per frame at the
- * top of gfx_sdl_handle_events. Defined in config.c so every backend links. */
-extern "C" { extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty; }
-/* Internal-render-resolution seam (config.c): when set, the frame renders into an offscreen
- * framebuffer at this size and is scaled and letterboxed onto the real screen; see
- * refresh_internal_resolution() below. */
-extern "C" { extern int g_turok_internal_w, g_turok_internal_h; }
 static bool fullscreen_state;
 static SDL_GameController *g_sdl_controller = NULL;   /* PORT: opened in gfx_sdl_init */
 
@@ -214,9 +207,6 @@ static signed char axis_to_n64(int v) {            /* SDL axis -> N64 stick (-80
  * C-buttons only: any D-pad bit fires the run/walk toggle on every keypress. The N64 action
  * map in this config: Z_TRIG=fire, R_TRIG=jump, L_TRIG=map, A=next-weapon, B=prev-weapon,
  * Start=pause. */
-extern "C" { extern void turokWalkToggle(void); extern float g_look_yaw, g_look_pitch; extern int g_weapon_cycle; extern int g_ammo_toggle;
-             extern float g_look_yaw_rate, g_look_pitch_rate;
-             extern int g_quicksave_req, g_quickload_req; }  /* g_cfg_* declared near the top of the file */
 static int mouse_invert(void) {                          /* 0 = forward looks up (standard FPS); 1 = inverted */
     static int v = -2;                                   /* env TUROK_MOUSE_INVERT overrides the saved config */
     if (v == -2) { const char *e = getenv("TUROK_MOUSE_INVERT"); v = e ? atoi(e) : g_cfg_mouse_invert; }
@@ -233,7 +223,7 @@ static float mouse_sens(void) {
 }
 static int gamepad_on(void) {                            /* TUROK_GAMEPAD=0 or turok.cfg `gamepad 0` fully disables the pad */
     static int v = -2;
-    if (v == -2) { extern int g_cfg_gamepad; const char *e = getenv("TUROK_GAMEPAD"); v = e ? atoi(e) : g_cfg_gamepad; }
+    if (v == -2) { const char *e = getenv("TUROK_GAMEPAD"); v = e ? atoi(e) : g_cfg_gamepad; }
     return v;
 }
 
@@ -305,7 +295,6 @@ static void edge_from_wheel(int y) {
  * Map each abstract PADBTN_* to its SDL controller button / analog trigger, build a held-bitmask over PADBTN,
  * then apply the bound actions. Held actions assert an N64 bit each frame; weapon-cycle + walk fire on the
  * rising edge (weapon via g_weapon_cycle, the FPS>TICK-safe seam). START stays hard-wired to pause. */
-extern "C" { extern float g_turok_look_sens; }
 
 static unsigned pad_held_mask(SDL_GameController *c) {
     unsigned m = 0;
@@ -402,7 +391,7 @@ static void turok_sdl_update_input(void) {
      * like the 3DS nub); right stick = HELD look (g_look_*, "look sensitivity"); RT fire, A jump, shoulders
      * cycle weapons (A/B button path, tick-gated), Start pause. D-pad -> C-buttons (movement) NOT the raw
      * D-pad, which would fire the native run/walk toggle. */
-    { extern float g_turok_forward, g_turok_strafe; g_turok_forward = g_turok_strafe = 0.0f; }  /* off/centered = no move */
+    g_turok_forward = g_turok_strafe = 0.0f;       /* off/centered = no move */
     g_look_yaw_rate = g_look_pitch_rate = 0.0f;                                                    /* centred = no turn */
     if (g_sdl_controller && gamepad_on()) {
         SDL_GameController *c = g_sdl_controller;
@@ -426,9 +415,8 @@ static void turok_sdl_update_input(void) {
         if (!rAct) { rx = ry = 0; }
         #undef ABSI
         /* left stick -> analog MOVE seam (tmove.c applies "move sensitivity"); axis_to_n64 deadzones. */
-        { extern float g_turok_forward, g_turok_strafe;
-          g_turok_forward = -(float)axis_to_n64(ly) / 80.0f;   /* up = forward   */
-          g_turok_strafe  =  (float)axis_to_n64(lx) / 80.0f; } /* right = strafe  */
+        g_turok_forward = -(float)axis_to_n64(ly) / 80.0f;   /* up = forward   */
+        g_turok_strafe  =  (float)axis_to_n64(lx) / 80.0f;   /* right = strafe  */
         /* right-stick LOOK scales by the "look sensitivity" slider (g_turok_look_sens = m_HAnalog), NOT the
          * mouse's mouse_sensitivity — so a controller player tunes look feel from the same options slider. The
          * base gain reproduces the prior default at slider=1.0 (== the old mouse_sens 6.0 * 0.00004). */
@@ -630,7 +618,6 @@ static inline void sync_framerate_with_timer(void) {
  * stay on refresh boundaries; a 144 Hz display gets 5 (28.8 fps). Re-applied when the cap or the display
  * refresh changes. If the driver refuses the interval, g_turok_cap_on_refresh stays 0 and os_shim sleeps to
  * 30 fps instead. */
-extern "C" { int turok_framecap30(void); extern int g_turok_cap_on_refresh; }
 static void apply_framecap30(void) {
     static int s_on = 0;
     static uint32_t s_hz = 0;

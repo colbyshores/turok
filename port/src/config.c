@@ -16,10 +16,12 @@
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
+#include "turok_config.h"
 #include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
@@ -27,10 +29,8 @@
 #include "turok_language.h"          /* TUROK_LANGUAGES */
 #include "turok_mapview.h"           /* MAPV_*: the bottom-screen map's zoom steps and styles */
 #include "plat_3ds.h"
+#include "input.h"                   /* g_turok_walk_mode, seeded from walk_default at load */
 
-extern char *getenv(const char *);
-extern int   atoi(const char *);
-extern int   g_turok_walk_mode;      /* input.c — seeded from walk_default at load */
 
 /* Live settings. Each has a row in s_keys below, which says whether it is a player key (saved to turok.cfg)
  * or a developer key (read from turok.dev.cfg, never saved). */
@@ -442,14 +442,20 @@ int   g_cfg_model_lod_max = 3;
 float g_cfg_model_lod_close = 0.05f, g_cfg_model_lod_mid = 0.05f;
 int   g_cfg_model_lod_max = 32;
 #endif
-int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_rays, g_cfg_fx_lights;
-int g_cfg_fx_heat;         /* 0 off .. 3 high (the heat warp tiers, turok_fx.h) */
-int g_cfg_fx_water_warp;  /* 0 off, 1 the water surface wobbles (refraction warp), 2 + sun glints */
+int g_cfg_fx_water;        /* TURFX_WATER_*: what the water reflects */
+int g_cfg_fx_water_warp;   /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
+int g_cfg_fx_glow;         /* 0 off, 1 halos around bright emitters, 2 the wider, softer halo tier */
+int g_cfg_fx_lights;       /* 0 off, 1 flames light the world round them (seam 9); needs fx_glow */
+int g_cfg_fx_rays;         /* 0 off, 1 the sun's light shafts (seam 8) */
+int g_cfg_fx_shadows;      /* 0 round (the N64's), 1 stretched away from the sun, 2 the enemy's own shape */
+int g_cfg_fx_sunlight;     /* 0 the N64's lighting, 1 .. TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
+int g_cfg_fx_heat;         /* 0 off, 1 warp patches over flames and embers, 2 + the heat curtains on the lava shores,
+                            * 3 + the heat sheets over the lava and a warm grade */
+int g_cfg_fx_grass;        /* 0 off, 1 four shells of grass over the grassy ground, swaying (seam 7) */
 /* DEV capture poses (tmove.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
 float g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
-int g_cfg_fx_grass;        /* shell grass (turok_fx.h seam 7) */
 
 static const CfgKey s_keys[] = {
     /* player settings, in file order */

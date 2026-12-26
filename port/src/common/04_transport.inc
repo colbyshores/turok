@@ -41,9 +41,7 @@ typedef struct {
 } TGfxNativeDraw;
 #if defined(PLATFORM_3DS)
 static void turok_native_sc_mark(TGfxNativeDraw *d);
-extern int tgfx_mesh_is_dynamic(TGfxMesh m);   /* tgfx_c3d.c: a morph destination, rewritten in place */
 int g_tgfx_near_tested;                       /* the next draw's near test was answered at stage */
-extern int g_cfg_stagecull;
 #endif
 _Static_assert(sizeof(TGfxNativeDraw) == 168,
                "staging record: 168 B with the light block in the side pool (perf item 2B)");

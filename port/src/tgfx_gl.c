@@ -13,6 +13,7 @@
 
 #include "turok_gfx.h"
 #include "turok_skin.h"
+#include "turok_config.h"
 #include "turok_env.h"
 #include "tgfx_resid.h"
 #include "turok_bannerdump.h"

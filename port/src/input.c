@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <ultra64.h>          /* OSContPad */
 #include "input.h"
+#include "turok_config.h"
+#include "turok_host.h"
 
 #define INPUT_MEMZERO(p, n) do { char *_p = (char*)(p); size_t _i; for (_i = 0; _i < (n); _i++) _p[_i] = 0; } while (0)
 
@@ -87,7 +89,7 @@ int g_quicksave_req = 0, g_quickload_req = 0;
    /* host: the window manager pumps events; nothing to init here */
 
 /* Backend -> here: set the current N64 pad (button bits + stick, -80..80). */
-void inputSetState(u16 button, s8 stick_x, s8 stick_y)
+void inputSetState(unsigned short button, signed char stick_x, signed char stick_y)
 {
     g_button  = button;
     g_stick_x = stick_x;
@@ -99,7 +101,6 @@ void inputSetState(u16 button, s8 stick_x, s8 stick_y)
  * finished -> START -> new game -> settle -> the mode-7 patrol walk. Every phase advances on the
  * controller-poll count (one per game frame) and on engine state, never on wall-clock time, so a
  * timedemo run (fps 0, tick 0) repeats frame for frame. Idle caps bound a demo that never starts. */
-extern int turok_qa_main_mode(int *pModeFrames, int *pAttract);
 enum { QA_MODE_GAME = 4, QA_MODE_TITLE = 3 };   /* tengine.h MainModes: GAME = TITLE + 1 */
 #define QA_IDLE_CAP       12000   /* polls to wait for the attract demo before pressing START anyway */
 #define QA_TITLE_SETTLE   120     /* frames in MODE_TITLE before START counts (the menu must exist) */
@@ -130,7 +131,7 @@ static void fake11(OSContPad *pad)
     }
 }
 
-s32 inputReadController(s32 idx, void *npad)
+int inputReadController(int idx, void *npad)
 {
     OSContPad *pad = (OSContPad *)npad;
     (void)idx;                          /* turok wires controller 0 only */
@@ -147,7 +148,6 @@ s32 inputReadController(s32 idx, void *npad)
         static int fake = -1;
 #if defined(PLATFORM_3DS)
         if (fake < 0) {
-            extern int g_cfg_fakeinput;   /* 3DS has no getenv: cfg twin (config.c) */
             fake = g_cfg_fakeinput;
         }
 #else

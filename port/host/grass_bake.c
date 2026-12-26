@@ -28,6 +28,7 @@
 #include <math.h>
 #include <stdint.h>
 #include "turok_env.h"
+#include "turok_fx.h"
 #include "turok_gfx.h"
 #include "turok_grassbake.h"
 
@@ -273,7 +274,6 @@ static int object_solid(int type, int dev)
 /* A simple instance that leaves (a pickup, AI_OBJECT_PICKUP_START..END = 400..457 in aistruc.h, is collected, a warp
  * or a morph changes): no solid, or a bald patch would stay where it was. */
 static int simple_goes(int type) { return (type >= 400 && type <= 457) || type == 600 || type == 800; }
-extern int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
 /* A water-surface draw: its box (the water list) and its world triangles. The ripple sheets are not flat: the pond
  * at 1101 has vertices from 72.7 to 79.0 on a 61-unit grid, so the box's middle is up to 3 units off the surface the
  * player sees; the waterline is cut at the triangles' own height (water_at). */

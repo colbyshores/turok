@@ -150,7 +150,6 @@ typedef struct {
     const void *noise;           /* the noise texture's C3D_Tex */
 } C3dFxHeat;
 static C3dFxHeat s_fx_hd[TURFX_HEAT_MAX];
-extern const void *gfx_citro3d_scene_copy_tex(void);   /* gfx_citro3d.cpp: the copy this eye took, NULL if none */
 
 /* The scene copy is the 240x400 portrait target copied raw into a 256x512 texture. Its rows are the panel's
  * columns (c3d_top_fb_word): memory row r = landscape x, and a texture's memory row r is t = 1 - r/512 (the
@@ -429,7 +428,6 @@ static __attribute__((noinline)) void c3d_fx_grass_draws(uint32_t first)
  * The common code's group draw (TGFX_MF_WREFL): unit 0 = the mirror image or the group's baked map (both
  * projective: only unit 0 is; the divisor rides texcoord0w), unit 1 = the sky plane, unit 2 = the scene copy for the wobble. The copy's header carries unit 0's
  * projective mode, and a projective header samples white on units 1 and 2, so unit 2 binds a 2-D alias of it. */
-extern const void *gfx_citro3d_mirror_tex(void);     /* gfx_citro3d.cpp: the frame's mirror image, NULL if none */
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *sky;             /* unit 1 */
@@ -541,7 +539,6 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
  * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
-extern const void *gfx_citro3d_sil_tex(int i);       /* gfx_citro3d.cpp: a shaped shadow's outline, NULL if none */
 static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil, reach, over; } s_fx_ld[TURFX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)
 {

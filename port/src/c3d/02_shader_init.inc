@@ -152,15 +152,12 @@ void tgfx_init(void) {
  * The RECT the game passes is deliberately not used, exactly as on GL: the reference clears the WHOLE
  * depth buffer for this op (`gfx_citro3d_clear_framebuffer` records a full-target quad), and matching that
  * — rather than the smaller rect — is what keeps the two arms identical. */
-extern void gfx_citro3d_native_depth_clear(void);   /* gfx_citro3d.cpp — records the depth-far quad */
 void tgfx_clear_depth_apply(void) {
     if (!s_inited) tgfx_init();
     gfx_citro3d_native_depth_clear();
 }
 /* S12 sun probe executor and result (turok_gfx.h). The record/replay backend owns the frame, so the
  * probe is recorded into its command stream and read back there (gfx_citro3d.cpp). */
-extern void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n);
-extern int  gfx_citro3d_sun_probe_take(uint32_t *mask);
 void tgfx_sun_probe_apply(const float ndc[][2], int n) {
     if (!s_inited) tgfx_init();
     gfx_citro3d_native_sun_probe(ndc, n);
@@ -177,7 +174,6 @@ void tgfx_set_scissor(int x, int y, int w, int h) { s_sc[0]=x; s_sc[1]=y; s_sc[2
 /* turok_fx.h seam 6: the scene copy, recorded as a replay cmd at its stream position. The extent arrives as
  * NDC x of the world viewport; the transport copies whole 8-pixel tile rows of the portrait target, and a
  * tile row is 8 columns of the panel (c3d_top_fb_word: screen x walks the target's rows). */
-extern void gfx_citro3d_native_scene_copy(int row0, int row1);
 void tgfx_scene_copy_apply(float x0, float x1) {
     float vx = 0.0f, vw = 400.0f;
     int r0, r1;
@@ -224,7 +220,6 @@ static uint32_t c3d_fill5551_to_rgba8(uint32_t f)
     uint32_t r8 = (r5 * 255u + 15u) / 31u, g8 = (g5 * 255u + 15u) / 31u, b8 = (b5 * 255u + 15u) / 31u;
     return (r8 << 24) | (g8 << 16) | (b8 << 8) | 0xffu;
 }
-extern void gfx_citro3d_native_frame_clear_color(uint32_t rgba8);   /* gfx_citro3d.cpp — the door */
 static void c3d_stage_frame_clear_bands(void);   /* defined with the 2-D transport below */
 void tgfx_frame_clear_apply(int target_w, int target_h)
 {

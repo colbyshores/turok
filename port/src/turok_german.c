@@ -17,8 +17,10 @@
 #include <string.h>
 #include <PR/ultratypes.h>
 #include <PR/libaudio.h>
+#include "audio.h"
+#include "plat_3ds.h"
+#include "turok_host.h"
 #if defined(PLATFORM_3DS)
-extern void *linearAlloc(size_t size);          /* the DSP plays the voices from it */
 extern int   DSP_FlushDataCache(const void *p, uint32_t n);
 /* libctru's thread calls, declared here because <3ds.h> and <PR/ultratypes.h> both define u8..u64. */
 extern void *threadCreate(void (*entry)(void *), void *arg, size_t stack, int prio, int core, _Bool detached);
@@ -31,9 +33,7 @@ extern int   svcGetThreadPriority(int *out, uint32_t handle);
 #include <sys/mman.h>
 #endif
 
-extern int turokFindDataFile(const char *name, char *path, size_t n);
 extern uint8_t _staticSegmentRomStart[];        /* the cart image */
-extern void audioSynthLock(void), audioSynthUnlock(void);
 
 #define PACK_VERSION 1u
 #define PACK_MAX     (1u << 20)

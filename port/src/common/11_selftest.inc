@@ -46,7 +46,6 @@ static uint32_t cxt_rnd(uint32_t n)
 static int tgfx_cullexit_selftest(void)
 {
     enum { EVENTS = 200000 };
-    extern int g_turok_proj_is_2d;
     const struct { void *p; size_t n; } st[] = {
 #define CXT(v) { &v, sizeof v }
         CXT(s_nmtx_stack), CXT(s_nmtx_depth), CXT(s_nmtx_proj), CXT(s_nat_mtx_dirty), CXT(s_nat_pub_valid),

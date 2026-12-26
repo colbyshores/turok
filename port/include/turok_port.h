@@ -44,9 +44,6 @@
 #include "turok_dev.h"
 #ifdef PLATFORM_3DS
 #define TUROK_TRACE(s) plat3dsBootLog(s)
-/* Bug B: the camera warp zoom, published to the Citro3D backend (gfx_citro3d buildTransform
- * applies it in clip space instead of the N64 oversized viewport the PICA can't render). */
-extern float g_turok_warp_zoom;
 #else
 #define TUROK_TRACE(s) ((void)0)
 #endif
@@ -60,11 +57,8 @@ extern float g_turok_warp_zoom;
  * types. */
 #include "turok_gfx.h"
 
-/* GBI-free S4: the Fast3D interpreter's OWN N64 viewport/scissor -> backend clip-rect conversion
- * (defined in port/fast3d/gfx_pc.cpp), so the game-fed HAL clip rect is never a second
- * implementation that can drift from what the interpreter applies. */
-extern void turok_gfx_viewport_rect(const short vscale[4], const short vtrans[4], int out[4]);
-extern void turok_gfx_scissor_rect(int ulx, int uly, int lrx, int lry, int out[4]);
+/* The settings (port/src/config.c), so that a wrong type in the game's own externs does not compile. */
+#include "turok_config.h"
 
 /* Symbol collision with libc: the game defines its own 5-arg qsort(base,num,wid,comp,SWAP),
  * which interposes (as an executable global) on libc's 4-arg qsort that Mesa calls
@@ -106,17 +100,6 @@ static __inline__ float turok_wrap_pi(float a) {
     if (a != a) a = 0.0f;
     return a;
 }
-
-/* #01 split policy (port/src/config.c): under it the draw-distance slider is VISUAL only. */
-#ifdef __cplusplus
-extern "C" {
-#endif
-int   turok_far_split(void);
-int   turok_map_bottom(void);   /* 1 = the automap is drawn on the second screen (config.c) */
-float turok_gameplay_drawdist(void);
-#ifdef __cplusplus
-}
-#endif
 
 /* camera.c gives each frame's projection (near and far plane, x scale; `cinema`: the title or a cutscene) to the
  * 3D of the 3DS (gfx_citro3d.cpp). */

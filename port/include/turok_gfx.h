@@ -795,6 +795,20 @@ enum { TGFX_NEAR_IN = 0, TGFX_NEAR_STRADDLE = 1, TGFX_NEAR_BEHIND = 2 };
  * the pointers stay valid for as long as nothing creates or frees a mesh, i.e. for the whole of any
  * caller below, none of which touches the mesh table between the fetch and the last read. */
 int  tgfx_mesh_bounds(TGfxMesh m, const float **pmn, const float **pmx);
+int  tgfx_mesh_is_dynamic(TGfxMesh m);         /* 1 = a morph destination, rewritten in place (3DS) */
+int  tgfx_mesh_draw_verts(TGfxMesh m);         /* the vertices a draw of it takes (PC statistics) */
+extern int g_tgfx_near_tested;                 /* the next draw's near test was answered when it was staged */
+uint32_t tgfx_native_frame_no(void);           /* the frames staged so far */
+
+/* The N64 viewport and scissor as a clip rect of the output (tgfx_frame.c). */
+void turok_gfx_viewport_rect(const short vscale[4], const short vtrans[4], int out[4]);
+void turok_gfx_scissor_rect(int ulx, int uly, int lrx, int lry, int out[4]);
+
+#ifdef PLATFORM_3DS
+/* camera.c publishes its warp zoom here (1 = none): gfx_citro3d.cpp applies it in clip space, because the PICA
+ * cannot draw through the oversized viewport the N64 uses. */
+extern float g_turok_warp_zoom;
+#endif
 
 /* GBI-free S2 — combine-mode selector table (built in geometry.c from the game's own
  * G_CC_* macros via the SAME token-paste gDPSetCombineMode uses, so it can never drift).

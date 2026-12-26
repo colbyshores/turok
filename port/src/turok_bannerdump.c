@@ -33,7 +33,6 @@ static const char *s_dir;
 static FILE       *s_frame_fp;
 static unsigned    s_frame_cur = 0xFFFFFFFFu;
 
-unsigned tgfx_native_frame_no(void);
 
 static int tbd_enabled(void)
 {

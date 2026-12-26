@@ -28,6 +28,14 @@ void audioThreadStop(void);
 void audioSynthLock(void);
 void audioSynthUnlock(void);
 int  audioThreadActive(void);
+extern int turok_audio_ready;            /* the game's audio.c: the synthesizer exists */
+#ifdef PLATFORM_3DS
+int  audio3dsNdspReady(void);            /* ndsp is open */
+void audioFlushReport(void);             /* main thread, once per frame: write the audio thread's report lines */
+#else
+void audioThreadSignal(int sig);         /* pthread_kill the audio thread (the crash report and the watchdog) */
+void audioLockstepFrame(void);           /* TUROK_AUDIO_LOCKSTEP: synthesize with the frames instead of on the thread */
+#endif
 
 /* turok extension: flush/close the sink on exit (finalizes the headless WAV dump). */
 void audioClose(void);

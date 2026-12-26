@@ -624,16 +624,3 @@ void tgfx_c3d_native_eye(float dz, float dw)
     if (s_nat_ready) C3D_FVUnifSet(GPU_VERTEX_SHADER, s_nat_u.eye, 0.0f, 0.0f, dz, dw);
 }
 
-/* ★ GBI-free 3DS-3c — the backend's queue entry (defined in gfx_citro3d.cpp). `matIdx` names a
- * material this file retained for the frame (`c3d_native_stage_mat`), 0 = a probe with no material.
- * Declared HERE, above its first use, because the world record path below is what fills it. */
-extern int gfx_citro3d_native_queue(const void *v, int vf, int nverts, const float *mp,
-                                   uint32_t color, uint32_t flags,
-                                   int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx);
-/* VBO-RETAIN: same, but the TGFX3DS_VF_MESH span is already resident at vertex index `first` of the
- * linear heap. */
-extern uint32_t gfx_citro3d_native_last_first(void);          /* the first vertex of the span the last queued draw reads */
-extern const void *gfx_citro3d_lin_ptr(uint32_t first);      /* the TGFX3DS_VF_MESH vertex at that index */
-extern int gfx_citro3d_native_queue_retained(uint32_t first, int nverts, const float *mp,
-                                   uint32_t color, uint32_t flags,
-                                   int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx);

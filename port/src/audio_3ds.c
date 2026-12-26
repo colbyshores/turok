@@ -13,6 +13,7 @@
  */
 #ifdef PLATFORM_3DS
 #include <3ds.h>
+#include <stdio.h>
 #include <string.h>
 #include <PR/ultratypes.h>
 #include "audio.h"
@@ -22,6 +23,9 @@
 #include "turok_hwinstr.h"
 #include "plat_3ds.h"
 #include "turok_dev.h"
+#include "turok_config.h"
+#include "turok_audiodiag.h"
+#include "turok_host.h"
 
 #define OUTPUT_RATE_HZ     22050.0f
 /* 8 buffers * the 368-sample (NUM_FIELDS=1) Turok synth frame = ~134ms of ring at 22050 Hz. PD ships 4,
@@ -35,7 +39,6 @@
  * Keep it to 3 synth frames (~50 ms); the audio thread is cheap now, so it needs no deeper slack. */
 #define VOICE_RING_SAMPLES (3 * 368)
 
-extern int  turok_audio_ready;                /* set at end of initAudio — gate before the synth exists */
 
 static int          sReady    = 0;            /* ndsp opened OK */
 static ndspWaveBuf  sWaveBufs[NUM_WAVE_BUFFERS];
@@ -72,7 +75,7 @@ s32 audioInit(void)
      * because ndspInit() BLOCKS instead of erroring when the DSP firmware (dspfirm.cdc) isn't present (the
      * `!= 0` guard only catches a clean failure, which needs real HW / a firmware-equipped emulator). With
      * dspfirm present (real 3DS, or Mandarine + LLE DSP) `audio_3ds 1` gives working audio. */
-    { extern int g_cfg_audio_3ds; if (!g_cfg_audio_3ds) return 0; }
+    if (!g_cfg_audio_3ds) return 0;
     if (ndspInit() != 0) {                      /* no dspfirm.cdc -> run silent, still boot */
         turokLogf("[AUD] ndspInit FAILED -> silent");
         return 0;
@@ -160,7 +163,6 @@ static struct {
 } sAst;
 /* libaudio's event-queue counters (turoksnd/abi event.c, sndplayer.c): every post (read under the synth
  * lock, per BUILD), the posts a full sound-player queue coalesced away, the posts a full queue dropped. */
-extern unsigned long g_alEvtqPosts, g_alEvtqDropped, g_alSndpCoalesced;
 static unsigned long sEvtqLast;
 static int sCore = -1;                        /* the core the audio thread actually runs on */
 /* FPSCR of the audio thread, read once at entry. The MIX is integer-only, but BUILD (libaudio's
@@ -175,8 +177,6 @@ static u32 sFpscr;
 static char sRep[4][320];
 static volatile int sRepReady[4];
 static int sProf = 0;                         /* cfg audio_prof: per-opcode mix profile in the [audio] line */
-extern void turokAudioMixerProfile(int on);
-extern void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16]);
 
 /* Main thread, once per present (os_shim.c): write any report the audio thread left. */
 void audioFlushReport(void)
@@ -237,8 +237,6 @@ static void audioAptHook(APT_HookType hook, void *param)
 
 static void audioWatchdogTick(void)
 {
-    extern volatile const char *g_turok_phase;
-    extern volatile unsigned    g_turok_hb;
     static unsigned lastHb = 0xFFFFFFFFu;
     static u32      lastEpoch = 0;
     static u64      lastChangeTick = 0;
@@ -366,7 +364,8 @@ void audioThreadStart(void)
 
     if (sActive) return;
     RecursiveLock_Init(&sSynthLock);
-    { extern int g_cfg_audio_prof; sProf = g_cfg_audio_prof ? 1 : 0; turokAudioMixerProfile(sProf); }
+    sProf = g_cfg_audio_prof ? 1 : 0;
+    turokAudioMixerProfile(sProf);
     sQuit = 0;
 
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);

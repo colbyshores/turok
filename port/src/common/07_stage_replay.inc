@@ -316,7 +316,6 @@ int tgfx_bottom_keep(unsigned users)
 {
     if (s_bottom_owner != users) return 0;   /* the panel holds no picture of this set's */
 #if defined(PLATFORM_3DS)
-    extern int gfx_citro3d_bottom_keep(void);
     return gfx_citro3d_bottom_keep();
 #else
     s_host_bottom_keep = 1;
@@ -329,7 +328,7 @@ static void turok_native_replay_screen(int screen)
 {
     s_replay_screen = screen;
 #if defined(PLATFORM_3DS)
-    { extern void tgfx_c3d_set_screen(int); tgfx_c3d_set_screen(screen); }
+    tgfx_c3d_set_screen(screen);
 #endif
 }
 

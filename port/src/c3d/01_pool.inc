@@ -39,8 +39,6 @@ static uint32_t s_str_gen = 1;   /* the streaming buffer's frame; a mesh's str_g
                                    * ~6.7 MB and starved texture uploads (objects vanished); the timedemo win
                                    * needs ~0.5 MB. Past the cap a mesh takes the streaming path. */
 #define C3D_RET_IDLE_AGE   120u   /* frames undrawn before a span yields to a refused mesh */
-extern int g_cfg_debug;
-extern uint32_t gfx_citro3d_lin_first(const void *p);
 /* The two layouts the GPU reads native vertices in (TGFX3DS_VF_MESH, TGFX3DS_VF_DYN) are these structs. */
 _Static_assert(sizeof(TGfxVtxN64) == 16 && offsetof(TGfxVtxN64, flag) == 6 && offsetof(TGfxVtxN64, s) == 8 &&
                offsetof(TGfxVtxN64, cn) == 12, "TGFX3DS_VF_MESH layout");
@@ -166,7 +164,6 @@ static uint32_t s_tex_hold;   /* the frame-hold generation; defined with C3D_FRA
 /* Textures outrank retained expansions: on a texture-upload OOM, queue every retained span for release
  * (freed after the next C3D_FrameBegin, so nothing in flight is touched). Those meshes fall back to the
  * streaming path on their next draw; the texture retries a few frames later into the freed space. */
-extern int turokGfxRenderFrame(void);
 static void c3d_ret_shed(void) {
     static int s_shed_rf = -1;
     int i, rf = turokGfxRenderFrame();
@@ -210,7 +207,6 @@ static uint32_t s_texpool_budget;     /* bytes; set at the first frame boundary 
 static unsigned s_texpool_ev_oom;     /* evictions made to admit an upload that did not fit */
 static unsigned s_texpool_oom;        /* uploads that failed after eviction ran out of candidates */
 static unsigned s_texpool_untex;      /* replayed draws skipped because their texture has no image */
-extern int turokGfxRenderFrame(void);
 
 static uint32_t c3d_texpool_price(int pw, int ph, int bpp) {
     return (uint32_t) (pw * ph * bpp);
@@ -325,7 +321,6 @@ static void c3d_texpool_memw(void) {
  * under linear pressure, images idle for C3D_TEXPOOL_IDLE_AGE frames are evicted oldest first, so uploads
  * rarely have to evict mid-frame. */
 static void c3d_texpool_frame(void) {
-    extern int g_cfg_debug;
     const int *c;
     int n, k;
     s_texpool_frame++;

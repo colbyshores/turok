@@ -1,7 +1,9 @@
 /* turok_perf.h -- the frame readout's hooks (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout),
- * implemented in turok_gfx.c; the statistics are turok_perfstats.h. No includes, so the game tree can take it. */
+ * implemented in turok_gfx.c; the statistics are turok_perfstats.h. Includes nothing of the system, so the game tree can take it. */
 #ifndef TUROK_PERF_H
 #define TUROK_PERF_H
+
+#include "turok_config.h"
 
 /* The readout's hooks (turok_gfx.c). g_cfg_perf_readout is the player's setting: 0 off, 1 the overlay, 2 the
  * overlay and perf.log. g_turok_perf_on follows it at the next frame start; while it is 0 every hook below is
@@ -9,7 +11,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-extern int g_cfg_perf_readout;
 extern int g_turok_perf_on;
 void turok_perf_wait_begin(void);        /* the main thread is about to block (VBlank, GPU, pacing sleep) */
 void turok_perf_wait_end(void);          /* ... and is running again */
