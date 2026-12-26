@@ -88,7 +88,6 @@ CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pC
  * C-buttons which always hit RUN speed; when walk-mode is on, scale the run-speed CAP so the player
  * accelerates to a slower top speed (forward/back/strafe alike). g_turok_walk_mode lives in the
  * SDL2 input backend. */
-extern int g_turok_walk_mode, g_turok_walk_toggled;
 #define	TUROK_WALKCAP(x)	((g_turok_walk_mode) ? (x)*0.5f : (x))
 /* PORT (scroll-wheel weapon cycle): discrete signed notch accumulator fed by the SDL2 backend, consumed
  * ONE step per LOGIC TICK (see the weapon-select block) so each notch = exactly one weapon regardless of
@@ -821,7 +820,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 					if (!pThis->InAntiGrav)
 					{
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
 							else {
 #endif
@@ -837,7 +836,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 					else
 					{
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
 							else {
 #endif
@@ -861,7 +860,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 					else
 					{
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look) CTMove__HoldLookPitch(pThis, pCTControl);
 							else {
 #endif
@@ -888,7 +887,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 						pThis->RotYPlayer = (CTControl__IsLookRight(pCTControl) - CTControl__IsLookLeft(pCTControl))*ANGLE_DTOR( 90)/80;
 
 #ifdef PLATFORM_3DS
-						{	extern int g_cfg_recenter_look;
+						{
 							if (!g_cfg_recenter_look)
 							{
 								CTMove__HoldLookPitch(pThis, pCTControl);   /* HOLD (no recenter) */
@@ -2292,7 +2291,6 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
  * + = right (input.c). The N64's own stick looks about, so this one has no place in the controller data; it is 0 where the game
  * takes the control away, in a demo and a cutscene. "move sensitivity" says how soon the speed comes as the stick is pushed:
  * all the way is full speed at every setting. */
-extern float	g_turok_forward, g_turok_strafe;
 static float CTMove__MoveStick(CEngineApp *pApp, float level)
 {
 	const float	sens = (float)pApp->m_Options.m_MoveSens / 128.0f;
@@ -5303,10 +5301,8 @@ void CTMove__SwimSurfaceMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	swimFwd = (CTControl__IsSwimForward(pCTControl) != 0);
 #ifdef PLATFORM_3DS
 	/* 3DS analog MOVE stick (nub) forward also counts as "swim forward" so look-down + nub submerges. */
-	{	extern float g_turok_forward;
-		if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
-			swimFwd = 1;
-	}
+	if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+		swimFwd = 1;
 #endif
 	if (    (ANGLE_RTOD(pThis->RotXPlayer) < -40.0f)			// previous value = -3.0f
 		  && (swimFwd)
@@ -5474,7 +5470,6 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	 * movement), so drive the swim's digital forward/back/side inputs directly at each read below. In shallow
 	 * water the code path uses ControlFBward/ControlSideStep instead, where the ground seam already applies —
 	 * so this only covers the deep/underwater swim. Gated off attract-demo/cinematics like the ground seam. */
-	extern float g_turok_forward, g_turok_strafe;
 	int nub_move = (!CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera));
 #endif
 
@@ -6354,10 +6349,8 @@ CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *
 	 * seam only feeds ground movement), so drive the climb's digital IsClimbUp result directly here. Gated
 	 * off attract-demo/cinematics like the ground seam. Climb is a digital hand-over-hand cycle, so a
 	 * digital assert (not analog) is correct/faithful. */
-	{	extern float g_turok_forward;
-		if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
-			resf = -1.0f;
-	}
+	if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+		resf = -1.0f;
 #endif
 	if (    (resf < 0)
 		  && (!pThis->ClimbOneHand)

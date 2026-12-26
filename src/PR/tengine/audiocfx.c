@@ -17,8 +17,6 @@
  * the cooperative port replaces that with the recursive synthLock vs the dedicated audio thread
  * (port/src/audio.c) — same pattern as audio.c/scene.c. On N64 these are NO-OPs (port-only symbols),
  * so the 5 call sites below resolve to nothing without an implicit decl / undefined reference. */
-extern void audioSynthLock(void);
-extern void audioSynthUnlock(void);
 
 
 

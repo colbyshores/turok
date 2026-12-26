@@ -16,4 +16,12 @@ void turokLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #endif
 #endif
 
+/* What the main thread is doing, for the report of a freeze. */
+#ifdef __cplusplus
+extern "C"
+#else
+extern
+#endif
+volatile const char *g_turok_phase;
+
 #endif /* TUROK_LOG_H */

@@ -20,8 +20,6 @@ extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern int   atoi(const char *);
 extern void  free(void *);
-extern int   fprintf(void *, const char *, ...);
-extern void *stderr;
 /* S2: TGfxCombine/TGfxRender are declared 1:1 (same order) with geometry.h's numeric
  * combine/render mode ids so turok_material_from_section() can copy the game's chosen
  * current_combine_mode/current_render_mode straight in. Fail the build if they drift. */
@@ -1058,7 +1056,6 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 			 * 30Hz-paced tick clock, not the per-presented-frame game_frame_number — otherwise at the
 			 * port's high/uncapped render rate the frame advanced in huge irregular steps and the flame
 			 * looked frozen/shimmering. Guard a 0 m_PlaybackSpeed (would divide by zero). */
-			extern int g_turok_tex_anim_frame;
 			int _ps = textureInfo.m_pFormat->m_PlaybackSpeed;
 			if (_ps <= 1)	/* 0 is clamped to 1, and x/1 == x: skip the ARM11 software divide */
 				nFrame = g_turok_tex_anim_frame;
@@ -1449,7 +1446,6 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 	 * replays it in display-list order. There is no section display list to fall back on: a
 	 * section the native path declines (a morph node, or no mesh) draws nothing. */
 	{
-		extern TGfxTex	g_turok_native_tex;
 		TGfxMaterial	mat;
 
 		if (!defer)
@@ -1503,7 +1499,6 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 
 void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
-	extern int g_turok_tex_anim_frame;
 	CGameSection	*g;
 	SecSlot			*s;
 	uint32_t		k0, k1, i, now;

@@ -1733,7 +1733,7 @@ int CSave__QuickSaveToFile(void)
 
 	f = fopen(turok_save_path(), "wb");
 	if (!f) {
-		fprintf(stderr, "[save] could not open '%s' for writing\n", turok_save_path());
+		turokLog("[save] could not open '%s' for writing", turok_save_path());
 		return -1;
 	}
 	hdr[0] = TUROK_SAVE_MAGIC;
@@ -1741,7 +1741,7 @@ int CSave__QuickSaveToFile(void)
 	fwrite(hdr,     sizeof(hdr),             1, f);
 	fwrite(persist, sizeof(CPersistantData), 1, f);
 	fclose(f);
-	fprintf(stderr, "[save] quick-saved to '%s' (checkpoint %d, %u bytes)\n",
+	turokLog("[save] quick-saved to '%s' (checkpoint %d, %u bytes)",
 			turok_save_path(), (int)CTurokMovement.CurrentCheckpoint, (unsigned)sizeof(CPersistantData));
 	return 0;
 }
@@ -1761,7 +1761,7 @@ int CLoad__QuickLoadFromFile(void)
 	if (fread(hdr, sizeof(hdr), 1, f) != 1 ||
 		hdr[0] != TUROK_SAVE_MAGIC || hdr[1] != (u32)sizeof(CPersistantData)) {
 		fclose(f);
-		fprintf(stderr, "[save] '%s' missing/incompatible header — not loaded\n", turok_save_path());
+		turokLog("[save] '%s' missing/incompatible header — not loaded", turok_save_path());
 		return -1;
 	}
 	persist = (CPersistantData *)CScene__GetPersistantDataStruct(&GetApp()->m_Scene);
@@ -1780,7 +1780,7 @@ int CLoad__QuickLoadFromFile(void)
 	GetApp()->m_UseCinemaWarp	= 0;
 	GetApp()->m_JustLoadedGame	= TRUE;
 	CEngineApp__SetupFadeTo(GetApp(), MODE_RESETLEVEL);
-	fprintf(stderr, "[save] quick-loaded from '%s' (checkpoint %d)\n",
+	turokLog("[save] quick-loaded from '%s' (checkpoint %d)",
 			turok_save_path(), (int)CTurokMovement.CurrentCheckpoint);
 	return 0;
 }

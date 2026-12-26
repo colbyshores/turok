@@ -29,7 +29,7 @@ void	CTextureLoader__Decompress(CTextureLoader *pThis, CCacheEntry **ppceTarget)
 void CTextureLoader__InvalidateTextureCache()
 {
 	rp_current_textureset = NULL;
-	{ extern TGfxTex g_turok_native_tex; g_turok_native_tex = TGFX_NULL; }
+	g_turok_native_tex = TGFX_NULL;
 }
 
 void CTextureLoader__ConstructFromAddressSize(CTextureLoader *pThis, ROMAddress *rpTextureSet, DWORD TextureSetSize)
@@ -214,8 +214,6 @@ extern int snprintf(char*, unsigned, const char*, ...) ;
 extern void *fopen(const char*, const char*) ;
 extern int fclose(void*) ;
 extern unsigned int fwrite(const void*, unsigned int, unsigned int, void*) ;
-extern int fprintf(void*, const char*, ...) ;
-extern void *stderr ;
 static unsigned long long turokFnv1a64(unsigned long long h, const void *pv, int n)
 {
 	const unsigned char *p = (const unsigned char*) pv;
@@ -325,7 +323,7 @@ static void turokNativeTexDump(const char *pDir,
 	}
 
 	sDumped++;
-	fprintf(stderr, "[texdump] %d key=0x%016llx fmt=%d %dx%d bmp=%d/%dB pal=%d/%dB nb=%d np=%d\n",
+	turokLog("[texdump] %d key=0x%016llx fmt=%d %dx%d bmp=%d/%dB pal=%d/%dB nb=%d np=%d",
 	        sDumped, h, nFormat, 1 << nWidthShift, 1 << nHeightShift,
 	        nBitmapIndex, nBitmapBytes, nPaletteIndex, nPaletteBytes,
 	        nNumBitmaps, nNumPalettes);
@@ -578,20 +576,17 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	{ TurokTxidcEntry *e = NULL;
 	  s_txidc_calls++;
 #ifdef PLATFORM_3DS
-	  /* PERF (item 6): the census line is a DIAGNOSTIC — plat3dsBootLog already drops every line
-	   * unless turok.cfg says `debug 1`, but the render-frame read, the %100 test and the
-	   * snprintf ran per LoadTexture call even when the line was going nowhere. Gate the whole
-	   * block on the same flag the log uses: `debug 1` in turok.cfg still gets the census. */
-	  { extern int g_cfg_debug;
-	    if (g_cfg_debug) {
-	      extern int turokGfxRenderFrame(void); extern void plat3dsBootLog(const char *msg);
-	      static int lastRf = -1; int rf = turokGfxRenderFrame();
-	      if (rf >= 0 && (rf % 100) == 0 && rf != lastRf) {
-	          char lb[128]; lastRf = rf;
-	          /* %u for uint32 counts (bounded: 1 line per 100 render frames) */
-	          snprintf(lb, sizeof lb, "[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", rf, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
-	          plat3dsBootLog(lb);
-	      } } }
+	  if (g_cfg_debug)
+	  {
+		  static int	s_lastFrame = -1;
+		  int			frame = turokGfxRenderFrame();
+
+		  if (frame >= 0 && (frame % 100) == 0 && frame != s_lastFrame)
+		  {
+			  s_lastFrame = frame;
+			  turokLog("[txidc] rf=%d calls=%u hit=%u miss=%u totalLT=%u", frame, s_txidc_calls, s_txidc_hit, s_txidc_miss, s_texCalls);
+		  }
+	  }
 #endif
 #ifndef TUROK_HW_TXIDC_OFF
 	  e = turokTxidcLookup(setId, nBitmap, nPalette, w, h, (int)pFormat->m_Format);

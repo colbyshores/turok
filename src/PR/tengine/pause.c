@@ -626,7 +626,7 @@ INT32 CPause__Update(CPause *pThis)
 #ifdef PLATFORM_3DS
 		/* 3DS: B (cancel) from the in-game pause menu backs out = resume the game. Ignored on the title
 		 * screen (no "back" from title). */
-		{	extern int g_turok_menu_cancel;
+		{
 			if (g_turok_menu_cancel && GetApp()->m_Mode != MODE_TITLE)
 			{
 				g_turok_menu_cancel = 0;
@@ -766,7 +766,7 @@ INT32 CPause__Update(CPause *pThis)
 					/* 3DS: request a clean quit to the HOME menu. gfx_3ds does the GSP + audio-thread
 					 * teardown before exiting (a bare exit() would fault the still-running GSP event
 					 * thread — the documented quit-crash). Caught next frame in gfx_3ds_handle_events. */
-					{ extern int g_turok_quit_requested; g_turok_quit_requested = 1; }
+					g_turok_quit_requested = 1;
 #else
 					/* PC: quit to desktop (matches the SDL window-close path). */
 					{ extern void exit(int); exit(0); }

@@ -616,8 +616,6 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
 // Called once per rendered frame (the FX input block's view fetch).
 void turok_fx_game_heat_clock(uint32_t *fields, float *sub)
 {
-	extern float turok_render_alpha(void);
-	extern unsigned long g_turok_step_fields;
 	static uint32_t s_clock, s_step;
 	CEngineApp *a = GetApp();
 	if (a->m_bPause)

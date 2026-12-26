@@ -709,5 +709,14 @@ void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSU
 #define		FARVIS_PENDING(pInst)	((void) 0)
 #endif
 
+/* the pose the player is drawn with between two logic ticks, and the view alignment of the tick itself (tengine.c) */
+extern int		g_turok_player_disp_on;
+extern CVector3	g_turok_player_disp_pos;
+extern float	g_turok_player_disp_roty;
+extern CQuatern	g_turok_player_disp_qg;
+extern int		g_turok_logic_view_align_on;
+extern CQuatern	g_turok_logic_view_align;
+extern int		g_turok_death_was_fall;		/* he fell to his death: he comes back at the checkpoint */
+
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_TENGINE

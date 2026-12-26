@@ -12,7 +12,6 @@
 int turokStartWarp(void)
 {
 #ifdef PLATFORM_3DS
-	extern int	g_cfg_warp;
 
 	return g_cfg_warp;
 #else
@@ -30,8 +29,6 @@ int turokStartWarp(void)
 #if TUROK_DEV
 void turokQaFrame(CTMove *pMove, CGameObjectInstance *pPlayer)
 {
-	extern int		g_cfg_qa_weapon, g_cfg_qa_pos;
-	extern float	g_cfg_qa_pos_x, g_cfg_qa_pos_z, g_cfg_qa_pos_yaw;
 	CInstanceHdr	*pHdr = &pPlayer->ah.ih;
 	CVector3		v;
 

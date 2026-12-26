@@ -27,6 +27,7 @@
 #include "persist.h"
 #include "turok_hwinstr.h"
 #include "qa_dev.h"
+#include "turok_perf.h"
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
 #endif
@@ -957,7 +958,6 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	CCamera__DisplayListSetup(&pThis->m_Camera, &pThis->m_pDLP);
 
 	{
-		extern int g_cfg_fog;
 
 		if (g_cfg_fog)
 		{
@@ -1226,10 +1226,8 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	}
 
 	/* the frame readout (turok.cfg perf_readout), under the menus */
-	{	extern int g_turok_perf_on ;
-		if (g_turok_perf_on)
-			COnScreen__DrawPerfReadout(&pThis->m_pDLP, pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
-	}
+	if (g_turok_perf_on)
+		COnScreen__DrawPerfReadout(&pThis->m_pDLP, pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
 	// draw all menu screens last, over everything else
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
@@ -2597,7 +2595,7 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
 	 * stay consistent, so there is no region-transition overshoot (the "breathing" the post-blend multiply
 	 * caused). The engine's normalized fog then recedes/thins with the extended plane. 1x = stock. */
 	/* split policy (3DS): the GAMEPLAY far stays the stock region target; the slider drives m_VisualFarClip only */
-	{ extern float turok_gameplay_drawdist(void); float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) farClip *= gdd; }
+	float gdd = turok_gameplay_drawdist(); if (gdd > 1.0f) farClip *= gdd;
 
 	pThis->m_FarClip			= BlendFLOAT(u, pThis->m_LastFarClip, farClip);
 	pThis->m_FieldOfView		= BlendFLOAT(u, pThis->m_LastFieldOfView, fieldOfView);
@@ -2622,7 +2620,6 @@ void CEngineApp__UpdateCameraAttributes(CEngineApp *pThis)
  * split is off, so m_VisualFarClip == m_FarClip and nothing downstream changes. */
 void CEngineApp__UpdateVisualFarClip(CEngineApp *pThis)
 {
-	extern float g_cfg_drawdist;   /* the slider: visual only under the split policy */
 	if (turok_far_split())
 	{
 		float f = (g_cfg_drawdist > 1.0f) ? g_cfg_drawdist : 1.0f;
@@ -2692,7 +2689,6 @@ BOOL CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCorn
  * that deep would be drawn in the fog colour only. Also returns the view direction (the visual frustum's axis). */
 static float CEngineApp__FarFogOutDepth(CVector3 *pvFwd)
 {
-	extern float	g_cfg_nearclip;
 	extern float	sqrtf(float);
 	static DWORD	s_frame = (DWORD) -1;
 	static float	s_depth;
@@ -3177,7 +3173,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 		osRecvMesg(&gfxFrameMsgQ, (OSMesg*) &pMsg, OS_MESG_BLOCK);
 		/* SIMGATE: take over the logic-tick flag the last present decided for this frame. */
-		{ extern void turok_logic_tick_begin_frame(void); turok_logic_tick_begin_frame(); }
+		turok_logic_tick_begin_frame();
 
 		switch (pMsg->gen.type)
 		{
@@ -3212,7 +3208,6 @@ void CEngineApp__Main(CEngineApp *pThis)
 						||	(pThis->m_Mode == MODE_RESETLEVEL)
 						||	(pThis->m_Mode == MODE_WAITFORDISPLAY) )
 				{
-					extern void turok_force_logic_tick(void);
 					turok_force_logic_tick();
 				}
 #ifdef THREEDS_UPDATER
@@ -3784,8 +3779,8 @@ void CEngineApp__Main(CEngineApp *pThis)
 				 * alCSPSetVol posts a CSP VOL_EVT every call, so at uncapped FPS this ran 2-5x more often than
 				 * the N64/3DS 30Hz. The per-frame volume LERP above (m_MusicVolume/m_SFXVolume) still settles;
 				 * only the event-posting call is gated so the audio-management cadence matches the 3DS/N64. */
-				{ extern int g_turok_logic_tick;
-				  if (g_turok_logic_tick) SetAudioVolume(musicvolume, pThis->m_SFXVolume); }
+				if (g_turok_logic_tick)
+					SetAudioVolume(musicvolume, pThis->m_SFXVolume);
 
 				switch (pThis->m_Mode)
 				{
@@ -4116,7 +4111,6 @@ void CEngineApp__NewLife(CEngineApp *pThis)
  * took (os_shim.c takes them off the time still owed). TRUE on a logic frame. */
 static BOOL CEngineApp__TakeStep(void)
 {
-	extern unsigned long	g_turok_step_fields;
 
 	if (!g_turok_logic_tick)
 	{
@@ -4311,11 +4305,11 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * Live-player only (not paused/warping/dying). g_look_* live in input.c (always-linked). */
 	/* Publish the "look sensitivity" slider (m_LookSens/128, default 1.0) so the SDL2 backend can scale its
 	 * analog CONTROLLER look — a controller player then sets look sensitivity from the same options slider. */
-	{ extern float g_turok_look_sens; g_turok_look_sens = (float)pThis->m_Options.m_LookSens / 128.0f;
+	{ g_turok_look_sens = (float)pThis->m_Options.m_LookSens / 128.0f;
 	  if (g_turok_look_sens < 20.0f/128.0f) g_turok_look_sens = 20.0f/128.0f; }
 
 	{ extern float g_look_yaw, g_look_pitch, g_look_yaw_rate, g_look_pitch_rate; static float held_pitch = 0.0f;
-	  extern int g_cfg_touch_aim, g_cfg_gyro_aim, g_cfg_recenter_look; static int _aimed = 0;
+	  static int _aimed = 0;
 	  const int _aims = g_cfg_touch_aim || g_cfg_gyro_aim;	/* 3DS: the bottom screen or the gyro */
 	  CGameObjectInstance *_lp = CEngineApp__GetPlayer(pThis);
 	  /* SIMGATE: look is applied on logic ticks only, the same way on both axes: the mouse deltas gathered
@@ -4360,7 +4354,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * the interpolated pos; it's restored to the exact logic pos right after, so the next tick is exact.
 	 * A large jump between ticks (warp/respawn/teleport) snaps instead of sliding across the level. */
 	{
-		extern int g_turok_logic_tick; extern float turok_render_alpha(void);
 		CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 		/* PORT: do NOT interpolate (or restore) while a warp/teleport is in progress. The warp
 		 * repositions the player to the destination, but on render-only frames (when FPS>TICK) the lerp
@@ -4478,8 +4471,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * logic frame at fps == tick in tick mode) no lerp ran and nothing here applies. */
 	if (_ipActive && g_turok_logic_tick)
 	{
-		extern int g_turok_player_disp_on; extern CVector3 g_turok_player_disp_pos;
-		extern float g_turok_player_disp_roty; extern CQuatern g_turok_player_disp_qg;
 		CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 		if (_pl)
 		{
@@ -4510,7 +4501,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 			if (!CCamera__InCinemaMode(&pThis->m_Camera))
 			{
 				extern void CCamera__ViewAlignForPose(CCamera *, CQuatern *, FLOAT, FLOAT, FLOAT, FLOAT, CQuatern *);
-				extern int g_turok_logic_view_align_on; extern CQuatern g_turok_logic_view_align;
 				CCamera__ViewAlignForPose(&pThis->m_Camera, &g_turok_logic_view_align,
 												  _ipLiveRotY, _ipCurRotYO, _ipCurPitch, _ipCurRotZO, &_ipLiveQG);
 				g_turok_logic_view_align_on = 1;
@@ -4534,11 +4524,11 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * taken before the tick's draw, and the player's Advance in that draw (PreDrawPlayer) still moves it (ground
 	 * height, slope). Restoring the snapshot on a render-only frame undid that and the next tick started from a
 	 * position a tick-only run never had. On a tick frame the two are equal. */
-	if (_ipActive) { CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis); extern int g_turok_player_disp_on;
+	if (_ipActive) { CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
 	  if (_pl && !_ipLiveDraw) { _pl->ah.ih.m_vPos = _ipLivePos; _pl->m_RotY = _ipLiveRotY; _pl->m_qGround = _ipLiveQG; }
 	  pThis->m_RotXOffset = _ipCurPitch; pThis->m_RotYOffset = _ipCurRotYO; pThis->m_RotZOffset = _ipCurRotZO; _ipActive = 0;
 	  _ipLiveDraw = 0; g_turok_player_disp_on = 0; }   /* a tick drawn with the logic pose keeps what its sim did */
-	{ extern int g_turok_logic_view_align_on; g_turok_logic_view_align_on = 0; }
+	g_turok_logic_view_align_on = 0;
 	if (_sgViewSaved) { pThis->m_qViewAlign = _sgViewAlign; _sgViewSaved = 0; }
 
 	// Update Region Music
@@ -4550,7 +4540,7 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	 * FPS-coupled. Gating on g_turok_logic_tick makes the whole cadence FPS-INDEPENDENT = identical to the
 	 * N64/3DS 30Hz (the 3DS locks fps=tick=30, which is exactly why it's clean). Hold the synthLock across the
 	 * alCSP* / event-queue mutations vs the audio thread. On render-only frames (FPS>TICK) skip entirely. */
-	{ extern void audioSynthLock(void); extern void audioSynthUnlock(void); extern void DoSeqFades(void); extern int g_turok_logic_tick;
+	{
 	  if (g_turok_logic_tick) {
 	    HWI_ZONE_BEGIN(simM);
 	    audioSynthLock(); UpdateSeq(); DoSeqFades(); audioSynthUnlock();
@@ -4618,7 +4608,7 @@ void CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields)
 	nNextFields = CALC_FRAMERATE(nMinimumFields);
 	/* PORT: without realstep a logic step is one tick interval (os_shim.c), longer than the title's
 	 * one-field floor at TICK 30; floor the step at it so front-end fades keep their N64 duration. */
-	{ extern int turok_tick_step_fields(void); int tf = turok_tick_step_fields();
+	{ int tf = turok_tick_step_fields();
 	  if (tf > nNextFields) nNextFields = tf; }
 
 	frame_increment = REFRESHES_TO_FRAME_INC(nNextFields, refresh_rate);

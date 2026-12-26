@@ -6,6 +6,9 @@
 #include "turok_align.h"	/* turok_rd_*: reads from a byte buffer that may be unaligned (ARM11) */
 #include "turok_cvt.h"		/* TUROK_F2S16: float to 16 bits, wrapping as on the N64 */
 #include "turok_gfx.h"		/* the renderer */
+#include "turok_cfg.h"		/* the settings */
+#include "turok_frame.h"		/* the logic tick, the frame clock, the input levels */
+#include "turok_log.h"		/* turokLog, the watchdog label */
 
 /* One line to boot.log (developer builds, `debug 1`). */
 #ifdef PLATFORM_3DS
@@ -20,11 +23,6 @@
 
 /* The engine's math header declares only the double functions; an undeclared fmodf would return int. */
 extern float fmodf(float, float);
-
-/* 1 on a frame that advances the game, 0 on one that only draws (more presents than logic ticks). Everything that
- * changes game state asks it: input, AI, animation, events, particles, random numbers. One value for the whole
- * frame (os_shim.c), so the game plays the same at any frame rate. */
-extern int g_turok_logic_tick;
 
 /* An angle in [-PI, PI) in one step: a loop would run for ever on the garbage angle of an unspawned object. */
 static __inline__ float turok_wrap_pi(float a) {

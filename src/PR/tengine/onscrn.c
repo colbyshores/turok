@@ -594,7 +594,6 @@ static void COnScreen__DrawPerfBelow(Gfx **ppDLP) ;
 
 BOOL COnScreen__HudBelow(void)
 {
-	extern int g_cfg_hud_bottom ;
 	return g_cfg_hud_bottom && turok_map_bottom() ;
 }
 
@@ -640,7 +639,6 @@ void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
  * and the tomahawk have nothing to aim. No cutscene (the caller's test), demo, menu or fade, and not under the classic map. */
 void COnScreen__StageCrosshair(void)
 {
-	extern int g_cfg_crosshair ;
 	CEngineApp				*pApp = GetApp() ;
 	CGameObjectInstance	*pPlayer = CEngineApp__GetPlayer(pApp) ;
 

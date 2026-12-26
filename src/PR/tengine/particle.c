@@ -1978,7 +1978,6 @@ static BOOL CParticle__BuildFar(CParticle *pThis, CROMParticleEffect *pEffect, i
  * per cycle, as the near flame does. nBitmaps is the texture set's bitmap count. FALSE when the size has shrunk away. */
 static BOOL CParticle__AgeFar(CParticle *pThis, int nBitmaps, float clock)
 {
-	extern float		g_turok_anim_step;	/* the last logic step's frame_increment (tengine.c) */
 	CROMParticleEffect	*pEffect = pThis->m_pEffect;
 	float				step = (g_turok_anim_step > 0.0f) ? g_turok_anim_step : 1.0f,
 						bitmapsPerFrame = pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler,
@@ -2755,7 +2754,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	 * gSPMatrix below loads. */
 	TGfxMaterial	pmat = { 0 };   /* every field semantic; tex1/padding start null, never stack residue */
 	TGfxVtxDyn		pv[6];
-	extern TGfxTex	g_turok_native_tex;
 
 
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
@@ -2805,11 +2803,12 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		 * The step used is the LAST TICK's (g_turok_anim_step, the same value the actor interpolation uses; stored before
 		 * actor processing and non-zero from the first tick), so eligibility is a property of the effect, not of which
 		 * present of the tick this is. The blend fraction itself still comes from m_cFramePos (unchanged). */
-		{ extern float g_turok_anim_step;
-		  float step = (frame_increment > 0.0f) ? frame_increment : g_turok_anim_step;
-		  advanceAmount = step*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
-		  crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
-						&& ((advanceAmount + 0.01f) < step); }
+		{
+			float step = (frame_increment > 0.0f) ? frame_increment : g_turok_anim_step;
+			advanceAmount = step*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
+			crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
+							&& ((advanceAmount + 0.01f) < step);
+		}
 		if (crossfade)
 		{
 			nUseFrames = 2;

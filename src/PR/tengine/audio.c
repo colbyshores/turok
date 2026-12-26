@@ -25,8 +25,6 @@ _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit
  * a CYCLE -> the audio thread spins in the list walk holding the lock -> the game thread blocks forever on
  * audioSynthLock (the watchdog "main thread STUCK ... audioSynthLock"). c6e12dc fixed 3 of ~12 sections; this
  * covers the rest. Balanced because every AUDIOLOCK acquire is matched by an ospri restore on every path. */
-extern void audioSynthLock(void);
-extern void audioSynthUnlock(void);
 
 #define ms *(((s32) ((f32) OUTPUT_RATE/1000))&~0x7)
 #define SECTION_COUNT			4
@@ -1523,11 +1521,11 @@ void SetupSeq()
 	u8				*seqPtr = (u8 *)SeqBuffer;
 	int			i;
 
-	{ extern void audioSynthLock(void); audioSynthLock(); }   /* serialise the seq build with the audio thread */
+	audioSynthLock();   /* serialise the seq build with the audio thread */
 	/* PORT/HW: the music (seq) bank can fail to load (no ROM on the SD) -> seqbankPtr is NULL. The
 	 * seqbankPtr->bankArray[0] deref below is a low-NULL read the N64 tolerates but real HW data-aborts
 	 * on; bail (no music) when the bank is absent. No-op once the bank loads (the working path). */
-	if (!seqbankPtr) { extern void audioSynthUnlock(void); audioSynthUnlock(); return; }
+	if (!seqbankPtr) { audioSynthUnlock(); return; }
 	alCSeqNew(seq, seqPtr);
    alCSPSetSeq(seqp, seq);
 	alCSPSetBank(seqp, seqbankPtr->bankArray[0]);
@@ -1539,7 +1537,7 @@ void SetupSeq()
 
 	alCSPSetVol(seqp, __GlobalSEQvolume);
 
-	{ extern void audioSynthUnlock(void); audioSynthUnlock(); }
+	audioSynthUnlock();
 }
 
 
@@ -1638,7 +1636,7 @@ BOOL LoadSeq(int nTune)
 	 * (__CSPHandleMIDIMsg, csplayer.c) read a wild track pointer that data-aborts on real ARM11 — that was
 	 * stale (fixed by the ARM-alignment sweep / the ALCMidiHdr header swap). Disable with turok.cfg
 	 * `music 0` (or `audio_3ds 0` for all audio) if a specific unit ever regresses. */
-	{ extern int g_cfg_audio_3ds, g_cfg_music; if (!g_cfg_audio_3ds || !g_cfg_music) return FALSE; }
+	if (!g_cfg_audio_3ds || !g_cfg_music) return FALSE;
 #else
 	{ const char *e = turokEnv(TENV_MUSIC); if (e && !atoi(e)) return FALSE; }
 #endif
@@ -1814,7 +1812,6 @@ void SetAudioVolume(float Music, float Sfx)
 	 * EVERY FRAME. Unsynchronised, the two corrupt the event linked-list into a cycle -> alEvtqPostEvent spins
 	 * forever = the "music keeps playing but the game freezes, no crash dump" hang. Take the (recursive)
 	 * synthLock around every game-thread libaudio call. */
-	extern void audioSynthLock(void); extern void audioSynthUnlock(void);
 	audioSynthLock();
 	__GlobalSEQvolume = (INT16)(Music * MAX_SEQ_VOL);
 	alCSPSetVol(seqp, __GlobalSEQvolume);

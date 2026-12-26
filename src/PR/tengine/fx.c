@@ -459,10 +459,9 @@ void CFxSystem__AddEdgeToSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Mtx *pmtDraw
 	 * trail density and draining the shared 150-edge pool twice as fast as at the stock rate. A render-only present
 	 * now appends nothing and draws the edges the last tick produced. DIV=1 / every-present-is-a-tick (dettick, 30 fps) is
 	 * unchanged, as is every intentional multiple sample WITHIN a tick (the particle paths run on ticks). */
-	{ extern int g_turok_logic_tick;
-	  /* a paused / training tick poses nothing new (Advance returns early), so it must not append an unchanged-pose edge either */
-	  if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)
-		return ; }
+	/* a paused / training tick poses nothing new (Advance returns early), so it must not append an unchanged-pose edge either */
+	if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)
+		return ;
 
 	// Try allocate new edge
 	pEdge = CFxSystem__AllocateSwooshEdge(pThis, pSwoosh) ;

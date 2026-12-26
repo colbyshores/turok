@@ -135,8 +135,7 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 			/* out-of-range / absent corner — use the dummy so collision never derefs wild memory */
 			pThis->m_pCorners[i] = &s_portDummyCorner;
 			if (s_portBadCorners++ == 0)
-			{ extern int fprintf(void*,const char*,...); extern void *stderr;
-			  fprintf(stderr, "[coll] PORT: region corner idx %u >= nCorners %d (using dummy; M5 collision parse)\n", _ci, nCorners); }
+				turokLog("[coll] PORT: region corner idx %u >= nCorners %d (using dummy; M5 collision parse)", _ci, nCorners);
 		}
 
 		neighbor = ORDERBYTES(pSource->m_Neighbors[i]);
@@ -1154,15 +1153,15 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							 * phase (CGeometry__Morph), the phase just does not advance. Tick presents are unchanged. */
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, (g_turok_logic_tick && !GetApp()->m_bPause && !s_bSimpleFarBand) ? pThis->m_MorphInc : 0.0f);   /* MiniMax: Advance returns before refreshing m_MorphInc while paused, so a paused tick would re-apply the last one */
 
-							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
+							g_turok_phase = "stage";
 							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, even_odd, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
-							{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
+							g_turok_phase = "game";
 						}
 						else
 						{
-							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
+							g_turok_phase = "stage";
 							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, 0, TRUE, pThis->ah.ih.m_pEA->m_nTexture);
-							{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
+							g_turok_phase = "game";
 						}
 						FARVIS_MARK(pThis);
 
@@ -1462,12 +1461,12 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 			 * DoDraw MUL/PUSH path): one decode feeds both, in that order. */
 			tgfx_feed_n64mtx(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);
 
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
+			g_turok_phase = "stage";
 			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0,
 									  pThis->ih.m_pEA->m_nModel,
 									  !((GetApp()->m_Mode == MODE_INTRO) || (GetApp()->m_Mode == MODE_TITLE)),
 									  pThis->ih.m_pEA->m_nTexture);
-			{ extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
+			g_turok_phase = "game";
 			FARVIS_MARK(pThis);
 
 			CIndexedSet__Destruct(&isGeometry);
@@ -3424,8 +3423,6 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 }
 
 
-extern int		g_turok_logic_view_align_on;
-extern CQuatern	g_turok_logic_view_align;
 static CQuatern	s_sgDrawViewAlign;
 static BOOL		s_sgViewAlignSwapped = FALSE;
 /* SIMGATE: put the camera's (display) view alignment back after the player's AI and advance. */
@@ -3486,8 +3483,7 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 			CGameObjectInstance__RestoreDrawViewAlign();
 			/* SIMGATE: on a logic tick drawn with an interpolation alpha the player holds the logic pose for the
 			 * simulation (tengine.c); draw the model and shadow at the display pose, then put the logic pose back. */
-			{ extern int g_turok_player_disp_on; extern CVector3 g_turok_player_disp_pos;
-			  extern float g_turok_player_disp_roty; extern CQuatern g_turok_player_disp_qg;
+			{
 			  CVector3 _sgPos = pThis->ah.ih.m_vPos; float _sgRotY = pThis->m_RotY; CQuatern _sgQG = pThis->m_qGround;
 			  if (g_turok_player_disp_on)
 			  { pThis->ah.ih.m_vPos = g_turok_player_disp_pos; pThis->m_RotY = g_turok_player_disp_roty; pThis->m_qGround = g_turok_player_disp_qg; }
@@ -4296,7 +4292,6 @@ static void sh_inst(const CGameObjectInstance *pi)
 }
 static void turok_statehash_inst(CGameObjectInstance *pThis)
 {
-    extern int g_turok_logic_tick;
     if (g_sh_on < 0) sh_init();
     if (g_sh_on && g_turok_logic_tick) sh_inst(pThis);
 }
@@ -4477,8 +4472,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	isPlayer = (pThis == CEngineApp__GetPlayer(GetApp())) ;
 	/* render-interpolation: snapshot this instance's pre-tick world pos/yaw (DoAI/Advance below advance it to
 	 * the current tick) so the orientation matrix draws at lerp(prev,cur,alpha). Tick frames only. */
-	{ extern int g_turok_logic_tick;
-	  if (g_turok_logic_tick && !isPlayer) { pThis->m_ipPrevPos = pThis->ah.ih.m_vPos; pThis->m_ipPrevRotY = pThis->m_RotY; } }
+	if (g_turok_logic_tick && !isPlayer) { pThis->m_ipPrevPos = pThis->ah.ih.m_vPos; pThis->m_ipPrevRotY = pThis->m_RotY; }
 
 	// Clear incase anything uses it (TRex!!)
 	pThis->pmtDrawMtxs = NULL ;
@@ -4653,7 +4647,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 					 * tick reads (the anim-rect visit test in CScene__DrawInstances, the collision list).
 					 * A render-only frame computes it at the interpolated position, so keep the tick's. */
 					CBoundsRect _ipSB = pThis->m_BoundsRect;
-					if (!isPlayer) { extern float turok_render_alpha(void); float _a = turok_render_alpha();
+					if (!isPlayer) { float _a = turok_render_alpha();
 					  float _dx = pThis->ah.ih.m_vPos.x - pThis->m_ipPrevPos.x, _dy = pThis->ah.ih.m_vPos.y - pThis->m_ipPrevPos.y,
 					        _dz = pThis->ah.ih.m_vPos.z - pThis->m_ipPrevPos.z;
 					  if (_a > 0.0f && _dx*_dx+_dy*_dy+_dz*_dz < 1000.0f*1000.0f) {
@@ -4817,7 +4811,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									 * and a clip that wrapped has no continuous predecessor (m_fStep 0 -> drawn at the logic pose). The old form
 									 * drew a standing clip at cur - step*(1-alpha) (up to a whole frame behind its own pose) and a slowed one
 									 * too far back. Tick state is untouched: only the drawn frame number changes, restored right after. */
-									{ extern float turok_render_alpha(void);
+									{
 									  float _a = turok_render_alpha();
 									  if (_a > 0.0f && !GetApp()->m_bPause && !GetApp()->m_bTraining) {   /* a paused/training actor is frozen: Advance returned early, so m_fStep is stale and there is nothing to interpolate */
 									    float _sC = pThis->m_asCurrent.m_fStep, _sB = pThis->m_asBlend.m_fStep;
@@ -5838,13 +5832,13 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 
 static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw, int nNode)
 {
-	{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
+	g_turok_phase = "stage";
 	CGeometry__DrawPart(&pThis->m_Geometry, pAnimDraw->ppDLP, GetCache(),
 							  nNode,
 							  CGameObjectInstance__GetModelIndex(pThis, CGameObjectInstance__TypeFlag(pThis), nNode),
 							  pAnimDraw->Inter,
 							  CInstanceHdr__GetTextureIndex(&pThis->ah.ih, pThis->m_nTypeFlag, nNode));
-							  { extern volatile const char *g_turok_phase; g_turok_phase = "game"; }
+							g_turok_phase = "game";
 }
 
 #define DDRAW_PASS_SINGLE	0

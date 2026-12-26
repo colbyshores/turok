@@ -5,6 +5,9 @@
 #include "options.h"
 #include "tmove.h"
 #include "audio.h"
+#include "turok_perf.h"
+#include "turok_hdtex.h"
+#include "turok_models.h"
 #include "dlists.h"
 #include "gfx16bit.h"
 #include "turok_german.h"
@@ -95,14 +98,11 @@ static char	text_hdtex_raw[]  = {"n64 textures raw"};	// the n64 set without the
  * names the n64 set it shows and does nothing. */
 static char *options_hdtex_label(void)
 {
-	extern int turokHdInstalled(void), turokHdEnabled(void), turokN64PackInstalled(void);
 	return (turokHdInstalled() && turokHdEnabled()) ? text_hdtex_on
 	     : turokN64PackInstalled() ? text_hdtex_off : text_hdtex_raw;
 }
 static void options_hdtex_toggle(void)
 {
-	extern int turokHdInstalled(void), turokHdEnabled(void);
-	extern void turokHdSetEnabled(int on);
 	if (turokHdInstalled())
 		turokHdSetEnabled(!turokHdEnabled());
 }
@@ -111,13 +111,10 @@ static char	text_models_new[] = {"new models"};		// new_models 1: the model pack
 /* As the texture row: without new_models.pak it names the original set and does nothing. */
 static char *options_models_label(void)
 {
-	extern int turokModelsEnabled(void);
 	return turokModelsEnabled() ? text_models_new : text_models_old;
 }
 static void options_models_toggle(void)
 {
-	extern int turokModelsInstalled(void), turokModelsEnabled(void);
-	extern void turokModelsSetEnabled(int on);
 	if (turokModelsInstalled())
 		turokModelsSetEnabled(!turokModelsEnabled());
 }
@@ -128,7 +125,6 @@ static char	text_effects[] = {"effects"};	/* -> the EFFECTS submenu (graphics ef
 static char	text_perf_off[] = {"frame stats off"};
 static char	text_perf_on[]  = {"frame stats on"};
 static char	text_perf_log[] = {"frame stats log"};
-extern int	g_cfg_perf_readout;
 static char *options_perf_label(void)
 {
 	return g_cfg_perf_readout == 2 ? text_perf_log : g_cfg_perf_readout == 1 ? text_perf_on : text_perf_off;
@@ -142,7 +138,6 @@ static void options_perf_step(int step)
 static char	text_crosshair_off[] = {"crosshair off"};	// crosshair 0 (default)
 static char	text_crosshair_on[]  = {"crosshair on"};	// crosshair 1: onscrn.c COnScreen__StageCrosshair
 static char	text_crosshair_dot[] = {"crosshair dot"};	// crosshair 2: a small white dot
-extern int	g_cfg_crosshair;
 /* A row of the controls and gamepad menus: an action and what it is bound to, in the player's language. */
 static void options_bind_line(char *line, const char *label, const char *value)
 {
@@ -250,7 +245,7 @@ static char	*s_str_labels[4]    = { text_str_low, text_str_med, text_str_high, t
 static const float s_str_levels[4] = { 1.0f, 1.5f, 2.0f, 3.0f };	/* stereo_strength cycler values */
 static int display_strength_index(void)
 {
-	extern float g_cfg_stereo_strength; int i, best = 0; float bd = 1e9f;
+	int i, best = 0; float bd = 1e9f;
 	for (i = 0; i < 4; i++) { float d = g_cfg_stereo_strength - s_str_levels[i]; if (d < 0) d = -d; if (d < bd) { bd = d; best = i; } }
 	return best;
 }
@@ -306,7 +301,6 @@ static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
  * fields — the struct-growth layout-corruption gotcha). The binding table + capture seam live in config.c
  * (turok_padbinds.h); this menu never touches SDL/HID. LARGE_FONT = lowercase + digits + space only. */
 static char	text_padcontrols[] = {"gamepad"};
-extern int	g_cfg_touch_aim, g_cfg_touch_sensitivity, g_cfg_gyro_aim, g_cfg_gyro_sensitivity;	/* 3DS: the aiming rows (input_3ds.c) */
 #if !defined(PLATFORM_3DS)
 /* PC rebind meta-key hint (footer under the rows; fits the box). On the 3DS this moves to the BOTTOM screen as
  * two touch buttons (see options_pad_draw_bottom) so the top box stays uncluttered. LARGE_FONT-safe. */
@@ -371,7 +365,6 @@ static int	s_ControlsSel    = 0;	/* selected row 0..CONTROLS_ROWS-1. */
 #define CONTROLS_Y				((240/2) - (CONTROLS_HEIGHT/2))
 #define CONTROLS_ROW_SP			(13)
 #define CONTROLS_MENU_Y			(CONTROLS_Y + 12)
-extern void turokConfigSave(void);
 static INT32 options_controls_update(COptions *pThis) ;
 static void  options_controls_draw(COptions *pThis, Gfx **ppDLP) ;
 
@@ -684,7 +677,7 @@ INT32 COptions__Update(COptions *pThis)
 					pThis->m_MoveSens = 255;
 				break ;
 			case OPTIONS_DRAWDIST:
-			{	extern float g_cfg_drawdist; extern float turok_drawdist_sanitize(float v);
+			{
 				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
 				 * per press. The engine's fog is normalized to the far plane, so pushing the plane out makes the
 				 * fog RECEDE and THIN on its own (the gradient just stretches over more distance). */
@@ -717,9 +710,7 @@ INT32 COptions__Update(COptions *pThis)
 
 #ifdef PLATFORM_3DS
 		/* 3DS: B (cancel) backs out of the options screen = the EXIT action (saves cfg + returns to pause). */
-		{	extern int g_turok_menu_cancel;
-			if (g_turok_menu_cancel) { g_turok_menu_cancel = 0; ReturnValue = OPTIONS_EXIT; }
-		}
+		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0; ReturnValue = OPTIONS_EXIT; }
 #endif
 
 #if !defined(PLATFORM_3DS)
@@ -764,19 +755,16 @@ INT32 COptions__Update(COptions *pThis)
 #ifdef PLATFORM_3DS
 		else if (ReturnValue == OPTIONS_SWAPSTICKS)	/* activate toggles which stick moves vs looks */
 		{
-			extern int g_cfg_swap_sticks;
 			g_cfg_swap_sticks ^= 1 ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_RECENTER)	/* activate toggles vertical-look auto-recenter vs hold */
 		{
-			extern int g_cfg_recenter_look;
 			g_cfg_recenter_look ^= 1 ;
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_INVERTLOOK)	/* activate toggles vertical-look invert vs normal */
 		{
-			extern int g_cfg_invert_look;
 			g_cfg_invert_look ^= 1 ;
 			ReturnValue = -1 ;
 		}
@@ -801,7 +789,7 @@ INT32 COptions__Update(COptions *pThis)
 		{
 			/* persist the g_cfg-backed settings (turok.cfg) once on menu close. On PC a pending DESKTOP request has
 			 * been applied by now, so g_cfg_win_w/h holds the resolved dims. */
-			{ extern void turokConfigSave(void); turokConfigSave(); }
+			turokConfigSave();
 			pThis->m_Mode = OPTIONS_FADEDOWN ;
 		}
 		else
@@ -948,7 +936,6 @@ static INT32 options_display_update(COptions *pThis)
 	}
 
 	{	int back = 0, step = 0 ;
-		extern int g_turok_menu_cancel ;
 		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ; back = 1 ; }	/* B = back out of the submenu */
 
 		if (!back && CTControl__IsUseMenu(pCTControl))
@@ -959,9 +946,6 @@ static INT32 options_display_update(COptions *pThis)
 #endif
 		if (step)
 		{
-			extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
-			extern float g_cfg_stereo_strength ;
-			extern void turok3dsRefreshStereo(void) ;
 			switch (s_DisplaySel)
 			{
 #ifdef PLATFORM_3DS
@@ -997,7 +981,6 @@ static INT32 options_display_update(COptions *pThis)
 
 		if (back)
 		{
-			extern void turokConfigSave(void) ;
 			turokConfigSave() ;			/* persist the choices */
 			s_DisplayActive = 0 ;
 		}
@@ -1010,7 +993,6 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 {
 	int   i, y ;
 	char *line ;
-	extern int g_cfg_stereo_deep, g_cfg_hud_bottom, g_cfg_framecap30, g_cfg_antialias ;
 
 	if (pThis->m_Alpha == 0)
 		return ;
@@ -1076,7 +1058,6 @@ static INT32 options_updates_update(COptions *pThis)
 	int	st = turokUpdaterState() ;
 	int	busy = turokUpdaterBusy() ;
 	int	title = (GetApp()->m_Mode == MODE_TITLE) ;
-	extern int g_turok_menu_cancel ;
 	(void)pThis ;
 
 	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_UpdSel >= UPD_ROWS) s_UpdSel = 0 ; }
@@ -1285,7 +1266,6 @@ static int  options_fx_active(void) { return s_FxActive ; }
 static INT32 options_fx_update(COptions *pThis)
 {
 	int back = 0 ;
-	extern int g_turok_menu_cancel ;
 	(void)pThis ;
 	if (CEngineApp__MenuDown(GetApp())) { BarTimer = 0 ; if (++s_FxSel >= FX_ROWS) s_FxSel = 0 ; }
 	if (CEngineApp__MenuUp(GetApp()))   { BarTimer = 0 ; if (--s_FxSel < 0) s_FxSel = FX_ROWS-1 ; }
@@ -1310,7 +1290,6 @@ static INT32 options_fx_update(COptions *pThis)
 	}
 	if (back)
 	{
-		extern void turokConfigSave(void) ;
 		turokConfigSave() ;
 		s_FxActive = 0 ;
 		s_FxSel = 0 ;
@@ -1391,7 +1370,6 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 //------------------------------------------------------------------------
 static INT32 options_pad_update(COptions *pThis)
 {
-	extern void turokConfigSave(void) ;
 
 	// A capture just finished (backend set done, action back to -1): store the captured button into the
 	// selected action's binding, flag the backend to re-read, and persist. (cancel -> leave it unchanged.)
@@ -1424,10 +1402,8 @@ static INT32 options_pad_update(COptions *pThis)
 		if (s_PadSel < 0) s_PadSel = PAD_ROWS-1 ;
 	}
 
-	{	extern int g_turok_menu_cancel ;
-		if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ;	/* B = back out of the submenu (3DS) */
-			turokConfigSave() ; s_PadActive = 0 ; s_PadSel = 0 ; return -1 ; }
-	}
+	if (g_turok_menu_cancel) { g_turok_menu_cancel = 0 ;	/* B = back out of the submenu (3DS) */
+		turokConfigSave() ; s_PadActive = 0 ; s_PadSel = 0 ; return -1 ; }
 
 	if (CTControl__IsUseMenu(pCTControl))
 	{
@@ -1652,11 +1628,11 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 #endif
 
 #ifdef PLATFORM_3DS
-			{	extern int g_cfg_swap_sticks;	/* row shows which stick is the analog MOVE stick: swap 0 = C-stick (default), swap 1 = Circle Pad */
+			{	/* row shows which stick is the analog MOVE stick: swap 0 = C-stick (default), swap 1 = Circle Pad */
 				options[OPTIONS_SWAPSTICKS].String = g_cfg_swap_sticks ? text_move_cpad : text_move_cstick ; }
-			{	extern int g_cfg_recenter_look;	/* row shows the vertical-look mode: 1 = auto-recenter (default), 0 = hold */
+			{	/* row shows the vertical-look mode: 1 = auto-recenter (default), 0 = hold */
 				options[OPTIONS_RECENTER].String = g_cfg_recenter_look ? text_recenter_on : text_recenter_off ; }
-			{	extern int g_cfg_invert_look;	/* row shows the vertical-look invert: 1 = inverted (default), 0 = normal */
+			{	/* row shows the vertical-look invert: 1 = inverted (default), 0 = normal */
 				options[OPTIONS_INVERTLOOK].String = g_cfg_invert_look ? text_invert_on : text_invert_off ; }
 #endif
 
@@ -1775,7 +1751,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 
 			// DRAW DISTANCE (PC+3DS port slider): the knob sits on the 0.5x step, 1x at the left end
-			{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
+			{
 				slidex = (int)((g_cfg_drawdist - 1.0f) / (turok_drawdist_max() - 1.0f) * 118.0f + 0.5f);
 				slidey += options[OPTIONS_DRAWDIST].Spacing ;
 				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)BarOverlay, x1, slidey+5) ;

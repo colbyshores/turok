@@ -15,6 +15,7 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #include "turok_log.h"
 #include "turok_fx.h"
 #include "turok_german.h"
+#include "turok_hdtex.h"
 #include "cartdir.h"
 #include "tengine.h"
 #include "mattable.h"
@@ -941,7 +942,6 @@ void CScene__TextureSetsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 void CScene__TextureSetsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
 	{	/* HD pack: which ROM address is which texture set (port/src/common/08_hdtex.inc) */
-		extern void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSets);
 		turokHdRegisterTextureSets(CCacheEntry__GetData(pThis->m_pceTextureSetsIndex), pThis->m_rpTextureSetsAddress);
 	}
 
@@ -2488,6 +2488,9 @@ static int coll_snap_replay(CScene *pThis)
 
 
 #ifdef SCENE_HOST_DIAG
+#include <stdio.h>
+extern float sqrtf(float);
+
 /* FAR VISIBILITY CENSUS (TUROK_FARVIS_CENSUS=1, host only; tools/farvis_monotonic.py). After the frame is built,
  * every static, simple and actor the far visibility policy says is in view (inside the visual frustum, short of full fog,
  * active, and in a state that draws: CEngineApp__FarVisibleBounds / FarVisibleCorners / FarFoggedOut) is listed with its distance and whether anything drew it this frame (FARVIS_MARK at the draw sites: 1), or a far draw is waiting
@@ -2559,7 +2562,6 @@ static int CScene__FarVisMarked(const void *pInst)
  * position */
 static void CScene__FarVisEntry(char kind, int ot, CVector3 *pC, int drawn)
 {
-	extern int fprintf(void *, const char *, ...); extern void *stderr; extern float sqrtf(float);
 	CVector3	*pE = &GetApp()->m_vTCorners[0];
 	float		dx = pC->x - pE->x, dy = (kind == 'A' || kind == 'B') ? 0.0f : pC->y - pE->y, dz = pC->z - pE->z;
 
@@ -2569,7 +2571,6 @@ static void CScene__FarVisEntry(char kind, int ot, CVector3 *pC, int drawn)
 
 static void CScene__FarVisCensus(CScene *pThis, CUnindexedSet *pusInstances)
 {
-	extern int fprintf(void *, const char *, ...); extern void *stderr; extern float sqrtf(float);
 	CEngineApp				*pApp = GetApp();
 	CGameGridBounds			**pGrids;
 	CIndexedSet				isGridSections, isGridSection;
@@ -2930,12 +2931,12 @@ int CScene__DoSoundEffect(CScene *pThis,
 	 * SFX path only READS pElement (SetCFXPitch/Volume copy the envelope to a channel buffer before
 	 * mutating; initCFX/PlayEnvironmentSound copy field values), and never stores the pointer, so a
 	 * stack copy is safe + avoids corrupting the shared (and possibly re-streamed) cart block. */
-	{ extern int turok_audio_ready; if (!turok_audio_ready) return -1; }
+	if (!turok_audio_ready) return -1;
 #ifdef SCENE_HOST_DIAG
 	/* Banner audio hook (banner/README.md): TUROK_SFXLOG=1 logs every sound trigger, TUROK_SFX_ONLY=<id>
 	 * lets only that sound id through and TUROK_SFX_FORCE=<id> plays that id in its place, so one effect
 	 * can be captured alone with TUROK_AUDIO_WAV. */
-	{ extern int atoi(const char *); extern int fprintf(void *, const char *, ...); extern void *stderr;
+	{ extern int atoi(const char *);
 	  static int s_read, s_log, s_only = -1, s_force = -1;
 	  if (!s_read) {
 		const char *e = turokEnv(TENV_SFXLOG);
@@ -2947,7 +2948,7 @@ int CScene__DoSoundEffect(CScene *pThis,
 		s_read = 1;
 	  }
 	  if (s_log)
-		fprintf(stderr, "[sfx] id=%d vol=%.2f frame=%d\n", nSoundType, (double) Volume, (int) game_frame_number);
+		turokLog("[sfx] id=%d vol=%.2f frame=%d", nSoundType, (double) Volume, (int) game_frame_number);
 	  if (s_only >= 0 && nSoundType != s_only) return -1;
 	  if (s_force >= 0) nSoundType = s_force; }
 #endif
@@ -2955,7 +2956,7 @@ int CScene__DoSoundEffect(CScene *pThis,
 	/* 3DS: audio output is off by default (ndsp skipped); the SFX dispatch (DoSoundElement) then derefs a
 	 * NULL sound element on host (unmapped Read @ +0xC/+0xE), crashing the level. Gate it on the same
 	 * audio_3ds flag — default 0 => no SFX dispatch => silent + stable. Re-enable with `audio_3ds 1`. */
-	{ extern int g_cfg_audio_3ds; if (!g_cfg_audio_3ds) return -1; }
+	if (!g_cfg_audio_3ds) return -1;
 #endif
 
 	if (!cache_is_valid)
@@ -3015,7 +3016,7 @@ int CScene__DoSoundEffect(CScene *pThis,
 		 * synthLock the audio thread holds, so the cfx_counter bump + the event-queue posts below
 		 * (DoSoundElement -> alSndp* -> alEvtqPostEvent) can't race the synth and splice the
 		 * ALEventQueue into a cycle (the freeze class). Recursive => an audio-thread caller is safe. */
-		{ extern void audioSynthLock(void); audioSynthLock(); }
+		audioSynthLock();
 		ospri = osGetThreadPri(NULL);
 		osSetThreadPri(NULL, PRIORITY_AUDIOLOCK);
 		cFX = ++AW.cfx_counter;
@@ -3035,7 +3036,7 @@ int CScene__DoSoundEffect(CScene *pThis,
 
 		CIndexedSet__Destruct(&isSounds);
 		CUnindexedSet__Destruct(&usSound);
-		{ extern void audioSynthUnlock(void); audioSynthUnlock(); }   /* pairs with the lock above (both inside this block) */
+		audioSynthUnlock();   /* pairs with the lock above (both inside this block) */
 	}
 
 	CIndexedSet__Destruct(&isSoundEffects);
@@ -3412,8 +3413,7 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 		if (!s_bGridQueryDiag)
 		{
 			s_bGridQueryDiag = 1;
-			{ extern int fprintf(void *, const char *, ...); extern void *stderr;
-			  fprintf(stderr, "[scene] grid query buffer unavailable: legacy 128-cell prefix\n"); }
+			turokLog("[scene] grid query buffer unavailable: legacy 128-cell prefix");
 		}
 		pgrids = pFallbackGrids;
 		indices = nFallbackIndices;
@@ -4769,7 +4769,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
   	turok_native_walk_matrix_n64(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &mtx_identity);
 	{
 		/* No texture, no sky: a draw without one samples white and paints a flat colour over the sky. */
-		extern TGfxTex g_turok_native_tex;
 		haveTexture = (g_turok_native_tex != TGFX_NULL);
 	}
 
@@ -4860,7 +4859,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		 * slider were at 1x; the WORLD geometry still extends to the full far clip. vC[0] is the eye/center.
 		 * On the split policy this clamp is skipped (skyClampDrawdist==0): m_FarClip is already the stock
 		 * gameplay value there, and the sky is built from the VISUAL corners + clipped to the VISUAL far plane. */
-		{ extern float g_cfg_drawdist;
+		{
 		  if (skyClampDrawdist && g_cfg_drawdist > 1.0f) { float maxd = GetApp()->m_FarClip / g_cfg_drawdist; int q;
 		    for (q = 1; q < 5; q++) {
 		      float dx = vC[q].x - vC[0].x, dy = vC[q].y - vC[0].y, dz = vC[q].z - vC[0].z;
@@ -5041,7 +5040,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	 * exactly where the fan was in the DL, so the replay keeps DL order. */
 	if (haveTexture && (nSkyDyn >= 3 || s_SkyMirror.n >= 3))
 	{
-		extern TGfxTex	g_turok_native_tex;
 		TGfxMaterial	mat;
 		TGfxDrawState	ds;
 		DWORD			multU, multV;

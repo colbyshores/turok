@@ -839,9 +839,8 @@ void CCamera__Update(CCamera *pThis)
 	 * gfx_pc = PC window / 3DS 400x240) instead of the fixed N64 4:3, so the horizontal FOV widens with no stretch.
 	 * Keep the XScale/YScale (water wobble) + LetterBoxScale factors. The cull frustum below reuses `aspect`, so it
 	 * widens to match. g_cfg_widescreen 0 = stock 4:3. */
-	{ extern int g_cfg_widescreen; extern float g_turok_aspect;
-	  if (g_cfg_widescreen && g_turok_aspect > 0.1f)
-	      aspect = g_turok_aspect * pThis->m_XScale / (pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ; }
+	if (g_cfg_widescreen && g_turok_aspect > 0.1f)
+		aspect = g_turok_aspect * pThis->m_XScale / (pThis->m_YScale*(1-pThis->m_LetterBoxScale)) ;
 
 	// Keep x scale at 1
 
@@ -853,7 +852,7 @@ void CCamera__Update(CCamera *pThis)
 	/* Port: pull the near plane in from the stock 16 (an N64 16-bit-z-buffer relic) so the camera stops
 	 * clipping into / seeing through walls it hugs. The 24-bit depth buffer has the headroom; tunable via
 	 * turok.cfg `nearclip` (default 4). See port/src/config.c g_cfg_nearclip. */
-	{ extern float g_cfg_nearclip; float nearClip = g_cfg_nearclip;
+	{ float nearClip = g_cfg_nearclip;
 	float farClipProj = turok_far_split() ? pEngine->m_VisualFarClip : pEngine->m_FarClip;
 	guPerspectiveF(mfPerspective, &pThis->m_PerspNorm,
 						fov,							// field of view
@@ -1646,8 +1645,8 @@ void CCamera__FadeToCinema(CCamera *pThis, INT32 CinemaFlag)
 	 * the checkpoint. The resurrect's m_CinemaFlags is RESURRECT (not FALL_DEATH), so a direct flag check at
 	 * the respawn misses it and the resurrect re-captures the off-the-cliff death pos -> death loop. Set here;
 	 * cleared at the respawn only after the resurrect (tengine.c). */
-	{ extern int g_turok_death_was_fall;
-	  if (CinemaFlag & (CINEMA_FLAG_PLAY_FALL_DEATH | CINEMA_FLAG_PLAY_WATER_DEATH)) g_turok_death_was_fall = 1; }
+	if (CinemaFlag & (CINEMA_FLAG_PLAY_FALL_DEATH | CINEMA_FLAG_PLAY_WATER_DEATH))
+		g_turok_death_was_fall = 1;
 
 	// Reset the level so object can be allocated!
 	CEngineApp__SetupFadeTo(pEngine, MODE_RESETLEVEL) ;
