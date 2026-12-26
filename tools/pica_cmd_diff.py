@@ -2,7 +2,7 @@
 """pica_cmd_diff.py -- print and compare PICA200 GPU command-list dumps (CMDLIST-GATE).
 
 A dump is the raw little-endian u32 words of the left-eye command list that
-`gfx_citro3d.cpp` writes when the 3DS build is made with `CMDDUMP=1` and turok.cfg has
+`gfx_cmddump.inc` writes when the 3DS build is made with `CMDDUMP=1` and turok.cfg has
 `gpuprobe 1` + `capture_frame N` (file sdmc:/3ds/turok/cmdlist_<N>.log).
 
 Command layout (libctru GPUCMD_Add): word0 = first parameter, word1 = header

@@ -161,15 +161,11 @@ CBASE   += -DTUROK_NAN_CANARY
 CXXBASE += -DTUROK_NAN_CANARY
 endif
 
-# CMDDUMP=1: the CMDLIST-GATE instrument (gfx_citro3d.cpp cmdDump*, `gpuprobe` cfg key). CMDDUMP_PERTURB=n
-# additionally flips one TEV constant bit in the nth env write of the dump frame (gate self-test).
-# Neither ever ships: `release` refuses CMDDUMP.
+# CMDDUMP=1: write the GPU command list of one frame (port/fast3d/gfx_cmddump.inc, `gpuprobe` cfg key). Never ships:
+# `release` refuses it.
 ifeq ($(CMDDUMP),1)
 CBASE   += -DTUROK_CMDDUMP
 CXXBASE += -DTUROK_CMDDUMP
-ifneq ($(CMDDUMP_PERTURB),)
-CBASE   += -DTUROK_CMDDUMP_PERTURB=$(CMDDUMP_PERTURB)
-endif
 endif
 
 # Force-include the port compat shim into every game TU (mirrors build_port.sh FI): the qsort rename,

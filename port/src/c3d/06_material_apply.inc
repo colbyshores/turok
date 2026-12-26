@@ -150,12 +150,6 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
             if (i >= s_applied_nstages || c3d_words_differ(sig, s_applied_env[i], 5)) {
                 C3D_TexEnv env;
                 C3D_TexEnvInit(&env);
-#ifdef TUROK_CMDDUMP_PERTURB
-                { /* CMDLIST-GATE self-test: flip one TEV constant bit in the Nth env write of the dump frame. */
-                  extern int g_turok_cmddump_live; static int n_env;
-                  if (!g_turok_cmddump_live) n_env = 0;
-                  else if (++n_env == TUROK_CMDDUMP_PERTURB) cval ^= 0x00010000u; }
-#endif
                 C3D_TexEnvColor(&env, cval);
                 C3D_TexEnvFunc(&env, C3D_RGB,   (GPU_COMBINEFUNC) s->rgb_func);
                 C3D_TexEnvSrc (&env, C3D_RGB,   (GPU_TEVSRC) s->rgb_src[0],
