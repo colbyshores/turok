@@ -3,8 +3,8 @@
  *
  * The bind TOKENS (human-readable strings persisted in turok.cfg) live in config.c — an always-linked,
  * SDL-free TU — so both the game options menu (options.c, C) and the SDL2 backend (gfx_sdl2.cpp, C++)
- * reference the SAME storage on every PC gfx backend (sdl2/egl/osmesa). SDL scancode-name<->code
- * resolution and raw-key capture live ONLY in gfx_sdl2.cpp. On the headless EGL/OSMesa builds nothing
+ * reference the SAME storage on every PC gfx backend (sdl2/egl). SDL scancode-name<->code
+ * resolution and raw-key capture live ONLY in gfx_sdl2.cpp. On the headless EGL build nothing
  * consumes the tokens (rebinding is inert there), but the symbols still link because they are in config.c.
  *
  * Gated PC-only; on 3DS/N64 this header is EMPTY (input mapping is input_3ds.c / the raw N64 pad), so a

@@ -231,7 +231,7 @@ GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).
 PORT_C := $(filter-out port/src/audio.c,$(wildcard port/src/*.c)) \
           port/fast3d/gfx_3ds.c
-# Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/osmesa/egl).
+# Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/egl).
 # Native-only: no interpreter (gfx_pc, deleted) or combiner compiler (gfx_cc,
 # deleted); the frame lifecycle is port/src/tgfx_frame.c. gfx_citro3d remains
 # as the C3D backend/present layer.

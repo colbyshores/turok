@@ -3,8 +3,7 @@
  * Surfaceless EGL (EGL_PLATFORM_SURFACELESS_MESA / EGL_DEFAULT_DISPLAY) gives a real GPU OpenGL
  * context with no display server. A surfaceless context has no default framebuffer 0, so the
  * frame renders into an FBO (RGBA8 colour renderbuffer + packed depth/stencil) that
- * glReadPixels reads for capture. About 100x faster than software OSMesa for the texrect-heavy
- * 2D screens.
+ * glReadPixels reads for capture.
  *
  * The FBO is created lazily on the first start_frame: by then gfx_opengl's init has run
  * gladLoadGLLoader (via eglGetProcAddress), so the GL entry points exist. */

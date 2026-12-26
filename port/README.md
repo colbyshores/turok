@@ -10,7 +10,7 @@ port/
 │              engine TU), turok_align.h (ARM-safe accessors), turok_env.h (PC environment switches),
 │              turok_dev.h (what TUROK_DEV=0 compiles out), audio.h, input.h, turok_voice.h, ...
 ├── src/       the implementations (below)
-├── fast3d/    window managers and GL loading: gfx_sdl2.cpp, gfx_egl.cpp, gfx_osmesa.cpp,
+├── fast3d/    window managers and GL loading: gfx_sdl2.cpp, gfx_egl.cpp,
 │              gfx_opengl.cpp (PC); gfx_3ds.c, gfx_citro3d.cpp (3DS); shaders/ (PICA200 vertex
 │              shaders). The name is historical: no display-list interpreter is left.
 ├── 3ds/       turok.rsf, the CIA metadata

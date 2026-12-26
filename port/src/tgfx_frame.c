@@ -1,6 +1,6 @@
 /* tgfx_frame.c -- frame glue: window and rendering-API init, the per-frame target bind + clear +
  * native frame-clear wash, and the present, through the window manager and rendering API that
- * turok_gfx.c selects (gfx_3ds + gfx_citro3d on 3DS, an SDL2/EGL/OSMesa window + gfx_opengl on PC).
+ * turok_gfx.c selects (gfx_3ds + gfx_citro3d on 3DS, an SDL2/EGL window + gfx_opengl on PC).
  * The game emits no display list and turokGfxRun walks none, so this is the whole frame lifecycle. */
 #include "turok_port.h"
 

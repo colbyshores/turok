@@ -5,7 +5,7 @@
  * input to N64 controller bits and pushes it with inputSetState(). The libultra shim (os_shim.c
  * osContGetReadData) reads the current pad with inputReadController().
  *
- * Headless builds (EGL/OSMesa capture) have no backend feeding input, so the pad stays neutral unless
+ * The headless build (EGL) has no backend feeding input, so the pad stays neutral unless
  * TUROK_FAKEINPUT injects synthetic input, which exercises the input -> player-movement path without
  * a window.
  *
@@ -25,7 +25,7 @@ static volatile signed char    g_stick_x = 0;
 static volatile signed char    g_stick_y = 0;
 
 /* Walk/run toggle (E in the SDL2 backend, SELECT on 3DS; read by TUROK_WALKCAP in tmove.c). Defined in
- * this always-linked file so the headless EGL/OSMesa builds, which have no SDL2 backend, resolve it. */
+ * this always-linked file so the headless EGL build, which has no SDL2 backend, resolves it. */
 int g_turok_walk_mode = 0;
 /* A player toggle not yet shown on screen: tmove.c consumes it and slides in the game's run/walk icon. The
  * N64 toggles on the D-pad, which the port never asserts, so the engine's own call never runs. */

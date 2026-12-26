@@ -28,15 +28,13 @@ mkdir -p "$OBJ"        # and this avoids a stale debug zz_guard.o leaking into a
 
 MODE="${1:-release}"
 GFX="${GFX:-sdl2}"         # sdl2 = hidden-window HARDWARE GL via X display (fast, DEFAULT, like Perfect Dark)
-                           # osmesa = software GL (slow, headless, like Banjo)
                            # egl = headless HARDWARE GL via GBM render node (no X server; fast, reliable)
 case "$GFX" in
-  osmesa) GFX_DEF="-DGFX_USE_OSMESA"; GFX_SRC="gfx_osmesa"; GFX_LIB="-l:libOSMesa.so.8 -l:libGL.so.1" ;;
   egl)    GFX_DEF="-DGFX_USE_EGL";    GFX_SRC="gfx_egl";    GFX_LIB="-l:libEGL.so.1 -l:libGL.so.1 -l:libgbm.so.1" ;;
   sdl2)   GFX_DEF="-DGFX_USE_SDL2 -I/usr/include/SDL2 -I/usr/include/x86_64-linux-gnu -D_REENTRANT";
           GFX_SRC="gfx_sdl2 gfx_glcapture";
           GFX_LIB="-L/usr/lib/i386-linux-gnu -l:libSDL2-2.0.so.0 -l:libGL.so.1" ;;
-  *) echo "unknown GFX=$GFX (use sdl2|osmesa|egl)"; exit 1 ;;
+  *) echo "unknown GFX=$GFX (use sdl2|egl)"; exit 1 ;;
 esac
 OPT="-O1"; SAN=""; WRAP=""; EXTRA_OBJ=""
 case "$MODE" in
@@ -102,7 +100,7 @@ echo "[build] libaudio TUs: $nta"
 for f in mtxutil ortho perspective lookat; do
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $GU_I $WARN -c port/src/gu/$f.c -o "$OBJ/gu_$f.o"
 done
-# Fast3D layer (C++20) — F3DEX interpreter + OpenGL backend + OSMesa headless WM.
+# The window and OpenGL layer (C++20).
 F3D_D="-DPLATFORM_PORT=1 $GFX_DEF -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $DEV_D"
 F3D_I="-Ilib/ultralib/include -Iport/fast3d -Iport/fast3d/shaders -Iport/include"
 # Native-only: the interpreter (gfx_pc) and combiner compiler (gfx_cc) were
@@ -121,7 +119,7 @@ if [ "$MODE" = debug ] || [ "$MODE" = asan ]; then
   fi
 fi
 
-# Link with g++ (C++ runtime for Fast3D) + OSMesa/GL for headless rendering.
+# Link with g++ (the C++ runtime of the window layer).
 # The 32-bit libs ship only as versioned .so (no -dev symlinks), so link them by exact name.
 GLLIBS="-L/usr/lib/i386-linux-gnu $GFX_LIB"
 g++ -m32 $SAN -no-pie -fno-pie -rdynamic $WRAP "$OBJ"/*.o $GLLIBS -lm -lpthread -o "$OUT/turok"

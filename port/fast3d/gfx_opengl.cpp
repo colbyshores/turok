@@ -8,9 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(GFX_USE_OSMESA)
-#include "gfx_osmesa.h"
-#elif defined(GFX_USE_EGL)
+#if defined(GFX_USE_EGL)
 #include <EGL/egl.h>
 #include "gfx_egl.h"   /* gfx_egl_save_depth: TUROK_CAPTURE_DEPTH dump */
 #else
@@ -53,9 +51,7 @@ static bool gfx_opengl_supports_shaders(void) {
     return GLAD_GL_EXT_gpu_shader4;
 }
 
-#if defined(GFX_USE_OSMESA)
-#define GL_PROC_ADDR(n) OSMesaGetProcAddress(n)
-#elif defined(GFX_USE_EGL)
+#if defined(GFX_USE_EGL)
 #define GL_PROC_ADDR(n) ((void *)eglGetProcAddress(n))
 #else
 #define GL_PROC_ADDR(n) SDL_GL_GetProcAddress(n)
@@ -117,11 +113,11 @@ static void gfx_opengl_init_extensions(void) {
 }
 
 static void gfx_opengl_init(void) {
-#if defined(GFX_USE_OSMESA) || defined(GFX_USE_EGL)
+#if defined(GFX_USE_EGL)
     if (!gladLoadGLLoader(gl_load_proc) || glGetString == NULL || glEnable == NULL) {
         sysFatalError("Could not load OpenGL (headless).");
     }
-    // OSMesa (llvmpipe) / EGL surfaceless both hand us a compatibility desktop GL context.
+    // Surfaceless EGL hands us a compatibility desktop GL context.
     gl_core_profile = false;
     gl_es = false;
 #else

@@ -1,7 +1,7 @@
 /*
  * tgfx_gl.c -- OpenGL backend of the native draw HAL (port/include/turok_gfx.h), PC only.
  *
- * Draws run inside the GL context the window backend (gfx_egl / gfx_sdl2 / gfx_osmesa) created;
+ * Draws run inside the GL context the window backend (gfx_egl / gfx_sdl2) created;
  * gfx_opengl.cpp owns frame begin/end and the default framebuffer. World materials use one
  * generic GLSL program (build_program in gl/02_program.inc): vertex colour, texture, the RDP
  * combiner selectors, fog and the alpha-coverage rules as uniforms. Dynamic geometry reuses the

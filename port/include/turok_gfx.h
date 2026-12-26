@@ -3,7 +3,7 @@
  *
  * Backend-agnostic, plain C, NO N64 types in the API (except the explicit n64mtx
  * helpers, which take the raw N64 Mtx as void*). One implementation file per backend:
- *   port/src/tgfx_gl.c   OpenGL   (PC, GFX=sdl2|egl|osmesa)
+ *   port/src/tgfx_gl.c   OpenGL   (PC, GFX=sdl2|egl)
  *   port/src/tgfx_c3d.c  Citro3D  (3DS)
  *
  * Sep 2025 — skeleton landing (Phase 1, SPEC §4 Phase 1 step 1). The API is frozen;

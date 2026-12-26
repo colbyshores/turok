@@ -67,7 +67,7 @@ extern void turok_gfx_viewport_rect(const short vscale[4], const short vtrans[4]
 extern void turok_gfx_scissor_rect(int ulx, int uly, int lrx, int lry, int out[4]);
 
 /* Symbol collision with libc: the game defines its own 5-arg qsort(base,num,wid,comp,SWAP),
- * which interposes (as an executable global) on libc's 4-arg qsort that OSMesa/Mesa call
+ * which interposes (as an executable global) on libc's 4-arg qsort that Mesa calls
  * internally — Mesa then invokes the missing `swap` arg as a function pointer (garbage/NULL)
  * and crashes. Rename the game's version so libc keeps its own qsort. (On N64 there is no libc
  * qsort collision, so the rename is intentionally NOT applied there.) */

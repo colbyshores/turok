@@ -1,7 +1,7 @@
 /* turok_gfx.c — the video seam between the libultra shim and the native renderer.
  *
  * gfx_init / gfx_start_frame / gfx_end_frame (tgfx_frame.c) drive the window manager and rendering backend
- * chosen at build time: Citro3D on 3DS; on PC an OpenGL backend under SDL2, surfaceless EGL or OSMesa.
+ * chosen at build time: Citro3D on 3DS; on PC an OpenGL backend under SDL2 or surfaceless EGL.
  *
  * The seam (see os_shim.c):
  *   - osSpTaskStartGo(M_GFXTASK) -> turokGfxRun         [replay the frame's staged native draws]
@@ -32,20 +32,15 @@
 #define TUROK_WM         gfx_egl_wm
 #define TUROK_RAPI       gfx_opengl_api
 #define TUROK_SAVEPNG(p) gfx_egl_save_png(p)
-#elif defined(GFX_USE_SDL2)
+#else
 #include "gfx_sdl.h"         /* SDL2 window, hardware GL (the default PC build) */
 extern int gfx_glreadpixels_png(const char *path, int w, int h);
 #define TUROK_WM         gfx_sdl
 #define TUROK_RAPI       gfx_opengl_api
 #define TUROK_SAVEPNG(p) gfx_glreadpixels_png(p, s_w, s_h)
-#else
-#include "gfx_osmesa.h"      /* software OSMesa (slow) */
-#define TUROK_WM         gfx_osmesa_wm
-#define TUROK_RAPI       gfx_opengl_api
-#define TUROK_SAVEPNG(p) gfx_osmesa_save_png(p)
 #endif
 
-extern struct GfxWindowManagerAPI TUROK_WM;        /* gfx_3ds / gfx_sdl2 / gfx_egl / gfx_osmesa */
+extern struct GfxWindowManagerAPI TUROK_WM;        /* gfx_3ds / gfx_sdl2 / gfx_egl */
 extern struct GfxRenderingAPI     TUROK_RAPI;      /* gfx_citro3d_api / gfx_opengl.cpp */
 /* Declared ahead of its definition so the capture hook in turokGfxEndFrame calls it through a real
  * prototype, never an implicit-int declaration. */

@@ -112,7 +112,7 @@ int   g_cfg_invert_look  = 1;        /* 3DS vertical look: 1 = inverted (push up
 /* PC live-window requests. The options menu (options.c) sets them when the player changes the resolution or
  * fullscreen row; the SDL2 backend (gfx_sdl2.cpp) applies them once per frame at the top of its event loop,
  * the game-thread frame boundary where Alt-Enter is safe. They live in this always-compiled file so options.c
- * links with every PC backend; the headless EGL/OSMesa builds never read them. */
+ * links with every PC backend; the headless EGL build never reads them. */
 int   g_turok_req_win_w      = 0;    /* >0 = set the windowed size to exactly this; -1 = DESKTOP. */
 int   g_turok_req_win_h      = 0;
 int   g_turok_req_fullscreen = -1;   /* -1 = no change; 0 = windowed; 1 = fullscreen. */

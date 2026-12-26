@@ -105,7 +105,6 @@ PKG = {
     "gl-32":     ("libgl1:i386 libgl1-mesa-dri:i386", "mesa-libGL.i686 mesa-dri-drivers.i686", "lib32-mesa", None),
     "egl-32":    ("libegl1:i386 libegl-mesa0:i386", "mesa-libEGL.i686", "lib32-mesa", None),
     "gbm-32":    ("libgbm1:i386", "mesa-libgbm.i686", "lib32-mesa", None),
-    "osmesa-32": ("libosmesa6:i386", "mesa-libOSMesa.i686", "lib32-mesa", None),
     "blender":   ("blender", "blender", "blender", "brew install --cask blender"),
     "pip":       ("python3-pip", "python3-pip", "python-pip", None),
     "imagemagick": ("imagemagick", "ImageMagick", "imagemagick", "brew install imagemagick"),
@@ -194,8 +193,7 @@ def check_pc(r):
             for lib, key, grp, what in (("libSDL2-2.0.so.0", "sdl2-32", "pc", "window + input"),
                                         ("libGL.so.1", "gl-32", "pc", "OpenGL"),
                                         ("libEGL.so.1", "egl-32", "release", "headless GL (voice pack, ground-detail masks, gates)"),
-                                        ("libgbm.so.1", "gbm-32", "release", "headless GL device"),
-                                        ("libOSMesa.so.8", "osmesa-32", "optional", "software GL, GFX=osmesa")):
+                                        ("libgbm.so.1", "gbm-32", "release", "headless GL device")):
                 ok, why = link_test(tmp, "gcc", "c", [lib])
                 r.add(grp, f"i386 {lib}", ok, what if ok else what + ": not linkable", pkg_hint(key))
 

@@ -5,7 +5,7 @@
  * whole thing can be lifted into a shared reusable N64->PC/3DS library later:
  *   - The SINK is the same stash (audioSetNextBuffer) + push-with-back-pressure
  *     (audioEndFrame) model over SDL_QueueAudio (callback=NULL) as PD's audio.c. Headless
- *     builds (GFX=egl/osmesa, no SDL) or TUROK_AUDIO_WAV=path dump 16-bit stereo PCM to a WAV.
+ *     builds (GFX=egl, no SDL) or TUROK_AUDIO_WAV=path dump 16-bit stereo PCM to a WAV.
  *   - The dedicated AUDIO THREAD mirrors PD's audio_3ds.c thread: a recursive synthLock + a
  *     poll-paced refill loop, gated by TUROK_AUDIO_THREAD. PD spins it only on 3DS (desktop
  *     inline); turok runs it on desktop too (pthread, so it works in every backend incl.
