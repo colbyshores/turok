@@ -508,7 +508,7 @@ extern BOOL			cntrlReadInProg, cntrlReadYet,
 extern GFXMsg		*pMsg;
 extern int			wait, joyReadCount, nWaitBlack;
 extern CFrameData	*pFrameData;
-extern int			nDisplayLists,
+extern int			nFreeFrames,
 						nNextFields;
 
 

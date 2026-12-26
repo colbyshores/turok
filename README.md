@@ -539,7 +539,7 @@ The original source is compiled for both machines; everything new sits behind it
 
 - **No display lists.** The game used to write N64 display lists; now it stages native draws, each with a material worked out from the
   game's own combiner and render-mode choices, and `turokGfxRun` replays the list. No interpreter is linked
-  (`tools/gbi_census.sh` and `tools/check_no_fast3d.sh` enforce it). Full description: [`docs/GBI_FREE_SPEC.md`](docs/GBI_FREE_SPEC.md).
+  (`tools/check_no_fast3d.sh` checks it). Full description: [`docs/GBI_FREE_SPEC.md`](docs/GBI_FREE_SPEC.md).
 - **Retained meshes and materials.** A level section's mesh is built once, when the game unpacks it, and lives as long as the game
   keeps the section. On the 3DS a material's GPU settings are compiled once from the N64 combiner into the PICA200's six texture
   stages; a changed state is the only thing sent again.

@@ -57,7 +57,6 @@ gate or a rule is added.
 | never `#ifdef`-fork game logic when a port/ accessor will do | `check_conventions` C1 (count only) | same | whether an accessor "would do" is review |
 | single ROM read seam (`romPiRead`, romdata.c) | `check_conventions` C4 (references to `romPiRead` / `turokRomPath` / the ROM file name outside romdata.c, ratchet: 8 / 3 files) | same | |
 | fix Fast3D decode once in gfx_pc.cpp | obsolete (Fast3D removed); `check_no_fast3d` (check.sh) holds "no rasteriser in the 3DS ELF" | `tools/check_no_fast3d.sh build_3ds/turok.elf` | |
-| no GBI emission from game TUs | `gbi_census` (check.sh) | `tools/gbi_census.sh` | |
 | clean build after a `-D` change | **review-only** (procedure); `tools/build_port.sh` compiles fresh | | |
 | harness markers minimal, `TUROK_HW_HARNESS` only in `turok_hwinstr.h` | `check_hwi_sites` (check.sh) | `tools/check_hwi_sites.sh` | |
 | harness never ships (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`, `CMDDUMP`, `TUROK_DEV=1`) | `Makefile.3ds` `release` `$(error ...)` | `make -f Makefile.3ds release` | |

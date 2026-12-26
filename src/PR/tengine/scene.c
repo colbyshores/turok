@@ -2744,9 +2744,7 @@ void CScene__Draw(CScene *pThis)
 		CQuatern__BuildFromAxisAngle(&pThis->m_qRotYPickup, 0,1,0, pThis->m_RotYPickup);
 
 
-		// MAKE SURE THIS IS BEFORE DRAW ENVIRONMENT SO THAT IF THE DISPLAY LIST RUNS OUT, TUROK IS STILL DRAWN!!!
-		// (fixes the trex level bug!!!)
-		// If in cinema mode, draw player like other objects
+		// If in cinema mode, draw player like other objects, before the world
 		if (CCamera__InCinemaMode(&GetApp()->m_Camera))
 		{
 			DrawSelf = TRUE ;

@@ -2240,8 +2240,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				 * part is a complete static model, so every part gets a mesh. A true morph node's
 				 * destination part is stale after decompress; CGeometry__Morph re-uploads it each frame
 				 * through tgfx_mesh_update_verts(). The dedup hash is salted for these nodes so a morph
-				 * destination cannot alias a frame-source part's mesh. There is no display-list
-				 * fallback: a section without a mesh draws nothing. */
+				 * destination cannot alias a frame-source part's mesh. A section without a
+				 * mesh draws nothing. */
 				{
 					uint64_t hashSalt = 0;
 					if (nParts >= 3)

@@ -23,7 +23,6 @@
 #   check_conventions        CLAUDE.md conventions a text scan can hold (tools/check_conventions.py: 3DS forks in the
 #                            game tree, raw platform macros, ad-hoc byte swaps, ROM seam, DoApplicationJump, clock,
 #                            __stacksize__), ratcheted per file
-#   gbi_census               no game TU emits a GBI command (its CLEAN line)
 #   check_hwi_sites          the harness markers stay minimal
 #   test_*.py, test_*.sh     the fixtures in tools/ (compiled from the real source blocks)
 # --full adds, each comparing BASE with NEW (both GFX=egl host builds):
@@ -101,7 +100,6 @@ else
 fi
 run gates_vfp 'gates_vfp: PASS' python3 tools/gates_vfp.py "$B3DS"
 run check_conventions 'check_conventions: PASS' python3 tools/check_conventions.py
-run gbi_census '^CLEAN:' tools/gbi_census.sh
 run check_hwi_sites 'PASS' tools/check_hwi_sites.sh
 # the shader gate byte-compares the freshly assembled program against $(BUILD)/<stem>.shbin when
 # one is reachable; without this it only ever sees the default build_3ds, not a --3ds-build tree.

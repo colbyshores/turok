@@ -790,7 +790,6 @@ static void FxSwooshStage(CSwoosh *pSwoosh,
 ******************************************************************************
 *
 *	Description:	Goes through all swoosh edges and joins them with polygons
-*						 - adding them to the graphics display list
 *
 *	Inputs:			*pThis		- Ptr to swoosh
 *

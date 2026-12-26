@@ -117,7 +117,7 @@ void			CEngineApp__DrawWarp(CEngineApp *pThis);
 void			CEngineApp__DrawSunGlare(CEngineApp *pThis);
 void			CEngineApp__DrawDeath(CEngineApp *pThis);
 void			CEngineApp__PlayerLostLife(CEngineApp *pThis);
-void 			CEngineApp__BuildDispList(CEngineApp *pThis);
+void 			CEngineApp__StageFrame(CEngineApp *pThis);
 void			CEngineApp__SetCameraToTurok(CEngineApp *pThis);
 void			CEngineApp__DoPause(CEngineApp *pThis);
 #define		ToggleEvenOdd() even_odd ^= 1
@@ -471,7 +471,7 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
 
-void CEngineApp__BuildDispList(CEngineApp *pThis)
+void CEngineApp__StageFrame(CEngineApp *pThis)
 {
 	CCamera	*pCamera = &pThis->m_Camera ;
 
@@ -778,8 +778,7 @@ int CEngineApp__GetPlayerDuckStatus(CEngineApp *pThis)
 *
 ******************************************************************************
 *
-*	Description:	Sets up the initial state of the display list with fog,
-*						zbuffer, dither etc....
+*	Description:	The state every frame starts with: the view and the fog
 *
 *	Inputs:			*pThis	-	Ptr to engine
 *	Outputs:			None
@@ -790,7 +789,7 @@ void CEngineApp__SetupDraw(CEngineApp *pThis)
 	BYTE	r, g, b;
 
 	// must be after CCamera__Update()
-	CCamera__DisplayListSetup(&pThis->m_Camera);
+	CCamera__SetupView(&pThis->m_Camera);
 
 	{
 
@@ -2589,7 +2588,7 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 		case MODE_TITLE:
 		case MODE_CREDITS:
 		case MODE_GALLERY:
-			CEngineApp__BuildDispList(pThis);
+			CEngineApp__StageFrame(pThis);
 			break;
 
 		default:
@@ -2748,8 +2747,7 @@ void CEngineApp__ResetMenus(CEngineApp *pThis)
  * tasks and controller reads. Audio is serviced by the audio thread.
  * You receive several message on the same queue, they are:
  *    OS_SC_RETRACE_MSG: this comes after every frame (port/src/os_shim.c).
- *         If you don't already have 2 graphics tasks either pending or
- *         processing, start creating another.
+ *         Makes the next frame, if one is free.
  *    OS_SC_DONE_MSG: a frame is drawn and shown (scSendCommand).
  *    CONTROLLER_MSG: sent by the controller code indicating that the
  *         controller read has completed, so now you can use that info
@@ -2760,7 +2758,7 @@ void CEngineApp__ResetMenus(CEngineApp *pThis)
  *
  **********************************************************************/
 
-#define	MAX_DISPLAY_LISTS	(2)
+#define	MAX_FREE_FRAMES	(2)		/* frames that can be made before the first of them is shown */
 
 #define CALC_FRAMERATE(nMinimumFields) max(nMinimumFields,((n_fields + n_l_fields + n_ll_fields + n_lll_fields + 2) - max(n_fields, max(n_l_fields, max(n_ll_fields, n_lll_fields))))/3)
 
@@ -2769,7 +2767,7 @@ BOOL			cntrlReadInProg, cntrlReadYet,
 GFXMsg		*pMsg;
 int			wait, joyReadCount, nWaitBlack;
 CFrameData	*pFrameData;
-int			nDisplayLists,
+int			nFreeFrames,				/* one less while a frame is made, one more when it is shown (OS_SC_DONE_MSG) */
 				nNextFields;
 float			musicvolume;
 
@@ -2796,7 +2794,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 	// Initialise attract mode stuff - just once when machine is turned on!
 	CAttractDemo__Construct() ;
 
-	nDisplayLists		= MAX_DISPLAY_LISTS;
+	nFreeFrames			= MAX_FREE_FRAMES;
 
 	n_fields				= 0;
 	n_l_fields			= 0;
@@ -3026,9 +3024,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 						pThis->m_FogColor[3] = 0 ;
 						pThis->m_cRegionSetBlend = 1;
 
-						if (nDisplayLists)
+						if (nFreeFrames)
 						{
-							nDisplayLists--;
+							nFreeFrames--;
 							CEngineApp__UpdateGAMEPAK(pThis) ;
 							CEngineApp__UpdateFade(pThis) ;
 						}
@@ -3040,9 +3038,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 						pThis->m_Pause.m_Mode = PAUSE_FADEUP ;
 						pThis->m_Pause.m_Alpha = 0.0 ;
 
-						if (nDisplayLists)
+						if (nFreeFrames)
 						{
-							nDisplayLists--;
+							nFreeFrames--;
 							CEngineApp__UpdateLEGALSCREEN(pThis) ;
 							CEngineApp__UpdateFade(pThis) ;
 						}
@@ -3071,9 +3069,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 							}
 						}
 
-						if (nDisplayLists)
+						if (nFreeFrames)
 						{
-							nDisplayLists--;
+							nFreeFrames--;
 							CEngineApp__UpdateTITLE(pThis) ;
 							CEngineApp__UpdateFade(pThis) ;
 						}
@@ -3377,9 +3375,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 					case MODE_GAME:
 					case MODE_GAMEOVER:
 					case MODE_GALLERY:
-						if (nDisplayLists)
+						if (nFreeFrames)
 						{
-							nDisplayLists--;
+							nFreeFrames--;
 							HWI_ZONE_BEGIN(sim);
 							CEngineApp__UpdateGAME(pThis) ;
 							HWI_ZONE_END(sim);
@@ -3389,9 +3387,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 
 					// --------------------------- WAITFORDISPLAY ---------------------------
-					// wait for all display lists to be freed up, then goto next level, or restart
+					// wait until every frame is shown, then goto next level, or restart
 					case MODE_WAITFORDISPLAY:
-						if ((nDisplayLists == MAX_DISPLAY_LISTS) && !pThis->m_bReset)
+						if ((nFreeFrames == MAX_FREE_FRAMES) && !pThis->m_bReset)
 						{
 							pThis->m_Mode = pThis->m_NextMode;
 							pThis->m_ModeTime = 0 ;
@@ -3401,9 +3399,9 @@ void CEngineApp__Main(CEngineApp *pThis)
 					// --------------------------- CREDITS ---------------------------
 					case MODE_CREDITS:
 
-						if (nDisplayLists)
+						if (nFreeFrames)
 						{
-							nDisplayLists--;
+							nFreeFrames--;
 							CEngineApp__UpdateCREDITS(pThis) ;
 							CEngineApp__UpdateFade(pThis) ;
 						}
@@ -3493,7 +3491,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 						break;
 
 					case MODE_WAITFORDISPLAY:
-						nDisplayLists++;
+						nFreeFrames++;
 						break;
 
 					case MODE_CREDITS:

@@ -62,7 +62,7 @@ static int    s_opaque;   /* 1 = opaque render mode: force fragment alpha 1 (N64
 static float  s_fog_rgba[4];
 static int16_t s_fog_mul, s_fog_off;
 
-/* Game-fed backend clip rect (set in CCamera__DisplayListSetup, applied at the native world
+/* Game-fed backend clip rect (set in CCamera__SetupView, applied at the native world
  * draw). A zero width or height means unset. */
 static int s_vp[4];
 static int s_sc[4];
