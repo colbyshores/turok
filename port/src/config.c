@@ -80,8 +80,6 @@ int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives vo
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */
 int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at boot (also run whenever
                                       * `debug 1`); implies `debug 1` so the results reach boot.log. */
-int   g_cfg_nocensus     = 0;        /* No-op. Nothing reads it; the variable and the `nocensus` key stay
-                                      * because the hardware-harness overlay assigns the variable. */
 #ifdef TUROK_CMDDUMP
 int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU command list of render frame
                                      * `capture_frame` to sdmc:/3ds/turok/cmdlist_<n>.log. Exists only in a
@@ -531,7 +529,6 @@ static const CfgKey s_keys[] = {
     { "actor_skin",        CK_BOOL, CC_DEV, 0, &g_cfg_actor_skin },
     { "diagperf",          CK_BOOL, CC_DEV, 0, &g_cfg_diagperf },
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
-    { "nocensus",          CK_BOOL, CC_DEV, 0, &g_cfg_nocensus },
     { "selftest",          CK_BOOL, CC_DEV, 0, &g_cfg_selftest },
 #ifdef TUROK_CMDDUMP
     { "gpuprobe",          CK_BOOL, CC_DEV, 0, &g_cfg_gpuprobe },
@@ -552,15 +549,6 @@ static const CfgKey s_keys[] = {
 };
 #define N_KEYS ((int)(sizeof s_keys / sizeof s_keys[0]))
 
-/* Keys whose levers are gone. An old card that still carries one is ignored, with one log line per key. */
-static const char *const s_retired[] = {
-    "mpflip", "nativepoint", "bake", "fogclamp", "bake_textures", "bake_mesh", "bake_swz",
-    "linlock", "natcull", "nativemip", "nativefog", "nativefogpre", "nativefogscale", "nativefogwinv",
-    "nativeuvbias", "nativestagepass", "nativeshade", "nativeshadeprev", "nativeaprimshade", "nativefogref",
-    "native", "drawdistmax", "natfog", "nodecull", "map_bottom",
-    "bottom_backlight",
-};
-#define N_RETIRED ((int)(sizeof s_retired / sizeof s_retired[0]))
 /* Renamed keys: the old name is still read (as the new one) and never written; the next save writes the new name. */
 static const char *const s_renamed[][2] = {
     { "fx_grass", "fx_ground" },     /* the shell grass ships as the "ground detail" row (2026-12-19) */
@@ -643,7 +631,7 @@ static int s_cfg_has_hdtex;   /* the player file has an `hdtex` row, so 2.2.0 or
  * with one log line telling the player to move it. Unknown keys are ignored. */
 static void cfg_parse_file(const char *path, int is_dev)
 {
-    static unsigned char warned[N_KEYS], warned_retired[N_RETIRED];
+    static unsigned char warned[N_KEYS];
     FILE *f = fopen(path, "r");
     char  line[160], key[64], sval[64];
     double val;
@@ -663,16 +651,6 @@ static void cfg_parse_file(const char *path, int is_dev)
         if (!strncmp(key, "bind_", 5)) { turokConfigParseBind(key, sval); continue; }
 #endif
         if (!strncmp(key, "pad_", 4))  { turokConfigParsePad(key, sval); continue; }
-        for (i = 0; i < N_RETIRED; i++) {
-            if (!strcmp(key, s_retired[i])) {
-                if (!warned_retired[i])
-                    fprintf(stderr, "[config] retired key '%s' ignored\n", key);
-                warned_retired[i] = 1;
-                break;
-            }
-        }
-        if (i < N_RETIRED)
-            continue;
         for (i = 0; i < N_RENAMED; i++)
             if (!strcmp(key, s_renamed[i][0])) { snprintf(key, sizeof key, "%s", s_renamed[i][1]); break; }
         for (i = 0; i < N_KEYS && strcmp(key, s_keys[i].name); i++)
