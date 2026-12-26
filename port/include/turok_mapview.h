@@ -3,7 +3,8 @@
  * The automap on a second screen (map.c CEngineApp__DrawMapBottom) is a north-up map the player pans by
  * dragging, zooms with two buttons, re-centres with a third (follow: the view tracks the player every frame),
  * switches between two styles with a fourth (outlines on black / the same over the floors) and closes with a
- * fifth. While it is closed a tap anywhere on the dark panel opens it. This file owns that state and its arithmetic: the button layout and hit test, the touch state machine
+ * fifth. While it is closed a tap anywhere on the dark panel opens it; with touch aiming on, one on a button does, and the
+ * rest of the panel aims. This file owns that state and its arithmetic: the button layout and hit test, the touch state machine
  * (tap, drag, double tap), the zoom steps, the fade, the matrices that place the world on the panel, and a
  * sine/cosine for the markers. It calls nothing in the engine or a backend, so tools/test_mapview.sh compiles
  * it on the host and drives it directly.
@@ -34,6 +35,7 @@ extern "C" {
 #define MAPV_ZOOM_DEFAULT 3     /* 12 world units per pixel: about the classic overlay's scale */
 #define MAPV_FADE_STEPS   8     /* render frames from black to full (and back) */
 #define MAPV_DRAG_SLOP    4     /* a touch that moves less than this (px, each axis) is a tap */
+#define MAPV_TAP_SLOP     8     /* touch aiming: a touch on the map button that moves this far is a stroke, not a tap */
 #define MAPV_DTAP_MS    400     /* the second tap of a double tap lands within this ... */
 #define MAPV_DTAP_SLOP   24     /* ... and this many px of the first */
 
@@ -97,6 +99,11 @@ void     mapv_sincos(float a, float *s, float *c);
 void     turokMapTouchFeed(int down, int x, int y, uint32_t ms);
 void     turokMapTouchGet(MapvTouch *t);
 int      turokMapTapOpens(int closed);           /* once a frame in play: 1 = a tap that began and ended on the closed map */
+/* Touch aiming (turok.cfg touch_aim; input_3ds.c feeds it once a poll): `playing` = the game takes aim now, `map_up` = the
+ * map is shown. (dx, dy) = the stylus' motion since the last sample, in panel pixels, y down. Returns 1 when the touch is
+ * the map's (turokMapTouchFeed); its tap on the button comes out of turokMapTapOpens. */
+int      turokAimTouch(int down, int x, int y, int map_up, int playing, int *dx, int *dy);
+int      turokAimButtonHeld(void);               /* the button is under the stylus (drawn lit) */
 void     turokMapTouchScript(int frame);         /* PC host: TUROK_MAP_TOUCH; the 3DS: nothing */
 void     turokMapLog(const char *line);          /* one debug line: boot.log on the 3DS, stderr on the PC */
 

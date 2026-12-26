@@ -144,6 +144,9 @@ int   g_cfg_swap_sticks  = 0;        /* New 3DS: 0 = the C-stick nub is the anal
                                       * ignores it. */
 int   g_cfg_recenter_look = 1;       /* 3DS vertical look: 1 = releasing the look stick eases the view back to
                                       * the horizon; 0 = the pitch holds. */
+int   g_cfg_touch_aim    = 0;        /* 3DS: 1 = strokes on the bottom screen turn and tilt the view, a button there opens the
+                                      * map, and the Circle Pad moves (input_3ds.c) */
+int   g_cfg_touch_sensitivity = 5;   /* 3DS: 1 .. 10 */
 int   g_cfg_invert_look  = 1;        /* 3DS vertical look: 1 = inverted (push up = look down); 0 = normal. */
 
 /* PC live-window requests. The options menu (options.c) sets them when the player changes the resolution or
@@ -514,6 +517,8 @@ static const CfgKey s_keys[] = {
     { "swap_sticks",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_swap_sticks },
     { "recenter_look",     CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_recenter_look },
     { "invert_look",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_invert_look },
+    { "touch_aim",         CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_touch_aim },
+    { "touch_sensitivity", CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_touch_sensitivity, 1, 10 },
     { "music",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_music },
     { "audio_voices",      CK_BOOL, CC_PLAYER, CP_PC,  &g_cfg_audio_voices },   /* 3DS: not saved; read from turok.dev.cfg only (below) */
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },

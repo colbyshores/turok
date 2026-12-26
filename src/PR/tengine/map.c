@@ -1626,9 +1626,24 @@ static void MapBtmMaterial(TGfxMaterial *mat, TGfxDrawState *ds, int render, uin
 	ds->dt = (ds->dsp != 0) ? 1 : 0;
 }
 
-static __attribute__((noinline)) void MapBtmStage(CEngineApp *pApp)
+/* The batch of panel-space triangles, blended. */
+static void MapBtmUiStage(void)
 {
 	static const float ident[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
+	TGfxMaterial	mat;
+	TGfxDrawState	ds;
+	float			proj[16];
+
+	mapv_panel_proj(proj);
+	turok_native_walk_matrix(G_MTX_PROJECTION | G_MTX_LOAD | G_MTX_NOPUSH, proj);
+	turok_native_walk_matrix(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, ident);
+	MapBtmMaterial(&mat, &ds, TGFX_RM_XLU_SURF_NODEPTH, (uint32_t) (G_RM_XLU_SURF | G_RM_XLU_SURF2));
+	if (s_mbUiN >= 3)
+		tgfx_native_stage_dyn_state(s_mbUi, s_mbUiN, &mat, TGFX_PRIM_TRIS, &ds);
+}
+
+static __attribute__((noinline)) void MapBtmStage(CEngineApp *pApp)
+{
 	TGfxMaterial	mat;
 	TGfxDrawState	ds;
 	float			proj[16], world[16];
@@ -1653,12 +1668,8 @@ static __attribute__((noinline)) void MapBtmStage(CEngineApp *pApp)
 	if (s_mbMesh[MB_DELTA][MB_LINE] != TGFX_NULL)
 		tgfx_native_stage_state(s_mbMesh[MB_DELTA][MB_LINE], &mat, &ds);
 
-	/* markers, buttons and fade in panel pixels, blended */
-	turok_native_walk_matrix(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, ident);
 	MapBtmPanel(pApp);
-	MapBtmMaterial(&mat, &ds, TGFX_RM_XLU_SURF_NODEPTH, (uint32_t) (G_RM_XLU_SURF | G_RM_XLU_SURF2));
-	if (s_mbUiN >= 3)
-		tgfx_native_stage_dyn_state(s_mbUi, s_mbUiN, &mat, TGFX_PRIM_TRIS, &ds);
+	MapBtmUiStage();
 	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_MAP);
 }
 
@@ -1788,21 +1799,64 @@ static int CEngineApp__DrawMapBottom(CEngineApp *pThis, BOOL classicOn)
 	return (redraw || (r & MAPV_R_REDRAW)) ? MB_NEW : MB_SAME;
 }
 
-/* The bottom screen of a frame (CEngineApp__CreateGraphicsTask): the map while it is open and, with the option on,
- * the HUD along the top, over the map. One picture: it is drawn again when either changed, else the panel keeps it. */
+/* The map is on the bottom screen, or fading: its touches are its own (input_3ds.c). */
+int turokMapBelowUp(void)
+{
+	return s_mv.open;
+}
+
+/* Touch aiming (turok_mapview.h) with the map closed: its button in the corner where the open map has its x, a folded map,
+ * and a faint cross in the middle of the pad. */
+static __attribute__((noinline)) void MapBtmAimStage(BOOL held)
+{
+	static const uint8_t kBtn[4] = { 44, 48, 56, 255 }, kHeld[4] = { 120, 120, 128, 255 }, kPad[4] = { 40, 44, 52, 255 },
+						 kFold[2][4] = { { 226, 226, 214, 255 }, { 150, 152, 142, 255 } }, kPlayer[4] = { 230, 230, 0, 255 };
+	const MapvRect	*r = &g_mapv_btn[MAPV_BTN_CLOSE];
+	const int		cx = (r->x0 + r->x1) >> 1, cy = (r->y0 + r->y1) >> 1;
+	int				i;
+
+	s_mbUiN = 0;
+	MapBtmRect(MAPV_CX - 10, MAPV_CY - 1, MAPV_CX + 10, MAPV_CY + 1, kPad);
+	MapBtmRect(MAPV_CX - 1, MAPV_CY - 10, MAPV_CX + 1, MAPV_CY + 10, kPad);
+	MapBtmRect(r->x0 + 4, r->y0 + 3, r->x1 - 4, r->y1 - 3, held ? kHeld : kBtn);
+	for (i = 0; i < 3; i++)
+	{
+		const float x0 = (float) (cx - 15 + 10 * i), x1 = x0 + 10.0f;
+		const float y0 = (float) (cy - 9 - 4 * (i & 1)), y1 = (float) (cy - 13 + 4 * (i & 1));
+		MapBtmTri(x0, y0, x1, y1, x0, y0 + 22.0f, kFold[i & 1]);
+		MapBtmTri(x0, y0 + 22.0f, x1, y1, x1, y1 + 22.0f, kFold[i & 1]);
+	}
+	MapBtmArrow((float) cx, (float) cy + 1.0f, 0.0f, 1.0f, 7.0f, 4.0f, kPlayer);
+	tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_AIM);
+	MapBtmUiStage();
+	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_AIM);
+}
+
+/* The bottom screen of a frame (CEngineApp__CreateGraphicsTask): the map while it is open or, with touch aiming on, the pad
+ * and, with the option on, the HUD along the top, over it. One picture: it is drawn again when a part changed, else the
+ * panel keeps it. */
 void CEngineApp__DrawBottomScreen(CEngineApp *pThis, BOOL classicOn)
 {
+	extern int	g_cfg_touch_aim;
+	static BOOL	s_aimHeld;
 	const int	map = CEngineApp__DrawMapBottom(pThis, classicOn);
-	const BOOL	hud = COnScreen__HudBelow() && (pThis->m_Mode == MODE_GAME) && cache_is_valid;
+	const BOOL	game = (pThis->m_Mode == MODE_GAME) && cache_is_valid;
+	const BOOL	aim = g_cfg_touch_aim && (map == MB_NONE) && game && !CAttractDemo__Active();
+	const BOOL	aimHeld = aim && turokAimButtonHeld(), aimNew = aimHeld != s_aimHeld;
+	const BOOL	hud = COnScreen__HudBelow() && game;
 	const BOOL	hudNew = hud && COnScreen__BelowChanged(&pThis->m_OnScreen);
-	const unsigned	users = (map != MB_NONE ? TGFX_BOTTOM_MAP : 0) | (hud ? TGFX_BOTTOM_HUD : 0);
+	const unsigned	users = (map != MB_NONE ? TGFX_BOTTOM_MAP : 0) | (aim ? TGFX_BOTTOM_AIM : 0) | (hud ? TGFX_BOTTOM_HUD : 0);
+
+	s_aimHeld = aimHeld;
 
 	if (!users || tgfx_bottom_taken(users))
 		return;
-	if (map != MB_NEW && !hudNew && tgfx_bottom_keep(users))
+	if (map != MB_NEW && !hudNew && !aimNew && tgfx_bottom_keep(users))
 		return;
 	if (map != MB_NONE)
 		MapBtmStage(pThis);
+	if (aim)
+		MapBtmAimStage(aimHeld);
 	if (hud)
 	{
 		tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_HUD);
