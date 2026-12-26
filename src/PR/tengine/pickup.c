@@ -73,58 +73,6 @@ static char	text_4rockets[] = {"4 rockets"} ;
 static char	text_fusioncharge[] = {"fusion charge"} ;
 #endif
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_keystofind[] = {"0 schl/ssel zu finden"};		//u.
-static char	text_keytofind[] = {"0 schl/ssel zu finden"};		//u.
-static char	text_onthislevel[] = {"in diesem level"} ;
-static char	text_allkeyson[] = {"alle schl/ssel in"} ;			//u.
-static char	text_thislevelfound[] = {"diesem level gefunden"} ;
-
-
-static char	text_2health[] = {"2 gesundheit"} ;
-static char	text_10health[] = {"10 gesundheit"} ;
-static char	text_25health[] = {"25 gesundheit"} ;
-static char	text_fullhealth[] = {"volle gesundheit"} ;
-static char	text_ultrahealth[] = {"super gesundheit"} ;
-static char	text_mortalwound[] = {"t>dliche wunde"} ;		//o.
-static char	text_backpack[] = {"rucksack"} ;
-static char	text_spiritual_invincibility[] = {"spirituelle unverwundbarkeit"} ;
-static char	text_chronosceptor[] = {"chronosceptor"} ;
-static char	text_chronosceptor_piece[] = {"chronosceptor teil"} ;
-
-static char	text_tekarmor[] = {"tek r/stung"} ;		//u.
-static char	text_tekbow[] = {"tek bogen"} ;
-static char	text_pistol[] = {"pistole"} ;
-static char	text_assaultrifle[] = {"flinte"} ;
-static char	text_shotgun[] = {"gewehr"} ;
-static char	text_autoshotgun[] = {"maschinenpistole"} ;
-static char	text_minigun[] = {"minigewehr"} ;
-static char	text_grenadelauncher[] = {"granatenwerfer"} ;
-static char	text_pulserifle[] = {"impulsgewehr"} ;
-static char	text_alienweapon[] = {"alienwaffe"} ;
-static char	text_rocketlauncher[] = {"quad raketenwerfer"} ;
-static char	text_shockwaveweapon[] = {"druckwellenwaffe"} ;
-static char	text_fusioncannon[] = {"fusionskanone"} ;
-
-static char	text_30arrows[] = {"30 pfeile"} ;
-static char	text_5tekarrows[] = {"5 tek pfeile"} ;
-static char	text_15tekarrows[] = {"15 tek pfeile"} ;
-static char	text_clip[] = {"magazin"} ;
-static char	text_boxofbullets[] = {"schachtel kugeln"} ;
-static char	text_shotgunshells[] = {"gewehrpatronen"} ;
-static char	text_boxofshotgunshells[] = {"schachtel gewehrpatronen"} ;
-static char	text_explosiveshells[] = {"explosionspatronen"} ;
-static char	text_boxofexplosiveshells[] = {"schachtel explosionspatronen"} ;
-static char	text_minigunammo[] = {"miniflinten munition"} ;
-static char	text_1grenade[] = {"1 granate"} ;
-static char	text_boxofgrenades[] = {"schachtel granaten"} ;
-static char	text_energycell[] = {"energiezelle"} ;
-static char	text_largeenergycell[] = {"gross energiezelle"} ;
-static char	text_4rockets[] = {"4 rakaten"} ;
-static char	text_fusioncharge[] = {"fusionssprengsatz"} ;
-#endif
-
 
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------

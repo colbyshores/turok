@@ -51,16 +51,6 @@ static char	text_hub2[] = {"use the keys"} ;
 static char	text_hub3[] = {"to open level portals"} ;
 #endif
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_locatekey1[] = {"finde die schl/ssel"} ;		//u.
-static char	text_locatekey2[] = {"die in jedem level versteckt sind"} ;
-
-static char	text_hub1[] = {"finde das ruinenzentrum"} ;
-static char	text_hub2[] = {"und benutze die schl/ssel,"} ;		//u.
-static char	text_hub3[] = {"um die leveltore zu >ffnen"} ;		//o.
-#endif
-
 
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------

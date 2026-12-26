@@ -6,6 +6,7 @@
 #include "gfx16bit.h"
 #include "tmove.h"
 #include "bossflgs.h"
+#include "turok_german.h"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -107,75 +108,6 @@ static char	text_exit[] = {"exit"};
 static char	text_ok[] = {"ok"};
 #endif
 
-
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_invincibility_on[] = {"unverwundbarkeit ein"};
-static char	text_invincibility_off[] = {"unverwundbarkeit aus"};
-
-static char	text_spiritmode_on[] = {"geistmodus ein"};
-static char	text_spiritmode_off[] = {"geistmodus aus"};
-
-static char	text_allweapons_on[] = {"alle waffen ein"};
-static char	text_allweapons_off[] = {"alle waffen aus"};
-
-static char	text_unlimitedammo_on[] = {"unbegrenzte munition ein"};
-static char	text_unlimitedammo_off[] = {"unbegrenzte munition aus"};
-
-static char	text_bigheads_on[] = {"modus grosse k>pfe ein"};		//o.
-static char	text_bigheads_off[] = {"modus grosse k>pfe aus"};		//o.
-
-static char	text_allmap_on[] = {"ganze karte ein"};
-static char	text_allmap_off[] = {"ganze karte aus"};
-
-static char	text_tinyenemymode_on[] = {"modus kleine gegner ein"};
-static char	text_tinyenemymode_off[] = {"modus kleine gegner aus"};
-
-static char	text_penandinkmode_on[] = {"modus feder und tinte ein"};
-static char	text_penandinkmode_off[] = {"modus feder und tinte aus"};
-
-static char	text_purdycolors_on[] = {"h/bsche farben ein"};		//u.
-static char	text_purdycolors_off[] = {"h/bsche farben aus"};		//u.
-
-static char	text_infinitelives_on[] = {"unendliche leben ein"};
-static char	text_infinitelives_off[] = {"unendliche leben aus"};
-
-static char	text_flymode_on[] = {"flugmodus ein"};
-static char	text_flymode_off[] = {"flugmodus aus"};
-
-static char	text_quackmode_on[] = {"quark modus ein"};
-static char	text_quackmode_off[] = {"quark modus aus"};
-
-static char	text_discomode_on[] = {"disco modus ein"};
-static char	text_discomode_off[] = {"disco modus aus"};
-
-static char	text_warp_level_1[] = {"warp level 1"};
-static char	text_warp_level_2[] = {"warp level 2"};
-static char	text_warp_level_3[] = {"warp level 3"};
-static char	text_warp_level_4[] = {"warp level 4"};
-static char	text_warp_level_5[] = {"warp level 5"};
-static char	text_warp_level_6[] = {"warp level 6"};
-static char	text_warp_level_7[] = {"warp level 7"};
-static char	text_warp_level_8[] = {"warp level 8"};
-static char	text_warp_longhunter[] = {"warp longhunter"};
-static char	text_warp_mantis[] = {"warp anbeterin"};
-static char	text_warp_trex[] = {"warp trex"};
-static char	text_warp_campaigner[] = {"warp campaigner"};
-static char	text_gallery[] = {"galerie"};
-static char	text_show_credits[] = {"mitarbeiter"};
-static char	text_all_keys[] = {"alle shl/ssel"};		//u.
-
-static char	text_instructions[] = {"anleitung"} ;
-static char	text_ginst1[] = {"analog stick"};
-static char	text_ginst1b[] = {"dreht sichtfeld"};
-static char	text_ginst2[] = {"links zeigt vorigen gegner"};
-static char	text_ginst3[] = {"rechts zeigt n<chsten gegner"};		//a.
-static char	text_ginst4[] = {"oben vergr>ssert"};					//o.
-static char	text_ginst5[] = {"unten verkleinert"};
-
-static char	text_exit[] = {"beenden"};
-static char	text_ok[] = {"ok"};
-#endif
 
 
 #ifdef KANJI
@@ -936,11 +868,7 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	// draw instrcutions
-#ifndef GERMAN
-	COnScreen__SetFontScale(1.0, 1.0) ;
-#else
-	COnScreen__SetFontScale(0.6, 1.0) ;
-#endif
+	COnScreen__SetFontScale(turokGerman() ? 0.6f : 1.0f, 1.0f) ;
 	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 	y = GINST_INSTY + 16 ;
 	COnScreen__DrawText(ppDLP, text_ginst1, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;

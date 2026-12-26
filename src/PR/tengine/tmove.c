@@ -48,29 +48,6 @@ static char	text_finallevel[] = {"the final confrontation"};
 static char text_extralife[] = {"extra life"} ;
 #endif
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_checkpoint[] = {"checkpoint"} ;
-static char	text_doyouwishto[] = {"m>chtest du das"} ;		//o.
-static char	text_saveyourgame[] = {"spiel sichern"} ;
-									 
-static char	text_access2[] = {"zugang zu level 2"} ;
-static char	text_jungle[] = {"der dschungel"} ;
-static char	text_access3[] = {"zugang zu level 3"} ;
-static char	text_city[] = {"die alte stadt"};
-static char	text_access4[] = {"zugang zu level 4"} ;
-static char	text_ruins[] = {"die ruinen"};
-static char	text_access5[] = {"zugang zu level 5"} ;
-static char	text_catacombs[] = {"die katakomben"};
-static char	text_access6[] = {"zugang zu level 6"} ;
-static char	text_treetop[] = {"das dorf in den baumwipfeln"};
-static char	text_access7[] = {"zugang zu level 7"} ;
-static char	text_lostland[] = {"das verlorene land"};
-static char	text_access8[] = {"zugang zu level 8"} ;
-static char	text_finallevel[] = {"die letzte konfrontation"};
-static char text_extralife[] = {"1 leben"} ;
-#endif
-
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------
 static char	text_checkpoint[] = {0x07, 0x25, 0x17, 0x38, 0x01, 0x27, 0x13, -1};

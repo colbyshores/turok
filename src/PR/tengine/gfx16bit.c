@@ -60,12 +60,9 @@
 #include "overlay/font/trade.h"
 #include "overlay/font/ramp.h"
 
-#ifdef GERMAN
 #include "overlay/font/a-g.h"
 #include "overlay/font/o-g.h"
 #include "overlay/font/u-g.h"
-#endif
-
 
 #include "overlay/font/font.h"
 
