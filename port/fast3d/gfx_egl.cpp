@@ -61,7 +61,7 @@ static void egl_make_fbo(void) {
     }
     glViewport(0, 0, s_w, s_h);
     s_buf = (uint8_t *)calloc((size_t)s_w * s_h, 4);
-    fprintf(stderr, "gfx_egl: %dx%d FBO ready (hardware GL)\n", s_w, s_h);
+    fprintf(stderr, "gfx_egl: %dx%d FBO ready (%s)\n", s_w, s_h, (const char *)glGetString(GL_RENDERER));
 }
 
 /* ------------------------------------------------------------------ WM impl */
@@ -75,9 +75,10 @@ static void egl_init(uint32_t width, uint32_t height) {
 
     /* Preferred path: GBM on an explicit DRM render node. This forces the real hardware
      * driver (radeonsi here) with NO display server, so it sidesteps both the surfaceless
-     * eglInitialize hang AND any X-server contention. Surfaceless/default is the fallback. */
-    const char *force_sl = getenv("TUROK_EGL_SURFACELESS");
-    if (!(force_sl && *force_sl == '1') && getPlatformDisplay) {
+     * eglInitialize hang AND any X-server contention. Surfaceless/default is the fallback, and the way to
+     * Mesa's software renderer: with LIBGL_ALWAYS_SOFTWARE=1 the graphics card is not opened. */
+    const char *software = getenv("LIBGL_ALWAYS_SOFTWARE");
+    if (!(software && *software == '1') && getPlatformDisplay) {
         const char *node = getenv("TUROK_DRI_NODE");
         const char *cands[3]; int nc = 0;
         if (node && *node) cands[nc++] = node;
@@ -112,7 +113,7 @@ static void egl_init(uint32_t width, uint32_t height) {
     }
 
     const EGLint cfg_attr[] = {
-        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+        EGL_SURFACE_TYPE, 0,                 /* it draws into its own framebuffer object */
         EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
         EGL_DEPTH_SIZE, 24,

@@ -642,7 +642,7 @@ The 3DS build also runs headless in the Mandarine emulator with `tools/ralph_emu
 | `make: tools/3ds-cia/makerom: No such file` | `python3 tools/setup.py --get-cia-tools`. |
 | The game crashed on PC | `turok_crash.log` (beside where you started it) has the backtrace; `tools/build_port.sh debug` gives a richer one. |
 | Running the Mandarine emulator | Run it on a private X display (Xvfb), not your desktop session; `tools/ralph_emu_check.sh` does this for you. |
-| No GPU (WSL, CI) for headless runs | `GFX=egl` falls back to Mesa's surfaceless software renderer (`TUROK_EGL_SURFACELESS=1` forces it). |
+| No GPU (WSL, CI) for headless runs | `GFX=egl` falls back to Mesa's surfaceless software renderer (`LIBGL_ALWAYS_SOFTWARE=1` forces it). |
 
 ### Other systems
 
