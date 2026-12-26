@@ -473,7 +473,7 @@ void tgfx_native_replay_all(void)
          * its own stage time, and replay applies them (see the DL=0 block in
          * tgfx_native_replay). Publishing here would recompute coefficients
          * from the final modelview stack for every draw. */
-        tgfx_native_replay(i, NULL);
+        tgfx_native_replay(i);
     }
     s_replay_watermark = n;
     /* This batch ended exactly where the last culled section's record would have sat, so that
@@ -498,18 +498,12 @@ static void turok_native_apply_state(const TGfxNativeDraw *rd)
     tgfx_native_set_aspect(rd->st_ao, rd->st_asc, rd->st_arat, rd->st_afb);
 }
 
-void tgfx_native_replay(uint32_t idx, const float *mp_unused)
+/* Draw one staged record, 1-based. Its matrix and state are the ones captured when it was staged. */
+void tgfx_native_replay(uint32_t idx)
 {
-    /* THE STATE THIS DRAW IS DRAWN WITH IS THE ONE CAPTURED AT STAGE TIME (the record's note),
-     * not the interpreter's live values: the native modelview stack is a BUILD-time structure and
-     * by replay time its top is not this draw's modelview. The `mp` argument is kept only so the
-     * call site (and the =1 reference arm) is unchanged. */
-    const float *mp = mp_unused;
-    if (idx >= 1 && idx <= s_native_count) {
-        /* DL=0: the record's mp was captured at STAGE time from the build-fed stack. */
-        mp = s_native_draws[idx - 1].mp;
-    }
+    const float *mp;
     if (idx == 0 || idx > s_native_count) return;
+    mp = s_native_draws[idx - 1].mp;
 #if defined(PLATFORM_3DS)
     g_tgfx_near_tested = 0;   /* per record: the returns below must not leak it into the next one */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_DRAW && s_native_draws[idx - 1].mesh != TGFX_NULL) {
@@ -536,9 +530,7 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
      * a per-draw recomputation here would NOT agree with it). The publish no longer writes the
      * backend itself (perf item 2A): this is the ONE place a staged draw's lights reach the backend,
      * and the culled record that ends a batch deliberately sends none. */
-    /* DL=0: no walk publishes at the marker, so the draw is drawn with the state captured
-     * into its record at stage time (game sites fed the native copies in stream order). */
-    if (idx >= 1 && idx <= s_native_count) {
+    {
         const TGfxNativeDraw *rd = &s_native_draws[idx - 1];
         turok_native_apply_state(rd);
         /* The last record of a batch, culled: its state outlives the batch; it has no lights. */
