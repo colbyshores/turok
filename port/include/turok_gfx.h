@@ -542,7 +542,6 @@ void tgfx_owner_release_span(const void *lo, const void *hi);  /* every owner in
 void tgfx_owner_stats(int *live, int *cap);   /* ledger records in use / allocated */
 int  tgfx_owner_adopt(int kind, uint32_t handle);  /* 1 = first time this owner holds it */
 int  tgfx_owner_adopt_as(const void *owner, int kind, uint32_t handle);  /* adopt under an explicit owner, restoring the current one */
-void tgfx_resource_stats(int *mesh_live, int *tex_live);  /* live handles (leak probe) */
 
 /* ---------- Fast3D ⇄ native shared-GPU-state invalidation (PD-revision 1) ----------
  * The native backend keeps a shadow of the GPU state it last programmed (material key +
@@ -587,7 +586,6 @@ void     tgfx_mat_invalidate_alpha(void);   /* alpha test only: a direct C3D_Alp
  * frame is submitted/replayed (both stereo eyes on 3DS) — PD failure-catalogue #7 / §41.2.
  * Do NOT move that rewind to start-of-frame: once the C3D stereo replay reads the list
  * twice during end_frame, resetting before the replay completes frees slots still in use. */
-#define TGFX_NATIVE_TAG_MASK 0x74520000u    /* high 16 bits of the G_NOOP word1; low 16 = index+1 */
 
 /* ★ GBI-free 3DS-3b/3c — the 3DS native-draw QUEUE flag word (shared constant: the recorder lives in
  * port/fast3d/gfx_citro3d.cpp and the backend half in port/src/tgfx_c3d.c).
@@ -753,26 +751,12 @@ void     tgfx_native_set_lookat(int enabled, const float coeffs[2][3]);
  * `fb_active` mirrors `fbActive`, which SKIPS the adjustment entirely (a render-to-texture pass). */
 void     tgfx_native_set_aspect(float ofs, float scale, float ratio, int fb_active);
 
-/* ---------- PD-revision 3: native near-clip ----------
- * PICA200 has no `GL_DEPTH_CLAMP`, and it clips x/y BEFORE the eye plane, so a triangle with
- * a vertex behind the camera dies whole (a hole) instead of being cut — the interpreter avoids
- * this with its own Sutherland-Hodgman near-clip (§29 in gfx_pc.cpp, ../perfect_dark
- * docs/gbi_removal/44_kill_the_gbi_log.md §44.97 measures the same loss on PD's native path).
- * Our native path submits a whole SECTION mesh with no CPU transform, so it needs the same cut.
- *
- * The clip plane is the interpreter's own: `d = z + w*(1+TGFX_NEAR_GB) >= 0` (Turok's F3DEX 1.x
- * clip space is N64/guPerspective, lib/ultralib/src/gu/perspective.c: m[2][3] = -1 => w = -z_view,
- * i.e. z = -w at near and z = +w at far in the GL/PICA clip volume; this predicate is the
- * eye-plane guard-band the 3DS §29 code has shipped on), so a clipped native draw is cut where
- * Fast3D cuts it. `tgfx_clip_near_tri` is pure and backend-agnostic (kept in tgfx_common.c so both backends
- * and the self-test share one implementation). */
-#define TGFX_NEAR_GB 1e-4f     /* same guard band as gfx_pc.cpp §29 */
-typedef struct { float x, y, z, w; } TGfxClipPos;
-/* Returns the number of output vertices (3 or 4) and fills out[]; 0 = entirely behind (drop).
- * Does NOT interpolate u/v — callers that need attributes lerp with the same t (see PD
- * pdgfx_c3d.cpp's near-clip pool: position-only clipping is enough for a CPU clip of a retained
- * mesh because the PICA re-fetches attributes interpolated from the ORIGINAL vertices). */
-int  tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4]);
+/* ---------- the near clip ----------
+ * Neither GL nor the PICA can take a triangle with a vertex behind the eye as it is, so a mesh is tested against the near
+ * plane before it is drawn. Turok's clip space is guPerspective's: w = -z_view, z = -w at the near plane and +w at the far
+ * one, so the plane is `z + w >= 0`, here with a small guard band: d = z + w * (1 + TGFX_NEAR_GB) >= 0.
+ * Never clamp z instead of cutting: for w < 0 the clamped value is huge and positive, and the depth is wrong. */
+#define TGFX_NEAR_GB 1e-4f
 /* Fan a clipped polygon into a TRIANGLE LIST: writes 0-based indices into the polygon and
  * returns how many (3 for a triangle, 6 for a quad) — ALWAYS a multiple of 3, so the caller can
  * append the listed vertices to a flat vertex list and submit it as GL_TRIANGLES / C3D_TRI.

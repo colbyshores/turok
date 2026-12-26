@@ -233,7 +233,6 @@ static void turok_native_mtx_get_mp(float out[16])
  * the second light.
  */
 #define TUROK_N64_LIGHT_SZ   12
-#define TUROK_N64_AMBIENT_SZ  8
 #define TUROK_NATIVE_MAX_LIGHTS 8
 
 static int    s_nat_num_lights = 2;      /* the interpreter's `current_num_lights` (ambient included) */

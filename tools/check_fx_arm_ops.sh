@@ -115,7 +115,7 @@ PER_TEXTURE = {
 READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_fmt_bits", "hd_slot_take"]
 # Load-time code judged on doubles only (R4 applies everywhere): fx_sunlight's per-level re-bake (seam 5).
 COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_actor", "turok_sunlight_section",
-              "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
+              "turok_sunlight_is_sunlit", "turok_sl_build", "turok_sl_stock"]
 COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_all", "fxh_patch_table",
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
         "turok_fx_inv_init", "fxl_textures", "fxs_texture",

@@ -111,15 +111,6 @@ void tgfx_mesh_release(TGfxMesh m) {
     s_meshes[i].used = 0; s_meshes[i].hash = 0; s_meshes[i].refs = 0;
 }
 
-/* PD-revision 4 leak probe (TUROK_NATIVE_RESLOG=1): live handle counts. */
-void tgfx_resource_stats(int *mesh_live, int *tex_live) {
-    int m = 0, t = 0, i;
-    for (i = 0; i < s_nmesh; i++) if (s_meshes[i].used) m++;
-    for (i = 0; i < s_ntex; i++)  if (s_textures[i].used) t++;
-    if (mesh_live) *mesh_live = m;
-    if (tex_live)  *tex_live = t;
-}
-
 /* PD-revision 3: classify a mesh against the eye plane (see turok_gfx.h). Lives here because the
  * bounds are per-mesh backend state; the clipper itself is shared (tgfx_common.c). */
 int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {

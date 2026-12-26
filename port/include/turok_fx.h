@@ -304,7 +304,6 @@ void turok_sunlight_actor(uint8_t amb[3], uint8_t ambc[3], uint8_t dcol[3], uint
  * The copy is valid until the next call. `dir` = the game's own bake direction for this block. */
 const void *turok_sunlight_section(const void *vtx, int nv, const int dir[3]);
 int  turok_sunlight_level_sunlit(void);   /* the sun shines on this level (whatever the setting) */
-int  turok_sunlight_active(void);   /* the latched state: 1 = this level's world and actors are re-baked */
 /* ---- seam 6: the scene copy and the heat warp ---- */
 /* The game's particle draw asks this for every billboard while fx_heat is on: TGFX_MF_HEATSRC when the
  * effect (its flags and texture set) or the particle's type is a heat source, else 0. The table (census

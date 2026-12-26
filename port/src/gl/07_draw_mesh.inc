@@ -6,7 +6,7 @@
  * as an indexed triangle list: a behind-the-eye vertex projects to a point at infinity and the
  * two front vertices plus it rasterise as a wedge across the whole screen (mesh handle 8 at
  * warp 0, wmin = -153.8, changed 108,481 px of a 640x480 frame). On STRADDLE the triangles are
- * cut on the plane tgfx_clip_near_tri uses (TGFX_NEAR_GB) and the cut vertices carry
+ * cut on the near plane (TGFX_NEAR_GB, turok_gfx.h) and the cut vertices carry
  * interpolated uv and colour; on BEHIND the draw is dropped.
  * The clipped vertices go out as clip-space positions with the real w under an identity MVP, so
  * the vertex stage does the perspective divide and the fog factor on the same z/w. That is why
@@ -44,10 +44,7 @@ static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t, 
     }
 }
 
-/* Sutherland-Hodgman on one triangle against `d = z + w*(1+GB) >= 0`. Returns 0 (all behind) or 3/4.
- * Deliberately the same predicate AND the same edge walk as tgfx_clip_near_tri (port/src/tgfx_common.c),
- * which the self-test proves; this copy only adds the attribute interpolation that function leaves to
- * the caller. */
+/* Sutherland-Hodgman on one triangle against `d = z + w*(1+GB) >= 0`. Returns 0 (all behind) or 3/4. */
 static int clipv_tri(const ClipVtx in[3], ClipVtx out[4], int lit)
 {
     float d[3];

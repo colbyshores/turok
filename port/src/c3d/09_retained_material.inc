@@ -703,7 +703,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp)
      * BEHIND is EXACT, not conservative: every one of the 8 AABB corners fails z + w*(1+GB) >= 0, and
      * the predicate is linear over the convex hull, so every triangle inside it is entirely outside
      * the near plane and cannot produce a visible fragment. Dropping it is therefore a pure draw cut,
-     * and it is the same predicate (tgfx_mesh_near_state -> tgfx_clip_near_tri, tgfx_common.c) the GL
+     * and it is the same predicate (tgfx_mesh_near_state, tgfx_common.c) the GL
      * arm takes — one implementation, two consumers.
      *
      * A mesh that straddles the plane is drawn as it is: the PICA's own clipper cuts it. */

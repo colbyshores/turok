@@ -36,11 +36,8 @@ extern char *strchr(const char *, int);
  * os_libc.h declarations. Use __builtin_mem* (no header, no conflict). */
 #define memset __builtin_memset
 
-/* romdata seam */
-
 /* ---- global libultra data the game reads -------------------------------- */
 s32       osTvType   = OS_TV_NTSC;          /* drives refresh_rate = 60Hz in CEngineApp__Main */
-void     *osRomBase  = (void *)0xB0000000;
 OSViMode  osViModeTable[1];                 /* dummy; game configures VI via osViSetMode */
 
 /* ---- threads (cooperative; entries invoked by the driver) --------------- */

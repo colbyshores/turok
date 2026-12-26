@@ -350,15 +350,6 @@ void tgfx_mesh_release(TGfxMesh m) {
     free(s_meshes[i].indices);  s_meshes[i].indices = NULL;  s_meshes[i].nindices = 0;
 }
 
-/* leak probe (TUROK_NATIVE_RESLOG=1): live handle counts */
-void tgfx_resource_stats(int *mesh_live, int *tex_live) {
-    int m = 0, t = 0, i;
-    for (i = 0; i < s_nmesh; i++) if (s_meshes[i].used) m++;
-    for (i = 0; i < s_ntex; i++) if (s_textures[i].used) t++;
-    if (mesh_live) *mesh_live = m;
-    if (tex_live)  *tex_live = t;
-}
-
 /* Classify a mesh against the eye plane (see turok_gfx.h). mp is column-major, the layout the
  * draw submits, so the classification is in the draw's own clip space. */
 int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {

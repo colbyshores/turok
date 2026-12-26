@@ -106,20 +106,20 @@ int main(void) {
   mkvtx();
   /* off == absent */
   g_cfg_fx_sunlight = 0; turok_sunlight_regions(5470, 5770); turok_sunlight_level(8, A, D, DIR);
-  ok(!turok_sunlight_active() && turok_sunlight_section(vtx, 40, d) == NULL, "step 0: no render copy");
+  ok(!s_sl_active && turok_sunlight_section(vtx, 40, d) == NULL, "step 0: no render copy");
   memcpy(a, A, 3); memcpy(ac, A, 3); memcpy(dl, D, 3); memcpy(dc, D, 3); turok_sunlight_actor(a, ac, dl, dc);
   ok(!memcmp(a, A, 3) && !memcmp(ac, A, 3) && !memcmp(dl, D, 3) && !memcmp(dc, D, 3), "step 0: actor light untouched");
   g_cfg_fx_sunlight = 3; turok_sunlight_regions(0, 2835); turok_sunlight_level(13, A, D, DIR);
-  ok(!turok_sunlight_active() && turok_sunlight_section(vtx, 40, d) == NULL, "step 3, an interior (0 sun regions): off");
+  ok(!s_sl_active && turok_sunlight_section(vtx, 40, d) == NULL, "step 3, an interior (0 sun regions): off");
   turok_sunlight_level(12, A, D, DIR);
-  ok(!turok_sunlight_active(), "step 3, no fresh region census for the load: off");
+  ok(!s_sl_active, "step 3, no fresh region census for the load: off");
   ok(turok_sunlight_is_sunlit(1183, 6114) && !turok_sunlight_is_sunlit(14, 2238) && !turok_sunlight_is_sunlit(0, 0),
      "sun rule: 19 percent sunlit, 0.6 percent and an empty level not");
   /* each step on a sunlit level */
   for (s = 1; s <= 3; s++) {
     const uint8_t *cp; int pivot;
     g_cfg_fx_sunlight = s; turok_sunlight_regions(5470, 5770); turok_sunlight_level(100 + s, A, D, DIR);
-    ok(turok_sunlight_active(), "sunlit level: active");
+    ok(s_sl_active, "sunlit level: active");
     cp = (const uint8_t *) turok_sunlight_section(vtx, 40, d);
     ok(cp != NULL && !memcmp(vtx, orig, sizeof vtx), "the cached vertices are not written");
     good = cp != NULL;
@@ -166,9 +166,9 @@ int main(void) {
   /* latching */
   g_cfg_fx_sunlight = 2; turok_sunlight_regions(5470, 5770); turok_sunlight_level(500, A, D, DIR);
   g_cfg_fx_sunlight = 0; turok_sunlight_regions(5470, 5770); turok_sunlight_level(500, A, D, DIR);
-  ok(turok_sunlight_active(), "same level reloaded: the latched curve stays");
+  ok(s_sl_active, "same level reloaded: the latched curve stays");
   turok_sunlight_regions(5470, 5770); turok_sunlight_level(501, A, D, DIR);
-  ok(!turok_sunlight_active(), "a different level takes the new step");
+  ok(!s_sl_active, "a different level takes the new step");
   printf("\ntest_sunlight(c): %s\n", fail ? "FAIL" : "PASS");
   return fail;
 }

@@ -9,9 +9,7 @@
  *     romdata.c fills it at startup. The game only ever uses (u32)_staticSegmentRomStart
  *     as a device address handed to osPiStartDma, so romdata translates back to this
  *     buffer; we never depend on the symbol's actual link address.
- *   - everything else : boot-loader code segments (boot.c, which the host driver skips),
- *     audio banks (read from the ROM file instead, turok_audiobank.c), and microcode (never
- *     executed). Dummy storage is sufficient.
+ *   - the boot loader's code segments and the microcode blobs: never read or executed, only named.
  */
 #include <ultra64.h>
 
@@ -22,26 +20,11 @@
 u8 _staticSegmentRomStart[TUROK_CARTDATA_SIZE];
 u8 _staticSegmentRomEnd[1];               /* cosmetic: only an init-time TRACE size print */
 
-/* Boot-loader / code segments — referenced by boot.c (skipped by the host driver) and a
- * couple of cosmetic TRACE prints in CEngineApp__Construct. Dummy storage. */
+/* Code segments of the N64 boot loader (boot.c), which the host driver skips. */
 u8 _codeSegmentStart[1], _codeSegmentEnd[1];
 u8 _codeSegmentRomStart[1], _codeSegmentRomEnd[1];
-u8 _codeSegmentTextStart[1], _codeSegmentTextEnd[1];
 u8 _codeSegmentBssStart[1], _codeSegmentBssEnd[1];
 u8 _mempoolSegmentStart[1];
-
-/* Audio banks (sequence + sfx control/table). initAudio() reads `_xxxSegmentRomEnd - _xxxSegmentRomStart`
- * bytes; the port loads the banks from the ROM file itself (turok_audiobank.c), so each Start/End pair is an
- * alias of the same storage and the span is 0. */
-/* initialized (not `={...}`-less) so they are real .data symbols, not -fcommon commons —
- * aliases cannot target common symbols. */
-u8 g_seqctl_seg[8] = {0}, g_sfxctl_seg[8] = {0};
-extern u8 _seqctlSegmentRomStart[8] __attribute__((alias("g_seqctl_seg")));
-extern u8 _seqctlSegmentRomEnd[8]   __attribute__((alias("g_seqctl_seg")));  /* End==Start -> span 0 */
-extern u8 _sfxctlSegmentRomStart[8] __attribute__((alias("g_sfxctl_seg")));
-extern u8 _sfxctlSegmentRomEnd[8]   __attribute__((alias("g_sfxctl_seg")));
-u8 _seqtblSegmentRomStart[64];
-u8 _sfxtblSegmentRomStart[64];
 
 /* Microcode text/data blobs. The host never runs the RSP or the RDP: these only have to be valid pointers for the
  * task set-up code. libultra declares them as `long long int []` (ucode words). */
