@@ -71,7 +71,7 @@ textures and simpler models. All of it is optional.)
   sunlight past trees and rocks, stronger sun and shade baked in when a level loads.
 - **Shadows** in the shape of the enemy, cast from the sun or the nearest flame.
 - **Heat haze** over lava and torches, and **ground detail**: a layer of grass that sways, thins under water and dissolves with distance.
-- **2x antialiasing** (3DS), widescreen (Hor+), a near clip plane that no longer shows the inside of walls, fog on or off.
+- **2x antialiasing** and an **800 pixels** mode for playing without the 3D (3DS), widescreen (Hor+), a near clip plane that no longer shows the inside of walls, fog on or off.
 - A **preset** row (off / low / medium / high) sets the effects together; each row says whether the GPU or the CPU pays for it.
 
 **On the 3DS**
@@ -381,6 +381,7 @@ written there. A missing key takes the default below.
 | `drawdist` | `1.0000` | Old `2.0000`, New `4.0000` | 1 to max in 0.5 steps; max PC 4, Old 3DS 2, New 3DS 4 | Far clip multiplier. More scenery is drawn: the largest single cost on Old 3DS (dense scenes at 2x can fall below 30 fps). Enemies in that range are awake. |
 | `framecap30` | `0` | `1` | 0/1 | Present at most every second refresh (30 fps). Steadier frame pacing; game logic is 30 Hz either way. |
 | `antialias` | - | `0` | 0/1 | 2x antialiasing (options > display). The GPU fills twice the samples (5 to 7 ms a frame with the 3D on); no CPU time. |
+| `wide800` | - | `0` | 0/1 | 800 columns on the top screen instead of 400 (options > display; the row is there only while the 3D slider is all the way down, and never on an Old 2DS). Moving the slider up gives the 3D picture at once. The GPU fills twice the samples; with `antialias` four times. |
 | `perf_readout` | `0` | `0` | 0 off, 1 on, 2 log | Frame stats in the bottom-right corner, or along the very bottom of the bottom screen when the HUD is there (`hud_bottom`); 2 also appends a line every 5 s to `perf.log` (written at pause, warp change or exit; rolls to `perf.log.1` past 256 KB). One extra draw while on. |
 | `fog` | `1` | `1` | 0/1 | The stock distance haze. |
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
