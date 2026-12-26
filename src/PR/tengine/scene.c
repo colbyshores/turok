@@ -12,6 +12,7 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #include "scene.h"
 #include "turok_hwinstr.h"
 #include "turok_env.h"
+#include "turok_log.h"
 #include "turok_fx.h"
 #include "turok_german.h"
 #include "cartdir.h"
@@ -89,29 +90,23 @@ int		CScene__FindGridSection(CScene *pThis, CCacheEntry **ppceGridSection);
  * tick. Returns 1 when queued for the sorted back-to-front pass; 0 means the list is full and the CALLER
  * must dispatch the instance immediately (out of depth order, only on overflow) so it still runs exactly
  * once. Never both. */
-static int s_nTransparentOverflow, s_nTransparentHigh;
 static int CScene__TryAddTransparentInstance(CScene *pThis, CInstanceHdr *pInst)
 {
 	if (pThis->m_nTransparentInstances >= MAX_TRANSPARENT_INSTANCES)
-	{
-		s_nTransparentOverflow++;
 		return 0;
-	}
 	pThis->m_pTransparentInstances[pThis->m_nTransparentInstances++] = pInst;
-	if (pThis->m_nTransparentInstances > s_nTransparentHigh)
-		s_nTransparentHigh = pThis->m_nTransparentInstances;
 	return 1;
 }
-/* B5: attempted vs accepted adds for the three gameplay lists (collision 1024, static events 64, active anim 128 on 3DS). A full list drops
- * the add silently (multi-target damage, trigger and pickup consumers then never see the entry), so each list counts every attempt, every
- * accepted add, the high-water mark and the FIRST present at which an add was refused. Reported as one [listcap] line per ~600 presents
- * (3DS boot log / host stderr) when anything changed; zero overhead beyond three increments. */
-typedef struct { unsigned att, acc, high, firstDrop; } ListCapStat;
-ListCapStat g_lcsColl, g_lcsEvents, g_lcsAnim;
-#define LCS_ADD(st, n, cap) do { (st).att++; if ((n) != (cap)) { (st).acc++; if ((unsigned)(n) + 1u > (st).high) (st).high = (unsigned)(n) + 1u; } \
-                                 else if (!(st).firstDrop) (st).firstDrop = (unsigned) frame_number + 1u; } while (0)   /* per-PRESENT counter (+1 so 0 = never) */
-#define	CScene__AddStaticEventsInstance(pThis, pInst) do { LCS_ADD(g_lcsEvents, (pThis)->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES); if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst); } while (0)
-#define	CScene__AddActiveAnimInstance(pThis, pInst) do { LCS_ADD(g_lcsAnim, (pThis)->m_nActiveAnimInstances, MAX_ACTIVE_ANIM_INSTANCES); if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst); } while (0)
+
+/* Whatever reads a full list never sees the entry it left out: say so, once per site. */
+#define	LIST_FULL(name) \
+	do { static int s_bSaid; if (!s_bSaid) { s_bSaid = TRUE; turokLog("[scene] list full: " name); } } while (0)
+#define	LIST_ADD(array, count, cap, name, pInst) \
+	do { if ((count) != (cap)) (array)[(count)++] = (pInst); else LIST_FULL(name); } while (0)
+#define	CScene__AddCollisionInstance(pThis, pInst) \
+	LIST_ADD((pThis)->m_pInstances, (pThis)->m_nInstances, COLLISION_MAX_INSTANCES, "collision", pInst)
+#define	CScene__AddActiveAnimInstance(pThis, pInst) \
+	LIST_ADD((pThis)->m_pActiveAnimInstances, (pThis)->m_nActiveAnimInstances, MAX_ACTIVE_ANIM_INSTANCES, "active animated", pInst)
 void		CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 											CGameGridBounds **ppGrids[], int *pIndices[], int *pnGrids);
 void		CScene__RequestWarpPoints(CScene *pThis);
@@ -216,7 +211,6 @@ void CScene__Construct(CScene *pThis, int nWarpID)
 }
 
 
-#define CScene__AddCollisionInstance(pThis, pInst) do { LCS_ADD(g_lcsColl, pThis->m_nInstances, COLLISION_MAX_INSTANCES); if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst; } while (0)
 
 void CScene__CartridgeIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
@@ -3645,8 +3639,8 @@ static void collscan_statics(CScene *pThis, CGameStaticInstance *staticInstances
 			{
 				if (CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pStat->m_Bounds) && CScene__IsActive(pThis, pStat))
 				{
-					if (collision && *pNColl < collCap) collOut[(*pNColl)++] = &pStat->ih;
-					if (hasEvents && *pNEv < evCap) evOut[(*pNEv)++] = pStat;
+					if (collision) LIST_ADD(collOut, *pNColl, collCap, "collision", &pStat->ih);
+					if (hasEvents) LIST_ADD(evOut, *pNEv, evCap, "static events", pStat);
 				}
 			}
 		}
@@ -3948,8 +3942,6 @@ static SortStruct	s_farTCand[2][FARVIS_FAR_CANDIDATES];	/* statics, simples: asc
 static int			s_nFarTCand[2];
 static SortStruct	s_farT[2*FARVIS_FAR_CANDIDATES];		/* the admitted ones, ascending dist */
 static int			s_nFarT;
-/* Far translucent entries the far budget left out (the farthest ones). Reported by CScene__TransparentDropReport. */
-unsigned g_nFarTranspDrops;
 
 static void CScene__FarTranspConsider(CInstanceHdr *pInst, float dist)
 {
@@ -3957,7 +3949,7 @@ static void CScene__FarTranspConsider(CInstanceHdr *pInst, float dist)
 	SortStruct	*pList = s_farTCand[k];
 
 	if (s_nFarTCand[k] == FARVIS_FAR_CANDIDATES)
-		g_nFarTranspDrops++;		/* this one or the current farthest */
+		LIST_FULL("far translucent");		/* leaves out this one or the current farthest */
 	c = CEngineApp__FarListSlot(pList, sizeof(SortStruct), offsetof(SortStruct, dist), &s_nFarTCand[k], FARVIS_FAR_CANDIDATES, dist);
 	if (c >= 0)
 	{
@@ -4039,7 +4031,7 @@ static void CScene__FarTranspAdmit(CScene *pThis)
 			}
 			if (n[0] + n[1] == FARVIS_FAR_DRAWS_MAX || nVerts + v > FARVIS_FAR_VERTS_MAX)
 			{
-				g_nFarTranspDrops += s_nFarTCand[k] - c;
+				LIST_FULL("far translucent");
 				SCENE_DIAG(s_fvFarTranspCut[k] = s_farTCand[k][c].dist);
 				break;
 			}
@@ -4686,58 +4678,8 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 	CIndexedSet__Destruct(&isGridSections);
 }
 
-/* Transparent-list census (owner decision: drops are bounded and VISIBLE). One line per ~600 presents on the 3DS
- * boot log / stderr on host, only when something changed: high-water mark, actors/statics that took the
- * immediate-dispatch overflow path, and the farthest far translucent entries the full far list left out. */
-static void CScene__ListCapReport(void)
-{
-	static unsigned s_lastKey;
-	unsigned key = g_lcsColl.att * 3u + g_lcsColl.high * 7u + g_lcsEvents.high * 11u + g_lcsAnim.high * 13u + g_lcsColl.firstDrop + g_lcsEvents.firstDrop + g_lcsAnim.firstDrop + (g_lcsColl.att - g_lcsColl.acc) + (g_lcsEvents.att - g_lcsEvents.acc) + (g_lcsAnim.att - g_lcsAnim.acc);
-	if (key == s_lastKey) return;
-	s_lastKey = key;
-#ifdef PLATFORM_3DS
-	{ extern void plat3dsLogv(const char *, ...);
-	  plat3dsLogv("[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u",
-	              g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
-	              g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
-	              g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop); }
-#else
-	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
-	  fprintf(stderr, "[listcap] coll att=%u acc=%u high=%u/%d firstDrop=%u | events att=%u acc=%u high=%u/%d firstDrop=%u | anim att=%u acc=%u high=%u/%d firstDrop=%u\n",
-	              g_lcsColl.att, g_lcsColl.acc, g_lcsColl.high, COLLISION_MAX_INSTANCES, g_lcsColl.firstDrop,
-	              g_lcsEvents.att, g_lcsEvents.acc, g_lcsEvents.high, STATICEVENTS_MAX_INSTANCES, g_lcsEvents.firstDrop,
-	              g_lcsAnim.att, g_lcsAnim.acc, g_lcsAnim.high, MAX_ACTIVE_ANIM_INSTANCES, g_lcsAnim.firstDrop); }
-#endif
-}
-
-/* The once-per-600-presents report body is out of line: it was being inlined into CScene__DrawTransparentInstances,
- * doubling that function's code size for a path that runs 0.17% of the time. */
-static __attribute__((noinline)) void CScene__TransparentDropReportBody(void)
-{
-	static unsigned s_lastHigh, s_lastOv, s_lastDrop;
-	CScene__ListCapReport();
-	if ((unsigned) s_nTransparentHigh == s_lastHigh && (unsigned) s_nTransparentOverflow == s_lastOv && g_nFarTranspDrops == s_lastDrop)
-		return;
-	s_lastHigh = (unsigned) s_nTransparentHigh; s_lastOv = (unsigned) s_nTransparentOverflow; s_lastDrop = g_nFarTranspDrops;
-#ifdef PLATFORM_3DS
-	{ extern void plat3dsLogv(const char *, ...);
-	  plat3dsLogv("[transp] high=%u/%d overflow=%u farDrops=%u", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
-#else
-	{ extern int fprintf(void *, const char *, ...); extern void *stderr;
-	  fprintf(stderr, "[transp] high=%u/%d overflow=%u farDrops=%u\n", s_lastHigh, MAX_TRANSPARENT_INSTANCES, s_lastOv, s_lastDrop); }
-#endif
-}
-
-static void CScene__TransparentDropReport(void)
-{
-	static unsigned s_n;
-	if ((++s_n % 600) != 0) return;
-	CScene__TransparentDropReportBody();
-}
-
 void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 {
-	CScene__TransparentDropReport();
 	CScene__FarTranspAdmit(pThis);
 	CInstanceHdr			*pInstance;
 	CGameStaticInstance	*pStatic;
