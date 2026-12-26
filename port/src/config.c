@@ -57,6 +57,9 @@ int   g_cfg_capture_frame = -1;      /* 3DS: render frame index at which turokGf
 int   g_cfg_fakeinput    = 0;        /* QA: synthetic controller input on 3DS, the cfg twin of PC
                                       * TUROK_FAKEINPUT. The modes are those of inputReadController (input.c).
                                       * 0 = real HID. */
+#ifdef PLATFORM_3DS
+int   g_cfg_wide_flip    = 0;        /* QA: every N seconds another of 400, 800, 3D, with and without antialiasing (gfx_3ds.c) */
+#endif
 int   g_cfg_forcemap     = 0;        /* QA: 1 = hold the automap open so a capture has the map on screen.
                                       * The 3DS harness injects no HID, so this is the only way the device
                                       * arm stages the map. It forces the overlay only, never a rendering
@@ -179,6 +182,8 @@ float g_turok_aspect     = 1.3333f;  /* 4:3 until the first frame publishes it. 
 int   g_cfg_widescreen   = 1;        /* 1 = Hor+ widescreen (project at the output aspect); 0 = stock 4:3. */
 int   g_cfg_antialias    = 0;        /* 3DS: 2x antialiasing (gfx_3ds.c topTargetsMake); 5 to 7 ms of GPU
                                       * time a frame, which neither console has to spare at its default look. */
+int   g_cfg_wide800      = 0;        /* 3DS: 800 columns on the top screen while the 3D slider is all the way down
+                                      * (gfx_3ds.c topTargetsMake). The GPU fills twice the samples. */
 int   g_cfg_perf_readout = 0;        /* frame stats (OPTIONS > DISPLAY): 0 off, 1 the corner readout, 2 the readout
                                       * and a line every 5 s to perf.log (turok_gfx.c, turok_perfstats.h). */
 int   g_cfg_hdtex        = 0;        /* 1 = HD texture pack (hd_textures.pak) when installed; 0 = N64 textures. */
@@ -547,6 +552,7 @@ static const CfgKey s_keys[] = {
     { "nearclip",          CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_nearclip },
     { "framecap30",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_framecap30 },
     { "antialias",         CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_antialias },
+    { "wide800",           CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_wide800 },
     { "perf_readout",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_perf_readout, 0, 2 },
     /* graphics effects (port/include/turok_fx.h, the EFFECTS submenu): 0 = off; the 3DS defaults are in cfg_console_defaults */
     { "fx_water",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_fx_water,   0, 3 },   /* TURFX_WATER_*: 0 off, 1 sky, 2 mirror, 3 baked */
@@ -565,6 +571,9 @@ static const CfgKey s_keys[] = {
     { "fakeinput",         CK_INT,  CC_DEV, 0, &g_cfg_fakeinput },
     { "capture_frame",     CK_INT,  CC_DEV, 0, &g_cfg_capture_frame },
     { "forcemap",          CK_BOOL, CC_DEV, 0, &g_cfg_forcemap },
+#ifdef PLATFORM_3DS
+    { "wide_flip",         CK_INT,  CC_DEV, 0, &g_cfg_wide_flip },
+#endif
     { "fps",               CK_INT,  CC_DEV, 0, &g_cfg_fps },
     { "tick",              CK_INT,  CC_DEV, 0, &g_cfg_tick },
     { "realstep",          CK_INT,  CC_DEV, 0, &g_cfg_realstep },

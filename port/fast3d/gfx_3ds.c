@@ -28,6 +28,7 @@
 static C3D_RenderTarget *sTopLeft  = NULL;
 static C3D_RenderTarget *sTopRight = NULL;
 static int sTopScale = 1;
+static int sTopColScale = 1;
 static C3D_RenderTarget *sBottom   = NULL;
 
 static bool  sStereoActive = false;
@@ -70,6 +71,9 @@ void *gfx3dsTopTarget(int eye) {
 int gfx3dsTopScale(void) {
     return sTopScale;
 }
+int gfx3dsTopColScale(void) {
+    return sTopColScale;
+}
 void *gfx3dsBottomTarget(void) {
     return sBottom;
 }
@@ -79,42 +83,56 @@ float gfx3dsStereoLevel(void) {
 int gfx3dsStereoActive(void) {
     return sStereoActive ? 1 : 0;
 }
+static bool sWideModel;   // every console but the Old 2DS has the 800-column mode
+int gfx3dsWideOffered(void) {
+    return sWideModel && sStereoLevel <= 0.0f;
+}
 
 // ---------------------------------------------------------------------------
 
 // The eyes' targets: 240 x 400 (portrait; the vertex program turns the picture). 2x ANTIALIASING, as in ../t2k and
 // ../mdk-sdl: they are twice as wide, and the display transfer that brings a finished eye to the screen averages each
 // pair of samples into one pixel (SCALE_X). That axis is the panel's 240 lines. The CPU does nothing for it; the GPU
-// fills twice the samples. VRAM: 768 KB per eye for colour and as much for depth. Not inside a citro3d frame.
-static bool topTargetsMake(int scale) {
+// fills twice the samples. VRAM: 750 KB per eye for colour and as much for depth. Not inside a citro3d frame.
+// 800 PIXELS (turok.cfg `wide800`, slider down): the panel's other axis has 800 columns when it shows one picture instead
+// of two (gfxSetWide). One target of 800 rows takes the place of the two eyes', so the VRAM is the same.
+static bool topTargetsMake(int scale, bool wide) {
     const u32 flags = DISPLAY_TRANSFER_FLAGS(scale > 1 ? GX_TRANSFER_SCALE_X : GX_TRANSFER_SCALE_NO);
-    sTopLeft  = C3D_RenderTargetCreate(240 * scale, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    sTopRight = C3D_RenderTargetCreate(240 * scale, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-    if (scale > 1 && (!sTopLeft || !sTopRight)) {
+    const int rows = wide ? 800 : 400;
+    sTopLeft  = C3D_RenderTargetCreate(240 * scale, rows, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    sTopRight = wide ? NULL : C3D_RenderTargetCreate(240 * scale, rows, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if ((scale > 1 || wide) && (!sTopLeft || (!wide && !sTopRight))) {
         if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);
         if (sTopRight) C3D_RenderTargetDelete(sTopRight);
         sTopLeft = sTopRight = NULL;
         return false;
     }
     sTopScale = scale;
+    sTopColScale = wide ? 2 : 1;
     if (sTopLeft)  C3D_RenderTargetSetOutput(sTopLeft,  GFX_TOP, GFX_LEFT,  flags);
     if (sTopRight) C3D_RenderTargetSetOutput(sTopRight, GFX_TOP, GFX_RIGHT, flags);
-    plat3dsLogv("[tgfx3ds] top targets %dx400, VRAM free %u KB", 240 * scale, (unsigned)(vramSpaceFree() >> 10));
+    plat3dsLogv("[tgfx3ds] top targets %dx%d, VRAM free %u KB", 240 * scale, rows, (unsigned)(vramSpaceFree() >> 10));
     return true;
 }
-static bool sTopWants2x;             // the setting the targets were last made for
+static bool sTopWants2x, sTopWantsWide;   // the settings the targets were last made for
+static void topTargetsMakeWanted(void) {  // short of VRAM: without the antialiasing, then without the 800 columns
+    if (topTargetsMake(sTopWants2x ? 2 : 1, sTopWantsWide)) return;
+    if (sTopWantsWide && topTargetsMake(1, true)) return;
+    topTargetsMake(1, false);
+}
 static void topTargetsFollowSetting(void) {
-    extern int g_cfg_antialias;
+    extern int g_cfg_antialias, g_cfg_wide800;
     extern int gfx_citro3d_in_frame(void);
     extern void gfx_citro3d_top_targets_lost(void);
-    const bool want = g_cfg_antialias != 0;
-    if (want == sTopWants2x || gfx_citro3d_in_frame()) return;
-    sTopWants2x = want;
-    if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);     // waits for the GPU
+    const bool want2x = g_cfg_antialias != 0, wantWide = g_cfg_wide800 && gfx3dsWideOffered();
+    if ((want2x == sTopWants2x && wantWide == sTopWantsWide) || gfx_citro3d_in_frame()) return;
+    sTopWants2x = want2x;
+    sTopWantsWide = wantWide;
+    if (sTopLeft)  C3D_RenderTargetDelete(sTopLeft);     // waits for the GPU and the last picture's swap
     if (sTopRight) C3D_RenderTargetDelete(sTopRight);
     sTopLeft = sTopRight = NULL;
     gfx_citro3d_top_targets_lost();
-    if (!topTargetsMake(want ? 2 : 1)) topTargetsMake(1);
+    topTargetsMakeWanted();
 }
 
 static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
@@ -175,7 +193,10 @@ static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
     C3D_RenderTargetSetOutput(sBottom,   GFX_BOTTOM, GFX_LEFT,  DISPLAY_TRANSFER_FLAGS(GX_TRANSFER_SCALE_NO));
     plat3dsBootLog("[tgfx3ds] setoutput: bottom done");
     { extern int g_cfg_antialias; sTopWants2x = g_cfg_antialias != 0; }
-    if (!topTargetsMake(sTopWants2x ? 2 : 1)) topTargetsMake(1);
+    topTargetsMakeWanted();          // 400 columns: the slider is not read yet
+    { u8 model = CFG_MODEL_2DS;
+      if (R_SUCCEEDED(cfguInit())) { CFGU_GetSystemModel(&model); cfguExit(); }
+      sWideModel = model != CFG_MODEL_2DS; }
     plat3dsBootLog("[tgfx3ds] setoutput: top done");
 
     plat3dsBootLog("[tgfx3ds] init: RTs created");
@@ -276,14 +297,26 @@ static void gfx_3ds_handle_events(void) {
     // 3D slider: osGet3DSliderState() returns garbage in Mandarine, so clamp.
     float s = osGet3DSliderState();
     if (s < 0.0f || s > 1.0f || s != s /* NaN */) s = 0.0f;
+#if TUROK_DEV
+    // turok.dev.cfg `wide_flip N`: every N seconds the next of 400, 800, 400, 3D slider up, then the four with antialiasing
+    { extern int g_cfg_wide_flip, g_cfg_wide800, g_cfg_antialias;
+      if (g_cfg_wide_flip > 0) {
+          const u32 k = (u32)(svcGetSystemTick() / SYSCLOCK_ARM11) / (u32)g_cfg_wide_flip & 7;
+          g_cfg_wide800 = k & 1;
+          g_cfg_antialias = k >> 2;
+          s = (k & 3) == 3 ? 0.7f : 0.0f;
+      } }
+#endif
     sStereoLevel = s;
+    topTargetsFollowSetting();
     sStereoActive = sStereoEnabled && (s > 0.0f) && (sTopRight != NULL);
     { extern void turok3dsLatchStereoCfg(void); turok3dsLatchStereoCfg(); }
-    topTargetsFollowSetting();
 
     // Toggle the parallax barrier each frame: off when mono so we only draw the
     // left target once (the single-pass fast path), on when the slider is up.
-    gfxSet3D(sStereoActive);
+    // gfxSetWide and gfxSet3D write the same mode, so only the one that applies is called.
+    if (sTopColScale > 1) gfxSetWide(true);
+    else gfxSet3D(sStereoActive);
 }
 
 static bool gfx_3ds_start_frame(void) {

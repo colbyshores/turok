@@ -135,7 +135,7 @@ int main(void)
         for (sx = 0; sx < 400; sx++) {
             float nx = ((float) sx + 0.5f) / 200.0f - 1.0f, ny = 1.0f - ((float) sy + 0.5f) / 120.0f;
             c3d_top_ndc_pixel(nx, ny, &px, &py);
-            printf("%u %u %u %u\n", px, py, c3d_top_fb_word(sx, sy, 1), c3d_top_fb_word(sx, sy, 2));
+            printf("%u %u %u %u %u %u\n", px, py, c3d_top_fb_word(sx, sy, 1, 1), c3d_top_fb_word(sx, sy, 2, 1), c3d_top_fb_word(sx, sy, 1, 2), c3d_top_fb_word(sx, sy, 2, 2));
         }
     printf("off");
     { static const float e[6][2] = { {-1.01f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.01f}, {0.0f, -1.0f}, {-7.0f, 9.0f}, {3.0f, -3.0f} };
@@ -159,27 +159,29 @@ def memory_xy(sx, sy):
     wx, wy = int((fx + 1) * 120), int((fy + 1) * 200)  # the 240x400 target's window, y up
     return wx, 399 - wy                                # PICA framebuffers store the top window row first
 
-def model(sx, sy, aa=1):
+def model(sx, sy, aa=1, col=1):
     mx, my = memory_xy(sx, sy)
-    mx *= aa
+    mx *= aa; my *= col
     m = 0
     for b in range(3):                                 # Morton: x0 y0 x1 y1 x2 y2 from bit 0
         m |= ((mx >> b) & 1) << (2 * b) | ((my >> b) & 1) << (2 * b + 1)
     return (my // 8) * 30 * aa * 64 + (mx // 8) * 64 + m
 
-bad_px = bad_w = bad_w2 = 0
+bad_px = bad_w = bad_w2 = bad_wide = 0
 seen = set()
 i = 0
 for sy in range(240):
     for sx in range(400):
-        px, py, w, w2 = map(int, rows[i].split()); i += 1
+        px, py, w, w2, w3, w4 = map(int, rows[i].split()); i += 1
         bad_px += (px, py) != (sx, sy)
         bad_w += w != model(sx, sy)
         bad_w2 += w2 != model(sx, sy, 2)
+        bad_wide += w3 != model(sx, sy, 1, 2) or w4 != model(sx, sy, 2, 2)
         seen.add(w)
 check("c3d_top_ndc_pixel: every pixel centre maps to its own pixel", bad_px == 0)
 check("c3d_top_fb_word agrees with the model for all 96000 pixels", bad_w == 0)
 check("... and on the twice as wide target of 2x antialiasing, at each pixel's first sample", bad_w2 == 0)
+check("... and on the twice as tall target of the 800-column mode, with and without the antialiasing", bad_wide == 0)
 check("c3d_top_fb_word is a bijection onto the 240x400 target", len(seen) == 96000 and max(seen) == 95999)
 check("screen (x, y) is memory column 239-y, row x (the layout another port measured on hardware)",
       memory_xy(0, 0) == (239, 0) and memory_xy(399, 239) == (0, 399) and memory_xy(17, 5) == (234, 17))
