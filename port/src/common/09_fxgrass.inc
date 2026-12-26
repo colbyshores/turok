@@ -724,7 +724,7 @@ static int fxg_world_box(TGfxMesh grass, const float *M, float wmn[3], float wmx
  *     255 else;
  *   - the VISIBLE water surface over it (the water-surface draws, not the collision's region value).
  * Format, little endian:
- *   header (32)  "TUROKGM2", u32 version (2; 1 = 64 x 64 masks only, read too), u32 cart id (CRC-32 of the cart's
+ *   header (32)  "TUROKGM2", u32 version (2), u32 cart id (CRC-32 of the cart's
  *                texture-set index, turokHdCartId), u32 levels, u32 largest level blob, u32 CRC-32 of the level table,
  *                u32 file size
  *   table        levels x { u32 level, offset, size, entries, CRC-32 of the blob }, ascending level
@@ -778,7 +778,7 @@ static void fxg_gm_open(void)
     s_gm_fp = fopen(path, "rb");
     if (!s_gm_fp) return;
     if (fread(h, 1, sizeof h, s_gm_fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0
-        || (fxg_rd32(h + 8) != 1u && fxg_rd32(h + 8) != 2u)) goto bad;
+        || fxg_rd32(h + 8) != 2u) goto bad;
     if (fxg_rd32(h + 12) != cart) { fxg_gm_log("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
     n = fxg_rd32(h + 16); maxblob = fxg_rd32(h + 20);
     if (n == 0 || n > 256 || maxblob == 0 || maxblob > (4u << 20)) goto bad;
