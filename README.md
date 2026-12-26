@@ -175,6 +175,7 @@ input is missing is named and left out, and the game runs without it.
 | `n64_textures.pak` | `tools/hd/make_n64_pack.sh`: every cartridge texture in the GPU's formats | 1 to 4 minutes | they decode at run time (as in the published release) |
 | `hd_textures.pak` | `tools/hd/make_hd_pack.sh`, from `iddqd.zip` | about 25 minutes; kept in `~/.cache/turok_hd` | N64 textures |
 | `grass_masks.pak` | `tools/ground/make_ground_pack.sh`: a headless PC build tours every level | about 2 minutes | grass pokes through what lies on it |
+| `german.pak` | `tools/german/make_german_pack.sh`, from `robotsde.kpf` (`TUROK_GERMAN_SRC=/path/robotsde.kpf`, a mod for the 2015 remaster with the German cartridge's robots) and your ROM | seconds | no German version |
 | `water_cubes.pak`, `water_cubes_3ds.pak` | `tools/make_water_pack.sh`: the PC renderer bakes every stretch of water | about an hour | the medium water setting reflects only the sky |
 
 Switches: `MODELS=0` (no new models), `N64PACK=0` (no baked N64 textures; `N64PACK=1` puts them into a release too), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks), `WATERPACK=0` (no
@@ -237,7 +238,7 @@ make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok
   from `sdmc:/3ds/turok/`.
 - **`release`** force-cleans, builds with `TUROK_DEV=0` (no developer settings), checks the ARM11 alignment gate, and puts the ROM,
   `voices.pak` and the packs into the RomFS of both the CIA and the `.3dsx`. Called directly it makes what the published release
-  is and stops if any of the four packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
+  is and stops if any of the five packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
   your inputs allow (`RELEASE_PACKS="..."`). The models come from `build_packs/new_models_3ds.pak` (`tools/build.sh packs`).
 - **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.6.0 make -f Makefile.3ds release`; the
   default is in `Makefile.3ds`). The CIA **title version is `2.0.<n>`**, because makerom cannot write the minor
@@ -268,6 +269,7 @@ carries the same.
 | `sdmc:/3ds/turok/voices.pak` | DSP voice pack (without it the CPU mixes the sound) |
 | `sdmc:/3ds/turok/n64_textures.pak` | baked N64 textures (optional) |
 | `sdmc:/3ds/turok/new_models.pak` | the new models (optional): `build_packs/new_models_3ds.pak` under this name |
+| `sdmc:/3ds/turok/german.pak` | the German version (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional) |
 | `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
 | `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water baked mirror**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
@@ -389,6 +391,7 @@ written there. A missing key takes the default below.
 | `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
 | `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
 | `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
+| `german` | `0` | `0` | 0/1 | The game as sold in Germany: every human but Turok is a robot, no blood, other cries, German text. In the menu, `us version` / `german version` (3DS: under display). Text and blood change at once, robots and sounds from the next level load. The robots are always the original ones, also with `new_models 1`. Needs `german.pak`; without it there is no such row. |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | Old `0`, New `1` | 0/1 | Ground detail: four alpha-tested layers over the grassy ground, swaying in the wind, thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |

@@ -451,6 +451,13 @@ MODEL_PACK ?= $(firstword $(wildcard modelpack/new_models.pak build_packs/new_mo
 model-pack-stage:
 	@mkdir -p $(CIA_ROMFS)
 	@if [ -s $(MODEL_PACK) ]; then cp -f $(MODEL_PACK) $(CIA_ROMFS)/new_models.pak; fi
+# the German version's robots, sounds and textures (tools/german/make_german_pack.sh, from the user's robotsde.kpf and ROM;
+# tools/build.sh stage 4 with TUROK_GERMAN_SRC). Local and gitignored. Without it the game has no "german version" row.
+GERMAN_PACK ?= $(firstword $(wildcard germanpack/german.pak build_packs/german.pak) build_packs/german.pak)
+.PHONY: german-pack-stage
+german-pack-stage:
+	@mkdir -p $(CIA_ROMFS)
+	@if [ -s $(GERMAN_PACK) ]; then cp -f $(GERMAN_PACK) $(CIA_ROMFS)/german.pak; fi
 # the water reflection cubes (fx_water 3; tools/make_water_pack.sh): the PC renderer bakes every water cell of the ROM
 # this build bundles. Derived from the user's ROM like the N64 pack, so OFF by default (TUROK_WATERPACK=1 builds and
 # stages it; tools/build.sh release passes it on). Without it fx_water 3 reflects the sky, as 1 does.
@@ -483,7 +490,7 @@ $(UNALIGNED_OK): $(OUTPUT).elf tools/check_unaligned_stores.sh
 		|| { cat $(BUILD)/unaligned_stores.log; echo "[release] FAILED: misalignment-unsafe code (see above); not packaging"; exit 1; }
 	@tail -n 1 $(BUILD)/unaligned_stores.log
 	@touch $@
-$(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage model-pack-stage water-pack-stage port/3ds/turok.rsf
+$(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/banner.bnr $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage model-pack-stage german-pack-stage water-pack-stage port/3ds/turok.rsf
 	$(MAKEROM) -f cia -target t -exefslogo -elf $(OUTPUT).elf -rsf port/3ds/turok.rsf \
 		-icon $(CIA_DIR)/icon.smdh -banner $(CIA_DIR)/banner.bnr -o $@ \
 		-major $(CIA_TITLE_MAJOR) -minor 0 -micro $(CIA_TITLE_MICRO) \
@@ -557,7 +564,7 @@ native-only:
 
 # Self-contained HBL binary: the ELF + SMDH icon + the ROM bundled as RomFS (so the
 # .3dsx needs no SD-card ROM either), overwriting the plain dev .3dsx from `all`.
-release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage model-pack-stage water-pack-stage
+release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/baserom.us.v12.z64 $(CIA_VOICEPACK_STAGED) $(HD_PACK_STAGED) n64-pack-stage ground-pack-stage model-pack-stage german-pack-stage water-pack-stage
 	@rm -f $(RELEASE_3DSX)
 	$(TDSXTOOL) $(OUTPUT).elf $(RELEASE_3DSX) --smdh=$(CIA_DIR)/icon.smdh --romfs=$(CIA_ROMFS)
 	@echo "[release] self-contained 3dsx (ROM bundled): $(RELEASE_3DSX)"
@@ -565,8 +572,8 @@ release-3dsx: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_ROMFS)/ba
 # Force a clean build so no stale diagnostic .o files (e.g. a TUROK_DIAG_APPINIT build)
 # survive into a shipped artifact — same guard rationale as forsaken's `release`.
 # The packs a release must hold: all of them, as published. Someone building for his own console without the HD zip or
-# Blender leaves one out (tools/build.sh release does); archive-upload always wants all four.
-PUBLISHED_PACKS := grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak
+# Blender leaves one out (tools/build.sh release does); archive-upload always wants all of them.
+PUBLISHED_PACKS := grass_masks.pak new_models.pak water_cubes.pak hd_textures.pak german.pak
 RELEASE_PACKS ?= $(PUBLISHED_PACKS)
 release:
 ifeq ($(TUROK_HW_HARNESS),1)
@@ -610,6 +617,8 @@ endif
 	 else echo "[release] ground detail: no baked masks (no TUROK_GROUNDPACK=1)"; fi
 	@if [ -s $(CIA_ROMFS)/new_models.pak ]; then echo "[release] new models in the RomFS ($$(du -h $(CIA_ROMFS)/new_models.pak | cut -f1))"; \
 	 else echo "[release] the original models only (no $(MODEL_PACK))"; fi
+	@if [ -s $(CIA_ROMFS)/german.pak ]; then echo "[release] german version in the RomFS ($$(du -h $(CIA_ROMFS)/german.pak | cut -f1))"; \
+	 else echo "[release] no german version (no $(GERMAN_PACK))"; fi
 	@if [ -s $(CIA_ROMFS)/water_cubes.pak ]; then echo "[release] water reflection: 64x64 cubes in the RomFS ($$(du -h $(CIA_ROMFS)/water_cubes.pak | cut -f1))"; \
 	 else echo "[release] water reflection: no cubes, the medium setting shows the sky (no TUROK_WATERPACK=1)"; fi
 	@echo
