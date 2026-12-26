@@ -84,6 +84,9 @@ CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pC
 #define	TMOVE_MAX_UPSWIMSPEED			(2.2f *SCALING_FACTOR)	// 1.8f
 #define	TMOVE_SWIM_SMOOTH					(5.0f *SCALING_FACTOR)
 
+#define	TMOVE_DEADDROPSPEED				(-15*SCALING_FACTOR)		// a dead player drops to the ground
+#define	TMOVE_STICKDIGITAL				0.2f							// the move stick counts as pressed from here (swim, climb)
+
 /* PORT (PC walk/run toggle — bound to E in the SDL2 backend): the keyboard moves on the digital
  * C-buttons which always hit RUN speed; when walk-mode is on, scale the run-speed CAP so the player
  * accelerates to a slower top speed (forward/back/strafe alike). g_turok_walk_mode lives in the
@@ -718,7 +721,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			 * 2,600 in the four-second cinematic), out of view before the fade-in ends. */
 			if (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
 			{
-				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
+				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
 			/* PORT: a player killed off the ground (mid-jump, knocked up, on a ledge or a climbing wall)
@@ -730,7 +733,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			 * skip above avoids does not apply. (vault: turok/findings/death-in-mid-air-never-lands) */
 			else if (!CCamera__InCinemaMode(pCamera))
 			{
-				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
+				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
 			pThis->pLastCI = &ci_playerdead;
@@ -5301,7 +5304,7 @@ void CTMove__SwimSurfaceMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	swimFwd = (CTControl__IsSwimForward(pCTControl) != 0);
 #ifdef PLATFORM_3DS
 	/* 3DS analog MOVE stick (nub) forward also counts as "swim forward" so look-down + nub submerges. */
-	if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+	if (g_turok_forward > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
 		swimFwd = 1;
 #endif
 	if (    (ANGLE_RTOD(pThis->RotXPlayer) < -40.0f)			// previous value = -3.0f
@@ -5610,7 +5613,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	{
 		resf = CTControl__IsSwimForward(pCTControl);
 #ifdef PLATFORM_3DS
-		if (nub_move && g_turok_forward >  0.2f) resf = -1.0f;   /* nub up = swim forward */
+		if (nub_move && g_turok_forward > TMOVE_STICKDIGITAL) resf = -1.0f;   /* nub up = swim forward */
 #endif
 
 		// update burst speed - only if forward control is held in
@@ -5652,7 +5655,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	// *** player swimming backwards ?
 	resb = CTControl__IsSwimBackward(pCTControl);
 #ifdef PLATFORM_3DS
-	if (nub_move && g_turok_forward < -0.2f) resb = -1.0f;   /* nub down = swim backward */
+	if (nub_move && g_turok_forward < -TMOVE_STICKDIGITAL) resb = -1.0f;   /* nub down = swim backward */
 #endif
 	if (resb < 0)
 	{
@@ -5697,7 +5700,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	velocity = 0;
 	resr = CTControl__IsSwimSideStepR(pCTControl);
 #ifdef PLATFORM_3DS
-	if (nub_move && g_turok_strafe >  0.2f) resr = -1.0f;   /* nub right = swim strafe right */
+	if (nub_move && g_turok_strafe > TMOVE_STICKDIGITAL) resr = -1.0f;   /* nub right = swim strafe right */
 #endif
 	if (resr < 0)
 	{
@@ -5717,7 +5720,7 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	// *** player swimming left ?
 	resl = CTControl__IsSwimSideStepL(pCTControl);
 #ifdef PLATFORM_3DS
-	if (nub_move && g_turok_strafe < -0.2f) resl = -1.0f;   /* nub left = swim strafe left */
+	if (nub_move && g_turok_strafe < -TMOVE_STICKDIGITAL) resl = -1.0f;   /* nub left = swim strafe left */
 #endif
 	if (resl < 0)
 	{
@@ -6349,7 +6352,7 @@ CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *
 	 * seam only feeds ground movement), so drive the climb's digital IsClimbUp result directly here. Gated
 	 * off attract-demo/cinematics like the ground seam. Climb is a digital hand-over-hand cycle, so a
 	 * digital assert (not analog) is correct/faithful. */
-	if (g_turok_forward > 0.2f && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+	if (g_turok_forward > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
 		resf = -1.0f;
 #endif
 	if (    (resf < 0)
