@@ -457,7 +457,7 @@ static void turok_sdl_update_input(void) {
 static void gfx_sdl_handle_events(void) {
     SDL_Event event;
 
-    /* PORT: re-resolve the bind table on first run or after a rebind/reset (options.c sets g_cfg_bind_dirty). */
+    /* PORT: re-resolve the bind table on first run or after a rebind/reset (menu_controls.c sets g_cfg_bind_dirty). */
     if (!s_bind_resolved || g_cfg_bind_dirty) { g_cfg_bind_dirty = 0; resolve_all_binds(); }
 
     /* PORT: apply a pending resolution/fullscreen change from the options menu (options.c). Runs on the game

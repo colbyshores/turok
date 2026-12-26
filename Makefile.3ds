@@ -95,7 +95,7 @@ endif
 endif
 ifeq ($(UPDATER_ON),1)
 # The define reaches every TU, but only the files that test it change: the host seam, the engine's three hooks
-# (tengine.c per-frame, pause.c title hint, options.c UPDATES submenu) and gfx_3ds.c's quit path. Here, before
+# (tengine.c per-frame, pause.c title hint, menu_updates.c) and gfx_3ds.c's quit path. Here, before
 # CBASE/CXXBASE take DEFINES with :=, or it would never reach them.
 DEFINES += -DTHREEDS_UPDATER
 endif

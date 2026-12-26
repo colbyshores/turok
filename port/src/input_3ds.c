@@ -191,7 +191,7 @@ void input3dsScan(void)
     {
         if (turokMenuActive()) {
             /* Pad rebind capture (armed by the options gamepad submenu). The two meta-actions live on the
-             * bottom touchscreen (drawn by options_pad_draw_bottom, lit by gfx_3ds.c only while capturing),
+             * bottom touchscreen (drawn by menu_controls.c pad_footer, lit by gfx_3ds.c only while capturing),
              * so every physical button, B and SELECT included, stays bindable:
              *   touch left half (px < 160)   = cancel (a stray touch never deletes a binding)
              *   touch right half (px >= 160) = clear  (the binding becomes none, freeing that button)
