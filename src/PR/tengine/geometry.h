@@ -229,7 +229,7 @@ extern float			fx_color[5];
 void CGeometry__ResetDrawModes(void) ;
 void CGeometry__ResetEffect(void);
 void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode) ;
-BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode) ;
+void CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode) ;
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_GEOMETRY

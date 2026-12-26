@@ -443,9 +443,8 @@ void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode)
 }
 
 /////////////////////////////////////////////////////////////////////////////
-BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
+void CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 {
-
 	current_render_mode = mode;
 
 	switch (mode)
@@ -676,7 +675,6 @@ BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 		default:
 			break;
 	}
-	return TRUE ;
 }
 
 
@@ -1967,12 +1965,10 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 	{
 		if (pGameSect->m_dwMatFlags & MATERIAL_MASK)
 		{
-			if (CGeometry__SetRenderMode(ppDLP, G_RM_FOG_SHADE_A__G_RM_AA_ZB_TEX_EDGE2))
-			{
-				turokEmitBlendColor(*ppDLP, 255, 255, 255, 1);
-				turokEmitAlphaCompare(*ppDLP, G_AC_THRESHOLD);
-				s_dl_ac_thresh = 1;   /* published to the native material (see its definition) */
-			}
+			CGeometry__SetRenderMode(ppDLP, G_RM_FOG_SHADE_A__G_RM_AA_ZB_TEX_EDGE2);
+			turokEmitBlendColor(*ppDLP, 255, 255, 255, 1);
+			turokEmitAlphaCompare(*ppDLP, G_AC_THRESHOLD);
+			s_dl_ac_thresh = 1;   /* published to the native material (see its definition) */
 		}
 		else
 		{
