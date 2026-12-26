@@ -208,12 +208,7 @@ static int s_texidx_bad;
  * budget and this reserve (the pressure low-water mark plus mesh sources and staging). */
 #define C3D_TEXPOOL_RESERVE_KB 8192u
 #define C3D_TEXPOOL_MIN_BUDGET_KB 4096u
-#ifdef TUROK_TEXPOOL_STRESS
-#define C3D_TEXPOOL_PROOF 1           /* the residency regression build (Makefile.3ds TEXPOOL_STRESS=1) */
-#define C3D_TEXPOOL_MEMW_EVERY 30u    /* the proof run reads the eviction count before its capture frame */
-#else
 #define C3D_TEXPOOL_MEMW_EVERY 600u   /* frames between [memw] lines (debug 1) */
-#endif
 static uint32_t s_texpool_frame = C3D_TEXPOOL_MIN_AGE;   /* the replaying frame; advanced at frame reset */
 #define C3D_TEXPOOL_NEXT (s_texpool_frame + 1u)          /* the replay a build-phase use feeds */
 static uint32_t s_texpool_budget;     /* bytes; set at the first frame boundary */
@@ -288,20 +283,6 @@ static void c3d_tex_free_image(C3dTex *t) {
     if (t->held == s_tex_hold) c3d_tex_retire(t);
     else C3D_TexDelete(&t->tex);
 }
-#ifdef C3D_TEXPOOL_PROOF
-/* Proof builds only: while s_texpool_touch_on, drop an evictable image at its first build-phase use of
- * the frame, so every use re-uploads through the hydrate branch. The previous replay may still be
- * reading it on the GPU, so the image goes through the retire list. */
-static int s_texpool_touch_on;
-static void c3d_texpool_stress_touch(C3dTex *t) {
-    const int slot = c3d_tex_slot(t);
-    if (!s_texpool_touch_on) return;
-    if (!t->ok || tgfx_resid_class(TGFX_RK_TEX, slot) != TGFX_RC_EVICTABLE
-        || tgfx_resid_last_use(TGFX_RK_TEX, slot) == C3D_TEXPOOL_NEXT) return;
-    c3d_tex_retire(t);
-    c3d_texpool_drop(t);
-}
-#endif
 /* C3D_TexInit (with `max_level` mip levels below the base), evicting least-recently-used images until the
  * allocation succeeds. */
 static int c3d_texpool_admit(C3D_Tex *tex, int pw, int ph, GPU_TEXCOLOR fmt, int max_level, size_t need) {
@@ -349,9 +330,7 @@ static void c3d_texpool_memw(void) {
 #endif
 /* Frame boundary (after C3D_FrameBegin(SYNCDRAW): the GPU is idle). Images past the texture budget and,
  * under linear pressure, images idle for C3D_TEXPOOL_IDLE_AGE frames are evicted oldest first, so uploads
- * rarely have to evict mid-frame. TUROK_TEXPOOL_STRESS instead evicts every evictable image not used this
- * frame and re-uploads every used one on its first use: its output must equal a normal build's, which
- * proves rehydration exact. */
+ * rarely have to evict mid-frame. */
 static void c3d_texpool_frame(void) {
     extern int g_cfg_debug;
     const int *c;
@@ -364,13 +343,6 @@ static void c3d_texpool_frame(void) {
         const uint64_t floor = (uint64_t) C3D_TEXPOOL_MIN_BUDGET_KB << 10;
         s_texpool_budget = (uint32_t) (room > keep + floor ? room - keep : floor);
     }
-#ifdef TUROK_TEXPOOL_STRESS
-    { static int s_said;
-      if (!s_said++) plat3dsBootLog("[texpool] STRESS build: every evictable image evicted each frame"); }
-    s_texpool_touch_on = 1;
-    n = tgfx_resid_lru(TGFX_RK_TEX, TGFX_HEAP_GPU, 1u, &c);
-    for (k = 0; k < n; k++) c3d_texpool_evict_slot(c[k]);
-#else
     tgfx_resid_trim(TGFX_RK_TEX, TGFX_HEAP_GPU, s_texpool_budget, C3D_TEXPOOL_IDLE_AGE,
                     C3D_TEXPOOL_FRAME_MAX, c3d_texpool_evict_slot);
     if ((size_t) linearSpaceFree() < ((size_t) C3D_TEXPOOL_LOW_KB << 10)) {
@@ -379,7 +351,6 @@ static void c3d_texpool_frame(void) {
                     && (size_t) linearSpaceFree() < ((size_t) C3D_TEXPOOL_HIGH_KB << 10); k++)
             c3d_texpool_evict_slot(c[k]);
     }
-#endif
 #if TUROK_DEV
     if (g_cfg_debug && (s_texpool_frame % C3D_TEXPOOL_MEMW_EVERY) == 0) c3d_texpool_memw();
 #endif

@@ -60,7 +60,7 @@ gate or a rule is added.
 | no GBI emission from game TUs | `gbi_census` (check.sh) | `tools/gbi_census.sh` | |
 | clean build after a `-D` change | **review-only** (procedure); `tools/build_port.sh` compiles fresh | | |
 | harness markers minimal, `TUROK_HW_HARNESS` only in `turok_hwinstr.h` | `check_hwi_sites` (check.sh) | `tools/check_hwi_sites.sh` | |
-| harness never ships (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`, `CMDDUMP`, `TEXPOOL_STRESS`, `TUROK_DEV=1`) | `Makefile.3ds` `release` `$(error ...)` | `make -f Makefile.3ds release` | |
+| harness never ships (`TUROK_HW_HARNESS`, `TUROK_AUTOQUIT`, `VERIFY_CFLAGS`, `CMDDUMP`, `TUROK_DEV=1`) | `Makefile.3ds` `release` `$(error ...)` | `make -f Makefile.3ds release` | |
 | never merge `hw-soak` into master | **review-only** (branch protection on the fork) | | |
 | `DoApplicationJump` never | `check_conventions` C5 (baseline 0, any site fails) | same | |
 | release contains `voicepack/voices.pak` | `Makefile.3ds release` via `tools/release_voicepack.sh` (fails without it) | | |

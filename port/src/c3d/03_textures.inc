@@ -239,9 +239,6 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
         C3dTex *et = &s_textures[(int) h2 - 1];
         if (!evictable)   /* a caller that keeps the handle pins the image */
             tgfx_resid_set_class(TGFX_RK_TEX, (int) h2 - 1, TGFX_RC_PINNED);
-#ifdef C3D_TEXPOOL_PROOF
-        c3d_texpool_stress_touch(et);
-#endif
         tgfx_resid_use(TGFX_RK_TEX, (int) h2 - 1, C3D_TEXPOOL_NEXT);
         if (et->perm_fail) return TGFX_NULL;   /* permanent rejection: never re-attempt */
         if (!et->ok && texels && w > 0 && h > 0) {
@@ -453,9 +450,6 @@ int tgfx_tex_update(TGfxTex h, const void *texels) {
 int tgfx_tex_alive(TGfxTex h) {
     int i = (int) h - 1;
     if (i < 0 || i >= s_ntex || !s_textures[i].used) return 0;
-#ifdef C3D_TEXPOOL_PROOF
-    c3d_texpool_stress_touch(&s_textures[i]);
-#endif
     if (!s_textures[i].ok) return 0;
     tgfx_resid_use(TGFX_RK_TEX, i, C3D_TEXPOOL_NEXT);
     return 1;

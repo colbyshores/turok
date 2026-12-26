@@ -44,7 +44,6 @@ void     tgfx_resid_set_class(TGfxResKind k, int slot, TGfxResClass c);
 TGfxResClass tgfx_resid_class(TGfxResKind k, int slot);
 void     tgfx_resid_set_bytes(TGfxResKind k, int slot, TGfxResHeap h, uint32_t bytes);
 void     tgfx_resid_use(TGfxResKind k, int slot, uint32_t frame);
-uint32_t tgfx_resid_last_use(TGfxResKind k, int slot);
 
 /* The frame ages are measured against; the backend advances it at its frame boundary. */
 void     tgfx_resid_set_now(uint32_t frame);

@@ -117,12 +117,6 @@ void tgfx_resid_use(TGfxResKind k, int slot, uint32_t frame)
     if (r && r->live) r->last_use = frame;
 }
 
-uint32_t tgfx_resid_last_use(TGfxResKind k, int slot)
-{
-    const ResRec *r = rec_at(k, slot);
-    return (r && r->live) ? r->last_use : 0u;
-}
-
 void tgfx_resid_set_now(uint32_t frame) { s_now = frame; }
 
 static uint32_t rec_age(const ResRec *r)
