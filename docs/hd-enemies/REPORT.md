@@ -198,3 +198,27 @@ draws changed, which are the frames with an enemy in view.
 - A whole playthrough. Each boss that was run on the console (campaigner, T-Rex) got about 40 seconds, and no boss was fought to its death on the console.
 - The damaged skins of the campaigner and the T-Rex on the 3DS. Only the pack gate and PC code cover them.
 - Changing the option in the menu on the 3DS itself. The same code was tested on PC, by switching the setting, not the menu row.
+
+# The robots of the German version: prototype (issue 7)
+The foot soldier's robot, made anew: hard-surface parts instead of a weld. Sheets, game pictures, packs and the built look:
+`/mnt/nas/Development/turok/run-data/german/robots/` (not in git: made from the mod and the ROM).
+
+- `robots.py` is the recipe (which parts, where, of what), `robot_mesh.py` the kit (carriers measured from the original's outline;
+  plates, ribs, pipes, turned parts, blocks, cables), `robot_paint.py` the paint, `build_robot.py` the builder, `check_robot.py`
+  sheets and checks. NumPy and a small C rasteriser on the CPU; no Blender, no graphics card. Another robot is another recipe.
+- Every level is made from the recipe with fewer stations and segments, never decimated, so edges stay edges.
+- The paint is a brightness per texel (mirrored sky, occlusion, worn edges, the painter's light from the enlarged original, seams
+  and bolts) looked up in colour ramps measured on the original pictures, one per paint job. The 3DS picture is the PC model seen
+  from the coarse one.
+- Object 476 + 0x4000, so the German version finds it and the US version does not. Three looks: the mace and the blade are in the
+  hand's own section in the cart, so two looks carry them; the third serves the empty hand, the rifle and the shotgun.
+- `ROBOTS_KPF=<robotsde.kpf> make_model_pack.sh ...` adds them to the pack.
+- **The archive's pictures are upside down** (0.7 against 53 levels of mean difference from the same US cart pictures). Whoever
+  renders the archive without flipping them designs from a wrong robot.
+
+| look | PC | 3DS close | 3DS mid | draws | bones | outline kept PC/close/mid | rim or inside visible |
+|---|---|---|---|---|---|---|---|
+| robot | 19,456 | 1,162 | 618 | 3/3/3 | 18 | 96%/94%/93% | 0.2%/0.1%/0.1% of its pixels |
+
+Texture: PC 1024 + 512 (body, head), 3DS 256 + 128; two paints and nine lights. Not tested: a 3DS, the emulator, Old 3DS frame time,
+the step of `make_model_pack.sh`.

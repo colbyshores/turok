@@ -100,44 +100,51 @@ def grunt(k):
     for s in BOTH:
         with k.side(s):
             if close:
-                k.plate('pec', t, 'copper', c, '-z', [(3.3, -12.4), (5.6, -15.0), (10.2, -16.4), (13.9, -15.2), (15.0, -11.6), (13.4, -7.6), (10.2, -4.9), (6.4, -5.3), (3.3, -7.2)],
-                        k.pick(18, 7), high=0.75, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.0, 0.8), rows=k.pick(3, 1), soft=k.pick(1.6, 0), mid=(8.8, -10.2))
-                k.plate('blade', t, 'copper', c, '+z', [(4.3, -14.6), (8.2, -16.6), (12.6, -16.2), (14.3, -11.4), (12.2, -6.4), (9.0, -3.4), (6.6, -4.2), (4.9, -8.4)], k.pick(16, 6),
-                        high=0.7, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.1, 0.8), rows=k.pick(3, 1), soft=k.pick(1.5, 0), mid=(9.0, -10.4))
+                k.plate('pec', t, 'copper', c, '-z', [(2.9, -17.0), (6.5, -19.2), (11.5, -20.0), (14.6, -19.2), (15.4, -15.6), (14.2, -11.6), (11.0, -9.4), (7.0, -9.2), (4.2, -10.6), (3.0, -12.8)],
+                        k.pick(18, 7), high=0.75, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.2, 0.9), rows=k.pick(3, 1), soft=k.pick(1.6, 0), mid=(9.0, -15.2))
+                k.plate('blade', t, 'copper', c, '+z', [(3.9, -18.2), (8.0, -19.5), (13.4, -19.9), (15.4, -16.0), (14.8, -11.4), (11.6, -6.9), (8.4, -6.3), (5.6, -8.6), (4.5, -13.0)], k.pick(18, 6),
+                        high=0.7, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.2, 0.8), rows=k.pick(3, 1), soft=k.pick(1.5, 0), mid=(9.6, -13.8))
             if pc:
-                k.plate('collarplate', t, 'copper', c, '-z', [(4.9, -16.4), (11.9, -20.4), (14.4, -18.8), (14.6, -16.6), (10.4, -17.9)], 9, high=0.5, bevel=0.3, bulge=0.2, soft=0.6, rows=1)
-                pipe(k, 'collarpipe', t, 'teal', c, '-z', [(0.0, -13.2), (1.6, -14.1), (6.2, -17.0), (12.9, -21.0)], 8, r=0.65, lift=0.35)
-                pipe(k, 'lowpipe', t, 'teal', c, '-z', [(0.0, -5.4), (3.4, -4.8), (7.2, -3.6), (10.4, -2.7)], 6, r=0.55)
-                for i, (x, y) in enumerate(((1.4, -3.4), (3.6, -2.8), (5.6, -2.0))):
-                    rib(k, f'abrib{i}', t, 'teal', c, '-z', [(x, y), (x * 0.86, y + 1.8), (x * 0.66, 0.6)], 3, w=1.0, h=0.4)
-                for i in range(5):                                           # under the arm: slats in a frame, and a panel below
-                    y = -16.3 + 2.15 * i
-                    rib(k, f'slat{i}', t, 'copper', c, '+x', [(1.0, y), (5.0, y + 0.1), (8.9, y)], 3, w=1.7, h=0.55)
-                pipe(k, 'sideframe', t, 'teal', c, '+x', [(9.6, -18.0), (9.8, -12), (9.6, -6.6), (6.0, -5.9), (1.8, -5.7), (0.6, -7.2), (0.3, -12.5)], 11, r=0.55)
-                k.plate('flank', t, 'copper', c, '+x', [(2.6, -4.6), (8.2, -5.2), (7.9, -2.4), (6.6, -0.6), (3.6, -0.4)], 8, high=0.35, bevel=0.25, soft=0.6, rows=1)
-                # the back: two shells either side of a spine
-                pipe(k, 'backpipe', t, 'teal', c, '+z', [(0.0, -19.7), (5.0, -19.2), (9.6, -18.4), (13.0, -17.6)], 6, r=0.65, lift=0.35)
-                pipe(k, 'lowback', t, 'teal', c, '+z', [(1.6, -2.4), (4.4, -4.0), (7.6, -2.2)], 5, r=0.45)
+                pipe(k, 'collarpipe', t, 'teal', c, '-z', [(0.0, -18.0), (3.0, -19.3), (6.4, -20.5), (12.6, -21.3)], 8, r=0.65, lift=0.35)
+                k.plate('underpec', t, 'copper', c, '-z', [(4.2, -9.7), (7.4, -8.3), (11.2, -8.6), (13.4, -9.8), (12.2, -7.0), (10.2, -5.6), (7.0, -7.6)], 9, high=0.4, bevel=0.25, soft=0.5, rows=1)
+                pipe(k, 'lowpipe', t, 'teal', c, '-z', [(0.0, -11.0), (3.4, -8.9), (7.0, -6.6), (10.2, -4.5)], 7, r=0.65, lift=0.35)
+                for i in range(5):                                           # the ribs that run over the shoulder, front to back
+                    x = 4.7 + 1.75 * i
+                    top = -24.5 + (x - 3.3) * 0.466
+                    a, na = c.view('-z', [(x, top + d) for d in (2.6, 1.3, 0.4)])
+                    b, nb = c.view('+z', [(x, top + d) for d in (0.4, 1.3, 2.6)])
+                    k.sweep(f'overrib{i}', t, 'teal', np.concatenate([a, b]), ridge(1.1, 0.45), normals=np.concatenate([na, nb]), sheet=True, crease=44)
+                # under the arm: a panel, and slats in a frame
+                k.plate('flank', t, 'copper', c, '+x', [(3.6, -19.4), (10.0, -19.4), (9.5, -17.4), (4.2, -17.4)], 6, high=0.35, bevel=0.25, soft=0.6, rows=1)
                 for i in range(5):
-                    y = -16.4 + 2.35 * i
-                    rib(k, f'backrib{i}', t, 'teal', c, '+z', [(1.0, y), (2.6, y + 0.5), (3.9 + 0.1 * i, y + 1.5)], 3, w=1.1, h=0.45)
+                    y = -15.6 + 2.2 * i
+                    rib(k, f'slat{i}', t, 'copper', c, '+x', [(1.4 - 0.55 * i, y), (5.0, y + 0.1), (9.4, y)], 3, w=1.7, h=0.55)
+                pipe(k, 'sideframe', t, 'teal', c, '+x', [(2.4, -19.4), (1.2, -14.0), (-0.7, -8.6), (-1.6, -5.4), (4.0, -5.0), (9.8, -5.2), (10.5, -10.0), (10.9, -19.0)], 11, r=0.55)
+                # the back: two shells either side of a spine
+                pipe(k, 'backpipe', t, 'teal', c, '+z', [(2.4, -19.0), (5.6, -20.2), (11.6, -20.9)], 5, r=0.6, lift=0.35)
+                pipe(k, 'lowback', t, 'teal', c, '+z', [(0.0, -5.4), (5.0, -5.3), (9.0, -4.9), (11.8, -4.4)], 6, r=0.6, lift=0.3)
+                for i in range(4):
+                    y = -15.6 + 2.3 * i
+                    rib(k, f'backrib{i}', t, 'teal', c, '+z', [(1.0, y), (2.6, y + 0.3), (4.2 + 0.25 * i, y + 1.1)], 3, w=1.0, h=0.4)
     if pc:
-        for i, y in enumerate((-24.0, -22.6, -21.2)):
-            hoop(k, f'collar{i}', t, 'steel', c, y, 18, w=1.2, h=0.4)
-        for i, (y, w) in enumerate(((-19.7, 9.2), (-18.3, 6.9), (-16.9, 4.6), (-15.5, 2.3))):
-            rib(k, f'louvre{i}', t, 'steel', c, '-z', [(-w, y - 0.7), (-w * 0.5, y - 0.1), (0, y + 0.15), (w * 0.5, y - 0.1), (w, y - 0.7)], 7 if i < 2 else 5, w=1.25, h=0.55)
-        for i in range(8):                                                   # the vertebrae, each over the next
-            y = -18.0 + 2.3 * i
+        for i, y in enumerate((-3.5, -1.8, -0.3)):
+            hoop(k, f'belly{i}', t, 'steel', c, y, 16, w=1.25, h=0.45)
+        for i, (y, w) in enumerate(((-7.7, 3.3), (-5.6, 6.6))):
+            rib(k, f'bellyrib{i}', t, 'steel', c, '-z', [(-w, y + 0.2), (-w * 0.5, y), (0, y - 0.1), (w * 0.5, y), (w, y + 0.2)], 5, w=1.3, h=0.5)
+        for v in ('-z', '+z'):
+            k.plate('nape' + v, t, 'slate', c, v, [(-3.2, -24.3), (3.2, -24.3), (3.0, -21.4), (0, -19.9 if v == '-z' else -21.0), (-3.0, -21.4)], 9, high=0.55, bevel=0.3, bulge=0.2, soft=0.6, rows=1)
+        for i in range(7):                                                   # the vertebrae, each over the next
+            y = -19.8 + 2.2 * i
             p, nn = c.view('+z', [(0, y)])
             down = np.cross((1, 0, 0), nn[0])
-            k.block('vertebra', t, 'teal', p[0] + nn[0] * 0.25, (2.9 - 0.12 * i, 2.5, 1.5), 0.6, y=down if down[1] > 0 else -down, taper=(0.72, 0.62))
+            k.block('vertebra', t, 'teal', p[0] + nn[0] * 0.25, (3.0 - 0.1 * i, 2.5, 1.5), 0.6, y=down if down[1] > 0 else -down, taper=(0.72, 0.62))
         k.lathe('necksocket', t, 'dark', (-0.1, -24.4, 6.4), (0, -1, 0), [(0, 3.9), (0.9, 3.9), (1.25, 3.5), (1.25, 2.9), (0.4, 2.6)], 14, ends=OPEN)
-    k.mark('bolt', t, c, '-z', [(x * s, y) for s in BOTH for x, y in ((13.2, -17.9), (6.6, -17.2), (12.9, -13.6), (6.0, -6.3))], 0.32, lift=0.9)
-    k.mark('bolt', t, c, '+z', [(x * s, y) for s in BOTH for x, y in ((12.6, -14.6), (6.0, -14.4), (8.0, -5.0))], 0.32, lift=0.9)
-    gem = [(-2.35, -11.6), (2.35, -11.6), (2.35, -7.2), (-2.35, -7.2)]
+    k.mark('bolt', t, c, '-z', [(x * s, y) for s in BOTH for x, y in ((12.9, -18.2), (13.0, -11.8), (5.0, -16.9), (10.6, -7.3))], 0.32, lift=0.9)
+    k.mark('bolt', t, c, '+z', [(x * s, y) for s in BOTH for x, y in ((12.8, -18.4), (5.6, -17.4), (9.6, -7.6))], 0.32, lift=0.9)
+    gem = [(-2.6, -16.4), (2.6, -16.4), (2.6, -12.3), (-2.6, -12.3)]
     if pc:
         k.plate('gemframe', t, 'teal', c, '-z', gem, 12, high=1.5, bevel=0.3, soft=0.7, rows=1, dish=0.7)
-        k.plate('gem', t, 'gem', c, '-z', [(-1.55, -10.8), (1.55, -10.8), (1.55, -8.0), (-1.55, -8.0)], 8, high=1.15, bevel=0.35, bulge=0.25, soft=0.5, rows=1)
+        k.plate('gem', t, 'gem', c, '-z', [(-1.8, -15.6), (1.8, -15.6), (1.8, -13.1), (-1.8, -13.1)], 8, high=1.15, bevel=0.35, bulge=0.2, soft=0.5, rows=1, crease=60)
     elif close:
         k.plate('gemframe', t, 'teal', c, '-z', gem, 4, high=1.1, bevel=0.5, rows=1)
 
@@ -156,18 +163,17 @@ def grunt(k):
     k.hull('hips', r, 'dark', c, k.pick([(-6.5, -4.0), (-6.6, -1.7), (-7.6, -1.2), (-7.7, -0.5), (-7.0, 0.1), -4, -1, 1.6, 4.2, 4.8], [-7.7, -3.0, 1.4, 4.8], [-7.7, -1.0, 4.8]), k.pick(18, 8, 7), out=k.pick(-0.3, 0.4, 0.5), scale=k.pick(0.6, 1))
     if close:
         for side, v in (('front', '-z'), ('back', '+z')):
-            k.plate('cod' + side, r, 'copper', c, v, [(-3.6, -5.9), (0, -5.2), (3.6, -5.9), (4.2, -1.6), (3.0, 1.2), (0, 2.0), (-3.0, 1.2), (-4.2, -1.6)], k.pick(16, 5), high=0.7,
-                    bevel=k.pick(0.35, 0.7), bulge=k.pick(0.8, 0.5), rows=k.pick(2, 1), soft=k.pick(1.0, 0), mid=(0, -2))
+            k.plate('cod' + side, r, 'copper', c, v, [(-4.1, -3.7), (0, -3.3), (4.1, -3.7), (4.1, 0.6), (3.0, 4.0), (-3.0, 4.0), (-4.1, 0.6)], k.pick(16, 5), high=0.7,
+                    bevel=k.pick(0.35, 0.7), bulge=k.pick(0.8, 0.5), rows=k.pick(2, 1), soft=k.pick(1.0, 0), mid=(0, 0))
     if pc:
         for s in BOTH:
             with k.side(s):
-                for i, (y, a) in enumerate(((-6.7, 60), (-5.0, 57), (-3.3, 54))):
-                    rib(k, f'hiprib{i}', r, 'steel', c, 'wrap', [(-a, y + 0.9), (-a * 0.6, y + 0.2), (0, y), (a * 0.6, y + 0.2), (a, y + 0.9)], 8, w=1.35, h=0.6)
-                k.plate('hipplate', r, 'copper', c, 'wrap', [(-36, -1.7), (38, -1.7), (46, 0.2), (30, 1.9), (-30, 1.9), (-42, 0.2)], 12, high=0.55, bevel=0.3, bulge=0.25, soft=0.5, rows=1)
-                k.lathe('hipsocket', r, 'dark', k.pivot(H.LUPLEG, r) + [0, -0.6, 0], (0.1, 1, 0), [(0, 4.5), (2.2, 4.5), (2.7, 4.1), (2.7, 3.3), (1.8, 3.0)], 14, ends=OPEN)
+                rib(k, 'hipplate', r, 'copper', c, 'wrap', [(-50, -4.4), (-30, -4.8), (0, -5.0), (30, -4.8), (54, -4.6)], 9, w=3.7, h=0.7, section=slat, taper=1.15)
+                for i, (y, a) in enumerate(((-1.6, 57), (0.1, 56), (1.8, 54))):
+                    rib(k, f'hiprib{i}', r, 'steel', c, 'wrap', [(-a, y), (-a * 0.5, y - 0.2), (0, y - 0.3), (a * 0.5, y - 0.2), (a, y)], 7, w=1.3, h=0.5)
+                k.lathe('hipsocket', r, 'dark', k.pivot(H.LUPLEG, r) + [0, 0.4, 0], (0.1, 1, 0), [(0, 4.3), (2.2, 4.3), (2.7, 3.9), (2.7, 3.2), (1.8, 2.9)], 14, ends=OPEN)
         k.hull('lid', r, 'chrome', c, [(-7.35, -6.0), (-7.25, -4.2), (-6.95, -2.8), (-6.5, -1.9)], 18, ends=(True, False), crease=100)
         hoop(k, 'hiprim', r, 'steel', c, -7.1, 18, w=1.2, h=0.4)
-        hoop(k, 'hiptrim', r, 'teal', c, 3.1, 18, w=1.4, h=0.45)
         k.lathe('waistseat', r, 'steel', (0, -3.4, 4.6), (0, -1, 0), [(2.0, 4.6), (3.9, 3.6), (4.4, 3.1), (4.4, 1.6)], 14, ends=OPEN)
 
     # ---- the neck: a ringed column that bends with the chest below and the head above
@@ -188,42 +194,39 @@ def grunt(k):
     # ---- the helmet
     n = H.HEAD
     c = k.carrier('helmet', n, 'y', -11.7, 8.7, soft=11, along=0.6, axis_at=[(-12, 0, -0.4), (-8, 0, -0.4), (4, 0, -1.2), (6, 0, -4.4), (9, 0, -6.6)])
-    k.hull('helmet', n, 'steel', c, k.pick([-11.6, -11.0, -9.6, -7, -4, -1, 2, 4.2, 6.2, 8.2, 8.6], [-11.6, -10.2, -6.5, -1, 3.4, 8.6], [-11.6, -9, -1, 4, 8.5]),
-           k.pick(20, 9, 7), out=k.pick(-0.1, 0.35, 0.45))
-    for s in BOTH:                                                           # plate joints of the helmet
+    k.hull('helmet', n, 'steel', c, k.pick([-11.6, -11.0, -9.6, -7, -4, -1, 2, 4.2, 6.4, 8.6], [-11.6, -10.2, -6.5, -1, 3.4, 8.6], [-11.6, -9, -1, 4, 8.5]),
+           k.pick(18, 9, 7), out=k.pick(-0.1, 0.35, 0.45))
+    for s in BOTH:
         with k.side(s):
-            k.mark('seam', n, c, '+x', [(1.8, -0.2), (6.4, -0.6)], 0.10, lift=0.1)
-            k.mark('seam', n, c, '+x', [(-5.7, 1.0), (-4.6, 1.4), (-4.4, 4.9)], 0.10)
-            k.mark('bolt', n, c, '+x', [(-1.2, -4.9), (-4.4, -3.6), (-1.2, 3.6)], 0.24)
-    k.mark('seam', n, c, '-z', [(-2.2, 5.4), (0, 5.7), (2.2, 5.4)], 0.10, lift=0.8)
-    k.mark('seam', n, c, '-z', [(-2.0, 6.9), (0, 7.2), (2.0, 6.9)], 0.10, lift=0.8)
-    slot = [(-5.1, -0.9), (0, -0.4), (5.1, -0.9), (5.3, 2.4), (4.6, 3.1), (0, 3.6), (-4.6, 3.1), (-5.3, 2.4)]
-    glow = [(-4.2, 0.0), (0, 0.45), (4.2, 0.0), (4.3, 1.9), (0, 2.45), (-4.3, 1.9)]
+            k.mark('bolt', n, c, '+x', [(-1.2, -7.7), (-4.9, -6.2), (-1.2, 0.4)], 0.24)
+    k.mark('seam', n, c, '+z', [(0, -9.5), (0, -1.6)], 0.10, lift=0.1)
+    slot = [(-4.7, -5.3), (0, -5.5), (4.7, -5.3), (5.2, -4.6), (4.9, -1.6), (4.2, -1.0), (0, -1.1), (-4.2, -1.0), (-4.9, -1.6), (-5.2, -4.6)]
+    glow = [(-4.1, -4.5), (0, -4.6), (4.1, -4.5), (4.0, -2.0), (0, -2.0), (-4.0, -2.0)]
     if pc:
         path, nn = on(c, '-z', slot + slot[:1], 21, 0.1)
-        k.sweep('slotframe', n, 'steel', path[:-1], [(0.55, -0.6), (0.5, 1.0), (0.2, 1.25), (-0.3, 1.25), (-0.6, 0.7), (-0.55, -0.4)], normals=nn[:-1], closed=True, sheet=True, crease=30)
+        k.sweep('slotframe', n, 'steel', path[:-1], [(0.55, -0.6), (0.5, 1.4), (0.2, 1.7), (-0.3, 1.7), (-0.6, 1.0), (-0.55, -0.4)], normals=nn[:-1], closed=True, sheet=True, crease=30)
         k.plate('slotfloor', n, 'dark', c, '-z', [(x * 0.97, y) for x, y in slot], 12, high=0.12, bevel=0.05, rows=1)
-        k.plate('visor', n, 'visor', c, '-z', glow, 14, high=0.8, bevel=0.2, crease=85, bulge=0.1, soft=0.5, rows=2)
-        for i in range(4):                                                   # the ribs of the brow, bent up to the crest
-            y, w = -2.5 - 2.1 * i, 4.5 - 0.4 * i
-            rib(k, f'browrib{i}', n, 'steel', c, '-z', [(-w, y + 1.0), (-w * 0.55, y + 0.15), (0, y - 0.85), (w * 0.55, y + 0.15), (w, y + 1.0)], 9, w=1.4, h=0.62, section=slat, taper=1.2)
-        k.plate('noseguard', n, 'steel', c, '-z', [(-1.9, 4.0), (0, 4.3), (1.9, 4.0), (2.5, 5.9), (1.8, 7.8), (-1.8, 7.8), (-2.5, 5.9)], 12, high=0.6, bevel=0.35, bulge=0.3, soft=0.5, rows=2)
+        k.plate('visor', n, 'visor', c, '-z', glow, 14, high=0.62, bevel=0.2, crease=85, bulge=0.1, soft=0.5, rows=2)
+        k.plate('browblade', n, 'steel', c, '-z', [(-2.3, -5.9), (2.3, -5.9), (1.7, -8.4), (0.5, -10.7), (-0.5, -10.7), (-1.7, -8.4)], 12, high=0.75, bevel=0.35, bulge=0.45, soft=0.5, rows=2)
+        for i, (y, w) in enumerate(((0.5, 4.7), (2.6, 4.5), (4.7, 4.0), (6.7, 3.2))):       # the mouthpiece: ribs over the jaw, highest in the middle
+            rib(k, f'jawrib{i}', n, 'steel', c, '-z', [(-w, y + 1.5), (-1.9, y), (0, y - 0.1), (1.9, y), (w, y + 1.5)], 9, w=1.55, h=0.62, section=slat, taper=k.pick(1.2, 0))
         half = [(0.8, y) for y in (4.7, 2.4, 0, -2.4, -4.8, -7, -8.8, -10.2)]
         a, na = c.view('+x', half)
         m = np.array([-1.0, 1, 1])
         k.sweep('crown', n, 'dark', np.concatenate([a, [[0, -12.0, 0.8]], a[::-1] * m]), ridge(1.3, 0.45), normals=np.concatenate([na, [[0, -1.0, 0]], na[::-1] * m]), sheet=True, crease=30)
         for s in BOTH:
             with k.side(s):
-                k.plate('cheek', n, 'steel', c, '+x', [(-5.3, -4.6), (-0.3, -6.2), (-0.3, 4.6), (-3.4, 6.4), (-5.6, 4.6), (-6.2, 0.6)], 12, high=0.42, bevel=0.28, bulge=0.15, soft=0.7, rows=1)
-                for i in range(3):
-                    rib(k, f'gill{i}', n, 'dark', c, '+x', [(-3.8, 0.0 + 1.9 * i), (-0.9, -0.2 + 1.9 * i)], 2, w=0.9, h=0.62)
-                k.plate('temple', n, 'steel', c, '+x', [(-3.9, -7.3), (-0.3, -8.4), (-0.3, -7.0), (-4.6, -5.4)], 6, high=0.4, bevel=0.2, rows=1)
-        for i in range(4):
-            y = -8.3 + 2.3 * i
-            rib(k, f'backring{i}', n, 'steel', c, 'wrap', [(18, y), (50, y - 0.1), (90, y - 0.3), (130, y - 0.1), (162, y)], 9, w=1.6, h=0.45, taper=2.2)
-        k.plate('nape', n, 'steel', c, '+z', [(-4.6, 0.6), (4.6, 0.6), (3.6, 3.9), (0, 4.6), (-3.6, 3.9)], 10, high=0.4, bevel=0.25, soft=0.6, rows=1, bulge=0.2)
+                k.plate('cheek', n, 'steel', c, '+x', [(-5.0, -7.4), (-0.3, -9.1), (-0.3, 1.4), (-4.6, 1.2), (-6.2, 0.0), (-5.6, -2.8)], 12, high=0.42, bevel=0.28, bulge=0.15, soft=0.7, rows=1)
+                for i, y in enumerate((-6.2, -3.9, -1.5)):
+                    rib(k, f'gill{i}', n, 'dark', c, '+x', [(-3.7, y + 0.2), (-0.7, y)], 2, w=0.9, h=0.62)
+                for i, y in enumerate((2.7, 4.7)):
+                    rib(k, f'jawside{i}', n, 'steel', c, '+x', [(-5.2, y + 0.3), (-0.4, y)], 3, w=1.2, h=0.4, taper=1.1)
+        for i in range(3):
+            y = -0.6 + 2.0 * i
+            rib(k, f'backring{i}', n, 'steel', c, 'wrap', [(18, y), (50, y - 0.1), (90, y - 0.2), (130, y - 0.1), (162, y)], 9, w=1.5, h=0.45, taper=2.2)
+        k.plate('backdome', n, 'steel', c, '+z', [(-4.4, -7.6), (-1.6, -10.0), (1.6, -10.0), (4.4, -7.6), (5.2, -3.0), (4.6, -1.7), (-4.6, -1.7), (-5.2, -3.0)], 14, high=0.35, bevel=0.25, bulge=0.2, soft=0.8, rows=1)
     else:
-        k.plate('visor', n, 'visor', c, '-z', [(-5.2, -0.6), (0, -0.2), (5.2, -0.6), (4.8, 2.9), (0, 3.4), (-4.8, 2.9)], 6, high=0.5, bevel=0.4, rows=1)
+        k.plate('visor', n, 'visor', c, '-z', [(-4.4, -4.7), (0, -4.8), (4.4, -4.7), (4.2, -1.8), (0, -1.8), (-4.2, -1.8)], 6, high=0.6, bevel=0.3, rows=1, crease=80)
 
     for s in BOTH:
         with k.side(s):
@@ -232,7 +235,7 @@ def grunt(k):
 
 
 def arm(k):
-    pc, close = k.level == 0, k.level <= 1
+    pc = k.level == 0
     # the shoulder: a chrome shell in three layers over a ball
     n = H.LSHOULDER
     c = k.carrier('shoulder', n, 'x', -5.6, 9.8, soft=14, along=0.8)
@@ -268,16 +271,20 @@ def arm(k):
         k.lathe('elbow', n, 'dark', (-3.3, 0, 0), (1, 0, 0), [(0, 2.0), (0.2, 2.7), (1.2, 2.7), (1.4, 2.3), (5.2, 2.3), (5.4, 2.7), (6.4, 2.7), (6.6, 2.0)], 10, ends=OPEN)
         for x, w in ((-3.3, -1), (3.3, 1)):
             k.lathe('elbowpin', n, 'chrome', (x, 0, 0), (w, 0, 0), [(-0.1, 2.05), (0.2, 2.05), (0.6, 1.5)], 10, ends=(False, True))
-        k.cable('armhose', (u, (-3.0, 12.0, 1.4)), (n, (-1.4, 6.0, 4.6)), 'rubber', 0.6, 9, 6, sag=(-0.6, 0, 2.2), lead=0.15, crease=70)
-        k.plate('bracer', n, 'copper', c, '-z', [(0.6, 4.4), (4.2, 6.4), (5.7, 9.6), (4.9, 14.4), (4.1, 18.9), (1.9, 19.8), (-0.3, 18.8), (-2.2, 14.2), (-4.1, 9.6), (-3.2, 6.4)], 18,
-                high=0.6, bevel=0.35, bulge=0.7, soft=1.0, rows=3, mid=(1.2, 12.0))
-        pipe(k, 'bracerpipe', n, 'teal', c, '-z', [(-5.0, 8.2), (-3.2, 4.4), (0.4, 1.3), (4.2, 4.4), (6.4, 8.4)], 9, r=0.6, lift=0.3)
+        k.cable('armhose', (u, (-2.6, 9.7, 0.9)), (n, (-1.4, 6.0, 4.6)), 'rubber', 0.6, 9, 6, sag=(-0.6, 0, 2.2), lead=0.15, crease=70)
+        k.plate('elbowcap', n, 'copper', c, '-z', [(-2.0, -0.9), (2.2, -0.9), (2.6, 0.9), (0.4, 2.2), (-2.2, 0.9)], 8, high=0.5, bevel=0.3, bulge=0.3, soft=0.5, rows=1)
+        pipe(k, 'strutin', n, 'teal', c, '-z', [(-3.6, 0.2), (-1.8, 3.2), (-0.1, 7.6)], 6, r=0.68, lift=0.35)
+        pipe(k, 'strutout', n, 'teal', c, '-z', [(4.4, 0.2), (2.9, 3.2), (1.2, 7.6)], 6, r=0.68, lift=0.35)
+        rib(k, 'spar', n, 'teal', c, '-z', [(0.5, 6.6), (0.8, 10.0), (1.4, 15.0), (1.9, 19.0)], 6, w=2.3, h=0.9, section=slat, taper=1.2)
+        for name, v in (('ovalout', '+x'), ('ovalin', '-x')):
+            k.plate(name, n, 'copper', c, v, [(-1.0, 4.2), (0.9, 5.8), (1.2, 8.8), (-0.5, 11.6), (-2.7, 9.4), (-2.9, 6.4)], 11, high=0.65, bevel=0.35, bulge=0.8, soft=1.0, rows=2, crease=60)
+            k.plate(name + 'low', n, 'slate', c, v, [(-2.6, 12.4), (0.6, 12.4), (-0.4, 18.6), (-3.6, 18.6)], 4, high=0.4, bevel=0.3, bulge=0.2, rows=1)
         loop = [(0.4, 0.7), (3.6, 2.4), (5.2, 7.6), (3.4, 13.0), (1.5, 16.6), (-0.9, 13.0), (-3.4, 7.6), (-2.4, 2.4)]
-        pipe(k, 'armloop', n, 'teal', c, '+z', loop + loop[:1], 19, r=0.62, lift=0.0, closed=True)
-        k.plate('elbowplate', n, 'copper', c, '+z', [(0.4, 1.0), (3.6, 3.2), (4.5, 7.2), (2.6, 9.6), (0.9, 10.8), (-0.8, 9.6), (-2.6, 7.2), (-2.0, 3.2)], 12, high=0.5, bevel=0.3, bulge=0.5, soft=0.8, rows=2)
+        pipe(k, 'armloop', n, 'teal', c, '+z', loop + loop[:1], 17, r=0.62, lift=0.0, closed=True)
+        k.plate('elbowplate', n, 'copper', c, '+z', [(0.6, 1.4), (3.0, 3.0), (3.9, 7.0), (2.8, 10.2), (0.8, 11.4), (-1.0, 10.2), (-2.1, 7.0), (-1.4, 3.0)], 14, high=0.55, bevel=0.35, bulge=0.6, soft=0.8, rows=2)
         k.lathe('cuff', n, 'steel', k.pivot(H.LHAND, n) + [0, -2.6, 0], (0, 1, 0), [(0, 2.6), (0.3, 3.3), (1.5, 3.3), (1.8, 2.9), (1.8, 2.0)], 12, ends=OPEN)
-    k.mark('seam', n, c, '-z', [(-3.6, 9.4), (1.0, 8.2), (5.4, 9.4)], 0.11, lift=1.0)
-    k.mark('bolt', n, c, '-z', [(-0.9, 16.6), (3.6, 17.2), (-2.6, 8.2), (4.3, 8.0)], 0.28, lift=0.8)
+    k.mark('bolt', n, c, '+z', [(0.6, 2.7), (0.8, 10.2)], 0.26, lift=0.8)
+    k.mark('bolt', n, c, '+x', [(-1.0, 13.4), (-2.0, 17.6)], 0.26, lift=0.5)
     hand(k, H.LHAND)
 
 
@@ -303,42 +310,42 @@ def leg(k):
     k.hull('shin', n, 'dark', c, k.pick([(-3.6, -0.6), (-2.8, 0), 2, 7.5, 16, (29.0, 0), (29.5, -0.7)], [-4.4, 1.5, 6.5, 12, 29.5], [-4.2, 3.5, 11, 29.5]), k.pick(16, 8, 6), out=k.pick(-0.4, 0.5, 0.9), scale=k.pick(0.5, 1))
     if pc:
         k.lathe('knee', n, 'dark', (-4.0, 0, 0.6), (1, 0, 0), [(0, 2.3), (0.25, 3.2), (1.6, 3.2), (1.9, 2.8), (7.1, 2.8), (7.4, 3.2), (8.75, 3.2), (9.0, 2.3)], 12, ends=OPEN)
-        for x, w in ((-4.0, -1), (5.0, 1)):
-            k.lathe('kneepin', n, 'chrome', (x, 0, 0.6), (w, 0, 0), [(-0.1, 2.4), (0.3, 2.4), (0.8, 1.7)], 12, ends=(False, True))
+        for x, w in ((-4.0, -1), (5.0, 1)):                                  # the copper bosses of the knee
+            k.lathe('kneeboss', n, 'copper', (x, -0.2, 0.6), (w, 0, 0), [(-0.3, 3.0), (0.4, 3.0), (1.05, 2.4), (1.4, 1.5), (1.5, 0.7)], 12, ends=(False, True), crease=85)
         for x in (-1.6, 2.6):
-            k.cable(f'kneehose{int(x > 0)}', (H.LUPLEG, (0.4 + 0.5 * np.sign(x), 29.0, 3.4)), (n, (x, 7.5, 7.0)), 'rubber', 0.62, 9, 6, sag=(0, 0, 2.4), lead=0.15, crease=70)
+            k.cable(f'kneehose{int(x > 0)}', (H.LUPLEG, (0.4 + 0.5 * np.sign(x), 29.0, 3.4)), (n, (x, 2.6, 5.6)), 'rubber', 0.62, 8, 6, sag=(0, 0, 2.6), lead=0.15, crease=70)
+    knee = [(0.5, -0.4), (4.6, 0.6), (7.0, 3.6), (6.0, 8.0), (0.5, 9.6), (-5.0, 8.0), (-6.0, 3.6), (-3.6, 0.6)]
     if close:
-        for name, pts, mid in (('capout', [(1.2, -0.6), (4.4, -1.2), (6.9, 1.4), (7.0, 5.0), (4.6, 7.8), (1.9, 6.9), (0.9, 3.2)], (4.1, 3.0)),
-                               ('capin', [(-0.2, -0.6), (-3.3, -1.2), (-5.8, 1.4), (-5.9, 5.0), (-3.6, 7.8), (-0.9, 6.9), (0.0, 3.2)], (-3.0, 3.0))):
-            k.plate(name, n, 'copper', c, '-z', pts, k.pick(14, 5), high=0.7, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.5, 1.1), rows=k.pick(3, 1), soft=k.pick(1.2, 0), mid=mid, deep=k.pick(1.8, 1.4))
+        k.plate('kneepad', n, 'silver', c, '-z', knee, k.pick(18, 6), high=0.8, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.0, 0.8), rows=k.pick(2, 1), soft=k.pick(1.0, 0), mid=(0.5, 4.6), deep=k.pick(1.6, 1.3))
+        k.plate('calf', n, 'copper', c, 'wrap', [(14, 5.6), (40, 2.2), (90, 1.0), (140, 2.2), (166, 5.6), (161, 14.0), (146, 22.4), (90, 25.0), (34, 22.4), (19, 14.0)], k.pick(18, 6),
+                high=0.75, bevel=k.pick(0.4, 0.8), bulge=k.pick(1.0, 0.6), rows=k.pick(3, 1), soft=k.pick(1.6, 0), mid=(90, 12.5), crease=70)
     if pc:
-        k.block('patella', n, 'steel', (0.5, -2.2, -0.9), (4.6, 3.4, 5.0), 1.0)
-        rib(k, 'kneering', n, 'copper', c, 'wrap', [(-8, 1.6), (30, 1.2), (90, 0.6), (150, 1.2), (188, 1.6)], 9, w=3.4, h=0.5, section=band)
-        rib(k, 'calftop', n, 'copper', c, 'wrap', [(-22, 6.0), (30, 5.6), (90, 5.2), (150, 5.6), (202, 6.0)], 10, w=3.6, h=0.5, section=band)
-        for i, (y, w, m, h) in enumerate(((9.8, 2.2, 'slate', 0.55), (13.0, 2.2, 'copper', 0.4), (17.7, 4.2, 'slate', 0.6), (23.6, 5.2, 'copper', 0.45), (28.2, 1.7, 'slate', 0.75))):
-            rib(k, f'band{i}', n, m, c, 'wrap', [(-47, y), (30, y), (90, y), (150, y), (227, y)], 11, w=w, h=h, section=band)
-        k.plate('shinpanel', n, 'slate', c, '-z', [(-2.6, 10.2), (3.5, 10.2), (4.0, 27.9), (-3.0, 27.9)], 8, high=0.75, bevel=0.35, soft=0.6, rows=1)
-        k.plate('window', n, 'steel', c, '-z', [(-1.6, 16.4), (2.5, 16.4), (2.6, 22.6), (-1.7, 22.6)], 8, high=1.15, bevel=0.3, soft=0.5, rows=1, dish=0.35)
-        for s in BOTH:
-            pipe(k, f'shinpipe{s}', n, 'teal', c, '-z', [(0.45 + s * 3.7, 9.2), (0.45 + s * 4.0, 18), (0.5 + s * 4.3, 28.6)], 5, r=0.55)
-        for i, y in enumerate((12.4, 25.4)):
-            k.plate('shinbar', n, 'dark', c, '-z', [(-1.7, y - 0.6), (2.6, y - 0.6), (2.6, y + 0.6), (-1.7, y + 0.6)], 4, high=1.05, bevel=0.25, rows=1)
-    k.mark('bolt', n, c, 'wrap', [(a, y) for a in (-40, 20, 90, 160, 220) for y in (17.7, 23.6)], 0.34)
-    k.mark('seam', n, c, 'wrap', [(90, 15.8), (90, 26.0)], 0.12)
-    k.mark('bolt', n, c, '-z', [(-2.1, 11.1), (3.0, 11.1), (-2.4, 27.0), (3.4, 27.0)], 0.28, lift=0.75)
+        k.plate('kneestar', n, 'silver', c, '-z', [(0.5, 1.2), (3.2, 4.6), (0.5, 8.6), (-2.2, 4.6)], 4, high=1.9, bevel=0.5, bulge=0.7, rows=1)
+        rib(k, 'kneecap', n, 'copper', c, '-z', [(-4.0, -0.3), (-2.6, -1.8), (0.5, -2.7), (3.6, -1.8), (5.0, -0.3)], 7, w=2.8, h=0.9, section=slat)
+        k.block('kneetop', n, 'copper', (0.5, -2.4, -0.4), (5.0, 3.2, 5.2), 1.0)
+        for i in range(6):                                                   # the greaves: ribs across the front
+            y = 11.0 + 3.1 * i
+            rib(k, f'greave{i}', n, 'slate', c, 'wrap', [(-172 + 3 * i, y + 0.5), (-130, y), (-90, y - 0.2), (-50, y), (-8 - 3 * i, y + 0.5)], 7, w=2.2, h=0.6, section=band)
+        rib(k, 'heelband', n, 'slate', c, 'wrap', [(20, 27.4), (90, 27.6), (160, 27.4)], 8, w=3.6, h=0.6, section=band)
+        for s in BOTH:                                                       # the seam between greaves and calf
+            a = 90 - s * 82
+            pipe(k, f'shinpipe{s}', n, 'teal', c, 'wrap', [(a, 7.6), (90 - s * 78, 15.0), (90 - s * 66, 25.4)], 6, r=0.55)
+    k.mark('bolt', n, c, 'wrap', [(90 + a, y) for a in (-56, 56) for y in (5.4, 20.6)], 0.34, lift=0.9)
+    k.mark('seam', n, c, 'wrap', [(90, 3.0), (90, 23.5)], 0.12, lift=1.4)
+    k.mark('bolt', n, c, '-z', [(5.2, 2.9), (-4.2, 2.9), (4.8, 7.4), (-3.8, 7.4)], 0.28, lift=1.0)
     # the ankle and the boot
     f = H.LFOOT
     c = k.carrier('boot', f, 'z', -12.9, 5.6, soft=11, along=0.45)
     if pc:
         k.cable('ankle', (n, (0.4, 26.0, 6.4)), (f, (0.7, -0.6, -1.6)), 'rubber', 3.9, 9, 10, rings=0.1, lead=0.2, crease=60, scale=0.5)
         lames = []
-        for z in (1.6, -1.4, -4.4, -7.4):                                    # overlapping lames, cut out of one skin
+        for z in (1.6, -1.2, -4.0, -6.8):                                    # overlapping lames, cut out of one skin
             lames += [(z, -0.5), (z - 0.35, 0.05), (z - 2.7, 0.45)]
-        k.hull('boot', f, 'slate', c, lames + [(-10.4, -0.5)], 22, crease=30, ends=(True, False))
-        k.hull('sole', f, 'rubber', c, [(-10.3, 0.0), (-10.7, 0.5), (-12.5, 0.5), (-12.9, 0.1)], 22, crease=30, ends=(False, True), scale=0.6)
-        for s in BOTH:
-            p, nn = c.view(('-x', '', '+x')[s + 1], [(0.6, -5.6)])
-            k.lathe(f'anklebolt{s}', f, 'chrome', p[0] - nn[0] * 0.3, nn[0], [(0, 1.7), (1.0, 1.7), (1.4, 1.3)], 10, ends=(False, True))
+        k.hull('boot', f, 'slate', c, lames + [(-9.7, -0.5)], 22, crease=30, ends=(True, False))
+        k.hull('sole', f, 'slate', c, [(-9.6, -0.2), (-9.8, 0.55), (-12.1, 0.55), (-12.3, 0.2)], 22, crease=30, ends=OPEN)
+        k.hull('tread', f, 'rubber', c, [(-12.2, 0.2), (-12.9, 0.1)], 22, crease=30, ends=(False, True), scale=0.5)
+        p, nn = c.view('+x', [(0.6, -5.6)])
+        k.lathe('anklebolt', f, 'chrome', p[0] - nn[0] * 0.3, nn[0], [(0, 1.7), (1.0, 1.7), (1.4, 1.3)], 10, ends=(False, True))
     else:
         k.hull('boot', f, 'slate', c, k.pick([], [4.0, -2.5, -8.6, -12.8], [4.0, -8.2, -12.8]), k.pick(0, 8, 6), out=k.pick(0, 0.35, 0.8))
 

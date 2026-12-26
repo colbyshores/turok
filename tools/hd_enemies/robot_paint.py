@@ -19,7 +19,8 @@ MATERIAL = {
     'copper': ('copper', 74, 0.26, 62, 50, 0.022, 0.60, 0.66),
     'steel': ('metal', 64, 0.32, 44, 46, 0.022, 0.40, 0.0),
     'teal': ('metal', 60, 0.36, 62, 46, 0.02, 0.0, 0.0),
-    'slate': ('metal', 56, 0.26, 26, 44, 0.03, 0.40, 0.30),
+    'silver': ('metal', 98, 0.36, 78, 40, 0.02, 0.25, 0.30),
+    'slate': ('metal', 70, 0.26, 26, 44, 0.03, 0.40, 0.30),
     'dark': ('metal', 23, 0.30, 18, 26, 0.03, 0.0, 0.0),
     'rubber': ('metal', 15, 0.25, 14, 8, 0.03, 0.0, 0.0),
     'gem': ('gem', 0, 0, 0, 0, 0, 0, 0), 'visor': ('visor', 0, 0, 0, 0, 0, 0, 0),
@@ -32,7 +33,7 @@ def load(data, texset, frame, enlarged=True):
     name = f'tex_n64_{texset:04d}_{frame:02d}.png'
     big = os.path.join(os.environ.get('ROBOT_ENLARGED', ''), name)
     if enlarged and os.environ.get('ROBOT_ENLARGED') and os.path.exists(big):
-        return np.asarray(Image.open(big).convert('RGB'), float)
+        return np.asarray(Image.open(big).convert('RGB'), float)[::-1]       # the archive's own are upside down
     return np.asarray(Image.open(f'{data}/robots/{name}').convert('RGB'), float)
 
 
@@ -305,7 +306,7 @@ def paint(look, actor, bind, kits, meshes, out, data, say):
     for g, name in enumerate(('body', 'head')):
         x = Texels(pc, g, look.texture_size['pc'][g], first)
         ao = softened(x, occlusion(tri, x.p, x.n), 1.2)
-        inner = depth_inside(x)
+        inner = np.where(np.array([p.rim for p in kit.parts])[x.part], depth_inside(x), 0.6)
         say(name, f'{x.mask.mean():.0%} of the texture used, occlusion {ao.mean():.2f}')
         painter = softened(x, painters_light(look, actor, bind, kit, x, data), 5)
         l, material = brightness(kit, x, ao, x.near_edges(sharp, 0.24), painter, inner)
@@ -315,7 +316,7 @@ def paint(look, actor, bind, kits, meshes, out, data, say):
             pictures[name, f] = x.image(c)
             save(pictures[name, f], f'{out}/pc_{name}{f}.png')
     say('PC painted')
-    coarse(look, kits, meshes, pictures, out)
+    coarse(look, kits, meshes, pictures, lamps, out)
     say('3DS painted')
 
 
@@ -323,20 +324,21 @@ def save(img, path):
     Image.fromarray(np.clip(np.round(img), 0, 255).astype(np.uint8)).save(path)
 
 
-def coarse(look, kits, meshes, pictures, out, over=4):
+def coarse(look, kits, meshes, pictures, lamps, out, over=4):
     """The 3DS textures: from every texel of the coarse model, what lies there on the PC model, four samples a side."""
     pc, low = meshes['pc'], meshes['close']
-    tri, up = pc['v'][pc['f']], unit(pc['n'][pc['f']].mean(1))
+    tri = pc['v'][pc['f']]
     node = np.array([p.node for p in kits[0].parts])[pc['part']]
     first = once(kits[1], low)
     for g, name in enumerate(('body', 'head')):
         size = look.texture_size['close'][g]
         x = Texels(low, g, size * over, first)
+        pane, inner = np.array([p.material == 'visor' for p in kits[1].parts])[x.part], depth_inside(x)      # the light is painted, not looked up
         hit, weight = np.full(len(x.p), -1), np.zeros((len(x.p), 3))
         for n in sorted({kits[1].parts[i].node for i in np.unique(x.part)}):
             m = np.isin(x.part, [i for i, p in enumerate(kits[1].parts) if p.node == n])
             k = np.nonzero(node == n)[0]
-            _, t, w = soft_raster.cast(x.p[m] + x.n[m] * 3.2, -x.n[m], tri[k], 6.0)
+            _, t, w = soft_raster.cast(x.p[m] + x.n[m] * 4.8, -x.n[m], tri[k], 8.5)
             hit[m] = np.where(t >= 0, k[t], -1)
             weight[m] = w
         ok = hit >= 0
@@ -360,6 +362,7 @@ def coarse(look, kits, meshes, pictures, out, over=4):
             k = pc['group'][q] == look.metal
             texel[k] = (88 + 34 * there[k, 2] + 70 * np.exp(-((there[k, 2] - 0.3) / 0.16) ** 2))[:, None]        # a grey tube with a glint
             c[ok] = texel * relief[:, None]
+            c[pane & ok] = lamp(lamps[f], inner[pane & ok] * 1.3)
             filled = np.zeros(x.mask.shape, bool)
             filled[x.mask] = ok
             img = np.zeros((*x.mask.shape, 3))

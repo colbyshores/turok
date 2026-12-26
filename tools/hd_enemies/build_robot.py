@@ -71,7 +71,7 @@ def cart(path):
     write_actor(f'{DATA}/rom/obj_{robots.Robot.object:04d}.bin', nodes, us)
     os.makedirs(f'{DATA}/robots', exist_ok=True)
     for name in archive.names('textures/tex_n64_'):
-        Image.fromarray(archive.image(name)[::-1]).save(f'{DATA}/robots/{os.path.basename(name)}')
+        Image.fromarray(archive.image(name)).save(f'{DATA}/robots/{os.path.basename(name)}')
     say('robots:', len(nodes), 'nodes,', [len(p) for _, p in nodes], 'parts each')
 
 

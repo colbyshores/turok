@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import human as H, rom_actor, robots, robot_paint, soft_raster
+import human as H, rom_actor, robots, soft_raster
 from rom_actor import NO_TEXTURE, REFLECT, TRANSPARENT
 from robot_mesh import unit
 
@@ -215,7 +215,6 @@ def checks(name):
     """Over all animations: nothing opens, nothing turns inside out, the outline stays the original's, the budgets hold."""
     look = robots.LOOKS[name]
     actor = rom_actor.Actor(f'{DATA}/rom/obj_{look.object:04d}.bin')
-    bind = look.bind(actor)
     report = {}
     poses = [actor.pose(a, k) for a in actor.anims for k in range(0, a.frames, 6)]
     for level in look.levels:
@@ -246,13 +245,12 @@ def checks(name):
                 mid = (old.reshape(-1, 3).min(0) + old.reshape(-1, 3).max(0)) / 2
                 k = s * 0.8 / np.ptp(old.reshape(-1, 3), 0).max()
                 q, o = ((x - mid) @ rot.T * k + [s / 2, s / 2, 0] for x in (tri, old))
-                a, _, _ = soft_raster.raster(q, s, s)
+                a, _, near = soft_raster.raster(q, s, s)
+                front = soft_raster.raster(q, s, s, cull=True)[2]
                 b, _, _ = soft_raster.raster(o, s, s)
-                u, w = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
-                c = u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]
-                hit = a[(a >= 0) & (a < len(m.f))]
-                inside += int((c[hit] > 0).sum())
-                seen += len(hit)
+                mine = (a >= 0) & (a < len(m.f))
+                inside += int((mine & (front > near + 0.3 * k)).sum())        # (a blade's two sides lie closer than that)
+                seen += int(mine.sum())
                 x, y = a >= 0, b >= 0
                 cover.append((x & y).sum() / y.sum())
                 extra.append((x & ~y).sum() / y.sum())

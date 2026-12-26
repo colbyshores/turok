@@ -179,7 +179,7 @@ def facing(v, f, uv, out):
 
 class Part:
     """One part: v (n, 3) in bind space, f, uv per corner in units of its rectangle `size`, bone a and b with the share of b."""
-    __slots__ = ('name', 'node', 'material', 'v', 'f', 'uv', 'size', 'a', 'b', 'w', 'group', 'crease', 'scale')
+    __slots__ = ('name', 'node', 'material', 'v', 'f', 'uv', 'size', 'a', 'b', 'w', 'group', 'crease', 'scale', 'rim')
 
 
 class Kit:
@@ -218,12 +218,12 @@ class Kit:
             self.carriers[name] = Carrier(self.original(node, sections), axis, lo, hi, **k)
         return self.carriers[name]
 
-    def add(self, name, node, material, v, f, uv, size, out, flex=None, crease=34.0, scale=1.0, bind=False):
+    def add(self, name, node, material, v, f, uv, size, out, flex=None, crease=34.0, scale=1.0, bind=False, rim=True):
         """v in node coordinates (bind=True: already in bind space); out: per triangle a direction it should face.
-        flex: (other node, share of it per vertex)."""
+        flex: (other node, share of it per vertex). rim: painted darker toward its edges, as a plate is."""
         p = Part()
         v, f, uv = arr(v), np.asarray(f, int).reshape(-1, 3), arr(uv).reshape(-1, 3, 2)
-        p.name, p.material, p.size, p.crease, p.scale = name, material, size, crease, scale
+        p.name, p.material, p.size, p.crease, p.scale, p.rim = name, material, size, crease, scale, rim
         p.node = self.node(node)
         f, uv = facing(v, f, uv, out)
         w = v if bind else self.world(node, v)
@@ -364,7 +364,7 @@ class Kit:
         z = np.cross(d, x)
         th = np.radians(turn) + np.arange(seg) * 2 * np.pi / seg
         rings = [arr(origin) + d * t + (x * np.cos(th)[:, None] * squash[0] + z * np.sin(th)[:, None] * squash[1]) * r for t, r in profile]
-        return self.rings(name, node, material, rings, **k)
+        return self.rings(name, node, material, rings, rim=False, **k)
 
     def ball(self, name, node, material, at, r, seg, rows, axis=(0, 1, 0), **k):
         a = np.linspace(0, np.pi, rows + 1)[1:-1]
