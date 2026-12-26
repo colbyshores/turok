@@ -1682,18 +1682,6 @@ static void gfx_citro3d_finish_render(void) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Framebuffer slots of the rendering API: no effect framebuffers exist on this backend
-// ---------------------------------------------------------------------------
-
-static void gfx_citro3d_update_framebuffer_parameters(int fb, uint32_t w, uint32_t h, uint32_t msaa,
-        bool invert_y, bool render_target, bool depth, bool extract_depth) {
-    (void)fb; (void)w; (void)h; (void)msaa; (void)invert_y; (void)render_target; (void)depth;
-    (void)extract_depth;
-}
-static bool gfx_citro3d_start_draw_to_framebuffer(int fb, float noise_scale) {
-    (void)fb; (void)noise_scale; return true;
-}
 static void gfx_citro3d_clear_framebuffer(bool color, bool depth) {
     // PD clears the depth buffer mid-frame (zbufClear → gDPClearDepthEXT →
     // clear_framebuffer(false,true)) right before drawing the first-person
@@ -1781,8 +1769,6 @@ struct GfxRenderingAPI gfx_citro3d_api = {
     gfx_citro3d_start_frame,
     gfx_citro3d_end_frame,
     gfx_citro3d_finish_render,
-    gfx_citro3d_update_framebuffer_parameters,
-    gfx_citro3d_start_draw_to_framebuffer,
     gfx_citro3d_clear_framebuffer,
     NULL,                                         // internal_res_bind
     NULL,                                         // internal_res_present

@@ -14,7 +14,7 @@
 
 #include <PR/mbi.h>          /* _SHIFTL (gbi.h's macros need it) */
 #include <PR/gbi.h>          /* Gfx */
-#include "gfx_api.h"         /* GfxInitSettings, gfx_init, gfx_start_frame, gfx_end_frame */
+#include "gfx_api.h"         /* gfx_init, gfx_start_frame, gfx_end_frame */
 #include "turok_env.h"
 #include "turok_gfx.h"       /* native HAL: tgfx_native_init, tgfx_init */
 #include "turok_hwinstr.h"
@@ -53,24 +53,16 @@ static int s_frame_open = 0;          /* a gfx frame is in progress (start..end)
 
 void turokGfxInit(int w, int h)
 {
-    struct GfxInitSettings settings;
     if (s_inited) return;
     if (w > 0) s_w = w;
     if (h > 0) s_h = h;
 
     tgfx_native_init();   /* boot-time HAL self-tests */
 
-    for (size_t i = 0; i < sizeof(settings); i++) ((char*)&settings)[i] = 0;
-    settings.wapi = &TUROK_WM;
-    settings.rapi = &TUROK_RAPI;
-    settings.window_settings.title = "turok";
-    settings.window_settings.width = (uint32_t)s_w;
-    settings.window_settings.height = (uint32_t)s_h;
-
 #ifdef PLATFORM_3DS
     plat3dsBootLog("[tgfx] gfx_init: enter");
 #endif
-    gfx_init(&settings);
+    gfx_init(&TUROK_WM, &TUROK_RAPI, (uint32_t) s_w, (uint32_t) s_h);
 #ifdef PLATFORM_3DS
     plat3dsBootLog("[tgfx] gfx_init: done");
 #endif

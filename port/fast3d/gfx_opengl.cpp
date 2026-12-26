@@ -181,21 +181,6 @@ static void gfx_opengl_end_frame(void) {
 static void gfx_opengl_finish_render(void) {
 }
 
-/* The default framebuffer is the only render target; its size is whatever the window reports. */
-static void gfx_opengl_update_framebuffer_parameters(int fb_id, uint32_t width, uint32_t height, uint32_t msaa_level,
-                                                     bool opengl_invert_y, bool render_target, bool has_depth_buffer,
-                                                     bool can_extract_depth) {
-    (void) fb_id; (void) width; (void) height; (void) msaa_level; (void) opengl_invert_y;
-    (void) render_target; (void) has_depth_buffer; (void) can_extract_depth;
-}
-
-/* There are no offscreen targets: draws go to the default framebuffer or the internal-resolution
- * target bound by internal_res_bind. */
-bool gfx_opengl_start_draw_to_framebuffer(int fb_id, float noise_scale) {
-    (void) fb_id; (void) noise_scale;
-    return false;
-}
-
 void gfx_opengl_clear_framebuffer(bool clear_color, bool clear_depth) {
     /* TUROK_CAPTURE_DEPTH: dump on every depth-only clear. The mid-frame weapon z-clear is the last
      * one of the frame, so the file left after the capture frame holds the world's depth. */
@@ -282,8 +267,6 @@ struct GfxRenderingAPI gfx_opengl_api = {
     gfx_opengl_start_frame,
     gfx_opengl_end_frame,
     gfx_opengl_finish_render,
-    gfx_opengl_update_framebuffer_parameters,
-    gfx_opengl_start_draw_to_framebuffer,
     gfx_opengl_clear_framebuffer,
     gfx_opengl_internal_res_bind,
     gfx_opengl_internal_res_present,

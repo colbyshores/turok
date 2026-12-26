@@ -34,8 +34,6 @@ static bool  sStereoActive = false;
 static float sStereoLevel  = 0.0f;
 static bool  sStereoEnabled = true;   // master toggle (config/arg)
 
-static int   sTargetFps = 60;
-
 // ── Bottom-screen backlight (battery) ──────────────────────────────────────
 // The bottom screen shows the map, the HUD if the player moved it there, or the pad-rebind buttons, and is lit only while
 // it shows something (gfx_3ds_handle_events). ★ Leaving the game (HOME menu: ONSUSPEND, sleep: ONSLEEP) powers it back on, or the
@@ -117,8 +115,8 @@ static void topTargetsFollowSetting(void) {
     if (!topTargetsMake(want ? 2 : 1)) topTargetsMake(1);
 }
 
-static void gfx_3ds_init(const struct GfxWindowInitSettings *settings) {
-    (void)settings;
+static void gfx_3ds_init(uint32_t width, uint32_t height) {
+    (void)width; (void)height;
 
     // Run the New 3DS at full clock + extra L2 cache if available (no-op on O3DS).
     osSetSpeedupEnable(true);
@@ -172,35 +170,7 @@ static void gfx_3ds_close(void) {
     gfxExit();
 }
 
-static int gfx_3ds_get_display_mode(int modenum, int *w, int *h) {
-    (void)modenum;
-    *w = 400; *h = 240;
-    return 1;
-}
-static int gfx_3ds_get_current_display_mode(int *w, int *h) {
-    *w = 400; *h = 240;
-    return 1;
-}
-static int gfx_3ds_get_num_display_modes(void) { return 1; }
-
-static int32_t gfx_3ds_get_fullscreen_state(void) { return 1; }
-static void gfx_3ds_set_fullscreen_changed_callback(void (*cb)(bool)) { (void)cb; }
-static void gfx_3ds_set_fullscreen(bool enable) { (void)enable; }
-static void gfx_3ds_set_fullscreen_exclusive(bool exc) { (void)exc; }
-static void gfx_3ds_set_fullscreen_flag(int32_t mode) { (void)mode; }
-static int32_t gfx_3ds_get_fullscreen_flag_mode(void) { return 1; }
-static int32_t gfx_3ds_get_maximized_state(void) { return 0; }
-static void gfx_3ds_set_maximize(bool enable) { (void)enable; }
-static void gfx_3ds_get_active_window_refresh_rate(uint32_t *rr) { if (rr) *rr = 60; }
-static void gfx_3ds_set_cursor_visibility(bool v) { (void)v; }
-static void gfx_3ds_set_closest_resolution(int32_t w, int32_t h, bool c) { (void)w; (void)h; (void)c; }
-static void gfx_3ds_set_dimensions(uint32_t w, uint32_t h, int32_t x, int32_t y) { (void)w; (void)h; (void)x; (void)y; }
-static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h, int32_t *x, int32_t *y) {
-    if (w) *w = 400; if (h) *h = 240; if (x) *x = 0; if (y) *y = 0;
-}
-static void gfx_3ds_get_centered_positions(int32_t w, int32_t h, int32_t *x, int32_t *y) {
-    (void)w; (void)h; if (x) *x = 0; if (y) *y = 0;
-}
+static void gfx_3ds_get_dimensions(uint32_t *w, uint32_t *h) { *w = 400; *h = 240; }
 
 static void gfx_3ds_handle_events(void) {
     extern int g_turok_quit_requested;   // pause-menu "quit game" → clean exit to HOME (same path as HOME-close)
@@ -259,58 +229,8 @@ static void gfx_3ds_handle_events(void) {
     gfxSet3D(sStereoActive);
 }
 
-static bool gfx_3ds_start_frame(void) {
-    return true;
-}
-static void gfx_3ds_swap_buffers_begin(void) {} // present is C3D_FrameEnd in the renderer
-static void gfx_3ds_swap_buffers_end(void) {}
-
-static double gfx_3ds_get_time(void) {
-    // Use the CPU tick directly rather than osGetTime() — PD's libultra defines
-    // its own osGetTime (which wins at link), so its units aren't libctru's ms.
-    // Only used for the FPS-counter delta, so the exact epoch doesn't matter.
-    return svcGetSystemTick() / (double)SYSCLOCK_ARM11; // seconds
-}
-static int32_t gfx_3ds_get_target_fps(void) { return sTargetFps; }
-static void gfx_3ds_set_target_fps(int fps) { sTargetFps = fps; }
-static bool gfx_3ds_can_disable_vsync(void) { return false; }
-static void *gfx_3ds_get_window_handle(void) { return (void *)sTopLeft; }
-static void gfx_3ds_set_window_title(const char *title) { (void)title; }
-static int gfx_3ds_get_swap_interval(void) { return 1; }
-static bool gfx_3ds_set_swap_interval(int interval) { (void)interval; return true; }
-
-// ---------------------------------------------------------------------------
+static void gfx_3ds_nothing(void) {}   // the frame opens and is presented in the renderer (C3D_FrameBegin / C3D_FrameEnd)
 
 struct GfxWindowManagerAPI gfx_3ds = {
-    gfx_3ds_init,
-    gfx_3ds_close,
-    gfx_3ds_get_display_mode,
-    gfx_3ds_get_current_display_mode,
-    gfx_3ds_get_num_display_modes,
-    gfx_3ds_get_fullscreen_state,
-    gfx_3ds_set_fullscreen_changed_callback,
-    gfx_3ds_set_fullscreen,
-    gfx_3ds_set_fullscreen_exclusive,
-    gfx_3ds_set_fullscreen_flag,
-    gfx_3ds_get_fullscreen_flag_mode,
-    gfx_3ds_get_maximized_state,
-    gfx_3ds_set_maximize,
-    gfx_3ds_get_active_window_refresh_rate,
-    gfx_3ds_set_cursor_visibility,
-    gfx_3ds_set_closest_resolution,
-    gfx_3ds_set_dimensions,
-    gfx_3ds_get_dimensions,
-    gfx_3ds_get_centered_positions,
-    gfx_3ds_handle_events,
-    gfx_3ds_start_frame,
-    gfx_3ds_swap_buffers_begin,
-    gfx_3ds_swap_buffers_end,
-    gfx_3ds_get_time,
-    gfx_3ds_get_target_fps,
-    gfx_3ds_set_target_fps,
-    gfx_3ds_can_disable_vsync,
-    gfx_3ds_get_window_handle,
-    gfx_3ds_set_window_title,
-    gfx_3ds_get_swap_interval,
-    gfx_3ds_set_swap_interval,
+    gfx_3ds_init, gfx_3ds_handle_events, gfx_3ds_get_dimensions, gfx_3ds_nothing, gfx_3ds_nothing, NULL,
 };

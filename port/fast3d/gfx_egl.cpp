@@ -66,9 +66,9 @@ static void egl_make_fbo(void) {
 
 /* ------------------------------------------------------------------ WM impl */
 
-static void egl_init(const struct GfxWindowInitSettings *set) {
-    s_w = (int)set->width ? (int)set->width : 320;
-    s_h = (int)set->height ? (int)set->height : 240;
+static void egl_init(uint32_t width, uint32_t height) {
+    s_w = (int)width;
+    s_h = (int)height;
 
     PFNEGLGETPLATFORMDISPLAYEXTPROC getPlatformDisplay =
         (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
@@ -151,86 +151,20 @@ static void egl_init(const struct GfxWindowInitSettings *set) {
     /* FBO is created lazily in start_frame, after gfx_opengl loaded GL via glad. */
 }
 
-static void egl_close(void) {
-    if (s_dpy != EGL_NO_DISPLAY) {
-        eglMakeCurrent(s_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-        if (s_ctx != EGL_NO_CONTEXT) eglDestroyContext(s_dpy, s_ctx);
-        eglTerminate(s_dpy);
-    }
-    if (s_gbm) { gbm_device_destroy(s_gbm); s_gbm = nullptr; }
-    if (s_drm_fd >= 0) { close(s_drm_fd); s_drm_fd = -1; }
-    free(s_buf); s_buf = nullptr;
-}
-
-static int  egl_get_display_mode(int n, int *w, int *h) { (void)n; *w = s_w; *h = s_h; return 1; }
-static int  egl_get_current_display_mode(int *w, int *h) { *w = s_w; *h = s_h; return 1; }
-static int  egl_get_num_display_modes(void) { return 1; }
-static int32_t egl_zero32(void) { return 0; }
-static void egl_set_fs_changed_cb(void (*cb)(bool)) { (void)cb; }
-static void egl_set_bool(bool b) { (void)b; }
-static void egl_set_i32(int32_t m) { (void)m; }
-static int32_t egl_get_fs_flag_mode(void) { return 0; }
-static void egl_get_refresh_rate(uint32_t *r) { *r = 30; }
-static void egl_set_closest_res(int32_t w, int32_t h, bool c) { (void)w; (void)h; (void)c; }
-static void egl_set_dimensions(uint32_t w, uint32_t h, int32_t x, int32_t y) { (void)w;(void)h;(void)x;(void)y; }
-static void egl_get_dimensions(uint32_t *w, uint32_t *h, int32_t *x, int32_t *y) {
-    *w = (uint32_t)s_w; *h = (uint32_t)s_h; if (x) *x = 0; if (y) *y = 0;
-}
-static void egl_get_centered(int32_t w, int32_t h, int32_t *x, int32_t *y) { (void)w;(void)h; *x = 0; *y = 0; }
-static void egl_handle_events(void) {}
-static bool egl_start_frame(void) {
+static void egl_get_dimensions(uint32_t *w, uint32_t *h) { *w = (uint32_t)s_w; *h = (uint32_t)s_h; }
+static void egl_start_frame(void) {
     egl_make_fbo();                                   /* lazy: GL is loaded by now */
     glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);         /* keep our FBO the render target */
     glViewport(0, 0, s_w, s_h);
-    return true;
 }
-static void egl_noop(void) {}
-static double egl_get_time(void) { return 0.0; }
-static int32_t egl_get_target_fps(void) { return 30; }
-static void egl_set_target_fps(int f) { (void)f; }
-static bool egl_true(void) { return true; }
-static void *egl_get_window_handle(void) { return nullptr; }
-static void egl_set_title(const char *t) { (void)t; }
-static int  egl_get_swap_interval(void) { return 0; }
-static bool egl_set_swap_interval(int i) { (void)i; return false; }
+static void egl_nothing(void) {}
 /* There is no default framebuffer 0 in this surfaceless context (see the file header):
  * s_fbo is the real screen. The internal-resolution present uses this to blit onto the correct
  * target instead of assuming GL id 0, which every other PC backend treats as the real screen. */
 static uint32_t egl_get_screen_framebuffer(void) { egl_make_fbo(); return (uint32_t)s_fbo; }
 
 extern "C" struct GfxWindowManagerAPI gfx_egl_wm = {
-    egl_init,
-    egl_close,
-    egl_get_display_mode,
-    egl_get_current_display_mode,
-    egl_get_num_display_modes,
-    egl_zero32,                 /* get_fullscreen_state */
-    egl_set_fs_changed_cb,
-    egl_set_bool,               /* set_fullscreen */
-    egl_set_bool,               /* set_fullscreen_exclusive */
-    egl_set_i32,                /* set_fullscreen_flag */
-    egl_get_fs_flag_mode,
-    egl_zero32,                 /* get_maximized_state */
-    egl_set_bool,               /* set_maximize */
-    egl_get_refresh_rate,
-    egl_set_bool,               /* set_cursor_visibility */
-    egl_set_closest_res,
-    egl_set_dimensions,
-    egl_get_dimensions,
-    egl_get_centered,
-    egl_handle_events,
-    egl_start_frame,
-    egl_noop,                   /* swap_buffers_begin */
-    egl_noop,                   /* swap_buffers_end */
-    egl_get_time,
-    egl_get_target_fps,
-    egl_set_target_fps,
-    egl_true,                   /* can_disable_vsync */
-    egl_get_window_handle,
-    egl_set_title,
-    egl_get_swap_interval,
-    egl_set_swap_interval,
-    egl_get_screen_framebuffer,
+    egl_init, egl_nothing, egl_get_dimensions, egl_start_frame, egl_nothing, egl_get_screen_framebuffer,
 };
 
 /* --------------------------------------------------------------- capture */

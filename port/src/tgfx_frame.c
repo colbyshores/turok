@@ -20,23 +20,20 @@ struct GfxDimensions gfx_current_window_dimensions;
 struct GfxDimensions gfx_current_dimensions;
 
 int g_turok_proj_is_2d = 0;   /* 2D-ortho projection classification (tgfx_common feeds it) */
-static int32_t s_window_pos_x, s_window_pos_y;
 static struct GfxWindowManagerAPI *s_wapi;
 static struct GfxRenderingAPI     *s_rapi;
 static int s_using_internal_res;
 static int s_frame_open_done;
 
-void gfx_init(const struct GfxInitSettings *settings)
+void gfx_init(struct GfxWindowManagerAPI *wapi, struct GfxRenderingAPI *rapi, uint32_t width, uint32_t height)
 {
-    s_wapi = settings->wapi;
-    s_rapi = settings->rapi;
-    s_wapi->init(&settings->window_settings);
+    s_wapi = wapi;
+    s_rapi = rapi;
+    s_wapi->init(width, height);
     s_rapi->init();
-    s_rapi->update_framebuffer_parameters(0, settings->window_settings.width,
-                                          settings->window_settings.height, 1, false, true, true, true);
     gfx_current_dimensions.internal_mul = 1;
-    gfx_current_dimensions.width  = settings->window_settings.width;
-    gfx_current_dimensions.height = settings->window_settings.height;
+    gfx_current_dimensions.width  = width;
+    gfx_current_dimensions.height = height;
     gfx_current_dimensions.aspect_ratio =
         (float) gfx_current_dimensions.width / (float) gfx_current_dimensions.height;
     gfx_current_window_dimensions.aspect_ratio = gfx_current_dimensions.aspect_ratio;
@@ -45,8 +42,7 @@ void gfx_init(const struct GfxInitSettings *settings)
 void gfx_start_frame(void)
 {
     s_wapi->handle_events();
-    s_wapi->get_dimensions(&gfx_current_window_dimensions.width, &gfx_current_window_dimensions.height,
-                           &s_window_pos_x, &s_window_pos_y);
+    s_wapi->get_dimensions(&gfx_current_window_dimensions.width, &gfx_current_window_dimensions.height);
     if (gfx_current_window_dimensions.height == 0) gfx_current_window_dimensions.height = 1;
     gfx_current_window_dimensions.aspect_ratio =
         (float) gfx_current_window_dimensions.width / (float) gfx_current_window_dimensions.height;
@@ -71,17 +67,10 @@ void tgfx_native_frame_open(void)
     int first = !s_frame_open_done;
     if (first) {
         /* The window manager's frame begin (binds or creates the render target on headless backends). */
-        if (!s_wapi->start_frame()) return;
-        s_rapi->update_framebuffer_parameters(0, gfx_current_window_dimensions.width,
-                                              gfx_current_window_dimensions.height, 1, false, true, true,
-                                              true);
+        s_wapi->start_frame();
         s_rapi->start_frame();
     }
-    if (s_using_internal_res) {
-        s_rapi->internal_res_bind(gfx_current_dimensions.width, gfx_current_dimensions.height);
-    } else {
-        s_rapi->start_draw_to_framebuffer(0, (float) gfx_current_dimensions.height / 240.0f);
-    }
+    if (s_using_internal_res) s_rapi->internal_res_bind(gfx_current_dimensions.width, gfx_current_dimensions.height);
     s_rapi->clear_framebuffer(first ? true : false, true);
     if (first) tgfx_frame_clear_apply((int) gfx_current_dimensions.width, (int) gfx_current_dimensions.height);
     s_frame_open_done = 1;
@@ -106,8 +95,7 @@ void gfx_end_frame(void)
           s_rapi->internal_res_present(screen_fb, dst_x, dst_y, dst_w, dst_h); }
     }
     s_rapi->end_frame();
-    s_wapi->swap_buffers_begin();
-    s_wapi->swap_buffers_end();
+    s_wapi->swap_buffers();
     s_rapi->finish_render();
 }
 

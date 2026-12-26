@@ -10,19 +10,12 @@
 #include "gfx_sdl.h"
 #include "glad/glad.h"
 #include "png_write.h"
-#include "gfx_screen_config.h"
 #include "turok_binds.h"      /* PC-only rebindable key/mouse tokens + capture seam (defined in config.c) */
 #include "turok_perf.h"   /* the frame readout's wait hooks */
 #include "turok_padbinds.h"   /* shared gamepad button-remap table + capture seam (defined in config.c) */
 
 static SDL_Window* wnd;
 static SDL_GLContext ctx;
-static SDL_Renderer* renderer;
-static int sdl_to_lus_table[512];
-static bool vsync_enabled = true;
-// OTRTODO: These are redundant. Info can be queried from SDL.
-static int window_width = DESIRED_SCREEN_WIDTH;
-static int window_height = DESIRED_SCREEN_HEIGHT;
 /* saved PC settings (config.c) — used by gfx_sdl_init below + the mouse helpers further down. */
 extern "C" { extern float g_cfg_mouse_sens; extern int g_cfg_mouse_invert, g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen; }
 /* PORT: live-window request seam — the options menu (options.c) sets these, we apply them once per frame at the
@@ -32,11 +25,7 @@ extern "C" { extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullsc
  * framebuffer at this size and is scaled and letterboxed onto the real screen; see
  * refresh_internal_resolution() below. */
 extern "C" { extern int g_turok_internal_w, g_turok_internal_h; }
-static uint32_t fullscreen_flag = SDL_WINDOW_FULLSCREEN_DESKTOP;
 static bool fullscreen_state;
-static bool maximized_state;
-static bool is_running = true;
-static void (*on_fullscreen_changed_callback)(bool is_now_fullscreen);
 static SDL_GameController *g_sdl_controller = NULL;   /* PORT: opened in gfx_sdl_init */
 
 static int target_fps = 120; // above 60 since vsync is enabled by default
@@ -46,35 +35,9 @@ static uint64_t qpc_freq;
 #define FRAME_INTERVAL_US_NUMERATOR 1000000
 #define FRAME_INTERVAL_US_DENOMINATOR (target_fps)
 
-static int32_t gfx_sdl_get_maximized_state(void) {
-    return (int32_t)maximized_state;
-}
-
-static int32_t gfx_sdl_get_fullscreen_state(void) {
-    return (int32_t)fullscreen_state;
-}
-
-static int32_t gfx_sdl_get_fullscreen_flag_mode(void) {
-    return fullscreen_flag == SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : 1;
-}
-
-static void gfx_sdl_set_fullscreen_flag(int32_t mode) {
-    switch (mode) {
-        case 0: {
-            fullscreen_flag = SDL_WINDOW_FULLSCREEN_DESKTOP;
-        } break;
-        case 1: {
-            fullscreen_flag = SDL_WINDOW_FULLSCREEN;
-        } break;
-    }
-}
-
-static void set_fullscreen(bool on, bool call_callback) {
+static void set_fullscreen(bool on) {
     fullscreen_state = on;
-    SDL_SetWindowFullscreen(wnd, on ? fullscreen_flag : 0);
-    if (call_callback && on_fullscreen_changed_callback) {
-        on_fullscreen_changed_callback(on);
-    }
+    SDL_SetWindowFullscreen(wnd, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 /* Decides whether the current (fullscreen state, chosen resolution) needs internal-resolution
@@ -100,29 +63,18 @@ static void refresh_internal_resolution(void) {
     }
 }
 
-static void set_maximize_window(bool on) {
-	maximized_state = on;
-	if (on) {
-		SDL_MaximizeWindow(wnd);
-	} else {
-		SDL_RestoreWindow (wnd);
-	}
+static uint32_t window_refresh_rate(void) {
+    SDL_DisplayMode mode = {};
+    SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(wnd), &mode);
+    return (uint32_t)mode.refresh_rate;
 }
 
-static void gfx_sdl_get_active_window_refresh_rate(uint32_t* refresh_rate) {
-    int display_in_use = SDL_GetWindowDisplayIndex(wnd);
+static void gfx_sdl_init(uint32_t width, uint32_t height) {
+    (void)width; (void)height;   /* the window has its own size */
+    int window_width, window_height;
 
-    SDL_DisplayMode mode;
-    SDL_GetCurrentDisplayMode(display_in_use, &mode);
-    *refresh_rate = mode.refresh_rate;
-}
-
-static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
-    window_width = set->width;
-    window_height = set->height;
-
-    /* PC: default to the saved window size (1280x1024 out of the box) instead of a postage stamp on a 4K
-     * panel; TUROK_WIN_W / TUROK_WIN_H override the saved config. (Native widescreen = later TODO.) */
+    /* PC: default to the saved window size instead of a postage stamp on a 4K
+     * panel; TUROK_WIN_W / TUROK_WIN_H override the saved config. */
     { const char *w = getenv("TUROK_WIN_W"), *h = getenv("TUROK_WIN_H");
       window_width  = (w && atoi(w) > 0) ? atoi(w) : (g_cfg_win_w > 0 ? g_cfg_win_w : 1280);
       window_height = (h && atoi(h) > 0) ? atoi(h) : (g_cfg_win_h > 0 ? g_cfg_win_h : 1024); }
@@ -137,14 +89,7 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
 #endif
 
 #ifdef SDL_HINT_VIDEO_HIGHDPI_DISABLED
-    if (!set->allow_hidpi) {
-        // HiDPI control, if available
-        SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, "1");
-#if defined(_WIN32) && defined(SDL_HINT_WINDOWS_DPI_AWARENESS)
-        // if HiDPI is disabled, declare ourselves DPI aware to get 1:1 window size on Windows
-        SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitor");
-#endif
-    }
+    SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, "1");
 #endif
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -162,47 +107,13 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-    int posX = set->x;
-    int posY = set->y;
-    int display_in_use = SDL_GetWindowDisplayIndex(wnd);
-    if (display_in_use < 0) { // Fallback to default if out of bounds
-        posX = SDL_WINDOWPOS_UNDEFINED;
-        posY = SDL_WINDOWPOS_UNDEFINED;
-    }
-
-    if (set->centered) {
-        SDL_DisplayMode mode = {};
-        SDL_GetCurrentDisplayMode(0, &mode);
-        posX = mode.w / 2 - window_width / 2;
-        posY = mode.h / 2 - window_height / 2;
-    }
-
-    if (set->fullscreen_is_exclusive) {
-        fullscreen_flag = SDL_WINDOW_FULLSCREEN;
-    }
-
     // we will unhide the window once the GL context is successfully created
     Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL;
 
-    // if fullscreen was requested, start the window in fullscreen right away
-    // (settings->fullscreen is always false here because turok_gfx.c zeroes the settings, so the
-    // saved turok.cfg `fullscreen` is honoured directly, as the window size comes from
-    // g_cfg_win_w/h above)
-    if (set->fullscreen || g_cfg_fullscreen) {
-        flags |= fullscreen_flag;
+    if (g_cfg_fullscreen) {
+        flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
         fullscreen_state = true;
     }
-
-    if (set->maximized) {
-        flags |= SDL_WINDOW_MAXIMIZED;
-        maximized_state = true;
-    }
-
-#ifdef SDL_WINDOW_ALLOW_HIGHDPI
-    if (set->allow_hidpi) {
-        flags |= SDL_WINDOW_ALLOW_HIGHDPI;
-    }
-#endif
 
     // ideally we need 3.0 compat
     // if that doesn't work, try 3.2 core in case we're on mac, 2.1 compat as a last resort
@@ -228,7 +139,7 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, vmin);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, vprof);
 
-        wnd = SDL_CreateWindow(set->title, posX, posY, window_width, window_height, flags);
+        wnd = SDL_CreateWindow("turok", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, window_width, window_height, flags);
         if (!wnd) {
             sysLog("SDL: could not open SDL window for GL%d.%d%s:\n%s", vmaj, vmin, vprofstr, SDL_GetError());
             continue;
@@ -272,42 +183,6 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
     qpc_freq = SDL_GetPerformanceFrequency();
 }
 
-static void gfx_sdl_close(void) {
-    is_running = false;
-}
-
-static void gfx_sdl_set_fullscreen_changed_callback(void (*on_fullscreen_changed)(bool is_now_fullscreen)) {
-    on_fullscreen_changed_callback = on_fullscreen_changed;
-}
-
-static void gfx_sdl_set_fullscreen(bool enable) {
-    set_fullscreen(enable, true);
-}
-
-static void gfx_sdl_set_fullscreen_exclusive(bool enable) {
-    const uint32_t newflag = enable ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_FULLSCREEN_DESKTOP;
-    if (fullscreen_flag != newflag) {
-        fullscreen_flag = newflag;
-        // reset fullscreen to take new value into account if it already is in fullscreen
-        if (fullscreen_state) {
-            fullscreen_state = false;
-            set_fullscreen(enable, true);
-        }
-    }
-}
-
-static void gfx_sdl_set_maximize_window(bool enable) {
-    set_maximize_window(enable);
-}
-
-static void gfx_sdl_set_cursor_visibility(bool visible) {
-    if (visible) {
-        SDL_ShowCursor(SDL_ENABLE);
-    } else {
-        SDL_ShowCursor(SDL_DISABLE);
-    }
-}
-
 static void get_centered_positions_native(int32_t width, int32_t height, int32_t *posX, int32_t *posY) {
     const int disp_idx = SDL_GetWindowDisplayIndex(wnd);
     SDL_DisplayMode mode = {};
@@ -316,38 +191,8 @@ static void get_centered_positions_native(int32_t width, int32_t height, int32_t
     *posY = mode.h / 2 - height / 2;
 }
 
-static void gfx_sdl_get_centered_positions(int32_t width, int32_t height, int32_t *posX, int32_t *posY) {
-    const int disp_idx = SDL_GetWindowDisplayIndex(wnd);
-    SDL_DisplayMode mode = {};
-    SDL_GetCurrentDisplayMode(disp_idx, &mode);
-    *posX = mode.w / 2 - width / 2;
-    *posY = mode.h / 2 - height / 2;
-}
-
-static void gfx_sdl_set_closest_resolution(int32_t width, int32_t height, bool should_center) {
-    const SDL_DisplayMode mode = {.w = width, .h = height};
-    const int disp_idx = SDL_GetWindowDisplayIndex(wnd);
-    SDL_DisplayMode closest = {};
-    if (SDL_GetClosestDisplayMode(disp_idx, &mode, &closest)) {
-        SDL_SetWindowDisplayMode(wnd, &closest);
-        SDL_SetWindowSize(wnd, closest.w, closest.h);
-        if (should_center) {
-            int32_t posX = 0;
-            int32_t posY = 0;
-            get_centered_positions_native(closest.w, closest.h, &posX, &posY);
-            SDL_SetWindowPosition(wnd, posX, posY);
-        }
-    }
-}
-
-static void gfx_sdl_set_dimensions(uint32_t width, uint32_t height, int32_t posX, int32_t posY) {
-    SDL_SetWindowSize(wnd, width, height);
-    SDL_SetWindowPosition(wnd, posX, posY);
-}
-
-static void gfx_sdl_get_dimensions(uint32_t* width, uint32_t* height, int32_t* posX, int32_t* posY) {
-    SDL_GL_GetDrawableSize(wnd, static_cast<int*>((void*)width), static_cast<int*>((void*)height));
-    SDL_GetWindowPosition(wnd, static_cast<int*>(posX), static_cast<int*>(posY));
+static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
+    SDL_GL_GetDrawableSize(wnd, (int *)width, (int *)height);
 }
 
 /* ---- PORT: controller input (keyboard + gamepad -> N64 pad bits) ---------- */
@@ -650,7 +495,7 @@ static void gfx_sdl_handle_events(void) {
     if (g_turok_req_dirty) {
         g_turok_req_dirty = 0;
         if (g_turok_req_fullscreen >= 0) {
-            set_fullscreen(g_turok_req_fullscreen != 0, true);
+            set_fullscreen(g_turok_req_fullscreen != 0);
             g_turok_req_fullscreen = -1;
         }
         if (g_turok_req_win_w != 0) {
@@ -726,7 +571,7 @@ static void gfx_sdl_handle_events(void) {
             case SDL_KEYDOWN:
                 if (event.key.keysym.sym == SDLK_RETURN && (event.key.keysym.mod & KMOD_ALT)) {
                     // alt-enter received, switch fullscreen state
-                    set_fullscreen(!fullscreen_state, true);
+                    set_fullscreen(!fullscreen_state);
                     refresh_internal_resolution();   /* Alt-Enter into fullscreen at a saved non-native size needs the scale too */
                 } else if (!event.key.repeat) {
                     edge_from_key(event.key.keysym.scancode);   /* walk toggle / quicksave / quickload / weapon cycle */
@@ -746,12 +591,7 @@ static void gfx_sdl_handle_events(void) {
                 edge_from_wheel(event.wheel.y);                 /* default: up=next weapon, down=prev (via g_weapon_cycle) */
                 break;
             case SDL_WINDOWEVENT:
-                if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-                    SDL_GL_GetDrawableSize(wnd, &window_width, &window_height);
-                    if (!fullscreen_state) {
-                        maximized_state = SDL_GetWindowFlags(wnd) & SDL_WINDOW_MAXIMIZED ? true : false;
-                    }
-                } else if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     SDL_SetRelativeMouseMode(SDL_FALSE); g_relmouse_on = false;   /* Alt-Tab away: release cursor to OS */
                 } else if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
                     SDL_SetRelativeMouseMode(SDL_TRUE);  g_relmouse_on = true;    /* refocus: re-grab the cursor */
@@ -770,9 +610,7 @@ static void gfx_sdl_handle_events(void) {
     turok_sdl_update_input();   /* PORT: map keyboard+gamepad -> N64 pad each frame */
 }
 
-static bool gfx_sdl_start_frame(void) {
-    return true;
-}
+static void gfx_sdl_start_frame(void) {}
 
 static uint64_t qpc_to_100ns(uint64_t qpc) {
     return qpc / qpc_freq * 10000000 + qpc % qpc_freq * 10000000 / qpc_freq;
@@ -814,8 +652,7 @@ static void apply_framecap30(void) {
     static int s_on = 0;
     static uint32_t s_hz = 0;
     const int on = turok_framecap30();
-    uint32_t hz = 0;
-    if (on) gfx_sdl_get_active_window_refresh_rate(&hz);
+    const uint32_t hz = on ? window_refresh_rate() : 0;
     if (on == s_on && hz == s_hz) return;
     s_on = on;
     s_hz = hz;
@@ -831,7 +668,7 @@ static void apply_framecap30(void) {
             ok ? n : 1, (on && !ok) ? " refused, sleeping to 30 fps" : "");
 }
 
-static void gfx_sdl_swap_buffers_begin(void) {
+static void gfx_sdl_swap_buffers(void) {
     apply_framecap30();
     TUROK_PERF_WAIT_BEGIN();   // the frame readout: pacing and the vsync wait in the swap are not CPU time
     if (target_fps) {
@@ -841,73 +678,7 @@ static void gfx_sdl_swap_buffers_begin(void) {
     TUROK_PERF_WAIT_END();
 }
 
-static void gfx_sdl_swap_buffers_end(void) {
-
-}
-
-static double gfx_sdl_get_time(void) {
-    return SDL_GetPerformanceCounter() / (double)qpc_freq;
-}
-
-static int32_t gfx_sdl_get_target_fps(void) {
-    return target_fps;
-}
-
-static void gfx_sdl_set_target_fps(int fps) {
-    target_fps = fps;
-}
-
-static bool gfx_sdl_can_disable_vsync(void) {
-    return true;
-}
-
-static void *gfx_sdl_get_window_handle(void) {
-    return (void *)wnd;
-}
-
-static void gfx_sdl_set_window_title(const char *title) {
-    SDL_SetWindowTitle(wnd, title);
-}
-
-static int gfx_sdl_get_swap_interval(void) {
-    return SDL_GL_GetSwapInterval();
-}
-
-static bool gfx_sdl_set_swap_interval(int interval) {
-    const bool success = SDL_GL_SetSwapInterval(interval) >= 0;
-    vsync_enabled = success && (interval != 0);
-    if (!success) {
-        sysLog("SDL: failed to set vsync %d: %s", interval, SDL_GetError());
-    }
-    return success;
-}
-
-int gfx_sdl_get_display_mode(int modenum, int *out_w, int *out_h) {
-    const int display_in_use = SDL_GetWindowDisplayIndex(wnd);
-    SDL_DisplayMode sdlmode;
-    if (SDL_GetDisplayMode(display_in_use, modenum, &sdlmode) == 0) {
-        *out_w = sdlmode.w;
-        *out_h = sdlmode.h;
-        return 1;
-    }
-    return 0;
-}
-
-int gfx_sdl_get_current_display_mode(int *out_w, int *out_h) {
-    const int display_in_use = SDL_GetWindowDisplayIndex(wnd);
-    SDL_DisplayMode sdlmode;
-    if (SDL_GetCurrentDisplayMode(display_in_use, &sdlmode) == 0) {
-        *out_w = sdlmode.w;
-        *out_h = sdlmode.h;
-        return 1;
-    }
-    return 0;
-}
-
-int gfx_sdl_get_num_display_modes(void) {
-    const int display_in_use = SDL_GetWindowDisplayIndex(wnd);
-    return SDL_GetNumDisplayModes(display_in_use);
-}
+static uint32_t gfx_sdl_get_screen_framebuffer(void) { return 0; }
 
 int gfx_sdl_save_png(const char *path, int w, int h) {
     uint8_t *buf = (uint8_t *)malloc((size_t)w * h * 4);
@@ -922,35 +693,6 @@ int gfx_sdl_save_png(const char *path, int w, int h) {
 }
 
 struct GfxWindowManagerAPI gfx_sdl = {
-    gfx_sdl_init,
-    gfx_sdl_close,
-    gfx_sdl_get_display_mode,
-    gfx_sdl_get_current_display_mode,
-    gfx_sdl_get_num_display_modes,
-    gfx_sdl_get_fullscreen_state,
-    gfx_sdl_set_fullscreen_changed_callback,
-    gfx_sdl_set_fullscreen,
-    gfx_sdl_set_fullscreen_exclusive,
-    gfx_sdl_set_fullscreen_flag,
-    gfx_sdl_get_fullscreen_flag_mode,
-    gfx_sdl_get_maximized_state,
-    gfx_sdl_set_maximize_window,
-    gfx_sdl_get_active_window_refresh_rate,
-    gfx_sdl_set_cursor_visibility,
-    gfx_sdl_set_closest_resolution,
-    gfx_sdl_set_dimensions,
-    gfx_sdl_get_dimensions,
-    gfx_sdl_get_centered_positions,
-    gfx_sdl_handle_events,
-    gfx_sdl_start_frame,
-    gfx_sdl_swap_buffers_begin,
-    gfx_sdl_swap_buffers_end,
-    gfx_sdl_get_time,
-    gfx_sdl_get_target_fps,
-    gfx_sdl_set_target_fps,
-    gfx_sdl_can_disable_vsync,
-    gfx_sdl_get_window_handle,
-    gfx_sdl_set_window_title,
-    gfx_sdl_get_swap_interval,
-    gfx_sdl_set_swap_interval,
+    gfx_sdl_init, gfx_sdl_handle_events, gfx_sdl_get_dimensions, gfx_sdl_start_frame, gfx_sdl_swap_buffers,
+    gfx_sdl_get_screen_framebuffer,
 };
