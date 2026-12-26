@@ -20,7 +20,6 @@
 
 #include "turok_binds.h"             /* PC-only key/mouse bind table + capture seam (empty on 3DS/N64) */
 #include "turok_padbinds.h"          /* 3DS+PC gamepad button-remap table + capture seam (empty on N64) */
-#include "turok_hwinstr.h"           /* TUROK_HW_INSTRUMENTED (never the raw harness define) */
 #include "turok_dev.h"               /* TUROK_DEV: the DEV rows and turok.dev.cfg exist */
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
@@ -58,16 +57,6 @@ int   g_cfg_capture_frame = -1;      /* 3DS: render frame index at which turokGf
 int   g_cfg_fakeinput    = 0;        /* QA: synthetic controller input on 3DS, the cfg twin of PC
                                       * TUROK_FAKEINPUT. The modes are those of inputReadController (input.c).
                                       * 0 = real HID. */
-int   g_cfg_forcemap     = 0;        /* QA: 1 = hold the automap open so a capture has the map on screen.
-                                      * The 3DS harness injects no HID, so this is the only way the device
-                                      * arm stages the map. It forces the overlay only, never a rendering
-                                      * detail. */
-int   g_cfg_forcetint    = 0;        /* QA: force a full-screen tint every frame through
-                                      * CEngineApp__RenderTint, the same display position a damage flash,
-                                      * underwater or warp fade uses. The cfg twin of PC TUROK_QA_TINT, which
-                                      * the 3DS cannot read. Value "r,g,b,a" (0..255; a == 0 = inert), parsed
-                                      * into g_cfg_forcetint_rgba. */
-unsigned char g_cfg_forcetint_rgba[4] = { 0, 0, 0, 0 };
 int   g_cfg_fps          = -1;       /* present-rate cap (3DS, dev); -1 = not set: uncapped, or the player's
                                       * framecap30. 0 = uncapped/vsync, 30/60 = sleep-paced caps (A/B). A set
                                       * value overrides framecap30. */
@@ -84,12 +73,6 @@ int   g_cfg_realstep     = -1;       /* N64 field accounting: 1 = feed the real 
 int   g_cfg_tick         = 30;       /* logic tick rate (3DS); -1 = platform default (30 on 3DS), 0 = logic
                                       * every present, 30 = 30Hz logic + interp. The unlocked present rate
                                       * needs the 30Hz gate to keep game speed correct. */
-int   g_cfg_renderstub   = 0;        /* 3DS: 1 = suppress all GPU work (vertex and texture upload, draws)
-                                      * while the game logic keeps running. Profiling once with and once
-                                      * without it measures the renderer's cost and the game-sim floor.
-                                      * Forced back to 0 in a non-harness 3DS build so a stale cfg can never
-                                      * black the screen in normal play.
-                                      * (vault: turok/findings/3ds-render-stub-prof-instrument) */
 int   g_cfg_diagperf     = 0;        /* 1 = log present-interval summaries to boot.log (test consoles). */
 int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives voices from the DSP-ADPCM voice pack
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
@@ -450,8 +433,8 @@ float turok_gameplay_drawdist(void)
 /* ---- the key table ----
  * One row per `key value` setting. PLAYER rows are what turokConfigSave writes to turok.cfg. DEV rows are
  * instruments and A/B levers: they are read from turok.dev.cfg (a DEV row in turok.cfg is still honoured,
- * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`) and the
- * string key `forcetint` are parsed separately. */
+ * with a warning) and never written; a shipped build compiles them out. Binds (`bind_*`, `pad_*`) are parsed
+ * separately. */
 enum { CK_BOOL, CK_INT, CK_CLAMP, CK_F2, CK_F4 };   /* CK_CLAMP: int clamped to [lo, hi]; CK_F2/F4: float,
                                                      * saved with 2/4 decimals */
 enum { CC_PLAYER, CC_DEV };
@@ -541,13 +524,11 @@ static const CfgKey s_keys[] = {
     { "warp",              CK_INT,  CC_DEV, 0, &g_cfg_warp },
     { "fakeinput",         CK_INT,  CC_DEV, 0, &g_cfg_fakeinput },
     { "capture_frame",     CK_INT,  CC_DEV, 0, &g_cfg_capture_frame },
-    { "forcemap",          CK_BOOL, CC_DEV, 0, &g_cfg_forcemap },
     { "fps",               CK_INT,  CC_DEV, 0, &g_cfg_fps },
     { "tick",              CK_INT,  CC_DEV, 0, &g_cfg_tick },
     { "realstep",          CK_INT,  CC_DEV, 0, &g_cfg_realstep },
     /* instruments */
     { "actor_skin",        CK_BOOL, CC_DEV, 0, &g_cfg_actor_skin },
-    { "renderstub",        CK_BOOL, CC_DEV, 0, &g_cfg_renderstub },
     { "diagperf",          CK_BOOL, CC_DEV, 0, &g_cfg_diagperf },
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
     { "nocensus",          CK_BOOL, CC_DEV, 0, &g_cfg_nocensus },
@@ -682,21 +663,6 @@ static void cfg_parse_file(const char *path, int is_dev)
         if (!strncmp(key, "bind_", 5)) { turokConfigParseBind(key, sval); continue; }
 #endif
         if (!strncmp(key, "pad_", 4))  { turokConfigParsePad(key, sval); continue; }
-#if TUROK_DEV
-        if (!strcmp(key, "forcetint")) {              /* "r,g,b,a" */
-            int v[4] = { 0, 0, 0, 0 };
-            const char *q = sval;
-            for (i = 0; i < 4 && *q; i++) {
-                v[i] = atoi(q);
-                while (*q && *q != ',') q++;
-                if (*q == ',') q++;
-            }
-            for (i = 0; i < 4; i++)
-                g_cfg_forcetint_rgba[i] = (unsigned char) v[i];
-            g_cfg_forcetint = g_cfg_forcetint_rgba[3] ? 1 : 0;
-            continue;
-        }
-#endif
         for (i = 0; i < N_RETIRED; i++) {
             if (!strcmp(key, s_retired[i])) {
                 if (!warned_retired[i])
@@ -793,13 +759,6 @@ void turokConfigLoad(void)
 #endif
 #if TUROK_DEV
     cfg_parse_file(dev_cfg_path(), 1);
-#endif
-
-#if defined(PLATFORM_3DS) && !TUROK_HW_INSTRUMENTED
-    /* renderstub suppresses every draw, so a value left over from a profiling session (or copied in
-     * by hand) turns normal play into a black screen with the game still running. It is a
-     * harness-only instrument now: the play build always renders. */
-    g_cfg_renderstub = 0;
 #endif
 
     /* Self-heal an unusable pad-bind table: if EVERY action is unbound, nothing but the

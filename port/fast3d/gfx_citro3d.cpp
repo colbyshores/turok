@@ -57,7 +57,6 @@
 #include "turok_perf.h"   // the frame readout's wait hooks
 
 extern "C" volatile const char *g_turok_phase;   // os_shim.c — freeze-watchdog phase breadcrumb
-extern "C" int g_cfg_renderstub;                  // config.c — turok.cfg `renderstub`; 1 = suppress ALL GPU
 extern "C" int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm); // port/src/tgfx_c3d.c — apply a retained native MATERIAL; 0 = do not draw (e.g. required texture has no GPU image)
                                                    // constant), bind its texture, and upload the vertex uniforms for this cmd.
 extern "C" void tgfx_c3d_native_frame_reset(void);  // port/src/tgfx_c3d.c — drop the frame's retained native materials
@@ -778,7 +777,7 @@ static void replayNative(const DrawCmd *cmd, const C3D_Mtx *tf) {
 
 static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
     sMirFrameOk = false;
-    if (!sMirRecorded || g_cfg_renderstub || !mirrorReady()) return;
+    if (!sMirRecorded || !mirrorReady()) return;
     C3D_RenderTargetClear(sMirTarget, C3D_CLEAR_ALL, sMirClear, TGFX3DS_DEPTH_CLEAR_WORD);
     C3D_FrameDrawOn(sMirTarget);
     bindCompatProgram();
@@ -847,7 +846,7 @@ static bool silReady(int i) {
 
 static __attribute__((noinline)) void drawOutlines(void) {
     sSilDrawn = 0;
-    if (sSilEnd <= sSilFirst || g_cfg_renderstub) return;
+    if (sSilEnd <= sSilFirst) return;
     C3D_Mtx tf;
     Mtx_Identity(&tf);
     for (int k = 0; k < TURFX_SIL_MAX; k++) {
@@ -1010,7 +1009,7 @@ static void raysBlend(bool add) {
 // Before the eyes: the image from the last frame's mask.
 static __attribute__((noinline)) void drawRays(void) {
     sRayImageOk = false;
-    if (!sRayVerts || g_cfg_renderstub) return;
+    if (!sRayVerts) return;
     sCopy2d = sCopyTex;
     sCopy2d.param = (sCopyTex.param & ~GPU_TEXTURE_MODE(7)) | GPU_TEXTURE_MODE(GPU_TEX_2D);
     C3D_FrameDrawOn(sRayTarget[0]);
@@ -1063,9 +1062,6 @@ static __attribute__((noinline)) void raysExec(const DrawCmd *cmd) {
 }
 
 static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
-    /* ★ 3DS RENDER STUB: nothing is recorded when it is on, but a command list can still be
-     * replayed (e.g. a list captured before the switch was flipped). Skip the GPU draw. */
-    if (g_cfg_renderstub) return;
     // The compatibility program applies only the per-eye `transform` (panel rotation × PICA depth
     // remap × stereo) to the depth-clear quad's clip-space vertices. It is constant for this range.
     /* Program ownership starts with compatibility in this range. Binding it again is
@@ -1292,7 +1288,6 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
 // there is no scissor, and every draw takes the mono transform (the panel rotation with no stereo shear: the
 // bottom screen is flat). The caller has zeroed the shader's eye delta. Same per-draw sequence as replayRange.
 static __attribute__((noinline)) void replayBottom(void) {
-    if (g_cfg_renderstub) return;
     bindCompatProgram();
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, &sMonoTf);
     C3D_SetViewport(0, 0, BOTTOM_W, BOTTOM_H);

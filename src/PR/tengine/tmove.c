@@ -6899,13 +6899,6 @@ void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 {
 	float		dm;
 
-	/* GBI-free S11 A/B instrument (`turok.cfg forcemap 1`): hold the automap open. The device harness
-	 * injects no HID, so without this the `map` scene has no device capture at all; forcing MapToggle
-	 * only raises the OVERLAY (the fade-in still runs through m_MapStatus below), so both arms of the
-	 * A/B render the identical scene and the diff is the renderer's, not the scene's. Default 0. */
-	{ extern int g_cfg_forcemap;
-	  if (g_cfg_forcemap) { pThis->MapToggle = TRUE; pThis->MapScrolling = FALSE; } }
-
 	if (pApp->m_MapMode)
 	{
 		switch (pApp->m_MapStatus)

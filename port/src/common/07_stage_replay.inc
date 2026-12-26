@@ -478,14 +478,12 @@ void tgfx_native_replay_all(void)
     }
     s_replay_watermark = n;
     /* This batch ended exactly where the last culled section's record would have sat, so that
-     * section's state — not the last staged record's — is what outlives the batch. Apply it once. The renderstub suppresses GPU-side work, and a real culled-last record applies
-     * nothing under the stub, so the tail must not either. */
+     * section's state — not the last staged record's — is what outlives the batch. Apply it once. */
     if (s_tail.valid && s_tail.pos == (int) n) {
-        extern int g_cfg_renderstub;
         turok_native_tail_keep();
         s_tail.valid = TAIL_NONE;
         CX_COUNT(tails_applied);
-        if (!g_cfg_renderstub) turok_native_apply_state(&s_tail_rec);
+        turok_native_apply_state(&s_tail_rec);
     }
 }
 
@@ -533,11 +531,6 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
 #if !defined(PLATFORM_3DS)
     if (s_replay_screen != TGFX_SCREEN_TOP) { s_host_bottom_drawn = 1; return; }   /* no second screen here */
 #endif
-    /* ★ P0.2 RENDER STUB, NATIVE PATH. The three Fast3D-backend stub sites do not
-     * cover this path (cycle F: stub on/off gave identical gfx — a null experiment).
-     * Suppress ALL GPU-side work here — state apply, texture bind/upload, VBO fill,
-     * C3D draws — while staging, state records and the game sim keep running. */
-    { extern int g_cfg_renderstub; if (g_cfg_renderstub) return; }
     /* ★ THE LIGHT STATE COMES FROM THE RECORD, and the record's copy was published at STAGE time by
      * `turok_native_publish_lights()` — the RSP's timing, and the only timing that agrees with the
      * interpreter (the coefficients are a CACHE, keyed to the modelview at the last invalidation, so
