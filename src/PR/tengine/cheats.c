@@ -610,9 +610,8 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 	CHEAT_Y =((240/2) - (CHEAT_HEIGHT/2)) ;
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 CHEAT_X, CHEAT_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(CHEAT_X, CHEAT_Y,
 							 CHEAT_X+CHEAT_WIDTH, CHEAT_Y+CHEAT_HEIGHT,
 							 1, FALSE,
 							 0,0,0, 200 * pThis->m_Alpha) ;
@@ -690,16 +689,16 @@ void CCheat__Draw(CCheat *pThis, Gfx **ppDLP)
 		cheat_text[CHEAT_DISCO] = text_discomode_off ;
 
 	// draw each option
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.7, CHEAT_SCALE) ;
-	COnScreen__SetFontColor(ppDLP, 200, 200, 200, 200, 200, 200) ;
+	COnScreen__SetFontColor(200, 200, 200, 200, 200, 200) ;
 	yStart = CHEAT_Y + CHEATMENU_Y;
 
 	for (i=0; i<CHEAT_END_SELECTION; i++)
 	{
 		if (cheat_menu_items[i])
 		{
-			COnScreen__DrawText(ppDLP, cheat_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, FALSE);
+			COnScreen__DrawText(cheat_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, FALSE);
 			yStart += CHEATMENU_SPACING;
 		}
 	}
@@ -773,9 +772,8 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 GINST_X, GINST_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(GINST_X, GINST_Y,
 							 GINST_X+GINST_WIDTH, GINST_Y+GINST_HEIGHT,
 							 1, FALSE,
 							 0,0,0, 200 * pThis->m_Alpha) ;
@@ -787,42 +785,40 @@ void CGInst__Draw(CGInst *pThis, Gfx **ppDLP)
 
 
 	// draw heading
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(1.0, 1.6) ;
-	COnScreen__SetFontColor(ppDLP, 200, 0, 200, 0, 200, 0) ;
-	COnScreen__DrawText(ppDLP,
-							  text_instructions,
+	COnScreen__SetFontColor(200, 0, 200, 0, 200, 0) ;
+	COnScreen__DrawText(text_instructions,
 							  320/2, GINST_Y + 6,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	// draw instrcutions
 	COnScreen__SetFontScale(g_cfg_language ? 0.6f : 1.0f, 1.0f) ;
-	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
+	COnScreen__SetFontColor(200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 	y = GINST_INSTY + 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst1, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst1, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst1b, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst1b, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst2, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst2, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst3, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst3, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst4, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst4, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	y += 16 ;
-	COnScreen__DrawText(ppDLP, text_ginst5, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+	COnScreen__DrawText(text_ginst5, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 	// draw each option
 	COnScreen__SetFontScale(1.0, 1.0) ;
-	COnScreen__SetFontColor(ppDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
+	COnScreen__SetFontColor(200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 
 	for (i=0; i<GINST_END_SELECTION; i++)
 	{
-		COnScreen__DrawText(ppDLP,
-								  ginst_text[i],
+		COnScreen__DrawText(ginst_text[i],
 								  320/2, GINSTMENU_Y, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 	}
 }

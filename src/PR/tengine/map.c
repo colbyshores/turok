@@ -1731,7 +1731,7 @@ void CEngineApp__DrawBottomScreen(CEngineApp *pThis, BOOL classicOn)
 	if (hud)
 	{
 		tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_HUD);
-		COnScreen__DrawBelow(&pThis->m_OnScreen, &pThis->m_pDLP);
+		COnScreen__DrawBelow(&pThis->m_OnScreen);
 		tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_HUD);
 	}
 }

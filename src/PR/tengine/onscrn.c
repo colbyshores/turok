@@ -198,11 +198,11 @@ static void on16_prim(int r, int g, int b)
 }
 
 /* The 2-D quad stagers are defined further down, beside the 16-bit block code. */
-static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
+static int onbox_stage(INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 							int r, int g, int b, int a);
-static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
-static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1);
-static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
+static int on16_stage(TGfxTex tex, float x, float y, float w, float h);
+static int on16_stage_uv(TGfxTex tex, float x, float y, float w, float h, float u1);
+static int on16_stage_texrect(TGfxTex tex, float x, float y, float w, float h);
 /* The second texture (the ramp) of the next on16_stage_uv, which takes it and clears it. */
 static TGfxTex s_on16_tex1 = TGFX_NULL;
 static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TGfxTex *o1);
@@ -211,7 +211,7 @@ static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TG
  * verts (white otherwise). See on16_stage_block. */
 static int s_on16_shade_on = 0;
 static uint8_t s_on16_shade[4];
-static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int h,
+static int on16_stage_block(void *image, void *opacity, int w, int h,
 							float x, float y, float sw, float sh);
 
 static void *pNumbers[10]=
@@ -363,17 +363,16 @@ CBarrel		WeaponSelectBarrel ;
 /////////////////////////////////////////////////////////////////////////////
 // Internal Prototypes
 /////////////////////////////////////////////////////////////////////////////
-void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity) ;
+void COnScreen__DrawBarGraphic(s16 X, s16 Y, float pos, float opacity) ;
 
 
 
 
-void COnScreen__InitFontDraw(Gfx **ppDLP) ;
-void COnScreen__DrawFontTexture(Gfx **ppDLP,
-										void *pTexture,
+void COnScreen__InitFontDraw(void) ;
+void COnScreen__DrawFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale) ;
-void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float XScale, float YScale);
+void COnScreen__WriteText(char *String, float nX, float nY, float XScale, float YScale);
 
 /////////////////////////////////////////////////////////////////////////////
 // Functions
@@ -466,7 +465,7 @@ void COnScreen__Update(COnScreen *pThis)
 //--------------------------------------------------------------------------------------
 // The counters: ammo, health or armour, lives. X, Y as the overlays carry them.
 //--------------------------------------------------------------------------------------
-static void COnScreen__DrawAmmo(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
+static void COnScreen__DrawAmmo(COnScreen *pThis, float X, float Y)
 {
 	C16BitGraphic	*Grid ;
 	INT32				Offset ;
@@ -492,47 +491,44 @@ static void COnScreen__DrawAmmo(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
 		Offset = 32 ;
 
 		// Draw ammo overlay
-		COnScreen__Draw16BitGraphic(ppDLP,
-											Grid,
+		COnScreen__Draw16BitGraphic(Grid,
 											X-Offset+xoff,
 											Y-8+yoff) ;
 
 		// display rock piece for numbers
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)RokOverlay,
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)RokOverlay,
 											X-Offset+18,
 											Y-8) ;
 
 
 			// Display ammo numbers
-		COnScreen__DrawDigits(ppDLP,
-									 pThis->m_Ammo,
+		COnScreen__DrawDigits(pThis->m_Ammo,
 									 (int)X-12,
 									 (int)Y-4);
 	}
 }
 
-static void COnScreen__DrawHealth(COnScreen *pThis, Gfx **ppDLP, float X, float Y, BOOL Digits)
+static void COnScreen__DrawHealth(COnScreen *pThis, float X, float Y, BOOL Digits)
 {
 	const BOOL		bHealth = (pThis->m_HealthArmourIcon == ONSCRN_HEALTH_ICON) ;
 	const INT32		Offset = 30 ;
 
 	// Draw health overlay
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)(bHealth ? HealthOverlay : ArmourOverlay), X-Offset, Y-8) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)(bHealth ? HealthOverlay : ArmourOverlay), X-Offset, Y-8) ;
 	// draw rock
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)RokOverlay, X-Offset+21, Y-8) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)RokOverlay, X-Offset+21, Y-8) ;
 	if (Digits)
-		COnScreen__DrawDigits(ppDLP, bHealth ? pThis->m_Health : pThis->m_Armor, (int)X-6, (int)Y-4) ;
+		COnScreen__DrawDigits(bHealth ? pThis->m_Health : pThis->m_Armor, (int)X-6, (int)Y-4) ;
 }
 
-static void COnScreen__DrawLives(COnScreen *pThis, Gfx **ppDLP, float X, float Y)
+static void COnScreen__DrawLives(COnScreen *pThis, float X, float Y)
 {
 	const int	xoff = X, yoff = Y ;
 
 	// draw icon overlay
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)TurokHeadOverlay, xoff, yoff) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)TurokHeadOverlay, xoff, yoff) ;
 	// display numbers
-	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, xoff+30, yoff+32) ;
+	COnScreen__DrawDigits(pThis->m_Lives, xoff+30, yoff+32) ;
 }
 
 static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this frame */
@@ -547,7 +543,7 @@ static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this fram
 #define	BELOW_HEAD		(0.53f)		/* Turok's head is 28 x 43: as tall as the other icons */
 static BOOL	s_BelowDigits ;
 static int	s_PerfBelow, s_PerfShown ;	/* the frame stats go there too: this frame's text (0 = none), the picture's */
-static void COnScreen__DrawPerfBelow(Gfx **ppDLP) ;
+static void COnScreen__DrawPerfBelow(void) ;
 
 BOOL COnScreen__HudBelow(void)
 {
@@ -579,17 +575,17 @@ BOOL COnScreen__BelowChanged(COnScreen *pThis)
 	return changed ;
 }
 
-void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawBelow(COnScreen *pThis)
 {
-	COnScreen__Init16BitDraw(ppDLP, 255) ;
-	COnScreen__DrawHealth(pThis, ppDLP, BELOW_HEALTH_X, BELOW_Y, s_BelowDigits) ;
-	COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)RokOverlay, BELOW_LIVES_X+16, BELOW_Y-8) ;
-	COnScreen__Draw16BitScaledGraphic(ppDLP, (C16BitGraphic *)TurokHeadOverlay, BELOW_LIVES_X, BELOW_Y-9, BELOW_HEAD, BELOW_HEAD) ;
-	COnScreen__DrawDigits(ppDLP, pThis->m_Lives, BELOW_LIVES_X+22, BELOW_Y-4) ;
+	COnScreen__Init16BitDraw(255) ;
+	COnScreen__DrawHealth(pThis, BELOW_HEALTH_X, BELOW_Y, s_BelowDigits) ;
+	COnScreen__Draw16BitGraphic((C16BitGraphic *)RokOverlay, BELOW_LIVES_X+16, BELOW_Y-8) ;
+	COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)TurokHeadOverlay, BELOW_LIVES_X, BELOW_Y-9, BELOW_HEAD, BELOW_HEAD) ;
+	COnScreen__DrawDigits(pThis->m_Lives, BELOW_LIVES_X+22, BELOW_Y-4) ;
 	if (pThis->m_SelectPosition != (u8) -1)
-		COnScreen__DrawAmmo(pThis, ppDLP, BELOW_AMMO_X, BELOW_Y) ;
+		COnScreen__DrawAmmo(pThis, BELOW_AMMO_X, BELOW_Y) ;
 	if (s_PerfShown)
-		COnScreen__DrawPerfBelow(ppDLP) ;
+		COnScreen__DrawPerfBelow() ;
 }
 
 /* The crosshair (options > display, on the PC options): while the player walks about with a weapon that shoots. The knife
@@ -618,7 +614,7 @@ void COnScreen__StageCrosshair(void)
 //--------------------------------------------------------------------------------------
 char	textbuffer[8] ;
 
-void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__Draw(COnScreen *pThis)
 {
 	INT16				nRunWalkMode;
 	INT32				Offset ;
@@ -634,7 +630,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 
 	// Prepare for drawing texture graphics
-	COnScreen__Init16BitDraw(ppDLP, GetApp()->m_Options.m_Opacity) ;
+	COnScreen__Init16BitDraw(GetApp()->m_Options.m_Opacity) ;
 
 
 	if (GetApp()->m_Options.m_Opacity)
@@ -643,7 +639,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 		//--------------------------------------------------------------------------------------
 		// Display ammo info
 		if (!bBelow && (pThis->m_SelectPosition != (u8) -1) && COverlay__OnScreen(&pThis->m_AmmoOverlay))
-			COnScreen__DrawAmmo(pThis, ppDLP, pThis->m_AmmoOverlay.m_X, pThis->m_AmmoOverlay.m_Y) ;
+			COnScreen__DrawAmmo(pThis, pThis->m_AmmoOverlay.m_X, pThis->m_AmmoOverlay.m_Y) ;
 
 		//--------------------------------------------------------------------------------------
 		// Display health info
@@ -702,7 +698,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 		s_FlashRuns = TRUE ;
 		if (!bBelow)
-			COnScreen__DrawHealth(pThis, ppDLP, pThis->m_HealthOverlay.m_X, pThis->m_HealthOverlay.m_Y, pThis->m_FlashDraw) ;
+			COnScreen__DrawHealth(pThis, pThis->m_HealthOverlay.m_X, pThis->m_HealthOverlay.m_Y, pThis->m_FlashDraw) ;
 
 		//--------------------------------------------------------------------------------------
 		// display tokens info
@@ -712,15 +708,13 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 			yoff = pThis->m_TokensOverlay.m_Y ;
 
 			// draw icon overlay
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)LifeForceOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)LifeForceOverlay,
 												xoff,
 												yoff);
 
 			// display numbers
 			Offset = (pThis->m_Tokens<10) ? -8 : -8-(ONSCRN_ALIGNEDWIDTH+ONSCRN_NUMERAL_SPACER);
-			COnScreen__DrawDigits(ppDLP,
-										 pThis->m_Tokens,
+			COnScreen__DrawDigits(pThis->m_Tokens,
 										 xoff + Offset,
 										 yoff + 8);
 		}
@@ -728,7 +722,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 		//--------------------------------------------------------------------------------------
 		// display lives info
 		if (!bBelow && COverlay__OnScreen(&pThis->m_LivesOverlay))
-			COnScreen__DrawLives(pThis, ppDLP, pThis->m_LivesOverlay.m_X, pThis->m_LivesOverlay.m_Y) ;
+			COnScreen__DrawLives(pThis, pThis->m_LivesOverlay.m_X, pThis->m_LivesOverlay.m_Y) ;
 
 
 		//--------------------------------------------------------------------------------------
@@ -744,8 +738,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 			else
 				nRunWalkMode = 1;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)pRunWalkIcons[nRunWalkMode],
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)pRunWalkIcons[nRunWalkMode],
 												pThis->m_RunWalkOverlay.m_X,
 												pThis->m_RunWalkOverlay.m_Y) ;
 		}
@@ -754,7 +747,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 	//--------------------------------------------------------------------------------------
 	// Draw weapon selection
-	COnScreen__DrawWeaponSelection(pThis, ppDLP) ;
+	COnScreen__DrawWeaponSelection(pThis) ;
 
 
 	//--------------------------------------------------------------------------------------
@@ -799,12 +792,10 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 				break ;
 		}
 
-		COnScreen__Init16BitDraw(ppDLP, pThis->m_BossBarOpacity) ;
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)BossBarOverlay,
+		COnScreen__Init16BitDraw(pThis->m_BossBarOpacity) ;
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)BossBarOverlay,
 											BOSS_XPOS, BOSS_YPOS) ;
-		COnScreen__DrawBarGraphic(ppDLP,
-											BOSS_XPOS+11, BOSS_YPOS+15,
+		COnScreen__DrawBarGraphic(BOSS_XPOS+11, BOSS_YPOS+15,
 											health, pThis->m_BossBarOpacity) ;
 	}
 
@@ -837,18 +828,16 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 				oxygen = CTMove__GetOxygenStatus(&CTurokMovement) ;
 				break ;
 		}
-		COnScreen__Init16BitDraw(ppDLP, pThis->m_AirOpacity) ;
-		COnScreen__Draw16BitGraphic(ppDLP,
-											(C16BitGraphic *)AirBarOverlay,
+		COnScreen__Init16BitDraw(pThis->m_AirOpacity) ;
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)AirBarOverlay,
 											AIR_XPOS, AIR_YPOS) ;
-		COnScreen__DrawBarGraphic(ppDLP,
-											AIR_XPOS+11, AIR_YPOS+15,
+		COnScreen__DrawBarGraphic(AIR_XPOS+11, AIR_YPOS+15,
 											oxygen, pThis->m_AirOpacity) ;
 	}
 
 
 	// draw all lens flares for all particles
-	COnScreen__DrawParticleLensFlares(pThis, ppDLP);
+	COnScreen__DrawParticleLensFlares(pThis);
 
 	// draw lens flare for sun
 
@@ -859,7 +848,7 @@ void COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP)
 
 // draw sun flare
 //
-void COnScreen__DrawSunLensFlare(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawSunLensFlare(COnScreen *pThis)
 {
 	float				x, y, opacity;
 	BOOL				visible;
@@ -868,13 +857,13 @@ void COnScreen__DrawSunLensFlare(COnScreen *pThis, Gfx **ppDLP)
 	CSun__GetSunData(&sun, &visible, &x, &y, &opacity);
 
 	if (visible)
-		COnScreen__DrawLensFlare(pThis, ppDLP, x, y, opacity, TRUE, FALSE);
+		COnScreen__DrawLensFlare(pThis, x, y, opacity, TRUE, FALSE);
 }
 
 
 // draw all particle lens flares
 //
-void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawParticleLensFlares(COnScreen *pThis)
 {
 	CParticle		*pParticle;
 	CROMBounds		bounds;
@@ -884,7 +873,7 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 
 
 	// go through all particles looking for particle that has a lens flare
-	COnScreen__Init16BitDraw(ppDLP, 100) ;		// not neccessarily alpha
+	COnScreen__Init16BitDraw(100) ;		// not neccessarily alpha
 
 	CGeometry__SetRenderMode(G_RM_PASS__G_RM_CLD_SURF2);
 
@@ -908,7 +897,7 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 				if (CViewVolume__IsOverlappingBounds(&view_volume, &bounds))
 				{
 					CEngineApp__GetScreenCoordinates(GetApp(), &pParticle->ah.ih.m_vPos, &ScreenX, &ScreenY);
-					COnScreen__DrawLensFlare(pThis, ppDLP, ScreenX, ScreenY, 1, FALSE, FALSE);
+					COnScreen__DrawLensFlare(pThis, ScreenX, ScreenY, 1, FALSE, FALSE);
 				}
 			}
 		}
@@ -917,7 +906,7 @@ void COnScreen__DrawParticleLensFlares(COnScreen *pThis, Gfx **ppDLP)
 	}
 }
 
-void COnScreen__DrawSun(Gfx **ppDLP)
+void COnScreen__DrawSun(void)
 {
 	float				x, y, opacity,
 						size, scaler;
@@ -927,7 +916,7 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 	if (!visible)
 		return;
 
-	COnScreen__Init16BitDraw(ppDLP, 255*(1 - opacity));
+	COnScreen__Init16BitDraw(255*(1 - opacity));
 
 	CGeometry__SetRenderMode(G_RM_PASS__G_RM_CLD_SURF2);
 
@@ -943,8 +932,7 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 			&& (y < (SCREEN_HT + size)) )
 	{
 
-		COnScreen__Draw16BitScaledGraphic(ppDLP,
-													(C16BitGraphic *)SunFlareOverlay,
+		COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)SunFlareOverlay,
 													x-size, y-size, scaler, scaler) ;
 
 	}
@@ -953,7 +941,7 @@ void COnScreen__DrawSun(Gfx **ppDLP)
 
 // draw a single lens flare
 //
-void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked)
+void COnScreen__DrawLensFlare(COnScreen *pThis, float sx, float sy, float Opacity, BOOL Sun, BOOL Blocked)
 {
 	float				dx,
 						dy,
@@ -1042,8 +1030,7 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 				on16_env(255, 255, 255, (int) (BYTE) (255*Opacity));
 				s_on16_tex_point = 0;
 
-				COnScreen__Draw16BitScaledGraphic(ppDLP,
-															(C16BitGraphic *)SunFlareOverlay,
+				COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)SunFlareOverlay,
 															sx-size, sy-size, scaler, scaler) ;
 			}
 			else
@@ -1059,8 +1046,7 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 						 (int) (BYTE) (alpha[cnt]*Opacity));
 				s_on16_tex_point = 0;
 
-				COnScreen__Draw16BitScaledGraphic(ppDLP,
-															(C16BitGraphic *)LensFlareOverlay,
+				COnScreen__Draw16BitScaledGraphic((C16BitGraphic *)LensFlareOverlay,
 															sx-size, sy-size, scaler, scaler) ;
 			}
 		}
@@ -1083,12 +1069,12 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 
 int	WeaponBuffer[TWEAPON_TOTAL] ;
 
-void InitWeaponSelectDraw(Gfx **ppDLP)
+void InitWeaponSelectDraw(void)
 {
-	COnScreen__Init16BitDraw(ppDLP, 0) ;
+	COnScreen__Init16BitDraw(0) ;
 	CGeometry__SetRenderMode(G_RM_CLD_SURF__G_RM_CLD_SURF2);
 }
-void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale, float yscale, int alpha)
+void DrawWeaponSelectItem(int index, float x, float y, float xscale, float yscale, int alpha)
 {
 	C16BitGraphic	*ppIcon ;
 	int xoff, yoff ;
@@ -1108,14 +1094,13 @@ void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale
 		xoff = pWeaponIcons[WeaponBuffer[index]].XOff ;
 		yoff = pWeaponIcons[WeaponBuffer[index]].YOff ;
 
-		COnScreen__Draw16BitScaledGraphic(ppDLP,
-												ppIcon,
+		COnScreen__Draw16BitScaledGraphic(ppIcon,
 												x+xoff, y+yoff,
 												xscale, yscale) ;
 }
 
 
-void COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP)
+void COnScreen__DrawWeaponSelection(COnScreen *pThis)
 {
 	BOOL	*pWeaponFlag ;
 	int	i ;
@@ -1152,7 +1137,7 @@ void COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP)
 		WeaponSelectBarrel.m_Buffersize = maxweapons ;
 		CBarrel__Update(&WeaponSelectBarrel) ;
 
-		CBarrel__Draw(&WeaponSelectBarrel, ppDLP) ;
+		CBarrel__Draw(&WeaponSelectBarrel) ;
 	}
 }
 
@@ -1545,7 +1530,7 @@ void COverlay__Update(COverlay *pThis)
 
 // Prepare for box draw
 //
-void COnScreen__InitBoxDraw(Gfx **ppDLP)
+void COnScreen__InitBoxDraw(void)
 {
 
 	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
@@ -1556,14 +1541,14 @@ void COnScreen__InitBoxDraw(Gfx **ppDLP)
 
 // Draw box
 //
-void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
+void COnScreen__DrawBox(INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 								UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
 {
-	onbox_stage(ppDLP, X1, Y1, X2, Y2, Red, Green, Blue, Alpha) ;
+	onbox_stage(X1, Y1, X2, Y2, Red, Green, Blue, Alpha) ;
 }
 
 
-void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
+void COnScreen__DrawHilightBox(INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
 										 UINT8 red, UINT8 green, UINT8 blue, UINT8 alpha)
 {
 	int	lr, lg, lb ;
@@ -1576,26 +1561,21 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 	dg = (invert) ? green*2 : green/2 ;
 	db = (invert) ? blue*2 : blue/2 ;
 	// draw main box
-	COnScreen__DrawBox(ppDLP,
-							 x1, y1,
+	COnScreen__DrawBox(x1, y1,
 							 x2, y2,
 							 red, green, blue, alpha) ;
 
 	// draw lines around boxes
-	COnScreen__DrawBox(ppDLP,
-							 x1, y1,
+	COnScreen__DrawBox(x1, y1,
 							 x2, y1+thick,
 							 lr,lg,lb, alpha) ;
-	COnScreen__DrawBox(ppDLP,
-							 x2-thick, y1,
+	COnScreen__DrawBox(x2-thick, y1,
 							 x2, y2,
 							 lr,lg,lb, alpha) ;
-	COnScreen__DrawBox(ppDLP,
-							 x1, y2-thick,
+	COnScreen__DrawBox(x1, y2-thick,
 							 x2, y2,
 							 dr,dg,db, alpha) ;
-	COnScreen__DrawBox(ppDLP,
-							 x1, y1,
+	COnScreen__DrawBox(x1, y1,
 							 x1+thick, y2,
 							 dr,dg,db, alpha) ;
 }
@@ -1615,7 +1595,7 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 #define	BAR_WIDTH		112
 #define	BAR_HEIGHT		9
 
-void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity)
+void COnScreen__DrawBarGraphic(s16 X, s16 Y, float pos, float opacity)
 {
 	s16		width = ACTUALBAR_WIDTH * pos ;
 	TGfxTex	t0, t1;
@@ -1632,7 +1612,7 @@ void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opaci
 	                BAR_WIDTH, BAR_HEIGHT, &t0, &t1))
 	{
 		s_on16_tex1 = t1;
-		on16_stage_uv(ppDLP, t0, (float) X, (float) Y,
+		on16_stage_uv(t0, (float) X, (float) Y,
 		              (float) width, (float) BAR_HEIGHT,
 		              (float) width / (float) BAR_WIDTH);
 	}
@@ -1642,8 +1622,7 @@ void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opaci
 // --------------------------------------------------------------------------
 // draw digits
 //
-void COnScreen__DrawDigits(Gfx **ppDLP,
-									int nNumber,
+void COnScreen__DrawDigits(int nNumber,
 									int nX,
 									int nY)
 {
@@ -1696,7 +1675,7 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 		// draw negative sign if needed
 		if (negative)
 	  	{
-			COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)FontMinus, nX, nY) ;
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)FontMinus, nX, nY) ;
 	  		nX += (ONSCRN_ALIGNEDWIDTH+ONSCRN_NUMERAL_SPACER);
 	  	}
 		// draw number digits
@@ -1722,7 +1701,7 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 			}
 
 			if (num>=0 && num<=9)
-				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)pNumbers[num], nX, nY) ;
+				COnScreen__Draw16BitGraphic((C16BitGraphic *)pNumbers[num], nX, nY) ;
 
 	  		nX += (ONSCRN_ALIGNEDWIDTH+ONSCRN_NUMERAL_SPACER);
 		}
@@ -1735,7 +1714,7 @@ void COnScreen__DrawDigits(Gfx **ppDLP,
 // Prepare for a font draw
 //
 // -------------------------------------------------------------------------------------------------------------
-void COnScreen__InitFontDraw(Gfx **ppDLP)
+void COnScreen__InitFontDraw(void)
 {
 
 	CGeometry__SetCombineMode(G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
@@ -1747,7 +1726,7 @@ void COnScreen__InitFontDraw(Gfx **ppDLP)
 
 
 	// set the default color
-	COnScreen__SetFontColor(ppDLP, 200, 200, 138,
+	COnScreen__SetFontColor(200, 200, 138,
 									86, 71,47) ;
 	// set the default scale
 	COnScreen__SetFontScale(1.0, 1.0) ;
@@ -1757,7 +1736,7 @@ void COnScreen__InitFontDraw(Gfx **ppDLP)
 
 }
 
-void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg, int bb)
+void COnScreen__SetFontColor(int tr, int tg, int tb, int br, int bg, int bb)
 {
 	GetApp()->m_OnScreen.m_TopR = tr ;
 	GetApp()->m_OnScreen.m_TopG = tg ;
@@ -1767,12 +1746,12 @@ void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg
 	GetApp()->m_OnScreen.m_BottomB = bb ;
 }
 
-void COnScreen__SetRowColor(Gfx **ppDLP, BOOL selected)
+void COnScreen__SetRowColor(BOOL selected)
 {
 	if (selected)
-		COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
+		COnScreen__SetFontColor(200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
 	else
-		COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetFontColor(200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
 }
 
 void COnScreen__SetFontScale(float XScale, float YScale)
@@ -1781,22 +1760,20 @@ void COnScreen__SetFontScale(float XScale, float YScale)
 	GetApp()->m_OnScreen.m_FontYScale = YScale ;
 }
 
-void COnScreen__PrepareLargeFont(Gfx **ppDLP)
+void COnScreen__PrepareLargeFont(void)
 {
 	FontType = LARGE_FONT ;
-	(void)ppDLP;
 }
 
 
-void COnScreen__PrepareSmallFont(Gfx **ppDLP)
+void COnScreen__PrepareSmallFont(void)
 {
 	FontType = SMALL_FONT ;
-	(void)ppDLP;
 }
 
-void COnScreen__PrepareNintendoFont(Gfx **ppDLP)
+void COnScreen__PrepareNintendoFont(void)
 {
-	COnScreen__PrepareSmallFont(ppDLP) ;
+	COnScreen__PrepareSmallFont() ;
 	FontType = NINTENDO_FONT ;
 }
 
@@ -1805,8 +1782,7 @@ void COnScreen__PrepareNintendoFont(Gfx **ppDLP)
 // Draw 4bit texture combined with 4bit opacity for font
 // --------------------------------------------------------------------------
 
-void COnScreen__DrawFontTexture(Gfx **ppDLP,
-										void *pTexture,
+void COnScreen__DrawFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
@@ -1815,12 +1791,11 @@ void COnScreen__DrawFontTexture(Gfx **ppDLP,
 	if (onfont_tex2(pTexture, FontRamp, 16, 16, &glyph, &ramp))
 	{
 		s_on16_tex1 = ramp;
-		on16_stage_texrect(ppDLP, glyph, XPos, YPos, 16.0f * XScale, 16.0f * YScale);
+		on16_stage_texrect(glyph, XPos, YPos, 16.0f * XScale, 16.0f * YScale);
 	}
 }
 
-void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
-										void *pTexture,
+void COnScreen__DrawSmallFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
@@ -1829,7 +1804,7 @@ void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
 	if (onfont_tex2(pTexture, FontRamp, 16, 8, &glyph, &ramp))
 	{
 		s_on16_tex1 = ramp;
-		on16_stage_texrect(ppDLP, glyph, XPos, YPos, 16.0f * XScale, 8.0f * YScale);
+		on16_stage_texrect(glyph, XPos, YPos, 16.0f * XScale, 8.0f * YScale);
 	}
 }
 
@@ -1837,7 +1812,7 @@ void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
 // --------------------------------------------------------------------------
 // write string in current format
 // --------------------------------------------------------------------------
-void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float XScale, float YScale)
+void COnScreen__WriteText(char *String, float nX, float nY, float XScale, float YScale)
 {
 	int	c ;
 	CGridGraphic	*font ;
@@ -1847,7 +1822,7 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 		c = (u8)*String ;
 
 		if (c>=0x30 && c<=0x39)
-			COnScreen__DrawFontTexture(ppDLP, (CGridGraphic *)pNumbers4Bit[c-0x30], nX, nY, XScale, YScale) ;
+			COnScreen__DrawFontTexture((CGridGraphic *)pNumbers4Bit[c-0x30], nX, nY, XScale, YScale) ;
 		else
 		{
 			font = NULL ;
@@ -1876,7 +1851,7 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 			}
 
 			if (font)
-				COnScreen__DrawFontTexture(ppDLP, font, nX, nY, XScale, YScale) ;
+				COnScreen__DrawFontTexture(font, nX, nY, XScale, YScale) ;
 		}
   		nX += (12 *XScale);
 
@@ -1884,12 +1859,12 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 	}
 }
 
-void COnScreen__WriteKanjiText(Gfx **ppDLP, u8 *String, float nX, float nY, float XScale, float YScale)
+void COnScreen__WriteKanjiText(u8 *String, float nX, float nY, float XScale, float YScale)
 {
 }
 
 
-void COnScreen__WriteSmallText(Gfx **ppDLP, char *String, float nX, float nY, float XScale, float YScale)
+void COnScreen__WriteSmallText(char *String, float nX, float nY, float XScale, float YScale)
 {
 	int	c ;
 
@@ -1935,13 +1910,13 @@ void COnScreen__WriteSmallText(Gfx **ppDLP, char *String, float nX, float nY, fl
 				}
 			}
 			if (c)
-				COnScreen__DrawSmallFontTexture(ppDLP, &SmallFont[c*64], nX, nY, XScale, YScale) ;
+				COnScreen__DrawSmallFontTexture(&SmallFont[c*64], nX, nY, XScale, YScale) ;
 		}
 		// nintendo format
 		else
 		{
 			if ((c > 0x09) && (c!=15))
-				COnScreen__DrawSmallFontTexture(ppDLP, &SmallFont[c*64], nX, nY, XScale, YScale) ;
+				COnScreen__DrawSmallFontTexture(&SmallFont[c*64], nX, nY, XScale, YScale) ;
 		}
 
   		nX += (8 *XScale);
@@ -1954,8 +1929,7 @@ void COnScreen__WriteSmallText(Gfx **ppDLP, char *String, float nX, float nY, fl
 // --------------------------------------------------------------------------
 // Draw a string with drop shadow, in the desired colors
 // --------------------------------------------------------------------------
-void COnScreen__DrawText(Gfx **ppDLP,
-								 char *String,
+void COnScreen__DrawText(char *String,
 								 int nX, int nY,
 								 int Opacity, BOOL centre, BOOL shadow)
 {
@@ -2012,11 +1986,11 @@ void COnScreen__DrawText(Gfx **ppDLP,
 		nX += GetApp()->m_OnScreen.m_ShadowXOff ;
 		nY += GetApp()->m_OnScreen.m_ShadowYOff ;
 		if (FontType == LARGE_FONT)
-			COnScreen__WriteText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+			COnScreen__WriteText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 		else if (FontType == KANJI_FONT)
-			COnScreen__WriteKanjiText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+			COnScreen__WriteKanjiText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 		else
-			COnScreen__WriteSmallText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+			COnScreen__WriteSmallText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 	}
 
 	// ---------------------- draw normal text
@@ -2030,11 +2004,11 @@ void COnScreen__DrawText(Gfx **ppDLP,
 	nX = x ;
 	nY = y ;
 	if (FontType == LARGE_FONT)
-		COnScreen__WriteText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+		COnScreen__WriteText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 	else if (FontType == KANJI_FONT)
-		COnScreen__WriteKanjiText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+		COnScreen__WriteKanjiText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 	else
-		COnScreen__WriteSmallText(ppDLP, String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
+		COnScreen__WriteSmallText(String, nX, nY, pThis->m_FontXScale, pThis->m_FontYScale) ;
 }
 
 // -------------------------------------------------------------------------------------------------------------
@@ -2310,7 +2284,7 @@ static int onfont_tex2(void *tile0, void *tile1, int gw, int gh, TGfxTex *o0, TG
 
 /* Stages one quad in the HUD's pixels; 1 = staged. u1 is the texture coordinate at the right edge: 1, except
  * for a bar, which shows the left part of its picture. */
-static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1)
+static int on16_stage_uv(TGfxTex tex, float x, float y, float w, float h, float u1)
 {	TGfxVtxDyn		v[4];
 	TGfxMaterial	mat;
 	uint32_t		idx;
@@ -2399,14 +2373,14 @@ static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, fl
 }
 
 /* The whole-block case (every consumer but the bar): `u 0..1` across the quad. */
-static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h)
+static int on16_stage(TGfxTex tex, float x, float y, float w, float h)
 {
-	return on16_stage_uv(ppDLP, tex, x, y, w, h, 1.0f);
+	return on16_stage_uv(tex, x, y, w, h, 1.0f);
 }
 
 /* A 16-bit HUD block. The texture is made once, in white; the tint and the opacity (on16_env) are the vertex
  * colour, so the weapon wheel and the sun, whose colour changes every frame, make no new textures. */
-static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int h,
+static int on16_stage_block(void *image, void *opacity, int w, int h,
 							float x, float y, float sw, float sh)
 {
 	static const int white[4] = { 255, 255, 255, 255 };
@@ -2418,26 +2392,26 @@ static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int 
 	s_on16_shade[2] = (uint8_t) s_on16_env[2];
 	s_on16_shade[3] = (uint8_t) s_on16_env[3];
 	s_on16_shade_on = 1;
-	r = on16_stage(ppDLP, t, x, y, sw, sh);
+	r = on16_stage(t, x, y, sw, sh);
 	s_on16_shade_on = 0;
 	return r;
 }
 
 /* A quad snapped to a quarter pixel, as the N64 did it: text sits between pixels, and the filter shows it. */
-static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h)
+static int on16_stage_texrect(TGfxTex tex, float x, float y, float w, float h)
 {
 	int x0 = (int) (x * (1 << 2));
 	int x1 = (int) ((x + w) * (1 << 2));
 	int y0 = (int) (y * (1 << 2));
 	int y1 = (int) ((y + h) * (1 << 2));
 
-	return on16_stage_uv(ppDLP, tex, x0 * 0.25f, y0 * 0.25f,
+	return on16_stage_uv(tex, x0 * 0.25f, y0 * 0.25f,
 	                     (x1 - x0) * 0.25f, (y1 - y0) * 0.25f, 1.0f);
 }
 
 /* ---- plain boxes ----
  * The menus' bars and frames: the box's own colour and alpha, no texture. */
-static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
+static int onbox_stage(INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 					   int r, int g, int b, int a)
 {
 	TGfxVtxDyn		v[4];
@@ -2483,7 +2457,7 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 	return 1;
 }
 
-void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
+void COnScreen__Init16BitDraw(int opacity)
 {
 	on16_env(255, 255, 255, opacity);
 	s_on16_tex_point = 1;
@@ -2496,7 +2470,7 @@ void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
 // --------------------------------------------------------------------------
 // Draw 16bit graphic blocks
 // --------------------------------------------------------------------------
-void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, INT16 Y)
+void COnScreen__Draw16BitGraphic(C16BitGraphic *Graphic, INT16 X, INT16 Y)
 {
 	UINT32 		curx, XCount, YCount ;
 	UINT32		width, height ;
@@ -2518,7 +2492,7 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
 			/* curx is unsigned: a block left of the screen (the pause box slides in) needs its sign back */
-			on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
+			on16_stage_block(image, opacity, (int) width, (int) height,
 						(float) (INT32) curx, (float) Y, (float) width, (float) height);
 
 			curx += width ;
@@ -2531,7 +2505,7 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 	}
 }
 
-void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale)
+void COnScreen__Draw16BitScaledGraphic(C16BitGraphic *Graphic, float X, float Y, float XScale, float YScale)
 {
 	float 		curx, XCount, YCount ;
 	UINT32		width, height ;
@@ -2551,7 +2525,7 @@ void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, floa
 			height = ONSCRN_SW32(((C16BitPart *)Part)->m_BlockHeight) ;
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-			on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
+			on16_stage_block(image, opacity, (int) width, (int) height,
 						curx, Y, (float) width * XScale, (float) height * YScale);
 
 			curx += width * XScale ;
@@ -2665,7 +2639,7 @@ BOOL COnScreen__SearchForId(int id)
 }
 
 
-void COnScreen__UpdateGameText(Gfx **ppDLP)
+void COnScreen__UpdateGameText(void)
 {
 	int	i, index ;
 	int	y ;
@@ -2680,7 +2654,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 	index = GameTextIndex ;
 
 	// using billinear interpolation for scaled bitmaps
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
 	for (i=0; i<MAX_GAMETEXT; i++)
@@ -2723,7 +2697,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 
 			}
 			COnScreen__SetFontScale(g_cfg_language ? active->Scale*.8f : active->Scale, active->Scale) ;
-			COnScreen__DrawText(ppDLP, active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
+			COnScreen__DrawText(active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
 		}
 
 		index++ ;
@@ -2829,14 +2803,14 @@ void CBarrel__Update(CBarrel *pThis)
 }
 
 
-void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
+void CBarrel__Draw(CBarrel *pThis)
 {
 	float	XPos, YPos ;
 	int	i, index ;
 	float	angle, alpha ;
 
 	// draw list, starting with current
-	pThis->InitGraphics(ppDLP) ;
+	pThis->InitGraphics() ;
 
 	// item to start with
 	i = pThis->m_Display/2 ;
@@ -2865,8 +2839,7 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 
 		if (alpha >0)
 		{
-			pThis->DrawItem(ppDLP,
-								 index, XPos, YPos,
+			pThis->DrawItem(index, XPos, YPos,
 								 0.6+(0.4*cos(angle)), 0.6+(0.4*cos(angle)),
 								 alpha) ;
 		}
@@ -2988,7 +2961,7 @@ static void small_tex_put(TGfxTex *pTex, int w, int h, const uint8_t *pix, uint6
 	tgfx_owner_end() ;
 }
 
-void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
+void COnScreen__DrawPerfReadout(int WarpID, BOOL Paused)
 {
 	const int serial = turok_perf_serial() ;
 
@@ -3010,15 +2983,15 @@ void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused)
 		s_PerfBelow = serial + 1 ;
 		return ;
 	}
-	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
-	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_READOUT_RIGHT - PERF_TEX_W), (float) PERF_READOUT_Y,
+	COnScreen__Init16BitDraw(255) ;		/* point sampling, white ENV: the texels as they are */
+	on16_stage_texrect(s_perf_tex, (float) (PERF_READOUT_RIGHT - PERF_TEX_W), (float) PERF_READOUT_Y,
 					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
 
-static void COnScreen__DrawPerfBelow(Gfx **ppDLP)
+static void COnScreen__DrawPerfBelow(void)
 {
-	COnScreen__Init16BitDraw(ppDLP, 255) ;
-	on16_stage_texrect(ppDLP, s_perf_tex, (float) (PERF_BELOW_RIGHT - PERF_TEX_W), (float) PERF_BELOW_Y,
+	COnScreen__Init16BitDraw(255) ;
+	on16_stage_texrect(s_perf_tex, (float) (PERF_BELOW_RIGHT - PERF_TEX_W), (float) PERF_BELOW_Y,
 					   (float) PERF_TEX_W, (float) PERF_TEX_H) ;
 }
 
@@ -3029,7 +3002,7 @@ static void COnScreen__DrawPerfBelow(Gfx **ppDLP)
 #define UPDLINE_TEX_H		16
 #define UPDLINE_Y			230		/* HUD y: its 8 px and the shadow end at the screen's last row */
 
-void COnScreen__DrawUpdateLine(Gfx **ppDLP)
+void COnScreen__DrawUpdateLine(void)
 {
 	static uint8_t	s_pix[UPDLINE_TEX_W * UPDLINE_TEX_H * 4] ;
 	static TGfxTex	s_tex = TGFX_NULL ;
@@ -3051,8 +3024,8 @@ void COnScreen__DrawUpdateLine(Gfx **ppDLP)
 	}
 	if (s_tex == TGFX_NULL)
 		return ;
-	COnScreen__Init16BitDraw(ppDLP, 255) ;		/* point sampling, white ENV: the texels as they are */
-	on16_stage_texrect(ppDLP, s_tex, (float) (how == TUROK_UPD_LINE_SCROLLS ? turokUpdaterLineX(width) : (320 - width) / 2),
+	COnScreen__Init16BitDraw(255) ;		/* point sampling, white ENV: the texels as they are */
+	on16_stage_texrect(s_tex, (float) (how == TUROK_UPD_LINE_SCROLLS ? turokUpdaterLineX(width) : (320 - width) / 2),
 					   (float) UPDLINE_Y, (float) UPDLINE_TEX_W, (float) UPDLINE_TEX_H) ;
 }
 #endif

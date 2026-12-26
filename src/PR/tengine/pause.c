@@ -1110,9 +1110,8 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 			TITLE_Y = (178 - (TITLE_HEIGHT/2));
 
 			// prepare to draw boxes
-			COnScreen__InitBoxDraw(ppDLP) ;
-			COnScreen__DrawHilightBox(ppDLP,
-									 TITLE_X, TITLE_Y,
+			COnScreen__InitBoxDraw() ;
+			COnScreen__DrawHilightBox(TITLE_X, TITLE_Y,
 									 TITLE_X+TITLE_WIDTH, TITLE_Y+TITLE_HEIGHT,
 									 1, FALSE,
 									 0,0,0, 150 * pThis->m_Alpha) ;
@@ -1139,9 +1138,9 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 
 
 			// draw each option
-			COnScreen__InitFontDraw(ppDLP) ;
+			COnScreen__InitFontDraw() ;
 			COnScreen__SetFontScale(1.0, 0.8) ;
-			COnScreen__SetRowColor(ppDLP, FALSE) ;
+			COnScreen__SetRowColor(FALSE) ;
 
 			// display version number
 
@@ -1153,14 +1152,14 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 				{
 					// set selected item brighter
 					if (i == pThis->m_Selection)
-						COnScreen__SetRowColor(ppDLP, TRUE) ;
+						COnScreen__SetRowColor(TRUE) ;
 
-					COnScreen__DrawText(ppDLP, title_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
+					COnScreen__DrawText(title_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 					yStart += TITLEMENU_SPACING;
 
 					// set back to normal color
 					if (i == pThis->m_Selection)
-						COnScreen__SetRowColor(ppDLP, FALSE) ;
+						COnScreen__SetRowColor(FALSE) ;
 				}
 			}
 		}
@@ -1174,9 +1173,8 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 			PAUSE_Y = ((240/2) - (PAUSE_HEIGHT/2)) ;
 
 			// prepare to draw boxes
-			COnScreen__InitBoxDraw(ppDLP) ;
-			COnScreen__DrawHilightBox(ppDLP,
-									 PAUSE_X, PAUSE_Y,
+			COnScreen__InitBoxDraw() ;
+			COnScreen__DrawHilightBox(PAUSE_X, PAUSE_Y,
 									 PAUSE_X+PAUSE_WIDTH, PAUSE_Y+PAUSE_HEIGHT,
 									 1, FALSE,
 									 0,0,0, 150 * pThis->m_Alpha) ;
@@ -1188,17 +1186,16 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 
 
 			// draw heading
-			COnScreen__Init16BitDraw(ppDLP, (int)(255 * pThis->m_Alpha)) ;
+			COnScreen__Init16BitDraw((int)(255 * pThis->m_Alpha)) ;
 			// the header fields of an overlay picture are big-endian
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)PauseOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)PauseOverlay,
 												320/2 - (ONSCRN_SW16(((C16BitGraphic *)PauseOverlay)->m_Width)/2), PAUSE_Y+8) ;
 
 
 			// draw each option
-			COnScreen__InitFontDraw(ppDLP) ;
+			COnScreen__InitFontDraw() ;
 			COnScreen__SetFontScale(1.0, 1.0) ;
-			COnScreen__SetRowColor(ppDLP, FALSE) ;
+			COnScreen__SetRowColor(FALSE) ;
 			yStart = PAUSE_Y + PAUSEMENU_Y;
 
 			for (i=0; i<PAUSE_END_SELECTION; i++)
@@ -1207,14 +1204,14 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 				{
 					// set selected item brighter
 					if (i == pThis->m_Selection)
-						COnScreen__SetRowColor(ppDLP, TRUE) ; // default colors (from onscrn.cpp)
+						COnScreen__SetRowColor(TRUE) ; // default colors (from onscrn.cpp)
 
-					COnScreen__DrawText(ppDLP, pause_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
+					COnScreen__DrawText(pause_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 					yStart += PAUSEMENU_SPACING;
 
 					// set back to normal color
 					if (i == pThis->m_Selection)
-						COnScreen__SetRowColor(ppDLP, FALSE) ;
+						COnScreen__SetRowColor(FALSE) ;
 				}
 			}
 		}

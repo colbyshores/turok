@@ -860,9 +860,8 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 	if (pThis->m_Alpha == 0)
 		return ;
 
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							  CONTROLS_X, CONTROLS_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(CONTROLS_X, CONTROLS_Y,
 							  CONTROLS_X+CONTROLS_WIDTH, CONTROLS_Y+CONTROLS_HEIGHT,
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
@@ -872,7 +871,7 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 	CPause__DrawBar(ppDLP, CONTROLS_X+8, y-1, CONTROLS_WIDTH-16, CONTROLS_ROW_SP, pThis->m_Alpha) ;
 
 	// rows (LARGE_FONT is lowercase letters + digits + space; no ':' / '-')
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
 	y = CONTROLS_MENU_Y ;
 	for (i = 0; i < CONTROLS_ROWS; i++)
@@ -890,9 +889,9 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			strcpy(line, "back") ;
 
-		COnScreen__SetRowColor(ppDLP, i == s_ControlsSel) ;
+		COnScreen__SetRowColor(i == s_ControlsSel) ;
 
-		COnScreen__DrawText(ppDLP, line, CONTROLS_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		COnScreen__DrawText(line, CONTROLS_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += CONTROLS_ROW_SP ;
 	}
 }
@@ -980,9 +979,8 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	if (pThis->m_Alpha == 0)
 		return ;
 
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							  DISPLAY_X, DISPLAY_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(DISPLAY_X, DISPLAY_Y,
 							  DISPLAY_X+DISPLAY_WIDTH, DISPLAY_Y+DISPLAY_HEIGHT,
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
@@ -992,7 +990,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	CPause__DrawBar(ppDLP, DISPLAY_X+8, y-1, DISPLAY_WIDTH-16, DISPLAY_ROW_SP, pThis->m_Alpha) ;
 
 	// rows (LARGE_FONT: plain words + digits, no ':' / '-' / '.')
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
 	y = DISPLAY_MENU_Y ;
 	for (i = 0; i < DISPLAY_ROWS; i++)
@@ -1017,9 +1015,9 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			default:                   line = text_back_row ; break ;
 		}
 
-		COnScreen__SetRowColor(ppDLP, i == s_DisplaySel) ;
+		COnScreen__SetRowColor(i == s_DisplaySel) ;
 
-		COnScreen__DrawText(ppDLP, line, DISPLAY_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		COnScreen__DrawText(line, DISPLAY_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += DISPLAY_ROW_SP ;
 	}
 }
@@ -1100,15 +1098,15 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 	if (pThis->m_Alpha == 0)
 		return ;
 
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP, UPD_X, UPD_Y, UPD_X+UPD_WIDTH, UPD_Y+UPD_HEIGHT,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(UPD_X, UPD_Y, UPD_X+UPD_WIDTH, UPD_Y+UPD_HEIGHT,
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
 	y = UPD_MENU_Y + s_UpdSel * UPD_ROW_SP ;
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, UPD_X+8, y-1, UPD_WIDTH-16, UPD_ROW_SP, pThis->m_Alpha) ;
 
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
 	y = UPD_MENU_Y ;
 	for (i = 0; i < UPD_ROWS; i++)
@@ -1141,8 +1139,8 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 				break ;
 		}
 
-		COnScreen__SetRowColor(ppDLP, i == s_UpdSel) ;
-		COnScreen__DrawText(ppDLP, line, UPD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		COnScreen__SetRowColor(i == s_UpdSel) ;
+		COnScreen__DrawText(line, UPD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += UPD_ROW_SP ;
 	}
 
@@ -1160,10 +1158,10 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 	else if (st == TUROK_UPD_CANCELLED)
 		strcpy(s_info1, text_upd_cancelled) ;
 
-	COnScreen__SetFontColor(ppDLP, 160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
-	COnScreen__DrawText(ppDLP, s_info0, UPD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+	COnScreen__SetFontColor(160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
+	COnScreen__DrawText(s_info0, UPD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 	if (s_info1[0])
-		COnScreen__DrawText(ppDLP, s_info1, UPD_X+12, y+2+UPD_ROW_SP, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		COnScreen__DrawText(s_info1, UPD_X+12, y+2+UPD_ROW_SP, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 }
 #endif	/* THREEDS_UPDATER */
 
@@ -1286,13 +1284,13 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 	char *line, *cost ;
 	if (pThis->m_Alpha == 0)
 		return ;
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP, FX_X, FX_Y, FX_X+FX_WIDTH, FX_Y+FX_HEIGHT,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(FX_X, FX_Y, FX_X+FX_WIDTH, FX_Y+FX_HEIGHT,
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 	y = FX_MENU_Y + s_FxSel * FX_ROW_SP ;
 	CPause__InitPolygon(ppDLP) ;
 	CPause__DrawBar(ppDLP, FX_X+8, y-1, FX_WIDTH-16, FX_ROW_SP, pThis->m_Alpha) ;
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
 	y = FX_MENU_Y ;
 	for (i = 0; i < FX_ROWS; i++)
@@ -1312,24 +1310,24 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_GRASS:   line = g_cfg_fx_grass ? text_fx_grass_on : text_fx_grass_off ; cost = text_fx_cost_cpu ; break ;
 			default:             line = text_fx_back ; break ;
 		}
-		COnScreen__SetRowColor(ppDLP, i == s_FxSel) ;
-		COnScreen__DrawText(ppDLP, line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		COnScreen__SetRowColor(i == s_FxSel) ;
+		COnScreen__DrawText(line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		if (cost && i == FX_ROW_GRASS)
 		{	/* "cpu+gpu": cpu, the small font's plus, gpu, ending where the other rows' hint ends */
 			COnScreen__SetFontScale(0.6, 0.45) ;
-			COnScreen__DrawText(ppDLP, text_fx_cost_cpu, FX_COST_X - 27, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
-			COnScreen__PrepareSmallFont(ppDLP) ;
+			COnScreen__DrawText(text_fx_cost_cpu, FX_COST_X - 27, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__PrepareSmallFont() ;
 			COnScreen__SetFontScale(0.75, 0.75) ;
-			COnScreen__DrawText(ppDLP, text_fx_cost_plus, FX_COST_X - 6, y + 3, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
-			COnScreen__PrepareLargeFont(ppDLP) ;
+			COnScreen__DrawText(text_fx_cost_plus, FX_COST_X - 6, y + 3, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__PrepareLargeFont() ;
 			COnScreen__SetFontScale(0.6, 0.45) ;
-			COnScreen__DrawText(ppDLP, text_fx_cost_gpu, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__DrawText(text_fx_cost_gpu, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
 			COnScreen__SetFontScale(0.8, 0.6) ;
 		}
 		else if (cost)
 		{
 			COnScreen__SetFontScale(0.6, 0.45) ;
-			COnScreen__DrawText(ppDLP, cost, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
+			COnScreen__DrawText(cost, FX_COST_X, y + 2, (int)(200 * pThis->m_Alpha), FALSE, TRUE) ;
 			COnScreen__SetFontScale(0.8, 0.6) ;
 		}
 		y += FX_ROW_SP ;
@@ -1421,9 +1419,8 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 	if (pThis->m_Alpha == 0)
 		return ;
 
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							  PAD_X, PAD_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(PAD_X, PAD_Y,
 							  PAD_X+PAD_WIDTH, PAD_Y+PAD_HEIGHT,
 							  1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
@@ -1433,7 +1430,7 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 	CPause__DrawBar(ppDLP, PAD_X+8, y-1, PAD_WIDTH-16, PAD_ROW_SP, pThis->m_Alpha) ;
 
 	// rows (LARGE_FONT is lowercase letters + digits + space; no ':' / '-')
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(0.8, 0.6) ;
 	y = PAD_MENU_Y ;
 	for (i = 0; i < PAD_ROWS; i++)
@@ -1462,17 +1459,17 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			strcpy(line, "back") ;
 
-		COnScreen__SetRowColor(ppDLP, i == s_PadSel) ;
+		COnScreen__SetRowColor(i == s_PadSel) ;
 
-		COnScreen__DrawText(ppDLP, line, PAD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+		COnScreen__DrawText(line, PAD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += PAD_ROW_SP ;
 	}
 
 #if !defined(PLATFORM_3DS)
 	/* PC footer hint: how to cancel / clear a binding while capturing (fits the box). On 3DS this is on the
 	 * bottom screen as two touch buttons instead (options_pad_draw_bottom). */
-	COnScreen__SetFontColor(ppDLP, 160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
-	COnScreen__DrawText(ppDLP, text_pad_hint, PAD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+	COnScreen__SetFontColor(160*.9, 160*.9, 120*.9, 70*.9, 60*.9, 40*.9) ;
+	COnScreen__DrawText(text_pad_hint, PAD_X+12, y+2, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 #endif
 
 #ifdef PLATFORM_3DS
@@ -1494,16 +1491,16 @@ static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 
 	tgfx_stage_screen(TGFX_SCREEN_BOTTOM, TGFX_BOTTOM_PADBIND);	/* begin bottom-screen content */
 
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP, PADBTM_LX0, PADBTM_Y0, PADBTM_LX1, PADBTM_Y1, 1, FALSE, 24, 40, 72, 220 * pThis->m_Alpha) ;
-	COnScreen__DrawHilightBox(ppDLP, PADBTM_RX0, PADBTM_Y0, PADBTM_RX1, PADBTM_Y1, 1, FALSE, 72, 32, 24, 220 * pThis->m_Alpha) ;
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(PADBTM_LX0, PADBTM_Y0, PADBTM_LX1, PADBTM_Y1, 1, FALSE, 24, 40, 72, 220 * pThis->m_Alpha) ;
+	COnScreen__DrawHilightBox(PADBTM_RX0, PADBTM_Y0, PADBTM_RX1, PADBTM_Y1, 1, FALSE, 72, 32, 24, 220 * pThis->m_Alpha) ;
 
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(1.0, 0.8) ;
-	COnScreen__SetFontColor(ppDLP, 230, 230, 200, 120, 110, 80) ;
+	COnScreen__SetFontColor(230, 230, 200, 120, 110, 80) ;
 	/* labels roughly centred in each half (6 chars "cancel" ~ 72px, 5 chars "clear" ~ 60px at this scale). */
-	COnScreen__DrawText(ppDLP, text_btm_cancel, PADBTM_LX0 + 30, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
-	COnScreen__DrawText(ppDLP, text_btm_clear,  PADBTM_RX0 + 34, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
+	COnScreen__DrawText(text_btm_cancel, PADBTM_LX0 + 30, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
+	COnScreen__DrawText(text_btm_clear,  PADBTM_RX0 + 34, PADBTM_Y0 + 34, a, FALSE, TRUE) ;
 
 	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_PADBIND);		/* end bottom-screen content */
 }
@@ -1557,10 +1554,9 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 		if (pThis->m_Alpha)
 		{
 			// prepare to draw boxes
-			COnScreen__InitBoxDraw(ppDLP) ;
+			COnScreen__InitBoxDraw() ;
 
-			COnScreen__DrawHilightBox(ppDLP,
-							 OPTIONS_X, OPTIONS_Y,
+			COnScreen__DrawHilightBox(OPTIONS_X, OPTIONS_Y,
 							 OPTIONS_X+OPTIONS_WIDTH, OPTIONS_Y+OPTIONS_HEIGHT,
 							 1, FALSE,
 							 0,0,0, 180 * pThis->m_Alpha) ;
@@ -1579,7 +1575,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			//-----------------------------------------------
 			// draw text
 			//-----------------------------------------------
-			COnScreen__InitFontDraw(ppDLP) ;
+			COnScreen__InitFontDraw() ;
 
 
 			if (pThis->m_RHControl)
@@ -1623,17 +1619,16 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				if (options[i].Spacing > OPTIONSMENU_SPACING)	/* a slider */
 				{
 					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 200*1.25, 100*1.25, 100*1.25, 100*1.25) ;
+						COnScreen__SetFontColor(200*1.25, 200*1.25, 200*1.25, 100*1.25, 100*1.25, 100*1.25) ;
 					else
-						COnScreen__SetFontColor(ppDLP, 200*.7, 200*.7, 200*.7, 100*.7, 100*.7, 100*.7) ;
+						COnScreen__SetFontColor(200*.7, 200*.7, 200*.7, 100*.7, 100*.7, 100*.7) ;
 				}
 				else
 				{
-					COnScreen__SetRowColor(ppDLP, i == pThis->m_Selection) ;
+					COnScreen__SetRowColor(i == pThis->m_Selection) ;
 				}
 
-				COnScreen__DrawText(ppDLP,
-										  options[i].String,
+				COnScreen__DrawText(options[i].String,
 										  320/2, y,
 										  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
@@ -1645,7 +1640,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			//-----------------------------------------------
 			// draw sliders
 			//-----------------------------------------------
-			COnScreen__Init16BitDraw(ppDLP, 255 * pThis->m_Alpha) ;
+			COnScreen__Init16BitDraw(255 * pThis->m_Alpha) ;
 
 			// MUSIC
 			// bar
@@ -1653,12 +1648,10 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			slidey = OPTIONSMENU_Y + 6 ;
 			x1 = (320/2)-(OPTIONS_BAR_WIDTH/2) ;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)BarOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay,
 												x1, slidey+5) ;
 			// slider
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)SliderOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay,
 												x1+slidex+2, slidey-3) ;
 
 
@@ -1667,12 +1660,10 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			slidex = pThis->m_SFXVolume *118 / 255;
 			slidey += options[1].Spacing ;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)BarOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay,
 												x1, slidey+5) ;
 			// slider
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)SliderOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay,
 												x1+slidex+2, slidey-3) ;
 
 			// OPACITY
@@ -1680,12 +1671,10 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			slidex = pThis->m_Opacity *118 / 255;
 			slidey += options[2].Spacing ;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)BarOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay,
 												x1, slidey+5) ;
 			// slider
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)SliderOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay,
 												x1+slidex+2, slidey-3) ;
 
 			
@@ -1694,12 +1683,10 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			slidex = pThis->m_LookSens *118 / 255;
 			slidey += options[3].Spacing ;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)BarOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay,
 												x1, slidey+5) ;
 			// slider
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)SliderOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay,
 												x1+slidex+2, slidey-3) ;
 
 
@@ -1708,12 +1695,10 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			slidex = pThis->m_MoveSens *118 / 255;
 			slidey += options[4].Spacing ;
 
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)BarOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay,
 												x1, slidey+5) ;
 			// slider
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)SliderOverlay,
+			COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay,
 												x1+slidex+2, slidey-3) ;
 
 
@@ -1721,8 +1706,8 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			{
 				slidex = (int)((g_cfg_drawdist - 1.0f) / (turok_drawdist_max() - 1.0f) * 118.0f + 0.5f);
 				slidey += options[OPTIONS_DRAWDIST].Spacing ;
-				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)BarOverlay, x1, slidey+5) ;
-				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)SliderOverlay, x1+slidex+2, slidey-3) ;
+				COnScreen__Draw16BitGraphic((C16BitGraphic *)BarOverlay, x1, slidey+5) ;
+				COnScreen__Draw16BitGraphic((C16BitGraphic *)SliderOverlay, x1+slidex+2, slidey-3) ;
 			}
 
 
@@ -1873,7 +1858,7 @@ void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
 	float		x ;
 	int		i ;
 
-	COnScreen__Init16BitDraw(ppDLP, 255 * pThis->m_Alpha) ;
+	COnScreen__Init16BitDraw(255 * pThis->m_Alpha) ;
 
 	i = 0 ; 
 	while (Array->Graphic != 0)
@@ -1889,8 +1874,7 @@ void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
 		else
 			COnScreen__Set16BitEnv(55, 55, 255, (int) (200*pThis->m_Alpha)) ;
 
-		COnScreen__Draw16BitGraphic(ppDLP,
-											Array->Graphic,
+		COnScreen__Draw16BitGraphic(Array->Graphic,
 											x, y) ;
 
 		i++ ;
@@ -1931,10 +1915,9 @@ void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
 	if (pThis->m_Alpha)
 	{
 		// prepare to draw boxes
-		COnScreen__InitBoxDraw(ppDLP) ;
+		COnScreen__InitBoxDraw() ;
 
-		COnScreen__DrawHilightBox(ppDLP,
-						 KEYS_X, KEYS_Y,
+		COnScreen__DrawHilightBox(KEYS_X, KEYS_Y,
 						 KEYS_X+KEYS_WIDTH, KEYS_Y+KEYS_HEIGHT,
 						 1, FALSE,
 						 0,0,0, 150 * pThis->m_Alpha) ;
@@ -1960,34 +1943,31 @@ void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
 		//-----------------------------------------------
 		// draw text
 		//-----------------------------------------------
-		COnScreen__InitFontDraw(ppDLP) ;
+		COnScreen__InitFontDraw() ;
 
 		// write headings
-		COnScreen__SetFontColor(ppDLP, 50,255,50, 255,255,50) ;
-		COnScreen__DrawText(ppDLP,
-								  text_levelicons,
+		COnScreen__SetFontColor(50,255,50, 255,255,50) ;
+		COnScreen__DrawText(text_levelicons,
 								  320/2, KEYS_Y+4,
 								  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 		// write level numbers
-		COnScreen__PrepareLargeFont(ppDLP) ;
+		COnScreen__PrepareLargeFont() ;
 		for (i=0; i<8; i++)
 		{
 			sprintf(buffer, "%d", i+1) ;
-			COnScreen__DrawText(ppDLP,
-									  buffer,
+			COnScreen__DrawText(buffer,
 									  KEYS_X+32, KEYS_Y+24+(i*20),
 									  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		}
 
 
 		// draw each option
-		COnScreen__SetRowColor(ppDLP, TRUE) ;
+		COnScreen__SetRowColor(TRUE) ;
 		y = KEYSMENU_Y ;
 		for (i=0; i<KEYS_END_SELECTION; i++)
 		{
-			COnScreen__DrawText(ppDLP,
-									  keyoptions[i],
+			COnScreen__DrawText(keyoptions[i],
 									  320/2, KEYSMENU_Y,
 									  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 

@@ -67,7 +67,7 @@ for f in sorted(list((repo / "port/src/c3d").glob("*.inc")) + list((repo / "port
         if m and re.search(r"\b(320|240|TGFX_SCREEN_WD|TGFX_SCREEN_HT)\b", m.group(2)):
             fail.append(f"{rel}:{n}: restates N64 screen units in a clip rect: {line.strip()}")
 ons = src("src/PR/tengine/onscrn.c")
-ob = ons[ons.rindex("static int onbox_stage(Gfx **ppDLP"):]   # the definition (the first is a prototype)
+ob = ons[ons.rindex("static int onbox_stage("):]   # the definition (the first is a prototype)
 ob = ob[:ob.index("\n}\n")]
 if "tgfx_fill_rect_ndc(" not in ob or "tgfx_hud_ndc(" in ob:
     fail.append("onscrn.c onbox_stage does not build its fill rect with tgfx_fill_rect_ndc")

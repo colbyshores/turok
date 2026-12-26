@@ -427,18 +427,17 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 TRAINING_X, TRAINING_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(TRAINING_X, TRAINING_Y,
 							 TRAINING_X+TRAINING_WIDTH, TRAINING_Y+TRAINING_HEIGHT,
 							 1, FALSE,
 							 0,0,0, 150 * pThis->m_Alpha) ;
 
 
 	// draw text option
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(g_cfg_language ? 0.8f : 1.0f, 1.0f) ;
-	COnScreen__SetRowColor(ppDLP, TRUE) ;
+	COnScreen__SetRowColor(TRUE) ;
 
 	switch (pThis->m_ID)
 	{
@@ -518,7 +517,7 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 			}
 			else
 			{
-				COnScreen__DrawText(ppDLP, ppText[i], 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
+				COnScreen__DrawText(ppText[i], 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 				y+=18 ;
 			}
 

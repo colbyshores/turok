@@ -3094,8 +3094,8 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 
 	if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 	{
-		COnScreen__Init16BitDraw(ppDLP, 100);
-		COnScreen__DrawSunLensFlare(&GetApp()->m_OnScreen, ppDLP);
+		COnScreen__Init16BitDraw(100);
+		COnScreen__DrawSunLensFlare(&GetApp()->m_OnScreen);
 
 		CGeometry__ResetDrawModes();
 		CGeometry__ResetEffect();

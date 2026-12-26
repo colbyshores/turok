@@ -104,60 +104,60 @@ void CLegalScreen__Draw(Gfx **ppDLP)
 {
 	int	y ;
 
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 
 
 	COnScreen__SetFontScale(1.0f, 1.0f) ;
-	COnScreen__SetFontColor(ppDLP, 150, 150, 150, 150, 150, 150) ;
+	COnScreen__SetFontColor(150, 150, 150, 150, 150, 150) ;
 
 
 	if (!validcontrollers)
 	{
 		COnScreen__SetFontScale(1.0f, 2.0f) ;
-		COnScreen__SetFontColor(ppDLP, 50, 250, 50, 250, 250, 50) ;
+		COnScreen__SetFontColor(50, 250, 50, 250, 250, 50) ;
 
 		y = 100 ;
-		COnScreen__DrawText(ppDLP, text_nocontrollerfound, 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText(text_nocontrollerfound, 320/2, y, 255, TRUE, FALSE) ;
 		y += 40 ;
-		COnScreen__DrawText(ppDLP, text_pleasereboot, 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText(text_pleasereboot, 320/2, y, 255, TRUE, FALSE) ;
 		y += 40 ;
-		COnScreen__DrawText(ppDLP, text_nintendo, 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText(text_nintendo, 320/2, y, 255, TRUE, FALSE) ;
 
 
 	}
 	else
 	{
-		COnScreen__PrepareSmallFont(ppDLP) ;
+		COnScreen__PrepareSmallFont() ;
 
 		y = 92 ;
-		COnScreen__DrawText(ppDLP, "{ 1997 acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("{ 1997 acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "turok: }&{ 1997,gbpc,a subsidiary", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("turok: }&{ 1997,gbpc,a subsidiary", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "of golden books family", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("of golden books family", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "entertainment. all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("entertainment. all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "all other characters herein and the", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("all other characters herein and the", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "distinct likenesses thereof are", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("distinct likenesses thereof are", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "trademarks of acclaim comics,inc.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("trademarks of acclaim comics,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "acclaim is a division of", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("acclaim is a division of", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "}&{ 1997 acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("}&{ 1997 acclaim entertainment,inc.", 320/2, y, 255, TRUE, FALSE) ;
 		y += YOFF ;
-		COnScreen__DrawText(ppDLP, "all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("all rights reserved.", 320/2, y, 255, TRUE, FALSE) ;
 
 		y += YOFF+6 ;
-		COnScreen__DrawText(ppDLP, "licensed by nintendo", 320/2, y, 255, TRUE, FALSE) ;
+		COnScreen__DrawText("licensed by nintendo", 320/2, y, 255, TRUE, FALSE) ;
 	}
 
 }
@@ -818,7 +818,7 @@ void CCredits__Draw(Gfx **ppDLP)
 
 
 
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	GetApp()->m_OnScreen.m_ShadowXOff = 1 ;
 	GetApp()->m_OnScreen.m_ShadowYOff = 1 ;
 
@@ -859,26 +859,22 @@ void CCredits__Draw(Gfx **ppDLP)
 		// set font color depending on title size
 		if (credit->xs == (float)CREDIT_XS)
 		{
-			COnScreen__SetFontColor(ppDLP,
-											0, 200, 200,
+			COnScreen__SetFontColor(0, 200, 200,
 											0, 0, 200);
 		}
 		else if (credit->xs == (float)CREDIT_TXS)
 		{
-			COnScreen__SetFontColor(ppDLP,
-											200, 200, 200,
+			COnScreen__SetFontColor(200, 200, 200,
 											0, 200, 200);
 		}
 		else if (credit->xs == (float)CREDIT_HXS)
 		{
-			COnScreen__SetFontColor(ppDLP,
-											255, 255, 255,
+			COnScreen__SetFontColor(255, 255, 255,
 											200, 200, 200);
 		}
 
 		COnScreen__SetFontScale(xscale, yscale) ;
-		COnScreen__DrawText(ppDLP,
-								  credit->string,
+		COnScreen__DrawText(credit->string,
 								  320/2, y,
 								  opacity, TRUE, TRUE) ;
 

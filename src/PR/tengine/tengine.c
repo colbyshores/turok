@@ -602,7 +602,7 @@ void CEngineApp__ClearBuffers(CEngineApp *pThis)
 	}
 
 	if ((CTurokMovement.InSun) && (!CCamera__InCinemaMode(&GetApp()->m_Camera)))
-		COnScreen__DrawSun(&pThis->m_pDLP);
+		COnScreen__DrawSun();
 
 	tgfx_drawstate_frame_cycle((uint32_t) G_CYC_2CYCLE);
 }
@@ -979,7 +979,7 @@ void CEngineApp__DrawLEGALSCREEN(CEngineApp *pThis)
 	CLegalScreen__Draw(&pThis->m_pDLP);
 
 #ifdef THREEDS_UPDATER
-	COnScreen__DrawUpdateLine(&pThis->m_pDLP) ;
+	COnScreen__DrawUpdateLine() ;
 #endif
 
 	CEngineApp__DrawFade(pThis) ;
@@ -1031,43 +1031,43 @@ void CEngineApp__DrawGALLERY(CEngineApp *pThis)
 	if (pThis->m_PortraitAlpha)
 	{
 		Alpha = (BYTE) (pThis->m_PortraitAlpha*255);
-		COnScreen__InitFontDraw(&pThis->m_pDLP) ;
+		COnScreen__InitFontDraw() ;
 		COnScreen__SetFontScale(1.0, 1.2) ;
-		COnScreen__SetFontColor(&pThis->m_pDLP, 200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
+		COnScreen__SetFontColor(200, 200, 138, 86, 71,47) ; // default colors (from onscrn.cpp)
 
 		switch(pThis->m_PortraitName)
 		{
-			case 0:	COnScreen__DrawText(&pThis->m_pDLP, text_beetle, X, Y, Alpha, FALSE, TRUE); break;
-			case 1:	COnScreen__DrawText(&pThis->m_pDLP, text_dragonfly, X, Y, Alpha, FALSE, TRUE); break;
-			case 2:	COnScreen__DrawText(&pThis->m_pDLP, text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
-			case 3:	COnScreen__DrawText(&pThis->m_pDLP, text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
-			case 4:	COnScreen__DrawText(&pThis->m_pDLP, text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
-			case 5:	COnScreen__DrawText(&pThis->m_pDLP, text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
-			case 6:	COnScreen__DrawText(&pThis->m_pDLP, text_campaignersseargent, X, Y, Alpha, FALSE, TRUE); break;
-			case 7:	COnScreen__DrawText(&pThis->m_pDLP, text_poacher, X, Y, Alpha, FALSE, TRUE); break;
-			case 8:	COnScreen__DrawText(&pThis->m_pDLP, text_poacher, X, Y, Alpha, FALSE, TRUE); break;
-			case 9:	COnScreen__DrawText(&pThis->m_pDLP, text_raptor, X, Y, Alpha, FALSE, TRUE); break;
-			case 10:	COnScreen__DrawText(&pThis->m_pDLP, text_cyborgraptor, X, Y, Alpha, FALSE, TRUE); break;
-			case 11:	COnScreen__DrawText(&pThis->m_pDLP, text_leaper, X, Y, Alpha, FALSE, TRUE); break;
-			case 12:	COnScreen__DrawText(&pThis->m_pDLP, text_hulk, X, Y, Alpha, FALSE, TRUE); break;
-			case 13:	COnScreen__DrawText(&pThis->m_pDLP, text_alieninfantry, X, Y, Alpha, FALSE, TRUE); break;
-			case 14:	COnScreen__DrawText(&pThis->m_pDLP, text_ancientwarrior, X, Y, Alpha, FALSE, TRUE); break;
-			case 15:	COnScreen__DrawText(&pThis->m_pDLP, text_ancientwarrior, X, Y, Alpha, FALSE, TRUE); break;
-			case 16:	COnScreen__DrawText(&pThis->m_pDLP, text_ancientwarrior, X, Y, Alpha, FALSE, TRUE); break;
-			case 17:	COnScreen__DrawText(&pThis->m_pDLP, text_highpriest, X, Y, Alpha, FALSE, TRUE); break;
-			case 18:	COnScreen__DrawText(&pThis->m_pDLP, text_cyborg, X, Y, Alpha, FALSE, TRUE); break;
-			case 19:	COnScreen__DrawText(&pThis->m_pDLP, text_cyborg, X, Y, Alpha, FALSE, TRUE); break;
-			case 20:	COnScreen__DrawText(&pThis->m_pDLP, text_cyborg, X, Y, Alpha, FALSE, TRUE); break;
-			case 21:	COnScreen__DrawText(&pThis->m_pDLP, text_demon, X, Y, Alpha, FALSE, TRUE); break;
-			case 22:	COnScreen__DrawText(&pThis->m_pDLP, text_demon, X, Y, Alpha, FALSE, TRUE); break;
-			case 23:	COnScreen__DrawText(&pThis->m_pDLP, text_demon, X, Y, Alpha, FALSE, TRUE); break;
-			case 24:	COnScreen__DrawText(&pThis->m_pDLP, text_demonlord, X, Y, Alpha, FALSE, TRUE); break;
-			case 25:	COnScreen__DrawText(&pThis->m_pDLP, text_subterranean, X, Y, Alpha, FALSE, TRUE); break;
-			case 26:	COnScreen__DrawText(&pThis->m_pDLP, text_sludgebeast, X, Y, Alpha, FALSE, TRUE); break;
-			case 27:	COnScreen__DrawText(&pThis->m_pDLP, text_killerplant, X, Y, Alpha, FALSE, TRUE); break;
-			case 28:	COnScreen__DrawText(&pThis->m_pDLP, text_robot, X, Y, Alpha, FALSE, TRUE); break;
-			case 29:	COnScreen__DrawText(&pThis->m_pDLP, text_triceratops, X, Y, Alpha, FALSE, TRUE); break;
-			case 30:	COnScreen__DrawText(&pThis->m_pDLP, text_dimetrodon, X, Y, Alpha, FALSE, TRUE); break;
+			case 0:	COnScreen__DrawText(text_beetle, X, Y, Alpha, FALSE, TRUE); break;
+			case 1:	COnScreen__DrawText(text_dragonfly, X, Y, Alpha, FALSE, TRUE); break;
+			case 2:	COnScreen__DrawText(text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
+			case 3:	COnScreen__DrawText(text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
+			case 4:	COnScreen__DrawText(text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
+			case 5:	COnScreen__DrawText(text_campaignerssoldier, X, Y, Alpha, FALSE, TRUE); break;
+			case 6:	COnScreen__DrawText(text_campaignersseargent, X, Y, Alpha, FALSE, TRUE); break;
+			case 7:	COnScreen__DrawText(text_poacher, X, Y, Alpha, FALSE, TRUE); break;
+			case 8:	COnScreen__DrawText(text_poacher, X, Y, Alpha, FALSE, TRUE); break;
+			case 9:	COnScreen__DrawText(text_raptor, X, Y, Alpha, FALSE, TRUE); break;
+			case 10:	COnScreen__DrawText(text_cyborgraptor, X, Y, Alpha, FALSE, TRUE); break;
+			case 11:	COnScreen__DrawText(text_leaper, X, Y, Alpha, FALSE, TRUE); break;
+			case 12:	COnScreen__DrawText(text_hulk, X, Y, Alpha, FALSE, TRUE); break;
+			case 13:	COnScreen__DrawText(text_alieninfantry, X, Y, Alpha, FALSE, TRUE); break;
+			case 14:	COnScreen__DrawText(text_ancientwarrior, X, Y, Alpha, FALSE, TRUE); break;
+			case 15:	COnScreen__DrawText(text_ancientwarrior, X, Y, Alpha, FALSE, TRUE); break;
+			case 16:	COnScreen__DrawText(text_ancientwarrior, X, Y, Alpha, FALSE, TRUE); break;
+			case 17:	COnScreen__DrawText(text_highpriest, X, Y, Alpha, FALSE, TRUE); break;
+			case 18:	COnScreen__DrawText(text_cyborg, X, Y, Alpha, FALSE, TRUE); break;
+			case 19:	COnScreen__DrawText(text_cyborg, X, Y, Alpha, FALSE, TRUE); break;
+			case 20:	COnScreen__DrawText(text_cyborg, X, Y, Alpha, FALSE, TRUE); break;
+			case 21:	COnScreen__DrawText(text_demon, X, Y, Alpha, FALSE, TRUE); break;
+			case 22:	COnScreen__DrawText(text_demon, X, Y, Alpha, FALSE, TRUE); break;
+			case 23:	COnScreen__DrawText(text_demon, X, Y, Alpha, FALSE, TRUE); break;
+			case 24:	COnScreen__DrawText(text_demonlord, X, Y, Alpha, FALSE, TRUE); break;
+			case 25:	COnScreen__DrawText(text_subterranean, X, Y, Alpha, FALSE, TRUE); break;
+			case 26:	COnScreen__DrawText(text_sludgebeast, X, Y, Alpha, FALSE, TRUE); break;
+			case 27:	COnScreen__DrawText(text_killerplant, X, Y, Alpha, FALSE, TRUE); break;
+			case 28:	COnScreen__DrawText(text_robot, X, Y, Alpha, FALSE, TRUE); break;
+			case 29:	COnScreen__DrawText(text_triceratops, X, Y, Alpha, FALSE, TRUE); break;
+			case 30:	COnScreen__DrawText(text_dimetrodon, X, Y, Alpha, FALSE, TRUE); break;
 		}
 	}
 }
@@ -1105,7 +1105,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 
 	// prepare to font textures
 	// using billinear interpolation for scaled bitmaps
-	COnScreen__InitFontDraw(&pThis->m_pDLP) ;
+	COnScreen__InitFontDraw() ;
 
 
 	// draw all menu screens last, over everything else
@@ -1113,7 +1113,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
 
 #ifdef THREEDS_UPDATER
-	COnScreen__DrawUpdateLine(&pThis->m_pDLP) ;
+	COnScreen__DrawUpdateLine() ;
 #endif
 
 	CEngineApp__DrawFade(pThis) ;
@@ -1170,13 +1170,13 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 			&&	turokQaHud() )
 	{
 		HWI_ZONE_BEGIN(hud);
-		COnScreen__Draw(&pThis->m_OnScreen, &pThis->m_pDLP);
+		COnScreen__Draw(&pThis->m_OnScreen);
 		HWI_ZONE_END(hud);
 	}
 
 
 	// Display game text
-	COnScreen__UpdateGameText(&pThis->m_pDLP) ;
+	COnScreen__UpdateGameText() ;
 
 
 	// if player dead, draw game over
@@ -1199,22 +1199,21 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 			CEngineApp__SetupFadeTo(pThis, MODE_RESETGAME);
 
 		// prepare to draw
-		COnScreen__Init16BitDraw(&pThis->m_pDLP, pThis->m_GameOverAlpha) ;
+		COnScreen__Init16BitDraw(pThis->m_GameOverAlpha) ;
 		x = (SCREEN_WD/2) - (ONSCRN_SW16(Grid->m_Width) /2) ;
-   	COnScreen__Draw16BitGraphic(&pThis->m_pDLP,
-											Grid,
+   	COnScreen__Draw16BitGraphic(Grid,
 											x, (SCREEN_HT/2) - (ONSCRN_SW16(Grid->m_Height)/2)) ;
 	}
 
 	/* the frame readout (turok.cfg perf_readout), under the menus */
 	if (g_turok_perf_on)
-		COnScreen__DrawPerfReadout(&pThis->m_pDLP, pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
+		COnScreen__DrawPerfReadout(pThis->m_CurrentWarpID, pThis->m_Pause.m_Mode != PAUSE_NULL) ;
 	// draw all menu screens last, over everything else
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)
 		CPause__Draw(&pThis->m_Pause, &pThis->m_pDLP) ;
 
 #ifdef THREEDS_UPDATER
-	COnScreen__DrawUpdateLine(&pThis->m_pDLP) ;
+	COnScreen__DrawUpdateLine() ;
 #endif
 
 	// draw the training text
@@ -1244,25 +1243,25 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		}
 
 
-		COnScreen__InitFontDraw(&pThis->m_pDLP) ;
-		COnScreen__PrepareSmallFont(&pThis->m_pDLP) ;
+		COnScreen__InitFontDraw() ;
+		COnScreen__PrepareSmallFont() ;
 
-		COnScreen__SetFontColor(&pThis->m_pDLP, 255, 55, 255, 255, 255, 255) ;
-		COnScreen__DrawText(&pThis->m_pDLP, "time", (320/2)-(80/2), 22, 255, TRUE, TRUE) ;
+		COnScreen__SetFontColor(255, 55, 255, 255, 255, 255) ;
+		COnScreen__DrawText("time", (320/2)-(80/2), 22, 255, TRUE, TRUE) ;
 
-		COnScreen__SetFontColor(&pThis->m_pDLP, 255, 255, 55, 255, 255, 255) ;
-		COnScreen__DrawText(&pThis->m_pDLP, "best time", (320/2)+(80/2), 22, 255, TRUE, TRUE) ;
+		COnScreen__SetFontColor(255, 255, 55, 255, 255, 255) ;
+		COnScreen__DrawText("best time", (320/2)+(80/2), 22, 255, TRUE, TRUE) ;
 
 		COnScreen__SetFontScale(1.0, 2.0) ;
 		time = pThis->m_BestTrainTime / FRAME_FPS ;
 		sprintf(timebuffer, "%02d:%02d", time/60, time%60) ;
-		COnScreen__DrawText(&pThis->m_pDLP, timebuffer, (320/2)+(80/2), 32, 255, TRUE, TRUE) ;
+		COnScreen__DrawText(timebuffer, (320/2)+(80/2), 32, 255, TRUE, TRUE) ;
 
 		time = pThis->m_LevelTime / FRAME_FPS ;
 		i = 192+(63 * cos((float)game_frame_number/3)) ;
-		COnScreen__SetFontColor(&pThis->m_pDLP, i, i, i, i, i, i) ;
+		COnScreen__SetFontColor(i, i, i, i, i, i) ;
 		sprintf(timebuffer, "%02d:%02d", time/60, time%60) ;
-		COnScreen__DrawText(&pThis->m_pDLP, timebuffer, (320/2)-(80/2), 32, 255, TRUE, TRUE) ;
+		COnScreen__DrawText(timebuffer, (320/2)-(80/2), 32, 255, TRUE, TRUE) ;
 	}
 
 	// must be last if you wanna fade everything...
@@ -1304,8 +1303,8 @@ void CEngineApp__DrawCREDITS(CEngineApp *pThis)
 	CCredits__Draw(&pThis->m_pDLP);
 
 	// draw lens flare for sun
-	COnScreen__Init16BitDraw(&pThis->m_pDLP, 100) ;		// not neccessarily alpha
-	COnScreen__DrawSunLensFlare(&pThis->m_OnScreen, &pThis->m_pDLP);
+	COnScreen__Init16BitDraw(100) ;		// not neccessarily alpha
+	COnScreen__DrawSunLensFlare(&pThis->m_OnScreen);
 
 
 	if (pThis->m_Pause.m_Mode != PAUSE_NULL)

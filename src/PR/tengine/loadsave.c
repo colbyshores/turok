@@ -8,8 +8,7 @@
 #include "turok_language.h"
 #include "audio.h"
 
-extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
-										void *pTexture,
+extern void COnScreen__DrawFontTexture(void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale) ;
 
@@ -468,7 +467,7 @@ void CLoad__Draw(CLoad *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
 
 	if (pThis->m_LoadType == LOAD_MEMORYCARD)
@@ -487,17 +486,15 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	int	i, y, max ;
 
 	// were gonna draw some boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
 	// draw box for filenames
-	COnScreen__DrawHilightBox(ppDLP,
-							 LOAD_NAMEX, LOAD_NAMEY,
+	COnScreen__DrawHilightBox(LOAD_NAMEX, LOAD_NAMEY,
 							 LOAD_NAMEX+LOAD_NAMEW, LOAD_NAMEY+LOAD_NAMEH,
 							 2, FALSE,
 							 50,30,30, 200 * pThis->m_Alpha) ;
 	// draw box for options
-	COnScreen__DrawHilightBox(ppDLP,
-							 LOAD_OPTIONSX, LOAD_OPTIONSY,
+	COnScreen__DrawHilightBox(LOAD_OPTIONSX, LOAD_OPTIONSY,
 							 LOAD_OPTIONSX+LOAD_OPTIONSW, LOAD_OPTIONSY+LOAD_OPTIONSH,
 							 2, FALSE,
 							 30,30,50, 200 * pThis->m_Alpha) ;
@@ -506,8 +503,7 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	{
 		// draw box for selected unfoceused side
 		y = pThis->m_BSelection *18 ;
-		COnScreen__DrawHilightBox(ppDLP,
-							 LOAD_OPTIONSX+4, LOAD_OPTIONSY+7+y,
+		COnScreen__DrawHilightBox(LOAD_OPTIONSX+4, LOAD_OPTIONSY+7+y,
 							 LOAD_OPTIONSX+LOAD_OPTIONSW-4, LOAD_OPTIONSY+7+y+18,
 							 1, FALSE,
 							 30,30,50, 150 * pThis->m_Alpha) ;
@@ -521,8 +517,7 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	else
 	{
 		y = (pThis->m_ASelection - pThis->m_FirstVisible) *8 ;
-		COnScreen__DrawHilightBox(ppDLP,
-							 LOAD_NAMEX+4, LOAD_NAMEY+6+y,
+		COnScreen__DrawHilightBox(LOAD_NAMEX+4, LOAD_NAMEY+6+y,
 							 LOAD_NAMEX+LOAD_NAMEW-4, LOAD_NAMEY+6+y+11,
 							 1, FALSE,
 							 50,30,30, 150 * pThis->m_Alpha) ;
@@ -536,39 +531,36 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 
 
 	// draw heading
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-						 HEADX, HEADY,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(HEADX, HEADY,
 						 HEADX+HEADW, HEADY+HEADH,
 						 1, FALSE,
 						 50,10,50, 200 * pThis->m_Alpha) ;
 
 
 	// draw names down left side
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(1.0, 1.0) ;
 
-	COnScreen__SetFontColor(ppDLP, 255, 255, 0, 255, 255, 50) ;
-	COnScreen__DrawText(ppDLP,
-							  text_controllerpak,
+	COnScreen__SetFontColor(255, 255, 0, 255, 255, 50) ;
+	COnScreen__DrawText(text_controllerpak,
 							  320/2, HEADY+4,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 
 	
-	COnScreen__PrepareNintendoFont(ppDLP) ;
+	COnScreen__PrepareNintendoFont() ;
 
 	y = 0 ;
 	max = (TurokFiles) ? TurokFiles : 1 ;
 	for (i=0; i<max; i++)
 	{
 		if (i==pThis->m_ASelection)
-			COnScreen__SetFontColor(ppDLP, 255, 255, 255, 255, 0, 255) ;
+			COnScreen__SetFontColor(255, 255, 255, 255, 0, 255) ;
 		else
-			COnScreen__SetFontColor(ppDLP, 150, 150, 150, 150, 0, 150) ;
+			COnScreen__SetFontColor(150, 150, 150, 150, 0, 150) ;
 
-		COnScreen__DrawText(ppDLP,
-								  FileDirectory[i].string,
+		COnScreen__DrawText(FileDirectory[i].string,
 								  LOAD_NAMEX+8, LOAD_NAMEY+8+(y*8),
 								  (int)(255 * pThis->m_Alpha), FALSE, FALSE) ;
 		y++ ;
@@ -577,13 +569,12 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	}
 
 	// draw options down right side
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	for (i=0; i<LOADMEMORY_END_SELECTION; i++)
 	{
-		COnScreen__SetRowColor(ppDLP, i==pThis->m_BSelection) ;
+		COnScreen__SetRowColor(i==pThis->m_BSelection) ;
 
-		COnScreen__DrawText(ppDLP,
-								  loadmemory_text[i],
+		COnScreen__DrawText(loadmemory_text[i],
 								  LOAD_OPTIONSX+8, LOAD_OPTIONSY+8 + (i*18),
 								  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 	}
@@ -975,7 +966,7 @@ void CSave__Draw(CSave *pThis, Gfx **ppDLP)
 			break ;
 	}
 
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
 
 		CSave__DrawMemory(pThis, ppDLP) ;
@@ -999,17 +990,15 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 
 
 	// were gonna draw some boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
 	// draw box for filenames
-	COnScreen__DrawHilightBox(ppDLP,
-							 SAVE_NAMEX, SAVE_NAMEY,
+	COnScreen__DrawHilightBox(SAVE_NAMEX, SAVE_NAMEY,
 							 SAVE_NAMEX+SAVE_NAMEW, SAVE_NAMEY+SAVE_NAMEH,
 							 2, FALSE, 
 							 50,30,30, 200 * pThis->m_Alpha) ;
 	// draw box for options
-	COnScreen__DrawHilightBox(ppDLP,
-							 SAVE_OPTIONSX, SAVE_OPTIONSY,
+	COnScreen__DrawHilightBox(SAVE_OPTIONSX, SAVE_OPTIONSY,
 							 SAVE_OPTIONSX+SAVE_OPTIONSW, SAVE_OPTIONSY+SAVE_OPTIONSH,
 							 2, FALSE,
 							 30,30,50, 200 * pThis->m_Alpha) ;
@@ -1018,8 +1007,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 	{
 		// draw box for selected unfocused side
 		y = pThis->m_BSelection *18 ;
-		COnScreen__DrawHilightBox(ppDLP,
-							 SAVE_OPTIONSX+4, SAVE_OPTIONSY+7+y,
+		COnScreen__DrawHilightBox(SAVE_OPTIONSX+4, SAVE_OPTIONSY+7+y,
 							 SAVE_OPTIONSX+SAVE_OPTIONSW-4, SAVE_OPTIONSY+7+y+18,
 							 1, FALSE,
 							 30,30,50, 150 * pThis->m_Alpha) ;
@@ -1033,8 +1021,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 	else
 	{
 		y = (pThis->m_ASelection - pThis->m_FirstVisible) *8 ;
-		COnScreen__DrawHilightBox(ppDLP,
-							 SAVE_NAMEX+4, SAVE_NAMEY+6+y,
+		COnScreen__DrawHilightBox(SAVE_NAMEX+4, SAVE_NAMEY+6+y,
 							 SAVE_NAMEX+SAVE_NAMEW-4, SAVE_NAMEY+6+y+11,
 							 1, FALSE,
 							 50,30,30, 150 * pThis->m_Alpha) ;
@@ -1048,50 +1035,46 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 
 
 	// draw heading
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-						 HEADX, HEADY,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(HEADX, HEADY,
 						 HEADX+HEADW, HEADY+HEADH,
 						 1, FALSE,
 						 50,10,50, 200 * pThis->m_Alpha) ;
 
 
 	// draw names down left side
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(1.0, 1.0) ;
 
-	COnScreen__SetFontColor(ppDLP, 50, 255, 50, 255, 255, 50) ;
-	COnScreen__DrawText(ppDLP,
-							  text_controllerpak,
+	COnScreen__SetFontColor(50, 255, 50, 255, 255, 50) ;
+	COnScreen__DrawText(text_controllerpak,
 							  320/2, HEADY+4,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 
 
-	COnScreen__PrepareSmallFont(ppDLP) ;
+	COnScreen__PrepareSmallFont() ;
 
 	y = 0 ;
 	if (pThis->m_ASelection==0)
-			COnScreen__SetFontColor(ppDLP, 255, 255, 255, 255, 0, 255) ;
-	COnScreen__DrawText(ppDLP,
-							  text_createnewslot,
+			COnScreen__SetFontColor(255, 255, 255, 255, 0, 255) ;
+	COnScreen__DrawText(text_createnewslot,
 							  SAVE_NAMEX+(g_cfg_language ? 6 : 8), SAVE_NAMEY+8+(y*8),
 							  (int)(255 * pThis->m_Alpha), FALSE, FALSE) ;
 	y++ ;
 
-	COnScreen__PrepareNintendoFont(ppDLP) ;
+	COnScreen__PrepareNintendoFont() ;
 	COnScreen__SetFontScale(1.0, 1.0) ;
 
 	// draw normal names
 	for (i=0; i<TurokFiles; i++)
 	{
 		if (i==(pThis->m_ASelection-1))
-			COnScreen__SetFontColor(ppDLP, 255, 255, 255, 255, 0, 255) ;
+			COnScreen__SetFontColor(255, 255, 255, 255, 0, 255) ;
 		else
-			COnScreen__SetFontColor(ppDLP, 150, 150, 150, 150, 0, 150) ;
+			COnScreen__SetFontColor(150, 150, 150, 150, 0, 150) ;
 
-		COnScreen__DrawText(ppDLP,
-								  FileDirectory[i].string,
+		COnScreen__DrawText(FileDirectory[i].string,
 								  SAVE_NAMEX+8, SAVE_NAMEY+8+(y*8),
 								  (int)(255 * pThis->m_Alpha), FALSE, FALSE) ;
 		y++ ;
@@ -1102,15 +1085,14 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 
 
 	// draw options down right side
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	if (g_cfg_language)
 		COnScreen__SetFontScale(0.7f, 1.0f) ;
 	for (i=0; i<SAVEMEMORY_END_SELECTION; i++)
 	{
-		COnScreen__SetRowColor(ppDLP, i==pThis->m_BSelection) ;
+		COnScreen__SetRowColor(i==pThis->m_BSelection) ;
 
-		COnScreen__DrawText(ppDLP,
-								  savememory_text[i],
+		COnScreen__DrawText(savememory_text[i],
 								  SAVE_OPTIONSX+8, SAVE_OPTIONSY+8 + (i*18),
 								  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 	}
@@ -1225,19 +1207,16 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
-	COnScreen__DrawBox(ppDLP,
-							 0, 0, SCREEN_WD, SCREEN_HT,
+	COnScreen__DrawBox(0, 0, SCREEN_WD, SCREEN_HT,
 							 0,0,0, 120*pThis->m_Alpha) ;
 
-	COnScreen__DrawHilightBox(ppDLP,
-							 REQUESTOR_X, REQUESTOR_Y,
+	COnScreen__DrawHilightBox(REQUESTOR_X, REQUESTOR_Y,
 							 REQUESTOR_X+REQUESTOR_WIDTH, REQUESTORMENU_Y-1,
 							 2, TRUE,
 							 30,30,30, 220*pThis->m_Alpha) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 REQUESTOR_X, REQUESTORMENU_Y,
+	COnScreen__DrawHilightBox(REQUESTOR_X, REQUESTORMENU_Y,
 							 REQUESTOR_X+REQUESTOR_WIDTH, REQUESTOR_Y+REQUESTOR_HEIGHT,
 							 2, TRUE,
 							 30,30,30, 220*pThis->m_Alpha) ;
@@ -1249,16 +1228,14 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 						REQUESTOR_WIDTH-64, 18, pThis->m_Alpha) ;
 
 	// prepare to draw textures
-	COnScreen__InitFontDraw(ppDLP);
+	COnScreen__InitFontDraw();
 
 	// draw heading
-	COnScreen__DrawText(ppDLP,
-							  pThis->Line1,
+	COnScreen__DrawText(pThis->Line1,
 							  320/2, REQUESTOR_Y+4,
 							  255*pThis->m_Alpha, TRUE, TRUE) ;
 							
-	COnScreen__DrawText(ppDLP,
-							  pThis->Line2,
+	COnScreen__DrawText(pThis->Line2,
 							  320/2, REQUESTOR_Y+4+16,
 							  255*pThis->m_Alpha, TRUE, TRUE) ;
 
@@ -1266,8 +1243,7 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 	// draw each option
 	for (i=0; i<REQUESTOR_END_SELECTION; i++)
 	{
-		COnScreen__DrawText(ppDLP,
-									(char *)pThis->Selections[i],
+		COnScreen__DrawText((char *)pThis->Selections[i],
 								  320/2, REQUESTORMENU_Y+6 + (i*REQUESTORMENU_SPACING),
 								  255*pThis->m_Alpha, TRUE, TRUE) ;
 	}
@@ -1360,19 +1336,16 @@ void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
-	COnScreen__DrawBox(ppDLP,
-							 0, 0, SCREEN_WD, SCREEN_HT,
+	COnScreen__DrawBox(0, 0, SCREEN_WD, SCREEN_HT,
 							 0,0,0, 120*pThis->m_Alpha) ;
 
-	COnScreen__DrawHilightBox(ppDLP,
-							 MESSAGEBOX_X, MESSAGEBOX_Y,
+	COnScreen__DrawHilightBox(MESSAGEBOX_X, MESSAGEBOX_Y,
 							 MESSAGEBOX_X+MESSAGEBOX_WIDTH, MESSAGEBOXMENU_Y-16,
 							 2, TRUE,
 							 30,30,30, 220*pThis->m_Alpha) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 MESSAGEBOX_X, MESSAGEBOXMENU_Y-15,
+	COnScreen__DrawHilightBox(MESSAGEBOX_X, MESSAGEBOXMENU_Y-15,
 							 MESSAGEBOX_X+MESSAGEBOX_WIDTH, MESSAGEBOX_Y+MESSAGEBOX_HEIGHT,
 							 2, TRUE,
 							 30,30,30, 220*pThis->m_Alpha) ;
@@ -1385,22 +1358,19 @@ void CMessageBox__Draw(CMessageBox *pThis, Gfx **ppDLP)
 
 
 	// prepare to draw textures
-	COnScreen__InitFontDraw(ppDLP);
+	COnScreen__InitFontDraw();
 
 	// draw heading
-	COnScreen__DrawText(ppDLP,
-							  pThis->Line1,
+	COnScreen__DrawText(pThis->Line1,
 							  320/2, MESSAGEBOX_Y+8,
 							  255*pThis->m_Alpha, TRUE, TRUE) ;
-	COnScreen__DrawText(ppDLP,
-							  pThis->Line2,
+	COnScreen__DrawText(pThis->Line2,
 							  320/2, MESSAGEBOX_Y+8+16,
 							  255*pThis->m_Alpha, TRUE, TRUE) ;
 
 
 	// draw only option
-	COnScreen__DrawText(ppDLP,
-								  messagebox_text[0],
+	COnScreen__DrawText(messagebox_text[0],
 								  320/2, MESSAGEBOXMENU_Y,
 								  255*pThis->m_Alpha, TRUE, TRUE) ;
 }
@@ -2212,11 +2182,10 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
 	// draw box
-	COnScreen__DrawHilightBox(ppDLP,
-							 CHEATCODE_X, CHEATCODE_Y,
+	COnScreen__DrawHilightBox(CHEATCODE_X, CHEATCODE_Y,
 							 CHEATCODE_X+CHEATCODE_WIDTH, CHEATCODE_Y+CHEATCODE_HEIGHT,
 							 2, FALSE, 
 							 0,0,0, 180 * pThis->m_Alpha) ;
@@ -2247,14 +2216,12 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 
 
 	// prepare to draw textures
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 
 	// draw heading
-	COnScreen__SetFontColor(ppDLP,
-									200, 0, 200,
+	COnScreen__SetFontColor(200, 0, 200,
 									0, 200, 0) ;
-	COnScreen__DrawText(ppDLP,
-							  text_entercheatcode,
+	COnScreen__DrawText(text_entercheatcode,
 							  320/2, 30,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
@@ -2264,14 +2231,13 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 	CCheatCode__DrawString(ppDLP, 30+20, (int)(255 * pThis->m_Alpha)) ;
 
 	// draw each option
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 
 	y = CHEATCODE_MENUY ;
 	for (i=0; i<CHEATCODE_END_SELECTION; i++)
 	{
 
-		COnScreen__DrawText(ppDLP,
-								  cheatcode_text[i].String,
+		COnScreen__DrawText(cheatcode_text[i].String,
 								  320/2, y,
 								  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 		y += cheatcode_text[i].Spacing ;
@@ -2378,11 +2344,10 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 	}
 
 	// prepare to draw boxes
-	COnScreen__InitBoxDraw(ppDLP) ;
+	COnScreen__InitBoxDraw() ;
 
 	// draw box
-	COnScreen__DrawHilightBox(ppDLP,
-							 CHEATCODE_X, CHEATCODE_Y,
+	COnScreen__DrawHilightBox(CHEATCODE_X, CHEATCODE_Y,
 							 CHEATCODE_X+CHEATCODE_WIDTH, CHEATCODE_Y+CHEATCODE_HEIGHT,
 							 2, FALSE, 
 							 0,0,0, 180 * pThis->m_Alpha) ;
@@ -2394,20 +2359,18 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 
 
 	// prepare to draw textures
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 
 	// draw heading
-	COnScreen__SetFontColor(ppDLP,
-									50, 200, 50,
+	COnScreen__SetFontColor(50, 200, 50,
 									200, 200, 50) ;
-	COnScreen__DrawText(ppDLP,
-							  text_cheatcode,
+	COnScreen__DrawText(text_cheatcode,
 							  320/2, CHEATCODE_Y+8,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 
 
 	// draw the cheatcodes
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	if (pThis->m_Codes)
 	{
 		count = 0 ;
@@ -2424,7 +2387,7 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 		code = pThis->m_Codes ;
 		while (*code != -1)
 		{
-			COnScreen__DrawText(ppDLP, cheatcodes[*code].string, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+			COnScreen__DrawText(cheatcodes[*code].string, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 			y += 16 ;
 
 			// enable the cheatcode
@@ -2436,7 +2399,7 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 			x = (320/2) - x ;
 			for (c=0; c<cheatcodes[*code].length; c++)
 			{
-				COnScreen__DrawFontTexture(ppDLP, pCheatCodeFont[cheatcodes[*code].code[c]], x, y, 1.0, 1.0) ;
+				COnScreen__DrawFontTexture(pCheatCodeFont[cheatcodes[*code].code[c]], x, y, 1.0, 1.0) ;
 				x+=16 ;
 			}
 			y+=20 ;
@@ -2447,9 +2410,8 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 
 
 	// draw each option
-	COnScreen__InitFontDraw(ppDLP) ;
-	COnScreen__DrawText(ppDLP,
-							  text_ok,
+	COnScreen__InitFontDraw() ;
+	COnScreen__DrawText(text_ok,
 							  320/2, GIVECHEATCODE_MENUY,
 							  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 }
@@ -2496,12 +2458,12 @@ void CCheatCode__DrawLine(Gfx **ppDLP, int y, int opacity, int chars, int offset
 		{
 			if ((frame_number&7)<4)
 			{
-				COnScreen__DrawText(ppDLP, string,
+				COnScreen__DrawText(string,
 									  x, y, opacity, FALSE, TRUE) ;
 			}
 		}
 		else
-			COnScreen__DrawText(ppDLP, string,
+			COnScreen__DrawText(string,
 								  x, y, opacity, FALSE, TRUE) ;
 		x += 12 ;
 	}
@@ -2516,11 +2478,10 @@ void CCheatCode__DrawString(Gfx **ppDLP, int y, int opacity)
 	int	offset = 0;
 
 	COnScreen__SetFontScale(1.0, 1.0) ;
-	COnScreen__SetFontColor(ppDLP,
-									255, 255, 255,
+	COnScreen__SetFontColor(255, 255, 255,
 									255, 0, 255) ;
 
-	COnScreen__PrepareLargeFont(ppDLP);
+	COnScreen__PrepareLargeFont();
 	// single line
 	if (cheatcode_nibbles < MAX_CHEATCODE_LINE)
 		CCheatCode__DrawLine(ppDLP, y, opacity, cheatcode_nibbles, 0) ;
@@ -2750,21 +2711,20 @@ void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
 			break ;
 	}
 
-	COnScreen__InitBoxDraw(ppDLP) ;
-	COnScreen__DrawHilightBox(ppDLP,
-							 GAMEPAK_X, GAMEPAK_Y,
+	COnScreen__InitBoxDraw() ;
+	COnScreen__DrawHilightBox(GAMEPAK_X, GAMEPAK_Y,
 							 GAMEPAK_X+GAMEPAK_WIDTH, GAMEPAK_Y+GAMEPAK_HEIGHT,
 							 1, FALSE, 
 							 50,30,30, 150 * pThis->m_Alpha) ;
 
 	// draw heading
-	COnScreen__InitFontDraw(ppDLP) ;
+	COnScreen__InitFontDraw() ;
 	COnScreen__SetFontScale(1.0, 1.0) ;
-	COnScreen__PrepareSmallFont(ppDLP) ;
+	COnScreen__PrepareSmallFont() ;
 	GetApp()->m_OnScreen.m_ShadowXOff = -4 ;
 	GetApp()->m_OnScreen.m_ShadowYOff = 4 ;
 
-	COnScreen__DrawText(ppDLP, "    note names        pages", GAMEPAK_X, GAMEPAK_Y+8, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
+	COnScreen__DrawText("    note names        pages", GAMEPAK_X, GAMEPAK_Y+8, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 
 	// draw note names
 	y = 0 ;
@@ -2772,38 +2732,35 @@ void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
 	{
 		intensity = 192+(63 * cos((float)pThis->m_Timer/8)) ;
 		if (i==pThis->m_Selection)
-			COnScreen__SetFontColor(ppDLP, intensity, intensity, intensity, intensity, intensity, intensity) ;
+			COnScreen__SetFontColor(intensity, intensity, intensity, intensity, intensity, intensity) ;
 		else
-			COnScreen__SetFontColor(ppDLP, 100, 100, 100, 100, 100, 100) ;
+			COnScreen__SetFontColor(100, 100, 100, 100, 100, 100) ;
 
-		COnScreen__PrepareNintendoFont(ppDLP) ;
-		COnScreen__DrawText(ppDLP,
-								  FileDirectory[i].string,
+		COnScreen__PrepareNintendoFont() ;
+		COnScreen__DrawText(FileDirectory[i].string,
 								  GAMEPAK_X+32, GAMEPAKMENU_Y+(y*8),
 								  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 
-		COnScreen__PrepareSmallFont(ppDLP) ;
+		COnScreen__PrepareSmallFont() ;
 
 		if (i==pThis->m_Selection)
-			COnScreen__SetFontColor(ppDLP, 0, intensity, intensity, 0, intensity, intensity) ;
+			COnScreen__SetFontColor(0, intensity, intensity, 0, intensity, intensity) ;
 		else
-			COnScreen__SetFontColor(ppDLP, 0, 150, 150, 0, 150, 150) ;
+			COnScreen__SetFontColor(0, 150, 150, 0, 150, 150) ;
 
 		sprintf(buffer, "%2d:", i+1) ;
-		COnScreen__DrawText(ppDLP,
-								  buffer,
+		COnScreen__DrawText(buffer,
 								  GAMEPAK_X+8, GAMEPAKMENU_Y+(y*8),
 								  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 
 		if (i==pThis->m_Selection)
-			COnScreen__SetFontColor(ppDLP, intensity, intensity, intensity/2, intensity, intensity, intensity/2) ;
+			COnScreen__SetFontColor(intensity, intensity, intensity/2, intensity, intensity, intensity/2) ;
 		else
-			COnScreen__SetFontColor(ppDLP, 100, 100, 50, 100, 100, 50) ;
+			COnScreen__SetFontColor(100, 100, 50, 100, 100, 50) ;
 
 
 		sprintf(buffer, "%d", FileDirectory[i].pages) ;
-		COnScreen__DrawText(ppDLP,
-								  buffer,
+		COnScreen__DrawText(buffer,
 								  GAMEPAK_X+(24*8), GAMEPAKMENU_Y+(y*8),
 								  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 
@@ -2812,11 +2769,10 @@ void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
 	}
 
 	// display blocks free
-	COnScreen__PrepareSmallFont(ppDLP) ;
-	COnScreen__SetFontColor(ppDLP, 55, 255, 55, 255, 255, 255) ;
+	COnScreen__PrepareSmallFont() ;
+	COnScreen__SetFontColor(55, 255, 55, 255, 255, 255) ;
 	sprintf(buffer, "%d pages free", FreePages) ;
-	COnScreen__DrawText(ppDLP,
-							  buffer,
+	COnScreen__DrawText(buffer,
 							  GAMEPAK_X+8, GAMEPAKMENU_Y+(17*8),
 							  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 
@@ -2825,18 +2781,18 @@ void CGamePak__Draw(CGamePak *pThis, Gfx **ppDLP)
 	switch (gamepak_status)
 	{
 		case 0:
-			COnScreen__SetFontColor(ppDLP, 255, 0, 255, 255, 255, 255) ;
-			COnScreen__DrawText(ppDLP, "empty game slot",  320/2, GAMEPAK_Y+GAMEPAK_HEIGHT-16, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+			COnScreen__SetFontColor(255, 0, 255, 255, 255, 255) ;
+			COnScreen__DrawText("empty game slot",  320/2, GAMEPAK_Y+GAMEPAK_HEIGHT-16, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 			break ;
 
 		case 1:
-			COnScreen__SetFontColor(ppDLP, 55, 55, 255, 255, 255, 255) ;
-			COnScreen__DrawText(ppDLP, "press 'a' to delete",  320/2, GAMEPAK_Y+GAMEPAK_HEIGHT-16, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+			COnScreen__SetFontColor(55, 55, 255, 255, 255, 255) ;
+			COnScreen__DrawText("press 'a' to delete",  320/2, GAMEPAK_Y+GAMEPAK_HEIGHT-16, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 			break ;
 
 		case 2:
-			COnScreen__SetFontColor(ppDLP, intensity/3, intensity/3, intensity, intensity, intensity, intensity) ;
-			COnScreen__DrawText(ppDLP, "press 'b' to confirm delete",  320/2, GAMEPAK_Y+GAMEPAK_HEIGHT-16, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
+			COnScreen__SetFontColor(intensity/3, intensity/3, intensity, intensity, intensity, intensity) ;
+			COnScreen__DrawText("press 'b' to confirm delete",  320/2, GAMEPAK_Y+GAMEPAK_HEIGHT-16, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 			break ;
 
 	}
