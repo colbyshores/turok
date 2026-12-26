@@ -160,9 +160,6 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    if (sysArgCheck("--debug-gl")) {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
-    }
 
     int posX = set->x;
     int posY = set->y;
@@ -208,8 +205,7 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
 
     // ideally we need 3.0 compat
     // if that doesn't work, try 3.2 core in case we're on mac, 2.1 compat as a last resort
-    static u32 glver[][3] = {
-        { 0, 0, 0                                    }, // for command line override
+    static const Uint32 glver[][3] = {
         { 3, 0, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY }, // 3.0: default, has all the features required
         { 4, 1, SDL_GL_CONTEXT_PROFILE_CORE          }, // 4.1core: macs only have core profile and this is the latest
         { 3, 2, SDL_GL_CONTEXT_PROFILE_CORE          }, // 3.2core: older macs will only have this at best
@@ -217,24 +213,10 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
         { 2, 1, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY }, // 2.1: absolute last resort, will still require GLSL130 as an extension
     };
 
-    u32 verstart = 1;
-    const u32 verend = sizeof(glver) / sizeof(*glver);
-    const char *verstr = sysArgGetString("--gl-version");
-    if (verstr && *verstr) {
-        // user override
-        glver[0][2] = strstr(verstr, "core") ? SDL_GL_CONTEXT_PROFILE_CORE :
-            (strstr(verstr, "es") ? SDL_GL_CONTEXT_PROFILE_ES :
-            SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
-        sscanf(verstr, "%d.%d", &glver[0][0], &glver[0][1]);
-        if (glver[0][0] >= 1 && glver[0][0] <= 4 && glver[0][1] < 9) {
-            verstart = 0;
-        }
-    }
-
     ctx = NULL;
-    u32 vmin = 0, vmaj = 0, vprof = SDL_GL_CONTEXT_PROFILE_COMPATIBILITY;
+    Uint32 vmin = 0, vmaj = 0, vprof = SDL_GL_CONTEXT_PROFILE_COMPATIBILITY;
     const char *vprofstr = "";
-    for (u32 i = verstart; i < verend && !ctx; ++i) {
+    for (size_t i = 0; i < sizeof(glver) / sizeof(*glver) && !ctx; ++i) {
         vmaj = glver[i][0];
         vmin = glver[i][1];
         vprof = glver[i][2];
@@ -247,13 +229,13 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
 
         wnd = SDL_CreateWindow(set->title, posX, posY, window_width, window_height, flags);
         if (!wnd) {
-            sysLogPrintf(LOG_WARNING, "SDL: could not open SDL window for GL%d.%d%s:\n%s", vmaj, vmin, vprofstr, SDL_GetError());
+            sysLog("SDL: could not open SDL window for GL%d.%d%s:\n%s", vmaj, vmin, vprofstr, SDL_GetError());
             continue;
         }
 
         ctx = SDL_GL_CreateContext(wnd);
         if (!ctx) {
-            sysLogPrintf(LOG_WARNING, "SDL: could not create GL%d.%d%s context: %s", vmaj, vmin, vprofstr, SDL_GetError());
+            sysLog("SDL: could not create GL%d.%d%s context: %s", vmaj, vmin, vprofstr, SDL_GetError());
             SDL_DestroyWindow(wnd);
             wnd = nullptr;
         }
@@ -262,7 +244,7 @@ static void gfx_sdl_init(const struct GfxWindowInitSettings *set) {
     if (!wnd || !ctx) {
         sysFatalError("Could not open SDL window with an OpenGL context of any supported version:\n%s", SDL_GetError());
     } else {
-        sysLogPrintf(LOG_NOTE, "SDL: created GL%d.%d%s context", vmaj, vmin, vprofstr);
+        sysLog("SDL: created GL%d.%d%s context", vmaj, vmin, vprofstr);
     }
 
     SDL_GL_MakeCurrent(wnd, ctx);
@@ -804,11 +786,11 @@ static inline void sync_framerate_with_timer(void) {
     // We want to exit a bit early, so we can busy-wait the rest to never miss the deadline
     left -= 15000UL;
     if (left > 0) {
-        sysSleep(left);
+        const struct timespec ts = { (time_t)(left / 10000000), (long)(left % 10000000) * 100 };
+        nanosleep(&ts, NULL);
     }
 
     do {
-        sysCpuRelax();
         t = qpc_to_100ns(SDL_GetPerformanceCounter());
     } while ((int64_t)t < next);
 
@@ -894,7 +876,7 @@ static bool gfx_sdl_set_swap_interval(int interval) {
     const bool success = SDL_GL_SetSwapInterval(interval) >= 0;
     vsync_enabled = success && (interval != 0);
     if (!success) {
-        sysLogPrintf(LOG_WARNING, "SDL: failed to set vsync %d: %s", interval, SDL_GetError());
+        sysLog("SDL: failed to set vsync %d: %s", interval, SDL_GetError());
     }
     return success;
 }

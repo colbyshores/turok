@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TEXF = ROOT / "port/src/c3d/03_textures.inc"
 GFX = ROOT / "port/fast3d/gfx_citro3d.cpp"
 RETAINED = ROOT / "port/src/c3d/09_retained_material.inc"
-FX = ROOT / "port/src/c3d/12_fx.inc"
 
 FLUSH = re.compile(r"\b(?:C3D_TexFlush|GSPGPU_FlushDataCache)\s*\(")
 

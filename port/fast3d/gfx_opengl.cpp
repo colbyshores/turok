@@ -32,45 +32,6 @@ static bool gl_core_profile = false;
 static GLuint opengl_vbo;
 static GLuint opengl_vao;
 
-static void APIENTRY gl_debug(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar *msg, const void *p) {
-    sysLogPrintf(LOG_WARNING, "GL: (%05x) %s", id, msg);
-}
-
-static void gfx_opengl_enable_debug(void) {
-    if (GLAD_GL_KHR_debug) {
-        glEnable(GL_DEBUG_OUTPUT);
-    }
-    if (glDebugMessageControl != NULL) {
-        // enable everything except some specific spam messages
-        const GLuint disable[] = {
-            0x20061, /* "Framebuffer detailed info" */
-            0x20071  /* "Buffer detailed info" */
-        };
-        glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, NULL, GL_TRUE);
-        glDebugMessageControl(GL_DEBUG_SOURCE_API, GL_DEBUG_TYPE_OTHER, GL_DONT_CARE, 2, disable, GL_FALSE);
-    }
-    if (glDebugMessageCallback != NULL) {
-        glDebugMessageCallback(gl_debug, NULL);
-    }
-}
-
-static bool gfx_opengl_supports_framebuffers(void) {
-    if (GLVersion.major > 2) {
-        // GL3.0+ supports everything we need, but we'll still check it for sanity
-        return (glad_glFramebufferRenderbuffer && glad_glBlitFramebuffer && glad_glRenderbufferStorageMultisample);
-    }
-    if (GLAD_GL_ARB_framebuffer_object) {
-        // some implementations might be missing these
-        return (glad_glBlitFramebuffer && glad_glRenderbufferStorageMultisample);
-    }
-    if (GLAD_GL_EXT_framebuffer_object && GLAD_GL_EXT_framebuffer_blit && GLAD_GL_EXT_framebuffer_multisample) {
-        // sanity check
-        return (glad_glFramebufferRenderbuffer && glad_glBlitFramebuffer && glad_glRenderbufferStorageMultisample);
-    }
-    // nothing
-    return false;
-}
-
 static bool gfx_opengl_supports_shaders(void) {
     if (GLVersion.major > 2) {
         // should support GLSL130+
@@ -90,20 +51,6 @@ static bool gfx_opengl_supports_shaders(void) {
 
     // check for extension that adds textureSize
     return GLAD_GL_EXT_gpu_shader4;
-}
-
-static void gfx_opengl_log_info(void) {
-    const char *version = (const char *)glGetString(GL_VERSION);
-    const char *vendor = (const char *)glGetString(GL_VENDOR);
-    const char *renderer = (const char *)glGetString(GL_RENDERER);
-    const char *glsl_version = (const char *)glGetString(GL_SHADING_LANGUAGE_VERSION);
-    sysLogPrintf(LOG_NOTE, "GL: version: %s", version ? version : "unknown");
-    sysLogPrintf(LOG_NOTE, "GL: vendor: %s", vendor ? vendor : "unknown");
-    sysLogPrintf(LOG_NOTE, "GL: renderer: %s", renderer ? renderer : "unknown");
-    sysLogPrintf(LOG_NOTE, "GL: GLSL version: %s", glsl_version ? glsl_version : "unknown");
-    sysLogPrintf(LOG_NOTE, "GL: ARB_framebuffer_object: %s", gfx_opengl_supports_framebuffers() ? "yes" : "no");
-    sysLogPrintf(LOG_NOTE, "GL: ARB_depth_clamp: %s", GLAD_GL_ARB_depth_clamp ? "yes" : "no");
-    sysLogPrintf(LOG_NOTE, "GL: ARB_texture_mirror_clamp_to_edge: %s", GLAD_GL_ARB_texture_mirror_clamp_to_edge ? "yes" : "no");
 }
 
 #if defined(GFX_USE_OSMESA)
@@ -131,7 +78,7 @@ static void *gl_load_proc(const char *name) {
         }
     }
 
-    sysLogPrintf(LOG_ERROR, "GL: could not find function: %s", name);
+    sysLog("GL: could not find function: %s", name);
 
     return NULL;
 }
@@ -191,12 +138,6 @@ static void gfx_opengl_init(void) {
 
     gfx_opengl_init_extensions();
 
-    if (sysArgCheck("--debug-gl")) {
-        gfx_opengl_enable_debug();
-        // dump version info as early as possible
-        gfx_opengl_log_info();
-    }
-
     if (GLVersion.major < 2 || (GLVersion.major == 2 && GLVersion.minor < 1)) {
         const char *ver = (const char *)glGetString(GL_VERSION);
         sysFatalError("Could not load OpenGL 2.1.\nReported version: %d.%d (%s)",
@@ -204,7 +145,7 @@ static void gfx_opengl_init(void) {
     }
 
     if (!gfx_opengl_supports_shaders()) {
-        sysLogPrintf(LOG_WARNING, "GL: GLSL 1.30 may be unsupported");
+        sysLog("GL: GLSL 1.30 may be unsupported");
         // maybe replace this with sysFatalError, though the GLSL compiler will cause that later anyway
     }
 
@@ -221,7 +162,7 @@ static void gfx_opengl_init(void) {
 #endif
         ) {
         // warn user that funny things can happen
-        sysLogPrintf(LOG_WARNING, "GL: using core profile or ES, watch out for errors");
+        sysLog("GL: using core profile or ES, watch out for errors");
         // core/es will explode if we don't use a VAO for our VBO
         glGenVertexArrays(1, &opengl_vao);
         glBindVertexArray(opengl_vao);
