@@ -372,20 +372,12 @@ static void buildTransform(C3D_Mtx *m, float eyeSign, float level, float zoom) {
     //                              catastrophically cancels at the far plane (z≈w) → z-fighting / background
     //                              bleed (villa sky slivers). NDC z = inpos.z/w is the same [-1,0].
     // outpos.w = inpos.w
-    // ★ Fullscreen remap: IDENTITY for Turok (2026-06-26). BK rendered only a 292x216 sub-region of its
-    // 320x240 framebuffer (NDC X[-1,0.825], Y[-0.80,1.0]; the rest was CRT overscan) and this scaled that
-    // region up to fill the panel. Turok renders the FULL frame at the correct 5:3 camera aspect, so the
-    // crop+stretch distorted it — neutral [-1,1]x[-1,1] maps the full NDC frame straight to the panel.
-    const float kGX0 = -1.0f, kGX1 = 1.0f;
-    const float kGY0 = -1.0f, kGY1 = 1.0f;
-    const float sxf = 2.0f / (kGX1 - kGX0), oxf = -1.0f - sxf * kGX0;
-    const float syf = 2.0f / (kGY1 - kGY0), oyf =  1.0f - syf * kGY1;
     Mtx_Zeros(m);
-    m->r[0].x = 0.f;   m->r[0].y = syf;  m->r[0].z = 0.f;  m->r[0].w = oyf;
-    m->r[1].x = -sxf;  m->r[1].y = 0.f;  m->r[1].z = eyeSign * STEREO_EYE_SIGN * sShearZ * level;
-                                         m->r[1].w = -oxf + eyeSign * STEREO_EYE_SIGN * sShearW * level;
-    m->r[2].x = 0.f;   m->r[2].y = 0.f;  m->r[2].z = 1.f;  m->r[2].w = 0.f;
-    m->r[3].x = 0.f;   m->r[3].y = 0.f;  m->r[3].z = 0.f;  m->r[3].w = 1.f;
+    m->r[0].y = 1.f;
+    m->r[1].x = -1.f;  m->r[1].z = eyeSign * STEREO_EYE_SIGN * sShearZ * level;
+                       m->r[1].w = eyeSign * STEREO_EYE_SIGN * sShearW * level;
+    m->r[2].z = 1.f;
+    m->r[3].w = 1.f;
     // Uniform warp zoom in clip space: scale the output x/y rows so the geometry zooms about the panel
     // centre (ndc.xy *= zoom after /w). Replaces the N64 oversized-viewport zoom the PICA can't do.
     if (zoom != 1.0f) {
@@ -419,13 +411,7 @@ static void shotSqueeze(float d, float *a, float *b) {
 #if TUROK_DEVLOG
 static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -1;   // the [c3d] replay line
 #endif
-// Debug fallback (default 0): force the full top target + scissor OFF. This was
-// the diagnostic that proved the void/dropped-geometry bug lived in the rotated
-// viewport/scissor mapping below (full-screen = no over-clip). Kept as a 1-flag
-// fallback while sub-rect mapping is tuned on hardware; see CLAUDE.md §15.
-#define VOID_DIAG_FULLSCREEN 0
-
-// Map a gfx_pc viewport/scissor (logical 400x240 landscape, GL bottom-left
+// Map a viewport/scissor (logical 400x240 landscape, GL bottom-left
 // origin) onto the 90°-rotated 240x400 portrait PICA target.
 //
 // On the PICA the viewport doubles as a hardware clip rect, so it must land
@@ -433,37 +419,12 @@ static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -
 // shader rotates into portrait NDC (outpos.x=iny, outpos.y=-inx): portrait-X
 // comes from landscape-Y (no flip), and portrait-Y comes from landscape-X and is
 // FLIPPED (framebuffer Y runs opposite the GL bottom-left Y). The flip is a
-// no-op for the full-screen rect — which is why only sub-rects (PD's letterboxed
-// 3D view / HUD regions) were mis-placed and clipped, leaving the moving voids.
-/* ★ Fullscreen remap, viewport/scissor side. buildTransform stretches the
- * game's 292x216 N64 region to fill the panel; the per-draw viewport/scissor
- * rects (logical 400x240 landscape) must stretch IDENTICALLY or they keep
- * clipping content to the old region (the magenta L-border persisted after
- * the matrix-only fix). Game region in logical coords: X [0,365] (=400*292/320),
- * Y [24,240] (bottom 24 rows unused; GL bottom-left origin). */
-/* ★ VIEWPORT REMAP (2026-06-26): IDENTITY for Turok. These were Banjo-Kazooie's overscan remap — BK renders
- * only a 365x216 sub-region (with a 24px top offset) of the 400x240 logical frame and these scaled it up to
- * fill the panel. Turok renders the FULL 320x240 N64 frame (verified: viewport x=0,y=240,w=320,h=240), so the
- * scaled 400x240 viewport already fills the panel — applying BK's ×1.096/×1.111 + 24px-offset crop/stretch was
- * the source of the 5:3 distortion. Identity = the camera's correct-aspect (5:3) full frame maps 1:1. */
-static inline int remapLX(int v) { return v; }
-static inline int remapLW(int v) { return v; }
-static inline int remapLY(int v) { return v; }
-static inline int remapLH(int v) { return v; }
-
+// no-op for the full-screen rect, so only a sub-rect shows a mistake here.
 static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into the half-size mirror image, 0 = an eye's target
     const int aa = half ? 1 : sAa;
-#if VOID_DIAG_FULLSCREEN
-    (void)cmd; (void)half;
-    C3D_SetViewport(0, 0, TOP_W, TOP_H);
-    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
-    return;
-#else
     int vpX = cmd->vpX, vpY = cmd->vpY, vpW = cmd->vpW, vpH = cmd->vpH;
     if (vpW <= 0) vpW = TOP_H; // landscape width default = 400
     if (vpH <= 0) vpH = TOP_W; // landscape height default = 240
-    vpX = remapLX(vpX); vpW = remapLW(vpW);
-    vpY = remapLY(vpY); vpH = remapLH(vpH);
     if (vpX + vpW > TOP_H) vpW = TOP_H - vpX;
     if (vpY + vpH > TOP_W) vpH = TOP_W - vpY;
 
@@ -475,8 +436,8 @@ static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into th
     C3D_SetViewport((u32)(x * aa) >> half, (u32)y >> half, (u32)(w * aa) >> half, (u32)h >> half);
 
     if (cmd->scissorOn) {
-        int rscX = remapLX(cmd->scX), rscW = remapLW(cmd->scW);
-        int rscY = remapLY(cmd->scY), rscH = remapLH(cmd->scH);
+        int rscX = cmd->scX, rscW = cmd->scW;
+        int rscY = cmd->scY, rscH = cmd->scH;
         if (rscX + rscW > TOP_H) rscW = TOP_H - rscX;
         if (rscY + rscH > TOP_W) rscH = TOP_W - rscY;
         int left   = rscY;                       // ← landscape-Y
@@ -491,7 +452,6 @@ static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into th
     } else {
         C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     }
-#endif // VOID_DIAG_FULLSCREEN
 }
 
 // applyViewport is a function of these fields only, so two cmds that agree in them leave citro3d's

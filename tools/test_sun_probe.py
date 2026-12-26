@@ -150,8 +150,7 @@ offline = rows.pop()
 bt = citro[citro.index("static void buildTransform"):]
 bt = bt[:bt.index("\n}\n")]
 check("panel rotation in buildTransform is out.x = in.y, out.y = -in.x",
-      re.search(r"m->r\[0\]\.x = 0\.f;\s+m->r\[0\]\.y = syf;", bt) is not None
-      and re.search(r"m->r\[1\]\.x = -sxf;\s+m->r\[1\]\.y = 0\.f;", bt) is not None)
+      "Mtx_Zeros(m);" in bt and re.findall(r"m->r\[([01])\]\.([xy]) = (-?)1\.f;", bt) == [("0", "y", ""), ("1", "x", "-")])
 
 def memory_xy(sx, sy):
     nx, ny = (sx + 0.5) / 200 - 1, 1 - (sy + 0.5) / 120

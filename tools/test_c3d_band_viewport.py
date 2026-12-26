@@ -85,9 +85,7 @@ _h = src("port/src/c3d/10_stereo_selftest.inc")
 _a = _h.index("static float s_ar_ofs, s_ar_scale = 1.0f, s_ar_ratio = 1.0f;")
 hud = _h[_a:_h.index("\n}\n", _h.index("void tgfx_hud_ndc(float px", _a)) + 3]
 cpp = src("port/fast3d/gfx_citro3d.cpp")
-remap = block("port/fast3d/gfx_citro3d.cpp", "static inline int remapLX(int v)", "static inline int remapLH(int v) { return v; }")
-applyvp = block("port/fast3d/gfx_citro3d.cpp", "static void applyViewport(const DrawCmd *cmd, int half) {", "#endif // VOID_DIAG_FULLSCREEN\n}")
-vdiag = re.search(r"#define VOID_DIAG_FULLSCREEN \d+", cpp).group(0)
+applyvp = block("port/fast3d/gfx_citro3d.cpp", "static void applyViewport(const DrawCmd *cmd, int half) {", "\n}\n")
 
 prog = r'''
 #include <stdio.h>
@@ -100,13 +98,11 @@ prog = r'''
 typedef uint32_t u32;
 enum { GPU_SCISSOR_DISABLE = 0, GPU_SCISSOR_NORMAL = 3 };
 typedef struct { int16_t vpX, vpY, vpW, vpH, scX, scY, scW, scH; bool scissorOn; } DrawCmd;
-%VDIAG%
 int g_cfg_widescreen = 1; float g_turok_aspect = 400.0f / 240.0f;
 int g_tgfx_stage_screen;   /* the second screen's staging tag (turok_gfx.h): TOP unless a case sets it */
 static int sAa = 1; static u32 g_vp[4]; static int g_sc_mode; static u32 g_sc[4];
 static void C3D_SetViewport(u32 x, u32 y, u32 w, u32 h) { g_vp[0] = x; g_vp[1] = y; g_vp[2] = w; g_vp[3] = h; }
 static void C3D_SetScissor(int m, u32 l, u32 t, u32 r, u32 b) { g_sc_mode = m; g_sc[0] = l; g_sc[1] = t; g_sc[2] = r; g_sc[3] = b; }
-%REMAP%
 %APPLYVP%
 %BANDS%
 static int s_nat_ready = 1, s_dp_test = 1, s_dp_write = 1, s_cycle_2cyc = 1;
@@ -231,7 +227,7 @@ int main(void)
     return fail;
 }
 '''
-for k, v in (("%QSR%", routes[0][1] if routes else "0"), ("%VDIAG%", vdiag), ("%REMAP%", remap), ("%APPLYVP%", applyvp), ("%BANDS%", bands), ("%RGBA8%", rgba8),
+for k, v in (("%QSR%", routes[0][1] if routes else "0"), ("%APPLYVP%", applyvp), ("%BANDS%", bands), ("%RGBA8%", rgba8),
              ("%HUD%", hud), ("%FILLR%", fillr), ("%CLIP%", clip), ("%QUAD%", quad)):
     prog = prog.replace(k, v)
 with tempfile.TemporaryDirectory() as d:
