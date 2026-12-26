@@ -3113,12 +3113,6 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 
 	pFData->m_DisplayListSize = (((DWORD)pThis->m_pDLP) - ((DWORD)pFData->m_pDisplayList));
 
-	{ extern int fprintf(void*,const char*,...); extern void *stderr;
-	  static long _mx=0;
-	  long _n = pThis->m_pDLP - pFData->m_pDisplayList;
-	  if (_n > _mx) { _mx = _n; if(_n>=GLIST_LEN) fprintf(stderr,"[dlcount] new max %ld / GLIST_LEN=%d  *** OVERFLOW — corrupting adjacent memory ***\n",
-	    _n, GLIST_LEN); } }
-
 
 // CARL, make 1 to draw map
 	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);

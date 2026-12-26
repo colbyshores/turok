@@ -277,13 +277,10 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	nRotationSets = CUnindexedSet__GetBlockCount(&usRotationSets);
 	allocSize += FixAlignment(US_TOTAL_SIZE(US_TOTAL_SIZE(sizeof(CRotFrame), nFrames), nRotationSets), IS_ALIGNMENT);
 
-	{ extern int fprintf(void*,const char*,...); extern void *stderr;
-	  if (nFrames < 0 || nFrames > 4096 || nTranslationSets < 0 || nTranslationSets > 4096
-	      || nRotationSets < 0 || nRotationSets > 4096) {
-	    fprintf(stderr, "[BT] DecompAnim ABORT — implausible block counts (would OOB)\n");
-	    return;
-	  } }
-
+	/* damaged counts would overflow the allocation size below and write past the block */
+	if (nFrames < 0 || nFrames > 4096 || nTranslationSets < 0 || nTranslationSets > 4096
+		 || nRotationSets < 0 || nRotationSets > 4096)
+		return;
 
 	// transition table
 	pbTransitionTable = CIndexedSet__GetBlockAndSize(&isAnim, CART_ANIM_isTransitionTable, &transitionTableSize);
@@ -385,8 +382,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 				rawBuffers[1] = (short*) (pScratchArea + 1*sizeof(short)*nFrames);
 				rawBuffers[2] = (short*) (pScratchArea + 2*sizeof(short)*nFrames);
 
-				{ extern int turok_adpcm_cap; turok_adpcm_cap = nFrames; }  /* bound decoder writes to the scratch */
-				adpcmDecode(rawBuffers, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), 3);
+				adpcmDecode(rawBuffers, ((BYTE*) pbTranslationSet) + sizeof(CTranslationOffset), 3, nFrames);
 
 				for (cFrame=0; cFrame<nFrames; cFrame++)
 				{
@@ -438,8 +434,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 			rawBuffers[2] = (short*) (pScratchArea + 2*sizeof(short)*nFrames);
 			rawBuffers[3] = (short*) (pScratchArea + 3*sizeof(short)*nFrames);
 
-			{ extern int turok_adpcm_cap; turok_adpcm_cap = nFrames; }  /* bound decoder writes to the scratch */
-			adpcmDecode(rawBuffers, (BYTE*) pbRotationSet, 4);
+			adpcmDecode(rawBuffers, (BYTE*) pbRotationSet, 4, nFrames);
 
 			CUnindexedSet__ConstructWithAllocatedBlock(&usRotationSet, pbNewRotationSet,
 																	 sizeof(CRotFrame), nFrames,

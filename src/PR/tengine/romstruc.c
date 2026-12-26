@@ -4307,7 +4307,7 @@ float CInstanceHdr__GetCliffDistance(CInstanceHdr *pThis, BOOL ToTop, float Test
 /////////////////////////////////////////////////////////////////////////////
 
 
-int g_turok_dodraw_bound = 0;   /* PORT: nNodes of the object currently in DoDraw — bounds pmtDrawMtxs[nNode] */
+static int g_turok_dodraw_bound = 0;   /* the node count of the object in DoDraw: bounds pmtDrawMtxs[nNode] */
 #ifdef TUROK_NAN_CANARY   /* canary context only — see the block in CGameObjectInstance__DoDraw */
 int g_turok_cur_obj_type = -1;  /* PORT: type of the object whose node DL was most recently emitted (canary context) */
 int g_turok_cur_node = -1;
@@ -4399,7 +4399,6 @@ static BOOL CGameObjectInstance__StillTexturesResident(CGameObjectInstance *pThi
 BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP, CCacheEntry *pceTextureSetsIndex)
 {
 	extern CAnimationMtxs	AnimationMtxs;
-	extern int				g_turok_dodraw_bound;
 	static CGameObjectInstance	s_saved;		/* the whole instance, copied back after the draw */
 	CCartCache				*pCache = GetCache();
 	CIndexedSet				isIndex, isAnim, isGeometry, isNodes;
@@ -6342,16 +6341,13 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 										*childIndices;
 	int									nMtxFlags;
 
-	/* GUARD: nNode indexes pmtDrawMtxs[nNode] (a 64-byte matrix write) and the node block.
-	 * The node hierarchy's child indices are big-endian DWORDs from the model; a stale/garbage
-	 * one yields an out-of-range nNode that writes far out of bounds, stomping adjacent memory
-	 * and garbling the renderer (the "camera + HUD corrupt while walking" bug). Bound it. */
-	{ extern int g_turok_dodraw_bound; extern int fprintf(void*,const char*,...); extern void *stderr;
-	  if (nNode < 0 || (g_turok_dodraw_bound > 0 && nNode >= g_turok_dodraw_bound)) {
-	    if (nPass == DDRAW_PASS_POSE) s_bDrawOob = TRUE ;   /* out-of-range node: compact replay cannot trust the slot */
-	    static int _c=0; if(_c++<12) fprintf(stderr,"[BT] DoDraw OOB node=%d (bound=%d) — skipped (would corrupt memory)\n", nNode, g_turok_dodraw_bound);
-	    return;
-	  } }
+	/* nNode indexes pmtDrawMtxs[]; a child index out of range would write outside it */
+	if (nNode < 0 || (g_turok_dodraw_bound > 0 && nNode >= g_turok_dodraw_bound))
+	{
+		if (nPass == DDRAW_PASS_POSE)
+			s_bDrawOob = TRUE ;   /* out-of-range node: compact replay cannot trust the slot */
+		return;
+	}
 
 	BigHead = FALSE ;
 
