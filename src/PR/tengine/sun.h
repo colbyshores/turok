@@ -10,11 +10,7 @@
 
 typedef struct CSunFrameData_t
 {
-	u64			m_DepthData[2];
-	int			m_DepthPos;
-	BOOL			m_Visible,
-					m_VisibleZ,
-					align;
+	BOOL			m_Visible;
 } CSunFrameData;
 
 // CSunFrameData operations

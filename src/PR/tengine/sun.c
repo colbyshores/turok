@@ -25,45 +25,12 @@ CSun		sun;
 void CSunFrameData__Construct(CSunFrameData *pThis)
 {
 	pThis->m_Visible = FALSE;
-	pThis->m_VisibleZ = FALSE;
 }
 
-// called every frame when RDP is complete
+/* The frame is shown: what it found out about the sun holds for the next one. sun.m_Opacity comes from the
+ * renderer's depth probe (Sun__TakeProbe). */
 void CSunFrameData__RDPComplete(CSunFrameData *pThis)
 {
-	unsigned short		*zValues;
-	int					i, v;
-
-	// depth data must be on own cache line
-	osInvalDCache(pThis->m_DepthData, 2*sizeof(u64));
-
-	// should only be called by scheduler when last RDP task is complete
-
-	/* The port has no z-block in m_DepthData: CSun__ReadZDepth takes sun.m_Opacity from the
-	 * renderer's own depth probe (Sun__TakeProbe). Propagate visibility only. */
-	{
-		sun.m_Visible = pThis->m_Visible;
-		return;
-	}
-
-	if (pThis->m_Visible)
-	{
-		zValues = (unsigned short*) pThis->m_DepthData;
-		
-		v = 0;
-		for (i=0; i<8; i++)
-		{
-			if (zValues[i] > 0xfff0)
-			{
-				if (i == pThis->m_DepthPos)
-					v += 3;	// sun pixel is weighted 3 times surrounding pixels
-				else
-					v++;		// surrounding pixel
-			}
-		}
-		sun.m_Opacity = v*(1.0/10.0);
-	}
-
 	sun.m_Visible = pThis->m_Visible;
 }
 
@@ -217,14 +184,10 @@ void CSun__StageCinemaProbe(void)
 }
 
 
-// must call every frame for CSunFrame__RDPComplete() to work properly
+/* Every frame: takes the last probe of the depth around the sun and stages the next one. */
 void CSun__ReadZDepth(CSun *pThis)
 {
-	int					alignedX;
-	unsigned short		*pSource, *pDest;
 	CVector3				vOffset, vPos;
-	int					x, y,
-							xm3;
 	CSunFrameData		*pSunFrame;
 
 	
@@ -252,36 +215,12 @@ void CSun__ReadZDepth(CSun *pThis)
 
 	CEngineApp__GetScreenCoordinates(GetApp(), &vPos, &pThis->m_ScreenX, &pThis->m_ScreenY);
 
-	x = (int) pThis->m_ScreenX;
-	y = (int) pThis->m_ScreenY;
-
-	x = max(0, min(SCREEN_WD-1, x));
-	y = max(0, min(SCREEN_HT-1, y));
-
-	xm3 = max(0, x-3);
-
-	/* The z-block copy becomes the renderer's probe. Nothing is emitted into the display list, so on
-	 * the port this function is state-free apart from m_Visible / m_Opacity. In a cinema the game
-	 * draws the player, and so calls this, BEFORE the world: the N64's copy then read an empty z-buffer
-	 * and never hid the sun (its glare still draws in cinemas). The probe waits for the world there. */
-	{
-		if (CCamera__InCinemaMode(&GetApp()->m_Camera))
-			s_bSunProbeDeferred = TRUE;
-		else
-			Sun__StageProbe(pThis->m_ScreenX, pThis->m_ScreenY);
-		(void) pSource; (void) alignedX; (void) xm3; (void) x; (void) y;
-		return;
-	}
-
-	alignedX = xm3 & 0xfffffffc;
-	pSunFrame->m_DepthPos = x - alignedX;
-
-	pSource = &zbuffer[alignedX + y*SCREEN_WD];
-	pDest = (unsigned short*) pSunFrame->m_DepthData;
-
-	CTextureLoader__InvalidateTextureCache();
-
-	// leaves in copy mode
+	/* In a cinema the game draws the player, and so calls this, before the world: there is nothing in the depth
+	 * buffer yet to hide the sun. The probe waits for the world there. */
+	if (CCamera__InCinemaMode(&GetApp()->m_Camera))
+		s_bSunProbeDeferred = TRUE;
+	else
+		Sun__StageProbe(pThis->m_ScreenX, pThis->m_ScreenY);
 }
 
 

@@ -42,7 +42,7 @@ def build_run(src, tag):
 
 # ---- 1 + 2: the sun.c port block ----
 blk0 = sun.index("/* Sun occlusion from the rendered depth.")
-blk1 = sun.index("// must call every frame for CSunFrame__RDPComplete()", blk0)
+blk1 = sun.index("/* Every frame: takes the last probe", blk0)
 block = sun[blk0:blk1]
 SUN = r'''
 #include <stdio.h>

@@ -545,7 +545,6 @@ extern int			nDisplayLists,
 extern unsigned short 	cfb_16_a[];
 extern unsigned short 	cfb_16_b[];
 extern unsigned short 	cfb_16_c[];
-extern unsigned short 	zbuffer[];
 
 extern u64					fifo_buffer[];
 extern u64					gfx_yield_buf[];
