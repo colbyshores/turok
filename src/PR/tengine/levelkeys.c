@@ -8,24 +8,18 @@
 static char	text_exit[] = {"exit"};
 static char	text_levelicons[] = {"level icons"};
 
-/////////////////////////////////////////////////////////////////////////////
-// Constants
-/////////////////////////////////////////////////////////////////////////////
-
-// Position and dimentions of keys screen
+// Position and dimensions of keys screen
 #define KEYS_WIDTH	(220)
 #define KEYS_HEIGHT	(210)
 #define KEYS_X			((320/2) - (KEYS_WIDTH/2))
 #define KEYS_Y			((240/2) - (KEYS_HEIGHT/2))
 
 
+#define KEYS_LEVELS		(8)
+#define KEYS_ROW_Y(level)	(KEYS_Y + 24 + (level)*20)
+
 // Position of menu selection
 #define KEYSMENU_Y 			(KEYS_Y + KEYS_HEIGHT - 20)
-
-char *keyoptions[]=
-{
-	text_exit
-} ;
 
 /////////////////////////////////////////////////////////////////////////////
 // Functions
@@ -64,119 +58,53 @@ s32 CKeys__Update(CKeys *pThis)
 // Draw keys screen information
 //------------------------------------------------------------------------
 
-typedef	struct	s_LevelKey
+typedef struct s_LevelKey
 {
-	C16BitGraphic	*Graphic ;
-	int				*Variable ;
-	int				Bit ;
+	void	*Graphic ;		/* the icon; NULL ends a row */
+	int	*Variable ;		/* held if this bit of the variable is set */
+	int	Bit ;
 } t_LevelKey ;
 
+#define CHRONO(bit)		{ChronoOverlay, &CTurokMovement.ChronoSceptorPieces, bit}
+#define KEY(level, bit)	{Key##level##Overlay, &CTurokMovement.Level##level##Keys, bit}
 
-t_LevelKey	Level1Keys[] =
+/* What is hidden in each level: a piece of the Chronoscepter, and keys to other levels. */
+static const t_LevelKey	LevelKeys[KEYS_LEVELS][8] =
 {
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		0},
-	{(C16BitGraphic *)Key2Overlay,			&CTurokMovement.Level2Keys,			0},
-	{(C16BitGraphic *)Key2Overlay,			&CTurokMovement.Level2Keys,			1},
-	{(C16BitGraphic *)Key2Overlay,			&CTurokMovement.Level2Keys,			2},
-	{(C16BitGraphic *)Key3Overlay,			&CTurokMovement.Level3Keys,			0},
-	{(C16BitGraphic *)Key3Overlay,			&CTurokMovement.Level3Keys,			1},
-	{(C16BitGraphic *)Key3Overlay,			&CTurokMovement.Level3Keys,			2},
-	{0}
+	{CHRONO(0), KEY(2, 0), KEY(2, 1), KEY(2, 2), KEY(3, 0), KEY(3, 1), KEY(3, 2)},
+	{CHRONO(1), KEY(4, 0), KEY(4, 1), KEY(5, 2)},
+	{CHRONO(2), KEY(4, 2), KEY(5, 0), KEY(5, 1)},
+	{CHRONO(3), KEY(6, 0), KEY(6, 1), KEY(8, 0)},
+	{CHRONO(4), KEY(6, 2), KEY(8, 1), KEY(8, 2)},
+	{CHRONO(5), KEY(7, 0), KEY(7, 1), KEY(7, 2)},
+	{CHRONO(6), KEY(8, 3), KEY(8, 4)},
+	{CHRONO(7)}
 } ;
 
-t_LevelKey	Level2Keys[] =
+static void DrawLevelKeys(CKeys *pThis, const t_LevelKey *pKey, int y)
 {
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		1},
-	{(C16BitGraphic *)Key4Overlay,			&CTurokMovement.Level4Keys,			0},
-	{(C16BitGraphic *)Key4Overlay,			&CTurokMovement.Level4Keys,			1},
-	{(C16BitGraphic *)Key5Overlay,			&CTurokMovement.Level5Keys,			2},
-	{0}
-} ;
-
-t_LevelKey	Level3Keys[] =
-{
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		2},
-	{(C16BitGraphic *)Key4Overlay,			&CTurokMovement.Level4Keys,			2},
-	{(C16BitGraphic *)Key5Overlay,			&CTurokMovement.Level5Keys,			0},
-	{(C16BitGraphic *)Key5Overlay,			&CTurokMovement.Level5Keys,			1},
-	{0}
-} ;
-
-t_LevelKey	Level4Keys[] =
-{
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		3},
-	{(C16BitGraphic *)Key6Overlay,			&CTurokMovement.Level6Keys,			0},
-	{(C16BitGraphic *)Key6Overlay,			&CTurokMovement.Level6Keys,			1},
-	{(C16BitGraphic *)Key8Overlay,			&CTurokMovement.Level8Keys,			0},
-	{0}
-} ;
-
-t_LevelKey	Level5Keys[] =
-{
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		4},
-	{(C16BitGraphic *)Key6Overlay,			&CTurokMovement.Level6Keys,			2},
-	{(C16BitGraphic *)Key8Overlay,			&CTurokMovement.Level8Keys,			1},
-	{(C16BitGraphic *)Key8Overlay,			&CTurokMovement.Level8Keys,			2},
-	{0}
-} ;
-
-t_LevelKey	Level6Keys[] =
-{
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		5},
-	{(C16BitGraphic *)Key7Overlay,			&CTurokMovement.Level7Keys,			0},
-	{(C16BitGraphic *)Key7Overlay,			&CTurokMovement.Level7Keys,			1},
-	{(C16BitGraphic *)Key7Overlay,			&CTurokMovement.Level7Keys,			2},
-	{0}
-} ;
-
-t_LevelKey	Level7Keys[] =
-{
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		6},
-	{(C16BitGraphic *)Key8Overlay,			&CTurokMovement.Level8Keys,			3},
-	{(C16BitGraphic *)Key8Overlay,			&CTurokMovement.Level8Keys,			4},
-	{0}
-} ;
-
-t_LevelKey	Level8Keys[] =
-{
-	{(C16BitGraphic *)ChronoOverlay,			&CTurokMovement.ChronoSceptorPieces,		7},
-	{0}
-} ;
-
-
-void DrawLevelKeys(CKeys *pThis, t_LevelKey *Array, int y)
-{
-	float		x ;
-	int		i ;
+	int	x = KEYS_X + 60 ;
+	int	i ;
 
 	COnScreen__Init16BitDraw(255 * pThis->m_Alpha) ;
 
-	i = 0 ; 
-	while (Array->Graphic != 0)
+	for (i=0; pKey[i].Graphic; i++)
 	{
-		if (i==0)
-			x = KEYS_X + 60 ;
-		else
-			x = KEYS_X + 68 + (i*20) ;
-
-		/* locked or unlocked: the icon's tint */
-		if (*Array->Variable & (1<<Array->Bit))
+		/* held or not: the icon's tint */
+		if (*pKey[i].Variable & (1<<pKey[i].Bit))
 			COnScreen__Set16BitEnv(255, 255, 255, (int) (255*pThis->m_Alpha)) ;
 		else
 			COnScreen__Set16BitEnv(55, 55, 255, (int) (200*pThis->m_Alpha)) ;
 
-		COnScreen__Draw16BitGraphic(Array->Graphic,
-											x, y) ;
-
-		i++ ;
-		Array++ ;
+		COnScreen__Draw16BitGraphic((C16BitGraphic *)pKey[i].Graphic, x, y) ;
+		x = KEYS_X + 68 + (i+1)*20 ;		/* the keys stand a little apart from the Chronoscepter's piece */
 	}
 }
 
 
 void CKeys__Draw(CKeys *pThis)
 {
-	int		i, y ;
+	int		i ;
 	char		buffer[8] ;
 
 	// update fade status
@@ -215,21 +143,14 @@ void CKeys__Draw(CKeys *pThis)
 
 
 		// draw polygon selection bar
-		y = KEYSMENU_Y ;
 		CPause__InitPolygon() ;
-		CPause__DrawBar(KEYS_X+8, y-1,
+		CPause__DrawBar(KEYS_X+8, KEYSMENU_Y-1,
 					KEYS_WIDTH-16, 18, pThis->m_Alpha) ;
 
 
 		// draw icons
-		DrawLevelKeys(pThis, Level1Keys, KEYS_Y+24+(20*0)) ;
-		DrawLevelKeys(pThis, Level2Keys, KEYS_Y+24+(20*1)) ;
-		DrawLevelKeys(pThis, Level3Keys, KEYS_Y+24+(20*2)) ;
-		DrawLevelKeys(pThis, Level4Keys, KEYS_Y+24+(20*3)) ;
-		DrawLevelKeys(pThis, Level5Keys, KEYS_Y+24+(20*4)) ;
-		DrawLevelKeys(pThis, Level6Keys, KEYS_Y+24+(20*5)) ;
-		DrawLevelKeys(pThis, Level7Keys, KEYS_Y+24+(20*6)) ;
-		DrawLevelKeys(pThis, Level8Keys, KEYS_Y+24+(20*7)) ;
+		for (i=0; i<KEYS_LEVELS; i++)
+			DrawLevelKeys(pThis, LevelKeys[i], KEYS_ROW_Y(i)) ;
 		
 		//-----------------------------------------------
 		// draw text
@@ -244,25 +165,18 @@ void CKeys__Draw(CKeys *pThis)
 
 		// write level numbers
 		COnScreen__PrepareLargeFont() ;
-		for (i=0; i<8; i++)
+		for (i=0; i<KEYS_LEVELS; i++)
 		{
 			sprintf(buffer, "%d", i+1) ;
 			COnScreen__DrawText(buffer,
-									  KEYS_X+32, KEYS_Y+24+(i*20),
+									  KEYS_X+32, KEYS_ROW_Y(i),
 									  (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		}
 
 
-		// draw each option
 		COnScreen__SetRowColor(TRUE) ;
-		y = KEYSMENU_Y ;
-		for (i=0; i<KEYS_END_SELECTION; i++)
-		{
-			COnScreen__DrawText(keyoptions[i],
-									  320/2, KEYSMENU_Y,
-									  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
-
-		}
-
+		COnScreen__DrawText(text_exit,
+								  320/2, KEYSMENU_Y,
+								  (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 	}
 }
