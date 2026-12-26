@@ -630,14 +630,6 @@ void tgfx_c3d_native_eye(float dz, float dw)
     if (s_nat_ready) C3D_FVUnifSet(GPU_VERTEX_SHADER, s_nat_u.eye, 0.0f, 0.0f, dz, dw);
 }
 
-/* ★ 3DS-3c REMOVED the direct-draw entry that used to live here (`c3d_native_draw_mesh`, which swapped
- * citro3d's GLOBAL AttrInfo/BufInfo mid-frame and drew a retained mesh with DrawElements). Every world
- * draw now goes through tgfx_draw_mesh_mvp -> the replay queue below, so this backend has exactly ONE
- * native draw path and it runs against the single attribute layout gfx_citro3d_init installs once. The
- * retained per-mesh C3D_BufInfo in C3dMesh is now unused by the draw (kept: it is what proved the PICA
- * attribute layout in 3DS-3, and `bi_ok` is still the readiness gate). */
-
-
 /* ★ GBI-free 3DS-3c — the backend's queue entry (defined in gfx_citro3d.cpp). `matIdx` names a
  * material this file retained for the frame (`c3d_native_stage_mat`), 0 = a probe with no material.
  * Declared HERE, above its first use, because the world record path below is what fills it. */

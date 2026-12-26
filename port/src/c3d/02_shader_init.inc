@@ -45,20 +45,6 @@ static shaderProgram_s   s_nat_prog;
 static C3dNativeUniforms s_nat_u;
 static void c3d_unif_blocks_init(void);   /* the float blocks in register order (plan item 37 step 2) */
 static int               s_nat_ready;
-/* 3DS-3: the native vertex fetch layout, one for the whole program (attributes are fixed by the
- * shader, not by the mesh). Owned here and SET/SAVED-AROUND each native draw because AttrInfo is a
- * single global GPU state block shared with the Fast3D route (gfx_citro3d.cpp `setupPipeline`) — a
- * native draw that left its own layout installed would corrupt every Fast3D draw after it.
- *
- * ★ THREE SEPARATE BUFFERS, NOT ONE PACKED ONE. `BufInfo_Add(bi, base, stride, n, perm)` packs n
- * attributes CONSECUTIVELY from `base`, deriving each attribute's size from its AttrInfo format.
- * TGfxVtxN64 is 16 bytes with the positions at +0 (6 B), a 2-byte `flag` pad at +6, uv at +8 (4 B)
- * and cn at +12 (4 B) — so the packed layout would total 14 B of attributes in a 16 B stride and
- * every attribute after the position would be read 2 bytes early. One BufInfo row per attribute, with
- * the base pointer carrying the element offset (citro3d keeps the low 4 bits of the address as the
- * in-stride offset), expresses the padded layout exactly. */
-static C3D_AttrInfo      s_nat_ai;
-static int               s_nat_ai_ok;
 
 #define C3D_BOOL_LOC_OK(l) ((l) >= 0x68 && (l) < 0x68 + 16)
 
@@ -141,35 +127,11 @@ static void c3d_native_shader_init(void) {
                                                 | BIT(s_nat_u.skin_en - 0x68)
                                                 | BIT(s_nat_u.wrefl_en - 0x68)
                                                 | BIT(s_nat_u.wbaked_en - 0x68));
-    /* The vertex fetch layout the shader above declares (its ATTRIBUTE FORMATS block):
-     *   v0 pos  s16 x3     v1 uv s16 x2     v2 cn  u8 x4
-     * PICA does NOT normalise integer attributes (vault
-     * `pica200-integer-vertex-attributes-are-not-normalised`), which is why the SHADER — not this
-     * block — applies inv255 / inv127; the job here is only to fetch the raw integers. */
-    AttrInfo_Init(&s_nat_ai);
-    {
-        /* ★ Log the RAW return of every loader. citro3d's AttrInfo_AddLoader reports an error as a
-         * NEGATIVE value (a probe must be able to fail visibly, not by silence) — the first cut tested
-         * `== 0` and so reported a false REJECTED (measured on device, iter 114). */
-        int r0 = AttrInfo_AddLoader(&s_nat_ai, 0, GPU_SHORT, 3);
-        int r1 = AttrInfo_AddLoader(&s_nat_ai, 1, GPU_SHORT, 2);
-        int r2 = AttrInfo_AddLoader(&s_nat_ai, 2, GPU_UNSIGNED_BYTE, 4);
-        char line[176];
-        s_nat_ai_ok = (r0 >= 0 && r1 >= 0 && r2 >= 0);
-        snprintf(line, sizeof line,
-                 "[tgfx3ds] native attr layout: AddLoader s16x3=%d s16x2=%d u8x4=%d -> %s",
-                 r0, r1, r2, s_nat_ai_ok ? "ok" : "REJECTED");
-        plat3dsBootLog(line);
-    }
-    if (!s_nat_ai_ok) {
-        plat3dsBootLog("[tgfx3ds] native attr layout REJECTED by citro3d - native draw disabled");
-        return;
-    }
     c3d_unif_blocks_init();
     s_nat_ready = 1;
     /* No constant upload ever writes the eye register, so it starts from a defined zero. */
     C3D_FVUnifSet(GPU_VERTEX_SHADER, s_nat_u.eye, 0.0f, 0.0f, 0.0f, 0.0f);
-    plat3dsBootLog("[tgfx3ds] native vshader ready (3DS-1); attr layout s16x3/s16x2/u8x4 accepted (3DS-3)");
+    plat3dsBootLog("[tgfx3ds] native vshader ready");
 }
 
 

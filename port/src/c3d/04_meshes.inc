@@ -32,8 +32,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
         {
             C3dMesh *m = &s_meshes[id];
             memset(m, 0, sizeof *m);
-            /* Store a linearAlloc (GPU-visible) copy, keyed by content hash. The C3D_BufInfo +
-             * retained draw land with S1's 3DS verification. */
+            /* The source copy, keyed by content hash. */
             if (nv > 0 && v) {
                 m->verts = (TGfxVtxN64 *)linearAlloc((size_t)nv * sizeof(TGfxVtxN64));
                 if (m->verts) memcpy(m->verts, v, (size_t)nv * sizeof(TGfxVtxN64));
@@ -57,24 +56,6 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
                 memset(m, 0, sizeof *m);
                 if (s_moomlog++ < 4) plat3dsBootLog("[tgfx3ds] mesh create rolled back (linear alloc failed)");
                 return TGFX_NULL;
-            }
-            /* 3DS-3: the retained BufInfo (see the C3dMesh field note). Built here, once. */
-            if (m->verts) {
-                int b0, b1, b2;
-                BufInfo_Init(&m->bi);
-                b0 = BufInfo_Add(&m->bi, (const void *)((const char *)m->verts + 0),
-                                 (ptrdiff_t)sizeof(TGfxVtxN64), 1, 0);
-                b1 = BufInfo_Add(&m->bi, (const void *)((const char *)m->verts + 8),
-                                 (ptrdiff_t)sizeof(TGfxVtxN64), 1, 1);
-                b2 = BufInfo_Add(&m->bi, (const void *)((const char *)m->verts + 12),
-                                 (ptrdiff_t)sizeof(TGfxVtxN64), 1, 2);
-                m->bi_ok = (b0 >= 0 && b1 >= 0 && b2 >= 0);
-                if (!m->bi_ok) {
-                    char line[128];
-                    snprintf(line, sizeof line,
-                             "[tgfx3ds] mesh BufInfo REJECTED (pos=%d uv=%d cn=%d)", b0, b1, b2);
-                    plat3dsBootLog(line);
-                }
             }
             m->hash = content_hash;
             m->used = 1;
@@ -102,8 +83,7 @@ TGfxMesh tgfx_mesh_lookup(uint64_t content_hash) {
 }
 /* Morph destination sections (CGeometry__Morph) rewrite the live Vtx array each frame. The retained
  * `verts` copy is exactly what the current draw expands per vertex, so an in-place memcpy is the
- * whole upload; refresh the object-space AABB too. (The retained BufInfo is built once and is not
- * the draw's source today — see the struct comment for the flush a revived BufInfo path would need.) */
+ * whole upload; refresh the object-space AABB too. */
 void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
     int i = (int)m - 1;
     if (!s_inited || i < 0 || i >= s_nmesh || !s_meshes[i].used) return;

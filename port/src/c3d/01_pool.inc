@@ -18,18 +18,6 @@ typedef struct {
     int        refs;   /* PD-revision 4: owners sharing this content hash (dedup) */
     /* PD-revision 3: object-space AABB for the near-plane straddle test. */
     float      mn[3], mx[3];
-    /* 3DS-3: the GPU's view of this mesh. `bi` is built ONCE, at create, and never edited
-     * afterwards — vault `citro3d-bufinfo-edits-after-the-first-draw-are-never-sent`: a BufInfo
-     * mutated after it has been submitted keeps the OLD configuration on the GPU, silently.
-     * Note the current draw does NOT submit `bi`; it expands `verts` on the CPU each frame
-     * (tgfx_c3d.c, the draw's per-vertex peek/poke). `verts` is therefore written through by
-     * tgfx_mesh_update_verts() for morph destinations, while `bi` stays build-once. If the
-     * BufInfo draw is ever revived, that write-through needs a GSPGPU_FlushDataCache (the ARM
-     * D-cache is not coherent with PICA DMA; create has the same latent gap today).
-     * `bi_ok` being 0 means the linearAlloc failed: the draw then skips this mesh rather than
-     * submitting a BufInfo that points at nothing (a silent GPU hang class). */
-    C3D_BufInfo bi;
-    int        bi_ok;
     C3dPlanMemo pm;    /* the plan of this mesh's previous draw */
 } C3dMesh;
 static C3dMesh *s_meshes; static int s_nmesh, s_capmesh;
