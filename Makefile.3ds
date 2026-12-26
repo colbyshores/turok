@@ -1,17 +1,12 @@
-# Makefile.3ds — Turok: Dinosaur Hunter, Nintendo 3DS (devkitARM + libctru + Citro3D)
+# Makefile.3ds -- Turok: Dinosaur Hunter for the Nintendo 3DS (devkitARM, libctru, Citro3D).
 #
-# A SECOND, additive build system alongside tools/build_port.sh (the PC build). The original
-# game tree (src/PR/tengine/**) is compiled UNCHANGED, gated by -DPLATFORM_PORT (PC+3DS shared)
-# and -DPLATFORM_3DS (3DS-only). Architecture mirrors the sibling Banjo-Kazooie / Perfect Dark
-# 3DS ports: original game C -> libultra shim + Fast3D + audio HLE + asset loader (port/) ->
-# Citro3D/PICA200 backend (port/fast3d/gfx_citro3d.cpp + gfx_3ds.c, already vendored from PD).
+# Builds the original engine (src/PR/tengine), its sound library (turoksnd/abi) and the port (port/) with
+# PLATFORM_PORT and PLATFORM_3DS set. tools/build_port.sh builds the same sources for the PC.
 #
-# Incremental milestones:
-#   make -f Makefile.3ds objects     # 3DS-M0 : compile the whole tree to .o (ARM)
-#   make -f Makefile.3ds             # full link -> build_3ds/turok.3dsx
-#
-# Run in Mandarine:  ~/Desktop/citra/mandarine.AppImage build_3ds/turok.3dsx
-# Assets on SD:      sdmc:/3ds/turok/baserom.us.v12.z64
+#   make -f Makefile.3ds             a developer build -> build_3ds/turok.3dsx (the ROM on the SD card:
+#                                    sdmc:/3ds/turok/baserom.us.v12.z64)
+#   make -f Makefile.3ds objects     compile only
+#   make -f Makefile.3ds release     what ships: turok.cia and turok.3dsx with the ROM and the packs inside
 
 ifeq ($(strip $(DEVKITPRO)),)
 DEVKITPRO := /opt/devkitpro
@@ -38,7 +33,6 @@ TDSXTOOL := $(TOOLS)/3dsxtool
 BANNERTOOL ?= tools/3ds-cia/bannertool
 MAKEROM    ?= tools/3ds-cia/makerom
 CONVERT    ?= convert
-FFMPEG     ?= ffmpeg
 CIA_DIR    := build_3ds/cia
 # The HOME-menu icon art: turok.ico when the checkout has one (user-supplied, git-ignored), else a plain generated
 # placeholder, so a fresh clone can still package a CIA.
@@ -592,18 +586,8 @@ endif
 	@$(MAKE) -f Makefile.3ds --no-print-directory release-titleid-check
 	@test -s $(CIA_ROMFS)/voices.pak || { echo "[release] FAIL: voices.pak did not reach the RomFS - this release would run the CPU mixer" >&2; exit 1; }
 	@for p in $(RELEASE_PACKS); do test -s $(CIA_ROMFS)/$$p || { echo "[release] FAIL: $$p did not reach the RomFS - one CIA carries everything (MODEL_PACK=$(MODEL_PACK), TUROK_HD_SRC=$(TUROK_HD_SRC))" >&2; exit 1; }; done
-	@if [ -s $(CIA_ROMFS)/hd_textures.pak ]; then echo "[release] textures: N64 + HD pack ($$(du -h $(CIA_ROMFS)/hd_textures.pak | cut -f1) in the RomFS)"; \
-	 else echo "[release] textures: N64 only (no TUROK_HD_SRC, or the pack was not built)"; fi
-	@if [ -s $(CIA_ROMFS)/n64_textures.pak ]; then echo "[release] textures: baked N64 pack in the RomFS ($$(du -h $(CIA_ROMFS)/n64_textures.pak | cut -f1))"; \
-	 else echo "[release] textures: N64 decoded at run time (no TUROK_N64PACK=1)"; fi
-	@if [ -s $(CIA_ROMFS)/grass_masks.pak ]; then echo "[release] ground detail: baked masks in the RomFS ($$(du -h $(CIA_ROMFS)/grass_masks.pak | cut -f1))"; \
-	 else echo "[release] ground detail: no baked masks (no TUROK_GROUNDPACK=1)"; fi
-	@if [ -s $(CIA_ROMFS)/new_models.pak ]; then echo "[release] new models in the RomFS ($$(du -h $(CIA_ROMFS)/new_models.pak | cut -f1))"; \
-	 else echo "[release] the original models only (no $(MODEL_PACK))"; fi
-	@if [ -s $(CIA_ROMFS)/german.pak ]; then echo "[release] german version in the RomFS ($$(du -h $(CIA_ROMFS)/german.pak | cut -f1))"; \
-	 else echo "[release] no german version (no $(GERMAN_PACK))"; fi
-	@if [ -s $(CIA_ROMFS)/water_cubes.pak ]; then echo "[release] water reflection: 64x64 cubes in the RomFS ($$(du -h $(CIA_ROMFS)/water_cubes.pak | cut -f1))"; \
-	 else echo "[release] water reflection: no cubes, the medium setting shows the sky (no TUROK_WATERPACK=1)"; fi
+	@for p in $(PUBLISHED_PACKS) n64_textures.pak; do if test -s $(CIA_ROMFS)/$$p; \
+		then echo "[release] $$p: in the RomFS ($$(du -h $(CIA_ROMFS)/$$p | cut -f1))"; else echo "[release] $$p: not in this build"; fi; done
 	@echo
 	@echo "============================================================"
 	@echo "[release] version $(RELEASE_VERSION) (CIA title version $(CIA_TITLE_MAJOR).0.$(CIA_TITLE_MICRO), raw $(CIA_TITLE_RAW); updater $(UPDATER_COMMIT))"
