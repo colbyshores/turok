@@ -1,6 +1,8 @@
-"""The teal robot of the German version (models 9-13 and 25); see robots.py for how a recipe reads."""
+"""Two more robots of the German version: the teal one (models 9-13 and 25) and the black knight (14-16).
+They share feet and forearms with each other; see robots.py for how a recipe reads."""
 import numpy as np
 import human as H
+from robot_mesh import Carrier
 from robots import BOTH, OPEN, band, direction, hand, hoop, on, pipe, rib, ridge, slat
 
 
@@ -338,7 +340,266 @@ def teal_gun(k):
     teal(k, True)
 
 
-RECIPES = {'teal': teal, 'teal_gun': teal_gun}
+# ---- what the knight and the disc head share: they are one frame in two armours ----
+
+def follow(k, p, other, y0, y1):
+    """A finished part made to bend: from height y0 (none of it) to y1 (all of it) it goes with another node."""
+    m = k.bind[p.node]
+    y = ((p.v - m[3, :3]) @ m[:3, :3].T)[:, 1]
+    w = np.clip((y - y0) / (y1 - y0), 0, 1)
+    p.a, p.b = np.full(len(y), p.node), np.full(len(y), k.node(other))
+    turn = w > 0.5
+    p.a[turn], p.b[turn], p.w = p.b[turn], p.a[turn].copy(), np.where(turn, 1 - w, w)
+
+
+def slab(k, name, node, material, points, z0, z1, bevel=0.3, **kw):
+    """A flat blade: an outline (x, y) between two depths, its edge ground to both sides."""
+    from robot_mesh import inset
+    q = np.asarray(points, float)
+    m = (z0 + z1) / 2
+    rows = [(inset(q, bevel * 3), z0), (q, m - 0.05), (q, m + 0.05), (inset(q, bevel * 3), z1)] if k.level == 0 else [(q, m - 0.3), (q, m + 0.3)]
+    return k.rings(name, node, material, np.array([[(x, y, z) for x, y in o] for o, z in rows], float), **{'crease': 24, **kw})
+
+
+def waist(k, section):
+    """A ribbed column from the hips into the chest that bends with both."""
+    r, t = H.ROOT, H.TORSO
+    c = k.carrier('column', r, 'y', -26.8, -9.4, sections=(section,), soft=12, along=0.6)
+    bend = lambda p: follow(k, p, t, -11.5, -21.5)
+    bend(k.hull('column', r, 'steel', c, k.pick([-9.4, -12.4, (-13.9, 0), (-14.2, -0.9), (-15.0, -0.9), (-15.3, 0), -18.2, (-21.4, 0), (-21.7, -0.9), (-22.5, -0.9), (-22.8, 0), -26.6], [-9.4, -14.6, -20.4, -26.6], [-9.4, -26.6]),
+                k.pick(18, 8, 6), out=k.pick(-0.35, 0.1, 0.9), ends=OPEN, crease=k.pick(36, 60)))
+    if k.level:
+        return
+    for side, v in ((1, '+x'), (-1, '-x')):
+        for i in range(5):
+            bend(rib(k, f'columnslat{i}', r, 'silver', c, v, [(-2.6, -20.6 + 1.25 * i), (1.0, -20.8 + 1.25 * i), (4.8, -20.6 + 1.25 * i)], 4, w=0.95, h=0.6))
+    for v in ('-z', '+z'):
+        for i, (a, b) in enumerate(((-26.2, -23.2), (-21.0, -15.8), (-13.6, -9.8))):
+            path, nn = on(c, v, [(0, a), (0, b)], 4, 0.0)
+            bend(k.sweep(f'columnridge{i}', r, 'silver', path, slat(3.4, 0.5), normals=nn, sheet=True, crease=44))
+    for s in BOTH:
+        with k.side(s):
+            bend(pipe(k, 'columnline', r, 'dark', c, 'wrap', [(-52, -10.4), (-52, -18.0), (-50, -26.0)], 7, r=0.7, lift=-0.25))
+            bend(pipe(k, 'columnlineback', r, 'dark', c, 'wrap', [(52, -10.4), (52, -18.0), (50, -26.0)], 7, r=0.7, lift=-0.25))
+
+
+def pipe_thigh(k):
+    """The thigh of painted tubing: a bright spine before and behind, banded."""
+    n = H.LUPLEG
+    c = k.carrier('thigh', n, 'y', -2.2, 36.6, soft=11, along=0.6)
+    if k.level:
+        k.hull('thigh', n, 'steel', c, k.pick([], [-2.0, 1.5, 17.0, 36.4], [-2.0, 17.0, 36.4]), k.pick(0, 7, 5), out=k.pick(0, 0.3, 1.1), crease=70, ends=(True, False))
+        return
+    k.ball('hipball', n, 'dark', (0.4, -0.6, 0), 4.0, 9, 4)
+    k.hull('thigh', n, 'steel', c, [(-1.6, -0.9), (-0.8, 0), (10.6, 0), (10.9, -0.8), (14.6, -0.8), (14.9, 0), 20, (30.2, 0), (30.5, -0.7), (32.7, -0.7), (33.0, 0), (35.6, -0.2)], 13, crease=36, ends=(True, False))
+    for v, x in (('-z', 1.9), ('+z', 1.9)):
+        for i, (a, b) in enumerate(((0.8, 9.8), (15.8, 29.4))):
+            path, nn = on(c, v, [(x, a), (x + 0.2, b)], 5, 0.0)
+            k.sweep(f'thighridge{i}', n, 'silver', path, slat(3.0, 0.8), normals=nn, sheet=True, crease=44)
+    for i, (y, w) in enumerate(((12.7, 3.0), (31.4, 1.5))):
+        hoop(k, f'thighband{i}', n, 'dark', c, y, 14, w=w, h=0.1, section=band)
+    for i in range(3):
+        rib(k, f'thighslat{i}', n, 'silver', c, '+x', [(-2.6, 18.4 + 2.6 * i), (3.6, 18.4 + 2.6 * i)], 4, w=1.2, h=0.9)
+    pipe(k, 'thighline', n, 'dark', c, 'wrap', [(-28, 1.0), (-26, 18.0), (-30, 33.0)], 7, r=0.75, lift=-0.05)
+    pipe(k, 'thighlineback', n, 'dark', c, 'wrap', [(34, 1.0), (32, 18.0), (36, 33.0)], 7, r=0.75, lift=-0.05)
+    k.block('kneefork', n, 'steel', k.pivot(H.LLOWLEG, n) + (0.6, -1.8, 0.2), (5.4, 4.0, 6.0), 0.7)
+
+
+def spine_arm(k):
+    """The upper arm of three painted blocks with ribs between."""
+    u = H.LUPARM
+    e = k.pivot(H.LLOWARM, u)
+    a, b = np.array((0.0, 0.0, -1.9)), e + (-0.2, -0.6, 0.4)
+    d, long = direction(a, b), np.linalg.norm(b - a)
+    if k.level:
+        k.lathe('upperarm', u, 'steel', a, d, [(-1.0, 2.7), (long, 2.6)], k.pick(0, 5, 4), ends=OPEN, crease=100)
+        return
+    k.ball('armball', u, 'dark', (0, 0.4, -1.6), 3.2, 10, 5)
+    k.lathe('armcore', u, 'dark', a, d, [(1.0, 1.7), (long - 0.6, 1.7)], 10, ends=OPEN)
+    for i, (y, h) in enumerate(((2.6, 5.4), (15.2, long - 16.4))):
+        k.lathe(f'armblock{i}', u, 'steel', a, d, [(y, 1.7), (y + 0.4, 2.5), (y + h / 2, 2.8), (y + h - 0.4, 2.5), (y + h, 1.7)], 12, ends=OPEN, crease=44)
+    for i in range(4):
+        k.lathe(f'armrib{i}', u, 'silver', a, d, [(8.6 + 1.6 * i, 1.6), (8.8 + 1.6 * i, 2.35), (9.7 + 1.6 * i, 2.35), (9.9 + 1.6 * i, 1.6)], 10, ends=OPEN)
+    k.block('armfork', u, 'steel', b + (0.1, -1.4, 0.1), (3.6, 2.4, 4.2), 0.5, y=d)
+
+
+def shin_carrier(k):
+    """The shin's outline without the blade that stands off its outer side."""
+    if 'shin' not in k.carriers:
+        t = k.original(H.LLOWLEG)
+        t = t[(t[..., 0].max(1) < 8.6) | (t[..., 2].max(1) - t[..., 2].min(1) > 3.0)]
+        k.carriers['shin'] = Carrier(t, 'y', 0.6, 29.8, soft=6, along=0.5)
+    return k.carriers['shin']
+
+
+def knee_joint(k):
+    n = H.LLOWLEG
+    if k.level:
+        if k.level == 1:
+            k.lathe('knee', n, 'steel', (-3.0, 0.4, -0.2), (1, 0, 0), [(0, 3.4), (8.0, 3.4)], 6, crease=60)
+        return
+    k.lathe('knee', n, 'dark', (-3.6, 0, 0.2), (1, 0, 0), [(0, 2.8), (0.3, 3.4), (2.0, 3.4), (2.3, 2.9), (6.9, 2.9), (7.2, 3.4), (8.9, 3.4), (9.2, 2.8)], 14, ends=OPEN)
+    for x, w in ((-3.6, -1), (5.6, 1)):
+        k.lathe('kneepin', n, 'chrome', (x, 0, 0.2), (w, 0, 0), [(-0.2, 2.5), (0.5, 2.5), (1.1, 1.3)], 11, ends=(False, True), crease=60)
+    for x in (-1.2, 3.0):
+        k.cable(f'kneehose{int(x > 0)}', (H.LUPLEG, (x + 0.6, 30.0, 3.6)), (n, (x, 3.4, 6.4)), 'rubber', 0.6, 8, 6, sag=(0, 0, 2.2), lead=0.15, crease=70)
+
+
+def gorget(k, material):
+    """The broad ringed neck."""
+    n, t = H.NECK, H.TORSO
+    rows = k.pick([(-2.6, 3.0), (-1.4, 4.4), (0.6, 4.7), (0.9, 4.1), (1.5, 4.1), (1.8, 4.9), (3.8, 5.2), (4.1, 4.5), (4.7, 4.5), (5.0, 5.4), (8.4, 5.7)], [(-2.6, 3.2), (1.0, 5.0), (8.4, 5.9)], [(-2.0, 4.0), (8.4, 6.0)])
+    seg = k.pick(16, 7, 5)
+    a = np.arange(seg) * 2 * np.pi / seg + 0.3
+    rings = np.array([[(np.cos(x) * q, y, np.sin(x) * q * 0.96 - 0.1 * y + 0.5) for x in a] for y, q in rows])
+    follow(k, k.rings('gorget', n, material, rings, ends=OPEN, crease=k.pick(40, 100)), t, 3.0, 7.6)
+    if k.level == 0:
+        k.ball('neckball', n, 'dark', (0, -3.4, 0.4), 3.4, 11, 5)
+
+
+# ---- the black knight ----
+
+def knight(k, gun=False):
+    """Black mirror plate with bright edges over grey tubing; a helmet with a slit of light."""
+    pc, close = k.level == 0, k.level <= 1
+    t = H.TORSO
+    c = k.carrier('torso', t, 'y', -24.8, -1.4, sections=(0,), soft=9, along=0.7, axis_at=[(-25, 0, 6.5), (-19, 0, 4.5), (-13, 0, 3.0), (-6, 0, 5.0), (-1, 0, 7.5)])
+    k.hull('body', t, k.pick('dark', 'black'), c, k.pick([-24.4, -21, -17, -12, -8, -5, -1.6], [-24.8, -19.4, -12.6, -5.6, -1.6], [-24.8, -18, -10.5, -1.6]), k.pick(20, 10, 8), out=k.pick(-0.9, 0.3, 0.7), crease=k.pick(34, 100))
+    trim = [(0, -12.4), (6.6, -9.0), (12.4, -5.8), (14.8, -5.0)]
+    if close:
+        for s in BOTH:
+            with k.side(s):
+                rib(k, 'trim', t, k.pick('chrome', 'steel'), c, '-z', trim, k.pick(9, 4), w=2.6, h=k.pick(1.1, 0.9), section=k.pick(slat, band))
+    if pc:
+        for s in BOTH:
+            with k.side(s):
+                k.plate('breast', t, 'black', c, '-z', [(0.3, -23.6), (5.4, -22.8), (14.4, -19.8), (15.7, -13.0), (15.0, -7.4), (12.2, -8.0), (6.4, -11.2), (0.3, -14.4)], 20, high=0.8, bevel=0.4, bulge=1.1, rows=3, soft=0.6, mid=(8.4, -15.6), crease=60, deep=1.2)
+                k.plate('shoulderblade', t, 'black', c, '+z', [(0.4, -23.8), (6.0, -23.0), (14.6, -19.8), (15.6, -13.0), (14.8, -9.0), (8.0, -8.4), (0.4, -9.8)], 18, high=0.8, bevel=0.4, bulge=0.8, rows=2, soft=0.6, mid=(8.0, -15.4), crease=60, deep=1.2)
+                k.plate('lat', t, 'black', c, '+z', [(5.4, -7.4), (14.4, -7.8), (12.8, -3.6), (9.0, -2.0), (6.0, -2.8)], 12, high=0.6, bevel=0.35, bulge=0.4, rows=2, soft=0.6, crease=50)
+                k.plate('flank', t, 'black', c, '+x', [(-2.0, -18.4), (9.6, -19.6), (13.0, -11.0), (10.6, -4.6), (0.0, -4.6), (-5.4, -9.0)], 12, high=0.4, bevel=0.35, bulge=0.3, rows=1, soft=0.8, crease=44)
+                rib(k, 'neckedge', t, 'chrome', c, '-z', [(0.0, -21.8), (4.4, -22.2), (9.6, -21.6)], 6, w=0.9, h=1.4)
+                rib(k, 'backtrim', t, 'chrome', c, '+z', [(0.0, -8.9), (7.6, -7.9), (14.6, -8.3)], 7, w=0.9, h=1.2)
+                for i in range(3):
+                    rib(k, f'fauld{i}', t, 'steel', c, '-z', [(0, -9.6 + 2.0 * i), (5.0 + i, -7.0 + 1.7 * i), (9.6 - i, -4.7 + 1.3 * i)], 5, w=1.7, h=0.5, section=slat)
+        for i in range(6):
+            p, nn = c.view('+z', [(0, -21.6 + 2.5 * i)])
+            down = np.cross((1, 0, 0), nn[0])
+            k.block('vertebra', t, 'silver', p[0] + nn[0] * 0.7, (2.0, 2.4, 1.8), 0.5, y=down if down[1] > 0 else -down, taper=(0.6, 0.5), edges='long')
+        hoop(k, 'collar', t, 'steel', c, -23.6, 16, w=1.3, h=0.6)
+    waist(k, 2)
+
+    # ---- the hips: a skirt of plates, bright along its lower edge
+    r = H.ROOT
+    c = k.carrier('hips', r, 'y', -10.2, 5.6, sections=(0,), soft=8, along=0.4)
+    k.hull('hips', r, k.pick('dark', 'black'), c, k.pick([(-8.6, -2.6), (-8.7, -0.8), -8, -4, -0.6, 2.4, 5.4], [-8.9, -0.8, 5.4], [-8.9, -0.8, 5.4]), k.pick(18, 9, 7), out=k.pick(-0.6, 0.2, 0.5), crease=k.pick(34, 100))
+    if pc:
+        for s in BOTH:
+            with k.side(s):
+                for name, v in (('tassetfront', '-z'), ('tassetback', '+z')):
+                    k.plate(name, r, 'black', c, v, [(0.35, -9.6), (5.0, -9.0), (10.6, -8.2), (11.8, -2.0), (6.6, -0.4), (0.35, -2.2)], 14, high=0.75, bevel=0.35, bulge=0.6, rows=2, soft=0.5, crease=50, mid=(5.4, -5.2), deep=1.0)
+                    k.plate(name + 'low', r, 'black', c, v, [(0.4, -0.6), (6.4, 1.2), (5.0, 3.4), (0.4, 5.4)], 8, high=0.6, bevel=0.35, bulge=0.4, rows=1, soft=0.4, crease=50)
+                    rib(k, name + 'edge', r, 'chrome', c, v, [(0, -1.5), (6.6, 0.4), (11.6, -1.2)], 6, w=1.1, h=1.0)
+                k.plate('tassetside', r, 'black', c, '+x', [(-4.6, -8.4), (6.6, -8.4), (8.4, -3.0), (7.6, 0.6), (-4.8, 0.6), (-5.6, -3.0)], 12, high=0.9, bevel=0.35, bulge=0.3, rows=1, soft=0.8, crease=44)
+                k.lathe('hipport', r, 'dark', k.pivot(H.LUPLEG, r) + (0, 0.6, 0), (0.1, 1, 0), [(0, 4.6), (2.0, 4.6), (2.5, 4.1)], 14, ends=OPEN)
+        hoop(k, 'belt', r, 'steel', c, -8.6, 18, w=1.4, h=0.6)
+    gorget(k, k.pick('chrome', 'steel'))
+    knight_head(k)
+    for s in BOTH:
+        with k.side(s):
+            k.tag = '' if s > 0 else 'r'
+            n = H.LSHOULDER
+            c = k.carrier('shoulder', n, 'x', -5.6, 9.6, soft=11, along=0.7)
+            lames = [(-5.4, -0.7), (-5.0, 0)]
+            for i in range(3):                                               # three lames, each over the next
+                lames += [(-1.4 + 3.6 * i, 0.55), (-1.2 + 3.6 * i, -0.2)]
+            k.hull('pauldron', n, 'black', c, k.pick(lames + [(8.4, 0.2), (9.6, -0.8)], [-5.4, 3.0, 9.4], [-5.2, 3.2, 9.4]), k.pick(18, 7, 5), crease=k.pick(40, 100), out=k.pick(0.1, 0.4, 0.9))
+            if pc:
+                for i in range(3):
+                    hoop(k, f'pauldronedge{i}', n, 'chrome', c, -1.5 + 3.6 * i, 16, w=0.55, h=0.85)
+                k.lathe('pauldronstud', n, 'chrome', (8.8, 1.8, 0), (1, 0, 0), [(0, 2.8), (0.9, 2.6), (1.5, 1.8), (1.8, 0.8)], 12, ends=(False, True), crease=70)
+            spine_arm(k)
+            if not (gun and s < 0):
+                rod_forearm(k, 'black')
+                hand(k, H.LHAND, 'black' if s > 0 else 'chrome')
+            k.tag = ''
+            pipe_thigh(k)
+            knight_shin(k)
+            chrome_foot(k)
+    if gun:
+        gun_arm(k, 'black')
+
+
+def knight_head(k):
+    pc, close = k.level == 0, k.level <= 1
+    n = H.HEAD
+    c = k.carrier('helmet', n, 'y', -12.7, 8.7, sections=(2, 3), soft=9, along=0.6, axis_at=[(-13, 0, 0.0), (-6, 0, -0.6), (3, 0, -1.0), (9, 0, -4.0)])
+    k.hull('helmet', n, 'black', c, k.pick([-12.6, -11.8, -10, -7, -4, -1, 2, 4.4, 6.6, 8.6], [-12.6, -9.6, -5.0, 3.0, 8.6], [-12.6, -9, 1, 8.6]), k.pick(18, 9, 7), out=k.pick(-0.1, 0.2, 0.7), crease=k.pick(44, 90))
+    k.plate('light', n, 'visor', c, '-z', [(-5.0, -2.2), (0, -2.3), (5.0, -2.2), (4.6, 0.1), (0, 0.2), (-4.6, 0.1)], k.pick(12, 6), high=k.pick(0.95, 1.0, 1.9), bevel=0.25, bulge=0.1, rows=k.pick(2, 1), crease=85)
+    if close:
+        k.plate('mask', n, k.pick('chrome', 'steel'), c, '-z', [(-4.6, 0.6), (0, k.pick(0.7, 0.5)), (4.6, 0.6), (5.0, 3.4), (3.4, 8.2), (-3.4, 8.2), (-5.0, 3.4)], k.pick(16, 8), high=k.pick(1.0, 0.9), bevel=0.4, bulge=0.5, rows=k.pick(3, 1), soft=k.pick(0.6, 0), crease=50)
+    if not pc:
+        if close:                                                            # the edge of the helmet over the face
+            k.plate('brow', n, 'steel', c, '-z', [(-3.9, -8.8), (0, -7.2), (3.9, -8.8), (5.4, -3.2), (0, -3.0), (-5.4, -3.2)], 6, high=1.2, bevel=0.3, rows=1)
+            for s in BOTH:
+                with k.side(s):
+                    rib(k, 'visorpeak', n, 'steel', c, '-z', [(0, -7.4), (4.7, -9.9)], 2, w=1.6, h=1.7, section=band)
+        return
+    k.plate('brow', n, 'chrome', c, '-z', [(-3.8, -8.8), (0, -6.9), (3.8, -8.8), (5.4, -4.2), (5.0, -2.7), (-5.0, -2.7), (-5.4, -4.2)], 12, high=0.4, bevel=0.3, bulge=0.3, rows=2, soft=0.4, crease=50)
+    k.plate('lidtop', n, 'dark', c, '-z', [(-5.4, -3.0), (5.4, -3.0), (5.2, -2.2), (-5.2, -2.2)], 6, high=1.4, bevel=0.25, rows=1)
+    k.plate('lidlow', n, 'dark', c, '-z', [(-5.0, 0.1), (5.0, 0.1), (4.8, 0.8), (-4.8, 0.8)], 6, high=1.4, bevel=0.25, rows=1)
+    path, nn = on(c, '-z', [(0, 1.2), (0, 7.8)], 5, 1.1)
+    k.sweep('nose', n, 'chrome', path, ridge(1.6, 1.0), normals=nn, sheet=True, crease=30)
+    for s in BOTH:
+        with k.side(s):
+            for i in range(3):
+                rib(k, f'breath{i}', n, 'dark', c, '-z', [(1.5 + 0.9 * i, 2.6 + 0.5 * i), (1.4 + 0.75 * i, 6.6 - 0.4 * i)], 3, w=0.45, h=1.75)
+            # the shell: what lies behind the opening, and the jaw guard below it, each with a bright lip
+            k.plate('cowl', n, 'black', c, '+x', [(-4.6, -8.4), (-1.0, -9.6), (4.4, -9.0), (6.6, -5.6), (7.2, -0.9), (0.6, -1.0)], 16, high=0.6, bevel=0.35, bulge=0.25, rows=2, soft=0.5, crease=60)
+            k.plate('jaw', n, 'black', c, '+x', [(0.4, -0.3), (6.8, -0.2), (4.8, 4.6), (-1.4, 6.0), (-6.8, 7.8), (-7.8, 6.0), (-7.6, 1.6)], 16, high=0.8, bevel=0.35, bulge=0.4, rows=2, soft=0.5, crease=60)
+            rib(k, 'cowllip', n, 'steel', c, '+x', [(-5.6, -8.4), (-3.0, -5.2), (0.2, -0.9)], 6, w=0.9, h=0.95, section=band)
+            rib(k, 'jawlip', n, 'steel', c, '+x', [(0.2, -0.4), (-4.0, 0.6), (-8.0, 1.4)], 5, w=0.9, h=1.1, section=band)
+            rib(k, 'visorpeak', n, 'black', c, '-z', [(0, -7.2), (2.3, -8.3), (4.6, -9.3)], 4, w=1.7, h=0.9, section=slat)
+            p, nn = c.view('+x', [(-0.4, -0.6)])
+            k.lathe('hinge', n, 'steel', p[0], nn[0], [(0.4, 1.9), (1.5, 1.9), (1.8, 1.6), (1.8, 0.9), (1.5, 0.8)], 12, ends=(False, True))
+    for i in range(3):
+        rib(k, f'nape{i}', n, 'black', c, 'wrap', [(24, 1.4 + 2.1 * i), (90, 1.0 + 2.1 * i), (156, 1.4 + 2.1 * i)], 9, w=2.0, h=0.7 + 0.2 * i, section=slat)
+    a, na = c.view('-z', [(0, -7.4), (0, -8.8), (0, -10.2), (0, -11.6)])
+    b, nb = c.view('+z', [(0, y) for y in (-11.4, -9.0, -6.0, -3.0, 0.2)])
+    k.sweep('crest', n, 'steel', np.concatenate([a, [[0, -12.75, 0.2]], b]), slat(1.3, 0.55), normals=np.concatenate([na, [[0, -1.0, 0]], nb]), sheet=True, crease=44)
+
+
+def knight_shin(k):
+    pc = k.level == 0
+    n = H.LLOWLEG
+    c = shin_carrier(k)
+    k.hull('shin', n, 'black', c, k.pick([0.8, 3, 6, 9, 13, 18, 24, 29.6], [0.8, 8.6, 18.0, 29.6], [0.8, 8.6, 29.6]), k.pick(18, 8, 6), out=k.pick(0.1, 0.4, 1.1), crease=k.pick(60, 100), ends=(pc, k.level == 2))
+    fin = [(-12.0, 0.7, 1.3, -13.2, -12.4), (-8.6, -1.6, 3.6, -12.8, -9.2), (-5.8, -4.0, 6.0, -12.0, -7.0), (-2.0, -4.1, 6.1, -11.0, -2.4), (1.0, -4.2, 6.2, -10.2, 0.4), (4.0, -4.2, 6.2, -8.8, 0.6)]
+    calf = [(-6.0, 0.4, 1.6, 4.6, 3.6), (-4.4, -1.4, 3.4, 5.8, 2.2), (0.6, -4.2, 6.2, 8.4, 1.0), (4.0, -4.8, 6.8, 9.6, 1.6)]
+    wedge(k, 'fin', n, 'black', k.pick(fin, [fin[0], fin[2], fin[4], fin[5]], [fin[0], fin[4]]), 0.22, ends=(True, False))
+    wedge(k, 'calf', n, 'black', k.pick(calf, calf[1:], calf[1:3]), 0.35, ends=(True, False))
+    slab(k, 'blade', n, 'black', [(14.0, -6.2), (13.6, 0.0), (10.2, 14.0), (6.2, 27.6), (4.6, 20.0), (4.6, 3.0), (9.6, -2.0)][0:7] if pc else [(14.0, -6.2), (10.6, 12.0), (6.2, 27.6), (4.6, 2.0)], 2.2, 3.9)
+    knee_joint(k)
+    if not pc:
+        return
+    edge = np.array([(1.0, -11.8, -13.3), (1.0, -6.0, -12.3), (1.0, 0.0, -10.7), (1.0, 6.0, -8.2)])
+    k.sweep('finedge', n, 'chrome', edge, ridge(1.3, 0.55), normals=np.tile((0, -0.1, -1.0), (4, 1)), sheet=True, crease=30)
+    path, nn = on(c, '-z', [(1.0, 5.4), (1.0, 28.0)], 6, 0.1)
+    k.sweep('shinedge', n, 'chrome', path, ridge(1.3, 0.75), normals=nn, sheet=True, crease=30)
+    for v in ('+x', '-x'):
+        pipe(k, 'flute0', n, 'black', c, v, [(-5.6, 5.0), (0.6, 26.0)], 6, r=0.8, lift=0.1)
+        rib(k, 'shinseam', n, 'dark', c, v, [(-0.6, 2.4), (1.6, 13.0), (3.6, 27.0)], 6, w=1.0, h=0.35, section=band)
+        pipe(k, 'flute1', n, 'black', c, v, [(5.6, 6.0), (5.0, 26.0)], 6, r=0.8, lift=0.1)
+        rib(k, 'topedge', n, 'chrome', c, v, [(-8.4, 4.4), (-2.6, 4.0), (3.0, 4.4), (8.6, 5.2)], 6, w=0.8, h=0.6)
+    for i in range(3):
+        rib(k, f'calfrib{i}', n, 'steel', c, 'wrap', [(44, 16.6 + 3.2 * i), (90, 17.0 + 3.2 * i), (136, 16.6 + 3.2 * i)], 7, w=1.6, h=0.55, section=slat)
+    hoop(k, 'shincuff', n, 'steel', c, 28.6, 12, w=2.2, h=0.7, section=band)
+
+
+def knight_gun(k):
+    knight(k, True)
+
+
+RECIPES = {'teal': teal, 'teal_gun': teal_gun, 'knight': knight, 'knight_gun': knight_gun}
 
 
 def looks(Robot):
@@ -360,5 +621,10 @@ def looks(Robot):
         mirrors = {'chrome': (1, 735), 'cyan': (2, 987)}
         PALETTE = {'metal': ((988, 989, 990), False), 'cyan': ((987,), None)}
 
+    class Knight(Shell):
+        mirrors = {'chrome': (1, 735), 'black': (2, 991)}
+        PALETTE = {'metal': ((988, 990, 992), False)}
+
     one = dict(frames=1, paints=1, lights=None)
-    return {'teal_gun': Teal('teal_gun', 10, **one), 'teal': Teal('teal', 25, **one)}
+    return {'teal_gun': Teal('teal_gun', 10, **one), 'teal': Teal('teal', 25, **one),
+            'knight_gun': Knight('knight_gun', 15, **one), 'knight_mace': Knight('knight', 16, weapon=True, **one), 'knight': Knight('knight', 14, **one)}
