@@ -230,29 +230,6 @@ void COnScreen__Set16BitEnv(int r, int g, int b, int a)
 	on16_env(r, g, b, a);
 }
 
-/* ★★ iter 107 — CONSUMER ATTRIBUTION LEVER (`TUROK_NATIVE_BLOCK=0`). The S10 seam has three
- * separate 2-D consumers sharing one mask bit: the C16BitGraphic BLOCKS (`COnScreen__Draw16Bit
- * Graphic` -> `on16_tex`/`on16_stage`, onscrn.c:4016), the solid box FILLS (`onbox_stage`), and
- * the glyphs (`TUROK_NATIVE_FONT`). Measuring which one owns a residual needs a per-consumer arm;
- * with only the whole-seam mask, "--mask s10 reproduces the bad_pct" says the residual is 2-D but
- * not WHICH draw. `TUROK_NATIVE_BLOCK=0` leaves the blocks on the GBI draw (the staged path's own
- * escape hatch, exactly like `TUROK_NATIVE_FONT=0` for glyphs) so a single-consumer A/B is one env
- * var away. Default 1 = staged, i.e. byte-identical behaviour to before this lever existed. */
-static int on16_block_on(void)
-{
-#if defined(PLATFORM_3DS)
-	return 1;
-#else
-	extern char *getenv(const char *);
-	static int	s_v = -1;
-	if (s_v < 0) {
-		const char *e = getenv("TUROK_NATIVE_BLOCK");
-		s_v = (e && e[0] == '0') ? 0 : 1;
-	}
-	return s_v;
-#endif
-}
-
 /* ★★ iter 95 — the font path's PRIM is DL state too, and unlike ENV it is NOT a tint of the
  * same value. `G_CC_MULTIBIT_ALPHA` (geometry.h:102-104) is `(a-b)*c+d` on BOTH rows:
  *   RGB = (ENV - PRIM) * TEXEL1 + PRIM   -> a ramp-indexed gradient from PRIM (bottom) to ENV (top)
@@ -268,41 +245,9 @@ static void on16_prim(int r, int g, int b)
 	s_on16_prim[2] = b & 0xff;
 }
 
-/* Forward declarations for the native stagers: the font/text consumers sit ABOVE the S10 block
- * that defines them. */
-/* ★★ iter 95 — `TUROK_NATIVE_FONT=1` opts the glyph/bar consumers INTO the staged path. It is
- * DEFAULT OFF because it is MEASURED WORSE than the GBI draw it would replace: same binary, same
- * frame, `--mask all --only pause` gives mae 0.93 / bad_pct 0.2428 / max_delta 111 with the glyphs
- * staged, versus 0.73 / 0.0000 / 18 with them left on GBI. P1 acceptance was closed at
- * bad_pct 0.0000 on every scene (findings/s1s2-map-residual-is-the-mip-path.md), so enabling this
- * by default would hand back a residual the project had already eliminated. The code stays because
- * the seam is now WRITTEN and the residual is a named, reproducible precombine question rather than
- * "S10 is unstarted"; see findings/s10-the-staged-glyph-is-measurably-worse-than-the-gbi-draw.md.
- * NOTE this lever is the inverse of the old `TUROK_NATIVE_2DOFF` A/B, which existed only to measure
- * this exact comparison — it is kept as the same instrument, just defaulted to the safe side. */
-static int on16_font_on(void)
-{
-#if defined(PLATFORM_3DS)
-	return 2;
-#else
-	extern char *getenv(const char *);
-	static int s_v = -1;
-	if (s_v < 0) {
-		const char *e = getenv("TUROK_NATIVE_FONT");
-		/* ★ 2 = the EXACT two-unit glyph — the DEFAULT since the wrap fix (iter 104), because it
-		 * measures pixel-identical to the GBI draw it replaces (see the clamp note in
-		 * on16_stage_uv). 1 = the single-texture precombine (the A/A control; it also passes now, at
-		 * mae 0.75/0.0000 %), 0 = the GBI draw (the escape hatch that keeps this A/B-able). */
-		s_v = (e && e[0] == '0') ? 0 : (e && e[0] == '1') ? 1 : 2;
-	}
-	return s_v;
-#endif
-}
-
-static int on16_native_on(void);
+/* The 2-D quad stagers are defined further down, beside the 16-bit block code. */
 static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 							int r, int g, int b, int a);
-static TGfxTex onfont_tex(void *tile0, void *tile1, int gw, int gh, const int *prim, const int *env);
 static int on16_stage(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
 static int on16_stage_uv(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h, float u1);
 static int on16_stage_texrect(Gfx **ppDLP, TGfxTex tex, float x, float y, float w, float h);
@@ -1679,23 +1624,10 @@ void COnScreen__InitBoxDraw(Gfx **ppDLP)
 
 // Draw box
 //
-/* ONE solid on-screen rect: staged on the native path (S10) or the GBI fill otherwise. Both
- * C0nScreen__DrawBox and C0nScreen__DrawBoxOutLine go through here so no fill can be left behind
- * on the GBI path when Fast3D is removed in Phase 5. */
-static void onbox_fill(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
-					   UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
-{
-	if (on16_native_on())
-		onbox_stage(ppDLP, X1, Y1, X2, Y2, Red, Green, Blue, Alpha);
-}
-#define	ONBOX_FILL(dl,x1,y1,x2,y2,r,g,b,a)	onbox_fill(dl,x1,y1,x2,y2,r,g,b,a)
-
 void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 								UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
 {
-	// Setup color
-
-	ONBOX_FILL(ppDLP, X1,Y1,X2,Y2, Red, Green, Blue, Alpha) ;
+	onbox_stage(ppDLP, X1, Y1, X2, Y2, Red, Green, Blue, Alpha) ;
 }
 
 
@@ -1753,7 +1685,8 @@ void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 
 
 void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity)
 {
-	s16	width = ACTUALBAR_WIDTH * pos ;
+	s16		width = ACTUALBAR_WIDTH * pos ;
+	TGfxTex	t0, t1;
 
 	// make sure something is drawn...
 	if ((width == 0) && (pos !=0.0))
@@ -1783,27 +1716,14 @@ void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opaci
 	 * documented at onscrn.c:3571). */
 	on16_prim(139, 78, 59);
 	on16_env(193, 172, 106, (int) opacity);
-	if (on16_native_on() && on16_font_on())
+	if (onfont_tex2(RDP_ADDRESS(GradientOverlay), RDP_ADDRESS(BarGradient),
+	                BAR_WIDTH, BAR_HEIGHT, &t0, &t1))
 	{
-		TGfxTex	t0, t1;
-
-		if (onfont_tex2(RDP_ADDRESS(GradientOverlay), RDP_ADDRESS(BarGradient),
-		                BAR_WIDTH, BAR_HEIGHT, &t0, &t1))
-		{
-			s_on16_tex1 = t1;
-			if (on16_stage_uv(ppDLP, t0, (float) X, (float) Y,
-			                  (float) width, (float) BAR_HEIGHT,
-			                  (float) width / (float) BAR_WIDTH))
-				return;
-			s_on16_tex1 = TGFX_NULL;
-		}
+		s_on16_tex1 = t1;
+		on16_stage_uv(ppDLP, t0, (float) X, (float) Y,
+		              (float) width, (float) BAR_HEIGHT,
+		              (float) width / (float) BAR_WIDTH);
 	}
-
-/* ★ P5 (TUROK_GBI_DL=0): with the bar staged above, this whole body is a dead GBI consumer and
- * compiles out. It was the LAST one — unstaging it is what lets `CGeometry__SetCombineMode`'s emit
- * be gated too (iter 303 measured that deleting that emit while this texrect survived dropped the
- * boss bar: AE 3888 on `walk6000`). */
-
 }
 
 
@@ -1975,48 +1895,18 @@ void COnScreen__PrepareNintendoFont(Gfx **ppDLP)
 // Draw 4bit texture combined with 4bit opacity for font
 // --------------------------------------------------------------------------
 
-/* ★ P5 (TUROK_GBI_DL=0): this static display list is the GBI glyph's ramp/tile ramp — its only
- * reference is the gated fall-back body in `COnScreen__DrawFontTexture`, so it leaves with it. */
 void COnScreen__DrawFontTexture(Gfx **ppDLP,
 										void *pTexture,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
-	/* ★ S10 (iter 95): one precombined RGBA32 quad replaces the two-tile (glyph x FontRamp) GBI
-	 * texrect below. No texture-image/load/texrect is emitted on this path, so nothing downstream
-	 * can inherit tile 0 — every other 2-D consumer sets its own texture image before drawing. If
-	 * anything refuses (cache full, seam off), fall through to the untouched GBI path. */
-	if (on16_native_on() && on16_font_on())
+	TGfxTex	glyph, ramp;
+
+	if (onfont_tex2(pTexture, FontRamp, 16, 16, &glyph, &ramp))
 	{
-		TGfxTex tnat;
-		/* `TUROK_NATIVE_FONT=2` = the EXACT two-unit glyph: TWO tiles, so the combiner performs the
-		 * reference's own two bilinear samples (findings/s10-glyph-residual-is-the-precombine-not-
-		 * the-placement.md). `=1` keeps the single-texture precombine as the A/A control. */
-		if (on16_font_on() == 2)
-		{
-			TGfxTex tnat1;
-			if (onfont_tex2(pTexture, FontRamp, 16, 16, &tnat, &tnat1))
-			{
-				s_on16_tex1 = tnat1;
-				if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 16.0f * YScale))
-					return;
-				s_on16_tex1 = TGFX_NULL;
-			}
-		}
-		else
-		{
-			tnat = onfont_tex(pTexture, FontRamp, 16, 16, s_on16_prim, s_on16_env);
-			if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 16.0f * YScale))
-				return;
-		}
+		s_on16_tex1 = ramp;
+		on16_stage_texrect(ppDLP, glyph, XPos, YPos, 16.0f * XScale, 16.0f * YScale);
 	}
-/* ★ P5 (TUROK_GBI_DL=0): the fall-back below is a PURE GBI glyph texrect (texture image + the
- * static ramp/tile display list + one `gSPTextureRectangle`). Its native twin is the staged
- * two-unit glyph above, which rebuilds the SAME information from `pTexture` + `FontRamp` +
- * the latched PRIM/ENV (`s_on16_prim`/`s_on16_env`), so with the display-list build off nothing
- * reads these words and the whole body compiles out. Last-resort bail: if the stager refuses
- * (texture cache full) the glyph is simply not drawn, exactly like `Draw16BitTexture`. */
-	(void)ppDLP; (void)pTexture; (void)XPos; (void)YPos; (void)XScale; (void)YScale;
 }
 
 void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
@@ -2024,30 +1914,13 @@ void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
-	/* ★ S10 (iter 95): the small font is a 16x8 I4 glyph against the SAME 16x16 FontRamp, so the
-	 * precombine is the same helper at (16,8) — tile 1 samples the same s/t for a 16x8 rect. */
-	if (on16_native_on() && on16_font_on())
+	TGfxTex	glyph, ramp;
+
+	if (onfont_tex2(pTexture, FontRamp, 16, 8, &glyph, &ramp))
 	{
-		TGfxTex tnat;
-		if (on16_font_on() == 2)
-		{
-			TGfxTex tnat1;
-			if (onfont_tex2(pTexture, FontRamp, 16, 8, &tnat, &tnat1))
-			{
-				s_on16_tex1 = tnat1;
-				if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 8.0f * YScale))
-					return;
-				s_on16_tex1 = TGFX_NULL;
-			}
-		}
-		else
-		{
-			tnat = onfont_tex(pTexture, FontRamp, 16, 8, s_on16_prim, s_on16_env);
-			if (on16_stage_texrect(ppDLP, tnat, XPos, YPos, 16.0f * XScale, 8.0f * YScale))
-				return;
-		}
+		s_on16_tex1 = ramp;
+		on16_stage_texrect(ppDLP, glyph, XPos, YPos, 16.0f * XScale, 8.0f * YScale);
 	}
-	(void)ppDLP; (void)pTexture; (void)XPos; (void)YPos; (void)XScale; (void)YScale;
 }
 
 
@@ -2288,14 +2161,6 @@ static TGfxTex	s_on16_tex[ONSCRN_NATIVE_TEXES];
 static uint64_t	s_on16_hash[ONSCRN_NATIVE_TEXES];
 static int			s_on16_ntex;
 static uint8_t	s_on16_pix[ONSCRN_NATIVE_MAXPIX * 4];
-static int			s_on16_state;			/* 0 = untested, 1 = native, -1 = GBI */
-
-static int on16_native_on(void)
-{
-	if (s_on16_state == 0)
-		s_on16_state = 1;
-	return s_on16_state > 0;
-}
 
 /* Content hash over BOTH source blocks + the block dims + the live ENV.a: the HUD re-draws the
  * same overlays every frame, so this makes the precombine a one-time cost per distinct block. */
@@ -2475,10 +2340,6 @@ static TGfxTex on16_tex(void *image, void *opacity, int w, int h, const int *env
 #define	ONSCRN_NATIVE_FONT_TEXES	2048
 #define	ONSCRN_NATIVE_FONT_MAXPIX	(112*16)
 
-static TGfxTex	s_onfont_tex[ONSCRN_NATIVE_FONT_TEXES];
-static uint64_t	s_onfont_hash[ONSCRN_NATIVE_FONT_TEXES];
-static int			s_onfont_ntex;
-static uint8_t	s_onfont_pix[ONSCRN_NATIVE_FONT_MAXPIX * 4];
 /* ★ TWO-UNIT GLYPH CACHE (iter 103): the same glyph/ramp pair uploaded as TWO tiles, so the
  * combiner evaluates the reference's own two bilinear samples instead of one product. Keyed on the
  * BLOCK BYTES ONLY (unlike the precombine, whose key must carry the tint) because the tint rides the
@@ -2501,67 +2362,6 @@ static uint32_t onfont_nib(const uint8_t *blk, int i)
  * nibble `k` — the same indexing the RDP's two-tile texrect uses, since both tiles are sampled at
  * the same s/t. (For the 16x8 small font, tile1 is the 16x16 FontRamp and the rect only covers rows
  * 0..7, which is still nibble `k` for `gw = 16`.) */
-static TGfxTex onfont_tex(void *tile0, void *tile1, int gw, int gh, const int *prim, const int *env)
-{
-	uint64_t	x = 1469598103934665603ULL;
-	const uint8_t *g = (const uint8_t *) tile0;
-	const uint8_t *r = (const uint8_t *) tile1;
-	TGfxTex		t;
-	int			i, n, k;
-
-	if (g == 0 || r == 0 || gw <= 0 || gh <= 0 || (gw * gh) > ONSCRN_NATIVE_FONT_MAXPIX)
-		return TGFX_NULL;
-
-	/* Content hash over both blocks + dims + the live PRIM/ENV pair. The font redraws the same
-	 * glyphs every frame at the same colour, so this is a one-time cost per distinct (glyph, tint)
-	 * pair; the shadow pass is a DIFFERENT tint (the /4 pair) and so gets its own entry, which is
-	 * correct. */
-	n = (gw * gh) / 2;
-	for (i = 0; i < n; i++) x = (x ^ g[i]) * 1099511628211ULL;
-	for (i = 0; i < n; i++) x = (x ^ r[i]) * 1099511628211ULL;
-	x = (x ^ (uint64_t) gw) * 1099511628211ULL;
-	x = (x ^ (uint64_t) gh) * 1099511628211ULL;
-	for (i = 0; i < 3; i++) x = (x ^ (uint64_t) prim[i]) * 1099511628211ULL;
-	for (i = 0; i < 4; i++) x = (x ^ (uint64_t) env[i])  * 1099511628211ULL;
-	if (x == 0) x = 1ULL;
-
-	for (i = 0; i < s_onfont_ntex; i++)
-		if (s_onfont_hash[i] == x)
-			return s_onfont_tex[i];
-
-	/* ★ Full cache -> TGFX_NULL -> the caller keeps the GBI draw. Never create a texture the cache
-	 * will not own: an unbounded create would leak one GL texture per glyph per frame. */
-	if (s_onfont_ntex >= ONSCRN_NATIVE_FONT_TEXES)
-		return TGFX_NULL;
-
-	{
-		const uint32_t pr = (uint32_t) prim[0], pg = (uint32_t) prim[1], pb = (uint32_t) prim[2];
-		const uint32_t er = (uint32_t) env[0],  eg = (uint32_t) env[1],  eb = (uint32_t) env[2];
-		const uint32_t ea = (uint32_t) env[3];
-		for (k = 0; k < gw * gh; k++)
-		{
-			uint32_t ramp = onfont_nib(r, k) * 17u;                          /* 0..255 */
-			uint32_t cov  = onfont_nib(g, k) * 17u;                          /* 0..255 */
-			uint8_t *d = &s_onfont_pix[k * 4];
-			/* `(a-b)*c+d` with a=ENV, b=PRIM, c=ramp, d=PRIM, evaluated per channel: the 2-D path
-			 * runs G_CYC_2CYCLE through Fast3D's float combiner, so an 8-bit lerp here is inside
-			 * the texel's own precision. */
-			d[0] = (uint8_t) ((pr * (255u - ramp) + er * ramp) / 255u);
-			d[1] = (uint8_t) ((pg * (255u - ramp) + eg * ramp) / 255u);
-			d[2] = (uint8_t) ((pb * (255u - ramp) + eb * ramp) / 255u);
-			d[3] = (uint8_t) ((cov * ea) / 255u);
-		}
-	}
-
-	t = tgfx_tex_create(gw, gh, TGFX_TF_RGBA32, s_onfont_pix, x);
-	if (t == TGFX_NULL)
-		return TGFX_NULL;
-	s_onfont_tex[s_onfont_ntex]  = t;
-	s_onfont_hash[s_onfont_ntex] = x;
-	s_onfont_ntex++;
-	return t;
-}
-
 /* ============================ S10 — the EXACT two-tile glyph ============================
  * The precombine above cannot be pixel-exact, and that is a property of the maths, not of the
  * implementation: the RDP samples TILE0 and TILE1 SEPARATELY with bilinear and the combiner
@@ -3005,56 +2805,6 @@ void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
 }
 
 // --------------------------------------------------------------------------
-// Draw 16bit texture 4bit opacity
-// --------------------------------------------------------------------------
-void COnScreen__Draw16BitTexture(Gfx **ppDLP,
-										void *pTexture,
-										void *pOpacity,
-										int XPos, int YPos,
-										int TextureWidth, int TextureHeight)
-{
-/* ★ P5 (TUROK_GBI_DL): this function is a PURE GBI texrect emitter — its only callers are the
- * `else` of the native 2-D staging branch in COnScreen__Draw16BitGraphic (:4083), so with the S10
- * seam on it is never called. Gating the body removes the GBI instructions from the TU; the
- * default build keeps them (gate=1) so the GBI arm is intact for the A/B. */
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight;
-}
-
-void COnScreen__Draw16BitScaledTexture(Gfx **ppDLP,
-												void *pTexture,
-												void *pOpacity,
-												float XPos, float YPos,
-												int TextureWidth, int TextureHeight,
-												float XScale, float YScale)
-{
-	int	xstep ;
-	int	ystep ;
-
-	int xPosInt, xRightPosInt;
-	int yPosInt, yBottomPosInt;
-
-	xstep = (1<<10) ;
-	if (XScale != 0.0)
-		xstep /= XScale;
-	ystep = (1<<10) ;
-	if (YScale != 0.0)
-		ystep /= YScale;
-
-	xPosInt = (int) (XPos * (1 << 2));
-	xRightPosInt = (int) ((XPos + TextureWidth*XScale) * (1 << 2));
-	yPosInt = (int) (YPos * (1 << 2));
-	yBottomPosInt = (int) ((YPos + TextureHeight*YScale) * (1 << 2));
-
-/* ★ P5 (TUROK_GBI_DL): same class as COnScreen__Draw16BitTexture — pure GBI emit, only caller is
- * the native `else` at :4128. Gate only the emit half; the rect arithmetic above is cheap and
- * left in place so the `#else` below can reference every parameter. */
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight; (void)XScale; (void)YScale;
-}
-
-
-// --------------------------------------------------------------------------
 // Draw 16bit graphic blocks
 // --------------------------------------------------------------------------
 void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, INT16 Y)
@@ -3078,22 +2828,9 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-			if (on16_native_on() && on16_block_on())
-			{
-				/* the native twin of the COnScreen__Draw16BitTexture texrect: same block, same
-				 * pixel rect, staged instead of emitted (see the S10 note above). */
-				/* ★ `curx` is UINT32 while X is INT16 (`curx = X;` above), so a block positioned
-				 * at a NEGATIVE x — the pause box slides in from off-screen — stages as 2^32
-				 * and lands at ndc 2.6e7 instead of -0.1 (observed: one capture, x=4294967296).
-				 * The GBI arm passes the same accumulator as an `int`, so cast back through
-				 * INT32 to reproduce it. */
-				on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
-							(float) (INT32) curx, (float) Y, (float) width, (float) height);
-			}
-			else
-			COnScreen__Draw16BitTexture(ppDLP, image, opacity,
-												curx, Y,
-												width, height) ;
+			/* curx is unsigned: a block left of the screen (the pause box slides in) needs its sign back */
+			on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
+						(float) (INT32) curx, (float) Y, (float) width, (float) height);
 
 			curx += width ;
 			Part += (width*height*2) + (width*height/2) ;
@@ -3125,19 +2862,8 @@ void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, floa
 			height = ONSCRN_SW32(((C16BitPart *)Part)->m_BlockHeight) ;
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-			if (on16_native_on())
-			{
-				/* Same staged quad, scaled: the reference varies only the texrect's step
-				 * (COnScreen__Draw16BitScaledTexture), so the rect is (w,h)*scale at the same
-				 * origin while the texture still spans 0..1. */
-				on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
+			on16_stage_block(ppDLP, image, opacity, (int) width, (int) height,
 						curx, Y, (float) width * XScale, (float) height * YScale);
-			}
-			else
-			COnScreen__Draw16BitScaledTexture(ppDLP, image, opacity,
-														curx, Y,
-														width, height,
-														XScale, YScale) ;
 
 			curx += width * XScale ;
 			Part += (width*height*2) + (width*height/2) ;
