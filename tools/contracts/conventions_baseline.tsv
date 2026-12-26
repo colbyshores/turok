@@ -30,5 +30,4 @@ C4	port/src/os_shim.c	1
 C4	port/src/turok_voice.c	1
 C4	src/PR/tengine/audio.c	2
 C6	port/src/os_shim.c	3
-C6	src/PR/tengine/sched.c	8
 C6	src/PR/tengine/tengine.c	2
