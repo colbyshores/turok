@@ -9,13 +9,8 @@
  * CGridGraphic structs below. On a little-endian host every multi-byte header field
  * (block counts, dimensions) must be byte-swapped at READ time (the blobs are const,
  * so never swap in place). SW16/SW32 are read-time value swaps; identity off-port. */
-#ifdef PLATFORM_PORT
 #define	ONSCRN_SW16(x)	((UINT16)__builtin_bswap16((UINT16)(x)))
 #define	ONSCRN_SW32(x)	((UINT32)__builtin_bswap32((UINT32)(x)))
-#else
-#define	ONSCRN_SW16(x)	(x)
-#define	ONSCRN_SW32(x)	(x)
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 // Onscreen defines
@@ -261,12 +256,10 @@ void		COnScreen__Construct(COnScreen *pThis);
 void		COnScreen__Reset(COnScreen *pThis);
 void		COnScreen__Update(COnScreen *pThis) ;
 void		COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP);
-#ifdef PLATFORM_PORT
 BOOL		COnScreen__HudBelow(void);		/* health, lives and ammo go to the bottom screen */
 BOOL		COnScreen__BelowChanged(COnScreen *pThis);	/* once a frame: their picture there is out of date */
 void		COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP);
 void		COnScreen__StageCrosshair(void);	/* the crosshair, where there is something to aim */
-#endif
 void		COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP) ;
 void		COnScreen__SetHealth(COnScreen *pThis, int nHealth);
 void		COnScreen__SetLives(COnScreen *pThis, int nLives);
@@ -372,11 +365,9 @@ t_GameText *COnScreen__AddGameTextForTime(char *String, FLOAT Secs) ;
 t_GameText *COnScreen__AddGameTextWithId(char *String, int id) ;
 BOOL COnScreen__SearchForId(int id) ;
 void COnScreen__UpdateGameText(Gfx **ppDLP) ;
-#ifdef PLATFORM_PORT
 void COnScreen__DrawPerfReadout(Gfx **ppDLP, int WarpID, BOOL Paused) ;
 #ifdef THREEDS_UPDATER
 void COnScreen__DrawUpdateLine(Gfx **ppDLP) ;
-#endif
 #endif
 
 

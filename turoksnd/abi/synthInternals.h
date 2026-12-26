@@ -24,9 +24,7 @@
 #define __audioInternals__
 
 #include <libaudio.h>
-#ifdef PLATFORM_PORT
 #include "turok_voice.h"        /* defines TUROK_VOICES: the voice interface (port/include) */
-#endif
 
 /*
  * filter message ids

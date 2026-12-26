@@ -25,7 +25,6 @@
 #ifndef _TUROK_ALIGN_H
 #define _TUROK_ALIGN_H
 
-#ifdef PLATFORM_PORT   /* ===== PC + 3DS: ARM-safe GCC-builtin accessors ===== */
 
 /* Bulk copy out of a possibly-misaligned buffer. The runtime-size path is `noinline`: without it
  * GCC fuses the copy into `ldm/stm`, which faults on a non-4-aligned source. */
@@ -77,18 +76,5 @@ static __inline__ float turok_rd_f32(const void *p)
   float f; __builtin_memcpy(&f, &u, 4);          /* aligned local -> local bit-cast */
   return f; }
 
-#else  /* ===== N64 / any non-port build: portable native reads (no GCC builtins) ===== */
-
-/* N64 data is aligned + big-endian native, so a direct typed read IS the original behaviour;
- * plain macros so any C compiler (incl. IDO/MIPSpro cc) accepts them. turok_rd_f32(&x) == x. */
-#include <string.h>
-#define turok_memcpy_unaligned(d, s, n)  memcpy((void *)(d), (const void *)(s), (unsigned long)(n))
-#define turok_rd_u16(p)  (*(const unsigned short *)(const void *)(p))
-#define turok_rd_s16(p)  (*(const short          *)(const void *)(p))
-#define turok_rd_u32(p)  (*(const unsigned int   *)(const void *)(p))
-#define turok_rd_s32(p)  (*(const int            *)(const void *)(p))
-#define turok_rd_f32(p)  (*(const float          *)(const void *)(p))
-
-#endif /* PLATFORM_PORT */
 
 #endif /* _TUROK_ALIGN_H */

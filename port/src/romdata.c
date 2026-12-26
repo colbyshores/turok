@@ -29,7 +29,7 @@ static const char *DEFAULT_CARTDATA[] = {
     NULL,
 };
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 #include <unistd.h>                   /* readlink */
 /* No <string.h>: its <strings.h> pulls bcopy/bzero/bcmp, which clash with os_libc.h (see the memcpy
  * define above). String ops use the compiler builtins; snprintf comes from <stdio.h>. */
@@ -156,7 +156,7 @@ int romdataInit(void)
     }
 
     if (path) f = fopen(path, "rb");
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     /* dev-asset fallback: cartdata.dat next to the executable (a normal install with no ROM). */
     if (!f) { char rel[4096];
         if (rom_exe_relative("cartdata.dat", rel, sizeof rel) && (f = fopen(rel, "rb"))) path = rel; }

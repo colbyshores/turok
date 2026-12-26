@@ -24,12 +24,6 @@
 
 void alSndpSetSound(ALSndPlayer *sndp, ALSndId id)
 {
-#ifdef _DEBUG
-    if ((id >= sndp->maxSounds) || (id < 0)){
-        __osError(ERR_ALSNDPSETSOUND, 2, id, sndp->maxSounds-1);
-	return;
-    }
-#endif
 
     sndp->target = id;
 }

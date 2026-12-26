@@ -41,9 +41,9 @@ def build_run(src, tag):
         return subprocess.run([d + "/t"], capture_output=True, text=True).stdout
 
 # ---- 1 + 2: the sun.c port block ----
-blk0 = sun.index("#ifdef PLATFORM_PORT\n/* Sun occlusion from the rendered depth.")
-blk1 = sun.index("#endif /* PLATFORM_PORT */", blk0)
-block = sun[blk0 + len("#ifdef PLATFORM_PORT\n"):blk1]
+blk0 = sun.index("/* Sun occlusion from the rendered depth.")
+blk1 = sun.index("// must call every frame for CSunFrame__RDPComplete()", blk0)
+block = sun[blk0:blk1]
 SUN = r'''
 #include <stdio.h>
 #include <stdint.h>

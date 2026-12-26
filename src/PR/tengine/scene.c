@@ -1,15 +1,13 @@
 // scene.c
 
 #include "cppu64.h"
-#ifdef PLATFORM_PORT
 extern void *malloc(size_t); extern void *realloc(void *, size_t);
-#endif
 /* Host-only diagnostics: the env-driven oracles, censuses and stats (TUROK_INSTSCAN_CENSUS,
  * TUROK_COLLSCAN_*). The 3DS has no environment, so none of it can run there, and compiling it
  * in cost ~12 KB of text, ~20 KB of BSS, 28 double-precision instructions and a load-and-branch per instance in
  * CScene__DrawInstances, a loop the PMU pass found instruction-fetch bound (docs/audit/AUDIT_O3DS_SONNET_2026-12-15.md,
  * F2). SCENE_DIAG(stmt) is the one-line form at a use site and compiles to nothing off the host. */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 #define SCENE_HOST_DIAG 1
 #define SCENE_DIAG(stmt) do { stmt; } while (0)
 #else
@@ -44,19 +42,13 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
  * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
 #define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
 #define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
 
 /* Todo 9: scene state emits. ClipRatio words have no interpreter handler at all
  * (no G_MW_CLIP case) and no native reader; PipeSync/TextureFilter/TexturePersp
  * likewise. Geometry feeds the native funnel mirrors at DL=0, so migrated sites
  * can inherit G_FOG/G_ZBUFFER. */
-#ifdef PLATFORM_PORT
 #define TUROK_PIPE_SYNC(p)     ((void)0)
 #define TUROK_CYCLE(p, c)      ((void)0)
 #define TUROK_CLIP(p, r)       ((void)0)
@@ -64,15 +56,6 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #define TUROK_TEXPERSP(p, v)   ((void)0)
 #define TUROK_GEOM_SET(p, m)   turok_native_walk_geometry_mode(0u, (uint32_t)(m))
 #define TUROK_GEOM_CLR(p, m)   turok_native_walk_geometry_mode((uint32_t)(m), 0u)
-#else
-#define TUROK_PIPE_SYNC(p)     gDPPipeSync((p)++)
-#define TUROK_CYCLE(p, c)      gDPSetCycleType((p)++, (c))
-#define TUROK_CLIP(p, r)       gSPClipRatio((p)++, r)
-#define TUROK_TEXFILTER(p, v)  gDPSetTextureFilter((p)++, (v))
-#define TUROK_TEXPERSP(p, v)   gDPSetTexturePersp((p)++, (v))
-#define TUROK_GEOM_SET(p, m)   gSPSetGeometryMode((p)++, (m))
-#define TUROK_GEOM_CLR(p, m)   gSPClearGeometryMode((p)++, (m))
-#endif
 
 
 // globals
@@ -93,12 +76,10 @@ void		CScene__DrawParticles(CScene *pThis, Gfx **ppDLP);
 void 		CScene__DrawSky(CScene *pThis, Gfx **ppDLP);
 void 		CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
 void 		CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP);
-#ifdef PLATFORM_PORT
 static void	CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const float *pRect);
 /* This frame's sky as the water's mirrored camera sees it (CScene__DrawSky fills it, CScene__DrawMirrored draws it). */
 #include "turok_gfx.h"
 static struct { TGfxVtxDyn v[2*2*4*3]; int n; TGfxMaterial mat; TGfxDrawState ds; } s_SkyMirror;
-#endif
 void		CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP);
 void		CScene__PreDrawSelf(CScene *pThis, CUnindexedSet *pusInstances, Gfx **ppDLP);
 void		CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances);
@@ -125,7 +106,6 @@ static int CScene__TryAddTransparentInstance(CScene *pThis, CInstanceHdr *pInst)
 		s_nTransparentHigh = pThis->m_nTransparentInstances;
 	return 1;
 }
-#ifdef PLATFORM_PORT
 /* B5: attempted vs accepted adds for the three gameplay lists (collision 1024, static events 64, active anim 128 on 3DS). A full list drops
  * the add silently (multi-target damage, trigger and pickup consumers then never see the entry), so each list counts every attempt, every
  * accepted add, the high-water mark and the FIRST present at which an add was refused. Reported as one [listcap] line per ~600 presents
@@ -136,10 +116,6 @@ ListCapStat g_lcsColl, g_lcsEvents, g_lcsAnim;
                                  else if (!(st).firstDrop) (st).firstDrop = (unsigned) frame_number + 1u; } while (0)   /* per-PRESENT counter (+1 so 0 = never) */
 #define	CScene__AddStaticEventsInstance(pThis, pInst) do { LCS_ADD(g_lcsEvents, (pThis)->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES); if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst); } while (0)
 #define	CScene__AddActiveAnimInstance(pThis, pInst) do { LCS_ADD(g_lcsAnim, (pThis)->m_nActiveAnimInstances, MAX_ACTIVE_ANIM_INSTANCES); if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst); } while (0)
-#else
-#define	CScene__AddStaticEventsInstance(pThis, pInst) if ((pThis)->m_nStaticEventsInstances != STATICEVENTS_MAX_INSTANCES) (pThis)->m_pStaticEventsInstances[(pThis)->m_nStaticEventsInstances++] = (pInst)
-#define	CScene__AddActiveAnimInstance(pThis, pInst) if ((pThis)->m_nActiveAnimInstances != MAX_ACTIVE_ANIM_INSTANCES) (pThis)->m_pActiveAnimInstances[(pThis)->m_nActiveAnimInstances++] = (pInst)
-#endif
 void		CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 											CGameGridBounds **ppGrids[], int *pIndices[], int *pnGrids);
 void		CScene__RequestWarpPoints(CScene *pThis);
@@ -178,16 +154,12 @@ void		CScene__SetInstanceFlagByIndex(CScene *pThis, int nInstance, BOOL Set) ;
 // CScene
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef PLATFORM_PORT
 static void collscan_reset(void);   /* #13: drop the collision-candidate table whenever a scene is (re)built */
 static void gridview_reset(void);   /* #21: drop the parsed grid-directory view whenever a scene is (re)built */
-#endif
 void CScene__Construct(CScene *pThis, int nWarpID)
 {
-#ifdef PLATFORM_PORT
 	collscan_reset();
 	gridview_reset();
-#endif
 	TUROK_TRACE("A: CScene__Construct enter");
 
 	pThis->m_nWarpID = nWarpID;
@@ -253,11 +225,7 @@ void CScene__Destruct(CScene *pThis)
 }
 
 
-#ifdef PLATFORM_PORT
 #define CScene__AddCollisionInstance(pThis, pInst) do { LCS_ADD(g_lcsColl, pThis->m_nInstances, COLLISION_MAX_INSTANCES); if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst; } while (0)
-#else
-#define CScene__AddCollisionInstance(pThis, pInst) if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst;
-#endif
 
 void CScene__CartridgeIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
@@ -508,7 +476,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 		if (pThis->m_WarpFound)
 		{
 			choice = first + RANDOM((last + 1) - first);
-#ifdef PLATFORM_PORT
 			/* ★ BLUE-PORTAL KEY GATE: a hub/bonus warp can list the key-gated Campaigner-boss approach as one
 			 * of its destinations (e.g. id 9600 -> lvl 26 bonus OR lvl 27, where lvl 27 RE-LISTS the dedicated
 			 * 9004 boss approach). The original gates the boss on all keys (aidoor.c PortalAI: LevelN_Access >=
@@ -532,13 +499,11 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 			    }
 			    if (_best >= 0) choice = _best;
 			  } }
-#endif
 
 			// must copy data because pceWarpPoints may not be around later
 			/* PORT/ARM: warpPoints is a byte-parsed cart buffer; a direct struct copy fuses to
 			 * ldm/vldr (faults on a non-4-aligned warp point). Copy out byte-wise. */
 			turok_memcpy_unaligned(&pThis->m_WarpPoint, &warpPoints[choice], sizeof(pThis->m_WarpPoint));
-#ifdef PLATFORM_PORT
 			/* warpPoints[] is big-endian cart data. Swap the fields consumed in NATIVE order here: m_vPos
 			 * (the instance decode's ORDERBYTES on the CVector3 aggregate is a NO-OP, so it must be native
 			 * already) and m_nLevel (used directly to select the level). Leave m_nRegion & m_RotY big-endian
@@ -549,7 +514,6 @@ void CScene__WarpPointsReceived(CScene *pThis, CCacheEntry **ppceTarget)
 			pThis->m_WarpPoint.m_vPos.y = ORDERBYTES(pThis->m_WarpPoint.m_vPos.y);
 			pThis->m_WarpPoint.m_vPos.z = ORDERBYTES(pThis->m_WarpPoint.m_vPos.z);
 			pThis->m_WarpPoint.m_nLevel = ORDERBYTES(pThis->m_WarpPoint.m_nLevel);
-#endif
 			pThis->m_nLevel = pThis->m_WarpPoint.m_nLevel;
 		}
 		else
@@ -931,7 +895,6 @@ void CScene__ObjectTypesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__ObjectAttributesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-#ifdef PLATFORM_PORT
 	/* PORT (deferred M5 "#6 Variations"): the CEnemyAttributes (Variations) block is consumed RAW
 	 * (scene.c casts GetBasePtr -> CEnemyAttributes*), so its big-endian multi-byte fields must be
 	 * byte-swapped ONCE here, on the decompressed block. Layout (aistruc.h) = 13 floats + 3 DWORDs
@@ -961,7 +924,6 @@ void CScene__ObjectAttributesReceived(CScene *pThis, CCacheEntry **ppceTarget)
 			ea[i].m_Regenerate  = (short) __builtin_bswap16((unsigned short) ea[i].m_Regenerate);
 		}
 	}
-#endif
 
    // request objects header (need to know number of items to know index size)
    CCartCache__RequestBlock(&pThis->m_Cache,
@@ -1030,12 +992,10 @@ void CScene__TextureSetsHeaderReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 void CScene__TextureSetsIndexReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
-#ifdef PLATFORM_PORT
 	{	/* HD pack: which ROM address is which texture set (port/src/common/08_hdtex.inc) */
 		extern void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSets);
 		turokHdRegisterTextureSets(CCacheEntry__GetData(pThis->m_pceTextureSetsIndex), pThis->m_rpTextureSetsAddress);
 	}
-#endif
 
 	// request particle effects
 	CParticleSystem__RequestData(&pThis->m_ParticleSystem, &pThis->m_Cache,
@@ -1180,10 +1140,8 @@ void CScene__SetupRealTimeLight(CScene *pThis)
 		thelight.l[0].l.colc[i] = thelight.l[0].l.col[i] = pThis->m_LevelInfo.m_DirectionalLight[i];
 		thelight.l[0].l.dir[i] = pThis->m_LevelInfo.m_Direction[i];
 	}
-#ifdef PLATFORM_PORT
 	/* fx_sunlight (turok_fx.h seam 5): the record is render-only; no-op unless this level was latched on */
 	turok_sunlight_actor(thelight.a.l.col, thelight.a.l.colc, thelight.l[0].l.col, thelight.l[0].l.colc);
-#endif
 
 	vDir.x = pThis->m_LevelInfo.m_Direction[0];
 	vDir.y = pThis->m_LevelInfo.m_Direction[1];
@@ -1210,10 +1168,8 @@ void CScene__LevelInfoReceived(CScene *pThis, CCacheEntry **ppceTarget)
 
 	pbRomLevel = CCacheEntry__GetData(pThis->m_pceLevelInfo);
 	memcpy(&pThis->m_LevelInfo, pbRomLevel, sizeof(CROMLevel));
-#ifdef PLATFORM_PORT
 	/* CROMLevel.m_GridDistance is the ONLY big-endian (float) field; all others are BYTE/signed char. */
 	pThis->m_LevelInfo.m_GridDistance = ORDERBYTES(pThis->m_LevelInfo.m_GridDistance);
-#endif
 
 	pThis->m_LevelInfoReceived = TRUE;
 
@@ -1232,11 +1188,9 @@ void CScene__LevelInfoReceived(CScene *pThis, CCacheEntry **ppceTarget)
 		microcode_version = MICROCODE_HIGH_PRECISION;
 
 
-#ifdef PLATFORM_PORT
 	/* fx_sunlight: latch the step for this level from its own light (the census came with the collision) */
 	turok_sunlight_level(pThis->m_nLevel, pThis->m_LevelInfo.m_AmbientLight, pThis->m_LevelInfo.m_DirectionalLight,
 	                     pThis->m_LevelInfo.m_Direction);
-#endif
 
 	// set up real-time light
 	CScene__SetupRealTimeLight(pThis) ;
@@ -1331,7 +1285,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewRegionAttributes = pBytes + offset;
 		CUnindexedSet__DeinterleaveCopy(&usAttributes, pbNewRegionAttributes, FALSE);
-#ifdef PLATFORM_PORT
 		/* CROMRegionSet has no decode fn — swap once here. 2 DWORD + 9 float (swap4), m_dwFlags (swap4),
 		 * 5 WORD (swap2); the BYTE color/material/sound fields stay raw. */
 		{
@@ -1351,7 +1304,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 				rs[r].m_DeathHitPoints=ORDERBYTES(rs[r].m_DeathHitPoints);
 			}
 		}
-#endif
 
 		offset += regionAttributesSize;
 		CIndexedSet__SetBlockCount(&isNewCollision, 1);
@@ -1403,7 +1355,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 		// region block bounds
 		pbNewBlocks = pBytes + offset;
 		CUnindexedSet__DeinterleaveCopy(&usBlocks, pbNewBlocks, FALSE);
-#ifdef PLATFORM_PORT
 		/* CROMRegionBlock = { CBoundsRect m_BoundsRect{float MinX,MinZ,MaxX,MaxZ}; DWORD m_nRegions } —
 		 * all 5 scalars big-endian, no decode fn. A raw
 		 * big-endian m_nRegions overruns regions[] in CGameRegion__FindNextLowerRegion → wild ptr. Swap once. */
@@ -1420,7 +1371,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 				swb[b].m_BoundsRect.m_MaxZ = ORDERBYTES(swb[b].m_BoundsRect.m_MaxZ);
 			}
 		}
-#endif
 
 		offset += blocksSize;
 		CIndexedSet__SetBlockCount(&isNewCollision, 4);
@@ -1441,7 +1391,6 @@ void CScene__DecompressCollision(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__Destruct(&usBlocks);
 }
 
-#ifdef PLATFORM_PORT
 /* fx_sunlight (turok_fx.h seam 5): how many of this level's regions are in the sun (REGFLAG_SUN, the flag that
  * shows the sun disc). GetDataPtr, not GetData: reading for the renderer must not age the block or move it in the
  * cache's LRU list (game state). */
@@ -1474,7 +1423,6 @@ static void CScene__SunlightCensus(CScene *pThis)
 	CUnindexedSet__Destruct(&usAttributes);
 	CUnindexedSet__Destruct(&usRegions);
 }
-#endif
 
 void CScene__CollisionReceived(CScene *pThis, CCacheEntry **ppceTarget)
 {
@@ -1482,9 +1430,7 @@ void CScene__CollisionReceived(CScene *pThis, CCacheEntry **ppceTarget)
 	ROMAddress		*rpInstancesAddress;
 	DWORD 			instancesSize;
 
-#ifdef PLATFORM_PORT
 	CScene__SunlightCensus(pThis);
-#endif
 
 	CIndexedSet__ConstructFromRawData(&isLevel,
 												 CCacheEntry__GetData(pThis->m_pceLevelIndex),
@@ -1646,7 +1592,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 
 			pROMInstance->m_nCurrentRegion = pThis->m_WarpPoint.m_nRegion;
 
-#ifdef PLATFORM_PORT
 			/* pROMInstances[0] is the player; it is decoded by TakeFromROMObjectInstance, which now
 			 * ORDERBYTES m_vPos (component-wise) and m_RotY back to host order. So feed it BIG-ENDIAN
 			 * values: m_WarpPoint.m_vPos is already host-order -> re-swap to
@@ -1661,12 +1606,6 @@ void CScene__DecompressInstances(CScene *pThis, CCacheEntry **ppceTarget)
 				pROMInstance->m_vPos.y = ORDERBYTES(pThis->m_WarpPoint.m_vPos.y);
 				pROMInstance->m_vPos.z = ORDERBYTES(pThis->m_WarpPoint.m_vPos.z);
 			}
-#else
-			NormalizeRotation(&pThis->m_WarpPoint.m_RotY);
-			pROMInstance->m_RotY = FLOAT2INT16(max(-ANGLE_PI, min(ANGLE_PI, pThis->m_WarpPoint.m_RotY)), ANGLE_PI);
-
-			pROMInstance->m_vPos = pThis->m_WarpPoint.m_vPos;
-#endif
 		}
 
 		for (cInstance=0; cInstance<nInstances; cInstance++)
@@ -2181,12 +2120,10 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewMinXs = pBytes + offset;
 		memcpy(pbNewMinXs, pbMinXs, minXSize);
-#ifdef PLATFORM_PORT
 		/* swap only the float DATA (after the US header); the big-endian header count stays for GetBlockCount */
 		{ CUnindexedSet _us; int _n,_i; DWORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewMinXs,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(DWORD*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }
-#endif
 
 		offset += minXSize;
 		CIndexedSet__SetBlockCount(&isNewGridBounds, 1);
@@ -2195,11 +2132,9 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewMaxXs = pBytes + offset;
 		memcpy(pbNewMaxXs, pbMaxXs, maxXSize);
-#ifdef PLATFORM_PORT
 		{ CUnindexedSet _us; int _n,_i; DWORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewMaxXs,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(DWORD*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }
-#endif
 
 		offset += maxXSize;
 		CIndexedSet__SetBlockCount(&isNewGridBounds, 2);
@@ -2208,11 +2143,9 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewMinZs = pBytes + offset;
 		memcpy(pbNewMinZs, pbMinZs, minZSize);
-#ifdef PLATFORM_PORT
 		{ CUnindexedSet _us; int _n,_i; DWORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewMinZs,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(DWORD*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }
-#endif
 
 		offset += minZSize;
 		CIndexedSet__SetBlockCount(&isNewGridBounds, 3);
@@ -2221,11 +2154,9 @@ void CScene__DecompressGridBounds(CScene *pThis, CCacheEntry **ppceTarget)
 
 		pbNewMaxZs = pBytes + offset;
 		memcpy(pbNewMaxZs, pbMaxZs, minZSize);
-#ifdef PLATFORM_PORT
 		{ CUnindexedSet _us; int _n,_i; DWORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewMaxZs,FALSE);
 		  _n=CUnindexedSet__GetBlockCount(&_us); _d=(DWORD*)CUnindexedSet__GetBasePtr(&_us);
 		  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }
-#endif
 
 		offset += maxZSize;
 		CIndexedSet__SetBlockCount(&isNewGridBounds, 4);
@@ -2494,7 +2425,6 @@ void CScene__DecompressGridSection(CScene *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet__Destruct(&usSimpleInstances);
 }
 
-#ifdef PLATFORM_PORT
 /* ==== #02 collision-list residency snapshot =============================================
  * On a render-only present (g_turok_logic_tick == 0 && game_frame_number != 0) the old code
  * rebuilt the collision / active-anim / static-event lists with the previous tick's anim rect
@@ -2608,7 +2538,6 @@ static int coll_snap_replay(CScene *pThis)
 	return ok;
 }
 
-#endif /* PLATFORM_PORT */
 
 #ifdef SCENE_HOST_DIAG
 /* FAR VISIBILITY CENSUS (TUROK_FARVIS_CENSUS=1, host only; tools/farvis_monotonic.py). After the frame is built,
@@ -2835,7 +2764,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 		CScene__SetUpActiveFlags(pThis, &usInstances);
 		
-#ifdef PLATFORM_PORT
 		/* SIMGATE: the collision, active-anim and static-event lists built here are read by the next
 		 * logic tick (its player update and event broadcasts run before that tick's rebuild), so they
 		 * must be the ones the last tick built: built from the anim rect of that tick, and from the
@@ -2891,9 +2819,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 				}
 			}
 		}
-#else
-		CScene__BuildInstanceCollisionList(pThis, &usInstances);
-#endif
 
 		// dont spin pickups during pause
 		if (GetApp()->m_bPause == FALSE)
@@ -2961,28 +2886,20 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		HWI_ZONE_BEGIN(env);
 		CScene__DrawEnvironment(pThis, ppDLP);
 		HWI_ZONE_END(env);
-#ifdef PLATFORM_PORT
 		if (g_cfg_fx_grass)
 			turok_fx_stage_grass();	/* shell grass over the ground just drawn, before actors and water (turok_fx.h) */
 		turok_fx_stage_lights();		/* the flames' light on the world just drawn */
-#endif
-#ifdef PLATFORM_PORT
 		/* SIMGATE: static-instance events fire on logic ticks only. With frame_increment 0 the
 		 * constant-rate flag is false, but the every-frame events still fired on render-only frames. */
 		if (g_turok_logic_tick)
-#endif
 		CScene__SendStaticEvents(pThis);
 
 		CScene__DrawInstances(pThis, ppDLP, &usInstances);
 
 		CScene__DrawTransparentInstances(pThis, ppDLP);
-#ifdef PLATFORM_PORT
 		turok_fx_stage_shadows();	/* the drawn enemies' own shapes, on the ground and walls behind them */
-#endif
 
-#ifdef PLATFORM_PORT
 		if (g_turok_logic_tick)   /* SIMGATE: pickups/debris advance, expire and draw RNG on logic ticks only */
-#endif
 		CSimplePool__Advance(&pThis->m_SimplePool);
 		CSimplePool__Draw(&pThis->m_SimplePool, ppDLP, pThis->m_pceTextureSetsIndex);
 
@@ -2996,7 +2913,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 
 		CFxSystem__Draw(&GetApp()->m_FxSystem, ppDLP) ;
 
-#ifdef PLATFORM_PORT
 		CSun__StageCinemaProbe();	/* a cinema's sun probe, now that the world is drawn */
 		{
 			float	h, rect[4];
@@ -3007,26 +2923,19 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 			}
 		}
 		turok_fx_stage_overlays();	/* graphics effects: glow halos and light pools, before the weapon (turok_fx.h) */
-#endif
 
 		// must draw self after particles because it
 		// clears the Z buffer
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 		{
-#ifdef PLATFORM_PORT
 			COnScreen__StageCrosshair();
-#endif
 			CScene__DrawSelf(pThis, ppDLP, &usInstances);
 		}
 
-#ifdef PLATFORM_PORT
 		if (g_turok_logic_tick)   /* SIMGATE: particles move, spawn, expire and draw RNG on logic ticks only */
-#endif
 		CParticleSystem__Advance(&pThis->m_ParticleSystem);
 
-#ifdef PLATFORM_PORT
 		if (g_turok_logic_tick)   /* SIMGATE: pickup generators choose and spawn (RNG) on logic ticks only */
-#endif
 		CPickupMonitor__Update(&pThis->m_PickupMonitor) ;
 
 		SCENE_DIAG(CScene__FarVisCensus(pThis, &usInstances));
@@ -3035,7 +2944,6 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 }
 
 
-#ifdef PLATFORM_PORT
 /* M4-S5: CROMSoundElement is a big-endian asset — 15 consecutive WORDs (5 element fields, then
  * 2 CROMEnvelopes x 5 WORDs each; SF==WORD), then 2 endian-safe trailing BYTEs. Swap a per-trigger
  * COPY (the SFX path is read-only on pElement). */
@@ -3045,7 +2953,6 @@ static void turokSwapSoundElement(CROMSoundElement *e)
 	int i;
 	for (i = 0; i < 15; i++) w[i] = (unsigned short)__builtin_bswap16(w[i]);
 }
-#endif
 
 int CScene__DoSoundEffect(CScene *pThis,
 								  int nSoundType, float Volume,
@@ -3066,7 +2973,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 	CROMSoundElement	*elements, *pElement;
 	OSPri					ospri;
 
-#ifdef PLATFORM_PORT
 	/* PORT (M4-S5): the audio manager + players + banks now exist (initAudio runs fully), so the SFX
 	 * dispatch is UN-GATED. Guard only on the ready flag so a call before initAudio doesn't reach the
 	 * synth. The big-endian CROMSoundElement is byte-swapped into a local COPY per element below — the
@@ -3099,7 +3005,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 	 * NULL sound element on host (unmapped Read @ +0xC/+0xE), crashing the level. Gate it on the same
 	 * audio_3ds flag — default 0 => no SFX dispatch => silent + stable. Re-enable with `audio_3ds 1`. */
 	{ extern int g_cfg_audio_3ds; if (!g_cfg_audio_3ds) return -1; }
-#endif
 #endif
 
 	if (!cache_is_valid)
@@ -3153,7 +3058,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 		// is usually sounds getting cut off at the wrong time.  Setting the current
 		// thread to a higher priority than the audio thread delays the preemption
 		// until the result is copied into cFX, fixing this problem.
-#ifdef PLATFORM_PORT
 		/* PORT: the original serialized the game/audio thread across this critical section via
 		 * PRIORITY_AUDIOLOCK (osSetThreadPri), which is a NO-OP in our cooperative port — here the
 		 * audio thread is a real pthread that runs alAudioFrame concurrently. Take the SAME recursive
@@ -3161,7 +3065,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 		 * (DoSoundElement -> alSndp* -> alEvtqPostEvent) can't race the synth and splice the
 		 * ALEventQueue into a cycle (the freeze class). Recursive => an audio-thread caller is safe. */
 		{ extern void audioSynthLock(void); audioSynthLock(); }
-#endif
 		ospri = osGetThreadPri(NULL);
 		osSetThreadPri(NULL, PRIORITY_AUDIOLOCK);
 		cFX = ++AW.cfx_counter;
@@ -3171,26 +3074,17 @@ int CScene__DoSoundEffect(CScene *pThis,
 		for (cElement=0; cElement<nElements; cElement++)
 		{
 			pElement = &elements[cElement];
-#ifdef PLATFORM_PORT
 			{
 				CROMSoundElement elSwap = *pElement;   /* big-endian -> host copy (path is read-only) */
 				turokSwapSoundElement(&elSwap);
 				turokGermanSound(nSoundType, &elSwap.m_nSampleNum, &elSwap.m_Pitch.m_MaxValue);
 				DoSoundElement(&elSwap, pSource, pvSourcePos, Volume, nSoundType, cFX, SndFlags);
 			}
-#else
-			DoSoundElement(pElement, pSource,
-								pvSourcePos,
-								Volume,
-								nSoundType, cFX, SndFlags);
-#endif
 		}
 
 		CIndexedSet__Destruct(&isSounds);
 		CUnindexedSet__Destruct(&usSound);
-#ifdef PLATFORM_PORT
 		{ extern void audioSynthUnlock(void); audioSynthUnlock(); }   /* pairs with the lock above (both inside this block) */
-#endif
 	}
 
 	CIndexedSet__Destruct(&isSoundEffects);
@@ -3210,9 +3104,7 @@ void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
 
 	CParticleSystem__Draw(&pThis->m_ParticleSystem, ppDLP);
-#ifdef PLATFORM_PORT
 	CParticleSystem__DrawFarEmitters(&pThis->m_ParticleSystem, ppDLP);	/* split policy: the flames of far emitters */
-#endif
 }
 
 #ifdef SCENE_HOST_DIAG
@@ -3281,8 +3173,6 @@ static void instscan_instr_init(void)
 void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 {
 	int 						cInstance, nInstances;
-#ifdef PLATFORM_PORT
-#endif
 	CGameObjectInstance	*instances, *pInst;
 
 	// animated instances
@@ -3341,7 +3231,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 				}
 				else
 				{
-#ifdef PLATFORM_PORT
 					/* SIMGATE: leaving the anim rect drops the animation and can kill the instance
 					 * (AI_KILLOUTSIDEOFVIEW). Decide it on logic ticks only: on render-only frames the
 					 * anim rect follows the interpolated eye. */
@@ -3350,9 +3239,6 @@ void CScene__DrawInstances(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstanc
 						IS_CENSUS(s_isKillSum++);
 						CGameObjectInstance__WentOutOfAnimBounds(pInst);
 					}
-#else
-					CGameObjectInstance__WentOutOfAnimBounds(pInst);
-#endif
 				}
 			}
 			else
@@ -3417,9 +3303,7 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
 
 		TUROK_TEXPERSP(*ppDLP, G_TP_PERSP);
 		CGeometry__ResetDrawModes();
-#ifdef PLATFORM_PORT
 		CGeometry__ResetEffect();
-#endif
 	}
 
 	// Only clear z buffer if not in cinema mode
@@ -3589,11 +3473,9 @@ void CScene__DrawSelf(CScene *pThis, Gfx **ppDLP, CUnindexedSet *pusInstances)
  * old statics (the two callers, BuildInstanceCollisionList and DrawEnvironment, run sequentially).
  * Allocation failure degrades to the legacy 128-entry prefix and says so once, never to an overrun. */
 #define MAX_GRID	128
-#ifdef PLATFORM_PORT
 /* #21: parsed view of the grid directory, see CScene__GetGridSections. */
 static struct { void *pData; CCacheEntry *pEntry; CScene *pScene; int nXs, nZs; float *minXs, *maxXs, *minZs, *maxZs; CGameGridBounds *gridBounds; } s_gv;
 static void gridview_reset(void) { s_gv.pData = NULL; s_gv.pEntry = NULL; s_gv.pScene = NULL; s_gv.nXs = 0; s_gv.nZs = 0; s_gv.minXs = s_gv.maxXs = s_gv.minZs = s_gv.maxZs = NULL; s_gv.gridBounds = NULL; }
-#endif
 
 static CGameGridBounds	**s_ppGridQuery;
 static int					*s_piGridQuery;
@@ -3650,11 +3532,8 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	}
 
 	nGridSections = 0;
-#ifdef PLATFORM_PORT
 	int					gvBuilt = 1;
-#endif
 
-#ifdef PLATFORM_PORT
 	/* #21 (skip-work): the grid directory (cell counts, the four axis arrays and the cell table) is level-owned and immutable, so its parsed VIEW is kept
 	 * while the cache entry's data pointer and the scene are the same, instead of re-constructing five CUnindexedSet views per query (a collision-list query and an
 	 * environment query run every present, plus one for the #01 band). The view is dropped by gridview_reset() from CScene__Construct (a new level) and rebuilt
@@ -3670,7 +3549,6 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 		}
 		else
 		{
-#endif
 	CIndexedSet__ConstructFromRawData(&isGridBounds,
 												 CCacheEntry__GetData(pThis->m_pceGridBounds),
 												 FALSE);
@@ -3696,12 +3574,10 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	pbBounds = CIndexedSet__GetBlock(&isGridBounds, CART_GRIDBOUNDS_usBounds);
 	CUnindexedSet__ConstructFromRawData(&usBounds, pbBounds, FALSE);
 	gridBounds = (CGameGridBounds*) CUnindexedSet__GetBasePtr(&usBounds);
-#ifdef PLATFORM_PORT
 			s_gv.pData = pData; s_gv.pEntry = pThis->m_pceGridBounds; s_gv.pScene = pThis; s_gv.nXs = nXs; s_gv.nZs = nZs;
 			s_gv.minXs = minXs; s_gv.maxXs = maxXs; s_gv.minZs = minZs; s_gv.maxZs = maxZs; s_gv.gridBounds = gridBounds;
 		}
 	}
-#endif
 
 	/* capacity for the complete result: every cell, checked against int overflow */
 	if (nXs > 0 && nZs > 0 && nZs <= 0x7fffffff / nXs && CScene__GridQueryReserve(nXs * nZs))
@@ -3764,9 +3640,7 @@ void CScene__GetGridSections(CScene *pThis, CBoundsRect *pBoundsRect,
 	*pnGrids = nGridSections;
 
 
-#ifdef PLATFORM_PORT
 	if (gvBuilt)     /* #21 review: the six views exist only when this call re-parsed (a cache hit constructs none) */
-#endif
 	{
 	CIndexedSet__Destruct(&isGridBounds);
 	CUnindexedSet__Destruct(&usMinXs);
@@ -3795,7 +3669,6 @@ void CScene__SetUpActiveFlags(CScene *pThis, CUnindexedSet *pusAnimInstances)
 
 }
 
-#ifdef PLATFORM_PORT
 /* ===== #13 grid-local collision candidate table =========================================
  * CScene__BuildInstanceCollisionList walks EVERY static instance in every grid section that
  * overlaps the animation rect each tick and keeps only those whose object can take part in
@@ -4076,7 +3949,6 @@ static void collscan_oracle_compare(CScene *pThis, int n0, int gotC, int e0, int
 	}
 }
 #endif /* SCENE_HOST_DIAG */
-#endif /* PLATFORM_PORT */
 
 void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimInstances)
 {
@@ -4175,7 +4047,6 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 					staticInstances = (CGameStaticInstance*) CUnindexedSet__GetBasePtr(&usStaticInstances);
 					nStatInsts = CUnindexedSet__GetBlockCount(&usStaticInstances);
 
-#ifdef PLATFORM_PORT
 					{
 						const int	*cand = NULL;
 						int			nCand = 0, useFull = 1;
@@ -4215,30 +4086,6 @@ void CScene__BuildInstanceCollisionList(CScene *pThis, CUnindexedSet *pusAnimIns
 											 pThis->m_pStaticEventsInstances, &pThis->m_nStaticEventsInstances, STATICEVENTS_MAX_INSTANCES);
 						}
 					}
-#else
-					for (cStatInst=0; cStatInst<nStatInsts; cStatInst++)
-					{
-						pStatInstance = &staticInstances[cStatInst];
-
-						if (pStatInstance->ih.m_pEA)
-						{
-							collision = pStatInstance->ih.m_pEA->m_dwTypeFlags & AI_TYPE_COLLISION;
-							hasEvents = pStatInstance->m_dwFlags & STATIC_INSTANCE_HASEVENTS;
-							if (collision || hasEvents)
-							{
-								// check if instance bounds intersects animation rect
-								if (CBoundsRect__IsOverlappingBounds(&anim_bounds_rect, &pStatInstance->m_Bounds) && CScene__IsActive(pThis, pStatInstance))
-								{
-									if (collision)
-										CScene__AddCollisionInstance(pThis, &pStatInstance->ih);
-
-									if (hasEvents)
-										CScene__AddStaticEventsInstance(pThis, pStatInstance);
-								}
-							}
-						}
-					}
-#endif
 
 					pbSimpleInstances = CIndexedSet__GetBlock(&isGridSection, 1);
 
@@ -4314,7 +4161,6 @@ int SortCompare(const void *pA, const void *pB)
 }
 
 #define MAX_SORT 2048
-#ifdef PLATFORM_PORT
 /* FAR TRANSLUCENT SCENERY (split policy, draw distance above 1x). The scenery band's translucent statics (waterfalls, water)
  * used to go into the 64-entry gameplay transparent list only while it held fewer than FARVIS_STOCK_TRANSP_ROOM, and were
  * dropped otherwise, in walk order. That list is filled first by the gameplay walk, which queues a level's translucent
@@ -4472,7 +4318,6 @@ static void CScene__DrawFarTransparent(CScene *pThis, Gfx **ppDLP, float dist)
 	while (s_nFarT > 0 && s_farT[s_nFarT-1].dist > dist)
 		CScene__DrawFarTransparentOne(pThis, ppDLP, (CInstanceHdr*) s_farT[--s_nFarT].p);
 }
-#endif
 /* Scratch for CScene__DrawEnvironment. Growing it reallocates, which would invalidate the pointers the
  * caller holds, so the gridIndices permutation is preserved by being stored in its own array and
  * `sorts` is only ever replaced BETWEEN grids (the grid-sort entries are dead by then: gridIndices has
@@ -4642,7 +4487,6 @@ static int CScene__GrassBakeTour(CScene *pThis, Gfx **ppDLP)
 }
 #endif
 
-#ifdef PLATFORM_PORT
 /* The water's mirror image (turok_fx.h seam 2b): the opaque static scenery above the water at height h, as the camera
  * mirrored at the surface sees it. Render-only, so cache neutral like the far translucent draws: resident blocks are only looked
  * at, and one the main view did not load comes from the far store, one a frame (its piece joins the image then). */
@@ -4710,7 +4554,6 @@ static void CScene__DrawMirrored(CScene *pThis, Gfx **ppDLP, float h, const floa
 	CIndexedSet__Destruct(&isGridSections);
 	g_cartPeekOnly = FALSE;
 }
-#endif
 
 void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 {
@@ -4742,10 +4585,8 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		return;
 #endif
 	pThis->m_nTransparentInstances = 0;
-#ifdef PLATFORM_PORT
 	s_nFarT = s_nFarTCand[0] = s_nFarTCand[1] = 0;
 	SCENE_DIAG(s_fvFarTranspCut[0] = s_fvFarTranspCut[1] = -1.0f);
-#endif
 
 	CScene__GetGridSections(pThis, &view_bounds_rect,
 									&pGridBounds, &indices, &nGrids);
@@ -4828,8 +4669,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 				staticInstances = CUnindexedSet__GetBasePtr(&usStaticInstances);
 				nStatInsts = CUnindexedSet__GetBlockCount(&usStaticInstances);
-#ifdef PLATFORM_PORT
-#endif
 
 				/* reserve against this section's validated count before collecting (can only grow) */
 				if (nStatInsts > nSortCap)
@@ -4924,7 +4763,6 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 		}
 	}
 
-#ifdef PLATFORM_PORT
 	/* ---- scenery-only extra band (split policy) -----------------------------------------------
 	 * When the split policy is active and the slider is above 1x, the VISUAL far clip reaches grids
 	 * beyond the gameplay rect. Draw static scenery from those extra-band grids: statics are
@@ -5073,12 +4911,10 @@ void CScene__DrawEnvironment(CScene *pThis, Gfx **ppDLP)
 
 		CIndexedSet__Destruct(&isGridSectionsV);
 	}
-#endif
 
 	CIndexedSet__Destruct(&isGridSections);
 }
 
-#ifdef PLATFORM_PORT
 /* Transparent-list census (owner decision: drops are bounded and VISIBLE). One line per ~600 presents on the 3DS
  * boot log / stderr on host, only when something changed: high-water mark, actors/statics that took the
  * immediate-dispatch overflow path, and the farthest far translucent entries the full far list left out. */
@@ -5127,14 +4963,11 @@ static void CScene__TransparentDropReport(void)
 	if ((++s_n % 600) != 0) return;
 	CScene__TransparentDropReportBody();
 }
-#endif
 
 void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 {
-#ifdef PLATFORM_PORT
 	CScene__TransparentDropReport();
 	CScene__FarTranspAdmit(pThis);
-#endif
 	CInstanceHdr			*pInstance;
 	CGameStaticInstance	*pStatic;
 	int						cInst, nInsts;
@@ -5185,9 +5018,7 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 	for (cInst=0; cInst<nInsts; cInst++)
 	{
 		pInstance = (CInstanceHdr*) sorts[cInst].p;
-#ifdef PLATFORM_PORT
 		CScene__DrawFarTransparent(pThis, ppDLP, sorts[cInst].dist);	/* the far entries behind this one */
-#endif
 
 		switch (pInstance->m_Type)
 		{
@@ -5207,9 +5038,7 @@ void CScene__DrawTransparentInstances(CScene *pThis, Gfx **ppDLP)
 				break;
 		}
 	}
-#ifdef PLATFORM_PORT
 	CScene__DrawFarTransparent(pThis, ppDLP, -1.0f);	/* the rest, and the list is empty for the next frame */
-#endif
 }
 
 
@@ -5242,7 +5071,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 								skyDistance,
 								opacValue;
 	BYTE						nearColor[4], farColor[4];
-#ifdef PLATFORM_PORT
 	/* GBI-free S6: the fan below is rebuilt every frame from the frustum corners, so it cannot
 	 * ride S1's content-hashed static mesh. Accumulate the same 3 vertices per side and stage ONE
 	 * dynamic draw (tgfx_native_stage_dyn_state) replayed at a NOOP marker — see findings/
@@ -5257,11 +5085,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	CVector3					*skyCorners;
 	CViewVolume				*skyVol;
 	int							skyClampDrawdist;
-#endif
 
-#ifdef PLATFORM_PORT
 	s_SkyMirror.n = 0;
-#endif
 	if (!pThis->m_pPlayer)
 		return;
 
@@ -5308,7 +5133,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 										 skyTileShift);
 
   	TUROK_MATRIX(ppDLP, &mtx_identity, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-#ifdef PLATFORM_PORT
 	{
 		/* ★ A native draw must never be staged WITHOUT its texture: TGFX_NULL makes the shader
 		 * sample t0 = (1,1,1,1), so `(ENV-SHADE)*TEXEL0+SHADE` collapses to ENV and the fan paints a
@@ -5318,7 +5142,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		extern TGfxTex g_turok_native_tex;
 		skyNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
 	}
-#endif
 
 	// makes sky look better (due to alpha values interpolation)
 	TUROK_CLIP(*ppDLP, FRUSTRATIO_1);
@@ -5390,26 +5213,19 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
 	lookingUp = (GetApp()->m_vTCorners[1].y + GetApp()->m_vTCorners[2].y + GetApp()->m_vTCorners[3].y + GetApp()->m_vTCorners[4].y)*0.25f > GetApp()->m_vTCorners[0].y;
 
-#ifdef PLATFORM_PORT
 	skyCorners = GetApp()->m_vTCorners; skyVol = &view_volume; skyClampDrawdist = 1;
 	/* Split: m_FarClip is already the stock value, so the gameplay corners + view_volume reproduce the 1x sky
 	 * exactly (the sky's texcoord span is the fixed 200*SCALING_FACTOR, so a visual-far fan would shear). The
 	 * world still extends to the visual far; the sky is depth-tested behind it. The drawdist clamp is off because
 	 * m_FarClip is not slider-scaled here. */
 	if (turok_far_split()) skyClampDrawdist = 0;
-#endif
 
 	for (l=0; l<SKY_LEVELS; l++)
 	{
 		// copy corners to vC
 		for (v=0; v<5; v++)
-#ifdef PLATFORM_PORT
 			vC[v] = skyCorners[v];
-#else
-			vC[v] = GetApp()->m_vTCorners[v];
-#endif
 
-#ifdef PLATFORM_PORT
 		/* DRAW-DISTANCE SLIDER must NOT distort the sky. The sky fan is built from the frustum far-corners
 		 * (m_vTCorners), then each corner is clipped to the view-volume FAR plane below. The slider multiplies
 		 * the region far clip (m_FarClip) by g_cfg_drawdist (tengine.c), which pushes that far plane out — so
@@ -5426,7 +5242,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		      float d = (float)sqrt(dx*dx + dy*dy + dz*dz);
 		      if (d > maxd) { float s = maxd / d;
 		        vC[q].x = vC[0].x + dx*s; vC[q].y = vC[0].y + dy*s; vC[q].z = vC[0].z + dz*s; } } } }
-#endif
 
 		height = pThis->m_SkyHeight - (l*SKY_DROP*SCALING_FACTOR);
 
@@ -5442,11 +5257,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			vB.y = height;
 			vB.z = vC[v].z;
 
-#ifdef PLATFORM_PORT
 			t = CViewVolume__Intersect(skyVol, VOLUME_FAR_PLANE, &vA, &vB);
-#else
-			t = CViewVolume__Intersect(&view_volume, VOLUME_FAR_PLANE, &vA, &vB);
-#endif
 			if ((t >= 0) && (t < 1.01f))
 			{
 				vC[v].x = BlendFLOAT(t, vC[0].x, vC[v].x);
@@ -5499,13 +5310,9 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 			CVector3__Subtract(&vBC, &vv[2], &vv[1]);
 			CVector3__Cross(&vCross, &vAB, &vBC);
 
-#ifdef PLATFORM_PORT
 			/* the side the view does not see is the one a camera mirrored at the water does */
 			inView = lookingUp ^ (vCross.y <= 0);
 			if (inView || g_cfg_fx_water == TURFX_WATER_MIRROR)
-#else
-			if (lookingUp ^ (vCross.y <= 0))
-#endif
 			{
 				maxX = max(sv[0].x, max(sv[1].x, sv[2].x));
 				minX = min(sv[0].x, min(sv[1].x, sv[2].x));
@@ -5579,7 +5386,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 					}
 				}
 
-#ifdef PLATFORM_PORT
 				if (skyNative && ((inView ? nSkyDyn : s_SkyMirror.n) + 3 <= (int) (sizeof(skyDyn)/sizeof(skyDyn[0]))))
 				{
 					/* the same 3 vertices the gSPVertex below hands the RSP cache, as WORLD floats:
@@ -5603,7 +5409,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 					}
 				}
 				else
-#endif
 				{
 					/* ★ P5 (`TUROK_GBI_DL`): this is one of the only two DRAW emits in scene.c (the
 					 * other is the staging-failure fan below); everything else the file emits is state
@@ -5614,7 +5419,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		}
 	}
 
-#ifdef PLATFORM_PORT
 	/* ONE staged draw replaces every sky triangle of this frame: they all share the state set
 	 * above (texture, combine/render mode, cleared G_FOG, identity modelview) and the marker sits
 	 * exactly where the fan was in the DL, so the replay keeps DL order. */
@@ -5685,10 +5489,8 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 		if (g_cfg_fx_water)		/* graphics effects: the sky plane the water reflects (turok_fx.h) */
 			turok_fx_sky_publish(&mat, cScrollX, cScrollZ, pThis->m_SkyHeight, 200*SCALING_FACTOR);
 	}
-#endif
 }
 
-#ifdef PLATFORM_PORT
 /* SEQ-PRELOAD (perf item 12): request every music tune this level can play (distinct m_MusicID of the
  * level's region sets, plus MUSIC_UNDERWATER) through the normal cart-cache path so its DMA + RNC unpack
  * happens now (level start) rather than on the region-crossing frame. pfnStore(pNotifyPtr = tune id,
@@ -5732,7 +5534,6 @@ void CScene__PreloadMusic(CScene *pThis, pfnCACHENOTIFY pfnStore)
 		CScene__RequestBinaryBlock(pThis, i, &pceWarm, (void*)(size_t) i, pfnStore);
 	}
 }
-#endif
 
 CROMRegionSet* CScene__GetRegionAttributes(CScene *pThis, CGameRegion *pRegion)
 {

@@ -13,17 +13,12 @@
 #include "scene.h"
 #include "regtype.h"
 
-#ifdef PLATFORM_PORT
 /* PORT: CFX_PlaySound raises to PRIORITY_AUDIOLOCK around the audio-event-queue critical sections;
  * the cooperative port replaces that with the recursive synthLock vs the dedicated audio thread
  * (port/src/audio.c) — same pattern as audio.c/scene.c. On N64 these are NO-OPs (port-only symbols),
  * so the 5 call sites below resolve to nothing without an implicit decl / undefined reference. */
 extern void audioSynthLock(void);
 extern void audioSynthUnlock(void);
-#else
-#define audioSynthLock()   ((void)0)
-#define audioSynthUnlock() ((void)0)
-#endif
 
 
 
@@ -395,7 +390,6 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 	INT16				Priority = pElement->m_Priority;
 
 
-#ifdef PLATFORM_PORT
 	/* PORT/HW: the SFX bank can fail to load (no TUROK_ROM / no ROM on the SD card, or a wrong-offset
 	 * validation fallback) -> AW.SndPlayerList.sfxBank stays NULL while turok_audio_ready is still set.
 	 * The sfxBank->instArray[0] deref below is a low-NULL read (FAR=0xC) that the N64 (no MMU) tolerates
@@ -403,7 +397,6 @@ INT32 initCFX(CROMSoundElement *pElement, int cfxnum, int cfxhandle, CVector3 *v
 	 * Fail safe — drop the sound — when the bank is absent. No-op once the banks load (the working path). */
 	if (!AW.SndPlayerList.sfxBank)
 		return -1;
-#endif
 
 	// does sfxnum exist ?
 	if (sfxnum > AW.SndPlayerList.sfxBank->instArray[0]->soundCount)

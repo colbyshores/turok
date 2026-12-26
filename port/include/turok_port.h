@@ -63,7 +63,6 @@ extern float g_turok_warp_zoom;
 #define TUROK_TRACE(s) ((void)0)
 #endif
 
-#ifdef PLATFORM_PORT
 /* ── PORT-ONLY (PC + 3DS) host shims ─────────────────────────────────────────────────────────
  * Referenced ONLY inside #ifdef PLATFORM_PORT in the game source, so the N64 build never needs
  * them. */
@@ -131,7 +130,6 @@ float turok_gameplay_drawdist(void);
 }
 #endif
 
-#endif /* PLATFORM_PORT */
 /* camera.c gives each frame's projection (near and far plane, x scale; `cinema`: the title or a cutscene) to the
  * 3D of the 3DS (gfx_citro3d.cpp). */
 #ifdef PLATFORM_3DS

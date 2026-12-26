@@ -15,9 +15,7 @@
 #define	PARTICLE_HASHITWALL		(1 << 2)
 #define	PARTICLE_PERMANENT 		(1 << 3)	// Can't be deleted if set
 #define	PARTICLE_DELETE	 		(1 << 4)	// Deallocate as soon as possible
-#ifdef PLATFORM_PORT
 #define	PARTICLE_PLAYERSHOT		(1 << 5)	// It left the weapon in the player's hand (drawing only, TGFX_MF_SHOT)
-#endif
 
 typedef struct CParticle_t
 {
@@ -120,10 +118,8 @@ void			CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSo
 void			CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pParticle);
 void			CParticleSystem__DeallocateAllParticles(CParticleSystem *pThis);
 void			CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP);
-#ifdef PLATFORM_PORT
 void			CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat);
 void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP);
-#endif
 void			CParticleSystem__DetonateGrenade(CParticleSystem *pThis);
 void			CParticleSystem__DetonateAllGrenades(CParticleSystem *pThis);
 

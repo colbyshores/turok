@@ -30,9 +30,7 @@
 #include "stdafx.h"
 #include "tengine.h"
 #include "audio.h"
-#ifdef PLATFORM_PORT
 #include "turok_audiojob.h"   /* exp/synth-core1: BUILD/MIX split */
-#endif
 
 #define AUDIO_DONE_MSG (OS_SC_LAST_MSG + 3)
 
@@ -371,7 +369,6 @@ static u32 __amHandleFrameMsg(AudioInfo *info, AudioInfo *lastInfo)
 	 return 1;
 }
 
-#ifdef PLATFORM_PORT
 /* S3/S4 (M4 audio): synthesize ONE audio frame on the port's dedicated audio thread,
  * bypassing the libultra message loop (__amMain is inert in the cooperative shim) and the
  * scheduler. alAudioFrame builds the classic Acmd list, writing the real host output pointer
@@ -433,7 +430,6 @@ void turokAudioManagerFrame(void)
 	turokAudioManagerBuild(&job);
 	turokAudioManagerMix(&job);
 }
-#endif
 
 /******************************************************************************
  *
@@ -473,7 +469,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
     s32             delta, addrEnd, buffEnd;
     AMDMABuffer     *dmaPtr, *lastDmaPtr;
 
-#ifdef PLATFORM_PORT
     /* PORT: the sample data is already in host memory — the wavetable `base`
      * (turokBnkfNew-relocated into the malloc'd .tbl) makes `addr` a real host
      * pointer. Skip the ROM-DMA buffering (osPiStartDma assumes a ROM offset)
@@ -482,7 +477,6 @@ s32 __amDMA(s32 addr, s32 len, void *state)
     (void)len; (void)state; (void)foundBuffer; (void)delta; (void)addrEnd;
     (void)buffEnd; (void)dmaPtr; (void)lastDmaPtr;
     return addr;
-#endif
 
     lastDmaPtr = 0;
     dmaPtr = dmaState.firstUsed;

@@ -73,7 +73,6 @@ typedef struct CGameRegion_t
 	struct CGameRegion_t	*m_pNeighbors[3];
 } CGameRegion;
 
-#ifdef PLATFORM_PORT
 /* M5 collision parse incomplete: a region's corner pointer can be NULL or stale/wild at runtime — the
  * corner indices are valid at parse time, but the key-pickup/death cinematic's asset loads evict/move
  * the collision buffer the player's m_pCurrentRegion points into, leaving its m_pCorners dangling.
@@ -90,10 +89,6 @@ typedef struct CGameRegion_t
 		(long)((unsigned long)((rgn)->m_pCorners[i]) - (unsigned long)(rgn)) > 0x1000000L )
 /* TRUE if region rgn is non-NULL but any of its 3 corner pointers is bad (so collision must skip it). */
 #define PORT_REGION_BAD(rgn) ( (rgn) && (PORT_CORNER_BAD((rgn),0) || PORT_CORNER_BAD((rgn),1) || PORT_CORNER_BAD((rgn),2)) )
-#else
-#define PORT_CORNER_BAD(rgn, i) (0)
-#define PORT_REGION_BAD(rgn) (0)
-#endif
 
 // CGameRegion operations
 /////////////////////////////////////////////////////////////////////////////
@@ -319,10 +314,8 @@ void		CGameSimpleInstance__TakeFromROMSimpleInstance(CGameSimpleInstance *pThis,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
 void		CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 											  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-#ifdef PLATFORM_PORT
 void		CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
 													  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-#endif
 CQuatern CGameSimpleInstance__GetAimRotation(CGameSimpleInstance *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -396,9 +389,7 @@ typedef struct CGameStaticInstance_t
 	CGeometry			m_Geometry;
 	CROMBounds			m_Bounds;
 	DWORD					m_dwFlags;
-#ifdef PLATFORM_PORT
 	DWORD					m_tgfxRetain;	/* WORLD-RETAIN slot index + 1 (geometry.c), 0 = none */
-#endif
 } CGameStaticInstance;
 
 // CGameStaticInstance operations
@@ -413,14 +404,12 @@ void		CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis,
 																		  CGameRegion Regions[], CEnemyAttributes Variations[]);
 void 		CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 										  	  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
-#ifdef PLATFORM_PORT
 BOOL		CGeometry__RetainReplay(CGameStaticInstance *pThis, Gfx **ppDLP, CCartCache *pCache, CCacheEntry *pceTextureSetsIndex);
 void		CGeometry__RetainBegin(CGameStaticInstance *pThis);
 void		CGeometry__RetainEnd(CGameStaticInstance *pThis);
 BOOL		CGeometry__PartTexturesAtHand(CIndexedSet *pisNodes, int nNode, int nPart, CCartCache *pCache, int *pnVerts);
 BOOL		CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD dwVersion, int nPart, CCacheEntry *pceTextureSetsIndex,
 								 int *pnVerts);
-#endif
 void		CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCache, BOOL ConstantRateFrame);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -527,10 +516,8 @@ typedef struct CGameObjectInstance_t
 	struct CGameObjectInstance_t	*m_pEventCGameObjectInstance;							// move to CAIDynamic
 	struct CGameObjectInstance_t	*m_pAttackerCGameObjectInstance;						// move to CAIDynamic
 
-#ifdef PLATFORM_PORT
 	CVector3	m_ipPrevPos;	/* render-interpolation: world pos at the previous logic tick */
 	float		m_ipPrevRotY;	/* render-interpolation: world yaw at the previous logic tick */
-#endif
 } CGameObjectInstance;
 
 
@@ -610,8 +597,6 @@ CQuatern CGameObjectInstance__GetAimRotation(CGameObjectInstance *pThis);
 CQuatern CGameObjectInstance__GetAutoAimRotation(CGameObjectInstance *pThis, CVector3 vPos, CQuatern *pqFixResult, float Angle);
 CVector3 CGameObjectInstance__GetRotatedDirection(CGameObjectInstance *pThis, CVector3 vDirection);
 void		CGameObjectInstance__WentOutOfAnimBounds(CGameObjectInstance *pThis);
-#ifdef PLATFORM_PORT
-#endif
 BOOL		CGameObjectInstance__IsFacingCliff(CGameObjectInstance *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
@@ -735,13 +720,11 @@ typedef struct CGameSection_t
 	BYTE				m_Color[4],							// RGBA
 						m_BlackColor[4];
 	WORD				m_MultU, m_MultV;
-#ifdef PLATFORM_PORT
 	/* GBI-free S1: native HAL mesh handle for this section, built once in
 	 * CGeometry__Decompress from the polystream (0 = not built / Fast3D path).
 	 * Host-only: the N64 build keeps the struct byte-identical. */
 	DWORD				m_tgfxMesh;
 	DWORD				m_tgfxFast;						/* SECTION-FAST slot index + 1 (geometry.c), 0 = none */
-#endif
 } CGameSection;
 
 // CGameSection operations

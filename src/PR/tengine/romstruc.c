@@ -12,11 +12,9 @@
 #include "cartdir.h"
 #include "regtype.h"
 
-#ifdef PLATFORM_PORT
 /* A loaded host pointer is in the low (data/heap) range; NULL/small or N64 0x80xxxxxx-range
  * values mean the collision region corners aren't relocated/parsed yet (M5). */
 #define TUROK_BADPTR(p) (((unsigned long)(p)) < 0x10000UL || ((unsigned long)(p)) >= 0x80000000UL)
-#endif
 
 #include "tengine.h"
 #include "ai.h"
@@ -34,29 +32,18 @@
 #include "dlists.h"
 #include "pickup.h"
 #include "hedtrack.h"
-#ifdef PLATFORM_PORT
 #include "actskin.h"
 #include "turok_fx.h"
 #include "turok_german.h"
-#endif
 
 /* Matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
  * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
 #define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
 #define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
-#ifdef PLATFORM_PORT
 #define TUROK_LIGHTS1(pp, name)     turok_native_walk_lights1(&(name))
-#else
-#define TUROK_LIGHTS1(pp, name)     gSPSetLights1((*(pp))++, name)
-#endif
 
 #include "fx.h"
 #include "particle.h"
@@ -104,18 +91,11 @@ void CROMCorner__Decode(CROMCorner *pThis)
 
 #define COLLISION_DEC_MAX_VALUE	(COLLISION_MAX_VALUE*SCALING_FACTOR)
 
-#ifdef PLATFORM_PORT
 	/* PORT: encoded corner coords are big-endian int32 in the cart blob. */
 	pThis->m_vCorner.x	= INT322FLOAT(ORDERBYTES(pEnc->x), COLLISION_DEC_MAX_VALUE);
 	pThis->m_vCorner.y	= INT322FLOAT(ORDERBYTES(pEnc->y), COLLISION_DEC_MAX_VALUE);
 	pThis->m_vCorner.z	= INT322FLOAT(ORDERBYTES(pEnc->z), COLLISION_DEC_MAX_VALUE);
 	pThis->m_Ceiling		= INT322FLOAT(ORDERBYTES(pEnc->c), COLLISION_DEC_MAX_VALUE);
-#else
-	pThis->m_vCorner.x	= INT322FLOAT(pEnc->x, COLLISION_DEC_MAX_VALUE);
-	pThis->m_vCorner.y	= INT322FLOAT(pEnc->y, COLLISION_DEC_MAX_VALUE);
-	pThis->m_vCorner.z	= INT322FLOAT(pEnc->z, COLLISION_DEC_MAX_VALUE);
-	pThis->m_Ceiling		= INT322FLOAT(pEnc->c, COLLISION_DEC_MAX_VALUE);
-#endif
 }
 
 // CROMRegion
@@ -134,7 +114,6 @@ CGameRegion*	CGameRegion__FindNextLowerRegion(CGameRegion *pThis, CVector3 vPos)
 // CGameRegion
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef PLATFORM_PORT
 /* M5 collision parse safety net: a stand-in corner for a region whose corner index is out of range or
  * whose corner array is absent (the collision parse is still incomplete for some levels). Substituting
  * this for &Corners[badIndex] keeps every downstream collision query (GetGroundNormal/Height,
@@ -143,7 +122,6 @@ CGameRegion*	CGameRegion__FindNextLowerRegion(CGameRegion *pThis, CVector3 vPos)
 static CROMCorner	s_portDummyCorner __attribute__((aligned(8)));   /* 8-aligned: a substituted corner must
 												* not ldrd/ldm-abort on ARM11 in any path that reads m_vCorner directly. */
 static int			s_portBadCorners;
-#endif
 
 void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 												CROMCorner Corners[], CGameRegion Regions[], int nCorners)
@@ -151,7 +129,6 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 	int 				i;
 	unsigned short	neighbor;
 
-#ifdef PLATFORM_PORT
 	/* PORT: CROMRegion fields are big-endian in the cart blob, so the decode here must swap each
 	 * one. Without this the corner indices below are byte-swapped → &Corners[wrong] → NULL/wild m_pCorners → the
 	 * GetGroundNormal/Height crashes during instance placement, and the region geometry is garbage. */
@@ -178,21 +155,6 @@ void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
 		else
 			pThis->m_pNeighbors[i] = &Regions[neighbor];
 	}
-#else
-	pThis->m_nRegionSet = pSource->m_nRegionSet;
-	pThis->m_wFlags = pSource->m_wFlags;
-
-	for (i=0; i<3; i++)
-	{
-		pThis->m_pCorners[i] = &Corners[pSource->m_Corners[i]];
-
-		neighbor = pSource->m_Neighbors[i];
-		if (neighbor == ((unsigned short) -1))
-			pThis->m_pNeighbors[i] = NULL;
-		else
-			pThis->m_pNeighbors[i] = &Regions[neighbor];
-	}
-#endif
 }
 
 void CGameRegion__OpenDoor(CGameRegion *pThis)
@@ -503,16 +465,13 @@ CVector3 CGameRegion__GetGroundNormal(CGameRegion *pThis)
 		vNormalCache.z = 0;
 	}
 	else if (pThis != pNormalCache
-#ifdef PLATFORM_PORT
 		/* PORT: region corner pointers are not correctly relocated/parsed yet (M5 collision parse) —
 		 * they can be NULL, N64-range (0x80xxxxxx) or host-range GARBAGE (stale after the cinematic's
 		 * asset loads evict the collision buffer). PORT_REGION_BAD catches all three; fall through to
 		 * the up-normal default below, like the !pThis case. */
 		&& !PORT_REGION_BAD(pThis)
-#endif
 		)
 	{
-#ifdef PLATFORM_PORT
 		/* PORT (ARM align): m_pCorners[i] points into the byte-parsed CROMCorner cart buffer, so
 		 * m_vCorner (CVector3, 12B) is a possibly-misaligned aggregate — a direct read fuses to ldm,
 		 * which faults on ARM11 for a non-4-aligned base. Copy each corner out to an aligned local. */
@@ -524,19 +483,13 @@ CVector3 CGameRegion__GetGroundNormal(CGameRegion *pThis)
 			CVector3__Subtract(&vLeft, &_c1, &_c0);
 			CVector3__Subtract(&vRight, &_c2, &_c1);
 		}
-#else
-		CVector3__Subtract(&vLeft, &pThis->m_pCorners[1]->m_vCorner, &pThis->m_pCorners[0]->m_vCorner);
-		CVector3__Subtract(&vRight, &pThis->m_pCorners[2]->m_vCorner, &pThis->m_pCorners[1]->m_vCorner);
-#endif
 
 		CVector3__Cross(&vNormalCache, &vLeft, &vRight);
 	}
-#ifdef PLATFORM_PORT
 	else if (pThis != pNormalCache)
 	{
 		vNormalCache.x = 0; vNormalCache.y = 1; vNormalCache.z = 0;
 	}
-#endif
 
 	pNormalCache = pThis;
 
@@ -573,10 +526,8 @@ float CGameRegion__GetGroundHeight(CGameRegion *pThis, float X, float Z)
 	if (!pThis)
 		return -1400.0f*SCALING_FACTOR;
 
-#ifdef PLATFORM_PORT
 	if (PORT_REGION_BAD(pThis))
 		return -1400.0f*SCALING_FACTOR;   /* region corners NULL/N64-range/stale (M5 collision parse) */
-#endif
 
 	vNormal = CGameRegion__GetGroundNormal(pThis);
 
@@ -584,30 +535,20 @@ float CGameRegion__GetGroundHeight(CGameRegion *pThis, float X, float Z)
    {
       // degenerate region
       // return average height
-#ifdef PLATFORM_PORT
       /* PORT (ARM align): the .y floats live in the byte-parsed corner buffer; a direct read is vldr
        * (faults on ARM11 misaligned) and GCC may vectorize the sum — route each through an integer ldr.
        * Same class as the GetGroundNormal fix above (the sweep missed these GetGroundHeight reads). */
       return (turok_rd_f32(&pThis->m_pCorners[0]->m_vCorner.y)
             + turok_rd_f32(&pThis->m_pCorners[1]->m_vCorner.y)
             + turok_rd_f32(&pThis->m_pCorners[2]->m_vCorner.y))/3;
-#else
-      return (pThis->m_pCorners[0]->m_vCorner.y
-				  + pThis->m_pCorners[1]->m_vCorner.y
-				  + pThis->m_pCorners[2]->m_vCorner.y)/3;
-#endif
    }
    else
    {
       // use corner 0 for point on plane
-#ifdef PLATFORM_PORT
       /* PORT (ARM align): CVector3 (12B) struct-copy from the misaligned corner buffer fuses to ldm/
        * ldrd → ARM11 data-abort (the teleporter-to-white HANG: the post-warp region re-acquire hammers
        * GetGroundHeight). Copy out via the byte-loop accessor, mirroring GetGroundNormal at line ~646. */
       turok_memcpy_unaligned(&vPoint, &pThis->m_pCorners[0]->m_vCorner, sizeof vPoint);
-#else
-		vPoint = pThis->m_pCorners[0]->m_vCorner;
-#endif
 
       return ((vPoint.z - Z)*vNormal.z + (vPoint.x - X)*vNormal.x + vPoint.y*vNormal.y)/vNormal.y;
    }
@@ -746,13 +687,9 @@ BOOL CGameRegion__GetGroundIntersection(CGameRegion *pThis, CVector3 *pvStart, C
 	CVector3__Subtract(&vDelta, pvEnd, pvStart);
 
 	if (pThis)
-#ifdef PLATFORM_PORT
 		/* PORT (ARM align): CVector3 struct-copy from the misaligned corner buffer fuses to ldm/ldrd →
 		 * ARM11 fault (same class as GetGroundNormal/Height). */
 		turok_memcpy_unaligned(&vCorner, &pThis->m_pCorners[0]->m_vCorner, sizeof vCorner);
-#else
-		vCorner = pThis->m_pCorners[0]->m_vCorner;
-#endif
 	else
 		vCorner.x = vCorner.y = vCorner.z = 0;
 
@@ -1317,7 +1254,6 @@ void CGameSimpleInstance__CalculateOrientationMatrix(CGameSimpleInstance *pThis)
 
 }
 
-#ifdef PLATFORM_PORT
 /* FAR BAND for simple instances (pickups, warps, morphs): CGameSimpleInstance__DrawFarBand runs the normal draw
  * against the VISUAL frustum instead of the gameplay rects, with no Advance and no morph phase step, so a pickup
  * the pushed-back fog shows is drawn without moving any game state. */
@@ -1325,11 +1261,6 @@ static BOOL s_bSimpleFarBand = FALSE;
 #define SIMPLE_ANIM_RECT	(s_bSimpleFarBand ? &GetApp()->visual_view_bounds_rect : &anim_bounds_rect)
 #define SIMPLE_VIEW_RECT	(s_bSimpleFarBand ? &GetApp()->visual_view_bounds_rect : &view_bounds_rect)
 #define SIMPLE_VIEW_VOLUME	(s_bSimpleFarBand ? &GetApp()->visual_view_volume : &view_volume)
-#else
-#define SIMPLE_ANIM_RECT	(&anim_bounds_rect)
-#define SIMPLE_VIEW_RECT	(&view_bounds_rect)
-#define SIMPLE_VIEW_VOLUME	(&view_volume)
-#endif
 
 void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 										 CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
@@ -1350,9 +1281,7 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 
 	if (CBoundsRect__IsOverlappingBounds(SIMPLE_ANIM_RECT, &pThis->m_Bounds))
 	{
-#ifdef PLATFORM_PORT
 		if (g_turok_logic_tick && !s_bSimpleFarBand)   /* SIMGATE: pickups, warps and morphs advance (and emit particles) on logic ticks only */
-#endif
 		CGameSimpleInstance__Advance(pThis);
 
 		if (    (CBoundsRect__IsOverlappingBounds(SIMPLE_VIEW_RECT, &pThis->m_Bounds))
@@ -1401,12 +1330,8 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 						// draw static instance
 
 						// draw shadow ?
-#ifdef PLATFORM_PORT
 						/* far band: no blob shadow, a small decal under the fog (it was 11% of a far river tile's draw) */
 						if ((pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SHADOW) && !s_bSimpleFarBand)
-#else
-						if (pThis->ah.ih.m_pEA->m_dwTypeFlags & AI_TYPE_SHADOW)
-#endif
 							CGameSimpleInstance__DrawShadow(pThis, ppDLP);
 
 						// instance orientation
@@ -1415,7 +1340,6 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 						nObjType = CInstanceHdr__TypeFlag(&pThis->ah.ih);
 						if (AI_IsWarp(nObjType) || AI_IsMorph(nObjType))
 						{
-#ifdef PLATFORM_PORT
 							/* #19: m_MorphInc is written by Advance, which runs on logic ticks only, so it still holds the
 							 * LAST TICK's increment on a render-only present; CGeometry__MorphInc's once-per-update guard is
 							 * keyed by frame_number, which changes every present, so a visible warp/morph advanced its phase
@@ -1423,9 +1347,6 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 							 * increment 0: the mesh is still (re)written for this present's parity buffer at the current
 							 * phase (CGeometry__Morph), the phase just does not advance. Tick presents are unchanged. */
 							CGeometry__MorphInc(&pThis->m_Geometry, 0, (g_turok_logic_tick && !GetApp()->m_bPause && !s_bSimpleFarBand) ? pThis->m_MorphInc : 0.0f);   /* MiniMax: Advance returns before refreshing m_MorphInc while paused, so a paused tick would re-apply the last one */
-#else
-							CGeometry__MorphInc(&pThis->m_Geometry, 0, pThis->m_MorphInc);
-#endif
 
 							{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 							CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0, even_odd, FALSE, pThis->ah.ih.m_pEA->m_nTexture);
@@ -1450,7 +1371,6 @@ void CGameSimpleInstance__Draw(CGameSimpleInstance *pThis, Gfx **ppDLP,
 	}
 }
 
-#ifdef PLATFORM_PORT
 void CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
 												  CCartCache *pCache, CCacheEntry *pceTextureSetsIndex)
 {
@@ -1461,7 +1381,6 @@ void CGameSimpleInstance__DrawFarBand(CGameSimpleInstance *pThis, Gfx **ppDLP,
 	s_bSimpleFarBand = FALSE;
 	pThis->ah.ih.m_vPos = vPos;
 }
-#endif
 
 void CGameSimpleInstance__DrawShadow(CGameSimpleInstance *pThis, Gfx **ppDLP)
 {
@@ -1603,9 +1522,7 @@ void CGameStaticInstance__TakeFromROMEfficientStaticInstance(CGameStaticInstance
 		pThis->ih.m_pCurrentRegion	= &Regions[ORDERBYTES(pSource->m_nCurrentRegion)];
 
 	pThis->m_dwFlags = ORDERBYTES(pSource->m_wFlags);	/* PORT: big-endian WORD */
-#ifdef PLATFORM_PORT
 	pThis->m_tgfxRetain = 0;
-#endif
 }
 
 void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, CROMStaticInstance *pSource,
@@ -1664,9 +1581,7 @@ void CGameStaticInstance__TakeFromROMStaticInstance(CGameStaticInstance *pThis, 
 		pThis->ih.m_pCurrentRegion	= &Regions[ORDERBYTES(pSource->m_nCurrentRegion)];
 
 	pThis->m_dwFlags = pSource->m_bFlags;
-#ifdef PLATFORM_PORT
 	pThis->m_tgfxRetain = 0;
-#endif
 }
 
 void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
@@ -1686,14 +1601,12 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 		  && (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_PICKUP_KEY_MODE) )
 		return ;
 
-#ifdef PLATFORM_PORT
 	if (CGeometry__RetainReplay(pThis, ppDLP, pCache, pceTextureSetsIndex))
 	{
 		FARVIS_MARK(pThis);
 		return ;
 	}
 	CGeometry__RetainBegin(pThis);
-#endif
 
 	// make sure object index is current
 	pThis->m_pceObjectIndex = NULL;
@@ -1738,14 +1651,10 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 
 
 			// instance orientation
-#ifdef PLATFORM_PORT
 			/* The instance orientation, and the same matrix mirrored into the native HAL as the static/world
 			 * instance's modelview base (the identity/local base world terrain uses; actors extend it via the
 			 * DoDraw MUL/PUSH path): one decode feeds both, in that order. */
 			tgfx_feed_n64mtx(G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH, &pThis->m_mOrientation);
-#else
-  			TUROK_MATRIX(ppDLP, &pThis->m_mOrientation, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
-#endif
 
 			{ extern volatile const char *g_turok_phase; g_turok_phase = "stage"; }
 			CGeometry__DrawPart(&pThis->m_Geometry, ppDLP, pCache, 0,
@@ -1761,9 +1670,7 @@ void CGameStaticInstance__Draw(CGameStaticInstance *pThis, Gfx **ppDLP,
 
 		CIndexedSet__Destruct(&isObjectIndex);
 	}
-#ifdef PLATFORM_PORT
 	CGeometry__RetainEnd(pThis);
-#endif
 }
 
 
@@ -1827,9 +1734,7 @@ void CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCa
 
 				if (ConstantRateFrame || (ORDERBYTES(pEvent->m_Value) == -1.0f))	/* PORT: big-endian float */
 				{
-#ifdef PLATFORM_PORT
 					CVector3 off;	/* m_vOffset passed by ptr — swap into a local, don't mutate the shared blob */
-#endif
 					if (first)
 					{
 						first = FALSE;
@@ -1838,19 +1743,11 @@ void CGameStaticInstance__SendEvents(CGameStaticInstance *pThis, CCartCache *pCa
 
 					// multiply offset position by orientation matrix
 					// to find position in world coordinates
-#ifdef PLATFORM_PORT
 					off.x = ORDERBYTES(pEvent->m_vOffset.x); off.y = ORDERBYTES(pEvent->m_vOffset.y); off.z = ORDERBYTES(pEvent->m_vOffset.z);
 					CMtxF__VectorMult(mfOrient, &off, &vWorld);
 					AI_Event_Dispatcher(&pThis->ih, &pThis->ih,
 											  ORDERBYTES(pEvent->m_nEvent), AI_SPECIES_ALL,
 											  vWorld, ORDERBYTES(pEvent->m_Value));
-#else
-					CMtxF__VectorMult(mfOrient, &pEvent->m_vOffset, &vWorld);
-
-					AI_Event_Dispatcher(&pThis->ih, &pThis->ih,
-											  pEvent->m_nEvent, AI_SPECIES_ALL,
-											  vWorld, pEvent->m_Value);
-#endif
 				}
 			}
 
@@ -1893,20 +1790,12 @@ void CGameObjectInstance__TakeFromROMObjectInstance(CGameObjectInstance *pThis, 
 	 * (it only swaps 2/4-byte scalars), so these were left big-endian — read on LE a big-endian
 	 * float decodes to a denormal (~1e-41, prints as 0) or garbage, putting every animated object
 	 * at the origin with a junk scale -> culled/clipped (invisible). Swap component-wise. */
-#ifdef PLATFORM_PORT
 	pThis->ah.ih.m_vPos.x = ORDERBYTES(pSource->m_vPos.x); pThis->ah.ih.m_vPos.y = ORDERBYTES(pSource->m_vPos.y); pThis->ah.ih.m_vPos.z = ORDERBYTES(pSource->m_vPos.z);
-#else
-   pThis->ah.ih.m_vPos		= ORDERBYTES(pSource->m_vPos);
-#endif
 	pThis->ah.ih.m_CollisionHeightOffset = 0;
 
 	pThis->m_dwFlags = pSource->m_bFlags;
 
-#ifdef PLATFORM_PORT
 	pThis->m_vScale.x = ORDERBYTES(pSource->m_vScale.x); pThis->m_vScale.y = ORDERBYTES(pSource->m_vScale.y); pThis->m_vScale.z = ORDERBYTES(pSource->m_vScale.z);
-#else
-   pThis->m_vScale 			= ORDERBYTES(pSource->m_vScale);
-#endif
 	pThis->m_nAnims = 0;
 	pThis->m_BlendStart = pThis->m_BlendFinish = 0;
 
@@ -2308,7 +2197,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 	pBounds = (CROMBounds*) CIndexedSet__GetBlock(&isObjectInfo, CART_OBJECTINFO_bounds);
 
 	{
-#ifdef PLATFORM_PORT
 	/* CROMBounds m_vMin/m_vMax are big-endian model-space floats. Read raw they yield a
 	 * garbage m_BoundsRect (~1e17), so the object FAILS the anim_bounds_rect overlap test in
 	 * CScene__DrawInstances and is culled (invisible) — this is why animated objects/devices
@@ -2321,9 +2209,6 @@ void CGameObjectInstance__CalculateOrientationMatrix(CGameObjectInstance *pThis,
 	CROMBounds _bnd; turok_memcpy_unaligned(&_bnd, pBounds, sizeof _bnd);
 	bmin.x = ORDERBYTES(_bnd.m_vMin.x); bmin.y = ORDERBYTES(_bnd.m_vMin.y); bmin.z = ORDERBYTES(_bnd.m_vMin.z);
 	bmax.x = ORDERBYTES(_bnd.m_vMax.x); bmax.y = ORDERBYTES(_bnd.m_vMax.y); bmax.z = ORDERBYTES(_bnd.m_vMax.z);
-#else
-	CVector3 bmin = pBounds->m_vMin, bmax = pBounds->m_vMax;
-#endif
 	vCorners[0].x = bmin.x; vCorners[0].y = bmin.y; vCorners[0].z = bmin.z;
 	vCorners[1].x = bmax.x; vCorners[1].y = bmin.y; vCorners[1].z = bmin.z;
 	vCorners[2].x = bmax.x; vCorners[2].y = bmin.y; vCorners[2].z = bmax.z;
@@ -2560,9 +2445,7 @@ void CGameObjectInstance__AnimReceived(CGameObjectInstance *pThis, CCacheEntry *
 	if (CGameObjectInstance__StartFrame(pThis, pThis->m_asCurrent.m_nFrames, &startFrame))
 	{
 		pThis->m_asCurrent.m_cFrame = startFrame;
-#ifdef PLATFORM_PORT
 		pThis->m_asCurrent.m_fStep = 0.0f;   /* #07: a (re)loaded clip has no continuous predecessor: nothing to interpolate until its first Advance */
-#endif
 	}
 	if (CGameObjectInstance__IsAnimChanged(pThis) && (pThis->m_AI.m_dwStatusFlags2 & AI_IGNORESOUNDEVENTS))
 		CGameObjectInstance__SendAllDoorEvents(pThis, &isAnim);
@@ -3330,7 +3213,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 		return ;
 	}
 
-#ifndef KANJI
 	if ( 		(GetApp()->m_Mode == MODE_GAME)
 			&&	(GetApp()->m_dwCheatFlags & CHEATFLAG_DISCO)
 			&& (pThis->m_AI.m_Health) )
@@ -3352,7 +3234,6 @@ void CGameObjectInstance__DoAI(CGameObjectInstance *pThis)
 				return;
 		}
 	}
-#endif
 
 	switch (CGameObjectInstance__TypeFlag(pThis))
 	{
@@ -3542,7 +3423,6 @@ void CGameObjectInstance__WentOutOfAnimBounds(CGameObjectInstance *pThis)
 	pThis->m_asCurrent.m_pceAnim = NULL;
 }
 
-#ifdef PLATFORM_PORT
 /* SIMGATE: TRUE when CGameObjectInstance__SendAnimEvents would fire an event this frame (same test). */
 BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *pisAnim)
 {
@@ -3575,7 +3455,6 @@ BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *
 
 	return due;
 }
-#endif
 
 void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 													  CIndexedSet *pisAnim,
@@ -3587,14 +3466,12 @@ void CGameObjectInstance__SendAnimEvents(CGameObjectInstance *pThis,
 	int				cEvent, nEvents;
 	CVector3			vWorld;
 
-#ifdef PLATFORM_PORT
 	/* #17: an empty window ([f, f + frame_increment) with an increment <= 0, or NaN) matches no event,
 	 * so the scan below could only read the table and do nothing. Skip opening it. */
 	if (!(frame_increment > 0.0f))
 		return;
 	if (GetApp()->m_bPause || GetApp()->m_bTraining)    /* PAUSE/TRAINING: the animation is frozen, so no event can newly fire (see AnimEventDue) */
 		return;
-#endif
 
 	pbEvents = CIndexedSet__GetBlock(pisAnim, CART_ANIM_usEvents);
 	CUnindexedSet__ConstructFromRawData(&usEvents, pbEvents, FALSE);
@@ -3668,7 +3545,6 @@ void CGameObjectInstance__SendAllDoorEvents(CGameObjectInstance *pThis, CIndexed
 	}
 }
 
-#ifdef PLATFORM_PORT
 /* How much of a teleporting enemy is there, 0..1: nothing while the first beams play, then steadily up until the
  * game's appearance and the white glow after it are over. Presentation only; the game's timers are as they were. */
 static float CGameObjectInstance__TeleportShown(CGameObjectInstance *pThis)
@@ -3679,7 +3555,6 @@ static float CGameObjectInstance__TeleportShown(CGameObjectInstance *pThis)
 	left = 1.0f - left*(1.0f/(APPEARANCE_LENGTH*7/8 + APPEARANCEWHITE_LENGTH));
 	return TURFX_LT(left, 0.0f) ? 0.0f : left;
 }
-#endif
 
 void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CVector3 *pvOffset)
 {
@@ -3747,11 +3622,6 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 		CMtxF__ToMtx(mfRotate, *pmShadow);
 
 		// calc shadow transparency value
-#ifndef PLATFORM_PORT	/* the port's fades with TeleportShown, below */
-		if (pThis->m_AI.m_cRegenerateAppearance)
-			shadowTransparency = (BYTE) max(0, min(255, (1 - pThis->m_AI.m_cRegenerateAppearance/APPEARANCE_LENGTH)*(200 - height*(isPlayer ? (9/SCALING_FACTOR) : (12.5f/SCALING_FACTOR)))));
-		else
-#endif
 			shadowTransparency = (BYTE) max(0, min(255, (1 - pThis->m_cMelt/MELT_LENGTH)*(200 - height*(12.5f/SCALING_FACTOR))));
 
 
@@ -3770,7 +3640,6 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 
 		shadowTransparency = (BYTE)(((float)shadowTransparency) * pThis->m_ShadowPercentage / 100.0f);
 
-#ifdef PLATFORM_PORT
 		if (!isPlayer)
 		{	/* fx_shadows 2: where the sun shines on him, or a flame does, his shadow takes his shape and this one fades */
 			CROMRegionSet	*pSet = pThis->ah.ih.m_pCurrentRegion ? CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ah.ih.m_pCurrentRegion) : NULL;
@@ -3779,13 +3648,11 @@ void CGameObjectInstance__DrawShadow(CGameObjectInstance *pThis, Gfx **ppDLP, CV
 
 			shadowTransparency = (BYTE) (((shadowTransparency * (256 - nShaped)) >> 8) * shown);
 		}
-#endif
 		CGeometry__DrawShadow(ppDLP, pmShadow, !isPlayer, shadowTransparency);
 	}
 }
 
 
-#ifdef PLATFORM_PORT
 extern int		g_turok_logic_view_align_on;
 extern CQuatern	g_turok_logic_view_align;
 static CQuatern	s_sgDrawViewAlign;
@@ -3799,7 +3666,6 @@ static void CGameObjectInstance__RestoreDrawViewAlign(void)
 		s_sgViewAlignSwapped = FALSE;
 	}
 }
-#endif
 
 void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 {
@@ -3821,7 +3687,6 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 	{
 		CCacheEntry__ResetAge(pThis->m_asCurrent.m_pceAnim);
 
-#ifdef PLATFORM_PORT
 		/* SIMGATE: on a logic tick drawn with an interpolation alpha the player aims with the logic pose's
 		 * view alignment (tengine.c); the camera left the display pose's in m_qViewAlign. */
 		if (g_turok_logic_view_align_on)
@@ -3830,14 +3695,11 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 			GetApp()->m_qViewAlign = g_turok_logic_view_align;
 			s_sgViewAlignSwapped = TRUE;
 		}
-#endif
 		HWI_ZONE_BEGIN(ai);
-#ifdef PLATFORM_PORT
 		/* SIMGATE: the player's AI (weapons, RNG) and its animation/movement advance on logic ticks
 		 * only. On render-only frames m_vPos holds the interpolated position here, so an Advance would
 		 * also re-derive region/ground state from a position the logic never had. */
 		if (g_turok_logic_tick)
-#endif
 		CGameObjectInstance__DoAI(pThis);
 		HWI_ZONE_END(ai);
 
@@ -3846,13 +3708,10 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 			// This function in "cinecam.cpp"
 			frame_increment *= CGameObjectInstance__AnimSpeedScaler(pThis) ;
 			HWI_ZONE_BEGIN(adv);
-#ifdef PLATFORM_PORT
 			if (g_turok_logic_tick)   /* SIMGATE: see above */
-#endif
 			CGameObjectInstance__Advance(pThis);
 			HWI_ZONE_END(adv);
 
-#ifdef PLATFORM_PORT
 			CGameObjectInstance__RestoreDrawViewAlign();
 			/* SIMGATE: on a logic tick drawn with an interpolation alpha the player holds the logic pose for the
 			 * simulation (tengine.c); draw the model and shadow at the display pose, then put the logic pose back. */
@@ -3861,7 +3720,6 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 			  CVector3 _sgPos = pThis->ah.ih.m_vPos; float _sgRotY = pThis->m_RotY; CQuatern _sgQG = pThis->m_qGround;
 			  if (g_turok_player_disp_on)
 			  { pThis->ah.ih.m_vPos = g_turok_player_disp_pos; pThis->m_RotY = g_turok_player_disp_roty; pThis->m_qGround = g_turok_player_disp_qg; }
-#endif
 			// Don't follow turok if in cinema mode, else do!
 			if (GetApp()->m_Camera.m_CinemaMode)
 				CGameObjectInstance__CalculateOrientationMatrix(pThis, FALSE, vt_player_corners, mf_player_orient);
@@ -3871,10 +3729,8 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 			// draw shadow before z-buffer is cleared
 			vShadowOffset.x = vShadowOffset.y = vShadowOffset.z = 0;
 			CGameObjectInstance__DrawShadow(pThis, ppDLP, &vShadowOffset);
-#ifdef PLATFORM_PORT
 			  if (g_turok_player_disp_on)
 			  { pThis->ah.ih.m_vPos = _sgPos; pThis->m_RotY = _sgRotY; pThis->m_qGround = _sgQG; } }
-#endif
 
 
  			CIndexedSet__ConstructFromRawData(&isCurrentAnim,
@@ -3887,9 +3743,7 @@ void CGameObjectInstance__PreDrawPlayer(CGameObjectInstance *pThis, Gfx **ppDLP)
 		}
 	}
 
-#ifdef PLATFORM_PORT
 	CGameObjectInstance__RestoreDrawViewAlign();
-#endif
 	// Restore frame increment
 	frame_increment = PrevFrameIncrement ;
 }
@@ -4187,7 +4041,6 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	CAnimInstanceHdr	ah;
 	CVector3				vDesired;
 	int					collisions;
-#ifdef PLATFORM_PORT
 	/* B4: Collision3 returns 0 ("no collision") for a ray whose starting region has stale/NULL corner
 	 * pointers, and this function reads 0 collisions as a CLEAR line of sight. An origin whose region
 	 * cannot be traced does not establish visibility, so report not-visible instead of letting the guard
@@ -4195,7 +4048,6 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	 * ORIGIN's region is traversed by the ray; the target's position is just the endpoint. */
 	if (PORT_REGION_BAD(pThis->ih.m_pCurrentRegion))
 		return FALSE;
-#endif
 	ah = *pThis;
 	pThis->ih.m_vPos.y += 0.8f*pThis->ih.m_pEA->m_CollisionHeight;
 	vDesired = pTarget->m_vPos;
@@ -4657,7 +4509,7 @@ int g_turok_dodraw_bound = 0;   /* PORT: nNodes of the object currently in DoDra
 int g_turok_cur_obj_type = -1;  /* PORT: type of the object whose node DL was most recently emitted (canary context) */
 int g_turok_cur_node = -1;
 #endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /* DETTICK state hash (host only, TUROK_STATEHASH=1; default off = one cached-int test per instance).
  * Every instance CGameObjectInstance__Draw visits on a LOGIC-tick frame is folded (position, yaw,
  * health) into a running CRC32; port/src/os_shim.c calls turok_statehash_emit() at the next present,
@@ -4720,10 +4572,7 @@ void turok_statehash_emit(unsigned present)
 #else
 #define TUROK_STATEHASH_INST(p) ((void)0)
 #endif
-#ifdef PLATFORM_PORT
 BOOL CGameObjectInstance__AnimEventDue(CGameObjectInstance *pThis, CIndexedSet *pisAnim);
-#endif
-#ifdef PLATFORM_PORT
 #include "turok_grassbake.h"
 #ifdef TUROK_GRASSBAKE_HOST
 /* The ground-detail mask bake's object phase (scene.c CScene__GrassBakeTour, host developer builds only) draws a level
@@ -4841,19 +4690,16 @@ BOOL CGameObjectInstance__DrawStillBake(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 #endif
 
-#endif
 
 void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 										 CCacheEntry *pceTextureSetsIndex)
 {
 	TUROK_STATEHASH_INST(pThis);
-#ifdef PLATFORM_PORT
 	/* SIMGATE: the view-volume test below sets/clears ANIM_INSTANCE_VISIBLE, and the next logic tick
 	 * reads it (whether the instance runs AI, whether it goes to the transparent list and so the AI
 	 * order). On a render-only frame the test runs against the interpolated view, so the tick's value
 	 * is put back after the draw. */
 	DWORD _sgVisible = pThis->m_dwFlags & ANIM_INSTANCE_VISIBLE;
-#endif
 	CIndexedSet				isObjectIndex,
 								isGeometry,
 								isCurrentAnim,
@@ -4876,12 +4722,10 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	CAnimDraw				AnimDraw;
 
 	isPlayer = (pThis == CEngineApp__GetPlayer(GetApp())) ;
-#ifdef PLATFORM_PORT
 	/* render-interpolation: snapshot this instance's pre-tick world pos/yaw (DoAI/Advance below advance it to
 	 * the current tick) so the orientation matrix draws at lerp(prev,cur,alpha). Tick frames only. */
 	{ extern int g_turok_logic_tick;
 	  if (g_turok_logic_tick && !isPlayer) { pThis->m_ipPrevPos = pThis->ah.ih.m_vPos; pThis->m_ipPrevRotY = pThis->m_RotY; } }
-#endif
 
 	// Clear incase anything uses it (TRex!!)
 	pThis->pmtDrawMtxs = NULL ;
@@ -4940,11 +4784,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	 * the third request the list head is therefore info, object index, anims (most recent first) with all three aged to frame_number. The three ResetAge
 	 * calls below repeat the SAME touch sequence, which re-links each entry to the head in the same order and leaves the list and the ages exactly as they
 	 * are (the head early-out covers the last one). They are an identity here, so the port skips them: 3 relinks per visible actor draw. */
-#ifndef PLATFORM_PORT
-	CCacheEntry__ResetAge(pThis->m_pceAnimsIndex);
-	CCacheEntry__ResetAge(pThis->m_pceObjectIndex);
-	CCacheEntry__ResetAge(pThis->m_pceObjectInfo);
-#endif
 
 	// make sure anims index stays around
 
@@ -4959,16 +4798,12 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 	{
 		prevFrameIncrement = frame_increment;
 		HWI_ZONE_BEGIN(ai);
-#ifdef PLATFORM_PORT
 		if (g_turok_logic_tick)   /* SIMGATE: AI (timers, regeneration, RNG) runs on logic ticks only */
-#endif
 		CGameObjectInstance__DoAI(pThis);
 		HWI_ZONE_END(ai);
 		frame_increment = prevFrameIncrement;
 
-#ifdef PLATFORM_PORT
 		if (g_turok_logic_tick)   /* SIMGATE: visibility changes on logic ticks only (see _sgVisible) */
-#endif
 		CGameObjectInstance__SetNotVisible(pThis);
 
 		// make sure old animation doesn't get used
@@ -5005,7 +4840,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 						|| pThis->ah.ih.m_pEA->m_InteractiveAnim
 						|| !pThis->m_AI.m_Health
 						|| (distFromPlayerSquared < SQR(AI_DISTANCE))
-#ifdef PLATFORM_PORT
 						/* PORT: the N64 froze AI for enemies farther than a fixed 512u AND off-screen (a
 						 * CPU-saving cap). That capped enemy DETECTION well short of many enemies' designed
 						 * sight/hearing range, so distant enemies never notice the player ("enemies at a
@@ -5014,18 +4848,15 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 						 * in CEnemyAttributes) — it detects at exactly its intended range, no farther. */
 						|| (distFromPlayerSquared < AI_REACH(pThis->ah.ih.m_pEA->m_SightRadius))
 						|| (distFromPlayerSquared < AI_REACH(pThis->ah.ih.m_pEA->m_LoudRadius))
-#endif
 						)
 				{
 					sendEvents = TRUE;
 
 					HWI_ZONE_BEGIN(ai);
-#ifdef PLATFORM_PORT
 					/* SIMGATE: AI runs on logic ticks only. With frame_increment 0 it still drew RNG and
 					 * moved AI state on render-only frames; the anim events below fire in the window
 					 * [m_cFrame, m_cFrame + frame_increment), which is empty on those frames. */
 					if (g_turok_logic_tick)
-#endif
 					CGameObjectInstance__DoAI(pThis);
 					HWI_ZONE_END(ai);
 
@@ -5035,11 +4866,9 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 					// This function in "cinecam.cpp"
 					frame_increment *= CGameObjectInstance__AnimSpeedScaler(pThis) ;
 
-#ifdef PLATFORM_PORT
 					/* SIMGATE: animation, movement and collision advance on logic ticks only; the draw
 					 * below interpolates the pose and position between ticks. */
 					if (g_turok_logic_tick)
-#endif
 					if (pThis->m_asCurrent.m_pceAnim)
 					{
 						HWI_ZONE_BEGIN(adv);
@@ -5064,7 +4893,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 				if (!isPlayer)
 				{
-#ifdef PLATFORM_PORT
 					/* draw at the interpolated world pos/yaw (prev->cur by alpha). The d2 guard rejects a warp/teleport or
 					 * a pre-first-snapshot/garbage/NaN delta -> snap to cur. Restored right after the matrix build. */
 					CVector3 _ipSP; float _ipSR; int _ipDP = 0;
@@ -5082,9 +4910,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 					    { float _dr = pThis->m_RotY - pThis->m_ipPrevRotY;
 					      _dr = turok_wrap_pi(_dr);   /* O(1) — a garbage instance yaw was spinning this loop = freeze */
 					      pThis->m_RotY = pThis->m_ipPrevRotY + _dr*_a; } } }
-#endif
 					CGameObjectInstance__CalculateOrientationMatrix(pThis, FALSE, vTCorners, mfOrient);
-#ifdef PLATFORM_PORT
 					if (_ipDP) { pThis->ah.ih.m_vPos = _ipSP; pThis->m_RotY = _ipSR; }
 					if (!g_turok_logic_tick) pThis->m_BoundsRect = _ipSB;
 
@@ -5116,7 +4942,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 							CGameObjectInstance__SendAnimEvents(pThis, &isCurrentAnim, mfLive);
 					}
 					else
-#endif
 
 					if (sendEvents)
 						CGameObjectInstance__SendAnimEvents(pThis, &isCurrentAnim, mfOrient);
@@ -5163,9 +4988,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 							// get matrix table for drawing animated instances
 							pThis->pmtDrawMtxs = CAnimationMtxs__RequestMtxTable(nNodes);
-#ifdef PLATFORM_PORT
 							g_turok_dodraw_bound = nNodes;   /* DoDraw writes pmtDrawMtxs[nNode]; bound nNode to this */
-#endif
 							if (pThis->pmtDrawMtxs)
 							{
 								// Update head tracking
@@ -5215,9 +5038,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 										fx_color[3] = pThis->m_ModeTime ;	// Set trans
 
 										// Only fade if not pausing
-#ifdef PLATFORM_PORT
 										if (g_turok_logic_tick)   /* SIMGATE: the fade (and SetGone below) steps per logic tick */
-#endif
 										if (!GetApp()->m_bPause)
 											pThis->m_ModeTime += pThis->m_ModeMisc1 ;	// Misc1 = fade speed
 
@@ -5233,7 +5054,6 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 
 								if ((fx_mode != FXMODE_TOTRANSPARENT) || fx_color[3])
 								{
-#ifdef PLATFORM_PORT
 									/* Render-interpolate the skeletal animation: DoDraw poses from m_cFrame (blending keyframes by the
 									 * fractional frame), so drawing at an interpolated frame = smooth limbs between 30Hz logic ticks. Every
 									 * anim advances by the same global step per tick, so prev = cur - step; snap (no interp) when <1 step in
@@ -5252,14 +5072,11 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									    if (_sB > 0.0f && _ipfB >= _sB) pThis->m_asBlend.m_cFrame   = _ipfB - _sB * (1.0f - _a);
 									    _ipfDid = 1;
 									  } }
-#endif
 									CGameObjectInstance__DoDraw(pThis, &AnimDraw, 0,
 																	 	isPlayer ? mf_player_orient : mfOrient,
 																	 	TRUE);
 									FARVIS_MARK(pThis);
-#ifdef PLATFORM_PORT
 									if (_ipfDid) { pThis->m_asCurrent.m_cFrame = _ipfC; pThis->m_asBlend.m_cFrame = _ipfB; }
-#endif
 
 									fx_mode = FXMODE_NONE ;
 
@@ -5267,9 +5084,7 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 									if (pThis->m_ActiveSwooshes)
 										CFxSystem__CheckForAddingObjectSwooshEdge(&GetApp()->m_FxSystem, pThis, pThis->pmtDrawMtxs) ;
 								}
-#ifdef PLATFORM_PORT
 								turok_fx_shadow_end();	/* drawn or not: what comes next is no part of him */
-#endif
 
 								CIndexedSet__Destruct(&isGeometry);
 								CIndexedSet__Destruct(&isNodes);
@@ -5289,10 +5104,8 @@ void CGameObjectInstance__Draw(CGameObjectInstance *pThis, Gfx **ppDLP,
 				}
 			}
 
-#ifdef PLATFORM_PORT
 			if (!g_turok_logic_tick)
 				pThis->m_dwFlags = (pThis->m_dwFlags & ~ANIM_INSTANCE_VISIBLE) | _sgVisible;
-#endif
 			CGameObjectInstance__PostDraw(pThis, ppDLP);
 			frame_increment = prevFrameIncrement;
 
@@ -5317,7 +5130,6 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 	if (!CGameObjectInstance__IsDevice(pThis))
 		frame_increment *= enemy_speed_scaler;
 
-#ifndef KANJI
 	if (		(GetApp()->m_Mode == MODE_GAME)
 			&&	(GetApp()->m_dwCheatFlags & CHEATFLAG_DISCO)
 			&& pThis->m_AI.m_Health )
@@ -5325,7 +5137,6 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 		if ((frame_number % 250) > 150)
 			frame_increment *= 2.0f;
 	}
-#endif
 
 	// Boss function?
 	if ((pThis->m_pBoss) && (pThis->m_pBoss->m_pPreDrawFunction))
@@ -5389,7 +5200,6 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 		// freeze the enemy
 		frame_increment = 0.0f;
 	}
-#ifdef PLATFORM_PORT
 	// teleporting in: his opacity climbs through the whole effect, under the game's white glow
 	else if (pThis->m_AI.m_cRegenerateAppearance || pThis->m_AI.m_cRegenerateAppearanceWhite)
 	{
@@ -5403,7 +5213,6 @@ void CGameObjectInstance__PreDraw(CGameObjectInstance *pThis, Gfx **ppDLP)
 			fx_color[3] = 0;		// not here yet: not drawn
 		fx_color[4] = 255.0f*shown;
 	}
-#endif
 	// regeneration appearance ?
 	else if (pThis->m_AI.m_cRegenerateAppearance)
 	{
@@ -6182,11 +5991,7 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 			break ;
 
 		case AI_OBJECT_DEVICE_TREXELEVATOR:
-#ifndef KANJI
 			return 0 ;
-#else
-			return 1 ;
-#endif
 
 		case AI_OBJECT_DEVICE_CRYSTAL:
 			return CGameObjectInstance__GetCrystalModelIndex(pThis, nNode) ;
@@ -6292,7 +6097,6 @@ static void CGameObjectInstance__DrawNodePart(CGameObjectInstance *pThis, CAnimD
 #define DDRAW_PASS_SINGLE	0
 #define DDRAW_PASS_POSE		1
 
-#ifdef PLATFORM_PORT
 /* Item #5 TWO-PASS NODE LOOP. The node loop alternates pose-blend, section and stage code per
  * node and thrashes the 16 KB I-cache. Pass A walks the tree posing nodes and records the matrix
  * ops and DrawPart calls it would have made; pass B replays them back-to-back so the section/stage
@@ -6332,7 +6136,6 @@ static unsigned short		s_wDrawGen ;
 static CGameObjectInstance	*s_pTwoPassInstance ;
 static struct CActorSkin_t	*s_pDrawSkin ;	/* the walk poses for a skinned draw (actskin.h) */
 static BOOL					s_bSameInstReentry ;
-#endif
 
 /* =====================================================================================
  * Item #03 — PER-DRAW ANIMATION SAMPLER (read-only).
@@ -6386,7 +6189,7 @@ typedef struct TTurokAnimSampler
 } TTurokAnimSampler ;
 
 /* Host-only census (see TUROK_ANIM_CENSUS). The 3DS build carries no counters. */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 static unsigned long	s_cAnimSamples ;			// (node, clip) samples served by the sampler
 static unsigned long	s_cAnimNodeIdx ;			// node-index directory resolutions by the sampler
 static unsigned long	s_cAnimBlocks ;			// other block resolutions by the sampler
@@ -6736,20 +6539,16 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 										*childIndices;
 	int									nMtxFlags;
 
-#ifdef PLATFORM_PORT
 	/* GUARD: nNode indexes pmtDrawMtxs[nNode] (a 64-byte matrix write) and the node block.
 	 * The node hierarchy's child indices are big-endian DWORDs from the model; a stale/garbage
 	 * one yields an out-of-range nNode that writes far out of bounds, stomping adjacent memory
 	 * and garbling the renderer (the "camera + HUD corrupt while walking" bug). Bound it. */
 	{ extern int g_turok_dodraw_bound; extern int fprintf(void*,const char*,...); extern void *stderr;
 	  if (nNode < 0 || (g_turok_dodraw_bound > 0 && nNode >= g_turok_dodraw_bound)) {
-#ifdef PLATFORM_PORT
 	    if (nPass == DDRAW_PASS_POSE) s_bDrawOob = TRUE ;   /* out-of-range node: compact replay cannot trust the slot */
-#endif
 	    static int _c=0; if(_c++<12) fprintf(stderr,"[BT] DoDraw OOB node=%d (bound=%d) — skipped (would corrupt memory)\n", nNode, g_turok_dodraw_bound);
 	    return;
 	  } }
-#endif
 
 	BigHead = FALSE ;
 
@@ -6966,7 +6765,7 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 
 	pmFinal = &(pThis->pmtDrawMtxs[nNode]) ;
 
-#if defined(PLATFORM_PORT) && defined(TUROK_NAN_CANARY)
+#if defined(TUROK_NAN_CANARY)
 	/* Source-side corruption canary: if the just-computed node matrix is NaN or wildly huge, the
 	 * subsequent G_MTX_MUL would multiply garbage into the shared modelview, corrupting the camera/
 	 * HUD for the rest of this frame's DL. Log it (with object+node) and sanitize to identity so it
@@ -7007,9 +6806,7 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	}
 	else
 	{
-#ifdef PLATFORM_PORT
 		if (nPass != DDRAW_PASS_POSE || !s_pDrawSkin)	/* a skinned draw takes mfProd1 below */
-#endif
 		CMtxF__ToMtx(mfProd1, *pmFinal);
 
 		if (OnlyChild)
@@ -7023,7 +6820,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 		}
 	}
 
-#ifdef PLATFORM_PORT
 	if (nPass == DDRAW_PASS_POSE && s_pDrawSkin)
 		CActorSkin__SetNode(nNode, mfProd1) ;
 	if (nPass == DDRAW_PASS_POSE)
@@ -7049,7 +6845,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 			s_bDrawOpsFull = TRUE ;
 	}
 	else
-#endif
 	TUROK_MATRIX(pAnimDraw->ppDLP, pmFinal, nMtxFlags);
 
 	if (nPass == DDRAW_PASS_SINGLE)
@@ -7075,7 +6870,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 
 	if (!OnlyChild)
 	{
-#ifdef PLATFORM_PORT
 		if (nPass == DDRAW_PASS_POSE)
 		{
 			if (s_cDrawOps < TUROK_DODRAW_OP_MAX)
@@ -7088,7 +6882,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 				s_bDrawOpsFull = TRUE ;
 		}
 		else
-#endif
 		TUROK_POP_MATRIX(pAnimDraw->ppDLP);
 	}
 
@@ -7096,7 +6889,6 @@ static void CGameObjectInstance__DoDrawWalk(CGameObjectInstance *pThis, CAnimDra
 	CUnindexedSet__Destruct(&usChildIndices);
 }
 
-#ifdef PLATFORM_PORT
 static void CGameObjectInstance__DoDrawReplay(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)
 {
 	int			cOp;
@@ -7119,7 +6911,6 @@ static void CGameObjectInstance__DoDrawReplay(CGameObjectInstance *pThis, CAnimD
 		CGameObjectInstance__DrawNodePart(pThis, pAnimDraw, nNode);
 	}
 }
-#endif
 
 void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw,
 											int nNode, CMtxF mfParent, BOOL OnlyChild)
@@ -7130,7 +6921,6 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 
 	TurokAnimSamplerConstruct(&sampler, pThis, pAnimDraw) ;
 
-#ifdef PLATFORM_PORT
 	/* Tripwire: a nested DoDraw on the same instance during the two-pass window would rewrite the
 	 * shared pmtDrawMtxs and invalidate a compact replay. DoDraw has one non-recursive call site and
 	 * DrawNodePart never re-enters it, so this cannot fire today; it is a tripwire, not a gate. */
@@ -7182,7 +6972,6 @@ void CGameObjectInstance__DoDraw(CGameObjectInstance *pThis, CAnimDraw *pAnimDra
 		s_bInTwoPass = FALSE ;
 		s_pTwoPassInstance = NULL ;
 	}
-#endif
 
 	CGameObjectInstance__DoDrawWalk(pThis, pAnimDraw, nNode, mfParent, OnlyChild, DDRAW_PASS_SINGLE, &sampler) ;
 }

@@ -17,7 +17,7 @@
  *
  * Unset, every entry point returns after one cached test. Never compiled into the 3DS build.
  */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 
 #include "turok_gfx.h"
 #include "turok_bannerdump.h"
@@ -183,4 +183,4 @@ void tbd_dyn(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim, con
     fwrite(v, sizeof *v, (size_t) nv, fp);
 }
 
-#endif /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif /* !PLATFORM_3DS */

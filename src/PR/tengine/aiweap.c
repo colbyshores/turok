@@ -21,11 +21,9 @@ static BOOL	LastWeapon;
 //
 BOOL AI_Update_Turok_Weapon(CGameObjectInstance *pMe)
 {
-#ifdef PLATFORM_PORT
 	/* PORT: called with the player (GetPlayer()) which is NULL on the legal/title screens
 	 * (no level loaded). N64 tolerates the NULL deref; a protected host faults. Bail. */
 	if (!pMe) return FALSE;
-#endif
 
 	CTControl	*pCTControl = NULL;
 	CTMove		*pCTMove    = NULL;

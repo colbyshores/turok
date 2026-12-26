@@ -80,7 +80,7 @@ int g_turok_quit_requested = 0;
 
 /* PC quick-save / quick-load requests (F5 / F9 in the SDL2 backend), consumed by the tengine.c hook. A PC
  * convenience separate from the N64 save system; the 3DS has save points and the file-backed pak only. */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 int g_quicksave_req = 0, g_quickload_req = 0;
 #endif
 
@@ -95,7 +95,6 @@ void inputSetState(u16 button, s8 stick_x, s8 stick_y)
 }
 
 /* Shim -> here: fill controller `idx`'s OSContPad (passed opaquely) with the current input. */
-#if defined(PLATFORM_PORT)
 /* fakeinput 11 -- real-play entry path: boot -> title -> idle until the attract demo has played and
  * finished -> START -> new game -> settle -> the mode-7 patrol walk. Every phase advances on the
  * controller-poll count (one per game frame) and on engine state, never on wall-clock time, so a
@@ -130,7 +129,6 @@ static void fake11(OSContPad *pad)
         }
     }
 }
-#endif
 
 s32 inputReadController(s32 idx, void *npad)
 {

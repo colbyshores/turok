@@ -18,18 +18,15 @@ enum OptionSelections
 	OPTIONS_OPACITY,
 	OPTIONS_HANALOG,
 	OPTIONS_VANALOG,
-#ifdef PLATFORM_PORT
 	OPTIONS_DRAWDIST,			// PC+3DS port: draw-distance slider
-#endif
 #ifdef PLATFORM_3DS
 	OPTIONS_SWAPSTICKS,			// 3DS only: swap Circle Pad <-> C-stick (which stick moves vs looks)
 	OPTIONS_RECENTER,			// 3DS only: toggle vertical-look auto-recenter (ON=view returns to horizon; OFF=holds)
 	OPTIONS_INVERTLOOK,			// 3DS only: toggle vertical-look invert (ON=push up looks down; OFF=normal)
-#elif defined(PLATFORM_PORT)
+#else
 	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
 	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
 #endif
-#ifdef PLATFORM_PORT
 	OPTIONS_DISPLAY,			// PC + 3DS port: enters the display submenu (options.c DISPLAY_ROW_*)
 #ifdef THREEDS_UPDATER
 	OPTIONS_UPDATES,			// 3DS self-updater only: enters the UPDATES submenu (port/include/turok_updater.h)
@@ -38,7 +35,6 @@ enum OptionSelections
 	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
 #endif
 	OPTIONS_PADCONTROLS,		// PC + 3DS port: enters the gamepad button-remap submenu
-#endif
 	OPTIONS_CONTROL,
 	OPTIONS_BLOOD,				// no row in the German version
 	OPTIONS_EXIT,

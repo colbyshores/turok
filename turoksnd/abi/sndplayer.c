@@ -23,9 +23,7 @@
 #include <ultraerror.h>
 #include <assert.h>
 
-#ifdef PLATFORM_PORT
 unsigned long g_alSndpCoalesced;   /* posts a full queue freed, or did not make, because they changed nothing */
-#endif
 
 static s32 _sndpReclaim(ALSndPlayer *sndp, ALSndpEvent *next);
 
@@ -144,9 +142,7 @@ ALMicroTime _sndpNextEvent(ALSndPlayer *sndp)
 void __sndpPostEvent(ALSndPlayer *sndp, ALSndpEvent *evt, ALMicroTime delta)
 {
     if (!sndp->evtq.freeList.next && _sndpReclaim(sndp, delta == 0 ? evt : 0) == 2) {
-#ifdef PLATFORM_PORT
         g_alSndpCoalesced++;
-#endif
         return;
     }
     alEvtqPostEvent(&sndp->evtq, (ALEvent *)evt, delta);
@@ -238,9 +234,7 @@ static s32 _sndpReclaim(ALSndPlayer *sndp, ALSndpEvent *next)
         if (drop) {
             alUnlink((ALLink *)drop);   /* delta 0: the next item's delta is unchanged */
             alLink((ALLink *)drop, &sndp->evtq.freeList);
-#ifdef PLATFORM_PORT
             g_alSndpCoalesced++;
-#endif
             ret = 1;
             break;
         }

@@ -586,10 +586,8 @@ extern u64					audio_stack[];
 // is a real free-list allocator (i3D_mallocPool, coalescing) over this static array, so enlarging is safe.
 #if defined(PLATFORM_3DS)
 #define MEMORY_POOL_SIZE 	0x400000    /* 4MB — fits OG 3DS 64MB budget; ~2x the measured 1.77MB working set */
-#elif defined(PLATFORM_PORT)
-#define MEMORY_POOL_SIZE 	0x2000000   /* 32MB — PC, trivially available */
 #else
-#define MEMORY_POOL_SIZE 	0x16A000    /* N64: unchanged (real hardware budget) */
+#define MEMORY_POOL_SIZE 	0x2000000   /* 32MB — PC, trivially available */
 #endif
 extern u32 dynamic_memory_pool[];
 
@@ -688,7 +686,6 @@ void			CEngineApp__NewLife(CEngineApp *pThis) ;
 
 void			scSendCommand(OSSched *sc, OSScTask *pTask);
 
-#ifdef PLATFORM_PORT
 /* THE FAR VISIBILITY POLICY (tengine.c CEngineApp__FarBand): the band, the visual frustum, the fog-out and the far
  * budgets, read by every render-only far draw. Each budget keeps its candidates nearest first
  * (CEngineApp__FarListSlot), so what a full one leaves out is always its farthest, most fogged candidate. Every far
@@ -718,8 +715,7 @@ BOOL			CEngineApp__FarVisibleCorners(CBoundsRect *pRect, int nPts, CVector3 *pCo
 BOOL			CEngineApp__FarFoggedOut(CROMBounds *pBounds);
 BOOL			CEngineApp__FarFoggedOutCorners(int nPts, CVector3 *pCorners);
 int			CEngineApp__FarListSlot(void *pEntries, int size, int d2Offset, int *pn, int cap, float d2);
-#endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 void			CScene__FarVisMark(const void *pInst, int how);	/* the TUROK_FARVIS_CENSUS record: 1 drew, 2 waiting for its data (scene.c) */
 #define		FARVIS_MARK(pInst)	CScene__FarVisMark(pInst, 1)
 #define		FARVIS_PENDING(pInst)	CScene__FarVisMark(pInst, 2)	/* a far draw whose blocks are not at hand yet (far store) */

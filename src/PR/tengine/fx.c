@@ -44,13 +44,8 @@
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
  * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
 #define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
 #define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
 
 #include "graphu64.h"
 #include "debug.h"
@@ -466,7 +461,6 @@ void CFxSystem__AddEdgeToSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Mtx *pmtDraw
 	if (!pmtDrawMtxs)
 		return ;
 
-#ifdef PLATFORM_PORT
 	/* #18: the trail history grows by LOGIC time, not by present count. The callers run from the draw traversal, i.e.
 	 * on EVERY present, while edge lifetimes only decrease by frame_increment (0 on a render-only present): at 60 fps /
 	 * 30 Hz each logic tick used to append TWO edges (the second one a duplicate pose with an undecayed life), doubling
@@ -477,7 +471,6 @@ void CFxSystem__AddEdgeToSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Mtx *pmtDraw
 	  /* a paused / training tick poses nothing new (Advance returns early), so it must not append an unchanged-pose edge either */
 	  if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)
 		return ; }
-#endif
 
 	// Try allocate new edge
 	pEdge = CFxSystem__AllocateSwooshEdge(pThis, pSwoosh) ;
@@ -602,7 +595,6 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 	}
 
 	// Decrease life time
-#ifdef PLATFORM_PORT
 	/* MiniMax pass 3: a paused / training tick keeps frame_increment positive but nothing advances (the owner's Advance returns early), so the
 	 * trail must hold still. frame_increment is restored first (the scaler above changed it) and TRUE (swoosh still alive) is returned. */
 	if (GetApp()->m_bPause || GetApp()->m_bTraining)
@@ -610,7 +602,6 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 		frame_increment = PrevFrameIncrement ;
 		return TRUE ;
 	}
-#endif
 	pSwoosh->m_LifeTime -= frame_increment ;
 	if (pSwoosh->m_LifeTime < 0)
 		pSwoosh->m_LifeTime = 0 ;
@@ -665,7 +656,6 @@ BOOL CFxSystem__UpdateSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh)
 }
 
 
-#ifdef PLATFORM_PORT
 /*****************************************************************************
 *
 *	GBI-free S9 — NATIVE SWOOSH RIBBON
@@ -909,7 +899,6 @@ static void FxSwooshTally(BOOL native, INT32 verts)
 	else        { s_gbi++ ; }
 #endif
 }
-#endif /* PLATFORM_PORT */
 
 /*****************************************************************************
 *
@@ -946,7 +935,6 @@ void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Gfx **ppDLP)
 		NoOfVertices = pSwoosh->m_pInfo->m_NoOfEdgeVertices ;
 		NoOfSides = NoOfVertices - 1 ;
 
-#ifdef PLATFORM_PORT
 		/* Stage the whole ribbon as one native TRIS draw under an identity modelview (see
 		 * FxSwooshNative). */
 		if (FxSwooshNative(pSwoosh, ppDLP, pEdge1, pEdge2, NoOfVertices, NoOfSides))
@@ -955,7 +943,6 @@ void CFxSystem__DrawSwoosh(CFxSystem *pThis, CSwoosh *pSwoosh, Gfx **ppDLP)
 			return ;
 		}
 		FxSwooshTally(FALSE, 0) ;
-#endif
 
 	}
 }
@@ -1043,12 +1030,10 @@ void CFxSystem__Update(CFxSystem *pThis)
 		CFxSystem__UpdateSwooshes(pThis) ;
 
 		// Update timer fx's
-#ifdef PLATFORM_PORT
 		/* SIMGATE: timer fx count down frame_increment, so a spacing-0 timer fires on every call. Their
 		 * callbacks (cinematic explosions and tremors, cinecam.c) spawn particles, draw RNG and play
 		 * sounds: run them on logic ticks only. */
 		if (g_turok_logic_tick)
-#endif
 		CFxSystem__UpdateAllTimerFx(pThis) ;
 	}
 }
@@ -1203,9 +1188,7 @@ void CFxSystem__AddObjectSwoosh(CFxSystem *pThis, CGameObjectInstance *pObject, 
 		pSwoosh->m_LifeTime = pInfo->m_LifeTime ;
 		pSwoosh->m_pObject = pObject ;
 		pSwoosh->m_pParticle = NULL ;
-#ifdef PLATFORM_PORT
 		pSwoosh->m_PlayerShot = FALSE ;
-#endif
 
 		pObject->m_ActiveSwooshes++ ;
 	}
@@ -1226,9 +1209,7 @@ void CFxSystem__AddParticleSwoosh(CFxSystem *pThis, CParticle *pParticle, CSwoos
 		pSwoosh->m_LifeTime = pInfo->m_LifeTime ;
 		pSwoosh->m_pObject = NULL ;
 		pSwoosh->m_pParticle = pParticle ;
-#ifdef PLATFORM_PORT
 		pSwoosh->m_PlayerShot = (pParticle->m_dwFlags & PARTICLE_PLAYERSHOT) != 0 ;
-#endif
 
 		pParticle->m_ActiveSwooshes++ ;
 	}

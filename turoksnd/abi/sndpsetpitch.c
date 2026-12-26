@@ -33,12 +33,6 @@ void alSndpSetPitch(ALSndPlayer *sndp, f32 pitch)
      * do it. 
      */
 
-#ifdef _DEBUG
-    if ((sndp->target >= sndp->maxSounds) || (sndp->target < 0)){
-        __osError(ERR_ALSNDPSETPAR, 2, sndp->target, sndp->maxSounds-1);
-	return;
-    }
-#endif
 
     evt.pitch.type = AL_SNDP_PITCH_EVT;
     evt.pitch.state = &sState[sndp->target];

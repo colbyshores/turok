@@ -2,7 +2,7 @@
  * TUROK_BANNER_DUMP=<dir>; every entry point is a no-op when unset. Not part of the 3DS build. */
 #ifndef TUROK_BANNERDUMP_H
 #define TUROK_BANNERDUMP_H
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 #include "turok_gfx.h"
 void tbd_tex(uint64_t hash, int w, int h, int fmt, const void *texels);
 void tbd_mesh(uint64_t hash, const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni);

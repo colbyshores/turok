@@ -23,10 +23,6 @@
 #include <os_internal.h>
 #include <ultraerror.h>
 
-#ifdef AUD_PROFILE
-#include <os.h>
-extern u32 cnt_index, heap_num, heap_cnt, heap_max, heap_min, lastCnt[];
-#endif
 
 s32 alHeapCheck(ALHeap *hp)
 {
@@ -35,36 +31,7 @@ s32 alHeapCheck(ALHeap *hp)
     HeapInfo    *last = 0;
     u8          *ptr;
     
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
-#ifdef _DEBUG    
-    for (ptr = hp->base; ptr < hp->cur; ptr += hi->size){
-
-        hi = (HeapInfo *)ptr;
-
-        if ( hi->magic != AL_HEAP_MAGIC) {
-            if (last) {
-                __osError(ERR_ALHEAPCORRUPT, 0);
-            } else {
-                __osError(ERR_ALHEAPFIRSTBLOCK, 0);
-            }
-            
-            rv = 1;
-#ifdef AUD_PROFILE
-    PROFILE_AUD(heap_num, heap_cnt, heap_max, heap_min);
-#endif
-            return rv;
-        }
-
-        last = hi;
-
-    }
-#endif
-#ifdef AUD_PROFILE
-    PROFILE_AUD(heap_num, heap_cnt, heap_max, heap_min);
-#endif
     return rv;
 }
 

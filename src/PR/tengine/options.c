@@ -16,7 +16,7 @@
 
 // Position and dimentions of options screen
 #define OPTIONS_WIDTH	(g_cfg_language ? 266 : 208)		/* the labels of the other languages are longer */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /* PC: six sliders (21 px) and seven rows (12 px): resolution, fullscreen, display, controls, gamepad, blood, exit.
  * 8 above + 210 + 6 below; a German game has no blood row. The handedness row is hidden (COptions__SetDefaults). */
 #define OPTIONS_HEIGHT	(turokGerman() ? 212 : 224)
@@ -70,7 +70,6 @@ typedef	struct s_Option
 // Text
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_control_left[] = {"left handed"};
 static char	text_control_right[] = {"right handed"};
@@ -82,39 +81,16 @@ static char	text_blood_green[] = {"green blood"};
 static char	text_musicvolume[] = {"music volume"};
 static char	text_sfxvolume[] = {"sfx volume"};
 static char	text_opacity[] = {"opacity"};
-#ifdef PLATFORM_PORT
 /* PORT: the two analog-sensitivity sliders are repurposed as PER-STICK: m_HAnalog scales the whole LOOK/aim
  * stick (turn + look-pitch, control.c), m_VAnalog scales the MOVE stick (g_turok_forward/strafe, tmove.c).
  * (3DS Circle Pad + C-stick / a PC gamepad's two sticks.) N64 keeps the stock per-axis rows (the #else). */
 static char	text_hanalog[] = {"look sensitivity"};
 static char	text_vanalog[] = {"move sensitivity"};
-#else
-static char	text_hanalog[] = {"horizontal analog"};
-static char	text_vanalog[] = {"vertical analog"};
-#endif
 static char	text_exit[] = {"exit"};
 static char	text_levelicons[] = {"level icons"};
-#endif
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_control_left[] = {0x24, 0x19, 0x13, 0x18, 0x27, 0x2F, -1};
-static char	text_control_right[] = {0x21, 0x01, 0x13, 0x18, 0x27, 0x2F, -1};
 
-static char	text_blood_off[] = {0x32, 0x21, 0x40, 0x2F, 0x04, 0x19, -1};
-static char	text_blood_green[] = {0x32, 0x21, 0x40, 0x2F, 0x04, 0x27, -1};
-
-static char	text_musicvolume[] = {0x1C, 0x3E, 0x41, 0x2C, 0x40, 0x07, -1};
-static char	text_sfxvolume[] = {0x0A, 0x02, 0x27, 0x2F, -1};
-static char	text_opacity[] = {0x13, 0x02, 0x1e, 0x01, 0xab, -1};
-static char	text_hanalog[] = {0x00, 0x14, 0x25, 0x29, 0x8D, 0x8F, -1};
-static char	text_vanalog[] = {0x00, 0x14, 0x25, 0x29, 0x91, 0x92, -1};
-static char	text_exit[] = {0x6B, 0x7B, 0x70, -1};
-static char	text_levelicons[] = {0x82, 0x83, 0x93, 0xeb, 0xa0, 0xa1, -1};
-#endif
-
-#ifdef PLATFORM_PORT
 static char	text_drawdist[] = {"draw distance"};	// PC+3DS port slider label
 static char	text_fpscap_on[]  = {"30 fps cap on"};	// framecap30 1: present at most every 2nd display refresh
 static char	text_fpscap_off[] = {"30 fps cap off"};	// framecap30 0 (PC default; the 3DS default is on)
@@ -253,7 +229,6 @@ static int display_row_next(int row, int dir)	/* the next row shown, dir +1 down
 }
 static INT32 options_display_update(COptions *pThis) ;
 static void  options_display_draw(COptions *pThis, Gfx **ppDLP) ;
-#endif
 
 #ifdef PLATFORM_3DS
 /* 3DS swap-sticks row: the String is reassigned each Draw to show which stick is the analog MOVE stick
@@ -328,7 +303,6 @@ static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
 #endif	/* THREEDS_UPDATER */
 #endif	/* PLATFORM_3DS */
 
-#ifdef PLATFORM_PORT
 #include "turok_padbinds.h"
 /* ── GAMEPAD button-remap submenu (PC controller + 3DS) ─────────────────────────────────────────────────────
  * Shared across both ports: a "gamepad" main-menu row opens a box listing each remappable ACTION + its bound
@@ -382,9 +356,8 @@ static void  options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP) ;
 #endif
 static INT32 options_pad_update(COptions *pThis) ;
 static void  options_pad_draw(COptions *pThis, Gfx **ppDLP) ;
-#endif
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 #include "turok_binds.h"
 /* ── PC CONTROLS (key/mouse rebind) submenu ─────────────────────────────────────────────────────────────────
  * A sub-mode of the options screen (like EDIT_FOG), branched at the top of COptions__Update/Draw. State =
@@ -464,18 +437,15 @@ t_Option options[]=
 	OPTIONSBIG_SPACING, text_opacity,
 	OPTIONSBIG_SPACING, text_hanalog,
 	OPTIONSBIG_SPACING, text_vanalog,
-#ifdef PLATFORM_PORT
 	OPTIONSBIG_SPACING, text_drawdist,
-#endif
 #ifdef PLATFORM_3DS
 	OPTIONSMENU_SPACING, text_move_cstick,		// swap-sticks toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_recenter_on,		// recenter-look toggle; String reassigned each Draw
 	OPTIONSMENU_SPACING, text_invert_on,		// invert-look toggle; String reassigned each Draw
-#elif defined(PLATFORM_PORT)
+#else
 	OPTIONSMENU_SPACING, s_res_label,			// String reassigned each Draw (multi-state text row)
 	OPTIONSMENU_SPACING, text_fullscreen_off,	// String reassigned each Draw
 #endif
-#ifdef PLATFORM_PORT
 	OPTIONSMENU_SPACING, text_display,			// -> display submenu
 #ifdef THREEDS_UPDATER
 	OPTIONSMENU_SPACING, text_updates,			// -> UPDATES submenu (the self-updater)
@@ -484,7 +454,6 @@ t_Option options[]=
 	OPTIONSMENU_SPACING, text_controls,			// key/mouse rebind submenu
 #endif
 	OPTIONSMENU_SPACING, text_padcontrols,		// -> gamepad button-remap submenu (PC controller + 3DS)
-#endif
 	OPTIONSMENU_SPACING, text_control_left,
 	OPTIONSMENU_SPACING, text_blood_off,
 	OPTIONSMENU_SPACING, text_exit,
@@ -537,12 +506,7 @@ void COptions__SetAttractDefaults(COptions *pThis)
 	pThis->m_HAnalog = 128 ;
 	pThis->m_VAnalog = 128 ;
 	pThis->m_RHControl = TRUE;
-#ifdef KANJI
-	pThis->m_Blood = BLOOD_GREEN ;
-#endif
-#ifdef ENGLISH
 	pThis->m_Blood = BLOOD_RED ;
-#endif
 
 	GetApp()->m_Difficulty = MEDIUM ;
 
@@ -556,10 +520,8 @@ void COptions__SetDefaults(COptions *pThis)
 	pThis->m_Opacity = 255 ;
 	pThis->m_HAnalog = 100 ;
 	pThis->m_VAnalog = 100 ;
-#ifdef PLATFORM_PORT
 	s_StepLatch = 0;
-#endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 	/* Seed the resolution selector from the saved window size: exact preset match, else the nearest preset by
 	 * width (a hand-edited custom size shows the nearest preset label until the user cycles). */
 	{	int i, best = 0, bestd = 0x7fffffff;
@@ -578,12 +540,7 @@ void COptions__SetDefaults(COptions *pThis)
 	options[OPTIONS_CONTROL].Spacing = 0;
 #endif
 	pThis->m_RHControl = TRUE;
-#ifdef KANJI
-	pThis->m_Blood = BLOOD_GREEN ;
-#endif
-#ifdef ENGLISH
 	pThis->m_Blood = BLOOD_RED ;
-#endif
 
 	GetApp()->m_ActualMusicVolume = ((float)pThis->m_MusicVolume / 255.0);
 	GetApp()->m_ActualSFXVolume = ((float)pThis->m_SFXVolume / 255.0);
@@ -625,11 +582,9 @@ INT32 COptions__Update(COptions *pThis)
 	float				delta ;
 	INT32				ReturnValue = -1 ;
 
-#ifdef PLATFORM_PORT
 	if (options_fx_active())
 		return options_fx_update(pThis) ;
-#endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 	if (s_ControlsActive)
 		return options_controls_update(pThis) ;
 #endif
@@ -637,12 +592,10 @@ INT32 COptions__Update(COptions *pThis)
 	if (s_UpdActive)
 		return options_updates_update(pThis) ;
 #endif
-#ifdef PLATFORM_PORT
 	if (s_DisplayActive)
 		return options_display_update(pThis) ;
 	if (s_PadActive)
 		return options_pad_update(pThis) ;
-#endif
 
 	{
 		// Goto next selection?
@@ -652,7 +605,6 @@ INT32 COptions__Update(COptions *pThis)
 			pThis->m_Selection++ ;
 			if (pThis->m_Selection >= OPTIONS_END_SELECTION)
 				pThis->m_Selection = 0 ;
-#ifdef PLATFORM_PORT
 			/* skip any HIDDEN row (Spacing==0): the PC-hidden control row. */
 			{	int guard = 0 ;
 				while (options[pThis->m_Selection].Spacing == 0 && guard++ < OPTIONS_END_SELECTION) {
@@ -660,7 +612,6 @@ INT32 COptions__Update(COptions *pThis)
 					if (pThis->m_Selection >= OPTIONS_END_SELECTION) pThis->m_Selection = 0 ;
 				}
 			}
-#endif
 		}
 
 		// Goto previous selection?
@@ -670,14 +621,12 @@ INT32 COptions__Update(COptions *pThis)
 			pThis->m_Selection-- ;
 			if (pThis->m_Selection < 0)
 				pThis->m_Selection = OPTIONS_END_SELECTION-1 ;
-#ifdef PLATFORM_PORT
 			{	int guard = 0 ;
 				while (options[pThis->m_Selection].Spacing == 0 && guard++ < OPTIONS_END_SELECTION) {
 					pThis->m_Selection-- ;
 					if (pThis->m_Selection < 0) pThis->m_Selection = OPTIONS_END_SELECTION-1 ;
 				}
 			}
-#endif
 		}
 
 
@@ -740,7 +689,6 @@ INT32 COptions__Update(COptions *pThis)
 				if (pThis->m_VAnalog >255)
 					pThis->m_VAnalog = 255;
 				break ;
-#ifdef PLATFORM_PORT
 			case OPTIONS_DRAWDIST:
 			{	extern float g_cfg_drawdist; extern float turok_drawdist_sanitize(float v);
 				/* ONE slider: far-clip multiplier 1x..max (3x PC, 2x Old 3DS, 4x New 3DS) in 0.5x steps, one step
@@ -751,8 +699,7 @@ INT32 COptions__Update(COptions *pThis)
 					g_cfg_drawdist = turok_drawdist_sanitize(g_cfg_drawdist + 0.5f * (float)step) ;
 				break ;
 			}
-#endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 			case OPTIONS_RESOLUTION:
 			{	int step = options_step(delta);		/* prev/next preset */
 				if (step) {
@@ -781,7 +728,7 @@ INT32 COptions__Update(COptions *pThis)
 		}
 #endif
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 		if (ReturnValue == OPTIONS_RESOLUTION)		/* activate cycles forward through the presets + DESKTOP */
 		{
 			s_ResIndex++ ;
@@ -808,7 +755,6 @@ INT32 COptions__Update(COptions *pThis)
 			CTControl__CTControl(pThis->m_RHControl) ;
 			ReturnValue = -1 ;
 		}
-#ifdef PLATFORM_PORT
 		else if (ReturnValue == OPTIONS_DISPLAY)	/* activate enters the display submenu */
 		{
 			s_DisplayActive = 1 ;
@@ -821,7 +767,6 @@ INT32 COptions__Update(COptions *pThis)
 			s_PadSel = 0 ;
 			ReturnValue = -1 ;
 		}
-#endif
 #ifdef PLATFORM_3DS
 		else if (ReturnValue == OPTIONS_SWAPSTICKS)	/* activate toggles which stick moves vs looks */
 		{
@@ -856,19 +801,13 @@ INT32 COptions__Update(COptions *pThis)
 			if (pThis->m_Blood >= BLOOD_END)
 				pThis->m_Blood = BLOOD_OFF ;
 
-#ifdef KANJI
-			if (pThis->m_Blood == BLOOD_RED)
-				pThis->m_Blood = BLOOD_GREEN ;
-#endif
 			ReturnValue = -1 ;
 		}
 		else if (ReturnValue == OPTIONS_EXIT)
 		{
-#ifdef PLATFORM_PORT
 			/* persist the g_cfg-backed settings (turok.cfg) once on menu close. On PC a pending DESKTOP request has
 			 * been applied by now, so g_cfg_win_w/h holds the resolved dims. */
 			{ extern void turokConfigSave(void); turokConfigSave(); }
-#endif
 			pThis->m_Mode = OPTIONS_FADEDOWN ;
 		}
 		else
@@ -881,7 +820,7 @@ INT32 COptions__Update(COptions *pThis)
 	return ReturnValue ;
 }
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 //------------------------------------------------------------------------
 // CONTROLS submenu (key/mouse rebinding) — a sub-mode of the options screen.
 //------------------------------------------------------------------------
@@ -992,9 +931,8 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 		y += CONTROLS_ROW_SP ;
 	}
 }
-#endif	/* PLATFORM_PORT && !PLATFORM_3DS */
+#endif	/* !PLATFORM_3DS */
 
-#ifdef PLATFORM_PORT
 //------------------------------------------------------------------------
 // DISPLAY submenu — a sub-mode of the options screen. Every row activates (A / Enter): it toggles, cycles or opens a
 // submenu; on PC left / right change a setting as well. Back saves + returns. All applied LIVE. On the 3DS B (cancel)
@@ -1130,7 +1068,6 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 	}
 }
 
-#endif	/* PLATFORM_PORT: DISPLAY submenu */
 
 #ifdef THREEDS_UPDATER	/* only in a 3DS build */
 #include "turok_updater.h"
@@ -1278,7 +1215,6 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 }
 #endif	/* THREEDS_UPDATER */
 
-#ifdef PLATFORM_PORT
 //------------------------------------------------------------------------
 // EFFECTS submenu (graphics effects, port/include/turok_fx.h) — a sub-mode of the options screen, entered
 // from the DISPLAY submenu. One row per effect; activate (A / Enter) cycles its setting, back (or B) saves
@@ -1454,9 +1390,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 		y += FX_ROW_SP ;
 	}
 }
-#endif	/* PLATFORM_PORT: EFFECTS submenu */
 
-#ifdef PLATFORM_PORT
 //------------------------------------------------------------------------
 // GAMEPAD button-remap submenu (PC controller + 3DS) — a sub-mode of the options screen. Mirrors the PC
 // CONTROLS (key/mouse) submenu, but rebinds abstract PAD buttons and works on both ports. The backend
@@ -1635,7 +1569,6 @@ static void options_pad_draw_bottom(COptions *pThis, Gfx **ppDLP)
 	tgfx_stage_screen(TGFX_SCREEN_TOP, TGFX_BOTTOM_PADBIND);		/* end bottom-screen content */
 }
 #endif
-#endif	/* PLATFORM_PORT */
 
 
 //------------------------------------------------------------------------
@@ -1671,19 +1604,15 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			break ;
 	}
 
-#ifdef PLATFORM_PORT
 	if (options_fx_active()) { options_fx_draw(pThis, ppDLP) ; return ; }
-#endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 	if (s_ControlsActive) { options_controls_draw(pThis, ppDLP) ; return ; }
 #endif
 #ifdef THREEDS_UPDATER
 	if (s_UpdActive) { options_updates_draw(pThis, ppDLP) ; return ; }
 #endif
-#ifdef PLATFORM_PORT
 	if (s_DisplayActive) { options_display_draw(pThis, ppDLP) ; return ; }
 	if (s_PadActive) { options_pad_draw(pThis, ppDLP) ; return ; }
-#endif
 
 	{
 		if (pThis->m_Alpha)
@@ -1719,7 +1648,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			else
 				options[OPTIONS_CONTROL].String = text_control_left ;
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 			/* resolution: "1920 x 1080" (preset) or "desktop" (native). fullscreen: "fullscreen"/"windowed". */
 			if (s_ResIndex >= 0 && s_ResIndex < OPTIONS_RES_COUNT)
 				sprintf(s_res_label, "%d x %d", s_res_presets[s_ResIndex][0], s_res_presets[s_ResIndex][1]) ;
@@ -1740,10 +1669,8 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 			if (pThis->m_Blood == BLOOD_OFF)
 				options[OPTIONS_BLOOD].String = text_blood_off ;
-#ifndef KANJI
 			else if (pThis->m_Blood == BLOOD_RED)
 				options[OPTIONS_BLOOD].String = text_blood_red ;
-#endif
 			else
 				options[OPTIONS_BLOOD].String = text_blood_green ;
 			options[OPTIONS_BLOOD].Spacing = turokGerman() ? 0 : OPTIONSMENU_SPACING ;	/* a German game has no blood row */
@@ -1753,9 +1680,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 			y = OPTIONSMENU_Y ;
 			for (i=0; i<OPTIONS_END_SELECTION; i++)
 			{
-#ifdef PLATFORM_PORT
 				if (options[i].Spacing == 0) continue;  /* hidden row: PC control toggle */
-#endif
 				if (options[i].Spacing > OPTIONSMENU_SPACING)	/* a slider */
 				{
 					if (i == pThis->m_Selection)
@@ -1856,7 +1781,6 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 												x1+slidex+2, slidey-3) ;
 
 
-#ifdef PLATFORM_PORT
 			// DRAW DISTANCE (PC+3DS port slider): the knob sits on the 0.5x step, 1x at the left end
 			{	extern float g_cfg_drawdist; extern float turok_drawdist_max(void);
 				slidex = (int)((g_cfg_drawdist - 1.0f) / (turok_drawdist_max() - 1.0f) * 118.0f + 0.5f);
@@ -1864,14 +1788,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)BarOverlay, x1, slidey+5) ;
 				COnScreen__Draw16BitGraphic(ppDLP, (C16BitGraphic *)SliderOverlay, x1+slidex+2, slidey-3) ;
 			}
-#endif
 
-#ifndef PLATFORM_PORT	/* the port's longer list has no room for it */
-			// draw heading
-			COnScreen__Draw16BitGraphic(ppDLP,
-												(C16BitGraphic *)OptionsOverlay,
-												320/2 - (ONSCRN_SW16(((C16BitGraphic *)OptionsOverlay)->m_Width)/2), OPTIONS_Y+6) ;
-#endif
 
 
 		}
@@ -2035,12 +1952,10 @@ void DrawLevelKeys(CKeys *pThis, Gfx **ppDLP, t_LevelKey *Array, int y)
 		 * `on16_env()` and the native arm drew every level-key icon untinted (white) — the
 		 * locked ones included. Publish the state UNGATED (that is what the native draw reads
 		 * back at its marker) and gate only the emit. */
-#ifdef PLATFORM_PORT
 		if (*Array->Variable & (1<<Array->Bit))
 			COnScreen__Set16BitEnv(255, 255, 255, (int) (255*pThis->m_Alpha)) ;
 		else
 			COnScreen__Set16BitEnv(55, 55, 255, (int) (200*pThis->m_Alpha)) ;
-#endif
 
 		COnScreen__Draw16BitGraphic(ppDLP,
 											Array->Graphic,
@@ -2137,9 +2052,6 @@ void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
 		// draw each option
 		COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
 		y = KEYSMENU_Y ;
-#ifdef KANJI
-		COnScreen__PrepareKanjiFont(ppDLP);
-#endif
 		for (i=0; i<KEYS_END_SELECTION; i++)
 		{
 			COnScreen__DrawText(ppDLP,

@@ -12,16 +12,10 @@
 /*****************************************************************************
 * Text
 *****************************************************************************/
-#ifdef ENGLISH
 static char	text_nocontrollerfound[] = {"there are no"};
 static char	text_pleasereboot[] = {"controllers attached"};
 static char	text_nintendo[] = {"to the nintendo 64"};
-#endif
 
-#ifdef KANJI
-static char	text_nocontrollerfound[] = {0x09, 0x27, 0x13, 0x25, 0x41, 0x21, 0x76, 0x56, 0x57, 0x55, 0x68, 0x71, 0x5d, 0x4d, 0x68, 0x59, 0x75, -1};
-static char	text_pleasereboot[] = {0x22, 0x0d, 0x40, 0x13, 0x57, 0x5d, 0x53, 0x79, 0x56, 0x4d, -1};
-#endif
 
 
 /*****************************************************************************
@@ -122,18 +116,12 @@ void CLegalScreen__Draw(Gfx **ppDLP)
 		COnScreen__SetFontScale(1.0f, 2.0f) ;
 		COnScreen__SetFontColor(ppDLP, 50, 250, 50, 250, 250, 50) ;
 
-#ifndef KANJI
 		y = 100 ;
-#else
-		y = 120 ;
-#endif
 		COnScreen__DrawText(ppDLP, text_nocontrollerfound, 320/2, y, 255, TRUE, FALSE) ;
 		y += 40 ;
 		COnScreen__DrawText(ppDLP, text_pleasereboot, 320/2, y, 255, TRUE, FALSE) ;
-#ifndef KANJI
 		y += 40 ;
 		COnScreen__DrawText(ppDLP, text_nintendo, 320/2, y, 255, TRUE, FALSE) ;
-#endif
 
 
 	}
@@ -394,15 +382,6 @@ t_Credit TheCredits[] =
 	{CREDIT_TXS, CREDIT_TYS, ""},
 	{CREDIT_XS, CREDIT_YS, "reze memari"},
 	{CREDIT_XS, CREDIT_YS, ""},
-#ifdef KANJI
-	// translations
-	{CREDIT_TXS, CREDIT_TYS, ""},
-	{CREDIT_TXS, CREDIT_TYS, "translation"},
-	{CREDIT_TXS, CREDIT_TYS, ""},
-	{CREDIT_XS, CREDIT_YS, "bob timbello"},
-	{CREDIT_XS, CREDIT_YS, "konno ayaki"},
-	{CREDIT_XS, CREDIT_YS, ""},
-#endif
 
 
 	// qa credits
@@ -840,9 +819,6 @@ void CCredits__Draw(Gfx **ppDLP)
 
 
 	COnScreen__InitFontDraw(ppDLP) ;
-#ifdef KANJI
-	COnScreen__PrepareLargeFont(ppDLP);
-#endif
 	GetApp()->m_OnScreen.m_ShadowXOff = 1 ;
 	GetApp()->m_OnScreen.m_ShadowYOff = 1 ;
 

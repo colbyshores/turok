@@ -21,7 +21,7 @@ def ok(c, what):
 rom = (repo / "src/PR/tengine/romstruc.c").read_text(); scene = (repo / "src/PR/tengine/scene.c").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); plan = (repo / "port/src/c3d/05_combiner_plan.inc").read_text(); glp = (repo / "port/src/gl/02_program.inc").read_text()
 ok(rom.index("turok_fx_shadow_begin(") < rom.index("turok_fx_shadow_end();"), "the enemy's draw is bracketed")
-ok(scene.index("CScene__DrawTransparentInstances(pThis, ppDLP);\n#ifdef PLATFORM_PORT\n		turok_fx_stage_shadows();") > 0, "the shadows come after the last actor")
+ok(scene.index("CScene__DrawTransparentInstances(pThis, ppDLP);\n		turok_fx_stage_shadows();") > 0, "the shadows come after the last actor")
 ok(c3d.index("    drawOutlines(); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL") and "i = sSilEnd - 1; continue;" in c3d, "PICA: the outlines once, before the eyes, which step over them")
 ok("0x000000FF, 0);       // no outline" in c3d and "glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);" in (repo / "port/src/gl/09_fx.inc").read_text(), "GL and PICA: an image starts with the light going on for ever")
 ok("clamp((w.a - o.a) * 16.0 - 6.0 * 16.0 / 255.0, 0.0, 1.0)" in glp and "p->st[0].a_x4 = p->st[1].a_x4 = 1;" in plan, "GL and PICA: the same bias and gain")

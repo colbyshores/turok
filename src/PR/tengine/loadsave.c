@@ -93,7 +93,6 @@ int	SaveRequestMode ;
 //------------------------------------------------------------------------------
 // Text
 //------------------------------------------------------------------------------
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_yes[] = {"yes"};
 static char	text_no[] = {"no"} ;
@@ -171,91 +170,9 @@ static char	text_cheatcode[] = {"cheat code"};
 
 char	text_errorcontroller[] = {"error,controller"} ;
 char	text_pakdamaged[] = {"pak damaged."} ;
-#endif
 
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_yes[] = {0x64, 0x4D, -1};
-static char	text_no[] = {0x4D, 0x4D, 0x4F, -1} ;
-
-static char	text_ok[] = {0xE8, 0xE6, -1};
-static char	text_enter[] = {0xA6, 0xA7, -1};
-
-static char	text_load[] = {0x25, 0x41, 0x2F, -1};
-static char	text_exit[] = {0x6B, 0x7B, 0x70, -1};
-
-static char	text_save[] = {0x0D, 0x41, 0x32, -1};
-static char	text_delete[] = {0x9E, 0x9F, -1};
-static char	text_showall[] = {0x19, 0x39, 0x01, 0x23, 0xA0, 0xA1, -1};
-
-static char	text_nocontroller[] = {0x09, 0x27, 0x13, 0x25, 0x41, 0x21, 0x34, 0x40, 0x07, 0x76, -1};
-static char	text_pakfound[] = {0x56, 0x57, 0x55, 0x68, 0x71, 0x5d, 0x4d, 0x68, 0x59, 0x75, -1} ;
-
-static char	text_incompatible[] = {0x03, 0x21, 0x41, -1};
-static char	text_error[] = {0x03, 0x21, 0x41, -1} ;
-static char	text_novalidfiles[] = {0x2A, 0x41, 0x1D, 0x17, 0x41, 0x13, 0x76, 0x4C, 0x6F, 0x68, 0x59, 0x75, -1} ;
-static char	text_gamenotloaded[] = {0x25, 0x41, 0x2F, 0x56, 0x71, 0x68, 0x59, 0x75, 0x7A, 0x57, 0x5A, -1};
-
-static char	text_controllerpak[] = {0x09, 0x27, 0x13, 0x25, 0x41, 0x21, 0x34, 0x40, 0x07, -1};
-
-static char	text_gamesavedpress[] = {0x0D, 0x41, 0x32, 0xA2, 0xA3, -1};
-static char	text_buttontoexit[] = {0x0C, 0x0F, 0x41, 0x13, 0x74, 0xA4, 0x57, 0x5D, 0x53, 0x79, 0x56, 0x4d, -1};
-static char	text_mustsaveover[] = {0x12, 0x3E, 0x25, 0x40, 0x07, 0x2A, 0x41, 0x1D, 0x63, -1};
-static char	text_aturokgame[] = {0x17, 0x41, 0x13, 0x74, 0x51, 0x52, 0x51, 0x4F, 0x70, 0x65, 0x5C, 0x6D, 0x4E, -1};
-static char	text_toomanyfiles[] = {0x2A, 0x41, 0x1D, 0x17, 0x41, 0x13, 0x76, 0xA5, 0x58, 0x77, 0x68, 0x58, -1};
-static char	text_noroom[] = {0x83, 0x52, 0x37, 0x41, 0x2C, 0x76, 0x4C, 0x6F, 0x68, 0x59, 0x75, -1};
-static char	text_gamenotsaved[] = {0x0D, 0x41, 0x32, 0x56, 0x71, 0x68, 0x59, 0x75, 0x7A, 0x57, 0x5A, -1};
-static char	text_cannotdelete[] = {0x9E, 0x9F, 0x7A, 0x52, 0x68, 0x59, 0x75, -1};
-static char	text_saveover[] = {0x0D, 0x24, 0x07, 0x13, 0x57, 0x5A, 0x17, 0x41, 0x13, 0x74, -1};
-static char	text_existinggame[] = {0x51, 0x52, 0x51, 0x4F, 0x68, 0x58, 0x51, -1};
-static char	text_thisgame[] = {/*0x9E, 0x9F,*/ 0x57, 0x68, 0x58, 0x51, -1};
-
-static char	text_createnewslot[] = {"new note"} ;
-
-static char	text_invincibility[] = {0x1d, 0x12, 0x06, -1};
-static char	text_spiritmode[] = {0x82, 0x83, 0x84, -1};
-static char	text_allweapons[] = {0x04, 0x41, 0x23, 0x02, 0x3b, 0x38, 0x27, -1};
-static char	text_unlimitedammo[] = {0x85, 0x1d, 0x2a, 0x27, -1};
-static char	text_bigheads[] = {0x2e, 0x05, 0x00, 0x0f, 0x1b, -1};
-static char	text_allmap[] = {0x19, 0x23, 0x1b, 0x40, 0x36, -1};
-static char	text_showallenemies[] = {0x1b, 0x40, 0x36, 0x03, 0x16, 0x1c, 0x41, -1};
-static char	text_tinyenemymode[] = {0x1c, 0x15, 0x03, 0x16, 0x1c, 0x41, -1};
-static char	text_bigenemymode[] = {0x2e, 0x05, 0x03, 0x16, 0x1c, 0x41, -1};
-static char	text_penandink[] = {0x12, 0x07, 0x0c, 0x10, 0x3d, 0x41, -1};
-static char	text_purdycolors[] = {0x05, 0x21, 0x41, 0x09, 0x27, 0x13, 0x25, 0x41, 0x23, -1};
-static char	text_levelwarp1[] = {0x26, 0x41, 0x23, 0x2F, 0x42, -1};
-static char	text_levelwarp2[] = {0x26, 0x41, 0x23, 0x2F, 0x43, -1};
-static char	text_levelwarp3[] = {0x26, 0x41, 0x23, 0x2F, 0x44, -1};
-static char	text_levelwarp4[] = {0x26, 0x41, 0x23, 0x2F, 0x45, -1};
-static char	text_levelwarp5[] = {0x26, 0x41, 0x23, 0x2F, 0x46, -1};
-static char	text_levelwarp6[] = {0x26, 0x41, 0x23, 0x2F, 0x47, -1};
-static char	text_levelwarp7[] = {0x26, 0x41, 0x23, 0x2F, 0x48, -1};
-static char	text_levelwarp8[] = {0x26, 0x41, 0x23, 0x2F, 0x49, -1};
-static char	text_gallery[] = {0x03, 0x16, 0x1c, 0x41, 0x2d, -1};
-static char	text_showcredits[] = {0x0c, 0x0f, 0x40, 0x19, 0x25, 0x41, 0x23, -1};
-static char	text_infinitelives[] = {0x2b, 0x27, 0x06, 0x1d, 0x2a, 0x27, -1};
-static char	text_quackmode[] = {0x35, 0x41, 0x0b, 0x41, 0x1f, 0x41, 0x2f, -1};
-static char	text_discomode[] = {-1};	// ?
-static char	text_allkeys[] = {0x04, 0x41, 0x23, 0x82, 0x83, 0x93, -1};
-static char	text_longhunterwarp[] = {0x18, 0x27, 0x0f, 0x41, -1};
-static char	text_mantiswarp[] = {0x1b, 0x27, 0x12, 0x3a, 0x0c, -1};
-static char	text_trexwarp[] = {0x24, 0x40, 0x07, 0x0c, -1};
-static char	text_campaignerwarp[] = {0x94, 0x95, 0x96, -1};
-static char	text_flymode[] = {0x0C, 0x05, 0x01, 0x1F, 0x41, 0x2F, -1};
-
-static char	text_activated[] = {0x04, 0x27, -1};
-static char	text_invalid[] = {0x34, 0x0c, 0x26, 0x41, 0x2f, 0x76, -1};
-static char	text_code[] = {0x5b, 0x76, 0x4d, 0x68, 0x58, -1};
-
-static char	text_entercheatcode[] = {0x34, 0x0C, 0x26, 0x41, 0x2F, 0xA6, 0xA7, -1};
-static char	text_cheatcode[] = {0x34, 0x0C, 0x26, 0x41, 0x2F, 0xA6, 0xA7, -1};
-
-// translates as 'controller pak error' (I hope!)
-char	text_errorcontroller[] = {0x09, 0x27, 0x13, 0x25, 0x41, 0x21, 0x34, 0x40, 0x07, -1};
-char	text_pakdamaged[] = {0x03, 0x21, 0x41, -1} ;
-#endif
 
 //------------------------------------------------------------------------------
 // Data and Structures
@@ -1788,7 +1705,7 @@ void CLoad__ExtractData(void)
 	GetApp()->m_BossFlags			 				= persist->BossFlags ;
 }
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /*--------------------------------------------------------------------------------------------------------
  * PC-ONLY file-based quick-save / quick-load (F5 / F9). A dev convenience SEPARATE from the in-game N64 save
  * system — on 3DS, saving goes through the save points + the file-backed Controller Pak (os_shim.c), so this
@@ -1880,7 +1797,7 @@ int CLoad__QuickLoadFromFile(void)
 			turok_save_path(), (int)CTurokMovement.CurrentCheckpoint);
 	return 0;
 }
-#endif /* PLATFORM_PORT */
+#endif /* !PLATFORM_3DS */
 
 
 
@@ -2043,11 +1960,8 @@ char cht_mantis[] =		{_s,_t,_p,_h,_n,_b,_r,_m,_l};
 char cht_trex[] =			{_g,_r,_g,_m,_l,_c,_h,_c,_k};
 char cht_campaigner[] =	{_r,_n,_t,_r,_c};
 char cht_flymode[] =		{_c,_r,_t,_r,_g,_b,_r,_b,_n,_s,_m,_t,_h};
-#ifndef KANJI
 char cht_discomode[] = 	{_s,_n,_f};
-#endif
 
-#ifdef ENGLISH
 char cht_gregmode[] = 	{_g,_r,_g,_c,_h,_n};
 char text_gregmode[] = {"greg mode"} ;
 char cht_danamode[] = 	{_d,_n,_c,_h,_n};
@@ -2062,7 +1976,6 @@ char cht_garymode[] = 	{_g,_r,_h,_r,_n,_r};
 char text_garymode[] = {"garys cheat"} ;
 char cht_bigcheat[] = 	{_m,_s,_t,_r,_b,_g,_s,_h,_t,_p,_r,_g,_r,_m,_m,_r};
 char text_bigcheat[] = {"the big cheat"} ;
-#endif
 
 //	{text_showallenemies,	sizeof(cht_allenemies),	cht_allenemies,	CHEATFLAG_SHOWALLENEMIES},	// 6
 //	{text_bigenemymode,		sizeof(cht_bigenemy),	cht_bigenemy,		CHEATFLAG_BIGENEMYMODE},	// 8
@@ -2097,10 +2010,7 @@ t_cheatcode	cheatcodes[] =
 	{text_trexwarp, 			sizeof(cht_trex),			cht_trex,			CHEATFLAG_WARPTREX},			// 24
 	{text_campaignerwarp,	sizeof(cht_campaigner),	cht_campaigner,	CHEATFLAG_WARPCAMPAIGNER},	// 25
 	{text_flymode,				sizeof(cht_flymode),		cht_flymode,		CHEATFLAG_FLYMODE},			// 26
-#ifndef KANJI
 	{text_discomode, 			sizeof(cht_discomode),	cht_discomode,		CHEATFLAG_DISCO},				// 26	MUST BE LAST
-#endif
-#ifdef ENGLISH
 	{text_gregmode, 			sizeof(cht_gregmode),	cht_gregmode,		CHEATFLAG_BIGHEADS | CHEATFLAG_ALLWEAPONS | CHEATFLAG_UNLIMITEDAMMO | CHEATFLAG_SHOWCREDITS},
 	{text_danamode, 			sizeof(cht_danamode),	cht_danamode,		CHEATFLAG_TINYENEMYMODE | CHEATFLAG_SHOWCREDITS},
 	{text_rhiamode, 			sizeof(cht_rhiamode),	cht_rhiamode,		CHEATFLAG_DISCO | CHEATFLAG_PURDYCOLORS},
@@ -2126,7 +2036,6 @@ t_cheatcode	cheatcodes[] =
 																							CHEATFLAG_WARPMANTIS |
 																							CHEATFLAG_WARPTREX |
 																							CHEATFLAG_WARPCAMPAIGNER},
-#endif
 } ;
 
 
@@ -2479,12 +2388,6 @@ void CCheatCode__Draw(CCheatCode *pThis, Gfx **ppDLP)
 	y = CHEATCODE_MENUY ;
 	for (i=0; i<CHEATCODE_END_SELECTION; i++)
 	{
-#ifdef KANJI
-		if (i<4)
-			COnScreen__PrepareLargeFont(ppDLP);
-		else
-			COnScreen__PrepareKanjiFont(ppDLP);
-#endif
 
 		COnScreen__DrawText(ppDLP,
 								  cheatcode_text[i].String,
@@ -2640,18 +2543,12 @@ void CGiveCheatCode__Draw(CGiveCheatCode *pThis, Gfx **ppDLP)
 		code = pThis->m_Codes ;
 		while (*code != -1)
 		{
-#ifdef KANJI
-			COnScreen__PrepareKanjiFont(ppDLP) ;
-#endif
 			COnScreen__DrawText(ppDLP, cheatcodes[*code].string, 320/2, y, (int)(255 * pThis->m_Alpha), TRUE, TRUE) ;
 			y += 16 ;
 
 			// enable the cheatcode
 			GetApp()->m_dwEnabledCheatFlags |= cheatcodes[*code].flags ;
 
-#ifdef KANJI
-			COnScreen__PrepareLargeFont(ppDLP) ;
-#endif
 			// draw the code
 			x = cheatcodes[*code].length * 16 ;
 			x /= 2 ;

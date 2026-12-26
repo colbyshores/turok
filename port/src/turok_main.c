@@ -52,7 +52,7 @@ void turokVideoSwap(void *frameBuf)
 {
     (void)frameBuf;
     g_frame++;
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     { extern void audioLockstepFrame(void); audioLockstepFrame(); }   /* TUROK_AUDIO_LOCKSTEP (default off) */
 #endif
     if (g_frame <= 8 || (g_frame % 60) == 0)
@@ -323,7 +323,7 @@ int main(int argc, char **argv)
     }
     BL("main: romdataInit ok -> turokGfxInit");
     { int _gw = 320, _gh = 240;
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
       /* Headless (EGL/OSMesa) render resolution: TUROK_WIN_W/H allow a widescreen capture (the SDL2
        * window uses g_cfg_win_w/h). Default 320x240. */
       { const char *ew = getenv("TUROK_WIN_W"), *eh = getenv("TUROK_WIN_H");

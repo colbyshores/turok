@@ -67,11 +67,7 @@ WORD UnpackRNC(RNC_fileptr FilePtr, BYTE *OutputBuffer)
  * exactly there, so the guard never trips on one; it applies to PC and 3DS alike.
  * MEASURED 2026-12-10, host: all 6670 RNC blocks in the retail ROM decode to exactly UncompressedSize
  * with the header CRC matching (0 bytes past the end). (vault: turok/findings/rnc-output-guard) */
-#if defined(PLATFORM_PORT)
 #define RNC_OUT_GUARD()  do { if (OutputPtr >= OutputEnd) return RNCERROR_OK; } while (0)
-#else
-#define RNC_OUT_GUARD()  ((void)0)
-#endif
 
 WORD UnpackMethod1(RNC_fileptr FilePtr, BYTE *OutputBuffer)
 {
@@ -188,11 +184,7 @@ WORD InputBitsM1(BYTE n)
             /* PORT/ARM: InputPtr advances by 2 bytes but a ULONG is read here, so the address is
              * 2-mod-4 every other iteration. A single `ldr` is unaligned-tolerant on ARMv6K, but
              * route it through the integer accessor to be explicit (and keep the UBSan run clean). */
-#ifdef PLATFORM_PORT
             BitBuffM1 = turok_rd_u32(InputPtr);
-#else
-            BitBuffM1 = *((ULONG *)InputPtr);
-#endif
             InputPtr += 2;
             BitBuffBits = 16;
         }

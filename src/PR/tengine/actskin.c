@@ -18,7 +18,6 @@
 
 #include "stdafx.h"
 
-#ifdef PLATFORM_PORT
 
 #include "actskin.h"
 #include "ai.h"
@@ -776,4 +775,3 @@ void CActorSkin__Draw(CActorSkin *pSkin, CGameObjectInstance *pThis, CAnimDraw *
 	g_turok_phase = "game";
 }
 
-#endif // PLATFORM_PORT

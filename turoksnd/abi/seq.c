@@ -45,42 +45,27 @@ void alSeqNew(ALSeq *seq, u8 *ptr, s32 len)
     seq->curPtr         = ptr;
     
     if (read32(seq) != IFF_FILE_HDR) {
-#ifdef _DEBUG
-        __osError(ERR_ALSEQNOTMIDI, 1, ptr);
-#endif        
         return;
     }
 
     read32(seq);        /* skip the length field */
 
     if (read16(seq) != 0) {
-#ifdef _DEBUG        
-        __osError(ERR_ALSEQNOTMIDI0, 1, ptr);
-#endif        
         return;
     }
 
     if (read16(seq) != 1) {
-#ifdef _DEBUG        
-        __osError(ERR_ALSEQNUMTRACKS, 1, ptr);
-#endif        
         return;
     }
 
     seq->division = read16(seq);
     if (seq->division & 0x8000) {
-#ifdef _DEBUG        
-        __osError(ERR_ALSEQTIME, 1, ptr);
-#endif        
         return;
     }
     
     seq->qnpt = 1.0/(f32)seq->division;
 
     if (read32(seq) != IFF_TRACK_HDR) {
-#ifdef _DEBUG        
-        __osError(ERR_ALSEQTRACKHDR, 1, ptr);
-#endif        
         return;
     }
 
@@ -98,31 +83,11 @@ void alSeqNextEvent(ALSeq *seq, ALEvent *event)
     s32         deltaTicks;
     s32         i;
 
-#ifdef _DEBUG
-    /* sct 1/17/96 - Warn if curPtr is beyond the end of sequence. */
-    if (seq->curPtr >= seq->base + seq->len)
-	__osError(ERR_ALSEQOVERRUN, 0);
-#endif
     
     deltaTicks = readVarLen(seq);   /* read the delta time */
     seq->lastTicks += deltaTicks;
     status = read8(seq);
     
-#if _DEBUG
-    /*
-     * System exclusives are not supported, so just skip them and read
-     * the next event
-     */
-    if ((status == 0xf0) || (status == 0xf7)) {
-        __osError(ERR_ALSEQSYSEX, 0);
-        len = readVarLen(seq);
-        for (i = 0; i < len; i++) {
-            read8(seq);
-        }
-        alSeqNextEvent(seq,event);
-        return;
-    }
-#endif
     
     if (status == AL_MIDI_Meta) {
         u8 type = read8(seq);
@@ -143,15 +108,6 @@ void alSeqNextEvent(ALSeq *seq, ALEvent *event)
             event->msg.end.type   = type;
             event->msg.end.len    = read8(seq);
         } else {
-#ifdef _DEBUG
-            __osError(ERR_ALSEQMETA, 1, type);
-            len = readVarLen(seq);
-            for (i = 0; i < len; i++) {
-                read8(seq);
-            }
-            alSeqNextEvent(seq,event);
-            return;
-#endif            
         }
 
         seq->lastStatus = 0;

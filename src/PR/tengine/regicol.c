@@ -159,7 +159,6 @@ void CCollide__RegionCollision(CCollide *pThis)
 
 			for (cEdge=0; cEdge<3; cEdge++)
 			{
-#ifdef PLATFORM_PORT
 				/* PORT (M5 collision parse incomplete): some regions carry un-relocated/garbage corner
 				 * pointers that pass the NULL/N64-range guard but deref UNMAPPED host memory -> SEGV.
 				 * This is the common crash site for every collision caller (player ground-track, weapon
@@ -174,7 +173,6 @@ void CCollide__RegionCollision(CCollide *pThis)
 				  if (_ca < 0x10000UL || _ca >= 0x80000000UL || _cb < 0x10000UL || _cb >= 0x80000000UL
 				      || _da < -0x10000000L || _da > 0x10000000L || _db < -0x10000000L || _db > 0x10000000L)
 				    continue; }
-#endif
 				pvCornerA = &(*ppCurrentRegion)->m_pCorners[cEdge]->m_vCorner;
 				pvCornerB = &(*ppCurrentRegion)->m_pCorners[(cEdge == 2) ? 0 : (cEdge + 1)]->m_vCorner;
 

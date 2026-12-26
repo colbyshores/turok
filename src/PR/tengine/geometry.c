@@ -13,7 +13,6 @@
 #include "dlists.h"
 #include "tmove.h"
 
-#ifdef PLATFORM_PORT
 #include "turok_gfx.h"      /* GBI-free HAL (S1: native section meshes) */
 #include "turok_german.h"
 #include "turok_fx.h"       /* fx_sunlight: the render copy of a PRELIT section */
@@ -33,7 +32,6 @@ _Static_assert((int) TGFX_CC_MODULATERGBA == G_CC_MODULATERGBA__G_CC_MODULATERGB
                "TGFX_CC S10 ids vs geometry.h combine modes");
 _Static_assert((int) TGFX_RM_PASS_CLD_SURF_2D == G_RM_PASS__G_RM_CLD_SURF2,
                "TGFX_RM enum drift vs geometry.h render modes");
-#endif
 
 #include "debug.h"
 #include "turok_hwinstr.h"
@@ -43,13 +41,8 @@ _Static_assert((int) TGFX_RM_PASS_CLD_SURF_2D == G_RM_PASS__G_RM_CLD_SURF2,
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
  * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
 #define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
 #define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
 
 
 // globals
@@ -61,7 +54,6 @@ BOOL			draw_intersect_geometry = TRUE ;
 
 DWORD			fx_mode = FXMODE_NONE;
 
-#ifdef PLATFORM_PORT
 /* GBI-free S2 — the ALPHA-COMPARE half of the coverage state, tracked as the DL state it IS.
  * `MATERIAL_MASK` is a SECTION FLAG; the discard Fast3D performs comes from
  * `gDPSetAlphaCompare(G_AC_THRESHOLD)`, an OTHERMODE word the DL emits at exactly ONE site
@@ -75,10 +67,8 @@ DWORD			fx_mode = FXMODE_NONE;
  * This mirrors the two emission sites below; it is write-once-per-emit and read by
  * turokMaterialFromSection, so the N64 path is untouched (the whole tracker is port-gated). */
 static int		s_dl_ac_thresh = 0;
-#endif
 float			fx_color[5] = { 255, 255, 255, 255, 255 };
 
-#ifdef PLATFORM_PORT
 /* ============================================================================
  * GBI-free S2 — the section's ACTUAL prim/env colour, captured AT THE EMIT SITES.
  *
@@ -136,23 +126,12 @@ static void turokEmitEnvColor(Gfx **ppDLP, float r, float g, float b, float a)
 	/* P5: same rule — the record is the native ENV (the fx_mode "to colour"), the word is not. */
 	(void) ppDLP;
 }
-#else
-/* N64 / first-party build: no capture, straight to the GBI (byte-identical emit). */
-#define TUROK_SEC_RESET(ps)						((void) 0)
-#define turokEmitPrimColor(dl, m, l, r, g, b, a)	gDPSetPrimColor((*(dl))++, (m), (l), (r), (g), (b), (a))
-#define turokEmitRenderMode(pp, a, b)		gDPSetRenderMode((*(pp))++, (a), (b))
-#define turokEmitClearGeometryMode(pp, m)	gSPClearGeometryMode((*(pp))++, (m))
-#define turokEmitSetGeometryMode(pp, m)		gSPSetGeometryMode((*(pp))++, (m))
-#define turokEmitEnvColor(dl, r, g, b, a)		gDPSetEnvColor((*(dl))++, (r), (g), (b), (a))
-#endif
 
 // CGeometry implementation
 /////////////////////////////////////////////////////////////////////////////
 
 void	CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
-#ifdef PLATFORM_PORT
 static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
-#endif
 
 // callbacks
 void	CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget);
@@ -164,7 +143,6 @@ void CGeometry__ResetDrawModes(void)
 	current_combine_mode = -1 ;
 }
 
-#ifdef PLATFORM_PORT
 /* fx_mode belongs to one actor: PreDraw sets it, PostDraw clears it. An actor whose animation goes away in the
  * middle of its draw never reaches PostDraw, and its effect would then colour the world. Called where a frame
  * starts and before the HUD, never from CGeometry__ResetDrawModes: DrawShadow calls that one between an actor's
@@ -174,11 +152,9 @@ void CGeometry__ResetEffect(void)
 	fx_mode = FXMODE_NONE;
 	fx_color[0] = fx_color[1] = fx_color[2] = fx_color[3] = fx_color[4] = 255;
 }
-#endif
 
 
 /////////////////////////////////////////////////////////////////////////////
-#ifdef PLATFORM_PORT
 /* ── P5: the combine-mode DECISION is not gateable — and, it turns out, neither is the EMIT ──────
  * `CGeometry__SetCombineMode` is a decision (`current_combine_mode = mode`, which
  * `turokMaterialFromSection` reads to build the native material) followed by an emit. The
@@ -272,31 +248,9 @@ static uint32_t s_native_staged_rm;
 		 turok_native_walk_render_mode(s_native_staged_rm))
 #define turokEmitClearGeometryMode(pp, m)	turok_native_walk_geometry_mode((uint32_t)(m), 0u)
 #define turokEmitSetGeometryMode(pp, m)		turok_native_walk_geometry_mode(0u, (uint32_t)(m))
-#else
-#define turokEmitCombineMode(...)			gDPSetCombineLERP(__VA_ARGS__)
-#define turokEmitTexLod(p, v)				gDPSetTextureLOD((*(p))++, (v))
-#define turokEmitTextureOff(p)				gSPTexture((*(p))++, 0, 0, 0, G_TX_RENDERTILE, G_OFF)
-#define turokEmitPipeSync(p)				gDPPipeSync((*(p))++)
-#define turokEmitBlendColor(p, r, g, b, a)	gDPSetBlendColor((*(p))++, (r), (g), (b), (a))
-#define turokEmitAlphaCompare(p, f)			gDPSetAlphaCompare((*(p))++, (f))
-/* Render/geometry modes keep the gDP/gSP forms from the N64 block above. */
-#endif
 
 void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode)
 {
-#ifndef PLATFORM_PORT
-	/* N64: memoize to skip redundant combine emits. PORT: the memo (current_combine_mode) is a
-	 * game-side shadow of gfx_pc's PERSISTENT rdp.combine_mode. The camera setup re-issues
-	 * projection/viewport/scissor each frame but NOT the combine/render/othermode, so these persist
-	 * across frames and the only guard is this desyncable cache. If gfx_pc's real combine ever
-	 * diverges from the cache (a raw emit, an interactive fx_mode draw order), a cache HIT skips the
-	 * needed re-emit and the wrong combiner bleeds into the world AND the HUD. Always emit on the
-	 * port: when synced this is a visual no-op; when desynced it re-syncs gfx_pc every section. */
-	if (current_combine_mode == mode)
-	{
-		return ;
-	}
-#endif
 
 	current_combine_mode = mode;
 
@@ -491,14 +445,6 @@ void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode)
 /////////////////////////////////////////////////////////////////////////////
 BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 {
-#ifndef PLATFORM_PORT
-	/* PORT: always emit — see CGeometry__SetCombineMode. Returning TRUE on every call also makes the
-	 * masked-material path (DrawSection ~937) ALWAYS re-emit gDPSetAlphaCompare(G_AC_THRESHOLD) +
-	 * gDPSetBlendColor, so the alpha-compare (independent persistent other_mode_l state, untracked by
-	 * this cache) can never be left stale across draws. */
-	if (current_render_mode == mode)
-		return FALSE;
-#endif
 
 	current_render_mode = mode;
 
@@ -734,7 +680,6 @@ BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode)
 }
 
 
-#ifdef PLATFORM_PORT
 /////////////////////////////////////////////////////////////////////////////
 //
 // Build a backend-agnostic TGfxMaterial from a section.
@@ -971,11 +916,9 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	pOut->key.flags = flags;
 }
 
-#endif /* PLATFORM_PORT */
 
 
 /////////////////////////////////////////////////////////////////////////////
-#ifdef PLATFORM_PORT
 /* ============================================================================
  * WORLD-RETAIN (docs/PERF_O3DS_60FPS_PLAN.md item 38).
  *
@@ -1327,9 +1270,7 @@ void CGeometry__RetainEnd(CGameStaticInstance *pThis)
 	pThis->m_tgfxRetain = (DWORD) (s - s_ret_pool) + 1;
 }
 
-#endif /* PLATFORM_PORT: WORLD-RETAIN */
 
-#ifdef PLATFORM_PORT
 /* ============================================================================
  * SECTION-FAST (docs/PERF_O3DS_60FPS_PLAN.md item 41).
  *
@@ -1518,7 +1459,6 @@ static int turokSectReplay(CGameSection *g, SecSlot *s)
 	s_dl_ac_thresh = s->ac_out;
 	return idx;
 }
-#endif /* PLATFORM_PORT: SECTION-FAST */
 
 void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int nNode, int nPart, BOOL Inter, int nFrame)
 {
@@ -1611,11 +1551,7 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 	HWI_ZONE_END(drawp);
 }
 
-#ifdef PLATFORM_PORT
 static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
-#else
-void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
-#endif
 {
 	void					*pbDispList;
 	CGameSection		*pGameSect;
@@ -1625,27 +1561,21 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	int					nBitmap, nPalette,
 							multU, multV;
 	DWORD					newRenderMode;
-#ifdef PLATFORM_PORT
 	int					retAnim;
 	int					defer;		/* item 1: culled here, so no decode and no material build */
-#endif
 
 	newRenderMode = (DWORD) -1;
-#ifdef PLATFORM_PORT
 	retAnim = (nFrame < 0);	/* the texture frame follows the animation clock (WORLD-RETAIN: volatile) */
 	defer = 0;
-#endif
 
 	// in decompressed section, block 0 is the CGameSection struct
 	pGameSect = (CGameSection*) CIndexedSet__GetBlock(pisSection, 0);
 
 	TUROK_SEC_RESET(pGameSect);
-#ifdef PLATFORM_PORT
 	if (s_ret)
 		s_ret->entered++;
-#endif
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 	{	/* GBI-free S2 — QA capture lever `TUROK_FXFORCE=<FXMODE_*>` (1..7): force one special-effect
 		 * mode on EVERY section. The fx path only fires on live game state (an enemy melting,
 		 * freezing, regenerating or glaring — romstruc.c:8969..9245, or a portal device), which
@@ -1680,7 +1610,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		CTextureLoader__GetTextureInfo(&pGameSect->m_TextureLoader, &textureInfo);
 
 		if (nFrame < 0)
-#ifdef PLATFORM_PORT
 		{
 			/* PORT: drive world texture animation (torch flames, water, animated decals) from the
 			 * 30Hz-paced tick clock, not the per-presented-frame game_frame_number — otherwise at the
@@ -1693,24 +1622,13 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			else
 				nFrame = g_turok_tex_anim_frame / _ps;
 		}
-#else
-			nFrame = game_frame_number/textureInfo.m_pFormat->m_PlaybackSpeed;
-#endif
 
-#ifdef PLATFORM_PORT
 		/* x % 1 == 0 for any x: skip the ARM11 software divide for single-bitmap/palette textures. */
 		nBitmap = (textureInfo.m_nBitmaps == 1) ? 0 : nFrame % textureInfo.m_nBitmaps;
 		if (textureInfo.m_nPalettes)
 			nPalette = (textureInfo.m_nPalettes == 1) ? 0 : nFrame % textureInfo.m_nPalettes;
 		else
 			nPalette = 0;
-#else
-		nBitmap = nFrame % textureInfo.m_nBitmaps;
-		if (textureInfo.m_nPalettes)
-			nPalette = nFrame % textureInfo.m_nPalettes;
-		else
-			nPalette = 0;
-#endif
 
 		if (pGameSect->m_dwMatFlags & MATERIAL_REFLECT_MAP)
 		{
@@ -1763,12 +1681,10 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		 * the record, so a deferred record would poison the retain slot), fx modes (SECTION-FAST is off
 		 * for them anyway), and anything the cull itself declines (no bounds, sectcull off, mesh not
 		 * selected) — those take the normal path unchanged. */
-#ifdef PLATFORM_PORT
 		if (turokSecDeferOn() && !s_ret && fx_mode == FXMODE_NONE
 			&& tgfx_native_pretest_culled((TGfxMesh) pGameSect->m_tgfxMesh))
 			defer = 1;
 		if (!defer)
-#endif
 		{
 		HWI_ZONE_BEGIN(texd);
 		CTextureLoader__LoadTexture(&pGameSect->m_TextureLoader, ppDLP,
@@ -2004,9 +1920,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	// Draw transparent materials?
 	if ((pGameSect->m_dwMatFlags & MATERIAL_TRANSPARENCY) && (!draw_transparent_geometry))
 	{
-#ifdef PLATFORM_PORT
 		turokSectNote(pGameSect, 2, 0, 0, pGameSect->m_TextureLoader.m_rpTextureSet ? &textureInfo : NULL);
-#endif
 		return ;
 	}
 
@@ -2057,9 +1971,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			{
 				turokEmitBlendColor(*ppDLP, 255, 255, 255, 1);
 				turokEmitAlphaCompare(*ppDLP, G_AC_THRESHOLD);
-#ifdef PLATFORM_PORT
 				s_dl_ac_thresh = 1;   /* published to the native material (see its definition) */
-#endif
 			}
 		}
 		else
@@ -2068,9 +1980,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			{
 				if (!draw_intersect_geometry)
 				{
-#ifdef PLATFORM_PORT
 					turokSectNote(pGameSect, 2, 0, 0, pGameSect->m_TextureLoader.m_rpTextureSet ? &textureInfo : NULL);
-#endif
 					return ;
 				}
 
@@ -2115,11 +2025,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 		if (	 (!(pGameSect->m_dwMatFlags & MATERIAL_PRELIT))
 			 || (   (GetApp()->m_Mode == MODE_GAME)
 				  && (   (CTurokMovement.SpiritualTime > 0)
-#ifndef KANJI
 						|| (GetApp()->m_dwCheatFlags & CHEATFLAG_DISCO) ) ) )
-#else
-						)))
-#endif
 		{
 			geomMode |= G_LIGHTING;
 		}
@@ -2141,7 +2047,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	// in decompressed section, block 1 is the display list
 	pbDispList = CIndexedSet__GetBlock(pisSection, 1);
 
-#ifdef PLATFORM_PORT
 	/* Compute the HAL material for this section (current_combine_mode/current_render_mode were
 	 * set by the decision tree above) and stage the (mesh, material, state) record; the backend
 	 * replays it in display-list order. There is no section display list to fall back on: a
@@ -2192,16 +2097,11 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			}
 		}
 	}
-#else
-	gSPDisplayList((*ppDLP)++, RSP_ADDRESS((BYTE*)pbDispList + 8));
-#endif
 
 	if (pGameSect->m_dwMatFlags & MATERIAL_MASK)
 	{
 		turokEmitAlphaCompare(*ppDLP, G_AC_NONE);
-#ifdef PLATFORM_PORT
 		s_dl_ac_thresh = 0;   /* the section's own DL resets the word; so does the native state */
-#endif
 	}
 
 	if (pGameSect->m_TextureLoader.m_rpTextureSet)
@@ -2209,7 +2109,6 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 			turokEmitTexLod(*ppDLP, G_TL_TILE);
 }
 
-#ifdef PLATFORM_PORT
 void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame)
 {
 	extern int g_turok_tex_anim_frame;
@@ -2301,9 +2200,7 @@ void CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSecti
 	turokSectTrackers(s);
 	g->m_tgfxFast = (DWORD) (s - s_sec_pool) + 1;
 }
-#endif /* PLATFORM_PORT: SECTION-FAST wrapper */
 
-#ifdef PLATFORM_PORT
 /* ============================================================================
  * GBI-free S7 — the native blob shadow (docs/gbi-free/findings/s7-shadow-decal-seam.md).
  *
@@ -2408,14 +2305,12 @@ static uint32_t turokNativeStageShadow(BOOL Decal, BYTE Alpha, const TGfxDrawSta
 	return tgfx_native_stage_state(mesh, &mat, st);
 }
 
-#endif /* PLATFORM_PORT */
 
 void CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha)
 {
 
   	TUROK_MATRIX(ppDLP, pmShadow, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 
-#ifdef PLATFORM_PORT
 	{
 		uint32_t	idx = 0;
 
@@ -2453,7 +2348,6 @@ void CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha)
 			return;
 		}
 	}
-#endif
 
 
 	CGeometry__ResetDrawModes();
@@ -2481,7 +2375,6 @@ void CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
                             "Object Geometry");
 }
 
-#ifdef PLATFORM_PORT
 /* TRUE when every texture set the part CGeometry__DrawPart would draw for node nNode uses is at hand (with g_cartPeekOnly set:
  * resident, or from the far store, which builds one block a frame). Same part index rule as DrawPart. Copies the section's
  * loader, so the section is left as it is. Adds the part's mesh vertices to *pnVerts when it is given. */
@@ -2563,11 +2456,9 @@ BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD d
 	}
 	return atHand;
 }
-#endif
 
 #define BOUNDS_CHECK_THRESHOLD	24
 
-#ifdef PLATFORM_PORT
 /* --------------------------------------------------------------------------
  * GBI-free S1: build a native HAL mesh (TGfxMesh) from the decoded polystream.
  *
@@ -2701,7 +2592,6 @@ static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newV
 	return mesh;
 }
 
-#endif /* PLATFORM_PORT */
 
 void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 {
@@ -2753,9 +2643,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	Gfx 				*pDLP;
 	Vtx				*vertices, *newVertices, *pVert, *boundsVertices;
 	BYTE				*inBytes, *pOutPlace;
-#ifdef PLATFORM_PORT
 	const void		*pSunVerts;
-#endif
 	int				cBlock, cSize;
 	BOOL				boundsCheck;
 	int				dir[3], dot;
@@ -2826,12 +2714,10 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				CUnindexedSet__ConstructFromRawData(&usPStream, pbPStream, FALSE);
 				nFacets = CUnindexedSet__GetBlockCount(&usPStream);
 				facets = (WORD*) CUnindexedSet__GetBasePtr(&usPStream);
-#ifdef PLATFORM_PORT
 				/* PORT: poly-stream facets are big-endian packed 16-bit WORDs (vtx indices bits 0/5/10,
 				 * LASTINRUN bit 15). Swap ONCE here in the size pass; the build pass shares this blob.
 				 * CGeometry__Decompress is a one-time decompress callback, so no re-entry double-swap. */
 				{ int _f; for (_f = 0; _f < nFacets; _f++) facets[_f] = ORDERBYTES(facets[_f]); }
-#endif
 
 				// vertices
 				pbVertices = CIndexedSet__GetBlock(&isSection, CART_SECTION_usVertices);
@@ -2956,13 +2842,11 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 			// usNewChildNodeIndices
 			pbNewChildNodeIndices = pBytes + offset + nodesOffset + nodeOffset;
 			memcpy(pbNewChildNodeIndices, pbChildNodeIndices, childNodeIndicesSize);
-#ifdef PLATFORM_PORT
 			/* PORT: DWORD child-node indices are big-endian; DoDraw recurses with them as nNode.
 			 * Swap the DATA only (skip the US header — swapping it corrupts the block-count). */
 			{ CUnindexedSet _us; int _n,_i; DWORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewChildNodeIndices,FALSE);
 			  _n=CUnindexedSet__GetBlockCount(&_us); _d=(DWORD*)CUnindexedSet__GetBasePtr(&_us);
 			  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }
-#endif
 
 			nodeOffset += childNodeIndicesSize;
 			CIndexedSet__SetBlockCount(&isNewNode, 1);
@@ -2974,12 +2858,10 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 			// usNewChildNodeIndices
 			pbNewPartIndices = pBytes + offset + nodesOffset + nodeOffset;
 			memcpy(pbNewPartIndices, pbPartIndices, partIndicesSize);
-#ifdef PLATFORM_PORT
 			/* PORT: DWORD part indices are big-endian (DrawPart partIndices[...]). Swap DATA only. */
 			{ CUnindexedSet _us; int _n,_i; DWORD *_d; CUnindexedSet__ConstructFromRawData(&_us,pbNewPartIndices,FALSE);
 			  _n=CUnindexedSet__GetBlockCount(&_us); _d=(DWORD*)CUnindexedSet__GetBasePtr(&_us);
 			  for(_i=0;_i<_n;_i++) _d[_i]=ORDERBYTES(_d[_i]); }
-#endif
 
 			nodeOffset += partIndicesSize;
 			CIndexedSet__SetBlockCount(&isNewNode, 2);
@@ -3038,10 +2920,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 
                CGameSection__TakeFromRomSection(pbNewGameSection, pbROMSection,
 																pThis->m_pceTextureSetsIndex);
-#ifdef PLATFORM_PORT
 				pbNewGameSection->m_tgfxMesh = (DWORD) TGFX_NULL;	/* set below once the mesh is built */
 				pbNewGameSection->m_tgfxFast = 0;
-#endif
 
 					gameSectionSize = FixAlignment(sizeof(CGameSection), IS_ALIGNMENT);
          		sectionOffset += gameSectionSize;
@@ -3140,7 +3020,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 							pOutPlace++;
 						}
 					}
-#ifdef PLATFORM_PORT
 					/* PORT: the de-interleave is a pure byte-plane transpose (no byte swap). Each Vtx's
 					 * six 16-bit fields (ob[0..2] pos, flag, tc[0..1]) are big-endian — swap them. The
 					 * cn[4]/n[3]/a fields are single BYTEs (shared union tail) and stay raw. */
@@ -3151,11 +3030,8 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						vt->v.flag =ORDERBYTES(vt->v.flag);
 						vt->v.tc[0]=ORDERBYTES(vt->v.tc[0]); vt->v.tc[1]=ORDERBYTES(vt->v.tc[1]);
 					}
-#endif
 
-#ifdef PLATFORM_PORT
 					pSunVerts = NULL;
-#endif
 					// light vertices
 					if (		(pbNewGameSection->m_dwMatFlags & MATERIAL_PRELIT)
 							&& !(GetApp()->m_dwCheatFlags & CHEATFLAG_PURDYCOLORS) )
@@ -3194,13 +3070,11 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 								break;
 						}
 
-#ifdef PLATFORM_PORT
 						/* fx_sunlight: the mesh's colours from the level's re-baked curve, taken from a render copy
 						 * while the normals are still there; the cached section keeps the game's bake below. Morph
 						 * nodes (nParts >= 3) re-upload the game's colours each frame, so they stay stock. */
 						if (nParts < 3)
 							pSunVerts = turok_sunlight_section(newVertices, nVertices, dir);
-#endif
 						for (cVertex=0; cVertex<nVertices; cVertex++)
 						{
 							pVert = &newVertices[cVertex];
@@ -3231,7 +3105,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				(void) cFacet;
 				(void) vertexCount;
 
-#ifdef PLATFORM_PORT
 				/* Build the native mesh from the same decoded stream. The mesh is owned by this cache
 				 * entry: when the cart cache drops the block (it re-decompresses at a new address by
 				 * design) the handle is released at end of frame.
@@ -3257,7 +3130,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						                                     (const void*) pbNewGameSection->m_TextureLoader.m_rpTextureSet);
 					tgfx_owner_end();
 				}
-#endif
 
 
 					sectionOffset += newSectionSize;
@@ -3464,7 +3336,6 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 							}
 						}
 
-#ifdef PLATFORM_PORT
 						/* Native mesh: the destination part's VBO/AABB was built at decompress
 						 * from the initial array. Mirror this frame's in-place blend into the
 						 * mesh so the drawn part (portals, morph props, animated water) is the
@@ -3476,7 +3347,6 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 								tgfx_mesh_update_verts((TGfxMesh) pGameSect->m_tgfxMesh,
 								                       (const TGfxVtxN64 *) destVertices, nDestVertices);
 						}
-#endif
 
 						CIndexedSet__Destruct(&isDestSection);
 						CIndexedSet__Destruct(&isSection[0]);

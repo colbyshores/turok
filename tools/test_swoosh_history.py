@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """#18 fixture: edge history growth per logic tick, for DIV = presents per tick = 1..4. Uses the REAL gate text from
-src/PR/tengine/fx.c (CFxSystem__AddEdgeToSwoosh): extracts the PLATFORM_PORT `if (!g_turok_logic_tick) return;` block and
+src/PR/tengine/fx.c (CFxSystem__AddEdgeToSwoosh): extracts the `if (!g_turok_logic_tick) return;` block and
 checks it is present, then simulates a swoosh whose owner calls the adder on EVERY present (as the draw traversal does) against
 the old (ungated) and new (gated) rule, counting edges appended per logic tick and pool pressure."""
 import subprocess, sys, tempfile
@@ -9,7 +9,7 @@ repo = Path(__file__).resolve().parent.parent
 src = (repo / "src/PR/tengine/fx.c").read_text()
 i = src.index("void CFxSystem__AddEdgeToSwoosh(")
 body = src[i:src.index("\n}\n", i) + 3]
-ok = "#ifdef PLATFORM_PORT" in body and "if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)" in body
+ok = "if (!g_turok_logic_tick || GetApp()->m_bPause || GetApp()->m_bTraining)" in body
 print("real fx.c carries the render-only gate:", ok)
 if not ok: sys.exit(1)
 prog = r'''

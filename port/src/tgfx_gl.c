@@ -9,7 +9,7 @@
  *
  * One translation unit assembled from gl/NN_*.inc slices; the include order is load-bearing.
  */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 
 #include "turok_gfx.h"
 #include "turok_skin.h"
@@ -36,4 +36,4 @@
 #include "gl/07_draw_mesh.inc"   /* CPU near clip, tgfx_draw_mesh_mvp */
 #include "gl/08_draw_dyn.inc"   /* dynamic draws, 2-D quads, render-target stubs */
 
-#endif /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif /* !PLATFORM_3DS */

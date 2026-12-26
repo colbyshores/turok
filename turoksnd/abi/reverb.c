@@ -28,10 +28,6 @@
 #include <assert.h>
 #include "initfx.h"
 
-#ifdef AUD_PROFILE
-extern u32 cnt_index, reverb_num, reverb_cnt, reverb_max, reverb_min, lastCnt[];
-extern u32 load_num, load_cnt, load_max, load_min, save_num, save_cnt, save_max, save_min;
-#endif
 
 /*
  * macros
@@ -64,9 +60,6 @@ Acmd *alFxPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset,
     s16		*in_ptr, *out_ptr, gain, *prev_out_ptr = 0;
     ALDelay	*d, *pd;
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
     assert(source);
     /*
@@ -136,9 +129,6 @@ Acmd *alFxPull(void *filter, s16 *outp, s32 outCount, s32 sampleOffset,
      */
     aDMEMMove(ptr++, output, AL_AUX_L_OUT, outCount<<1);
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(reverb_num, reverb_cnt, reverb_max, reverb_min);
-#endif
     return ptr;
 }
 
@@ -210,11 +200,6 @@ Acmd *_loadOutputBuffer(ALFx *r, ALDelay *d, s32 buff, s32 incount, Acmd *p)
       out_ptr = &r->input[-(d->output - d->rsdelta)];
       ramalign = ((s32)out_ptr & 0x7) >> 1;
 
-#ifdef _DEBUG
-      if (length+(s32)d->rsdelta > r->length) {
-	__osError(ERR_ALMODDELAYOVERFLOW, 1, length + d->rsdelta - r->length);
-      }
-#endif
       ptr = _loadBuffer(r, out_ptr - ramalign, rbuff, count + ramalign, ptr);
 
       ratio = (s32)(fratio * UNITY_PITCH);
@@ -237,9 +222,6 @@ Acmd *_loadBuffer(ALFx *r, s16 *curr_ptr, s32 buff, s32 count, Acmd *p)
     s32		after_end, before_end;
     s16 	*updated_ptr, *delay_end;
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
 
     delay_end = &r->base[r->length];
     if (curr_ptr < r->base)
@@ -261,9 +243,6 @@ Acmd *_loadBuffer(ALFx *r, s16 *curr_ptr, s32 buff, s32 count, Acmd *p)
 
     aSetBuffer(ptr++, 0, 0, 0, count<<1);
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(load_num, load_cnt, load_max, load_min);
-#endif
     return ptr;
 
 }
@@ -274,9 +253,6 @@ Acmd *_saveBuffer(ALFx *r, s16 *curr_ptr, s32 buff, s32 count, Acmd *p)
     s32		after_end, before_end;
     s16 	*updated_ptr, *delay_end;
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
 
     delay_end = &r->base[r->length];
     if (curr_ptr < r->base)
@@ -297,9 +273,6 @@ Acmd *_saveBuffer(ALFx *r, s16 *curr_ptr, s32 buff, s32 count, Acmd *p)
 	aSaveBuffer(ptr++, osVirtualToPhysical(curr_ptr));
     }
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(save_num, save_cnt, save_max, save_min);
-#endif
     return ptr;
 
 }

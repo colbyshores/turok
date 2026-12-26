@@ -13,7 +13,7 @@
 #ifndef TUROK_BINDS_H
 #define TUROK_BINDS_H
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 
 #ifdef __cplusplus
 extern "C" {
@@ -57,5 +57,5 @@ void        turokBindDisplayName(const char *token, char *out, int outsz);  /* t
 }
 #endif
 
-#endif /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif /* !PLATFORM_3DS */
 #endif /* TUROK_BINDS_H */

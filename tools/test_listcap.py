@@ -7,7 +7,7 @@ from pathlib import Path
 repo = Path(__file__).resolve().parent.parent
 src = (repo / "src/PR/tengine/scene.c").read_text()
 a = src.index("typedef struct { unsigned att, acc, high, firstDrop; } ListCapStat;")
-b = src.index("#else", src.index("CScene__AddActiveAnimInstance", a))
+b = src.index("\n", src.index("CScene__AddActiveAnimInstance(pThis, pInst)", a)) + 1
 macros = src[a:b]
 c2 = src.index("#define CScene__AddCollisionInstance(pThis, pInst) do { LCS_ADD(g_lcsColl")
 macros += src[c2:src.index("\n", c2) + 1]

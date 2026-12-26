@@ -11,7 +11,6 @@
 /////////////////////////////////////////////////////////////////////////////
 
 // preallocated cache and notify entries
-#if defined(PLATFORM_PORT)
 /* PORT: 512 entries matched the N64's 1448 KB pool (~2.8 KB of pool per entry). The port's pool is
  * larger (tengine.h MEMORY_POOL_SIZE), and 512 entries hold only ~1.7-2 MB there, so the table filled
  * first and each further miss discarded the LRU tail while the pool still had room. One entry per
@@ -24,9 +23,6 @@
 #else
 #define	CARTCACHE_CACHEENTRY_COUNT		16384		// 32 MB pool
 #define	CARTCACHE_HASH_BUCKETS			15131
-#endif
-#else
-#define	CARTCACHE_CACHEENTRY_COUNT		512
 #endif
 #define	CARTCACHE_NOTIFYENTRY_COUNT	16
 
@@ -43,7 +39,6 @@
 		(((a) >> 8) & 0x0000ff00) | 		\
 		((unsigned long)(a) >>24) )
 
-#if defined(PLATFORM_PORT)
 /* PORT endianness (CLAUDE.md §2): little-endian host reading big-endian ROM data — every
  * ORDERBYTES read must byte-swap (the N64 path is a no-op, being natively big-endian). It is a
  * TYPE-GENERIC swap.
@@ -61,9 +56,6 @@
 #define ORDERBYTES(data) __builtin_choose_expr(sizeof(data) == 4, __TUROK_OB32(data),  \
                          __builtin_choose_expr(sizeof(data) == 2, __TUROK_OB16(data),  \
                          (data)))
-#else
-#define ORDERBYTES(data) (data)                    /* N64: native big-endian, no swap */
-#endif
 
 #define FixAlignment(Size, Alignment) ( ( (Size) + ((Alignment) - 1) ) & ~((DWORD) (Alignment) - 1) )
 
@@ -261,7 +253,6 @@ typedef struct CCacheEntry_t
 // re-accessed on later frames without relinking), and CCartCache__ResetAge re-stores the same
 // frame_number on the relink path, so list state and ages are bit-identical either way.
 extern DWORD		frame_number;	// defs.h; redeclared so the macro is self-contained
-#ifdef PLATFORM_PORT
 // PEEK (the render-only far draws): while g_cartPeekOnly is set, a use of a block is not an access. Every age
 // stamp and LRU relink outside RequestBlock goes through this macro (CCacheEntry__GetData, the section
 // replay, the texture loader), so skipping it here leaves the cache list exactly as it was.
@@ -270,9 +261,6 @@ extern BOOL			g_cartPeekOnly;
 // The port keeps the whole cart image in RAM (romdata.c) and a ROM address is a host pointer into it, so a raw
 // (never compressed) block can be read in place, as the DMA would copy it, without asking the cache for it.
 #define		CART_ROM_BYTES(rp)	((void*) (rp))
-#else
-#define		CART_PEEKING()		(FALSE)
-#endif
 #define		CCacheEntry__ResetAge(pThis)			\
 	do {								\
 		CCacheEntry *_raCe = (pThis);			\
@@ -355,7 +343,6 @@ void 		CCartCache__Empty(CCartCache *pThis);
 BOOL 		CCartCache__Compress(CCartCache *pThis);
 void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void		CCartCache__KeepAroundAnotherFrame(CCartCache *pThis);
-#ifdef PLATFORM_PORT
 void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)
 BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
 // HELD: the one test a replay cache (geometry.c WORLD-RETAIN, SECTION-FAST) makes that a cart entry it kept
@@ -367,7 +354,6 @@ BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
 	(		((pEntry)->m_Allocated == CACHEENTRY_ALLOCATED && (pEntry)->m_rpAddress == (rpAddress)						\
 				&& !(pEntry)->m_Compressed && (pEntry)->m_InHashTable)													\
 		||	(CART_PEEKING() && CCartCache__FarStoreHeld((pEntry), (rpAddress))) )
-#endif
 
 // Compression operations
 /////////////////////////////////////////////////////////////////////////////

@@ -746,10 +746,6 @@ void __handleMIDIMsg(ALSeqPlayer *seqp, ALEvent *event)
                 ALInstrument *inst = seqp->bank->instArray[key];
                 __setInstChanState(seqp, inst, chan);        /* sct 11/6/95 */
             }
-#ifdef _DEBUG
-	    else
-		__osError(ERR_ALSEQPINVALIDPROG, 2, key, seqp->bank->instCount);
-#endif                
             break;
             
         case (AL_MIDI_PitchBendChange):
@@ -784,9 +780,6 @@ void __handleMIDIMsg(ALSeqPlayer *seqp, ALEvent *event)
             break;
             
         default:
-#ifdef _DEBUG
-	    __osError(ERR_ALSEQPUNKNOWNMIDI, 1, status);
-#endif
 	    break;
     }        
 }
@@ -865,9 +858,6 @@ void __unmapVoice(ALSeqPlayer *seqp, ALVoice *voice)
         }
         prev = vs;
     }
-#ifdef _DEBUG
-    __osError(ERR_ALSEQPUNMAP, 1, voice);
-#endif    
 }
 
 ALVoiceState *__lookupVoice(ALSeqPlayer *seqp, u8 key, u8 channel)

@@ -180,7 +180,6 @@ static void __scMain(void *arg)
 
 void scSendCommand(OSSched *sc, OSScTask *pTask)
 {
-#ifdef PLATFORM_PORT
 	/* PORT: the scheduler thread (__scMain) never runs in the single-threaded cooperative
 	 * model, so dispatch the task here. Gfx tasks go through osSpTaskStartGo -> Fast3D
 	 * (os_shim/turok_gfx); audio tasks are handled by the software mixer (M4) and ignored.
@@ -265,13 +264,6 @@ void scSendCommand(OSSched *sc, OSScTask *pTask)
 		osSendMesg(pTask->msgQ, pTask->msg, OS_MESG_NOBLOCK);
 	}
 	return;
-#else
-	// add message to command queue
-	osSendMesg(&sc->cmdQ, (OSMesg) pTask, OS_MESG_BLOCK);
-
-	// message will be processed by __scMain as soon as scheduler thread is ready
-	osSendMesg(&sc->interruptQ, (OSMesg*) (int) SCHED_NEWCMD_MSG, OS_MESG_BLOCK);
-#endif
 }
 
 void __scNewCmd(OSSched *sc)

@@ -32,21 +32,6 @@ extern "C" {
  * misc defines
  ***********************************************************************/    
 #ifndef _EMULATOR
-#	ifdef AUD_PROFILE
-
-#define PROFILE_AUD(num, cnt, max, min)	\
-{					\
-    u32 currCnt = osGetCount();	\
-    currCnt -= lastCnt[cnt_index];	\
-    cnt_index--;			\
-    cnt += currCnt;			\
-    num++;				\
-             				\
-    if ( currCnt > max ) max = currCnt;	\
-    if ( currCnt < min ) min = currCnt;	\
-}
-
-#	endif /* AUD_PROFILE */
 #endif /* EMULATOR */
 
 #define NULL 0
@@ -73,29 +58,13 @@ typedef u8      ALPan;
  * Error handling
  ***********************************************************************/
 
-#ifdef _DEBUG
-#define ALFailIf(condition, error)	\
-            if (condition) {		\
-                __osError(error, 0);	\
-                return; }
-
-#else
 #define ALFailIf(condition, error)	\
             if (condition) {		\
                 return; }
-#endif
 
-#ifdef _DEBUG
-#define ALFlagFailIf(condition, flag, error)	\
-            if (condition) {		\
-                if(flag) __osError(error, 0);	\
-                return; }
-
-#else
 #define ALFlagFailIf(condition, flag, error)	\
             if (condition) {		\
                 return; }
-#endif
 
 /***********************************************************************
  * Audio Library global routines
@@ -128,11 +97,7 @@ void    alHeapInit(ALHeap *hp, u8 *base, s32 len);
 void    *alHeapDBAlloc(u8 *file, s32 line, ALHeap *hp, s32 num, s32 size);
 s32     alHeapCheck(ALHeap *hp);
 
-#ifdef _DEBUG
-#define alHeapAlloc(hp, elem ,size) alHeapDBAlloc((u8 *) __FILE__,__LINE__,(hp),(elem),(size))
-#else
 #define alHeapAlloc(hp, elem ,size) alHeapDBAlloc(0, 0,(hp),(elem),(size))
-#endif
 
 /***********************************************************************
  * FX Stuff

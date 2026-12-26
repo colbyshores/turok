@@ -148,7 +148,6 @@ BOOL CViewVolume__IsOverlappingNoFarClip(CViewVolume *pThis, int nPts, CVector3 
 	return TRUE;
 }
 
-#ifdef PLATFORM_PORT
 /* Coordinate limit for CViewVolume__IsOverlappingBoxCorner, 2^100: below it V - P rounds to a finite
  * value for any finite plane point P (the excess over FLT_MAX stays under half an ulp of FLT_MAX). */
 #define VOLUME_BOX_LIMIT	0x1p100f
@@ -199,19 +198,16 @@ static int CViewVolume__IsOverlappingBoxCorner(CViewVolume *pThis, CROMBounds *p
 
 	return TRUE;
 }
-#endif
 
 BOOL CViewVolume__IsOverlappingBounds(CViewVolume *pThis, CROMBounds *pBounds)
 {
 	CVector3		vCorners[8];
 
-#ifdef PLATFORM_PORT
 	int			result;
 
 	result = CViewVolume__IsOverlappingBoxCorner(pThis, pBounds);
 	if (result >= 0)
 		return result;
-#endif
 
    vCorners[0].x = pBounds->m_vMin.x;
 	vCorners[0].y = pBounds->m_vMin.y;

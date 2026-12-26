@@ -161,8 +161,6 @@ void CPickupMonitor__Update(CPickupMonitor *pThis) ;
 void CPickupMonitor__ProduceWeapons(CPickupMonitor *pThis) ;
 
 
-#ifdef PLATFORM_PORT
 void CPickup__AmmoTypeText(int weapon, BOOL explosive);
-#endif
 
 #endif // _INC_PICKUP

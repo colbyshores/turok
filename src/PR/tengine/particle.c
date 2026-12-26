@@ -15,23 +15,16 @@
 #include "fx.h"
 
 #include "debug.h"
-#ifdef PLATFORM_PORT
 #include "turok_fx.h"       /* the heat warp's particle classification (seam 6) */
 #include "turok_german.h"
-#endif
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
  * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
 #define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
 #define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
 
 
 
@@ -1246,7 +1239,6 @@ void CParticle__CheckForStartingSwoosh(CParticle *pThis)
 }
 
 
-#ifdef PLATFORM_PORT
 /* What comes out of the weapon in the player's hand (tmove.c, aiweap.c): shots, flashes, charges and shells. An enemy
  * uses some of the types too, so the source must be the player. s_shotTrail: a shot is leaving its own smoke behind. */
 static BOOL	s_shotTrail = FALSE;
@@ -1288,7 +1280,6 @@ static BOOL CParticle__LeavesPlayersGun(CInstanceHdr *pSource, int nType)
 	}
 	return FALSE;
 }
-#endif
 
 /* The player's blood option; the German version has none. */
 static BOOL CParticleSystem__BloodOn(void)
@@ -1331,9 +1322,7 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 	CGameObjectInstance	*pPlayer;
 	float						distanceSquared;
 	ROMAddress				*rpTextureSets;
-#ifdef PLATFORM_PORT
 	BOOL						playerShot;
-#endif
 
 
 #define	PARTICLE_THRESHOLD_DISTANCE				(20*SCALING_FACTOR)
@@ -1345,9 +1334,7 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 	if (!(pThis->m_pceParticleEffects && pThis->m_pceTextureSetsIndex))
 		return;
 
-#ifdef PLATFORM_PORT
 	playerShot = CParticle__LeavesPlayersGun(pSource, nType);
-#endif
 
 	CIndexedSet__ConstructFromRawData(&isParticleEffects,
 												 CCacheEntry__GetData(pThis->m_pceParticleEffects),
@@ -1511,11 +1498,9 @@ void CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSour
 							pParticle->m_FPS = pEffect->m_FPS;
 
 							pParticle->m_dwFlags &= ~(PARTICLE_HASHITGROUND | PARTICLE_HASHITWALL);
-#ifdef PLATFORM_PORT
 							pParticle->m_dwFlags &= ~PARTICLE_PLAYERSHOT;
 							if (playerShot)
 								pParticle->m_dwFlags |= PARTICLE_PLAYERSHOT;
-#endif
 
 							pParticle->m_cAnimFrame = 0;
 
@@ -1812,7 +1797,6 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 	CUnindexedSet__ConstructFromRawData(&usImpacts, pbImpacts, FALSE);
 	impacts = (CROMParticleImpact*) CUnindexedSet__GetBasePtr(&usImpacts);
 
-#ifdef PLATFORM_PORT
 	/* PORT: the whole CROMParticleEffect/CROMParticleImpact payload is big-endian in the cart, so swap
 	 * every multi-byte field in place, once (this is the one-shot RNC decompress callback). Without
 	 * this: m_pImpact index is byte-swapped -> &impacts[wild] -> SEGV in CParticle__EndLife;
@@ -1851,7 +1835,6 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 	    _p->m_RotationPivotX = ORDERBYTES(_p->m_RotationPivotX); _p->m_RotationPivotY = ORDERBYTES(_p->m_RotationPivotY);
 	    _p->m_PosX = ORDERBYTES(_p->m_PosX); _p->m_PosY = ORDERBYTES(_p->m_PosY); _p->m_PosZ = ORDERBYTES(_p->m_PosZ);
 	  } }
-#endif
 
 	for (cEffect=0; cEffect<nEffects; cEffect++)
 		effects[cEffect].m_pImpact = &impacts[(int) effects[cEffect].m_pImpact];
@@ -1862,7 +1845,6 @@ void CParticleSystem__DecompressParticles(CParticleSystem *pThis, CCacheEntry **
 }
 
 // LEAVES IN 1 CYCLE MODE
-#ifdef PLATFORM_PORT
 /* PART-LEAN (#43/#28): a run of particles on one texture set repeats CTextureLoader__RequestTextureSet and GetTextureInfo. A request that
  * HITS only stores the resident entry (and ages it) and the info is a pure function of that entry, so the result is kept while no other cart
  * request has run in between: the memo is dropped at the start of every particle-system draw and on any failed request. */
@@ -1875,9 +1857,7 @@ static struct
 	CTextureInfo	info;
 } s_partMemo;
 unsigned long g_partMemoHits, g_partMemoMisses;   /* diag counters: requests skipped / performed */
-#endif
 
-#ifdef PLATFORM_PORT
 /* FAR BAND for particles (split policy, draw distance above 1x): a particle outside the gameplay view rect/volume
  * but inside the VISUAL frustum is drawn too. CParticle__Draw writes m_cFrame (a run-once effect is ended early,
  * which ends the particle), m_nRandomFrame and m_cAnimFrame, so those are put back: the draw changes no state.
@@ -2173,7 +2153,6 @@ void CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP)
 	CUnindexedSet__Destruct(&usTypes);
 	CIndexedSet__Destruct(&isParticleEffects);
 }
-#endif
 
 void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 {
@@ -2194,9 +2173,7 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 		 * CParticle__CalculateOrientationMatrix uses mf_particle_facescreen(_yaxis) — so they stay
 		 * outside the gate. */
 
-#ifdef PLATFORM_PORT
 		s_partMemo.pCache = NULL;
-#endif
 		CQuatern__ToMatrix(&GetApp()->m_qViewAlignNoZ, mf_particle_facescreen);
 		CMtxF__RotateY(mf_particle_facescreen_yaxis, GetApp()->m_RotY) ;
 
@@ -2221,9 +2198,7 @@ void CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP)
 			bounds.m_vMin.z = pParticle->ah.ih.m_vPos.z - diagD2;
 			bounds.m_vMax.z = pParticle->ah.ih.m_vPos.z + diagD2;
 
-#ifdef PLATFORM_PORT
 			CParticle__DrawFarBand(pParticle, ppDLP, pThis->m_pCache, &bounds);
-#endif
 			// draw particle if visible, if not visible, still add swooshes
 			if (		CBoundsRect__IsOverlappingBounds(&view_bounds_rect, &bounds)
 					&& CViewVolume__IsOverlappingBounds(&view_volume, &bounds) )
@@ -2553,15 +2528,11 @@ void CParticle__EveryFrame(CParticle *pThis)
 	nSoundType    = pEffect->m_pImpact->m_ImpactSoundType   [nImpactType];
 
 	if (nParticleType != (WORD) -1)
-#ifdef PLATFORM_PORT
 	{	// a shot's smoke belongs to it; what it leaves where it hits does not
 		s_shotTrail = (pThis->m_dwFlags & PARTICLE_PLAYERSHOT) != 0;
 		CParticle__Spawn(pThis, nParticleType, TRUE);
 		s_shotTrail = FALSE;
 	}
-#else
-		CParticle__Spawn(pThis, nParticleType, TRUE);
-#endif
 
 	if (nEventType != (WORD) -1)
 		AI_Event_Dispatcher(&pThis->ah.ih, pThis->m_pSource, nEventType, AI_SPECIES_ALL, pThis->ah.ih.m_vPos, EventNumber);
@@ -2831,7 +2802,6 @@ void CParticle__CalculateOrientationMatrix(CParticle *pThis,
 	}
 }
 
-#ifdef PLATFORM_PORT
 /* SIMGATE: a particle drawn with a random bitmap used to draw from the game RNG, so the logic's random
  * stream depended on which particles the view drew (and on render-only frames, on the fps). Use a
  * per-particle, per-frame hash instead: drawing no longer touches the game RNG, and each particle still
@@ -2846,7 +2816,6 @@ static int CParticle__DrawRandom(CParticle *pThis, int range)
 	h ^= h >> 13;
 	return (int) (h % (DWORD) range);
 }
-#endif
 
 void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 {
@@ -2864,7 +2833,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	int	*pUseFrame ;
 	BYTE	alphaValues[2];
 	DWORD	dlistRemain;
-#ifdef PLATFORM_PORT
 	/* GBI-free S8: the quad is a constant 4-vertex fan (particle_vtxs) under a per-particle
 	 * orientation matrix, so it rides the S2 marker protocol's DYNAMIC arm exactly like the sky
 	 * fan does (see findings/dynamic-staged-draw-transport.md). Every particle is ONE staged draw
@@ -2874,7 +2842,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	TGfxMaterial	pmat = { 0 };   /* every field semantic; tex1/padding start null, never stack residue */
 	TGfxVtxDyn		pv[6];
 	uint32_t		pidx;
-#endif
 
 
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
@@ -2884,7 +2851,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	if (pThis->m_cFrame < 0)
 		return;
 
-#ifdef PLATFORM_PORT
 	if (s_partMemo.pCache == pCache && s_partMemo.rp == pThis->m_TextureLoader.m_rpTextureSet
 		&& s_partMemo.size == pThis->m_TextureLoader.m_TextureSetSize)
 	{
@@ -2906,12 +2872,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		s_partMemo.pce = pThis->m_TextureLoader.m_pceTextureSet;
 		s_partMemo.info = textureInfo;
 	}
-#else
-	if (!CTextureLoader__RequestTextureSet(&pThis->m_TextureLoader, pCache, "Particle Texture Set"))
-		return;
-
-	CTextureLoader__GetTextureInfo(&pThis->m_TextureLoader, &textureInfo);
-#endif
 
 	if ((pThis->m_dwFlags & PARTICLE_HASHITGROUND) && (pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_HOLDANIMONBOUNCE))
 	{
@@ -2925,7 +2885,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		cAnimFrame = pThis->m_cFramePos;
 		cUseFrame[0] = (int) cAnimFrame;
 
-#ifdef PLATFORM_PORT
 		/* #28: crossfade eligibility compares the animation advance with the logic step. frame_increment is 0 on every
 		 * render-only present, so `advance + 0.01 < 0` was FALSE there even for an effect that crossfaded on the adjacent
 		 * tick: a slow crossfade effect flipped between two layers (tick) and one layer (render-only) every other present.
@@ -2937,11 +2896,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		  advanceAmount = step*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
 		  crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
 						&& ((advanceAmount + 0.01f) < step); }
-#else
-		advanceAmount = frame_increment*pThis->m_FPS*(1.0f/FRAME_FPS)*particle_speed_scaler;
-		crossfade =		((pThis->m_pEffect->m_dwFlags & PARTICLE_BEHAVIOR_CROSSFADE) || CTurokMovement.SpiritualTime)
-						&& ((advanceAmount + 0.01f) < frame_increment);
-#endif
 		if (crossfade)
 		{
 			nUseFrames = 2;
@@ -2990,21 +2944,13 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 				break;
 
 			case PARTICLE_PLAYBACK_RANDOM:
-#ifdef PLATFORM_PORT
 				*pUseFrame = CParticle__DrawRandom(pThis, textureInfo.m_nBitmaps);
-#else
-				*pUseFrame = RANDOM(textureInfo.m_nBitmaps);
-#endif
 				crossfade = FALSE;
 				break;
 
 			case PARTICLE_PLAYBACK_RANDOMANDHOLD:
 				if (pThis->m_nRandomFrame == -1)
-#ifdef PLATFORM_PORT
 					pThis->m_nRandomFrame = CParticle__DrawRandom(pThis, textureInfo.m_nBitmaps);
-#else
-					pThis->m_nRandomFrame = RANDOM(textureInfo.m_nBitmaps);
-#endif
 				*pUseFrame = pThis->m_nRandomFrame;
 				crossfade = FALSE;
 				break;
@@ -3102,15 +3048,11 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	if (max(0, (pThis->m_nFrames - cFrame)) < pThis->m_pEffect->m_nFadeOutDelay)
 		alpha = max(0, (alpha*(pThis->m_nFrames - cFrame)))/(pThis->m_pEffect->m_nFadeOutDelay + 1);
 
-#ifdef PLATFORM_PORT
 	/* The visibility fade ends at the far plane the player sees. Under the split policy (draw distance above 1x) that
 	 * is the VISUAL far clip, which the projection and the fog follow; m_FarClip stays the gameplay clip, and fading
 	 * against it gave every particle beyond it alpha 0, so torch flames popped in there, far in front of the fog.
 	 * Otherwise the two are equal (CEngineApp__UpdateVisualFarClip). Alpha is drawing only. */
 	farClip = GetApp()->m_VisualFarClip;
-#else
-	farClip = GetApp()->m_FarClip;
-#endif
 
 	switch (pThis->m_pEffect->m_Visibility)
 	{
@@ -3149,7 +3091,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	 * object's matrix on both arms. The vertex/colour/tile emits around it are the GBI-only half. */
   	TUROK_MATRIX(ppDLP, &CParticle__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 
-#ifdef PLATFORM_PORT
 	{
 		/* A native draw must never be staged WITHOUT its texture: TGFX_NULL makes the shader
 		 * sample t0 = (1,1,1,1) and a PRIMALPHA combiner collapses to a flat PRIM quad. If the
@@ -3157,7 +3098,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		extern TGfxTex g_turok_native_tex;
 		particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
 	}
-#endif
 
 
 	for (i=0; i<nUseFrames; i++)
@@ -3173,7 +3113,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 			if (intersectWithGround)
 			{
 			}
-#ifdef PLATFORM_PORT
 			{
 				/* #28: particleNative was decided from the FIRST bitmap's handle before this loop. A second layer's
 				 * load that did not publish a handle would otherwise be staged with the PREVIOUS layer's texture
@@ -3182,11 +3121,9 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 				extern TGfxTex g_turok_native_tex;
 				particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
 			}
-#endif
 		}
 
 
-#ifdef PLATFORM_PORT
 		pidx = 0;
 		if (particleNative)
 		{
@@ -3287,7 +3224,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 		{
 		}
 		else
-#endif
 		{
 		}
 	}

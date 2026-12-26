@@ -199,7 +199,7 @@ int   g_cfg_stagecull    = 1;        /* 3DS: answer the replay's stereo X and ne
 int   g_cfg_sectcull     = 1;        /* section frustum cull at native stage time (turok_native_mesh_culled;
                                       * exact, render-only): 1 = every mesh (default); 0 = off, every
                                       * section drawn. */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /* ── User-remappable input bindings (PC only) ──────────────────────────────────────────────────────────
  * The raw tokens, persisted in turok.cfg, are the source of truth. config.c is SDL-free, so it only stores
  * and serializes tokens; gfx_sdl2.cpp resolves them to SDL scancodes and buttons. See turok_binds.h. */
@@ -306,9 +306,8 @@ static void turokConfigParseBind(const char *bkey, const char *bval)
             }
     }
 }
-#endif  /* PLATFORM_PORT && !PLATFORM_3DS */
+#endif  /* !PLATFORM_3DS */
 
-#ifdef PLATFORM_PORT
 /* ── Gamepad button remap (3DS + PC controller) ────────────────────────────────────────────────────────
  * Shared by both platforms (see turok_padbinds.h). config.c stores and serializes the action->button table;
  * the backends (input_3ds.c, gfx_sdl2.cpp) map PADBTN_* to their native buttons and apply the actions. */
@@ -398,7 +397,6 @@ static void turokConfigParsePad(const char *pkey, const char *pval)
             return;
         }
 }
-#endif  /* PLATFORM_PORT */
 
 #ifdef PLATFORM_3DS
 /* 1 on a New 3DS, 0 on an Old 3DS. Asked once and cached: the console does not change under a running game. */
@@ -719,12 +717,10 @@ static void cfg_parse_file(const char *path, int is_dev)
             continue;
         /* Bind lines carry STRING values, so they are consumed before the numeric parse (which would skip
          * them). */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
         if (!strncmp(key, "bind_", 5)) { turokConfigParseBind(key, sval); continue; }
 #endif
-#ifdef PLATFORM_PORT
         if (!strncmp(key, "pad_", 4))  { turokConfigParsePad(key, sval); continue; }
-#endif
 #if TUROK_DEV
         if (!strcmp(key, "forcetint")) {              /* "r,g,b,a" */
             int v[4] = { 0, 0, 0, 0 };
@@ -823,14 +819,12 @@ static void cfg_upgrade_old_file(void)
 void turokConfigLoad(void)
 {
     cfg_console_defaults();           /* per-console defaults first, so any saved key overrides them */
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     turokBindsSetDefaults();          /* stock scheme first, so cfg `bind_*` lines override + an absent file =
                                        * defaults */
 #endif
-#ifdef PLATFORM_PORT
     turokPadSetDefaults();            /* gamepad remap: stock scheme first, so cfg `pad_*` override + absent =
                                        * defaults */
-#endif
 
     cfg_parse_file(cfg_path(), 0);
 #ifdef PLATFORM_3DS
@@ -847,7 +841,6 @@ void turokConfigLoad(void)
     g_cfg_renderstub = 0;
 #endif
 
-#ifdef PLATFORM_PORT
     /* Self-heal an unusable pad-bind table: if EVERY action is unbound, nothing but the
      * hard-wired START works. Restore stock for the session (a single deliberate NONE, e.g.
      * the 3DS default MAP=none, is preserved). Do not rewrite the file here. */
@@ -859,7 +852,6 @@ void turokConfigLoad(void)
         }
         if (!any) { turokPadSetDefaults(); g_cfg_padbind_dirty = 1; }
     }
-#endif
 
 #if TUROK_DEV
     if (g_cfg_selftest)
@@ -876,7 +868,7 @@ void turokConfigLoad(void)
     g_turok_walk_mode = g_cfg_walk_default;   /* seed the run/walk toggle from the saved default */
     fprintf(stderr, "[config] loaded '%s' (sens=%.2f invert=%d walk=%d win=%dx%d)\n",
             cfg_path(), g_cfg_mouse_sens, g_cfg_mouse_invert, g_cfg_walk_default, g_cfg_win_w, g_cfg_win_h);
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     fprintf(stderr, "[input] %d binds active, fire=%s forward=%s jump=%s\n",
             (int)BIND_MAX, g_cfg_bind[BIND_FIRE][0], g_cfg_bind[BIND_FORWARD][0], g_cfg_bind[BIND_JUMP][0]);
 #endif
@@ -903,7 +895,7 @@ void turokConfigSave(void)
         else if (k->type == CK_F4)  fprintf(f, "%s %.4f\n", k->name, *(float *)k->ptr);
         else                        fprintf(f, "%s %d\n",   k->name, *(int *)k->ptr);
     }
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     {   int i;
         fprintf(f, "# input bindings — key:<sdl name>, mouse1..5, wheelup/wheeldown, none\n");
         for (i = 0; i < N_BIND_KEYS; i++) {
@@ -912,7 +904,6 @@ void turokConfigSave(void)
         }
     }
 #endif
-#ifdef PLATFORM_PORT
     {   int i;
         fprintf(f, "# gamepad button binds — a b x y l r zl zr start select dup ddown dleft dright none\n");
         for (i = 0; i < PADACT_MAX; i++) {
@@ -921,7 +912,6 @@ void turokConfigSave(void)
             fprintf(f, "pad_%s %s\n", s_padact[i].key, s_padbtn_token[b]);
         }
     }
-#endif
     fclose(f);
     fprintf(stderr, "[config] saved '%s' (win=%dx%d fullscreen=%d drawdist=%.2f)\n",
             cfg_path(), g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen, g_cfg_drawdist);

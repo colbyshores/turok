@@ -15,13 +15,8 @@
  * draw snapshots its MP at stage time. Flags are the build's G_MTX_* == native flags
  * (tools/check_gbi_flags.sh). The address argument is the RAW host pointer (the feed
  * decodes the Mtx bytes now); the DL form re-wraps it in RSP_ADDRESS. */
-#ifdef PLATFORM_PORT
 #define TUROK_MATRIX(pp, a, f)      turok_native_walk_matrix_n64((int)(f), (const void *)(a))
 #define TUROK_POP_MATRIX(pp)        turok_native_walk_pop()
-#else
-#define TUROK_MATRIX(pp, a, f)      gSPMatrix((*(pp))++, RSP_ADDRESS(a), (f))
-#define TUROK_POP_MATRIX(pp)        gSPPopMatrix((*(pp))++, G_MTX_MODELVIEW)
-#endif
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -74,7 +69,6 @@ int		RequestorMode ;
 // Text
 /////////////////////////////////////////////////////////////////////////////
 
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_resume[] = {"resume game"} ;
 static char	text_options[] = {"options"} ;
@@ -100,40 +94,11 @@ static char	text_train1[] = {"how do you"} ;
 static char	text_train2[] = {"wish to play"} ;
 
 static char	text_areyousure[] = {"are you sure"} ;
-#endif
 
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_resume[] = {0x2A, 0x41, 0x1D, 0x60, 0x6B, 0x7B, 0x70, -1};
-static char	text_options[] = {0x04, 0x36, 0x0B, 0x3F, 0x27, -1};
-static char	text_keys[] = {0x82, 0x83, 0x93, -1};
 
-static char	text_load[] = {0x25, 0x41, 0x2F, -1};
-static char	text_entercheat[] = {0x02, 0x21, 0x26, 0x2b, 0x09, 0x41, 0x2f, -1};
-static char	text_cheatmenu[] = {0x02, 0x21, 0x26, 0x2B, 0x1E, 0x15, 0x3E, 0x41, -1};
-static char	text_restart[] = {0x22, 0x0C, 0x0F, 0x41, 0x13, 0x74, 0x57, 0x5d, -1};
-
-static char	text_startgame[] = {0x0C, 0x0F, 0x41, 0x13, -1};
-static char	text_training[] = {0x13, 0x24, 0x41, 0x15, 0x27, 0x29, 0x1F, 0x41, 0x2F, -1};
-
-static char	text_difficulty_easy[] = {0x01, 0x41, 0x2C, 0x41, -1};
-static char	text_difficulty_normal[] = {0x17, 0x41, 0x1B, 0x23, -1};
-static char	text_difficulty_hard[] = {0x18, 0x41, 0x2F, -1};
-
-static char	text_tutorial[] = {0x13, 0x24, 0x41, 0x15, 0x27, 0x29, -1};
-static char	text_time_challenge[] = {0x0A, 0x30, 0x01, 0x30, 0x23, 0x09, 0x41, 0x0C, -1};
-
-static char	text_train1[] = {0x1f, 0x41, 0x2f, 0x74, -1} ;
-static char	text_train2[] = {0x4f, 0x6e, 0x75, 0x7a, 0x53, 0x79, 0x56, 0x4d, -1} ;
-
-static char	text_areyousure[] = {0x6D, 0x72, 0x57, 0x4D, 0x7A, 0x57, 0x80, 0x4E, 0x51, -1};
-#endif
-
-#ifdef PLATFORM_PORT
 static char	text_quit[] = {"quit game"} ;		// PC: quit to desktop; 3DS: quit to HOME menu
-#endif
 
 
 char *pause_text[]=
@@ -147,9 +112,7 @@ char *pause_text[]=
 	text_entercheat,
 	text_cheatmenu,
 	text_restart,
-#ifdef PLATFORM_PORT
 	text_quit,
-#endif
 } ;
 
 char pause_menu_items[PAUSE_END_SELECTION];
@@ -807,7 +770,6 @@ INT32 CPause__Update(CPause *pThis)
 					ReturnValue = -1 ;
 					break ;
 
-#ifdef PLATFORM_PORT
 				case PAUSE_QUIT:
 #if defined(PLATFORM_3DS)
 					/* 3DS: request a clean quit to the HOME menu. gfx_3ds does the GSP + audio-thread
@@ -819,7 +781,6 @@ INT32 CPause__Update(CPause *pThis)
 					{ extern void exit(int); exit(0); }
 #endif
 					break ;
-#endif
 
 			}
 		}
@@ -1088,7 +1049,7 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	vtxs[polyvertex].v.cn[3] = 0 ;
 	polyvertex++ ; 
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 	/* ★ P5 SCENE-OWNERSHIP PROBE (iter 312) — default OFF, capture-only.
 	 * `TUROK_BARALPHA=<0..255>` overwrites the bar's vertex alpha. Every vertex written above sets
 	 * `cn[3] = 0` and the bar's render mode (G_RM_XLU_SURF, set by a DIRECT gDPSetRenderMode in
@@ -1121,7 +1082,6 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	 * mode CPause__InitPolygon sets with a DIRECT gDPSetRenderMode, which never goes through
 	 * CGeometry__SetRenderMode, so `current_render_mode` is stale here and must not be copied).
 	 * The gate is S10 (2-D / menus). */
-#ifdef PLATFORM_PORT
 	{
 		static const unsigned char barTris[18][3] =
 		{
@@ -1187,7 +1147,6 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 			tgfx_native_stage_dyn_state(dv, 54, &pmat, TGFX_PRIM_TRIS, &ds) ;
 		}
 	}
-#endif
 }
 
 

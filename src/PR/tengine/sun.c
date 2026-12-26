@@ -11,10 +11,8 @@
 
 #include "debug.h"
 
-#ifdef PLATFORM_PORT
 #include "turok_gfx.h"      /* the sun probe: rendered depth at the sun (S12) */
 #include "turok_fx.h"       /* the effects' game-side reads (below) */
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -41,14 +39,12 @@ void CSunFrameData__RDPComplete(CSunFrameData *pThis)
 
 	// should only be called by scheduler when last RDP task is complete
 
-#ifdef PLATFORM_PORT
 	/* The port has no z-block in m_DepthData: CSun__ReadZDepth takes sun.m_Opacity from the
 	 * renderer's own depth probe (Sun__TakeProbe). Propagate visibility only. */
 	{
 		sun.m_Visible = pThis->m_Visible;
 		return;
 	}
-#endif
 
 	if (pThis->m_Visible)
 	{
@@ -109,7 +105,6 @@ void CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *
 	*pY = pThis->m_ScreenY;
 }
 
-#ifdef PLATFORM_PORT
 /* Sun occlusion from the rendered depth. The N64 copies an 8x1 z-block around the sun's pixel after the
  * world is drawn and counts the samples still at the far value: the sun is hidden exactly where drawn
  * geometry covers it. The port asks its renderer the same question (tgfx_native_stage_sun_probe): the
@@ -227,7 +222,6 @@ void CSun__StageCinemaProbe(void)
 	Sun__StageProbe(sun.m_ScreenX, sun.m_ScreenY);
 }
 
-#endif /* PLATFORM_PORT */
 
 // must call every frame for CSunFrame__RDPComplete() to work properly
 void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
@@ -242,7 +236,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 	
 	pSunFrame = CEngineApp__GetSunFrameData(GetApp());
 
-#ifdef PLATFORM_PORT
 	Sun__TakeProbe();
 
 	if (!CSun__InSun() && !Sun__RaysOn())
@@ -250,15 +243,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 		pSunFrame->m_Visible = FALSE;
 		return;
 	}
-#else
-
-	if (		(!CTurokMovement.InSun)
-			&& (!(GetApp()->m_WarpID == CREDITS_WARP_ID)) )
-	{
-		pSunFrame->m_Visible = FALSE;
-		return;
-	}
-#endif
 	
 	// calculate visibility
 
@@ -270,9 +254,7 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 	if (!pSunFrame->m_Visible)
 		return;
-#ifdef PLATFORM_PORT
 	pSunFrame->m_Visible = CSun__InSun();	/* the star shows only there; the shafts need the rings alone */
-#endif
 
 	CEngineApp__GetScreenCoordinates(GetApp(), &vPos, &pThis->m_ScreenX, &pThis->m_ScreenY);
 
@@ -284,7 +266,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 
 	xm3 = max(0, x-3);
 
-#ifdef PLATFORM_PORT
 	/* The z-block copy becomes the renderer's probe. Nothing is emitted into the display list, so on
 	 * the port this function is state-free apart from m_Visible / m_Opacity. In a cinema the game
 	 * draws the player, and so calls this, BEFORE the world: the N64's copy then read an empty z-buffer
@@ -297,7 +278,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 		(void) pSource; (void) alignedX; (void) xm3; (void) x; (void) y;
 		return;
 	}
-#endif
 
 	alignedX = xm3 & 0xfffffffc;
 	pSunFrame->m_DepthPos = x - alignedX;
@@ -311,7 +291,6 @@ void CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP)
 }
 
 
-#ifdef PLATFORM_PORT
 // -------- graphics effects: the game-side reads (port/include/turok_fx.h) --------
 // Read-only: the camera eye and axes and the sun's screen position, visibility, probe opacity and
 // direction, copied into the per-frame FX input block. Nothing here writes game state. The sun is read
@@ -671,4 +650,3 @@ void turok_fx_game_heat_clock(uint32_t *fields, float *sub)
 	*sub = turok_render_alpha() * (float) s_step;
 }
 
-#endif

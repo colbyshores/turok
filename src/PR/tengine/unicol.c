@@ -72,7 +72,6 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	// TEMP
 
 
-#ifdef PLATFORM_PORT
 	/* B4: clear the result BEFORE any early return. The guard below used to return 0 with the caller's
 	 * previous pInstanceCollision/pWallCollisionRegion/nGroundCollisionType/pWaterCollisionRegion intact,
 	 * so a consumer that reads them after a zero return (tmove pickup/warp via pLastCI, pressure plates)
@@ -86,14 +85,10 @@ int CAnimInstanceHdr__Collision3(CAnimInstanceHdr *pThis,
 	 * which is why the key-pickup/death cinematic crashed here. Remove once collision is fully parsed. */
 	if (PORT_REGION_BAD(pThis->ih.m_pCurrentRegion))
 		return 0;
-#endif
 
 	pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis->ih.m_pCurrentRegion);
 
 	// clear collision results (the PORT build already cleared above, before the guard)
-#ifndef PLATFORM_PORT
-	CCollisionInfo__ClearCollision(pCI);
-#endif
 
 	// initialize CCollide variables for entire collision operation
 	cd.pInst = pThis;

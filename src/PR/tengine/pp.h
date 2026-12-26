@@ -32,18 +32,11 @@
 /* The port hosts are little-endian, so they need the byte-swapping versions: the RNC data
  * (sizes, words) is big-endian, and a no-op here makes InitUnpack compute a multi-GB
  * OutputEnd → the decompressor overruns the output buffer and segfaults. */
-#if defined(PLATFORM_PORT)
 
 #define BIGENDIANW(n)           (((n&0xFF)<<8)+((n&0xFF00)>>8))
 #define BIGENDIANL(n)           ((BIGENDIANW(n)<<16)+BIGENDIANW((n>>16)))
 #define GETBIGENDIANW(x)        (((WORD)*(x)<<8)+(BYTE)*(x+1))
 
-#else
-
-#define BIGENDIANW(n)           (n)
-#define BIGENDIANL(n)           (n)
-
-#endif
 
 #define UPDATE_CRC(r,c)         r=CRCTable[((BYTE)(r)^(BYTE)(c))&0xFF]^(r>>8)
 
@@ -52,7 +45,6 @@ typedef unsigned long  ULONG;        // 32-bits
 /* The RNC (Rob Northen ProPack) types below serve the runtime decompressor (UnpackRNC /
  * Propack_UnpackM2, RNC method 2 = Huffman) in unpack.c/huffman.c, which decodes the cart's
  * RNC assets on the host. */
-#if defined(PLATFORM_PORT)
 
 typedef struct rncfile {
     BYTE Id[3];
@@ -86,7 +78,6 @@ extern ULONG SwapBits(ULONG InBits, BYTE n);
 extern BYTE BitBuffBits,
 			*InputPtr,
 			*OutputPtr;
-#endif
 
 extern ULONG PackRNC(BYTE *Input, BYTE *Output, ULONG Len, BYTE Method);
 extern void Propack_UnpackM1(void *FilePtr, void *OutputBuffer);

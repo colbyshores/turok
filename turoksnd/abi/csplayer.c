@@ -239,9 +239,6 @@ static ALMicroTime __CSPVoiceHandler(void *node)
 	    {
 		for (vs = seqp->vAllocHead; vs != 0; vs = seqp->vAllocHead)
 		{
-#ifdef _DEBUG
-                    __osError(ERR_ALCSPVNOTFREE, 2, vs->channel, vs->key);
-#endif                    
 		    alSynStopVoice(seqp->drvr, &vs->voice);
 		    alSynFreeVoice(seqp->drvr, &vs->voice);
 		    if(vs->flags)
@@ -746,9 +743,6 @@ static void __CSPHandleMIDIMsg(ALCSPlayer *seqp, ALEvent *event)
             }
             else
             {
-#ifdef _DEBUG
-                __osError(ERR_ALSEQPINVALIDPROG, 2, key, seqp->bank->instCount);
-#endif                
             }
             break;            
         case (AL_MIDI_PitchBendChange):
@@ -776,9 +770,6 @@ static void __CSPHandleMIDIMsg(ALCSPlayer *seqp, ALEvent *event)
             break;
             
         default:
-#ifdef _DEBUG
-            __osError(ERR_ALSEQPUNKNOWNMIDI, 1, status);
-#endif
             break;
     }
 

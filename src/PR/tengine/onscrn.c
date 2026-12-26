@@ -12,10 +12,8 @@
 
 #include "gfx16bit.h"
 #include "turok_language.h"
-#ifdef PLATFORM_PORT
 #include "turok_fx.h"	/* turok_crosshair_stage */
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
-#endif
 #include "turok_hwinstr.h"
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
@@ -23,17 +21,10 @@
 
 /* Todo 9: HUD texture filter/persp words have no native reader (the HAL material
  * carries filter/perspective per draw); gate at DL=0. */
-#ifdef PLATFORM_PORT
 #define TUROK_TEXFILTER(pp, v)  ((void)0)
 #define TUROK_TEXPERSP(pp, v)   ((void)0)
 #define TUROK_PIPE_SYNC(pp)     ((void)0)
 #define TUROK_CYCLE(pp, c)      ((void)0)
-#else
-#define TUROK_TEXFILTER(pp, v)  gDPSetTextureFilter((*(pp))++, (v))
-#define TUROK_TEXPERSP(pp, v)   gDPSetTexturePersp((*(pp))++, (v))
-#define TUROK_PIPE_SYNC(pp)     gDPPipeSync((*(pp))++)
-#define TUROK_CYCLE(pp, c)      gDPSetCycleType((*(pp))++, (c))
-#endif
 
 
 
@@ -108,17 +99,10 @@
 /////////////////////////////////////////////////////////////////////////////
 // Text
 /////////////////////////////////////////////////////////////////////////////
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_low_health[] = {"low health"} ;
 static char	text_low_armor[] = {"low armor"} ;
-#endif
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_low_health[] = {0x21, 0x01, 0x19, 0xA8, 0x92, -1};
-static char	text_low_armor[] = {0x00, 0x41, 0x1B, 0x41, 0x00, 0x21, 0x41, 0x13, -1};
-#endif
 
 /////////////////////////////////////////////////////////////////////////////
 // Data
@@ -191,7 +175,6 @@ static t_WeaponInfo pWeaponIcons[] =
 
 
 // Pointers to digit data
-#ifdef PLATFORM_PORT
 /* The 2-D path's TEXTURE FILTER is DL state exactly like COnScreen__Init16BitDraw's opacity:
  * that function emits gDPSetTextureFilter(G_TF_POINT) (the HUD overlays/readouts) and
  * COnScreen__InitFontDraw emits G_TF_BILERP (the glyphs), so a 16-bit block's filter is whatever
@@ -337,7 +320,6 @@ static int s_on16_shade_on = 0;
 static uint8_t s_on16_shade[4];
 static int on16_stage_block(Gfx **ppDLP, void *image, void *opacity, int w, int h,
 							float x, float y, float sw, float sh);
-#endif
 
 static void *pNumbers[10]=
 {
@@ -399,249 +381,6 @@ void *pFont[26]=
 	FontZ,
 };
 
-#ifdef KANJI
-// Pointers to kanji font data (4bit)
-static void *pKanjiFont[]=
-{
-	Kanji00,
-	Kanji01,
-	Kanji02,
-	Kanji03,
-	Kanji04,
-	Kanji05,
-	Kanji06,
-	Kanji07,
-	Kanji08,
-	Kanji09,
-	Kanji0a,
-	Kanji0b,
-	Kanji0c,
-	Kanji0d,
-	Kanji0e,
-	Kanji0f,
-	Kanji10,
-	Kanji11,
-	Kanji12,
-	Kanji13,
-	Kanji14,
-	Kanji15,
-	Kanji16,
-	Kanji17,
-	Kanji18,
-	Kanji19,
-	Kanji1a,
-	Kanji1b,
-	Kanji1c,
-	Kanji1d,
-	Kanji1e,
-	Kanji1f,
-	Kanji20,
-	Kanji21,
-	Kanji22,
-	Kanji23,
-	Kanji24,
-	Kanji25,
-	Kanji26,
-	Kanji27,
-	Kanji28,
-	Kanji29,
-	Kanji2a,
-	Kanji2b,
-	Kanji2c,
-	Kanji2d,
-	Kanji2e,
-	Kanji2f,
-	Kanji30,
-	Kanji31,
-	Kanji32,
-	Kanji33,
-	Kanji34,
-	Kanji35,
-	Kanji36,
-	Kanji37,
-	Kanji38,
-	Kanji39,
-	Kanji3a,
-	Kanji3b,
-	Kanji3c,
-	Kanji3d,
-	Kanji3e,
-	Kanji3f,
-	Kanji40,
-	Kanji41,
-	Kanji42,
-	Kanji43,
-	Kanji44,
-	Kanji45,
-	Kanji46,
-	Kanji47,
-	Kanji48,
-	Kanji49,
-	Kanji4a,
-	Kanji4b,
-	Kanji4c,
-	Kanji4d,
-	Kanji4e,
-	Kanji4f,
-	Kanji50,
-	Kanji51,
-	Kanji52,
-	Kanji53,
-	Kanji54,
-	Kanji55,
-	Kanji56,
-	Kanji57,
-	Kanji58,
-	Kanji59,
-	Kanji5a,
-	Kanji5b,
-	Kanji5c,
-	Kanji5d,
-	Kanji5e,
-	Kanji5f,
-	Kanji60,
-	Kanji61,
-	Kanji62,
-	Kanji63,
-	Kanji64,
-	Kanji65,
-	Kanji66,
-	Kanji67,
-	Kanji68,
-	Kanji69,
-	Kanji6a,
-	Kanji6b,
-	Kanji6c,
-	Kanji6d,
-	Kanji6e,
-	Kanji6f,
-	Kanji70,
-	Kanji71,
-	Kanji72,
-	Kanji73,
-	Kanji74,
-	Kanji75,
-	Kanji76,
-	Kanji77,
-	Kanji78,
-	Kanji79,
-	Kanji7a,
-	Kanji7b,
-	Kanji7c,
-	Kanji7d,
-	Kanji7e,
-	Kanji7f,
-	Kanji80,
-	Kanji81,
-	Kanji82,
-	Kanji83,
-	Kanji84,
-	Kanji85,
-	Kanji86,
-	Kanji87,
-	Kanji88,
-	Kanji89,
-	Kanji8a,
-	Kanji8b,
-	Kanji8c,
-	Kanji8d,
-	Kanji8e,
-	Kanji8f,
-	Kanji90,
-	Kanji91,
-	Kanji92,
-	Kanji93,
-	Kanji94,
-	Kanji95,
-	Kanji96,
-	Kanji97,
-	Kanji98,
-	Kanji99,
-	Kanji9a,
-	Kanji9b,
-	Kanji9c,
-	Kanji9d,
-	Kanji9e,
-	Kanji9f,
-	Kanjia0,
-	Kanjia1,
-	Kanjia2,
-	Kanjia3,
-	Kanjia4,
-	Kanjia5,
-	Kanjia6,
-	Kanjia7,
-	Kanjia8,
-	Kanjia9,
-	Kanjiaa,
-	Kanjiab,
-	Kanjiac,
-	Kanjiad,
-	Kanjiae,
-	Kanjiaf,
-	Kanjib0,
-	Kanjib1,
-	Kanjib2,
-	Kanjib3,
-	Kanjib4,
-	Kanjib5,
-	Kanjib6,
-	Kanjib7,
-	Kanjib8,
-	Kanjib9,
-	Kanjiba,
-	Kanjibb,
-	Kanjibc,
-	Kanjibd,
-	Kanjibe,
-	Kanjibf,
-	Kanjic0,
-	Kanjic1,
-	Kanjic2,
-	Kanjic3,
-	Kanjic4,
-	Kanjic5,
-	Kanjic6,
-	Kanjic7,
-	Kanjic8,
-	Kanjic9,
-	Kanjica,
-	Kanjicb,
-	Kanjicc,
-	Kanjicd,
-	Kanjice,
-	Kanjicf,
-	Kanjid0,
-	Kanjid1,
-	Kanjid2,
-	Kanjid3,
-	Kanjid4,
-	Kanjid5,
-	Kanjid6,
-	Kanjid7,
-	Kanjid8,
-	Kanjid9,
-	Kanjida,
-	Kanjidb,
-	Kanjidc,
-	Kanjidd,
-	Kanjide,
-	Kanjidf,
-	Kanjie0,
-	Kanjie1,
-	Kanjie2,
-	Kanjie3,
-	Kanjie4,
-	Kanjie5,
-	Kanjie6,
-	Kanjie7,
-	Kanjie8,
-	Kanjie9,
-	Kanjiea,
-	0,
-	Kanjiec
-};
-#endif
 
 int	FontType ;
 
@@ -917,7 +656,6 @@ static void COnScreen__DrawLives(COnScreen *pThis, Gfx **ppDLP, float X, float Y
 
 static BOOL	s_FlashRuns ;		/* COnScreen__Draw ran the low health flash this frame */
 
-#ifdef PLATFORM_PORT
 /* The counters on the bottom screen (options > display), always up there: one row of 24 pixels along the top, left of the
  * map's buttons, health, lives and ammo each as an icon and a number on the rock, so the map below stays free. Drawn by
  * map.c CEngineApp__DrawBottomScreen when COnScreen__BelowChanged says so. */
@@ -994,9 +732,6 @@ void COnScreen__StageCrosshair(void)
 		return ;
 	turok_crosshair_stage(g_cfg_crosshair == 2) ;
 }
-#else
-#define	COnScreen__HudBelow()	FALSE
-#endif
 
 
 //--------------------------------------------------------------------------------------
@@ -1434,10 +1169,8 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 				 * arm's copy; `on16_env` on the next line is the NATIVE arm's input (`on16_tex`
 				 * folds `s_on16_env` into the precombined texels, and `Draw16BitScaledGraphic`
 				 * below stages through that), so with the display-list build off nothing reads it. */
-#ifdef PLATFORM_PORT
 				on16_env(255, 255, 255, (int) (BYTE) (255*Opacity));
 				s_on16_tex_point = 0;	/* the G_TF_BILERP DrawSun emits (:1335) */
-#endif
 
 				COnScreen__Draw16BitScaledGraphic(ppDLP,
 															(C16BitGraphic *)SunFlareOverlay,
@@ -1453,11 +1186,9 @@ void COnScreen__DrawLensFlare(COnScreen *pThis, Gfx **ppDLP, float sx, float sy,
 				}
 
 				/* ★ P5 (TUROK_GBI_DL=0): same publish-first latch as the sun flare above. */
-#ifdef PLATFORM_PORT
 				on16_env(color[cnt*3+0], color[cnt*3+1], color[cnt*3+2],
 						 (int) (BYTE) (alpha[cnt]*Opacity));
 				s_on16_tex_point = 0;	/* DrawLensFlare emits G_TF_BILERP (:1387) */
-#endif
 
 				COnScreen__Draw16BitScaledGraphic(ppDLP,
 															(C16BitGraphic *)LensFlareOverlay,
@@ -1502,15 +1233,11 @@ void DrawWeaponSelectItem(Gfx **ppDLP, int index, float x, float y, float xscale
 		 * (iter 321). Each env emit here has its `on16_env` twin on the next line, which is what
 		 * the S10-staged icon (`Draw16BitScaledGraphic`) folds into its precombine, so with the
 		 * display-list build off the env word has no consumer. */
-#ifdef PLATFORM_PORT
 		on16_env((int) (192+mod), (int) (192+mod), (int) (192+mod), alpha);
-#endif
 	}
 	else
 	{
-#ifdef PLATFORM_PORT
 		on16_env(alpha/2, alpha/2, alpha/2, alpha);
-#endif
 	}
 
 	ppIcon = (C16BitGraphic *)pWeaponIcons[WeaponBuffer[index]].Icon ;
@@ -1967,7 +1694,6 @@ void COnScreen__InitBoxDraw(Gfx **ppDLP)
 
 // Draw box
 //
-#ifdef PLATFORM_PORT
 /* ONE solid on-screen rect: staged on the native path (S10) or the GBI fill otherwise. Both
  * C0nScreen__DrawBox and C0nScreen__DrawBoxOutLine go through here so no fill can be left behind
  * on the GBI path when Fast3D is removed in Phase 5. */
@@ -1978,9 +1704,6 @@ static void onbox_fill(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 		onbox_stage(ppDLP, X1, Y1, X2, Y2, Red, Green, Blue, Alpha);
 }
 #define	ONBOX_FILL(dl,x1,y1,x2,y2,r,g,b,a)	onbox_fill(dl,x1,y1,x2,y2,r,g,b,a)
-#else
-#define	ONBOX_FILL(dl,x1,y1,x2,y2,r,g,b,a)	gDPScisFillRectangle((*(dl))++, x1,y1,x2,y2)
-#endif
 
 void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 								UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
@@ -2071,7 +1794,6 @@ void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opaci
 	if ((width == 0) && (pos !=0.0))
 		width = 1 ;
 
-#ifdef PLATFORM_PORT
 	/* ★★ S10 (iter 304) — THE BAR IS STAGED (it was the LAST 2-D GBI draw).
 	 *
 	 * The bar is the same two-tile `G_CC_MULTIBIT_ALPHA` pair the font uses (geometry.h:102-104), so
@@ -2111,7 +1833,6 @@ void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opaci
 			s_on16_tex1 = TGFX_NULL;
 		}
 	}
-#endif /* PLATFORM_PORT */
 
 /* ★ P5 (TUROK_GBI_DL=0): with the bar staged above, this whole body is a dead GBI consumer and
  * compiles out. It was the LAST one — unstaging it is what lets `CGeometry__SetCombineMode`'s emit
@@ -2230,15 +1951,9 @@ void COnScreen__InitFontDraw(Gfx **ppDLP)
 	CGeometry__SetCombineMode(ppDLP, G_CC_MULTIBIT_ALPHA__G_CC_PASS2);
 	CGeometry__SetRenderMode(ppDLP, G_RM_XLU_SURF__G_RM_XLU_SURF2);
 
-#ifdef PLATFORM_PORT
 	s_on16_tex_point = 0;          /* the font path samples bilinear (the line above) */
-#endif
 
-#ifdef KANJI
-	FontType = KANJI_FONT ;
-#else
 	FontType = LARGE_FONT ;
-#endif
 
 
 	// set the default color
@@ -2308,7 +2023,6 @@ void COnScreen__DrawFontTexture(Gfx **ppDLP,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
-#ifdef PLATFORM_PORT
 	/* ★ S10 (iter 95): one precombined RGBA32 quad replaces the two-tile (glyph x FontRamp) GBI
 	 * texrect below. No texture-image/load/texrect is emitted on this path, so nothing downstream
 	 * can inherit tile 0 — every other 2-D consumer sets its own texture image before drawing. If
@@ -2337,7 +2051,6 @@ void COnScreen__DrawFontTexture(Gfx **ppDLP,
 				return;
 		}
 	}
-#endif
 /* ★ P5 (TUROK_GBI_DL=0): the fall-back below is a PURE GBI glyph texrect (texture image + the
  * static ramp/tile display list + one `gSPTextureRectangle`). Its native twin is the staged
  * two-unit glyph above, which rebuilds the SAME information from `pTexture` + `FontRamp` +
@@ -2352,7 +2065,6 @@ void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
 										float XPos, float YPos,
 										float XScale, float YScale)
 {
-#ifdef PLATFORM_PORT
 	/* ★ S10 (iter 95): the small font is a 16x8 I4 glyph against the SAME 16x16 FontRamp, so the
 	 * precombine is the same helper at (16,8) — tile 1 samples the same s/t for a 16x8 rect. */
 	if (on16_native_on() && on16_font_on())
@@ -2376,7 +2088,6 @@ void COnScreen__DrawSmallFontTexture(Gfx **ppDLP,
 				return;
 		}
 	}
-#endif
 	(void)ppDLP; (void)pTexture; (void)XPos; (void)YPos; (void)XScale; (void)YScale;
 }
 
@@ -2433,27 +2144,6 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 
 void COnScreen__WriteKanjiText(Gfx **ppDLP, u8 *String, float nX, float nY, float XScale, float YScale)
 {
-#ifdef KANJI
-	int	c ;
-	CGridGraphic	*font ;
-
-	while (*String != 255)
-	{
-		c = *String ;
-
-		if (c != 0xeb)
-		{
-			font = (CGridGraphic *)pKanjiFont[c] ;
-
-			if (font)
-				COnScreen__DrawFontTexture(ppDLP, font, nX, nY, XScale, YScale) ;
-		}
-  		nX += (16 *XScale);
-
-		String++ ;
-	}
-#else
-#endif
 }
 
 
@@ -2572,14 +2262,10 @@ void COnScreen__DrawText(Gfx **ppDLP,
 	{
 		// ---------------------- draw shadow
 		// top color
-#ifdef PLATFORM_PORT
 		on16_env(pThis->m_TopR/4, pThis->m_TopG/4, pThis->m_TopB/4, Opacity);
-#endif
 
 		// bottom
-#ifdef PLATFORM_PORT
 		on16_prim(pThis->m_BottomR/4, pThis->m_BottomG/4, pThis->m_BottomB/4);
-#endif
 
 		nX += GetApp()->m_OnScreen.m_ShadowXOff ;
 		nY += GetApp()->m_OnScreen.m_ShadowYOff ;
@@ -2593,14 +2279,10 @@ void COnScreen__DrawText(Gfx **ppDLP,
 
 	// ---------------------- draw normal text
 	// top color
-#ifdef PLATFORM_PORT
 		on16_env(pThis->m_TopR, pThis->m_TopG, pThis->m_TopB, Opacity);
-#endif
 
 	// bottom
-#ifdef PLATFORM_PORT
 	on16_prim(pThis->m_BottomR, pThis->m_BottomG, pThis->m_BottomB);
-#endif
 
 	String = Source ;
 	nX = x ;
@@ -2618,7 +2300,6 @@ void COnScreen__DrawText(Gfx **ppDLP,
 // Prepare for 16bit texture 4bit opacity draw
 //
 // --------------------------------------------------------------------------------------------------------------
-#ifdef PLATFORM_PORT
 /* ★ S10 (HUD/2D) native path — the on-screen half of the GBI-free HAL.
  *
  * The 16-bit HUD graphics are `gSPTextureRectangle` quads over TWO tiles: an RGBA16 image and a
@@ -3343,18 +3024,15 @@ static int onbox_stage(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2,
 		return 0;
 	return 1;
 }
-#endif /* PLATFORM_PORT */
 
 void COnScreen__Init16BitDraw(Gfx **ppDLP, int opacity)
 {
-#ifdef PLATFORM_PORT
 	on16_env(255, 255, 255, opacity);
 	/* Mirror the gDPSetTextureFilter(G_TF_POINT) this function emits (:3292) into the native
 	 * latch, exactly as the font path mirrors its G_TF_BILERP (:2613). With the blue decode fixed
 	 * (iter 84) point sampling IS the reference: `pause` nearest mae 0.88 / bad_pct 0.0127 %
 	 * vs bilinear 1.48 / 0.5615 %. */
 	s_on16_tex_point = 1;
-#endif
 /* ★ P5 (iter 305) — the rest of this prologue is a PURE texrect emitter: with the HUD/text layer
  * fully staged (iter 304) no GBI texrect is emitted under `TUROK_GBI_DL=0`, so the point-sampling
  * / no-perspective / 2-cycle RDP state only ever fed the interpreter. The two `Set*Mode` calls
@@ -3469,7 +3147,6 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-#ifdef PLATFORM_PORT
 			if (on16_native_on() && on16_block_on())
 			{
 				/* the native twin of the COnScreen__Draw16BitTexture texrect: same block, same
@@ -3483,7 +3160,6 @@ void COnScreen__Draw16BitGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, INT16 X, I
 							(float) (INT32) curx, (float) Y, (float) width, (float) height);
 			}
 			else
-#endif
 			COnScreen__Draw16BitTexture(ppDLP, image, opacity,
 												curx, Y,
 												width, height) ;
@@ -3518,7 +3194,6 @@ void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, floa
 			height = ONSCRN_SW32(((C16BitPart *)Part)->m_BlockHeight) ;
 			image = ((C16BitPart *)Part)->m_pData ;
 			opacity = ((C16BitPart *)Part)->m_pData + (width*height*2);
-#ifdef PLATFORM_PORT
 			if (on16_native_on())
 			{
 				/* Same staged quad, scaled: the reference varies only the texrect's step
@@ -3528,7 +3203,6 @@ void COnScreen__Draw16BitScaledGraphic(Gfx **ppDLP, C16BitGraphic *Graphic, floa
 						curx, Y, (float) width * XScale, (float) height * YScale);
 			}
 			else
-#endif
 			COnScreen__Draw16BitScaledTexture(ppDLP, image, opacity,
 														curx, Y,
 														width, height,
@@ -3861,7 +3535,6 @@ void CBarrel__Draw(CBarrel *pThis, Gfx **ppDLP)
 // an attempt at a map
 //-----------------------------------------------------------------------------------------------------
 
-#ifdef PLATFORM_PORT
 /* The frame readout (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout; numbers from
  * port/include/turok_perfstats.h): three lines of the small HUD font, right-aligned in the bottom-right corner,
  * clear of the health and ammo (bottom left, the ammo ends near x 150), lives (top left), tokens and run/walk
@@ -4036,5 +3709,4 @@ void COnScreen__DrawUpdateLine(Gfx **ppDLP)
 	on16_stage_texrect(ppDLP, s_tex, (float) (how == TUROK_UPD_LINE_SCROLLS ? turokUpdaterLineX(width) : (320 - width) / 2),
 					   (float) UPDLINE_Y, (float) UPDLINE_TEX_W, (float) UPDLINE_TEX_H) ;
 }
-#endif
 #endif

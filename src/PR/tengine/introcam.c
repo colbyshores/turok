@@ -41,7 +41,6 @@ BOOL	IntroFirstRun = TRUE ;
 /////////////////////////////////////////////////////////////////////////////
 // Text
 /////////////////////////////////////////////////////////////////////////////
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_locatekey1[] = {"locate the keys"} ;
 static char	text_locatekey2[] = {"hidden in each level"} ;
@@ -49,17 +48,8 @@ static char	text_locatekey2[] = {"hidden in each level"} ;
 static char	text_hub1[] = {"locate the hub ruins"} ;
 static char	text_hub2[] = {"use the keys"} ;
 static char	text_hub3[] = {"to open level portals"} ;
-#endif
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_locatekey1[] = {0x9C, 0x26, 0x41, 0x23, 0x2F, 0x7A, -1};
-static char	text_locatekey2[] = {0x82, 0x83, 0x93, 0x74, 0x9D, 0x59, 0x81, -1};
-
-static char	text_hub1[] = {0x94, 0x95, 0x96, 0x60, 0x97, 0x69, 0x98, 0x82, 0x83, 0x93, 0x74, 0x4C, 0x5C, 0x6A, -1};
-static char	text_hub2[] = {0x99, 0x9A, 0x63, 0x9B, 0x74, 0x53, 0x78, 0x71, 0xE3, 0xE3, 0xE3, -1};
-#endif
 
 
 
@@ -174,11 +164,7 @@ void CCamera__Setup_LEGALSCREEN_LOGO(CCamera *pThis)
 	// setup start position
 	pThis->m_View.m_vEye.x = 0*SCALING_FACTOR ;
 	pThis->m_View.m_vEye.y = 0*SCALING_FACTOR ;
-#ifndef KANJI
 	pThis->m_View.m_vEye.z = -25*SCALING_FACTOR ;
-#else
-	pThis->m_View.m_vEye.z = -24*SCALING_FACTOR ;
-#endif
 	
 	pThis->m_View.m_vFocus.x = 0*SCALING_FACTOR ;
 	pThis->m_View.m_vFocus.y = -3*SCALING_FACTOR ;
@@ -459,13 +445,8 @@ CCameraPosTrackInfo ZoomLogoPosTrack =
 #define ARROW_LENGTH		(5.5f*SCALING_FACTOR)
 
 // Tip of arrow position
-#ifndef KANJI
 #define ARROW_FINAL_X	(2.21f*SCALING_FACTOR)
 #define ARROW_FINAL_Y	(8.05f*SCALING_FACTOR)
-#else
-#define ARROW_FINAL_X	(-.5f*SCALING_FACTOR)
-#define ARROW_FINAL_Y	(7.65f*SCALING_FACTOR)
-#endif
 #define ARROW_FINAL_Z	(7.16f*SCALING_FACTOR)
 
 
@@ -622,7 +603,6 @@ void CCamera__Code_INTRO_ZOOM_TO_LOGO(CCamera *pThis)
 	CCameraView__TweenPosTrack(&pThis->m_ViewA, &ZoomArrowCameraPosTrack, Blend) ;
 	CCameraView__TweenPosTrack(&pThis->m_ViewB, &ZoomArrowActualPosTrack, Blend) ;
 
-#ifdef PLATFORM_PORT
 	/* TUROK_FRONTENDLOG=1 — PERMANENT QA hook (not temporary instrumentation): one line per render
 	 * frame from the zoom-to-logo camera, the last stage of the boot front-end. The whole legal ->
 	 * Acclaim -> Iggy -> bow -> zoom -> MODE_TITLE chain is driven by the INTRO camera codes, so when
@@ -636,7 +616,6 @@ void CCamera__Code_INTRO_ZOOM_TO_LOGO(CCamera *pThis)
 	  if(il) fprintf(stderr,"[FRONTENDLOG] f=%d warpID=%d appMode=%d m_Time=%.1f camMode=%d cinema=%d player=%p\n",
 	    (int)game_frame_number,(int)GetApp()->m_WarpID,(int)GetApp()->m_Mode,pThis->m_Time,(int)pThis->m_Mode,(int)pThis->m_CinemaMode,
 	    (void*)pTurok); }
-#endif
 #endif
 
 	// The end?
@@ -765,9 +744,7 @@ void CCamera__Code_GAME_INTRO(CCamera *pThis)
 		{
 			COnScreen__AddGameTextForTime(text_hub1,7) ;
 			COnScreen__AddGameTextForTime(text_hub2,7) ;
-#ifndef KANJI
 			COnScreen__AddGameTextForTime(text_hub3,7) ;
-#endif
 		}
 	}
 	// Exit/ end

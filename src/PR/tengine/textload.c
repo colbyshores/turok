@@ -11,10 +11,8 @@
 #include "debug.h"
 #include "turok_hwinstr.h"
 #include "turok_env.h"
-#ifdef PLATFORM_PORT
 #include "turok_hdtex.h"
 #include "turok_fx.h"
-#endif
 
 
 // global variables
@@ -31,9 +29,7 @@ void	CTextureLoader__Decompress(CTextureLoader *pThis, CCacheEntry **ppceTarget)
 void CTextureLoader__InvalidateTextureCache()
 {
 	rp_current_textureset = NULL;
-#ifdef PLATFORM_PORT
 	{ extern TGfxTex g_turok_native_tex; g_turok_native_tex = TGFX_NULL; }
-#endif
 }
 
 void CTextureLoader__ConstructFromAddressSize(CTextureLoader *pThis, ROMAddress *rpTextureSet, DWORD TextureSetSize)
@@ -176,7 +172,6 @@ void CTextureLoader__GetTextureInfo(CTextureLoader *pThis, CTextureInfo *pInfo)
 	CIndexedSet__Destruct(&isTextureSet);
 }
 
-#ifdef PLATFORM_PORT
 /* ============================================================================
  * GBI-free S2 texture seam (see docs/gbi-free/findings/native-texture-seam.md).
  *
@@ -697,11 +692,8 @@ static void turokNativeDecodeTexture(CIndexedSet *pisTextureSet, int nBitmap, in
 	CIndexedSet__Destruct(&isPalettes);
 	CIndexedSet__Destruct(&isBitmaps);
 }
-#endif /* PLATFORM_PORT */
 
-#ifdef PLATFORM_PORT
 unsigned long g_ltSkipped;   /* LoadTexture calls answered by the unchanged-texture early-out (host/diag counter) */
-#endif
 void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 											int nBitmap, int nPalette,
 											int MultU, int MultV,
@@ -724,7 +716,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	static unsigned int	currentTileFlagsU;
 	static unsigned int	currentTileFlagsV;
 
-#ifdef PLATFORM_PORT
 	/* PART-LEAN (#43/#28/N1): with the bitmap, palette, tile flags and texture set all unchanged and the published handle alive, the
 	 * decision below is a no-op (the three index sets are walked only to decide). Answer it before walking. Same inputs as
 	 * loadBitmap/loadPalette plus the handle-alive validation (tgfx_tex_alive), so the two paths cannot disagree. The cache-age
@@ -738,7 +729,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		CCacheEntry__ResetAge(pThis->m_pceTextureSet);
 		return;                       /* a pure skip: not timed as an ltex zone (the zone covers the real decode below) */
 	}
-#endif
 
 	HWI_ZONE_BEGIN(ltex);
 
@@ -770,7 +760,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	loadPalette = (	(rp_current_textureset != pThis->m_rpTextureSet)
 						|| (currentPalette != nPalette) );
 
-#ifdef PLATFORM_PORT
 	/* The statics above are the engine's "current texture" cache: when neither the
 	 * bitmap nor the palette changed, the decode below is skipped and the previously
 	 * published HAL handle is reused. That handle can outlive its registry slot —
@@ -781,7 +770,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 	 * resolves; the decode re-creates it under this set's ownership. */
 	if (!tgfx_tex_alive(g_turok_native_tex))
 		loadBitmap = TRUE;
-#endif
 
 	if (loadBitmap || loadPalette)
 	{
@@ -792,7 +780,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		currentTileFlagsU = TileFlagsU;
 		currentTileFlagsV = TileFlagsV;
 
-#ifdef PLATFORM_PORT
 		/* The engine's own cache just decided the bitmap/palette changed: decode to RGBA8 and
 		 * publish to the HAL, once per texture change. The texture is owned by the texture-set
 		 * cache entry, so it is released when that block leaves the cart cache. */
@@ -803,7 +790,6 @@ void CTextureLoader__LoadTexture(CTextureLoader *pThis, Gfx **ppDLP,
 		tgfx_owner_end();
 		if (g_cfg_fx_grass)		/* fx_grass: is the published texture a grass ground (turok_fx.h seam 7) */
 			turok_fx_grass_tex_note(g_turok_native_tex, (const void *)pThis->m_rpTextureSet, nBitmap);
-#endif
 
 		/* ★ P5 (TUROK_GBI_DL) — everything below is the RDP TEXTURE-UPLOAD half of this call and it is
 		 * the FALLBACK arm's only job here: the native arm decoded+published the texture above

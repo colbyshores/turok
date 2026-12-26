@@ -9,9 +9,7 @@
 #include "audio.h"
 #include "sfx.h"
 #include "tengine.h"
-#ifdef PLATFORM_PORT
 #include "turok_mapview.h"	/* the bottom-screen map: a tap opens it */
-#endif
 #include "regtype.h"
 #include "pickup.h"
 #include "map.h"
@@ -25,7 +23,6 @@
 // Text
 //-------------------------------------------------------------------------
 
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_checkpoint[] = {"checkpoint"} ;
 static char	text_doyouwishto[] = {"do you wish to"} ;
@@ -46,30 +43,7 @@ static char	text_lostland[] = {"the lost land"};
 static char	text_access8[] = {"access to level 8"} ;
 static char	text_finallevel[] = {"the final confrontation"};
 static char text_extralife[] = {"extra life"} ;
-#endif
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_checkpoint[] = {0x07, 0x25, 0x17, 0x38, 0x01, 0x27, 0x13, -1};
-static char	text_doyouwishto[] = {0x2A, 0x41, 0x1D, 0x74, -1};
-static char	text_saveyourgame[] = {0x0D, 0x41, 0x32, 0x57, 0x68, 0x58, 0x51, -1};
-
-static char	text_access2[] = {0x2A, 0x41, 0x13, 0x43, -1};
-static char	text_jungle[] = {0xB1, 0xB2, -1};
-static char	text_access3[] = {0x2A, 0x41, 0x13, 0x44, -1};
-static char	text_city[] = {0xB3, 0xB4, 0xB5, 0xB6, -1};
-static char	text_access4[] = {0x2A, 0x41, 0x13, 0x45, -1};
-static char	text_ruins[] = {0x99, 0x9A, -1};
-static char	text_access5[] = {0x2A, 0x41, 0x13, 0x46, -1};
-static char	text_catacombs[] = {0xB7, 0x96, 0xB8, -1};
-static char	text_access6[] = {0x2A, 0x41, 0x13, 0x47, -1};
-static char	text_treetop[] = {0xB9, 0xBA, 0xBB, -1};
-static char	text_access7[] = {0x2A, 0x41, 0x13, 0x48, -1};
-static char	text_lostland[] = {0xBC, 0x95, -1};
-static char	text_access8[] = {0x2A, 0x41, 0x13, 0x49, -1};
-static char	text_finallevel[] = {0x94, 0x95, -1};
-static char text_extralife[] = {0x42, 0xeb, 0x00, 0x40, 0x36, -1} ;
-#endif
 
 
 // THIS IS ID DEFINE IS USED TO TEST BOSS LEVELS AND SUCH - LEAVE IT ALONE
@@ -113,7 +87,6 @@ CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pC
 #define	TMOVE_MAX_UPSWIMSPEED			(2.2f *SCALING_FACTOR)	// 1.8f
 #define	TMOVE_SWIM_SMOOTH					(5.0f *SCALING_FACTOR)
 
-#ifdef PLATFORM_PORT
 /* PORT (PC walk/run toggle — bound to E in the SDL2 backend): the keyboard moves on the digital
  * C-buttons which always hit RUN speed; when walk-mode is on, scale the run-speed CAP so the player
  * accelerates to a slower top speed (forward/back/strafe alike). g_turok_walk_mode lives in the
@@ -131,10 +104,6 @@ extern int g_ammo_toggle;		/* the ammo-type button was pressed (input backends) 
 static BOOL s_keepExpArrows = FALSE, s_keepExpShells = FALSE;
 static void CTMove__ToggleAmmoType (CTMove *pThis);
 #define	TUROK_IS_TICK		(frame_increment != 0.0f)
-#else
-#define	TUROK_WALKCAP(x)	(x)
-#define	TUROK_IS_TICK		1
-#endif
 
 
 
@@ -191,9 +160,7 @@ CTMove *CTMove__CTMove(void)
 	CTurokMovement.EnergyPool						= 0;
 	CTurokMovement.ExpTekBowAmmo					= 0;
 	CTurokMovement.ExpShotgunPool 				= 0;
-#ifdef PLATFORM_PORT
 	s_keepExpArrows = s_keepExpShells = FALSE;
-#endif
 	CTurokMovement.KnifeAmmo						= -1;	// infinite use of weapon
 	CTurokMovement.TomahawkAmmo					= -1;	// infinite use of weapon
 	CTurokMovement.TekBowAmmo						= MAX_ARROWS;
@@ -681,7 +648,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 		}
 	}
 
-#ifdef PLATFORM_PORT
 	/* Capture poses (developer keys in turok.dev.cfg, config.c; 0 / unset in a shipped build): `qa_weapon`
 	 * <AI_OBJECT_WEAPON_*> arms the player with that weapon (the all-weapons and unlimited-ammo cheats) so a
 	 * scripted capture can fire it (`fakeinput 6`); `qa_pos 1` + `qa_pos_x`, `qa_pos_z`, `qa_pos_yaw` stand the
@@ -708,7 +674,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			g_cfg_qa_pos = 2;
 		}
 	}
-#endif
 
 	if ((GetApp()->m_dwCheatFlags & CHEATFLAG_UNLIMITEDAMMO) || (CAttractDemo__Active()))
 	{
@@ -771,10 +736,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 		if (waterFlag == PLAYER_NOT_NEAR_WATER)
 		{
-#ifndef PLATFORM_PORT
-			pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
-			CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
-#else
 			/* PORT: the dead/cinema "drop to ground" physics crashed on KEY-PICKUP cinematics — the M5
 			 * collision parse is incomplete so some region corner pointers are host-range GARBAGE (they
 			 * pass the TUROK_BADPTR/N64-range guard in CGameRegion__GetGroundNormal but deref unmapped
@@ -806,7 +767,6 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 				pIns->ah.m_vVelocity.y = -15*SCALING_FACTOR;
 				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			}
-#endif
 			pThis->pLastCI = &ci_playerdead;
 		}
 	}
@@ -1713,14 +1673,12 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	}
 
 
-#ifdef PLATFORM_PORT
 	if (TUROK_IS_TICK && g_ammo_toggle)
 	{
 		g_ammo_toggle = 0;
 		if (pIns->m_AI.m_Health && !CCamera__InCinemaMode(pCamera))
 			CTMove__ToggleAmmoType(pThis);
 	}
-#endif
 
 	// blend the aim direction
 	CTMove__UpdateWeaponPosition(pThis);
@@ -1808,11 +1766,7 @@ void CTMove__GroundMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 									duckFlag;
 
 
-#if SPRING_JUMP
-	float	resjr;
-#else
 	float	resj;
-#endif
 
 	// get instance pointer to turok
 	pIns = CEngineApp__GetPlayer(pApp);
@@ -1945,7 +1899,6 @@ void CTMove__GroundMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 			pThis->SelectWeaponTimer = 0.0f;
 		}
 
-#ifdef PLATFORM_PORT
 		/* PORT scroll-wheel weapon cycle: consume ONE pending notch per LOGIC TICK so each wheel notch
 		 * switches exactly one weapon, render-rate independent (discrete — bypasses the SelectWeaponTimer
 		 * autorepeat path the held buttons use). Honors the same not-ducking + not-in-menu guards. */
@@ -1956,7 +1909,6 @@ void CTMove__GroundMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCTContr
 			CTMove__DisplayWeaponsIcons(pThis, next);
 			if (next) g_weapon_cycle--; else g_weapon_cycle++;
 		}
-#endif
 	}
 
 	// do collision test to see how far turok really got
@@ -2370,7 +2322,6 @@ CVector3 CTMove__ControlFlySideStep(CTMove *pThis, CEngineApp *pApp, CTControl *
 
 
 
-#ifdef PLATFORM_PORT
 /* The move stick (3DS: C-stick or Circle Pad, PC: a gamepad's left stick), -1..1: g_turok_forward + = forward, g_turok_strafe
  * + = right (input.c). The N64's own stick looks about, so this one has no place in the controller data; it is 0 where the game
  * takes the control away, in a demo and a cutscene. "move sensitivity" says how soon the speed comes as the stick is pushed:
@@ -2388,7 +2339,6 @@ static float CTMove__MoveStick(CEngineApp *pApp, float level)
 		a = 1.0f;
 	return level < 0 ? -a : a;
 }
-#endif
 
 // let turok move forwards & backwards
 //
@@ -2427,9 +2377,7 @@ CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTCo
 	sinRotY = sin(pIns->m_RotY + ANGLE_PI);
 	cosRotY = cos(pIns->m_RotY + ANGLE_PI);
 
-#ifdef PLATFORM_PORT
 	stick = CTMove__MoveStick(pApp, g_turok_forward);
-#endif
 
 	// player cannot run while ducking
 	if (duckFlag == PLAYER_NOT_DUCKING)
@@ -2683,9 +2631,7 @@ CVector3 CTMove__ControlSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	sinSideY = sin(pIns->m_RotY - ANGLE_PI/2);
 	cosSideY = cos(pIns->m_RotY - ANGLE_PI/2);
 
-#ifdef PLATFORM_PORT
 	stick = CTMove__MoveStick(pApp, g_turok_strafe);
-#endif
 
 	// *** turok side stepping right
 	ressr = CTControl__IsSideStepRight ( pCTControl );
@@ -3537,19 +3483,15 @@ BOOL CTMove__UsesExplosive (CTMove *pThis, int weapon)
 	switch (weapon)
 	{
 		case AI_OBJECT_WEAPON_TEKBOW:
-#ifdef PLATFORM_PORT
 			if (s_keepExpArrows && (pThis->TekBowAmmo >= TEKBOW_AMMO_USE) && !CAttractDemo__Active())
 				return FALSE ;
-#endif
 			return pThis->ExpTekBowAmmo != 0 ;
 
 		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
 		case AI_OBJECT_WEAPON_AUTOMATICSHOTGUN:
-#ifdef PLATFORM_PORT
 			if (s_keepExpShells && !CAttractDemo__Active() && (pThis->ShotgunPool >=
 					((weapon == AI_OBJECT_WEAPON_RIOTSHOTGUN) ? RIOTSHOTGUN_AMMO_USE : AUTOSHOTGUN_AMMO_USE)))
 				return FALSE ;
-#endif
 			return pThis->ExpShotgunPool != 0 ;
 
 		default:
@@ -3563,7 +3505,6 @@ BOOL CTMove__IsExplosiveAmmo (CTMove *pThis)
 	return CTMove__UsesExplosive(pThis, pThis->WeaponSelect) ;
 }
 
-#ifdef PLATFORM_PORT
 /* The ammo-type button: swap between the two pools of the weapon in hand, when both hold ammo. */
 static void CTMove__ToggleAmmoType (CTMove *pThis)
 {
@@ -3590,7 +3531,6 @@ static void CTMove__ToggleAmmoType (CTMove *pThis)
 	CTMove__DisplayWeaponsIcons(pThis, TRUE) ;
 	GetApp()->m_OnScreen.m_Ammo = -1 ;		/* bring the counter up even when both pools hold as many */
 }
-#endif
 
 
 
@@ -5366,14 +5306,12 @@ void CTMove__DisplayWeaponsIcons(CTMove *pThis, BOOL Direction)
 //
 void CTMove__UpdateRunWalkToggle(CTMove *pThis, CTControl *pCTControl)
 {
-#ifdef PLATFORM_PORT
 	/* the port's walk button (SELECT / E) flips its own flag, not RunWalkToggle: show the same icon */
 	if (g_turok_walk_toggled)
 	{
 		g_turok_walk_toggled = 0;
 		COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, g_turok_walk_mode ? ONSCRN_WALK_ICON : ONSCRN_RUN_ICON);
 	}
-#endif
 	// is player changing run/walk mode ?
 	// only allow walk/run mode if player is not in map scroll mode
 	if (!pThis->MapScrolling)
@@ -6277,16 +6215,9 @@ BOOL CTMove__IsPlayerUpsideDown(CTMove *pThis)
 
 
 	Ang = pThis->RotXPlayer + (ANGLE_PI/2);
-#ifdef PLATFORM_PORT
 	Ang = fmodf(Ang, ANGLE_PI*2.0f);   /* O(1); can't spin on a garbage RotXPlayer */
 	if (Ang < 0.0f) Ang += ANGLE_PI*2.0f;
 	if (Ang != Ang) Ang = 0.0f;
-#else
-	while (Ang>=ANGLE_PI*2)
-		Ang -= ANGLE_PI*2;
-	while (Ang<0)
-		Ang += ANGLE_PI*2;
-#endif
 
 
 	return (BOOL) (Ang>=ANGLE_PI);
@@ -7019,7 +6950,6 @@ float CTMove__GetSpeed(CTMove *pThis)
 }
 
 
-#ifdef PLATFORM_PORT
 // Blue-portal key gate (port): has the player collected ALL level-access keys — the central-hub condition
 // that opens the Campaigner portal. Mirrors aidoor.c PortalAI, which opens each LevelN hub portal on
 // LevelN_Access >= MAX_KEYN. Used by the warp-point selection (scene.c) to keep a bonus/hub warp's
@@ -7034,7 +6964,6 @@ BOOL CTMove__HasAllKeys(void)
 	    && (CTurokMovement.Level7Access >= MAX_KEY7)
 	    && (CTurokMovement.Level8Access >= MAX_KEY8);
 }
-#endif
 
 // decrease lives & return true if turok is still alive
 //
@@ -7077,7 +7006,6 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 
 #define TMOVE_MAPTOGGLEHOLDTIME		0.3f
 
-#ifdef PLATFORM_PORT
 	// PC/host controls feel fix: the map is a clean, NON-MODAL edge toggle.
 	// The N64 idiom (hold >0.3s to enter a "map scrolling" mode where the
 	// movement/C-buttons pan the map) does not fit KB+M — on a keyboard "press
@@ -7115,7 +7043,6 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 		pThis->RealMapOffsetZ = 0.0f;
 		return;
 	}
-#endif
 
 	// is map button being pressed ?
 	if ((CTControl__IsMapToggle(pCTControl)) && (pThis->InMenuTimer == 0.0f))
@@ -7203,14 +7130,12 @@ void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 {
 	float		dm;
 
-#ifdef PLATFORM_PORT
 	/* GBI-free S11 A/B instrument (`turok.cfg forcemap 1`): hold the automap open. The device harness
 	 * injects no HID, so without this the `map` scene has no device capture at all; forcing MapToggle
 	 * only raises the OVERLAY (the fade-in still runs through m_MapStatus below), so both arms of the
 	 * A/B render the identical scene and the diff is the renderer's, not the scene's. Default 0. */
 	{ extern int g_cfg_forcemap;
 	  if (g_cfg_forcemap) { pThis->MapToggle = TRUE; pThis->MapScrolling = FALSE; } }
-#endif
 
 	if (pApp->m_MapMode)
 	{

@@ -16,7 +16,6 @@
 #ifndef TUROK_PADBINDS_H
 #define TUROK_PADBINDS_H
 
-#ifdef PLATFORM_PORT
 
 #ifdef __cplusplus
 extern "C" {
@@ -68,5 +67,4 @@ const char *turokPadButtonName(int padbtn);     /* menu display name for a bound
 }
 #endif
 
-#endif /* PLATFORM_PORT */
 #endif /* TUROK_PADBINDS_H */

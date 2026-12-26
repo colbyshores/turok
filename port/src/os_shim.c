@@ -156,7 +156,7 @@ static long long port_elapsed_ns(const struct timespec *now, const struct timesp
     return (long long)(now->tv_sec - then->tv_sec) * 1000000000LL + (now->tv_nsec - then->tv_nsec);
 }
 
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
 /* DETTICK (host only, default off): TUROK_TICK_DIV=N fires the logic tick on every Nth present and
  * feeds the render interpolation k/N for the k-th render-only frame. No wall clock is read anywhere
  * in this mode (no cap sleeps, no tick/field accounting), so a run is a pure function of the build +
@@ -224,7 +224,7 @@ static float    s_alpha_cached;
 unsigned        g_turok_alpha_reads;
 float turok_render_alpha(void)
 {
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
     if (DETTICK_ON()) return g_dettick_alpha;
 #endif
     if (s_cap30 || g_tick_interval_ns <= 0 || g_tick_last.tv_sec == 0) return 0.0f;
@@ -387,7 +387,6 @@ void osViSwapBuffer(void *frameBuf)
           s_last = now;
       } }
 #endif
-#ifdef PLATFORM_PORT
     {
     /* HOLD (turok_realstep.h turok_hold_fields): the fields the engine stepped in the frame being presented
      * and how long that frame must stay on screen. The N64 scheduler kept a frame until m_nPredictFields
@@ -410,7 +409,7 @@ void osViSwapBuffer(void *frameBuf)
 #else
         s_realstep = (g_cfg_realstep > 0);
 #endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
         if (DETTICK_ON()) s_realstep = 0;   /* DETTICK: no wall clock; fixed 1/30 s steps */
 #endif
     }
@@ -474,7 +473,7 @@ void osViSwapBuffer(void *frameBuf)
      * frame re-presents the same state. Without the gate a 30 fps step applies at a 60 fps present rate
      * and the game runs 2x fast. TUROK_TICK_FPS=0 = logic every present. */
     {
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
+#if !defined(PLATFORM_3DS)
         if (DETTICK_ON()) {
             /* DETTICK: counter-driven tick, see the block comment above turok_render_alpha. */
             extern void turok_statehash_emit(unsigned present);
@@ -556,7 +555,6 @@ void osViSwapBuffer(void *frameBuf)
         s_flast = now;
     }
     }
-#endif
     g_turok_phase = "present";   /* watchdog: in the GPU submit/present (a wedge here = stuck on the GPU) */
     turokGfxEndFrame();          /* finish and present this frame */
     HWI_MARK(tail, 0);           /* the harness `tail` bucket: video swap, start-frame, audio flush */

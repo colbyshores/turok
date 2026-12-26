@@ -10,18 +10,13 @@
 #include "audiocfx.h"
 #include "sfx.h"
 #include "scaling.h"
-#ifdef PLATFORM_PORT
 #include "turok_voice.h"
 /* voice mode: every physical voice (maxPVoices below) owns one slot of the voice backend */
 _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit the voice backend");
-#endif
 #include "snddefs.h"
 #include "tmove.h"
-#ifdef PLATFORM_PORT
 #include "turok_audiodiag.h"
-#endif
 
-#ifdef PLATFORM_PORT
 /* PORT: the N64 serialised these audio-event-queue critical sections by raising to PRIORITY_AUDIOLOCK
  * (osSetThreadPri), a NO-OP in the cooperative port. Each PRIORITY_AUDIOLOCK acquire / ospri restore now
  * also takes/releases the recursive synthLock (port/src/audio.c) — the real serialiser vs the dedicated
@@ -31,10 +26,6 @@ _Static_assert(MAX_VOICES*2 <= TUROK_VOICE_MAX, "the synth's physical voices fit
  * covers the rest. Balanced because every AUDIOLOCK acquire is matched by an ospri restore on every path. */
 extern void audioSynthLock(void);
 extern void audioSynthUnlock(void);
-#else
-#define audioSynthLock()   ((void)0)
-#define audioSynthUnlock() ((void)0)
-#endif
 
 #define AUDIO_DEBUG	   		1
 #define MAX_CHANNEL_SAVER		5
@@ -125,13 +116,11 @@ t_WaitQue *RemoveQueueEntry(t_WaitQue *Entry);
 //****************///////////////****************///////////////****************/////////////
 //****************///////////////****************///////////////****************/////////////
 //****************///////////////****************///////////////****************/////////////
-#ifdef PLATFORM_PORT
 /* S3 ready-gate: the audio thread (port/src/audio.c) is started right after boot(), but
  * initAudio (which builds the synth + players + banks) runs later, in the first game frame.
  * The thread pushes silence until this flag flips at the end of initAudio, so it never drives
  * turokAudioManagerFrame against a half-initialised audio manager. */
 int turok_audio_ready = 0;
-#endif
 void initAudio(void)
 {
     u32					bankLen;
@@ -150,7 +139,6 @@ void initAudio(void)
    alHeapInit(&hp, (u8*)audioHeap, AUDIO_HEAP_SIZE);
 
 	// Load the SEQ sound ctl file from ROM
-#ifdef PLATFORM_PORT
    /* PORT (M4-S2 + retail audio): load + endian-swap+relocate the SEQ (music) bank via turokBnkfNew.
     * dev tree = the placeholder testbank.ctl/.tbl; with a retail ROM (TUROK_ROM / Path B) load the REAL
     * music bank from the ROM: seqctl @ 0x626dd0 (24 instruments, 44100Hz), seqtbl @ 0x628350 (~256KB),
@@ -177,12 +165,6 @@ void initAudio(void)
          turokAudioBankRegister(TUROK_BANK_SEQ, seqbankPtr, seqtbl);
       }
    }
-#else
-   bankLen = _seqctlSegmentRomEnd - _seqctlSegmentRomStart;
-   seqbankPtr = alHeapAlloc(&hp, 1, bankLen);
-   romcpy(_seqctlSegmentRomStart, (char *)seqbankPtr, bankLen);
-   alBnkfNew(seqbankPtr, (u8 *) _seqtblSegmentRomStart);
-#endif
 
 	/*
      * Create the Audio Manager
@@ -253,7 +235,6 @@ void initAudio(void)
 
 
  	//load SFX sound info
-#ifdef PLATFORM_PORT
 	/* PORT (M4-S2 + retail audio): load + endian-swap+relocate the SFX bank via turokBnkfNew. The dev
 	 * tree's sfx.ctl/.tbl are PLACEHOLDER (sports-announcer scratch samples — none of those phrases are
 	 * in the shipped game). When a retail ROM is supplied (TUROK_ROM / Path B) load the REAL Turok SFX
@@ -282,19 +263,11 @@ void initAudio(void)
 			turokAudioBankRegister(TUROK_BANK_SFX, AW.SndPlayerList.sfxBankPtr, sfxtbl);
 		}
 	}
-#else
-	bankLen = _sfxctlSegmentRomEnd - _sfxctlSegmentRomStart;
-	AW.SndPlayerList.sfxBankPtr = alHeapAlloc(&hp, 1, bankLen);
-	romcpy(_sfxctlSegmentRomStart,  AW.SndPlayerList.sfxBankPtr, bankLen);
-	alBnkfNew((ALBankFile *) AW.SndPlayerList.sfxBankPtr, _sfxtblSegmentRomStart);
-#endif
-#ifdef PLATFORM_PORT
 	/* PORT: the SFX bank can fail to load (3DS: no TUROK_ROM env + no dev sfx.ctl on the SD) -> sfxBankPtr
 	 * is NULL. The bankArray/instArray walk below would deref NULL — harmless on N64 (a low-RDRAM read) but a
 	 * data-abort on a protected host / real 3DS HW (Mandarine tolerates it: unmapped Read @ +0xC/+0xE, PC in
 	 * initAudio). Skip it when the bank is absent; audio just stays silent (already gated off on 3DS). */
 	if (AW.SndPlayerList.sfxBankPtr)
-#endif
 	{
 		AW.SndPlayerList.sfxBank = ((ALBankFile *) AW.SndPlayerList.sfxBankPtr)->bankArray[0];
 		//sort sfx
@@ -314,13 +287,11 @@ void initAudio(void)
 
 	InitCFXVars();
 
-#ifdef PLATFORM_PORT
 #ifndef PLATFORM_3DS
 	turokWaveDumpIfRequested();   /* TUROK_WAVEDUMP: dump both banks and exit (default: no-op) */
 #endif
 	{ extern void turokVoiceSetup(int outputRate); turokVoiceSetup(OUTPUT_RATE); }   /* cfg audio_voices: voices through the voice interface (default: software mixer) */
 	turok_audio_ready = 1;   /* synth + players + banks built — audio thread may now drive the synth */
-#endif
 
 	audioSynthUnlock(); osSetThreadPri(NULL, ospri);
 }
@@ -387,12 +358,10 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 	static int		ObstructedFadeVol = DEFAULT_VOLUME;
 
 
-#ifdef PLATFORM_PORT
 	/* PORT/HW: bail if the SFX bank never loaded (no ROM on the SD) — the sfxBank->instArray[0] deref
 	 * further down is a low-NULL read the N64 tolerates but real 3DS HW data-aborts on. See initCFX. */
 	if (!AW.SndPlayerList.sfxBank)
 		return -1;
-#endif
 
 	ospri = osGetThreadPri(NULL);	// synchronize with audio thread
 	osSetThreadPri(NULL, PRIORITY_AUDIOLOCK); audioSynthLock();
@@ -400,7 +369,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 	Channel = FindEnvSound(pInstance);
 	if(Channel == -1)
 	{
-#ifdef PLATFORM_PORT
 		/* Out of earshot SetSoundPosition gives it volume 0 and playElement does not start it: asking for a
 		 * channel would only stop an effect, every tick. */
 		float	dx = vPos->x - AW.Ears.vPos.x, dy = vPos->y - AW.Ears.vPos.y, dz = vPos->z - AW.Ears.vPos.z,
@@ -411,7 +379,6 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 			audioSynthUnlock(); osSetThreadPri(NULL, ospri);
 			return -1;
 		}
-#endif
 		Channel = GetNextVoice(-1, sfxnum, pElement->m_Priority, vPos, 0);
 
 		if ( (Channel == -1) || (Channel == DUMMY_CHANNEL) )
@@ -463,14 +430,12 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 		sndptr->StartTime = AW.sfx_timer;
 		sndptr->RadioVolume = pElement->m_RadioVolume;
 		pChannel->ChannelFlags = pElement->m_wFlags;
-#ifdef PLATFORM_PORT
 		/* The original never set the channel's priority here, so a loop (waterfall, wind, torch) sat at the 0
 		 * a free channel has and was the first thing GetNextVoice stopped for any effect once all the
 		 * channels were busy. The synth, and the voice backend behind it, choose their own victims: they
 		 * get the same priority, above the default 5 that one-shots and music notes have. */
 		sndptr->Priority = ENVIRONMENTAL_PRIORITY;
 		alSndpSetPriority(PlayerPtr, idPtr[Channel], ENVIRONMENTAL_PRIORITY);
-#endif
 
 		SetReverbMix(Channel, 0);
 		SetCFXPitch(pElement, Channel, 0);
@@ -529,10 +494,8 @@ INT32 PlayEnvironmentSound(CROMSoundElement *pElement,
 			sndptr->Vol = 10;
 		}
 
-#ifdef PLATFORM_PORT
 		/* out of earshot it only holds a channel: let an effect have it */
 		sndptr->Priority = sndptr->Vol > 0 ? ENVIRONMENTAL_PRIORITY : 0;
-#endif
 		modifySFX(AW.VoiceChannels[Channel].VirtualHandle);
 		sndptr->StartTime = AW.sfx_timer;
 	}
@@ -1199,12 +1162,6 @@ void  UpdateWorldSound(void)
 // DO NOT UNCOMMENT - SEE IAN IF YOU'VE GOT ANY PROBLEMS WITH THIS!!!
 
 	DoAmbientSounds();
-#ifndef PLATFORM_PORT
-	/* On N64 the audio manager thread serialises via osSetThreadPri(PRIORITY_AUDIOLOCK), so
-	 * DoSeqFades() is safe here. On the port it's called from tengine.c UpdateGAME under
-	 * audioSynthLock (game thread, 30Hz tick) to avoid flooding the CSP evtq with VOL_EVTs. */
-	DoSeqFades();
-#endif
 	AW.sfx_timer++;
 
 }
@@ -1602,13 +1559,11 @@ void SetupSeq()
 	u8				*seqPtr = (u8 *)SeqBuffer;
 	int			i;
 
-#ifdef PLATFORM_PORT
 	{ extern void audioSynthLock(void); audioSynthLock(); }   /* serialise the seq build with the audio thread */
 	/* PORT/HW: the music (seq) bank can fail to load (no ROM on the SD) -> seqbankPtr is NULL. The
 	 * seqbankPtr->bankArray[0] deref below is a low-NULL read the N64 tolerates but real HW data-aborts
 	 * on; bail (no music) when the bank is absent. No-op once the bank loads (the working path). */
 	if (!seqbankPtr) { extern void audioSynthUnlock(void); audioSynthUnlock(); return; }
-#endif
 	alCSeqNew(seq, seqPtr);
    alCSPSetSeq(seqp, seq);
 	alCSPSetBank(seqp, seqbankPtr->bankArray[0]);
@@ -1620,9 +1575,7 @@ void SetupSeq()
 
 	alCSPSetVol(seqp, __GlobalSEQvolume);
 
-#ifdef PLATFORM_PORT
 	{ extern void audioSynthUnlock(void); audioSynthUnlock(); }
-#endif
 }
 
 
@@ -1658,7 +1611,6 @@ void DoSeqFades()
 
 
 
-#ifdef PLATFORM_PORT
 /* SEQ-PRELOAD (perf item 12). Private per-level copies of the decompressed tune blocks (<= SEQUENCE_BUFFER_SIZE
  * each). See CScene__PreloadMusic (scene.c). */
 extern void *malloc(size_t); extern void free(void *);
@@ -1698,7 +1650,6 @@ static int SeqPreHit(int nTune)
 	SeqStateAction |= SEQ_LOAD_DONE;
 	return 1;
 }
-#endif
 
 /*****************************************************************************
 *	Function Title: BOOL LoadSeq(int nTune)
@@ -1712,7 +1663,6 @@ BOOL LoadSeq(int nTune)
 {
 	static CCacheEntry *pceSequence;
 
-#ifdef PLATFORM_PORT
 	/* S6 (music) — WORKING, default ON. The leaked source stubs music loading OFF (the unconditional
 	 * return FALSE below makes RequestBinaryBlock dead code). We re-enable it: the sequence loads as a
 	 * cart binary block (RNC-decompressed, keyed by MusicID), and SeqReceived swaps its big-endian
@@ -1729,16 +1679,11 @@ BOOL LoadSeq(int nTune)
 #else
 	{ static int m=-1; if(m<0){const char*e=getenv("TUROK_MUSIC"); m=(e&&!atoi(e))?0:1;} if(!m) return FALSE; }
 #endif
-#else
-		return FALSE;
-#endif
 
-#ifdef PLATFORM_PORT
 	/* SEQ-PRELOAD hit: the tune was decompressed at level start; same bytes into SeqBuffer, same
 	 * SeqReceived effects (swap + LOAD_DONE), same tick. */
 	if (SeqPreHit(nTune))
 		return TRUE;
-#endif
 	return CScene__RequestBinaryBlock(&GetApp()->m_Scene,
 												 nTune,
 												 &pceSequence,
@@ -1764,13 +1709,11 @@ void SeqReceived(void *pThis, CCacheEntry **ppceTarget)
 
 	memcpy(SeqBuffer, pbTune, size);
 
-#ifdef PLATFORM_PORT
 	/* M4-S6: the sequence (ALCMidiHdr) is big-endian — swap its 68-byte header (17 DWORDs) here, once
 	 * per load, BEFORE alCSeqNew parses it (else the track offsets become wild pointers -> SIGSEGV). The
 	 * MIDI event stream after the header is byte-oriented, stays raw. Done in SeqReceived (not SetupSeq)
 	 * so it's tied to exactly one event — the memcpy — and alCSeqNew/alCSeqNewMarker stay stock. */
 	{ extern void turokCSeqHeaderSwap(u8 *ptr); turokCSeqHeaderSwap((u8 *)SeqBuffer); }
-#endif
 
 	SeqStateAction |= SEQ_LOAD_DONE;
 }
@@ -1806,9 +1749,7 @@ void UpdateSeq()
 		case SEQSTATE_LOAD:
 			if (LoadSeq(nRequestedSeq))		// We attempt to load the sequence again
 			{
-#ifdef PLATFORM_PORT
 				SeqPreloadLevel();	/* SEQ-PRELOAD: level's other tunes -> private slots, off the crossing frame */
-#endif
 				SeqStateFlags = SEQSTATE_PLAY;	// If that passes (i.e., it just finished loading) play it
 			}
 			else
@@ -1905,7 +1846,6 @@ void InsertQueueEntryBefore(t_WaitQue *Queue, t_WaitQue *Entry)
 //
 void SetAudioVolume(float Music, float Sfx)
 {
-#ifdef PLATFORM_PORT
 	/* ★ AUDIO-THREAD RACE FIX: the synth runs on its own thread (port/audio.c) holding synthLock during
 	 * alAudioFrame; this (game thread) mutates the SAME libaudio event queue via alCSPSetVol -> alEvtqPostEvent
 	 * EVERY FRAME. Unsynchronised, the two corrupt the event linked-list into a cycle -> alEvtqPostEvent spins
@@ -1913,14 +1853,11 @@ void SetAudioVolume(float Music, float Sfx)
 	 * synthLock around every game-thread libaudio call. */
 	extern void audioSynthLock(void); extern void audioSynthUnlock(void);
 	audioSynthLock();
-#endif
 	__GlobalSEQvolume = (INT16)(Music * MAX_SEQ_VOL);
 	alCSPSetVol(seqp, __GlobalSEQvolume);
 
 	__GlobalSFXscalar = Sfx;
-#ifdef PLATFORM_PORT
 	audioSynthUnlock();
-#endif
 }
 
 

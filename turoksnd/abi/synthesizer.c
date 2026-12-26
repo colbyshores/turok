@@ -19,20 +19,13 @@
  *====================================================================*/
 
 #include "synthInternals.h"
-#ifdef PLATFORM_PORT
 static int g_allocParamCap;     /* pool size, for the exhaustion warning */
 int g_allocParamExhausted;      /* count of failed allocations */
 #ifdef PLATFORM_3DS
 #include "turok_dev.h"
 #endif
-#endif
 #include <assert.h>
 
-#ifdef AUD_PROFILE
-#include <os.h>
-extern u32 cnt_index, drvr_num, drvr_cnt, drvr_max, drvr_min, lastCnt[];
-extern u32 client_num, client_cnt, client_max, client_min;
-#endif
 
 #ifndef MIN
 #   define MIN(a,b) (((a)<(b))?(a):(b))
@@ -145,9 +138,7 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
      * build the parameter update list
      */
     params = alHeapAlloc(hp, c->maxUpdates, sizeof(ALParam));
-#ifdef PLATFORM_PORT
     g_allocParamCap = c->maxUpdates;
-#endif
     drvr->paramList = 0;
     for (i = 0; i < c->maxUpdates; i++) {
         paramPtr= &params[i];
@@ -175,9 +166,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
     s16         *lOutBuf = outBuf;
     s32         sampleStart;
     
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
     
     if (drvr->head == 0) {
 	*cmdLen = 0;
@@ -191,9 +179,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
      * executed "early".
      */
 
-#ifdef AUD_PROFILE
-    lastCnt[++cnt_index] = osGetCount();
-#endif
 
     for (drvr->paramSamples = __nextSampleTime(drvr, &client);
          drvr->paramSamples - drvr->curSamples < outLen;
@@ -203,9 +188,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
             _timeToSamples(drvr, (*client->handler)(client));
     }
 
-#ifdef AUD_PROFILE
-    PROFILE_AUD(client_num, client_cnt, client_max, client_min);
-#endif
 
 #ifdef TUROK_VOICES
     __alVoiceFrameBase = drvr->curSamples;
@@ -242,9 +224,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
 
     _collectPVoices(drvr); /* collect free physical voices */
     
-#ifdef AUD_PROFILE
-    PROFILE_AUD(drvr_num, drvr_cnt, drvr_max, drvr_min);
-#endif
     return cmdlEnd;
 }
 
@@ -252,7 +231,6 @@ Acmd *alAudioFrame(Acmd *cmdList, s32 *cmdLen, s16 *outBuf, s32 outLen)
  * Synthesis driver private interfaces
  ***********************************************************************/
 
-#ifdef PLATFORM_PORT
 #include <stdio.h>
 /* Port: an exhausted pool makes callers silently drop updates (ALFailIf), so warn once and count. */
 static void allocParamWarn(void)
@@ -266,7 +244,6 @@ static void allocParamWarn(void)
     fprintf(stderr, "%s\n", b);
 #endif
 }
-#endif
 
 ALParam *__allocParam() 
 {
@@ -278,9 +255,7 @@ ALParam *__allocParam()
         drvr->paramList = drvr->paramList->next;
         update->next = 0;
     }
-#ifdef PLATFORM_PORT
     else allocParamWarn();
-#endif
     return update;
 }
     

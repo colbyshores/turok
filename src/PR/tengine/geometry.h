@@ -32,9 +32,7 @@ void 		CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
 void 		CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache,
 									  int nNode, int nPart,
 									  BOOL Inter, int nFrame);
-#ifdef PLATFORM_PORT
 void		CGeometry__DrawSection(CGeometry *pThis, Gfx **ppDLP, CIndexedSet *pisSection, CCartCache *pCache, BOOL Inter, int nFrame);
-#endif
 void		CGeometry__DrawShadow(Gfx **ppDLP, Mtx *pmShadow, BOOL Decal, BYTE Alpha);
 #define	CGeometry__IsModelLoaded(pThis) ((pThis)->m_pceGeometry != NULL)
 void		CGeometry__Morph(CGeometry *pThis, int nNode, float Frame);
@@ -229,9 +227,7 @@ extern float			fx_color[5];
 #define	G_RM_PASS__G_RM_CLD_SURF2										26
 
 void CGeometry__ResetDrawModes(void) ;
-#ifdef PLATFORM_PORT
 void CGeometry__ResetEffect(void);
-#endif
 void CGeometry__SetCombineMode(Gfx **ppDLP, DWORD mode) ;
 BOOL CGeometry__SetRenderMode(Gfx **ppDLP, DWORD mode) ;
 

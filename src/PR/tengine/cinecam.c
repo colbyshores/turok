@@ -24,16 +24,10 @@
 #include "collinfo.h"
 #include "bossflgs.h"
 
-#ifdef ENGLISH
 // ---------------------- English text ---------------------------
 static char	text_levelkey[] = {"level 0 key"};
-#endif
 
 
-#ifdef KANJI
-// ---------------------- Japanese text ---------------------------
-static char	text_levelkey[] = {0x2A, 0x41, 0x13, 0x41, 0xEB, 0x82, 0x83, 0x93, -1} ;
-#endif
 
 
 int				CGameObjectInstance__GetAnimType(CGameObjectInstance *pThis, int nAnimIndex);
@@ -1541,12 +1535,7 @@ void CCamera__Code_CINEMATIC_TUROK_PICKUP_KEY(CCamera *pThis)
 		keylev = CTurokMovement.LastKeyTexture+2 ;
 	else
 		keylev = 8 ;
-#ifdef ENGLISH
 	text_levelkey[6] = keylev | 0x30 ;
-#endif
-#ifdef KANJI
-	text_levelkey[3] = keylev + 0x41 ;
-#endif
 	COnScreen__AddGameTextWithId(text_levelkey, 100) ;
 
 	// Update time
@@ -1947,9 +1936,7 @@ void CCamera__Code_CINEMATIC_END_SEQUENCE2(CCamera *pThis)
 
 	// Play explosion sound behind turok
 	if ((pThis->m_Stage <= 6) &&  (game_frame_number & 7) == 0
-#ifdef PLATFORM_PORT
 		 && g_turok_logic_tick   /* SIMGATE: game_frame_number holds across render-only frames */
-#endif
 		)
 	{
 		vPos = pTurok->ah.ih.m_vPos ;

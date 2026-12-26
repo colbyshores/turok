@@ -959,7 +959,6 @@ float RotDifference(float A, float B)
 void NormalizeRotation(float *pTheta)
 {
 
-#ifdef PLATFORM_PORT
 	/* O(1) wrap that cannot spin on a pathological angle. The N64 iterative
 	 * version below loops ~6e17 times (an effective hang) when handed a huge
 	 * value — which happens off-N64 when a garbage/unspawned AI instance (pos
@@ -976,13 +975,6 @@ void NormalizeRotation(float *pTheta)
 		*pTheta = t;
 		return;
 	}
-#else
-	while (*pTheta < -ANGLE_PI)
-		*pTheta += 2*ANGLE_PI;
-
-	while (*pTheta >= ANGLE_PI)
-		*pTheta -= 2*ANGLE_PI;
-#endif
 }
 
 // polynomial approximation
@@ -1512,7 +1504,6 @@ float acos(float x)
 				0x3D,0x35,0x1F,0x5F,0x00,0x00,0x00,0x00
 			};
 
-#ifdef PLATFORM_PORT
 	/* ★ ENDIANNESS — THE "camera completely fucked up when I press W" ROOT BUG. The acos lookup table
 	 * act[] stores its 1024 floats as BIG-ENDIAN bytes (N64 native). On a little-endian host
 	 * ((float*)act)[i] reads byte-swapped GARBAGE, so acos() returns nonsense. acos feeds the
@@ -1526,7 +1517,6 @@ float acos(float x)
 	    for (i = 0; i < nf; i++) { unsigned char t0 = b[i*4+0], t1 = b[i*4+1];
 	      b[i*4+0] = b[i*4+3]; b[i*4+3] = t0;
 	      b[i*4+1] = b[i*4+2]; b[i*4+2] = t1; } } }
-#endif
 
 	if (x < 0)
 	{
