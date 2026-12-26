@@ -2763,10 +2763,9 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	 * fan does (see findings/dynamic-staged-draw-transport.md). Every particle is ONE staged draw
 	 * replayed at its NOOP marker with the interpreter's live MP = the orientation matrix that the
 	 * gSPMatrix below loads. */
-	BOOL			particleNative;
 	TGfxMaterial	pmat = { 0 };   /* every field semantic; tex1/padding start null, never stack residue */
 	TGfxVtxDyn		pv[6];
-	uint32_t		pidx;
+	extern TGfxTex	g_turok_native_tex;
 
 
 	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
@@ -3016,15 +3015,6 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	 * object's matrix on both arms. The vertex/colour/tile emits around it are the GBI-only half. */
   	TUROK_MATRIX(ppDLP, &CParticle__GetOrientationMatrix(pThis), G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 
-	{
-		/* A native draw must never be staged WITHOUT its texture: TGFX_NULL makes the shader
-		 * sample t0 = (1,1,1,1) and a PRIMALPHA combiner collapses to a flat PRIM quad. If the
-		 * handle is absent the GBI quad below keeps the particle correct (same rule as S6 sky). */
-		extern TGfxTex g_turok_native_tex;
-		particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
-	}
-
-
 	for (i=0; i<nUseFrames; i++)
 	{
 		if (i)
@@ -3034,30 +3024,16 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 												 multU, multV,
 												 G_TX_WRAP | G_TX_MIRROR, G_TX_WRAP | G_TX_MIRROR,
 												 G_TX_NOLOD);
-
-			if (intersectWithGround)
-			{
-			}
-			{
-				/* #28: particleNative was decided from the FIRST bitmap's handle before this loop. A second layer's
-				 * load that did not publish a handle would otherwise be staged with the PREVIOUS layer's texture
-				 * (pmat.tex = g_turok_native_tex below) instead of falling back to the GBI quad like the first
-				 * layer's rule requires. Re-decide per layer, after its own load. */
-				extern TGfxTex g_turok_native_tex;
-				particleNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
-			}
 		}
 
-
-		pidx = 0;
-		if (particleNative)
+		/* no texture, no draw: a layer without one would sample white and paint a flat quad */
+		if (g_turok_native_tex != TGFX_NULL)
 		{
 			/* The quad: gSP2Triangles(0,1,2,  2,3,0) — 6 verts so the winding and the
 			 * triangulation match the GBI emit exactly (a 4-vertex strip would flip the
 			 * second triangle's winding). */
 			static const int triOrder[6] = { 0, 1, 2, 2, 3, 0 };
 			int k;
-			extern TGfxTex g_turok_native_tex;
 			float texW = (float) (1 << textureInfo.m_pFormat->m_WidthShift);
 			float texH = (float) (1 << textureInfo.m_pFormat->m_HeightShift);
 
@@ -3142,14 +3118,8 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 				 * the frame mirror's. */
 				ds.dt = ((tgfx_drawstate_last_zbuf() || ds.dsp) && 1) ? 1 : 0;
 
-				pidx = tgfx_native_stage_dyn_state(pv, 6, &pmat, TGFX_PRIM_TRIS, &ds);
+				tgfx_native_stage_dyn_state(pv, 6, &pmat, TGFX_PRIM_TRIS, &ds);
 			}
-		}
-		if (pidx != 0)
-		{
-		}
-		else
-		{
 		}
 	}
 

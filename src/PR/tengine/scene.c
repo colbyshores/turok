@@ -5056,7 +5056,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	 * dynamic-staged-draw-transport.md for why the marker (not a direct call) is required. */
 	TGfxVtxDyn				skyDyn[2*SKY_LEVELS*4*3];
 	int						nSkyDyn = 0, vd, inView;
-	BOOL						skyNative;
+	BOOL						haveTexture;
 	/* The sky fan is always built from the GAMEPLAY frustum corners and clipped to the gameplay view_volume. Under the
 	 * split policy that is the stock far plane (m_FarClip is not slider-scaled) and the /drawdist corner clamp is
 	 * skipped; when the split is off (PC coupled) the clamp applies. The VISUAL corners are not used for the sky (see
@@ -5113,13 +5113,9 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 
   	TUROK_MATRIX(ppDLP, &mtx_identity, G_MTX_MODELVIEW | G_MTX_LOAD | G_MTX_NOPUSH);
 	{
-		/* ★ A native draw must never be staged WITHOUT its texture: TGFX_NULL makes the shader
-		 * sample t0 = (1,1,1,1), so `(ENV-SHADE)*TEXEL0+SHADE` collapses to ENV and the fan paints a
-		 * flat, opaque-ish colour over the whole sky band (this was the iter-36 "the native sky
-		 * over-paints" result — see findings/s6-sky-texture-publish.md). If the handle is absent the
-		 * GBI fan below keeps the sky correct. */
+		/* No texture, no sky: a draw without one samples white and paints a flat colour over the sky. */
 		extern TGfxTex g_turok_native_tex;
-		skyNative = (g_turok_native_tex != TGFX_NULL) ? TRUE : FALSE;
+		haveTexture = (g_turok_native_tex != TGFX_NULL);
 	}
 
 	// makes sky look better (due to alpha values interpolation)
@@ -5365,10 +5361,9 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 					}
 				}
 
-				if (skyNative && ((inView ? nSkyDyn : s_SkyMirror.n) + 3 <= (int) (sizeof(skyDyn)/sizeof(skyDyn[0]))))
+				if (haveTexture && ((inView ? nSkyDyn : s_SkyMirror.n) + 3 <= (int) (sizeof(skyDyn)/sizeof(skyDyn[0]))))
 				{
-					/* the same 3 vertices the gSPVertex below hands the RSP cache, as WORLD floats:
-					 * the sky's modelview is the identity (`mtx_identity`), so ob[] == world space. */
+					/* the sky's modelview is the identity, so ob[] is world space */
 					for (vd=0; vd<3; vd++)
 					{
 						Vtx			*pv = &fv[even_odd][l][side][vd];
@@ -5387,13 +5382,6 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 						pd->rgba[3] = pv->v.cn[3];
 					}
 				}
-				else
-				{
-					/* ★ P5 (`TUROK_GBI_DL`): this is one of the only two DRAW emits in scene.c (the
-					 * other is the staging-failure fan below); everything else the file emits is state
-					 * AUTHORITY (clip ratio, G_FOG clear, cycle type, env colour, the identity matrix) that
-					 * a native draw still reads through the interpreter at its marker, so it stays. */
-				}
 			}
 		}
 	}
@@ -5401,7 +5389,7 @@ void CScene__DrawSky(CScene *pThis, Gfx **ppDLP)
 	/* ONE staged draw replaces every sky triangle of this frame: they all share the state set
 	 * above (texture, combine/render mode, cleared G_FOG, identity modelview) and the marker sits
 	 * exactly where the fan was in the DL, so the replay keeps DL order. */
-	if (skyNative && (nSkyDyn >= 3 || s_SkyMirror.n >= 3))
+	if (haveTexture && (nSkyDyn >= 3 || s_SkyMirror.n >= 3))
 	{
 		extern TGfxTex	g_turok_native_tex;
 		TGfxMaterial	mat;
