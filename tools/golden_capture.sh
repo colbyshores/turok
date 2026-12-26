@@ -2,7 +2,8 @@
 # golden_capture.sh -- one deterministic picture per scene on the PC (headless GL), to compare two builds with.
 #
 # TUROK_TICK_FPS=0 TUROK_FPS=0: one logic step per rendered frame and no wall clock, so the same binary gives the
-# same bytes on every run. The scenes steer the game through the hooks of src/PR/tengine/qa_dev.c and
+# same bytes on every run, and developer builds keep the game's memory pool at one address (tools/build_port.sh), so
+# two builds do too. The scenes steer the game through the hooks of src/PR/tengine/qa_dev.c and
 # TUROK_FAKEINPUT (port/src/input.c).
 #
 # Usage:

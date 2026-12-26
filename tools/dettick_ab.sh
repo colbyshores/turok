@@ -10,7 +10,7 @@
 #   tools/dettick_ab.sh /tmp/base/turok /tmp/new/turok
 #   DIV=3 PRESENTS=900 CAPTURE=898 WARPS="0 2000" OUT=/tmp/dt tools/dettick_ab.sh A B
 #
-# Both binaries must be GFX=egl builds. Use A == B twice to prove the mode itself is deterministic.
+# Both binaries must be GFX=egl developer builds: those keep the game's memory pool at one address (tools/build_port.sh). Use A == B twice to prove the mode itself is deterministic.
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
