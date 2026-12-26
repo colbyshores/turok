@@ -77,8 +77,8 @@ def cart(path):
 
 # ---- the model ----
 
-def original(actor):
-    def tris(node, sections=None, model=0):
+def original(actor, model=0):
+    def tris(node, sections=None):
         ss = [s for i, s in enumerate(actor.part(node, model)) if sections is None or i in sections]
         return np.concatenate([s.pos[s.tris].astype(float) for s in ss])
     return tris
@@ -207,7 +207,7 @@ def build(names):
 
 def levels(look, actor, bind, out):
     painted = range(len(look.painted))
-    kits = [M.Kit(l, bind, original(actor), look.slot, robots.RIGHT) for l in range(3)]
+    kits = [M.Kit(l, bind, original(actor, look.model), look.slot, robots.RIGHT) for l in range(3)]
     for k in kits:
         robots.RECIPES[look.recipe](k)
         k.shared_size = {}

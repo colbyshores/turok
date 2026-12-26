@@ -190,6 +190,7 @@ class Kit:
         """bind: node matrices; original(node, sections): triangles; groups(material, node): texture group; right: left node -> right node"""
         self.level, self.bind, self.original, self.groups, self.right = level, bind, original, groups, right
         self.parts, self.s, self.carriers, self.marks = [], 1, {}, []
+        self.tag = ''                                                        # before the names: a right limb that is not the left one's twin
 
     def pick(self, *n):
         return n[min(self.level, len(n) - 1)]
@@ -221,7 +222,7 @@ class Kit:
     def add(self, name, node, material, v, f, uv, size, out, flex=None, crease=34.0, scale=1.0, bind=False, rim=True):
         """v in node coordinates (bind=True: already in bind space); out: per triangle a direction it should face.
         flex: (other node, share of it per vertex). rim: painted darker toward its edges, as a plate is."""
-        p = Part()
+        p, name = Part(), self.tag + name
         v, f, uv = arr(v), np.asarray(f, int).reshape(-1, 3), arr(uv).reshape(-1, 3, 2)
         p.name, p.material, p.size, p.crease, p.scale, p.rim = name, material, size, crease, scale, rim
         p.node = self.node(node)

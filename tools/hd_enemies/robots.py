@@ -382,7 +382,7 @@ class Robot(looks.Look):
 
     def frames(self, texset):
         """How many frames change what this texture set looks like (1: the pack need not ask for one)."""
-        return range(self.paints if texset in self.PALETTE['copper'][0] else self.lights[1] if self.lights and texset == self.lights[0] else 1)
+        return range(self.paints if texset in self.PALETTE.get('copper', ((),))[0] else self.lights[1] if self.lights and texset == self.lights[0] else 1)
 
     def bind(self, actor):
         return looks.Human.bind(self, actor)
@@ -416,4 +416,7 @@ class Robot(looks.Look):
 
 RECIPES = {'grunt': grunt}
 # The pack finds the first look that fits: the two weapons that share the hand's section come before the look of all the others.
+import robots_shell  # noqa: E402  (it is written with the helpers above)
+RECIPES.update(robots_shell.RECIPES)
 LOOKS = {'robot_blade': Robot('grunt', 1, 12, weapon=True), 'robot_mace': Robot('grunt', 3, 12, weapon=True), 'robot': Robot('grunt', 0, 12)}
+LOOKS.update(robots_shell.looks(Robot))

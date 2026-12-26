@@ -183,7 +183,7 @@ def sheets(name, out):
 
     idle = next(a for a in actor.anims if a.type == 0)
     stand = actor.pose(idle, 0)
-    turn = [(t, bind, f, a, 0.0, None, 0, 0) for t, f, a in (('front', 0, 0.2), ('side', 0, 1.75), ('back', 0, 3.4), ('front, second paint', 5, 0.75))]
+    turn = [(t, bind, f, a, 0.0, None, 0, 0) for t, f, a in (('front', 0, 0.2), ('side', 0, 1.75), ('back', 0, 3.4), ('front, second paint' if look.paints > 1 else 'quarter', 5, 0.75))]
     sheet(f'{out}/turn.png', *rows(turn, 620), 620)
     cells = []
     for t, kind, share in (('walk', 1, 0.2), ('run', 2, 0.5), ('shoot', 8, 0.4), ('swing', 11, 0.45), ('hit', 32, 0.4), ('death', 34, 0.45), ('violent death', 35, 0.5)):

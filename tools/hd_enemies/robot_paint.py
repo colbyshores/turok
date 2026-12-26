@@ -23,6 +23,9 @@ MATERIAL = {
     'slate': ('metal', 70, 0.26, 26, 44, 0.03, 0.40, 0.30),
     'dark': ('metal', 23, 0.30, 18, 26, 0.03, 0.0, 0.0),
     'rubber': ('metal', 15, 0.25, 14, 8, 0.03, 0.0, 0.0),
+    'ivory': ('bone', 104, 0.26, 62, 46, 0.03, 0.55, 0.55),
+    'umber': ('bone', 26, 0.30, 20, 26, 0.03, 0.0, 0.0),
+    'cyanpaint': ('cyan', 92, 0.30, 60, 50, 0.02, 0.0, 0.35),
     'gem': ('gem', 0, 0, 0, 0, 0, 0, 0), 'visor': ('visor', 0, 0, 0, 0, 0, 0, 0),
     'chrome': ('metal', 100, 0.55, 90, 0, 0.0, 0.0, 0.0),                     # only seen in the 3DS picture of what it leaves out
 }
@@ -57,6 +60,8 @@ def ramps(look, data):
         a = [np.concatenate([load(data, t, p if name != 'head' else 0, False).reshape(-1, 3) for t in sets]) for p in range(look.paints)]
         differ = np.abs(a[0] - a[-1]).sum(1) > 12
         m = differ if changes else ~differ & (np.ptp(a[0], 1) < 30)          # the red light in a grey face is not its colour
+        if changes is None:                                                  # the whole picture
+            m = np.ones(len(differ), bool)
         key = a[0][m] @ LUM
         out[name] = [ramp(x[m], key) for x in a]
     return out
@@ -177,7 +182,7 @@ def painters_light(look, actor, bind, kit, x, data):
     out = np.ones(len(x.p))
     for node in sorted({p.node for p in kit.parts}):
         m = np.isin(x.part, [i for i, p in enumerate(kit.parts) if p.node == node])
-        ss = [s for s in look.part(actor, node) if look.is_body(node, s) and not s.flags & looks.REFLECT and len(s.tris)]
+        ss = [s for s in look.part(actor, node) if look.is_body(node, s) and not s.flags & looks.REFLECT and len(s.tris) and s.texset != looks.NO_TEXTURE]
         if not m.any() or not ss:
             continue
         b = bind[node]
@@ -331,11 +336,12 @@ def coarse(look, kits, meshes, pictures, lamps, data, out, over=4):
     pc, low = meshes['pc'], meshes['close']
     tri = pc['v'][pc['f']]
     node = np.array([p.node for p in kits[0].parts])[pc['part']]
+    shines = np.array([p.material == 'visor' for p in kits[0].parts])[pc['part']]
     first = once(kits[1], low)
     mirrors = {}                                                             # what a mirror shows on average, dark to light
     for slot, texset in look.mirrors.values():
         px = load(data, texset, 0, False).reshape(-1, 3)
-        mirrors[slot] = ramp(px, px @ LUM)
+        mirrors[slot] = ramp(px, px @ LUM), min(0.82, (px @ LUM).mean() / 100)
     for g, name in enumerate(look.painted):
         size = look.texture_size['close'][g]
         x = Texels(low, g, size * over, first)
@@ -343,7 +349,7 @@ def coarse(look, kits, meshes, pictures, lamps, data, out, over=4):
         hit, weight = np.full(len(x.p), -1), np.zeros((len(x.p), 3))
         for n in sorted({kits[1].parts[i].node for i in np.unique(x.part)}):
             m = np.isin(x.part, [i for i, p in enumerate(kits[1].parts) if p.node == n])
-            k = np.nonzero(node == n)[0]
+            k = np.nonzero((node == n) & ~shines)[0]                          # nothing beside a light takes its red
             _, t, w = soft_raster.cast(x.p[m] + x.n[m] * 4.8, -x.n[m], tri[k], 8.5)
             hit[m] = np.where(t >= 0, k[t], -1)
             weight[m] = w
@@ -369,14 +375,14 @@ def coarse(look, kits, meshes, pictures, lamps, data, out, over=4):
                 blurred = gaussian_filter(src, (0.7, 0.7, 0))
                 s = src.shape[0]
                 texel[k] = np.stack([map_coordinates(blurred[..., ch], [uv[k, 1] * s - 0.5, uv[k, 0] * s - 0.5], order=1, mode='nearest') for ch in range(3)], 1)
-            for slot, r in mirrors.items():
+            for slot, (r, tone) in mirrors.items():
                 k = pc['group'][q] == slot
                 if k.any():                                                   # its tone, a glint, and the dark between two tubes or fingers
-                    l = 88 + 34 * there[k, 2] + 70 * np.exp(-((there[k, 2] - 0.3) / 0.16) ** 2)
+                    l = tone * (102 + 34 * there[k, 2] + 70 * np.exp(-((there[k, 2] - 0.3) / 0.16) ** 2))
                     l *= np.clip(0.12 + 1.15 * dark[k] ** 1.3, 0, 1.1)
                     texel[k] = np.stack([np.interp(l, np.arange(256), r[:, ch]) for ch in range(3)], 1)
             c[ok] = texel * relief[:, None]
-            c[pane & ok] = lamp(lamps[f], inner[pane & ok] * 1.3)
+            c[pane] = lamp(lamps[f], inner[pane])
             filled = np.zeros(x.mask.shape, bool)
             filled[x.mask] = ok
             img = np.zeros((*x.mask.shape, 3))
