@@ -301,11 +301,6 @@ s32 _timeToSamples(ALSynth *synth, s32 micros)
     return tmp1;
 }
 
-ALMicroTime _samplesToTime(ALSynth *synth, s32 samples) 
-{
-    f32 tmp = (f32) samples * 1000000.0 / synth->outputRate;
-    return (ALMicroTime) tmp;
-}
 
 static s32 __nextSampleTime(ALSynth *drvr, ALPlayer **client) 
 {

@@ -18,12 +18,6 @@ BOOL IsPlayerAlive()
 	return (CEngineApp__GetPlayer(GetApp())->m_AI.m_Health > 0);
 }
 
-CVector3 GetPlayerPos()
-{
-	return CEngineApp__GetPlayer(GetApp())->ah.ih.m_vPos;
-}
-
-
 
 //do ai for standard idle
 //
@@ -1871,45 +1865,6 @@ BOOL AI_InTurokWeaponPath(CGameObjectInstance *pMe, FLOAT AngleRange)
 
 	return FALSE ;
 }
-
-
-
-BOOL AI_IsInMovementAnim(CGameObjectInstance *pMe)
-{
-	// Get current anim
-	INT16	Anim = CGameObjectInstance__GetCurrentAnim(pMe) ;
-	Anim = CGameObjectInstance__LookupAIAnimType(pMe, Anim) ;
-	switch(Anim)
-	{
-		case AI_ANIM_TURNL90:
-		case AI_ANIM_TURNR90:
-		case AI_ANIM_TURN180:
-		case AI_ANIM_WTURNL90:
-		case AI_ANIM_WTURNR90:
-		case AI_ANIM_WTURN180:
-		case AI_ANIM_RTURNL90:
-		case AI_ANIM_RTURNR90:
-		case AI_ANIM_RTURN180:
-		case AI_ANIM_WALK:
-		case AI_ANIM_RUN:
-		case AI_ANIM_TURNL902:
-		case AI_ANIM_TURNR902:
-		case AI_ANIM_TURN1802:
-		case AI_ANIM_WTURNL902:
-		case AI_ANIM_WTURNR902:
-		case AI_ANIM_WTURN1802:
-		case AI_ANIM_RTURNL902:
-		case AI_ANIM_RTURNR902:
-		case AI_ANIM_RTURN1802:
-		case AI_ANIM_WALK2:
-		case AI_ANIM_RUN2:
-			return TRUE ;
-
-		default:
-			return FALSE ;
-	}
-}
-
 
 
 void AI_UpdateLeashPos(CGameObjectInstance *pMe)

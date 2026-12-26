@@ -53,9 +53,7 @@ void	UpdateCFXPitch(INT32 channel);
 void	UpdateCFXVolume(INT32 channel);
 void	UpdateCFXPanning(INT32 channel);
 float ConvertPitch(float PitchCents);	
-void	DoSoundScenes();
 void	DoSoundRandomization(int cfxnum, CVector3 *vPos, int SndFlags);
 void	SetReverbMix(int channel, int SndFlags);
-void	DoFrontEndSound(int SampleNum, int SndFlags);		
 
 #endif

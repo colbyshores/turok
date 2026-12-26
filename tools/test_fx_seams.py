@@ -90,7 +90,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh)
 uint64_t tgfx_tex_hash(TGfxTex t) { (void)t; return 0; }
 int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
-float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 1; return 0.0f; }
+
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%INC%"
 static int fail;

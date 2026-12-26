@@ -72,7 +72,6 @@ extern huffman RawHuffmanTable[],
 extern void InitHuffmanTable(HUFFMAN_tableptr Table, BYTE TableSize),
 			MakeHuffmanCodes(HUFFMAN_tableptr Table, BYTE n),
 			MakeHuffmanTable(HUFFMAN_tableptr Table, BYTE n);
-extern WORD FindLowest(HUFFMAN_tableptr Table, BYTE n);
 extern ULONG SwapBits(ULONG InBits, BYTE n);
 
 extern BYTE BitBuffBits,

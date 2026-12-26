@@ -45,11 +45,9 @@ static inline void plat3dsBootLogCommit(void) { }
 #endif
 
 #if TUROK_DEV
-void plat3dsNetLogInit(void);                   /* arm the UDP log sink (net3ds_log.c) */
 void plat3dsHeapProbe(const char *tag);         /* main- and linear-heap line (`debug 1` or `memlog 1`) */
 unsigned int plat3dsHeapLargestFree(void);      /* largest main-heap block, 4 KiB resolution */
 #else
-static inline void plat3dsNetLogInit(void) { }
 static inline void plat3dsHeapProbe(const char *tag) { (void) tag; }
 #endif
 

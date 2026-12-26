@@ -105,10 +105,8 @@ typedef struct CScene_t
 /////////////////////////////////////////////////////////////////////////////
 
 void 				CScene__Construct(CScene *pThis, int nLevel);
-void 				CScene__Destruct(CScene *pThis);
 					
 void 				CScene__Draw(CScene *pThis, Gfx **ppDLP);
-BOOL				CScene__Idle(CScene *pThis);
 int				CScene__LookupObjectType(CScene *pThis, int nType);
 int				CScene__GetObjectTypeFlag(CScene *pThis, int nObjType);
 void				CScene__LoadObjectModelType(CScene *pThis, CGameObjectInstance *pInstance,
@@ -123,7 +121,6 @@ int				CScene__DoSoundEffect(CScene *pThis,
 												 void *pSource, CVector3 *pvSourcePos, int SndFlags);
 void				CScene__ResetPersistantData();
 void				CScene__SetInstanceFlag(CScene *pThis, CGameObjectInstance *pAnim, BOOL Set);
-BOOL				CScene__GetInstanceFlag(CScene *pThis, CGameObjectInstance *pAnim);
 BOOL				CScene__GetInstanceFlagByIndex(CScene *pThis, int nInstance);
 void				CScene__SetPickupFlag(CScene *pThis, CGameSimpleInstance *pSimple, BOOL Set);
 BOOL				CScene__GetPickupFlag(CScene *pThis, CGameSimpleInstance *pSimple);

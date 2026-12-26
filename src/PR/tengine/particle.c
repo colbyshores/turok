@@ -1127,20 +1127,6 @@ void CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pPar
 
 }
 
-void CParticleSystem__DeallocateAllParticles(CParticleSystem *pThis)
-{
-	CParticle	*pParticle, *pCurrent;
-
-	pParticle = pThis->m_pActiveHead;
-	while (pParticle)
-	{
-		pCurrent = pParticle;
-
-		pParticle = pParticle->m_pNext;
-
-		CParticleSystem__DeallocateParticle(pThis, pCurrent);
-	}
-}
 
 CParticle* CParticleSystem__FindMatchingSource(CParticleSystem *pThis,
 															  CInstanceHdr *pSource,
@@ -1715,42 +1701,6 @@ void CParticleSystem__Advance(CParticleSystem *pThis)
 	frame_increment = prevFrameInc;
 }
 
-void CParticleSystem__DetonateGrenade(CParticleSystem *pThis)
-{
-	CParticle	*pParticle;
-
-	pParticle = pThis->m_pActiveTail;
-	while (pParticle)
-	{
-		if (pParticle->ah.ih.m_nObjType == PARTICLE_TYPE_GRENADE)
-		{
-			pParticle->m_cFrame = pParticle->m_nFrames;
-			break;
-		}
-
-		pParticle = pParticle->m_pLast;
-	}
-}
-
-void CParticleSystem__DetonateAllGrenades(CParticleSystem *pThis)
-{
-	CParticle	*pParticle;
-	int			time;
-
-	time = 1;
-
-	pParticle = pThis->m_pActiveTail;
-	while (pParticle)
-	{
-		if (pParticle->ah.ih.m_nObjType == PARTICLE_TYPE_GRENADE)
-		{
-			time += 2;
-			pParticle->m_cFrame = pParticle->m_nFrames - time;
-		}
-
-		pParticle = pParticle->m_pLast;
-	}
-}
 
 void CParticleSystem__RequestData(CParticleSystem *pThis, CCartCache *pCache,
 											 ROMAddress *rpParticleEffectsAddress,
@@ -2671,31 +2621,6 @@ BOOL CParticle__IsInWater(CParticle *pThis)
 	return (pThis->ah.ih.m_vPos.y < pRegionSet->m_WaterElevation);
 }
 
-// is this particle in anti-grav ?
-BOOL CParticle__IsInAntiGrav(CParticle *pThis)
-{
-	CGameRegion				*pRegion;
-	CROMRegionSet			*pRegionSet;
-
-
-	pRegion = pThis->ah.ih.m_pCurrentRegion;
-	if (!pRegion)
-		return FALSE;
-
-	if (!(pRegion->m_wFlags & REGFLAG_HASWATER))
-		return FALSE;
-
-	pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pRegion);
-	if (!pRegionSet)
-		return FALSE;
-
-	// is this water region actually an anti grav area ?
-	if (!(pRegionSet->m_dwFlags & REGFLAG_ANTIGRAV))
-		return FALSE;
-
-	// in anti grav
-	return (pThis->ah.ih.m_vPos.y <= pRegionSet->m_WaterElevation);
-}
 
 #define PARTICLE_RAISE	(SCALING_FACTOR/3)
 void CParticle__CalculateOrientationMatrix(CParticle *pThis,

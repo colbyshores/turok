@@ -24,7 +24,6 @@ static CHashPlex* CHashPlex__Create(CHashPlex **ppHead, UINT nMax, UINT cbElemen
 			// may throw memory exceptions
 
 #define           CHashPlex__data(pThis) ((void*) ((pThis) + 1))
-void					CHashPlex__FreeDataChain(CHashPlex *pThis);	// free this one and links
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -56,23 +55,6 @@ CHashPlex* CHashPlex__Create(CHashPlex **ppHead, UINT nMax, UINT cbElement)
 	return p;
 }
 
-// free this one and links
-void CHashPlex__FreeDataChain(CHashPlex *pThis)
-{
-	CHashPlex 	*p,
-					*pNext;
-	BYTE 			*bytes;
-
-	p = pThis;
-	while (p)
-	{
-		bytes = (BYTE*) p;
-		pNext = p->pNext;
-		DEALLOC(bytes);
-
-		p = pNext;
-	}
-}
 
 // CHashTable implementation
 /////////////////////////////////////////////////////////////////////////////
@@ -98,10 +80,6 @@ void CHashTable__Construct(CHashTable *pThis, int nBlockSize)
 	pThis->m_nBlockSize 		= nBlockSize;
 }
 
-void CHashTable__Destruct(CHashTable *pThis)
-{
-	CHashTable__RemoveAll(pThis);
-}
 
 void CHashTable__InitHashTable(CHashTable *pThis, UINT nHashSize, BOOL bAllocNow /*=TRUE*/)
 //
@@ -127,21 +105,6 @@ void CHashTable__InitHashTable(CHashTable *pThis, UINT nHashSize, BOOL bAllocNow
 	pThis->m_nHashTableSize = nHashSize;
 }
 
-void CHashTable__RemoveAll(CHashTable *pThis)
-{
-	if (pThis->m_pHashTable != NULL)
-	{
-		// free hash table
-		DEALLOC(pThis->m_pHashTable);
-		pThis->m_pHashTable = NULL;
-	}
-
-	pThis->m_nCount 		= 0;
-	pThis->m_pFreeList 	= NULL;
-
-	CHashPlex__FreeDataChain(pThis->m_pBlocks);
-	pThis->m_pBlocks 		= NULL;
-}
 
 /////////////////////////////////////////////////////////////////////////////
 // Assoc helpers
@@ -269,42 +232,5 @@ BOOL CHashTable__RemoveKey(CHashTable *pThis, void* key)
 	return FALSE;  // not found
 }
 
-
-/////////////////////////////////////////////////////////////////////////////
-// Iterating
-
-void CHashTable__GetNextAssoc(CHashTable *pThis, HASHPOS *prNextPosition, void **prKey, void **prValue)
-{
-	CAssoc	*pAssocRet,
-				*pAssocNext;
-	UINT		nBucket;
-
-
-	pAssocRet = (CAssoc*) *prNextPosition;
-
-	if (pAssocRet == (CAssoc*) BEFORE_START_HASHPOS)
-	{
-		// find the first association
-		for (nBucket = 0; nBucket < pThis->m_nHashTableSize; nBucket++)
-			if ((pAssocRet = pThis->m_pHashTable[nBucket]) != NULL)
-				break;
-	}
-
-	// find next association
-	if ((pAssocNext = pAssocRet->pNext) == NULL)
-	{
-		// go to next bucket
-		for (nBucket = pAssocRet->nHashValue + 1;
-		  nBucket < pThis->m_nHashTableSize; nBucket++)
-			if ((pAssocNext = pThis->m_pHashTable[nBucket]) != NULL)
-				break;
-	}
-
-	*prNextPosition = (HASHPOS) pAssocNext;
-
-	// fill in return data
-	*prKey = pAssocRet->key;
-	*prValue = pAssocRet->value;
-}
 
 /////////////////////////////////////////////////////////////////////////////

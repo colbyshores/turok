@@ -101,7 +101,7 @@ for f in turoksnd/abi/*.c; do
 done
 echo "[build] libaudio TUs: $nta"
 # libultra gu (matrix utils).
-for f in mtxutil ortho perspective lookat lookatref; do
+for f in mtxutil ortho perspective lookat; do
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $GU_I $WARN -c port/src/gu/$f.c -o "$OBJ/gu_$f.o"
 done
 # Fast3D layer (C++20) — F3DEX interpreter + OpenGL backend + OSMesa headless WM.

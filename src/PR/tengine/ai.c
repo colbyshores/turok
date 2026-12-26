@@ -3818,34 +3818,6 @@ void AI_MEvent_WeaponImpact(CGameObjectInstance *pAI, CInstanceHdr *pOrigin, CVe
 	}
 }
 
-//	"'Test'              Particles -",
-void AI_SEvent_Test (CInstanceHdr *pThis, CVector3 vPos, float Value )
-{
-	CEngineApp				*pApp;
-	CVector3					vParticlePos;
-	CGameRegion				*pParticleRegion;
-	CGameObjectInstance	*pAnim;
-
-
-	switch (pThis->m_Type)
-	{
-		case I_ANIMATED:
-			pAnim = (CGameObjectInstance*) pThis;
-
-			// get pointer to engine app
-			pApp = GetApp();
-			if ( pApp == NULL ) return;
-
-			// get particle position
-			CInstanceHdr__GetNearPositionAndRegion(&pAnim->ah.ih, vPos, &vParticlePos, &pParticleRegion, INTERSECT_BEHAVIOR_STICK, INTERSECT_BEHAVIOR_STICK);
-
-			CParticleSystem__CreateParticle(&pApp->m_Scene.m_ParticleSystem, pThis, PARTICLE_TYPE_TEST,
-													  pAnim->ah.m_vVelocity,
-													  CGameObjectInstance__GetAimRotation(pAnim),
-													  vParticlePos, pParticleRegion, PARTICLE_NOEDGE, TRUE);
-			break;
-	}
-}
 
 //	"Surface Impact      Particles (Any)",
 void AI_SEvent_SurfaceImpact (CInstanceHdr *pThis, CVector3 vPos, float Value )
@@ -9428,31 +9400,6 @@ int AI_GetWaterStatus(CGameObjectInstance *pThis)
 }
 
 
-// make sure dead water ai's stays in the water
-//
-void AI_StayInWater(CGameObjectInstance *pThis)
-{
-	int		waterFlag;
-	float		waterHeight,
-				insHeight,
-				dm;
-
-
-	waterFlag = AI_GetWaterStatus(pThis);
-
-	if (    (!AI_GetDyn(pThis)->m_Health)
-		  && (    (waterFlag == AI_ON_WATERSURFACE)
-		       || (waterFlag == AI_ABOVE_WATERSURFACE) ) )
-	{
-		waterHeight = AI_GetWaterHeight(pThis);
-		insHeight = AI_GetPos(pThis).y ;
-		dm = (waterHeight - insHeight) / 5;
-		AI_GetPos(pThis).y += dm * frame_increment * 2;
-		pThis->ah.m_vVelocity.y = 0;
-	}
-}
-
-
 // does this ai float when dead ?
 //
 BOOL AI_DoesItFloat(CGameObjectInstance *pThis)
@@ -9762,12 +9709,6 @@ BOOL AI_IsMorph(int nType)
 BOOL AI_IsBouncy(int nType)
 {
 	return ((nType >= AI_OBJECT_BOUNCY_START) && (nType <= AI_OBJECT_BOUNCY_END));
-}
-
-
-BOOL AI_DoesItAvoidWater(CGameObjectInstance *pThis)
-{
-	return (AI_GetEA(pThis)->m_dwTypeFlags & AI_TYPE_AVOIDWATER);
 }
 
 

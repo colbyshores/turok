@@ -1177,53 +1177,6 @@ CQuatern BOSS_CalculateOrientation(CGameObjectInstance *pThis)
 }
 
 
-
-/*****************************************************************************
-*
-*	Function:	   BOOS_SetPosition()
-*
-******************************************************************************
-*
-*	Description:	Sets instance as close as possible to requested position
-*						- on the ground.
-*
-*	Inputs:			*pThis		-	Pointer to game object instance
-*						x				-	Desired x pos
-*						z				-	Desired y pos
-*
-*	Outputs:			None.
-*
-*****************************************************************************/
-void BOSS_SetPosition(CGameObjectInstance *pThis, FLOAT x, FLOAT z)
-{
-	CGameRegion	 		*pRegion ;
-	CVector3				vDesiredPos, vNearestPos ;
-
-	// Stop stray movement
-	pThis->ah.m_vVelocity.x = 0 ;
-	pThis->ah.m_vVelocity.y = 0 ;
-	pThis->ah.m_vVelocity.z = 0 ;
-
-	// Setup desired pos
-	vDesiredPos.x = x ;
-	vDesiredPos.y = pThis->ah.ih.m_vPos.y ;
-	vDesiredPos.z = z ;
-
-	// Get absolute region
-	vNearestPos = vDesiredPos ;
-	pRegion = CScene__NearestRegion(&GetApp()->m_Scene, &vDesiredPos) ;
-
-	// Get y position
-	vNearestPos.y = CGameRegion__GetGroundHeight(pRegion, vNearestPos.x, vNearestPos.z) ;
-
-	// Alrighty, setup instance
-	pThis->ah.ih.m_vPos = vNearestPos ;
-	pThis->ah.ih.m_pCurrentRegion = pRegion ;
-}
-
-
-
-
 /////////////////////////////////////////////////////////////////////////////
 // Misc functions
 /////////////////////////////////////////////////////////////////////////////
@@ -1297,44 +1250,6 @@ FLOAT DecelerateFLOAT(FLOAT Var, FLOAT Decel)
 
 	return Var ;
 }
-
-
-
-/*****************************************************************************
-*
-*	Function:		AccelerateINT32()
-*
-******************************************************************************
-*
-*	Description:	Accelerates 32-bit
-*
-*	Inputs:			Var		-	Variable to accelerate
-*						Accel		-	Acceleration (has magnitude & direction)
-*						MaxSpeed	-	Max speed of variable
-*
-*	Outputs:			Accelerated variable
-*
-*****************************************************************************/
-INT32 AccelerateINT32(INT32 Var, INT32 Accel, INT32 MaxSpeed)
-{
-
-	Var += Accel * frame_increment ;
-
-	if (Accel < 0)
-	{
-		if (Var < -MaxSpeed)
-			Var = -MaxSpeed ;
-	}
-	else
-	{
-		if (Var > MaxSpeed)
-			Var = MaxSpeed ;
-	}
-
-	return Var ;
-}
-
-
 
 
 /*****************************************************************************

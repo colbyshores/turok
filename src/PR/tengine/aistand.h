@@ -33,14 +33,12 @@ void		AI_Standard_ExplodedLand		(CGameObjectInstance *pMe, int waterFlag);
 BOOL		AI_Standard_HeadingForWall		(CGameObjectInstance *pAI, float radiusFactor);
 
 BOOL		IsPlayerAlive();
-CVector3	GetPlayerPos();
 
 
 
 // EXTRA AI-HELPING CODE
 void AI_AssistRun(CGameObjectInstance *pMe) ;
 BOOL AI_InTurokWeaponPath(CGameObjectInstance *pMe, FLOAT AngleRange) ;
-BOOL AI_IsInMovementAnim(CGameObjectInstance *pMe) ;
 void AI_UpdateLeashPos(CGameObjectInstance *pMe) ;
  
 

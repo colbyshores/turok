@@ -223,13 +223,6 @@ static void world_tris(const Sect *s, const float *M, float **out)
             (*out)[i * 3 + k] = M[k * 4] * s->tri[i * 3] + M[k * 4 + 1] * s->tri[i * 3 + 1] + M[k * 4 + 2] * s->tri[i * 3 + 2] + M[k * 4 + 3];
 }
 
-static void box_of(const float *tri, int nt, float mn[3], float mx[3])
-{
-    int i, k;
-    for (k = 0; k < 3; k++) { mn[k] = 1.0e9f; mx[k] = -1.0e9f; }
-    for (i = 0; i < nt * 3; i++)
-        for (k = 0; k < 3; k++) { if (tri[i * 3 + k] < mn[k]) mn[k] = tri[i * 3 + k]; if (tri[i * 3 + k] > mx[k]) mx[k] = tri[i * 3 + k]; }
-}
 
 static int same_box(const float a0[3], const float a1[3], const float b0[3], const float b1[3])
 {

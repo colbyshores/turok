@@ -61,7 +61,6 @@ src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundNormal
 src/PR/tengine/romstruc.c CGameRegion__GetGroundHeight
-src/PR/tengine/romstruc.c CGameRegion__GetGroundIntersection
 src/PR/tengine/romstruc.c CGameObjectInstance__CalculateOrientationMatrix
 src/PR/tengine/scene.c CScene__WarpPointsReceived
 src/PR/tengine/unicol.c CCollide__IntersectCylinder
@@ -79,7 +78,6 @@ DoRevealMap 1 9e329ac751
 MapBtmRegion 10 f06fbbb12f
 CGameObjectInstance__CalculateOrientationMatrix 33 da0dbfe58f
 CGameRegion__GetGroundHeight 0 da39a3ee5e
-CGameRegion__GetGroundIntersection 2 aba2afa5c7
 CGameRegion__GetGroundNormal 2 31eca78eec
 CScene__WarpPointsReceived 2 06add41da5
 CCollide__IntersectCylinder 11 d8cc1fa917

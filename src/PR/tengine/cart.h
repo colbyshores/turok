@@ -119,16 +119,12 @@ struct CIndexedSet_t;
 // CUnindexedSet operations
 /////////////////////////////////////////////////////////////////////////////
 
-void		CUnindexedSet__Construct(CUnindexedSet *pThis);
-void		CUnindexedSet__ConstructWithSize(CUnindexedSet *pThis,
-													 	int BlockSize, int BlockCount, BOOL AutoDeleteData /*=TRUE*/);
 void		CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 															void *pData, BOOL AutoDeleteData /*=FALSE*/);
 void		CUnindexedSet__ConstructWithAllocatedBlock(CUnindexedSet *pThis,
 																	 void *pData, int BlockSize, int BlockCount, BOOL AutoDeleteData /*=FALSE*/);
 #define	CUnindexedSet__Destruct(pThis)
 
-void		CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCount);
 
 int		CUnindexedSet__AddBlock(CUnindexedSet *pThis, const void *pBlock, const DWORD Size);
 int		CUnindexedSet__AddBlockBYTE(CUnindexedSet *pThis, BYTE bData);
@@ -140,14 +136,12 @@ int		CUnindexedSet__AddBlockUS(CUnindexedSet *pThis, CUnindexedSet *pusBlock);
 int		CUnindexedSet__AddBlockSS(CUnindexedSet *pThis, CStreamSet *ssBlock);
 
 #define	CUnindexedSet__GetBasePtr(pThis) ( (void*) ( ((BYTE*)((pThis)->m_pData)) + US_HEADER_SIZE ) )
-void* 	CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize);
 
 #define 	CUnindexedSet__GetBlockSize(pThis) ( (DWORD) ORDERBYTES(((DWORD*) (pThis)->m_pData)[US_BLOCKSIZE]) )
 #define 	CUnindexedSet__GetBlockCount(pThis) ( (DWORD) ORDERBYTES(((DWORD*) (pThis)->m_pData)[US_BLOCKCOUNT]) )
 #define	CUnindexedSet__GetBlock(pThis, nBlock) ( (void*) ( ((BYTE*) CUnindexedSet__GetBasePtr(pThis)) + (nBlock)*CUnindexedSet__GetBlockSize(pThis) ) )
 
 // storage
-void 		CUnindexedSet__GetRawData(CUnindexedSet *pThis, void **ppData, DWORD *pSize);
 void 		CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
 void		CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL CopyBack);
 
@@ -171,7 +165,6 @@ typedef struct CIndexedSet_t
 // CIndexedSet operations
 /////////////////////////////////////////////////////////////////////////////
 
-void		   CIndexedSet__Construct(CIndexedSet *pThis);
 void		   CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
 #define		CIndexedSet__Destruct(pThis)
 
@@ -207,8 +200,6 @@ DWORD 	   CIndexedSet__GetOffsetAndSize(CIndexedSet *pThis, const int nBlock, DW
 
 // storage
 void 		   CIndexedSet__GetRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize);
-void 		   CIndexedSet__AttatchRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/);
-void			CIndexedSet__DetatchRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize);
 /////////////////////////////////////////////////////////////////////////////
 
 #define CACHE_BLOCK_VERSION_MASK			0xc0000000
@@ -328,7 +319,6 @@ typedef struct CCartCache_t
 /////////////////////////////////////////////////////////////////////////////
 
 void 		CCartCache__Construct(CCartCache *pThis);
-void		CCartCache__Destruct(CCartCache *pThis);
 void 		CCartCache__RequestBlock(CCartCache *pThis,
 											 void *pNotifyPtr,	               // pointer to pass to callback functions
                   					 pfnCACHENOTIFY pfnDecompress,		// decompression callback (can be NULL)
@@ -337,12 +327,9 @@ void 		CCartCache__RequestBlock(CCartCache *pThis,
                   					 ROMAddress *rpRequestAddress, DWORD rLength, // where on cartridge
                   					 const char *szDescription /*=""*/);// debugging description
 
-BOOL		CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress);
 #define	CCartCache__SetDiscardAge(pThis, DiscardAge) (pThis)->m_DiscardAge = DiscardAge
-void 		CCartCache__Empty(CCartCache *pThis);
 BOOL 		CCartCache__Compress(CCartCache *pThis);
 void 		CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry);
-void		CCartCache__KeepAroundAnotherFrame(CCartCache *pThis);
 void		CCartCache__FarStoreFlush(void);	// empty the far store (cart.c, the render-only blocks of the far draws)
 BOOL		CCartCache__FarStoreHeld(CCacheEntry *pEntry, ROMAddress *rpAddress);
 // HELD: the one test a replay cache (geometry.c WORLD-RETAIN, SECTION-FAST) makes that a cart entry it kept

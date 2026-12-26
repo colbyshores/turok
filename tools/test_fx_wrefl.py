@@ -90,7 +90,7 @@ const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float s_eye[3] = { 100, 60, 100 };
 void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = s_eye[0]; f->eye[1] = s_eye[1]; f->eye[2] = s_eye[2]; f->fwd[2] = 1;
   f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.25f; f->sun_dir[1] = 1; }
-float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
+
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; return 7; }
 
 /* the seam 3b mask cache is empty in this fixture (no decode happened): hash 0 finds no entry */

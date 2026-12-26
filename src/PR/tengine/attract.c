@@ -166,18 +166,6 @@ void CAttractBuffer__ReadValue(CAttractBuffer *pThis)
 	pThis->m_pReadFunction(pThis) ;
 }
 
-UINT32 CAttractBuffer__GetValue(CAttractBuffer *pThis)
-{
-	return (pThis->m_pGetValueFunction(pThis)) ;
-}
-
-void CAttractBuffer__UpdateValue(CAttractBuffer *pThis)
-{
-	pThis->m_Value = CAttractBuffer__GetValue(pThis) ;
-	pThis->m_Frames = 0 ;
-}
-
-
 
 /////////////////////////////////////////////////////////////////////////////
 // Determine how many bytes are used in an UINT32

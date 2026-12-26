@@ -1038,23 +1038,6 @@ void CFxSystem__Update(CFxSystem *pThis)
 	}
 }
 
-Vtx *CFxSystem__AllocateVertexList(CFxSystem *pThis, INT32 NoOfVertices)
-{
-	Vtx	*pVtx ;
-
-	// Enough free?
-	if (NoOfVertices > pThis->m_VtxsFree)
-		return NULL ;
-	else
-	{
-		// Update free ptrs
-		pVtx = pThis->m_pFreeVertex ;
-		pThis->m_VtxsFree -= NoOfVertices ;
-		pThis->m_pFreeVertex += NoOfVertices ;
-		return pVtx ;
-	}
-}
-
 
 /*****************************************************************************
 *

@@ -472,19 +472,7 @@ CBarrel		WeaponSelectBarrel ;
 /////////////////////////////////////////////////////////////////////////////
 void COnScreen__DrawBarGraphic(Gfx **ppDLP, s16 X, s16 Y, float pos, float opacity) ;
 
-void COnScreen__Draw16BitScrollTexture(Gfx **ppDLP,
-											 void *pTexture,
-											 void *pOpacity,
-											 int XPos, int YPos,
-											 int TextureWidth, int TextureHeight,
-											 int XOff, int YOff) ;
 
-void COnScreen__Draw16BitClipTexture(Gfx **ppDLP,
-											 void *pTexture,
-											 void *pOpacity,
-											 int XPos, int YPos,
-											 int TextureWidth, int TextureHeight,
-											 int XSize, int YSize) ;
 
 
 void COnScreen__InitFontDraw(Gfx **ppDLP) ;
@@ -1714,26 +1702,6 @@ void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 }
 
 
-// Draw box
-//
-void COnScreen__DrawBoxOutLine(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2, INT32 Thickness,
-										 UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha)
-{
-	// Setup color
-
-	// Top edge
-	ONBOX_FILL(ppDLP, X1,Y1, X2,Y1+Thickness, Red, Green, Blue, Alpha) ;
-
-	// Bottom edge
-	ONBOX_FILL(ppDLP, X1,Y2-Thickness, X2,Y2, Red, Green, Blue, Alpha) ;
-
-	// Left edge
-	ONBOX_FILL(ppDLP, X1,Y1+Thickness, X1+Thickness,Y2-Thickness, Red, Green, Blue, Alpha) ;
-
-	// Right edge
-	ONBOX_FILL(ppDLP, X2-Thickness,Y1+Thickness, X2,Y2-Thickness, Red, Green, Blue, Alpha) ;
-}
-
 void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
 										 UINT8 red, UINT8 green, UINT8 blue, UINT8 alpha)
 {
@@ -1989,12 +1957,6 @@ void COnScreen__SetFontScale(float XScale, float YScale)
 void COnScreen__PrepareLargeFont(Gfx **ppDLP)
 {
 	FontType = LARGE_FONT ;
-	(void)ppDLP;
-}
-
-void COnScreen__PrepareKanjiFont(Gfx **ppDLP)
-{
-	FontType = KANJI_FONT ;
 	(void)ppDLP;
 }
 
@@ -3092,34 +3054,6 @@ void COnScreen__Draw16BitScaledTexture(Gfx **ppDLP,
  * left in place so the `#else` below can reference every parameter. */
 	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
 	(void)TextureWidth; (void)TextureHeight; (void)XScale; (void)YScale;
-}
-
-
-// must be 32 wide!!!
-/* ★ P5 (TUROK_GBI_DL=0): DEAD-CODE class, not just dead-emit. The only two callers of this and
- * `COnScreen__Draw16BitClipTexture` sit inside `#if 0` (`COnScreen__DrawCompassGraphic`,
- * onscrn.c:2423), so the whole pair is unreachable in every build. Gating the bodies keeps their
- * GBI texrect/tile ramp out of the native-only TU without deleting any reachable pixel. */
-void COnScreen__Draw16BitScrollTexture(Gfx **ppDLP,
-											void *pTexture,
-											void *pOpacity,
-											int XPos, int YPos,
-											int TextureWidth, int TextureHeight,
-											int XOff, int YOff)
-{
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight; (void)XOff; (void)YOff;
-}
-
-void COnScreen__Draw16BitClipTexture(Gfx **ppDLP,
-											 void *pTexture,
-											 void *pOpacity,
-											 int XPos, int YPos,
-											 int TextureWidth, int TextureHeight,
-											 int XSize, int YSize)
-{
-	(void)ppDLP; (void)pTexture; (void)pOpacity; (void)XPos; (void)YPos;
-	(void)TextureWidth; (void)TextureHeight; (void)XSize; (void)YSize;
 }
 
 

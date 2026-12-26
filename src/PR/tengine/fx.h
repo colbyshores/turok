@@ -208,7 +208,6 @@ void CFxSystem__Construct(CFxSystem *pThis) ;
 
 void CFxSystem__Construct(CFxSystem *pThis) ;
 void CFxSystem__Update(CFxSystem *pThis) ;
-Vtx *CFxSystem__AllocateVertexList(CFxSystem *pThis, INT32 NoOfVertices) ;
 
 CSwooshEdge *CFxSystem__AllocateSwooshEdge(CFxSystem *pThis, CSwoosh *pSwoosh) ;
 void CFxSystem__DeallocateSwooshEdge(CFxSystem *pThis, CSwoosh *pSwoosh, CSwooshEdge *pEdge) ;

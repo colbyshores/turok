@@ -282,7 +282,6 @@ void	SeqReceived(void *pThis, CCacheEntry **ppceTarget);
 
 void	UpdateSoundVector(int CFXhandle, CVector3 *NewPos);
 void	UpdateSoundPitch(int CFXhandle, FLOAT NewPitch) ;
-void	UpdateSoundVolume(int CFXhandle, INT16 NewVolume) ;
 INT16 GetSoundVolume(int CFXhandle) ;
 void	SetAudioVolume(float Music, float Sfx);
 void	killSoundType(int nType);

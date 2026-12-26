@@ -371,51 +371,6 @@ void CQuatern__BlendLinear(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *p
 	pqThis->t = BlendFLOAT(u, pqA->t, pqB->t);
 }
 
-void CQuatern__BlendSpherical(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB)
-{
-	CQuatern		qBN;
-	float			dot, dotN,
-					theta, sinTheta, invSinTheta,
-					vA, vB;
-
-	// try both directions
-	qBN = *pqB;
-	CQuatern__Negate(&qBN);
-
-	dot 	= CQuatern__Dot(pqA, pqB);
-	dotN	= CQuatern__Dot(pqA, &qBN);
-
-	if (dot < dotN)
-	{
-		dot = dotN;
-		pqB = &qBN;
-	}
-
-	theta = acos(dot);
-	sinTheta = sin(theta);
-
-   if (sinTheta == 0)
-   {
-		*pqThis = *pqA;
-   }
-   else
-   {
-      invSinTheta = 1/sinTheta;
-
-		vA = sin((1-u)*theta) * invSinTheta;
-		vB = sin(u*theta) * invSinTheta;
-
-		if (dot < dotN)
-			pqB = &qBN;
-
-		pqThis->x = vA*pqA->x + vB*pqB->x;
-		pqThis->y = vA*pqA->y + vB*pqB->y;
-		pqThis->z = vA*pqA->z + vB*pqB->z;
-		pqThis->t = vA*pqA->t + vB*pqB->t;
-
-		// optional
-   }
-}
 
 void CQuatern__BlendThreshold(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB)
 {
@@ -622,24 +577,6 @@ CVector3 CVector3__RandomizeDirectionZ(CVector3 *pvThis, float uRandom)
 	return vOut;
 }
 
-void CVector3__YIntersect(CVector3 *pvThis, CVector3 *pvStart, CVector3 *pvEnd, float Y)
-{
-	float		dy, u;
-
-	dy = pvEnd->y - pvStart->y;
-	if (dy == 0)
-	{
-		*pvThis = *pvStart;
-	}
-	else
-	{
-		u = (Y - pvStart->y)/dy;
-
-		pvThis->x = pvStart->x + u*(pvEnd->x - pvStart->x);
-		pvThis->y = Y;
-		pvThis->z = pvStart->z + u*(pvEnd->z - pvStart->z);
-	}
-}
 
 CVector3 CVector3__Reflect(CVector3 *pThis, CVector3 *pvSurfaceUnitNormal, float EnergyFactor)
 {
@@ -669,21 +606,6 @@ CVector3 CVector3__Project(CVector3 *pvThis, CVector3 *pvSurfaceUnitNormal)
 	return vProjected;
 }
 
-CVector3 CVector3__ProjectCrease(CVector3 *pvThis, CVector3 *pvNormalA, CVector3 *pvNormalB)
-{
-	CVector3		vCross,
-					vProject;
-	float			dot;
-
-	CVector3__Cross(&vCross, pvNormalA, pvNormalB);
-	CVector3__Normalize(&vCross);
-
-	dot = CVector3__Dot(pvThis, &vCross);
-
-	CVector3__MultScaler(&vProject, &vCross, dot);
-
-	return vProject;
-}
 
 CVector3 CVector3__Redirect(CVector3 *pvThis, CVector3 *pvSurfaceUnitNormal)
 {
@@ -1746,28 +1668,6 @@ void CMtxF__RotateZ(CMtxF mfThis, float Theta)
 }
 
 
-
-void CMtxF__PreMultRotateX(CMtxF mfThis, FLOAT RotX)
-{
-	float	SinRotX = sin(RotX), CosRotX = cos(RotX) ;
-	float	a ;
-
-	a = mfThis[1][0] ;
-	mfThis[1][0] = (CosRotX * a) + (SinRotX * mfThis[2][0]) ;
-	mfThis[2][0] = (-SinRotX * a) + (CosRotX * mfThis[2][0]) ;
-
-	a = mfThis[1][1] ;
-	mfThis[1][1] = (CosRotX * a) + (SinRotX * mfThis[2][1]) ;
-	mfThis[2][1] = (-SinRotX * a) + (CosRotX * mfThis[2][1]) ;
-
-	a = mfThis[1][2] ;
-	mfThis[1][2] = (CosRotX * a) + (SinRotX * mfThis[2][2]) ;
-	mfThis[2][2] = (-SinRotX * a) + (CosRotX * mfThis[2][2]) ;
-
-	// Total Adds 6, Total Multiplies 12 (Assumes column 4 = {0,0,0,1})
-}
-
-
 void CMtxF__PostMultRotateX(CMtxF mfThis, FLOAT RotX)
 {
 	float	SinRotX = sin(RotX), CosRotX = cos(RotX) ;
@@ -1839,27 +1739,6 @@ void CMtxF__PostMultRotateY(CMtxF mfThis, FLOAT RotY)
 }
 
 
-void CMtxF__PreMultRotateZ(CMtxF mfThis, FLOAT RotZ)
-{
-	float	SinRotZ = sin(RotZ), CosRotZ = cos(RotZ) ;
-	float	a ;
-
-	a = mfThis[0][0] ;
-	mfThis[0][0] = (CosRotZ * a) + (SinRotZ * mfThis[1][0]) ;
-	mfThis[1][0] = (-SinRotZ * a) + (CosRotZ * mfThis[1][0]) ;
-
-	a = mfThis[0][1] ;
-	mfThis[0][1] = (CosRotZ * a) + (SinRotZ * mfThis[1][1]) ;
-	mfThis[1][1] = (-SinRotZ * a) + (CosRotZ * mfThis[1][1]) ;
-
-	a = mfThis[0][2] ;
-	mfThis[0][2] = (CosRotZ * a) + (SinRotZ * mfThis[1][2]) ;
-	mfThis[1][2] = (-SinRotZ * a) + (CosRotZ * mfThis[1][2]) ;
-
-	// Total Adds 6, Total Multiplies 12 (Assumes column 4 = {0,0,0,1})
-}
-
-
 void CMtxF__PostMultRotateZ(CMtxF mfThis, FLOAT RotZ)
 {
 	float	SinRotZ = sin(RotZ), CosRotZ = cos(RotZ) ;
@@ -1922,90 +1801,6 @@ void CMtxF__CopyPreMult3DSToU64(CMtxF mfThis, CMtxF mfSource)
 	MATRIX_SET_LAST_COLUMN
 	// Total Adds 0, Total Multiplies 0 (Assumes column 4 = {0,0,0,1})
 }
-
-
-void CMtxF__PostMult3DSToU64(CMtxF mfThis)
-{
-	float	t ;
-
-	FLOAT_SWAP(mfThis[0][1], mfThis[0][2]) ;
-	FLOAT_SWAP(mfThis[1][1], mfThis[1][2]) ;
-	FLOAT_SWAP(mfThis[2][1], mfThis[2][2]) ;
-	FLOAT_SWAP(mfThis[3][1], mfThis[3][2]) ;
-
-	// Total Adds 0, Total Multiplies 0 (Assumes column 4 = {0,0,0,1})
-}
-
-
-void CMtxF__CopyPostMult3DSToU64(CMtxF mfThis, CMtxF mfSource)
-{
-	mfThis[0][0] = mfSource[0][0] ;
-	mfThis[0][1] = mfSource[0][2] ;
-	mfThis[0][2] = mfSource[0][1] ;
-
-	mfThis[1][0] = mfSource[1][0] ;
-	mfThis[1][1] = mfSource[1][2] ;
-	mfThis[1][2] = mfSource[1][1] ;
-
-	mfThis[2][0] = mfSource[2][0] ;
-	mfThis[2][1] = mfSource[2][2] ;
-	mfThis[2][2] = mfSource[2][1] ;
-
-	mfThis[3][0] = mfSource[3][0] ;
-	mfThis[3][1] = mfSource[3][2] ;
-	mfThis[3][2] = mfSource[3][1] ;
-
-	MATRIX_SET_LAST_COLUMN
-
-	// Total Adds 0, Total Multiplies 0 (Assumes column 4 = {0,0,0,1})
-}
-
-
-void CMtxF__ToMtxPostMultTranslate(CMtxF mfThis, Mtx *m, FLOAT Tx, FLOAT Ty, FLOAT Tz)
-{
-	INT32	e1,e2 ;
-	INT32	*ai,*af ;
-
-	ai=(INT32 *)&m->m[0][0] ;
-	af=(INT32 *)&m->m[2][0] ;
-
-	e1=FTOFIX32(mfThis[0][0]) ;
-	e2=FTOFIX32(mfThis[0][1]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-	e1=FTOFIX32(mfThis[0][2]) ;
-	e2=FTOFIX32(mfThis[0][3]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-
-	e1=FTOFIX32(mfThis[1][0]) ;
-	e2=FTOFIX32(mfThis[1][1]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-	e1=FTOFIX32(mfThis[1][2]) ;
-	e2=FTOFIX32(mfThis[1][3]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-
-	e1=FTOFIX32(mfThis[2][0]) ;
-	e2=FTOFIX32(mfThis[2][1]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-	e1=FTOFIX32(mfThis[2][2]) ;
-	e2=FTOFIX32(mfThis[2][3]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-
-	e1=FTOFIX32(mfThis[3][0]) + FTOFIX32(Tx) ;
-	e2=FTOFIX32(mfThis[3][1]) + FTOFIX32(Ty) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-	e1=FTOFIX32(mfThis[3][2]) + FTOFIX32(Tz) ;
-	e2=FTOFIX32(mfThis[3][3]) ;
-	*(ai++) = ( e1 & 0xffff0000 ) | ((e2 >> 16)&0xffff) ;
-	*(af++) = ((e1 << 16) & 0xffff0000) | (e2 & 0xffff) ;
-}
-
 
 
 // This function is an unrolled version of "guMtxF2L((mfThis), &(mFixed))"

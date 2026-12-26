@@ -71,13 +71,3 @@ void guLookAtF(float mf[4][4], float xEye, float yEye, float zEye,
 	mf[3][3] = 1;
 }
 
-void guLookAt (Mtx *m, float xEye, float yEye, float zEye,
-	       float xAt,  float yAt,  float zAt,
-	       float xUp,  float yUp,  float zUp)
-{
-	Matrix	mf;
-
-	guLookAtF(mf, xEye, yEye, zEye, xAt, yAt, zAt, xUp, yUp, zUp);
-
-	guMtxF2L(mf, m);
-}

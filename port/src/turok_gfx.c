@@ -190,7 +190,6 @@ int turokGfxSavePng(const char *path)
     return TUROK_SAVEPNG(path);
 }
 
-int turokGfxInited(void) { return s_inited; }
 
 /* ---- The frame readout (OPTIONS > DISPLAY "frame stats", turok.cfg perf_readout) ----------------------------
  * A frame starts when gfx_start_frame returns: on the 3DS that is the end of citro3d's frame-begin wait (the

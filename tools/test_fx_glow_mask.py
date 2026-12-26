@@ -69,7 +69,7 @@ static float b_mn[3] = {0,0,0}, b_mx[3] = {1,1,1};
 int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) { (void)m; *mn = b_mn; *mx = b_mx; return 4; }
 void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = 1000; f->eye[1] = 200; f->eye[2] = -500;
   f->fwd[2] = -1; f->right[0] = 1; f->up[1] = 1; }
-float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 1; return 0.0f; }
+
 /* the staging stub records every overlay draw */
 #define STAGE_MAX 40
 static int s_staged_draws, s_staged_verts;

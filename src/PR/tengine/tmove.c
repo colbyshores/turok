@@ -3397,85 +3397,6 @@ BOOL CTMove__WeaponFull (CTMove *pThis, int weapon, BOOL explosive)
 }
 
 
-
-
-int CTMove__WeaponAmmoPercentage(CTMove *pThis, int weapon, BOOL explosive)
-{
-	switch (weapon)
-	{
-		case AI_OBJECT_WEAPON_KNIFE:
-		case AI_OBJECT_WEAPON_TOMAHAWK:
-			return 100 ;
-
-		case AI_OBJECT_WEAPON_TEKBOW:
-			if (explosive)
-				return ((pThis->ExpTekBowAmmo*100) / MAX_EXPARROWS) ;
-			else
-				return ((pThis->TekBowAmmo*100) / MAX_ARROWS) ;
-
-		case AI_OBJECT_WEAPON_SEMIAUTOMATICPISTOL:
-		case AI_OBJECT_WEAPON_ASSAULTRIFLE:
-			if (pThis->BackPackFlag)
-				return ((pThis->BulletPool*100) / MAX_BULLETS_BACKPACK) ;
-			else
-				return ((pThis->BulletPool*100) / MAX_BULLETS) ;
-
-		case AI_OBJECT_WEAPON_MACHINEGUN:
-		case AI_OBJECT_WEAPON_TECHWEAPON1:
-			return ((pThis->EnergyPool*100) / MAX_ENERGY) ;
-
-		case AI_OBJECT_WEAPON_RIOTSHOTGUN:
-		case AI_OBJECT_WEAPON_AUTOMATICSHOTGUN:
-			if (pThis->BackPackFlag)
-			{
-				if (explosive)
-					return ((pThis->ExpShotgunPool*100) / MAX_EXPSHOTGUN_BACKPACK) ;
-				else
-					return ((pThis->ShotgunPool*100) / MAX_SHOTGUN_BACKPACK) ;
-			}
-			else
-			{
-				if (explosive)
-					return ((pThis->ExpShotgunPool*100) / MAX_EXPSHOTGUN) ;
-				else
-					return ((pThis->ShotgunPool*100) / MAX_SHOTGUN) ;
-			}
-
-		case AI_OBJECT_WEAPON_MINIGUN:
-			return ((pThis->MiniGunAmmo*100) / MAX_MINIGUN) ;
-
-		case AI_OBJECT_WEAPON_CHRONOSCEPTER:
-			return ((pThis->ChronoscepterAmmo*100) / MAX_CHRONOSCEPTER) ;
-
-		case AI_OBJECT_WEAPON_GRENADE_LAUNCHER:
-			if (pThis->BackPackFlag)
-				return ((pThis->GrenadeLauncherAmmo*100) / MAX_GRENADES_BACKPACK) ;
-			else
-				return ((pThis->GrenadeLauncherAmmo*100) / MAX_GRENADES) ;
-
-		case AI_OBJECT_WEAPON_ROCKET:
-			if (pThis->BackPackFlag)
-				return ((pThis->RocketAmmo*100) / MAX_ROCKETS_BACKPACK) ;
-			else
-				return ((pThis->RocketAmmo*100) / MAX_ROCKETS) ;
-
-		case AI_OBJECT_WEAPON_TECHWEAPON2:
-			if (pThis->BackPackFlag)
-				return ((pThis->TechWeapon2Ammo*100) / MAX_TECH2_BACKPACK) ;
-			else
-				return ((pThis->TechWeapon2Ammo*100) / MAX_TECH2) ;
-	}
-	return FALSE ;
-}
-
-
-
-
-
-
-
-
-
 /* Which pool `weapon` fires from: the one place that decides it (the shot, its ammo, its shell, the HUD).
  * Explosive while there is any, unless the player chose the normal ammo and has enough of it for a shot. */
 BOOL CTMove__UsesExplosive (CTMove *pThis, int weapon)
@@ -3637,18 +3558,6 @@ BOOL CTMove__WeaponEmpty(CTMove *pThis, int weapon, int variation)
 	// weapon has not ran out of ammo
 	return FALSE;
 }
-
-
-
-
-// return currently selected weapon type
-//
-int CTMove__GetCurrentWeapon(CTMove *pThis)
-{
-	return (pThis->WeaponCurrent);
-}
-
-
 
 
 // return ammo of selected weapon
@@ -6401,33 +6310,6 @@ CVector3 CTMove__ControlClimbMovement(CTMove *pThis, CEngineApp *pApp, CTControl
 }
 
 
-// move turok into wall for so he stays on while sidestepping
-//
-CVector3 CTMove__ClimbMoveIntoCliff(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos)
-{
-	// declare variables
-	float						sinRotY,
-								cosRotY;
-	CGameObjectInstance	*pIns;
-
-
-	// get instance pointer to turok
-	pIns = CEngineApp__GetPlayer(pApp);
-	if (pIns == NULL) return vDesiredPos;
-
-	// calculate sin & cos for straight ahead direction
-	sinRotY = sin(pIns->m_RotY + ANGLE_PI);
-	cosRotY = cos(pIns->m_RotY + ANGLE_PI);
-
-	// move player
-	vDesiredPos.x += (2*SCALING_FACTOR)*frame_increment*sinRotY;
-	vDesiredPos.z += (2*SCALING_FACTOR)*frame_increment*cosRotY;
-
-
-	return vDesiredPos;
-}
-
-
 // let turok move up & down cliff wall
 //
 CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos)
@@ -6659,93 +6541,6 @@ void CTMove__UpdateClimbCameraRot(CTMove *pThis, CEngineApp *pApp)
 }
 
 
-// let turok do climbing side step motion
-//
-CVector3 CTMove__ControlClimbSideStep(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos)
-{
-	// declare variables
-	float						dm,
-								ressl, ressr,
-								sinSideY, cosSideY;
-	CGameObjectInstance	*pIns;
-
-
-#define	TMOVE_MAX_CLIMB_SIDESTEP_SPEED				(0.5f*SCALING_FACTOR)
-#define	TMOVE_CLIMB_SIDESTEP_SPEED_SMOOTH			8
-#define	TMOVE_CLIMB_SIDESTEP_SPEED_STOP_SMOOTH		4
-#define	TMOVE_CLIMB_SIDESTEP_LEFT_ANG					ANGLE_DTOR(-65)
-#define	TMOVE_CLIMB_SIDESTEP_RIGHT_ANG				ANGLE_DTOR( 65)
-
-
-	// get instance pointer to turok
-	pIns = CEngineApp__GetPlayer(pApp);
-	if (pIns == NULL) return vDesiredPos;
-
-	// calculate sin & cos for side stepping right direction
-	sinSideY = sin(pIns->m_RotY - ANGLE_PI/2);
-	cosSideY = cos(pIns->m_RotY - ANGLE_PI/2);
-
-
-	// turok side stepping right
-	ressr = CTControl__IsClimbRight(pCTControl);
-	if (    (ressr < 0)
-		  && (!CTControl__IsClimbUp(pCTControl))
-		  && (!CTControl__IsClimbDown(pCTControl))
-		  && (fabs(pThis->MoveSpeed) <= 0.2f) )
-	{
-		// digital side step right
-		dm = TMOVE_MAX_CLIMB_SIDESTEP_SPEED - pThis->SideStepSpeed;
-		dm = dm / TMOVE_CLIMB_SIDESTEP_SPEED_SMOOTH;
-		pThis->SideStepSpeed += dm * frame_increment * 2;
-		vDesiredPos.x += pThis->SideStepSpeed*frame_increment*sinSideY;
-		vDesiredPos.z += pThis->SideStepSpeed*frame_increment*cosSideY;
-		CTMove__QuietNoise(pThis);
-		pThis->ClimbSideStepLookAng = TMOVE_CLIMB_SIDESTEP_RIGHT_ANG;
-		pThis->ClimbSideStep = TRUE;
-	}
-
-	// turok side stepping left
-	ressl = CTControl__IsClimbLeft(pCTControl);
-	if (    (ressl < 0)
-		  && (!CTControl__IsClimbUp(pCTControl))
-		  && (!CTControl__IsClimbDown(pCTControl))
-		  && (fabs(pThis->MoveSpeed) <= 0.2f) )
-	{
-		// digital side step left
-		dm = -TMOVE_MAX_CLIMB_SIDESTEP_SPEED - pThis->SideStepSpeed;
-		dm = dm / TMOVE_CLIMB_SIDESTEP_SPEED_SMOOTH;
-		pThis->SideStepSpeed += dm * frame_increment * 2;
-		vDesiredPos.x += pThis->SideStepSpeed*frame_increment*sinSideY;
-		vDesiredPos.z += pThis->SideStepSpeed*frame_increment*cosSideY;
-		CTMove__QuietNoise(pThis);
-		pThis->ClimbSideStepLookAng = TMOVE_CLIMB_SIDESTEP_LEFT_ANG;
-		pThis->ClimbSideStep = TRUE;
-	}
-
-	// reduce sidestep speed if there is no there is no side motion
-	if (    (ressr == 0 && ressl == 0)
-		  || (CTControl__IsClimbUp(pCTControl))
-		  || (CTControl__IsClimbDown(pCTControl)) )
-	{
-		dm = 0 - pThis->SideStepSpeed;
-		dm = dm / TMOVE_CLIMB_SIDESTEP_SPEED_STOP_SMOOTH;
-		pThis->SideStepSpeed += dm * frame_increment * 2;
-		vDesiredPos.x += pThis->SideStepSpeed*frame_increment*sinSideY;
-		vDesiredPos.z += pThis->SideStepSpeed*frame_increment*cosSideY;
-
-		pThis->ClimbSideStepLookAng = 0;
-		pThis->ClimbSideStep = FALSE;
-	}
-	else
-	{
-		player_is_moving = TRUE;
-	}
-
-	// return desired position
-	return vDesiredPos;
-}
-
-
 // do the duck
 //
 void CTMove__DoDucking(CTMove *pThis, CEngineApp *pApp)
@@ -6838,32 +6633,6 @@ void CTMove__UpdateWeaponPosition(CTMove *pThis)
 
 	CGameObjectInstance__GetAutoAimRotation(pIns, vPos, &pThis->qRealAimFix, 1.0f);
 	CQuatern__BlendLinear(&pThis->qAimFix, min(1, 0.2f*frame_increment), &pThis->qAimFix, &pThis->qRealAimFix);
-}
-
-
-/*****************************************************************************
-*
-*	Function:		CTMove__TurokHasAnyWeaponInList()
-*
-******************************************************************************
-*
-*	Description:	Determines if Turok is holding any weapon from given list
-*
-*	Inputs:			*pThis		-	Ptr to turok move structure
-*						pWeaponList	-	List of weapon object Ids (terminated with 0)
-*
-*	Outputs:			TRUE if turok is holding any weapon in list, else FALSE
-*
-*****************************************************************************/
-BOOL CTMove__TurokHasAnyWeaponInList(CTMove *pThis, INT16 *pWeaponList)
-{
-	while(*pWeaponList)
-	{
-		if (CTMove__WeaponExist(pThis, *pWeaponList++))
-			return TRUE ;
-	}
-
-	return FALSE ;
 }
 
 

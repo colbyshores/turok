@@ -2663,10 +2663,6 @@ void CEngineApp__InitGame(CEngineApp *pThis)
 	initAudio();
 }
 
-void CEngineApp__ClearFrameBuffer(CEngineApp *pThis)
-{
-	memset(cfb_16_a, 0, 320*240*2*3);
-}
 
 void CEngineApp__DoPause(CEngineApp *pThis)
 {

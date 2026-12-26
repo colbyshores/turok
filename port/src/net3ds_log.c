@@ -147,63 +147,6 @@ static int n3dlReadHostFile(const char *path, struct sockaddr_in *out)
     return out->sin_addr.s_addr != INADDR_NONE ? 1 : 0;
 }
 
-int net3dsNetInit(const char *projectId, const char *cfgPath, const char *label)
-{
-    if (sActive) return 1;
-
-    if (projectId) { strncpy(sProject, projectId, sizeof(sProject) - 1); sProject[sizeof(sProject) - 1] = 0; }
-    if (label)     { strncpy(sLabel,   label,     sizeof(sLabel)   - 1); sLabel[sizeof(sLabel)   - 1] = 0; }
-
-    /* ★ Nothing here may run before main(): socInit needs the heap AND the soc:U service. Creating
-     * anything (a thread, a socket) before __system_allocateHeaps has finished is a documented crash
-     * class on this platform — a Thread struct carved out of not-yet-a-heap held the loader's path
-     * string and was called as a function pointer. */
-    sSocBuf = (u32 *)memalign(N3DL_SOC_ALIGN, N3DL_SOC_SIZE);
-    if (!sSocBuf) return 0;
-    if (R_FAILED(socInit(sSocBuf, N3DL_SOC_SIZE))) { free(sSocBuf); sSocBuf = NULL; return 0; }
-
-    sTxSock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sTxSock < 0) { socExit(); free(sSocBuf); sSocBuf = NULL; return 0; }
-
-    memset(&sDst, 0, sizeof(sDst));
-    sDst.sin_family = AF_INET;
-    if (!n3dlReadHostFile(cfgPath, &sDst)) {
-        /* No host file -> broadcast, so the zero-config case works. Some APs filter broadcast, which
-         * is exactly why the file override is tried FIRST rather than as a fallback. */
-        int on = 1;
-        setsockopt(sTxSock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
-        sDst.sin_addr.s_addr = INADDR_BROADCAST;
-        sDst.sin_port = htons(N3DL_PORT_TX);
-    }
-
-    /* NON-BLOCKING is the whole point: a stalled or absent reader must cost us a dropped packet,
-     * never a blocked drain thread. */
-    fcntl(sTxSock, F_SETFL, fcntl(sTxSock, F_GETFL, 0) | O_NONBLOCK);
-
-    /* Command receiver. Best-effort: if it fails we still send, we just cannot be driven. */
-    sRxSock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sRxSock >= 0) {
-        struct sockaddr_in me;
-        memset(&me, 0, sizeof(me));
-        me.sin_family      = AF_INET;
-        me.sin_addr.s_addr = INADDR_ANY;
-        me.sin_port        = htons(N3DL_PORT_RX);
-        if (bind(sRxSock, (struct sockaddr *)&me, sizeof(me)) < 0) { closesocket(sRxSock); sRxSock = -1; }
-        else fcntl(sRxSock, F_SETFL, fcntl(sRxSock, F_GETFL, 0) | O_NONBLOCK);
-    }
-
-    if (!sCmdLockReady) { LightLock_Init(&sCmdLock); sCmdLockReady = 1; }
-
-    /* Session id: distinguishes one RUN of one project, so the daemon never merges two runs into one
-     * file. osGetTime is plenty of entropy for that (we are not defending against anything). */
-    sSession = (u32)(osGetTime() & 0xffffffffu) ^ (u32)(svcGetSystemTick() & 0xffffffffu);
-    if (!sSession) sSession = 1;
-
-    sActive = 1;
-    n3dlSendHello();
-    sLastHello = osGetTime();
-    return 1;
-}
 
 int net3dsNetActive(void) { return sActive; }
 
@@ -221,42 +164,6 @@ void net3dsNetText(const char *buf, int len)
     }
 }
 
-void net3dsNetBlob(const char *name, const void *data, int len)
-{
-    u8  hdr[128];
-    u32 stream, seq = 0, hash = 2166136261u;
-    int n = 0, nameLen, chunks;
-    const u8 *p = (const u8 *)data;
-
-    if (!sActive || !data || len <= 0) return;
-
-    stream  = sNextBlob++;
-    chunks  = (len + (N3DL_PAYLOAD - 8) - 1) / (N3DL_PAYLOAD - 8);
-    nameLen = name ? (int)strlen(name) : 0;
-    if (nameLen > 90) nameLen = 90;
-
-    n3dlPut32(hdr + n, (u32)len);    n += 4;
-    n3dlPut32(hdr + n, (u32)chunks); n += 4;
-    if (nameLen) { memcpy(hdr + n, name, (size_t)nameLen); n += nameLen; }
-    hdr[n++] = 0;
-    n3dlSend(N3DL_T_BLOB_BEGIN, stream, seq++, hdr, n);
-
-    for (int i = 0, off = 0; i < chunks; i++) {
-        static u8 cbuf[N3DL_PAYLOAD];
-        int c = len - off;
-        if (c > N3DL_PAYLOAD - 8) c = N3DL_PAYLOAD - 8;
-        n3dlPut32(cbuf, (u32)i);
-        memcpy(cbuf + 4, p + off, (size_t)c);
-        n3dlSend(N3DL_T_BLOB_CHUNK, stream, seq++, cbuf, c + 4);
-        off += c;
-    }
-
-    /* FNV-1a over the whole blob so the daemon can tell a LOST chunk from a CORRUPT one. Without it,
-     * a short reassembly is indistinguishable from a truncated source — and this project has twice
-     * mistaken a truncated instrument for a real measurement. */
-    for (int i = 0; i < len; i++) { hash ^= p[i]; hash *= 16777619u; }
-    { u8 e[4]; n3dlPut32(e, hash); n3dlSend(N3DL_T_BLOB_END, stream, seq++, e, 4); }
-}
 
 /* Drain any queued host commands off the socket. Non-blocking; returns immediately when empty. */
 static void n3dlPumpRx(void)
@@ -300,50 +207,11 @@ void net3dsNetTick(void)
     }
 }
 
-int net3dsNetPollCommand(char *out, int outSize)
-{
-    int got = 0;
-    if (!sActive || !out || outSize <= 0 || !sCmdLockReady) return 0;
-    LightLock_Lock(&sCmdLock);
-    if (sCmdTail != sCmdHead) {
-        strncpy(out, sCmdQ[sCmdTail], (size_t)outSize - 1);
-        out[outSize - 1] = 0;
-        sCmdTail = (sCmdTail + 1) % N3DL_CMD_MAX;
-        got = 1;
-    }
-    LightLock_Unlock(&sCmdLock);
-    return got;
-}
-
-void net3dsNetAck(const char *text)
-{
-    if (!sActive || !text) return;
-    int len = (int)strlen(text);
-    if (len > N3DL_PAYLOAD - 1) len = N3DL_PAYLOAD - 1;
-    { static char b[N3DL_PAYLOAD]; memcpy(b, text, (size_t)len); b[len] = 0;
-      n3dlSend(N3DL_T_CMDACK, 0, sSeqCtl++, b, len + 1); }
-}
-
-void net3dsNetShutdown(void)
-{
-    if (!sActive) return;
-    n3dlSendStat(0);
-    sActive = 0;
-    if (sRxSock >= 0) { closesocket(sRxSock); sRxSock = -1; }
-    if (sTxSock >= 0) { closesocket(sTxSock); sTxSock = -1; }
-    socExit();
-    if (sSocBuf) { free(sSocBuf); sSocBuf = NULL; }
-}
 
 #else /* net sink compiled out — stubs so no call site needs a gate */
 
-int  net3dsNetInit(const char *p, const char *c, const char *l) { (void)p; (void)c; (void)l; return 0; }
 int  net3dsNetActive(void) { return 0; }
 void net3dsNetText(const char *b, int n) { (void)b; (void)n; }
-void net3dsNetBlob(const char *n, const void *d, int l) { (void)n; (void)d; (void)l; }
 void net3dsNetTick(void) { }
-int  net3dsNetPollCommand(char *o, int n) { (void)o; (void)n; return 0; }
-void net3dsNetAck(const char *t) { (void)t; }
-void net3dsNetShutdown(void) { }
 
 #endif

@@ -14,23 +14,6 @@
 _Static_assert(CARTCACHE_CACHEENTRY_COUNT >= MEMORY_POOL_SIZE / 2048,
 					"cart.h: one cache entry per 2 KB of pool, so the pool fills before the entry table");
 
-// TEMP
-
-/////////////////////////////////////////////////////////////////////////////
-// CIndexedSet
-
-void CIndexedSet__Construct(CIndexedSet *pThis)
-{
-	int newSize;
-
-
-	newSize = IS_INDEX_SIZE(0);
-   pThis->m_pData = ALLOC(newSize);
-
-   CIndexedSet__SetBlockCount(pThis, 0);
-   CIndexedSet__SetNextOffset(pThis, newSize);
-   pThis->m_AutoDeleteData = TRUE;
-}
 
 void CIndexedSet__ConstructFromRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
 {
@@ -58,21 +41,6 @@ void CIndexedSet__GetRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize)
    *pSize   = CIndexedSet__GetNextOffset(pThis);
 }
 
-void CIndexedSet__AttatchRawData(CIndexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
-{
-   if (pThis->m_pData && pThis->m_AutoDeleteData)
-      DEALLOC(pThis->m_pData);
-
-   pThis->m_pData 			= pData;
-   pThis->m_AutoDeleteData = AutoDeleteData;
-}
-
-void CIndexedSet__DetatchRawData(CIndexedSet *pThis, void **ppData, DWORD *pSize)
-{
-	CIndexedSet__GetRawData(pThis, ppData, pSize);
-
-	pThis->m_AutoDeleteData = FALSE;
-}
 
 void* CIndexedSet__GetAddress(CIndexedSet *pThis, void *pBaseAddress, int nBlock)
 {
@@ -123,53 +91,7 @@ DWORD 	CStreamSet__GetSize(CStreamSet *pThis);
 
 void 		CUnindexedSet__SetBlockSize(CUnindexedSet *pThis, DWORD BlockSize);
 void 		CUnindexedSet__SetBlockCount(CUnindexedSet *pThis, DWORD BlockSize);
-DWORD 	CUnindexedSet__GetSize(CUnindexedSet *pThis);
 
-/////////////////////////////////////////////////////////////////////////////
-// CUnindexedSet
-
-void CUnindexedSet__Construct(CUnindexedSet *pThis)
-{
-   int newSize;
-
-
-	newSize = US_HEADER_SIZE;
-   pThis->m_pData = ALLOC(newSize);
-   CUnindexedSet__SetBlockSize(pThis, 0);
-   CUnindexedSet__SetBlockCount(pThis, 0);
-   pThis->m_CurrentAllocSize = newSize;
-   pThis->m_AutoDeleteData = TRUE;
-}
-
-void CUnindexedSet__ConstructWithSize(CUnindexedSet *pThis,
-												  int BlockSize, int BlockCount, BOOL AutoDeleteData /*=TRUE*/)
-{
-   int newSize;
-
-
-	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
-   pThis->m_pData = ALLOC(newSize);
-   CUnindexedSet__SetBlockSize(pThis, BlockSize);
-   CUnindexedSet__SetBlockCount(pThis, BlockCount);
-   pThis->m_CurrentAllocSize = newSize;
-   pThis->m_AutoDeleteData = AutoDeleteData;
-}
-
-void CUnindexedSet__PreAllocate(CUnindexedSet *pThis, int BlockSize, int BlockCount)
-{
-   int newSize;
-
-
-
-	if (pThis->m_pData)
-		DEALLOC(pThis->m_pData);
-
-	newSize = US_TOTAL_SIZE(BlockSize, BlockCount);
-   pThis->m_pData = ALLOC(newSize);
-   CUnindexedSet__SetBlockSize(pThis, BlockSize);
-   CUnindexedSet__SetBlockCount(pThis, 0);
-   pThis->m_CurrentAllocSize = newSize;
-}
 
 void CUnindexedSet__ConstructFromRawData(CUnindexedSet *pThis,
 													  void *pData, BOOL AutoDeleteData /*=FALSE*/)
@@ -205,17 +127,6 @@ void CUnindexedSet__SetBlockCount(CUnindexedSet *pThis, DWORD BlockSize)
    pdwData[US_BLOCKCOUNT] = ORDERBYTES(BlockSize);
 }
 
-DWORD CUnindexedSet__GetSize(CUnindexedSet *pThis)
-{
-	return US_HEADER_SIZE + CUnindexedSet__GetBlockSize(pThis)*CUnindexedSet__GetBlockCount(pThis);
-}
-
-void CUnindexedSet__GetRawData(CUnindexedSet *pThis, void **ppData, DWORD *pSize)
-{
-
-   *ppData  = (void*) pThis->m_pData;
-   *pSize = CUnindexedSet__GetSize(pThis);
-}
 
 void CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoDeleteData /*=FALSE*/)
 {
@@ -227,12 +138,6 @@ void CUnindexedSet__AttatchRawData(CUnindexedSet *pThis, void *pData, BOOL AutoD
    pThis->m_AutoDeleteData = AutoDeleteData;
 }
 
-void* CUnindexedSet__GetBasePtrAndSize(CUnindexedSet *pThis, DWORD *pSize)
-{
-
-   *pSize = CUnindexedSet__GetSize(pThis) - US_HEADER_SIZE;
-   return ((BYTE*)pThis->m_pData) + US_HEADER_SIZE;
-}
 
 void CUnindexedSet__DeinterleaveCopy(CUnindexedSet *pThis, void *pDest, BOOL CopyBack)
 {
@@ -279,7 +184,6 @@ CNotifyEntry* 	CCartCache__AllocNotifyEntry(CCartCache *pThis);
 void 				CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry);
 void 				CCartCache__DeleteCacheEntry(CCartCache *pThis, CCacheEntry *pCacheEntry);
 void 				CCartCache__DeleteNotifyEntry(CCartCache *pThis, CNotifyEntry *pNotify);
-CCacheEntry* 	CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry *pLastLowest);
 BOOL 				CCartCache__DiscardCacheEntry(CCartCache *pThis);
 void* 			CCartCache__Alloc(CCartCache *pThis, DWORD Size, BOOL AllocTop);
 void BrokenUpDMA(void *pRAM, ROMAddress *rpROM, DWORD Length);
@@ -414,23 +318,6 @@ void CCartCache__Construct(CCartCache *pThis)
 
 }
 
-void CCartCache__Destruct(CCartCache *pThis)
-{
-	CCartCache__Empty(pThis);
-}
-
-void CCartCache__KeepAroundAnotherFrame(CCartCache *pThis)
-{
-	CCacheEntry *pEntry;
-
-	pEntry = pThis->m_pCacheHead;
-	while (pEntry)
-	{
-		pEntry->m_LastAccessed++;
-
-		pEntry = pEntry->m_pNext;
-	}
-}
 
 void CCartCache__ResetAge(CCartCache *pThis, CCacheEntry *pCacheEntry)
 {
@@ -577,12 +464,6 @@ void CCartCache__DeallocNotifyEntry(CCartCache *pThis, CNotifyEntry *pEntry)
 
 }
 
-BOOL CCartCache__InCache(CCartCache *pThis, ROMAddress *rpAddress)
-{
-   CCacheEntry		*pCacheEntry = NULL;	// avoids silly warning
-
-	return CHashTable__Lookup(&pThis->m_HashTable, rpAddress, (void**) &pCacheEntry);
-}
 
 BOOL g_cartPeekOnly = FALSE;   /* see the PEEK block in CCartCache__RequestBlock */
 
@@ -1064,103 +945,6 @@ void CCartCache__DeleteCacheEntry(CCartCache *pThis, CCacheEntry *pCacheEntry)
 	CCartCache__DeallocCacheEntry(pThis, pCacheEntry);
 }
 
-void CCartCache__Empty(CCartCache *pThis)
-{
-	int 				nEntries;
-	CCacheEntry 	*pCacheEntry,
-						*pDeleteEntry;
-	CNotifyEntry	*pNotify,
-						*pDeleteNotify;
-
-
-   nEntries = 0;
-
-   pCacheEntry = pThis->m_pCacheHead;
-   while (pCacheEntry)
-   {
-
-      pDeleteEntry = pCacheEntry;
-
-      // move on to next entry
-      pCacheEntry = pCacheEntry->m_pNext;
-
-      // deallocate
-      /* GBI-free PD-revision 4: same release as CCartCache__DeleteCacheEntry (this is the
-       * level-teardown path). */
-      tgfx_owner_release(pDeleteEntry);
-      CCacheEntry__DeallocData(pDeleteEntry);
-		CCartCache__DeallocCacheEntry(pThis, pDeleteEntry);
-
-      nEntries++;
-   }
-   pThis->m_pCacheHead = pThis->m_pCacheTail = NULL;
-
-   pNotify = pThis->m_pNotifyHead;
-   while (pNotify)
-   {
-      pDeleteNotify = pNotify;
-
-      // move on to next entry
-      pNotify = pNotify->m_pNext;
-
-      // deallocate
-		CCartCache__DeallocNotifyEntry(pThis, pDeleteNotify);
-   }
-   pThis->m_pNotifyHead = pThis->m_pNotifyTail = NULL;
-
-   CHashTable__RemoveAll(&pThis->m_HashTable);
-
-}
-
-CCacheEntry* CCartCache__FindNextLowestCacheEntry(CCartCache *pThis, CCacheEntry *pLastLowest)
-{
-	CCacheEntry 	*pCacheEntry,
-						*pLowest;
-
-	pLowest = NULL;
-
-	pCacheEntry = pThis->m_pCacheHead;
-   while (pCacheEntry)
-   {
-		if (pLowest)
-		{
-			if (pLastLowest)
-			{
-				if ( (((DWORD)pCacheEntry->m_pData) > ((DWORD)pLastLowest->m_pData))
-			  		&& (((DWORD)pCacheEntry->m_pData) < ((DWORD)pLowest->m_pData))  )
-				{
-					pLowest = pCacheEntry;
-				}
-			}
-			else
-			{
-				if (((DWORD)pCacheEntry->m_pData) < ((DWORD)pLowest->m_pData))
-				{
-					pLowest = pCacheEntry;
-				}
-			}
-		}
-		else
-		{
-			if (pLastLowest)
-			{
-				if ( ((DWORD)pCacheEntry->m_pData) > ((DWORD)pLastLowest->m_pData))
-				{
-					pLowest = pCacheEntry;
-				}
-			}
-			else
-			{
-				pLowest = pCacheEntry;
-			}
-		}
-
-		// try next entry
-      pCacheEntry = pCacheEntry->m_pNext;
-	}
-
-	return pLowest;
-}
 
 // Compression
 /////////////////////////////////////////////////////////////////////////////

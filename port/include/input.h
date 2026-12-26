@@ -24,7 +24,6 @@ extern "C" {
 
 /* Initialise the input backend. No-op on the host — the window manager pumps the events
  * and pushes the mapped state via inputSetState(). Returns 0 on success. */
-s32 inputInit(void);
 
 /* Read player `idx`'s inputs into the N64 controller pad (passed opaquely — see above).
  * Returns 0 on success. (PD analog: inputReadController(idx, OSContPad*).) */

@@ -298,8 +298,6 @@ void COnScreen__InitBoxDraw(Gfx **ppDLP) ;
 void COnScreen__DrawBox(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2,
 								UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha) ;
 
-void COnScreen__DrawBoxOutLine(Gfx **ppDLP, INT32 X1, INT32 Y1, INT32 X2, INT32 Y2, INT32 Thickness,
-										 UINT8 Red, UINT8 Green, UINT8 Blue, UINT8 Alpha) ;
 void COnScreen__DrawHilightBox(Gfx **ppDLP, INT32 x1, INT32 y1, INT32 x2, INT32 y2, INT32 thick, BOOL invert,
 										 UINT8 red, UINT8 green, UINT8 blue, UINT8 alpha) ;
 

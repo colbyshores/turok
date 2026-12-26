@@ -81,11 +81,6 @@ void tgfx_resid_untrack(TGfxResKind k, int slot)
     s_kind[k].live--;
 }
 
-int tgfx_resid_tracked(TGfxResKind k, int slot)
-{
-    const ResRec *r = rec_at(k, slot);
-    return r && r->live;
-}
 
 void tgfx_resid_set_class(TGfxResKind k, int slot, TGfxResClass c)
 {
@@ -115,11 +110,6 @@ void tgfx_resid_set_bytes(TGfxResKind k, int slot, TGfxResHeap h, uint32_t bytes
     r->bytes[h] = bytes;
 }
 
-uint32_t tgfx_resid_bytes(TGfxResKind k, int slot, TGfxResHeap h)
-{
-    const ResRec *r = rec_at(k, slot);
-    return (r && r->live && (unsigned) h < TGFX_HEAP_COUNT) ? r->bytes[h] : 0u;
-}
 
 void tgfx_resid_use(TGfxResKind k, int slot, uint32_t frame)
 {

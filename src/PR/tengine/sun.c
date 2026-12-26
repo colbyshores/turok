@@ -80,12 +80,6 @@ void CSun__Construct(CSun *pThis)
 	pThis->m_Visible = FALSE;
 }
 
-void CSun__SetSunDir(CSun *pThis, CVector3 *pvDir)
-{
-	pThis->m_vDir = *pvDir;
-	
-	CVector3__Normalize(&pThis->m_vDir);
-}
 
 // read sun visibility and position
 void CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *pOpacity)
@@ -344,15 +338,6 @@ void turok_fx_game_view(TurokFxFrame *f)
 		turok_fx_game_heat_clock(&f->heat_fields, &f->heat_sub);
 }
 
-float turok_fx_game_ground(float x, float z, int *ok)
-{
-	CScene	*sc = &GetApp()->m_Scene;
-	*ok = 0;
-	if (!sc->m_pPlayer || !sc->m_pPlayer->ah.ih.m_pCurrentRegion)
-		return 0.0f;
-	*ok = 1;
-	return CGameRegion__GetGroundHeight(sc->m_pPlayer->ah.ih.m_pCurrentRegion, x, z);
-}
 
 // -------- the heat warp's game-side reads (port/include/turok_fx.h seam 6) --------
 // Both read only. The collision block is PEEKED (CCacheEntry__GetDataPtr): CCacheEntry__GetData stamps the

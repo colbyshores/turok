@@ -40,11 +40,9 @@ typedef struct {
 int      tgfx_resid_reserve(TGfxResKind k, int nslots);
 void     tgfx_resid_track(TGfxResKind k, int slot, TGfxResClass c);     /* bytes 0, used now */
 void     tgfx_resid_untrack(TGfxResKind k, int slot);                   /* its bytes leave the totals */
-int      tgfx_resid_tracked(TGfxResKind k, int slot);
 void     tgfx_resid_set_class(TGfxResKind k, int slot, TGfxResClass c);
 TGfxResClass tgfx_resid_class(TGfxResKind k, int slot);
 void     tgfx_resid_set_bytes(TGfxResKind k, int slot, TGfxResHeap h, uint32_t bytes);
-uint32_t tgfx_resid_bytes(TGfxResKind k, int slot, TGfxResHeap h);
 void     tgfx_resid_use(TGfxResKind k, int slot, uint32_t frame);
 uint32_t tgfx_resid_last_use(TGfxResKind k, int slot);
 

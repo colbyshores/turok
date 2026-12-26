@@ -136,7 +136,6 @@ extern DWORD		frame_number;
 #define cos(n) cosf(n)
 #define floor(n) ((n >= 0) ? ((int)(n)) : ((((int)(n)) == n) ? ((int)(n)) : (((int)(n)) - 1)))
 #define ceil(n) ((n <= 0) ? ((int)(n)) : ((((int)(n)) == n) ? ((int)(n)) : (((int)(n)) + 1)))
-void romcpy(const char *src, const char *dest, const int len);
 int BinarySearch(DWORD Keys[], int nItems, DWORD SearchKey);
 BOOL BinaryRange(DWORD Keys[], int nItems, DWORD SearchKey, int *pFirst, int *pLast);
 int GetBitStreamSize(int nBits);

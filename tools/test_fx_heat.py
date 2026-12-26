@@ -138,7 +138,7 @@ static int s_view_calls;
 static uint32_t s_clk_f = 75; static float s_clk_s = 0.5f;   /* the heat clock (game time, 60 Hz fields) */
 void turok_fx_game_view(TurokFxFrame *f) { s_view_calls++; f->eye[0] = 0; f->eye[1] = 100; f->eye[2] = 0;
   f->fwd[0] = 0; f->fwd[1] = 0; f->fwd[2] = 1; f->right[0] = 1; f->up[1] = 1; f->heat_fields = s_clk_f; f->heat_sub = s_clk_s; }
-float turok_fx_game_ground(float x, float z, int *okp) { (void)x;(void)z; *okp = 0; return 0.0f; }
+
 /* the stage, recorded in order: 'C' = a scene copy, 'D' = a dynamic heat draw, 'M' = a mesh heat draw */
 static char s_log[256]; static int s_logn; static uint32_t s_idx;
 static float s_copy_x[2];

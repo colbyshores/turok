@@ -172,8 +172,6 @@ static void c3d_native_shader_init(void) {
     plat3dsBootLog("[tgfx3ds] native vshader ready (3DS-1); attr layout s16x3/s16x2/u8x4 accepted (3DS-3)");
 }
 
-/* Readiness query: 3DS-3's draw must not submit geometry before the program exists. */
-int tgfx_c3d_native_shader_ready(void) { return s_nat_ready; }
 
 /* Defined with the 3DS-2 material code below; declared here because tgfx_init calls it. */
 void tgfx_c3d_mat_selftest(void);

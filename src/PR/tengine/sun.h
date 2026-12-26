@@ -39,7 +39,6 @@ typedef struct CSun_t
 /////////////////////////////////////////////////////////////////////////////
 
 void		CSun__Construct(CSun *pThis);
-void		CSun__SetSunDir(CSun *pThis, CVector3 *pvDir);
 void		CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *pOpacity);
 void		CSun__ReadZDepth(CSun *pThis, Gfx **ppDLP);
 void		CSun__StageCinemaProbe(void);

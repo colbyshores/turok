@@ -261,56 +261,6 @@ void DoSoundElement(CROMSoundElement *pElement,
 
 }
 
-/*****************************************************************************
-*	Function Title: void DoSoundElement(CROMSoundElement *elements, float x, float y, float z, float Volume, int cfxnum);
-******************************************************************************
-*	Description:
-*	Inputs:
-*	Outputs:
-*
-*****************************************************************************/
-void DoFrontEndSound(int SampleNum, int SndFlags)
-{
-	INT32						handle, channel;
-	CVector3					VecPos;
-	CROMSoundElement		Element;
-
-	Element.m_Pitch.m_MaxValue = FLOAT2SF(0.0);
-	Element.m_Pitch.m_StartFactor = FLOAT2SF(0.0);
-	Element.m_Pitch.m_EndFactor = FLOAT2SF(0.0);
-	Element.m_Pitch.m_nDuration = 0;
-	Element.m_Pitch.m_EnvStartTime = 0;
-
-	Element.m_Volume.m_MaxValue = FLOAT2SF(0.0);
-	Element.m_Volume.m_StartFactor = FLOAT2SF(0.0);
-	Element.m_Volume.m_EndFactor = FLOAT2SF(0.0);
-	Element.m_Volume.m_nDuration = 0;
-	Element.m_Volume.m_EnvStartTime = 0;
-
-	Element.m_nSampleNum = SampleNum;
-	Element.m_nDelayTime = 0;
-	Element.m_Priority = DEFAULT_PRIORITY;
-	Element.m_wFlags = 0;
-	Element.m_Probability = 100;
-
-	handle = initCFX(&Element, 0, 0, &AW.Ears.vPos);
-	channel = SoundHandleToChannel(handle, 0);
-	if (channel == -1)
-	{
-		return;
-	}
-
-	SetCFXPitch(&Element, channel, 0);
-	SetCFXVolume(&Element, channel);
-
-
-	VecPos.x = AW.Ears.vPos.x;
-	VecPos.y = AW.Ears.vPos.y;
-	VecPos.z = AW.Ears.vPos.z;
-
-	playElement(handle, &VecPos, 0);
-
-}
 
 /*****************************************************************************
 *	Function Title: void DoSoundRandomization(CVector3 *vPos, int SndFlags)
@@ -989,82 +939,6 @@ void DoAmbientSounds()
 
 			if(pSoundList->SoundNum[s] >= 0)
 				CScene__DoSoundEffect(&GetApp()->m_Scene, pSoundList->SoundNum[s], 0, NULL, &AW.Ears.vPos, rand_type);
-		}
-	}
-}
-
-/*****************************************************************************
-*   Function Title: void DoSoundScenes()
-******************************************************************************
-*   Description:
-*   Inputs:
-*	 Outputs:
-*
-*****************************************************************************/
-void DoSoundScenes()
-{
-	static	int	SoundCount = 0;
-	static	int	CurtainUp = 0;
-	static	int	CurrentSound = 0;
-	static	int	CurrentDelay = 0;
-	static INT16	PrevSound, PrevPrevSound;
-	static INT16	*pSoundScene = SoundScenes;
-	static	int	SoundSceneCounter = 0;
-
-
-	if (!cache_is_valid)
-		return;
-
-	if((AW.sfx_timer%(15)) != 0)
-		return;
-
-	SoundSceneCounter++;
-
-	if (		(CTurokMovement.AmbientSound == REG_AMBIENTCAVES)
-			||	(		(CTurokMovement.WaterFlag == PLAYER_BELOW_WATERSURFACE)
-					&&	(!CTurokMovement.InAntiGrav) )
-			||	(CTMove__IsInCombat(&CTurokMovement)) )
-	{
-		CurtainUp = 0;
-		return;
-	}
-
-	if((CheckProbability(10) == TRUE)&& (SoundSceneCounter%20 == 0) && !CurtainUp)
-	{
-		pSoundScene = SoundScenes + (8*SOUND_RANDOM(MAX_SOUND_SCENES));
-		CurtainUp = 1;
-		CurrentDelay = 0;
-		SoundCount = 0;
-		PrevSound = 0;
-		PrevPrevSound = 0;
-	}
-
-	if(CurtainUp)
-	{
-		if(CurrentDelay <= 0)
-		{
-			PrevSound = CurrentSound ;
-			PrevPrevSound = PrevSound ;
-
-			if(SoundCount == 6)
-				CurrentSound = pSoundScene[7];
-			else
-				CurrentSound = pSoundScene[SOUND_RANDOM(6)];
-
-			// three in a row sounds bad
-			if((PrevPrevSound == PrevSound) && (PrevPrevSound == CurrentSound) && (SoundCount >= 3))
-				CurrentSound = pSoundScene[SOUND_RANDOM(6)];
-
-			CScene__DoSoundEffect(&GetApp()->m_Scene, CurrentSound, 0, NULL, &AW.Ears.vPos, AMB_SCENE_POSITION);
-			SoundCount++;
-			CurrentDelay = SOUND_RANDOM(6);
-		}
-		else
-			CurrentDelay--;
-
-		if((SoundCount == 7) && (CurrentDelay == 0))
-		{
-			CurtainUp = 0;
 		}
 	}
 }

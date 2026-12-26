@@ -42,7 +42,6 @@ extern char _seqtblSegmentRomStart[], _seqtblSegmentRomEnd[];
 extern char _seqSegmentRomStart[],		_seqSegmentRomEnd[];
 extern char _seq2SegmentRomStart[],		_seq2SegmentRomEnd[];
 extern char _seqctlSegmentRomStart[], _seqctlSegmentRomEnd[];
-extern void alSeqNewMarker(ALSeq *seq, ALSeqMarker *m, u32 ticks);
 extern INT16    CFXVolumeTable[];
 
 
@@ -100,7 +99,6 @@ int						SeqFadeLevel;
 int						testhandle = -1;
 
 
-void romcpy(const char *src, const char *dest, const int len);
 void SortSounds();
 
 void InsertQueueEntryBefore(t_WaitQue *Queue, t_WaitQue *Entry);
@@ -1220,33 +1218,6 @@ void UpdateSoundPitch(int CFXhandle, FLOAT NewPitch)
 			if(CFXhandle == pChannel->CFXhandle)
 			{
 				pChannel->theSFX.Pitch = NewPitch ;
-				modifySFX(AW.VoiceChannels[i].VirtualHandle) ;
-			}
-
-			pChannel++;
-	}
-
-	audioSynthUnlock(); osSetThreadPri(NULL, ospri);
-}
-
-void UpdateSoundVolume(int CFXhandle, INT16 NewVolume)
-{
-	int			i ;
-	t_Channel	*pChannel;
-
-
-	OSPri				ospri;
-	ospri = osGetThreadPri(NULL);
-	osSetThreadPri(NULL, PRIORITY_AUDIOLOCK); audioSynthLock();
-
-
-	pChannel = &AW.VoiceChannels[0];
-
-	for (i=0; i < MAX_VOICES_ALL; i++)
-	{
-			if(CFXhandle == pChannel->CFXhandle)
-			{
-				pChannel->theSFX.Vol = NewVolume ;
 				modifySFX(AW.VoiceChannels[i].VirtualHandle) ;
 			}
 

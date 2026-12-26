@@ -198,9 +198,6 @@ void turokCSeqHeaderSwap(u8 *ptr)
         w[i] = (u32)__builtin_bswap32(w[i]);
 }
 
-/* Referenced by turoksnd/abi/synsetfxtype.c (alSynSetFXtype), defined nowhere in the leak.
- * No-op resolves the link; reverb plays dry until a real implementation is ported. */
-void alReverbSetType(void *fx, int fxid, int rate) { (void)fx; (void)fxid; (void)rate; }
 
 /* ---- bank registry: lets host tooling name a wave by (bank, offset in the sample table) ----
  * A wave's `base` is a host pointer into the loaded .tbl, so it differs per run and per platform;

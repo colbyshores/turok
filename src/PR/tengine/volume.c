@@ -82,17 +82,6 @@ void CViewVolume__BuildFromVectors(CViewVolume *pThis,
 	CPlane__BuildFromVectors(&pThis->m_Planes[5], pvEye, pvLowLeft, pvLowRight);
 }
 
-BOOL CViewVolume__Inside(CViewVolume *pThis, CVector3 *pvPoint)
-{
-	int			p;
-
-	
-	for (p=0; p<6; p++)
-		if (!CPlane__Inside(&pThis->m_Planes[p], pvPoint))
-			return FALSE;
-
-	return TRUE;
-}
 
 BOOL CViewVolume__IsOverlapping(CViewVolume *pThis, int nPts, CVector3 V[])
 {

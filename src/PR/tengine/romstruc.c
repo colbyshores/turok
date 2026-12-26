@@ -106,7 +106,6 @@ void CROMCorner__Decode(CROMCorner *pThis)
 
 void				CGameRegion__DoOpenDoor(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoCloseDoor(CGameRegion *pThis, WORD nRegionSet);
-void				CGameRegion__DoMakeFall(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoMakeWarp(CGameRegion *pThis, WORD nRegionSet);
 void				CGameRegion__DoSetGroundHeight(CGameRegion *pThis, float Height, WORD nRegionSet);
 CGameRegion*	CGameRegion__FindNextLowerRegion(CGameRegion *pThis, CVector3 vPos);
@@ -314,34 +313,6 @@ void CGameRegion__UnMakeWarp(CGameRegion *pThis)
 	pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis);
 	if (pRegionSet)
 		pRegionSet->m_dwFlags &= ~REGFLAG_WARPENTRANCE ;
-}
-
-
-void CGameRegion__MakeFallDeath(CGameRegion *pThis)
-{
-	CROMRegionSet			*pRegionSet;
-
-	pRegionSet = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis);
-	if (pRegionSet)
-		pRegionSet->m_dwFlags |= REGFLAG_FALLDEATH ;
-
-	if (pThis)
-		CGameRegion__DoMakeFall(pThis, pThis->m_nRegionSet);
-}
-
-void CGameRegion__DoMakeFall(CGameRegion *pThis, WORD nRegionSet)
-{
-	if ((pThis->m_nRegionSet == nRegionSet) && !(pThis->m_wFlags & REGFLAG_FALLDEATH))
-	{
-		pThis->m_wFlags |= REGFLAG_FALLDEATH;
-
-		if (pThis->m_pNeighbors[0])
-			CGameRegion__DoMakeFall(pThis->m_pNeighbors[0], nRegionSet);
-		if (pThis->m_pNeighbors[1])
-			CGameRegion__DoMakeFall(pThis->m_pNeighbors[1], nRegionSet);
-		if (pThis->m_pNeighbors[2])
-			CGameRegion__DoMakeFall(pThis->m_pNeighbors[2], nRegionSet);
-	}
 }
 
 
@@ -554,68 +525,6 @@ float CGameRegion__GetGroundHeight(CGameRegion *pThis, float X, float Z)
    }
 }
 
-CVector3 CGameRegion__GetSlideVector(CGameRegion *pThis, float Gravity)
-{
-	CVector3		vNormal, vUp, vSideways, vDownhill, vDown, vSlide;
-	float			cosTheta;
-
-	if (!pThis)
-	{
-		vSlide.x = vSlide.y = vSlide.z = 0;
-		return vSlide;
-	}
-
-	vUp.x = 0;
-	vUp.y = 1;
-	vUp.z = 0;
-
-	vNormal = CGameRegion__GetGroundNormal(pThis);
-	CVector3__Cross(&vSideways, &vNormal, &vUp);
-	CVector3__Cross(&vDownhill, &vNormal, &vSideways);
-	CVector3__Normalize(&vDownhill);
-
-	if (vDownhill.y > 0)
-		CVector3__MultScaler(&vDownhill, &vDownhill, -1);
-
-	vDown.x = 0;
-	vDown.y = -1;
-	vDown.z = 0;
-
-	cosTheta = CVector3__Dot(&vDownhill, &vDown);
-
-	CVector3__MultScaler(&vSlide, &vDownhill, cosTheta * -Gravity*SCALING_FACTOR);
-
-	return vSlide;
-}
-
-float CGameRegion__GetUphillCosine(CGameRegion *pThis,
-											  float StartX, float StartZ,
-										 	  float EndX, float EndZ)
-{
-	float		currentGroundHeight, desiredGroundHeight,
-				dx, dy, dz,
-				groundMagSq, magSq;
-
-	if (pThis)
-	{
-		currentGroundHeight = CGameRegion__GetGroundHeight(pThis, StartX, StartZ);
-		desiredGroundHeight = CGameRegion__GetGroundHeight(pThis, EndX, EndZ);
-		if (desiredGroundHeight > currentGroundHeight)
-		{
-			// going up hill
-			dx = EndX - StartX;
-			dy = desiredGroundHeight - currentGroundHeight;
-			dz = EndZ - StartZ;
-			groundMagSq = dx*dx + dz*dz;
-			magSq = groundMagSq + dy*dy;
-
-			if (magSq != 0)
-				return sqrt(groundMagSq/magSq);
-		}
-	}
-
-	return 1;
-}
 
 float CGameRegion__GetHillAngle(CGameRegion *pThis,
 										  float StartX, float StartZ,
@@ -677,100 +586,6 @@ DWORD CGameRegion__GetWallMaterial(CGameRegion *pThis)
 	return pRegionSet->m_WallMat;
 }
 
-BOOL CGameRegion__GetGroundIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out)
-{
-	CVector3		vNormal, vDelta,
-					vCorner, vCornerDelta;
-	float			normalDotMovementDelta, normalDotCornerDelta;
-
-	vNormal = CGameRegion__GetGroundNormal(pThis);
-	CVector3__Subtract(&vDelta, pvEnd, pvStart);
-
-	if (pThis)
-		/* PORT (ARM align): CVector3 struct-copy from the misaligned corner buffer fuses to ldm/ldrd →
-		 * ARM11 fault (same class as GetGroundNormal/Height). */
-		turok_memcpy_unaligned(&vCorner, &pThis->m_pCorners[0]->m_vCorner, sizeof vCorner);
-	else
-		vCorner.x = vCorner.y = vCorner.z = 0;
-
-	normalDotMovementDelta = CVector3__Dot(&vNormal, &vDelta);
-	if (normalDotMovementDelta >= 0)
-	{
-		*Out = 1;
-		return FALSE;
-	}
-
-	CVector3__Subtract(&vCornerDelta, pvStart, &vCorner);
-	normalDotCornerDelta = CVector3__Dot(&vNormal, &vCornerDelta);
-
-	*Out = -normalDotCornerDelta/normalDotMovementDelta;
-	return ((*Out > 0) && (*Out < 1));
-}
-
-BOOL CGameRegion__GetCeilingIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out)
-{
-	CVector3		vNormal, vDelta,
-					vCorner, vCornerDelta;
-	float			normalDotMovementDelta, normalDotCornerDelta;
-
-	if (!pThis)
-		return FALSE;
-
-	vNormal = CGameRegion__GetCeilingNormal(pThis);
-	CVector3__Subtract(&vDelta, pvEnd, pvStart);
-
-	vCorner.x = pThis->m_pCorners[0]->m_vCorner.x;
-	vCorner.y = pThis->m_pCorners[0]->m_Ceiling;
-	vCorner.z = pThis->m_pCorners[0]->m_vCorner.z;
-
-	normalDotMovementDelta = CVector3__Dot(&vNormal, &vDelta);
-	if (normalDotMovementDelta >= 0)
-	{
-		*Out = 1;
-		return FALSE;
-	}
-
-	CVector3__Subtract(&vCornerDelta, pvStart, &vCorner);
-	normalDotCornerDelta = CVector3__Dot(&vNormal, &vCornerDelta);
-
-	*Out = -normalDotCornerDelta/normalDotMovementDelta;
-	return ((*Out > 0) && (*Out < 1));
-}
-
-BOOL CGameRegion__CalculateWaterIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out)
-{
-	static CGameRegion	*pRegionCache = NULL;
-	static CROMRegionSet	*pRegionSetCache = NULL;
-	float						divisor;
-
-	if (!pThis)
-		return FALSE;
-
-	if (!(pThis->m_wFlags & REGFLAG_HASWATER))
-		return FALSE;
-
-	if (pThis != pRegionCache)
-	{
-		pRegionSetCache = CScene__GetRegionAttributes(&GetApp()->m_Scene, pThis);
-
-		pRegionCache = pThis;
-	}
-
-	if (!pRegionSetCache)
-		return FALSE;
-
-	divisor = pvEnd->y - pvStart->y;
-	if (divisor == 0)
-	{
-		return FALSE;
-	}
-	else
-	{
-		*Out = (pRegionSetCache->m_WaterElevation - pvStart->y)/divisor;
-
-		return ((*Out > 0) && (*Out < 1));
-	}
-}
 
 CQuatern CGameRegion__GetGroundRotation(CGameRegion *pThis)
 {
@@ -3760,18 +3575,6 @@ void CGameGeometryInfo__TakeFromROMGeometryInfo(CGameGeometryInfo *pThis, CROMGe
 	pThis->m_cMorph = 0;
 }
 
-// CROMInitialOrientation
-/////////////////////////////////////////////////////////////////////////////
-
-// CROMNodeIndex
-/////////////////////////////////////////////////////////////////////////////
-
-void CROMNodeIndex__TakeFromShorts(CROMNodeIndex *pThis,
-											  short nTranslationSet, short nRotationSet)
-{
-	pThis->m_nTranslationSet	= ORDERBYTES(nTranslationSet);
-	pThis->m_nRotationSet		= ORDERBYTES(nRotationSet);
-}
 
 // CRotFrame
 /////////////////////////////////////////////////////////////////////////////

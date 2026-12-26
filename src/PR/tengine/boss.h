@@ -299,7 +299,6 @@ INT32	BOSS_HitByParticleFlinchMode(CGameObjectInstance *pThis, CBoss *pBoss, CFl
 
 INT32 BOSS_GetClosestPositionIndex(CGameObjectInstance *pThis, CVector3 *pvPos, INT32 Length) ;
 
-void BOSS_SetPosition(CGameObjectInstance *pThis, FLOAT x, FLOAT z) ;
 
 BOOL BOSS_OffsetFromPlayerObstructed(CGameObjectInstance *pThis, FLOAT Radius, FLOAT AngleOffset, CGameRegion **ppRegion, CVector3 *pvOutPos) ;
 
@@ -329,7 +328,6 @@ FLOAT DecelerateFLOAT(FLOAT Var, FLOAT Decel) ;
 #define	DecelerateVarFLOAT(pVar, Decel)					*(pVar) = DecelerateFLOAT(*(pVar), Decel)
 
 
-INT32 AccelerateINT32(INT32 Var, INT32 Accel, INT32 MaxSpeed) ;
 
 FLOAT ZoomFLOAT(FLOAT Var, FLOAT Target, FLOAT Speed) ;
 void ProportionalZoomVarFLOAT(FLOAT *pVar, FLOAT Target, FLOAT Speed) ;

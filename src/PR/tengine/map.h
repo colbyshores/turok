@@ -14,7 +14,6 @@
 void			CEngineApp__DrawMap(CEngineApp *pThis);
 void			CEngineApp__RevealMap(CEngineApp *pThis);
 void			CEngineApp__SetupMap(CEngineApp *pThis);
-BOOL			CEngineApp__DrawingMap(CEngineApp *pThis) ;
 void			CEngineApp__DrawBottomScreen(CEngineApp *pThis, BOOL classicOn);
 
 enum MapStatus

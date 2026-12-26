@@ -2041,7 +2041,6 @@ t_cheatcode	cheatcodes[] =
 
 void CCheatCode__ClearData(void) ;
 void CCheatCode__DrawString(Gfx **ppDLP, int y, int opacity) ;
-void CCheatCode__ConvertDataToString(void) ;
 void CCheatCode__ConvertStringToData(void) ;
 
 /*****************************************************************************
@@ -2673,54 +2672,6 @@ void CCheatCode__ClearData(void)
 		cheatcode_data[i] = 0 ;
 }
 
-//----------------------------------------------------------
-// Convert the data to a printable string
-//----------------------------------------------------------
-void CCheatCode__ConvertDataToString(void)
-{
-	u16	dcount = 0;
-	u16	scount = 0;
-	u16	byte ;
-	int	nibble = 0 ;
-	BOOL	working = TRUE ;
-
-	while (working)
-	{
-		// read a byte from data
-		byte = cheatcode_data[dcount] ;
-
-		// convert to nibble
-		switch (nibble)
-		{
-			case 0:
-				byte >>= 12 ;
-				break ;
-			case 1:
-				byte >>= 8 ;
-				break ;
-			case 2:
-				byte >>= 4 ;
-				break ;
-		}
-		byte &= 0x0f ;
-
-		// store converted nibble in string
-		cheatcode_string[scount] = byte ;
-
-		// move along in nibbles, move along data if nibble 0
-		nibble++ ;
-		if (nibble >3)
-		{
-			nibble = 0 ;
-			dcount++ ;
-		}
-
-		// advance string position and check for end
-		scount++ ;
-		if (scount >= cheatcode_nibbles)
-			working = FALSE ;
-	}
-}
 
 //----------------------------------------------------------
 // Convert the string back to data

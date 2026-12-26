@@ -84,7 +84,7 @@ int g_turok_quit_requested = 0;
 int g_quicksave_req = 0, g_quickload_req = 0;
 #endif
 
-s32 inputInit(void) { return 0; }   /* host: the window manager pumps events; nothing to init here */
+   /* host: the window manager pumps events; nothing to init here */
 
 /* Backend -> here: set the current N64 pad (button bits + stick, -80..80). */
 void inputSetState(u16 button, s8 stick_x, s8 stick_y)

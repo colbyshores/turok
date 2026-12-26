@@ -469,7 +469,6 @@ typedef struct CEngineApp_t
 void 			CEngineApp__Boot(CEngineApp *pThis);
 void 			CEngineApp__Idle(CEngineApp *pThis, void *pArg);
 void 			CEngineApp__Main(CEngineApp *pThis);
-void			CEngineApp__ClearFrameBuffer(CEngineApp *pThis) ;
 
 void 			CEngineApp__Construct(CEngineApp *pThis);
 

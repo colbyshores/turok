@@ -242,7 +242,7 @@ GAME_C := $(wildcard src/PR/tengine/*.c)
 TSND_C := $(wildcard turoksnd/abi/*.c)
 # gu matrix utils (the 5 the PC build compiles) — port-owned native seam (todo 11).
 GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
-          port/src/gu/lookat.c port/src/gu/lookatref.c
+          port/src/gu/lookat.c
 # Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink, and the network log outside developer builds.
 # input.c is KEPT (it's the platform-agnostic pad seam; input_3ds.c only adds the HID poll). The 3DS
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).

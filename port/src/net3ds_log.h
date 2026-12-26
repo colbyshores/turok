@@ -37,7 +37,6 @@ extern "C" {
  *   cfgPath   — sdmc path holding "<ip>" or "<ip>:<port>"; NULL/absent => broadcast.
  *   label     — free-form arm identity (build flags, pin) echoed in HELLO. May be NULL.
  * MUST be called after libctru init and after the C runtime is up. Returns 1 if the socket armed. */
-int  net3dsNetInit(const char *projectId, const char *cfgPath, const char *label);
 
 /* 1 once armed. Callers should keep their SD path as the fallback when this is 0. */
 int  net3dsNetActive(void);
@@ -47,7 +46,6 @@ void net3dsNetText(const char *buf, int len);
 
 /* Send a named binary payload (framebuffer, state dump). DRAIN THREAD ONLY, and expect it to take
  * a few hundred ms for a 288 KB frame — which is still far better than the SD write it replaces. */
-void net3dsNetBlob(const char *name, const void *data, int len);
 
 /* Periodic housekeeping: re-send HELLO/STAT and pull any pending host commands into the queue.
  * DRAIN THREAD ONLY. Cheap; call it once per drain tick. */
@@ -56,13 +54,10 @@ void net3dsNetTick(void);
 /* Pop one pending host command (NUL-terminated) into `out`. Returns 1 if one was dequeued.
  * ★ Call this at a FRAME BOUNDARY from the game thread — a command applied mid-frame produces an
  * A/B arm that straddles the change, which is unattributable. Returns 0 when the queue is empty. */
-int  net3dsNetPollCommand(char *out, int outSize);
 
 /* Acknowledge a command with the value ACTUALLY in force, so a run's log self-identifies its arm. */
-void net3dsNetAck(const char *text);
 
 /* Final STAT + socExit. Call from the same teardown path that joins the log thread. */
-void net3dsNetShutdown(void);
 
 #ifdef __cplusplus
 }

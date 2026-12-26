@@ -102,19 +102,12 @@ float 			CGameRegion__GetGroundHeight(CGameRegion *pThis, float X, float Z);
 CVector3			CGameRegion__GetCeilingNormal(CGameRegion *pThis);
 CVector3			CGameRegion__GetCeilingUnitNormal(CGameRegion *pThis);
 float				CGameRegion__GetCeilingHeight(CGameRegion *pThis, float X, float Z);
-CVector3			CGameRegion__GetSlideVector(CGameRegion *pThis, float Gravity);
-float 			CGameRegion__GetUphillCosine(CGameRegion *pThis,
-														  float StartX, float StartZ,
-														  float EndX, float EndZ);
 float				CGameRegion__GetHillAngle(CGameRegion *pThis,
 													  float StartX, float StartZ,
 													  float EndX, float EndZ);
 BOOL				CGameRegion__InRegion(CGameRegion *pThis, float X, float Z);
 DWORD				CGameRegion__GetGroundMaterial(CGameRegion *pThis);
 DWORD				CGameRegion__GetWallMaterial(CGameRegion *pThis);
-BOOL				CGameRegion__GetGroundIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
-BOOL				CGameRegion__GetCeilingIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
-BOOL				CGameRegion__CalculateWaterIntersection(CGameRegion *pThis, CVector3 *pvStart, CVector3 *pvEnd, float *Out);
 CQuatern			CGameRegion__GetGroundRotation(CGameRegion *pThis);
 CQuatern			CGameRegion__GetCeilingRotation(CGameRegion *pThis);
 float				CGameRegion__GetEdgeAngle(CGameRegion *pThis, int nEdge);
@@ -126,7 +119,6 @@ void				CGameRegion__ToWater(CGameRegion *pThis) ;
 void				CGameRegion__FromWater(CGameRegion *pThis) ;
 void				CGameRegion__MakeInstantDeath(CGameRegion *pThis);
 void				CGameRegion__UnMakeInstantDeath(CGameRegion *pThis);
-void				CGameRegion__MakeFallDeath(CGameRegion *pThis) ;
 void				CGameRegion__MakeWarp(CGameRegion *pThis) ;
 void				CGameRegion__UnMakeWarp(CGameRegion *pThis) ;
 void				CGameRegion__SetGroundHeight(CGameRegion *pThis, float Height);

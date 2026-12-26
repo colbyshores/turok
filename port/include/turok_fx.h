@@ -161,7 +161,6 @@ void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_
 void turok_fx_game_view(TurokFxFrame *f);
 /* sun.c: the ground under a world point, from the player's region. *ok = 0 when the player has no region.
  * The ground light pools that used this (old fx_glow 2) are gone (owner bug 3, 2026-12-22); the seam stays. */
-float turok_fx_game_ground(float x, float z, int *ok);
 
 /* ---- seam 2: water ---- */
 /* The object->world rows of the water draw being replayed (3 rows of 4, row-major: world_i = dot(row_i,

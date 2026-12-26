@@ -87,7 +87,7 @@ PER_FRAME = {
     "gfx_citro3d_native_scene_copy": 1, "gfx_citro3d_scene_copy_tex": 1, "sunProbeHarvest": 1,
     "gfx_citro3d_native_sun_probe": 1, "gfx_citro3d_sun_probe_take": 1,
     # game side reads (sun.c)
-    "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "turok_fx_game_ground": 1, "fxgame_norm": 1,
+    "turok_fx_game_view": 1, "turok_fx_game_heat_clock": 1, "fxgame_norm": 1,
     # the second screen (turok_gfx.h) and the bottom-screen touch map (map.c, common/10_mapview.inc): staging tag, replay
     # switch, the bottom queue and its replay, the retained picture, the backlight read; the map's driver, its
     # geometry/marker/panel/stage steps and the view, touch and fade arithmetic

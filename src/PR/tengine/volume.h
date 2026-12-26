@@ -43,7 +43,6 @@ void		CViewVolume__BuildFromVectors(CViewVolume *pThis,
 												   CVector3 *pvUpRight,
 												   CVector3 *pvLowLeft,
 												   CVector3 *pvLowRight);
-BOOL		CViewVolume__Inside(CViewVolume *pThis, CVector3 *pvPoint);
 BOOL		CViewVolume__IsOverlapping(CViewVolume *pThis, int nPts, CVector3 V[]);
 BOOL		CViewVolume__IsOverlappingNoFarClip(CViewVolume *pThis, int nPts, CVector3 V[]);
 BOOL		CViewVolume__IsOverlappingBounds(CViewVolume *pThis, CROMBounds *pBounds);

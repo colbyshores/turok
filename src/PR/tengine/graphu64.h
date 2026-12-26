@@ -33,10 +33,8 @@ CVector3 CVector3__RandomizeDirection(CVector3 *pvThis, float uRandom);
 CVector3 CVector3__RandomizeDirectionX(CVector3 *pvThis, float uRandom);
 CVector3 CVector3__RandomizeDirectionY(CVector3 *pvThis, float uRandom);
 CVector3 CVector3__RandomizeDirectionZ(CVector3 *pvThis, float uRandom);
-void		CVector3__YIntersect(CVector3 *pvThis, CVector3 *pvStart, CVector3 *pvEnd, float Y);
 CVector3	CVector3__Reflect(CVector3 *pThis, CVector3 *pvSurfaceUnitNormal, float EnergyFactor);
 CVector3 CVector3__Project(CVector3 *pvThis, CVector3 *pvSurfaceUnitNormal);
-CVector3 CVector3__ProjectCrease(CVector3 *pvThis, CVector3 *pvNormalA, CVector3 *pvNormalB);
 CVector3 CVector3__Redirect(CVector3 *pvThis, CVector3 *pvSurfaceUnitNormal);
 BOOL		CVector3__Clamp(CVector3 *pvThis, float MaxVal);
 #define	CVector3__IsEqual(pvLeft, pvRight) (((pvLeft)->x == (pvRight)->x) && ((pvLeft)->y == (pvRight)->y) && ((pvLeft)->z == (pvRight)->z))
@@ -89,23 +87,18 @@ void CMtxF__RotateX(CMtxF mfThis, float Theta) ;
 void CMtxF__RotateY(CMtxF mfThis, float Theta) ;
 void CMtxF__RotateZ(CMtxF mfThis, float Theta) ;
 
-void CMtxF__PreMultRotateX(CMtxF mfThis, FLOAT RotX) ;
 void CMtxF__PostMultRotateX(CMtxF mfThis, FLOAT RotX) ;
 
 void CMtxF__PreMultRotateY(CMtxF mfThis, FLOAT RotY) ;
 void CMtxF__PostMultRotateY(CMtxF mfThis, FLOAT RotY) ;
 
-void CMtxF__PreMultRotateZ(CMtxF mfThis, FLOAT RotZ) ;
 void CMtxF__PostMultRotateZ(CMtxF mfThis, FLOAT RotZ) ;
 
 void CMtxF__PreMult3DSToU64(CMtxF mfThis) ;
 void CMtxF__CopyPreMult3DSToU64(CMtxF mfThis, CMtxF mfSource) ;
 
-void CMtxF__PostMult3DSToU64(CMtxF mfThis) ;
-void CMtxF__CopyPostMult3DSToU64(CMtxF mfThis, CMtxF mfSource) ;
 
 void CMtxF__ToMtxFast(CMtxF mfThis, Mtx *m) ;
-void CMtxF__ToMtxPostMultTranslate(CMtxF mfThis, Mtx *m, FLOAT Tx, FLOAT Ty, FLOAT Tz) ;
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -160,7 +153,6 @@ void			CQuatern__Normalize(CQuatern *pqThis);
 						(pqThis)->t = -((pqThis)->t);
 void			CQuatern__ToMatrix(CQuatern *pqThis, CMtxF mfRotate);
 void 			CQuatern__BlendLinear(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB);
-void 			CQuatern__BlendSpherical(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB);
 void			CQuatern__BlendThreshold(CQuatern *pqThis, float u, CQuatern *pqA, CQuatern *pqB);
 void			CQuatern__GetCloser(CQuatern *pqThis, CQuatern *pqTarget);
 

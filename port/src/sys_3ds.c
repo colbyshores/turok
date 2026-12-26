@@ -356,17 +356,6 @@ void plat3dsBootLogFrame(void)
 #endif /* TUROK_DEVLOG */
 
 #if TUROK_DEV
-/* Arm the UDP telemetry sink. Call from main() AFTER libctru init and after turokConfigLoad (so the
- * `debug` gate is known). MUST NOT be called earlier: socInit needs the heap and the soc:U service,
- * and on this platform creating anything before the C runtime is up is a documented crash class —
- * PD hit it exactly once, as a prefetch abort with the loader's path string in the program counter.
- * Failure is silent and harmless: net3dsNetActive() stays 0 and the SD path runs as before. */
-void plat3dsNetLogInit(void)
-{
-    extern int g_cfg_debug;
-    if (!g_cfg_debug) return;   /* same gate as plat3dsBootLog — a play build opens no socket */
-    net3dsNetInit("turok", "sdmc:/3ds/turok/netlog.txt", "built=" __DATE__ " " __TIME__);
-}
 #endif /* TUROK_DEV */
 
 #if TUROK_DEVLOG

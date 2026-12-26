@@ -1180,19 +1180,6 @@ void Humvee_Code_WAIT_FOR_START(CGameObjectInstance *pThis, CHumvee *pHumvee)
 /////////////////////////////////////////////////////////////////////////////
 
 
-BOOL BOSS_InfrontOfTurok(CGameObjectInstance *pThis)
-{
-	CGameObjectInstance	*pTurok = CEngineApp__GetPlayer(GetApp()) ;
-	CVector3	vDir ;
-	FLOAT		Angle ;
-
-	CVector3__Subtract(&vDir, &pThis->ah.ih.m_vPos, &pTurok->ah.ih.m_vPos) ;
-	Angle = CVector3__XZAngle(&vDir) ;
-
-	return (AngleDist(Angle, pTurok->m_RotY) < ANGLE_DTOR(90)) ;
-
-}
-
 void Humvee_Setup_JUMP_INTO_ARENA(CGameObjectInstance *pThis, CHumvee *pHumvee)
 {
 	pHumvee->m_Boss.m_Mode = HUMVEE_JUMP_INTO_ARENA_MODE ;

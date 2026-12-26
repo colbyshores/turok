@@ -75,7 +75,6 @@ void		CParticle__InstanceCollision			(CParticle *pThis);
 void		CParticle__EveryFrame					(CParticle *pThis);
 void		CParticle__EndLife						(CParticle *pThis);
 void		CParticle__Done							(CParticle *pThis);
-BOOL		CParticle__IsInAntiGrav					(CParticle *pThis);
 BOOL		CParticle__IsInWater						(CParticle *pThis);
 #define	CParticle__DoSoundEffect(pThis, nSoundType, Looping, pvPos) CScene__DoSoundEffect(&GetApp()->m_Scene, nSoundType, Looping, pThis, pvPos, 0)
 
@@ -116,12 +115,9 @@ void			CParticleSystem__CreateParticle(CParticleSystem *pThis, CInstanceHdr *pSo
 														  CVector3 vBaseVelocity, CQuatern qRotateDirection,
 														  CVector3 vPos, CGameRegion *pRegion, int nEdge /*=PARTICLE_NOEDGE*/, BOOL Blood);
 void			CParticleSystem__DeallocateParticle(CParticleSystem *pThis, CParticle *pParticle);
-void			CParticleSystem__DeallocateAllParticles(CParticleSystem *pThis);
 void			CParticleSystem__Draw(CParticleSystem *pThis, Gfx **ppDLP);
 void			CParticleSystem__FarEmitterConsider(CGameStaticInstance *pStat);
 void			CParticleSystem__DrawFarEmitters(CParticleSystem *pThis, Gfx **ppDLP);
-void			CParticleSystem__DetonateGrenade(CParticleSystem *pThis);
-void			CParticleSystem__DetonateAllGrenades(CParticleSystem *pThis);
 
 /////////////////////////////////////////////////////////////////////////////
 #endif // _INC_PARTICLE

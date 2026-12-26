@@ -3,15 +3,6 @@
 #include "stdafx.h"
 #include "memory.h"
 
-
-///*
-void r_memcpy(void *pDest, void *pSrc, int Count)
-{
-	int i;
-
-	for (i=0; i<Count; i++)
-		((BYTE*)pDest)[i] = ((BYTE*)pSrc)[i];
-}
 //*/
 /* ★★ 3DS BOOT FIX: do NOT override the host libc's `memset` on 3DS. This file defines a custom
  * `memset` (for the N64 bare-metal build) that, when statically linked, SHADOWS newlib's memset —
@@ -80,71 +71,6 @@ void	i3D_initMemoryAllocation (void *pAddress, int Size)
 	_global_pool.free_head->size = Size - sizeof (t_Memory) ;
 
  	_global_pool.used_head = NULL ;
-}
-
-
-/*****************************************************************************
- *
- *		Function Title:	i3D_addPool ()
- *
- *****************************************************************************
- *
- *		Synopsis:		t_MemoryPool *i3D_addPool (int size)
- *
- *		Description:	Allocates new pool for memory allocation.
- *
- *		Inputs:			int size			- Number of bytes to allocate.
- *
- *		Outputs:		Number of bytes available
- *						NULL = Unable to allocate memory.
- *
- ****************************************************************************/
-
-t_MemoryPool *i3D_addPool (int size)
-{
-	t_MemoryPool	*pool ;
-	int				total_size ;
-
-	total_size = size + sizeof (t_MemoryPool) + sizeof (t_Memory) ;
-	pool = (t_MemoryPool*) i3D_malloc(total_size) ;
-
-	if (pool)
-	{
-	 	pool->addr = (void *)pool ;
-	 	pool->size = total_size ;
-	 	pool->free_head = (t_Memory *)((int)pool + sizeof (t_MemoryPool)) ;
-	 	pool->free_tail = pool->free_head ;
-		pool->free_head->prev = NULL ;
-		pool->free_head->next = NULL ;
-		pool->free_head->addr = (void *)((int)pool->free_head + sizeof (t_Memory)) ;
-		pool->free_head->size = size ;
-
-	 	pool->used_head = NULL ;
-	}
-
-	return pool ;
-}
-
-
-/*****************************************************************************
- *
- *		Function Title:	i3D_removePool ()
- *
- *****************************************************************************
- *
- *		Synopsis:		int	i3D_removePool (t_MemoryPool *pool)
- *
- *		Description:	Deallocates pool memory
- *
- *		Inputs:			t_MemoryPool *pool	- Pointer to pool
- *
- *		Outputs:		TRUE / FALSE
- *
- ****************************************************************************/
-
-int	i3D_removePool (t_MemoryPool *pool)
-{
-	return (i3D_free (pool)) ;
 }
 
 
@@ -237,89 +163,6 @@ void	*i3D_mallocPool (t_MemoryPool *pool, int size)
 	}
 
 	return NULL;
-}
-
-
-/*****************************************************************************
- *
- *		Function Title:	i3D_reallocPool ()
- *
- *****************************************************************************
- *
- *		Synopsis:		void	*i3D_reallocPool (t_MemoryPool *pool, void *address, int size)
- *
- *		Description:	ReAllocates memory.
- *
- *		Inputs:			t_MemoryPool *pool	- Memory pool to allocate from.
- *						void *address		- Addres of allocated memory.
- *						int size			- Number of bytes to allocate.
- *
- *		Outputs:		Address of allocated memory.
- *						NULL = Unable to allocate memory.
- *
- ****************************************************************************/
-
-void	*i3D_reallocPool (t_MemoryPool *pool, void *address, int size)
-{
-	void		*newaddr ;
-	UINT32		*source ;
-	UINT32		*dest ;
-	int			i ;
-	int			oldsize ;
-	int			count ;
-
-	//---	Illegal allocation size ?
-	if (size < 0)
-		return	NULL ;
-
-	oldsize = i3D_freePool (pool, address) ;
-
-	if (oldsize)
-	{
-		newaddr = i3D_mallocPool (pool, size) ;
-
-		if (newaddr != address)
-		{
-			source = (UINT32*) address ;
-			dest = (UINT32*) newaddr ;
-
-			if (size < oldsize)
-				count = size ;
-			else
-				count = oldsize ;
-
-			for (i = 0 ; i < count ; i += 4)
-				*dest++ = *source++ ;
-		}
-
-		return	newaddr ;
-	}
-	else
-		return	NULL ;
-}
-
-
-/*****************************************************************************
- *
- *		Function Title:	i3D_realloc ()
- *
- *****************************************************************************
- *
- *		Synopsis:		void	*i3D_realloc (void *address, int size)
- *
- *		Description:	ReAllocates memory.
- *
- *		Inputs:			void *address		- Addres of allocated memory.
- *						int size			- Number of bytes to allocate.
- *
- *		Outputs:		Address of allocated memory.
- *						NULL = Unable to allocate memory.
- *
- ****************************************************************************/
-
-void	*i3D_realloc (void *address, int size)
-{
-	return (i3D_reallocPool (&_global_pool, address, size)) ;
 }
 
 
@@ -534,40 +377,6 @@ int		i3D_freePool (t_MemoryPool *pool, void *address)
 
 /*****************************************************************************
  *
- *		Function Title:	i3D_freeAllPool ()
- *
- *****************************************************************************
- *
- *		Synopsis:		int		*i3D_freeAllPool (t_MemoryPool *pool)
- *
- *		Description:	Free all allocated in memory pool.
- *
- *		Inputs:			t_MemoryPool *pool	- Pool to deallocate memory from.
- *
- *		Outputs:		True / False
- *
- ****************************************************************************/
-
-int		i3D_freeAllPool (t_MemoryPool *pool)
-{
-	t_Memory	*pointer ;
-
-	//---	Find free allocation slot
-	pointer = pool->used_head ;
-
-	while (pointer)
-	{
-		i3D_freePool(pool, pointer->addr) ;
-
-		pointer = pool->used_head ;
-	}
-
-	return	TRUE ;
-}
-
-
-/*****************************************************************************
- *
  *		Function Title:	i3D_malloc ()
  *
  *****************************************************************************
@@ -639,28 +448,6 @@ int		i3D_free (void *address)
 
 /*****************************************************************************
  *
- *		Function Title:	i3D_freeAll ()
- *
- *****************************************************************************
- *
- *		Synopsis:		int		*i3D_freeAll (void)
- *
- *		Description:	Free all allocated memory.
- *
- *		Inputs:			None.
- *
- *		Outputs:		True / False
- *
- ****************************************************************************/
-
-int		i3D_freeAll (void)
-{
-	return (i3D_freeAllPool (&_global_pool)) ;
-}
-
-
-/*****************************************************************************
- *
  *		Function Title:	i3D_memoryCheck ()
  *
  *****************************************************************************
@@ -712,20 +499,4 @@ void FreeMem(int *pTotal, int *pLargest)
 	*pLargest = _memory_largest;
 }
 
-BOOL BlockBelowFreeChunk(void *pAddress)
-{
-	BOOL below;
-
-
-	if (_global_pool.free_head)
-	{
-		below = (((DWORD)pAddress) < ((DWORD)_global_pool.free_head));
-
-		return below;
-	}
-	else
-	{
-		return TRUE;
-	}
-}
 

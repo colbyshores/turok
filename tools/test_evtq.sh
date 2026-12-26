@@ -24,7 +24,7 @@ ${CC:-gcc -m32} $CFLAGS \
 	tools/test_evtq.c "$T/stubs.c" $A/event.c $A/sl.c $A/copy.c $A/heapinit.c $A/heapalloc.c $A/cents2ratio.c \
 	$A/sndplayer.c $A/sndpallocate.c $A/sndpsetsound.c $A/sndpsetvol.c \
 	$A/sndpsetpan.c $A/sndpsetpitch.c $A/sndpsetfxmix.c $A/sndpstop.c $A/sndpplay.c $A/sndpdeallocate.c \
-	$A/csplayer.c $A/cspsetvol.c $A/cseq.c $A/seqplayer.c $A/seqpsetvol.c $A/seq.c \
+	$A/csplayer.c $A/cspsetvol.c $A/cseq.c $A/seqplayer.c \
 	-lm -o "$T/test_evtq"
 "$T/test_evtq"
 # The differential test records the synthesizer calls itself (no stubs file).

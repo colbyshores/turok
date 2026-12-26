@@ -219,11 +219,6 @@ void CScene__Construct(CScene *pThis, int nWarpID)
 	TUROK_TRACE("A: CScene__Construct done (cartridge-index requested, load chain running)");
 }
 
-void CScene__Destruct(CScene *pThis)
-{
-	CCartCache__Destruct(&pThis->m_Cache);
-}
-
 
 #define CScene__AddCollisionInstance(pThis, pInst) do { LCS_ADD(g_lcsColl, pThis->m_nInstances, COLLISION_MAX_INSTANCES); if (pThis->m_nInstances != COLLISION_MAX_INSTANCES) pThis->m_pInstances[pThis->m_nInstances++] = pInst; } while (0)
 
@@ -704,16 +699,6 @@ void CScene__SetInstanceFlag(CScene *pThis, CGameObjectInstance *pAnim, BOOL Set
 
 	pBitStream = CScene__GetPersistantBitstream(pThis, pThis->m_nLevel, PERSIST_LEVEL_animStream);
 	SetBitStreamFlag(pBitStream, index, Set);
-}
-BOOL CScene__GetInstanceFlag(CScene *pThis, CGameObjectInstance *pAnim)
-{
-	int	index;
-	BYTE	*pBitStream;
-
-	index = CScene__GetAnimInstanceIndex(pThis, pAnim);
-
-	pBitStream = CScene__GetPersistantBitstream(pThis, pThis->m_nLevel, PERSIST_LEVEL_animStream);
-	return GetBitStreamFlag(pBitStream, index);
 }
 BOOL CScene__GetInstanceFlagByIndex(CScene *pThis, int nInstance)
 {
@@ -3093,10 +3078,6 @@ int CScene__DoSoundEffect(CScene *pThis,
 	return AW.cfx_counter;
 }
 
-BOOL CScene__Idle(CScene *pThis)
-{
-	return FALSE;
-}
 
 void CScene__DrawParticles(CScene *pThis, Gfx **ppDLP)
 {

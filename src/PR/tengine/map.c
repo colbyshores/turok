@@ -930,12 +930,6 @@ map_finished_adding_vertices:
 }
 
 
-BOOL CEngineApp__DrawingMap(CEngineApp *pThis)
-{
-	return (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
-}
-
-
 // non drawing version, for walking through map and having it reveal iteslf
 void CEngineApp__RevealMap(CEngineApp *pThis)
 {

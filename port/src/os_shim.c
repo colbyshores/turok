@@ -44,10 +44,6 @@ void osCreateThread(OSThread *t, OSId id, void (*entry)(void *), void *arg,
     t->state = OS_STATE_STOPPED;
 }
 void  osStartThread(OSThread *t)              { if (t) t->state = OS_STATE_RUNNABLE; }
-void  osStopThread(OSThread *t)               { if (t) t->state = OS_STATE_STOPPED; }
-void  osDestroyThread(OSThread *t)            { (void)t; }
-void  osYieldThread(void)                     { }
-OSId  osGetThreadId(OSThread *t)              { return t ? t->id : 0; }
 OSPri osGetThreadPri(OSThread *t)             { return t ? t->priority : 0; }
 void  osSetThreadPri(OSThread *t, OSPri p)    { if (t) t->priority = p; }
 
@@ -653,7 +649,6 @@ static int vpak_match(const VPakEnt *en, u16 c, u32 g, const u8 *n, const u8 *e)
 { return en->inuse && en->company == c && en->game == g &&
          memcmp(en->name, n, 16) == 0 && memcmp(en->ext, e, 4) == 0; }
 
-s32 osPfsInitPak(OSMesgQueue *mq, OSPfs *pfs, int ch){ (void)mq;(void)ch; vpak_ensure(); if(pfs) pfs->status = PFS_INITIALIZED; return s_vpak ? 0 : 1; }
 s32 osPfsInit(OSMesgQueue *mq, OSPfs *pfs, int ch)   { (void)mq;(void)ch; vpak_ensure(); if(pfs) pfs->status = PFS_INITIALIZED; return s_vpak ? 0 : 1; }
 s32 osPfsIsPlug(OSMesgQueue *mq, u8 *p)              { (void)mq; if(p)*p=1; return 0; }   /* controller 0 'has' a pak */
 s32 osPfsNumFiles(OSPfs *pfs, s32 *mx, s32 *used)
@@ -671,10 +666,7 @@ s32 osPfsAllocateFile(OSPfs *pfs, u16 c, u32 g, u8 *n, u8 *e, int sz, s32 *fn)
     memcpy(en->name,n,16); memcpy(en->ext,e,4); memset(s_vpak->data[i],0,VPAK_SLOTSZ);
     if(fn)*fn=i; vpak_flush(); return 0; }
   return 8; }                                                          /* PFS_DIR_FULL */
-s32 osPfsFindFile(OSPfs *pfs, u16 c, u32 g, u8 *n, u8 *e, s32 *fn)
-{ (void)pfs; vpak_ensure();
-  for(int i=0;i<VPAK_FILES;i++) if(vpak_match(&s_vpak->ent[i],c,g,n,e)){ if(fn)*fn=i; return 0; }
-  return 5; }                                                          /* PFS_ERR_INVALID (not found) */
+                                                          /* PFS_ERR_INVALID (not found) */
 s32 osPfsDeleteFile(OSPfs *pfs, u16 c, u32 g, u8 *n, u8 *e)
 { (void)pfs; vpak_ensure();
   for(int i=0;i<VPAK_FILES;i++) if(vpak_match(&s_vpak->ent[i],c,g,n,e)){ s_vpak->ent[i].inuse=0; vpak_flush(); return 0; }
@@ -714,6 +706,5 @@ void osCreateViManager(OSPri p) { (void)p; }
 
 /* cache ops are no-ops on a coherent host */
 void osInvalDCache(void *p, s32 n)      { (void)p;(void)n; }
-void osInvalICache(void *p, s32 n)      { (void)p;(void)n; }
 void osWritebackDCache(void *p, s32 n)  { (void)p;(void)n; }
 void osWritebackDCacheAll(void)         { }

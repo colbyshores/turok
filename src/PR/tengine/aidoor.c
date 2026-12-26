@@ -1210,16 +1210,6 @@ void PressureActionAI_MEvent_Go(CGameObjectInstance *pThis)
 
 
 //----------------------------------------------------------------------------
-// CONSTANTACTION
-// always running, used by thomas for some enviroment particle stuff
-void ConstantActionAI_MEvent_Go(CGameObjectInstance *pThis)
-{
-}
-
-
-
-
-//----------------------------------------------------------------------------
 // STATUE
 // used for MANTIS cacoon
 void StatueAI_MEvent_Go(CGameObjectInstance *pThis)

@@ -201,8 +201,6 @@ void turok_native_walk_pop(void)
      * the group that follows a pop.) */
 }
 
-/* The native modelview stack's current depth (the RSP's level index). */
-int turok_native_mtx_depth(void) { return s_nmtx_depth; }
 
 /* The MP that applies to the draw being staged: modelview * projection, in the interpreter's flat
  * layout (so the bytes are identical to the interpreter's `rsp.MP_matrix`). */
