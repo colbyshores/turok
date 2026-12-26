@@ -904,10 +904,7 @@ static void options_controls_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			strcpy(line, "back") ;
 
-		if (i == s_ControlsSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_ControlsSel) ;
 
 		COnScreen__DrawText(ppDLP, line, CONTROLS_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += CONTROLS_ROW_SP ;
@@ -1034,10 +1031,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			default:                   line = text_back_row ; break ;
 		}
 
-		if (i == s_DisplaySel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_DisplaySel) ;
 
 		COnScreen__DrawText(ppDLP, line, DISPLAY_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += DISPLAY_ROW_SP ;
@@ -1161,10 +1155,7 @@ static void options_updates_draw(COptions *pThis, Gfx **ppDLP)
 				break ;
 		}
 
-		if (i == s_UpdSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_UpdSel) ;
 		COnScreen__DrawText(ppDLP, line, UPD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += UPD_ROW_SP ;
 	}
@@ -1336,10 +1327,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 			case FX_ROW_GRASS:   line = g_cfg_fx_grass ? text_fx_grass_on : text_fx_grass_off ; cost = text_fx_cost_cpu ; break ;
 			default:             line = text_fx_back ; break ;
 		}
-		if (i == s_FxSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_FxSel) ;
 		COnScreen__DrawText(ppDLP, line, FX_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		if (cost && i == FX_ROW_GRASS)
 		{	/* "cpu+gpu": cpu, the small font's plus, gpu, ending where the other rows' hint ends */
@@ -1489,10 +1477,7 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 		else
 			strcpy(line, "back") ;
 
-		if (i == s_PadSel)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i == s_PadSel) ;
 
 		COnScreen__DrawText(ppDLP, line, PAD_X+12, y, (int)(255 * pThis->m_Alpha), FALSE, TRUE) ;
 		y += PAD_ROW_SP ;
@@ -1659,10 +1644,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 				}
 				else
 				{
-					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-					else
-						COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+					COnScreen__SetRowColor(ppDLP, i == pThis->m_Selection) ;
 				}
 
 				COnScreen__DrawText(ppDLP,
@@ -2019,7 +2001,7 @@ void CKeys__Draw(CKeys *pThis, Gfx **ppDLP)
 
 
 		// draw each option
-		COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
+		COnScreen__SetRowColor(ppDLP, TRUE) ;
 		y = KEYSMENU_Y ;
 		for (i=0; i<KEYS_END_SELECTION; i++)
 		{

@@ -1197,7 +1197,7 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 			// draw each option
 			COnScreen__InitFontDraw(ppDLP) ;
 			COnScreen__SetFontScale(1.0, 0.8) ;
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+			COnScreen__SetRowColor(ppDLP, FALSE) ;
 
 			// display version number
 
@@ -1209,14 +1209,14 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 				{
 					// set selected item brighter
 					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25,47*1.25) ;
+						COnScreen__SetRowColor(ppDLP, TRUE) ;
 
 					COnScreen__DrawText(ppDLP, title_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 					yStart += TITLEMENU_SPACING;
 
 					// set back to normal color
 					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+						COnScreen__SetRowColor(ppDLP, FALSE) ;
 				}
 			}
 		}
@@ -1255,7 +1255,7 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 			// draw each option
 			COnScreen__InitFontDraw(ppDLP) ;
 			COnScreen__SetFontScale(1.0, 1.0) ;
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+			COnScreen__SetRowColor(ppDLP, FALSE) ;
 			yStart = PAUSE_Y + PAUSEMENU_Y;
 
 			for (i=0; i<PAUSE_END_SELECTION; i++)
@@ -1264,14 +1264,14 @@ void CPause__Draw(CPause *pThis, Gfx **ppDLP)
 				{
 					// set selected item brighter
 					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25,47*1.25) ; // default colors (from onscrn.cpp)
+						COnScreen__SetRowColor(ppDLP, TRUE) ; // default colors (from onscrn.cpp)
 
 					COnScreen__DrawText(ppDLP, pause_text[i], 320/2, yStart, (int)(255 * pThis->m_Alpha), TRUE, TRUE);
 					yStart += PAUSEMENU_SPACING;
 
 					// set back to normal color
 					if (i == pThis->m_Selection)
-						COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+						COnScreen__SetRowColor(ppDLP, FALSE) ;
 				}
 			}
 		}

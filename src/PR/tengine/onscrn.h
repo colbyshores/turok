@@ -316,6 +316,7 @@ void COnScreen__DrawText(Gfx **ppDLP,
 								 char *String,
 								 int nX, int nY,
 								 int Opacity, BOOL centre, BOOL shadow) ;
+void COnScreen__SetRowColor(Gfx **ppDLP, BOOL selected) ;		/* the row of a menu */
 void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg, int bb) ;
 void COnScreen__SetFontScale(float XScale, float YScale) ;
 void COnScreen__PrepareLargeFont(Gfx **ppDLP) ;

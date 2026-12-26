@@ -1846,6 +1846,14 @@ void COnScreen__SetFontColor(Gfx **ppDLP, int tr, int tg, int tb, int br, int bg
 	GetApp()->m_OnScreen.m_BottomB = bb ;
 }
 
+void COnScreen__SetRowColor(Gfx **ppDLP, BOOL selected)
+{
+	if (selected)
+		COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
+	else
+		COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+}
+
 void COnScreen__SetFontScale(float XScale, float YScale)
 {
 	GetApp()->m_OnScreen.m_FontXScale = XScale ;

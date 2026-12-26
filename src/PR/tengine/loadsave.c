@@ -671,10 +671,7 @@ void CLoad__DrawMemory(CLoad *pThis, Gfx **ppDLP)
 	COnScreen__InitFontDraw(ppDLP) ;
 	for (i=0; i<LOADMEMORY_END_SELECTION; i++)
 	{
-		if (i==pThis->m_BSelection)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i==pThis->m_BSelection) ;
 
 		COnScreen__DrawText(ppDLP,
 								  loadmemory_text[i],
@@ -1201,10 +1198,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 		COnScreen__SetFontScale(0.7f, 1.0f) ;
 	for (i=0; i<SAVEMEMORY_END_SELECTION; i++)
 	{
-		if (i==pThis->m_BSelection)
-			COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25, 47*1.25) ;
-		else
-			COnScreen__SetFontColor(ppDLP, 200*.9, 200*.9, 138*.9, 86*.9, 71*.9, 47*.9) ;
+		COnScreen__SetRowColor(ppDLP, i==pThis->m_BSelection) ;
 
 		COnScreen__DrawText(ppDLP,
 								  savememory_text[i],
