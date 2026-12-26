@@ -3,7 +3,7 @@
  *
  * Pipeline summary:
  *   - tgfx_c3d.c (the native renderer's 3DS HAL) queues each draw here (gfx_citro3d_native_queue*): the
- *     vertices go into a linearAlloc streaming buffer in the draw's own format (VF_MESH or VF_DYN; a
+ *     vertices go into a linearAlloc streaming buffer in the draw's own format (TGFX3DS_VF_MESH or TGFX3DS_VF_DYN; a
  *     static mesh's span is resident in the linear heap instead) and a DrawCmd records the vertex range,
  *     its format, the viewport and the retained native material. Nothing is drawn while the frame is
  *     recorded.
@@ -27,19 +27,6 @@
 
 #include <3ds.h>
 #include <citro3d.h>
-
-// NOTE: we deliberately do NOT include <PR/gbi.h> / gfx_pc.h here. Those pull in
-// libultra's PR/ultratypes.h, whose `u32`/`s32` typedefs (unsigned int) conflict
-// with libctru's (uint32_t) and break compilation. We only need a handful of GBI
-// constants, defined locally below.
-#define G_TX_NOMIRROR 0
-#define G_TX_WRAP     0
-#define G_TX_MIRROR   1
-#define G_TX_CLAMP    2
-#define ZMODE_OPA     0x000
-#define ZMODE_INTER   0x400
-#define ZMODE_XLU     0x800
-#define ZMODE_DEC     0xc00
 
 #include "gfx_rendering_api.h"
 #include "gfx_citro3d.h"
@@ -92,12 +79,12 @@ extern "C" int turok_framecap30(void);              // os_shim.c — 1 while the
 // Vertex formats. Every draw reads three attributes (v0 position, v1 texcoord, v2 colour) from one
 // buffer registered at the linear heap base, so a vertex at pointer p is index (p - base) / stride in
 // its format. The formats differ in two registers only: the attribute types and buffer 0's stride.
-//   VF_COMPAT  10 floats, 40 bytes: the compatibility program's clip-space vertices.
-//   VF_MESH    TGfxVtxN64, 16 bytes: s16 x,y,z,1  s16 s,t  u8 cn[4]     (TGFX3DS_VF_MESH)
-//   VF_DYN     TGfxVtxDyn, 24 bytes: float x,y,z  float u,v  u8 rgba[4] (TGFX3DS_VF_DYN)
+//   VF_COMPAT        10 floats, 40 bytes: the compatibility program's clip-space vertices.
+//   TGFX3DS_VF_MESH  TGfxVtxN64, 16 bytes: s16 x,y,z,1  s16 s,t  u8 cn[4]
+//   TGFX3DS_VF_DYN   TGfxVtxDyn, 24 bytes: float x,y,z  float u,v  u8 rgba[4]
 // The native program receives the same float values from MESH and DYN as it would from floats: the
 // PICA converts s16 and u8 components exactly and fills a missing w with 1.
-enum { VF_COMPAT = 0, VF_MESH = 1, VF_DYN = 2, VF_COUNT = 3, VF_NONE = 0xFF };   // keep in sync with turok_gfx.h
+enum { VF_COMPAT = 0, VF_COUNT = 3, VF_NONE = 0xFF };   // 1 and 2 are the native ones
 #define VF_STRIDE_COMPAT   (VBO_FLOATS_PER_VTX * sizeof(float))
 #define VF_STRIDE_MESH     16u
 #define VF_STRIDE_DYN      24u
@@ -230,10 +217,7 @@ static int sCmdCount = 0;
 // One entry per queued native draw. `mp` is the interpreter's MP_matrix (column-major, the SAME matrix
 // tgfx_gl.c hands its GL program); the object->PICA-clip compose (panel rotation + depth remap) happens
 // at REPLAY time in tgfx_c3d.c c3d_native_mvp, so the transform contract has exactly one definition.
-// `flags` = TGFX3DS_NATF_* (port/include/turok_gfx.h); `color` is the view depth of a NATF_SHOT draw (1/16 units), else unused.
-enum { NATF_WORLD         = 0x4,    // TGFX3DS_NATF_WORLD: a real draw — its material is `matIdx` (3DS-3c)
-       NATF_2D            = 0x40,   // TGFX3DS_NATF_2D: screen-space 2-D draw — replay under the MONO transform (3DS-7c)
-       NATF_SHOT          = 0x80 }; // TGFX3DS_NATF_SHOT: it left the weapon in hand (shotSqueeze)
+// `flags` = TGFX3DS_NATF_* (port/include/turok_gfx.h); `color` is the view depth of a TGFX3DS_NATF_SHOT draw (1/16 units), else unused.
 // `matIdx` is opaque here: 1+index into tgfx_c3d.c's per-frame retained-material array, 0 = a
 // probe. The backend never interprets it — it hands it straight back at replay time — so the plan type
 // (C3dMatPlan) stays private to the file that owns it, and the queued cmd stays a POD a memset describes.
@@ -264,7 +248,7 @@ static int natdraw_reserve(int need) {
 static float *sVbo = NULL;     // linearAlloc streaming buffer; starts VF_STRIDE_LCM-aligned from the linear heap base
 static void  *sVboRaw = NULL;  // pointer to hand back to linearFree
 static uint32_t sVboFirst = 0; // sVbo as a VF_COMPAT vertex index from the linear heap base (set once at init)
-static uint32_t sVboFirstMesh = 0, sVboFirstDyn = 0;   // the same position as a VF_MESH / VF_DYN index
+static uint32_t sVboFirstMesh = 0, sVboFirstDyn = 0;   // the same position as a TGFX3DS_VF_MESH / TGFX3DS_VF_DYN index
 extern "C" u32 __ctru_linear_heap;
 extern "C" void tgfx_c3d_retire_drain(void);
 extern "C" uint32_t gfx_citro3d_lin_first(const void *p);   // libctru: virtual base of the linear heap
@@ -382,7 +366,7 @@ static void squeezeTransform(C3D_Mtx *g, const C3D_Mtx *tf, float a, float b) {
     for (int i = 0; i < 4; i++) { g->r[i].z = tf->r[i].z * a; g->r[i].w = tf->r[i].w + tf->r[i].z * b; }
 }
 
-// What leaves the weapon in hand (NATF_SHOT): up to the end of the barrel it stands where the barrel ends, so it comes out
+// What leaves the weapon in hand (TGFX3DS_NATF_SHOT): up to the end of the barrel it stands where the barrel ends, so it comes out
 // of it in both eyes; from there it takes on the world's depth (A 1, B 0), all of it by the screen's distance. `d` is its
 // view depth.
 static void shotSqueeze(float d, float *a, float *b) {
@@ -465,7 +449,7 @@ static C3D_Mtx sMonoTf;
 // Record a native draw into the command stream.
 // ---------------------------------------------------------------------------
 // Called from tgfx_c3d.c during the record phase. It copies `nverts` vertices into the streaming buffer
-// in their own format (VF_MESH or VF_DYN) and records a DrawCmd that replayRange executes in stream
+// in their own format (TGFX3DS_VF_MESH or TGFX3DS_VF_DYN) and records a DrawCmd that replayRange executes in stream
 // order.
 //
 // One buffer record serves every draw: all spans are addressed from the single buffer at the linear
@@ -479,7 +463,7 @@ static C3D_Mtx sMonoTf;
 // No index buffer: a DrawElements index list would have to be rebased onto the frame's buffer offset
 // (u16 indices, and the heap holds far more than 64K vertices), so the queued path is DrawArrays and
 // the caller de-indexes.
-/* A resident VF_MESH span is addressed from the one buffer at the linear heap base: the vertex at pointer
+/* A resident TGFX3DS_VF_MESH span is addressed from the one buffer at the linear heap base: the vertex at pointer
  * p is index (p - base) / 16. Runs at allocation time only; draw time never divides. linearAlloc aligns
  * to 128 bytes from a page-aligned base, so its pointers are always representable. */
 extern "C" uint32_t gfx_citro3d_lin_first(const void *p) {   // 0xFFFFFFFF if not representable
@@ -489,8 +473,8 @@ extern "C" uint32_t gfx_citro3d_lin_first(const void *p) {   // 0xFFFFFFFF if no
     return (o % VF_STRIDE_MESH) ? 0xFFFFFFFFu : (uint32_t)(o / VF_STRIDE_MESH);
 }
 
-// v != NULL: copy `nverts` vertices of format `vf` (VF_MESH or VF_DYN) into the streaming buffer.
-// v == NULL: the VF_MESH span is already resident in the linear heap at vertex index `retFirst`
+// v != NULL: copy `nverts` vertices of format `vf` (TGFX3DS_VF_MESH or TGFX3DS_VF_DYN) into the streaming buffer.
+// v == NULL: the TGFX3DS_VF_MESH span is already resident in the linear heap at vertex index `retFirst`
 // (see gfx_citro3d_lin_first); nothing is copied.
 static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int nverts, const float *mp,
                              uint32_t color, uint32_t flags,
@@ -502,7 +486,7 @@ static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int 
     HWI_ZONE_BEGIN(vbo);                    // VBO copy + cmd record
     if (v) {
         void *dst;
-        if (vf == VF_MESH) {
+        if (vf == TGFX3DS_VF_MESH) {
             dst = vboReserve(VF_STRIDE_MESH, sVboFirstMesh, (uint32_t)nverts, &retFirst);
             if (dst) memcpy(dst, v, (size_t)nverts * VF_STRIDE_MESH);
         } else {
@@ -542,13 +526,13 @@ static int native_queue_impl(const void *v, unsigned vf, uint32_t retFirst, int 
 extern "C" int gfx_citro3d_native_queue(const void *v, int vf, int nverts, const float *mp,
                                       uint32_t color, uint32_t flags,
                                       int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx) {
-    if (!v || (vf != VF_MESH && vf != VF_DYN)) return 0;
+    if (!v || (vf != TGFX3DS_VF_MESH && vf != TGFX3DS_VF_DYN)) return 0;
     return native_queue_impl(v, (unsigned)vf, 0, nverts, mp, color, flags, vpX, vpY, vpW, vpH, sc, matIdx);
 }
 extern "C" int gfx_citro3d_native_queue_retained(uint32_t first, int nverts, const float *mp,
                                       uint32_t color, uint32_t flags,
                                       int vpX, int vpY, int vpW, int vpH, const int *sc, int matIdx) {
-    return native_queue_impl(NULL, VF_MESH, first, nverts, mp, color, flags, vpX, vpY, vpW, vpH, sc, matIdx);
+    return native_queue_impl(NULL, TGFX3DS_VF_MESH, first, nverts, mp, color, flags, vpX, vpY, vpW, vpH, sc, matIdx);
 }
 
 extern "C" uint32_t gfx_citro3d_native_last_first(void) { return sCmdCount ? sCmds[sCmdCount - 1].vboOffset : 0; }
@@ -693,7 +677,7 @@ extern "C" const void *gfx_citro3d_mirror_tex(void) { return sMirFrameOk ? (cons
 // One native draw with a target, a viewport and a scissor the caller has set.
 static void replayNative(const DrawCmd *cmd, const C3D_Mtx *tf) {
     const NatDraw *nd = &sNatDraws[cmd->natIdx - 1];
-    if (nd->flags & NATF_2D) tgfx_c3d_native_draw_2d(1);
+    if (nd->flags & TGFX3DS_NATF_2D) tgfx_c3d_native_draw_2d(1);
     if (!tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, tf)) return;
     vtxFormat(cmd->vf);
     tgfx_c3d_native_draw_arrays(cmd->vboOffset, cmd->vertCount);
@@ -1126,14 +1110,14 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * transform: a 2-D draw has no parallax, so shearing it by the eye separation pulls HUD
          * elements apart in stereo. The flag also
          * tells the material apply to drop the half-texel centre bias (tgfx_c3d_native_draw_2d). */
-        if (nd->flags & NATF_2D) {
+        if (nd->flags & TGFX3DS_NATF_2D) {
             tgfx_c3d_native_draw_2d(1);
             HWI_ZONE_BEGIN(apply);
             nativeApplied = tgfx_c3d_apply_native_draw(nd->matIdx, nd->mp, &sMonoTf) != 0;
             HWI_ZONE_END(apply);
         } else {
             HWI_ZONE_BEGIN(apply);
-            if (squeeze && (afterClear || (nd->flags & NATF_SHOT))) {
+            if (squeeze && (afterClear || (nd->flags & TGFX3DS_NATF_SHOT))) {
                 C3D_Mtx sq;
                 float a = sGunA, b = sGunB;
                 if (!afterClear) shotSqueeze((float)nd->color * (1.0f / 16.0f), &a, &b);
@@ -1163,7 +1147,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
          * after each such draw so the next draw re-emits its own depth state. This
          * is a workaround for the clear quad's depth not being far on this backend;
          * the proper fix is making the clear write true far depth. */
-        if (afterClear && !(nd->flags & NATF_2D)) {
+        if (afterClear && !(nd->flags & TGFX3DS_NATF_2D)) {
             C3D_DepthMap(true, TGFX3DS_DEPTH_VIEWMODEL_SCALE, TGFX3DS_DEPTH_VIEWMODEL_OFFSET);
             C3D_DepthTest(true, TGFX3DS_DEPTH_TEST_NEARER, GPU_WRITE_ALL);
         }
