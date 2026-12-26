@@ -74,7 +74,7 @@ PORT_DEFINES += -DTUROK_N64PACK_SYNC=1
 endif
 
 # Mirror tools/build_port.sh GAME_D exactly (minus host-only bits).
-GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG -DTUROK_GBI_DL=0
+GAME_DEFINES := -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -D_FINALROM -DNDEBUG
 DEFINES      := $(PORT_DEFINES) $(GAME_DEFINES)
 
 # --- 3ds-updater (the in-game self-updater) ------------------------------------
@@ -545,8 +545,7 @@ release-titleid-check:
 	@python3 tools/cia_title_version.py --expect-tid $(CIA_TITLE_ID) --expect-version $(CIA_TITLE_RAW) $(OUTPUT).cia
 
 # ── native-only 3DS build (the only build; the Fast3D interpreter is deleted) ─────────
-# `make -f Makefile.3ds native-only` force-cleans and rebuilds `all` (TUROK_GBI_DL is
-# pinned 0 tree-wide), then runs the link gate below.
+# `make -f Makefile.3ds native-only` force-cleans and rebuilds `all`, then runs the link gate below.
 # ★ The force-clean is REQUIRED, not hygiene: objects are keyed by source path only — see
 # CLAUDE.md "After any -D flag change, clean-build (objects are keyed by defines)".
 native-only:

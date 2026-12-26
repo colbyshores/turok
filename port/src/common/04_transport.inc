@@ -28,15 +28,11 @@ typedef struct {
      * CACHE, keyed to the modelview at the last invalidation, so a per-draw recomputation at replay
      * would NOT agree with it). */
     float    mp[16];
-    /* Todo 8/9: fog/combiner/depth/aspect CAPTURED AT STAGE TIME from the native copies.
-     * Used only in TUROK_GBI_DL=0 builds, where game sites feed the native copies directly
-     * at build time (in stream order, immediately before staging) — there is no walk left
-     * to publish at marker time. In DL=1 builds the marker publishes walk-fed state and
-     * these fields are unused. */
+    /* Fog, combiner cycle, depth and aspect, captured when the draw is staged. */
     uint8_t  st_fog[4]; int16_t st_fmul, st_foff;
     uint8_t  st_gf, st_df, st_cy2, st_dt, st_du, st_dc, st_dsp, st_zm;
     float    st_ao, st_asc, st_arat; int st_afb;
-    /* Lights published at STAGE time (DL=0): the coefficient cache applied to the
+    /* Lights published when the draw is staged: the coefficient cache applied to the
      * build-time modelview stack, snapshotted. Replay must not recompute from the
      * final stack — per-object (glare) lights would shade with the wrong matrix.
      * The block itself lives in the side pool below; this names it. */

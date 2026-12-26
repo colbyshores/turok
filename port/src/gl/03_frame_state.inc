@@ -23,7 +23,6 @@ void tgfx_clear_depth_apply(void) {
     GLboolean sc_on, depth_mask_on;
     GLint sc_box[4];
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;      /* the fill rect is the clear */
     sc_on = glIsEnabled(GL_SCISSOR_TEST);
     glGetIntegerv(GL_SCISSOR_BOX, sc_box);
     glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask_on);
@@ -107,8 +106,7 @@ void tgfx_set_viewport(int x, int y, int w, int h) {
     s_vp[0] = x; s_vp[1] = y; s_vp[2] = w; s_vp[3] = h;
 }
 
-/* The frame's clear, as a real clear op over the stored intent's bands. Inert unless
- * tgfx_frame_owned() is nonzero.
+/* The frame's clear, as a real clear op over the stored intent's bands.
  * A clear must not be a full-screen quad: the quad rasterises through whatever alpha test, TEV
  * and cull the previous draw left bound; glClear ignores all of it
  * (vault: 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline).
@@ -126,7 +124,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     float sx, sy;
 
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;              /* the fill rects are the clear */
     if (!tgfx_frame_clear_read(&c)) return;
     if (target_w <= 0 || target_h <= 0) return;
     sx = (float)target_w / (float)TGFX_SCREEN_WD;

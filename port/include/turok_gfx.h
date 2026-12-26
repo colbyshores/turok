@@ -308,7 +308,7 @@ void tgfx_set_scissor(int x, int y, int w, int h);
  *   tgfx_clear_depth_apply  — executor: a REAL depth clear to far (glClear / the C3D depth-far
  *                              quad), never a full-screen quad on GL (vault
  *                              30-architecture/patterns/quad-emulated-clear-inherits-the-raster-
- *                              pipeline.md). Inert unless tgfx_frame_owned().
+ *                              pipeline.md).
  * Faithfulness note: the interpreter's own handling of this fill is `clear_framebuffer(false,true)`
  * (gfx_pc.cpp gfx_dp_fill_rectangle), i.e. a FULL-target depth clear, not the rect — so the
  * executor does the same and the two arms agree by construction. */
@@ -348,30 +348,11 @@ int      tgfx_sun_probe_result(uint32_t *mask);
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1);
 void     tgfx_scene_copy_apply(float x0, float x1);
 
-/* ---------- S4 frame clear intent (see findings/s4-frame-clear-intent.md) ----------
- * `CEngineApp__ClearBuffers` does not call a clear API: it emits RDP fill-rect opcodes into the
- * display list (`gDPSetColorImage` -> z-buffer, fill to max, then a fog-colour fill of the
- * visible band, black outside it when letterboxed). Fast3D executes them, so on the GBI path
- * the clear is just more display list work.
- *
- * ★ The ORDERING fact that makes a naive clear at frame start wrong: Turok builds the
- * whole frame's display list during `CEngineApp__BuildDispList` and only THEN submits it
- * (`turokGfxRun` -> `gfx_run`), while the port's frame is opened by `gfx_start_frame()` at the
- * END of the previous present. So at frame-open time this frame's fog colour is not
- * known yet. The clear intent is therefore RECORDED at build time and applied by whoever owns
- * the frame, in stream order.
- *
- * `tgfx_frame_owned()` is the ownership switch. Its default is the compile-time DL gate: 0 while
- * Fast3D owns the frame (a `TUROK_GBI_DL=1` build, i.e. the fill rects are still in the display list),
- * 1 when they are compiled out (`TUROK_GBI_DL=0`) and the native path MUST clear instead. Keeping the
- * two facts on one switch is deliberate — a build cannot compile the clear away and still believe
- * Fast3D performs it.
- *
- * The band decomposition lives in ONE place (`tgfx_frame_clear_bands`, tgfx_common.c) and is
- * validated without a GPU by `TUROK_SELFTEST=frame`. Coordinates are the game's own
- * 320x240 display space (SCREEN_WD/SCREEN_HT) because that is the space the fill rects use;
- * `tgfx_frame_clear_apply()` takes the real target size and scales, exactly like Fast3D's
- * RATIO_X/RATIO_Y conversion of those same rects. */
+/* ---------- the frame clear ----------
+ * The game clears while it builds a frame (`CEngineApp__ClearBuffers`): the z-buffer to far, the fog colour over the
+ * visible band, black outside it when letterboxed. The frame it belongs to is not open yet, so the intent is recorded
+ * here and tgfx_frame_clear_apply() runs it when the frame opens. Coordinates are the game's 320x240 display space;
+ * the executor takes the real target size and scales. TUROK_SELFTEST=frame checks the band decomposition. */
 #define TGFX_SCREEN_WD 320            /* SCREEN_WD: the space the game's fill rects use */
 #define TGFX_SCREEN_HT 240            /* SCREEN_HT */
 typedef struct {
@@ -383,15 +364,13 @@ typedef struct {
 typedef struct { int x0, y0, x1, y1; uint32_t fill5551; } TGfxClearBand;   /* y1 exclusive */
 
 void tgfx_set_frame_clear(const TGfxFrameClear *c);   /* build phase: STORE the intent */
-int  tgfx_frame_owned(void);                          /* 1 = the native path owns clear + present */
 int  tgfx_frame_clear_read(TGfxFrameClear *out);       /* 0 if no intent was recorded this frame */
 /* Decompose the intent into <=3 non-overlapping, gap-free bands (black letterbox + fog band).
  * Returns the band count (0 = full-screen fog band only, i.e. nothing to draw). */
 int  tgfx_frame_clear_bands(const TGfxFrameClear *c, TGfxClearBand *out, int max);
 /* Executor: a REAL clear op (glClear / C3D clear), NOT a full-screen quad — a quad would inherit
  * whatever alpha test / TEV / cull the previous draw left bound (vault pattern
- * 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline.md). Inert unless
- * tgfx_frame_owned(). */
+ * 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline.md). */
 void tgfx_frame_clear_apply(int target_w, int target_h);
 
 /* ---------- the native path's own display-list state (fed BY THE WALK) ----------

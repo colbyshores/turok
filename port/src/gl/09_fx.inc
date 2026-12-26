@@ -251,7 +251,6 @@ void tgfx_rays_draw(const float color[3])
     GLint fb = 0, rfb = 0, at = 0, vao = 0, prog = 0, tex = 0, ovp[4], i;
     int vp[4], tw, th;
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;
     fx_gl_viewport(vp, &tw, &th);
     if (vp[2] <= 0 || vp[3] <= 0) return;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb); glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rfb);
@@ -300,7 +299,6 @@ void tgfx_scene_copy_apply(float x0, float x1)
     GLint dfb = 0, rfb = 0, at = 0;
     int vp[4], tw, th, px0, px1;
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;
     fx_gl_viewport(vp, &tw, &th);
     if (tw <= 0 || th <= 0) return;
     glGetIntegerv(GL_ACTIVE_TEXTURE, &at);

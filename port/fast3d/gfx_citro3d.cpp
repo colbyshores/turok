@@ -1940,9 +1940,7 @@ static void gfx_citro3d_clear_framebuffer(bool color, bool depth) {
  *
  * Called at MARKER-REPLAY time, so the recorded quad lands at the marker's position in `sCmds` — after the
  * world's native draws, before the first-person weapon's. That is the stream order the fill rect occupied,
- * and it is why the HAL cannot simply call it from the DL build (nothing is recorded yet there).
- * Inert in every shipped build: `tgfx_clear_depth_apply` returns early unless `tgfx_frame_owned()`, which
- * is `TUROK_GBI_DL == 0` (port/src/tgfx_common.c). */
+ * and it is why the HAL cannot simply call it from the DL build (nothing is recorded yet there). */
 extern "C" void gfx_citro3d_native_depth_clear(void) { gfx_citro3d_clear_framebuffer(false, true); }
 
 /* ★ P5 STEP 5 (iter 308) — the S4 frame-COLOUR half reaches the C3D transport through THIS hook.
@@ -1965,8 +1963,7 @@ extern "C" void gfx_citro3d_native_depth_clear(void) { gfx_citro3d_clear_framebu
  *
  * Called from `tgfx_c3d.c`'s `tgfx_frame_clear_apply` (the HAL executor the reference arm's frame-open
  * already invokes, gfx_pc.cpp:4099) at RECORD time — i.e. before `end_frame` replays — which is why
- * storing is the correct verb here and drawing is not. Inert in every shipped build:
- * `tgfx_frame_owned()` is `TUROK_GBI_DL == 0` (port/src/tgfx_common.c), so a GBI build never calls it. */
+ * storing is the correct verb here and drawing is not. */
 extern "C" void gfx_citro3d_native_frame_clear_color(uint32_t rgba8) {
     sNativeFrameClearRGBA8 = rgba8;
     sNativeFrameClearSet = true;

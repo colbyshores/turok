@@ -197,12 +197,10 @@ void tgfx_clear_depth_rect(int x0, int y0, int x1, int y1) { (void)x0; (void)y0;
  *
  * The RECT the game passes is deliberately not used, exactly as on GL: the reference clears the WHOLE
  * depth buffer for this op (`gfx_citro3d_clear_framebuffer` records a full-target quad), and matching that
- * — rather than the smaller rect — is what keeps the two arms identical.
- * Inert unless `tgfx_frame_owned()` (i.e. `TUROK_GBI_DL == 0`); a GBI build's fill rect is the clear. */
+ * — rather than the smaller rect — is what keeps the two arms identical. */
 extern void gfx_citro3d_native_depth_clear(void);   /* gfx_citro3d.cpp — records the depth-far quad */
 void tgfx_clear_depth_apply(void) {
     if (!s_inited) tgfx_init();
-    if (!tgfx_frame_owned()) return;      /* Fast3D's fill rect is the clear */
     gfx_citro3d_native_depth_clear();
 }
 /* S12 sun probe executor and result (turok_gfx.h). The record/replay backend owns the frame, so the
@@ -243,8 +241,7 @@ void tgfx_scene_copy_apply(float x0, float x1) {
 
 /* S4: the frame clear, as a REAL clear op. `gfx_3ds` owns the C3D frame (C3D_FrameBegin/End +
  * the render target), so this cannot execute at build time; the intent is recorded by
- * CEngineApp__ClearBuffers and this function is the executor the frame owner will call once the
- * native path owns clear+present (tgfx_frame_owned()). It is deliberately NOT a full-screen
+ * CEngineApp__ClearBuffers and this function is the executor. It is deliberately NOT a full-screen
  * quad: on PICA a quad inherits the previous draw's alpha test / TEV / cull and silently renders
  * zero fragments in some scenes (vault
  * 30-architecture/patterns/quad-emulated-clear-inherits-the-raster-pipeline.md, PD §44.312).
@@ -259,10 +256,7 @@ void tgfx_scene_copy_apply(float x0, float x1) {
  * the framebuffer's backing memory (`framebuffer.o`, `C3D_FrameBufClear`), so it ignores the scissor
  * and cannot clear a band
  * (docs/gbi-free/findings/p5-the-c3d-depth-reset-has-its-executor-and-the-band-clear-cannot-be-a-
- * scissored-clear.md). A letterboxed frame therefore still clears black here — a KNOWN residual, not
- * a silent one: the FGBI arm draws the fog band, so the two arms differ only in cinematics under
- * `TUROK_GBI_DL=0`.
- * ★ P5 STEP 6 (iter 309) — the letterbox residual is CLOSED: the 2-3 bands are now drawn as opaque
+ * scissored-clear.md): the 2-3 bands of a letterboxed frame are drawn as opaque
  * screen-space quads through the dynamic transport (c3d_stage_frame_clear_bands, below), staged at
  * frame-open so they land before the world. The full-screen case keeps the C3D_RenderTargetClear path. */
 static TGfxClearBand s_fcbands[4];
@@ -286,7 +280,6 @@ void tgfx_frame_clear_apply(int target_w, int target_h)
     if (!tgfx_frame_clear_read(&c)) return;
     s_fcbandn = tgfx_frame_clear_bands(&c, s_fcbands, 4);
     (void)target_w; (void)target_h;
-    if (!tgfx_frame_owned()) return;   /* gfx_3ds / Fast3D own the frame today */
     /* The full-screen case: one band, and it is the fog-colour band. Hand its colour to the frame
      * owner's own clear (`end_frame`'s C3D_RenderTargetClear) — a REAL clear, not a quad, so it
      * cannot inherit a previous draw's TEV/alpha-test/cull (vault

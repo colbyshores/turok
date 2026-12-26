@@ -35,20 +35,8 @@
  * by the game source, so it is defined on every target. See turok_cvt.h. */
 #include "turok_cvt.h"
 
-/* ── TUROK_GBI_DL — the GBI-removal build flag, now retired ───────────────────────────
- * The GBI is gone from the game path: the flag is pinned 0 on every target (below),
- * the =1 branches have been stripped from the tree, and the Fast3D interpreter
- * (port/fast3d/gfx_pc.cpp + gfx_cc.cpp) is deleted. The game stages its draws
- * directly into the native ordered command stream; there are no display lists.
- *
- * `tools/gbi_census.sh` remains as the mechanical guard: it asserts ZERO GBI
- * commands in the preprocessed game TUs. `tools/gbi_sites.py` names any line
- * that would reintroduce one. See docs/gbi-free/HANDOFF-GBI-FREE-CONTINUATION.md
- * for the removal record. */
-/* Pinned 0 on every target: the =1 interpreter (port/fast3d/gfx_pc.cpp +
- * gfx_cc.cpp) was deleted, so no =1 build can link anywhere. The game never
- * emits a display list; the native ordered command stream is the renderer. */
-#define TUROK_GBI_DL 0
+/* The game stages its draws straight into the native ordered command stream; there are no display lists.
+ * tools/gbi_census.sh asserts that no game file emits a GBI command. */
 
 /* 3DS hang/crash trace: TUROK_TRACE("...") writes one line to sdmc:/3ds/turok/boot.log (developer
  * builds with `debug 1`, see turok_dev.h). The game source uses it UNGATED (e.g. the teleporter/warp

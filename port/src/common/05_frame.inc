@@ -2,22 +2,10 @@
  * The frame-clear intent and its bands, the stage hash, the staged-list
  * rewind and tgfx_native_end_frame.
  * Not a header; the include order in the host file is load-bearing. */
-/* ================= S4: frame clear intent + executor contract =================
- * Storage + policy only; the GPU half is per-backend (`tgfx_frame_clear_apply`). Everything is
- * inert while `tgfx_frame_owned()` is 0, i.e. while Fast3D still executes the clear fill rects. */
-/* TUROK_GBI_DL is pinned 0 by every build (tools/build_port.sh, Makefile.3ds);
- * this TU takes no force-include, so it relies on the explicit define. There is
- * no fallback: the =1 interpreter the old default protected no longer exists. */
-
+/* ---- the frame clear ----
+ * Storage and policy; the GPU half is per backend (`tgfx_frame_clear_apply`). */
 static TGfxFrameClear s_fc;
 static int            s_fc_valid = 0;
-
-/* The native path owns the frame clear exactly when the build compiled the interpreter's fill rects
- * out (TUROK_GBI_DL=0), so ownership and the emit are one fact. */
-int tgfx_frame_owned(void)
-{
-    return TUROK_GBI_DL ? 0 : 1;
-}
 
 void tgfx_set_frame_clear(const TGfxFrameClear *c)
 {
