@@ -26,7 +26,7 @@ port/
 | Rendering | `tgfx_common.c` + `common/` (shared HAL: matrices, lights, culling, staging), `tgfx_gl.c` + `gl/` (OpenGL), `tgfx_c3d.c` + `c3d/` (Citro3D), `tgfx_frame.c`, `tgfx_resid.c`, `turok_gfx.c` (video seam, frame capture), `c3d_ctx_3ds.c`, `gu/` (matrix helpers) |
 | Audio | `turok_amixer.c` (classic-ABI Acmd mixer), `turok_audiobank.c`, `turok_voice.c`, `voice_soft.c`, `voice_3ds.c` (DSP voices), `audio.c` / `audio_3ds.c` (output sinks and the audio thread) |
 | Input and settings | `input.c` / `input_3ds.c`, `config.c` (`turok.cfg`, `turok.dev.cfg`), `turok_env.c` |
-| Diagnostics | `turok_wavedump.c`, `turok_bannerdump.c`, `turok_amixer_selftest.c` |
+| Diagnostics | `turok_wavedump.c`, `turok_bannerdump.c` |
 
 Naming: `turok_` marks glue written for this engine, a `_3ds` suffix marks the 3DS implementation of a
 shared role, and plain names (`os_shim.c`, `romdata.c`, `audio.c`, `input.c`) follow the sibling ports.

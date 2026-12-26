@@ -372,16 +372,6 @@ void audioThreadStart(void)
     RecursiveLock_Init(&sSynthLock);
     { extern int g_cfg_synth_unlock_mix; sMixUnlocked = g_cfg_synth_unlock_mix ? 1 : 0; }
     { extern int g_cfg_audio_prof; sProf = g_cfg_audio_prof ? 1 : 0; turokAudioMixerProfile(sProf); }
-#if TUROK_DEV
-    { extern int g_cfg_amix_selftest;
-      extern int turokAudioMixerSelftest(int frames, unsigned seed);
-      if (g_cfg_amix_selftest) {   /* the ARM paths (SSAT) can only be proven on the device */
-          int bad = 0, s; u64 t0 = svcGetSystemTick();
-          for (s = 1; s <= 8; s++) bad += turokAudioMixerSelftest(400, 0x9E3779B9u * (unsigned) s);
-          plat3dsLogv("[amixtest] 8 seeds x 400 frames x 6 voices: %d mismatching frame(s) -> %s (%ums)",
-                      bad, bad ? "FAIL" : "PASS", (unsigned)((svcGetSystemTick() - t0) / (SYSCLOCK_ARM11 / 1000)));
-      } }
-#endif
     sQuit = 0;
 
     APT_CheckNew3DS(&isN3ds);

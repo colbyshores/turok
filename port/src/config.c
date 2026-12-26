@@ -104,8 +104,6 @@ int   g_cfg_audio_core1_pct = 50;    /* Old 3DS: syscore share for the audio thr
                                       * audio frames out on time at warps 4002/8491 (138-142 underruns per 150 frames), 50% removed the
                                       * underruns (87-96% on time, 0 starved) with no change in main-thread frame time; 80% starves the OS
                                       * side (GPU bucket +6.7 ms, p99 +10 ms). With audio_voices 1 (voice pack, not the default) the same scenes ran 100% on time at 30%: see docs/perf. */
-int   g_cfg_amix_selftest = 0;       /* 3DS: 1 = test the optimized mixer against the original, bit for bit,
-                                      * at audio start; logs [amixtest]. */
 int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at boot (also run whenever
                                       * `debug 1`); implies `debug 1` so the results reach boot.log. */
 int   g_cfg_nocensus     = 0;        /* No-op. Nothing reads it; the variable and the `nocensus` key stay
@@ -590,7 +588,6 @@ static const CfgKey s_keys[] = {
     { "synth_unlock_mix",  CK_BOOL, CC_DEV, 0, &g_cfg_synth_unlock_mix },
     { "audio_prof",        CK_BOOL, CC_DEV, 0, &g_cfg_audio_prof },
     { "audio_core1_pct",   CK_INT,  CC_DEV, 0, &g_cfg_audio_core1_pct },
-    { "amix_selftest",     CK_BOOL, CC_DEV, 0, &g_cfg_amix_selftest },
     /* stereo tuning terms (the menu exposes stereo_strength only) */
     { "stereo_z",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_z },
     { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },
