@@ -31,6 +31,7 @@
  * below); nothing is allocated or freed per texture on either thread.
  */
 #include "turok_hdtex.h"
+#include "turok_crc32.h"
 
 #ifdef PLATFORM_3DS
 #include <3ds.h>
@@ -152,25 +153,6 @@ static void hd_update_active(void)
 static uint32_t rd16(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8); }
 static uint32_t rd32(const uint8_t *p) { return rd16(p) | (rd16(p + 2) << 16); }
 
-/* CRC-32 (zlib's), table-driven: the reader checks every entry it loads (P5: a short or corrupt read
- * must not become a texture). */
-static uint32_t s_hd_crc_tab[256];
-static void hd_crc_init(void)
-{
-    uint32_t i, c;
-    int k;
-    for (i = 0; i < 256; i++) {
-        for (c = i, k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-        s_hd_crc_tab[i] = c;
-    }
-}
-static uint32_t hd_crc32(const uint8_t *p, uint32_t n)
-{
-    uint32_t c = 0xFFFFFFFFu, i;
-    for (i = 0; i < n; i++) c = s_hd_crc_tab[(c ^ p[i]) & 0xFFu] ^ (c >> 8);
-    return ~c;
-}
-
 /* Bits per texel of an entry format (ETC1 4, ETC1A4 8, RGBA5551/LA8 16, LA4/L8 8, RGBA8 32). */
 static uint32_t hd_fmt_bits(int fmt)
 {
@@ -251,7 +233,7 @@ static int hd_load(const HdPack *pk, int i, uint8_t *dst, uint32_t *nbytes)
 #endif
     /* crc covers the whole chain, crc256 the tail from the first level <= 256 (the only skip there is). */
     if (n <= pk->rawmax && fseek(pk->fp, (long) (e->off + skip), SEEK_SET) == 0 && fread(raw, 1, n, pk->fp) == n)
-        ok = hd_crc32(raw, n) == (skip ? e->crc256 : e->crc);
+        ok = turokCrc32(raw, n) == (skip ? e->crc256 : e->crc);
 #ifndef PLATFORM_3DS
     if (ok) {   /* the GL backend uploads RGBA8: decode the levels here, off the main thread (~4 ms per 512 chain) */
         const int top = hd_skip(e, &skip), nlev = e->levels - top;
@@ -437,7 +419,7 @@ static int hd_open(HdPack *pk)
     if (!idx || !pk->ent || !pk->state || !pk->fresh || !pk->slotix || !pk->ready_at) goto bad;
     memset(pk->slotix, 0xFF, count);
     if (fseek(pk->fp, (long) index_off, SEEK_SET) != 0 || fread(idx, 1, count * HD_ENT_BYTES, pk->fp) != count * HD_ENT_BYTES
-        || hd_crc32(idx, count * HD_ENT_BYTES) != index_crc)
+        || turokCrc32(idx, count * HD_ENT_BYTES) != index_crc)
         goto bad;
     for (i = 0; i < (int) count; i++) {
         const uint8_t *p = idx + i * HD_ENT_BYTES;
@@ -475,7 +457,6 @@ void turokHdInit(void)
     char line[160];
     int p;
     if (hd_any_open()) return;
-    hd_crc_init();
     for (p = 0; p < PK_N; p++) hd_open(&s_pk[p]);
     if (!hd_any_open()) {
         hd_update_active();
@@ -675,8 +656,7 @@ void turokHdRegisterTextureSets(const void *pIndexData, const void *rpTextureSet
     if (!p) return;
     n = ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
     if (n == 0 || n > 32767) return;
-    if (!s_hd_crc_tab[1]) hd_crc_init();       /* the id is wanted with no texture pack too (grass_masks.pak) */
-    cart = hd_crc32(p, 4 + 4 * (n + 1));
+    cart = turokCrc32(p, 4 + 4 * (n + 1));
     s_hd_cart_id = cart;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
     turok_grassbake_texsets(p, rpTextureSets);  /* the mask bake names textures by set (port/host/grass_bake.c) */

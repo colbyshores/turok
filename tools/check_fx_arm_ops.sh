@@ -112,7 +112,7 @@ PER_TEXTURE = {
     "turok_fx_tex_created": 1, "fxgm_needs_mask": 1, "fxgb_note": 1,
 }
 # The pack reader thread (common/08_hdtex.inc): off the main thread, listed for review, not judged.
-READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_crc32", "hd_fmt_bits", "hd_slot_take"]
+READER = ["hd_worker", "hd_read_one", "hd_load", "hd_skip", "hd_fmt_bits", "hd_slot_take"]
 # Load-time code judged on doubles only (R4 applies everywhere): fx_sunlight's per-level re-bake (seam 5).
 COLD_NOF64 = ["turok_sunlight_level", "turok_sunlight_regions", "turok_sunlight_actor", "turok_sunlight_section",
               "turok_sunlight_is_sunlit", "turok_sunlight_active", "turok_sl_build", "turok_sl_stock"]
@@ -125,7 +125,7 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "fxw_groups_release", "fxw_probes_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
-        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_crc_init", "hd_pool_open", "hd_pool_close",
+        "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_pool_open", "hd_pool_close",
         # the bottom-screen map's mesh builds (map opened, zoom / style / level changed: MB_CHUNK regions a frame;
         # the reveal delta: up to MB_DELTA_MAX regions, at most every MB_DELTA_FRAMES frames)
         "MapBtmBuildStep", "MapBtmBuildDelta", "MapBtmRegion", "MapBtmGrow", "MapBtmCreate"]

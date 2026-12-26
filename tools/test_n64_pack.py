@@ -213,7 +213,7 @@ int main(int argc, char **argv) {
 '''
     hdtex = open(os.path.join(ROOT, 'port', 'src', 'common', '08_hdtex.inc')).read()
     src = os.path.join(T, 'loader.c')
-    open(src, 'w').write(stubs + hdtex + main)
+    open(src, 'w').write(stubs + '#include "%s/port/src/crc32.c"\n' % ROOT + hdtex + main)
     exe = os.path.join(T, 'loader')
     built = cc(src, exe, ["-I" + os.path.join(ROOT, "port", "include")])
     check(built, 'the real 08_hdtex.inc compiles against the stub backends')

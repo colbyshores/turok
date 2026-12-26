@@ -98,6 +98,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t hash)
     return (TGfxTex) 1;
 }
 
+#include "../port/src/crc32.c"
 #include "../port/src/common/08_hdtex.inc"
 
 /* ---- synthetic packs ---------------------------------------------------------------------------------------- */
@@ -150,11 +151,11 @@ static uint8_t *write_pack(const char *name, const char *magic, const Spec *sp, 
         wr16(e, (uint32_t) sp[i].set); e[2] = (uint8_t) sp[i].bmp; e[3] = (uint8_t) sp[i].pal;
         wr16(e + 4, (uint32_t) sp[i].w); wr16(e + 6, (uint32_t) sp[i].h); e[8] = (uint8_t) sp[i].fmt;
         e[9] = (uint8_t) sp[i].levels; e[10] = (uint8_t) (3 + wl); e[11] = (uint8_t) (3 + hl);
-        wr32(e + 12, off); wr32(e + 16, size); wr32(e + 20, hd_crc32(f + off, size));
-        wr32(e + 24, tail ? hd_crc32(f + off + tail - 1, size - (tail - 1)) : 0u);
+        wr32(e + 12, off); wr32(e + 16, size); wr32(e + 20, turokCrc32(f + off, size));
+        wr32(e + 24, tail ? turokCrc32(f + off + tail - 1, size - (tail - 1)) : 0u);
         off += size;
     }
-    wr32(f + 28, hd_crc32(f + HD_HDR_BYTES, (uint32_t) n * HD_ENT_BYTES));
+    wr32(f + 28, turokCrc32(f + HD_HDR_BYTES, (uint32_t) n * HD_ENT_BYTES));
     snprintf(path, sizeof path, "%s/%s", s_dir, name);
     fp = fopen(path, "wb");
     if (!fp || fwrite(f, 1, total, fp) != total) { perror(path); exit(2); }
@@ -224,11 +225,10 @@ int main(int argc, char **argv)
     char line[256];
     if (argc < 2) { fprintf(stderr, "usage: %s <dir> [wrongcart]\n", argv[0]); return 2; }
     snprintf(s_dir, sizeof s_dir, "%s", argv[1]);
-    hd_crc_init();
     /* the fake cart's texture-set index: NSETS sets, 64 bytes apart (big-endian offsets, as the cart stores them) */
     index[0] = 0; index[1] = 0; index[2] = 0; index[3] = NSETS;
     for (s = 0; s <= NSETS; s++) { index[4 + 4 * s + 2] = (uint8_t) ((s * 64) >> 8); index[4 + 4 * s + 3] = (uint8_t) (s * 64); }
-    cart = hd_crc32(index, sizeof index);
+    cart = turokCrc32(index, sizeof index);
     for (i = 0; i < NBAKED; i++) {
         static const int dims[4][2] = { { 8, 8 }, { 16, 16 }, { 32, 32 }, { 64, 32 } };
         const int d = (int) (lcg(&seed) % 4u);

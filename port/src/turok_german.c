@@ -6,6 +6,7 @@
  *
  * FILE (little-endian): PackHdr, `nobjects` PackObj, `nsets` PackBlock, `nsounds` PackSound, then the blocks. */
 #include "turok_german.h"
+#include "turok_crc32.h"
 #include "turok_language.h"
 #include "turok_voice.h"
 #include "turok_voicepack.h"
@@ -31,7 +32,6 @@ extern int   svcGetThreadPriority(int *out, uint32_t handle);
 #endif
 
 extern int turokFindDataFile(const char *name, char *path, size_t n);
-extern uint32_t turokCrc32(const uint8_t *p, size_t n);
 extern uint8_t _staticSegmentRomStart[];        /* the cart image */
 extern void audioSynthLock(void), audioSynthUnlock(void);
 

@@ -31,6 +31,7 @@
  * Nothing here writes game state; the game reads (sun.c) peek the cart cache. Every entry returns at once while
  * fx_grass is 0. Not a header; the include order in the host file is load-bearing. */
 #include "turok_fx.h"
+#include "turok_crc32.h"
 #if defined(PLATFORM_3DS)
 #include "tgfx_pica_tile.h"
 #endif
@@ -786,7 +787,7 @@ static void fxg_gm_open(void)
     s_gm_block = (uint8_t *) malloc(n * FXG_GM_LEV + maxblob);
     if (!s_gm_block || fseek(s_gm_fp, (long) FXG_GM_HDR, SEEK_SET) != 0
         || fread(s_gm_block, 1, n * FXG_GM_LEV, s_gm_fp) != n * FXG_GM_LEV
-        || hd_crc32(s_gm_block, n * FXG_GM_LEV) != fxg_rd32(h + 24)) goto bad;
+        || turokCrc32(s_gm_block, n * FXG_GM_LEV) != fxg_rd32(h + 24)) goto bad;
     s_gm_nlev = n; s_gm_maxblob = maxblob;
     s_gm_blob = s_gm_block + n * FXG_GM_LEV;
     s_gm_state = 1;
@@ -815,7 +816,7 @@ static void fxg_gm_load(int level)
         const uint32_t off = fxg_rd32(t + 4), size = fxg_rd32(t + 8), cnt = fxg_rd32(t + 12);
         if ((int) fxg_rd32(t) != level) continue;
         if (size > s_gm_maxblob || cnt * FXG_GM_ENT > size || fseek(s_gm_fp, (long) off, SEEK_SET) != 0
-            || fread(s_gm_blob, 1, size, s_gm_fp) != size || hd_crc32(s_gm_blob, size) != fxg_rd32(t + 16)) {
+            || fread(s_gm_blob, 1, size, s_gm_fp) != size || turokCrc32(s_gm_blob, size) != fxg_rd32(t + 16)) {
             fxg_gm_log("[ground] grass_masks.pak: a short or corrupt read - no masks in this level");
             return;
         }

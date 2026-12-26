@@ -125,7 +125,7 @@ static TGfxDrawState s_fs;
 uint32_t turokHdCartId(void) { return 0xC0FFEEu; }
 static int s_target_h = 240;
 void tgfx_target_size(int *w, int *h) { *w = s_target_h * 5 / 3; *h = s_target_h; }
-static uint32_t hd_crc32(const uint8_t *p, uint32_t n) { uint32_t c = 0xFFFFFFFFu, k; while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; }
+uint32_t turokCrc32(const uint8_t *p, size_t n) { uint32_t c = 0xFFFFFFFFu, k; while (n--) { c ^= *p++; for (k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); } return ~c; }
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static uint64_t s_hash[64]; static int s_nmesh = 0;
 static TGfxVtxN64 s_lastv[8192]; static uint16_t s_lasti[8192]; static int s_lastnv, s_lastni;

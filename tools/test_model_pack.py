@@ -108,7 +108,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         open(f'{d}/t.c', 'w').write(DRIVER)
         cc = ['gcc', '-m32', '-O1', '-g', '-Wall', '-Wno-unused-function', '-DPLATFORM_PORT=1', f'-I{ROOT}/port/include', f'{d}/t.c',
-              f'{ROOT}/port/src/turok_models.c', '-lpthread', '-o', f'{d}/t']
+              f'{ROOT}/port/src/turok_models.c', f'{ROOT}/port/src/crc32.c', '-lpthread', '-o', f'{d}/t']
         r = subprocess.run(cc, capture_output=True, text=True)
         if r.returncode:
             sys.exit('test_model_pack: FAIL: does not compile\n' + r.stderr)

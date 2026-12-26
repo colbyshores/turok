@@ -1,5 +1,6 @@
 /* turok_models.c -- the pack of new models: index, worker thread, resident looks (port/include/turok_models.h). */
 #include "turok_models.h"
+#include "turok_crc32.h"
 #include "turok_dev.h"         /* the boot log, compiled out of a release */
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,19 +60,6 @@ static void model_log(const char *s)
 #else
     fprintf(stderr, "%s\n", s);
 #endif
-}
-
-uint32_t turokCrc32(const uint8_t *p, size_t n)
-{
-    uint32_t c = 0xFFFFFFFFu;
-    static uint32_t t[256];
-    size_t i;
-    if (!t[1]) {
-        uint32_t k, b, v;
-        for (k = 0; k < 256; k++) { for (v = k, b = 0; b < 8; b++) v = (v >> 1) ^ (0xEDB88320u & (0u - (v & 1u))); t[k] = v; }
-    }
-    for (i = 0; i < n; i++) c = (c >> 8) ^ t[(c ^ p[i]) & 0xFF];
-    return ~c;
 }
 
 /* Everything a draw will follow is inside the blob: checked once, here. */

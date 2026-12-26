@@ -22,7 +22,7 @@ port/
 | Role | Files |
 |---|---|
 | Boot and libultra | `turok_main.c` (entry, frame loop), `os_shim.c` (libultra `os*` shims, the 30 Hz logic tick), `turok_runtime.c` (the symbols the N64 linker `spec` provided), `sys_3ds.c`, `linheap_3ds.c`, `stderr_3ds.c`, `system.c` |
-| Cartridge data | `romdata.c` (the single DMA seam), `turok_adpcm.c` (animation ADPCM decoder) |
+| Cartridge data | `romdata.c` (the single DMA seam), `turok_adpcm.c` (animation ADPCM decoder), `crc32.c` (what the packs' tables carry) |
 | Rendering | `tgfx_common.c` + `common/` (shared HAL: matrices, lights, culling, staging), `tgfx_gl.c` + `gl/` (OpenGL), `tgfx_c3d.c` + `c3d/` (Citro3D), `tgfx_frame.c`, `tgfx_resid.c`, `turok_gfx.c` (video seam, frame capture), `c3d_ctx_3ds.c`, `gu/` (matrix helpers) |
 | Audio | `turok_amixer.c` (classic-ABI Acmd mixer), `turok_audiobank.c`, `turok_voice.c`, `voice_soft.c`, `voice_3ds.c` (DSP voices), `audio.c` / `audio_3ds.c` (output sinks and the audio thread) |
 | Input and settings | `input.c` / `input_3ds.c`, `config.c` (`turok.cfg`, `turok.dev.cfg`), `turok_env.c` |
