@@ -23,7 +23,6 @@
 #define	FRAME_INC_TO_SECONDS(frameInc) ((frameInc)*(1.0/FRAME_FPS))
 
 #define	SECONDS_TO_FRAMES(secs)		((secs)*FRAME_FPS)
-#define	DISPLAY_LIST_RESERVE_FRONTEND		3000
 
 
 #define	COLLISION_MAX_INSTANCES	1024

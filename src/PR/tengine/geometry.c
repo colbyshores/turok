@@ -433,16 +433,12 @@ static int turokRetWordsSame(const void *a, const void *b, int nWords)
 }
 #define turokRetKeySame(a, b)	turokRetWordsSame((a), (b), (int) (sizeof(RetKey) / sizeof(uint32_t)))
 
-/* TRUE while everything a capture kept is still what it was: display-list room (DrawPart's own early out), every cart
- * entry (cart.h CCacheEntry__Held: a far store block only while peeking), every mesh and texture by content hash. */
+/* TRUE while everything a capture kept is still what it was: every cart entry (cart.h
+ * CCacheEntry__Held: a far store block only while peeking), every mesh and texture by content hash. */
 static BOOL turokRetHeld(const RetSlot *s, Gfx **ppDLP)
 {
-	DWORD	dlistRemain;
 	int		i;
 
-	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
-	if (dlistRemain < DISPLAY_LIST_RESERVE_FRONTEND)
-		return FALSE;
 	for (i = 0; i < 2; i++)
 		if (!CCacheEntry__Held(s->ce[i], s->ce_addr[i]))
 			return FALSE;
@@ -812,15 +808,10 @@ void CGeometry__DrawPart(CGeometry *pThis, Gfx **ppDLP, CCartCache *pCache, int 
 						*pbPartIndices,
 						*pbParts, *pbPart,
 						*pbSection;
-	DWORD				*partIndices,
-						dlistRemain;
+	DWORD				*partIndices;
 	int				nPartIndices, cSection, nSections;
 
-	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
 	HWI_ZONE_BEGIN(drawp);
-	if (dlistRemain < DISPLAY_LIST_RESERVE_FRONTEND)
-		{ HWI_ZONE_END(drawp); return; }
-
 	if (nPart < 0)
 		{ HWI_ZONE_END(drawp); return; }
 

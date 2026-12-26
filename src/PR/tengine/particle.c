@@ -2730,15 +2730,9 @@ void CParticle__Draw(CParticle *pThis, Gfx **ppDLP, CCartCache *pCache)
 	int	cUseFrame[2], nUseFrames, i;
 	int	*pUseFrame ;
 	BYTE	alphaValues[2];
-	DWORD	dlistRemain;
 	/* the quad of particle_vtxs under the particle's own matrix */
 	TGfxMaterial	pmat = { 0 };   /* every field semantic; tex1/padding start null, never stack residue */
 	TGfxVtxDyn		pv[6];
-
-
-	dlistRemain = GLIST_LEN - (((DWORD)*ppDLP) - ((DWORD)CEngineApp__GetFrameData(GetApp())->m_pDisplayList))/sizeof(Gfx);
-	if (dlistRemain < DISPLAY_LIST_RESERVE_FRONTEND)
-		return;
 
 	if (pThis->m_cFrame < 0)
 		return;
