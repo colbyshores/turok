@@ -29,14 +29,12 @@
  * production to the drain regardless, so more buffers cost only latency, not CPU. */
 #define NUM_WAVE_BUFFERS   8
 #define WAVE_BUFFER_BYTES  (4 * 1024)         /* one synth frame is 1472 B (368 stereo S16) — 4 KB is plenty */
-#define AUDIO_QUEUE_LIMIT  4096               /* secondary cap; ringHasFree() is the real back-pressure */
 /* Hardware voices (audio_voices 1): the stream carries only the reverb return, but the DSP plays the dry voices
  * the moment the control pass commits them, so the stream's queue is also how far the reverb lags the dry sound.
  * Keep it to 3 synth frames (~50 ms); the audio thread is cheap now, so it needs no deeper slack. */
 #define VOICE_RING_SAMPLES (3 * 368)
 
 extern int  turok_audio_ready;                /* set at end of initAudio — gate before the synth exists */
-extern void turokAudioManagerFrame(void);     /* audiomgr.c — synth one frame -> audioSetNextBuffer */
 
 static int          sReady    = 0;            /* ndsp opened OK */
 static ndspWaveBuf  sWaveBufs[NUM_WAVE_BUFFERS];
@@ -203,25 +201,10 @@ void audioSynthLock(void)
 void audioSynthUnlock(void)  { if (sActive) RecursiveLock_Unlock(&sSynthLock); }
 int  audioThreadActive(void) { return sActive; }
 
-/* The single seam: silence until the synth/banks exist, then the real synth. */
-static void audio_synth_frame(void)
-{
-    if (turok_audio_ready) { turokAudioManagerFrame(); return; }  /* -> audioSetNextBuffer */
-    /* not ready: emit nothing (the thread loop's audioEndFrame is a no-op with no stash). */
-}
-
 /* True iff the buffer audioEndFrame would next fill (sCurBuf) is free — i.e. the DSP is NOT still
  * reading it. Gate the producer on THIS, exactly like perfect_dark's ringHasFree() and sm64-port's
  * audio_3ds_next_buffer_is_ready(): never synthesize a frame we'd have to DROP.
- *
- * ★ THE STATIC/CHOP BUG (2026-06-26): the old loop gated only on audioGetSamplesBuffered() <
- * AUDIO_QUEUE_LIMIT (2048). But the ndsp ring is just NUM_WAVE_BUFFERS (4) buffers and each Turok synth
- * frame is only frameSize=368 samples (NUM_FIELDS=1), so the ring holds at most 4*368 = 1472 samples —
- * which can NEVER reach 2048. So the gate was always open: the loop produced up to AUDIO_REFILL_GUARD (8)
- * frames per 2ms wake, but only <=4 fit the ring and audioEndFrame SILENTLY DROPPED the rest. The synth
- * timeline raced ~8x ahead of the DSP while ~half its output was discarded -> the DSP got a sparse,
- * discontinuous subset = "cut off on every buffer" + static. The ring (4 buffers) IS the back-pressure;
- * ringHasFree() makes us produce exactly at the DSP drain rate, dropping nothing. */
+ * The ring is the back-pressure: production follows the DSP drain and drops nothing. */
 static int ringHasFree(void)
 {
     if (!sReady) return 0;
@@ -286,7 +269,7 @@ static void audioThreadMain(void *arg)
         /* Refill every free buffer (paced by the DSP drain), capped at the ring size so one wake can't
          * spin. ringHasFree() is the real back-pressure — never synth a frame the ring can't hold. */
         if (sCore < 0) sCore = svcGetProcessorID();
-        while (ringHasFree() && audioGetSamplesBuffered() < AUDIO_QUEUE_LIMIT && n++ < NUM_WAVE_BUFFERS) {
+        while (ringHasFree() && n++ < NUM_WAVE_BUFFERS) {
             u64 a, b, c, l0 = svcGetSystemTick();
             RecursiveLock_Lock(&sSynthLock);
             a = svcGetSystemTick();
