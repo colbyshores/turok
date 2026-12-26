@@ -36,16 +36,13 @@ static int own_push(const void *owner, uint32_t handle, int kind)
 /* OWNER-O1: open-addressed (linear probe) set of ledger indices keyed on (owner, kind, handle).
  * Stores ledger index + 1 (0 = empty). Entries are only ever added at the tail (sref_push) or the
  * whole ledger is compacted (tgfx_owner_release), which rebuilds the set, so no tombstones. The
- * table doubles whenever the ledger reaches half its size (starts 2048 x uint16 = 4 KB). It used
- * to be fixed at 2048 and ABANDON itself past 1024 entries, after which every adopt was a linear
- * scan of the whole ledger: 2000-5000 entries in a real session, ~0.3 ms per draw late on the
- * 3DS. It now stops only at OIDX_MAX (uint16 index limit), far past any measured ledger. */
+ * table doubles whenever the ledger reaches half its size (starts 2048 x uint16 = 4 KB), up to OIDX_MAX
+ * (uint16 index limit), far past the 2000-5000 entries of a real session. */
 #define OIDX_MIN 2048                      /* power of two (R11: mask, not %) */
 #define OIDX_MAX 65536
 static unsigned short s_oidx_min[OIDX_MIN];
 static unsigned short *s_oidx = s_oidx_min;
 static unsigned s_oidx_n = OIDX_MIN;
-static int s_oidx_ok = 1;
 static unsigned oidx_slot(const void *owner, uint32_t handle, int kind)
 {
     unsigned x = (unsigned)(size_t) owner >> 3;
@@ -62,19 +59,20 @@ static void oidx_ins(int idx)
     while (s_oidx[h]) h = (h + 1) & (s_oidx_n - 1);
     s_oidx[h] = (unsigned short)(idx + 1);
 }
-static void oidx_add(int idx)
+/* Make room for ledger entry `idx`. Without memory for a bigger table the old one serves until its last slot;
+ * then 0: the entry is refused as if the ledger itself could not grow. */
+static int oidx_room(int idx)
 {
-    if (!s_oidx_ok) return;
-    if ((unsigned) idx >= s_oidx_n / 2) {
-        unsigned nn = s_oidx_n * 2;
-        unsigned short *t = nn <= OIDX_MAX ? (unsigned short *) calloc(nn, sizeof *t) : NULL;
-        int i;
-        if (!t) { s_oidx_ok = 0; return; }
-        if (s_oidx != s_oidx_min) free(s_oidx);
-        s_oidx = t; s_oidx_n = nn;
-        for (i = 0; i < idx; i++) if (s_ownrefs[i].owner) oidx_ins(i);   /* tombstones are not members */
-    }
-    oidx_ins(idx);
+    const unsigned nn = s_oidx_n * 2;
+    unsigned short *t;
+    int i;
+    if ((unsigned) idx < s_oidx_n / 2) return 1;
+    t = nn <= OIDX_MAX ? (unsigned short *) calloc(nn, sizeof *t) : NULL;
+    if (!t) return (unsigned) idx + 1 < s_oidx_n;
+    if (s_oidx != s_oidx_min) free(s_oidx);
+    s_oidx = t; s_oidx_n = nn;
+    for (i = 0; i < idx; i++) if (s_ownrefs[i].owner) oidx_ins(i);   /* tombstones are not members */
+    return 1;
 }
 static int oidx_has(const void *owner, uint32_t handle, int kind)
 {
@@ -115,8 +113,7 @@ static void oidx_rebuild(void)
 {
     int i;
     memset(s_oidx, 0, s_oidx_n * sizeof *s_oidx);
-    s_oidx_ok = 1;
-    for (i = 0; i < s_nown && s_oidx_ok; i++) if (s_ownrefs[i].owner) oidx_add(i);
+    for (i = 0; i < s_nown; i++) if (s_ownrefs[i].owner) oidx_ins(i);
 }
 
 static int sref_push(const void *owner, uint32_t handle, int kind)
@@ -128,11 +125,11 @@ static int sref_push(const void *owner, uint32_t handle, int kind)
         if (!a) return 0;
         s_ownrefs = a; s_capown = nc;
     }
+    if (!oidx_room(s_nown)) return 0;
     s_ownrefs[s_nown].owner  = owner;
     s_ownrefs[s_nown].handle = handle;
     s_ownrefs[s_nown].kind   = (uint16_t) kind;
-    s_nown++;
-    oidx_add(s_nown - 1);
+    oidx_ins(s_nown++);
     return 1;
 }
 
@@ -144,20 +141,8 @@ void tgfx_owner_end(void) { s_cur_owner = NULL; }
  * 0 when it already does (a re-create of the same content: no new reference). */
 int tgfx_owner_adopt(int kind, uint32_t handle)
 {
-    int i;
     if (handle == TGFX_NULL || s_cur_owner == NULL) return 0;
-    {
-        int found;
-        if (s_oidx_ok) {
-            found = oidx_has(s_cur_owner, handle, kind);
-        } else {
-            found = 0;
-            for (i = 0; i < s_nown; i++)
-                if (s_ownrefs[i].owner == s_cur_owner && s_ownrefs[i].handle == handle &&
-                    s_ownrefs[i].kind == (uint16_t) kind) { found = 1; break; }
-        }
-        if (found) return 0;
-    }
+    if (oidx_has(s_cur_owner, handle, kind)) return 0;
     /* On a ledger allocation failure report 1 (leak) rather than 0 (an unbalanced decrement
      * that could destroy an object another owner still references). */
     sref_push(s_cur_owner, handle, kind);
@@ -213,7 +198,7 @@ static void owner_release_span(uintptr_t lo, uintptr_t hi)
         const uintptr_t o = (uintptr_t) s_ownrefs[i].owner;
         if (o >= lo && o < hi) {
             own_push(s_ownrefs[i].owner, s_ownrefs[i].handle, s_ownrefs[i].kind);
-            if (s_oidx_ok) oidx_del(i);
+            oidx_del(i);
             s_ownrefs[i].owner = NULL;
             n++;
         }
@@ -229,7 +214,6 @@ static void owner_release_span(uintptr_t lo, uintptr_t hi)
         s_ndead = 0;
         oidx_rebuild();   /* OWNER-O1: indices shifted by the compaction */
     }
-    /* With the set abandoned (OIDX_MAX) adopt() scans the ledger, where a tombstone never matches. */
 }
 void tgfx_owner_release(const void *owner)
 {

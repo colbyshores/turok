@@ -181,10 +181,8 @@ static void c3d_ret_shed(void) {
 }
 static C3dTex  *s_textures; static int s_ntex, s_captex;
 /* TEXLOOKUP-O1: content-hash registry index (tgfx_hashidx.h; 8 KB heads + 13 B/slot, grown with
- * the slot table). Linked at the one create point where a slot becomes used, unlinked at release,
- * reset at shutdown. s_texidx_bad latches on an insert OOM; lookups then fall back to the scan. */
+ * the slot table). Linked at the one create point where a slot becomes used, unlinked at release. */
 static TGfxHashIdx s_texidx;
-static int s_texidx_bad;
 
 /* ============================ texture residency ============================
  * LRU eviction of GPU images, by budget and under linear-heap pressure. Each slot's class (pinned or

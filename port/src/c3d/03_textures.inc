@@ -187,7 +187,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
             if (s_ntex == s_captex) {
                 int nc = s_captex ? s_captex * 2 : 128;
                 C3dTex *nt;
-                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc)) { s_reg_fail++; return TGFX_NULL; }
+                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc) || !tgfx_hidx_grow(&s_texidx, nc - 1)) { s_reg_fail++; return TGFX_NULL; }
                 nt = (C3dTex *)realloc(s_textures, nc * sizeof(C3dTex));
                 if (!nt) { s_reg_fail++; return TGFX_NULL; }
                 s_textures = nt; s_captex = nc;
@@ -229,7 +229,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
                 }
             }
         }
-        if (!tgfx_hidx_insert(&s_texidx, id, content_hash)) s_texidx_bad = 1;   /* TEXLOOKUP-O1 */
+        tgfx_hidx_insert(&s_texidx, id, content_hash);   /* TEXLOOKUP-O1 */
         tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t)(id + 1));
         return (TGfxTex)(id + 1);
     }
@@ -295,7 +295,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash) {
             if (s_ntex == s_captex) {
                 int nc = s_captex ? s_captex * 2 : 128;
                 C3dTex *nt;
-                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc)) { s_reg_fail++; return TGFX_NULL; }
+                if (!tgfx_resid_reserve(TGFX_RK_TEX, nc) || !tgfx_hidx_grow(&s_texidx, nc - 1)) { s_reg_fail++; return TGFX_NULL; }
                 nt = (C3dTex *) realloc(s_textures, nc * sizeof(C3dTex));
                 if (!nt) { s_reg_fail++; return TGFX_NULL; }
                 s_textures = nt; s_captex = nc;
@@ -314,7 +314,7 @@ TGfxTex tgfx_tex_create_hd(const TGfxHdImage *im, uint64_t content_hash) {
             memset(t, 0, sizeof *t);
             return TGFX_NULL;
         }
-        if (!tgfx_hidx_insert(&s_texidx, id, content_hash)) s_texidx_bad = 1;
+        tgfx_hidx_insert(&s_texidx, id, content_hash);
         tgfx_owner_adopt(TGFX_RES_TEX, (uint32_t) (id + 1));
         return (TGfxTex) (id + 1);
     }
@@ -335,24 +335,11 @@ int tgfx_c3d_tex_gpu(TGfxTex h, const void **tex, float *us, float *vs)
     if (vs) *vs = s_textures[i].vs;
     return 1;
 }
-/* Linear scan; used only after a failed index insert latched s_texidx_bad. */
-static TGfxTex tex_lookup_scan_fallback(uint64_t content_hash) {
-    for (int i = 0; i < s_ntex; i++)
-        if (s_textures[i].used && s_textures[i].hash == content_hash) return (TGfxTex)(i + 1);
-    return TGFX_NULL;
-}
 TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
-    TGfxTex r = TGFX_NULL;
     int i;
     if (content_hash == 0) return TGFX_NULL;
-    if (s_texidx_bad) {
-        r = tex_lookup_scan_fallback(content_hash);
-    } else {
-        i = tgfx_hidx_find(&s_texidx, content_hash);
-        if (i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].hash == content_hash)
-            r = (TGfxTex)(i + 1);
-    }
-    return r;
+    i = tgfx_hidx_find(&s_texidx, content_hash);
+    return (i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].hash == content_hash) ? (TGfxTex) (i + 1) : TGFX_NULL;
 }
 /* A true answer is a use: the texture loader asks this, then draws with the handle without a create. */
 int tgfx_tex_update(TGfxTex h, const void *texels) {
