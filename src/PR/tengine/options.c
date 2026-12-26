@@ -1303,7 +1303,7 @@ static INT32 options_fx_update(COptions *pThis)
 		{
 			case FX_ROW_PRESET:  turok_fx_preset_next() ; break ;
 			case FX_ROW_WATER:   g_cfg_fx_water   = turok_fx_water_next() ; break ;
-			case FX_ROW_WWARP:   g_cfg_fx_water_warp = (g_cfg_fx_water_warp + 1) % (turok_fx_water_warp_max() + 1) ; break ;
+			case FX_ROW_WWARP:   g_cfg_fx_water_warp = (g_cfg_fx_water_warp + 1) % (TURFX_WARP_MAX + 1) ; break ;
 			case FX_ROW_GLOW:    g_cfg_fx_glow    = (g_cfg_fx_glow + 1) % 3 ; break ;
 			case FX_ROW_LIGHT:   g_cfg_fx_lights  = !g_cfg_fx_lights ; break ;
 			case FX_ROW_RAYS:    g_cfg_fx_rays    = !g_cfg_fx_rays ; break ;
@@ -1313,7 +1313,6 @@ static INT32 options_fx_update(COptions *pThis)
 			case FX_ROW_GRASS:   g_cfg_fx_grass   = !g_cfg_fx_grass ; break ;
 			default:             back = 1 ; break ;
 		}
-		turok_fx_sanitize() ;
 	}
 	if (back)
 	{
@@ -1354,7 +1353,7 @@ static void options_fx_draw(COptions *pThis, Gfx **ppDLP)
 		{
 			case FX_ROW_PRESET:  line = pre_lbl[turok_fx_preset_get() % 5] ; break ;
 			case FX_ROW_WATER:   line = water_lbl[g_cfg_fx_water & 3] ; cost = text_fx_cost_gpu ; break ;
-			case FX_ROW_WWARP:   line = wwarp_lbl[g_cfg_fx_water_warp % (turok_fx_water_warp_max() + 1)] ; cost = text_fx_cost_gpu ; break ;
+			case FX_ROW_WWARP:   line = wwarp_lbl[g_cfg_fx_water_warp % (TURFX_WARP_MAX + 1)] ; cost = text_fx_cost_gpu ; break ;
 			case FX_ROW_GLOW:    line = glow_lbl[g_cfg_fx_glow % 3] ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_LIGHT:   line = g_cfg_fx_lights ? text_fx_light_on : text_fx_light_off ; cost = text_fx_cost_cpu ; break ;
 			case FX_ROW_RAYS:    line = g_cfg_fx_rays ? text_fx_rays_on : text_fx_rays_off ; cost = text_fx_cost_gpu ; break ;

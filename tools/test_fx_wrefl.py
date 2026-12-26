@@ -53,7 +53,7 @@ scene = (repo / "src/PR/tengine/scene.c").read_text()
 ok(scene.index("tgfx_native_stage_dyn_state(s_SkyMirror.v") < scene.index("CViewVolume__BuildFromVectors(&vol, &vC[0], &vC[2]"), "the game's own sky is the image's first draw")
 ok(c3d.count("GPUREG_FRAGOP_CLIP") == 2 and "GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);" in c3d, "PICA: the clip plane is switched off after the image")
 opt = (repo / "src/PR/tengine/options.c").read_text()
-ok(opt.count("turok_fx_water_warp_max() + 1") == 2, "the menu's ripple row cycles and labels up to the platform's top level")
+ok(opt.count("TURFX_WARP_MAX + 1") == 2, "the menu's ripple row cycles and labels up to the platform's top level")
 
 prog = r'''
 #define PLATFORM_3DS 1
@@ -256,8 +256,7 @@ int main(void) {
       for (d = 0.0f; d < 2.0f * R; d += 1.0f) { float a = R * k - d * k; a = a < 0 ? 0 : (a > 1 ? 1 : a);
         if (fabsf(a - prev) > step) step = fabsf(a - prev); prev = a; }
       ok(step < 0.006f && prev == 0.0f, "the warp's fade: at most 1/192 per world unit (no ring), zero by the radius"); }
-  g_cfg_fx_water_warp = 2; turok_fx_sanitize();
-  ok(g_cfg_fx_water_warp == 1 && turok_fx_water_warp_max() == 1, "the 3DS has no glints: fx_water_warp 2 reads as 1 (the menu stops at 1)");
+  ok(TURFX_WARP_MAX == 1, "the 3DS has no glints: the config and the menu stop at 1");
   /* ---- a level reset: the section meshes die and come back under other handles ---- */
   g_cfg_fx_water = TURFX_WATER_MIRROR; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
   { int g, k, n = 0; for (g = 0; g < s_fxw_ngroup; g++) for (k = 0; k < s_fxw_group[g].nsec; k++) { s_fxw_group[g].sec[k].mesh = 55; s_fxw_group[g].dirty[0] = s_fxw_group[g].dirty[1] = 0; }

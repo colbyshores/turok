@@ -121,7 +121,6 @@ cat > "$W/drv4.c" <<'C'
 int g_turok_walk_mode;
 extern void turokConfigLoad(void), turokConfigSave(void);
 C
-printf 'static int turok_fx_clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }\n' >> "$W/drv4.c"
 sed -n '/^int turok_fx_water_next(void)/,/^}/p' port/src/common/08_fx.inc >> "$W/drv4.c"
 cat >> "$W/drv4.c" <<'C'
 int main(int argc, char **argv){ static const char *n[] = { "off", "sky", "mirror", "baked" }; int i, v;

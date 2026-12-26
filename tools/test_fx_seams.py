@@ -234,15 +234,13 @@ int main(void) {
     for (p = TURFX_PRESET_OFF; p <= TURFX_PRESET_HIGH; p++) {
       turok_fx_preset_apply(p);
       if (turok_fx_preset_get() != p) ok_rt = 0;
-      { int w = g_cfg_fx_water, g = g_cfg_fx_glow, sh = g_cfg_fx_shadows, h = g_cfg_fx_heat;
-        int sl = g_cfg_fx_sunlight, gr = g_cfg_fx_grass;
-        turok_fx_sanitize();
-        if (w != g_cfg_fx_water || g != g_cfg_fx_glow || sh != g_cfg_fx_shadows || h != g_cfg_fx_heat
-            || sl != g_cfg_fx_sunlight || gr != g_cfg_fx_grass) ok_rng = 0; } }
+      if ((unsigned) g_cfg_fx_water > TURFX_WATER_BAKED || (unsigned) g_cfg_fx_glow > 2 || (unsigned) g_cfg_fx_shadows > 2
+          || (unsigned) g_cfg_fx_heat > 3 || (unsigned) g_cfg_fx_sunlight > TURFX_SUNLIGHT_MAX || (unsigned) g_cfg_fx_grass > 1
+          || (unsigned) g_cfg_fx_water_warp > 1) ok_rng = 0; }
     ok(ok_rt, "every preset round-trips: apply -> the rows -> the same preset");
-    ok(ok_rng, "every preset is inside the rows' ranges (sanitize leaves it alone)");
+    ok(ok_rng, "every preset is inside the rows' ranges");
     ok(TURFX_WATER_MIRROR == 2, "a saved fx_water 2 is the mirror, as in release 2.2.0");
-    { int w[5], k; g_cfg_fx_water = TURFX_WATER_OFF; for (k = 0; k < 5; k++) { w[k] = g_cfg_fx_water; turok_fx_sanitize(); g_cfg_fx_water = turok_fx_water_next(); }
+    { int w[5], k; g_cfg_fx_water = TURFX_WATER_OFF; for (k = 0; k < 5; k++) { w[k] = g_cfg_fx_water; g_cfg_fx_water = turok_fx_water_next(); }
       ok(w[1] == TURFX_WATER_SKY && w[2] == TURFX_WATER_BAKED && w[3] == TURFX_WATER_MIRROR && w[4] == TURFX_WATER_OFF, "the menu steps off, sky, baked, mirror, off"); }
     turok_fx_preset_apply(TURFX_PRESET_OFF);
     ok(!g_cfg_fx_water && !g_cfg_fx_glow && !g_cfg_fx_shadows && !g_cfg_fx_heat && !g_cfg_fx_sunlight && !g_cfg_fx_grass,
