@@ -4,7 +4,7 @@
 #include "tengine.h"
 #include "train.h"
 #include "tmove.h"
-#include "turok_german.h"
+#include "turok_language.h"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -766,7 +766,7 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 
 	// draw text option
 	COnScreen__InitFontDraw(ppDLP) ;
-	COnScreen__SetFontScale(turokGerman() ? 0.8f : 1.0f, 1.0f) ;
+	COnScreen__SetFontScale(g_cfg_language ? 0.8f : 1.0f, 1.0f) ;
 	COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25,47*1.25) ;
 
 	switch (pThis->m_ID)
@@ -831,8 +831,8 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 				break ;
 	}
 
-	if (turokGermanTraining(pThis->m_ID))
-		ppText = turokGermanTraining(pThis->m_ID) ;
+	if (turokTrainingText(pThis->m_ID))
+		ppText = turokTrainingText(pThis->m_ID) ;
 
 	i = 0 ;
 	y = TRAINING_Y+16 ;

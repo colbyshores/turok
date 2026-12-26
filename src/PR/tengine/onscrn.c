@@ -11,7 +11,7 @@
 #include "sun.h"
 
 #include "gfx16bit.h"
-#include "turok_german.h"
+#include "turok_language.h"
 #ifdef PLATFORM_PORT
 #include "turok_fx.h"	/* turok_crosshair_stage */
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
@@ -2391,7 +2391,7 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 
 	while (*String)
 	{
-		c = *String ;
+		c = (u8)*String ;
 
 		if (c>=0x30 && c<=0x39)
 			COnScreen__DrawFontTexture(ppDLP, (CGridGraphic *)pNumbers4Bit[c-0x30], nX, nY, XScale, YScale) ;
@@ -2413,12 +2413,8 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 				font = (CGridGraphic *)FontLittleC ;
 			else if (c == '#')
 				font = (CGridGraphic *)FontTrademark ;
-			else if (c == '<' && turokGerman())
-				font = (CGridGraphic *)FontGermanA ;
-			else if (c == '>' && turokGerman())
-				font = (CGridGraphic *)FontGermanO ;
-			else if (c == '/' && turokGerman())
-				font = (CGridGraphic *)FontGermanU ;
+			else if (c == '\'' || c >= 0xc0)
+				font = (CGridGraphic *)turokAccentGlyph(c) ;
 			else
 			{
 				c &= 0x1f ;
@@ -2540,7 +2536,7 @@ void COnScreen__DrawText(Gfx **ppDLP,
 	COnScreen	*pThis = &GetApp()->m_OnScreen ;
 
 	if (FontType != KANJI_FONT)
-		String = turokGermanText(String, FontType == LARGE_FONT) ;
+		String = turokText(String, FontType == LARGE_FONT) ;
 
 	if (centre)
 	{
@@ -3706,7 +3702,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 					break ;
 
 			}
-			COnScreen__SetFontScale(turokGerman() ? active->Scale*.8f : active->Scale, active->Scale) ;
+			COnScreen__SetFontScale(g_cfg_language ? active->Scale*.8f : active->Scale, active->Scale) ;
 			COnScreen__DrawText(ppDLP, active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
 		}
 

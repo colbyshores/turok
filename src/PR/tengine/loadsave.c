@@ -5,7 +5,7 @@
 #include "loadsave.h"
 #include "tmove.h"
 #include "gfx16bit.h"
-#include "turok_german.h"
+#include "turok_language.h"
 #include "audio.h"
 
 extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
@@ -1094,8 +1094,8 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 				{
 					/* German puts the verb last */
 					CRequestor__Construct(&GetApp()->m_Requestor,
-									turokGerman() ? text_thisgame : text_delete,
-									turokGerman() ? text_delete : text_thisgame) ;
+									g_cfg_language == TUROK_GERMAN ? text_thisgame : text_delete,
+									g_cfg_language == TUROK_GERMAN ? text_delete : text_thisgame) ;
 					GetApp()->m_bRequestor = TRUE ;
 					GetApp()->m_Requestor.m_Selection = REQUESTOR_NO ;
 					SaveRequestMode = 2 ;
@@ -1260,7 +1260,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 			COnScreen__SetFontColor(ppDLP, 255, 255, 255, 255, 0, 255) ;
 	COnScreen__DrawText(ppDLP,
 							  text_createnewslot,
-							  SAVE_NAMEX+(turokGerman() ? 6 : 8), SAVE_NAMEY+8+(y*8),
+							  SAVE_NAMEX+(g_cfg_language ? 6 : 8), SAVE_NAMEY+8+(y*8),
 							  (int)(255 * pThis->m_Alpha), FALSE, FALSE) ;
 	y++ ;
 
@@ -1288,7 +1288,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 
 	// draw options down right side
 	COnScreen__InitFontDraw(ppDLP) ;
-	if (turokGerman())
+	if (g_cfg_language)
 		COnScreen__SetFontScale(0.7f, 1.0f) ;
 	for (i=0; i<SAVEMEMORY_END_SELECTION; i++)
 	{
@@ -1309,7 +1309,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 // Construct REQUESTOR structure
 //------------------------------------------------------------------------
 // REQUESTOR OPTIONS
-#define REQUESTOR_WIDTH		(turokGerman() ? 280 : 200)
+#define REQUESTOR_WIDTH		(g_cfg_language ? 280 : 200)
 #define REQUESTOR_HEIGHT	(100)
 
 #define REQUESTOR_X 			((320/2) - (REQUESTOR_WIDTH/2))
@@ -1466,7 +1466,7 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 // Construct MESSAGEBOX structure
 //------------------------------------------------------------------------
 // MESSAGEBOX OPTIONS
-#define MESSAGEBOX_WIDTH		(turokGerman() ? 280 : 200)
+#define MESSAGEBOX_WIDTH		(g_cfg_language ? 280 : 200)
 #define MESSAGEBOX_HEIGHT		(100)
 
 #define MESSAGEBOX_X 			((320/2) - (MESSAGEBOX_WIDTH/2))

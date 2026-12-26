@@ -6,6 +6,7 @@
  *
  * FILE (little-endian): PackHdr, `nobjects` PackObj, `nsets` PackBlock, `nsounds` PackSound, then the blocks. */
 #include "turok_german.h"
+#include "turok_language.h"
 #include "turok_voice.h"
 #include "turok_voicepack.h"
 #include "turok_audiodiag.h"
@@ -29,7 +30,6 @@ extern int   svcGetThreadPriority(int *out, uint32_t handle);
 #include <sys/mman.h>
 #endif
 
-extern int g_cfg_german;                        /* config.c: 0 US, 1 German */
 extern int turokFindDataFile(const char *name, char *path, size_t n);
 extern uint32_t turokCrc32(const uint8_t *p, size_t n);
 extern uint8_t _staticSegmentRomStart[];        /* the cart image */
@@ -185,17 +185,12 @@ void turokGermanInit(void)
     }
     fclose(f);
     s_size = h.file_size;
-    if (g_cfg_german) begin_read();
+    turokGermanPrepare();
 }
 
-int  turokGermanInstalled(void) { return s_path[0] != 0; }
-int  turokGerman(void) { return g_cfg_german && s_path[0]; }
+int  turokGerman(void) { return g_cfg_language == TUROK_GERMAN && s_path[0]; }
 int  turokGermanLevel(void) { return s_level; }
-void turokGermanSetEnabled(int on)
-{
-    g_cfg_german = on ? 1 : 0;
-    if (on) begin_read();                       /* the level that will use it is some time away */
-}
+void turokGermanPrepare(void) { if (turokGerman()) begin_read(); }     /* the level that will use it is some time away */
 
 /* ---- models and textures ---- */
 

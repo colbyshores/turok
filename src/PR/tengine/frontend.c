@@ -6,7 +6,7 @@
 #include "audio.h"
 #include "sfx.h"
 #include "dlists.h"
-#include "turok_german.h"
+#include "turok_language.h"
 
 
 /*****************************************************************************
@@ -388,7 +388,7 @@ t_Credit TheCredits[] =
 	{CREDIT_XS, CREDIT_YS, ""},
 
 	// translations
-	{CREDIT_GERMAN},		/* the next CREDIT_GERMAN_ROWS are the German version's */
+	{CREDIT_GERMAN},		/* the next CREDIT_GERMAN_ROWS are the German text's */
 	{CREDIT_TXS, CREDIT_TYS, ""},
 	{CREDIT_TXS, CREDIT_TYS, "translation"},
 	{CREDIT_TXS, CREDIT_TYS, ""},
@@ -730,7 +730,7 @@ static t_Credit *CCredits__Next(t_Credit *pCredit)
 {
 	pCredit++ ;
 	if (pCredit->xs == CREDIT_GERMAN)
-		pCredit += turokGerman() ? 1 : 1 + CREDIT_GERMAN_ROWS ;
+		pCredit += g_cfg_language == TUROK_GERMAN ? 1 : 1 + CREDIT_GERMAN_ROWS ;
 	return pCredit ;
 }
 

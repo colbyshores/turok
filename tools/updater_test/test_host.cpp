@@ -59,6 +59,7 @@ static int requests_for(const char *needle)
 	return n;
 }
 static char g_line[64];
+extern "C" char *turokText(const char *text, int) { return const_cast<char *>(text); }     /* English (turok_language.c) */
 static int line_has(const char *what) { g_line[0] = 0; turokUpdaterLine(g_line, sizeof g_line); return strstr(g_line, what) != nullptr; }
 
 static void clear_requests(void)
