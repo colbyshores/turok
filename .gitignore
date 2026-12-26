@@ -153,5 +153,9 @@ run-data/
 # --- Enemy model pack (built from the owner's ROM by tools/hd_enemies/) ---
 /modelpack/
 
+# --- German version pack (built from the owner's robotsde.kpf and ROM by tools/german/) ---
+/germanpack/
+*.kpf
+
 # --- Texture and voice packs: made from your ROM / third-party art, never committed ---
 *.pak

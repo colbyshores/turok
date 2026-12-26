@@ -495,6 +495,7 @@ extern	BOOL		CTMove__WeaponEmpty					(CTMove *pThis, int weapon, int variation);
 extern	BOOL		CTMove__WeaponFull					(CTMove *pThis, int weapon, BOOL explosive) ;
 extern	int		CTMove__WeaponAmmoPercentage(CTMove *pThis, int weapon, BOOL explosive) ;
 extern	BOOL		CTMove__IsExplosiveAmmo				(CTMove *pThis) ;
+extern	BOOL		CTMove__UsesExplosive				(CTMove *pThis, int weapon) ;
 extern	void		CTMove__SetWeaponFiredStatus		(CTMove *pThis, BOOL status);
 extern	void		CTMove__AddAmmo						(CTMove *pThis, int weapon, int amount) ;
 extern	void		CTMove__DecreaseAmmo					(CTMove *pThis, int *pAmt, int nAmt);

@@ -25,6 +25,7 @@
 #include "turok_voice.h"             /* TUROK_VOICE_DEFAULT: the platform default of cfg audio_voices */
 #include "turok_env.h"               /* TENV_FAR_SPLIT */
 #include "turok_fx.h"                /* the fx_* effect toggles */
+#include "turok_language.h"          /* TUROK_LANGUAGES */
 #include "turok_mapview.h"           /* MAPV_*: the bottom-screen map's zoom steps and styles */
 #ifdef PLATFORM_3DS
 #include <3ds.h>                     /* APT_CheckNew3DS: the draw-distance ceiling and the per-console
@@ -131,6 +132,7 @@ float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between t
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
+int   g_cfg_crosshair = 0;           /* 1 = a crosshair where the shots go, 2 = a dot (onscrn.c COnScreen__StageCrosshair) */
 int   g_cfg_hud_bottom = 1;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
                                       * (the map's style button) */
@@ -143,6 +145,11 @@ int   g_cfg_swap_sticks  = 0;        /* New 3DS: 0 = the C-stick nub is the anal
                                       * ignores it. */
 int   g_cfg_recenter_look = 1;       /* 3DS vertical look: 1 = releasing the look stick eases the view back to
                                       * the horizon; 0 = the pitch holds. */
+int   g_cfg_touch_aim    = 0;        /* 3DS: 1 = strokes on the bottom screen turn and tilt the view, a button there opens the
+                                      * map, and the Circle Pad moves (input_3ds.c) */
+int   g_cfg_touch_sensitivity = 5;   /* 3DS: 1 .. 10 */
+int   g_cfg_gyro_aim     = 0;        /* 3DS: 1 = turning the console turns the view (turok_gyro.h) */
+int   g_cfg_gyro_sensitivity = 5;    /* 3DS: 1 .. 10; at 5 the view turns as far as the console */
 int   g_cfg_invert_look  = 1;        /* 3DS vertical look: 1 = inverted (push up = look down); 0 = normal. */
 
 /* PC live-window requests. The options menu (options.c) sets them when the player changes the resolution or
@@ -213,7 +220,7 @@ static const struct { const char *name; int action; } s_bind_keys[] = {
     {"map",         BIND_MAP},      {"pause",       BIND_PAUSE},
     {"weapon_next", BIND_WEAP_NEXT},{"weapon_prev", BIND_WEAP_PREV},
     {"walk",        BIND_WALK},     {"quicksave",   BIND_QUICKSAVE},
-    {"quickload",   BIND_QUICKLOAD},
+    {"quickload",   BIND_QUICKLOAD}, {"ammo_type",   BIND_AMMO},
 };
 #define N_BIND_KEYS ((int)(sizeof s_bind_keys / sizeof s_bind_keys[0]))
 
@@ -225,6 +232,7 @@ void turokBindsSetDefaults(void)
         {"mouse1","key:left_ctrl"}, {"mouse3","key:space"}, {"key:tab","key:m"}, {"key:return","none"},
         {"wheelup","none"}, {"wheeldown","none"},
         {"key:e","none"},   {"key:f5","none"},  {"key:f9","none"},
+        {"key:q","none"},
     };
     int a, s;
     for (a = 0; a < BIND_MAX; a++)
@@ -238,7 +246,7 @@ const char *turokBindActionLabel(int action)
 {
     switch (action) {
         case BIND_FORWARD:   return "forward";
-        case BIND_BACK:      return "back";
+        case BIND_BACK:      return "back ";    /* the space tells it from the menus' "back" (turok_language.c) */
         case BIND_STRAFE_L:  return "strafe l";
         case BIND_STRAFE_R:  return "strafe r";
         case BIND_FIRE:      return "fire";
@@ -250,6 +258,7 @@ const char *turokBindActionLabel(int action)
         case BIND_WALK:      return "walk";
         case BIND_QUICKSAVE: return "quicksave";
         case BIND_QUICKLOAD: return "quickload";
+        case BIND_AMMO:      return "ammo type";
     }
     return "?";
 }
@@ -326,11 +335,12 @@ static const char *s_padbtn_name[PADBTN_MAX] = {
 
 /* PADACT_* -> cfg key stem (`pad_<key>`) + short menu label. Indexed by the PADACT enum. */
 static const struct { const char *key; const char *label; } s_padact[PADACT_MAX] = {
-    {"forward",     "forward"},   {"back",        "back"},
+    {"forward",     "forward"},   {"back",        "back "},
     {"strafe_left", "strafe l"},  {"strafe_right","strafe r"},
     {"fire",        "fire"},      {"jump",        "jump"},
     {"map",         "map"},       {"walk",        "walk"},
     {"weapon_next", "weap next"}, {"weapon_prev", "weap prev"},
+    {"ammo_type",   "ammo type"},
 };
 
 /* Reset the pad table to the per-platform stock scheme. 3DS puts digital movement on the face buttons
@@ -350,6 +360,7 @@ void turokPadSetDefaults(void)
                                                       * cycle the weapons) */
     g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_DUP;
     g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_DDOWN;
+    g_cfg_padbind[PADACT_AMMO]      = PADBTN_DRIGHT;
 #else /* PC controller */
     g_cfg_padbind[PADACT_FORWARD]   = PADBTN_DUP;    /* D-pad movement; left stick is the analog move stick */
     g_cfg_padbind[PADACT_BACK]      = PADBTN_DDOWN;
@@ -361,6 +372,7 @@ void turokPadSetDefaults(void)
     g_cfg_padbind[PADACT_WALK]      = PADBTN_X;
     g_cfg_padbind[PADACT_WEAP_NEXT] = PADBTN_R;      /* shoulders cycle weapons */
     g_cfg_padbind[PADACT_WEAP_PREV] = PADBTN_L;
+    g_cfg_padbind[PADACT_AMMO]      = PADBTN_Y;
 #endif
 }
 
@@ -480,6 +492,7 @@ typedef struct {
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the PC default (3DS: cfg_console_defaults). */
 int g_cfg_actor_skin = 1;    /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
+int g_cfg_language;          /* TUROK_ENGLISH .. TUROK_GERMAN (turok_language.h) */
 int g_cfg_new_models;        /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
 /* The pack's levels: least height on screen, as a share of the view, to be drawn close / mid; below, the original model. The PC
  * holds one level and draws it at any size that shows it. */
@@ -513,11 +526,16 @@ static const CfgKey s_keys[] = {
     { "swap_sticks",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_swap_sticks },
     { "recenter_look",     CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_recenter_look },
     { "invert_look",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_invert_look },
+    { "touch_aim",         CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_touch_aim },
+    { "touch_sensitivity", CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_touch_sensitivity, 1, 10 },
+    { "gyro_aim",          CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_gyro_aim },
+    { "gyro_sensitivity",  CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_gyro_sensitivity, 1, 10 },
     { "music",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_music },
     { "audio_voices",      CK_BOOL, CC_PLAYER, CP_PC,  &g_cfg_audio_voices },   /* 3DS: not saved; read from turok.dev.cfg only (below) */
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
     { "hud_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_hud_bottom },
+    { "crosshair",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_crosshair, 0, 2 },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },
     { "fog",               CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_fog },
@@ -527,6 +545,7 @@ static const CfgKey s_keys[] = {
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
     { "new_models",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_new_models },
+    { "language",          CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_language, 0, TUROK_LANGUAGES - 1 },
     { "model_lod_close",   CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_close },
     { "model_lod_mid",     CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_mid },
     { "model_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_model_lod_max, 0, 32 },

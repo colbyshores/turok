@@ -371,8 +371,14 @@
 		; the alpha test dropped every blade while GL's clamp showed the land column. In-range values
 		; pass through untouched (max/min with 0 and 1 are the identity there); the colour fade g below
 		; is unchanged by the t clamp (fxgg.x > 0 and g is itself clamped to 0..1).
-		max r15.xy, zerovec.xy, r15.xy
-		min r15.xy, onevec.xy, r15.xy
+		; Not for a flame's light or a shaped shadow (seams 9, 10; range 0): their strip runs over walls whose corners
+		; lie far outside it, and a corner cut off here bends the whole line between two of them. The sampler clamps.
+		mov r12.x, fx[7].w
+		cmp zerovec.x, lt, lt, r12.x
+		ifc cmp.x
+			max r15.xy, zerovec.xy, r15.xy
+			min r15.xy, onevec.xy, r15.xy
+		.end
 		mul r15.zw, fx[7].xxxx, r10.xxxy      ; the baked mask (unit 2, texcoord2 = outtc1.zw): noise s, t * k
 		; The src2 swizzle is spelled .xxzw, not .zw: picasso encodes a 2-char .zw on a .zw write
 		; whose src2 is the destination itself LEFT-aligned ([z,w,w,w]), so the hardware reads w,w and

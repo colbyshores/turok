@@ -4,9 +4,9 @@
  * The DSP decodes the pack's DSP-ADPCM, resamples (polyphase) and mixes the dry signal to the output, so the
  * audio thread no longer touches the dry signal at all. What the CPU still plays is the reverb:
  *
- *  - ndsp channel 0 is the synth's own output stream (audio_3ds.c). In hardware mode it carries only the
- *    reverb return: the control engine's Acmd list runs the CPU reverb on the effects bus, and the
- *    result is the stream. The dry bus is not loaded (turokVoiceBus() has no dry pointers).
+ *  - ndsp channel 0 is the synth's own output stream (audio_3ds.c). In hardware mode it carries the
+ *    reverb return (the control engine's Acmd list runs the CPU reverb on the effects bus) and the dry
+ *    signal of the voices that have no channel of their own.
  *  - the effects bus is fed by the software voice engine (voice_soft.c) in SOFT_AUX_ONLY mode: it decodes and
  *    resamples only the voices whose effects send is audible (a few sounds, not every voice).
  *
@@ -14,9 +14,10 @@
  * never-called), and the effect would have to be ported off the Acmd list, onto the game core. This design
  * keeps the reverb where it was, on the audio thread's core, and its cost is measured in the [audio] report.
  *
- * Channels 1..23 play voices (channel 0 is the stream). When all 23 are busy a new voice steals one:
- * the lowest priority, then the quietest, then the oldest non-music voice (see steal()). Music voices and
- * voices of higher priority than the new one (the ambient loops) are never stolen.
+ * Channels 1..23 play voices (channel 0 is the stream). The synth has more voices than that (TUROK_VOICE_MAX;
+ * the music alone holds 10 to 16 channels), so a voice that starts while all 23 are busy is played by the
+ * software engine into the stream instead. No voice is ever stopped to make room: the synth and the game
+ * already choose what to cut, as on the N64, and a second cut here ended sounds in the middle (issue #3).
  *
  * Threads: every call here (and the ndsp calls they make) comes from the audio thread - the control pass inside
  * BUILD and turokVoiceFrame in MIX - and the state is private to it. The game thread only reaches the synth
@@ -37,7 +38,6 @@
 #define FIRST_CHAN   1          /* ndsp channel 0 carries the synth's own stream */
 #define NUM_CHAN     23
 #define MAX_BUFS     8          /* wave buffers of one channel: intro + loop (+ finite loop repeats + tail) */
-#define MUSIC_BANK   0          /* TUROK_BANK_SEQ: music instruments are never stolen */
 #define TONE_HZ      6000.0f    /* per-voice one-pole low-pass: the N64 resampler's tone (see below) */
 
 /*
@@ -67,19 +67,16 @@ typedef struct {                /* one synth voice (0 .. TUROK_VOICE_MAX - 1) */
     const TurokVoiceSample *sample;     /* playing sample (placed on a channel or not); NULL = free */
     const TurokVoiceSample *queued;     /* sample to begin at the next frame */
     int       stop;                     /* stop at the next frame */
-    int       chan;                     /* index into s_chan, -1 = not on a channel (finished, stolen or dropped) */
-    int       priority;                 /* the synth's: a voice never loses its channel to one of lower priority */
+    int       chan;                     /* index into s_chan, -1 = not on a channel (finished, or in software) */
     float     rate;                     /* latest requested */
     TurokVoiceMix mix;
     float     sentRate;                 /* last values given to ndsp */
     TurokVoiceMix sentMix;
-    unsigned  born;                     /* frame it started on */
 } Voice;
 
 static const TurokVoicePack *s_pack;
 static Chan     s_chan[NUM_CHAN];
 static Voice    s_voice[TUROK_VOICE_MAX];
-static unsigned s_frame;
 
 /* statistics window (turokVoiceTakeWindow) */
 static TurokVoiceWindow s_win;
@@ -87,8 +84,6 @@ static u64 s_winCommit, s_winSoft, s_commitMax;
 
 extern int audio3dsNdspReady(void);        /* audio_3ds.c: ndsp is open */
 
-static int  frontGain(const TurokVoiceMix *m) { return m->front[0] > m->front[1] ? m->front[0] : m->front[1]; }
-static int  isMusic(const Voice *v) { return v->sample && v->sample->bank == MUSIC_BANK; }
 static int  chanId(int c) { return FIRST_CHAN + c; }
 
 /* ---- channels ---- */
@@ -171,47 +166,17 @@ static int freeChan(void)
     return -1;
 }
 
-/*
- * All channels are busy: take one for a voice of `priority` from the voice that will be missed least - the
- * lowest priority, then the lowest current front gain (a voice in its release, or far away, or just starting
- * its attack), then the oldest. Music voices and voices of higher priority (the ambient loops) are never
- * candidates. Returns the freed channel, or -1 when there is no candidate.
- */
-static int steal(int priority)
-{
-    int c, best = -1;
-
-    for (c = 0; c < NUM_CHAN; c++) {
-        const Voice *v = &s_voice[s_chan[c].voice];
-        if (isMusic(v) || v->priority > priority) continue;
-        if (best < 0) { best = c; continue; }
-        {   const Voice *b = &s_voice[s_chan[best].voice];
-            const int gv = frontGain(&v->mix), gb = frontGain(&b->mix);
-            if (v->priority != b->priority) { if (v->priority < b->priority) best = c; }
-            else if (gv < gb || (gv == gb && v->born < b->born)) best = c;
-        }
-    }
-    if (best < 0) return -1;
-    softVoiceStop(s_chan[best].voice);          /* the reverb stops with it */
-    s_win.steals++;
-    release(best);
-    return best;
-}
-
-/* Begin the voice's queued sample on a channel (stealing one if need be). */
+/* Begin the voice's queued sample: on a channel, or, with all of them busy, in software. */
 static void begin(int vi)
 {
     Voice *v = &s_voice[vi];
-    int c = freeChan();
+    const int c = freeChan();
 
     v->sample = v->queued;
     v->queued = NULL;
-    v->born = s_frame;
-    if (c < 0) c = steal(v->priority);          /* a music voice may take an effect's channel, never another music voice's */
-    if (c < 0) {                                /* nothing to take: this voice is not heard */
-        softVoiceStop(vi);
-        v->sample = NULL;
-        s_win.dropped++;
+    if (c < 0) {
+        softVoiceSetDry(vi);
+        s_win.soft++;
         return;
     }
     play(c, v);
@@ -236,7 +201,7 @@ void turokVoiceStart(int voice, const TurokVoiceSample *sample, int priority, fl
 {
     Voice *v = &s_voice[voice];
 
-    v->priority = priority;
+    (void)priority;                             /* nothing is ever stolen (begin()) */
     v->queued = sample;
     v->stop = 0;
     v->rate = rateHz;
@@ -266,14 +231,13 @@ void turokVoiceStop(int voice)
 }
 
 /* The frame boundary: apply the stops and starts, push the new levels and pitches to the DSP, and render the
- * effects bus for the reverb. */
+ * software voices and the effects bus. */
 void turokVoiceFrame(int nSamples)
 {
     const u64 t0 = svcGetSystemTick();
-    int i, c, used = 0, playing = 0, pass;
+    int i, c, used = 0, playing = 0;
     u64 t1;
 
-    s_frame++;
     for (i = 0; i < TUROK_VOICE_MAX; i++) {
         Voice *v = &s_voice[i];
         if (v->stop) {
@@ -289,9 +253,8 @@ void turokVoiceFrame(int nSamples)
         if (k->voice >= 0 && k->nbufs && *(volatile u8 *)&k->wb[k->nbufs - 1].status == NDSP_WBUF_DONE)
             release(c);
     }
-    for (pass = 0; pass < 2; pass++)            /* music starts first, so effects cannot starve it of a channel */
-        for (i = 0; i < TUROK_VOICE_MAX; i++)
-            if (s_voice[i].queued && (s_voice[i].queued->bank == MUSIC_BANK) == (pass == 0)) begin(i);
+    for (i = 0; i < TUROK_VOICE_MAX; i++)
+        if (s_voice[i].queued) begin(i);
 
     for (i = 0; i < TUROK_VOICE_MAX; i++) {
         Voice *v = &s_voice[i];
@@ -303,7 +266,7 @@ void turokVoiceFrame(int nSamples)
     }
 
     t1 = svcGetSystemTick();
-    softVoiceFrame(nSamples);                   /* the reverb's input */
+    softVoiceFrame(nSamples);                   /* the reverb's input, and the voices without a channel */
     s_winCommit += t1 - t0;
     s_winSoft += svcGetSystemTick() - t1;
 
@@ -318,14 +281,7 @@ void turokVoiceFrame(int nSamples)
     if (t1 - t0 > s_commitMax) s_commitMax = t1 - t0;
 }
 
-const TurokVoiceBus *turokVoiceBus(void)
-{
-    static TurokVoiceBus bus;
-
-    bus = *softVoiceBus();
-    bus.dryL = bus.dryR = NULL;                 /* the dry signal is the DSP's */
-    return &bus;
-}
+const TurokVoiceBus *turokVoiceBus(void) { return softVoiceBus(); }
 
 /* Audio thread: the counters since the last call (then cleared). */
 void turokVoiceTakeWindow(TurokVoiceWindow *w)

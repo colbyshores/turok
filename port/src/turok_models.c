@@ -61,7 +61,7 @@ static void model_log(const char *s)
 #endif
 }
 
-static uint32_t crc32_of(const uint8_t *p, size_t n)
+uint32_t turokCrc32(const uint8_t *p, size_t n)
 {
     uint32_t c = 0xFFFFFFFFu;
     static uint32_t t[256];
@@ -116,7 +116,7 @@ static void read_look(int i)
 {
     const ModelEnt *e = &s_ent[i];
     int ok = fseek(s_fp, (long) e->off, SEEK_SET) == 0 && fread(s_blob[i], 1, e->size, s_fp) == e->size
-             && crc32_of(s_blob[i], e->size) == e->crc && look_ok(s_blob[i], e->size);
+             && turokCrc32(s_blob[i], e->size) == e->crc && look_ok(s_blob[i], e->size);
     LOCK();
     s_state[i] = ok ? M_READ : M_BAD;
     UNLOCK();
@@ -155,7 +155,7 @@ void turokModelsInit(void)
         || !s_hdr.nlooks || s_hdr.nlooks > MODEL_LOOKS) goto bad;
     n = s_hdr.nlooks * sizeof *s_ent;
     s_ent = (ModelEnt *) malloc(n);
-    if (!s_ent || fread(s_ent, 1, n, s_fp) != n || crc32_of((const uint8_t *) s_ent, n) != s_hdr.index_crc) goto bad;
+    if (!s_ent || fread(s_ent, 1, n, s_fp) != n || turokCrc32((const uint8_t *) s_ent, n) != s_hdr.index_crc) goto bad;
     if (fseek(s_fp, 0, SEEK_END) || (uint32_t) ftell(s_fp) != s_hdr.file_size) goto bad;
     for (n = 0; n < s_hdr.nlooks; n++)
         if (s_ent[n].off > s_hdr.file_size || s_ent[n].size > s_hdr.file_size - s_ent[n].off) goto bad;

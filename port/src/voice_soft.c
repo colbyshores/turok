@@ -8,8 +8,9 @@
  * The mix is integer, as the N64's: Q15 gains, int32 buses.
  *
  * On the PC it is the whole voice backend (the turokVoice* wrappers at the end). On the 3DS the DSP plays
- * the dry signal (voice_3ds.c) and this engine runs in SOFT_AUX_ONLY mode: it renders only the voices that
- * send to the reverb, so the CPU's reverb has its input.
+ * the dry signal (voice_3ds.c) and this engine runs in SOFT_AUX_ONLY mode: it renders the voices that
+ * send to the reverb, so the CPU's reverb has its input, plus the dry signal of any voice the DSP has no
+ * channel for.
  */
 #include "turok_voice.h"
 #include "turok_voicepack.h"
@@ -44,6 +45,7 @@ typedef struct {
     const TurokVoiceSample *queued;     /* sample to begin at the next frame */
     int       stopped;                  /* silence the voice at the next frame */
     int       begun;                    /* the source stream has been entered (aux-only starts lazily) */
+    int       dry;                      /* aux-only: this voice renders its dry signal here too */
     uint32_t  step;                     /* resampler step, 0x10000 = one input sample per output sample */
     int32_t   mix[M_COUNT];             /* level at the end of the last frame, Q15 */
     int32_t   mixTarget[M_COUNT];       /* level at the end of the coming frame, Q15 */
@@ -153,7 +155,7 @@ static void beginVoice(Voice *v)
 /* Mix `n` output samples of one voice into the buses. */
 static void renderVoice(Voice *v, int n)
 {
-    const int c0 = s_mode == SOFT_AUX_ONLY ? M_AUX_L : M_FRONT_L;      /* the first bus this voice feeds */
+    const int c0 = s_mode == SOFT_AUX_ONLY && !v->dry ? M_AUX_L : M_FRONT_L;  /* the first bus this voice feeds */
     const uint32_t step = v->step;
     uint32_t acc = v->acc, consumed, p = 0;
     int16_t in[4 + 2 * TUROK_VOICE_BUS_SAMPLES + 4];
@@ -203,11 +205,10 @@ static int sendsToAux(const Voice *v)
 
 void softVoiceFrame(int nSamples)
 {
-    const int c0 = s_mode == SOFT_AUX_ONLY ? M_AUX_L : M_FRONT_L;      /* the first bus the mode fills */
     int v, i, c;
 
     if (nSamples > TUROK_VOICE_BUS_SAMPLES) nSamples = TUROK_VOICE_BUS_SAMPLES;
-    for (c = c0; c < M_COUNT; c++) memset(s_sum[c], 0, (size_t)nSamples * sizeof(int32_t));
+    memset(s_sum, 0, sizeof s_sum);
     s_rendered = 0;
 
     for (v = 0; v < TUROK_VOICE_MAX; v++) {
@@ -218,7 +219,7 @@ void softVoiceFrame(int nSamples)
         /* aux-only: a voice that has never sent to the reverb is not played (most sounds are dry); one whose
          * send starts later (an attack that begins at silence) starts from its beginning then, and once
          * playing it plays out, so the reverb keeps its tail */
-        if (s_mode != SOFT_AUX_ONLY || vo->begun || sendsToAux(vo)) {
+        if (s_mode != SOFT_AUX_ONLY || vo->dry || vo->begun || sendsToAux(vo)) {
             if (!vo->begun) beginVoice(vo);
             renderVoice(vo, nSamples);
             s_rendered++;
@@ -226,7 +227,7 @@ void softVoiceFrame(int nSamples)
         memcpy(vo->mix, vo->mixTarget, sizeof vo->mix);
     }
     for (c = 0; c < 4; c++) {
-        if ((c < M_AUX_L && s_mode == SOFT_AUX_ONLY) || !s_rendered)    /* a silent bus: no dry signal here, or no voice */
+        if (!s_rendered)
             memset(s_bus[c], 0, (size_t)nSamples * sizeof(int16_t));
         else
             for (i = 0; i < nSamples; i++) s_bus[c][i] = toS16(s_sum[c][i]);
@@ -266,11 +267,13 @@ void softVoiceStart(int voice, const TurokVoiceSample *sample, float rateHz, con
     Voice *v = &s_voice[voice];
     v->queued = sample;
     v->stopped = 0;
+    v->dry = 0;
     setRate(v, rateHz);
     setMix(v, mix);
     memcpy(v->mix, v->mixTarget, sizeof v->mix);    /* a new sound starts at its initial level */
 }
 
+void softVoiceSetDry(int voice) { s_voice[voice].dry = 1; }
 void softVoiceSetRate(int voice, float rateHz) { setRate(&s_voice[voice], rateHz); }
 void softVoiceSetMix(int voice, const TurokVoiceMix *mix) { setMix(&s_voice[voice], mix); }
 

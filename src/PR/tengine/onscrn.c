@@ -11,7 +11,9 @@
 #include "sun.h"
 
 #include "gfx16bit.h"
+#include "turok_language.h"
 #ifdef PLATFORM_PORT
+#include "turok_fx.h"	/* turok_crosshair_stage */
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
 #endif
 #include "turok_hwinstr.h"
@@ -110,12 +112,6 @@
 // ---------------------- English text ---------------------------
 static char	text_low_health[] = {"low health"} ;
 static char	text_low_armor[] = {"low armor"} ;
-#endif
-
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_low_health[] = {"gesundheit schwach"} ;
-static char	text_low_armor[] = {"r/stung shwach"} ;		//u.
 #endif
 
 #ifdef KANJI
@@ -976,6 +972,27 @@ void COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP)
 		COnScreen__DrawAmmo(pThis, ppDLP, BELOW_AMMO_X, BELOW_Y) ;
 	if (s_PerfShown)
 		COnScreen__DrawPerfBelow(ppDLP) ;
+}
+
+/* The crosshair (options > display, on the PC options): while the player walks about with a weapon that shoots. The knife
+ * and the tomahawk have nothing to aim. No cutscene (the caller's test), demo, menu or fade, and not under the classic map. */
+void COnScreen__StageCrosshair(void)
+{
+	extern int g_cfg_crosshair ;
+	CEngineApp				*pApp = GetApp() ;
+	CGameObjectInstance	*pPlayer = CEngineApp__GetPlayer(pApp) ;
+
+	if (!g_cfg_crosshair || (pApp->m_Mode != MODE_GAME) || CAttractDemo__Active() || !pPlayer || !pPlayer->m_AI.m_Health)
+		return ;
+	if (		pApp->m_bPause || (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bGameOver
+			|| (pApp->m_Warp != WARP_NOT_WARPING) || (pApp->m_Death != DEATH_NOT_DIEING)
+			|| CCamera__InLetterBoxMode(&pApp->m_Camera) || (pApp->m_MapMode && !turok_map_bottom()) )
+		return ;
+	if ((CTurokMovement.WeaponCurrent < AI_OBJECT_WEAPON_TEKBOW) || (CTurokMovement.WeaponCurrent > AI_OBJECT_WEAPON_CHRONOSCEPTER))
+		return ;
+	if (CTurokMovement.WeaponMode >= TWEAPONMODE_GOINGTOSTAYOFF)		/* put away, not between two weapons */
+		return ;
+	turok_crosshair_stage(g_cfg_crosshair == 2) ;
 }
 #else
 #define	COnScreen__HudBelow()	FALSE
@@ -2374,7 +2391,7 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 
 	while (*String)
 	{
-		c = *String ;
+		c = (u8)*String ;
 
 		if (c>=0x30 && c<=0x39)
 			COnScreen__DrawFontTexture(ppDLP, (CGridGraphic *)pNumbers4Bit[c-0x30], nX, nY, XScale, YScale) ;
@@ -2396,14 +2413,8 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 				font = (CGridGraphic *)FontLittleC ;
 			else if (c == '#')
 				font = (CGridGraphic *)FontTrademark ;
-#ifdef GERMAN
-			else if (c == '<')
-				font = (CGridGraphic *)FontGermanA ;
-			else if (c == '>')
-				font = (CGridGraphic *)FontGermanO ;
-			else if (c == '/')
-				font = (CGridGraphic *)FontGermanU ;
-#endif
+			else if (c == '\'' || c >= 0xc0)
+				font = (CGridGraphic *)turokAccentGlyph(c) ;
 			else
 			{
 				c &= 0x1f ;
@@ -2523,6 +2534,9 @@ void COnScreen__DrawText(Gfx **ppDLP,
 	u8	*string ;
 
 	COnScreen	*pThis = &GetApp()->m_OnScreen ;
+
+	if (FontType != KANJI_FONT)
+		String = turokText(String, FontType == LARGE_FONT) ;
 
 	if (centre)
 	{
@@ -3688,11 +3702,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 					break ;
 
 			}
-#ifdef GERMAN
-			COnScreen__SetFontScale(active->Scale*.8, active->Scale) ;
-#else
-			COnScreen__SetFontScale(active->Scale, active->Scale) ;
-#endif
+			COnScreen__SetFontScale(g_cfg_language ? active->Scale*.8f : active->Scale, active->Scale) ;
 			COnScreen__DrawText(ppDLP, active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
 		}
 

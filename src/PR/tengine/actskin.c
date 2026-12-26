@@ -26,6 +26,7 @@
 #include "cartdir.h"
 #include "geometry.h"
 #include "matdefs.h"
+#include "turok_german.h"
 #include "tengine.h"
 #include "textload.h"
 #include "turok_fx.h"			/* tgfx_mesh_geometry */
@@ -597,7 +598,7 @@ static int SkinFindLook(CGameObjectInstance *pThis, const CSkinKey *pKey, CIndex
 		nParts = CUnindexedSet__GetBlockCount(&us);
 		part[n] = (nModel < 0 || !nParts) ? 0xfe : (BYTE) ((DWORD *) CUnindexedSet__GetBasePtr(&us))[nModel % nParts];
 	}
-	return turokModelFind(pThis->ah.ih.m_nObjType, part, pKey->nNodes);
+	return turokModelFind(turokGermanLookObject(pThis->ah.ih.m_nObjType), part, pKey->nNodes);
 }
 
 CActorSkin *CActorSkin__Find(CGameObjectInstance *pThis, CAnimDraw *pAnimDraw)

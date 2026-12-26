@@ -4,6 +4,7 @@
 #include "tengine.h"
 #include "train.h"
 #include "tmove.h"
+#include "turok_language.h"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -360,353 +361,6 @@ char	*Train19[] =
 
 #endif
 
-
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char text_traininglevel[] = {"trainingslevel"} ;
-static char text_atrain1[] = {"zum anfangen bitte"} ;
-static char text_atrain2[] = {"beliebigen knopf dr/cken."} ;		//u.
-static char text_atrain3[] = {"um jederzeit zu beenden,"} ;
-static char text_atrain4[] = {"start dr/cken."} ;				//u.
-
-static char text_jumping[] = {"springen"} ;
-static char text_btrain1[] = {"zum springen"} ;
-static char text_btrain2[] = {"knopf r dr/cken."} ;		//u.
-static char text_btrain3[] = {"je l<nger du den sprungknopf"};		//a.
-static char text_btrain4[] = {"gedr/ckt h<ltst, desto"};			//u.a.
-static char text_btrain5[] = {"weiter bewegt sich turok."};
-
-static char text_swimming[] = {"schwimmen"} ;
-static char text_ctrain1[] = {"um zu schwimmen dr/ckst du"};		//u.
-static char text_ctrain2[] = {"die c kn>pfe zum bewegen."};
-static char text_ctrain3[] = {"mit dem knopf r"};
-static char text_ctrain4[] = {"befiehlst du turok"};
-static char text_ctrain5[] = {"aufzutauchen."};
-
-static char text_climbing[] = {"klettern"} ;
-static char text_dtrain1[] = {"mit den c kn>pfen kletterst"};
-static char text_dtrain2[] = {"du die klippen hinauf."};
-static char text_dtrain3[] = {"versuche dich beim klettern"};
-static char text_dtrain4[] = {"umzusehen indem du den analog"};
-static char text_dtrain5[] = {"stick bewegst oder"};
-static char text_dtrain6[] = {"springe hinunter."};
-
-static char text_walking[] = {"gehen"} ;
-static char text_etrain1[] = {"gehe vorsichtig /ber"};		//u.
-static char text_etrain2[] = {"den stamm."};
-static char text_etrain3[] = {"mit dem steuerkreuz"};
-static char text_etrain4[] = {"schaltest du zwischen gehen"};
-static char text_etrain5[] = {"und laufen um."};
-
-static char text_longjump[] = {"weitsprung"} ;
-static char text_ftrain1[] = {"halte im laufen modus"};
-static char text_ftrain2[] = {"den knopf r gedr/ckt,"};		//u.
-static char text_ftrain3[] = {"um weiter zu springen."};
-
-static char text_welldone[] = {"gut gemacht"} ;
-static char text_youhavecompleted[] = {"du hast das"} ;
-static char text_gtrain1[] = {"training f/r anf<nger"};		//u.a.
-static char text_gtrain2[] = {"abgeschlossen."};
-static char text_gtrain3[] = {"mit dem teleport"};
-static char text_gtrain4[] = {"gelangst du zum training"};
-static char text_gtrain5[] = {"f/r fortgeschrittene."};	//u.
-
-										  //"swimming"
-static char text_htrain1[] = {"um durch die tore"};
-static char text_htrain2[] = {"zu schwimmen, steuere"};
-static char text_htrain3[] = {"mit dem analog stick und"};
-static char text_htrain4[] = {"verwende die c kn>pfe, um"};
-static char text_htrain5[] = {"dich nach links und rechts"};
-static char text_htrain6[] = {"zu bewegen."};
-
-static char text_runninglongjump[] = {"weitsprung aus dem lauf"} ;
-static char text_itrain1[] = {"finde halt an den klippen"};
-static char text_itrain2[] = {"indem du /ber den"};		//u.
-static char text_itrain3[] = {"spalt im boden springst."};
-
-										  //"walking"
-static char text_jtrain1[] = {"gehe vorsichtig /ber"};				//u.
-static char text_jtrain2[] = {"die br/cke aus baumst<mmen."};		//u.a.
-static char text_jtrain3[] = {"schau beim gehen"};
-static char text_jtrain4[] = {"nach unten um dir das"};
-static char text_jtrain5[] = {"/berqueren leichter"};		//u.
-static char text_jtrain6[] = {"zu machen."};
-
-static char text_targetpractice[] = {"ziel/bungen"} ;					//u.
-static char text_ktrain1[] = {"schiesse mit den pfeilen"};
-static char text_ktrain2[] = {"auf die roboter"};
-static char text_ktrain3[] = {"damit die br/cke"};			//u.
-static char text_ktrain4[] = {"erscheint."};
-
-							  //"well done"
-							  //"you have completed"
-static char text_ltrain1[] = {"training f/r fortgeschrittene"};		//u.
-static char text_ltrain2[] = {"abgeschlossen."};
-static char text_ltrain3[] = {"mit dem teleporter"};
-static char text_ltrain4[] = {"gelangst du zum training"};
-static char text_ltrain5[] = {"training f/r profis."};			//u.
-
-static char text_deepdiving[] = {"tauchen"} ;
-static char text_mtrain1[] = {"tauche bis zum grund"};
-static char text_mtrain2[] = {"des teichs, um den weg"};
-static char text_mtrain3[] = {"zur anderen seite"};
-static char text_mtrain4[] = {"zu finden."};
-
-						 //"jumping"
-static char text_ntrain1[] = {"springe auf die"};
-static char text_ntrain2[] = {"plattform."};
-static char text_ntrain3[] = {"das geht leichter, wenn"};
-static char text_ntrain4[] = {"du w<hrend des sprungs nach"};	//a.
-static char text_ntrain5[] = {"unten siehst."};
-
-static char text_mapmode[] = {"kartenmodus"} ;
-static char text_otrain1[] = {"dr/ck den knopf r,"};		//u.
-static char text_otrain2[] = {"um den kartenmodus zu"};
-static char text_otrain3[] = {"aktivieren und den weg"};
-static char text_otrain4[] = {"durch die h>hlen"};			//o.
-static char text_otrain5[] = {"zu finden."};
-
-static char text_diagonaljump[] = {"diagonalsprung"} ;
-static char text_ptrain1[] = {"dr/cke den sprungknopf,"};		//u.
-static char text_ptrain2[] = {"und halte die c tasten"};
-static char text_ptrain3[] = {"vorw<rts und links oder"};		//a.
-static char text_ptrain4[] = {"rechts gedr/ckt, um"};		//u.
-static char text_ptrain5[] = {"diagonal zu springen."};
-static char text_ptrain6[] = {"mit dem analog stick kannst"};
-static char text_ptrain7[] = {"du dich in der luft drehen."};
-
-static char text_advanced[] = {"f/r fortgeschrittene"} ;		//u.
-						//"target practice"
-static char text_qtrain1[] = {"schiesse mit den pfeilen"};
-static char text_qtrain2[] = {"auf die roboter."};
-
-static char text_activatingswitches[] = {"schalter aktivieren"} ;
-static char text_rtrain1[] = {"finde die schaltfl<che"};			//a.
-static char text_rtrain2[] = {"zum >ffnen des"};					//o.
-static char text_rtrain3[] = {"holztors."};
-
-						//"well done"
-static char text_strain1[] = {"du hast dein k>nnen"};				//o.
-static char text_strain2[] = {"unter beweis gestellt."};
-static char text_strain3[] = {"waidmannsheil."};
-
-
-char	*Train1[] =
-{
-		text_traininglevel,
-	text_blankline,
-		text_atrain1,
-		text_atrain2,
-	text_blankline,
-		text_atrain3,
-		text_atrain4,
-		0,
-} ;
-char	*Train2[] =
-{
-		text_jumping,
-	text_blankline,
-		text_btrain1,
-		text_btrain2,
-	text_blankline,
-		text_btrain3,
-		text_btrain4,
-		text_btrain5,
-		0,
-} ;
-char	*Train3[] =
-{
-		text_swimming,
-	text_blankline,
-		text_ctrain1,
-		text_ctrain2,
-	text_blankline,
-		text_ctrain3,
-		text_ctrain4,
-		text_ctrain5,
-		0,
-} ;
-char	*Train4[] =
-{
-		text_climbing,
-	text_blankline,
-		text_dtrain1,
-		text_dtrain2,
-	text_blankline,
-		text_dtrain3,
-		text_dtrain4,
-		text_dtrain5,
-		text_dtrain6,
-		0,
-} ;
-char	*Train5[] =
-{
-		text_walking,
-	text_blankline,
-		text_etrain1,
-		text_etrain2,
-	text_blankline,
-		text_etrain3,
-		text_etrain4,
-		text_etrain5,
-		0,
-} ;
-char	*Train6[] =
-{
-		text_longjump,
-	text_blankline,
-		text_ftrain1,
-		text_ftrain2,
-		text_ftrain3,
-		0,
-} ;
-char	*Train7[] =
-{
-		text_welldone,
-		text_youhavecompleted,
-		text_gtrain1,
-		text_gtrain2,
-	text_blankline,
-		text_gtrain3,
-		text_gtrain4,
-		text_gtrain5,
-		0,
-} ;
-
-char	*Train8[] =
-{
-		text_swimming,
-	text_blankline,
-		text_htrain1,
-		text_htrain2,
-		text_htrain3,
-		text_htrain4,
-		text_htrain5,
-		text_htrain6,
-		0,
-} ;
-char	*Train9[] =
-{
-		text_runninglongjump,
-	text_blankline,
-		text_itrain1,
-		text_itrain2,
-		text_itrain3,
-		0,
-} ;
-char	*Train10[] =
-{
-		text_walking,
-	text_blankline,
-		text_jtrain1,
-		text_jtrain2,
-	text_blankline,
-		text_jtrain3,
-		text_jtrain4,
-		text_jtrain5,
-		text_jtrain6,
-		0,
-} ;
-char	*Train11[] =
-{
-		text_targetpractice,
-	text_blankline,
-		text_ktrain1,
-		text_ktrain2,
-		text_ktrain3,
-		text_ktrain4,
-		0,
-} ;
-char	*Train12[] =
-{
-		text_welldone,
-		text_youhavecompleted,
-		text_ltrain1,
-		text_ltrain2,
-	text_blankline,
-		text_ltrain3,
-		text_ltrain4,
-		text_ltrain5,
-		0,
-} ;
-
-char	*Train13[] =
-{
-		text_deepdiving,
-	text_blankline,
-		text_mtrain1,
-		text_mtrain2,
-		text_mtrain3,
-		text_mtrain4,
-		0,
-} ;
-char	*Train14[] =
-{
-		text_jumping,
-	text_blankline,
-		text_ntrain1,
-		text_ntrain2,
-	text_blankline,
-		text_ntrain3,
-		text_ntrain4,
-		text_ntrain5,
-		0,
-} ;
-char	*Train15[] =
-{
-		text_mapmode,
-	text_blankline,
-		text_otrain1,
-		text_otrain2,
-		text_otrain3,
-		text_otrain4,
-		text_otrain5,
-		0,
-} ;
-char	*Train16[] =
-{
-		text_diagonaljump,
-	text_blankline,
-		text_ptrain1,
-		text_ptrain2,
-		text_ptrain3,
-		text_ptrain4,
-		text_ptrain5,
-		text_ptrain6,
-		text_ptrain7,
-		0,
-} ;
-char	*Train17[] =
-{
-		text_targetpractice,
-		text_advanced,
-	text_blankline,
-		text_qtrain1,
-		text_qtrain2,
-		0,
-} ;
-char	*Train18[] =
-{
-		text_activatingswitches,
-	text_blankline,
-		text_rtrain1,
-		text_rtrain2,
-		text_rtrain3,
-		0,
-} ;
-char	*Train19[] =
-{
-	text_blankline,
-		text_welldone,
-	text_blankline,
-		text_strain1,
-		text_strain2,
-	text_blankline,
-		text_strain3,
-		0,
-} ;
-
-#endif
 
 
 #ifdef KANJI
@@ -1112,11 +766,7 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 
 	// draw text option
 	COnScreen__InitFontDraw(ppDLP) ;
-#ifdef GERMAN
-	COnScreen__SetFontScale(0.8, 1.0) ;
-#else
-	COnScreen__SetFontScale(1.0, 1.0) ;
-#endif
+	COnScreen__SetFontScale(g_cfg_language ? 0.8f : 1.0f, 1.0f) ;
 	COnScreen__SetFontColor(ppDLP, 200*1.25, 200*1.25, 138*1.25, 86*1.25, 71*1.25,47*1.25) ;
 
 	switch (pThis->m_ID)
@@ -1181,6 +831,9 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 				break ;
 	}
 
+	if (turokTrainingText(pThis->m_ID))
+		ppText = turokTrainingText(pThis->m_ID) ;
+
 	i = 0 ;
 	y = TRAINING_Y+16 ;
 
@@ -1188,7 +841,7 @@ void CTraining__Draw(CTraining *pThis, Gfx **ppDLP)
 	{
 		while (ppText[i] != 0)
 		{
-			if (ppText[i] == text_blankline)
+			if (!ppText[i][0])				/* text_blankline */
 			{
 				y += 8 ;
 			}

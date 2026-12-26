@@ -241,6 +241,58 @@ int main(void)
         CHECK(!turokMapTapOpens(0), "opened by the button meanwhile: nothing to open");
     }
 
+    /* 10. touch aiming: strokes aim, only a still tap on the button opens the map */
+    {
+        int dx, dy;
+#define AIM(d, x, y, map, play) turokAimTouch(d, x, y, map, play, &dx, &dy)
+        CHECK(!AIM(1, 100, 100, 0, 1) && !dx && !dy, "no jump where the stylus lands");
+        CHECK(!AIM(1, 103, 98, 0, 1) && dx == 3 && dy == -2, "the first pixel aims: no dead zone (%d,%d)", dx, dy);
+        AIM(1, 290, 20, 0, 1);
+        CHECK(dx == 187 && dy == -78 && !turokAimButtonHeld(), "a stroke over the button aims on");
+        AIM(0, 0, 0, 0, 1);
+        CHECK(!dx && !dy && !turokMapTapOpens(1), "it lifts on the button and opens nothing");
+        AIM(1, 40, 200, 0, 1);
+        CHECK(!dx && !dy, "the next stroke starts where it lands");
+        AIM(0, 0, 0, 0, 1);
+        CHECK(!turokMapTapOpens(1), "a tap on the pad opens nothing");
+
+        AIM(1, 290, 20, 0, 1);
+        CHECK(turokAimButtonHeld(), "the button lights");
+        AIM(1, 290 + MAPV_TAP_SLOP - 1, 20, 0, 1);
+        CHECK(!dx && turokAimButtonHeld(), "a finger rolls a little");
+        AIM(0, 0, 0, 0, 1);
+        CHECK(turokMapTapOpens(1) && !turokMapTapOpens(1), "a tap on the button opens the map, once");
+
+        AIM(1, 290, 20, 0, 1);
+        AIM(1, 290 - MAPV_TAP_SLOP, 20, 0, 1);
+        CHECK(!dx && !turokAimButtonHeld(), "a stroke that began on the button: no jump");
+        AIM(1, 270, 25, 0, 1);
+        CHECK(dx == -(20 - MAPV_TAP_SLOP) && dy == 5, "and it aims");
+        AIM(1, 290, 20, 0, 1); AIM(0, 0, 0, 0, 1);
+        CHECK(!turokMapTapOpens(1), "back on the button it still opens nothing");
+
+        CHECK(AIM(1, 100, 100, 1, 1) && AIM(1, 120, 100, 1, 1) && !dx, "the open map has its touches: they pan");
+        CHECK(AIM(1, 140, 100, 0, 1) && !dx, "the map closed under the stylus: this stroke does not aim");
+        AIM(0, 0, 0, 0, 1);
+        AIM(1, 100, 100, 0, 1);
+        CHECK(!AIM(1, 110, 100, 1, 1) && dx == 10, "the map opened by the button under a stroke: it aims on, no pan");
+        AIM(0, 0, 0, 1, 1);
+
+        AIM(1, 100, 100, 0, 1);
+        AIM(1, 150, 100, 0, 0);
+        CHECK(!dx, "no aiming in a menu");
+        AIM(1, 155, 100, 0, 1);
+        CHECK(dx == 5, "and no jump back into the game (%d)", dx);
+        AIM(0, 0, 0, 0, 1);
+        AIM(1, 290, 20, 0, 0); AIM(0, 0, 0, 0, 1);
+        CHECK(!turokMapTapOpens(1), "a touch that began in a menu opens nothing");
+        AIM(1, 290, 20, 0, 1); AIM(0, 0, 0, 0, 1); AIM(0, 0, 0, 0, 0);
+        CHECK(!turokMapTapOpens(1), "a tap is forgotten when the level is left");
+        CHECK(AIM(1, 100, 100, 1, 0), "the map pans in the pause menu");
+        AIM(0, 0, 0, 1, 0);
+#undef AIM
+    }
+
     if (fails) { printf("test_mapview: FAIL (%d)\n", fails); return 1; }
     printf("test_mapview: PASS\n");
     return 0;

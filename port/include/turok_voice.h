@@ -11,7 +11,8 @@
  *   software        voice_soft.c     a CPU model: DSP-ADPCM decode, the N64 4-tap resampler, a gain
  *                                    ramp; returns the mixed buses for the reverb pass (PC)
  *   hardware        voice_3ds.c      one ndsp channel per voice (3DS); the CPU keeps only the reverb: the
- *                                    software engine renders the effects bus for the voices that send to it
+ *                                    software engine renders the effects bus for the voices that send to
+ *                                    it, and whole voices when all channels are busy
  *
  * Both play the one shared pack (turok_voicepack.h), so the PC tests the data the 3DS plays. The
  * calls map 1:1 onto an ndsp channel:
@@ -32,14 +33,13 @@
  *    previous frame's values to the new ones over the frame.
  *  - rateHz is the voice's sample rate (pitch ratio x the synthesizer's output rate), so a sample
  *    stored at the output rate plays at its natural speed when rateHz equals the output rate.
- *  - priority is the synthesizer's own (ALVoice.priority). A backend with fewer channels than voices never
- *    takes a channel from a voice of higher priority than the one starting: the synthesizer does not know
- *    its voice was silenced, so a loop that loses its channel stays silent until the game stops it.
+ *  - priority is the synthesizer's own (ALVoice.priority). Every voice is heard until the synthesizer stops
+ *    it: a backend with fewer channels than voices plays the rest itself and takes no channel back.
  *  - A voice whose sample has played out stays allocated and silent until turokVoiceStop().
  *  - The software backend renders into the buses returned by turokVoiceBus(); the pointers are fixed
  *    for the life of the backend and a frame's contents are valid until the next turokVoiceFrame().
- *    The hardware backend's buses have no dry signal (dryL, dryR are NULL: the DSP plays it); the effects
- *    bus is the software render of the voices that send to the reverb.
+ *    The hardware backend's dry bus holds only the voices it has no channel for (the DSP plays the rest);
+ *    its effects bus is the software render of the voices that send to the reverb.
  */
 #ifndef TUROK_VOICE_H
 #define TUROK_VOICE_H
@@ -64,8 +64,7 @@ typedef struct {
     int16_t aux[2];     /* effects send, left and right */
 } TurokVoiceMix;
 
-/* The mixed signal of one frame. All four are TUROK_VOICE_BUS_SAMPLES long; dryL/dryR are NULL when the
- * dry signal is played elsewhere (hardware backend). */
+/* The mixed signal of one frame. All four are TUROK_VOICE_BUS_SAMPLES long. */
 typedef struct {
     int16_t *dryL, *dryR;
     int16_t *auxL, *auxR;
@@ -92,6 +91,10 @@ void turokVoiceSetup(int outputRate);
 
 /* The pack sample for a wave of the synthesizer's banks; NULL when the pack lacks it. */
 const TurokVoiceSample *turokVoiceResolve(const struct ALWaveTable_s *wave);
+
+/* Take a sample of another pack image into the open one: the backends find every sample's data from the open pack's image, so
+ * the sample's offset is made relative to it (modulo 2^32: both hosts have 32-bit addresses). Both images must stay. */
+void turokVoiceAdopt(TurokVoiceSample *s, const void *image);
 
 /* Write the waves turokVoiceResolve() could not find (it only records them: it runs on the audio thread).
  * Main thread, once per present (os_shim.c on the PC, audioFlushReport on the 3DS). */

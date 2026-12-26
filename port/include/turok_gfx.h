@@ -267,6 +267,7 @@ enum {
      * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
     TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (turok_fx.h seam 9): the grass vertex program with the
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
+    TGFX_MF_REACH      = 1u << 29,   /* with SHADE (WREFL has the bit too): into the shadow's image, the smaller alpha stays, the colour is kept */
     TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
     TGFX_MF_GLOWFORCE  = 1u << 26,
     TGFX_MF_SHOT       = 1u << 30,   /* it left the weapon in hand (flash, bullet, shell, its trail and halo): in the 3DS's 3D it
@@ -677,7 +678,7 @@ void     tgfx_native_end_frame(void);       /* rewind the staging list + drain d
  * use, a cleared frame, another user drew last, a return from the HOME menu or sleep), and the caller must
  * stage a fresh picture this frame. */
 enum { TGFX_SCREEN_TOP = 0, TGFX_SCREEN_BOTTOM = 1 };
-enum { TGFX_BOTTOM_MAP = 1, TGFX_BOTTOM_PADBIND = 2, TGFX_BOTTOM_HUD = 4 };   /* the bottom screen's users (bits) */
+enum { TGFX_BOTTOM_MAP = 1, TGFX_BOTTOM_PADBIND = 2, TGFX_BOTTOM_HUD = 4, TGFX_BOTTOM_AIM = 8 };   /* the bottom screen's users (bits) */
 void     tgfx_stage_screen(int screen, int user);   /* build phase: the screen the following draws are staged
                                                      * for; `user` (TGFX_BOTTOM_*) names a BOTTOM stager */
 extern int g_tgfx_stage_screen;             /* its current value (read per 2-D vertex, so not a call) */

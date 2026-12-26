@@ -75,37 +75,6 @@ static char	text_areyousure[] = {"are you sure"} ;
 #endif
 
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_killerfish[] = {"killerfisch"};
-static char	text_beetle[] = {"riesenk<fer"};	//a.
-static char	text_dragonfly[] = {"riesenlibelle"};
-static char	text_campaignerssoldier[] = {"campaigner soldat"};
-static char	text_campaignersseargent[] = {"campaigner hauptmann"};
-static char	text_poacher[] = {"wilddied"};
-static char	text_dimetrodon[] = {"dimetrodon"};
-static char	text_raptor[] = {"raptor"};
-static char	text_cyborgraptor[] = {"mech raptor"};
-static char	text_leaper[] = {"springer"};
-static char	text_hulk[] = {"riese"};
-static char	text_alieninfantry[] = {"ausserirdische infanterie"};
-static char	text_moschops[] = {"moschops"};
-static char	text_ancientwarrior[] = {"krieger"};
-static char	text_highpriest[] = {"hoher priester"};
-static char	text_cyborg[] = {"cyborg"};
-static char	text_demon[] = {"d<mon"};		//a.
-static char	text_demonlord[] = {"d<mon anf/hrer"};	//a.u.
-static char	text_pteranodon[] = {"pterandon"};
-static char	text_sludgebeast[] = {"schlammungeheuer"};
-static char	text_killerplant[] = {"killerpflanze"};
-static char	text_robot[] = {"kampfroboter"};
-static char	text_triceratops[] = {"trizeratops"};
-static char	text_subterranean[] = {"unterirdischer"};
-
-static char	text_quittraining[] = {"training beenden"} ;
-static char	text_areyousure[] = {"bist du sicher"} ;
-#endif
-
 
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------
@@ -1638,18 +1607,10 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		COnScreen__PrepareSmallFont(&pThis->m_pDLP) ;
 
 		COnScreen__SetFontColor(&pThis->m_pDLP, 255, 55, 255, 255, 255, 255) ;
-#ifndef GERMAN
 		COnScreen__DrawText(&pThis->m_pDLP, "time", (320/2)-(80/2), 22, 255, TRUE, TRUE) ;
-#else
-		COnScreen__DrawText(&pThis->m_pDLP, "zeit", (320/2)-(80/2), 22, 255, TRUE, TRUE) ;
-#endif
 
 		COnScreen__SetFontColor(&pThis->m_pDLP, 255, 255, 55, 255, 255, 255) ;
-#ifndef GERMAN
 		COnScreen__DrawText(&pThis->m_pDLP, "best time", (320/2)+(80/2), 22, 255, TRUE, TRUE) ;
-#else
-		COnScreen__DrawText(&pThis->m_pDLP, "bestzeit", (320/2)+(80/2), 22, 255, TRUE, TRUE) ;
-#endif
 
 		COnScreen__SetFontScale(1.0, 2.0) ;
 		time = pThis->m_BestTrainTime / FRAME_FPS ;
@@ -2659,6 +2620,14 @@ int turokMenuActive(void)
 	CEngineApp *pApp = GetApp();
 	if (!pApp) return 0;
 	return (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bOptions || pApp->m_bLoad;
+}
+
+/* 3DS touch aiming (input_3ds.c): the player looks about in a level now, not in a menu, a cutscene, a demo or a warp. */
+int turokTakesAim(void)
+{
+	CEngineApp *pApp = GetApp();
+	return pApp && (pApp->m_Mode == MODE_GAME) && !pApp->m_bPause && !turokMenuActive() && !CAttractDemo__Active()
+		&& (pApp->m_Warp == WARP_NOT_WARPING) && (pApp->m_Death == DEATH_NOT_DIEING) && !CCamera__InCinemaMode(&pApp->m_Camera);
 }
 #endif
 
@@ -4846,6 +4815,8 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	  if (g_turok_look_sens < 20.0f/128.0f) g_turok_look_sens = 20.0f/128.0f; }
 
 	{ extern float g_look_yaw, g_look_pitch, g_look_yaw_rate, g_look_pitch_rate; static float held_pitch = 0.0f;
+	  extern int g_cfg_touch_aim, g_cfg_gyro_aim, g_cfg_recenter_look; static int _aimed = 0;
+	  const int _aims = g_cfg_touch_aim || g_cfg_gyro_aim;	/* 3DS: the bottom screen or the gyro */
 	  CGameObjectInstance *_lp = CEngineApp__GetPlayer(pThis);
 	  /* SIMGATE: look is applied on logic ticks only, the same way on both axes: the mouse deltas gathered
 	   * over the tick's presents (g_look_yaw/pitch, distances) plus the stick rate once (g_look_*_rate). */
@@ -4855,6 +4826,14 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	    held_pitch += g_look_pitch + g_look_pitch_rate;
 	    if (held_pitch >  1.40f) held_pitch =  1.40f;   /* clamp ~ +/-80 deg */
 	    if (held_pitch < -1.40f) held_pitch = -1.40f;
+	    if (_aims && !CAttractDemo__Active()) {	/* with the look stick no farther than straight up or down */
+	      if (g_cfg_recenter_look && (CTControl__IsLookUp(pCTControl) || CTControl__IsLookDown(pCTControl))) held_pitch *= 0.8f;	/* that stick levels the view when let go, all of it */
+	      float _to = pThis->m_RotXOffset + held_pitch;
+	      if (_to > 1.5f && held_pitch > 0.0f) held_pitch = max(1.5f - pThis->m_RotXOffset, 0.0f);
+	      else if (_to < -1.5f && held_pitch < 0.0f) held_pitch = min(-1.5f - pThis->m_RotXOffset, 0.0f);
+	    }
+	    else if (_aimed) held_pitch = 0.0f;	/* turned off, or a demo: nothing else would level the view again */
+	    _aimed = _aims;
 	    pThis->m_RotXOffset += held_pitch;
 	  }
 	  if (g_turok_logic_tick) g_look_yaw = g_look_pitch = 0.0f; }

@@ -332,6 +332,7 @@ int main(int argc, char **argv)
 #endif
       turokGfxInit(_gw, _gh); }
     BL("main: turokGfxInit done");
+    { extern void turokGermanInit(void); turokGermanInit(); }   /* the German version's pack, if installed (after the cart image) */
     { extern void turokModelsInit(void); turokModelsInit(); }   /* the pack of new models, if installed */
     { extern void turokHdInit(void); turokHdInit(); }   /* HD texture pack, if installed (after config + RomFS) */
 

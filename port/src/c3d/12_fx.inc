@@ -326,8 +326,28 @@ static __attribute__((noinline)) int c3d_fx_grass_stage(const TGfxMaterial *m)
 }
 
 /* Replay time, after the plan is applied: unit 1 = the ramp (clamped), the fx block with shell 0, its reference. */
+static void c3d_fx_stencil_off(void)
+{
+    C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
+    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
+    s_fx_sten = 0;
+}
+/* The grass marks its pixels (bit TURFX_GRASS_BIT); a light or a shadow takes each pixel once by its own bit, `over`: of those
+ * the grass marked. Once per run of draws, not per draw: every stencil call makes citro3d re-send its whole effect block (alpha
+ * test, blend, depth), and an unchanged one re-sent per draw is what turns transparent texels opaque on the console
+ * (06_material_apply.inc). */
+static void c3d_fx_stencil_on(int bit, int over)
+{
+    const int want = bit | (over << 8);
+    if (s_fx_sten == want) return;
+    if (over) C3D_StencilTest(true, GPU_EQUAL, TURFX_GRASS_BIT, TURFX_GRASS_BIT | bit, bit);
+    else C3D_StencilTest(true, bit == TURFX_GRASS_BIT ? GPU_ALWAYS : GPU_NOTEQUAL, bit, bit, bit);
+    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, over ? GPU_STENCIL_INVERT : GPU_STENCIL_REPLACE);
+    s_fx_sten = want;
+}
 static __attribute__((noinline)) void c3d_fx_grass_apply(int fxg_i)
 {
+    if (turok_fx_grass_marks()) c3d_fx_stencil_on(TURFX_GRASS_BIT, 0); else if (s_fx_sten) c3d_fx_stencil_off();
     const C3dFxGrass *e = &s_fx_gd[fxg_i];
     if (s_fx_u1 != e->ramp) {
         C3D_TexSetWrap((C3D_Tex *) e->ramp, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
@@ -537,15 +557,15 @@ static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mt
 
 /* ============================ the flames' light (turok_fx.h seam 9) ============================
  * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
-#define C3D_FX_LIGHT_MAX 192        /* FXL_DRAWS (common/09_fxlight.inc) */
+#define C3D_FX_LIGHT_MAX 288        /* FXL_DRAWS (common/09_fxlight.inc) */
 extern const void *gfx_citro3d_sil_tex(int i);       /* gfx_citro3d.cpp: a shaped shadow's outline, NULL if none */
-static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil; } s_fx_ld[C3D_FX_LIGHT_MAX];
+static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil, reach, over; } s_fx_ld[C3D_FX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)
 {
     const TurokFxLightDraw *d = g_turok_fx_light_cur;
     if (!d || s_fx_ld_n >= C3D_FX_LIGHT_MAX) return -1;
     memcpy(s_fx_ld[s_fx_ld_n].fx, d->fx, sizeof d->fx);
-    s_fx_ld[s_fx_ld_n].bit = d->bit; s_fx_ld[s_fx_ld_n].sil = d->sil;
+    s_fx_ld[s_fx_ld_n].bit = d->bit; s_fx_ld[s_fx_ld_n].sil = d->sil; s_fx_ld[s_fx_ld_n].reach = d->reach; s_fx_ld[s_fx_ld_n].over = d->over;
     return s_fx_ld_n++;
 }
 static int c3d_fx_light_ready(int fxl_i)
@@ -562,20 +582,8 @@ static __attribute__((noinline)) void c3d_fx_light_apply(int fxl_i)
             s_bind0_tex = t; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
         }
     }
-    /* Once per run of pieces, not per piece: every stencil call makes citro3d re-send its whole effect block (alpha
-     * test, blend, depth), and an unchanged one re-sent per draw is what turns transparent texels opaque on the
-     * console (06_material_apply.inc). */
-    if (s_fx_sten != (int) bit) {
-        C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);
-        C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
-        s_fx_sten = (int) bit;
-    }
+    if (s_fx_ld[fxl_i].reach) { if (s_fx_sten) c3d_fx_stencil_off(); }      /* the outline image has no stencil */
+    else c3d_fx_stencil_on((int) bit, s_fx_ld[fxl_i].over);
     s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
     c3d_fx_upload(3, (const float (*)[4]) s_fx_ld[fxl_i].fx);
-}
-static void c3d_fx_stencil_off(void)
-{
-    C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
-    C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
-    s_fx_sten = 0;
 }

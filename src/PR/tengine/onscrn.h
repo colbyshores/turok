@@ -265,6 +265,7 @@ void		COnScreen__Draw(COnScreen *pThis, Gfx **ppDLP);
 BOOL		COnScreen__HudBelow(void);		/* health, lives and ammo go to the bottom screen */
 BOOL		COnScreen__BelowChanged(COnScreen *pThis);	/* once a frame: their picture there is out of date */
 void		COnScreen__DrawBelow(COnScreen *pThis, Gfx **ppDLP);
+void		COnScreen__StageCrosshair(void);	/* the crosshair, where there is something to aim */
 #endif
 void		COnScreen__DrawWeaponSelection(COnScreen *pThis, Gfx **ppDLP) ;
 void		COnScreen__SetHealth(COnScreen *pThis, int nHealth);

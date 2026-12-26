@@ -137,7 +137,7 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
             cval = c3d_stage_const(p, i, m, fog_alpha);
 
             /* Signature of the stage's EFFECTIVE state (funcs, sources, ops, constant rank). */
-            sig[0] = (uint32_t) (s->rgb_func | (s->a_func << 8));
+            sig[0] = (uint32_t) (s->rgb_func | (s->a_func << 8) | (s->a_x4 << 16));
             sig[1] = (uint32_t) (s->rgb_src[0] | (s->rgb_src[1] << 8) | (s->rgb_src[2] << 16));
             sig[2] = (uint32_t) (s->a_src[0] | (s->a_src[1] << 8) | (s->a_src[2] << 16));
             sig[3] = (uint32_t) ((s->rgb_const & 0xff) | ((s->a_const & 0xff) << 8)
@@ -167,6 +167,7 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
                                                 (GPU_TEVSRC) s->a_src[1], (GPU_TEVSRC) s->a_src[2]);
                 C3D_TexEnvOpAlpha(&env, (GPU_TEVOP_A) s->a_op[0],
                                         (GPU_TEVOP_A) s->a_op[1], (GPU_TEVOP_A) s->a_op[2]);
+                if (s->a_x4) C3D_TexEnvScale(&env, C3D_Alpha, GPU_TEVSCALE_4);
                 C3D_SetTexEnv(i, &env);
                 s_wr_tev++;
                 memcpy(s_applied_env[i], sig, sizeof sig);
@@ -203,6 +204,7 @@ static void c3d_mat_apply(const C3dMatPlan *p, const TGfxMaterial *m, int fog_al
             C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, p->blend ? (GPU_BLENDFACTOR) p->blend_src : GPU_ONE,
                            p->blend ? (GPU_BLENDFACTOR) p->blend_dst : GPU_ZERO,
                            GPU_ZERO, p->blend ? GPU_ONE_MINUS_SRC_ALPHA : GPU_ZERO);
+        else if (p->blend_keep_a == 2) C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_MIN, GPU_ZERO, GPU_ONE, GPU_ONE, GPU_ONE);
         else if (p->blend) C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
                                      (GPU_BLENDFACTOR) p->blend_src, (GPU_BLENDFACTOR) p->blend_dst,
                                      p->blend_keep_a ? GPU_ZERO : (GPU_BLENDFACTOR) p->blend_src,

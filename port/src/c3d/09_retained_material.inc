@@ -239,7 +239,7 @@ static int  c3d_fx_light_stage(void);
 static int  c3d_fx_light_ready(int fxl_i);
 static void c3d_fx_light_apply(int fxl_i);
 static void c3d_fx_stencil_off(void);
-static int  s_fx_sten;       /* the stencil bit a flame's light or a shadow left its test on, 0 = the test is off (12_fx.inc) */
+static int  s_fx_sten;       /* what the stencil test was left on by a flame's light, a shadow or the grass, 0 = it is off (12_fx.inc) */
 static int  c3d_fx_wrefl_ready(int fxw_i);
 static void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf);
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
@@ -616,7 +616,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
             s_bind1_tex = gtex1; s_bind1_sig = sig1;
         }
     }
-    if (s_fx_sten && nm->fxl_i < 0) c3d_fx_stencil_off();
+    if (s_fx_sten && nm->fxl_i < 0 && nm->fxg_i < 0) c3d_fx_stencil_off();
     if (nm->fxl_i >= 0) c3d_fx_light_apply(nm->fxl_i);
     else if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
     else if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);

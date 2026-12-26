@@ -19,6 +19,7 @@ extern void *malloc(size_t); extern void *realloc(void *, size_t);
 #include "turok_hwinstr.h"
 #include "turok_env.h"
 #include "turok_fx.h"
+#include "turok_german.h"
 #include "cartdir.h"
 #include "tengine.h"
 #include "mattable.h"
@@ -192,6 +193,7 @@ void CScene__Construct(CScene *pThis, int nWarpID)
 	pThis->m_nWarpID = nWarpID;
 
 	CCartCache__Construct(&pThis->m_Cache);
+	turokGermanSceneStart();		/* nothing of the last scene is resident: the version may change */
 	CAnimationMtxs__Construct();
 
 	// base address of game data on cartridge for DMA operations
@@ -3011,6 +3013,9 @@ void CScene__Draw(CScene *pThis, Gfx **ppDLP)
 		// clears the Z buffer
 		if (!CCamera__InCinemaMode(&GetApp()->m_Camera))
 		{
+#ifdef PLATFORM_PORT
+			COnScreen__StageCrosshair();
+#endif
 			CScene__DrawSelf(pThis, ppDLP, &usInstances);
 		}
 
@@ -3170,6 +3175,7 @@ int CScene__DoSoundEffect(CScene *pThis,
 			{
 				CROMSoundElement elSwap = *pElement;   /* big-endian -> host copy (path is read-only) */
 				turokSwapSoundElement(&elSwap);
+				turokGermanSound(nSoundType, &elSwap.m_nSampleNum, &elSwap.m_Pitch.m_MaxValue);
 				DoSoundElement(&elSwap, pSource, pvSourcePos, Volume, nSoundType, cFX, SndFlags);
 			}
 #else

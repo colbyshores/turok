@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "sfx.h"
 #include "dlists.h"
+#include "turok_language.h"
 
 
 /*****************************************************************************
@@ -15,12 +16,6 @@
 static char	text_nocontrollerfound[] = {"there are no"};
 static char	text_pleasereboot[] = {"controllers attached"};
 static char	text_nintendo[] = {"to the nintendo 64"};
-#endif
-
-#ifdef GERMAN
-static char	text_nocontrollerfound[] = {"controller nicht"};
-static char	text_pleasereboot[] = {"gefunden, bitte"};
-static char	text_nintendo[] = {"neustarten"};
 #endif
 
 #ifdef KANJI
@@ -198,6 +193,8 @@ CCredits		Credits ;
 #define CREDIT_TYS	0.85f
 #define CREDIT_HXS	1.2f
 #define CREDIT_HYS	1.2f
+#define CREDIT_GERMAN		-3		/* -1 and -2 below: the end, the last page */
+#define CREDIT_GERMAN_ROWS	5
 
 t_Credit TheCredits[] =
 {
@@ -390,14 +387,13 @@ t_Credit TheCredits[] =
 	{CREDIT_XS, CREDIT_YS, "dean seltzer as turok"},
 	{CREDIT_XS, CREDIT_YS, ""},
 
-#ifdef GERMAN
 	// translations
+	{CREDIT_GERMAN},		/* the next CREDIT_GERMAN_ROWS are the German text's */
 	{CREDIT_TXS, CREDIT_TYS, ""},
 	{CREDIT_TXS, CREDIT_TYS, "translation"},
 	{CREDIT_TXS, CREDIT_TYS, ""},
 	{CREDIT_XS, CREDIT_YS, "reze memari"},
 	{CREDIT_XS, CREDIT_YS, ""},
-#endif
 #ifdef KANJI
 	// translations
 	{CREDIT_TXS, CREDIT_TYS, ""},
@@ -730,6 +726,14 @@ int	HardCodes[] =
 *	Outputs:			none
 *
 *****************************************************************************/
+static t_Credit *CCredits__Next(t_Credit *pCredit)
+{
+	pCredit++ ;
+	if (pCredit->xs == CREDIT_GERMAN)
+		pCredit += g_cfg_language == TUROK_GERMAN ? 1 : 1 + CREDIT_GERMAN_ROWS ;
+	return pCredit ;
+}
+
 void CCredits__Construct(void)
 {
 	Credits.pData = TheCredits ;
@@ -768,7 +772,7 @@ void CCredits__Update(void)
 		Credits.OffsetY += 1 ;//* frame_increment ;
 		if (Credits.OffsetY >= (int)Credits.SizeY)
 		{
-			Credits.pData++ ;
+			Credits.pData = CCredits__Next(Credits.pData) ;
 
 			// hold on last page
 			if (Credits.pData->xs == -2)
@@ -904,7 +908,7 @@ void CCredits__Draw(Gfx **ppDLP)
 
 		y += CREDIT_SIZE * yscaleadd ;
 
-		credit++ ;
+		credit = CCredits__Next(credit) ;
 		if (credit->xs == -1)
 			credit = NULL ;
 	}

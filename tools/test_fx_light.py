@@ -17,8 +17,10 @@ def ok(c, what):
     if not c: fail = 1
 gl = (repo / "port/src/gl/09_fx.inc").read_text(); fx3 = (repo / "port/src/c3d/12_fx.inc").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); scene = (repo / "src/PR/tengine/scene.c").read_text()
-ok("glStencilFunc(GL_NOTEQUAL, g_turok_fx_light_cur->bit, g_turok_fx_light_cur->bit);" in gl and "C3D_StencilTest(true, GPU_NOTEQUAL, bit, bit, bit);" in fx3,
+ok("glStencilFunc(GL_NOTEQUAL, (GLint) bit, bit); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);" in gl and "bit == TURFX_GRASS_BIT ? GPU_ALWAYS : GPU_NOTEQUAL, bit, bit, bit);" in fx3,
    "GL and PICA: a light passes a pixel once")
+ok("glStencilFunc(GL_EQUAL, TURFX_GRASS_BIT, TURFX_GRASS_BIT | bit); glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT);" in gl and "C3D_StencilTest(true, GPU_EQUAL, TURFX_GRASS_BIT, TURFX_GRASS_BIT | bit, bit);" in fx3
+   and "GPU_STENCIL_INVERT" in fx3, "GL and PICA: over the grass it passes only where a blade was drawn, once (issue 6: the foot of a wall)")
 ok("C3D_StencilTest(true, GPU_ALWAYS, 1, 0xFF, 0x01);" in c3d and ">> 24) & 1u" in c3d, "PICA: the sun probe keeps to stencil bit 0")
 ok(scene.index("turok_fx_stage_grass();") < scene.index("turok_fx_stage_lights();"), "the lit pieces come after the world and its grass")
 PROG = r"""
@@ -27,7 +29,7 @@ PROG = r"""
 #include <math.h>
 #include "turok_fx.h"
 #define TENV 0
-TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 2, g_cfg_fx_lights = 1, g_cfg_fx_grass = 0;
+TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 2, g_cfg_fx_lights = 1, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 0;
 static const void *s_cur_owner; static int s_fxl_nlight, s_fxl_closed;
 static uint8_t tex[2][32 * 32 * 4]; static int ntex;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; memcpy(tex[ntex], t, (size_t) w * h * 4); return ++ntex; }
@@ -59,7 +61,7 @@ int main(void) {
     h = row(d->fx[4], o) * 0.028571429f + 0.8f;
     if (fabsf(row(d->fx[2], o) - (i == 0 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f || fabsf(row(d->fx[3], o) - (i == 2 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f || fabsf(h - (i == 1 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f) good = 0; }
   ok(good, "a turned, scaled, moved piece: the light in the textures' middle, its reach on their edges");
-  { s_fxl_draw[0].idx1 = 7; turok_fx_light_replay(7); int a = g_turok_fx_light_cur && g_turok_fx_light_cur->first == 1; s_fxl_cursor = 0; turok_fx_light_replay(7); ok(d->bit == 2 && a && !g_turok_fx_light_cur->first, "stencil bit 1 for the first light, the first piece replayed clears the stencil"); s_fxl_cursor = 0; }
+  { s_fxl_draw[0].idx1 = 7; turok_fx_light_replay(7); ok(d->bit == 2 && g_turok_fx_light_cur == d && !((2 | 4 | 8 | 32) & (TURFX_GRASS_BIT | 1)), "stencil bit 1 for the first light; the grass and the sun probe have their own"); s_fxl_cursor = 0; }
   s_fxl_ndraw = 0; s_fxl_light[0].pos[0] = 3000; turok_fx_light_collect(5, &m, mp, mv); ok(s_fxl_ndraw == 0, "a piece out of reach is not lit");
   s_fxl_light[0].pos[0] = 1100;
   m.key.flags = TGFX_MF_LIGHTING; turok_fx_light_collect(5, &m, mp, mv); m.key.flags = 0;
@@ -70,11 +72,12 @@ int main(void) {
   { const float A = 1004.0f / 996, B = -8000.0f / 996; const float H = 110, D = 500; float g, t, tip;
     memset(&g_turok_fx, 0, sizeof g_turok_fx); g_turok_fx.proj[10] = A; g_turok_fx.proj[11] = 1; g_turok_fx.proj[14] = B; g_turok_fx.eye[1] = 50 + 20 + H;
     g_cfg_fx_grass = 1; s_floor = 9; memset(mp, 0, sizeof mp); turok_fx_light_collect(5, &m, mp, mv);
-    ok(s_fxl_ndraw == 1 && s_fxl_draw[0].mesh == 9, "ground that grows grass: its floor is lit, not its sides");
-    g = (A * D + B + s_fxl_draw[0].mp[14]) / D;                        /* the lit ground at distance D */
+    ok(s_fxl_ndraw == 2 && s_fxl_draw[0].mesh == 5 && !s_fxl_draw[0].d.over && s_fxl_draw[1].mesh == 9 && s_fxl_draw[1].d.over && !memcmp(s_fxl_draw[0].d.fx, s_fxl_draw[1].d.fx, sizeof s_fxl_draw[0].d.fx), "ground that grows grass: lit as it lies, and its floor over the blades");
+    ok(s_fxl_draw[0].mp[14] == B * 0 + mp[14] || fabsf(s_fxl_draw[0].mp[14]) < .02f * D, "the first lies where the ground does");
+    g = (A * D + B + s_fxl_draw[1].mp[14]) / D;                        /* the lit ground at distance D */
     t = D * (1 - FXL_BLADE / H); tip = (A * t + B) / t;                /* the blade whose tip hides it */
     ok(g <= tip + 1e-6f && g > (A * (t * 0.98f) + B) / (t * 0.98f), "its depth lies at the blade's tip, no nearer");
-    for (i = 0, good = 1; i < 16; i++) if (i != 14 && s_fxl_draw[0].mp[i] != 0) good = 0;
+    for (i = 0, good = 1; i < 16; i++) if (i != 14 && s_fxl_draw[1].mp[i] != 0) good = 0;
     ok(good, "only the depth moved, not the place on the screen"); g_cfg_fx_grass = 0; }
   s_fxl_ndraw = 0;
   /* the lights */

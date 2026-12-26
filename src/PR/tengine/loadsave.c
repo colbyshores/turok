@@ -5,6 +5,7 @@
 #include "loadsave.h"
 #include "tmove.h"
 #include "gfx16bit.h"
+#include "turok_language.h"
 #include "audio.h"
 
 extern void COnScreen__DrawFontTexture(Gfx **ppDLP,
@@ -172,86 +173,6 @@ char	text_errorcontroller[] = {"error,controller"} ;
 char	text_pakdamaged[] = {"pak damaged."} ;
 #endif
 
-
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_yes[] = {"ja"};
-static char	text_no[] = {"nein"} ;
-
-static char	text_ok[] = {"ok"} ;
-static char	text_enter[] = {"eingeben"} ;
-
-static char	text_load[] = {"laden"} ;
-static char	text_exit[] = {"beenden"} ;
-
-static char	text_save[] = {"speichern"} ;
-static char	text_delete[] = {"l>schen"} ;			//o.
-static char	text_showall[] = {"alles zeigen"} ;
-
-static char	text_nocontroller[] = {"kein controller"} ;
-static char	text_pakfound[] = {"pak gefunden"} ;
-
-static char	text_incompatible[] = {"nicht kompatibel"} ;
-static char	text_error[] = {"fehler"} ;
-static char	text_novalidfiles[] = {"keine g/ltigen dateien"} ;		//u.
-static char	text_gamenotloaded[] = {"spiel nicht geladen"} ;
-
-static char	text_controllerpak[] = {"controller pak"} ;
-
-static char	text_gamesavedpress[] = {"spiel gespeichert zum"} ;
-static char	text_buttontoexit[] = {"verlassen taste dr/cken"} ;		//u.
-static char	text_mustsaveover[] = {"ein turok spielstand"} ;
-static char	text_aturokgame[] = {"muss /berschrieben werden"} ;		//u.
-static char	text_toomanyfiles[] = {"zu viele dateien"} ;
-static char	text_noroom[] = {"kein platz"} ;
-static char	text_gamenotsaved[] = {"spiel nicht gespeichert"} ;
-static char	text_cannotdelete[] = {"l>schen nicht m>glich"} ;		//o.o.
-static char	text_saveover[] = {"vorhandenes spiel"} ;
-static char	text_existinggame[] = {"/bershreiben"} ;					//u.
-static char	text_thisgame[] = {"diesen spielstand"} ;
-static char	text_createnewslot[] = {"neuen slot schaffen"} ;
-
-static char	text_invincibility[] = {"unverwundbarkeit"};
-static char	text_spiritmode[] = {"geistmodus"};
-static char	text_allweapons[] = {"alle wafen"};
-static char	text_unlimitedammo[] = {"unbergrenzte munition"};
-static char	text_bigheads[] = {"grosse k>pfe"};			//o.
-static char	text_allmap[] = {"ganze karte"};
-static char	text_showallenemies[] = {"alle gegner zeigen"};
-static char	text_tinyenemymode[] = {"modus kleine gegner"};
-static char	text_bigenemymode[] = {"modus grosse gegner"};
-static char	text_penandink[] = {"feder und tinte"};
-static char	text_purdycolors[] = {"h/bsche farben"};	//u.
-static char	text_levelwarp1[] = {"level warp 1"};
-static char	text_levelwarp2[] = {"level warp 2"};
-static char	text_levelwarp3[] = {"level warp 3"};
-static char	text_levelwarp4[] = {"level warp 4"};
-static char	text_levelwarp5[] = {"level warp 5"};
-static char	text_levelwarp6[] = {"level warp 6"};
-static char	text_levelwarp7[] = {"level warp 7"};
-static char	text_levelwarp8[] = {"level warp 8"};
-static char	text_gallery[] = {"galerie"};
-static char	text_showcredits[] = {"mitarbeiter"};
-static char	text_infinitelives[] = {"unendliche leben"};
-static char	text_quackmode[] = {"quark modus"};
-static char	text_discomode[] = {"disco modus"};
-static char	text_allkeys[] = {"alle shl/ssel"};		//u.
-static char	text_longhunterwarp[] = {"warp zum longhunter"};
-static char	text_mantiswarp[] = {"warp zur anbeterin"};
-static char	text_trexwarp[] = {"warp zum trex"};
-static char	text_campaignerwarp[] = {"warp zum campaigner"};
-static char	text_flymode[] = {"flugmodus"};
-
-static char	text_activated[] = {"aktiviert"};
-static char	text_invalid[] = {"ung/ltiger"};			//u.
-static char	text_code[] = {"code"};
-
-static char	text_entercheatcode[] = {"cheat code eingeben"};
-static char	text_cheatcode[] = {"cheat code"};
-
-char	text_errorcontroller[] = {"fehler, controller"} ;
-char	text_pakdamaged[] = {"pak defekt."} ;
-#endif
 
 
 #ifdef KANJI
@@ -1171,13 +1092,10 @@ INT32 CSave__UpdateMemory(CSave *pThis)
 					ret = 1 ;
 				else
 				{
-#ifndef GERMAN
+					/* German puts the verb last */
 					CRequestor__Construct(&GetApp()->m_Requestor,
-									text_delete, text_thisgame) ;
-#else
-					CRequestor__Construct(&GetApp()->m_Requestor,
-									text_thisgame, text_delete) ;
-#endif
+									g_cfg_language == TUROK_GERMAN ? text_thisgame : text_delete,
+									g_cfg_language == TUROK_GERMAN ? text_delete : text_thisgame) ;
 					GetApp()->m_bRequestor = TRUE ;
 					GetApp()->m_Requestor.m_Selection = REQUESTOR_NO ;
 					SaveRequestMode = 2 ;
@@ -1342,11 +1260,7 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 			COnScreen__SetFontColor(ppDLP, 255, 255, 255, 255, 0, 255) ;
 	COnScreen__DrawText(ppDLP,
 							  text_createnewslot,
-#ifndef GERMAN
-							  SAVE_NAMEX+8, SAVE_NAMEY+8+(y*8),
-#else
-							  SAVE_NAMEX+6, SAVE_NAMEY+8+(y*8),
-#endif
+							  SAVE_NAMEX+(g_cfg_language ? 6 : 8), SAVE_NAMEY+8+(y*8),
 							  (int)(255 * pThis->m_Alpha), FALSE, FALSE) ;
 	y++ ;
 
@@ -1374,9 +1288,8 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 
 	// draw options down right side
 	COnScreen__InitFontDraw(ppDLP) ;
-#ifdef GERMAN
-	COnScreen__SetFontScale(0.7, 1.0) ;
-#endif
+	if (g_cfg_language)
+		COnScreen__SetFontScale(0.7f, 1.0f) ;
 	for (i=0; i<SAVEMEMORY_END_SELECTION; i++)
 	{
 		if (i==pThis->m_BSelection)
@@ -1396,13 +1309,8 @@ void CSave__DrawMemory(CSave *pThis, Gfx **ppDLP)
 // Construct REQUESTOR structure
 //------------------------------------------------------------------------
 // REQUESTOR OPTIONS
-#ifdef GERMAN
-#define REQUESTOR_WIDTH		(280)
+#define REQUESTOR_WIDTH		(g_cfg_language ? 280 : 200)
 #define REQUESTOR_HEIGHT	(100)
-#else
-#define REQUESTOR_WIDTH		(200)
-#define REQUESTOR_HEIGHT	(100)
-#endif
 
 #define REQUESTOR_X 			((320/2) - (REQUESTOR_WIDTH/2))
 #define REQUESTOR_Y			((240/2) - (REQUESTOR_HEIGHT/2))
@@ -1558,13 +1466,8 @@ void CRequestor__Draw(CRequestor *pThis, Gfx **ppDLP)
 // Construct MESSAGEBOX structure
 //------------------------------------------------------------------------
 // MESSAGEBOX OPTIONS
-#ifdef GERMAN
-#define MESSAGEBOX_WIDTH		(280)
+#define MESSAGEBOX_WIDTH		(g_cfg_language ? 280 : 200)
 #define MESSAGEBOX_HEIGHT		(100)
-#else
-#define MESSAGEBOX_WIDTH		(200)
-#define MESSAGEBOX_HEIGHT		(100)
-#endif
 
 #define MESSAGEBOX_X 			((320/2) - (MESSAGEBOX_WIDTH/2))
 #define MESSAGEBOX_Y				((240/2) - (MESSAGEBOX_HEIGHT/2))

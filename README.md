@@ -59,7 +59,7 @@ textures and simpler models. All of it is optional.)
 - Distant enemies are awake: they see, hunt and shoot out to the draw distance you choose (the N64 put them to sleep).
 - Map, HUD, saves, cheats and the attract demos of the original. PC adds quick save and quick load.
 
-**Graphics** (every row can be turned off; options > effects on PC, options > display > effects on 3DS)
+**Graphics** (every row can be turned off; options > display > effects)
 - **Draw distance** up to 4x on PC and New 3DS, 2x on Old 3DS.
 - **HD textures**: the third-party [iDDQD pack](#hd-textures-the-iddqd-pack), about 500 textures, 512 px on New 3DS and PC, 256 px on
   Old 3DS. A texture without an HD version keeps the original.
@@ -79,12 +79,16 @@ textures and simpler models. All of it is optional.)
   keep the shallow style they were framed for.
 - **The bottom screen**: health, lives and ammo in one row along the top (or on the top screen, as on the N64), and a
   [touch map](#map-3ds) that a tap opens. Its light is on only while something is shown there.
+- **[Touch aiming](#touch-aiming-3ds)** (off by default): drag on the bottom screen to look around.
+- **[Gyro aiming](#gyro-aiming-3ds)** (off by default): turn the console to look around.
 - **Self-updater**: the title screen looks for a newer release on archive.org. When there is one, a line scrolls along the
   bottom of the title screen and the demos: Y downloads and installs it with a running percentage, B cancels. The same is in
   options > updates. Off switch: `checked=0` in `sdmc:/3ds/turok/updater.cfg` (no network at all).
 - An animated HOME menu banner, saves on the SD card, clean HOME menu and sleep handling.
 
 **On both**
+- An optional crosshair or a small dot (off by default).
+- The text in English, French, Spanish, Italian or German; German brings the robots of the German cartridge.
 - Remappable controls (keyboard, mouse, gamepad on PC; every 3DS button), a 30 fps cap, and **frame stats**: fps, the worst frame of
   the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`.
 
@@ -175,6 +179,7 @@ input is missing is named and left out, and the game runs without it.
 | `n64_textures.pak` | `tools/hd/make_n64_pack.sh`: every cartridge texture in the GPU's formats | 1 to 4 minutes | they decode at run time (as in the published release) |
 | `hd_textures.pak` | `tools/hd/make_hd_pack.sh`, from `iddqd.zip` | about 25 minutes; kept in `~/.cache/turok_hd` | N64 textures |
 | `grass_masks.pak` | `tools/ground/make_ground_pack.sh`: a headless PC build tours every level | about 2 minutes | grass pokes through what lies on it |
+| `german.pak` | `tools/german/make_german_pack.sh`, from `robotsde.kpf` (`TUROK_GERMAN_SRC=/path/robotsde.kpf`, a mod for the 2015 remaster with the German cartridge's robots) and your ROM | seconds | German is text only |
 | `water_cubes.pak`, `water_cubes_3ds.pak` | `tools/make_water_pack.sh`: the PC renderer bakes every stretch of water | about an hour | the medium water setting reflects only the sky |
 
 Switches: `MODELS=0` (no new models), `N64PACK=0` (no baked N64 textures; `N64PACK=1` puts them into a release too), `HD=0` (no HD pack), `GROUND=0` (no ground detail masks), `WATERPACK=0` (no
@@ -237,9 +242,9 @@ make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok
   from `sdmc:/3ds/turok/`.
 - **`release`** force-cleans, builds with `TUROK_DEV=0` (no developer settings), checks the ARM11 alignment gate, and puts the ROM,
   `voices.pak` and the packs into the RomFS of both the CIA and the `.3dsx`. Called directly it makes what the published release
-  is and stops if any of the four packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
+  is and stops if any of the five packs, the voices or the self-updater is missing; `tools/build.sh release` tells it which packs
   your inputs allow (`RELEASE_PACKS="..."`). The models come from `build_packs/new_models_3ds.pak` (`tools/build.sh packs`).
-- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.6.0 make -f Makefile.3ds release`; the
+- **Version scheme**: releases are `2.<n>.0` (`RELEASE_VERSION=2.7.0 make -f Makefile.3ds release`; the
   default is in `Makefile.3ds`). The CIA **title version is `2.0.<n>`**, because makerom cannot write the minor
   field; the minor goes in the micro slot (0-15).
 - The HOME-menu icon is `turok.ico` from the checkout root if you have one (git-ignored), else a plain generated
@@ -268,6 +273,7 @@ carries the same.
 | `sdmc:/3ds/turok/voices.pak` | DSP voice pack (without it the CPU mixes the sound) |
 | `sdmc:/3ds/turok/n64_textures.pak` | baked N64 textures (optional) |
 | `sdmc:/3ds/turok/new_models.pak` | the new models (optional): `build_packs/new_models_3ds.pak` under this name |
+| `sdmc:/3ds/turok/german.pak` | the German version's robots and sounds (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional) |
 | `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
 | `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water baked mirror**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
@@ -288,7 +294,7 @@ survives self-updates.
 
 ## Water reflections
 
-options > effects (PC) / options > display > effects (3DS):
+options > display > effects:
 
 | Row | Values |
 |---|---|
@@ -344,7 +350,7 @@ The first conversion encodes about 525 HD textures with `tex3ds -q high` on ever
 
 ## Ground detail mask pack
 
-The ground detail effect (`fx_ground`, options > effects) works without any pack. The optional `grass_masks.pak`
+The ground detail effect (`fx_ground`, options > display > effects) works without any pack. The optional `grass_masks.pak`
 refines it: no blades poke through anything lying on the grass (slabs, key floors and other devices, rocks, steps,
 basin floors), the grass feathers out toward dirt and stone instead of stopping at a straight triangle edge, and
 under water the grass thins at the water you SEE, texel by texel at the rippled surface's own height (the
@@ -389,6 +395,7 @@ written there. A missing key takes the default below.
 | `fx_lights` | `0` | `1` | 0/1 | Torches and shots light the world around them (needs `fx_glow`). CPU. |
 | `fx_rays` | `0` | `1` | 0/1 | Sun rays past trees and rocks. GPU. |
 | `new_models` | `0` | `1` | 0/1 | The rounder, skinned models: enemies, Turok, his hands and the animals. Needs `new_models.pak` (inside every release). |
+| `language` | `0` | `0` | 0 english, 1 french, 2 spanish, 3 italian, 4 german | The language of the text (options > display). German is also the game as sold in Germany: every human but Turok is a robot, no blood, other cries. Text and blood change at once, robots and sounds from the next level load. The robots are always the original ones, also with `new_models 1`. They need `german.pak`; without it German is text only. |
 | `fx_sunlight` | `0` | `3` | 0 stock, 1 low, 2 mid, 3 high | Stronger sun shading in sunlit levels. Applied when a level loads; no per-frame cost. |
 | `fx_heat` | `0` | `3` | 0 off, 1 low, 2 medium, 3 high | Heat warp over lava and torches. GPU (one copy of the picture per eye). |
 | `fx_ground` | `0` | Old `0`, New `1` | 0/1 | Ground detail: four alpha-tested layers over the grassy ground, swaying in the wind, thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
@@ -404,6 +411,7 @@ on) and shows "custom" when they match no preset.
 | `walk_default` | both | `0` | 1 = start in walk mode instead of run |
 | `recenter_look` | both | `1` | 1 = the view eases back to the horizon when you let go of look |
 | `music` | both | `1` | music on/off |
+| `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly, 2 = a white dot (options > display). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
 | `mouse_sensitivity` | PC | `6.00` | mouse-look speed |
 | `mouse_invert` | PC | `0` | 1 = invert mouse pitch |
 | `window_width`, `window_height` | PC | `1600`, `900` | window size (the options menu offers presets and "desktop") |
@@ -411,7 +419,11 @@ on) and shows "custom" when they match no preset.
 | `gamepad` | PC | `1` | 0 = ignore a connected controller (for a drifting stick) |
 | `audio_voices` | PC | `0` | 1 = the voice-pack playback path on PC (`TUROK_VOICEPACK`); the 3DS always uses the DSP voice pack when present |
 | `invert_look` | 3DS | `1` | 1 = push the look stick up to look down |
-| `swap_sticks` | 3DS (New) | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped |
+| `swap_sticks` | 3DS | `0` | 0 = C-stick moves, Circle Pad looks; 1 = swapped. On an Old 3DS it counts with touch aiming on: 1 = the Circle Pad moves |
+| `touch_aim` | 3DS | `0` | 1 = [touch aiming](#touch-aiming-3ds) (options > gamepad) |
+| `touch_sensitivity` | 3DS | `5` | touch aiming's speed, 1 to 10 ("aim speed" in options > gamepad); at 5 a drag across the whole screen turns about 137 degrees |
+| `gyro_aim` | 3DS | `0` | 1 = [gyro aiming](#gyro-aiming-3ds) (options > gamepad) |
+| `gyro_sensitivity` | 3DS | `5` | its speed, 1 to 10 ("gyro speed" in options > gamepad); at 5 the view turns as far as the console |
 | `stereo_strength` | 3DS | `2.0000` | 3D depth (the menu's low / med / high / max) |
 | `stereo_deep` | 3DS | `1` | The 3D style (options > display). 1 = deep, as in the Forsaken port; 0 = classic, the shallow 3D of the first releases. The title, cutscenes and credits are always classic. |
 | `hud_bottom` | 3DS | `1` | 1 = health, lives and ammo along the top of the bottom screen, with or without the map; 0 = on the top screen, as on the N64 (options > display) |
@@ -438,6 +450,7 @@ and `make -f Makefile.3ds`); a `release` build ignores them. `debug 1` on 3DS wr
 | Fire | left mouse button, Left Ctrl |
 | Jump | right mouse button, Space |
 | Next / previous weapon | mouse wheel up / down |
+| Ammo type (tek bow, shotguns) | Q |
 | Walk/run toggle | E |
 | Map | Tab, M |
 | Pause / menu | Esc (fixed), Enter |
@@ -447,7 +460,7 @@ and `make -f Makefile.3ds`); a `release` build ignores them. `debug 1` on 3DS wr
 ### PC: gamepad (SDL game controller)
 
 Left stick move, right stick look, D-pad move, right trigger fire, A jump, RB / LB next / previous weapon,
-X walk toggle, Back map, Start pause. Remap in options > gamepad.
+X walk toggle, Y ammo type, Back map, Start pause. Remap in options > gamepad.
 
 ### 3DS (defaults; options > gamepad remaps every action except START)
 
@@ -460,17 +473,38 @@ X walk toggle, Back map, Start pause. Remap in options > gamepad.
 | Jump | L | L |
 | Next / previous weapon | D-pad up / down | D-pad up / down |
 | Walk/run toggle | D-pad left | D-pad left |
+| Ammo type (tek bow, shotguns) | D-pad right | D-pad right |
 | Map | SELECT or a tap on the bottom screen, see [Map](#map-3ds) | SELECT or a tap |
+| Look with [touch aiming](#touch-aiming-3ds) on | drag on the bottom screen, or the stick as before | the same |
+| Look with [gyro aiming](#gyro-aiming-3ds) on | turn the console, or the stick as before | the same |
 | Pause / menu | START (fixed) | START |
 
 In menus: D-pad to move and change sliders, A to choose, B to go back. While rebinding a button, touch the left
 half of the bottom screen to cancel or the right half to clear the binding.
 
+### Touch aiming (3DS)
+
+Options > gamepad > "touch aim". **Drag** anywhere on the bottom screen to turn and look up or down. The view follows the
+stylus or thumb exactly: it does not jump where you touch down, and it stays where it is when you lift. "invert look" is
+for the stick alone. The sticks keep their places; to move with the Circle Pad while the other hand is on the screen, set
+"move circle pad" in the options. A push of the look stick up or down and letting go levels the view ("recenter view").
+
+The bottom screen is either the aiming pad or the map. The **map button** in its top right corner opens the map; the map's
+**x**, in the same corner, goes back to aiming (SELECT does both). The map keeps its own touches while it is open: drag to
+pan, buttons to zoom. Only a tap on the button opens it: a drag never does, wherever it starts or ends.
+
+### Gyro aiming (3DS)
+
+Options > gamepad > "gyro aim". Turning the console left, right, up or down turns the view, as far as the console at the
+middle "gyro speed". It adds to the sticks and to touch aiming and rests in menus and cutscenes. The sensor is not perfectly
+still: the game learns its resting value while the console lies quiet. If the view ends up tilted, a push of the look stick
+up or down levels it.
+
 <!-- MAP-CONTROLS: the bottom-screen touch map (feat/bottom-map-v2). Keep this section and the Map / Walk rows
      above in step with port/src/common/10_mapview.inc and turokPadSetDefaults (config.c). -->
 ### Map (3DS)
 
-**Tap** the dark bottom screen, or press the map button (**SELECT** by default), to fade the map in. A second press of
+**Tap** the dark bottom screen (with [touch aiming](#touch-aiming-3ds) on, its map button), or press the map button (**SELECT** by default), to fade the map in. A second press of
 the button, or the map's **x**, fades it out. Nothing of the map is drawn on the top screen, and it stays up in the
 pause menu if it was open. The PC keeps the classic top-screen overlay.
 
@@ -631,6 +665,9 @@ endorsed by Acclaim, Iguana Entertainment, Nintendo, or the current rights holde
 - **HD textures**: the work of **iDDQD**, published on ModDB
   (<https://www.moddb.com/mods/iddqd-textures/addons/iddqd>). The released CIA and 3dsx include them, converted for
   the 3DS; the repository does not. They are not covered by this project's license. Thank you, iDDQD.
+- **German version's robots**: the figures and sounds come from the mod **German Version Robots** for the 2015 remaster,
+  published on Turok Sanctum (<https://turoksanctum.com/download/german-version-robots/>; no author is named there). The
+  remodelled ones are built from it. The released CIA and 3dsx include them, converted; the repository does not. Thank you.
 - **Third-party code**: libultra headers (`lib/ultralib`), citro3d (`lib/citro3d`, see its `PROVENANCE.md`),
   glad, and the 3ds-updater submodule, each under its own license.
 

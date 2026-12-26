@@ -6,6 +6,9 @@ against stubs. Checks:
   * the geometry: a world point on the ray from the light through a point of the enemy reads that point's texel, and the
     strip runs from nothing at the enemy to full behind him to nothing at the shadow's length
   * the pieces: those the shadow can fall on, last frame's places deciding which are kept
+  * where it ends: each of them is drawn into the image too, for how far the light gets, with the rows it is darkened by; so
+    the first surface behind him is dark and what lies past it, a wall's far side, the floor beyond, the storey below, is
+    not, nor anything before him (issue 6: a wall between him and the sun)
 Exit 0 and "test_fx_shadow: PASS" when clean."""
 import subprocess, sys, tempfile
 from pathlib import Path
@@ -20,6 +23,10 @@ c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); plan = (repo / "port/s
 ok(rom.index("turok_fx_shadow_begin(") < rom.index("turok_fx_shadow_end();"), "the enemy's draw is bracketed")
 ok(scene.index("CScene__DrawTransparentInstances(pThis, ppDLP);\n#ifdef PLATFORM_PORT\n		turok_fx_stage_shadows();") > 0, "the shadows come after the last actor")
 ok(c3d.index("    drawOutlines(); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL") and "i = sSilEnd - 1; continue;" in c3d, "PICA: the outlines once, before the eyes, which step over them")
+ok("0x000000FF, 0);       // no outline" in c3d and "glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);" in (repo / "port/src/gl/09_fx.inc").read_text(), "GL and PICA: an image starts with the light going on for ever")
+ok("clamp((w.a - o.a) * 16.0 - 6.0 * 16.0 / 255.0, 0.0, 1.0)" in glp and "p->st[0].a_x4 = p->st[1].a_x4 = 1;" in plan, "GL and PICA: the same bias and gain")
+vsh = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text(); cl = vsh.index("max r15.xy, zerovec.xy, r15.xy")
+ok("cmp zerovec.x, lt, lt, r12.x" in vsh[cl - 200:cl] and "ifc cmp.x" in vsh[cl - 60:cl], "PICA: the strip's place is not cut off at the vertices (a big wall's would be wrong all over)")
 ok("p->at_en = 1; p->at_ref = 2;" in plan and "if (l.r <= 2.0 / 255.0) discard;" in glp, "GL and PICA: an empty pixel is left to the next shadow")
 PROG = r"""
 #include <stdio.h>
@@ -37,9 +44,9 @@ static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (v
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 typedef struct { int dyn_off, tested; uint32_t skin; } TGfxNativeDraw; static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count; static float s_skin_box[2][3], s_skin_mv[16]; static int ops[12]; static uint32_t cnt;
 static uint32_t turok_native_stage_op(int k) { ops[k]++; return ++cnt; }
-static float part_mp[64][16]; static int nparts, nshade;
+static float part_mp[64][16]; static int nparts, nshade, nreach;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st;
-  if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
+  if (mat->key.flags & TGFX_MF_REACH) nreach++; else if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
 static void turok_fx_view_now(void) {}
 static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
 static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
@@ -54,7 +61,7 @@ static const void *who = "a"; static float *fxdir(void) { static float d[3]; int
 static int frame(const float at[3], int sun) {     /* a man of two parts at `at`, on a big floor, a wall far off */
   TGfxMaterial w, a; float mv[16], mp[16] = { 0 }; int i, k;
   memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB; a = w; a.key.flags = TGFX_MF_LIGHTING;
-  nparts = nshade = 0;
+  nparts = nshade = nreach = 0;
   if (s_fxs_nzone) { turok_fx_shadow_collect(1, &w, mp, I); turok_fx_shadow_collect(2, &w, mp, I); }
   k = turok_fx_shadow_begin(who, at, sun, 0, 1.0f);
   memcpy(mv, I, sizeof mv); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2];
@@ -72,8 +79,8 @@ int main(void) {
   for (i = 0, good = 1; i < 2; i++) for (k = 0; k < 8; k++) { const float *mn = bmn[3 + i], *mx = bmx[3 + i], *m = part_mp[i]; const float p[3] = { k & 1 ? mx[0] : mn[0], k & 2 ? mx[1] : mn[1], k & 4 ? mx[2] : mn[2] };
     float x = p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12], y = p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13]; if (fabsf(x) > .99f || fabsf(y) > .99f) good = 0; }
   ok(good, "every corner of his parts lies inside the image");
-  frame(at, 1); ok(nshade == 1 && s_fxl_ndraw == 1 && s_fxl_draw[0].mesh == 1, "the floor under him is darkened, the wall out of reach is not");
-  { const TurokFxLightDraw *d = &s_fxl_draw[0].d; good = 1;
+  frame(at, 1); ok(nshade == 1 && nreach == 1 && s_fxl_ndraw == 2 && s_fxl_draw[1].mesh == 1 && s_fxl_draw[0].d.reach, "the floor under him is darkened, the wall out of reach is not");
+  { const TurokFxLightDraw *d = &s_fxl_draw[1].d; good = 1;
     for (k = 0; k < 8; k++) { /* a head corner: where its ray meets the floor, the floor reads that corner's texel */
       const float p[3] = { at[0] + (k & 1 ? 12 : -12), k & 2 ? 100 : 60, at[2] + (k & 4 ? 40 : -12) }, t = p[1] / sun[1], g[3] = { p[0] - sun[0] * t, 0, p[2] - sun[2] * t };
       const float o[3] = { p[0] - at[0], p[1] - at[1], p[2] - at[2] }, *m = part_mp[1];
@@ -85,16 +92,26 @@ int main(void) {
     ok(strip[0] == 0 && strip[2 * 4] == 255 && strip[20 * 4] == 255 && strip[63 * 4] == 0 && strip[48 * 4] < 140, "the strip: nothing before him, full behind, fading out at its length");
     ok(d->sil == 1 && d->bit == FXS_BIT, "the outline image, the shadows' stencil bit"); }
   done();
-  /* a wall behind him, off the way the light goes: its near face is darkened at every height, what lies beyond it is not */
-  { const float n[2] = { 1, 0 }; float dir[2], mv[16]; TGfxMaterial w; const TurokFxLightDraw *d; memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB;
+  /* how far the light gets: a wall behind him and one of the next room, the storey below, a wall between him and the sun */
+  { TGfxMaterial w, a2; float mv[16]; int n; memset(&w, 0, sizeof w); w.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; w.key.combine = TGFX_CC_TRILERP_MODULATERGB; a2 = w; a2.key.flags = TGFX_MF_LIGHTING;
     static const float bx[2][6] = { { 60, 0, -300, 61, 200, 300 }, { 90, 0, -300, 91, 200, 300 } }; for (i = 0; i < 2; i++) { memcpy(bmn[5 + i], bx[i], 12); memcpy(bmx[5 + i], bx[i] + 3, 12); }
-    who = "w"; frame(at, 1); done(); turok_fx_shadow_begin(who, at, 1, 0, 1.0f); q = turok_fx_shadow_way(dir); ok(q > 100 && fabsf(dir[0] * dir[0] + dir[1] * dir[1] - 1) < 1e-3f && dir[0] > 0, "the way his shadow goes");
-    memcpy(mv, I, 64); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2]; turok_fx_shadow_wall(60 / dir[0], n);
-    { TGfxMaterial a2 = w; a2.key.flags = TGFX_MF_LIGHTING; turok_fx_shadow_collect(3, &a2, mv, mv); turok_fx_shadow_end(); turok_fx_shadow_collect(1, &w, I, I); turok_fx_shadow_collect(5, &w, mv, mv); turok_fx_shadow_collect(6, &w, mv, mv); turok_fx_stage_shadows(); }
-    ok(s_fxl_ndraw == 2 && s_fxl_draw[1].mesh == 5, "the floor and the wall take his shadow, the wall of the next room does not"); d = &s_fxl_draw[0].d;
-#define S(X, Y, Z) (strip[4 * (int) fminf(63, fmaxf(0, 64 * (row(d->fx[4], (float[3]) { at[0] + (X), Y, at[2] + (Z) }) * 0.028571429f + 0.8f)))])
-    ok(S(30, 0, 20) == 255 && S(59, 0, 40) > 200, "the floor up to the wall is in it"); ok(S(75, 0, 40) == 0 && S(200, 0, 100) == 0, "the floor beyond it is not");
-    d = &s_fxl_draw[1].d; { const float lo[3] = { 60, 5, 40 }, hi[3] = { 60, 150, 40 }; const float a1 = row(d->fx[4], lo), b1 = row(d->fx[4], hi); ok(fabsf(a1 - b1) < 1e-3f && strip[4 * (int) (64 * (a1 * 0.028571429f + 0.8f))] > 200, "the wall's face, low and high"); } }
+    who = "w"; frame(at, 1); done(); turok_fx_shadow_begin(who, at, 1, 0, 1.0f); memcpy(mv, I, 64); mv[12] = at[0]; mv[13] = at[1]; mv[14] = at[2]; nshade = nreach = 0;
+    turok_fx_shadow_collect(3, &a2, mv, mv); turok_fx_shadow_end(); turok_fx_shadow_collect(1, &w, I, I); turok_fx_shadow_collect(5, &w, mv, mv); turok_fx_shadow_collect(6, &w, mv, mv); turok_fx_stage_shadows();
+    ok(nreach == 3 && nshade == 3 && s_fxl_ndraw == 6, "every piece in his way goes into the image once and is darkened once");
+    for (i = 0, good = 1; i < 3; i++) if (!s_fxl_draw[i].d.reach || s_fxl_draw[i].d.sil || s_fxl_draw[i].d.bit || s_fxl_draw[3 + i].d.reach || s_fxl_draw[3 + i].d.sil != 1 || s_fxl_draw[i].mesh != s_fxl_draw[3 + i].mesh || memcmp(s_fxl_draw[i].d.fx, s_fxl_draw[3 + i].d.fx, sizeof s_fxl_draw[i].d.fx)) good = 0;
+    ok(good, "both with the same rows: a surface compares with itself as equal");
+    for (n = 0, good = 1; n < 3; n++) { const FxlDraw *d = &s_fxl_draw[n]; const float p[3] = { 13 + 7 * n, 20 * n, 31 }; const float x = p[0] * d->mp[0] + p[1] * d->mp[4] + p[2] * d->mp[8] + d->mp[12], y = p[0] * d->mp[1] + p[1] * d->mp[5] + p[2] * d->mp[9] + d->mp[13];
+      if (fabsf(.5f + .5f * x - row(d->d.fx[2], p)) > 1e-3f || fabsf(.5f - .5f * y - row(d->d.fx[3], p)) > 1e-3f) good = 0; } ok(good, "a point lands in the image on the texel it reads there");
+#define PLACE(D, X, Y, Z) (row((D)->d.fx[4], (float[3]) { X, Y, Z }) * 0.028571429f + 0.8f)
+#define AT(V, C) ((V) <= .5f / 64 ? strip[C] : strip[4 * (int) fminf(63, 64 * (V)) + (C)])
+#define GONE(OWN, MAP) (((OWN) - (MAP) - TURFX_SHADE_BIAS) * TURFX_SHADE_GAIN >= 255)
+    { /* the ray through his chest: wall 5 at x = at + 60, wall 6 at + 90, the floor's plane, a floor 200 below */
+      const float c0[3] = { 0, 60, 0 }, t5 = 60 / -sun[0], t6 = 90 / -sun[0]; const FxlDraw *w5 = &s_fxl_draw[4], *w6 = &s_fxl_draw[5], *f = &s_fxl_draw[3];
+      const float a5 = AT(PLACE(w5, c0[0] - sun[0] * t5, c0[1] - sun[1] * t5, c0[2] - sun[2] * t5), 3), a6 = AT(PLACE(w6, c0[0] - sun[0] * t6, c0[1] - sun[1] * t6, c0[2] - sun[2] * t6), 3);
+      const float fl = 60 / sun[1], low = 260 / sun[1], aa = AT(PLACE(f, at[0] - sun[0] * fl, 0, at[2] - sun[2] * fl), 3), al = AT(PLACE(f, at[0] - sun[0] * low, -200, at[2] - sun[2] * low), 3);
+      ok(!GONE(a5, a5) && GONE(a6, a5), "the wall behind him is dark, the next room's is not"); ok(!GONE(aa, aa) && GONE(al, aa), "the floor is dark, the storey below is not");
+      { const float t = -70 / -sun[0], v = PLACE(w5, c0[0] - sun[0] * t, c0[1] - sun[1] * t, c0[2] - sun[2] * t); ok(v < .5f / 64 && AT(v, 0) == 0 && AT(v, 3) == 255, "a wall between him and the sun: not dark, and it does not stop the light"); }
+      for (i = 2, good = 1; i < 64; i++) if (strip[4 * i + 3] <= strip[4 * i - 1]) good = 0; ok(good && strip[7] < 8 && strip[255] > 250, "the strip's alpha is the place along the way"); } }
   done(); done(); done(); done(); done(); done();
   for (k = 0; k < FXS_MAX + 2; k++) { const float p[3] = { 100 + 50.0f * k, 0, 0 }; turok_fx_shadow_begin(p, p, 1, 0, 1.0f); turok_fx_shadow_end(); } done();
   { const float a[3] = { 100, 0, 0 }, z[3] = { 100 + 50.0f * FXS_MAX, 0, 0 }; int ka = turok_fx_shadow_begin(a, a, 1, 0, 1.0f), kz = turok_fx_shadow_begin(z, z, 1, 0, 1.0f); ok(ka > 230 && kz == 0, "more enemies than images: the nearest are shaped, the next stays round"); }

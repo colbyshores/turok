@@ -854,7 +854,7 @@ static __attribute__((noinline)) void drawOutlines(void) {
     Mtx_Identity(&tf);
     for (int k = 0; k < TURFX_SIL_MAX; k++) {
         if (sSilTo[k] <= sSilFrom[k] || !silReady(k)) continue;
-        C3D_RenderTargetClear(sSilTarget[k], C3D_CLEAR_COLOR, 0, 0);
+        C3D_RenderTargetClear(sSilTarget[k], C3D_CLEAR_COLOR, 0x000000FF, 0);       // no outline; the light goes on for ever
         C3D_FrameDrawOn(sSilTarget[k]);
         bindCompatProgram();
         tgfx_c3d_texbind_invalidate();

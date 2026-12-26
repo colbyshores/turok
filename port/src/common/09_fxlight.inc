@@ -3,15 +3,16 @@
  * flames, the nearest, and in the places left, one at least, the flashes (a muzzle, a shot, an impact), from the last
  * frame's source list (08_fx.inc). A piece of the world within a light's reach is drawn once more, where it was drawn, with the light's round falloff instead of its
  * texture and a blend that brightens what is there: ground, walls and pillars take the same light, each in its own colours.
- * On ground that grows grass its depth is pulled in front of the blades (not its place), so they are lit as the ground
- * behind them. Before the actors, particles and water.
+ * Ground that grows grass is drawn twice: as it lies, and with its depth pulled in front of the blades (not its place), so
+ * they are lit as the ground behind them; that one only where a blade was drawn, or it would show through the foot of a wall.
+ * Before the actors, particles and water.
  * Not a header; the include order in the host file is load-bearing. */
 
 #define FXL_STEADY_MAX 3            /* torches at once ... */
 #define FXL_LIGHTS     4            /* ... and one burst at least: a shot never takes a torch's place */
 #define FXL_TRACK      16           /* flames followed from frame to frame */
-#define FXL_DRAWS      192          /* the lights' and the shadows' (09_fxshadow.inc) ... */
-#define FXL_LIT        112          /* ... of which the lights take no more than these */
+#define FXL_DRAWS      288          /* the lights' and the shadows' (09_fxshadow.inc) ... */
+#define FXL_LIT        128          /* ... of which the lights take no more than these */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
@@ -40,7 +41,7 @@ typedef struct { float pos[3], reach, col[3]; uint8_t flame, burst, bit; } FxlLi
 static FxlLight s_fxl_light[FXL_LIGHTS];         /* this frame's lights, from the last frame's flames */
 typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
 static FxlDraw  s_fxl_draw[FXL_DRAWS];
-static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_replayed;
+static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_stencil;
 static unsigned s_fxl_stat_draws, s_fxl_stat_full;
 static TGfxTex  s_fxl_tex[2];                    /* the falloff over the ground plan, and over the height */
 const TurokFxLightDraw *g_turok_fx_light_cur;
@@ -90,11 +91,11 @@ static int fxl_receives(const TGfxMaterial *mat)
  * place on the screen; in clip space that is a constant on z, t / (1 - t) of the clip z at the eye. A blade h high hides
  * the ground behind it from an eye H over it, and that ground is H / (H - h) times as far: t = h / H takes the blades as
  * the ground behind them. `y` = the ground's height. */
-static float fxl_pull(int grass, float y)
+static float fxl_pull(int over, float y)
 {
     const float *P = g_turok_fx.proj, *e = g_turok_fx.eye;
     const float H = e[1] - y;
-    const float t = !grass ? FXL_EQUAL : (TURFX_LT(H, 3.0f * FXL_BLADE) ? 1.0f / 3.0f : FXL_BLADE / H);
+    const float t = !over ? FXL_EQUAL : (TURFX_LT(H, 3.0f * FXL_BLADE) ? 1.0f / 3.0f : FXL_BLADE / H);
     return (e[0] * P[2] + e[1] * P[6] + e[2] * P[10] + P[14]) * t / (1.0f - t);
 }
 
@@ -126,7 +127,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
         if (!TURFX_LT(d2, L->reach * L->reach)) continue;
         if (s_fxl_ndraw >= FXL_LIT) { s_fxl_stat_full++; return; }
         d = &s_fxl_draw[s_fxl_ndraw++];
-        d->mesh = floor_ != TGFX_NULL ? floor_ : m; d->light = (uint8_t) l;
+        d->mesh = m; d->light = (uint8_t) l;
         d->cull = mat->key.flags & TGFX_MF_CULL_BACK;
         memcpy(d->mp, mp, sizeof d->mp);
         memset(&d->d, 0, sizeof d->d);
@@ -142,7 +143,14 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
         d->d.fx[3][3] = 0.5f + (mv[14] - L->pos[2]) * ir;
         d->d.fx[4][3] = (0.5f - 0.8f + (mv[13] - L->pos[1]) * ir) * 35.0f;
         d->d.fx[1][3] = 1.0f;                    /* the vertex colour plays no part */
-        d->mp[14] += fxl_pull(floor_ != TGFX_NULL, ctr[1]);
+        d->mp[14] += fxl_pull(0, 0.0f);
+        if (floor_ != TGFX_NULL && s_fxl_ndraw < FXL_LIT) {      /* once more, over the blades */
+            FxlDraw *o = &s_fxl_draw[s_fxl_ndraw++];
+            *o = *d;
+            o->mesh = floor_; o->d.over = 1;
+            memcpy(o->mp, mp, sizeof o->mp);
+            o->mp[14] += fxl_pull(1, ctr[1]);
+        }
     }
 }
 
@@ -324,13 +332,15 @@ static __attribute__((noinline)) void turok_fx_light_replay(uint32_t idx1)
     while (s_fxl_cursor < s_fxl_ndraw && s_fxl_draw[s_fxl_cursor].idx1 != idx1) s_fxl_cursor++;
     g_turok_fx_light_cur = NULL;
     if (s_fxl_cursor < s_fxl_ndraw) {
-        s_fxl_draw[s_fxl_cursor].d.first = !s_fxl_replayed;
-        s_fxl_replayed = 1;
         g_turok_fx_light_cur = &s_fxl_draw[s_fxl_cursor].d;
     }
 }
+int turok_fx_grass_marks(void) { return (g_cfg_fx_glow && g_cfg_fx_lights) || g_cfg_fx_shadows >= 2; }
+#if !defined(PLATFORM_3DS)
+int turok_fx_stencil_first(void) { const int first = !s_fxl_stencil; s_fxl_stencil = 1; return first; }
+#endif
 static void turok_fx_light_end_frame(void)
 {
-    s_fxl_ndraw = 0; s_fxl_cursor = 0; s_fxl_replayed = 0; s_fxl_closed = 0; g_turok_fx_light_cur = NULL;
+    s_fxl_ndraw = 0; s_fxl_cursor = 0; s_fxl_stencil = 0; s_fxl_closed = 0; g_turok_fx_light_cur = NULL;
     if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_fxl_nlight) turok_fx_light_level();
 }

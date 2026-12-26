@@ -20,6 +20,7 @@
 
 #include "3ds_updater/updater.h"
 #include "turok_dev.h"
+#include "turok_language.h"   /* the update line, in the player's language */
 
 #ifndef TUROK_RELEASE_MAJOR
 #error "Makefile.3ds passes TUROK_RELEASE_MAJOR/MINOR/MICRO/VERSION (from RELEASE_VERSION) to this file only"
@@ -522,27 +523,27 @@ extern "C" int turokUpdaterLine(char *out, int size)
 {
 	if (s_want) {
 		if (!s_front)
-			snprintf(out, size, "the update starts on the title screen");
+			snprintf(out, size, "%s", turokText("the update starts on the title screen", 0));
 		else if (s_state == TUROK_UPD_READY)
-			snprintf(out, size, "update installed - press A to restart");
+			snprintf(out, size, "%s", turokText("update installed - press A to restart", 0));
 		else if (s_state == TUROK_UPD_INSTALLING)
-			snprintf(out, size, "installing %d%% - do not turn off the power", s_percent < 0 ? 0 : s_percent);
+			snprintf(out, size, turokText("installing %d%% - do not turn off the power", 0), s_percent < 0 ? 0 : s_percent);
 		else if (s_state == TUROK_UPD_DOWNLOADING)
-			snprintf(out, size, "downloading update %d%% - B cancels", s_percent < 0 ? 0 : s_percent);
+			snprintf(out, size, turokText("downloading update %d%% - B cancels", 0), s_percent < 0 ? 0 : s_percent);
 		else
-			snprintf(out, size, "connecting - B cancels");
+			snprintf(out, size, "%s", turokText("connecting - B cancels", 0));
 		return TUROK_UPD_LINE_STILL;
 	}
 	if (!s_place || turokUpdaterBusy()) return TUROK_UPD_LINE_NONE;
 	if (!s_offer) {   /* the check is never silent, or a dead network looks like a missing feature */
 		if (s_place != TUROK_UPD_AT_TITLE) return TUROK_UPD_LINE_NONE;
-		if (s_state == TUROK_UPD_CHECKING) snprintf(out, size, "checking for updates...");
-		else if (s_state == TUROK_UPD_FAILED) snprintf(out, size, "could not check for updates");
+		if (s_state == TUROK_UPD_CHECKING) snprintf(out, size, "%s", turokText("checking for updates...", 0));
+		else if (s_state == TUROK_UPD_FAILED) snprintf(out, size, "%s", turokText("could not check for updates", 0));
 		else return TUROK_UPD_LINE_NONE;
 		return TUROK_UPD_LINE_STILL;
 	}
-	if (s_wantFailed) snprintf(out, size, "update failed - press Y to try again");
-	else snprintf(out, size, "update %s available - press Y to update", s_remote);
+	if (s_wantFailed) snprintf(out, size, "%s", turokText("update failed - press Y to try again", 0));
+	else snprintf(out, size, turokText("update %s available - press Y to update", 0), s_remote);
 	return TUROK_UPD_LINE_SCROLLS;
 }
 

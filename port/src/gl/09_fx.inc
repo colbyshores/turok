@@ -174,11 +174,12 @@ void tgfx_sil_on(int i)
     glBindFramebuffer(GL_FRAMEBUFFER, s_sil_fb);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_sil_tex[i], 0);
     glDisable(GL_SCISSOR_TEST); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);      /* no outline; the light goes on for ever */
     s_sil_on = 1;
 }
 void tgfx_sil_off(void)
 {
+    glBlendEquation(GL_FUNC_ADD);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_mir_prev_fb);
     s_sil_on = 0;
 }
@@ -483,6 +484,19 @@ static void fx_gl_wrefl(const TGfxMaterial *m)
 
 /* Per draw, from upload_material_uniforms. A water draw takes the reflection when the sky was published
  * this frame and its texture is live; every other draw only clears the flag the previous water draw set. */
+/* The stencil test, writing `bits`. */
+static void fx_gl_stencil_on(GLuint bits)
+{
+    if (turok_fx_stencil_first()) {
+        const GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glStencilMask(0xFF); glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
+        if (sc) glEnable(GL_SCISSOR_TEST);
+    }
+    glEnable(GL_STENCIL_TEST);
+    glStencilMask(bits);
+    s_fx_gl_stencil = 1;
+}
 /* The grass draw's per-draw block and its ramp (shell 0's row; the draw loop writes the others). */
 static int fx_gl_grass(const TGfxMaterial *m)
 {
@@ -515,6 +529,10 @@ static int fx_gl_grass(const TGfxMaterial *m)
     if (s_u_fxgramp >= 0) glUniform1i(s_u_fxgramp, FX_GL_RAMP_UNIT);
     glUniform1i(s_u_fxg, 1);
     s_fx_gl_grass_last = 1;
+    if (turok_fx_grass_marks() && !s_mirror_on) {
+        fx_gl_stencil_on(TURFX_GRASS_BIT);
+        glStencilFunc(GL_ALWAYS, TURFX_GRASS_BIT, TURFX_GRASS_BIT); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    }
     return 1;
 }
 /* One shell: its row (fx[6]) and its alpha reference. */
@@ -532,21 +550,15 @@ static void fx_gl_material(const TGfxMaterial *m)
     if (s_fx_gl_stencil && !(m->key.flags & TGFX_MF_GLOWLIGHT)) { glDisable(GL_STENCIL_TEST); glStencilMask(0xFF); s_fx_gl_stencil = 0; }
     if ((m->key.flags & TGFX_MF_GLOWLIGHT) && g_turok_fx_light_cur && s_u_fxg >= 0) {   /* seam 9 */
         glUniform4fv(s_u_fxgv, 8, &g_turok_fx_light_cur->fx[0][0]);
-        glUniform1i(s_u_fxg, 2);
+        glUniform1i(s_u_fxg, g_turok_fx_light_cur->reach ? 4 : (g_turok_fx_light_cur->sil ? 3 : 2));
         s_fx_gl_grass_last = 1;
-        if (g_turok_fx_light_cur->first) {
-            const GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
-            glDisable(GL_SCISSOR_TEST);
-            glStencilMask(0xFF); glClearStencil(0); glClear(GL_STENCIL_BUFFER_BIT);
-            if (sc) glEnable(GL_SCISSOR_TEST);
-        }
-        glEnable(GL_STENCIL_TEST);
-        glStencilMask(g_turok_fx_light_cur->bit);
-        glStencilFunc(GL_NOTEQUAL, g_turok_fx_light_cur->bit, g_turok_fx_light_cur->bit);
-        glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
-        s_fx_gl_stencil = 1;
-        if (g_turok_fx_light_cur->sil) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, s_sil_tex[g_turok_fx_light_cur->sil - 1]); }
         s_bound_valid = 0;       /* the rows are this draw's own: no de-dup against the next one */
+        if (g_turok_fx_light_cur->reach) return;                /* into the outline image: no stencil there */
+        {   const GLuint bit = g_turok_fx_light_cur->bit;        /* each pixel once by it; over the grass: where a blade is */
+            fx_gl_stencil_on(bit);
+            if (g_turok_fx_light_cur->over) { glStencilFunc(GL_EQUAL, TURFX_GRASS_BIT, TURFX_GRASS_BIT | bit); glStencilOp(GL_KEEP, GL_KEEP, GL_INVERT); }
+            else { glStencilFunc(GL_NOTEQUAL, (GLint) bit, bit); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE); } }
+        if (g_turok_fx_light_cur->sil) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, s_sil_tex[g_turok_fx_light_cur->sil - 1]); }
     } else if (m->key.flags & TGFX_MF_GRASS) fx_gl_grass(m);
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
     if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat(m);

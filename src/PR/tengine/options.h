@@ -21,32 +21,26 @@ enum OptionSelections
 #ifdef PLATFORM_PORT
 	OPTIONS_DRAWDIST,			// PC+3DS port: draw-distance slider
 #endif
-#if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
-	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
-	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
-	OPTIONS_FPSCAP,				// PC only: 30 fps cap toggle row (the 3DS has it in the display submenu)
-	OPTIONS_HDTEX,				// PC only: N64 / HD texture toggle row (the 3DS has it in the display submenu)
-	OPTIONS_MODELS,				// PC only: original / new models (the 3DS has it in the display submenu)
-	OPTIONS_PERF,				// PC only: frame stats off / on / log (the 3DS has it in the display submenu)
-	OPTIONS_EFFECTS,			// PC only: enters the EFFECTS submenu (the 3DS reaches it from the display submenu)
-	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
-#endif
 #ifdef PLATFORM_3DS
 	OPTIONS_SWAPSTICKS,			// 3DS only: swap Circle Pad <-> C-stick (which stick moves vs looks)
 	OPTIONS_RECENTER,			// 3DS only: toggle vertical-look auto-recenter (ON=view returns to horizon; OFF=holds)
 	OPTIONS_INVERTLOOK,			// 3DS only: toggle vertical-look invert (ON=push up looks down; OFF=normal)
-	OPTIONS_DISPLAY,			// 3DS only: enters the display submenu (3D depth, bottom-screen backlight, 30 fps cap)
+#elif defined(PLATFORM_PORT)
+	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
+	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
+#endif
+#ifdef PLATFORM_PORT
+	OPTIONS_DISPLAY,			// PC + 3DS port: enters the display submenu (options.c DISPLAY_ROW_*)
 #ifdef THREEDS_UPDATER
 	OPTIONS_UPDATES,			// 3DS self-updater only: enters the UPDATES submenu (port/include/turok_updater.h)
 #endif
+#ifndef PLATFORM_3DS
+	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
 #endif
-#ifdef PLATFORM_PORT
 	OPTIONS_PADCONTROLS,		// PC + 3DS port: enters the gamepad button-remap submenu
 #endif
 	OPTIONS_CONTROL,
-#ifndef GERMAN
-	OPTIONS_BLOOD,
-#endif
+	OPTIONS_BLOOD,				// no row in the German version
 	OPTIONS_EXIT,
 	OPTIONS_END_SELECTION
 } ;
