@@ -99,9 +99,11 @@ def pack_look(name, levels):
             for p, ss in enumerate(actor.nodes[n].parts):
                 alts += struct.pack('<BBH', n, p, sum(1 << i for i, s in enumerate(ss) if len(s.tris) and look.is_body(n, s)))
 
+    lends = getattr(look, 'lends', lambda g, s: bool(s.flags & rom_actor.REFLECT) == (g == look.metal))
+
     def lit(n, g):
         return next((i for i, s in enumerate(sections[n]) if body[n] >> i & 1 and s.texset != rom_actor.NO_TEXTURE
-                     and bool(s.flags & rom_actor.REFLECT) == (g == look.metal)), None)
+                     and lends(g, s)), None)
     rep = [next((n, lit(n, g)) for n in look.representatives(g) if n < nn and lit(n, g) is not None) for g in range(look.groups)]      # a slot is one of the look's textures
 
     blob = bytearray()

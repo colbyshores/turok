@@ -68,11 +68,14 @@ def direction(p, q):
 
 
 def hand(k, n, chrome='chrome'):
-    """A closed machine hand: wrist, palm, four fingers of three links round the original's grip (an axis along z at x 4, y 7.5)
+    """A closed machine hand (`chrome`: its material on PC; the coarse ones are painted, so that their fingers show): wrist, palm, four fingers of three links round the original's grip (an axis along z at x 4, y 7.5)
     and a thumb over them. The same on both sides, so every weapon part finds its grip."""
     if k.level:                                                             # the outline of the fist in two blocks
-        k.block('palm', n, chrome, (2.3, 5.2, 0), (6.8, 10.4, 8.8), edges='none', taper=(1.0, 1.08), crease=100)
-        k.lathe('fingers', n, chrome, (5.4, 7.4, -4.8), (0, 0, 1), [(0.0, 3.6), (9.2, 3.6)], k.pick(0, 6, 4), turn=20, crease=100)
+        path = np.array(k.pick([], [(0.3, -1.2, 0), (0.6, 4.6, 0), (1.0, 9.6, 0), (5.0, 11.2, 0), (8.2, 8.6, 0), (7.0, 5.0, 0)], [(0.3, -1.2, 0), (0.9, 9.4, 0), (6.9, 10.3, 0), (7.0, 4.8, 0)]))
+        out = np.cross(np.gradient(path, axis=0), (0, 0, -1))
+        k.sweep('fist', n, 'steel', path, [(-4.7, 1.5), (4.7, 1.5), (4.7, -1.2), (-4.7, -1.2)], normals=out, widths=k.pick([], [0.72, 0.98, 1.04, 1.0, 0.94, 0.8], [0.8, 1.06, 1.06, 0.95]), crease=100, rim=False)
+        if k.level == 1:
+            k.block('thumbs', n, 'steel', (4.6, 5.0, 5.0), (2.3, 7.4, 2.3), edges='none', x=(0, 0, 1), y=(1, 0.42, -0.05), taper=(0.8, 0.8), crease=100, rim=False)
         return
     k.lathe('wrist', n, 'dark', (0.1, -1.6, 0), (0.03, 1, 0), [(0, 2.2), (0.5, 2.7), (1.6, 2.7), (2.0, 2.2), (2.4, 2.8), (4.0, 2.8)], 9, ends=OPEN)
     k.block('palm', n, chrome, (0.5, 5.2, 0), (3.0, 6.4, 8.0), 0.7, taper=(0.95, 1.16), crease=50)
@@ -355,7 +358,10 @@ class Robot(looks.Look):
     TUROK_GERMAN_LOOK); the whole robot is drawn with one texture frame, which picks the paint and the light in the slot."""
     object = 476 + 0x4000
     groups, metal = 3, 2
+    painted = ('body', 'head')       # the slots with a picture of their own, first; a head needs one only if its light changes
+    mirrors = {'chrome': (2, 735)}   # material -> (slot, reflection map of the cart); a look has three slots in all
     CHROME = 735
+    lamp = (255, 0, 0)               # the visor's colour where no texture animates it (lights = None)
     levels = {'pc': (17000, None), 'close': (1200, None), 'mid': (600, 'close')}
     texture_size = {'pc': (1024, 512), 'close': (256, 128)}
     # what each material's colours are taken from: texture sets, and whether the texels that differ between the two paints or the rest
@@ -367,22 +373,30 @@ class Robot(looks.Look):
         weapon's triangles are the look's too."""
         self.recipe, self.model, self.weapon, self.paints, self.lights = recipe, model, weapon, paints, lights
         self.model_of = lambda n: model
-        self.skins = {f'{g}{f}': (lambda n, f=f: f) for g in ('body', 'head') for f in range(frames)}
+        self.skins = {f'{g}{f}': (lambda n, f=f: f) for g in self.painted for f in range(frames)}
 
     def picture(self, skin):
         """The file a skin is in: frames that look the same share it."""
         f = int(skin[4:])
-        return f'body{f % self.paints}' if skin.startswith('body') else f'head{f % self.lights[1]}'
+        return f'body{f % self.paints}' if skin.startswith('body') else f'head{f % (self.lights[1] if self.lights else 1)}'
 
     def frames(self, texset):
         """How many frames change what this texture set looks like (1: the pack need not ask for one)."""
-        return range(self.paints if texset in self.PALETTE['copper'][0] else self.lights[1] if texset == self.lights[0] else 1)
+        return range(self.paints if texset in self.PALETTE['copper'][0] else self.lights[1] if self.lights and texset == self.lights[0] else 1)
 
     def bind(self, actor):
         return looks.Human.bind(self, actor)
 
     def part(self, actor, node):
         return actor.part(node, self.model)
+
+    def slot(self, material, node):
+        return self.mirrors[material][0] if material in self.mirrors else self.group(node)
+
+    def lends(self, slot, s):
+        """Whether an original section has the material this slot is drawn with."""
+        sets = [t for g, t in self.mirrors.values() if g == slot]
+        return s.texset == sets[0] if sets else not s.flags & REFLECT
 
     def is_body(self, node, s):
         return node != H.RHAND or s.texset == self.CHROME and bool(s.flags & REFLECT)

@@ -199,36 +199,36 @@ def build(names):
                     shutil.copy(f'{pictures}/{f}', out)
         for level, mesh in z.items():
             if look.weapon:
-                mesh = with_weapon(mesh, weapon(look, actor, bind), look.metal)
+                mesh = with_weapon(mesh, weapon(look, actor, bind), look.slot('chrome', H.RHAND))
             np.savez(f'{out}/{level}.npz', texture='close' if level == 'mid' else level, **mesh)
             say(name, level, len(mesh['f']), 'triangles,', len(mesh['v']), 'vertices')
         np.savez(f'{out}/bind.npz', pose=np.array(bind))
 
 
 def levels(look, actor, bind, out):
-    group = lambda material, node: look.metal if material == 'chrome' else look.group(node)
-    kits = [M.Kit(l, bind, original(actor), group, robots.RIGHT) for l in range(3)]
+    painted = range(len(look.painted))
+    kits = [M.Kit(l, bind, original(actor), look.slot, robots.RIGHT) for l in range(3)]
     for k in kits:
         robots.RECIPES[look.recipe](k)
         k.shared_size = {}
         for p in k.parts:
             k.shared_size.setdefault(p.name, p.size)
     kits[2].shared_size = kits[1].shared_size                                 # mid is drawn with close's picture
-    missing = {p.name for p in kits[2].parts if p.group != look.metal} - {p.name for p in kits[1].parts}
+    missing = {p.name for p in kits[2].parts if p.group in painted} - {p.name for p in kits[1].parts}
     if missing:
         raise SystemExit(f'mid has painted parts close does not have: {missing}')
     places, meshes = {}, {}
     for l, level in enumerate(LEVELS[:2]):
         sizes = look.texture_size[level]
         places[level] = []
-        for g in range(2):
+        for g in painted:
             p, scale = layout([p for p in kits[l].parts if p.group == g], sizes[g], 3 if l == 0 else 1.5)
             places[level].append(p)
-            say(level, ('body', 'head')[g], len(p), 'rectangles,', f'{scale:.2f} texels a unit')
-        places[level].append({})
+            say(level, look.painted[g], len(p), 'rectangles,', f'{scale:.2f} texels a unit')
+        places[level] += [{}] * (look.groups - len(painted))
     for l, level in enumerate(LEVELS):
         t = 'close' if level == 'mid' else level
-        meshes[level] = finish(kits[l], places[t], (*look.texture_size[t], 1))
+        meshes[level] = finish(kits[l], places[t], (*look.texture_size[t], 1, 1))
     robot_paint.paint(look, actor, bind, kits, meshes, out, DATA, say)
     return meshes
 

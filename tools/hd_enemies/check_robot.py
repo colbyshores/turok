@@ -44,7 +44,7 @@ def original(actor, look, pose, frame, gear_only=False):
             if x.texset == NO_TEXTURE:
                 what = x.color[:3].astype(float)
             else:
-                count = look.paints if x.texset in look.PALETTE['copper'][0] else look.lights[1] if x.texset == look.lights[0] else 1
+                count = len(look.frames(x.texset))
                 what = picture(f'{DATA}/robots/tex_n64_{x.texset:04d}_{frame % count:02d}.png')
             s.add(x.pos[x.tris] @ r + t, x.normal[x.tris] / 127.0 @ r, x.uv[x.tris] / 16384.0, what, bool(x.flags & REFLECT))
     return s
@@ -67,11 +67,12 @@ class Built:
     def soup(self, pose, frame):
         p, n = self.posed(pose)
         s = Soup()
-        for g, kind in enumerate(('body', 'head')):
+        for g, kind in enumerate(self.look.painted):
             m = self.group == g
             s.add(p[self.f[m]], n[self.f[m]], self.uv[m], picture(f'{self.dir}/{self.texture}_{self.look.picture(f"{kind}{frame}")}.png'))
-        m = self.group == self.look.metal
-        s.add(p[self.f[m]], n[self.f[m]], np.zeros((int(m.sum()), 3, 2)), picture(f'{DATA}/robots/tex_n64_{self.look.CHROME:04d}_00.png'), True)
+        for slot, texset in self.look.mirrors.values():
+            m = self.group == slot
+            s.add(p[self.f[m]], n[self.f[m]], np.zeros((int(m.sum()), 3, 2)), picture(f'{DATA}/robots/tex_n64_{texset:04d}_00.png'), True)
         return s
 
 

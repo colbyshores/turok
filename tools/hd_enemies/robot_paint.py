@@ -71,6 +71,8 @@ def lamp(colour, x):
 
 def lights(look, data):
     """The colour of the visor in each of its frames: the strongest of its texels."""
+    if not look.lights:
+        return [np.array(look.lamp, float)]
     out = []
     for f in range(look.lights[1]):
         c = load(data, look.lights[0], f, False).reshape(-1, 3)
@@ -303,7 +305,7 @@ def paint(look, actor, bind, kits, meshes, out, data, say):
     sharp = edges(pc['v'], pc['f'], np.array([p.crease for p in kit.parts])[pc['part']])
     first = once(kit, pc)
     pictures = {}
-    for g, name in enumerate(('body', 'head')):
+    for g, name in enumerate(look.painted):
         x = Texels(pc, g, look.texture_size['pc'][g], first)
         ao = softened(x, occlusion(tri, x.p, x.n), 1.2)
         inner = np.where(np.array([p.rim for p in kit.parts])[x.part], depth_inside(x), 0.6)
@@ -316,7 +318,7 @@ def paint(look, actor, bind, kits, meshes, out, data, say):
             pictures[name, f] = x.image(c)
             save(pictures[name, f], f'{out}/pc_{name}{f}.png')
     say('PC painted')
-    coarse(look, kits, meshes, pictures, lamps, out)
+    coarse(look, kits, meshes, pictures, lamps, data, out)
     say('3DS painted')
 
 
@@ -324,13 +326,17 @@ def save(img, path):
     Image.fromarray(np.clip(np.round(img), 0, 255).astype(np.uint8)).save(path)
 
 
-def coarse(look, kits, meshes, pictures, lamps, out, over=4):
+def coarse(look, kits, meshes, pictures, lamps, data, out, over=4):
     """The 3DS textures: from every texel of the coarse model, what lies there on the PC model, four samples a side."""
     pc, low = meshes['pc'], meshes['close']
     tri = pc['v'][pc['f']]
     node = np.array([p.node for p in kits[0].parts])[pc['part']]
     first = once(kits[1], low)
-    for g, name in enumerate(('body', 'head')):
+    mirrors = {}                                                             # what a mirror shows on average, dark to light
+    for slot, texset in look.mirrors.values():
+        px = load(data, texset, 0, False).reshape(-1, 3)
+        mirrors[slot] = ramp(px, px @ LUM)
+    for g, name in enumerate(look.painted):
         size = look.texture_size['close'][g]
         x = Texels(low, g, size * over, first)
         pane, inner = np.array([p.material == 'visor' for p in kits[1].parts])[x.part], depth_inside(x)      # the light is painted, not looked up
@@ -345,6 +351,10 @@ def coarse(look, kits, meshes, pictures, lamps, out, over=4):
         q, w = hit[ok], weight[ok]
         uv = np.einsum('pk,pkc->pc', w, pc['uv'][q])
         there = unit(np.einsum('pk,pkc->pc', w, pc['n'][pc['f'][q]]))
+        there_at = np.einsum('pk,pkc->pc', w, pc['v'][pc['f'][q]])
+        dark = np.ones(len(q))                                               # a mirror has no painted shadow of its own
+        k = np.isin(pc['group'][q], list(mirrors))
+        dark[k] = occlusion(tri, there_at[k], there[k], directions=96)
         # the engine lights the coarse face; what the fine one catches more or less than that goes into the picture
         light = lambda n: 0.62 + 0.38 * np.clip(n @ unit(np.array([0.1, 0.0, 1.0])), -0.6, 1)
         relief = np.clip(light(there) / light(x.n[ok]), 0.6, 1.5)
@@ -353,14 +363,18 @@ def coarse(look, kits, meshes, pictures, lamps, out, over=4):
                 continue
             c = np.full((len(x.p), 3), np.nan)
             texel = np.zeros((len(q), 3))
-            for gg, group in enumerate(('body', 'head')):
+            for gg, group in enumerate(look.painted):
                 k = pc['group'][q] == gg
                 src = big if group == name else pictures[group, 0]
                 blurred = gaussian_filter(src, (0.7, 0.7, 0))
                 s = src.shape[0]
                 texel[k] = np.stack([map_coordinates(blurred[..., ch], [uv[k, 1] * s - 0.5, uv[k, 0] * s - 0.5], order=1, mode='nearest') for ch in range(3)], 1)
-            k = pc['group'][q] == look.metal
-            texel[k] = (88 + 34 * there[k, 2] + 70 * np.exp(-((there[k, 2] - 0.3) / 0.16) ** 2))[:, None]        # a grey tube with a glint
+            for slot, r in mirrors.items():
+                k = pc['group'][q] == slot
+                if k.any():                                                   # its tone, a glint, and the dark between two tubes or fingers
+                    l = 88 + 34 * there[k, 2] + 70 * np.exp(-((there[k, 2] - 0.3) / 0.16) ** 2)
+                    l *= np.clip(0.12 + 1.15 * dark[k] ** 1.3, 0, 1.1)
+                    texel[k] = np.stack([np.interp(l, np.arange(256), r[:, ch]) for ch in range(3)], 1)
             c[ok] = texel * relief[:, None]
             c[pane & ok] = lamp(lamps[f], inner[pane & ok] * 1.3)
             filled = np.zeros(x.mask.shape, bool)
