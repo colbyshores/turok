@@ -21,6 +21,7 @@
 #include <signal.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include "../tools/memcpy_guard.h"
 #endif
 
 /* game boot-chain entry wrappers (tengine.c) */
@@ -146,6 +147,13 @@ static void crash_handler(int sig, siginfo_t *si, void *uc) {
                     : "NON-MAIN (audio/music thread or a worker) <-- fault is OFF the main thread");
     cw_both("\ng_frame:    "); cw_dec(*(volatile long *)&g_frame);
     cw_both("\nphase:      "); cw_both(g_turok_phase ? (const char *)g_turok_phase : "?");
+    if (&turokLastCopy) {
+        cw_both("\nlast copy:  "); cw_both(turokLastCopy.fn ? turokLastCopy.fn : "none");
+        cw_both(" caller="); cw_hex((unsigned long)turokLastCopy.caller);
+        cw_both(" dst=");    cw_hex((unsigned long)turokLastCopy.dst);
+        cw_both(" src=");    cw_hex((unsigned long)turokLastCopy.src);
+        cw_both(" n=");      cw_dec((long)turokLastCopy.bytes);
+    }
     cw_both("\nbinary:     addr2line against your build, e.g. /tmp/turok_sdl/turok\n");
     cw_both("\n[BT] --- FAULTING thread backtrace ---\n");
     crash_backtrace_both();
@@ -162,10 +170,6 @@ static void crash_handler(int sig, siginfo_t *si, void *uc) {
     _exit(134);
 }
 
-/* memcpy_guard.c (debug/asan builds only) installs its OWN SIGSEGV handler via a constructor. Don't
- * double-install SIGSEGV in that case — declare its wrap symbol weak and detect its presence. */
-extern void *__wrap_memcpy(void *, const void *, size_t) __attribute__((weak));
-
 static void turok_crash_capture_install(void) {
     /* dedicated alt stack so a stack-overflow SIGSEGV can still run the handler.
      * Fixed 128 KB: SIGSTKSZ is not a compile-time constant on current glibc. */
@@ -180,8 +184,7 @@ static void turok_crash_capture_install(void) {
 
     struct sigaction sa; memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = crash_handler; sa.sa_flags = SA_SIGINFO | SA_ONSTACK; sigemptyset(&sa.sa_mask);
-    int guard = (&__wrap_memcpy != 0);   /* debug/asan build: memcpy_guard owns SIGSEGV */
-    if (!guard) sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGSEGV, &sa, NULL);
     sigaction(SIGABRT, &sa, NULL);
     sigaction(SIGBUS,  &sa, NULL);
     sigaction(SIGFPE,  &sa, NULL);
@@ -192,8 +195,7 @@ static void turok_crash_capture_install(void) {
     su.sa_handler = crash_audio_bt; su.sa_flags = SA_RESTART; sigemptyset(&su.sa_mask);
     sigaction(SIGUSR2, &su, NULL);
 
-    fprintf(stderr, "[crash] fatal-signal capture armed%s -> %s\n",
-            guard ? " (SIGSEGV left to memcpy_guard)" : "", g_crashlog_path);
+    fprintf(stderr, "[crash] fatal-signal capture armed -> %s\n", g_crashlog_path);
 }
 
 /* TUROK_WATCHDOG=1: catch a freeze that leaves no crash dump, where ptrace_scope blocks a gdb attach.

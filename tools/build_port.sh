@@ -112,7 +112,7 @@ done
 gcc -m32 $OPT -g $SAN -Iport/fast3d -w -fno-pie -c port/fast3d/glad/glad.c -o "$OBJ/f3d_glad.o"
 
 if [ "$MODE" = debug ] || [ "$MODE" = asan ]; then
-  # optional memcpy/bcopy guard + SIGSEGV handler (see port/tools/memcpy_guard.c)
+  # remembers the last block copy for the crash report (see port/tools/memcpy_guard.c)
   if [ -f port/tools/memcpy_guard.c ]; then
     gcc -m32 -O0 -g -fno-pie -c port/tools/memcpy_guard.c -o "$OBJ/zz_guard.o"  # picked up by the glob
     WRAP="-Wl,--wrap=memcpy,--wrap=memmove,--wrap=bcopy"
