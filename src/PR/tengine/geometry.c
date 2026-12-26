@@ -15,6 +15,7 @@
 
 #ifdef PLATFORM_PORT
 #include "turok_gfx.h"      /* GBI-free HAL (S1: native section meshes) */
+#include "turok_german.h"
 #include "turok_fx.h"       /* fx_sunlight: the render copy of a PRELIT section */
 extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
@@ -2465,6 +2466,9 @@ void CGeometry__RequestBlock(CGeometry *pThis, CCartCache *pCache,
 {
 	// necessary for decompressing sections
 	pThis->m_pceTextureSetsIndex = pceTextureSetsIndex;
+
+	// the German version's block of this object, if the level is German
+	rpGeometryAddress = turokGermanGeometry(rpGeometryAddress, &GeometrySize);
 
 	// make sure current version is used
 	pThis->m_pceGeometry = NULL;

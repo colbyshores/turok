@@ -92,6 +92,10 @@ void turokVoiceSetup(int outputRate);
 /* The pack sample for a wave of the synthesizer's banks; NULL when the pack lacks it. */
 const TurokVoiceSample *turokVoiceResolve(const struct ALWaveTable_s *wave);
 
+/* Take a sample of another pack image into the open one: the backends find every sample's data from the open pack's image, so
+ * the sample's offset is made relative to it (modulo 2^32: both hosts have 32-bit addresses). Both images must stay. */
+void turokVoiceAdopt(TurokVoiceSample *s, const void *image);
+
 /* Write the waves turokVoiceResolve() could not find (it only records them: it runs on the audio thread).
  * Main thread, once per present (os_shim.c on the PC, audioFlushReport on the 3DS). */
 void turokVoiceReport(void);

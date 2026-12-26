@@ -197,13 +197,14 @@ int romdataInit(void)
 /* The single PI/DMA read seam. devAddr is base+offset into the loaded blob, already a host pointer
  * (32-bit pointers); copy nbytes to dst. */
 extern u8 _staticSegmentRomEnd[];
+extern int turokGermanOwns(const void *p, u32 nbytes);     /* a block of german.pak (turok_german.h) */
 static int s_dma_calls = 0;
 void romPiRead(void *dst, u32 devAddr, u32 nbytes)
 {
     uintptr_t base = (uintptr_t)_staticSegmentRomStart;
     uintptr_t end  = base + TUROK_CARTDATA_SIZE;
     uintptr_t a    = (uintptr_t)devAddr;
-    int oob = (a < base || a + nbytes > end);
+    int oob = (a < base || a + nbytes > end) && !turokGermanOwns((const void *) a, nbytes);
     if (oob && nbytes > 0)                       /* a real out-of-range read is always logged */
         fprintf(stderr, "[dma %d] dst=%p devAddr=0x%08x nbytes=%u  off=%ld%s\n",
                 s_dma_calls, dst, devAddr, nbytes, (long)(a - base),

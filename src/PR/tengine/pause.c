@@ -8,6 +8,7 @@
 #include "onscrn.h"      /* ONSCRN_SW16 — the PAUSE heading reads a big-endian C16BitGraphic header field */
 #include "tmove.h"
 #include "version.h"
+#include "turok_german.h"
 
 /* Todo 9 (GBI-free): matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
  * native stack); DL=0 feeds the native stack directly at build time and each staged
@@ -39,11 +40,7 @@
 // Position to draw puase screen at
 
 // Position and dimentions of pause screen
-#ifdef GERMAN
-#define PAUSE_WIDTH	(210)
-#else
-#define PAUSE_WIDTH	(180)
-#endif
+#define PAUSE_WIDTH	(turokGerman() ? 210 : 180)
 #define PAUSE_X		((320/2) - (PAUSE_WIDTH/2))
 
 
@@ -105,33 +102,6 @@ static char	text_train2[] = {"wish to play"} ;
 static char	text_areyousure[] = {"are you sure"} ;
 #endif
 
-
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_resume[] = {"spiel fortsetzen"} ;
-static char	text_options[] = {"optionen"} ;
-static char	text_keys[] = {"schl/ssel"} ;
-
-static char	text_load[] = {"spiel laden"} ;
-static char	text_entercheat[] = {"cheat eingeben"} ;
-static char	text_cheatmenu[] = {"cheat men/"} ;		//u.
-static char	text_restart[] = {"spiel neu starten"} ;
-
-static char	text_startgame[] = {"spiel starten"};
-static char	text_training[] = {"training"};
-
-static char	text_difficulty_easy[] = {"leicht"};
-static char	text_difficulty_normal[] = {"normal"};
-static char	text_difficulty_hard[] = {"schwer"};
-
-static char	text_tutorial[] = {"einf/hrung"};			//u.
-static char	text_time_challenge[] = {"wettlauf mit der zeit"};
-
-static char	text_train1[] = {"wie m>chtest"} ;		//o. (possible a, not sure)
-static char	text_train2[] = {"du spielen"} ;
-
-static char	text_areyousure[] = {"bist du sicher"} ;
-#endif
 
 
 #ifdef KANJI

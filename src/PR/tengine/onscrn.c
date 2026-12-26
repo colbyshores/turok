@@ -11,6 +11,7 @@
 #include "sun.h"
 
 #include "gfx16bit.h"
+#include "turok_german.h"
 #ifdef PLATFORM_PORT
 #include "turok_fx.h"	/* turok_crosshair_stage */
 #include "turok_perf.h"	/* the frame readout's text (COnScreen__DrawPerfReadout) */
@@ -111,12 +112,6 @@
 // ---------------------- English text ---------------------------
 static char	text_low_health[] = {"low health"} ;
 static char	text_low_armor[] = {"low armor"} ;
-#endif
-
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_low_health[] = {"gesundheit schwach"} ;
-static char	text_low_armor[] = {"r/stung shwach"} ;		//u.
 #endif
 
 #ifdef KANJI
@@ -2418,14 +2413,12 @@ void COnScreen__WriteText(Gfx **ppDLP, char *String, float nX, float nY, float X
 				font = (CGridGraphic *)FontLittleC ;
 			else if (c == '#')
 				font = (CGridGraphic *)FontTrademark ;
-#ifdef GERMAN
-			else if (c == '<')
+			else if (c == '<' && turokGerman())
 				font = (CGridGraphic *)FontGermanA ;
-			else if (c == '>')
+			else if (c == '>' && turokGerman())
 				font = (CGridGraphic *)FontGermanO ;
-			else if (c == '/')
+			else if (c == '/' && turokGerman())
 				font = (CGridGraphic *)FontGermanU ;
-#endif
 			else
 			{
 				c &= 0x1f ;
@@ -2545,6 +2538,9 @@ void COnScreen__DrawText(Gfx **ppDLP,
 	u8	*string ;
 
 	COnScreen	*pThis = &GetApp()->m_OnScreen ;
+
+	if (FontType != KANJI_FONT)
+		String = turokGermanText(String, FontType == LARGE_FONT) ;
 
 	if (centre)
 	{
@@ -3710,11 +3706,7 @@ void COnScreen__UpdateGameText(Gfx **ppDLP)
 					break ;
 
 			}
-#ifdef GERMAN
-			COnScreen__SetFontScale(active->Scale*.8, active->Scale) ;
-#else
-			COnScreen__SetFontScale(active->Scale, active->Scale) ;
-#endif
+			COnScreen__SetFontScale(turokGerman() ? active->Scale*.8f : active->Scale, active->Scale) ;
 			COnScreen__DrawText(ppDLP, active->String, 320/2, y, active->Alpha, TRUE, TRUE) ;
 		}
 

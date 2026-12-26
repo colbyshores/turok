@@ -64,11 +64,9 @@ extern	UINT8	FontQuoteL[] ;
 extern	UINT8	FontQuoteR[] ;
 extern	UINT8	FontTrademark[] ;
 extern	UINT8	FontRamp[] ;
-#ifdef GERMAN
 extern	UINT8	FontGermanA[] ;
 extern	UINT8	FontGermanO[] ;
 extern	UINT8	FontGermanU[] ;
-#endif
 
 extern	UINT8	SmallFont[] ;
 

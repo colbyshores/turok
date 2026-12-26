@@ -37,6 +37,7 @@
 #ifdef PLATFORM_PORT
 #include "actskin.h"
 #include "turok_fx.h"
+#include "turok_german.h"
 #endif
 
 /* Matrix/pop emits. DL=1 keeps the GBI word (the walk feeds the
@@ -4027,6 +4028,10 @@ void CGameSection__TakeFromRomSection(CGameSection *pThis, CROMSection *pSource,
 	{
 		pThis->m_TextureLoader.m_rpTextureSet = NULL;
 	}
+	else if ((rpTextureSet = turokGermanTextureSet(nTextureSet, &textureSetSize)) != NULL)
+	{
+		CTextureLoader__ConstructFromAddressSize(&pThis->m_TextureLoader, rpTextureSet, textureSetSize);
+	}
 	else
 	{
 		rpTextureSet = CIndexedSet__GetROMAddressAndSize(&isTextureSets,
@@ -5654,13 +5659,12 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 	int type;
 
 	type = AI_GetEA(pThis)->m_AttackStyle ;
+	if (turokGermanLevel())
+		return turokGermanHumanTexture(type, AI_GetDyn(pThis)->m_HeadTexture, pThis->ah.ih.m_pEA->m_nTexture) ;
 
 	// FootSoldier
 	if (type < 9)
 	{
-#ifdef GERMAN
-		return AI_GetDyn(pThis)->m_HeadTexture ;
-#else
 		switch (nNode)
 		{
 			case HEAD:
@@ -5682,15 +5686,11 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0 ;
 		}
-#endif
 	}
 
 	// Longhunters men
 	else if (type < 18)
 	{
-#ifdef GERMAN
-		return pThis->ah.ih.m_pEA->m_nTexture;
-#else
 		switch (nNode)
 		{
 			case HEAD:
@@ -5721,15 +5721,11 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0 ;
 		}
-#endif
 	}
 
 	// Ancient Warrior 1-3
 	else if (type < 22)
 	{
-#ifdef GERMAN
-		return pThis->ah.ih.m_pEA->m_nTexture;
-#else
 		switch (nNode)
 		{
 			case HEAD:
@@ -5753,15 +5749,11 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0 ;
 		}
-#endif
 	}
 
 	// Ancient Warrior 4-5
 	else if (type < 25)
 	{
-#ifdef GERMAN
-		return pThis->ah.ih.m_pEA->m_nTexture;
-#else
 		switch (nNode)
 		{
 			case NECK:
@@ -5790,15 +5782,11 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0 ;
 		}
-#endif
 	}
 
 	// Cyborg
 	else if (type < 27)
 	{
-#ifdef GERMAN
-		return pThis->ah.ih.m_pEA->m_nTexture;
-#else
 		switch (nNode)
 		{
 			case NECK:
@@ -5832,14 +5820,10 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0 ;
 		}
-#endif
 	}
 	// Robosuit (same as regular human without armor and face)
 	else if (type <28)
 	{
-#ifdef GERMAN
-		return pThis->ah.ih.m_pEA->m_nTexture;
-#else
 		switch (nNode)
 		{
 			case TORSO:
@@ -5869,14 +5853,10 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0;
 		}
-#endif
 	}
 	// Demon / Zombie
 	else if (type < 30)
 	{
-#ifdef GERMAN
-		return pThis->ah.ih.m_pEA->m_nTexture;
-#else
 		switch (nNode)
 		{
 			case NECK:
@@ -5920,7 +5900,6 @@ int CGameObjectInstance__GetHumanTextureIndex(CGameObjectInstance *pThis, int nN
 			default:
 				return 0 ;
 		}
-#endif
 	}
 	return 0 ;
 }
@@ -6322,7 +6301,10 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 						return pThis->ah.ih.m_pEA->m_nModel ;
 				}
 			}
-#ifndef GERMAN
+			// the robots of the German version have neither armor
+			else if (turokGermanLevel())
+				return pThis->ah.ih.m_pEA->m_nModel ;
+
 			// shins
 			else if ((nNode == LLOWLEG) || (nNode == RLOWLEG))
 			{
@@ -6350,7 +6332,6 @@ int CGameObjectInstance__GetModelIndex(CGameObjectInstance *pThis, int nType, in
 						return pThis->ah.ih.m_pEA->m_nModel ;
 				}
 			}
-#endif
 			else
 				return pThis->ah.ih.m_pEA->m_nModel ;
 	}

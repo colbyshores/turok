@@ -489,6 +489,7 @@ typedef struct {
 
 /* The graphics-effect toggles (port/include/turok_fx.h): 0 = off, the PC default (3DS: cfg_console_defaults). */
 int g_cfg_actor_skin = 1;    /* 1 = enemies and bosses are drawn skinned, one draw per material (turok_skin.h) */
+int g_cfg_german;            /* 0 US, 1 the German version (turok_german.h); needs german.pak */
 int g_cfg_new_models;        /* 0 original, 1 the model pack's (turok_models.h); drawn skinned either way */
 /* The pack's levels: least height on screen, as a share of the view, to be drawn close / mid; below, the original model. The PC
  * holds one level and draws it at any size that shows it. */
@@ -539,6 +540,7 @@ static const CfgKey s_keys[] = {
     { "widescreen",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_widescreen },
     { "hdtex",             CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_hdtex },
     { "new_models",        CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_new_models },
+    { "german",            CK_BOOL, CC_PLAYER, CP_ALL, &g_cfg_german },
     { "model_lod_close",   CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_close },
     { "model_lod_mid",     CK_F4,   CC_PLAYER, CP_ALL, &g_cfg_model_lod_mid },
     { "model_lod_max",     CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_model_lod_max, 0, 32 },

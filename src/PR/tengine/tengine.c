@@ -75,37 +75,6 @@ static char	text_areyousure[] = {"are you sure"} ;
 #endif
 
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_killerfish[] = {"killerfisch"};
-static char	text_beetle[] = {"riesenk<fer"};	//a.
-static char	text_dragonfly[] = {"riesenlibelle"};
-static char	text_campaignerssoldier[] = {"campaigner soldat"};
-static char	text_campaignersseargent[] = {"campaigner hauptmann"};
-static char	text_poacher[] = {"wilddied"};
-static char	text_dimetrodon[] = {"dimetrodon"};
-static char	text_raptor[] = {"raptor"};
-static char	text_cyborgraptor[] = {"mech raptor"};
-static char	text_leaper[] = {"springer"};
-static char	text_hulk[] = {"riese"};
-static char	text_alieninfantry[] = {"ausserirdische infanterie"};
-static char	text_moschops[] = {"moschops"};
-static char	text_ancientwarrior[] = {"krieger"};
-static char	text_highpriest[] = {"hoher priester"};
-static char	text_cyborg[] = {"cyborg"};
-static char	text_demon[] = {"d<mon"};		//a.
-static char	text_demonlord[] = {"d<mon anf/hrer"};	//a.u.
-static char	text_pteranodon[] = {"pterandon"};
-static char	text_sludgebeast[] = {"schlammungeheuer"};
-static char	text_killerplant[] = {"killerpflanze"};
-static char	text_robot[] = {"kampfroboter"};
-static char	text_triceratops[] = {"trizeratops"};
-static char	text_subterranean[] = {"unterirdischer"};
-
-static char	text_quittraining[] = {"training beenden"} ;
-static char	text_areyousure[] = {"bist du sicher"} ;
-#endif
-
 
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------
@@ -1638,18 +1607,10 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 		COnScreen__PrepareSmallFont(&pThis->m_pDLP) ;
 
 		COnScreen__SetFontColor(&pThis->m_pDLP, 255, 55, 255, 255, 255, 255) ;
-#ifndef GERMAN
 		COnScreen__DrawText(&pThis->m_pDLP, "time", (320/2)-(80/2), 22, 255, TRUE, TRUE) ;
-#else
-		COnScreen__DrawText(&pThis->m_pDLP, "zeit", (320/2)-(80/2), 22, 255, TRUE, TRUE) ;
-#endif
 
 		COnScreen__SetFontColor(&pThis->m_pDLP, 255, 255, 55, 255, 255, 255) ;
-#ifndef GERMAN
 		COnScreen__DrawText(&pThis->m_pDLP, "best time", (320/2)+(80/2), 22, 255, TRUE, TRUE) ;
-#else
-		COnScreen__DrawText(&pThis->m_pDLP, "bestzeit", (320/2)+(80/2), 22, 255, TRUE, TRUE) ;
-#endif
 
 		COnScreen__SetFontScale(1.0, 2.0) ;
 		time = pThis->m_BestTrainTime / FRAME_FPS ;

@@ -29,11 +29,6 @@
 static char	text_levelkey[] = {"level 0 key"};
 #endif
 
-#ifdef GERMAN
-// ---------------------- German text ---------------------------
-static char	text_levelkey[] = {"schl/ssel f/r level 0"};		//u.u.
-#endif
-
 
 #ifdef KANJI
 // ---------------------- Japanese text ---------------------------
@@ -1548,9 +1543,6 @@ void CCamera__Code_CINEMATIC_TUROK_PICKUP_KEY(CCamera *pThis)
 		keylev = 8 ;
 #ifdef ENGLISH
 	text_levelkey[6] = keylev | 0x30 ;
-#endif
-#ifdef GERMAN
-	text_levelkey[20] = keylev | 0x30 ;
 #endif
 #ifdef KANJI
 	text_levelkey[3] = keylev + 0x41 ;
