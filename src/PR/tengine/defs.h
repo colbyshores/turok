@@ -10,8 +10,6 @@
 
 
 
-#define 	FIFO_SIZE			0x10000	// must be at least 0x100 (256 bytes)
-
 #define	FRAME_FPS			15					// 3D anim playback fps
 
 #define	REFRESHES_TO_FRAME_INC(nRefreshes, RefreshRate) (((nRefreshes)*FRAME_FPS)/RefreshRate)

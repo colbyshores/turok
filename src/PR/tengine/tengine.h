@@ -74,7 +74,6 @@ typedef struct CFrameData_t
 	LookAt				m_LookAt;
 	CSunFrameData		m_SunFrame;
 	GFXMsg				m_Msg;
-	void					*m_pFrameBuffer;
 } CFrameData;
 
 enum CodeSections { FRONTEND_CODE_SECTION, GAME_CODE_SECTION, END_OF_CODE_SECTIONS };
@@ -532,19 +531,9 @@ extern int			nDisplayLists,
 #define GetApp() (&engine_app)
 #define GetCache() (&engine_app.m_Scene.m_Cache)
 
-// Framebuffers
+// Stacks
 /////////////////////////////////////////////////////////////////////////////
-// RSP address for the color frame buffer
-extern unsigned short 	cfb_16_a[];
-extern unsigned short 	cfb_16_b[];
-extern unsigned short 	cfb_16_c[];
-
-extern u64					fifo_buffer[];
-extern u64					gfx_yield_buf[];
-
-extern u64					dram_stack[];
 extern u64					boot_stack[];
-extern u64					schedule_stack[];
 extern u64					idle_thread_stack[];
 
 extern u64					main_thread_stack[];

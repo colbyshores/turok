@@ -26,14 +26,6 @@ u8 _codeSegmentRomStart[1], _codeSegmentRomEnd[1];
 u8 _codeSegmentBssStart[1], _codeSegmentBssEnd[1];
 u8 _mempoolSegmentStart[1];
 
-/* Microcode text/data blobs. The host never runs the RSP or the RDP: these only have to be valid pointers for the
- * task set-up code. libultra declares them as `long long int []` (ucode words). */
-long long int gspF3DEX_NoN_fifoTextStart[1], gspF3DEX_NoN_fifoDataStart[1];
-long long int gspF3DLX_NoN_fifoTextStart[1], gspF3DLX_NoN_fifoDataStart[1];
-long long int gspL3DEX_fifoTextStart[1], gspL3DEX_fifoDataStart[1];
-long long int aspMainTextStart[1], aspMainDataStart[1];
-long long int rspbootTextStart[1], rspbootTextEnd[1];
-
 /* ---- RNC (Rob Northen ProPack) decompressor entry points ------------------
  * On the N64 these are hand-written MIPS assembly. The portable C decoder
  * UnpackRNC (unpack.c) reads the method byte from the RNC header and dispatches, so both

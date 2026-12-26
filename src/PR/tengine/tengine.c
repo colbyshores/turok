@@ -2331,10 +2331,6 @@ void CEngineApp__InitGraphics(CEngineApp *pThis)
 		CSunFrameData__Construct(&pFrameData->m_SunFrame);
 	}
 
-	pThis->m_FrameData[0].m_pFrameBuffer = cfb_16_a;
-	pThis->m_FrameData[1].m_pFrameBuffer = cfb_16_b;
-	pThis->m_FrameData[2].m_pFrameBuffer = cfb_16_c;
-
 	CEngineApp__AdvanceFrameData(pThis);
 }
 
@@ -2956,8 +2952,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 
 	CEngineApp__InitGame(pThis);
-	memset(cfb_16_a, 0, 320*240*2);
-	osViSwapBuffer(cfb_16_a);
+	osViSwapBuffer(NULL);
 
 	osViSetSpecialFeatures(OS_VI_GAMMA_OFF);
 	osViSetSpecialFeatures(OS_VI_DITHER_FILTER_ON);

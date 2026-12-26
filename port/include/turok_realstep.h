@@ -47,8 +47,9 @@ static inline long long turok_realstep_fields(long long el_ns, long long field_n
     return f;
 }
 
-/* HOLD: the fields the frame just presented must stay on screen, as the N64 scheduler kept a frame until
- * the fields the engine stepped in it had passed. consumed: those fields; offered: the realstep offer the step saw (0 with realstep off). A step
+/* HOLD: the fields the frame just presented must stay on screen, as the N64 scheduler kept a frame until the
+ * fields the engine stepped in it had passed. consumed: those fields; offered: the realstep offer the step saw
+ * (0 with realstep off). A step
  * larger than the offer was raised to its call site's minimum, so the frame shows game time that wall time
  * has not reached yet and is held for its whole step; a step within the offer (realstep's catch-up after a
  * slow frame, and every render-only frame) is already backed by wall time and holds nothing. os_shim.c
