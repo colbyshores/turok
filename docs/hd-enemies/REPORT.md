@@ -199,26 +199,45 @@ draws changed, which are the frames with an enemy in view.
 - The damaged skins of the campaigner and the T-Rex on the 3DS. Only the pack gate and PC code cover them.
 - Changing the option in the menu on the 3DS itself. The same code was tested on PC, by switching the setting, not the menu row.
 
-# The robots of the German version: prototype (issue 7)
-The foot soldier's robot, made anew: hard-surface parts instead of a weld. Sheets, game pictures, packs and the built look:
+# The robots of the German version (issue 7)
+The robots that replace the humans of object 476, made anew: hard-surface parts instead of a weld. Sheets, game pictures, packs and the built look:
 `/mnt/nas/Development/turok/run-data/german/robots/` (not in git: made from the mod and the ROM).
 
-- `robots.py` is the recipe (which parts, where, of what), `robot_mesh.py` the kit (carriers measured from the original's outline;
+- `robots.py` is the foot soldier's recipe (which parts, where, of what), `robots_shell.py` the recipes of the teal robot, the black
+  knight and the disc head, `robot_mesh.py` the kit (carriers measured from the original's outline;
   plates, ribs, pipes, turned parts, blocks, cables), `robot_paint.py` the paint, `build_robot.py` the builder, `check_robot.py`
   sheets and checks. NumPy and a small C rasteriser on the CPU; no Blender, no graphics card. Another robot is another recipe.
 - Every level is made from the recipe with fewer stations and segments, never decimated, so edges stay edges.
 - The paint is a brightness per texel (mirrored sky, occlusion, worn edges, the painter's light from the enlarged original, seams
   and bolts) looked up in colour ramps measured on the original pictures, one per paint job. The 3DS picture is the PC model seen
   from the coarse one.
-- Object 476 + 0x4000, so the German version finds it and the US version does not. Three looks: the mace and the blade are in the
-  hand's own section in the cart, so two looks carry them; the third serves the empty hand, the rifle and the shotgun.
+- Object 476 + 0x4000, so the German version finds them and the US version does not. A weapon that is in the hand's own section in the
+  cart needs a look of its own (mace, blade); a robot whose forearm is a gun or whose hand is a claw does too. The pack finds the first
+  look that fits, so those stand before the look of all the others.
+- A look may have two reflection maps (chrome, and teal or black) if its light never changes: head and body then share one picture.
+- In the 3DS picture nothing takes the red of a light beside it, and a mirror is as dark as its reflection map is on average.
 - `ROBOTS_KPF=<robotsde.kpf> make_model_pack.sh ...` adds them to the pack.
 - **The archive's pictures are upside down** (0.7 against 53 levels of mean difference from the same US cart pictures). Whoever
   renders the archive without flipping them designs from a wrong robot.
 
 | look | PC | 3DS close | 3DS mid | draws | bones | outline kept PC/close/mid | rim or inside visible |
 |---|---|---|---|---|---|---|---|
-| robot | 19,456 | 1,162 | 618 | 3/3/3 | 18 | 96%/94%/93% | 0.2%/0.1%/0.1% of its pixels |
+| robot | 19,456 | 1,210 | 618 | 3/3/3 | 18 | 96%/94%/93% | 0.2%/0.1%/0.1% |
+| robot_blade | 19,482 | 1,236 | 644 | 3/3/3 | 18 | 97%/95%/94% | 0.2%/0.0%/0.0% |
+| robot_mace | 19,468 | 1,222 | 630 | 3/3/3 | 18 | 97%/94%/94% | 0.2%/0.0%/0.1% |
+| teal | 19,644 | 1,118 | 700 | 3/3/3 | 18 | 95%/94%/94% | 0.2%/0.2%/0.2% |
+| teal_gun | 19,576 | 1,069 | 678 | 3/3/3 | 17 | 96%/94%/94% | 0.2%/0.2%/0.2% |
+| knight | 19,844 | 1,272 | 680 | 3/2/2 | 18 | 97%/94%/94% | 0.2%/0.2%/0.3% |
+| knight_gun | 19,776 | 1,223 | 658 | 3/2/2 | 17 | 97%/94%/94% | 0.2%/0.2%/0.2% |
+| knight_mace | 19,856 | 1,284 | 692 | 3/3/3 | 18 | 97%/94%/94% | 0.2%/0.2%/0.2% |
+| disc_blade | 19,988 | 1,194 | 658 | 3/2/2 | 18 | 97%/95%/95% | 0.3%/0.2%/0.3% |
+| disc_mace | 19,974 | 1,180 | 644 | 3/2/2 | 18 | 97%/94%/94% | 0.3%/0.2%/0.3% |
+| disc_claws | 19,962 | 1,264 | 696 | 3/1/1 | 18 | 95%/93%/93% | 0.3%/0.2%/0.4% |
 
-Texture: PC 1024 + 512 (body, head), 3DS 256 + 128; two paints and nine lights. Not tested: a 3DS, the emulator, Old 3DS frame time,
-the step of `make_model_pack.sh`.
+Which look serves which variant of the human: robot 0-8 (blade 1-2, mace 3), teal 9, 12, 13, 25, teal_gun 10-11, knight 14, 15 (gun), 16
+(mace), disc 21 (blade), 22 (mace), 23 (claws). Textures: soldier PC 1024 + 512 (body, head), 3DS 256 + 128, two paints and nine lights;
+the others one picture, PC 1024, 3DS 256. Packs for these 11 looks: PC 18.9 MB, 3DS 1.46 MB (soldier 233 KB a look, the others 91-107 KB).
+
+Tested in the PC game with the version switch (issue 7): with `new_models 1` and one pack that holds both, the US version draws its new
+humans and the German version these robots; with `new_models 0` each draws its originals. Not tested: a 3DS, the emulator, Old 3DS frame
+time, the step of `make_model_pack.sh`, the teal robot with sword (9) or empty hand (25) in a level.
