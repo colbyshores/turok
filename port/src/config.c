@@ -99,21 +99,11 @@ int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at 
                                       * `debug 1`); implies `debug 1` so the results reach boot.log. */
 int   g_cfg_nocensus     = 0;        /* No-op. Nothing reads it; the variable and the `nocensus` key stay
                                       * because the hardware-harness overlay assigns the variable. */
-#ifdef PLATFORM_3DS
-int   g_cfg_c3ddiet = 7;            /* Never saved. The diet bits of the vendored citro3d's submission diet
-                                     * (lib/citro3d/gdx/c3d_gdx.h, C3DGDX_DIET_MASK). 7 = the diet (default:
-                                     * the same command words as stock, less CPU per draw); 0 = the stock
-                                     * citro3d draw path. */
-#endif
 #ifdef TUROK_CMDDUMP
 int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU command list of render frame
                                      * `capture_frame` to sdmc:/3ds/turok/cmdlist_<n>.log. Exists only in a
                                      * build with Makefile.3ds CMDDUMP=1. */
 #endif
-float g_cfg_stereo_z     = -1.0f;    /* 3DS stereo shear depth term by hand; -1 = from the camera (gfx_citro3d.cpp
-                                      * stereo_terms). On-device tuning, real-HW only. */
-float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term by hand; -1 = from the camera. Raise =
-                                      * screen plane nearer. */
 float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between the eyes, 3.0 = as deep as ../forsaken
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
@@ -564,18 +554,12 @@ static const CfgKey s_keys[] = {
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
     { "nocensus",          CK_BOOL, CC_DEV, 0, &g_cfg_nocensus },
     { "selftest",          CK_BOOL, CC_DEV, 0, &g_cfg_selftest },
-#ifdef PLATFORM_3DS
-    { "c3ddiet",           CK_INT,  CC_DEV, 0, &g_cfg_c3ddiet },
-#endif
 #ifdef TUROK_CMDDUMP
     { "gpuprobe",          CK_BOOL, CC_DEV, 0, &g_cfg_gpuprobe },
 #endif
     /* audio */
     { "audio_3ds",         CK_BOOL, CC_DEV, 0, &g_cfg_audio_3ds },
     { "audio_prof",        CK_BOOL, CC_DEV, 0, &g_cfg_audio_prof },
-    /* stereo tuning terms (the menu exposes stereo_strength only) */
-    { "stereo_z",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_z },
-    { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },
     /* native renderer levers */
     { "sectcull",          CK_BOOL,  CC_DEV, 0, &g_cfg_sectcull },
     { "stagecull",         CK_BOOL,  CC_DEV, 0, &g_cfg_stagecull },

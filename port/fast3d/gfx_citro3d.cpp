@@ -83,7 +83,6 @@ extern "C" void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count); // 
 // library): emit every pending state block without a draw. The eye list
 // needs it to put the per-eye target and eye delta in front of a list boundary.
 extern "C" void C3Di_UpdateContext(void);
-extern "C" int g_cfg_c3ddiet;                      // config.c — turok.cfg `c3ddiet`: mode word of the citro3d submission diet
 extern "C" int turok_framecap30(void);              // os_shim.c — 1 while the player's 30 fps cap is in force
 // ---------------------------------------------------------------------------
 // Tunables
@@ -129,7 +128,7 @@ enum { VF_COMPAT = 0, VF_MESH = 1, VF_DYN = 2, VF_COUNT = 3, VF_NONE = 0xFF };  
 // with things far nearer than a player ever gets. So does the weapon in hand, which the deep eyes would pull apart in two.
 #define STEREO_CLASSIC_Z 0.10f
 #define STEREO_CLASSIC_W 0.006f
-static float sStereoStrength = STEREO_FULL, sStereoZ = -1.0f, sStereoW = -1.0f;   // the settings as latched
+static float sStereoStrength = STEREO_FULL;                                       // the settings as latched
 static bool  sStereoDeep = true;
 static float sViewNear = 4.0f, sViewFar = 1024.0f, sViewSx = 1.0f;                // the frame's camera
 static bool  sViewCinema = false;
@@ -148,8 +147,8 @@ static void stereo_terms(void) {
     const float cz = STEREO_CLASSIC_Z * sStereoStrength, cw = STEREO_CLASSIC_W * sStereoStrength;
     sGunA = 1.0f; sGunB = 0.0f;
     if (!sStereoDeep || sViewCinema) { sShearZ = cz; sShearW = cw; return; }
-    sShearZ = (sStereoZ >= 0.f) ? sStereoZ * sStereoStrength : k * (f - n) / (f * n);
-    sShearW = (sStereoW >= 0.f) ? sStereoW * sStereoStrength : k * (1.0f / STEREO_FOCAL - 1.0f / f);
+    sShearZ = k * (f - n) / (f * n);
+    sShearW = k * (1.0f / STEREO_FOCAL - 1.0f / f);
     if (sShearZ > cz) {
         sGunA = cz / sShearZ;
         sGunB = (cw - sShearW) / sShearZ;
@@ -164,8 +163,7 @@ extern "C" void turokStereoView(float n, float f, float sx, int cinema) {
 }
 // The settings (turok.cfg, the display submenu): read at init and when the menu changed one.
 static void stereo_cfg_apply(void) {
-    extern float g_cfg_stereo_z, g_cfg_stereo_w, g_cfg_stereo_strength; extern int g_cfg_stereo_deep;
-    sStereoZ = g_cfg_stereo_z; sStereoW = g_cfg_stereo_w;
+    extern float g_cfg_stereo_strength; extern int g_cfg_stereo_deep;
     sStereoStrength = (g_cfg_stereo_strength > 0.f) ? g_cfg_stereo_strength : 1.0f;
     sStereoDeep = g_cfg_stereo_deep != 0;
     stereo_terms();
@@ -1366,8 +1364,7 @@ static void gfx_citro3d_init(void) {
 #if TUROK_DEV
     { extern int g_cfg_memlog; if (g_cfg_memlog) sMemLog = true; }
 #endif
-    C3Dgdx_mode = (u32)g_cfg_c3ddiet & C3DGDX_DIET_MASK;   // the diet bits; the library's verify and profile modes stay off
-    { char b[48]; snprintf(b, sizeof b, "[c3ddiet] mode=0x%lx", (unsigned long)C3Dgdx_mode); plat3dsBootLog(b); }
+    C3Dgdx_mode = C3DGDX_DIET_ALL;   // the citro3d submission diet: the stock command words for less CPU; no verify, no profile
     // 8x8 all-white RGBA8 (PICA minimum size) for the unit-2 literal source.
     // Linear-heap data → plain CPU memset is safe (NOT VRAM), then flush.
     { char b[128];
@@ -1411,8 +1408,6 @@ static void gfx_citro3d_init(void) {
         sVboFirst = off / VF_STRIDE_COMPAT; sVboFirstMesh = off / VF_STRIDE_MESH; sVboFirstDyn = off / VF_STRIDE_DYN;
     }
     vtxFormatInit();
-    /* turok.cfg stereo_z/stereo_w overrides + stereo_strength + stereo_deep — on-device 3D tuning without a
-     * rebuild (stereo is only visible on real hardware). Also re-callable live from the options submenu. */
     stereo_cfg_apply();
     setupPipeline();
     plat3dsHeapProbe("gfx-init");
