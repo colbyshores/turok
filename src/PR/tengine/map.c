@@ -55,10 +55,6 @@ static void MapBtmNoteReveal(CGameRegion *r);	/* the bottom-screen map (CEngineA
 
 void DoRevealMap(CGameRegion *pRegion)
 {
-	// limit recursion if we're running out of stack space
-	if ( (DWORD)&pRegion < ((DWORD)main_thread_stack + MAIN_STACKSIZE/10) )
-		return;
-
 	/* a region without corners cannot be drawn */
 	if (PORT_REGION_BAD(pRegion))
 		return;

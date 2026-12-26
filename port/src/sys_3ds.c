@@ -1,9 +1,8 @@
 /*
  * sys_3ds.c — Turok 3DS system layer: stack size, the on-device diagnostic log, framebuffer capture.
  *
- * The whole N64 boot (boot() -> mainproc()) runs INLINE on the single 3dsx main thread (the libultra
- * shim's osStartThread is a cooperative no-op), and the deep cart/asset loader chain overflows libctru's
- * default 32 KB stack -> heap free-list corruption / data-abort. Override __stacksize__ to 2 MB (both
+ * The game (mainproc()) runs on the 3dsx main thread, and the deep cart/asset loader chain overflows
+ * libctru's default 32 KB stack -> heap free-list corruption / data-abort. Override __stacksize__ to 2 MB (both
  * sibling 3DS ports do this).
  *
  * boot.log is the on-hardware trace channel of developer builds (turok_dev.h; a .3dsx has no

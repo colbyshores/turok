@@ -26,10 +26,6 @@ void CWallRadiusCollision2__Recurse(CGameRegion *pCurrentRegion)
 	char	cEdge;
 	BYTE	cornersChecked[3];
 
-	// limit recursion if we're running out of stack space
-	if ( (DWORD)&pCurrentRegion < ((DWORD)main_thread_stack + MAIN_STACKSIZE/10) )
-		return;
-
 	pCurrentRegion->m_wFlags |= REGFLAG_RECURSE;
 
 	cornersChecked[0] = cornersChecked[1] = cornersChecked[2] = 0;

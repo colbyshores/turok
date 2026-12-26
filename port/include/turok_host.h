@@ -34,7 +34,6 @@ void turokGfxEndFrame(void);                     /* finish and present */
 extern int g_turok_proj_is_2d;                   /* the projection just fed is a 2-D one */
 
 /* the game (src/PR/tengine) */
-void boot(void);
 void mainproc(void *arg);
 extern float refresh_rate;
 extern unsigned long n_fields, n_l_fields, n_ll_fields, n_lll_fields;

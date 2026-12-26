@@ -9,6 +9,10 @@
 #include "tengine.h"
 #include "adpcm2.h"
 
+/* room for the four components of a node's rotations while they are put together; an animation too long for it
+ * takes the room from its own block */
+static u64	scratch_area[0x1000/sizeof(u64)];
+
 // CGameAnimateState implementation
 /////////////////////////////////////////////////////////////////////////////
 
@@ -291,8 +295,8 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 
 	// allocate scratch area in animation block if global scratch area is too small
 	scratchAreaSize = nFrames*4*sizeof(short);
-	if (scratchAreaSize <= scratch_area_size)
-		pScratchArea = scratch_area;
+	if (scratchAreaSize <= (int) sizeof(scratch_area))
+		pScratchArea = (BYTE*) scratch_area;
 	else
 		allocSize += scratchAreaSize;
 
@@ -300,7 +304,7 @@ void CGameObjectInstance__DecompressAnim(CGameObjectInstance *pThis, CCacheEntry
 	pBytes = CCacheEntry__AllocDataForReplacement(pThis->m_asCurrent.m_pceAnim, allocSize);
 	if (pBytes)
 	{
-		if (scratchAreaSize > scratch_area_size)
+		if (scratchAreaSize > (int) sizeof(scratch_area))
 			pScratchArea = pBytes + allocSize - scratchAreaSize;
 		
 		// isNewAnim

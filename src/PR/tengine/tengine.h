@@ -21,14 +21,6 @@
 #include "sun.h"
 #include "train.h"
 
-#define THREAD_IDLE				1
-#define THREAD_AUDIO				3
-#define THREAD_MAIN				6
-
-#define PRIORITY_IDLEINIT		10
-#define PRIORITY_IDLE			OS_PRIORITY_IDLE
-#define PRIORITY_MAIN			10
-#define PRIORITY_AUDIO			12
 #define PRIORITY_AUDIOLOCK		13
 
 
@@ -50,7 +42,6 @@
 
 #define CONTROLLER_MSG			(OS_SC_LAST_MSG + 1)
 
-#define DMA_QUEUE_SIZE			200
 #define MAX_MESGS					64
 
 #define NUM_FIELDS				1
@@ -282,9 +273,7 @@ typedef struct CEngineApp_t
 	CBoundsRect				visual_view_bounds_rect;
 
 	void					*m_pStaticSegment;
-	BOOL					m_DebugMode,
-							m_DoIdle,
-							m_SloMo,
+	BOOL					m_SloMo,
 							m_LegalBypass,
 							m_GamePakCheck,
 							m_FirstRun,
@@ -449,8 +438,6 @@ typedef struct CEngineApp_t
 /////////////////////////////////////////////////////////////////////////////
 
 // thread entry points
-void 			CEngineApp__Boot(CEngineApp *pThis);
-void 			CEngineApp__Idle(CEngineApp *pThis, void *pArg);
 void 			CEngineApp__Main(CEngineApp *pThis);
 
 void 			CEngineApp__Construct(CEngineApp *pThis);
@@ -531,15 +518,6 @@ extern int			nDisplayLists,
 #define GetApp() (&engine_app)
 #define GetCache() (&engine_app.m_Scene.m_Cache)
 
-// Stacks
-/////////////////////////////////////////////////////////////////////////////
-extern u64					boot_stack[];
-extern u64					idle_thread_stack[];
-
-extern u64					main_thread_stack[];
-extern u64					audio_stack[];
-
-
 // Memory pool for dynamic allocations
 /////////////////////////////////////////////////////////////////////////////
 
@@ -601,9 +579,6 @@ extern CViewVolume	view_volume;
 extern CBoundsRect	view_bounds_rect,
 							anim_bounds_rect,
 							actor_bounds_rect;	/* actors, their shots and particles live inside this one: anim_bounds_rect grown to the visual far clip (camera.c) */
-
-extern BYTE				*scratch_area;
-extern int				scratch_area_size;
 
 extern	int			Controller;		// lowest numbered controller connected to system
 extern	CTControl	*pCTControl;	// pointer to turok controller data

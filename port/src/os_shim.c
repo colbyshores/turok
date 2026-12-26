@@ -1,7 +1,6 @@
 /* os_shim.c — libultra (os*) shims for the Turok host port.
  *
- * The port is single-threaded and cooperative. osCreateThread/osStartThread record a thread but do not
- * spawn one; the host driver (turok_main.c) calls the game's entry chain directly. OSMesgQueue is a real
+ * The game runs on one thread: the host driver (turok_main.c) calls its loop. OSMesgQueue is a real
  * ring buffer, so the game's producer/consumer handshakes resolve synchronously. scSendCommand replays the
  * frame's staged native draws (turokGfxRun) and presents it with osViSwapBuffer, which also paces and steps.
  *
@@ -38,18 +37,7 @@ extern char *strchr(const char *, int);
 /* ---- global libultra data the game reads -------------------------------- */
 s32       osTvType   = OS_TV_NTSC;          /* drives refresh_rate = 60Hz in CEngineApp__Main */
 
-/* ---- threads (cooperative; entries invoked by the driver) --------------- */
-void osCreateThread(OSThread *t, OSId id, void (*entry)(void *), void *arg,
-                    void *sp, OSPri pri)
-{
-    if (!t) return;
-    t->id = id; t->priority = pri; t->next = 0; t->queue = 0;
-    /* stash entry/arg in the context PC/A0 slots so the driver can find them */
-    t->context.pc = (u64)(uintptr_t)entry;
-    t->context.a0 = (u64)(uintptr_t)arg;
-    t->state = OS_STATE_STOPPED;
-}
-void  osStartThread(OSThread *t)              { if (t) t->state = OS_STATE_RUNNABLE; }
+/* ---- threads: the game asks only for priorities --------------------------- */
 OSPri osGetThreadPri(OSThread *t)             { return t ? t->priority : 0; }
 void  osSetThreadPri(OSThread *t, OSPri p)    { if (t) t->priority = p; }
 
@@ -282,9 +270,6 @@ void osSetEventMesg(OSEvent e, OSMesgQueue *mq, OSMesg msg)
 }
 
 /* ---- PI / DMA (cartridge reads) → romdata seam -------------------------- */
-void osCreatePiManager(OSPri pri, OSMesgQueue *cmdQ, OSMesg *cmdBuf, s32 n)
-{ (void)pri;(void)cmdQ;(void)cmdBuf;(void)n; }
-
 s32 osPiStartDma(OSIoMesg *mb, s32 pri, s32 dir, u32 devAddr, void *vAddr,
                  u32 nbytes, OSMesgQueue *mq)
 {
@@ -673,7 +658,6 @@ OSTime osGetTime(void)
     return (OSTime)ts.tv_sec * 46875000ULL + (OSTime)ts.tv_nsec * 46875ULL / 1000000ULL;
 }
 #endif
-void osInitialize(void)            { }
 OSIntMask osSetIntMask(OSIntMask m){ return m; }
 void osSyncPrintf(const char *fmt, ...) { (void)fmt; }
 

@@ -1,13 +1,7 @@
 /* turok_main.c — host entry point and boot driver.
  *
- * On the N64 the game boots through libultra threads:
- *     boot()      -> CEngineApp__Boot : OS/app init, creates+starts idleThread
- *     idle()      -> CEngineApp__Idle : osViBlack, PI manager, creates+starts mainThread, becomes idle
- *     mainproc()  -> CEngineApp__Main : the per-frame game loop (never returns)
- *
- * os_shim is single-threaded and cooperative: osStartThread is a no-op, so each wrapper returns after its
- * setup. main() runs the chain by hand, romdataInit(); boot(); mainproc(NULL), and skips idle() (see main).
- * CEngineApp__Main loops forever; after TUROK_MAX_FRAMES a longjmp from the per-frame osViSwapBuffer hook
+ * main() loads the ROM's data, opens the picture and the sound, and calls the game: mainproc(NULL) ->
+ * CEngineApp__Main, which loops forever; after TUROK_MAX_FRAMES a longjmp from the per-frame osViSwapBuffer hook
  * ends a bounded run.
  */
 #include <stdio.h>
@@ -240,7 +234,7 @@ int main(int argc, char **argv)
 
     /* Unbuffered stderr: a buffered release build loses the last, most diagnostic lines on a crash. */
 #ifdef PLATFORM_3DS
-    /* Point the game's global `stderr` symbol (stderr_3ds.c) at the real newlib stream before boot():
+    /* Point the game's global `stderr` symbol (stderr_3ds.c) at the real newlib stream first:
      * the port's traces fprintf(stderr, ...) through it. */
     turok3dsSetStderr(plat3dsRealStderr());
     /* Create sdmc:/3ds/turok before anything writes there (saves, settings). The CIA bundles the ROM in
@@ -288,16 +282,10 @@ int main(int argc, char **argv)
     turokHdInit();                   /* HD texture pack, if installed (after config + RomFS) */
 
     if (setjmp(g_escape) == 0) {
-        /* boot() = CEngineApp__Boot (OS/app init). idle() is skipped: on the N64 the idle thread
-         * does a little setup, then spins forever as the lowest-priority thread while the scheduler
-         * runs mainThread, and its setup (osViBlack, osCreatePiManager, fault thread) is a no-op
-         * here. mainproc runs directly; the frame pump in osRecvMesg drives CEngineApp__Main. */
-        turokLog("[turok] -> boot()");
-        boot();
-        turokLog("[turok] boot() done -> audioInit");
+        turokLog("[turok] -> audioInit");
         audioInit();          /* open the host audio device on the main thread, then ... */
         turokLog("[turok] audioInit done -> audioThreadStart");
-        audioThreadStart();   /* ... start the dedicated audio thread (post OS/app init) */
+        audioThreadStart();   /* ... start the dedicated audio thread */
         turokLog("[turok] audioThreadStart done -> mainproc");
         mainproc(NULL);  /* CEngineApp__Main — game loop (escapes via turokVideoSwap longjmp) */
         fprintf(stderr, "[turok] mainproc returned (unexpected)\n");
