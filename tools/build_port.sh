@@ -73,13 +73,16 @@ for f in src/PR/tengine/*.c; do
   $CC $GAME_D $GAME_I $FI $WARN -c "$f" -o "$OBJ/$b.o"; ng=$((ng+1))
 done
 echo "[build] game TUs: $ng"
-# The engine draws an actor's variety from his address ((DWORD) pMe % n), so a build whose variables lie elsewhere
-# plays differently. A developer build keeps the game's memory pool at one address: two builds of the same game give
-# the same pictures and states (tools/golden_capture.sh, tools/dettick_ab.sh).
+# The engine takes an actor's variety and a particle's random picture from their addresses, so a build whose variables
+# lie elsewhere plays differently. A developer build keeps the memory pool (the actors) and engine_app (the particles)
+# at one address: two builds of the same game give the same pictures and states (tools/golden_capture.sh, dettick_ab.sh).
 POOL=
 if [ "${TUROK_DEV:-1}" != 0 ]; then
-  $CC $GAME_D $GAME_I $FI $WARN -fno-common -c src/PR/tengine/mempool.c -o "$OBJ/mempool.o"
-  objcopy --rename-section .bss=.pool,alloc "$OBJ/mempool.o"
+  for v in mempool:dynamic_memory_pool tengine:engine_app; do
+    o="$OBJ/${v%:*}.o"
+    $CC $GAME_D $GAME_I $FI $WARN -fno-common -fdata-sections -c "src/PR/tengine/${v%:*}.c" -o "$o"
+    objcopy --rename-section ".bss.${v#*:}=.pool,alloc" "$o"
+  done
   POOL="-Wl,--section-start=.pool=0x40000000"
 fi
 
