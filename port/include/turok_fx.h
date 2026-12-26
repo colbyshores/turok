@@ -122,11 +122,14 @@ typedef struct {
     float   fx[8][4];
     uint8_t bit;              /* the light's stencil bit: a pixel two overlapping pieces cover is lit once by it (bit 0
                                * of the stencil is the PICA sun probe's) */
-    uint8_t first;            /* the frame's first replayed piece (GL clears its stencil there; the PICA's is cleared with the depth) */
+    uint8_t over;             /* 1 = the part on top of the grass, before the blades: only where they were drawn (TURFX_GRASS_BIT) */
     uint8_t sil;              /* 0 = a light; else a shadow (seam 10): the disc is the outline image sil - 1 */
     uint8_t reach;            /* 1 = drawn into the outline image itself, seen from the light: how far the light gets (seam 10) */
 } TurokFxLightDraw;
 extern const TurokFxLightDraw *g_turok_fx_light_cur;
+#define TURFX_GRASS_BIT 64                /* the shell grass marks its pixels in the stencil, while turok_fx_grass_marks() */
+int  turok_fx_grass_marks(void);
+int  turok_fx_stencil_first(void);        /* the frame's first use of the stencil: GL clears it then, the PICA's goes with the depth */
 void turok_fx_stage_lights(void);         /* scene.c, after the world and its grass, before the actors */
 
 /* ---- seam 10: shadows in the enemy's shape (common/09_fxshadow.inc, fx_shadows 2) ----

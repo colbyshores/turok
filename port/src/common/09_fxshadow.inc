@@ -34,7 +34,7 @@ typedef struct {
 } FxsActor;
 static FxsActor s_fxs[FXS_MAX];
 static int      s_fxs_n;
-typedef struct { TGfxMesh mesh; float mv[16], mp[16], ctr[3], ext[3]; uint32_t cull; uint8_t grass, hit; } FxsPiece;   /* hit: bit a, shadow a can fall on it */
+typedef struct { TGfxMesh mesh, grass; float mv[16], mp[16], ctr[3], ext[3]; uint32_t cull; uint8_t hit; } FxsPiece;   /* grass: the floor that grows some, or none; hit: bit a, shadow a can fall on it */
 static FxsPiece s_fxs_piece[FXS_PIECES];
 static int      s_fxs_npiece;
 static struct { float c[3], r; } s_fxs_zone[FXS_MAX];    /* last frame's shadows: which world pieces to keep this frame */
@@ -203,8 +203,7 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
         }
         if (TURFX_LT(d2, s_fxs_zone[z].r * s_fxs_zone[z].r)) {
             FxsPiece *p = &s_fxs_piece[s_fxs_npiece++];
-            const TGfxMesh fl = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;
-            p->mesh = fl != TGFX_NULL ? fl : m; p->grass = fl != TGFX_NULL;
+            p->mesh = m; p->grass = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;
             p->cull = mat->key.flags & TGFX_MF_CULL_BACK;
             memcpy(p->mv, mv, sizeof p->mv); memcpy(p->mp, mp, sizeof p->mp);
             memcpy(p->ctr, ctr, sizeof p->ctr); memcpy(p->ext, ext, sizeof p->ext);
@@ -358,14 +357,17 @@ void turok_fx_stage_shadows(void)
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * g);
         for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < FXL_DRAWS; p++) {
             const FxsPiece *q = &s_fxs_piece[p];
-            FxlDraw *d;
+            int over;
             if (!((q->hit >> a) & 1)) continue;
-            d = fxs_draw(A, q, c[a], R[a], q->mp);
-            d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1);
-            d->mp[14] += fxl_pull(q->grass, q->ctr[1]);
-            m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
-            d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
-            s_fxs_stat_draws += d->idx1 != 0;
+            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_fxl_ndraw < FXL_DRAWS; over++) {      /* the ground, and over its blades (09_fxlight.inc) */
+                FxlDraw *d = fxs_draw(A, q, c[a], R[a], q->mp);
+                if (over) d->mesh = q->grass;
+                d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1); d->d.over = (uint8_t) over;
+                d->mp[14] += fxl_pull(over, q->ctr[1]);
+                m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
+                d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
+                s_fxs_stat_draws += d->idx1 != 0;
+            }
         }
     }
 }
