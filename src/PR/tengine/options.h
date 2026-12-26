@@ -11,38 +11,6 @@
 // Constants
 /////////////////////////////////////////////////////////////////////////////
 
-enum OptionSelections
-{
-	OPTIONS_MUSIC_VOLUME,
-	OPTIONS_SFX_VOLUME,
-	OPTIONS_OPACITY,
-	OPTIONS_HANALOG,
-	OPTIONS_VANALOG,
-	OPTIONS_DRAWDIST,			// PC+3DS port: draw-distance slider
-#ifdef PLATFORM_3DS
-	OPTIONS_SWAPSTICKS,			// 3DS only: swap Circle Pad <-> C-stick (which stick moves vs looks)
-	OPTIONS_RECENTER,			// 3DS only: toggle vertical-look auto-recenter (ON=view returns to horizon; OFF=holds)
-	OPTIONS_INVERTLOOK,			// 3DS only: toggle vertical-look invert (ON=push up looks down; OFF=normal)
-#else
-	OPTIONS_RESOLUTION,			// PC only: screen-resolution selector row
-	OPTIONS_FULLSCREEN,			// PC only: fullscreen toggle row
-#endif
-	OPTIONS_DISPLAY,			// PC + 3DS port: enters the display submenu (options.c DISPLAY_ROW_*)
-#ifdef THREEDS_UPDATER
-	OPTIONS_UPDATES,			// 3DS self-updater only: enters the UPDATES submenu (port/include/turok_updater.h)
-#endif
-#ifndef PLATFORM_3DS
-	OPTIONS_CONTROLS,			// PC only: key/mouse rebinding submenu row
-#endif
-	OPTIONS_PADCONTROLS,		// PC + 3DS port: enters the gamepad button-remap submenu
-	OPTIONS_CONTROL,
-	OPTIONS_BLOOD,				// no row in the German version
-	OPTIONS_EXIT,
-	OPTIONS_END_SELECTION
-} ;
-
-
-
 enum OptionsModes
 {
 	OPTIONS_NULL,
@@ -87,7 +55,7 @@ typedef struct COption_t
 	INT32				m_Opacity ;
 	INT32				m_LookSens ;
 	INT32				m_MoveSens ;
-	/* the port's own rows: their state is in file statics in options.c, their settings in turok_config.h */
+	/* the settings of the port's own rows are in turok_config.h */
 
 	// Options storage (used during attract mode)
 	BOOL				m_OptionsStored ;

@@ -1,4 +1,4 @@
-// menu.h: the list menu of the options screen: rows in a box, a bar on the selected one.
+// menu.h: the rows of the options screen, and its menus: rows in a box, a bar on the selected one.
 
 #ifndef _INC_MENU
 #define _INC_MENU
@@ -8,8 +8,8 @@
 /* The processor an effect costs most, beside its row. */
 enum { MENU_COST_NONE, MENU_COST_CPU, MENU_COST_GPU, MENU_COST_BOTH } ;
 
-/* A row. Its texts are for the large font: lower case letters, digits, spaces; ':' and '-' would be drawn as other
- * letters. turok_language.c translates them by the English text. */
+/* A row. Its texts are for the large font: lower case letters, digits, spaces; ':' and '-' would be drawn as
+ * other letters. turok_language.c translates them by the English text. */
 typedef struct MenuRow
 {
 	/* what it says: a text, one text for each value of its setting, or a function's answer */
@@ -24,7 +24,14 @@ typedef struct MenuRow
 	void	(*changed)(void) ;			/* after a step */
 	void	(*open)(void) ;
 
+	BOOL	(*shown)(void) ;				/* FALSE: not in the menu now. NULL: always */
 	int	cost ;
+
+	/* the options screen only: left/right step it too; or what they do as they are held, and a slider's knob
+	 * (0 .. 118) */
+	BOOL	sideways ;
+	void	(*slide)(int *value, float delta) ;
+	int	(*knob)(const int *value) ;
 } MenuRow ;
 
 /* A row with a setting of the player's and an array with a text for each value. */
@@ -53,8 +60,13 @@ void	MenuUpdate(void) ;
 void	MenuDraw(float alpha) ;
 void	MenuSetNoteColor(void) ;		/* for a footer: dimmer than a row */
 
-float	options_delta(void) ;			/* left/right as it is held */
-int	options_step(float delta) ;	/* left/right as one step a press: -1, 0, +1 */
+/* What the options screen shares with its menus. */
+int	MenuMove(const MenuRow *pRows, int count, int sel) ;	/* up/down: the row selected now */
+float	MenuSideways(void) ;												/* left/right as it is held */
+int	MenuStep(float delta) ;											/* and as one step a press: -1, 0, +1 */
+void	MenuStepRow(const MenuRow *pRow, int row, int dir) ;	/* what the row does; selecting it is dir 1 */
+BOOL	MenuRowShown(const MenuRow *pRow) ;
+const char *MenuLabel(const MenuRow *pRow, int row) ;
 
 void	MenuDisplay_Open(void) ;
 void	MenuEffects_Open(void) ;

@@ -299,7 +299,6 @@ static const Entry s_text[] = {
     { "raptor mech", { "raptor mécanique", "raptor mecánico", "raptor meccanico", "mech raptor" } },
     { "recenter view", { "recentrer la vue", "centrar la vista", "ricentra visuale", "blick zentrieren" } },
     { "red blood", { "sang rouge", "sangre roja", "sangue rosso", "rotes blut" } },
-    { "resolution", { "résolution", "resolución", "risoluzione", "auflösung" } },
     { "restart game", { "recommencer", "reiniciar juego", "ricomincia", "spiel neu starten" } },
     { "restart now", { "redémarrer", "reiniciar ahora", "riavvia ora", "jetzt neu starten" } },
     { "resume game", { "reprendre", "continuar", "riprendi", "spiel fortsetzen" } },

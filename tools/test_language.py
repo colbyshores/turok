@@ -56,11 +56,13 @@ def read(path):
 
 
 def names(path):
-    """The English strings a source file names: {variable: string}, {variable_i: string} for an array."""
+    """The English strings a source file names: {variable: string}, {variable_i: string} for an array
+    and for the rows of a menu table."""
     src = re.sub(r'/\*.*?\*/|//[^\n]*', '', read(path), flags=re.S)
     found = dict(re.findall(r'char\s+(\w+)\[\w*\]\s*=\s*\{?\s*"([^"]*)"', src))
     for name, body in re.findall(r'char \*const\s+(\w+)\[\w*\]\s*=\s*\{(.*?)\}', src, re.S):      # a setting's texts, one a value
         found.update({f'{name}_{i}': s for i, s in enumerate(re.findall(r'"([^"]*)"', body))})
+    found.update({f'text_row_{i}': s for i, s in enumerate(re.findall(r'(?:\.text = |LEVEL\()"([^"]*)"', src))})    # a menu row's own text
     return found
 
 
@@ -75,9 +77,6 @@ def places():
     display, effects, controls, updates = (f'{ENGINE}/menu_{f}.c' for f in ('display', 'effects', 'controls', 'updates'))
     opt, sav, che, pau = names(options), names(save), names(cheats), names(pause)
     title = ('text_load', 'text_startgame', 'text_training', 'text_options', 'text_entercheat', 'text_cheatmenu')
-    big = ('text_control_', 'text_blood', 'text_music', 'text_sfx', 'text_opacity', 'text_looksens', 'text_movesens', 'text_exit',
-           'text_drawdist', 'text_move', 'text_recenter', 'text_invert', 'text_display', 'text_updates', 'text_padcontrols',
-           'text_controls', 'text_fullscreen', 's_res_label')
     pick = lambda d, prefixes: [v for k, v in d.items() if k.startswith(tuple(prefixes))]
     config = read(f'{ROOT}/port/src/config.c')
     actions = re.findall(r'case BIND_\w+:\s+return "([^"]+)"', config) + ['touch aim', 'aim speed', 'gyro aim', 'gyro speed']
@@ -89,8 +88,8 @@ def places():
     cheat = [v for k, v in sav.items() if k in re.findall(r'\{(text_\w+),\s*sizeof', read(save))]
     row = lambda path, name, scale: (width(path, name) - 12 - 4) / (12 * scale)       # text starts 12 px into the box
     return [
-        ('options', pick(opt, big), width(options, 'OPTIONS_WIDTH') / 12),
-        ('display', pick(names(display), ['text_']) + ['effects', 'language english', 'back'], row(display, 'DISPLAY_WIDTH', .8)),
+        ('options', pick(opt, ['text_']) + ['desktop'], width(options, 'OPTIONS_WIDTH') / 12),
+        ('display', pick(names(display), ['text_']) + ['back'], row(display, 'DISPLAY_WIDTH', .8)),
         ('effects', pick(names(effects), ['text_fx_']), (width(effects, 'FX_WIDTH') - 12 - 24 - 12) / 9.6),
         ('ground detail', pick(names(effects), ['text_fx_grass']), (width(effects, 'FX_WIDTH') - 12 - 24 - 27 - 12) / 9.6),
         ('updates', pick(names(updates), ['text_upd_']), row(updates, 'UPD_WIDTH', .8) + .5),
