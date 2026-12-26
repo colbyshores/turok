@@ -141,7 +141,7 @@ CVector3 CTMove__ControlFlyUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *pC
  * C-buttons which always hit RUN speed; when walk-mode is on, scale the run-speed CAP so the player
  * accelerates to a slower top speed (forward/back/strafe alike). g_turok_walk_mode lives in the
  * SDL2 input backend. */
-extern int g_turok_walk_mode;
+extern int g_turok_walk_mode, g_turok_walk_toggled;
 #define	TUROK_WALKCAP(x)	((g_turok_walk_mode) ? (x)*0.5f : (x))
 /* PORT (scroll-wheel weapon cycle): discrete signed notch accumulator fed by the SDL2 backend, consumed
  * ONE step per LOGIC TICK (see the weapon-select block) so each notch = exactly one weapon regardless of
@@ -5323,6 +5323,14 @@ void CTMove__DisplayWeaponsIcons(CTMove *pThis, BOOL Direction)
 //
 void CTMove__UpdateRunWalkToggle(CTMove *pThis, CTControl *pCTControl)
 {
+#ifdef PLATFORM_PORT
+	/* the port's walk button (SELECT / E) flips its own flag, not RunWalkToggle: show the same icon */
+	if (g_turok_walk_toggled)
+	{
+		g_turok_walk_toggled = 0;
+		COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, g_turok_walk_mode ? ONSCRN_WALK_ICON : ONSCRN_RUN_ICON);
+	}
+#endif
 	// is player changing run/walk mode ?
 	// only allow walk/run mode if player is not in map scroll mode
 	if (!pThis->MapScrolling)

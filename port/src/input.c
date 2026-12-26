@@ -27,6 +27,15 @@ static volatile signed char    g_stick_y = 0;
 /* Walk/run toggle (E in the SDL2 backend, SELECT on 3DS; read by TUROK_WALKCAP in tmove.c). Defined in
  * this always-linked file so the headless EGL/OSMesa builds, which have no SDL2 backend, resolve it. */
 int g_turok_walk_mode = 0;
+/* A player toggle not yet shown on screen: tmove.c consumes it and slides in the game's run/walk icon. The
+ * N64 toggles on the D-pad, which the port never asserts, so the engine's own call never runs. */
+int g_turok_walk_toggled = 0;
+
+void turokWalkToggle(void)
+{
+    g_turok_walk_mode = !g_turok_walk_mode;
+    g_turok_walk_toggled = 1;
+}
 
 /* Per-frame held mouse-look deltas (radians), written by the backend, consumed and zeroed by the
  * tengine.c mouse-look hook. Held: no spring back to centre. */
