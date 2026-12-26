@@ -175,6 +175,7 @@ static void options_perf_step(int step)
 }
 static char	text_crosshair_off[] = {"crosshair off"};	// crosshair 0 (default)
 static char	text_crosshair_on[]  = {"crosshair on"};	// crosshair 1: onscrn.c COnScreen__StageCrosshair
+static char	text_crosshair_dot[] = {"crosshair dot"};	// crosshair 2: a small white dot
 extern int	g_cfg_crosshair;
 static INT32 options_fx_update(COptions *pThis) ;
 static void  options_fx_draw(COptions *pThis, Gfx **ppDLP) ;
@@ -257,7 +258,7 @@ static void  options_display_draw(COptions *pThis, Gfx **ppDLP) ;
 #ifdef PLATFORM_3DS
 /* 3DS swap-sticks row: the String is reassigned each Draw to show which stick is the analog MOVE stick
  * (fwd/back + strafe). NB the LARGE_FONT the options menu draws with has NO ':' or '-' glyph (they alias other
- * letters), so the labels use plain words. New 3DS only; on OG 3DS the row is inert (single stick move+turn). */
+ * letters), so the labels use plain words. An Old 3DS has one stick: there it counts with touch aiming on only. */
 static char	text_move_cstick[] = {"move c stick"};		// swap_sticks 0 (default): C-stick nub is the analog MOVE stick
 static char	text_move_cpad[]   = {"move circle pad"};	// swap_sticks 1: Circle Pad is the MOVE stick (nub = classic)
 /* Vertical-look recenter toggle (LARGE_FONT: plain words only, no ':'/'-'). */
@@ -337,7 +338,7 @@ static void  options_updates_draw(COptions *pThis, Gfx **ppDLP) ;
  * fields — the struct-growth layout-corruption gotcha). The binding table + capture seam live in config.c
  * (turok_padbinds.h); this menu never touches SDL/HID. LARGE_FONT = lowercase + digits + space only. */
 static char	text_padcontrols[] = {"gamepad"};
-extern int	g_cfg_touch_aim, g_cfg_touch_sensitivity;	/* 3DS: the touch rows (input_3ds.c) */
+extern int	g_cfg_touch_aim, g_cfg_touch_sensitivity, g_cfg_gyro_aim, g_cfg_gyro_sensitivity;	/* 3DS: the aiming rows (input_3ds.c) */
 #if !defined(PLATFORM_3DS)
 /* PC rebind meta-key hint (footer under the rows; fits the box). On the 3DS this moves to the BOTTOM screen as
  * two touch buttons (see options_pad_draw_bottom) so the top box stays uncluttered. LARGE_FONT-safe. */
@@ -347,21 +348,24 @@ static int	s_PadActive = 0;	/* 1 = the gamepad submenu is showing. */
 static int	s_PadSel    = 0;	/* selected row 0..PAD_ROWS-1. */
 #define PAD_WIDTH			(232)
 #ifdef PLATFORM_3DS
-#define PAD_TOUCH_ROWS		(2)				/* touch aim off / on, aim speed 1 .. 10 */
+#define PAD_AIM_ROWS		(4)				/* touch aim off / on, aim speed 1 .. 10, the same for the gyro */
+#define PAD_ROW_SP			(12)
 #define PAD_FOOTER			(0)				/* cancel/clear are bottom-screen touch buttons */
 #else
-#define PAD_TOUCH_ROWS		(0)
+#define PAD_AIM_ROWS		(0)
+#define PAD_ROW_SP			(14)
 #define PAD_FOOTER			(24)			/* a footer hint line (esc cancel / del clear) */
 #endif
 #define PAD_ROW_TOUCHAIM	(PADACT_MAX)
 #define PAD_ROW_AIMSPEED	(PADACT_MAX + 1)
-#define PAD_ROW_DEFAULTS	(PADACT_MAX + PAD_TOUCH_ROWS)
+#define PAD_ROW_GYROAIM		(PADACT_MAX + 2)
+#define PAD_ROW_GYROSPEED	(PADACT_MAX + 3)
+#define PAD_ROW_DEFAULTS	(PADACT_MAX + PAD_AIM_ROWS)
 #define PAD_ROW_BACK		(PAD_ROW_DEFAULTS + 1)
-#define PAD_ROWS			(PAD_ROW_DEFAULTS + 2)	/* the actions, the touch rows, "defaults" and "back" */
+#define PAD_ROWS			(PAD_ROW_DEFAULTS + 2)	/* the actions, the aiming rows, "defaults" and "back" */
 #define PAD_HEIGHT			(24 + PAD_ROWS * PAD_ROW_SP + PAD_FOOTER)
 #define PAD_X				((320/2) - (PAD_WIDTH/2))
 #define PAD_Y				((240/2) - (PAD_HEIGHT/2))
-#define PAD_ROW_SP			(14)
 #define PAD_MENU_Y			(PAD_Y + 12)
 /* ★ 3DS bottom-screen rebind touch buttons (N64 320x240 coords; the marker routes them to sBottom). Two halves
  * split at x=160: LEFT = cancel, RIGHT = clear. Matches the touch hit-test in input_3ds.c (touch.px < 160). */
@@ -1040,7 +1044,7 @@ static INT32 options_display_update(COptions *pThis)
 					g_cfg_antialias ^= 1 ; break ;	/* the next frame's targets (gfx_3ds.c) */
 #endif
 				case DISPLAY_ROW_CROSSHAIR:
-					g_cfg_crosshair ^= 1 ; break ;
+					g_cfg_crosshair = (g_cfg_crosshair + step + 3) % 3 ; break ;
 				case DISPLAY_ROW_FPSCAP:
 					g_cfg_framecap30 ^= 1 ; break ;
 				case DISPLAY_ROW_HDTEX:
@@ -1105,7 +1109,7 @@ static void options_display_draw(COptions *pThis, Gfx **ppDLP)
 			case DISPLAY_ROW_HUD:      line = g_cfg_hud_bottom ? text_hud_bottom : text_hud_top ; break ;
 			case DISPLAY_ROW_AA:       line = g_cfg_antialias ? text_aa_on : text_aa_off ; break ;
 #endif
-			case DISPLAY_ROW_CROSSHAIR: line = g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ; break ;
+			case DISPLAY_ROW_CROSSHAIR: line = g_cfg_crosshair == 2 ? text_crosshair_dot : g_cfg_crosshair ? text_crosshair_on : text_crosshair_off ; break ;
 			case DISPLAY_ROW_FPSCAP:   line = g_cfg_framecap30 ? text_fpscap_on : text_fpscap_off ; break ;
 			case DISPLAY_ROW_HDTEX:    line = options_hdtex_label() ; break ;
 			case DISPLAY_ROW_MODELS:   line = options_models_label() ; break ;
@@ -1507,10 +1511,14 @@ static INT32 options_pad_update(COptions *pThis)
 			g_padbind_capture_result = PADBTN_NONE ;
 			g_padbind_capture_action = s_PadSel ;
 		}
-		else if (PAD_TOUCH_ROWS && s_PadSel == PAD_ROW_TOUCHAIM)
+		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_TOUCHAIM)
 			g_cfg_touch_aim ^= 1 ;
-		else if (PAD_TOUCH_ROWS && s_PadSel == PAD_ROW_AIMSPEED)
+		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_AIMSPEED)
 			g_cfg_touch_sensitivity = g_cfg_touch_sensitivity % 10 + 1 ;
+		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_GYROAIM)
+			g_cfg_gyro_aim ^= 1 ;
+		else if (PAD_AIM_ROWS && s_PadSel == PAD_ROW_GYROSPEED)
+			g_cfg_gyro_sensitivity = g_cfg_gyro_sensitivity % 10 + 1 ;
 		else if (s_PadSel == PAD_ROW_DEFAULTS)
 		{
 			turokPadSetDefaults() ;
@@ -1562,10 +1570,14 @@ static void options_pad_draw(COptions *pThis, Gfx **ppDLP)
 				bn = turokPadButtonName(g_cfg_padbind[i]) ;
 			sprintf(line, "%-11s%s", turokPadActionLabel(i), bn) ;
 		}
-		else if (PAD_TOUCH_ROWS && i == PAD_ROW_TOUCHAIM)
+		else if (PAD_AIM_ROWS && i == PAD_ROW_TOUCHAIM)
 			sprintf(line, "%-11s%s", "touch aim", g_cfg_touch_aim ? "on" : "off") ;
-		else if (PAD_TOUCH_ROWS && i == PAD_ROW_AIMSPEED)
+		else if (PAD_AIM_ROWS && i == PAD_ROW_AIMSPEED)
 			sprintf(line, "%-11s%d", "aim speed", g_cfg_touch_sensitivity) ;
+		else if (PAD_AIM_ROWS && i == PAD_ROW_GYROAIM)
+			sprintf(line, "%-11s%s", "gyro aim", g_cfg_gyro_aim ? "on" : "off") ;
+		else if (PAD_AIM_ROWS && i == PAD_ROW_GYROSPEED)
+			sprintf(line, "%-11s%d", "gyro speed", g_cfg_gyro_sensitivity) ;
 		else if (i == PAD_ROW_DEFAULTS)
 			strcpy(line, "defaults") ;
 		else
@@ -1716,7 +1728,7 @@ void COptions__Draw(COptions *pThis, Gfx **ppDLP)
 
 #ifdef PLATFORM_3DS
 			{	extern int g_cfg_swap_sticks;	/* row shows which stick is the analog MOVE stick: swap 0 = C-stick (default), swap 1 = Circle Pad */
-				options[OPTIONS_SWAPSTICKS].String = (g_cfg_swap_sticks || g_cfg_touch_aim) ? text_move_cpad : text_move_cstick ; }
+				options[OPTIONS_SWAPSTICKS].String = g_cfg_swap_sticks ? text_move_cpad : text_move_cstick ; }
 			{	extern int g_cfg_recenter_look;	/* row shows the vertical-look mode: 1 = auto-recenter (default), 0 = hold */
 				options[OPTIONS_RECENTER].String = g_cfg_recenter_look ? text_recenter_on : text_recenter_off ; }
 			{	extern int g_cfg_invert_look;	/* row shows the vertical-look invert: 1 = inverted (default), 0 = normal */

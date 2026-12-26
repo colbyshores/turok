@@ -277,7 +277,7 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
 void turok_fx_stage_overlays(void);
 
 /* The crosshair (common/10_crosshair.inc): right after the overlays, before the weapon; onscrn.c decides when. */
-void turok_crosshair_stage(void);
+void turok_crosshair_stage(int dot);
 
 /* ---- seam 5: per-level render-side lighting (common/09_sunlight.inc) ---- */
 #define TURFX_SUNLIGHT_MAX 3

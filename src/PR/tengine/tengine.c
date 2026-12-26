@@ -4815,7 +4815,8 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	  if (g_turok_look_sens < 20.0f/128.0f) g_turok_look_sens = 20.0f/128.0f; }
 
 	{ extern float g_look_yaw, g_look_pitch, g_look_yaw_rate, g_look_pitch_rate; static float held_pitch = 0.0f;
-	  extern int g_cfg_touch_aim; static int _touch = 0;
+	  extern int g_cfg_touch_aim, g_cfg_gyro_aim, g_cfg_recenter_look; static int _aimed = 0;
+	  const int _aims = g_cfg_touch_aim || g_cfg_gyro_aim;	/* 3DS: the bottom screen or the gyro */
 	  CGameObjectInstance *_lp = CEngineApp__GetPlayer(pThis);
 	  /* SIMGATE: look is applied on logic ticks only, the same way on both axes: the mouse deltas gathered
 	   * over the tick's presents (g_look_yaw/pitch, distances) plus the stick rate once (g_look_*_rate). */
@@ -4825,13 +4826,14 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	    held_pitch += g_look_pitch + g_look_pitch_rate;
 	    if (held_pitch >  1.40f) held_pitch =  1.40f;   /* clamp ~ +/-80 deg */
 	    if (held_pitch < -1.40f) held_pitch = -1.40f;
-	    if (g_cfg_touch_aim && !CAttractDemo__Active()) {	/* with the look stick no farther than straight up or down */
+	    if (_aims && !CAttractDemo__Active()) {	/* with the look stick no farther than straight up or down */
+	      if (g_cfg_recenter_look && (CTControl__IsLookUp(pCTControl) || CTControl__IsLookDown(pCTControl))) held_pitch *= 0.8f;	/* that stick levels the view when let go, all of it */
 	      float _to = pThis->m_RotXOffset + held_pitch;
 	      if (_to > 1.5f && held_pitch > 0.0f) held_pitch = max(1.5f - pThis->m_RotXOffset, 0.0f);
 	      else if (_to < -1.5f && held_pitch < 0.0f) held_pitch = min(-1.5f - pThis->m_RotXOffset, 0.0f);
 	    }
-	    else if (_touch) held_pitch = 0.0f;	/* turned off, or a demo: nothing else would level the view again */
-	    _touch = g_cfg_touch_aim;
+	    else if (_aimed) held_pitch = 0.0f;	/* turned off, or a demo: nothing else would level the view again */
+	    _aimed = _aims;
 	    pThis->m_RotXOffset += held_pitch;
 	  }
 	  if (g_turok_logic_tick) g_look_yaw = g_look_pitch = 0.0f; }

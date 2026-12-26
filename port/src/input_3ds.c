@@ -21,6 +21,7 @@
 #include "turok_updater.h"
 #endif
 #include "turok_mapview.h"     /* turokMapTouchFeed: the bottom-screen map's touch seam */
+#include "turok_gyro.h"
 
 /* N64 OSContPad button bits (match gfx_sdl2.cpp / ultra64 CONT_*). */
 #define N64_A     0x8000u
@@ -44,6 +45,8 @@ extern int   g_cfg_swap_sticks;        /* config.c — 0 (default): nub = analog
 extern int   g_cfg_invert_look;        /* config.c — 1: up on the look stick looks down */
 extern int   g_cfg_touch_aim;          /* config.c — 1: the bottom screen aims */
 extern int   g_cfg_touch_sensitivity;  /* config.c — 1..10 */
+extern int   g_cfg_gyro_aim, g_cfg_gyro_sensitivity;   /* config.c — 1: turning the console aims; 1..10 */
+#define GYRO_RAD_PER_DEG 0.0034907f    /* times the sensitivity: at 5 the view turns as far as the console */
 #define TOUCH_RAD_PER_PX 0.0015f       /* times the sensitivity: at 5 a stroke across the whole panel turns 137 degrees */
 extern float g_look_yaw, g_look_pitch; /* input.c — look distances since the last logic step (radians) */
 extern int   turokTakesAim(void);      /* tengine.c */
@@ -82,27 +85,54 @@ static const u16 s_padact_bit3ds[PADACT_MAX] = {
     0                                 /* ammo type (edge) */
 };
 
-static s8 cpad_axis(int v)             /* circle pad ~±156 -> N64 stick ±80, deadzone */
+/* A stick's raw value -> the N64 stick's -80..80, with a dead zone; `full` = where it counts as pushed all the way. */
+#define CPAD_LOOK    156               /* the Circle Pad's far end */
+#define CPAD_MOVE    135               /* moving: every pad gets there in every direction, so all the way is a run */
+#define CSTICK_FULL  90                /* the New 3DS nub is stiff and has a smaller range */
+static s8 stick_axis(int v, int full)
 {
+    int s;
     if (v > -24 && v < 24) return 0;
-    int s = (v * 80) / 156;
-    if (s >  80) s =  80;
-    if (s < -80) s = -80;
-    return (s8)s;
+    s = (v * 80) / full;
+    return (s8) (s > 80 ? 80 : s < -80 ? -80 : s);
 }
 
-/* C-stick nub scale. The New 3DS nub is stiffer, with a smaller raw range than the Circle Pad, so the
- * /156 pad scale never reaches ±80: as the analog move stick it would top out below full run speed,
- * enough on flat ground but too slow to climb slopes (the digital forward ramps to TMOVE_MAX_RUNSPEED).
- * Normalizing by the nub's own range (/90) and clamping makes a firm push ±80 = 1.0 = full run speed,
- * proportional below that. */
-static s8 cstick_axis(int v)
+/* Gyro aiming: the console's turn since the last poll goes the way of the mouse and the stylus (input.c), while the game takes
+ * aim. The sensors run only while the option is on. */
+static void gyro_poll(void)
 {
-    if (v > -24 && v < 24) return 0;
-    int s = (v * 80) / 90;
-    if (s >  80) s =  80;
-    if (s < -80) s = -80;
-    return (s8)s;
+    static TurokGyro s_gyro;
+    static float s_per_dps;            /* raw units per degree a second */
+    static int   s_on;                 /* -1: this console gave none */
+    static u64   s_tick;
+    const u64    now = svcGetSystemTick();
+    const float  dt = (float) (u32) ((now - s_tick) >> 10) * (1024.0f / (float) SYSCLOCK_ARM11);
+    angularRate  r;
+    accelVector  a;
+    float        right, up;
+
+    s_tick = now;
+    if (!g_cfg_gyro_aim) {
+        if (s_on > 0) { HIDUSER_DisableGyroscope(); HIDUSER_DisableAccelerometer(); }
+        s_on = 0;
+        return;
+    }
+    if (s_on == 0) {
+        s_on = -1;
+        if (R_FAILED(HIDUSER_EnableGyroscope())) return;
+        HIDUSER_EnableAccelerometer();
+        if (R_FAILED(HIDUSER_GetGyroscopeRawToDpsCoefficient(&s_per_dps)) || !(s_per_dps > 0.0f)) { HIDUSER_DisableGyroscope(); return; }
+        s_on = 1;
+        return;                        /* the first reading comes with the next poll */
+    }
+    if (s_on < 0) return;
+    hidGyroRead(&r); hidAccelRead(&a);
+    {   const float k = 1.0f / s_per_dps;
+        const float rate[3] = { r.x * k, r.z * k, r.y * k }, accel[3] = { a.x, a.y, a.z };
+        turokGyroTurn(&s_gyro, rate, accel, dt, &right, &up); }
+    if (!turokTakesAim()) return;
+    g_look_yaw   += right * (float) g_cfg_gyro_sensitivity * GYRO_RAD_PER_DEG;
+    g_look_pitch += up    * (float) g_cfg_gyro_sensitivity * GYRO_RAD_PER_DEG;
 }
 
 void input3dsScan(void)
@@ -112,7 +142,6 @@ void input3dsScan(void)
                                            fails to populate it, the seams see 0, not stack garbage. */
     u16 btn = 0;
     s8  sx = 0, sy = 0;
-    s8  cpx, cpy, csx, csy;
     static int s_new3ds = -1;           /* -1 = not yet probed; 0 = OG 3DS (no nub); 1 = New 3DS */
 
     hidScanInput();
@@ -157,21 +186,24 @@ void input3dsScan(void)
         turokMapTouchFeed(forMap, tp.px, tp.py, (uint32_t) (svcGetSystemTick() >> 18));
     }
 
-    cpx = cpad_axis(cp.dx);    cpy = cpad_axis(cp.dy);   /* circle pad -80..80 (its ±156 range) */
-    csx = cstick_axis(cs.dx);  csy = cstick_axis(cs.dy); /* C-stick nub -80..80 (reaches full for climb) */
+    gyro_poll();
 
     /* Turok's N64 analog stick is the look stick (stick_x = turn, stick_y = look up/down). The two roles:
      *   look stick:          X -> stick_x (turn), Y -> stick_y (look up/down), as the N64 stick.
      *   move stick (analog): X -> g_turok_strafe, Y -> g_turok_forward, injected into CTMove. Never the
      *                        analog stick, or "move up" would look up.
      * Default (swap_sticks 0): Circle Pad = look, C-stick nub = move; swap_sticks 1 swaps them.
-     * Old 3DS (no nub): the Circle Pad is the look stick; movement is the face-button C-buttons.
-     * Touch aiming looks, with the hand that would hold the face buttons or the nub: the Circle Pad moves on both. */
+     * Old 3DS (no nub): the Circle Pad is the look stick; movement is the face-button C-buttons. With touch aiming the
+     * stylus can do the looking, so there swap_sticks 1 makes the Circle Pad move. */
     {
         s8 lkx, lky, mvx, mvy;
-        if (g_cfg_touch_aim || (s_new3ds && g_cfg_swap_sticks)) { lkx = csx; lky = csy; mvx = cpx; mvy = cpy; }  /* flip: nub=LOOK, pad=MOVE */
-        else if (s_new3ds)                 { lkx = cpx; lky = cpy; mvx = csx; mvy = csy; }  /* default: pad=LOOK, nub=MOVE */
-        else                               { lkx = cpx; lky = cpy; mvx = 0;   mvy = 0;   }  /* OG: pad=LOOK only */
+        if (g_cfg_swap_sticks && (s_new3ds || g_cfg_touch_aim)) {      /* nub (none on an Old 3DS: 0) = LOOK, pad = MOVE */
+            lkx = stick_axis(cs.dx, CSTICK_FULL); lky = stick_axis(cs.dy, CSTICK_FULL);
+            mvx = stick_axis(cp.dx, CPAD_MOVE);   mvy = stick_axis(cp.dy, CPAD_MOVE);
+        } else {                                                       /* pad = LOOK, nub = MOVE */
+            lkx = stick_axis(cp.dx, CPAD_LOOK);   lky = stick_axis(cp.dy, CPAD_LOOK);
+            mvx = stick_axis(cs.dx, CSTICK_FULL); mvy = stick_axis(cs.dy, CSTICK_FULL);
+        }
 
         sx = lkx;                                     /* LOOK X -> stick_x = TURN  (untouched) */
         sy = g_cfg_invert_look ? (s8)(-lky) : lky;    /* LOOK Y -> stick_y; invert ON (default) = push up looks DOWN */

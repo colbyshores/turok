@@ -992,7 +992,7 @@ void COnScreen__StageCrosshair(void)
 		return ;
 	if (CTurokMovement.WeaponMode >= TWEAPONMODE_GOINGTOSTAYOFF)		/* put away, not between two weapons */
 		return ;
-	turok_crosshair_stage() ;
+	turok_crosshair_stage(g_cfg_crosshair == 2) ;
 }
 #else
 #define	COnScreen__HudBelow()	FALSE
