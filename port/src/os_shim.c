@@ -2,9 +2,8 @@
  *
  * The port is single-threaded and cooperative. osCreateThread/osStartThread record a thread but do not
  * spawn one; the host driver (turok_main.c) calls the game's entry chain directly. OSMesgQueue is a real
- * ring buffer, so the game's producer/consumer handshakes resolve synchronously. The RCP is virtual:
- * osSpTaskStartGo replays the frame's staged native draws (turokGfxRun), and osViSwapBuffer paces, steps
- * and presents the frame.
+ * ring buffer, so the game's producer/consumer handshakes resolve synchronously. scSendCommand replays the
+ * frame's staged native draws (turokGfxRun) and presents it with osViSwapBuffer, which also paces and steps.
  *
  * Of the game's headers it includes only <ultra64.h>, so the libultra API types match the game.
  */
@@ -38,7 +37,6 @@ extern char *strchr(const char *, int);
 
 /* ---- global libultra data the game reads -------------------------------- */
 s32       osTvType   = OS_TV_NTSC;          /* drives refresh_rate = 60Hz in CEngineApp__Main */
-OSViMode  osViModeTable[1];                 /* dummy; game configures VI via osViSetMode */
 
 /* ---- threads (cooperative; entries invoked by the driver) --------------- */
 void osCreateThread(OSThread *t, OSId id, void (*entry)(void *), void *arg,
@@ -308,25 +306,8 @@ u32 osVirtualToPhysical(void *p) { return (u32)(uintptr_t)p; }
 volatile const char *g_turok_phase = "boot";
 volatile unsigned    g_turok_hb    = 0;
 
-/* ---- SP (graphics/audio task) — virtual RCP: gfx task -> native replay ---- */
-void osSpTaskLoad(OSTask *t)        { (void)t; }   /* load is a no-op; we run on StartGo */
-void osSpTaskStartGo(OSTask *t)
-{
-    if (t && t->t.type == M_GFXTASK) {
-        g_turok_phase = "gfx_run";              /* watchdog: replaying the staged draws */
-        HWI_MARK(gfx, 0);
-        turokGfxRun();
-        g_turok_phase = "gfx_done";
-    }
-    /* M_AUDTASK: the audio thread runs the software mixer; nothing to do here. */
-}
-void osSpTaskYield(void)            { }
-OSYieldResult osSpTaskYielded(OSTask *t) { (void)t; return 0; }
-
 /* ---- VI (frame present) ------------------------------------------------- */
 void osViBlack(u8 b)                                 { (void)b; }
-void osViSetMode(OSViMode *m)                        { (void)m; }
-void osViSetEvent(OSMesgQueue *mq, OSMesg m, u32 r)  { (void)mq;(void)m;(void)r; }
 void osViSetSpecialFeatures(u32 f)                   { (void)f; }
 void osViSwapBuffer(void *frameBuf)
 {
@@ -380,7 +361,7 @@ void osViSwapBuffer(void *frameBuf)
 #endif
     {
     /* HOLD (turok_realstep.h turok_hold_fields): the fields the engine stepped in the frame being presented
-     * and how long that frame must stay on screen. The N64 scheduler kept a frame until m_nPredictFields
+     * and how long that frame must stay on screen. The N64 scheduler kept a frame until its
      * fields had passed; without the hold, a step raised to its call site's minimum past the pacing
      * interval (the min 3 intro cinematics, the min 4 new-game intro and credits) runs 1.5-2x fast. Read
      * before the pacing below, cleared every present.
@@ -559,7 +540,17 @@ void osViSwapBuffer(void *frameBuf)
     plat3dsBootLogFrame();       /* boot.log frame boundary */
 #endif
 }
-s32  osDpSetNextBuffer(void *p, u64 sz)              { (void)p;(void)sz; return 0; }
+
+void scSendCommand(OSMesgQueue *msgQ, OSMesg done)
+{
+    g_turok_phase = "gfx_run";              /* watchdog: replaying the staged draws */
+    HWI_MARK(gfx, 0);
+    turokGfxRun();
+    g_turok_phase = "gfx_done";
+    osViSwapBuffer(NULL);
+    osSendMesg(msgQ, done, OS_MESG_NOBLOCK);
+    osSendMesg(msgQ, (OSMesg) &g_retrace_msg, OS_MESG_NOBLOCK);
+}
 
 /* ---- AI (audio out) — host DAC replacement (audio.c sink) ---------------- */
 
@@ -685,7 +676,6 @@ OSTime osGetTime(void)
 void osInitialize(void)            { }
 OSIntMask osSetIntMask(OSIntMask m){ return m; }
 void osSyncPrintf(const char *fmt, ...) { (void)fmt; }
-void osCreateViManager(OSPri p) { (void)p; }
 
 /* cache ops are no-ops on a coherent host */
 void osInvalDCache(void *p, s32 n)      { (void)p;(void)n; }

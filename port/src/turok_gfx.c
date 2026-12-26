@@ -4,8 +4,8 @@
  * chosen at build time: Citro3D on 3DS; on PC an OpenGL backend under SDL2 or surfaceless EGL.
  *
  * The seam (see os_shim.c):
- *   - osSpTaskStartGo(M_GFXTASK) -> turokGfxRun         [replay the frame's staged native draws]
- *   - osViSwapBuffer()           -> turokGfxEndFrame (present), then turokGfxStartFrame for the next frame
+ *   - scSendCommand()  -> turokGfxRun         [replay the frame's staged native draws]
+ *   - osViSwapBuffer() -> turokGfxEndFrame (present), then turokGfxStartFrame for the next frame
  */
 #include <stddef.h>
 #include <stdint.h>

@@ -20,7 +20,7 @@
  *     (SIMGATE), so their time stays owed for the next logic step.
  *   - The debt is clamped to TUROK_REALSTEP_MAX_DEBT fields. A site whose minimum exceeds the present
  *     interval (the min 3/4 intro cinematics and the credits' min 4 at 30 fps) is not repaid here: the
- *     N64 scheduler held such a frame on screen for m_nPredictFields fields, and the port's pacing does
+ *     N64 scheduler held such a frame on screen for the fields it stepped, and the port's pacing does
  *     the same through turok_hold_fields below. Only an unpaced run (fps 0 tick 0) still runs ahead.
  *   - Above TUROK_REALSTEP_MAX_FIELDS owed (7.5 Hz at 60 Hz) the gap is a load hitch, not a slow frame:
  *     the offer is the engine's normal step (2 fields) and the rest is dropped, the N64's drop-the-outlier
@@ -48,8 +48,7 @@ static inline long long turok_realstep_fields(long long el_ns, long long field_n
 }
 
 /* HOLD: the fields the frame just presented must stay on screen, as the N64 scheduler kept a frame until
- * m_nPredictFields fields had passed (sched.c: c_field + 1 >= m_nPredictFields). consumed: the fields the
- * engine stepped in that frame; offered: the realstep offer the step saw (0 with realstep off). A step
+ * the fields the engine stepped in it had passed. consumed: those fields; offered: the realstep offer the step saw (0 with realstep off). A step
  * larger than the offer was raised to its call site's minimum, so the frame shows game time that wall time
  * has not reached yet and is held for its whole step; a step within the offer (realstep's catch-up after a
  * slow frame, and every render-only frame) is already backed by wall time and holds nothing. os_shim.c

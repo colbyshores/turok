@@ -23,7 +23,6 @@
 
 #define THREAD_IDLE				1
 #define THREAD_AUDIO				3
-#define THREAD_SCHED				4
 #define THREAD_MAIN				6
 
 #define PRIORITY_IDLEINIT		10
@@ -31,8 +30,6 @@
 #define PRIORITY_MAIN			10
 #define PRIORITY_AUDIO			12
 #define PRIORITY_AUDIOLOCK		13
-#define PRIORITY_SCHEDULER		14
-#define PRIORITY_SCHEDLOCK		15
 
 
 // water states
@@ -76,12 +73,8 @@ typedef struct CFrameData_t
 	Mtx					m_mProjection;
 	LookAt				m_LookAt;
 	CSunFrameData		m_SunFrame;
-	OSScTask				m_Task,
-							m_LineTask;
 	GFXMsg				m_Msg;
 	void					*m_pFrameBuffer;
-	DWORD					m_nPredictFields;
-	BOOL					m_DrawMap;
 } CFrameData;
 
 enum CodeSections { FRONTEND_CODE_SECTION, GAME_CODE_SECTION, END_OF_CODE_SECTIONS };
@@ -592,18 +585,10 @@ extern DWORD			even_odd;
 #define MICROCODE_LOW_PRECISION		1
 extern DWORD			microcode_version;
 
-extern DWORD			c_field;
 extern DWORD			n_fields;
 extern DWORD			n_l_fields;
 extern DWORD			n_ll_fields;
 extern DWORD			n_lll_fields;
-extern DWORD			c_waiting;
-extern DWORD			n_waiting;
-extern DWORD			c_finished;
-extern DWORD			n_pending;
-extern CFrameData		*p_waiting_frames[3];
-extern void				*p_current_fb;
-extern void				*p_pending_fb;
 
 extern float			frame_increment;
 extern float			enemy_speed_scaler;
@@ -615,10 +600,6 @@ extern float			old_sky_speed_scaler;
 
 extern float			weapon_z_rotation;
 
-extern float			rsp_total_time;
-extern float			rsp_audio_time;
-extern float			rsp_graphics_time;
-extern float			rdp_time;
 extern float			cpu_time;
 
 extern float			refresh_rate;
@@ -652,7 +633,6 @@ void			CEngineApp__Reset(CEngineApp *pThis, DWORD NewMode);
 void			CEngineApp__NewLife(CEngineApp *pThis) ;
 
 
-void			scSendCommand(OSSched *sc, OSScTask *pTask);
 
 /* THE FAR VISIBILITY POLICY (tengine.c CEngineApp__FarBand): the band, the visual frustum, the fog-out and the far
  * budgets, read by every render-only far draw. Each budget keeps its candidates nearest first

@@ -18,6 +18,10 @@ extern unsigned long g_turok_step_fields;	/* fields the engine stepped in this f
 float turok_render_alpha(void);				/* how far this frame lies between the last two ticks, 0..1 */
 extern float         g_turok_anim_step;		/* the last logic step's frame_increment */
 extern int           g_turok_tex_anim_frame;	/* logic ticks so far: the clock of the animated textures */
+/* What is left of the N64's scheduler: draws what the game staged, shows it, then sends the game's queue `done`
+ * (OSMesg) and the message of a retrace. */
+struct OSMesgQueue_s;
+void  scSendCommand(struct OSMesgQueue_s *msgQ, void *done);
 int   turokGfxRenderFrame(void);			/* presents so far */
 extern volatile const char *g_turok_phase;	/* what the main thread is doing, for the report of a freeze */
 extern float         g_turok_aspect;		/* width / height of the picture */

@@ -189,10 +189,7 @@ static OSThread	mainThread;
 // require a lot more.
 /////////////////////////////////////////////////////////////////////////////
 
-// scheduler globals
-OSSched			sc;
-OSScClient		gfxClient;
-
+// message queues
 OSMesg 			PiMessages[DMA_QUEUE_SIZE];
 OSMesgQueue		PiMessageQ;
 
@@ -208,18 +205,11 @@ OSMesg			gfxFrameMsgBuf[MAX_MESGS];
 
 OSIoMesg			dmaIOMessageBuf;
 
-DWORD			c_field;
+/* The fields the last frames took (port/src/os_shim.c): CALC_FRAMERATE makes the next step of them. */
 DWORD			n_fields;
 DWORD			n_l_fields;
 DWORD			n_ll_fields;
 DWORD			n_lll_fields;
-DWORD			c_waiting;
-DWORD			n_waiting;
-DWORD			c_finished;
-DWORD			n_pending;
-CFrameData	*p_waiting_frames[3];
-void			*p_current_fb;
-void			*p_pending_fb;
 
 // utility globals
 
@@ -249,10 +239,6 @@ float			old_particle_speed_scaler = 1.0;
 float			old_sky_speed_scaler = 1.0;
 
 
-float			rsp_total_time = 0.0;
-float			rsp_audio_time = 0.0;
-float			rsp_graphics_time = 0.0;
-float			rdp_time = 0.0;
 float			cpu_time = 0.0;
 
 float			weapon_z_rotation = 0.0;
@@ -2300,34 +2286,14 @@ void CEngineApp__SetCameraToTurok(CEngineApp *pThis)
 
 void CEngineApp__InitGame(CEngineApp *pThis)
 {
-	BYTE						viMode;
-
-	// stacks must be 16 byte aligned
-
   	// queue for OS messages indicating DMA completions
 	osCreateMesgQueue(&dmaMessageQ, &dmaMessageBuf, 1);
 
   	// queue for OS messages indicating DMA completions
 	osCreateMesgQueue(&romMessageQ, &romMessageBuf, 1);
 
-	// queue for retraces from scheduler
+	// queue for the messages of the main loop
 	osCreateMesgQueue(&gfxFrameMsgQ, gfxFrameMsgBuf, MAX_MESGS);
-
-	if (osTvType == 0)
-		viMode = OS_VI_PAL_LAN1;
-	else if (osTvType == 1)
-		viMode = OS_VI_NTSC_LAN1;
-	else
-		viMode = OS_VI_MPAL_LAN1;
-
-	// initialize the RCP task scheduler
-	osCreateScheduler(&sc, (void *)(schedule_stack + OS_SC_STACKSIZE/sizeof(u64)),
-							PRIORITY_SCHEDULER,
-							viMode,
-							NUM_FIELDS);
-
-	// add ourselves to the scheduler to receive retrace messages
-	osScAddClient(&sc, &gfxClient, &gfxFrameMsgQ);
 
 	// call the initialization routines
 	CEngineApp__Construct(pThis);
@@ -2736,6 +2702,7 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 {
 	CFrameData	*pFData;
 	OSTime		startTime;
+	BOOL			drawMap;
 
 	pFData = CEngineApp__GetFrameData(pThis);
 
@@ -2768,18 +2735,17 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 
 
 // CARL, make 1 to draw map
-	pFData->m_DrawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
+	drawMap = (pThis->m_MapMode && (pThis->m_Mode == MODE_GAME) && cache_is_valid);
 
-	/* a build with a second screen (the 3DS) draws the map there and sends no line task. The reveal and the
+	/* a build with a second screen (the 3DS) draws the map there. The reveal and the
 	 * cache access are the classic path's (the predicate above decides them), see map.c CEngineApp__DrawMapBottom. */
 	if (turok_map_bottom())
 	{
-		CEngineApp__DrawBottomScreen(pThis, pFData->m_DrawMap);
-		pFData->m_DrawMap = FALSE;
+		CEngineApp__DrawBottomScreen(pThis, drawMap);
 		return pFData;
 	}
 
-	if (pFData->m_DrawMap)
+	if (drawMap)
 		CEngineApp__DrawMap(pThis);
 	// map is not being drawn, but still needs to know what is revealed by player, so update silently...
 	else
@@ -2789,90 +2755,11 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 }
 
 
+/* Draws and shows the frame, tells the main loop so, and goes on to the next one. */
 void CEngineApp__SendGraphicsTask(CEngineApp *pThis, CFrameData *pFData)
 {
-	OSScTask		*t;
-
-	// build graphics task
-	t = &pFData->m_Task;
-
-	t->list.t.type					= M_GFXTASK;								// task type
-	t->list.t.flags				= 0;											// task flags
-	t->list.t.ucode_boot			= (u64*) rspbootTextStart;				// boot ucode pointer
-	t->list.t.ucode_boot_size	= ((s32) rspbootTextEnd - (s32) rspbootTextStart); // boot ucode size
-   t->list.t.ucode_size      	= SP_UCODE_SIZE;							// task ucode size
-   t->list.t.ucode_data_size 	= SP_UCODE_DATA_SIZE;					// task ucode data size
-   t->list.t.dram_stack      	= dram_stack;								// task dram stack pointer
-   t->list.t.dram_stack_size	= SP_DRAM_STACK_SIZE8;					// task dram stack size
-	t->list.t.yield_data_ptr	= (u64*) gfx_yield_buf;					// task yield buffer ptr
-	t->list.t.yield_data_size	= OS_YIELD_DATA_SIZE;					// task yield buffer size
-	switch (microcode_version)
-	{
-		case MICROCODE_HIGH_PRECISION:
-			t->list.t.ucode				= (u64*) gspF3DEX_NoN_fifoTextStart;	// task ucode pointer
-			t->list.t.ucode_data			= (u64*) gspF3DEX_NoN_fifoDataStart;	// task ucode data pointer
-			break;
-
-		case MICROCODE_LOW_PRECISION:
-			t->list.t.ucode				= (u64*) gspF3DLX_NoN_fifoTextStart;	// task ucode pointer
-			t->list.t.ucode_data			= (u64*) gspF3DLX_NoN_fifoDataStart;	// task ucode data pointer
-			break;
-
-		default:
-			break;
-	}
-
-	t->list.t.output_buff     	= fifo_buffer;								// task output buffer ptr (not always used)
-	t->list.t.output_buff_size	= (u64*) ((int)fifo_buffer + (int)FIFO_SIZE);	// task output buffer size ptr
-
-	t->next			= 0;									// next task (none)
-
-	t->msgQ			= &gfxFrameMsgQ;					// reply to when finished
-	t->msg			= (OSMesg) &pFData->m_Msg;     // reply with this message
-
-	t->framebuffer = (void*) pFData->m_pFrameBuffer;
-
-	if (pFData->m_DrawMap)
-		t->flags			= OS_SC_NEEDS_RSP | OS_SC_NEEDS_RDP;
-	else
-		t->flags			= OS_SC_NEEDS_RSP | OS_SC_NEEDS_RDP | OS_SC_LAST_TASK;
-
-	if (pFData->m_DrawMap)
-	{
-		// set up line draw task
-		t = &pFData->m_LineTask;
-
-		t->list.t.type					= M_GFXTASK;								// task type
-		t->list.t.flags				= 0;											// task flags
-		t->list.t.ucode_boot			= (u64*) rspbootTextStart;				// boot ucode pointer
-		t->list.t.ucode_boot_size	= ((s32) rspbootTextEnd - (s32) rspbootTextStart); // boot ucode size
-		t->list.t.ucode_size      	= SP_UCODE_SIZE;							// task ucode size
-		t->list.t.ucode_data_size 	= SP_UCODE_DATA_SIZE;					// task ucode data size
-		t->list.t.dram_stack      	= dram_stack;								// task dram stack pointer
-		t->list.t.dram_stack_size	= SP_DRAM_STACK_SIZE8;					// task dram stack size
-		t->list.t.yield_data_ptr	= (u64*) gfx_yield_buf;					// task yield buffer ptr
-		t->list.t.yield_data_size	= OS_YIELD_DATA_SIZE;					// task yield buffer size
-		t->list.t.ucode				= (u64*) gspL3DEX_fifoTextStart;	// task ucode pointer
-		t->list.t.ucode_data			= (u64*) gspL3DEX_fifoDataStart;	// task ucode data pointer
-		t->list.t.output_buff     	= fifo_buffer;								// task output buffer ptr (not always used)
-		t->list.t.output_buff_size	= (u64*) ((int)fifo_buffer + (int)FIFO_SIZE);	// task output buffer size ptr
-
-		t->next			= 0;									// next task (none)
-		t->flags			= OS_SC_NEEDS_RSP | OS_SC_NEEDS_RDP | OS_SC_LAST_TASK;
-
-		t->msgQ			= &gfxFrameMsgQ;					// reply to when finished
-		t->msg			= (OSMesg) &pFData->m_Msg;     // reply with this message
-
-		t->framebuffer = (void*) pFData->m_pFrameBuffer;
-	}
-
-	// dump whole cache because of dynamic data
-	osWritebackDCacheAll();
-
-	scSendCommand(&sc, &pFData->m_Task);
-
-	if (pFData->m_DrawMap)
-		scSendCommand(&sc, &pFData->m_LineTask);
+	scSendCommand(&gfxFrameMsgQ, &pFData->m_Msg);
+	CSunFrameData__RDPComplete(&pFData->m_SunFrame);
 
 	CEngineApp__AdvanceFrameData(pThis);
 }
@@ -2995,11 +2882,10 @@ void CEngineApp__ResetMenus(CEngineApp *pThis)
  * A continual loop, primarily used for servicing the starts of graphic
  * tasks and controller reads. Audio is serviced by the audio thread.
  * You receive several message on the same queue, they are:
- *    OS_SC_RETRACE_MSG: this comes from the scheduler every retrace.
+ *    OS_SC_RETRACE_MSG: this comes after every frame (port/src/os_shim.c).
  *         If you don't already have 2 graphics tasks either pending or
  *         processing, start creating another.
- *    OS_SC_DONE_MSG: sent by the scheduler when a graphics task has
- *         completed.
+ *    OS_SC_DONE_MSG: a frame is drawn and shown (scSendCommand).
  *    CONTROLLER_MSG: sent by the controller code indicating that the
  *         controller read has completed, so now you can use that info
  *         in game play.
@@ -3047,17 +2933,10 @@ void CEngineApp__Main(CEngineApp *pThis)
 
 	nDisplayLists		= MAX_DISPLAY_LISTS;
 
-	c_field				= 0;
 	n_fields				= 0;
 	n_l_fields			= 0;
 	n_ll_fields			= 0;
 	n_lll_fields		= 0;
-	c_waiting			= 0;
-	n_waiting			= 0;
-	c_finished			= 0;
-	n_pending			= 0;
-	p_current_fb = NULL;
-	p_pending_fb = NULL;
 
 	pThis->m_LegalBypass = FALSE;
 
@@ -4404,7 +4283,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	// Start tasks (the simG zone nests replay+end: SendGraphicsTask renders synchronously)
 	HWI_ZONE_BEGIN(simG);
 	pFrameData = CEngineApp__CreateGraphicsTask(pThis);
-	pFrameData->m_nPredictFields = nNextFields;
 	CEngineApp__SendGraphicsTask(pThis, pFrameData);
 	HWI_ZONE_END(simG);
 
@@ -4495,7 +4373,6 @@ void CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields)
 	CEngineApp__TakeStep();
 
 	pFrameData = CEngineApp__CreateGraphicsTask(pThis);
-	pFrameData->m_nPredictFields = nNextFields;
 
 	CEngineApp__SendGraphicsTask(pThis, pFrameData);
 }

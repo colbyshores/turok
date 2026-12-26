@@ -51,16 +51,9 @@ void CSun__Construct(CSun *pThis)
 // read sun visibility and position
 void CSun__GetSunData(CSun *pThis, BOOL *pVisible, float *pX, float *pY, float *pOpacity)
 {
-	OSPri					ospri;
-
-	ospri = osGetThreadPri(NULL);
-	osSetThreadPri(NULL, PRIORITY_SCHEDLOCK);
-
-	// m_Visible and m_Opacity are accessed by two threads, so they need synchronization
 	*pVisible = pThis->m_Visible;
 	*pOpacity = pThis->m_Opacity;
 
-	osSetThreadPri(NULL, ospri);
 
 	*pX = pThis->m_ScreenX;
 	*pY = pThis->m_ScreenY;
@@ -226,8 +219,7 @@ void CSun__ReadZDepth(CSun *pThis)
 
 // -------- graphics effects: the game-side reads (port/include/turok_fx.h) --------
 // Read-only: the camera eye and axes and the sun's screen position, visibility, probe opacity and
-// direction, copied into the per-frame FX input block. Nothing here writes game state. The sun is read
-// field by field: CSun__GetSunData raises the calling thread's priority, which is not a read.
+// direction, copied into the per-frame FX input block. Nothing here writes game state.
 
 static void fxgame_norm(float v[3])
 {
