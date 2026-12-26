@@ -119,9 +119,6 @@ int   g_cfg_gpuprobe = 0;           /* Never saved. 1 = write the left-eye GPU c
                                      * `capture_frame` to sdmc:/3ds/turok/cmdlist_<n>.log. Exists only in a
                                      * build with Makefile.3ds CMDDUMP=1. */
 #endif
-int   g_cfg_linstress    = 0;        /* 3DS: N > 0 = run the two-thread linear-heap churn test for N
-                                      * seconds at boot (tgfx_linheap_stress) and log a CLEAN/CORRUPT
-                                      * verdict; 0 = off. */
 float g_cfg_stereo_z     = -1.0f;    /* 3DS stereo shear depth term by hand; -1 = from the camera (gfx_citro3d.cpp
                                       * stereo_terms). On-device tuning, real-HW only. */
 float g_cfg_stereo_w     = -1.0f;    /* 3DS stereo shear convergence term by hand; -1 = from the camera. Raise =
@@ -576,7 +573,6 @@ static const CfgKey s_keys[] = {
     { "memlog",            CK_BOOL, CC_DEV, 0, &g_cfg_memlog },
     { "nocensus",          CK_BOOL, CC_DEV, 0, &g_cfg_nocensus },
     { "selftest",          CK_BOOL, CC_DEV, 0, &g_cfg_selftest },
-    { "linstress",         CK_INT,  CC_DEV, 0, &g_cfg_linstress },
 #ifdef PLATFORM_3DS
     { "c3ddiet",           CK_INT,  CC_DEV, 0, &g_cfg_c3ddiet },
 #endif

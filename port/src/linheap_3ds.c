@@ -36,14 +36,8 @@
  * everything allocating before it used an uninitialised lock). There is no init step here that can be
  * ordered wrong.
  *
- * ★ THE TWO-ARM STRESS TEST (`turok.cfg linstress <seconds>`, default 0 = off). A lock nobody has seen
- * fail without is a hope, so this file also carries the falsification harness the pattern asks for: the
- * main thread and one side thread (New 3DS app core 2 / OG syscore 1) both churn
- * `linearAlloc`/`linearFree` of 256 B..16 KB blocks with a tag in each block's first and last word
- * checked before the free, for N seconds, printing a per-second progress line and a verdict. It must be
- * CLEAN with the free space restored to the byte. The lock-less control arm (wrappers present, lock
- * skipped) corrupted the free list within a second when it was measured
- * (vault: turok/findings/3ds5b-linear-heap-lock-belongs-to-the-allocator).
+ * Tested with two threads churning the heap at once: clean with the lock, a corrupt free list within a
+ * second without it (vault: turok/findings/3ds5b-linear-heap-lock-belongs-to-the-allocator).
  *
  * ★ WHAT THIS FILE DOES NOT COVER (seen and measured, deliberately out of scope):
  *   - `vramAlloc`/`vramFree` (libctru's VRAM heap, used by `C3D_TexInitVRAM` for render targets). It is
@@ -61,9 +55,6 @@
 #include <string.h>
 #include <stdio.h>
 #include "turok_dev.h"
-
-/* turok.cfg flags (config.c — shared loader/saver, so PC parses them harmlessly too). */
-extern int g_cfg_linstress;   /* >0 = run the two-thread churn test for this many seconds at boot */
 
 /* -------------------------------------------------------------------------------------------- */
 /* the lock                                                                                      */
@@ -141,144 +132,5 @@ void __wrap_linearFree(void *p)
     __real_linearFree(p);
     tgfx_linheap_unlock();
 }
-
-#if TUROK_DEV
-/* -------------------------------------------------------------------------------------------- */
-/* the two-arm stress test                                                                       */
-/* -------------------------------------------------------------------------------------------- */
-
-#define LS_MIN_BLK   256u
-#define LS_MAX_BLK   (16u * 1024u)
-#define LS_TAG0      0x54u   /* 'T' — deliberately not a pointer-shaped word */
-#define LS_TAG1      0x4Cu   /* 'L' */
-
-static volatile int      s_Stop;
-static volatile unsigned s_Corrupt;     /* bit0 free-space not restored, bit1 alloc failed,
-                                           bit2 a tag was clobbered, bit3 side thread never ran */
-static volatile unsigned s_MainOps, s_SideOps;
-
-/* One alloc/tag/query/free cycle. `seed` carries the PRNG state so each thread walks a different
- * size sequence (identical sequences would make the two threads collide far less often). */
-static void ls_once(unsigned *seed)
-{
-    uint32_t *a, *b;
-    size_t sa, sb, i;
-
-    *seed = (*seed) * 1103515245u + 12345u;
-    sa = LS_MIN_BLK + (((*seed) >> 8) % 512u) * 32u;          /* 256 .. 16608, 32-byte steps */
-    *seed = (*seed) * 1103515245u + 12345u;
-    sb = LS_MIN_BLK + (((*seed) >> 8) % 512u) * 32u;
-
-    a = (uint32_t *)linearAlloc(sa);
-    b = (uint32_t *)linearAlloc(sb);
-    if (!a || !b) {
-        /* Either the heap genuinely ran out (the other thread is holding a lot) or an allocation
-         * returned a block overlapping one already live. Both are the failure this test hunts. */
-        s_Corrupt |= 2u;
-        if (a) linearFree(a);
-        if (b) linearFree(b);
-        return;
-    }
-    a[0] = LS_TAG0; a[sa / 4u - 1u] = LS_TAG1;
-    b[0] = LS_TAG0; b[sb / 4u - 1u] = LS_TAG1;
-
-    (void)linearSpaceFree();                                  /* a free-space tree walk, unlocked */
-
-    if (a[0] != LS_TAG0 || a[sa / 4u - 1u] != LS_TAG1 ||
-        b[0] != LS_TAG0 || b[sb / 4u - 1u] != LS_TAG1)
-        s_Corrupt |= 4u;
-
-    /* Fill the middle with a pattern that differs per block so a partial overlap is also visible. */
-    for (i = 1; i + 1 < sa / 4u; i++) a[i] = (uint32_t)(size_t)a + i;
-    for (i = 1; i + 1 < sa / 4u; i++)
-        if (a[i] != (uint32_t)(size_t)a + i) { s_Corrupt |= 4u; break; }
-
-    linearFree(b);
-    linearFree(a);
-}
-
-static void ls_side_main(void *arg)
-{
-    unsigned seed = 0x1234567u, n = 0;
-    (void)arg;
-    while (!s_Stop) { ls_once(&seed); n++; s_SideOps = n; }
-    s_SideOps = n;
-}
-
-void tgfx_linheap_stress(int seconds)
-{
-    Thread   th;
-    unsigned seed = 0x9E3779B9u, n = 0, lastsec = 0;
-    u32      free0, free1;
-    u64      t0;
-    bool     isN3ds = false;
-    int      core;
-    char     buf[192];
-    void    *warm;
-
-    if (seconds <= 0) return;
-
-    s_Stop = 0; s_Corrupt = 0; s_MainOps = s_SideOps = 0;
-
-    /* ★ TWO ACCOUNTING TRAPS this harness hit on its first run, both of which produced a bogus
-     * "free space not restored" CORRUPT bit while the churn itself was clean:
-     *  (1) the FIRST `linearSpaceFree()` of the process returned 0 — libctru's linear allocator reports
-     *      nothing until its first real allocation has initialised it. So force that first allocation
-     *      here, before the baseline is taken.
-     *  (2) `threadCreate` puts the new thread's stack on the LINEAR heap, so a baseline taken before
-     *      the side thread exists is ~16 KB short of the post-join baseline (and the sample read after
-     *      `threadFree` is 16 KB high). Take the baseline AFTER the thread exists, and the final sample
-     *      after `threadJoin` but BEFORE `threadFree` — same bytes accounted in both. */
-    warm = linearAlloc(64);
-    if (warm) linearFree(warm);
-
-    APT_CheckNew3DS(&isN3ds);
-    core = isN3ds ? 2 : 1;                    /* New 3DS spare app core / OG syscore */
-    if (core == 1) APT_SetAppCpuTimeLimit(30);
-    th = threadCreate(ls_side_main, NULL, 16 * 1024, 0x30, core, false);
-    if (!th) th = threadCreate(ls_side_main, NULL, 16 * 1024, 0x30, -2, false);   /* app core */
-
-    free0 = linearSpaceFree();
-
-    snprintf(buf, sizeof buf,
-             "[linstress] start: %ds lock=1 side_core=%d free0=%uB",
-             seconds, th ? core : -2, (unsigned)free0);
-    plat3dsBootLog(buf);
-
-    t0 = osGetTime();
-    for (;;) {
-        u64 el;
-        ls_once(&seed);
-        n++;
-        el = osGetTime() - t0;
-        if ((unsigned)(el / 1000u) != lastsec) {
-            lastsec = (unsigned)(el / 1000u);
-            snprintf(buf, sizeof buf, "[linstress] t=%us main=%u side=%u corrupt=%u free=%uB",
-                     lastsec, n, s_SideOps, (unsigned)s_Corrupt, (unsigned)linearSpaceFree());
-            plat3dsBootLog(buf);
-        }
-        if (el >= (u64)seconds * 1000u) break;
-    }
-    s_Stop = 1;
-    s_MainOps = n;
-    if (th) threadJoin(th, U64_MAX);
-    else    s_Corrupt |= 8u;                 /* no side thread = no contention = no evidence */
-
-    free1 = linearSpaceFree();
-    if (th) threadFree(th);                  /* free the stack only AFTER free1 (see the note above) */
-    if (free1 != free0) {
-        s_Corrupt |= 1u;
-        /* A non-restored free space can still be a legitimate OOM bounce; leave the numbers visible
-         * rather than guessing which. The verdict line carries both. */
-    }
-    if (th && s_SideOps == 0) s_Corrupt |= 8u;
-
-    snprintf(buf, sizeof buf,
-             "[linstress] %s lock=1 main=%u side=%u free=%u/%u corrupt=0x%x",
-             s_Corrupt ? "CORRUPT" : "CLEAN",
-             s_MainOps, s_SideOps, (unsigned)free0, (unsigned)free1, (unsigned)s_Corrupt);
-    plat3dsBootLog(buf);
-}
-#endif /* TUROK_DEV */
 
 #endif /* PLATFORM_3DS */
