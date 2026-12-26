@@ -148,7 +148,7 @@ CXXBASE := $(ARCH) $(OPT) $(WARN) $(DEFINES) -std=gnu++20 -fno-rtti -fno-excepti
 
 # TUROK_DEV: 1 = developer build (the default for `all`): turok.dev.cfg and the DEV config keys, the
 # boot.log channel, frame capture, the boot self-tests and the memory reports (port/include/turok_dev.h).
-# 0 = what ships: all of those are compiled out and net3ds_log.c is not linked. `release` builds with 0
+# 0 = what ships: all of those are compiled out. `release` builds with 0
 # and refuses TUROK_DEV=1. A flip needs a clean build (objects are keyed by path only).
 TUROK_DEV ?= 1
 CBASE   += -DTUROK_DEV=$(TUROK_DEV)
@@ -243,11 +243,10 @@ TSND_C := $(wildcard turoksnd/abi/*.c)
 # gu matrix utils (the 5 the PC build compiles) — port-owned native seam (todo 11).
 GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
           port/src/gu/lookat.c
-# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink, and the network log outside developer builds.
+# Port layer: all port/src/*.c EXCEPT the PC-only SDL audio sink.
 # input.c is KEPT (it's the platform-agnostic pad seam; input_3ds.c only adds the HID poll). The 3DS
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).
-PORT_C := $(filter-out port/src/audio.c $(if $(filter 0,$(TUROK_DEV)),port/src/net3ds_log.c), \
-            $(wildcard port/src/*.c)) \
+PORT_C := $(filter-out port/src/audio.c,$(wildcard port/src/*.c)) \
           port/fast3d/gfx_3ds.c
 # Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/osmesa/egl).
 # Native-only: no interpreter (gfx_pc, deleted) or combiner compiler (gfx_cc,

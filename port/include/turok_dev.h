@@ -3,7 +3,7 @@
  * TUROK_DEV is 1 in a developer build (`make -f Makefile.3ds`, tools/build_port.sh) and 0 in a shipped
  * one (`make -f Makefile.3ds release`). A developer build reads turok.dev.cfg and the DEV keys of the
  * config table, and carries the diagnostics: the boot.log channel, the frame capture, the boot
- * self-tests, the present-interval, memory and residency reports and the network log. A shipped build
+ * self-tests, the present-interval, memory and residency reports. A shipped build
  * compiles all of them out; the player's own files (controller-pak save, quicksave, settings) are the
  * only files it writes.
  *
