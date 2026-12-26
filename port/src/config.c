@@ -91,19 +91,10 @@ int   g_cfg_renderstub   = 0;        /* 3DS: 1 = suppress all GPU work (vertex a
                                       * black the screen in normal play.
                                       * (vault: turok/findings/3ds-render-stub-prof-instrument) */
 int   g_cfg_diagperf     = 0;        /* 1 = log present-interval summaries to boot.log (test consoles). */
-/* 3DS: 1 = the audio thread holds the synth lock only to build the frame (alAudioFrame) and releases it for
- * the mix (turokAudioMixer); 0 = the lock spans the whole audio frame, kept for A/B.
- * (vault: turok/findings/synth-lock-scope-was-the-3ds-frame-time-bottleneck) */
-int   g_cfg_synth_unlock_mix = 1;
 int   g_cfg_audio_voices = TUROK_VOICE_DEFAULT; /* 1 = the synthesizer drives voices from the DSP-ADPCM voice pack
                                       * (software backend on PC) instead of the Acmd mixer; needs the pack
                                       * (TUROK_VOICEPACK / voices.pak). */
 int   g_cfg_audio_prof   = 0;        /* 3DS: 1 = per-opcode mix timing in the [audio] line. */
-int   g_cfg_audio_core1_pct = 50;    /* Old 3DS: syscore share for the audio thread (APT_SetAppCpuTimeLimit,
-                                      * clamped 5..80). Default raised 30 -> 50 (#30): at 30% the software mixer got 46-72% of its
-                                      * audio frames out on time at warps 4002/8491 (138-142 underruns per 150 frames), 50% removed the
-                                      * underruns (87-96% on time, 0 starved) with no change in main-thread frame time; 80% starves the OS
-                                      * side (GPU bucket +6.7 ms, p99 +10 ms). With audio_voices 1 (voice pack, not the default) the same scenes ran 100% on time at 30%: see docs/perf. */
 int   g_cfg_selftest     = 0;        /* 3DS: 1 = run the renderer self-tests at boot (also run whenever
                                       * `debug 1`); implies `debug 1` so the results reach boot.log. */
 int   g_cfg_nocensus     = 0;        /* No-op. Nothing reads it; the variable and the `nocensus` key stay
@@ -581,9 +572,7 @@ static const CfgKey s_keys[] = {
 #endif
     /* audio */
     { "audio_3ds",         CK_BOOL, CC_DEV, 0, &g_cfg_audio_3ds },
-    { "synth_unlock_mix",  CK_BOOL, CC_DEV, 0, &g_cfg_synth_unlock_mix },
     { "audio_prof",        CK_BOOL, CC_DEV, 0, &g_cfg_audio_prof },
-    { "audio_core1_pct",   CK_INT,  CC_DEV, 0, &g_cfg_audio_core1_pct },
     /* stereo tuning terms (the menu exposes stereo_strength only) */
     { "stereo_z",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_z },
     { "stereo_w",          CK_F4,   CC_DEV, 0, &g_cfg_stereo_w },

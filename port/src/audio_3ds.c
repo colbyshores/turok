@@ -173,7 +173,6 @@ static u32 sFpscr;
  * ring. A one-slot mailbox: the audio thread drops a line if the previous one was not taken yet. */
 static char sRep[4][320];
 static volatile int sRepReady[4];
-static int sMixUnlocked = 0;                  /* cfg synth_unlock_mix, latched at thread start */
 static int sProf = 0;                         /* cfg audio_prof: per-opcode mix profile in the [audio] line */
 extern void turokAudioMixerProfile(int on);
 extern void turokAudioMixerProfileTake(unsigned long long t[16], unsigned n[16]);
@@ -281,7 +280,7 @@ static void audioThreadMain(void *arg)
                     if (posts > sAst.evtqPeak) sAst.evtqPeak = posts; }
                 turokAudioManagerBuild(&job);       /* CPU half: game-shared state, needs the lock */
                 b = svcGetSystemTick();
-                if (sMixUnlocked) RecursiveLock_Unlock(&sSynthLock);
+                RecursiveLock_Unlock(&sSynthLock);  /* the mix runs unlocked: the game thread may post events meanwhile */
                 turokAudioManagerMix(&job);         /* RSP half (-> audioSetNextBuffer) */
                 c = svcGetSystemTick();
                 /* starve = the DSP had ALREADY drained the ring when this frame arrived (an audible gap).
@@ -289,12 +288,10 @@ static void audioThreadMain(void *arg)
                  * descheduled INSIDE this loop, so a wake-time check missed drains it later refilled. */
                 if (sAst.frames && audioGetSamplesBuffered() == 0) sAst.starve++;
                 audioEndFrame();                    /* -> ndsp ring (audio-thread-only state) */
-                if (!sMixUnlocked) RecursiveLock_Unlock(&sSynthLock);
                 sAst.frames++;
                 sAst.build += b - a; if (b - a > sAst.buildMax) sAst.buildMax = b - a;
                 sAst.mix   += c - b; if (c - b > sAst.mixMax)   sAst.mixMax   = c - b;
-                { u64 hold = sMixUnlocked ? b - a : svcGetSystemTick() - a;
-                  if (hold > sAst.holdMax) sAst.holdMax = hold; }
+                if (b - a > sAst.holdMax) sAst.holdMax = b - a;
             } else {
                 RecursiveLock_Unlock(&sSynthLock);
                 break;
@@ -308,9 +305,9 @@ static void audioThreadMain(void *arg)
                 /* realtime%: samples produced vs samples the DSP consumed in the window */
                 u32 rt = (u32)(((u64)sAst.frames * 368ULL * 1000ULL * (u64)SYSCLOCK_ARM11) / (wall * 22050ULL));
                 u64 lt0 = svcGetSystemTick(), prevLog = sAst.logLast;
-                if (!sRepReady[0]) snprintf(sRep[0], sizeof sRep[0], "[audio] core=%d fpscr=%08lx(FZ%d DN%d) unlockMix=%d frames=%u rt=%u.%u%% starve=%u build=%u/%uus mix=%u/%uus holdMax=%uus awaitMax=%uus gapMax=%uus prevFmtMs=%u | game wait n=%u sum=%ums max=%uus",
+                if (!sRepReady[0]) snprintf(sRep[0], sizeof sRep[0], "[audio] core=%d fpscr=%08lx(FZ%d DN%d) frames=%u rt=%u.%u%% starve=%u build=%u/%uus mix=%u/%uus holdMax=%uus awaitMax=%uus gapMax=%uus prevFmtMs=%u | game wait n=%u sum=%ums max=%uus",
                             sCore, (unsigned long) sFpscr, (int)((sFpscr >> 24) & 1), (int)((sFpscr >> 25) & 1),
-                            sMixUnlocked, sAst.frames, rt / 10, rt % 10, sAst.starve,
+                            sAst.frames, rt / 10, rt % 10, sAst.starve,
                             (unsigned)(sAst.build / sAst.frames / us), (unsigned)(sAst.buildMax / us),
                             (unsigned)(sAst.mix / sAst.frames / us), (unsigned)(sAst.mixMax / us),
                             (unsigned)(sAst.holdMax / us), (unsigned)(sAst.awaitMax / us),
@@ -370,7 +367,6 @@ void audioThreadStart(void)
 
     if (sActive) return;
     RecursiveLock_Init(&sSynthLock);
-    { extern int g_cfg_synth_unlock_mix; sMixUnlocked = g_cfg_synth_unlock_mix ? 1 : 0; }
     { extern int g_cfg_audio_prof; sProf = g_cfg_audio_prof ? 1 : 0; turokAudioMixerProfile(sProf); }
     sQuit = 0;
 
@@ -381,9 +377,9 @@ void audioThreadStart(void)
      * (needs APT_SetAppCpuTimeLimit). Fall back to the app core if the requested core refuses. */
     core = isN3ds ? 2 : 1;
     if (core == 1) {
-        extern int g_cfg_audio_core1_pct;
-        /* default 50 (#30): an out-of-range dev value clamps into 5..80 instead of silently restoring an old default */
-        u32 pct = (g_cfg_audio_core1_pct < 5) ? 5u : ((g_cfg_audio_core1_pct > 80) ? 80u : (u32) g_cfg_audio_core1_pct);
+        /* The syscore share. At 30 % the software mixer got 46-72 % of its frames out on time in the heaviest scenes,
+         * 50 % removed the underruns, 80 % starves the OS side (docs/perf/AUDIO_30_2026-12.md). */
+        const u32 pct = 50;
         Result r = APT_SetAppCpuTimeLimit(pct);
         plat3dsLogv("[audio] APT_SetAppCpuTimeLimit(%lu) rc=0x%08lx", (unsigned long) pct, (unsigned long) r);
         /* MiniMax pass 3: when the OS refuses the limit the audio thread would run on the shared system core with NO cap, starving the OS
