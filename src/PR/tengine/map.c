@@ -505,11 +505,8 @@ void DoDrawMap(Gfx **ppDLP)
 	cx = pApp->m_XPos ;
 	cz = pApp->m_ZPos ;
 
-	// rotate the fucker so movements on x and z will be not dependant on the direction you're facing
 	sinTheta = sin(pApp->m_RotY);
 	cosTheta = cos(pApp->m_RotY);
-	cx += (CTurokMovement.MapOffsetZ * sinTheta) - (CTurokMovement.MapOffsetX * cosTheta) ;
-	cz += (CTurokMovement.MapOffsetZ * cosTheta) + (CTurokMovement.MapOffsetX * sinTheta) ;
 
 	scaleX = 0.1;
 	scaleY = 0.1;

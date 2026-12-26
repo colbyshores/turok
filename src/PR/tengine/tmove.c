@@ -420,13 +420,8 @@ void CTMove__NewLifeSetup(CTMove *pThis)
 	pThis->FiredBullet2					= FALSE;
 	pThis->FiredBullet3					= FALSE;
 	pThis->FiredShotgunShell			= FALSE;
-	pThis->MapButtonTimer				= 0.0f;
+	pThis->MapButtonWasDown				= FALSE;
 	pThis->MapToggle						= FALSE;
-	pThis->MapScrolling					= FALSE;
-	pThis->RealMapOffsetX				= 0.0f;
-	pThis->RealMapOffsetZ				= 0.0f;
-	pThis->MapOffsetX						= 0.0f;
-	pThis->MapOffsetZ						= 0.0f;
 	pThis->InLava							= FALSE;
 	pThis->hSFXPrevShockwaveCharge	= -1;
 	pThis->hSFXNextShockwaveCharge	= -1;
@@ -1640,8 +1635,7 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 			||	(!(pIns->m_AI.m_Health)) )
 	{
 		pThis->MapToggle = FALSE;
-		pThis->MapScrolling = FALSE;
-		pThis->MapButtonTimer = 0.0f;
+		pThis->MapButtonWasDown = FALSE;
 	}
 
 
@@ -5192,15 +5186,11 @@ void CTMove__UpdateRunWalkToggle(CTMove *pThis, CTControl *pCTControl)
 		COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, g_turok_walk_mode ? ONSCRN_WALK_ICON : ONSCRN_RUN_ICON);
 	}
 	// is player changing run/walk mode ?
-	// only allow walk/run mode if player is not in map scroll mode
-	if (!pThis->MapScrolling)
+	if (CTControl__IsRunWalkToggle(pCTControl))
 	{
-		if (  (CTControl__IsRunWalkToggle(pCTControl)) )
-		{
-			pThis->RunWalkToggle = ~pThis->RunWalkToggle;
-			COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, pThis->RunWalkToggle ? ONSCRN_RUN_ICON : ONSCRN_WALK_ICON);
-			if (pThis->RunWalkToggle) pThis->RunTime = 0.1f;
-		}
+		pThis->RunWalkToggle = ~pThis->RunWalkToggle;
+		COnScreen__SetWalkRunIcon(&GetApp()->m_OnScreen, pThis->RunWalkToggle ? ONSCRN_RUN_ICON : ONSCRN_WALK_ICON);
+		if (pThis->RunWalkToggle) pThis->RunTime = 0.1f;
 	}
 }
 
@@ -6742,124 +6732,18 @@ void CTMove__IncreaseLives(CTMove *pThis, int nLives)
 //
 void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 {
+	// The map button opens the map and closes it again; he keeps moving, looking and shooting under it.
+	// (On the N64 a held button turned the move buttons into map scrolling; on a keyboard every press is
+	// long enough for that.) On the 3DS a tap on the dark bottom screen opens the map, too.
+	// The edge comes from the held state, because this runs on render-only frames as well.
+	BOOL	isDown = (CTControl__IsMapToggle(pCTControl) != 0.0f) && (pThis->InMenuTimer == 0.0f);
 
-#define TMOVE_MAPTOGGLEHOLDTIME		0.3f
+	if (isDown && !pThis->MapButtonWasDown)
+		pThis->MapToggle = pThis->MapToggle ? FALSE : TRUE;
+	else if (turok_map_bottom() && turokMapTapOpens(!pThis->MapToggle) && (pThis->InMenuTimer == 0.0f))
+		pThis->MapToggle = TRUE;
 
-	// PC/host controls feel fix: the map is a clean, NON-MODAL edge toggle.
-	// The N64 idiom (hold >0.3s to enter a "map scrolling" mode where the
-	// movement/C-buttons pan the map) does not fit KB+M — on a keyboard "press
-	// Tab" is trivially held >0.3s, latching MapScrolling and hijacking WASD =
-	// "the keys are messed up". So on the host: L/Tab flips MapToggle on the
-	// press EDGE only, we never set MapScrolling, and the player keeps
-	// moving/looking/shooting under the translucent overlay.
-	// The 3DS map is on the bottom screen and pans by touch (map.c
-	// CEngineApp__DrawMapBottom), so there too the map button only opens and closes it,
-	// and a tap on the dark bottom screen opens it.
-	//
-	// Edge detection is done from the held (CTTYPE_DOWN) level plus our own
-	// stored previous-state, which is cadence-independent (this function is
-	// called every render frame, not only on 30Hz logic ticks). We reuse the
-	// now-unused MapButtonTimer field as that prev-state (0.0 = up, 1.0 = down);
-	// it is already reset by the cinema/dead force-off and by init.
-	{
-		BOOL	isDown, wasDown;
-
-		isDown  = ((CTControl__IsMapToggle(pCTControl) != 0.0f)
-				&& (pThis->InMenuTimer == 0.0f)) ? TRUE : FALSE;
-		wasDown = (pThis->MapButtonTimer != 0.0f) ? TRUE : FALSE;
-
-		// rising edge -> flip the map overlay on/off
-		if (isDown && !wasDown)
-			pThis->MapToggle = pThis->MapToggle ? FALSE : TRUE;
-		else if (turok_map_bottom() && turokMapTapOpens(!pThis->MapToggle) && (pThis->InMenuTimer == 0.0f))
-			pThis->MapToggle = TRUE;
-
-		pThis->MapButtonTimer = isDown ? 1.0f : 0.0f;
-
-		// never hijack player movement on the host
-		pThis->MapScrolling   = FALSE;
-		pThis->RealMapOffsetX = 0.0f;
-		pThis->RealMapOffsetZ = 0.0f;
-		return;
-	}
-
-	// is map button being pressed ?
-	if ((CTControl__IsMapToggle(pCTControl)) && (pThis->InMenuTimer == 0.0f))
-	{
-		pThis->MapButtonTimer += frame_increment*(1.0f/FRAME_FPS);
-		if (pThis->MapButtonTimer >= TMOVE_MAPTOGGLEHOLDTIME)
-		{
-			// if map is not on bring it on
-			if (pThis->MapToggle)
-			{
-				// player is holding map toggle button down - move map around using map control functions
-				pThis->MapScrolling = TRUE;
-			}
-			else
-			{
-				// map is not on - bring it on & player is holding map button
-				pThis->MapToggle = TRUE;
-				pThis->MapScrolling = TRUE;
-			}
-		}
-	}
-	else
-	{
-		// map button is no longer pressed,
-		// was this a map toggle or did player let go of holding the button ?
-		if	(		(pThis->MapButtonTimer < TMOVE_MAPTOGGLEHOLDTIME)
-				&&	(pThis->MapButtonTimer > 0.0f) )
-		{
-			// map was toggled
-			if (pThis->MapToggle)
-			{
-				pThis->MapToggle = FALSE;
-				pThis->MapScrolling = FALSE;
-			}
-			else
-				pThis->MapToggle = TRUE;
-
-		}
-		else
-		{
-			// player let got of holding map button
-			pThis->MapScrolling = FALSE;
-
-		}
-
-		// reset timer
-		pThis->MapButtonTimer = 0.0f;
-	}
-
-
-	// in map scrolling mode ?
-	if (pThis->MapScrolling)
-	{
-		// update real map offsets
-		if (CTControl__IsMapLeft(pCTControl))
-		{
-			pThis->RealMapOffsetX += 15*SCALING_FACTOR * frame_increment;
-		}
-		else if (CTControl__IsMapRight(pCTControl))
-		{
-			pThis->RealMapOffsetX -= 15*SCALING_FACTOR * frame_increment;
-		}
-
-		if (CTControl__IsMapUp(pCTControl))
-		{
-			pThis->RealMapOffsetZ += 15*SCALING_FACTOR * frame_increment;
-		}
-		else if (CTControl__IsMapDown(pCTControl))
-		{
-			pThis->RealMapOffsetZ -= 15*SCALING_FACTOR * frame_increment;
-		}
-	}
-	else
-	{
-		pThis->RealMapOffsetX = 0.0f;
-		pThis->RealMapOffsetZ = 0.0f;
-	}
-
+	pThis->MapButtonWasDown = isDown;
 }
 
 
@@ -6867,8 +6751,6 @@ void CTMove__UsingMap(CTMove *pThis, CTControl *pCTControl)
 //
 void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 {
-	float		dm;
-
 	if (pApp->m_MapMode)
 	{
 		switch (pApp->m_MapStatus)
@@ -6901,24 +6783,12 @@ void CTMove__UpdateMap(CTMove *pThis, CEngineApp *pApp)
 			pApp->m_MapStatus = MAP_FADEUP ;
 
 		pApp->m_MapMode = TRUE;
-
-		// calculate used map offsets
-		dm = (pThis->RealMapOffsetX - pThis->MapOffsetX) / 3;
-		pThis->MapOffsetX += dm * frame_increment;
-
-		dm = (pThis->RealMapOffsetZ - pThis->MapOffsetZ) / 4;
-		pThis->MapOffsetZ += dm * frame_increment;
 	}
 	else
 	{
 		// map is off
 		if (pApp->m_MapStatus != MAP_NULL)
 			pApp->m_MapStatus = MAP_FADEDOWN ;
-
-		pThis->RealMapOffsetX = 0.0f;
-		pThis->RealMapOffsetZ = 0.0f;
-		pThis->MapOffsetX = 0.0f;
-		pThis->MapOffsetZ = 0.0f;
 	}
 }
 
