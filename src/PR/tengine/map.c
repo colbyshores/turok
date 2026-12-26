@@ -401,7 +401,6 @@ static void MapNativeFlush(Gfx **ppDLP)
 {
 	TGfxMaterial	mat;
 	TGfxDrawState	ds;
-	uint32_t		idx;
 
 	if (s_mapNativeN >= 2)
 	{
@@ -454,11 +453,7 @@ static void MapNativeFlush(Gfx **ppDLP)
 		 * cycle is 0 (1-cycle), so the predicate reduces to dsp. */
 		ds.dt = (ds.dsp != 0) ? 1 : 0;
 
-		idx = tgfx_native_stage_dyn_state(s_mapNativeV, s_mapNativeN, &mat, TGFX_PRIM_LINES, &ds);
-		if (idx != 0)
-		{
-			(void) idx;
-		}
+		tgfx_native_stage_dyn_state(s_mapNativeV, s_mapNativeN, &mat, TGFX_PRIM_LINES, &ds);
 	}
 	s_mapNativeN = 0;
 }

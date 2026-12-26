@@ -742,15 +742,7 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 	 * marker, so the weapon pass re-executes it in stream order. */
 	tgfx_clear_depth_rect(sx, sy, ex, ey);
 
-	{
-		uint32_t idx = tgfx_native_stage_depth_clear();
-
-		if (idx != 0)
-		{
-			(void) idx;
-		}
-
-	}
+	tgfx_native_stage_depth_clear();
 	TUROK_PIPE_SYNC(pThis->m_pDLP);
 
 	CGeometry__SetRenderMode(&pThis->m_pDLP, G_RM_NOOP__G_RM_NOOP2);
@@ -4343,6 +4335,21 @@ void CEngineApp__NewLife(CEngineApp *pThis)
 }
 
 
+/* The game steps on logic ticks only: a render-only frame freezes the step, a logic frame reports the fields it
+ * took (os_shim.c takes them off the time still owed). TRUE on a logic frame. */
+static BOOL CEngineApp__TakeStep(void)
+{
+	extern unsigned long	g_turok_step_fields;
+
+	if (!g_turok_logic_tick)
+	{
+		frame_increment = 0.0;
+		return FALSE;
+	}
+	g_turok_step_fields += nNextFields;
+	return TRUE;
+}
+
 /*****************************************************************************
 *
 *	Function:		CEngineApp__UpdateGAME()
@@ -4489,13 +4496,11 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	else
 		frame_increment = REFRESHES_TO_FRAME_INC(nNextFields, refresh_rate) ;
 
-	/* PORT: Turok's frame_increment is sized for a 30fps step (CALC_FRAMERATE floors nNextFields at 2),
-	 * but the host renders at 60fps — applying a 30fps step every 60fps frame ran the game ~2x too fast.
-	 * Render at TUROK_FPS but advance the LOGIC only at TUROK_TICK_FPS (default 30): on render-only
-	 * frames the frame-pump clears g_turok_logic_tick and we freeze the step so the frame just
-	 * re-presents the same state. (port/src/os_shim.c owns the timing.) */
-	{ extern int g_turok_logic_tick; extern int g_turok_tex_anim_frame; extern unsigned long g_turok_step_fields;
-	  if (!g_turok_logic_tick) frame_increment = 0.0; else { g_turok_anim_step = frame_increment; g_turok_tex_anim_frame++; g_turok_step_fields += nNextFields; } }
+	if (CEngineApp__TakeStep())
+	{
+		g_turok_anim_step = frame_increment;
+		g_turok_tex_anim_frame++;
+	}
 
 	// Process player controller values
 	if (g_turok_logic_tick)
@@ -4840,12 +4845,8 @@ void CEngineApp__PrepareFrame(CEngineApp *pThis, int nMinimumFields)
 	  if (tf > nNextFields) nNextFields = tf; }
 
 	frame_increment = REFRESHES_TO_FRAME_INC(nNextFields, refresh_rate);
-	/* SIMGATE: the front-end modes (legal screen, game pak, title, credits) step their timers on
-	 * logic ticks only, as UpdateGAME does; a render-only frame just re-presents. */
-	if (!g_turok_logic_tick)
-		frame_increment = 0.0;
-	else
-	{ extern unsigned long g_turok_step_fields; g_turok_step_fields += nNextFields; }   /* realstep: the step taken (os_shim.c) */
+	CEngineApp__TakeStep();
+
 	pFrameData = CEngineApp__CreateGraphicsTask(pThis);
 	pFrameData->m_nPredictFields = nNextFields;
 
