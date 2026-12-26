@@ -81,12 +81,11 @@ static inline int tgfx_hidx_insert(TGfxHashIdx *x, int slot, uint64_t k)
     return 1;
 }
 
-/* First linked slot carrying `k`, or -1. `*steps` counts chain links visited (the instrument). */
-static inline int tgfx_hidx_find(const TGfxHashIdx *x, uint64_t k, unsigned *steps)
+/* First linked slot carrying `k`, or -1. */
+static inline int tgfx_hidx_find(const TGfxHashIdx *x, uint64_t k)
 {
     int s = x->head[tgfx_hidx_bucket(k)];
     while (s) {
-        (*steps)++;
         if (x->key[s - 1] == k) return s - 1;
         s = x->next[s - 1];
     }

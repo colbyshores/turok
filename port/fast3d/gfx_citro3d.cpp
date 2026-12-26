@@ -106,7 +106,7 @@ enum { VF_COMPAT = 0, VF_MESH = 1, VF_DYN = 2, VF_COUNT = 3, VF_NONE = 0xFF };  
 // The streaming buffer holds a frame's dynamic draws and the meshes without a resident span (morph
 // destinations, meshes refused a span); static meshes are drawn in place. It is sized in vertices of
 // the widest native format, so it holds at least VBO_MAX_VERTS native vertices of any mix: 1,536 KB
-// of linear heap. A full buffer rejects the draw (sVboOverflow), so the margin is deliberate.
+// of linear heap. A full buffer rejects the draw (the caller logs it once), so the margin is deliberate.
 #define VBO_MAX_VERTS      (64 * 1024)
 #define VBO_BYTES          (VBO_MAX_VERTS * VF_STRIDE_DYN)
 
@@ -273,7 +273,6 @@ extern "C" void tgfx_c3d_retire_drain(void);
 extern "C" uint32_t gfx_citro3d_lin_first(const void *p);   // libctru: virtual base of the linear heap
 static uintptr_t sLinBase = 0;
 static uint32_t sVboOff = 0;   // bytes written this frame
-static bool sVboOverflow = false;
 
 // Reserve `nverts` vertices of `stride` bytes at the next multiple of `stride`. `firstBase` is sVbo's
 // index in that stride. Returns the write pointer and the span's first index, or NULL when full.
@@ -281,7 +280,7 @@ static bool sVboOverflow = false;
 static inline void *vboReserve(uint32_t stride, uint32_t firstBase, uint32_t nverts, uint32_t *first) {
     uint32_t off = sVboOff + stride - 1;
     off -= off % stride;
-    if (off + nverts * stride > VBO_BYTES) { sVboOverflow = true; return NULL; }
+    if (off + nverts * stride > VBO_BYTES) return NULL;
     *first = firstBase + off / stride;
     sVboOff = off + nverts * stride;
     return (char *)sVbo + off;
@@ -417,31 +416,9 @@ static void shotSqueeze(float d, float *a, float *b) {
 // Replay: draw the recorded command list to the current target
 // ---------------------------------------------------------------------------
 
-static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -1; /* Turok gray-world diag */
-/* Actual encoded GPU-command high-water (H3): GPUCMD_GetBuffer's offset is
- * sampled at the eye split and again immediately before FrameEnd, then summed
- * across the frame's direct command segments. This is a lower bound on the
- * submitted list (FrameEnd/renderqueue finalization can append its own words),
- * but it replaces the previous practice of inferring capacity from draw counts.
- * sGpuSegCap records the largest segment size Citro3D reports, because a split
- * segment's reported size is the remainder, not the original allocation. */
-static u32 sGpuWordsFrame, sGpuWordsDone, sGpuWordsMax, sGpuSegCap;
-static void gpuWordsSampleSegment(void)
-{
-    u32 *addr = NULL; u32 size = 0, off = 0;
-    GPUCMD_GetBuffer(&addr, &size, &off);
-    (void) addr;
-    if (size > sGpuSegCap) sGpuSegCap = size;
-    sGpuWordsFrame += off;
-}
-static void gpuWordsFinishFrame(void)
-{
-    gpuWordsSampleSegment();
-    sGpuWordsDone = sGpuWordsFrame;
-    if (sGpuWordsFrame > sGpuWordsMax) sGpuWordsMax = sGpuWordsFrame;
-    sGpuWordsFrame = 0;
-}
-
+#if TUROK_DEVLOG
+static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -1;   // the [c3d] replay line
+#endif
 // Debug fallback (default 0): force the full top target + scissor OFF. This was
 // the diagnostic that proved the void/dropped-geometry bug lived in the rotated
 // viewport/scissor mapping below (full-screen = no over-clip). Kept as a 1-flag
@@ -698,7 +675,6 @@ static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
     if (sReplayListRec) {
         u32 *start, *end, size, off;
         GPUCMD_GetBuffer(&start, &size, &off);
-        gpuWordsSampleSegment();
         C3D_FrameSplit(0);
         GPUCMD_GetBuffer(&end, &size, &off);
         if (start != sEyeList) { sCopySkipped++; return; }   // the list base moved: no copy, the heat stays off
@@ -706,7 +682,6 @@ static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
         sEyeList = end;                                     // part two starts here
         sCopyInList = true; sCopyRows[0] = r0; sCopyRows[1] = r1;
     } else {
-        gpuWordsSampleSegment();
         C3D_FrameSplit(0);
     }
     copyRows(sReplayTarget, r0, r1);
@@ -1248,7 +1223,9 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
         tgfx_c3d_native_draw_arrays(cmd->vboOffset, cmd->vertCount);
         HWI_ZONE_END(dcall);
         if (afterClear) tgfx_mat_invalidate_depth();
+#if TUROK_DEVLOG
         sDbgRepSubmit++; sDbgRepVerts += cmd->vertCount;
+#endif
         /* The native program STAYS bound (see curNat above): the next draw decides
          * which program it needs. Ask the owner rather than assuming the apply
          * selected it: an invalid diagnostic material returns before selection,
@@ -1262,18 +1239,16 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
         curNat = false;
         C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, (C3D_Mtx *)eyeTf);
     }
+#if TUROK_DEVLOG
     if ((sFrameCounter % 120) == 0 && sDbgRepLastF != sFrameCounter) {
         sDbgRepLastF = sFrameCounter;
         char rb[128];
-        /* skiptex counted Fast3D draws skipped for a missing texture; there are none, so it prints 0. */
-        snprintf(rb, sizeof rb,
-                 "[c3d] replay f=%d submit=%u skiptex=%u verts=%u of cmds=%d "
-                 "gpuwords=%lu gpumax=%lu segcap=%lu",
-                 sFrameCounter, sDbgRepSubmit, 0u, sDbgRepVerts, sCmdCount, (unsigned long) sGpuWordsDone,
-                 (unsigned long) sGpuWordsMax, (unsigned long) sGpuSegCap);
+        snprintf(rb, sizeof rb, "[c3d] replay f=%d submit=%u verts=%u of cmds=%d", sFrameCounter, sDbgRepSubmit,
+                 sDbgRepVerts, sCmdCount);
         plat3dsBootLog(rb);
         sDbgRepSubmit = 0; sDbgRepVerts = 0;
     }
+#endif
 }
 
 // The bottom screen (turok_gfx.h, the second screen): replay the frame's bottom cmds into the bound bottom
@@ -1565,7 +1540,6 @@ static void gfx_citro3d_start_frame(void) {
     sCmdCount = 0;
     sNatDrawCount = 0;
     tgfx_c3d_native_frame_reset();   // 3DS-3c: the retained native MATERIALS are per frame, like the cmds
-    sVboOverflow = false;
     setupPipeline();
 }
 
@@ -1581,7 +1555,6 @@ static bool sEyeDeltaSet;   // the eye uniform holds a non-zero delta
 
 static bool eyeListOpen(void) {
     C3Di_UpdateContext();   // target, viewport and eye delta land in front of the boundary
-    gpuWordsSampleSegment();
     C3D_FrameSplit(0);
     u32 size, off;
     GPUCMD_GetBuffer(&sEyeList, &size, &off);
@@ -1597,7 +1570,6 @@ static u32 eyeListClose(void) {
     C3Di_UpdateContext();   // the range's trailing program and transform stay inside the list
     u32 *start, *end, size, off;
     GPUCMD_GetBuffer(&start, &size, &off);
-    gpuWordsSampleSegment();
     C3D_FrameSplit(0);
     GPUCMD_GetBuffer(&end, &size, &off);
     return start == sEyeList ? (u32)(end - start) : 0;   // a split inside the range moved the base
@@ -1802,7 +1774,6 @@ static void gfx_citro3d_end_frame(void) {
         /* ★ Split the bare GPU command segment between eyes: both eye replays
          * otherwise accumulate into one segment until FrameEnd, and libctru
          * panics mid-right-eye when it fills (see the backstop in replayRange). */
-        gpuWordsSampleSegment();   // close the left segment's word count before the split subdivides it
         C3D_FrameSplit(0);
         g_turok_phase = "gpu_replayR";                /* watchdog: submitting the RIGHT eye (stereo doubles GPU load) */
         C3D_RenderTarget *right = (C3D_RenderTarget *)gfx3dsTopTarget(1);
@@ -1817,7 +1788,6 @@ static void gfx_citro3d_end_frame(void) {
                 tgfx_c3d_native_eye(tf.r[1].z - tfL.r[1].z, tf.r[1].w - tfL.r[1].w);
                 sEyeDeltaSet = true;
                 C3Di_UpdateContext();   // right target and eye delta in front of the list
-                gpuWordsSampleSegment();
                 C3D_FrameSplit(0);
                 if (sCopyInList) {
                     /* the list's part one, this eye's own scene copy, then part two (seam 6) */
@@ -1895,7 +1865,6 @@ extern "C" u8 *gfx_citro3d_frame_output(u16 *w, u16 *h) {
 
 static void gfx_citro3d_finish_render(void) {
     if (sInFrame) {
-        gpuWordsFinishFrame();   // close the final segment before FrameEnd finalizes/submits it
         g_turok_phase = "gpu_frameend";                  /* watchdog: BLOCKED in C3D_FrameEnd = GPU sync/present wedge */
         /* ★ GBI-free 3DS-3b: the probe is recorded in end_frame's head now, so there is nothing to draw here. */
         sOutTopLeft = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &sOutW, &sOutH);   // FrameEnd's transfer target

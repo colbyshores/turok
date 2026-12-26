@@ -412,7 +412,7 @@ TGfxTex tgfx_tex_lookup(uint64_t content_hash) {
     if (s_texidx_bad) {
         r = tex_lookup_scan_fallback(content_hash);
     } else {
-        i = tgfx_hidx_find(&s_texidx, content_hash, &s_steps);
+        i = tgfx_hidx_find(&s_texidx, content_hash);
         if (i >= 0 && i < s_ntex && s_textures[i].used && s_textures[i].hash == content_hash)
             r = (TGfxTex)(i + 1);
     }
