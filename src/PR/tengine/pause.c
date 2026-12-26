@@ -1049,30 +1049,6 @@ void CPause__DrawBar(Gfx **ppDLP, float x, float y, float w, float h, float a)
 	vtxs[polyvertex].v.cn[3] = 0 ;
 	polyvertex++ ; 
 
-#if !defined(PLATFORM_3DS)
-	/* ★ P5 SCENE-OWNERSHIP PROBE (iter 312) — default OFF, capture-only.
-	 * `TUROK_BARALPHA=<0..255>` overwrites the bar's vertex alpha. Every vertex written above sets
-	 * `cn[3] = 0` and the bar's render mode (G_RM_XLU_SURF, set by a DIRECT gDPSetRenderMode in
-	 * CPause__InitPolygon) blends with the input alpha, so alpha 0 should paint nothing. Forcing it
-	 * to 255 is the one-line answer to "does this draw own any pixels in this scene"
-	 * (vault: 30-architecture/patterns/a-byte-identical-pair-falsifies-nothing-unless-the-arms-render-
-	 * differently.md). MEASURED at capture frame 200 (the pose the `pause` golden scene now uses):
-	 * mae 0.81 / bad_pct 2.33 % vs the alpha-0 frame — the bar is real and owns pixels. At the old
-	 * frame 90 the same lever is byte-identical — because that frame contains no pause overlay at
-	 * all (findings/the-pause-golden-scene-was-a-world-frame.md). */
-	{
-		extern char *getenv(const char *) ;
-		extern int atoi(const char *) ;
-		const char *ba = getenv("TUROK_BARALPHA") ;
-		if (ba)
-		{
-			int av = atoi(ba) ;
-			int k ;
-			for (k = 0; k < polyvertex; k++)
-				vtxs[k].v.cn[3] = av ;
-		}
-	}
-#endif
 	/* ★ P5 (iter 313) — the bar's native transport: stage the SAME 18 triangles through
 	 * TGFX_PRIM_TRIS (the S8/S9 particle transport) and replay them at a NOOP marker emitted in
 	 * the gSPVertex slot. Positions ride the pause MODEL matrix (mPause, loaded ungated by

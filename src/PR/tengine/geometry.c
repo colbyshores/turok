@@ -768,52 +768,6 @@ void turokMaterialFromSection(CGameSection *pGameSect, CTextureInfo *pTexInfo, B
 	}
 	pOut->prim_lod = hasTexture ? (BYTE) pTexInfo->m_pFormat->m_Effect : 0;
 
-#if !defined(PLATFORM_3DS)
-	/* fx_mode census (TUROK_NATIVE_FXLOG=1). Falsifiable evidence that the fx
-	 * colours are actually published instead of ASSUMED: it prints, per fx_mode, how many sections
-	 * per frame carried it and how far the published prim/env moved from the cart defaults the
-	 * material used to be built from (a non-zero delta is the effect the native path used to lose). */
-	{
-		extern char *getenv(const char *);
-		extern int fprintf(void *, const char *, ...);
-		extern void *stderr;
-		static int		s_on = -1;
-		static unsigned long	s_cnt[8], s_maxd[8];
-		static unsigned s_frame = 0xffffffffu;
-		int		nFrame = (int) game_frame_number;
-
-		if (s_on < 0)
-			s_on = getenv("TUROK_NATIVE_FXLOG") ? 1 : 0;
-		if (s_on)
-		{
-			if (nFrame != s_frame)
-			{
-				int	k;
-				for (k = 1; k < 8; k++)
-					if (s_cnt[k])
-						fprintf(stderr, "[fx] frame=%u mode=%d sections=%lu maxdelta=%lu\n",
-							s_frame, k, s_cnt[k], s_maxd[k]);
-				for (k = 0; k < 8; k++) { s_cnt[k] = 0; s_maxd[k] = 0; }
-				s_frame = nFrame;
-			}
-			if (fx_mode && fx_mode < 8)
-			{
-				unsigned long	d = 0;
-				for (i = 0; i < 4; i++)
-				{
-					int	a1 = (int) (s_turokSecPrim[i] - pGameSect->m_Color[i]);
-					int	a2 = (int) (s_turokSecEnv[i] - pGameSect->m_BlackColor[i]);
-					if (a1 < 0) a1 = -a1;
-					if (a2 < 0) a2 = -a2;
-					if ((unsigned) a1 > d) d = a1;
-					if ((unsigned) a2 > d) d = a2;
-				}
-				s_cnt[fx_mode]++;
-				if (d > s_maxd[fx_mode]) s_maxd[fx_mode] = d;
-			}
-		}
-	}
-#endif
 
 	/* GBI-free S2 — TEXCOORD NORMALIZATION (this was rendering every world surface as a
 	 * single flat texel colour). Fast3D does NOT feed the RSP's raw 10.5 texcoords to the
@@ -1315,24 +1269,6 @@ static SecSlot	*s_sec_pool;
 static uint32_t	s_sec_next;
 static SecSlot	s_sec_note;					/* what the slow path in flight produced */
 
-/* TUROK_P1DEFER=0 turns the item 1 deferral off IN THE SAME BINARY, so the before/after comparison is
- * layout-controlled: a cross-binary comparison is not sound here, because texture handles are
- * allocated positions and any code change that moves a static shifts them. */
-static int turokSecDeferOn(void)
-{
-#if defined(PLATFORM_3DS)
-	return 1;
-#else
-	static int s_on = -1;
-	if (s_on < 0)
-	{
-		const char *e = getenv("TUROK_P1DEFER");
-		s_on = !(e && e[0] == '0');
-	}
-	return s_on;
-#endif
-}
-
 /* The slow path reports what it did (kind 1: staged record idx; kind 2: skipped after the texture load;
  * kind 3: deferred — culled by the hoisted test, so no material and no texture). */
 static void turokSectNote(CGameSection *g, int kind, uint32_t idx, int gf, const CTextureInfo *ti)
@@ -1679,7 +1615,7 @@ static void CGeometry__DrawSectionSlow(CGeometry *pThis, Gfx **ppDLP, CIndexedSe
 		 * the record, so a deferred record would poison the retain slot), fx modes (SECTION-FAST is off
 		 * for them anyway), and anything the cull itself declines (no bounds, sectcull off, mesh not
 		 * selected) — those take the normal path unchanged. */
-		if (turokSecDeferOn() && !s_ret && fx_mode == FXMODE_NONE
+		if (!s_ret && fx_mode == FXMODE_NONE
 			&& tgfx_native_pretest_culled((TGfxMesh) pGameSect->m_tgfxMesh))
 			defer = 1;
 		if (!defer)
@@ -2485,24 +2421,6 @@ static uint64_t turokNativeHash(const void *a, size_t na, const void *b, size_t 
 	return h;
 }
 
-/* Multi-part-node fix A/B lever (default ON). TUROK_NATIVE_MORPHFIX=0 restores the pre-fix
- * behavior — every nParts>=3 node left unmapped and no morph re-upload — so the exact geometry
- * the fix adds can be measured against an otherwise identical native frame. */
-static int turokNativeMorphFixEnabled(void)
-{
-#if defined(PLATFORM_3DS)
-	return 1;
-#else
-	static int s = -1;
-	if (s < 0) {
-		extern char *getenv(const char*);
-		const char *v = getenv("TUROK_NATIVE_MORPHFIX");
-		s = (v && v[0] == '0' && v[1] == '\0') ? 0 : 1;
-	}
-	return s;
-#endif
-}
-
 static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newVertices, int nVertices,
 							 uint64_t hashSalt, DWORD texSet, const void *rpSet)
 {
@@ -3111,10 +3029,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				 * through tgfx_mesh_update_verts(). The dedup hash is salted for these nodes so a morph
 				 * destination cannot alias a frame-source part's mesh. There is no display-list
 				 * fallback: a section without a mesh draws nothing. */
-				if (nParts >= 3 && !turokNativeMorphFixEnabled()) {
-					/* A/B arm: pre-fix behavior — multi-part node stays unmapped. */
-				}
-				else {
+				{
 					uint64_t hashSalt = 0;
 					if (nParts >= 3)
 						hashSalt = (uint64_t)(uintptr_t) newVertices * 0x9E3779B97F4A7C15ULL;
@@ -3336,7 +3251,7 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 						 * from the initial array. Mirror this frame's in-place blend into the
 						 * mesh so the drawn part (portals, morph props, animated water) is the
 						 * live pose rather than the decompress-time one. */
-						if (turokNativeMorphFixEnabled() && nDestVertices > 0 &&
+						if (nDestVertices > 0 &&
 						    (nVertices[0] == nDestVertices) && (nVertices[1] == nDestVertices)) {
 							CGameSection *pGameSect = (CGameSection*) CIndexedSet__GetBlock(&isDestSection, 0);
 							if (pGameSect && pGameSect->m_tgfxMesh != (DWORD) TGFX_NULL)
