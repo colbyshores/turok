@@ -76,10 +76,22 @@ void MenuOpen(const Menu *pMenu)
 	s_Count++ ;
 }
 
+/* TRUE if the menu let the player go */
+static BOOL MenuLeave(void)
+{
+	const Menu	*pMenu = s_Open[s_Count-1].menu ;
+
+	if (pMenu->held && pMenu->held())
+		return FALSE ;
+	if (pMenu->leave)
+		pMenu->leave() ;
+	s_Count-- ;
+	return TRUE ;
+}
+
 void MenuBack(void)
 {
-	s_Open[s_Count-1].menu->leave() ;
-	s_Count-- ;
+	MenuLeave() ;
 }
 
 BOOL MenuIsOpen(void)
@@ -104,8 +116,8 @@ void MenuUpdate(void)
 	if (g_turok_menu_cancel)
 	{
 		g_turok_menu_cancel = 0 ;
-		MenuBack() ;
-		return ;
+		if (MenuLeave())
+			return ;
 	}
 
 	if (CTControl__IsUseMenu(pCTControl))

@@ -292,10 +292,6 @@ INT32 COptions__Update(COptions *pThis)
 		MenuUpdate() ;
 		return -1 ;
 	}
-#ifdef THREEDS_UPDATER
-	if (options_updates_active())
-		return options_updates_update(pThis) ;
-#endif
 
 	{
 		// Goto next selection?
@@ -481,7 +477,7 @@ INT32 COptions__Update(COptions *pThis)
 #ifdef THREEDS_UPDATER
 		else if (ReturnValue == OPTIONS_UPDATES)	/* activate enters the UPDATES (self-updater) submenu */
 		{
-			options_updates_open() ;
+			MenuUpdates_Open() ;
 			ReturnValue = -1 ;
 		}
 #endif
@@ -545,9 +541,6 @@ void COptions__Draw(COptions *pThis)
 	}
 
 	if (MenuIsOpen()) { MenuDraw(pThis->m_Alpha) ; return ; }
-#ifdef THREEDS_UPDATER
-	if (options_updates_active()) { options_updates_draw(pThis) ; return ; }
-#endif
 
 	{
 		if (pThis->m_Alpha)

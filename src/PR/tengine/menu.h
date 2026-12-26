@@ -42,6 +42,7 @@ typedef struct Menu
 	BOOL				sideways ;			/* left/right step a setting too */
 	BOOL				(*waiting)(void) ;	/* asked first: TRUE leaves the player's input alone for now */
 	void				(*footer)(int x, int y, float alpha) ;	/* draws below the rows */
+	BOOL				(*held)(void) ;	/* asked when the player goes back: TRUE keeps the menu open */
 	void				(*leave)(void) ;	/* the menu closes */
 } Menu ;
 
@@ -59,10 +60,6 @@ void	MenuDisplay_Open(void) ;
 void	MenuEffects_Open(void) ;
 void	MenuControls_Open(void) ;
 void	MenuPad_Open(void) ;
-
-void	options_updates_open(void) ;
-int	options_updates_active(void) ;
-INT32	options_updates_update(COptions *pThis) ;
-void	options_updates_draw(COptions *pThis) ;
+void	MenuUpdates_Open(void) ;
 
 #endif // _INC_MENU
