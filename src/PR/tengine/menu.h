@@ -66,6 +66,9 @@ float	MenuSideways(void) ;												/* left/right as it is held */
 int	MenuStep(float delta) ;											/* and as one step a press: -1, 0, +1 */
 void	MenuStepRow(const MenuRow *pRow, int row, int dir) ;	/* what the row does; selecting it is dir 1 */
 BOOL	MenuRowShown(const MenuRow *pRow) ;
+/* No row comes closer to the top or the bottom of the picture. */
+#define MENU_EDGE			(3)
+int	MenuRowsTop(int top, int height) ;		/* where rows of this height begin: at top, if that is inside */
 const char *MenuLabel(const MenuRow *pRow, int row) ;
 
 void	MenuDisplay_Open(void) ;
