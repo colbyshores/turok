@@ -105,7 +105,7 @@ uint32_t turok_fx_glow_particle(uint32_t effect_flags, int texture_set, int part
 uint32_t turok_fx_heat_particle(uint32_t effect_flags, int texture_set, int particle_type, const float *vel);
 /* fx_water 2: _begin picks the plane to mirror at and the part of the view the water can cover, +-1 = the view corner `ur` (0 = no water to
  * mirror for); the game stages the static scenery between the two calls (scene.c CScene__DrawMirrored). */
-float turok_fx_mirror_spread(const float ur[3]);   /* how many times wider than the game's view corners the image is, at least 1 */
+float turok_fx_mirror_spread(const float corners[15]);   /* the eye and the view's four corners: how much wider the mirror's sky has to be than they reach */
 int  turok_fx_mirror_begin(const float ur[3], float *h, float rect[4]);
 void turok_fx_mirror_end(void);
 /* After the world, the particles and the engine's own effects, before the weapon's depth reset: every overlay draw. */
