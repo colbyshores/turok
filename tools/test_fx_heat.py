@@ -88,7 +88,39 @@ m = re.search(r"if \(sCopyInList\) \{(.*?)\}\s*GX_ProcessCommandList\(sEyeList, 
 ok(m is not None and m.group(1).index("GX_ProcessCommandList(sEyeSegA") < m.group(1).index("copyRows(right"),
    "right eye: list part one, then ITS OWN copy, then part two")
 ok(c3d.count("copyRows(") == 3, "copyRows: defined once, called for the left/mono eye and for the right eye")
-ok(re.search(r"c3d_ctx_gx_room\(\) < \(sReplayListRec \? 12 : 5\)", c3d) is not None, "GX queue room checked before a copy (skip, never block)")
+ok(re.search(r"c3d_ctx_gx_room\(\) < \(sReplayListRec \? 14 : 6\)", c3d) is not None, "GX queue room checked before a copy (skip, never block)")
+# --- the copy, run on host memory: the picture's own tiles, and at each open edge its last 16 pixels again, no letterbox bar ---
+sim = r"""
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+typedef unsigned int u32; typedef unsigned char u8;
+typedef struct { struct { void *colorBuf; } frameBuf; } C3D_RenderTarget;
+static struct { void *data; } sCopyTex; static int sAa;
+#define TOP_H 400
+#define __noinline__
+#define GX_BUFFER_DIM(w, h) (((h) << 16) | ((w) & 0xFFFF))
+#define GX_TRANSFER_RAW_COPY(x) 0
+static void GX_TextureCopy(u32 *in, u32 id, u32 *out, u32 od, u32 n, u32 f) { u8 *a = (u8 *) in, *b = (u8 *) out; const u32 w = (id & 0xFFFF) * 16; u32 k; (void) f;
+  for (k = 0; k < n; k += w) { memcpy(b, a, w); a += w + (id >> 16) * 16; b += w + (od >> 16) * 16; } }
+%s
+int main(void) { static const int C[3][2] = { { 0, 240 }, { 48, 192 }, { 8, 232 } }; int k, bad = 0;
+  for (sAa = 1; sAa < 3; sAa++) for (k = 0; k < 3; k++) {
+    const int fw = 30 * sAa, tw = 32 * sAa; int r, c; C3D_RenderTarget t; int *fb = malloc(50 * fw * 256), *tx = calloc(64 * tw, 256);
+    for (r = 0; r < 50 * fw * 64; r++) fb[r] = r / 64;        /* a tile = 256 bytes, holding its own number */
+    t.frameBuf.colorBuf = fb; sCopyTex.data = tx; sCopyCols[0] = C[k][0]; sCopyCols[1] = C[k][1]; copyRows(&t, 0, 50);
+    for (r = 0; r < 52; r++) for (c = C[k][0] - (C[k][0] >= 16 ? 16 : 0); c < C[k][1] + 16; c += 8) { int a;
+      const int row = r < 50 ? r : r - 2, col = c < C[k][0] ? c + 16 : c >= C[k][1] ? c - 16 : c;
+      for (a = 0; a < sAa; a++) if (tx[(r * tw + (c / 8) * sAa + a) * 64 + 63] != row * fw + (col / 8) * sAa + a) bad++; }
+    free(fb); free(tx); }
+  printf("%%d wrong tiles\n", bad); return bad != 0; }
+"""
+fn = c3d[c3d.index("#define COPY_EDGE 16"):]; fn = "static int sCopyCols[2];\n" + fn[:fn.index("\n}\n") + 3]
+with tempfile.TemporaryDirectory() as td:
+    open(td + "/s.c", "w").write(sim % fn)
+    b = subprocess.run(["gcc", "-std=gnu11", "-w", td + "/s.c", "-o", td + "/s"], capture_output=True, text=True)
+    r = subprocess.run([td + "/s"], capture_output=True, text=True) if b.returncode == 0 else b
+    ok(r.returncode == 0, "the scene copy: the picture and its repeated edges, with and without letterbox bars, 1x and 2x: " + (r.stdout.strip() or r.stderr[-300:]))
 # --- the overlay keeps the framebuffer's alpha (2026-12-18: SRC_ALPHA on the alpha pipe rewrote ~95 % of it,
 #     which every capture and compositor read as a grey smear with the sheet seams drawn in) ---
 hs = heat.read_text()
