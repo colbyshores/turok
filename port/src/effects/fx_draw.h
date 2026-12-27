@@ -77,12 +77,15 @@ typedef struct { uint16_t first, n; } TurokFxTriRun;
 enum { TURFX_OVER_NONE, TURFX_OVER_MIRROR, TURFX_OVER_CUBE };
 typedef struct {
     const TurokFxWaterDraw *w;  /* the draw's object->world rows and the world projection */
-    float phase;                /* of the ripple and the wobble (periods) */
+    float phase[3];             /* of the waves (periods), a clock each: a phase starts over at every whole period, so a wave of another speed
+                                 * cannot be a multiple of it. [0] the first wave of the ripple and of the wobble, [1] the ripple's second,
+                                 * [2] the wobble's second */
     float ripple;               /* the reflection's ripple. Mirror: a shift of ripple * (render width) / w pixels; cube: the normal's tilt */
     float strength;             /* of the reflection, after the group's fog fade (the PICA) */
     float wobble;               /* the wobble's amplitude, 0 = none: its shift is as the mirror's ripple, x clamp(reach[0] - |eye - W| * reach[1]) */
     float reach[2];
-    float glint;                /* the glints' gain (the PC) */
+    float glint;                /* the glints' gain (the PC) ... */
+    float scroll[3];            /* ... and where their noise is (tiles) */
     float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
     uint8_t method;             /* TURFX_OVER_*: what is laid over the water */
     int nrun;

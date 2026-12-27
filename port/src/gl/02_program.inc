@@ -76,7 +76,7 @@ static GLuint build_program(void) {
          * the vertex's own screen point, or the baked map toward where its mirrored ray meets the walls round the water;
          * the sky plane for the rest. Per vertex, as on the PICA. */
         "uniform vec4 u_fxwp, u_fxsun, u_fxwf;\n"
-        "uniform vec3 u_fxpl;\n"
+        "uniform vec3 u_fxpl, u_fxgs;\n"
         /* the baked map (fx_water 3): the walls, the capture point (w = 1: a map is bound), the fade at their height */
         "uniform vec4 u_fxbox, u_fxcap;\n"
         "uniform vec2 u_fxlid, u_fxclear;\n"
@@ -201,7 +201,7 @@ static GLuint build_program(void) {
         /* the reflection's ripple: long waves (~600-700 units) that the coarse 160-unit grid resolves as well as
          * the warp's fine one, so a cell switching grids at the warp's radius keeps its reflection (no pop) */
         "    float r0 = fxh_tri(dot(W.xz, vec2(0.00137, 0.00083)) + u_fxpl.z);\n"
-        "    float r1 = fxh_tri(dot(W.xz, vec2(-0.00071, 0.00149)) - 1.37 * u_fxpl.z);\n"
+        "    float r1 = fxh_tri(dot(W.xz, vec2(-0.00071, 0.00149)) + u_fxpl.x);\n"
         "    float tsk = min((u_fxeye.w - W.y) / max(den, 1.0), 12.0);\n"
         "    v_fxuv = (W.xz + D.xz * tsk) * u_fxsky.xy + u_fxsky.zw;\n"
         "    float cv = max(den, 0.0) * inversesqrt(max(dot(D, D), 1.0e-6));\n"
@@ -228,12 +228,11 @@ static GLuint build_program(void) {
          * world-scale shift: the homogeneous offset does not grow with w, so far water wobbles less on screen);
          * the glints' two scrolling noise positions and the sun's specular term along the mirrored ray */
         "    float q0 = fxh_tri(dot(W.xz, vec2(0.0071, 0.0043)) + u_fxwp.w);\n"
-        "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) - 1.7 * u_fxwp.w);\n"
+        "    float q1 = fxh_tri(dot(W.xz, vec2(-0.0049, 0.0062)) + u_fxwf.z);\n"
         /* the near field: the amplitude fades to zero by the radius (eye distance), so far water is not shifted */
         "    float kw = u_fxwp.x * clamp(u_fxwf.x - length(D) * u_fxwf.y, 0.0, 1.0);\n"
         "    v_fxr = vec4(dot(u_fxhc[0], p) + kw * q0, dot(u_fxhc[1], p) + kw * q1, a_color.g, p.w);\n"
-        "    float gp = 0.35 * u_fxwp.w;\n"
-        "    v_fxg = vec4(W.xz * 0.0041 + vec2(gp, 0.31 * gp), vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - vec2(0.47 * gp, gp));\n"
+        "    v_fxg = vec4(W.xz * 0.0041 + u_fxgs.xy, vec2(W.x * 0.0049 - W.z * 0.0029, W.x * 0.0029 + W.z * 0.0049) - u_fxgs.zx);\n"
         "    float sd = max(dot(normalize(R), u_fxsun.xyz), 0.0); sd = sd * sd; sd = sd * sd;\n"
         "    v_fxs = sd * sd * u_fxsun.w;\n"
         "  }\n"

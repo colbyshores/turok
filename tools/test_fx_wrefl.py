@@ -16,6 +16,8 @@ them (PLATFORM_3DS). Checks:
   * a frame draws the sections in view and no others, whatever the group has seen, and a section is cut once
   * water with waves is cut at one height, whenever its sections came into view
   * without memory for a mesh the builds stop asking for it every frame, and the water comes back with the memory
+  * no wave jumps: over 2000 frames every phase the PICA program gets moves by its speed times the time, and the GL program takes
+    its phases as they come (a multiple of a phase that starts over at 1 jumps there)
   * the frame boundary empties the side table
 Plus static checks on the backends (the PICA program's branch is nested under water_en; the image has its own unit).
 Exit 0 and "test_fx_wrefl: PASS" when clean."""
@@ -68,6 +70,44 @@ for name, row, what in (("fxk", "[01]", "ripple's"), ("fxq", "[23]", "wobble's")
     c = [float((a + b).replace(" ", "")) for l in re.findall(r"e->fx\[5\]\[%s\] = [^\n]*org[^\n]*" % row, wc) for a, b in re.findall(r"([+-] )org\[[02]\] \* ([\d.]+)f", l)]
     ok(c == k, "PICA: the %s waves pass from cell to cell: their phases carry the group's origin by the program's own numbers" % what)
 
+phases = r"(?:u_fxpl\.[xz]|u_fxwp\.w|u_fxwf\.z|u_fxgs)"
+ok(len(re.findall(phases, glp)) >= 5 and not re.search(r"\* *%s|%s(?:\.\w+)? *\*" % (phases, phases), glp), "GL: every wave is added its own phase, none a multiple of another's")
+
+# the overlay's rows on the PICA: the real effects/c3d/water_c3d.c, over the few names it takes from the console's libraries
+C3D_STUBS = {"gfx_citro3d.h": "", "tgfx_c3d.h": "", "citro3d.h": '''
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+typedef uint8_t u8; typedef uint16_t u16;
+typedef struct { uint16_t width, height; uint8_t maxLevel; int fmt; size_t size; void *data; uint32_t param; } C3D_Tex;
+typedef struct { u16 width, height; u8 maxLevel; int format, type; bool onVram; } C3D_TexInitParams;
+typedef struct { float r[4][4]; } C3D_Mtx;
+typedef int GPU_TEXTURE_WRAP_PARAM;
+enum { GPU_RGBA8, GPU_TEX_2D, GPU_TEXFACE_2D, GPU_LINEAR, GPU_REPEAT };
+C3D_Tex *tgfx_c3d_white_tex(void); const void *gfx_citro3d_scene_copy_tex(void); const void *gfx_citro3d_mirror_tex(void);
+bool C3D_TexInitWithParams(C3D_Tex *t, void *c, C3D_TexInitParams p);
+'''}
+C3D_PROG = r'''
+#include "%E%/c3d/water_c3d.c"
+void (*g_c3d_fx_draws)(uint32_t); static C3D_Tex s_white = { 8, 8 };
+C3D_Tex *tgfx_c3d_white_tex(void) { return &s_white; }
+int tgfx_c3d_tex_gpu(TGfxTex h, const void **t, float *u, float *v) { *t = &s_white; return 1; }
+void c3d_tex_hold(TGfxTex h) {} void c3d_fx_bind0(const void *t) {} void c3d_fx_bind1(const void *t, GPU_TEXTURE_WRAP_PARAM w) {} void c3d_fx_upload(int p, const float fx[9][4]) {}
+void c3d_native_draw_one(uint32_t f, uint32_t n) {} void c3d_native_draw_again(uint32_t f, uint32_t n) {}
+bool C3D_TexInitWithParams(C3D_Tex *t, void *c, C3D_TexInitParams p) { return false; } void C3D_TexDelete(C3D_Tex *t) {} void C3D_TexFlush(C3D_Tex *t) {}
+void C3D_TexGenerateMipmap(C3D_Tex *t, int f) {} void C3D_TexSetFilterMipmap(C3D_Tex *t, int f) {}
+const void *gfx_citro3d_scene_copy_tex(void) { return &s_white; } const void *gfx_citro3d_mirror_tex(void) { return &s_white; }
+void c3d_fx_screen_rows(float s[4], float t[4], float *l, float *c) { *l = 240; *c = 400; }
+void c3d_fx_mirror_stage(C3dFxWrefl *e, const TurokFxWaterOverlay *w) { e->program = C3D_FX_MIRROR; }
+void c3d_fx_mirror_parallax(C3dFxWrefl *e, const C3D_Mtx *tf) {}
+int c3d_fx_cube_stage(C3dFxWrefl *e, const TurokFxWaterOverlay *w, const float org[3]) { return 0; }
+/* the phases of the ripple's two waves and of the wobble's */
+void c3d_waves(const TurokFxWaterOverlay *w, float phase[4]) {
+  TGfxMaterial m; memset(&m, 0, sizeof m); g_turok_fx_water_over = w; c3d_fx_water_reset();
+  c3d_fx_wrefl_stage(&m); m.key.flags = TGFX_MF_WR_WARP; c3d_fx_wrefl_stage(&m);
+  memcpy(phase, &s_water.over[0].fx[5][0], 8); memcpy(phase + 2, &s_water.over[1].fx[5][2], 8); }
+'''
+
 prog = r'''
 #define PLATFORM_3DS 1
 #include <stdint.h>
@@ -104,8 +144,9 @@ void turok_fx_round_end_frame(void) {}   /* shadow_round.c */
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float s_eye[3] = { 100, 60, 100 };
+static uint32_t s_fields = 75; static float s_sub = 0.25f; void c3d_waves(const TurokFxWaterOverlay *w, float phase[4]);
 void turok_fx_game_view(TurokFxFrame *f) { f->eye[0] = s_eye[0]; f->eye[1] = s_eye[1]; f->eye[2] = s_eye[2]; f->fwd[2] = 1;
-  f->right[0] = 1; f->up[1] = 1; f->heat_fields = 75; f->heat_sub = 0.25f; f->sun_dir[1] = 1; }
+  f->right[0] = 1; f->up[1] = 1; f->heat_fields = s_fields; f->heat_sub = s_sub; f->sun_dir[1] = 1; }
 
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; return 7; }
 
@@ -296,6 +337,15 @@ int main(void) {
       for (up = 0.5f; up < 100.0f; up += 0.5f) { const float a = FXW_WARP_AMP * (up < FXW_WARP_LOW ? up / FXW_WARP_LOW : 1.0f) * 400.0f / (up * 0.665f); if (a > worst) worst = a; }
       printf("   the largest shift: %.1f pixels\n", worst); ok(worst <= %EDGE%.0f, "the shift never passes COPY_EDGE pixels"); }
   ok(TURFX_WARP_MAX == 1, "the 3DS has no glints: the config and the menu stop at 1");
+  /* ---- the waves' clocks, as the PICA's rows carry them ---- */
+  {   static const float hz[4] = { 1.2f, -1.2f * 1.37f, 1.2f, -1.2f * 1.7f }; float ph[4], last[4]; double t, t0 = 0, worst = 0; int i, k;
+      for (i = 0; i < 2000; i++) {
+        s_fields += 1 + i % 3; s_sub = 0.25f * (i % 4); t = (s_fields + (double) s_sub) / 60;
+        frame(1, x1, z1, NULL); turok_fx_stage_overlays(); c3d_waves(&s_water.over[0], ph); turok_fx_end_frame();
+        for (k = 0; k < 4; k++) { double d = ph[k] - last[k] - hz[k] * (t - t0); d = fabs(d - floor(d + 0.5)); if (i && d > worst) worst = d; last[k] = ph[k]; }
+        t0 = t; }
+      printf("   the waves against their speeds: worst step off by %.5f periods\n", worst);
+      ok(worst < 0.001, "PICA: no wave of the ripple or the wobble jumps"); reset(); }
   /* ---- a walk past the water of one group: what was in view before costs nothing ---- */
   {   const float hs[2] = { 0, 0 }; float xs[24], zs[2] = { 0, 0 }, two[2]; double box[4], area; int k, lap, n = 0, first = 0, bad = 0, cut, at;
       const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, last = 0;
@@ -368,7 +418,9 @@ src = os.path.join(d, "t.c")
 edge = re.search(r"#define COPY_EDGE (\d+)", c3d).group(1)
 open(src, "w").write(prog.replace("%EDGE%", edge).replace("%E%", str(fxdir)))
 open(os.path.join(d, "3ds.h"), "w").close()   # its types are the fixture's
-r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), "-I", d, src, "-o", os.path.join(d, "t"), "-lm"],
+for h, text in C3D_STUBS.items(): Path(d, h).write_text(text)
+Path(d, "c.c").write_text(C3D_PROG.replace("%E%", str(fxdir)))
+r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", d, "-I", str(repo / "port/include"), src, d + "/c.c", "-o", os.path.join(d, "t"), "-lm"],
                    capture_output=True, text=True)
 if r.returncode != 0:
     print(r.stderr[-3000:]); print("test_fx_wrefl: FAIL (build)"); sys.exit(1)

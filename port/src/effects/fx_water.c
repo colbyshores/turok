@@ -483,6 +483,7 @@ static int fxw_runs(const FxwGroup *G, int fine, TurokFxTriRun run[TURFX_WRUN_MA
                                    * holds past the picture's edge (gfx_citro3d.cpp COPY_EDGE) */
 #define FXW_WARP_FADE    0.4f     /* the amplitude fades to zero over the last 40 % of the radius */
 #define FXW_GLINT_GAIN   3.0f
+#define FXW_WAVE_HZ      1.2f     /* the first wave's speed, periods a second */
 
 /* The warp's radius: where its shift A * W / w falls under half a pixel (W the render width: the 3DS panel's 400),
  * w >= 2 * A * W; |eye - W| >= w, so the fade on the eye distance is conservative. */
@@ -531,7 +532,7 @@ static int fxw_near_groups(float R, int warp, uint32_t *pools)
 }
 
 /* One group's draw over the water record `water`: its reflection (`method`, TURFX_OVER_*), its wobble, or on the PC both. */
-static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, int wobble, const TGfxNativeDraw *water, float R, float phase)
+static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, int wobble, const TGfxNativeDraw *water, float R, const float phase[3])
 {
     const TurokFxFrame *f = &g_turok_fx;
     const float h = G->org[1], c[3] = { G->org[0], h, G->org[2] };
@@ -553,7 +554,7 @@ static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, in
     memcpy(mp, w->proj, sizeof mp);
     for (k = 0; k < 4; k++) mp[12 + k] += G->org[0] * w->proj[k] + (G->org[1] + FXW_LIFT) * w->proj[4 + k] + G->org[2] * w->proj[8 + k];
     e->w = w;
-    e->phase = phase;
+    memcpy(e->phase, phase, sizeof e->phase);
     /* what it reflects */
     e->method = (uint8_t) method;
     e->ripple = method == TURFX_OVER_CUBE ? FXW_RIPPLE_TILT : FXW_RIPPLE_AMP;
@@ -577,6 +578,7 @@ static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, in
     e->reach[0] = R * e->reach[1];
 #if !defined(PLATFORM_3DS)
     e->glint = (g_cfg_fx_water_warp >= 2 && fine) ? FXW_GLINT_GAIN : 0.0f;
+    e->scroll[0] = -fx_phase(FX_Q16(0.42f), 0.42f); e->scroll[1] = -fx_phase(FX_Q16(0.1302f), 0.1302f); e->scroll[2] = -fx_phase(FX_Q16(0.1974f), 0.1974f);
 #endif
     e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
     e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
@@ -597,17 +599,17 @@ static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, in
 
 __attribute__((noinline)) void turok_fx_water_overlays(void)
 {
-    const TurokFxFrame *f = &g_turok_fx;
     const int warp = g_cfg_fx_water_warp != 0, mirror = g_cfg_fx_water == TURFX_WATER_MIRROR;
     const float R = fxw_warp_radius();   /* the near radius: the wobble's and the fine grid's reach */
-    float phase;
+    float phase[3];
     uint32_t pools;
     int o, pass, built = 0, made;
     water_cube_frame();
     if (!s_water.n) return;
     turok_fx_view_now();
-    {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
-        phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
+    phase[0] = -fx_phase(FX_Q16(FXW_WAVE_HZ), FXW_WAVE_HZ);
+    phase[1] = fx_phase(FX_Q16(1.37f * FXW_WAVE_HZ), 1.37f * FXW_WAVE_HZ);      /* against the first */
+    phase[2] = fx_phase(FX_Q16(1.7f * FXW_WAVE_HZ), 1.7f * FXW_WAVE_HZ);
     if (fxw_near_groups(R, warp, &pools)) tgfx_native_stage_scene_copy(-1.0f, 1.0f);   /* the wobble samples it, over the whole width */
     /* pass 0: the near groups' wobble (TURFX_WARP_PASS); pass 1: the reflections, over all of it */
     for (pass = TURFX_WARP_PASS ? 0 : 1; pass < 2; pass++) for (o = 0; o < s_water.ngroup && s_water.nover < TURFX_WREFL_MAX; o++) {
