@@ -94,7 +94,7 @@ static void wobble_rows(C3dFxWrefl *e, const TurokFxWaterOverlay *w, const float
     float vw, vh;
     c3d_fx_screen_rows(e->fx[3], e->fx[4], &vw, &vh);
     e->fx[5][0] = w->wobble * vh * (1.0f / 256.0f);
-    e->fx[5][1] = w->wobble * vh * (1.0f / 512.0f);
+    e->fx[5][1] = -w->wobble * vh * (1.0f / 512.0f);
     /* the waves run in world space: the program's fxq * the group's origin, so they pass from cell to cell */
     e->fx[5][2] = w->phase + org[0] * 0.0071f + org[2] * 0.0043f;
     e->fx[5][3] = -1.7f * w->phase - org[0] * 0.0049f + org[2] * 0.0062f;
@@ -129,7 +129,9 @@ __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     e->fx[0][3] = f->sky_h - org[1];
     turok_fx_sky_affine(us, vs, 1, aff);           /* uv = world.xz * a + b = obj.xz * a + (b + org.xz * a) */
     e->fx[1][0] = aff[0]; e->fx[1][1] = aff[1]; e->fx[1][2] = aff[2] + org[0] * aff[0]; e->fx[1][3] = aff[3] + org[2] * aff[1];
-    e->fx[2][3] = w->phase;
+    /* the ripple's waves, in world space like the wobble's: the program's fxk */
+    e->fx[5][0] = w->phase + org[0] * 0.00137f + org[2] * 0.00083f;
+    e->fx[5][1] = -1.37f * w->phase - org[0] * 0.00071f + org[2] * 0.00149f;
     if (w->method != TURFX_OVER_CUBE) c3d_fx_mirror_stage(e, w);
     else if (!c3d_fx_cube_stage(e, w, org)) return -1;
     if (f->sky_valid) c3d_tex_hold(f->sky_tex);

@@ -85,7 +85,7 @@ _h = src("port/src/c3d/10_lights_hud.inc")
 _a = _h.index("static float s_ar_ofs, s_ar_scale = 1.0f, s_ar_ratio = 1.0f;")
 hud = _h[_a:_h.index("\n}\n", _h.index("void tgfx_hud_ndc(float px", _a)) + 3]
 cpp = src("port/fast3d/gfx_citro3d.cpp")
-applyvp = block("port/fast3d/gfx_citro3d.cpp", "static void applyViewport(const DrawCmd *cmd, int half) {", "\n}\n")
+applyvp = block("port/fast3d/gfx_citro3d.cpp", "static void applyViewport(const DrawCmd *cmd) {", "\n}\n")
 
 prog = r'''
 #include <stdio.h>
@@ -126,7 +126,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, con
     cmd.vpX = (int16_t) vp[0]; cmd.vpY = (int16_t) vp[1]; cmd.vpW = (int16_t) vp[2]; cmd.vpH = (int16_t) vp[3];
     cmd.scissorOn = (sc != NULL);   /* native_queue_impl: a NULL sc is "no scissor" */
     if (sc) { cmd.scX = (int16_t) sc[0]; cmd.scY = (int16_t) sc[1]; cmd.scW = (int16_t) sc[2]; cmd.scH = (int16_t) sc[3]; }
-    applyViewport(&cmd, 0);
+    applyViewport(&cmd);
     qx0[nq] = qx1[nq] = v[0].x; qy0[nq] = qy1[nq] = v[0].y;
     for (k = 1; k < 4; k++) {
         if (v[k].x < qx0[nq]) qx0[nq] = v[k].x; if (v[k].x > qx1[nq]) qx1[nq] = v[k].x;

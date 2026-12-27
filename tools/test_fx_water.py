@@ -92,6 +92,7 @@ static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
 int tgfx_mirror_available(void) { return 1; }
+static float s_wide[2] = { 400.0f / 512, 240.0f / 256 }; void tgfx_mirror_scale(float k[2]) { k[0] = s_wide[0]; k[1] = s_wide[1]; }
 static int s_nat_mp_valid;
 uint32_t turok_native_stage_op(uint8_t kind) { (void) kind; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws;
@@ -287,7 +288,7 @@ def rows(g, eye):
     fxr = np.zeros((57, 4))
     fxr[0, :3] = eye; fxr[0, 3] = 900
     fxr[1] = 1e-3, 1e-3, .1, .2
-    fxr[2] = 2 * g["tilt"], 0, g["k"], g["ph"]
+    fxr[2] = 2 * g["tilt"], 0, g["k"], 0; fxr[5, :2] = g["ph"], -1.37 * g["ph"]
     fxr[5, 3], fxr[8, 3] = g["clear"]
     fxr[6, 2:] = g["top"] / (.3 * g["top"]), 1 / (.3 * g["top"])
     fxr[7] = g["box"]; fxr[8, :3] = g["cap"]
@@ -328,17 +329,33 @@ for i in range(2000):
     attrs = np.zeros((16, 4), F); attrs[:, 3] = 1; attrs[0, :3] = W; attrs[2] = round(255 * w), round(255 * L), 255, 255
     mvp = np.zeros((4, 4)); mvp[:, 3] = clip
     fxr = np.zeros((57, 4)); fxr[0, :3] = eye; fxr[3] = .46875, 0, 0, .46875; fxr[4] = 0, .390625, 0, .609375
-    amp = np.array([240 / 256, 240 / 512]) * (i & 1); R = 480; k = 1 / (.4 * R); fxr[5] = *amp, ph, -1.7 * ph; fxr[6, :2] = R * k, k
+    amp = np.array([240 / 256, -240 / 512]) * (i & 1); R = 480; k = 1 / (.4 * R); fxr[5] = *amp, ph, -1.7 * ph; fxr[6, :2] = R * k, k
     fv = dict(mvp=mvp.astype(F), uvx=np.zeros((3, 4), F), tgv=np.zeros((2, 4), F), lights=np.zeros((9, 4), F), fogv=[np.zeros(4, F)], eye=[np.zeros(4, F)], fx=fxr.astype(F))
     o = sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True, wcopy_en=True))
     near = np.clip((R - np.linalg.norm(W - eye)) * k, 0, 1)
-    wave = np.array([tri(W[0] * .0071 + W[2] * .0043 + ph), tri(-W[0] * .0049 + W[2] * .0062 - 1.7 * ph)])
+    wave = np.array([tri(-W[0] * .0049 + W[2] * .0062 - 1.7 * ph), tri(W[0] * .0071 + W[2] * .0043 + ph)])     # up (s), right (-t)
     tc = np.array([.46875 * (clip[0] + clip[3]), .390625 * clip[1] + .609375 * clip[3]]) + amp * near * wave
     share = min(round(255 * w) / 255 / max(1 - round(255 * L) / 255, 1e-4), 1)
     worst = np.maximum(worst, [np.abs(o[reg[3], :2] - tc).max(), abs(min(o[reg[2], 0], 1) - share)])
     if abs(o[reg[3], 2] - clip[3]) > 1e-3: worst[0] = 9
 print("   the wobble against the formulas, worst: texcoord %.1e, share %.1e" % tuple(worst))
 ok(worst.max() < 5e-3, "PICA: the wobble's texcoord is the pixel's own point plus the shift, over the clip w")
+# the mirror's lookup: the pixel's own screen point, moved to the right by wave 0 and up by wave 1, as gl/02_program.inc has it
+worst = 0
+for i in range(1000):
+    W = np.array([rng.uniform(-900, 900), 0, rng.uniform(-900, 900)]).round(); eye = np.array([rng.uniform(-900, 900), rng.uniform(5, 400), rng.uniform(-900, 900)])
+    clip = np.array([rng.uniform(-600, 600), rng.uniform(-600, 600), 1, rng.uniform(-300, 900)]); ph = rng.uniform(0, 1)     # clip x = the panel's y (up), y = -x (left)
+    attrs = np.zeros((16, 4), F); attrs[:, 3] = 1; attrs[0, :3] = W; attrs[2] = 255, 0, 255, 255
+    mvp = np.zeros((4, 4)); mvp[:, 3] = clip
+    fxr = np.zeros((57, 4)); fxr[0] = *eye, 900; fxr[3] = .46875, 0, 0, .5; fxr[4] = 0, .390625, 0, .5
+    A = 600; fxr[2, :2] = A / 256, -A / 512; fxr[5, :2] = ph, -1.37 * ph
+    fv = dict(mvp=mvp.astype(F), uvx=np.zeros((3, 4), F), tgv=np.zeros((2, 4), F), lights=np.zeros((9, 4), F), fogv=[np.zeros(4, F)], eye=[np.zeros(4, F)], fx=fxr.astype(F))
+    o = sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True))
+    r0, r1 = tri(W[0] * .00137 + W[2] * .00083 + ph), tri(-W[0] * .00071 + W[2] * .00149 - 1.37 * ph)
+    right, up = -clip[1] * 200 + A * r0, clip[0] * 120 + A * r1        # screen pixels x w, from the middle
+    worst = max(worst, abs(o[reg[3], 0] - (up / 256 + .5 * clip[3])), abs(o[reg[3], 1] - (-right / 512 + .5 * clip[3])), abs(o[reg[3], 2] - clip[3]))
+print("   the mirror against the formulas, worst: texcoord %.1e" % worst)
+ok(worst < 5e-3, "PICA: the mirror's two waves move the picture along the axes the GL program moves it")
 bad = jump = 0
 g = dict(tilt=0., ph=0., k=.85, top=400., w=300., box=np.array([-600., -500., 700., 600.]), cap=np.array([40., 40., -30.]), clear=(1., 0.))
 for z in range(-480, 580, 60):

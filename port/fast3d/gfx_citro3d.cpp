@@ -372,8 +372,8 @@ static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -
 // comes from landscape-Y (no flip), and portrait-Y comes from landscape-X and is
 // FLIPPED (framebuffer Y runs opposite the GL bottom-left Y). The flip is a
 // no-op for the full-screen rect, so only a sub-rect shows a mistake here.
-static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into the half-size mirror image, 0 = an eye's target
-    const int aa = half ? 1 : sAa;
+static void applyViewport(const DrawCmd *cmd) {
+    const int aa = sAa;
     int vpX = cmd->vpX, vpY = cmd->vpY, vpW = cmd->vpW, vpH = cmd->vpH;
     if (vpW <= 0) vpW = TOP_H; // landscape width default = 400
     if (vpH <= 0) vpH = TOP_W; // landscape height default = 240
@@ -385,7 +385,7 @@ static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into th
     int w = vpH;                      // portrait-W  ← landscape-H
     int h = vpW;                      // portrait-H  ← landscape-W
     if (y < 0) y = 0;
-    C3D_SetViewport((u32)(x * aa) >> half, (u32)y >> half, (u32)(w * aa) >> half, (u32)h >> half);
+    C3D_SetViewport((u32)(x * aa), (u32)y, (u32)(w * aa), (u32)h);
 
     if (cmd->scissorOn) {
         int rscX = cmd->scX, rscW = cmd->scW;
@@ -539,7 +539,7 @@ static void bindCompatProgram(void)
 // picture at its own parallax. The GX queue is serial, so the right copy cannot overwrite the texture before
 // the left eye's part two has run.
 // GX QUEUE BUDGET: citro3d's queue holds 32 entries and a full one is svcBreak. The copy adds a split and
-// three transfers per eye, and the right eye one more list submission. It is taken only with that room left for
+// up to four transfers per eye, and the right eye one more list submission. It is taken only with that room left for
 // both eyes; otherwise it is skipped and counted, and the heat draws, which find no copy, are not drawn.
 static u32 *sEyeList;       // first word of the open left-eye list (part two's, once a copy split it)
 static C3D_Tex sCopyTex;
@@ -550,6 +550,7 @@ static u32 *sEyeSegA;       // the list's first part (before the copy) and its l
 static u32  sEyeSegAWords;
 static bool sCopyInList;    // the recorded list holds a copy: the right eye repeats it between the parts
 static int  sCopyRows[2];
+static int  sCopyCols[2] = { 0, 240 };   // the picture's columns, whole tiles: fewer than the target's under letterbox bars
 static bool sCopyFrameOk;   // this eye took its copy: the heat draws may sample it
 static unsigned sCopyTaken, sCopySkipped;
 
@@ -575,10 +576,14 @@ static __attribute__((noinline)) void copyRows(C3D_RenderTarget *t, int r0, int 
     GX_TextureCopy((u32 *)src, GX_BUFFER_DIM(rowB >> 4, 0), (u32 *)dst, GX_BUFFER_DIM(rowB >> 4, (texRowB - rowB) >> 4),
                    (u32)(r1 - r0) * rowB, GX_TRANSFER_RAW_COPY(1));
     // The texture is larger than the picture at the panel's top and right edge, where a shifted sample reads past it:
-    // the picture's last COPY_EDGE pixels stand there again. At the other two edges the sampler clamps.
-    const u32 edgeB = COPY_EDGE * 8u * 4u * (u32)sAa;
-    GX_TextureCopy((u32 *)(dst + rowB - edgeB), GX_BUFFER_DIM(edgeB >> 4, (texRowB - edgeB) >> 4), (u32 *)(dst + rowB),
-                   GX_BUFFER_DIM(edgeB >> 4, (texRowB - edgeB) >> 4), (u32)(r1 - r0) * edgeB, GX_TRANSFER_RAW_COPY(1));
+    // the picture's last COPY_EDGE pixels stand there again. At the other two edges the sampler clamps. Letterbox
+    // bars are kept out of the shifted samples the same way, at the picture's top and bottom.
+    const u32 edgeB = COPY_EDGE * 8u * 4u * (u32)sAa, colB = 8u * 4u * (u32)sAa;
+    const u32 dim = GX_BUFFER_DIM(edgeB >> 4, (texRowB - edgeB) >> 4), size = (u32)(r1 - r0) * edgeB;
+    u8 *top = dst + (u32)sCopyCols[1] * colB, *bottom = dst + (u32)sCopyCols[0] * colB;
+    GX_TextureCopy((u32 *)(top - edgeB), dim, (u32 *)top, dim, size, GX_TRANSFER_RAW_COPY(1));
+    if (sCopyCols[0] >= COPY_EDGE)
+        GX_TextureCopy((u32 *)bottom, dim, (u32 *)(bottom - edgeB), dim, size, GX_TRANSFER_RAW_COPY(1));
     if (r1 == TOP_H / 8) {
         u8 *end = (u8 *)sCopyTex.data + (u32)r1 * texRowB;
         const u32 n = COPY_EDGE / 8 * texRowB;
@@ -591,8 +596,8 @@ static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
     const int r0 = (int)cmd->vboOffset, r1 = (int)cmd->vertCount;
     sCopyFrameOk = false;
     if (!sReplayTarget || r1 <= r0 || !copyTexReady()) { sCopySkipped++; return; }
-    // a split + a copy (three transfers) here; in a recorded list also the right eye's part-one submission, split and copy
-    if (c3d_ctx_gx_room() < (sReplayListRec ? 12 : 5)) { sCopySkipped++; return; }
+    // a split + a copy (up to four transfers) here; in a recorded list also the right eye's part-one submission, split and copy
+    if (c3d_ctx_gx_room() < (sReplayListRec ? 14 : 6)) { sCopySkipped++; return; }
     C3Di_UpdateContext();
     if (sReplayListRec) {
         u32 *start, *end, size, off;
@@ -611,13 +616,14 @@ static __attribute__((noinline)) void sceneCopyExec(const DrawCmd *cmd) {
     sCopyTaken++;
 }
 
-extern "C" void gfx_citro3d_native_scene_copy(int row0, int row1) {
+extern "C" void gfx_citro3d_native_scene_copy(int row0, int row1, int col0, int col1) {
     if (sCmdCount >= MAX_DRAW_CMDS) return;
     DrawCmd *c = &sCmds[sCmdCount++];
     memset(c, 0, sizeof(*c));
     c->fxOp = FXOP_COPY;
     c->vboOffset = (uint32_t)row0;
     c->vertCount = (uint32_t)row1;
+    sCopyCols[0] = col0; sCopyCols[1] = col1;   // one copy a frame, so the eyes read what the stream said
 }
 
 extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? (const void *)&sCopyTex : NULL; }
@@ -688,15 +694,11 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
     u32 words[5] = { 1 };
     for (int i = 0; i < 4; i++) words[1 + i] = f32tof24(plane[i]);
     GPUCMD_AddIncrementalWrites(GPUREG_FRAGOP_CLIP, words, 5);
-    const DrawCmd *vp = NULL;
+    C3D_SetViewport(0, 0, sMirTex.width, sMirTex.height);     // the view and its margin (tgfx_mirror_scale)
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     for (int i = sMirFrom; i < sMirTo; i++) {
         const DrawCmd *cmd = &sCmds[i];
         if (!cmd->natIdx || cmd->bottom) continue;
-        if (!vp || !viewportSame(vp, cmd)) {
-            applyViewport(cmd, 1);
-            C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
-            vp = cmd;
-        }
         replayNative(cmd, tf);
     }
     GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);
@@ -1087,7 +1089,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             /* Same words as C3D_SetViewport + C3D_SetScissor would queue: both blocks, from the record. */
             *g_c3d_ctx.flags |= C3DCTX_F_VIEWPORT | C3DCTX_F_SCISSOR;
         } else {
-            applyViewport(cmd, 0);
+            applyViewport(cmd);
             vpCmd = cmd;
         }
         /* ★ 3DS-3c: a WORLD cmd carries its material (TEV stages, blend/depth/cull/alpha-test and
