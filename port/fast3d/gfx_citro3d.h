@@ -24,7 +24,7 @@ const void *gfx_citro3d_lin_ptr(uint32_t first);         /* ... and back */
 /* the frame's own steps, recorded in the order they are called */
 void gfx_citro3d_native_frame_clear_color(uint32_t rgba8);
 void gfx_citro3d_native_depth_clear(void);
-void gfx_citro3d_native_scene_copy(int row0, int row1);
+void gfx_citro3d_native_scene_copy(int row0, int row1, int col0, int col1);
 void gfx_citro3d_native_sun_probe(const float (*ndc)[2], int n);
 int  gfx_citro3d_sun_probe_take(uint32_t *mask);
 
