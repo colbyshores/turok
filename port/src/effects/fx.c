@@ -12,7 +12,7 @@
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
     { 0, 0, 0, 0, 0, 0, 0, 0, 0 },                 /* off */
     { 0, 0, 1, 1, 0, 0, 0, 0, 0 },                 /* low: sun shadows + heat patches */
-    { TURFX_WATER_BAKED, 0, 1, 2, 1, 0, 0, 0, 0 },              /* medium: low + water + heat curtains + sunlight low */
+    { TURFX_WATER_BAKED, 0, 1, 2, 1, 0, 0, 0, 0 },              /* medium: low + baked water + heat curtains + sunlight low */
     { TURFX_WATER_MIRROR, 2, 2, 3, TURFX_SUNLIGHT_MAX, 1, 1, 1, 1 }, /* high: every effect at its top level (water: the scene + the warp) */
 };
 int turok_fx_preset_get(void)

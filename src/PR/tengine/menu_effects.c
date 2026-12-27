@@ -8,9 +8,9 @@
 
 static const char *const	text_fx_preset[] =
 	{"preset off", "preset low", "preset medium", "preset high", "preset custom"} ;
-/* by TURFX_WATER_*: the row steps through them by cost (turok_fx_water_next) */
+/* by TURFX_WATER_*: off, the sky, the live mirror, the baked surroundings; the row steps from low to high (turok_fx_water_next) */
 static const char *const	text_fx_water[] =
-	{"water reflection off", "water reflects sky", "water live mirror", "water baked mirror"} ;
+	{"water mirror off", "water mirror low", "water mirror high", "water mirror medium"} ;
 static const char *const	text_fx_ripple[] = {"water ripple off", "water ripple on", "water ripple glints"} ;
 static const char *const	text_fx_glow[] = {"glow off", "glow halos", "glow halos wide"} ;
 static const char *const	text_fx_light[] = {"flame light off", "flame light on"} ;
