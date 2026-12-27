@@ -195,32 +195,32 @@ int main(void) {
      "the lava-lick effect pair (flags 0x4000 / 0x1004000 on set 946) answers GLOWFORCE, tagged lava (it lights nothing)");
   /* a forced emitter gathers even with a dark pair (a charred flame frame), but not faded out */
   g_cfg_fx_glow = 1; g_cfg_fx_heat = 0;
-  s_fx_src_n = 0; s_fx_src_final = 0;
+  s_src.n = 0; s_src.finished = 0;
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
   { TGfxMaterial f = s_flame; f.key.flags = TGFX_MF_GLOWFORCE; f.env[0] = 30; f.env[1] = 25; f.env[2] = 20;
     f.prim[0] = 40; f.prim[1] = 35; f.prim[2] = 30;
     ok(!turok_fx_emissive(&f, (uint8_t[3]){0,0,0}), "a dark pair fails the colour test on its own (why force exists)");
     turok_fx_gather(q, 6, &f, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 1 && (s_fx_src[0].kinds & TURFX_SRC_GLOW), "a GLOWFORCE particle is a source whatever its colour pair"); }
+    ok(s_src.n == 1 && (s_src.list[0].kinds & TURFX_SRC_GLOW), "a GLOWFORCE particle is a source whatever its colour pair"); }
   turok_fx_end_frame();
-  s_fx_src_n = 0; s_fx_src_final = 0;
+  s_src.n = 0; s_src.finished = 0;
   { TGfxMaterial f = s_flame; f.key.flags = TGFX_MF_GLOWFORCE; f.prim[3] = 10;   /* faded out */
     turok_fx_gather(q, 6, &f, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 0, "a GLOWFORCE particle that has faded out (PRIM a 10) still makes no source"); }
+    ok(s_src.n == 0, "a GLOWFORCE particle that has faded out (PRIM a 10) still makes no source"); }
   turok_fx_end_frame();
 
   /* ---- a tagged particle is not gathered, even when its colour passes the emissive test ---- */
   g_cfg_fx_glow = 1; g_cfg_fx_heat = 0;
-  s_fx_src_n = 0; s_fx_src_final = 0;
+  s_src.n = 0; s_src.finished = 0;
   { TGfxMaterial g = s_green; uint8_t c[3];
     ok(turok_fx_emissive(&g, c) && c[1] > 150, "bright green (ENV 0,200,0) passes the emissive colour test (why blood needs a tag)"); }
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
   { TGfxMaterial g = s_green; g.key.flags = TGFX_MF_NOGLOW;
     turok_fx_gather(q, 6, &g, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 0, "a NOGLOW-tagged bright particle makes no source (no halo at all)"); }
+    ok(s_src.n == 0, "a NOGLOW-tagged bright particle makes no source (no halo at all)"); }
   { TGfxMaterial g = s_green;
     turok_fx_gather(q, 6, &g, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 1, "the same bright particle without the tag is a source"); }
+    ok(s_src.n == 1, "the same bright particle without the tag is a source"); }
   turok_fx_end_frame();
 
   /* ---- classification: the render modes a particle billboard can reach ---- */
@@ -268,47 +268,47 @@ int main(void) {
     ok(!turok_fx_emissive(&m, c), "a DECALRGBA sprite with no census entry is not guessed bright"); }
 
   /* ---- per-emitter halos: one representative per merged source, fairness across emitters ---- */
-  s_fx_src_n = 0; s_fx_src_final = 0;
+  s_src.n = 0; s_src.finished = 0;
   for (k = 0; k < 5; k++) { quad(q, 2000.0f + 3.0f * k, 300.0f, -500.0f, 20.0f); turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS); }
-  ok(s_fx_src_n == 1 && s_fx_halo[0].valid, "five flames of one torch merge into ONE source with ONE representative halo (per emitter, not per sprite)");
-  ok(s_fx_halo[0].tex == s_flame.tex && s_fx_halo[0].ts == s_flame.tex_scale_s && s_fx_halo[0].tq == s_flame.tex_q_s,
+  ok(s_src.n == 1 && s_src.sprite[0].valid, "five flames of one torch merge into ONE source with ONE representative halo (per emitter, not per sprite)");
+  ok(s_src.sprite[0].tex == s_flame.tex && s_src.sprite[0].ts == s_flame.tex_scale_s && s_src.sprite[0].tq == s_flame.tex_q_s,
      "the halo carries the sprite's own texture and texcoord mapping (the animated frame it drew)");
-  ok(fabsf(s_fx_halo[0].c[0] - 2000.0f) < 4.0f && fabsf(s_fx_halo[0].c[1] - 300.0f) < 4.0f,
+  ok(fabsf(s_src.sprite[0].c[0] - 2000.0f) < 4.0f && fabsf(s_src.sprite[0].c[1] - 300.0f) < 4.0f,
      "the halo quad was transformed to world space (identity modelview here)");
-  ok(fabsf(s_fx_halo[0].v[0].u - q[0].u) < 1e-5f && fabsf(s_fx_halo[0].v[0].v - q[0].v) < 1e-5f,
+  ok(fabsf(s_src.sprite[0].v[0].u - q[0].u) < 1e-5f && fabsf(s_src.sprite[0].v[0].v - q[0].v) < 1e-5f,
      "the raw UVs are kept (the same sprite frame is sampled)");
   { float fade = 200.0f / 255.0f;
-    ok(fabsf(s_fx_halo[0].fade - fade) < 1e-4f, "the sprite's own alpha (PRIM a 200/255) is carried as the halo fade"); }
+    ok(fabsf(s_src.sprite[0].fade - fade) < 1e-4f, "the sprite's own alpha (PRIM a 200/255) is carried as the halo fade"); }
   /* the representative is the largest alpha-weighted particle and follows the animation frame */
   { TGfxMaterial big = s_flame; big.tex = 42;                       /* a later frame, drawn bigger */
     quad(q, 2000.0f + 12.0f, 300.0f, -500.0f, 40.0f);
     turok_fx_gather(q, 6, &big, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 1 && s_fx_halo[0].tex == 42, "a bigger later particle becomes the emitter's representative (the halo follows the animation)");
+    ok(s_src.n == 1 && s_src.sprite[0].tex == 42, "a bigger later particle becomes the emitter's representative (the halo follows the animation)");
     { TGfxMaterial dim = s_flame; dim.prim[3] = 30;                 /* same size, faded: lower score */
       quad(q, 2000.0f + 12.0f, 300.0f, -500.0f, 40.0f);
       turok_fx_gather(q, 6, &dim, TGFX_PRIM_TRIS);
-      ok(s_fx_halo[0].tex == 42, "a faded same-size particle does not steal the representative (alpha-weighted score)"); } }
+      ok(s_src.sprite[0].tex == 42, "a faded same-size particle does not steal the representative (alpha-weighted score)"); } }
   turok_fx_end_frame();
-  ok(!s_fx_halo[0].valid, "the frame boundary retires the representatives with their sources");
+  ok(!s_src.sprite[0].valid, "the frame boundary retires the representatives with their sources");
 
   /* fairness: one close torch (many particles) must not starve a far emitter */
-  s_fx_src_n = 0; s_fx_src_final = 0;
+  s_src.n = 0; s_src.finished = 0;
   for (k = 0; k < 30; k++) { quad(q, 2000.0f + 3.0f * k, 300.0f, -500.0f, 20.0f); turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS); }
   quad(q, 12000.0f, 300.0f, -500.0f, 20.0f); turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
-  ok(s_fx_src_n == 2 && s_fx_halo[0].valid && s_fx_halo[1].valid,
+  ok(s_src.n == 2 && s_src.sprite[0].valid && s_src.sprite[1].valid,
      "30 flames of one torch + one far emitter: BOTH emitters get a halo (the old per-sprite cap starved the far one)");
   turok_fx_end_frame();
 
   /* the source cap: every kept emitter keeps its halo; the kept ones are the nearest */
-  s_fx_src_n = 0; s_fx_src_final = 0;
+  s_src.n = 0; s_src.finished = 0;
   for (k = 0; k < 40; k++) { quad(q, 1000.0f + 400.0f * (k + 1), 200.0f, -500.0f, 20.0f); turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS); }
   turok_fx_sources_finish();
-  ok(s_fx_src_n == TURFX_SRC_MAX && s_fx_src_dropped > 0, "the emitter cap holds at TURFX_SRC_MAX and counts the overflow");
+  ok(s_src.n == TURFX_SRC_MAX && s_src.dropped > 0, "the emitter cap holds at TURFX_SRC_MAX and counts the overflow");
   { int all_valid = 1, sorted = 1, kept_near = 0;
-    for (i = 0; i < s_fx_src_n; i++) {
-      if (!(s_fx_src[i].kinds & TURFX_SRC_GLOW) || !s_fx_halo[i].valid) all_valid = 0;
-      if (i && s_fx_src[i].dist2 < s_fx_src[i - 1].dist2) sorted = 0;
-      if (s_fx_src[i].pos[0] < 2500.0f) kept_near = 1; }
+    for (i = 0; i < s_src.n; i++) {
+      if (!(s_src.list[i].kinds & TURFX_SRC_GLOW) || !s_src.sprite[i].valid) all_valid = 0;
+      if (i && s_src.list[i].dist2 < s_src.list[i - 1].dist2) sorted = 0;
+      if (s_src.list[i].pos[0] < 2500.0f) kept_near = 1; }
     ok(all_valid, "every capped source keeps a valid halo representative (the halo travels with the source)");
     ok(sorted && kept_near, "the kept emitters are the nearest ones, sorted nearest first"); }
   turok_fx_end_frame();
@@ -316,7 +316,7 @@ int main(void) {
   /* ---- the overlay draws: two feathered layers, the sprite itself, additive ---- */
   g_cfg_fx_glow = 1; g_turok_fx.view_valid = 0;
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-  s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0; s_staged_verts = 0;
+  s_src.n = 0; s_src.finished = 0; s_staged_draws = 0; s_staged_verts = 0;
   turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   turok_fx_stage_overlays();
   ok(s_staged_draws == 1 && s_stage_nv[0] == 12, "one flame: one halo draw of two quads (the two feather layers)");
@@ -364,7 +364,7 @@ int main(void) {
   turok_fx_end_frame();
   g_cfg_fx_glow = 2; g_turok_fx.view_valid = 0;
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-  s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0; s_staged_verts = 0;
+  s_src.n = 0; s_src.finished = 0; s_staged_draws = 0; s_staged_verts = 0;
   turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   turok_fx_stage_overlays();
   ok(s_staged_draws == 1 && s_stage_nv[0] == 18, "fx_glow 2: ONE halo draw of THREE quads (the FAR feather joins) and nothing else (no pool draw)");
@@ -386,19 +386,19 @@ int main(void) {
 
   /* ---- wrap fidelity: the source's mirror bits reach the halo material (raw UVs run 0..2) ---- */
   turok_fx_end_frame();
-  s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0;
+  s_src.n = 0; s_src.finished = 0; s_staged_draws = 0;
   { TGfxMaterial m = s_flame;   /* what particle.c actually builds: MIRROR_S|MIRROR_T, raw UVs 0..2 folded */
     m.key.flags = TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T;
     quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
     turok_fx_gather(q, 6, &m, TGFX_PRIM_TRIS); }
-  ok(s_fx_halo[0].wrap == (uint32_t)(TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T),
+  ok(s_src.sprite[0].wrap == (uint32_t)(TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T),
      "the halo stores the source's wrap/mirror bits (not a hardcoded clamp)");
   turok_fx_stage_overlays();
   ok(s_staged_draws == 1 && (s_stage_m[0].key.flags & (TGFX_MF_MIRROR_S | TGFX_MF_MIRROR_T))
      && !(s_stage_m[0].key.flags & (TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T)),
      "the staged halo samples with the source's MIRROR wrap: a clamped halo on mirror-folded UVs reads edge texels");
   turok_fx_end_frame();
-  s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0;
+  s_src.n = 0; s_src.finished = 0; s_staged_draws = 0;
   { TGfxMaterial m = s_flame;   /* a source with no wrap bits: repeat, not clamp */
     quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
     turok_fx_gather(q, 6, &m, TGFX_PRIM_TRIS); }
@@ -420,7 +420,7 @@ int main(void) {
       s_nmtx_stack[0][8] = -sang[a]; s_nmtx_stack[0][10] = cang[a];
       s_nmtx_stack[0][12] = 2000.0f; s_nmtx_stack[0][13] = 300.0f; s_nmtx_stack[0][14] = -500.0f;
       s_nmtx_stack[0][15] = 1.0f;
-      s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0; s_staged_verts = 0;
+      s_src.n = 0; s_src.finished = 0; s_staged_draws = 0; s_staged_verts = 0;
       quad(q, 0.0f, 0.0f, 0.0f, 20.0f);             /* the sprite at its own origin: the modelview places it */
       turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
       turok_fx_stage_overlays();
@@ -433,19 +433,19 @@ int main(void) {
   set_view();                                       /* restore the identity modelview for the tests below */
 
   /* ---- the area budget trims to a floor: no emitter is starved whole ---- */
-  s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0;
+  s_src.n = 0; s_src.finished = 0; s_staged_draws = 0;
   quad(q, 1100.0f, 300.0f, -500.0f, 800.0f);   /* a huge near flame: its halo alone exceeds the budget */
   turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   quad(q, 6000.0f, 300.0f, -500.0f, 20.0f);    /* a second emitter behind it */
   turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   turok_fx_stage_overlays();
-  ok(s_staged_draws == 2 && s_fx_halo_trimmed > 0, "the budget trims the far emitter to its floor instead of dropping it (no whole-emitter starvation)");
+  ok(s_staged_draws == 2 && s_glow.trimmed > 0, "the budget trims the far emitter to its floor instead of dropping it (no whole-emitter starvation)");
   turok_fx_end_frame();
 
   /* fogged out: no draw */
   s_staged_draws = 0;
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-  s_fx_src_n = 0; s_fx_src_final = 0; turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
+  s_src.n = 0; s_src.finished = 0; turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   s_frame_state.gf = 1; s_frame_state.fmul = 0; s_frame_state.foff = 300;   /* heavy fog: f = 300 -> clamps to 255 */
   turok_fx_stage_overlays();
   ok(s_staged_draws == 0, "a fogged-out flame draws no halo");
@@ -453,16 +453,16 @@ int main(void) {
   /* behind the eye: no draw */
   turok_fx_end_frame(); s_staged_draws = 0;
   quad(q, 500.0f, 300.0f, -500.0f, 20.0f);
-  s_fx_src_n = 0; s_fx_src_final = 0; turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
+  s_src.n = 0; s_src.finished = 0; turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   turok_fx_stage_overlays();
   ok(s_staged_draws == 0, "a flame behind the eye draws no halo");
   turok_fx_end_frame();
   /* glow off: nothing at all */
   g_cfg_fx_glow = 0; s_staged_draws = 0;
   quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-  s_fx_src_n = 0; s_fx_src_final = 0; turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
+  s_src.n = 0; s_src.finished = 0; turok_fx_gather(q, 6, &s_flame, TGFX_PRIM_TRIS);
   turok_fx_stage_overlays();
-  ok(s_staged_draws == 0 && s_fx_src_n == 0, "fx_glow 0: no capture, no halo draw");
+  ok(s_staged_draws == 0 && s_src.n == 0, "fx_glow 0: no capture, no halo draw");
 
   puts(fail ? "test_fx_glow(c): FAIL" : "test_fx_glow(c): PASS");
   return fail; }

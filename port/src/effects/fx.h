@@ -14,10 +14,12 @@ static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const fl
 static void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
 static void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
 static void turok_fx_shadow_stretch(float mp[16]);
-static int  s_fxl_nlight;      /* fx_lights: the flames that light the world this frame ... */
-static int  s_fxl_closed;      /* ... and their pieces are staged: what the world draws now comes too late */
-static int  s_fxs_cur = -1;    /* fx_shadows 2: the enemy being drawn, -1 = none ... */
-static int  s_fxs_nzone;       /* ... and how many shadows the last frame had */
+/* What the stage tests for every world draw; each effect opens and closes its own. */
+static struct {
+    int light;       /* fx_lights: flames light the world, and their pieces are not staged yet */
+    int shadow;      /* fx_shadows 2: an enemy is being drawn, or the last frame had shadows and the world's pieces are wanted */
+    int mirror;      /* fx_water 2: the mirrored walk is staging: no effect takes its draws */
+} s_fx_gate;
 
 /* ---- at replay: a flagged record's parameters go into g_turok_fx_*_cur ---- */
 static void turok_fx_water_replay(uint32_t idx1);
@@ -25,13 +27,12 @@ static void turok_fx_wrefl_replay(uint32_t idx1);
 static void turok_fx_heat_replay(uint32_t idx1);
 static void turok_fx_grass_replay(uint32_t idx1);
 static void turok_fx_light_replay(uint32_t idx1);
+/* ... and the stream ops */
+static void turok_fx_mirror_replay(int on);
+static void turok_fx_rays_replay(int draw);        /* 0 = the mask, 1 = the shafts */
 #if !defined(PLATFORM_3DS)
 static void turok_fx_wbake_apply(void);
 #endif
-static float   s_fxr_sun[2], s_fxr_color[3];   /* fx_rays: this frame's, read by the ops */
-static int     s_fx_mirror_stage;      /* the mirrored walk is staging (water_mirror) */
-static float   s_fx_mirror_clip[4];    /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
-static uint8_t s_fx_mirror_fog[3];     /* what the image starts as: the colour the frame does */
 
 /* ---- what the stage offers the effects ---- */
 static uint32_t turok_native_stage_op(uint8_t kind);

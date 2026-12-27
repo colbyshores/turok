@@ -740,6 +740,9 @@ static int fxw_same_plane(float a, float b) { return !TURFX_LT(FXW_PLANE_TOL, fa
 #define FXW_MIRROR_SINK 8.0f        /* the mirrored scenery is cut this far under the water: a ripple at the shore finds the bank, not a gap */
 static int   s_fxw_mirror_on;       /* this frame has a mirror image (of s_fxw_plane_h) */
 static float s_fxw_mirror_save[16];
+static float s_fxw_mirror_clip[4];  /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
+static uint8_t s_fxw_mirror_fog[3]; /* what the image starts as: the colour the frame does */
+static void turok_fx_mirror_replay(int on) { if (on) tgfx_mirror_on(s_fxw_mirror_clip, s_fxw_mirror_fog); else tgfx_mirror_off(); }
 /* z = A * w + B of every clip position this projection makes: the matrix's columns 2 and 3 are parallel but for the eye. */
 static void fxw_depth_line(const float m[16], const float eye[3], float *A, float *B)
 {
@@ -858,20 +861,20 @@ int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
     *h = s_fxw_plane_h;
     if (!turok_fx_mirror_rect(s_nmtx_proj, ur, rect)) return 0;
     s_fxw_mirror_on = 1;
-    for (i = 0; i < 3; i++) { const uint8_t c = tgfx_drawstate_get_frame()->fog[i]; s_fx_mirror_fog[i] = (uint8_t) ((c & 0xF8) | (c >> 5)); }   /* RGB5551, as the frame's clear */
+    for (i = 0; i < 3; i++) { const uint8_t c = tgfx_drawstate_get_frame()->fog[i]; s_fxw_mirror_fog[i] = (uint8_t) ((c & 0xF8) | (c >> 5)); }   /* RGB5551, as the frame's clear */
     memcpy(s_fxw_mirror_save, s_nmtx_proj, sizeof s_nmtx_proj);
-    turok_fx_mirror_plane(s_nmtx_proj, f->eye, *h, s_fx_mirror_clip);
+    turok_fx_mirror_plane(s_nmtx_proj, f->eye, *h, s_fxw_mirror_clip);
     /* y' = 2h - y before the projection (row vectors): row 1 negated, row 3 + 2h * row 1 */
     for (i = 0; i < 4; i++) { s_nmtx_proj[12 + i] += 2.0f * *h * s_nmtx_proj[4 + i]; s_nmtx_proj[4 + i] = -s_nmtx_proj[4 + i]; }
     s_nat_mp_valid = 0;
-    s_fx_mirror_stage = 1;
+    s_fx_gate.mirror = 1;
     turok_native_stage_op(TGFX_STAGE_MIRROR_ON);
     return 1;
 }
 void turok_fx_mirror_end(void)
 {
     turok_native_stage_op(TGFX_STAGE_MIRROR_OFF);
-    s_fx_mirror_stage = 0;
+    s_fx_gate.mirror = 0;
     memcpy(s_nmtx_proj, s_fxw_mirror_save, sizeof s_nmtx_proj);
     s_nat_mp_valid = 0;
 }

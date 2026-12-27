@@ -14,9 +14,11 @@
 #endif
 
 typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
-static FxlDraw  s_fxl_draw[TURFX_LIGHT_MAX];
-static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_stencil;
-static TGfxTex  s_fxl_tex[2];                    /* the falloff over the ground plan, and over the height */
+static struct {
+    FxlDraw draw[TURFX_LIGHT_MAX];
+    int     n, cursor;
+    int     stencil;                  /* the frame has used the stencil (OpenGL clears it at the first use) */
+} s_piece;
 const TurokFxLightDraw *g_turok_fx_light_cur;
 
 /* Lava, screens, signs: they shine by themselves. */
@@ -53,13 +55,13 @@ static float fxl_pull(int over, float y)
 /* Replay: the entry of light record idx1 (records and entries are both in stream order). */
 static __attribute__((noinline)) void turok_fx_light_replay(uint32_t idx1)
 {
-    while (s_fxl_cursor < s_fxl_ndraw && s_fxl_draw[s_fxl_cursor].idx1 != idx1) s_fxl_cursor++;
+    while (s_piece.cursor < s_piece.n && s_piece.draw[s_piece.cursor].idx1 != idx1) s_piece.cursor++;
     g_turok_fx_light_cur = NULL;
-    if (s_fxl_cursor < s_fxl_ndraw) {
-        g_turok_fx_light_cur = &s_fxl_draw[s_fxl_cursor].d;
+    if (s_piece.cursor < s_piece.n) {
+        g_turok_fx_light_cur = &s_piece.draw[s_piece.cursor].d;
     }
 }
 int turok_fx_grass_marks(void) { return (g_cfg_fx_glow && g_cfg_fx_lights) || g_cfg_fx_shadows >= 2; }
 #if !defined(PLATFORM_3DS)
-int turok_fx_stencil_first(void) { const int first = !s_fxl_stencil; s_fxl_stencil = 1; return first; }
+int turok_fx_stencil_first(void) { const int first = !s_piece.stencil; s_piece.stencil = 1; return first; }
 #endif

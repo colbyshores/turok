@@ -19,10 +19,12 @@ typedef struct {
     uint8_t *bits;                  /* w*h bytes: max(alpha, luminance) */
     uint16_t w, h;
 } FxgMask;
-static FxgMask  s_fxgm[FXGM_MAX];
-static unsigned s_fxgm_dropped;     /* useful textures refused for want of a slot (read by the tests) */
-static unsigned s_fxgm_uploads;     /* mask textures uploaded (read by the tests) */
-static uint8_t  s_fxgm_rgba[FXGM_TEXELS * 4];   /* the upload scratch: cold path, main thread, not re-entered */
+static struct {
+    FxgMask  mask[FXGM_MAX];
+    uint8_t  rgba[FXGM_TEXELS * 4];     /* a mask's texels on their way up: cold, main thread, not re-entered */
+    unsigned dropped, uploads;          /* read by the tests: textures refused for want of a slot; masks uploaded; ... */
+    unsigned trimmed;                   /* ... emitters whose halo hit the area floor */
+} s_glow;
 
 static int fxgm_lum(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
 
@@ -30,7 +32,7 @@ static int fxgm_lum(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 
 static FxgMask *fxgm_find(uint64_t hash)
 {
     int i;
-    for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash == hash) return &s_fxgm[i];
+    for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash == hash) return &s_glow.mask[i];
     return NULL;
 }
 
@@ -59,7 +61,7 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
     int i, n, slot;
     if (!tex || !rgba || content_hash == 0 || w <= 0 || h <= 0) return;
     for (i = 0; i < FXGM_MAX; i++) {          /* sweep: a level reset died its textures */
-        FxgMask *x = &s_fxgm[i];
+        FxgMask *x = &s_glow.mask[i];
         if (x->hash && !(tgfx_tex_alive(x->src) && tgfx_tex_hash(x->src) == x->hash)) fxgm_drop(x);
     }
     fxgb_note(tex, w, h, rgba, content_hash);   /* the sprites whose colour is in the texture (fx_sources) */
@@ -67,9 +69,9 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
     if (n > FXGM_TEXELS) return;              /* particle sprites only */
     if (fxgm_find(content_hash)) return;      /* the same content again: the bits would be identical */
     if (!fxgm_needs_mask(rgba, n)) return;    /* alpha already carries the shape (the flames) */
-    for (slot = 0; slot < FXGM_MAX; slot++) if (!s_fxgm[slot].hash) break;
-    if (slot == FXGM_MAX) { s_fxgm_dropped++; return; }
-    e = &s_fxgm[slot];
+    for (slot = 0; slot < FXGM_MAX; slot++) if (!s_glow.mask[slot].hash) break;
+    if (slot == FXGM_MAX) { s_glow.dropped++; return; }
+    e = &s_glow.mask[slot];
     e->bits = (uint8_t *) malloc((size_t) n);
     if (!e->bits) return;
     for (i = 0; i < n; i++) {
@@ -93,11 +95,11 @@ static __attribute__((noinline)) TGfxTex turok_fx_halo_mask(TGfxTex src)
     if (e->mask == TGFX_NULL || !tgfx_tex_alive(e->mask)) {
         n = (int) e->w * (int) e->h;
         for (i = 0; i < n; i++) {               /* white with the mask in alpha */
-            uint8_t *p = &s_fxgm_rgba[(size_t) i * 4];
+            uint8_t *p = &s_glow.rgba[(size_t) i * 4];
             p[0] = p[1] = p[2] = 255; p[3] = e->bits[i];
         }
-        slot_tex_create(&e->mask, e->w, e->h, s_fxgm_rgba, e->hash ^ FXGM_HASH_SALT);
-        if (e->mask != TGFX_NULL) s_fxgm_uploads++;
+        slot_tex_create(&e->mask, e->w, e->h, s_glow.rgba, e->hash ^ FXGM_HASH_SALT);
+        if (e->mask != TGFX_NULL) s_glow.uploads++;
     }
     return e->mask;
 }
@@ -144,12 +146,12 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
     const float kmax = (g_cfg_fx_glow >= 2) ? TURFX_HALO_K_FAR : TURFX_HALO_K_OUT;
     const int L0 = (g_cfg_fx_glow >= 2) ? 0 : 1;      /* tier 1 skips the FAR feather: layers L0..2 */
     int i, L, k;
-    if (!s_fx_src_n) return;
+    if (!s_src.n) return;
     /* the sources are already nearest-first (turok_fx_sources_finish sorted them and moved the halos with them) */
     turok_fx_overlay_material(&m, &st);
-    for (i = 0; i < s_fx_src_n; i++) {
-        const TurokFxSource *src = &s_fx_src[i];
-        const TurokFxHalo *h = &s_fx_halo[i];
+    for (i = 0; i < s_src.n; i++) {
+        const TurokFxSource *src = &s_src.list[i];
+        const TurokFxHalo *h = &s_src.sprite[i];
         TGfxVtxDyn q[18];
         float w, fog, r, a, trim, gain;
         if (!(src->kinds & TURFX_SRC_GLOW) || !h->valid) continue;
@@ -161,10 +163,10 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
         trim = 1.0f;
         if (TURFX_LT(TURFX_HALO_AREA, area + a)) {                 /* nearest first: the far ones shrink ... */
             const float left = TURFX_HALO_AREA - area;
-            if (TURFX_LE(left, 0.0f)) { trim = TURFX_HALO_TRIM_MIN; s_fx_halo_trimmed++; }
+            if (TURFX_LE(left, 0.0f)) { trim = TURFX_HALO_TRIM_MIN; s_glow.trimmed++; }
             else {
                 trim = left / a;                                   /* trim the enlargement, not the sprite */
-                if (TURFX_LT(trim, TURFX_HALO_TRIM_MIN)) { trim = TURFX_HALO_TRIM_MIN; s_fx_halo_trimmed++; }
+                if (TURFX_LT(trim, TURFX_HALO_TRIM_MIN)) { trim = TURFX_HALO_TRIM_MIN; s_glow.trimmed++; }
                 a = left;
             }
         }

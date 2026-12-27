@@ -160,7 +160,7 @@ int main(void) {
         uint8_t *m = &s_reg_tex[mk - 1][(size_t)i * 4], *s = &star[(size_t)i * 4];
         int L = lum_of(s); if (m[0] != 255 || m[1] != 255 || m[2] != 255 || m[3] != (uint8_t)(L > s[3] ? L : s[3])) good = 0; }
       ok(good, "every mask texel is white with alpha == max(alpha, luminance) exactly (the union formula)"); }
-    ok(turok_fx_halo_mask(st) == mk && s_fxgm_uploads == 1, "the second use is a handle read: one upload, no per-frame work"); }
+    ok(turok_fx_halo_mask(st) == mk && s_glow.uploads == 1, "the second use is a handle read: one upload, no per-frame work"); }
 
   /* ---- the union formula on a mixed texture: both branches, per texel ---- */
   { for (i = 0; i < 16 * 16; i++) { uint8_t *p = mix + (size_t)i * 4;
@@ -180,9 +180,9 @@ int main(void) {
     ok(turok_fx_halo_mask(ot) == TGFX_NULL, "a texture with shape in <5 % of its texels gets no mask (the flame tolerance)"); }
 
   /* ---- dedup: the same content decoded again does not double the cache ---- */
-  { int before = 0; for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash) before++;
+  { int before = 0; for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash) before++;
     turok_fx_tex_created(tgfx_tex_create(64, 64, TGFX_TF_RGBA32, star, 0x5774520000000002ULL), 64, 64, star, 0x5774520000000002ULL);
-    { int after = 0; for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash) after++;
+    { int after = 0; for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash) after++;
       ok(after == before, "re-creating the same content does not add a second entry (content-hash dedup)"); } }
 
   /* ---- the level reset: the source dies, the mask goes with it ---- */
@@ -208,7 +208,7 @@ int main(void) {
     TGfxTex st = tgfx_tex_create(64, 64, TGFX_TF_RGBA32, star, 0xA577450000000006ULL);
     turok_fx_tex_created(st, 64, 64, star, 0xA577450000000006ULL);
     star_mat.tex = st; star_mat.tex_scale_s = 1.0f / 64.0f; star_mat.tex_scale_t = 1.0f / 64.0f;
-    s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0; s_staged_verts = 0;
+    s_src.n = 0; s_src.finished = 0; s_staged_draws = 0; s_staged_verts = 0;
     quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
     turok_fx_gather(q, 6, &star_mat, TGFX_PRIM_TRIS);
     turok_fx_stage_overlays();
@@ -231,7 +231,7 @@ int main(void) {
       TGfxTex ft = tgfx_tex_create(32, 32, TGFX_TF_RGBA32, flame, 0xF1A0E00000000007ULL);
       turok_fx_tex_created(ft, 32, 32, flame, 0xF1A0E00000000007ULL);
       fl.tex = ft;
-      s_fx_src_n = 0; s_fx_src_final = 0; s_staged_draws = 0;
+      s_src.n = 0; s_src.finished = 0; s_staged_draws = 0;
       quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
       turok_fx_gather(q, 6, &fl, TGFX_PRIM_TRIS);
       turok_fx_stage_overlays();
@@ -240,11 +240,11 @@ int main(void) {
 
   /* ---- the cap: a bounded cache with a counted overflow ---- */
   { int made = 0, before = 0; uint64_t hh = 0x9000000000000000ULL;
-    for (i = 0; i < FXGM_MAX; i++) if (s_fxgm[i].hash) before++;
+    for (i = 0; i < FXGM_MAX; i++) if (s_glow.mask[i].hash) before++;
     for (i = 0; i < FXGM_MAX + 3; i++, hh++) {
       TGfxTex t = tgfx_tex_create(8, 8, TGFX_TF_RGBA32, one, hh);
       turok_fx_tex_created(t, 8, 8, one, hh); made++; }
-    ok(s_fxgm_dropped == (unsigned)(made - (FXGM_MAX - before)),
+    ok(s_glow.dropped == (unsigned)(made - (FXGM_MAX - before)),
        "the cache is capped at FXGM_MAX and counts the refused textures"); }
 
   puts(fail ? "test_fx_glow_mask(c): FAIL" : "test_fx_glow_mask(c): PASS");

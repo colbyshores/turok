@@ -26,13 +26,15 @@
 #define FXG_GM_LEV     20u
 #define FXG_GM_ENT     36u
 #define FXG_GM_KEY_EPS 0.25f              /* the key's tolerance: the PC bake (x87) and the 3DS (VFP) round differently */
-static FILE    *s_gm_fp;
-static uint8_t *s_gm_block;               /* the level table, then the read buffer */
-static uint32_t s_gm_nlev, s_gm_maxblob;
-static int      s_gm_state = -1;          /* -1 not opened yet, 0 off, 1 open */
-static int      s_gm_level = -1, s_gm_want = -1;
-static uint32_t s_gm_nent;
-static uint8_t *s_gm_blob;
+static struct {
+    int      state;                /* -1 not opened yet, 0 off, 1 open */
+    FILE    *fp;
+    uint8_t *block;                /* the level table, then the read buffer `blob` */
+    uint8_t *blob;
+    uint32_t nlevel, maxblob;
+    int      level, want;          /* the level whose blob is in the buffer; the level loaded */
+    uint32_t nentry;               /* its entries */
+} s_masks = { .state = -1, .level = -1, .want = -1 };
 static uint32_t fxg_rd32(const uint8_t *p) { return (uint32_t) p[0] | ((uint32_t) p[1] << 8) | ((uint32_t) p[2] << 16) | ((uint32_t) p[3] << 24); }
 static float fxg_rdf(const uint8_t *p) { const uint32_t u = fxg_rd32(p); float f; memcpy(&f, &u, 4); return f; }
 static void fxg_gm_open(void)
@@ -42,52 +44,52 @@ static void fxg_gm_open(void)
     const uint32_t cart = turokHdCartId();
     long end;
     uint32_t n, maxblob;
-    if (s_gm_state >= 0 || !cart) return;            /* opened, refused, or the cart's id is not known yet */
-    s_gm_state = 0;
+    if (s_masks.state >= 0 || !cart) return;            /* opened, refused, or the cart's id is not known yet */
+    s_masks.state = 0;
     if (!turokFindDataFile("grass_masks.pak", path, sizeof path)) return;
-    s_gm_fp = fopen(path, "rb");
-    if (!s_gm_fp) return;
-    if (fread(h, 1, sizeof h, s_gm_fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0
+    s_masks.fp = fopen(path, "rb");
+    if (!s_masks.fp) return;
+    if (fread(h, 1, sizeof h, s_masks.fp) != sizeof h || memcmp(h, "TUROKGM2", 8) != 0
         || fxg_rd32(h + 8) != 2u) goto bad;
     if (fxg_rd32(h + 12) != cart) { turokLog("[ground] grass_masks.pak was baked from another cart - masks off"); goto off; }
     n = fxg_rd32(h + 16); maxblob = fxg_rd32(h + 20);
     if (n == 0 || n > 256 || maxblob == 0 || maxblob > (4u << 20)) goto bad;
-    if (fseek(s_gm_fp, 0, SEEK_END) != 0 || (end = ftell(s_gm_fp)) < 0 || (uint32_t) end != fxg_rd32(h + 28)) goto bad;
-    s_gm_block = (uint8_t *) malloc(n * FXG_GM_LEV + maxblob);
-    if (!s_gm_block || fseek(s_gm_fp, (long) FXG_GM_HDR, SEEK_SET) != 0
-        || fread(s_gm_block, 1, n * FXG_GM_LEV, s_gm_fp) != n * FXG_GM_LEV
-        || turokCrc32(s_gm_block, n * FXG_GM_LEV) != fxg_rd32(h + 24)) goto bad;
-    s_gm_nlev = n; s_gm_maxblob = maxblob;
-    s_gm_blob = s_gm_block + n * FXG_GM_LEV;
-    s_gm_state = 1;
+    if (fseek(s_masks.fp, 0, SEEK_END) != 0 || (end = ftell(s_masks.fp)) < 0 || (uint32_t) end != fxg_rd32(h + 28)) goto bad;
+    s_masks.block = (uint8_t *) malloc(n * FXG_GM_LEV + maxblob);
+    if (!s_masks.block || fseek(s_masks.fp, (long) FXG_GM_HDR, SEEK_SET) != 0
+        || fread(s_masks.block, 1, n * FXG_GM_LEV, s_masks.fp) != n * FXG_GM_LEV
+        || turokCrc32(s_masks.block, n * FXG_GM_LEV) != fxg_rd32(h + 24)) goto bad;
+    s_masks.nlevel = n; s_masks.maxblob = maxblob;
+    s_masks.blob = s_masks.block + n * FXG_GM_LEV;
+    s_masks.state = 1;
     turokLog("[ground] grass_masks.pak: %u levels, read buffer %u KB (once)", (unsigned) n,
              (unsigned) ((n * FXG_GM_LEV + maxblob + 1023u) >> 10));
     return;
 bad:
     turokLog("[ground] grass_masks.pak is not a valid pack - masks off");
 off:
-    if (s_gm_fp) fclose(s_gm_fp);
-    s_gm_fp = NULL;
-    free(s_gm_block);
-    s_gm_block = NULL;
+    if (s_masks.fp) fclose(s_masks.fp);
+    s_masks.fp = NULL;
+    free(s_masks.block);
+    s_masks.block = NULL;
 }
 /* The level's blob into the read buffer (a level load: cold). No blob for the level, or a bad read = no entries. */
 static void fxg_gm_load(int level)
 {
     uint32_t i;
-    s_gm_level = level; s_gm_nent = 0;
+    s_masks.level = level; s_masks.nentry = 0;
     fxg_gm_open();
-    if (s_gm_state != 1) { if (s_gm_state < 0) s_gm_level = -1; return; }   /* the cart id comes later: retry then */
-    for (i = 0; i < s_gm_nlev; i++) {
-        const uint8_t *t = s_gm_block + i * FXG_GM_LEV;
+    if (s_masks.state != 1) { if (s_masks.state < 0) s_masks.level = -1; return; }   /* the cart id comes later: retry then */
+    for (i = 0; i < s_masks.nlevel; i++) {
+        const uint8_t *t = s_masks.block + i * FXG_GM_LEV;
         const uint32_t off = fxg_rd32(t + 4), size = fxg_rd32(t + 8), cnt = fxg_rd32(t + 12);
         if ((int) fxg_rd32(t) != level) continue;
-        if (size > s_gm_maxblob || cnt * FXG_GM_ENT > size || fseek(s_gm_fp, (long) off, SEEK_SET) != 0
-            || fread(s_gm_blob, 1, size, s_gm_fp) != size || turokCrc32(s_gm_blob, size) != fxg_rd32(t + 16)) {
+        if (size > s_masks.maxblob || cnt * FXG_GM_ENT > size || fseek(s_masks.fp, (long) off, SEEK_SET) != 0
+            || fread(s_masks.blob, 1, size, s_masks.fp) != size || turokCrc32(s_masks.blob, size) != fxg_rd32(t + 16)) {
             turokLog("[ground] grass_masks.pak: a short or corrupt read - no masks in this level");
             return;
         }
-        s_gm_nent = cnt;
+        s_masks.nentry = cnt;
         return;
     }
 }
@@ -95,8 +97,8 @@ static void fxg_gm_load(int level)
 static const uint8_t *fxg_gm_find(const float wmn[3])
 {
     uint32_t i;
-    for (i = 0; i < s_gm_nent; i++) {
-        const uint8_t *e = s_gm_blob + i * FXG_GM_ENT;
+    for (i = 0; i < s_masks.nentry; i++) {
+        const uint8_t *e = s_masks.blob + i * FXG_GM_ENT;
         if (fabsf(fxg_rdf(e) - wmn[0]) <= FXG_GM_KEY_EPS && fabsf(fxg_rdf(e + 4) - wmn[1]) <= FXG_GM_KEY_EPS
             && fabsf(fxg_rdf(e + 8) - wmn[2]) <= FXG_GM_KEY_EPS) return e;
     }
@@ -112,14 +114,14 @@ static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
     const uint32_t w = (fxg_rd32(e + 28) & 8u) ? FXG_MASK_MAX : FXG_MASK_W, tw = w / 8u, ncode = tw * tw / 4u;
     const uint8_t *codes, *raw;
     uint32_t tile, used = 0;
-    if (off + ncode > s_gm_maxblob || !(size > 1.0f)) return;
-    codes = s_gm_blob + off;
+    if (off + ncode > s_masks.maxblob || !(size > 1.0f)) return;
+    codes = s_masks.blob + off;
     raw = codes + ncode;
     for (tile = 0; tile < tw * tw; tile++) {
         const uint32_t c = (codes[tile >> 2] >> ((tile & 3u) * 2u)) & 3u;
         const uint32_t tx = (tile % tw) * 8u, tz = (tile / tw) * 8u;
         uint32_t y, x;
-        if (c == 2u && off + ncode + (used + 1u) * 64u > s_gm_maxblob) return;
+        if (c == 2u && off + ncode + (used + 1u) * 64u > s_masks.maxblob) return;
         for (y = 0; y < 8u; y++) {
             uint8_t *row = &rgba[((tz + y) * w + tx) * 4u];
             for (x = 0; x < 8u; x++) {
@@ -129,8 +131,8 @@ static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
         }
         used += c == 2u;
     }
-    slot_tex_create(&in->mask, (int) w, (int) w, rgba, 0x67726d3200000000ULL ^ ((uint64_t) (uint32_t) s_gm_level << 24) ^ (uint64_t) off);
-    in->gm_ent = (uint32_t) (e - s_gm_blob) + 1u;
+    slot_tex_create(&in->mask, (int) w, (int) w, rgba, 0x67726d3200000000ULL ^ ((uint64_t) (uint32_t) s_masks.level << 24) ^ (uint64_t) off);
+    in->gm_ent = (uint32_t) (e - s_masks.blob) + 1u;
     /* mask u = (world x - x0) / size = s * k + ((world x - x0 - s * TILE) / size), the integer tile the noise row
      * dropped put back: world x = (s + n) * TILE with n = the instance's ntile */
     in->mrow[0] = k;

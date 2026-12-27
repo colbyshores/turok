@@ -121,7 +121,7 @@ uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1
 #define TGFX_STAGE_MIRROR_ON 5
 int tgfx_mirror_available(void) { return 1; }
 #define TGFX_STAGE_MIRROR_OFF 6
-static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static uint8_t s_fx_mirror_fog[3]; static int s_ops[8]; static int s_strength;
+static int s_nat_mp_valid; static int s_ops[8]; static int s_strength;
 static uint32_t turok_native_stage_op(uint8_t kind) { s_ops[kind]++; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
@@ -193,7 +193,7 @@ static void mirror_checks(void) {
     double a[4], b[4], d = 0;
     xf(s_nmtx_proj, p, a); xf(s_cam, q, b);
     for (k = 0; k < 4; k++) if (fabs(a[k] - b[k]) > 0.01) bad_twin++;
-    for (k = 0; k < 4; k++) d += a[k] * s_fx_mirror_clip[k];
+    for (k = 0; k < 4; k++) d += a[k] * s_fxw_mirror_clip[k];
     d = fabs(d - (p[1] + FXW_MIRROR_SINK)); if (d > worst) worst = d; }
   ok(!bad_twin, "a point lands where the real camera puts its twin across the water");
   printf("   the clip plane against the point's height over the cut: worst %.3f units\n", worst);
@@ -217,11 +217,11 @@ int main(void) {
   ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
   ok(s_fxw_npool == 1, "the level's water regions: one pool");
   camera(-0.5f, 1.0f);
-  ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_mirror_stage == 1, "water in view under the eye: a mirror image at its height");
+  ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_gate.mirror == 1, "water in view under the eye: a mirror image at its height");
   mirror_checks();
   ok(mr[0] >= -1 && mr[2] <= 1 && mr[0] < mr[2] && mr[3] < 0.8f, "the walk is limited to the part of the view the water covers (under the horizon)");
   turok_fx_mirror_end();
-  ok(s_ops[TGFX_STAGE_MIRROR_ON] == 1 && s_ops[TGFX_STAGE_MIRROR_OFF] == 1 && !s_fx_mirror_stage && !memcmp(s_nmtx_proj, s_cam, sizeof s_cam),
+  ok(s_ops[TGFX_STAGE_MIRROR_ON] == 1 && s_ops[TGFX_STAGE_MIRROR_OFF] == 1 && !s_fx_gate.mirror && !memcmp(s_nmtx_proj, s_cam, sizeof s_cam),
      "the image's draws are bracketed and the projection is put back");
   turok_fx_stage_overlays();
   ok(s_wrefl_draws == 1 && s_bad_draw == 0, "two sections in one grid cell: ONE WREFL / FX_BLEND draw");

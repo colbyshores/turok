@@ -37,7 +37,7 @@ ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WATER)" in stage,
    "replay reaches the water side table only for a flagged record")
 for fn in re.findall(r"^.*turok_fx_(?:gather|shadow)\w*\(.*$", stage, re.M):
     if "static" in fn: continue
-    ok(re.search(r"if \(+g_cfg_fx_\w+", fn) is not None, "gated: " + fn.strip()[:60])
+    ok(re.search(r"if \(+(g_cfg_fx_\w+|s_fx_gate\.\w+)", fn) is not None, "gated: " + fn.strip()[:60])
 
 prog = r'''
 /* fx_water.inc whole, built as the 3DS build sees it; its reflections have their own fixtures (test_fx_water.py, test_fx_wrefl.py) */
@@ -203,17 +203,17 @@ int main(void) {
     s_nmtx_proj[8] = -1.0f; s_nmtx_proj[12] = -500.0f;              /* x = -(z + 500) */
     s_nmtx_proj[5] = 1.0f; s_nmtx_proj[13] = -200.0f;               /* y = y - 200 */
     s_nmtx_proj[2] = 0.5f; s_nmtx_proj[14] = -500.0f;
-    g_turok_fx.view_valid = 0; s_fx_src_n = 0; s_fx_src_final = 0;
+    g_turok_fx.view_valid = 0; s_src.n = 0; s_src.finished = 0;
     g_cfg_fx_glow = 1;   /* the gather classifies per toggle: emissive -> GLOW|LIGHT only while fx_glow is on */
     #define QUAD(cx, cy, cz, r) do { int _i; for (_i = 0; _i < 6; _i++) { q[_i].x = (cx) + ((_i == 1 || _i == 2 || _i == 4) ? (r) : -(r)); \
         q[_i].y = (cy) + ((_i >= 2 && _i != 3) ? (r) : -(r)); q[_i].z = (cz); } } while (0)
     for (k = 0; k < 5; k++) { QUAD(2000.0f + 3.0f * k, 300.0f + 5.0f * k, -500.0f, 20.0f); turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
-    ok(s_fx_src_n == 1 && s_fx_src[0].n == 5, "five flames of one torch merge into one source");
+    ok(s_src.n == 1 && s_src.list[0].n == 5, "five flames of one torch merge into one source");
     QUAD(2000.0f, 300.0f, -500.0f, 20.0f); turok_fx_gather(q, 4, &pm, TGFX_PRIM_TRIS);
-    ok(s_fx_src_n == 1 && s_fx_src[0].n == 5, "a non-quad dynamic draw is not gathered");
+    ok(s_src.n == 1 && s_src.list[0].n == 5, "a non-quad dynamic draw is not gathered");
     for (k = 0; k < 40; k++) { QUAD(1000.0f + 400.0f * (k + 1), 200.0f, -500.0f, 20.0f); turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
     n = turok_fx_sources(&src);
-    ok(n == TURFX_SRC_MAX && s_fx_src_dropped > 0, "the list caps at TURFX_SRC_MAX and counts the overflow");
+    ok(n == TURFX_SRC_MAX && s_src.dropped > 0, "the list caps at TURFX_SRC_MAX and counts the overflow");
     { int sorted = 1, kept_near = 0; for (k = 1; k < n; k++) if (src[k].dist2 < src[k - 1].dist2) sorted = 0;
       for (k = 0; k < n; k++) if (src[k].pos[0] < 2500.0f) kept_near = 1;
       ok(sorted && kept_near, "nearest first, and the nearest emitters are the ones kept"); }
@@ -221,7 +221,7 @@ int main(void) {
     { int capped = 1; for (k = 0; k < n; k++) if (src[k].radius > 2.0f * 20.0f * 1.7321f + 0.01f) capped = 0;
       ok(capped, "a merged source is at most twice its largest flame"); }
     /* the overlay point with glow on: per-emitter halo draws, whole quads only (no dot batch since 2026-12-22) */
-    g_cfg_fx_glow = 1; s_staged = 0; s_fx_src_final = 0; turok_fx_stage_overlays();
+    g_cfg_fx_glow = 1; s_staged = 0; s_src.finished = 0; turok_fx_stage_overlays();
     ok(s_staged > 0 && s_staged <= TURFX_SRC_MAX * 18 && s_staged % 6 == 0, "glow on: per-emitter halo draws of whole quads (bounded by the source cap)");
     turok_fx_end_frame(); s_staged = 0; turok_fx_stage_overlays();
     ok(s_staged == 0, "glow on but no source this frame: no draw");
@@ -252,8 +252,8 @@ int main(void) {
         if (fabsf(a0 - a1) > 1e-2f) near = 0; }
       ok(near, "the blob's edge under the actor stays put");
       ok((mp[12] - mv[12]) * 0.515f + (mp[14] - mv[14]) * 0.441f > 1.0f, "the shadow centre moves away from the sun"); }
-    ok(s_fx_shadows_drawn == 1, "one stretched shadow counted");
-    g_turok_fx.sun_dir[0] = 0; g_turok_fx.sun_dir[2] = 0; g_turok_fx.sun_dir[1] = 1; s_fx_sh_ok = -1;   /* a new frame */
+    ok(s_round.drawn == 1, "one stretched shadow counted");
+    g_turok_fx.sun_dir[0] = 0; g_turok_fx.sun_dir[2] = 0; g_turok_fx.sun_dir[1] = 1; s_round.ok = -1;   /* a new frame */
     memcpy(mp, mv, sizeof mv); turok_fx_shadow_stretch(mp);
     ok(!memcmp(mp, mv, sizeof mv), "sun overhead: the round blob is left alone"); }
   /* ---- the EFFECTS preset row: derived from the rows, round trip, custom detection ---- */

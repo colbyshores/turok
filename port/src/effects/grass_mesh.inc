@@ -208,22 +208,28 @@ typedef struct {
     float    ckc[TURFX_GRASS_CK_MAX][4];  /* object-space centre, radius */
     float    all[4];                      /* one sphere round all of them */
 } FxgMesh;
+#define FXG_TEX_MAX 16
 #define FXG_MAP_N 512                    /* power of two: open addressing on the ground handle */
-static FxgMesh *s_fxg_map;
-static const void *s_fxg_rp[16];         /* the cart addresses of the grass sets seen (the texture note's key) */
-static int16_t     s_fxg_rp_id[16];
-static int         s_fxg_nrp;
+static struct {
+    FxgMesh    *map;                          /* open addressing on the ground handle, FXG_MAP_N */
+    const void *set[16];                      /* the cart addresses of the grass sets seen (the texture note's key) */
+    int16_t     set_id[16];
+    int         nset;
+    TGfxTex     tex[FXG_TEX_MAX];             /* the textures known to be grass, their identity and bitmap */
+    uint8_t     tex_id[FXG_TEX_MAX], tex_bmp[FXG_TEX_MAX];
+    int         ntex;
+} s_gmesh;
 
 static FxgMesh *fxg_slot(TGfxMesh ground, int insert)
 {
     unsigned h = ((uint32_t) ground * 2654435761u) >> 23, k;
-    if (!s_fxg_map) {
+    if (!s_gmesh.map) {
         if (!insert) return NULL;
-        s_fxg_map = (FxgMesh *) calloc(FXG_MAP_N, sizeof *s_fxg_map);
-        if (!s_fxg_map) return NULL;
+        s_gmesh.map = (FxgMesh *) calloc(FXG_MAP_N, sizeof *s_gmesh.map);
+        if (!s_gmesh.map) return NULL;
     }
     for (k = 0; k < FXG_MAP_N; k++, h = (h + 1) & (FXG_MAP_N - 1)) {
-        FxgMesh *e = &s_fxg_map[h];
+        FxgMesh *e = &s_gmesh.map[h];
         if (e->ground == ground) return e;
         if (e->ground == TGFX_NULL) return insert ? e : NULL;
         /* a slot whose meshes were released is free for an insert (handles are proven by their content hash) */
@@ -288,8 +294,8 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
 #endif
     if (id < 0 || ground == TGFX_NULL || !v || !idx || ni < 3) return;
     /* the set's cart address, for the texture note (a handful of sets: a linear list) */
-    for (i = 0; i < s_fxg_nrp && s_fxg_rp[i] != rpset; i++) {}
-    if (i == s_fxg_nrp && s_fxg_nrp < 16) { s_fxg_rp[s_fxg_nrp] = rpset; s_fxg_rp_id[s_fxg_nrp++] = (int16_t) id; }
+    for (i = 0; i < s_gmesh.nset && s_gmesh.set[i] != rpset; i++) {}
+    if (i == s_gmesh.nset && s_gmesh.nset < 16) { s_gmesh.set[s_gmesh.nset] = rpset; s_gmesh.set_id[s_gmesh.nset++] = (int16_t) id; }
     /* the floor triangles and their box */
     for (t = 0; t + 2 < ni; t += 3) {
         const TGfxVtxN64 *a = &v[idx[t]], *b = &v[idx[t + 1]], *c = &v[idx[t + 2]];
@@ -420,10 +426,6 @@ out:
 }
 
 /* ============================ the texture note (once per texture change) ============================ */
-#define FXG_TEX_MAX 16
-static TGfxTex s_fxg_tex[FXG_TEX_MAX];
-static uint8_t s_fxg_tex_id[FXG_TEX_MAX], s_fxg_tex_bmp[FXG_TEX_MAX];
-static int     s_fxg_ntex;
 void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap)
 {
     int i, id = -1;
@@ -431,22 +433,22 @@ void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap)
 #if TUROK_DEV && !defined(PLATFORM_3DS)
     turok_grassbake_texture(tex, rpset, bitmap);
 #endif
-    for (i = 0; i < s_fxg_nrp; i++)
-        if (s_fxg_rp[i] == rpset) { id = s_fxg_rp_id[i]; break; }
+    for (i = 0; i < s_gmesh.nset; i++)
+        if (s_gmesh.set[i] == rpset) { id = s_gmesh.set_id[i]; break; }
     if (id >= 0 && !(bitmap >= 0 && bitmap < 8 && (s_fxg_ids[id].bmask >> bitmap) & 1u)) id = -1;
-    for (i = 0; i < s_fxg_ntex && s_fxg_tex[i] != tex; i++) {}
+    for (i = 0; i < s_gmesh.ntex && s_gmesh.tex[i] != tex; i++) {}
     if (id < 0) {                         /* not grass (any more): drop the tag */
-        if (i < s_fxg_ntex) {
-            s_fxg_ntex--;
-            s_fxg_tex[i] = s_fxg_tex[s_fxg_ntex]; s_fxg_tex_id[i] = s_fxg_tex_id[s_fxg_ntex]; s_fxg_tex_bmp[i] = s_fxg_tex_bmp[s_fxg_ntex];
+        if (i < s_gmesh.ntex) {
+            s_gmesh.ntex--;
+            s_gmesh.tex[i] = s_gmesh.tex[s_gmesh.ntex]; s_gmesh.tex_id[i] = s_gmesh.tex_id[s_gmesh.ntex]; s_gmesh.tex_bmp[i] = s_gmesh.tex_bmp[s_gmesh.ntex];
         }
         return;
     }
-    if (i == s_fxg_ntex) {
-        if (s_fxg_ntex == FXG_TEX_MAX) i = 0;   /* full: the oldest goes (an untagged grass texture only loses shells) */
-        else s_fxg_ntex++;
+    if (i == s_gmesh.ntex) {
+        if (s_gmesh.ntex == FXG_TEX_MAX) i = 0;   /* full: the oldest goes (an untagged grass texture only loses shells) */
+        else s_gmesh.ntex++;
     }
-    s_fxg_tex[i] = tex;
-    s_fxg_tex_id[i] = (uint8_t) id;
-    s_fxg_tex_bmp[i] = (uint8_t) bitmap;
+    s_gmesh.tex[i] = tex;
+    s_gmesh.tex_id[i] = (uint8_t) id;
+    s_gmesh.tex_bmp[i] = (uint8_t) bitmap;
 }

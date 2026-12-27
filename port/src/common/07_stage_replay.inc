@@ -72,11 +72,11 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     } else {
         turok_native_capture_state(d, st);
         turok_native_sc_mark(d);
-        if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
+        if (s_fx_gate.mirror) goto staged;   /* no effect collects a mirrored draw */
         if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
         if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
-        if (s_fxl_nlight && !s_fxl_closed) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
-        if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+        if (s_fx_gate.light) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+        if (s_fx_gate.shadow) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
     }
 staged:
     HWI_ZONE_END(capture);
@@ -194,11 +194,11 @@ int tgfx_native_stage_or_cull(TGfxMesh m, const TGfxMaterial *mat, uint32_t rm, 
     turok_native_fill_from_frame(d, rm, gf);
     turok_native_capture_lights(d);
     turok_native_sc_mark(d);
-    if (s_fx_mirror_stage) goto staged;   /* no effect collects a mirrored draw */
+    if (s_fx_gate.mirror) goto staged;   /* no effect collects a mirrored draw */
     if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(d->mat.key.render)) turok_fx_water_stage(&d->mat, m, s_native_count + 1, s_nmtx_stack[s_nmtx_depth]);
     if (g_cfg_fx_grass) turok_fx_grass_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth], d->st_cy2);
-    if (s_fxl_nlight && !s_fxl_closed) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
-    if (g_cfg_fx_shadows >= 2 && (s_fxs_cur >= 0 || s_fxs_nzone)) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+    if (s_fx_gate.light) turok_fx_light_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
+    if (s_fx_gate.shadow) turok_fx_shadow_collect(m, &d->mat, d->mp, s_nmtx_stack[s_nmtx_depth]);
 staged:
     HWI_ZONE_END(capture);
 #if !defined(PLATFORM_3DS)
@@ -225,7 +225,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
-    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_mirror_stage) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (fx_sources.inc) */
+    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_gate.mirror) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (fx_sources.inc) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -535,15 +535,15 @@ void tgfx_native_replay(uint32_t idx)
         tgfx_sun_probe_apply((const float (*)[2]) s_sun_probe_ndc, s_sun_probe_n);
         return;
     }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { tgfx_mirror_on(s_fx_mirror_clip, s_fx_mirror_fog); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { tgfx_mirror_off(); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_ON) { turok_fx_mirror_replay(1); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_MIRROR_OFF) { turok_fx_mirror_replay(0); return; }
 #if !defined(PLATFORM_3DS)
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_WATER_BAKE) { turok_fx_wbake_apply(); return; }
 #endif
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_ON) { tgfx_sil_on(s_native_draws[idx - 1].dyn_off); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SIL_OFF) { tgfx_sil_off(); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_MASK) { tgfx_rays_mask(s_fxr_sun); return; }
-    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_DRAW) { tgfx_rays_draw(s_fxr_color); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_MASK) { turok_fx_rays_replay(0); return; }
+    if (s_native_draws[idx - 1].kind == TGFX_STAGE_RAYS_DRAW) { turok_fx_rays_replay(1); return; }
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY) {
         tgfx_scene_copy_apply(s_scene_copy_x[0], s_scene_copy_x[1]);
         return;

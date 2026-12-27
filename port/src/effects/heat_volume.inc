@@ -24,7 +24,7 @@
 /* The two mesh sets; a draw is one chunk of one of them, and a change of level releases the other:
  *   FXH_CURT  fx_heat 2: the curtains alone;
  *   FXH_ALL   fx_heat 3: sheets and curtains in one mesh; the sheets move less by their vertex weight (FXH_SHEET_W). */
-enum { FXH_CURT = 0, FXH_ALL = 1 };
+enum { FXH_CURT = 1, FXH_ALL = 2 };
 /* The volume's two waves (kx, ky, kz per world unit; wave 0 drives screen-up, wave 1 screen-right) and the
  * phase speeds (periods per second) of every wave and noise scroll. */
 static const float s_fxh_bwave[2][3] = { { -0.0031f, 0.0143f, 0.0057f }, { 0.0061f, 0.0110f, 0.0023f } };
@@ -41,39 +41,42 @@ typedef struct {
     float    ctr[3], rad;                     /* their bounding sphere: the per-frame cull */
     float    ph[2];                           /* frac(wave_i . origin): the origin's phase, made once (cold) */
 } FxhChunk;
-static FxhChunk s_fxh_ck[FXH_CK_MAX];
-static int      s_fxh_nck;
-static float   *s_fxh_tri;                    /* the level's lava triangles (world), 9 floats each */
-static uint8_t *s_fxh_edge;
-static uint16_t *s_fxh_pool;
-static int      s_fxh_ntri, s_fxh_npool;
-static uint8_t  s_fxh_molten[FXH_POOL_MAX];   /* 1 = lava material, 2 = confirmed by a lava emitter */
-static uint8_t  s_fxh_built[FXH_POOL_MAX];    /* bit kind: that part of the pool is built */
-static float    s_fxh_pbox[FXH_POOL_MAX][6];  /* pool bounds: min xyz, max xyz */
-static int32_t  s_fxh_pkey[FXH_POOL_MAX][6];  /* the same grown by the emitter margins, as order keys */
-static uint32_t s_fxh_frame;                  /* render frames (the meshes' retirement) */
-static uint32_t s_fxh_seen[FXH_POOL_MAX];      /* the heat clock's field (+1) lava emitters were last staged over a pool */
-static float    s_fxh_plev[FXH_POOL_MAX];      /* the pool's volume strength, 0..1, moved in game time */
-static int      s_fxh_vol_live;                /* pools with strength > 0 (the stage keeps running while any fades) */
-static uint32_t s_fxh_sig;
-static int      s_fxh_kind = -1;              /* the mesh set held (FXH_CURT / FXH_ALL) */
-static int      s_fxh_state;                  /* 0 = nothing loaded, 1 = a level's lava list is held */
+static struct {
+    int       state;                    /* 1 = a level's lava list is held */
+    uint32_t  sig;                      /* the collision it was read from */
+    float    *tri;                      /* the lava triangles (world), 9 floats each */
+    uint8_t  *edge;                     /* bit c: corner c -> c + 1 is a pool border */
+    uint16_t *pool;
+    int       ntri, npool;
+    uint8_t   molten[FXH_POOL_MAX];     /* 1 = lava material, 2 = confirmed by a lava emitter */
+    uint8_t   built[FXH_POOL_MAX];      /* bit kind: that part of the pool is built */
+    float     box[FXH_POOL_MAX][6];     /* min xyz, max xyz */
+    int32_t   key[FXH_POOL_MAX][6];     /* the same grown by the emitter margins, as order keys */
+    uint32_t  seen[FXH_POOL_MAX];       /* the heat clock's field (+1) lava emitters were last staged over it */
+    float     level[FXH_POOL_MAX];      /* its volume's strength, 0..1 */
+    int       live;                     /* pools with strength > 0: the stage keeps running while any fades */
+    int       kind;                     /* the mesh set held (FXH_CURT / FXH_ALL), 0 = none yet */
+    FxhChunk  chunk[FXH_CK_MAX];
+    int       nchunk;
+    float     fog_cut;                  /* the fog fade under which full displacement moves half a target pixel */
+    float     plane[5][4], sx, sw;      /* the frame's frustum (left, right, bottom, top, near), the clip axes' lengths */
+} s_vol;
 
 static __attribute__((noinline)) void fxh_release_all(void)
 {
     int i;
-    for (i = 0; i < s_fxh_nck; i++) slot_mesh_drop(&s_fxh_ck[i].mesh);
-    s_fxh_nck = 0;
-    free(s_fxh_tri);  s_fxh_tri = NULL;
-    free(s_fxh_edge); s_fxh_edge = NULL;
-    free(s_fxh_pool); s_fxh_pool = NULL;
-    s_fxh_ntri = s_fxh_npool = 0;
-    memset(s_fxh_built, 0, sizeof s_fxh_built);
-    memset(s_fxh_seen, 0, sizeof s_fxh_seen);
-    memset(s_fxh_plev, 0, sizeof s_fxh_plev);
-    s_fxh_vol_live = 0;
-    memset(s_fxh_molten, 0, sizeof s_fxh_molten);
-    s_fxh_state = 0;
+    for (i = 0; i < s_vol.nchunk; i++) slot_mesh_drop(&s_vol.chunk[i].mesh);
+    s_vol.nchunk = 0;
+    free(s_vol.tri);  s_vol.tri = NULL;
+    free(s_vol.edge); s_vol.edge = NULL;
+    free(s_vol.pool); s_vol.pool = NULL;
+    s_vol.ntri = s_vol.npool = 0;
+    memset(s_vol.built, 0, sizeof s_vol.built);
+    memset(s_vol.seen, 0, sizeof s_vol.seen);
+    memset(s_vol.level, 0, sizeof s_vol.level);
+    s_vol.live = 0;
+    memset(s_vol.molten, 0, sizeof s_vol.molten);
+    s_vol.state = 0;
 }
 
 /* Poll the collision (cheap: the signature reads three regions) and take the level's lava list when it
@@ -86,39 +89,39 @@ static __attribute__((noinline)) void fxh_level_update(void)
     uint8_t *edge, molten[FXH_POOL_MAX];
     uint16_t *pool;
     if (turok_fx_game_lava(NULL, NULL, NULL, NULL, 0, &sig) < 0) {
-        if (s_fxh_state) fxh_release_all();
+        if (s_vol.state) fxh_release_all();
         return;
     }
-    if (s_fxh_state && sig == s_fxh_sig) return;
+    if (s_vol.state && sig == s_vol.sig) return;
     fxh_release_all();
-    s_fxh_sig = sig;
-    s_fxh_state = 1;
+    s_vol.sig = sig;
+    s_vol.state = 1;
     tri = (float *) malloc(sizeof(float) * 9 * FXH_TRI_MAX);
     edge = (uint8_t *) malloc(FXH_TRI_MAX);
     pool = (uint16_t *) malloc(sizeof(uint16_t) * FXH_TRI_MAX);
     if (!tri || !edge || !pool) { free(tri); free(edge); free(pool); return; }
     n = turok_fx_game_lava(tri, edge, pool, molten, FXH_TRI_MAX, &sig);
     if (n <= 0) { free(tri); free(edge); free(pool); return; }
-    s_fxh_tri = (float *) realloc(tri, sizeof(float) * 9 * (size_t) n);
-    if (!s_fxh_tri) s_fxh_tri = tri;
-    s_fxh_edge = edge; s_fxh_pool = pool; s_fxh_ntri = n;
+    s_vol.tri = (float *) realloc(tri, sizeof(float) * 9 * (size_t) n);
+    if (!s_vol.tri) s_vol.tri = tri;
+    s_vol.edge = edge; s_vol.pool = pool; s_vol.ntri = n;
     for (i = 0; i < FXH_POOL_MAX; i++) {
-        s_fxh_molten[i] = molten[i];
-        s_fxh_pbox[i][0] = s_fxh_pbox[i][1] = s_fxh_pbox[i][2] = 1.0e30f;
-        s_fxh_pbox[i][3] = s_fxh_pbox[i][4] = s_fxh_pbox[i][5] = -1.0e30f;
+        s_vol.molten[i] = molten[i];
+        s_vol.box[i][0] = s_vol.box[i][1] = s_vol.box[i][2] = 1.0e30f;
+        s_vol.box[i][3] = s_vol.box[i][4] = s_vol.box[i][5] = -1.0e30f;
     }
     for (i = 0; i < n; i++) {
-        const int p = s_fxh_pool[i];
-        if (p + 1 > s_fxh_npool) s_fxh_npool = p + 1;
+        const int p = s_vol.pool[i];
+        if (p + 1 > s_vol.npool) s_vol.npool = p + 1;
         for (k = 0; k < 9; k++) {
-            const float v = s_fxh_tri[i * 9 + k];
-            if (v < s_fxh_pbox[p][k % 3]) s_fxh_pbox[p][k % 3] = v;
-            if (v > s_fxh_pbox[p][3 + k % 3]) s_fxh_pbox[p][3 + k % 3] = v;
+            const float v = s_vol.tri[i * 9 + k];
+            if (v < s_vol.box[p][k % 3]) s_vol.box[p][k % 3] = v;
+            if (v > s_vol.box[p][3 + k % 3]) s_vol.box[p][3 + k % 3] = v;
         }
     }
-    for (i = 0; i < s_fxh_npool; i++) {   /* an emitter counts over its pool: 32 around it, 200 above it */
+    for (i = 0; i < s_vol.npool; i++) {   /* an emitter counts over its pool: 32 around it, 200 above it */
         static const float grow[6] = { -32.0f, -32.0f, -32.0f, 32.0f, 200.0f, 32.0f };
-        for (k = 0; k < 6; k++) s_fxh_pkey[i][k] = turok_fx_fkey(s_fxh_pbox[i][k] + grow[k]);
+        for (k = 0; k < 6; k++) s_vol.key[i][k] = turok_fx_fkey(s_vol.box[i][k] + grow[k]);
     }
 }
 
@@ -128,7 +131,7 @@ static __attribute__((noinline)) void fxh_level_update(void)
 #define FXH_HOLD      60                     /* fields (1 s) a pool stays at strength after its last emitter */
 #define FXH_FADE_IN   16.0f                  /* fields to full strength */
 #define FXH_FADE_OUT  30.0f                  /* fields to none */
-#define FXH_HELD(p) (s_fxh_seen[p] && g_turok_fx.heat_fields + 1u - s_fxh_seen[p] <= (uint32_t) FXH_HOLD)
+#define FXH_HELD(p) (s_vol.seen[p] && g_turok_fx.heat_fields + 1u - s_vol.seen[p] <= (uint32_t) FXH_HOLD)
 
 /* Distance in xz from p to the segment ab. */
 static float fxh_seg_dist(const float *p, const float *a, const float *b)
@@ -173,7 +176,7 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
         float mn[3] = { 1.0e30f, 1.0e30f, 1.0e30f }, mx[3] = { -1.0e30f, -1.0e30f, -1.0e30f }, org[3];
         FxhChunk *c;
         for (i = 0; i < nv; i += 3) if (v[i].ck != -1) { key = v[i].ck; break; }
-        if (key < 0 || s_fxh_nck >= FXH_CK_MAX) break;
+        if (key < 0 || s_vol.nchunk >= FXH_CK_MAX) break;
         for (i = 0; i < nv; i += 3) {
             if (v[i].ck != key) continue;
             for (j = 0; j < 3; j++) {
@@ -200,9 +203,9 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
             v[i].ck = v[i + 1].ck = v[i + 2].ck = -1;
             done += 3;
         }
-        c = &s_fxh_ck[s_fxh_nck];
-        slot_mesh_create(&c->mesh, ov, n, oi, n, 0x6678687400000000ULL ^ ((uint64_t) s_fxh_sig << 24)
-                                   ^ ((uint64_t) pool << 16) ^ ((uint64_t) kind << 15) ^ (uint64_t) s_fxh_nck);
+        c = &s_vol.chunk[s_vol.nchunk];
+        slot_mesh_create(&c->mesh, ov, n, oi, n, 0x6678687400000000ULL ^ ((uint64_t) s_vol.sig << 24)
+                                   ^ ((uint64_t) pool << 16) ^ ((uint64_t) (kind == FXH_ALL) << 15) ^ (uint64_t) s_vol.nchunk);
         if (c->mesh == TGFX_NULL) continue;
         c->pool = (uint8_t) pool; c->kind = (uint8_t) kind;
         for (j = 0; j < 3; j++) { c->org[j] = org[j]; c->mn[j] = mn[j]; c->mx[j] = mx[j]; c->ctr[j] = 0.5f * (mn[j] + mx[j]); }
@@ -210,7 +213,7 @@ static __attribute__((noinline)) void fxh_emit_chunks(FxhV *v, int nv, int pool,
             const float q = s_fxh_bwave[w][0] * org[0] + s_fxh_bwave[w][1] * org[1] + s_fxh_bwave[w][2] * org[2];
             c->ph[w] = q - floorf(q); } }
         c->rad = 0.5f * sqrtf((mx[0] - mn[0]) * (mx[0] - mn[0]) + (mx[1] - mn[1]) * (mx[1] - mn[1]) + (mx[2] - mn[2]) * (mx[2] - mn[2]));
-        s_fxh_nck++;
+        s_vol.nchunk++;
     }
     free(ov); free(oi);
 }
@@ -221,24 +224,24 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
     FxhV *v;
     int cap = 0, nv = 0, i, c, nb = 0;
     float *bseg;
-    if (!s_fxh_tri) return;
+    if (!s_vol.tri) return;
     /* the pool's border edges */
-    for (i = 0; i < s_fxh_ntri; i++) if (s_fxh_pool[i] == pool) for (c = 0; c < 3; c++) if (s_fxh_edge[i] & (1u << c)) nb++;
+    for (i = 0; i < s_vol.ntri; i++) if (s_vol.pool[i] == pool) for (c = 0; c < 3; c++) if (s_vol.edge[i] & (1u << c)) nb++;
     bseg = (float *) malloc(sizeof(float) * 6 * (size_t) (nb ? nb : 1));
     if (!bseg) return;
     nb = 0;
-    for (i = 0; i < s_fxh_ntri; i++) if (s_fxh_pool[i] == pool) for (c = 0; c < 3; c++) if (s_fxh_edge[i] & (1u << c)) {
-        memcpy(&bseg[nb * 6], &s_fxh_tri[i * 9 + c * 3], 3 * sizeof(float));
-        memcpy(&bseg[nb * 6 + 3], &s_fxh_tri[i * 9 + ((c + 1) % 3) * 3], 3 * sizeof(float));
+    for (i = 0; i < s_vol.ntri; i++) if (s_vol.pool[i] == pool) for (c = 0; c < 3; c++) if (s_vol.edge[i] & (1u << c)) {
+        memcpy(&bseg[nb * 6], &s_vol.tri[i * 9 + c * 3], 3 * sizeof(float));
+        memcpy(&bseg[nb * 6 + 3], &s_vol.tri[i * 9 + ((c + 1) % 3) * 3], 3 * sizeof(float));
         nb++;
     }
     /* size the vertex list: the sheets (FXH_ALL only), then the curtains (both kinds) */
     if (kind == FXH_ALL) {
-        for (i = 0; i < s_fxh_ntri; i++) {
-            const float *P = &s_fxh_tri[i * 9];
+        for (i = 0; i < s_vol.ntri; i++) {
+            const float *P = &s_vol.tri[i * 9];
             float e = 0.0f, l;
             int ns;
-            if (s_fxh_pool[i] != pool) continue;
+            if (s_vol.pool[i] != pool) continue;
             for (c = 0; c < 3; c++) {
                 const float *a = P + c * 3, *b = P + ((c + 1) % 3) * 3;
                 l = sqrtf((b[0] - a[0]) * (b[0] - a[0]) + (b[2] - a[2]) * (b[2] - a[2]));
@@ -264,11 +267,11 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
         static float lat[(FXH_NS_MAX + 1) * (FXH_NS_MAX + 2) / 2][4];   /* x, y, z, feather */
         int *near_seg = (int *) malloc(sizeof(int) * (size_t) (nb ? nb : 1));
         if (!near_seg) { free(v); free(bseg); return; }
-        for (i = 0; i < s_fxh_ntri; i++) {
-            const float *P0 = &s_fxh_tri[i * 9], *P1 = P0 + 3, *P2 = P0 + 6;
+        for (i = 0; i < s_vol.ntri; i++) {
+            const float *P0 = &s_vol.tri[i * 9], *P1 = P0 + 3, *P2 = P0 + 6;
             float e = 0.0f, l, tb[4];
             int ns, a, b, k, q, sh, nn = 0, s2;
-            if (s_fxh_pool[i] != pool) continue;
+            if (s_vol.pool[i] != pool) continue;
             /* the border segments that can be within the feather of this triangle (its xz box, grown) */
             tb[0] = tb[1] = P0[0]; tb[2] = tb[3] = P0[2];
             for (c = 1; c < 3; c++) {
@@ -370,7 +373,7 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
     fxh_emit_chunks(v, nv, pool, kind);
     free(v);
     free(bseg);
-    s_fxh_built[pool] |= (uint8_t) (1u << kind);
+    s_vol.built[pool] |= (uint8_t) (1u << kind);
 }
 
 /* The world projection's clip of a world point. */
@@ -380,7 +383,6 @@ static void fxh_clip(const float *P, const float p[3], float c[4])
     for (j = 0; j < 4; j++) c[j] = p[0] * P[j] + p[1] * P[4 + j] + p[2] * P[8 + j] + P[12 + j];
 }
 
-static float s_fxh_vfcull = 0.03f;   /* the volume's fog cut: its full displacement moves half a target pixel */
 
 /* Lava emitters over a pool: the pool is in view (the occlusion stand-in above), and a flag-only damage floor
  * with lava emitters over it is molten after all. */
@@ -393,11 +395,11 @@ static __attribute__((noinline)) void fxh_confirm_pools(void)
         int32_t k[3];
         if (!(src[i].kinds & TURFX_SRC_LAVA)) continue;
         k[0] = turok_fx_fkey(src[i].pos[0]); k[1] = turok_fx_fkey(src[i].pos[1]); k[2] = turok_fx_fkey(src[i].pos[2]);
-        for (p = 0; p < s_fxh_npool; p++) {
-            const int32_t *b = s_fxh_pkey[p];        /* the pool's box, grown, as order keys (made at load) */
+        for (p = 0; p < s_vol.npool; p++) {
+            const int32_t *b = s_vol.key[p];        /* the pool's box, grown, as order keys (made at load) */
             if (k[0] >= b[0] && k[0] <= b[3] && k[2] >= b[2] && k[2] <= b[5] && k[1] >= b[1] && k[1] <= b[4]) {
-                if (!s_fxh_molten[p]) s_fxh_molten[p] = 2;
-                s_fxh_seen[p] = g_turok_fx.heat_fields + 1u;
+                if (!s_vol.molten[p]) s_vol.molten[p] = 2;
+                s_vol.seen[p] = g_turok_fx.heat_fields + 1u;
             }
         }
     }
@@ -405,7 +407,6 @@ static __attribute__((noinline)) void fxh_confirm_pools(void)
 
 /* The frame's frustum as five planes (left, right, bottom, top, near w >= 1), unit normals, from the world
  * projection (row-vector: clip_j = p . column j + P[12 + j]); and the clip axes' lengths for the extents. */
-static float s_fxh_pl[5][4], s_fxh_sx, s_fxh_sw;
 static __attribute__((noinline)) void fxh_frustum(void)
 {
     const float *P = g_turok_fx.proj;
@@ -420,10 +421,10 @@ static __attribute__((noinline)) void fxh_frustum(void)
         if (ax[i] < 0) n[3] -= 1.0f;
         l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
         if (TURFX_LT(0.0f, l)) { l = 1.0f / l; for (k = 0; k < 4; k++) n[k] *= l; }
-        for (k = 0; k < 4; k++) s_fxh_pl[i][k] = n[k];
+        for (k = 0; k < 4; k++) s_vol.plane[i][k] = n[k];
     }
-    s_fxh_sx = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
-    s_fxh_sw = sqrtf(P[3] * P[3] + P[7] * P[7] + P[11] * P[11]);
+    s_vol.sx = sqrtf(P[0] * P[0] + P[4] * P[4] + P[8] * P[8]);
+    s_vol.sw = sqrtf(P[3] * P[3] + P[7] * P[7] + P[11] * P[11]);
 }
 
 /* Is a chunk in view (its bounding sphere against the planes) and not fogged out? Grows the x extent; *fade =
@@ -434,14 +435,14 @@ static __attribute__((noinline)) int fxh_chunk_visible(const FxhChunk *c, const 
     float q[4], wn;
     int i;
     for (i = 0; i < 5; i++)
-        if (TURFX_LT(s_fxh_pl[i][0] * c->ctr[0] + s_fxh_pl[i][1] * c->ctr[1] + s_fxh_pl[i][2] * c->ctr[2] + s_fxh_pl[i][3], -c->rad))
+        if (TURFX_LT(s_vol.plane[i][0] * c->ctr[0] + s_vol.plane[i][1] * c->ctr[1] + s_vol.plane[i][2] * c->ctr[2] + s_vol.plane[i][3], -c->rad))
             return 0;
     fxh_clip(g_turok_fx.proj, c->ctr, q);
-    wn = q[3] - c->rad * s_fxh_sw;                                    /* the nearest clip w the sphere reaches */
+    wn = q[3] - c->rad * s_vol.sw;                                    /* the nearest clip w the sphere reaches */
     if (TURFX_LE(wn, 1.0f)) { xr[0] = -1.0f; xr[1] = 1.0f; *fade = 1.0f; return 1; }
     *fade = wn * fog[0] + fog[1];
-    if (TURFX_LT(*fade, s_fxh_vfcull)) return 0;                      /* fogged under half a pixel */
-    { const float iw = 1.0f / wn, x = q[0] * iw, r = c->rad * s_fxh_sx * iw;
+    if (TURFX_LT(*fade, s_vol.fog_cut)) return 0;                      /* fogged under half a pixel */
+    { const float iw = 1.0f / wn, x = q[0] * iw, r = c->rad * s_vol.sx * iw;
       if (TURFX_LT(x - r, xr[0])) xr[0] = x - r;
       if (TURFX_LT(xr[1], x + r)) xr[1] = x + r; }
     return 1;
@@ -452,12 +453,12 @@ static __attribute__((noinline)) void fxh_pool_levels(float dt)
 {
     const float up = dt * (1.0f / FXH_FADE_IN), dn = dt * (1.0f / FXH_FADE_OUT);
     int p, live = 0;
-    for (p = 0; p < s_fxh_npool; p++) {
-        float l = s_fxh_plev[p];
+    for (p = 0; p < s_vol.npool; p++) {
+        float l = s_vol.level[p];
         if (FXH_HELD(p)) { l += up; if (TURFX_LT(1.0f, l)) l = 1.0f; }
         else             { l -= dn; if (TURFX_LT(l, 0.0f)) l = 0.0f; }
-        s_fxh_plev[p] = l;
+        s_vol.level[p] = l;
         live += TURFX_LT(0.0f, l);
     }
-    s_fxh_vol_live = live;
+    s_vol.live = live;
 }

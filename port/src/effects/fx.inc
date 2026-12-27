@@ -124,7 +124,7 @@ void turok_fx_stage_overlays(void)
     if (g_cfg_fx_heat) turok_fx_heat_stage();
     /* the water's scene reflection (fx_water.inc): after the heat warp's copy, so both sample one copy */
     if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
-    if (g_cfg_fx_glow && s_fx_src_n) {
+    if (g_cfg_fx_glow && s_src.n) {
         turok_fx_view_now();
         turok_fx_sources_finish();
         turok_fx_build_halos();                             /* the sprites' own shapes, one additive draw each */

@@ -39,7 +39,6 @@ PROG = r"""
 #define TGFX_STAGE_RAYS_MASK 7
 #define TGFX_STAGE_RAYS_DRAW 8
 TurokFxFrame g_turok_fx; int g_cfg_fx_rays = 1;
-static float s_fxr_sun[2], s_fxr_color[3];
 static int s_ops[9]; static uint32_t turok_native_stage_op(uint8_t k) { s_ops[k]++; return 1; }
 static void turok_fx_view_now(void) {}
 #include "%E%/fx.h"
@@ -50,7 +49,7 @@ static float settle(float x, float w, float open) {
   memset(f, 0, sizeof *f); f->proj[0] = 1; f->proj[5] = 1; f->proj[11] = 1; f->sun_on = 1; f->sun_open = open;
   f->sun_dir[0] = x * w; f->sun_dir[2] = w;
   for (i = 0; i < 200; i++) turok_fx_rays_mask();
-  return s_fxr_staged ? s_fxr_color[0] : 0; }
+  return s_rays.staged ? s_rays.color[0] : 0; }
 int main(void) {
   float a, b;
   ok(settle(0, 1, 0.0f) == 0, "the sun shut in: nothing staged");
@@ -59,10 +58,10 @@ int main(void) {
   a = settle(1.35f, 1, 0.6f); ok(a > 0.49f * b && a < 0.51f * b, "half way out of the fade past the screen's edge: half");
   ok(settle(1.8f, 1, 0.6f) == 0 && settle(0, -1, 0.6f) == 0, "far off the screen, or behind the camera: nothing");
   g_turok_fx.sun_on = 0; settle(0, 1, 0.6f); { int i; g_turok_fx.sun_on = 0; for (i = 0; i < 200; i++) turok_fx_rays_mask(); }
-  ok(!s_fxr_staged, "a level without the sun, or a cinema: nothing");
-  s_fxr_gain = 0; g_turok_fx.sun_on = 1; turok_fx_rays_mask(); ok(s_fxr_gain < 0.1f && s_fxr_gain > 0.05f, "it comes up over some frames");
+  ok(!s_rays.staged, "a level without the sun, or a cinema: nothing");
+  s_rays.gain = 0; g_turok_fx.sun_on = 1; turok_fx_rays_mask(); ok(s_rays.gain < 0.1f && s_rays.gain > 0.05f, "it comes up over some frames");
   memset(s_ops, 0, sizeof s_ops); turok_fx_rays_mask(); turok_fx_rays_draw(); ok(s_ops[7] == 1 && s_ops[8] == 1, "two ops a frame");
-  s_fxr_staged = 0; turok_fx_rays_draw(); ok(s_ops[8] == 1, "no mask, no shafts");
+  s_rays.staged = 0; turok_fx_rays_draw(); ok(s_ops[8] == 1, "no mask, no shafts");
   printf("test_fx_rays(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:
