@@ -88,7 +88,7 @@ int turok_fx_water_next(void);
 #define TURFX_WARP_PASS 0
 #endif
 /* The EFFECTS preset row: derived from the rows above, never stored (turok.cfg keeps the rows, the single
- * source of truth). off = everything 0; low = shadows + heat 1; medium = low + water 1 + heat 2 +
+ * source of truth). off = everything 0; low = shadows + heat 1; medium = low + baked water + heat 2 +
  * sunlight 1; high = every effect at its top level (sunlight TURFX_SUNLIGHT_MAX). Any other combination reads
  * as custom. Sunlight is a load-time bake, so a preset change to it shows from the next level load on. */
 enum { TURFX_PRESET_OFF, TURFX_PRESET_LOW, TURFX_PRESET_MEDIUM, TURFX_PRESET_HIGH, TURFX_PRESET_CUSTOM };

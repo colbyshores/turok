@@ -276,7 +276,7 @@ carries the same.
 | `sdmc:/3ds/turok/german.pak` | the German version's robots and sounds (optional) |
 | `sdmc:/3ds/turok/hd_textures.pak` | HD textures (optional) |
 | `sdmc:/3ds/turok/grass_masks.pak` | ground detail masks (optional; used by **ground detail**) |
-| `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water baked mirror**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
+| `sdmc:/3ds/turok/water_cubes.pak` | baked water reflections (optional; used by **water mirror medium**): `build_packs/water_cubes_3ds.pak` under this name; a pack from an earlier release still works |
 
 The game itself writes, in the same folder:
 
@@ -298,21 +298,21 @@ options > display > effects:
 
 | Row | Values |
 |---|---|
-| water reflection | **off**; **water reflects sky** (the scrolling sky plane); **water baked mirror** (the surroundings from baked pictures, over the sky; medium cost); **water live mirror** (the surroundings drawn a second time; the most expensive) |
+| water mirror | **off**; **low** (the scrolling sky plane); **medium** (the surroundings from baked pictures, over the sky; medium cost); **high** (the surroundings drawn a second time; the most expensive) |
 | water ripple | **off**; **on** (the water surface wobbles near you); **glints** (PC only: sun sparkles) |
 
-**water live mirror** is a real mirror: the scenery around the water is drawn a second time, as seen from under the
+**water mirror high** is a real mirror: the scenery around the water is drawn a second time, as seen from under the
 surface, into a small image that the water shows. Cliffs, trees and rocks stand where they should from every angle;
 enemies and effects are not mirrored, and where nothing is drawn the sky shows. One water level is mirrored at a time
 (the nearest); other pools in view reflect the sky.
 
-**water baked mirror** costs little more than the sky: cube maps of the surroundings, baked for every stretch of water, are
+**water mirror medium** costs little more than the sky: cube maps of the surroundings, baked for every stretch of water, are
 laid over the sky reflection. A picture baked from one point cannot be right from everywhere, so it fades into the plain
 sky reflection where it would bend: near your feet, looking steeply down, close to a wall. It works on every pool in view.
 The cubes come from `water_cubes.pak`, which the build makes from **your ROM** with the PC renderer: `tools/build.sh` does
 it in stage 4 (or `tools/make_water_pack.sh <rom> <out.pak>` alone). It needs the PC prerequisites, the i386 EGL
 libraries, devkitPro's `tex3ds` and Python with numpy and Pillow, and takes about an hour the first time; it is kept until
-the ROM changes (`FORCE=1` rebuilds it). Without the pack this setting looks like **water reflects sky**. The pack is
+the ROM changes (`FORCE=1` rebuilds it). Without the pack this setting looks like **water mirror low**. The pack is
 derived from your ROM: keep it for yourself, never commit or publish it.
 
 Where it goes: beside the PC binary (`build_pc/water_cubes.pak`, done by `tools/build.sh pc`); on the 3DS in
@@ -388,7 +388,7 @@ written there. A missing key takes the default below.
 | `widescreen` | `1` | `1` | 0/1 | Hor+ widescreen; 0 = the stock 4:3 view. Slightly more geometry in view. |
 | `nearclip` | `4.0000` | `4.0000` | 0.5 to 16 | Near clip plane; 16 = the N64 value (you see through walls you hug). |
 | `hdtex` | `0` | `1` | 0/1 | Draw the HD pack where it has a texture. Needs `hd_textures.pak`; textures stream in on first use (memory: about 4.6 MB working set at the 256 tier on Old 3DS). |
-| `fx_water` | `0` | Old `3`, New `2` | 0 off, 1 sky, 2 live mirror, 3 baked | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
+| `fx_water` | `0` | Old `3`, New `2` | 0 off, 1 low (sky), 2 high (live mirror), 3 medium (baked) | Water reflection ([details](#water-reflections)). GPU; 2 also CPU (the scenery near the water is drawn once more, at half size, once a frame also in 3D). |
 | `fx_water_warp` | `0` | `1` | 0 off, 1 on, 2 glints (PC) | The water surface wobbles near you. GPU (one copy of the picture per eye, a finer grid near the camera). |
 | `fx_glow` | `0` | `2` | 0 off, 1 halos, 2 wide soft halos | Halos: each glowing sprite's own silhouette enlarged, additive through its alpha mask (animated flames get animated halos; blood never glows, red or green). Tier 2 adds a third, wider, very soft feathered halo layer that blends into nearby lit surfaces. CPU (and some GPU fill). |
 | `fx_shadows` | `0` | Old `0`, New `2` | 0 round, 1 stretched from the sun, 2 the enemy's shape | Shadows under enemies. CPU. |
@@ -403,7 +403,7 @@ written there. A missing key takes the default below.
 | `fx_ground` | `0` | Old `0`, New `1` | 0/1 | Ground detail: four alpha-tested layers over the grassy ground, swaying in the wind, thinned under the water and faded out with distance. CPU and GPU (fill). Applies fully from the next level load. The old key name `fx_grass` is still read. With the optional `grass_masks.pak` ([below](#ground-detail-mask-pack)) it also stays off objects lying on the grass and follows the visible water. |
 
 The effects **preset** row is not stored: it sets the rows above (low = shadows + heat 1; medium = low + baked water,
-heat 2, sunlight 1; high = everything at its top level, water at "live mirror" with the ripple
+heat 2, sunlight 1; high = everything at its top level, water at "water mirror high" with the ripple
 on) and shows "custom" when they match no preset.
 
 ### Input, sound, 3DS screens
