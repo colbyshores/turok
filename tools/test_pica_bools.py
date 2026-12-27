@@ -11,4 +11,5 @@ for f in files:
     print(f"{f.name}: {n} bools" + (", names b15" if at15 else ""))
     bad += n > 15 or bool(at15)
 assert files, "no vertex programs found"
-sys.exit("FAIL: b15 would be used" if bad else 0)
+print("test_pica_bools: " + ("FAIL: b15 would be used" if bad else "PASS"))
+sys.exit(bool(bad))
