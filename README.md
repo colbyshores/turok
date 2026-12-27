@@ -90,7 +90,8 @@ textures and simpler models. All of it is optional.)
 - An optional crosshair or a small dot (off by default).
 - The text in English, French, Spanish, Italian or German; German brings the robots of the German cartridge.
 - Remappable controls (keyboard, mouse, gamepad on PC; every 3DS button), a 30 fps cap, and **frame stats**: fps, the worst frame of
-  the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`.
+  the last 4 s, CPU and GPU milliseconds, frames over 33.3 ms; `log` also writes them to `perf.log`,
+  with the place you stand at (`pos`, `yaw`, `pitch`).
 
 **What is on from the start.** Each 3DS starts with the best look it can carry, with the 30 fps cap: New 3DS everything at its top
 level at 4x distance; Old 3DS 2x distance, 256 px textures, baked water, round shadows, no ground detail, the rest at the top.
