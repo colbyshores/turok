@@ -133,7 +133,7 @@ static const MenuRow	s_Rows[] =
 	{.label = back_label, .open = MenuBack}
 } ;
 
-#define UPD_WIDTH		(232)
+#define UPD_WIDTH		(272)		/* "check on the title screen", the longest line */
 
 static const Menu	s_Menu =
 {
