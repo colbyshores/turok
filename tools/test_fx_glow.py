@@ -78,6 +78,7 @@ prog = r'''
 #include <stdlib.h>
 #include <math.h>
 #include "turok_fx.h"
+#include "../src/tgfx_stage.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
@@ -87,6 +88,7 @@ int g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass;
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_heat_use(int i) { (void) i; } static void turok_fx_water_use(int i) { (void) i; } static void turok_fx_wrefl_use(int i) { (void) i; }
 static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}
@@ -113,7 +115,7 @@ static TGfxDrawState s_stage_st[STAGE_MAX];
 static float s_stage_mp[STAGE_MAX][16];
 static int s_stage_nv[STAGE_MAX];
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) {
+                                      const TGfxDrawState *st, const float *mp, int fx) {
   (void)prim;
   if (s_staged_draws < STAGE_MAX && nv <= 18) {
     memcpy(s_stage_v[s_staged_draws], v, (size_t)nv * sizeof(TGfxVtxDyn));

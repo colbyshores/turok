@@ -64,11 +64,11 @@ ok(len(execs) == 1 and execs[0][0] == "port/src/common/07_stage_replay.inc", "ON
 defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc", "port/src/effects/**/*.inc"])
 ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/effects/gl/heat_gl.inc"],
    "each backend realises the copy once (GL, PICA)")
-ok("if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY)" in stage, "the replay dispatches the op by kind")
-ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT)" in stage, "the heat side table is reached only for a flagged record")
+ok(stage.count("case TGFX_STAGE_SCENE_COPY: tgfx_scene_copy_apply(") == 1, "the replay dispatches the op by kind")
+ok("if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {" in stage and "if (f & TGFX_MF_HEAT) turok_fx_heat_use(d->fx);" in fx.read_text(), "the heat side table is reached only for a flagged record")
 ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA \| TGFX_MF_HEATSHOT \| TGFX_MF_NOGLOW \| TGFX_MF_GLOWFORCE\)", stage) is not None,
    "the particle tags are stripped before the record is stored (no backend sees them)")
-ok("turok_fx_heat" not in stage.replace("turok_fx_heat_replay", "").replace("g_turok_fx_heat_cur", ""), "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
+ok("turok_fx_heat" not in stage and "heat" not in (fxdir / "fx.h").read_text().split("turok_fx_world_draw(TGfxNativeDraw *d")[1].split("\n}\n")[0], "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
 ok("if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_gate.mirror) turok_fx_gather(" in stage, "the source gather runs only for glow or heat, and not for the mirror's copy of a draw")
 fxs = fx.read_text()
 ok("if (g_cfg_fx_heat) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
@@ -109,6 +109,7 @@ prog = r'''
 #include <stdlib.h>
 #include <math.h>
 #include "turok_fx.h"
+#include "../src/tgfx_stage.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
@@ -119,6 +120,7 @@ static void turok_fx_grass_end_frame(void) {}   /* the grass (fx_ground.inc) has
 static void turok_fx_wrefl_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_water_use(int i) { (void) i; } static void turok_fx_wrefl_use(int i) { (void) i; }
 static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
@@ -146,12 +148,13 @@ static char s_log[256]; static int s_logn; static uint32_t s_idx;
 static float s_copy_x[2];
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_log[s_logn++] = 'C'; s_copy_x[0] = x0; s_copy_x[1] = x1; return ++s_idx; }
 static TGfxVtxDyn s_dv[1024]; static int s_dvn;
+static int s_dyn_fx;
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) { (void)prim;(void)st;(void)mp;
+                                      const TGfxDrawState *st, const float *mp, int fx) { (void)prim;(void)st;(void)mp; s_dyn_fx = fx;
   if (nv <= 1024) { memcpy(s_dv, v, sizeof(TGfxVtxDyn) * (size_t) nv); s_dvn = nv; }
   s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'D' : 'o'; return ++s_idx; }
 static uint8_t s_mesh_prim[3]; static float s_mesh_disp;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
   (void)m;(void)st;(void)mp; memcpy(s_mesh_prim, mat->prim, 3); s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
 static int s_tex_made;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; s_tex_made++; return 7; }
@@ -245,8 +248,7 @@ int main(void) {
   ok(s_heat.ndraw == 1 && s_heat.draw[0].disp[1] > 0.0f, "the patch draw has its side-table entry");
   ok(s_copy_x[0] > -1.0f && s_copy_x[1] < 1.0f && s_copy_x[0] < 0.0f && s_copy_x[1] > 0.0f, "a sub-rect copy around the patch's columns");
   ok(s_lava_calls == 0 && s_mesh_made == 0, "fx_heat 1 reads no lava and builds no volume");
-  turok_fx_heat_replay(1); ok(g_turok_fx_heat_cur == NULL, "the copy op has no side-table entry");
-  turok_fx_heat_replay(2); ok(g_turok_fx_heat_cur == &s_heat.draw[0], "the patch record finds its entry");
+  ok(s_heat.ndraw == 1 && s_dyn_fx == 0, "the patch record names its entry");
   /* ---- tier 2 (A + curtains) ---- */
   g_cfg_fx_heat = 2; turok_fx_end_frame(); frame(); turok_fx_stage_overlays();
   ok(s_lava_calls == 1 && s_vol.npool == 2, "medium: the level's lava list is read once (two pools)");

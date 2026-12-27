@@ -52,7 +52,7 @@ OBJS = {
 PER_FRAME = {
     # heat warp (effects/fx_heat.inc, heat_volume.inc)
     "turok_fx_heat_stage": 1, "fxh_build_patches": 1, "fxh_confirm_pools": 1, "fxh_frustum": 1,
-    "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "turok_fx_heat_replay": 1,
+    "fxh_chunk_visible": 1, "fxh_fog_fade": 1, "turok_fx_heat_use": 1,
     "turok_fx_heat_end_frame": 1, "turok_fx_heat_particle": 1, "fxh_cull_ranges": 1, "fxh_clock_step": 1, "fxh_pool_levels": 1, "fxh_track": 1, "fxh_emit_patch": 1,
     # the shared seams and the other effects (effects/fx.inc, fx_sources, fx_glow, fx_water, shadow_round)
     "turok_fx_gather": 1, "turok_fx_sources_finish": 1, "turok_fx_view_now": 1, "turok_fx_stage_overlays": 1,
@@ -60,10 +60,10 @@ PER_FRAME = {
     "turok_fx_halo_capture": 1, "turok_fx_build_halos": 1, "turok_fx_halo_mask": 1,
     "fxgb_bright": 1, "fx_census_note": 1,
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
-    "turok_fx_water_replay": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
+    "turok_fx_params": 1, "turok_native_replay_op": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
     # the water's reflection overlay / surface warp (effects/fx_water.inc, c3d/water_c3d.inc; seam 2b)
-    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_replay": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
+    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
     "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_probe_want": 1, "fxw_warp_radius": 1,
     "fxw_depth_line": 1, "c3d_fx_wrefl_stage": 1,
     "c3d_fx_wrefl_apply": 1, "c3d_fx_wrefl_ready": 1,
@@ -74,7 +74,7 @@ PER_FRAME = {
     "turok_fx_shadow_begin": 1, "turok_fx_shadow_end": 1, "turok_fx_shadow_collect": 1, "turok_fx_stage_shadows": 1, "turok_fx_shadow_end_frame": 1,
     "fx_piece_receives": 1, "fx_piece_pull": 1, "fx_piece_add": 1, "turok_fx_piece_end_frame": 1, "drawOutlines": 1, "silReady": 1, "tgfx_sil_on": 1, "tgfx_sil_off": 1, "c3d_fx_light_ready": 1,
     # the flames' light on the world (effects/fx_lights.inc, fx_worldpiece, c3d/worldpiece_c3d; seam 9)
-    "turok_fx_light_collect": 1, "turok_fx_stage_lights": 1, "turok_fx_light_update": 1, "turok_fx_light_replay": 1, "turok_fx_light_end_frame": 1,
+    "turok_fx_light_collect": 1, "turok_fx_stage_lights": 1, "turok_fx_light_update": 1, "turok_fx_light_end_frame": 1,
     "fx_piece_shines": 1, "turok_fx_grass_floor": 1, "c3d_fx_light_stage": 1, "c3d_fx_light_apply": 1, "c3d_fx_stencil_off": 1,
     # the sun's light shafts (effects/fx_rays.inc, gfx_citro3d.cpp; seam 8)
     "turok_fx_rays_mask": 1, "turok_fx_rays_draw": 1, "fxr_strength": 1, "tgfx_rays_mask": 1, "tgfx_rays_draw": 1, "drawRays": 1, "raysExec": 1,

@@ -28,8 +28,9 @@ PROG = r"""
 #include <string.h>
 #include <math.h>
 #include "turok_fx.h"
+#include "../src/tgfx_stage.h"
 #define TENV 0
-TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 2, g_cfg_fx_lights = 1, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 0;
+TurokFxFrame g_turok_fx; const TurokFxLightDraw *g_turok_fx_light_cur; int g_cfg_fx_glow = 2, g_cfg_fx_lights = 1, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 0;
 static uint8_t tex[2][32 * 32 * 4]; static int ntex;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; memcpy(tex[ntex], t, (size_t) w * h * 4); return ++ntex; }
 static float bmn[3] = { -50, -20, -30 }, bmx[3] = { 70, 40, 90 };
@@ -37,15 +38,15 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { (void) m; *
 static TGfxMesh s_floor; static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return s_floor; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static TGfxMaterial lastm; static int staged;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st; (void) mp; lastm = *mat; return (uint32_t) ++staged; }
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) { (void) m; (void) st; (void) mp; lastm = *mat; return (uint32_t) ++staged; }
 static void turok_fx_view_now(void) {}
 static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
-static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 static TurokFxSource src[24]; static int nsrc; int turok_fx_sources(const TurokFxSource **o) { *o = src; return nsrc; }
 #define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
 #include "%E%/fx.h"
 #include "%E%/fx_worldpiece.inc"
 #include "%E%/fx_lights.inc"
+#include "../../tools/fx_rec_stub.h"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
 static void lamp(int i, float x, float d, int kinds) { TurokFxSource *s = &src[i]; memset(s, 0, sizeof *s); s->pos[0] = x; s->radius = 60; s->dist2 = d * d; s->kinds = (uint8_t) kinds; s->rgb[0] = 200; s->rgb[1] = 100; }
@@ -63,7 +64,7 @@ int main(void) {
     h = row(d->fx[4], o) * 0.028571429f + 0.8f;
     if (fabsf(row(d->fx[2], o) - (i == 0 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f || fabsf(row(d->fx[3], o) - (i == 2 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f || fabsf(h - (i == 1 ? 0.5f + 0.5f * k : 0.5f)) > 1e-3f) good = 0; }
   ok(good, "a turned, scaled, moved piece: the light in the textures' middle, its reach on their edges");
-  { s_piece.draw[0].idx1 = 7; turok_fx_light_replay(7); ok(d->bit == 2 && g_turok_fx_light_cur == d && !((2 | 4 | 8 | 32) & (TURFX_GRASS_BIT | 1)), "stencil bit 1 for the first light; the grass and the sun probe have their own"); s_piece.cursor = 0; }
+  { turok_fx_piece_use(0); ok(d->bit == 2 && g_turok_fx_light_cur == d && !((2 | 4 | 8 | 32) & (TURFX_GRASS_BIT | 1)), "stencil bit 1 for the first light; the grass and the sun probe have their own"); }
   s_piece.n = 0; s_lights.light[0].pos[0] = 3000; turok_fx_light_collect(5, &m, mp, mv); ok(s_piece.n == 0, "a piece out of reach is not lit");
   s_lights.light[0].pos[0] = 1100;
   m.key.flags = TGFX_MF_LIGHTING; turok_fx_light_collect(5, &m, mp, mv); m.key.flags = 0;

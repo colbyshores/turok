@@ -133,6 +133,29 @@ void turok_fx_stage_overlays(void)
     if (g_cfg_fx_rays) turok_fx_rays_draw();
 }
 
+/* ============================ replay ============================
+ * A draw's parameters are the backend's for that draw only. */
+const TurokFxGrassDraw *g_turok_fx_grass_cur;
+const TurokFxLightDraw *g_turok_fx_light_cur;
+const TurokFxHeatDraw  *g_turok_fx_heat_cur;
+const TurokFxWaterDraw *g_turok_fx_water_cur;
+const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
+static int turok_fx_params(const TGfxNativeDraw *d)
+{
+    const uint32_t f = d->mat.key.flags;
+    if (d->fx < 0) return 0;
+    if (f & TGFX_MF_GRASS) turok_fx_grass_use(d->fx);
+    else if (f & TGFX_MF_GLOWLIGHT) turok_fx_piece_use(d->fx);
+    else if (f & TGFX_MF_WREFL) turok_fx_wrefl_use(d->fx);
+    else if (f & TGFX_MF_HEAT) turok_fx_heat_use(d->fx);
+    else turok_fx_water_use(d->fx);
+    return 1;
+}
+static void turok_fx_params_done(void)
+{
+    g_turok_fx_grass_cur = NULL; g_turok_fx_light_cur = NULL; g_turok_fx_wrefl_cur = NULL; g_turok_fx_heat_cur = NULL; g_turok_fx_water_cur = NULL;
+}
+
 /* ============================ the frame boundary ============================ */
 static __attribute__((noinline)) void turok_fx_end_frame(void)
 {

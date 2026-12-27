@@ -47,6 +47,7 @@ void plat3dsFloatMode(void) {}
 #include <stdlib.h>
 #include <math.h>
 #include "turok_fx.h"
+#include "../src/tgfx_stage.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
@@ -55,6 +56,7 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat,
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}
+static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_heat_use(int i) { (void) i; }
 static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}
@@ -79,7 +81,7 @@ TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 static const char *s_pack; static int s_opened;
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n; if (!s_pack) return 0; s_opened++; snprintf(o, k, "%s", s_pack); return 1; }
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
+                                      const TGfxDrawState *st, const float *mp, int fx) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool (elevation 0) over x, z in [-2000, 3000] */
 int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig) {
   static const float t[2][9] = { { -2000,0,-2000, 3000,0,-2000, 3000,0,3000 }, { -2000,0,-2000, 3000,0,3000, -2000,0,3000 } };
@@ -87,19 +89,14 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
   for (i = 0; i < 2; i++) { memcpy(tri + 9 * i, t[i], sizeof t[i]); elev[i] = 0; pool[i] = 0; }
   return 2; }
 /* the stage (07's in the real TU) */
-typedef struct { TGfxMesh mesh; TGfxMaterial mat; int dyn_off; uint8_t kind; uint8_t screen; float mp[16];
-  uint8_t st_fog[4]; int16_t st_fmul, st_foff; uint8_t st_gf, st_df; float st_ao, st_asc, st_arat; int st_afb; } TGfxNativeDraw;
-#define TGFX_STAGE_DRAW 0
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
-#define TGFX_STAGE_MIRROR_ON 5
-#define TGFX_STAGE_MIRROR_OFF 6
 int tgfx_mirror_available(void) { return 1; }
 static int s_nat_mp_valid;
 static uint32_t turok_native_stage_op(uint8_t kind) { (void) kind; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
   (void)m;(void)st;(void)mp;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
   if (mat->key.flags & TGFX_MF_WR_WARP) s_warp_draws++;
@@ -142,7 +139,7 @@ static void frame(int n, const float *xs, const float *zs, TGfxMesh m) {
     memset(d, 0, sizeof *d); memset(mv, 0, sizeof mv);
     mv[0] = mv[5] = mv[10] = mv[15] = 1; mv[12] = xs[i]; mv[14] = zs[i];
     d->mesh = m; d->mat.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; d->dyn_off = -1; memcpy(d->mp, mv, sizeof mv);
-    turok_fx_water_stage(&d->mat, m, s_native_count + 1, mv);
+    d->fx = -1; turok_fx_water_stage(d, s_native_count + 1, mv);
     s_native_count++;
   }
 }

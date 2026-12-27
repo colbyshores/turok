@@ -36,8 +36,7 @@ PROG = r"""
 #include <stdio.h>
 #include <string.h>
 #include "turok_fx.h"
-#define TGFX_STAGE_RAYS_MASK 7
-#define TGFX_STAGE_RAYS_DRAW 8
+#include "../src/tgfx_stage.h"
 TurokFxFrame g_turok_fx; int g_cfg_fx_rays = 1;
 static int s_ops[9]; static uint32_t turok_native_stage_op(uint8_t k) { s_ops[k]++; return 1; }
 static void turok_fx_view_now(void) {}

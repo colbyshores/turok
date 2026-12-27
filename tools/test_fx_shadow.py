@@ -33,18 +33,17 @@ PROG = r"""
 #include <string.h>
 #include <math.h>
 #include "turok_fx.h"
-#define TGFX_STAGE_SIL_ON 9
-#define TGFX_STAGE_SIL_OFF 10
-TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
+#include "../src/tgfx_stage.h"
+TurokFxFrame g_turok_fx; const TurokFxLightDraw *g_turok_fx_light_cur; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
 static uint8_t strip[64 * 8 * 4]; TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; if (w * h == 512) memcpy(strip, t, sizeof strip); return 1; }
 static float bmn[8][3], bmx[8][3];
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
 static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return TGFX_NULL; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
-typedef struct { int dyn_off, tested; uint32_t skin; } TGfxNativeDraw; static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count; static float s_skin_box[2][3], s_skin_mv[16]; static int ops[12]; static uint32_t cnt;
+static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count; static float s_skin_box[2][3], s_skin_mv[16]; static int ops[12]; static uint32_t cnt;
 static uint32_t turok_native_stage_op(uint8_t k) { ops[k]++; return ++cnt; }
 static float part_mp[64][16]; static int nparts, nshade, nreach;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st;
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) { (void) m; (void) st;
   if (mat->key.flags & TGFX_MF_REACH) nreach++; else if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
 static void turok_fx_view_now(void) {}
 static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
@@ -54,6 +53,7 @@ int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
 #include "%E%/fx_worldpiece.inc"
 #include "%E%/fx_lights.inc"
 #include "%E%/fx_shadows.inc"
+#include "../../tools/fx_rec_stub.h"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
 static const float I[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };

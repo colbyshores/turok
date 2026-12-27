@@ -789,15 +789,6 @@
   },
   {
    "file": "port/src/effects/fx_heat.inc",
-   "symbol": "turok_fx_heat_replay",
-   "scope": "body",
-   "why": "heat warp, per frame",
-   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "active",
-   "branch": "feat/gfx-heatwarp"
-  },
-  {
-   "file": "port/src/effects/fx_heat.inc",
    "symbol": "turok_fx_heat_end_frame",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -898,15 +889,6 @@
   {
    "file": "port/src/effects/fx_water.inc",
    "symbol": "turok_fx_water_stage",
-   "scope": "body",
-   "why": "effects (glow, water, sky, shadows), per frame",
-   "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",
-   "status": "active",
-   "branch": "feat/gfx-effects, feat/gfx-heatwarp"
-  },
-  {
-   "file": "port/src/effects/fx_water.inc",
-   "symbol": "turok_fx_water_replay",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
    "source": "feat/gfx-heatwarp tools/check_fx_arm_ops.sh PER_FRAME list (effects branch, not on master yet)",

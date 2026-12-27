@@ -3,7 +3,6 @@
  * each samples the frame's scene copy at its own place moved by two waves per vertex.
  * Not a header; the include order in the host file is load-bearing. */
 
-const TurokFxHeatDraw *g_turok_fx_heat_cur;
 
 #ifndef FXH_A_MAX            /* (a fixture may set it) */
 #if defined(PLATFORM_3DS)
@@ -29,9 +28,8 @@ typedef struct {
 static struct {
     uint32_t frame;                               /* render frames */
     uint32_t clk_f, clk_frame; float clk_s; int clk_ok;   /* the heat clock at the last staged frame */
-    TurokFxHeatDraw draw[TURFX_HEAT_MAX];         /* this frame's draws and their records */
-    uint32_t draw_idx[TURFX_HEAT_MAX];
-    int      ndraw, cursor;
+    TurokFxHeatDraw draw[TURFX_HEAT_MAX];         /* this frame's draws */
+    int      ndraw;
     TGfxVtxDyn vtx[FXH_A_MAX * FXH_A_NV];         /* the patches' one dynamic draw */
     uint8_t  taper[2][FXH_A_NL];                  /* per shape and lattice point: the displacement, 0..255 ... */
     uint8_t  alpha[2][FXH_A_NL];                  /* ... and the alpha. Lava: the taper; rise: opaque, the noise gate alone (where
@@ -99,14 +97,6 @@ TGfxTex turok_fx_heat_noise_tex(void)
     return s_fxh_noise;
 }
 
-/* ============================ the per-draw side table ============================ */
-static __attribute__((noinline)) void turok_fx_heat_replay(uint32_t idx1)
-{
-    while (s_heat.cursor < s_heat.ndraw && s_heat.draw_idx[s_heat.cursor] < idx1) s_heat.cursor++;
-    g_turok_fx_heat_cur = (s_heat.cursor < s_heat.ndraw && s_heat.draw_idx[s_heat.cursor] == idx1)
-                          ? &s_heat.draw[s_heat.cursor] : NULL;
-}
-
 /* ============================ per frame ============================ */
 #define FXH_VIS_MAX 16       /* volume chunk draws per frame at most */
 
@@ -136,12 +126,12 @@ static __attribute__((noinline)) void fxh_fog_fade(float out[2])
     out[1] = w[1] / (w[1] - w[0]);
 }
 
-static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
+/* A draw's parameters into the table; its place there, -1 = full (the draw is then left out at replay). */
+static int fxh_push(const TurokFxHeatDraw *h)
 {
-    if (!idx1 || s_heat.ndraw >= TURFX_HEAT_MAX) return 0;
+    if (s_heat.ndraw >= TURFX_HEAT_MAX) return -1;
     s_heat.draw[s_heat.ndraw] = *h;
-    s_heat.draw_idx[s_heat.ndraw++] = idx1;
-    return 1;
+    return s_heat.ndraw++;
 }
 
 /* One patch per source, nearest first; returns the vertices written and grows the screen's x extent. Every patch is the same
@@ -561,7 +551,6 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     for (j = 0; j < nvis; j++) {
         const FxhChunk *c = &s_vol.chunk[vis[j]];
         const float *P = f->proj;
-        uint32_t idx;
         int k;
         memcpy(mp, P, sizeof mp);
         for (k = 0; k < 4; k++) mp[12 + k] = c->org[0] * P[k] + c->org[1] * P[4 + k] + c->org[2] * P[8 + k] + P[12 + k];
@@ -588,12 +577,10 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         h.noise[0] = h.noise[1] = 1.0f / 256.0f;
         h.noise[2] = 0.0f;
         h.noise[3] = ph_bn;                                             /* the shimmer patches drift up */
-        idx = turok_fx_stage_mesh_mp(c->mesh, &m, &st, mp);
-        fxh_push(&h, idx);
+        turok_fx_stage_mesh_mp(c->mesh, &m, &st, mp, fxh_push(&h));
     }
     /* A: every patch in one dynamic draw, on top of the volume. Untinted: a graded patch would show its box. */
     if (nav) {
-        uint32_t idx;
         m.prim[1] = m.prim[2] = 255;
         memset(&h, 0, sizeof h);
         h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fx_phase(FX_Q16(1.7f), 1.7f);
@@ -602,18 +589,16 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
         h.disp[2] = FXH_A_DISP_U; h.disp[3] = 0.0f;            /* wave 1: the lift */
         h.ramp[0] = 0.0f; h.ramp[1] = 1.0f; h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
         h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = fx_phase(FX_Q16(0.9f), 0.9f);
-        idx = turok_fx_stage_dyn_mp(s_heat.vtx, nav, &m, TGFX_PRIM_TRIS, &st, f->proj);
-        fxh_push(&h, idx);
+        turok_fx_stage_dyn_mp(s_heat.vtx, nav, &m, TGFX_PRIM_TRIS, &st, f->proj, fxh_push(&h));
     }
 }
 
 /* ============================ the frame boundary ============================ */
 static __attribute__((noinline)) void turok_fx_heat_end_frame(void)
 {
-    g_turok_fx_heat_cur = NULL;
     s_heat.frame++;
     s_heat.ndraw = 0;
-    s_heat.cursor = 0;
     /* the toggle went to 0 (or 1): the volume is not wanted any more */
     if (g_cfg_fx_heat < 2 && s_vol.state) fxh_release_all();
 }
+static void turok_fx_heat_use(int i) { g_turok_fx_heat_cur = &s_heat.draw[i]; }

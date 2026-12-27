@@ -181,6 +181,6 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
                 o->rgba[3] = 255;
             }
         }
-        turok_fx_stage_dyn_mp(q, (3 - L0) * 6, &m, TGFX_PRIM_TRIS, &st, f->proj);
+        turok_fx_stage_dyn_mp(q, (3 - L0) * 6, &m, TGFX_PRIM_TRIS, &st, f->proj, -1);
     }
 }

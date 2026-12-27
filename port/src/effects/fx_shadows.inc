@@ -166,13 +166,15 @@ static int fxs_part_box(FxsActor *a, TGfxMesh m, const float *mv, uint32_t skin)
 }
 
 /* For every mesh staged while an enemy is being drawn (his parts), or while shadows were near (the world). */
-static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv)
+static __attribute__((noinline)) void turok_fx_shadow_collect(const TGfxNativeDraw *d, const float *mv)
 {
+    const TGfxMaterial *mat = &d->mat;
+    const TGfxMesh m = d->mesh;
     float ctr[3], ext[3];
     int z;
     if (s_shape.cur >= 0) {
         FxsActor *a = &s_shape.actor[s_shape.cur];
-        const uint32_t skin = s_native_draws[s_native_count].skin;   /* the record being staged */
+        const uint32_t skin = d->skin;
         if (a->n >= FXS_PARTS || !(mat->key.flags & TGFX_MF_LIGHTING) || !fxs_part_box(a, m, mv, skin)) return;
         a->part[a->n].mesh = m; a->part[a->n].skin = skin;
         memcpy(a->part[a->n++].mv, mv, 16 * sizeof(float));
@@ -184,7 +186,7 @@ static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const 
             FxsPiece *p = &s_shape.piece[s_shape.npiece++];
             p->mesh = m; p->grass = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;
             p->cull = mat->key.flags & TGFX_MF_CULL_BACK;
-            memcpy(p->mv, mv, sizeof p->mv); memcpy(p->mp, mp, sizeof p->mp);
+            memcpy(p->mv, mv, sizeof p->mv); memcpy(p->mp, d->mp, sizeof p->mp);
             memcpy(p->ctr, ctr, sizeof p->ctr); memcpy(p->ext, ext, sizeof p->ext);
             return;
         }
@@ -288,7 +290,7 @@ void turok_fx_stage_shadows(void)
         for (p = 0; p < A->n; p++) {
             float mp[16];
             fxs_image_mp(A, c[a], R[a], A->part[p].mv, mp);
-            {   const uint32_t idx = turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp);
+            {   const uint32_t idx = turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp, -1);
                 if (idx) {   /* tested: the outline is inside its image, no eye culls it */
                     s_native_draws[idx - 1].skin = A->part[p].skin; s_native_draws[idx - 1].tested = 1; } }
         }
@@ -307,8 +309,8 @@ void turok_fx_stage_shadows(void)
             fxs_image_mp(A, c[a], R[a], q->mv, mp);
             d = fxs_draw(A, q, c[a], R[a], mp);
             d->d.reach = 1;
-            d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &w, &st, d->mp);
-            if (d->idx1) s_native_draws[d->idx1 - 1].tested = 1;     /* no eye culls it */
+            {   const uint32_t idx = fx_piece_stage(d, &w, &st);
+                if (idx) s_native_draws[idx - 1].tested = 1; }       /* no eye culls it */
         }
         turok_native_stage_op(TGFX_STAGE_SIL_OFF);
         /* the pieces to keep in the next frame */
@@ -336,7 +338,7 @@ void turok_fx_stage_shadows(void)
                 d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1); d->d.over = (uint8_t) over;
                 d->mp[14] += fx_piece_pull(over, q->ctr[1]);
                 m.key.flags = d->cull | FX_PIECE_FLAGS | TGFX_MF_SHADE;
-                d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
+                fx_piece_stage(d, &m, &st);
             }
         }
     }

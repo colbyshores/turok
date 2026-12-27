@@ -55,5 +55,5 @@ void turok_crosshair_stage(int dot)
         }
     fx_overlay(&m, &st, TGFX_CC_SHADE, TGFX_RM_XLU_SURF_NODEPTH, 0, TGFX_ZMODE_OPA);
     st.dt = st.dc = 0;                                          /* the world never hides it */
-    turok_fx_stage_dyn_mp(v, (int) (o - v), &m, TGFX_PRIM_TRIS, &st, mp);
+    turok_fx_stage_dyn_mp(v, (int) (o - v), &m, TGFX_PRIM_TRIS, &st, mp, -1);
 }

@@ -60,11 +60,11 @@ ok(re.search(r"if \(g_cfg_fx_grass\)\s*\n\s*turok_fx_stage_grass\(\);", scene) i
    and scene.index("turok_fx_stage_grass();") > scene.index("CScene__DrawEnvironment(pThis);")
    and scene.index("turok_fx_stage_grass();") < scene.index("CScene__DrawTransparentInstances(pThis);"),
    "scene.c: the stage point is after the environment, before the transparent ones")
-calls = [l for l in re.findall(r"^.*turok_fx_grass_collect\(.*$", stage, re.M) if "static void" not in l]
-ok(len(calls) == 2 and all(l.strip().startswith("if (g_cfg_fx_grass) turok_fx_grass_collect(") for l in calls),
+hooks = (fxdir / "fx.h").read_text()
+ok(stage.count("turok_fx_world_draw(d, ") == 2 and "    if (g_cfg_fx_grass) turok_fx_grass_collect(d, mv);" in hooks,
    "both visible-mesh stage paths collect only under fx_grass")
-ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_GRASS) {" in stage,
-   "the replay reaches the grass side table only for a flagged record")
+ok("if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {" in stage and "#define TURFX_DRAW_FLAGS (TGFX_MF_GRASS |" in hooks,
+   "the replay reaches the ground detail's table only for a flagged record")
 ok("if (!(g_cfg_fx_grass | s_ground.ncand | s_ground.ndraw)) return;" in src, "the frame boundary does nothing while off")
 ok(re.search(r"void turok_fx_stage_grass\(void\)\s*\{.*?if \(!g_cfg_fx_grass\) return;", src, re.S) is not None,
    "the stage returns first thing while off")
@@ -112,6 +112,7 @@ prog = r'''
 #include <stdlib.h>
 #include <math.h>
 #include "turok_fx.h"
+#include "../src/tgfx_stage.h"
 #define TUROK_DEV 0
 int g_cfg_fx_grass, g_cfg_fx_heat, g_cfg_debug;
 TurokFxFrame g_turok_fx;
@@ -157,13 +158,14 @@ static const char *s_pack_path = "/nonexistent";
 int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", s_pack_path); return 1; }
 void turokLog(const char *fmt, ...) { (void) fmt; }
 static int s_staged; static TGfxMaterial s_staged_mat;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%E%/fx.h"
 #include "%E%/grass_mesh.inc"
 #include "%E%/grass_masks.inc"
 #include "%E%/fx_ground.inc"
+#include "../../tools/fx_rec_stub.h"
 static int fail;
 static void ok(int c, const char *w) { printf("%-74s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static TGfxVtxN64 V(int x, int y, int z, int s, int t, int r) { TGfxVtxN64 v; memset(&v, 0, sizeof v);
@@ -342,16 +344,16 @@ int main(void) {
     turok_fx_stage_grass();
     ok(s_staged == 0, "fx_grass 0: the stage does nothing");
     g_cfg_fx_grass = 1;
-    turok_fx_grass_collect(5, &m, mp, mv, 0);
+    turok_fx_grass_collect(5, &m, mp, mv);
     ok(s_ground.ncand == 1, "a grass-textured staged section is a candidate");
-    { TGfxMaterial m2 = m; m2.tex = 51; turok_fx_grass_collect(5, &m2, mp, mv, 0);
+    { TGfxMaterial m2 = m; m2.tex = 51; turok_fx_grass_collect(5, &m2, mp, mv);
       ok(s_ground.ncand == 1, "the same mesh drawn with a non-grass texture is not"); }
     /* the piece as it is placed: a slab on its side or its back has no floor, for the grass, the flames' light and the shadows */
     { static const float up[6][3] = { {1,0,0}, {0,0,-1}, {0,-1,0}, {.8f,.6f,0}, {0,.8f,.6f}, {0,.35f,0} }; int bad = 0, u;
       for (u = 0; u < 6; u++) {
         float t[16]; const int lies = u > 3, was = s_ground.ncand;
         memcpy(t, mv, sizeof t); memcpy(t + 4, up[u], sizeof up[u]);
-        turok_fx_grass_collect(5, &m, mp, t, 0);
+        turok_fx_grass_collect(5, &m, mp, t);
         bad += (s_ground.ncand - was != lies) + ((turok_fx_grass_floor(5, t) != TGFX_NULL) != lies);
         s_ground.ncand = was; }
       ok(!bad, "only a piece that lies within 45 degrees of flat has a floor"); }
@@ -360,7 +362,7 @@ int main(void) {
     ok(s_staged == 1 && s_ground.ndraw == 1, "one record for the section, whatever its shells");
     ok((s_staged_mat.key.flags & TGFX_MF_GRASS) && s_staged_mat.tex == s_fxg_noise, "the record is a grass draw on the noise");
     if (s_ground.ndraw == 1 && e) {
-      const TurokFxGrassDraw *d = &s_ground.draw[0].d; int mono = 1, seen = 0;
+      const TurokFxGrassDraw *d = &s_ground.draw[0]; int mono = 1, seen = 0;
       float dist[TURFX_GRASS_CK_MAX];
       for (i = 0; i < d->nck; i++) {
         int c; for (c = 0; c < e->nck; c++) if (e->ck[c][0] == d->ck[i * 3]) break;
@@ -387,20 +389,20 @@ int main(void) {
     ok(s_ground.ncand == 0 && s_ground.ndraw == 0, "the frame boundary empties the lists");
     { const float e0 = g_turok_fx.eye[0], e1 = g_turok_fx.eye[1], e2 = g_turok_fx.eye[2];
       s_target_h = 1024; g_turok_fx.eye[0] = g_turok_fx.eye[2] = -700.0f; g_turok_fx.eye[1] = 300.0f;
-      turok_fx_grass_collect(5, &m, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
-      ok(s_ground.ndraw == 1 && fabsf(s_ground.draw[0].d.fx[7][3] * s_fxg_look.range * FXG_RES_CAP - 1.0f) < 1e-5f,
+      turok_fx_grass_collect(5, &m, mp, mv); s_staged = 0; turok_fx_stage_grass();
+      ok(s_ground.ndraw == 1 && fabsf(s_ground.draw[0].fx[7][3] * s_fxg_look.range * FXG_RES_CAP - 1.0f) < 1e-5f,
          "PC at 1024 lines: the range scales with the render height, capped at x3 (720 lines)");
-      if (s_ground.ndraw == 1 && e) far_edge(e, &s_ground.draw[0].d, s_tex[1], FXG_RES_CAP);
+      if (s_ground.ndraw == 1 && e) far_edge(e, &s_ground.draw[0], s_tex[1], FXG_RES_CAP);
       turok_fx_grass_end_frame();
       g_turok_fx.eye[0] = e0; g_turok_fx.eye[1] = e1; g_turok_fx.eye[2] = e2;
-      s_target_h = 360; turok_fx_grass_collect(5, &m, mp, mv, 0); turok_fx_stage_grass();
-      ok(s_ground.ndraw == 1 && fabsf(s_ground.draw[0].d.fx[7][3] * s_fxg_look.range * 1.5f - 1.0f) < 1e-5f,
+      s_target_h = 360; turok_fx_grass_collect(5, &m, mp, mv); turok_fx_stage_grass();
+      ok(s_ground.ndraw == 1 && fabsf(s_ground.draw[0].fx[7][3] * s_fxg_look.range * 1.5f - 1.0f) < 1e-5f,
          "PC at 360 lines: x1.5 (proportional below the cap)");
       turok_fx_grass_end_frame();
       s_target_h = 240; }
     { TGfxMaterial mp2 = m; mp2.key.combine = TGFX_CC_PRIMITIVE; mp2.prim[0] = 200; mp2.prim[1] = 10; mp2.prim[2] = 20;
-      turok_fx_grass_collect(5, &mp2, mp, mv, 0); s_staged = 0; turok_fx_stage_grass();
-      ok(s_staged == 1 && s_staged_mat.prim[0] == 255 && s_staged_mat.prim[1] == 20 && s_ground.draw[0].d.fx[0][3] == 0.0f,
+      turok_fx_grass_collect(5, &mp2, mp, mv); s_staged = 0; turok_fx_stage_grass();
+      ok(s_staged == 1 && s_staged_mat.prim[0] == 255 && s_staged_mat.prim[1] == 20 && s_ground.draw[0].fx[0][3] == 0.0f,
          "a PRIM-only combiner tints with PRIM and drops the vertex shade");
       turok_fx_grass_end_frame(); }
     g_cfg_fx_grass = 0; turok_fx_grass_end_frame(); }

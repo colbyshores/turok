@@ -49,19 +49,19 @@ static int fxl_textures(void)
 }
 
 /* For every opaque world piece staged while a light is on: is it within a light's reach? */
-static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv)
+static __attribute__((noinline)) void turok_fx_light_collect(const TGfxNativeDraw *rec, const float *mv)
 {
     float ctr[3], ext[3];
     TGfxMesh floor_;
     int k, l;
-    if (!fx_piece_receives(mat) || !fx_world_box(m, mv, ctr, ext)) return;
-    floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
+    if (!fx_piece_receives(&rec->mat) || !fx_world_box(rec->mesh, mv, ctr, ext)) return;
+    floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(rec->mesh, mv) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
     for (l = 0; l < s_lights.n; l++) {
         const FxlLight *L = &s_lights.light[l];
         const float ir = 0.5f / L->reach;
         FxPiece *d, *o;
         if (!TURFX_LT(fx_box_dist2(ctr, ext, L->pos), L->reach * L->reach)) continue;
-        if (!(d = fx_piece_add(m, mp, mat->key.flags & TGFX_MF_CULL_BACK, FXL_LIT))) return;
+        if (!(d = fx_piece_add(rec->mesh, rec->mp, rec->mat.key.flags & TGFX_MF_CULL_BACK, FXL_LIT))) return;
         d->light = (uint8_t) l;
         d->d.bit = L->bit;
         /* object space -> the light's box, 0..1 across: x and z on the disc, y on the strip. The rows are the ground detail's
@@ -75,7 +75,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(TGfxMesh m, const T
         d->d.fx[3][3] = 0.5f + (mv[14] - L->pos[2]) * ir;
         d->d.fx[4][3] = (0.5f - 0.8f + (mv[13] - L->pos[1]) * ir) * 35.0f;
         d->mp[14] += fx_piece_pull(0, 0.0f);
-        if (floor_ != TGFX_NULL && (o = fx_piece_add(floor_, mp, d->cull, FXL_LIT))) {      /* once more, over the blades */
+        if (floor_ != TGFX_NULL && (o = fx_piece_add(floor_, rec->mp, d->cull, FXL_LIT))) {      /* once more, over the blades */
             o->light = d->light; o->d = d->d; o->d.over = 1;
             o->mp[14] += fx_piece_pull(1, ctr[1]);
         }
@@ -96,7 +96,7 @@ void turok_fx_stage_lights(void)
         FxPiece *d = &s_piece.draw[i];
         m.key.flags = d->cull | FX_PIECE_FLAGS;
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * s_lights.light[d->light].col[k]);
-        d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
+        fx_piece_stage(d, &m, &st);
     }
 }
 

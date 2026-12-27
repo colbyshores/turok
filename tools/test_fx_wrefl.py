@@ -36,9 +36,10 @@ glfx = (repo / "port/src/effects/gl/water_gl.inc").read_text()
 # --- static: the gates and the backends ---
 ok("if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_wrefl_stage();" in fx.read_text(),
    "the overlay point enters the reflection only under fx_water 2, 3 or the warp")
-ok(stage.count("if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(") == 2,
+ok(stage.count("turok_fx_world_draw(d, ") == 2 and "if ((g_cfg_fx_water | g_cfg_fx_water_warp) && turok_fx_water_cand(" in (fxdir / "fx.h").read_text(),
    "both mesh stage paths classify water only under fx_water / fx_water_warp")
-ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_WREFL) {" in stage, "replay reaches the overlay's side table only for a WREFL record")
+ok("if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {" in stage and "if (f & TGFX_MF_WREFL) turok_fx_wrefl_use(d->fx);" in fx.read_text(),
+   "replay reaches the overlay's table only for a WREFL record")
 ok("s_fxw_pending" not in stage and "turok_fx_wrefl_flush" not in stage, "no in-stream hook left in the stage paths")
 m = re.search(r"ifu water_en\n\tifu heat_en\n.*?\.else\n\tifu grass_en\n.*?\t\.else\n\t\tifu wrefl_en\n", pica, re.S)
 ok(m is not None, "PICA: wrefl_en is nested under water_en (the else of heat_en, then of grass_en): other draws run no new instruction")
@@ -75,6 +76,7 @@ void plat3dsFloatMode(void) {}
 #include <stdlib.h>
 #include <math.h>
 #include "turok_fx.h"
+#include "../src/tgfx_stage.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
@@ -83,6 +85,7 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat,
 static void turok_fx_heat_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_heat_use(int i) { (void) i; }
 static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}   /* the ground detail (fx_ground.inc): tools/test_fx_grass.py */
@@ -104,7 +107,7 @@ void tgfx_tex_release(TGfxTex t) { (void)t; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }
 static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
+                                      const TGfxDrawState *st, const float *mp, int fx) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool, elevation 0, the regions covering x, z in [-2000, 3000] */
 int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig) {
   static const float t[2][9] = { { -2000,0,-2000, 3000,0,-2000, 3000,0,3000 }, { -2000,0,-2000, 3000,0,3000, -2000,0,3000 } };
@@ -112,19 +115,14 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
   for (i = 0; i < 2; i++) { memcpy(tri + 9 * i, t[i], sizeof t[i]); elev[i] = 0; pool[i] = 0; }
   return 2; }
 /* the stage (07's in the real TU) */
-typedef struct { TGfxMesh mesh; TGfxMaterial mat; int dyn_off; uint8_t kind; uint8_t screen; float mp[16];
-  uint8_t st_fog[4]; int16_t st_fmul, st_foff; uint8_t st_gf, st_df; float st_ao, st_asc, st_arat; int st_afb; } TGfxNativeDraw;
-#define TGFX_STAGE_DRAW 0
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
-#define TGFX_STAGE_MIRROR_ON 5
 int tgfx_mirror_available(void) { return 1; }
-#define TGFX_STAGE_MIRROR_OFF 6
 static int s_nat_mp_valid; static int s_ops[8]; static int s_strength;
 static uint32_t turok_native_stage_op(uint8_t kind) { s_ops[kind]++; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
+static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
   (void)m; s_last_ty = mp[13]; s_strength = mat->prim[3];
   if (st->zm == TGFX_ZMODE_DEC || !st->dt || !st->dc || st->du) s_bad_depth++;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
@@ -166,7 +164,7 @@ static void frame(int n, const float *xs, const float *zs, const float *hs) {
     memset(d, 0, sizeof *d); memset(mv, 0, sizeof mv);
     mv[0] = mv[5] = mv[10] = mv[15] = 1; mv[12] = xs[i]; mv[13] = hs ? hs[i] : 0.0f; mv[14] = zs[i];
     d->mesh = 1; d->mat.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; d->dyn_off = -1; memcpy(d->mp, mv, sizeof mv);
-    turok_fx_water_stage(&d->mat, 1, s_native_count + 1, mv);
+    d->fx = -1; turok_fx_water_stage(d, s_native_count + 1, mv);
     s_native_count++;
   }
 }
