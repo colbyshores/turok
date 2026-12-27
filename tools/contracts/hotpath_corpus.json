@@ -734,7 +734,7 @@
    "status": "active"
   },
   {
-   "file": "port/src/effects/fx_heat.inc",
+   "file": "port/src/effects/fx_heat.c",
    "symbol": "turok_fx_heat_stage",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -743,7 +743,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_heat.inc",
+   "file": "port/src/effects/fx_heat.c",
    "symbol": "fxh_build_patches",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -752,7 +752,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/heat_volume.inc",
+   "file": "port/src/effects/heat_volume.c",
    "symbol": "fxh_confirm_pools",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -761,7 +761,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/heat_volume.inc",
+   "file": "port/src/effects/heat_volume.c",
    "symbol": "fxh_frustum",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -770,7 +770,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/heat_volume.inc",
+   "file": "port/src/effects/heat_volume.c",
    "symbol": "fxh_chunk_visible",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -779,7 +779,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_heat.inc",
+   "file": "port/src/effects/fx_heat.c",
    "symbol": "fxh_fog_fade",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -788,7 +788,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_heat.inc",
+   "file": "port/src/effects/fx_heat.c",
    "symbol": "turok_fx_heat_end_frame",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -797,7 +797,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_heat.inc",
+   "file": "port/src/effects/fx_heat.c",
    "symbol": "turok_fx_heat_particle",
    "scope": "body",
    "why": "heat warp, per frame",
@@ -806,7 +806,7 @@
    "branch": "feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_sources.inc",
+   "file": "port/src/effects/fx_sources.c",
    "symbol": "turok_fx_gather",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -815,7 +815,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_sources.inc",
+   "file": "port/src/effects/fx_sources.c",
    "symbol": "turok_fx_sources_finish",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -824,7 +824,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx.inc",
+   "file": "port/src/effects/fx.c",
    "symbol": "turok_fx_view_now",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -833,7 +833,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx.inc",
+   "file": "port/src/effects/fx.c",
    "symbol": "turok_fx_stage_overlays",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -842,8 +842,8 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_sources.inc",
-   "symbol": "turok_fx_halo_capture",
+   "file": "port/src/effects/fx_sources.c",
+   "symbol": "fxsrc_sprite",
    "scope": "body",
    "why": "glow halos: per emissive sprite, per frame",
    "source": "fix/glow-halo tools/check_fx_arm_ops.sh PER_FRAME list",
@@ -851,7 +851,7 @@
    "branch": "fix/glow-halo"
   },
   {
-   "file": "port/src/effects/fx_glow.inc",
+   "file": "port/src/effects/fx_glow.c",
    "symbol": "turok_fx_build_halos",
    "scope": "body",
    "why": "glow halos: the overlay draws, per frame",
@@ -860,7 +860,7 @@
    "branch": "fix/glow-halo"
   },
   {
-   "file": "port/src/effects/fx.inc",
+   "file": "port/src/effects/fx.c",
    "symbol": "turok_fx_fog_at",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -869,7 +869,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/shadow_round.inc",
+   "file": "port/src/effects/shadow_round.c",
    "symbol": "turok_fx_shadow_frame",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -878,7 +878,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/shadow_round.inc",
+   "file": "port/src/effects/shadow_round.c",
    "symbol": "turok_fx_shadow_stretch",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -887,7 +887,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_water.inc",
+   "file": "port/src/effects/fx_water.c",
    "symbol": "turok_fx_water_stage",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -896,7 +896,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx.inc",
+   "file": "port/src/effects/fx.c",
    "symbol": "turok_fx_sky_publish",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -905,7 +905,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx_water.inc",
+   "file": "port/src/effects/fx_water.c",
    "symbol": "turok_fx_sky_affine",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -914,7 +914,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx.inc",
+   "file": "port/src/effects/fx.c",
    "symbol": "turok_fx_end_frame",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -923,7 +923,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/fx.inc",
+   "file": "port/src/effects/fx.c",
    "symbol": "turok_fx_preset_get",
    "scope": "body",
    "why": "effects (glow, water, sky, shadows), per frame",
@@ -1368,7 +1368,7 @@
    "branch": "feat/updater"
   },
   {
-   "file": "port/src/effects/fx_glow.inc",
+   "file": "port/src/effects/fx_glow.c",
    "symbol": "turok_fx_halo_mask",
    "scope": "body",
    "why": "glow halos: the union-mask lookup per halo, per frame (upload is cold, first use)",
@@ -1377,7 +1377,7 @@
    "branch": "fix/3ds-fx-pass2"
   },
   {
-   "file": "port/src/effects/fx_glow.inc",
+   "file": "port/src/effects/fx_glow.c",
    "symbol": "turok_fx_tex_created",
    "scope": "body",
    "why": "glow halos: the union-mask derivation once per texture decode (seam 3b)",
@@ -1386,7 +1386,7 @@
    "branch": "fix/3ds-fx-pass2"
   },
   {
-   "file": "port/src/effects/fx_glow.inc",
+   "file": "port/src/effects/fx_glow.c",
    "symbol": "fxgm_needs_mask",
    "scope": "body",
    "why": "glow halos: the shape test inside the per-decode mask derivation",

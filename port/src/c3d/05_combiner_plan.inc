@@ -314,7 +314,7 @@ static void c3d_plan_fog(C3dMatPlan *p, int mode)
     p->fog        = mode;
 }
 
-/* The water reflection (turok_fx.h seam 2), for a TGFX_MF_WATER material only. The vertex program puts
+/* The water reflection (effects/fx_draw.h), for a TGFX_MF_WATER material only. The vertex program puts
  * the reflection weight in the shade colour, so a combiner stage that reads the shade RGB reads a stage
  * constant instead (C3D_S_WLIT: the draw's shade, which is constant across a flat water section and is
  * evaluated on the CPU at stage time), and one stage is added in front of the fog:
@@ -368,7 +368,7 @@ static void c3d_fx_plan_water(C3dMatPlan *p)
     p->water = 1;
 }
 
-/* The heat warp (turok_fx.h seam 6): ONE stage, whatever the material's combiner said. RGB = the scene copy
+/* The heat warp (effects/fx_draw.h): ONE stage, whatever the material's combiner said. RGB = the scene copy
  * (unit 0, projective) x the tint constant (PRIM: white, or the warm grade at fx_heat 3); alpha = the noise
  * gate (unit 1's alpha, the gate baked into the texture) x the vertex alpha. The GL twin is the native
  * program's u_fxh branch. Blend, depth and the zero-coverage discard stay the render mode's. */
@@ -388,7 +388,7 @@ static void c3d_fx_plan_heat(C3dMatPlan *p)
     p->nstages = 1;
 }
 
-/* The shell grass (turok_fx.h seam 7): THREE stages, whatever the ground's combiner said (the stage constants are
+/* The shell grass (effects/fx_draw.h): THREE stages, whatever the ground's combiner said (the stage constants are
  * the material's ENV = 0.5 grey and PRIM = twice the ground combiner's colour, evaluated on the CPU at stage time):
  *   0  rgb = INTERPOLATE(TEXTURE0, CONSTANT, TEXTURE1.rgb): the noise's colour variation (stored at half) faded to
  *            0.5 by the ramp's rgb (the distance's colour fade; 1 near, 0 far)
@@ -689,7 +689,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
     p->cull = (m->key.flags & TGFX_MF_CULL_BACK) ? GPU_CULL_BACK_CCW : GPU_CULL_NONE;
 }
 
-/* The water's reflection overlay (turok_fx.h seam 2b). The mirror: the reflection over the water by the Fresnel weight (the
+/* The water's reflection overlay (effects/fx_draw.h). The mirror: the reflection over the water by the Fresnel weight (the
  * vertex program's r4.x, read through A_SRC_R) times PRIM alpha (the strength and the group's fog fade); PRIM rgb
  * = the sky tint. Units: 0 = the mirror image (WR_MIRROR; the sky is in it), 1 = the sky plane (without the image).
  *   sky         s0 rgb = TEX1 * PRIM                                                       alpha = F * PRIM.a
@@ -708,7 +708,7 @@ static void c3d_tev_set(C3dTevStage *s, int rf, int r0, int o0, int r1, int o1, 
     s->a_func = af; s->a_src[0] = a0; s->a_op[0] = p0; s->a_src[1] = a1; s->a_op[1] = p1; s->a_src[2] = a2; s->a_op[2] = p2;
     s->rgb_const = C3D_S_CPRIM; s->a_const = C3D_S_CPRIM;
 }
-/* A flame's light (turok_fx.h seam 9): the disc (unit 0) x the strip (unit 1), x the colour (PRIM). */
+/* A flame's light (effects/fx_draw.h): the disc (unit 0) x the strip (unit 1), x the colour (PRIM). */
 static void c3d_fx_plan_light(C3dMatPlan *p)
 {
     const int C = GPU_TEVOP_RGB_SRC_COLOR, Al = GPU_TEVOP_A_SRC_ALPHA;
@@ -720,7 +720,7 @@ static void c3d_fx_plan_light(C3dMatPlan *p)
     p->st[0].rgb_const = p->st[0].a_const = C3D_S_UNSUP;
     p->nstages = 2;
 }
-/* A shaped shadow (turok_fx.h seam 10, blend factors above): the outline (unit 0) x the strip (unit 1), gone where the
+/* A shaped shadow (effects/fx_draw.h, blend factors above): the outline (unit 0) x the strip (unit 1), gone where the
  * pixel lies farther along the way (the strip's alpha) than the light gets (the image's alpha), x its depth (PRIM). The
  * material's ENV alpha is the bias times four. `reach`: the draw that makes the image's alpha. */
 static void c3d_fx_plan_shade(C3dMatPlan *p, int reach)

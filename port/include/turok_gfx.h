@@ -156,16 +156,16 @@ typedef enum {
      * texedge cutout is the HW-confirmed 0xC0 foliage rule (tgfx_c3d.c:1768) and it cannot also
      * force alpha to 1, so reusing TEX_EDGE_NODEPTH there would erase every dim map region. */
     TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH,
-    /* Effect overlays (turok_fx.h seam 4): ADDITIVE blend (src * src_alpha + dst), no depth write.
+    /* Effect overlays (effects/fx_draw.h): ADDITIVE blend (src * src_alpha + dst), no depth write.
      * FX_ADD tests depth (glow halos). FX_ADD_NODEPTH is its no-depth
      * twin, for full-screen overlays. */
     TGFX_RM_FX_ADD,
     TGFX_RM_FX_ADD_NODEPTH,
-    /* A distortion overlay (turok_fx.h seam 5, the heat warp): SRC_ALPHA / 1-SRC_ALPHA on colour, the
+    /* A distortion overlay (effects/fx_draw.h, the heat warp): SRC_ALPHA / 1-SRC_ALPHA on colour, the
      * destination ALPHA KEPT (ZERO, ONE), depth test, no depth write. An overlay that blends the picture over
      * itself must not rewrite the framebuffer's alpha: a capture (and any compositor) reads it. */
     TGFX_RM_FX_BLEND,
-    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (turok_fx.h seam 9): dst * (1 + src), depth test, no write;
+    TGFX_RM_FX_LIGHT,            /* a flame's light on the world (effects/fx_draw.h): dst * (1 + src), depth test, no write;
                                   * with TGFX_MF_SHADE a shaped shadow (seam 10): dst * (1 - src) */
 
     TGFX_RM_COUNT
@@ -227,45 +227,45 @@ enum {
      * interpolations. Both tiles are sampled with the SAME uv (they always are: the RDP texrect
      * drives both tiles from one s/t), so no second uv attribute or scale is needed. */
     TGFX_MF_TEX1       = 1u << 13,
-    /* Water surface (turok_fx.h seam 2): set only by the common stage, only while the player's fx_water
+    /* Water surface (effects/fx_draw.h): set only by the common stage, only while the player's fx_water
      * toggle is on, on a flat translucent world section. The backends add the sky-plane reflection to such
      * a draw; the record's object->world rows ride g_turok_fx_water_cur for the draw call. */
     TGFX_MF_WATER      = 1u << 14,
-    /* Heat warp (turok_fx.h seam 6): set only by the effects' own staging (effects/fx_heat.inc), only while
+    /* Heat warp (effects/fx_draw.h): set only by the effects' own staging (effects/fx_heat.c), only while
      * fx_heat is on. The draw samples the frame's scene copy (TGFX_STAGE_SCENE_COPY) at its own projected,
      * displaced screen position; its per-draw parameters ride g_turok_fx_heat_cur for the draw call. */
     TGFX_MF_HEAT       = 1u << 15,
-    /* A heat-source particle (lava flame, ember, torch: the classification table in turok_fx.h). Set by the
+    /* A heat-source particle (lava flame, ember, torch: the classification in effects/fx_heat.c). Set by the
      * game's particle draw only while fx_heat is on, read by the common dynamic stage's source gather and
      * cleared there before the record is stored: no backend ever sees it. */
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* a lava emitter; with HEATSRC it confirms the lava pool under it */
     TGFX_MF_HEATSHOT   = 1u << 18,   /* with HEATSRC: an energy shot (a trail along its velocity, not a plume) */
-    /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (effects/fx_ground.inc), only while
+    /* Shell grass (effects/fx_draw.h): set only by the effects' own staging (effects/fx_ground.c), only while
      * fx_grass is on. The draw is a grass shell mesh repeated once per shell; its per-draw parameters (shells,
      * offsets, the water and distance ramp) ride g_turok_fx_grass_cur for the draw call. */
     TGFX_MF_GRASS      = 1u << 19,
     /* With TGFX_MF_GRASS: the record carries a baked grass mask (texture unit 2 / texcoord2): its value thins the
      * blades (poke-through, feathered borders). Absent without the optional pack. */
     TGFX_MF_GRASSMASK  = 1u << 20,
-    /* The scene reflection over a water surface (fx_water 2 and 3, turok_fx.h seam 2b): a second draw of the water,
+    /* The scene reflection over a water surface (fx_water 2 and 3, effects/fx_draw.h): a second draw of the water,
      * staged at the overlay point, its parameters in g_turok_fx_water_over for the draw call. */
     TGFX_MF_WREFL      = 1u << 21,
     TGFX_MF_WR_MIRROR    = 1u << 22,   /* with WREFL: the mirror image is this pool's (the PICA plan's unit 0) */
     TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the wobble's own draw, the shifted scene copy (TURFX_WARP_PASS) */
     TGFX_MF_WR_BAKED    = 1u << 29,   /* with WREFL: the group's baked map (the PICA plan's unit 0) */
-    /* A blood particle (turok_fx.h seam 3): set by the game's particle draw only while fx_glow is on, read by
+    /* A blood particle (effects/fx_sources.c): set by the game's particle draw only while fx_glow is on, read by
      * the source gather and cleared there before the record is stored: no backend ever sees it (like HEATSRC).
      * Blood must never light up a room, even the bright green option (owner ruling 2026-12-22). */
     TGFX_MF_LITBAKED   = 1u << 24,   /* with LIGHTING: cn is a baked colour lit as a normal (spirit mode lights the
                                       * PRELIT world): it is clamped at 127, not wrapped to a negative normal */
     TGFX_MF_NOGLOW     = 1u << 25,
-    /* A KNOWN emitter by particle identity (turok_fx.h seam 3: the torch / pillar-torch / fire-niche / brazier /
+    /* A KNOWN emitter by particle identity (effects/fx_sources.c: the torch / pillar-torch / fire-niche / brazier /
      * lava-lick types the heat table already census-proved). Set by the game's particle draw only while fx_glow
      * is on, read by the source gather (it glows whatever the sprite's colour pair — a white-hot or blue-white
      * flame fails the colour test but is still a flame), cleared there before the record is stored: no backend
      * ever sees it, like NOGLOW (owner 2026-12-22: pillar torches emitted no halo at any angle). */
-    TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (turok_fx.h seam 9): the grass vertex program with the
+    TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (effects/fx_draw.h): the grass vertex program with the
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
     TGFX_MF_REACH      = 1u << 29,   /* with SHADE (WREFL has the bit too): into the shadow's image, the smaller alpha stays, the colour is kept */
     TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
@@ -336,7 +336,7 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n);
 void     tgfx_sun_probe_apply(const float ndc[][2], int n);
 int      tgfx_sun_probe_result(uint32_t *mask);
 
-/* ---------- the scene-colour copy (turok_fx.h seam 6) ----------
+/* ---------- the scene-colour copy (effects/fx_draw.h) ----------
  * One copy of the eye's colour target, taken where the effects' overlay point stages it (after the world,
  * particles and fx, before the weapon's depth reset), for the distortion effects that sample the picture
  * under them (the heat warp). Staged as an OP like the depth reset and the sun probe, so it lands at its own

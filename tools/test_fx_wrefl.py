@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The water's mirror and surface warp (turok_fx.h seam 2b; the baked cubes: tools/test_fx_water.py): the REAL
-port/src/effects/fx_water.inc compiled on the host with stubbed neighbours (the stage, the mesh API), built as the 3DS build sees
+port/src/effects/fx_water.c compiled on the host with stubbed neighbours (the stage, the mesh API), built as the 3DS build sees
 them (PLATFORM_3DS). Checks:
   * off == absent: fx_water 0/1 without the warp stages no reflection draw, no scene copy and no mirror image
   * fx_water 2: one TGFX_MF_WREFL draw per grid cell, FX_BLEND (dst alpha kept), the water draw itself unflagged
@@ -27,8 +27,8 @@ def ok(c, what):
     if not c: fail = 1
 
 fxdir = repo / "port/src/effects"
-fx = fxdir / "fx.inc"
-wr = fxdir / "fx_water.inc"
+fx = fxdir / "fx.c"
+wr = fxdir / "fx_water.c"
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
@@ -75,23 +75,22 @@ void plat3dsFloatMode(void) {}
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
-#include "../src/tgfx_stage.h"
+#include "../src/effects/fx.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat,
     g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_grass;
-static void turok_fx_heat_stage(void) {}
-int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
-int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_heat_use(int i) { (void) i; }
-static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
-static void turok_fx_heat_end_frame(void) {}
-static void turok_fx_grass_end_frame(void) {}   /* the ground detail (fx_ground.inc): tools/test_fx_grass.py */
-static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
-static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
-static void turok_fx_round_end_frame(void) {}   /* shadow_round.inc */
+void turok_fx_heat_stage(void) {}
+int g_cfg_fx_rays; void turok_fx_rays_mask(void) {} void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
+int g_cfg_fx_lights; void turok_fx_light_update(void) {} void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+void turok_fx_grass_use(int i) { (void) i; } void turok_fx_piece_use(int i) { (void) i; } void turok_fx_heat_use(int i) { (void) i; }
+void turok_fx_shadow_end_frame(void) {} void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
+void turok_fx_heat_end_frame(void) {}
+void turok_fx_grass_end_frame(void) {}   /* the ground detail (fx_ground.c): tools/test_fx_grass.py */
+void turok_fx_light_level(void) {} void turok_fx_grass_level(int l) { (void) l; }
+void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
+void turok_fx_round_end_frame(void) {}   /* shadow_round.c */
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float s_eye[3] = { 100, 60, 100 };
@@ -106,7 +105,7 @@ int tgfx_tex_alive(TGfxTex t) { (void)t; return 1; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp, int fx) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool, elevation 0, the regions covering x, z in [-2000, 3000] */
 int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig) {
@@ -120,9 +119,9 @@ static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
 int tgfx_mirror_available(void) { return 1; }
 static int s_nat_mp_valid; static int s_ops[8]; static int s_strength;
-static uint32_t turok_native_stage_op(uint8_t kind) { s_ops[kind]++; return ++s_native_count; }
+uint32_t turok_native_stage_op(uint8_t kind) { s_ops[kind]++; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
   (void)m; s_last_ty = mp[13]; s_strength = mat->prim[3];
   if (st->zm == TGFX_ZMODE_DEC || !st->dt || !st->dc || st->du) s_bad_depth++;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
@@ -148,14 +147,16 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
   return 100 + s_mesh_live; }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; s_mesh_live--; }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%E%/fx.h"
-#include "%E%/fx_sources.inc"
-#include "%E%/fx_glow.inc"
+#include "../../tools/fx_stage_stub.h"
+TGfxNativeDraw *turok_stage_record(uint32_t idx1) { return idx1 && idx1 <= s_native_count ? &s_native_draws[idx1 - 1] : NULL; }
+void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]) { (void) clip; (void) fog; } void tgfx_mirror_off(void) {}
+#include "%E%/fx_sources.c"
+#include "%E%/fx_glow.c"
 #include "%E%/water.h"
-#include "%E%/water_mirror.inc"
-#include "%E%/water_cube.inc"
-#include "%E%/fx_water.inc"
-#include "%E%/fx.inc"
+#include "%E%/water_mirror.c"
+#include "%E%/water_cube.c"
+#include "%E%/fx_water.c"
+#include "%E%/fx.c"
 static int fail;
 static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 /* one frame: water records (mesh 1 at world offsets xs[i], zs[i], height hs[i]) through the real classifier */
@@ -218,11 +219,11 @@ int main(void) {
   ok(!(s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "fx_water 2: the water draw itself stays plain");
   ok(s_water.npool == 1, "the level's water regions: one pool");
   camera(-0.5f, 1.0f);
-  ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_gate.mirror == 1, "water in view under the eye: a mirror image at its height");
+  ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && g_fx_gate.mirror == 1, "water in view under the eye: a mirror image at its height");
   mirror_checks();
   ok(mr[0] >= -1 && mr[2] <= 1 && mr[0] < mr[2] && mr[3] < 0.8f, "the walk is limited to the part of the view the water covers (under the horizon)");
   turok_fx_mirror_end();
-  ok(s_ops[TGFX_STAGE_MIRROR_ON] == 1 && s_ops[TGFX_STAGE_MIRROR_OFF] == 1 && !s_fx_gate.mirror && !memcmp(s_nmtx_proj, s_cam, sizeof s_cam),
+  ok(s_ops[TGFX_STAGE_MIRROR_ON] == 1 && s_ops[TGFX_STAGE_MIRROR_OFF] == 1 && !g_fx_gate.mirror && !memcmp(s_nmtx_proj, s_cam, sizeof s_cam),
      "the image's draws are bracketed and the projection is put back");
   turok_fx_stage_overlays();
   ok(s_wrefl_draws == 1 && s_bad_draw == 0, "two sections in one grid cell: ONE WREFL / FX_BLEND draw");
@@ -311,7 +312,8 @@ d = tempfile.mkdtemp(prefix="fxwrefl.")
 src = os.path.join(d, "t.c")
 edge = re.search(r"#define COPY_EDGE (\d+)", c3d).group(1)
 open(src, "w").write(prog.replace("%EDGE%", edge).replace("%E%", str(fxdir)))
-r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), src, "-o", os.path.join(d, "t"), "-lm"],
+open(os.path.join(d, "3ds.h"), "w").close()   # its types are the fixture's
+r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), "-I", d, src, "-o", os.path.join(d, "t"), "-lm"],
                    capture_output=True, text=True)
 if r.returncode != 0:
     print(r.stderr[-3000:]); print("test_fx_wrefl: FAIL (build)"); sys.exit(1)

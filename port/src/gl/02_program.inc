@@ -63,7 +63,7 @@ static GLuint build_program(void) {
         "out vec2 v_uv;\n"
         "out vec4 v_color;\n"
         "out float v_fog;\n"
-        /* Water reflection (turok_fx.h seam 2; u_fxw = 1 only on a TGFX_MF_WATER draw): the world point
+        /* Water reflection (effects/fx_draw.h; u_fxw = 1 only on a TGFX_MF_WATER draw): the world point
          * from the clip position, the eye ray mirrored at the water and run to the sky plane, the sky
          * texcoord there and a Fresnel weight. Per vertex, as on the PICA. */
         "uniform int u_fxw;\n"
@@ -73,7 +73,7 @@ static GLuint build_program(void) {
         "uniform vec3 u_fxtint;\n"
         "out vec2 v_fxuv;\n"
         "out vec3 v_fxw;\n"
-        /* The water's scene reflection (turok_fx.h seam 2b; u_fxw = 2 only on a TGFX_MF_WREFL draw): the mirror image at
+        /* The water's scene reflection (effects/fx_draw.h; u_fxw = 2 only on a TGFX_MF_WREFL draw): the mirror image at
          * the vertex's own screen point, or the baked map toward where its mirrored ray meets the walls round the water;
          * the sky plane for the rest. Per vertex, as on the PICA. */
         "uniform vec4 u_fxwp, u_fxsun, u_fxwf;\n"
@@ -89,7 +89,7 @@ static GLuint build_program(void) {
         "out vec3 v_fxc;\n"
         "\n"
         "out vec2 v_fxk;\n"
-        /* Heat warp (turok_fx.h seam 6; u_fxh = 1 only on a TGFX_MF_HEAT draw): the scene copy's texcoord
+        /* Heat warp (effects/fx_draw.h; u_fxh = 1 only on a TGFX_MF_HEAT draw): the scene copy's texcoord
          * from the clip position (projective, so a world-space sheet samples the exact screen point per
          * fragment), displaced by two triangle waves of the object position, as on the PICA. a_color.r is the
          * displacement weight, a_color.a the alpha, a_uv the noise position. */
@@ -100,7 +100,7 @@ static GLuint build_program(void) {
         "out vec4 v_fxhc;\n"
         "out vec2 v_fxhn;\n"
         "float fxh_tri(float x){ return 4.0 * abs(x - floor(x) - 0.5) - 1.0; }\n"
-        /* Shell grass (turok_fx.h seam 7; u_fxg = 1 only on a TGFX_MF_GRASS draw): the floor copy lifted by the
+        /* Shell grass (effects/fx_draw.h; u_fxg = 1 only on a TGFX_MF_GRASS draw): the floor copy lifted by the
          * shell's height plus the sway (a triangle wave along the noise s), the noise position from the object
          * position, and the ramp's (height above the water, distance) per pixel. Rows as on the PICA (fx[7]). */
         "uniform int u_fxg;\n"
@@ -212,7 +212,7 @@ static GLuint build_program(void) {
          * not grow with w) */
         "    v_fxa = vec4(dot(u_fxhc[0], p) + u_fxpl.y * r0, dot(u_fxhc[1], p) + u_fxpl.y * r1, a_color.r, p.w);\n"
         /* the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (H), looked up from the capture
-         * point (homogeneous, TurokFxWaterCube.map); v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (turok_fx.h seam 2b, "the fade") */
+         * point (homogeneous, TurokFxWaterCube.map); v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (effects/fx_draw.h, "the fade") */
         "    if (u_fxcap.w > 0.5) {\n"
         "      R.xz += 2.0 * R.y * u_fxpl.y * vec2(r0, r1);\n"
         "      float tx = ((R.x > 0.0 ? u_fxbox.z : u_fxbox.x) - W.x) / (abs(R.x) > 1.0e-4 ? R.x : 1.0e-4);\n"

@@ -3,7 +3,6 @@
  * the start of a frame and of a list. The draws themselves: effects/c3d/.
  * Not a header; the include order in the host file is load-bearing. */
 
-#include "turok_fx.h"
 
 static int        s_fx_wd_n;     /* the water draws of the frame (effects/c3d/water_c3d.inc) */
 static const void *s_fx_u1;      /* what this file last bound to unit 1 (NULL = unknown / not ours) */

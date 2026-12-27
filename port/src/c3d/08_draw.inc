@@ -217,7 +217,7 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
     s_upl_valid = 1;
 }
 
-/* The effects' vertex uniforms (turok_fx.h seams 2, 2b, 6 and 7): the fx block and the water_en / heat_en /
+/* The effects' vertex uniforms (effects/fx_draw.h): the fx block and the water_en / heat_en /
  * grass_en / wrefl_en bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the
  * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay, 5 = the same from a baked map, 6 = the wobble under
  * it (heat_en, grass_en and wrefl_en are read only under water_en, in that order; wbaked_en and wcopy_en only under wrefl_en). Called for every native draw only while an effect draw has

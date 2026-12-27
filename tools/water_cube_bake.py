@@ -9,7 +9,7 @@ renderer the player built and the ROM the player owns; the pack is a build artif
 
 1. Census. For one warp of every level (tools/tex_census_warps.txt) the game runs headless with TUROK_FXW_REGIONS:
    it writes the level's REGFLAG_HASWATER collision regions (pool, water elevation, corners) and the region
-   signature (port/src/effects/water_cube.inc). Pools smaller than MIN_POOL across get no probe (the sky alone there).
+   signature (port/src/effects/water_cube.c). Pools smaller than MIN_POOL across get no probe (the sky alone there).
 2. Probes. A pool's water is cut on the runtime's FXW_CELL grid (1024 units, aligned to 0); one probe per cell with
    water. The capture point lands ON the water: the centroid of the cell's water triangle nearest the centroid of the
    cell's water, at EYE units over the water elevation.
@@ -28,7 +28,7 @@ renderer the player built and the ROM the player owns; the pack is a build artif
    decodes them on the PC, from the level its render size wants (3DS 64, PC 64 / 128 / 256 by height, capped by
    --top).
 
-Pack format: port/src/effects/water_cube.inc ("the probes (the cube pack)"). Deterministic for the same ROM, tools
+Pack format: port/src/effects/water_cube.c ("the probes (the cube pack)"). Deterministic for the same ROM, tools
 and options (views and probes sorted, no timestamps).
 """
 import argparse, os, re, struct, subprocess, sys, tempfile
@@ -37,7 +37,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-CELL = 1024.0          # = FXW_CELL in fx_water.inc
+CELL = 1024.0          # = FXW_CELL in fx_water.c
 EYE = 40.0             # capture height over the water (a wading eye)
 MIN_POOL = 160.0       # a pool narrower than this in both axes gets no probe (the sky alone there)
 YAWS = [i * np.pi / 4 for i in range(8)]

@@ -3,14 +3,14 @@
 
   water_pack_cap.py <in.pak> <out.pak> <top>        (in and out may be the same file)
 
-The 3DS loads only the 64x64 level of each face (port/src/effects/water_cube.inc, fxw_face_want), so a pack baked
+The 3DS loads only the 64x64 level of each face (port/src/effects/water_cube.c, fxw_face_want), so a pack baked
 at the PC's default top (128: ~45 MB for the whole game) carries ~34 MB the console never reads. This keeps, per
 probe, the tail of each face's ETC1A4 mip chain from the largest level <= <top> down to 8: exactly the bytes the
 loader would have skipped to and uploaded from the larger pack, so the 3DS draws the same cube either way. Probe
 records, index, region signatures and order are kept; the header's top and each probe's n / levels / data_off /
 face_bytes are rewritten. A pack already within <top> is left untouched (no rewrite). Deterministic.
 
-Pack format: port/src/effects/water_cube.inc ("the probes (the cube pack)"), written by tools/water_cube_bake.py.
+Pack format: port/src/effects/water_cube.c ("the probes (the cube pack)"), written by tools/water_cube_bake.py.
 """
 import os, struct, sys
 

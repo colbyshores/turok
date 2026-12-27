@@ -216,6 +216,7 @@ GU_C   := port/src/gu/mtxutil.c port/src/gu/ortho.c port/src/gu/perspective.c \
 # input.c is KEPT (it's the platform-agnostic pad seam; input_3ds.c only adds the HID poll). The 3DS
 # TUs (audio_3ds/input_3ds/sys_3ds/stderr_3ds) are picked up by the wildcard (each #ifdef PLATFORM_3DS).
 PORT_C := $(filter-out port/src/audio.c,$(wildcard port/src/*.c)) \
+          $(wildcard port/src/effects/*.c) \
           port/fast3d/gfx_3ds.c
 # Port C++: the fast3d driver + Citro3D backend (NOT gfx_opengl/sdl2/egl).
 # Native-only: no interpreter (gfx_pc, deleted) or combiner compiler (gfx_cc,
@@ -290,7 +291,7 @@ $(OBJDIR)/port/src/tgfx_c3d.c.o: port/fast3d/shaders/tgfx_native_shbin.h
 # The two single-TU backends are assembled from .inc slices in a subdirectory (the port/src/*.c wildcard does
 # not see them); the object depends on every slice.
 $(OBJDIR)/port/src/tgfx_c3d.c.o: $(wildcard port/src/c3d/*.inc port/src/effects/c3d/*.inc)
-$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc port/src/effects/*.inc port/src/effects/*.h) port/src/tgfx_stage.h
+$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc port/src/effects/*.h) port/src/tgfx_stage.h
 
 # PICA200 vertex shader: picasso .v.pica -> .shbin, bin2s embeds it (+ regenerates the header).
 $(SHADER_O): port/fast3d/shaders/gfx_citro3d.v.pica

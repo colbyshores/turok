@@ -1,5 +1,5 @@
-/* water.h -- what the water's files share: fx_water.inc (which draws are water, their groups, the overlay draws) knows the two
- * reflection methods; water_mirror.inc and water_cube.inc know nothing of each other. */
+/* water.h -- what the water's files share: fx_water.c (which draws are water, their groups, the overlay draws) knows the two
+ * reflection methods; water_mirror.c and water_cube.c know nothing of each other. */
 #ifndef WATER_H
 #define WATER_H
 #include "fx.h"
@@ -8,25 +8,27 @@ typedef struct { float elev, box[4]; } WaterPool;    /* one of the level's water
 
 /* ---- fx_water ---- */
 /* The next group of water in view this frame from *i on: its box and height. 0 = no more. */
-static int water_in_view(int *i, const float **box, float *h);
+int water_in_view(int *i, const float **box, float *h);
+int water_level(void);                        /* the level loaded */
+#define FXW_REG_MAX 4096                      /* water triangles read of one level */
 
-/* ---- fx_water 2: the mirror (water_mirror.inc) ---- */
-static int   water_mirror_image(void);               /* this frame has a mirror image */
-static float water_mirror_share(float h, int image); /* how much of its reflection water at height h shows; image: it shows the image */
-static void  water_mirror_end_frame(int drawn);      /* `drawn` reflections were staged */
+/* ---- fx_water 2: the mirror (water_mirror.c) ---- */
+int   water_mirror_image(void);               /* this frame has a mirror image */
+float water_mirror_share(float h, int image); /* how much of its reflection water at height h shows; image: it shows the image */
+void  water_mirror_end_frame(int drawn);      /* `drawn` reflections were staged */
 
-/* ---- fx_water 3: the baked surroundings (water_cube.inc) ---- */
+/* ---- fx_water 3: the baked surroundings (water_cube.c) ---- */
 #define WATER_PROBE_MAX 48
-static void  water_cube_load(int level, uint32_t sig, const WaterPool *pool, int npool);   /* the level's probes; none without a pack */
-static void  water_cube_release(void);
-static void  water_cube_frame(void);                 /* 3DS: the maps come in while the level runs */
-static int   water_cube_probes(void);                /* how many the level has */
-static const float *water_cube_cell(int probe);      /* the water it serves: x0 z0 x1 z1 */
+void  water_cube_load(int level, uint32_t sig, const WaterPool *pool, int npool);   /* the level's probes; none without a pack */
+void  water_cube_release(void);
+void  water_cube_frame(void);                 /* 3DS: the maps come in while the level runs */
+int   water_cube_probes(void);                /* how many the level has */
+const float *water_cube_cell(int probe);      /* the water it serves: x0 z0 x1 z1 */
 /* The probes that can carry weight on a section of the pool with box b; 0 = the pool has none: the sky alone. */
-static int   water_cube_serving(int pool, const float b[4], uint8_t probe[WATER_PROBE_MAX]);
-static void  water_cube_weights(int pool, int self, float x, float z, float *w, float *later);
-static int   water_cube_ready(int probe);            /* its map is there */
-static void  water_cube_params(int probe, float h, const TGfxNativeDraw *water, const float proj[16], TurokFxWaterCube *c);
+int   water_cube_serving(int pool, const float b[4], uint8_t probe[WATER_PROBE_MAX]);
+void  water_cube_weights(int pool, int self, float x, float z, float *w, float *later);
+int   water_cube_ready(int probe);            /* its map is there */
+void  water_cube_params(int probe, float h, const TGfxNativeDraw *water, const float proj[16], TurokFxWaterCube *c);
 
 /* The squared horizontal distance of p to the box b (x0 z0 x1 z1), 0 inside. */
 static inline float water_dist2(const float b[4], const float p[3])

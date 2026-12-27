@@ -217,13 +217,14 @@ void tgfx_owner_release(const void *owner)
 {
     owner_release_span((uintptr_t) owner, (uintptr_t) owner + 1u);
 }
+#include "../tgfx_stage.h"
 /* What an effect makes for itself lives in a slot (a static variable) and is owned by the slot's address, through the same
  * ledger as everything else. Creating content that is alive already returns the live handle: a holder that is not in the
  * ledger and frees by hand would free it under itself, and the next object to get the number would be drawn in its place.
  * So nothing outside this file and the backends calls tgfx_mesh_release or tgfx_tex_release (tools/test_resource_owners.py). */
-static void slot_mesh_drop(TGfxMesh *slot) { if (*slot != TGFX_NULL) { tgfx_owner_release(slot); *slot = TGFX_NULL; } }
-static void slot_tex_drop(TGfxTex *slot)   { if (*slot != TGFX_NULL) { tgfx_owner_release(slot); *slot = TGFX_NULL; } }
-static TGfxMesh slot_mesh_create(TGfxMesh *slot, const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hash)
+void slot_mesh_drop(TGfxMesh *slot) { if (*slot != TGFX_NULL) { tgfx_owner_release(slot); *slot = TGFX_NULL; } }
+void slot_tex_drop(TGfxTex *slot)   { if (*slot != TGFX_NULL) { tgfx_owner_release(slot); *slot = TGFX_NULL; } }
+TGfxMesh slot_mesh_create(TGfxMesh *slot, const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hash)
 {
     const void *owner = s_cur_owner;
     slot_mesh_drop(slot);
@@ -232,7 +233,7 @@ static TGfxMesh slot_mesh_create(TGfxMesh *slot, const TGfxVtxN64 *v, int nv, co
     s_cur_owner = owner;
     return *slot;
 }
-static TGfxTex slot_tex_create(TGfxTex *slot, int w, int h, const void *rgba, uint64_t hash)
+TGfxTex slot_tex_create(TGfxTex *slot, int w, int h, const void *rgba, uint64_t hash)
 {
     const void *owner = s_cur_owner;
     slot_tex_drop(slot);
@@ -241,8 +242,7 @@ static TGfxTex slot_tex_create(TGfxTex *slot, int w, int h, const void *rgba, ui
     s_cur_owner = owner;
     return *slot;
 }
-/* A texture without an owner: made once and kept for good in the caller's static (the effects' ramps, noise, strips). */
-static TGfxTex pinned_tex_create(int w, int h, const void *rgba, uint64_t hash)
+TGfxTex pinned_tex_create(int w, int h, const void *rgba, uint64_t hash)
 {
     const void *owner = s_cur_owner;
     TGfxTex t;
@@ -251,7 +251,7 @@ static TGfxTex pinned_tex_create(int w, int h, const void *rgba, uint64_t hash)
     s_cur_owner = owner;
     return t;
 }
-static TGfxTex pinned_tex_create_hd(const TGfxHdImage *im, uint64_t hash)
+TGfxTex pinned_tex_create_hd(const TGfxHdImage *im, uint64_t hash)
 {
     const void *owner = s_cur_owner;
     TGfxTex t;

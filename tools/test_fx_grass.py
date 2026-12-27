@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shell grass (turok_fx.h seam 7): the REAL port/src/effects/ grass_mesh.inc, grass_masks.inc and fx_ground.inc compiled on the host with stubbed
+"""Shell grass (turok_fx.h seam 7): the REAL port/src/effects/ grass_mesh.c, grass_masks.c and fx_ground.c compiled on the host with stubbed
 neighbours (the mesh/texture creates, the stage entry, the game's water scan), plus source scans of every hook.
 
 Classes guarded:
@@ -36,7 +36,7 @@ from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
 fxdir = repo / "port/src/effects"
-src = "".join((fxdir / n).read_text() for n in ("grass.h", "grass_mesh.inc", "grass_masks.inc", "fx_ground.inc"))
+src = "".join((fxdir / n).read_text() for n in ("grass.h", "grass_mesh.c", "grass_masks.c", "fx_ground.c"))
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 geo = (repo / "src/PR/tengine/geometry.c").read_text()
 tex = (repo / "src/PR/tengine/textload.c").read_text()
@@ -111,8 +111,7 @@ prog = r'''
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
-#include "../src/tgfx_stage.h"
+#include "../src/effects/fx.h"
 #define TUROK_DEV 0
 int g_cfg_fx_grass, g_cfg_fx_heat, g_cfg_debug;
 TurokFxFrame g_turok_fx;
@@ -120,7 +119,7 @@ const unsigned char g_turok_cc_selectors[TGFX_CC_COUNT][16] = {
     [TGFX_CC_MODULATERGB] = { 1, 31, 4, 31,  7, 7, 7, 1,  0, 0, 0, 0,  0, 0, 0, 0 },   /* TEXEL0 * SHADE */
     [TGFX_CC_PRIMITIVE]   = { 31, 31, 31, 3,  7, 7, 7, 3,  0, 0, 0, 0,  0, 0, 0, 0 },  /* PRIM */
 };
-static void turok_fx_view_now(void) { g_turok_fx.view_valid = 1; }
+void turok_fx_view_now(void) { g_turok_fx.view_valid = 1; }
 static TGfxDrawState s_fs;
 uint32_t turokHdCartId(void) { return 0xC0FFEEu; }
 static int s_target_h = 240;
@@ -158,13 +157,13 @@ static const char *s_pack_path = "/nonexistent";
 int turokFindDataFile(const char *name, char *out, size_t n) { (void) name; if (!s_pack_present) return 0; snprintf(out, n, "%s", s_pack_path); return 1; }
 void turokLog(const char *fmt, ...) { (void) fmt; }
 static int s_staged; static TGfxMaterial s_staged_mat;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx)
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "%E%/fx.h"
-#include "%E%/grass_mesh.inc"
-#include "%E%/grass_masks.inc"
-#include "%E%/fx_ground.inc"
+#include "%E%/grass_mesh.c"
+#include "%E%/grass_masks.c"
+#include "%E%/fx_ground.c"
 #include "../../tools/fx_rec_stub.h"
 static int fail;
 static void ok(int c, const char *w) { printf("%-74s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
@@ -250,7 +249,7 @@ int main(void) {
     g_cfg_fx_grass = 1;
     turok_fx_grass_section(5, 0x1234, v, 5, idx, 9, 1021, (const void *) 0x8000);
     ok(memcmp(snap, v, sizeof v) == 0, "the handed vertices are never written");
-    { const FxgMesh *e = fxg_slot(5, 0);
+    { const FxgMesh *e = fxg_mesh_of(5);
       ok(e && e->grass != TGFX_NULL && e->nck > 1 && e->nck <= TURFX_GRASS_CK_MAX, "a grass set's floor gets a shell mesh, cut into chunks");
       for (i = 0; i + 2 < s_lastni; i += 3) {
         a_out += tri_area_xz(&s_lastv[s_lasti[i]], &s_lastv[s_lasti[i + 1]], &s_lastv[s_lasti[i + 2]]);
@@ -277,7 +276,7 @@ int main(void) {
   { TGfxVtxN64 v[3]; uint16_t idx[3] = { 0, 1, 2 }; const int before = s_nmesh;
     v[0] = V(0,0,0,0,0,0); v[1] = V(100,0,0,0,0,0); v[2] = V(0,0,100,0,0,0);
     turok_fx_grass_section(6, 0x99, v, 3, idx, 3, 777, (const void *) 0x9000);
-    ok(s_nmesh == before && !fxg_slot(6, 0), "a set that is not grass gets nothing"); }
+    ok(s_nmesh == before && !fxg_mesh_of(6), "a set that is not grass gets nothing"); }
   /* ---- identities: the texture note ---- */
   turok_fx_grass_tex_note(50, (const void *) 0x8000, 0);
   ok(s_gmesh.ntex == 1 && s_gmesh.tex[0] == 50, "set 1021 bitmap 0 (grass) tags its texture");
@@ -337,7 +336,7 @@ int main(void) {
       if (!(s_fxg_look.band[k] < s_fxg_look.band[k - 1])) mono = 0; }
     ok(mono, "lift, shade and reference rise with the shell; the bands shrink (the stage stops at the first one missed)"); }
   /* ---- the stage: off, then on ---- */
-  { TGfxMaterial m; float mp[16], mv[16]; const FxgMesh *e = fxg_slot(5, 0);
+  { TGfxMaterial m; float mp[16], mv[16]; const FxgMesh *e = fxg_mesh_of(5);
     memset(&m, 0, sizeof m); m.tex = 50; m.key.combine = TGFX_CC_MODULATERGB; m.key.flags = TGFX_MF_FOG;
     for (i = 0; i < 16; i++) mp[i] = mv[i] = (i % 5 == 0) ? 1.0f : 0.0f;
     g_cfg_fx_grass = 0; s_staged = 0;
@@ -377,7 +376,7 @@ int main(void) {
       ok(fabsf(d->fx[0][1] - 1.0f) < 1e-4f && fabsf(d->fx[0][3] - 1.0f) < 1e-6f, "the lift is world up; MODULATERGB keeps the shade");
       ok(d->mask == TGFX_NULL && !(s_staged_mat.key.flags & TGFX_MF_GRASSMASK) && d->fx[7][0] == 0.0f,
          "without the mask pack: no mask, no mask flag, no mask row (today's behaviour)");
-      ok(s_staged_mat.prim[0] == 2 * s_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * s_fxg_ids[0].rgb[0][1],
+      ok(s_staged_mat.prim[0] == 2 * g_fxg_ids[0].rgb[0][0] && s_staged_mat.prim[1] == 2 * g_fxg_ids[0].rgb[0][1],
          "TEXEL0*SHADE tints with twice the identity's mean texel (the noise is at half)");
       ok(s_staged_mat.env[0] == 128 && s_staged_mat.env[1] == 128 && s_staged_mat.env[2] == 128,
          "the record's ENV is 0.5 grey: the noise colour's fade target (x2 tint = the ground's colour)");
@@ -479,7 +478,7 @@ with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
     fake_pack(d + "/good.pak", 0xC0FFEE)
     fake_pack(d + "/other.pak", 0xBADCAFE)
-    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-Wall", "-Wno-unused", "-Wno-unused-function",
                         '-DPACK_GOOD="%s/good.pak"' % d, '-DPACK_OTHER="%s/other.pak"' % d,
                         "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
                        capture_output=True, text=True)

@@ -1,7 +1,6 @@
-/* === heat_volume.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The air over molten lava (fx_heat 2 and 3): the lava pools of the level, the meshes built over them, and which of them
- * are in view.
- * Not a header; the include order in the host file is load-bearing. */
+/* heat_volume.c -- The air over molten lava (fx_heat 2 and 3): the lava pools of the level, the meshes built over them, and which of them
+ * are in view. */
+#include "heat.h"
 
 /* ============================ the volume over the lava (cold) ============================
  * The collision's lava regions joined into pools (sun.c). A pool is molten when one of its regions has the lava material, or
@@ -33,6 +32,7 @@ static const float s_fxh_bwave[2][3] = { { -0.0031f, 0.0143f, 0.0057f }, { 0.006
 #define FXH_GRADE_B   214
 #define FXH_GRADE_FOG 0.25f                  /* the grade is full from this much fog fade above the cut */
 #define FXH_SHEET_W   0.667f                 /* the sheets move 2/3 as far (the prototype's 0.016 vs 0.024) */
+#define FXH_VIS_MAX 16       /* chunk draws per frame at most */
 typedef struct {
     TGfxMesh mesh;
     uint8_t  pool, kind;
@@ -59,12 +59,15 @@ static struct {
     FxhChunk  chunk[FXH_CK_MAX];
     int       nchunk;
     float     fog_cut;                  /* the fog fade under which full displacement moves half a target pixel */
+    struct { int chunk; float fade, level; } view[FXH_VIS_MAX];   /* this frame's chunks in view: the fog fade, their pool's strength */
+    int       nview;
     float     plane[5][4], sx, sw;      /* the frame's frustum (left, right, bottom, top, near), the clip axes' lengths */
 } s_vol;
 
-static __attribute__((noinline)) void fxh_release_all(void)
+__attribute__((noinline)) void heat_volume_release(void)
 {
     int i;
+    if (!s_vol.state) return;
     for (i = 0; i < s_vol.nchunk; i++) slot_mesh_drop(&s_vol.chunk[i].mesh);
     s_vol.nchunk = 0;
     free(s_vol.tri);  s_vol.tri = NULL;
@@ -88,12 +91,9 @@ static __attribute__((noinline)) void fxh_level_update(void)
     float *tri;
     uint8_t *edge, molten[FXH_POOL_MAX];
     uint16_t *pool;
-    if (turok_fx_game_lava(NULL, NULL, NULL, NULL, 0, &sig) < 0) {
-        if (s_vol.state) fxh_release_all();
-        return;
-    }
+    if (turok_fx_game_lava(NULL, NULL, NULL, NULL, 0, &sig) < 0) { heat_volume_release(); return; }
     if (s_vol.state && sig == s_vol.sig) return;
-    fxh_release_all();
+    heat_volume_release();
     s_vol.sig = sig;
     s_vol.state = 1;
     tri = (float *) malloc(sizeof(float) * 9 * FXH_TRI_MAX);
@@ -373,14 +373,6 @@ static __attribute__((noinline)) void fxh_build_pool(int pool, int kind)
     s_vol.built[pool] |= (uint8_t) (1u << kind);
 }
 
-/* The world projection's clip of a world point. */
-static void fxh_clip(const float *P, const float p[3], float c[4])
-{
-    int j;
-    for (j = 0; j < 4; j++) c[j] = p[0] * P[j] + p[1] * P[4 + j] + p[2] * P[8 + j] + P[12 + j];
-}
-
-
 /* Lava emitters over a pool: the pool is in view (the occlusion stand-in above), and a flag-only damage floor
  * with lava emitters over it is molten after all. */
 static __attribute__((noinline)) void fxh_confirm_pools(void)
@@ -458,4 +450,92 @@ static __attribute__((noinline)) void fxh_pool_levels(float dt)
         live += TURFX_LT(0.0f, l);
     }
     s_vol.live = live;
+}
+
+/* ============================ what the stage calls (heat.h) ============================ */
+static int fxh_kind_wanted(void) { return g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT; }
+void heat_volume_poll(int again)
+{
+    const int want = fxh_kind_wanted();
+    if (s_vol.kind == want && !again) return;
+    if (s_vol.state && s_vol.kind != want) heat_volume_release();   /* the level of the setting changed: the other mesh set */
+    fxh_level_update();
+    s_vol.kind = want;
+}
+int heat_volume_live(void) { return s_vol.live; }
+
+/* The fog cut: FXH_AMP screen heights up, 0.21 of it sideways, move FXH_CULL_PX pixels. */
+static float fxh_fog_cut(void)
+{
+    int w = 0, h = 0;
+    float fw, px;
+    tgfx_target_size(&w, &h);
+    fw = (float) (w < 16 ? 16 : w); px = FXH_AMP * (float) (h < 16 ? 16 : h);
+    if (TURFX_LT(px, 0.21f * FXH_AMP * fw)) px = 0.21f * FXH_AMP * fw;
+    return FXH_CULL_PX / px;
+}
+int heat_volume_cull(const float fog[2], float xr[2], float dt)
+{
+    const int want = fxh_kind_wanted();
+    int i;
+    s_vol.nview = 0;
+    if (!s_vol.state) return 0;
+    s_vol.fog_cut = fxh_fog_cut();
+    fxh_confirm_pools();
+    fxh_pool_levels(dt);
+    fxh_frustum();
+    /* A pool is built the first time it is seen (lava emitters over it), one a frame: the cold build does not stall one frame, and a pool never
+     * seen costs no memory. */
+    for (i = 0; i < s_vol.npool; i++) {
+        if (!s_vol.molten[i] || (s_vol.built[i] & (1u << want)) || !FXH_HELD(i)) continue;
+        fxh_build_pool(i, want);
+        break;
+    }
+    for (i = 0; i < s_vol.nchunk && s_vol.nview < FXH_VIS_MAX; i++) {
+        const FxhChunk *c = &s_vol.chunk[i];
+        if (!s_vol.molten[c->pool] || !TURFX_LT(0.0f, s_vol.level[c->pool]) || c->kind != want) continue;
+        if (!fxh_chunk_visible(c, fog, xr, &s_vol.view[s_vol.nview].fade)) continue;
+        s_vol.view[s_vol.nview].chunk = i;
+        s_vol.view[s_vol.nview++].level = s_vol.level[c->pool];
+    }
+    return s_vol.nview;
+}
+
+/* The chunks in view, each its own draw: the time's phases once a frame, the origin's per chunk. */
+void heat_volume_draw(TGfxMaterial *m, const TGfxDrawState *st, const float fog[2])
+{
+    const float *P = g_turok_fx.proj;
+    const float ph0 = fx_phase(FX_Q16(1.17f), 1.17f), ph1 = fx_phase(FX_Q16(0.9f), 0.9f), phn = fx_phase(FX_Q16(0.2f), 0.2f);
+    int j, k;
+    for (j = 0; j < s_vol.nview; j++) {
+        const FxhChunk *c = &s_vol.chunk[s_vol.view[j].chunk];
+        const float level = s_vol.view[j].level;
+        TurokFxHeatDraw h;
+        float mp[16];
+        memcpy(mp, P, sizeof mp);
+        for (k = 0; k < 4; k++) mp[12 + k] = c->org[0] * P[k] + c->org[1] * P[4 + k] + c->org[2] * P[8 + k] + P[12 + k];
+        memset(&h, 0, sizeof h);
+        /* wave 0 drives screen-up, wave 1 screen-right (x/y = 0.21: the shimmer is mostly vertical) */
+        for (k = 0; k < 3; k++) { h.wave[0][k] = s_fxh_bwave[0][k]; h.wave[1][k] = s_fxh_bwave[1][k]; }
+        h.wave[0][3] = ph0 + c->ph[0];
+        h.wave[1][3] = ph1 + c->ph[1];
+        h.disp[0] = FXH_AMP * level; h.disp[3] = 0.21f * FXH_AMP * level;
+        if (g_cfg_fx_heat >= 3) {
+            /* the warm grade fades out with the fog toward the cut (full from FXH_GRADE_FOG above it), so a fogged chunk leaving at the cut takes no
+             * visible grade with it, and with the pool's strength */
+            float g = (s_vol.view[j].fade - s_vol.fog_cut) * (1.0f / FXH_GRADE_FOG);
+            int g8;
+            if (TURFX_LT(1.0f, g)) g = 1.0f;
+            g *= level;
+            g8 = turok_fx_f2i(g * 256.0f);
+            if (g8 < 0) g8 = 0;
+            m->prim[1] = (uint8_t) (255 - (((255 - FXH_GRADE_G) * g8) >> 8));
+            m->prim[2] = (uint8_t) (255 - (((255 - FXH_GRADE_B) * g8) >> 8));
+        }
+        h.ramp[0] = 1.0f / 260.0f; h.ramp[1] = -40.0f / 260.0f;          /* small near the eye, full past 300 */
+        h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
+        h.noise[0] = h.noise[1] = 1.0f / 256.0f;
+        h.noise[3] = phn;                                               /* the shimmer patches drift up */
+        turok_fx_stage_mesh_mp(c->mesh, m, st, mp, fxh_push(&h));
+    }
 }

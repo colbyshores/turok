@@ -1,9 +1,12 @@
-/* === water_cube.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_water 3: the water shows baked maps of its surroundings laid over the sky, one per grid cell of water. The mirrored ray runs to the
+/* water_cube.c -- fx_water 3: the water shows baked maps of its surroundings laid over the sky, one per grid cell of water. The mirrored ray runs to the
  * walls of a box fitted round the cell, and the map is looked up toward that point from where it was captured. The box has no lid: a ray
- * that climbs over its walls meets open air, and there the map gives way to the sky (the fade, turok_fx.h TurokFxWaterCube).
- * Not a header; the include order in the host file is load-bearing. */
+ * that climbs over its walls meets open air, and there the map gives way to the sky (the fade, fx_draw.h TurokFxWaterCube). */
+#include "water.h"
 #include "tgfx_etc1.h"      /* the pack's ETC1A4 faces */
+#if defined(PLATFORM_3DS)
+#include <3ds.h>
+#include "plat_3ds.h"
+#endif
 
 /* ============================ the probes (the cube pack) ============================
  * water_cubes.pak, built by tools/make_water_pack.sh from the player's own ROM (never shipped, never committed). Little endian:
@@ -33,7 +36,7 @@ static struct {
     LightSemaphore job_wake;
 #endif
 } s_cube;
-static void water_cube_release(void)
+void water_cube_release(void)
 {
     int i;
     s_cube.gen++;
@@ -53,7 +56,7 @@ static int fxw_face_want(void)
     return h <= 600 ? 64 : (h <= 1000 ? 128 : 256);
 #endif
 }
-/* The probe's cube as one 2n x 2n texture (turok_fx.h, TurokFxWaterCube.map). The PICA samples a cube map many times slower than a
+/* The probe's cube as one 2n x 2n texture (fx_draw.h, TurokFxWaterCube.map). The PICA samples a cube map many times slower than a
  * 2-D texture (a pool filling the screen: 58 against 20 ms of GPU a frame), and a reflected ray never points far under the horizon, so one
  * paraboloid map holds all of it. The table of source texels is made once a load. All of this up to fxw_bake runs on the 3DS's map thread. */
 static int fxw_map_table(int n)
@@ -247,12 +250,11 @@ static float fxw_rect_dist(const float c[4], const float b[4])
     return TURFX_LT(dx, dz) ? dz : dx;
 }
 
-
 /* The weight of the pool's probe `self` at the water point (x, z), and the sum of those of the probes after it (drawn
  * later, over it): 1 - (d - dmin) / FXW_BLEND over the distance d to each probe's cell, normalised to sum 1. Continuous,
  * 1 inside a cell away from its neighbours, and never empty: water no cell covers goes to the nearest. Cold. */
 #define FXW_BLEND 32.0f
-static void water_cube_weights(int pool, int self, float x, float z, float *w, float *later)
+void water_cube_weights(int pool, int self, float x, float z, float *w, float *later)
 {
     const float pt[4] = { x, z, x, z };
     float dmin = 1.0e9f, sum = 0.0f, own = 0.0f, after = 0.0f;
@@ -303,23 +305,23 @@ static __attribute__((noinline)) void fxw_maps_pump(void)
 #endif
 
 /* ============================ what the water asks ============================ */
-static void water_cube_load(int level, uint32_t sig, const WaterPool *pool, int npool)
+void water_cube_load(int level, uint32_t sig, const WaterPool *pool, int npool)
 {
     s_cube.level = level; s_cube.sig = sig;
     fxw_probes_load(level, sig, npool);
     fxw_probe_pools(pool, npool);
 }
-static void water_cube_frame(void)
+void water_cube_frame(void)
 {
 #if defined(PLATFORM_3DS)
     if (s_cube.n || s_cube.job_state) { turok_fx_view_now(); fxw_maps_pump(); }
 #endif
 }
-static int water_cube_probes(void) { return s_cube.n; }
-static const float *water_cube_cell(int probe) { return s_cube.probe[probe].cell; }
-static int water_cube_ready(int probe) { return s_cube.probe[probe].map != TGFX_NULL; }
+int water_cube_probes(void) { return s_cube.n; }
+const float *water_cube_cell(int probe) { return s_cube.probe[probe].cell; }
+int water_cube_ready(int probe) { return s_cube.probe[probe].map != TGFX_NULL; }
 
-static int water_cube_serving(int pool, const float b[4], uint8_t probe[WATER_PROBE_MAX])
+int water_cube_serving(int pool, const float b[4], uint8_t probe[WATER_PROBE_MAX])
 {
     float reach = 1.0e9f;
     int k, n = 0;
@@ -341,7 +343,7 @@ static int water_cube_serving(int pool, const float b[4], uint8_t probe[WATER_PR
 }
 
 #define FXW_LID_FADE 0.30f    /* the picture fades out over this last part of the walls' height */
-static void water_cube_params(int probe, float h, const TGfxNativeDraw *water, const float proj[16], TurokFxWaterCube *c)
+void water_cube_params(int probe, float h, const TGfxNativeDraw *water, const float proj[16], TurokFxWaterCube *c)
 {
     const FxwProbe *p = &s_cube.probe[probe];
     c->map = p->map;

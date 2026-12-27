@@ -1,8 +1,7 @@
-/* === fx_sources.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The frame's list of flames, shots and other bright emitters, gathered from the staged particle quads: which particles
+/* fx_sources.c -- The frame's list of flames, shots and other bright emitters, gathered from the staged particle quads: which particles
  * count (by identity, by colour, by their texture's brightness), how they merge, and each emitter's largest sprite. The
- * glow, the heat warp and the flames' light read it.
- * Not a header; the include order in the host file is load-bearing. */
+ * glow, the heat warp and the flames' light read it. */
+#include "fx.h"
 
 #define FXGB_MAX     32                              /* signatures at once (particle sprites of one level) */
 #define FXGB_TEXELS  4096                            /* particle sprites only (every retail texture is <= 64x64) */
@@ -16,27 +15,11 @@ typedef struct {
     uint16_t n;                                      /* texels counted */
 } FxgBright;
 
-/* Each emitter's largest sprite, for its halo: a torch is many particles, and one halo each would let a near torch take every
- * slot. Chosen anew each frame by area x alpha, so the halo follows the animation and the flicker. */
-typedef struct {
-    TGfxVtxDyn v[6];              /* the sprite's own quad, world space, raw UVs kept */
-    float   c[3];                 /* world centre */
-    float   r2;                   /* squared world radius (the gather's, modelview scale applied) */
-    float   dist2;                /* squared distance to the eye (kept for the fog/placement checks) */
-    float   fade;                 /* the sprite's own alpha, 0..1 (PRIM a / 255) */
-    float   score;                /* r2 * fade: the representative is the largest alpha-weighted particle */
-    TGfxTex tex;                  /* the sprite's own texture (its animated frame) */
-    float   ts, tt, tq, tu;       /* the sprite's tex_scale / tex_q: the silhouette matches the sprite */
-    uint8_t rgb[3];               /* the emitter colour (the emissive pair, as gathered) */
-    uint32_t wrap;                /* the source's CLAMP/MIRROR bits: the silhouette folds exactly like the sprite; and its SHOT bit */
-    int      valid;               /* this source slot has a glow representative */
-} TurokFxHalo;
-
 static struct {
     TurokFxSource list[TURFX_SRC_MAX];
     float         r2[TURFX_SRC_MAX];      /* squared radius while merging */
     float         p2[TURFX_SRC_MAX];      /* the largest single particle's squared radius */
-    TurokFxHalo   sprite[TURFX_SRC_MAX];  /* the largest sprite, same index as `list` */
+    TurokFxSprite sprite[TURFX_SRC_MAX];  /* the largest sprite, same index as `list` */
     int           n, finished;            /* finished: radii made and sorted, nearest first */
     unsigned      dropped;
     float         shot_vel[3];            /* of the shot being staged: written by the heat table as it tags the shot, read by the
@@ -50,10 +33,6 @@ static struct {
  * Merged per emitter, nearest first, capped. The torch and brazier flames carry no emissive flag in the game's data, so a
  * particle is judged by identity (the tables below) and by colour: it runs from ENV (texel 0) to PRIM (texel 1), and a bright
  * saturated or white pair is a flame, plasma or energy; smoke, dust, debris and blood are not. */
-/* The velocity of the shot particle being staged: the heat table (turok_fx_heat_particle, fx_heat.inc) writes
- * it when it tags a shot, and the gather of that same particle's draw, the next thing particle.c does, reads it
- * (only for a TGFX_MF_HEATSHOT material, which only that table call sets). */
-
 /* Blood never glows: green blood is as bright and saturated as a flame, so it is told apart by identity. The numbers are
  * parttype.h's PARTICLE_TYPE_*, checked by tools/test_fx_glow.py; the flag is its PARTICLE_BEHAVIOR_BLOODEFFECT. */
 enum { FXG_PT_BLOOD = 9, FXG_PT_GREENBLOOD = 48,
@@ -114,7 +93,7 @@ uint32_t turok_fx_glow_particle(uint32_t fl, int ts, int type)
  * a bright core (1/16 of the texels at FXGB_BRIGHT_LUM or more, every channel reaching FXGB_TINT_MIN) makes a flame or energy
  * sprite, tinted by the channels' maxima. Keyed by content hash, swept with the source texture. Integer only. */
 
-static void fxgb_note(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64_t hash)
+void turok_fx_sources_tex(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64_t hash)
 {
     FxgBright *e = NULL;
     int i, n, slot;
@@ -186,7 +165,7 @@ static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
     return (mx - mn >= 96) ? FXG_PASS_SATURATED : FXG_PASS_WHITE;
 }
 
-static __attribute__((noinline)) void turok_fx_halo_capture(TurokFxHalo *h, const TGfxVtxDyn *v, const float *M,
+static __attribute__((noinline)) void fxsrc_sprite(TurokFxSprite *h, const TGfxVtxDyn *v, const float *M,
                                                             const TGfxMaterial *mat, const float w[3],
                                                             float r2, const uint8_t rgb[3])
 {
@@ -227,12 +206,11 @@ static __attribute__((noinline)) void turok_fx_inv_init(void)
  * modelview on top of the native stack. Its kinds: GLOW | LIGHT for a flame's colours (fx_glow), HEAT for one the game tagged
  * from the heat table (fx_heat). Sources merge only with sources of a shared kind, so one effect's setting never moves the
  * other's. */
-static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim)
+__attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim, const float *M)
 {
-    const float *M;
     float c[3], w[3], r2 = 0.0f, sc2, d2;
     uint8_t rgb[3], kinds = 0;
-    TurokFxHalo cand;
+    TurokFxSprite cand;
     int i, j, far_i, has_cand;
     if (prim != TGFX_PRIM_TRIS || nv != 6 || !mat) return;
     if (!s_src.inv32[2]) turok_fx_inv_init();
@@ -261,7 +239,6 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     }
     if (!kinds) return;
     turok_fx_view_now();
-    M = s_nmtx_stack[s_nmtx_depth];
     c[0] = c[1] = c[2] = 0.0f;
     for (i = 0; i < 6; i++) { c[0] += v[i].x; c[1] += v[i].y; c[2] += v[i].z; }
     for (i = 0; i < 3; i++) c[i] *= (1.0f / 6.0f);
@@ -273,7 +250,7 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
     r2 *= sc2;
     for (i = 0; i < 3; i++) w[i] = c[0] * M[0 * 4 + i] + c[1] * M[1 * 4 + i] + c[2] * M[2 * 4 + i] + M[3 * 4 + i];
     /* the glow's own silhouette, as the representative CANDIDATE for the emitter this particle belongs to */
-    has_cand = (kinds & TURFX_SRC_GLOW) ? (turok_fx_halo_capture(&cand, v, M, mat, w, r2, rgb), 1) : 0;
+    has_cand = (kinds & TURFX_SRC_GLOW) ? (fxsrc_sprite(&cand, v, M, mat, w, r2, rgb), 1) : 0;
     /* merge into a source within twice the larger radius: one torch is many flame particles (a shot merges only
      * with shots: a burst is one trail, and a flame never takes a shot's velocity) */
     for (j = 0; j < s_src.n; j++) {
@@ -337,7 +314,7 @@ static __attribute__((noinline)) void turok_fx_sources_finish(void)
     }
     for (i = 1; i < s_src.n; i++) {
         TurokFxSource t = s_src.list[i];
-        TurokFxHalo th = s_src.sprite[i];                 /* the halo travels with its emitter */
+        TurokFxSprite th = s_src.sprite[i];                 /* the halo travels with its emitter */
         for (j = i; j > 0 && TURFX_LT(t.dist2, s_src.list[j - 1].dist2); j--) {
             s_src.list[j] = s_src.list[j - 1];
             s_src.sprite[j] = s_src.sprite[j - 1];
@@ -355,7 +332,17 @@ int turok_fx_sources(const TurokFxSource **out)
     return s_src.n;
 }
 
-static void turok_fx_sources_end_frame(void)
+const TurokFxSprite *turok_fx_source_sprites(void) { return s_src.sprite; }
+int turok_fx_sources_any(int kinds)
+{
+    int i;
+    if (!kinds) return s_src.n > 0;
+    for (i = 0; i < s_src.n; i++) if (s_src.list[i].kinds & kinds) return 1;
+    return 0;
+}
+void turok_fx_sources_shot(const float *vel) { memcpy(s_src.shot_vel, vel, sizeof s_src.shot_vel); }
+
+void turok_fx_sources_end_frame(void)
 {
     int i;
     for (i = 0; i < s_src.n; i++) s_src.sprite[i].valid = 0;   /* representatives die with their sources */

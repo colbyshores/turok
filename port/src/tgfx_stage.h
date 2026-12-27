@@ -40,4 +40,26 @@ typedef struct {
     uint32_t skin;      /* turok_skin.h: 1 + its entry in s_skins, 0 = not skinned */
 } TGfxNativeDraw;
 
+/* ============================ what the effects ask of it ============================ */
+/* The projection the next draws are staged under (the camera included), row vectors. */
+const float    *turok_stage_projection(void);
+void            turok_stage_set_projection(const float m[16]);
+TGfxNativeDraw *turok_stage_record(uint32_t idx1);         /* a record of this frame, 1-based; NULL = there is none */
+/* The posed actor's box and the matrix it was made under (turok_skin.h), for the skinned draw being staged. */
+const float    *turok_stage_skin_box(const float **mn, const float **mx);
+uint32_t turok_native_stage_op(uint8_t kind);              /* a step of the frame at this place in the stream; its record, 0 = no room */
+/* An effect's draw under its own matrix (the world projection for world-space quads): the modelview stack is not touched. `fx`: the draw's entry in
+ * the effect's table, handed back at replay; -1 = none. Not culled. Returns the record, 0 = no room. */
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim, const TGfxDrawState *st, const float *mp, int fx);
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx);
+
+/* What an effect makes for itself lives in a slot (a static of its own) and is owned by the slot's address (common/02_ownership.inc). */
+void     slot_mesh_drop(TGfxMesh *slot);
+void     slot_tex_drop(TGfxTex *slot);
+TGfxMesh slot_mesh_create(TGfxMesh *slot, const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hash);
+TGfxTex  slot_tex_create(TGfxTex *slot, int w, int h, const void *rgba, uint64_t hash);
+/* A texture without an owner: made once and kept for good in the caller's static (the ramps, noise, strips). */
+TGfxTex  pinned_tex_create(int w, int h, const void *rgba, uint64_t hash);
+TGfxTex  pinned_tex_create_hd(const TGfxHdImage *im, uint64_t hash);
+
 #endif /* TGFX_STAGE_H */

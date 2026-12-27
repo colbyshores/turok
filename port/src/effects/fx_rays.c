@@ -1,6 +1,5 @@
-/* === fx_rays.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_rays: the sun's light in shafts, over the picture, where the sky round the sun is partly covered.
- * Not a header; the include order in the host file is load-bearing. */
+/* fx_rays.c -- fx_rays: the sun's light in shafts, over the picture, where the sky round the sun is partly covered. */
+#include "fx.h"
 
 #define FXR_GAIN      0.75f         /* the light at full strength (the overlay is a screen blend: it never burns out) */
 #define FXR_OPEN_MIN  0.12f         /* an open sky keeps this much: the shafts belong to foliage and cracks */
@@ -22,7 +21,7 @@ static float fxr_strength(float open)
 }
 
 /* First at the overlay point: the open-sky mask goes into the frame before any overlay and before the scene copy. */
-static __attribute__((noinline)) void turok_fx_rays_mask(void)
+__attribute__((noinline)) void turok_fx_rays_mask(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const float *m, *d;
@@ -50,7 +49,7 @@ static __attribute__((noinline)) void turok_fx_rays_mask(void)
 
 /* Last at the overlay point. The PICA builds the image from the scene copy's alpha: the copy covers the columns the
  * mask can count in (TURFX_RAYS_REACH either side of the sun). */
-static __attribute__((noinline)) void turok_fx_rays_draw(void)
+__attribute__((noinline)) void turok_fx_rays_draw(void)
 {
     if (!s_rays.staged) return;
 #if defined(PLATFORM_3DS)
@@ -59,4 +58,4 @@ static __attribute__((noinline)) void turok_fx_rays_draw(void)
     turok_native_stage_op(TGFX_STAGE_RAYS_DRAW);
 }
 
-static void turok_fx_rays_replay(int draw) { if (draw) tgfx_rays_draw(s_rays.color); else tgfx_rays_mask(s_rays.sun); }
+void turok_fx_rays_replay(int draw) { if (draw) tgfx_rays_draw(s_rays.color); else tgfx_rays_mask(s_rays.sun); }

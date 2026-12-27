@@ -14,7 +14,8 @@
  * verdicts cannot differ.
  * Returns 0 when the mesh would not be staged at all (no bounds, sectcull off), which
  * leaves those sections on the normal path exactly as they are today. */
-#include "../effects/fx.h"   /* the effects, included after this slice */
+#include "../effects/fx.h"
+FxGate g_fx_gate __attribute__((nocommon));   /* what the effects take now */
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 int tgfx_native_pretest_culled(TGfxMesh m)
 {
@@ -64,7 +65,7 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
     HWI_ZONE_BEGIN(capture);
     turok_native_mtx_get_mp(d->mp);
     /* the blob shadow (its own combiner, used by nothing else), stretched away from the sun before the cull */
-    if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp);
+    if (g_cfg_fx_shadows && mat->key.combine == TGFX_CC_BLACK_PRIMALPHA_PASS2) turok_fx_shadow_stretch(d->mp, s_nmtx_stack[s_nmtx_depth]);
     if (pretest >= 0 ? pretest : turok_native_mesh_culled(m, d->mp, st)) {
         d->kind = TGFX_STAGE_CULLED;
         d->lit_i = TGFX_LIGHT_NONE;
@@ -216,7 +217,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
-    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_gate.mirror) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (fx_sources.inc) */
+    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !g_fx_gate.mirror) turok_fx_gather(v, nv, mat, prim, s_nmtx_stack[s_nmtx_depth]);   /* the effects' source list (fx_sources.c) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;
@@ -300,10 +301,13 @@ static void turok_native_replay_screen(int screen)
 #endif
 }
 
-/* An effect overlay staged with its own matrix (the world projection for world-space quads), so the
- * overlay point does not have to touch the native modelview stack the game's draws are fed by. `fx`: the draw's
- * entry in the effect's table, -1 = none. */
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+/* ---- what the effects ask (tgfx_stage.h) ---- */
+const float *turok_stage_projection(void) { return s_nmtx_proj; }
+void turok_stage_set_projection(const float m[16]) { memcpy(s_nmtx_proj, m, sizeof s_nmtx_proj); s_nat_mp_valid = 0; }
+TGfxNativeDraw *turok_stage_record(uint32_t idx1) { return idx1 && idx1 <= s_native_count ? &s_native_draws[idx1 - 1] : NULL; }
+const float *turok_stage_skin_box(const float **mn, const float **mx) { *mn = s_skin_box[0]; *mx = s_skin_box[1]; return s_skin_mv; }
+
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp, int fx)
 {
     uint32_t idx;
@@ -314,10 +318,7 @@ static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMat
     return idx;
 }
 
-/* An effect's retained mesh staged with its own matrix (the heat volume's chunks: the chunk origin folded into
- * the world projection), so the overlay point does not touch the native modelview stack either. No cull test:
- * the caller has culled its chunks against the same projection. */
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                        const float *mp, int fx)
 {
     TGfxNativeDraw *d;
@@ -334,7 +335,7 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
  * the replay at that marker runs `tgfx_clear_depth_apply()`, i.e. AFTER the world's native draws
  * (already submitted) and BEFORE the weapon's (staged after this index) — exactly the position the
  * interpreter gives the fill. Returns idx+1 for the caller's TGFX_NATIVE_TAG, 0 on failure. */
-static uint32_t turok_native_stage_op(uint8_t kind)
+uint32_t turok_native_stage_op(uint8_t kind)
 {
     TGfxNativeDraw *d;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
@@ -367,7 +368,7 @@ uint32_t tgfx_native_stage_sun_probe(const float ndc[][2], int n)
     return turok_native_stage_op(TGFX_STAGE_SUN_PROBE);
 }
 
-/* turok_fx.h seam 6 — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
+/* effects/fx_draw.h — the scene-colour copy, as a staged OP for the same reason as the sun probe: the picture
  * it copies exists only between the world's draws and the weapon's. One per frame: the first effect that
  * samples it stages it, a later one only widens its columns. 0 = there is none. */
 static float s_scene_copy_x[2];

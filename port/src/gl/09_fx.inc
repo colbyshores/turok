@@ -3,7 +3,6 @@
  * effect's uniforms or clears what the last effect left. The effects themselves: effects/gl/.
  * Not a header; the include order in the host file is load-bearing. */
 
-#include "turok_fx.h"
 
 /* The sky texture rides texture unit 3; units 0 and 1 are the material's two tiles. */
 #define FX_GL_SKY_UNIT 3

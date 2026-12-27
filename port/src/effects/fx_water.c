@@ -1,5 +1,4 @@
-/* === fx_water.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The water. fx_water 1 and 3 draw the sky into the game's own water draws; 2 (the mirror), 3 (the baked surroundings) and the wobble
+/* fx_water.c -- The water. fx_water 1 and 3 draw the sky into the game's own water draws; 2 (the mirror), 3 (the baked surroundings) and the wobble
  * (fx_water_warp) are overlay draws.
  *
  * WHAT IS WATER. A translucent flat world section over one of the level's water POOLS: the collision regions flagged as water (sun.c
@@ -11,8 +10,8 @@
  *
  * THE NEAR FIELD. With the wobble on, a near group draws a finer grid, which carries the wobble's short waves: the scene copy sampled at the
  * pixel's own place plus their shift. The amplitude fades to zero with the distance (half a pixel at fxw_warp_radius), so nothing shows at
- * the switch. Both meshes are kept.
- * Not a header; the include order in the host file is load-bearing. */
+ * the switch. Both meshes are kept. */
+#include "water.h"
 
 /* The sky texcoord of a world point on the top sky layer, as CScene__DrawSky builds it:
  *   raw = (p.xz - 0.5 * eye.xz + scroll) * sky_k,   uv = raw * sky_ts (the material's scale)
@@ -34,7 +33,6 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
 }
 
 #define FXW_POOL_MAX 32
-#define FXW_REG_MAX  4096
 #define FXW_SEC_MAX   48             /* sections per group */
 #define FXW_CELL      1024.0f        /* the group / probe grid (world units, aligned to 0) */
 #define FXW_TESS_LEN       160.0f    /* the Fresnel weight and the ripple's ~600-unit waves */
@@ -76,7 +74,8 @@ static struct {
     TurokFxWaterDraw over_w[TURFX_WREFL_MAX];   /* their object -> world rows (a translation) and projection */
     int      nover;
 } s_water;
-static void turok_fx_water_level(int level) { if (level != s_water.level) { s_water.level = level; s_water.pools_read = 0; } }
+void turok_fx_water_level(int level) { if (level != s_water.level) { s_water.level = level; s_water.pools_read = 0; } }
+int water_level(void) { return s_water.level; }
 
 /* ============================ which draws are water ============================
  * A translucent world section that is flat in world space. Judged where the draw is staged, while fx_water or fx_water_warp is on;
@@ -85,9 +84,7 @@ static void turok_fx_water_level(int level) { if (level != s_water.level) { s_wa
 _Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
 static int fxw_assign(int entry, TGfxMesh m, const float b[5], const float *mv);
 
-/* Called for a staged (not culled) mesh draw while fx_water is on. `mv` is the draw's modelview (object ->
- * world: the projection carries the camera) in the interpreter's row-vector layout, M[i][j] = mv[i*4+j]. */
-static __attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, uint32_t idx1, const float *mv)
+__attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, uint32_t idx1, const float *mv)
 {
     const TGfxMesh m = d->mesh;
     const float *mn, *mx;
@@ -109,7 +106,7 @@ static __attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, ui
         s_water.draw[s_water.n].model[i][2] = mv[2 * 4 + i];
         s_water.draw[s_water.n].model[i][3] = mv[3 * 4 + i];
     }
-    memcpy(s_water.draw[s_water.n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
+    memcpy(s_water.draw[s_water.n].proj, turok_stage_projection(), sizeof s_water.draw[0].proj);
     s_water.rec[s_water.n] = idx1;
     if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) {
         /* the reflection and the wobble are drawn per group, at the overlay point: the box and height of the surface, and its group */
@@ -426,7 +423,7 @@ static float fxw_warp_radius(void)
     return 2.0f * FXW_WARP_AMP * (float) w;
 }
 
-static int water_in_view(int *i, const float **box, float *h)
+int water_in_view(int *i, const float **box, float *h)
 {
     while (*i < s_water.ngroup) {
         const FxwGroup *G = &s_water.group[(*i)++];
@@ -524,7 +521,7 @@ static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, in
     if (turok_fx_stage_mesh_mp(G->mesh[fine], &m, &st, mp, s_water.nover)) s_water.nover++;
 }
 
-static __attribute__((noinline)) void turok_fx_water_overlays(void)
+__attribute__((noinline)) void turok_fx_water_overlays(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const int warp = g_cfg_fx_water_warp != 0, mirror = g_cfg_fx_water == TURFX_WATER_MIRROR;
@@ -545,7 +542,7 @@ static __attribute__((noinline)) void turok_fx_water_overlays(void)
         const int wob = warp && pass == !TURFX_WARP_PASS;       /* this pass draws the wobble */
         const int want = G->near_ && (wob || mirror);           /* the fine grid; a cube's picture has faded out where the coarse one would bend it */
         int fine, wobble;
-        uint32_t rec;
+        const TGfxNativeDraw *rec;
         if (G->seen != s_water.frame + 1 || (!pass && !(warp && G->near_))) continue;
         if (!mirror && !cube && !(wob && want)) continue;       /* the water draw's own sky is all there is */
         if ((G->dirty[want] || (G->mesh[want] == TGFX_NULL && !G->none[want])) && !built) {   /* one build a frame (cold) */
@@ -556,14 +553,14 @@ static __attribute__((noinline)) void turok_fx_water_overlays(void)
         wobble = wob && (fine || (G->probe >= 0 && ((pools >> G->pool) & 1u)));
         if (!mirror && !cube && !wobble) continue;
         if (G->first_entry < 0 || G->first_entry >= s_water.n) continue;
-        rec = s_water.rec[G->first_entry];
-        if (!rec || rec > s_native_count) continue;
-        fxw_overlay(G, fine, cube ? TURFX_OVER_CUBE : mirror ? TURFX_OVER_MIRROR : TURFX_OVER_NONE, pass, wobble, &s_native_draws[rec - 1], R, phase);
+        rec = turok_stage_record(s_water.rec[G->first_entry]);
+        if (!rec) continue;
+        fxw_overlay(G, fine, cube ? TURFX_OVER_CUBE : mirror ? TURFX_OVER_MIRROR : TURFX_OVER_NONE, pass, wobble, rec, R, phase);
     }
 }
 
 /* ============================ the end of a frame ============================ */
-static __attribute__((noinline)) void turok_fx_water_end_frame(void)
+__attribute__((noinline)) void turok_fx_water_end_frame(void)
 {
     water_mirror_end_frame(s_water.nover);
     s_water.n = s_water.nover = 0;
@@ -579,5 +576,5 @@ static __attribute__((noinline)) void turok_fx_water_end_frame(void)
         if (turok_fx_game_water(NULL, NULL, NULL, 0, &sig) >= 0 && sig != s_water.sig) s_water.pools_read = 0;
     }
 }
-static void turok_fx_water_use(int i) { g_turok_fx_water_cur = &s_water.draw[i]; }
-static void turok_fx_overlay_use(int i) { g_turok_fx_water_over = &s_water.over[i]; }
+void turok_fx_water_use(int i) { g_turok_fx_water_cur = &s_water.draw[i]; }
+void turok_fx_overlay_use(int i) { g_turok_fx_water_over = &s_water.over[i]; }

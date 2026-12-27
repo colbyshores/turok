@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shadows in the enemy's shape (turok_fx.h seam 10): the REAL port/src/effects/fx_lights.inc + fx_shadows.inc compiled
+"""Shadows in the enemy's shape (turok_fx.h seam 10): the REAL port/src/effects/fx_lights.c + fx_shadows.c compiled
 against stubs. Checks:
   * which: the nearest few within range, in the sun or by a flame; no light, or too far: the round shadow alone
   * the outline: every corner of every part inside the image
@@ -32,27 +32,28 @@ PROG = r"""
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#include "turok_fx.h"
-#include "../src/tgfx_stage.h"
+#include "../src/effects/fx.h"
 TurokFxFrame g_turok_fx; const TurokFxLightDraw *g_turok_fx_light_cur; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
 static uint8_t strip[64 * 8 * 4]; TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; if (w * h == 512) memcpy(strip, t, sizeof strip); return 1; }
 static float bmn[8][3], bmx[8][3];
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
-static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return TGFX_NULL; }
+TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return TGFX_NULL; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count; static float s_skin_box[2][3], s_skin_mv[16]; static int ops[12]; static uint32_t cnt;
-static uint32_t turok_native_stage_op(uint8_t k) { ops[k]++; return ++cnt; }
+uint32_t turok_native_stage_op(uint8_t k) { ops[k]++; return ++cnt; }
 static float part_mp[64][16]; static int nparts, nshade, nreach;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) { (void) m; (void) st;
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) { (void) m; (void) st;
   if (mat->key.flags & TGFX_MF_REACH) nreach++; else if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
-static void turok_fx_view_now(void) {}
-static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
+void turok_fx_view_now(void) {}
+float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
 int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
 #define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
-#include "%E%/fx.h"
-#include "%E%/fx_worldpiece.inc"
-#include "%E%/fx_lights.inc"
-#include "%E%/fx_shadows.inc"
+FxGate g_fx_gate;
+TGfxNativeDraw *turok_stage_record(uint32_t i) { return &s_native_draws[i - 1]; }
+const float *turok_stage_skin_box(const float **mn, const float **mx) { *mn = s_skin_box[0]; *mx = s_skin_box[1]; return s_skin_mv; }
+#include "%E%/fx_worldpiece.c"
+#include "%E%/fx_lights.c"
+#include "%E%/fx_shadows.c"
 #include "../../tools/fx_rec_stub.h"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
@@ -136,7 +137,7 @@ int main(void) {
     who = "f"; for (n = 0; n < 3; n++) { turok_fx_shadow_begin(who, p, 0, 0, 1.0f); done(); } ok(turok_fx_shadow_begin(who, p, 1, 1, 1.0f) == 0 && s_shape.cur < 0, "one who died with the round shadow keeps it"); turok_fx_shadow_end(); }
   done(); done(); done(); done(); done();
   /* a change of light: he leaves the sun beside a torch */
-  { FxlLight *L = &s_lights.light[0]; const float p[3] = { 0, 0, 0 }; float last[3]; int n, swung = 0, dip = 256; s_lights.n = 1; L->pos[0] = 150; L->pos[1] = 120; L->pos[2] = 0; L->reach = 400; L->col[0] = 1; L->flame = 3; who = "b";
+  { TurokFxLight *L = &s_lights.light[0]; const float p[3] = { 0, 0, 0 }; float last[3]; int n, swung = 0, dip = 256; s_lights.n = 1; L->pos[0] = 150; L->pos[1] = 120; L->pos[2] = 0; L->reach = 400; L->col[0] = 1; L->flame = 3; who = "b";
     frame(p, 1); memcpy(last, FXDIR, 12); done();
     for (n = 0; n < 24; n++) { int kk = frame(p, 0); const float *q = FXDIR; if (kk > 40 && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] < .99f) swung = 1; if (kk) memcpy(last, q, 12); if (kk < dip) dip = kk; k = kk; done(); }
     ok(!swung && dip < 40 && k > 100 && last[0] > .5f, "a change of light: his shadow fades out and comes back from the other one, it never swings");
@@ -151,7 +152,7 @@ int main(void) {
 """
 with tempfile.TemporaryDirectory() as d:
     c = Path(d) / "t.c"; c.write_text(PROG.replace("%E%", str(repo / "port/src/effects")))
-    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
+    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
     if r.returncode: print(r.stderr[-2500:]); print("test_fx_shadow: FAIL (build)"); sys.exit(1)
     r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode
 print("test_fx_shadow: %s" % ("FAIL" if fail else "PASS")); sys.exit(1 if fail else 0)

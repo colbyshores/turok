@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flames light the world (turok_fx.h seam 9): the REAL port/src/effects/fx_lights.inc compiled against stubs. Checks:
+"""Flames light the world (turok_fx.h seam 9): the REAL port/src/effects/fx_lights.c compiled against stubs. Checks:
   * the falloff: 1 at the light, 0 from its reach on, in the plan and in the height; a piece's rows put the light in the
     middle of both textures and its reach on their edges, whatever the piece's matrix
   * which pieces: within reach only; no actor, no translucent or self-lit piece
@@ -27,25 +27,24 @@ PROG = r"""
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#include "turok_fx.h"
-#include "../src/tgfx_stage.h"
+#include "../src/effects/fx.h"
 #define TENV 0
 TurokFxFrame g_turok_fx; const TurokFxLightDraw *g_turok_fx_light_cur; int g_cfg_fx_glow = 2, g_cfg_fx_lights = 1, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 0;
 static uint8_t tex[2][32 * 32 * 4]; static int ntex;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; memcpy(tex[ntex], t, (size_t) w * h * 4); return ++ntex; }
 static float bmn[3] = { -50, -20, -30 }, bmx[3] = { 70, 40, 90 };
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { (void) m; *a = bmn; *b = bmx; return 8; }
-static TGfxMesh s_floor; static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return s_floor; }
+static TGfxMesh s_floor; TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return s_floor; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 static TGfxMaterial lastm; static int staged;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) { (void) m; (void) st; (void) mp; lastm = *mat; return (uint32_t) ++staged; }
-static void turok_fx_view_now(void) {}
-static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) { (void) m; (void) st; (void) mp; lastm = *mat; return (uint32_t) ++staged; }
+void turok_fx_view_now(void) {}
+float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; return 0; }
 static TurokFxSource src[24]; static int nsrc; int turok_fx_sources(const TurokFxSource **o) { *o = src; return nsrc; }
 #define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
 #include "%E%/fx.h"
-#include "%E%/fx_worldpiece.inc"
-#include "%E%/fx_lights.inc"
+#include "%E%/fx_worldpiece.c"
+#include "%E%/fx_lights.c"
 #include "../../tools/fx_rec_stub.h"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
@@ -56,7 +55,7 @@ int main(void) {
   const float mv[16] = { 0,0,-2,0,  0,2,0,0,  2,0,0,0,  1000,50,-400,1 }; float mp[16] = { 0 }; TGfxMaterial m; int i, k, good; const TurokFxLightDraw *d;
   memset(&m, 0, sizeof m); m.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; m.key.combine = TGFX_CC_TRILERP_MODULATERGB;
   ok(fxl_textures() && tex[0][(16 * 32 + 16) * 4] > 250 && tex[0][0] == 0 && tex[0][16 * 4] == 0 && tex[1][16 * 4] > 250 && tex[1][0] == 0, "the disc and the strip: full in the middle, nothing on the edge");
-  s_lights.n = 1; s_lights.light[0] = (FxlLight) { { 1100, 80, -380 }, 200, { 1, 1, 1 }, 0, 0, 2 };
+  s_lights.n = 1; s_lights.light[0] = (TurokFxLight) { { 1100, 80, -380 }, 200, { 1, 1, 1 }, 0, 0, 2 };
   turok_fx_light_collect(5, &m, mp, mv); d = &s_piece.draw[0].d;
   for (i = 0, good = s_piece.n == 1; i < 3; i++) for (k = -1; k <= 1; k++) {
     float w[3] = { 1100, 80, -380 }, o[3], h; w[i] += 200.0f * k;
@@ -138,7 +137,7 @@ int main(void) {
 """
 with tempfile.TemporaryDirectory() as d:
     c = Path(d) / "t.c"; c.write_text(PROG.replace("%E%", str(repo / "port/src/effects")))
-    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
+    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
     if r.returncode: print(r.stderr[-2500:]); print("test_fx_light: FAIL (build)"); sys.exit(1)
     r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode
 print("test_fx_light: %s" % ("FAIL" if fail else "PASS")); sys.exit(1 if fail else 0)

@@ -111,7 +111,7 @@ fcchk 'framecap30 1\n'  ''          "1 -1" "player turok.cfg turns it on"
 fcchk 'framecap30 0\n' 'framecap30 nan\n' "0 -1" "a non-finite value is rejected (the saved 0 stays)"
 fcchk 'framecap30 1\n'  'fps 60\n'  "1 60" "dev fps is read alongside (os_shim gives it precedence)"
 # fx_water: the stored 2 is the mirror (release 2.2.0's "water reflects scene"), 3 the baked surroundings; the menu steps by
-# cost (fx.inc turok_fx_water_next). Load a file, take N menu steps, save, load again: the setting must be kept.
+# cost (fx.c turok_fx_water_next). Load a file, take N menu steps, save, load again: the setting must be kept.
 cat > "$W/drv4.c" <<'C'
 #include <stdio.h>
 #include <stdlib.h>
@@ -119,7 +119,7 @@ cat > "$W/drv4.c" <<'C'
 int g_turok_walk_mode;
 extern void turokConfigLoad(void), turokConfigSave(void);
 C
-sed -n '/^int turok_fx_water_next(void)/,/^}/p' port/src/effects/fx.inc >> "$W/drv4.c"
+sed -n '/^int turok_fx_water_next(void)/,/^}/p' port/src/effects/fx.c >> "$W/drv4.c"
 cat >> "$W/drv4.c" <<'C'
 int main(int argc, char **argv){ static const char *n[] = { "off", "sky", "mirror", "baked" }; int i, v;
   turokConfigLoad(); for (i = atoi(argv[1]); i > 0; i--) g_cfg_fx_water = turok_fx_water_next();

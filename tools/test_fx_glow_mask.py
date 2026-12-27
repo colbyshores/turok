@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The halo mask cache (turok_fx.h seam 3b): the REAL port/src/effects/fx_glow.inc compiled on the host with a
+"""The halo mask cache (turok_fx.h seam 3b): the REAL port/src/effects/fx_glow.c compiled on the host with a
 fake texture registry, plus source scans of the decode hook and the gates.
 
 Why: the shaped halo masks by the sprite's own alpha (MODULATERGBA). The star/sparkle sprites (the +3 halo
@@ -28,7 +28,7 @@ import subprocess, sys, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-fxdir = repo / "port/src/effects"; inc = fxdir / "fx_glow.inc"
+fxdir = repo / "port/src/effects"; inc = fxdir / "fx_glow.c"
 textload = (repo / "src/PR/tengine/textload.c").read_text()
 header = (repo / "port/include/turok_fx.h").read_text()
 gate = (repo / "tools/check_fx_arm_ops.sh").read_text()
@@ -45,26 +45,25 @@ prog = r'''
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
-#include "../src/tgfx_stage.h"
+#include "../src/effects/fx.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_sunlight;
 int g_cfg_fx_heat, g_cfg_fx_water_warp, g_cfg_fx_grass;
-static void turok_fx_heat_stage(void) {}
-int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
-int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_heat_use(int i) { (void) i; } static void turok_fx_water_use(int i) { (void) i; } static void turok_fx_overlay_use(int i) { (void) i; }
-static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
-static void turok_fx_heat_end_frame(void) {}
-static void turok_fx_grass_end_frame(void) {}
-static void turok_fx_water_overlays(void) {}
-static void turok_fx_wbake_stage(void) {}
-static void turok_fx_water_level(int l) { (void) l; }
-static void turok_fx_round_end_frame(void) {} static void turok_fx_water_end_frame(void) {}   /* shadow_round.inc, fx_water.inc */
-static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
-static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
+void turok_fx_heat_stage(void) {}
+int g_cfg_fx_rays; void turok_fx_rays_mask(void) {} void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
+int g_cfg_fx_lights; void turok_fx_light_update(void) {} void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+void turok_fx_grass_use(int i) { (void) i; } void turok_fx_piece_use(int i) { (void) i; } void turok_fx_heat_use(int i) { (void) i; } void turok_fx_water_use(int i) { (void) i; } void turok_fx_overlay_use(int i) { (void) i; }
+void turok_fx_shadow_end_frame(void) {} void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
+void turok_fx_heat_end_frame(void) {}
+void turok_fx_grass_end_frame(void) {}
+void turok_fx_water_overlays(void) {}
+void turok_fx_wbake_stage(void) {}
+void turok_fx_water_level(int l) { (void) l; }
+void turok_fx_round_end_frame(void) {} void turok_fx_water_end_frame(void) {}   /* shadow_round.c, fx_water.c */
+void turok_fx_light_level(void) {} void turok_fx_grass_level(int l) { (void) l; }
+void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
@@ -80,7 +79,7 @@ static TGfxVtxDyn s_stage_v[STAGE_MAX][12];
 static TGfxMaterial s_stage_m[STAGE_MAX];
 static float s_stage_mp[STAGE_MAX][16];
 static int s_stage_nv[STAGE_MAX];
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp, int fx) {
   (void)prim; (void)st;
   if (s_staged_draws < STAGE_MAX && nv <= 12) {
@@ -104,10 +103,10 @@ uint64_t tgfx_tex_hash(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_
 int tgfx_tex_alive(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_reg_n) ? s_reg_alive[i] : 0; }
 void tgfx_tex_release(TGfxTex t) { int i = (int)t - 1; if (i >= 0 && i < s_reg_n && s_reg_alive[i]) { s_reg_alive[i] = 0; s_reg_releases++; } }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%E%/fx.h"
-#include "%E%/fx_sources.inc"
-#include "%E%/fx_glow.inc"
-#include "%E%/fx.inc"
+#include "../../tools/fx_stage_stub.h"
+#include "%E%/fx_sources.c"
+#include "%E%/fx_glow.c"
+#include "%E%/fx.c"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static int lum_of(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
@@ -211,7 +210,7 @@ int main(void) {
     star_mat.tex = st; star_mat.tex_scale_s = 1.0f / 64.0f; star_mat.tex_scale_t = 1.0f / 64.0f;
     s_src.n = 0; s_src.finished = 0; s_staged_draws = 0; s_staged_verts = 0;
     quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-    turok_fx_gather(q, 6, &star_mat, TGFX_PRIM_TRIS);
+    turok_fx_gather(q, 6, &star_mat, TGFX_PRIM_TRIS, s_nmtx_stack[s_nmtx_depth]);
     turok_fx_stage_overlays();
     ok(s_staged_draws == 1 && s_stage_nv[0] == 12, "the star halo still draws its two feathered layers");
     ok(s_stage_m[0].tex != st && s_stage_m[0].tex == turok_fx_halo_mask(st),
@@ -234,7 +233,7 @@ int main(void) {
       fl.tex = ft;
       s_src.n = 0; s_src.finished = 0; s_staged_draws = 0;
       quad(q, 2000.0f, 300.0f, -500.0f, 20.0f);
-      turok_fx_gather(q, 6, &fl, TGFX_PRIM_TRIS);
+      turok_fx_gather(q, 6, &fl, TGFX_PRIM_TRIS, s_nmtx_stack[s_nmtx_depth]);
       turok_fx_stage_overlays();
       ok(s_staged_draws == 1 && s_stage_m[0].tex == ft, "a flame halo still draws the SPRITE (no mask, no look change)"); }
     turok_fx_end_frame(); }
@@ -255,7 +254,7 @@ prog = prog.replace("%E%", str(fxdir))
 import tempfile
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
-    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-Wall", "-Wno-unused", "-Wno-unused-function",
                         "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
                        capture_output=True, text=True)
     if r.returncode:

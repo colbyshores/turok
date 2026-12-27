@@ -1,12 +1,11 @@
-/* === fx_lights.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_lights: flames light the ground and the walls round them. The flames are followed from frame to frame; the nearest
- * few light the world pieces in their reach.
- * Not a header; the include order in the host file is load-bearing. */
+/* fx_lights.c -- fx_lights: flames light the ground and the walls round them. The flames are followed from frame to frame; the nearest
+ * few light the world pieces in their reach. */
+#include "worldpiece.h"
 
 #define FXL_STEADY_MAX 3            /* torches at once ... */
 #define FXL_LIGHTS     4            /* ... and one burst at least: a shot never takes a torch's place */
 #define FXL_TRACK      16           /* flames followed from frame to frame */
-#define FXL_LIT        128          /* of TURFX_LIGHT_MAX draws the lights take no more than these: the rest is the shadows' (fx_shadows.inc) */
+#define FXL_LIT        128          /* of TURFX_LIGHT_MAX draws the lights take no more than these: the rest is the shadows' (fx_shadows.c) */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
@@ -21,10 +20,9 @@
 /* gain: how strongly it burns; on: how far it has its place among the lights; steady: a torch, else a burst;
  * shot: a burst in flight; big: a flash, not a spark */
 typedef struct { float pos[3], reach, gain, on, dist; uint8_t rgb[3], used, seen, steady, shot, big, age, gone; } FxlFlame;
-typedef struct { float pos[3], reach, col[3]; uint8_t flame, burst, bit; } FxlLight;   /* flame: its place in s_lights.flame */
 static struct {
     FxlFlame flame[FXL_TRACK];
-    FxlLight light[FXL_LIGHTS];       /* this frame's lights, from the last frame's flames */
+    TurokFxLight light[FXL_LIGHTS];       /* this frame's lights, from the last frame's flames */
     int      n;
     TGfxTex  tex[2];                  /* the falloff over the ground plan, and over the height */
 } s_lights;
@@ -49,7 +47,7 @@ static int fxl_textures(void)
 }
 
 /* For every opaque world piece staged while a light is on: is it within a light's reach? */
-static __attribute__((noinline)) void turok_fx_light_collect(const TGfxNativeDraw *rec, const float *mv)
+__attribute__((noinline)) void turok_fx_light_collect(const TGfxNativeDraw *rec, const float *mv)
 {
     float ctr[3], ext[3];
     TGfxMesh floor_;
@@ -57,7 +55,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(const TGfxNativeDra
     if (!fx_piece_receives(&rec->mat) || !fx_world_box(rec->mesh, mv, ctr, ext)) return;
     floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(rec->mesh, mv) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
     for (l = 0; l < s_lights.n; l++) {
-        const FxlLight *L = &s_lights.light[l];
+        const TurokFxLight *L = &s_lights.light[l];
         const float ir = 0.5f / L->reach;
         FxPiece *d, *o;
         if (!TURFX_LT(fx_box_dist2(ctr, ext, L->pos), L->reach * L->reach)) continue;
@@ -65,7 +63,7 @@ static __attribute__((noinline)) void turok_fx_light_collect(const TGfxNativeDra
         d->light = (uint8_t) l;
         d->d.bit = L->bit;
         /* object space -> the light's box, 0..1 across: x and z on the disc, y on the strip. The rows are the ground detail's
-         * program's (turok_fx.h): its height ramp is 0.8 + h / 35, undone here. */
+         * program's (fx_draw.h): its height ramp is 0.8 + h / 35, undone here. */
         for (k = 0; k < 3; k++) {
             d->d.fx[2][k] = mv[4 * k] * ir;
             d->d.fx[3][k] = mv[4 * k + 2] * ir;
@@ -87,13 +85,15 @@ void turok_fx_stage_lights(void)
 {
     TGfxMaterial m;
     TGfxDrawState st;
-    int i, k;
-    s_fx_gate.light = 0;                         /* what the world draws now comes too late */
-    if (!s_piece.n || !fxl_textures()) { s_piece.n = 0; return; }
+    FxPiece *p;
+    int i, k, n;
+    g_fx_gate.light = 0;                         /* what the world draws now comes too late */
+    p = fx_pieces(&n);
+    if (!n || !fxl_textures()) { turok_fx_piece_end_frame(); return; }
     fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_LIGHT, 0, TGFX_ZMODE_INTER);    /* equal depths pass */
     m.tex = s_lights.tex[0]; m.tex1 = s_lights.tex[1];
-    for (i = 0; i < s_piece.n; i++) {
-        FxPiece *d = &s_piece.draw[i];
+    for (i = 0; i < n; i++) {
+        const FxPiece *d = &p[i];
         m.key.flags = d->cull | FX_PIECE_FLAGS;
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * s_lights.light[d->light].col[k]);
         fx_piece_stage(d, &m, &st);
@@ -101,7 +101,7 @@ void turok_fx_stage_lights(void)
 }
 
 /* A level is loaded (turok_fx_level): its flames are not the last one's. */
-static void turok_fx_light_level(void) { s_lights.n = s_fx_gate.light = 0; memset(s_lights.flame, 0, sizeof s_lights.flame); }
+void turok_fx_light_level(void) { s_lights.n = g_fx_gate.light = 0; memset(s_lights.flame, 0, sizeof s_lights.flame); }
 
 /* The game draws no flame off the screen, so one that is missing there may still burn. */
 static int fxl_on_screen(const float p[3])
@@ -185,7 +185,7 @@ static void fxl_light(const FxlFlame *f)
 {
     static const uint8_t bit[FXL_LIGHTS] = { 2, 4, 8, 32 };      /* the stencil's bit 0 is the sun probe's, 16 the shadows' */
     const int top = f->rgb[0] > f->rgb[1] ? (f->rgb[0] > f->rgb[2] ? f->rgb[0] : f->rgb[2]) : (f->rgb[1] > f->rgb[2] ? f->rgb[1] : f->rgb[2]);
-    FxlLight *L = &s_lights.light[s_lights.n];
+    TurokFxLight *L = &s_lights.light[s_lights.n];
     float w;
     const float g = f->gain * f->on * fx_clamp01((FXL_FAR - f->dist) * (1.0f / (FXL_FAR - FXL_NEAR))) * (1.0f - turok_fx_fog_at(f->pos, &w));
     int k;
@@ -238,15 +238,16 @@ static void fxl_choose(void)
 }
 
 /* At the overlay point: the next frame's lights. */
-static __attribute__((noinline)) void turok_fx_light_update(void)
+__attribute__((noinline)) void turok_fx_light_update(void)
 {
     turok_fx_view_now();
     fxl_follow();
     fxl_choose();
 }
 
-static void turok_fx_light_end_frame(void)
+void turok_fx_light_end_frame(void)
 {
     if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_lights.n) turok_fx_light_level();
-    s_fx_gate.light = s_lights.n;
+    g_fx_gate.light = s_lights.n;
 }
+int turok_fx_lights(const TurokFxLight **out) { *out = s_lights.light; return s_lights.n; }

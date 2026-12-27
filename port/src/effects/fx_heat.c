@@ -1,8 +1,6 @@
-/* === fx_heat.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_heat: hot air bends the picture. Its sources (torches, fires, lava, shots), the patches over them, and the draws:
- * each samples the frame's scene copy at its own place moved by two waves per vertex.
- * Not a header; the include order in the host file is load-bearing. */
-
+/* fx_heat.c -- fx_heat: hot air bends the picture. Its sources (torches, fires, lava, shots), the patches over them, and the draws:
+ * each samples the frame's scene copy at its own place moved by two waves per vertex. */
+#include "heat.h"
 
 #ifndef FXH_A_MAX            /* (a fixture may set it) */
 #if defined(PLATFORM_3DS)
@@ -57,7 +55,7 @@ uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type, const float *vel)
     case FXH_PT_PLASMA1: case FXH_PT_PLASMA2: case FXH_PT_LHGUN_PULSE:        /* the player's energy weapons */
     case FXH_PT_ENEMY_PLASMA1: case FXH_PT_ENEMY_PLASMA2: case FXH_PT_HULK_BLASTER: case FXH_PT_EYEFIRE:
         if (fl & 1u) return 0;   /* PARTICLE_BEHAVIOR_FADEOUT: ENEMY_PLASMA1's 2-frame muzzle flash, not the bolt */
-        if (vel) memcpy(s_src.shot_vel, vel, sizeof s_src.shot_vel);
+        if (vel) turok_fx_sources_shot(vel);
         return TGFX_MF_HEATSRC | TGFX_MF_HEATSHOT;
     case 131: case 285: case 286:     /* torches (effect 0x408a on set 988): 285 wall/floor (size 82), 286 pillar (122) */
     case 181: case 182: case 190: case 191: case 193: case 297:   /* fire niches, braziers, burning shrines (set 919) */
@@ -98,8 +96,6 @@ TGfxTex turok_fx_heat_noise_tex(void)
 }
 
 /* ============================ per frame ============================ */
-#define FXH_VIS_MAX 16       /* volume chunk draws per frame at most */
-
 
 /* The fog fade as a linear function of clip w: fade = clamp(w * a + b). The frame's fog factor along the
  * view axis, (cz/cw) * fmul + foff, is solved for 0 and 255; no fog = (0, 1). */
@@ -127,7 +123,7 @@ static __attribute__((noinline)) void fxh_fog_fade(float out[2])
 }
 
 /* A draw's parameters into the table; its place there, -1 = full (the draw is then left out at replay). */
-static int fxh_push(const TurokFxHeatDraw *h)
+int fxh_push(const TurokFxHeatDraw *h)
 {
     if (s_heat.ndraw >= TURFX_HEAT_MAX) return -1;
     s_heat.draw[s_heat.ndraw] = *h;
@@ -164,7 +160,6 @@ static int fxh_push(const TurokFxHeatDraw *h)
 /* The cull: a patch is built only while its largest displacement is at least FXH_CULL_PX pixels of the render target. The size
  * ramps start at the cull with weight 0, so nothing pops; the fog's cut is where even full weight moves half a pixel. The range
  * grows with the target's resolution (fxh_cull_ranges). */
-#define FXH_CULL_PX     0.5f
 #define FXH_SHOT_WMAX   0.06f         /* trail half width on screen at most (~12 px at 400 wide) */
 enum { FXH_SH_LAVA = 0, FXH_SH_RISE = 1 };
 static __attribute__((noinline)) void fxh_patch_table(void)
@@ -201,8 +196,6 @@ static void fxh_grow_x(const float c[4], float xr[2])
     if (TURFX_LT(xr[1], x)) xr[1] = x;
 }
 
-
-
 /* The cull in the patch's own screen units: the plume height and the trail half width (NDC) at which the weight ramp starts.
  * With px the batch's largest displacement in pixels and c = FXH_CULL_PX / px the weight that moves half a pixel, a ramp from its
  * pixel floor x0 to full at X1 is cut at x0 + (X1 - x0) c and runs from there. Remade when the target's size changes. */
@@ -229,10 +222,6 @@ static __attribute__((noinline)) void fxh_cull_ranges(void)
     c = FXH_CULL_PX * 256.0f / ((float) FXH_LAVA_Q * px);
     s_heat.cull_lava = FXH_LAVA_HFULL * c;
     s_heat.cull_lava_fog = c;
-    /* the volume: FXH_AMP screen heights up, 0.21 of it sideways */
-    px = FXH_AMP * fh;
-    if (TURFX_LT(px, 0.21f * FXH_AMP * fw)) px = 0.21f * FXH_AMP * fw;
-    s_vol.fog_cut = FXH_CULL_PX / px;
 }
 
 /* Write one patch (36 vertices) and grow the copy's x extent. Returns the vertex count. */
@@ -493,112 +482,46 @@ static __attribute__((noinline)) float fxh_clock_step(void)
     return dt;
 }
 
-static __attribute__((noinline)) void turok_fx_heat_stage(void)
+__attribute__((noinline)) void turok_fx_heat_stage(void)
 {
-    const TurokFxFrame *f = &g_turok_fx;
     TGfxMaterial m;
     TGfxDrawState st;
     TurokFxHeatDraw h;
-    float xr[2] = { 2.0f, -2.0f }, fog[2], mp[16], ph_b0 = 0.0f, ph_b1 = 0.0f, ph_bn = 0.0f;
-    int vis[FXH_VIS_MAX], nvis = 0, nav = 0, i, j, hot = 0;
-    float vfade[FXH_VIS_MAX], vlev[FXH_VIS_MAX], dt;
-    const int want = g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT;
-    /* Idle: no source staged this frame and no lava pool seen lately. The collision is polled every 32nd frame, so a level change
-     * still releases the old volume. */
-    for (i = 0; i < s_src.n && !hot; i++) hot = (s_src.list[i].kinds & (TURFX_SRC_HEAT | TURFX_SRC_SHOT)) != 0;
-    if (g_cfg_fx_heat >= 2 && (s_vol.kind != want || !(s_heat.frame & 31u))) {
-        if (s_vol.state && s_vol.kind != want) fxh_release_all();   /* the tier changed: the other mesh set */
-        fxh_level_update();
-        s_vol.kind = want;
-    }
-    if (!hot && !(g_cfg_fx_heat >= 2 && s_vol.live)) return;
+    float xr[2] = { 2.0f, -2.0f }, fog[2], dt;
+    int nvol = 0, nvtx;
+    if (g_cfg_fx_heat >= 2) heat_volume_poll(!(s_heat.frame & 31u));   /* every 32nd frame: a level change still releases the last volume */
+    if (!turok_fx_sources_any(TURFX_SRC_HEAT | TURFX_SRC_SHOT) && !(g_cfg_fx_heat >= 2 && heat_volume_live())) return;
     turok_fx_view_now();
     dt = fxh_clock_step();
-    turok_fx_sources_finish();
     fxh_fog_fade(fog);
-    if (g_cfg_fx_heat >= 1) nav = fxh_build_patches(xr, fog, dt);
-    if (g_cfg_fx_heat >= 2) {
-        if (s_vol.state) {
-            fxh_confirm_pools();
-            fxh_pool_levels(dt);
-            fxh_frustum();
-            /* A pool is built the first time it is seen (lava emitters over it), one pool per frame: the cold
-             * build is spread over frames instead of stalling one, and a pool never seen costs no memory. */
-            for (i = 0; i < s_vol.npool; i++) {
-                if (!s_vol.molten[i] || (s_vol.built[i] & (1u << want))) continue;
-                if (!FXH_HELD(i)) continue;
-                fxh_build_pool(i, want);
-                break;
-            }
-            for (i = 0; i < s_vol.nchunk && nvis < FXH_VIS_MAX; i++) {
-                const FxhChunk *c = &s_vol.chunk[i];
-                if (!s_vol.molten[c->pool]) continue;
-                if (!TURFX_LT(0.0f, s_vol.level[c->pool])) continue;      /* faded out */
-                if (c->kind != want) continue;
-                if (fxh_chunk_visible(c, fog, xr, &vfade[nvis])) { vlev[nvis] = s_vol.level[c->pool]; vis[nvis++] = i; }
-            }
-        }
-    }
-    if (!nav && !nvis) return;    /* no heat on screen: no copy, no draw */
+    nvtx = fxh_build_patches(xr, fog, dt);
+    if (g_cfg_fx_heat >= 2) nvol = heat_volume_cull(fog, xr, dt);
+    if (!nvtx && !nvol) return;    /* no heat on screen: no copy, no draw */
     /* the copy: the sampled columns plus the displacement and the stereo shift */
     xr[0] -= 0.08f; xr[1] += 0.08f;
     if (TURFX_LT(1.5f, xr[1] - xr[0])) { xr[0] = -1.0f; xr[1] = 1.0f; }
     if (!tgfx_native_stage_scene_copy(xr[0], xr[1])) return;
     if (turok_fx_heat_noise_tex() == TGFX_NULL) return;
     fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_BLEND, TGFX_MF_HEAT, TGFX_ZMODE_INTER);   /* nearer or equal: a patch lies on its flame's plane */
-    /* B: the volume chunks (the time's phases once per frame, the origin's per chunk) */
-    if (nvis) { ph_b0 = fx_phase(FX_Q16(1.17f), 1.17f); ph_b1 = fx_phase(FX_Q16(0.9f), 0.9f); ph_bn = fx_phase(FX_Q16(0.2f), 0.2f); }
-    for (j = 0; j < nvis; j++) {
-        const FxhChunk *c = &s_vol.chunk[vis[j]];
-        const float *P = f->proj;
-        int k;
-        memcpy(mp, P, sizeof mp);
-        for (k = 0; k < 4; k++) mp[12 + k] = c->org[0] * P[k] + c->org[1] * P[4 + k] + c->org[2] * P[8 + k] + P[12 + k];
-        memset(&h, 0, sizeof h);
-        /* wave 0 drives screen-up, wave 1 screen-right (x/y = 0.21: the shimmer is mostly vertical) */
-        for (k = 0; k < 3; k++) { h.wave[0][k] = s_fxh_bwave[0][k]; h.wave[1][k] = s_fxh_bwave[1][k]; }
-        h.wave[0][3] = ph_b0 + c->ph[0];                                 /* the time's phase + the origin's */
-        h.wave[1][3] = ph_b1 + c->ph[1];
-        h.disp[0] = FXH_AMP * vlev[j]; h.disp[1] = 0.0f; h.disp[2] = 0.0f; h.disp[3] = 0.21f * FXH_AMP * vlev[j];
-        /* high: the warm grade fades out with the fog toward the cut (full from FXH_GRADE_FOG above it), so a
-         * fogged chunk leaving at the cut takes no visible grade with it */
-        if (g_cfg_fx_heat >= 3) {
-            float g = (vfade[j] - s_vol.fog_cut) * (1.0f / FXH_GRADE_FOG);
-            int g8;
-            if (TURFX_LT(1.0f, g)) g = 1.0f;
-            g *= vlev[j];                                                /* and with the pool's fade */
-            g8 = turok_fx_f2i(g * 256.0f);
-            if (g8 < 0) g8 = 0;
-            m.prim[1] = (uint8_t) (255 - (((255 - FXH_GRADE_G) * g8) >> 8));
-            m.prim[2] = (uint8_t) (255 - (((255 - FXH_GRADE_B) * g8) >> 8));
-        }
-        h.ramp[0] = 1.0f / 260.0f; h.ramp[1] = -40.0f / 260.0f;          /* small near the eye, full past 300 */
-        h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
-        h.noise[0] = h.noise[1] = 1.0f / 256.0f;
-        h.noise[2] = 0.0f;
-        h.noise[3] = ph_bn;                                             /* the shimmer patches drift up */
-        turok_fx_stage_mesh_mp(c->mesh, &m, &st, mp, fxh_push(&h));
-    }
-    /* A: every patch in one dynamic draw, on top of the volume. Untinted: a graded patch would show its box. */
-    if (nav) {
-        m.prim[1] = m.prim[2] = 255;
-        memset(&h, 0, sizeof h);
-        h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fx_phase(FX_Q16(1.7f), 1.7f);
-        h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = fx_phase(FX_Q16(1.3f), 1.3f);
-        h.disp[0] = 0.0f; h.disp[1] = FXH_A_DISP_R;            /* wave 0: sideways, varying with height */
-        h.disp[2] = FXH_A_DISP_U; h.disp[3] = 0.0f;            /* wave 1: the lift */
-        h.ramp[0] = 0.0f; h.ramp[1] = 1.0f; h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
-        h.noise[0] = h.noise[1] = 1.0f; h.noise[2] = 0.0f; h.noise[3] = fx_phase(FX_Q16(0.9f), 0.9f);
-        turok_fx_stage_dyn_mp(s_heat.vtx, nav, &m, TGFX_PRIM_TRIS, &st, f->proj, fxh_push(&h));
-    }
+    if (nvol) heat_volume_draw(&m, &st, fog);
+    if (!nvtx) return;
+    /* every patch in one dynamic draw, on top of the volume. Untinted: a graded patch would show its box. */
+    m.prim[1] = m.prim[2] = 255;
+    memset(&h, 0, sizeof h);
+    h.wave[0][0] = 0.011f; h.wave[0][1] = 0.031f; h.wave[0][2] = 0.007f; h.wave[0][3] = fx_phase(FX_Q16(1.7f), 1.7f);
+    h.wave[1][0] = 0.007f; h.wave[1][1] = 0.024f; h.wave[1][2] = -0.013f; h.wave[1][3] = fx_phase(FX_Q16(1.3f), 1.3f);
+    h.disp[1] = FXH_A_DISP_R;                              /* wave 0: sideways, varying with height */
+    h.disp[2] = FXH_A_DISP_U;                              /* wave 1: the lift */
+    h.ramp[1] = 1.0f; h.ramp[2] = fog[0]; h.ramp[3] = fog[1];
+    h.noise[0] = h.noise[1] = 1.0f; h.noise[3] = fx_phase(FX_Q16(0.9f), 0.9f);
+    turok_fx_stage_dyn_mp(s_heat.vtx, nvtx, &m, TGFX_PRIM_TRIS, &st, g_turok_fx.proj, fxh_push(&h));
 }
 
 /* ============================ the frame boundary ============================ */
-static __attribute__((noinline)) void turok_fx_heat_end_frame(void)
+__attribute__((noinline)) void turok_fx_heat_end_frame(void)
 {
     s_heat.frame++;
     s_heat.ndraw = 0;
-    /* the toggle went to 0 (or 1): the volume is not wanted any more */
-    if (g_cfg_fx_heat < 2 && s_vol.state) fxh_release_all();
+    if (g_cfg_fx_heat < 2) heat_volume_release();   /* not wanted any more */
 }
-static void turok_fx_heat_use(int i) { g_turok_fx_heat_cur = &s_heat.draw[i]; }
+void turok_fx_heat_use(int i) { g_turok_fx_heat_cur = &s_heat.draw[i]; }

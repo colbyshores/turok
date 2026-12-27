@@ -25,7 +25,7 @@ import math, re, sys
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-inc    = (repo / "port/src/effects/fx_glow.inc").read_text()
+inc    = (repo / "port/src/effects/fx_glow.c").read_text()
 hdr    = (repo / "port/include/tgfx_depth3ds.h").read_text()
 plan   = (repo / "port/src/c3d/05_combiner_plan.inc").read_text()
 glfs   = (repo / "port/src/gl/03_frame_state.inc").read_text()
@@ -47,7 +47,7 @@ def num(expr):
 
 # ---- 1. the fix is in the source: the halo overlay material sets OPA, not DEC ----
 util = (repo / "port/src/effects/fx_util.h").read_text()
-halos = re.search(r"static __attribute__\(\(noinline\)\) void turok_fx_build_halos\(void\).*?\n\}", inc, re.S)
+halos = re.search(r"__attribute__\(\(noinline\)\) void turok_fx_build_halos\(void\).*?\n\}", inc, re.S)
 zmode = re.findall(r"fx_overlay\(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_ADD, 0, (\w+)\);", code(halos.group(0)) if halos else "")
 ok(zmode == ["TGFX_ZMODE_OPA"], "the halo's overlay material asks for TGFX_ZMODE_OPA, no decal pull")
 ov = re.search(r"static inline void fx_overlay\(.*?\n\}", util, re.S)

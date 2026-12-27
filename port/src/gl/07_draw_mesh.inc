@@ -278,7 +278,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         ClipVtx *clipv = NULL;
         int nclip = 0;
         if (near_state == TGFX_NEAR_BEHIND) return;
-        /* A heat-warp draw (turok_fx.h seam 6) keeps its object-space vertices and its mp: its waves are
+        /* A heat-warp draw (effects/fx_draw.h) keeps its object-space vertices and its mp: its waves are
          * functions of the object position and nothing ties with it in depth, so GL clips it. */
         if (near_state == TGFX_NEAR_STRADDLE && !(mat && (mat->key.flags & (TGFX_MF_HEAT | TGFX_MF_GRASS | TGFX_MF_GLOWLIGHT)))) {
             nclip = build_clipped(i, mat, mp, &clipv);

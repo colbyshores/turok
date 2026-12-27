@@ -1,25 +1,18 @@
-/* === grass_mesh.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The ground detail's floor meshes: which texture sets are grass, a copy of the floor of every section that uses one, made
- * when the cart unpacks it, and the noise and ramp textures the copies are drawn with.
- * Not a header; the include order in the host file is load-bearing. */
-
-#include "turok_fx.h"
-#include "turok_crc32.h"
+/* grass_mesh.c -- The ground detail's floor meshes: which texture sets are grass, a copy of the floor of every section that uses one, made
+ * when the cart unpacks it, and the noise and ramp textures the copies are drawn with. */
+#include "grass.h"
 #if defined(PLATFORM_3DS)
 #include "tgfx_pica_tile.h"
 #endif
-
 #if TUROK_DEV && !defined(PLATFORM_3DS)
 #include "turok_grassbake.h"   /* the mask bake (host developer builds): port/host/grass_bake.c */
 #endif
-#include "grass.h"
 
 /* ============================ which ground is grass ============================
  * (texture set, bitmap mask, tint). A set holds variants (set 1021 is grass, dirt and dark earth) and the instance picks one.
  * The tint is the variant's mean texel colour: the blades take the ground's colour, the noise only varies it. Leaves, ferns and
  * moss on rock are not grass. */
-typedef struct { uint16_t set; uint8_t bmask; uint8_t rgb[8][3]; } FxgId;
-static const FxgId s_fxg_ids[] = {
+const FxgId g_fxg_ids[] = {
     /* the jungle grass, levels 1-12, 14-19, 21-22, 26-27, 36-39, 42-48: bmp 0 green grass, bmp 2 the dark grassy
      * earth; bmp 1 (brown dirt) is not grass */
     { 1021, 0x05, { { 50, 60, 38 }, { 0 }, { 39, 39, 27 } } },
@@ -30,11 +23,11 @@ static const FxgId s_fxg_ids[] = {
     /* the dark forest-floor grass, 16x16 (levels 4, 7, 12, 15, 16, 18) */
     {  738, 0x01, { { 37, 36, 28 } } },
 };
-#define FXG_NIDS ((int) (sizeof s_fxg_ids / sizeof s_fxg_ids[0]))
+#define FXG_NIDS ((int) (sizeof g_fxg_ids / sizeof g_fxg_ids[0]))
 static int fxg_id_of_set(int set)
 {
     int i;
-    for (i = 0; i < FXG_NIDS; i++) if (s_fxg_ids[i].set == set) return i;
+    for (i = 0; i < FXG_NIDS; i++) if (g_fxg_ids[i].set == set) return i;
     return -1;
 }
 
@@ -185,19 +178,8 @@ TGfxTex turok_fx_grass_ramp_tex(void)
 }
 
 /* ============================ the shell meshes (cold: section decompress) ============================ */
-typedef struct {
-    TGfxMesh ground, grass;
-    uint64_t ghash, grhash;
-    uint8_t  id;                 /* s_fxg_ids index */
-    uint8_t  nck;
-    uint16_t ck[TURFX_GRASS_CK_MAX][2];   /* first triangle, triangle count */
-    float    ckc[TURFX_GRASS_CK_MAX][4];  /* object-space centre, radius */
-    float    all[4];                      /* one sphere round all of them */
-} FxgMesh;
 #define FXG_TEX_MAX 16
-#define FXG_MAP_N 512                    /* power of two: open addressing on the ground handle */
 static struct {
-    FxgMesh    *map;                          /* open addressing on the ground handle, FXG_MAP_N */
     const void *set[16];                      /* the cart addresses of the grass sets seen (the texture note's key) */
     int16_t     set_id[16];
     int         nset;
@@ -206,20 +188,16 @@ static struct {
     int         ntex;
 } s_gmesh;
 
-static FxgMesh *fxg_slot(TGfxMesh ground, int insert)
+FxgMesh *g_fxg_map;
+/* The entry to fill in for a ground mesh: its own, or the first that is empty or whose meshes were released; NULL = full. */
+static FxgMesh *fxg_slot(TGfxMesh ground)
 {
     unsigned h = ((uint32_t) ground * 2654435761u) >> 23, k;
-    if (!s_gmesh.map) {
-        if (!insert) return NULL;
-        s_gmesh.map = (FxgMesh *) calloc(FXG_MAP_N, sizeof *s_gmesh.map);
-        if (!s_gmesh.map) return NULL;
-    }
+    if (!g_fxg_map) g_fxg_map = (FxgMesh *) calloc(FXG_MAP_N, sizeof *g_fxg_map);
+    if (!g_fxg_map) return NULL;
     for (k = 0; k < FXG_MAP_N; k++, h = (h + 1) & (FXG_MAP_N - 1)) {
-        FxgMesh *e = &s_gmesh.map[h];
-        if (e->ground == ground) return e;
-        if (e->ground == TGFX_NULL) return insert ? e : NULL;
-        /* a slot whose meshes were released is free for an insert (handles are proven by their content hash) */
-        if (insert && (tgfx_mesh_hash(e->ground) != e->ghash || tgfx_mesh_hash(e->grass) != e->grhash)) return e;
+        FxgMesh *e = &g_fxg_map[h];
+        if (e->ground == ground || e->ground == TGFX_NULL || !fxg_mesh_live(e)) return e;
     }
     return NULL;
 }
@@ -371,7 +349,7 @@ void turok_fx_grass_section(TGfxMesh ground, uint64_t hash, const TGfxVtxN64 *v,
         if (!gh) gh = 1;
         g = tgfx_mesh_create(ov, nout, oi, nout, gh);   /* under the section's owner: dies with the ground mesh */
         if (g == TGFX_NULL) { fxg_refused(); goto out; }
-        e = fxg_slot(ground, 1);
+        e = fxg_slot(ground);
         if (!e) { fxg_refused(); goto out; }
         memset(e, 0, sizeof *e);
         e->ground = ground; e->grass = g; e->ghash = hash; e->grhash = gh; e->id = (uint8_t) id;
@@ -418,7 +396,7 @@ void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap)
 #endif
     for (i = 0; i < s_gmesh.nset; i++)
         if (s_gmesh.set[i] == rpset) { id = s_gmesh.set_id[i]; break; }
-    if (id >= 0 && !(bitmap >= 0 && bitmap < 8 && (s_fxg_ids[id].bmask >> bitmap) & 1u)) id = -1;
+    if (id >= 0 && !(bitmap >= 0 && bitmap < 8 && (g_fxg_ids[id].bmask >> bitmap) & 1u)) id = -1;
     for (i = 0; i < s_gmesh.ntex && s_gmesh.tex[i] != tex; i++) {}
     if (id < 0) {                         /* not grass (any more): drop the tag */
         if (i < s_gmesh.ntex) {
@@ -434,4 +412,12 @@ void turok_fx_grass_tex_note(TGfxTex tex, const void *rpset, int bitmap)
     s_gmesh.tex[i] = tex;
     s_gmesh.tex_id[i] = (uint8_t) id;
     s_gmesh.tex_bmp[i] = (uint8_t) bitmap;
+}
+int fxg_texture(TGfxTex tex, int *bitmap)
+{
+    int t;
+    for (t = 0; t < s_gmesh.ntex && s_gmesh.tex[t] != tex; t++) {}
+    if (t == s_gmesh.ntex) return -1;
+    *bitmap = s_gmesh.tex_bmp[t];
+    return s_gmesh.tex_id[t];
 }

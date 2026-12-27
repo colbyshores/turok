@@ -1,7 +1,6 @@
-/* === fx_glow.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_glow: the halo round a flame or a shot, the emitter's own sprite enlarged and laid over it, and the masks of the
- * sprites whose shape is in their colour instead of their alpha.
- * Not a header; the include order in the host file is load-bearing. */
+/* fx_glow.c -- fx_glow: the halo round a flame or a shot, the emitter's own sprite enlarged and laid over it, and the masks of the
+ * sprites whose shape is in their colour instead of their alpha. */
+#include "fx.h"
 
 /* ---- the halo masks ----
  * A halo is masked by its sprite's own alpha. A star or sparkle carries its shape in the colour and leaves the alpha a weak
@@ -62,7 +61,7 @@ void turok_fx_tex_created(TGfxTex tex, int w, int h, const uint8_t *rgba, uint64
         FxgMask *x = &s_glow.mask[i];
         if (x->hash && !(tgfx_tex_alive(x->src) && tgfx_tex_hash(x->src) == x->hash)) fxgm_drop(x);
     }
-    fxgb_note(tex, w, h, rgba, content_hash);   /* the sprites whose colour is in the texture (fx_sources) */
+    turok_fx_sources_tex(tex, w, h, rgba, content_hash);   /* the sprites whose colour is in the texture (fx_sources) */
     n = w * h;
     if (n > FXGM_TEXELS) return;              /* particle sprites only */
     if (fxgm_find(content_hash)) return;      /* the same content again: the bits would be identical */
@@ -117,7 +116,7 @@ static __attribute__((noinline)) TGfxTex turok_fx_halo_mask(TGfxTex src)
 #define TURFX_HALO_GAIN_OUT 0.22f
 #define TURFX_HALO_GAIN_FAR 0.10f     /* tier 2 only: soft enough to blend into nearby surfaces */
 #define TURFX_HALO_TRIM_MIN 0.25f     /* the budget's floor: an emitter is trimmed to a thin rim, never dropped */
-static __attribute__((noinline)) void turok_fx_build_halos(void)
+__attribute__((noinline)) void turok_fx_build_halos(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
     const float *P = f->proj;
@@ -127,15 +126,17 @@ static __attribute__((noinline)) void turok_fx_build_halos(void)
     float area = 0.0f;
     const float kmax = (g_cfg_fx_glow >= 2) ? TURFX_HALO_K_FAR : TURFX_HALO_K_OUT;
     const int L0 = (g_cfg_fx_glow >= 2) ? 0 : 1;      /* tier 1 skips the FAR feather: layers L0..2 */
+    const TurokFxSource *list;
+    const TurokFxSprite *sprite = turok_fx_source_sprites();
+    const int n = turok_fx_sources(&list);
     int i, L, k;
-    if (!s_src.n) return;
-    /* the sources are already nearest-first (turok_fx_sources_finish sorted them and moved the halos with them) */
+    if (!n) return;
     /* strict depth test and no decal pull: the halo lies in the plane of its sprite, which writes no depth, and a pull would show
      * it through the pillar in front of the flame */
     fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_ADD, 0, TGFX_ZMODE_OPA);
-    for (i = 0; i < s_src.n; i++) {
-        const TurokFxSource *src = &s_src.list[i];
-        const TurokFxHalo *h = &s_src.sprite[i];
+    for (i = 0; i < n; i++) {                                  /* nearest first */
+        const TurokFxSource *src = &list[i];
+        const TurokFxSprite *h = &sprite[i];
         TGfxVtxDyn q[18];
         float w, fog, r, a, trim, gain;
         if (!(src->kinds & TURFX_SRC_GLOW) || !h->valid) continue;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The heat warp and the shared scene-copy seam (turok_fx.h seam 6): the REAL port/src/effects/
-heat_volume.inc + fx_heat.inc (with fx_sources, fx_glow, fx) compiled on the host with stubbed neighbours (the stage, the mesh API, the game's lava read),
+heat_volume.c + fx_heat.c (with fx_sources, fx_glow, fx) compiled on the host with stubbed neighbours (the stage, the mesh API, the game's lava read),
 plus source scans of the stage/replay path and both backends.
 
 Classes guarded:
@@ -33,8 +33,8 @@ from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
 fxdir = repo / "port/src/effects"
-fx = fxdir / "fx.inc"
-heat = fxdir / "fx_heat.inc"
+fx = fxdir / "fx.c"
+heat = fxdir / "fx_heat.c"
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 
@@ -56,7 +56,7 @@ src_globs = ["port/src/**/*.c", "port/src/**/*.inc", "port/fast3d/*.cpp", "port/
 callers = [x for x in grep(r"tgfx_native_stage_scene_copy\(", src_globs) if not x[1].startswith("uint32_t tgfx_native_stage_scene_copy")]
 # the heat warp, the water reflection and the light shafts ask for it; the first one stages it, the others widen it
 seam = (repo / "port/src/common/07_stage_replay.inc").read_text()
-ok(sorted(c[0] for c in callers) == ["port/src/effects/fx_heat.inc", "port/src/effects/fx_rays.inc", "port/src/effects/fx_water.inc"]
+ok(sorted(c[0] for c in callers) == ["port/src/effects/fx_heat.c", "port/src/effects/fx_rays.c", "port/src/effects/fx_water.c"]
    and "return s_scene_copy_op = turok_native_stage_op(TGFX_STAGE_SCENE_COPY);" in seam and seam.count("turok_native_stage_op(TGFX_STAGE_SCENE_COPY)") == 1,
    "the scene-copy seam: three effects ask, one copy is staged: %s" % [c[0] for c in callers])
 execs = [x for x in grep(r"tgfx_scene_copy_apply\(", src_globs) if not x[1].startswith("void tgfx_scene_copy_apply")]
@@ -69,7 +69,7 @@ ok("if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {" in stage an
 ok(re.search(r"mat\.key\.flags &= ~\(uint32_t\) \(TGFX_MF_HEATSRC \| TGFX_MF_HEATLAVA \| TGFX_MF_HEATSHOT \| TGFX_MF_NOGLOW \| TGFX_MF_GLOWFORCE\)", stage) is not None,
    "the particle tags are stripped before the record is stored (no backend sees them)")
 ok("turok_fx_heat" not in stage and "heat" not in (fxdir / "fx.h").read_text().split("turok_fx_world_draw(TGfxNativeDraw *d")[1].split("\n}\n")[0], "the mesh stage paths carry no heat work (the volume's cull reads the source list)")
-ok("if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_gate.mirror) turok_fx_gather(" in stage, "the source gather runs only for glow or heat, and not for the mirror's copy of a draw")
+ok("if ((g_cfg_fx_glow || g_cfg_fx_heat) && !g_fx_gate.mirror) turok_fx_gather(" in stage, "the source gather runs only for glow or heat, and not for the mirror's copy of a draw")
 fxs = fx.read_text()
 ok("if (g_cfg_fx_heat) turok_fx_heat_stage();" in fxs, "the overlay point enters the heat warp only under fx_heat")
 part = (repo / "src/PR/tengine/particle.c").read_text()
@@ -108,25 +108,24 @@ prog = r'''
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
-#include "../src/tgfx_stage.h"
+#include "../src/effects/fx.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
 int g_cfg_fx_grass;
-static void turok_fx_grass_end_frame(void) {}   /* the grass (fx_ground.inc) has its own fixture, test_fx_grass.py */
-/* the water's scene reflection (fx_water.inc) has its own fixture, tools/test_fx_wrefl.py */
-static void turok_fx_water_overlays(void) {}
-int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
-int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_water_use(int i) { (void) i; } static void turok_fx_overlay_use(int i) { (void) i; }
-static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
-static void turok_fx_wbake_stage(void) {}
-static void turok_fx_water_level(int l) { (void) l; }
-static void turok_fx_round_end_frame(void) {} static void turok_fx_water_end_frame(void) {}   /* shadow_round.inc, fx_water.inc */
-static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
-static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
+void turok_fx_grass_end_frame(void) {}   /* the grass (fx_ground.c) has its own fixture, test_fx_grass.py */
+/* the water's scene reflection (fx_water.c) has its own fixture, tools/test_fx_wrefl.py */
+void turok_fx_water_overlays(void) {}
+int g_cfg_fx_rays; void turok_fx_rays_mask(void) {} void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
+int g_cfg_fx_lights; void turok_fx_light_update(void) {} void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
+void turok_fx_grass_use(int i) { (void) i; } void turok_fx_piece_use(int i) { (void) i; } void turok_fx_water_use(int i) { (void) i; } void turok_fx_overlay_use(int i) { (void) i; }
+void turok_fx_shadow_end_frame(void) {} void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
+void turok_fx_wbake_stage(void) {}
+void turok_fx_water_level(int l) { (void) l; }
+void turok_fx_round_end_frame(void) {} void turok_fx_water_end_frame(void) {}   /* shadow_round.c, fx_water.c */
+void turok_fx_light_level(void) {} void turok_fx_grass_level(int l) { (void) l; }
+void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
 static TGfxDrawState s_frame_state;
 static int s_tw = 400, s_th = 240;   /* the render target (tgfx_target_size) */
@@ -148,12 +147,12 @@ static float s_copy_x[2];
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { s_log[s_logn++] = 'C'; s_copy_x[0] = x0; s_copy_x[1] = x1; return ++s_idx; }
 static TGfxVtxDyn s_dv[1024]; static int s_dvn;
 static int s_dyn_fx;
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
                                       const TGfxDrawState *st, const float *mp, int fx) { (void)prim;(void)st;(void)mp; s_dyn_fx = fx;
   if (nv <= 1024) { memcpy(s_dv, v, sizeof(TGfxVtxDyn) * (size_t) nv); s_dvn = nv; }
   s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'D' : 'o'; return ++s_idx; }
 static uint8_t s_mesh_prim[3]; static float s_mesh_disp;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
   (void)m;(void)st;(void)mp; memcpy(s_mesh_prim, mat->prim, 3); s_log[s_logn++] = (mat->key.flags & TGFX_MF_HEAT) ? 'M' : 'm'; return ++s_idx; }
 static int s_tex_made;
 TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void)w;(void)h;(void)f;(void)t;(void)hsh; s_tex_made++; return 7; }
@@ -187,12 +186,12 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
   return 4; }
 #define FXH_A_MAX 8   /* the 3DS patch cap: the cap tests below run at the tight one */
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%E%/fx.h"
-#include "%E%/fx_sources.inc"
-#include "%E%/fx_glow.inc"
-#include "%E%/heat_volume.inc"
-#include "%E%/fx_heat.inc"
-#include "%E%/fx.inc"
+#include "../../tools/fx_stage_stub.h"
+#include "%E%/fx_sources.c"
+#include "%E%/fx_glow.c"
+#include "%E%/heat_volume.c"
+#include "%E%/fx_heat.c"
+#include "%E%/fx.c"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; s_clk_f += 2; }   /* a 30 Hz frame */
@@ -202,7 +201,7 @@ static void billboard(uint32_t fl, int ts, int type, const float *vel, float x, 
   pm.prim[0] = 253; pm.prim[1] = 236; pm.prim[2] = 140; pm.prim[3] = 200;
   pm.key.flags = turok_fx_heat_particle(fl, ts, type, vel);
   for (i = 0; i < 6; i++) { q[i].x = x + ((i == 1 || i == 2 || i == 4) ? h : -h); q[i].y = y + ((i >= 2 && i != 3) ? h : -h); q[i].z = z; }
-  turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS); }
+  turok_fx_gather(q, 6, &pm, TGFX_PRIM_TRIS, s_nmtx_stack[s_nmtx_depth]); }
 static void lava_flame(float x, float y, float z) { billboard(0x4000u, 946, 151, NULL, x, y, z, 20.0f); }
 static void torch(float x, float y, float z, float h) { billboard(0x408au, 988, 286, NULL, x, y, z, h); }
 static void shot(float x, float y, float z, float vx, float vy, float vz) { const float v[3] = { vx, vy, vz }; billboard(0x24040u, 968, 120, v, x, y, z, 3.0f); }
@@ -393,7 +392,7 @@ int main(void) {
     memset(&ck, 0, sizeof ck); ck.ctr[2] = 1000.0f; ck.rad = 10.0f; fxh_frustum();
     for (r = 0; r < 4; r++) {
       float px;
-      s_tw = res[r][0]; s_th = res[r][1]; s_heat.res_w = 0; fxh_cull_ranges();
+      s_tw = res[r][0]; s_th = res[r][1]; s_vol.fog_cut = fxh_fog_cut();
       px = FXH_AMP * (float) s_th; if (px < 0.21f * FXH_AMP * (float) s_tw) px = 0.21f * FXH_AMP * (float) s_tw;
       if (s_vol.fog_cut * px < 0.499f || s_vol.fog_cut * px > 0.501f) okc = 0;
       /* a fog line whose fade at the chunk's nearest w is just under / just over the cut */
@@ -496,7 +495,7 @@ int main(void) {
 prog = prog.replace("%E%", str(fxdir))
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
-    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",
+    r = subprocess.run(["cc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-Wall", "-Wno-unused", "-Wno-unused-function",
                         "-I" + str(repo / "port/include"), d + "/t.c", "-o", d + "/t", "-lm"],
                        capture_output=True, text=True)
     if r.returncode:

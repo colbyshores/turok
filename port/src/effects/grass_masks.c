@@ -1,6 +1,7 @@
-/* === grass_masks.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The baked masks of the ground detail (grass_masks.pak): where no blade stands.
- * Not a header; the include order in the host file is load-bearing. */
+/* grass_masks.c -- The baked masks of the ground detail (grass_masks.pak): where no blade stands. */
+#include "grass.h"
+#include "turok_crc32.h"
+#include "turok_hdtex.h"
 
 /* ============================ the pack ============================
  * One entry per grass instance whose mask is not all grass, and per instance with water in sight, keyed by the cart level and the
@@ -137,4 +138,25 @@ static void fxg_mask_attach(FxgInst *in, const uint8_t *e)
     in->mrow[1] = (in->ntile[0] * FXG_NOISE_TILE - x0) / size;
     in->mrow[2] = (in->ntile[1] * FXG_NOISE_TILE - z0) / size;
     in->mrow[3] = 0.0f;
+}
+
+/* ============================ what the draws ask (grass.h) ============================ */
+void fxg_masks_level(int level)
+{
+    s_masks.want = level;
+    if (g_cfg_fx_grass) fxg_gm_load(level);
+}
+void fxg_masks_late(void) { if (s_masks.want != s_masks.level && s_masks.want >= 0) fxg_gm_load(s_masks.want); }
+void fxg_masks_attach(FxgInst *in, const float wmn[3], float *water_y)
+{
+    const uint8_t *e = fxg_gm_find(wmn);
+    if (!e) return;
+    if (fx_rd32(e + 28) & 1u) *water_y = fx_rdf(e + 12);     /* the visible water instead of the collision's */
+    if (fx_rd32(e + 28) & 4u) *water_y = -1.0e6f;            /* no plane: the mask carries the water texel by texel */
+    if (fx_rd32(e + 28) & 2u) fxg_mask_attach(in, e);
+}
+void fxg_masks_again(FxgInst *in)
+{
+    if (in->mask == TGFX_NULL && in->gm_ent && in->gm_ent - 1u + FXG_GM_ENT <= s_masks.nentry * FXG_GM_ENT)
+        fxg_mask_attach(in, s_masks.blob + in->gm_ent - 1u);
 }

@@ -1,6 +1,5 @@
-/* === shadow_round.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_shadows 1 and 2: the enemies' round shadows are stretched away from the sun.
- * Not a header; the include order in the host file is load-bearing. */
+/* shadow_round.c -- fx_shadows 1 and 2: the enemies' round shadows are stretched away from the sun. */
+#include "fx.h"
 
 /* The blob is a 2x2 quad (object x, z in [-1, 1]) under the modelview the game builds from the ground's normal, the radius and the
  * actor's ground point (romstruc.c). It is stretched in its own plane, in front of that modelview, so it stays on the slope: by k
@@ -26,9 +25,8 @@ static __attribute__((noinline)) void turok_fx_shadow_frame(void)
 }
 /* mp = mv * proj on entry. The pre-transform P (object space, row-vector) touches only x and z, so
  * P * mv * proj = P * mp is three row combinations of mp: no second matrix product. */
-static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
+__attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16], const float *mv)
 {
-    const float *mv = s_nmtx_stack[s_nmtx_depth];
     float ax, az, l0, l2, ex, ez, m, k1, p0, p2, p8, p10, p12, p14, r0[4], r2[4];
     int i;
     turok_fx_view_now();
@@ -58,4 +56,4 @@ static __attribute__((noinline)) void turok_fx_shadow_stretch(float mp[16])
     s_round.drawn++;
 }
 
-static void turok_fx_round_end_frame(void) { s_round.drawn = 0; s_round.ok = -1; }
+void turok_fx_round_end_frame(void) { s_round.drawn = 0; s_round.ok = -1; }

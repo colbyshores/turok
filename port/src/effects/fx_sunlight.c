@@ -1,6 +1,5 @@
-/* === fx_sunlight.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_sunlight: how strongly the sun lights the world, baked into render copies when a level loads.
- * Not a header; the include order in the host file is load-bearing. */
+/* fx_sunlight.c -- fx_sunlight: how strongly the sun lights the world, baked into render copies when a level loads. */
+#include "fx.h"
 
 typedef struct { float gain, floor; } TurokSunStep;
 static const TurokSunStep k_sl_steps[TURFX_SUNLIGHT_MAX] = {
@@ -70,7 +69,7 @@ static void turok_sl_build(const uint8_t amb[3], const uint8_t dcol[3], const si
     }
 }
 
-static void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3])
+void turok_sunlight_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3])
 {
     int fresh = s_sunlight.fresh;
     s_sunlight.fresh = 0;

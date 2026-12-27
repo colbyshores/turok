@@ -1,7 +1,7 @@
-/* === fx.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The effects as one: the presets, the frame's input block (eye, sky, sun), the point where the overlays are staged and
- * the end of the frame. The order in turok_fx_stage_overlays is the blend order.
- * Not a header; the include order in the host file is load-bearing. */
+/* fx.c -- the effects as one: the presets, the frame's input block (eye, sky, sun), the point where the overlays are staged, the end of a frame
+ * and the load of a level. The order in turok_fx_stage_overlays is the blend order. */
+#include "fx.h"
+#include "worldpiece.h"
 
 /* The toggles themselves are config.c's (the fx_* rows). */
 
@@ -82,23 +82,23 @@ void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_
         f->sky_tint[1] = (float) mat->env[1] * (1.0f / 255.0f);
         f->sky_tint[2] = (float) mat->env[2] * (1.0f / 255.0f);
     }
-    memcpy(f->proj, s_nmtx_proj, sizeof f->proj);
+    memcpy(f->proj, turok_stage_projection(), sizeof f->proj);
     if (!f->view_valid) { turok_fx_game_view(f); f->view_valid = 1; }
     f->sky_valid = 1;
     s_fx_sky_fresh = 1;
 }
 
-static __attribute__((noinline)) void turok_fx_view_now(void)
+__attribute__((noinline)) void turok_fx_view_now(void)
 {
     if (g_turok_fx.view_valid) return;
-    memcpy(g_turok_fx.proj, s_nmtx_proj, sizeof g_turok_fx.proj);
+    memcpy(g_turok_fx.proj, turok_stage_projection(), sizeof g_turok_fx.proj);
     turok_fx_game_view(&g_turok_fx);
     g_turok_fx.view_valid = 1;
 }
 
 /* The frame's fog factor at a world point (0 = clear, 1 = fully fogged), the native program's own
  * expression on the world projection; 0 when this frame does not fog. */
-static __attribute__((noinline)) float turok_fx_fog_at(const float p[3], float *w_out)
+__attribute__((noinline)) float turok_fx_fog_at(const float p[3], float *w_out)
 {
     const float *P = g_turok_fx.proj;
     const TGfxDrawState *fs = tgfx_drawstate_get_frame();
@@ -122,11 +122,10 @@ void turok_fx_stage_overlays(void)
     /* The heat warp first: its copy is the picture without the additive overlays, so a halo is not warped
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat) turok_fx_heat_stage();
-    /* the water's scene reflection (fx_water.inc): after the heat warp's copy, so both sample one copy */
+    /* the water's scene reflection (fx_water.c): after the heat warp's copy, so both sample one copy */
     if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_water_overlays();
-    if (g_cfg_fx_glow && s_src.n) {
+    if (g_cfg_fx_glow && turok_fx_sources_any(0)) {
         turok_fx_view_now();
-        turok_fx_sources_finish();
         turok_fx_build_halos();                             /* the sprites' own shapes, one additive draw each */
     }
     if (g_cfg_fx_glow && g_cfg_fx_lights) turok_fx_light_update();   /* the next frame's lights */
@@ -140,7 +139,7 @@ const TurokFxLightDraw *g_turok_fx_light_cur;
 const TurokFxHeatDraw  *g_turok_fx_heat_cur;
 const TurokFxWaterDraw *g_turok_fx_water_cur;
 const TurokFxWaterOverlay *g_turok_fx_water_over;
-static int turok_fx_params(const TGfxNativeDraw *d)
+int turok_fx_params(const TGfxNativeDraw *d)
 {
     const uint32_t f = d->mat.key.flags;
     if (d->fx < 0) return 0;
@@ -151,13 +150,13 @@ static int turok_fx_params(const TGfxNativeDraw *d)
     else turok_fx_water_use(d->fx);
     return 1;
 }
-static void turok_fx_params_done(void)
+void turok_fx_params_done(void)
 {
     g_turok_fx_grass_cur = NULL; g_turok_fx_light_cur = NULL; g_turok_fx_water_over = NULL; g_turok_fx_heat_cur = NULL; g_turok_fx_water_cur = NULL;
 }
 
 /* ============================ the frame boundary ============================ */
-static __attribute__((noinline)) void turok_fx_end_frame(void)
+__attribute__((noinline)) void turok_fx_end_frame(void)
 {
     turok_fx_heat_end_frame();
     turok_fx_grass_end_frame();
