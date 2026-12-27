@@ -494,6 +494,8 @@ static __attribute__((noinline)) void turok_native_replay_op(const TGfxNativeDra
     case TGFX_STAGE_RAYS_DRAW:  turok_fx_rays_replay(1); break;
 #if !defined(PLATFORM_3DS)
     case TGFX_STAGE_WATER_BAKE: turok_fx_wbake_apply(); break;
+    case TGFX_STAGE_INK:        tgfx_ink_draw(0); break;
+    case TGFX_STAGE_INK_WEAPON: if (s_replay_gun) tgfx_ink_draw(1); break;
 #endif
     }
 }

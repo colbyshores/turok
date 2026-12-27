@@ -17,7 +17,9 @@ enum {
     TGFX_STAGE_RAYS_DRAW   = 8,    /* ... and the shafts over the picture */
     TGFX_STAGE_SIL_ON      = 9,    /* the draws up to SIL_OFF go into outline image `dyn_off` */
     TGFX_STAGE_SIL_OFF     = 10,
-    TGFX_STAGE_WATER_BAKE  = 11    /* host build tool: the water bake's capture */
+    TGFX_STAGE_WATER_BAKE  = 11,   /* host build tool: the water bake's capture */
+    TGFX_STAGE_INK         = 12,   /* PC: the picture so far becomes a line drawing ... */
+    TGFX_STAGE_INK_WEAPON  = 13    /* ... and the weapon over it, if the depth was cleared for one */
 };
 
 typedef struct {

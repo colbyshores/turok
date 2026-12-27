@@ -132,6 +132,10 @@ void turok_fx_stage_overlays(void)
     if (g_cfg_fx_rays) turok_fx_rays_draw();
 }
 
+#if !defined(PLATFORM_3DS)
+void turok_fx_stage_ink(int weapon) { turok_native_stage_op(weapon ? TGFX_STAGE_INK_WEAPON : TGFX_STAGE_INK); }
+#endif
+
 /* ============================ replay ============================
  * A draw's parameters are the backend's for that draw only. */
 const TurokFxGrassDraw *g_turok_fx_grass_cur;
