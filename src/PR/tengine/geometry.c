@@ -1626,8 +1626,6 @@ BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD d
 	return atHand;
 }
 
-#define BOUNDS_CHECK_THRESHOLD	24
-
 /* --------------------------------------------------------------------------
  * Builds a section's mesh from the decoded polygon stream.
  *
@@ -1637,6 +1635,8 @@ BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD d
  *
  * Meshes are shared by content hash, except those of a multi-part node, whose hash is salted: CGeometry__Morph
  * rewrites such a mesh in place.
+ *
+ * idx: room for three indices a facet; the mesh takes copies of the vertices and the indices.
  * -------------------------------------------------------------------------- */
 static uint64_t turokNativeHash(const void *a, size_t na, const void *b, size_t nb)
 {
@@ -1652,11 +1652,10 @@ static uint64_t turokNativeHash(const void *a, size_t na, const void *b, size_t 
 }
 
 static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newVertices, int nVertices,
-							 uint64_t hashSalt, DWORD texSet, const void *rpSet)
+							 uint16_t *idx, uint64_t hashSalt, DWORD texSet, const void *rpSet)
 {
 	int			slot[VERTEX_CACHE_SIZE];
 	int			nVertexLoads, cVertexLoad, cVertex, cFacet, i, k;
-	uint16_t	*idx;
 	TGfxMesh	mesh;
 	uint64_t	hash;
 
@@ -1671,10 +1670,6 @@ static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newV
 		if ((nVertices - VERTEX_CACHE_SIZE) % (VERTEX_CACHE_SIZE/2))
 			nVertexLoads++;
 	}
-
-	idx = (uint16_t*) malloc((size_t) nFacets * 3 * sizeof(uint16_t));
-	if (!idx)
-		return TGFX_NULL;
 
 	for (i = 0; i < VERTEX_CACHE_SIZE; i++)
 		slot[i] = -1;
@@ -1732,23 +1727,25 @@ static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newV
 	if (g_cfg_fx_grass && !hashSalt)
 		turok_fx_grass_section(mesh, hash, (const TGfxVtxN64*) newVertices, nVertices, idx, k, (int) texSet, rpSet);
 
-	free(idx);
 	return mesh;
 }
 
 
+/* A node of three parts or more may be morphed: parts 0 and 1 are the destinations, the others the frames. */
+#define MORPH_MIN_PARTS	3
+
+/* Unpacks a model or a piece of the level. A section keeps its CGameSection and, in a node that may be morphed, its
+ * vertices, which CGeometry__Morph reads. Any other section's vertices are in its mesh and nowhere else. */
 void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 {
 	int				allocSize,
-						dispListSize, verticesSize,
+						verticesSize,
 						cNode, nNodes,
 						cPart, nParts,
 						cSection, nSections,
-						cVertex, nVertices,
-						nVertexLoads,
-						cFacet, nFacets, nFacetLoads, nThisFacetLoad,
+						cVertex, nVertices, nMaxVertices,
+						cFacet, nFacets, nMaxFacets,
 						gameSectionSize,
-						newSectionSize,
 						offset,
 						nodesOffset, nodeOffset,
 						partsOffset, partOffset,
@@ -1779,25 +1776,23 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet	usVertices,
 						usPStream;
 	DWORD				childNodeIndicesSize,
-						partIndicesSize,
-						*pVertexCount;
+						partIndicesSize;
 	BYTE				*pBytes;
-	Vtx				*vertices, *newVertices, *pVert, *boundsVertices;
+	Vtx				*vertices, *newVertices, *pVert,
+						*meshVertices;		/* a section that keeps none has them here until its mesh is made, */
+	uint16_t			*meshIndices;		/* and every section its indices */
 	BYTE				*inBytes, *pOutPlace;
 	const void		*pSunVerts;
 	int				cBlock, cSize;
-	BOOL				boundsCheck;
 	int				dir[3], dot;
 	WORD				*facets;
-	short				minX, minY, minZ, maxX, maxY, maxZ;
-	WORD				poly, nextPoly;
-	BOOL				last;
 
 	if (!CCacheEntry__DecompressTemp(*ppceTarget))
 		return;
 
 	// calculate allocation size
 	allocSize = 0;
+	nMaxVertices = nMaxFacets = 0;
 
 	// geometry
 	pbGeometry = CCacheEntry__GetData(pThis->m_pceGeometry);
@@ -1854,11 +1849,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				pbPStream = CIndexedSet__GetBlock(&isSection, CART_SECTION_usPStream);
 				CUnindexedSet__ConstructFromRawData(&usPStream, pbPStream, FALSE);
 				nFacets = CUnindexedSet__GetBlockCount(&usPStream);
-				facets = (WORD*) CUnindexedSet__GetBasePtr(&usPStream);
-				/* PORT: poly-stream facets are big-endian packed 16-bit WORDs (vtx indices bits 0/5/10,
-				 * LASTINRUN bit 15). Swap ONCE here in the size pass; the build pass shares this blob.
-				 * CGeometry__Decompress is a one-time decompress callback, so no re-entry double-swap. */
-				{ int _f; for (_f = 0; _f < nFacets; _f++) facets[_f] = ORDERBYTES(facets[_f]); }
+				nMaxFacets = max(nMaxFacets, nFacets);
 
 				// vertices
 				pbVertices = CIndexedSet__GetBlock(&isSection, CART_SECTION_usVertices);
@@ -1869,56 +1860,10 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				gameSectionSize = FixAlignment(sizeof(CGameSection), IS_ALIGNMENT);
 				allocSize += gameSectionSize;
 
-				// number of vertex loads required
-				if (nVertices == 0)
-				{
-					nVertexLoads = 0;
-				}
-				else if (nVertices <= VERTEX_CACHE_SIZE)
-				{
-					nVertexLoads = 1;
-				}
+				if (nParts >= MORPH_MIN_PARTS)
+					allocSize += nVertices*sizeof(Vtx);
 				else
-				{
-					nVertexLoads = 1 + ((nVertices - VERTEX_CACHE_SIZE) / (VERTEX_CACHE_SIZE/2));
-
-					if ((nVertices - VERTEX_CACHE_SIZE) % (VERTEX_CACHE_SIZE/2))
-						nVertexLoads++;
-				}
-
-				// number of polygon draw commands required
-				nFacetLoads = nThisFacetLoad = 0;
-				for (cFacet=0; cFacet<nFacets; cFacet++)
-				{
-					if (nThisFacetLoad)
-					{
-						nThisFacetLoad = 0;
-						nFacetLoads++;
-					}
-					else
-					{
-						if (POLYSTREAM_ISLASTINRUN(facets[cFacet]))
-							nFacetLoads++;
-						else
-							nThisFacetLoad++;
-					}
-				}
-
-				dispListSize = (nVertexLoads + nFacetLoads + 1)*sizeof(Gfx);
-				verticesSize = nVertices*sizeof(Vtx);
-
-				// bounds check
-				boundsCheck = (nNodes && (nVertices > BOUNDS_CHECK_THRESHOLD));
-				if (boundsCheck)
-				{
-					dispListSize += 2*sizeof(Gfx);
-					verticesSize += 8*sizeof(Vtx);
-				}
-
-				newSectionSize = 8 + dispListSize + verticesSize;
-				newSectionSize = FixAlignment(newSectionSize, IS_ALIGNMENT);
-
-				allocSize += newSectionSize;
+					nMaxVertices = max(nMaxVertices, nVertices);
 
 				CIndexedSet__Destruct(&isSection);
 				CUnindexedSet__Destruct(&usPStream);
@@ -1933,7 +1878,11 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	}
 
 	// allocate block for decompressed data
-	pBytes = CCacheEntry__AllocDataForReplacement(pThis->m_pceGeometry, allocSize);
+	pBytes = NULL;
+	meshVertices = (Vtx*) malloc(nMaxVertices*sizeof(Vtx) + (nMaxFacets*3 + 1)*sizeof(uint16_t));
+	meshIndices = (uint16_t*) (meshVertices + nMaxVertices);
+	if (meshVertices)
+		pBytes = CCacheEntry__AllocDataForReplacement(pThis->m_pceGeometry, allocSize);
 	if (pBytes)
 	{
 		// isNewGeometry
@@ -2074,6 +2023,10 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					CUnindexedSet__ConstructFromRawData(&usPStream, pbPStream, FALSE);
 					nFacets = CUnindexedSet__GetBlockCount(&usPStream);
 					facets = (WORD*) CUnindexedSet__GetBasePtr(&usPStream);
+					/* PORT: poly-stream facets are big-endian packed 16-bit WORDs (vtx indices bits 0/5/10,
+					 * LASTINRUN bit 15). The blob is this callback's own copy, so each is swapped once. */
+					for (cFacet=0; cFacet<nFacets; cFacet++)
+						facets[cFacet] = ORDERBYTES(facets[cFacet]);
 
 					// vertices
 					pbVertices = CIndexedSet__GetBlock(&isSection, CART_SECTION_usVertices);
@@ -2081,73 +2034,17 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					nVertices = CUnindexedSet__GetBlockCount(&usVertices);
 					vertices = (Vtx*) CUnindexedSet__GetBasePtr(&usVertices);
 
-					// number of vertex loads required
-					if (nVertices == 0)
+					// new vertices
+					if (nParts >= MORPH_MIN_PARTS)
 					{
-						nVertexLoads = 0;
-					}
-					else if (nVertices <= VERTEX_CACHE_SIZE)
-					{
-						nVertexLoads = 1;
+						newVertices = (Vtx*) (pBytes + offset + nodesOffset + nodeOffset + partsOffset + partOffset + sectionOffset);
+						verticesSize = nVertices*sizeof(Vtx);
 					}
 					else
 					{
-						nVertexLoads = 1 + ((nVertices - VERTEX_CACHE_SIZE) / (VERTEX_CACHE_SIZE/2));
-
-						if ((nVertices - VERTEX_CACHE_SIZE) % (VERTEX_CACHE_SIZE/2))
-							nVertexLoads++;
+						newVertices = meshVertices;
+						verticesSize = 0;
 					}
-
-					// number of polygon draw commands required
-					nFacetLoads = nThisFacetLoad = 0;
-					for (cFacet=0; cFacet<nFacets; cFacet++)
-					{
-						if (nThisFacetLoad)
-						{
-							nFacetLoads++;
-							nThisFacetLoad = 0;
-						}
-						else
-						{
-							if (POLYSTREAM_ISLASTINRUN(facets[cFacet]))
-								nFacetLoads++;
-							else
-								nThisFacetLoad++;
-						}
-					}
-
-   				/* Nothing is written here any more, but the size of a block decides what the cart cache
-   				 * evicts, and that is game state: the room stays. */
-   				dispListSize = (nVertexLoads + nFacetLoads + 1)*sizeof(Gfx);
-   				verticesSize = nVertices*sizeof(Vtx);
-
-					// bounds check
-					boundsCheck = (nNodes && (nVertices > BOUNDS_CHECK_THRESHOLD));
-					if (boundsCheck)
-					{
-						dispListSize += 2*sizeof(Gfx);
-						verticesSize += 8*sizeof(Vtx);
-					}
-
-   				newSectionSize = 8 + dispListSize + verticesSize;
-   				newSectionSize = FixAlignment(newSectionSize, IS_ALIGNMENT);
-
-   				// vertex count
-					pVertexCount = (DWORD*) (pBytes + offset + nodesOffset + nodeOffset + partsOffset + partOffset + sectionOffset);
-					*pVertexCount = nVertices;
-
-   				// new vertices
-   				newVertices = (Vtx*) (((BYTE*)pVertexCount) + 8 + dispListSize);
-					// bounds check
-					if (boundsCheck)
-					{
-						boundsVertices = newVertices;
-						newVertices += 8;
-					}
-
-					// vertex address
-					pVertexCount++;
-					*pVertexCount = (DWORD) newVertices;
 
 					// deinterleave and copy outside of CUnindexedSet
 					pOutPlace = (BYTE*) newVertices;
@@ -2211,11 +2108,11 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 						}
 
 						/* fx_sunlight: the mesh's colours from the level's re-baked curve, taken from a render copy
-						 * while the normals are still there; the cached section keeps the game's bake below. Morph
-						 * nodes (nParts >= 3) re-upload the game's colours each frame, so they stay stock. */
-						if (nParts < 3)
+						 * while the normals are still there. Morph nodes re-upload the game's colours each frame,
+						 * so they stay stock. */
+						if (nParts < MORPH_MIN_PARTS)
 							pSunVerts = turok_sunlight_section(newVertices, nVertices, dir);
-						for (cVertex=0; cVertex<nVertices; cVertex++)
+						for (cVertex=0; !pSunVerts && cVertex<nVertices; cVertex++)
 						{
 							pVert = &newVertices[cVertex];
 
@@ -2234,7 +2131,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				/* Build the native mesh from the same decoded stream. The mesh is owned by this cache
 				 * entry: when the cart cache drops the block (it re-decompresses at a new address by
 				 * design) the handle is released at end of frame.
-				 * `nParts >= 3` is CGeometry__Morph's gate, but it is also how
+				 * MORPH_MIN_PARTS is CGeometry__Morph's gate, but it is also how
 				 * AI_OBJECT_CHARACTER_HUMAN1 and the player select a switchable model part, and every
 				 * part is a complete static model, so every part gets a mesh. A true morph node's
 				 * destination part is stale after decompress; CGeometry__Morph re-uploads it each frame
@@ -2243,19 +2140,19 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				 * mesh draws nothing. */
 				{
 					uint64_t hashSalt = 0;
-					if (nParts >= 3)
+					if (nParts >= MORPH_MIN_PARTS)
 						hashSalt = (uint64_t)(uintptr_t) newVertices * 0x9E3779B97F4A7C15ULL;
 					tgfx_owner_begin(*ppceTarget);
 					pbNewGameSection->m_tgfxMesh =
 						(DWORD) turokNativeBuildSectionMesh(facets, nFacets,
 						                                     pSunVerts ? (Vtx*) pSunVerts : newVertices, nVertices,
-						                                     hashSalt, ORDERBYTES(((CROMSection*) pbROMSection)->m_nTextureSet),
+						                                     meshIndices, hashSalt, ORDERBYTES(((CROMSection*) pbROMSection)->m_nTextureSet),
 						                                     (const void*) pbNewGameSection->m_TextureLoader.m_rpTextureSet);
 					tgfx_owner_end();
 				}
 
 
-					sectionOffset += newSectionSize;
+					sectionOffset += verticesSize;
 					CIndexedSet__SetBlockCount(&isNewSection, 2);
 					CIndexedSet__SetNextOffset(&isNewSection, sectionOffset);
 
@@ -2298,6 +2195,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 		CIndexedSet__Destruct(&isNewNodes);
 	}
 
+	free(meshVertices);
 	CCacheEntry__DeallocAndReplaceData(pThis->m_pceGeometry, pBytes, allocSize);
 
 	CIndexedSet__Destruct(&isNodes);
@@ -2342,7 +2240,8 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 	CGameGeometryInfo		*pInfo;
 	void						*pbNodes, *pbNode,
 								*pbParts, *pbPart,
-								*pbSection, *pbData;
+								*pbSection;
+	DWORD						verticesSize;
 	int						nParts,
 								cSection, nDestSections, nSections[2],
 								nDestVertices, nVertices[2], cVert;
@@ -2383,7 +2282,7 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 			CIndexedSet__ConstructFromRawData(&isParts, pbParts, FALSE);
 
 			nParts = CIndexedSet__GetBlockCount(&isParts);
-			if (nParts >= 3)
+			if (nParts >= MORPH_MIN_PARTS)
 			{
 				pbPart = CIndexedSet__GetBlock(&isParts, even_odd);
 				CIndexedSet__ConstructFromRawData(&isDestPart, pbPart, FALSE);
@@ -2423,18 +2322,16 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 						pbSection = CIndexedSet__GetBlock(&isDestPart, cSection);
 						CIndexedSet__ConstructFromRawData(&isDestSection, pbSection, FALSE);
 
-						pbData = CIndexedSet__GetBlock(&isDestSection, 1);
-						nDestVertices = *((DWORD*) pbData);
-						destVertices = (Vtx*) *(((DWORD*) pbData) + 1);
+						destVertices = (Vtx*) CIndexedSet__GetBlockAndSize(&isDestSection, 1, &verticesSize);
+						nDestVertices = verticesSize/sizeof(Vtx);
 
 						for (i=0; i<2; i++)
 						{
 							pbSection = CIndexedSet__GetBlock(&isFramePart[i], cSection);
 							CIndexedSet__ConstructFromRawData(&isSection[i], pbSection, FALSE);
 
-							pbData = CIndexedSet__GetBlock(&isSection[i], 1);
-							nVertices[i] = *((DWORD*) pbData);
-							vertices[i] = (Vtx*) *(((DWORD*) pbData) + 1);
+							vertices[i] = (Vtx*) CIndexedSet__GetBlockAndSize(&isSection[i], 1, &verticesSize);
+							nVertices[i] = verticesSize/sizeof(Vtx);
 						}
 
 						if ((nVertices[0] == nDestVertices) && (nVertices[1] == nDestVertices))
