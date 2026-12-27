@@ -314,8 +314,8 @@ static void fxgame_corner(const CGameRegion *r, int c, float o[3])
 static uint32_t fxgame_mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
 // The collision's content signature: the region count and three regions' corners, as raw bits (a cart-cache move
-// keeps them). 0 when a probed region is bad.
-static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
+// keeps them).
+static uint32_t fxgame_signature(const CGameRegion *regions, int nReg)
 {
 	int				probe[3], i, c;
 	uint32_t		h = 2166136261u;
@@ -324,8 +324,6 @@ static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
 	for (i = 0; i < 3; i++)
 	{
 		const CGameRegion *r = &regions[probe[i]];
-		if (PORT_REGION_BAD(r))
-			return 0;
 		for (c = 0; c < 3; c++)
 		{
 			float p[3];
@@ -335,8 +333,7 @@ static int fxgame_signature(const CGameRegion *regions, int nReg, uint32_t *out)
 			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
 		}
 	}
-	*out = h;
-	return 1;
+	return h;
 }
 
 int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molten, int max, uint32_t *sig)
@@ -345,13 +342,10 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 	CROMRegionSet	*sets = NULL;
 	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, k, nl = 0, npool = 0;
 	int32_t			*map;
-	uint32_t		h;
 	if (nReg <= 0 || !regions || !sets)
 		return -1;
-	if (!fxgame_signature(regions, nReg, &h))
-		return -1;
 	if (sig)
-		*sig = h;
+		*sig = fxgame_signature(regions, nReg);
 	if (!tri)
 		return 0;
 	map = (int32_t *) malloc((__SIZE_TYPE__) nReg * sizeof(int32_t));
@@ -363,7 +357,7 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
 		const CGameRegion *r = &regions[i];
 		const CROMRegionSet *rs = &sets[r->m_nRegionSet];
 		map[i] = -1;
-		if (!((rs->m_dwFlags & REGFLAG_LAVA) || rs->m_GroundMat == REGMAT_LAVA) || PORT_REGION_BAD(r) || nl >= max)
+		if (!((rs->m_dwFlags & REGFLAG_LAVA) || rs->m_GroundMat == REGMAT_LAVA) || nl >= max)
 			continue;
 		map[i] = nl;
 		for (c = 0; c < 3; c++)
@@ -421,8 +415,7 @@ int turok_fx_game_region_active_flags(unsigned char seen[256])
 	if (nReg <= 0 || !regions || !sets)
 		return -1;
 	for (i = 0; i < nReg; i++)
-		if (!PORT_REGION_BAD(&regions[i]))
-			seen[sets[regions[i].m_nRegionSet].m_bActiveFlags] = 1;
+		seen[sets[regions[i].m_nRegionSet].m_bActiveFlags] = 1;
 	return nReg;
 }
 #endif
@@ -432,20 +425,17 @@ int turok_fx_game_water_boxes(float *box, float *elev, int max, uint32_t *sig)
 	CGameRegion		*regions = NULL;
 	CROMRegionSet	*sets = NULL;
 	int				nReg = fxgame_lava_regions(&regions, &sets), i, c, n = 0;
-	uint32_t		h;
 	if (nReg <= 0 || !regions || !sets)
 		return -1;
-	if (!fxgame_signature(regions, nReg, &h))
-		return -1;
 	if (sig)
-		*sig = h;
+		*sig = fxgame_signature(regions, nReg);
 	if (!box)
 		return 0;
 	for (i = 0; i < nReg && n < max; i++)
 	{
 		const CGameRegion *r = &regions[i];
 		float p[3], b[4];
-		if (!(r->m_wFlags & REGFLAG_HASWATER) || PORT_REGION_BAD(r))
+		if (!(r->m_wFlags & REGFLAG_HASWATER))
 			continue;
 		fxgame_corner(r, 0, p);
 		b[0] = b[1] = p[0];
@@ -484,8 +474,6 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
 		{
 			float p[3];
 			uint32_t b[3];
-			if (PORT_REGION_BAD(&regions[i]))
-				return -1;
 			fxgame_corner(&regions[i], 0, p);
 			memcpy(b, p, sizeof b);
 			h = fxgame_mix(fxgame_mix(fxgame_mix(h, b[0]), b[1]), b[2]);
@@ -501,7 +489,7 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
 	{
 		const CGameRegion *r = &regions[i];
 		map[i] = -1;
-		if (!(r->m_wFlags & REGFLAG_HASWATER) || PORT_REGION_BAD(r) || nw >= max)
+		if (!(r->m_wFlags & REGFLAG_HASWATER) || nw >= max)
 			continue;
 		map[i] = nw;
 		for (c = 0; c < 3; c++)

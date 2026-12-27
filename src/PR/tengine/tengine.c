@@ -3833,17 +3833,6 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	static CVector3 _ipDispPos; static float _ipDispRotY; static CQuatern _ipDispQG;   /* the blended pose */
 	static int _ipLiveDraw = 0;                              /* a tick frame, drawn while the player holds the tick's pose */
 	static CQuatern _sgViewAlign; static int _sgViewSaved = 0;   /* the tick's m_qViewAlign */
-	/* The collision block may move in the cart cache, and the player's region points into it: find the region
-	 * again at his position. */
-	{ CGameObjectInstance *_pl = CEngineApp__GetPlayer(pThis);
-	  if (_pl && PORT_REGION_BAD(_pl->ah.ih.m_pCurrentRegion)) {
-	    HWI_ZONE_BEGIN(simR);
-	    turokLog("A: per-frame re-acquire (region bad) -> NearestRegion");
-	    _pl->ah.ih.m_pCurrentRegion = CScene__NearestRegion(&pThis->m_Scene, &_pl->ah.ih.m_vPos);
-	    turokLog("A: per-frame re-acquire done");
-	    HWI_ZONE_END(simR);
-	  } }
-
 	/* A respawn or a level load moves the player where this function does not run, so the snapshots below are
 	 * of the place he left. Blending from them, or putting them back at the end of the frame, would drag him
 	 * there again. So start over on the first frame after a reset, and whenever he is not where the last

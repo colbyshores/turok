@@ -54,10 +54,6 @@ static void MapBtmNoteReveal(CGameRegion *r);	/* the bottom-screen map (CEngineA
 
 void DoRevealMap(CGameRegion *pRegion)
 {
-	/* a region without corners cannot be drawn */
-	if (PORT_REGION_BAD(pRegion))
-		return;
-
 	if (!(pRegion->m_wFlags & REGFLAG_REGIONENTERED))
 	{
 		CScene__SetRegionFlag(&GetApp()->m_Scene,
@@ -131,10 +127,6 @@ void RevealMap()
 		return;
 
 	if (!pPlayer->ah.ih.m_pCurrentRegion)
-		return;
-
-	/* no region, nothing to reveal */
-	if (PORT_REGION_BAD(pPlayer->ah.ih.m_pCurrentRegion))
 		return;
 
 	DoRevealMap(pPlayer->ah.ih.m_pCurrentRegion);
@@ -1109,7 +1101,7 @@ static void MapBtmRegion(MbBuild *B, const MbLevel *L, CGameRegion *r, float hw)
 	CVector3 c[3];
 	int e;
 
-	if (PORT_REGION_BAD(r) || (L->sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP))
+	if (L->sets[r->m_nRegionSet].m_dwFlags & REGFLAG_DONTDRAWONMAP)
 		return;
 	if (!L->whole && !(r->m_wFlags & REGFLAG_REGIONENTERED))
 		return;

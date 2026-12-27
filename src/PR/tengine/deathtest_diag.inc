@@ -144,7 +144,7 @@ static int dt_fall_region(CEngineApp *pThis, CGameRegion *r)
 {
 	CROMRegionSet *rs;
 
-	if (!r || PORT_REGION_BAD(r))
+	if (!r)
 		return 0;
 	if (r->m_wFlags & REGFLAG_FALLDEATH)
 		return 1;

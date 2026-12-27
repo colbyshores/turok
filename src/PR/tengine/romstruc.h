@@ -73,21 +73,11 @@ typedef struct CGameRegion_t
 	struct CGameRegion_t	*m_pNeighbors[3];
 } CGameRegion;
 
-/* TRUE when a region's corner pointer cannot be right: NULL, or farther from the region than a collision
- * block is large. A query then answers as if there were no region. */
-#define PORT_CORNER_BAD(rgn, i) ( \
-		(unsigned long)((rgn)->m_pCorners[i]) < 0x10000UL || \
-		(unsigned long)((rgn)->m_pCorners[i]) >= 0x80000000UL || \
-		(long)((unsigned long)((rgn)->m_pCorners[i]) - (unsigned long)(rgn)) < -0x1000000L || \
-		(long)((unsigned long)((rgn)->m_pCorners[i]) - (unsigned long)(rgn)) > 0x1000000L )
-/* TRUE if region rgn is non-NULL but any of its 3 corner pointers is bad (so collision must skip it). */
-#define PORT_REGION_BAD(rgn) ( (rgn) && (PORT_CORNER_BAD((rgn),0) || PORT_CORNER_BAD((rgn),1) || PORT_CORNER_BAD((rgn),2)) )
-
 // CGameRegion operations
 /////////////////////////////////////////////////////////////////////////////
 
 void				CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
-															 CROMCorner Corners[], CGameRegion Regions[], int nCorners);
+															 CROMCorner Corners[], CGameRegion Regions[]);
 
 CVector3			CGameRegion__GetGroundNormal(CGameRegion *pThis);
 CVector3			CGameRegion__GetGroundUnitNormal(CGameRegion *pThis);
