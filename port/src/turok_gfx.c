@@ -230,7 +230,7 @@ static uint32_t   s_perf_wr_us;               /* the last perf.log write, micros
 static char       s_perf_buf[PERF_BUF];
 static int        s_perf_buf_n;
 static int        s_perf_serial;              /* bumped whenever s_perf_text changes */
-static float      s_perf_at[5];               /* the player's x, y, z, yaw and pitch, for the log */
+static int        s_perf_at[5];               /* the player's x, y, z, yaw and pitch, for the log */
 
 void turok_perf_wait_begin(void) { s_perf_wait_t0 = perf_now(); }
 void turok_perf_wait_end(void)   { s_perf_wait += perf_now() - s_perf_wait_t0; }
@@ -306,7 +306,6 @@ static void perf_settings(char *out, size_t len)
              g_cfg_fog, g_cfg_widescreen, g_cfg_antialias);
 }
 
-#define PERF_DEG 57.29578f
 static void perf_log_line(void)
 {
     char num[112], set[112], line[352];
@@ -320,16 +319,16 @@ static void perf_log_line(void)
     tperf_logfields(&s_perf, PERF_LOG_WINS, num, sizeof num);
     perf_settings(set, sizeof set);
     snprintf(line, sizeof line, "t=%u unix=%ld warp=%d paused=%d pos=%d,%d,%d yaw=%d pitch=%d %s %s wr=%u self=%u", perf_uptime_s(),
-             (long) time(NULL), s_perf_warp, s_perf_paused, (int) s_perf_at[0], (int) s_perf_at[1], (int) s_perf_at[2],
-             (int) (s_perf_at[3] * PERF_DEG), (int) (s_perf_at[4] * PERF_DEG), num, set, s_perf_wr_us,
+             (long) time(NULL), s_perf_warp, s_perf_paused, s_perf_at[0], s_perf_at[1], s_perf_at[2], s_perf_at[3], s_perf_at[4],
+             num, set, s_perf_wr_us,
              (unsigned) (((uint64_t) s_perf_self * 1000000u) / PERF_TPS));
     perf_log_append(line);
 }
 
-void turok_perf_game(int warp_id, int paused, float x, float y, float z, float yaw, float pitch)
+void turok_perf_game(int warp_id, int paused, const int at[5])
 {
     if (g_turok_perf_on != 2) return;
-    s_perf_at[0] = x; s_perf_at[1] = y; s_perf_at[2] = z; s_perf_at[3] = yaw; s_perf_at[4] = pitch;
+    memcpy(s_perf_at, at, sizeof s_perf_at);
     if (warp_id != s_perf_warp && s_perf_warp != -1) s_perf_flush_req = 1;
     if (paused && !s_perf_paused) s_perf_flush_req = 1;
     s_perf_warp = warp_id;

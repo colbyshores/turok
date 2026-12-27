@@ -17,8 +17,8 @@ void turok_perf_wait_end(void);          /* ... and is running again */
 const char *turok_perf_line(int i);      /* readout line 0..2, or NULL while the readout is off */
 int turok_perf_serial(void);             /* changes whenever the lines change (twice a second) */
 void turok_perf_self(int end);           /* brackets the readout's own text update (0 start, 1 end), for perf.log */
-/* The game's state for perf.log, once per drawn frame: where the player stands and how he looks (radians). */
-void turok_perf_game(int warp_id, int paused, float x, float y, float z, float yaw, float pitch);
+/* The game's state for perf.log, once per drawn frame. `at`: the player's x, y, z, yaw and pitch, in whole units and degrees. */
+void turok_perf_game(int warp_id, int paused, const int at[5]);
 #ifdef __cplusplus
 }
 #endif
