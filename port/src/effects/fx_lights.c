@@ -1,0 +1,253 @@
+/* fx_lights.c -- fx_lights: flames light the ground and the walls round them. The flames are followed from frame to frame; the nearest
+ * few light the world pieces in their reach. */
+#include "worldpiece.h"
+
+#define FXL_STEADY_MAX 3            /* torches at once ... */
+#define FXL_LIGHTS     4            /* ... and one burst at least: a shot never takes a torch's place */
+#define FXL_TRACK      16           /* flames followed from frame to frame */
+#define FXL_LIT        128          /* of TURFX_LIGHT_MAX draws the lights take no more than these: the rest is the shadows' (fx_shadows.c) */
+#define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
+#define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
+#define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
+#define FXL_REACH_MIN  180.0f
+#define FXL_REACH_MAX  420.0f
+#define FXL_STEADY     45           /* a flame, no spark, that burned this many frames is a torch, whatever its particles are */
+#define FXL_GAP        15           /* a torch in view may show no flame for this many frames: its particles come in puffs */
+#define FXL_EASE       0.125f       /* a torch takes or gives up its place among the lights over 8 frames */
+#define FXL_SAME       128.0f       /* flames nearer than this are one: a torch's sparks make several sources */
+#define FXL_WHITE      0.3f         /* of the light is white: a flame's sprite colour alone turns stone green */
+
+/* gain: how strongly it burns; on: how far it has its place among the lights; steady: a torch, else a burst;
+ * shot: a burst in flight; big: a flash, not a spark */
+typedef struct { float pos[3], reach, gain, on, dist; uint8_t rgb[3], used, seen, steady, shot, big, age, gone; } FxlFlame;
+static struct {
+    FxlFlame flame[FXL_TRACK];
+    TurokFxLight light[FXL_LIGHTS];       /* this frame's lights, from the last frame's flames */
+    int      n;
+    TGfxTex  tex[2];                  /* the falloff over the ground plan, and over the height */
+} s_lights;
+
+/* (1 - r^2)^2 as a 32-texel disc and as a strip; their product is the light at a point. */
+static int fxl_textures(void)
+{
+    uint8_t px[32 * 32 * 4];
+    int k, x, y, c;
+    if (s_lights.tex[0] != TGFX_NULL && s_lights.tex[1] != TGFX_NULL) return 1;
+    for (k = 0; k < 2; k++) {
+        const int h = k ? 8 : 32;
+        for (y = 0; y < h; y++) for (x = 0; x < 32; x++) {
+            const int u = 2 * x - 31, v = k ? 0 : 2 * y - 31, q = 31 * 31 - u * u - v * v;    /* 31^2 (1 - r^2) */
+            const int t = q > 0 ? (q * q / (31 * 31)) * 255 / (31 * 31) : 0;
+            for (c = 0; c < 3; c++) px[(y * 32 + x) * 4 + c] = (uint8_t) t;
+            px[(y * 32 + x) * 4 + 3] = 255;
+        }
+        if (s_lights.tex[k] == TGFX_NULL) s_lights.tex[k] = pinned_tex_create(32, h, px, 0x66785f6c69676874ULL + (uint64_t) k);
+    }
+    return s_lights.tex[0] != TGFX_NULL && s_lights.tex[1] != TGFX_NULL;
+}
+
+/* For every opaque world piece staged while a light is on: is it within a light's reach? */
+__attribute__((noinline)) void turok_fx_light_collect(const TGfxNativeDraw *rec, const float *mv)
+{
+    float ctr[3], ext[3];
+    TGfxMesh floor_;
+    int k, l;
+    if (!fx_piece_receives(&rec->mat) || !fx_world_box(rec->mesh, mv, ctr, ext)) return;
+    floor_ = g_cfg_fx_grass ? turok_fx_grass_floor(rec->mesh, mv) : TGFX_NULL;   /* the piece's sides would show through its neighbours */
+    for (l = 0; l < s_lights.n; l++) {
+        const TurokFxLight *L = &s_lights.light[l];
+        const float ir = 0.5f / L->reach;
+        FxPiece *d, *o;
+        if (!TURFX_LT(fx_box_dist2(ctr, ext, L->pos), L->reach * L->reach)) continue;
+        if (!(d = fx_piece_add(rec->mesh, rec->mp, rec->mat.key.flags & TGFX_MF_CULL_BACK, FXL_LIT))) return;
+        d->light = (uint8_t) l;
+        d->d.bit = L->bit;
+        /* object space -> the light's box, 0..1 across: x and z on the disc, y on the strip. The rows are the ground detail's
+         * program's (fx_draw.h): its height ramp is 0.8 + h / 35, undone here. */
+        for (k = 0; k < 3; k++) {
+            d->d.fx[2][k] = mv[4 * k] * ir;
+            d->d.fx[3][k] = mv[4 * k + 2] * ir;
+            d->d.fx[4][k] = mv[4 * k + 1] * ir * 35.0f;
+        }
+        d->d.fx[2][3] = 0.5f + (mv[12] - L->pos[0]) * ir;
+        d->d.fx[3][3] = 0.5f + (mv[14] - L->pos[2]) * ir;
+        d->d.fx[4][3] = (0.5f - 0.8f + (mv[13] - L->pos[1]) * ir) * 35.0f;
+        d->mp[14] += fx_piece_pull(0, 0.0f);
+        if (floor_ != TGFX_NULL && (o = fx_piece_add(floor_, rec->mp, d->cull, FXL_LIT))) {      /* once more, over the blades */
+            o->light = d->light; o->d = d->d; o->d.over = 1;
+            o->mp[14] += fx_piece_pull(1, ctr[1]);
+        }
+    }
+}
+
+/* scene.c, after the world and its grass: the lit pieces. */
+void turok_fx_stage_lights(void)
+{
+    TGfxMaterial m;
+    TGfxDrawState st;
+    FxPiece *p;
+    int i, k, n;
+    g_fx_gate.light = 0;                         /* what the world draws now comes too late */
+    p = fx_pieces(&n);
+    if (!n || !fxl_textures()) { turok_fx_piece_end_frame(); return; }
+    fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_LIGHT, 0, TGFX_ZMODE_INTER);    /* equal depths pass */
+    m.tex = s_lights.tex[0]; m.tex1 = s_lights.tex[1];
+    for (i = 0; i < n; i++) {
+        const FxPiece *d = &p[i];
+        m.key.flags = d->cull | FX_PIECE_FLAGS;
+        for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * s_lights.light[d->light].col[k]);
+        fx_piece_stage(d, &m, &st);
+    }
+}
+
+/* A level is loaded (turok_fx_level): its flames are not the last one's. */
+void turok_fx_light_level(void) { s_lights.n = g_fx_gate.light = 0; memset(s_lights.flame, 0, sizeof s_lights.flame); }
+
+/* The game draws no flame off the screen, so one that is missing there may still burn. */
+static int fxl_on_screen(const float p[3])
+{
+    const float *P = g_turok_fx.proj;
+    const float cx = p[0] * P[0] + p[1] * P[4] + p[2] * P[8] + P[12], cy = p[0] * P[1] + p[1] * P[5] + p[2] * P[9] + P[13];
+    const float cw = 0.9f * (p[0] * P[3] + p[1] * P[7] + p[2] * P[11] + P[15]);
+    return TURFX_LT(0.0f, cw) && TURFX_LT(__builtin_fabsf(cx), cw) && TURFX_LT(__builtin_fabsf(cy), cw);
+}
+
+/* This frame's flames, followed from the last one: a torch keeps one light through its sparks and puffs and burns on
+ * where nobody looks; a burst is there at once and gone as fast. */
+static void fxl_follow(void)
+{
+    const TurokFxSource *src;
+    const float *e = g_turok_fx.eye;
+    int n = turok_fx_sources(&src), i, j, k;
+    for (j = 0; j < FXL_TRACK; j++) s_lights.flame[j].seen = 0;
+    for (i = 0; i < n; i++) {
+        const TurokFxSource *s = &src[i];
+        const int torch = (s->kinds & TURFX_SRC_TORCH) != 0;
+        int big;
+        FxlFlame *f = NULL;
+        float r, best = FXL_SAME * FXL_SAME, ease;
+        if (!(s->kinds & TURFX_SRC_LIGHT) || TURFX_LT(FXL_FAR * FXL_FAR, s->dist2)) continue;
+        r = FXL_REACH * s->radius;
+        big = TURFX_LT(FXL_REACH_MIN, r);
+        for (j = 0; j < FXL_TRACK; j++) {
+            FxlFlame *g = &s_lights.flame[j];
+            const float dx = g->pos[0] - s->pos[0], dy = g->pos[1] - s->pos[1], dz = g->pos[2] - s->pos[2], d2 = dx * dx + dy * dy + dz * dz;
+            if (g->used && (g->steady || (!torch && big == g->big)) && TURFX_LT(d2, best)) { best = d2; f = g; }   /* a flash is no spark's */
+        }
+        if (f && f->seen) continue;              /* more of the same flame; the nearest source spoke for it */
+        if (TURFX_LT(r, FXL_REACH_MIN)) r = FXL_REACH_MIN;
+        if (TURFX_LT(FXL_REACH_MAX, r)) r = FXL_REACH_MAX;
+        if (!f) {
+            for (j = 0; j < FXL_TRACK && s_lights.flame[j].used; j++) {}
+            for (k = 0; k < FXL_TRACK && j == FXL_TRACK; k++)            /* full: a burst that is over makes room, a spark for a flash */
+                if (!s_lights.flame[k].steady && (!s_lights.flame[k].seen || (big && !s_lights.flame[k].big))) j = k;
+            if (j == FXL_TRACK) continue;
+            f = &s_lights.flame[j];
+            memset(f, 0, sizeof *f);
+            memcpy(f->pos, s->pos, sizeof f->pos);
+            f->reach = r; f->used = 1; f->steady = (uint8_t) torch;
+        }
+        f->seen = 1; f->gone = 0; f->shot = (s->kinds & TURFX_SRC_SHOT) != 0; f->big = (uint8_t) big;
+        ease = f->steady ? 0.15f : 1.0f;         /* a torch's sparks wander: its light does not */
+        for (k = 0; k < 3; k++) f->pos[k] += (s->pos[k] - f->pos[k]) * ease;
+        f->reach += (r - f->reach) * (f->steady ? 0.1f : 0.5f);
+        memcpy(f->rgb, s->rgb, sizeof f->rgb);
+        f->gain = f->steady ? f->gain + (1.0f - f->gain) * 0.2f : 1.0f;
+        if (!f->steady && !f->shot && f->age < 255 && ++f->age >= FXL_STEADY && f->big) f->steady = 1;   /* a spark never is */
+    }
+    for (j = 0; j < FXL_TRACK; j++) {
+        FxlFlame *f = &s_lights.flame[j];
+        float dx, dy, dz;
+        if (!f->used) continue;
+        dx = f->pos[0] - e[0]; dy = f->pos[1] - e[1]; dz = f->pos[2] - e[2];
+        f->dist = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (f->seen) continue;
+        if (!f->steady) f->gain *= 0.55f;
+        else if (TURFX_LT(FXL_FAR, f->dist)) f->gain = 0.0f;                         /* its light ended there */
+        else if (fxl_on_screen(f->pos) && (f->gone >= FXL_GAP || ++f->gone >= FXL_GAP)) f->gain *= 0.8f;   /* it went out */
+        if (TURFX_LT(f->gain, 0.02f)) f->used = 0;
+    }
+}
+
+/* Which of two bursts lights: one that burns over one that fades out, a flash over a spark (an energy shot leaves a trail of
+ * sparks that hang in the air, all of them nearer than the wall it hits). Of flashes an impact over a shot in flight, the
+ * newer, the nearer; of sparks the nearer. */
+static int fxl_before(const FxlFlame *a, const FxlFlame *b)
+{
+    if (a->seen != b->seen) return a->seen;
+    if (a->big != b->big) return a->big;
+    if (a->big && a->shot != b->shot) return b->shot;
+    if (a->big && a->age != b->age) return a->age < b->age;
+    return TURFX_LT(a->dist, b->dist);
+}
+
+static void fxl_light(const FxlFlame *f)
+{
+    static const uint8_t bit[FXL_LIGHTS] = { 2, 4, 8, 32 };      /* the stencil's bit 0 is the sun probe's, 16 the shadows' */
+    const int top = f->rgb[0] > f->rgb[1] ? (f->rgb[0] > f->rgb[2] ? f->rgb[0] : f->rgb[2]) : (f->rgb[1] > f->rgb[2] ? f->rgb[1] : f->rgb[2]);
+    TurokFxLight *L = &s_lights.light[s_lights.n];
+    float w;
+    const float g = f->gain * f->on * fx_clamp01((FXL_FAR - f->dist) * (1.0f / (FXL_FAR - FXL_NEAR))) * (1.0f - turok_fx_fog_at(f->pos, &w));
+    int k;
+    if (!TURFX_LT(0.02f, g) || top < 1) return;
+    memcpy(L->pos, f->pos, sizeof L->pos); L->reach = f->reach; L->flame = (uint8_t) (f - s_lights.flame); L->burst = !f->steady;
+    L->bit = bit[s_lights.n++];
+    for (k = 0; k < 3; k++) L->col[k] = g * (FXL_WHITE + (1.0f - FXL_WHITE) * (float) f->rgb[k] / (float) top);
+}
+
+/* Who lights the next frame: the nearest torches, each easing into its place and out of it, then the bursts. A torch's place
+ * is given up only for a clearly nearer flame, and taken only when one is free: no light jumps, none swings to another. */
+static void fxl_choose(void)
+{
+    const float *e = g_turok_fx.eye, *fwd = g_turok_fx.fwd;
+    int pick[FXL_STEADY_MAX + 1], burst[FXL_LIGHTS + 1], np = 0, nb = 0, held = 0, i, j;
+    for (j = 0; j < FXL_TRACK; j++) {
+        FxlFlame *f = &s_lights.flame[j];
+        const float ahead = (f->pos[0] - e[0]) * fwd[0] + (f->pos[1] - e[1]) * fwd[1] + (f->pos[2] - e[2]) * fwd[2];
+        if (!f->used) { f->on = 0.0f; continue; }
+        if (TURFX_LT(0.0f, f->on)) f->dist *= 0.8f;
+        if (!f->steady) {
+            for (i = nb; i > 0 && fxl_before(f, &s_lights.flame[burst[i - 1]]); i--) burst[i] = burst[i - 1];
+            if (i < FXL_LIGHTS) { burst[i] = j; if (nb < FXL_LIGHTS) nb++; }
+            continue;
+        }
+        held += TURFX_LT(0.0f, f->on);
+        if (TURFX_LT(ahead, -f->reach)) continue;                /* nothing it lights is in view */
+        for (i = np; i > 0 && TURFX_LT(f->dist, s_lights.flame[pick[i - 1]].dist); i--) pick[i] = pick[i - 1];
+        if (i < FXL_STEADY_MAX) { pick[i] = j; if (np < FXL_STEADY_MAX) np++; }
+    }
+    s_lights.n = 0;
+    for (j = 0; j < FXL_TRACK; j++) {
+        FxlFlame *f = &s_lights.flame[j];
+        const float dist = TURFX_LT(0.0f, f->on) ? f->dist * 1.25f : f->dist;
+        int in = 0;
+        if (!f->used) continue;
+        f->dist = dist;
+        if (!f->steady) { f->on = 0.0f; continue; }
+        for (i = 0; i < np; i++) in |= pick[i] == j;
+        if (in && !TURFX_LT(0.0f, f->on)) in = held++ < FXL_STEADY_MAX;
+        f->on = in ? (TURFX_LT(f->on + FXL_EASE, 1.0f) ? f->on + FXL_EASE : 1.0f) : f->on - FXL_EASE;
+        if (TURFX_LT(0.0f, f->on)) fxl_light(f); else f->on = 0.0f;
+    }
+    for (i = 0; i < nb && s_lights.n < FXL_LIGHTS; i++) {
+        FxlFlame *f = &s_lights.flame[burst[i]];
+        if (i && !f->big) break;                 /* sparks: one light at most, and none beside a flash */
+        f->on = 1.0f;
+        fxl_light(f);
+    }
+}
+
+/* At the overlay point: the next frame's lights. */
+__attribute__((noinline)) void turok_fx_light_update(void)
+{
+    turok_fx_view_now();
+    fxl_follow();
+    fxl_choose();
+}
+
+void turok_fx_light_end_frame(void)
+{
+    if (!(g_cfg_fx_glow && g_cfg_fx_lights) && s_lights.n) turok_fx_light_level();
+    g_fx_gate.light = s_lights.n;
+}
+int turok_fx_lights(const TurokFxLight **out) { *out = s_lights.light; return s_lights.n; }

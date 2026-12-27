@@ -1,11 +1,6 @@
-/* === 09_fxshadow.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * Shadows in the shape of the enemy (port/include/turok_fx.h, seam 10; fx_shadows 2). While the game draws an enemy, its
- * parts are noted; once all actors are drawn, each noted enemy is drawn again from where the light comes, in white, into
- * a small image, and the world pieces behind it take that image as a darkening (the flames' second draw, seam 9, with
- * the outline for a texture). The shadow ends where the light would: the same pieces are first drawn into the image too,
- * and what lies behind the first of them, a wall or a floor, stays as it is. The light is the sun where the enemy stands in it, else the nearest flame; without either,
- * and past the nearest few, the enemy keeps the game's round shadow. Before water and particles.
- * Not a header; the include order in the host file is load-bearing. */
+/* fx_shadows.c -- fx_shadows 2: the nearest enemies cast a shadow of their own shape. Their parts are drawn from the light into a small image,
+ * and the world pieces behind them are darkened with it. The other enemies keep the round shadow (shadow_round.c). */
+#include "worldpiece.h"
 
 #if defined(PLATFORM_3DS)
 #define FXS_MAX      3              /* shaped shadows at once */
@@ -29,45 +24,51 @@ typedef struct {
     float   ax[3][3];               /* the light's view of him: right, up, away from the light */
     float   mn[3], mx[3];           /* the parts' box along those, from `at` */
     float   at[3];                  /* where he stands */
-    int     held;                   /* his entry in s_fxs_held */
+    int     held;                   /* his entry in s_shape.held */
     float   k;                      /* 0..1 */
 } FxsActor;
-static FxsActor s_fxs[FXS_MAX];
-static int      s_fxs_n;
 typedef struct { TGfxMesh mesh, grass; float mv[16], mp[16], ctr[3], ext[3]; uint32_t cull; uint8_t hit; } FxsPiece;   /* grass: the floor that grows some, or none; hit: bit a, shadow a can fall on it */
-static FxsPiece s_fxs_piece[FXS_PIECES];
-static int      s_fxs_npiece;
-static struct { float c[3], r; } s_fxs_zone[FXS_MAX];    /* last frame's shadows: which world pieces to keep this frame */
-static float    s_fxs_near[FXS_MAX + 1], s_fxs_cut = FXS_FAR;   /* the nearest enemies' distances; past the cut: round */
-static TGfxTex  s_fxs_strip;            /* the shadow along its way */
 
 /* An enemy's light from frame to frame. When it changes (the sun and a torch, one torch and the next), his shadow fades
  * into the round one and comes back from the new light: it never swings from one to the other. */
 #define FXS_HELD     8
 #define FXS_FADE     0.125f         /* a change of light takes 8 frames out and 8 in */
 #define FXS_DIE      (1.0f / 24.0f) /* a dying enemy's goes while he falls: a flat body's outline says nothing */
-#define FXS_SUN      0xFF           /* the light is the sun, else a flame's place in s_fxl_flame; FXS_NONE = no light */
+#define FXS_SUN      0xFF           /* the light is the sun, else a flame (TurokFxLight.flame); FXS_NONE = no light */
 #define FXS_NONE     0xFE
 typedef struct { const void *who; float dir[3], k, was, R[2]; uint32_t frame; uint8_t src; } FxsHeld;   /* was: how much was shaped when he last lived; R: his image's half sizes */
-static FxsHeld  s_fxs_held[FXS_HELD];
-static uint32_t s_fxs_frame = 8;
+static struct {
+    uint32_t frame;
+    FxsActor actor[FXS_MAX];          /* the enemies with a shaped shadow this frame */
+    int      n, cur;                  /* cur: the one being drawn, -1 = none */
+    FxsPiece piece[FXS_PIECES];       /* the world pieces near last frame's shadows */
+    int      npiece;
+    struct { float c[3], r; } zone[FXS_MAX];   /* last frame's shadows: which pieces to keep this frame */
+    int      nzone;
+    float    near_[FXS_MAX + 1], cut; /* the nearest enemies' distances; past the cut: round */
+    FxsHeld  held[FXS_HELD];
+    TGfxTex  strip;                   /* the shadow along its way */
+} s_shape;
 
 static int fxs_active(void) { return g_cfg_fx_shadows >= 2; }
+static void fxs_drawing(int a) { s_shape.cur = a; g_fx_gate.shadow = a >= 0 || s_shape.nzone; }   /* enemy a is being drawn, -1 = none */
 
 /* The light that shapes the shadow at `foot`: the sun, else the nearest of the frame's flames, `keep` before a slightly
  * nearer one. Fills the unit direction to it, returns its strength 0..1 and names it in *src. */
 static float fxs_light(const float foot[3], int sun, uint8_t keep, uint8_t *src, float dir[3])
 {
+    const TurokFxLight *light;
     float best = 1.0e9f, k = 0.0f, d;
-    int i;
+    int i, n;
     *src = FXS_NONE;
     if (sun && TURFX_LT(0.1f, g_turok_fx.sun_dir[1])) {
         memcpy(dir, g_turok_fx.sun_dir, 3 * sizeof(float));
         *src = FXS_SUN;
         return 1.0f;
     }
-    for (i = 0; i < s_fxl_nlight; i++) {
-        const FxlLight *L = &s_fxl_light[i];
+    n = turok_fx_lights(&light);
+    for (i = 0; i < n; i++) {
+        const TurokFxLight *L = &light[i];
         if (L->burst) continue;                  /* gunfire does not swing a shadow about */
         const float x = L->pos[0] - foot[0], y = L->pos[1] - (foot[1] + 60.0f), z = L->pos[2] - foot[2];
         const float d2 = x * x + y * y + z * z, r = 1.5f * L->reach, rank = L->flame == keep ? 0.6f * d2 : d2;
@@ -76,7 +77,7 @@ static float fxs_light(const float foot[3], int sun, uint8_t keep, uint8_t *src,
         *src = L->flame;
         d = 1.0f / sqrtf(d2);
         dir[0] = x * d; dir[1] = TURFX_LT(y * d, 0.25f) ? 0.25f : y * d; dir[2] = z * d;   /* never from below */
-        k = fxr_clamp01((r - 1.0f / d) * (2.0f / r)) * L->col[0];
+        k = fx_clamp01((r - 1.0f / d) * (2.0f / r)) * L->col[0];
     }
     if (*src == FXS_NONE) return 0.0f;
     d = 1.0f / sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
@@ -92,30 +93,30 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
     const float *e;
     float dx, dy, dz, d, k, lk, dir[3] = { 0.0f, 1.0f, 0.0f };
     uint8_t src;
-    FxsHeld *h = &s_fxs_held[0];
+    FxsHeld *h = &s_shape.held[0];
     FxsActor *a;
     int i;
-    s_fxs_cur = -1;
+    fxs_drawing(-1);
     if (!fxs_active()) return 0;
     turok_fx_view_now();
     e = g_turok_fx.eye;
     dx = foot[0] - e[0]; dy = foot[1] - e[1]; dz = foot[2] - e[2];
     d = sqrtf(dx * dx + dy * dy + dz * dz);
     for (i = 0; i < FXS_HELD; i++) {             /* his entry, else the one unused the longest */
-        if (s_fxs_held[i].who == who) { h = &s_fxs_held[i]; break; }
-        if (s_fxs_held[i].frame < h->frame) h = &s_fxs_held[i];
+        if (s_shape.held[i].who == who) { h = &s_shape.held[i]; break; }
+        if (s_shape.held[i].frame < h->frame) h = &s_shape.held[i];
     }
-    if (h->who != who || h->frame + 4 < s_fxs_frame) { h->who = who; h->src = FXS_NONE; h->k = -1.0f; h->was = h->R[0] = h->R[1] = 0.0f; }   /* not seen lately */
-    k = fxr_clamp01((FXS_FAR - d) * (1.0f / (FXS_FAR - FXS_NEAR)));
+    if (h->who != who || h->frame + 4 < s_shape.frame) { h->who = who; h->src = FXS_NONE; h->k = -1.0f; h->was = h->R[0] = h->R[1] = 0.0f; }   /* not seen lately */
+    k = fx_clamp01((FXS_FAR - d) * (1.0f / (FXS_FAR - FXS_NEAR)));
     if (dead && !TURFX_LT(0.0f, h->k)) {         /* it is gone: he takes no image from the living */
-        h->frame = s_fxs_frame;
+        h->frame = s_shape.frame;
         return turok_fx_f2i(256.0f * k * h->was);
     }
-    for (i = FXS_MAX; i > 0 && TURFX_LT(d, s_fxs_near[i - 1]); i--) s_fxs_near[i] = s_fxs_near[i - 1];
-    if (TURFX_LT(d, s_fxs_near[i])) s_fxs_near[i] = d;
-    if (s_fxs_n >= FXS_MAX || !TURFX_LT(d, s_fxs_cut)) return 0;
-    k *= fxr_clamp01((s_fxs_cut - d) * (1.0f / 60.0f));
-    h->frame = s_fxs_frame;
+    for (i = FXS_MAX; i > 0 && TURFX_LT(d, s_shape.near_[i - 1]); i--) s_shape.near_[i] = s_shape.near_[i - 1];
+    if (TURFX_LT(d, s_shape.near_[i])) s_shape.near_[i] = d;
+    if (s_shape.n >= FXS_MAX || !TURFX_LT(d, s_shape.cut)) return 0;
+    k *= fx_clamp01((s_shape.cut - d) * (1.0f / 60.0f));
+    h->frame = s_shape.frame;
     lk = fxs_light(foot, sun, h->src, &src, dir);
     if (dead) h->k = TURFX_LT(FXS_DIE, h->k) ? h->k - FXS_DIE : 0.0f;
     else if (h->src != src && TURFX_LT(FXS_FADE, h->k)) h->k -= FXS_FADE;      /* another light: first the old shadow goes */
@@ -126,45 +127,30 @@ int turok_fx_shadow_begin(const void *who, const float foot[3], int sun, int dea
         h->src = src;
         memcpy(h->dir, dir, sizeof h->dir);
     }
-    a = &s_fxs[s_fxs_n];
+    a = &s_shape.actor[s_shape.n];
     if (!dead) h->was = h->k;
     d = k * h->k;
     k *= dead ? h->was : h->k;                   /* what the round one gives up */
     d *= shown;
     if (!TURFX_LT(0.02f, d)) return dead || TURFX_LT(shown, 1.0f) ? turok_fx_f2i(256.0f * k) : 0;
-    a->k = d; a->n = 0; a->held = (int) (h - s_fxs_held);
+    a->k = d; a->n = 0; a->held = (int) (h - s_shape.held);
     {   const float *L = h->dir;
         const float q = 1.0f / sqrtf(L[0] * L[0] + L[2] * L[2] + 1.0e-6f);
         a->ax[0][0] = L[2] * q; a->ax[0][1] = 0.0f; a->ax[0][2] = -L[0] * q;
         a->ax[1][0] = L[1] * a->ax[0][2]; a->ax[1][1] = L[2] * a->ax[0][0] - L[0] * a->ax[0][2]; a->ax[1][2] = -L[1] * a->ax[0][0];
         for (i = 0; i < 3; i++) { a->ax[2][i] = -L[i]; a->at[i] = foot[i]; a->mn[i] = 1.0e9f; a->mx[i] = -1.0e9f; } }
-    s_fxs_cur = s_fxs_n++;
+    fxs_drawing(s_shape.n++);
     return turok_fx_f2i(256.0f * k);
 }
-void turok_fx_shadow_end(void) { s_fxs_cur = -1; }
+void turok_fx_shadow_end(void) { fxs_drawing(-1); }
 
-/* The mesh's box in the world. */
-static int fxs_world_box(TGfxMesh m, const float *mv, float ctr[3], float ext[3])
-{
-    const float *mn, *mx;
-    int i, k;
-    if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
-    for (i = 0; i < 3; i++) {
-        ctr[i] = mv[12 + i]; ext[i] = 0.0f;
-        for (k = 0; k < 3; k++) {
-            ctr[i] += 0.5f * (mn[k] + mx[k]) * mv[4 * k + i];
-            ext[i] += 0.5f * (mx[k] - mn[k]) * __builtin_fabsf(mv[4 * k + i]);
-        }
-    }
-    return 1;
-}
 /* A part's box, turned with him, along the light's axes: a world box would be loose around a long body. With `skin` the box is
  * the posed actor's (the mesh is then only one section of what is drawn), under the matrix it was made for. */
 static int fxs_part_box(FxsActor *a, TGfxMesh m, const float *mv, uint32_t skin)
 {
-    const float *mn = s_skin_box[0], *mx = s_skin_box[1];
+    const float *mn, *mx;
     int i, k;
-    if (skin) mv = s_skin_mv;
+    if (skin) mv = turok_stage_skin_box(&mn, &mx);
     else if (tgfx_mesh_bounds(m, &mn, &mx) <= 0) return 0;
     for (i = 0; i < 3; i++) {
         const float *x = a->ax[i];
@@ -181,30 +167,27 @@ static int fxs_part_box(FxsActor *a, TGfxMesh m, const float *mv, uint32_t skin)
 }
 
 /* For every mesh staged while an enemy is being drawn (his parts), or while shadows were near (the world). */
-static __attribute__((noinline)) void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv)
+__attribute__((noinline)) void turok_fx_shadow_collect(const TGfxNativeDraw *d, const float *mv)
 {
+    const TGfxMaterial *mat = &d->mat;
+    const TGfxMesh m = d->mesh;
     float ctr[3], ext[3];
-    int i, z;
-    if (s_fxs_cur >= 0) {
-        FxsActor *a = &s_fxs[s_fxs_cur];
-        const uint32_t skin = s_native_draws[s_native_count].skin;   /* the record being staged */
+    int z;
+    if (s_shape.cur >= 0) {
+        FxsActor *a = &s_shape.actor[s_shape.cur];
+        const uint32_t skin = d->skin;
         if (a->n >= FXS_PARTS || !(mat->key.flags & TGFX_MF_LIGHTING) || !fxs_part_box(a, m, mv, skin)) return;
         a->part[a->n].mesh = m; a->part[a->n].skin = skin;
         memcpy(a->part[a->n++].mv, mv, 16 * sizeof(float));
         return;
     }
-    if (s_fxs_npiece >= FXS_PIECES || !fxl_receives(mat) || !fxs_world_box(m, mv, ctr, ext)) return;
-    for (z = 0; z < s_fxs_nzone; z++) {
-        float d2 = 0.0f;
-        for (i = 0; i < 3; i++) {
-            const float o = __builtin_fabsf(s_fxs_zone[z].c[i] - ctr[i]) - ext[i];
-            if (TURFX_LT(0.0f, o)) d2 += o * o;
-        }
-        if (TURFX_LT(d2, s_fxs_zone[z].r * s_fxs_zone[z].r)) {
-            FxsPiece *p = &s_fxs_piece[s_fxs_npiece++];
+    if (s_shape.npiece >= FXS_PIECES || !fx_piece_receives(mat) || !fx_world_box(m, mv, ctr, ext)) return;
+    for (z = 0; z < s_shape.nzone; z++) {
+        if (TURFX_LT(fx_box_dist2(ctr, ext, s_shape.zone[z].c), s_shape.zone[z].r * s_shape.zone[z].r)) {
+            FxsPiece *p = &s_shape.piece[s_shape.npiece++];
             p->mesh = m; p->grass = g_cfg_fx_grass ? turok_fx_grass_floor(m, mv) : TGFX_NULL;
             p->cull = mat->key.flags & TGFX_MF_CULL_BACK;
-            memcpy(p->mv, mv, sizeof p->mv); memcpy(p->mp, mp, sizeof p->mp);
+            memcpy(p->mv, mv, sizeof p->mv); memcpy(p->mp, d->mp, sizeof p->mp);
             memcpy(p->ctr, ctr, sizeof p->ctr); memcpy(p->ext, ext, sizeof p->ext);
             return;
         }
@@ -217,14 +200,14 @@ static TGfxTex fxs_strip(void)
 {
     uint8_t px[64 * 8 * 4];
     int x, y, c;
-    if (s_fxs_strip != TGFX_NULL) return s_fxs_strip;
+    if (s_shape.strip != TGFX_NULL) return s_shape.strip;
     for (y = 0; y < 8; y++) for (x = 0; x < 64; x++) {
         const int t = x < 1 ? 0 : (x < 32 ? 255 : 255 * (63 - x) / 32);
         for (c = 0; c < 3; c++) px[(y * 64 + x) * 4 + c] = (uint8_t) t;
         px[(y * 64 + x) * 4 + 3] = (uint8_t) (x < 1 ? 255 : (255 * (2 * x + 1) + 64) / 128);
     }
-    s_fxs_strip = pinned_tex_create(64, 8, px, 0x66785f7368616478ULL);
-    return s_fxs_strip;
+    s_shape.strip = pinned_tex_create(64, 8, px, 0x66785f7368616478ULL);
+    return s_shape.strip;
 }
 
 /* From an object's space into his image, seen from the light: c = the image's centre, R = its half sizes. */
@@ -245,14 +228,11 @@ static void fxs_image_mp(const FxsActor *A, const float c[3], const float R[3], 
 }
 /* Piece q in the lit pieces' list, drawn with `mp`. Its rows: object space -> the image (0..1), and along the light through the
  * height ramp (the strip begins at the enemy's middle, c[2]). */
-static FxlDraw *fxs_draw(const FxsActor *A, const FxsPiece *q, const float c[3], const float R[3], const float mp[16])
+static FxPiece *fxs_draw(const FxsActor *A, const FxsPiece *q, const float c[3], const float R[3], const float mp[16])
 {
-    FxlDraw *d = &s_fxl_draw[s_fxl_ndraw++];
+    FxPiece *d = fx_piece_add(q->mesh, mp, q->cull, TURFX_LIGHT_MAX);
     const float ir[3] = { 0.5f / R[0], 0.5f / R[1], 1.0f / R[2] };
     int i, k;
-    memset(&d->d, 0, sizeof d->d);
-    d->mesh = q->mesh; d->cull = q->cull;
-    memcpy(d->mp, mp, sizeof d->mp);
     for (k = 0; k < 4; k++) {
         float v[3];
         for (i = 0; i < 3; i++) {
@@ -265,7 +245,6 @@ static FxlDraw *fxs_draw(const FxsActor *A, const FxsPiece *q, const float c[3],
         d->d.fx[3][k] = v[1] + (k == 3 ? 0.5f : 0.0f);
         d->d.fx[4][k] = (v[2] + (k == 3 ? 1.0f / 64.0f - 0.8f : 0.0f)) * 35.0f;
     }
-    d->d.fx[1][3] = 1.0f;
     return d;
 }
 
@@ -276,9 +255,9 @@ void turok_fx_stage_shadows(void)
     TGfxDrawState st;
     float c[FXS_MAX][3], R[FXS_MAX][3];          /* the image's centre along the light's axes, its half sizes, the shadow's length */
     int a, i, k, p;
-    s_fxs_cur = -1;
-    s_fxs_nzone = 0;
-    if (!s_fxs_n || fxs_strip() == TGFX_NULL) return;
+    s_shape.nzone = 0;
+    fxs_drawing(-1);
+    if (!s_shape.n || fxs_strip() == TGFX_NULL) return;
     memset(&m, 0, sizeof m);
     m.key.combine = (uint16_t) TGFX_CC_PRIMITIVE;
     m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;                 /* the image's alpha is kept */
@@ -289,16 +268,16 @@ void turok_fx_stage_shadows(void)
     w = m;                                       /* a world piece in an image: how far the light gets */
     w.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
     w.key.render  = (uint16_t) TGFX_RM_FX_LIGHT;
-    w.key.flags   = TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_REACH | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
-    w.tex1 = s_fxs_strip;
-    for (p = 0; p < s_fxs_npiece; p++) s_fxs_piece[p].hit = 0;
-    for (a = 0; a < s_fxs_n; a++) {
-        FxsActor *A = &s_fxs[a];
+    w.key.flags   = FX_PIECE_FLAGS | TGFX_MF_SHADE | TGFX_MF_REACH;
+    w.tex1 = s_shape.strip;
+    for (p = 0; p < s_shape.npiece; p++) s_shape.piece[p].hit = 0;
+    for (a = 0; a < s_shape.n; a++) {
+        FxsActor *A = &s_shape.actor[a];
         if (!A->n || TURFX_LT(1200.0f, A->mx[0] - A->mn[0]) || TURFX_LT(1200.0f, A->mx[1] - A->mn[1])) { A->n = 0; continue; }
         for (i = 0; i < 2; i++) {                /* whole steps, and the centre on whole texels: the outline's edge does not swim */
             const float e = 0.5f * (A->mx[i] - A->mn[i]);
             R[a][i] = FXS_STEP * (float) turok_fx_f2i((1.05f * e + 2.0f) * (1.0f / FXS_STEP) + 0.4999f);   /* rounds up: f2i takes the nearest */
-            {   float *was = &s_fxs_held[A->held].R[i];      /* it grows at once and shrinks late: a stride does not rescale it */
+            {   float *was = &s_shape.held[A->held].R[i];      /* it grows at once and shrinks late: a stride does not rescale it */
                 if (TURFX_LT(*was, R[a][i]) || TURFX_LT(R[a][i], 0.7f * *was)) *was = R[a][i];
                 R[a][i] = *was; }
             {   const float t = 2.0f * R[a][i] * (1.0f / FXS_TEXELS);
@@ -308,17 +287,17 @@ void turok_fx_stage_shadows(void)
         R[a][2] = FXS_LENGTH * R[a][1];
         {   const uint32_t op = turok_native_stage_op(TGFX_STAGE_SIL_ON);
             if (!op) { A->n = 0; continue; }
-            s_native_draws[op - 1].dyn_off = a; }
+            turok_stage_record(op)->dyn_off = a; }
         for (p = 0; p < A->n; p++) {
             float mp[16];
             fxs_image_mp(A, c[a], R[a], A->part[p].mv, mp);
-            {   const uint32_t idx = turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp);
+            {   const uint32_t idx = turok_fx_stage_mesh_mp(A->part[p].mesh, &m, &st, mp, -1);
                 if (idx) {   /* tested: the outline is inside its image, no eye culls it */
-                    s_native_draws[idx - 1].skin = A->part[p].skin; s_native_draws[idx - 1].tested = 1; } }
+                    turok_stage_record(idx)->skin = A->part[p].skin; turok_stage_record(idx)->tested = 1; } }
         }
-        for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < TURFX_LIGHT_MAX; p++) {
-            FxsPiece *q = &s_fxs_piece[p];
-            FxlDraw *d;
+        for (p = 0; p < s_shape.npiece && fx_piece_room(); p++) {
+            FxsPiece *q = &s_shape.piece[p];
+            FxPiece *d;
             float mp[16];
             for (i = 0; i < 3; i++) {            /* the piece's box against the shadow's, along its three axes */
                 const float *x = A->ax[i];
@@ -331,48 +310,49 @@ void turok_fx_stage_shadows(void)
             fxs_image_mp(A, c[a], R[a], q->mv, mp);
             d = fxs_draw(A, q, c[a], R[a], mp);
             d->d.reach = 1;
-            d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &w, &st, d->mp);
-            if (d->idx1) s_native_draws[d->idx1 - 1].tested = 1;     /* no eye culls it */
+            {   const uint32_t idx = fx_piece_stage(d, &w, &st);
+                if (idx) turok_stage_record(idx)->tested = 1; }       /* no eye culls it */
         }
         turok_native_stage_op(TGFX_STAGE_SIL_OFF);
         /* the pieces to keep in the next frame */
-        for (i = 0; i < 3; i++) s_fxs_zone[s_fxs_nzone].c[i] = A->at[i] + c[a][0] * A->ax[0][i] + c[a][1] * A->ax[1][i] + (c[a][2] + 0.5f * R[a][2]) * A->ax[2][i];
-        s_fxs_zone[s_fxs_nzone++].r = 0.5f * R[a][2] + 1.5f * (TURFX_LT(R[a][0], R[a][1]) ? R[a][1] : R[a][0]);
+        for (i = 0; i < 3; i++) s_shape.zone[s_shape.nzone].c[i] = A->at[i] + c[a][0] * A->ax[0][i] + c[a][1] * A->ax[1][i] + (c[a][2] + 0.5f * R[a][2]) * A->ax[2][i];
+        s_shape.zone[s_shape.nzone++].r = 0.5f * R[a][2] + 1.5f * (TURFX_LT(R[a][0], R[a][1]) ? R[a][1] : R[a][0]);
     }
     m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
     m.key.render  = (uint16_t) TGFX_RM_FX_LIGHT;
     m.env[3] = 4 * TURFX_SHADE_BIAS;
-    m.tex1 = s_fxs_strip;
+    m.tex1 = s_shape.strip;
     st.dt = 1; st.dc = 1; st.zm = (uint8_t) TGFX_ZMODE_INTER;      /* equal depths pass */
-    for (a = 0; a < s_fxs_n; a++) {
-        const FxsActor *A = &s_fxs[a];
+    for (a = 0; a < s_shape.n; a++) {
+        const FxsActor *A = &s_shape.actor[a];
         float dist, g;
         if (!A->n) continue;
         g = FXS_DARK * A->k * (1.0f - turok_fx_fog_at(A->at, &dist));
         for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * g);
-        for (p = 0; p < s_fxs_npiece && s_fxl_ndraw < TURFX_LIGHT_MAX; p++) {
-            const FxsPiece *q = &s_fxs_piece[p];
+        for (p = 0; p < s_shape.npiece && fx_piece_room(); p++) {
+            const FxsPiece *q = &s_shape.piece[p];
             int over;
             if (!((q->hit >> a) & 1)) continue;
-            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_fxl_ndraw < TURFX_LIGHT_MAX; over++) {      /* the ground, and over its blades (09_fxlight.inc) */
-                FxlDraw *d = fxs_draw(A, q, c[a], R[a], q->mp);
+            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && fx_piece_room(); over++) {      /* the ground, and over its blades (fx_worldpiece.c) */
+                FxPiece *d = fxs_draw(A, q, c[a], R[a], q->mp);
                 if (over) d->mesh = q->grass;
                 d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1); d->d.over = (uint8_t) over;
-                d->mp[14] += fxl_pull(over, q->ctr[1]);
-                m.key.flags = d->cull | TGFX_MF_GLOWLIGHT | TGFX_MF_SHADE | TGFX_MF_TEX1 | TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T | TGFX_MF_NO_MIP;
-                d->idx1 = turok_fx_stage_mesh_mp(d->mesh, &m, &st, d->mp);
+                d->mp[14] += fx_piece_pull(over, q->ctr[1]);
+                m.key.flags = d->cull | FX_PIECE_FLAGS | TGFX_MF_SHADE;
+                fx_piece_stage(d, &m, &st);
             }
         }
     }
 }
 
-static void turok_fx_shadow_end_frame(void)
+void turok_fx_shadow_end_frame(void)
 {
     int i;
-    s_fxs_cut = s_fxs_near[FXS_MAX];             /* the first enemy past the count: he and those behind him stay round */
-    if (!TURFX_LT(s_fxs_cut, FXS_FAR)) s_fxs_cut = FXS_FAR;
-    for (i = 0; i <= FXS_MAX; i++) s_fxs_near[i] = 1.0e9f;
-    if (!s_fxs_n) s_fxs_nzone = 0;
-    s_fxs_n = 0; s_fxs_cur = -1; s_fxs_npiece = 0;
-    s_fxs_frame++;
+    s_shape.cut = s_shape.near_[FXS_MAX];             /* the first enemy past the count: he and those behind him stay round */
+    if (!TURFX_LT(s_shape.cut, FXS_FAR)) s_shape.cut = FXS_FAR;
+    for (i = 0; i <= FXS_MAX; i++) s_shape.near_[i] = 1.0e9f;
+    if (!s_shape.n) s_shape.nzone = 0;
+    s_shape.n = 0; s_shape.npiece = 0;
+    fxs_drawing(-1);
+    s_shape.frame++;
 }

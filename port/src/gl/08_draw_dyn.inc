@@ -194,9 +194,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
             tgfx_target_size(&tw, &th);
             glViewport(0, 0, tw, th);
         } else gl_world_viewport();
-        if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on && !s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
-        else if (s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(1, 1, 126, 126); }   /* the outline's rim stays empty (it clamps) */
-        else glDisable(GL_SCISSOR_TEST);
+        gl_world_scissor();
         glBindVertexArray(s_vao);
         glBindBuffer(GL_ARRAY_BUFFER, s_dyn_vbo);
         if (ndclip >= 3) {

@@ -133,7 +133,6 @@ static int   s_upl_bools = -1, s_upl_valid = 0;
  * (tgfx_c3d_native_draw_arrays) writes them itself instead of citro3d scanning 96 flags per shader
  * stage per draw. s_ublk is the float blocks in ascending register order, as citro3d's scan meets
  * them; bit i of s_unif_dirty is block i, C3D_UB_BOOL the bool register. */
-#define C3D_FX_ROWS 9
 enum { C3D_UB_MVP, C3D_UB_UVX, C3D_UB_TGV, C3D_UB_LIGHTS, C3D_UB_FOGV, C3D_UB_FX, C3D_UB_COUNT, C3D_UB_BOOL = C3D_UB_COUNT };
 static struct { uint8_t reg, n; } s_ublk[C3D_UB_COUNT];
 static uint8_t  s_ubit[C3D_UB_COUNT];   /* block kind -> its bit in s_unif_dirty */
@@ -217,15 +216,13 @@ static void c3d_native_upload(const float uvx[3][4], const float tgv[2][4],
     s_upl_valid = 1;
 }
 
-/* The effects' vertex uniforms (turok_fx.h seams 2, 2b, 6 and 7): the fx block and the water_en / heat_en /
- * grass_en / wrefl_en bools, deduplicated like the blocks above. `on` 0 = none, 1 = the water reflection, 2 = the
- * heat warp, 3 = the shell grass, 4 = the water's scene reflection overlay, 5 = the same from a baked map, 6 = the wobble under
- * it (heat_en, grass_en and wrefl_en are read only under water_en, in that order; wbaked_en and wcopy_en only under wrefl_en). Called for every native draw only while an effect draw has
- * run since the list began (s_upl_fx_on); a frame without one never reaches it. */
+/* The effects' vertex uniforms: the fx block and the bools that choose its program (C3D_FX_*, effects/c3d/fx_c3d.h), deduplicated like the
+ * blocks above. heat_en, grass_en and wrefl_en are read only under water_en, in that order; wbaked_en and wcopy_en only under wrefl_en. An
+ * ordinary draw comes here only while an effect's has run since the list began (s_upl_fx_on). */
 static float s_upl_fx[C3D_FX_ROWS][4];
 static int   s_upl_skin_at = -1, s_upl_skin_n;   /* the bones the fx registers hold (c3d_skin_upload): their place in the frame's pool */
 static int   s_upl_fx_valid, s_upl_fx_on, s_upl_fx_heat, s_upl_fx_grass, s_upl_fx_wrefl;
-static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
+void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
 {
     if (on && (!s_upl_fx_valid || c3d_words_differ(s_upl_fx, fx, C3D_FX_ROWS * 4))) {
         C3D_FVec *a = &C3D_FVUnif[GPU_VERTEX_SHADER][s_nat_u.fx];
@@ -241,22 +238,22 @@ static void c3d_fx_upload(int on, const float fx[C3D_FX_ROWS][4])
         s_unif_dirty |= 1u << C3D_UB_BOOL;
     }
     s_upl_fx_on = on;
-    if (on && (on == 2) != s_upl_fx_heat) {
-        c3d_bool_put(s_nat_u.heat_en, on == 2);
+    if (on && (on == C3D_FX_HEAT) != s_upl_fx_heat) {
+        c3d_bool_put(s_nat_u.heat_en, on == C3D_FX_HEAT);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_heat = (on == 2);
+        s_upl_fx_heat = (on == C3D_FX_HEAT);
     }
-    if (on && (on == 3) != s_upl_fx_grass) {   /* 3 = the shell grass (water_en on, heat_en off, grass_en on) */
-        c3d_bool_put(s_nat_u.grass_en, on == 3);
+    if (on && (on == C3D_FX_SHELLS) != s_upl_fx_grass) {
+        c3d_bool_put(s_nat_u.grass_en, on == C3D_FX_SHELLS);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_grass = (on == 3);
+        s_upl_fx_grass = (on == C3D_FX_SHELLS);
     }
-    if (on && (on >= 4 ? on : 0) != s_upl_fx_wrefl) {   /* 4..6 = the water's scene reflection (seam 2b; grass_en off) */
-        c3d_bool_put(s_nat_u.wrefl_en, on >= 4);
-        c3d_bool_put(s_nat_u.wbaked_en, on == 5);
-        c3d_bool_put(s_nat_u.wcopy_en, on == 6);
+    if (on && (on >= C3D_FX_MIRROR ? on : 0) != s_upl_fx_wrefl) {   /* the water's overlay */
+        c3d_bool_put(s_nat_u.wrefl_en, on >= C3D_FX_MIRROR);
+        c3d_bool_put(s_nat_u.wbaked_en, on == C3D_FX_CUBE);
+        c3d_bool_put(s_nat_u.wcopy_en, on == C3D_FX_WOBBLE);
         s_unif_dirty |= 1u << C3D_UB_BOOL;
-        s_upl_fx_wrefl = on >= 4 ? on : 0;
+        s_upl_fx_wrefl = on >= C3D_FX_MIRROR ? on : 0;
     }
 }
 
@@ -564,19 +561,16 @@ static inline int c3d_draw_is_native(u32 f)
  * framebuffer caches, so it is set here the same way.
  * A draw c3d_draw_is_native or c3d_state_emit refuses goes to citro3d whole, native uniforms
  * included: nothing has been written or changed for it at that point. */
-static int  c3d_fx_grass_pending(void);              /* c3d/12_fx.inc: a grass draw is applied and not drawn yet */
-static void c3d_fx_grass_draws(uint32_t first);      /* ... its shells and chunk runs, from the span at `first` */
-static void c3d_native_draw_one(uint32_t first, uint32_t count);
 void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count)
 {
-    if (c3d_fx_grass_pending()) { c3d_fx_grass_draws(first); return; }
+    if (g_c3d_fx_shells) { c3d_fx_grass_draws(first); return; }
     c3d_native_draw_one(first, count);
 }
 
 /* A draw packet only, for the second and later packets of one record (the shell grass): the state and the uniforms
  * were written by the record's first packet, so C3D_DrawArrays's words follow directly. Through citro3d when the
  * buffer has no room for them (its own test then splits) or when citro3d has state pending. */
-static void c3d_native_draw_again(uint32_t first, uint32_t count)
+void c3d_native_draw_again(uint32_t first, uint32_t count)
 {
     const u32 f = *g_c3d_ctx.flags;
     if ((f & ~(u32) (C3DCTX_F_ACTIVE | C3DCTX_F_DRAWUSED)) || C3D_BoolUnifsDirty[GPU_VERTEX_SHADER] || s_unif_dirty
@@ -596,7 +590,8 @@ static void c3d_native_draw_again(uint32_t first, uint32_t count)
     *g_c3d_ctx.flags = f | C3DCTX_F_DRAWUSED;
 }
 
-static void c3d_native_draw_one(uint32_t first, uint32_t count)
+void c3d_native_draw_slow(uint32_t first, uint32_t count) { c3d_unif_to_citro(); C3D_DrawArrays(GPU_TRIANGLES, (int) first, (int) count); }
+void c3d_native_draw_one(uint32_t first, uint32_t count)
 {
     u32 f = *g_c3d_ctx.flags;
     u32 *p = NULL;

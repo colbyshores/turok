@@ -212,36 +212,22 @@ typedef struct {
     int16_t      fog_alpha;   /* the draw's factor for a fog-mode-2 plan (0..255), else -1 */
     TGfxMaterial mat;         /* canonical */
     C3dLitSet    lit;         /* written for a lit or texgen material */
-    int16_t      fx_i;        /* the water draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxh_i;       /* the heat-warp draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxg_i;       /* the shell-grass draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxl_i;       /* a flame's lit piece: its entry in c3d/12_fx.inc (seam 9), else -1 */
-    int16_t      fxw_i;       /* the water reflection overlay's entry in c3d/12_fx.inc (seam 2b), else -1 */
+    int16_t      fx_i;        /* the water draw's entry in effects/c3d/, -1 for every other draw */
+    int16_t      fxh_i;       /* the heat-warp draw's entry there, -1 for every other draw */
+    int16_t      fxg_i;       /* the shell-grass draw's entry there, -1 for every other draw */
+    int16_t      fxl_i;       /* a flame's lit piece: its entry there, else -1 */
+    int16_t      fxw_i;       /* the water reflection overlay's entry there, else -1 */
     int16_t      skin_n;      /* bone rows of a skinned draw (turok_skin.h), 0 = not skinned */
     int          skin_at;     /* ... and where they are (tgfx_skin_rows) */
 } C3dNatMat;
-/* The graphics effects slice (c3d/12_fx.inc, included after this one). */
+/* 12_fx.inc */
 static void c3d_fx_frame_reset(void);
-static void c3d_fx_water_admit(TGfxMaterial *m);
-static int  c3d_fx_water_stage(const C3dMatPlan *p, const C3dLitSet *lit, const TGfxMaterial *m, const void *v, int vf);
-static void c3d_fx_water_preapply(int fx_i);
-static void c3d_fx_water_apply(int fx_i);
 static void c3d_fx_list_begin(void);
 static void c3d_fx_u1_foreign(void);
 static int  c3d_fx_u1_taken(void);
-static int  c3d_fx_heat_stage(void);
-static int  c3d_fx_heat_ready(int fxh_i);
-static void c3d_fx_heat_apply(int fxh_i);
-static int  c3d_fx_grass_stage(const TGfxMaterial *m);
-static void c3d_fx_grass_apply(int fxg_i);
-static int  c3d_fx_wrefl_stage(const TGfxMaterial *m);
-static int  c3d_fx_light_stage(void);
-static int  c3d_fx_light_ready(int fxl_i);
-static void c3d_fx_light_apply(int fxl_i);
-static void c3d_fx_stencil_off(void);
-static int  s_fx_sten;       /* what the stencil test was left on by a flame's light, a shadow or the grass, 0 = it is off (12_fx.inc) */
-static int  c3d_fx_wrefl_ready(int fxw_i);
-static void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf);
+static void c3d_fx_none(void);
+static uint32_t c3d_fx_flat_shade(const C3dLitSet *lit, uint32_t flags, const TGfxVtxN64 *v0);
+static int  s_fx_sten;       /* what the stencil test was left on by a flame's light, a shadow or the grass, 0 = it is off */
 #define C3D_NM_PLAN(e) (&s_plans[(e)->plan_i].plan)
 /* The table grows geometrically to MAX_NAT_MATS_HARD; beyond that draws are rejected and counted
  * (s_nat_mat_rejects), never silently dropped. */
@@ -269,7 +255,7 @@ static uint32_t s_tex_hold = 1;
 
 /* A queued draw names texture `h`: keep it resident and alive until the frame's cmds have executed.
  * Only a handle naming a live backend slot is held. */
-static void c3d_tex_hold(TGfxTex h)
+void c3d_tex_hold(TGfxTex h)
 {
     int ti = (int) h - 1;
     C3dTex *t;
@@ -360,7 +346,7 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     e->mat.tex_scale_t = m->tex_scale_t;
     e->mat.tex_q_s = m->tex_q_s;
     e->mat.tex_q_t = m->tex_q_t;
-    if (e->mat.key.flags & TGFX_MF_WATER) c3d_fx_water_admit(&e->mat);
+    if ((e->mat.key.flags & TGFX_MF_WATER) && !c3d_fx_water_admit()) e->mat.key.flags &= ~(uint32_t) TGFX_MF_WATER;   /* an ordinary draw */
     m = &e->mat;
     pi = c3d_plan_get(pm, m);
     if (pi < 0) { s_nat_mat_rejects++; return 0; }
@@ -385,7 +371,9 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
         e->lit.lk_valid = s_lookat_valid;
         memcpy(e->lit.lk, s_lookat, sizeof e->lit.lk);
     }
-    e->fx_i = (m->key.flags & TGFX_MF_WATER) ? (int16_t) c3d_fx_water_stage(p, &e->lit, m, v, vf) : (int16_t) -1;
+    e->fx_i = -1;
+    if ((m->key.flags & TGFX_MF_WATER) && p->water && vf == TGFX3DS_VF_MESH && v)
+        e->fx_i = (int16_t) c3d_fx_water_stage(c3d_fx_flat_shade(&e->lit, m->key.flags, (const TGfxVtxN64 *) v));
     e->fxh_i = -1;
     if (m->key.flags & TGFX_MF_HEAT) {   /* a heat draw without its parameters is not drawn at all */
         e->fxh_i = (int16_t) c3d_fx_heat_stage();
@@ -513,10 +501,11 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
             return 0;
         }
     }
-    if (!c3d_fx_heat_ready(nm->fxh_i)) { s_nd2d = 0; return 0; }   /* this eye took no scene copy */
-    if (!c3d_fx_wrefl_ready(nm->fxw_i) || !c3d_fx_light_ready(nm->fxl_i)) { s_nd2d = 0; return 0; }
+    /* an effect's draw without this eye's image of what it reads is not drawn */
+    if ((nm->fxh_i >= 0 && !gfx_citro3d_scene_copy_tex()) || (nm->fxw_i >= 0 && !c3d_fx_wrefl_ready(nm->fxw_i))
+        || (nm->fxl_i >= 0 && !c3d_fx_light_ready(nm->fxl_i))) { s_nd2d = 0; return 0; }
     /* TEV + blend/depth/cull/alpha from the material's own plan (3DS-2), with the folded constant. */
-    c3d_fx_water_preapply(nm->fx_i);
+    if (nm->fx_i >= 0) s_fx_wlit_abgr = c3d_fx_water_shade(nm->fx_i);
     const float zoff = c3d_depth_offset(pl, mp);
     c3d_mat_apply(pl, &nm->mat, nm->fog_alpha, zoff);
     if (s_sq) {
@@ -591,7 +580,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
     else if (nm->fxg_i >= 0) c3d_fx_grass_apply(nm->fxg_i);
     else if (nm->fxh_i >= 0) c3d_fx_heat_apply(nm->fxh_i);
     else if (nm->fxw_i >= 0) c3d_fx_wrefl_apply(nm->fxw_i, (const C3D_Mtx *) tfm);
-    else c3d_fx_water_apply(nm->fx_i);
+    else if (nm->fx_i >= 0) c3d_fx_water_apply(nm->fx_i);
+    else c3d_fx_none();
     memset(uvx, 0, sizeof uvx); memset(tgv, 0, sizeof tgv); memset(lights, 0, sizeof lights);
     /* ---- 3DS-3d: the UV path, transcribed from tgfx_gl.c:1362-1395 so the two arms are ONE function ----
      * scale  = the material's u_texScale (multU/multV folded with the tile SHIFT) x the padded-dimension

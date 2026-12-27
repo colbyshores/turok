@@ -81,13 +81,35 @@ int tgfx_sun_probe_result(uint32_t *mask) {
     return 1;
 }
 
-static int s_sil_on;      /* drawing into a shaped shadow's outline image (09_fx.inc, FX_SIL_SIZE square) */
-static int s_mirror_on;   /* drawing into the water's mirror image (09_fx.inc): half size, winding flipped */
+int g_tgfx_gl_target;     /* what the world draws go into (tgfx_gl.h) */
 /* The world draws' viewport: the game's, halved in the mirror image, or an outline image whole. */
 static void gl_world_viewport(void)
 {
-    if (s_sil_on) glViewport(0, 0, 128, 128);
-    else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> s_mirror_on, s_vp[1] >> s_mirror_on, s_vp[2] >> s_mirror_on, s_vp[3] >> s_mirror_on);
+    const int half = g_tgfx_gl_target == TGFX_GL_MIRROR;
+    if (g_tgfx_gl_target == TGFX_GL_OUTLINE) glViewport(0, 0, TURFX_SIL_SIZE, TURFX_SIL_SIZE);
+    else if (s_vp[2] > 0 && s_vp[3] > 0) glViewport(s_vp[0] >> half, s_vp[1] >> half, s_vp[2] >> half, s_vp[3] >> half);
+}
+/* ... and their scissor: the game's in the frame, none in the mirror image, all but the rim of an outline (it clamps). */
+static void gl_world_scissor(void)
+{
+    glEnable(GL_SCISSOR_TEST);
+    if (g_tgfx_gl_target == TGFX_GL_OUTLINE) glScissor(1, 1, TURFX_SIL_SIZE - 2, TURFX_SIL_SIZE - 2);
+    else if (g_tgfx_gl_target == TGFX_GL_FRAME && s_sc[2] > 0 && s_sc[3] > 0) glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]);
+    else glDisable(GL_SCISSOR_TEST);
+}
+/* What the effects ask of the backend (tgfx_gl.h). */
+void       tgfx_gl_ready(void) { if (!s_inited) tgfx_init(); }
+void       tgfx_gl_use_program(void) { glUseProgram(s_prog); s_native_prog_bound = 1; }
+void       tgfx_gl_material_changed(void) { s_bound_valid = 0; }
+const int *tgfx_gl_game_viewport(void) { return s_vp; }
+int        tgfx_gl_tex_live(TGfxTex t) { const int i = (int) t - 1; return i >= 0 && i < s_ntex && s_textures[i].used; }
+void       tgfx_gl_tex_bind(int unit, TGfxTex t, GLint wrap)
+{
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, s_textures[(int) t - 1].tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+    glActiveTexture(GL_TEXTURE0);
 }
 void tgfx_set_viewport(int x, int y, int w, int h) {
     /* Store only: the camera feeds this at display-list build time, before the frame is open. The

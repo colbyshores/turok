@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sun's light shafts (turok_fx.h seam 8): the REAL port/src/common/09_fxrays.inc compiled against stubs, and static
+"""The sun's light shafts (turok_fx.h seam 8): the REAL port/src/effects/fx_rays.c compiled against stubs, and static
 checks that the two backends draw the same thing. Checks:
   * strength: nothing with the sun shut in, a trace under an open sky, full with a third of the ring covered
   * gates: a level without the sun, the sun behind the camera, or 0.7 of a half screen off it: nothing staged
@@ -14,12 +14,12 @@ def ok(c, what):
     global fail
     print("%-100s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
-fx = (repo / "port/src/common/08_fx.inc").read_text()
-gl = (repo / "port/src/gl/09_fx.inc").read_text()
+fx = (repo / "port/src/effects/fx.c").read_text()
+gl = (repo / "port/src/effects/gl/rays_gl.c").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ov = fx[fx.index("void turok_fx_stage_overlays(void)"):]
 ov = ov[:ov.index("\n}\n")]
-ok(ov.index("turok_fx_rays_mask()") < ov.index("turok_fx_heat_stage()") and ov.index("turok_fx_wrefl_stage()") < ov.index("turok_fx_rays_draw()"),
+ok(ov.index("turok_fx_rays_mask()") < ov.index("turok_fx_heat_stage()") and ov.index("turok_fx_water_overlays()") < ov.index("turok_fx_rays_draw()"),
    "the mask goes in before the scene copy, the shafts over everything the effects drew")
 ok("1.0f / 27.0f, 3.0f / 27.0f, 9.0f / 27.0f" in gl and "0.84f * step" in gl
    and "0.84f / 27.0f, 0.84f * 3.0f / 27.0f, 0.84f * 9.0f / 27.0f" in c3d, "GL and PICA: the same three steps toward the sun")
@@ -35,21 +35,19 @@ ok(c3d.index("    drawRays(); ") < c3d.index("    C3D_RenderTargetClear(left, C3
 PROG = r"""
 #include <stdio.h>
 #include <string.h>
-#include "turok_fx.h"
-#define TGFX_STAGE_RAYS_MASK 7
-#define TGFX_STAGE_RAYS_DRAW 8
+#include "../src/effects/fx.h"
 TurokFxFrame g_turok_fx; int g_cfg_fx_rays = 1;
-static float s_fxr_sun[2], s_fxr_color[3];
-static int s_ops[9]; static int turok_native_stage_op(int k) { s_ops[k]++; return 1; }
-static void turok_fx_view_now(void) {}
-#include "%INC%"
+static int s_ops[9]; uint32_t turok_native_stage_op(uint8_t k) { s_ops[k]++; return 1; }
+void turok_fx_view_now(void) {}
+#include "%E%/fx.h"
+#include "%E%/fx_rays.c"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float settle(float x, float w, float open) {
   int i; TurokFxFrame *f = &g_turok_fx;
   memset(f, 0, sizeof *f); f->proj[0] = 1; f->proj[5] = 1; f->proj[11] = 1; f->sun_on = 1; f->sun_open = open;
   f->sun_dir[0] = x * w; f->sun_dir[2] = w;
   for (i = 0; i < 200; i++) turok_fx_rays_mask();
-  return s_fxr_staged ? s_fxr_color[0] : 0; }
+  return s_rays.staged ? s_rays.color[0] : 0; }
 int main(void) {
   float a, b;
   ok(settle(0, 1, 0.0f) == 0, "the sun shut in: nothing staged");
@@ -58,15 +56,15 @@ int main(void) {
   a = settle(1.35f, 1, 0.6f); ok(a > 0.49f * b && a < 0.51f * b, "half way out of the fade past the screen's edge: half");
   ok(settle(1.8f, 1, 0.6f) == 0 && settle(0, -1, 0.6f) == 0, "far off the screen, or behind the camera: nothing");
   g_turok_fx.sun_on = 0; settle(0, 1, 0.6f); { int i; g_turok_fx.sun_on = 0; for (i = 0; i < 200; i++) turok_fx_rays_mask(); }
-  ok(!s_fxr_staged, "a level without the sun, or a cinema: nothing");
-  s_fxr_gain = 0; g_turok_fx.sun_on = 1; turok_fx_rays_mask(); ok(s_fxr_gain < 0.1f && s_fxr_gain > 0.05f, "it comes up over some frames");
+  ok(!s_rays.staged, "a level without the sun, or a cinema: nothing");
+  s_rays.gain = 0; g_turok_fx.sun_on = 1; turok_fx_rays_mask(); ok(s_rays.gain < 0.1f && s_rays.gain > 0.05f, "it comes up over some frames");
   memset(s_ops, 0, sizeof s_ops); turok_fx_rays_mask(); turok_fx_rays_draw(); ok(s_ops[7] == 1 && s_ops[8] == 1, "two ops a frame");
-  s_fxr_staged = 0; turok_fx_rays_draw(); ok(s_ops[8] == 1, "no mask, no shafts");
+  s_rays.staged = 0; turok_fx_rays_draw(); ok(s_ops[8] == 1, "no mask, no shafts");
   printf("test_fx_rays(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:
-    c = Path(d) / "t.c"; c.write_text(PROG.replace("%INC%", str(repo / "port/src/common/09_fxrays.inc")))
-    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
+    c = Path(d) / "t.c"; c.write_text(PROG.replace("%E%", str(repo / "port/src/effects")))
+    r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-ffunction-sections", "-Wl,--gc-sections", "-w", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
     if r.returncode: print(r.stderr[-2000:]); print("test_fx_rays: FAIL (build)"); sys.exit(1)
     r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode
 print("test_fx_rays: %s" % ("FAIL" if fail else "PASS")); sys.exit(1 if fail else 0)

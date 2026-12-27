@@ -17,7 +17,7 @@
  *      level's intermediate (GRB2, below) to $TUROK_GRASS_BAKE and exits.
  * tools/test_ground_bake.py runs this file on a made-up level, one case per class.
  * tools/ground/build_ground_pack.py merges the levels, keeps only the masks that are not all-grass, compresses them
- * and writes grass_masks.pak (format: port/src/common/09_fxgrass.inc, "the baked masks").
+ * and writes grass_masks.pak (format: port/src/effects/grass_masks.c, "the baked masks").
  *
  * Deterministic: the tour order is the grid order, the frame pacing is fixed (TUROK_FPS=0), the records are kept in
  * first-seen order and the writer sorts nothing it did not see in that order. Never in a 3DS build (not in port/src,

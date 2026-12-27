@@ -44,7 +44,7 @@
 #include "c3d_ctx.h"         // citro3d's context as the native encoder sees it (plan item 37)
 #include "tgfx_depth3ds.h"    // the depth convention: map, compares, clears, bands
 #include "turok_gfx.h"         // the sun probe contract (TGFX_SUN_PROBE_*)
-#include "turok_fx.h"          // the light shafts (seam 8), the integer-key float compare
+#include "../src/effects/fx_draw.h"   // the mirror, the outlines and the light shafts; the integer-key float compare
 #include "tgfx_pica_tile.h"    // c3d_top_fb_word: a pixel's word in a top render target
 #include "turok_perf.h"   // the frame readout's wait hooks
 
@@ -186,9 +186,9 @@ typedef struct {
 _Static_assert(sizeof(DrawCmd) == 32, "DrawCmd is the 32-byte replay record");
 
 enum { FXOP_NONE = 0,
-       FXOP_COPY,              // turok_fx.h seam 6: copy the eye's colour target, tile rows vboOffset..vertCount
-       FXOP_RAYS_MASK,         // seam 8: open sky into the target's alpha
-       FXOP_RAYS_DRAW };       // seam 8: the light shafts over the picture
+       FXOP_COPY,              // effects/fx_draw.h: copy the eye's colour target, tile rows vboOffset..vertCount
+       FXOP_RAYS_MASK,         // open sky into the target's alpha
+       FXOP_RAYS_DRAW };       // the light shafts over the picture
 
 static DrawCmd sCmds[MAX_DRAW_CMDS];
 static int sCmdCount = 0;
@@ -526,14 +526,14 @@ static void bindCompatProgram(void)
 }
 
 // ---------------------------------------------------------------------------
-// The scene-colour copy (turok_fx.h seam 6): the distortion effects' one copy of the eye's picture
+// The scene-colour copy (effects/fx_draw.h): the distortion effects' one copy of the eye's picture
 // ---------------------------------------------------------------------------
 // Recorded as a cmd where the effects' overlay point staged it (after the world, particles and fx, before the
 // weapon's depth reset). At replay the eye's command stream is split there (the split flushes the framebuffer
 // caches) and a GX texture copy moves the target's tile rows raw into a 256x512 RGBA8 texture (512x512 with 2x
 // antialiasing: the same coordinates): a 240-wide portrait row of tiles is 7680 bytes, the texture's is 8192, one
 // transfer with a line gap. The heat draws
-// staged after it sample that texture on unit 0 in projective mode (c3d/12_fx.inc).
+// staged after it sample that texture on unit 0 in projective mode (effects/c3d/heat_c3d.c).
 // STEREO: the left eye records its resubmittable list in TWO parts, [before the copy] and [after it]; the
 // right eye submits part one, takes ITS OWN copy, then submits part two, so each eye's heat samples its own
 // picture at its own parallax. The GX queue is serial, so the right copy cannot overwrite the texture before
@@ -623,11 +623,11 @@ extern "C" void gfx_citro3d_native_scene_copy(int row0, int row1) {
 extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? (const void *)&sCopyTex : NULL; }
 
 // ---------------------------------------------------------------------------
-// The water's mirror image (turok_fx.h seam 2b): the static scenery through a camera mirrored at the water
+// The water's mirror image (effects/fx_draw.h): the static scenery through a camera mirrored at the water
 // ---------------------------------------------------------------------------
 // The draws staged between tgfx_mirror_on and tgfx_mirror_off are one contiguous cmd range. It is drawn once per
 // frame, before the eyes and outside the left eye's resubmittable list, into a half-size image that both eyes'
-// reflection draws sample on unit 0 (c3d/12_fx.inc); replayRange steps over it. The rasteriser's own clip plane
+// reflection draws sample on unit 0 (effects/c3d/water_c3d.c); replayRange steps over it. The rasteriser's own clip plane
 // cuts what lies under the water. The image starts as the fog, as the frame does, and the game's own sky is its first
 // draw, so it is whole: the overlay needs no sky of its own.
 static C3D_Tex sMirTex;
@@ -706,10 +706,10 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
 }
 
 // ---------------------------------------------------------------------------
-// The shaped shadows' outlines (turok_fx.h seam 10)
+// The shaped shadows' outlines (effects/fx_draw.h)
 // ---------------------------------------------------------------------------
 // Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a small image, once a
-// frame before the eyes. The ranges lie back to back in the stream (09_fxshadow.inc), so the eyes step over them as one.
+// frame before the eyes. The ranges lie back to back in the stream (fx_shadows.c), so the eyes step over them as one.
 #define SIL_SIZE 128
 static C3D_Tex sSilTex[TURFX_SIL_MAX];
 static C3D_RenderTarget *sSilTarget[TURFX_SIL_MAX];
@@ -762,7 +762,7 @@ static __attribute__((noinline)) void drawOutlines(void) {
 }
 
 // ---------------------------------------------------------------------------
-// The sun's light shafts (turok_fx.h seam 8)
+// The sun's light shafts (effects/fx_draw.h)
 // ---------------------------------------------------------------------------
 // Where the frame still holds the far depth is open sky: two full-panel quads write that into the colour target's
 // alpha, which nothing else reads, right before the effects' scene copy. The copy therefore carries the mask, and
@@ -850,7 +850,7 @@ extern "C" void tgfx_rays_mask(const float sun[2]) {
     }
     d = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 12, &first);
     if (!d) return;
-    {   // the panel's columns within the mask's reach of the sun: the copy takes no others (09_fxrays.inc)
+    {   // the panel's columns within the mask's reach of the sun: the copy takes no others (fx_rays.c)
         float x0 = sun[0] - TURFX_RAYS_REACH, x1 = sun[0] + TURFX_RAYS_REACH;
         if (TURFX_LT(x0, -1.0f)) x0 = -1.0f;
         if (TURFX_LT(1.0f, x1)) x1 = 1.0f;
@@ -1559,7 +1559,7 @@ static void gfx_citro3d_end_frame(void) {
                 C3Di_UpdateContext();   // right target and eye delta in front of the list
                 C3D_FrameSplit(0);
                 if (sCopyInList) {
-                    /* the list's part one, this eye's own scene copy, then part two (seam 6) */
+                    /* the list's part one, this eye's own scene copy, then part two */
                     if (sEyeSegAWords) GX_ProcessCommandList(sEyeSegA, sEyeSegAWords * 4, 0);
                     copyRows(right, sCopyRows[0], sCopyRows[1]);
                     sCopyTaken++;

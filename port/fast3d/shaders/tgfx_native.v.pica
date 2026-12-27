@@ -66,10 +66,10 @@
 .bool eye3d         ; true for a 3-D draw; false for a screen-space 2-D draw, which has no parallax
 .bool light_more    ; true => lights 1..3 are present. An absent light adds exactly 0 to the shade
                     ; (max(n.0, 0) * 0 on a non-negative sum), so its four instructions are skipped.
-.fvec fx[57]        ; water reflection (port/include/turok_fx.h; 9 rows), read only under water_en:
+.fvec fx[57]        ; water reflection (effects/fx_draw.h; 9 rows), read only under water_en:
                     ; [0..2] the draw's object -> world rows   [3] (eye.xyz, sky height)
                     ; [4] sky texcoord affine (as, at, bs, bt)  [5] (weight rgb at grazing, 0)
-                    ; or, under water_en AND heat_en, the heat warp (turok_fx.h seam 5):
+                    ; or, under water_en AND heat_en, the heat warp (effects/fx_draw.h):
                     ; [0] (as, 0, 0, bs): the copy's s*w from the clip position   [1] (0, at, 0, bt): t*w
                     ; [2] [3] the two waves (kx, ky, kz, phase) on the object position
                     ; [4] (s, t per wave 0, s, t per wave 1): the displacement in copy-texture units
@@ -81,15 +81,15 @@
 .bool light_baked   ; read only under light_en: cn is a baked colour lit as a normal (TGFX_MF_LITBAKED), clamped at 127
 .bool heat_en       ; read only under water_en: the heat warp's texcoords instead of the water's. Nesting
                     ; it there costs the draws that are neither nothing: one more test on water/heat only.
-.bool grass_en      ; read only under water_en with heat_en false: the shell grass (turok_fx.h seam 7) instead of
+.bool grass_en      ; read only under water_en with heat_en false: the shell grass (effects/fx_draw.h) instead of
                     ; the water. Nested there for the same reason: a draw that is none of the three pays nothing.
                     ; Its fx block: [0] (object up per world unit, colour mix) [1] (object sway per unit, 1 - mix)
                     ; [2] [3] noise s, t rows [4] height above the water row [5] (the eye's s, t, height in
                     ; that frame, sway phase) [6] the shell (lift, shade - 1, sway, alpha ref): the backend
                     ; rewrites [6] between the repeated draw packets of one record [7] (mask k, u bias, v bias,
                     ; ramp t per world unit of eye distance).
-.bool wrefl_en      ; read only under water_en, heat_en and grass_en false: the water's scene reflection overlay (turok_fx.h seam
-                    ; 2b), drawn with a group mesh in OBJECT space = world - the group's origin (a translation):
+.bool wrefl_en      ; read only under water_en, heat_en and grass_en false: the water's scene reflection overlay
+                    ; (effects/fx_draw.h), drawn with a group mesh in OBJECT space = world - the group's origin (a translation):
                     ; fx[0] (eye.xyz, sky height)  [1] the sky affine (as, at, bs, bt) in object xz  [2] (ripple amplitude s, t
                     ; (image units * w), the image's t offset * w, ripple phase)  [3] [4] the scene copy's s*w and t*w rows on a
                     ; clip position  [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
@@ -357,12 +357,12 @@
 		add r15.y, onevec.y, -r15.y          ; ramp t: distance / range, 1-v
 		; Clamp the ramp uv into [0,1] before it rides outtc1. The PICA sampler, unlike GL's, returns
 		; 0 for an out-of-range float coordinate instead of clamping to the edge texel: the no-water
-		; instance sentinel (09_fxgrass.inc wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
+		; instance sentinel (fx_ground.c wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
 		; any distance past the range puts ramp t below 0, so the PICA sampled a zero ramp alpha and
 		; the alpha test dropped every blade while GL's clamp showed the land column. In-range values
 		; pass through untouched (max/min with 0 and 1 are the identity there); the colour fade g below
 		; is unchanged by the t clamp (fxgg.x > 0 and g is itself clamped to 0..1).
-		; Not for a flame's light or a shaped shadow (seams 9, 10; range 0): their strip runs over walls whose corners
+		; Not for a flame's light or a shaped shadow (range 0): their strip runs over walls whose corners
 		; lie far outside it, and a corner cut off here bends the whole line between two of them. The sampler clamps.
 		mov r12.x, fx[7].w
 		cmp zerovec.x, lt, lt, r12.x
@@ -392,7 +392,7 @@
 		mul r4.xyz, r12.xxx, r4.xyz
 	.else
 		ifu wrefl_en
-			; The water's reflection overlay (seam 2b), the GL program's u_fxw == 2 branch. inpos is the vertex in the
+			; The water's reflection overlay, the GL program's u_fxw == 2 branch. inpos is the vertex in the
 			; group's object space (world - origin; every row above is in it).
 			;   unit 0 (texcoord0 s, t, w): the mirror image at the vertex's own screen point, projective, shifted by two
 			;                       ripple waves (a homogeneous offset: it does not grow with w); or (wbaked_en) the
@@ -474,7 +474,7 @@
 			ifu wbaked_en
 			; the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (R > 0: x1/z1, else x0/z0;
 			; t = |wall - W| / |R|), looked up from the capture point. The box has no lid: its picture is gone
-			; before the ray clears the walls (turok_fx.h seam 2b, "the fade").
+			; before the ray clears the walls (effects/fx_draw.h, "the fade").
 			mul r13.x, fx[2].x, r11.y
 			mul r12.xy, r12.xy, r13.xx
 			add r11.x, r11.x, r12.x
@@ -523,7 +523,7 @@
 			mul r13.z, r13.z, r13.y
 			mul r4.x, fx[2].z, r4.x              ; F * strength
 			mul r13.z, r4.x, r13.z               ; a
-			; the map's texcoord (TurokFxWreflDraw.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
+			; the map's texcoord (TurokFxWaterCube.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
 			mul r15.y, fxh.x, r15.x
 			mul r15.zw, fxr.ww, r6.xxxz
 			add r6.x, r15.y, r15.z

@@ -27,12 +27,13 @@
 
 #include "glad/glad.h"
 #include "turok_frame.h"
+#include "effects/fx_draw.h"  /* the effects' draw parameters */
+#include "gl/tgfx_gl.h"
 
 #include "gl/01_state.inc"   /* object tables, draw state, matrix helpers */
 #include "gl/02_program.inc"   /* GLSL program, tgfx_init / tgfx_shutdown */
 #include "gl/03_frame_state.inc"   /* clears, viewport, matrices, lights, fog */
 #include "gl/04_resources.inc"   /* textures, meshes, near-plane classifier */
-#include "gl/09_fx.inc"   /* graphics effects: water uniforms (before 05, which calls it) */
 #include "gl/05_material.inc"   /* render state, uniforms, tgfx_bind_material */
 #include "gl/07_draw_mesh.inc"   /* CPU near clip, tgfx_draw_mesh_mvp */
 #include "gl/08_draw_dyn.inc"   /* dynamic draws, 2-D quads */

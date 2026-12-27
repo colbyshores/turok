@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The water's baked reflection (fx_water 3, port/include/turok_fx.h seam 2b): the REAL 08_fx.inc + 09_fxwater.inc compiled on
+"""The water's baked reflection (fx_water 3, port/include/turok_fx.h seam 2b): the REAL port/src/effects/fx_water.c compiled on
 the host with stubbed neighbours, built as the 3DS build sees them (PLATFORM_3DS). Checks:
   * without a pack fx_water 3 is fx_water 1: the sky in the water draw, no overlay
   * the pack is read at fx_water 3 only, and given up when the setting leaves it
@@ -25,8 +25,9 @@ def ok(c, what):
     print("%-110s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
 
-fx = repo / "port/src/common/08_fx.inc"
-wr = repo / "port/src/common/09_fxwater.inc"
+fxdir = repo / "port/src/effects"
+fx = fxdir / "fx.c"
+wr = fxdir / "fx_water.c"
 
 prog = r'''
 #define PLATFORM_3DS 1
@@ -45,18 +46,22 @@ void plat3dsFloatMode(void) {}
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
-#include "turok_fx.h"
+#include "../src/effects/fx.h"
 static float s_nmtx_proj[16];
 static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat,
     g_cfg_fx_sunlight, g_cfg_fx_water_warp, g_cfg_fx_grass;
-static void turok_fx_heat_stage(void) {}
-int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}
-int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}
-static void turok_fx_shadow_end_frame(void) {}
-static void turok_fx_heat_end_frame(void) {}
-static void turok_fx_grass_end_frame(void) {}
+void turok_fx_heat_stage(void) {}
+int g_cfg_fx_rays; void turok_fx_rays_mask(void) {} void turok_fx_rays_draw(void) {}
+int g_cfg_fx_lights; void turok_fx_light_update(void) {} void turok_fx_light_end_frame(void) {}
+void turok_fx_grass_use(int i) { (void) i; } void turok_fx_piece_use(int i) { (void) i; } void turok_fx_heat_use(int i) { (void) i; }
+void turok_fx_shadow_end_frame(void) {} void turok_fx_piece_end_frame(void) {}
+void turok_fx_heat_end_frame(void) {}
+void turok_fx_grass_end_frame(void) {}
+void turok_fx_light_level(void) {} void turok_fx_grass_level(int l) { (void) l; }
+void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
+void turok_fx_round_end_frame(void) {}   /* shadow_round.c */
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float s_eye[3] = { 100, 60, 100 };
@@ -74,8 +79,8 @@ void tgfx_tex_release(TGfxTex t) { (void)t; s_released++; }
 TGfxTex turok_fx_heat_noise_tex(void) { return 9; }
 static const char *s_pack; static int s_opened;
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n; if (!s_pack) return 0; s_opened++; snprintf(o, k, "%s", s_pack); return 1; }
-static uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
-                                      const TGfxDrawState *st, const float *mp) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
+uint32_t turok_fx_stage_dyn_mp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim,
+                                      const TGfxDrawState *st, const float *mp, int fx) { (void)v;(void)nv;(void)mat;(void)prim;(void)st;(void)mp; return 0; }
 /* the game's water: one pool (elevation 0) over x, z in [-2000, 3000] */
 int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig) {
   static const float t[2][9] = { { -2000,0,-2000, 3000,0,-2000, 3000,0,3000 }, { -2000,0,-2000, 3000,0,3000, -2000,0,3000 } };
@@ -83,19 +88,14 @@ int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32
   for (i = 0; i < 2; i++) { memcpy(tri + 9 * i, t[i], sizeof t[i]); elev[i] = 0; pool[i] = 0; }
   return 2; }
 /* the stage (07's in the real TU) */
-typedef struct { TGfxMesh mesh; TGfxMaterial mat; int dyn_off; uint8_t kind; uint8_t screen; float mp[16];
-  uint8_t st_fog[4]; int16_t st_fmul, st_foff; uint8_t st_gf, st_df; float st_ao, st_asc, st_arat; int st_afb; } TGfxNativeDraw;
-#define TGFX_STAGE_DRAW 0
 static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count;
 static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
-#define TGFX_STAGE_MIRROR_ON 5
-#define TGFX_STAGE_MIRROR_OFF 6
 int tgfx_mirror_available(void) { return 1; }
-static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static uint8_t s_fx_mirror_fog[3];
-static uint32_t turok_native_stage_op(int kind) { (void) kind; return ++s_native_count; }
+static int s_nat_mp_valid;
+uint32_t turok_native_stage_op(uint8_t kind) { (void) kind; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws;
-static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
+uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
   (void)m;(void)st;(void)mp;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
   if (mat->key.flags & TGFX_MF_WR_WARP) s_warp_draws++;
@@ -122,8 +122,16 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
   int i; (void)idx;(void)hsh; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return 100 + (int) (hsh & 0xFF); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%FX%"
-#include "%WR%"
+#include "../../tools/fx_stage_stub.h"
+TGfxNativeDraw *turok_stage_record(uint32_t idx1) { return idx1 && idx1 <= s_native_count ? &s_native_draws[idx1 - 1] : NULL; }
+void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]) { (void) clip; (void) fog; } void tgfx_mirror_off(void) {}
+#include "%E%/fx_sources.c"
+#include "%E%/fx_glow.c"
+#include "%E%/water.h"
+#include "%E%/water_mirror.c"
+#include "%E%/water_cube.c"
+#include "%E%/fx_water.c"
+#include "%E%/fx.c"
 static int fail;
 static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 /* one frame: water records (mesh m at world offsets xs[i], zs[i]) through the real classifier */
@@ -135,13 +143,13 @@ static void frame(int n, const float *xs, const float *zs, TGfxMesh m) {
     memset(d, 0, sizeof *d); memset(mv, 0, sizeof mv);
     mv[0] = mv[5] = mv[10] = mv[15] = 1; mv[12] = xs[i]; mv[14] = zs[i];
     d->mesh = m; d->mat.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; d->dyn_off = -1; memcpy(d->mp, mv, sizeof mv);
-    turok_fx_water_stage(&d->mat, m, s_native_count + 1, mv);
+    d->fx = -1; turok_fx_water_stage(d, s_native_count + 1, mv);
     s_native_count++;
   }
 }
 static void reset(void) { s_wrefl_draws = s_bad_draw = s_warp_draws = 0; s_copies = 0; s_tess_tris = 0; }
 static void synth_probe(int k, float elev, const float cell[4], const float box[4], float top, const float cap[3], int cube)
-{   FxwProbe *p = &s_fxw_probe[k]; memset(p, 0, sizeof *p);
+{   FxwProbe *p = &s_cube.probe[k]; memset(p, 0, sizeof *p);
     p->elev = elev; memcpy(p->cell, cell, sizeof p->cell); memcpy(p->box, box, sizeof p->box);
     p->top = top; memcpy(p->cap, cap, sizeof p->cap); p->map = (TGfxTex) cube; }
 int main(int argc, char **argv) {
@@ -150,14 +158,14 @@ int main(int argc, char **argv) {
   /* ---- no pack: fx_water 3 is fx_water 1 ---- */
   g_cfg_fx_water = TURFX_WATER_BAKED;
   frame(1, x0, z0, 1); turok_fx_stage_overlays();
-  ok(s_fxw_npool == 1 && s_fxw_nprobe == 0 && s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER),
+  ok(s_water.npool == 1 && s_cube.n == 0 && s_wrefl_draws == 0 && s_copies == 0 && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER),
      "no pack: the sky in the water draw, no overlay (fx_water 1's picture)");
   turok_fx_end_frame(); reset();
   /* ---- a pack written by tools/water_cube_bake.py's layout: read at fx_water 3 only ---- */
   s_pack = argv[1]; g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1); turok_fx_end_frame();
-  ok(s_opened == 0 && s_fxw_nprobe == 0 && s_maps == 0, "the mirror never opens the pack");
+  ok(s_opened == 0 && s_cube.n == 0 && s_maps == 0, "the mirror never opens the pack");
   g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_stage_overlays();
-  ok(s_opened == 1 && s_fxw_nprobe == 2 && s_maps == 2 && s_fxw_probe[0].pool == 0 && s_fxw_probe[0].top == 300.0f && s_fxw_probe[1].cap[0] == 1500.0f,
+  ok(s_opened == 1 && s_cube.n == 2 && s_maps == 2 && s_cube.probe[0].pool == 0 && s_cube.probe[0].top == 300.0f && s_cube.probe[1].cap[0] == 1500.0f,
      "switched to the baked setting in the level: the pack's two probes are read");
   ok(s_wrefl_draws == 1 && !s_bad_draw && (s_native_draws[0].mat.key.flags & TGFX_MF_WATER), "the map is laid over the sky of the water draw");
   {   /* the last map read: every texel shows the face its direction falls on (each face one colour in the pack) */
@@ -171,28 +179,28 @@ int main(int argc, char **argv) {
       ok(!bad && (seen & ~8) == 0x37, "the map holds the cube's faces where their directions fall (all but straight down)"); }
   turok_fx_end_frame(); reset();
   g_cfg_fx_water = TURFX_WATER_MIRROR; frame(1, x0, z0, 1);
-  ok(s_fxw_nprobe == 0 && s_released == 2, "switched to the mirror: the probes go and their maps are released");
+  ok(s_cube.n == 0 && s_released == 2, "switched to the mirror: the probes go and their maps are released");
   turok_fx_end_frame();
   s_pack = NULL; reset(); g_cfg_fx_water = TURFX_WATER_BAKED; frame(1, x0, z0, 1); turok_fx_end_frame();
   /* ---- which pool a probe serves ---- */
   {   const float c0[4] = { 0, 0, 1024, 1024 },       b0[4] = { -100, -100, 1100, 1100 },  cp0[3] = { 500, 40, 500 };
       const float c1[4] = { 1024, 0, 2048, 1024 },    b1[4] = { 900, -50, 2100, 1050 },    cp1[3] = { 1500, 40, 400 };
       const float c2[4] = { 0, 0, 1024, 1024 },       b2[4] = { -9999, -9999, 9999, 9999 }, cp2[3] = { 20, 140, 20 };
-      const FxwPool small = { 100.0f, { 10.0f, 10.0f, 60.0f, 60.0f } }, big = { 100.0f, { -900.0f, -900.0f, 900.0f, 900.0f } };
-      fxw_groups_release(); fxw_probes_release();
+      const WaterPool small = { 100.0f, { 10.0f, 10.0f, 60.0f, 60.0f } }, big = { 100.0f, { -900.0f, -900.0f, 900.0f, 900.0f } };
+      fxw_groups_release(); water_cube_release();
       synth_probe(0, 0.0f, c0, b0, 300.0f, cp0, 7);
       synth_probe(1, 0.0f, c1, b1, 500.0f, cp1, 9);
       synth_probe(2, 100.0f, c2, b2, 9999.0f, cp2, 11);
-      s_fxw_pool[1] = big; s_fxw_pool[2] = small; s_fxw_npool = 3; s_fxw_nprobe = 3;
-      fxw_probe_pools();
-      ok(s_fxw_probe[0].pool == 0 && s_fxw_probe[1].pool == 0, "a probe serves the pool at its elevation that holds its capture point");
-      ok(s_fxw_probe[2].pool == 2, "a pool far smaller than the grid cell keeps its probe (the smallest pool that holds the capture)");
+      s_water.pool[1] = big; s_water.pool[2] = small; s_water.npool = 3; s_cube.n = 3;
+      fxw_probe_pools(s_water.pool, s_water.npool);
+      ok(s_cube.probe[0].pool == 0 && s_cube.probe[1].pool == 0, "a probe serves the pool at its elevation that holds its capture point");
+      ok(s_cube.probe[2].pool == 2, "a pool far smaller than the grid cell keeps its probe (the smallest pool that holds the capture)");
       }
   /* ---- the weights: a partition of unity without a jump; the blended result ---- */
   {   int x, bad_sum = 0, bad_jump = 0, bad_mix = 0; float pw[2] = { -1, -1 };
       for (x = -300; x <= 2300; x += 2) {
         float w[2], l[2], bg = 1.0f, c[2] = { 0, 0 }; const float a = 0.85f; int i, q;
-        for (i = 0; i < 2; i++) fxw_weights(0, i, (float) x, 500.0f, &w[i], &l[i]);
+        for (i = 0; i < 2; i++) water_cube_weights(0, i, (float) x, 500.0f, &w[i], &l[i]);
         if (fabsf(w[0] + w[1] - 1.0f) > 1.0e-5f || l[1] != 0.0f || fabsf(l[0] - w[1]) > 1.0e-6f) bad_sum++;
         for (i = 0; i < 2; i++) { if (pw[i] >= 0 && fabsf(w[i] - pw[i]) > 2.1f / FXW_BLEND) bad_jump++; pw[i] = w[i]; }
         for (i = 0; i < 2; i++) { const float al = a * w[i] / (1.0f - a * l[i]); bg *= 1 - al; for (q = 0; q < 2; q++) c[q] *= 1 - al; c[i] += al; }
@@ -200,18 +208,18 @@ int main(int argc, char **argv) {
       ok(!bad_sum, "across two cells and past the pool's last one: the weights sum to 1");
       ok(!bad_jump, "the weights change without a jump (no edge between two captures)");
       ok(!bad_mix, "drawn in order, each reflection keeps a*w and the water 1 - a (no lighter or darker band)");
-      {   float w, l; fxw_weights(0, 0, 500.0f, 500.0f, &w, &l); ok(w == 1.0f && l == 0.0f, "away from the border a cell has all the weight"); } }
+      {   float w, l; water_cube_weights(0, 0, 500.0f, 500.0f, &w, &l); ok(w == 1.0f && l == 0.0f, "away from the border a cell has all the weight"); } }
   /* ---- every group draws with its own probe ---- */
   {   const float xa[3] = { 1500, 850, 100 }, za[3] = { 100, 100, 100 };     /* cell 1, the border, cell 0 */
       int i;
       for (i = 0; i < 4; i++) { reset(); frame(3, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
-      ok(s_fxw_ngroup == 2 && s_fxw_draw_n == 2 && s_bad_draw == 0, "water over two cells and their border: two group draws");
-      ok(s_fxw_draw[0].map == 7 && s_fxw_draw[1].map == 9, "drawn in probe order whatever order the sections came in, each with its own map");
-      ok(s_fxw_draw[0].cap[0] == 500.0f && s_fxw_draw[1].cap[0] == 1500.0f
-         && fabsf(s_fxw_draw[0].lid[0] - 300.0f * s_fxw_draw[0].lid[1]) < 1e-4f && fabsf(s_fxw_draw[1].lid[0] - 500.0f * s_fxw_draw[1].lid[1]) < 1e-4f
-         && memcmp(s_fxw_draw[0].box, s_fxw_probe[0].box, 16) == 0 && memcmp(s_fxw_draw[1].box, s_fxw_probe[1].box, 16) == 0,
+      ok(s_water.ngroup == 2 && s_water.nover == 2 && s_bad_draw == 0, "water over two cells and their border: two group draws");
+      ok(s_water.over[0].of.cube.map == 7 && s_water.over[1].of.cube.map == 9, "drawn in probe order whatever order the sections came in, each with its own map");
+      ok(s_water.over[0].of.cube.cap[0] == 500.0f && s_water.over[1].of.cube.cap[0] == 1500.0f
+         && fabsf(s_water.over[0].of.cube.lid[0] - 300.0f * s_water.over[0].of.cube.lid[1]) < 1e-4f && fabsf(s_water.over[1].of.cube.lid[0] - 500.0f * s_water.over[1].of.cube.lid[1]) < 1e-4f
+         && memcmp(s_water.over[0].of.cube.box, s_cube.probe[0].box, 16) == 0 && memcmp(s_water.over[1].of.cube.box, s_cube.probe[1].box, 16) == 0,
          "each group: its own probe's capture point, walls and top");
-      ok(s_fxw_group[0].nsec + s_fxw_group[1].nsec == 4, "the border section is in both groups, the others in one");
+      ok(s_water.group[0].nsec + s_water.group[1].nsec == 4, "the border section is in both groups, the others in one");
       ok(s_nzero == 0, "no vertex carries more than a full weight"); }
   ok(s_copies == 0 && s_warp_draws == 0, "warp off: no scene copy staged, no warp flag");
   turok_fx_end_frame(); reset();
@@ -220,9 +228,9 @@ int main(int argc, char **argv) {
   {   const float xa[2] = { 100, 1500 }, za[2] = { 100, 100 };
       int i;
       for (i = 0; i < 4; i++) { reset(); frame(2, xa, za, 2); turok_fx_stage_overlays(); if (i < 3) turok_fx_end_frame(); }
-      ok(s_wrefl_draws == 3 && s_warp_draws == 1 && s_copies == 1 && s_fxw_draw[0].warp[0] > 0.0f && s_fxw_group[0].probe == 1 && !s_fxw_group[0].near_,
+      ok(s_wrefl_draws == 3 && s_warp_draws == 1 && s_copies == 1 && s_water.over[0].wobble > 0.0f && s_water.group[0].probe == 1 && !s_water.group[0].near_,
          "the warp: the near cell's wobble, one scene copy");
-      ok(s_fxw_draw[0].map == TGFX_NULL && s_fxw_draw[1].map == 7 && s_fxw_draw[2].map == 9 && !s_fxw_draw[1].warp[0] && !s_fxw_draw[2].warp[0],
+      ok(s_water.over[0].of.cube.map == TGFX_NULL && s_water.over[1].of.cube.map == 7 && s_water.over[2].of.cube.map == 9 && !s_water.over[1].wobble && !s_water.over[2].wobble,
          "and over it both cells' reflections, as without the warp"); }
   turok_fx_end_frame();
   printf("test_fx_water(c): %s\n", fail ? "FAIL" : "PASS");
@@ -241,8 +249,9 @@ assert len(blob) == 184
 solid = lambda f: b"\xff" * 8 + bytes(4) + bytes([0, *[(f + 1) * 34] * 3])
 Path(d, "w.pak").write_bytes(blob + b"".join(solid(f) * (face // 16) for _ in range(2) for f in range(6)))
 src = os.path.join(d, "t.c")
-open(src, "w").write(prog.replace("%FX%", str(fx)).replace("%WR%", str(wr)))
-r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), src, "-o", os.path.join(d, "t"), "-lm"],
+open(src, "w").write(prog.replace("%E%", str(fxdir)))
+open(os.path.join(d, "3ds.h"), "w").close()   # its types are the fixture's
+r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), "-I", d, src, "-o", os.path.join(d, "t"), "-lm"],
                    capture_output=True, text=True)
 if r.returncode != 0:
     print(r.stderr[-3000:]); print("test_fx_water: FAIL (build)"); sys.exit(1)
