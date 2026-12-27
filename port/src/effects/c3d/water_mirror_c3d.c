@@ -1,7 +1,16 @@
 /* water_mirror_c3d.c -- the mirror image in the water's overlay draw on the PICA. The image itself is drawn by gfx_citro3d.cpp (drawMirror). */
 #include "water_c3d.h"
 
-/* The image is half the scene copy's size in a texture half as large, so both share the screen's rows. Also the draw without any reflection image:
+/* The image fills its 128 x 256 texture at half the screen's density: the view in the middle, the rest is the margin for the shifts past
+ * the view's edge (the ripple's, and in 3D the eyes'), 56 screen pixels left and right, 8 up and down. */
+void tgfx_mirror_scale(float k[2])
+{
+    float s[4], t[4], lines, columns;
+    c3d_fx_screen_rows(s, t, &lines, &columns);
+    k[0] = columns * (1.0f / 512.0f);
+    k[1] = lines * (1.0f / 256.0f);
+}
+/* In a texture half as large as the scene copy's, so the screen's rows fit both but for the place. Also the draw without any reflection image:
  * the sky plane alone. */
 void c3d_fx_mirror_stage(C3dFxWrefl *e, const TurokFxWaterOverlay *w)
 {
@@ -11,7 +20,7 @@ void c3d_fx_mirror_stage(C3dFxWrefl *e, const TurokFxWaterOverlay *w)
     c3d_fx_screen_rows(e->fx[3], e->fx[4], &vw, &vh);
     e->fx[2][0] = w->ripple * vh * (1.0f / 256.0f);
     e->fx[2][1] = w->ripple * vh * (1.0f / 512.0f);
-    e->fx[2][2] = -112.0f / 512.0f;
+    e->fx[3][3] = e->fx[4][3] = 0.5f;    /* the view is in the image's middle */
 }
 /* The eye's shift, taken back out of the image's place (gfx_citro3d.cpp buildTransform; 0 = none). */
 void c3d_fx_mirror_parallax(C3dFxWrefl *e, const C3D_Mtx *tf) { e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w; }

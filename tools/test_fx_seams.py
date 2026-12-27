@@ -103,6 +103,7 @@ void tgfx_tex_release(TGfxTex t) { (void)t; }
 int turokFindDataFile(const char *n, char *o, size_t k) { (void)n;(void)o;(void)k; return 0; }
 int turok_fx_game_water(float *tri, float *elev, uint16_t *pool, int max, uint32_t *sig) { (void)tri;(void)elev;(void)pool;(void)max;(void)sig; return -1; }
 int tgfx_mirror_available(void) { return 0; }
+void tgfx_mirror_scale(float k[2]) { k[0] = k[1] = 1.0f; }
 int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **i, int *ni) { (void)m;(void)v;(void)nv;(void)i;(void)ni; return 0; }
 uint64_t tgfx_mesh_hash(TGfxMesh m) { (void)m; return 0; }
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *i, int ni, uint64_t h) { (void)v;(void)nv;(void)i;(void)ni;(void)h; return 0; }
