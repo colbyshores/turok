@@ -932,7 +932,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/c3d/heat_c3d.inc",
+   "file": "port/src/effects/c3d/heat_c3d.c",
    "symbol": "c3d_fx_heat_stage",
    "scope": "body",
    "why": "effects PICA side, per frame",
@@ -941,7 +941,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/c3d/heat_c3d.inc",
+   "file": "port/src/effects/c3d/heat_c3d.c",
    "symbol": "c3d_fx_heat_apply",
    "scope": "body",
    "why": "effects PICA side, per frame",
@@ -950,7 +950,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/c3d/water_c3d.inc",
+   "file": "port/src/effects/c3d/water_c3d.c",
    "symbol": "c3d_fx_water_stage",
    "scope": "body",
    "why": "effects PICA side, per frame",
@@ -959,7 +959,7 @@
    "branch": "feat/gfx-effects, feat/gfx-heatwarp"
   },
   {
-   "file": "port/src/effects/c3d/water_c3d.inc",
+   "file": "port/src/effects/c3d/water_c3d.c",
    "symbol": "c3d_fx_water_apply",
    "scope": "body",
    "why": "effects PICA side, per frame",

@@ -30,10 +30,10 @@ typedef struct {
     int eye3d;                                    /* bool: the draw takes the eye delta (false for 2-D) */
     int light_more;                               /* bool: lights 1..3 are present, so the program runs them */
     int fx, water_en;                             /* the water reflection block and its bool (effects/fx_draw.h) */
-    int heat_en;                                  /* under water_en: the heat warp's texcoords (seam 6) */
-    int grass_en;                                 /* under water_en, heat_en false: the shell grass (seam 7) */
+    int heat_en;                                  /* under water_en: the heat warp's texcoords */
+    int grass_en;                                 /* under water_en, heat_en false: the shell grass */
     int skin_en;                                  /* the position's w is a bone code (turok_skin.h) */
-    int wrefl_en;                                 /* under water_en, heat_en and grass_en false: the water's scene reflection (seam 2b) */
+    int wrefl_en;                                 /* under water_en, heat_en and grass_en false: the water's scene reflection */
     int wbaked_en;                                 /* under wrefl_en: from a baked map, not the mirror image */
     int wcopy_en;                                 /* under wrefl_en: the wobble's shifted scene copy instead */
     int light_baked;                              /* under light_en: cn is a baked colour (TGFX_MF_LITBAKED) */

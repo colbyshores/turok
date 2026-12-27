@@ -166,7 +166,7 @@ typedef enum {
      * itself must not rewrite the framebuffer's alpha: a capture (and any compositor) reads it. */
     TGFX_RM_FX_BLEND,
     TGFX_RM_FX_LIGHT,            /* a flame's light on the world (effects/fx_draw.h): dst * (1 + src), depth test, no write;
-                                  * with TGFX_MF_SHADE a shaped shadow (seam 10): dst * (1 - src) */
+                                  * with TGFX_MF_SHADE a shaped shadow: dst * (1 - src) */
 
     TGFX_RM_COUNT
 } TGfxRender;
@@ -268,7 +268,7 @@ enum {
     TGFX_MF_GLOWLIGHT  = 1u << 27,   /* a lit piece of the world (effects/fx_draw.h): the grass vertex program with the
                                       * light's rows (g_turok_fx_light_cur), texture = disc x strip x PRIM */
     TGFX_MF_REACH      = 1u << 29,   /* with SHADE (WREFL has the bit too): into the shadow's image, the smaller alpha stays, the colour is kept */
-    TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow, seam 10) */
+    TGFX_MF_SHADE      = 1u << 28,   /* with GLOWLIGHT: it darkens (a shaped shadow) */
     TGFX_MF_GLOWFORCE  = 1u << 26,
     TGFX_MF_SHOT       = 1u << 30,   /* it left the weapon in hand (flash, bullet, shell, its trail and halo): in the 3DS's 3D it
                                       * starts at the weapon's depth and takes the world's as it flies (gfx_citro3d.cpp) */

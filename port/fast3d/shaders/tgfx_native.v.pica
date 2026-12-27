@@ -362,7 +362,7 @@
 		; the alpha test dropped every blade while GL's clamp showed the land column. In-range values
 		; pass through untouched (max/min with 0 and 1 are the identity there); the colour fade g below
 		; is unchanged by the t clamp (fxgg.x > 0 and g is itself clamped to 0..1).
-		; Not for a flame's light or a shaped shadow (seams 9, 10; range 0): their strip runs over walls whose corners
+		; Not for a flame's light or a shaped shadow (range 0): their strip runs over walls whose corners
 		; lie far outside it, and a corner cut off here bends the whole line between two of them. The sampler clamps.
 		mov r12.x, fx[7].w
 		cmp zerovec.x, lt, lt, r12.x
@@ -392,7 +392,7 @@
 		mul r4.xyz, r12.xxx, r4.xyz
 	.else
 		ifu wrefl_en
-			; The water's reflection overlay (seam 2b), the GL program's u_fxw == 2 branch. inpos is the vertex in the
+			; The water's reflection overlay, the GL program's u_fxw == 2 branch. inpos is the vertex in the
 			; group's object space (world - origin; every row above is in it).
 			;   unit 0 (texcoord0 s, t, w): the mirror image at the vertex's own screen point, projective, shifted by two
 			;                       ripple waves (a homogeneous offset: it does not grow with w); or (wbaked_en) the

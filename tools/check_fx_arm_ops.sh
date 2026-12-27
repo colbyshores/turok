@@ -38,10 +38,10 @@ exec python3 -I - "$OD" "$B3DS" "${2:-}" "$AUD/textload_noinline.o" <<'PYEOF'
 import glob, re, subprocess, sys
 od, b3ds, mode, tl_audit = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 OBJS = {
-    **{f + ".o": [f] + sorted(glob.glob("port/src/effects/*.h")) for f in sorted(glob.glob("port/src/effects/*.c"))},
+    **{f + ".o": [f] + sorted(glob.glob("port/src/effects/*.h")) for f in sorted(glob.glob("port/src/effects/*.c") + glob.glob("port/src/effects/c3d/*.c"))},
     "port/src/tgfx_common.c.o": ["port/src/common/07_stage_replay.inc", "port/src/common/08_hdtex.inc", "port/src/common/10_mapview.inc"],
     tl_audit: ["src/PR/tengine/textload.c"],
-    "port/src/tgfx_c3d.c.o": sorted(glob.glob("port/src/effects/c3d/*.inc")) + ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc",
+    "port/src/tgfx_c3d.c.o": ["port/src/c3d/12_fx.inc", "port/src/c3d/02_shader_init.inc",
                               "port/src/c3d/11_dynamic_2d.inc"],
     "port/fast3d/gfx_citro3d.cpp.o": ["port/fast3d/gfx_citro3d.cpp"],
     "src/PR/tengine/sun.c.o": ["src/PR/tengine/sun.c"],
@@ -62,7 +62,7 @@ PER_FRAME = {
     "turok_fx_shadow_frame": 1, "turok_fx_shadow_stretch": 1, "turok_fx_water_stage": 1,
     "turok_fx_params": 1, "turok_native_replay_op": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
-    # the water's reflection overlay / surface warp (effects/fx_water.c, c3d/water_c3d.inc)
+    # the water's reflection overlay / surface warp (effects/fx_water.c, c3d/water_c3d.c)
     "turok_fx_water_overlays": 1, "turok_fx_water_end_frame": 1, "fxw_assign": 1, "fxw_overlay": 1, "fxw_near_groups": 1, "water_in_view": 1, "water_mirror_share": 1,
     "water_cube_frame": 1, "water_cube_serving": 1, "water_cube_params": 1,
     "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_warp_radius": 1,
@@ -81,7 +81,10 @@ PER_FRAME = {
     "turok_fx_rays_mask": 1, "turok_fx_rays_draw": 1, "fxr_strength": 1, "tgfx_rays_mask": 1, "tgfx_rays_draw": 1, "drawRays": 1, "raysExec": 1,
     "raysState": 1, "raysBlend": 1, "rayQuad": 1, "rayVert": 1,
     # PICA side (c3d/12_fx.inc, effects/c3d/, the copy, the sun probe)
-    "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1,
+    "c3d_fx_heat_stage": 1, "c3d_fx_heat_apply": 1, "c3d_fx_water_admit": 1, "c3d_fx_water_stage": 1, "c3d_fx_water_apply": 1, "water_sky_tex": 1,
+    "c3d_fx_mirror_stage": 1, "c3d_fx_cube_stage": 1, "c3d_fx_flat_shade": 1, "c3d_fx_screen_rows": 1, "c3d_fx_none": 1,
+    "c3d_fx_bind0": 1, "c3d_fx_bind1": 1, "c3d_fx_bind2": 1, "c3d_fx_alpha_ref": 1, "c3d_fx_next_shell": 1, "c3d_fx_last_shell": 1,
+    "c3d_fx_grass_stage": 1, "c3d_fx_grass_apply": 1, "c3d_fx_grass_draws": 1,
     "c3d_fx_upload": 1, "tgfx_scene_copy_apply": 1, "tgfx_native_stage_scene_copy": 1, "sceneCopyExec": 1, "copyRows": 1,
     "gfx_citro3d_native_scene_copy": 1, "gfx_citro3d_scene_copy_tex": 1, "sunProbeHarvest": 1,
     "gfx_citro3d_native_sun_probe": 1, "gfx_citro3d_sun_probe_take": 1,

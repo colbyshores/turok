@@ -187,8 +187,8 @@ _Static_assert(sizeof(DrawCmd) == 32, "DrawCmd is the 32-byte replay record");
 
 enum { FXOP_NONE = 0,
        FXOP_COPY,              // effects/fx_draw.h: copy the eye's colour target, tile rows vboOffset..vertCount
-       FXOP_RAYS_MASK,         // seam 8: open sky into the target's alpha
-       FXOP_RAYS_DRAW };       // seam 8: the light shafts over the picture
+       FXOP_RAYS_MASK,         // open sky into the target's alpha
+       FXOP_RAYS_DRAW };       // the light shafts over the picture
 
 static DrawCmd sCmds[MAX_DRAW_CMDS];
 static int sCmdCount = 0;
@@ -533,7 +533,7 @@ static void bindCompatProgram(void)
 // caches) and a GX texture copy moves the target's tile rows raw into a 256x512 RGBA8 texture (512x512 with 2x
 // antialiasing: the same coordinates): a 240-wide portrait row of tiles is 7680 bytes, the texture's is 8192, one
 // transfer with a line gap. The heat draws
-// staged after it sample that texture on unit 0 in projective mode (effects/c3d/heat_c3d.inc).
+// staged after it sample that texture on unit 0 in projective mode (effects/c3d/heat_c3d.c).
 // STEREO: the left eye records its resubmittable list in TWO parts, [before the copy] and [after it]; the
 // right eye submits part one, takes ITS OWN copy, then submits part two, so each eye's heat samples its own
 // picture at its own parallax. The GX queue is serial, so the right copy cannot overwrite the texture before
@@ -627,7 +627,7 @@ extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? 
 // ---------------------------------------------------------------------------
 // The draws staged between tgfx_mirror_on and tgfx_mirror_off are one contiguous cmd range. It is drawn once per
 // frame, before the eyes and outside the left eye's resubmittable list, into a half-size image that both eyes'
-// reflection draws sample on unit 0 (effects/c3d/water_c3d.inc); replayRange steps over it. The rasteriser's own clip plane
+// reflection draws sample on unit 0 (effects/c3d/water_c3d.c); replayRange steps over it. The rasteriser's own clip plane
 // cuts what lies under the water. The image starts as the fog, as the frame does, and the game's own sky is its first
 // draw, so it is whole: the overlay needs no sky of its own.
 static C3D_Tex sMirTex;
@@ -1559,7 +1559,7 @@ static void gfx_citro3d_end_frame(void) {
                 C3Di_UpdateContext();   // right target and eye delta in front of the list
                 C3D_FrameSplit(0);
                 if (sCopyInList) {
-                    /* the list's part one, this eye's own scene copy, then part two (seam 6) */
+                    /* the list's part one, this eye's own scene copy, then part two */
                     if (sEyeSegAWords) GX_ProcessCommandList(sEyeSegA, sEyeSegAWords * 4, 0);
                     copyRows(right, sCopyRows[0], sCopyRows[1]);
                     sCopyTaken++;

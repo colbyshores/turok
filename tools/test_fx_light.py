@@ -15,7 +15,7 @@ def ok(c, what):
     global fail
     print("%-100s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
-gl = (repo / "port/src/effects/gl/worldpiece_gl.c").read_text(); fx3 = (repo / "port/src/c3d/12_fx.inc").read_text() + (repo / "port/src/effects/c3d/worldpiece_c3d.inc").read_text()
+gl = (repo / "port/src/effects/gl/worldpiece_gl.c").read_text(); fx3 = (repo / "port/src/c3d/12_fx.inc").read_text() + (repo / "port/src/effects/c3d/worldpiece_c3d.c").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); scene = (repo / "src/PR/tengine/scene.c").read_text()
 ok("glStencilFunc(GL_NOTEQUAL, (GLint) bit, bit); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);" in gl and "bit == TURFX_GRASS_BIT ? GPU_ALWAYS : GPU_NOTEQUAL, bit, bit, bit);" in fx3,
    "GL and PICA: a light passes a pixel once")

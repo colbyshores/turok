@@ -161,7 +161,7 @@ static GLuint build_program(void) {
         "  }\n"
         "  vec4 p = u_mvp * pos;\n"
         "  v_fxgr = vec2(0.0); v_fxgm = vec2(0.0);\n"
-        "  if (u_fxg >= 1) {\n"                     /* 2 = a flame's light on the world (seam 9), 3 4 = a shaped shadow (10): the same rows */
+        "  if (u_fxg >= 1) {\n"                     /* 2 = a flame's light on the world, 3 4 = a shaped shadow (10): the same rows */
         "    vec4 o = vec4(a_pos.xyz, 1.0);\n"
         "    float gs = dot(u_fxgv[2], o), gt = dot(u_fxgv[3], o), gh = dot(u_fxgv[4], o);\n"
         "    vec3 d = u_fxgv[0].xyz * u_fxgv[6].x + u_fxgv[1].xyz * (fxh_tri(gs + u_fxgv[5].w) * u_fxgv[6].z);\n"
@@ -364,7 +364,7 @@ static GLuint build_program(void) {
         "    return;\n"
         "  }\n"
         "  if (u_fxg == 4) { fragColor = vec4(0.0, 0.0, 0.0, texture(u_tex1, vec2(v_fxgr.x, 0.5)).a); return; }\n"
-        "  if (u_fxg == 3) {\n"                      /* a shaped shadow (seam 10): the PICA's c3d_fx_plan_shade */
+        "  if (u_fxg == 3) {\n"                      /* a shaped shadow: the PICA's c3d_fx_plan_shade */
         "    vec4 o = texture(u_tex, v_uv), w = texture(u_tex1, vec2(v_fxgr.x, 0.5));\n"
         "    float past = clamp((w.a - o.a) * 16.0 - 6.0 * 16.0 / 255.0, 0.0, 1.0);\n"      /* TURFX_SHADE_GAIN, _BIAS */
         "    vec3 l = o.rgb * w.rgb * (1.0 - past);\n"
@@ -388,7 +388,7 @@ static GLuint build_program(void) {
         "    fragColor = vec4(g, 1.0);\n"
         "    return;\n"
         "  }\n"
-        /* the water's scene reflection over the water (seam 2b), blended by the Fresnel weight (the framebuffer alpha is
+        /* the water's scene reflection over the water, blended by the Fresnel weight (the framebuffer alpha is
          * kept by the blend): the mirror image where it has one, the sky plane elsewhere; or the baked map, over the sky
          * the water draw already added. v_fxa.z, v_fxr.z: the cell's weight and that of the cells drawn after it */
         "  if (u_fxw == 2) {\n"

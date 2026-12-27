@@ -410,13 +410,13 @@ int   g_cfg_model_lod_max = 32;
 int g_cfg_fx_water;        /* TURFX_WATER_*: what the water reflects */
 int g_cfg_fx_water_warp;   /* 0 off, 1 the water surface wobbles (refraction through the scene copy), 2 + sun glints */
 int g_cfg_fx_glow;         /* 0 off, 1 halos around bright emitters, 2 the wider, softer halo tier */
-int g_cfg_fx_lights;       /* 0 off, 1 flames light the world round them (seam 9); needs fx_glow */
-int g_cfg_fx_rays;         /* 0 off, 1 the sun's light shafts (seam 8) */
+int g_cfg_fx_lights;       /* 0 off, 1 flames light the world round them; needs fx_glow */
+int g_cfg_fx_rays;         /* 0 off, 1 the sun's light shafts */
 int g_cfg_fx_shadows;      /* 0 round (the N64's), 1 stretched away from the sun, 2 the enemy's own shape */
-int g_cfg_fx_sunlight;     /* 0 the N64's lighting, 1 .. TURFX_SUNLIGHT_MAX a stronger sun, baked at level load (seam 5) */
+int g_cfg_fx_sunlight;     /* 0 the N64's lighting, 1 .. TURFX_SUNLIGHT_MAX a stronger sun, baked at level load */
 int g_cfg_fx_heat;         /* 0 off, 1 warp patches over flames and embers, 2 + the heat curtains on the lava shores,
                             * 3 + the heat sheets over the lava and a warm grade */
-int g_cfg_fx_grass;        /* 0 off, 1 four shells of grass over the grassy ground, swaying (seam 7) */
+int g_cfg_fx_grass;        /* 0 off, 1 four shells of grass over the grassy ground, swaying */
 /* DEV capture poses (qa_dev.c reads them once the level has a player): qa_weapon = an AI_OBJECT_WEAPON_* to arm;
  * qa_pos 1 = stand at (qa_pos_x, qa_pos_z) facing qa_pos_yaw (radians), set to 2 once done. */
 int   g_cfg_qa_weapon, g_cfg_qa_pos;
