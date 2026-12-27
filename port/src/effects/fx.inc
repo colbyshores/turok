@@ -5,12 +5,9 @@
 
 /* The toggles themselves are config.c's (the fx_* rows). */
 
-/* The presets, one row each: water, glow, shadows, heat, sunlight, grass, water warp, sun rays, flame light. Sunlight is a load-time
- * bake (seam 5): a preset that changes it shows from the next level load on, like the row itself; grass builds its
- * shell meshes as the cart decompresses sections, so it is complete from the next level load on too; it is in high alone.
- * Water is the baked surroundings (3) at
- * medium and the mirror (2) with the near-field warp (1) at high; the glints (warp 2) are PC-only and in no
- * preset. */
+/* The presets, one row each: water, glow, shadows, heat, sunlight, ground detail, water warp, sun rays, flame lights. Sunlight and
+ * ground detail are made as a level loads: a preset that changes them shows from the next load on. The glints (water warp 2) are
+ * the PC's and in no preset. */
 #define TURFX_PRESET_COLS 9
 static const signed char s_fx_preset_rows[4][TURFX_PRESET_COLS] = {
     { 0, 0, 0, 0, 0, 0, 0, 0, 0 },                 /* off */
@@ -62,10 +59,9 @@ TurokFxFrame g_turok_fx;
  * published (the game submits several tasks per frame), and they then reflect the previous frame's sky. */
 static int s_fx_sky_fresh;
 
-/* ============================ seam 1: the per-frame input block ============================
- * The sky plane lives in CScene__DrawSky's statics, so the game hands it over once per frame from the
- * end of DrawSky (only while an effect that reads it is on). The world projection is taken here, where
- * the sky's identity modelview makes the composed MP the projection itself. */
+/* ============================ the frame's input ============================
+ * The sky plane lives in CScene__DrawSky's statics, so the game hands it over once a frame, while an effect reads it. The world
+ * projection is taken here, where the sky's identity modelview makes the composed matrix the projection itself. */
 void turok_fx_sky_publish(const TGfxMaterial *mat, float scroll_x, float scroll_z, float height, float far_clip)
 {
     TurokFxFrame *f = &g_turok_fx;

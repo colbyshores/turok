@@ -2,8 +2,7 @@
  * A world piece under a flame's light or a shadow, on the PICA.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ the flames' light (turok_fx.h seam 9) ============================
- * The grass's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
+/* The ground detail's vertex path with the light's rows; the two textures are the material's own (units 0 and 1). */
 static struct { float fx[C3D_FX_ROWS][4]; uint8_t bit, sil, reach, over; } s_fx_ld[TURFX_LIGHT_MAX];
 static __attribute__((noinline)) int c3d_fx_light_stage(void)
 {

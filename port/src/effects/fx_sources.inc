@@ -4,14 +4,10 @@
  * glow, the heat warp and the flames' light read it.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ seam 3: the per-frame source list ============================
- * Bright emitters gathered from the frame's staged particle billboards (the one place every particle,
- * near or far, passes through), merged per emitter, nearest first, capped. Classification is data, not
- * behaviour bits: the torch and brazier flames carry no emissive flag (DESIGN census), so a particle is a
- * source when its colour pair is bright and saturated. A particle's colour runs from ENV (texel 0) to
- * PRIM (texel 1) under G_CC_ROB_PSEUDOCOLOR_PRIMALPHA; the flames measured at warps 2046/2766 draw
- * PRIM 255,255,255 over ENV 247,203,0, the smoke and dust 173,173,156 / 140,139,113 and 215,210,174 /
- * 114,114,86. Fire, plasma and energy pass; smoke, dust, blood (dark) and grey debris do not. */
+/* ============================ the list ============================
+ * Merged per emitter, nearest first, capped. The torch and brazier flames carry no emissive flag in the game's data, so a
+ * particle is judged by identity (the tables below) and by colour: it runs from ENV (texel 0) to PRIM (texel 1), and a bright
+ * saturated or white pair is a flame, plasma or energy; smoke, dust, debris and blood are not. */
 static TurokFxSource s_fx_src[TURFX_SRC_MAX];
 static float         s_fx_src_r2[TURFX_SRC_MAX];   /* squared radius while merging */
 static float         s_fx_src_p2[TURFX_SRC_MAX];   /* the largest single particle's squared radius */
@@ -22,13 +18,8 @@ static unsigned      s_fx_src_dropped;
  * (only for a TGFX_MF_HEATSHOT material, which only that table call sets). */
 static float         s_fx_shot_vel[3];
 
-/* Blood never glows (owner: killing an enemy must not light up the room). The particle draw tags a blood
- * particle's material while fx_glow is on (particle.c); the gather below skips tagged draws; the stage strips
- * the tag like the heat tags, so no backend sees it. The type numbers are parttype.h's PARTICLE_TYPE_* — the
- * same census discipline as the heat table, cross-checked by tools/test_fx_glow.py — and the flag is
- * parttype.h's PARTICLE_BEHAVIOR_BLOODEFFECT (1 << 25), which marks the effects that follow the blood option
- * (red or green). Red blood is usually too dark for the emissive test anyway; GREEN blood is not: a bright
- * green passes it exactly like a flame, which is why the exclusion is by identity, not by colour. */
+/* Blood never glows: green blood is as bright and saturated as a flame, so it is told apart by identity. The numbers are
+ * parttype.h's PARTICLE_TYPE_*, checked by tools/test_fx_glow.py; the flag is its PARTICLE_BEHAVIOR_BLOODEFFECT. */
 enum { FXG_PT_BLOOD = 9, FXG_PT_GREENBLOOD = 48,
        FXG_PT_SPURT_BLOOD = 51, FXG_PT_GUSH_BLOOD = 52, FXG_PT_FOUNTAIN_BLOOD = 53,
        FXG_PT_ARTERIAL_BLOOD = 55, FXG_PT_SPURT_GBLOOD = 56, FXG_PT_GUSH_GBLOOD = 57,
@@ -42,12 +33,8 @@ enum { FXG_PT_BLOOD = 9, FXG_PT_GREENBLOOD = 48,
        FXG_PT_KT_FATAL_BLOOD = 78, FXG_PT_KT_FATAL_GBLOOD = 79,
        FXG_PT_PLAYER_IMPACT_BLOOD = 304 };
 #define FXG_BLOOD_EFFECT_FLAG (1u << 25)     /* parttype.h PARTICLE_BEHAVIOR_BLOODEFFECT */
-/* The known emitters by identity: the same census turok_fx_heat_particle proved (fx_heat.inc) — the player's
- * torches (131; 285 wall/floor, 286 PILLAR — the owner's stone-pillar torches), the fire niches, braziers and
- * burning shrines (181/182/190/191/193/297, set 919), and the lava-lick effect pair (flags 0x4000/0x1004000 on
- * texture set 946). These glow whatever their sprite's colour pair draws: the pillar flames in the owner's photo
- * are bright WHITE, and a white or blue-white pair fails the saturation test that catches orange fire — but a
- * torch is a torch. Blood is checked FIRST: a blood effect carrying the flag never reaches this list. */
+/* The known flames glow whatever colours their sprite is drawn with (some torches burn white): torches, fire niches, braziers,
+ * burning shrines, and the lava's flame licks by effect flags and texture set. */
 enum { FXG_PT_TORCH = 131, FXG_PT_TORCH_WALL = 285, FXG_PT_TORCH_PILLAR = 286,
        FXG_PT_NICHE1 = 181, FXG_PT_NICHE2 = 182, FXG_PT_BRAZIER1 = 190, FXG_PT_BRAZIER2 = 191,
        FXG_PT_SHRINE = 193, FXG_PT_BRAZIER3 = 297 };
@@ -86,14 +73,10 @@ uint32_t turok_fx_glow_particle(uint32_t fl, int ts, int type)
     }
 }
 
-/* ---- seam 3c: the texture brightness census (DECALRGBA sprites have no colour in the material) ----
- * A CI4_RGBA / CI8_RGBA particle draws through DECALRGBA_PRIMALPHA with ENV white: the sprite's colour is in
- * the texture, invisible to the material. The census is made once per texture decode (the same cold hook as
- * the halo mask cache, seam 3b) for every particle-sized texture: the three channel maxima and the count of
- * bright texels. A sprite with a bright core (>= 1/16 of its texels at luminance >= 192, every channel
- * reaching >= 160) is a flame/energy sprite; a dark or dim-warm one (debris, wet smoke) is not. The tint is
- * the channel maxima: a white flame tints white, a blue-white one blue. Integer only (9c R2/R11: the 1/16
- * test is a shift). Entries are keyed by content hash and swept with the mask cache when the source dies. */
+/* ---- the sprites' brightness ----
+ * A CI4_RGBA / CI8_RGBA particle has its colour in the texture, not in the material. Its texture is judged once, at the decode:
+ * a bright core (1/16 of the texels at FXGB_BRIGHT_LUM or more, every channel reaching FXGB_TINT_MIN) makes a flame or energy
+ * sprite, tinted by the channels' maxima. Keyed by content hash, swept with the source texture. Integer only. */
 #define FXGB_MAX     32                              /* signatures at once (particle sprites of one level) */
 #define FXGB_TEXELS  4096                            /* particle sprites only (every retail texture is <= 64x64) */
 #define FXGB_BRIGHT_LUM 192
@@ -152,28 +135,17 @@ static __attribute__((noinline)) int fxgb_bright(TGfxTex tex, uint8_t rgb[3])
     return 0;
 }
 
-/* The particle draw's own render-mode decisions (particle.c CParticle__Draw): every mode a billboard can reach
- * — ZB_CLD_SURF (PARTICLE_BEHAVIOR_ZBUFFER), CLD_SURF (without it), ZB_XLU_DECAL (ground intersection),
- * PCL_SURF_BLEND (PARTICLE_BEHAVIOR_SPARKLE), the TEX_EDGE pair (pen-and-ink cheats), and XLU_SURF (the fx
- * system's translucent surface). World/opaque modes are NOT in the mask: a glow classification must never
- * fire on world geometry. */
+/* The render modes a billboard can reach in the particle draw (particle.c CParticle__Draw). No world mode is among them: world
+ * geometry never glows. */
 #define FXG_RM_GLOWABLE ((1u << TGFX_RM_ZB_CLD_SURF) | (1u << TGFX_RM_CLD_SURF) | (1u << TGFX_RM_ZB_XLU_DECAL) \
                        | (1u << TGFX_RM_PCL_SURF_BLEND) | (1u << TGFX_RM_TEX_EDGE) | (1u << TGFX_RM_TEX_EDGE_NODEPTH) \
                        | (1u << TGFX_RM_XLU_SURF))
 
-/* The emissive classes (owner 2026-12-22: the classification was too narrow — pillar flames drew no halo):
- *  * CI4_IA sprites (PSEUDOCOLOR_PRIMALPHA): the colour runs ENV (texel 0) -> PRIM (texel 1).
- *      - saturated flame: mx >= 160 and mx - mn >= 96 (the measured torch pair PRIM 255,255,255 over
- *        ENV 247,203,0). Fire, plasma, energy.
- *      - white-hot / pale / blue-white: mn >= 192 and mx >= 224 — every channel bright. The owner's pillar
- *        flames are bright white and fail the saturation test (a white pair has no range), yet they must
- *        glow. The measured smoke/dust/debris pairs (173,173,156 / 140,139,113 / 215,210,174 / 114,114,86)
- *        all have their darkest channel at 174 or below: warm grey is not white-hot.
- *  * CI4_RGBA / CI8_RGBA sprites (DECALRGBA_PRIMALPHA): ENV is white — the colour is IN the texture, so the
- *    material alone cannot classify it. The texture's brightness census (seam 3b, made once per decode)
- *    decides: a sprite with a bright core glows, tinted by its own channel maxima.
- * A faded particle (PRIM a < 24) never glows. The source colour rgb is a quarter PRIM, three quarters ENV
- * for the IA pair (the flame's body colour); for a decal sprite it is the texture census' tint. */
+/* Does the material glow, and in which colour?
+ *   a colour pair (PSEUDOCOLOR_PRIMALPHA, ENV -> PRIM): saturated (a flame, plasma), or bright in every channel (white-hot);
+ *     warm grey smoke and dust have a darker channel; the colour is a quarter PRIM and three quarters ENV
+ *   a coloured sprite (DECALRGBA_PRIMALPHA): its texture has a bright core (above), and gives the tint
+ * A faded particle (PRIM alpha < 24) never glows. */
 enum { FXG_PASS_SATURATED = 1, FXG_PASS_WHITE = 2, FXG_PASS_DECAL = 3, FXG_PASS_FORCE = 4 };
 static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
 {
@@ -190,18 +162,8 @@ static int turok_fx_emissive(const TGfxMaterial *m, uint8_t rgb[3])
     return (mx - mn >= 96) ? FXG_PASS_SATURATED : FXG_PASS_WHITE;
 }
 
-/* The shaped halo of one glowing EMITTER (owner ruling 2026-12-22, twice: the halo is the sprite's own
- * silhouette enlarged and feathered, additive through the sprite's alpha mask — never a radial blob; and
- * after the pillar report: the halo is per EMITTER, not per sprite). A torch is many flame particles; the
- * old per-sprite capture let one close torch fill all 24 slots and starve every other pillar in view —
- * halos appeared and vanished with the camera angle (owner: "not showing up at all angles around the
- * pillar ... a class of bug", halo dropped=11629). The representative is the emitter's largest
- * alpha-weighted particle of THIS frame (score = r2 * fade), so the halo follows the animation and the
- * flicker, and it moves with the source through the finish sort and the source cap's eviction: every
- * gathered emitter gets a halo, fairly, at every angle. The sprite's own wrap/mirror bits ride along:
- * particle.c binds the sprite G_TX_WRAP|G_TX_MIRROR and folds the mirror into the UVs (multU doubles
- * under PARTICLE_BEHAVIOR_MIRRORWIDTH, so raw UVs run 0..2) — a halo that clamps where the sprite
- * mirrors samples the clamped edge instead of the folded sprite: wrong silhouette, missing halo. */
+/* Each emitter's largest sprite, for its halo: a torch is many particles, and one halo each would let a near torch take every
+ * slot. Chosen anew each frame by area x alpha, so the halo follows the animation and the flicker. */
 typedef struct {
     TGfxVtxDyn v[6];              /* the sprite's own quad, world space, raw UVs kept */
     float   c[3];                 /* world centre */
@@ -256,12 +218,10 @@ static __attribute__((noinline)) void turok_fx_inv_init(void)
     }
 }
 
-/* Called for every staged dynamic draw while fx_glow or fx_heat is on. A particle is one textured quad (6
- * vertices), drawn through the modelview on top of the native stack. Its kinds: GLOW|LIGHT for an emissive
- * colour pair (fx_glow), HEAT for a particle the game tagged from the heat table (fx_heat). Sources merge only
- * with sources that share a kind, so one effect's toggle never moves the other effect's sources. An emissive
- * quad is also captured for the shaped halo (turok_fx_halo_capture): the halo is per sprite, the source per
- * merged emitter. */
+/* Every staged dynamic draw while fx_glow or fx_heat is on. A particle is one textured quad (6 vertices), drawn through the
+ * modelview on top of the native stack. Its kinds: GLOW | LIGHT for a flame's colours (fx_glow), HEAT for one the game tagged
+ * from the heat table (fx_heat). Sources merge only with sources of a shared kind, so one effect's setting never moves the
+ * other's. */
 static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim)
 {
     const float *M;
@@ -319,7 +279,7 @@ static __attribute__((noinline)) void turok_fx_gather(const TGfxVtxDyn *v, int n
         if ((s->kinds & kinds) && !((s->kinds ^ kinds) & TURFX_SRC_SHOT) && TURFX_LE(d2, 4.0f * big)) {
             const float a = s_fx_inv[s->n < 255 ? s->n + 1 : 255];
             for (i = 0; i < 3; i++) s->pos[i] += (w[i] - s->pos[i]) * a;
-            /* the running mean colour: a Q16 reciprocal of the count, not a runtime divide (9c R11) */
+            /* the running mean colour, by a Q16 reciprocal of the count instead of a divide */
             if (s->n < 255)
                 for (i = 0; i < 3; i++)
                     s->rgb[i] = (uint8_t) (((uint64_t) ((uint32_t) s->rgb[i] * (uint32_t) s->n + rgb[i]) * s_fx_inv32[s->n + 1]) >> 32);

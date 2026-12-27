@@ -5,11 +5,9 @@
 
 const TurokFxHeatDraw *g_turok_fx_heat_cur;
 
-/* ============================ the source table ============================
- * From the particle census of every warp and the cart's effect table (run-data/heat_torch_laser_2026-12-19/
- * census): the lava flames by their effect (flags + texture set, as first shipped); torches, fires and energy
- * shots by their particle TYPE (the game's PARTICLE_TYPE_*; the shot names are checked against
- * src/PR/tengine/parttype.h by tools/test_fx_heat.py; the torch and fire types are GENERICn slots). */
+/* ============================ the sources ============================
+ * The lava's flames by their effect (flags and texture set); torches, fires and energy shots by particle type. The shots' names
+ * are checked against parttype.h by tools/test_fx_heat.py; the torch and fire types are its GENERICn slots. */
 enum { FXH_PT_PLASMA1 = 5, FXH_PT_PLASMA2 = 6, FXH_PT_EYEFIRE = 20, FXH_PT_ENEMY_PLASMA1 = 27,
        FXH_PT_HULK_BLASTER = 43, FXH_PT_ENEMY_PLASMA2 = 81, FXH_PT_LHGUN_PULSE = 120 };
 uint32_t turok_fx_heat_particle(uint32_t fl, int ts, int type, const float *vel)
@@ -84,7 +82,7 @@ static __attribute__((noinline)) void turok_fx_heat_replay(uint32_t idx1)
 /* ============================ per frame ============================ */
 #ifndef FXH_A_MAX            /* (a fixture may set it) */
 #if defined(PLATFORM_3DS)
-#define FXH_A_MAX 8          /* heat-source patches: the Old 3DS budget (DESIGN 5.5) */
+#define FXH_A_MAX 8          /* patches a frame: the Old 3DS's budget */
 #else
 #define FXH_A_MAX 16
 #endif
@@ -155,32 +153,27 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
     return 1;
 }
 
-/* A: one patch per heat source, nearest first. Returns the vertices written; grows the screen x extent.
- * Every patch is the same 3 x 4 lattice (2 x 3 cells): an affine grid base + gx * dX + gy * dY, and only its
- * 12 positions and one weight scale are computed per patch; the taper (0 on the border, so the warp meets the
- * untouched picture with no seam) and the noise position are tables built once. Three shapes:
- *   LAVA   the flame lick's own patch (unchanged since the first ship): the central 60 % of the cluster, from
- *          15 % up its quad to 35 % above it, damped while small;
- *   PLUME  a torch, brazier or fire niche: the flame AND the air above it, wider than the flame, so whatever
- *          is seen behind (the floor behind a low torch, the wall, the sky over a pillar) shimmers; strongest
- *          just over the flame, fading with height; its weight follows its size on screen (fading with
- *          distance) and its size on screen is clamped (no full-screen smear up close);
- *   TRAIL  an energy shot: from a little ahead of the bolt back along its flight as the eye sees it (0.06 s of
- *          flight, foreshortened), strongest just behind the bolt; at most FXH_SHOT_MAX a frame.
- * The batch draw carries the largest displacement (the plume's); lava keeps its own by its weight scale. */
+/* One patch per source, nearest first; returns the vertices written and grows the screen's x extent. Every patch is the same
+ * 3 x 4 lattice, an affine grid base + gx dX + gy dY: only its 12 positions and one weight are made per patch. The taper is 0 on
+ * the border, so the warp meets the untouched picture without a seam.
+ *   LAVA   the central 60 % of the cluster, from 15 % up its quad to 35 % above it, weaker while small;
+ *   PLUME  a torch or fire: the flame and the air above it, strongest just over the flame; its weight follows its size on
+ *          screen, and its size is clamped (no full-screen smear up close);
+ *   TRAIL  a shot: from a little ahead of the bolt back along its flight as the eye sees it; at most FXH_SHOT_MAX a frame.
+ * The draw carries the plume's displacement, the largest; lava keeps its own by its weight. */
 #define FXH_A_NL ((FXH_A_NX + 1) * (FXH_A_NY + 1))
 #define FXH_A_NV (FXH_A_NX * FXH_A_NY * 6)
 #define FXH_A_DISP_R    0.024f        /* the batch's sideways displacement (wave 0), screen widths */
 #define FXH_A_DISP_U    0.022f        /* the batch's lift (wave 1), screen heights */
-#define FXH_LAVA_Q      128           /* lava's weight scale (/256): its own 0.012 / 0.011 of the first ship */
+#define FXH_LAVA_Q      128           /* lava's weight scale (/256): half the batch's displacement */
 #define FXH_LAVA_HFULL  0.06f         /* a lava patch moves fully from 6 % of the screen height up */
 #define FXH_PLUME_W     0.9f          /* plume half width, cluster radii */
 #define FXH_PLUME_B     0.8f          /* plume bottom below the flame centre */
 #define FXH_PLUME_T     2.8f          /* plume top above it */
 #define FXH_PLUME_HMAX  0.8f          /* the plume's screen height at most (NDC: 0.8 = 40 % of the screen) */
 #define FXH_PLUME_HFULL 0.40f         /* full weight from 20 % of the screen height up */
-#define FXH_PLUME_PX0   4.8f          /* a plume under 4.8 target pixels tall moves nothing (the first ship's
-                                       * 0.04 NDC at 240 lines), the start of its weight ramp */
+#define FXH_PLUME_PX0   4.8f          /* a plume under 4.8 target pixels tall moves nothing: the start of its
+                                       * weight ramp */
 #define FXH_SHOT_MAX    4             /* shot trails per frame at most (they share the patch cap) */
 #define FXH_SHOT_HW     10.0f         /* trail half width at least (world units) */
 #define FXH_SHOT_T      0.06f         /* trail length = 0.06 s of flight ... */
@@ -189,12 +182,9 @@ static int fxh_push(const TurokFxHeatDraw *h, uint32_t idx1)
                                        * and full from twice it */
 #define FXH_SHOT_WFULL  0.03f         /* full weight from ~4 px half width at 400 wide (NDC 0.03) */
 #define FXH_SHOT_PX0    1.2f          /* a trail under 1.2 target pixels half width moves nothing */
-/* THE CULL RANGE. A plume or trail is built only while its peak displacement, at the render target's own pixel
- * size, is at least FXH_CULL_PX pixels: under half a pixel nothing visibly moves. The size ramps are anchored at
- * the cull (weight 0 exactly there, so nothing pops); the fog cut is where even full weight moves half a pixel (a
- * step under FXH_CULL_PX). The range follows the target: at 1280x1024 a plume is kept ~3.6x as far as at 400x240,
- * at 3840x2160 ~8x (fxh_cull_ranges, once per resolution change). Lava patches follow the same rule on their own
- * ramp (full from 6 % of the screen height; their displacement is half the batch's). */
+/* The cull: a patch is built only while its largest displacement is at least FXH_CULL_PX pixels of the render target. The size
+ * ramps start at the cull with weight 0, so nothing pops; the fog's cut is where even full weight moves half a pixel. The range
+ * grows with the target's resolution (fxh_cull_ranges). */
 #define FXH_CULL_PX     0.5f
 #define FXH_SHOT_WMAX   0.06f         /* trail half width on screen at most (~12 px at 400 wide) */
 enum { FXH_SH_LAVA = 0, FXH_SH_RISE = 1 };
@@ -242,12 +232,9 @@ static void fxh_grow_x(const float c[4], float xr[2])
 static unsigned s_fxh_plumes, s_fxh_trails;   /* patches of each kind (read by the tests) */
 
 
-/* The cull, in the patch's own screen units, for the current render target: the plume height (NDC) and the trail
- * half width (NDC) at which the weight ramp starts. With px_full the batch's largest displacement in target pixels
- * (sideways over the width or lift over the height) and c = FXH_CULL_PX / px_full the weight that moves half a
- * pixel, the ramp from its pixel floor x0 (FXH_PLUME_PX0 / FXH_SHOT_PX0 over half the target) to full at X1 is cut
- * where it reaches c: x_cull = x0 + (X1 - x0) c, and the ramp then runs from x_cull. Recomputed only when the
- * target size changes (an integer compare); per patch the test stays one integer-key compare. */
+/* The cull in the patch's own screen units: the plume height and the trail half width (NDC) at which the weight ramp starts.
+ * With px the batch's largest displacement in pixels and c = FXH_CULL_PX / px the weight that moves half a pixel, a ramp from its
+ * pixel floor x0 to full at X1 is cut at x0 + (X1 - x0) c and runs from there. Remade when the target's size changes. */
 static float s_fxh_hcull = 1.0f, s_fxh_wcull = 1.0f, s_fxh_fcull = 1.0f, s_fxh_lcull = 1.0f, s_fxh_lfcull = 1.0f;
 static int   s_fxh_res_w, s_fxh_res_h;
 static __attribute__((noinline)) void fxh_cull_ranges(void)
@@ -292,7 +279,7 @@ static __attribute__((noinline)) int fxh_emit_patch(const FxhCand *g, int amp8, 
 {
     const float *P = g_turok_fx.proj;
     const uint8_t *tap = s_fxh_tap[g->sh], *tapa = s_fxh_tapa[g->sh];
-    const int rnd = g->sh == FXH_SH_RISE ? 255 : 0;   /* plumes, trails round up; lava as first shipped (its close range) */
+    const int rnd = g->sh == FXH_SH_RISE ? 255 : 0;   /* plumes and trails round up, lava does not */
     float b[3], dx[3], dy[3], lat[FXH_A_NL][3], uoff;
     uint8_t w8[FXH_A_NL];
     int gx, gy, j, k;
@@ -337,15 +324,11 @@ static __attribute__((noinline)) int fxh_emit_patch(const FxhCand *g, int amp8, 
     return nv;
 }
 
-/* THE PATCH CAP without a pop. At most FXH_A_MAX patches (8 on the 3DS) and FXH_SHOT_MAX trails are drawn, nearest
- * first; a source pushed past the cap by a nearer one used to lose its patch at full strength in one frame (7634:
- * 58 % of frames over 8 on the 3DS). Now every candidate carries a strength s_fxh_tlev (0..1) kept from frame to
- * frame by matching it to last frame's candidate of the same kind near the same place: inside the caps it rises,
- * past them it falls, over FXH_FADE_CAP fields of game time; a fading patch keeps its slot until it reaches 0, and
- * a source waiting inside the caps takes a slot only when one is free, so at most FXH_A_MAX are ever drawn (the cap
- * and the one draw unchanged). A source that appears with a slot free starts at full strength and one that
- * disappears (the particle is gone) goes at once, as before: those follow the particle, not the cap. While nothing
- * is over the cap and nothing is mid-fade the strengths are all 1 and no matching is done (the first ship's path). */
+/* The cap without a pop: at most FXH_A_MAX patches and FXH_SHOT_MAX trails are drawn, nearest first. Each candidate has a
+ * strength, kept from frame to frame by matching it to last frame's of the same kind near the same place: inside the caps it
+ * rises, past them it falls, over FXH_FADE_CAP fields of game time. A fading patch keeps its slot until it is gone, and a waiting
+ * source takes one only when it is free. A new source with a slot free starts at full strength, and one whose particle is gone
+ * goes at once. While nothing is over the caps or in mid-fade, no matching is done. */
 #define FXH_FADE_CAP 12.0f                    /* fields (0.2 s) */
 static FxhCand s_fxh_tk[FXH_CAND_MAX];        /* last frame's candidates (the matching keys) */
 static float   s_fxh_tklev[FXH_CAND_MAX];
@@ -357,7 +340,7 @@ static __attribute__((noinline)) void fxh_track(const FxhCand *cand, int nc, flo
     const float fd = dt * (1.0f / FXH_FADE_CAP);
     int i, j, used = 0, soft = 0, over = 0;
     for (i = 0; i < nc; i++) over += !cand[i].ok;
-    if (!over && !s_fxh_tk_soft) {                                    /* the first ship's path */
+    if (!over && !s_fxh_tk_soft) {                                    /* nothing over the caps, nothing fading */
         for (i = 0; i < nc; i++) s_fxh_tlev[i] = 1.0f;
     } else {
         uint8_t taken[FXH_CAND_MAX];
@@ -445,9 +428,7 @@ static __attribute__((noinline)) int fxh_build_patches(float xr[2], float fog[2]
             hw = 0.6f * s->radius;                                          /* the patch is 2.4 r tall, 1.2 r wide */
             y0 = -0.7f * s->radius; y1 = 1.7f * s->radius;
             hh_ndc = (y1 - y0) * sy / cc[3];
-            /* a small (far) patch moves less: full displacement from 6 % of the screen height up (unchanged since
-             * the first ship); the ramp runs from the half-pixel cull (it was a fixed 1 % cut, a 0.8 px step at
-             * 400x240 and 2.6 px at 1280x1024) */
+            /* a small (far) patch moves less: full displacement from 6 % of the screen height up, none at the half-pixel cull */
             if (TURFX_LT(hh_ndc, s_fxh_lcull)) continue;
             amp8 = turok_fx_f2i((hh_ndc - s_fxh_lcull) * ((float) FXH_LAVA_Q / (FXH_LAVA_HFULL - s_fxh_lcull)));
             if (amp8 > FXH_LAVA_Q) amp8 = FXH_LAVA_Q;                       /* the scale folded in: 0..128 */
@@ -569,8 +550,8 @@ static __attribute__((noinline)) void turok_fx_heat_stage(void)
     int vis[FXH_VIS_MAX], nvis = 0, nav = 0, i, j, hot = 0;
     float vfade[FXH_VIS_MAX], vlev[FXH_VIS_MAX], dt;
     const int want = g_cfg_fx_heat >= 3 ? FXH_ALL : FXH_CURT;
-    /* Idle: no heat source staged this frame and no lava pool seen lately. One scan of the source list; the
-     * collision signature is polled every 32nd frame so a level change still releases the old volume. */
+    /* Idle: no source staged this frame and no lava pool seen lately. The collision is polled every 32nd frame, so a level change
+     * still releases the old volume. */
     for (i = 0; i < s_fx_src_n && !hot; i++) hot = (s_fx_src[i].kinds & (TURFX_SRC_HEAT | TURFX_SRC_SHOT)) != 0;
     if (g_cfg_fx_heat >= 2 && (s_fxh_kind != want || !(s_fxh_frame & 31u))) {
         if (s_fxh_state && s_fxh_kind != want) fxh_release_all();   /* the tier changed: the other mesh set */

@@ -24,8 +24,8 @@ static int    s_fx_gl_copy_w, s_fx_gl_copy_h, s_fx_gl_copy_ok;
 #define FX_GL_MASK_UNIT 7
 static GLint s_u_fxg = -1, s_u_fxgv = -1, s_u_fxgramp = -1, s_u_fxgref = -1, s_u_fxgm = -1, s_u_fxgmask = -1;
 static int   s_fx_gl_grass_last;
-static int   s_fx_gl_stencil;              /* a flame's light left its stencil test on (seam 9) */
-/* The water's scene reflection (seam 2b): the mirror image on unit 8 (unit 7 is the grass mask's), the baked map on unit 9. */
+static int   s_fx_gl_stencil;              /* a flame's light left its stencil test on */
+/* The water's overlay draws: the mirror image on unit 8 (unit 7 is the grass mask's), the baked map on unit 9. */
 #define FX_GL_WMAP_UNIT 9
 static GLint s_u_fxmap = -1, s_u_fxbox = -1, s_u_fxcap = -1, s_u_fxlid = -1, s_u_fxclear = -1;
 static GLint s_u_fxpl = -1, s_u_fxskon = -1, s_u_clipp = -1, s_u_fxmir = -1, s_u_fxmiron = -1;
@@ -112,7 +112,7 @@ static void fx_gl_material(const TGfxMaterial *m)
     const TurokFxWaterDraw *w = g_turok_fx_water_cur;
     int ti;
     if (s_fx_gl_stencil && !(m->key.flags & TGFX_MF_GLOWLIGHT)) { glDisable(GL_STENCIL_TEST); glStencilMask(0xFF); s_fx_gl_stencil = 0; }
-    if ((m->key.flags & TGFX_MF_GLOWLIGHT) && g_turok_fx_light_cur && s_u_fxg >= 0) {   /* seam 9 */
+    if ((m->key.flags & TGFX_MF_GLOWLIGHT) && g_turok_fx_light_cur && s_u_fxg >= 0) {   /* a light or a shadow on a world piece */
         glUniform4fv(s_u_fxgv, 8, &g_turok_fx_light_cur->fx[0][0]);
         glUniform1i(s_u_fxg, g_turok_fx_light_cur->reach ? 4 : (g_turok_fx_light_cur->sil ? 3 : 2));
         s_fx_gl_grass_last = 1;

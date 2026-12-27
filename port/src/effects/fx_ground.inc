@@ -5,10 +5,9 @@
 
 const TurokFxGrassDraw *g_turok_fx_grass_cur;
 
-/* ============================ the look ============================
- * World units (SCALING_FACTOR 10.24 per foot: the player is ~60 tall). `band` is the distance below which a chunk
- * draws more than k shells; the ramp's distance end is `range` (clip w). Shell rows: (lift, shade, sway, alpha ref).
- * The refs are fractions of the noise's rank (uniform 0..1), so 1 - ref is the shell's coverage on land. */
+/* World units: 10.24 a foot, the player is about 60 tall. A chunk nearer than `band[k]` draws more than k shells; `range` is the
+ * distance end of the ramp. A shell row is (lift, shade, sway, alpha reference); the reference is a fraction of the noise's rank
+ * (uniform 0..1), so 1 - ref is the shell's coverage on land. */
 typedef struct {
     int   nshell;
     float range;
@@ -39,10 +38,9 @@ static int     s_fxg_ncand;
 #if TUROK_DEV && !defined(PLATFORM_3DS)
 static void fxg_bake_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);
 #endif
-/* The floor triangles are found in the piece's own space, and the levels also stand such pieces on their side: the jungle's
- * earth panels between two logs are ground slabs. Lifted along world up, a standing slab's shells stay in its own plane and
- * fight with it in upright stripes (owner report 2026-12-23). So a piece has a floor only as it is placed: its up axis within
- * 45 degrees of the world's. mv: object -> world, columns first. */
+/* Levels also stand ground pieces on their side (earth panels between two logs). Lifted along world up, a standing piece's shells
+ * stay in its plane and fight with it in stripes, so a piece has a floor only as it is placed: its up axis within 45 degrees of
+ * the world's. mv: object -> world, columns first. */
 static int fxg_lies(const float *mv)
 {
     return TURFX_LT(0.0f, mv[5]) && TURFX_LE(FXG_UP_COS2 * (mv[4] * mv[4] + mv[5] * mv[5] + mv[6] * mv[6]), mv[5] * mv[5]);
@@ -103,11 +101,8 @@ static __attribute__((noinline)) void fxg_water_update(void)
     s_fxg_nw = turok_fx_game_water_boxes(s_fxg_wbox, s_fxg_welev, FXG_WATER_MAX, &s_fxg_wsig);
 }
 
-/* The water surface under an instance's grass: the highest water region whose box meets the instance's world box,
- * else none (a very low plane: the ramp reads land everywhere). Per instance, cached (below). A region more than
- * FXG_DEPTH above the instance's TOP is ignored: there every blade would be under the speckle depth, and the full-game
- * bake found every such match to be another storey's water (a pool on a terrace above the jungle floor overlaps it in
- * x and z: 256 grass instances in 11 levels lost all their shells to it). */
+/* The water surface under an instance's grass: the highest water region whose box meets the instance's, else a very low plane (the
+ * ramp then reads land everywhere). A region more than FXG_DEPTH above the instance's top is another storey's water. */
 static float fxg_water_y(const float wmn[3], const float wmx[3])
 {
     float y = -1.0e6f;
@@ -132,10 +127,9 @@ static uint32_t fxg_mv_key(const float *mv)
     for (i = 0; i < 12; i++) { memcpy(&b, &mv[i], 4); h = (h ^ b) * 16777619u; }
     return h;
 }
-/* The ground's colour combiner (g_turok_cc_selectors: G_CCMUX ids, (a - b) * c + d per cycle) evaluated with the
- * identity's mean texel for TEXEL0/TEXEL1 and a white shade, so the blades take the ground's colour, tint and
- * night/fog-free brightness; the vertex shade is applied per vertex when the combiner reads it. Cold: evaluated when
- * an instance is first seen or its material colours change. */
+/* The ground's colour combiner (g_turok_cc_selectors: G_CCMUX ids, (a - b) * c + d a cycle) evaluated with the identity's mean
+ * texel and a white shade, so the blades take the ground's colour and tint; the vertex shade is applied per vertex when the
+ * combiner reads it. Cold: at an instance's first sight or when its material's colours change. */
 static float fxg_cc_rgb(int m, int k, const float t[3], const TGfxMaterial *mt, const float cb[4])
 {
     switch (m) {
@@ -200,9 +194,8 @@ static int fxg_world_box(TGfxMesh grass, const float *M, float wmn[3], float wmx
     return 1;
 }
 
-/* A level loads (turok_fx_level: cold). The instance cache is flushed (its
- * water and masks belong to the old level), and the level's mask blob is read while the ground detail is on (else at
- * its first staged frame). A respawn or a reload of the same level keeps everything. */
+/* A level loads (turok_fx_level). The instances go (their water and masks are the old level's) and the level's masks are read
+ * while the ground detail is on, else at its first staged frame. A reload of the same level keeps everything. */
 static int s_fxg_level = -1;
 static void turok_fx_grass_level(int level)
 {
@@ -363,12 +356,9 @@ static float fxg_phase(uint32_t speed_q16, float speed)
     return -((float) q * (1.0f / 65536.0f) + f->heat_sub * (speed * (1.0f / 60.0f)));
 }
 
-/* The distance bands scale with the render height: a blade's size on screen goes as height / distance, so a band
- * at H lines sits H / 240 times farther than the same band on the 3DS top screen and covers the same pixels (the
- * same mip levels of the noise, the same dissolve on screen). The 3DS keeps the values above (a constant 1: no work
- * per frame); the PC follows its target height, capped at FXG_RES_CAP (720 lines: farther costs fill for blades
- * too small to see through the fog). Every band, the range and the chunk LOD scale together, so the drop proof
- * (a chunk drops a shell only past its band) holds at every scale. */
+/* A blade's size on screen goes as height / distance: at H lines a band sits H / 240 times farther than on the 3DS and covers the
+ * same pixels. Capped at FXG_RES_CAP (720 lines): farther costs fill for blades too small to see. Every band, the range and the
+ * chunks' cut scale together, so a chunk still drops a shell only past its band. */
 #define FXG_RES_CAP 3.0f
 static float fxg_res_scale(void)
 {
@@ -395,7 +385,7 @@ void turok_fx_stage_grass(void)
     if (!s_fxg_ncand) return;
     if (turok_fx_grass_noise_tex() == TGFX_NULL || turok_fx_grass_ramp_tex() == TGFX_NULL) return;
     rk = fxg_res_scale();
-    inv_range = 1.0f / (s_fxg_look.range * rk);   /* once a frame (9c R7) */
+    inv_range = 1.0f / (s_fxg_look.range * rk);   /* once a frame */
     turok_fx_view_now();
     phase = fxg_phase(FXG_Q16_SWAY, FXG_SWAY_HZ);
     st = *tgfx_drawstate_get_frame();

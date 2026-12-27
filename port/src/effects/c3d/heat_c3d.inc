@@ -2,10 +2,9 @@
  * The heat warp on the PICA.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ the heat warp (turok_fx.h seam 6) ============================
- * A TGFX_MF_HEAT draw samples the scene copy (gfx_citro3d.cpp, unit 0 in projective mode) at its displaced
- * screen position and gates its alpha with the noise texture on unit 1 (texcoord1). The vertex program's fx
- * block for it is built at stage time from the draw's side-table entry and the viewport it is queued with. */
+/* A TGFX_MF_HEAT draw samples the scene copy (gfx_citro3d.cpp, unit 0 in projective mode) at its displaced screen position and gates
+ * its alpha with the noise texture on unit 1. The vertex program's fx block is made at stage time from the draw's side-table entry
+ * and the viewport it is queued with. */
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *noise;           /* the noise texture's C3D_Tex */

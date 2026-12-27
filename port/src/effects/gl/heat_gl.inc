@@ -2,8 +2,8 @@
  * The scene copy and the heat warp in OpenGL.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* turok_fx.h seam 6 -- the scene-colour copy, executed at its staged op: the target's columns the heat draws
- * will sample (x0..x1, NDC of the world viewport), full height, into a texture the size of the target. */
+/* The scene copy, at its staged op: the target's columns the effects will sample (x0..x1, NDC of the world viewport), full
+ * height, into a texture the size of the target. */
 void tgfx_scene_copy_apply(float x0, float x1)
 {
     GLint dfb = 0, rfb = 0, at = 0;

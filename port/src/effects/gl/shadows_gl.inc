@@ -2,7 +2,6 @@
  * The shaped shadows' outline images in OpenGL.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* turok_fx.h seam 10 -- the shaped shadows' outline images. */
 #define FX_SIL_SIZE 128
 static GLuint s_sil_fb, s_sil_tex[TURFX_SIL_MAX];
 void tgfx_sil_on(int i)

@@ -10,7 +10,7 @@ static const void *s_fx_u1;      /* what this file last bound to unit 1 (NULL = 
 static int        s_fx_u1_sky;   /* unit 1 holds the sky: put the small white texture back after the run */
 
 static int        s_fx_hd_n;     /* the heat draws of the frame (below) */
-static int        s_fx_u2;       /* unit 2 holds a grass mask (seam 7): unbound by the
+static int        s_fx_u2;       /* unit 2 holds a grass mask (ground detail): unbound by the
                                   * next ordinary draw */
 static int        s_fx_rd_n;     /* the water reflection overlays of the frame (below) */
 static int        s_fx_ld_n;     /* the flames' lit pieces of the frame (below) */

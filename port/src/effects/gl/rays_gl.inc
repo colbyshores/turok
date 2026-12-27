@@ -2,9 +2,9 @@
  * The sun's light shafts in OpenGL.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* turok_fx.h seam 8 -- the sun's light shafts. All at the draw op: the depth still holds the world there. The mask (open
- * sky, brightest at the sun, gone one screen height away) goes into a small image, three passes of three samples smear
- * it along the lines to the sun (27 samples), and the result is laid over the picture. */
+/* All at the draw op: the depth still holds the world there. The mask (open sky, brightest at the sun, gone one screen height
+ * away) goes into a small image, three passes of three samples smear it along the lines to the sun (27 samples), and the result is
+ * laid over the picture. */
 #define FX_RAYS_W 100
 #define FX_RAYS_H 60
 static GLuint s_ray_prog, s_ray_vao, s_ray_depth, s_ray_tex[2], s_ray_fb[2];

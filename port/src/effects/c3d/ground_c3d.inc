@@ -2,14 +2,12 @@
  * The ground detail on the PICA.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ the shell grass (turok_fx.h seam 7) ============================
- * ONE record per grass section, drawn as several draw packets: per shell, the chunk runs near enough for it.
- * Between shells only the fx block's row 6 (one vec4) and the alpha-test reference change, so a shell after
- * the first costs 8 + 2 command words plus 22 per run: no material apply, no MVP compose, no queued command.
- * The record's own apply (c3d_fx_grass_apply) binds the ramp on unit 1 (the noise is the material's texture on
- * unit 0), uploads the block with shell 0's row and sets shell 0's reference; tgfx_c3d_native_draw_arrays
- * then sees the pending grass and emits the packets (c3d_fx_grass_draws). Both eyes: the packets are inside
- * the left eye's list, which the right eye resubmits with its own delta, so the shells cost CPU once. */
+/* ============================ the shells ============================
+ * One record per grass section, drawn as several draw packets: per shell, the chunk runs near enough for it. Between shells only
+ * the fx block's row 6 and the alpha-test reference change, so a shell after the first costs 8 + 2 command words plus 22 per run:
+ * no material, no matrix, no queued command. The record's apply binds the ramp on unit 1 (the noise is the material's texture),
+ * uploads the block with shell 0's row and sets its reference; tgfx_c3d_native_draw_arrays then sees the pending grass and emits
+ * the packets. The right eye resubmits them, so the shells cost CPU once. */
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     float       shell[TURFX_GRASS_SHELLS_MAX][4];
@@ -44,7 +42,7 @@ static __attribute__((noinline)) int c3d_fx_grass_stage(const TGfxMaterial *m)
     memcpy(e->fx, g->fx, sizeof e->fx);
     memcpy(e->shell, g->shell, sizeof e->shell);
     for (k = 0; k < TURFX_GRASS_SHELLS_MAX; k++) {
-        int32_t r = turok_fx_f2i(g->shell[k][3] * 255.0f);   /* no vcvt (9c R2) */
+        int32_t r = turok_fx_f2i(g->shell[k][3] * 255.0f);   /* no vcvt */
         e->ref[k] = r < 0 ? 0 : (r > 255 ? 255 : r);
     }
     e->nshell = g->nshell;

@@ -2,13 +2,10 @@
  * fx_shadows 1 and 2: the enemies' round shadows are stretched away from the sun.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ blob shadows along the sun (fx_shadows) ============================
- * DESIGN S1. The actor's blob is a 2x2 quad (object x,z in [-1,1]) under the modelview the game builds
- * from the ground normal, the radius and the actor's ground point (romstruc.c). The stretch is applied in
- * the quad's OWN plane, in front of that modelview, so the shadow stays on the ground slope it already
- * lies on: scale by k along the sun's ground direction expressed in object space, and shift by (k - 1) so
- * the edge under the actor stays put and the rest falls away from the sun. k follows the sun's elevation
- * (1 + 0.9 * horizontal / vertical, capped at 2.5): the disc's ~47 degrees give ~1.8. */
+/* The blob is a 2x2 quad (object x, z in [-1, 1]) under the modelview the game builds from the ground's normal, the radius and the
+ * actor's ground point (romstruc.c). It is stretched in its own plane, in front of that modelview, so it stays on the slope: by k
+ * along the sun's ground direction, and shifted by k - 1, so the edge under the actor stays and the rest falls away from the sun.
+ * k = 1 + 0.9 * horizontal / vertical of the sun's direction, at most 2.5. */
 static unsigned s_fx_shadows_drawn;
 static float    s_fx_sh_g[2], s_fx_sh_k;   /* this frame's shadow direction (ground) and stretch */
 static int      s_fx_sh_ok = -1;           /* -1 = not computed this frame, 0 = no stretch, 1 = valid */

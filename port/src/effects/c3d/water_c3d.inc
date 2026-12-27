@@ -11,9 +11,8 @@ typedef struct {
 } C3dFxWater;
 static C3dFxWater s_fx_wd[TURFX_WATER_MAX];
 
-/* The sky as the water reflects it: the game's texture with a mip chain. On far water the reflected uv runs through many
- * texels a pixel, and without smaller levels every one of them misses the texture cache (Old 3DS: most of the cost of a
- * reflecting pixel). The game's own image has one level; a pack's has its chain and is used as it is. */
+/* The sky as the water reflects it: the game's texture with a mip chain. On far water the reflected uv runs through many texels a
+ * pixel, and without smaller levels each one misses the texture cache. A pack's sky has its chain and is used as it is. */
 static struct { C3D_Tex t; uint64_t of; } s_fx_sky[2];   /* this sky's and the last one's (a queued frame may still name it) */
 static int s_fx_sky_at;
 static int c3d_fx_sky(const void **sky, float *us, float *vs)
@@ -67,9 +66,9 @@ static uint32_t c3d_fx_water_shade(const C3dLitSet *lit, uint32_t flags, const T
     } else {
         for (k = 0; k < 3; k++) c[k] = (float) v0->cn.rgba[k];
     }
-    {   int32_t q[3];   /* clamp after the conversion, in integers: no vcmp/vmrs, no vcvt (9c R2/R3) */
+    {   int32_t q[3];   /* clamped after the conversion, in integers: no vcmp/vmrs, no vcvt */
         for (k = 0; k < 3; k++) {
-            q[k] = turok_fx_f2i(c[k]);   /* nearest (the old cast truncated: at most 1/255 brighter) */
+            q[k] = turok_fx_f2i(c[k]);   /* nearest */
             if (q[k] < 0) q[k] = 0;
             if (q[k] > 255) q[k] = 255;
         }
@@ -137,12 +136,9 @@ static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
         return;
     }
     if (s_upl_fx_on) c3d_fx_upload(0, NULL);
-    /* A unit with a texture bound is sampled by every fragment after it: leave a small one. Never NULL on units 1
-     * and 2: the vendored citro3d's C3D_TexBind reads the texture's type there (lib/citro3d/source/texture.c,
-     * `unitId > 0 && C3D_TexGetType(tex)`), so a NULL is a read of address 12: a data abort on the console (Mandarine
-     * reads 0 and carries on; it logged one "unmapped Read32 @ 0x0000000C" per frame from this line, effects on or
-     * off, because the list begin marks unit 2 unknown). White is also what the rest of the frame has on unit 2
-     * (gfx_citro3d.cpp setupPipeline). */
+    /* A unit with a texture bound is sampled by every fragment after it: leave a small one. Never NULL on units 1 and 2: citro3d's
+     * C3D_TexBind reads the texture's type there, so a NULL is a data abort on the console (the emulator reads 0 and carries on).
+     * White is also what the rest of the frame has on unit 2 (gfx_citro3d.cpp setupPipeline). */
     if (s_fx_u2 || s_fx_u1_sky) {
         C3D_Tex *white = tgfx_c3d_white_tex();
         if (white && s_fx_u2) C3D_TexBind(2, white);
@@ -151,9 +147,9 @@ static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
     }
 }
 
-/* ============================ the scene reflection (turok_fx.h seam 2b) ============================
- * The common code's group draw (TGFX_MF_WREFL). Unit 0, the only one that divides per pixel (the divisor rides texcoord0w) = the
- * mirror image, the group's baked map, or, for the wobble's own draw (WR_WARP), the scene copy; unit 1 = the sky plane. */
+/* ---- the overlay ----
+ * The group's draw (TGFX_MF_WREFL). Unit 0, the only one that divides per pixel (the divisor rides texcoord0w) = the mirror image,
+ * the group's baked map, or, for the wobble's own draw (WR_WARP), the scene copy; unit 1 = the sky plane. */
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *sky;             /* unit 1 */

@@ -2,33 +2,24 @@
  * The baked masks of the ground detail (grass_masks.pak): where no blade stands.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ the baked masks (grass_masks.pak: optional, cold) ============================
- * Made at build time by tools/ground/make_ground_pack.sh from the user's own ROM (a tour of every level by the host
- * build: port/host/grass_bake.c; never committed). One entry per grass instance whose mask is not all grass, plus
- * every instance with visible water, keyed by the cart level and the instance's world box minimum:
- *   - a 64 x 64 density mask over its world xz square (128 x 128 over the jungle's 900-unit floors: a texel stays
- *     5.6-7.5 units): 0 where a solid (a static or simple instance's opaque draw, or a device the level places: key
- *     floors, slabs, rocks, steps, gates) has a surface within the blades' reach over the grass, or where other ground
- *     lies on it (poke-through), feathered with noise toward ground that is not grass (no straight material cut),
- *     255 else;
- *   - the VISIBLE water surface over it (the water-surface draws, not the collision's region value).
+/* ============================ the pack ============================
+ * One entry per grass instance whose mask is not all grass, and per instance with water in sight, keyed by the cart level and the
+ * corner of the instance's world box. Built from the player's own ROM by tools/ground/make_ground_pack.sh (a tour of every level
+ * with the host build, port/host/grass_bake.c); never committed.
+ *   - a 64 x 64 or 128 x 128 density mask over its world xz square: 0 where something solid or other ground lies on the grass,
+ *     feathered toward ground that is not grass, else 255;
+ *   - the height of the water surface that is drawn over it (not the collision's region value).
  * Format, little endian:
- *   header (32)  "TUROKGM2", u32 version (2), u32 cart id (CRC-32 of the cart's
- *                texture-set index, turokHdCartId), u32 levels, u32 largest level blob, u32 CRC-32 of the level table,
- *                u32 file size
+ *   header (32)  "TUROKGM2", u32 version (2), u32 cart id (turokHdCartId), u32 levels, u32 largest level blob, u32 CRC-32 of the
+ *                level table, u32 file size
  *   table        levels x { u32 level, offset, size, entries, CRC-32 of the blob }, ascending level
- *   level blob   entries x { f32 min x, y, z, water y, x0, z0, size; u32 flags (1 water y valid, 2 mask, 4 no water
- *                plane: neither the visible nor the collision's: the water is in the mask texel by texel, 8 the mask is
- *                128 x 128), u32 mask offset in the blob }, then the masks: (W / 8)^2 2-bit tile codes (tiles of 8 x 8
- *                texels, row-major, four codes a byte, low bits first: 0 all 255, 1 all 0, 2 stored; 16 bytes at W 64,
- *                64 at 128), then 64 bytes per stored tile in code order.
- * Run time: the level table and ONE read buffer the size of the largest level blob are one allocation, made when the
- * pack is first needed; a level's blob is read into it when the level loads (one read per level load, CRC-checked: a
- * short or corrupt read = no masks in that level, the look without the pack); a mask is decoded into a static buffer
- * and made into a texture at its instance's first sight, and released when its instance has not been drawn for
- * FXG_MASK_IDLE frames (made again at its next sight), so the masks alive are the ones of the ground recently in
- * view. Nothing allocated per read or per mask; per frame, one instance's idle test. A pack built from another cart
- * is refused. */
+ *   level blob   entries x { f32 min x, y, z, water y, x0, z0, size; u32 flags (1 water y valid, 2 mask, 4 no water plane: the
+ *                water is in the mask texel by texel, 8 the mask is 128 x 128), u32 mask offset in the blob }, then the masks:
+ *                (W / 8)^2 2-bit tile codes (tiles of 8 x 8 texels, row-major, low bits first: 0 all 255, 1 all 0, 2 stored),
+ *                then 64 bytes per stored tile in code order
+ * At run time the level table and one read buffer (the largest blob) are one allocation. A level's blob is read when the level
+ * loads and checked by its CRC; a bad read means no masks in that level. A mask becomes a texture at its instance's first sight and
+ * goes when the instance has not been drawn for FXG_MASK_IDLE frames. A pack built from another cart is refused. */
 #define FXG_MASK_W     64
 #define FXG_MASK_MAX   128
 #define FXG_GM_HDR     32u

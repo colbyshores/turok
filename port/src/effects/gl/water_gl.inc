@@ -30,7 +30,7 @@ static int fx_gl_inv4(const float m[16], float o[16])
     return 1;
 }
 
-/* turok_fx.h seam 2b -- the mirror image: half the target's size, colour + depth. It starts as the fog, and alpha stays 1. */
+/* the mirror image: half the target's size, colour + depth. It starts as the fog, and alpha stays 1. */
 #define FX_GL_MIRROR_UNIT 8
 static GLuint s_mir_fb, s_mir_tex, s_mir_z;
 static int    s_mir_w, s_mir_h;
@@ -75,7 +75,6 @@ void tgfx_mirror_off(void)
     s_mirror_on = 0;
 }
 
-/* ============================ the scene reflection (seam 2b) ============================ */
 /* The cube bake's capture (host build tool): the picture, its depth and the world projection. */
 void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4])
 {

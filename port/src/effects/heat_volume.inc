@@ -3,16 +3,14 @@
  * are in view.
  * Not a header; the include order in the host file is load-bearing. */
 
-/* ============================ the lava heat volume (cold) ============================
- * The collision's lava regions joined into pools (sun.c). A pool is MOLTEN when one of its regions has the
- * lava ground material, or once a lava emitter (946/947) is seen over it this level; a damage floor alone
- * (levels 12, 13, 21, 23) gets no heat. A molten pool's volume is built the first time it is needed:
- *   sheets   - every region triangle subdivided to cells of FXH_CELL or less, two copies at 6 + H f^2
- *              (f = 1/4, 3/4); feather = distance to the pool's nearest border edge / FXH_FEATHER;
- *   curtains - every border edge cut to FXH_CELL segments and stood up 1.4 H in 4 rows, weight (1 - r)^2.
- * Both are chunked on an FXH_CHUNK grid (one pool per chunk) with the chunk origin folded into the draw's
- * matrix: s16 local positions and small numbers for the PICA's f24 maths. Medium builds the curtain set, high
- * the combined set (FXH_CURT / FXH_ALL below); a tier change releases the other. */
+/* ============================ the volume over the lava (cold) ============================
+ * The collision's lava regions joined into pools (sun.c). A pool is molten when one of its regions has the lava material, or
+ * once a lava emitter is seen over it; a mere damage floor gets no heat. A molten pool's meshes are built when first needed:
+ *   sheets   - every region triangle cut to cells of FXH_CELL or less, two copies at 6 + H f^2 (f = 1/4, 3/4), fading out
+ *              toward the pool's border over FXH_FEATHER;
+ *   curtains - every border edge cut to FXH_CELL and stood up 1.4 H in 4 rows, weight (1 - r)^2.
+ * Both are cut on an FXH_CHUNK grid, one pool per chunk, with the chunk's origin in the draw's matrix (s16 positions, small
+ * numbers for the PICA). */
 #define FXH_CELL      96.0f
 #define FXH_H         120.0f
 #define FXH_FEATHER   72.0f
@@ -23,10 +21,9 @@
 #define FXH_NS_MAX    24
 #define FXH_NOISE_S   (256.0f / 380.0f)      /* noise texcoord units per world unit (sheets, curtains along) */
 #define FXH_NOISE_CV  (256.0f / 160.0f)      /* curtains, up */
-/* The two mesh sets, one per tier that draws a volume (each draw is one chunk of one of them):
- *   FXH_CURT  medium: the shore curtains alone;
- *   FXH_ALL   high:   the two sheets AND the curtains in one mesh (one draw per chunk, not two). The sheets'
- *             smaller displacement rides their per-vertex weight (FXH_SHEET_W of the curtains' amplitude). */
+/* The two mesh sets; a draw is one chunk of one of them, and a change of level releases the other:
+ *   FXH_CURT  fx_heat 2: the curtains alone;
+ *   FXH_ALL   fx_heat 3: sheets and curtains in one mesh; the sheets move less by their vertex weight (FXH_SHEET_W). */
 enum { FXH_CURT = 0, FXH_ALL = 1 };
 /* The volume's two waves (kx, ky, kz per world unit; wave 0 drives screen-up, wave 1 screen-right) and the
  * phase speeds (periods per second) of every wave and noise scroll. */
@@ -125,15 +122,9 @@ static __attribute__((noinline)) void fxh_level_update(void)
     }
 }
 
-/* The cull's occlusion stand-in: a pool's volume is drawn only while lava emitters (946/947, the census's
- * best lava detector) are staged over it or were in the last FXH_HOLD fields of GAME time. The frustum alone
- * admits a pool behind a wall (warp 8032: chunks in view from inside a corridor, nothing on screen, no
- * emitters drawn); the game stages the emitters only where its own visibility puts them. Read from the source
- * list the frame already built (fxh_confirm_pools): no per-section work. The volume fades: its strength (the
- * displacement and the high tier's grade) rises over FXH_FADE_IN fields while held and falls over FXH_FADE_OUT
- * fields after, from wherever it is (a pool seen again mid-fade turns back up). Game time (the heat clock: 60 Hz
- * fields of unpaused game time + the render part of the step), so the fades take the same time at any FPS above
- * the tick, stop while paused, and do not depend on render frames (the first ship counted 45 render frames). */
+/* A pool's volume is drawn only while lava emitters are staged over it, or were in the last FXH_HOLD fields: the frustum alone
+ * lets a pool behind a wall through, and the game stages the emitters only where its own visibility puts them. The strength
+ * rises and falls in game time, so it does not depend on the frame rate and stops in the pause menu. */
 #define FXH_HOLD      60                     /* fields (1 s) a pool stays at strength after its last emitter */
 #define FXH_FADE_IN   16.0f                  /* fields to full strength */
 #define FXH_FADE_OUT  30.0f                  /* fields to none */

@@ -14,12 +14,10 @@
 #endif
 #include "grass.h"
 
-/* ============================ the grass identities ============================
- * (texture set, bitmap mask, tint). The census (run-data/grass_2026-12-18/census): every world section's texture set
- * and its floor triangles over one warp per level, the floor textures put on a contact sheet with their levels,
- * and the green grass grounds picked by eye. The bitmap matters: a set holds variants (set 1021 is grass, dirt and
- * dark earth) and the instance picks one. The tint is the identity's mean texel colour (N64 decode): the blades
- * take the ground's colour, the noise only varies it. Leaves, ferns and moss on rock are not grass. */
+/* ============================ which ground is grass ============================
+ * (texture set, bitmap mask, tint). A set holds variants (set 1021 is grass, dirt and dark earth) and the instance picks one.
+ * The tint is the variant's mean texel colour: the blades take the ground's colour, the noise only varies it. Leaves, ferns and
+ * moss on rock are not grass. */
 typedef struct { uint16_t set; uint8_t bmask; uint8_t rgb[8][3]; } FxgId;
 static const FxgId s_fxg_ids[] = {
     /* the jungle grass, levels 1-12, 14-19, 21-22, 26-27, 36-39, 42-48: bmp 0 green grass, bmp 2 the dark grassy
@@ -72,16 +70,12 @@ static void fxg_rank(const float *v, int n, uint8_t *rgba, uint32_t *cnt, uint16
     for (i = 0; i < n; i++) rgba[i * 4 + 3] = (uint8_t) (((uint64_t) cnt[key[i]]++ * 256u) / (uint64_t) n);
 }
 
-/* The blade noise: 128 x 128 over FXG_NOISE_TILE world units (0.16 units a texel), five mip levels down to 8 x 8.
- *   alpha  the blade rank. Level 0: ~2600 tileable tufts, each a small cone (radius 1-2.2 texels, its own height) over a
- *          low random floor, so a higher shell keeps fewer and smaller tips (the cone's cross-section shrinks with height).
- *          Every smaller level is the 2x2 average of the level above, RE-RANKED: coverage-preserving mips (a box-filtered
- *          alpha drifts to 0.5 and would turn every shell into all-or-nothing in the distance: the clumping).
- *   rgb    the colour variation at HALF scale (the draw's constant carries twice the tint): roots ~0.5-0.6 x, tips up to
- *          ~0.85 x the stored range, i.e. ~1.1-1.7 x the ground's mean colour after the gain; patches and a slight
- *          yellowing at world scale.
- * Made once, uploaded as a mip chain (tgfx_tex_create_hd: RGBA8, PICA-tiled on the 3DS) so the far ground does not
- * shimmer. Cold: one scratch block (the heights, the levels, the 3DS's tiled chain, the rank's counters), freed at once. */
+/* The blade noise: 128 x 128 over FXG_NOISE_TILE world units, five mip levels down to 8 x 8.
+ *   alpha  the blade rank. Level 0: about 2600 tileable tufts, each a small cone over a low random floor, so a higher shell keeps
+ *          fewer and smaller tips. Every smaller level is the average of the one above, ranked again: a plain average drifts to 0.5
+ *          and would turn each shell into all or nothing in the distance.
+ *   rgb    the colour's variation at half scale (the draw's constant carries twice the tint): dark roots, light tips, patches.
+ * Made once. One scratch block (the heights, the levels, the 3DS's tiled chain, the rank's counters), freed at once. */
 #define FXG_NW  128
 #define FXG_NLV 5
 TGfxTex turok_fx_grass_noise_tex(void)
@@ -176,12 +170,10 @@ TGfxTex turok_fx_grass_ramp_tex(void)
     if (s_fxg_ramp != TGFX_NULL) return s_fxg_ramp;
     for (y = 0; y < 64; y++)
         for (x = 0; x < 64; x++) {
-            /* s (x): FXG_RAMP_LAND is the waterline; above it land (1); below it the speckle density falls from 0.62
-             * at the waterline to 0 at FXG_DEPTH. t (y): the eye distance / the range: full to 0.15 of the range, then
-             * down to just under each shell's reference at that shell's chunk band, so no shell is cut by its band
-             * (no ring at the LOD edges). rgb: the colour fade over t (FXG_G_T0..FXG_G_T1, 1 = the shell's own colour,
-             * 0 = the plain ground colour); it reaches 0 before the alpha does, so the last thin speckles carry no
-             * contrast. */
+            /* s (x): FXG_RAMP_LAND is the waterline; land above it, below it the speckles thin out to nothing at FXG_DEPTH.
+             * t (y): the eye distance / the range: full to 0.15, then down to just under each shell's reference at that shell's
+             * chunk band, so no shell is cut by its band. rgb: the colour's fade over t (FXG_G_T0..FXG_G_T1), gone before the alpha,
+             * so the last thin speckles carry no contrast. */
             const float s = ((float) x + 0.5f) * (1.0f / 64.0f), tt = ((float) y + 0.5f) * (1.0f / 64.0f);
             float h, d, q;
             if (TURFX_LE(FXG_RAMP_LAND, s)) h = 1.0f;
@@ -270,8 +262,8 @@ static void fxg_refused(void)
 static int16_t fxg_s16(float v) { return (int16_t) (v < -32767.0f ? -32767 : (v > 32767.0f ? 32767 : (int) (v < 0.0f ? v - 0.5f : v + 0.5f))); }
 static uint8_t fxg_u8(float v) { return (uint8_t) (v <= 0.0f ? 0 : (v >= 255.0f ? 255 : (int) (v + 0.5f))); }
 
-/* A floor triangle: its object normal within 45 degrees of up. The floors wind so that the cross product of the edges
- * points DOWN (the census: 0 up / 3672 down for the jungle grass). Floats: s16 extremes overflow an int64 square. */
+/* A floor triangle: its object normal within 45 degrees of up. The floors wind so that the cross product of the edges points
+ * down. Floats: s16 extremes overflow an int64 square. */
 static int fxg_floor(const TGfxVtxN64 *a, const TGfxVtxN64 *b, const TGfxVtxN64 *c)
 {
     const float e1[3] = { (float) (b->x - a->x), (float) (b->y - a->y), (float) (b->z - a->z) };
