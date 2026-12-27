@@ -28,6 +28,7 @@
 #include "turok_hwinstr.h"
 #include "qa_dev.h"
 #include "turok_perf.h"
+#include "turok_fx.h"
 #ifdef THREEDS_UPDATER
 #include "turok_updater.h"
 #endif
@@ -473,8 +474,6 @@ void CEngineApp__ClearZBuffer(CEngineApp *pThis, int sx, int ex, int sy, int ey)
 
 void CEngineApp__StageFrame(CEngineApp *pThis)
 {
-	CCamera	*pCamera = &pThis->m_Camera ;
-
 	// clears current render and combine modes
 	CGeometry__ResetDrawModes() ;
 	CGeometry__ResetEffect();
@@ -513,12 +512,6 @@ void CEngineApp__StageFrame(CEngineApp *pThis)
 	if (g_turok_logic_tick)
 	if ((pThis->m_Mode == MODE_GAME) && (!CCamera__InCinemaMode(&pThis->m_Camera)))
 		CEngineApp__UpdatePause(pThis);
-
-	if (CCamera__InLetterBoxMode(pCamera))
-	{
-		CGeometry__SetRenderMode(G_RM_XLU_SURF__G_RM_XLU_SURF2);
-		CGeometry__SetCombineMode(G_CC_PRIMITIVE__G_CC_PRIMITIVE);
-	}
 }
 
 // get ground height where player is standing
@@ -949,12 +942,7 @@ void CEngineApp__DrawTITLE(CEngineApp *pThis)
 	CScene__Draw(&pThis->m_Scene);
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
-	{
-		/* The original's white full screen fill is not drawn: only its draw state is set. */
-		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
-		tgfx_drawstate_frame_depth_source(1);
-		CGeometry__SetRenderMode(G_RM_VISCVG__G_RM_VISCVG2);
-	}
+		turok_fx_stage_ink(TRUE);
 
 	// prepare to font textures
 	// using billinear interpolation for scaled bitmaps
@@ -1004,12 +992,7 @@ void CEngineApp__DrawGAME(CEngineApp *pThis)
 	g_tgfx_stage_covered = 0;
 
 	if (pThis->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
-	{
-		/* as in CEngineApp__DrawTITLE */
-		tgfx_drawstate_frame_cycle((uint32_t) G_CYC_1CYCLE);
-		tgfx_drawstate_frame_depth_source(1);
-		CGeometry__SetRenderMode(G_RM_VISCVG__G_RM_VISCVG2);
-	}
+		turok_fx_stage_ink(TRUE);
 
 	CEngineApp__DrawWater(pThis);
 	CEngineApp__DrawColorFlash(pThis);

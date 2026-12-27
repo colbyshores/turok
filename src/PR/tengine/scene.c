@@ -2800,8 +2800,9 @@ void CScene__Draw(CScene *pThis)
 		HWI_ZONE_BEGIN(env);
 		CScene__DrawEnvironment(pThis);
 		HWI_ZONE_END(env);
-		if (g_cfg_fx_grass)
-			turok_fx_stage_grass();	/* shell grass over the ground just drawn, before actors and water (turok_fx.h) */
+		/* shell grass over the ground just drawn, before actors and water (turok_fx.h); as a line drawing it is dots */
+		if (g_cfg_fx_grass && !(GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE))
+			turok_fx_stage_grass();
 		turok_fx_stage_lights();		/* the flames' light on the world just drawn */
 		/* events fire on logic ticks only */
 		if (g_turok_logic_tick)
@@ -2836,6 +2837,8 @@ void CScene__Draw(CScene *pThis)
 			}
 		}
 		turok_fx_stage_overlays();	/* graphics effects: glow halos and light pools, before the weapon (turok_fx.h) */
+		if (GetApp()->m_dwCheatFlags & CHEATFLAG_PENANDINKMODE)
+			turok_fx_stage_ink(FALSE);
 
 		// must draw self after particles because it
 		// clears the Z buffer

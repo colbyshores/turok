@@ -74,15 +74,9 @@ static const char *const	text_invert[] = {"normal look", "invert look"} ;
 static BOOL hand_shown(void)		{ return TRUE ; }
 static void window_init(void)		{}
 
-/* The box is taller than the screen; the rows are not. With the updater there is a row more, and the sliders are
- * closer. */
-#ifdef THREEDS_UPDATER
-#define SLIDER_HEIGHT		(22)
-#else
 #define SLIDER_HEIGHT		(24)
-#endif
-#define OPTIONS_HEIGHT	(278)
-#define OPTIONS_TOP		(22)
+#define OPTIONS_HEIGHT	(278)							/* the box is taller than the screen; the rows are not */
+#define OPTIONS_TOP		((OPTIONS_HEIGHT - rows_height(OPTIONS_ROWS))/2)
 
 #else
 
@@ -215,9 +209,24 @@ static const MenuRow	s_Rows[] =
 #define ROW_HEIGHT		(12)
 #define SLIDER_X			(320/2 - 128/2)
 
+/* SLIDER_HEIGHT, or as much less as the rows that are shown need to fit the screen */
+static int slider_height(void)
+{
+	int	i, sliders = 0, room = SCREEN_HT - 2*MENU_EDGE ;
+
+	for (i=0; i<OPTIONS_ROWS; i++)
+	{
+		if (s_Rows[i].knob)
+			sliders++ ;
+		else if (MenuRowShown(&s_Rows[i]))
+			room -= ROW_HEIGHT ;
+	}
+	return min(SLIDER_HEIGHT, room / sliders) ;
+}
+
 static int row_height(const MenuRow *pRow)
 {
-	return pRow->knob ? SLIDER_HEIGHT : ROW_HEIGHT ;
+	return pRow->knob ? slider_height() : ROW_HEIGHT ;
 }
 
 /* the height of the first rows, those that are shown */
@@ -397,7 +406,7 @@ void COptions__Draw(COptions *pThis)
 	COnScreen__InitBoxDraw() ;
 	COnScreen__DrawHilightBox(x, y, x+OPTIONS_WIDTH, y+OPTIONS_HEIGHT, 1, FALSE, 0,0,0, 180 * pThis->m_Alpha) ;
 
-	y += OPTIONS_TOP ;
+	y = MenuRowsTop(y + OPTIONS_TOP, rows_height(OPTIONS_ROWS)) ;
 	CPause__InitPolygon() ;
 	CPause__DrawBar(x+8, y + rows_height(pThis->m_Selection) - 1, OPTIONS_WIDTH-16, ROW_HEIGHT, pThis->m_Alpha) ;
 

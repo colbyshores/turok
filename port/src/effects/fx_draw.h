@@ -170,6 +170,9 @@ void tgfx_sil_off(void);
 void tgfx_rays_mask(const float sun[2]);
 void tgfx_rays_draw(const float color[3]);
 
+/* The "pen and ink" cheat (PC): the picture so far becomes a line drawing. over: only what was drawn since the depth was cleared, over the rest. */
+void tgfx_ink_draw(int over);
+
 /* PC, build time: the picture, its depth and the world projection into a file (effects/water_bake.c). */
 void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4]);
 

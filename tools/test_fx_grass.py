@@ -56,7 +56,7 @@ ok(re.search(r"if \(g_cfg_fx_grass && !hashSalt\)\s*\n\s*turok_fx_grass_section\
 ok(len(re.findall(r"turok_fx_grass_section\(", geo)) == 1, "geometry.c: one section-build hook")
 ok(re.search(r"if \(g_cfg_fx_grass\)[^\n]*\n\s*turok_fx_grass_tex_note\(", tex) is not None,
    "textload.c: the texture note only under fx_grass")
-ok(re.search(r"if \(g_cfg_fx_grass\)\s*\n\s*turok_fx_stage_grass\(\);", scene) is not None
+ok(re.search(r"if \(g_cfg_fx_grass\b[^\n]*\n\s*turok_fx_stage_grass\(\);", scene) is not None
    and scene.index("turok_fx_stage_grass();") > scene.index("CScene__DrawEnvironment(pThis);")
    and scene.index("turok_fx_stage_grass();") < scene.index("CScene__DrawTransparentInstances(pThis);"),
    "scene.c: the stage point is after the environment, before the transparent ones")

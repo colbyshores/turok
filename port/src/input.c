@@ -53,13 +53,13 @@ float g_look_yaw_rate = 0.0f, g_look_pitch_rate = 0.0f;
  * the N64-stick look (3DS, arrow keys) is already scaled by m_LookSens in control.c. */
 float g_turok_look_sens = 1.0f;
 
-/* Analog movement levels for the 3DS dual-analog move stick (the nub), -1..+1. In Turok's control config
+/* The move stick (3DS: the nub or the Circle Pad; PC: a gamepad's left stick), -1..+1. In Turok's control config
  * the N64 analog stick is the look stick (stick_y = look up/down, stick_x = turn), so a movement stick
  * cannot go through stick_x/stick_y; it injects translation into the movement code directly:
  *   g_turok_forward (+ = forward) -> CTMove__ControlFBward  (translate along m_RotY)
  *   g_turok_strafe  (+ = right)   -> CTMove__ControlSideStep (translate perpendicular)
- * CTMove scales both by frame_increment: they are levels, not deltas, so they do not couple to the fps.
- * Only the 3DS backend writes them. */
+ * Swimming and climbing take them as pressed or not (CTMove__MoveStickPressed).
+ * CTMove scales both by frame_increment: they are levels, not deltas, so they do not couple to the fps. */
 float g_turok_strafe  = 0.0f;
 float g_turok_forward = 0.0f;
 

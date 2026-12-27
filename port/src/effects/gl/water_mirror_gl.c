@@ -46,7 +46,13 @@ void tgfx_mirror_on(const float clip[4], const uint8_t fog[3])
 }
 void tgfx_mirror_off(void)
 {
+    static const float everything[4];
+
+    /* Mesa's software renderer (26.1) clips by gl_ClipDistance although it is disabled, so the plane goes too: a
+     * distance of 0 keeps everything. */
     glDisable(GL_CLIP_DISTANCE0);
+    tgfx_gl_use_program();
+    glUniform4fv(s_mirror.u_clip, 1, everything);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) s_mirror.outer);
     g_tgfx_gl_target = TGFX_GL_FRAME;

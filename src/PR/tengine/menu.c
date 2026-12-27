@@ -40,6 +40,12 @@ BOOL MenuRowShown(const MenuRow *pRow)
 	return !pRow->shown || pRow->shown() ;
 }
 
+int MenuRowsTop(int top, int height)
+{
+	top = min(top, SCREEN_HT - MENU_EDGE - height) ;
+	return max(top, MENU_EDGE) ;
+}
+
 /* Up and down go round the ends, past the rows that are not shown. */
 int MenuMove(const MenuRow *pRows, int count, int sel)
 {
@@ -186,9 +192,10 @@ void MenuDraw(float alpha)
 {
 	const Menu	*pMenu = s_Open[s_Count-1].menu ;
 	int			sel = s_Open[s_Count-1].sel ;
-	int			height = pMenu->margin + MenuRowsShown(pMenu, pMenu->count) * pMenu->row_height ;
+	int			rows = MenuRowsShown(pMenu, pMenu->count) * pMenu->row_height ;
+	int			height = pMenu->margin + rows ;
 	int			x = 320/2 - pMenu->width/2 ;
-	int			y = 240/2 - height/2 ;
+	int			y = MenuRowsTop(240/2 - height/2 + 12, rows) - 12 ;
 	int			i ;
 
 	if (alpha == 0)

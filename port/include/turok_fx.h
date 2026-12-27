@@ -109,6 +109,13 @@ int  turok_fx_mirror_begin(const float ur[3], float *h, float rect[4]);
 void turok_fx_mirror_end(void);
 /* After the world, the particles and the engine's own effects, before the weapon's depth reset: every overlay draw. */
 void turok_fx_stage_overlays(void);
+/* The "pen and ink" cheat: the picture so far becomes a line drawing (effects/gl/ink_gl.c). Once for the world, before the weapon's depth reset,
+ * and once for the weapon. The PICA cannot look at the depth of the pixels beside one, so the 3DS shows the usual picture. */
+#if defined(PLATFORM_3DS)
+#define turok_fx_stage_ink(weapon) ((void) 0)
+#else
+void turok_fx_stage_ink(int weapon);
+#endif
 /* The crosshair (common/10_crosshair.inc): right after the overlays, before the weapon; onscrn.c decides when. */
 void turok_crosshair_stage(int dot);
 
