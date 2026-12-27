@@ -19,7 +19,7 @@ gl = (repo / "port/src/effects/gl/rays_gl.inc").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ov = fx[fx.index("void turok_fx_stage_overlays(void)"):]
 ov = ov[:ov.index("\n}\n")]
-ok(ov.index("turok_fx_rays_mask()") < ov.index("turok_fx_heat_stage()") and ov.index("turok_fx_wrefl_stage()") < ov.index("turok_fx_rays_draw()"),
+ok(ov.index("turok_fx_rays_mask()") < ov.index("turok_fx_heat_stage()") and ov.index("turok_fx_water_overlays()") < ov.index("turok_fx_rays_draw()"),
    "the mask goes in before the scene copy, the shafts over everything the effects drew")
 ok("1.0f / 27.0f, 3.0f / 27.0f, 9.0f / 27.0f" in gl and "0.84f * step" in gl
    and "0.84f / 27.0f, 0.84f * 3.0f / 27.0f, 0.84f * 9.0f / 27.0f" in c3d, "GL and PICA: the same three steps toward the sun")

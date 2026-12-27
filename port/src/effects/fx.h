@@ -38,7 +38,7 @@ static void turok_fx_grass_use(int i);                  /* entry i of the effect
 static void turok_fx_piece_use(int i);
 static void turok_fx_heat_use(int i);
 static void turok_fx_water_use(int i);
-static void turok_fx_wrefl_use(int i);
+static void turok_fx_overlay_use(int i);
 /* the stream ops */
 static void turok_fx_mirror_replay(int on);
 static void turok_fx_rays_replay(int draw);        /* 0 = the mask, 1 = the shafts */
@@ -61,14 +61,13 @@ static void turok_fx_heat_stage(void);
 static void turok_fx_rays_mask(void);
 static void turok_fx_rays_draw(void);
 static void turok_fx_light_update(void);
-static void turok_fx_wrefl_stage(void);
+static void turok_fx_water_overlays(void);
 static void turok_fx_build_halos(void);
 #if !defined(PLATFORM_3DS)
 static void turok_fx_wbake_stage(void);
 #endif
 static void turok_fx_heat_end_frame(void);
 static void turok_fx_grass_end_frame(void);
-static void turok_fx_wrefl_end_frame(void);
 static void turok_fx_piece_end_frame(void);
 static void turok_fx_light_end_frame(void);
 static void turok_fx_shadow_end_frame(void);

@@ -249,7 +249,7 @@ enum {
      * blades (poke-through, feathered borders). Absent without the optional pack. */
     TGFX_MF_GRASSMASK  = 1u << 20,
     /* The scene reflection over a water surface (fx_water 2 and 3, turok_fx.h seam 2b): a second draw of the water,
-     * staged at the overlay point, its parameters in g_turok_fx_wrefl_cur for the draw call. */
+     * staged at the overlay point, its parameters in g_turok_fx_water_over for the draw call. */
     TGFX_MF_WREFL      = 1u << 21,
     TGFX_MF_WR_MIRROR    = 1u << 22,   /* with WREFL: the mirror image is this pool's (the PICA plan's unit 0) */
     TGFX_MF_WR_WARP    = 1u << 23,   /* with WREFL: the wobble's own draw, the shifted scene copy (TURFX_WARP_PASS) */

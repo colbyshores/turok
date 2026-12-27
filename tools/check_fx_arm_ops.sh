@@ -63,12 +63,13 @@ PER_FRAME = {
     "turok_fx_params": 1, "turok_native_replay_op": 1, "turok_fx_sky_publish": 1, "turok_fx_sky_affine": 1, "turok_fx_end_frame": 1,
     "turok_fx_preset_get": 1,
     # the water's reflection overlay / surface warp (effects/fx_water.inc, c3d/water_c3d.inc; seam 2b)
-    "turok_fx_wrefl_stage": 1, "turok_fx_wrefl_end_frame": 1, "turok_fx_wrefl_assign": 1,
-    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_probe_want": 1, "fxw_warp_radius": 1,
-    "fxw_depth_line": 1, "c3d_fx_wrefl_stage": 1,
+    "turok_fx_water_overlays": 1, "turok_fx_water_end_frame": 1, "fxw_assign": 1, "fxw_overlay": 1, "fxw_near_groups": 1, "water_in_view": 1, "water_mirror_share": 1,
+    "water_cube_frame": 1, "water_cube_serving": 1, "water_cube_params": 1,
+    "fxw_pool_of": 1, "fxw_cell": 1, "fxw_rect_dist": 1, "fxw_group_of": 1, "fxw_join": 1, "fxw_warp_radius": 1,
+    "c3d_fx_wrefl_stage": 1,
     "c3d_fx_wrefl_apply": 1, "c3d_fx_wrefl_ready": 1,
     # its mirror image (gfx_citro3d.cpp): the mirrored projection and clip plane, the pass before the eyes
-    "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "turok_fx_mirror_plane": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
+    "turok_fx_mirror_begin": 1, "turok_fx_mirror_end": 1, "mirror_clip_plane": 1, "mirror_plane_pick": 1, "mirror_rect": 1, "tgfx_mirror_on": 1, "tgfx_mirror_off": 1,
     "drawMirror": 1, "mirrorReady": 1, "gfx_citro3d_mirror_tex": 1,
     # the shaped shadows (effects/fx_shadows.inc, gfx_citro3d.cpp; seam 10)
     "turok_fx_shadow_begin": 1, "turok_fx_shadow_end": 1, "turok_fx_shadow_collect": 1, "turok_fx_stage_shadows": 1, "turok_fx_shadow_end_frame": 1,
@@ -118,9 +119,9 @@ COLD = ["fxh_level_update", "fxh_build_pool", "fxh_emit_chunks", "fxh_release_al
         "turok_fx_heat_noise_tex", "turok_fx_game_lava",
         "turok_fx_inv_init", "fxl_textures", "fxs_strip",
         # the water's per-level regions and baked maps, and the overlay's tessellation (first sight of a water mesh)
-        "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_probe_pools", "fxw_weights",
+        "fxw_pools_read", "fxw_probes_load", "fxw_level_update", "fxw_group_build", "fxw_probe_pools", "water_cube_weights",
         "fxw_face_want", "fxw_probe_map", "fxw_map_table", "fxw_mix", "fxw_tri", "fxw_vtx", "fxw_mid",
-        "fxw_groups_release", "fxw_probes_release",
+        "fxw_groups_release", "water_cube_release",
         # the texture packs' open / registration / toggle / teardown (level load, menu, exit)
         "turokHdInit", "hd_open", "hd_register_pack", "turokHdRegisterTextureSets", "turokHdSetEnabled",
         "hd_drop_all", "hd_free_index", "turokHdShutdown", "hd_pool_open", "hd_pool_close",

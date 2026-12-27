@@ -127,7 +127,7 @@ static void fx_gl_material(const TGfxMaterial *m)
     else if (s_fx_gl_grass_last) { if (s_u_fxg >= 0) glUniform1i(s_u_fxg, 0); s_fx_gl_grass_last = 0; }
     if (m->key.flags & TGFX_MF_HEAT) fx_gl_heat();
     else if (s_fx_gl_heat_last) { if (s_u_fxh >= 0) glUniform1i(s_u_fxh, 0); s_fx_gl_heat_last = 0; }
-    if ((m->key.flags & TGFX_MF_WREFL) && g_turok_fx_wrefl_cur) { fx_gl_wrefl(); return; }
+    if ((m->key.flags & TGFX_MF_WREFL) && g_turok_fx_water_over) { fx_gl_wrefl(); return; }
     if (!(m->key.flags & TGFX_MF_WATER) || !w || !f->sky_valid) {
         if (s_fx_gl_water_last) {
             if (s_u_fxw >= 0) glUniform1i(s_u_fxw, 0);

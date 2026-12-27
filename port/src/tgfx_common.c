@@ -49,7 +49,11 @@
 #include "effects/grass_mesh.inc"       /* ground detail: which ground is grass, the floor meshes, the noise, the ramp */
 #include "effects/grass_masks.inc"      /* ... the baked masks */
 #include "effects/fx_ground.inc"        /* ... and its draws */
-#include "effects/fx_water.inc"         /* water: classification, wobble, reflections */
+#include "effects/water.h"             /* water: what its files share */
+#include "effects/water_mirror.inc"     /* ... the reflection of the scenery */
+#include "effects/water_cube.inc"       /* ... the baked surroundings */
+#include "effects/fx_water.inc"         /* ... which draws are water, the wobble, the overlay draws */
+#include "effects/water_bake.inc"       /* ... the bake's capture (PC) */
 #include "effects/fx_rays.inc"          /* the sun's light shafts */
 #include "effects/fx_worldpiece.inc"    /* a world piece drawn again under a light or a shadow */
 #include "effects/fx_lights.inc"        /* flames light the world */

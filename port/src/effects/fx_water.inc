@@ -1,8 +1,18 @@
 /* === fx_water.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The water: which translucent sections are water, the pools and groups they belong to, the groups' meshes, the wobble of
- * the surface (fx_water_warp) and what the surface reflects (fx_water): the sky, the baked surroundings or a mirror image.
+ * The water. fx_water 1 and 3 draw the sky into the game's own water draws; 2 (the mirror), 3 (the baked surroundings) and the wobble
+ * (fx_water_warp) are overlay draws.
+ *
+ * WHAT IS WATER. A translucent flat world section over one of the level's water POOLS: the collision regions flagged as water (sun.c
+ * turok_fx_game_water), joined across shared edges at one height. Translucent corridor floors are not water.
+ *
+ * ONE DRAW PER GROUP. A group is a pool's part inside one square of the FXW_CELL grid, or with cubes the water one probe serves plus a band
+ * where the neighbours' pictures cross-fade. Its overlay is one draw of one mesh: its sections in world space round the cell's centre, cut
+ * finer where their triangles are long (all the overlay computes is per vertex). Built the first frame a new section is seen, one a frame.
+ *
+ * THE NEAR FIELD. With the wobble on, a near group draws a finer grid, which carries the wobble's short waves: the scene copy sampled at the
+ * pixel's own place plus their shift. The amplitude fades to zero with the distance (half a pixel at fxw_warp_radius), so nothing shows at
+ * the switch. Both meshes are kept.
  * Not a header; the include order in the host file is load-bearing. */
-
 
 /* The sky texcoord of a world point on the top sky layer, as CScene__DrawSky builds it:
  *   raw = (p.xz - 0.5 * eye.xz + scroll) * sky_k,   uv = raw * sky_ts (the material's scale)
@@ -23,421 +33,8 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
     out[0] = as; out[1] = at; out[2] = bs; out[3] = bt;
 }
 
-#include "tgfx_etc1.h"      /* the pack's ETC1A4 faces */
-
-
-static int      s_fxw_level = -1;
-static uint32_t s_fxw_frame;
-static void turok_fx_water_level(int level) { s_fxw_level = level; }
-
-/* ============================ which draws are water ============================
- * A translucent world section that is flat in world space. Judged where the draw is staged, while fx_water or fx_water_warp is on;
- * it marks the material with TGFX_MF_WATER and keeps the section's object -> world rows and projection in a side table that is
- * read back in stream order at replay. */
-static TurokFxWaterDraw s_fx_water[TURFX_WATER_MAX];
-static uint32_t         s_fx_water_idx[TURFX_WATER_MAX];   /* the record index each entry belongs to */
-static float            s_fx_water_box[TURFX_WATER_MAX][5]; /* world x0, z0, x1, z1 and the water height */
-static int              s_fx_water_n;
-static unsigned         s_fx_water_refused;
-
-_Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
-static int turok_fx_wrefl_assign(int entry, TGfxMesh m, const float b[5], const float *mv);
-static int turok_fx_is_xlu_world(unsigned rm) { return rm < 32u && ((TURFX_XLU_WORLD_MASK >> rm) & 1u); }
-
-/* Called for a staged (not culled) mesh draw while fx_water is on. `mv` is the draw's modelview (object ->
- * world: the projection carries the camera) in the interpreter's row-vector layout, M[i][j] = mv[i*4+j]. */
-static __attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, uint32_t idx1, const float *mv)
-{
-    const TGfxMesh m = d->mesh;
-    const float *mn, *mx;
-    float ex, ey, ez, wx, wy, wz, big;
-    int i;
-    if (!turok_fx_is_xlu_world(d->mat.key.render)) return;
-    if (!tgfx_mesh_bounds(m, &mn, &mx)) return;
-    ex = mx[0] - mn[0]; ey = mx[1] - mn[1]; ez = mx[2] - mn[2];
-    /* the world-space extents of the object box (absolute row sums) */
-    wx = fabsf(mv[0]) * ex + fabsf(mv[4]) * ey + fabsf(mv[8]) * ez;
-    wy = fabsf(mv[1]) * ex + fabsf(mv[5]) * ey + fabsf(mv[9]) * ez;
-    wz = fabsf(mv[2]) * ex + fabsf(mv[6]) * ey + fabsf(mv[10]) * ez;
-    big = TURFX_LT(wz, wx) ? wx : wz;
-    if (TURFX_LT(big, 64.0f) || TURFX_LT(0.05f * big + 2.0f, wy)) return;   /* small, or not flat: not water */
-    if (s_fx_water_n >= TURFX_WATER_MAX) { s_fx_water_refused++; return; }
-    for (i = 0; i < 3; i++) {
-        s_fx_water[s_fx_water_n].model[i][0] = mv[0 * 4 + i];
-        s_fx_water[s_fx_water_n].model[i][1] = mv[1 * 4 + i];
-        s_fx_water[s_fx_water_n].model[i][2] = mv[2 * 4 + i];
-        s_fx_water[s_fx_water_n].model[i][3] = mv[3 * 4 + i];
-    }
-    memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
-    s_fx_water_idx[s_fx_water_n] = idx1;
-    if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) {
-        /* the reflection and the wobble are drawn per group, at the overlay point: the box and height of the surface, and its group */
-        const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
-        const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
-        const float py = cx * mv[1] + cy * mv[5] + cz * mv[9] + mv[13];
-        const float pz = cx * mv[2] + cy * mv[6] + cz * mv[10] + mv[14];
-        float *b = s_fx_water_box[s_fx_water_n];
-        b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
-        if (!turok_fx_wrefl_assign(s_fx_water_n, m, b, mv)) return;   /* no water pool under it: not water */
-    }
-    d->fx = (int16_t) s_fx_water_n++;
-    if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_BAKED) d->mat.key.flags |= TGFX_MF_WATER;
-}
-
-/* ============================ the pools (the level's water regions) ============================ */
 #define FXW_POOL_MAX 32
 #define FXW_REG_MAX  4096
-typedef struct { float elev, box[4]; } FxwPool;
-static FxwPool  s_fxw_pool[FXW_POOL_MAX];
-static int      s_fxw_npool, s_fxw_pool_level = -2;
-static uint32_t s_fxw_pool_sig;
-
-/* Cold: the level's water regions -> pools (elevation and xz box). Read once per level, through GetDataPtr (no
- * cart-cache age, no LRU move), and again when the collision's signature changes (polled every 64th frame). */
-static __attribute__((noinline)) void fxw_pools_read(void)
-{
-    float *tri = (float *) malloc(FXW_REG_MAX * 9 * sizeof(float));
-    float *elev = (float *) malloc(FXW_REG_MAX * sizeof(float));
-    uint16_t *pool = (uint16_t *) malloc(FXW_REG_MAX * sizeof(uint16_t));
-    int n = -1, i, c;
-    uint32_t sig = 0;
-    s_fxw_npool = 0;
-    if (tri && elev && pool) n = turok_fx_game_water(tri, elev, pool, FXW_REG_MAX, &sig);
-    for (i = 0; i < n; i++) {
-        FxwPool *p;
-        if (pool[i] >= FXW_POOL_MAX) continue;
-        p = &s_fxw_pool[pool[i]];
-        if (pool[i] >= s_fxw_npool) {
-            for (c = s_fxw_npool; c <= pool[i]; c++) {
-                s_fxw_pool[c].elev = elev[i];
-                s_fxw_pool[c].box[0] = s_fxw_pool[c].box[1] = 1.0e9f;
-                s_fxw_pool[c].box[2] = s_fxw_pool[c].box[3] = -1.0e9f;
-            }
-            s_fxw_npool = pool[i] + 1;
-        }
-        for (c = 0; c < 3; c++) {
-            const float x = tri[i * 9 + c * 3], z = tri[i * 9 + c * 3 + 2];
-            if (x < p->box[0]) p->box[0] = x;
-            if (z < p->box[1]) p->box[1] = z;
-            if (x > p->box[2]) p->box[2] = x;
-            if (z > p->box[3]) p->box[3] = z;
-        }
-    }
-    s_fxw_pool_sig = sig;
-    s_fxw_pool_level = n < 0 ? -2 : s_fxw_level;   /* not loaded yet: read again next time */
-    free(tri); free(elev); free(pool);
-}
-
-/* The pool a water section at height h with xz box bx lies in, -1 when none (not water). */
-static __attribute__((noinline)) int fxw_pool_of(float h, const float bx[4])
-{
-    const float cx = 0.5f * (bx[0] + bx[2]), cz = 0.5f * (bx[1] + bx[3]);
-    int i;
-    for (i = 0; i < s_fxw_npool; i++) {
-        const FxwPool *p = &s_fxw_pool[i];
-        if (TURFX_LT(16.0f, fabsf(p->elev - h))) continue;
-        if (TURFX_LT(cx, p->box[0] - 48.0f) || TURFX_LT(p->box[2] + 48.0f, cx)) continue;
-        if (TURFX_LT(cz, p->box[1] - 48.0f) || TURFX_LT(p->box[3] + 48.0f, cz)) continue;
-        return i;
-    }
-    return -1;
-}
-
-/* ============================ the probes (the cube pack) ============================
- * water_cubes.pak, built by tools/make_water_pack.sh from the player's own ROM (never shipped, never committed). Little endian:
- *   header 32 B  char magic[8] "TRKWCP01"; u32 version 1; u32 nlevel; u32 index_off; u32 file_size; u32 top; u32 0
- *   index        nlevel x 16 B: i32 level; u32 region signature (turok_fx_game_water's); u32 nprobe; u32 probe_off
- *   probe        68 B: f32 elev; f32 cell[4] (the water it serves: x0 z0 x1 z1); f32 box[4] (the walls, fitted);
- *                f32 top; f32 cap[3]; u32 n (level 0's face size); u32 levels; u32 data_off; u32 face_bytes
- *   data         per probe, six faces (+X -X +Y -Y +Z -Z) of `face_bytes`: an ETC1A4 mip chain from n down to 8,
- *                PICA tiled, image row 0 = texture memory row 0 = the face's t = 1 row (tex3ds output)
- * A level whose signature differs (another ROM, another collision) loads no probe, and water no probe serves (no pack, a
- * small pool) has no overlay: it reflects the sky, as at fx_water 1. */
-#define FXW_PROBE_MAX 48
-/* pool: -1 = serves none; asked: its map is made or on its way; in: how far it has come in over the sky */
-typedef struct { float elev, cell[4], box[4], top, cap[3]; TGfxTex map; int pool, n; uint32_t off, fbytes, skip; float in; uint8_t asked; } FxwProbe;
-static FxwProbe s_fxw_probe[FXW_PROBE_MAX];
-static int      s_fxw_nprobe;
-static int      s_fxw_probe_level = -2;   /* the level the probes were read for; -1 = none wanted (fx_water is not the cubes) */
-static uint32_t s_fxw_gen;                /* counts the probe lists: a map made for an older one is dropped */
-static void fxw_probes_release(void)
-{
-    int i;
-    s_fxw_gen++;
-    for (i = 0; i < s_fxw_nprobe; i++) slot_tex_drop(&s_fxw_probe[i].map);
-    s_fxw_nprobe = 0;
-}
-static int fxw_probe_want(void) { return g_cfg_fx_water == TURFX_WATER_BAKED ? s_fxw_level : -1; }
-
-/* The face size a backend wants: the 3DS 64; the PC by its render height (64 up to 600 lines, 128 up to 1000,
- * 256 above), capped by what the pack holds. */
-static int fxw_face_want(void)
-{
-#if defined(PLATFORM_3DS)
-    return 64;
-#else
-    int w = 0, h = 0;
-    tgfx_target_size(&w, &h);
-    return h <= 600 ? 64 : (h <= 1000 ? 128 : 256);
-#endif
-}
-/* The probe's cube as one 2n x 2n texture (turok_fx.h, TurokFxWreflDraw.map). The PICA samples a cube map many times slower than a
- * 2-D texture (a pool filling the screen: 58 against 20 ms of GPU a frame), and a reflected ray never points far under the horizon, so one paraboloid map holds all of it. The table of source
- * texels is made once a load. All of this up to fxw_bake runs on the 3DS's map thread. */
-typedef struct { uint16_t at[4]; uint8_t face, fx, fy; } FxwMapTexel;   /* the 2 x 2 texels in the face, 1/256 weights */
-static FxwMapTexel *s_fxw_map_tab;
-static int          s_fxw_map_n;
-static int fxw_map_table(int n)
-{
-    static const float ax[6][9] = {   /* per face, the direction's rows: s, t (GL's, -1..1), the major axis */
-        { 0, 0, -1, 0, -1, 0, 1, 0, 0 }, { 0, 0, 1, 0, -1, 0, -1, 0, 0 }, { 1, 0, 0, 0, 0, 1, 0, 1, 0 },
-        { 1, 0, 0, 0, 0, -1, 0, -1, 0 }, { 1, 0, 0, 0, -1, 0, 0, 0, 1 }, { -1, 0, 0, 0, -1, 0, 0, 0, -1 } };
-    const int m = 2 * n;
-    int x, y;
-    if (s_fxw_map_tab && s_fxw_map_n == n) return 1;
-    free(s_fxw_map_tab);
-    s_fxw_map_tab = (FxwMapTexel *) malloc((size_t) m * m * sizeof *s_fxw_map_tab);
-    if (!s_fxw_map_tab) return 0;
-    s_fxw_map_n = n;
-    for (y = 0; y < m; y++)
-        for (x = 0; x < m; x++) {
-            FxwMapTexel *t = &s_fxw_map_tab[y * m + x];
-            const float a = (((float) x + 0.5f) / (float) n - 1.0f) * TURFX_WMAP_R, b = (((float) y + 0.5f) / (float) n - 1.0f) * TURFX_WMAP_R;
-            const float d[3] = { 2.0f * a, 1.0f - a * a - b * b, 2.0f * b };
-            const float mx = fabsf(d[0]), my = fabsf(d[1]), mz = fabsf(d[2]);
-            const int f = (mx >= my && mx >= mz) ? (d[0] < 0.0f) : (my >= mz) ? 2 + (d[1] < 0.0f) : 4 + (d[2] < 0.0f);
-            const float *r = ax[f], q = 1.0f / (d[0] * r[6] + d[1] * r[7] + d[2] * r[8]);
-            const float s = ((d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) * q + 1.0f) * 0.5f * (float) n - 0.5f;
-            const float v = ((d[0] * r[3] + d[1] * r[4] + d[2] * r[5]) * q + 1.0f) * 0.5f * (float) n - 0.5f;
-            const int is = (int) (s + 1.0f) - 1, iv = (int) (v + 1.0f) - 1;   /* floor: s, v >= -0.5 */
-            const int s0 = is < 0 ? 0 : is, s1 = is + 1 > n - 1 ? n - 1 : is + 1, v0 = iv < 0 ? 0 : iv, v1 = iv + 1 > n - 1 ? n - 1 : iv + 1;
-            t->face = (uint8_t) f;
-            t->fx = (uint8_t) ((s - (float) is) * 255.0f); t->fy = (uint8_t) ((v - (float) iv) * 255.0f);
-            t->at[0] = (uint16_t) ((n - 1 - v0) * n + s0); t->at[1] = (uint16_t) ((n - 1 - v0) * n + s1);   /* the pack stores t = 1 first */
-            t->at[2] = (uint16_t) ((n - 1 - v1) * n + s0); t->at[3] = (uint16_t) ((n - 1 - v1) * n + s1);
-        }
-    return 1;
-}
-static uint32_t fxw_mix(uint32_t a, uint32_t b, uint32_t f)   /* RGBA8 a + (b - a) * f / 256 */
-{
-    const uint32_t lo = 0x00FF00FFu;
-    return ((((a & lo) * (256u - f) + (b & lo) * f) >> 8) & lo) | ((((a >> 8) & lo) * (256u - f) + ((b >> 8) & lo) * f) & ~lo);
-}
-typedef struct { uint32_t off, fbytes, skip, gen; int n, probe; uint32_t *out; uint8_t ok; } FxwJob;   /* out: 2n x 2n RGBA8 */
-static __attribute__((noinline)) void fxw_bake(FILE *fp, FxwJob *j)
-{
-    const int n = j->n, m = 2 * n;
-    uint8_t *raw = (uint8_t *) malloc(6u * j->fbytes);
-    uint32_t *face = (uint32_t *) malloc((size_t) n * n * 6 * 4);
-    int i;
-    j->ok = raw && face && j->out && fxw_map_table(n) && fseek(fp, (long) j->off, SEEK_SET) == 0
-            && fread(raw, 1, 6u * j->fbytes, fp) == 6u * j->fbytes;
-    if (j->ok) {
-        for (i = 0; i < 6; i++) tgfx_etc1_decode(raw + (uint32_t) i * j->fbytes + j->skip, face + (size_t) i * n * n, (uint32_t) n, (uint32_t) n, 1);
-        for (i = 0; i < m * m; i++) {
-            const FxwMapTexel *e = &s_fxw_map_tab[i];
-            const uint32_t *p = face + (size_t) e->face * n * n;
-            j->out[i] = fxw_mix(fxw_mix(p[e->at[0]], p[e->at[1]], e->fx), fxw_mix(p[e->at[2]], p[e->at[3]], e->fx), e->fy);
-        }
-    }
-    free(raw); free(face);
-}
-static void fxw_job_of(FxwJob *j, int k)
-{
-    const FxwProbe *p = &s_fxw_probe[k];
-    j->off = p->off; j->fbytes = p->fbytes; j->skip = p->skip; j->n = p->n; j->probe = k; j->gen = s_fxw_gen;
-}
-static void fxw_job_take(const FxwJob *j)
-{
-    FxwProbe *p = &s_fxw_probe[j->probe];
-    const int m = 2 * j->n;
-    if (j->gen != s_fxw_gen || !j->ok) return;       /* no map: the probe still serves its cell, the sky alone shows there */
-    slot_tex_create(&p->map, m, m, j->out, 0x66787762616b6500ULL ^ ((uint64_t) (uint32_t) (s_fxw_level * 64 + j->probe) << 40)
-                                            ^ s_fxw_pool_sig ^ ((uint64_t) (uint32_t) j->n << 24));
-}
-
-#if defined(PLATFORM_3DS)
-/* The maps come in while the level runs: a level holds up to 34, and making them all takes a second and more. One job at a time on
- * a thread below the main one, the nearest water first; the main thread makes the texture, one a frame, and the water reflects the
- * sky until its map fades in. The job is the main thread's while s_fxw_job_state is 0 or 2, the map thread's while it is 1. */
-static FxwJob         s_fxw_job;
-static int            s_fxw_job_state;           /* 0 idle, 1 asked, 2 made */
-static FILE          *s_fxw_job_fp;              /* the map thread's */
-static LightSemaphore s_fxw_job_wake;
-static void fxw_worker(void *arg)
-{
-    (void) arg;
-    plat3dsFloatMode();                          /* R1: the texel table is float arithmetic */
-    for (;;) {
-        LightSemaphore_Acquire(&s_fxw_job_wake, 1);
-        fxw_bake(s_fxw_job_fp, &s_fxw_job);
-        __atomic_store_n(&s_fxw_job_state, 2, __ATOMIC_RELEASE);
-    }
-}
-static int fxw_worker_start(const char *path)
-{
-    static int s_state;                          /* 0 not tried, 1 runs, -1 cannot */
-    s32 prio = 0x30;
-    if (s_state) return s_state > 0;
-    s_state = -1;
-    if (!(s_fxw_job_fp = fopen(path, "rb"))) return 0;
-    LightSemaphore_Init(&s_fxw_job_wake, 0, 1);
-    svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    if (threadCreate(fxw_worker, NULL, 16 * 1024, prio + 1 < 0x3F ? prio + 1 : 0x3F, -2, true)) s_state = 1;
-    else { fclose(s_fxw_job_fp); s_fxw_job_fp = NULL; }
-    return s_state > 0;
-}
-#endif
-
-static __attribute__((noinline)) void fxw_probes_load(int level)
-{
-    char path[512];
-    FILE *fp = NULL;
-    uint8_t hd[32], ix[16], *tab = NULL;
-    uint32_t nlev, k, nprobe = 0, poff = 0;
-    int found = 0;
-    if (turokFindDataFile("water_cubes.pak", path, sizeof path)) fp = fopen(path, "rb");
-    if (!fp) return;
-    if (fread(hd, 1, 32, fp) != 32 || memcmp(hd, "TRKWCP01", 8) != 0 || fx_rd32(hd + 8) != 1) { fclose(fp); return; }
-    nlev = fx_rd32(hd + 12);
-    if (fseek(fp, (long) fx_rd32(hd + 16), SEEK_SET) != 0) { fclose(fp); return; }
-    for (k = 0; k < nlev && !found; k++) {
-        if (fread(ix, 1, 16, fp) != 16) break;
-        if ((int) fx_rd32(ix) != level) continue;
-        found = 1;
-        if (fx_rd32(ix + 4) != s_fxw_pool_sig) {   /* the pack was baked from other collision data */
-            fclose(fp);
-            return;
-        }
-        nprobe = fx_rd32(ix + 8); poff = fx_rd32(ix + 12);
-    }
-    if (nprobe > FXW_PROBE_MAX) nprobe = FXW_PROBE_MAX;
-    tab = nprobe ? (uint8_t *) malloc(nprobe * 68u) : NULL;
-    if (!tab || fseek(fp, (long) poff, SEEK_SET) != 0 || fread(tab, 68, nprobe, fp) != nprobe) nprobe = 0;
-    for (k = 0; k < nprobe; k++) {
-        const uint8_t *pr = tab + k * 68u;
-        FxwProbe *p = &s_fxw_probe[s_fxw_nprobe];
-        uint32_t f, lv = 0, skip = 0;
-        const uint32_t n = fx_rd32(pr + 52), levels = fx_rd32(pr + 56), want = (uint32_t) fxw_face_want();
-        if (n < 8 || n > 1024 || (n & (n - 1)) || levels < 1) break;
-        memset(p, 0, sizeof *p);
-        p->elev = fx_rdf(pr);
-        for (f = 0; f < 4; f++) { p->cell[f] = fx_rdf(pr + 4 + 4 * f); p->box[f] = fx_rdf(pr + 20 + 4 * f); }
-        p->top = fx_rdf(pr + 36);
-        p->cap[0] = fx_rdf(pr + 40); p->cap[1] = fx_rdf(pr + 44); p->cap[2] = fx_rdf(pr + 48);
-        p->off = fx_rd32(pr + 60); p->fbytes = fx_rd32(pr + 64);
-        while ((n >> lv) > want && lv + 1 < levels) { skip += (n >> lv) * (n >> lv); lv++; }   /* ETC1A4: 1 byte a texel */
-        p->n = (int) (n >> lv); p->skip = skip;
-        if (p->fbytes > (2u << 20) || p->skip + (uint32_t) p->n * (uint32_t) p->n > p->fbytes) break;
-        s_fxw_nprobe++;
-    }
-    free(tab);
-#if defined(PLATFORM_3DS)
-    if (!fxw_worker_start(path))
-#endif
-    for (k = 0; k < (uint32_t) s_fxw_nprobe; k++) {  /* the PC: at once, a capture is of the finished level */
-        FxwJob j;
-        fxw_job_of(&j, (int) k);
-        j.out = (uint32_t *) malloc((size_t) j.n * j.n * 16);
-        fxw_bake(fp, &j);
-        fxw_job_take(&j);
-        free(j.out);
-        s_fxw_probe[k].asked = 1; s_fxw_probe[k].in = 1.0f;
-    }
-    fclose(fp);
-#if defined(PLATFORM_3DS)
-    if (!s_fxw_job_fp)
-#endif
-    { free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
-#if TUROK_DEV
-    if (g_cfg_debug) turokLog("[fxw] level %d: %d pools, %d probes from %s", level, s_fxw_npool, s_fxw_nprobe, path);
-#endif
-}
-
-/* Cold (level load, after the pools and the probes): the pool every probe serves, the smallest one at its elevation
- * whose box holds the capture point (the bake puts it on the pool's own water; the grid cell's centre may lie off a
- * small pool). */
-static __attribute__((noinline)) void fxw_probe_pools(void)
-{
-    int i, k;
-    for (k = 0; k < s_fxw_nprobe; k++) {
-        FxwProbe *p = &s_fxw_probe[k];
-        float best = 0.0f;
-        p->pool = -1;
-        for (i = 0; i < s_fxw_npool; i++) {
-            const FxwPool *pl = &s_fxw_pool[i];
-            const float area = (pl->box[2] - pl->box[0]) * (pl->box[3] - pl->box[1]);
-            if (TURFX_LT(16.0f, fabsf(p->elev - pl->elev))) continue;
-            if (TURFX_LT(p->cap[0], pl->box[0] - 1.0f) || TURFX_LT(pl->box[2] + 1.0f, p->cap[0])) continue;
-            if (TURFX_LT(p->cap[2], pl->box[1] - 1.0f) || TURFX_LT(pl->box[3] + 1.0f, p->cap[2])) continue;
-            if (p->pool < 0 || TURFX_LT(area, best)) { p->pool = i; best = area; }
-        }
-    }
-}
-
-/* The larger of the two axis distances from the box b (x0 z0 x1 z1) to the rectangle c, 0 when they touch. */
-static float fxw_rect_dist(const float c[4], const float b[4])
-{
-    float dx = TURFX_LT(b[2], c[0]) ? c[0] - b[2] : (TURFX_LT(c[2], b[0]) ? b[0] - c[2] : 0.0f);
-    const float dz = TURFX_LT(b[3], c[1]) ? c[1] - b[3] : (TURFX_LT(c[3], b[1]) ? b[1] - c[3] : 0.0f);
-    return TURFX_LT(dx, dz) ? dz : dx;
-}
-
-#if defined(PLATFORM_3DS)
-/* Once a frame: the map that is ready becomes a texture, the nearest probe without one is asked for, and the new ones come in. */
-#define FXW_IN (1.0f / 12.0f)
-static __attribute__((noinline)) void fxw_maps_pump(void)
-{
-    const float eye[4] = { g_turok_fx.eye[0], g_turok_fx.eye[2], g_turok_fx.eye[0], g_turok_fx.eye[2] };
-    const int state = __atomic_load_n(&s_fxw_job_state, __ATOMIC_ACQUIRE);
-    float best = 0.0f;
-    int k, next = -1;
-    for (k = 0; k < s_fxw_nprobe; k++) {
-        FxwProbe *p = &s_fxw_probe[k];
-        if (p->map != TGFX_NULL && TURFX_LT(p->in, 1.0f)) p->in = TURFX_LT(p->in + FXW_IN, 1.0f) ? p->in + FXW_IN : 1.0f;
-        if (!p->asked) { const float d = fxw_rect_dist(p->cell, eye); if (next < 0 || TURFX_LT(d, best)) { next = k; best = d; } }
-    }
-    if (state == 1) return;
-    if (state == 2) { fxw_job_take(&s_fxw_job); s_fxw_job_state = 0; }
-    if (next < 0) {                              /* all there: the buffers go */
-        if (s_fxw_job.out) { free(s_fxw_job.out); s_fxw_job.out = NULL; free(s_fxw_map_tab); s_fxw_map_tab = NULL; }
-        return;
-    }
-    if (s_fxw_job.out && s_fxw_job.n != s_fxw_probe[next].n) { free(s_fxw_job.out); s_fxw_job.out = NULL; }
-    fxw_job_of(&s_fxw_job, next);
-    if (!s_fxw_job.out && !(s_fxw_job.out = (uint32_t *) malloc((size_t) s_fxw_job.n * s_fxw_job.n * 16))) return;
-    s_fxw_probe[next].asked = 1;
-    __atomic_store_n(&s_fxw_job_state, 1, __ATOMIC_RELEASE);
-    LightSemaphore_Release(&s_fxw_job_wake, 1);
-}
-#endif
-
-/* The weight of the pool's probe `self` at the water point (x, z), and the sum of those of the probes after it (drawn
- * later, over it): 1 - (d - dmin) / FXW_BLEND over the distance d to each probe's cell, normalised to sum 1. Continuous,
- * 1 inside a cell away from its neighbours, and never empty: water no cell covers goes to the nearest. Cold. */
-#define FXW_BLEND 32.0f
-static void fxw_weights(int pool, int self, float x, float z, float *w, float *later)
-{
-    const float pt[4] = { x, z, x, z };
-    float dmin = 1.0e9f, sum = 0.0f, own = 0.0f, after = 0.0f;
-    int k;
-    *w = 1.0f; *later = 0.0f;
-    if (self < 0) return;
-    for (k = 0; k < s_fxw_nprobe; k++)
-        if (s_fxw_probe[k].pool == pool) { const float d = fxw_rect_dist(s_fxw_probe[k].cell, pt); if (TURFX_LT(d, dmin)) dmin = d; }
-    for (k = 0; k < s_fxw_nprobe; k++) {
-        float v;
-        if (s_fxw_probe[k].pool != pool) continue;
-        v = 1.0f - (fxw_rect_dist(s_fxw_probe[k].cell, pt) - dmin) * (1.0f / FXW_BLEND);
-        if (!TURFX_LT(0.0f, v)) continue;
-        sum += v;
-        if (k == self) own = v;
-        else if (k > self) after += v;
-    }
-    *w = own / sum; *later = after / sum;             /* sum >= 1: the nearest probe's own */
-}
-
-/* ============================ the groups and their merged mesh ============================ */
 #define FXW_SEC_MAX   48             /* sections per group */
 #define FXW_CELL      1024.0f        /* the group / probe grid (world units, aligned to 0) */
 #define FXW_TESS_LEN       160.0f    /* the Fresnel weight and the ripple's ~600-unit waves */
@@ -459,18 +56,133 @@ typedef struct {
     int      near_;                  /* within the warp's radius (hysteresis) */
     int      nsec;
     FxwSec   sec[FXW_SEC_MAX];
-    uint32_t seen;                   /* s_fxw_frame + 1 of the last frame a section was staged */
-    int      first_entry;            /* this frame's first water record of the group: its 08_fx.inc side-table entry */
+    uint32_t seen;                   /* s_water.frame + 1 of the last frame a section was staged */
+    int      first_entry;            /* this frame's first water record of the group: its entry in s_water.draw */
 } FxwGroup;
-static FxwGroup s_fxw_group[TURFX_WREFL_MAX];
-static int      s_fxw_ngroup;
-static uint8_t  s_fxw_order[TURFX_WREFL_MAX];   /* the groups by probe: the draw order the weights are built for */
+static struct {
+    int      level;                             /* the level loaded */
+    uint32_t frame;
+    TurokFxWaterDraw draw[TURFX_WATER_MAX];     /* this frame's water draws ... */
+    uint32_t rec[TURFX_WATER_MAX];              /* ... and their records */
+    int      n;
+    unsigned refused;                           /* read by the tests */
+    WaterPool pool[FXW_POOL_MAX];               /* the level's */
+    int      npool, pools_read, cubes;          /* cubes: the baked maps were wanted when the pools were read */
+    uint32_t sig;                               /* the collision they were read from */
+    FxwGroup group[TURFX_WREFL_MAX];
+    int      ngroup;
+    uint8_t  order[TURFX_WREFL_MAX];            /* the groups by probe: the draw order the weights are built for */
+    TurokFxWaterOverlay over[TURFX_WREFL_MAX];  /* this frame's overlay draws */
+    TurokFxWaterDraw over_w[TURFX_WREFL_MAX];   /* their object -> world rows (a translation) and projection */
+    int      nover;
+} s_water;
+static void turok_fx_water_level(int level) { if (level != s_water.level) { s_water.level = level; s_water.pools_read = 0; } }
 
+/* ============================ which draws are water ============================
+ * A translucent world section that is flat in world space. Judged where the draw is staged, while fx_water or fx_water_warp is on;
+ * it marks the material with TGFX_MF_WATER and keeps the section's object -> world rows and projection in a side table that is
+ * read back in stream order at replay. */
+_Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
+static int fxw_assign(int entry, TGfxMesh m, const float b[5], const float *mv);
+
+/* Called for a staged (not culled) mesh draw while fx_water is on. `mv` is the draw's modelview (object ->
+ * world: the projection carries the camera) in the interpreter's row-vector layout, M[i][j] = mv[i*4+j]. */
+static __attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, uint32_t idx1, const float *mv)
+{
+    const TGfxMesh m = d->mesh;
+    const float *mn, *mx;
+    float ex, ey, ez, wx, wy, wz, big;
+    int i;
+    if (!turok_fx_water_cand(d->mat.key.render)) return;
+    if (!tgfx_mesh_bounds(m, &mn, &mx)) return;
+    ex = mx[0] - mn[0]; ey = mx[1] - mn[1]; ez = mx[2] - mn[2];
+    /* the world-space extents of the object box (absolute row sums) */
+    wx = fabsf(mv[0]) * ex + fabsf(mv[4]) * ey + fabsf(mv[8]) * ez;
+    wy = fabsf(mv[1]) * ex + fabsf(mv[5]) * ey + fabsf(mv[9]) * ez;
+    wz = fabsf(mv[2]) * ex + fabsf(mv[6]) * ey + fabsf(mv[10]) * ez;
+    big = TURFX_LT(wz, wx) ? wx : wz;
+    if (TURFX_LT(big, 64.0f) || TURFX_LT(0.05f * big + 2.0f, wy)) return;   /* small, or not flat: not water */
+    if (s_water.n >= TURFX_WATER_MAX) { s_water.refused++; return; }
+    for (i = 0; i < 3; i++) {
+        s_water.draw[s_water.n].model[i][0] = mv[0 * 4 + i];
+        s_water.draw[s_water.n].model[i][1] = mv[1 * 4 + i];
+        s_water.draw[s_water.n].model[i][2] = mv[2 * 4 + i];
+        s_water.draw[s_water.n].model[i][3] = mv[3 * 4 + i];
+    }
+    memcpy(s_water.draw[s_water.n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
+    s_water.rec[s_water.n] = idx1;
+    if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) {
+        /* the reflection and the wobble are drawn per group, at the overlay point: the box and height of the surface, and its group */
+        const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
+        const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
+        const float py = cx * mv[1] + cy * mv[5] + cz * mv[9] + mv[13];
+        const float pz = cx * mv[2] + cy * mv[6] + cz * mv[10] + mv[14];
+        float b[5];                              /* world x0, z0, x1, z1 and the water height */
+        b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
+        if (!fxw_assign(s_water.n, m, b, mv)) return;   /* no water pool under it: not water */
+    }
+    d->fx = (int16_t) s_water.n++;
+    if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_BAKED) d->mat.key.flags |= TGFX_MF_WATER;
+}
+
+/* ============================ the pools (the level's water regions) ============================ */
+/* Cold: the level's water regions -> pools (elevation and xz box). Read once per level, through GetDataPtr (no
+ * cart-cache age, no LRU move), and again when the collision's signature changes (polled every 64th frame). */
+static __attribute__((noinline)) void fxw_pools_read(void)
+{
+    float *tri = (float *) malloc(FXW_REG_MAX * 9 * sizeof(float));
+    float *elev = (float *) malloc(FXW_REG_MAX * sizeof(float));
+    uint16_t *pool = (uint16_t *) malloc(FXW_REG_MAX * sizeof(uint16_t));
+    int n = -1, i, c;
+    uint32_t sig = 0;
+    s_water.npool = 0;
+    if (tri && elev && pool) n = turok_fx_game_water(tri, elev, pool, FXW_REG_MAX, &sig);
+    for (i = 0; i < n; i++) {
+        WaterPool *p;
+        if (pool[i] >= FXW_POOL_MAX) continue;
+        p = &s_water.pool[pool[i]];
+        if (pool[i] >= s_water.npool) {
+            for (c = s_water.npool; c <= pool[i]; c++) {
+                s_water.pool[c].elev = elev[i];
+                s_water.pool[c].box[0] = s_water.pool[c].box[1] = 1.0e9f;
+                s_water.pool[c].box[2] = s_water.pool[c].box[3] = -1.0e9f;
+            }
+            s_water.npool = pool[i] + 1;
+        }
+        for (c = 0; c < 3; c++) {
+            const float x = tri[i * 9 + c * 3], z = tri[i * 9 + c * 3 + 2];
+            if (x < p->box[0]) p->box[0] = x;
+            if (z < p->box[1]) p->box[1] = z;
+            if (x > p->box[2]) p->box[2] = x;
+            if (z > p->box[3]) p->box[3] = z;
+        }
+    }
+    s_water.sig = sig;
+    s_water.pools_read = n >= 0;                   /* not loaded yet: read again next time */
+    free(tri); free(elev); free(pool);
+}
+
+/* The pool a water section at height h with xz box bx lies in, -1 when none (not water). */
+static __attribute__((noinline)) int fxw_pool_of(float h, const float bx[4])
+{
+    const float cx = 0.5f * (bx[0] + bx[2]), cz = 0.5f * (bx[1] + bx[3]);
+    int i;
+    for (i = 0; i < s_water.npool; i++) {
+        const WaterPool *p = &s_water.pool[i];
+        if (TURFX_LT(16.0f, fabsf(p->elev - h))) continue;
+        if (TURFX_LT(cx, p->box[0] - 48.0f) || TURFX_LT(p->box[2] + 48.0f, cx)) continue;
+        if (TURFX_LT(cz, p->box[1] - 48.0f) || TURFX_LT(p->box[3] + 48.0f, cz)) continue;
+        return i;
+    }
+    return -1;
+}
+
+/* ============================ the groups and their meshes ============================ */
 static void fxw_groups_release(void)
 {
     int i;
-    for (i = 0; i < s_fxw_ngroup; i++) { slot_mesh_drop(&s_fxw_group[i].mesh[0]); slot_mesh_drop(&s_fxw_group[i].mesh[1]); }
-    s_fxw_ngroup = 0;
+    for (i = 0; i < s_water.ngroup; i++) { slot_mesh_drop(&s_water.group[i].mesh[0]); slot_mesh_drop(&s_water.group[i].mesh[1]); }
+    s_water.ngroup = 0;
 }
 /* floor(v / FXW_CELL) without vcvt or floorf: the nearest of v/CELL - 0.5 (|v| < 2^22 * CELL) */
 static int fxw_cell(float v) { return turok_fx_f2i(v * (1.0f / FXW_CELL) - 0.5f); }
@@ -484,10 +196,10 @@ static int16_t fxw_s16(float f)
 static __attribute__((noinline)) void fxw_level_update(void)
 {
     fxw_groups_release();
-    fxw_probes_release();
+    water_cube_release();
     fxw_pools_read();
-    s_fxw_probe_level = fxw_probe_want();
-    if (s_fxw_pool_level == s_fxw_level && s_fxw_probe_level >= 0) { fxw_probes_load(s_fxw_level); fxw_probe_pools(); }
+    s_water.cubes = g_cfg_fx_water == TURFX_WATER_BAKED;
+    if (s_water.pools_read && s_water.cubes) water_cube_load(s_water.level, s_water.sig, s_water.pool, s_water.npool);
 }
 
 /* The group of a pool's probe (or, without probes, of a grid cell), made on first sight; -1 = no room. */
@@ -495,20 +207,20 @@ static int fxw_group_of(int pool, int probe, int cx, int cz)
 {
     FxwGroup *G;
     int g, i;
-    for (g = 0; g < s_fxw_ngroup; g++) {
-        G = &s_fxw_group[g];
+    for (g = 0; g < s_water.ngroup; g++) {
+        G = &s_water.group[g];
         if (G->pool == pool && G->probe == probe && G->cx == cx && G->cz == cz) return g;
     }
-    if (s_fxw_ngroup >= TURFX_WREFL_MAX) return -1;
-    g = s_fxw_ngroup++;
-    G = &s_fxw_group[g];
+    if (s_water.ngroup >= TURFX_WREFL_MAX) return -1;
+    g = s_water.ngroup++;
+    G = &s_water.group[g];
     memset(G, 0, sizeof *G);
     G->pool = pool; G->probe = probe; G->cx = cx; G->cz = cz;
-    G->org[0] = ((float) cx + 0.5f) * FXW_CELL; G->org[1] = (float) turok_fx_f2i(s_fxw_pool[pool].elev); G->org[2] = ((float) cz + 0.5f) * FXW_CELL;
+    G->org[0] = ((float) cx + 0.5f) * FXW_CELL; G->org[1] = (float) turok_fx_f2i(s_water.pool[pool].elev); G->org[2] = ((float) cz + 0.5f) * FXW_CELL;
     G->box[0] = G->box[1] = 1.0e9f; G->box[2] = G->box[3] = -1.0e9f;
     G->first_entry = -1;
-    for (i = g; i > 0 && s_fxw_group[s_fxw_order[i - 1]].probe > probe; i--) s_fxw_order[i] = s_fxw_order[i - 1];
-    s_fxw_order[i] = (uint8_t) g;
+    for (i = g; i > 0 && s_water.group[s_water.order[i - 1]].probe > probe; i--) s_water.order[i] = s_water.order[i - 1];
+    s_water.order[i] = (uint8_t) g;
     return g;
 }
 
@@ -521,8 +233,8 @@ static void fxw_join(int g, int entry, TGfxMesh m, const float b[5], const int32
     FxwSec *S;
     int i, k;
     if (g < 0) return;
-    G = &s_fxw_group[g];
-    if (G->seen != s_fxw_frame + 1) { G->seen = s_fxw_frame + 1; G->first_entry = entry; }
+    G = &s_water.group[g];
+    if (G->seen != s_water.frame + 1) { G->seen = s_water.frame + 1; G->first_entry = entry; }
     for (k = 0; k < G->nsec; k++) {
         FxwSec *old = &G->sec[k];
         const int32_t *o = old->foot;
@@ -547,35 +259,22 @@ static void fxw_join(int g, int entry, TGfxMesh m, const float b[5], const int32
     if (TURFX_LT(G->box[3], b[3])) G->box[3] = b[3];
 }
 
-/* Stage time, from 08_fx.inc's classifier for a water candidate (the cubes, the mirror or the warp): 0 = not water (no
- * pool under it); else the section joins its grid cell's group, or that of every probe that can carry weight on it. */
-static __attribute__((noinline)) int turok_fx_wrefl_assign(int entry, TGfxMesh m, const float b[5], const float *mv)
+/* A water candidate, while something is laid over the water (the cubes, the mirror, the wobble): 0 = not water (no pool under it);
+ * else the section joins its grid cell's group, or that of every probe that can carry weight on it. */
+static __attribute__((noinline)) int fxw_assign(int entry, TGfxMesh m, const float b[5], const float *mv)
 {
-    float reach = 1.0e9f;
+    uint8_t probe[WATER_PROBE_MAX];
     int32_t ft[4];
-    int pool, i, k, any = 0;
-    if (s_fxw_pool_level != s_fxw_level || s_fxw_probe_level != fxw_probe_want()) fxw_level_update();
+    int pool, i, n;
+    if (!s_water.pools_read || s_water.cubes != (g_cfg_fx_water == TURFX_WATER_BAKED)) fxw_level_update();
     pool = fxw_pool_of(b[4], b);
     if (pool < 0) return 0;
     for (i = 0; i < 4; i++) ft[i] = turok_fx_f2i(b[i]);
-    /* no point of the section is farther than `reach` from its nearest probe: the farthest point's distance (the
-     * footprint grown by the cell) to the probe that is nearest by that measure */
-    for (k = 0; k < s_fxw_nprobe; k++) {
-        const float *c = s_fxw_probe[k].cell;
-        float far_ = 0.0f;
-        if (s_fxw_probe[k].pool != pool) continue;
-        any = 1;
-        if (TURFX_LT(far_, c[0] - b[0])) far_ = c[0] - b[0];
-        if (TURFX_LT(far_, b[2] - c[2])) far_ = b[2] - c[2];
-        if (TURFX_LT(far_, c[1] - b[1])) far_ = c[1] - b[1];
-        if (TURFX_LT(far_, b[3] - c[3])) far_ = b[3] - c[3];
-        if (TURFX_LT(far_, reach)) reach = far_;
-    }
-    if (!any) fxw_join(fxw_group_of(pool, -1, fxw_cell(0.5f * (b[0] + b[2])), fxw_cell(0.5f * (b[1] + b[3]))), entry, m, b, ft, mv);
-    else for (k = 0; k < s_fxw_nprobe; k++) {
-        const float *c = s_fxw_probe[k].cell;
-        if (s_fxw_probe[k].pool == pool && TURFX_LT(fxw_rect_dist(c, b), reach + FXW_BLEND))
-            fxw_join(fxw_group_of(pool, k, fxw_cell(0.5f * (c[0] + c[2])), fxw_cell(0.5f * (c[1] + c[3]))), entry, m, b, ft, mv);
+    n = water_cube_serving(pool, b, probe);
+    if (!n) fxw_join(fxw_group_of(pool, -1, fxw_cell(0.5f * (b[0] + b[2])), fxw_cell(0.5f * (b[1] + b[3]))), entry, m, b, ft, mv);
+    for (i = 0; i < n; i++) {
+        const float *c = water_cube_cell(probe[i]);
+        fxw_join(fxw_group_of(pool, probe[i], fxw_cell(0.5f * (c[0] + c[2])), fxw_cell(0.5f * (c[1] + c[3]))), entry, m, b, ft, mv);
     }
     return 1;
 }
@@ -594,7 +293,7 @@ static int fxw_vtx(FxwBuild *B, int16_t x, int16_t y, int16_t z)
     memset(o, 0, sizeof *o);
     o->x = x; o->y = y; o->z = z;
     o->flag = 1;
-    fxw_weights(B->G->pool, B->G->probe, (float) x + B->G->org[0], (float) z + B->G->org[2], &w, &later);
+    water_cube_weights(B->G->pool, B->G->probe, (float) x + B->G->org[0], (float) z + B->G->org[2], &w, &later);
     o->cn.rgba[0] = (uint8_t) turok_fx_f2i(255.0f * w);
     o->cn.rgba[1] = (uint8_t) turok_fx_f2i(255.0f * later);
     o->cn.rgba[2] = o->cn.rgba[3] = 255;
@@ -703,179 +402,13 @@ static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
     return B.ni == 0 || G->mesh[fine] != TGFX_NULL;
 }
 
-/* ============================ the mirror ============================
- * The water shows the scenery through a camera mirrored at its surface: the game walks the static scenery once more
- * (scene.c CScene__DrawMirrored) under the mirrored projection, clipped at the water, into a small image that the
- * overlay samples at the vertex's own screen point.
- *
- * The mirrored plane is a height, not a pool: one sheet of water can be several pools of the game's, side by side and a few
- * units apart in height (level 6: 67 and 72). All water in view shows the one image; water off the plane sees the scenery
- * displaced by twice the difference, which beats any other picture of it. No reflection ever changes at once: when other
- * water is clearly nearer, the reflections fade out, the plane moves, and they fade back in; and each fades with the eye's
- * height over it, so an eye that bobs at the surface meets none. */
-#define FXW_PLANE_TOL  16.0f        /* water this close in height counts as the plane's own */
-#define FXW_PLANE_KEEP 96.0f        /* other water has to be this much nearer to take the mirror over */
-#define FXW_PLANE_FADE (1.0f / 12.0f)   /* per field: out and in again in 0.4 s */
-#define FXW_EYE_FADE   12.0f        /* the eye's height over the water at which its reflection is whole */
-static int   s_fxw_plane_set;       /* 0 = none yet: the first one is taken at once */
-static float s_fxw_plane_h;         /* the mirrored plane */
-static float s_fxw_plane_k = 1.0f;  /* the share of the reflections that shows: under 1 while the plane changes */
-static int   s_fxw_shown;           /* reflections drawn in the last frame */
-static uint32_t s_fxw_plane_clk; static float s_fxw_plane_clks;
-static int fxw_same_plane(float a, float b) { return !TURFX_LT(FXW_PLANE_TOL, fabsf(a - b)); }
-#define FXW_MIRROR_SINK 8.0f        /* the mirrored scenery is cut this far under the water: a ripple at the shore finds the bank, not a gap */
-static int   s_fxw_mirror_on;       /* this frame has a mirror image (of s_fxw_plane_h) */
-static float s_fxw_mirror_save[16];
-static float s_fxw_mirror_clip[4];  /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
-static uint8_t s_fxw_mirror_fog[3]; /* what the image starts as: the colour the frame does */
-static void turok_fx_mirror_replay(int on) { if (on) tgfx_mirror_on(s_fxw_mirror_clip, s_fxw_mirror_fog); else tgfx_mirror_off(); }
-/* z = A * w + B of every clip position this projection makes: the matrix's columns 2 and 3 are parallel but for the eye. */
-static void fxw_depth_line(const float m[16], const float eye[3], float *A, float *B)
-{
-    const float ww = 1.0f / (m[3] * m[3] + m[7] * m[7] + m[11] * m[11]);
-    *A = (m[2] * m[3] + m[6] * m[7] + m[10] * m[11]) * ww;
-    *B = eye[0] * m[2] + eye[1] * m[6] + eye[2] * m[10] + m[14];
-}
-/* The water plane y >= h - sink in the mirrored camera's clip space, straight from the camera. A clip position's x, y and w
- * are the eye-relative point along the camera's three axes (the matrix columns, orthogonal), so the point's height is a
- * weighted sum of them; the constant term rides on z = A w + B. (An inverse of the matrix costs accuracy in single floats.) */
-static void turok_fx_mirror_plane(const float m[16], const float eye[3], float h, float out[4])
-{
-    static const int col[3] = { 0, 1, 3 };
-    float A, B, k;
-    int i;
-    fxw_depth_line(m, eye, &A, &B);
-    k = (h + FXW_MIRROR_SINK - eye[1]) / B;
-    for (i = 0; i < 3; i++) {
-        const int c = col[i];
-        out[c] = -m[4 + c] / (m[c] * m[c] + m[4 + c] * m[4 + c] + m[8 + c] * m[8 + c]);
-    }
-    out[2] = k;
-    out[3] -= k * A;
-}
-/* The part of the screen the drawn water can cover (x0, y0, x1, y1), a little wide: the scenery outside it cannot
- * show in the water, so the game's walk skips it. In units of the game's view corners, +-1 = the corner `ur` (up right, a
- * world point), which lies outside the screen. 0 = no part. */
-#define FXW_RECT_PAD 0.03f          /* the ripple's shift */
-static int turok_fx_mirror_rect(const float m[16], const float ur[3], float r[4])
-{
-    const float uw = ur[0] * m[3] + ur[1] * m[7] + ur[2] * m[11] + m[15];
-    int g, i, k;
-    r[0] = r[1] = 1.0f; r[2] = r[3] = -1.0f;
-    for (g = 0; g < s_fxw_ngroup; g++) {
-        const FxwGroup *G = &s_fxw_group[g];
-        float v[4][3];                                      /* clip x, y, w of the cell's corners, in ring order */
-        if (G->seen != s_fxw_frame + 1) continue;
-        for (i = 0; i < 4; i++) {
-            const float x = G->box[(i == 1 || i == 2) ? 2 : 0], z = G->box[i >= 2 ? 3 : 1];
-            for (k = 0; k < 3; k++) { const int c = k == 2 ? 3 : k; v[i][k] = x * m[c] + G->org[1] * m[4 + c] + z * m[8 + c] + m[12 + c]; }
-        }
-        for (i = 0; i < 4; i++) {                           /* its outline cut at w = 1 */
-            const float *a = v[i], *b = v[(i + 1) & 3];
-            const int in = !TURFX_LT(a[2], 1.0f), cross = in != !TURFX_LT(b[2], 1.0f);
-            const float t = cross ? (1.0f - a[2]) / (b[2] - a[2]) : 0.0f, iw = in ? 1.0f / a[2] : 1.0f;
-            for (k = 0; k < 2; k++) {
-                if (in) { const float p = a[k] * iw; if (TURFX_LT(p, r[k])) r[k] = p; if (TURFX_LT(r[2 + k], p)) r[2 + k] = p; }
-                if (cross) { const float p = a[k] + t * (b[k] - a[k]); if (TURFX_LT(p, r[k])) r[k] = p; if (TURFX_LT(r[2 + k], p)) r[2 + k] = p; }
-            }
-        }
-    }
-    for (k = 0; k < 2; k++) {
-        const float c = uw / (ur[0] * m[k] + ur[1] * m[4 + k] + ur[2] * m[8 + k] + m[12 + k]);
-        r[k] *= c; r[2 + k] *= c;
-        r[k] = TURFX_LT(-1.0f, r[k] - FXW_RECT_PAD) ? r[k] - FXW_RECT_PAD : -1.0f;
-        r[2 + k] = TURFX_LT(r[2 + k] + FXW_RECT_PAD, 1.0f) ? r[2 + k] + FXW_RECT_PAD : 1.0f;
-    }
-    return TURFX_LT(r[0], r[2]) && TURFX_LT(r[1], r[3]);
-}
-/* The share of its reflection that water at height h shows (fx_water 2). */
-static float fxw_plane_share(float h)
-{
-    float k = (g_turok_fx.eye[1] - h - 1.0f) * (1.0f / FXW_EYE_FADE);
-    k = TURFX_LT(k, 0.0f) ? 0.0f : (TURFX_LT(1.0f, k) ? 1.0f : k);
-    return k * s_fxw_plane_k;
-}
-/* Once a frame, when the frame's water is known: which plane is mirrored. 1 = some of its water is in view, under the eye. */
-static int fxw_plane_pick(void)
-{
-    const TurokFxFrame *f = &g_turok_fx;
-    float dcur = 0.0f, dnew = 0.0f, hnew = 0.0f, dt;
-    int g, cur = 0, other = 0, under;
-    dt = (float) (int32_t) (f->heat_fields - s_fxw_plane_clk) + (f->heat_sub - s_fxw_plane_clks);
-    s_fxw_plane_clk = f->heat_fields; s_fxw_plane_clks = f->heat_sub;
-    dt = TURFX_LT(dt, 0.0f) ? 0.0f : (TURFX_LT(4.0f, dt) ? 4.0f : dt);
-    for (g = 0; g < s_fxw_ngroup; g++) {
-        const FxwGroup *G = &s_fxw_group[g];
-        float dx, dz, d2;
-        if (G->seen != s_fxw_frame + 1) continue;
-        dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
-        dz = TURFX_LT(f->eye[2], G->box[1]) ? G->box[1] - f->eye[2] : (TURFX_LT(G->box[3], f->eye[2]) ? f->eye[2] - G->box[3] : 0.0f);
-        d2 = dx * dx + dz * dz;
-        if (s_fxw_plane_set && fxw_same_plane(G->org[1], s_fxw_plane_h)) {
-            if (!cur || TURFX_LT(d2, dcur)) dcur = d2;
-            cur = 1;
-        } else if (TURFX_LT(G->org[1] + 1.0f, f->eye[1]) && (!other || TURFX_LT(d2, dnew))) {
-            dnew = d2; hnew = G->org[1]; other = 1;
-        }
-    }
-    if (!s_fxw_plane_set || (other && !cur && !s_fxw_shown)) {   /* nothing on the screen that could be seen to change */
-        if (!other) return cur && TURFX_LT(s_fxw_plane_h + 1.0f, f->eye[1]);
-        s_fxw_plane_set = 1; s_fxw_plane_h = hnew; s_fxw_plane_k = 1.0f;
-        return 1;
-    }
-    under = !TURFX_LT(s_fxw_plane_h + 1.0f, f->eye[1]);
-    if (other && (!cur || under || TURFX_LT(__builtin_sqrtf(dnew) + FXW_PLANE_KEEP, __builtin_sqrtf(dcur)))) {
-        s_fxw_plane_k -= dt * FXW_PLANE_FADE;
-        if (!TURFX_LT(0.0f, s_fxw_plane_k)) {
-            s_fxw_plane_k = 0.0f; s_fxw_plane_h = hnew;
-            return 1;
-        }
-    } else {
-        s_fxw_plane_k += dt * FXW_PLANE_FADE;
-        if (TURFX_LT(1.0f, s_fxw_plane_k)) s_fxw_plane_k = 1.0f;
-    }
-    return !under;
-}
-int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
-{
-    const TurokFxFrame *f = &g_turok_fx;
-    int i;
-    s_fxw_mirror_on = 0;
-    if (g_cfg_fx_water != TURFX_WATER_MIRROR || !tgfx_mirror_available()) { s_fxw_plane_set = 0; return 0; }
-    turok_fx_view_now();
-    if (!fxw_plane_pick()) return 0;
-    *h = s_fxw_plane_h;
-    if (!turok_fx_mirror_rect(s_nmtx_proj, ur, rect)) return 0;
-    s_fxw_mirror_on = 1;
-    for (i = 0; i < 3; i++) { const uint8_t c = tgfx_drawstate_get_frame()->fog[i]; s_fxw_mirror_fog[i] = (uint8_t) ((c & 0xF8) | (c >> 5)); }   /* RGB5551, as the frame's clear */
-    memcpy(s_fxw_mirror_save, s_nmtx_proj, sizeof s_nmtx_proj);
-    turok_fx_mirror_plane(s_nmtx_proj, f->eye, *h, s_fxw_mirror_clip);
-    /* y' = 2h - y before the projection (row vectors): row 1 negated, row 3 + 2h * row 1 */
-    for (i = 0; i < 4; i++) { s_nmtx_proj[12 + i] += 2.0f * *h * s_nmtx_proj[4 + i]; s_nmtx_proj[4 + i] = -s_nmtx_proj[4 + i]; }
-    s_nat_mp_valid = 0;
-    s_fx_gate.mirror = 1;
-    turok_native_stage_op(TGFX_STAGE_MIRROR_ON);
-    return 1;
-}
-void turok_fx_mirror_end(void)
-{
-    turok_native_stage_op(TGFX_STAGE_MIRROR_OFF);
-    s_fx_gate.mirror = 0;
-    memcpy(s_nmtx_proj, s_fxw_mirror_save, sizeof s_nmtx_proj);
-    s_nat_mp_valid = 0;
-}
-
 /* ============================ the overlay draws ============================
- * The overlay lies this far over the water. The decal depth bias is a constant in stored depth, which on the 3DS is 30
- * units at 300 and hundreds at 1000: the reflection showed through the banks. */
+ * One draw per group: the wobble of the surface and what it reflects. It lies FXW_LIFT over the water: the decal depth bias is a constant
+ * in stored depth, on the 3DS 30 units at 300 and hundreds at 1000, and the reflection would show through the banks. */
 #define FXW_LIFT 1.0f
-static TurokFxWreflDraw s_fxw_draw[TURFX_WREFL_MAX];
-static TurokFxWaterDraw s_fxw_wd[TURFX_WREFL_MAX];   /* the group's object -> world rows (a translation) and projection */
-static int              s_fxw_draw_n;
-#define FXW_LID_FADE     0.30f    /* a cube's picture fades out over this last part of the walls' height */
 #define FXW_RIPPLE_TILT  0.035f   /* the cube reflection's ripple: the normal's tilt (radians, about) */
 #define FXW_RIPPLE_AMP   1.5f     /* the mirror's: a shift of AMP * (render width) / w pixels, as the wobble's */
-#define FXW_WARP_AMP     0.6f     /* the refraction wobble, A: a shift of A * (render width) / w pixels (world-scale): 400 px, 30 units away: 8 px */
+#define FXW_WARP_AMP     0.6f     /* the wobble, A: a shift of A * (render width) / w pixels: 400 pixels wide, 30 units away: 8 */
 #define FXW_WARP_LOW     24.0f    /* an eye lower over the water than this has a smaller shift: at most 16 pixels, what the PICA's scene copy
                                    * holds past the picture's edge (gfx_citro3d.cpp COPY_EDGE) */
 #define FXW_WARP_FADE    0.4f     /* the amplitude fades to zero over the last 40 % of the radius */
@@ -893,214 +426,158 @@ static float fxw_warp_radius(void)
     return 2.0f * FXW_WARP_AMP * (float) w;
 }
 
-static __attribute__((noinline)) void turok_fx_wrefl_stage(void)
+static int water_in_view(int *i, const float **box, float *h)
+{
+    while (*i < s_water.ngroup) {
+        const FxwGroup *G = &s_water.group[(*i)++];
+        if (G->seen != s_water.frame + 1) continue;
+        *box = G->box; *h = G->org[1];
+        return 1;
+    }
+    return 0;
+}
+
+/* Which groups are near (in under R + 128, out over R + 384, the horizontal distance to the group's water: an eye distance over R puts every
+ * vertex out of the wobble's reach). Returns 1 when one of them wobbles, `pools` = the pools that wobble as a whole. */
+static int fxw_near_groups(float R, int warp, uint32_t *pools)
+{
+    const float rin = R + 128.0f, rout = R + 384.0f;
+    int g, any = 0;
+    *pools = 0;                                 /* one bit a pool (FXW_POOL_MAX 32) */
+    for (g = 0; g < s_water.ngroup; g++) {
+        FxwGroup *G = &s_water.group[g];
+        float d2;
+        if (G->seen != s_water.frame + 1) continue;
+        d2 = water_dist2(G->box, g_turok_fx.eye);
+        if (TURFX_LT(d2, rin * rin)) G->near_ = 1;
+        else if (TURFX_LT(rout * rout, d2)) G->near_ = 0;
+        if (!warp || !G->near_) continue;
+        any = 1;
+        /* without a draw of its own the wobble makes a group replace the water's pixel, where the others blend over it: groups that share a
+         * band must do the same, so with cubes a pool wobbles as one (zero amplitude past the radius) */
+        if (!TURFX_WARP_PASS && G->probe >= 0) *pools |= 1u << G->pool;
+    }
+    return any;
+}
+
+/* One group's draw over the water record `water`: its reflection (`method`, TURFX_OVER_*), its wobble, or on the PC both. */
+static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, int wobble, const TGfxNativeDraw *water, float R, float phase)
 {
     const TurokFxFrame *f = &g_turok_fx;
-    const int warp = g_cfg_fx_water_warp != 0;
-    const float R = fxw_warp_radius();   /* the near radius: the warp's and the fine grid's reach */
-    float phase;
-    uint32_t pool_warp = 0;              /* bit = the pool has a cube's cell in the warp's reach (FXW_POOL_MAX 32) */
-    int g, o, pass, copy = 0, built = 0;
-#if defined(PLATFORM_3DS)
-    if (s_fxw_nprobe || s_fxw_job_state) { turok_fx_view_now(); fxw_maps_pump(); }
+    const float h = G->org[1], c[3] = { G->org[0], h, G->org[2] };
+    const int image = reflect && method == TURFX_OVER_MIRROR && water_mirror_image();
+    TurokFxWaterOverlay *e = &s_water.over[s_water.nover];
+    TurokFxWaterDraw *w = &s_water.over_w[s_water.nover];
+    TGfxMaterial m;
+    TGfxDrawState st;
+    float mp[16], fog, wv, share = 0.0f;
+    uint32_t flags = TGFX_MF_WREFL;
+    int i, k;
+    /* the group's rows: a translation by its origin; the projection its first water record was staged with */
+    memset(w->model, 0, sizeof w->model);
+    for (i = 0; i < 3; i++) { w->model[i][i] = 1.0f; w->model[i][3] = G->org[i]; }
+    memcpy(w->proj, s_water.draw[G->first_entry].proj, sizeof w->proj);
+    /* mp = T(origin) * proj (row vectors): the projection with its translation row moved by the origin */
+    memcpy(mp, w->proj, sizeof mp);
+    for (k = 0; k < 4; k++) mp[12 + k] += G->org[0] * w->proj[k] + (G->org[1] + FXW_LIFT) * w->proj[4 + k] + G->org[2] * w->proj[8 + k];
+    memset(e, 0, sizeof *e);
+    e->w = w;
+    e->phase = phase;
+    /* what it reflects */
+    e->method = (uint8_t) method;
+    e->ripple = method == TURFX_OVER_CUBE ? FXW_RIPPLE_TILT : FXW_RIPPLE_AMP;
+    if (method == TURFX_OVER_CUBE) {
+        water_cube_params(G->probe, h, water, w->proj, &e->of.cube);
+        share = 1.0f;
+        flags |= TGFX_MF_WR_BAKED;
+    } else if (method == TURFX_OVER_MIRROR) {
+        e->of.mirror.image = image;
+        share = water_mirror_share(h, image);
+        if (image) flags |= TGFX_MF_WR_MIRROR;
+    }
+    /* the wobble */
+    if (wobble) {
+        const float up = fabsf(f->eye[1] - h - FXW_LIFT) * (1.0f / FXW_WARP_LOW);
+        e->wobble = FXW_WARP_AMP;
+        if (TURFX_WARP_PASS && TURFX_LT(up, 1.0f)) e->wobble *= up;
+        flags |= TGFX_MF_WR_WARP;
+    }
+    e->reach[1] = 1.0f / (FXW_WARP_FADE * (TURFX_LT(1.0f, R) ? R : 1.0f));
+    e->reach[0] = R * e->reach[1];
+#if !defined(PLATFORM_3DS)
+    e->glint = (g_cfg_fx_water_warp >= 2 && fine) ? FXW_GLINT_GAIN : 0.0f;
 #endif
-    if (!s_fx_water_n) return;
+    e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
+    e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
+    /* a blend that keeps the framebuffer's alpha; no decal pull: FXW_LIFT puts it over the water */
+    fx_overlay(&m, &st, TGFX_CC_MODULATERGBA, TGFX_RM_FX_BLEND, flags, TGFX_ZMODE_OPA);
+    m.tex = reflect && f->sky_valid ? f->sky_tex : TGFX_NULL;
+    /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the group's centre (the GL program fogs per vertex;
+     * the PICA's fog factor rides the alpha lane, so one fade per group) */
+    fog = water->st_gf ? turok_fx_fog_at(c, &wv) : 0.0f;
+    for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * f->sky_tint[k]);   /* tint <= 1 */
+    m.prim[3] = (uint8_t) turok_fx_f2i(TURFX_WATER_STRENGTH * share * (1.0f - fog) * 255.0f);
+    e->strength = (float) m.prim[3] * (1.0f / 255.0f);
+    memcpy(st.fog, water->st_fog, sizeof st.fog);     /* the water's own fog and aspect */
+    st.fmul = water->st_fmul; st.foff = water->st_foff; st.gf = water->st_gf; st.df = water->st_df;
+    st.ao = water->st_ao; st.asc = water->st_asc; st.arat = water->st_arat; st.afb = water->st_afb;
+    if (turok_fx_stage_mesh_mp(G->mesh[fine], &m, &st, mp, s_water.nover)) s_water.nover++;
+}
+
+static __attribute__((noinline)) void turok_fx_water_overlays(void)
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    const int warp = g_cfg_fx_water_warp != 0, mirror = g_cfg_fx_water == TURFX_WATER_MIRROR;
+    const float R = fxw_warp_radius();   /* the near radius: the wobble's and the fine grid's reach */
+    float phase;
+    uint32_t pools;
+    int o, pass, built = 0;
+    water_cube_frame();
+    if (!s_water.n) return;
     turok_fx_view_now();
     {   const uint32_t q = (f->heat_fields * 1311u) & 0xFFFFu;   /* ~1.2 periods per second, Q16 (no float->int) */
         phase = (float) q * (1.0f / 65536.0f) + f->heat_sub * (1311.0f / 65536.0f); }
-    /* which groups draw, the near field (hysteresis: in under R + 128, out over R + 384, horizontal distance to the
-     * group's water: an eye distance over R puts every vertex out of the warp's reach), and the copy */
-    for (g = 0; g < s_fxw_ngroup; g++) {
-        FxwGroup *G = &s_fxw_group[g];
-        if (G->seen != s_fxw_frame + 1) continue;
-        {   const float dx = TURFX_LT(f->eye[0], G->box[0]) ? G->box[0] - f->eye[0] : (TURFX_LT(G->box[2], f->eye[0]) ? f->eye[0] - G->box[2] : 0.0f);
-            const float dz = TURFX_LT(f->eye[2], G->box[1]) ? G->box[1] - f->eye[2] : (TURFX_LT(G->box[3], f->eye[2]) ? f->eye[2] - G->box[3] : 0.0f);
-            const float d2 = dx * dx + dz * dz, rin = R + 128.0f, rout = R + 384.0f;
-            if (TURFX_LT(d2, rin * rin)) G->near_ = 1;
-            else if (TURFX_LT(rout * rout, d2)) G->near_ = 0;
+    if (fxw_near_groups(R, warp, &pools)) tgfx_native_stage_scene_copy(-1.0f, 1.0f);   /* the wobble samples it, over the whole width */
+    /* pass 0: the near groups' wobble (TURFX_WARP_PASS); pass 1: the reflections, over all of it */
+    for (pass = TURFX_WARP_PASS ? 0 : 1; pass < 2; pass++) for (o = 0; o < s_water.ngroup && s_water.nover < TURFX_WREFL_MAX; o++) {
+        FxwGroup *G = &s_water.group[s_water.order[o]];
+        const int cube = pass && G->probe >= 0 && water_cube_ready(G->probe);
+        const int wob = warp && pass == !TURFX_WARP_PASS;       /* this pass draws the wobble */
+        const int want = G->near_ && (wob || mirror);           /* the fine grid; a cube's picture has faded out where the coarse one would bend it */
+        int fine, wobble;
+        uint32_t rec;
+        if (G->seen != s_water.frame + 1 || (!pass && !(warp && G->near_))) continue;
+        if (!mirror && !cube && !(wob && want)) continue;       /* the water draw's own sky is all there is */
+        if ((G->dirty[want] || (G->mesh[want] == TGFX_NULL && !G->none[want])) && !built) {   /* one build a frame (cold) */
+            if (fxw_group_build(G, want)) { built = 1; G->dirty[want] = 0; }   /* else its sections are not there yet: the next frame asks again */
         }
-        if (warp && G->near_) {
-            copy = 1;
-            /* without a draw of its own the warp makes a group replace the water's pixel, where the others blend over it:
-             * groups that share a band must do the same, so with cubes a pool warps as one (zero amplitude past the radius) */
-            if (!TURFX_WARP_PASS && G->probe >= 0) pool_warp |= 1u << G->pool;
-        }
-    }
-    if (copy) tgfx_native_stage_scene_copy(-1.0f, 1.0f);   /* the wobble samples it, over the whole width */
-    /* pass 0: the near cells' wobble (TURFX_WARP_PASS); pass 1: the reflections, over all of it */
-    for (pass = TURFX_WARP_PASS ? 0 : 1; pass < 2; pass++) for (o = 0; o < s_fxw_ngroup && s_fxw_draw_n < TURFX_WREFL_MAX; o++) {
-        FxwGroup *G = &s_fxw_group[s_fxw_order[o]];
-        const FxwProbe *pb = pass && G->probe >= 0 && s_fxw_probe[G->probe].map != TGFX_NULL ? &s_fxw_probe[G->probe] : NULL;
-        const int wob = warp && pass == !TURFX_WARP_PASS;   /* this pass draws the wobble */
-        const int fine = G->near_ && (wob || g_cfg_fx_water == TURFX_WATER_MIRROR);   /* a cube's picture has faded out where the coarse grid would bend it */
-        TurokFxWreflDraw *e;
-        TurokFxWaterDraw *w;
-        TGfxNativeDraw *rd;
-        TGfxMaterial m;
-        TGfxDrawState st;
-        float mp[16], h, fog, wv, share;
-        int i, k, nf, warps;
-        if (G->seen != s_fxw_frame + 1 || (!pass && !(warp && G->near_))) continue;
-        if (g_cfg_fx_water != TURFX_WATER_MIRROR && !pb && !(wob && fine)) continue;   /* the water draw's own sky is all there is */
-        if ((G->dirty[fine] || (G->mesh[fine] == TGFX_NULL && !G->none[fine])) && !built) {   /* one build a frame (cold) */
-            if (fxw_group_build(G, fine)) { built = 1; G->dirty[fine] = 0; }   /* else its sections are not there yet: the next frame asks again */
-        }
-        nf = fine && G->mesh[1] != TGFX_NULL;           /* the fine grid not built yet: coarse, no warp, this frame */
-        if (G->mesh[nf] == TGFX_NULL) continue;
-        if (!pass && !nf) continue;
-        warps = wob && (nf || (G->probe >= 0 && ((pool_warp >> G->pool) & 1u)));
-        if (g_cfg_fx_water != TURFX_WATER_MIRROR && !pb && !warps) continue;
-        if (G->first_entry < 0 || G->first_entry >= s_fx_water_n) continue;
-        {   const uint32_t ri = s_fx_water_idx[G->first_entry];
-            if (!ri || ri > s_native_count) continue;
-            rd = &s_native_draws[ri - 1]; }
-        h = G->org[1];
-        e = &s_fxw_draw[s_fxw_draw_n];
-        w = &s_fxw_wd[s_fxw_draw_n];
-        /* the group's rows: a pure translation by its origin; the projection its first water record was staged with */
-        memset(w->model, 0, sizeof w->model);
-        for (i = 0; i < 3; i++) { w->model[i][i] = 1.0f; w->model[i][3] = G->org[i]; }
-        memcpy(w->proj, s_fx_water[G->first_entry].proj, sizeof w->proj);
-        /* mp = T(origin) * proj (row vectors): the projection with its translation row moved by the origin */
-        memcpy(mp, w->proj, sizeof mp);
-        for (k = 0; k < 4; k++) mp[12 + k] += G->org[0] * w->proj[k] + (G->org[1] + FXW_LIFT) * w->proj[4 + k] + G->org[2] * w->proj[8 + k];
-        memset(e, 0, sizeof *e);
-        e->w = w;
-        e->mirror = pass && s_fxw_mirror_on;
-        share = g_cfg_fx_water == TURFX_WATER_MIRROR ? fxw_plane_share(h) : 1.0f;
-        if (s_fxw_plane_set && !e->mirror) share = 0.0f;   /* no image this frame: not the sky instead */
-        e->plane[0] = h;
-        e->plane[1] = pb ? FXW_RIPPLE_TILT : FXW_RIPPLE_AMP;
-        e->plane[2] = phase;
-        if (pb) {
-            e->map = pb->map;
-            memcpy(e->box, pb->box, sizeof e->box);
-            memcpy(e->cap, pb->cap, sizeof e->cap);
-            e->lid[1] = 1.0f / (FXW_LID_FADE * (TURFX_LT(h + 1.0f, pb->top) ? pb->top - h : 1.0f));
-            e->lid[0] = pb->top * e->lid[1];
-            e->clear[0] = 1.0f;
-            if (rd->st_gf) {
-                float A, B;
-                fxw_depth_line(w->proj, f->eye, &A, &B);
-                e->clear[0] = 1.0f - (A * (float) rd->st_fmul + (float) rd->st_foff) * (1.0f / 255.0f);
-                e->clear[1] = -B * (float) rd->st_fmul * (1.0f / 255.0f);
-            }
-            if (TURFX_LT(pb->in, 1.0f)) { e->clear[0] *= pb->in; e->clear[1] *= pb->in; }   /* just made: it comes in over the sky */
-        }
-        /* the surface (fx_water_warp, near cells only): the wobble, the reflection kind under it, glints */
-        {   const float kf = 1.0f / (FXW_WARP_FADE * (TURFX_LT(1.0f, R) ? R : 1.0f));
-            const float up = fabsf(f->eye[1] - h - FXW_LIFT) * (1.0f / FXW_WARP_LOW);
-            e->warp[0] = warps ? FXW_WARP_AMP : 0.0f;
-            if (TURFX_WARP_PASS && TURFX_LT(up, 1.0f)) e->warp[0] *= up;
-            e->wfade[0] = R * kf; e->wfade[1] = kf; e->wfade[2] = R; e->wfade[3] = 0.0f; }
-        e->warp[1] = g_cfg_fx_water == TURFX_WATER_MIRROR ? 1.0f : 0.0f;
-#if defined(PLATFORM_3DS)
-        e->warp[2] = 0.0f;                         /* no glint path on the PICA */
-#else
-        e->warp[2] = (g_cfg_fx_water_warp >= 2 && nf) ? FXW_GLINT_GAIN : 0.0f;
-#endif
-        e->warp[3] = phase;
-        e->sun[0] = f->sun_dir[0]; e->sun[1] = f->sun_dir[1]; e->sun[2] = f->sun_dir[2];
-        e->sun[3] = TURFX_LT(0.05f, f->sun_dir[1]) ? 1.0f : 0.0f;
-        memset(&m, 0, sizeof m);
-        m.key.combine = (uint16_t) TGFX_CC_MODULATERGBA;
-        m.key.render  = (uint16_t) TGFX_RM_FX_BLEND;   /* the reflection over the water, the framebuffer alpha kept */
-        m.key.flags   = TGFX_MF_WREFL;
-        if (e->mirror) m.key.flags |= TGFX_MF_WR_MIRROR;
-        if (pb) m.key.flags |= TGFX_MF_WR_BAKED;
-        if (warps) m.key.flags |= TGFX_MF_WR_WARP;
-        m.tex = pass && f->sky_valid ? f->sky_tex : TGFX_NULL;
-        /* the PICA plan's constant: the sky tint, and the strength faded by the fog at the group's centre (the GL
-         * program fogs per vertex; the PICA's fog factor rides the alpha lane, so one fade per group) */
-        {   float c[3];
-            c[0] = G->org[0]; c[1] = h; c[2] = G->org[2];
-            fog = rd->st_gf ? turok_fx_fog_at(c, &wv) : 0.0f;
-            for (k = 0; k < 3; k++) m.prim[k] = (uint8_t) turok_fx_f2i(255.0f * f->sky_tint[k]);   /* tint <= 1 */
-            m.prim[3] = (uint8_t) turok_fx_f2i(TURFX_WATER_STRENGTH * share * (1.0f - fog) * ((pb || g_cfg_fx_water == TURFX_WATER_MIRROR) ? 255.0f : 0.0f));
-            e->strength = (float) m.prim[3] * (1.0f / 255.0f); }
-        m.env[0] = m.env[1] = m.env[2] = m.env[3] = 255;
-        m.tex_scale_s = m.tex_scale_t = 1.0f;
-        st = *tgfx_drawstate_get_frame();
-        memcpy(st.fog, rd->st_fog, sizeof st.fog);     /* the water's own fog */
-        st.fmul = rd->st_fmul; st.foff = rd->st_foff;
-        st.gf = rd->st_gf; st.df = rd->st_df; st.cy2 = 0;
-        st.dt = 1; st.du = 0; st.dc = 1; st.dsp = 0;
-        st.zm = (uint8_t) TGFX_ZMODE_OPA;               /* no decal pull: FXW_LIFT puts it over the water */
-        st.ao = rd->st_ao; st.asc = rd->st_asc; st.arat = rd->st_arat; st.afb = rd->st_afb;
-        if (turok_fx_stage_mesh_mp(G->mesh[nf], &m, &st, mp, s_fxw_draw_n)) s_fxw_draw_n++;
+        fine = want && G->mesh[1] != TGFX_NULL;                 /* the fine grid not built yet: coarse, no wobble, this frame */
+        if (G->mesh[fine] == TGFX_NULL || (!pass && !fine)) continue;
+        wobble = wob && (fine || (G->probe >= 0 && ((pools >> G->pool) & 1u)));
+        if (!mirror && !cube && !wobble) continue;
+        if (G->first_entry < 0 || G->first_entry >= s_water.n) continue;
+        rec = s_water.rec[G->first_entry];
+        if (!rec || rec > s_native_count) continue;
+        fxw_overlay(G, fine, cube ? TURFX_OVER_CUBE : mirror ? TURFX_OVER_MIRROR : TURFX_OVER_NONE, pass, wobble, &s_native_draws[rec - 1], R, phase);
     }
 }
 
-#if !defined(PLATFORM_3DS)
-/* ============================ the bake's capture (PC, build time) ============================
- * tools/make_water_pack.sh runs the PC renderer: TUROK_FXW_REGIONS=<path> writes the level's water regions (one line
- * per triangle: pool, elevation, three corners) and the region signature, which the bake places its probes with;
- * TUROK_FXW_BAKE=<path> TUROK_FXW_BAKE_FRAME=<n> dumps, at render frame n at the overlay point (the world, sky
- * and particles drawn; no weapon, no HUD), the picture, its depth and the world projection; the tool places the
- * camera with TUROK_FARVIS_PATH, takes one capture per view and resamples them into the cube faces.
- * Host only: nothing of it exists in a 3DS build. */
-void tgfx_fx_bake_dump(const char *path, const float proj[16], const float eye[4]);   /* gl/09_fx.inc */
-static const char *s_fxw_bake_path;
-static int s_fxw_bake_frame = -2, s_fxw_regions_done;
-static void turok_fx_wbake_stage(void)
+/* ============================ the end of a frame ============================ */
+static __attribute__((noinline)) void turok_fx_water_end_frame(void)
 {
-    if (s_fxw_bake_frame == -2) {
-        const char *f = turokEnv(TENV_FXW_BAKE_FRAME);
-        s_fxw_bake_path = turokEnv(TENV_FXW_BAKE);
-        s_fxw_bake_frame = (s_fxw_bake_path && f) ? atoi(f) : -1;
-    }
-    if (!s_fxw_regions_done && turokEnv(TENV_FXW_REGIONS) && turokGfxRenderFrame() >= 30) {
-        const char *path = turokEnv(TENV_FXW_REGIONS);
-        float *tri = (float *) malloc(FXW_REG_MAX * 9 * sizeof(float)), *elev = (float *) malloc(FXW_REG_MAX * sizeof(float));
-        uint16_t *pool = (uint16_t *) malloc(FXW_REG_MAX * sizeof(uint16_t));
-        uint32_t sig = 0;
-        const int n = (tri && elev && pool) ? turok_fx_game_water(tri, elev, pool, FXW_REG_MAX, &sig) : -1;
-        FILE *fp = n >= 0 ? fopen(path, "w") : NULL;
-        if (fp) {
-            int i;
-            fprintf(fp, "level %d sig %u n %d\n", s_fxw_level, sig, n);
-            for (i = 0; i < n; i++)
-                fprintf(fp, "%u %.3f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n", (unsigned) pool[i], elev[i],
-                        tri[i * 9], tri[i * 9 + 1], tri[i * 9 + 2], tri[i * 9 + 3], tri[i * 9 + 4], tri[i * 9 + 5],
-                        tri[i * 9 + 6], tri[i * 9 + 7], tri[i * 9 + 8]);
-            fclose(fp);
-            s_fxw_regions_done = 1;
-        }
-        free(tri); free(elev); free(pool);
-    }
-    if (s_fxw_bake_frame < 0 || turokGfxRenderFrame() != s_fxw_bake_frame) return;
-    turok_fx_view_now();
-    turok_native_stage_op(TGFX_STAGE_WATER_BAKE);
-}
-static void turok_fx_wbake_apply(void)
-{
-    const float e[4] = { g_turok_fx.eye[0], g_turok_fx.eye[1], g_turok_fx.eye[2], g_turok_fx.sky_valid ? g_turok_fx.sky_h : 1.0e9f };
-    fprintf(stderr, "[fxw-bake] level=%d\n", s_fxw_level);
-    tgfx_fx_bake_dump(s_fxw_bake_path, g_turok_fx.proj, e);
-}
-#endif
-
-/* ============================ the frame boundary ============================ */
-static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
-{
-    s_fxw_shown = s_fxw_draw_n;
-    s_fxw_draw_n = 0;
-    s_fxw_frame++;
+    water_mirror_end_frame(s_water.nover);
+    s_water.n = s_water.nover = 0;
+    s_water.frame++;
     if (g_cfg_fx_water < TURFX_WATER_MIRROR && !g_cfg_fx_water_warp) {
-        if (s_fxw_ngroup || s_fxw_nprobe) {          /* the toggles left: everything goes (cold) */
+        if (s_water.ngroup || water_cube_probes()) {   /* the settings left: everything goes (cold) */
             fxw_groups_release();
-            fxw_probes_release();
-            s_fxw_pool_level = -2;
+            water_cube_release();
+            s_water.pools_read = 0;
         }
-    } else if (!(s_fxw_frame & 63u) && s_fxw_pool_level == s_fxw_level) {
-        uint32_t sig = 0;                            /* the collision moved or changed under the same level number */
-        if (turok_fx_game_water(NULL, NULL, NULL, 0, &sig) >= 0 && sig != s_fxw_pool_sig) s_fxw_pool_level = -2;
+    } else if (!(s_water.frame & 63u) && s_water.pools_read) {
+        uint32_t sig = 0;                              /* the collision moved or changed under the same level number */
+        if (turok_fx_game_water(NULL, NULL, NULL, 0, &sig) >= 0 && sig != s_water.sig) s_water.pools_read = 0;
     }
 }
-
-static void turok_fx_water_end_frame(void)
-{
-    s_fx_water_n = 0;
-}
-static void turok_fx_water_use(int i) { g_turok_fx_water_cur = &s_fx_water[i]; }
-static void turok_fx_wrefl_use(int i) { g_turok_fx_wrefl_cur = &s_fxw_draw[i]; }
+static void turok_fx_water_use(int i) { g_turok_fx_water_cur = &s_water.draw[i]; }
+static void turok_fx_overlay_use(int i) { g_turok_fx_water_over = &s_water.over[i]; }

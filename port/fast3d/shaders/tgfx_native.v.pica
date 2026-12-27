@@ -523,7 +523,7 @@
 			mul r13.z, r13.z, r13.y
 			mul r4.x, fx[2].z, r4.x              ; F * strength
 			mul r13.z, r4.x, r13.z               ; a
-			; the map's texcoord (TurokFxWreflDraw.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
+			; the map's texcoord (TurokFxWaterCube.map): s = d.x / 3 + q / 2, t = 1 - v = q / 2 - d.z / 3, over q
 			mul r15.y, fxh.x, r15.x
 			mul r15.zw, fxr.ww, r6.xxxz
 			add r6.x, r15.y, r15.z

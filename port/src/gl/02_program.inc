@@ -212,7 +212,7 @@ static GLuint build_program(void) {
          * not grow with w) */
         "    v_fxa = vec4(dot(u_fxhc[0], p) + u_fxpl.y * r0, dot(u_fxhc[1], p) + u_fxpl.y * r1, a_color.r, p.w);\n"
         /* the baked map: the ray tilted by the ripple, run to the nearer wall ahead of it (H), looked up from the capture
-         * point (homogeneous, TurokFxWreflDraw.map); v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (turok_fx.h seam 2b, "the fade") */
+         * point (homogeneous, TurokFxWaterCube.map); v_fxk.x = its share, gone before the ray clears the walls, and with the fog there (turok_fx.h seam 2b, "the fade") */
         "    if (u_fxcap.w > 0.5) {\n"
         "      R.xz += 2.0 * R.y * u_fxpl.y * vec2(r0, r1);\n"
         "      float tx = ((R.x > 0.0 ? u_fxbox.z : u_fxbox.x) - W.x) / (abs(R.x) > 1.0e-4 ? R.x : 1.0e-4);\n"

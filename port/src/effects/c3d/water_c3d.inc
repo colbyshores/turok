@@ -153,18 +153,75 @@ static __attribute__((noinline)) void c3d_fx_water_apply(int fx_i)
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *sky;             /* unit 1 */
-    uint8_t     mirror, warp, baked;
-    C3D_Tex     map;             /* unit 0 with `baked`: the map with a projective header */
+    uint8_t     program;         /* c3d_fx_upload's: 4 = the mirror or the sky alone, 5 = the baked map, 6 = the wobble */
+    uint8_t     image;           /* 4: unit 0 is the mirror image */
+    C3D_Tex     map;             /* 5: unit 0, the map with a projective header */
 } C3dFxWrefl;
 static C3dFxWrefl s_fx_rd[TURFX_WREFL_MAX];
 
+/* The rows that map the screen onto the scene copy; the mirror image is half its size in a texture half as large, so both share the units.
+ * s runs along the panel's 240 lines (over 256), t along its 400 columns (over 512). Returns the panel's column count. */
+static float c3d_fx_scene_rows(float fx[C3D_FX_ROWS][4])
+{
+    float vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f;
+    if (s_vp[2] > 0 && s_vp[3] > 0) {   /* the heat warp's portrait mapping of the copy */
+        int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3], py;
+        if (lx + lw > 400) lw = 400 - lx;
+        if (ly + lh > 240) lh = 240 - ly;
+        py = 400 - (lx + lw);
+        if (py < 0) py = 0;
+        vx = (float) ly; vy = (float) py; vw = (float) lh; vh = (float) lw;
+    }
+    fx[3][0] = 0.5f * vw * (1.0f / 256.0f); fx[3][3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
+    fx[4][1] = 0.5f * vh * (1.0f / 512.0f); fx[4][3] = (vy + 0.5f * vh + 112.0f) * (1.0f / 512.0f);
+    return vh;
+}
+/* Shifts are A * (panel columns) / w pixels along both axes, as the GL program's A * (target width) / w. */
+static void c3d_fx_wobble_rows(C3dFxWrefl *e, const TurokFxWaterOverlay *w, const float org[3])
+{
+    const float vh = c3d_fx_scene_rows(e->fx);
+    e->fx[5][0] = w->wobble * vh * (1.0f / 256.0f);
+    e->fx[5][1] = w->wobble * vh * (1.0f / 512.0f);
+    /* the waves run in world space: the program's fxq * the group's origin, so they pass from cell to cell */
+    e->fx[5][2] = w->phase + org[0] * 0.0071f + org[2] * 0.0043f;
+    e->fx[5][3] = -1.7f * w->phase - org[0] * 0.0049f + org[2] * 0.0062f;
+    e->fx[6][0] = w->reach[0]; e->fx[6][1] = w->reach[1];
+}
+static void c3d_fx_mirror_rows(C3dFxWrefl *e, const TurokFxWaterOverlay *w)
+{
+    const float vh = c3d_fx_scene_rows(e->fx);
+    e->fx[2][0] = w->ripple * vh * (1.0f / 256.0f);
+    e->fx[2][1] = w->ripple * vh * (1.0f / 512.0f);
+    e->fx[2][2] = -112.0f / 512.0f;
+}
+/* 0 = the map has no image: the plan expects one. */
+static int c3d_fx_cube_rows(C3dFxWrefl *e, const TurokFxWaterOverlay *w, const float org[3])
+{
+    const TurokFxWaterCube *q = &w->of.cube;
+    const void *t = NULL;
+    float us, vs;
+    int i;
+    if (!tgfx_c3d_tex_gpu(q->map, &t, &us, &vs) || !t) return 0;
+    e->map = *(const C3D_Tex *) t;
+    e->map.param = (e->map.param & ~GPU_TEXTURE_MODE(7)) | GPU_TEXTURE_MODE(GPU_TEX_PROJECTION);
+    C3D_TexSetWrap(&e->map, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    c3d_tex_hold(q->map);
+    e->fx[2][0] = 2.0f * w->ripple; e->fx[2][2] = w->strength;
+    e->fx[5][3] = q->clear[0];
+    e->fx[6][2] = q->lid[0] - org[1] * q->lid[1]; e->fx[6][3] = q->lid[1];
+    for (i = 0; i < 4; i++) e->fx[7][i] = q->box[i] - org[(i & 1) * 2];
+    for (i = 0; i < 3; i++) e->fx[8][i] = q->cap[i] - org[i];
+    e->fx[8][3] = q->clear[1];
+    return 1;
+}
+
 static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
 {
-    const TurokFxWreflDraw *w = g_turok_fx_wrefl_cur;
+    const TurokFxWaterOverlay *w = g_turok_fx_water_over;
     const TurokFxFrame *f = &g_turok_fx;
     C3dFxWrefl *e;
     const void *sky = NULL;
-    float us = 1.0f, vs = 1.0f, vx = 0.0f, vy = 0.0f, vw = 240.0f, vh = 400.0f, org[3], aff[4];
+    float us = 1.0f, vs = 1.0f, org[3], aff[4];
     int i;
     if (!w || !w->w || s_fx_rd_n >= TURFX_WREFL_MAX) return -1;
     e = &s_fx_rd[s_fx_rd_n];
@@ -178,50 +235,22 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
     /* the group's object space: world minus its origin (the rows are a translation) */
     for (i = 0; i < 3; i++) org[i] = w->w->model[i][3];
     e->fx[0][0] = f->eye[0] - org[0]; e->fx[0][1] = f->eye[1] - org[1]; e->fx[0][2] = f->eye[2] - org[2];
+    if (m->key.flags & TGFX_MF_WR_WARP) {        /* a draw of its own under the reflection */
+        e->program = 6;
+        c3d_fx_wobble_rows(e, w, org);
+        return s_fx_rd_n++;
+    }
     e->fx[0][3] = f->sky_h - org[1];
     turok_fx_sky_affine(us, vs, 1, aff);           /* uv = world.xz * a + b = obj.xz * a + (b + org.xz * a) */
     e->fx[1][0] = aff[0]; e->fx[1][1] = aff[1]; e->fx[1][2] = aff[2] + org[0] * aff[0]; e->fx[1][3] = aff[3] + org[2] * aff[1];
-    if (s_vp[2] > 0 && s_vp[3] > 0) {   /* the heat warp's portrait mapping of the copy */
-        int lx = s_vp[0], ly = s_vp[1], lw = s_vp[2], lh = s_vp[3], py;
-        if (lx + lw > 400) lw = 400 - lx;
-        if (ly + lh > 240) lh = 240 - ly;
-        py = 400 - (lx + lw);
-        if (py < 0) py = 0;
-        vx = (float) ly; vy = (float) py; vw = (float) lh; vh = (float) lw;
-    }
-    /* shifts of A * (panel size) / w pixels along both panel axes, as the GL program's A * (target width) / w; the image is
-     * half the copy's size in a texture half as large, so both share the units: s along the panel's 240 lines (A * 400 / w
-     * pixels over 256), t along its 400 columns (over 512) */
-    e->fx[2][0] = w->plane[1] * vh * (1.0f / 256.0f);
-    e->fx[2][1] = w->plane[1] * vh * (1.0f / 512.0f);
-    e->fx[2][2] = -112.0f / 512.0f;
-    e->fx[2][3] = w->plane[2];
-    e->fx[3][0] = 0.5f * vw * (1.0f / 256.0f); e->fx[3][3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
-    e->fx[4][1] = 0.5f * vh * (1.0f / 512.0f); e->fx[4][3] = (vy + 0.5f * vh + 112.0f) * (1.0f / 512.0f);
-    if (m->key.flags & TGFX_MF_WR_WARP) {
-        e->warp = 1;
-        e->fx[5][0] = w->warp[0] * vh * (1.0f / 256.0f);
-        e->fx[5][1] = w->warp[0] * vh * (1.0f / 512.0f);
-        /* the waves run in world space: the program's fxq * the group's origin, so they pass from cell to cell */
-        e->fx[5][2] = w->warp[3] + org[0] * 0.0071f + org[2] * 0.0043f;
-        e->fx[5][3] = -1.7f * w->warp[3] - org[0] * 0.0049f + org[2] * 0.0062f;
-        e->fx[6][0] = w->wfade[0]; e->fx[6][1] = w->wfade[1];
-        return s_fx_rd_n++;
-    }
-    e->mirror = (m->key.flags & TGFX_MF_WR_MIRROR) != 0;
-    if (w->map != TGFX_NULL) {
-        const void *t = NULL;
-        if (!tgfx_c3d_tex_gpu(w->map, &t, &us, &vs) || !t) return -1;   /* the plan expects it */
-        e->map = *(const C3D_Tex *) t;
-        e->map.param = (e->map.param & ~GPU_TEXTURE_MODE(7)) | GPU_TEXTURE_MODE(GPU_TEX_PROJECTION);
-        C3D_TexSetWrap(&e->map, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-        e->baked = 1;
-        c3d_tex_hold(w->map);
-        e->fx[2][0] = 2.0f * w->plane[1]; e->fx[2][2] = w->strength;
-        e->fx[6][2] = w->lid[0] - org[1] * w->lid[1]; e->fx[6][3] = w->lid[1];
-        for (i = 0; i < 4; i++) e->fx[7][i] = w->box[i] - org[(i & 1) * 2];
-        for (i = 0; i < 3; i++) e->fx[8][i] = w->cap[i] - org[i];
-        e->fx[5][3] = w->clear[0]; e->fx[8][3] = w->clear[1];
+    e->fx[2][3] = w->phase;
+    if (w->method == TURFX_OVER_CUBE) {
+        e->program = 5;
+        if (!c3d_fx_cube_rows(e, w, org)) return -1;
+    } else {
+        e->program = 4;
+        e->image = w->method == TURFX_OVER_MIRROR && w->of.mirror.image;
+        c3d_fx_mirror_rows(e, w);
     }
     if (f->sky_valid) c3d_tex_hold(f->sky_tex);
     return s_fx_rd_n++;
@@ -229,28 +258,29 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
 
 static int c3d_fx_wrefl_ready(int fxw_i)
 {
-    return fxw_i < 0 || ((!s_fx_rd[fxw_i].warp || gfx_citro3d_scene_copy_tex() != NULL)
-                         && (!s_fx_rd[fxw_i].mirror || gfx_citro3d_mirror_tex() != NULL));
+    return fxw_i < 0 || ((s_fx_rd[fxw_i].program != 6 || gfx_citro3d_scene_copy_tex() != NULL)
+                         && (!s_fx_rd[fxw_i].image || gfx_citro3d_mirror_tex() != NULL));
 }
 
 static __attribute__((noinline)) void c3d_fx_wrefl_apply(int fxw_i, const C3D_Mtx *tf)
 {
     C3dFxWrefl *e = &s_fx_rd[fxw_i];
-    if (e->mirror || e->baked || e->warp) {
-        const void *t = e->baked ? (const void *) &e->map : e->warp ? gfx_citro3d_scene_copy_tex() : gfx_citro3d_mirror_tex();
+    if (e->program != 4 || e->image) {
+        const void *t = e->program == 5 ? (const void *) &e->map : e->program == 6 ? gfx_citro3d_scene_copy_tex() : gfx_citro3d_mirror_tex();
         if (s_bind0_tex != t) {
             C3D_TexBind(0, (C3D_Tex *) t);
             s_bind0_tex = t; s_bind0_ws = -1; s_bind0_wt = -1; s_bind0_f = -1;
         }
     }
-    if (e->warp) { c3d_fx_upload(6, (const float (*)[4]) e->fx); return; }
-    if (s_fx_u1 != e->sky) {
-        C3D_TexSetWrap((C3D_Tex *) e->sky, GPU_REPEAT, GPU_REPEAT);
-        C3D_TexSetFilter((C3D_Tex *) e->sky, GPU_LINEAR, GPU_LINEAR);
-        C3D_TexBind(1, (C3D_Tex *) e->sky);
-        s_fx_u1 = e->sky;
+    if (e->program != 6) {           /* the wobble does not read unit 1 */
+        if (s_fx_u1 != e->sky) {
+            C3D_TexSetWrap((C3D_Tex *) e->sky, GPU_REPEAT, GPU_REPEAT);
+            C3D_TexSetFilter((C3D_Tex *) e->sky, GPU_LINEAR, GPU_LINEAR);
+            C3D_TexBind(1, (C3D_Tex *) e->sky);
+            s_fx_u1 = e->sky;
+        }
+        s_fx_u1_sky = 1;             /* unit 1 holds an effect texture: the white one goes back after the run */
     }
-    s_fx_u1_sky = 1;                 /* unit 1 holds an effect texture: the white one goes back after the run */
-    if (!e->baked) { e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w; }   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
-    c3d_fx_upload(e->baked ? 5 : 4, (const float (*)[4]) e->fx);
+    if (e->program == 4) { e->fx[7][2] = tf->r[1].z; e->fx[7][3] = tf->r[1].w; }   /* the eye's parallax (gfx_citro3d.cpp buildTransform; 0 = none) */
+    c3d_fx_upload(e->program, (const float (*)[4]) e->fx);
 }

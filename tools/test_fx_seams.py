@@ -116,6 +116,9 @@ static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, cons
 #include "%E%/fx.h"
 #include "%E%/fx_sources.inc"
 #include "%E%/fx_glow.inc"
+#include "%E%/water.h"
+#include "%E%/water_mirror.inc"
+#include "%E%/water_cube.inc"
 #include "%E%/fx_water.inc"
 #include "%E%/shadow_round.inc"
 #include "%E%/fx.inc"
@@ -132,9 +135,9 @@ int main(void) {
   mv_scale_translate(mv, 0.35f, 0.35f, 0.35f, 100, -50, 900);
   g_cfg_fx_water = TURFX_WATER_SKY;
   m.key.render = TGFX_RM_FOG_SHADE_A_XLU_SURF; water(&m, 1, 10, mv);
-  ok((m.key.flags & TGFX_MF_WATER) && s_fx_water_n == 1, "1105 river tile (rm 1, 878x27x878 at 0.35) is water");
-  for (i = 0; i < 3; i++) ok(s_fx_water[0].model[i][i] == 0.35f, "model row diagonal");
-  ok(s_fx_water[0].model[0][3] == 100 && s_fx_water[0].model[1][3] == -50 && s_fx_water[0].model[2][3] == 900,
+  ok((m.key.flags & TGFX_MF_WATER) && s_water.n == 1, "1105 river tile (rm 1, 878x27x878 at 0.35) is water");
+  for (i = 0; i < 3; i++) ok(s_water.draw[0].model[i][i] == 0.35f, "model row diagonal");
+  ok(s_water.draw[0].model[0][3] == 100 && s_water.draw[0].model[1][3] == -50 && s_water.draw[0].model[2][3] == 900,
      "model rows carry the translation");
   m.key.flags = 0; m.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_AA; water(&m, 1, 11, mv);
   ok(!(m.key.flags & TGFX_MF_WATER), "opaque section is not water");
@@ -152,15 +155,15 @@ int main(void) {
   /* ---- replay: the parameters of a record ---- */
   { TGfxNativeDraw d; memset(&d, 0, sizeof d); d.mat.key.flags = TGFX_MF_WATER; d.fx = -1;
     ok(!turok_fx_params(&d) && g_turok_fx_water_cur == NULL, "a record without an entry: none");
-    d.fx = 0; ok(turok_fx_params(&d) && g_turok_fx_water_cur == &s_fx_water[0], "entry 0");
-    d.fx = 1; ok(turok_fx_params(&d) && g_turok_fx_water_cur == &s_fx_water[1], "entry 1");
+    d.fx = 0; ok(turok_fx_params(&d) && g_turok_fx_water_cur == &s_water.draw[0], "entry 0");
+    d.fx = 1; ok(turok_fx_params(&d) && g_turok_fx_water_cur == &s_water.draw[1], "entry 1");
     turok_fx_params_done(); ok(g_turok_fx_water_cur == NULL, "gone after the draw"); }
   /* ---- side table cap ---- */
   for (i = 0; i < 80; i++) { m.key.flags = 0; m.key.render = TGFX_RM_XLU_SURF; water(&m, 1, 100 + i, mv); }
-  ok(s_fx_water_n == TURFX_WATER_MAX && s_fx_water_refused == 80 - (TURFX_WATER_MAX - 2), "side table caps and counts refusals");
+  ok(s_water.n == TURFX_WATER_MAX && s_water.refused == 80 - (TURFX_WATER_MAX - 2), "side table caps and counts refusals");
   ok(!(m.key.flags & TGFX_MF_WATER), "a refused record is not flagged (no entry -> no reflection)");
   turok_fx_end_frame();
-  ok(s_fx_water_n == 0 && g_turok_fx_water_cur == NULL, "frame boundary empties the table");
+  ok(s_water.n == 0 && g_turok_fx_water_cur == NULL, "frame boundary empties the table");
   /* ---- sky affine == CScene__DrawSky's texcoord ---- */
   { TGfxMaterial sky; float aff[4], aff3[4]; int k, bad = 0; const float far = 640.0f;
     memset(&sky, 0, sizeof sky); sky.tex = 9; sky.tex_scale_s = 1.0f / 32768.0f; sky.tex_scale_t = 1.0f / 16384.0f;

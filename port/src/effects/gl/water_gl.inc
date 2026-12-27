@@ -109,15 +109,16 @@ static int s_fx_gl_wrefl_last;
 static void fx_gl_wrefl(void)
 {
     const TurokFxFrame *f = &g_turok_fx;
-    const TurokFxWreflDraw *e = g_turok_fx_wrefl_cur;
+    const TurokFxWaterOverlay *e = g_turok_fx_water_over;
+    const TurokFxWaterCube *q = e && e->method == TURFX_OVER_CUBE ? &e->of.cube : NULL;
     int ti = (int) f->sky_tex - 1, sky = 0, baked;
     float c[8], aff[4] = { 0, 0, 0, 0 };
     if (!e || !e->w || s_u_fxw < 0) return;
-    {   float wp[4]; memcpy(wp, e->warp, sizeof wp);
-        if (!s_fx_gl_copy_ok) wp[0] = 0.0f;                   /* no copy this eye: no refraction */
+    {   /* the wobble (none without a copy), whether the mirror's own picture lies under it, the glints, the phase */
+        const float wp[4] = { s_fx_gl_copy_ok ? e->wobble : 0.0f, e->method == TURFX_OVER_MIRROR ? 1.0f : 0.0f, e->glint, e->phase };
         if (s_u_fxwp >= 0) glUniform4fv(s_u_fxwp, 1, wp);
         if (s_u_fxsun >= 0) glUniform4fv(s_u_fxsun, 1, e->sun);
-        if (s_u_fxwf >= 0) glUniform4fv(s_u_fxwf, 1, e->wfade);
+        if (s_u_fxwf >= 0) glUniform4f(s_u_fxwf, e->reach[0], e->reach[1], 0.0f, 0.0f);
         if (wp[0] > 0.0f) { glActiveTexture(GL_TEXTURE0 + FX_GL_COPY_UNIT); glBindTexture(GL_TEXTURE_2D, s_fx_gl_copy); }
         if (wp[2] > 0.0f) {
             const int ni = (int) turok_fx_heat_noise_tex() - 1;
@@ -148,8 +149,8 @@ static void fx_gl_wrefl(void)
     glUniform4f(s_u_fxsky, aff[0], aff[1], aff[2], aff[3]);
     glUniform3f(s_u_fxtint, f->sky_tint[0], f->sky_tint[1], f->sky_tint[2]);
     if (s_u_fxskon >= 0) glUniform1f(s_u_fxskon, sky ? 1.0f : 0.0f);
-    if (s_u_fxpl >= 0) glUniform3fv(s_u_fxpl, 1, e->plane);
-    ti = (int) e->map - 1;
+    if (s_u_fxpl >= 0) glUniform3f(s_u_fxpl, 0.0f, e->ripple, e->phase);
+    ti = q ? (int) q->map - 1 : -1;
     baked = ti >= 0 && ti < s_ntex && s_textures[ti].used;
     if (baked) {
         glActiveTexture(GL_TEXTURE0 + FX_GL_WMAP_UNIT);
@@ -158,16 +159,16 @@ static void fx_gl_wrefl(void)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glActiveTexture(GL_TEXTURE0);
         if (s_u_fxmap >= 0) glUniform1i(s_u_fxmap, FX_GL_WMAP_UNIT);
-        if (s_u_fxbox >= 0) glUniform4fv(s_u_fxbox, 1, e->box);
-        if (s_u_fxlid >= 0) glUniform2fv(s_u_fxlid, 1, e->lid);
-        if (s_u_fxclear >= 0) glUniform2fv(s_u_fxclear, 1, e->clear);
+        if (s_u_fxbox >= 0) glUniform4fv(s_u_fxbox, 1, q->box);
+        if (s_u_fxlid >= 0) glUniform2fv(s_u_fxlid, 1, q->lid);
+        if (s_u_fxclear >= 0) glUniform2fv(s_u_fxclear, 1, q->clear);
     }
-    if (s_u_fxcap >= 0) glUniform4f(s_u_fxcap, e->cap[0], e->cap[1], e->cap[2], baked ? 1.0f : 0.0f);
+    if (s_u_fxcap >= 0) glUniform4f(s_u_fxcap, q ? q->cap[0] : 0.0f, q ? q->cap[1] : 0.0f, q ? q->cap[2] : 0.0f, baked ? 1.0f : 0.0f);
     if (s_u_fxhc >= 0) glUniform4fv(s_u_fxhc, 2, c);
     if (s_u_fxtex >= 0) glUniform1i(s_u_fxtex, FX_GL_SKY_UNIT);
     if (s_mir_tex) { glActiveTexture(GL_TEXTURE0 + FX_GL_MIRROR_UNIT); glBindTexture(GL_TEXTURE_2D, s_mir_tex); glActiveTexture(GL_TEXTURE0); }
     if (s_u_fxmir >= 0) glUniform1i(s_u_fxmir, FX_GL_MIRROR_UNIT);
-    if (s_u_fxmiron >= 0) glUniform1i(s_u_fxmiron, e->mirror && s_mir_tex);
+    if (s_u_fxmiron >= 0) glUniform1i(s_u_fxmiron, e->method == TURFX_OVER_MIRROR && e->of.mirror.image && s_mir_tex);
     if (s_u_fxhcopy >= 0) glUniform1i(s_u_fxhcopy, FX_GL_COPY_UNIT);
     glUniform1i(s_u_fxw, 2);
     s_fx_gl_water_last = 1;

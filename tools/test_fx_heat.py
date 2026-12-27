@@ -117,12 +117,11 @@ int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_sun
 int g_cfg_fx_grass;
 static void turok_fx_grass_end_frame(void) {}   /* the grass (fx_ground.inc) has its own fixture, test_fx_grass.py */
 /* the water's scene reflection (fx_water.inc) has its own fixture, tools/test_fx_wrefl.py */
-static void turok_fx_wrefl_stage(void) {}
+static void turok_fx_water_overlays(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
-static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_water_use(int i) { (void) i; } static void turok_fx_wrefl_use(int i) { (void) i; }
+static void turok_fx_grass_use(int i) { (void) i; } static void turok_fx_piece_use(int i) { (void) i; } static void turok_fx_water_use(int i) { (void) i; } static void turok_fx_overlay_use(int i) { (void) i; }
 static void turok_fx_shadow_end_frame(void) {} static void turok_fx_piece_end_frame(void) {}   /* tools/test_fx_shadow.py */
-static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
 static void turok_fx_round_end_frame(void) {} static void turok_fx_water_end_frame(void) {}   /* shadow_round.inc, fx_water.inc */

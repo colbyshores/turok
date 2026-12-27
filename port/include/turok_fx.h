@@ -212,25 +212,34 @@ void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]);
 void tgfx_mirror_off(void);
 int  tgfx_mirror_available(void);         /* 0 = the backend has no memory for the image: every pool shows the sky */
 #define TURFX_WMAP_R 1.5f   /* the baked map's reach: 1 = the horizon, 1.5 = 22 degrees under it (the capture is 40 units up) */
+/* What only the cube's draws have. Direction d (y up) is in the map at d.xz / (|d| + d.y) / (2 * TURFX_WMAP_R) + 0.5: homogeneous, so a vertex can
+ * compute it. */
 typedef struct {
-    const TurokFxWaterDraw *w;  /* the water draw's object->world rows and world projection */
-    float plane[3];             /* water y, ripple amplitude (mirror: a shift of amplitude * render width / w pixels; baked: the
-                                 * normal's tilt), ripple phase (periods) */
-    float warp[4];              /* wobble amplitude (0 = none), 1 = the mirror's own picture (its image and the sky), glint
-                                 * gain, the second phase */
-    float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
-    float wfade[4];             /* the wobble's near field: amplitude x clamp((R - |eye - W|) * k), (R * k, k, R, 0) */
-    int   mirror;               /* 1 = the mirror image is this pool's; 0 = the sky alone */
-    TGfxTex map;                /* the baked surroundings, 0 = none; the fields below are theirs. Direction d (y up) is at
-                                 * d.xz / (|d| + d.y) / (2 * TURFX_WMAP_R) + 0.5: homogeneous, so a vertex can compute it */
+    TGfxTex map;                /* the baked surroundings */
     float box[4];               /* the walls round the cell: x0, z0, x1, z1 (world) */
     float cap[3];               /* the capture point */
     float lid[2];               /* the fade: clamp(lid[0] - y * lid[1]) at the height y where the ray meets a wall ... */
     float clear[2];             /* ... x clamp(clear[0] + clear[1] / w), 1 - the fog, w the clip w of the whole path there
                                  * (the turn's part is a constant of the vertex programs) */
-    float strength;             /* the reflection's strength after the group's fog fade (the PICA's vertex program) */
-} TurokFxWreflDraw;
-extern const TurokFxWreflDraw *g_turok_fx_wrefl_cur;   /* valid for one TGFX_MF_WREFL draw at replay */
+} TurokFxWaterCube;
+/* ... and what only the mirror's have. */
+typedef struct {
+    int image;                  /* the frame has a mirror image; without one the sky plane shows */
+} TurokFxWaterMirror;
+enum { TURFX_OVER_NONE, TURFX_OVER_MIRROR, TURFX_OVER_CUBE };
+typedef struct {
+    const TurokFxWaterDraw *w;  /* the draw's object->world rows and the world projection */
+    float phase;                /* of the ripple and the wobble (periods) */
+    float ripple;               /* the reflection's ripple. Mirror: a shift of ripple * (render width) / w pixels; cube: the normal's tilt */
+    float strength;             /* of the reflection, after the group's fog fade (the PICA) */
+    float wobble;               /* the wobble's amplitude, 0 = none: its shift is as the mirror's ripple, x clamp(reach[0] - |eye - W| * reach[1]) */
+    float reach[2];
+    float glint;                /* the glints' gain (the PC) */
+    float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
+    uint8_t method;             /* TURFX_OVER_*: what is laid over the water */
+    union { TurokFxWaterMirror mirror; TurokFxWaterCube cube; } of;
+} TurokFxWaterOverlay;
+extern const TurokFxWaterOverlay *g_turok_fx_water_over;   /* valid for one TGFX_MF_WREFL draw at replay */
 /* Backend: a mesh's own vertices and indices (read-only, valid while the handle lives); 0 when unknown. */
 int  tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **idx, int *ni);
 /* Game side (sun.c), read-only like turok_fx_game_lava: the REGFLAG_HASWATER regions of the loaded collision, the

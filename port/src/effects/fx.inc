@@ -123,7 +123,7 @@ void turok_fx_stage_overlays(void)
      * twice and the copy holds the world as the effects found it. */
     if (g_cfg_fx_heat) turok_fx_heat_stage();
     /* the water's scene reflection (fx_water.inc): after the heat warp's copy, so both sample one copy */
-    if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_wrefl_stage();
+    if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_water_overlays();
     if (g_cfg_fx_glow && s_src.n) {
         turok_fx_view_now();
         turok_fx_sources_finish();
@@ -139,21 +139,21 @@ const TurokFxGrassDraw *g_turok_fx_grass_cur;
 const TurokFxLightDraw *g_turok_fx_light_cur;
 const TurokFxHeatDraw  *g_turok_fx_heat_cur;
 const TurokFxWaterDraw *g_turok_fx_water_cur;
-const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
+const TurokFxWaterOverlay *g_turok_fx_water_over;
 static int turok_fx_params(const TGfxNativeDraw *d)
 {
     const uint32_t f = d->mat.key.flags;
     if (d->fx < 0) return 0;
     if (f & TGFX_MF_GRASS) turok_fx_grass_use(d->fx);
     else if (f & TGFX_MF_GLOWLIGHT) turok_fx_piece_use(d->fx);
-    else if (f & TGFX_MF_WREFL) turok_fx_wrefl_use(d->fx);
+    else if (f & TGFX_MF_WREFL) turok_fx_overlay_use(d->fx);
     else if (f & TGFX_MF_HEAT) turok_fx_heat_use(d->fx);
     else turok_fx_water_use(d->fx);
     return 1;
 }
 static void turok_fx_params_done(void)
 {
-    g_turok_fx_grass_cur = NULL; g_turok_fx_light_cur = NULL; g_turok_fx_wrefl_cur = NULL; g_turok_fx_heat_cur = NULL; g_turok_fx_water_cur = NULL;
+    g_turok_fx_grass_cur = NULL; g_turok_fx_light_cur = NULL; g_turok_fx_water_over = NULL; g_turok_fx_heat_cur = NULL; g_turok_fx_water_cur = NULL;
 }
 
 /* ============================ the frame boundary ============================ */
@@ -165,7 +165,6 @@ static __attribute__((noinline)) void turok_fx_end_frame(void)
     turok_fx_light_end_frame();
     turok_fx_shadow_end_frame();
     turok_fx_round_end_frame();
-    turok_fx_wrefl_end_frame();
     turok_fx_water_end_frame();
     turok_fx_sources_end_frame();
     g_turok_fx.sky_valid = s_fx_sky_fresh;
