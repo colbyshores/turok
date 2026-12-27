@@ -185,6 +185,13 @@ C3D_CFLAGS := $(ARCH) -marm -mword-relocations -g -O2 -ffunction-sections -fdata
               -fomit-frame-pointer -fno-math-errno -std=gnu17 -Wall -Wno-sizeof-array-div \
               -DNDEBUG=1 -D__3DS__ -DCITRO3D_BUILD -I$(C3D_DIR)/include -I$(LIBCTRU)/include $(VERIFY_CFLAGS)
 LIBS    := -L$(LIBCTRU)/lib -L$(PORTLIBS)/lib $(C3D_LIB) -lctru -lz -lm
+# The order of the functions: those that run in a frame lie together, those that follow each other side by side, so
+# that fewer of them share a place in the Old 3DS's 16 KB instruction cache. The list is made by tools/func_order.py;
+# FUNC_ORDER= links without it. A line is a function (its section .text.<name>) or a library's member (libc.a:x.o).
+# The linker puts what a section-ordering file names first, so the start code, which must lead, is named too.
+FUNC_ORDER    ?= $(wildcard tools/func_order.txt)
+FUNC_ORDER_LD := $(BUILD)/func_order.ld
+COMMA         := ,
 
 UPDATER_O :=
 ifeq ($(UPDATER_ON),1)
@@ -306,8 +313,13 @@ $(NATIVE_SHADER_O): port/fast3d/shaders/tgfx_native.v.pica
 	$(PICASSO) -o $(BUILD)/tgfx_native.shbin $<
 	$(BIN2S) -a 4 -H port/fast3d/shaders/tgfx_native_shbin.h $(BUILD)/tgfx_native.shbin | $(CC) $(ARCH) -x assembler -c - -o $@
 
-$(OUTPUT).elf: $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(C3D_LIB)
-	$(LD) $(LDFLAGS) $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(LIBS) -o $@
+$(FUNC_ORDER_LD): $(FUNC_ORDER)
+	@mkdir -p $(@D)
+	@{ echo '.text : { KEEP(*(.crt0)) KEEP(*(.init)) . = ALIGN(4);'; \
+	   sed -E -e '/^(#|$$)/d' -e 's/^([^:]+):(.+)$$/*\1:\2(.text .text.*)/;t' -e 's/^(.+)$$/*(.text.\1)/' $(FUNC_ORDER); echo '}'; } > $@
+$(OUTPUT).elf: $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(C3D_LIB) $(if $(FUNC_ORDER),$(FUNC_ORDER_LD))
+	$(LD) $(LDFLAGS) $(if $(FUNC_ORDER),-Wl$(COMMA)--section-ordering-file$(COMMA)$(FUNC_ORDER_LD)) $(ALL_O) $(SHADER_O) $(NATIVE_SHADER_O) $(LIBS) -o $@
+	$(if $(FUNC_ORDER),-@python3 -I tools/func_order.py check $(OUTPUT).map --list $(FUNC_ORDER))
 $(OUTPUT).3dsx: $(OUTPUT).elf
 	$(TDSXTOOL) $< $@
 	@echo "[3ds] built $@"
@@ -469,7 +481,7 @@ $(OUTPUT).cia: $(UNALIGNED_OK) $(OUTPUT).elf $(CIA_DIR)/icon.smdh $(CIA_DIR)/ban
 	@echo "[3ds] built $@"
 
 clean:
-	rm -rf $(OBJDIR) $(C3D_LIB) $(OUTPUT).elf $(OUTPUT).3dsx $(OUTPUT).cia $(CIA_DIR) $(OUTPUT).map $(UNALIGNED_OK) $(BUILD)/unaligned_stores.log $(BUILD)/gfx_citro3d.shbin $(BUILD)/tgfx_native.shbin
+	rm -rf $(OBJDIR) $(C3D_LIB) $(OUTPUT).elf $(OUTPUT).3dsx $(OUTPUT).cia $(CIA_DIR) $(OUTPUT).map $(FUNC_ORDER_LD) $(UNALIGNED_OK) $(BUILD)/unaligned_stores.log $(BUILD)/gfx_citro3d.shbin $(BUILD)/tgfx_native.shbin
 
 # ─── archive.org release pipeline (mirrors ../forsaken Makefile.3ds `release`) ───────
 #
