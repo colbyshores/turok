@@ -57,8 +57,8 @@ i_mesh = geom.find("pSunVerts ? (Vtx*) pSunVerts : newVertices")
 i_reset = geom.find("pSunVerts = NULL;")
 ok(0 < i_reset < i_prelit < i_hook < i_loop < i_mesh,
    "geometry.c: reset, PRELIT test, render copy, the game's own bake, then the mesh")
-ok("if (nParts < 3)\n\t\t\t\t\t\t\tpSunVerts = turok_sunlight_section" in geom,
-   "morph nodes (nParts >= 3) keep the game's colours")
+ok("if (nParts < MORPH_MIN_PARTS)\n\t\t\t\t\t\t\tpSunVerts = turok_sunlight_section" in geom,
+   "morph nodes (nParts >= MORPH_MIN_PARTS) keep the game's colours")
 calls = []
 for f in sorted((repo / "src/PR/tengine").glob("*.c")) + sorted((repo / "port/src").rglob("*.[ci]*")):
     if f.name == "fx_sunlight.c":
