@@ -324,6 +324,7 @@ void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
         glBindVertexArray((GLuint) cre_vao);
         glBindBuffer(GL_ARRAY_BUFFER, (GLuint) cre_abuf);
     }
+    s_meshes[i].moves = 1;
     memcpy(s_meshes[i].verts, v, (size_t)nv * sizeof(TGfxVtxN64));
     { float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
       for (int j = 0; j < nv; j++) {
@@ -331,6 +332,10 @@ void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
           for (int k = 0; k < 3; k++) { if (p[k] < mn[k]) mn[k] = p[k]; if (p[k] > mx[k]) mx[k] = p[k]; }
       }
       for (int k = 0; k < 3; k++) { s_meshes[i].mn[k] = mn[k]; s_meshes[i].mx[k] = mx[k]; } }
+}
+int tgfx_mesh_is_dynamic(TGfxMesh m) {
+    int i = (int) m - 1;
+    return i >= 0 && i < s_nmesh && s_meshes[i].used && s_meshes[i].moves;
 }
 void tgfx_mesh_release(TGfxMesh m) {
     int i = (int)m - 1;

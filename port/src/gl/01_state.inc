@@ -4,6 +4,7 @@
 /* ============================ handle tables ============================ */
 typedef struct { GLuint vbo, ibo; GLsizei index_count; uint64_t hash; int used;
                  int refs;   /* owners sharing this content hash (dedup) */
+                 int moves;  /* a morph destination: tgfx_mesh_update_verts rewrites it */
                  /* object-space AABB, for the near-plane straddle test */
                  float mn[3], mx[3];
                  /* CPU copy for the near clipper: a straddling section cannot be handed to GL

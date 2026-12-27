@@ -9,6 +9,8 @@ typedef struct {
     const void *sky;             /* unit 1 */
     uint8_t     program;         /* C3D_FX_MIRROR, _CUBE or _WOBBLE */
     uint8_t     image;           /* MIRROR: unit 0 is the mirror image */
+    int           nrun;
+    TurokFxTriRun run[TURFX_WRUN_MAX];   /* one draw packet each */
     C3D_Tex     map;             /* CUBE: unit 0, the map with a projective header */
 } C3dFxWrefl;
 void c3d_fx_mirror_stage(C3dFxWrefl *e, const TurokFxWaterOverlay *w);

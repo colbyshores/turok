@@ -6,7 +6,8 @@
  *
  * ONE DRAW PER GROUP. A group is a pool's part inside one square of the FXW_CELL grid, or with cubes the water one probe serves plus a band
  * where the neighbours' pictures cross-fade. Its overlay is one draw of one mesh: its sections in world space round the cell's centre, cut
- * finer where their triangles are long (all the overlay computes is per vertex). Built the first frame a new section is seen, one a frame.
+ * finer where their triangles are long (all the overlay computes is per vertex). A section is cut once, when it is first in view, and put
+ * behind the ones the mesh has; a frame draws the sections in view and no others, so what a group has seen before costs nothing.
  *
  * THE NEAR FIELD. With the wobble on, a near group draws a finer grid, which carries the wobble's short waves: the scene copy sampled at the
  * pixel's own place plus their shift. The amplitude fades to zero with the distance (half a pixel at fxw_warp_radius), so nothing shows at
@@ -39,21 +40,24 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
 #define FXW_TESS_LEN_BAKED  120.0f    /* the cube's lookup is not linear across a triangle; against a 40-unit grid at most 0.3 % of a view's pixels are off by over 4 */
 #define FXW_TESS_LEN_WARP   48.0f    /* the surface warp: a quarter of its ~120-unit waves, so a vertex grid carries them */
 #define FXW_TESS_NMAX        8
+#define FXW_BUILD_VERTS    512       /* a frame builds one mesh, and more while they are this small together */
 typedef struct {
-    TGfxMesh mesh;                   /* the source section */
-    uint64_t hash;
-    float    model[3][4];            /* object -> world rows */
     int32_t  foot[4];                /* its world xz box, whole units: two layers on one footprint are one surface */
+    uint32_t seen;                   /* s_water.frame + 1 of the last frame it was staged ... */
+    uint16_t entry;                  /* ... and its entry in s_water.draw then */
+    uint16_t in;                     /* the grids that hold it, one bit each (without triangles where it carries no weight) */
+    TurokFxTriRun tri[2];            /* its triangles there */
 } FxwSec;
+_Static_assert(FXW_SEC_MAX <= 2 * TURFX_WRUN_MAX, "every other section in view fits an overlay's runs");
 typedef struct {
     int      pool, probe, cx, cz;    /* the key: the pool and its probe, or (probe -1, no cubes) the grid cell */
     float    org[3];                 /* the merged mesh's origin (world): the cell's centre at the water */
-    float    box[4];                 /* the group's water (x0 z0 x1 z1), for the near test */
+    float    box[4];                 /* the group's water in view (x0 z0 x1 z1) */
     TGfxMesh mesh[2];                /* 0 the coarse grid, 1 the warp's fine grid */
-    int      dirty[2], none[2];      /* none: built, and none of its water carries weight (nothing to draw) */
     int      near_;                  /* within the warp's radius (hysteresis) */
-    int      nsec;
+    int      nsec, nin[2];
     FxwSec   sec[FXW_SEC_MAX];
+    uint8_t  order[2][FXW_SEC_MAX];  /* the sections of each grid as they lie in its mesh */
     uint32_t seen;                   /* s_water.frame + 1 of the last frame a section was staged */
     int      first_entry;            /* this frame's first water record of the group: its entry in s_water.draw */
 } FxwGroup;
@@ -66,9 +70,13 @@ static struct {
     unsigned refused;                           /* read by the tests */
     WaterPool pool[FXW_POOL_MAX];               /* the level's */
     int      npool, pools_read, cubes;          /* cubes: the baked maps were wanted when the pools were read */
+    uint32_t waves;                             /* the pools whose water has waves, one bit each ... */
+    float    wave_y[FXW_POOL_MAX];              /* ... and the height it is cut at */
     uint32_t sig;                               /* the collision they were read from */
     FxwGroup group[TURFX_WREFL_MAX];
     int      ngroup;
+    uint32_t retry;                             /* the frame from which a mesh may be built, `fails` failed builds after another */
+    int      fails;
     uint8_t  order[TURFX_WREFL_MAX];            /* the groups by probe: the draw order the weights are built for */
     TurokFxWaterOverlay over[TURFX_WREFL_MAX];  /* this frame's overlay draws */
     TurokFxWaterDraw over_w[TURFX_WREFL_MAX];   /* their object -> world rows (a translation) and projection */
@@ -82,7 +90,7 @@ int water_level(void) { return s_water.level; }
  * it marks the material with TGFX_MF_WATER and keeps the section's object -> world rows and projection in a side table that is
  * read back in stream order at replay. */
 _Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
-static int fxw_assign(int entry, TGfxMesh m, const float b[5], const float *mv);
+static int fxw_assign(int entry, const float b[5]);
 
 __attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, uint32_t idx1, const float *mv)
 {
@@ -116,7 +124,7 @@ __attribute__((noinline)) void turok_fx_water_stage(TGfxNativeDraw *d, uint32_t 
         const float pz = cx * mv[2] + cy * mv[6] + cz * mv[10] + mv[14];
         float b[5];                              /* world x0, z0, x1, z1 and the water height */
         b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
-        if (!fxw_assign(s_water.n, m, b, mv)) return;   /* no water pool under it: not water */
+        if (!fxw_assign(s_water.n, b)) return;   /* no water pool under it: not water */
     }
     d->fx = (int16_t) s_water.n++;
     if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_BAKED) d->mat.key.flags |= TGFX_MF_WATER;
@@ -132,7 +140,7 @@ static __attribute__((noinline)) void fxw_pools_read(void)
     uint16_t *pool = (uint16_t *) malloc(FXW_REG_MAX * sizeof(uint16_t));
     int n = -1, i, c;
     uint32_t sig = 0;
-    s_water.npool = 0;
+    s_water.npool = 0; s_water.waves = 0;
     if (tri && elev && pool) n = turok_fx_game_water(tri, elev, pool, FXW_REG_MAX, &sig);
     for (i = 0; i < n; i++) {
         WaterPool *p;
@@ -180,6 +188,7 @@ static void fxw_groups_release(void)
     int i;
     for (i = 0; i < s_water.ngroup; i++) { slot_mesh_drop(&s_water.group[i].mesh[0]); slot_mesh_drop(&s_water.group[i].mesh[1]); }
     s_water.ngroup = 0;
+    s_water.retry = s_water.frame; s_water.fails = 0;
 }
 /* floor(v / FXW_CELL) without vcvt or floorf: the nearest of v/CELL - 0.5 (|v| < 2^22 * CELL) */
 static int fxw_cell(float v) { return turok_fx_f2i(v * (1.0f / FXW_CELL) - 0.5f); }
@@ -214,42 +223,42 @@ static int fxw_group_of(int pool, int probe, int cx, int cz)
     memset(G, 0, sizeof *G);
     G->pool = pool; G->probe = probe; G->cx = cx; G->cz = cz;
     G->org[0] = ((float) cx + 0.5f) * FXW_CELL; G->org[1] = (float) turok_fx_f2i(s_water.pool[pool].elev); G->org[2] = ((float) cz + 0.5f) * FXW_CELL;
-    G->box[0] = G->box[1] = 1.0e9f; G->box[2] = G->box[3] = -1.0e9f;
     G->first_entry = -1;
     for (i = g; i > 0 && s_water.group[s_water.order[i - 1]].probe > probe; i--) s_water.order[i] = s_water.order[i - 1];
     s_water.order[i] = (uint8_t) g;
     return g;
 }
 
-/* The section joins the group: the group draws this frame, and a section new to it dirties its mesh (cold). The water
- * at 1105 is two translucent layers on one footprint (two meshes): one reflection per footprint, or the blend would
- * lay it on twice. */
-static void fxw_join(int g, int entry, TGfxMesh m, const float b[5], const int32_t ft[4], const float *mv)
+/* The section joins the group, which draws it this frame. The water at 1105 is two translucent layers on one footprint (two meshes): one
+ * reflection per footprint, or the blend would lay it on twice. */
+static void fxw_join(int g, int entry, const float b[5], const int32_t ft[4])
 {
+    const uint32_t now = s_water.frame + 1;
     FxwGroup *G;
     FxwSec *S;
-    int i, k;
+    int k;
     if (g < 0) return;
     G = &s_water.group[g];
-    if (G->seen != s_water.frame + 1) { G->seen = s_water.frame + 1; G->first_entry = entry; }
     for (k = 0; k < G->nsec; k++) {
-        FxwSec *old = &G->sec[k];
-        const int32_t *o = old->foot;
+        const int32_t *o = G->sec[k].foot;
         if (o[0] - ft[0] < 3 && ft[0] - o[0] < 3 && o[1] - ft[1] < 3 && ft[1] - o[1] < 3
-            && o[2] - ft[2] < 3 && ft[2] - o[2] < 3 && o[3] - ft[3] < 3 && ft[3] - o[3] < 3) {
-            if (tgfx_mesh_hash(old->mesh) != old->hash) {   /* its mesh died with a level reset: this is the reloaded one */
-                old->mesh = m; old->hash = tgfx_mesh_hash(m);
-                G->dirty[0] = G->dirty[1] = 1;
-            }
-            return;
-        }
+            && o[2] - ft[2] < 3 && ft[2] - o[2] < 3 && o[3] - ft[3] < 3 && ft[3] - o[3] < 3) break;
     }
-    if (G->nsec >= FXW_SEC_MAX) return;
-    S = &G->sec[G->nsec++];
-    memcpy(S->foot, ft, sizeof S->foot);
-    S->mesh = m; S->hash = tgfx_mesh_hash(m);
-    for (i = 0; i < 3; i++) { S->model[i][0] = mv[i]; S->model[i][1] = mv[4 + i]; S->model[i][2] = mv[8 + i]; S->model[i][3] = mv[12 + i]; }
-    G->dirty[0] = G->dirty[1] = 1;
+    if (k >= FXW_SEC_MAX) return;
+    S = &G->sec[k];
+    if (k == G->nsec) {
+        G->nsec++;
+        memset(S, 0, sizeof *S);
+        memcpy(S->foot, ft, sizeof S->foot);
+    }
+    if (S->seen == now) return;
+    S->seen = now;
+    S->entry = (uint16_t) entry;
+    if (G->seen != now) {
+        G->seen = now; G->first_entry = entry;
+        memcpy(G->box, b, sizeof G->box);
+        return;
+    }
     if (TURFX_LT(b[0], G->box[0])) G->box[0] = b[0];
     if (TURFX_LT(b[1], G->box[1])) G->box[1] = b[1];
     if (TURFX_LT(G->box[2], b[2])) G->box[2] = b[2];
@@ -258,7 +267,7 @@ static void fxw_join(int g, int entry, TGfxMesh m, const float b[5], const int32
 
 /* A water candidate, while something is laid over the water (the cubes, the mirror, the wobble): 0 = not water (no pool under it);
  * else the section joins its grid cell's group, or that of every probe that can carry weight on it. */
-static __attribute__((noinline)) int fxw_assign(int entry, TGfxMesh m, const float b[5], const float *mv)
+static __attribute__((noinline)) int fxw_assign(int entry, const float b[5])
 {
     uint8_t probe[WATER_PROBE_MAX];
     int32_t ft[4];
@@ -268,19 +277,19 @@ static __attribute__((noinline)) int fxw_assign(int entry, TGfxMesh m, const flo
     if (pool < 0) return 0;
     for (i = 0; i < 4; i++) ft[i] = turok_fx_f2i(b[i]);
     n = water_cube_serving(pool, b, probe);
-    if (!n) fxw_join(fxw_group_of(pool, -1, fxw_cell(0.5f * (b[0] + b[2])), fxw_cell(0.5f * (b[1] + b[3]))), entry, m, b, ft, mv);
+    if (!n) fxw_join(fxw_group_of(pool, -1, fxw_cell(0.5f * (b[0] + b[2])), fxw_cell(0.5f * (b[1] + b[3]))), entry, b, ft);
     for (i = 0; i < n; i++) {
         const float *c = water_cube_cell(probe[i]);
-        fxw_join(fxw_group_of(pool, probe[i], fxw_cell(0.5f * (c[0] + c[2])), fxw_cell(0.5f * (c[1] + c[3]))), entry, m, b, ft, mv);
+        fxw_join(fxw_group_of(pool, probe[i], fxw_cell(0.5f * (c[0] + c[2])), fxw_cell(0.5f * (c[1] + c[3]))), entry, b, ft);
     }
     return 1;
 }
 
-/* Cold: the group's merged mesh, its sections in world space around the origin, each triangle cut into an n x n
- * grid (n per section, from its longest edge in world units: two triangles of one section share their cut points).
- * Vertex colour r, g = the probe's weight there and the sum of the weights drawn over it (fxw_weights). A triangle the
+/* Cold: the sections in view that a grid does not hold yet go behind the ones it has, in world space around the origin, each triangle cut into
+ * an n x n grid (n per section, from its longest edge in world units: two triangles of one section share their cut points).
+ * Vertex colour r, g = the probe's weight there and the sum of the weights drawn over it (water_cube_weights). A triangle the
  * probe has no weight on is left out, and one in the band is cut finer first, the same way in both neighbours: near the
- * eye a band triangle fills the screen, once per probe. G->none = the group has no triangle. */
+ * eye a band triangle fills the screen, once per probe. */
 #define FXW_BAND_CUTS 1              /* a band triangle is cut this often, into four each time */
 typedef struct { const FxwGroup *G; TGfxVtxN64 *v; uint16_t *ix; int nv, ni, spare; } FxwBuild;   /* spare: room for more corners */
 static int fxw_vtx(FxwBuild *B, int16_t x, int16_t y, int16_t z)
@@ -314,89 +323,155 @@ static void fxw_tri(FxwBuild *B, int a, int b, int c, int cuts)
     }
     B->ix[B->ni++] = (uint16_t) a; B->ix[B->ni++] = (uint16_t) b; B->ix[B->ni++] = (uint16_t) c;
 }
-static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine)
+/* The height at which water with waves is cut (the game moves its vertices every frame): one for the pool, the middle of its waves. Heights
+ * taken from each section as it comes into view would not meet at the sections' edges. */
+static float fxw_level(int pool, TGfxMesh mesh, const float model[3][4])
 {
-    const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_BAKED : FXW_TESS_LEN);
-    const int cuts = G->probe >= 0 ? FXW_BAND_CUTS : 0;
-    int s, total_v = 0, total_i = 0;
-    int nsec_n[FXW_SEC_MAX];
-    FxwBuild B = { G, NULL, NULL, 0, 0, 0 };
-    uint64_t hh = 0x6678777400000000ULL ^ (uint64_t) (uint32_t) (G->cx * 7919 + G->cz * 131 + G->pool + G->probe * 65537) ^ ((uint64_t) fine << 40);
-    /* pass 1: the grid size per section and the totals */
-    for (s = 0; s < G->nsec; s++) {
-        const FxwSec *S = &G->sec[s];
-        const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, j, n;
-        float lmax = 0.0f;
-        nsec_n[s] = 0;
-        if (tgfx_mesh_hash(S->mesh) != S->hash || !tgfx_mesh_geometry(S->mesh, &v, &nv, &ix, &ni)) continue;
-        for (t = 0; t + 2 < ni; t += 3)
-            for (j = 0; j < 3; j++) {
-                const TGfxVtxN64 *a = &v[ix[t + j]], *c = &v[ix[t + (j + 1) % 3]];
-                float d[3], l2 = 0.0f; int r;
-                for (r = 0; r < 3; r++)
-                    d[r] = S->model[r][0] * (float) (a->x - c->x) + S->model[r][1] * (float) (a->y - c->y) + S->model[r][2] * (float) (a->z - c->z);
-                l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                if (l2 > lmax) lmax = l2;
-            }
-        n = turok_fx_f2i(sqrtf(lmax) / len + 0.4999f);   /* ceil, solved */
-        if (n < 1) n = 1;
-        if (n > FXW_TESS_NMAX) n = FXW_TESS_NMAX;
-        if (total_v + (ni / 3) * ((n + 1) * (n + 2) / 2) > 65535) continue;
-        nsec_n[s] = n;
-        total_v += (ni / 3) * ((n + 1) * (n + 2) / 2);
-        total_i += (ni / 3) * n * n * 3;
-        hh = hh * 1099511628211ULL ^ S->hash ^ (uint64_t) n;
+    const float *mn, *mx;
+    if (!(s_water.waves >> pool & 1) && tgfx_mesh_bounds(mesh, &mn, &mx)) {
+        s_water.waves |= 1u << pool;
+        s_water.wave_y[pool] = 0.5f * (model[1][0] * (mn[0] + mx[0]) + model[1][1] * (mn[1] + mx[1]) + model[1][2] * (mn[2] + mx[2])) + model[1][3];
     }
-    G->none[fine] = 0;
-    if (!total_v) return 0;
-    if (cuts) B.spare = total_v + 1024 < 65535 - total_v ? total_v + 1024 : 65535 - total_v;
-    B.v = (TGfxVtxN64 *) malloc((size_t) (total_v + B.spare) * sizeof *B.v);
-    B.ix = (uint16_t *) malloc((size_t) (total_i + 3 * B.spare) * sizeof *B.ix);
-    if (!B.v || !B.ix) { free(B.v); free(B.ix); return 0; }
-    for (s = 0; s < G->nsec; s++) {
-        const FxwSec *S = &G->sec[s];
-        const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, i, j, r;
-        const int n = nsec_n[s];
-        const float inv = n ? 1.0f / (float) n : 0.0f;
-        if (!n || !tgfx_mesh_geometry(S->mesh, &v, &nv, &ix, &ni)) continue;
-        for (t = 0; t + 2 < ni; t += 3) {
-            float p[3][3];
-            const int base = B.nv;
-            for (j = 0; j < 3; j++) {
-                const TGfxVtxN64 *q = &v[ix[t + j]];
-                for (r = 0; r < 3; r++)
-                    p[j][r] = S->model[r][0] * (float) q->x + S->model[r][1] * (float) q->y + S->model[r][2] * (float) q->z
-                              + S->model[r][3] - G->org[r];
+    return s_water.wave_y[pool];
+}
+/* One section into the mesh, n cuts along an edge. */
+static void fxw_section(FxwBuild *B, TGfxMesh mesh, const float model[3][4], int n, int cuts)
+{
+    const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, i, j, r;
+    const float inv = 1.0f / (float) n;
+    const int waves = tgfx_mesh_is_dynamic(mesh);
+    const float level = waves ? fxw_level(B->G->pool, mesh, model) - B->G->org[1] : 0.0f;
+    if (!tgfx_mesh_geometry(mesh, &v, &nv, &ix, &ni)) return;
+    for (t = 0; t + 2 < ni; t += 3) {
+        float p[3][3];
+        const int base = B->nv;
+        for (j = 0; j < 3; j++) {
+            const TGfxVtxN64 *q = &v[ix[t + j]];
+            for (r = 0; r < 3; r++)
+                p[j][r] = model[r][0] * (float) q->x + model[r][1] * (float) q->y + model[r][2] * (float) q->z + model[r][3] - B->G->org[r];
+            if (waves) p[j][1] = level;
+        }
+        /* lattice (i, j), i + j <= n: P = p0 + (p1 - p0) * i/n + (p2 - p0) * j/n */
+        for (i = 0; i <= n; i++)
+            for (j = 0; j <= n - i; j++) {
+                const float a = (float) i * inv, bb = (float) j * inv;
+                fxw_vtx(B, fxw_s16(p[0][0] + (p[1][0] - p[0][0]) * a + (p[2][0] - p[0][0]) * bb),
+                        fxw_s16(p[0][1] + (p[1][1] - p[0][1]) * a + (p[2][1] - p[0][1]) * bb),
+                        fxw_s16(p[0][2] + (p[1][2] - p[0][2]) * a + (p[2][2] - p[0][2]) * bb));
             }
-            /* lattice (i, j), i + j <= n: P = p0 + (p1 - p0) * i/n + (p2 - p0) * j/n */
-            for (i = 0; i <= n; i++)
-                for (j = 0; j <= n - i; j++) {
-                    const float a = (float) i * inv, bb = (float) j * inv;
-                    fxw_vtx(&B, fxw_s16(p[0][0] + (p[1][0] - p[0][0]) * a + (p[2][0] - p[0][0]) * bb),
-                            fxw_s16(p[0][1] + (p[1][1] - p[0][1]) * a + (p[2][1] - p[0][1]) * bb),
-                            fxw_s16(p[0][2] + (p[1][2] - p[0][2]) * a + (p[2][2] - p[0][2]) * bb));
-                }
-            /* row i of the lattice starts at base + sum_{r<i} (n + 1 - r) */
-            for (i = 0; i < n; i++) {
-                const int r0 = base + i * (n + 1) - (i * (i - 1)) / 2;
-                const int r1 = r0 + (n + 1 - i);
-                for (j = 0; j < n - i; j++) {
-                    fxw_tri(&B, r0 + j, r1 + j, r0 + j + 1, cuts);
-                    if (j + 1 < n - i) fxw_tri(&B, r0 + j + 1, r1 + j, r1 + j + 1, cuts);
-                }
+        /* row i of the lattice starts at base + sum_{r<i} (n + 1 - r) */
+        for (i = 0; i < n; i++) {
+            const int r0 = base + i * (n + 1) - (i * (i - 1)) / 2;
+            const int r1 = r0 + (n + 1 - i);
+            for (j = 0; j < n - i; j++) {
+                fxw_tri(B, r0 + j, r1 + j, r0 + j + 1, cuts);
+                if (j + 1 < n - i) fxw_tri(B, r0 + j + 1, r1 + j, r1 + j + 1, cuts);
             }
         }
     }
-    G->none[fine] = !B.ni;
-    if (B.ni) slot_mesh_create(&G->mesh[fine], B.v, B.nv, B.ix, B.ni, hh);
-    else slot_mesh_drop(&G->mesh[fine]);
+}
+/* How often a section's edges are cut, from the longest one; 0 = it has no triangles. *nt: how many it has. */
+static int fxw_section_cuts(TGfxMesh mesh, const float model[3][4], float len, int *nt)
+{
+    const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, t, j, r, n;
+    float lmax = 0.0f;
+    if (!tgfx_mesh_geometry(mesh, &v, &nv, &ix, &ni) || ni < 3) return 0;
+    for (t = 0; t + 2 < ni; t += 3)
+        for (j = 0; j < 3; j++) {
+            const TGfxVtxN64 *a = &v[ix[t + j]], *c = &v[ix[t + (j + 1) % 3]];
+            float d[3], l2;
+            for (r = 0; r < 3; r++)
+                d[r] = model[r][0] * (float) (a->x - c->x) + model[r][1] * (float) (a->y - c->y) + model[r][2] * (float) (a->z - c->z);
+            l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            if (l2 > lmax) lmax = l2;
+        }
+    *nt = ni / 3;
+    n = turok_fx_f2i(sqrtf(lmax) / len + 0.4999f);   /* ceil, solved */
+    return n < 1 ? 1 : (n > FXW_TESS_NMAX ? FXW_TESS_NMAX : n);
+}
+/* 0 = no memory; the mesh is as it was, or gone with all it held. *made: the vertices added. */
+static __attribute__((noinline)) int fxw_group_build(FxwGroup *G, int fine, int *made)
+{
+    const float len = fine ? FXW_TESS_LEN_WARP : (G->probe >= 0 ? FXW_TESS_LEN_BAKED : FXW_TESS_LEN);
+    const int cuts = G->probe >= 0 ? FXW_BAND_CUTS : 0;
+    const TGfxVtxN64 *ov = NULL; const uint16_t *oix = NULL;
+    int onv = 0, oni = 0, s, new_v = 0, new_t = 0, room;
+    uint8_t n[FXW_SEC_MAX];
+    FxwBuild B = { G, NULL, NULL, 0, 0, 0 };          /* starts as the mesh the grid has */
+    uint64_t hh = 0x6678777400000000ULL ^ (uint64_t) (uint32_t) (G->cx * 7919 + G->cz * 131 + G->pool + G->probe * 65537) ^ ((uint64_t) fine << 40);
+    if (tgfx_mesh_geometry(G->mesh[fine], &ov, &onv, &oix, &oni)) hh = tgfx_mesh_hash(G->mesh[fine]);
+    B.nv = onv; B.ni = oni;
+    /* pass 1: the grid size per new section and the totals */
+    for (s = 0; s < G->nsec; s++) {
+        const FxwSec *S = &G->sec[s];
+        int nt, v;
+        n[s] = 0;
+        if (S->seen != G->seen || (S->in >> fine & 1)) continue;
+        n[s] = (uint8_t) fxw_section_cuts(turok_stage_record(s_water.rec[S->entry])->mesh, s_water.draw[S->entry].model, len, &nt);
+        if (!n[s]) continue;
+        v = nt * ((n[s] + 1) * (n[s] + 2) / 2);
+        if (onv + new_v + v > 65535 || oni / 3 + new_t + nt * n[s] * n[s] > 65535) { n[s] = 0; continue; }   /* no room in the mesh */
+        new_v += v;
+        new_t += nt * n[s] * n[s];
+        hh = (hh * 1099511628211ULL ^ tgfx_mesh_hash(turok_stage_record(s_water.rec[S->entry])->mesh) ^ n[s]) * 1099511628211ULL
+             ^ (uint32_t) S->foot[0] ^ ((uint64_t) (uint32_t) S->foot[1] << 32);
+    }
+    if (new_v) {
+        if (cuts) {   /* a cut takes 3 corners and 3 triangles */
+            B.spare = new_v + 1024;
+            room = 65535 - onv - new_v; if (B.spare > room) B.spare = room;
+            room = 65535 - oni / 3 - new_t; if (B.spare > room) B.spare = room;
+        }
+        B.v = (TGfxVtxN64 *) malloc((size_t) (onv + new_v + B.spare) * sizeof *B.v);
+        B.ix = (uint16_t *) malloc((size_t) (oni + 3 * (new_t + B.spare)) * sizeof *B.ix);
+        if (!B.v || !B.ix) { free(B.v); free(B.ix); return 0; }
+        if (oni) { memcpy(B.v, ov, (size_t) onv * sizeof *B.v); memcpy(B.ix, oix, (size_t) oni * sizeof *B.ix); }
+    }
+    /* pass 2: the cuts */
+    for (s = 0; s < G->nsec; s++) {
+        FxwSec *S = &G->sec[s];
+        const int t0 = B.ni / 3;
+        if (S->seen != G->seen || (S->in >> fine & 1)) continue;
+        if (n[s]) fxw_section(&B, turok_stage_record(s_water.rec[S->entry])->mesh, s_water.draw[S->entry].model, n[s], cuts);
+        S->tri[fine].first = (uint16_t) t0; S->tri[fine].n = (uint16_t) (B.ni / 3 - t0);
+        S->in |= (uint16_t) (1 << fine);
+        G->order[fine][G->nin[fine]++] = (uint8_t) s;
+    }
+    *made = new_v;
+    if (B.ni > oni) {
+        slot_mesh_create(&G->mesh[fine], B.v, B.nv, B.ix, B.ni, hh);
 #if !defined(PLATFORM_3DS)
-    if (turokEnv(TENV_FXW_CENSUS))
-        fprintf(stderr, "[fxw-group] pool %d cell %d,%d probe %d: %d sections -> %d tris, %d verts (%s grid)\n",
-                G->pool, G->cx, G->cz, G->probe, G->nsec, B.ni / 3, B.nv, fine ? "warp" : "reflection");
+        if (turokEnv(TENV_FXW_CENSUS))
+            fprintf(stderr, "[fxw-group] pool %d cell %d,%d probe %d: %d sections -> %d tris, %d verts (%s grid), %d verts new\n",
+                    G->pool, G->cx, G->cz, G->probe, G->nin[fine], B.ni / 3, B.nv, fine ? "warp" : "reflection", B.nv - onv);
 #endif
+        if (G->mesh[fine] == TGFX_NULL) {             /* the last one went for it */
+            for (s = 0; s < G->nsec; s++) G->sec[s].in &= (uint16_t) ~(1 << fine);
+            G->nin[fine] = 0;
+        }
+    }
     free(B.v); free(B.ix);
-    return B.ni == 0 || G->mesh[fine] != TGFX_NULL;
+    return B.ni == oni || G->mesh[fine] != TGFX_NULL;
+}
+/* A section in view is not in the grid yet. */
+static int fxw_wants_build(const FxwGroup *G, int fine)
+{
+    int s;
+    for (s = 0; s < G->nsec; s++) if (G->sec[s].seen == G->seen && !(G->sec[s].in >> fine & 1)) return 1;
+    return 0;
+}
+/* The triangles of the sections in view, those that lie one after the other as one run. */
+static int fxw_runs(const FxwGroup *G, int fine, TurokFxTriRun run[TURFX_WRUN_MAX])
+{
+    int k, n = 0;
+    for (k = 0; k < G->nin[fine]; k++) {
+        const FxwSec *S = &G->sec[G->order[fine][k]];
+        const TurokFxTriRun t = S->tri[fine];
+        if (S->seen != G->seen || !t.n) continue;
+        if (n && run[n - 1].first + run[n - 1].n == t.first) run[n - 1].n += t.n;
+        else run[n++] = t;
+    }
+    return n;
 }
 
 /* ============================ the overlay draws ============================
@@ -468,6 +543,8 @@ static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, in
     float mp[16], fog, wv, share = 0.0f;
     uint32_t flags = TGFX_MF_WREFL;
     int i, k;
+    memset(e, 0, sizeof *e);
+    if (!(e->nrun = fxw_runs(G, fine, e->run))) return;
     /* the group's rows: a translation by its origin; the projection its first water record was staged with */
     memset(w->model, 0, sizeof w->model);
     for (i = 0; i < 3; i++) { w->model[i][i] = 1.0f; w->model[i][3] = G->org[i]; }
@@ -475,7 +552,6 @@ static void fxw_overlay(const FxwGroup *G, int fine, int method, int reflect, in
     /* mp = T(origin) * proj (row vectors): the projection with its translation row moved by the origin */
     memcpy(mp, w->proj, sizeof mp);
     for (k = 0; k < 4; k++) mp[12 + k] += G->org[0] * w->proj[k] + (G->org[1] + FXW_LIFT) * w->proj[4 + k] + G->org[2] * w->proj[8 + k];
-    memset(e, 0, sizeof *e);
     e->w = w;
     e->phase = phase;
     /* what it reflects */
@@ -526,7 +602,7 @@ __attribute__((noinline)) void turok_fx_water_overlays(void)
     const float R = fxw_warp_radius();   /* the near radius: the wobble's and the fine grid's reach */
     float phase;
     uint32_t pools;
-    int o, pass, built = 0;
+    int o, pass, built = 0, made;
     water_cube_frame();
     if (!s_water.n) return;
     turok_fx_view_now();
@@ -543,8 +619,12 @@ __attribute__((noinline)) void turok_fx_water_overlays(void)
         const TGfxNativeDraw *rec;
         if (G->seen != s_water.frame + 1 || (!pass && !(warp && G->near_))) continue;
         if (!mirror && !cube && !(wob && want)) continue;       /* the water draw's own sky is all there is */
-        if ((G->dirty[want] || (G->mesh[want] == TGFX_NULL && !G->none[want])) && !built) {   /* one build a frame (cold) */
-            if (fxw_group_build(G, want)) { built = 1; G->dirty[want] = 0; }   /* else its sections are not there yet: the next frame asks again */
+        if (built < FXW_BUILD_VERTS && (int32_t) (s_water.frame - s_water.retry) >= 0 && fxw_wants_build(G, want)) {   /* cold */
+            if (fxw_group_build(G, want, &made)) { built += made; s_water.fails = 0; }
+            else {                                              /* no memory: again after 32 frames, then 64, up to 2048 */
+                s_water.retry = s_water.frame + (32u << s_water.fails);
+                if (s_water.fails < 6) s_water.fails++;
+            }
         }
         fine = want && G->mesh[1] != TGFX_NULL;                 /* the fine grid not built yet: coarse, no wobble, this frame */
         if (G->mesh[fine] == TGFX_NULL || (!pass && !fine)) continue;
@@ -561,6 +641,13 @@ __attribute__((noinline)) void turok_fx_water_overlays(void)
 __attribute__((noinline)) void turok_fx_water_end_frame(void)
 {
     water_mirror_end_frame(s_water.nover);
+#if !defined(PLATFORM_3DS)
+    if (s_water.nover && turokEnv(TENV_FXW_CENSUS)) {
+        int i, k, runs = 0, tris = 0;
+        for (i = 0; i < s_water.nover; i++) for (k = 0; k < s_water.over[i].nrun; k++) { runs++; tris += s_water.over[i].run[k].n; }
+        fprintf(stderr, "[fxw-draw] frame %u: %d sections in view, %d draws, %d runs, %d verts\n", s_water.frame, s_water.n, s_water.nover, runs, tris * 3);
+    }
+#endif
     s_water.n = s_water.nover = 0;
     s_water.frame++;
     if (g_cfg_fx_water < TURFX_WATER_MIRROR && !g_cfg_fx_water_warp) {

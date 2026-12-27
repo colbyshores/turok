@@ -111,13 +111,23 @@ static TGfxVtxN64 skin_vertex(const TGfxVtxN64 *v, float p[3])
     return o;
 }
 
+/* The indices a draw of the mesh takes: a water overlay's runs, else all of them. Returns how many runs; `r`: which one. */
+static int draw_run(const TGfxMaterial *mat, int ni, int r, int *first, int *end)
+{
+    const TurokFxWaterOverlay *w = mat && (mat->key.flags & TGFX_MF_WREFL) ? g_turok_fx_water_over : NULL;
+    *first = 0; *end = ni;
+    if (!w) return 1;
+    if (r < w->nrun) { *first = w->run[r].first * 3; *end = *first + w->run[r].n * 3; }
+    return w->nrun;
+}
+
 /* Transform every vertex once, clip triangle by triangle, fan the results. Returns vertex count. */
 static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVtx **out)
 {
     static ClipVtx *s_tv, *s_out;
     static int s_tvcap, s_outcap;
     GlMesh *gm = &s_meshes[i];
-    int nv = gm->nverts, ni = gm->nindices, t, nout = 0;
+    int nv = gm->nverts, ni = gm->nindices, t, nout = 0, r, first, end;
     const float ts = mat ? mat->tex_scale_s : 0.0f, tt = mat ? mat->tex_scale_t : 0.0f;
     /* The per-vertex UV truncation must also hold on the clipped path, which computes uv on the CPU:
      * u = floor(s*q)/(32*width) instead of s*tex_scale. */
@@ -162,7 +172,8 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
             s_out = p; s_outcap = need;
         }
     }
-    for (t = 0; t + 2 < ni; t += 3) {
+    for (r = 0; r < draw_run(mat, ni, r, &first, &end); r++)
+    for (t = first; t + 2 < end; t += 3) {
         ClipVtx in[3], cl[4];
         int np, idx[6], nf;
         for (int k = 0; k < 3; k++) {
@@ -234,13 +245,15 @@ static int build_projected(int i, const TGfxMaterial *mat, const float *mp, Clip
         clipv_uv(o, v, mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
         memcpy(o->c, v->cn.rgba, 4);
     }
-    for (int t = 0; t < ni; t++) {
-        const int vi = gm->indices[t];
-        if (vi < 0 || vi >= nv) return 0;      /* malformed index list: caller falls back */
-        s_out[t] = s_tv[vi];
-    }
+    int nout = 0, first, end;
+    for (int r = 0; r < draw_run(mat, ni, r, &first, &end); r++)
+        for (int t = first; t < end; t++) {
+            const int vi = gm->indices[t];
+            if (vi < 0 || vi >= nv) return 0;      /* malformed index list: caller falls back */
+            s_out[nout++] = s_tv[vi];
+        }
     *out = s_out;
-    return ni;
+    return nout;
 }
 
 /* Near-plane handling in tgfx_draw_mesh_mvp: a mesh entirely behind the eye is dropped and a

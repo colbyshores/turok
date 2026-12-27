@@ -71,6 +71,9 @@ typedef struct {
 typedef struct {
     int image;                  /* the frame has a mirror image; without one the sky plane shows */
 } TurokFxWaterMirror;
+/* Triangles of a mesh, one after the other. */
+typedef struct { uint16_t first, n; } TurokFxTriRun;
+#define TURFX_WRUN_MAX 24
 enum { TURFX_OVER_NONE, TURFX_OVER_MIRROR, TURFX_OVER_CUBE };
 typedef struct {
     const TurokFxWaterDraw *w;  /* the draw's object->world rows and the world projection */
@@ -82,6 +85,8 @@ typedef struct {
     float glint;                /* the glints' gain (the PC) */
     float sun[4];               /* unit direction toward the sun, w = 1 when the sun shines */
     uint8_t method;             /* TURFX_OVER_*: what is laid over the water */
+    int nrun;
+    TurokFxTriRun run[TURFX_WRUN_MAX];   /* what of its mesh is drawn: the sections of water in view */
     union { TurokFxWaterMirror mirror; TurokFxWaterCube cube; } of;
 } TurokFxWaterOverlay;
 extern const TurokFxWaterOverlay *g_turok_fx_water_over;   /* valid for one TGFX_MF_WREFL draw at replay */

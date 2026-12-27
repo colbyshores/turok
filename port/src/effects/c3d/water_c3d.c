@@ -12,6 +12,7 @@ static struct {
     C3dFxWater draw[TURFX_WATER_MAX];
     C3dFxWrefl over[TURFX_WREFL_MAX];
     int        ndraw, nover;
+    const C3dFxWrefl *applied;   /* what c3d_fx_wrefl_draws draws */
 } s_water;
 void c3d_fx_water_reset(void) { s_water.ndraw = 0; s_water.nover = 0; }
 
@@ -118,6 +119,8 @@ __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
         if (!sky) return -1;
     }
     e->sky = sky;
+    e->nrun = w->nrun;
+    memcpy(e->run, w->run, (size_t) w->nrun * sizeof e->run[0]);
     /* the group's object space: world minus its origin (the rows are a translation) */
     for (i = 0; i < 3; i++) org[i] = w->w->model[i][3];
     e->fx[0][0] = f->eye[0] - org[0]; e->fx[0][1] = f->eye[1] - org[1]; e->fx[0][2] = f->eye[2] - org[2];
@@ -144,6 +147,7 @@ int c3d_fx_wrefl_ready(int i)
     return (e->program != C3D_FX_WOBBLE || gfx_citro3d_scene_copy_tex() != NULL) && (!e->image || gfx_citro3d_mirror_tex() != NULL);
 }
 
+static void c3d_fx_wrefl_draws(uint32_t first);
 __attribute__((noinline)) void c3d_fx_wrefl_apply(int i, const C3D_Mtx *tf)
 {
     C3dFxWrefl *e = &s_water.over[i];
@@ -153,4 +157,13 @@ __attribute__((noinline)) void c3d_fx_wrefl_apply(int i, const C3D_Mtx *tf)
     if (e->program != C3D_FX_WOBBLE) c3d_fx_bind1(e->sky, GPU_REPEAT);       /* the wobble does not read unit 1 */
     if (e->program == C3D_FX_MIRROR) c3d_fx_mirror_parallax(e, tf);
     c3d_fx_upload(e->program, (const float (*)[4]) e->fx);
+    s_water.applied = e;
+    g_c3d_fx_draws = c3d_fx_wrefl_draws;
+}
+
+static void c3d_fx_wrefl_draws(uint32_t first)
+{
+    const C3dFxWrefl *e = s_water.applied;
+    int i;
+    for (i = 0; i < e->nrun; i++) (i ? c3d_native_draw_again : c3d_native_draw_one)(first + e->run[i].first * 3u, e->run[i].n * 3u);
 }

@@ -79,6 +79,7 @@ void c3d_fx_stencil_on(int bit, int over)
 static void c3d_fx_frame_reset(void)
 {
     s_fx_u1 = NULL; s_bind1_tex = NULL;
+    g_c3d_fx_draws = NULL;
     c3d_fx_water_reset(); c3d_fx_heat_reset(); c3d_fx_light_reset(); c3d_fx_grass_reset();
 }
 /* The left eye's list must not depend on state set before it (tgfx_c3d_native_list_begin). */

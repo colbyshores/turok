@@ -13,6 +13,9 @@ them (PLATFORM_3DS). Checks:
     a second copy)
   * the tessellation: n from the longest edge, finer near the eye, the lattice covers the source triangles exactly
     (area, every index in range, every vertex inside its source triangle's box), w = 1 in `flag`
+  * a frame draws the sections in view and no others, whatever the group has seen, and a section is cut once
+  * water with waves is cut at one height, whenever its sections came into view
+  * without memory for a mesh the builds stop asking for it every frame, and the water comes back with the memory
   * the frame boundary empties the side table
 Plus static checks on the backends (the PICA program's branch is nested under water_en; the image has its own unit).
 Exit 0 and "test_fx_wrefl: PASS" when clean."""
@@ -128,9 +131,9 @@ int tgfx_mirror_available(void) { return 1; }
 static float s_wide[2] = { 400.0f / 512, 240.0f / 256 }; void tgfx_mirror_scale(const float water[2], float ripple, float k[2]) { k[0] = s_wide[0]; k[1] = s_wide[1]; }
 static int s_nat_mp_valid; static int s_ops[8]; static int s_strength;
 uint32_t turok_native_stage_op(uint8_t kind) { s_ops[kind]++; return ++s_native_count; }
-static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty;
+static int s_wrefl_draws, s_bad_draw, s_warp_draws, s_mir_draws, s_bad_depth; static float s_last_ty; static TGfxMesh s_drawn_mesh[TURFX_WREFL_MAX];
 uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp, int fx) {
-  (void)m; s_last_ty = mp[13]; s_strength = mat->prim[3];
+  s_drawn_mesh[fx] = m; s_last_ty = mp[13]; s_strength = mat->prim[3];
   if (st->zm == TGFX_ZMODE_DEC || !st->dt || !st->dc || st->du) s_bad_depth++;
   if (!(mat->key.flags & TGFX_MF_WREFL) || mat->key.render != TGFX_RM_FX_BLEND) s_bad_draw++;
   if (mat->key.flags & TGFX_MF_WR_WARP) s_warp_draws++;
@@ -141,18 +144,20 @@ static TGfxVtxN64 src_v[4] = { {0,0,0,1,0,0,{{0}}}, {435,0,0,1,0,0,{{0}}}, {435,
 static uint16_t src_i[6] = { 0, 1, 2, 0, 2, 3 };
 static float b_mn[3] = { 0, 0, 0 }, b_mx[3] = { 435, 0, 435 };
 int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) { if (m != 1) return 0; *mn = b_mn; *mx = b_mx; return 4; }
+#include "../../tools/fx_mesh_stub.h"
 int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **i, int *ni) {
-  if (m != 1) return 0; *v = src_v; *nv = 4; *i = src_i; *ni = 6; return 1; }
-uint64_t tgfx_mesh_hash(TGfxMesh m) { return m == 1 ? 0x1234 : 0; }
-static int s_mesh_live, s_tess_bad, s_tess_tris, s_tess_verts; static double s_tess_area;
+  if (m != 1) return mesh_kept(m, v, nv, i, ni); *v = src_v; *nv = 4; *i = src_i; *ni = 6; return 1; }
+uint64_t tgfx_mesh_hash(TGfxMesh m) { return m == 1 ? 0x1234 : mesh_kept_hash(m); }
+static int s_waves; int tgfx_mesh_is_dynamic(TGfxMesh m) { return m == 1 && s_waves; }
+static int s_creates, s_nomem, s_mesh_live, s_tess_bad, s_tess_tris, s_tess_verts; static double s_tess_area;
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hsh) {
-  int k; (void) hsh; s_mesh_live++; s_tess_tris = ni / 3; s_tess_verts = nv; s_tess_area = 0;
-  for (k = 0; k < nv; k++) if (v[k].flag != 1 || v[k].y != 0) s_tess_bad++;
+  int k; s_creates++; if (s_nomem) return 0; s_mesh_live++; s_tess_tris = ni / 3; s_tess_verts = nv; s_tess_area = 0;
+  for (k = 0; k < nv; k++) if (v[k].flag != 1 || v[k].y != v[0].y || (v[k].y != 0 && !s_waves)) s_tess_bad++;
   for (k = 0; k + 2 < ni; k += 3) {
     const TGfxVtxN64 *a = &v[idx[k]], *b = &v[idx[k + 1]], *c = &v[idx[k + 2]];
     if (idx[k] >= nv || idx[k + 1] >= nv || idx[k + 2] >= nv) { s_tess_bad++; continue; }
     s_tess_area += 0.5 * fabs((double) (b->x - a->x) * (c->z - a->z) - (double) (c->x - a->x) * (b->z - a->z)); }
-  return 100 + s_mesh_live; }
+  return mesh_keep(v, nv, idx, ni, hsh); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; s_mesh_live--; }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "../../tools/fx_stage_stub.h"
@@ -180,6 +185,17 @@ static void frame(int n, const float *xs, const float *zs, const float *hs) {
     s_native_count++;
   }
 }
+/* what the frame's overlay k draws: triangles, and their box and area in the world */
+static int drawn(int k, double box[4], double *area) {
+  const TurokFxWaterOverlay *e = &s_water.over[k]; const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, r, t, j, n = 0;
+  box[0] = box[1] = 1e9; box[2] = box[3] = -1e9; *area = 0;
+  if (!tgfx_mesh_geometry(s_drawn_mesh[k], &v, &nv, &ix, &ni)) return -1;
+  for (r = 0; r < e->nrun; r++) for (t = e->run[r].first; t < e->run[r].first + e->run[r].n; t++, n++) {
+    const TGfxVtxN64 *p[3]; if (t * 3 + 2 >= ni) return -1;
+    for (j = 0; j < 3; j++) { double x, z; p[j] = &v[ix[t * 3 + j]]; x = p[j]->x + e->w->model[0][3]; z = p[j]->z + e->w->model[2][3];
+      if (x < box[0]) box[0] = x; if (z < box[1]) box[1] = z; if (x > box[2]) box[2] = x; if (z > box[3]) box[3] = z; }
+    *area += 0.5 * fabs((double) (p[1]->x - p[0]->x) * (p[2]->z - p[0]->z) - (double) (p[2]->x - p[0]->x) * (p[1]->z - p[0]->z)); }
+  return n; }
 static void reset(void) { s_wrefl_draws = s_bad_draw = s_warp_draws = s_mir_draws = s_bad_depth = 0; s_copies = 0; s_tess_tris = 0; }
 #define FINE_TRIS(len) (2 * 2 * tess_n(len) * tess_n(len))
 static int tess_n(float len) { int n = (int) ceilf(len / FXW_TESS_LEN_WARP); return n > 8 ? 8 : n; }
@@ -280,11 +296,41 @@ int main(void) {
       for (up = 0.5f; up < 100.0f; up += 0.5f) { const float a = FXW_WARP_AMP * (up < FXW_WARP_LOW ? up / FXW_WARP_LOW : 1.0f) * 400.0f / (up * 0.665f); if (a > worst) worst = a; }
       printf("   the largest shift: %.1f pixels\n", worst); ok(worst <= %EDGE%.0f, "the shift never passes COPY_EDGE pixels"); }
   ok(TURFX_WARP_MAX == 1, "the 3DS has no glints: the config and the menu stop at 1");
-  /* ---- a level reset: the section meshes die and come back under other handles ---- */
-  g_cfg_fx_water = TURFX_WATER_MIRROR; g_cfg_fx_water_warp = 0; frame(1, x1, z1, NULL); turok_fx_stage_overlays(); turok_fx_end_frame();
-  { int g, k, n = 0; for (g = 0; g < s_water.ngroup; g++) for (k = 0; k < s_water.group[g].nsec; k++) { s_water.group[g].sec[k].mesh = 55; s_water.group[g].dirty[0] = s_water.group[g].dirty[1] = 0; }
-    s_tess_tris = 0; frame(1, x1, z1, NULL); for (g = 0; g < s_water.ngroup; g++) for (k = 0; k < s_water.group[g].nsec; k++) n += s_water.group[g].sec[k].mesh == 1;
-    turok_fx_stage_overlays(); ok(n >= 1 && s_tess_tris > 0, "after a level reset a section takes its new mesh and the grid is built again"); turok_fx_end_frame(); reset(); }
+  /* ---- a walk past the water of one group: what was in view before costs nothing ---- */
+  {   const float hs[2] = { 0, 0 }; float xs[24], zs[2] = { 0, 0 }, two[2]; double box[4], area; int k, lap, n = 0, first = 0, bad = 0, cut, at;
+      const TGfxVtxN64 *v; const uint16_t *ix; int nv, ni, last = 0;
+      g_cfg_fx_water = TURFX_WATER_MIRROR; g_cfg_fx_water_warp = 0; fxw_groups_release(); reset();
+      for (k = 0; k < 24; k++) xs[k] = 8.0f * k;
+      for (lap = 0, cut = 0; lap < 2; lap++) for (k = 0; k < 24; k++) {
+        at = s_creates; two[0] = xs[k]; frame(1, two, zs, hs); turok_fx_stage_overlays();
+        n = s_water.nover == 1 ? drawn(0, box, &area) : -1; if (!first) first = n;
+        if (n != first || fabs(area - 435.0 * 435.0) > 1 || fabs(box[0] - xs[k]) > 1 || fabs(box[2] - xs[k] - 435) > 1) bad++;
+        tgfx_mesh_geometry(s_drawn_mesh[0], &v, &nv, &ix, &ni);
+        if (s_creates - at != !lap || (!lap && nv - last != first / 64 * 45)) cut++;   /* n = 8: 45 corners to 64 triangles */
+        last = nv; turok_fx_end_frame(); }
+      ok(!bad && first == FINE_TRIS(615.2f) / 2, "24 sections seen one after the other, twice: every frame draws its own section, whole, and nothing else");
+      ok(!cut, "a new section adds its own vertices and no others; on the second round nothing is built");
+      two[0] = xs[3]; two[1] = xs[4]; frame(2, two, zs, hs); turok_fx_stage_overlays();
+      ok(s_water.over[0].nrun == 1 && drawn(0, box, &area) == 2 * first, "two sections that lie together in the mesh: one run"); turok_fx_end_frame();
+      two[1] = xs[9]; frame(2, two, zs, hs); turok_fx_stage_overlays();
+      ok(s_water.over[0].nrun == 2 && drawn(0, box, &area) == 2 * first, "two that do not: two runs, one draw"); turok_fx_end_frame();
+      two[0] = -350; two[1] = 0; frame(1, two + 1, zs, hs);
+      ok(s_water.group[0].box[0] == 0 && s_water.group[0].box[2] == 435, "the group's box is that of its water in view"); turok_fx_end_frame();
+      /* no memory */
+      fxw_groups_release(); reset(); s_nomem = 1; at = s_creates;
+      for (k = 0; k < 1000; k++) { frame(1, xs, zs, hs); turok_fx_stage_overlays(); if (s_water.nover) bad++; turok_fx_end_frame(); }
+      ok(s_creates - at == 6 && !bad, "no memory for the mesh: six tries in 1000 frames, no draw");
+      s_nomem = 0; for (k = 0; k < 1100; k++) { frame(1, xs, zs, hs); turok_fx_stage_overlays(); n = s_water.nover; turok_fx_end_frame(); if (n) break; }
+      ok(n == 1, "the memory is back: the water is drawn again");
+      two[0] = xs[1]; s_nomem = 1; for (k = 0; k < 3; k++) { frame(1, two, zs, hs); turok_fx_stage_overlays(); turok_fx_end_frame(); }
+      s_nomem = 0; two[1] = xs[0]; for (k = 0; k < 40; k++) { frame(2, two, zs, hs); turok_fx_stage_overlays(); n = s_water.nover ? drawn(0, box, &area) : 0; turok_fx_end_frame(); }
+      ok(n == 2 * first, "a mesh lost while it grew is cut again whole");
+      /* waves: the source's vertices move from frame to frame */
+      fxw_groups_release(); reset(); s_waves = 1; s_tess_bad = 0; at = s_creates;
+      for (k = 0; k < 24; k++) { int j; for (j = 0; j < 4; j++) src_v[j].y = (short) ((k * 5 + j * 3) % 9); b_mn[1] = 0; b_mx[1] = 9 - k % 2;
+        frame(1, xs + k, zs, hs); turok_fx_stage_overlays(); turok_fx_end_frame(); }
+      ok(!s_tess_bad && s_creates - at == 24, "water with waves: sections first seen at different moments are cut at one height");
+      for (k = 0; k < 4; k++) src_v[k].y = 0; b_mn[1] = b_mx[1] = 0; s_waves = 0; fxw_groups_release(); reset(); }
   /* ---- the mirrored plane (hand-made groups: 67 and 72 side by side, 300 farther off) ---- */
   {   static FxwGroup keep[3]; const int kn = s_water.ngroup; int i, bad = 0, moved = 0; float last, k0, worst = 0;
       memcpy(keep, s_water.group, sizeof keep);

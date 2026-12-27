@@ -15,10 +15,9 @@ typedef struct {
 static struct {
     C3dFxGrass draw[TURFX_GRASS_MAX];
     int        n;
-    const C3dFxGrass *applied;                      /* the one g_c3d_fx_shells is about */
+    const C3dFxGrass *applied;                      /* what c3d_fx_grass_draws draws */
 } s_ground;
-int g_c3d_fx_shells;
-void c3d_fx_grass_reset(void) { s_ground.n = 0; g_c3d_fx_shells = 0; }
+void c3d_fx_grass_reset(void) { s_ground.n = 0; }
 
 /* Stage time: copy the draw's side-table entry (the common one is reset before the eyes replay). */
 __attribute__((noinline)) int c3d_fx_grass_stage(const TGfxMaterial *m)
@@ -51,6 +50,7 @@ __attribute__((noinline)) int c3d_fx_grass_stage(const TGfxMaterial *m)
     return s_ground.n++;
 }
 
+static void c3d_fx_grass_draws(uint32_t first);
 /* Shell 0's row and reference go with the state. */
 __attribute__((noinline)) void c3d_fx_grass_apply(int i)
 {
@@ -61,14 +61,13 @@ __attribute__((noinline)) void c3d_fx_grass_apply(int i)
     c3d_fx_upload(C3D_FX_SHELLS, (const float (*)[4]) e->fx);
     c3d_fx_alpha_ref(e->ref[0]);
     s_ground.applied = e;
-    g_c3d_fx_shells = 1;
+    g_c3d_fx_draws = c3d_fx_grass_draws;
 }
 
-__attribute__((noinline)) void c3d_fx_grass_draws(uint32_t first)
+static void c3d_fx_grass_draws(uint32_t first)
 {
     const C3dFxGrass *e = s_ground.applied;
     int k, c, drawn = 0, direct = 1;
-    g_c3d_fx_shells = 0;
     for (k = 0; k < e->nshell; k++) {
         if (k && !c3d_fx_next_shell(e->shell[k], e->ref[k])) direct = 0;
         for (c = 0; c < e->nck; c++) {

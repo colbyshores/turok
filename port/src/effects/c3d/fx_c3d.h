@@ -29,6 +29,8 @@ void c3d_fx_alpha_ref(int ref);
 void c3d_fx_screen_rows(float s[4], float t[4], float *lines, float *columns);
 int  tgfx_c3d_tex_gpu(TGfxTex h, const void **tex, float *us, float *vs);   /* a texture's C3D_Tex and the used share of its size; 0 = no image */
 void c3d_tex_hold(TGfxTex h);                                    /* a queued draw names it: resident until the frame is drawn */
+/* Set by an effect's _apply when the draw's packets are its own to make; `first` = where the mesh starts. For that draw only. */
+extern void (*g_c3d_fx_draws)(uint32_t first);
 /* The draw packets of the draw being replayed: one whole, then more that differ in the first triangle and the count. */
 void c3d_native_draw_one(uint32_t first, uint32_t count);
 void c3d_native_draw_again(uint32_t first, uint32_t count);
@@ -52,8 +54,6 @@ void     c3d_fx_heat_apply(int i);
 void     c3d_fx_grass_reset(void);
 int      c3d_fx_grass_stage(const TGfxMaterial *m);
 void     c3d_fx_grass_apply(int i);
-extern int g_c3d_fx_shells;                                      /* a grass draw is applied: its packets are the effect's to make */
-void     c3d_fx_grass_draws(uint32_t first);                     /* `first` = where its mesh starts */
 void     c3d_fx_light_reset(void);
 int      c3d_fx_light_stage(void);
 int      c3d_fx_light_ready(int i);
