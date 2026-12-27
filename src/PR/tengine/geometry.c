@@ -1626,8 +1626,6 @@ BOOL CGeometry__FarAtHand(CCartCache *pCache, ROMAddress *rpObjectIndex, DWORD d
 	return atHand;
 }
 
-#define BOUNDS_CHECK_THRESHOLD	24
-
 /* --------------------------------------------------------------------------
  * Builds a section's mesh from the decoded polygon stream.
  *
@@ -1740,15 +1738,13 @@ static TGfxMesh turokNativeBuildSectionMesh(WORD *facets, int nFacets, Vtx *newV
 void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 {
 	int				allocSize,
-						dispListSize, verticesSize,
+						verticesSize,
 						cNode, nNodes,
 						cPart, nParts,
 						cSection, nSections,
 						cVertex, nVertices,
-						nVertexLoads,
-						cFacet, nFacets, nFacetLoads, nThisFacetLoad,
+						cFacet, nFacets,
 						gameSectionSize,
-						newSectionSize,
 						offset,
 						nodesOffset, nodeOffset,
 						partsOffset, partOffset,
@@ -1779,19 +1775,14 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 	CUnindexedSet	usVertices,
 						usPStream;
 	DWORD				childNodeIndicesSize,
-						partIndicesSize,
-						*pVertexCount;
+						partIndicesSize;
 	BYTE				*pBytes;
-	Vtx				*vertices, *newVertices, *pVert, *boundsVertices;
+	Vtx				*vertices, *newVertices, *pVert;
 	BYTE				*inBytes, *pOutPlace;
 	const void		*pSunVerts;
 	int				cBlock, cSize;
-	BOOL				boundsCheck;
 	int				dir[3], dot;
 	WORD				*facets;
-	short				minX, minY, minZ, maxX, maxY, maxZ;
-	WORD				poly, nextPoly;
-	BOOL				last;
 
 	if (!CCacheEntry__DecompressTemp(*ppceTarget))
 		return;
@@ -1850,16 +1841,6 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				CIndexedSet__ConstructFromRawData(&isSection, pbSection, FALSE);
 				allocSize += IS_INDEX_SIZE(2);
 
-				// poly stream
-				pbPStream = CIndexedSet__GetBlock(&isSection, CART_SECTION_usPStream);
-				CUnindexedSet__ConstructFromRawData(&usPStream, pbPStream, FALSE);
-				nFacets = CUnindexedSet__GetBlockCount(&usPStream);
-				facets = (WORD*) CUnindexedSet__GetBasePtr(&usPStream);
-				/* PORT: poly-stream facets are big-endian packed 16-bit WORDs (vtx indices bits 0/5/10,
-				 * LASTINRUN bit 15). Swap ONCE here in the size pass; the build pass shares this blob.
-				 * CGeometry__Decompress is a one-time decompress callback, so no re-entry double-swap. */
-				{ int _f; for (_f = 0; _f < nFacets; _f++) facets[_f] = ORDERBYTES(facets[_f]); }
-
 				// vertices
 				pbVertices = CIndexedSet__GetBlock(&isSection, CART_SECTION_usVertices);
 				CUnindexedSet__ConstructFromRawData(&usVertices, pbVertices, FALSE);
@@ -1869,59 +1850,9 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				gameSectionSize = FixAlignment(sizeof(CGameSection), IS_ALIGNMENT);
 				allocSize += gameSectionSize;
 
-				// number of vertex loads required
-				if (nVertices == 0)
-				{
-					nVertexLoads = 0;
-				}
-				else if (nVertices <= VERTEX_CACHE_SIZE)
-				{
-					nVertexLoads = 1;
-				}
-				else
-				{
-					nVertexLoads = 1 + ((nVertices - VERTEX_CACHE_SIZE) / (VERTEX_CACHE_SIZE/2));
-
-					if ((nVertices - VERTEX_CACHE_SIZE) % (VERTEX_CACHE_SIZE/2))
-						nVertexLoads++;
-				}
-
-				// number of polygon draw commands required
-				nFacetLoads = nThisFacetLoad = 0;
-				for (cFacet=0; cFacet<nFacets; cFacet++)
-				{
-					if (nThisFacetLoad)
-					{
-						nThisFacetLoad = 0;
-						nFacetLoads++;
-					}
-					else
-					{
-						if (POLYSTREAM_ISLASTINRUN(facets[cFacet]))
-							nFacetLoads++;
-						else
-							nThisFacetLoad++;
-					}
-				}
-
-				dispListSize = (nVertexLoads + nFacetLoads + 1)*sizeof(Gfx);
-				verticesSize = nVertices*sizeof(Vtx);
-
-				// bounds check
-				boundsCheck = (nNodes && (nVertices > BOUNDS_CHECK_THRESHOLD));
-				if (boundsCheck)
-				{
-					dispListSize += 2*sizeof(Gfx);
-					verticesSize += 8*sizeof(Vtx);
-				}
-
-				newSectionSize = 8 + dispListSize + verticesSize;
-				newSectionSize = FixAlignment(newSectionSize, IS_ALIGNMENT);
-
-				allocSize += newSectionSize;
+				allocSize += nVertices*sizeof(Vtx);
 
 				CIndexedSet__Destruct(&isSection);
-				CUnindexedSet__Destruct(&usPStream);
 				CUnindexedSet__Destruct(&usVertices);
 			}
 
@@ -2074,6 +2005,10 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					CUnindexedSet__ConstructFromRawData(&usPStream, pbPStream, FALSE);
 					nFacets = CUnindexedSet__GetBlockCount(&usPStream);
 					facets = (WORD*) CUnindexedSet__GetBasePtr(&usPStream);
+					/* PORT: poly-stream facets are big-endian packed 16-bit WORDs (vtx indices bits 0/5/10,
+					 * LASTINRUN bit 15). The blob is this callback's own copy, so each is swapped once. */
+					for (cFacet=0; cFacet<nFacets; cFacet++)
+						facets[cFacet] = ORDERBYTES(facets[cFacet]);
 
 					// vertices
 					pbVertices = CIndexedSet__GetBlock(&isSection, CART_SECTION_usVertices);
@@ -2081,73 +2016,9 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 					nVertices = CUnindexedSet__GetBlockCount(&usVertices);
 					vertices = (Vtx*) CUnindexedSet__GetBasePtr(&usVertices);
 
-					// number of vertex loads required
-					if (nVertices == 0)
-					{
-						nVertexLoads = 0;
-					}
-					else if (nVertices <= VERTEX_CACHE_SIZE)
-					{
-						nVertexLoads = 1;
-					}
-					else
-					{
-						nVertexLoads = 1 + ((nVertices - VERTEX_CACHE_SIZE) / (VERTEX_CACHE_SIZE/2));
-
-						if ((nVertices - VERTEX_CACHE_SIZE) % (VERTEX_CACHE_SIZE/2))
-							nVertexLoads++;
-					}
-
-					// number of polygon draw commands required
-					nFacetLoads = nThisFacetLoad = 0;
-					for (cFacet=0; cFacet<nFacets; cFacet++)
-					{
-						if (nThisFacetLoad)
-						{
-							nFacetLoads++;
-							nThisFacetLoad = 0;
-						}
-						else
-						{
-							if (POLYSTREAM_ISLASTINRUN(facets[cFacet]))
-								nFacetLoads++;
-							else
-								nThisFacetLoad++;
-						}
-					}
-
-   				/* Nothing is written here any more, but the size of a block decides what the cart cache
-   				 * evicts, and that is game state: the room stays. */
-   				dispListSize = (nVertexLoads + nFacetLoads + 1)*sizeof(Gfx);
-   				verticesSize = nVertices*sizeof(Vtx);
-
-					// bounds check
-					boundsCheck = (nNodes && (nVertices > BOUNDS_CHECK_THRESHOLD));
-					if (boundsCheck)
-					{
-						dispListSize += 2*sizeof(Gfx);
-						verticesSize += 8*sizeof(Vtx);
-					}
-
-   				newSectionSize = 8 + dispListSize + verticesSize;
-   				newSectionSize = FixAlignment(newSectionSize, IS_ALIGNMENT);
-
-   				// vertex count
-					pVertexCount = (DWORD*) (pBytes + offset + nodesOffset + nodeOffset + partsOffset + partOffset + sectionOffset);
-					*pVertexCount = nVertices;
-
-   				// new vertices
-   				newVertices = (Vtx*) (((BYTE*)pVertexCount) + 8 + dispListSize);
-					// bounds check
-					if (boundsCheck)
-					{
-						boundsVertices = newVertices;
-						newVertices += 8;
-					}
-
-					// vertex address
-					pVertexCount++;
-					*pVertexCount = (DWORD) newVertices;
+					// new vertices
+					newVertices = (Vtx*) (pBytes + offset + nodesOffset + nodeOffset + partsOffset + partOffset + sectionOffset);
+					verticesSize = nVertices*sizeof(Vtx);
 
 					// deinterleave and copy outside of CUnindexedSet
 					pOutPlace = (BYTE*) newVertices;
@@ -2255,7 +2126,7 @@ void CGeometry__Decompress(CGeometry *pThis, CCacheEntry **ppceTarget)
 				}
 
 
-					sectionOffset += newSectionSize;
+					sectionOffset += verticesSize;
 					CIndexedSet__SetBlockCount(&isNewSection, 2);
 					CIndexedSet__SetNextOffset(&isNewSection, sectionOffset);
 
@@ -2342,7 +2213,8 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 	CGameGeometryInfo		*pInfo;
 	void						*pbNodes, *pbNode,
 								*pbParts, *pbPart,
-								*pbSection, *pbData;
+								*pbSection;
+	DWORD						verticesSize;
 	int						nParts,
 								cSection, nDestSections, nSections[2],
 								nDestVertices, nVertices[2], cVert;
@@ -2423,18 +2295,16 @@ void CGeometry__Morph(CGeometry *pThis, int nNode, float Frame)
 						pbSection = CIndexedSet__GetBlock(&isDestPart, cSection);
 						CIndexedSet__ConstructFromRawData(&isDestSection, pbSection, FALSE);
 
-						pbData = CIndexedSet__GetBlock(&isDestSection, 1);
-						nDestVertices = *((DWORD*) pbData);
-						destVertices = (Vtx*) *(((DWORD*) pbData) + 1);
+						destVertices = (Vtx*) CIndexedSet__GetBlockAndSize(&isDestSection, 1, &verticesSize);
+						nDestVertices = verticesSize/sizeof(Vtx);
 
 						for (i=0; i<2; i++)
 						{
 							pbSection = CIndexedSet__GetBlock(&isFramePart[i], cSection);
 							CIndexedSet__ConstructFromRawData(&isSection[i], pbSection, FALSE);
 
-							pbData = CIndexedSet__GetBlock(&isSection[i], 1);
-							nVertices[i] = *((DWORD*) pbData);
-							vertices[i] = (Vtx*) *(((DWORD*) pbData) + 1);
+							vertices[i] = (Vtx*) CIndexedSet__GetBlockAndSize(&isSection[i], 1, &verticesSize);
+							nVertices[i] = verticesSize/sizeof(Vtx);
 						}
 
 						if ((nVertices[0] == nDestVertices) && (nVertices[1] == nDestVertices))
