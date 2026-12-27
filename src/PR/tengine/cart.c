@@ -206,7 +206,9 @@ void*	CCacheEntry__DoAllocDataForReplacement(CCacheEntry *pThis, DWORD NewSize, 
 {
 	void *pNewData;
 
-	if (!pThis->m_pOwner)		/* an entry of the far store (CCartCache__FarStoreBlock): its memory is the heap's */
+	/* A block of the far store (CCartCache__FarStoreBlock): its memory is the heap's, whichever entry the decompress
+	 * callback names (CScene__DecompressGridSection names the collision's, to keep that one from being discarded). */
+	if (CART_PEEKING())
 		return malloc(NewSize);
 	CCacheEntry__ResetAge(pThis);		// don't discard self
 	pNewData = CCartCache__Alloc(pThis->m_pOwner, NewSize, AllocTop);
