@@ -206,6 +206,7 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  *   Neighbouring cells overlap in a band. The mesh's vertex colour carries the cell's weight w (r) and the sum L of the
  * weights drawn after it (g); a draw's alpha a becomes a * w / (1 - a * L), so each ends up with a * w. A wobbling draw
  * replaces the pixel (a = 1): w / (1 - L). */
+float turok_fx_mirror_spread(const float ur[3]);   /* how many times wider than the game's view corners the image is, at least 1 */
 int  turok_fx_mirror_begin(const float ur[3], float *h, float rect[4]);
 void turok_fx_mirror_end(void);
 void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]);

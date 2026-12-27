@@ -715,9 +715,20 @@ static void turok_fx_mirror_plane(const float m[16], const float eye[3], float h
  * `m` is the image's projection. In units of the game's view corners, +-1 = the corner `ur` (up right, a world point),
  * which lies outside the screen. 0 = no part. */
 static const float s_fxw_rect_pad[2] = { 0.22f, 0.1f };   /* the shifts: sideways the 3D's too (the image's margin, tgfx_mirror_scale) */
+/* How far the game's view corner lies from the image's side edge, in corners: over 1 = the image reaches past it. */
+static float fxw_corner(const float m[16], const float ur[3], int k)
+{
+    return (ur[0] * m[3] + ur[1] * m[7] + ur[2] * m[11] + m[15]) / (ur[0] * m[k] + ur[1] * m[4 + k] + ur[2] * m[8 + k] + m[12 + k]);
+}
+float turok_fx_mirror_spread(const float ur[3])
+{
+    float wide[2], c;
+    tgfx_mirror_scale(wide);
+    c = fxw_corner(s_nmtx_proj, ur, 0) / wide[0];
+    return TURFX_LT(1.0f, c) ? c : 1.0f;
+}
 static int turok_fx_mirror_rect(const float m[16], const float ur[3], float r[4])
 {
-    const float uw = ur[0] * m[3] + ur[1] * m[7] + ur[2] * m[11] + m[15];
     int g, i, k;
     r[0] = r[1] = 1.0f; r[2] = r[3] = -1.0f;
     for (g = 0; g < s_fxw_ngroup; g++) {
@@ -739,7 +750,7 @@ static int turok_fx_mirror_rect(const float m[16], const float ur[3], float r[4]
         }
     }
     for (k = 0; k < 2; k++) {
-        const float c = uw / (ur[0] * m[k] + ur[1] * m[4 + k] + ur[2] * m[8 + k] + m[12 + k]);
+        const float c = fxw_corner(m, ur, k);
         const float edge = TURFX_LT(1.0f, c) ? c : 1.0f;     /* the image's, where it is wider than the corners */
         const float lo = (r[k] - s_fxw_rect_pad[k]) * c, hi = (r[2 + k] + s_fxw_rect_pad[k]) * c;
         r[k] = TURFX_LT(-edge, lo) ? lo : -edge;

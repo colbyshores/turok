@@ -4645,6 +4645,7 @@ void CScene__DrawSky(CScene *pThis)
 	CVector3					*skyCorners;
 	CViewVolume				*skyVol;
 	int							skyClampDrawdist;
+	float						spread = 1.0f, sideX, sideZ;
 
 	s_SkyMirror.n = 0;
 	if (!pThis->m_pPlayer)
@@ -4767,6 +4768,10 @@ void CScene__DrawSky(CScene *pThis)
 	/* With the split policy m_FarClip is the original distance, and so is the sky: its texture spans a fixed
 	 * distance, so a larger fan would be sheared. The world reaches farther and stands before it. */
 	if (turok_far_split()) skyClampDrawdist = 0;
+	if (g_cfg_fx_water == TURFX_WATER_MIRROR)
+		spread = turok_fx_mirror_spread(&skyCorners[2].x);
+	sideX = skyCorners[2].x - skyCorners[1].x;
+	sideZ = skyCorners[2].z - skyCorners[1].z;
 
 	for (l=0; l<SKY_LEVELS; l++)
 	{
@@ -4855,6 +4860,13 @@ void CScene__DrawSky(CScene *pThis)
 			inView = lookingUp ^ (vCross.y <= 0);
 			if (inView || g_cfg_fx_water == TURFX_WATER_MIRROR)
 			{
+				if (!inView && spread > 1.0f)		/* the mirror's picture is wider than the view: so is its sky */
+					for (v=1; v<3; v++)
+					{
+						t = (spread - 1.0f) * ((vv[v].x - vv[0].x)*sideX + (vv[v].z - vv[0].z)*sideZ) / (sideX*sideX + sideZ*sideZ);
+						vv[v].x += t*sideX;	sv[v].x += t*sideX;
+						vv[v].z += t*sideZ;	sv[v].z += t*sideZ;
+					}
 				maxX = max(sv[0].x, max(sv[1].x, sv[2].x));
 				minX = min(sv[0].x, min(sv[1].x, sv[2].x));
 				maxZ = max(sv[0].z, max(sv[1].z, sv[2].z));
