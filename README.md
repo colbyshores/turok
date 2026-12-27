@@ -238,6 +238,10 @@ make -f Makefile.3ds native-only           # clean build + the check that no N64
 make -f Makefile.3ds release TUROK_HD_SRC=/path/iddqd.zip   # -> build_3ds/turok.cia + build_3ds/turok.3dsx
 ```
 
+- **The order of the functions** (`tools/func_order.txt`): the linker lays the functions that run in a frame side by side,
+  because an Old 3DS has only 16 KB of instruction cache. The build says how many names of the list it still found. To make
+  the list again after larger changes: `tools/func_order.py --work DIR trace`, run that program on a console, then `... list`
+  (the head of the script has the details). `FUNC_ORDER=` on the make line links without it.
 - The **development `.3dsx`** (`make -f Makefile.3ds`) has no RomFS: it reads the ROM, `voices.pak` and the packs
   from `sdmc:/3ds/turok/`.
 - **`release`** force-cleans, builds with `TUROK_DEV=0` (no developer settings), checks the ARM11 alignment gate, and puts the ROM,
