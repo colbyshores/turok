@@ -2964,7 +2964,12 @@ void COnScreen__DrawPerfReadout(int WarpID, BOOL Paused)
 {
 	const int serial = turok_perf_serial() ;
 
-	turok_perf_game(WarpID, Paused ? 1 : 0) ;
+	{
+		const CGameObjectInstance *pPlayer = CEngineApp__GetPlayer(GetApp()) ;
+		if (pPlayer)
+			turok_perf_game(WarpID, Paused ? 1 : 0, pPlayer->ah.ih.m_vPos.x, pPlayer->ah.ih.m_vPos.y, pPlayer->ah.ih.m_vPos.z,
+								 pPlayer->m_RotY + GetApp()->m_RotYOffset, GetApp()->m_RotXOffset) ;
+	}
 	if (Paused || !turok_perf_line(0))		/* hidden under the pause and options menus */
 		return ;
 	if (serial != s_perf_serial || s_perf_tex == TGFX_NULL)
