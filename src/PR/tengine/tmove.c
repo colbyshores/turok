@@ -2286,6 +2286,13 @@ static float CTMove__MoveStick(CEngineApp *pApp, float level)
 	return level < 0 ? -a : a;
 }
 
+/* Swimming and climbing only know a control as pressed or not: the move stick is, from TMOVE_STICKDIGITAL on. `level` is
+ * g_turok_forward or g_turok_strafe, or its negative for the other direction. */
+static BOOL CTMove__MoveStickPressed(CEngineApp *pApp, float level)
+{
+	return level > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera);
+}
+
 // let turok move forwards & backwards
 //
 CVector3 CTMove__ControlFBward(CTMove *pThis, CEngineApp *pApp, CTControl *pCTControl, CVector3 vDesiredPos)
@@ -5280,12 +5287,7 @@ void CTMove__SwimSurfaceMovement(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 	vDesiredPos = pIns->ah.ih.m_vPos;
 
 	// make it easier to get underwater by looking down
-	swimFwd = (CTControl__IsSwimForward(pCTControl) != 0);
-#ifdef PLATFORM_3DS
-	/* 3DS analog MOVE stick (nub) forward also counts as "swim forward" so look-down + nub submerges. */
-	if (g_turok_forward > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
-		swimFwd = 1;
-#endif
+	swimFwd = (CTControl__IsSwimForward(pCTControl) != 0) || CTMove__MoveStickPressed(pApp, g_turok_forward);
 	if (    (ANGLE_RTOD(pThis->RotXPlayer) < -40.0f)			// previous value = -3.0f
 		  && (swimFwd)
 		  && (!pThis->CannotJumpFromSurface) )
@@ -5447,14 +5449,6 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	// player in shallow water ?
 	shallow = CEngineApp__PlayerInShallowWater(pApp);
 
-#ifdef PLATFORM_3DS
-	/* 3DS analog MOVE stick (nub): it bypasses PlayerControllerData (its analog seam only feeds ground
-	 * movement), so drive the swim's digital forward/back/side inputs directly at each read below. In shallow
-	 * water the code path uses ControlFBward/ControlSideStep instead, where the ground seam already applies —
-	 * so this only covers the deep/underwater swim. Gated off attract-demo/cinematics like the ground seam. */
-	int nub_move = (!CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera));
-#endif
-
 	// get direction to travel when swimming
 	vUp.x = 0;
 	vUp.y = 1;
@@ -5591,9 +5585,8 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	else
 	{
 		resf = CTControl__IsSwimForward(pCTControl);
-#ifdef PLATFORM_3DS
-		if (nub_move && g_turok_forward > TMOVE_STICKDIGITAL) resf = -1.0f;   /* nub up = swim forward */
-#endif
+		if (CTMove__MoveStickPressed(pApp, g_turok_forward))
+			resf = -1.0f;
 
 		// update burst speed - only if forward control is held in
 		if (resf == 0)
@@ -5633,9 +5626,8 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 
 	// *** player swimming backwards ?
 	resb = CTControl__IsSwimBackward(pCTControl);
-#ifdef PLATFORM_3DS
-	if (nub_move && g_turok_forward < -TMOVE_STICKDIGITAL) resb = -1.0f;   /* nub down = swim backward */
-#endif
+	if (CTMove__MoveStickPressed(pApp, -g_turok_forward))
+		resb = -1.0f;
 	if (resb < 0)
 	{
 		// digital backward
@@ -5678,9 +5670,8 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 	// *** player swimming right ?
 	velocity = 0;
 	resr = CTControl__IsSwimSideStepR(pCTControl);
-#ifdef PLATFORM_3DS
-	if (nub_move && g_turok_strafe > TMOVE_STICKDIGITAL) resr = -1.0f;   /* nub right = swim strafe right */
-#endif
+	if (CTMove__MoveStickPressed(pApp, g_turok_strafe))
+		resr = -1.0f;
 	if (resr < 0)
 	{
 		// digital sidestep right
@@ -5698,9 +5689,8 @@ CVector3 CTMove__ControlSwimMovement(CTMove *pThis, CEngineApp *pApp, CTControl 
 
 	// *** player swimming left ?
 	resl = CTControl__IsSwimSideStepL(pCTControl);
-#ifdef PLATFORM_3DS
-	if (nub_move && g_turok_strafe < -TMOVE_STICKDIGITAL) resl = -1.0f;   /* nub left = swim strafe left */
-#endif
+	if (CTMove__MoveStickPressed(pApp, -g_turok_strafe))
+		resl = -1.0f;
 	if (resl < 0)
 	{
 		// digital sidestep left
@@ -6326,14 +6316,8 @@ CVector3 CTMove__ControlCliffUpDown(CTMove *pThis, CEngineApp *pApp, CTControl *
 
 	// turok moving up
 	resf = CTControl__IsClimbUp(pCTControl);
-#ifdef PLATFORM_3DS
-	/* 3DS analog MOVE stick (nub): forward = climb up. The nub bypasses PlayerControllerData (its analog
-	 * seam only feeds ground movement), so drive the climb's digital IsClimbUp result directly here. Gated
-	 * off attract-demo/cinematics like the ground seam. Climb is a digital hand-over-hand cycle, so a
-	 * digital assert (not analog) is correct/faithful. */
-	if (g_turok_forward > TMOVE_STICKDIGITAL && !CAttractDemo__Active() && !CCamera__InCinemaMode(&pApp->m_Camera))
+	if (CTMove__MoveStickPressed(pApp, g_turok_forward))
 		resf = -1.0f;
-#endif
 	if (    (resf < 0)
 		  && (!pThis->ClimbOneHand)
 		  && (!CTControl__IsClimbLeft(pCTControl))
