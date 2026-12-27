@@ -100,35 +100,19 @@ CGameRegion*	CGameRegion__FindNextLowerRegion(CGameRegion *pThis, CVector3 vPos)
 // CGameRegion
 /////////////////////////////////////////////////////////////////////////////
 
-/* stands in for a corner whose index is out of range */
-static CROMCorner	s_portDummyCorner __attribute__((aligned(8)));   /* 8-aligned: a substituted corner must
-												* not ldrd/ldm-abort on ARM11 in any path that reads m_vCorner directly. */
-static int			s_portBadCorners;
-
 void CGameRegion__TakeFromROMRegion(CGameRegion *pThis, CROMRegion *pSource,
-												CROMCorner Corners[], CGameRegion Regions[], int nCorners)
+												CROMCorner Corners[], CGameRegion Regions[])
 {
 	int 				i;
 	unsigned short	neighbor;
 
-	/* PORT: CROMRegion fields are big-endian in the cart blob, so the decode here must swap each
-	 * one. Without this the corner indices below are byte-swapped → &Corners[wrong] → NULL/wild m_pCorners → the
-	 * GetGroundNormal/Height crashes during instance placement, and the region geometry is garbage. */
+	/* the cart's region is big-endian */
 	pThis->m_nRegionSet = ORDERBYTES(pSource->m_nRegionSet);
 	pThis->m_wFlags = ORDERBYTES(pSource->m_wFlags);
 
 	for (i=0; i<3; i++)
 	{
-		unsigned int _ci = (unsigned int) ORDERBYTES(pSource->m_Corners[i]);
-		if (Corners && _ci < (unsigned int) nCorners)
-			pThis->m_pCorners[i] = &Corners[_ci];
-		else
-		{
-			/* out-of-range / absent corner — use the dummy so collision never derefs wild memory */
-			pThis->m_pCorners[i] = &s_portDummyCorner;
-			if (s_portBadCorners++ == 0)
-				turokLog("[coll] PORT: region corner idx %u >= nCorners %d (using dummy; M5 collision parse)", _ci, nCorners);
-		}
+		pThis->m_pCorners[i] = &Corners[ORDERBYTES(pSource->m_Corners[i])];
 
 		neighbor = ORDERBYTES(pSource->m_Neighbors[i]);
 		if (neighbor == ((unsigned short) -1))
@@ -330,7 +314,7 @@ CVector3 CGameRegion__GetCeilingNormal(CGameRegion *pThis)
 	static CVector3		vNormalCache;
 	CVector3					vLeft, vRight;
 
-	if (!pThis || PORT_REGION_BAD(pThis))	/* no region: no ceiling */
+	if (!pThis)		/* outside every region: no ceiling */
 	{
 		vNormalCache.x = 0;
 		vNormalCache.y = -1;
@@ -381,7 +365,7 @@ float CGameRegion__GetCeilingHeight(CGameRegion *pThis, float X, float Z)
 	CVector3	vNormal,
 				vPoint;
 
-	if (!pThis || PORT_REGION_BAD(pThis))
+	if (!pThis)		/* outside every region */
 		return 0;
 
 	vNormal = CGameRegion__GetCeilingNormal(pThis);
@@ -417,9 +401,7 @@ CVector3 CGameRegion__GetGroundNormal(CGameRegion *pThis)
 		vNormalCache.y = 1;
 		vNormalCache.z = 0;
 	}
-	else if (pThis != pNormalCache
-		&& !PORT_REGION_BAD(pThis)
-		)
+	else if (pThis != pNormalCache)
 	{
 		/* the corner may be unaligned: copied out, or the ARM11 aborts */
 		{
@@ -432,10 +414,6 @@ CVector3 CGameRegion__GetGroundNormal(CGameRegion *pThis)
 		}
 
 		CVector3__Cross(&vNormalCache, &vLeft, &vRight);
-	}
-	else if (pThis != pNormalCache)
-	{
-		vNormalCache.x = 0; vNormalCache.y = 1; vNormalCache.z = 0;
 	}
 
 	pNormalCache = pThis;
@@ -471,9 +449,6 @@ float CGameRegion__GetGroundHeight(CGameRegion *pThis, float X, float Z)
 				vPoint;
 
 	if (!pThis)
-		return -1400.0f*SCALING_FACTOR;
-
-	if (PORT_REGION_BAD(pThis))
 		return -1400.0f*SCALING_FACTOR;
 
 	vNormal = CGameRegion__GetGroundNormal(pThis);
@@ -3768,10 +3743,6 @@ BOOL CAnimInstanceHdr__CastYeThyRay(CAnimInstanceHdr *pThis, CInstanceHdr *pTarg
 	CAnimInstanceHdr	ah;
 	CVector3				vDesired;
 	int					collisions;
-	/* The ray is traced through the regions, starting at this one's. Without a region nothing is hit, and
-	 * that would read as a clear line of sight. */
-	if (PORT_REGION_BAD(pThis->ih.m_pCurrentRegion))
-		return FALSE;
 	ah = *pThis;
 	pThis->ih.m_vPos.y += 0.8f*pThis->ih.m_pEA->m_CollisionHeight;
 	vDesired = pTarget->m_vPos;
