@@ -33,7 +33,7 @@ typedef enum TurokEnvId {
     TENV_FXW_BAKE,              /* TUROK_FXW_BAKE: the water cube bake's capture dump path (tools/water_cube_bake.py) */
     TENV_FXW_BAKE_FRAME,        /* TUROK_FXW_BAKE_FRAME: the render frame the bake capture is taken at */
     TENV_FXW_REGIONS,           /* TUROK_FXW_REGIONS: write the level's water regions to this path (the cube bake's census) */
-    TENV_FXW_CENSUS,            /* TUROK_FXW_CENSUS: log every water group mesh built (sections, triangles, vertices) */
+    TENV_FXW_CENSUS,            /* TUROK_FXW_CENSUS: log every water group mesh built and what each frame draws of them */
     TENV_WARP,                  /* TUROK_WARP: start in this level (0, 1000, ... 8000) instead of the legal screen */
     TENV_HUD,                   /* TUROK_HUD: 0 = draw no HUD */
     TENV_MUSIC,                 /* TUROK_MUSIC: 0 = no music (PC) */

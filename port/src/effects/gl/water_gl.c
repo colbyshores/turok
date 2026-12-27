@@ -3,7 +3,7 @@
 #include "fx_gl.h"
 
 static struct {
-    GLint u_on, u_pinv, u_eye, u_sky, u_tint, u_skytex, u_skyon, u_ripple, u_warp, u_sun, u_reach;
+    GLint u_on, u_pinv, u_eye, u_sky, u_tint, u_skytex, u_skyon, u_ripple, u_warp, u_sun, u_reach, u_scroll;
     int   on;
     float proj[16], pinv[16];    /* the world projection last seen, and its inverse */
 } s_water;
@@ -21,6 +21,7 @@ void fx_gl_water_init(GLuint p)
     s_water.u_warp   = glGetUniformLocation(p, "u_fxwp");
     s_water.u_sun    = glGetUniformLocation(p, "u_fxsun");
     s_water.u_reach  = glGetUniformLocation(p, "u_fxwf");
+    s_water.u_scroll = glGetUniformLocation(p, "u_fxgs");
 }
 
 /* 4x4 inverse of a column-major matrix (cofactors); 0 when singular. Cold: once per projection change. */
@@ -91,10 +92,11 @@ void fx_gl_water_overlay(void)
     const TurokFxWaterOverlay *e = g_turok_fx_water_over;
     const float wobble = fx_gl_copy_live() ? e->wobble : 0.0f;       /* none without a copy */
     if (!e->w) return;
-    glUniform4f(s_water.u_warp, wobble, e->method == TURFX_OVER_MIRROR ? 1.0f : 0.0f, e->glint, e->phase);
+    glUniform4f(s_water.u_warp, wobble, e->method == TURFX_OVER_MIRROR ? 1.0f : 0.0f, e->glint, e->phase[0]);
     glUniform4fv(s_water.u_sun, 1, e->sun);
-    glUniform4f(s_water.u_reach, e->reach[0], e->reach[1], 0.0f, 0.0f);
-    glUniform3f(s_water.u_ripple, 0.0f, e->ripple, e->phase);
+    glUniform4f(s_water.u_reach, e->reach[0], e->reach[1], e->phase[2], 0.0f);
+    glUniform3fv(s_water.u_scroll, 1, e->scroll);
+    glUniform3f(s_water.u_ripple, e->phase[1], e->ripple, e->phase[0]);
     fx_gl_copy_rows();
     if (wobble > 0.0f) fx_gl_copy_bind();
     if (e->glint > 0.0f && tgfx_gl_tex_live(turok_fx_heat_noise_tex())) fx_gl_noise_bind();

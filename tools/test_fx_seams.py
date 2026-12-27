@@ -106,6 +106,7 @@ int tgfx_mirror_available(void) { return 0; }
 void tgfx_mirror_scale(const float water[2], float ripple, float k[2]) { k[0] = k[1] = 1.0f; }
 int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **i, int *ni) { (void)m;(void)v;(void)nv;(void)i;(void)ni; return 0; }
 uint64_t tgfx_mesh_hash(TGfxMesh m) { (void)m; return 0; }
+int tgfx_mesh_is_dynamic(TGfxMesh m) { (void)m; return 0; }
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *i, int ni, uint64_t h) { (void)v;(void)nv;(void)i;(void)ni;(void)h; return 0; }
 void tgfx_mesh_release(TGfxMesh m) { (void)m; }
 static TGfxNativeDraw s_native_draws[1]; static uint32_t s_native_count; static int s_nat_mp_valid;

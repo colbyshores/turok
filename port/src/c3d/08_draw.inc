@@ -561,13 +561,19 @@ static inline int c3d_draw_is_native(u32 f)
  * framebuffer caches, so it is set here the same way.
  * A draw c3d_draw_is_native or c3d_state_emit refuses goes to citro3d whole, native uniforms
  * included: nothing has been written or changed for it at that point. */
+void (*g_c3d_fx_draws)(uint32_t first);
 void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count)
 {
-    if (g_c3d_fx_shells) { c3d_fx_grass_draws(first); return; }
+    if (g_c3d_fx_draws) {
+        void (*const draws)(uint32_t) = g_c3d_fx_draws;
+        g_c3d_fx_draws = NULL;
+        draws(first);
+        return;
+    }
     c3d_native_draw_one(first, count);
 }
 
-/* A draw packet only, for the second and later packets of one record (the shell grass): the state and the uniforms
+/* A draw packet only, for the second and later packets of one record (the shell grass, the water): the state and the uniforms
  * were written by the record's first packet, so C3D_DrawArrays's words follow directly. Through citro3d when the
  * buffer has no room for them (its own test then splits) or when citro3d has state pending. */
 void c3d_native_draw_again(uint32_t first, uint32_t count)

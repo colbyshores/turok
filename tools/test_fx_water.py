@@ -113,14 +113,16 @@ int tgfx_mesh_bounds(TGfxMesh m, const float **mn, const float **mx) {
   if (m == 1) { *mn = b_mn; *mx = b_mx; return 4; }
   if (m == 2) { *mn = b2_mn; *mx = b2_mx; return 4; }
   return 0; }
+#include "../../tools/fx_mesh_stub.h"
 int tgfx_mesh_geometry(TGfxMesh m, const TGfxVtxN64 **v, int *nv, const uint16_t **i, int *ni) {
   if (m == 1) { *v = src_v; *nv = 4; *i = src_i; *ni = 6; return 1; }
   if (m == 2) { *v = src2_v; *nv = 4; *i = src_i; *ni = 6; return 1; }
-  return 0; }
-uint64_t tgfx_mesh_hash(TGfxMesh m) { return m == 1 ? 0x1234 : (m == 2 ? 0x2345 : 0); }
+  return mesh_kept(m, v, nv, i, ni); }
+uint64_t tgfx_mesh_hash(TGfxMesh m) { return m == 1 ? 0x1234 : (m == 2 ? 0x2345 : mesh_kept_hash(m)); }
+int tgfx_mesh_is_dynamic(TGfxMesh m) { (void) m; return 0; }
 static int s_tess_tris, s_nzero;
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t hsh) {
-  int i; (void)idx;(void)hsh; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return 100 + (int) (hsh & 0xFF); }
+  int i; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return mesh_keep(v, nv, idx, ni, hsh); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
 #include "../../tools/fx_stage_stub.h"
