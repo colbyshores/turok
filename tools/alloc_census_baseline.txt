@@ -22,7 +22,7 @@ port/src/effects/heat_volume.c 28     # the lava's triangles at a level load, a 
 port/src/effects/water_bake.c 6     # PC only: the bake's census
 port/src/effects/water_cube.c 15     # the probe table, the texel table, one map's faces, the map thread's job buffer; freed when all maps are in
 port/src/tgfx_common.c 31   # with skinned actors (common/06_cull.inc tgfx_skin_next): the frame's skin list and its bone rows, grow-only, doubled at most a few times a session
-port/src/tgfx_gl.c 22        # the water reflection (seam 2b): the host-only bake dump (once per bake run), a cube's ETC1A4 decode scratch at level load
+port/src/tgfx_gl.c 16
 port/src/tgfx_resid.c 4
 port/src/turok_german.c 3         # german.pak's image (read once a session, kept) and, for the software mixer, its six waves as PCM (once)
 port/src/turok_audiobank.c 5

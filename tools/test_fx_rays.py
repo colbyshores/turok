@@ -15,7 +15,7 @@ def ok(c, what):
     print("%-100s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
 fx = (repo / "port/src/effects/fx.c").read_text()
-gl = (repo / "port/src/effects/gl/rays_gl.inc").read_text()
+gl = (repo / "port/src/effects/gl/rays_gl.c").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ov = fx[fx.index("void turok_fx_stage_overlays(void)"):]
 ov = ov[:ov.index("\n}\n")]

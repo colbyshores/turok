@@ -333,9 +333,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         prev_sc = glIsEnabled(GL_SCISSOR_TEST);
         /* Own the clip rect: apply the stored viewport and scissor for this draw. */
         gl_world_viewport();
-        if (s_sc[2] > 0 && s_sc[3] > 0 && !s_mirror_on && !s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(s_sc[0], s_sc[1], s_sc[2], s_sc[3]); }
-        else if (s_sil_on) { glEnable(GL_SCISSOR_TEST); glScissor(1, 1, 126, 126); }   /* the outline's rim stays empty (it clamps) */
-        else glDisable(GL_SCISSOR_TEST);
+        gl_world_scissor();
         /* Back-face culling: the mesh builder publishes TGFX_MF_CULL_BACK from the section's
          * MATERIAL_TWO_SIDED bit. The RDP culls per `geometry_mode & G_CULL_BOTH`, testing in NDC
          * `cross = (v1-v2)x(v3-v2)` on the /w coordinates and dropping `cross >= 0` for G_CULL_BACK.
@@ -348,7 +346,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp) {
         if (mat && (mat->key.flags & TGFX_MF_CULL_BACK)) {
             glEnable(GL_CULL_FACE);
             glCullFace(GL_BACK);
-            glFrontFace(s_mirror_on ? GL_CW : GL_CCW);
+            glFrontFace(g_tgfx_gl_target == TGFX_GL_MIRROR ? GL_CW : GL_CCW);
         } else {
             glDisable(GL_CULL_FACE);
         }

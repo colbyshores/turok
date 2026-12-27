@@ -23,7 +23,7 @@ c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); plan = (repo / "port/s
 ok(rom.index("turok_fx_shadow_begin(") < rom.index("turok_fx_shadow_end();"), "the enemy's draw is bracketed")
 ok(scene.index("CScene__DrawTransparentInstances(pThis);\n		turok_fx_stage_shadows();") > 0, "the shadows come after the last actor")
 ok(c3d.index("    drawOutlines(); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL") and "i = sSilEnd - 1; continue;" in c3d, "PICA: the outlines once, before the eyes, which step over them")
-ok("0x000000FF, 0);       // no outline" in c3d and "glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);" in (repo / "port/src/effects/gl/shadows_gl.inc").read_text(), "GL and PICA: an image starts with the light going on for ever")
+ok("0x000000FF, 0);       // no outline" in c3d and "glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);" in (repo / "port/src/effects/gl/shadows_gl.c").read_text(), "GL and PICA: an image starts with the light going on for ever")
 ok("clamp((w.a - o.a) * 16.0 - 6.0 * 16.0 / 255.0, 0.0, 1.0)" in glp and "p->st[0].a_x4 = p->st[1].a_x4 = 1;" in plan, "GL and PICA: the same bias and gain")
 vsh = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text(); cl = vsh.index("max r15.xy, zerovec.xy, r15.xy")
 ok("cmp zerovec.x, lt, lt, r12.x" in vsh[cl - 200:cl] and "ifc cmp.x" in vsh[cl - 60:cl], "PICA: the strip's place is not cut off at the vertices (a big wall's would be wrong all over)")

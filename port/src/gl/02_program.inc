@@ -14,7 +14,6 @@ static GLuint compile(GLenum type, const char *src) {
     return s;
 }
 
-static void fx_gl_init(GLuint p);   /* gl/09_fx.inc */
 static GLuint build_program(void) {
     /* Vertex stage: when the material is LIT, a_color.rgb holds the N64 normal (int8, [-128,127])
      * and the engine-supplied light coefficients are dotted against it; otherwise a_color is the

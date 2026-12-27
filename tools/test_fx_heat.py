@@ -61,8 +61,8 @@ ok(sorted(c[0] for c in callers) == ["port/src/effects/fx_heat.c", "port/src/eff
    "the scene-copy seam: three effects ask, one copy is staged: %s" % [c[0] for c in callers])
 execs = [x for x in grep(r"tgfx_scene_copy_apply\(", src_globs) if not x[1].startswith("void tgfx_scene_copy_apply")]
 ok(len(execs) == 1 and execs[0][0] == "port/src/common/07_stage_replay.inc", "ONE executor call (the replay of the op)")
-defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc", "port/src/effects/**/*.inc"])
-ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/effects/gl/heat_gl.inc"],
+defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc", "port/src/effects/**/*.inc", "port/src/effects/**/*.c"])
+ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/effects/gl/fx_gl.c"],
    "each backend realises the copy once (GL, PICA)")
 ok(stage.count("case TGFX_STAGE_SCENE_COPY: tgfx_scene_copy_apply(") == 1, "the replay dispatches the op by kind")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TURFX_DRAW_FLAGS) {" in stage and "if (f & TGFX_MF_HEAT) turok_fx_heat_use(d->fx);" in fx.read_text(), "the heat side table is reached only for a flagged record")

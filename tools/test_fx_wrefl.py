@@ -32,7 +32,7 @@ wr = fxdir / "fx_water.c"
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
 glp = (repo / "port/src/gl/02_program.inc").read_text()
-glfx = (repo / "port/src/effects/gl/water_gl.inc").read_text()
+glfx = (repo / "port/src/effects/gl/water_mirror_gl.c").read_text()
 # --- static: the gates and the backends ---
 ok("if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) turok_fx_water_overlays();" in fx.read_text(),
    "the overlay point enters the reflection only under fx_water 2, 3 or the warp")
@@ -47,7 +47,8 @@ w = re.search(r"\tifu wcopy_en\n(.*?)\t\.else\n", pica, re.S)
 ok(w is not None and "mov r6.zw, r0.ww" in w.group(1) and "outtc" not in w.group(1) and "rcp r14.x, r0.w" not in pica,
    "PICA: the wobble's copy texcoord is divided per pixel (unit 0, projective), never by the vertex program")
 ok(".out -      texcoord2 outtc1.zw" in pica and "outtc2" not in pica, "PICA: texcoord2 rides outtc1.zw: no fifth output")
-ok("FX_GL_MIRROR_UNIT 8" in glfx and "glUniform1i(s_u_fxmir, FX_GL_MIRROR_UNIT);" in glfx, "GL: the mirror image is on its own unit")
+ok(len(set(re.findall(r"FX_GL_\w+_UNIT", (repo / "port/src/effects/gl/fx_gl.h").read_text()))) == 7 and "enum { FX_GL_SKY_UNIT = 3, FX_GL_COPY_UNIT," in (repo / "port/src/effects/gl/fx_gl.h").read_text()
+   and "glUniform1i(s_mirror.u_map, FX_GL_MIRROR_UNIT);" in glfx, "GL: the mirror image is on its own unit")
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ok("if (i == sMirFrom && sMirTo > i) { i = sMirTo - 1; continue; }" in c3d, "PICA: the eyes' replay steps over the mirrored draws")
 ok(c3d.index("    drawMirror(&tf); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL"), "PICA: the image is drawn before the eyes, outside the resubmitted list")

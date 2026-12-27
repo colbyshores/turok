@@ -87,7 +87,7 @@ if [ "${TUROK_DEV:-1}" != 0 ]; then
 fi
 
 # Port layer (turok_gfx.c needs the fast3d headers too).
-for f in port/src/*.c port/src/effects/*.c; do
+for f in port/src/*.c port/src/effects/*.c port/src/effects/gl/*.c; do
   b=$(basename "$f" .c)
   $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $DEV_D $GFX_DEF $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
 done
