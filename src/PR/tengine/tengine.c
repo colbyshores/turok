@@ -2798,7 +2798,7 @@ void CEngineApp__Main(CEngineApp *pThis)
 	pThis->m_dwEnabledCheatFlags = 0;
 
 
-	pThis->m_Difficulty = MEDIUM ;
+	pThis->m_Difficulty = g_cfg_difficulty ;
 
 
 	CEngineApp__InitGame(pThis);

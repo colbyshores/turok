@@ -1537,22 +1537,7 @@ void CLoad__ExtractData(void)
 
 
 	CTurokMovement.RunWalkToggle					= persist->RunWalk ;
-	GetApp()->m_Options.m_RHControl				= persist->ControlSide ;
-	GetApp()->m_Options.m_Blood					= persist->Blood ;
-  	GetApp()->m_Options.m_MusicVolume			= persist->MusicVolume ;
-  	GetApp()->m_Options.m_SFXVolume				= persist->SFXVolume ;
-  	GetApp()->m_Options.m_Opacity					= persist->Opacity ;	
-  	GetApp()->m_Options.m_LookSens					= persist->LookSens	;
-  	GetApp()->m_Options.m_MoveSens					= persist->MoveSens	;
-
-	CTControl__CTControl(GetApp()->m_Options.m_RHControl) ;
-
-	// set music volume
-	GetApp()->m_ActualMusicVolume = ((float)GetApp()->m_Options.m_MusicVolume / 255.0);
-	// set sfx volume
-	GetApp()->m_ActualSFXVolume = ((float)GetApp()->m_Options.m_SFXVolume / 255.0);
-
-
+	/* the options in the save are not taken: the player's are in turok.cfg, and an old save would undo them */
 	GetApp()->m_Difficulty							= persist->Difficulty ;
 
 	CEngineApp__GetPlayer(GetApp())->m_AI.m_Health = persist->Health ;

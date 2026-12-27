@@ -77,7 +77,8 @@ void COptions__Store(COptions *pThis) ;
 void COptions__Restore(COptions *pThis) ;
 void COptions__SetAttractDefaults(COptions *pThis) ;
 
-void COptions__SetDefaults(COptions *pThis) ;
+void COptions__SetDefaults(COptions *pThis) ;		/* what turok.cfg says */
+void COptions__Save(COptions *pThis) ;
 void COptions__Construct(COptions *pThis) ;
 INT32 COptions__Update(COptions *pThis) ;
 void COptions__Draw(COptions *pThis);

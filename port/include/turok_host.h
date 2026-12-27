@@ -40,6 +40,7 @@ extern unsigned long n_fields, n_l_fields, n_ll_fields, n_lll_fields;
 int  turokTakesAim(void);
 int  turokMapBelowUp(void);
 int  turokMenuActive(void);
+void turokOptionsQuit(void);          /* the program ends: saves the options screen if it is open (options.c) */
 int  turok_qa_main_mode(int *pModeFrames, int *pAttract);
 void turok_statehash_emit(unsigned present);
 

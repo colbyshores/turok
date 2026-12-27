@@ -23,6 +23,8 @@ extern int   g_cfg_fx_water, g_cfg_fx_water_warp, g_cfg_fx_glow, g_cfg_fx_lights
 extern int   g_cfg_fx_shadows, g_cfg_fx_sunlight, g_cfg_fx_heat, g_cfg_fx_grass;
 
 /* what stands on the screens */
+extern int   g_cfg_music_volume, g_cfg_sfx_volume, g_cfg_hud_opacity, g_cfg_look_sensitivity, g_cfg_move_sensitivity;
+extern int   g_cfg_right_handed, g_cfg_blood, g_cfg_difficulty;
 extern int   g_cfg_crosshair, g_cfg_hud_bottom, g_cfg_map_style, g_cfg_map_zoom, g_cfg_language;
 
 /* the controls */

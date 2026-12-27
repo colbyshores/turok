@@ -84,6 +84,11 @@ float g_cfg_stereo_strength = 2.0f;  /* 3DS stereo depth: the distance between t
                                       * (the options menu's "3d depth max"); the screen's distance stays put. */
 int   g_cfg_stereo_deep  = 1;        /* 3DS: 1 = the eyes as far apart as in ../forsaken; 0 = the shallow 3D of the first
                                       * releases, which the title and the cutscenes always have (gfx_citro3d.cpp). */
+/* The game's own rows of the options screen, 0 .. 255 where it is a slider (options.c), and the title's skill row. */
+int   g_cfg_music_volume = 180, g_cfg_sfx_volume = 255, g_cfg_hud_opacity = 255, g_cfg_look_sensitivity = 100, g_cfg_move_sensitivity = 100;
+int   g_cfg_right_handed = 1;        /* 3DS: the button layout; the PC's keys have the right-handed one only */
+int   g_cfg_blood = 1;               /* BLOOD_*: 0 off, 1 red, 2 green */
+int   g_cfg_difficulty = 1;          /* 0 easy, 1 medium, 2 hard */
 int   g_cfg_crosshair = 0;           /* 1 = a crosshair where the shots go, 2 = a dot (onscrn.c COnScreen__StageCrosshair) */
 int   g_cfg_hud_bottom = 1;          /* 3DS: 1 = health, lives and ammo on the bottom screen instead of the top one */
 int   g_cfg_map_style    = 0;        /* 3DS bottom-screen map: 0 = outlines on black, 1 = the same over the floors
@@ -443,6 +448,14 @@ static const CfgKey s_keys[] = {
     { "stereo_strength",   CK_F4,   CC_PLAYER, CP_3DS, &g_cfg_stereo_strength },
     { "stereo_deep",       CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_stereo_deep },
     { "hud_bottom",        CK_BOOL, CC_PLAYER, CP_3DS, &g_cfg_hud_bottom },
+    { "music_volume",      CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_music_volume, 0, 255 },
+    { "sfx_volume",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_sfx_volume, 0, 255 },
+    { "hud_opacity",       CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_hud_opacity, 0, 255 },
+    { "look_sensitivity",  CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_look_sensitivity, 0, 255 },
+    { "move_sensitivity",  CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_move_sensitivity, 0, 255 },
+    { "right_handed",      CK_BOOL,  CC_PLAYER, CP_3DS, &g_cfg_right_handed },
+    { "blood",             CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_blood, 0, 2 },
+    { "difficulty",        CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_difficulty, 0, 2 },
     { "crosshair",         CK_CLAMP, CC_PLAYER, CP_ALL, &g_cfg_crosshair, 0, 2 },
     { "map_style",         CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_style, 0, MAPV_STYLE_COUNT - 1 },
     { "map_zoom",          CK_CLAMP, CC_PLAYER, CP_3DS, &g_cfg_map_zoom,  0, MAPV_ZOOM_STEPS - 1 },

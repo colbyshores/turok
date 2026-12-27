@@ -296,13 +296,13 @@ void COptions__SetAttractDefaults(COptions *pThis)
 
 void COptions__SetDefaults(COptions *pThis)
 {
-	pThis->m_MusicVolume = 180 ;
-	pThis->m_SFXVolume = 255 ;
-	pThis->m_Opacity = 255 ;
-	pThis->m_LookSens = 100 ;
-	pThis->m_MoveSens = 100 ;
-	pThis->m_RHControl = TRUE ;
-	pThis->m_Blood = BLOOD_RED ;
+	pThis->m_MusicVolume = g_cfg_music_volume ;
+	pThis->m_SFXVolume = g_cfg_sfx_volume ;
+	pThis->m_Opacity = g_cfg_hud_opacity ;
+	pThis->m_LookSens = g_cfg_look_sensitivity ;
+	pThis->m_MoveSens = g_cfg_move_sensitivity ;
+	pThis->m_RHControl = g_cfg_right_handed ;
+	pThis->m_Blood = g_cfg_blood ;
 	pThis->m_OptionsStored = FALSE ;
 
 	window_init() ;
@@ -319,6 +319,26 @@ void COptions__Construct(COptions *pThis)
 	pThis->b_Active = TRUE ;
 }
 
+
+/* The rows above are the game's working copies, which a demo sets to its own. What the player chose is in turok.cfg:
+ * the screen writes it as it closes, or as the program ends with it open. */
+void COptions__Save(COptions *pThis)
+{
+	g_cfg_music_volume = pThis->m_MusicVolume ;
+	g_cfg_sfx_volume = pThis->m_SFXVolume ;
+	g_cfg_hud_opacity = pThis->m_Opacity ;
+	g_cfg_look_sensitivity = pThis->m_LookSens ;
+	g_cfg_move_sensitivity = pThis->m_MoveSens ;
+	g_cfg_right_handed = pThis->m_RHControl ;
+	g_cfg_blood = pThis->m_Blood ;
+	turokConfigSave() ;
+}
+
+void turokOptionsQuit(void)
+{
+	if (GetApp()->m_bOptions)
+		COptions__Save(&GetApp()->m_Options) ;
+}
 
 /* Returns -1 as long as the player stays in the options. */
 INT32 COptions__Update(COptions *pThis)
@@ -351,7 +371,7 @@ INT32 COptions__Update(COptions *pThis)
 	if (g_turok_menu_cancel || (use && pThis->m_Selection == ROW_EXIT))		/* B on the 3DS, or "exit" */
 	{
 		g_turok_menu_cancel = 0 ;
-		turokConfigSave() ;
+		COptions__Save(pThis) ;
 		pThis->m_Mode = OPTIONS_FADEDOWN ;
 		return ROW_EXIT ;
 	}

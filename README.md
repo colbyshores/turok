@@ -413,6 +413,12 @@ on) and shows "custom" when they match no preset.
 | `walk_default` | both | `0` | 1 = start in walk mode instead of run |
 | `recenter_look` | both | `1` | 1 = the view eases back to the horizon when you let go of look |
 | `music` | both | `1` | music on/off |
+| `music_volume`, `sfx_volume` | both | `180`, `255` | the options screen's volumes, 0 to 255 |
+| `hud_opacity` | both | `255` | "opacity": how solid the health, lives and ammo are drawn, 0 to 255 |
+| `look_sensitivity`, `move_sensitivity` | both | `100` | the two sticks, 0 to 255 |
+| `right_handed` | 3DS | `1` | 0 = the left-handed button layout |
+| `blood` | both | `1` | 0 off, 1 red, 2 green |
+| `difficulty` | both | `1` | the title's skill row: 0 easy, 1 normal, 2 hard. A saved game keeps its own |
 | `crosshair` | both | `0` | 1 = a small crosshair in the middle of the view, along which shots fly, 2 = a white dot (options > display). Hidden with the knife and the tomahawk, in cutscenes and menus, and under the PC's map. In the 3DS's 3D it stands out in the world, not at the glass. |
 | `mouse_sensitivity` | PC | `6.00` | mouse-look speed |
 | `mouse_invert` | PC | `0` | 1 = invert mouse pitch |

@@ -662,6 +662,8 @@ INT32 CPause__Update(CPause *pThis)
 					GetApp()->m_Difficulty++ ;
 					if (GetApp()->m_Difficulty > 2)
 						GetApp()->m_Difficulty=0 ;
+					g_cfg_difficulty = GetApp()->m_Difficulty ;
+					turokConfigSave() ;
 					break ;
 
 

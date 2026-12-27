@@ -291,6 +291,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "[turok] mainproc returned (unexpected)\n");
     }
 
+    turokOptionsQuit();   /* the options screen was open: keep what the player set */
     audioThreadStop();    /* signal + join the audio thread before exit (no more pushes after) */
     audioClose();         /* then flush/close the device or finalize the WAV header */
     fprintf(stderr, "[turok] exited cleanly after %ld frame(s)\n", g_frame);
