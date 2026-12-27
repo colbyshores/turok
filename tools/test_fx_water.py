@@ -340,6 +340,22 @@ for i in range(2000):
     if abs(o[reg[3], 2] - clip[3]) > 1e-3: worst[0] = 9
 print("   the wobble against the formulas, worst: texcoord %.1e, share %.1e" % tuple(worst))
 ok(worst.max() < 5e-3, "PICA: the wobble's texcoord is the pixel's own point plus the shift, over the clip w")
+# the mirror's lookup: the pixel's own screen point, moved to the right by wave 0 and up by wave 1, as gl/02_program.inc has it
+worst = 0
+for i in range(1000):
+    W = np.array([rng.uniform(-900, 900), 0, rng.uniform(-900, 900)]).round(); eye = np.array([rng.uniform(-900, 900), rng.uniform(5, 400), rng.uniform(-900, 900)])
+    clip = np.array([rng.uniform(-600, 600), rng.uniform(-600, 600), 1, rng.uniform(-300, 900)]); ph = rng.uniform(0, 1)     # clip x = the panel's y (up), y = -x (left)
+    attrs = np.zeros((16, 4), F); attrs[:, 3] = 1; attrs[0, :3] = W; attrs[2] = 255, 0, 255, 255
+    mvp = np.zeros((4, 4)); mvp[:, 3] = clip
+    fxr = np.zeros((57, 4)); fxr[0] = *eye, 900; fxr[3] = .46875, 0, 0, .5; fxr[4] = 0, .390625, 0, .5
+    A = 600; fxr[2, :2] = A / 256, -A / 512; fxr[5, :2] = ph, -1.37 * ph
+    fv = dict(mvp=mvp.astype(F), uvx=np.zeros((3, 4), F), tgv=np.zeros((2, 4), F), lights=np.zeros((9, 4), F), fogv=[np.zeros(4, F)], eye=[np.zeros(4, F)], fx=fxr.astype(F))
+    o = sh.run(attrs, fv, dict(OFF, water_en=True, wrefl_en=True))
+    r0, r1 = tri(W[0] * .00137 + W[2] * .00083 + ph), tri(-W[0] * .00071 + W[2] * .00149 - 1.37 * ph)
+    right, up = -clip[1] * 200 + A * r0, clip[0] * 120 + A * r1        # screen pixels x w, from the middle
+    worst = max(worst, abs(o[reg[3], 0] - (up / 256 + .5 * clip[3])), abs(o[reg[3], 1] - (-right / 512 + .5 * clip[3])), abs(o[reg[3], 2] - clip[3]))
+print("   the mirror against the formulas, worst: texcoord %.1e" % worst)
+ok(worst < 5e-3, "PICA: the mirror's two waves move the picture along the axes the GL program moves it")
 bad = jump = 0
 g = dict(tilt=0., ph=0., k=.85, top=400., w=300., box=np.array([-600., -500., 700., 600.]), cap=np.array([40., 40., -30.]), clear=(1., 0.))
 for z in range(-480, 580, 60):

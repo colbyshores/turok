@@ -544,7 +544,7 @@
 			add r13.x, r13.x, r13.y
 			mul r13.x, fx[4].y, r13.x
 			add r6.y, r6.y, -r13.x
-			mul r12.xy, fx[2].xy, r12.xy         ; the ripple
+			mul r12.xy, fx[2].xy, r12.yx         ; the ripple: wave 0 to the right (-t), wave 1 up (s)
 			add r6.xy, r6.xy, r12.xy
 			mov r6.zw, r0.ww                     ; texcoord0w = w
 			.end

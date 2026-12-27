@@ -19,7 +19,7 @@ void c3d_fx_mirror_stage(C3dFxWrefl *e, const TurokFxWaterOverlay *w)
     e->image = w->method == TURFX_OVER_MIRROR && w->of.mirror.image;
     c3d_fx_screen_rows(e->fx[3], e->fx[4], &vw, &vh);
     e->fx[2][0] = w->ripple * vh * (1.0f / 256.0f);
-    e->fx[2][1] = w->ripple * vh * (1.0f / 512.0f);
+    e->fx[2][1] = -w->ripple * vh * (1.0f / 512.0f);
     e->fx[3][3] = e->fx[4][3] = 0.5f;    /* the view is in the image's middle */
 }
 /* The eye's shift, taken back out of the image's place (gfx_citro3d.cpp buildTransform; 0 = none). */
