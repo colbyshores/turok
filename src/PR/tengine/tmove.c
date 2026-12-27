@@ -700,21 +700,9 @@ void CTMove__UpdateTurokInstance(CTMove *pThis, CEngineApp *pApp, CTControl *pCT
 
 		if (waterFlag == PLAYER_NOT_NEAR_WATER)
 		{
-			/* The fall cinematic drops him; the others (a key pickup) leave him where he is. The speed is the
-			 * original's: the one the cinematic's camera sets is overwritten here before it counts. */
-			if (GetApp()->m_Camera.m_Mode == CAMERA_CINEMA_TUROK_FALL_DEATH_MODE)
-			{
-				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
-				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
-			}
-			/* A player killed off the ground drops here. The death cinematic starts only once he lies on the
-			 * ground, so without the drop he would hang in the air for good. (vault:
-			 * turok/findings/death-in-mid-air-never-lands) */
-			else if (!CCamera__InCinemaMode(pCamera))
-			{
-				pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
-				CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
-			}
+			// drop him to the ground: the death cinematic starts only once he lies there
+			pIns->ah.m_vVelocity.y = TMOVE_DEADDROPSPEED;
+			CAnimInstanceHdr__Collision3(&pIns->ah, pIns->ah.ih.m_vPos, &ci_playerdead);
 			pThis->pLastCI = &ci_playerdead;
 		}
 	}
