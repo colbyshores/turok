@@ -5,7 +5,7 @@
 /* ============================ section frustum cull ============================
  * The N64 culled sections on the RSP: geometry.c loaded a section's 8 bounding-box vertices and issued
  * gSPCullDisplayList, which skips the section's display list when all 8 are outside the same clip plane
- * (BOUNDS_CHECK_THRESHOLD: sections of more than 24 vertices). The native path staged every section and
+ * (sections of more than 24 vertices). The native path staged every section and
  * the backends drew them: 12-106 draws a frame at the benchmark warps lie wholly outside the view.
  *
  * A mesh draw is tested here, at stage time: the mesh's object-space AABB
