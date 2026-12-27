@@ -711,10 +711,10 @@ static void turok_fx_mirror_plane(const float m[16], const float eye[3], float h
     out[2] = k;
     out[3] -= k * A;
 }
-/* The part of the screen the drawn water can cover (x0, y0, x1, y1), a little wide: the scenery outside it cannot
- * show in the water, so the game's walk skips it. In units of the game's view corners, +-1 = the corner `ur` (up right, a
- * world point), which lies outside the screen. 0 = no part. */
-#define FXW_RECT_PAD 0.03f          /* the ripple's shift */
+/* The part of the image the drawn water can show (x0, y0, x1, y1): the scenery outside it is skipped by the game's walk.
+ * `m` is the image's projection. In units of the game's view corners, +-1 = the corner `ur` (up right, a world point),
+ * which lies outside the screen. 0 = no part. */
+static const float s_fxw_rect_pad[2] = { 0.22f, 0.1f };   /* the shifts: sideways the 3D's too (the image's margin, tgfx_mirror_scale) */
 static int turok_fx_mirror_rect(const float m[16], const float ur[3], float r[4])
 {
     const float uw = ur[0] * m[3] + ur[1] * m[7] + ur[2] * m[11] + m[15];
@@ -740,9 +740,10 @@ static int turok_fx_mirror_rect(const float m[16], const float ur[3], float r[4]
     }
     for (k = 0; k < 2; k++) {
         const float c = uw / (ur[0] * m[k] + ur[1] * m[4 + k] + ur[2] * m[8 + k] + m[12 + k]);
-        r[k] *= c; r[2 + k] *= c;
-        r[k] = TURFX_LT(-1.0f, r[k] - FXW_RECT_PAD) ? r[k] - FXW_RECT_PAD : -1.0f;
-        r[2 + k] = TURFX_LT(r[2 + k] + FXW_RECT_PAD, 1.0f) ? r[2 + k] + FXW_RECT_PAD : 1.0f;
+        const float edge = TURFX_LT(1.0f, c) ? c : 1.0f;     /* the image's, where it is wider than the corners */
+        const float lo = (r[k] - s_fxw_rect_pad[k]) * c, hi = (r[2 + k] + s_fxw_rect_pad[k]) * c;
+        r[k] = TURFX_LT(-edge, lo) ? lo : -edge;
+        r[2 + k] = TURFX_LT(hi, edge) ? hi : edge;
     }
     return TURFX_LT(r[0], r[2]) && TURFX_LT(r[1], r[3]);
 }
@@ -797,16 +798,19 @@ static int fxw_plane_pick(void)
 int turok_fx_mirror_begin(const float ur[3], float *h, float rect[4])
 {
     const TurokFxFrame *f = &g_turok_fx;
+    float wide[2];
     int i;
     s_fxw_mirror_on = 0;
     if (g_cfg_fx_water != TURFX_WATER_MIRROR || !tgfx_mirror_available()) { s_fxw_plane_set = 0; return 0; }
     turok_fx_view_now();
     if (!fxw_plane_pick()) return 0;
     *h = s_fxw_plane_h;
-    if (!turok_fx_mirror_rect(s_nmtx_proj, ur, rect)) return 0;
+    memcpy(s_fxw_mirror_save, s_nmtx_proj, sizeof s_nmtx_proj);
+    tgfx_mirror_scale(wide);
+    for (i = 0; i < 16; i += 4) { s_nmtx_proj[i] *= wide[0]; s_nmtx_proj[i + 1] *= wide[1]; }
+    if (!turok_fx_mirror_rect(s_nmtx_proj, ur, rect)) { memcpy(s_nmtx_proj, s_fxw_mirror_save, sizeof s_nmtx_proj); return 0; }
     s_fxw_mirror_on = 1;
     for (i = 0; i < 3; i++) { const uint8_t c = tgfx_drawstate_get_frame()->fog[i]; s_fx_mirror_fog[i] = (uint8_t) ((c & 0xF8) | (c >> 5)); }   /* RGB5551, as the frame's clear */
-    memcpy(s_fxw_mirror_save, s_nmtx_proj, sizeof s_nmtx_proj);
     turok_fx_mirror_plane(s_nmtx_proj, f->eye, *h, s_fx_mirror_clip);
     /* y' = 2h - y before the projection (row vectors): row 1 negated, row 3 + 2h * row 1 */
     for (i = 0; i < 4; i++) { s_nmtx_proj[12 + i] += 2.0f * *h * s_nmtx_proj[4 + i]; s_nmtx_proj[4 + i] = -s_nmtx_proj[4 + i]; }

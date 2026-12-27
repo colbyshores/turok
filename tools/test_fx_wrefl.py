@@ -116,6 +116,7 @@ static int s_copies;
 uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1; s_copies++; return ++s_native_count; }
 #define TGFX_STAGE_MIRROR_ON 5
 int tgfx_mirror_available(void) { return 1; }
+static float s_wide[2] = { 400.0f / 512, 240.0f / 256 }; void tgfx_mirror_scale(float k[2]) { k[0] = s_wide[0]; k[1] = s_wide[1]; }
 #define TGFX_STAGE_MIRROR_OFF 6
 static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static uint8_t s_fx_mirror_fog[3]; static int s_ops[8]; static int s_strength;
 static uint32_t turok_native_stage_op(int kind) { s_ops[kind]++; return ++s_native_count; }
@@ -185,10 +186,10 @@ static void mirror_checks(void) {
     const float p[3] = { rand() % 6000 - 3000, rand() % 1200 - 200, rand() % 6000 - 3000 }, q[3] = { p[0], -p[1], p[2] };
     double a[4], b[4], d = 0;
     xf(s_nmtx_proj, p, a); xf(s_cam, q, b);
-    for (k = 0; k < 4; k++) if (fabs(a[k] - b[k]) > 0.01) bad_twin++;
+    for (k = 0; k < 4; k++) if (fabs(a[k] - b[k] * (k < 2 ? s_wide[k] : 1)) > 0.01) bad_twin++;
     for (k = 0; k < 4; k++) d += a[k] * s_fx_mirror_clip[k];
     d = fabs(d - (p[1] + FXW_MIRROR_SINK)); if (d > worst) worst = d; }
-  ok(!bad_twin, "a point lands where the real camera puts its twin across the water");
+  ok(!bad_twin, "a point lands where the real camera puts its twin across the water, on the image's scale");
   printf("   the clip plane against the point's height over the cut: worst %.3f units\n", worst);
   ok(worst < 1.0, "the clip plane measures the height over the cut in game units"); }
 int main(void) {
@@ -212,7 +213,8 @@ int main(void) {
   camera(-0.5f, 1.0f);
   ok(turok_fx_mirror_begin(s_ur, &mh, mr) == 1 && mh == 0.0f && s_fx_mirror_stage == 1, "water in view under the eye: a mirror image at its height");
   mirror_checks();
-  ok(mr[0] >= -1 && mr[2] <= 1 && mr[0] < mr[2] && mr[3] < 0.8f, "the walk is limited to the part of the view the water covers (under the horizon)");
+  ok(fabsf(mr[0] + 1.024f) < 1e-3f && fabsf(mr[2] - 1.024f) < 1e-3f, "the walk goes sideways to the image's edge: 1.28 screens, the game's corner here at 1.25");
+  ok(mr[3] < 0.8f, "the walk is limited to the part of the view the water covers (under the horizon)");
   turok_fx_mirror_end();
   ok(s_ops[TGFX_STAGE_MIRROR_ON] == 1 && s_ops[TGFX_STAGE_MIRROR_OFF] == 1 && !s_fx_mirror_stage && !memcmp(s_nmtx_proj, s_cam, sizeof s_cam),
      "the image's draws are bracketed and the projection is put back");

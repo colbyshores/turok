@@ -91,14 +91,13 @@
 .bool wrefl_en      ; read only under water_en, heat_en and grass_en false: the water's scene reflection overlay (turok_fx.h seam
                     ; 2b), drawn with a group mesh in OBJECT space = world - the group's origin (a translation):
                     ; fx[0] (eye.xyz, sky height)  [1] the sky affine (as, at, bs, bt) in object xz  [2] (ripple amplitude s, t
-                    ; (image units * w), the image's t offset * w, ripple phase)  [3] [4] the scene copy's s*w and t*w rows on a
-                    ; clip position  [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
+                    ; (image units * w), -, ripple phase)  [3] [4] the image's s*w and t*w rows on a clip position  [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
 .bool wbaked_en      ; read only under wrefl_en: the baked map instead of the mirror image. The rows above but
                     ; [2] (2 x the ripple's tilt, -, the strength, ripple phase)  [6].zw the fade
                     ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the map's capture point
                     ; [5].w, [8].w the fog's part of the fade (clear[0], clear[1])
 .bool wcopy_en      ; read only under wrefl_en: the wobble (the shifted scene copy) under the reflection, a draw of its own:
-                    ; fx[0].xyz the eye  [3] [4] as above  [5] (amplitude s, t (copy units * w), the waves' phases)
+                    ; fx[0].xyz the eye  [3] [4] the scene copy's rows  [5] (amplitude s, t (copy units * w), the waves' phases)
                     ; [6] (its near field R*k, k, 0, 0)
 
 ; ---------------- constants ----------------
@@ -541,8 +540,6 @@
 			; the mirror image's texcoord, homogeneous
 			dp4 r6.x, fx[3], r0
 			dp4 r6.y, fx[4], r0
-			mul r13.x, fx[2].z, r0.w             ; the image starts at row 0, the copy 112 rows up its texture
-			add r6.y, r6.y, r13.x
 			; one image serves both eyes: take the eye's parallax back out of the screen point, so the reflection
 			; lies in the water's surface (fx[7] = the shear folded in the mvp, eye = the right eye's delta)
 			dp4 r13.x, eye[0], r0

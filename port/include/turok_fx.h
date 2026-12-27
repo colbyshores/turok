@@ -210,6 +210,7 @@ int  turok_fx_mirror_begin(const float ur[3], float *h, float rect[4]);
 void turok_fx_mirror_end(void);
 void tgfx_mirror_on(const float clip[4], const uint8_t fog[3]);
 void tgfx_mirror_off(void);
+void tgfx_mirror_scale(float k[2]);       /* the image is wider than the view: clip x and y are drawn into it times k (1 = no margin) */
 int  tgfx_mirror_available(void);         /* 0 = the backend has no memory for the image: every pool shows the sky */
 #define TURFX_WMAP_R 1.5f   /* the baked map's reach: 1 = the horizon, 1.5 = 22 degrees under it (the capture is 40 units up) */
 typedef struct {

@@ -428,6 +428,13 @@ static __attribute__((noinline)) void c3d_fx_grass_draws(uint32_t first)
 /* ============================ the scene reflection (turok_fx.h seam 2b) ============================
  * The common code's group draw (TGFX_MF_WREFL). Unit 0, the only one that divides per pixel (the divisor rides texcoord0w) = the
  * mirror image, the group's baked map, or, for the wobble's own draw (WR_WARP), the scene copy; unit 1 = the sky plane. */
+/* The mirror image fills its 128 x 256 texture at half the screen's density: the view in the middle, the rest is the margin
+ * for the shifts past the view's edge (the ripple's, and in 3D the eyes'), 56 screen pixels left and right, 8 up and down. */
+void tgfx_mirror_scale(float k[2])
+{
+    k[0] = (s_vp[2] > 0 ? (float) s_vp[2] : 400.0f) * (1.0f / 512.0f);
+    k[1] = (s_vp[3] > 0 ? (float) s_vp[3] : 240.0f) * (1.0f / 256.0f);
+}
 typedef struct {
     float       fx[C3D_FX_ROWS][4];
     const void *sky;             /* unit 1 */
@@ -472,7 +479,6 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
      * pixels over 256), t along its 400 columns (over 512) */
     e->fx[2][0] = w->plane[1] * vh * (1.0f / 256.0f);
     e->fx[2][1] = w->plane[1] * vh * (1.0f / 512.0f);
-    e->fx[2][2] = -112.0f / 512.0f;
     e->fx[2][3] = w->plane[2];
     e->fx[3][0] = 0.5f * vw * (1.0f / 256.0f); e->fx[3][3] = (vx + 0.5f * vw) * (1.0f / 256.0f);
     e->fx[4][1] = 0.5f * vh * (1.0f / 512.0f); e->fx[4][3] = (vy + 0.5f * vh + 112.0f) * (1.0f / 512.0f);
@@ -487,6 +493,7 @@ static __attribute__((noinline)) int c3d_fx_wrefl_stage(const TGfxMaterial *m)
         return s_fx_rd_n++;
     }
     e->mirror = (m->key.flags & TGFX_MF_WR_MIRROR) != 0;
+    e->fx[3][3] = e->fx[4][3] = 0.5f;    /* the mirror image has the view in its middle */
     if (w->map != TGFX_NULL) {
         const void *t = NULL;
         if (!tgfx_c3d_tex_gpu(w->map, &t, &us, &vs) || !t) return -1;   /* the plan expects it */

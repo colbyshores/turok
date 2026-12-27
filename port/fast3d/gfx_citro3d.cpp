@@ -372,8 +372,8 @@ static unsigned sDbgRepSubmit = 0, sDbgRepVerts = 0; static int sDbgRepLastF = -
 // comes from landscape-Y (no flip), and portrait-Y comes from landscape-X and is
 // FLIPPED (framebuffer Y runs opposite the GL bottom-left Y). The flip is a
 // no-op for the full-screen rect, so only a sub-rect shows a mistake here.
-static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into the half-size mirror image, 0 = an eye's target
-    const int aa = half ? 1 : sAa;
+static void applyViewport(const DrawCmd *cmd) {
+    const int aa = sAa;
     int vpX = cmd->vpX, vpY = cmd->vpY, vpW = cmd->vpW, vpH = cmd->vpH;
     if (vpW <= 0) vpW = TOP_H; // landscape width default = 400
     if (vpH <= 0) vpH = TOP_W; // landscape height default = 240
@@ -385,7 +385,7 @@ static void applyViewport(const DrawCmd *cmd, int half) {   // half: 1 = into th
     int w = vpH;                      // portrait-W  ← landscape-H
     int h = vpW;                      // portrait-H  ← landscape-W
     if (y < 0) y = 0;
-    C3D_SetViewport((u32)(x * aa) >> half, (u32)y >> half, (u32)(w * aa) >> half, (u32)h >> half);
+    C3D_SetViewport((u32)(x * aa), (u32)y, (u32)(w * aa), (u32)h);
 
     if (cmd->scissorOn) {
         int rscX = cmd->scX, rscW = cmd->scW;
@@ -688,15 +688,11 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
     u32 words[5] = { 1 };
     for (int i = 0; i < 4; i++) words[1 + i] = f32tof24(plane[i]);
     GPUCMD_AddIncrementalWrites(GPUREG_FRAGOP_CLIP, words, 5);
-    const DrawCmd *vp = NULL;
+    C3D_SetViewport(0, 0, sMirTex.width, sMirTex.height);     // the view and its margin (tgfx_mirror_scale)
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     for (int i = sMirFrom; i < sMirTo; i++) {
         const DrawCmd *cmd = &sCmds[i];
         if (!cmd->natIdx || cmd->bottom) continue;
-        if (!vp || !viewportSame(vp, cmd)) {
-            applyViewport(cmd, 1);
-            C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
-            vp = cmd;
-        }
         replayNative(cmd, tf);
     }
     GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP, 0);
@@ -1087,7 +1083,7 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             /* Same words as C3D_SetViewport + C3D_SetScissor would queue: both blocks, from the record. */
             *g_c3d_ctx.flags |= C3DCTX_F_VIEWPORT | C3DCTX_F_SCISSOR;
         } else {
-            applyViewport(cmd, 0);
+            applyViewport(cmd);
             vpCmd = cmd;
         }
         /* ★ 3DS-3c: a WORLD cmd carries its material (TEV stages, blend/depth/cull/alpha-test and
