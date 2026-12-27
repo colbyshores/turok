@@ -288,7 +288,7 @@ def rows(g, eye):
     fxr = np.zeros((57, 4))
     fxr[0, :3] = eye; fxr[0, 3] = 900
     fxr[1] = 1e-3, 1e-3, .1, .2
-    fxr[2] = 2 * g["tilt"], 0, g["k"], g["ph"]
+    fxr[2] = 2 * g["tilt"], 0, g["k"], 0; fxr[5, :2] = g["ph"], -1.37 * g["ph"]
     fxr[5, 3], fxr[8, 3] = g["clear"]
     fxr[6, 2:] = g["top"] / (.3 * g["top"]), 1 / (.3 * g["top"])
     fxr[7] = g["box"]; fxr[8, :3] = g["cap"]

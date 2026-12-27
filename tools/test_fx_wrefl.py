@@ -59,6 +59,12 @@ ok(c3d.count("GPUREG_FRAGOP_CLIP") == 2 and "GPUCMD_AddWrite(GPUREG_FRAGOP_CLIP,
 opt = (repo / "src/PR/tengine/menu_effects.c").read_text()
 ok(".value = &g_cfg_fx_water_warp, .values = TURFX_WARP_MAX + 1" in opt, "the menu's ripple row goes up to the platform's top level")
 
+wc = (fxdir / "c3d/water_c3d.c").read_text()
+for name, row, what in (("fxk", "[01]", "ripple's"), ("fxq", "[23]", "wobble's")):
+    k = [float(x) for x in re.search(r"\.constf %s\(([^)]*)\)" % name, pica).group(1).split(",")]
+    c = [float((a + b).replace(" ", "")) for l in re.findall(r"e->fx\[5\]\[%s\] = [^\n]*org[^\n]*" % row, wc) for a, b in re.findall(r"([+-] )org\[[02]\] \* ([\d.]+)f", l)]
+    ok(c == k, "PICA: the %s waves pass from cell to cell: their phases carry the group's origin by the program's own numbers" % what)
+
 prog = r'''
 #define PLATFORM_3DS 1
 #include <stdint.h>

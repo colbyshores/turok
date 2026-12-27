@@ -91,9 +91,9 @@
 .bool wrefl_en      ; read only under water_en, heat_en and grass_en false: the water's scene reflection overlay
                     ; (effects/fx_draw.h), drawn with a group mesh in OBJECT space = world - the group's origin (a translation):
                     ; fx[0] (eye.xyz, sky height)  [1] the sky affine (as, at, bs, bt) in object xz  [2] (ripple amplitude s, t
-                    ; (image units * w), -, ripple phase)  [3] [4] the image's s*w and t*w rows on a clip position  [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
+                    ; (image units * w), -, -)  [3] [4] the image's s*w and t*w rows on a clip position  [5] (the ripple's two phases, -, -)  [7] (0, 0, dz, dw): the eye's shear that is folded in the mvp
 .bool wbaked_en      ; read only under wrefl_en: the baked map instead of the mirror image. The rows above but
-                    ; [2] (2 x the ripple's tilt, -, the strength, ripple phase)  [6].zw the fade
+                    ; [2] (2 x the ripple's tilt, -, the strength, -)  [6].zw the fade
                     ; (lid[0], lid[1])  [7] the walls (x0, z0, x1, z1)  [8].xyz the map's capture point
                     ; [5].w, [8].w the fog's part of the fade (clear[0], clear[1])
 .bool wcopy_en      ; read only under wrefl_en: the wobble (the shifted scene copy) under the reflection, a draw of its own:
@@ -120,7 +120,7 @@
 .constf fxk(0.00137, 0.00083, -0.00071, 0.00149) ; the reflection's two ripple waves (k.xz per wave): ~600-700-unit
                                                  ; periods, resolved by the coarse 160-unit grid (no pop at the
                                                  ; warp's radius, where a cell changes grids)
-.constf fxr(1.37, 0.0001, 0.0, 0.33333333)     ; the second wave's phase rate, the w floor, -,
+.constf fxr(0.0, 0.0001, 0.0, 0.33333333)      ; -, the w floor, -,
                                                ; the baked map's scale 0.5 / TURFX_WMAP_R
 .constf fxq(0.0071, 0.0043, -0.0049, 0.0062)   ; the surface warp's two waves (k.xz per wave): ~120-unit periods
 
@@ -460,10 +460,7 @@
 			add r12.x, r12.x, r12.y              ; ripple wave 0's argument
 			mul r13.xy, fxk.zw, inpos.xz
 			add r12.y, r13.x, r13.y              ; wave 1's
-			mov r13.x, fx[2].w                   ; the phase (periods)
-			mul r13.y, fxr.x, r13.x
-			add r12.x, r12.x, r13.x
-			add r12.y, r12.y, -r13.y
+			add r12.xy, fx[5].xy, r12.xy         ; the phases, periods (the group's origin is in them)
 			flr r13.xy, r12.xy
 			add r12.xy, r12.xy, -r13.xy          ; frac
 			add r12.xy, -fxh.xx, r12.xy
