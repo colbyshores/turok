@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The halo mask cache (turok_fx.h seam 3b): the REAL port/src/common/08_fx.inc compiled on the host with a
+"""The halo mask cache (turok_fx.h seam 3b): the REAL port/src/effects/fx_glow.inc compiled on the host with a
 fake texture registry, plus source scans of the decode hook and the gates.
 
 Why: the shaped halo masks by the sprite's own alpha (MODULATERGBA). The star/sparkle sprites (the +3 halo
@@ -28,7 +28,7 @@ import subprocess, sys, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-inc = repo / "port/src/common/08_fx.inc"
+fxdir = repo / "port/src/effects"; inc = fxdir / "fx_glow.inc"
 textload = (repo / "src/PR/tengine/textload.c").read_text()
 header = (repo / "port/include/turok_fx.h").read_text()
 gate = (repo / "tools/check_fx_arm_ops.sh").read_text()
@@ -61,6 +61,7 @@ static void turok_fx_wrefl_stage(void) {}
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
+static void turok_fx_round_end_frame(void) {} static void turok_fx_water_end_frame(void) {}   /* shadow_round.inc, fx_water.inc */
 static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
 static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
@@ -102,7 +103,10 @@ uint64_t tgfx_tex_hash(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_
 int tgfx_tex_alive(TGfxTex t) { int i = (int)t - 1; return (i >= 0 && i < s_reg_n) ? s_reg_alive[i] : 0; }
 void tgfx_tex_release(TGfxTex t) { int i = (int)t - 1; if (i >= 0 && i < s_reg_n && s_reg_alive[i]) { s_reg_alive[i] = 0; s_reg_releases++; } }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%INC%"
+#include "%E%/fx.h"
+#include "%E%/fx_sources.inc"
+#include "%E%/fx_glow.inc"
+#include "%E%/fx.inc"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static int lum_of(const uint8_t *p) { return (p[0] * 77 + p[1] * 150 + p[2] * 28) >> 8; }
@@ -246,7 +250,7 @@ int main(void) {
   puts(fail ? "test_fx_glow_mask(c): FAIL" : "test_fx_glow_mask(c): PASS");
   return fail; }
 '''
-prog = prog.replace("%INC%", str(inc))
+prog = prog.replace("%E%", str(fxdir))
 import tempfile
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)

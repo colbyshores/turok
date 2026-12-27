@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sun's light shafts (turok_fx.h seam 8): the REAL port/src/common/09_fxrays.inc compiled against stubs, and static
+"""The sun's light shafts (turok_fx.h seam 8): the REAL port/src/effects/fx_rays.inc compiled against stubs, and static
 checks that the two backends draw the same thing. Checks:
   * strength: nothing with the sun shut in, a trace under an open sky, full with a third of the ring covered
   * gates: a level without the sun, the sun behind the camera, or 0.7 of a half screen off it: nothing staged
@@ -14,8 +14,8 @@ def ok(c, what):
     global fail
     print("%-100s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
-fx = (repo / "port/src/common/08_fx.inc").read_text()
-gl = (repo / "port/src/gl/09_fx.inc").read_text()
+fx = (repo / "port/src/effects/fx.inc").read_text()
+gl = (repo / "port/src/effects/gl/rays_gl.inc").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 ov = fx[fx.index("void turok_fx_stage_overlays(void)"):]
 ov = ov[:ov.index("\n}\n")]
@@ -40,9 +40,10 @@ PROG = r"""
 #define TGFX_STAGE_RAYS_DRAW 8
 TurokFxFrame g_turok_fx; int g_cfg_fx_rays = 1;
 static float s_fxr_sun[2], s_fxr_color[3];
-static int s_ops[9]; static int turok_native_stage_op(int k) { s_ops[k]++; return 1; }
+static int s_ops[9]; static uint32_t turok_native_stage_op(uint8_t k) { s_ops[k]++; return 1; }
 static void turok_fx_view_now(void) {}
-#include "%INC%"
+#include "%E%/fx.h"
+#include "%E%/fx_rays.inc"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float settle(float x, float w, float open) {
   int i; TurokFxFrame *f = &g_turok_fx;
@@ -65,7 +66,7 @@ int main(void) {
   printf("test_fx_rays(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:
-    c = Path(d) / "t.c"; c.write_text(PROG.replace("%INC%", str(repo / "port/src/common/09_fxrays.inc")))
+    c = Path(d) / "t.c"; c.write_text(PROG.replace("%E%", str(repo / "port/src/effects")))
     r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
     if r.returncode: print(r.stderr[-2000:]); print("test_fx_rays: FAIL (build)"); sys.exit(1)
     r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode

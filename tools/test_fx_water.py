@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The water's baked reflection (fx_water 3, port/include/turok_fx.h seam 2b): the REAL 08_fx.inc + 09_fxwater.inc compiled on
+"""The water's baked reflection (fx_water 3, port/include/turok_fx.h seam 2b): the REAL port/src/effects/fx_water.inc compiled on
 the host with stubbed neighbours, built as the 3DS build sees them (PLATFORM_3DS). Checks:
   * without a pack fx_water 3 is fx_water 1: the sky in the water draw, no overlay
   * the pack is read at fx_water 3 only, and given up when the setting leaves it
@@ -25,8 +25,9 @@ def ok(c, what):
     print("%-110s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
 
-fx = repo / "port/src/common/08_fx.inc"
-wr = repo / "port/src/common/09_fxwater.inc"
+fxdir = repo / "port/src/effects"
+fx = fxdir / "fx.inc"
+wr = fxdir / "fx_water.inc"
 
 prog = r'''
 #define PLATFORM_3DS 1
@@ -59,6 +60,7 @@ static void turok_fx_heat_end_frame(void) {}
 static void turok_fx_grass_end_frame(void) {}
 static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
 static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
+static void turok_fx_round_end_frame(void) {}   /* shadow_round.inc */
 static TGfxDrawState s_frame_state;
 const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_frame_state; }
 static float s_eye[3] = { 100, 60, 100 };
@@ -95,7 +97,7 @@ uint32_t tgfx_native_stage_scene_copy(float x0, float x1) { (void) x0; (void) x1
 #define TGFX_STAGE_MIRROR_OFF 6
 int tgfx_mirror_available(void) { return 1; }
 static int s_fx_mirror_stage, s_nat_mp_valid; static float s_fx_mirror_clip[4]; static uint8_t s_fx_mirror_fog[3];
-static uint32_t turok_native_stage_op(int kind) { (void) kind; return ++s_native_count; }
+static uint32_t turok_native_stage_op(uint8_t kind) { (void) kind; return ++s_native_count; }
 static int s_wrefl_draws, s_bad_draw, s_warp_draws;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) {
   (void)m;(void)st;(void)mp;
@@ -124,8 +126,11 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
   int i; (void)idx;(void)hsh; s_tess_tris = ni / 3; for (i = 0; i < nv; i++) if (v[i].cn.rgba[0] + v[i].cn.rgba[1] > 256) s_nzero++; return 100 + (int) (hsh & 0xFF); }
 void tgfx_mesh_release(TGfxMesh m) { (void) m; }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%FX%"
-#include "%WR%"
+#include "%E%/fx.h"
+#include "%E%/fx_sources.inc"
+#include "%E%/fx_glow.inc"
+#include "%E%/fx_water.inc"
+#include "%E%/fx.inc"
 static int fail;
 static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 /* one frame: water records (mesh m at world offsets xs[i], zs[i]) through the real classifier */
@@ -243,7 +248,7 @@ assert len(blob) == 184
 solid = lambda f: b"\xff" * 8 + bytes(4) + bytes([0, *[(f + 1) * 34] * 3])
 Path(d, "w.pak").write_bytes(blob + b"".join(solid(f) * (face // 16) for _ in range(2) for f in range(6)))
 src = os.path.join(d, "t.c")
-open(src, "w").write(prog.replace("%FX%", str(fx)).replace("%WR%", str(wr)))
+open(src, "w").write(prog.replace("%E%", str(fxdir)))
 r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-I", str(repo / "port/include"), src, "-o", os.path.join(d, "t"), "-lm"],
                    capture_output=True, text=True)
 if r.returncode != 0:

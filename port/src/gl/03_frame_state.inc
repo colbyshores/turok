@@ -81,8 +81,8 @@ int tgfx_sun_probe_result(uint32_t *mask) {
     return 1;
 }
 
-static int s_sil_on;      /* drawing into a shaped shadow's outline image (09_fx.inc, FX_SIL_SIZE square) */
-static int s_mirror_on;   /* drawing into the water's mirror image (09_fx.inc): half size, winding flipped */
+static int s_sil_on;      /* drawing into a shaped shadow's outline image (effects/gl/shadows_gl.inc, FX_SIL_SIZE square) */
+static int s_mirror_on;   /* drawing into the water's mirror image (effects/gl/water_gl.inc): half size, winding flipped */
 /* The world draws' viewport: the game's, halved in the mirror image, or an outline image whole. */
 static void gl_world_viewport(void)
 {

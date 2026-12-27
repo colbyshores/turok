@@ -1,35 +1,30 @@
-/* === 09_fxwater.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * fx_water 2 (the mirror) and 3 (baked surroundings): the water reflects the scene, and fx_water_warp: the water surface wobbles (turok_fx.h seam 2b).
- *
- * WHAT IS WATER. A translucent flat world section (08_fx.inc's classifier) counts as water only over one of the
- * level's water POOLS: the collision regions flagged REGFLAG_HASWATER (sun.c turok_fx_game_water), joined across
- * shared edges at one water elevation. Its plane must sit at the pool's elevation and its centre inside the pool's
- * box: translucent corridor floors (levels 21-24) are not water and get nothing.
- *
- * THE MIRROR. The reflection is the scene itself: the static scenery drawn a second time by a camera mirrored at the
- * water, into a small image, which the water shows at its own screen position. It cannot bend or slide, whatever the
- * shape of the shore. The game's own sky and fog are in the image, so it is whole. One plane a frame, shared by all water
- * ("the mirrored plane" below).
- *
- * THE CUBES. The cheaper picture: cube maps baked at build time, one probe per FXW_CELL x FXW_CELL square of the world
- * grid with water in it (drawn from as 2-D maps, fxw_probe_map), laid over the sky reflection the water draw carries. The mirrored ray runs to the walls of a box
- * fitted round the cell and the picture is looked up toward that point from where it was captured. The walls fit well (the
- * lookup is 3 degrees off a true mirror in the median, 32 views of 11 levels); a ray that clears the walls has nothing to
- * hit, and there the picture used to fold inward. It fades out before that (turok_fx.h seam 2b, "the fade"), into the sky.
- *
- * ONE DRAW PER GROUP. Every water section belongs to a GROUP: its pool's part inside one square of the grid, or with
- * cubes the water one probe serves plus a band of FXW_BLEND units where the neighbours' pictures cross-fade. A group's
- * overlay is one draw of one retained mesh: the group's sections in world space (around the cell's centre, s16),
- * tessellated where their triangles are long (all the overlay computes is per vertex). Built cold, the first frame a new section of the group
- * is seen (one build a frame, an old mesh given back after the frame), drawn on every frame at least one of its
- * sections was staged, at the overlay point (after the world, the particles and the heat warp, before the weapon).
- *
- * THE NEAR FIELD. With the wobble on, a cell nearer than its radius (with hysteresis) draws a finer grid, which carries
- * the wobble's short waves; the scene copy is sampled at the pixel's own screen point plus their shift. The amplitude
- * fades to zero with the distance from the eye (FXW_WARP_R: where the shift falls under half a pixel, scaled by the render size), so the
- * output is continuous across the switch. Both meshes are kept once built.
- * Nothing here runs while fx_water is off or the sky and fx_water_warp == 0, and nothing writes game state.
+/* === fx_water.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
+ * The water: which translucent sections are water, the pools and groups they belong to, the groups' meshes, the wobble of
+ * the surface (fx_water_warp) and what the surface reflects (fx_water): the sky, the baked surroundings or a mirror image.
  * Not a header; the include order in the host file is load-bearing. */
+
+const TurokFxWaterDraw *g_turok_fx_water_cur;
+
+/* The sky texcoord of a world point on the top sky layer, as CScene__DrawSky builds it:
+ *   raw = (p.xz - 0.5 * eye.xz + scroll) * sky_k,   uv = raw * sky_ts (the material's scale)
+ * so uv = p.xz * a + b. The integer part of the eye's own uv is removed from b: the texture repeats, and
+ * it keeps the numbers a vertex shader handles small (f24 on the PICA). */
+void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4])
+{
+    const TurokFxFrame *f = &g_turok_fx;
+    /* A black sky (an indoor level's) is one point of the texture: far water turns the sky plane's uv by whole repeats from
+     * pixel to pixel, and on the PICA such a lookup costs several times the rest of the pixel. */
+    const float k = TURFX_LT(0.0f, f->sky_tint[0] + f->sky_tint[1] + f->sky_tint[2]) ? f->sky_k : 0.0f;
+    float as = k * f->sky_ts * pad_s, at = k * f->sky_tt * pad_t;
+    float bs = (f->sky_scroll[0] - 0.5f * f->eye[0]) * as;
+    float bt = (f->sky_scroll[1] - 0.5f * f->eye[2]) * at;
+    float es = f->eye[0] * as + bs, et = f->eye[2] * at + bt;   /* the eye's own uv */
+    bs -= (float) turok_fx_f2i(es);   /* whole repeats removed (nearest, not floor: the texture repeats, and */
+    bt -= (float) turok_fx_f2i(et);   /* the eye's own uv lands in [-0.5, 0.5]); no floorf, no vcvt (9c R2/R6) */
+    if (flip_v) { at = -at; bt = 1.0f - bt; }
+    out[0] = as; out[1] = at; out[2] = bs; out[3] = bt;
+}
+
 #include "tgfx_etc1.h"      /* the pack's ETC1A4 faces */
 
 const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
@@ -37,6 +32,73 @@ const TurokFxWreflDraw *g_turok_fx_wrefl_cur;
 static int      s_fxw_level = -1;
 static uint32_t s_fxw_frame;
 static void turok_fx_water_level(int level) { s_fxw_level = level; }
+
+/* ============================ seam 2: the water surface ============================
+ * A water surface is a translucent world section that is flat in world space. The classification runs
+ * where the draw is staged (the one place both backends' draws pass through), only while fx_water is on,
+ * and marks the record's material with TGFX_MF_WATER. The section's object->world rows and the world
+ * projection go to a small per-frame side table, read back in stream order at replay. */
+static TurokFxWaterDraw s_fx_water[TURFX_WATER_MAX];
+static uint32_t         s_fx_water_idx[TURFX_WATER_MAX];   /* the record index each entry belongs to */
+static float            s_fx_water_box[TURFX_WATER_MAX][5]; /* world x0, z0, x1, z1 and the water height (seam 2b) */
+static int              s_fx_water_n, s_fx_water_cursor;
+static unsigned         s_fx_water_refused;
+
+_Static_assert(TGFX_RM_COUNT <= 32, "the render-mode masks are one word");
+static int turok_fx_wrefl_assign(int entry, TGfxMesh m, const float b[5], const float *mv);
+static int turok_fx_is_xlu_world(unsigned rm) { return rm < 32u && ((TURFX_XLU_WORLD_MASK >> rm) & 1u); }
+
+/* Called for a staged (not culled) mesh draw while fx_water is on. `mv` is the draw's modelview (object ->
+ * world: the projection carries the camera) in the interpreter's row-vector layout, M[i][j] = mv[i*4+j]. */
+static __attribute__((noinline)) void turok_fx_water_stage(TGfxMaterial *mat, TGfxMesh m, uint32_t idx1, const float *mv)
+{
+    const float *mn, *mx;
+    float ex, ey, ez, wx, wy, wz, big;
+    int i;
+    if (!turok_fx_is_xlu_world(mat->key.render)) return;
+    if (!tgfx_mesh_bounds(m, &mn, &mx)) return;
+    ex = mx[0] - mn[0]; ey = mx[1] - mn[1]; ez = mx[2] - mn[2];
+    /* the world-space extents of the object box (absolute row sums) */
+    wx = fabsf(mv[0]) * ex + fabsf(mv[4]) * ey + fabsf(mv[8]) * ez;
+    wy = fabsf(mv[1]) * ex + fabsf(mv[5]) * ey + fabsf(mv[9]) * ez;
+    wz = fabsf(mv[2]) * ex + fabsf(mv[6]) * ey + fabsf(mv[10]) * ez;
+    big = TURFX_LT(wz, wx) ? wx : wz;
+    if (TURFX_LT(big, 64.0f) || TURFX_LT(0.05f * big + 2.0f, wy)) return;   /* small, or not flat: not water */
+    if (s_fx_water_n >= TURFX_WATER_MAX) { s_fx_water_refused++; return; }
+    for (i = 0; i < 3; i++) {
+        s_fx_water[s_fx_water_n].model[i][0] = mv[0 * 4 + i];
+        s_fx_water[s_fx_water_n].model[i][1] = mv[1 * 4 + i];
+        s_fx_water[s_fx_water_n].model[i][2] = mv[2 * 4 + i];
+        s_fx_water[s_fx_water_n].model[i][3] = mv[3 * 4 + i];
+    }
+    memcpy(s_fx_water[s_fx_water_n].proj, s_nmtx_proj, sizeof s_nmtx_proj);
+    s_fx_water_idx[s_fx_water_n] = idx1;
+    if (g_cfg_fx_water >= TURFX_WATER_MIRROR || g_cfg_fx_water_warp) {
+        /* the scene reflection / the surface warp (seam 2b): the box and height of the surface; its group's reflection is
+         * one draw staged at the overlay point (fx_water.inc) */
+        const float cx = 0.5f * (mn[0] + mx[0]), cy = 0.5f * (mn[1] + mx[1]), cz = 0.5f * (mn[2] + mx[2]);
+        const float px = cx * mv[0] + cy * mv[4] + cz * mv[8] + mv[12];
+        const float py = cx * mv[1] + cy * mv[5] + cz * mv[9] + mv[13];
+        const float pz = cx * mv[2] + cy * mv[6] + cz * mv[10] + mv[14];
+        float *b = s_fx_water_box[s_fx_water_n];
+        b[0] = px - 0.5f * wx; b[1] = pz - 0.5f * wz; b[2] = px + 0.5f * wx; b[3] = pz + 0.5f * wz; b[4] = py;
+        if (!turok_fx_wrefl_assign(s_fx_water_n, m, b, mv)) return;   /* no water pool under it: not water */
+    }
+    s_fx_water_n++;
+    if (g_cfg_fx_water == TURFX_WATER_SKY || g_cfg_fx_water == TURFX_WATER_BAKED) mat->key.flags |= TGFX_MF_WATER;
+}
+
+/* Replay side: the side-table entry of water record `idx1`. Records replay in index order and entries
+ * were appended in index order, so a cursor finds it; a record with no entry gets NULL. */
+static __attribute__((noinline)) void turok_fx_water_replay(uint32_t idx1)
+{
+    while (s_fx_water_cursor < s_fx_water_n && s_fx_water_idx[s_fx_water_cursor] < idx1) s_fx_water_cursor++;
+    if (s_fx_water_cursor < s_fx_water_n && s_fx_water_idx[s_fx_water_cursor] == idx1) {
+        g_turok_fx_water_cur = &s_fx_water[s_fx_water_cursor];
+    } else {
+        g_turok_fx_water_cur = NULL;
+    }
+}
 
 /* ============================ the pools (the level's water regions) ============================ */
 #define FXW_POOL_MAX 32
@@ -1066,4 +1128,11 @@ static __attribute__((noinline)) void turok_fx_wrefl_end_frame(void)
         uint32_t sig = 0;                            /* the collision moved or changed under the same level number */
         if (turok_fx_game_water(NULL, NULL, NULL, 0, &sig) >= 0 && sig != s_fxw_pool_sig) s_fxw_pool_level = -2;
     }
+}
+
+static void turok_fx_water_end_frame(void)
+{
+    g_turok_fx_water_cur = NULL;
+    s_fx_water_n = 0;
+    s_fx_water_cursor = 0;
 }

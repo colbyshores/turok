@@ -357,7 +357,7 @@
 		add r15.y, onevec.y, -r15.y          ; ramp t: distance / range, 1-v
 		; Clamp the ramp uv into [0,1] before it rides outtc1. The PICA sampler, unlike GL's, returns
 		; 0 for an out-of-range float coordinate instead of clamping to the edge texel: the no-water
-		; instance sentinel (09_fxgrass.inc wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
+		; instance sentinel (fx_ground.inc wy = -1e6 -> fx[4][3] = +1e6) puts ramp s at ~28,571 and
 		; any distance past the range puts ramp t below 0, so the PICA sampled a zero ramp alpha and
 		; the alpha test dropped every blade while GL's clamp showed the land column. In-range values
 		; pass through untouched (max/min with 0 and 1 are the identity there); the colour fade g below

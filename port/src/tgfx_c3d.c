@@ -68,7 +68,11 @@
 #include "c3d/08_draw.inc"              /* per-eye MVP, uniform and state emit, native draw arrays */
 #include "tgfx_matreg.h"                /* the plan-pool key hash, used from here on */
 #include "c3d/09_retained_material.inc" /* plan pool, retained materials, apply, mesh draw */
-#include "c3d/12_fx.inc"                /* graphics effects: the water draw and unit 1 */
+#include "c3d/12_fx.inc"                /* what the effects' draws leave behind: units, stencil */
+#include "effects/c3d/water_c3d.inc"    /* water: the sky in it, the overlays */
+#include "effects/c3d/heat_c3d.inc"     /* the heat warp */
+#include "effects/c3d/ground_c3d.inc"   /* ground detail: shells and chunk runs */
+#include "effects/c3d/worldpiece_c3d.inc"   /* a world piece under a light or a shadow */
 #include "c3d/10_lights_hud.inc"        /* lights, lookat, aspect, the HUD's mapping */
 #include "c3d/11_dynamic_2d.inc"        /* dynamic geometry, 2-D quads, render targets */
 

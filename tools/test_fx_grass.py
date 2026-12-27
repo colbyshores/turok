@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shell grass (turok_fx.h seam 7): the REAL port/src/common/09_fxgrass.inc compiled on the host with stubbed
+"""Shell grass (turok_fx.h seam 7): the REAL port/src/effects/ grass_mesh.inc, grass_masks.inc and fx_ground.inc compiled on the host with stubbed
 neighbours (the mesh/texture creates, the stage entry, the game's water scan), plus source scans of every hook.
 
 Classes guarded:
@@ -35,8 +35,8 @@ import subprocess, sys, tempfile, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-inc = repo / "port/src/common/09_fxgrass.inc"
-src = inc.read_text()
+fxdir = repo / "port/src/effects"
+src = "".join((fxdir / n).read_text() for n in ("grass.h", "grass_mesh.inc", "grass_masks.inc", "fx_ground.inc"))
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 geo = (repo / "src/PR/tengine/geometry.c").read_text()
 tex = (repo / "src/PR/tengine/textload.c").read_text()
@@ -72,7 +72,7 @@ water = sun[sun.index("int turok_fx_game_water_boxes("):]
 water = water[:water.index("\n}\n")]
 ok("fxgame_lava_regions(" in water and "GetData(" not in water.replace("GetDataPtr(", ""),
    "sun.c: the water scan peeks the collision (GetDataPtr), never GetData")
-ok("GetData" not in src, "09_fxgrass.inc touches no cart-cache entry")
+ok("GetData" not in src, "the ground detail's files touches no cart-cache entry")
 ok("{MENU_SETTING(g_cfg_fx_grass, text_fx_grass), .cost = MENU_COST_BOTH}" in opts,
    "menu_effects.c: the EFFECTS row is on/off, with the cpu+gpu hint")
 pica = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text()
@@ -104,7 +104,7 @@ ok(all(re.search(r"#if TUROK_DEV && !defined\(PLATFORM_3DS\)\s*\n[^#]*" + re.esc
 mk3 = (repo / "Makefile.3ds").read_text()
 ok("port/host" not in mk3, "the 3DS build never compiles port/host")
 code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
-ok(re.search(r"(?<![\w.])\d+\.\d*(?:[eE][-+]?\d+)?(?![fF\w.])", code) is None, "no double literal in 09_fxgrass.inc (9c R4)")
+ok(re.search(r"(?<![\w.])\d+\.\d*(?:[eE][-+]?\d+)?(?![fF\w.])", code) is None, "no double literal in the ground detail's files (9c R4)")
 
 prog = r'''
 #include <stdio.h>
@@ -160,7 +160,10 @@ static int s_staged; static TGfxMaterial s_staged_mat;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp)
 { (void) m; (void) st; (void) mp; s_staged_mat = *mat; return (uint32_t) (++s_staged + 1000); }
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%INC%"
+#include "%E%/fx.h"
+#include "%E%/grass_mesh.inc"
+#include "%E%/grass_masks.inc"
+#include "%E%/fx_ground.inc"
 static int fail;
 static void ok(int c, const char *w) { printf("%-74s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static TGfxVtxN64 V(int x, int y, int z, int s, int t, int r) { TGfxVtxN64 v; memset(&v, 0, sizeof v);
@@ -444,7 +447,7 @@ int main(void) {
   puts(fail ? "test_fx_grass(c): FAIL" : "test_fx_grass(c): PASS");
   return fail; }
 '''
-prog = prog.replace("%INC%", str(inc))
+prog = prog.replace("%E%", str(fxdir))
 sys.path.insert(0, str(repo / "tools/ground"))
 import build_ground_pack as GP
 def fake_pack(path, cart):

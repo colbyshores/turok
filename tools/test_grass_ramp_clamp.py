@@ -4,7 +4,7 @@ and the baked mask's s lane is the s coordinate.
 
 WHY (the 2026-12-20/21 grass diagnostics, Old 3DS hardware).
 
-1. THE CLAMP. The no-water instance sentinel in port/src/common/09_fxgrass.inc (wy = -1e6 when the
+1. THE CLAMP. The no-water instance sentinel in port/src/effects/fx_ground.inc (wy = -1e6 when the
    ground pack's flag says "no water plane", bit 4) makes fx[4][3] = height - wy = +1e6, so the
    vertex program's ramp s = fxg.y + fxg.x * dp4(fx[4], inpos) lands at ~28,571 -- far outside the
    64x64 ramp. GL and Mandarine clamp the out-of-range float coordinate to the edge texel (s = 1,

@@ -1,10 +1,6 @@
-/* === 09_fxshadow.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * Shadows in the shape of the enemy (port/include/turok_fx.h, seam 10; fx_shadows 2). While the game draws an enemy, its
- * parts are noted; once all actors are drawn, each noted enemy is drawn again from where the light comes, in white, into
- * a small image, and the world pieces behind it take that image as a darkening (the flames' second draw, seam 9, with
- * the outline for a texture). The shadow ends where the light would: the same pieces are first drawn into the image too,
- * and what lies behind the first of them, a wall or a floor, stays as it is. The light is the sun where the enemy stands in it, else the nearest flame; without either,
- * and past the nearest few, the enemy keeps the game's round shadow. Before water and particles.
+/* === fx_shadows.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
+ * fx_shadows 2: the nearest enemies cast a shadow of their own shape. Their parts are drawn from the light into a small image,
+ * and the world pieces behind them are darkened with it. The other enemies keep the round shadow (shadow_round.inc).
  * Not a header; the include order in the host file is load-bearing. */
 
 #if defined(PLATFORM_3DS)
@@ -354,7 +350,7 @@ void turok_fx_stage_shadows(void)
             const FxsPiece *q = &s_fxs_piece[p];
             int over;
             if (!((q->hit >> a) & 1)) continue;
-            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_fxl_ndraw < TURFX_LIGHT_MAX; over++) {      /* the ground, and over its blades (09_fxlight.inc) */
+            for (over = 0; over < (q->grass != TGFX_NULL ? 2 : 1) && s_fxl_ndraw < TURFX_LIGHT_MAX; over++) {      /* the ground, and over its blades (fx_worldpiece.inc) */
                 FxlDraw *d = fxs_draw(A, q, c[a], R[a], q->mp);
                 if (over) d->mesh = q->grass;
                 d->d.bit = FXS_BIT; d->d.sil = (uint8_t) (a + 1); d->d.over = (uint8_t) over;

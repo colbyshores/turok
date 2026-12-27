@@ -564,7 +564,7 @@ static inline int c3d_draw_is_native(u32 f)
  * framebuffer caches, so it is set here the same way.
  * A draw c3d_draw_is_native or c3d_state_emit refuses goes to citro3d whole, native uniforms
  * included: nothing has been written or changed for it at that point. */
-static int  c3d_fx_grass_pending(void);              /* c3d/12_fx.inc: a grass draw is applied and not drawn yet */
+static int  c3d_fx_grass_pending(void);              /* effects/c3d/ground_c3d.inc: a grass draw is applied and not drawn yet */
 static void c3d_fx_grass_draws(uint32_t first);      /* ... its shells and chunk runs, from the span at `first` */
 static void c3d_native_draw_one(uint32_t first, uint32_t count);
 void tgfx_c3d_native_draw_arrays(uint32_t first, uint32_t count)

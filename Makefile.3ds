@@ -289,8 +289,8 @@ $(OBJDIR)/port/src/tgfx_c3d.c.o: port/fast3d/shaders/tgfx_native_shbin.h
 
 # The two single-TU backends are assembled from .inc slices in a subdirectory (the port/src/*.c wildcard does
 # not see them); the object depends on every slice.
-$(OBJDIR)/port/src/tgfx_c3d.c.o: $(wildcard port/src/c3d/*.inc)
-$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc)
+$(OBJDIR)/port/src/tgfx_c3d.c.o: $(wildcard port/src/c3d/*.inc port/src/effects/c3d/*.inc)
+$(OBJDIR)/port/src/tgfx_common.c.o: $(wildcard port/src/common/*.inc port/src/effects/*.inc port/src/effects/*.h)
 
 # PICA200 vertex shader: picasso .v.pica -> .shbin, bin2s embeds it (+ regenerates the header).
 $(SHADER_O): port/fast3d/shaders/gfx_citro3d.v.pica

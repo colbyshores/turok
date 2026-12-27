@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sun lighting strength (fx_sunlight, turok_fx.h seam 5): the REAL port/src/common/09_sunlight.inc compiled on the host,
+"""Sun lighting strength (fx_sunlight, turok_fx.h seam 5): the REAL port/src/effects/fx_sunlight.inc compiled on the host,
 the game hooks that call it (source scan), and the level census its sun rule rests on (the retail ROM).
 
 Classes guarded:
@@ -19,7 +19,7 @@ import os, re, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-src = repo / "port/src/common/09_sunlight.inc"
+src = repo / "port/src/effects/fx_sunlight.inc"
 fail = 0
 
 
@@ -61,13 +61,13 @@ ok("if (nParts < 3)\n\t\t\t\t\t\t\tpSunVerts = turok_sunlight_section" in geom,
    "morph nodes (nParts >= 3) keep the game's colours")
 calls = []
 for f in sorted((repo / "src/PR/tengine").glob("*.c")) + sorted((repo / "port/src").rglob("*.[ci]*")):
-    if f.name == "09_sunlight.inc":
+    if f.name == "fx_sunlight.inc":
         continue
     for ln in f.read_text(errors="replace").split("\n"):
         mm = re.search(r"\bturok_sunlight_(\w+)\(", ln)
         if mm and not ln.lstrip().startswith(("/*", "*", "//")) and "void turok_sunlight" not in ln:
             calls.append((f.name, mm.group(1)))
-allowed = {("scene.c", "regions"), ("08_fx.inc", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
+allowed = {("scene.c", "regions"), ("fx.inc", "level"), ("scene.c", "actor"), ("geometry.c", "section"),
            ("sun.c", "level_sunlit")}   # the last only reads the census (the light shafts' gate)
 ok(set(calls) == allowed, "the seam is called only from the three load-time hooks: %s" % sorted(set(calls)))
 
@@ -80,6 +80,7 @@ prog = r'''
 #include "turok_dev.h"
 int g_cfg_fx_sunlight, g_cfg_debug;
 void turokLog(const char *fmt, ...) { (void) fmt; }
+#include "turok_fx.h"
 #include "%SRC%"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }

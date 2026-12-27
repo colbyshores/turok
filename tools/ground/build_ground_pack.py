@@ -5,7 +5,7 @@
                        [--sheet PNG LEVEL]
 
 DIR holds one LEVEL.grb per baked level (tools/ground/make_ground_pack.sh). The pack (format: the comment "the baked
-masks" in port/src/common/09_fxgrass.inc) keeps an entry for every grass instance whose mask is not all grass or that
+masks" in port/src/effects/grass_masks.inc) keeps an entry for every grass instance whose mask is not all grass or that
 has visible water; an all-grass instance without water needs no entry (the run time then looks as it does without
 the pack). Masks (64 x 64, or 128 x 128 over the 900-unit floors: flag 8) are stored as tiles of 8 x 8 texels: a
 tile that is all 255 or all 0 costs two bits.

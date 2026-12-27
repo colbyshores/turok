@@ -50,7 +50,7 @@ void turok_grassbake_active(int flags);
 /* sun.c: the active-flag values of the level's region sets (seen[v] = 1); the region count, -1 without collision */
 int  turok_fx_game_region_active_flags(unsigned char seen[256]);
 
-/* the ground detail module (common/09_fxgrass.inc), all render side: */
+/* the ground detail module (effects/fx_ground.inc), all render side: */
 void turok_grassbake_level(int level);        /* the level being loaded (the cart level index) */
 void turok_grassbake_texsets(const void *index, const void *rp_base);    /* the texture-set index (08_hdtex.inc) */
 void turok_grassbake_texture(TGfxTex tex, const void *rpset, int bitmap); /* every texture the engine publishes */

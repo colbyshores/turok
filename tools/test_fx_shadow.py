@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shadows in the enemy's shape (turok_fx.h seam 10): the REAL port/src/common/09_fxlight.inc + 09_fxshadow.inc compiled
+"""Shadows in the enemy's shape (turok_fx.h seam 10): the REAL port/src/effects/fx_lights.inc + fx_shadows.inc compiled
 against stubs. Checks:
   * which: the nearest few within range, in the sun or by a flame; no light, or too far: the round shadow alone
   * the outline: every corner of every part inside the image
@@ -23,7 +23,7 @@ c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); plan = (repo / "port/s
 ok(rom.index("turok_fx_shadow_begin(") < rom.index("turok_fx_shadow_end();"), "the enemy's draw is bracketed")
 ok(scene.index("CScene__DrawTransparentInstances(pThis);\n		turok_fx_stage_shadows();") > 0, "the shadows come after the last actor")
 ok(c3d.index("    drawOutlines(); ") < c3d.index("    C3D_RenderTargetClear(left, C3D_CLEAR_ALL") and "i = sSilEnd - 1; continue;" in c3d, "PICA: the outlines once, before the eyes, which step over them")
-ok("0x000000FF, 0);       // no outline" in c3d and "glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);" in (repo / "port/src/gl/09_fx.inc").read_text(), "GL and PICA: an image starts with the light going on for ever")
+ok("0x000000FF, 0);       // no outline" in c3d and "glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);" in (repo / "port/src/effects/gl/shadows_gl.inc").read_text(), "GL and PICA: an image starts with the light going on for ever")
 ok("clamp((w.a - o.a) * 16.0 - 6.0 * 16.0 / 255.0, 0.0, 1.0)" in glp and "p->st[0].a_x4 = p->st[1].a_x4 = 1;" in plan, "GL and PICA: the same bias and gain")
 vsh = (repo / "port/fast3d/shaders/tgfx_native.v.pica").read_text(); cl = vsh.index("max r15.xy, zerovec.xy, r15.xy")
 ok("cmp zerovec.x, lt, lt, r12.x" in vsh[cl - 200:cl] and "ifc cmp.x" in vsh[cl - 60:cl], "PICA: the strip's place is not cut off at the vertices (a big wall's would be wrong all over)")
@@ -36,14 +36,13 @@ PROG = r"""
 #define TGFX_STAGE_SIL_ON 9
 #define TGFX_STAGE_SIL_OFF 10
 TurokFxFrame g_turok_fx; int g_cfg_fx_glow = 0, g_cfg_fx_lights = 0, g_cfg_fx_grass = 0, g_cfg_fx_shadows = 2;
-static int s_fxl_nlight, s_fxl_closed; static int s_fxs_cur = -1, s_fxs_nzone;
 static uint8_t strip[64 * 8 * 4]; TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt f, const void *t, uint64_t hsh) { (void) f; (void) hsh; if (w * h == 512) memcpy(strip, t, sizeof strip); return 1; }
 static float bmn[8][3], bmx[8][3];
 int tgfx_mesh_bounds(TGfxMesh m, const float **a, const float **b) { *a = bmn[m]; *b = bmx[m]; return 8; }
 static TGfxMesh turok_fx_grass_floor(TGfxMesh m, const float *mv) { (void) m; (void) mv; return TGFX_NULL; }
 static TGfxDrawState s_fs; const TGfxDrawState *tgfx_drawstate_get_frame(void) { return &s_fs; }
 typedef struct { int dyn_off, tested; uint32_t skin; } TGfxNativeDraw; static TGfxNativeDraw s_native_draws[64]; static uint32_t s_native_count; static float s_skin_box[2][3], s_skin_mv[16]; static int ops[12]; static uint32_t cnt;
-static uint32_t turok_native_stage_op(int k) { ops[k]++; return ++cnt; }
+static uint32_t turok_native_stage_op(uint8_t k) { ops[k]++; return ++cnt; }
 static float part_mp[64][16]; static int nparts, nshade, nreach;
 static uint32_t turok_fx_stage_mesh_mp(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st, const float *mp) { (void) m; (void) st;
   if (mat->key.flags & TGFX_MF_REACH) nreach++; else if (mat->key.flags & TGFX_MF_SHADE) nshade++; else memcpy(part_mp[nparts++], mp, 64); return ++cnt; }
@@ -52,8 +51,10 @@ static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; ret
 static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 int turok_fx_sources(const TurokFxSource **o) { *o = 0; return 0; }
 #define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
-#include "%A%"
-#include "%B%"
+#include "%E%/fx.h"
+#include "%E%/fx_worldpiece.inc"
+#include "%E%/fx_lights.inc"
+#include "%E%/fx_shadows.inc"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
 static const float I[16] = { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
@@ -150,8 +151,7 @@ int main(void) {
   printf("test_fx_shadow(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:
-    inc = repo / "port/src/common"
-    c = Path(d) / "t.c"; c.write_text(PROG.replace("%A%", str(inc / "09_fxlight.inc")).replace("%B%", str(inc / "09_fxshadow.inc")))
+    c = Path(d) / "t.c"; c.write_text(PROG.replace("%E%", str(repo / "port/src/effects")))
     r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
     if r.returncode: print(r.stderr[-2500:]); print("test_fx_shadow: FAIL (build)"); sys.exit(1)
     r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode

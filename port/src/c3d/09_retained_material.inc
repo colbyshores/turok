@@ -212,15 +212,15 @@ typedef struct {
     int16_t      fog_alpha;   /* the draw's factor for a fog-mode-2 plan (0..255), else -1 */
     TGfxMaterial mat;         /* canonical */
     C3dLitSet    lit;         /* written for a lit or texgen material */
-    int16_t      fx_i;        /* the water draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxh_i;       /* the heat-warp draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxg_i;       /* the shell-grass draw's entry in c3d/12_fx.inc, -1 for every other draw */
-    int16_t      fxl_i;       /* a flame's lit piece: its entry in c3d/12_fx.inc (seam 9), else -1 */
-    int16_t      fxw_i;       /* the water reflection overlay's entry in c3d/12_fx.inc (seam 2b), else -1 */
+    int16_t      fx_i;        /* the water draw's entry in effects/c3d/, -1 for every other draw */
+    int16_t      fxh_i;       /* the heat-warp draw's entry there, -1 for every other draw */
+    int16_t      fxg_i;       /* the shell-grass draw's entry there, -1 for every other draw */
+    int16_t      fxl_i;       /* a flame's lit piece: its entry there, else -1 */
+    int16_t      fxw_i;       /* the water reflection overlay's entry there, else -1 */
     int16_t      skin_n;      /* bone rows of a skinned draw (turok_skin.h), 0 = not skinned */
     int          skin_at;     /* ... and where they are (tgfx_skin_rows) */
 } C3dNatMat;
-/* The graphics effects slice (c3d/12_fx.inc, included after this one). */
+/* The graphics effects slice (c3d/12_fx.inc, effects/c3d/), included after this one. */
 static void c3d_fx_frame_reset(void);
 static void c3d_fx_water_admit(TGfxMaterial *m);
 static int  c3d_fx_water_stage(const C3dMatPlan *p, const C3dLitSet *lit, const TGfxMaterial *m, const void *v, int vf);

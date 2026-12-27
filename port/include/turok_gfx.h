@@ -231,7 +231,7 @@ enum {
      * toggle is on, on a flat translucent world section. The backends add the sky-plane reflection to such
      * a draw; the record's object->world rows ride g_turok_fx_water_cur for the draw call. */
     TGFX_MF_WATER      = 1u << 14,
-    /* Heat warp (turok_fx.h seam 6): set only by the effects' own staging (common/09_fxheat.inc), only while
+    /* Heat warp (turok_fx.h seam 6): set only by the effects' own staging (effects/fx_heat.inc), only while
      * fx_heat is on. The draw samples the frame's scene copy (TGFX_STAGE_SCENE_COPY) at its own projected,
      * displaced screen position; its per-draw parameters ride g_turok_fx_heat_cur for the draw call. */
     TGFX_MF_HEAT       = 1u << 15,
@@ -241,7 +241,7 @@ enum {
     TGFX_MF_HEATSRC    = 1u << 16,
     TGFX_MF_HEATLAVA   = 1u << 17,   /* a lava emitter; with HEATSRC it confirms the lava pool under it */
     TGFX_MF_HEATSHOT   = 1u << 18,   /* with HEATSRC: an energy shot (a trail along its velocity, not a plume) */
-    /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (common/09_fxgrass.inc), only while
+    /* Shell grass (turok_fx.h seam 7): set only by the effects' own staging (effects/fx_ground.inc), only while
      * fx_grass is on. The draw is a grass shell mesh repeated once per shell; its per-draw parameters (shells,
      * offsets, the water and distance ramp) ride g_turok_fx_grass_cur for the draw call. */
     TGFX_MF_GRASS      = 1u << 19,

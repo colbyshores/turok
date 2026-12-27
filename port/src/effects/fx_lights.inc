@@ -1,17 +1,12 @@
-/* === 09_fxlight.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * Flames light what stands round them (port/include/turok_fx.h, seam 9; fx_lights, with fx_glow on). Up to three steady
- * flames, the nearest, and in the places left, one at least, the flashes (a muzzle, a shot, an impact), from the last
- * frame's source list (08_fx.inc). A piece of the world within a light's reach is drawn once more, where it was drawn, with the light's round falloff instead of its
- * texture and a blend that brightens what is there: ground, walls and pillars take the same light, each in its own colours.
- * Ground that grows grass is drawn twice: as it lies, and with its depth pulled in front of the blades (not its place), so
- * they are lit as the ground behind them; that one only where a blade was drawn, or it would show through the foot of a wall.
- * Before the actors, particles and water.
+/* === fx_lights.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
+ * fx_lights: flames light the ground and the walls round them. The flames are followed from frame to frame; the nearest
+ * few light the world pieces in their reach.
  * Not a header; the include order in the host file is load-bearing. */
 
 #define FXL_STEADY_MAX 3            /* torches at once ... */
 #define FXL_LIGHTS     4            /* ... and one burst at least: a shot never takes a torch's place */
 #define FXL_TRACK      16           /* flames followed from frame to frame */
-#define FXL_LIT        128          /* of TURFX_LIGHT_MAX draws the lights take no more than these: the rest is the shadows' (09_fxshadow.inc) */
+#define FXL_LIT        128          /* of TURFX_LIGHT_MAX draws the lights take no more than these: the rest is the shadows' (fx_shadows.inc) */
 #define FXL_NEAR       700.0f       /* full strength within this of the eye ... */
 #define FXL_FAR        1300.0f      /* ... nothing past this: a flame lights its place as the player comes closer */
 #define FXL_REACH      5.0f         /* the light reaches this many flame radii ... */
@@ -22,15 +17,6 @@
 #define FXL_EASE       0.125f       /* a torch takes or gives up its place among the lights over 8 frames */
 #define FXL_SAME       128.0f       /* flames nearer than this are one: a torch's sparks make several sources */
 #define FXL_WHITE      0.3f         /* of the light is white: a flame's sprite colour alone turns stone green */
-#define FXL_BLADE      14.0f        /* the blades' height (the tallest shell) */
-#define FXL_OPA_MASK   ((1u << TGFX_RM_FOG_SHADE_A_OPA_INTER_AA) | (1u << TGFX_RM_FOG_SHADE_A_OPA_INTER_RA) \
-                        | (1u << TGFX_RM_FOG_SHADE_A_OPA_SURF_AA) | (1u << TGFX_RM_FOG_SHADE_A_OPA_SURF_RA))
-
-#if defined(PLATFORM_3DS)
-#define FXL_EQUAL      0.0f         /* the same vertices through the same program: the depths are equal */
-#else
-#define FXL_EQUAL      0.002f       /* the PC projects the world's pieces on the CPU: they differ in the last bits */
-#endif
 
 /* gain: how strongly it burns; on: how far it has its place among the lights; steady: a torch, else a burst;
  * shot: a burst in flight; big: a flash, not a spark */
@@ -38,11 +24,6 @@ typedef struct { float pos[3], reach, gain, on, dist; uint8_t rgb[3], used, seen
 static FxlFlame s_fxl_flame[FXL_TRACK];
 typedef struct { float pos[3], reach, col[3]; uint8_t flame, burst, bit; } FxlLight;   /* flame: its place in s_fxl_flame */
 static FxlLight s_fxl_light[FXL_LIGHTS];         /* this frame's lights, from the last frame's flames */
-typedef struct { TGfxMesh mesh; float mp[16]; TurokFxLightDraw d; uint32_t idx1, cull; uint8_t light; } FxlDraw;
-static FxlDraw  s_fxl_draw[TURFX_LIGHT_MAX];
-static int      s_fxl_ndraw, s_fxl_cursor, s_fxl_stencil;
-static TGfxTex  s_fxl_tex[2];                    /* the falloff over the ground plan, and over the height */
-const TurokFxLightDraw *g_turok_fx_light_cur;
 
 /* (1 - r^2)^2 as a 32-texel disc and as a strip; their product is the light at a point. */
 static int fxl_textures(void)
@@ -61,37 +42,6 @@ static int fxl_textures(void)
         if (s_fxl_tex[k] == TGFX_NULL) s_fxl_tex[k] = pinned_tex_create(32, h, px, 0x66785f6c69676874ULL + (uint64_t) k);
     }
     return s_fxl_tex[0] != TGFX_NULL && s_fxl_tex[1] != TGFX_NULL;
-}
-
-/* Lava, screens, signs: they shine by themselves. */
-static int fxl_self_lit(uint16_t cc)
-{
-    switch (cc) {
-        case TGFX_CC_SELFILLUM_PSEUDO_SHADEALPHA_PASS2: case TGFX_CC_SELFILLUM_PSEUDO_SHADEALPHA_FX_TOTRANSPARENT:
-        case TGFX_CC_SELFILLUM_PSEUDO_PASS2: case TGFX_CC_SELFILLUM_PSEUDO_SHADEALPHA_LIT: case TGFX_CC_SELFILLUM_PSEUDO_LIT:
-        case TGFX_CC_TRILERP_DECALRGB: case TGFX_CC_SELFILLUM_TEXTURE_PASS2: case TGFX_CC_SELFILLUM_SOLID_PASS2: return 1;
-        default: return 0;
-    }
-}
-
-/* A piece of the world that takes light and shadow: opaque, not an actor's (LIGHTING), not shining by itself. */
-static int fxl_receives(const TGfxMaterial *mat)
-{
-    if (mat->key.render >= 32u || !((FXL_OPA_MASK >> mat->key.render) & 1u)) return 0;
-    if ((mat->key.flags & (TGFX_MF_LIGHTING | TGFX_MF_TEXGEN)) == TGFX_MF_LIGHTING && !(mat->key.flags & TGFX_MF_LITBAKED)) return 0;
-    return !fxl_self_lit(mat->key.combine);
-}
-
-/* What the second draw of a piece adds to its matrix's clip z. Drawn at the share t nearer the eye a point keeps its
- * place on the screen; in clip space that is a constant on z, t / (1 - t) of the clip z at the eye. A blade h high hides
- * the ground behind it from an eye H over it, and that ground is H / (H - h) times as far: t = h / H takes the blades as
- * the ground behind them. `y` = the ground's height. */
-static float fxl_pull(int over, float y)
-{
-    const float *P = g_turok_fx.proj, *e = g_turok_fx.eye;
-    const float H = e[1] - y;
-    const float t = !over ? FXL_EQUAL : (TURFX_LT(H, 3.0f * FXL_BLADE) ? 1.0f / 3.0f : FXL_BLADE / H);
-    return (e[0] * P[2] + e[1] * P[6] + e[2] * P[10] + P[14]) * t / (1.0f - t);
 }
 
 /* For every opaque world piece staged while a light is on: is it within a light's reach? `grass` = it grows grass. */
@@ -320,19 +270,6 @@ static __attribute__((noinline)) void turok_fx_light_update(void)
     fxl_choose();
 }
 
-/* Replay: the entry of light record idx1 (records and entries are both in stream order). */
-static __attribute__((noinline)) void turok_fx_light_replay(uint32_t idx1)
-{
-    while (s_fxl_cursor < s_fxl_ndraw && s_fxl_draw[s_fxl_cursor].idx1 != idx1) s_fxl_cursor++;
-    g_turok_fx_light_cur = NULL;
-    if (s_fxl_cursor < s_fxl_ndraw) {
-        g_turok_fx_light_cur = &s_fxl_draw[s_fxl_cursor].d;
-    }
-}
-int turok_fx_grass_marks(void) { return (g_cfg_fx_glow && g_cfg_fx_lights) || g_cfg_fx_shadows >= 2; }
-#if !defined(PLATFORM_3DS)
-int turok_fx_stencil_first(void) { const int first = !s_fxl_stencil; s_fxl_stencil = 1; return first; }
-#endif
 static void turok_fx_light_end_frame(void)
 {
     s_fxl_ndraw = 0; s_fxl_cursor = 0; s_fxl_stencil = 0; s_fxl_closed = 0; g_turok_fx_light_cur = NULL;

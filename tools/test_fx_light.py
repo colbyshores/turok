@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flames light the world (turok_fx.h seam 9): the REAL port/src/common/09_fxlight.inc compiled against stubs. Checks:
+"""Flames light the world (turok_fx.h seam 9): the REAL port/src/effects/fx_lights.inc compiled against stubs. Checks:
   * the falloff: 1 at the light, 0 from its reach on, in the plan and in the height; a piece's rows put the light in the
     middle of both textures and its reach on their edges, whatever the piece's matrix
   * which pieces: within reach only; no actor, no translucent or self-lit piece
@@ -15,7 +15,7 @@ def ok(c, what):
     global fail
     print("%-100s %s" % (what, "ok" if c else "FAIL"))
     if not c: fail = 1
-gl = (repo / "port/src/gl/09_fx.inc").read_text(); fx3 = (repo / "port/src/c3d/12_fx.inc").read_text()
+gl = (repo / "port/src/gl/09_fx.inc").read_text(); fx3 = (repo / "port/src/c3d/12_fx.inc").read_text() + (repo / "port/src/effects/c3d/worldpiece_c3d.inc").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text(); scene = (repo / "src/PR/tengine/scene.c").read_text()
 ok("glStencilFunc(GL_NOTEQUAL, (GLint) bit, bit); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);" in gl and "bit == TURFX_GRASS_BIT ? GPU_ALWAYS : GPU_NOTEQUAL, bit, bit, bit);" in fx3,
    "GL and PICA: a light passes a pixel once")
@@ -44,7 +44,9 @@ static float turok_fx_fog_at(const float p[3], float *w) { (void) p; *w = 1; ret
 static float fxr_clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 static TurokFxSource src[24]; static int nsrc; int turok_fx_sources(const TurokFxSource **o) { *o = src; return nsrc; }
 #define pinned_tex_create(w, h, px, hash) tgfx_tex_create(w, h, TGFX_TF_RGBA32, px, hash)
-#include "%INC%"
+#include "%E%/fx.h"
+#include "%E%/fx_worldpiece.inc"
+#include "%E%/fx_lights.inc"
 static int fail; static void ok(int c, const char *w) { printf("%-100s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static float row(const float *r, const float *p) { return r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]; }
 static void lamp(int i, float x, float d, int kinds) { TurokFxSource *s = &src[i]; memset(s, 0, sizeof *s); s->pos[0] = x; s->radius = 60; s->dist2 = d * d; s->kinds = (uint8_t) kinds; s->rgb[0] = 200; s->rgb[1] = 100; }
@@ -135,7 +137,7 @@ int main(void) {
   printf("test_fx_light(c): %s\n", fail ? "FAIL" : "PASS"); return fail; }
 """
 with tempfile.TemporaryDirectory() as d:
-    c = Path(d) / "t.c"; c.write_text(PROG.replace("%INC%", str(repo / "port/src/common/09_fxlight.inc")))
+    c = Path(d) / "t.c"; c.write_text(PROG.replace("%E%", str(repo / "port/src/effects")))
     r = subprocess.run(["gcc", "-std=gnu11", "-O1", "-w", "-DPLATFORM_3DS=1", "-I", str(repo / "port/include"), str(c), "-o", d + "/t", "-lm"], capture_output=True, text=True)
     if r.returncode: print(r.stderr[-2500:]); print("test_fx_light: FAIL (build)"); sys.exit(1)
     r = subprocess.run([d + "/t"], capture_output=True, text=True); print(r.stdout, end=""); fail |= r.returncode

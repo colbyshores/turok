@@ -14,27 +14,7 @@
  * verdicts cannot differ.
  * Returns 0 when the mesh would not be staged at all (no bounds, sectcull off), which
  * leaves those sections on the normal path exactly as they are today. */
-/* The effects slice (common/08_fx.inc) is included after this one; its stage and replay hooks: */
-#include "turok_fx.h"
-static void turok_fx_water_stage(TGfxMaterial *mat, TGfxMesh m, uint32_t idx1, const float *mv);
-static void turok_fx_water_replay(uint32_t idx1);
-/* the classifier's first test, inline at the call: one shift and a mask for every staged mesh while fx_water is on */
-#define turok_fx_water_cand(rm) ((rm) < 32u && ((TURFX_XLU_WORLD_MASK >> (rm)) & 1u))
-static void turok_fx_gather(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat, int prim);
-static void turok_fx_heat_replay(uint32_t idx1);   /* common/09_fxheat.inc */
-static void turok_fx_grass_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv, int cy2);   /* 09_fxgrass.inc */
-static int  s_fxl_nlight;   /* 09_fxlight.inc: the flames that light the world this frame ... */
-static int  s_fxl_closed;   /* ... and their pieces are staged: what the world draws now comes too late */
-static void turok_fx_light_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
-static void turok_fx_light_replay(uint32_t idx1);
-static int  s_fxs_cur = -1, s_fxs_nzone;   /* 09_fxshadow.inc: the enemy being drawn, last frame's shadows */
-static void turok_fx_shadow_collect(TGfxMesh m, const TGfxMaterial *mat, const float *mp, const float *mv);
-static void turok_fx_grass_replay(uint32_t idx1);
-static void turok_fx_wrefl_replay(uint32_t idx1);  /* common/09_fxwater.inc */
-#if !defined(PLATFORM_3DS)
-static void turok_fx_wbake_apply(void);             /* common/09_fxwater.inc (the cube bake capture) */
-#endif
-static void turok_fx_shadow_stretch(float mp[16]);
+#include "../effects/fx.h"   /* the effects, included after this slice */
 static const float *s_fx_mp_override;   /* an effect overlay's own matrix (turok_fx_stage_dyn_mp) */
 int tgfx_native_pretest_culled(TGfxMesh m)
 {
@@ -73,10 +53,6 @@ static inline TGfxNativeDraw *turok_native_open_mesh(TGfxMesh m, const TGfxMater
     return d;
 }
 
-static float s_fxr_sun[2], s_fxr_color[3];   /* the light shafts (09_fxrays.inc): this frame's, read by the ops at replay */
-static int   s_fx_mirror_stage;      /* the mirrored walk is staging (09_fxwater.inc) */
-static float s_fx_mirror_clip[4];    /* the water plane in the mirrored clip space: dot(clip, position) >= 0 is above it */
-static uint8_t s_fx_mirror_fog[3];   /* what the image starts as: the colour the frame does */
 static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, const TGfxDrawState *st,
                                         int pretest)
 {
@@ -249,7 +225,7 @@ static uint32_t turok_native_stage_dyn_impl(const TGfxVtxDyn *v, int nv, const T
     else if (nv < 3) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
-    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_mirror_stage) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (08_fx.inc) */
+    if ((g_cfg_fx_glow || g_cfg_fx_heat) && !s_fx_mirror_stage) turok_fx_gather(v, nv, mat, prim);   /* the effects' source list (fx_sources.inc) */
     if (s_dynn + nv > s_dyncap) {
         int nc = (s_dynn + nv) * 2;
         TGfxVtxDyn *nd;

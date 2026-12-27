@@ -13,8 +13,8 @@ bad = []
 files = sorted((root / "src/PR/tengine").glob("*.c")) + sorted(p for p in (root / "port").rglob("*") if p.suffix in (".c", ".inc", ".cpp"))
 FREE_OK = {"port/src/common/02_ownership.inc"}
 FREE_DIRS = ("port/src/gl/", "port/src/c3d/")
-UNOWNED_OK = {"port/src/common/09_fxgrass.inc": 2, "port/src/common/09_fxheat.inc": 1, "port/src/common/09_fxlight.inc": 1,
-              "port/src/common/09_fxshadow.inc": 1}      # ramps, noise, discs, strips: made once, kept for good
+UNOWNED_OK = {"port/src/effects/grass_mesh.inc": 2, "port/src/effects/fx_heat.inc": 1, "port/src/effects/fx_lights.inc": 1,
+              "port/src/effects/fx_shadows.inc": 1}      # ramps, noise, discs, strips: made once, kept for good
 def code(t):
     return re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m.group(0).count("\n"), t, flags=re.S)
 for f in files:

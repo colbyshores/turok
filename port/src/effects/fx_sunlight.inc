@@ -1,32 +1,6 @@
-/* === 09_sunlight.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * Sun lighting strength (turok.cfg `fx_sunlight`, the EFFECTS submenu; turok_fx.h seam 5).
- *
- * The sun already lights the game, from the level's own light record (CROMLevel: ambient, directional colour,
- * direction; the direction is the sun disc's azimuth in every level):
- *   world   PRELIT sections ship a normal per vertex, and CGeometry__Decompress bakes a half-Lambert
- *           ambient + directional * (N.L + 1) / 2 over it through a 64-entry table (light_table_*).
- *   actors  lit per vertex by the renderer from `thelight` (ambient + directional * max(N.L, 0)).
- * This file makes the sun's share stronger, once per level load, and only in render copies:
- *   world   a copy of a PRELIT section's vertices is coloured from a steeper curve and becomes the section's
- *           mesh. The cached section (read by morphs, the cart cache and every later decompress) keeps the
- *           game's own bake byte for byte.
- *   actors  the colours of the `thelight` record (a render-only record the display walk copies into the
- *           light set) are rescaled where the game writes them.
- * The curve keeps the flat ground exactly as the game bakes it (the pivot is the up normal's entry) and moves
- * every other orientation away from it by `gain`: walls turned from the sun get darker, down to `floor` times
- * the ambient; faces turned to the sun get brighter until the 255 clamp. Actors follow the same rule in the
- * linear model the renderer uses: the up normal keeps its colour, the ambient drops to `floor`.
- *
- * Levels: the step applies only where the game itself shows the sun, i.e. a level whose collision regions carry
- * REGFLAG_SUN (the flag that lets CSun draw the disc) on at least 1 in TURFX_SUNLIGHT_SUN_SHARE regions. Interiors,
- * caves and night levels have none or a handful and keep the stock light (census: run-data/sun_lighting_2026-12-18).
- *
- * Latching: the step is read when a level loads (CScene__LevelInfoReceived) and held until a different level
- * loads, so a respawn or a same-level reload cannot mix two curves in one level; a menu change applies at the
- * next level load. Nothing here runs per frame, writes game state or touches the cart cache. Float math is
- * load-time only (cold); no double. Not a header; the include order in the host file is load-bearing.
- */
-#include "turok_fx.h"
+/* === fx_sunlight.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
+ * fx_sunlight: how strongly the sun lights the world, baked into render copies when a level loads.
+ * Not a header; the include order in the host file is load-bearing. */
 
 typedef struct { float gain, floor; } TurokSunStep;
 static const TurokSunStep k_sl_steps[TURFX_SUNLIGHT_MAX] = {

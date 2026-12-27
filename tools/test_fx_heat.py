@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The heat warp and the shared scene-copy seam (turok_fx.h seam 6): the REAL port/src/common/08_fx.inc +
-09_fxheat.inc compiled on the host with stubbed neighbours (the stage, the mesh API, the game's lava read),
+"""The heat warp and the shared scene-copy seam (turok_fx.h seam 6): the REAL port/src/effects/
+heat_volume.inc + fx_heat.inc (with fx_sources, fx_glow, fx) compiled on the host with stubbed neighbours (the stage, the mesh API, the game's lava read),
 plus source scans of the stage/replay path and both backends.
 
 Classes guarded:
@@ -32,8 +32,9 @@ import subprocess, sys, tempfile, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-fx = repo / "port/src/common/08_fx.inc"
-heat = repo / "port/src/common/09_fxheat.inc"
+fxdir = repo / "port/src/effects"
+fx = fxdir / "fx.inc"
+heat = fxdir / "fx_heat.inc"
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 c3d = (repo / "port/fast3d/gfx_citro3d.cpp").read_text()
 
@@ -55,13 +56,13 @@ src_globs = ["port/src/**/*.c", "port/src/**/*.inc", "port/fast3d/*.cpp", "port/
 callers = [x for x in grep(r"tgfx_native_stage_scene_copy\(", src_globs) if not x[1].startswith("uint32_t tgfx_native_stage_scene_copy")]
 # the heat warp, the water reflection and the light shafts ask for it; the first one stages it, the others widen it
 seam = (repo / "port/src/common/07_stage_replay.inc").read_text()
-ok(sorted(c[0] for c in callers) == ["port/src/common/09_fxheat.inc", "port/src/common/09_fxrays.inc", "port/src/common/09_fxwater.inc"]
+ok(sorted(c[0] for c in callers) == ["port/src/effects/fx_heat.inc", "port/src/effects/fx_rays.inc", "port/src/effects/fx_water.inc"]
    and "return s_scene_copy_op = turok_native_stage_op(TGFX_STAGE_SCENE_COPY);" in seam and seam.count("turok_native_stage_op(TGFX_STAGE_SCENE_COPY)") == 1,
    "the scene-copy seam: three effects ask, one copy is staged: %s" % [c[0] for c in callers])
 execs = [x for x in grep(r"tgfx_scene_copy_apply\(", src_globs) if not x[1].startswith("void tgfx_scene_copy_apply")]
 ok(len(execs) == 1 and execs[0][0] == "port/src/common/07_stage_replay.inc", "ONE executor call (the replay of the op)")
-defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc"])
-ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/gl/09_fx.inc"],
+defs = grep(r"^void tgfx_scene_copy_apply\(", ["port/src/gl/*.inc", "port/src/c3d/*.inc", "port/src/effects/**/*.inc"])
+ok(sorted(d[0] for d in defs) == ["port/src/c3d/02_shader_init.inc", "port/src/effects/gl/heat_gl.inc"],
    "each backend realises the copy once (GL, PICA)")
 ok("if (s_native_draws[idx - 1].kind == TGFX_STAGE_SCENE_COPY)" in stage, "the replay dispatches the op by kind")
 ok("if (s_native_draws[idx - 1].mat.key.flags & TGFX_MF_HEAT)" in stage, "the heat side table is reached only for a flagged record")
@@ -113,8 +114,8 @@ static float s_nmtx_stack[4][16];
 static int s_nmtx_depth;
 int g_cfg_fx_water, g_cfg_fx_glow, g_cfg_fx_shadows, g_cfg_fx_heat, g_cfg_fx_sunlight, g_cfg_fx_water_warp;
 int g_cfg_fx_grass;
-static void turok_fx_grass_end_frame(void) {}   /* the grass (09_fxgrass.inc) has its own fixture, test_fx_grass.py */
-/* the water's scene reflection (common/09_fxwater.inc) has its own fixture, tools/test_fx_wrefl.py */
+static void turok_fx_grass_end_frame(void) {}   /* the grass (fx_ground.inc) has its own fixture, test_fx_grass.py */
+/* the water's scene reflection (fx_water.inc) has its own fixture, tools/test_fx_wrefl.py */
 static void turok_fx_wrefl_stage(void) {}
 int g_cfg_fx_rays; static void turok_fx_rays_mask(void) {} static void turok_fx_rays_draw(void) {}   /* tools/test_fx_rays.py */
 int g_cfg_fx_lights; static void turok_fx_light_update(void) {} static void turok_fx_light_end_frame(void) {}   /* tools/test_fx_light.py */
@@ -122,6 +123,7 @@ static void turok_fx_shadow_end_frame(void) {}   /* tools/test_fx_shadow.py */
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
+static void turok_fx_round_end_frame(void) {} static void turok_fx_water_end_frame(void) {}   /* shadow_round.inc, fx_water.inc */
 static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
 static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
@@ -184,8 +186,12 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
   return 4; }
 #define FXH_A_MAX 8   /* the 3DS patch cap: the cap tests below run at the tight one */
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%FX%"
-#include "%HEAT%"
+#include "%E%/fx.h"
+#include "%E%/fx_sources.inc"
+#include "%E%/fx_glow.inc"
+#include "%E%/heat_volume.inc"
+#include "%E%/fx_heat.inc"
+#include "%E%/fx.inc"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 static void frame(void) { s_logn = 0; memset(s_log, 0, sizeof s_log); g_turok_fx.view_valid = 0; s_clk_f += 2; }   /* a 30 Hz frame */
@@ -487,7 +493,7 @@ int main(void) {
   puts(fail ? "test_fx_heat(c): FAIL" : "test_fx_heat(c): PASS");
   return fail; }
 '''
-prog = prog.replace("%FX%", str(fx)).replace("%HEAT%", str(heat))
+prog = prog.replace("%E%", str(fxdir))
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
     r = subprocess.run(["cc", "-std=gnu11", "-O1", "-Wall", "-Wno-unused", "-Wno-unused-function",

@@ -18,7 +18,7 @@
  *   4. The overlay point: turok_fx_stage_overlays(), called once per frame after the world, particles and
  *      fx and before the weapon's depth reset. Every overlay draw is staged there as an ordinary dynamic
  *      draw, so it replays in stream order and the right eye resubmits it like any other draw.
- *   5. Per-level render-side lighting (port/src/common/09_sunlight.inc): latched once per level load from the
+ *   5. Per-level render-side lighting (port/src/effects/fx_sunlight.inc): latched once per level load from the
  *      level's own light and sun data; adjusts only render copies (a section's mesh vertices, the actor
  *      light record), never the cached level data. Zero per-frame work.
  *   6. The scene-colour copy (tgfx_native_stage_scene_copy, turok_gfx.h): ONE copy of the eye's picture per
@@ -75,7 +75,7 @@ static inline int32_t turok_fx_f2i(float f)
 
 /* Player toggles (config.c rows, CC_PLAYER, every platform). 0 = off everywhere by default. */
 /* What the water reflects: nothing, the sky plane (seam 2), the surroundings from baked maps laid over the sky, or the
- * scene itself through a mirrored camera (seam 2b, port/src/common/09_fxwater.inc). The values are what turok.cfg stores:
+ * scene itself through a mirrored camera (seam 2b, port/src/effects/fx_water.inc). The values are what turok.cfg stores:
  * 2 has been the mirror since release 2.2.0. The menu and the presets go by cost (turok_fx_water_next). */
 enum { TURFX_WATER_OFF = 0, TURFX_WATER_SKY = 1, TURFX_WATER_MIRROR = 2, TURFX_WATER_BAKED = 3 };
 int turok_fx_water_next(void);
@@ -120,7 +120,7 @@ typedef struct {
 } TurokFxFrame;
 extern TurokFxFrame g_turok_fx;
 
-/* ---- seam 9: flames light the world (common/09_fxlight.inc) ----
+/* ---- seam 9: flames light the world (effects/fx_lights.inc) ----
  * A world piece near a flame drawn once more (TGFX_MF_GLOWLIGHT, TGFX_RM_FX_LIGHT). The rows are the shell grass's
  * (seam 7), so its vertex program serves: [1] (0, 0, 0, 1), [2] [3] the disc's s and t, [4] the strip's
  * coordinate through the height ramp, the others 0. Valid during the record's replay. */
@@ -138,7 +138,7 @@ int  turok_fx_grass_marks(void);
 int  turok_fx_stencil_first(void);        /* the frame's first use of the stencil: GL clears it then, the PICA's goes with the depth */
 void turok_fx_stage_lights(void);         /* scene.c, after the world and its grass, before the actors */
 
-/* ---- seam 10: shadows in the enemy's shape (common/09_fxshadow.inc, fx_shadows 2) ----
+/* ---- seam 10: shadows in the enemy's shape (effects/fx_shadows.inc, fx_shadows 2) ----
  * The game brackets an enemy's draw with _begin and _end; _stage draws the outlines (records between tgfx_sil_on and
  * tgfx_sil_off go into outline image `i`) and the darkened world pieces, which are seam 9's lit pieces with `sil` set.
  * An image's rgb is the enemy's outline; its alpha is how far the light would get behind him: the nearest world piece's
@@ -153,7 +153,7 @@ void  turok_fx_stage_shadows(void);
 void  tgfx_sil_on(int i);
 void  tgfx_sil_off(void);
 
-/* ---- seam 8: the sun's light shafts (common/09_fxrays.inc) ----
+/* ---- seam 8: the sun's light shafts (effects/fx_rays.inc) ----
  * Two staged ops, valid between the world's draws and the weapon's: _mask records where the frame still shows the far
  * depth (open sky) before any overlay is drawn, `sun` = the sun in NDC of the world view (it may lie off the screen);
  * _draw lays the shafts made from it over the picture (a screen blend), `color` = the light at its brightest, 0..1. */
@@ -182,7 +182,7 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
                               | (1u << TGFX_RM_XLU_INTER) | (1u << TGFX_RM_XLU_SURF))
 #define TURFX_WATER_STRENGTH 0.85f   /* the reflection weight at grazing angles */
 
-/* ---- seam 2b: the water reflects the scene (port/src/common/09_fxwater.inc) ----
+/* ---- seam 2b: the water reflects the scene (port/src/effects/fx_water.inc) ----
  * The reflection is a second draw of the water's surface, staged at the overlay point with TGFX_MF_WREFL and
  * TGFX_RM_FX_BLEND, which blends it over the water by a Fresnel weight and keeps the framebuffer's alpha.
  *
@@ -194,7 +194,7 @@ void turok_fx_sky_affine(float pad_s, float pad_t, int flip_v, float out[4]);
  * `fog` is the colour the image starts as; `clip` is the water plane in the mirrored clip space: what has dot(clip, position) < 0 lies under it and is cut.
  *
  * fx_water 3, the baked surroundings. The water draw carries the sky exactly as at fx_water 1; the overlay lays the surroundings
- * over it, a map of all directions baked for the water's own grid cell (09_fxwater.inc, "the probes"), looked up where the
+ * over it, a map of all directions baked for the water's own grid cell (fx_water.inc, "the probes"), looked up where the
  * vertex's mirrored ray meets a box fitted to the walls around the cell. With F the Fresnel weight and k the map's alpha (0 =
  * sky) times the fade, colour = map - (1 - F) * sky and alpha = F * k: over the water's own F * sky that is
  * water * (1 - F k) + F * (k * map + (1 - k) * sky). At k = 0 what is left is fx_water 1's picture.
@@ -289,7 +289,7 @@ void turok_crosshair_stage(int dot);
  * is the level's own; fx_sunlight's step is latched here until a different level loads (one curve for all its sections). */
 void turok_fx_level(int level, const uint8_t amb[3], const uint8_t dcol[3], const signed char dir[3]);
 
-/* ---- seam 5: per-level render-side lighting (common/09_sunlight.inc) ---- */
+/* ---- seam 5: per-level render-side lighting (effects/fx_sunlight.inc) ---- */
 #define TURFX_SUNLIGHT_MAX 3
 /* A level counts as sunlit when at least 1 in TURFX_SUNLIGHT_SUN_SHARE of its collision regions carries the flag
  * that shows the sun disc (REGFLAG_SUN). Interiors, caves and night levels have none or a handful. */
@@ -338,7 +338,7 @@ int turok_fx_game_lava(float *tri, uint8_t *edge, uint16_t *pool, uint8_t *molte
  * render-interpolation part of the current step (fields, float): no float -> int conversion per frame. */
 void turok_fx_game_heat_clock(uint32_t *fields, float *sub);
 
-/* ---- seam 7: shell grass (common/09_fxgrass.inc; design run-data/grass_2026-12-18/DESIGN.md) ----
+/* ---- seam 7: shell grass (effects/fx_ground.inc; design run-data/grass_2026-12-18/DESIGN.md) ----
  * The ground of a grass section is drawn as it always is; the grass is a few copies of its floor triangles lifted
  * by a shell height, alpha-tested against a tileable noise and a ramp texture (the height above the water and the
  * distance). All shells of one section are ONE recorded draw: the backend repeats the draw packet per shell with

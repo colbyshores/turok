@@ -533,7 +533,7 @@ static void bindCompatProgram(void)
 // caches) and a GX texture copy moves the target's tile rows raw into a 256x512 RGBA8 texture (512x512 with 2x
 // antialiasing: the same coordinates): a 240-wide portrait row of tiles is 7680 bytes, the texture's is 8192, one
 // transfer with a line gap. The heat draws
-// staged after it sample that texture on unit 0 in projective mode (c3d/12_fx.inc).
+// staged after it sample that texture on unit 0 in projective mode (effects/c3d/heat_c3d.inc).
 // STEREO: the left eye records its resubmittable list in TWO parts, [before the copy] and [after it]; the
 // right eye submits part one, takes ITS OWN copy, then submits part two, so each eye's heat samples its own
 // picture at its own parallax. The GX queue is serial, so the right copy cannot overwrite the texture before
@@ -627,7 +627,7 @@ extern "C" const void *gfx_citro3d_scene_copy_tex(void) { return sCopyFrameOk ? 
 // ---------------------------------------------------------------------------
 // The draws staged between tgfx_mirror_on and tgfx_mirror_off are one contiguous cmd range. It is drawn once per
 // frame, before the eyes and outside the left eye's resubmittable list, into a half-size image that both eyes'
-// reflection draws sample on unit 0 (c3d/12_fx.inc); replayRange steps over it. The rasteriser's own clip plane
+// reflection draws sample on unit 0 (effects/c3d/water_c3d.inc); replayRange steps over it. The rasteriser's own clip plane
 // cuts what lies under the water. The image starts as the fog, as the frame does, and the game's own sky is its first
 // draw, so it is whole: the overlay needs no sky of its own.
 static C3D_Tex sMirTex;
@@ -709,7 +709,7 @@ static __attribute__((noinline)) void drawMirror(const C3D_Mtx *tf) {
 // The shaped shadows' outlines (turok_fx.h seam 10)
 // ---------------------------------------------------------------------------
 // Each enemy's draws between tgfx_sil_on and tgfx_sil_off, in white from the light's side, into a small image, once a
-// frame before the eyes. The ranges lie back to back in the stream (09_fxshadow.inc), so the eyes step over them as one.
+// frame before the eyes. The ranges lie back to back in the stream (fx_shadows.inc), so the eyes step over them as one.
 #define SIL_SIZE 128
 static C3D_Tex sSilTex[TURFX_SIL_MAX];
 static C3D_RenderTarget *sSilTarget[TURFX_SIL_MAX];
@@ -850,7 +850,7 @@ extern "C" void tgfx_rays_mask(const float sun[2]) {
     }
     d = (float *)vboReserve(VF_STRIDE_COMPAT, sVboFirst, 12, &first);
     if (!d) return;
-    {   // the panel's columns within the mask's reach of the sun: the copy takes no others (09_fxrays.inc)
+    {   // the panel's columns within the mask's reach of the sun: the copy takes no others (fx_rays.inc)
         float x0 = sun[0] - TURFX_RAYS_REACH, x1 = sun[0] + TURFX_RAYS_REACH;
         if (TURFX_LT(x0, -1.0f)) x0 = -1.0f;
         if (TURFX_LT(1.0f, x1)) x1 = 1.0f;

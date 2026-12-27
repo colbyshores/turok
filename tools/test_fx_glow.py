@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Glow halos and the blood exclusion (turok_fx.h seam 3/3c/3d/4): the REAL port/src/common/08_fx.inc compiled
+"""Glow halos and the blood exclusion (turok_fx.h seam 3/3c/3d/4): the REAL port/src/effects/fx_sources.inc, fx_glow.inc and fx.inc compiled
 on the host with stubbed neighbours, plus source scans of the particle draw and the stage.
 
 Classes guarded (the pillar-torch report, owner 2026-12-22: "glow effect is not showing up at all angles
@@ -37,7 +37,7 @@ import subprocess, sys, re
 from pathlib import Path
 
 repo = Path(__file__).resolve().parent.parent
-inc = repo / "port/src/common/08_fx.inc"
+fxdir = repo / "port/src/effects"
 stage = (repo / "port/src/common/07_stage_replay.inc").read_text()
 parttype = (repo / "src/PR/tengine/parttype.h").read_text()
 particle_c = (repo / "src/PR/tengine/particle.c").read_text()
@@ -51,9 +51,9 @@ def ok(c, what):
 # ---- census: the blood type list == every *BLOOD* type in parttype.h ----
 pt = {m.group(1): int(m.group(2)) for m in re.finditer(r"^#define\s+(PARTICLE_TYPE_\w+)\s+(\d+)\b", parttype, re.M)}
 blood_pt = {v for n, v in pt.items() if "BLOOD" in n.upper()}
-inc_src = inc.read_text()
+inc_src = (fxdir / "fx_sources.inc").read_text(); glow_src = (fxdir / "fx_glow.inc").read_text()
 enum = re.search(r"enum \{ FXG_PT_BLOOD.*?\};", inc_src, re.S)
-ok(enum is not None, "the blood type enum exists in 08_fx.inc")
+ok(enum is not None, "the blood type enum exists in fx_sources.inc")
 fxg = {int(v) for v in re.findall(r"FXG_PT_\w+\s*=\s*(\d+)", enum.group(0))} if enum else set()
 ok(fxg == blood_pt, "the blood enum == every *BLOOD* PARTICLE_TYPE_* in parttype.h (%d types)" % len(blood_pt))
 if fxg != blood_pt:
@@ -94,6 +94,7 @@ static void turok_fx_wrefl_stage(void) {}
 static void turok_fx_wrefl_end_frame(void) {}
 static void turok_fx_wbake_stage(void) {}
 static void turok_fx_water_level(int l) { (void) l; }
+static void turok_fx_round_end_frame(void) {} static void turok_fx_water_end_frame(void) {}   /* shadow_round.inc, fx_water.inc */
 static void turok_fx_light_level(void) {} static void turok_fx_grass_level(int l) { (void) l; }
 static void turok_sunlight_level(int l, const uint8_t a[3], const uint8_t d[3], const signed char v[3]) { (void) l; (void) a; (void) d; (void) v; }
 static int turok_fx_wrefl_assign(int e, TGfxMesh m, const float *b, const float *mv) { (void)e;(void)m;(void)b;(void)mv; return 1; }
@@ -131,7 +132,10 @@ int tgfx_tex_alive(TGfxTex t) { return t != 0; }
 void tgfx_tex_release(TGfxTex t) { (void)t; }
 
 #include "../../tools/fx_slots_stub.h"   /* beside port/include, on the include path */
-#include "%INC%"
+#include "%E%/fx.h"
+#include "%E%/fx_sources.inc"
+#include "%E%/fx_glow.inc"
+#include "%E%/fx.inc"
 static int fail;
 static void ok(int c, const char *w) { printf("%-78s %s\n", w, c ? "ok" : "FAIL"); if (!c) fail = 1; }
 /* a flame-like emissive material: PRIM white over ENV 247,203,0 (the measured torch pair) */
@@ -463,7 +467,7 @@ int main(void) {
   puts(fail ? "test_fx_glow(c): FAIL" : "test_fx_glow(c): PASS");
   return fail; }
 '''
-prog = prog.replace("%INC%", str(inc))
+prog = prog.replace("%E%", str(fxdir))
 import tempfile
 with tempfile.TemporaryDirectory() as d:
     Path(d, "t.c").write_text(prog)
@@ -479,11 +483,11 @@ with tempfile.TemporaryDirectory() as d:
 def has(path, pat):
     return re.search(pat, (repo / path).read_text()) is not None
 # owner bug 1: the halo overlay material must use OPA (strict depth test), never DEC (decal pull).
-_ov = re.search(r"static void turok_fx_overlay_material\(.*?\n\}", inc_src, re.S)
+_ov = re.search(r"static void turok_fx_overlay_material\(.*?\n\}", glow_src, re.S)
 ok(_ov is not None and re.search(r"st->zm\s*=\s*\(uint8_t\)\s*TGFX_ZMODE_OPA", _ov.group(0)) is not None,
-   "08_fx.inc: turok_fx_overlay_material sets st->zm = TGFX_ZMODE_OPA (owner bug 1: no decal pull on halos)")
+   "fx_glow.inc: turok_fx_overlay_material sets st->zm = TGFX_ZMODE_OPA (owner bug 1: no decal pull on halos)")
 ok(_ov is not None and "TGFX_ZMODE_DEC" not in _ov.group(0),
-   "08_fx.inc: the halo overlay material no longer references TGFX_ZMODE_DEC")
+   "fx_glow.inc: the halo overlay material no longer references TGFX_ZMODE_DEC")
 ok(not has("tools/contracts/hotpath_corpus.json", r"build_glow|turok_fx_quad"), "hotpath_corpus.json: no stale entries for the removed helpers")
 
 print("test_fx_glow: FAIL" if fail else "test_fx_glow: PASS")

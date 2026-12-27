@@ -1,8 +1,6 @@
-/* === 09_fxrays.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
- * The sun's light shafts (port/include/turok_fx.h, seam 8; fx_rays), after TurokEX: where the drawn frame still
- * shows open sky round the sun, that light is smeared away from the sun over a small image and laid over the
- * picture. The backends do the drawing (tgfx_rays_mask, tgfx_rays_draw); this file decides whether, where and how
- * strongly. Not a header; the include order in the host file is load-bearing. */
+/* === fx_rays.inc -- part of tgfx_common.c (SINGLE TRANSLATION UNIT). ===
+ * fx_rays: the sun's light in shafts, over the picture, where the sky round the sun is partly covered.
+ * Not a header; the include order in the host file is load-bearing. */
 
 #define FXR_GAIN      0.75f         /* the light at full strength (the overlay is a screen blend: it never burns out) */
 #define FXR_OPEN_MIN  0.12f         /* an open sky keeps this much: the shafts belong to foliage and cracks */
